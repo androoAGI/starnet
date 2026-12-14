@@ -111,9 +111,15 @@ const HullFittings=(()=>{
     return s.rail>=26;
   }
   function layout(G){
+    // Changing the backdrop leaves geometry intact. Share the plan between
+    // Build hit tests and World, rebuilding only when this distinction changes.
+    const scene=(typeof Terrain!=='undefined'&&Terrain.getGround?.())||
+      (typeof SpaceBG!=='undefined'&&SpaceBG.getBackdrop?.());
+    const landed=scene==='forest'||scene==='city'||scene==='ocean';
     let plan=cache.get(G);
-    if(!plan){
-      plan=M.slots(G);
+    if(!plan||plan.landed!==landed){
+      plan=M.slots(G,landed);
+      plan.landed=landed;
       // Reserve each mount's largest footprint, even when empty. On a concave corner
       // a horizontal and a vertical run can otherwise intersect in the same vacuum.
       const buckets=new Map(), blocked=new Set();

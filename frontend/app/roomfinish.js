@@ -119,7 +119,17 @@ const RoomFinish = (() => {
     return {ok:true};
   }
   const directions=[['n',0,-1],['s',0,1],['w',-1,0],['e',1,0]];
-  function slots(G){
+  // Domestic finishes stay quiet even in orbit. On the ground the default
+  // shell needs an explicitly technical wall to opt in. A ship clad in
+  // thermal panels, trusses, etc. can still land beside a cabin.
+  const shipHulls=new Set(['station','monocoque','thermal','heatsink','truss','louver','ceramic']);
+  const homeWalls=new Set(['courses','wainscot','hedge','acoustic']);
+  const shipWalls=new Set(['viewport','pipework','pressure','radiator','machinery','insulation']);
+  function shipExterior(hull='station',wall='bulkhead',landed=false){
+    if(!shipHulls.has(hull)||homeWalls.has(wall))return false;
+    return !landed||hull!=='station'||shipWalls.has(wall);
+  }
+  function slots(G,landed=false){
     const all=[],rooms=new Map(),grid=G.zoneGrid,cols=G.COLS,rows=G.ROWS;
     const at=(x,y)=>x>=0&&x<cols&&y>=0&&y<rows?grid[G.idx(x,y)]:null;
     // Only exterior runs with clear space beyond the raised wall get sockets.
@@ -131,6 +141,8 @@ const RoomFinish = (() => {
     for(const id of G.ROOM_IDS){
       const z=G.zones[id];if(!z)continue;
       const f=G.finishOf?.(id)||{},family=schemes[f.interior]||schemes[G.kindOf?.(id)]||'relay';
+      // Keep the sockets and apply saved mounts below, even on a bare wall.
+      const auto=!f.bare&&shipExterior(G.hullMatOf?.(id),G.wallMatOf?.(id),landed);
       const list=[];rooms.set(id,list);
       const kit=equipment[family],ordinal=seen.get(family)||0;
       seen.set(family,ordinal+1);
@@ -162,7 +174,7 @@ const RoomFinish = (() => {
                 const spanHere=b-a;
                 // Keep short spans available for deliberate manual placements.
                 // Automatic gear needs enough wall for the device and its feet.
-                const part=f.bare||spanHere<6?'empty':pool[next++%pool.length];
+                const part=!auto||spanHere<6?'empty':pool[next++%pool.length];
                 const slot={id,edge,px,py,span:spanHere,part,flip:false,
                   x:Math.round((px-z.x1)*4096/(z.x2-z.x1+1)),y:Math.round((py-z.y1)*4096/(z.y2-z.y1+1))};
                 list.push(slot);all.push(slot);
@@ -188,6 +200,6 @@ const RoomFinish = (() => {
     }
     return {all,rooms};
   }
-  return {presets,parts,interiors,decks,clean,restore,edit,slots,canMount};
+  return {presets,parts,interiors,decks,clean,restore,edit,slots,canMount,shipExterior};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=RoomFinish;

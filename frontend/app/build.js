@@ -2886,7 +2886,12 @@ const Build = (() => {
   function presetPreviewHTML(item, doc) {
     const guide = StationTemplates.guides && StationTemplates.guides[item.id];
     const rooms = item.rooms + (item.rooms === 1 ? ' room' : ' rooms');
-    if (!guide) return '<span><b>' + esc(item.name) + '</b> · ' + rooms + ' · ' + doc.props.length + ' props</span><span class="station-build-need">Rooms and furniture only; add a line from the Lines shelf whenever you want one.</span>';
+    if (!guide) {
+      const gear = starterGearSteps(doc.props), placed = gear.filter(step => step.done).length;
+      const tools = gear.length ? ' · ' + placed + '/' + gear.length + ' starter tools' : '';
+      return '<span><b>' + esc(item.name) + '</b> · ' + rooms + ' · ' + doc.props.length + ' props' + tools + '</span>'
+        + '<span class="station-build-need">' + (placed < gear.length ? 'Add the tools you need in Build. ' : '') + 'Your backdrop stays the same. Change it in Settings → Look &amp; Sound.</span>';
+    }
     const steps = Object.values(guide.roles).map(r => r.name);
     return '<span><b>' + esc(item.name) + '</b> · ' + rooms + '</span>'
       + '<span class="station-build-flow">' + guide.flow.map(esc).join(' <i>→</i> ') + '</span>'
@@ -2904,7 +2909,7 @@ const Build = (() => {
     g.className = 'refit-guide refit-station-builds refit-workflow-editor';
     g.setAttribute('role','dialog');g.setAttribute('aria-modal','true');g.setAttribute('aria-label','Station presets');
     g.innerHTML = '<div class="refit-guide-box station-build-box"><div class="station-build-heading"><div><span class="station-build-eyebrow">BUILD MODE / STATION PRESETS</span><h2>A place for your work</h2></div><button class="bb sm" data-workflow-close>BACK TO BUILD</button></div>' +
-      '<p class="station-build-intro">Pick a station for the kind of work you do, then make it yours. Every station includes your workstation and all five essentials.</p>' +
+      '<p class="station-build-intro">Pick a station for the kind of work you do, then make it yours. Work presets include the starter tools. Look presets let you choose your own equipment.</p>' +
       '<div class="station-build-scroll">' + PRESET_GROUPS.map(([id, label, blurb]) => '<section class="station-build-section" data-build-section="' + id + '"><div class="station-build-section-head"><h3>' + label + '</h3><p>' + esc(blurb) + '</p></div><div class="station-build-grid" aria-label="' + esc(label.toLowerCase()) + '"></div></section>').join('') +
       (typeof BuildShare !== 'undefined' ? '<section class="station-build-section" data-build-section="shared"><div class="station-build-section-head"><h3>SHARED BUILDS</h3><p>Save this layout as a file to share, or open one someone sent you. Only rooms, furniture and conveyors travel.</p><span class="station-build-share-keys"><button class="bb sm" type="button" data-export-build>EXPORT THIS STATION</button><button class="bb sm" type="button" data-import-build>IMPORT A BUILD…</button>' + (communityLive() ? '<button class="bb sm" type="button" data-share-community>SHARE TO COMMUNITY</button>' : '') + '<input type="file" accept=".json,application/json" hidden data-import-file></span></div><div class="station-build-grid" aria-label="shared builds"></div></section>' : '') +
       (typeof BuildShare !== 'undefined' && communityLive() ? '<section class="station-build-section" data-build-section="community"><div class="station-build-section-head"><h3>COMMUNITY MAPS</h3><p>Stations other players built and shared. Only layouts travel: you choose who works them.</p><span class="station-build-community-note" role="status"></span></div><div class="station-build-grid" aria-label="community maps"></div></section>' : '') + '</div>' +
@@ -2977,7 +2982,7 @@ const Build = (() => {
       addCard(item, doc, g.querySelector('[data-build-section="' + (item.group === 'work' ? 'work' : 'look') + '"] .station-build-grid'), () => presetPreviewHTML(item, doc));
     }
     wireSharedBuilds(g, status, addCard);
-    if (typeof HullPalette !== 'undefined') HullPalette.preset(g,addCard,sharedBuildCopy);
+    if (typeof HullPalette !== 'undefined') HullPalette.preset(g,addCard,presetPreviewHTML);
     wireCommunityMaps(g, status, addCard);
     const shareKey = g.querySelector('[data-share-community]');
     if (shareKey) shareKey.onclick = () => openShareToCommunity(g, status, shareKey);
@@ -4613,11 +4618,12 @@ const Build = (() => {
   const ordersDismissed = () => { try { return !!localStorage.getItem(ORDERS_KEY()); } catch (e) { return false; } };
   let ordersSeenDone = null;   // which steps were already done last render (so a NEW completion can chime)
 
-  function ordersSteps() {
+  function ordersSteps() { return starterGearSteps(station.props()); }
+  function starterGearSteps(props) {
     const starter = ((typeof PropSprites !== 'undefined' && PropSprites.STARTER) || [])
       .map(id => (PropSprites.spec ? PropSprites.spec(id) : null)).filter(Boolean);
     const placed = {};
-    for (const p of station.props()) { const g = grantLabelOf({ id: p.t }); if (g) placed[g] = 1; }
+    for (const p of props) { const g = grantLabelOf({ id: p.t }); if (g) placed[g] = 1; }
     return starter.map(c => {
       const g = grantLabelOf(c) || '?';
       return { id: c.id, done: !!placed[g], cat: c.cat, label: g + ' — ' + c.label,
@@ -6677,7 +6683,7 @@ const Build = (() => {
   }
   function commitPaint(d, ev) {
     if (typeof HullPalette !== 'undefined' && HullPalette.active(paintTarget)) {
-      feedback(HullPalette.apply(station,cacheGeo,d.roomId,d.cur || d.start), ev, paintTarget === 'hull' ? 'exterior fitted' : 'deck detailed');
+      feedback(HullPalette.apply(station,cacheGeo,d.roomId,d.cur || d.start), ev, paintTarget === 'hull' ? 'exterior updated' : 'deck detailed');
       return;
     }
     // WALLS are a whole-room surface — there's no per-tile wall, so a drag means the same thing

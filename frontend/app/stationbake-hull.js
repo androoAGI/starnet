@@ -1339,10 +1339,9 @@
   // A steady, louvred marker inside a cladding bay, painted with the armour.
   // Coordinates follow the two 48px bays in IndustrialTextures.shell. Test
   // clearance in the full station so crossing a chunk seam never cuts a lamp.
-  const spacecraft = new Set(['station','monocoque','thermal','heatsink','truss','louver','ceramic']);
   function paintRunningLights(g, group, vx, vy, height) {
-    const { G, T, CW } = env;
-    if (!G.zoneGrid || !G.idx || T !== 12 || WALL.skirt < 28 || !spacecraft.has(hullMatOf(group.z))) return;
+    const { G, T, CW, finishes } = env;
+    if (!G.zoneGrid || !G.idx || T !== 12 || WALL.skirt < 28 || !finishes) return;
     function exposed(tx, ty, id) {
       // The whole bay must be on the same wall. Leave six empty rows for
       // the lower panel, its light spill and the raised wall of a neighbour.
@@ -1355,8 +1354,10 @@
       }
       return true;
     }
+    // A cladding group may span several different interior walls. The
+    // permanent marker follows the materials, independent of the sky.
     for (const r of group.rects) {
-      if (G.isCorridor(r.z)) continue;
+      if (G.isCorridor(r.z) || !finishes.shipExterior(hullMatOf(r.z), G.wallMatOf?.(r.z))) continue;
       const y = (r.y2 + 1) * T + pad + 16 - vy;
       if (y + 6 < 0 || y - 4 >= height) continue;
       // One lit bay per pair. Never cross a pressure seam or corner bevel.

@@ -7,7 +7,7 @@ const HullPalette = (() => {
   function hint(target) {
     if (!active(target)) return '';
     if (tab === 'floor') return 'Click a room to change deck detailing · furniture stays in place';
-    if (part === 'auto') return 'Click a room to restore automatic equipment on all exposed edges';
+    if (part === 'auto') return 'Click to reset gear to match the walls, hull and backdrop';
     if (part === 'bare') return 'Click a room to clear all exterior equipment';
     if (part === 'empty' || part === 'turn') return 'Click an exterior piece to ' + (part === 'empty' ? 'remove' : 'flip') + ' it';
     const edge = {n:'top', x:'left or right', s:'bottom'}[RoomFinish.parts[part][0]];
@@ -45,7 +45,7 @@ const HullPalette = (() => {
           HullFittings.thumbnail(cv,key); b.appendChild(cv);
         }
         const name=document.createElement('span'); name.className='refit-matname'; name.textContent=label;
-        b.appendChild(name); b.title=label; grid.appendChild(b);
+        b.appendChild(name); b.title=!deck&&key==='auto'?'Reset individual pieces. On Forest, Ocean and Night City, choose a ship hull or a wall like Pressure for automatic gear.':label; grid.appendChild(b);
       }
       pal.appendChild(grid);
     };
@@ -135,21 +135,29 @@ const HullPalette = (() => {
     }
     ctx.restore();
   }
-  // Only load the large layout when someone opens Presets. It goes through the
-  // same cleaner, confirmation and station backup as any imported shared build.
+  // Fetch layout data only when Presets opens. Use the import cleaner,
+  // confirmation and backup path, and leave local backdrop settings alone.
   async function preset(dialog,addCard,preview) {
     const grid=dialog.querySelector('[data-build-section="look"] .station-build-grid');
     if (!grid || typeof BuildShare==='undefined' || typeof fetch!=='function') return;
+    function card(id,description,file) {
+      if (!grid.isConnected) return;
+      const r=BuildShare.readBuild(file,WorldModel,1);
+      if (!r.ok) { console.warn('Invalid station preset',id,r.message); return; }
+      const item={id,name:r.name,rooms:r.stats.rooms,file,description};
+      addCard(item,r.doc,grid,()=>preview(item,r.doc));
+    }
     try {
       const response=await fetch('assets/meridian-works.starnet-build.json');
       if (!response.ok) throw Error(String(response.status));
-      const file=await response.text(), r=BuildShare.readBuild(file,WorldModel,1);
-      if (!r.ok) throw Error(r.message);
-      if (!grid.isConnected) return;
-      const item={id:'meridian-works',name:r.name,rooms:r.stats.rooms,file,
-        description:'A working deck, lab, infirmary and crew quarters around a central hub. Every room is editable.'};
-      addCard(item,r.doc,grid,()=>preview(r.name,r.stats,r.dropped,''));
+      card('meridian-works','A working deck, lab, infirmary and crew quarters around a central hub. Every room is editable.',await response.text());
     } catch (error) { console.warn('Meridian Works could not be loaded',error); }
+    if (!grid.isConnected) return;
+    try {
+      const response=await fetch('assets/station-styles.json');
+      if (!response.ok) throw Error(String(response.status));
+      for(const {id,description,build} of await response.json())card(id,description,JSON.stringify(build));
+    } catch (error) { console.warn('Station styles could not be loaded',error); }
   }
   function open(target) {
     tab=target;

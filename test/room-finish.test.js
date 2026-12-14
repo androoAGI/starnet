@@ -54,6 +54,60 @@ assert.ok(S.setFinish(id,{interior:'auto'}).ok);
 assert.equal(S.serialize().rooms[id].finish,undefined);
 assert.equal(S.setFinish(id,{...top,part:'tanks'}).ok,false);
 assert.equal(Finish.clean({mounts:[null,{...top,x:-1},{...top,part:'__proto__'}],interior:'file',notes:'ignored'}),null);
+// Auto is a view of the saved layout. Switching the sky should not touch
+// the layout, resurrect cleared parts or leave invisible hit targets.
+{
+  const station=WM.create(),id=station.spawnRoomId();
+  const count=(g=station.projectGeometry())=>Art.layout(g).rooms.get(id).filter(s=>s.art).length;
+  const n=count();assert.ok(n>0);
+  for(const mat of WM.HULL_ORDER){
+    assert.ok(station.setHull(id,{mat}).ok);
+    const domestic=['timber','clapboard','shingle','brick','stone','stucco','curtain','hedge'].includes(mat);
+    assert.equal(count(),domestic?0:n,mat);
+  }
+  assert.ok(station.setHull(id,{mat:'station'}).ok);
+  for(const mat of WM.WALL_ORDER){
+    assert.ok(station.setWalls(id,{mat}).ok);
+    assert.equal(count(),['courses','wainscot','hedge','acoustic'].includes(mat)?0:n,mat);
+  }
+  assert.ok(station.setWalls(id,{mat:'bulkhead'}).ok);
+  const G=station.projectGeometry(),saved=station.serialize();
+  let sky='galaxy',ground=null;
+  const code=require('node:fs').readFileSync(require.resolve('../frontend/app/hullfittings.js'),'utf8');
+  const view=require('node:vm').runInNewContext(code+';HullFittings',{
+    RoomFinish:Finish,SpaceBG:{getBackdrop:()=>sky},Terrain:{getGround:()=>ground}
+  });
+  const visible=(g=G,key=id)=>view.layout(g).rooms.get(key).filter(s=>s.art);
+  const orbital=view.layout(G);
+  for(sky of ['void','belt','nursery'])assert.equal(view.layout(G),orbital);
+  ground='moon';assert.equal(visible().length,n);
+  ground='forest';const landed=view.layout(G);assert.equal(visible().length,0);
+  assert.equal(landed.all.length,orbital.all.length);
+  ground=null;
+  for(sky of ['city','ocean'])assert.equal(view.layout(G),landed);
+  sky='galaxy';assert.equal(visible().length,n);
+  assert.deepEqual(station.serialize(),saved);
+  ground='forest';
+  assert.ok(station.setWalls(id,{mat:'pressure'}).ok);assert.equal(visible(station.projectGeometry()).length,n);
+  assert.ok(station.setHull(id,{mat:'timber'}).ok);
+  assert.ok(station.addRoom({kind:'bridge',rect:{x1:24,y1:0,x2:41,y2:10}}).ok);
+  const other=station.roomAt(24,0);
+  assert.ok(station.setHull(other,{mat:'thermal'}).ok);
+  const mixed=station.projectGeometry();
+  assert.equal(visible(mixed).length,0);assert.ok(visible(mixed,other).length);
+  const socket=view.layout(mixed).rooms.get(id).find(s=>s.edge==='n');
+  assert.ok(station.setFinish(id,{...socket,part:'dish',flip:true}).ok);
+  const current=station.projectGeometry();
+  for(ground of ['forest',null]){
+    assert.equal(visible(current).length,1);
+    assert.equal(visible(current)[0].part,'dish');assert.ok(visible(current)[0].flip);
+  }
+  assert.ok(station.setFinish(id,{mode:'bare'}).ok);
+  assert.ok(station.setHull(id,{mat:'thermal'}).ok);
+  assert.equal(visible(station.projectGeometry()).length,0);
+  assert.ok(station.setFinish(id,{mode:'auto'}).ok);
+  assert.equal(visible(station.projectGeometry()).length,n);
+}
 // Equal-size rooms used to receive the same four devices. Check both
 // across a three-wide station and down its two exposed sides.
 {
@@ -147,6 +201,23 @@ const destination=WM.create();
 assert.ok(destination.replaceLayout(starter.doc).ok);
 assert.equal(new Set(destination.rooms().map(r=>r.finish?.interior).filter(Boolean)).size,9);
 assert.ok(destination.props().every(p=>Sprites.spec(p.t)));
+{
+  const styles=require('../frontend/assets/station-styles.json');
+  assert.equal(new Set(styles.map(s=>s.id)).size,6);
+  for(const {id,build} of styles){
+    const result=B.readBuild(JSON.stringify(build),WM,400);
+    assert.ok(result.ok,id);
+    assert.equal(result.stats.props,build.station.props.length);
+    assert.ok(result.doc.props.every(p=>Sprites.spec(p.t)));
+    const station=WM.create();
+    assert.ok(station.replaceLayout(result.doc).ok,id);
+    const plan=Finish.slots(station.projectGeometry(),id!=='orion'&&id!=='lunar-survey');
+    const equipped=[...plan.rooms.values()].filter(row=>row.some(s=>s.part!=='empty'));
+    assert.equal(equipped.length,['orion','lunar-survey','the-annex'].includes(id)?1:0,id);
+    assert.ok(station.undo());
+    assert.equal(station.props().length,0);
+  }
+}
 // A docked rib has two closed clamps, even when flipped. Inspect the actual
 // painted alpha just outside the wall so reversed columns and open pipe ends
 // cannot pass by reporting the correct bounding box.
