@@ -68,14 +68,14 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
         }
       }
     }
-    & :is(.cf-access,#cf-tools) :is(#ws-new,[data-cf=projects]) {
+    & .cf-access :is(#ws-new,[data-cf=projects]) {
       position: relative; display: grid; place-items: center; flex: none;
       width: 28px; height: 28px; min-height: 28px; min-width: 28px;
       padding: 0; border: 0; border-radius: 50%; color: var(--vx-ink);
       background: var(--vx-knob); box-shadow: var(--deck-dial-shadow);
       &:hover { background: var(--vx-knob-hot); }
     }
-    & :is(.cf-access,#cf-tools) #ws-new {
+    & .cf-access #ws-new {
       font-size: 0 !important; line-height: 0 !important;
       &::before {
         content: ''; position: absolute; inset: 0; margin: auto;
@@ -155,15 +155,6 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
       &:is(.sel,:hover,:focus-within) .ws-kebab { opacity: 1; }
       @media (hover: none) { & .ws-kebab { opacity: 1; } }
     }
-  }
-  & #left.cf-on #cf-tools {
-    border: 1px solid #788590; background: var(--deck-channel); color: #e5edf5;
-    box-shadow: inset 0 2px #b6bec8, inset 0 4px #49515a, 0 1px 0 1px #060709, 0 9px 22px #000b;
-    padding: 9px 5px 6px;
-    & button { color: #dce5ed; text-shadow: 0 1px #000; letter-spacing: .2px; }
-    & button[aria-pressed=true] { color: var(--vx-core); }
-    & button:is(:hover,:focus-visible) { background: var(--vx-cap-hot); color: white; }
-    & button .rail-ico { color: #b1c1cf; }
   }
 
   /* The compact rail uses the same key order and the native laptop portrait. */

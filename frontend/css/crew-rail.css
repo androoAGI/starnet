@@ -21,15 +21,15 @@
 #screen-game #left.cf-on #cf-stack .ws-search-hit {white-space:normal;overflow-wrap:anywhere;}
 #screen-game #left.cf-on #cf-stack .ws-head .ws-view {display:none;}
 #screen-game #left.cf-projects .ws-head::before {content:'Projects';color:var(--cf-lit);font:19px/1 'VT323',monospace;}
-#screen-game #left.cf-on :is(.cf-access,#cf-tools) .rail-ico {display:block;margin:auto;width:16px;height:16px;}
+#screen-game #left.cf-on .cf-access .rail-ico {display:block;margin:auto;width:16px;height:16px;}
 #screen-game #left.cf-on #cf-menu .cf-access #ws-new {flex:none;width:28px;line-height:1;font-size:22px;padding:0;}
-#screen-game #left.cf-on :is(#cf-menu,.cf-access,#cf-tools) button {
+#screen-game #left.cf-on :is(#cf-menu,.cf-access) button {
   appearance:none; font:17px/1 'VT323',monospace; text-transform:none; color:var(--cf-lit);
   background:var(--cf-cap); border:1px solid transparent; border-radius:7px; box-shadow:var(--vx-cap-shadow);
   min-height:28px; padding:3px 6px; cursor:pointer; min-width:0; white-space:nowrap;
   overflow:hidden; text-overflow:ellipsis; letter-spacing:normal;
 }
-#screen-game #left.cf-on :is(#cf-menu,.cf-access,#cf-tools) button:is(:hover,:focus-visible) {border-color:var(--cf-lit);filter:brightness(1.17);}
+#screen-game #left.cf-on :is(#cf-menu,.cf-access) button:is(:hover,:focus-visible) {border-color:var(--cf-lit);filter:brightness(1.17);}
 #screen-game #left.cf-on #cf-menu [data-cf=rooms] {text-align:left; padding-left:9px;}
 #screen-game #left.cf-on #cf-menu [data-cf=rooms] {background:var(--cf-card);border-color:var(--cf-rim);}
 #screen-game #left.cf-on .cf-nav.cf-single {display:none;}
@@ -49,9 +49,9 @@
 #screen-game #left.cf-on #cf-menu :is([aria-pressed=true],[data-cf=needs]) {
   background:var(--vx-cap-on,var(--ph)); color:var(--vx-ink,var(--ink)); box-shadow:var(--vx-cap-on-shadow);
 }
-#screen-game #left.cf-on :is(#cf-menu,#cf-tools) [hidden],
+#screen-game #left.cf-on #cf-menu [hidden],
 #screen-game #left.cf-on :is(#crew-vresizer,#ws-agent-filter,#crew-sum:not(h3 *)),
-#screen-game #left.cf-browse :is(.cf-nav,[data-cf=projects],#cf-rooms,#cf-tools,#crew,#crew-search-wrap,#crew-search-empty),
+#screen-game #left.cf-browse :is(.cf-nav,[data-cf=projects],#cf-rooms,#crew,#crew-search-wrap,#crew-search-empty),
 #screen-game #left.cf-projects .cf-access,
 #screen-game #left.cf-on:not(.cf-projects) .ws-head,
 #screen-game #left.cf-on:not(.cf-browse) #ws-kind-filter,
@@ -74,17 +74,7 @@
 #screen-game #left.cf-on #crew .crew-step {overflow-wrap:anywhere;white-space:normal;max-height:none;}
 #screen-game #left.cf-on #crew .crew-row:hover .cf-count {opacity:.92;}
 #screen-game #left.cf-on #crew .crew-row .cf-count {right:5px;}
-#screen-game #left.cf-on #cf-tools {
-  position:fixed; inset:auto; margin:0; padding:5px; width:184px; border-radius:12px;
-  background:var(--panel,#121418);color:var(--text);border:1px solid var(--cf-rim);
-}
-#screen-game #left.cf-on #cf-tools button {
-  width:100%;display:flex;gap:11px;align-items:center;padding:8px 10px;color:var(--text);
-  background:none;box-shadow:none;border:0;min-height:34px;
-}
-#screen-game #left.cf-on #cf-tools button .rail-ico {margin:0;}
-#screen-game #left.cf-on #cf-tools button:is(:hover,:focus-visible) {background:var(--cf-cap);}
-#screen-game #left.cf-on #cf-tools [aria-pressed=true] {color:var(--ph);}
+
 #screen-game #left.cf-on #crew [data-cf=options] {
   position:absolute;right:9px;top:4px;height:24px;width:27px;display:grid;place-items:center;
   cursor:pointer;border:0;box-shadow:none;background:transparent;color:var(--cf-lit);
