@@ -89,4 +89,32 @@ eq(B.arrange(first,sessions('gfedcxa')),['a','x','c','d','e','f','g'],'new work 
 const pool=B.split([{id:'a',lane:'shipped'},{id:'b',archived:true},{id:'c',busy:true,archived:true},{id:'d',lane:'shipped'},w],[{wsId:'d'}]);
 eq(pool.stored.map(w=>w.id),['a','b'],'only shipped and archived');
 eq(pool.active.map(w=>w.id),['c','d','etsy'],'waiting and busy remain easy to reach');
+// Exercise the real disclosure helpers. Pixel positions are checked live.
+const {functionSourceIn,readFrontendFile}=require('./helpers/frontend-source');
+const railSource=readFrontendFile('app/crewrail.js');
+const railFns=['setText','fold','reserveEnd','holdRow'].map(n=>functionSourceIn(railSource,n)).join('\n');
+const stack={scrollTop:309,clientHeight:465,scrollHeight:774,style:{setProperty(k,v){this[k]=v;}}};
+const rail=vm.runInNewContext(railFns+'\n({fold,holdRow,reserveEnd})',{
+  stack,tail:0,held:null,focused:null,expanded:new Set(['sage']),drawers:new Map([['sage',{root:{offsetHeight:70}}]])
+});
+rail.holdRow('other');
+eq(stack.style['--cf-tail'],undefined,'opening another agent never nudges the list');
+rail.holdRow('sage');
+eq(stack.style['--cf-tail'],'70px','bottom agent stays under pointer during collapse');
+stack.scrollTop-=30;
+rail.reserveEnd();
+eq(stack.style['--cf-tail'],'40px','scrolling up releases only unused space');
+stack.scrollHeight-=30;stack.scrollTop=0;
+rail.reserveEnd();
+eq(stack.style['--cf-tail'],'0px','no permanent empty space');
+const rows=['','','','','.sel','.working','.needsyou','.ws-pin','.unseen','.failed',':focus-within','.ws-runs'].map(kind=>({
+  matches:q=>!!kind && q.includes(kind),querySelector:q=>!!kind && q.includes(kind),
+  classList:{toggle(k,flag){if(k==='cf-older')this.folded=flag;}}
+}));
+const group={page:{querySelectorAll:()=>rows},more:{setAttribute(k,v){this[k]=v;}}};
+rail.fold(group);
+eq(rows.map((r,i)=>r.classList.folded?i:-1).filter(i=>i>=0),[3],'only older quiet chats fold away');
+eq(group.more.textContent,'Show 1 more','older count excludes live, unread, selected, focused and pinned chats');
+group.full=true;rail.fold(group);
+ok(rows.every(r=>!r.classList.folded),'older chats open in place');
 report();

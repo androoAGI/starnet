@@ -1,12 +1,31 @@
-/* One scroll surface. The selected agent uses the real workstream list,
-   including its rename input, keyboard navigation and routine history. */
+/* Agent rows stay in roster order. Each disclosure owns its position.
+   The focused group hosts StarNet's real list, rename, menus and history. */
 const CrewRail = (() => {
   'use strict';
   const $ = id => document.getElementById(id);
   const esc = s => U.esc(String(s || ''));
   const name = id => App.agentName(id) || id;
-  const pins = new Set();
-  let left, stack, menu, rooms, tools, access, mode='', waiting=false, queued=false, lastFocus, roomKey, previous, initialized=false;
+  const pins=new Set(), expanded=new Set(), drawers=new Map();
+  let left, stack, menu, rooms, tools, access, mode='', waiting=false, queued=false, roomKey, previous, initialized=false;
+  let focused, scope, menuAgent, held, tail=0;
+  // At the end of a long roster, browsers clamp scrollTop as soon as
+  // content shrinks. Keep just the space below the pointer until the
+  // user scrolls back, including while the active session list moves.
+  function reserveEnd(closing=0) {
+    if(!stack.scrollTop && !tail) return;
+    const gap=stack.scrollTop+stack.clientHeight+tail-stack.scrollHeight;
+    tail=Math.max(0,Math.ceil(gap+closing));
+    stack.style.setProperty('--cf-tail',tail+'px');
+  }
+  function holdRow(id) {
+    const currentPage=drawers.get(focused)?.page;
+    if(currentPage && !held) {
+      held=currentPage;
+      held.style.height=getComputedStyle(held).height;
+    }
+    const d=drawers.get(id);
+    if(d && expanded.has(id)) reserveEnd(d.root.offsetHeight);
+  }
   const rows=()=>Array.from($('crew').querySelectorAll('.crew-row[data-agent-id]'));
   const rowFor=aid=>rows().find(r=>r.dataset.agentId===aid);
   const current=()=>App.railAgentFilter();
@@ -56,25 +75,44 @@ const CrewRail = (() => {
     stack.append($('crew'),$('ws-wrap'));
     tools=document.createElement('div');
     tools.id='cf-tools';
-    tools.innerHTML='<div class="cf-bank"><button type="button" data-cf="sessions" class="cf-sessions" title="Jump to this agent’s sessions">Sessions</button>'+
-      button('bench','','View work on the Bench')+button('pin','','Keep this agent expanded')+
-      button('profile','','Agent dossier')+'</div>';
-    for(const [key,icon] of [['bench','grid'],['pin','pin'],['profile','person']])
-      tools.querySelector('[data-cf='+key+']').innerHTML=RailIcons.svg(icon);
-    $('ws-wrap').prepend(tools,access);
+    tools.setAttribute('popover','auto');
+    tools.setAttribute('role','group');
+    tools.innerHTML=button('profile','Agent dossier')+button('bench','Open Bench')+button('pin','Keep open');
+    for(const [key,icon] of [['bench','grid'],['pin','pin'],['profile','person']]) {
+      const item=tools.querySelector('[data-cf='+key+']');
+      item.insertAdjacentHTML('afterbegin',RailIcons.svg(icon));
+    }
+    menu.append(access);
+    left.append(tools);
+    stack.addEventListener('scroll',()=>{
+      if(tools.matches(':popover-open')) tools.hidePopover();
+      if(tail && !stack.getAnimations({subtree:true}).some(a=>a.transitionProperty==='grid-template-rows')) reserveEnd();
+    },{passive:true});
+    stack.addEventListener('transitionend',e=>{
+      if(tail && e.propertyName==='grid-template-rows') reserveEnd();
+    });
+    stack.addEventListener('contextmenu',e=>{
+      const option=e.target.closest('[data-cf=pinned]');
+      if(option) {e.preventDefault();activatePreview(option,true);}
+    });
     menu.after($('ws-needs'));
     left.addEventListener('click',click,true);
     left.addEventListener('keydown',key);
-    // A solo agent still has conversations. Keep the original dossier on
-    // right click and Shift+F10, plus the visible info key in the group.
+    // The native click still owns waiting questions and the multi-agent
+    // filter. A second click on any other open group folds just that group.
     left.addEventListener('click',event=>{
       const row=event.target.closest('#crew .crew-row');
-      if(!row || !left.classList.contains('cf-on') || mode) return;
-      if(row.classList.contains('asking')) { choose(row.dataset.agentId); return; }
-      if(rows().length!==1) return;
-      if(event.target.closest('button')) return;
-      event.stopPropagation();
-      App.filterRailByAgent(row.dataset.agentId);
+      if(!row || mode || event.target.closest('button')) return;
+      const id=row.dataset.agentId;
+      holdRow(id);sync();
+      if(row.classList.contains('asking')) {choose(id);return;}
+      if(expanded.has(id)) {
+        event.stopPropagation();
+        expanded.delete(id);pins.delete(id);
+        if(current()===id) choose(null);
+        sync();return;
+      }
+      if(rows().length===1) {event.stopPropagation();choose(id);}
     },true);
     document.addEventListener('keydown',event=>{
       if(event.key!=='Escape'||event.defaultPrevented||!left.classList.contains('cf-on') ||
@@ -125,7 +163,8 @@ const CrewRail = (() => {
     if(!quiet) requestAnimationFrame(()=>{
       const row=go && $('workstreams').querySelector('.ws-row.sel');
       (row || (p?.all ? $('ws-search') : access.querySelector('[data-cf=projects]'))).focus({preventScroll:true});
-      row?.scrollIntoView({block:'nearest'});
+      if(row) row.scrollIntoView({block:'nearest'});
+      else if(p) stack.scrollTop=p.scroll;
     });
   }
   // Open the very same stream, including shares and delegated results.
@@ -140,7 +179,7 @@ const CrewRail = (() => {
     if(mode && w && Workstreams.activeId()===id) back(w);
   }
   function browse(which) {
-    previous={aid:current(),room:RoomScope.activeRoomId(),all:which==='find',ws:Workstreams.activeId()};
+    previous={aid:current(),room:RoomScope.activeRoomId(),all:which==='find',ws:Workstreams.activeId(),scroll:stack.scrollTop};
     mode=which; rooms.hidden=true; waiting=false;
     if(which==='find' && RoomScope.activeRoomId()) RoomScope.setRoom(null,{pan:false});
     App.setRailView(which==='projects'?'projects':'sessions');
@@ -167,7 +206,24 @@ const CrewRail = (() => {
       if(e.target.closest('#ws-tab-sessions,#ws-tab-projects')) sync();
       return;
     }
-    const a=current(), action=b.dataset.cf;
+    const action=b.dataset.cf, a=tools.contains(b)?menuAgent:current();
+    if(action==='options') {
+      e.stopPropagation();
+      const id=b.closest('.crew-row').dataset.agentId;
+      if(tools.matches(':popover-open') && menuAgent===id) {tools.hidePopover();return;}
+      menuAgent=id;
+      tools.setAttribute('aria-label',name(id)+' actions');
+      const pin=tools.querySelector('[data-cf=pin]');
+      pin.setAttribute('aria-pressed',String(pins.has(id)));
+      pin.lastChild.textContent=pins.has(id)?'Unpin chats':'Pin chats open';
+      tools.showPopover({source:b});
+      const r=b.getBoundingClientRect(), rect=tools.getBoundingClientRect(), zoom=U.elZoom?.(tools)||1;
+      tools.style.left=Math.max(6,Math.min(innerWidth-rect.width-6,r.right-rect.width))/zoom+'px';
+      tools.style.top=Math.max(6,r.bottom+rect.height+8>innerHeight?r.top-rect.height-4:r.bottom+4)/zoom+'px';
+      tools.querySelector('button').focus({preventScroll:true});
+      return;
+    }
+    if(tools.contains(b)) tools.hidePopover();
     // Let the original session owner create it, then leave the keyboard
     // in COMMS so the next keystroke goes into the new conversation.
     if(b.id==='ws-new') requestAnimationFrame(()=>$('chat-input')?.focus());
@@ -177,15 +233,20 @@ const CrewRail = (() => {
       RoomScope.setRoom(b.dataset.room||null,{pan:true});
       menu.querySelector('[data-cf=rooms]').focus();
     }
-    if(action==='sessions') focusSessions();
     if(action==='projects') browse(action);
     if(action==='back') back();
     if(action==='needs') {waiting=!waiting;if(waiting)NeedsYou.render();}
-    if(action==='pin' && a) { if(pins.has(a)) pins.delete(a); else pins.add(a); }
-    if(action==='pinned') {
-      choose(b.closest('[data-cf-pinned]').dataset.cfPinned);
-      if(Workstreams.get(b.dataset.session)) App.openWorkstream(b.dataset.session);
+    if(action==='pin' && a) {
+      if(pins.has(a)) pins.delete(a);
+      else {pins.add(a);expanded.add(a);}
     }
+    if(action==='pinned') activatePreview(b,!!e.target.closest('.ws-kebab'));
+    if(action==='older') {
+      const d=drawers.get(b.closest('.cf-drawer').dataset.owner);
+      d.full=!d.full;
+      if(!d.full) rowFor(d.root.dataset.owner)?.scrollIntoView({block:'nearest'});
+    }
+    if(action==='start') start(b.closest('.cf-drawer').dataset.owner);
     if(action==='profile') {
       const row=rowFor(a); if(row) StationUI.openAgent(+row.dataset.i);
     }
@@ -198,14 +259,34 @@ const CrewRail = (() => {
     target.scrollIntoView({block:'nearest'});
   }
   function key(e) {
+    const group=e.target.closest('.cf-drawer');
+    if(group && ['ArrowDown','End','ArrowUp'].includes(e.key) && e.target.matches('.ws-row')) {
+      const d=drawers.get(group.dataset.owner);
+      if(d && !d.full && !d.more.hidden) {
+        d.full=true;fold(d);
+      }
+    }
+    const option=e.target.closest('[data-cf=pinned]');
+    if(option && ((e.shiftKey && e.key==='F10') || e.key==='ContextMenu')) {
+      e.preventDefault();activatePreview(option,true);return;
+    }
     const row=e.target.closest('#crew .crew-row');
+    if(e.target.closest('button[data-cf=options]')) {
+      if(e.key===' '||e.key==='Enter') e.stopPropagation();
+      return;
+    }
     if(!row && !(e.key==='ArrowLeft' && e.target.closest('#workstreams .ws-row') && !e.target.closest('input'))) return;
     if(mode || e.altKey || e.metaKey || e.ctrlKey) return;
     if(row && e.key==='ArrowRight') {
       choose(row.dataset.agentId);
       requestAnimationFrame(focusSessions);
     } else if(e.key==='ArrowLeft') {
-      if(row && row.dataset.agentId===current()) choose(null);
+      if(row && expanded.has(row.dataset.agentId)) {
+        const id=row.dataset.agentId;
+        expanded.delete(id);pins.delete(id);
+        if(id===current()) choose(null);
+        sync();
+      }
       else rowFor(current())?.focus();
     } else return;
     e.preventDefault();
@@ -224,15 +305,105 @@ const CrewRail = (() => {
     rooms.innerHTML=[{id:'',name:'All rooms'},...list].map(r=>
       '<button type="button" data-cf="room" data-room="'+esc(r.id)+'" aria-pressed="'+(r.id===(id||''))+'">'+esc(r.name)+'</button>').join('');
   }
-  function paintPins(groups) {
-    for(const n of stack.querySelectorAll('[data-cf-pinned]')) if(!groups.has(n.dataset.cfPinned)) n.remove();
-    for(const [id,{index,mine}] of groups) {
-      let box=Array.from(stack.children).find(n=>n.dataset.cfPinned===id);
-      if(!box) {box=document.createElement('div');box.dataset.cfPinned=id;stack.append(box);}
-      box.style.order=index;
-      const html=mine.map(w=>'<button type="button" data-cf="pinned" data-session="'+esc(w.id)+'">'+esc(App.sessionDisplayName(w))+'</button>').join('');
-      if(box._content!==html){box._content=html;box.innerHTML=html;}
+  function activatePreview(b,actions=false) {
+    const w=Workstreams.get(b.dataset.session);
+    if(!w) return;
+    choose(b.closest('.cf-drawer').dataset.owner);
+    if(!actions) {App.openWorkstream(w.id);return;}
+    requestAnimationFrame(()=>{
+      const row=Array.from($('workstreams').querySelectorAll('.ws-row')).find(r=>r.dataset.id===w.id);
+      row?.querySelector('.ws-kebab')?.click();
+    });
+  }
+  function drawer(id) {
+    if(drawers.has(id)) return drawers.get(id);
+    const root=document.createElement('div');
+    root.className='cf-drawer';
+    root.dataset.owner=id;
+    root.innerHTML='<div class="cf-clip"><div class="cf-page"></div></div>';
+    const page=root.firstChild.firstChild;
+    const more=document.createElement('button');
+    more.type='button';more.dataset.cf='older';more.hidden=true;
+    root.firstChild.append(more);
+    const entry={root,page,more};
+    stack.append(root);drawers.set(id,entry);
+    return entry;
+  }
+  // Short lists keep the rest of the crew in reach. Never fold away the
+  // current session, outstanding requests, live work or a focused title.
+  function fold(d) {
+    const items=Array.from(d.page.querySelectorAll('.ws-row'));
+    const older=items.filter((row,i)=>i>=3 && !row.matches('.sel,.renaming,:focus-within') &&
+      !row.querySelector('.ws-dot:is(.working,.connecting,.needsyou,.failed,.unseen),.ws-pin,.ws-runs'));
+    const folded=new Set(d.full?[]:older);
+    for(const row of items) row.classList.toggle('cf-older',folded.has(row));
+    d.more.hidden=!older.length;
+    if(older.length) {
+      setText(d.more,d.full?'Show fewer':'Show '+older.length+' more');
+      d.more.setAttribute('aria-expanded',String(!!d.full));
     }
+  }
+  function preview(d,mine,needs) {
+    // Use the same typography and row geometry for other open agents.
+    // Menus are always handed back to the real list for that agent.
+    const html=mine.map(w=>{
+      const text=ContextStrip.detail(w,needs), state=App.railRowState(w);
+      const stamped=state.meta && text.endsWith(' · '+state.meta);
+      const sel=w.id===Workstreams.activeId();
+      return '<button type="button" class="ws-row'+(sel?' sel':'')+(stamped?' cf-stamped':'')+
+        '" data-cf="pinned" data-session="'+esc(w.id)+'"'+(sel?' aria-current="true"':'')+'>'+
+        '<span class="'+state.dot+'"></span><span class="ws-title">'+esc(App.sessionDisplayName(w))+'</span>'+
+        (w.pinned?'<span class="ws-pin">'+RailIcons.svg('pin')+'</span>':'')+
+        '<span class="ws-meta">'+esc(state.meta)+'</span><span class="ws-kebab" title="Session actions"></span>'+
+        (text?'<span class="cf-detail">'+esc(text)+'</span>':'')+'</button>';
+    }).join('') || button('start','+ New chat');
+    if(d.html!==html) {
+      const focus=d.page.contains(document.activeElement)?document.activeElement.dataset.session:null;
+      d.page.innerHTML=html;d.html=html;
+      if(focus) Array.from(d.page.children).find(b=>b.dataset.session===focus)?.focus({preventScroll:true});
+    }
+  }
+  function paintDrawers(groups,selected,needs) {
+    const wrap=$('ws-wrap');
+    const host=selected && !mode?selected.dataset.agentId:null;
+    if(focused!==host) {
+      const old=drawers.get(focused);
+      if(old) old.page.classList.remove('cf-live');
+      if(!host) stack.append(wrap);
+      else {
+        const next=drawer(host);
+        next.page.classList.add('cf-live');
+        next.page.replaceChildren(wrap);
+        next.html=null;
+      }
+      focused=host;
+    }
+    for(const [id,group] of groups) {
+      const d=drawer(id);
+      d.root.style.order=group.index;
+      d.root.style.setProperty('--cf-ink',group.color);
+      if(id!==host && !mode) {preview(d,group.mine,needs);fold(d);}
+      d.root.inert=false;
+      if(!d.root.classList.contains('cf-open')) {
+        // Establish the folded frame only on a real open, never on
+        // repaint, tab restore or a temporary change of viewport.
+        void d.root.offsetHeight;
+        d.root.classList.add('cf-open');
+      }
+    }
+    for(const [id,d] of drawers) if(!groups.has(id)) {
+      if(d.root.classList.contains('cf-open')) {
+        // Populate a closing group after the real list changes owners.
+        if(!d.page.childElementCount && d.last) {preview(d,d.last,needs);fold(d);}
+        d.root.inert=true;
+        d.root.classList.remove('cf-open');
+        const clear=()=>{
+          if(d.root.inert && drawers.get(id)===d) {d.root.remove();drawers.delete(id);}
+        };
+        Promise.allSettled(d.root.getAnimations().map(anim=>anim.finished)).then(clear);
+      }
+    }
+    for(const [id,group] of groups) drawers.get(id).last=group.mine;
   }
   function render() {
     if(typeof App==='undefined'||!$('screen-game')?.classList.contains('active')||!$('crew')||!$('ws-wrap')) return;
@@ -257,9 +428,16 @@ const CrewRail = (() => {
     asks.hidden=!needs.length || !!mode;
     asks.setAttribute('aria-expanded',String(waiting));setText(asks,'?  Needs you · '+needs.length+(waiting?' ▴':' ▾'));
     paintRooms();
+    const nextScope=RoomScope.activeRoomId()||'';
+    if(!mode && nextScope!==scope) {
+      tail=0;stack.style.removeProperty('--cf-tail');
+      for(const id of expanded) if(!pins.has(id)) expanded.delete(id);
+      scope=nextScope;
+    }
     const group=new Map(), list=Workstreams.list(), filtered=list.filter(w=>RoomScope.strictlyInRoom(w));
     const shown=rows().filter(r=>!r.hidden && (!openSearch || r.getClientRects().length));
     const selected=shown.find(r=>r.dataset.agentId===aid);
+    if(selected && !mode) expanded.add(aid);
     left.classList.toggle('cf-expanded',!!selected);
     shown.forEach((row,i)=>{
       const id=row.dataset.agentId, n=row.hasAttribute('data-rs-overseer')?0:i+1;
@@ -268,18 +446,20 @@ const CrewRail = (() => {
       row.style.order=n*2;
       let badge=row.querySelector('.cf-count');
       if(!badge) {badge=document.createElement('span');badge.className='cf-count';badge.setAttribute('aria-hidden','true');row.append(badge);}
-      setText(badge,(alert?'? ': '')+mine.length+(alert?'':row===selected?' ▾':pins.has(id)?' ◆':' ▸'));
+      const open=expanded.has(id);
+      setText(badge,(alert?'? ':'')+mine.length+(pins.has(id)?' ◆':open?' ▾':' ▸'));
       badge.classList.toggle('cf-alert',alert);
-      row.setAttribute('aria-expanded',String(row===selected||pins.has(id)));
-      if(row===selected) {
-        $('ws-wrap').style.order=n*2+1;
-        stack.style.setProperty('--cf-ink',row.querySelector('.crew-name')?.style.color||'var(--ph)');
-      } else if(pins.has(id)) group.set(id,{mine,index:n*2+1});
+      row.setAttribute('aria-expanded',String(open));
+      if(!row.querySelector('[data-cf=options]')) {
+        row.insertAdjacentHTML('beforeend',button('options','',name(id)+' actions'));
+        row.querySelector('[data-cf=options]').setAttribute('aria-haspopup','true');
+      }
+      if(open) group.set(id,{mine,index:n*2+1,color:row.querySelector('.crew-name')?.style.color||'var(--ph)'});
     });
-    paintPins(group);
+    paintDrawers(group,selected,needs);
     // Move the original control. The walkthrough, keyboard and COMMS owner
     // all need the very same New action even when the rail is collapsed.
-    const add=$('ws-new'), dock=mode ? $('ws-addproject').parentNode : selected ? tools : access;
+    const add=$('ws-new'), dock=mode ? $('ws-addproject').parentNode : access;
     if(add.parentNode!==dock) dock.append(add);
     if(mode) delete add.dataset.cf;
     else add.dataset.cf=selected?'write':'new';
@@ -287,20 +467,7 @@ const CrewRail = (() => {
     add.title=label;
     add.setAttribute('aria-label',label);
     setText(add,'+');
-    if(selected) {
-      const pin=tools.querySelector('[data-cf=pin]');
-      pin.setAttribute('aria-pressed',String(pins.has(aid)));
-      if(!mode && lastFocus!==aid) {
-        selected.scrollIntoView({block:'nearest'});lastFocus=aid;
-        // Include the first conversation after the controls at any text
-        // scale. Keep the chosen agent visible on very short screens.
-        const frame=stack.getBoundingClientRect(), top=selected.getBoundingClientRect().top;
-        const first=$('workstreams').querySelector('.ws-row') || access;
-        const missing=first.getBoundingClientRect().bottom+5-frame.bottom;
-        const zoom=U.elZoom?.(stack) || 1;
-        if(missing>0) stack.scrollTop+=Math.max(0,Math.min(top-frame.top,missing))/zoom;
-      }
-    } else lastFocus=null;
+
     const model=typeof ContextStrip!=='undefined'?ContextStrip:null;
     if(model) {
       model.render(active,needs);
@@ -316,6 +483,9 @@ const CrewRail = (() => {
         row.classList.toggle('cf-stamped',!!age && text.endsWith(' · '+age));
       }
     }
+    const live=drawers.get(focused);
+    if(live) fold(live);
+    if(held) {held.style.removeProperty('height');held=null;}
     if(typeof CrewBench!=='undefined') CrewBench.refresh(needs);
   }
   return {sync,talk,attention,start,choose,found,reveal,nested:()=>!!left && !mode};

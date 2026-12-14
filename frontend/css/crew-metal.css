@@ -54,10 +54,10 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
       &:is(:hover,:focus-visible) { background: var(--vx-cap-hot); border-radius: 6px; }
     }
   }
-  & #left.cf-on #cf-stack {
+  & #left.cf-on #cf-menu {
     & .cf-access {
       display: flex; align-items: center; gap: 9px; margin: 0;
-      padding: 5px 3px 6px; min-width: 0;
+      padding: 3px 1px; min-width: 0;
       & #ws-rail-search {
         flex: 1 1 0; padding: 0; margin: 0;
         & label::before { left: 11px; pointer-events: none; }
@@ -108,45 +108,32 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
       }
       &[aria-expanded=true] .cf-count { color: var(--vx-core); }
     }
-    & #ws-wrap, & [data-cf-pinned] {
-      margin: 0 !important; padding: 9px 0 5px !important; border: 0;
-      width: 100% !important; border-radius: 0; gap: 6px;
-      background: var(--deck-channel) !important;
-      box-shadow: inset 0 1px #090b0e,inset 0 2px #858e97,inset 0 3px #2b323c !important;
+    & .cf-page { background: rgba(0,0,0,.14); }
+    & .cf-page button[data-cf=pinned] {
+      color: var(--deck-screen); background: transparent !important; box-shadow: none !important;
+      &:is(:hover,:focus-visible) { background: rgba(var(--ph-rgb),.12) !important; }
+      &.sel {
+        background: var(--vx-litg),linear-gradient(#ffffff38,transparent 50%),
+          linear-gradient(90deg,rgba(var(--ph-rgb),.62),rgba(var(--ph-rgb),.34)) !important;
+        box-shadow: inset 0 1px #ffffff59,inset 0 -1px #0007 !important;
+        & :is(.ws-title,.cf-detail) { color: #fff; text-shadow: 0 0 6px rgba(var(--ph-rgb),.9); }
+      }
+      & .ws-dot { width: 7px; height: 7px; border-radius: 50%; }
+      & .ws-dot.seen { opacity: .18; }
     }
-    & #ws-wrap #cf-tools {
-      padding: 0 3px; gap: 7px; margin: 0;
-      & .cf-bank {
-        gap: 3px; padding: 4px; border-radius: 16px;
-        background: var(--vx-seat); box-shadow: var(--vx-seat-shadow);
-      }
-      & .cf-bank button {
-        display: grid; place-items: center; height: 27px; min-height: 27px;
-        padding: 0; margin: 0; border: 0; border-radius: 5px;
-        color: var(--vx-core); text-shadow: none;
-        background: var(--vx-cap); box-shadow: var(--vx-cap-shadow);
-      }
-      & .cf-bank button:not(.cf-sessions) {
-        flex: 1 1 0; min-width: 22px; max-width: 55px;
-        &:last-child { border-radius: 5px 12px 12px 5px; }
-        &:is(:hover,:focus-visible) { background: var(--vx-cap-hot); }
-      }
-      & .cf-bank .cf-sessions, & .cf-bank button[aria-pressed=true] {
-        color: var(--vx-ink-hot); background: var(--vx-cap-on); box-shadow: var(--vx-cap-on-shadow);
-      }
-      & .cf-bank .cf-sessions { flex: 3 1 0; font-size: 16px; min-width: 58px; letter-spacing: 1.5px; border-radius: 12px 5px 5px 12px; }
+    & #ws-wrap, & #ws-wrap #workstreams {
+      margin: 0 !important; padding: 0 !important; border: 0;
+      width: 100% !important; border-radius: 0; gap: 0;
+      background: none !important; box-shadow: none !important;
     }
-    & #ws-wrap #workstreams {
-      margin: 1px 0 !important; padding: 5px 0; border-radius: 12px;
-      background: var(--vx-lcd) !important; box-shadow: var(--vx-lcd-shadow) !important;
-    }
-    & #ws-wrap #workstreams > .ws-row {
-      padding: 8px 11px !important; margin: 0 !important; border-radius: 0 !important;
+    & :is(#ws-wrap #workstreams,.cf-page) > .ws-row {
+      padding: 6px 7px !important; margin: 0 !important; border-radius: 0 !important;
       border: 0; column-gap: 6px;
       & .ws-title { color: var(--deck-screen); font-size: 18px; line-height: 1.05; }
-      & .cf-detail { margin-top: 3px; font-size: 15px; line-height: 1.04; color: var(--deck-muted); }
+      & .cf-detail { margin-top: 2px; font-size: 15px; line-height: 1.04; color: var(--deck-muted); }
+      &:not(.sel) .ws-dot:is(.seen,.unseen) ~ .cf-detail:not([hidden]) { -webkit-line-clamp: 1; }
     }
-    & #ws-wrap #workstreams > .ws-row:not(.renaming) {
+    & :is(#ws-wrap #workstreams,.cf-page) > .ws-row:not(.renaming) {
       /* Only settled rows have an age. Let the actions key take its
          place on hover without shifting the title or hiding a live status. */
       & .ws-dot:is(.seen,.unseen,.failed) ~ .ws-meta {
@@ -156,8 +143,8 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
       &:is(.cf-stamped,.sel,:hover,:focus-within) .ws-meta { visibility: hidden; }
       @media (hover: none) { & .ws-meta { visibility: hidden; } }
       & .ws-kebab {
-        justify-self: end;
-        display: block; width: 23px; height: 23px; padding: 0; border-radius: 5px;
+        position: static; align-self: center; justify-self: end;
+        display: grid; place-items: center; width: 23px; height: 23px; padding: 0; border-radius: 5px;
         opacity: 0; background: none; font-size: 0; color: #c3cfdb;
         &::after {
           content: ''; display: block; margin: auto; width: 3px; height: 3px;
@@ -168,13 +155,15 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
       &:is(.sel,:hover,:focus-within) .ws-kebab { opacity: 1; }
       @media (hover: none) { & .ws-kebab { opacity: 1; } }
     }
-    & [data-cf-pinned] { background: var(--vx-lcd) !important; }
-    & [data-cf-pinned] button {
-      display: block; min-height: 32px; text-align: left; padding: 5px 11px;
-      color: var(--deck-screen); background: none; border: 0; border-radius: 0;
-      box-shadow: none; white-space: normal; overflow-wrap: anywhere;
-    }
-    & [data-cf-pinned] button:hover { background: var(--vx-cap-hot); }
+  }
+  & #left.cf-on #cf-tools {
+    border: 1px solid #788590; background: var(--deck-channel); color: #e5edf5;
+    box-shadow: inset 0 2px #b6bec8, inset 0 4px #49515a, 0 1px 0 1px #060709, 0 9px 22px #000b;
+    padding: 9px 5px 6px;
+    & button { color: #dce5ed; text-shadow: 0 1px #000; letter-spacing: .2px; }
+    & button[aria-pressed=true] { color: var(--vx-core); }
+    & button:is(:hover,:focus-visible) { background: var(--vx-cap-hot); color: white; }
+    & button .rail-ico { color: #b1c1cf; }
   }
 
   /* The compact rail uses the same key order and the native laptop portrait. */
@@ -185,23 +174,14 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
         & .cf-count { right: 8px; bottom: 7px; }
         & .crew-room { display: none; }
       }
-      & #ws-wrap #cf-tools {
-        gap: 5px; padding-inline: 1px;
-        & .cf-bank { gap: 2px; padding: 3px; }
-        & .cf-bank button:not(.cf-sessions) { min-width: 20px; }
-        & .cf-bank .cf-sessions { letter-spacing: 0; min-width: 48px; font-size: 14px; }
-      }
-      & #ws-wrap #workstreams > .ws-row { padding: 6px 7px !important; column-gap: 4px; }
-      & .cf-access {
-        gap: 7px;
-        & #ws-rail-search #ws-search { padding-left: 27px; height: 30px; letter-spacing: 0; }
-        & #ws-rail-search label::before { left: 8px; width: 14px; }
-      }
+      & .cf-page { margin: 1px 0 5px 8px; padding-left: 3px; }
+      & :is(#ws-wrap #workstreams,.cf-page) > .ws-row { padding: 5px 3px !important; column-gap: 3px; }
     }
-  }
-  @container vx-rail (max-width: 193px) {
-    & #left.cf-on:not(.cf-browse) #cf-stack #ws-wrap #cf-tools .cf-sessions { display: none; }
-    & #left.cf-on:not(.cf-browse) #cf-stack #ws-wrap #cf-tools [data-cf=bench] { border-radius: 12px 5px 5px 12px; }
+    & #left.cf-on #cf-menu .cf-access {
+      gap: 6px;
+      & #ws-rail-search #ws-search { padding-left: 25px; height: 30px; letter-spacing: 0; }
+      & #ws-rail-search label::before { left: 7px; width: 14px; }
+    }
   }
 
   /* Split the laptop header at the same point on both sides. Leave enough
