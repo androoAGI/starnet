@@ -101,11 +101,18 @@ const HullPalette = (() => {
     return nearest;
   }
   function apply(station,G,id,w) {
-    if (tab==='floor') return station.setFinish(id,{interior});
-    if (part==='bare'||part==='auto') return station.setFinish(id,{mode:part});
+    // A flip or removal can land before Build redraws. The projection
+    // reads the latest room finish, but its cached fittings are a snapshot.
+    const set=choice=>{
+      const result=station.setFinish(id,choice);
+      if (result.ok) HullFittings.invalidate(G);
+      return result;
+    };
+    if (tab==='floor') return set({interior});
+    if (part==='bare'||part==='auto') return set({mode:part});
     const s=pick(G,id,w);
     if (!s) return {ok:false,error:'NO_MOUNT',msg:'No clear mount here for this piece'};
-    return station.setFinish(id,{edge:s.edge,x:s.x,y:s.y,replace:s.mount,
+    return set({edge:s.edge,x:s.x,y:s.y,replace:s.mount,
       part:part==='turn'?s.part:part,flip:part==='turn'&&!s.flip});
   }
   function ghost(ctx,G,w,id) {

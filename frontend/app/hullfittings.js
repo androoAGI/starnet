@@ -4,6 +4,7 @@
 const HullFittings=(()=>{
   const M=typeof RoomFinish!=='undefined'?RoomFinish:require('./roomfinish.js');
   const cache=new WeakMap(),images=[];
+  const sheets=['shift-crown','shift-ribs','keel','outfit'];
   const plates=[[255,139,86,43],[66,138,88,44],[370,142,91,44],[233,139,90,42],
     [99,146,83,42],[399,139,93,44],[212,141,89,42],[74,140,86,42]];
   function art(i){
@@ -11,7 +12,7 @@ const HullFittings=(()=>{
     if(typeof Image==='undefined')return null;
     const im=images[i]=new Image();
     im.onload=()=>{if(typeof World!=='undefined')World.wakeIn?.()};
-    im.src='assets/meridian-'+['shift-crown','shift-ribs','keel'][i]+'.webp';
+    im.src='assets/meridian-'+sheets[i]+'.webp';
     return im;
   }
   // Atlas columns face in pairs. The service hatch is drawn in the reverse
@@ -22,22 +23,32 @@ const HullFittings=(()=>{
   // underside of the padded plate ring. The artwork tucks behind those
   // edges by a fraction of its height, even on a three-tile wall.
   const pad=7,north=30+4+2,south=40+pad,roofReach=62/216;
+  // The expansion sheet packs three roof rows, two keel rows and
+  // four west/east pairs. They share the original attachment geometry.
+  const keelY=3*216,ribY=keelY+2*164;
   function shape(slot,key,flip){
-    const [kind,,row]=M.parts[key],len=slot.rail??slot.span*12,px=slot.px*12+(slot.shift||0),py=slot.py*12;
-    let atlas,sx,sy,sw,sh,w,h,x,y,mirror=!!flip;
+    const [kind,,row,atlas=kind==='n'?0:kind==='x'?1:2]=M.parts[key];
+    const len=slot.rail??slot.span*12,px=slot.px*12+(slot.shift||0),py=slot.py*12;
+    let sx,sy,sw,sh,w,h,x,y,mirror=!!flip;
     if(kind==='n'){
-      atlas=0;sy=row*216;sh=216;
+      sy=row*216;sh=216;
       // Shrink the complete rack on short roofs. Cropping through the base
       // left half number plates and sliced the cables off both ends.
       sx=0;sw=672;w=Math.min(len,216);h=w/3;
       x=px-w/2;y=py-north-w*roofReach;
     }else if(kind==='s'){
-      atlas=2;sx=0;sy=row*164;sw=576;sh=164;
+      sx=0;sy=(atlas===3?keelY:0)+row*164;sw=576;sh=164;
       w=Math.min(len,216);h=w*sh/sw;
       x=px-w/2;y=py+south-w/18;
     }else{
-      const west=slot.edge==='w',column=ribs[key][west?0:1];
-      atlas=1;sx=column*84;sw=84;sy=56+24*(column%3);sh=417-sy;
+      const west=slot.edge==='w';
+      sw=84;
+      if(atlas===3){
+        sx=(row*2+(west?0:1))*sw;sy=ribY;sh=336;
+      }else{
+        const column=ribs[key][west?0:1];
+        sx=column*sw;sy=56+24*(column%3);sh=417-sy;
+      }
       // Keep the paired connectors flat against the seven-pixel side wall.
       // Scale the complete assembly as a unit, with clearance for both collars.
       h=Math.min(sh/3,len-6);w=h*sw/sh;
@@ -45,7 +56,7 @@ const HullFittings=(()=>{
       x=west?px-reach-w:px+reach;
       y=py-h/2+(slot.rise||0);
     }
-    return {atlas,row,sx,sy,sw,sh,x,y,w,h,mirror};
+    return {kind,atlas,row,sx,sy,sw,sh,x,y,w,h,mirror};
   }
   function occupied(G,x,y){
     return x>=0&&x<G.COLS&&y>=0&&y<G.ROWS&&G.zoneGrid[G.idx(x,y)]!=null;
@@ -135,10 +146,10 @@ const HullFittings=(()=>{
     return plan;
   }
   function blit(ctx,r,im){
-    const {atlas,row,sx,sy,sw,sh,x,y,w,h,mirror}=r;
+    const {kind,atlas,row,sx,sy,sw,sh,x,y,w,h,mirror}=r;
     if(mirror){
       ctx.save();
-      if(atlas===1){ctx.translate(0,2*y+h);ctx.scale(1,-1)}
+      if(kind==='x'){ctx.translate(0,2*y+h);ctx.scale(1,-1)}
       else{ctx.translate(2*x+w,0);ctx.scale(-1,1)}
     }
     ctx.drawImage(im,sx,sy,sw,sh,x,y,w,h);
@@ -175,6 +186,6 @@ const HullFittings=(()=>{
     }
     if(im.naturalWidth)paint();else im.addEventListener?.('load',paint,{once:true});
   }
-  return {layout,shape,draw,blit,art,thumbnail};
+  return {sheets,invalidate:G=>cache.delete(G),layout,shape,draw,blit,art,thumbnail};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=HullFittings;

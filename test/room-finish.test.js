@@ -23,6 +23,7 @@ for(const part of Object.keys(Finish.parts)) {
   assert.ok(S.setFinish(id,{edge:s.edge,x:s.x,y:s.y,part,flip:true}).ok);
   assert.ok(slots().some(t=>t.part===part&&t.art.mirror));
 }
+assert.ok(S.setFinish(id,{edge:top.edge,x:top.x,y:top.y,part:'dish',flip:true}).ok);
 assert.ok(S.setFinish(id,{interior:'biology'}).ok);
 const custom=S.serialize().rooms[id].finish;
 assert.equal(S.projectGeometry().interiorOf(id),'biology');
@@ -53,6 +54,44 @@ assert.ok(S.setFinish(id,{interior:'auto'}).ok);
 assert.equal(S.serialize().rooms[id].finish,undefined);
 assert.equal(S.setFinish(id,{...top,part:'tanks'}).ok,false);
 assert.equal(Finish.clean({mounts:[null,{...top,x:-1},{...top,part:'__proto__'}],interior:'file',notes:'ignored'}),null);
+// Equal-size rooms used to receive the same four devices. Check both
+// across a three-wide station and down its two exposed sides.
+{
+  const station=WM.create();
+  for(let i=1;i<6;i++){
+    const x=i%3*18,y=Math.floor(i/3)*11;
+    assert.ok(station.addRoom({kind:'hab',rect:{x1:x,y1:y,x2:x+17,y2:y+10}}).ok);
+  }
+  const list=s=>Art.layout(s.projectGeometry()).all.map(t=>[t.edge,t.part]);
+  const design=list(station);
+  for(const edge of ['n','s','w','e']){
+    const row=design.filter(([e])=>e===edge).map(([,p])=>p);
+    assert.equal(new Set(row).size,'ns'.includes(edge)?3:2,'distinct '+edge+' equipment');
+  }
+  const imported=B.readBuild(B.exportBuild(station.serialize(),WM,{name:'Tier'}).text,WM,900);
+  const copy=WM.create();
+  assert.ok(copy.replaceLayout(imported.doc).ok);
+  assert.deepEqual(list(copy),design,'sharing and renumbering leave automatic gear in place');
+}
+{
+  const station=WM.create(),id=station.spawnRoomId();
+  assert.ok(station.resizeRoom(id,{x1:0,y1:0,x2:89,y2:59}).ok);
+  const plan=Art.layout(station.projectGeometry()).rooms.get(id);
+  for(const edge of ['n','s','w','e']){
+    const row=plan.filter(s=>s.edge===edge).map(s=>s.part);
+    assert.equal(new Set(row).size,5,'long '+edge+' rail');
+  }
+}
+{
+  const station=WM.create();
+  assert.ok(station.addRoom({kind:'hab',rects:[
+    {x1:40,y1:20,x2:77,y2:29},{x1:40,y1:0,x2:50,y2:19},{x1:67,y1:0,x2:77,y2:19}
+  ]}).ok);
+  const slots=Art.layout(station.projectGeometry()).rooms.get(station.roomAt(40,0));
+  const north=slots.filter(s=>s.edge==='n'&&s.art);
+  assert.ok(north.length>=2);
+  assert.equal(new Set(north.map(s=>s.part)).size,north.length,'separate roof runs keep cycling');
+}
 const shape=WM.create();
 assert.ok(shape.addRoom({kind:'factory',rects:[{x1:32,y1:0,x2:58,y2:6},{x1:32,y1:7,x2:39,y2:24}]}).ok);
 const g=shape.projectGeometry(),plan=Art.layout(g);
@@ -111,14 +150,18 @@ assert.ok(destination.props().every(p=>Sprites.spec(p.t)));
 // A docked rib has two closed clamps, even when flipped. Inspect the actual
 // painted alpha just outside the wall so reversed columns and open pipe ends
 // cannot pass by reporting the correct bounding box.
+function images(){
+  const {loadImage}=require('@napi-rs/canvas');
+  return Promise.all(Art.sheets.map(name=>loadImage(require.resolve('../frontend/assets/meridian-'+name+'.webp'))));
+}
 async function verifyMounts(){
-  const {createCanvas,loadImage}=require('@napi-rs/canvas');
-  const image=await loadImage(require.resolve('../frontend/assets/meridian-shift-ribs.webp'));
+  const {createCanvas}=require('@napi-rs/canvas');
+  const sheets=await images();
   const cv=createCanvas(120,144),c=cv.getContext('2d');
-  for(const edge of ['w','e'])for(const key of ['hatch','pipe','cooling'])for(const flip of [false,true]){
+  for(const edge of ['w','e'])for(const key of Object.keys(Finish.parts).filter(k=>Finish.canMount(k,edge)))for(const flip of [false,true]){
     c.clearRect(0,0,120,144);
     const a=Art.shape({edge,px:5,py:6,span:11},key,flip);
-    Art.blit(c,a,image,0,true);
+    Art.blit(c,a,sheets[a.atlas]);
     const data=c.getImageData(0,0,120,144).data;
     const ink=(x,y)=>data[4*(x+y*120)+3]>128;
     const wall=edge==='w'?52:67,sign=edge==='w'?-1:1;
@@ -167,9 +210,8 @@ async function verifyMounts(){
 // Measure the opaque artwork against the real station silhouette. Counting
 // sockets alone misses equipment buried behind a small room's wall or skirt.
 async function verifyHullContact(){
-  const {createCanvas,loadImage}=require('@napi-rs/canvas');
-  const sheets=await Promise.all(['shift-crown','shift-ribs','keel'].map(name=>
-    loadImage(require.resolve('../frontend/assets/meridian-'+name+'.webp'))));
+  const {createCanvas}=require('@napi-rs/canvas');
+  const sheets=await images();
   const cv=createCanvas(240,152),ctx=cv.getContext('2d');
   const previous={document:global.document,U:global.U};
   try{
@@ -269,8 +311,12 @@ for(const edge of ['n','s']){
   assert.ok(station.setFinish(id,{edge:s.edge,x:s.x,y:s.y,part:'thrust'}).ok);
   const G=station.projectGeometry();
   const code=require('node:fs').readFileSync(require.resolve('../frontend/app/hullpalette.js'),'utf8');
-  const palette=require('node:vm').runInNewContext(code+';HullPalette',{HullFittings:Art});
+  const palette=require('node:vm').runInNewContext(code+';HullPalette',{HullFittings:Art,RoomFinish:Finish});
   palette.open('hull');
   assert.equal(palette.hit(G,{tx:1,ty:6})?.part,'thrust','tap on the first visible row of a small thruster');
+  // A second click may arrive before Build produces its next projection.
+  assert.ok(palette.apply(station,G,id,{tx:1,ty:0}).ok);
+  const top=Art.layout(G).rooms.get(id).find(s=>s.edge==='n');
+  assert.equal(top.part,'relay','the next tool sees the newly placed rack on the same projection');
 }
 verifyMounts().then(verifyHullContact).then(()=>console.log('room-finish.test: OK')).catch(e=>{console.error(e);process.exitCode=1});

@@ -23,26 +23,48 @@ const RoomFinish = (() => {
     skylight: ['n','Habitat',5],
     hoist:    ['n','Crane',6],
     dish:     ['n','Dish',7],
+    dome:     ['n','Dome',0,3],
+    depot:    ['n','Depot',1,3],
+    aerial:   ['n','Aerials',2,3],
     pipe:     ['x','Pipes',0],
     hatch:    ['x','Hatch',1],
     cooling:  ['x','Vents',2],
+    fan:      ['x','Fans',0,3],
+    coil:     ['x','Coil',1,3],
+    pods:     ['x','Pods',2,3],
+    lock:     ['x','Airlock',3,3],
     beacon:   ['s','Beacon',0],
     tanks:    ['s','Tanks',1],
     cells:    ['s','Coolers',2],
-    thrust:   ['s','Thrusters',3]
+    thrust:   ['s','Thrusters',3],
+    clamp:    ['s','Clamps',0,3],
+    gondola:  ['s','Gondola',1,3]
   };
   const schemes = {
     medical:'relay',biology:'solar',hydroponics:'array',galley:'mast',quarters:'cabin',
     lounge:'skylight',fabrication:'hoist',helm:'dish',home:'relay',
     bridge:'dish',lab:'solar',hab:'skylight',factory:'hoist',storage:'mast'
   };
-  // Port, starboard and keel equipment follow the room's purpose. These
-  // choices survive re-numbering on import and edits to unrelated walls.
+  // Each room type has a lead rack and a set of compatible neighbours.
+  // Advance along the rail even when a hallway breaks it into separate runs.
+  const roofs = {
+    relay:    ['relay','solar','aerial','cabin','dome','mast','array'],
+    solar:    ['solar','relay','depot','dome','array','aerial','cabin'],
+    array:    ['array','depot','cabin','solar','skylight','mast','relay'],
+    mast:     ['mast','cabin','solar','depot','hoist','array','aerial'],
+    cabin:    ['cabin','relay','dome','skylight','depot','solar','aerial'],
+    skylight: ['skylight','aerial','depot','cabin','solar','relay','dome','mast'],
+    hoist:    ['hoist','depot','mast','array','relay','solar','cabin'],
+    dish:     ['dish','mast','array','aerial','relay','cabin','dome']
+  };
+  const sides = ['coil','fan','pods','hatch','pipe','lock','cooling'];
+  const keels = ['tanks','beacon','clamp','gondola','cells','thrust'];
+  // First port, starboard and keel fittings for each role.
   const equipment = {
-    relay:['cooling','hatch','tanks'], solar:['pipe','cooling','beacon'],
-    array:['pipe','pipe','cells'], mast:['hatch','pipe','tanks'],
-    cabin:['hatch','cooling','beacon'], skylight:['cooling','hatch','tanks'],
-    hoist:['pipe','cooling','cells'], dish:['cooling','hatch','thrust']
+    relay:['cooling','hatch','tanks'], solar:['pipe','fan','beacon'],
+    array:['coil','pipe','cells'], mast:['lock','cooling','clamp'],
+    cabin:['hatch','pods','gondola'], skylight:['pods','coil','tanks'],
+    hoist:['fan','lock','clamp'], dish:['cooling','hatch','thrust']
   };
   const has = (o,k) => Object.prototype.hasOwnProperty.call(o,k);
   const canMount = (k,e) => k==='empty' || (has(parts,k) && parts[k][0]===((e==='e'||e==='w')?'x':e));
@@ -103,13 +125,23 @@ const RoomFinish = (() => {
     // Only exterior runs with clear space beyond the raised wall get sockets.
     // HullFittings fits the artwork to the remaining clearance between
     // the two painted hull edges, including the lip and the plate ring.
+    // Room order survives a move, rename and the ID remap on import.
+    // Count siblings of this role only, independently of exposed edges.
+    const seen=new Map();
     for(const id of G.ROOM_IDS){
       const z=G.zones[id];if(!z)continue;
       const f=G.finishOf?.(id)||{},family=schemes[f.interior]||schemes[G.kindOf?.(id)]||'relay';
       const list=[];rooms.set(id,list);
-      const kit=equipment[family];
+      const kit=equipment[family],ordinal=seen.get(family)||0;
+      seen.set(family,ordinal+1);
       for(const [edge,dx,dy] of directions){
         const side=!!dx,minU=side?z.y1:z.x1,maxU=side?z.y2:z.x2,minV=side?z.x1:z.y1,maxV=side?z.x2:z.y2;
+        const pool=side?sides:dy>0?keels:roofs[family];
+        // Stagger the start by several sockets so adjoining two-bay rooms
+        // don't just shift the same pair one step along. Visit all six
+        // keel devices by alternating even and odd starts every three rooms.
+        let next=side?sides.indexOf(kit[dx<0?0:1])+ordinal*3:
+          dy>0?keels.indexOf(kit[2])+ordinal*2+Math.floor(ordinal/3):ordinal*3;
         for(let v=minV;v<=maxV;v++){
           let start=null;
           for(let u=minU;u<=maxU+1;u++){
@@ -128,16 +160,10 @@ const RoomFinish = (() => {
                 const a=start+Math.floor(j*span/count),b=start+Math.floor((j+1)*span/count),center=(a+b)/2;
                 const px=side?v+(dx>0?1:0):center,py=side?center:v+(dy>0?1:0);
                 const spanHere=b-a;
-                let part;
-                if(side){
-                  part=kit[dx<0?0:1];
-                  if(j%2)part=part==='pipe'?'cooling':'pipe';
-                }
-                else if(dy>0)part=j%2?(kit[2]==='cells'?'beacon':'cells'):kit[2];
-                else part=j%2?(family==='solar'?'mast':'solar'):family;
                 // Keep short spans available for deliberate manual placements.
                 // Automatic gear needs enough wall for the device and its feet.
-                const slot={id,edge,px,py,span:spanHere,part:f.bare||spanHere<6?'empty':part,flip:false,
+                const part=f.bare||spanHere<6?'empty':pool[next++%pool.length];
+                const slot={id,edge,px,py,span:spanHere,part,flip:false,
                   x:Math.round((px-z.x1)*4096/(z.x2-z.x1+1)),y:Math.round((py-z.y1)*4096/(z.y2-z.y1+1))};
                 list.push(slot);all.push(slot);
               }
