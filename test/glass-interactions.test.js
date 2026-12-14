@@ -169,3 +169,30 @@ assert.equal(reopenDock('tasks')._readDockState().height, undefined);
 settingsWindow._saveDockState({ height: Infinity, expanded: false });
 assert.equal(reopenDock('settings')._readDockState().height, null);
 console.log('glass preferences: normal height, maximized state, panel isolation and invalid-size recovery passed');
+
+// The Work grip uses device-independent heights and the same preference
+// store as the glass shell, including reset after maximizing.
+{
+  const start=src.indexOf("    const pull = document.createElement('button')");
+  const end=src.indexOf("    head.addEventListener('mousedown'",start);
+  assert(start>=0 && end>start);
+  const events={}, state={docked:true}, store=reopenDock('workflows');
+  const pull={setAttribute(){},setPointerCapture(){},addEventListener(k,h){events[k]=h;}};
+  const w={getBoundingClientRect(){return {height:2*(state.height||374)};}};
+  vm.runInNewContext(src.slice(start,end),{
+    document:{createElement:()=>pull}, head:{append(){}}, w,s:state,
+    seat(){},cancelMotion(){},zoom:()=>2,remember:()=>store._saveDockState(state)
+  });
+  const pointer=(type,y)=>events[type]({button:0,clientY:y,stopPropagation(){},preventDefault(){}});
+  pointer('pointerdown',460); pointer('pointermove',260); pointer('pointerup',260);
+  const read=()=>reopenDock('workflows')._readDockState();
+  assert.equal(read().height,474);
+  pointer('pointerdown',260); pointer('pointermove',1350); pointer('pointerup',1350);
+  assert.equal(read().height,220);
+  for (const key of ['ArrowUp','End']) events.keydown({key,stopPropagation(){},preventDefault(){}});
+  assert.equal(read().height,260);
+  assert.equal(read().expanded,true);
+  pointer('dblclick',260);
+  assert.equal(read().height,null);
+  assert.equal(read().expanded,false);
+}

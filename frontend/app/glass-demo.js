@@ -188,17 +188,22 @@
     head.insertBefore(controls,head.querySelector('.term-x'));
     const pull = document.createElement('button'); pull.className='gd-pull'; pull.type='button';
     pull.setAttribute('aria-label','Resize panel height. Drag or use arrow keys.');
+    pull.title = 'Drag up or down to resize · Double-click to reset';
     head.append(pull);
     let drag = null;
     pull.addEventListener('mousedown',e=>e.stopPropagation());
-    pull.addEventListener('dblclick',e=>e.stopPropagation());
+    pull.addEventListener('dblclick',e=>{
+      e.stopPropagation(); s.docked=true; s.expanded=false; s.height=null;
+      seat(w,s); remember();
+    });
     pull.addEventListener('pointerdown',e=>{
       if(e.button!==0)return;
       e.preventDefault();e.stopPropagation();cancelMotion(w,s);s.docked=true;s.expanded=false;
       drag={y:e.clientY,h:w.getBoundingClientRect().height/zoom()};pull.setPointerCapture(e.pointerId);
     });
     pull.addEventListener('pointermove',e=>{
-      if(!drag)return;s.height=drag.h+(drag.y-e.clientY)/zoom();seat(w,s);
+      if(!drag)return;
+      s.height=Math.max(220,drag.h+(drag.y-e.clientY)/zoom());seat(w,s);
     });
     const finish=()=>{if(drag)remember();drag=null;};pull.addEventListener('pointerup',finish);pull.addEventListener('pointercancel',finish);
     pull.addEventListener('keydown',e=>{
@@ -206,7 +211,7 @@
       e.preventDefault();e.stopPropagation();s.docked=true;
       if(e.key==='Home'){s.expanded=false;s.height=220;}
       else if(e.key==='End'){s.expanded=true;}
-      else {s.expanded=false;s.height=w.getBoundingClientRect().height/zoom()+(e.key==='ArrowUp'?40:-40);}
+      else {s.expanded=false;s.height=Math.max(220,w.getBoundingClientRect().height/zoom()+(e.key==='ArrowUp'?40:-40));}
       seat(w,s);remember();
     });
     head.addEventListener('mousedown',e=>{
@@ -220,6 +225,12 @@
       let moved=false;
       const move=ev=>{
         if(moved || Math.hypot(ev.clientX-startX,ev.clientY-startY)<4)return;
+        // Work can sit in a narrower center column than the other sheets.
+        // Carry its visible dimensions into the free window on detachment.
+        if (w.classList.contains('ws-docked')) {
+          const r = w.getBoundingClientRect(), z = zoom();
+          w.style.width = r.width/z+'px'; w.style.height = r.height/z+'px';
+        }
         moved=true;s.docked=false;s.expanded=false;s.dock.hidden=false;paintWindowButton(s.expand,'maximize','Maximize window');
         s.expand.setAttribute('aria-expanded','false');w.classList.remove('gd-docked');
         w.style.maxWidth='calc(100vw * var(--sn-unzoom,1) - 24px)';

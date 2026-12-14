@@ -1,25 +1,33 @@
 /* The room remains live above this single Work window. Layout uses the same
    glass, ink, focus and phosphor tokens as the rest of the station. */
-.term.wfw-win.ws-docked:not(.term-min-hidden) {
+/* Only a docked sheet follows the center column. Once sized, the same
+   geometry as the other glass windows owns its height, including Restore. */
+.term.wfw-win.ws-docked:not(.term-min-hidden):is(.gd-docked,:not(.gd-sheet)) {
   top: auto !important;
   bottom: calc(100% - var(--term-top) - var(--term-band) + 8px) !important;
   left: var(--strip-left, 10px) !important;
   width: var(--strip-width, calc(100% - 20px)) !important;
   max-width: var(--strip-width, calc(100% - 20px)) !important;
   min-width: 0 !important;
-  height: min(calc(42vh * var(--sn-unzoom, 1)), 396px) !important;
   min-height: 0 !important;
-  max-height: calc(42vh * var(--sn-unzoom, 1)) !important;
   box-sizing: border-box;
+  &:not(.gd-sized) {
+    height: clamp(320px, calc(52vh * var(--sn-unzoom, 1)), 504px) !important;
+    max-height: calc(var(--term-band) - 20px) !important;
+  }
 }
-/* A short instruction needs a few lines. Return the rest of the floor until
-   there is a delivery to read or a crew choice to make. */
-.term.wfw-win.ws-docked:not(.term-min-hidden):has(:is(.ws-writing,.ws-ready)),
-.term.wfw-win.ws-docked:not(.term-min-hidden):has(.ws-list > button:only-child):not(:has(.ws-save-notice,.ws-last)) {
-  height: min(calc(42vh * var(--sn-unzoom, 1)), 242px) !important;
+.glass-demo #terms .term.ws-docked .term-head .gd-pull {
+  left: 50%; width: min(32%, 192px); transform: translateX(-50%); height: 28px;
+  padding: 0; border: 0; background: none; box-shadow: none; overflow: visible;
 }
-.term.wfw-win.ws-docked:not(.term-min-hidden):has(:is(.ws-writing,.ws-ready) :is(.ws-pick,.ws-need,.ws-save-notice)) {
-  height: min(calc(42vh * var(--sn-unzoom, 1)), 302px) !important;
+.glass-demo #terms .term.ws-docked .gd-pull::after {
+  content: ''; position: absolute; top: 12px; left: 28%; width: 44%; height: 9px; border-radius: 6px;
+  background: repeating-linear-gradient(90deg,#48515c 0 2px,#afb7c2 2px 3px,#161a20 3px 5px);
+  box-shadow: 0 -1px 1px #000,0 1px 1px #fff6,inset 0 0 0 1px #06080b,inset 0 0 3px #111;
+}
+.glass-demo #terms .term.ws-docked .gd-pull:is(:hover,:focus-visible,:active)::after {
+  background: repeating-linear-gradient(0deg,var(--ph) 0 2px,#392614 2px 3px);
+  box-shadow: 0 0 9px var(--ph-glow2);
 }
 #terms:has(> .term.ws-docked:not(.term-min-hidden)):not(:has(> .term:not(.ws-docked,.term-min-hidden))) #term-scrim {
   background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none;
