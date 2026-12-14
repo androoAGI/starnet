@@ -76,10 +76,16 @@ if (M.titleFor) {
   const app = read('frontend/app/app.js');
   const recruitDoor = A.fnBody(app, '  function openSummonBayWith(classSeed) {');
   A.ok(/intent: 'recruit'/.test(recruitDoor), 'the CREW › RECRUIT door (openSummonBay → openSummonBayWith) opens the bay with intent: recruit');
-  // sliced from the function that wires it (enterGame), never a match anywhere in app.js (review 10-27)
-  const wiring = A.fnBody(app, '  function enterGame(opts) {');
-  A.ok(wiring.length > 1000 && wiring.length < app.length / 2, 'app.js enterGame (the floor wiring) sliced');
-  A.ok(/bbRecruit\.onclick = openSummonBay;/.test(wiring), 'and #bb-recruit is that door (wired as the floor comes up)');
+  // Exercise the Crew tab from the family registry, independent of unrelated recruitment prompts.
+  const ui = read('frontend/app/stationui.js');
+  const registry = ui.slice(ui.indexOf('const FAMILIES = {'), ui.indexOf('function familyOf('));
+  const calls = [];
+  const recruit = vm.runInNewContext(registry + "\nFAMILIES.crew.tabs.find(t => t.id === 'recruit')", {
+    App: { openSummonBay: () => calls.push('openSummonBay') }
+  });
+  recruit?.open?.();
+  A.eq(calls, ['openSummonBay'], 'the Crew › Recruit tab opens the recruitment bay once');
+  A.ok(/openSummonBayWith\(null\)/.test(A.fnBody(app, '  function openSummonBay() {')), 'the unseeded door calls the same recruit-intent function');
 }
 
 A.report('bay-intent');

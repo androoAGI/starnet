@@ -114,7 +114,7 @@ const NY = require('../frontend/app/needsyou.js');
   // only a build whose session cannot be had (the Commander deleted it: ensureSession returns null, adopt refuses the
   // tombstone) falls back to DELIVERABLES › NEEDS A DECISION, and its row names DELIVERABLES before the click
   deleted.add('workshop-b1');
-  A.eq(NY.items(NOW).find(i => i.key === 'build:b1').where, 'DELIVERABLES', 'a build whose session was deleted names DELIVERABLES, where its door now goes');
+  A.eq(NY.items(NOW).find(i => i.key === 'build:b1').where, 'FILES & REVIEWS', 'a build whose session was deleted names FILES & REVIEWS, where its door now goes');
   global.document = { querySelector: sel => sel === '#dl-status' ? { closest: () => ({}) } : null, hidden: false };
   ensured.length = 0;
   A.eq(NY.openKey('build:b1'), { conversation: false }, '…and opens DELIVERABLES, a window (NOTIFICATIONS keeps the focus there)');

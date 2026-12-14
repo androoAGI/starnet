@@ -120,11 +120,18 @@ function boot(opts) {
   for (const p of Places.PLACES) ok(t.description.indexOf(p.id + ' (' + p.words + ')') >= 0, 'the description names ' + p.id + ' in the UI\'s words');
 
   let env = boot(), r = await env.run({ place: 'deliverables' });
-  ok(/^OPEN on the Commander's screen: DELIVERABLES/.test(r.content), 'a window opens and the answer names it in UI words');
+  ok(/^OPEN on the Commander's screen: WORK › RESULTS › FILES & REVIEWS\b/.test(r.content), 'a window opens and the answer names it in UI words');
   eq(env.calls, [['term', 'deliverables', undefined]], 'through showTerm, once');
 
   env = boot(); r = await env.run({ place: 'settings-spending' });
+  ok(/^OPEN on the Commander's screen: SYSTEM › SETTINGS › USAGE\b/.test(r.content), 'spending uses the System path');
   eq(env.calls, [['term', 'settings', 'budget']], 'a settings section lands on its console section');
+  env = boot(); r = await env.run({ place: 'find-a-service' });
+  eq(env.calls, [['term', 'connectors', 'catalog']], 'the renamed Services section keeps its original deep link');
+  ok(/^OPEN on the Commander's screen: CONNECT › ABILITIES › SERVICES\b/.test(r.content), 'Services and Apps have distinct names');
+  env = boot(); r = await env.run({ place: 'apps' });
+  eq(env.calls, [['term', 'apps', undefined]], 'Apps opens its own window regardless of list size');
+  ok(/^OPEN on the Commander's screen: APPS\b/.test(r.content), 'the Apps route names the app launcher');
   env = boot(); await env.run({ place: 'new-schedule' });
   eq(env.calls, [['term', 'automation', 'routines-create']], 'a form opens on its own section');
   env = boot(); await env.run({ place: 'to-review' });
@@ -163,7 +170,7 @@ function boot(opts) {
   // a watched run's FIRST call can overtake its own agent.run.start (two connections, no order): the page waits for
   // that confirmation instead of refusing the Commander's own run (station-show.e2e failed 1 in 10 on this, 2026-10-22)
   env = boot({ unconfirmed: true, confirm: 'run1' }); r = await env.run({ place: 'deliverables' });
-  ok(/^OPEN on the Commander's screen: DELIVERABLES/.test(r.content), 'a first call that beats its run.start still opens: ' + r.content.slice(0, 90));
+  ok(/^OPEN on the Commander's screen: WORK › RESULTS › FILES & REVIEWS\b/.test(r.content), 'a first call that beats its run.start still opens: ' + r.content.slice(0, 90));
   eq([env.calls, env.bus.count('agent.run.start')], [[['term', 'deliverables', undefined]], 0], 'opened once, and the wait left no listener behind');
   env = boot({ unconfirmed: true, confirm: 'someone-else' }); r = await env.run({ place: 'settings' });
   ok(/^REFUSED: the Commander is not looking at this conversation/.test(r.content) && !env.calls.length, 'the run that confirms is another run: still refused, nothing opened');
@@ -173,7 +180,8 @@ function boot(opts) {
   r = await boot({ noPage: true }).run({ place: 'settings' });
   ok(/^REFUSED: this run has no StarNet page attached/.test(r.content), 'no page attached: an honest refusal');
   r = await boot({ refuse: 'apps' }).run({ place: 'apps' });
-  ok(/^REFUSED: APPS did not open .*no app exists yet/.test(r.content), 'a window that did not open is never reported open');
+  ok(/^REFUSED: APPS did not open on the Commander's screen/.test(r.content) && !/no app exists yet/.test(r.content),
+    'a refused Apps window never asserts that the list is empty');
   r = await boot().run({ place: 'the moon' });
   ok(/^REFUSED: there is no StarNet place/.test(r.content), 'an unknown place refuses');
 

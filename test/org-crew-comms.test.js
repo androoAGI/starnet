@@ -63,7 +63,7 @@ A.ok(!MKT.includes("'⏼ DEPLOY TO ") && !MKT.includes("'\">⏼ DEPLOY TO ") && 
 A.ok(!MKT.includes("sectH('▮ YOUR SPECIALISTS')") && !MKT.includes('SPECIALIST ARCHIVE — deep cuts') && !MKT.includes("SPECIALIST ARCHIVE (' +") &&
   MKT.includes("sectH('▮ YOUR CLASSES')") && MKT.includes("sectH('▮ CLASS ARCHIVE — deep cuts')"), 'P22: the nouns are CLASS / YOUR CLASSES / CLASS ARCHIVE');
 // sentence case since the old-UI review (10-26 #8: the leads were lowercase); the words are P22's
-A.ok(/'Recruit a new agent onto your crew — it gets its own session'/.test(MKT) && /'Choose a class for your agent'/.test(MKT), 'P22: the subtitles say recruit / choose a class');
+A.ok(/'Recruit a new agent onto your crew — it gets its own chat'/.test(MKT) && /'Choose a class for your agent'/.test(MKT), 'P22: the subtitles say recruit / choose a class');
 A.ok(!/Same as the orchestrator|Inherits your orchestrator/.test(MKT) && !/inheritLabel: 'Same as the station default'/.test(MKT) && /Copies the model of the agent on the line now/.test(MKT),
   'P22: the model copy says an unpinned recruit copies the on-the-line agent\'s model (it does not track the station default)');
 A.ok(/model:\s*\(pin && pin\.model\)\s*\|\|\s*agent\.model/.test(read('frontend/app/app.js')), 'P22: …which stays true: summonAgent copies the focused agent\'s model');
@@ -95,7 +95,8 @@ A.ok(/model:\s*\(pin && pin\.model\)\s*\|\|\s*agent\.model/.test(read('frontend/
 A.ok(!/AS A SPECIALTY|SAVE SPECIALTY|EDIT SPECIALTY|none of your specialists|as a specialty above|before summoning|its own <span data-hint="workstream">chat thread/.test(MKT) &&
   MKT.includes('＋ SAVE THIS AGENT AS A CLASS') && MKT.includes("'none of your classes match your search'") && MKT.includes('build one with the plus at the top') && MKT.includes('before recruiting') &&
   MKT.includes('its own <span data-hint="workstream">session</span>'), 'P22 fix: the hints, save key, name helper and CTA sub-line speak RECRUIT / CLASS / session too');
-A.ok(read('frontend/index.html').includes('<b>RECRUIT</b><small>pick a class, or re-spec your agent</small>') && /Recruitment Bay and RECRUIT one/.test(MAN), 'P22: the dock subtitle and the manual say RECRUIT');
+A.ok(/id: 'recruit', k: 'marketplace', label: 'RECRUIT', tip: 'Add an agent or change a class'/.test(SUI) &&
+  /CREW › RECRUIT/.test(MAN) && /Recruitment Bay and RECRUIT one/.test(MAN), 'P22: the Crew tab and the manual say RECRUIT');
 
 /* ---------- P26: name the open session in the COMMS title (behaviour, run in a vm against the shipped functions) ---------- */
 const CHAT = read('frontend/app/chat.js');

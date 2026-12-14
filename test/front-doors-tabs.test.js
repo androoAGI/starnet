@@ -13,11 +13,30 @@ const ui = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'statio
 const sw = ui.slice(ui.indexOf('function switchFamilyTab('), ui.indexOf('function swapInPlace('));
 A.ok(sw.length > 0, 'switchFamilyTab exists');
 A.ok(/const lit = familyActiveTab\(famId, fromKey\);\s*if \(tab\.k === fromKey && lit && lit\.id === tab\.id\) return;/.test(sw), 'the lit tab again does nothing');
-const guard = sw.indexOf("if (w && windowDirty(w) && !w._closeArmed) { requestCloseTerm(fromKey); return; }");
+const guard = sw.indexOf('if (w && windowDirty(w) && !w._closeArmed) {');
 A.ok(guard > 0, 'a dirty window arms the guard on the first click and never closes on it');
 A.ok(guard < sw.indexOf("if (tab.k === fromKey) { openFamilyTab(famId, tab); return; }"), 'the guard also covers a tab in the same window');
 A.ok(guard < sw.indexOf('swapInPlace(fromKey'), 'and a tab in another window');
 A.ok(!/if \(w && windowDirty\(w\)\) \{ requestCloseTerm\(fromKey\); return; \}/.test(sw), 'an armed second click is not routed to close the menu');
+// A warning can change its wording. Run the two presses and verify what they do.
+{
+  const warning = {}, w = { querySelector: () => warning }, calls = [];
+  const ctx = {
+    open: { settings: w }, windowDirty: () => true, familyActiveTab: () => ({ id: 'settings' }),
+    requestCloseTerm: key => { w._closeArmed = true; calls.push('armed ' + key); },
+    swapInPlace: (key, next) => { calls.push('swap ' + key); next(); },
+    openFamilyTab: (id, tab) => calls.push('open ' + tab.id)
+  };
+  require('vm').runInNewContext(A.fnBody(ui, 'function switchFamilyTab(fromKey, famId, tab)'), ctx);
+  const press = k => ctx.switchFamilyTab('settings', 'system', { id: k, k });
+  press('settings');
+  A.eq(calls, [], 'the lit tab leaves the draft alone');
+  press('manual');
+  A.eq(calls, ['armed settings'], 'first press keeps Settings open');
+  A.ok(/again to discard/.test(warning.textContent), 'the warning explains the next press');
+  press('manual');
+  A.eq(calls, ['armed settings', 'swap settings', 'open manual'], 'the confirmed press opens the requested tab exactly once');
+}
 // requestCloseTerm arms (never closes) a dirty, un-armed window: the guard's first click is safe
 const rc = ui.slice(ui.indexOf('function requestCloseTerm('), ui.indexOf('function requestCloseTerm(') + 400);
 A.ok(/if \(w\._closeArmed \|\| !windowDirty\(w\)\) \{ closeTerm\(key\); return; \}/.test(rc), 'requestCloseTerm closes only an armed or clean window');
@@ -42,23 +61,50 @@ A.ok(/if \(key === 'settings' && \(activeId === 'models' \|\| activeId === 'live
 // not only inside the glass skin, or both thumbs point up and the right-hand one files a miss (sweep 10-02)
 const appCss = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'css', 'app.css'), 'utf8');
 A.ok(/^\.thumb-down \.thumb-px \{ transform: rotate\(180deg\); \}/m.test(appCss), 'app.css flips the down-thumb unscoped');
-// org pass 10-14 (P11, #45/#46): MY WORK's FIRST open lands on DELIVERABLES (the TASKS board reads empty after plain
-// COMMS work); after that the dock button reopens the last-used tab. Tab ORDER is unchanged. Runs the REAL toggleFamily.
+// Exercise the actual cold entry, tab routing and minimized-window path. A remembered
+// secondary tab must not divert a fresh open, or overwrite an existing draft.
 {
   const vm = require('vm');
-  const fam = ui.slice(ui.indexOf('const FAMILIES = {'), ui.indexOf('// which menu a window belongs to'));
-  const tf = ui.slice(ui.indexOf('function toggleFamily(famId) {'), ui.indexOf('function toggleTerm(key, title, builder, opts) {'));
-  A.ok(fam.length > 0 && tf.length > 0, 'FAMILIES and toggleFamily are found');
-  const ctx = { open: {}, minimized: {}, store: {}, opened: [], familyOf: () => null };
-  ctx.openFamilyTab = (f, t) => ctx.opened.push(f + ':' + t.id);
-  vm.createContext(ctx); vm.runInContext(fam + '\n' + tf + '\nthis.FAMILIES = FAMILIES; this.toggleFamily = toggleFamily;', ctx);
-  A.eq(Object.keys(ctx.FAMILIES).join(','), 'connect', 'Work is one action, only Connect offers tabs');
-  ctx.store.famLast = { mywork: 'tasks', automate: 'schedules', connect: 'channels' };
+  const fam = ui.slice(ui.indexOf('const FAMILIES = {'), ui.indexOf('function familyActiveTab('));
+  const functions = ['function showTerm(key, section)', 'function windowDirty(w)', 'function toggleFamily(famId)', 'function openFamilyTab(famId, tab)', 'function rememberFamilyTab(famId, tabId)'];
+  const calls = [];
+  let intent = 'recipes';
+  const ctx = {
+    open: {}, minimized: {}, store: { famLast: { crew: 'commander', connect: 'channels', system: 'manual' } },
+    present: [{ id: 'nova' }, { id: 'mina' }], sel: 0, consoleSection: { agents: 'memory', settings: 'budget' },
+    Marketplace: { currentIntent: () => intent },
+    App: { currentAgent: () => ({ id: 'nova' }), railAgentFilter: () => 'mina', openSummonBay: () => calls.push('recruit') },
+    TERM_ALIAS: {}, shown: key => ({ key, open: true }),
+    save() {}, openTerm: (key, section) => calls.push([key, section]), restoreTerm: key => calls.push(['restore', key])
+  };
+  vm.runInNewContext([fam, ...functions.map(name => A.fnBody(ui, name)), 'this.families = FAMILIES;'].join('\n'), ctx);
+  const tabs = id => ctx.families[id].tabs.map(t => [t.id, t.k]);
+  A.eq(Object.keys(ctx.families).sort(), ['connect', 'crew', 'system'], 'only the three multi-view docks have tabs');
+  A.eq(tabs('crew'), [['agents', 'agents'], ['recruit', 'marketplace'], ['commander', 'commander']], 'Crew tabs keep their routes');
+  A.eq(tabs('connect'), [['abilities', 'connectors'], ['channels', 'messaging']], 'Abilities and Channels use separate windows');
+  A.eq(tabs('system'), [['settings', 'settings'], ['notifs', 'notifs'], ['updates', 'updates'], ['manual', 'manual']], 'all four System destinations survive');
   ctx.toggleFamily('connect');
-  A.eq(ctx.opened.pop(), 'connect:channels', 'Connect still reopens its last-used tab');
-  ctx.store.famLast = {};
+  ctx.toggleFamily('system');
+  ctx.toggleFamily('crew');
+  A.eq(calls.splice(0), [['connectors', 'catalog'], ['settings', undefined], ['agents', undefined]], 'closed buttons open Services, Settings and Agents');
+  A.eq([ctx.sel, ctx.consoleSection.agents, ctx.consoleSection.settings], [1, 'brief', 'budget'], 'Crew opens the selected Brief and System respects the saved section');
+  A.eq(ctx.familyOf('marketplace'), null, 'recipes are not part of Crew');
+  intent = 'recruit';
+  A.eq(ctx.familyOf('marketplace'), 'crew', 'recruitment belongs to Crew');
+  ctx.openFamilyTab('crew', ctx.families.crew.tabs.find(t => t.id === 'recruit'));
+  ctx.present = [];
+  ctx.toggleFamily('crew');
+  A.eq(calls.splice(0), ['recruit', 'recruit'], 'the tab and a fresh empty roster both enter the recruitment bay');
+  ctx.App.currentAgent = () => null;
+  ctx.toggleFamily('crew');
+  A.eq(calls.splice(0), [['agents', undefined]], 'an uninitialized roster still opens Crew when recruitment has no current agent');
+  ctx.openFamilyTab('system', ctx.families.system.tabs.find(t => t.id === 'updates'));
+  ctx.openFamilyTab('crew', ctx.families.crew.tabs.find(t => t.id === 'commander'));
+  A.eq(calls.splice(0), [['updates', undefined], ['commander', undefined]], 'Updates and You open their panels via the same tab handler');
+  ctx.open.messaging = {};
+  ctx.minimized.messaging = true;
   ctx.toggleFamily('connect');
-  A.eq(ctx.opened.pop(), 'connect:abilities', 'Connect defaults to abilities');
+  A.eq(calls, [['restore', 'messaging']], 'a minimized Channels draft wins over the Services default');
 }
 // org D9 (10-14): a door that moves an OPEN menu window to another section (AWAY WORK while SCHEDULES shows) lights that tab too
 A.ok(/if \(open\[key\]\) \{ if \(minimized\[key\]\) restoreTerm\(key\); if \(section\) \{ rerender\(key\); syncFamilyTabs\(open\[key\], key\); \} return; \}/.test(ui),
@@ -70,7 +116,7 @@ A.ok(/if \(open\[key\]\) \{ if \(minimized\[key\]\) restoreTerm\(key\); if \(sec
    own height. Run the REAL swapInPlace: the height the opening sheet is seated at must be the source's. */
 {
   const vm = require('vm');
-  const src = ui.slice(ui.indexOf('  function swapInPlace('), ui.indexOf('  // the dock button of a menu'));
+  const src = A.fnBody(ui, 'function swapInPlace(fromKey, openNext, toKey)');
   const run = (toKeyArg) => {
     const seatedAt = [];
     const ctx = {

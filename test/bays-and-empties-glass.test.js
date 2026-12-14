@@ -18,13 +18,13 @@ const app = strip(read('frontend/css/app.css')), pip = strip(read('frontend/css/
 
 /* #7 */
 const con = read('frontend/app/windows/connectors.js');
-A.ok(/: '<div class="ky-empty">No API keys yet\. Pick an app in APPS, or add your own key below\. '/.test(con), 'the empty API KEYS line is its own calm class');
+A.ok(/: '<div class="ky-empty">No API keys yet\. Pick a service in SERVICES, or add your own key below\. '/.test(con), 'the empty API KEYS line is its own calm class');
 A.ok(!/<div class="mc-detail">No API keys yet/.test(con), 'never the alarm-red .mc-detail');
 A.ok(/color: var\(--ph-dim\)/.test(rule(app, '.ky-empty')) && /font-size: 15px/.test(rule(app, '.ky-empty')), 'dim, readable words');
 
 /* #8 */
 const mkt = read('frontend/app/marketplace.js');
-A.ok(/'Ready-made jobs\. Pick one and ' \+ who \+ ' starts it in a new session\.'/.test(mkt) && /'Recruit a new agent onto your crew — it gets its own session'/.test(mkt) && /'Choose a class for your agent'/.test(mkt) && /'Re-spec ' \+ who/.test(mkt), 'the bay leads read in sentence case');
+A.ok(/'Ready-made jobs\. Pick one and ' \+ who \+ ' starts it in a new session\.'/.test(mkt) && /'Recruit a new agent onto your crew — it gets its own chat'/.test(mkt) && /'Choose a class for your agent'/.test(mkt) && /'Re-spec ' \+ who/.test(mkt), 'the bay leads read in sentence case');
 A.ok(/<button class="mkt-cta-main mkt-do-launch">START SESSION<\/button>/.test(mkt) && /<button class="bb sm mkt-do-launch">START SESSION<\/button>/.test(mkt), 'START SESSION carries no ▸');
 A.ok(/'">' \+ ctaLabel \+ '<\/button>'/.test(mkt), 'the recruit key ends on its words (no trailing ▸)');
 const key = rule(pip, 'body.glass-demo:not(.hud-mode) .term :is(.mkt-cta-main, .mkt-recruit .mkt-cta-main)');

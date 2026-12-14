@@ -52,7 +52,13 @@ A.ok(/WORK › TASKS/.test(entry('workstream')) && /SESSIONS/.test(entry('workst
 const key9 = (build.match(/id: 'line', key: '9', label: '([^']+)'/) || [])[1];
 A.eq(key9, 'CONVEYOR LINES', 'build.js names key 9 CONVEYOR LINES');
 A.ok(/\['9', 'Conveyor lines'\]/.test(tutorial) && !/\['9', 'Layouts'\]/.test(tutorial), 'CONTROLS names key 9 the way BUILD does');
-A.ok(/<div><b>APPS<\/b>/.test(tutorial), 'CONTROLS lists the APPS dock');
+const dockNames = ['CREW', 'WORK', 'BUILD', 'CONNECT', 'APPS', 'SYSTEM'];
+const map = tutorial.slice(tutorial.indexOf('class="fm-map fm-dock"')).split('</div></div>')[0];
+A.eq([...map.matchAll(/<div><b>([A-Z]+)<\/b>/g)].map(m => m[1]), dockNames, 'the manual lists all six buttons in order');
+const dock = read('frontend/index.html').split('<footer id="bottombar">')[1].split('</footer>')[0];
+A.eq([...dock.matchAll(/<button class="bb-grp"[^>]*><span class="bb-gi">[^<]*<\/span>([A-Z]+)/g)].map(m => m[1]), dockNames,
+  'the dock shows exactly the six names in the manual');
+A.ok(!/class="bb-menu"|aria-haspopup="menu"|data-group="apps" hidden/.test(dock), 'the buttons are direct and Apps stays visible before creation');
 // P30 polish: a key chip holds only keys — never context words ("Esc in COMMS") and never a '+' doing double duty as
 // joiner and key ("Ctrl + / Ctrl -"); the focus keys' sentences get their own one-column list; an odd dock card spans
 A.ok(!/\['Esc in COMMS'/.test(tutorial) && !/'Ctrl \+ \/ Ctrl -'/.test(tutorial), 'no context words or ambiguous joiners inside a key chip');
@@ -116,7 +122,7 @@ A.ok(app && !/START FRESH/.test(app.about) && /ERASE EVERYTHING/.test(app.about)
 }
 
 // ---- MY WORK display words; keys unchanged ----
-A.ok(/const WORK_LABELS = \{ workflows: 'WORK', automation: 'AUTOMATION', commander: 'YOU', quests: 'QUESTS', tasks: 'TASKS', deliverables: 'DELIVERABLES', agents: 'AGENT DOSSIER', notifs: 'NOTIFICATIONS' \}/.test(station),
+A.ok(/const WORK_LABELS = \{ workflows: 'WORK', automation: 'AUTOMATION', commander: 'YOU', quests: 'QUESTS', tasks: 'TASKS', deliverables: 'FILES & REVIEWS', agents: 'AGENT DOSSIER', notifs: 'NOTIFICATIONS' \}/.test(station),
   'MY WORK\'s trail words read TASKS / AGENT DOSSIER, keyed by the unchanged window ids');
 A.ok(/tasks:\s+\['TASKS',\s+buildTasks,/.test(station) && /agents:\s+\['AGENT DOSSIER',\s+buildAgents,/.test(station), 'window titles: TASKS and AGENT DOSSIER');
 A.ok(/Manage planned tasks under WORK › TASKS/.test(station) && !/on the TASK BOARD and saved/.test(station), 'ABOUT names WORK › TASKS');
@@ -133,34 +139,35 @@ for (const o of [undefined, { cancelSource: 'estop_by_run' }]) {
 }
 
 /* ---- org P05: "where do I paste my key?" has one answer per kind of key ----
-   SETTINGS' tip and dock subtitle say what is actually in there; ABILITIES' own copy names its real tabs; AI & MODELS'
+   The System button and Settings tip name their destinations; ABILITIES' own copy names its real tabs; AI & MODELS'
    API KEYS points service keys at CONNECT › ABILITIES › CONNECTED › API KEYS through the places.js target.
-   (UX night 2026-10-26, Andrew: CONNECT "more like the settings menu" — ONE flat list APPS / CONNECTED / SKILL MARKET /
+   (UX night 2026-10-26, Andrew: CONNECT "more like the settings menu" — ONE flat list SERVICES / CONNECTED / SKILL MARKET /
    SKILLS / TOOLS / EXTENSIONS; the old keys tab is the API KEYS block inside CONNECTED, reached by the same 'keys' section.) */
 {
   const rd = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   const sys = rd('frontend/app/systems.js'), idx = rd('frontend/index.html'), con = rd('frontend/app/windows/connectors.js');
   const ui = rd('frontend/app/stationui.js'), places = rd('frontend/app/places.js');
   A.ok(/tip: 'Models, keys, permissions, spending & more'/.test(sys), 'SETTINGS dock tip names what Settings holds, and says there is more');
-  A.ok(/<small>models, keys, permissions, spending &amp; more<\/small>/.test(idx), 'the SETTINGS dock subtitle says the same line, on one line like its neighbours');
+  A.ok(/id="bb-system"[^>]+data-family="system"[^>]+title="Settings, notifications, updates and the Field Manual"/.test(idx)
+    && /id: 'settings', k: 'settings'/.test(ui), 'the System button names Settings and its tab leads to the settings window');
   A.ok(!/Keys, models, voice, data|keys, models, voice, data/.test(sys + idx), 'the old "keys, models, voice, data" line is gone');
   A.ok(!/in <b>MCP CONNECTORS<\/b>|in <b>KEYS<\/b>|in TOOLSETS:|'CATALOG' : 'MCP CONNECTORS'/.test(con), 'ABILITIES copy names no retired tab (MCP CONNECTORS, KEYS, TOOLSETS)');
   A.ok(!/SAVED API CONNECTIONS|CONNECTED SERVICES|BUILT-IN ABILITIES|label: 'CATALOG'/.test(con.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '')), 'ABILITIES copy names none of the pre-flat-list tabs (SAVED API CONNECTIONS, CONNECTED SERVICES, BUILT-IN ABILITIES, CATALOG)');
-  A.ok(/Not listed\? Add it yourself in <b>CONNECTED<\/b>: a service by its address, or any platform’s API key\./.test(con), 'the APPS footer sends an unlisted platform to CONNECTED (a service by its address, or an API key)');
-  A.ok(/\{ id: 'catalog', label: 'APPS'/.test(con) && /\{ id: 'mcp', label: 'CONNECTED'/.test(con) && /\{ id: 'toolsets', label: 'TOOLS'/.test(con) && /id="ab-keys"><span class="sec-l">API KEYS</.test(con), 'the names it uses are the real rail labels, and API KEYS is a real block of CONNECTED');
+  A.ok(/Not listed\? Add it yourself in <b>CONNECTED<\/b>: a service by its address, or any platform’s API key\./.test(con), 'the SERVICES footer sends an unlisted platform to CONNECTED (a service by its address, or an API key)');
+  A.ok(/\{ id: 'catalog', label: 'SERVICES'/.test(con) && /\{ id: 'mcp', label: 'CONNECTED'/.test(con) && /\{ id: 'toolsets', label: 'TOOLS'/.test(con) && /id="ab-keys"><span class="sec-l">API KEYS</.test(con), 'the names it uses are the real rail labels, and API KEYS is a real block of CONNECTED');
   // (live walk 10-14) the service-key door lands ON the API KEYS block — the place its sentence names — and the sign-in
-  // services are named at APPS, the neighbouring section of that same window
-  A.ok(/A key for any other service goes in CONNECT › ABILITIES › CONNECTED › API KEYS; Gmail, Notion and other sign-in services connect from APPS beside it\.<\/p>' \+\s*'<div class="mc-acts"><button type="button" class="bb sm" data-act="to-service-keys">▸ CONNECT › API KEYS<\/button><\/div>/.test(ui), 'API KEYS: one full-strength glass key to CONNECTED › API KEYS, outside the dimmed prose; Gmail/Notion named at APPS');
+  // services are named at SERVICES, the neighbouring section of that same window
+  A.ok(/A key for any other service goes in CONNECT › ABILITIES › CONNECTED › API KEYS; Gmail, Notion and other sign-in services connect from SERVICES beside it\.<\/p>' \+\s*'<div class="mc-acts"><button type="button" class="bb sm" data-act="to-service-keys">▸ CONNECT › API KEYS<\/button><\/div>/.test(ui), 'API KEYS: one full-strength glass key to CONNECTED › API KEYS, outside the dimmed prose; Gmail/Notion named at SERVICES');
   A.ok(!/data-act="to-service-catalog"|↗ CATALOG<\/button>/.test(ui), 'the old door to CATALOG (which the sentence never named as the key place) is gone');
   A.ok(!/Keys for Gmail, Notion and other services live in CONNECT › ABILITIES › (?:SAVED API CONNECTIONS|CONNECTED › API KEYS)/.test(ui), 'never the old wrong claim: an API key cannot connect Gmail or Notion');
   A.ok(/toServiceKeys\.addEventListener\('click', \(\) => \{ sfx\('click'\); openTerm\('connectors', 'keys'\); \}\)/.test(ui), 'the key opens the connectors keys section');
   A.ok(/connectors: \{ keys: \['mcp', '#ab-keys'\]/.test(ui), 'and the keys section lands on CONNECTED, scrolled to its API KEYS block');
   A.ok(/P\('api-connections', 'CONNECT › ABILITIES › CONNECTED › API KEYS', [^\n]*\{ term: 'connectors', section: 'keys' \}\)/.test(places), 'which is the places.js api-connections target');
-  A.ok(/P\('find-a-service', [^\n]*\{ term: 'connectors', section: 'catalog' \}\)/.test(places) && /\{ id: 'catalog', label: 'APPS'/.test(con), 'APPS, named for the sign-in services, is a real section of that window');
+  A.ok(/P\('find-a-service', 'CONNECT › ABILITIES › SERVICES', [^\n]*\{ term: 'connectors', section: 'catalog' \}\)/.test(places) && /\{ id: 'catalog', label: 'SERVICES'/.test(con), 'SERVICES, named for the sign-in services, is a real section of that window');
   // (live walk 10-14) the STORE under the key keeps the section's spacing, never flush against the key
   const setCss = rd('frontend/css/settings.css');
   A.ok(/\.settings-console \.mc-acts \+ #credits-store:not\(:empty\) \{ margin-top: 18px; \}/.test(setCss) && /'<div id="credits-store"><\/div>';/.test(ui), 'the STORE sits 18px below the API KEYS key row');
-  // the named examples really are SIGN IN catalog connectors (the reason the door is APPS, not API KEYS)
+  // the named examples really are SIGN IN catalog connectors (the reason the door is SERVICES, not API KEYS)
   const cat = rd('sidecar/mcp/catalog.js');
   for (const id of ['gmail', 'notion']) A.ok(new RegExp("\\{ id: '" + id + "', [^\\n]*authType: 'oauth'").test(cat), id + ' is an oauth CATALOG connector');
   // the public "Connect a service" guide walks the same paths the app shows (P05 review): no retired window or tab name

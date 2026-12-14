@@ -31,7 +31,7 @@ const stationui = read('frontend/app/stationui.js');
 A.ok(!/registerWindow\('outbox'/.test(station), 'OUTBOX is no longer a window of its own (no second place for finished work)');
 A.ok(/window\.OutboxView = \{[\s\S]{0,80}build: buildOutbox/.test(station), 'the list exports OutboxView.build for DELIVERABLES to mount');
 A.ok(/outbox:\s*\{ term: 'deliverables', section: 'review'/.test(stationui), "TERM_ALIAS routes 'outbox' to DELIVERABLES § review");
-A.ok(/deliverables:\['DELIVERABLES',[\s\S]{0,600}OutboxView\.build\(host\)/.test(stationui), 'the DELIVERABLES window mounts TO REVIEW above its library');
+A.ok(/deliverables:\['FILES & REVIEWS',[\s\S]{0,600}OutboxView\.build\(host\)/.test(stationui), 'the Files & reviews window mounts TO REVIEW above its library');
 A.ok(!/\{ id: 'outbox', k: 'outbox'/.test(stationui), 'MY WORK carries no OUTBOX tab');
 /* A FLOOR OUTBOX IS ITS OWN LINE'S (Andrew 10-03: "the outbox should only show output of the specific conveyor system, it
    should never link back to deliverables"): the chute click opens the workflow that ships into THAT outbox, never the
