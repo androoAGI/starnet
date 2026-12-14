@@ -744,12 +744,11 @@ const App = (() => {
      focus follows whichever workstream is active (switchWorkstream calls it with the stream's agentId). */
   function liveAgents() { return [...agents.values()]; }
   function reorderCrew(ids) { if (typeof CrewOrder === 'undefined' || !CrewOrder.reorder(agents, ids)) return false; persist(); pushRoster(); if (typeof StationUI !== 'undefined' && StationUI.setRoster) StationUI.setRoster(liveAgents()); renderRail(); return true; }   // CREW ORDER (crew-order.js): the CREW drag lays the registry out in the Commander's order; save, sidecar roster, COMMS rail follow
-  // Canvas bodies carry stable agent ids, while the dossier owns a roster index. Resolve at click time from
-  // the same live registry StationUI receives so a summoned specialist opens its own record without changing
-  // COMMS focus. Unknown/stale bodies fail closed instead of silently opening the Overseer.
+  // Resolve stable body IDs on click. Keep the dossier fallback outside the crew rail.
   function openWorldAgent(agentId) {
     const i = liveAgents().findIndex(a => a && a.id === agentId);
     if (i < 0 || typeof StationUI === 'undefined' || !StationUI.openAgent) return false;
+    if (typeof CrewRail !== 'undefined' && CrewRail.talk(agentId)) return true;
     StationUI.openAgent(i);
     return true;
   }
@@ -4816,9 +4815,7 @@ const App = (() => {
   let railFocusId = null;         // roving-tabindex cursor: one rail stop regardless of session count
   let railLineObserver = null;    // re-fits each group row's names line when its room changes (fitRailAgentLines)
   let railAttentionKey = '';
-  // PER-AGENT THREADS: a crew-row click narrows the rail to that agent's sessions — the streams bound to it
-  // plus group chats and conversations holding its delegated work. The SESSIONS tab, the chip's ✕,
-  // or the same crew row again clears it. View state only: never persisted, never touches a stream.
+  // View-only filter includes delegated work and shared conversations.
   let railAgentFilter = null;
   function railHasAgent(w, id) {
     return Workstreams.hasAgent(w, id, typeof GroupChat !== 'undefined' ? GroupChat.membersOf : null);
@@ -4888,6 +4885,7 @@ const App = (() => {
   function showNeedsYou() {
     if (railView !== 'sessions') setRailView('sessions');
     if (typeof NeedsYou !== 'undefined' && NeedsYou.render) NeedsYou.render();
+    if (typeof CrewRail !== 'undefined') CrewRail.attention();
     const left = el('left'), host = el('ws-needs');
     const railShown = !!(left && left.getClientRects && left.getClientRects().length);
     const waiting = typeof NeedsYou !== 'undefined' && NeedsYou.items ? NeedsYou.items().length : 0;
@@ -5089,7 +5087,7 @@ const App = (() => {
   }
   function railRowTip(w, st, project = false) {
     const full = railModelFull(w);
-    // the latest line rides the hover tip: the row itself is name + agent + time (NO SENTENCES UNDER TILES)
+    if (!project && typeof CrewRail !== 'undefined' && CrewRail.nested()) return Workstreams.titleOf(w);
     const latest = !project && typeof railReceipt === 'function' ? railReceipt(w) : '';
     return Workstreams.titleOf(w) + (latest ? ' — ' + latest : '') + (w.archived ? ' · archived' : '') + (st.status ? ' · ' + st.status : '')
       + (Workstreams.unread(w) && !st.dot.includes('unseen') ? ' · unread activity' : '')
@@ -5109,9 +5107,7 @@ const App = (() => {
       + (w.pinned ? ' pinned' : '') + (w.archived ? ' archived' : '')
       + (Workstreams.unread(w) ? ' unread' : '');   // real unseen activity (lastActiveAt > lastReadAt, never the open stream)
   }
-  /* the name the rail printed for a session on its last pass — the D12 disambiguation ("New session · NOVA", "… 2") included —
-     else Workstreams.titleOf. A printed name is used only while its base still matches titleOf, so a session titled since the
-     last pass never shows the stale one. Chat.sessionTitleText (the COMMS title) and the busy row read this. */
+  // Only use a displayed disambiguation while its base still matches the live title.
   let railShownNames = new Map();
   function sessionDisplayName(w) {
     if (!w || typeof Workstreams === 'undefined') return '';
@@ -5246,6 +5242,7 @@ const App = (() => {
       if (target) target.focus({ preventScroll: true });
     }
     updateArchivedToggle();
+    if (typeof CrewRail !== 'undefined') CrewRail.sync();
     armRailTicker();
     if (typeof StationUI !== 'undefined' && StationUI.refreshBoard) StationUI.refreshBoard();
   }
@@ -5261,6 +5258,7 @@ const App = (() => {
     const pending = railPendingIds();
     if ([...pending].sort().join('\n') !== railAttentionKey) { renderRail(); return; }
     if (railView === 'sessions' && typeof NeedsYou !== 'undefined' && NeedsYou.render) NeedsYou.render();   // ages tick, failures arrive
+    if (typeof CrewRail !== 'undefined') CrewRail.sync();
     if (typeof StationUI !== 'undefined' && StationUI.badges) StationUI.badges();   // org P01: the bell adds the live NEEDS YOU count, in every rail view
     const activeId = Workstreams.activeId();
     document.querySelectorAll('#workstreams .ws-row,#projects .proj-sess-full').forEach(li => {
@@ -5719,6 +5717,7 @@ const App = (() => {
     }
     if (view === railView) return;
     railView = view;
+    if (typeof CrewRail !== 'undefined') CrewRail.sync();
     syncRailAttention(railPendingIds());
     SFX.click();
     const pan = (typeof Projects !== 'undefined') ? Projects.panels(view) : { sessionsList: view === 'sessions', projectsList: view === 'projects', newBtn: view === 'sessions', addBtn: view === 'projects' };
@@ -6962,7 +6961,7 @@ const App = (() => {
     agents: () => liveAgents().map(serializeAgentLite),
     selectAgent: selectAgent,   // COMMS top-bar agent selector: switch to (or mint) a workstream bound to agentId
     // PER-AGENT THREADS: the CREW roster narrows the SESSIONS rail to one agent (same id again / null = all); CREW ORDER: the rows' drag reorders it
-    filterRailByAgent: setRailAgentFilter, reorderCrew,
+    filterRailByAgent: setRailAgentFilter, reorderCrew, railRowState, railHasAgent, setRailView,
     showNeedsYou: showNeedsYou,   // station.show 'needs-you' (app/places.js)
     // NEEDS YOU lives in the SESSIONS view only: needsyou.js reads this before it shows its block (a build landing, a STEP-IN,
     // a dismiss from NOTIFICATIONS re-render it from any view, and must never un-hide it above PROJECTS)

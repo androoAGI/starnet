@@ -3878,7 +3878,7 @@ const Chat = (() => {
     return fetch(url, { cache: 'no-store' }).then(r => {
       if (!r.ok) throw new Error('file HTTP ' + r.status);
       return r.blob();
-    }).then(b => URL.createObjectURL(b));
+    }).then(b => URL.createObjectURL(/\.svg$/i.test(title) && b.type!=='image/svg+xml' ? new Blob([b],{type:'image/svg+xml'}) : b));
   }
   // Wire an anchor to OPEN a workspace file. The href IS the real jailed /api/file URL (query-token
   // auth — apiauth's documented native-load escape hatch, since a link navigation cannot attach the

@@ -50,6 +50,7 @@
 <link rel="stylesheet" href="css/roomscope.css"><!-- ROOM SCOPE: click a named room → filter CREW + SESSIONS to that room -->
 <link rel="stylesheet" href="css/workflow-panel.css"><!-- the DOCKED Workflow panel of BUILD MODE (workflowpanel.js) — rides the refit glass tokens -->
 <link rel="stylesheet" href="css/workflow-strip.css">
+<link rel="stylesheet" href="css/crew-rail.css">
 <link rel="stylesheet" href="css/workflows-window.css"><!-- WORK › WORKFLOWS (windows/workflows.js): the Workflow panel glass, restated on its own docked window -->
 <link rel="stylesheet" href="css/deliverables-glass.css"><!-- MY WORK › DELIVERABLES: the current glass on its keys, fields and lead line -->
 <link rel="stylesheet" href="css/utility-menus.css?v=1">
@@ -1147,6 +1148,7 @@
 <script src="app/widgets.js"></script><!-- widget rails: pinnable read-only telemetry instruments (insights/cron polls + run.end/queue.status/cron.fire folds); own localStorage key, never emits -->
 <script src="app/autosessions.js"></script><!-- surface an unattended cron/routine run as a readable SESSION: cron.fire → adopt a 'cron-<runId>' workstream (busy, no focus-steal), cron.result → fold its durable transcript; boot backfill for runs finished while closed. Read-only on U.bus (after app.js so App/Workstreams/Channels/Chat/U exist) -->
 <script src="app/briefing.js"></script><!-- THE ONE RETURN REPORT: boot + first input after a real absence → POST /api/away/briefing/deliver → ONE pinned "While you were away" session (sidecar composes every unattended outcome); the older return beats stand down while it is live -->
+<script src="app/crewrail.js"></script>
 <script src="app/needsyou.js"></script><!-- NEEDS YOU: every ask and failure waiting on the Commander, pinned atop SESSIONS -->
 <script src="app/delegated.js"></script><!-- DELEGATED WORK: one live card per dispatch in the conversation that asked; each worker's answer + receipt unfolds on it -->
 <script src="app/remoteview.js"></script><!-- StarNet Remote: the phone's STATION view. While a paired phone is looking, this page draws a still of the whole station with the real renderer (World.renderStill) and hands it to the sidecar (POST /api/remote/view) -->

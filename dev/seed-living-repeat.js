@@ -77,6 +77,13 @@ async function mockProvider() {
       const example = raw.includes('warm ivory background') && raw.includes('Style example only.');
       const last = (body.messages || []).filter(m => m.role === 'user').pop();
       const request = JSON.stringify(last?.content || '');
+      if (/choose a poster size/i.test(request) && body.tools?.some(t=>t.function?.name==='brief_ask') && !body.messages.slice(body.messages.lastIndexOf(last)).some(m=>m.role==='tool')) {
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        const args={dimension:'deliverable',question:'Which print size should I use?',options:['18 × 24 in','A2'],recommended:'A2',reason:'It determines the print layout.',discoverable:false};
+        const ask={index:0,id:'call_poster_size',type:'function',function:{name:'brief_ask',arguments:JSON.stringify(args)}};
+        for(const choice of [{delta:{tool_calls:[ask]}},{delta:{},finish_reason:'tool_calls'}])res.write('data: '+JSON.stringify({choices:[choice]})+'\n\n');
+        return res.end('data: [DONE]\n\n');
+      }
       const bakery = /sunrise bakery/i.test(request);
       const flowers = /meadow (?:flowers|florist)/i.test(request);
       const email = /welcome (?:email|jo)|invite jo|draft an email for each new/i.test(request);
@@ -85,15 +92,16 @@ async function mockProvider() {
       if (revision) console.log('[demo provider] received the first email draft for revision');
       // The offline cross-room walkthrough checks that step three actually
       // received Luna's design output before offering a sample review.
+      const size=/choose a poster size/i.test(raw);
       const review=/Three printable wall art concepts/i.test(request) && /review all three designs and recommend one/i.test(raw);
       const findings=/linen, clay and ink/i.test(request);
       const etsy=/\betsy\b/i.test(request);
       if (findings) console.log('[demo provider] Design step received the Etsy sample findings');
-      if (!review && !email && !revision && !etsy && !findings && !(example && (flowers || bakery))) {
+      if (!size && !review && !email && !revision && !etsy && !findings && !(example && (flowers || bakery))) {
         res.writeHead(422, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({ error: { message: 'Offline demo. This request needs a connected model. No live work was done.' } }));
       }
-      const content = '[Scripted demo]\n' + (review
+      const content = '[Scripted demo]\n' + (size ? 'Thanks, I received your size selection.' : review
         ? 'Pick the linen horizon. The single ink line reads clearly at thumbnail size and scales to a larger print. Try a landscape and a square crop.'
         : findings
         ? 'Three printable wall art concepts\n1. Linen horizon with a thin ink shoreline.\n2. Terracotta arches on warm cream.\n3. A botanical triptych in charcoal and clay.'
@@ -122,19 +130,53 @@ async function mockProvider() {
   return server;
 }
 
+// Isolated, labeled fixture. Real local files, distinct owners and turn IDs.
+function crewExamples(list,data) {
+  const runs=[];
+  function piece(id,title,user,answer,ago,file,body,aid='luna') {
+    const src=list.find(w=>w.agentId===aid);
+    const runId='fixture_'+id, ts=Date.now()-ago*60000;
+    const history=[{role:'user',content:user,ts:ts-10000},{role:'assistant',content:answer,ts,sourceRunId:runId,projectRoot:null}];
+    const w={id:'ws_'+id,title,agentId:aid,roomId:src.roomId,kind:'chat',lane:'active',createdAt:ts-10000,lastActiveAt:ts,lastReadAt:ts,
+      runIds:[runId],history,deliverables:[],lastRunOk:true};
+    if(file){
+      const folder=path.join(data,aid);
+      fs.mkdirSync(folder,{recursive:true});
+      fs.writeFileSync(path.join(folder,file),body);
+      w.deliverables.push({kind:file.endsWith('.svg')?'image':'file',title:file,runId,agentId:aid,t:ts});
+    }
+    list.push(w);
+    runs.push({runId,agentId:aid,streamId:w.id,ts,endedAt:ts,trigger:'directive',reason:'done',surface:'interactive',title:user,
+      ownerDirective:true,deliveryText:answer,artifacts:file?[{path:file}]:[]});
+    return w;
+  }
+  const posters=piece('etsy_posters','Etsy posters','Design a set of three prints in terracotta and deep green.','Here are three print studies for the Etsy collection.',2,'botanical.svg',
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 336 166" width="672" height="332"><rect width="336" height="166" fill="#271f19"/>'+
+    ['#f5e6cd','#247066','#b44d33'].map((fill,i)=>'<g transform="translate('+(6+110*i)+' 6)"><rect width="104" height="154" fill="'+fill+'"/><circle cx="'+(38+14*i)+'" cy="46" r="26" fill="'+['#b44d33','#eac487','#ffdaa2'][i]+'"/><path d="M0 120Q38 '+(77-12*i)+' 104 86V154H0" fill="'+['#28544f','#122f2d','#5d3428'][i]+'"/><path d="M0 96Q78 119 104 143V154H0Z" fill="#d59458"/><path d="M19 132Q40 82 86 53M46 86Q19 83 27 56Q48 60 46 86M61 72Q84 99 92 76Q80 64 61 72" stroke="#131f1c" fill="#131f1c"/></g>').join('')+'</svg>');
+  for(let i=1;i<10;i++) posters.history.splice(-1,0,{role:'assistant',content:'Sample proof '+i+' ready.',ts:posters.lastActiveAt-10000+i*900},
+    {role:'user',content:'Try variation '+(i+1)+' with more space.',ts:posters.lastActiveAt-9900+i*900});
+  piece('story_ideas','Story concepts','Draft two short launch stories.','Lead with the artist at work, then show the finished wall.',15);
+  piece('launch','Launch deck','Write an opening slide for the studio.','The first slide introduces the collection.',19,'opening.md','# A quieter collection\n\nThree prints for the spaces where we slow down.');
+  piece('icon_set','Shop icons','Choose a consistent weight for the store icons.','Use a two-pixel stroke with rounded joins at 24 pixels.',29);
+  piece('cart_copy','Cart copy','Give me a shorter label for the shopping cart.','Try “View bag” for compact layouts.',32);
+  piece('code_sample','Poster layout','Keep the gallery readable on small displays.','The sample grid now adapts to the available width.',4,'gallery.css','.prints { display:grid; grid-template-columns:repeat(auto-fit,minmax(12rem,1fr)); gap:1rem; }','kai');
+  return runs;
+}
+
 async function start() {
   const root = path.resolve(__dirname, '..');
-  const base = path.join(root, '.scratch', 'living-repeat-1211');
+  const base = path.join(root, '.scratch', 'crew-focus-1213');
   fs.mkdirSync(base, { recursive: true });
   const home = fs.mkdtempSync(path.join(base, 'demo-'));
   const data = path.join(home, 'workspaces');
   fs.mkdirSync(data);
   const { save, roster, run } = fixture({ prewired: false });
+  const examples = crewExamples(save.doc.workstreams, data);
   save.doc.agent.model = 'starnet/offline-workstation-demo';
   for (const a of [...save.doc.agents, ...roster.agents]) a.model = save.doc.agent.model;
   for (const [name, obj] of Object.entries({ 'agent.save.json': save, 'agent.roster.json': roster,
     '_commander.dossier.json': { version: 1, name: 'Commander', notes: '' }, 'runs.jsonl': run })) {
-    fs.writeFileSync(path.join(data, name), JSON.stringify(obj) + '\n');
+    fs.writeFileSync(path.join(data, name), (name==='runs.jsonl'?[run,...examples]:[obj]).map(o=>JSON.stringify(o)).join('\n')+'\n');
   }
   // Browsers also cache a station by origin. Never reuse another seed’s fixed port.
   const socket = require('node:net').createServer();
