@@ -88,4 +88,39 @@ if (M.titleFor) {
   A.ok(/openSummonBayWith\(null\)/.test(A.fnBody(app, '  function openSummonBay() {')), 'the unseeded door calls the same recruit-intent function');
 }
 
+// A slow limits endpoint must not leave an empty Crew window or reopen it later.
+{
+  const opens = [], requests = [];
+  const door = A.fnBody(read('frontend/app/app.js'), 'function openSummonBayWith(classSeed)');
+  const recruit = vm.runInNewContext('let recruitLimitRequest = null;\n' + door + '\nopenSummonBayWith', {
+    agent: { name: 'Nova' }, AgentId: { NAME_MAX: 24 }, SFX: { click() {} },
+    summonAgent() {}, deploySpecialty() {},
+    Marketplace: { open: opts => opens.push(opts) },
+    fetch(url) { requests.push(url); return new Promise(() => {}); }
+  });
+  recruit(null);
+  A.eq(opens.length, 1, 'Recruit mounts synchronously with the limits request pending');
+  recruit({ id: 'editor' });
+  A.eq(requests, ['/api/limits'], 'rapid re-entry shares the pending limits read');
+  A.eq(opens[1]?.classSeed?.id, 'editor', 'a re-opened dossier gets its own class selection');
+}
+{
+  const refresh = A.fnBody(read('frontend/app/marketplace.js'), 'function refreshIfOpen()');
+  const shelf = {}, updates = [];
+  const ctx = {
+    root: { querySelector: sel => sel === '.mkt-suggestions' ? shelf : null }, view: 'grid', tab: 'agents',
+    suggestionsHTML: () => 'new suggestions', wireRoster: el => updates.push(el === shelf ? 'shelf' : 'other'),
+    renderStage: () => updates.push('stage')
+  };
+  const run = vm.runInNewContext(refresh + '\nrefreshIfOpen', ctx);
+  run();
+  A.eq(shelf.innerHTML, 'new suggestions', 'a scout response refreshes the suggestion contents');
+  ctx.root = { querySelector: () => null };
+  run();
+  A.eq(updates, ['shelf'], 'scout preserves roster and dossier, including during search');
+  ctx.tab = 'recipes';
+  run();
+  A.eq(updates, ['shelf', 'stage'], 'recipe grids still refresh their live recommendations');
+}
+
 A.report('bay-intent');

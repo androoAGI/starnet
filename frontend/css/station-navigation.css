@@ -1,6 +1,8 @@
 /* Six fixed destinations. Keep the station chrome, widget rail and minimized windows. */
 #terms .term .fam-tabs { flex-shrink: 0; }
 #terms .term .fam-tabs > button { min-width: 0; }
+/* Keep the lit tab's border inside the same box as every other tab. */
+#terms .term .fam-tabs > .fam-tab:not(.on) { border: 1px solid transparent !important; }
 #terms .term .fam-count:not([hidden]) {
   display: inline-block; margin-inline-start: .5em; padding: 1px 5px; border-radius: 6px;
   color: var(--gold); border: 1px solid currentColor; line-height: 1.1;
@@ -16,6 +18,81 @@
 @media (min-width: 761px) {
   #terms .term:has(> .fam-tabs) .term-console-body:not(.con-searching) .con-sec > .con-sec-head,
   #terms .term.agent-dossier .term-console-body:not(.con-searching) .con-sec > .con-sec-desc { display: none; }
+}
+/* Six equal keys in the original chrome seat. The rail and window strip keep their own space. */
+html body.vx:not(.hud-mode) #screen-game #bottombar > .bb-group[data-group] {
+  min-width: 0; margin-block: 0; align-self: center; border: 0;
+  & > .bb-grp {
+    width: calc(100% - 4px); min-width: 0; justify-content: center;
+    margin: 0 2px; white-space: nowrap;
+  }
+}
+@media (min-width: 601px) and (min-height: 501px), (min-width: 1001px),
+       (min-width: 601px) and (aspect-ratio < 3/2) {
+  html body.vx:not(.hud-mode) #screen-game #bottombar {
+    & > .bb-group[data-group] {
+      flex: 0 1 128px;
+      & > .bb-grp { padding-inline: 4px !important; gap: 7px !important; font-size: 17px; letter-spacing: 1.25px; }
+    }
+    & > #wr-bot { flex-basis: 50px; min-width: 42px; }
+    & > #term-strip.has-chips { flex: 0 1 auto; max-width: 18%; min-width: 68px; }
+    @media (min-width: 861px) and (max-width: 960px) {
+      & > #term-strip.has-chips { max-width: 70px; }
+    }
+    @media (max-width: 1100px) {
+      & > .bb-group[data-group] > .bb-grp { gap: 4px !important; letter-spacing: .5px; font-size: 16px; }
+    }
+  }
+}
+/* Keep the light strip off the key faces and leave room for a restored window. */
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #bottombar::after {
+  left: 808px;
+  @media (max-width: 900px) { content: none; }
+}
+html body.vx:not(.hud-mode) #screen-game #bottombar > #term-strip.has-chips {
+  & .term-chip { background: var(--vx-cap); box-shadow: var(--vx-cap-shadow); color: var(--vx-core); border: 0; }
+  & .term-chip:is(:hover, :focus-visible) { background: var(--vx-cap-hot); }
+  @media (max-width: 600px), (max-width: 1000px) and (max-height: 500px) and (min-aspect-ratio: 3/2) {
+    margin-inline: 0; padding-inline: 8px;
+  }
+}
+/* Match the window tabs. The whole key lights up for an open destination. */
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #bottombar#bottombar > .bb-group[data-group] {
+  & > .bb-grp {
+    border: 0; border-radius: 7px !important;
+    background: var(--vx-cap); box-shadow: var(--vx-cap-shadow);
+    color: color-mix(in srgb, var(--vx-core) 78%, #fff); text-shadow: 0 0 5px rgba(var(--ph-rgb), .45);
+    /* Keep Build's first-use hint inside its key, clear of the neighbouring controls. */
+    &.refit-nudge { animation: none; }
+    &.refit-nudge .bb-gi { color: var(--ph-bright); filter: drop-shadow(0 0 3px var(--ph)); }
+    &::before, &::after { content: none; }
+    & .bb-gi { color: inherit; opacity: 1; filter: none; }
+    & .bb-gi svg { stroke-linejoin: round; stroke-linecap: round; }
+    &:focus-visible { outline: 2px solid var(--ph-bright); outline-offset: 1px; }
+    @media (hover: hover) {
+      &:hover { background: var(--vx-cap-hot); color: color-mix(in srgb, var(--vx-core) 55%, #fff); }
+    }
+  }
+  &[data-group="crew"] > .bb-grp { border-radius: 17px 7px 7px 17px !important; }
+  &[data-group="system"] > .bb-grp { border-radius: 7px 17px 17px 7px !important; }
+  &:is(.has-active, .open) > .bb-grp, & > .bb-grp:active {
+    background: var(--vx-cap-on); box-shadow: var(--vx-cap-on-shadow);
+    color: var(--vx-ink-hot); text-shadow: none;
+  }
+  @media (max-width: 600px) {
+    &[data-group="build"]::before { right: -6px; border-radius: 0 999px 999px 0; clip-path: inset(-8px -8px -8px 0); }
+    &[data-group="connect"]::before { left: -6px; border-radius: 999px 0 0 999px; clip-path: inset(-8px 0 -8px -8px); }
+    &[data-group="build"] > .bb-grp { border-radius: 7px 17px 17px 7px !important; }
+    &[data-group="connect"] > .bb-grp { border-radius: 17px 7px 7px 17px !important; }
+  }
+}
+/* Use a full row even when a minimized-window strip occupies the row above it. */
+@media (min-width: 601px) and (max-width: 860px),
+       (min-width: 861px) and (max-width: 1000px) and (max-height: 500px) and (min-aspect-ratio: 3/2) {
+  html body.vx:not(.hud-mode) #screen-game #bottombar > .bb-group[data-group] { flex: 0 0 calc(100% / 6); }
+}
+@media (min-width: 601px) and (max-width: 760px) and (max-height: 500px) and (min-aspect-ratio: 3/2) {
+  html body.vx:not(.hud-mode) #screen-game #bottombar > .bb-group > .bb-grp { letter-spacing: 0 !important; padding-inline: 0 !important; }
 }
 @media (max-width: 600px) {
   html body:not(.hud-mode) #screen-game #bottombar { flex-wrap: wrap; }

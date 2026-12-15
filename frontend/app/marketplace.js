@@ -282,7 +282,6 @@ const Marketplace = (() => {
     importStep = 'detect'; importFound = null; importDetecting = false; importScanning = false; importDetectErr = '';
     importScan = null; importOrigin = null; importName = ''; importErr = '';
     laneFilter = 'all'; catFilter = 'all'; query = '';
-    lastDecodedHero = null;   // a fresh bay open replays the hero decode beat once
     recipeRuns = null; recipeDrift = null;   // re-read the run log (+ drift) on every open: work done since the last visit shows up
     invalidateFit();          // …and so does a folder granted or a channel connected in another panel since
     // SCOUT: re-read server truth on open (fresh drafts/interests land) and push the browser-only dedup context.
@@ -326,7 +325,14 @@ const Marketplace = (() => {
     if (q) q.addEventListener('input', () => { query = (q.value || '').toLowerCase().trim(); renderStage(); restoreSearchFocus(); });
     root.addEventListener('keydown', onKey);
     sfx('open');
-    pendingCardAnim = true;   // the first paint gets the staggered card entrance
+    // Show the whole Crew tab at once. Keep the decode effect for explicit class picks.
+    pendingCardAnim = intent !== 'recruit';
+    lastDecodedHero = intent === 'recruit' ? focusAgent : null;
+    if (ctx.capReady) ctx.capReady.then(cap => {
+      if (root !== mounted || !(cap > 0)) return;
+      ctx.concurrentCap = cap;
+      syncSub();
+    });
     renderBar();
     renderStage();
     const panel = root.querySelector('.mkt'); if (panel) panel.focus();
@@ -468,8 +474,8 @@ const Marketplace = (() => {
   function subtitle() {
     // ORG P22 — ONE LANGUAGE: a new agent is RECRUITED from a CLASS; rewriting an existing agent is a RE-SPEC.
     if (ctx && ctx.mode === 'pick') return ctx.summon
-      ? ('Recruit a new agent onto your crew — it gets its own chat'
-         + (ctx.concurrentCap > 0 ? ' · up to ' + ctx.concurrentCap + ' run at once' : ''))
+      ? (ctx.concurrentCap > 0 ? 'Each recruit gets a new chat · up to ' + ctx.concurrentCap + ' run at once'
+         : 'Recruit a new agent onto your crew — it gets its own chat')
       : 'Choose a class for your agent';
     const who = (ctx && ctx.agentName) || 'your agent';
     return tab === 'recipes'
@@ -749,8 +755,11 @@ const Marketplace = (() => {
       else html += '<div class="mkt-grid mkt-rows">' + customs.map(cardHTML).join('') + '</div>';
     }
     if (!filtering) html += '<details class="mkt-library-more"><summary>Suggestions for your station</summary>' +
-      glassHTML() + recShelfHTML() + interestGapShelfHTML() + prospectShelfHTML() + scoutLogHTML() + '</details>';
+      '<div class="mkt-suggestions">' + suggestionsHTML() + '</div></details>';
     return html;
+  }
+  function suggestionsHTML() {
+    return glassHTML() + recShelfHTML() + interestGapShelfHTML() + prospectShelfHTML() + scoutLogHTML();
   }
   /* ---------- SPECIALIST ARCHIVE: the deep-cut archetype pool (never gated, never in the way) ----------
      The default roster is the curated 12; the demoted deep cuts stay one click away here — full specs,
@@ -3852,9 +3861,15 @@ const Marketplace = (() => {
     if (nameIn) { nameIn.addEventListener('input', () => nameIn.classList.remove('mkt-bad')); nameIn.focus(); }
   }
 
-  // Slice 4: let ProspectStore refresh the open bay when a fresh prospect mints (no-op when the bay is closed or
-  // not on the grid view — never yanks the user out of the editor).
-  function refreshIfOpen() { if (root && view === 'grid') { try { renderStage(); } catch (_) {} } }
+  // Scout responses can arrive during a click or a search. Keep the roster, scroll and dossier intact.
+  function refreshIfOpen() {
+    if (!root || view !== 'grid') return;
+    if (tab === 'recipes') return renderStage();
+    const shelf = root.querySelector('.mkt-suggestions');
+    if (!shelf) return;
+    shelf.innerHTML = suggestionsHTML();
+    wireRoster(shelf);
+  }
   // currentTab: which library the open bay shows ('recipes' | 'agents') — StationUI files the RECIPES library under MY WORK
   return { open, close, refreshIfOpen, currentTab: () => (root ? tab : null), currentIntent: () => (root && ctx ? ctx.intent : null), INTENTS: BAY_INTENTS, intentOf, titleFor };
 })();

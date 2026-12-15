@@ -1183,32 +1183,29 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (tab.k === fromKey) { openFamilyTab(famId, tab); return; }
     swapInPlace(fromKey, () => openFamilyTab(famId, tab), tab.k);
   }
-  // the next window takes the current one's spot, size and docked height; the current one closes. toKey is optional
-  // (the opener names it); without it the geometry is carried by key after the open. While the flag is up, the closing
-  // sheet and the opening one skip their travel animations (glass-demo moveSheet + the .term power keyframes), so a
-  // tab reads as a tab, not a close-and-rise.
+  // A tab inherits the current sheet, including default geometry. Suppress travel only during the swap.
   function swapInPlace(fromKey, openNext, toKey) {
     const carry = k => {
       if (!k || k === fromKey) return;
-      if (termPos[fromKey]) termPos[k] = Object.assign({}, termPos[fromKey]); else delete termPos[k];
-      if (termSize[fromKey]) termSize[k] = Object.assign({}, termSize[fromKey]);
-      if (store.termDock && store.termDock[fromKey]) store.termDock[k] = Object.assign({}, store.termDock[fromKey]);
+      for (const map of [termPos, termSize, store.termDock]) {
+        if (!map) continue;
+        if (map[fromKey]) map[k] = Object.assign({}, map[fromKey]); else delete map[k];
+      }
     };
+    const fam = familyOf(fromKey), before = new Set(Object.keys(open));
     carry(toKey);
     save();
     document.body.setAttribute('data-fam-switch', '');
-    clearTimeout(swapInPlace._t);
-    swapInPlace._t = setTimeout(() => document.body.removeAttribute('data-fam-switch'), 400);
-    const fam = familyOf(fromKey);
-    const before = new Set(Object.keys(open));
-    if (open[fromKey]) closeTerm(fromKey);
-    openNext();
-    // the opener did not name its window: find the menu window that just appeared and seat it where the old one was
-    if (!toKey) {
+    try {
+      if (open[fromKey]) closeTerm(fromKey);
+      openNext();
+      if (toKey) return;
       const k = Object.keys(open).find(x => !before.has(x) && familyOf(x) === fam);
-      // the sheet was already seated from ITS OWN dock state when it mounted: re-seat it from the carried one
-      if (k && open[k] && termPos[fromKey]) { carry(k); placeTerm(open[k], k); if (typeof open[k]._reseatDock === 'function') open[k]._reseatDock(); }
-    }
+      if (!k || !open[k]) return;
+      carry(k);
+      placeTerm(open[k], k);
+      if (typeof open[k]._reseatDock === 'function') open[k]._reseatDock();
+    } finally { document.body.removeAttribute('data-fam-switch'); }
   }
   // Reuse an existing family window, including a minimized or buried draft.
   function toggleFamily(famId) {

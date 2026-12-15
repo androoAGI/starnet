@@ -160,7 +160,10 @@ A.ok(Math.abs(r.left - 8) < 0.01 && Math.abs(r.right - 312) < 0.01,
     if (key === 'apps') A.ok(attrs.includes('data-term="apps"'), 'Apps targets the complete list');
     return group;
   });
-  const bar = { querySelectorAll: () => groups };
+  const bar = {
+    querySelectorAll: () => groups,
+    querySelector: selector => groups.find(g => selector === '.bb-group[data-group="' + g.dataset.group + '"]') || null
+  };
   const document = { getElementById: id => id === 'bottombar' ? bar : null, querySelectorAll: () => [], addEventListener() {} };
   vm.runInNewContext(navSrc, { document, window: { addEventListener() {} }, MutationObserver: class { observe() {} },
     WorkflowsWindow: { openHome() { opened.push(current); } } });

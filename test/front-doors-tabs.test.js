@@ -118,23 +118,30 @@ A.ok(/if \(open\[key\]\) \{ if \(minimized\[key\]\) restoreTerm\(key\); if \(sec
 {
   const vm = require('vm');
   const src = A.fnBody(ui, 'function swapInPlace(fromKey, openNext, toKey)');
-  const run = (toKeyArg) => {
+  const run = (toKeyArg, defaults = false) => {
     const seatedAt = [];
     const ctx = {
       termPos: { tasks: { left: 40, top: 300 } }, termSize: {}, store: { termDock: { tasks: { height: 610, expanded: false }, deliverables: { height: 260, expanded: false } } },
       open: { tasks: {} }, save() {}, closeTerm(k) { delete ctx.open[k]; }, placeTerm() {}, familyOf: () => 'mywork',
       document: { body: { setAttribute() {}, removeAttribute() {} } }, setTimeout: () => 0, clearTimeout() {}
     };
+    if (defaults) {
+      delete ctx.termPos.tasks;
+      delete ctx.store.termDock.tasks;
+      ctx.termSize.deliverables = { width: 720 };
+    }
     // the opener = toggleTerm: the sheet seats from the store the moment it mounts; a later re-seat reads it again
     const openDeliverables = () => {
       const w = { _reseatDock: () => seatedAt.push(ctx.store.termDock.deliverables.height) };
-      ctx.open.deliverables = w; seatedAt.push(ctx.store.termDock.deliverables.height);
+      ctx.open.deliverables = w;
+      seatedAt.push(ctx.store.termDock.deliverables?.height ?? ctx.termSize.deliverables?.width ?? 'default');
     };
     vm.createContext(ctx); vm.runInContext(src + '\nthis.swapInPlace = swapInPlace;', ctx);
     ctx.swapInPlace('tasks', openDeliverables, toKeyArg);
     return seatedAt;
   };
   A.eq(run('deliverables').join(','), '610', 'a named swap carries the source\'s docked height before the sheet seats (it opens at 610, never at its own 260)');
+  A.eq(run('deliverables', true)[0], 'default', 'an unresized source clears stale destination size and docking before paint');
   A.eq(run(undefined).slice(-1)[0], 610, 'an unnamed swap re-seats the opened sheet from the carried height (its last seat is the source\'s 610)');
   A.ok(/swapInPlace\(sib, \(\) => toggleTerm\(key, def\[0\], def\[1\], def\[2\]\), key\)/.test(ui), 'openTerm\'s sibling switch names the window it opens');
   const glass = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'glass-demo.js'), 'utf8');

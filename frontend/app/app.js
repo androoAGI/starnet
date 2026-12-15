@@ -1437,7 +1437,7 @@ const App = (() => {
   // and ALSO carries the deploy context so each class dossier offers the second verb — DEPLOY TO
   // <current agent> (deploySpecialty). The old split (ROSTER=deploy door, SUMMON=new-agent door)
   // was two dock buttons opening the same screen; the verbs now live on the card, not the dock.
-  let concurrentCap = null;   // server MAX_CONCURRENT_AGENTS (how many agents RUN at once) — fetched once, kept honest
+  let recruitLimitRequest = null;
   // Crew’s Recruit tab and class links use the same bay, with the agent and limits supplied here.
   function openSummonBay() { openSummonBayWith(null); }
   // INTENT OFFER deep-link: open the same bay already focused on ONE class's dossier (the class a COMMS offer
@@ -1451,9 +1451,14 @@ const App = (() => {
     if (typeof Marketplace === 'undefined' || !agent) return;
     if (typeof Systems !== 'undefined') Systems.opened('recruit');   // door law: whoever opened the bay, RECRUIT is online
     SFX.click();
-    const go = () => Marketplace.open({
+    // The limit is supplemental. Never leave a Crew tab empty waiting on the server.
+    if (!recruitLimitRequest) recruitLimitRequest = fetch('/api/limits')
+      .then(r => r.ok ? r.json() : null)
+      .then(j => j && Number.isInteger(j.maxConcurrentAgents) ? j.maxConcurrentAgents : null)
+      .catch(() => null).finally(() => { recruitLimitRequest = null; });
+    Marketplace.open({
       intent: 'recruit',   // the door's intent: this bay RECRUITS (RE-SPEC … INSTEAD is its second verb) — gh#117
-      mode: 'pick', summon: true, concurrentCap: concurrentCap,
+      mode: 'pick', summon: true, capReady: recruitLimitRequest,
       classSeed: classSeed || null,   // one-shot: the bay focuses this class's dossier on open (maybeConsumeClassSeed)
       notify: (typeof StationUI !== 'undefined') ? StationUI.notify : null,
       onPick: summonAgent,
@@ -1466,10 +1471,6 @@ const App = (() => {
       nameConflict: name => AgentId.nameConflict(name, liveAgents()),
       displayNameLimit: AgentId.NAME_MAX
     });
-    // surface the REAL concurrency ceiling in the bay so "summon as many as you like" doesn't imply they all
-    // run at once (the gate refuses excess parallel workers). Fetch once; open immediately thereafter.
-    if (concurrentCap != null) return go();
-    fetch('/api/limits').then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }).then(j => { concurrentCap = (j && +j.maxConcurrentAgents) || null; }).catch(() => {}).then(go);
   }
 
   // LAUNCH a recipe (from the Recipe library's RECIPES tab): mint a fresh workstream named after the mission, then

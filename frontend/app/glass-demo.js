@@ -2,14 +2,14 @@
 (() => {
   'use strict';
   if (!document.body.classList.contains('glass-demo')) return;
-  // One small, square-stroke instrument icon set; decorative, so labels remain plain text.
+  // A single set of 16px outline icons. The button text supplies each accessible name.
   const dockIcons = {
-    crew: '<path d="M5 2h5v5H5zM3 14v-4h9v4M12 3h2v4M14 10h1v4"/>',
-    work: '<path d="M3 2h10v12H3zM6 5h4M6 8h4M6 11h2"/>',
-    build: '<path d="M2 2h8l4 3-2 2-3-2H2zM6 5v9h3V5"/>',
-    connect: '<path d="M4 1v4M9 1v4M2 5h9v5H2zM6 10v4h8V9"/>',
-    system: '<path d="M4 4h8v8H4zM6 6h4v4H6zM6 1v3M10 1v3M6 12v3M10 12v3M1 6h3M1 10h3M12 6h3M12 10h3"/>',
-    apps: '<path d="M2 2h5v5H2zM9 2h5v5H9zM2 9h5v5H2zM9 9h5v5H9z"/>'
+    crew: '<circle cx="6" cy="5" r="2.7"/><path d="M1.5 14v-1a4.5 3.5 0 0 1 9 0v1M11 2.6a2.6 2.6 0 0 1 0 5M12.5 10q2 1 2 3v1"/>',
+    work: '<rect x="1.5" y="4.5" width="13" height="9" rx="1.6"/><path d="M5.5 4V2h5v2M2 8q6 2.5 12 0M8 8.5v2"/>',
+    build: '<path d="m2 5 6-3.2L14 5 8 8.2zM2 5v6l6 3.2 6-3.2V5M8 8.2v6M5 3.4l6 3.2"/>',
+    connect: '<path d="m6.5 6 3-3a3 3 0 0 1 4.2 4.2l-2 2M9.5 10l-3 3a3 3 0 1 1-4.2-4.2l2-2M6 10l4-4"/>',
+    apps: '<rect x="2" y="2" width="4.5" height="4.5" rx="1"/><rect x="9.5" y="2" width="4.5" height="4.5" rx="1"/><rect x="2" y="9.5" width="4.5" height="4.5" rx="1"/><rect x="9.5" y="9.5" width="4.5" height="4.5" rx="1"/>',
+    system: '<path d="M2 4.5h2m4 0h6M2 11.5h6m4 0h2"/><circle cx="6" cy="4.5" r="2"/><circle cx="10" cy="11.5" r="2"/>'
   };
   Object.entries(dockIcons).forEach(([group, paths]) => {
     const icon = document.querySelector('#bottombar [data-group="'+group+'"] > .bb-grp .bb-gi');
