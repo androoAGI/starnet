@@ -47,7 +47,7 @@
     overseer:     'your first agent; it leads and delegates — and holds the shared gear any specialist can draw on.',
     refit:        'the station’s build mode — open it from the dock to place desks, furniture, gear, and workflow lines.',
     // the conveyor builder's own word (2026-09-27 audit F1): what a WORKFLOW is, in the order work meets it
-    workflow:     'a list of steps. Pick an agent and a task for each one. A conveyor carries work from the INBOX through each agent’s BAY to the OUTBOX.',
+    workflow:     'a list of steps. Choose an agent and task for each one. A conveyor carries work from the INBOX through each WORKSTATION to the OUTBOX.',
     clearance:    'how hard the agent’s model thinks — more diamonds mean deeper (slower) reasoning.',
     lane:         'the kind of work a class is built for: CODE, RESEARCH, or general OPS.',
     dish:         'the WEB gear — with it on station, an agent can search and fetch live pages.',

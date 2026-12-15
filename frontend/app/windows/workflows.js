@@ -82,7 +82,7 @@ const WorkflowsWindow = (() => {
     const lines = [];
     comps.filter(c => (c.intakes || []).length && (c.bays || []).length).forEach((c, i) => {
       let flow, ready;
-      try { flow = Wl.lineFlow(plan, c, Pp, geo.props); ready = Wl.readiness(flow, c, { hasCompute, errors: plan.errors || [], labelOf, isCrew, briefOf }); } catch (e) { return; }
+      try { flow = Wl.lineFlow(plan, c, Pp, geo.props); ready = Wl.readiness(flow, c, { stepWord: 'STEP ', hasCompute, errors: plan.errors || [], labelOf, isCrew, briefOf }); } catch (e) { return; }
       const intake = st.propById(c.intakes[0]) || {};
       const steps = flow.order.map((pid, k) => { const p = st.propById(pid) || {}; return { id: pid, n: k + 1, label: p.label || '', role: p.role || '', agentId: p.agentId || '', brief: p.brief || '', hands: p.hands || '', workstation: p.deskId && st.deskMate && st.deskMate(p), desk: hasCompute(p.agentId, pid) }; });
       // its name: the first NAMED INBOX's own words (the compiled record's name), else the floor's LINE <letter> (worldmodel.lineName)
@@ -109,7 +109,7 @@ const WorkflowsWindow = (() => {
   // a line's route in words: the hover tip of its row (the description lives in the tip, never as a sentence under the name)
   // GENERALIST is the one-bay template’s default role. A custom label always wins.
   const agentFirst = s => !s.label && s.role === 'GENERALIST' && !!s.agentId;
-  const routeTip = l => 'INBOX → ' + l.steps.map(s => (s.workstation ? 'WORKSTATION' : agentFirst(s) ? 'BAY ' + s.n : s.label || s.role || 'STEP ' + s.n) + (s.agentId ? ' · ' + NAME(s.agentId) : ' · no agent yet')).join(' → ') + (l.loops ? ' (with a review loop)' : '') + ' → OUTBOX' + ((l.sendNames || []).length ? ' → ' + l.sendNames.join(' / ') : '');
+  const routeTip = l => 'INBOX → ' + l.steps.map(s => (s.workstation ? 'WORKSTATION' : agentFirst(s) ? 'STEP ' + s.n : s.label || s.role || 'STEP ' + s.n) + (s.agentId ? ' · ' + NAME(s.agentId) : ' · no agent yet')).join(' → ') + (l.loops ? ' (with a review loop)' : '') + ' → OUTBOX' + ((l.sendNames || []).length ? ' → ' + l.sendNames.join(' / ') : '');
 
   /* ---------- the jobs: the server's records ---------- */
   function loadJobs() {
@@ -435,12 +435,17 @@ const WorkflowsWindow = (() => {
   /* ---------- setting a line up: who works each step, a desk to work at ---------- */
   function assign(stepId, aid) {
     const st = stationOf(); if (!st) return;
+    const risk = typeof Workstation !== 'undefined' && st.propById(stepId)?.agentId !== aid && Workstation.reassignment?.([{id:stepId,aid}], 'work');
+    if (risk) return notify(risk,'warn');
     const r = st.assignPropAgent(stepId, aid);
     if (r && r.ok) { sfx('click'); syncSoon(); schedule(); } else { sfx('bad'); notify('that step could not be given to ' + NAME(aid), 'warn'); }
   }
   function assignAll(line, aid) {
     const st = stationOf(); if (!st) return;
     let ok = true;
+    const changes=line.steps.filter(s=>s.agentId!==aid).map(s=>({id:s.id,aid}));
+    const risk=typeof Workstation !== 'undefined' && Workstation.reassignment?.(changes, 'all');
+    if (risk) return notify(risk,'warn');
     for (const s of line.steps) if (s.agentId !== aid) { const r = st.assignPropAgent(s.id, aid); ok = ok && !!(r && r.ok); }
     sfx(ok ? 'click' : 'bad'); syncSoon(); schedule();
   }
@@ -1236,8 +1241,8 @@ const WorkflowsWindow = (() => {
     const tiles = ['<span class="wf-node" data-tip="INBOX: you send jobs in here.">' + art('intake') + '<span class="wf-nname">INBOX</span><span class="wf-nmeta">' + esc(preset ? preset.input : 'jobs go in') + '</span><span class="dot ok"></span></span>'];
     for (const s of l.steps) {
       const okay = !!s.agentId && s.desk, task = agentFirst(s) ? '' : s.label || s.role;
-      const title = task || (s.agentId ? NAME(s.agentId) : 'BAY ' + s.n);
-      const caption = !s.agentId ? 'needs an agent' : !s.desk ? 'needs a desk' : task ? NAME(s.agentId) : s.workstation ? 'Workstation' : 'Workflow bay';
+      const title = task || (s.agentId ? NAME(s.agentId) : 'STEP ' + s.n);
+      const caption = !s.agentId ? 'needs an agent' : !s.desk ? 'needs a desk' : task ? NAME(s.agentId) : 'Workstation';
       tiles.push('<button type="button" class="wf-node' + (S.step === s.id ? ' sel' : '') + (workingId === s.id ? ' working' : '') + '" data-step="' + esc(s.id) + '" aria-pressed="' + (S.step === s.id) + '" data-tip="' + esc('Step ' + s.n + (task ? ' · ' + task : '') + (s.agentId ? ' · ' + NAME(s.agentId) : '') + (s.brief ? ': ' + (preset ? preset.task : s.brief).slice(0, 220) : '')) + '">'
         + '<span class="wf-nbadge' + (okay ? ' ok' : '') + '">' + s.n + '</span>' + art(s.workstation ? s.workstation.t : 'bay', s.agentId)
         + '<span class="wf-nname">' + esc(title) + '</span><span class="wf-nmeta' + (okay ? '' : ' warn') + '">' + esc(caption) + '</span><span class="dot' + (okay ? ' ok' : '') + '"></span></button>');
@@ -1248,7 +1253,7 @@ const WorkflowsWindow = (() => {
   // a step, opened: who does it (one click changes it) and what it does (edited in the full editor)
   function stepHTML(l, s) {
     const crew = roster();
-    return '<section class="wfw-sec wfw-stepbox"><h3>Step ' + s.n + ' · ' + esc(agentFirst(s) ? NAME(s.agentId) : s.label || s.role || 'Bay') + '</h3>'
+    return '<section class="wfw-sec wfw-stepbox"><h3>Step ' + s.n + ' · ' + esc(agentFirst(s) ? NAME(s.agentId) : s.label || s.role || 'Workstation') + '</h3>'
       + '<div class="wfw-k">Who does it?</div><div class="wfw-agents">' + crew.map(a => '<button type="button" class="wfw-agent' + (a.id === s.agentId ? ' on' : '') + '" data-assign="' + esc(s.id) + '" data-aid="' + esc(a.id) + '" aria-pressed="' + (a.id === s.agentId) + '">'
         + thumb(a.id, 26, 32, 'wfw-av') + '<span>' + esc(String(a.name || a.id).toUpperCase()) + '</span></button>').join('') + '</div>'
       + (s.agentId && !s.desk ? '<div class="wf-row"><span class="wfw-bad">' + esc(NAME(s.agentId)) + ' needs a desk to work this step.</span><button type="button" class="bb sm refit-primary" data-desk="' + esc(s.id) + '">⊕ GIVE ' + esc(NAME(s.agentId)) + ' A DESK</button></div>' : '')
@@ -1265,7 +1270,7 @@ const WorkflowsWindow = (() => {
       + (crew.length ? crew.map(a => '<button type="button" class="wfw-agent" data-assign="' + esc(s.id) + '" data-aid="' + esc(a.id) + '">' + thumb(a.id, 26, 32, 'wfw-av') + '<span>' + esc(String(a.name || a.id).toUpperCase()) + '</span></button>').join('')
         : '<span class="wfw-bad">No agents yet — recruit one from CREW first.</span>') + '</div></div>');
     for (const s of l.steps.filter(s => s.agentId && !s.desk)) items.push('<div class="wfw-fixrow"><div class="wfw-fixh">' + esc(NAME(s.agentId)) + ' needs a desk to work step ' + s.n + '.</div><div class="wf-row"><button type="button" class="bb sm refit-primary" data-desk="' + esc(s.id) + '">⊕ GIVE ' + esc(NAME(s.agentId)) + ' A DESK</button></div></div>');
-    const handled = /needs an agent|needs a workstation/;
+    const handled = /needs an agent|needs a desk/;
     for (const b of l.ready.blocking.filter(b => !handled.test(b.what))) items.push('<div class="wfw-fixrow"><div class="wfw-fixh">' + esc(b.what.charAt(0).toUpperCase() + b.what.slice(1)) + '</div><div class="wf-row"><button type="button" class="bb sm" data-act="edit">FIX IT IN THE EDITOR</button></div></div>');
     return '<section class="wfw-sec wfw-setup"><h3>Finish setting it up</h3><p class="wfw-note">' + (l.ready.blocking.length === 1 ? 'One thing' : l.ready.blocking.length + ' things') + ' before it can take a job:</p>'
       + (missing.length > 1 && crew.length ? '<div class="wf-row">' + crew.slice(0, 4).map(a => '<button type="button" class="bb sm" data-assign-all="' + esc(a.id) + '">GIVE ' + esc(String(a.name || a.id).toUpperCase()) + ' EVERY STEP</button>').join('') + '</div>' : '')

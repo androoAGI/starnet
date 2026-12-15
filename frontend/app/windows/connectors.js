@@ -788,7 +788,7 @@
       const where = scope && scope.roomName
         ? (scope.workstation && scope.workstation.label
           ? esc(scope.workstation.label) + ' = this agent’s workstation (compute); other abilities come from gear in ' + esc(scope.roomName)
-          : 'this agent’s abilities come from gear in ' + esc(scope.roomName) + ', the room its bay is in') + ' — no ' + gear + ' there yet'
+          : 'this agent’s abilities come from gear in ' + esc(scope.roomName)) + ' — no ' + gear + ' there yet'
         : 'no ' + gear + ' in this agent’s workspace — choose one matching prop for this ability';
       const place = t.object && t.object !== 'orchestrator';
       return '<span class="ts-inert">' + where +

@@ -318,7 +318,7 @@
     const linked = d.plan ? d.plan.preview.workstation : same ? same.steps[0].workstation
       : agent && st.capForProp && Space.available(st, agent.id, d.roomId);
     const map = d.fresh && !d.plan ? '' : [node('intake', 'INBOX', firstRequest(d) ? 'Your request' : d.fresh && !display.sample ? 'Add details' : display.input),
-      node(linked ? linked.t : 'bay', agent ? name(agent.id) : 'CHOOSE', linked ? 'Workstation' : 'Workflow bay', agent && agent.id),
+      node(linked ? linked.t : 'bay', agent ? name(agent.id) : 'CHOOSE', 'Workstation', agent && agent.id),
       node('outbox', 'OUTBOX', d.fresh && !display.sample ? 'Get the result' : display.output)]
       .join('<span class="wf-belt"><span class="rail"></span></span>');
     const button = (key, label, primary) => '<button type="button" class="bb sm' + (primary ? ' refit-primary' : '') + '" data-repeat-action="' + key + '"' + (key === 'place' && ui.action?.run ? ' data-run-once="yes"' : '') + '>' + label + '</button>';

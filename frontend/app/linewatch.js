@@ -240,7 +240,7 @@
   function crateCard(payload, ctx) {
     const p = payload || {}, c = ctx || {};
     const agentName = typeof c.agentName === 'function' ? c.agentName : (a => str(a).toUpperCase());
-    const dockName = typeof c.dockName === 'function' ? c.dockName : (d => 'BAY ' + str(d));
+    const dockName = typeof c.dockName === 'function' ? c.dockName : (d => 'STEP ' + str(d));
     const lineName = typeof c.lineName === 'function' ? c.lineName : (l => typeof Pipeline !== 'undefined' && Pipeline.lineWord ? Pipeline.lineWord(l) : 'LINE ' + str(l));
     const usd = typeof c.usd === 'function' ? c.usd : (n => '$' + (+n || 0).toFixed(4));
     const run = c.run || null, row = c.row || null;
@@ -257,8 +257,8 @@
     rows.push(['LINE', lineId ? lineName(lineId) : 'none — a direct order']);
     const dockId = p.dockId || (run && run.dockId) || (row && row.dockId) || null;
     let from, to;
-    if (p.outbound) { from = dockId ? dockName(dockId) : (p.agentId ? agentName(p.agentId) : 'a bay'); to = box === 'slag' ? 'off the line (scrap)' : 'OUTBOX'; }
-    else if (handoff) { from = p.fromDock ? dockName(p.fromDock) : (p.from ? agentName(p.from) : 'the upstream bay'); to = dockId ? dockName(dockId) : agentName(p.agentId); }
+    if (p.outbound) { from = dockId ? dockName(dockId) : (p.agentId ? agentName(p.agentId) : 'a workstation'); to = box === 'slag' ? 'off the line (scrap)' : 'OUTBOX'; }
+    else if (handoff) { from = p.fromDock ? dockName(p.fromDock) : (p.from ? agentName(p.from) : 'the previous workstation'); to = dockId ? dockName(dockId) : agentName(p.agentId); }
     else { from = p.kind === 'directive' ? 'COMMS (direct order)' : 'INBOX'; to = dockId ? dockName(dockId) : agentName(p.agentId); }
     rows.push(['ROUTE', from + ' ▸ ' + to]);
     let state = 'pending';

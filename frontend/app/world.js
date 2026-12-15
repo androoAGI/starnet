@@ -654,7 +654,7 @@ const World = (() => {
     beltWatch = null;                                   // ...and the belt-watch claim: this floor's belts are gone, so a claim on them is a ghost holding the slot
     clearDeferredShips();                               // a crate waiting on the OLD floor's handoff must never land on this one
     clearSendCrates();                                  // ...nor a SEND TO hand-off held or flying on the old floor
-    dockLineWork.clear(); activeDock.clear();          // ...and the dock glow it feeds (written together in intakeMessage)
+    dockLineWork.clear();
     // LINE WATCH state is keyed by prop id, and a fresh doc reissues low ids — the old floor's lamps/plates would
     // light this floor's colliding bays. Drop the watch (lazily rebuilt; acks re-read from localStorage) and the
     // stats (re-asked by rederive's lineStatsSoon) so every lamp re-earns its state from THIS floor's events.
@@ -1193,9 +1193,9 @@ const World = (() => {
   // (The agent's desk + seat are resolved by the shared deskPropFor/deskSeat helpers defined further below.)
   function workstationLit(p) {
     if (!p.agentId || !isWorkstationProp(p.t)) return false;
-    if (agent && p.agentId === agent.id) return !!agent.working;
-    const b = crew.find(x => x.agentId === p.agentId);
-    if (!b || !b.working) return false;
+    const b = agent && p.agentId === agent.id ? agent : crew.find(x => x.agentId === p.agentId);
+    if (!b?.working || b.operatorPost?.seat) return false;
+    if (b === agent) return true;
     // G0.7 EMPTY-ROOM HONESTY: a bay whose room grants no COMPUTE cannot actually run — its screens
     // stay dark even in the working pose (the run dies at the compute gate; capdenied shows why).
     return computeOkFor(p.agentId);
@@ -1431,14 +1431,36 @@ const World = (() => {
     if (!bays.length) return null;
     return (home && bays.find(p => p.id === home)) || bays[0];
   }
-  // does this agent crew MORE than one bay? (the nameplate + dock-glow rules only change when it does)
-  function multiDock(aid) { const ds = routingPlan && routingPlan.docksOfAgent && routingPlan.docksOfAgent[aid]; return !!(ds && ds.length > 1); }
-  function assignedConveyorTile(aid, dockId) {
-    if (typeof FloorRoutes!=='undefined' && FloorRoutes.owns(dockId)) return null;
-    if (typeof RoomScope !== 'undefined' && RoomScope.conveyorApproachTile) return RoomScope.conveyorApproachTile(geo, blocked, aid, dockId, homeBayOf(aid));
-    const bay = geo && geo.props && aid && ((dockId && geo.props.find(p => p.t === 'bay' && p.id === dockId)) || homeBayOf(aid)); if (!bay) return null;
-    for (let yy = bay.y - 1; yy <= bay.y + (bay.h || 1); yy++) for (let xx = bay.x - 1; xx <= bay.x + (bay.w || 1); xx++) if (!(xx >= bay.x && xx < bay.x + (bay.w || 1) && yy >= bay.y && yy < bay.y + (bay.h || 1)) && geo.walkable(xx, yy, blocked)) return { x: xx, y: yy };
-    return null;
+  // Jobs own their workstation independently of the current camera focus.
+  const operators = typeof Workstation !== 'undefined' && Workstation.operators?.();
+  // A freestanding line station is operated in place. Reuse normal movement,
+  // collision avoidance and traffic rules. Never fabricate a chair on a belt.
+  function stepOperator(b, aid, dt, now) {
+    const id = b.conveyorDockId;
+    if (!id || (typeof FloorRoutes !== 'undefined' && FloorRoutes.owns(id))) return false;
+    const post = b.operatorPost;
+    if (!post || post.geo !== geo || post.id !== id || (!post.seat && now >= b.postRetryAt)) {
+      const cur = tileOf(b.px, b.py), hard = movementBlockers(b, blocked);
+      const reachable = (x,y) => !!geo.path(cur.x,cur.y,x,y,hard);
+      const tile = typeof RoomScope !== 'undefined' && RoomScope.conveyorApproachTile(geo, movementBlockers(b, beltUnion()), aid, id, null, reachable);
+      const seat = tile ? {tx:tile.x, ty:tile.y, face:tile.face} : null;
+      b.operatorPost = {geo, id, seat};
+      b.postRetryAt = seat ? 0 : now + 1200;
+      if (seat || post?.seat) {
+        b.target = b.pathPts = null; b.sitting = false; b.workRetryAt = 0;
+        if (b === agent) { releaseSeat(); b.goal = null; }
+      }
+    }
+    const s = b.operatorPost.seat;
+    if (!s) return false;    // paired port, missing, or unreachable: use the home computer
+    if (b === agent) b.goal = 'operate';
+    b.working = true;
+    stepCrewToSeat(b, s, dt, now, 48);
+    const arrived = b.sitting;
+    b.sitting = false;
+    if (!arrived && !b.target && (b.workRetryAt > now ||
+        tileBlockedFor(movementBlockers(b, blocked),s.tx,s.ty))) b.operatorPost = null;
+    return true;
   }
 
   function spawnTileLocal() {
@@ -2140,7 +2162,7 @@ const World = (() => {
   const STILL_MOVE_EPS = 0.01;    // world px: a body nudged less than this has not moved (float dust from the separation pass)
   // every timestamp the inner life re-decides at (the tick ladder's `now >= x` gates, *Until and *Cd): the earliest future one is due
   const BODY_CLOCKS = Object.freeze(['idleUntil', '_shiftCd', 'thinkUntil', 'settleUntil', 'useUntil', 'studyUntil', 'pauseUntil', 'trackUntil',
-    'workUntil', 'workRetryAt', 'spokeUntil', 'chatTrackUntil', 'driveUntil', 'barJoinUntil', 'lastFunUntil', 'hardUntil', 'convergeUntil',
+    'workUntil', 'workRetryAt', 'postRetryAt', 'spokeUntil', 'chatTrackUntil', 'driveUntil', 'barJoinUntil', 'lastFunUntil', 'hardUntil', 'convergeUntil',
     'glanceCd', 'lookCd', 'noticeCd', 'chatTrackCd', 'neighborGlanceCd', 'mimicCd', 'exploreCd', 'quirkCd', 'offbeatCd', 'ackCd',
     'revisitCd', 'pauseCd', 'beltWatchCd', 'yieldCd', 'summonGlanceCd', 'roundsCd', 'napCd', 'lookBackCd', 'deskVisitCd',
     'cursorGazeCd', 'barJoinCd', 'nextFidget']);
@@ -3776,13 +3798,14 @@ const World = (() => {
     if (!geo || !crew.length) return;
     for (const b of crew) {
       if (b.unplaced) continue;
+      if (operators) operators.sync(b,b.agentId);
       containBody(b, now);   // never step (or render) a body that is off the floor
       if (crewIsAwaiting(b)) { b.working = false; b.sitting = false; b.target = null; b.pathPts = null; b.goal = 'awaiting'; b.state = 'idle'; continue; }
       if (b._addressed && !b.working)continue;
-      if (b.working) {                                 // conveyor job -> walk up to BAY tile; COMMS/ad-hoc job -> sit at personal desk
-        const conv = b.taskViaConveyor ? assignedConveyorTile(b.agentId, b.conveyorDockId) : null;
-        const dp = !conv && deskPropFor(b.agentId), s = conv ? { tx: conv.x, ty: conv.y, face: conv.face || 'north' } : (dp ? deskSeat(dp) : null);
-        if (s) { stepCrewToSeat(b, s, dt, now, b.taskViaConveyor && !conv ? 48 : 28); if (conv) b.sitting = false; }
+      if (b.working) {
+        if (stepOperator(b,b.agentId,dt,now)) continue;
+        const dp = deskPropFor(b.agentId), s = dp && deskSeat(dp);
+        if (s) stepCrewToSeat(b, s, dt, now, b.taskViaConveyor ? 48 : 28);
         else { b.pathPts = null; b.target = null; b.state = 'idle'; b.sitting = false; }
         continue;                                      // J4: the working seize sits ABOVE the engine — a task always wins
       }
@@ -7196,21 +7219,15 @@ const World = (() => {
     // 'task' REACTIVELY — the moment a run makes its first real tool call (walkToDesk), not the instant the
     // Commander sends a message — so a question answered from memory never triggers this. Once armed it holds
     // for the rest of the run. The talk/task mapping still lives in classify.js (stanceFor) + classify.test.js.
+    if (operators) operators.sync(agent,agent.id);
+    if (!awaitPrompt && activity === 'task' && stepOperator(agent,agent.id,dt,now)) return;
     // Start the desk trip on the same tick that summons the body.
     if (!awaitPrompt && activity === 'task' && agent.goal !== 'work') {
-      if (agent.goal !== 'summon' && agent.goal !== 'fetch') { releaseSeat(); if (chaseId === agent.id) chaseId = null; agent.chase = null; agent.mimic = null; agent.goal = 'summon'; agent.sitting = false; agent.working = false; agent.stilling = false; agent.usingProp = null; agent.watchProp = null; agent.target = null; agent.pathPts = null; agent.pauseUntil = 0; agent.pauseLook = null; agent.state = 'idle'; agent.dir = 'north'; agent.thinkUntil = typeof CrewLife !== 'undefined' ? now : now + U.irnd(400, 1200); curiositySay(SELF_ONDUTY, 0.9, now); }
-      // CONVEYOR-DELIVERED work (cron/channel): first walk UP TO this agent's ASSIGNED conveyor (its bound bay),
-      // THEN to the workstation. Only when the work actually rode a belt (taskViaConveyor) AND this agent owns a
-      // reachable bay; otherwise straight to the seat (in-app chat is byte-identical — no detour).
-      if (agent.goal === 'summon' && now >= agent.thinkUntil) {
-        const conv = agent.taskViaConveyor ? assignedConveyorTile(agent.id, agent.conveyorDockId) : null;
-        if (conv && setPathTo({ x: conv.x, y: conv.y })) agent.goal = 'fetch'; else goToSeat(now);
-      }
-      // reached the conveyor → now head to the workstation and work
-      else if (agent.goal === 'fetch' && agent.state !== 'walk' && (!agent.pathPts || agent.pathIdx >= agent.pathPts.length)) goToSeat(now);
+      if (agent.goal !== 'summon') { releaseSeat(); if (chaseId === agent.id) chaseId = null; agent.chase = null; agent.mimic = null; agent.goal = 'summon'; agent.sitting = false; agent.working = false; agent.stilling = false; agent.usingProp = null; agent.watchProp = null; agent.target = null; agent.pathPts = null; agent.pauseUntil = 0; agent.pauseLook = null; agent.state = 'idle'; agent.dir = 'north'; agent.thinkUntil = typeof CrewLife !== 'undefined' ? now : now + U.irnd(400, 1200); curiositySay(SELF_ONDUTY, 0.9, now); }
+      if (agent.goal === 'summon' && now >= agent.thinkUntil) goToSeat(now);
     }
     if (!awaitPrompt && activity === 'task' && agent.goal === 'work' && !agent.sitting && !agent.target && now >= (agent.workRetryAt || 0)) goToSeat(now);
-    if (activity !== 'task' && (agent.goal === 'work' || agent.goal === 'summon' || agent.goal === 'fetch')) {
+    if (activity !== 'task' && (agent.goal === 'work' || agent.goal === 'summon' || agent.goal === 'operate')) {
       agent.goal = null; agent.sitting = false; agent.working = false; agent.thinkUntil = 0; agent.settleUntil = 0; agent.pathPts = null; agent.target = null; agent.state = 'idle'; agent.idleUntil = now + (typeof CrewLife !== 'undefined'?1050:200); agent.lastTaskAt = now; agent.taskViaConveyor = false;   // just finished real work → relaxed, downtime clock resets
     }
     // freshly placed thing + free to roam → divert and go check it out (even mid-stroll), throttled
@@ -7729,9 +7746,7 @@ const World = (() => {
         // a bound BAY reads the live roster, including renames and reassignments.
         if (p.t === 'bay' && p.agentId) {
           const db = bodyForAgent(p.agentId);
-          // (multi-bay) the agent's OTHER bays say where its body lives: "NAME ↔ home"
-          const away = multiDock(p.agentId) && routingPlan.entryDock && routingPlan.entryDock[p.agentId] !== p.id;
-          if (db && db.name) dp = Object.assign(dp === p ? Object.assign({}, p) : dp, { dockName: db.name + (away ? ' ↔ home' : '') });
+          if (db && db.name) dp = Object.assign(dp === p ? Object.assign({}, p) : dp, { dockName: db.name });
           if (propOnScreen(dp)) bayLabels.push(rig ? WorkstationArt.label(dp, T) : dp);
         }
         // a prop that wears a small state tag under it ("1 pending", "3 quests") is told its room's extent, so the tag never runs
@@ -7746,7 +7761,7 @@ const World = (() => {
         // Keep off-screen emitters in the light pass without allocating a paint closure for each one.
         if (propOnScreen(dp)) items.push({ y: sy, draw: () => {
           if (dp.deskId && rig) rig.mount(dp, watch && watch.status(dp.id, lwNow()));
-          else drawLitProp(dp, work, live);
+          else drawLitProp(dp, work, dp.t === 'bay' ? { ...live, rig, stationStatus:watch && watch.status(dp.id,lwNow()) } : live);
           if (dp.t === 'inspect_bench' && dp.agentId && typeof MeridianPlate !== 'undefined')
             MeridianPlate.bench(ctx, dp, bodyForAgent(dp.agentId), live);
         } });
@@ -7862,9 +7877,15 @@ const World = (() => {
     } finally { if (strainBodies) SPRITES.setStrained(false); }
     // a LAYOUT-ONLY still (a community map's picture) shows the station as built: none of this station's live work
     const liveWork = !(stillPass && stillPass.layoutOnly);
+    if (bayLabels.length && PropSprites.drawBayNames) {
+      PropSprites.setCtx(ctx);
+      if (rig) WorkstationArt.drawNames(ctx, PropSprites, bayLabels, scale, window.devicePixelRatio || 1);
+      else PropSprites.drawBayNames(bayLabels, scale, window.devicePixelRatio || 1);
+    }
     const drawArms = () => { if (rig && rig.parked()) stillMove('prop'); };
     if (convey && liveWork) convey.drawBoxes(ctx, now, T, rig && !reduceMotion() ? rig.lift : null, drawArms); else drawArms();
-    if (ghost && liveWork) {
+    // Training projections would obscure the operator and real cargo.
+    if (ghost && liveWork && !(operators && operators.busy())) {
       // the projection + its WOULD-captions (NAG_FONT size). A caption never prints over a line's plate (2026-09-28 retest:
       // the dock caption moved UNDER its tile — the plates own the space above docks — where an INBOX plate can sit). The
       // plate is the resting truth and the caption only a projection, so a caption that would collide sits that pass out.
@@ -7930,11 +7951,6 @@ const World = (() => {
     drawAwaitTag(now);    // the existing lead wait anchor
     for (const b of crew) if (crewIsAwaiting(b)) drawAwaitTag(now, b);
     drawRoutingNags(now); // BELT LEGIBILITY: the compiled plan's errors as in-world callouts on the broken piece
-    if (bayLabels.length && PropSprites.drawBayNames) {
-      PropSprites.setCtx(ctx);
-      if (rig) WorkstationArt.drawNames(ctx, PropSprites, bayLabels, scale, window.devicePixelRatio || 1);
-      else PropSprites.drawBayNames(bayLabels, scale, window.devicePixelRatio || 1);
-    }
     reviewMark('overlays');
     drawBayLamps(now);    // LINE WATCH: every bound bay's status lamp, on its name plate
     drawLinePlates(now); if (typeof RoomScope !== 'undefined' && RoomScope.drawLocator) RoomScope.drawLocator(ctx, station, geo, T, scale);
@@ -8794,7 +8810,7 @@ const World = (() => {
     }
     if (!live.length) return;
     live.sort((p, q) => Number(q.full) - Number(p.full));
-    const placed = [], drawn = [];
+    const placed = lwPlateBoxes().map(p => p.box).filter(Boolean), drawn = [];
     ctx.save();
     ctx.font = ACT_PLATE_FONT; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
     const cw = ctx.measureText('M').width, PAD = 1.5, LH = 5, ink = plateTheme(now);
@@ -8823,6 +8839,17 @@ const World = (() => {
       let x = clampX(hx - w / 2), y = Math.max(vy0, top - H);
       for (let step = 0; step < 3 && hits(x, y); step++) y -= H + 1;
       y = Math.round(Math.max(vy0, Math.min(vy1, y)));   // never off the top or bottom of the view
+      // A second row can be immediately above this one. Keep its screen
+      // readable by tucking the readout beside the standing operator.
+      if (b.operatorPost?.seat && !b.target && geo.props.some(q => q.t === 'bay' &&
+          x < (q.x+q.w)*T && x+w > q.x*T && y < (q.y+q.h)*T && y+H > q.y*T-10)) {
+        const beside = Math.round(Math.max(vy0, Math.min(vy1, bodyPosY(b)-H)));
+        for (const candidate of [clampX(hx+6),clampX(hx-6-w)]) {
+          if ((candidate >= hx+5 || candidate+w <= hx-5) && !hits(candidate,beside)) {
+            x=candidate; y=beside; break;
+          }
+        }
+      }
       placed.push({ x, y, w, h: H });
       drawn.push({ p, nm, task, taskLines, what, w, H, x, y, hx, top });
     }
@@ -8971,7 +8998,7 @@ const World = (() => {
     if (s.text === 'working…' && PLATES_ON && labelledBodies.has(who)) return;
 
     const operator = who === agent ? who.id : who.agentId;
-    if (s.text === 'working…' && PLATES_ON && plateByAgent.has(operator) && runStartByAgent.has(operator) && geo?.props?.some(p => p.deskId && p.agentId === operator)) return;
+    if (s.text === 'working…' && PLATES_ON && plateByAgent.has(operator) && runStartByAgent.has(operator) && geo?.props?.some(p => p.t === 'bay' && p.agentId === operator)) return;
     // draw in SCREEN space (mirrors drawNameplate): pixel-snapped, unsmoothed VT323 that reads cleanly at any
     // zoom, then it rides the same barrel-curve/scanline pass the rest of the feed does. All geometry is CSS px.
     ctx.save();
@@ -9317,7 +9344,7 @@ const World = (() => {
       tag = { text: '▸ ' + names.join(' · ') + (r.deadEnd ? ' +DEAD END' : ''), ok: !r.deadEnd };
     }
     else if (r.outbox) tag = { text: '▸ OUTBOX — SHIPS OUT', ok: !r.deadEnd };   // a pure outbound lane is a WORKING lane
-    else if (r.unbound) tag = { text: '▸ BAY — NO AGENT', ok: false };
+    else if (r.unbound) tag = { text: '▸ STEP — PICK AGENT', ok: false };
     else tag = { text: '▸ DEAD END', ok: false };
     (routeTagCache = routeTagCache || {})[k] = tag;
     return tag;
@@ -9754,6 +9781,7 @@ const World = (() => {
   const RECENT_END_TTL_MS = 35000;
   function noteRunStart(aid, rid) { if (!aid || !rid) return; recentRunEnds.delete(rid); let s = liveRunsByAgent.get(aid); if (!s) { s = new Map(); liveRunsByAgent.set(aid, s); } s.set(rid, (typeof performance !== 'undefined') ? performance.now() : fnow); }
   function noteRunEnd(aid, rid) {
+    if (typeof operators !== 'undefined' && operators) operators.end(aid, rid);
     if (rid) {
       const now = (typeof performance !== 'undefined') ? performance.now() : fnow;
       recentRunEnds.set(rid, now);
@@ -9819,6 +9847,7 @@ const World = (() => {
         const b = bodyForAgent(aid); if (b && b !== agent && b.workUntil) b.workUntil = 0;
       }
     }
+    if (typeof operators !== 'undefined' && operators) operators.prune((aid,id) => liveRunsByAgent.get(aid)?.has(id));
     // a serverLit entry whose agent has NO live run and NO run clock is a leftover from an overlap window
     // (the scheduled run ended while a chat run kept the pose; the chat teardown owned the extinguish) — drop it.
     for (const aid of Array.from(serverLit)) if (!agentRunsLive(aid) && !runStartByAgent.has(aid)) serverLit.delete(aid);
@@ -9849,18 +9878,19 @@ const World = (() => {
     if (Array.isArray(snap.runs)) out.activeRuns = snap.runs.map(r => r && r.agentId && !r.internal ? {
       agentId: r.agentId,
       runId: r.runId || null,
+      ...(r.dockId ? {dockId:r.dockId} : {}),
       startedMsAgo: (ts && +r.startedAt) ? Math.max(0, ts - (+r.startedAt)) : 0
     } : null).filter(Boolean);
     if (Array.isArray(snap.prompts)) out.pendingPrompts = snap.prompts;
     return out;
   }
-  function reconcileFromSnapshot(snap) {
+  function reconcileFromSnapshot(snap, atRequest) {
     snap = normalizeSnapshot(snap);
     if (!snap || typeof snap !== 'object') return;
     const now = (typeof performance !== 'undefined') ? performance.now() : fnow;
     // ---- active runs: keep/refresh reported ones, DROP any run clock the server no longer knows about ----
     if (Array.isArray(snap.activeRuns)) {
-      const live = new Set();
+      const live = new Set(), liveIds = new Set();
       for (const r of snap.activeRuns) {
         if (!r || !r.agentId) continue;
         // A snapshot captured before this run ended still lists it; the locally-observed run.end is the
@@ -9871,6 +9901,8 @@ const World = (() => {
         const endedAt = r.runId ? recentRunEnds.get(r.runId) : undefined;
         if (endedAt !== undefined && now - endedAt < RECENT_END_TTL_MS) continue;
         live.add(r.agentId);
+        liveIds.add(r.runId);
+        if (typeof operators !== 'undefined' && operators) operators.begin(r);
         const startedAgo = Math.max(0, +r.startedMsAgo || 0);
         if (!runStartByAgent.has(r.agentId)) runStartByAgent.set(r.agentId, now - startedAgo);
         // ORPHAN RUN → WORK POSE: the server proves this run live but no local stream ever saw it start
@@ -9885,14 +9917,23 @@ const World = (() => {
         stampRun(r.agentId, r.runId);
         if (orphan && !serverLit.has(r.agentId)) { serverLit.add(r.agentId); setActivityFor(r.agentId, 'task'); }
       }
+      // A poll already in flight when a job started cannot disprove it. The next poll can.
+      if (atRequest) for (const [aid, ids] of liveRunsByAgent) for (const id of ids.keys()) {
+        if (!atRequest.has(id)) { live.add(aid); liveIds.add(id); }
+      }
+      if (typeof operators !== 'undefined' && operators) operators.prune((aid,id) => liveIds.has(id));
+      // Retire a missed end even if a sibling is still running on another workstation.
+      for (const [aid,ids] of liveRunsByAgent) if (live.has(aid)) {
+        for (const id of ids.keys()) if (!liveIds.has(id)) ids.delete(id);
+      }
       for (const aid of Array.from(runStartByAgent.keys())) if (!live.has(aid)) {   // ended during the outage
         runStartByAgent.delete(aid); runLastSeenByAgent.delete(aid); glyphByAgent.delete(aid); liveRunsByAgent.delete(aid); releaseActivity(aid);
         if (serverLit.has(aid)) { serverLit.delete(aid); setActivityFor(aid, 'idle'); }
         const b = bodyForAgent(aid); if (b && b !== agent && b.workUntil) b.workUntil = 0;
       }
-    }
-    if (Array.isArray(snap.activeRuns) && !snap.activeRuns.some(r => r && r.agentId && !r.runId)) {
-      const w = lineWatch(); if (w) w.reconcileLive(snap.activeRuns.map(r => r && r.runId).filter(Boolean), now, 15000);   // LINE WATCH
+      if (!snap.activeRuns.some(r => r && r.agentId && !r.runId)) {
+        const w = lineWatch(); if (w) w.reconcileLive([...liveIds], now, 15000);   // LINE WATCH
+      }
     }
     // ---- inflight tool glyphs: authoritative rebuild ----
     if (Array.isArray(snap.inflightTools)) {
@@ -10046,7 +10087,7 @@ const World = (() => {
     beltTileSet = new Set(((geo && geo.belts) || []).map(b => b.x + ',' + b.y));
     routeTagCache = null; hoverBeltTile = null; selectedRoutingTile = null;   // the floor changed — cached positions and answers are stale
     routingNags = buildRoutingNags();
-    // Reserve practice crates for conventional lines. A linked desk shows only actual traffic.
+    // Only show practice crates on lines that still need setup.
     if (typeof GhostLine !== 'undefined' && typeof Pipeline !== 'undefined' && Pipeline.lineComponents && geo) {
       ghost = ghost || GhostLine.create();
       const comps = Pipeline.lineComponents(geo).filter(c => typeof RoomScope === 'undefined' || !RoomScope.directIntake?.(routingPlan, geo, c.intakes?.[0]));
@@ -10285,8 +10326,6 @@ const World = (() => {
     q.splice(i, 1);
     if (!q.length) dockLineWork.delete(aid);
   }
-  // the bay an agent's CURRENT work is at (its newest placed item), for the dock glow — null = no dock named
-  const activeDock = new Map();     // agentId -> dockId
   /* conveyor stops by DOCK: { "x,y": { agentId, dockId } } — rebuilt only when the plan object changes */
   let stopsFor = null, stopsMap = null;
   function dockStops() {
@@ -10314,7 +10353,6 @@ const World = (() => {
       q.push({ workitemId: p.workitemId ? String(p.workitemId) : null, lineId: p.lineId ? String(p.lineId) : null, dockId: p.dockId ? String(p.dockId) : null });
       if (q.length > 8) q.shift();                          // bounded like every floor latch
       dockLineWork.set(p.agentId, q);
-      if (p.dockId) activeDock.set(p.agentId, String(p.dockId)); else activeDock.delete(p.agentId);
     }
     if (!p.tag && typeof Classify !== 'undefined' && Classify.getTag) p.tag = Classify.getTag(p.preview || p.text || '');
     if (typeof FloorRoutes!=='undefined' && FloorRoutes.placed(p)) return;
@@ -10511,10 +10549,11 @@ const World = (() => {
     ctx.shadowBlur = 0;
     for (const d of routingPlan.dockBays) {
       if (!d.agentId || !propOnScreen(d)) continue;
-      const s = w.status(d.propId, t);
-      if (focusRoomId && typeof Workstation !== 'undefined' && geo.props.some(p => p.deskId && p.id === d.propId && RoomScope.displayId(roomOfLocalTile(p.x, p.y)) === focusRoomId)) {
+      const status = w.status(d.propId, t);
+      const s = status.state === 'idle' && operators && operators.at(d.agentId,d.propId) ? {...status,state:'working'} : status;
+      if (focusRoomId && typeof Workstation !== 'undefined' && geo.props.some(p => p.t === 'bay' && p.id === d.propId && RoomScope.displayId(roomOfLocalTile(p.x, p.y)) === focusRoomId)) {
         const note = Workstation.portNote(w, d.propId, s.state, t);
-        if (note && (s.state !== 'idle' || !bayLit(d, now))) screenTag(note.text, note.color, (d.x + 1) * T, (d.y + 3.2) * T, true);
+        if (note && (s.state !== 'idle' || !bayLit({agentId:d.agentId, id:d.propId}))) screenTag(note.text, note.color, (d.x + 1) * T, (d.y + 3.2) * T, true);
       }
       const b = bayPlateBox(d);
       const hx = b.left + b.width - 7.5, hy = b.top - 2.4;   // the housing sits on the plate's top rail, right end
@@ -10559,6 +10598,7 @@ const World = (() => {
   function bayGlanceText(d) {
     const w = lineWatch(); if (!w) return null;
     const s = w.status(d.propId, lwNow());
+    if (s.state === 'idle' && d.agentId && operators && operators.at(d.agentId, d.propId)) return { text: 'WORKING', col: LAMP.working };
     if (s.state === 'working') return { text: 'WORKING · ' + lwSecs(lwNow() - s.since) + (s.usd > 0 ? ' · ' + U.usd(s.usd) : ''), col: LAMP.working };
     if (s.state === 'waiting') return { text: 'WAITING · ' + s.queued + (s.queued === 1 ? ' CRATE' : ' CRATES') + ' QUEUED', col: LAMP.waiting };
     if (s.state === 'failed') return { text: 'FAILED · ' + String(s.reason || 'error').toUpperCase().replace(/_/g, ' ') + ' — CLICK TO CLEAR', col: LAMP.failed };
@@ -10615,7 +10655,7 @@ const World = (() => {
     const aid = p && p.agentId;
     const b = aid ? bodyForAgent(aid) : null;
     const who = (b && b.name) ? String(b.name).toUpperCase() : (aid ? String(aid).toUpperCase() : 'NO AGENT');
-    return (p && (p.label || p.role) ? String(p.label || p.role).toUpperCase() : 'BAY') + ' · ' + who;
+    return (p && (p.label || p.role) ? String(p.label || p.role).toUpperCase() : 'STEP') + ' · ' + who;
   }
   // a line as every surface names it — the ONE naming rule (worldmodel.lineName: its first named INBOX, else LINE <its first
   // INBOX's letter>), never the label of whichever prop keys the line (final floor lane M17/M23). A lineId is a KEY: read the
@@ -10706,7 +10746,7 @@ const World = (() => {
     for (const l of routingPlan.lines) {
       const s = lineStats.known ? lineStats.byLine[l.lineId] : null;
       const ip = geo.props.find(q => q.id === (l.intakes && l.intakes[0])); if (!ip) continue;
-      const room = lwRoomBox(ip.x, ip.y), reading = LineWatch.plateLines(s), linked = l.name && typeof RoomScope !== 'undefined' && RoomScope.directIntake?.(routingPlan, geo, ip.id);
+      const room = lwRoomBox(ip.x, ip.y), reading = LineWatch.plateLines(s), linked = typeof RoomScope !== 'undefined' && !!RoomScope.directIntake?.(routingPlan, geo, ip.id);
       const lines = l.name && typeof RoomScope !== 'undefined' && RoomScope.inboxPlate && (focusRoomId ? RoomScope.displayId(roomOfLocalTile(ip.x, ip.y)) === focusRoomId : linked)
         ? RoomScope.inboxPlate(l.name, s, reading, room, text => ctx.measureText(text).width, linked) : reading;
       if (!lines) continue;
@@ -11590,14 +11630,8 @@ const World = (() => {
     sayAt(b, U.pick(SELF_NOCOMPUTE));
   }
   // is a BAY prop's bound agent actively working (so the bay lights up)?
-  function bayLit(p, now) {
-    if (!p.agentId) return false;
-    if (p.deskId) return !!watch && watch.status(p.id, lwNow()).state === 'working';   // personal chat lights only the screen
-    // (multi-bay) an agent crewing several bays lights the bay its CURRENT work is at — never all of them
-    if (multiDock(p.agentId)) { const d = activeDock.get(p.agentId) || (routingPlan.entryDock && routingPlan.entryDock[p.agentId]); if (d && d !== p.id) return false; }
-    if (agent && p.agentId === agent.id) return !!agent.working;
-    const b = crew.find(x => x.agentId === p.agentId);
-    return !!(b && !crewIsAwaiting(b) && b.workUntil > now);
+  function bayLit(p) {
+    return !!p.agentId && (operators ? !!operators.at(p.agentId, p.id) : !!watch && watch.status(p.id, lwNow()).state === 'working');
   }
   // a payload box reached an open end: route it to the bound agent's bay (the SAME bay the box rode to, per the
   // plan) and light THAT body. No bay / unrouted -> the hero receives it, exactly as before (never stalls).
@@ -11844,7 +11878,7 @@ const World = (() => {
     // Ordinary stage deliveries do not spawn duplicates. The executor's exact terminal receipt
     // releases productive work held for a JOINER-capable line, once the job reached its OUTBOX.
     U.bus.on('workitem.delivered', p => { releaseJoinedProduct(p); noteFirstShip(p); });
-    // The paired workstation handles text packets after line accounting.
+    // Text packets travel only after a verified delivery.
     U.bus.on('workitem.delivered', p => {
       const packet = typeof Workstation !== 'undefined' && Workstation.delivered(p, routingPlan, geo, watch, shippedRunIds);
       if (packet) { dockLineTakeMatching(packet.agentId, watch.run(packet.runId)); emitProductCrate(packet.agentId, packet, packet.dockId); }
@@ -11970,8 +12004,14 @@ const World = (() => {
     // construction server-initiated (schedule/event/nightshift today) and takes the pose — the old
     // schedule|event whitelist silently dropped trigger 'nightshift', so a self-initiated task ran while the
     // body wandered idle (2026-07-18: the app asserting idle over a provably live run).
-    U.bus.on('agent.run.start', p => { if (p && p.agentId && p.trigger && p.trigger !== 'directive') { serverLit.add(p.agentId); if (typeof RoomScope !== 'undefined' && RoomScope.markConveyorRun) RoomScope.markConveyorRun(p, agent, crew, true, summonLinks); else if (agent && p.agentId === agent.id) agent.taskViaConveyor = true; setActivityFor(p.agentId, 'task'); } });
-    U.bus.on('agent.run.end', p => { if (p && p.agentId && !noteRunEnd(p.agentId, p.runId) && serverLit.has(p.agentId)) { serverLit.delete(p.agentId); if (typeof RoomScope !== 'undefined' && RoomScope.markConveyorRun) RoomScope.markConveyorRun(p, agent, crew, false); setActivityFor(p.agentId, 'idle'); } });
+    U.bus.on('agent.run.start', p => {
+      if (!p?.agentId || !p.trigger || p.trigger === 'directive' || p.internal) return;
+      serverLit.add(p.agentId);
+      if (operators) operators.begin(p);
+      if (typeof RoomScope !== 'undefined') RoomScope.markConveyorRun?.(p, null, null, true, summonLinks);
+      setActivityFor(p.agentId, 'task');
+    });
+    U.bus.on('agent.run.end', p => { if (p && p.agentId && !noteRunEnd(p.agentId, p.runId) && serverLit.has(p.agentId)) { serverLit.delete(p.agentId); setActivityFor(p.agentId, 'idle'); } });
     // M-mem.4 → notification diet (2026-08-18): auto-compaction no longer toasts — it is loop plumbing,
     // not news. The bottom-bar CTX gauge still flashes its mint "compacted" echo (StationUI listens to
     // agent.compact directly), which is the honest, glanceable trace of the same event.
@@ -12308,13 +12348,14 @@ const World = (() => {
      the auth header for /api/ URLs, matching every other frontend fetch. */
   function fetchSnapshot() {
     if (typeof fetch === 'undefined') return;
-    const source = chanES;
+    const source = chanES, atRequest = new Set();
+    for (const runs of liveRunsByAgent.values()) for (const id of runs.keys()) atRequest.add(id);
     try {
       fetch(apiUrl('/api/state/snapshot'), { cache: 'no-store' })
         .then(r => { if (!r.ok) return null; return r.json(); })
         .then(snap => {
           if (!snap || source !== chanES || bridgePaused) return;
-          try { reconcileFromSnapshot(snap); bridgeRecovering = false; } catch (_) {}
+          try { reconcileFromSnapshot(snap, atRequest); bridgeRecovering = false; } catch (_) {}
           motionWake();   // STILL: run clocks, glyphs, queues and lit bodies the snapshot rewrote are drawn on the next vsync
           // a background worker's ask this page never heard (a reload, a dropped bridge) is filed from the same snapshot
           try { if (typeof Chat !== 'undefined' && Chat.reconcileBackgroundAsks) Chat.reconcileBackgroundAsks(snap); } catch (e) { console.warn('[bridge] background asks reconcile failed', e); }

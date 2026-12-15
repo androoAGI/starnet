@@ -335,6 +335,7 @@ test/managed-no-output-free.e2e.test.js
 test/managed-credit-refusal.e2e.test.js
 test/workflow-project.e2e.test.js
 test/workflow-project-multibay.e2e.test.js
+test/workstation-upgrade.e2e.test.js
 test/routing.linestats.e2e.test.js
 test/userprops.e2e.test.js
 test/user-study-loop.http.test.js

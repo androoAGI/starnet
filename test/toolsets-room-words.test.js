@@ -70,7 +70,7 @@ if (src.indexOf('function tsInertHint(') >= 0) {
   A.ok(/no cabinet there yet/.test(cab), '...and the missing gear');
   A.ok(/data-ts-place="cabinet"/.test(cab) && /PLACE ONE/.test(cab), 'PLACE ONE still arms the prop');
   const bay = hint({ id: 'web', object: 'dish' }, { roomName: 'OPS', via: 'bay', workstation: null });
-  A.ok(/abilities come from gear in OPS, the room its bay is in/.test(bay) && !/workstation/.test(bay), 'a desk-less agent: the bay\'s room, no workstation claim (' + bay + ')');
+  A.ok(/abilities come from gear in OPS — no dish there yet/.test(bay) && !/workstation|\bbay\b/i.test(bay), 'a desk-less agent: the bay\'s room, no workstation claim (' + bay + ')');
   const none = hint({ id: 'cabinet', object: 'cabinet' }, null);
   A.ok(/no cabinet in this agent’s workspace/.test(none), 'no provable scope: the old words, never a guessed room');
   const orch = hint({ id: 'orchestrator', object: 'orchestrator' }, scope);

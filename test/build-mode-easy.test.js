@@ -91,7 +91,7 @@ A.ok(/const LAND_MS = 340, LAND_RISE = 14;/.test(build) && /function landProps\(
 const land = fn('landState');
 A.ok(/k < 0\.62 \? -LAND_RISE \* \(1 - \(k \/ 0\.62\) \* \(k \/ 0\.62\)\)/.test(land) && /-LAND_RISE \* 0\.16 \* Math\.sin/.test(land) && /if \(k >= 1\) \{ landings\.delete\(id\); return null; \}/.test(land),
   '…it falls under gravity, settles with ONE small bounce, and is forgotten when it has landed');
-A.ok(/const land = landings\.size \? landState\(p\.id, now\) : null;/.test(build) && /hoverPropId === p\.id \? -1\.5 : 0;/.test(build) && /try \{ PropSprites\.draw\(dp, true\); \} finally \{ ctx\.restore\(\); \}/.test(build),
+A.ok(/const land = landings\.size \? landState\(p\.id, now\) : null;/.test(build) && /hoverPropId === p\.id \? -1\.5 : 0;/.test(build) && /try \{\s+const moving = dp\.t === 'bay'[^;]+;\s+PropSprites\.draw\(dp, true, moving \? \{rig:moving\} : undefined\);\s+if \(moving\) moving\.parked\(\);\s+\} finally \{ ctx\.restore\(\); \}/.test(build),
   'the floor pass draws a landing prop in the air and a hovered one lifted a hair (and always restores the canvas)');
 for (const [where, rx] of [
   ['the prop tool\'s stamp', /pushFlash\(\[\{ x1: px, y1: py, x2: px \+ s\.w - 1, y2: py \+ s\.h - 1 \}\], false\);\n\s*landProps\(\[res\.id\]\);/],
@@ -221,8 +221,8 @@ A.ok(/if \(ev\.key === 'Shift'\) \{ escExitArmedAt = 0;/.test(key), 'Shift still
 A.ok(/upCommit\(d, ev\);\n[^\n]*\n[^\n]*\n    if \(!drag\) setCursor\(\);/.test(fn('onUp')), 'the cursor is said again AFTER the release changed the selection (a just-selected machine shows the move cursor)');
 // the points of use that walked users into "I dragged to belt it and it moved" — the refine (10-11) made that drag WORK (a selected
 // machine let go on another machine belts them: test/build-select-target.test.js), so none of them teaches a deselect any more
-A.ok(!/ORPHAN_SOURCE_SELECTED/.test(build) && /ORPHAN_SOURCE: 'NOT CONNECTED — DRAG IT ONTO A BAY'/.test(build),
-  'an unconnected source says DRAG IT ONTO A BAY on the floor, selected or not (no DESELECT variant)');
+A.ok(!/ORPHAN_SOURCE_SELECTED/.test(build) && /ORPHAN_SOURCE: 'DRAG TO A WORKSTATION'/.test(build),
+  'an unconnected source says DRAG TO A WORKSTATION on the floor, selected or not (no DESELECT variant)');
 A.ok(/' PLACED AND CONNECTED' \+ \(t === 'bay' \? ' · CLICK IT TO CREW IT' : ''\)/.test(fn('commitDropPick'))
   && /'run a second belt OUT of the splitter first: drag from the SPLITTER onto the next machine'/.test(fn('splitModeInfo'))
   && !/it was selected, so the drag MOVED it/.test(fn('commitPropMove')),
@@ -232,8 +232,8 @@ A.ok(/const dragWords = p => CONNECT_TYPES\[p\.t\] \? 'drag it onto another mach
   'the status line under a just-clicked machine says both halves: onto a machine belts, onto open floor moves');
 {
   const tut = rd('frontend/app/tutorial.js'), lines = tut.slice(tut.indexOf("if (tab === 'LINES') {"), tut.indexOf("if (tab === 'PROGRESS') {"));
-  const same = lines.indexOf('selected or not, so the BAY you just crewed belts the same way'), route = lines.indexOf('Connect INBOX → BAY, then BAY → OUTBOX');
-  A.ok(/Click the BAY: the <b>Workflow panel<\/b>/.test(lines) && same > 0 && route > same && !/deselect/i.test(lines),
+  const same = lines.indexOf('This works even with a workstation selected'), route = lines.indexOf('Connect INBOX → WORKSTATION, then WORKSTATION → OUTBOX');
+  A.ok(/Click the WORKSTATION to open the <b>Workflow panel<\/b>/.test(lines) && same > 0 && route > same && !/deselect/i.test(lines),
     'the Field Manual LINES steps crew the BAY (selecting it) and then say the drag belts it all the same — no deselect step');
   const wfp = rd('frontend/app/workflowpanel.js');
   A.ok(!/Esc lets go of it first|deselect it first/.test(wfp) && /'Drag from one machine onto the next to connect them\.'\]/.test(wfp),

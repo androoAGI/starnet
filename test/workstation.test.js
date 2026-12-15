@@ -120,3 +120,92 @@ assert.equal(Station.portNote(watch, port.id, 'idle', 5500), null, 'old receipts
 delete global.RunOutcome;
 assert.equal(delivered(), null, 'one delivery never makes two crates');
 console.log('OK workstation placement, persisted routing, moves, undo, chat overlap and receipt identity');
+
+// A station may have multiple terminals. Switching focus replaces an avatar,
+// never the running job. A second run lights its own station until it ends.
+{
+  const live = Station.operators();
+  const first = { agentId:'orion', runId:'a', trigger:'schedule', dockId:'p10' };
+  const final = { ...first, runId:'b', trigger:'chain', dockId:'p12' };
+  const b = {target:{x:22}, goal:'work', sitting:true};
+  for (const ignored of [{trigger:'directive'}, {internal:true}, {state:'queued'}, {dockId:null}]) {
+    live.begin({...first,...ignored});
+    assert.equal(live.at('orion'),null);
+  }
+  live.begin(first); live.sync(b,'orion');
+  assert.deepEqual([b.conveyorDockId,b.target,b.sitting],['p10',null,false]);
+  b.target = {x:9};
+  live.begin(final); live.begin({...first,dockId:'p12'}); live.sync(b,'orion');
+  assert.deepEqual(b.target,{x:9},'a second live job or replay must not interrupt the walk');
+  assert.equal(live.at('orion','p12'),'p12');
+  assert.equal(live.at('orion'),'p10');
+  assert.equal(live.at('luna','p12'),null);
+  live.end('orion','chat');
+  live.end('luna','a');
+  live.end('orion','b');
+  assert.equal(live.at('orion'),'p10');
+  live.begin(final); live.end('orion','a'); live.sync(b,'orion');
+  assert.equal(b.conveyorDockId,'p12');
+  const refocused = {};
+  live.sync(refocused,'orion');
+  assert.equal(refocused.conveyorDockId,'p12');
+  refocused.goal='operate';
+  live.prune((aid,id) => id === 'chat');
+  live.sync(refocused,'orion');
+  assert.equal(refocused.goal,'operate','the lead finishes the work goal in the idle transition');
+  assert.equal(refocused.taskViaConveyor,false);
+  assert.equal(refocused.conveyorDockId,null);
+  live.begin(first); live.begin(final); live.end('orion');
+  assert.equal(live.at('orion'),null);
+}
+
+{
+  const p = {t:'bay', x:6, y:7, w:2, h:2, id:'review', agentId:'orion'};
+  const find = reachable => Scope.conveyorApproachTile({props:[p],walkable:()=>true},new Set(),'orion',p.id,null,reachable);
+  for (const [i,face] of ['north','east','south','west'].entries()) { p.r=i; assert.equal(find().face,face); }
+  p.r=0;
+  assert.deepEqual(find((x,y)=>x===8 && y===7),{x:8,y:7,face:'west'});
+  assert.equal(find(()=>false),null,'remote work when every approach is blocked');
+  p.agentId='luna';
+  assert.equal(find(),null,'reassigning the station never sends the original operator to it');
+}
+
+{
+  const cron = {jobs:[{id:'one',agentId:'orion',dockId:'p10'},{id:'two',agentId:'orion',dockId:'p12'},
+    {id:'other',agentId:'orion'},{id:'old',dockId:'p12',state:'completed'}]};
+  assert.deepEqual(Station.schedules(['p12'],cron).map(j=>j.id),['two']);
+  const check=(id,aid,now)=>Station.reassignment([{id,aid}],'strip',cron,now);
+  assert.equal(check('p11','luna',0),'');
+  assert.match(check('p12','luna',1),/schedule/);
+  assert.ok(check('p10','luna',2),'different dock requires its own confirmation');
+  assert.ok(check('p10','nova',3),'different assignee requires its own confirmation');
+  assert.ok(check('p10','nova',9000),'confirmation expires');
+  assert.equal(check('p10','nova',9001),'');
+}
+console.log('OK workstation operator overlap, blocked approaches and schedule warnings');
+
+require('node:test')('a late snapshot cannot drop a newer run at a second workstation', async () => {
+  const vm = require('node:vm'), { fnBody } = require('./_fnbody');
+  const source = require('node:fs').readFileSync(require.resolve('../frontend/app/world'), 'utf8');
+  const hooks = ['fetchSnapshot','normalizeSnapshot','reconcileFromSnapshot','noteRunStart','noteRunEnd','stampRun'];
+  let deliver, observed;
+  const operators = Station.operators();
+  const ctx = {operators, fnow:50, chanES:{}, bridgePaused:false, bridgeRecovering:true, agent:null, delegateLead:null,
+    apiUrl:x=>x, fetch:()=>new Promise(resolve=>{deliver=runs=>resolve({ok:true,json:()=>({runs})});}),
+    liveRunsByAgent:new Map(), recentRunEnds:new Map(), RECENT_END_TTL_MS:35000, serverLit:new Set(),
+    runStartByAgent:new Map(), runLastSeenByAgent:new Map(), glyphByAgent:new Map(),
+    releaseActivity:()=>{}, bodyForAgent:()=>null, setActivityFor:()=>{}, motionWake:()=>{},
+    lineWatch:()=>({reconcileLive:ids=>{observed=Array.from(ids).sort();}})};
+  vm.runInNewContext(hooks.map(name=>fnBody(source,'function '+name+'(')).join('\n'),ctx);
+  const a={agentId:'orion',runId:'a',dockId:'p10'}, b={...a,runId:'b',dockId:'p12'};
+  const start=r=>{ctx.noteRunStart(r.agentId,r.runId);operators.begin(r);};
+  start(a); ctx.fetchSnapshot(); start(b); deliver([a]);
+  await new Promise(setImmediate);
+  assert.deepEqual(observed,['a','b']);
+  assert.equal(ctx.noteRunEnd('orion','a'),1);
+  assert.equal(operators.at('orion'),'p12','switch to the job that began after the poll started');
+  ctx.fetchSnapshot(); deliver([a]); await new Promise(setImmediate);
+  assert.deepEqual(observed,[],'a fresh poll clears a lost end without resurrecting a finished run');
+  assert.equal(operators.at('orion'),null);
+  assert.equal(ctx.liveRunsByAgent.size,0);
+});

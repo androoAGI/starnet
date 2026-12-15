@@ -55,7 +55,7 @@ for(const P of [legacySprites,remasterContext.module.exports])for(const item of 
     if(guide.roles.length>1) {
       const nodesk=T.example(many.serialize(),M,pipeline,WL);
       assert.equal(nodesk.ready,false,item.id+': agents without their own workstation are not ready');
-      assert.match(nodesk.issue,/needs a workstation/);
+      assert.match(nodesk.issue,/needs a desk/);
     }
     guide.roles.forEach((r,i)=>assert.equal(many.ensureWorkstation(item.id+i).ok,true));
     const staffed=T.example(many.serialize(),M,pipeline,WL);

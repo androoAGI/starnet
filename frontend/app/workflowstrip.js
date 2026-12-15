@@ -654,6 +654,15 @@ const WorkflowStrip = (() => {
         return l;
       }
       const draft=d, f=floor(), existing=line(), same=existing && M.verify(existing,d.room,d.tasks);
+      if (existing && typeof Workstation !== 'undefined' && Workstation.reassignment) {
+        const changes=existing.steps.filter((s,i)=>s.agentId!==d.tasks[i]?.aid)
+          .map(s=>({id:s.id,aid:d.tasks.find(t=>t.id===s.id)?.aid}));
+        if (changes.length && Workstation.schedules(changes.map(c=>c.id)).length) {
+          if (!explicit || once) {warn('This changes a scheduled workstation. Save the change before running.');return null;}
+          const warning=Workstation.reassignment(changes,'strip');
+          if (warning) {warn(warning);return null;}
+        }
+      }
       const res=M.save(draft,f.st,env(),(st,k)=>lineOf(floor(),k),expand);
       if (!res?.ok) {
         if (d.key || expand || !explicit) warn(!d.key && !expand && !M.validate(d,env()) ?

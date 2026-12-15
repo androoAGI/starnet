@@ -312,7 +312,7 @@ const CrewJob = (() => {
       const prior = cached && cached.text === text && cached.crewKey === crewKey ? cached : null;
       const tasks = prior?.tasks || propose(text, c.crew, sample ? 'orion' : c.lead, sample ? ['orion', 'luna'] : c.local, force);
       if (!tasks) return compact(c);
-      const first = c.rooms.find(r => r.crewIds.includes(tasks[0].aid));
+      const first = RoomScope.preferredRoomForAgent(c.rooms, tasks[0].aid);
       const room = prior?.room || c.room || first?.id || c.rooms[0]?.id;
       editing = prior?.editing || false;
       offer = { text, key: c.key, crewKey, tasks, room };

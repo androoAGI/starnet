@@ -273,7 +273,7 @@ const nameOf = a => String(a).toUpperCase();
   A.ok(s.canInsertBayBetween(inbox, dock).ok, 'the dry run says yes where the insert works (INBOX -> BAY)');
   const c = s.canInsertBayBetween(inbox, out);   // the BAY sits between them: no single belt runs INBOX -> OUTBOX
   A.ok(!c.ok, 'the dry run says no where there is no single direct belt');
-  A.ok(/Conveyors › MACHINES › BAY/.test(c.msg), 'the refusal points at Conveyors › MACHINES, where the BAY actually is (not PROPS)');
+  A.ok(/Conveyors › MACHINES › WORKSTATION/.test(c.msg), 'the refusal points at Conveyors › MACHINES, where the BAY actually is (not PROPS)');
   const doc0 = JSON.stringify(s.serialize()), undo0 = s.canUndo();
   const r = s.insertBayBetween(inbox, out, {});
   A.ok(!r.ok && r.error === c.error, 'insertBayBetween refuses exactly what the dry run refused');

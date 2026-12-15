@@ -400,7 +400,7 @@ const RoomDisplays = (() => {
       if (!st || !rooms.length) throw new Error('Add a room first.');
       const current=typeof Workstreams!=='undefined' && Workstreams.get?.(Workstreams.activeId?.());
       const r=room?match(rooms,RoomScope.displayId?.(room,st) || room,'room') : RoomScope.activeRoomObj() ||
-        rooms.find(r=>r.crewIds?.includes(current?.agentId)) || rooms[0];
+        RoomScope.preferredRoomForAgent(rooms,current?.agentId) || rooms[0];
       const format=Object.hasOwn(types,size)?size:'wall';
       if (fromAgent && !DisplayProp.spot(st,r,types[format])) throw new Error('No space for this display in '+r.name+'. Choose a smaller size or a different room.');
       return place(st,a,rooms,r,format);

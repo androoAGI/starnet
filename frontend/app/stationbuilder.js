@@ -2218,7 +2218,7 @@
   // "a couch, a rug, two plants and a side table": the pieces a set really placed, in the props' own labels
   const pieceName = (env, t) => {
     const N = (env.RoomStyles && env.RoomStyles.NAMES) || {}, S = env.PropSprites, spec = S && S.spec ? S.spec(t) : null;
-    if (N[t]) return N[t];
+    if (t === 'bay') return t; if (N[t]) return N[t];   // station.plan uses bay, workstation already means desk
     return String((spec && spec.label) || t).toLowerCase().replace(/_/g, ' ').replace(/[\u2039\u203a]/g, ' ').replace(/\b(left|right)\b/g, ' ').replace(/ [a-z]$/, '').replace(/\s+/g, ' ').trim();
   };
   // "bookshelf" → "bookshelves", "stack of papers" → "stacks of papers"

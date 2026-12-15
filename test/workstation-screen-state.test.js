@@ -39,6 +39,9 @@ for(const r of [0,1,2,3]) for(const width of [2,3]) {
  A.ok(runtime.occupied(p),'seated hero wakes its glass '+width+'/'+r);
  A.eq(runtime.lit(p),false,'seating alone never claims work');
  hero.working=true;A.ok(runtime.lit(p),'actual hero work keeps existing signal');
+ hero.operatorPost={seat:{tx:4,ty:6}};
+ A.eq(runtime.lit(p),false,'operating another workstation does not light the home desk');
+ hero.operatorPost=null;
  for(const patch of [{sitting:false},{state:'walk'},{target:{x:foot.x,y:foot.y}},{unplaced:true},{px:foot.x+12},{py:NaN}]) {
   const before={...hero};Object.assign(hero,patch);
   A.eq(runtime.occupied(p),false,'walking/stale/unplaced/remote body cannot wake desk '+JSON.stringify(patch));

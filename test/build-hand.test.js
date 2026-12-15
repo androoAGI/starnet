@@ -192,9 +192,9 @@ const frozen = s => JSON.stringify(s.serialize()) + '|' + s.getSeq() + '|' + s.c
   const s = fresh();
   const id = add(s, 'bay', 40, 10);
   const u = s.undo();
-  A.ok(u.ok && u.label === 'BAY' && u.rects.length === 1 && u.rects[0].x1 === 40 && u.rects[0].y2 === 11, 'an undo hands back its word (read off the diff) and the footprint it took back');
+  A.ok(u.ok && u.label === 'WORKSTATION' && u.rects.length === 1 && u.rects[0].x1 === 40 && u.rects[0].y2 === 11, 'an undo hands back its word (read off the diff) and the footprint it took back');
   const r = s.redo();
-  A.ok(r.ok && r.label === 'BAY' && s.propById(id), 'redo says the same');
+  A.ok(r.ok && r.label === 'WORKSTATION' && s.propById(id), 'redo says the same');
   const t = s.transact(() => s.addProp({ t: 'plant', x: 45, y: 10, w: 1, h: 1 }), 'A PLANT');
   A.ok(t.ok && s.undo().label === 'A PLANT', 'a transact may name its own slot');
   let n = 0; while (s.undo().ok && n < 200) n++;
@@ -289,7 +289,7 @@ const frozen = s => JSON.stringify(s.serialize()) + '|' + s.getSeq() + '|' + s.c
   A.ok(!/the clicks: one per machine/.test(art) && /the stroke, dragged to the BAY/.test(art), 'the quick guide\u2019s CONNECT picture draws a drag, never the old click-click');
   const tut = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'tutorial.js'), 'utf8'), qs = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'quests.js'), 'utf8');
   A.ok(/In the <b>Conveyors<\/b> tab, <kbd>1<\/kbd>–<kbd>8<\/kbd> pick a conveyor piece from its hotbar instead/.test(tut) && !/press <kbd>1<\/kbd> and drag out a room\. Press <kbd>6<\/kbd>/.test(tut), 'the Field Manual says 1–8 pick hotbar pieces in the Conveyors tab (and its mission names tabs, not numbers)');
-  A.ok(!/drag a BELT \(7\)/.test(qs) && /drag from the INBOX onto the BAY to lay a belt/.test(qs), 'the belt quest teaches the drag, not key 7');
+  A.ok(!/drag a BELT \(7\)/.test(qs) && /drag from the INBOX onto the WORKSTATION to lay a belt/.test(qs), 'the belt quest teaches the drag, not key 7');
   // the hand × SEND TO join (integration merge 10-11): dragging an OUTBOX onto another line's INBOX asks the ONE SEND TO verdict
   // (worldmodel sendToRefusal via sendToPv) before the ghost goes green — never green for a loop / no-line drop setSendTo refuses
   const sendAt = build.indexOf("kind: 'send', to: T");

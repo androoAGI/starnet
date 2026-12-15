@@ -1789,6 +1789,7 @@ test/roomscope.test.js
 test/repeat-work.test.js
 test/workstation.test.js
 test/workstation-art.test.js
+test/workstation-upgrade.test.js
 test/repeat-intent.test.js
 test/agent-skin-thumbs.test.js
 test/estop-sample-hub.test.js

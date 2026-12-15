@@ -18762,6 +18762,8 @@ function handleStateSnapshot(req, res) {
       const row = { runId: r.runId, agentId: r.agentId || null, startedAt: r.startedAt || null, source: r.source || null };
       if (r.streamId) row.streamId = r.streamId;
       if (r.internal) row.internal = true;
+      const running = !r.internal && r.state === 'running' && runTable.get(r.runId);
+      if (running?.dockId && running.trigger !== 'directive') row.dockId = running.dockId;
       row.stoppable = runReachable(r.runId);
       out.runs.push(row);
     }

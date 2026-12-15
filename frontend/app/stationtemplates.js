@@ -139,7 +139,7 @@ const StationTemplates = (() => {
     const comp = inbox && pipeline.lineComponents(geo).find(c=>c.intakes.includes(inbox.id));
     const fail = issue => ({...g,issue,roles:[],blocking:[],ready:false,key:comp?.key,inboxId:inbox?.id||null});
     if (!comp || comp.intakes.length!==1 || !comp.outboxes.length || !comp.bays.length)
-      return fail('Reconnect the original Inbox, its Bays and the Outbox to use this guide. You can still edit the workflow normally.');
+      return fail('Reconnect the original Inbox, its workstations and the Outbox to use this guide. You can still edit the workflow normally.');
     const W = workflowLine;
     if (!W || !W.lineFlow || !W.readiness) return fail('The workflow reader is not loaded.');
     const probe = model.create(structuredClone(doc));
@@ -154,7 +154,7 @@ const StationTemplates = (() => {
     });
     const plan = pipeline.compileRoutingPlan(geo);
     const flow = W.lineFlow(plan, comp, pipeline, geo.props);
-    const r = W.readiness(flow, comp, { errors: plan.errors, hasCompute: (aid, pid) => live.bayObjects(aid, pid).includes('computer') });
+    const r = W.readiness(flow, comp, { stepWord: 'STEP ', errors: plan.errors, hasCompute: (aid, pid) => live.bayObjects(aid, pid).includes('computer') });
     const unstaffed = roles.filter(x=>!x.agentId);
     const issue = r.ready ? '' : unstaffed.length ? 'Choose an agent for ' + unstaffed.map(x=>x.name).join(', ') + '.' : r.blocking[0].what;
     return {...g,roles,key:comp.key,inboxId:inbox.id,ready:r.ready,blocking:r.blocking.map(b=>b.what),issue};

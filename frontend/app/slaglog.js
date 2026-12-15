@@ -72,7 +72,7 @@
       case 'max_iters':
         return { reason, title: 'looped without finishing',
           cause: 'The agent ran ' + (turns ? 'all ' + turns + ' turns' : 'its full iteration budget') + ' but never closed out the task.',
-          fix: 'Tighten the ask, or give its bay the tool it kept reaching for — a cabinet for files, a console for compute.' };
+          fix: 'Tighten the ask or add the missing tool to the agent’s room — a cabinet for files or a console for compute.' };
       case 'budget':
         // A TOKEN CEILING IS NO $ CAP (2026-11-25, driving the 0.15.5 candidate by hand: three workers stopped at the SIGN-IN
         // TOKEN CEILING and each toast said "Raise PER RUN in SETTINGS › USAGE"). ctx.ceiling names which token
@@ -141,7 +141,7 @@
       default:
         return { reason: reason || 'unknown', title: 'unproductive run',
           cause: 'A run ended without a deliverable.',
-          fix: 'Review the run and adjust the task or the bay.' };
+          fix: 'Review the run and adjust the task or the workstation.' };
     }
   }
 

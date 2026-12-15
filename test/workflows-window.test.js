@@ -369,7 +369,7 @@ const tick = () => new Promise(r => setTimeout(r, 15));
   /* ---------- 2. status is the compiled plan's readiness ---------- */
   st.assignPropAgent(line.steps[1].id, '');
   const unready = WW._floor().lines[0];
-  A.ok(!unready.ready.ready && unready.ready.blocking.some(b => /BAY 2 \(WRITER\) needs an agent/.test(b.what)), 'an unstaffed step: NEEDS SETUP, and which step needs whom');
+  A.ok(!unready.ready.ready && unready.ready.blocking.some(b => /STEP 2 \(WRITER\) needs an agent/.test(b.what)), 'an unstaffed step: NEEDS SETUP, and which step needs whom');
   st.assignPropAgent(line.steps[1].id, 'nova');
   A.ok(WW._floor().lines[0].ready.ready, 'crewed again: READY');
 

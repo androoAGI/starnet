@@ -51,7 +51,7 @@ for (const uncrewed of [false, true]) {
   refused(s, s.connectBelt(L.B2, L.B1), before, 'the connect (the hand\'s release, the BELT tool\'s second click)' + tag);
   A.eq(pv.short, s.connectBelt(L.B2, L.B1).short, 'preview and commit say the same words' + tag);
   refused(s, s.connectRefusal(L.B2, L.B1), before, 'the BELT tool\'s armed check' + tag);
-  if (!uncrewed) A.eq(pv.short, 'A CIRCLE — THAT BAY ALREADY HANDS WORK BACK TO THIS BAY · USE A LOOP TO SEND WORK BACK', 'the caption, word for word');
+  if (!uncrewed) A.eq(pv.short, 'A CIRCLE — THAT STEP ALREADY HANDS WORK BACK TO THIS STEP · USE A LOOP TO SEND WORK BACK', 'the caption, word for word');
 }
 /* 1b. a longer circle (three BAYs round) and the forward belts it must never block */
 {

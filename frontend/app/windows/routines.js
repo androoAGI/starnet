@@ -225,6 +225,9 @@
       if (j.runsLine !== true) return 'runs as ' + who;
       const info = (typeof Build !== 'undefined' && Build.lineOfAgentInfo) ? Build.lineOfAgentInfo(j.agentId, j.dockId) : null;   // (multi-bay) the bay it FIRES AT
       if (!info) return 'runs as ' + who;
+      const actual = info.dockOrder?.[info.index];
+      if (j.dockId && !j.dockId.startsWith('wf_') && actual && actual !== j.dockId)
+        return '<b>Check schedule</b> · Original workstation changed. Now starts at step ' + (info.index + 1) + ' with ' + who;
       return 'runs the <b>' + esc((info.name || 'unnamed').toUpperCase()) + '</b> line from ' + who + ' (' + info.docks + ' dock' + (info.docks === 1 ? '' : 's') + ')';
     }
     /* THE LAST RUN'S SPEND — the routine's own record (`lastUsd`), which for a runsLine routine is the WHOLE
