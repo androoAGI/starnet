@@ -119,13 +119,18 @@
     const plan=layout(station);
     if (!plan) return [];
     const spawn=station.spawnRoomId?.();
-    const crews=new Map(plan.groups.map(g=>[g,[]]));
+    const home=new Map(plan.groups.map(g=>[g,[]]));
+    const crews=new Map(plan.groups.map(g=>[g,new Set()]));
+    const stations=station.props?.().filter(p=>p.t==='bay' && p.agentId) || [];
     for (const aid of agentIds || []) {
       const group=plan.byId.get(roomOfAgent(aid,station) || spawn);
-      crews.get(group)?.push(aid);
+      home.get(group)?.push(aid);
+      crews.get(group)?.add(aid);
+      for (const p of stations) if (p.agentId===aid)
+        crews.get(plan.byId.get(station.roomAt?.(p.x,p.y)))?.add(aid);
     }
     return plan.groups.map(g=>({id:g.id, name:g.name, isMain:g.id===spawn,
-      memberIds:g.memberIds.slice(), crewIds:crews.get(g)}));
+      memberIds:g.memberIds.slice(), crewIds:[...crews.get(g)], homeCrewIds:home.get(g)}));
   }
 
   function editRoom(id) {
@@ -182,24 +187,26 @@
     return false;
   }
 
-  // Pure helper (extracted from world.js): pick the walkable tile immediately around a walk-up conveyor BAY.
-  // Prefers standing south of the BAY facing north for workstation readability.
-  function conveyorApproachTile(geo, blocked, aid, dockId, fallbackBay) {
+  // Prefer the operator side, then another reachable edge. Never stand
+  // diagonally across a wall or silently substitute another agent's dock.
+  function conveyorApproachTile(geo, blocked, aid, dockId, fallbackBay, reachable) {
     if (!geo || !geo.props || !aid) return null;
     const bay = dockId ? geo.props.find(p => p.t === 'bay' && p.id === dockId && p.agentId === aid) : fallbackBay;
-    if (!bay || bay.deskId) return null;   // the normal desk path seats the agent at a linked workstation
-    const bw = bay.w || 1, bh = bay.h || 1;
-    const order = [];
-    for (let xx = bay.x; xx < bay.x + bw; xx++) order.push([xx, bay.y + bh, 'north']);
-    for (let yy = bay.y - 1; yy <= bay.y + bh; yy++) {
-      for (let xx = bay.x - 1; xx <= bay.x + bw; xx++) {
-        if (xx >= bay.x && xx < bay.x + bw && yy >= bay.y && yy < bay.y + bh) continue;
-        const face = yy >= bay.y + bh ? 'north' : yy < bay.y ? 'south' : xx < bay.x ? 'east' : 'west';
-        order.push([xx, yy, face]);
-      }
+    if (!bay || bay.deskId) return null;   // paired ports use their existing computer and chair
+    const w = bay.w || 1, h = bay.h || 1;
+    const sides = [[], [], [], []];
+    for (let i = 0; i < w; i++) {
+      sides[0].push([bay.x + i, bay.y + h, 'north']);
+      sides[2].push([bay.x + w - 1 - i, bay.y - 1, 'south']);
     }
-    for (const [xx, yy, face] of order) {
-      if (geo.walkable(xx, yy, blocked)) return { x: xx, y: yy, face };
+    for (let i = 0; i < h; i++) {
+      sides[1].push([bay.x - 1, bay.y + i, 'east']);
+      sides[3].push([bay.x + w, bay.y + h - 1 - i, 'west']);
+    }
+    for (const offset of [0, 1, 3, 2]) {
+      for (const [x, y, face] of sides[((bay.r || 0) + offset) & 3]) {
+        if (geo.walkable(x, y, blocked) && (!reachable || reachable(x, y))) return { x, y, face };
+      }
     }
     return null;
   }
@@ -375,7 +382,7 @@
     const ids = new Map([[inbox.id, 'INBOX']]);
     for (const s of line.steps) {
       const name = s.agentId && typeof App !== 'undefined' && App.agentName && App.agentName(s.agentId);
-      ids.set(s.id, s.workstation ? (name || 'WORKSTATION').toUpperCase() : name && name.length <= 9 ? 'BAY · ' + name.toUpperCase() : 'BAY ' + s.n);
+      ids.set(s.id, s.workstation ? (name || 'WORKSTATION').toUpperCase() : name && name.length <= 9 ? 'STEP · ' + name.toUpperCase() : 'STEP ' + s.n);
     }
     for (const id of line.outboxes) ids.set(id, 'OUTBOX');
     const selection = locator = { st, ids };
@@ -400,7 +407,7 @@
       const width = ctx.measureText(text).width + 10 * pixel, mid = x + w / 2;
       ctx.strokeStyle = '#ffd98a'; ctx.lineWidth = 2 * pixel;
       ctx.strokeRect(x - 2 * pixel, y - 2 * pixel, w + 4 * pixel, h + 4 * pixel);
-      if (p.deskId) continue;   // the workstation already wears its operator’s live name
+      if (p.t === 'bay' && p.agentId) continue;   // already wears its operator’s name
       ctx.fillStyle = '#101319'; ctx.fillRect(mid - width / 2, y + h - 17 * pixel, width, 17 * pixel);
       ctx.fillStyle = '#ffd98a'; ctx.fillText(text, mid, y + h - 8 * pixel);
     }
@@ -577,7 +584,7 @@
     if (!cur) return true;
     return belongsToRoom(w, activeRoom, {
       validRooms, members: cur.memberIds,
-      roomCrewIds: new Set(cur.crewIds),
+      roomCrewIds: new Set(cur.homeCrewIds),
       groupMembersOf: typeof GroupChat !== 'undefined' ? GroupChat.membersOf : null
     });
   }
