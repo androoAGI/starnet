@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "390519b417b6c1eed7f5b426c28068c0a7a9b73b",
+    "sourceCommit": "8b79bdb27af1edea170b2921ef6c2b437c39aa0a",
     "pathSetSha256": "b3567c9d84282a2af7e2f7599952affce4d957beb2083d4378ec8884a7cb5790",
     "files": [
       {
@@ -248,13 +248,13 @@
       },
       {
         "path": "frontend/app/build-library.js",
-        "bytes": 12703,
-        "sha256": "d3e9b6f8eee51931c631877d7d6879ace47ff6cd2fbc6155ed1e0548430c11fc"
+        "bytes": 12821,
+        "sha256": "f384077471a982679cf6a86f3d48d2f614daf7cb12c2565433704803533eb246"
       },
       {
         "path": "frontend/app/build.js",
-        "bytes": 755259,
-        "sha256": "694b75b187bd1972bd76ba68d9a42d40c5cd285bd7c69b3d9f72f93257698b21"
+        "bytes": 752637,
+        "sha256": "25a5685720b09f16e59622b151c979644d04324e6a6b864a754d311c860dc4f9"
       },
       {
         "path": "frontend/app/buildshare.js",
@@ -1168,8 +1168,8 @@
       },
       {
         "path": "frontend/app/roompresets.js",
-        "bytes": 3839,
-        "sha256": "ca41b55ff0c4ff679444cee6163672c5ee030e2b77134201528a75885b15dc97"
+        "bytes": 8099,
+        "sha256": "3c3291d9b21c75237366223645a2ce90d77854319bac9260dbcb630bebd4a09d"
       },
       {
         "path": "frontend/app/roomscope.js",
@@ -1958,8 +1958,8 @@
       },
       {
         "path": "frontend/css/refit-easy.css",
-        "bytes": 25498,
-        "sha256": "43dfa5e1ed48e9dca0983e128dc92943b11c377335108c61b287868575d4cda3"
+        "bytes": 28880,
+        "sha256": "cdc133c42da5a528eb2f89479dda54444c3e80df5623a0ad4b79129dd943fa7f"
       },
       {
         "path": "frontend/css/refit-kit.css",
@@ -1968,8 +1968,8 @@
       },
       {
         "path": "frontend/css/refit-polish.css",
-        "bytes": 35694,
-        "sha256": "aa6d97f7af07cab92e8d4055732425696c9ae7a16f306898763e7dfc0e07efb1"
+        "bytes": 35439,
+        "sha256": "9bb490688b9af5dfc71ea0413542c3d9167fa0fcf268ea6b3d5c1b58ee9abd4b"
       },
       {
         "path": "frontend/css/refit.css",
