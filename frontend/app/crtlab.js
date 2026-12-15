@@ -338,7 +338,8 @@
 // Local seeded station only. Compare dock buttons without saving anything to the user's layout.
 (function dockLab() {
   if (!window.__STARNET_DEV__) return;
-  const requested = new URLSearchParams(location.search).get('docklab');
+  const params = new URLSearchParams(location.search);
+  const requested = params.get('docklab');
   const rail = document.getElementById('bottombar');
   if (!requested || !rail) return;
   const presets = { steel: [9, 4, 16], glass: [9, 4, 16], round: [24, 8, 12], silver: [24, 8, 16], prism: [15, 8, 16], orbit: [24, 10, 14], alloy: [20, 8, 13], bridge: [16, 4, 13] };
@@ -368,7 +369,22 @@
       @media (max-width: 520px) {
         & [role=group] button { grid-column: span 2; }
       }
+      & [data-position] button { grid-column: span 3; }
+      @media (max-width: 860px), (max-width: 1000px) and (max-height: 500px) {
+        & [data-position] { display: none; }
+      }
       & footer { justify-content: flex-end; }
+    }
+    @media (min-width: 861px) and (min-height: 501px), (min-width: 1001px) {
+      html body.vx:not(.hud-mode) #screen-game #bottombar[data-dock-side=left] {
+        /* Keep the six shortcuts together, then share the gap before CTX with widgets and minimized windows. */
+        grid-template-columns: repeat(6, var(--dock-key)) repeat(2, minmax(0, 1fr)) auto;
+        & > #wr-bot { grid-column: 7 / 9; margin-inline: 16px 6px; }
+        &:has(> #term-strip.has-chips) > #wr-bot { grid-column-end: 8; }
+        & > #term-strip.has-chips { grid-column: 8 / 9; }
+        & > #wr-bot[data-empty="1"] + #term-strip.has-chips { grid-column: 7 / 9; margin-left: 64px; }
+        & > .bb-right { grid-column: 9 / 10; }
+      }
     }
     html body.vx:not(.hud-mode) #screen-game #bottombar#bottombar[data-preview] > .bb-group[data-group] {
       & > .bb-grp {
@@ -512,10 +528,20 @@
   panel.id = 'dock-lab';
   panel.open = true;
   panel.innerHTML = '<summary>DOCK STYLES</summary><div role="group" aria-label="Button finish"></div>' +
+    '<div data-position role="group" aria-label="Dock position"><button type="button" value="left">LEFT</button>' +
+    '<button type="button" value="center">CENTER</button></div>' +
     '<details><summary>FINE TUNE</summary><div class="sliders"></div><footer><button type="button" data-reset>RESET</button>' +
     '<button type="button" data-copy>COPY VALUES</button></footer></details>';
   const copy = panel.querySelector('[data-copy]');
   const buttons = panel.querySelector('[role=group]');
+  const positions = panel.querySelector('[data-position]');
+  function align(side) {
+    rail.dataset.dockSide = side;
+    for (const b of positions.children) b.setAttribute('aria-pressed', String(b.value === side));
+    copy.textContent = 'COPY VALUES';
+  }
+  for (const b of positions.children) b.onclick = () => align(b.value);
+  align(params.get('dockside') === 'left' ? 'left' : 'center');
   const sliders = controls.map(([prop, label, min, max]) => {
     const row = document.createElement('label');
     row.dataset.setting = prop;
@@ -545,7 +571,7 @@
     buttons.appendChild(b);
   }
   panel.querySelector('[data-reset]').onclick = () => choose(rail.dataset.preview);
-  const settings = () => [rail.dataset.preview, ...controls.map(([key], i) => key + '=' + sliders[i].input.value)].join(' ');
+  const settings = () => [rail.dataset.preview, 'position=' + rail.dataset.dockSide, ...controls.map(([key], i) => key + '=' + sliders[i].input.value)].join(' ');
   copy.onclick = () => {
     const current = settings();
     U.copyText(current).then(ok => {
