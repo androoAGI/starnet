@@ -51,9 +51,13 @@ for (const state of [{tool:'select',drag:{mode:'propmove'},dragPid:7},{tool:'bel
 }
 {
   const s=fixture(); s.tool='line'; s.buildGroup='workflow';
-  s.root.querySelector=()=>({focus:()=>{s.focused=true;}});
+  s.toggleKit=hidden=>{s.unfolded=!hidden;};
+  s.root.querySelector=id=>id==='#refit-propsearch-input' && {
+    focus:()=>{s.focused=true;}, select:()=>{s.selected=true;}
+  };
   s.onKey({key:'/',target:null,preventDefault(){}});
   assert.equal(s.tool,'select'); assert.equal(s.buildGroup,'props'); assert.equal(s.focused,true);
+  assert.ok(s.unfolded && s.selected, 'Slash opens a minimized library and selects the previous query');
 }
 {
   const tutorial=fs.readFileSync(require.resolve('../frontend/app/tutorial.js'),'utf8');
@@ -67,5 +71,47 @@ for (const state of [{tool:'select',drag:{mode:'propmove'},dragPid:7},{tool:'bel
   Object.assign(s,{kitMode:false,WorldModel:{grantLabelForProp:()=>null},WF_COACH:{bay:'bay help'},tickBrief:key=>progress.push(key)});
   vm.runInContext(tutorial.slice(tutorial.indexOf('function onPropPlaced('),tutorial.indexOf('function onBeltPlaced(')),s);
   s.onPropPlaced('bay'); assert.deepEqual(progress,['build'],'quiet placement still records real progress');
+}
+// The shelf uses pointer capture for a single drop. Small clicks and touch scroll
+// must still reach their native handlers. A cancelled drag cannot leave a pending drop.
+{
+  const code = fs.readFileSync(require.resolve('../frontend/app/build-library.js'), 'utf8');
+  const window = new EventTarget(), root = new EventTarget(), floor = {};
+  const document = { elementFromPoint: x => x >= 100 ? floor : root };
+  const library = vm.runInNewContext(code + '\nBuildLibrary', {window, document, AbortController});
+  let captured = false, picks = 0, finishes = 0, drops = [], previews = 0;
+  root.classList = { add() {}, remove() {} };
+  root.setPointerCapture = () => { captured = true; };
+  root.hasPointerCapture = () => captured;
+  root.releasePointerCapture = () => { captured = false; };
+  root.closest = () => ({isConnected:true, dataset:{prop:'plant'}, click(){ picks++; }});
+  const cancel = library.wireDrag(root, floor, {
+    preview(){ previews++; }, leave(){}, finish(){ finishes++; },
+    drop(e, id){ drops.push([id, e.clientX]); }
+  });
+  function send(type, x, extra = {}) {
+    const ev = Object.assign(new Event(type, { cancelable:true }), {
+      pointerId: 2, pointerType:'mouse', button:0, buttons:1, isPrimary:true, clientX:x, clientY:0
+    }, extra);
+    (type === 'pointerdown' ? root : window).dispatchEvent(ev);
+  }
+  send('pointerdown', 0); send('pointermove', 4); send('pointerup', 4);
+  send('pointerdown', 0, {pointerType:'touch'}); send('pointermove', 150); send('pointerup', 150);
+  assert.equal(picks, 0, 'click and touch stay native');
+  send('pointerdown', 0); send('pointermove', 130); send('pointerup', 140, {pointerId:9});
+  assert.equal(captured, true, 'only the dragging pointer can release the shelf');
+  assert.equal(previews, 1);
+  send('pointerup', 150); send('pointerup', 151);
+  assert.equal(captured, false);
+  for (const stop of [
+    () => send('pointerup', 20), () => send('pointercancel', 120),
+    () => send('keydown', 0, {key:'Escape'}), () => send('blur', 0), cancel
+  ]) {
+    send('pointerdown', 0); send('pointermove', 120); stop(); send('pointerup', 120);
+    assert.equal(captured, false);
+  }
+  assert.equal(picks, 6);
+  assert.equal(finishes, picks, 'place and cancel both return to browsing exactly once');
+  assert.deepEqual(drops, [['plant', 150]], 'only the release over the floor drops a prop');
 }
 console.log('refit-flow-polish: placement ownership, single Escape cancellation, pointer release, safe search and quiet progress PASS');

@@ -12,28 +12,12 @@
 
 const Build = (() => {
   const TOOLS = [
-    // SELECT is the DEFAULT mode (2026-08-05 interaction reshape): entering BUILD MODE arms NO placement
-    // tool — a click INSPECTS the machine under it (its picker/editor/flow card) instead of trying to
-    // place something. Key 0, ESC and right-click all return here from any armed tool.
-    // labels are WORDS ONLY — the leading symbol each one used to carry (◎ ▦ ═ …) is now a pixel
-    // icon painted on the button's canvas, because those glyphs fall back to a system font
-    /* SELECT MOVES (Andrew 10-11: "rather than a move button, which is annoying can we just make the select button allow the
-       user to move"). The MOVE tool (it was key 4) is retired: click a piece to select it, then drag it to move it (a selection
-       moves together, its belts re-laid); a machine dragged ONTO another machine lays a belt (THE HAND) — selected or not, the target
-       decides (refine 10-11); Shift+drag moves anything; a selected ROOM moves by a drag inside it. Key 4 stays free — no other
-       tool's number changed. */
+    // SELECT is the default. Drag a selection to move it. Key 4 remains reserved.
     { id: 'select', key: '0', label: 'SELECT', verb: 'click to select · drag a machine onto another to belt them · drag a selected piece onto open floor to move it', hint: 'click to select · drag a selected piece to move it · drag a box to select several', cursor: 'default' },
     { id: 'room', key: '1', label: 'ROOM', verb: 'click to place · drag to size', hint: 'click the deck to place a room at the last size you drew, or drag out any size', cursor: 'crosshair' },
     { id: 'hall', key: '2', label: 'HALLWAY', verb: 'click to run · drag to size', hint: 'click to run a corridor at the last length you drew, or drag along an axis for any length', cursor: 'crosshair' },
-    // 'paint' stays the INTERNAL id (the drag mode, the model's paintTiles verb, the key map and every
-    // saved reference key off it) — only the display name changed. The tool stopped being "paint" the
-    // day it grew wall cladding and a material axis: it now sets what a room's surfaces are MADE OF,
-    // deck and walls, so it's SURFACE. Same law as the skynet.* keys: rename the label, never the key.
+    // Preserve the saved tool IDs and shortcut map.
     { id: 'paint', key: '3', label: 'SURFACE', verb: 'click a room to lay this deck', hint: 'click a room to lay the selected deck · drag to paint single tiles in the colour', cursor: 'cell' },
-    /* DELETE, not RECLAIM (2026-08-07). "Reclaim" is salvage-economy fiction from a tier system
-       that was never built — the button's whole job is to remove a thing, and every player already
-       knows the word for that. Same law as SURFACE above: the LABEL changed, the tool id `reclaim`
-       did not (the key map, the drag mode, the model verb and every saved reference key ride it). */
     { id: 'reclaim', key: '5', label: 'DELETE', verb: 'click anything to delete it', hint: 'click a room, prop, or belt to delete it · drag across a belt to clear the whole run (UNDO restores it)', cursor: 'not-allowed' },
     { id: 'prop', key: '6', label: 'PROPS', verb: 'click the deck to place it', hint: 'browse equipment and decoration, then click the deck to place your selection', cursor: 'crosshair' },
     { id: 'belt', key: '7', label: 'BELT', verb: 'click one machine, then another · or drag across the floor to lay belt by hand', hint: 'CLICK one machine, then another — the belt lays itself · (or drag to lay tiles by hand)', cursor: 'crosshair' },
@@ -283,6 +267,7 @@ const Build = (() => {
   }
   let convey = null, lastFrameTs = 0;   // editor conveyor sim (boxes flow live as you build)
   let ghost = null;                     // GHOST PROJECTION (Phase 3): dedicated engine — never mixes with convey
+  let shelfObserver, cancelShelfDrag;
   let propThumbs = [], lastThumbTs = 0; // visual prop palette: live animated preview tiles + redraw throttle
   let propQuery = '';                   // palette SEARCH text: non-empty = browse the whole catalog flat, ignoring tier/cat
 
@@ -355,6 +340,7 @@ const Build = (() => {
       }
       updateUndoRedo();
       renderSelection();
+      if (buildGroup === 'edit') root.querySelector('.refit-floor-finder')?.refresh();
       if (tool === 'prop') renderEquipmentInfo();
     });
     const worldBake = opts.world && opts.world.refitBake && opts.world.refitBake(station);
@@ -376,7 +362,8 @@ const Build = (() => {
     running = true;
     if (typeof SFX !== 'undefined') SFX.open();
     raf = requestAnimationFrame(frame);
-    // Opening Build covers its dock key, so dismiss the tooltip even without a pointerout.
+    // The overlay covers its launch button before it can receive pointerout.
+    // Scroll also dismisses the shared station tooltip.
     try { document.dispatchEvent(new Event('scroll')); } catch (_) {}
   }
 
@@ -391,6 +378,7 @@ const Build = (() => {
     clearTimeout(rideTimer); rideTimer = 0; ridePending = false;   // a ride can't fire into a closed BUILD MODE
     if (convey) convey.reset(), convey = null;
     if (ghost) ghost.reset(), ghost = null;
+    cancelShelfDrag?.(); cancelShelfDrag = null; shelfObserver?.disconnect(); shelfObserver = null;
     propThumbs.length = 0; lastThumbTs = 0;   // free the preview tiles' canvases
     if (unsub) unsub(), unsub = null;
     if (ro) { try { ro.disconnect(); } catch (e) {} ro = null; }
@@ -453,7 +441,7 @@ const Build = (() => {
         <button class="bb sm refit-primary" id="refit-done" title="finish + save (or press Esc twice)">SAVE & EXIT</button>
       </div>
       <div class="refit-dock" role="region" aria-label="Construction kit">
-        <div class="refit-dock-head"><span class="refit-dock-head-t">BUILD LIBRARY</span><button class="bb refit-presets-entry" id="refit-stations" type="button">▦ Presets</button><button class="bb sm" type="button" id="refit-kit-toggle" aria-expanded="true" aria-controls="refit-option-section">MINIMIZE ▴</button></div>
+        <div class="refit-dock-head"><span class="refit-dock-head-t">LIBRARY</span><button class="bb sm" type="button" id="refit-find" title="Find a prop (/)" aria-keyshortcuts="/">FIND PROPS</button><button class="bb refit-presets-entry" id="refit-stations" type="button">▦ Presets</button><button class="bb sm" type="button" id="refit-kit-toggle" aria-expanded="true" aria-controls="refit-option-section">MINIMIZE ▴</button></div>
         <nav class="refit-library-tabs" aria-label="Build categories"></nav>
         <div class="refit-dock-section refit-mode-section">
           <div id="refit-tools"></div>
@@ -529,6 +517,18 @@ const Build = (() => {
     }, true);
     root.querySelector('#refit-kit-toggle').onclick = () => toggleKit();
     root.querySelector('#refit-stop').onclick = () => selectTool('select');
+    root.querySelector('#refit-find').onclick = focusPropSearch;
+    cancelShelfDrag = BuildLibrary.wireDrag(root, cv, {
+      preview: onMove,
+      leave() { hoverTile = hoverPropId = hoverRoomId = null; hidePropCard(); },
+      drop(ev, id) {
+        // A shelf drag has no floor origin. It never inspects an occupied tile or starts a row.
+        if (tool === 'prop' && propType === id) commitPropStamp({ moved: true, cur: toWorldTile(ev) }, ev);
+      },
+      finish(id) {
+        if (tool === 'prop' && propType === id) setLibraryPlacement(false);
+      }
+    });
     renderPalette();
     repaintIcons();
     setCursor();
@@ -606,7 +606,7 @@ const Build = (() => {
   const starterProps = () => PropSprites.STARTER.map(id => PropSprites.spec(id)).filter(Boolean);
   const abilityName = cap => EquipmentHelp.ABILITY_NAMES[cap] || String(cap || '').toUpperCase();
   const chooseLibrarySection = section => {
-    if (section === propSection) return;
+    if (section === propSection && !propQuery) return;
     propSection = section; propAbility = ''; propCat = 'all'; propQuery = '';
     // Browsing another shelf must not silently arm its first item.
     selectTool('select');
@@ -641,11 +641,7 @@ const Build = (() => {
     return list;
   }
 
-  /* Leave search mode and go back to browsing. This must rebuild the WHOLE palette, not just the
-     gallery: picking a prop out of a search result moves propTier/propCat to that prop's own drawer,
-     so the tier and category buttons carry stale `active` classes until they are re-created. Clearing
-     with only a grid re-render is what left the palette showing WORKSTATIONS with nothing lit while a
-     beanbag was the armed prop. Re-focus the field afterwards — the caller is still typing. */
+  // Restore the matching shelf as well as the grid after a cross-category search.
   function clearSearch({ refocus = true } = {}) {
     propQuery = '';
     selectTool('select', {silent:true});
@@ -976,40 +972,15 @@ const Build = (() => {
   }
 
   function propSearchRow() {
-    const row = document.createElement('div'); row.className = 'refit-propsearch';
-    const inp = document.createElement('input');
-    // type=text, NOT type=search — a search field gets the UA's own ✕ and cancel affordance, which is raw
-    // OS chrome sitting inside a CRT panel (the no-white-controls order). We draw our own clear key.
-    inp.type = 'text';
-    inp.className = 'refit-input refit-searchfield';
-    inp.id = 'refit-propsearch-input';
-    inp.value = propQuery;
-    inp.spellcheck = false;
-    inp.autocomplete = 'off';
-    inp.setAttribute('aria-label', 'Search props');
-    // the count is READ from the catalog — a hardcoded "120" becomes a lie the first time a prop lands
-    inp.placeholder = 'Search ' + catalog().length + ' props · name, category or ability';
-    inp.oninput = () => {
-      propQuery = inp.value;
-      if (tool === 'prop') setLibraryPlacement(false);
-      renderPropGrid();
-    };
-    inp.onkeydown = (ev) => {
-      if (ev.key !== 'Escape') return;
-      ev.stopPropagation();   // a clear must never bubble out and close BUILD MODE behind the Commander
-      if (inp.value) { clearSearch(); sfx('click'); }
-      else inp.blur();        // an already-empty field hands Escape back to the editor
-    };
-    row.appendChild(inp);
-
-    const clr = document.createElement('button');
-    clr.type = 'button';
-    clr.className = 'bb sm refit-searchclear';
-    clr.textContent = '✕';
-    clr.title = 'clear search';
-    clr.onclick = () => { clearSearch(); sfx('click'); };
-    row.appendChild(clr);
-    return row;
+    return BuildLibrary.searchRow({
+      count: pickable(catalog()).length, query: propQuery,
+      search(value) {
+        propQuery = value;
+        if (tool === 'prop') setLibraryPlacement(false);
+        renderPropGrid();
+      },
+      clear() { clearSearch(); sfx('click'); }
+    });
   }
 
   /* rebuild ONLY the gallery and category selection. Runs on every keystroke and every tile
@@ -1046,6 +1017,7 @@ const Build = (() => {
     propThumbs.length = 0;   // the gallery is the only thumb source; free the outgoing tiles' canvases
     host.innerHTML = '';
     const list = propsForGrid();
+    if (menu && !menu.hidden) menu.querySelector('.refit-category-current').textContent += ' · ' + list.length;
     if (!on && propSection === 'abilities') {
       const intro = document.createElement('div'); intro.className = 'refit-ability-intro';
       intro.innerHTML = '<b>' + esc(propAbility ? abilityName(propAbility) + ' · CHOOSE A DESIGN' : 'FIVE CORE ABILITIES') + '</b><span>' +
@@ -1063,7 +1035,8 @@ const Build = (() => {
       note.textContent = list.length
         ? (on ? 'SEARCH · ALL CATEGORIES' : propSection === 'abilities' ? 'ABILITY EQUIPMENT' : propCat === 'all' ? SECTION_NAMES[propSection] : catLabelOf(propCat)) + ' / ' + list.length + ' ITEMS'
         : on ? 'No props match “' + propQuery.trim() + '”. Try a name or ability, such as web, files or desk.' : 'No equipment in this category.';
-      if (!on && propSection === 'abilities') note.hidden = true;
+      if (!on && (list.length || propSection === 'abilities')) note.hidden = true;
+      if (on && list.length) note.textContent = list.length + (list.length === 1 ? ' match' : ' matches') + ' across all props';
       host.appendChild(note);
       if (!list.length && on) {
         const reset = document.createElement('button'); reset.type = 'button'; reset.className = 'bb sm'; reset.textContent = 'CLEAR SEARCH';
@@ -1089,7 +1062,11 @@ const Build = (() => {
     renderPropPreview();
     renderEquipmentInfo();
     host.scrollTop = propShelfScroll.get(shelfKey) || 0;
-    try { paintThumbs(performance.now(), true); } catch (e) {}   // paint each card once; animate only the selected/hovered item
+    shelfObserver?.disconnect();
+    shelfObserver = BuildLibrary.watchShelf(host, propThumbs, batch => {
+      try { paintThumbs(performance.now(), true, batch); }
+      finally { if (ctx) PropSprites.setCtx(ctx); }
+    });
   }
 
   // The selected prop's existing palette explains purpose, scope and effective access.
@@ -1274,25 +1251,24 @@ const Build = (() => {
     root.querySelectorAll('[data-build-group]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.buildGroup === buildGroup)));
     root.querySelectorAll('.refit-toolset').forEach(g => { g.hidden = g.dataset.group !== buildGroup; });
     pal.innerHTML = '';
+    shelfObserver?.disconnect(); shelfObserver = null;
     propThumbs.length = 0;   // drop any preview tiles from a prior render (they're rebuilt below for the prop tool)
-    /* THE TABS SHOW THEIR THINGS (2026-10-01 build-mode upgrade). Rooms, Surfaces and Edit each opened on a title, one sentence
-       and an empty glass until you armed their tool. Now Rooms opens on its room types and Surfaces on its finishes — picking
-       one arms the tool with it (the branches below) — and Edit on the editor's keys, as key caps, with the object finder. */
     if (tool === 'select' && buildGroup === 'edit') {
       paletteLabel = 'INSPECT';
       const note = document.createElement('div');
       note.className = 'refit-selectnote refit-keycard';
-      const KEYS = [['Click', 'select it'], ['Drag a box', 'select several'], ['Double-click', 'a whole line'], ['Shift + click', 'add or drop one'], ['Drag a machine', 'onto another: belt them'], ['Drag a selected one', 'onto floor: move it'], ['Shift + drag', 'move any piece'], ['Right-click', 'remove a piece'], ['Ctrl + drag a belt', 'reshape it'], ['Q · Alt', 'pick up · every setting'],
+      const KEYS = [['Click', 'select it'], ['Drag a box', 'select several'], ['Double-click', 'a whole line'], ['Shift + click', 'add or drop one'], ['Drag a machine', 'onto another: belt them'], ['Drag a selected one', 'onto floor: move it'], ['Shift + drag', 'move any piece'], ['Right-click', 'remove a conveyor piece or belt'], ['Ctrl + drag a belt', 'reshape it'], ['Q · Alt', 'pick up · every setting'],
         ['Arrows', 'nudge · Shift: 5'], ['R · M', 'turn · flip'], ['Ctrl + D', 'duplicate'], ['Ctrl + C · X · V', 'copy · cut · paste'], ['Del', 'delete'], ['Ctrl + Z', 'undo'],
-        ['Click a room', 'move · resize · furnish']];
-      note.innerHTML = '<b>Click anything to edit</b><div class="refit-keyrows">' + KEYS.map(([k, v]) => '<span class="refit-keyrow"><kbd>' + esc(k) + '</kbd><span>' + esc(v) + '</span></span>').join('') + '</div>';
+        ['Click a room', 'move · resize · furnish'], ['/', 'search props'], ['Esc', 'cancel or deselect']];
+      note.innerHTML = '<b>Select a placed object</b><div class="refit-keyrows">' + KEYS.map(([k, v]) => '<span class="refit-keyrow"><kbd>' + esc(k) + '</kbd><span>' + esc(v) + '</span></span>').join('') + '</div>';
       pal.appendChild(note);
-      const finder=document.createElement('select');finder.setAttribute('aria-label','Find a placed object');finder.className='refit-object-finder';
-      const refresh=()=>{finder.replaceChildren();const blank=document.createElement('option');blank.value='';blank.textContent='Find a placed object…';finder.append(blank);
-        for(const p of station.props().slice().sort((a,b)=>propLabel(a.t).localeCompare(propLabel(b.t)))){const o=document.createElement('option');o.value=p.id;o.textContent=propLabel(p.t)+' · '+p.x+', '+p.y;finder.append(o);}};
-      refresh();finder.onfocus=refresh;
-      finder.onchange=()=>{const p=station.propById(finder.value);if(!p)return;onInspect(p,orientEv());zoom=Math.max(zoom,1);panX=cv.width*.72-(p.x+p.w/2)*T()*zoom;panY=cv.height*.5-(p.y+p.h/2)*T()*zoom;};
-      note.insertBefore(finder, note.querySelector('.refit-keyrows'));   // the finder first (it acts), the keys under it (they teach)
+      const finder = BuildLibrary.finder(station, propLabel, propArtInto, p => {
+        onInspect(p, orientEv()); zoom = Math.max(zoom, 1); focusPropOnFloor(p.id);
+      });
+      note.insertBefore(finder, note.querySelector('.refit-keyrows'));
+      const keys = document.createElement('details'); keys.className = 'refit-shortcuts';
+      keys.innerHTML = '<summary>Controls &amp; shortcuts</summary>';
+      keys.append(note.querySelector('.refit-keyrows')); note.insertBefore(keys, finder);
     } else if (tool === 'room' || (tool === 'select' && buildGroup === 'rooms')) {
       /* ROOM TYPE was the last palette in BUILD MODE still made of bare text chips, next to a prop
          gallery of live animated previews and a material grid painted by the real bake. A room
@@ -1320,11 +1296,10 @@ const Build = (() => {
         b.onclick = () => { kind = k; if (tool !== 'room') selectTool('room', { silent: true }); else { renderPalette(); setHint(); } sfx('click'); };
         grid.appendChild(b);
       });
-      pal.appendChild(grid);
-      const note = document.createElement('div'); note.className = 'refit-linenote';
-      note.textContent = 'A type is just the deck it starts with — SURFACE (3) re-lays any room later.';
-      pal.appendChild(note);
       if (typeof RoomPresets !== 'undefined' && RoomPresets.mountInPalette) RoomPresets.mountInPalette(pal, { station, sfx, flashTip, fitCamera });
+      const note = document.createElement('div'); note.className = 'refit-linenote';
+      note.textContent = 'To draw a custom room, pick a style and drag on empty space.';
+      pal.append(note, grid);
     } else if (tool === 'hall') {
       paletteLabel = 'WIDTH';
       [1, 2, 3].forEach(w => {
@@ -1372,7 +1347,7 @@ const Build = (() => {
       categoryMenu.appendChild(categoryTrigger);
       const catRow = document.createElement('nav'); catRow.className = 'refit-propcats';
       catRow.setAttribute('aria-label', 'Prop categories');
-      const sectionProps = catalog().filter(c => sectionOf(c) === propSection);
+      const sectionProps = pickable(catalog()).filter(c => sectionOf(c) === propSection);
       ['all', ...new Set(sectionProps.map(c => c.cat))].forEach(g => {
         const b = document.createElement('button');
         b.type = 'button';
@@ -1762,8 +1737,14 @@ const Build = (() => {
     return url;
   }
   function setLibraryPlacement(placing) {
+    if (placing && (selectedPropId || selectedRoomId || groupIds.length || selBelts)) {
+      selectedPropId = selectedRoomId = selBelts = null; groupIds = []; renderSelection();
+    }
+    if (!placing) root.querySelectorAll('.refit-proptile.active').forEach(tile => {
+      tile.classList.remove('active'); tile.setAttribute('aria-pressed', 'false');
+    });
     tool = placing ? 'prop' : 'select';
-    root.dataset.tool = tool; hideTip(); setCursor();
+    root.dataset.tool = tool; if (placing) hideTip(); setCursor();
     root.querySelectorAll('.refit-tool').forEach(b => {
       const active = b.dataset.tool === tool;
       b.classList.toggle('active',active); b.setAttribute('aria-pressed',String(active));
@@ -1902,12 +1883,7 @@ const Build = (() => {
     const glance = purpose || EquipmentHelp.PURPOSE[capOf(c)] || '';
     b.setAttribute('data-tip', c.label + ' · ' + EquipmentHelp.label(c, capOf(c)) + (glance ? '\n' + glance : ''));
     b.setAttribute('aria-description', c.label + ' · ' + c.w + '×' + c.h + (grant ? ' · grants ' + grant : '') + (purpose ? ' — ' + purpose : ''));
-    // Grid-only re-render: a full renderPalette() here would rebuild the search field and steal focus
-    // out of it mid-search. But a pick out of a SEARCH result does change tab state — the prop almost
-    // always lives under a different tier/category than the one still selected behind the results. Move
-    // the tabs to the prop's own drawer NOW (silently, no re-render) so that whenever the search is
-    // cleared the palette opens on the shelf holding what you actually armed, with the tile lit. Without
-    // this, clearing dropped you back on WORKSTATIONS with nothing selected while a beanbag was armed.
+    // Keep the search input alive and remember the picked item’s shelf.
     b.onclick = () => {
       propType = c.id;
       setLibraryPlacement(true);
@@ -1940,7 +1916,7 @@ const Build = (() => {
 
     const lbl = document.createElement('span'); lbl.className = 'refit-proptile-lbl'; lbl.textContent = core ? 'ABILITY · ' + abilityName(capOf(c)) : c.label;
     b.appendChild(cvEl); b.appendChild(lbl);
-    const size = document.createElement('span'); size.className = 'refit-proptile-size'; size.textContent = core ? c.label : c.w + ' × ' + c.h + ' tiles'; b.appendChild(size);
+    const size = document.createElement('span'); size.className = 'refit-proptile-size'; size.textContent = core ? c.label : c.w + ' × ' + c.h + (c.w * c.h === 1 ? ' tile' : ' tiles'); b.appendChild(size);
     const badge = document.createElement('span'); badge.className = 'refit-proptile-grant';
     const icon = document.createElement('canvas'); icon.width = icon.height = 24; icon.className = 'refit-purpose-icon'; icon.setAttribute('aria-hidden', 'true');
     badge.appendChild(icon); badge.append(document.createTextNode(core ? 'ABILITY' : EquipmentHelp.label(c, capOf(c)))); b.appendChild(badge);
@@ -1962,7 +1938,7 @@ const Build = (() => {
     const previewKey = [c.id,r,m].join('|'); if (host.dataset.previewKey === previewKey) return; host.dataset.previewKey = previewKey;
     host.innerHTML = '<div class="refit-preview-art"><canvas width="280" height="180" aria-label="' + esc(c.label) + ' preview"></canvas></div>' +
       '<div class="refit-preview-info"><b>' + esc(c.label) + '</b>' +
-      '<span>' + box.w + ' × ' + box.h + ' tiles · ' + FACE_WORD[r] + (m ? ' · flipped' : '') + '</span>' +
+      '<span>' + box.w + ' × ' + box.h + (box.w * box.h === 1 ? ' tile · ' : ' tiles · ') + FACE_WORD[r] + (m ? ' · flipped' : '') + '</span>' +
       '<span class="refit-preview-grant">' + esc(EquipmentHelp.label(c, capOf(c))) + '</span>' +
       '<div class="refit-preview-actions">' +
       (canTurn(c.id) ? '<button class="bb xs" type="button" data-preview-turn>↻ TURN · R</button>' : '') +
@@ -1991,9 +1967,9 @@ const Build = (() => {
     if (flip) flip.onclick = () => { propMir = propMir ? 0 : 1; renderPropPreview(); renderEquipmentInfo(); setHint(); sfx('click'); };
   }
   // draw every visible preview tile for time `now` (animated). Renders native → fit-blits with nearest-neighbour.
-  function paintThumbs(now, all) {
+  function paintThumbs(now, all, batch = propThumbs) {
     if (typeof PropSprites === 'undefined' || !propThumbs.length) return;
-    for (const th of propThumbs) {
+    for (const th of batch) {
       if (!all && th.id !== propType && th.id !== hoverThumb) continue;
       const o = th.octx;
       o.setTransform(1, 0, 0, 1, 0, 0);
@@ -2651,6 +2627,12 @@ const Build = (() => {
     if (id === 'line') frameBlueprint();   // a footprint you cannot see whole cannot be aimed
     if (!(o && o.silent)) sfx('click');
   }
+  function focusPropSearch() {
+    toggleKit(false);
+    if (buildGroup !== 'props' || tool !== 'select') { buildGroup = 'props'; selectTool('select'); }
+    const field = root.querySelector('#refit-propsearch-input');
+    if (field) { field.focus(); field.select?.(); }
+  }
   /* FRAME THE GHOST. At the entering zoom a 17-tile line is wider than the glass, so half the
      footprint you are placing is off-screen. Arming a blueprint that does not fit the viewport
      pulls the camera back — through fitCamera(), the SAME framer the ⊹ FIT button runs (framing
@@ -2682,7 +2664,9 @@ const Build = (() => {
     const t = TOOLS.find(x => x.id === tool);
     // SURFACE means three different gestures depending on which surface is targeted — say which
     let verb = (t && t.verb) || (t && t.hint) || '';
-    if (tool === 'select' && buildGroup === 'props') verb = 'Pick a prop, then click the floor to place it · click a placed one to edit it';
+    if (tool === 'select' && buildGroup === 'props') verb = window.matchMedia('(pointer: coarse)').matches
+      ? 'Tap a prop, then tap the floor. Tap a placed item to edit.'
+      : 'Drag a prop onto the floor · Click to place several';
     if (tool === 'select' && buildGroup === 'workflow') verb = 'Drag a machine onto another to belt them · click a piece, then drag it onto open floor to move it · drag a belt to branch it · 1–8 pick a piece · Q picks up the one under the pointer · right-click removes a conveyor piece or belt · hold Alt to see every setting';
     // THE HAND: what is held, what a click does with it, and how to put it down (or what the armed dock key's next tap does)
     if (tool === 'select' && hand && hand.newLine) verb = 'Click where your line starts · Esc cancels';   // (the dock's hint bar shows ~45 characters; right-click cancels too)
@@ -2690,6 +2674,7 @@ const Build = (() => {
     if (tool === 'dupe' && dupe && dupe.type === 'lines') verb = 'Holding ' + dupe.label + ' · click to place a copy (it stays in hand) · R turns it · right-click or Esc puts it down';   // THE HAND part 2
     if (tool === 'select' && touchArm === 'remove') verb = 'REMOVE · tap a conveyor piece or a belt to remove it · tap REMOVE again to stop';
     if (tool === 'select' && touchArm === 'pipette') verb = 'PICK UP · tap a piece to hold one like it · tap PICK UP again to stop';
+    if (tool === 'select' && buildGroup === 'edit') verb = 'Select an object · Drag a selected object to move it';
     if (tool === 'select' && buildGroup === 'rooms') verb = 'Pick a room type, then drag on the grid · click a room to move, resize or furnish it';
     if (tool === 'select' && buildGroup === 'surfaces') verb = 'Pick a finish, then click a room to lay it · DECK, WALLS or SHELL';
     if (tool === 'paint') verb = paintTarget === 'hull' ? 'click a room to re-clad its outside'
@@ -2708,11 +2693,13 @@ const Build = (() => {
       const bits = [];
       if (canTurn(propType)) bits.push('R turn (facing ' + FACE_WORD[propFacing(propType)] + ')');
       if (canFlip(propType)) bits.push('M flip' + (propFlipOn(propType) ? ' ✓' : ''));
-      if (bits.length) verb += ' · ' + bits.join(' · ');
+      if (window.matchMedia('(pointer: coarse)').matches) verb = verb.replace('click a clear deck tile', 'tap a clear tile');
+      else if (bits.length) verb += ' · ' + bits.join(' · ');
     }
     hintEl.innerHTML = '<span class="refit-hint-verb">' + esc(msg || verb) + '</span>' + '<span class="refit-hint-keys">' + esc(CAMERA_KEYS) + '</span>';
     const help = root.querySelector('#refit-tool-help');
-    const coachSay = () => { if (typeof EasyHome !== 'undefined' && EasyHome.coach) EasyHome.coach(root, (help && !help.hidden && help.querySelector('span').textContent) || msg || verb, CAMERA_KEYS, !!msg); };
+    const urgent = !!msg && !(selectedPropId && String(msg).startsWith('Selected '));
+    const coachSay = () => { if (typeof EasyHome !== 'undefined' && EasyHome.coach) EasyHome.coach(root, (help && !help.hidden && help.querySelector('span').textContent) || msg || verb, CAMERA_KEYS, urgent); };
     if (help) {
       help.hidden = tool === 'select';
       const guidance = {
@@ -2724,7 +2711,7 @@ const Build = (() => {
         line: 'Choose a conveyor line, then click clear floor to place it. Assign agents after placing.'
       };
       help.querySelector('span').textContent = msg || ((tool === 'dupe' && dupe && dupe.type === 'lines') ? verb : guidance[tool]) || verb;
-      help.querySelector('button').textContent = 'CANCEL';
+      help.querySelector('button').textContent = tool === 'prop' ? 'STOP PLACING' : 'CANCEL';
       let turn = help.querySelector('#refit-turn');
       if (!turn) { turn = document.createElement('button'); turn.type = 'button'; turn.id = 'refit-turn'; turn.className = 'bb sm'; turn.textContent = 'TURN'; turn.onclick = () => turnClip(1, orientEv()); help.appendChild(turn); }
       turn.hidden = !(tool === 'dupe' && dupe && dupe.type === 'lines');
@@ -5153,7 +5140,7 @@ const Build = (() => {
     const dock = root.querySelector('.refit-dock');
     if (dock) {
       const d = dock.getBoundingClientRect();
-      if (window.matchMedia('(max-width: 700px)').matches) out.b = Math.max(0, c.bottom - d.top) * sy;
+      if (window.matchMedia('(max-width: 700px)').matches && d.width >= c.width * 0.8) out.b = Math.max(0, c.bottom - d.top) * sy;
       else if (!dock.classList.contains('is-collapsed')) out.l = Math.max(0, d.right - c.left) * sx;
     }
     const wp = root.querySelector('.wf-panel');
@@ -5638,7 +5625,7 @@ const Build = (() => {
     }
     const p=station&&station.propById(selectedPropId);host.hidden=!p;root.classList.toggle('has-selection',!!p);
     if(!p){host.replaceChildren();return;}
-    host.innerHTML='<div class="refit-sel-head"><span class="refit-sel-art" aria-hidden="true"></span><span class="refit-sel-name"><b>'+esc(propLabel(p.t))+'</b><small>'+p.w+' × '+p.h+' tiles'+(canTurn(p.t)?' · facing '+FACE_WORD[(p.r|0)&3]:'')+(pressMovesSelection()?' · '+(CONNECT_TYPES[p.t]?'drag onto floor to move, onto a machine to belt':'drag it to move')+' · arrows nudge':'')+'</small></span>'
+    host.innerHTML='<div class="refit-sel-head"><span class="refit-sel-art" aria-hidden="true"></span><span class="refit-sel-name"><b>'+esc(propLabel(p.t))+'</b><small>'+p.w+' × '+p.h+(p.w*p.h===1?' tile':' tiles')+(canTurn(p.t)?' · facing '+FACE_WORD[(p.r|0)&3]:'')+(pressMovesSelection()?' · '+(CONNECT_TYPES[p.t]?'drag onto floor to move, onto a machine to belt':'drag it to move')+' · arrows nudge':'')+'</small></span>'
       +'<button class="bb sm refit-sel-x" type="button" aria-label="Deselect" data-tip="Deselect · Esc">\u2715</button></div><div class="refit-selection-actions"></div>';
     propArtInto(host.querySelector('.refit-sel-art'),p);
     host.querySelector('.refit-sel-x').onclick=()=>{selectedPropId=null;renderSelection();setHint();sfx('click');};
@@ -7282,7 +7269,7 @@ const Build = (() => {
       sfx(r.ok ? 'click' : 'bad'); floatHistory(r, ev.shiftKey ? 'REDID' : 'UNDID'); return;
     }
     if ((ev.ctrlKey || ev.metaKey) && (ev.key === 'y' || ev.key === 'Y')) { ev.preventDefault(); dropPickOff(); const r = station.redo(); sfx(r.ok ? 'click' : 'bad'); floatHistory(r, 'REDID'); return; }
-    if (ev.key === '/') { ev.preventDefault(); buildGroup = 'props'; selectTool('select'); root.querySelector('#refit-propsearch-input')?.focus(); return; }
+    if (ev.key === '/') { ev.preventDefault(); focusPropSearch(); return; }
     if (ev.key === 'f' || ev.key === 'F') { fitCamera(); return; }
     // THE HAND: R mid-drag flips the belt's corner; Q picks up one like the piece under the pointer (Q again puts it down)
     if ((ev.key === 'r' || ev.key === 'R') && drag && HAND_PLAN_MODES[drag.mode]) { ev.preventDefault(); flipCorner(); return; }
@@ -9510,6 +9497,7 @@ const Build = (() => {
     // (a line that fits laid out: the drawn shape will not go here, but the click lays the same line out round what stands here)
     if (!ok) lines.push(g.kind === 'line' && g.laid ? 'THE DRAWN SHAPE DOES NOT FIT HERE — IT WILL BE LAID OUT TO FIT' : ((footprint && footprint.msg) || placementReason(g)).toUpperCase());
     // the hover preview teaches BOTH gestures: this size on a click, any size on a drag
+    else if (g.stamp && root.classList.contains('library-drag')) lines.push('RELEASE TO PLACE');
     else if (g.stamp) lines.push(g.insert ? (propType === 'bay' ? 'INSERT A STEP — THE LINE MAKES ROOM' : 'CLICK TO PUT IT ON THIS BELT') : g.kind === 'prop' ? (rowable(propType) ? 'CLICK TO PLACE · DRAG FOR A ROW' : 'CLICK TO PLACE') : 'CLICK TO PLACE · DRAG TO SIZE');
     /* SPACING (2026-09-27 audit B4): a dock hooks every belt in the 1-tile ring around it, so two docks with one empty tile
        between them share that tile — a belt there hooks BOTH, and the job goes nowhere. Said while the ghost is in hand,
