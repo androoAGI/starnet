@@ -11,7 +11,8 @@ const CrewActivity = (() => {
     if (!Workstreams.unread(w)) return '';
     if (w.lastRunOk === false) return 'failed';
     const last = w.runIds?.at(-1);
-    return last && w.lastRunOk === true && w.deliverables?.some(d => d.runId === last && d.title &&
+    return last && w.lastRunOk === true && RunOutcome.ofWord(w.lastRunReason).outcome === 'succeeded' &&
+      w.deliverables?.some(d => d.runId === last && d.title &&
       ['file','image','audio','video'].includes(d.kind)) ? 'ready' : 'new';
   }
 

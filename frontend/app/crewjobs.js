@@ -70,7 +70,7 @@ const CrewJobs = (() => {
     if (j.status==='held') return [row(j,latest || {agentId:'agent'},'needs')].filter(Boolean);
     if (!settled(j) || !j.endedAt || j.endedAt<since || viewed.has(stamp(j))) return [];
     if (j.status==='stopped') return [];
-    const ok=j.status==='delivered' && (!j.outcome || j.outcome==='delivered') && !j.stop && !j.error &&
+    const ok=j.status==='delivered' && j.outcome==='delivered' && !j.stop && !j.error &&
       !j.unapproved && !j.from?.unapproved && !j.entryIssue && !j.continuationIssue &&
       (!j.entryAdmission || j.continuation) && (!j.continuation || j.continuation.phase==='complete') &&
       j.runs?.length && j.output?.trim() && j.output.trim()!=='[SILENT]';

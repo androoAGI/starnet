@@ -59,7 +59,7 @@ test('Crew distinguishes live steps, deliveries and approval holds by job and ru
   assert.deepEqual(f.items().map(x=>x.runId),['r2'],'a stale poll cannot revive Orion');
   assert.equal(f.items()[0].roomId,'Design');
   f.bus['agent.run.end'](last);
-  Object.assign(job,{status:'delivered',endedAt:115,runs:[last,first],output:'Print ideas'});
+  Object.assign(job,{status:'delivered',outcome:'delivered',endedAt:115,runs:[last,first],output:'Print ideas'});
   await f.flush();
   const ready=f.items()[0];
   assert.equal(ready.agentId,'luna');
@@ -94,11 +94,11 @@ test('Crew distinguishes live steps, deliveries and approval holds by job and ru
 test('Crew separates reviews from real failures and verified results',async()=>{
   const f=fixture();await f.boot();
   const cases=[{from:{unapproved:'No decision'}},{output:'[SILENT]'},{status:'interrupted'},
-    {status:'problem'},{continuation:{phase:'waiting'}},{continuation:{phase:'complete'}}];
-  f.jobs=cases.map((patch,i)=>({...order,id:'job-example'+i,status:'delivered',endedAt:101,
+    {status:'problem'},{outcome:undefined},{outcome:'blocked'},{continuation:{phase:'waiting'}},{continuation:{phase:'complete'}}];
+  f.jobs=cases.map((patch,i)=>({...order,id:'job-example'+i,status:'delivered',outcome:'delivered',endedAt:101,
     output:'Result',runs:[last],...patch}));
   await f.refresh();
-  assert.deepEqual(f.items().map(x=>x.state),['needs','needs','needs','needs','needs','ready']);
+  assert.deepEqual(f.items().map(x=>x.state),['needs','needs','needs','needs','needs','needs','needs','ready']);
 });
 test('the Crew opener follows the exact recorded step without moving the camera or discarding a draft',async()=>{
   const w=fs.readFileSync('frontend/app/windows/workflows.js','utf8');

@@ -264,12 +264,12 @@ eq(group.more.textContent,'Show 1 more','older count excludes live, unread, sele
 group.full=true;rail.fold(group);
 ok(rows.every(r=>!r.classList.folded),'older chats open in place');
 {
-  const s={id:'s',title:'Shop',agentId:'luna',runIds:['run'],lastRunOk:true,lastActiveAt:23,unread:true};
+  const s={id:'s',title:'Shop',agentId:'luna',runIds:['run'],lastRunOk:true,lastRunReason:'succeeded',lastActiveAt:23,unread:true};
   const file={...s,id:'print',title:'Print',deliverables:[{kind:'file',runId:'run',title:'print.svg'}]};
   const live={...s,id:'current',busy:true};
   const session=[s,file,live,{...s,id:'quiet',unread:false}];
   const ask={key:'ask:q',kind:'question',aid:'luna',wsId:'s',what:'Which size?'};
-  const ctx={Workstreams:{unread:w=>w.unread,get:id=>session.find(w=>w.id===id),homeOf:id=>id},
+  const ctx={RunOutcome:require('../frontend/app/runoutcome'),Workstreams:{unread:w=>w.unread,get:id=>session.find(w=>w.id===id),homeOf:id=>id},
     App:{sessionDisplayName:w=>w.title,railHasAgent:(w,id)=>w.agentId===id,railRowState:w=>({busy:w.busy,dot:'ws-dot working'})},
     ContextStrip:{detail:w=>w.title}, NeedsYou:{kindLabel:q=>q.kind},
     RoomScope:{displayId:r=>r,strictlyInRoom:()=>false,showsAgent:()=>true},Channels:{runIdOf:()=>'run'}};
@@ -278,6 +278,10 @@ ok(rows.every(r=>!r.classList.folded),'older chats open in place');
   const list=rows().get('luna');
   eq(list.map(i=>i.state),['needs','working','ready'],'question outranks current work and a new file, one row per decision');
   eq(rows({needs:[]}).get('luna').find(i=>i.wsId==='s').state,'new','an unread message alone proves no result');
+  for(const lastRunReason of [undefined,'blocked','cut_short','asked']) {
+    const list=rows({needs:[],sessions:[{...file,lastRunReason}]}).get('luna');
+    eq(list[0].state,'new','an older success flag and a file cannot prove this run succeeded');
+  }
   eq(rows({needs:[{...ask,key:'no-chat',wsId:null,aid:null}]}).get('agent')[0].need,'no-chat','station decisions stay accessible');
   const job={key:'j',agentId:'orion',state:'working',roomId:'lab',runId:'run',wsId:'current'};
   const both=rows({jobs:[job]});
