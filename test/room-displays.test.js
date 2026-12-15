@@ -12,18 +12,27 @@ const board = {id:'design-log',name:'Progress',createdAt:1776543210000,builtAt:1
 let apps=[board], wait, writes=0, launches=0, restored, drawn, dialog;
 const noop=()=>{}, settle=()=>new Promise(setImmediate);
 const buttons=[];
+let resize, stage={width:640,left:0,bottom:480}, dock, observe, disconnected;
+
 function element(tag) {
   const el={tagName:tag.toUpperCase(),style:{},classList:{add:noop,remove:noop},
     appendChild:noop,remove:noop,setAttribute:noop,focus:noop,
     addEventListener(type,fn){this['on'+type]=fn;},
     showModal(){dialog=this;},close(){dialog=null;}};
   if (tag==='button') buttons.push(el);
+  if (tag==='div' && !dock) dock=el;
+  if (tag==='dialog') el.getBoundingClientRect=()=>({width:ctx.innerWidth,height:ctx.innerHeight});
   return el;
 }
 const ctx={
   document:{body:element('body'),createElement:element,querySelector:()=>dialog,querySelectorAll:()=>[],
-    getElementById:()=>({getBoundingClientRect:()=>({width:640,left:0,bottom:480})})},
-  window:{addEventListener:noop,removeEventListener:noop},innerHeight:480,
+    getElementById:()=>({getBoundingClientRect:()=>stage})},
+  window:{addEventListener:(name,fn)=>{if(name==='resize')resize=fn;},removeEventListener:noop},innerWidth:640,innerHeight:480,
+  ResizeObserver:class {
+    constructor(fn){observe=fn;}
+    observe(){disconnected=false;}
+    disconnect(){disconnected=true;}
+  },
   App:{station:()=>st,persist:()=>{writes++;}},StationUI:{notify:noop},
   PluginHost:{openApp:()=>{launches++;return true;}},
   AppsUI:{async load(){await wait; displays.refresh(apps); return true;}},
@@ -60,7 +69,24 @@ const request=opts=>displays.request({id:board.id,...opts});
   const result=await pending;
   assert.ok(result.ok && result.preview && displays.busy());
   await assert.rejects(request(),undefined,'exclude another preview while visible');
+  // At phone width the room is a short pane above COMMS. Dock below it,
+  // preserving the spot as the user rotates back to a desktop-sized layout.
   const target=paint();
+  ctx.innerWidth=390;ctx.innerHeight=805;
+  stage={width:390,left:0,bottom:260};
+  resize();
+  assert.equal(dock.style.bottom,'auto','placement controls must leave the entire phone stage clear');
+  assert.ok(dock.style.top && dock.style.top!=='auto');
+  assert.equal(paint().x,target.x);
+  ctx.innerWidth=780;ctx.innerHeight=460;
+  stage={width:384,left:4,bottom:395,height:340};
+  observe();
+  assert.ok(parseFloat(dock.style.left)>50,'short landscape places the controls in the other pane');
+  ctx.innerWidth=640;ctx.innerHeight=480;
+  stage={width:640,left:0,bottom:480};
+  resize();
+  assert.equal(dock.style.top,'auto');
+  assert.notEqual(dock.style.bottom,'auto');
   assert.equal(target.roomId,deck);
   assert.equal(target.t,'app_display_wide');
   dialog.onkeydown({key:'ArrowRight',target:dialog,stopPropagation:noop,preventDefault:noop});
@@ -68,6 +94,7 @@ const request=opts=>displays.request({id:board.id,...opts});
   assert.equal(st.props().length,0,'cannot confirm an unseen move');
   assert.equal(paint().x,target.x+1);
   click('Cancel');
+  assert.equal(disconnected,true,'the preview stops following the stage when closed');
   assert.equal(restored,2);
   assert.equal(displays.busy(),false);
   assert.deepEqual(st.serialize(),initial);

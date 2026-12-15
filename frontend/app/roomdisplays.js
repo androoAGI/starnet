@@ -270,11 +270,30 @@ const RoomDisplays = (() => {
     button(actions,'Cancel',()=>finish(false));
     const confirm=button(actions,'Place',commit,'rd-primary');
     const stage=document.getElementById('stage');
+    const observer=typeof ResizeObserver==='function' ? new ResizeObserver(()=>{
+      if (placing!==p) return;
+      layout();
+      World.frameReviewRoom(p.spot?.roomId || p.room.id);
+    }) : null;
     function layout() {
       const r=stage.getBoundingClientRect();
-      panel.style.left=(r.left+r.width/2)+'px';
-      panel.style.width=Math.max(290,r.width-20)+'px';
-      panel.style.bottom=Math.max(10,innerHeight-r.bottom+14)+'px';
+      // At phone widths COMMS sits below the floor. Use that space instead
+      // of covering the entire room. Percentages respect the user's text zoom.
+      const bounds=dl.getBoundingClientRect();
+      const below=bounds.height-r.bottom>=200;
+      const right=r.left+r.width;
+      const beside=!below && r.height<510 && bounds.width-right>=320;
+      const width=beside ? bounds.width-right : r.width;
+      const edge=100*r.bottom/bounds.height+'%';
+      panel.style.left=(100*((beside?right:r.left)+width/2)/bounds.width)+'%';
+      panel.style.width='calc('+100*width/bounds.width+'% - 26px)';
+      panel.style.top=below?'calc('+edge+' + 16px)':'auto';
+      panel.style.bottom=below?'auto':beside?'50%':'calc(100% - '+edge+' + 14px)';
+      panel.style.transform=beside?'translate(-50%,50%)':'';
+      panel.style.maxHeight=below?'calc(100% - '+edge+' - 30px)':'';
+      const boundary=beside ? 100*right/bounds.width+'%' : edge;
+      dl.style.background=below || beside ?
+        'linear-gradient('+(beside?'to right':'to bottom')+', transparent '+boundary+', #020407ce '+boundary+')' : '';
     }
     function suggest() {
       const r=p.room;
@@ -291,6 +310,7 @@ const RoomDisplays = (() => {
     function finish(placed) {
       if (placing!==p) return;
       placing=null;
+      observer?.disconnect();
       window.removeEventListener('resize',layout);
       document.body.classList.remove('rd-placing');
       dl.close(); dl.remove();
@@ -362,7 +382,9 @@ const RoomDisplays = (() => {
     };
     try {
       dl.showModal();document.body.classList.add('rd-placing');
-      layout(); suggest();window.addEventListener('resize',layout);
+      layout(); suggest();
+      observer?.observe(stage);
+      window.addEventListener('resize',layout);
       if (!confirm.disabled) confirm.focus(); else control.focus();
       return {ok:true,preview:true};
     } catch(e) {finish(false);throw e;}

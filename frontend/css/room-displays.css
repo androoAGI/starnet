@@ -29,7 +29,8 @@ dialog.rd-placement {
   max-width:none; max-height:none; cursor:crosshair;
 }
 dialog.rd-placement::backdrop { background:transparent; }
-body.rd-placing #terms { visibility:hidden; pointer-events:none; }
+body.rd-placing #terms,
+body.rd-placing #stage-wrap :is(.cam-hud,.room-back,.crew-show) { visibility:hidden; pointer-events:none; }
 .rd-panel {
   padding:15px;
   border:1px solid #11161c;
@@ -81,6 +82,9 @@ body.rd-placing #terms { visibility:hidden; pointer-events:none; }
   .rd-controls { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .rd-heading { display:block; }
   .rd-heading strong { display:block; }
+}
+@container (max-width: 278px) {
+  .rd-controls > :is(select,span) { grid-column:1/-1; }
 }
 .rd-feed { flex:1 1 auto; min-height:0; overflow:auto; padding:10px 14px; background:var(--vx-lcd,#090c11); }
 .rd-feed header { justify-content:space-between; padding-bottom:10px; }
