@@ -251,4 +251,38 @@ eq(rows.map((r,i)=>r.classList.folded?i:-1).filter(i=>i>=0),[3],'only older quie
 eq(group.more.textContent,'Show 1 more','older count excludes live, unread, selected, focused and pinned chats');
 group.full=true;rail.fold(group);
 ok(rows.every(r=>!r.classList.folded),'older chats open in place');
+{
+  const s={id:'s',title:'Shop',agentId:'luna',runIds:['run'],lastRunOk:true,lastActiveAt:23,unread:true};
+  const file={...s,id:'print',title:'Print',deliverables:[{kind:'file',runId:'run',title:'print.svg'}]};
+  const live={...s,id:'current',busy:true};
+  const session=[s,file,live,{...s,id:'quiet',unread:false}];
+  const ask={key:'ask:q',kind:'question',aid:'luna',wsId:'s',what:'Which size?'};
+  const ctx={Workstreams:{unread:w=>w.unread,get:id=>session.find(w=>w.id===id),homeOf:id=>id},
+    App:{sessionDisplayName:w=>w.title,railHasAgent:(w,id)=>w.agentId===id,railRowState:w=>({busy:w.busy,dot:'ws-dot working'})},
+    ContextStrip:{detail:w=>w.title}, NeedsYou:{kindLabel:q=>q.kind},
+    RoomScope:{displayId:r=>r,strictlyInRoom:()=>false,showsAgent:()=>true},Channels:{runIdOf:()=>'run'}};
+  const activity=load('crewactivity','CrewActivity',ctx);
+  const rows=(opts={})=>activity.collect({agents:['agent','luna','orion'],sessions:session,needs:[ask],jobs:[],...opts});
+  const list=rows().get('luna');
+  eq(list.map(i=>i.state),['needs','working','ready'],'question outranks current work and a new file, one row per decision');
+  eq(rows({needs:[]}).get('luna').find(i=>i.wsId==='s').state,'new','an unread message alone proves no result');
+  eq(rows({needs:[{...ask,key:'no-chat',wsId:null,aid:null}]}).get('agent')[0].need,'no-chat','station decisions stay accessible');
+  const job={key:'j',agentId:'orion',state:'working',roomId:'lab',runId:'run',wsId:'current'};
+  const both=rows({jobs:[job]});
+  eq(both.get('orion')[0].job,'j','show the current operator');
+  ok(!both.get('luna').some(x=>x.wsId==='current'),'job and its receipt appear once');
+  ok(!rows({scope:'design',jobs:[job]}).has('orion'),'remote assignment cannot spread jobs into a different room');
+  ok(!rows({scope:'design',sessions:[]}).size,'another room cannot leak a question');
+  const p=activity.page(list);
+  eq(p.rows.length,2,'two rows at rest');
+  eq(p.more,'+1 more ready','more includes the work remaining');
+  eq(activity.page(list,null,true).rows.length,3,'overflow shows all outstanding work');
+  const active={...list[1],slot:1};
+  const after=activity.page([list[0],list[2]],active);
+  eq(after.rows[1].wsId,'current','held until leaving after a completion');
+  eq(after.rows[1].state,'read','no lingering working label');
+  eq(activity.page([list[0],list[2]]).rows[1].wsId,'print','next outstanding file takes the slot');
+  ok(!railSource.includes("button('needs',"),'no separate Crew inbox control');
+}
+
 report();
