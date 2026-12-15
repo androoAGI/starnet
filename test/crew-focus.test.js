@@ -81,6 +81,46 @@ C.remember('goal',{runId:'now',agentId:'luna',objective:'Rework the colors'});
 eq([model().check,model().goal],[false,'Rework the colors'],'failed check and latest objective');
 C.forget(new Set(['now']));
 eq([model().check,model().goal],[undefined,prompt.content],'deletion clears contextual facts');
+// Drive the COMMS disclosure through its real render and delegated clicks.
+{
+  const store=new Map(), localStorage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)};
+  const strip={classList:{toggle(){}},setAttribute(){},contains:()=>false,querySelectorAll:()=>[],replaceChildren(){this.innerHTML='';}};
+  const log={before(){},addEventListener(){},scrollHeight:200,
+    get clientHeight(){return strip.innerHTML?.includes('cf-open')?60:80;},
+    get scrollTop(){return Math.min(this.top??120,this.scrollHeight-this.clientHeight);},set scrollTop(y){this.top=y;}};
+  const document={getElementById:()=>log,createElement:()=>strip};
+  let active=w;
+  const mount=()=>load('contextstrip','ContextStrip',{...env,document,localStorage,
+    U:{bus:{on(){}},esc:s=>s},CrewRail:{sync(){}},Workstreams:{...Workstreams,activeId:()=>active.id}});
+  const click=action=>strip.onclick({target:{closest:()=>({dataset:{action}})}});
+  const shown=text=>strip.innerHTML.includes(text);
+  let view=mount();
+  view.render(w,[]);
+  eq(log.scrollTop,140,'a late request display preserves the latest line for a reader at the bottom');
+  ok(shown('aria-expanded="true"') && shown(prompt.content) && shown('current.svg') && shown('report.md'),'one disclosure reveals request and all current files');
+  click('goal');
+  ok(shown('aria-expanded="false"') && shown('3 files') && !shown(prompt.content) && !shown('cf-open'),'folding hides prompt and thumbnails together');
+  view=mount();
+  view.render(w,[]);
+  ok(shown('aria-expanded="false"'),'COMMS remembers the folded layout on reload');
+  view.remember('check',{runId:'now',agentId:'luna',passed:false});
+  view.render(w,[ask]);
+  ok(shown('Which size?') && shown('data-action="review"') && shown('Check failed'),'actionable requests and failures stay visible while folded');
+  click('review');
+  eq(calls.at(-1),'q2','review still targets the pending question');
+  active={...casual,id:'other',deliverables:[w.deliverables.find(f=>f.title==='standalone.txt')]};
+  view.render(active,[]);
+  ok(shown('1 file') && !shown('standalone.txt'),'a file without a meaningful first request can unfold');
+  log.scrollTop=23;
+  click('goal');
+  eq(log.scrollTop,23,'expanding never forces a reader back to the bottom');
+  ok(shown('standalone.txt') && !shown('current.svg'),'expansion uses the current session');
+  click('file0');
+  eq(calls.at(-1),['standalone.txt','kai','C:/exact'],'expanded file keeps its own writer and folder');
+  active={...casual,id:'casual',runIds:['greeting']};
+  view.render(active,[]);
+  ok(strip.hidden,'no disclosure on a short chat without context');
+}
 const sessions=ids=>ids.split('').map(id=>({id}));
 const first=B.arrange([],sessions('abcdefg'));
 eq(B.arrange(first,sessions('gfedcba')),first,'new activity leaves the order unchanged');

@@ -7,7 +7,9 @@ const ContextStrip = (() => {
   const leaf = p => p.split(/[\\/]/).pop();
   const visual = p => /\.(png|jpe?g|gif|webp|svg|avif)$/i.test(p);
   const facts = new Map();
-  let host, previous, expanded = false, signature, watching = false;
+  const foldKey='starnet.comms.contextFolded.v1';
+  let host, previous, expanded = true, signature, watching = false;
+  try {expanded=localStorage.getItem(foldKey)!=='1';} catch (_) { /* Storage may be disabled. */ }
   function remember(type,p) {
     if (!p?.agentId || !p.runId || (type==='check' ? typeof p.passed!=='boolean' : !compact(p.objective))) return;
     const k = JSON.stringify([p.runId,p.agentId]);
@@ -110,30 +112,40 @@ const ContextStrip = (() => {
       if (!log) return;
       host=document.createElement('section');
       host.id='cf-context';
+      host.hidden=true;
       host.setAttribute('aria-label','Conversation context');
       log.before(host);
     }
-    if (previous!==w?.id) {expanded=false;previous=w?.id;}
+    if (previous!==w?.id) {host.scrollTop=0;previous=w?.id;}
     const sig=m?.visible?JSON.stringify([w.id,m.rid,m.attn?.key,m.waiting,m.goal,m.label,m.files,m.check,expanded]):'';
     if (sig===signature) return;
+    // The strip can arrive a frame after history or change when a file lands.
+    // Keep the newest reply in sight only if it was already in view.
+    const log=document.getElementById('chat-log');
+    const atEnd=log && log.scrollHeight-log.clientHeight-log.scrollTop<=1;
     signature=sig; host.hidden=!sig;
     if (!sig) {host.onclick=null;host.replaceChildren();return;}
     const focused=host.contains(document.activeElement) ? document.activeElement.dataset.action : null;
-    const more=m.files.length>1 || m.goal;
-    const heading=m.waiting || m.goal;
+    const count=m.files.length;
+    const files=count===1?'1 file':count+' files';
+    const label=m.waiting?'Needs you':m.goal?m.label:files;
+    const heading=m.waiting || (expanded && m.goal) || '';
+    // Fold the request and its attachments together. Pending decisions and
+    // failed checks stay visible even when the rest of COMMS is compact.
+    const brief=m.waiting || m.goal || count;
     host.classList.toggle('cf-alert',!!m.waiting);
     host.classList.toggle('cf-full',expanded);
     const link=(f,i)=>'<button type="button" class="cf-open" data-action="file'+i+'" title="'+esc(f.path)+'">'+
-      (visual(f.path)?'<img alt="" hidden>':'')+'<span>'+esc(expanded?f.path:leaf(f.path))+'</span><b>Open ↗</b></button>';
-    host.innerHTML=(heading?'<div class="cf-brief"><button type="button" data-action="goal" aria-expanded="'+expanded+'">'+
-      '<b>'+esc(m.waiting?'Needs you':m.label)+'</b> '+esc(heading)+'</button>'+
+      (visual(f.path)?'<img alt="" hidden>':'')+'<span>'+esc(f.path)+'</span><b>Open ↗</b></button>';
+    host.innerHTML=(brief?'<div class="cf-brief"><button type="button" data-action="goal" aria-expanded="'+expanded+'">'+
+      '<span class="cf-summary"><b>'+esc(label)+'</b>'+ (heading?' '+esc(heading):'')+'</span>'+
+      (!expanded && count && (m.goal || m.waiting)?'<span class="cf-count">'+files+'</span>':'')+'</button>'+
       (m.attn?'<button type="button" class="cf-review" data-action="review">Review ›</button>':'')+'</div>':'')+
       (expanded && m.waiting && m.goal?'<div class="cf-original">'+esc(m.label)+' · '+esc(m.goal)+'</div>':'')+
-      (m.check!=null?'<div class="cf-check">'+(m.check?'✓ Check passed':'Check failed')+'</div>':'')+
-      (m.files.length?'<div class="cf-files">'+m.files.slice(0,expanded?undefined:1).map(link).join('')+
-      (!expanded && m.files.length>1?'<button type="button" data-action="more">+'+(m.files.length-1)+' more</button>':'')+
-      '</div>':'')+(expanded && (more || m.waiting)?'<button type="button" data-action="less">Show less ▴</button>':'');
+      (m.check!=null && (expanded || !brief || !m.check)?'<div class="cf-check">'+(m.check?'✓ Check passed':'Check failed')+'</div>':'')+
+      (expanded && count?'<div class="cf-files">'+m.files.map(link).join('')+'</div>':'');
     for (const [i,node] of [...host.querySelectorAll('.cf-open')].entries()) thumbnail(node.querySelector('img'),m.files[i]);
+    if (atEnd) log.scrollTop=log.scrollHeight;
     host.onclick=e=>{
       const action=e.target.closest('[data-action]')?.dataset.action;
       if (!action || Workstreams.activeId()!==w.id) return;
@@ -143,7 +155,12 @@ const ContextStrip = (() => {
         if (f) open(f);
         return;
       }
-      expanded=!expanded; signature=null;draw(w,m);
+      if (action!=='goal') return;
+      expanded=!expanded;
+      try {localStorage.setItem(foldKey,expanded?'0':'1');} catch (_) { /* Keep the choice in memory. */ }
+      host.scrollTop=0;
+      draw(w,m);
+      CrewRail.sync(); // Recheck whether the actual question is now in view.
     };
     if (focused) (Array.from(host.querySelectorAll('button')).find(n=>n.dataset.action===focused) || host.querySelector('button'))?.focus({preventScroll:true});
   }

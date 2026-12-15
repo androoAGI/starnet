@@ -29,29 +29,43 @@
 #cf-context .cf-brief, #cf-context .cf-files, #cf-context .cf-open {
   display:flex; align-items:center; gap:5px; min-width:0; max-width:100%;
 }
-#cf-context .cf-open, #cf-context [data-action=goal] {flex:1; min-width:0; padding:3px 4px; white-space:normal;}
-#cf-context:not(.cf-full) [data-action=goal] {
-  display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
-  max-height:calc(2.2em + 8px);
+#cf-context [data-action=goal] {
+  display:flex; align-items:center; flex:1; gap:9px; min-width:0; min-height:28px;
+  padding:4px 9px; white-space:normal; overflow-wrap:anywhere;
 }
-#cf-context .cf-open span {min-width:0;flex:1;}
-#cf-context:not(.cf-full) .cf-open span {white-space:nowrap; text-overflow:ellipsis; overflow:hidden;}
+#cf-context .cf-summary {flex:1; min-width:0;}
+#cf-context:not(.cf-full) .cf-summary {white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+#cf-context .cf-count {flex:none; font-size:.92em; color:var(--deck-screen,var(--cf-bright)); white-space:nowrap;}
+#cf-context [data-action=goal]::after {
+  content:''; flex:none; width:6px; height:6px; margin:0 2px;
+  border-right:1.5px solid; border-bottom:1.5px solid; transform:translateY(-2px) rotate(45deg);
+}
+#cf-context [data-action=goal][aria-expanded=true]::after {transform:translateY(2px) rotate(225deg);}
+#cf-context .cf-open {flex:none; min-width:0; padding:3px 4px; white-space:normal;}
+#cf-context .cf-open span {min-width:0;flex:1;overflow-wrap:anywhere;}
 #cf-context .cf-open img {width:68px; height:36px; object-fit:contain; border-radius:4px; background:rgba(0,0,0,.26);}
 #cf-context b, #cf-context .cf-check {color:var(--ph);font-weight:normal;}
 #cf-context .cf-brief b {text-transform:uppercase; margin-right:6px;font-size:.9em;}
-#cf-context .cf-open b, #cf-context [data-action=more] {white-space:nowrap;}
+#cf-context .cf-open b {white-space:nowrap;}
 #cf-context .cf-original, #cf-context .cf-check {padding:3px 5px;}
-#cf-context.cf-full .cf-files {flex-direction:column;align-items:stretch;}
+#cf-context .cf-files {flex-direction:column;align-items:stretch;}
 #cf-context button.cf-review, .cf-bench .cb-page button.cb-highlight {
   background:var(--cf-action);color:var(--cf-action-ink);box-shadow:var(--vx-cap-on-shadow);text-shadow:none;
 }
 #cf-context button.cf-review:hover, .cf-bench .cb-page button.cb-highlight:hover {filter:brightness(1.14);}
-#cf-context [data-action=less] {font-size:16px;color:var(--ph);}
 @media (max-height:750px) {
   #screen-game #cf-context {padding:4px 6px;font-size:17px;}
 }
 
-/* The optional Bench uses the same native terminal frame and focus rules. */
+/* The transcript loads a second, lazy copy of a delivered image. Reserve its
+   frame too, so a late decode doesn't push the last reply below the input. */
+#chat-log .deliverable-thumb {
+  box-sizing:border-box; width:min(170px,100%); height:clamp(76px,12vh,114px);
+  background:var(--vx-lcd,rgba(0,0,0,.26));
+}
+#chat-log .deliverable-thumb img {width:100%; height:100%; object-fit:scale-down;}
+
+/* Session Overview uses the same native terminal frame and focus rules. */
 #terms .term.cf-bench {
   width:min(940px,92vw); height:min(670px,83vh);
 }
