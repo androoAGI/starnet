@@ -125,8 +125,10 @@ const WorkflowPanel = (() => {
     S.lineKey = c ? c.key : null; S.lone = c ? null : propId;
     S.sel = propId; S.insertAt = null;
     if (!el) mount();
+    else setOverview(false);
+    if (opts?.fromFloor && !(S.session && WL()?.isLive(S.session))) S.view = 'edit';
     if (newLine) { S.drafts = {}; S.trgOpen = false; S.trgMsg = null; S.ltForm = null; S.ltMsg = null; S.ltReveal = null; S.hop = null; if (!S.session || S.session.lineId !== S.lineKey) S.view = 'edit'; refreshServerFacts(); refreshToday(); }
-    if (!todayTimer) todayTimer = setInterval(() => { if (el) parked(paintToday); }, 60000);
+    if (!todayTimer) todayTimer = setInterval(() => { if (el) paintToday(); }, 60000);
     probeSeam();
     // line triggers change on their own (a file lands, a webhook is called): re-read them while the INBOX is open
     if (!S.ltTimer) S.ltTimer = setInterval(() => { const sp = el && S.sel ? prop(S.sel) : null; if (sp && sp.t === 'intake') ltRefresh(); }, 5000);
@@ -143,9 +145,19 @@ const WorkflowPanel = (() => {
     el.className = 'wf-panel';
     el.setAttribute('role', 'region');
     el.setAttribute('aria-label', 'Workflow');
-    el.innerHTML = '<div class="wf-scroll" id="wf-scroll"><header class="wf-head" id="wf-head"></header><div class="wf-strip-wrap" id="wf-map"><div class="wf-strip" id="wf-strip"></div></div><div class="wf-ins" id="wf-ins"></div>'
-      + '<div class="wf-body" id="wf-body"></div></div><footer class="wf-foot" id="wf-foot"></footer>';
+    el.innerHTML = '<header class="wf-head" id="wf-head"></header>'
+      + '<div class="wf-workspace"><div class="wf-strip-wrap" id="wf-map">'
+      + '<div id="wf-overview"></div><nav id="wf-routing" aria-label="Routing controls"></nav>'
+      + '<div class="wf-strip" id="wf-strip"></div></div>'
+      + '<div class="wf-scroll" id="wf-scroll"><div class="wf-ins" id="wf-ins"></div>'
+      + '<div class="wf-body" id="wf-body"></div></div></div><footer class="wf-foot" id="wf-foot"></footer>';
     H.root().appendChild(el);
+    if (typeof ResizeObserver !== 'undefined') {
+      el._routeObserver = new ResizeObserver(() => {
+        if (el?.classList.contains('show-route')) fitRoute(flow());
+      });
+      el._routeObserver.observe(el);
+    }
     el.addEventListener('keydown', e => { if (e.key === 'Escape' && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) { e.stopPropagation(); close(); } });
     el.addEventListener('input', e => { const t = e.target; if (t && t.dataset && t.dataset.keep) { t.dataset.typed = '1'; S.drafts[t.dataset.keep] = t.value; } }, true);
     H.panelShown(true);   // the Build Library steps aside so the floor is not squeezed between two panels
@@ -164,6 +176,7 @@ const WorkflowPanel = (() => {
     const last = S.note;
     if (last && last.bad && Date.now() - last.ts < NOTE_FRESH_MS) H.flashTip(last.t, false);
     S.note = null; clearTimeout(noteTimer);
+    el._routeObserver?.disconnect();
     el.remove(); el = null;
     S.sel = null; S.lineKey = null; S.lone = null;
     H.highlight(null); H.pausedMarker(null);
@@ -175,27 +188,45 @@ const WorkflowPanel = (() => {
   function select(propId) {
     if (!el || !H) return;
     saveOpenFields();
+    setOverview(false);
     S.sel = propId; S.insertAt = null; S.view = 'edit';
     paint(true);
     toCard();
     H.highlight(propId); H.focusProp(propId);
   }
-  /* THE LINE DIAGRAM IS THE PANEL'S MAP (2026-09-30). It stays pinned at the top of the scroll while a part's editor moves
-     under it (CSS: .wf-strip-wrap.pin), so every part of the line is one click away however long its card is. Picking a
-     part — or opening the + inserter — brings the view back so the map sits at the top with the card (or the inserter)
-     right under it; a view still showing the header is left alone. Opening TEST always puts the map at the top
-     (`always`): its modes, the test job and its RUN key are what the Commander came for, and the header would push
-     them under the fold. */
-  function toCard(always) {
-    const sc = $('#wf-scroll'), head = $('#wf-head'), body = $('#wf-body');
-    if (!sc || !head) return;
-    if (body) body.style.minHeight = '';
-    if (!always && sc.scrollTop <= head.offsetHeight) return;
-    // a short card (WATCH IT is three lines) cannot scroll the header away: hold the room open under it, so the map sits at
-    // the top instead of stopping half-way up the header
-    const lack = head.offsetHeight - (sc.scrollHeight - sc.clientHeight);
-    if (always && lack > 0 && body) body.style.minHeight = (body.offsetHeight + lack) + 'px';
-    sc.scrollTop = head.offsetHeight;
+  // The line and the current form have independent scroll positions. Switching
+  // the view never rebuilds the form or discards an in-progress schedule.
+  function setOverview(on) {
+    const toggle = $('#wf-overview-key');
+    if (!toggle) return;
+    el.classList.toggle('show-route', on);
+    toggle.setAttribute('aria-expanded', String(on));
+    toggle.textContent = on ? 'Back' : 'Overview';
+    if (on) $('#wf-map').scrollTop = 0;
+    else el.classList.remove('stack-route');
+  }
+  // Measure the rendered route (including long names and parallel groups).
+  // When the diagram won't fit, use the same connected list as the editor.
+  function fitRoute(f) {
+    const map = $('#wf-map'), strip = $('#wf-strip');
+    strip.querySelector('.wf-arcs')?.remove();
+    el.classList.remove('stack-route');
+    const stack = map.clientWidth < 510 || strip.scrollWidth > map.clientWidth;
+    el.classList.toggle('stack-route', stack);
+    if (!stack) drawArcs(strip, f);
+  }
+  function toCard() {
+    setOverview(false);
+    const sc = $('#wf-scroll');
+    if (sc) sc.scrollTop = 0;
+    revealNode();
+  }
+  function revealNode() {
+    const map = $('#wf-map'), sel = map && map.querySelector('.wf-node.sel');
+    if (!sel || !map.clientHeight || el.classList.contains('show-route')) return;
+    const r = sel.getBoundingClientRect(), b = map.getBoundingClientRect();
+    const dy = r.top < b.top ? r.top - b.top - 6 : r.bottom > b.bottom ? r.bottom - b.bottom + 6 : 0;
+    if (dy) map.scrollTop += dy * map.offsetHeight / b.height;
   }
   // called by build.js after every plan recompile (and on edits) — the card follows the floor
   function refresh() {
@@ -218,18 +249,21 @@ const WorkflowPanel = (() => {
   // a draft is only what the Commander TYPED: a field painted empty (e.g. before the INBOX had a test job) must
   // never be remembered as an empty draft and later clobber the real default it now has
   function keepDrafts() { for (const n of $$('[data-keep]')) if (n.dataset.typed === '1') S.drafts[n.dataset.keep] = n.value; }
-  /* A VIEW PARKED WITH THE MAP AT THE TOP STAYS PARKED when the header above it changes height — a TODAY row arriving a
-     second after TEST opened, a hint going. Every repaint that can resize the header runs through here: without it the
-     header's growth slid its last lines back in over the map. */
-  function parked(fn) {
-    const sc = $('#wf-scroll'), hd = $('#wf-head');
-    const atMap = !!(sc && hd && sc.scrollTop > 0 && Math.abs(sc.scrollTop - hd.offsetHeight) < 2);
-    fn();
-    if (atMap && Math.abs(sc.scrollTop - hd.offsetHeight) >= 1) sc.scrollTop = hd.offsetHeight;
-  }
   function paint(force) {
     if (!el || !H) return;
-    parked(() => paintAll(force));
+    // A field saves on blur, between pressing the next button and its click.
+    // Defer external refreshes so they cannot replace that button mid-click.
+    if (!force && el.querySelector('button:active,summary:active')) {
+      if (!el._pendingPaint) {
+        const host = el;
+        host._pendingPaint = requestAnimationFrame(() => {
+          host._pendingPaint = 0;
+          if (el === host) paint(false);
+        });
+      }
+      return;
+    }
+    paintAll(force);
     if (S.revealUntil && Date.now() < S.revealUntil) scrollToStarts();
   }
   /* ⊕ MAKE IT AUTOMATIC (org P15, 2026-10-14): WORKFLOWS' door lands on this INBOX's 'Or start it automatically' — the one
@@ -272,6 +306,7 @@ const WorkflowPanel = (() => {
   }
   function paintAll(force) {
     const f = flow();
+    if (S.view === 'test') S.insertAt = null;
     paintHead(f);
     paintStrip(f);
     paintFoot(f);
@@ -286,13 +321,14 @@ const WorkflowPanel = (() => {
 
   /* A PANEL ANSWER IS SAID WHERE THE CLICK WAS (2026-10-09 P0 — "not enough clear floor" landed as a toast at the far-left
      edge of the screen, outside the panel, where nobody looking at the panel saw it): what an edit key, a + or a raise key
-     answers is a line INSIDE the panel, right under the row of the control that was clicked (under the line diagram for a +,
-     just above the footer for a footer key). It survives the repaint the edit causes and goes after a few seconds or with the
+     answers is a line INSIDE the panel, right under the row of the control that was clicked (above the footer
+     for route and footer controls). It survives the repaint the edit causes and goes after a few seconds or with the
      next answer. `anchor` is the clicked element; its key finds the same control again after a repaint. */
   const NOTE_MS = 9000, NOTE_FRESH_MS = 2000;   // (FRESH: a refusal this young when the panel closes was never read — close() says it again)
   let noteTimer = 0;
   const anchorKey = b => {
     if (!b || !b.dataset) return '';
+    if (b.dataset.smode) return 'mode:' + b.dataset.smode;
     if (b.dataset.nameFor) return 'name:' + b.dataset.nameFor;   // a NAME field answers for ITS part: never another BAY's or line's same-id field
     if (b.dataset.edit) return 'edit:' + b.dataset.edit + '|' + (b.dataset.editId || '') + '|' + (b.dataset.editArgs || '');
     if (b.dataset.plusAt != null) return 'plus:' + b.dataset.plusAt;
@@ -317,14 +353,15 @@ const WorkflowPanel = (() => {
     p.textContent = n.t;
     const map = $('#wf-map'), foot = $('#wf-foot');
     const after = (ref, cls) => { if (cls) p.classList.add(cls); ref.parentNode.insertBefore(p, ref.nextSibling); };
+    if (a && foot && (a.closest('details:not([open])') || (a.closest('#wf-scroll') && el.classList.contains('show-route')))) { p.classList.add('top'); el.insertBefore(p, foot); return; }
     if (a && foot && foot.contains(a)) { p.classList.add('top'); el.insertBefore(p, foot); return; }
-    if (a && map && map.contains(a)) { after(map, 'top'); return; }
+    if (a && map && map.contains(a)) { p.classList.add('top'); el.insertBefore(p, foot); return; }
     const row = a && a.closest('.wf-chips, .wf-row, .wf-toolong, .wf-inserter .h');
     if (row) { after(row); return; }
     const field = a && a.tagName === 'INPUT' ? a.closest('label') : null;   // (a field's answer goes under its whole label, never inside it)
     if (field) { after(field); return; }
     if (a) { after(a); return; }
-    if (map) after(map, 'top');   // (the control went with the edit: under the line diagram)
+    if (map) { p.classList.add('top'); el.insertBefore(p, foot); }
   }
   function note(t, bad, anchor) {
     if (!el) return;
@@ -417,7 +454,7 @@ const WorkflowPanel = (() => {
   function refreshToday() {
     if (typeof World === 'undefined' || !World.pollLineStats) return;
     World.pollLineStats();
-    setTimeout(() => { if (el) parked(paintToday); }, 1500);   // the answer lands in the floor's cache; repaint from it
+    setTimeout(() => { if (el) paintToday(); }, 1500);   // the answer lands in the floor's cache; repaint from it
   }
   // a job sent from this panel moves: repaint, and once it has settled re-read TODAY so RUNS / SHIPPED agree with the job card
   // now, not on the next 60 s poll (rc walk #30)
@@ -433,18 +470,27 @@ const WorkflowPanel = (() => {
     const r = f && c ? W.readiness(f, c, { hasCompute: H.hasCompute, errors: (H.plan() || {}).errors || [], labelOf: H.valLabel, isCrew,
       briefOf: pid => { const p = prop(pid); return p && (p.brief || p.hands); }, stepName: pid => { const p = prop(pid); return p && p.label; }, triggers: tr }) : null;
     const est = f ? W.costEstimate(f, testsMap()) : null;
-    const nSteps = f ? f.order.length : 1;
+    const loneStep = prop(S.lone)?.t === 'bay';
+    const nSteps = f ? f.order.length : loneStep ? 1 : 0;
     const headKey = (S.lineKey ? 'line:' + S.lineKey : 'lone:' + S.lone) + (intake ? '|' + intake.id : '');   // (a line's key can BE its first machine's id: tell a lone part from its line, and a line that gained its INBOX)
     if (!head.dataset.line || head.dataset.line !== headKey) {
       head.dataset.line = headKey;
-      head.innerHTML = '<div class="wf-head-row"><span class="wf-kick" id="wf-kick"></span><button type="button" class="bb sm wf-x" id="wf-close" aria-label="Close workflow panel">✕</button></div>'
+      head.innerHTML = '<div class="wf-head-row"><span class="wf-kick" id="wf-kick"></span><button type="button" class="bb sm" id="wf-overview-key" aria-expanded="false" aria-controls="wf-map">Overview</button><button type="button" class="bb sm wf-x" id="wf-close" aria-label="Close workflow panel">✕</button></div>'
         + '<div class="wf-name">' + (intake
           ? '<input id="wf-name" data-name-for="' + esc(intake.id) + '" class="wf-name-in" type="text" maxlength="48" aria-label="Workflow name" placeholder="' + esc(H.stampName(intake.id) || 'Name this workflow') + '" value="' + esc(intake.label || '') + '" />'
-          : '<span class="wf-name-none">' + (c ? 'Unnamed line' : 'A single BAY') + '</span>') + '</div>'
-        + '<div class="wf-ready"><span class="wf-pill" id="wf-pill"></span><button type="button" class="bb sm refit-primary" id="wf-sendnow" hidden>▶ SEND A JOB</button><span class="wf-est" id="wf-est"></span></div>'
-        + '<div class="wf-warnline wf-toolong" id="wf-toolong" role="status" hidden></div>'
+          : '<span class="wf-name-none">' + (c ? 'Unnamed line' : loneStep ? 'Standalone step' : 'Unconnected machine') + '</span>') + '</div>'
+        + '<div class="wf-ready"><button type="button" class="wf-pill" id="wf-pill"></button><button type="button" class="bb sm refit-primary" id="wf-sendnow" hidden>▶ SEND A JOB</button><span class="wf-est" id="wf-est"></span></div>'
+        + '<div class="wf-warnline wf-toolong" id="wf-toolong" role="status" hidden></div>';
+      $('#wf-overview').innerHTML = '<h3>How it runs</h3>'
         + '<p class="wf-today" id="wf-today" aria-label="This line today"></p>'
         + '<p class="wf-sentence" id="wf-sentence" aria-live="polite"></p><ul class="wf-hints" id="wf-hints"></ul>';
+      const overview = $('#wf-overview-key');
+      overview.onclick = () => {
+        setOverview(!el.classList.contains('show-route'));
+        paintStrip(flow());
+        H.sfx('click');
+      };
+      setOverview(el.classList.contains('show-route'));
       $('#wf-close').onclick = () => { H.sfx('click'); close(); };
       const nameIn = $('#wf-name');
       if (nameIn) {
@@ -467,6 +513,7 @@ const WorkflowPanel = (() => {
     else { pill.textContent = 'CONNECT IT TO A LINE'; pill.className = 'wf-pill'; pill.dataset.go = ''; }
     const toSend = () => { select(sendTo); setTimeout(() => { const t = $('#wf-send-in'); if (t) t.focus(); }, 0); };
     pill.onclick = () => { if (!pill.dataset.go) return; if (pill.dataset.go === sendTo) toSend(); else select(pill.dataset.go); };
+    pill.disabled = !pill.dataset.go;
     const sendNow = $('#wf-sendnow');
     if (sendNow) { sendNow.hidden = !sendTo || S.sel === sendTo; sendNow.onclick = toSend; }
     $('#wf-est').textContent = est && est.tested ? est.text : '';   // a real number only: "test a step to see its cost" is an instruction, and the TEST key is right below
@@ -481,12 +528,19 @@ const WorkflowPanel = (() => {
         : s.t === 'loop' ? '<span class="wf-lp">' + esc(s.s) + '</span>'
         : (i === 0 && intake) ? '<span class="wf-st" data-go="' + esc(intake.id) + '">' + esc(s.s) + '</span>' : esc(s.s)).join('');
       sent.querySelectorAll('[data-go]').forEach(n => { n.onclick = () => { if (n.dataset.go) select(n.dataset.go); }; });
-    } else sent.textContent = 'This BAY isn’t on any line, so it only works when you message its agent directly. MAKE IT A LINE gives it a line of its own; JOIN A LINE belts it onto a line already on the floor.';
+    } else sent.textContent = !loneStep ? 'Connect this machine to a conveyor to use it.' : 'This step isn’t on any line, so it only works when you message its agent directly. MAKE IT A LINE gives it a line of its own; JOIN A LINE belts it onto a line already on the floor.';
     const hints = $('#wf-hints');
     // the sentence above already says what starts the line, or that nothing does: that one is never said twice
     // (TOO LONG has its own row under the pill, with its key — never a second chip saying the same)
+    // Keep the station's canonical readiness pill. Give each local hint
+    // the same name as the step or linked workstation it opens.
+    const hintText = h => {
+      const p = h.propId && prop(h.propId);
+      if (p?.t !== 'bay') return h.what;
+      return h.what.replace(/^BAY (?=[0-9])/, p.deskId && H.station().deskMate?.(p) ? 'WORKSTATION ' : 'STEP ');
+    };
     const tips = r ? r.blocking.slice(1).filter(h => h.code !== 'LINE_TOO_LONG').concat(r.hints.filter(h => !/^nothing starts it/.test(h.what))).slice(0, 4) : [];
-    hints.innerHTML = tips.map(h => '<li><button type="button" class="wf-hint" data-go="' + esc(h.propId || '') + '">' + esc(h.what) + '</button></li>').join('');
+    hints.innerHTML = tips.map(h => '<li><button type="button" class="wf-hint" data-go="' + esc(h.propId || '') + '">' + esc(hintText(h)) + '</button></li>').join('');
     hints.hidden = !tips.length;
     hints.querySelectorAll('[data-go]').forEach(n => { n.onclick = () => { if (n.dataset.go) select(n.dataset.go); }; });
   }
@@ -516,7 +570,7 @@ const WorkflowPanel = (() => {
         meta: f.outbox.reached ? (sendsTo ? 'sends to ' + sendsTo.name + (sendsTo.off ? ' · OFF' : '') : 'the result') : f.outbox.reachedOnceCrewed ? 'needs crew' : 'not connected',
         warn: (!f.outbox.reached && !f.outbox.reachedOnceCrewed) || !!(sendsTo && sendsTo.off),
         tip: 'OUTBOX\n' + (f.outbox.reached ? (sendsTo ? (sendsTo.off ? 'the line ends here — its SEND TO ' + sendsTo.name + ' is off: nothing is sent on' : 'the line ends here — every job that finishes cleanly is sent on to ' + sendsTo.name) : 'the line ends here') : f.outbox.propId ? (f.outbox.reachedOnceCrewed ? 'connected · waiting on agents' : 'not connected yet') : 'no OUTBOX') });
-    } else if (S.lone) {
+    } else if (S.lone && prop(S.lone)?.t === 'bay') {
       nodes.push({ kind: 'col', col: { docks: [{ propId: S.lone, agentId: (prop(S.lone) || {}).agentId || null, role: (prop(S.lone) || {}).role || null, routed: false }], mode: 'single' }, ok: false });
     }
     let html = '';
@@ -540,12 +594,29 @@ const WorkflowPanel = (() => {
       html += nodeHTML(n, f);
     });
     strip.innerHTML = html;
+    // The compiler groups parallel steps. Junctions such as the splitter
+    // are real configurable machines, even when they are not a step or gate.
+    const listed = new Set(Array.from(strip.querySelectorAll('[data-node]'), b => b.dataset.node));
+    const routing = $('#wf-routing'), line = comp();
+    const extra = (line?.props || [S.sel]).map(prop).filter(p => p && !listed.has(p.id)
+      && ['splitter','filter','merger','joiner','loop','intake','outbox'].includes(p.t));
+    routing.hidden = !extra.length;
+    routing.innerHTML = extra.length ? '<span class="wf-rail-title">Routing</span>' + extra.map(p => {
+      const same = extra.filter(x => x.t === p.t);
+      const label = p.t.toUpperCase() + (same.length > 1 ? ' ' + (same.indexOf(p) + 1) : '');
+      const action = { splitter: 'Split work', filter: 'Route jobs', merger: 'Merge lanes', joiner: 'Combine', loop: 'Review', intake: 'Start', outbox: 'Deliver' }[p.t];
+      return tileHTML({ cls: 'junction', sel: p.id === S.sel, attrs: ' data-node="' + esc(p.id) + '"',
+        mach: p.t, name: label, meta: p.label || action, label, tip: label + ' · ' + action });
+    }).join('') : '';
+    for (const b of routing.querySelectorAll('[data-node]')) b.onclick = () => { H.sfx('click'); select(b.dataset.node); };
+    for (const b of $('#wf-map').querySelectorAll('.wf-node[data-node]')) b.setAttribute('aria-pressed', String(b.dataset.node === S.sel));
+    el.classList.toggle('testing', S.view === 'test');
     const ins = $('#wf-ins'), open = S.insertAt != null && strip.querySelector('[data-plus="' + S.insertAt + '"]');
     ins.innerHTML = open ? inserterHTML(open.dataset.from, open.dataset.to, f) : '';
     ins.hidden = !open;
     if (open) open.classList.add('on');
     strip.querySelectorAll('[data-node]').forEach(b => { b.onclick = () => { if (b.dataset.node) { H.sfx('click'); select(b.dataset.node); } }; });
-    strip.querySelectorAll('.wf-plus').forEach(b => { b.onclick = e => { e.stopPropagation(); if (b.dataset.plusOff) { refuse(b.dataset.plusOff, b); return; } S.insertAt = S.insertAt === +b.dataset.plus ? null : +b.dataset.plus; paintStrip(flow()); if (S.insertAt != null) toCard(); }; });
+    strip.querySelectorAll('.wf-plus').forEach(b => { b.onclick = e => { e.stopPropagation(); if (b.dataset.plusOff) { refuse(b.dataset.plusOff, b); return; } S.insertAt = S.insertAt === +b.dataset.plus ? null : +b.dataset.plus; setOverview(false); paintStrip(flow()); if (S.insertAt != null) toCard(); }; });
     // a role chip: the step goes in; with no room where the line stands it ARMS like an edit key (a second click tidies round it)
     ins.querySelectorAll('[data-ins-role]').forEach(b => { b.onclick = e => {
       e.stopPropagation();
@@ -562,9 +633,8 @@ const WorkflowPanel = (() => {
        the floor's own conveyor art drawn here was rejected outright: never put the real belt in the diagram.) */
     strip.classList.toggle('live', !!(f && f.trigger.propId && f.outbox.reached));
     strip.parentNode.classList.toggle('pin', !nodes.some(n => n.kind === 'col' && n.col.docks.length > 1));   // (a one-row diagram stays pinned as the panel's map; stacked branches would hold too much of it)
-    drawArcs(strip, f);
-    const selN = strip.querySelector('.wf-node.sel');
-    if (selN) { const wrap = strip.parentNode, l = selN.offsetLeft, r = l + selN.offsetWidth; if (l < wrap.scrollLeft || r > wrap.scrollLeft + wrap.clientWidth) wrap.scrollLeft = Math.max(0, l - (wrap.clientWidth - selN.offsetWidth) / 2); }
+    if (el.classList.contains('show-route')) fitRoute(f);
+    else revealNode();
     placeNote();
   }
   /* THE LINE'S MACHINES AS TILES (2026-09-30 — Andrew on this diagram: "make this look way better"). Each part is a glass tile in
@@ -573,7 +643,7 @@ const WorkflowPanel = (() => {
      where the result goes. The lamp keeps the part's state and a BAY's number sits in its corner. Everything the old card spelled
      out in sentences ("no trigger yet", "no instructions yet", "connected · waiting on agents") is the tile's hover tip, name
      first. No art (an older host, a part not placed yet) → the name alone. */
-  const mthumb = t => { const u = (t && H.machineStill) ? H.machineStill(t) : ''; return u ? '<img class="wf-mthumb" src="' + u + '" alt="" aria-hidden="true" draggable="false">' : ''; };
+  const mthumb = t => { const u = (t === 'desk' || t === 'desk2') && H.workstationStill ? H.workstationStill(t) : (t && H.machineStill) ? H.machineStill(t) : ''; return u ? '<img class="wf-mthumb" src="' + u + '" alt="" aria-hidden="true" draggable="false">' : ''; };
   function tileHTML(o) {
     return '<button type="button" class="wf-node ' + o.cls + (o.sel ? ' sel' : '') + '"' + o.attrs + ' data-tip="' + esc(o.tip) + '" aria-label="' + esc(o.label) + '">'
       + (o.badge ? '<span class="wf-nbadge' + (o.badgeOk ? ' ok' : '') + '">' + esc(o.badge) + '</span>' : '')
@@ -622,13 +692,15 @@ const WorkflowPanel = (() => {
     const inner = col.docks.map(d => {
       const p = prop(d.propId) || {}, t = testOf(d.propId), i = f ? f.order.indexOf(d.propId) + 1 : 1;
       const ok = !!(d.agentId && H.hasCompute(d.agentId, d.propId)), who = d.agentId ? nameOf(d.agentId) : null, role = (prop(d.propId) || {}).label || d.role || 'STEP';
+      const desk = p.deskId && H.station().deskMate?.(p);
       const brief = p.brief ? String(p.brief) : '';
-      const tip = 'BAY ' + i + ' · ' + role + '\n' + (who ? who + ' works this step' : 'no agent yet')
+      const unit = desk ? 'WORKSTATION ' : 'STEP ';
+      const tip = unit + i + ' · ' + role + '\n' + (who ? who + ' works this step' : 'no agent yet')
         + (who && !ok ? '\nneeds a workstation' : '') + (d.agentId && !d.routed ? '\nnot routed yet' : '')
         + '\n' + (brief ? '“' + brief.slice(0, 140) + (brief.length > 140 ? '…' : '') + '”' : 'no instructions yet') + (t ? '\n✓ tested' : '');
       return tileHTML({ cls: 'dock', sel: isSel(d.propId), attrs: ' data-node="' + esc(d.propId) + '"', badge: String(i) + (t ? ' ✓' : ''), badgeOk: !!t,
-        mach: 'bay', agent: d.agentId ? thumb(d.agentId, 26, 32, 'wf-nthumb') : '', lamp: ok, name: role, meta: who || 'needs an agent', warn: !who,
-        tip, label: 'BAY ' + i + ', ' + role + ', ' + (who || 'no agent yet') });
+        mach: desk ? desk.t : 'bay', agent: d.agentId ? thumb(d.agentId, 26, 32, 'wf-nthumb') : '', lamp: ok, name: desk ? 'WORKSTATION' : role, meta: who || 'needs an agent', warn: !who,
+        tip, label: unit + i + ', ' + role + ', ' + (who || 'no agent yet') });
     }).join('');
     if (col.docks.length === 1) return inner;
     return '<div class="wf-colgroup ' + col.mode + '"><span class="wf-colmode">' + (col.detached ? 'NOT CONNECTED' : col.mode === 'all' ? 'ALL RUN' : col.mode === 'turns' ? 'TAKE TURNS' : 'ONE BY CONTENT') + '</span>' + inner + '</div>';
@@ -708,7 +780,7 @@ const WorkflowPanel = (() => {
       H.sfx('chime'); note((okMsg || EDIT_DONE[op] || 'line changed') + (res.tidied ? ' · the whole line laid out afresh round it' : res.relaid ? ' · the belts round it re-routed' : '') + ' · UNDO takes it back', false, anchor);
       const focus = res.focus && prop(res.focus) ? res.focus : (prop(S.sel) ? S.sel : null);
       if (focus) { S.sel = focus; H.highlight(focus); }
-      refresh(); paint(true);
+      refresh(); paint(true); toCard();
       if (focus) H.focusProp(focus, true);
     } else if (res && res.canTidy && op !== 'tidy' && !(how && how.tidy)) {
       const key = armKey(op, id, args);
@@ -786,9 +858,13 @@ const WorkflowPanel = (() => {
   function paintBody(f) {
     const body = $('#wf-body'); if (!body) return;
     const cardKey = S.view + '|' + (S.sel || '');
+    const agentSearch = body.dataset.card === cardKey && $('#wf-agent-find')?.value;
     const wasOpen = body.dataset.card === cardKey ? new Map(detailsKeys(body).map(([k, d]) => [k, d.open])) : null;
     body.dataset.card = cardKey;
+    el._saveBay = el._saveGate = el._saveLimits = null;
     paintBodyInner(body, f);
+    const find = $('#wf-agent-find');
+    if (find && agentSearch) { find.value = agentSearch; find.oninput(); }
     if (wasOpen) for (const [k, d] of detailsKeys(body)) if (wasOpen.has(k) && d.open !== wasOpen.get(k)) d.open = wasOpen.get(k);
   }
   function paintBodyInner(body, f) {
@@ -852,6 +928,7 @@ const WorkflowPanel = (() => {
   LIVE.compute = () => computeHTML(prop(S.sel));
   function computeHTML(p) {
     if (!p || !p.agentId) return '';
+    if (p.deskId && H.station().deskMate?.(p) && H.hasCompute(p.agentId, p.id)) return '';
     if (H.hasCompute(p.agentId, p.id)) return '<span class="wf-ok">✓ ' + esc(nameOf(p.agentId)) + ' has a workstation for this step.</span>';
     return '<span class="wf-warnline">' + esc(nameOf(p.agentId)) + ' needs a desk in this room before this step can run.</span>'   // (org D9) one word, desk, for the line and its ⊕ key
       + '<button type="button" class="bb sm refit-primary" id="wf-pc">⊕ GIVE ' + esc(String(nameOf(p.agentId)).toUpperCase()) + ' A DESK</button>';
@@ -888,7 +965,7 @@ const WorkflowPanel = (() => {
     const W = WL(), ri = p.role ? H.roleInfo(p.role) : null, agents = H.agents();
     const cur = p.agentId || '', canSummon = !!(ri && H.canSummon());
     const rows = agents.map(a => {
-      const st = a.id === cur ? { busy: false, txt: 'works this bay' } : agentStatus(a.id, p.id);
+      const st = a.id === cur ? { busy: false, txt: 'Assigned to this step' } : agentStatus(a.id, p.id);
       return '<button type="button" class="wf-agent' + (a.id === cur ? ' on' : '') + (st.also ? ' also' : '') + '" data-aid="' + esc(a.id) + '" aria-pressed="' + (a.id === cur) + '">'
         + thumb(a.id, 42, 52, 'av')
         + '<span class="nm">' + esc(String(a.name || a.id).toUpperCase()) + '</span><span class="st' + (st.txt === 'free' ? ' free' : '') + '">' + esc(st.txt) + '</span></button>';
@@ -898,32 +975,35 @@ const WorkflowPanel = (() => {
     const st = W.starters(p.role);
     const cr = contractRows(f, p);
     const tr = tryInfo(f, p);
-    body.innerHTML = '<section class="wf-sec"><h3><span class="n">BAY ' + (f ? f.order.indexOf(p.id) + 1 : 1) + '</span>Who works here?</h3>'
+    const paired = p.deskId && H.station().deskMate?.(p);
+    body.innerHTML = '<section class="wf-sec"><h3><span class="n">STEP ' + (f ? f.order.indexOf(p.id) + 1 : 1) + '</span>' + (paired ? 'Linked workstation' : 'Choose an agent') + '</h3>'
+      + (paired ? '<p class="wf-help">This step uses ' + esc(nameOf(p.agentId)) + '’s desk. Changing the agent unlinks the desk.</p>' : '')
       + (ri ? '<p class="wf-help">Suggested role: <b>' + esc(p.role) + '</b> — ' + esc(ri.desc) + '.</p>' : '')
       + (agents.length > 8 ? '<input id="wf-agent-find" class="refit-input wf-find" type="search" placeholder="Find an agent" aria-label="Find an agent" />' : '')
       + '<div class="wf-agents" id="wf-agents">' + (agents.length || canSummon ? rows : '<p class="wf-help">No agents yet — recruit one from CREW.</p>') + '</div>'
       + '<details class="wf-more"><summary>Assign by agent ID</summary><div class="wf-row"><input id="wf-aid" class="refit-input" type="text" maxlength="40" placeholder="agent id" value="' + esc(cur) + '" />'
       + '<button type="button" class="bb sm" id="wf-aid-ok">▸ ASSIGN</button><button type="button" class="bb sm" id="wf-aid-clear">UNASSIGN</button></div><div class="refit-error" id="wf-aid-err">unknown agent — pick one above, or check the id</div></details>'
       + '<div class="wf-compute" data-live="compute">' + computeHTML(p) + '</div></section>'
-      + '<section class="wf-sec"><h3>What is their job?</h3>'
+      + '<section class="wf-sec"><h3>Instructions</h3>'
       + '<label class="refit-field" for="wf-bay-name">NAME <input id="wf-bay-name" data-name-for="' + esc(p.id) + '" class="refit-input" type="text" maxlength="48" aria-label="Step name" value="' + esc(p.label || '') + '" placeholder="Name this step" /></label>'
+      + '<details class="wf-more wf-starters"><summary>Role &amp; templates' + (p.role ? ' · ' + esc(p.role) : '') + '</summary>'
       // the step's ROLE is its name on the line (and which starters it offers) — click the pressed one again to clear it. A role
       // the inserter does not offer (SPLIT THE JOB's PLANNER, an older blueprint's CREW / FIXER) is shown pressed too, never roleless
       + (H.station().setPropRole ? '<div class="wf-chips wf-roles" aria-label="This step’s role">' + (p.role && STEP_ROLES.indexOf(p.role) < 0 ? STEP_ROLES.concat([p.role]) : STEP_ROLES).map(r => '<button type="button" class="wf-chip" data-role="' + esc(r) + '" aria-pressed="' + (p.role === r) + '">' + esc(r) + '</button>').join('') + '</div>' : '')
       + '<div class="wf-chips" aria-label="Starters">' + st.map((x, i) => '<button type="button" class="wf-chip" data-st="' + i + '">' + esc(x.label) + '</button>').join('') + '</div>'
-      + '<div class="wf-contract">'
+      + '</details><div class="wf-contract">'
       + '<div class="row"><span class="lab">GETS</span><span class="val ro" data-live="gets">→ <b>' + esc(cr.gets) + '</b></span></div>'
       + '<div class="row"><label class="lab" for="wf-does">DOES</label><span class="val"><textarea id="wf-does" data-keep="does:' + esc(p.id) + '" maxlength="2000" rows="4" placeholder="' + esc(ph) + '">' + esc(p.brief || '') + '</textarea></span></div>'
-      + '<div class="row"><label class="lab" for="wf-hands">HANDS OFF</label><span class="val"><input id="wf-hands" data-keep="hands:' + esc(p.id) + '" type="text" maxlength="160" placeholder="optional — e.g. a 200-word draft" value="' + esc(p.hands || '') + '" /></span></div>'
+      + '<div class="row"><label class="lab" for="wf-hands">OUTPUT</label><span class="val"><input id="wf-hands" data-keep="hands:' + esc(p.id) + '" type="text" maxlength="160" placeholder="optional — e.g. a 200-word draft" value="' + esc(p.hands || '') + '" /></span></div>'
       + '<div class="row"><span class="lab">TO</span><span class="val ro" data-live="to">→ <b>' + esc(cr.to) + '</b></span></div></div>'
       + '<p class="wf-help wf-adds">' + addsOnTopHTML(p) + '</p>'
-      + '<p class="wf-help dim">HANDS OFF is added as <i>' + esc((typeof Pipeline !== 'undefined' && Pipeline.HANDS_LEAD) || "When you're done, hand off: ") + '…</i></p>'
+      + '<details class="wf-more"><summary>How handoffs work</summary><p class="wf-help dim">The output instruction is added as <i>' + esc((typeof Pipeline !== 'undefined' && Pipeline.HANDS_LEAD) || "When you're done, hand off: ") + '…</i></p>'
       + (f && f.order.length > 1 ? '<p class="wf-help dim">A direct COMMS message to this agent runs only this step. The whole line runs from its INBOX: send it a job there, or let a schedule or channel start it.</p>' : '')
-      + '</section>' + shapeHTML(p) + tr.html;
+      + '</details></section>' + shapeHTML(p) + tr.html;
     wireEdits(body);
     const bayName = $('#wf-bay-name');
     let savedName = p.label || '';
-    const saveName = () => { const v = bayName.value.trim(); if (v === savedName) return; const r = H.station().setPropLabel(p.id, v); if (r && r.ok) { savedName = r.label || ''; paint(true); said(v ? 'step named — ' + (r.label || v) : 'step name cleared', false, $('#wf-bay-name') || bayName); } else { bayName.value = savedName; said((r && r.msg) || 'name not saved', true, bayName); } };
+    const saveName = () => { const v = bayName.value.trim(); if (v === savedName) return; const r = H.station().setPropLabel(p.id, v); if (r && r.ok) { savedName = r.label || ''; paint(false); said(v ? 'step named — ' + (r.label || v) : 'step name cleared', false, $('#wf-bay-name') || bayName); } else { bayName.value = savedName; said((r && r.msg) || 'name not saved', true, bayName); } };
     bayName.addEventListener('blur', saveName);
     bayName.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); saveName(); } if (e.key === 'Escape') { e.stopPropagation(); bayName.value = savedName; bayName.blur(); } });
     const join = $('#wf-join');
@@ -939,7 +1019,7 @@ const WorkflowPanel = (() => {
     // agent picks — ONE CLICK is the assignment
     $$('.wf-agent[data-aid]').forEach(b => b.onclick = () => {
       const res = H.station().assignPropAgent(p.id, b.dataset.aid);
-      if (res && res.ok) { H.sfx('click'); H.flashTip('bay → ' + nameOf(b.dataset.aid), true); paint(true); } else H.sfx('bad');
+      if (res && res.ok) { H.sfx('click'); H.flashTip('step → ' + nameOf(b.dataset.aid), true); paint(true); } else H.sfx('bad');
     });
     const find = $('#wf-agent-find');
     if (find) find.oninput = () => { const q = find.value.trim().toLowerCase(); $$('.wf-agent[data-aid]').forEach(b => { b.hidden = !b.textContent.toLowerCase().includes(q); }); };
@@ -947,7 +1027,7 @@ const WorkflowPanel = (() => {
     if (rec) rec.onclick = () => {
       rec.disabled = true;
       const a = H.summonForRole(p.role, ri), res = a && H.station().assignPropAgent(p.id, a.id);
-      if (res && res.ok) { H.sfx('chime'); H.flashTip(a.name + ' recruited → works this bay', true); paint(true); }
+      if (res && res.ok) { H.sfx('chime'); H.flashTip(a.name + ' recruited and assigned to this step', true); paint(true); }
       else { rec.disabled = false; refuse(a ? 'recruited, but the bay refused the assignment' : 'recruit failed — pick an agent above', rec); }
     };
     const aid = $('#wf-aid'), aerr = $('#wf-aid-err');
@@ -1704,8 +1784,19 @@ const WorkflowPanel = (() => {
     if (p.t === 'outbox') return paintOutbox(body, f, p);
     const info = H.junctionInfo ? H.junctionInfo(p.id) : null, cfg = (info && info.cfg) || null, lanes = (info && info.lanes) || [];
     const dia = H.machineDiagram ? H.machineDiagram(p.t) : '';
-    const branches = n => lanes.length
-      ? '<ul class="wf-branches">' + lanes.map(l => '<li>' + esc(laneName(f, l, true)) + '</li>').join('') + '</ul>'
+    // Floor directions can put the second numbered step first. Order only
+    // the links and removal controls here, leaving the actual belt order alone.
+    const rank = l => l.dock && f?.order?.includes(l.dock) ? f.order.indexOf(l.dock) : Infinity;
+    const byStep = lanes.slice().sort((a, b) => rank(a) - rank(b));
+    const branches = n => byStep.length
+      ? '<ul class="wf-branches">' + byStep.map(l => {
+        const d = l.dock && f?.docks?.[l.dock];
+        if (!d || rank(l) === Infinity) return '<li>' + esc(laneName(f, l, true)) + '</li>';
+        const named = (prop(l.dock) || {}).label || d.role;
+        const target = named ? laneName(f, l, false) : d.agentId ? nameOf(d.agentId) : 'Choose an agent';
+        return '<li><button type="button" class="wf-branch" data-branch="' + esc(l.dock) + '">'
+          + '<span>Step ' + (rank(l) + 1) + '</span>' + esc(target) + '<span aria-hidden="true">›</span></button></li>';
+      }).join('') + '</ul>'
       : '<p class="wf-warnline">' + n + '</p>';
     if (p.t === 'splitter') {
       /* THE MODE IS A CHOICE (2026-09-28): COPY TO EACH / TAKE TURNS, right here. The floor's rule stands — a JOINER where
@@ -1724,7 +1815,7 @@ const WorkflowPanel = (() => {
           + (off ? ' aria-disabled="true" data-tip="' + esc((step && step.msg) || 'not available on this floor yet') + '"' : '') + '><b>' + LABEL[m] + '</b><small>' + esc(sub) + '</small></button>';
       };
       const whyOff = ['copy', 'divide', 'turns'].filter(isOff).map(m => '<li><b>' + LABEL[m] + '</b> — ' + esc((stepOf(m) && stepOf(m).msg) || 'not available on this floor yet') + '</li>').join('');
-      const leadNote = mode !== 'divide' && sm && sm.toDivide && sm.toDivide.ok && sm.toDivide.addLead ? '<p class="wf-help dim">SPLIT THE JOB adds a PLANNER step before the splitter — it writes the job as one part per branch.</p>' : '';
+      const leadNote = mode !== 'divide' && sm && sm.toDivide && sm.toDivide.ok && sm.toDivide.addLead ? '<p class="wf-help dim">SPLIT THE JOB adds a PLANNER step to divide the work.</p>' : '';
       const MODE_TEXT = {
         copy: 'Each job is copied to <b>every</b> branch. The JOINER after the branches waits for all of them, then sends one combined result on. Branches that are one step each work at the same time.',
         divide: 'The step before the splitter writes the job as numbered parts, one per branch. Each branch is handed <b>only its own part</b>, they work at the same time, and the JOINER puts the parts back together. A branch that fails is named in the result; the others still finish.',
@@ -1732,27 +1823,28 @@ const WorkflowPanel = (() => {
       };
       body.innerHTML = '<section class="wf-sec"><h3><span class="n">SPLITTER</span>' + (mode === 'divide' ? 'The job is split into parts' : copies ? 'Every branch gets a copy' : 'Branches take turns') + '</h3>'
         + '<div class="wf-modepicks wf-modepicks-3" role="group" aria-label="What this splitter does with each job">'
-        + pick('copy', 'every branch works the same job; a JOINER combines the results')
-        + pick('divide', 'the job is cut into parts; each branch does one; a JOINER puts them together')
-        + pick('turns', 'each job goes down one branch; a MERGER sends each result on')
+        + pick('copy', 'Everyone gets the full job. Combine their results.')
+        + pick('divide', 'Give each branch one part. Combine the parts.')
+        + pick('turns', 'Send each new job to the next branch in turn.')
         + '</div>'
         + (whyOff ? '<ul class="wf-why" aria-label="Why a choice is not available yet">' + whyOff + '</ul>' : '') + leadNote
-        + '<div class="wf-mode">' + dia + '<p>' + MODE_TEXT[mode] + '</p></div>'
         + '<h4 class="wf-sub">Branches</h4>' + branches('No branches yet. Run two belts OUT of the splitter: drag from the SPLITTER onto the next machine, then again for the second branch.')
+        + '<details class="wf-more"><summary>How this mode works</summary><div class="wf-mode">' + dia + '<p>' + MODE_TEXT[mode] + '</p></div>'
         // (COPY TO EACH and SPLIT THE JOB both meet at a JOINER: only TAKE TURNS swaps it for a MERGER)
-        + '<p class="wf-help" id="split-note">Switching to or from TAKE TURNS swaps the JOINER or MERGER where the branches meet; COPY TO EACH and SPLIT THE JOB share the JOINER. Same belts, one UNDO.</p></section>'
+        + '<p class="wf-help" id="split-note">Switching to or from TAKE TURNS swaps the JOINER or MERGER where the branches meet; COPY TO EACH and SPLIT THE JOB share the JOINER. Same belts, one UNDO.</p></details></section>'
         + (H.lineEdit ? '<section class="wf-sec wf-shape"><h3>Shape the line</h3><div class="wf-chips">'
           + editBtn('addArm', p.id, { split: p.id }, '⑂ ADD A BRANCH', mode === 'divide' ? 'one more step takes one more part of the job — the step before the splitter writes one part per branch, and the JOINER waits for it too'
             : copies ? 'one more step gets a copy of every job — the JOINER waits for it too' : 'one more step takes its turn with the others')
-          + lanes.filter(l => l.dock).map(l => editBtn('removeArm', p.id, { split: p.id, head: l.dock }, '✕ ' + branchLabel(f, l.dock), 'take this branch out, every step on it; a split left with one branch folds away')).join('')
+          + byStep.filter(l => l.dock).map(l => editBtn('removeArm', p.id, { split: p.id, head: l.dock }, '✕ ' + branchLabel(f, l.dock), 'take this branch out, every step on it; a split left with one branch folds away')).join('')
           + '</div><p class="wf-help dim">A branch comes out whole — the steps on it and their belts. One UNDO takes it back.</p></section>' : '');
       wireEdits(body);
+      body.querySelectorAll('[data-branch]').forEach(b => { b.onclick = () => { H.sfx('click'); select(b.dataset.branch); }; });
       body.querySelectorAll('[data-smode]').forEach(b => { b.onclick = () => {
-        const note = $('#split-note');
+        const report = msg => refuse(msg, b);
         if (b.getAttribute('aria-pressed') === 'true') return;
-        if (b.classList.contains('off')) { H.sfx('bad'); if (note) note.textContent = '✕ ' + (b.getAttribute('data-tip') || 'not available on this floor yet'); return; }
+        if (b.classList.contains('off')) { report(b.getAttribute('data-tip') || 'not available on this floor yet'); return; }
         const r = H.setSplitMode ? H.setSplitMode(p.id, b.dataset.smode) : null;
-        if (!r || !r.ok) { H.sfx('bad'); if (note) note.textContent = '✕ ' + ((r && r.msg) || 'could not switch'); return; }
+        if (!r || !r.ok) { report((r && r.msg) || 'could not switch'); return; }
         H.sfx('click'); paint(true);
       }; });
       return;

@@ -14,7 +14,7 @@
      6. MANY AT ONCE: a drag across empty floor in SELECT draws a box and selects everything it touches (Shift adds), Shift+click
         adds / drops one, Ctrl+A takes the floor; the group moves (drag any member, the arrows), duplicates (Ctrl+D) or goes (Delete)
         as ONE edit — one UNDO, all-or-nothing; a plain click on empty floor lets go, and with nothing selected opens the room;
-     7. THE TABS SHOW THEIR THINGS: Rooms opens on its room types and Surfaces on its finishes (a pick arms the tool with it), Edit
+     7. THE TABS SHOW THEIR THINGS: Rooms opens with drawing armed and Surfaces with its finishes, Edit
         on the editor's keys as key caps under the object finder — never a title, a sentence and an empty glass;
      8. DRAG TO LAY A ROW: with furniture armed a drag lays copies from press to release, one every footprint, as ONE undo
         (taken spots skipped, shown red first); machines and capability gear still place one at a time; a jitter is a click;
@@ -270,13 +270,19 @@ A.ok(/if \(tool === 'select' && buildGroup === 'edit'\) \{/.test(pal) && !/Choos
 A.ok(/\['Drag a box', 'select several'\]/.test(pal) && /\['Ctrl \+ D', 'duplicate'\]/.test(pal) && /\['Del', 'delete'\]/.test(pal) && /<kbd>' \+ esc\(k\) \+ '<\/kbd>/.test(pal),
   'Edit shows the editor\'s keys as key caps (the gestures no button shows, too)');
 A.ok(/note\.insertBefore\(finder, note\.querySelector\('\.refit-keyrows'\)\);/.test(pal), '…under the object finder, which acts');
-A.ok(/\} else if \(tool === 'room' \|\| \(tool === 'select' && buildGroup === 'rooms'\)\) \{/.test(pal) && /const active = tool === 'room' && k === kind;/.test(pal)
-  && /kind = k; if \(tool !== 'room'\) selectTool\('room', \{ silent: true \}\);/.test(pal),
-  'Rooms opens on its room types (none lit until one is picked); picking one arms ROOM with it');
+const roomPanel = rd('frontend/app/roompresets.js');
+A.ok(build.includes("selectTool(id === 'rooms' ? 'room' : 'select');") && pal.includes('RoomPresets.mountDrawing(pal, {')
+  && !pal.includes('refit-kindgrid') && !roomPanel.includes('matSwatchCanvas'),
+  'Rooms arms drawing immediately with no material picker');
+A.ok(roomPanel.includes("document.createElement('details')") && roomPanel.includes('mountInPalette(options, ctx)')
+  && roomPanel.includes('for (const k of station.KIND_ORDER)') && roomPanel.includes('station.MIN_ROOM'),
+  'all room types and quick additions remain optional, with minimum size taken from the station');
+A.ok(fn('commitDraw').includes("if (tool === 'room' && !stampRoom)") && fn('ghostInfo').includes("tool === 'room' && stampRoom")
+  && pal.includes("selectTool('room', { stamp: true })"), 'a freehand click cannot stamp a room accidentally. Fixed-size preview and placement are opt-in');
 A.ok(/\} else if \(tool === 'paint' \|\| \(tool === 'select' && buildGroup === 'surfaces'\)\) \{\n      if \(tool === 'select'\) pal\.addEventListener\('click', armPaintFromBrowse, true\);/.test(pal)
   && /closest\('\.refit-mattile, \.refit-hue'\)\) selectTool\('paint', \{ silent: true \}\);/.test(fn('armPaintFromBrowse')),
   'Surfaces opens on its finishes; the first material or colour picked arms SURFACE with it');
-A.ok(/buildGroup === 'rooms'\) verb = 'Pick a room type, then drag on the grid · click a room to move, resize or furnish it'/.test(build) && /\['Click a room', 'move · resize · furnish'\]/.test(build) && /buildGroup === 'surfaces'\) verb = 'Pick a finish, then click a room to lay it/.test(build),
+A.ok(/buildGroup === 'rooms'\) verb = 'Select a room to move, resize or furnish it'/.test(build) && /\['Click a room', 'move · resize · furnish'\]/.test(build) && /buildGroup === 'surfaces'\) verb = 'Pick a finish, then click a room to lay it/.test(build),
   'the status line says what the open tab is for');
 
 /* ---------- 8. drag to lay a row ---------- */
