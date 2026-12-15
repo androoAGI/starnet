@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "3bafbe269911b1dfac92b72928c74455ddf0c927",
+    "sourceCommit": "cad5bf4775bab93051f6256274106148e64b08d1",
     "pathSetSha256": "ce3b4ecb1cd8e93b9087e2755485b649bf4b040aad67f28a0babd84d376ad647",
     "files": [
       {
@@ -773,8 +773,8 @@
       },
       {
         "path": "frontend/app/meridian-plate.js",
-        "bytes": 58038,
-        "sha256": "ffac28389954fc9e31cb21e64a1bd0692d96ce672d7a1c44a2ec30fc76768174"
+        "bytes": 58050,
+        "sha256": "16a5fe3cdb1632300c753816f2c7138103405e914857e310cb66c92cfc72c79b"
       },
       {
         "path": "frontend/app/mint.js",
@@ -1243,8 +1243,8 @@
       },
       {
         "path": "frontend/app/roomfinish.js",
-        "bytes": 11017,
-        "sha256": "6bd51bbceb591217da2cf4fa0afac995b452627dbeb68ea9493f80b68b1ec6ad"
+        "bytes": 14219,
+        "sha256": "562c292c1874bd2c94eb02e19932db67ac71876cbb730752185731a554557e22"
       },
       {
         "path": "frontend/app/roompresets.js",
@@ -1378,8 +1378,8 @@
       },
       {
         "path": "frontend/app/stationbake.js",
-        "bytes": 207675,
-        "sha256": "85fab354256445c25d7ad325af19c3a8e415f0ef0ce66fb8356c6c3e0a254cc7"
+        "bytes": 205602,
+        "sha256": "dc64d2c6f6a56ffb08c0bca24d1687da3cb740cabd551b977876be3c274feb47"
       },
       {
         "path": "frontend/app/stationbuilder.js",
@@ -1783,13 +1783,13 @@
       },
       {
         "path": "frontend/app/worldlight.js",
-        "bytes": 58762,
-        "sha256": "8021c7c210953306055b3c7a6d175f37dff9b68b65e26a737de8954c8a8c2bf2"
+        "bytes": 58781,
+        "sha256": "508cb95a5ec84b9f0c92185e666a08197e7cda43c84dcc7816c901d9cd4f879d"
       },
       {
         "path": "frontend/app/worldmodel.js",
-        "bytes": 369094,
-        "sha256": "06158ca8647f0b406cb1a55ae13e12a24fb554388a4a9980a6227b795fa6e4ad"
+        "bytes": 368872,
+        "sha256": "62f374f0e3ebd5f2a0d6a82845d125f31086cf15ff87da5f2fa8b5e3b6d80876"
       },
       {
         "path": "frontend/app/worldrenderer.js",
@@ -2313,8 +2313,8 @@
       },
       {
         "path": "frontend/prop-catalog-review.html",
-        "bytes": 5598,
-        "sha256": "a04e0c9c421e85e740db11ca13cb5e68b86b1e7956eae8631d6007419776d740"
+        "bytes": 5639,
+        "sha256": "bd3fc5227fcbda6c43208c953511fed1326371757012738336420c4a8b784acf"
       },
       {
         "path": "frontend/prop-motion-calibration.html",
@@ -2328,8 +2328,8 @@
       },
       {
         "path": "frontend/prop-room-review.html",
-        "bytes": 2207,
-        "sha256": "30fb089a846795254b995744fe2fb4e16bac13cd1622121f021b556c374b77ff"
+        "bytes": 2248,
+        "sha256": "acbe6054012bc5943e66b7bcacbf91bbe190dcb7a6eb1985781473e153f560d2"
       },
       {
         "path": "frontend/prop-scale-review.html",
