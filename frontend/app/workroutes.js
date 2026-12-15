@@ -166,12 +166,32 @@ const WorkRoutes = (() => {
     }
     return null;
   }
+  function setTarget(row,d) {
+    if (!d.appId && d.appCreatedAt == null) {
+      delete row.appId; delete row.appCreatedAt; return true;
+    }
+    if (typeof d.appId!=='string' || !/^[a-z0-9][a-z0-9-]{0,47}$/.test(d.appId) || !Number.isSafeInteger(d.appCreatedAt) || d.appCreatedAt<=0) return false;
+    row.appId=d.appId; row.appCreatedAt=d.appCreatedAt; return true;
+  }
+  // Changing the destination of a scheduled workflow must never rewrite
+  // its steps, expand rooms, change the schedule or start a run.
+  function destination(st,P,d,target) {
+    const prior=rows(st,P).find(w=>w.id===d.key);
+    if (prior?.mode!=='saved' || JSON.stringify(prior)!==d.routeVersion)
+      return {ok:false,msg:'This workflow changed. Reopen it in Work.'};
+    const row={...prior};
+    if (!setTarget(row,target)) return {ok:false,msg:'Choose the app again.'};
+    st.setWorkflows(st.doc().meta.workflows.map(w=>w.id===d.key?row:w));
+    if (!recorded(st.doc(),row)) return {ok:false,msg:'Couldn’t verify the app. Reopen this workflow.'};
+    return {ok:true,row};
+  }
   function change(st,env,d,mode,id) {
     const {Pipeline:P,WorldModel:WM}=env, prior=rows(st,P).find(w=>w.id===id);
     if(prior && JSON.stringify(prior)!==d.routeVersion || !prior && d.routeVersion)
       return {ok:false,msg:'This workflow changed. Reopen it in Work.'};
     const row={id,room:d.room,name:d.name.trim() || d.title,mode,
       tasks:d.tasks.map(t=>({aid:t.aid,text:t.text.trim()}))};
+    if (!setTarget(row,d)) return {ok:false,msg:'Choose the app again.'};
     if(!P.workflowRows([row]).length) return {ok:false,msg:'Check the name, agents and instructions.'};
     const grow=extension(st,row,WM);
     const write=()=>{
@@ -194,9 +214,10 @@ const WorkRoutes = (() => {
   function recorded(doc,row) {
     const w=doc?.meta?.workflows?.find(w=>w.id===row.id);
     return !!w && w.name===row.name && w.room===row.room && w.mode===row.mode &&
+      w.appId===row.appId && w.appCreatedAt===row.appCreatedAt &&
       w.tasks?.length===row.tasks.length && w.tasks.every((t,i)=>t.aid===row.tasks[i].aid && t.text===row.tasks[i].text);
   }
   const key=()=> 'wf_'+Array.from(crypto.getRandomValues(new Uint8Array(12)),n=>n.toString(16).padStart(2,'0')).join('');
-  return {rows,desk,geometry,routes,lines,change,finish,recorded,key,extension};
+  return {rows,desk,geometry,routes,lines,change,destination,finish,recorded,key,extension};
 })();
 if(typeof module!=='undefined' && module.exports) module.exports=WorkRoutes;

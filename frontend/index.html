@@ -88,6 +88,8 @@
 <link rel="stylesheet" href="css/build-workspace.css">
 <link rel="stylesheet" href="css/service-rows.css">
 <link rel="stylesheet" href="css/apps-home.css">
+<link rel="stylesheet" href="css/workflow-apps.css">
+<link rel="stylesheet" href="css/room-displays.css">
 <link rel="stylesheet" href="css/vector.css"><!-- VECTOR: StarNet's identity (2026-11-08) — vector-phosphor screens in a dark-chrome chassis; repaints existing surfaces only, loaded last on purpose -->
 
 </head>
@@ -828,6 +830,7 @@
 <script src="app/authored-prop-motion.js"></script>
 <script src="app/authored-machine-config.js"></script>
 <script src="app/approved-sheet-effects.js"></script><script src="app/projection-prop-effects.js"></script><script src="app/propremaster.js"></script>
+<script src="app/displayprop.js"></script>
 <script src="app/deskseats.js"></script><!-- where an agent sits at a turned desk (world.js seats, propsprites redraws the desk over it) -->
 <script src="app/seatviews.js"></script><!-- how an agent sits in each painted seat view (world.js seats, propsprites redraws the seat over it) -->
 <script src="app/authored-surface-mounts.js"></script><script src="app/propsprites.js"></script>
@@ -1005,6 +1008,7 @@
 <script src="app/floorroutes.js"></script>
 <script src="app/stripmodel.js"></script>
 <script src="app/workactivity.js"></script>
+<script src="app/workflowapps.js"></script>
 <script src="app/workflowstrip.js"></script>
 <script src="app/windows/workflows.js"></script><!-- WORK › WORKFLOWS: pick a workflow, send it a job, read the result, change it, send it again — its own docked window, never Build Mode -->
 <script src="app/windows/automation.js"></script><!-- AUTOMATION — the merged ROUTINES+LOOPS console window; owns the window slot + the lane registry the next two files register into -->
@@ -1016,6 +1020,7 @@
 <script src="app/browserstream.js"></script><!-- one live picture of a real browser + optional input (BROWSER window) -->
 <script src="app/outputbrowser.js"></script><!-- BROWSER — agent-made web pages open in-app (sandboxed /view/ + /workshop-run/ frame), optional FOLLOW -->
 <script src="app/stepin.js"></script><!-- STEP-IN — an agent stuck on a sign-in / 2FA / human check hands you its live browser; you drive it, then HAND BACK --><!-- CHANNELS — messaging platforms catalog (Telegram/Discord/Slack/Matrix/Signal cards) -->
+<script src="app/roomdisplays.js"></script>
 <script src="app/apps.js"></script><!-- APPS: describe it, get it — the APPS window + dock, the bar under each app window, the build/change hand-off to COMMS -->
 <script src="app/pluginhost.js"></script><!-- PLUGIN WINDOWS: an approved plugin's screens as real station windows, a sandboxed frame + the starnet bridge (needs stationui.js + apiticket.js above) -->
 <script src="app/navdock.js"></script>

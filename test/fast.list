@@ -268,6 +268,10 @@ test/plugin-windows.test.js
 test/plugin-runtime.test.js
 test/plugin-author.test.js
 test/apps.test.js
+test/app-workflow-delivery.test.js
+test/workflow-apps.test.js
+test/display-prop.test.js
+test/room-displays.test.js
 test/loop.replay.test.js
 test/loop.steer.test.js
 test/auto-steer.test.js

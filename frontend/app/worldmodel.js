@@ -19,6 +19,8 @@ const WorldModel = (() => {
      setter would have to be re-armed at every create()/deserialize()/undo-clone site, and the one
      that got missed would silently place wall props in open floor. Null = no rules installed, which
      is the plain-node/test case: every prop is placeable on bare deck exactly as before. */
+  const screenWidth = t => t === 'app_display' ? 4 : t === 'app_display_small' ? 2 : t === 'app_display_wide' ? 7 : 0;
+  const validApp = (id, born) => typeof id === 'string' && /^[a-z0-9][a-z0-9-]{0,47}$/.test(id) && Number.isSafeInteger(born) && born > 0;
   let propRules = null;
   function setPropRules(fn) { propRules = (typeof fn === 'function') ? fn : null; }
   /* an unnamed line's LETTER from its INBOX's persistent id (p14 -> N), never its index among surviving lines — pure, so a plan
@@ -1410,7 +1412,7 @@ const WorldModel = (() => {
       for (const k of Object.keys(doc.belts)) { const q = k.split(','), x = +q[0], y = +q[1]; if (inOld(x, y) && !inNew(x, y)) return fail('CUTS_CONTENTS', 'a belt would be left off the deck'); }
       // a piece hung on a wall keeps its wall: growing a room over the wall above it left it hanging in mid-floor
       for (const p of doc.props) {
-        if (ruleOf(p.t).mount !== 'wall') continue;
+        if (screenWidth(p.t) <= 2 && ruleOf(p.t).mount !== 'wall') continue;
         const fp = propFootprint(p);
         for (let x = fp.x1; x <= fp.x2; x++) {
           const y = fp.y1 - 1, other = roomAt(x, y);
@@ -1678,41 +1680,10 @@ const WorldModel = (() => {
       return { ok: true };
     }
 
-    /* ---------- prop validation + mutations ----------
-       The model stays pure: it doesn't know the prop CATALOG (that lives in propsprites.js).
-       The caller supplies w,h (the footprint) from the catalog; the model only validates
-       GEOMETRY — every footprint tile must sit on station floor (inside a zone), the footprint
-       must not overlap another prop, and the type tag must be a non-empty string.
-
-       MOUNT RULES (2026-07-26) are the one exception, and they are injected rather than imported so
-       the layering holds: setPropRules() hands the model a lookup from prop type to
-       {mount, stack, surface}. With no lookup installed (plain node tests, older callers) nothing
-       changes and every prop is placeable on bare deck exactly as before.
-
-       The mount axis has THREE states, and a prop's catalog row picks one:
-         mount 'surface' — REQUIRES a table. The footprint must lie wholly on ONE prop whose catalog
-                           row says surface:true, and that host is exempt from the overlap check,
-                           because standing on a table is the entire point.
-         stack:true      — MAY use a table. Same host rule when one is found; otherwise it places on
-                           bare deck like any other prop. (2026-07-29: without this state the only
-                           two props in the whole catalog that could go on a table were the two that
-                           were FORCED to, so every other small object — a mug, a plant, a stack of
-                           printouts — was rejected with OVERLAP the moment a table was under it.
-                           A required-mount flag cannot express "a plant belongs on the floor OR on
-                           a table", and forcing plant/coffee onto tables would have broken the
-                           agents that place their own decor on open deck.)
-         neither         — deck only; a table is an obstacle like any other prop.
-
-       A FOURTH, orthogonal axis: flat:true (a floor DECAL — rug / cable run / hazard pad). It is not a
-       mount state (a decal hosts nothing; it has no top surface, it IS the deck), it is an exemption
-       from the overlap test in both directions — see checkProp.
-
-       mount:'wall' is BACK (2026-08-17, Andrew: "we need to allow mountable wall props") — but it is
-       NOT what was reverted. The first version LIFTED the prop onto the tall face the bake raises
-       along a room's north edge (a WALL_RISE), and that lifted look is what he rejected on sight;
-       every wall-only prop went with it. This version is the CONSTRAINT ONLY: the prop must be
-       placed against a north wall and it draws exactly where it always did, hanging in its own tile
-       with its own standoff shadow. Nothing lifts, so there is nothing to reject twice. */
+    /* Footprints come from the catalog via setPropRules. A wall needs a continuous bare
+       north edge. Surface items require a table, stack allows an optional table and
+       flat means paint, transparent to the overlap test. Bindings are part of the save
+       contract even when the station loads without a renderer, as in the sidecar. */
     const ruleOf = (t) => (propRules && t) ? (propRules(t) || {}) : {};
     // the single surface prop wholly covering `foot`, or null
     /* A host must WHOLLY contain `foot`, so it necessarily covers foot's top-left tile — the index
@@ -1736,13 +1707,20 @@ const WorldModel = (() => {
       for (let y = foot.y1; y <= foot.y2; y++) for (let x = foot.x1; x <= foot.x2; x++) {
         if (!roomAt(x, y)) return fail('OFF_DECK', 'must sit on a deck');
       }
-      const rule = ruleOf(type);
+      const rule = ruleOf(type), width = screenWidth(type);
+      if (width) {
+        if (foot.x2-foot.x1+1 !== width || foot.y1 !== foot.y2) return fail('NO_RECT', 'wrong size for this display');
+        const id = roomAt(foot.x1,foot.y1), corridor = (x,y) => roomById(roomAt(x,y))?.kind === 'corridor';
+        const clearDoor = () => fail('DOORWAY', 'leave the doorway clear');
+        if (corridor(foot.x1,foot.y1) || corridor(foot.x1-1,foot.y1) || corridor(foot.x2+1,foot.y1)) return clearDoor();
+        for (let x=foot.x1; x<=foot.x2; x++) {
+          if (roomAt(x,foot.y1) !== id || corridor(x,foot.y1+1)) return clearDoor();
+          if (beltAt(x,foot.y1)) return fail('OVERLAP', 'a conveyor runs here');
+        }
+      }
       let host = null;
-      /* WALL MOUNT — every footprint tile must have a WALL immediately north of it. North is the only
-         wall this camera can show: south walls are behind the viewer and the east/west ones are seen
-         edge-on, so hanging a board on either would be drawing a face that is not there. "A wall" is
-         simply the absence of deck — the bake raises its face from exactly that boundary. */
-      if (rule.mount === 'wall') {
+      // This camera only shows the north wall. Every mounted tile needs a clear north edge.
+      if (rule.mount === 'wall' || width > 2) {
         for (let x = foot.x1; x <= foot.x2; x++) {
           if (roomAt(x, foot.y1 - 1)) return fail('NEEDS_WALL', 'must hang on a wall — put it against the top edge of a room');
         }
@@ -1760,7 +1738,7 @@ const WorldModel = (() => {
       // was a 12-tile exclusion zone you could not put a single lamp on.
       // two integer rects hit iff they share a tile, so only the props REGISTERED on foot's tiles can
       // collide — the index turns this from a walk of the whole prop list into a walk of the footprint
-      if (!rule.flat) {
+      if (!rule.flat || rule.screenSpace) {
         for (let y = foot.y1; y <= foot.y2; y++) {
           for (let x = foot.x1; x <= foot.x2; x++) {
             const at = propsAtTile(x, y);
@@ -1768,7 +1746,8 @@ const WorldModel = (() => {
             for (const p of at) {
               if (p.id === ignoreId || (ignoreSet && ignoreSet.has(p.id))) continue;
               if (host && p.id === host.id) continue;         // its own table is not an obstacle
-              if (ruleOf(p.t).flat) continue;                 // standing ON a rug is the point of a rug
+              if (rule.screenSpace && !screenWidth(p.t)) continue;
+              if (ruleOf(p.t).flat && !(width && ruleOf(p.t).screenSpace)) continue;                 // standing ON a rug is the point of a rug
               return fail('OVERLAP', 'overlaps a prop');
             }
           }
@@ -1786,13 +1765,16 @@ const WorldModel = (() => {
       const x = opts.x | 0, y = opts.y | 0;
       const v = checkProp({ x1: x, y1: y, x2: x + w - 1, y2: y + h - 1 }, null, t);
       if (!v.ok) return v;
+      const screen = screenWidth(t);
+      if (screen && (opts.appId != null || opts.appCreatedAt != null) && !validApp(opts.appId, opts.appCreatedAt)) return fail('BAD_APP', 'choose an app from Apps');
       snapshot();
       const id = 'p' + (doc._nid++);
       // block defaults true; the caller (builder) passes the catalog's blocks flag. Wall murals /
       // floor rugs pass block:false so agents walk over/along them (they're flat decor, not obstacles).
       const prop = { id, t, x, y, w, h };
-      if (opts.block === false) prop.block = false;
-      if (typeof opts.agentId === 'string' && opts.agentId) prop.agentId = opts.agentId;   // a BAY binds a belt endpoint to an agent
+      if (opts.block === false || screen) prop.block = false;
+      if (screen && opts.appId) { prop.appId = opts.appId; prop.appCreatedAt = opts.appCreatedAt; }
+      if (!screen && typeof opts.agentId === 'string' && opts.agentId) prop.agentId = opts.agentId;   // a BAY binds a belt endpoint to an agent
       if (t === 'bay' && typeof opts.deskId === 'string' && propById(opts.deskId)) prop.deskId = opts.deskId;
       const r0 = cleanRot(opts.r); if (r0) prop.r = r0;    // orientation: omitted when facing south (the default)
       if (opts.m) prop.m = 1;                              // mirrored handedness
@@ -2053,7 +2035,7 @@ const WorldModel = (() => {
     function beltPlaceable(x, y) {
       if (!roomAt(x, y)) return fail('OFF_DECK', 'belts must sit on a deck');
       const pid = propAt(x, y);
-      if (pid) { const p = propById(pid); if (p && p.block !== false) return fail('ON_PROP', 'a prop is in the way'); }
+      if (pid) { const p = propById(pid); if (p && (p.block !== false || screenWidth(p.t))) return fail('ON_PROP', 'a prop is in the way'); }
       return { ok: true };
     }
     function setBelt(x, y, dir) {
@@ -4319,6 +4301,7 @@ const WorldModel = (() => {
         if (p.divide) lp.divide = true;   // a SPLITTER's SPLIT THE JOB mode -> the compiler (meaningful only with a JOINER downstream)
         if (p.door) lp.door = p.door;   // an AIRLOCK's seal state -> the prop sprite's status light / jam spark
         if (p.connectorId) lp.connectorId = p.connectorId;   // a CONNECTOR PORTAL's bound server -> live state + firing pulse on the sprite
+        if (p.appId && screenWidth(p.t)) { lp.appId = p.appId; lp.appCreatedAt = p.appCreatedAt; }
         if (p.pluginId) lp.pluginId = p.pluginId;            // a PLUGIN TERMINAL's bound plugin -> the click opens that plugin's window
         propsLocal.push(lp);
         if (p.block === false) continue;   // flat decor (rugs / wall panels) never blocks walking
@@ -4691,6 +4674,18 @@ const WorldModel = (() => {
       emit([{ x1: p.x, y1: p.y, x2: p.x + (p.w || 1) - 1, y2: p.y + (p.h || 1) - 1 }], { staticBakeUnchanged: true });
       return { ok: true, id: propId, connectorId: p.connectorId || null };
     }
+    function bindApp(propId, appId, appCreatedAt) {
+      const p = propById(propId);
+      if (!p || !screenWidth(p.t)) return fail('NOT_A_DISPLAY', 'select an app display');
+      if (appId != null && appId !== '' && !validApp(appId, appCreatedAt)) return fail('BAD_APP', 'choose an app from Apps');
+      if ((p.appId || null) !== (appId || null) || (appId && appCreatedAt !== p.appCreatedAt)) {
+        snapshot();
+        if (appId) { p.appId = appId; p.appCreatedAt = appCreatedAt; }
+        else { delete p.appId; delete p.appCreatedAt; }
+        emit([propFootprint(p)], { staticBakeUnchanged: true });
+      }
+      return { ok:true, id:propId, appId:p.appId || null };
+    }
     // bind/clear the pluginId on a PLUGIN TERMINAL — WHICH plugin's tools it grants and whose window it opens.
     const PLUGIN_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
     function bindPlugin(propId, pluginId) {
@@ -5062,7 +5057,7 @@ const WorldModel = (() => {
       setWorkflows(rows,temporary=false) { if (!temporary) snapshot('WORKFLOW'); doc.meta.workflows = clone(rows); emit([], {staticBakeUnchanged:true}); return {ok:true}; },
       addRoom, placeHallway, removeRoom, moveRoom, moveRooms, resizeRoom, setRoomKind, setFloor, setMaterial, setDeck, setWalls, setHull, paintTiles, renameRoom,
       setWorkflowDrafts(rows) { snapshot('WORKFLOW DRAFT'); doc.meta.workflowDrafts = clone(rows); emit([], { staticBakeUnchanged: true }); return { ok: true }; },
-      addProp, removeProp, setStationPlan, moveProp, moveProps, canMoveProp, canMoveProps, rotateProp, faceProp, mirrorProp, assignPropAgent, assignDesk, ensureWorkstation, configureJunction, swapJoinerMerger, setSplitDivide, bindConnector, bindPlugin, placePluginTerminal, setDoorState, setPropProject, setPropBrief, setPropRole, setPropHands, setPropLabel, setPropLimits, setSendTo, sendToRefusal, sendToChoices, lineLetter, lineName, lineNameAt, lineNameKey, lineNameTaken, oldHandoffBelts, convertHandoffBelt,
+      addProp, removeProp, setStationPlan, moveProp, moveProps, canMoveProp, canMoveProps, rotateProp, faceProp, mirrorProp, assignPropAgent, assignDesk, ensureWorkstation, configureJunction, swapJoinerMerger, setSplitDivide, bindConnector, bindPlugin, bindApp, placePluginTerminal, setDoorState, setPropProject, setPropBrief, setPropRole, setPropHands, setPropLabel, setPropLimits, setSendTo, sendToRefusal, sendToChoices, lineLetter, lineName, lineNameAt, lineNameKey, lineNameTaken, oldHandoffBelts, convertHandoffBelt,
       setBelt, removeBelt, removeBelts, placeBeltRun, connectBelt, connectionPreview, hookedBelts, stampBlueprint, insertBayBetween, canInsertBayBetween, transact, lineGraph, applyLineLayout, blueprintGraph,
       // agent-bay binding queries
       propsByType, propsByAgent, pipelineEdges, setPipelineEdges, addPipelineEdge, removePipelineEdge, agentRoomId, bayObjects,
@@ -5134,7 +5129,12 @@ const WorldModel = (() => {
     // lookup is installed (i.e. a real client with the catalog); plain node tests keep every prop.
     if (propRules) doc.props = doc.props.filter(p => !(p && typeof p.t === 'string') || !!propRules(p.t));
     doc.props = doc.props.filter(p => p && typeof p === 'object' && typeof p.t === 'string')
-      .map(p => { const o = { id: p.id || null, t: p.t, x: p.x | 0, y: p.y | 0, w: Math.max(1, p.w | 0 || 1), h: Math.max(1, p.h | 0 || 1) }; if (p.block === false && !LEGACY_WALKABLE_DOCKS[p.t]) o.block = false; if (typeof p.agentId === 'string' && p.agentId) o.agentId = p.agentId; const r0 = cleanRot(p.r); if (r0) o.r = r0; if (p.m) o.m = 1; if (typeof p.role === 'string' && p.role) o.role = p.role.slice(0, 24); if (typeof p.brief === 'string' && p.brief.trim()) o.brief = p.brief.slice(0, 2000); if (p.t === 'bay' && typeof p.deskId === 'string' && p.deskId) o.deskId = p.deskId; if (p.t === 'bay' && typeof p.hands === 'string' && p.hands.trim()) o.hands = p.hands.slice(0, 160); if (typeof p.label === 'string' && p.label.trim()) o.label = p.label.slice(0, 48); if (p.t === 'outbox' && typeof p.sendTo === 'string' && p.sendTo.trim()) o.sendTo = p.sendTo.trim().slice(0, 64); if (p.t === 'intake' && validLineId(p.lineId)) o.lineId = p.lineId; if (p.t === 'intake' && typeof p.projectRoot === 'string' && p.projectRoot.trim()) o.projectRoot = p.projectRoot.trim().slice(0, 4096); if (p.t === 'intake' && p.limits && typeof p.limits === 'object') { const nl = normalizeLimits(p.limits); if (nl) o.limits = { maxHops: nl.maxHops, maxUsdPerMessage: nl.maxUsdPerMessage, maxUsdPerDay: nl.maxUsdPerDay }; } applyJunctionCfg(o, p); if (cleanDoor(p.door)) o.door = p.door; if (typeof p.connectorId === 'string' && p.connectorId.trim()) o.connectorId = p.connectorId.trim(); if (p.t === 'plugin_terminal' && typeof p.pluginId === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(p.pluginId.trim())) o.pluginId = p.pluginId.trim(); return o; });
+      .map(p => { const o = { id: p.id || null, t: p.t, x: p.x | 0, y: p.y | 0, w: Math.max(1, p.w | 0 || 1), h: Math.max(1, p.h | 0 || 1) }; if (p.block === false && !LEGACY_WALKABLE_DOCKS[p.t]) o.block = false; if (typeof p.agentId === 'string' && p.agentId) o.agentId = p.agentId; const r0 = cleanRot(p.r); if (r0) o.r = r0; if (p.m) o.m = 1; if (typeof p.role === 'string' && p.role) o.role = p.role.slice(0, 24); if (typeof p.brief === 'string' && p.brief.trim()) o.brief = p.brief.slice(0, 2000); if (p.t === 'bay' && typeof p.deskId === 'string' && p.deskId) o.deskId = p.deskId; if (p.t === 'bay' && typeof p.hands === 'string' && p.hands.trim()) o.hands = p.hands.slice(0, 160); if (typeof p.label === 'string' && p.label.trim()) o.label = p.label.slice(0, 48); if (p.t === 'outbox' && typeof p.sendTo === 'string' && p.sendTo.trim()) o.sendTo = p.sendTo.trim().slice(0, 64); if (p.t === 'intake' && validLineId(p.lineId)) o.lineId = p.lineId; if (p.t === 'intake' && typeof p.projectRoot === 'string' && p.projectRoot.trim()) o.projectRoot = p.projectRoot.trim().slice(0, 4096); if (p.t === 'intake' && p.limits && typeof p.limits === 'object') { const nl = normalizeLimits(p.limits); if (nl) o.limits = { maxHops: nl.maxHops, maxUsdPerMessage: nl.maxUsdPerMessage, maxUsdPerDay: nl.maxUsdPerDay }; } applyJunctionCfg(o, p); if (cleanDoor(p.door)) o.door = p.door; if (typeof p.connectorId === 'string' && p.connectorId.trim()) o.connectorId = p.connectorId.trim(); if (p.t === 'plugin_terminal' && typeof p.pluginId === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(p.pluginId.trim())) o.pluginId = p.pluginId.trim();
+        if (screenWidth(p.t)) {
+          o.block = false; delete o.agentId;
+          if (validApp(p.appId, p.appCreatedAt)) { o.appId = p.appId; o.appCreatedAt = p.appCreatedAt; }
+        }
+        return o; });
     // Explicit, pack-owned shrinking only. Keep the rendered centre and floor line;
     // never enlarge obstacles or reinterpret a custom saved size. Idempotent on reload.
     for (const p of doc.props) {

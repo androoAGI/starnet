@@ -56,6 +56,7 @@
     lastRead = seq;
     const h = host();
     for (const a of list) if (h && h.registerApp) h.registerApp(a);
+    if (typeof RoomDisplays !== 'undefined') RoomDisplays.refresh(list);
     rerenderList();
     return true;
   }
@@ -190,6 +191,7 @@
     const h = host(); if (h && h.forgetApp) h.forgetApp(id);
     forgetSession(id);
     list = list.filter((a) => a.id !== id);
+    if (typeof RoomDisplays !== 'undefined') RoomDisplays.refresh(list);
     lastRead = ++nextRead;
     rerenderList();
   }
@@ -244,6 +246,7 @@
       bar.querySelector('.app-refresh').addEventListener('click', () => refreshNow(id));
       bar.querySelector('.app-arm').addEventListener('click', () => turnOnRoutines());
       wireAuto(bar, id);
+      if (typeof RoomDisplays !== 'undefined') RoomDisplays.mount(bar, id);
       body.appendChild(bar);
     }
     paintBar(bar, find(id));
@@ -360,6 +363,7 @@
       return '<div class="app-row" data-app="' + id + '">' +
         '<button class="apps-btn app-row-name" type="button" data-app-open="' + id + '" aria-label="Open ' + name + '"' +
         (a.description ? ' data-tip="' + esc(a.description) + '" aria-description="' + esc(a.description) + '"' : '') + '>' + name + '</button>' +
+        '<button class="apps-btn rd-place" type="button" data-app-place="' + id + '" aria-label="Place ' + name + ' in room">Place in room</button>' +
         '<button class="apps-btn app-manage" type="button" aria-expanded="false" aria-label="Manage ' + name + '" data-app-manage>Manage</button>' +
         '<div class="app-row-status">' + esc(statusOf(a)) + '</div>' +
         '<div class="app-actions" hidden>' +
@@ -400,6 +404,7 @@
       '<div class="apps-error" role="status" hidden><span></span><button class="apps-btn" type="button" data-app-retry>Retry</button></div>' +
       '<div class="apps-list"><div class="mc-hint">Loading apps…</div></div>' +
       '<form class="apps-new" aria-label="New app" hidden>' +
+      '<button type="button" class="apps-btn rd-starter" data-results-app>Quick start · Results board</button>' +
       '<label for="app-name">Name</label>' +
       '<input id="app-name" class="apps-field" data-draft maxlength="60" autocomplete="off" aria-describedby="apps-msg" placeholder="Name your app">' +
       '<label for="app-what">What should it do?</label>' +
@@ -464,6 +469,18 @@
         manage.setAttribute('aria-expanded', String(!actions.hidden));
         return;
       }
+      const place = ev.target.closest('[data-app-place]');
+      if (place) {
+        const id = place.dataset.appPlace;
+        RoomDisplays.request({ id, created: find(id)?.createdAt }).catch(e => notify(e.message, 'warn'));
+        return;
+      }
+      if (ev.target.closest('[data-results-app]')) {
+        RoomDisplays.createResultsApp(nameEl.value.trim()).then(app => {
+          if (app) { showView('list'); host()?.openApp(app); }
+        }).catch(e => notify(e.message, 'warn'));
+        return;
+      }
       const o = ev.target.closest('[data-app-open]');
       if (o) { const a = find(o.dataset.appOpen), h = host(); if (a && h) h.openApp(a); return; }
       const r = ev.target.closest('[data-app-refresh]');
@@ -494,7 +511,7 @@
     const a = find(id), h = host();
     if (!a) { if (was && !loadError) { dropLocal(id); } return { ok: true }; }   // it was deleted
     // the crew made this app itself (asked for in COMMS, not through NEW APP): show it
-    if (!was && h && h.openApp) h.openApp(a);
+    if (!was && !a.workflowResults && h && h.openApp) h.openApp(a);
     if (h) { if (was && was.name !== a.name && h.renameApp) h.renameApp(id, a.name); h.appReload(id, a.digest || digest); }
     paintAll(id);
     return { ok: true };
@@ -515,6 +532,8 @@
     // "Updated 3m ago" and "next 14:00" must not sit stale: repaint what is on screen once a minute (no fetch)
     setInterval(() => { if (document.hidden) return; if (barsOf().length || (listEl && listEl.isConnected)) paintAll(); }, 60000);
   }
-  root.AppsUI = { load, list: () => list.slice(), create, change, refreshNow, turnOnRoutines, renameApp, removeApp, mountBar, refreshBar, openNew, onReload, onData, _test: { statusOf, toCrew } };
+  root.AppsUI = { load, list: () => list.slice(), create,
+    createResultsApp: name => RoomDisplays.createResultsApp(name),
+    openResults: (id, created) => RoomDisplays.openResults(id, created), change, refreshNow, turnOnRoutines, renameApp, removeApp, mountBar, refreshBar, openNew, onReload, onData, _test: { statusOf, toCrew } };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })(typeof window !== 'undefined' ? window : this);

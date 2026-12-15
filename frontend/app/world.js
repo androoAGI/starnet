@@ -1692,7 +1692,7 @@ const World = (() => {
       hoverPlate = (hit || hoverOutbox || hoverCrate || hoverBay) ? null : lwPlateAt(wp);   // LINE WATCH: an INBOX's whole reading
       hoverCap = (hit || hoverOutbox || hoverCrate || hoverBay || hoverPlate) ? null : capPropAt(wp);   // ORG P33: a capability prop's GLANCE nameplate; its click opens STATION GEAR (Andrew's pick, 2026-12-06)
       hoverDesk = onDesk && !hit && !hoverCap && !hoverBay && !hoverOutbox && !hoverCrate && !hoverPlate ? deskAt(wp) : null;
-      cv.style.cursor = (hit || (typeof FloorRoutes!=='undefined' && FloorRoutes.hit(wp)) || hoverOutbox || hoverCrate || hoverBay || arcadeAt(wp) || missionBoardAt(wp) || trophyCaseAt(wp) || pluginTerminalAt(wp) || unboundBayAt(wp) || intakeSampleAt(wp) || intakeFeedAt(wp) || hoverDesk || (onRoomClick && typeof RoomScope !== 'undefined' && RoomScope.signAt?.(wp)) || (onGear && hoverCap)) ? 'pointer' : 'default';   // arcade cabinets + a stacked OUTBOX + the MISSION BOARD + the TROPHY CASE + an unbound BAY + a complete-line INBOX + a starved INTAKE are clickable too
+      cv.style.cursor = (hit || (typeof FloorRoutes!=='undefined' && FloorRoutes.hit(wp)) || hoverOutbox || hoverCrate || hoverBay || arcadeAt(wp) || missionBoardAt(wp) || trophyCaseAt(wp) || pluginTerminalAt(wp) || (typeof DisplayProp !== 'undefined' && DisplayProp.hit(geo?.props,wp)) || unboundBayAt(wp) || intakeSampleAt(wp) || intakeFeedAt(wp) || hoverDesk || (onRoomClick && typeof RoomScope !== 'undefined' && RoomScope.signAt?.(wp)) || (onGear && hoverCap)) ? 'pointer' : 'default';   // arcade cabinets + a stacked OUTBOX + the MISSION BOARD + the TROPHY CASE + an unbound BAY + a complete-line INBOX + a starved INTAKE are clickable too
     });
     cv.addEventListener('mouseup', ev => {
       if (kindleArmed) { kindleHolding = false; return; }   // releasing during the kindle lets the spark ebb
@@ -1729,7 +1729,7 @@ const World = (() => {
       // G3b: the TROPHY CASE opens the trophy surface (honest even when empty — it shows dust, never a dead click)
       const tc = trophyCaseAt(wp);
       if (tc && onTrophyCase) { onTrophyCase(tc); return; }
-      // a PLUGIN TERMINAL opens its plugin's window (or, unbound, the place to bind/install one)
+      if (typeof DisplayProp !== 'undefined' && DisplayProp.openAt(geo?.props,wp)) return;
       const pt = pluginTerminalAt(wp);
       if (pt && onPluginTerminal) { onPluginTerminal(pt); return; }
       const dk = onDesk ? deskAt(wp) : null, machine = boundBayAt(wp) || dk;
@@ -2764,20 +2764,21 @@ const World = (() => {
     fitW = cv.width; fitH = cv.height;   // remember the size this fit framed — resize() treats a degenerate-size fit as "never fit"
   }
   function frameReviewRoom(id){
-    const strip=typeof WorkflowsWindow!=='undefined' && WorkflowsWindow.stripOpen?.();
+    const placement=typeof RoomDisplays!=='undefined' && RoomDisplays.placing();
+    const strip=!placement && typeof WorkflowsWindow!=='undefined' && WorkflowsWindow.stripOpen?.();
     if(!cache||!geo||!station||!cv)return false;
     const room=id&&station.serialize().rooms[id];
     if(id&&!room)return false;
     camLock=null;camLerp=null;camUserAt=performance.now();
     if(!room){fitCamera();scale=Math.min(scale*.90,cv.height*.76/cache.H);panX=(cv.width-cache.W*scale)/2;panY=cv.height*.57-cache.H*scale/2;}
     else{
-      const r=(typeof FloorRoutes!=='undefined' && FloorRoutes.reviewRects?.()) || room.rects,x1=Math.min(...r.map(v=>v.x1)),x2=Math.max(...r.map(v=>v.x2))+1;
+      const r=(!placement && typeof FloorRoutes!=='undefined' && FloorRoutes.reviewRects?.()) || room.rects,x1=Math.min(...r.map(v=>v.x1)),x2=Math.max(...r.map(v=>v.x2))+1;
       const y1=Math.min(...r.map(v=>v.y1)),y2=Math.max(...r.map(v=>v.y2))+1;
       const left=(x1-geo.origin.tx)*T-10,top=(y1-geo.origin.ty)*T-StationBake.WALL.up-8;
       const w=(x2-x1)*T+20,h=(y2-y1)*T+StationBake.WALL.up+StationBake.WALL.skirt+16;
       const share=strip && typeof FloorRoutes!=='undefined' ? FloorRoutes.reviewShare?.(cv) : null;
       scale=clampz(Math.min(cv.width*.86/w,cv.height*(share ? share*.94 : strip ? .51 : .72)/h),MINZ,MAXZ);
-      panX=cv.width/2-(left+w/2)*scale;panY=cv.height*(share ? share/2 : strip ? .285 : .56)-(top+h/2)*scale;
+      panX=cv.width/2-(left+w/2)*scale;panY=cv.height*(share ? share/2 : strip ? .285 : placement ? .42 : .56)-(top+h/2)*scale;
     }
     return true;
   }
@@ -7796,6 +7797,7 @@ const World = (() => {
     drawBayLamps(now);    // LINE WATCH: every bound bay's status lamp, on its name plate
     drawLinePlates(now); if (typeof RoomScope !== 'undefined' && RoomScope.drawLocator) RoomScope.drawLocator(ctx, station, geo, T, scale);
     if (onDesk && typeof RoomScope !== 'undefined') RoomScope.drawDeskSigns?.(ctx, geo, T, scale, focusRoomId, bodyForAgent, hoverDesk?.propId);
+    if (typeof RoomDisplays !== 'undefined') RoomDisplays.draw(ctx,geo,T,scale);
     drawSendPlates();     // SEND TO: an OUTBOX that hands its line's work on says where (the compiled plan's sendTo)
     drawBayGlance(now);   // LINE WATCH: hover a bay → one tiny glance plate (never a window)
     drawCrateGlance(now); // LINE WATCH: hover a crate → what it is + CLICK
@@ -9716,9 +9718,7 @@ const World = (() => {
     }
     return tcWon;
   }
-  // hit-test: a placed TROPHY CASE under a world-space point. Always clickable while placed — the click opens
-  // the TROPHY CASE surface (honest even when empty: it shows dust, never a dead affordance). The glass casing
-  // sits within its 2×2 footprint; a small down-spill for the base shadow keeps the bottom row clickable.
+  // Screen and terminal hit tests include raised artwork.
   function pluginTerminalAt(wp) {
     if (!geo || !geo.props) return null;
     for (const p of geo.props) {
@@ -12779,7 +12779,7 @@ const World = (() => {
        the compiled plan's BLOCKING errors — plus `pending` (the floor changed since its last compile, e.g. while
        BUILD MODE holds the world frozen), WITHOUT recompiling or posting: a read must never be what sends a half-built
        floor to the router. `station: false` = no floor loaded (nothing is known). */
-    planStatus: () => Object.assign({ station: !!station, pending: !!(station && (geoDirty || !geo)),
+    displayPoint: toWorld, planStatus: () => Object.assign({ station: !!station, pending: !!(station && (geoDirty || !geo)),
       errors: (routingPlan && routingPlan.errors ? routingPlan.errors : []).filter(e => !e.warn), hash: routingPlan ? routingPlan.hash : null }, planPoster.state()),
     loadStation, spawn, spawnAgent, despawnAgent, setSkin, relabel, setActivityFor, agentRunsLive, dropRun: dropRunFromPage, focusBody, lockBody, cameraMode, cameraState, restoreCamera, setFrameCap, yieldToUi, setOverlays, setCinecamIdle, setCinecamRest, setIdleRenderer, idleRendererOn: () => idleRenderer, setChatFocus, chatFocusPing, start, stop, setActivity, wakeIn, beginAwakening, playArrival, cancelArrival, setWakeProgress, igniteSpark, armKindle, kindleHold, camPushIn, camCreep, camPunch, camPullBack, awakenTurn, truthPulse, beginFlood, collapseFlood, endAwakening, releaseAwakening, awakeningHeld, say, focusAgent, getActivity: () => activity, getUse: () => (agent ? agent.usingProp : null), setOnClick, setOnArcade, setOnOutbox, setOnMissionBoard, setOnTrophyCase, setOnPluginTerminal, setOnRoomClick, setFocusRoom, setOnDesk, setOnGear, setOnBayAssign, setOnIntakeFeed, setOnIntakeSample, refit, pauseBridge, resumeBridge, linkState, _dbgSeedRun, _dbgAgeRun, _dbgReconcile, _dbgSweep, _dbgSendTo, _dbgLinkState, _dbgDropBridge, _dbgCurveState, _dbgLoseCurveContext, _dbgLoseCanvases, _dbgCanvasLoss, _dbgKillStageContext, _dbgStageState, _dbgBeltLegibility, _dbgPropClientPoint, _dbgDeskClientPoint, _dbgSleep, _dbgUseProp, _dbgArrive, _dbgLeisure,
     // AGENT GROWTH: XpStore pushes pre-computed Xp.compute() snapshots here; pulseLevelUp fires

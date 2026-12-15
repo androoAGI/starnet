@@ -86,6 +86,27 @@
   const get = id => BY_ID[String(id || '').trim().toLowerCase()] || null;
   const needsAgent = p => !!(p && (p.open.agent || p.open.desk));
 
+  // Both ends of the station bridge accept only the app and its preview
+  // preferences. Placement coordinates and confirmation belong to the page.
+  const displaySizes = Object.freeze(['small', 'wall', 'command']);
+  function appPreview(place, preview) {
+    if (place.id !== 'apps' || !preview || typeof preview !== 'object' || Array.isArray(preview) ||
+        Object.keys(preview).some(k => !['app', 'room', 'size'].includes(k)))
+      throw new Error('Use place "apps" with a preview containing app, optional room and optional size.');
+    const ref = (name, value) => {
+      if (typeof value !== 'string' || !value.trim() || value.length > 128 || /[\x00-\x1f\x7f]/.test(value))
+        throw new Error('Give one exact '+name+' name or ID.');
+      return value.trim();
+    };
+    const out = { app: ref('app', preview.app) };
+    if (preview.room !== undefined) out.room = ref('room', preview.room);
+    if (preview.size !== undefined) {
+      if (!displaySizes.includes(preview.size)) throw new Error('Choose a small, wall or command display.');
+      out.size = preview.size;
+    }
+    return out;
+  }
+
   /* OPEN a place through its own door — the ONE opener for the agent's station.show.
      env = the page's own objects, passed in so this file stays DOM-free (the sidecar requires it) and testable:
      { ui: StationUI, build?: Build, app?: App, market?: Marketplace, agentId? (for an agent place), sleep?(ms) }.
@@ -122,5 +143,5 @@
     return ui.showTerm(o.term, o.section || undefined);
   }
 
-  return { PLACES, ids, get, needsAgent, open };
+  return { PLACES, ids, get, needsAgent, open, displaySizes, appPreview };
 });

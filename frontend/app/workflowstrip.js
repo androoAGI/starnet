@@ -35,7 +35,31 @@ const WorkflowStrip = (() => {
     const face = (a,w=30) => '<span class="ws-porthole" aria-hidden="true"'+crewInk(a)+'>'+
       thumb(a,w*2,Math.round(w*2.5),'ws-portrait')+'</span>';
     const warn = s => { d.note = s; d.bad = true; paint(); };
+    const apps = typeof WorkflowApps === 'undefined' || typeof AppsUI === 'undefined' ? null :
+      WorkflowApps.create({apps:AppsUI,esc,paint,focus:ui.focus,assign:setDestination,
+        post:(url,body)=>Harness.api.post(url,body),
+        current:view=>current() && d===view && !running() && !S.when?.strip});
+    const waitingForApp = () => apps?.pending(d?.job) && d.appChecks<5;
+    function setDestination(a) {
+      const l=line();
+      if (!auto() || d.locked || running() || ui.building()) return warn('Finish editing the room or wait for the current run.');
+      const target={appId:a?.id,appCreatedAt:a?.createdAt};
+      d.pick=false;
+      if (target.appId===d.appId && target.appCreatedAt===d.appCreatedAt) return paint();
+      if (reusable(l) && !d.dirty) {
+        const res=R.destination(floor().st,env().Pipeline,d,target);
+        if (!res.ok) return warn(res.msg);
+        Object.assign(d,target,{routeVersion:JSON.stringify(res.row),bad:false,note:''});
+        ui.sync(); ui.poll();
+        const message=a?'Future results will also go to '+a.name+'.':'Future results will stay in Work only.';
+        saved(l.key,{workflow:res.row,message},l.roomId);
+      } else {
+        Object.assign(d,target); changed(); paint();
+      }
+      ui.focus('[data-work-app="target"]');
+    }
     function park() {
+      apps?.close();
       if (d && d.dirty) drafts.set(d.slot,d);
       seq++;
     }
@@ -83,7 +107,10 @@ const WorkflowStrip = (() => {
       if (!l || S.when?.saving) return;
       const old = d?.key === l.key && (d.dirty || d.version===M.sig(l)) ? d : drafts.get(l.key);
       const next = old || Object.assign(base(l.roomId,l.key),{tasks:M.tasksOf(l),name:title(l),version:M.sig(l)});
-      if (l.route && !next.dirty) next.routeVersion=JSON.stringify(l.route.row);
+      if (l.route && !next.dirty) {
+        const row=l.route.row;
+        Object.assign(next,{routeVersion:JSON.stringify(row),appId:row.appId,appCreatedAt:row.appCreatedAt});
+      }
       next.i = result ? next.tasks.length-1 : Math.max(0,Math.min(index || 0,next.tasks.length-1));
       next.pick = false; next.follow = false; next.history = !!id; next.options=false;
       next.mode = result && !M.simple(l) ? 'final' : 'step';
@@ -139,6 +166,7 @@ const WorkflowStrip = (() => {
         return warn('Couldn’t verify this job. Check its history.');
       }
       const settled = job.status !== 'running' && (d.activeId === id || (d.job?.id === id && d.job.status === 'running'));
+      d.appChecks = apps?.pending(job) ? (d.job?.id===id ? d.appChecks || 0 : 0)+1 : 0;
       d.job = job;
       if (settled) {
         d.activeId = null;
@@ -157,6 +185,7 @@ const WorkflowStrip = (() => {
       if (p?.kind==='cron' && p.jobId && current() && d?.key && p.lineId===d.key &&
           !S.when && !S.out && !d.dirty && !d.pick && !d.history && !d.activeId &&
           d.job?.id!==p.jobId && d.job?.status!=='running') {
+        apps?.close();
         Object.assign(d, {activeId:p.jobId, follow:true, job:null, read:{}, i:0, mode:'step',
           expanded:false, pick:false, options:false, attempt:null, note:'', bad:false});
         S.msg=null;
@@ -211,7 +240,7 @@ const WorkflowStrip = (() => {
         const index = d.tasks.findIndex(s=>s.id===live.id);
         if (index>=0 && index!==d.i) { d.i=index; if(l.route) projection()?.focus(l,index); schedule(); }
       }
-      const id = d.activeId || (d.job?.status==='running' && d.job.id);
+      const id = d.activeId || ((d.job?.status==='running' || waitingForApp()) && d.job.id);
       if (id && !d.loading && Date.now()-(d.polled||0)>1300) {
         d.polled=Date.now(); d.loading=true;
         const draft=d;
@@ -296,6 +325,7 @@ const WorkflowStrip = (() => {
         if (mode==='archived' || mode==='past' && j?.status!=='running' && S.out?.line!==l.key) continue;
         const status=mode==='once' && !j && S.out?.line!==l.key?'Check run':drafts.has(l.key)?'Unsaved changes':j?.status==='running'||S.out?.line===l.key?'Working':
           j?.status==='held'||j?.unapproved||j?.continuation?'Needs review':
+          j?.status==='delivered' && j.appDelivery?.state==='failed'?'App save failed':
           l.route && !l.ready.ready?'Needs computer':l.route && !l.route.fits?'Work only':j?.status==='delivered'?'Result ready':j?.status || 'Saved';
         add(l.key,l.roomId,title(l),M.tasksOf(l),status,start(l),'data-route');
       }
@@ -363,7 +393,8 @@ const WorkflowStrip = (() => {
       }).join('<b class="ws-link" aria-hidden="true">→</b>')+
         (d.locked && d.job && !d.dirty ? btn('final','Result',d.mode==='final'?'ws-on':''):'')+
         (editable && d.tasks.length<6 ? btn('add','+ Add step','ws-add'):'')+
-        (editable && !d.key && !d.pendingId && d.tasks.length===1 && !d.tasks[0].text?btn('templates','Templates'):'')+'</div>';
+        (editable && !d.key && !d.pendingId && d.tasks.length===1 && !d.tasks[0].text?btn('templates','Templates'):'')+
+        (apps && editable && auto() && !(d.dirty && l && ui.routine(l)) ? apps.target(d) : '')+'</div>';
     }
     function content() {
       const j=d.job, t=d.tasks[d.i];
@@ -378,7 +409,7 @@ const WorkflowStrip = (() => {
       if (separate || (last && j.status==='delivered' && !input && r===all[0])) {
         const text=j.status==='delivered'?ui.plain(j.output):'';
         const other=!r && (j.runs?.length || j.stages?.length);
-        return {text,jobLevel:separate || other,r,all:separate?[]:all,data,
+        return {text,finalResult:true,jobLevel:separate || other,r,all:separate?[]:all,data,
           empty:j.status==='running'?'Still working…':j.error || 'No confirmed result. Open job details.'};
       }
       if (!r) return {empty:j.status==='running'?'Waiting for this step.':'No recorded attempt for this step.'};
@@ -392,7 +423,8 @@ const WorkflowStrip = (() => {
       return '<div class="ws-output"><div class="ws-actions">'+
         (v.jobLevel?'<b>Job result</b>':v.review?'':tab('step','Output')+(r?tab('input','Input'):''))+
         (v.all?.length>1?'<select aria-label="Attempt" id="ws-attempt">'+v.all.map((a,i)=>'<option value="'+esc(a.runId)+'"'+(a===r?' selected':'')+'>Attempt '+(v.all.length-i)+'</option>').join('')+'</select>':'')+
-        '<span class="ws-tools">'+(v.text?btn('copy','Copy'):'')+
+        '<span class="ws-tools">'+(apps && v.finalResult && v.text && !running()?apps.result(d.job,waitingForApp()):'')+
+          (v.text?btn('copy','Copy'):'')+
           (d.expanded || v.text?btn('expand',d.expanded?'Back':'Open'):'')+
           (!v.text && !running()?(r && v.data && !v.data.loading?btn('retry','Retry'):'')+btn('details','Job details ›'):'')+'</span></div>'+
         '<div class="ws-value" tabindex="0">'+esc(v.text || v.empty || '')+'</div>'+
@@ -444,6 +476,8 @@ const WorkflowStrip = (() => {
       if (!t || d.key && !l) return '<section class="ws-strip">'+btn('home','‹ Work')+' This workflow is no longer on the floor.</section>';
       d.locked=!!l && !M.simple(l);
       const timing=S.when?.strip;
+      const picker=apps?.picker(d);
+      if (picker) return picker;
       const change=(!live && !d.locked && !timing);
       const routine=l && ui.routine(l), preview=offlineOnly(d.tasks[0].text);
       if (page==='repeat' && !live && !timing) {
@@ -695,6 +729,7 @@ const WorkflowStrip = (() => {
       strip.onclick=ev=>{
         const b=ev.target.closest('button');
         if (!b || !strip.contains(b) || !valid() || S.when?.saving) return;
+        if (apps && b.dataset.workApp) return apps.click(b.dataset.workApp,view);
         const a=b.dataset.strip;
         if (a==='new') return fresh();
         if (a==='tasks') return ui.tasks();
@@ -851,7 +886,7 @@ const WorkflowStrip = (() => {
         if (!d) ui.refresh();
         ui.poll(); paint();
       },
-      close(){park();d=null;projection()?.clear();}, current, watching:()=>current() && d?.job?.status==='running',
+      close(){park();d=null;projection()?.clear();}, current, watching:()=>current() && (d?.job?.status==='running' || !!waitingForApp()),
       hasDraft:key=>drafts.has(key), attached:key=>current() && d?.key===key };
   }
   return { create };

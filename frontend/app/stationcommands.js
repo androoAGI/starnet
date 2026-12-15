@@ -1260,6 +1260,15 @@ const StationCommands = (() => {
       const place = typeof Places !== 'undefined' && Places.get ? Places.get(a && a.place) : null;
       if (!place) throw new Error('there is no StarNet place "' + String((a && a.place) || '') + '"; places: ' + (typeof Places !== 'undefined' ? Places.ids().join(', ') : 'none loaded — reload the page'));
       if (typeof StationUI === 'undefined' || !StationUI.showTerm) throw new Error('the station windows are not ready yet');
+      if (a.preview !== undefined) {
+        const p = Places.appPreview(place, a.preview);
+        if (typeof RoomDisplays === 'undefined' || !RoomDisplays.request)
+          throw new Error('Room displays are unavailable. Reload the station to try again.');
+        if (RoomDisplays.busy()) throw new Error('Finish or cancel the current preview first.');
+        const shown = await RoomDisplays.request({ id: p.app, room: p.room, size: p.size, fromAgent: true });
+        if (shown?.ok !== true || shown.preview !== true) throw new Error('Couldn’t verify the display preview.');
+        return { place: place.id, preview: true };
+      }
       const o = place.open;
       const ag = (o.agent || o.desk) ? resolveAgent(a && a.agent) : null;
       // the ONE opener (app/places.js), with this page's own objects

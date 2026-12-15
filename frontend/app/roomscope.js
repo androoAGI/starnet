@@ -147,6 +147,7 @@
   function drawDeskSigns(ctx, geo, T, zoom, room, bodyOf, hover) {
     deskSigns.length = 0;
     if (!geo?.props || !geo.zones) return;
+    const obstacles = typeof RoomDisplays !== 'undefined' ? RoomDisplays.obstacles(geo) : geo.props;
     const zone = room && geo.zones[room];
     const overview = !zone && Object.keys(geo.zones).length > 1;
     if (overview && !hover) return;
@@ -177,8 +178,8 @@
       const plate = [[cx - w / 2, above], [cx + gap, above], [cx - gap - w, above],
         [cx + gap, beside], [cx - gap - w, beside]].find(([x,y]) =>
         !(typeof FloorRoutes !== 'undefined' && FloorRoutes.coversRoute?.(x, y, w, h)) &&
-        !deskSigns.some(b => overlaps(x, y, w, b)) && !geo.props.some(p => p !== desk &&
-          x < (p.x + p.w) * T && x + w > p.x * T && y < (p.y + p.h) * T && y + h > p.y * T));
+        !deskSigns.some(b => overlaps(x, y, w, b)) && !obstacles.some(p => p !== desk &&
+          x < (p.x + p.w) * T && x + w > p.x * T && y < (p.y + p.h) * T && y + h > p.y * T - (typeof DisplayProp !== 'undefined' ? DisplayProp.rise(p.t) : 0)));
       if (!plate) continue;
       const [x,y] = plate;
       deskSigns.push({ desk, geo, room, x, y, w, h, left: desk.x * T, right: (desk.x + desk.w) * T, top: desk.y * T });
@@ -353,12 +354,11 @@
       const px = Math.max(10, Math.round(13 / Math.max(0.65, scale || 1)));
       ctx.font = px + 'px VT323, monospace';
       const tw = ctx.measureText(label).width + 12, th = px + 6;
-      const middle = x + (w - tw) / 2, ly = y - th - 4;
       const routes = typeof FloorRoutes !== 'undefined' && FloorRoutes;
-      // A northbound belt passes the centre of the wall. Keep the room
-      // name on a solid section and reserve it before painting port names.
-      const lx = [middle, x + w - tw - 4, x + 4].find(left =>
-        !routes?.coversRoute?.(left, ly, tw, th)) ?? middle;
+      const {lx,ly} = typeof DisplayProp !== 'undefined' ? DisplayProp.plate(
+        typeof RoomDisplays !== 'undefined' ? RoomDisplays.obstacles(geo) : geo.props,x,y,w,tw,th,routes) : {
+        lx:[x+(w-tw)/2,x+w-tw-4,x+4].find(left=>!routes?.coversRoute?.(left,y-th-4,tw,th)) ?? x+(w-tw)/2, ly:y-th-4
+      };
       const plate = { id: r.id, x: lx, y: ly, w: tw, h: th };
       signs.push(plate);
       routes?.reserveRoom?.(plate);

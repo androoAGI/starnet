@@ -627,9 +627,11 @@ const Build = (() => {
   // what the gallery is showing right now: matches across the WHOLE catalog, or the chosen tab
   // Props the STATION places for you (a plugin's terminal appears when an approved plugin brings tools) are never
   // offered in the picker: a Commander placing one by hand would get a terminal bound to nothing.
+  const isDisplay = t => typeof DisplayProp !== 'undefined' && DisplayProp.is(t);
   const STATION_PLACED = new Set(['plugin_terminal']);
   const pickable = (list) => list.filter(c => !STATION_PLACED.has(c.id));
   function propsForGrid() {
+    if (typeof DisplayProp !== 'undefined' && DisplayProp.search(propQuery)) return catalog().filter(c=>isDisplay(c.id));
     if (isSearching()) return pickable(PropSearch.matchProps(catalog(), propQuery, searchOpts()));
     if (propSection === 'saved') return BuildLibrary.savedProps(pickable(catalog()));
     if (propSection === 'abilities') return pickable(propAbility
@@ -1224,8 +1226,8 @@ const Build = (() => {
     const nativeW = (p.w || 1) * 12 + 24, nativeH = (p.h || 1) * 12 + 24;
     const density = typeof PropRemaster !== 'undefined' && PropRemaster.isProjection && PropRemaster.isProjection() ? 4 : 1;
     const off = document.createElement('canvas'); off.width = nativeW * density; off.height = nativeH * density;
-    const o = off.getContext('2d'); o.scale(density, density); o.translate(12, 12); o.imageSmoothingEnabled = true;
-    try { PropSprites.setCtx(o); PropSprites.setNow(0); PropSprites.draw({ t: p.t, x: 0, y: 0, w: p.w || 1, h: p.h || 1, r: p.r | 0, m: p.m ? 1 : 0 }, false); }
+    const o = off.getContext('2d'); o.scale(density, density); o.translate(12, isDisplay(p.t) ? DisplayProp.rise(p.t)+4 : 12); o.imageSmoothingEnabled = true;
+    try { PropSprites.setCtx(o); PropSprites.setNow(0); PropSprites.draw({ t: p.t, x: 0, y: 0, w: p.w || 1, h: p.h || 1, r: p.r | 0, m: p.m ? 1 : 0, appId:p.appId, appCreatedAt:p.appCreatedAt }, false); }
     catch (e) { return; }
     finally { if (ctx) PropSprites.setCtx(ctx); }
     const c = document.createElement('canvas'); c.width = 84; c.height = 54;   // the card's art well (refit-easy.css .refit-sel-art)
@@ -1917,7 +1919,8 @@ const Build = (() => {
     cvEl.width = Math.round(DW * SS); cvEl.height = Math.round(DH * SS);
 
     const tile = (typeof PropSprites !== 'undefined') ? PropSprites.TILE : 12;
-    const nativeW = c.w * tile + THUMB_PAD * 2, nativeH = c.h * tile + THUMB_PAD * 2;
+    const padY = isDisplay(c.id) ? DisplayProp.rise(c.id)+3 : THUMB_PAD;
+    const nativeW = c.w * tile + THUMB_PAD * 2, nativeH = c.h * tile + THUMB_PAD + padY;
     const density=typeof PropRemaster!=='undefined'&&PropRemaster.isProjection()?4:1;
     const off = document.createElement('canvas'); off.width = nativeW*density; off.height = nativeH*density;
 
@@ -1932,7 +1935,7 @@ const Build = (() => {
     // (the old '○' walkable marker is gone — playtesting showed it read as an unexplained mystery badge;
     //  the hover card already states "N×M · walkable", which is where that fact is actually legible)
     propThumbs.push({ id: c.id, w: c.w, h: c.h, off, octx: off.getContext('2d'), dctx: cvEl.getContext('2d'),
-                      nativeW, nativeH, density, bw: cvEl.width, bh: cvEl.height });
+                      nativeW, nativeH, density, bw: cvEl.width, bh: cvEl.height, padY });
     return b;
   }
   // One static, truthful preview per selection/orientation change. The gallery already owns
@@ -1950,7 +1953,7 @@ const Build = (() => {
       '<div class="refit-preview-actions">' +
       (canTurn(c.id) ? '<button class="bb xs" type="button" data-preview-turn>↻ TURN · R</button>' : '') +
       (canFlip(c.id) ? '<button class="bb xs" type="button" data-preview-flip>⇆ FLIP · M</button>' : '') + '</div></div>' +
-      '<span class="refit-placement-note">Click a clear spot on the station · Esc cancels</span>';
+      '<span class="refit-placement-note">'+(isDisplay(c.id) && c.mount==='wall' ? 'Click the back wall, then choose an app' : 'Click a clear spot on the station · Esc cancels')+'</span>';
     const alternatives = capOf(c) && capOf(c) !== 'computer' ? catalog().filter(p => capOf(p) === capOf(c)) : [];
     const more = root.querySelector('.refit-prop-more');
     more?.querySelector('.refit-designs')?.remove();
@@ -1962,7 +1965,7 @@ const Build = (() => {
     const nativeW = box.w * 12 + 24, nativeH = box.h * 12 + 24;
     const density=typeof PropRemaster!=='undefined'&&PropRemaster.isProjection()?6:1;
     const off = document.createElement('canvas'); off.width = nativeW*density; off.height = nativeH*density;
-    const o = off.getContext('2d'); o.scale(density,density);o.translate(12, 12); o.imageSmoothingEnabled = true;
+    const o = off.getContext('2d'); o.scale(density,density);o.translate(12, isDisplay(c.id) ? DisplayProp.rise(c.id)+4 : 12); o.imageSmoothingEnabled = true;
     PropSprites.setCtx(o); PropSprites.setNow(0);
     PropSprites.draw({ t: c.id, x: 0, y: 0, w: box.w, h: box.h, r, m }, false);
     const cv = host.querySelector('canvas'), d = cv.getContext('2d'); d.imageSmoothingEnabled = true;d.imageSmoothingQuality='high';
@@ -1983,7 +1986,7 @@ const Build = (() => {
       o.clearRect(0, 0, th.off.width, th.off.height);
       o.scale(th.density||1,th.density||1);
       o.imageSmoothingEnabled = false;
-      o.translate(th.pad != null ? th.pad : THUMB_PAD, th.pad != null ? th.pad : THUMB_PAD);
+      o.translate(th.pad ?? THUMB_PAD, th.padY ?? th.pad ?? THUMB_PAD);
       PropSprites.setCtx(o); PropSprites.setNow(now);
       PropSprites.draw({ t: th.id, x: 0, y: 0, w: th.w, h: th.h }, true);   // work=true → screens read alive in the preview
       const d = th.dctx, s = Math.min(th.bw / th.nativeW, th.bh / th.nativeH);
@@ -2696,6 +2699,7 @@ const Build = (() => {
          'clear deck tile' copy steered people to empty floor and three hand-wired belts. */
       const JUNC = { splitter: 1, joiner: 1, filter: 1, merger: 1, loop: 1 };
       if (WORKSTATION_TYPES[propType]) verb = (spec ? spec.label + ' · ' : '') + 'click a clear deck tile to place ' + (deskOwner ? agentLabel(deskOwner) + '’s desk' : 'it, then pick who sits there');
+      else if (isDisplay(propType)) verb = spec.label + (spec.mount==='wall' ? ' · place on the back wall, then choose an app' : ' · place on the floor, then choose an app');
       else verb = (spec ? spec.label + ' · ' : '') + (JUNC[propType] ? 'drop it ON a belt to put it on that line, or on clear floor' : 'click a clear deck tile to place' + (rowable(propType) ? ' · drag for a row' : ''));
       const bits = [];
       if (canTurn(propType)) bits.push('R turn (facing ' + FACE_WORD[propFacing(propType)] + ')');
@@ -5655,7 +5659,7 @@ const Build = (() => {
       if(k<UserProps.SCALES[UserProps.SCALES.length-1])add('SIZE + ('+Math.round(k*100)+'%)',()=>sizeMadeProp(1,p.t));
       if(!made.side&&!made.symmetric)add('\u21bb SIDE VIEW',async()=>{setHint('Starting a side view of '+(made.label||'this prop')+'\u2026');const r=await startMakeSide(p.t);if(!r)setHint('A prop job is already running \u00b7 wait for it to finish');else setHint(r.ok?'Making a side view of '+(made.label||'this prop')+' \u00b7 about $0.30 \u00b7 it turns with R when it lands':(r.message||'That side view could not be started.'));});
     }
-    if(isEditableProp(p.t)&&!WORKSTATION_TYPES[p.t])add('CONFIGURE',()=>configureProp(p,orientEv()));
+    if(isEditableProp(p.t)&&!WORKSTATION_TYPES[p.t])add(isDisplay(p.t)?(p.appId?'CHANGE APP':'CHOOSE APP'):'CONFIGURE',()=>configureProp(p,orientEv()));
     addKey('DELETE','Del',()=>deleteSelected(orientEv()),'refit-sel-del');
     // typing an exact tile: its own key in the grid (the arrows nudge; this is for "put it at 12, 4"), the fields only when asked
     addKey('POSITION','',()=>{positionOpen=!positionOpen;renderSelection();},'refit-sel-pos').setAttribute('aria-expanded',String(positionOpen));
@@ -6453,6 +6457,7 @@ const Build = (() => {
     if (t === 'filter') return typeof WorkflowPanel !== 'undefined' ? openFlowCard(p.id) : openJunctionEditor(p.id, ev);
     if (t === 'airlock') return openDoorPicker(p.id, ev);
     if (t === 'connector_portal') return openConnectorEditor(p.id, ev);
+    if (isDisplay(t)) return RoomDisplays.configure(p.id);
     if (t === 'plugin_terminal') return openPluginBinder(p.id, ev);
     if (t === 'intake' || t === 'outbox' || t === 'merger' || t === 'splitter' || t === 'joiner' || t === 'loop') return openFlowCard(p.id);
     // no config surface: answer the click honestly instead of doing nothing
@@ -6465,13 +6470,14 @@ const Build = (() => {
      green CLICK TO PLACE while the click snapped onto a belt the model then refused, or landed the piece on another tile */
   const SNAP_JUNCTIONS = { filter: 1, splitter: 1, merger: 1, joiner: 1, loop: 1 };
   function junctionSnap(t, px, py) {
+    if (isDisplay(t)) return DisplayProp.snap(station,t,px,py);
     if (!SNAP_JUNCTIONS[t] || station.beltAt(px, py)) return null;
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) if (station.beltAt(px + dx, py + dy)) return { x: px + dx, y: py + dy };
     return null;
   }
   const openPropEditor = (id, t, ev) => { const p = station && station.propById(id); if (p) configureProp(p, ev); };
   const PROP_EDITABLE = { bay: 1, filter: 1, merger: 1, splitter: 1, joiner: 1, loop: 1, airlock: 1, connector_portal: 1, plugin_terminal: 1, intake: 1, outbox: 1 };   // merger/splitter = flow card only (no config)
-  const isEditableProp = t => !!PROP_EDITABLE[t] || !!WORKSTATION_TYPES[t];   // a workstation binds an agent + opens its picker on place/click
+  const isEditableProp = t => isDisplay(t) || !!PROP_EDITABLE[t] || !!WORKSTATION_TYPES[t];   // a workstation binds an agent + opens its picker on place/click
   function beltUnderFoot(t, x, y, size) {
     if (!CONNECT_TYPES[t] || JUNCTION_TAG_TYPES[t] || !linkedFloor()) return null;
     const tiles = new Set();
@@ -6486,12 +6492,9 @@ const Build = (() => {
   // the pointer: the ghost, its art and the landing flash stand THERE (final floor lane M4 — preview == commit)
   const landRect = (foot, rect, s) => (foot && foot.v && foot.v.ok && foot.v.x != null) ? { x1: foot.v.x, y1: foot.v.y, x2: foot.v.x + s.w - 1, y2: foot.v.y + s.h - 1 } : rect;
   function commitPropStamp(d, ev) {
-    // CLICK-ON-MACHINE WINS: a click (no drag) on ANY existing prop inspects it instead of attempting
-    // a placement on top of it — placement happens only on clear deck. (The old rule only caught a
-    // same-type editable prop, so clicking a bay with a desk armed silently tried an invalid place —
-    // the exact "it believes I'm trying to place something" complaint.)
+    // CLICK-ON-MACHINE WINS: a click inspects an existing piece. A drag places.
     if (!d.moved) {
-      const exist = station.propAt(d.cur.tx, d.cur.ty);
+      const exist = (isDisplay(propType) && propAtEvent(ev)) || station.propAt(d.cur.tx, d.cur.ty);
       const ep = exist && station.propById(exist);
       if (ep) { onInspect(ep, ev); return; }
     }
@@ -6503,7 +6506,7 @@ const Build = (() => {
     // NEXT to one, snap it onto the nearest belt tile instead of leaving an inert junction (the exact
     // silent failure of the 2026-07-05 playtest). Dropped ON a belt already? Unchanged. (junctionSnap — the hover ghost asks the same)
     const snapped = junctionSnap(propType, px, py);
-    if (snapped) { px = snapped.x; py = snapped.y; flashTip(ev, 'snapped onto the line', true); }
+    if (snapped) { px = snapped.x; py = snapped.y; if (!isDisplay(propType)) flashTip(ev, 'snapped onto the line', true); }
     const placement = { t: propType, x: px, y: py, w: s.w, h: s.h, block: propSpec(propType).blocks !== false };
     const pr = propFacing(propType), pm = propFlipOn(propType);
     if (pr) placement.r = pr;                            // orientation rides the placement (omitted when south)
@@ -6555,17 +6558,16 @@ const Build = (() => {
         if (propType === 'connector_portal') { if (Tutorial.onConnectorPlaced) Tutorial.onConnectorPlaced(); }
         else if ((!isEditableProp(propType) || CONNECT_TYPES[propType]) && Tutorial.onPropPlaced) Tutorial.onPropPlaced(propType);
       }
-      // PLACEMENT FLOW (2026-08-10, Andrew's order): a prop stamp KEEPS the tool and the pick
-      // armed — dropping to SELECT here threw the user out of the prop drawer after EVERY
-      // placement, so furnishing a room meant a re-pick per prop. Double-stamping on top of the
-      // fresh prop can't happen (CLICK-ON-MACHINE WINS inspects it; occupied tiles fail red).
-      // ESC / right-click still drops the tool; rooms and blueprints keep their one-shot flow.
-      // Configuration is a separate, explicit click on the placed object.
+      // Keep the tool armed after a stamp. The selection card offers explicit configuration.
     }
     if (res && res.ok) renderEquipmentInfo(propType);
     if (res && res.ok && held && held.newLine) {   // NEW LINE (startNewLine): one INBOX, where they clicked — then the hand's way on
       setHand(null, { silent: true });
       return feedback(res, ev, 'INBOX PLACED · DRAG FROM IT TO LAY YOUR LINE');
+    }
+    if (res && res.ok && isDisplay(propType)) {
+      deselectTool();
+      setSelection([res.id]); return feedback(res, ev, 'Display placed · Choose app in the selection card');
     }
     if (res && res.ok && WORKSTATION_TYPES[propType]) {
       if (owner) { deskOwner = null; setHint(); }   // the next desk dropped is nobody's until picked
@@ -6661,13 +6663,14 @@ const Build = (() => {
     }
     feedback(res, ev, res && res.dir ? ('belt → ' + res.dir) : 'belt');
   }
+  function moveDelta(d,p) {
+    const dx = d.cur.tx - d.start.tx, dy = d.cur.ty - d.start.ty;
+    return p && isDisplay(p.t) ? DisplayProp.move(station,p,dx,dy) : {dx,dy};
+  }
   function commitPropMove(d, ev) {
-    let dx = d.cur.tx - d.start.tx, dy = d.cur.ty - d.start.ty;
+    const mp = station.propById(d.propId), {dx,dy} = moveDelta(d,mp);
     if (!dx && !dy) { hideTip(); return; }
-    // a MOVE is only ever a move: an OUTBOX aimed at another line's INBOX is THE HAND's SEND TO (selectedDragAims / planHandGesture —
-    // its ghost, its commit); the old propmove SEND TO here could only be reached by Shift-moving onto an INBOX and letting Shift go
-    // before the release, and then sent where its own ghost had shown a refused move (wave 2, build-13)
-    const mp = station.propById(d.propId);
+    // A move never configures a handoff. Its preview and release share the same snapped delta.
     // belts never ride along with a machine: say so at the drop (the ghost already warned amber)
     const left = mp ? beltsLeftBehind(mp, mp.x + dx, mp.y + dy) : 0;
     // (a SELECTED conveyor machine let go on another machine never lands here: that drag is THE HAND's — selectedDragAims)
@@ -7584,7 +7587,8 @@ const Build = (() => {
     if (drag.mode === 'propstamp') {
       const row = rowSpots(drag);
       if (row) return { rects: row.map(r => ({ x1: r.x, y1: r.y, x2: r.x + r.w - 1, y2: r.y + r.h - 1 })), v: { ok: row.some(r => r.v && r.v.ok) }, kind: 'prop', row };
-      const s = propBox(propType, propFacing(propType)), tx = drag.cur.tx, ty = drag.cur.ty;   // ghost shows the TURNED box
+      const s = propBox(propType, propFacing(propType)), sn = isDisplay(propType) && junctionSnap(propType,drag.cur.tx,drag.cur.ty);
+      const tx = sn ? sn.x : drag.cur.tx, ty = sn ? sn.y : drag.cur.ty;
       const rect = { x1: tx, y1: ty, x2: tx + s.w - 1, y2: ty + s.h - 1 };
       const links = isWorkflowType(propType) ? ghostLinks({ props: [{ t: propType, x: tx, y: ty, w: s.w, h: s.h }] }) : [];
       const foot = beltUnderFoot(propType,tx,ty,s);
@@ -7592,7 +7596,7 @@ const Build = (() => {
     }
     if (drag.mode === 'propmove') {
       const p = station.propById(drag.propId); if (!p) return null;
-      const dx = drag.cur.tx - drag.start.tx, dy = drag.cur.ty - drag.start.ty;
+      const {dx,dy} = moveDelta(drag,p);
       const nx = p.x + dx, ny = p.y + dy;
       const rect = { x1: nx, y1: ny, x2: nx + p.w - 1, y2: ny + p.h - 1 };
       const links = isWorkflowType(p.t) && (dx || dy) ? ghostLinks({ props: [{ t: p.t, x: nx, y: ny, w: p.w, h: p.h }], ignoreId: p.id }) : [];

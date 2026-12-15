@@ -95,6 +95,14 @@ function boot(opts) {
   const shown = key => open.has(key) ? { open: true, key, title: key.toUpperCase(), section: null } : { open: false, key };
   const context = {
     Places, console, setTimeout, clearTimeout,
+    RoomDisplays: opts.noDisplays ? undefined : {
+      busy: () => !!opts.busyDisplay,
+      request: async p => {
+        calls.push(['preview', JSON.parse(JSON.stringify(p))]);
+        if (opts.ambiguous) throw new Error('Two apps share this name.');
+        return opts.notShown ? { ok: true } : { ok: true, preview: true };
+      }
+    },
     document: { addEventListener: () => {} },
     fetch: async (url, init) => { acks.push(JSON.parse(init.body)); return { ok: true }; },
     Workstreams: { activeId: () => opts.active || 'ws1' },
@@ -135,6 +143,28 @@ function boot(opts) {
   env = boot(); r = await env.run({ place: 'apps' });
   eq(env.calls, [['term', 'apps', undefined]], 'Apps opens its own window regardless of list size');
   ok(/^OPEN on the Commander's screen: APPS\b/.test(r.content), 'the Apps route names the app launcher');
+  const preview = { place: 'apps', preview: { app: ' Sales board ', room: ' Studio ', size: 'command' } };
+  env = boot(); r = await env.run(preview);
+  eq(env.calls, [['preview', { id: 'Sales board', room: 'Studio', size: 'command', fromAgent: true }]], 'only the display preview, no app launcher');
+  ok(/^PREVIEW ONLY/.test(r.content) && /Nothing has been placed/.test(r.content), 'no placement claim');
+  env = boot(); await env.run({ target: 'apps', preview: { app: 'brief' } });
+  eq(env.calls, [['preview', { id: 'brief', fromAgent: true }]], 'room and size can be chosen on screen');
+  for (const opts of [{ idle: true }, { active: 'other' }, { ctx: null }, { busyDisplay: true }, { noDisplays: true }]) {
+    env = boot(opts); r = await env.run({ ...preview, origin: { streamId: 'ws1', runId: 'run1' } });
+    ok(/^REFUSED/.test(r.content) && !env.calls.length, 'an unwatched, busy or unsupported page stays untouched');
+  }
+  for (const input of [{ place: 'build', preview: preview.preview },
+    ...[null, {}, { app:' ' }, { app:'a', room:3 }, { app:'a', size:'big' }, { app:'a', confirm:true }]
+      .map(p => ({ place:'apps', preview:p }))]) {
+    env = boot(); r = await env.run(input);
+    ok(/^REFUSED/.test(r.content) && !env.calls.length, 'reject invalid previews without falling back to a window');
+  }
+  for (const opts of [{ notShown:true }, { ambiguous:true }]) {
+    env = boot(opts); r = await env.run(preview);
+    ok(/^REFUSED/.test(r.content) && env.calls.length === 1, 'no verified preview, no success claim');
+  }
+  const old = makeStationShowTool({ station:{ request:async () => ({ ok:true, result:{ place:'apps', open:true } }) } });
+  ok(/^REFUSED/.test((await old.tool.run(preview, {})).content), 'an older launcher receipt is not a display receipt');
   env = boot(); await env.run({ place: 'new-schedule' });
   eq(env.calls, [['term', 'automation', 'routines-create']], 'a form opens on its own section');
   env = boot(); await env.run({ place: 'to-review' });

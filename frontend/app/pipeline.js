@@ -616,7 +616,8 @@
       const ids=w.tasks.map((_,i)=>lineId+'_d'+i), propIds=[intakeId,...ids,out];
       if (plan.lines.some(l=>l.lineId===lineId) || propIds.some(id=>plan.lineOfProp[id] || plan.agentOfDock[id])) continue;
       plan.lines.push({lineId,name:w.name,propIds,intakes:[intakeId],intakeId,outboxes:[out],
-        agents:w.tasks.map(t=>t.aid),workflow:true,stages:ids.length,maxHops:LINE_LIMIT_DEFAULTS.maxHops});
+        agents:w.tasks.map(t=>t.aid),workflow:true,stages:ids.length,maxHops:LINE_LIMIT_DEFAULTS.maxHops,
+        ...(w.appId ? {appId:w.appId,appCreatedAt:w.appCreatedAt} : {})});
       for (const id of propIds) plan.lineOfProp[id]=lineId;
       plan.sources.push({propId:intakeId,tiles:[],workflowDock:ids[0]});
       plan.reachDock[ids[0]]=true;
