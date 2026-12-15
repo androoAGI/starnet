@@ -655,13 +655,13 @@ const WorldLight = (() => {
     }
 
     // Light catches the recessed metal at actual open corridor mouths.
-    // doorDefs supplies a single pair of neighbouring tiles per open seam.
+    // Only framed floor transitions emit light. Open decks remain continuous.
     // Confine the spill to those two tiles. Keep the trim translucent so
     // crossing crew and belts remain visible through the screen composite.
     function sillLight(g) {
       if (!geo.doorDefs || !geo.zoneGrid || !geo.isCorridor) return;
       const T = geo.TILE, zone = (x, y) => geo.zoneGrid[y * geo.COLS + x];
-      for (const [x, y, u, v] of geo.doorDefs) {
+      for (const [x, y, u, v] of geo.sillDefs || geo.doorDefs) {
         const a=zone(x,y), b=zone(u,v);
         if (geo.isCorridor(a) === geo.isCorridor(b)) continue;
         const warm=typeof RoomFinish!=='undefined'&&RoomFinish.residential(geo,geo.isCorridor(a)?b:a);

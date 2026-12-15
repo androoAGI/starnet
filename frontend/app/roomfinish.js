@@ -209,6 +209,68 @@ const RoomFinish = (() => {
     }
     return {all,rooms};
   }
-  return {presets,parts,interiors,decks,clean,restore,edit,slots,canMount,shipExterior,residential};
+  // Classify the entire passable span before looking at individual zone IDs.
+  // A long corridor's outside edge cannot stand in for a room's missing wall.
+  // Only a single room with two real shoulders may own a corridor entrance.
+  // This is also the source of the clearance lanes used by walking crew.
+  function classifyJoins(g, pairs) {
+    const { COLS, ROWS, idx, zoneGrid, canStep, isCorridor } = g;
+    const open = new Set(), mouths = [];
+    const at = (x,y) => zoneGrid[idx(x,y)];
+    const hall = z => isCorridor && z != null && isCorridor(z);
+    function scan(horizontal, fixed, start) {
+      const limit = horizontal ? COLS : ROWS;
+      const near = c => horizontal ? at(c, fixed-1) : at(fixed-1, c);
+      const far = c => horizontal ? at(c, fixed) : at(fixed, c);
+      function state(c) {
+        const a = near(c), b = far(c);
+        if (a === b) return 0;
+        if (a == null || b == null) return 2;
+        const x = horizontal ? c : fixed-1, y = horizontal ? fixed-1 : c;
+        const u = horizontal ? c : fixed, v = horizontal ? fixed : c;
+        return canStep(x,y,u,v) || canStep(u,v,x,y) ? 1 : 2;
+      }
+      // Projected door pairs are in tile order. Only the first in a run owns it.
+      if (pairs && start && state(start-1) === 1) return start;
+      if (!pairs && state(start) !== 1) return start;
+      let end = start;
+      while (end+1 < limit && state(end+1) === 1) end++;
+      let roomSide = null, room, mixed = false;
+      for (let c = start; c <= end; c++) {
+        const a = hall(near(c)), b = hall(far(c));
+        const side = !!a === !!b ? null : a ? far : near;
+        if (c === start) { roomSide = side; room = side && side(c); }
+        else if (side !== roomSide || (side && side(c) !== room)) { mixed = true; break; }
+      }
+      const shoulder = c => (!roomSide || roomSide(c) === room) && state(c) === 2;
+      let left = 0, right = 0;
+      if (!mixed) {
+        for (let c = start-1; c >= 0 && shoulder(c); c--) left++;
+        for (let c = end+1; c < limit && shoulder(c); c++) right++;
+      }
+      // An opening is a doorway only when narrower than the wall it pierces.
+      if (left && right && end-start+1 < left+right) {
+        if (horizontal && roomSide === far) mouths.push({ start, end, y: fixed });
+      } else {
+        for (let c = start; c <= end; c++) {
+          if (horizontal) { open.add(c+','+(fixed-1)+',s'); open.add(c+','+fixed+',n'); }
+          else { open.add((fixed-1)+','+c+',e'); open.add(fixed+','+c+',w'); }
+        }
+      }
+      return end;
+    }
+    if (pairs) {
+      for (const [x,y,u,v] of pairs) {
+        if (x === u) scan(true, v, x);
+        else scan(false, u, y);
+      }
+    } else {
+      // Standalone material previews and renderer fixtures supply a raw grid.
+      for (let y=1; y<ROWS; y++) for (let x=0; x<COLS; x++) x=scan(true,y,x);
+      for (let x=1; x<COLS; x++) for (let y=0; y<ROWS; y++) y=scan(false,x,y);
+    }
+    return {open, mouths};
+  }
+  return {classifyJoins,presets,parts,interiors,decks,clean,restore,edit,slots,canMount,shipExterior,residential};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=RoomFinish;

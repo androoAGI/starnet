@@ -102,4 +102,58 @@ A.eq(open.size, 16, 'the A|C join is the ONLY open join in this station (8 tiles
       (global.document above throws if a paint pass ever leaks into this path). */
 A.eq(StationBake.seamOpenJoins(geo).join('|'), StationBake.seamOpenJoins(geo).join('|'), 'seam classification is deterministic');
 
+
+// A long corridor can cross several rooms with no solid wall at their boundaries.
+// Verify the same projected spans used by the renderer and crew, in all four directions.
+{
+  const WM = require('../frontend/app/worldmodel.js');
+  const start = WM.create().serialize(), base = start.rooms[start.order[0]];
+  function station(rects) {
+    const rooms = {}, order = [];
+    for (const [kind, x1, y1, x2, y2] of rects) {
+      const id = 'r' + (order.length + 1);
+      order.push(id);
+      rooms[id] = { ...base, id, name: id, kind, rects: [{ x1, y1, x2, y2 }],
+        floorStyle: kind === 'corridor' ? 'onyx' : 'hull', floorMat: kind === 'corridor' ? 'runner' : 'alloy' };
+    }
+    return WM.create({ ...start, rooms, order, props: [], belts: [] }).projectGeometry();
+  }
+  const joined = [['corridor', -77, -7, 94, -5], ['hab', -90, -4, -71, 14],
+    ['hab', -70, -4, -67, 14], ['hab', -66, -4, -58, 10]];
+  for (let turn = 0; turn < 4; turn++) {
+    const spin = (x, y) => {
+      for (let i = 0; i < turn; i++) [x, y] = [-y, x];
+      return [x, y];
+    };
+    const g = station(joined.map(([k, a, b, c, d]) => {
+      const [x, y] = spin(a, b), [u, v] = spin(c, d);
+      return [k, Math.min(x, u), Math.min(y, v), Math.max(x, u), Math.max(y, v)];
+    }));
+    const os = new Set(StationBake.seamOpenJoins(g));
+    const dir = ['s', 'w', 'n', 'e'][turn];
+    const at = (x, y) => { const [a, b] = spin(x, y); return [a - g.origin.tx, b - g.origin.ty]; };
+    const point = (x, y) => { const [a,b] = at(x,y); return [(a + .5) * g.TILE, (b + 1) * g.TILE - 1]; };
+    for (let x = -77; x <= -58; x++) {
+      A.ok(os.has(at(x,-5).join(',') + ',' + dir), 'continuous opening at ' + x + ', rotation ' + turn);
+      const p = g.footPoint(...at(x,-5));
+      A.eq([p.x,p.y], point(x,-5), 'no invisible jamb at ' + x + ', rotation ' + turn);
+    }
+    for (const boundary of [-70,-66]) {
+      const a = point(boundary - 1,-5), b = point(boundary,-5);
+      A.ok(g.clearFootSegment(...a,...b) && g.clearFootSegment(...b,...a), 'straight walk across room split ' + boundary);
+    }
+    A.ok(g.doorDefs.length >= 20, 'physical connections remain');
+    A.eq(g.sillDefs?.length, 0, 'no lit stripes or wear plates on a shared floor');
+  }
+  // The corridor can be split into many sections without changing a real frame.
+  for (const width of [1,2,3,4,7,12,31]) {
+    const g = station([['hab', -width-4, 0, width+6, 6],
+      ['corridor', 0,-4,width-1,-1], ['corridor',width,-4,width+1,-1]]);
+    const x = -g.origin.tx, y = -g.origin.ty;
+    A.ok(!StationBake.seamOpenJoins(g).includes(x+','+y+',n'), 'framed passage retains its shoulders');
+    A.eq(g.sillDefs?.filter(d => d[1] === y-1 && d[3] === y).length,width+2,'real threshold across split hallway');
+    A.eq(g.footPoint(x,y-1).x,x*g.TILE+11.5,'real left jamb still has clearance');
+  }
+}
+
 A.report('stationbake.seam');

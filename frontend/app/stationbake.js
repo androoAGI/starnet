@@ -575,71 +575,9 @@ const StationBake = (() => {
      void past the opening — there is no wall for it to be a hole in, and the two decks are one
      floor: paint nothing and let them meet.
 
-     Classified once per bake straight off the zone grid, keyed on world tile coords so a chunked
-     bake and a monolithic bake can never disagree. */
-  // 0 = the seam line has run out here (void/void, or the same zone on both sides — no seam at all)
-  // 1 = an OPEN seam (two zones, passable)   2 = WALL (one side void, or a sealed seam)
-  function seamClass(g, ax, ay, bx, by) {
-    const idx = g.idx, COLS = g.COLS, ROWS = g.ROWS, zg = g.zoneGrid;
-    const at = (x, y) => (x < 0 || y < 0 || x >= COLS || y >= ROWS) ? null : zg[idx(x, y)];
-    const za = at(ax, ay), zb = at(bx, by);
-    if (za === zb) return 0;                                   // covers void/void and interior alike
-    if (za == null || zb == null) return 2;
-    return (g.canStep(ax, ay, bx, by) || g.canStep(bx, by, ax, ay)) ? 1 : 2;
-  }
-  /* ---- and a doorway is a MINORITY OF THE WALL IT PIERCES ----
-     "Capped by wall at both ends" alone is NOT the definition, and shipping it that way put the
-     border straight back (Andrew, 2026-08-05, red circle round the seam in his own station: "this
-     does not look blended in the slightest"). His geometry is why:
-
-         r1  HAB       x0..17, y0..10
-         r8  CORRIDOR  x3..4,  y11..18
-         r9  HAB       x5..16, y11..18
-
-     The seam under r1 is one contiguous OPEN run x3..16 — the corridor and the room below are
-     side by side, so nothing breaks it — and it happens to be capped by 3 tiles of wall at x0..2
-     and 1 tile at x17. Both ends walled, so the cap test alone called a FOURTEEN-tile opening a
-     doorway and dressed every tile of it. That is a room's whole face, not a door.
-
-     The missing half is scale, and it needs no magic number: an opening is a doorway when it is
-     SHORTER THAN THE WALL IT INTERRUPTS. 14 tiles of gap against 4 of wall is not a hole in a wall,
-     it is two rooms that meet. 3 tiles of hallway mouth against 10 of a room's south wall is.
-     Measured off the seam line itself, so it scales with the station and never needs tuning. */
-  const wallRunFrom = (seg, from, d, lo, hi) => { let n = 0; for (let c = from; c >= lo && c <= hi; c += d) { if (seg(c) !== 2) break; n++; } return n; };
-
-  /* every open seam that is NOT a doorway, as 'x,y,side' for the tile on each side of it. Runs are
-     walked whole — doorway-ness is a property of the RUN, not of one tile in it, so a 14-tile join
-     resolves once and identically for all 14. */
-  function classifyJoins(g) {
-    const open = new Set(), COLS = g.COLS, ROWS = g.ROWS;
-    const doorway = (seg, a, b, hi) => {
-      const wLo = wallRunFrom(seg, a - 1, -1, 0, hi), wHi = wallRunFrom(seg, b + 1, 1, 0, hi);
-      return wLo > 0 && wHi > 0 && (b - a + 1) < wLo + wHi;   // jambs on both sides, and narrower than them
-    };
-    for (let y = 1; y < ROWS; y++) {                                    // horizontal seams: row y-1 | row y
-      const seg = c => seamClass(g, c, y - 1, c, y);
-      for (let x = 0; x < COLS; x++) {
-        if (seg(x) !== 1) continue;
-        let x2 = x; while (x2 + 1 < COLS && seg(x2 + 1) === 1) x2++;
-        if (!doorway(seg, x, x2, COLS - 1)) {
-          for (let c = x; c <= x2; c++) { open.add(c + ',' + (y - 1) + ',s'); open.add(c + ',' + y + ',n'); }
-        }
-        x = x2;
-      }
-    }
-    for (let x = 1; x < COLS; x++) {                                    // vertical seams: col x-1 | col x
-      const seg = c => seamClass(g, x - 1, c, x, c);
-      for (let y = 0; y < ROWS; y++) {
-        if (seg(y) !== 1) continue;
-        let y2 = y; while (y2 + 1 < ROWS && seg(y2 + 1) === 1) y2++;
-        if (!doorway(seg, y, y2, ROWS - 1)) {
-          for (let c = y; c <= y2; c++) { open.add((x - 1) + ',' + c + ',e'); open.add(x + ',' + c + ',w'); }
-        }
-        y = y2;
-      }
-    }
-    return open;
-  }
+     RoomFinish classifies each opening once per projection. Unprojected
+     renderer inputs have the same rule, applied directly to their grid. */
+  const classifyJoins = g => g.openJoins || finishes?.classifyJoins(g).open || new Set();
   const isOpenJoin = (x, y, side) => openJoins.has(x + ',' + y + ',' + side);
   /* the same question asked of a `doorDefs` pair, for the two LIGHT passes that walk it. worldmodel
      emits every pair +x/+y ordered, so the owning tile is always the first one. Both passes exist to
