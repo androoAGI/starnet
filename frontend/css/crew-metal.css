@@ -54,13 +54,13 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
   }
   & #left.cf-on #cf-menu {
     & .cf-access {
-      display: flex; align-items: center; gap: 9px; margin: 0;
-      padding: 3px 1px; min-width: 0;
+      display: flex; align-items: center; gap: 7px; margin: 0;
+      padding: 4px 1px 2px; min-width: 0;
       & #ws-rail-search {
         flex: 1 1 0; padding: 0; margin: 0;
         & label::before { left: 11px; pointer-events: none; }
         & #ws-search {
-          height: 34px; border-radius: 20px; corner-shape: round;
+          height: 32px; border-radius: 16px; corner-shape: round;
           padding: 0 5px 0 33px; font: 17px/1 'VT323',monospace; letter-spacing: .25px;
           &::placeholder { color: var(--deck-muted) !important; opacity: 1; }
         }
@@ -68,7 +68,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
     }
     & .cf-access #ws-new, & .cf-access button {
       position: relative; display: grid; place-items: center; flex: none;
-      width: 28px; height: 28px; min-height: 28px; min-width: 28px;
+      width: 32px; height: 32px; min-height: 32px; min-width: 32px;
       padding: 0; border: 0; border-radius: 50%; color: var(--vx-ink);
       background: var(--vx-knob); box-shadow: var(--deck-dial-shadow);
       &:hover { background: var(--vx-knob-hot); }
@@ -105,99 +105,157 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
       }
     }
   }
+  /* THE CREW DECK (Andrew 12-14: "the sessions now look hideous, the agent pfp looks too small").
+     One LCD holds the roster. Every agent is a card on it with the full-size VECTOR lens. An open
+     agent's card grows a tray: the same card, a hairline under its head, and its chats in one
+     recessed well flush with the card's inner edges. No tree line, no loose rows. The roster
+     keeps its scrollbar slot (8 px) on the right, so cards sit 6 px in on the left and flush
+     against that slot on the right: both edges read the same. */
   & #left.cf-on:not(.cf-browse) #cf-stack {
-    --cf-name-x: 72px;
-    margin: 4px var(--vx-gut) 12px; padding: 4px 0; border-radius: 12px;
+    --cf-name-x: 76px; --cf-lamp-w: 24px; --cf-card-in: 6px; --cf-card-out: 0px; --cf-well-in: 9px;
+    --cf-ring: rgba(var(--ph-rgb),.24);
+    --cf-plate: linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.015));
+    margin: 4px var(--vx-gut) 12px; padding: 5px 0; border-radius: 12px;
     background: var(--vx-lcd); box-shadow: var(--vx-lcd-shadow);
     /* Use the same phosphor scrollbar as the original glass roster.
        Reserve its slot so the menu target stays put as the list changes. */
     scrollbar-width: auto; scrollbar-color: auto; scrollbar-gutter: stable;
-    /* Leave the station's porthole, LED, selected, working and waiting
-       states to VECTOR. The count sits below the level, beside status. */
+
     & #crew > .crew-row {
-      display: grid; grid-template-columns: var(--cf-name-x) minmax(0,1fr);
-      padding: 6px 12px 6px 0 !important; min-height: 62px; gap: 0;
-      & .crew-portrait { justify-self: center; margin: 0 !important; }
-      &[aria-expanded=true] { margin-bottom: 0 !important; border-radius: 0 !important; }
-      /* Only the name and level use the full width. Reserve the lower
-         right corner for the count, even with an Overseer or live step. */
+      display: grid; grid-template-columns: var(--cf-name-x) minmax(0,1fr); gap: 0;
+      margin: 2px var(--cf-card-out) 2px var(--cf-card-in) !important; padding: 7px 12px 7px 0 !important; min-height: 70px;
+      border-radius: 10px !important; corner-shape: round;
+      /* The lens is drawn for whole screen pixels at full size: never the laptop two-thirds here. */
+      & .crew-portrait { justify-self: center; margin: 0 !important; zoom: 1 !important; }
       & .crew-main { padding-right: 34px; }
-      & .crew-name { flex-basis: calc(100% + 34px); margin-right: -34px; }
+      & .crew-name { flex-basis: calc(100% + 34px); margin-right: -34px; font-size: 20px; }
       & .rs-ovr-tag { overflow-wrap: anywhere; }
       & .cf-count {
-        top: auto; bottom: 12px; right: 12px; transform: none;
+        top: auto; bottom: 13px; right: 13px; transform: none;
         font-size: 15px; color: var(--deck-muted); text-align: right;
         &.cf-alert { color: var(--gold); }
       }
-      &[aria-expanded=true] .cf-count { color: var(--vx-core); }
+      &[aria-expanded=true] {
+        margin-bottom: 0 !important; border-radius: 10px 10px 0 0 !important;
+        & .cf-count { color: var(--vx-core); }
+      }
+      /* An open card that is not the focused one: the plate and ring, no lit band. */
+      &[aria-expanded=true]:not(.filtering):not(.asking) {
+        background: var(--cf-plate) !important;
+        box-shadow: inset 0 0 0 1px var(--cf-ring), inset 0 1px rgba(255,255,255,.08) !important;
+      }
+      &[aria-expanded=true].filtering:not(.asking) {
+        box-shadow: inset 3px 0 0 var(--vx-node), inset 0 0 0 1px var(--cf-ring),
+          inset 0 1px 0 rgba(255,255,255,.2), inset 0 -1px 0 rgba(0,0,0,.45) !important;
+      }
     }
-    /* Live and background chats use one full-width tray and the portrait's column. */
+
+    /* The tray is the card's lower half: its sides and foot carry the card's ring. */
     & .cf-clip {
-      background: rgba(0,0,0,.32);
-      box-shadow: inset 0 3px 5px -4px #000, inset 0 -1px rgba(255,255,255,.07);
+      margin: 0 var(--cf-card-out) 5px var(--cf-card-in); border-radius: 0 0 10px 10px;
+      background: var(--cf-plate), rgba(0,0,0,.22);
+      box-shadow: inset 1px 0 var(--cf-ring), inset -1px 0 var(--cf-ring), inset 0 -1px var(--cf-ring);
     }
+    & .cf-page {
+      margin: 8px var(--cf-well-in) var(--cf-well-in); padding: 3px;
+      border-radius: 8px; corner-shape: round;
+      background: var(--vx-well); box-shadow: var(--vx-well-shadow);
+    }
+    & .cf-clip:has(> button[data-cf=older]:not([hidden])) .cf-page { margin-bottom: 2px; }
     & #ws-wrap, & #ws-wrap #workstreams {
       margin: 0 !important; padding: 0 !important; border: 0;
       width: 100% !important; border-radius: 0; gap: 0;
       background: none !important; box-shadow: none !important;
     }
+
+    /* A chat is one track in the well: lamp, title, age. The detail line sits under the title. */
     & :is(#ws-wrap #workstreams,.cf-page) > .ws-row {
-      grid-template-columns: var(--cf-name-x) minmax(0,1fr) auto auto;
-      padding: 6px 7px 6px 0 !important; margin: 0 !important; border-radius: 0 !important;
+      grid-template-columns: var(--cf-lamp-w) minmax(0,1fr) auto auto;
+      padding: 7px 8px 7px 0 !important; margin: 0 !important; border-radius: 6px !important; corner-shape: round;
       border: 0; column-gap: 0; font: 18px/1.05 'VT323',monospace;
-      & .ws-dot { justify-self: center; width: 7px; height: 7px; border-radius: 50%; }
-      & .ws-dot.seen { opacity: .24; }
+      & + .ws-row:not(.sel) { box-shadow: inset 0 1px rgba(var(--ph-rgb),.09) !important; }
+      & .ws-dot { justify-self: center; }
+      & .ws-dot.seen { opacity: .42; }
       &:not(.attn) {
-        background: transparent !important; box-shadow: none !important;
-        &:is(:hover,:focus-visible) { background: rgba(var(--ph-rgb),.055) !important; }
-        &.sel {
+        background: transparent !important;
+        &:not(.sel):is(:hover,:focus-visible) {
           background: linear-gradient(90deg,rgba(var(--ph-rgb),.14),rgba(var(--ph-rgb),.05)) !important;
-          box-shadow: inset 3px 0 var(--vx-node) !important;
-          & :is(.ws-title,.cf-detail) { color: #fff; text-shadow: 0 0 5px rgba(var(--ph-rgb),.42); }
+        }
+        &.sel {
+          background: linear-gradient(180deg,rgba(255,255,255,.1),rgba(255,255,255,0) 55%),
+            linear-gradient(90deg,rgba(var(--ph-rgb),.42),rgba(var(--ph-rgb),.16)) !important;
+          box-shadow: inset 3px 0 var(--vx-node), inset 0 1px rgba(255,255,255,.16), inset 0 -1px rgba(0,0,0,.4) !important;
+          & :is(.ws-title,.cf-detail) { color: #fff !important; text-shadow: 0 0 6px rgba(var(--ph-rgb),.7) !important; }
+          & + .ws-row { box-shadow: none !important; }
         }
       }
       & .ws-title {
-        color: var(--deck-screen); font-size: var(--sn-rail-title,17px) !important;
-        letter-spacing: normal; line-height: 1.05;
+        color: var(--deck-screen); font-size: var(--sn-rail-title,18px) !important;
+        letter-spacing: .2px; line-height: 1.1;
+        white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis;
       }
-      & .cf-detail { margin-top: 2px; font-size: var(--cf-detail-size,15px); line-height: 1.04; color: var(--deck-muted); }
-      &:not(.sel) .ws-dot:is(.seen,.unseen) ~ .cf-detail:not([hidden]) { -webkit-line-clamp: 1; }
+      & .cf-detail { margin-top: 3px; font-size: var(--cf-detail-size,15px); line-height: 1.05; color: var(--deck-muted); }
+      & .cf-detail:not([hidden]) { -webkit-line-clamp: 1 !important; }
     }
     & :is(#ws-wrap #workstreams,.cf-page) > .ws-row:not(.renaming) {
-      /* Only settled rows have an age. Let the actions key take its
-         place on hover without shifting the title or hiding a live status. */
+      /* Only settled rows have an age. The actions key takes its place on hover
+         without shifting the title or hiding a live status. */
       & .ws-dot:is(.seen,.unseen,.failed) ~ .ws-meta {
         display: block !important; grid-area: meta; justify-self: end; pointer-events: none;
         font-size: 15px; line-height: 1; color: var(--deck-muted);
       }
       &:is(.cf-stamped,.sel,:hover,:focus-within) .ws-meta { visibility: hidden; }
       @media (hover: none) { & .ws-meta { visibility: hidden; } }
+      /* ⋯ is drawn, never typed: three square pixels on one baseline. */
       & .ws-kebab {
         position: static; align-self: center; justify-self: end;
-        display: grid; place-items: center; width: 23px; height: 23px; padding: 0; border-radius: 5px;
-        opacity: 0; background: none; font-size: 0; color: #c3cfdb;
+        display: grid !important; place-items: center; width: 24px; height: 22px; padding: 0; border-radius: 5px;
+        --kb: var(--deck-screen);
+        opacity: 0; background: none; font-size: 0 !important; color: transparent !important; text-shadow: none !important;
+        &::before { content: none !important; }
         &::after {
-          content: ''; display: block; margin: auto; width: 3px; height: 3px;
-          border-radius: 50%; background: currentColor; box-shadow: 5px 0,-5px 0;
+          content: ''; display: block; width: 15px; height: 3px;
+          background: radial-gradient(circle,var(--kb) 1.4px,transparent 1.6px) 0 50% / 5px 3px repeat-x;
         }
-        &:hover { background: var(--vx-cap-hot); color: white; }
+        &:hover { background: var(--vx-cap-hot); --kb: #fff; }
       }
       &:is(.sel,:hover,:focus-within) .ws-kebab { opacity: 1; }
       @media (hover: none) { & .ws-kebab { opacity: 1; } }
     }
+
+    /* The quiet keys under the well: Show more / Show fewer and an agent's first chat. */
+    & .cf-clip > button[data-cf=older] {
+      display: flex !important; align-items: center; gap: 7px; width: 100%;
+      margin: 0 !important; padding: 6px 10px 10px calc(var(--cf-well-in) + 3px + var(--cf-lamp-w)) !important;
+      font: 15px/1 'VT323',monospace !important; letter-spacing: 1px !important; text-transform: uppercase !important;
+      color: var(--deck-muted) !important; text-decoration: none !important;
+      &::after {
+        content: ''; width: 5px; height: 5px; border-right: 1.5px solid; border-bottom: 1.5px solid;
+        transform: translateY(-2px) rotate(45deg);
+      }
+      &[aria-expanded=true]::after { transform: translateY(1px) rotate(225deg); }
+      &:is(:hover,:focus-visible) { color: var(--vx-core) !important; }
+    }
+    & .cf-page button[data-cf=start] {
+      display: block; width: 100%; margin: 0 !important; padding: 8px 8px 8px var(--cf-lamp-w) !important;
+      border-radius: 6px; text-align: left; font: 17px/1 'VT323',monospace !important;
+      color: var(--vx-core) !important; letter-spacing: .5px;
+      &:is(:hover,:focus-visible) { background: linear-gradient(90deg,rgba(var(--ph-rgb),.16),rgba(var(--ph-rgb),.05)) !important; }
+    }
   }
 
-  /* The compact rail uses the same key order and the native laptop portrait. */
+  /* The compact rail: the laptop two-thirds lens and a tighter column. */
   @container vx-rail (max-width: 252px) {
     & #left.cf-on:not(.cf-browse) #cf-stack {
-      --cf-name-x: 52px;
+      --cf-name-x: 52px; --cf-lamp-w: 18px; --cf-card-in: 4px; --cf-well-in: 6px;
       & #crew > .crew-row {
-        min-height: 49px; padding: 5px 8px 5px 0 !important;
+        min-height: 50px; padding: 5px 8px 5px 0 !important;
         & .crew-portrait { zoom: .6667 !important; }
+        & .crew-name { font-size: 18px; }
         & .cf-count { right: 8px; bottom: 7px; }
         & .crew-room { display: none; }
       }
-      & :is(#ws-wrap #workstreams,.cf-page) > .ws-row { padding: 5px 3px 5px 0 !important; }
+      & :is(#ws-wrap #workstreams,.cf-page) > .ws-row { padding: 6px 4px 6px 0 !important; }
     }
     & #left.cf-on #cf-menu .cf-access {
       gap: 5px;
