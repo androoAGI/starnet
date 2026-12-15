@@ -93,14 +93,14 @@ const PROPS =
   'OBJECT = CAPABILITY — a prop placed in an agent’s BAY room grants it a REAL power. No prop placed ' +
   'means no power (the floor never lies). The core props and what they grant:\n' +
   '- WORKSTATION (a desk / console / pixel rig) → COMPUTE. Every agent needs its OWN workstation to ' +
-  'run at all; a bay with no computer prop shows NO COMPUTE and cannot take floor work.\n' +
+  'work. Personal desks handle chats. A newly assigned standalone bay has a computer and can serve as home when there is no personal desk.\n' +
   '- DISH (comms dish / uplink / beacon) → WEB (search + fetch the web).\n' +
   '- INTEL CAB (or safe / vault / rack) → FILES (read + write files).\n' +
   '- WORKBENCH → TERMINAL (run shell commands and verify code; consent-gated).\n' +
   '- SERVER CART (server cart / relay stack / databank) → MEMORY (long-term memory the agent keeps).\n' +
   '- STUDIO → image generation + analysis. JUKEBOX → music control.\n' +
-  'Conveyors route an agent’s output onward; workstations and conveyors are placed in BUILD MODE like any ' +
-  'other prop.\n';
+  'WORK saves animated handoffs by default. Preview conveyor shows separate stations before you place them. ' +
+  'Choose Conveyor settings in More to switch back. BUILD MODE edits hand-built lines.\n';
 const CONNECTORS =
   'CONNECTORS ARE THE EXCEPTION TO THE PROP RULE. A connector added in ABILITIES is ACCOUNT-LEVEL: its ' +
   'tools reach every agent immediately, with NO prop to place. A CONNECTOR PORTAL prop is decoration for ' +
@@ -251,8 +251,8 @@ const TROUBLESHOOTING =
   'API key and you call its REST API directly. Do NOT send them to BUILD MODE for this.\n' +
   '- “My agent can’t search the web / read files / run code” → open BUILD MODE and place the matching ' +
   'prop in THAT agent’s room: DISH for web, INTEL CAB for files, WORKBENCH for the terminal.\n' +
-  '- “The agent won’t run / it says NO COMPUTE” → its bay has no workstation; place a desk or ' +
-  'console in its room so it has its own PC.\n' +
+  '- “The agent won’t run / it says NO COMPUTE” → assign a personal desk or choose Turn on & use as home on an older unpowered bay. ' +
+  'Review enabled schedules first because they may resume.\n' +
   '- “An agent is stuck / waiting” → it may be waiting on an approval: its card is in COMMS, in the conversation ' +
   'where it paused. Open the request under the agent in CREW or in NOTIFICATIONS › NEEDS YOU. Approve or Deny it there.\n' +
   '- “I typed in COMMS but nothing happened” → make sure the intended agent is ON THE LINE (the picker at ' +

@@ -72,8 +72,8 @@ const inline = M.MANUAL_SECTIONS.filter(s => s.kind !== 'reference');
 // NAVIGATION, CONNECTING, TROUBLESHOOTING and CONCEPTS name those places instead of INSTALLED / DISCOVER / CREATE (-32; the inline
 // CONNECTING rule got 17 bytes SHORTER).
 // The top-right bell owns Notifications. System keeps Settings, Updates and the Field Manual.
-A.eq(full.length, 27825, 'Crew shows requests under agents and the bell lists all pending decisions');
-A.eq(crypto.createHash('sha256').update(full, 'utf8').digest('hex'), '181b91334a8eda36348d50b3644b1d33fa6ea81e7d5f935bdba7daf904dcf25c',
+A.eq(full.length, 28002, 'Personal desks, optional conveyors and home workstations');
+A.eq(crypto.createHash('sha256').update(full, 'utf8').digest('hex'), '65e23676197f50df272eed42b2e1e5d14ea22a535d182f8c8f3a7ae6c0d0cdbe',
   'the whole manual matches the reviewed Work and Crew navigation text');
 
 // ---- B. the sections partition the manual ----
