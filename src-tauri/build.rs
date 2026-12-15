@@ -36,6 +36,9 @@ const SHIPPED_INPUTS: &[&str] = &[
     "Cargo.toml",
     "Cargo.lock",
     "tauri.conf.json",
+    "tauri.linux.conf.json",
+    "../LICENSE",
+    "../NOTICE.md",
 ];
 
 // git describe --dirty intentionally ignores untracked files. These are the repository-relative

@@ -1610,7 +1610,7 @@ fn wait_for_port_or_exit(
 /// Resolve the Node runtime. Packaged builds ship one via Tauri externalBin;
 /// dev builds fall back to the system PATH.
 fn node_binary(root: &Path) -> PathBuf {
-    let name = if cfg!(windows) { "node.exe" } else { "node" };
+    let name = if cfg!(windows) { "node.exe" } else if cfg!(target_os = "linux") { "starnet-node" } else { "node" };
     let root_candidate = root.join(name);
     if root_candidate.exists() {
         return root_candidate;
@@ -5058,6 +5058,9 @@ async fn starnet_update_check(
     app: AppHandle,
     pending_update: State<'_, PendingUpdate>,
 ) -> Result<UpdateCheck, String> {
+    if cfg!(target_os = "linux") {
+        return Err("This community Linux build uses manual updates. Install a newer build from the same source.".into());
+    }
     // WINDOWS UPDATE-HANG FIX (canary-proven 2026-07-14): the NSIS installer the updater
     // launches must overwrite the bundled node.exe — but our sidecar is STILL RUNNING from
     // that same node runtime, so it holds a write lock and NSIS freezes on an "error opening

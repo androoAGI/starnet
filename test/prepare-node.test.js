@@ -29,7 +29,7 @@ const { createHash } = require('node:crypto');
   A.eq(l.distUrl, 'https://nodejs.org/dist/v22.12.0/node-v22.12.0-linux-x64.tar.gz', 'linux tarball url');
   A.eq(l.shasumEntry, 'node-v22.12.0-linux-x64.tar.gz', 'linux shasum entry is the tarball');
   A.eq(l.member, 'node-v22.12.0-linux-x64/bin/node', 'linux extracts bin/node from the tarball');
-  A.eq(l.outName, 'node-x86_64-unknown-linux-gnu', 'linux output filename (no .exe)');
+  A.eq(l.outName, 'starnet-node-x86_64-unknown-linux-gnu', 'linux output filename (no .exe)');
 
   // ---- darwin (both arches) ----
   const da = m.resolveTarget('darwin-arm64', 'v22.12.0');
