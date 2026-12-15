@@ -437,7 +437,8 @@
     viewport: wallViewport, pipework: wallPipework, wainscot: wallWainscot, hedge: wallHedge,
     bulkhead: wallBulkhead, courses: wallCourses, service: wallService,
     pressure: spaceWall('pressure'), radiator: spaceWall('radiator'), utility: spaceWall('utility'), acoustic: spaceWall('acoustic'),
-    braced: spaceWall('braced'), machinery: spaceWall('machinery'), insulation: spaceWall('insulation')
+    braced: spaceWall('braced'), machinery: spaceWall('machinery'), insulation: spaceWall('insulation'),
+    hauler: spaceWall('hauler'), kiln: spaceWall('kiln'), teak: spaceWall('teak')
   };
 
   /* ---------------- THE SIDE FACE — the same inner face, seen foreshortened ----------------
@@ -575,7 +576,10 @@
     viewport:  { pitch: 12, joint: -0.20, glass: true },                    // dark cool glazing
     pipework:  { pitch: 6,  joint: -0.24, runs: [[1, 0.12], [2, -0.20]], deepRuns: [[0.44, 0.14]] },
     wainscot:  { pitch: 12, joint: -0.28, runs: [[2, 0.20]], deepRuns: [[0.62, 0.20], [0.68, -0.24]] },  // the dado rail
-    hedge:     { pitch: 0,  speck: true }
+    hedge:     { pitch: 0,  speck: true },
+    hauler:    { pitch: 12, joint: -0.33, litNext: 0.18, runs: [[2, -0.20]] },
+    kiln:      { pitch: 6,  joint: -0.38, litNext: 0.12, runs: [[1, 0.18]] },
+    teak:      { pitch: 3,  joint: -0.27, runs: [[2, 0.16]], grain: 5 }
   };
 
   /* Paint one side face. `w`×`h` is the strip in bake pixels; `axis` says which way depth runs and

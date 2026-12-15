@@ -348,8 +348,6 @@ const WorldModel = (() => {
      leaves those pixels transparent so the live drifting starfield behind the station shows
      through. Baked stars would be a lie; the real sky is already back there. */
   const WALL_MATERIALS = {
-    // base-wall candidates — see the note above wallBulkhead in stationbake.js
-    // the base wall since 2026-07-25 — see the note above wallBulkhead in stationbake.js
     bulkhead: { label: 'BULKHEAD', suggest: null },
     courses:  { label: 'COURSES',  suggest: null },
     service:  { label: 'SERVICE',  suggest: null },
@@ -367,8 +365,11 @@ const WorldModel = (() => {
     braced: { label: 'BRACED', suggest: null },
     machinery: { label: 'MACHINERY', suggest: null },
     insulation: { label: 'INSULATION', suggest: 'amber' },
+    hauler:   { label: 'HAULER',   suggest: 'bone' },
+    kiln:     { label: 'KILN',     suggest: 'rust' },
+    teak:     { label: 'TEAK',     suggest: 'walnut' },
   };
-  const WALL_ORDER = ['bulkhead', 'courses', 'service', 'plating', 'ribbed', 'panelled', 'viewport', 'pipework', 'wainscot', 'hedge', 'pressure', 'radiator', 'utility', 'acoustic', 'braced', 'machinery', 'insulation'];
+  const WALL_ORDER = ['bulkhead', 'courses', 'service', 'plating', 'ribbed', 'panelled', 'viewport', 'pipework', 'wainscot', 'hedge', 'pressure', 'radiator', 'utility', 'acoustic', 'braced', 'machinery', 'insulation', 'hauler', 'kiln', 'teak'];
 
   /* the HULL material catalog — THE THIRD SURFACE AXIS (2026-08-05, Andrew, circling the outside
      edges of five rooms in a screenshot: "the outer walls are not customizable... for users who
@@ -1603,9 +1604,7 @@ const WorldModel = (() => {
       return { ok: true };
     }
 
-    /* WALLS — the deck's opposite number, same shape: hue AND material in ONE undo slot. A null
-       style means "follow the floor hue", so clearing back to the default is expressible
-       (`{style: null}` is "leave alone"; pass `{style: 'follow'}` to reset it). */
+    // One undo slot for hue and finish. 'follow' resets the hue. Only an unset material defaults to Bulkhead.
     function setWalls(id, opts) {
       const rm = doc.rooms[id];
       if (!rm) return fail('NOT_FOUND', 'no such room');
@@ -1617,7 +1616,7 @@ const WorldModel = (() => {
       // picking the room's own floor hue IS "follow" — normalize so it never serializes redundantly
       const nextStyle = wantStyle === undefined ? (rm.wallStyle || null)
         : (wantStyle === rm.floorStyle ? null : wantStyle);
-      const nextMat = wantMat === undefined ? (rm.wallMat || null) : (wantMat === 'plating' ? null : wantMat);
+      const nextMat = wantMat === undefined ? (rm.wallMat || null) : wantMat;
       if ((rm.wallStyle || null) === nextStyle && (rm.wallMat || null) === nextMat) return { ok: true };
       snapshot();
       rm.wallStyle = nextStyle;

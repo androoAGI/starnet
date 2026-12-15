@@ -7,6 +7,27 @@ const B = require('../frontend/app/buildshare.js');
 const {makeStationStore} = require('../sidecar/station-store.js');
 const S = WM.create();
 const initial = S.serialize();
+{
+  const st=WM.create(),key=st.rooms()[0].id;
+  assert.equal(st.projectGeometry().wallMatOf(key),'bulkhead','legacy null still means Bulkhead');
+  assert.deepEqual(new Set(WM.WALL_ORDER),new Set(Object.keys(WM.WALL_MATERIALS)));
+  assert.equal(new Set(WM.WALL_ORDER).size,WM.WALL_ORDER.length);
+  for(const mat of ['plating','hauler','kiln','teak']){
+    const previous=st.projectGeometry().wallMatOf(key);
+    assert.ok(st.setWalls(key,{mat,style:'ash'}).ok);
+    const doc=makeStationStore().validateStationDoc(st.serialize());
+    assert.ok(doc.ok);
+    assert.equal(doc.doc.rooms[key].wallMat,mat);
+    const share=B.readBuild(B.exportBuild(st.serialize(),WM,{name:'Walls'}).text,WM,812);
+    assert.ok(share.ok,share.message);
+    assert.equal(Object.values(share.doc.rooms)[0].wallMat,mat);
+    st.undo();assert.equal(st.projectGeometry().wallMatOf(key),previous);
+    st.redo();assert.equal(st.projectGeometry().wallMatOf(key),mat);
+  }
+  assert.ok(Finish.shipExterior('station','hauler',true));
+  assert.ok(Finish.shipExterior('station','kiln',true));
+  assert.ok(!Finish.shipExterior('station','teak',false));
+}
 const r = S.addRoom({kind:'hab',name:'HAB-466',rect:{x1:24,y1:-3,x2:46,y2:13}});
 assert.ok(r.ok);
 const id = S.roomAt(25,0), slots = () => Art.layout(S.projectGeometry()).rooms.get(id);
@@ -68,7 +89,8 @@ assert.equal(Finish.clean({mounts:[null,{...top,x:-1},{...top,part:'__proto__'}]
   assert.ok(station.setHull(id,{mat:'station'}).ok);
   for(const mat of WM.WALL_ORDER){
     assert.ok(station.setWalls(id,{mat}).ok);
-    assert.equal(count(),['courses','wainscot','hedge','acoustic'].includes(mat)?0:n,mat);
+    assert.equal(station.projectGeometry().wallMatOf(id),mat,'selected wall renders as '+mat);
+    assert.equal(count(),['courses','wainscot','hedge','acoustic','teak'].includes(mat)?0:n,mat);
   }
   assert.ok(station.setWalls(id,{mat:'bulkhead'}).ok);
   const G=station.projectGeometry(),saved=station.serialize();

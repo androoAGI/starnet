@@ -65,6 +65,9 @@ const IndustrialTextures = (() => {
       try { if (typeof window !== 'undefined' && typeof CustomEvent !== 'undefined') window.dispatchEvent(new CustomEvent('starnet:industrial-art-ready')); } catch (_) {}
     }, 30);
   }
+  // Build uses this counter across a bake or swatch draw to tell
+  // whether that particular surface had to use temporary pixels.
+  let missingReads = 0;
   function lazyImages() {
     const held = new Map();   // name -> painted canvas, oldest use first
     const hold = (name, cv) => {
@@ -78,7 +81,7 @@ const IndustrialTextures = (() => {
         if (held.has(name)) return hold(name, held.get(name));
         const img = originals[name];
         if (!img) {
-          if (lazyFetch && knownNames && knownNames.has(name) && !failed.includes(name)) fetchOne(name, true);
+          if (lazyFetch && knownNames && knownNames.has(name) && !failed.includes(name)) { missingReads++; fetchOne(name, true); }
           return undefined;
         }
         let cv = null;
@@ -112,7 +115,7 @@ const IndustrialTextures = (() => {
   const detailTargets = new WeakMap(), wallStrips = new Map(), materials = new Map(), emitters = new Map();
   let loaded = false;
   const floorIds = 'spine alloy plate panel tile tread soft grate hex plank turf diamond resin ceramic cargo runner treadway meshway basalt parquet rubber slotted terrazzo octile checker'.split(' ');
-  const wallIds = 'bulkhead courses service plating ribbed panelled pipework viewport wainscot hedge braced machinery insulation'.split(' ');
+  const wallIds = 'bulkhead courses service plating ribbed panelled pipework viewport wainscot hedge braced machinery insulation hauler kiln teak'.split(' ');
   const floorArtRevision = new Set(['basalt', 'rubber', 'soft']);
   const floorArtName = id => 'remaster/floors/' + id + (floorArtRevision.has(id) ? '-v2' : '');
   const wallArtRevision = new Set(['bulkhead', 'courses', 'panelled', 'pipework', 'ribbed', 'service']);
@@ -532,8 +535,11 @@ const IndustrialTextures = (() => {
     if (wall) {
       // Structural shoulders, the rubber gasket behind each rib and a
       // chipped enamel band. The usable centre of the old panel stays clear.
-      const strong = /bulkhead|plating|pressure|utility|braced/.test(id);
-      for (let i=0;i<2;i++) {
+      // These bays have their own uprights. Keep the crown rail, but
+      // don't cover pipes, clamp bars or fan housings with another frame.
+      const framed = /^(bulkhead|panelled|pressure|utility|acoustic|insulation)$/.test(id);
+      const strong = /^(bulkhead|pressure|utility)$/.test(id);
+      if (framed) for (let i=0;i<2;i++) {
         g.save();
         if (i) { g.translate(96,0); g.scale(-1,1); }
         const end=strong?25:17;
@@ -551,6 +557,36 @@ const IndustrialTextures = (() => {
         bar(11,71,19,4,'#081421be');bar(12,71,17,2,ink+'cc');
         bar(12,76,10,1,'#acbed180');
         g.restore();
+      }
+      if (!framed) {
+        // Follow the existing tie posts. Keep the bright catches off the
+        // vanes, cross beams, cables and brick faces between them.
+        const posts = id==='ribbed' ? [1,32,61,90] : [1,90];
+        for (const x of posts) {
+          bar(x,6,5,88,'#0d151f9c');
+          bar(x+.5,7,1,84,'#91abb9bb');
+          for (const y of [12,69]) {
+            bar(x-.5,y,6,15,'#121923');
+            bar(x,y+.5,5,12,'#536372');
+            bar(x,y+.5,5,1.2,'#bac4c3');
+            bar(x+.5,y+6,4,5,'#1b252d');
+            bar(x+.5,y+7,4,2,ink);
+          }
+        }
+        if (id==='braced') {
+          bar(39,63,18,16,'#0b141b'); bar(40,64,16,13,'#55606c');
+          bar(40,64,16,1,'#a5b5c1');
+          for(const x of [41,53])bar(x,67,2,7,ink);
+        } else if (id==='service'||id==='machinery') {
+          const x=id==='service'?70:78;
+          bar(x,21,8,11,'#10181e'); bar(x,21,8,1,'#93aab5');
+          bar(x+1,25,5,2,ink); bar(x+1,29,2,1,'#a98f61');
+        } else if (id==='pipework') {
+          for(const x of [33,64]){
+            bar(x,63,5,17,'#0b151d');bar(x+.5,64,4,14,'#7a8083');
+            bar(x+1,64,3,4,ink);bar(x+1,69,3,2,'#cad4d4');
+          }
+        }
       }
       if (strong) {
         bar(27,7,42,8,'#0a131dde');bar(29,9,38,3,ink+'b3');
@@ -574,7 +610,7 @@ const IndustrialTextures = (() => {
       }
       // Recessed edge flanges run behind the centre equipment. Leave the
       // painted field and the legible features of each wall type exposed.
-      for (let i=0;i<2;i++) {
+      if (framed) for (let i=0;i<2;i++) {
         g.save();
         if (i) { g.translate(96,0); g.scale(-1,1); }
         const a=strong?25:17;
@@ -589,7 +625,7 @@ const IndustrialTextures = (() => {
         }
         g.restore();
       }
-      if (strong || /panelled|ribbed/.test(id)) {
+      if (strong || id==='panelled') {
         // A pair of recessed service hatches, with continuous split
         // lines and a short brushed edge beside each release catch.
         for(const y of [22,50]){
@@ -602,7 +638,7 @@ const IndustrialTextures = (() => {
           bar(29,y+5,11,1,'#b6c7cd96');bar(29,y+7,6,.9,'#8da1ac98');
         }
       }
-      if (strong || /service|machinery|panelled|ribbed/.test(id)) {
+      if (strong || id==='panelled' || id==='plating') {
         // Separate the kick rail from the inspection grille. A dark lip
         // above each vent gives the slots depth under the station lights.
         bar(22,76,52,11,'#82939a90');
@@ -640,7 +676,7 @@ const IndustrialTextures = (() => {
     const wall = name.includes('/walls/');
     const deck = /\/floors\/(plate|panel|tread|spine|cargo|alloy)$/.test(name);
     if (!crown && !shell && !wall && !deck) return;
-    if (wall && /hedge|wainscot|viewport/.test(name)) return;
+    if (wall && /hedge|wainscot|viewport|hauler|kiln|teak/.test(name)) return;
     g.save();
     const sx = w / 500, sy = h / 390;
     const bar = (x, y, width, height, ink) => {
@@ -1648,7 +1684,7 @@ const IndustrialTextures = (() => {
     drawArt(ctx, im, x + (w - dw) / 2, y + h - dh, dw, dh);
     ctx.restore(); return true;
   }
-  return Object.freeze({ ready, enabled, isRemaster, lighting, detailContext, cropBase, stitchBase, baseLayers, discardBaseLayer, restoreMaterials, _dbgLoseMaterials, ensureStation,
+  return Object.freeze({ ready, enabled, isRemaster, lighting, detailContext, cropBase, stitchBase, baseLayers, discardBaseLayer, restoreMaterials, _dbgLoseMaterials, ensureStation, missingReads: () => missingReads,
     _dbgArtTouch: name => !!images[name],   // probes/tests: draw-side read of one material (LAZY ART paints it here)
     drawBase, floor, wall, wallStrip, wallPatch, crown, doorReturn, viewportFrame, shell, shellPlate, propPanel, workstation, workstationEmitter, panelKit, driveTick, chair, crate,
     furniture, workstationNext: () => wsChangeAt, supportsWall: id => enabled() && (wallIds.includes(id)||wallMaterials.includes(id)),

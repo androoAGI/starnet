@@ -24,7 +24,7 @@ const WorldSurface = (() => {
     'spine', 'alloy', 'plate', 'panel', 'tile', 'tread', 'soft', 'grate', 'hex',
     'plank', 'turf', 'diamond', 'resin', 'ceramic', 'cargo', 'runner', 'treadway', 'meshway', 'basalt', 'parquet', 'rubber', 'slotted', 'terrazzo', 'octile', 'flightdeck', 'lunar', 'maggrid', 'habitat', 'checker'
   ]);
-  const WALLS = Object.freeze(['bulkhead', 'courses', 'service', 'plating', 'ribbed', 'panelled', 'pipework', 'pressure', 'radiator', 'utility', 'acoustic', 'braced', 'machinery', 'insulation']);
+  const WALLS = Object.freeze(['bulkhead', 'courses', 'service', 'plating', 'ribbed', 'panelled', 'pipework', 'pressure', 'radiator', 'utility', 'acoustic', 'braced', 'machinery', 'insulation', 'hauler', 'kiln', 'teak']);
   const materialSet = new Set(MATERIALS), wallSet = new Set(WALLS);
   const palettes = new Map();
   const remastered = () => typeof IndustrialTextures !== 'undefined' && IndustrialTextures &&
@@ -408,6 +408,31 @@ const WorldSurface = (() => {
     };
     p(0, 0, CELL, h, pal.shade);
     if (!d) return true;
+    // Keep the four-tile rhythm while art loads and on the native renderer.
+    if (material === 'hauler' || material === 'kiln' || material === 'teak') {
+      const bay = mod(wx, 48);
+      const rail = (y, tone) => { p(0,y,12,3,pal.deep); p(0,y,12,1,tone); };
+      if (material === 'hauler') {
+        p(0, 1, 12, h - 2, pal.deep);
+        for (const offset of [4,14,24,34]) {
+          p(offset-bay, 4, 9, h-9, pal.raised); p(offset-bay+1, 5, 7, 1, pal.edge);
+        }
+        for (const offset of [1,44]) p(offset-bay, 2, 3, h-5, pal.metal);
+        for (let i=0;i<5;i++) p(17-bay, 8+i*2, 14, 2, i%2 ? pal.metal : pal.recess);
+        rail(1, pal.fine); rail(h-4, pal.metal);
+      } else if (material === 'kiln') {
+        p(1, 4, 10, h-8, '#8c4123');
+        for (let y=6;y<h-6;y+=4) rail(y, pal.metal);
+        rail(2, '#a46b44'); rail(h-4, '#a46b44');
+        if (bay%24===0) p(0,0,2,h,pal.metal);
+      } else {
+        for (let x=0;x<12;x+=3) { p(x,0,2,h,pal.base); p(x,0,1,h,'#885332'); }
+        p(6-bay,4,36,h*.52,pal.deep); p(7-bay,5,34,h*.52-2,'#364844');
+        p(16-bay,3,16,1,'#ddaf70'); rail(Math.floor(h*.66),'#ac7848');
+      }
+      p(0, h - 2, CELL, 1, pal.recess); p(0, h - 1, CELL, 1, pal.deep);
+      return true;
+    }
     if (['pressure', 'radiator', 'utility', 'acoustic'].includes(material)) {
       const lx = mod(wx, material === 'acoustic' ? 8 : 12);
       p(0, 0, CELL, h, pal.base);

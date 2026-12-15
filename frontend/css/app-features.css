@@ -2009,6 +2009,9 @@ body.crew-rail-off #screen-game.active {
    growing past the bottom of the screen. (The dock's max-height is now %-of-overlay, so it caps
    correctly at every TEXT SIZE — but a short palette still beats a scrollbar.) */
 .refit-matgrid { display: grid; grid-template-columns: repeat(auto-fill, 66px); gap: 6px; width: 100%; }
+.refit-matgrid.refit-wallgrid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 84px), 1fr)); }
+.refit-mattile[data-surface="wall"] canvas { width: 100%; height: auto; aspect-ratio: 8 / 5; }
+.refit-mattile[data-surface="wall"] .refit-matname { letter-spacing: 0; }
 .refit-mattile {
   display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0;
   padding: 4px 1px 3px; cursor: pointer; border-radius: 5px; font-family: inherit;

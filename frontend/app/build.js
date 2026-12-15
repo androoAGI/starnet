@@ -202,7 +202,7 @@ const Build = (() => {
   let hoverThumb = null;
   // SURFACE targets one surface at a time — the deck or the walls — so the palette stays two rows
   // instead of four. 'follow' wall colour = inherit the room's floor hue (the default).
-  let paintTarget = 'floor', wallMat = 'plating', wallStyle = 'follow';
+  let paintTarget = 'floor', wallMat = 'bulkhead', wallStyle = 'follow';
   // a deck MATERIAL the Commander picked from the palette (not PLATE by default): only a picked one rides a brush drag (paintLaysDeck)
   let matPicked = false;
   // the SHELL axis — a room's exterior, the surface you see from outside the station (WorldModel's
@@ -360,7 +360,7 @@ const Build = (() => {
     projectionDirty = false;
     cache = worldBake ? worldBake.cache : null;
     cacheGeo = worldBake ? worldBake.geo : null;
-    bakeDirty = !worldBake; bakeDirtyRects = null; bakeDirtyRectsGlobal = false; bakeVisibleOnly = false; planDirty = true;
+    waitingBake = false; bakeDirty = !worldBake; bakeDirtyRects = null; bakeDirtyRectsGlobal = false; bakeVisibleOnly = false; planDirty = true;
     frameFailures = 0;
     clearTimeout(frameRetryTimer); frameRetryTimer = 0;
     convey = (typeof Conveyor !== 'undefined') ? Conveyor.create({ onDeliver: onBuildDeliver, onAdvance: onBuildAdvance }) : null;
@@ -1433,7 +1433,7 @@ const Build = (() => {
       if (typeof HullPalette === 'undefined' || !HullPalette.panel(pal, paintTarget, cap, () => { renderPalette(); setHint(); sfx('click'); })) {
 
       cap('MATERIAL', (matCatalog[curMat] && matCatalog[curMat].label) || '');
-      const matGrid = document.createElement('div'); matGrid.className = 'refit-matgrid';
+      const matGrid = document.createElement('div'); matGrid.className = walls ? 'refit-matgrid refit-wallgrid' : 'refit-matgrid';
       matGrid.setAttribute('aria-label', shell ? 'Shell materials' : walls ? 'Wall materials' : 'Deck materials');
       order.forEach(mid => {
         const def = matCatalog[mid];
@@ -1451,7 +1451,7 @@ const Build = (() => {
         // own 12px tile — pixel art is never scaled, and ten patches must still fit without the
         // dock growing into a full-height wall.
         b.appendChild(shell ? hullSwatchCanvas(mid, hullBaseFor(mid), 5, 34)
-          : walls ? wallSwatchCanvas(mid, wallBaseFor(mid), 5, 30) : matSwatchCanvas(mid, styleBaseFor(mid), 5, 3));
+          : walls ? wallSwatchCanvas(mid, wallBaseFor(mid), 4, 30) : matSwatchCanvas(mid, styleBaseFor(mid), 5, 3));
         const nm = document.createElement('span'); nm.className = 'refit-matname'; nm.textContent = def.label;
         b.appendChild(nm);
         // the shell catalog carries a one-line blurb — nine exteriors is past the point where a name
@@ -2005,36 +2005,37 @@ const Build = (() => {
 
   const SWATCH_TILE = 12;   // the bake's own tile size — samples are drawn 1:1, never scaled
 
-  /* the hue a DECK material's chip previews in. The SELECTED material previews in the hue that is
-     actually selected: anything else lets a chip promise a look the deck won't deliver once you
-     override its suggested tone (pick PLANK, then COBALT, and a walnut chip is now a lie). An
-     UNSELECTED material previews in its own suggested tone, which stays honest because clicking it
-     MOVES the hue there — the chip is showing you what that click produces. */
+  // Show the suggested tone on unselected chips and the actual choice on the selected one.
   function styleBaseFor(mid) {
     const def = station.FLOOR_MATERIALS && station.FLOOR_MATERIALS[mid];
     const sid = (mid !== mat && def && def.suggest && station.FLOOR_STYLES[def.suggest]) ? def.suggest : style;
     return (station.FLOOR_STYLES[sid] || station.FLOOR_STYLES.hull).base;
   }
-  /* the material chip is rendered by the REAL bake (StationBake.sampleMaterial paints through the
-     same per-tile painters the station uses), so a deck preview can never promise a look the
-     station won't deliver. Falls back to the flat colour chip if the bake module isn't loaded. */
-  function matSwatchCanvas(mid, base, cols, rows) {
-    const w = (cols || 4) * SWATCH_TILE, h = (rows || 2) * SWATCH_TILE;
-    const c = document.createElement('canvas'); c.width = w; c.height = h;
+  // A lazy texture may arrive after the first sample. Record just those
+  // swatches so the picker can repaint them without losing scroll or focus.
+  const missingArt = () => typeof IndustrialTextures === 'undefined' ? 0 : IndustrialTextures.missingReads?.() || 0;
+  const waitingChips = new WeakMap();
+  let waitingBake = false;
+  function surfaceChip(method, mid, base, cols, rows, height, scale = 1) {
+    const c = document.createElement('canvas'), w = cols * SWATCH_TILE;
+    c.width = w * scale; c.height = height * scale;
     const x = c.getContext('2d'); x.imageSmoothingEnabled = false;
-    x.fillStyle = base; x.fillRect(0, 0, w, h);
-    try { if (typeof StationBake !== 'undefined' && StationBake.sampleMaterial) StationBake.sampleMaterial(x, mid, base, cols || 4, rows || 2, SWATCH_TILE); }
-    catch (e) { /* a swatch must never break the palette */ }
-    return c;
+    if (scale !== 1) x.scale?.(scale, scale);
+    function paint() {
+      const before = missingArt();
+      x.fillStyle = base || '#191712'; x.fillRect(0, 0, w, height);
+      try { if (typeof StationBake !== 'undefined') StationBake[method]?.(x, mid, base, cols, rows, SWATCH_TILE); }
+      catch (e) { /* a swatch must never break the palette */ }
+      if (before !== missingArt()) waitingChips.set(c, paint);
+      else waitingChips.delete(c);
+    }
+    paint(); return c;
   }
-
-  // the hue a WALL chip previews in — same honesty rule as styleBaseFor. AUTO has no hue of its
-  // own, so it borrows the currently selected deck colour, which is exactly what "match the deck"
-  // will produce.
+  const matSwatchCanvas = (id, b, n = 4, rows = 2) => surfaceChip('sampleMaterial', id, b, n, rows, rows * SWATCH_TILE);
   function wallBaseFor(mid) {
     const def = station.WALL_MATERIALS && station.WALL_MATERIALS[mid];
-    if (wallStyle !== 'follow' && station.FLOOR_STYLES[wallStyle]) return station.FLOOR_STYLES[wallStyle].base;
-    const sid = (mid !== wallMat && def && def.suggest && station.FLOOR_STYLES[def.suggest]) ? def.suggest : style;
+    const hint = mid !== wallMat && def && def.suggest;
+    const sid = hint || (wallStyle !== 'follow' ? wallStyle : style);
     return (station.FLOOR_STYLES[sid] || station.FLOOR_STYLES.hull).base;
   }
   /* the hue a SHELL chip previews in. Distinct from wallBaseFor in one way that matters: AUTO here
@@ -2049,31 +2050,9 @@ const Build = (() => {
     if (hullStyle !== 'follow' && station.FLOOR_STYLES[hullStyle]) return station.FLOOR_STYLES[hullStyle].base;
     return hullAutoBase(mid);
   }
-  // same contract as the other two: painted by the REAL hull recipes. A shell chip shows the plate
-  // ring AND the skirt below it, because those are two different surfaces of one material and a
-  // preview of only the ring can't tell TIMBER from CLAPBOARD (see the sampleHull note).
-  function hullSwatchCanvas(mid, base, cols, height) {
-    const w = (cols || 4) * SWATCH_TILE, h = height || 32;
-    const c = document.createElement('canvas'); c.width = w; c.height = h;
-    const x = c.getContext('2d'); x.imageSmoothingEnabled = false;
-    const b = base === undefined ? hullBaseFor(mid) : base;
-    x.fillStyle = b || '#191712'; x.fillRect(0, 0, w, h);
-    try { if (typeof StationBake !== 'undefined' && StationBake.sampleHull) StationBake.sampleHull(x, mid, b, cols || 4, h, SWATCH_TILE); }
-    catch (e) { /* a swatch must never break the palette */ }
-    return c;
-  }
-
-  // same contract as matSwatchCanvas: painted by the REAL wall recipes, never a hand-drawn mock
-  function wallSwatchCanvas(mid, base, cols, height) {
-    const w = (cols || 4) * SWATCH_TILE, h = height || 26;
-    const c = document.createElement('canvas'); c.width = w; c.height = h;
-    const x = c.getContext('2d'); x.imageSmoothingEnabled = false;
-    const b = base || wallBaseFor(mid);
-    x.fillStyle = b; x.fillRect(0, 0, w, h);
-    try { if (typeof StationBake !== 'undefined' && StationBake.sampleWall) StationBake.sampleWall(x, mid, b, cols || 4, h, SWATCH_TILE); }
-    catch (e) { /* a swatch must never break the palette */ }
-    return c;
-  }
+  const hullSwatchCanvas = (id, b = hullBaseFor(id), n = 4, h = 32) => surfaceChip('sampleHull', id, b, n, h, h);
+  // Show one whole bay on material buttons. Keep colour chips small.
+  const wallSwatchCanvas = (id, b, n = 4, h = 26) => surfaceChip('sampleWall', id, b || wallBaseFor(id), n, h, h, n === 4 ? 2 : 1);
 
   /* ---------- STARTER LINES (blueprints): palette schematics + ghost + stamp ----------
      The catalog lives in WorldModel.BLUEPRINTS (pure, headless-tested); everything here is
@@ -7637,9 +7616,11 @@ const Build = (() => {
     if (!cache || projectionDirty || (bakeDirty && !bakeVisibleOnly)) cacheGeo = station.projectGeometry();
     if (bakeDirty || !cache) {
       const visibleRect = visibleBakeRect(cacheGeo);
+      const before = missingArt();
       cache = StationBake.bakeIncremental
         ? StationBake.bakeIncremental(cacheGeo, cache, bakeDirtyRects, { visibleRect, maxRetainedChunks: MAX_REFIT_CHUNKS, onlyMissingVisible: bakeVisibleOnly })
         : StationBake.bake(cacheGeo);
+      if (before !== missingArt()) waitingBake = true;
     }
     /* recompile the routing plan ONLY when the floor actually changed (planDirty — set by station.onChange
        and open(), the two edit paths; world.js compileRouting is gated the same way via its geoDirty edit
@@ -9912,6 +9893,12 @@ const Build = (() => {
     window.addEventListener('starnet:userprops-changed', () => {
       if (!root || !(tool === 'prop' || (tool === 'select' && buildGroup === 'props'))) return;
       renderPalette();
+    });
+    window.addEventListener('starnet:industrial-art-ready', () => {
+      if (!root) return;
+      for (const c of root.querySelectorAll('#refit-palette canvas')) waitingChips.get(c)?.();
+      if (!waitingBake) return;
+      waitingBake = false; bakeDirty = true; bakeDirtyRects = null; bakeDirtyRectsGlobal = true; bakeVisibleOnly = false;
     });
     window.addEventListener('starnet:prop-art-ready', () => {
       mountOrder = null; // Loaded support geometry can change host-relative sorting without an edit.

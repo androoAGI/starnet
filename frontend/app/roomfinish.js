@@ -123,8 +123,8 @@ const RoomFinish = (() => {
   // shell needs an explicitly technical wall to opt in. A ship clad in
   // thermal panels, trusses, etc. can still land beside a cabin.
   const shipHulls=new Set(['station','monocoque','thermal','heatsink','truss','louver','ceramic']);
-  const homeWalls=new Set(['courses','wainscot','hedge','acoustic']);
-  const shipWalls=new Set(['viewport','pipework','pressure','radiator','machinery','insulation']);
+  const homeWalls=new Set(['courses','wainscot','hedge','acoustic','teak']);
+  const shipWalls=new Set(['viewport','pipework','pressure','radiator','machinery','insulation','hauler','kiln']);
   function shipExterior(hull='station',wall='bulkhead',landed=false){
     if(!shipHulls.has(hull)||homeWalls.has(wall))return false;
     return !landed||hull!=='station'||shipWalls.has(wall);
