@@ -179,12 +179,12 @@ function boot(opts) {
   r = await boot().run({ place: 'agent', agent: 'zed' });
   ok(/^REFUSED: no agent called "zed" \(crew: NOVA, REX, Rex2\)/.test(r.content), 'an unknown agent refuses with the real roster');
 
-  // org P01: NEEDS YOU heads the SESSIONS rail (not a window): App.showNeedsYou puts it in front, and a hidden rail is never reported open
+  // Explicit requests can still show the pending list in Crew. Never report a hidden rail as open.
   env = boot(); r = await env.run({ place: 'needs-you' });
   eq(env.calls, ['needs-you'], 'NEEDS YOU opens through App.showNeedsYou');
-  ok(/^OPEN on the Commander's screen: SESSIONS › NEEDS YOU/.test(r.content), 'and the answer names it in UI words');
+  ok(/^OPEN on the Commander's screen: CREW · NEEDS YOU/.test(r.content), 'and the answer names it in UI words');
   r = await boot({ railHidden: true }).run({ place: 'needs-you' });
-  ok(/^REFUSED: SESSIONS › NEEDS YOU did not open/.test(r.content), 'a hidden rail (BUILD MODE) is never reported open');
+  ok(/^REFUSED: CREW · NEEDS YOU did not open/.test(r.content), 'a hidden rail (BUILD MODE) is never reported open');
   env = boot(); await env.run({ place: 'build-mode' });
   eq(env.calls, ['build'], 'BUILD MODE opens through Build.open');
   env = boot(); r = await env.run({ place: 'recruit' });

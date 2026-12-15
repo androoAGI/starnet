@@ -74,7 +74,7 @@
     P('settings-remote', 'SYSTEM › SETTINGS › REMOTE', 'pair a phone and control the station from anywhere', { term: 'settings', section: 'remote' }),
     P('settings-browser', 'SYSTEM › SETTINGS › BROWSER', 'where the station browser runs, and RESET STATION BROWSER when it is stuck', { term: 'settings', section: 'browser' }),
     P('settings-app', 'SYSTEM › SETTINGS › APP & BACKUP', 'startup, runtime limits, backups, updates, troubleshooting and ERASE EVERYTHING', { term: 'settings', section: 'system' }),
-    P('needs-you', 'SESSIONS › NEEDS YOU', 'every approval, question and decision waiting on the Commander, at the top of SESSIONS (also NOTIFICATIONS › NEEDS YOU)', { fn: 'needs-you' }),
+    P('needs-you', 'CREW · NEEDS YOU', 'all pending decisions, also available from the top-right bell in NOTIFICATIONS › NEEDS YOU', { fn: 'needs-you' }),
     P('notifications', 'TOP-RIGHT BELL › NOTIFICATIONS', 'everything that happened and what is waiting on the Commander', { term: 'notifs' }),
     P('updates', 'SYSTEM › UPDATES', 'check for and install a StarNet update', { term: 'updates' }),
     P('field-manual', 'SYSTEM › FIELD MANUAL', 'the Commander\'s guide to StarNet', { term: 'manual' })
@@ -119,7 +119,7 @@
       env.build.open();
       return { open: !!(env.build.isOpen && env.build.isOpen()), key: 'build-mode' };
     }
-    // NEEDS YOU is not a window: it heads the SESSIONS rail (App.showNeedsYou puts that view in front)
+    // Show all waiting requests in the Crew rail.
     if (o.fn === 'needs-you') {
       if (!env.app || !env.app.showNeedsYou) throw new Error('NEEDS YOU is not loaded on this page');
       return env.app.showNeedsYou();

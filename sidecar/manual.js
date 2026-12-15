@@ -85,7 +85,7 @@ const NAV_REST =
   'class), or use the ＋ BUILD A CUSTOM CLASS tile to define their own. The new agent materializes on ' +
   'the floor.\n' +
   '- APPROVALS: an agent in ASK mode that needs a decision pauses with an approval card in COMMS, in the conversation ' +
-  'where it paused: Approve once, Always, Full access, or Deny. NEEDS YOU at the top of SESSIONS lists every one still waiting (also NOTIFICATIONS › NEEDS YOU).\n';
+  'where it paused: Approve once, Always, Full access, or Deny. Look under the agent in CREW. The bell lists all requests in NOTIFICATIONS › NEEDS YOU.\n';
 // generated, never hand-kept: every place a Commander can be shown, in the UI's own words, by the id station.show takes
 const NAV_PLACES = 'EVERY PLACE (the id station.show takes → the UI\'s words — what it is for):\n'
   + Places.PLACES.map(p => '- ' + p.id + ' → ' + p.words + ' — ' + p.about + '\n').join('');
@@ -198,7 +198,7 @@ const CONCEPTS =
   'project folders), FULL POWER (never asks, the whole computer). Set station-wide or per agent in SETTINGS › PERMISSIONS ' +
   '[settings-permissions]; per agent also in dossier CONFIG [agent-config]. In the ask modes a paused agent shows an approval card ' +
   'in COMMS where it paused: Approve once / Always (a standing approval) / Full access (that agent goes FULL POWER) / Deny. ' +
-  'NEEDS YOU at the top of SESSIONS [needs-you] lists every card waiting (also NOTIFICATIONS › NEEDS YOU). You: station.control to narrow access, station.power to widen it. Trap: you ' +
+  'Check under the agent in CREW. For all requests use [needs-you] or NOTIFICATIONS › NEEDS YOU. You: station.control to narrow access, station.power to widen it. Trap: you ' +
   'can never answer an approval card yourself.\n' +
   '- AUTONOMY [settings-autonomy]: how much agents do ON THEIR OWN (WAIT / SUGGEST / SMALL JOBS / FREE) while the Commander is away; ' +
   '"While you were away" is a session summarizing what they did. You: station.power autonomy.set. Trap: it does not change ' +
@@ -222,7 +222,7 @@ const CONCEPTS =
   '- QUESTS [quests] / PROGRESS [progress] / TROPHIES [trophies]: quests are personal goals, goal steps and floor gaps; progress ' +
   'is the station level and the systems that came online (nothing is ever locked); trophies are real completions only. You: ' +
   'quest.update; station.control quest.dismiss / quest.later. Trap: attest_complete only PROPOSES — the Commander confirms.\n' +
-  '- NOTIFICATIONS [notifications] opens from the top-right bell. NEEDS YOU (the same list as at the top of SESSIONS [needs-you]: everything waiting on the Commander, on top until answered), finished results, and alerts; ' +
+  '- NOTIFICATIONS [notifications] opens from the top-right bell. Find results and alerts there. NEEDS YOU lists pending decisions. Look under each agent in CREW for requests, live work and new replies. Choose ALL ROOMS for the whole crew. To manage alerts, ' +
   'choose what pings in the bell’s ALERT SETTINGS [settings-alerts]. You: station.show opens it; station.control notifications.read / ' +
   'notifications.clear (a NEEDS YOU entry always stays).\n' +
   '- ABILITIES [abilities]: everything agents can use, in one list — SERVICES [find-a-service], CONNECTED (services, and API ' +
@@ -254,7 +254,7 @@ const TROUBLESHOOTING =
   '- “The agent won’t run / it says NO COMPUTE” → its bay has no workstation; place a desk or ' +
   'console in its room so it has its own PC.\n' +
   '- “An agent is stuck / waiting” → it may be waiting on an approval: its card is in COMMS, in the conversation ' +
-  'where it paused (NEEDS YOU at the top of SESSIONS lists every one waiting; also NOTIFICATIONS › NEEDS YOU). Approve or Deny it there.\n' +
+  'where it paused. Open the request under the agent in CREW or in NOTIFICATIONS › NEEDS YOU. Approve or Deny it there.\n' +
   '- “I typed in COMMS but nothing happened” → make sure the intended agent is ON THE LINE (the picker at ' +
   'the top of COMMS) before sending.\n' +
   '- “Where did my agent go?” → agents walk to their workstation to work and roam when idle; they ' +
