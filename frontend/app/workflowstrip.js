@@ -65,12 +65,13 @@ const WorkflowStrip = (() => {
       if (d && d.dirty) drafts.set(d.slot,d);
       seq++;
     }
-    function present(next, from) {
+    function present(next, from, quiet=false) {
       if (S.when?.saving) return;
       park(); page=''; request++;
       if (next) receipt=null;
       d = next; oldRoom = scope();
       open({view:'strip',line:d?.key || null,job:null,step:null,msg:null,fix:null,scrollTo:'.ws-strip'},from);
+      if (quiet) { projection()?.clear(); return; }
       if (auto() && d.dirty && projection()) projection().preview(floor().st,d);
       else if (d?.key && line()?.route && projection()) projection().focus(line(),d.i);
       else if (d?.key && line()) ui.locate(line());
@@ -105,7 +106,7 @@ const WorkflowStrip = (() => {
       present(draft,from);
       if (opts.runNow) run(); else ui.focus('#ws-purpose');
     }
-    function loadLine(l, index, result=false, id) {
+    function loadLine(l, index, result=false, id, picked=null) {
       if (!l || S.when?.saving) return;
       const old = d?.key === l.key && (d.dirty || d.version===M.sig(l)) ? d : drafts.get(l.key);
       const next = old || Object.assign(base(l.roomId,l.key),{tasks:M.tasksOf(l),name:title(l),version:M.sig(l)});
@@ -119,6 +120,10 @@ const WorkflowStrip = (() => {
       next.expanded = false;
       next.attempt = null;
       if (!next.dirty && !running()) { next.job=null; next.read={}; next.bad=false; next.note=''; }
+      if (picked) {
+        Object.assign(next,{job:picked.job,activeId:null,attempt:picked.runId,read:{},note:'',bad:false});
+        present(next,null,true); return;
+      }
       present(next);
       if (id) readJob(id);
       else if (!running() || !d.job) latest();
@@ -900,6 +905,10 @@ const WorkflowStrip = (() => {
         ui.poll(); paint();
       },
       close(){park();d=null;projection()?.clear();}, current, watching:()=>current() && (d?.job?.status==='running' || !!waitingForApp()),
+      showing:(id,run)=>d?.job?.id===id && !!(!run || content().r?.runId===run ||
+        (d.attempt===run && !content().r) || (content().finalResult && d.job.runs?.[0]?.runId===run)),
+      editing:key=>d?.key===key && d.dirty,
+      resultOnScreen:()=>d?.job && !d.dirty && d.mode!=='input' && content().finalResult ? d.job : null,
       hasDraft:key=>drafts.has(key), attached:key=>current() && d?.key===key };
   }
   return { create };
