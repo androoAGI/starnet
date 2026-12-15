@@ -322,6 +322,11 @@ function verifyDoorEdits(Bake){
       return next.stats;
     };
   }
+  const single=WM.create();
+  assert.ok(single.placeHallway({rect:{x1:7,x2:7,y1:-6,y2:-1}}).ok);
+  const g=single.projectGeometry(),mask=Bake.bake(g).doorRecords.find(r=>!r.wall);
+  const x0=(7-g.origin.tx)*g.TILE, x1=x0+g.TILE;
+  assert.ok(mask && mask.rects.every(([x,y,w])=>x+w<=x0+1.5 || x>=x1-1.5),'one tile leaves a nine pixel walking lane');
   const s=WM.create(),hall=s.placeHallway({rect:{x1:6,x2:9,y1:-4,y2:-1}});
   assert.ok(hall.ok);
   assert.ok(s.addRoom({kind:'hab',rect:{x1:95,x2:104,y1:0,y2:6}}).ok);
