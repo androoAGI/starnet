@@ -13795,6 +13795,7 @@ const server = http.createServer((req, res) => {
   // /v1/* (external-harness OpenAI API) + /health are their OWN seam: intercept BEFORE the /api launch-token
   // machinery (they must NOT require the page token, and openai-compat applies its own bearer auth + Host pin).
   if (openaiCompat.handle(req, res)) return;
+  if (agyCrew.serveCrew(req, res)) return;   // ANTIGRAVITY's crew link (/agy-crew): its own per-conversation token, honoured only while that agy run is live; each call runs through that run's dispatch (sidecar/agy/crew.js)
   // LINE TRIGGER WEBHOOKS (2026-09-23): external callers hold the trigger secret, not the launch token; only exact fire/cancel shapes enter serveTriggerHook.
   if (triggerHook) return serveTriggerHook(req, res, triggerHook.triggerId, triggerHook.jobId);
   const isApi = String(req.url || '').indexOf('/api/') === 0 || req.url === '/api';
@@ -14524,7 +14525,7 @@ const loopsRoutes = makeLoopsRoutes(sidecarCtx);
 const remoteRoutes = makeRemoteRoutes(sidecarCtx);
 const hooksPluginsRoutes = makeHooksPluginsRoutes(sidecarCtx);
 const questsRoutes = makeQuestsRoutes(sidecarCtx);
-const agyCrew = AgyCrew.makeAgyCrew({ fs, path, workspaces: WORKSPACES, now: () => Date.now(), respondJson, failNote, onUsage: groups => subUsage.observeAgy('', groups) });   // ANTIGRAVITY crew member: the user's own agy (sidecar/agy/crew.js)
+const agyCrew = AgyCrew.makeAgyCrew({ fs, path, workspaces: WORKSPACES, now: () => Date.now(), respondJson, failNote, onUsage: groups => subUsage.observeAgy('', groups), randomToken: () => crypto.randomBytes(32).toString('hex'), port: () => PORT });   // ANTIGRAVITY crew member: the user's own agy (sidecar/agy/crew.js)
 
 // made beside the table, never inside it: the table holds names only (test/save-conflicts-route evaluates it with stubs)
 const usageDays = require('./usage-days.js').makeUsageDays({ ledger, now: () => Date.now() });
@@ -26267,7 +26268,7 @@ async function runOnceCore(o) {
       loopEmit('agent.token', {agentId, runId, delta:text});
       loopEmit('agent.run.end', {agentId, runId, reason:'done', turns:0, usd:0});
       result = {reason:'done', turns:0, usd:0, messages:msgs.concat([{role:'assistant', content:text}])};
-    } else if (primaryProfile && primaryProfile.externalHarness) { result = await agyCrew.run({ agentId, runId, model, trigger, messages: msgs, signal, emit: loopEmit, streamId, root: o.projectRoot || o.workdir || '', consent, owner: !tasteWithheld && !hostPowerWithheld && !untrustedEntryRun && !remoteMachineNow(), wholeHost: unrestrictedHostNow(), fullPower: fullPowerNow(), humanCard: (surface === 'interactive' && typeof o.loginPrompt === 'function') ? o.loginPrompt : null });   // ANTIGRAVITY: the whole run is ONE prompt to the user's own agy, fenced by this run's posture (sidecar/agy/crew.js)
+    } else if (primaryProfile && primaryProfile.externalHarness) { result = await agyCrew.run({ agentId, runId, model, trigger, messages: msgs, signal, emit: loopEmit, streamId, root: o.projectRoot || o.workdir || '', consent, owner: !tasteWithheld && !hostPowerWithheld && !untrustedEntryRun && !remoteMachineNow(), wholeHost: unrestrictedHostNow(), fullPower: fullPowerNow(), humanCard: (surface === 'interactive' && typeof o.loginPrompt === 'function') ? o.loginPrompt : null, crewTool: (tool, args) => dispatch({ id: 'agy-crew-' + crypto.randomUUID(), name: String(tool).replace(/\./g, '_'), args, argsRaw: JSON.stringify(args) }, capCtx).then(r => ({ isError: !!(r && r.isError), text: redact(typeof (r && r.content) === 'string' ? r.content : JSON.stringify((r && r.content) || '')) })) });   // ANTIGRAVITY: the whole run is ONE prompt to the user's own agy, fenced by this run's posture (sidecar/agy/crew.js)
     } else {
       const detachWorkerCascade = cascadeCancelToWorkers(signal, runId);   // live only while the loop runs (see its note)
       try {

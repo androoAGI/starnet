@@ -3,7 +3,8 @@
 
    What it pins: `agy models` is read as agy prints it; the models route shares one answer and never caches a failure;
    readiness reads what agy said (peek), never a guess before the first answer; the card says only agy's own state, offers
-   SIGN IN / GET ANTIGRAVITY by that state, and never switches the station's brain; the CLI lists it where the app does. */
+   SIGN IN / GET ANTIGRAVITY by that state, and never switches the station's brain; the CLI lists it where the app does;
+   the crew MCP offers four tools that map to StarNet tools and nothing else; its link's token answers only during its run. */
 'use strict';
 const A = require('./_assert.js');
 const { parseModels } = require('../sidecar/agy/host.js');
@@ -110,6 +111,77 @@ const Crew = require('../sidecar/agy/crew.js');
     A.ok(/p === 'antigravity'\) \{[\s\S]{0,300}\/api\/auth\/antigravity\/models/.test(dock), 'its models are agy’s live list');
     const ui = fs.readFileSync(require.resolve('../frontend/app/stationui.js'), 'utf8');
     A.ok(/if \(p === 'antigravity' && typeof AgyCard !== 'undefined'\) \{ AgyCard\.explainSelect\(notify\); sfx\('click'\); return; \}/.test(ui), 'a click on its Settings card never switches the station');
+  }
+
+  // ---- the crew MCP (sidecar/agy/crew-mcp.js): four tools, each a StarNet tool, nothing else ----
+  {
+    const M = require('../sidecar/agy/crew-mcp.js');
+    A.eq(M.TOOLS.map(t => t.name), ['crew_list', 'crew_dispatch', 'crew_message', 'memory_search'], 'exactly four crew tools');
+    A.ok(!M.TOOLS.some(t => /permission|channel|send|setting/i.test(t.name)), 'never a permission answer, a channel send or a setting');
+    A.eq(M.toStationCall('crew_list', { x: 1 }), { tool: 'team.config', args: {} }, 'crew_list is team.config, no arguments passed through');
+    A.eq(M.toStationCall('crew_dispatch', { agentId: ' eng ', task: 'fix it', context: 'tests in /t' }), { tool: 'team.dispatch', args: { workers: [{ agentId: 'eng', prompt: 'fix it', context: 'tests in /t' }] } }, 'crew_dispatch is a foreground team.dispatch');
+    A.eq(M.toStationCall('crew_message', { agentId: 'eng', message: 'heads up' }), { tool: 'team.dispatch', args: { workers: [{ agentId: 'eng', prompt: 'heads up' }], background: true } }, 'crew_message is a background team.dispatch');
+    A.eq(M.toStationCall('memory_search', { query: 'deploy' }), { tool: 'notebook.read', args: { query: 'deploy' } }, 'memory_search is notebook.read');
+    A.eq(M.toStationCall('memory_search', {}), { tool: 'notebook.read', args: {} }, 'no query lists the notebook');
+    A.eq(M.toStationCall('permissions_respond', {}), null, 'anything else maps to nothing');
+    const calls = [];
+    const mcp = M.makeCrewMcp({ call: async (n, a) => { calls.push([n, a]); return n === 'crew_list' ? { text: 'eng · ENGINEER' } : { text: 'WITHHELD', isError: true }; } });
+    const init = await mcp.handle({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26' } });
+    A.eq([init.result.protocolVersion, init.result.serverInfo.name, !!init.result.capabilities.tools], ['2025-03-26', 'starnet-crew', true], 'initialize echoes the client\'s protocol and offers tools');
+    A.eq((await mcp.handle({ jsonrpc: '2.0', id: 2, method: 'tools/list' })).result.tools.length, 4, 'tools/list is the four');
+    A.eq((await mcp.handle({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'crew_list', arguments: {} } })).result, { content: [{ type: 'text', text: 'eng · ENGINEER' }], isError: false }, 'a call returns the station\'s answer');
+    A.eq((await mcp.handle({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'memory_search', arguments: { query: 'x' } } })).result.isError, true, 'a refused call is an MCP error result, never a success');
+    const unknown = await mcp.handle({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'permissions_respond', arguments: {} } });
+    A.ok(unknown.error && /unknown tool/.test(unknown.error.message), 'an unknown tool is refused here');
+    A.eq(calls.map(c => c[0]), ['crew_list', 'memory_search'], 'and never forwarded');
+    A.eq(await mcp.handle({ jsonrpc: '2.0', method: 'notifications/initialized' }), null, 'a notification gets no reply');
+    const thrown = M.makeCrewMcp({ call: async () => { throw new Error('boom'); } });
+    A.eq((await thrown.handle({ jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'crew_list' } })).result.isError, true, 'a thrown call is an error result');
+  }
+
+  // ---- the crew link (sidecar/agy/crew.js): one token per conversation, live only during its run ----
+  {
+    const { makeCrewLink } = Crew;
+    let n = 0;
+    const link = makeCrewLink({ randomToken: () => 'tok' + (++n) + 'x'.repeat(60), port: () => 4321, nodeBin: '/bin/node', script: '/s/crew-mcp.js' });
+    const sv = link.servers('a|s1');
+    A.eq(sv.length, 1, 'one server');
+    A.eq([sv[0].name, sv[0].command, sv[0].args], ['starnet-crew', '/bin/node', ['/s/crew-mcp.js']], 'agy starts crew-mcp.js with the station\'s node');
+    A.eq(sv[0].env.map(e => e.name), ['STARNET_CREW_URL', 'STARNET_CREW_TOKEN'], 'only the door and the token');
+    A.eq(sv[0].env[0].value, 'http://127.0.0.1:4321/agy-crew', 'the door is loopback');
+    A.eq(link.servers('a|s1')[0].env[1].value, sv[0].env[1].value, 'the same conversation keeps its token');
+    A.ok(link.servers('a|s2')[0].env[1].value !== sv[0].env[1].value, 'another conversation gets its own');
+    const tok = sv[0].env[1].value;
+    const fake = (headers, body, method) => {
+      const { EventEmitter } = require('events');
+      const req = new EventEmitter(); req.url = '/agy-crew'; req.method = method || 'POST'; req.headers = headers; req.setEncoding = () => {};
+      const out = { code: 0, body: null };
+      const res = { writeHead: c => { out.code = c; }, end: b => { out.body = JSON.parse(b); out.done(); } };
+      const done = new Promise(r => { out.done = r; });
+      const handled = link.serve(req, res);
+      setImmediate(() => { if (body !== undefined) req.emit('data', body); req.emit('end'); });
+      return { handled, done: done.then(() => out) };
+    };
+    let r = fake({ 'x-starnet-crew-token': tok }, JSON.stringify({ name: 'crew_list' }));
+    A.eq([r.handled, (await r.done).code], [true, 403], 'before a run: refused');
+    const seen = [];
+    const disarm = link.arm('a|s1', async (tool, args) => { seen.push([tool, args]); return { text: 'crew: eng' }; });
+    r = fake({ 'x-starnet-crew-token': tok }, JSON.stringify({ name: 'crew_list', args: {} }));
+    A.eq([(await r.done).code, (await r.done).body], [200, { ok: true, text: 'crew: eng' }], 'during the run: the station tool answers');
+    A.eq(seen, [['team.config', {}]], 'as team.config');
+    r = fake({ 'x-starnet-crew-token': link.servers('a|s2')[0].env[1].value }, JSON.stringify({ name: 'crew_list' }));
+    A.eq((await r.done).code, 403, 'another conversation\'s token does not reach this run');
+    r = fake({ 'x-starnet-crew-token': tok, origin: 'http://127.0.0.1:4321' }, JSON.stringify({ name: 'crew_list' }));
+    A.eq((await r.done).code, 403, 'a page never gets in, even with the token');
+    r = fake({ 'x-starnet-crew-token': tok }, JSON.stringify({ name: 'permissions_respond' }));
+    A.eq((await r.done).code, 404, 'an unknown tool is refused at the door too');
+    r = fake({ 'x-starnet-crew-token': tok }, 'x'.repeat(70 * 1024));
+    A.eq((await r.done).code, 413, 'an oversized body is refused');
+    disarm();
+    r = fake({ 'x-starnet-crew-token': tok }, JSON.stringify({ name: 'crew_list' }));
+    A.eq((await r.done).code, 403, 'after the run: refused again');
+    const other = { url: '/api/run', method: 'POST', headers: {} };
+    A.eq(link.serve(other, null), false, 'any other path is not the door');
   }
 
   // ---- the CLI's row ----
