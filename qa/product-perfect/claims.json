@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "5b50c33a92c519b029e4556f25a54de115608bc4",
+    "sourceCommit": "f9a7563fc389922ba3cc3cf1d116f933d1a7f07c",
     "pathSetSha256": "3e3b6fd9b653d74fb28af284d3e1427e0df153525e88699e737238f72dbc8138",
     "files": [
       {
@@ -1988,8 +1988,8 @@
       },
       {
         "path": "frontend/css/station-navigation.css",
-        "bytes": 7538,
-        "sha256": "10a1c9bd9ec9d143950b68ac038ed331986b485ebd6367d73cf403ec5b9aca6a"
+        "bytes": 8419,
+        "sha256": "855ccd5b853f339265483bf5288da73358bf1a33ad53f0bf9f4b5e89510ce2d3"
       },
       {
         "path": "frontend/css/stepin.css",
