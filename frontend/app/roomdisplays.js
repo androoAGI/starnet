@@ -51,10 +51,9 @@ const RoomDisplays = (() => {
       count:a.workflowResultCount || 0, title:latest && latest!==a.name ? latest : ''};
   }
   async function post(path,body) {
-    const res=await fetch('/api/apps'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-    const data=await res.json();
-    if (!res.ok || !data.ok) throw new Error(data.error || 'Could not update this app.');
-    return data;
+    const res=await Harness.api.post('/api/apps'+path,body);
+    if (!res.ok || !res.j?.ok) throw new Error(Harness.api.why(res) || res.j?.error || 'Could not update this app.');
+    return res.j;
   }
   async function createResultsApp(suggestedName) {
     if (busy()) throw new Error('Finish the open display first.');

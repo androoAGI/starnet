@@ -19,10 +19,10 @@ const between = (start, end) => {
   return src.slice(i, j);
 };
 const line1 = re => { const m = src.match(re); if (!m) throw new Error('build.js line moved: ' + re); return m[0] + '\n'; };
-const CODE = line1(/const CONNECT_TYPES = [^\n]+/) + line1(/const JUNCTION_TAG_TYPES = [^\n]+/) + line1(/const CLICK_SLOP = [^\n]+/)
+const CODE = line1(/const isDisplay = [^\n]+/) + line1(/const CONNECT_TYPES = [^\n]+/) + line1(/const JUNCTION_TAG_TYPES = [^\n]+/) + line1(/const CLICK_SLOP = [^\n]+/)
   + line1(/const isWorkflowType = [^\n]+/) + line1(/const propRect = [^\n]+/)
   + between('function onMove(ev) {', 'function onCancel()')                         // onMove · onUp · upCommit
-  + between('function commitPropMove(d, ev) {', 'function commitPaint(d, ev) {')
+  + between('function moveDelta(d,p) {', 'function commitPaint(d, ev) {')
   + between('const HAND_PLAN_MODES', '// R mid-drag: the corner turns')             // beltSource · selectedDragAims · handPlan · planHandGesture
   + between('const pathRects = path =>', '/* PICK WHAT GOES HERE')                 // commitHandGesture
   + between('function beltsLeftBehind(', 'function ghostInfo()')                    // beltsLeftBehind · moveMsg
@@ -42,6 +42,7 @@ function rig() {
   const B3 = add('bay', 40, 13), B5 = add('bay', 52, 13), SP = add('splitter', 60, 13), CH = s.addProp({ t: 'chair', x: 36, y: 16, w: 1, h: 1 }).id;
   const said = [];
   const ctx = {
+    DisplayProp: require('../frontend/app/displayprop.js'),
     station: s, geoVer: 1, flipPref: false, drag: null, dragPid: null, lastClient: { x: 0, y: 0 },
     tool: 'select', hand: null, touchArm: null, dropPick: null, selectedPropId: null, groupIds: [], selectedRoomId: null,
     hoverHandle: -1, hoverPropId: null, hoverRoomId: null, hoverTile: null, panX: 0, panY: 0,
