@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "8f7c9facd6ee2fca98e4dc2c67447ecd2a22e423",
+    "sourceCommit": "8c6e502c387c3f8129eeec9a0383fe9093859dd2",
     "pathSetSha256": "d21c4aeff084f0a40a22513d8ffb739a0234a9e0bc35a743d92aeb26c27ee5f5",
     "files": [
       {
@@ -1173,8 +1173,8 @@
       },
       {
         "path": "frontend/app/roomdisplays.js",
-        "bytes": 17803,
-        "sha256": "ce1c2fbb4eb40329a43f10f921359b30ed4d122cdcf9340a8dc67649b10ea245"
+        "bytes": 19010,
+        "sha256": "0cf4c1ab8d635b92505233a546c354900b1d00ebeb928cd082a9309abdf6356d"
       },
       {
         "path": "frontend/app/roompresets.js",
@@ -1993,8 +1993,8 @@
       },
       {
         "path": "frontend/css/room-displays.css",
-        "bytes": 5142,
-        "sha256": "577b5413c1a4b0aa3b55d1f5fdbc3af9549d2561166f10a4570f1e54b6c6093c"
+        "bytes": 5297,
+        "sha256": "7e5160878ef975f3885b66cc7b1bf9541b950b42831ab8d0c36d28f7de5c469a"
       },
       {
         "path": "frontend/css/roomscope.css",
