@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "901fa060c42b6eaeb5449805854b2dac28d969df",
+    "sourceCommit": "8f7c9facd6ee2fca98e4dc2c67447ecd2a22e423",
     "pathSetSha256": "d21c4aeff084f0a40a22513d8ffb739a0234a9e0bc35a743d92aeb26c27ee5f5",
     "files": [
       {
@@ -358,8 +358,8 @@
       },
       {
         "path": "frontend/app/crewjob.js",
-        "bytes": 23668,
-        "sha256": "d27f0fc98d591bb35131f64c1658599a1b6df4fdac9ba1e5c9276df8fca60b53"
+        "bytes": 23761,
+        "sha256": "2aa3a8ad8d3348b1f0db4578f4e1f68e0595ca6f96927067b7142a5d7225ed60"
       },
       {
         "path": "frontend/app/crewprogress.js",
@@ -1578,8 +1578,8 @@
       },
       {
         "path": "frontend/app/windows/workflows.js",
-        "bytes": 185573,
-        "sha256": "e6e226d124eac89350dd55e8eb7f82493aec7fbf03cb9e8d167be0aa29a8dc5d"
+        "bytes": 185904,
+        "sha256": "8f9c2d63fabaf5cadda408bd06cbae3897aa03d23481ef27425c7bdec8defbfe"
       },
       {
         "path": "frontend/app/workactivity.js",
@@ -1603,8 +1603,8 @@
       },
       {
         "path": "frontend/app/workflowstrip.js",
-        "bytes": 54067,
-        "sha256": "01e3b346c484306fb40c645b75a459e778dc7c8c0ba8795b5a1f7a3dc7b60c47"
+        "bytes": 54240,
+        "sha256": "9a46576ae7331c0796716ca0e4abf8d6c803de15afbc13314f7cfc90e34b1d63"
       },
       {
         "path": "frontend/app/workflowtakeoverstore.js",
@@ -1678,8 +1678,8 @@
       },
       {
         "path": "frontend/app/world.js",
-        "bytes": 996535,
-        "sha256": "2fb0342b11663b51661197fea515b7dc76f013de1cc36bdff9df7f8ba57f729d"
+        "bytes": 996581,
+        "sha256": "f3d8f6816d1e2f129f9313627c875891f858d137a80ff3c81eb80dca7b546bf4"
       },
       {
         "path": "frontend/app/worldlab.js",
@@ -1693,8 +1693,8 @@
       },
       {
         "path": "frontend/app/worldmodel.js",
-        "bytes": 369781,
-        "sha256": "9680cbccbfe40a686f4583492109211434c9e01f992d38b221d0334d383a589c"
+        "bytes": 369401,
+        "sha256": "e991fc3f992eb1589322506c1318c4a920aacfa3d59aac27a4f8c0a7c3405428"
       },
       {
         "path": "frontend/app/worldrenderer.js",
