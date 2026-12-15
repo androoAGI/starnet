@@ -2457,7 +2457,10 @@ const PropRemaster = (() => {
     }
     while(demandWaiters.length)demandWaiters.shift()();
   }
-  function whenDemandIdle(){return demandActive.size||demandQueue.size?new Promise(resolve=>demandWaiters.push(resolve)):Promise.resolve();}
+  function whenDemandIdle(){
+    if(!manifestLoaded)return ready.then(()=>manifestLoaded?whenDemandIdle():undefined);
+    return demandActive.size||demandQueue.size?new Promise(resolve=>demandWaiters.push(resolve)):Promise.resolve();
+  }
   function ensureKey(key){
     if(entries.has(key)||demandActive.has(key)||demandQueue.has(key)||failedKeys.has(key))return false;
     if(!manifestLoaded){pendingDemandKeys.add(key);return true;}
@@ -2487,6 +2490,7 @@ const PropRemaster = (() => {
     return whenDemandIdle();
   }
   function preloadAll(){
+    if(!manifestLoaded)return ready.then(()=>manifestLoaded?preloadAll():undefined);
     for(const key of catalog.keys())ensureKey(key);
     return whenDemandIdle();
   }
@@ -2961,7 +2965,6 @@ const PropRemaster = (() => {
         for(const [view,v]of Object.entries(p.views))if(['s','n','e','w'].includes(view)){const k=id+':'+view;catalog.set(k,v);queue.push([k,v]);}
       }
       if(queue.length>640)throw Error('too many authored views');
-      manifestLoaded=true;
       let bootQueue=queue;
       if(lazyProps){
         // In the main app shell, prepare only starter + saved/placed station props at boot; all other catalog views load on demand.
@@ -2980,6 +2983,9 @@ const PropRemaster = (() => {
       }
       let next=0;
       await Promise.all(Array.from({length:Math.min(4,bootQueue.length)},async()=>{while(next<bootQueue.length){const task=bootQueue[next++];await prepare(...task);}}));
+      // Hold demand until the starter/saved views are published. The
+      // renderer can ask for the very same keys while they are decoding.
+      manifestLoaded=true;
       stampDataset();
       if(lazyProps&&pendingDemandKeys.size){for(const k of pendingDemandKeys)ensureKey(k);pendingDemandKeys.clear();}
     }catch(e){failures.push({view:'manifest',reason:String(e.message||e)});}

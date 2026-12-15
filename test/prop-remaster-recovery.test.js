@@ -43,7 +43,21 @@ async function fixture(count=1,options={}){
   const scope={...composedOwners,module:{exports:{}},console,URLSearchParams,location:{search:''},Image,ImageData:Canvas.ImageData,
     performance:{now:()=>state.now},Date,setTimeout,clearTimeout,queueMicrotask,document,
     IndustrialTextures:{isRemaster:()=>true},...(projection?{ProjectionPropEffects:projection}:{}),fetch:async url=>({ok:true,json:async()=>url.endsWith('runtime-geometry.json')?{version:1,views:geometry}:{version:1,props}})};
-  vm.runInNewContext(source,scope);const api=scope.module.exports;await api.ready;
+  if(options.race){
+    document.getElementById=id=>id==='screen-game'?{}:null;
+    state.hold=true;
+  }
+  vm.runInNewContext(source,scope);const api=scope.module.exports;
+  if(options.race){
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(pending.length,4,'boot decoders held');
+    const demand=api.ensureProps(ids);
+    state.hold=false;
+    while(pending.length)pending.shift()();
+    await demand;
+    assert.equal(api.status().views.length,ids.length,'demand waits for boot and the remaining cold prop');
+  }
+  await api.ready;
   if(options.refuseCpu)state.failCpuAfter=null;
   assert.equal(api.status().failures.length,0,'fixture artwork loaded');
   const output=Canvas.createCanvas(144,144),g=output.getContext('2d');g.scale(6,6);let nativeCalls=0;
@@ -58,6 +72,16 @@ const tests=[];
 function test(name,run){tests.push([name,run]);}
 function sameArt(f,id){assert.deepEqual(f.draw(id),{authored:true,pixel:rgb},'known authored art remains visible; legacy fallback is not selected');}
 function recoveryAPI(f){assert.equal(typeof f.api.restore,'function','global recovery is available');assert.equal(typeof f.api.whenRecovered,'function','recovery completion is observable');}
+
+test('saved props requested during boot are charged and decoded once',async()=>{
+  const ids=['chair','workbench','coffee','plant','sample_late'];
+  const reference=await fixture(5,{ids});
+  const f=await fixture(5,{ids,race:true});
+  assert.equal(f.state.requests,ids.length);
+  assert.equal(f.state.maxActive,4);
+  assert.equal(f.api.status().pixels,reference.api.status().pixels);
+  assert.equal(f.api.status().recoveryBytes,reference.api.status().recoveryBytes);
+});
 
 test('recessed floor light has two steady amber lenses through graphics recovery',async()=>{
   const id='arc_floorlight',f=await fixture(1,{ids:[id],projection:true,mode:'approved'});

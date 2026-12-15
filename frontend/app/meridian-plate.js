@@ -313,39 +313,69 @@ function patches(runs){
  }
  return [...parts.values()].filter(p=>p.r>p.l&&p.b>p.t);
 }
+// Reserve the visible set before allocating any cables. Evicting a patch
+// still needed by this frame caused constant rerasterization in large rooms.
+const SERVICE_TEXELS=1572864;
+function discardPatch(layout,p){
+ if(layout.rendered.delete(p)){
+   layout.area-=p.cv.width*p.cv.height;
+   p.cv.width=p.cv.height=1;p.cv=null;
+ }
+}
 function drawServices(g,G,view,scale){
- const layout=index(G),rendered=layout.rendered;
- const density=scale>2?4:scale>1.25?2:1;
- const discard=p=>{
-   if(rendered.delete(p)){
-     layout.area-=p.cv.width*p.cv.height;
-     p.cv.width=p.cv.height=1;p.cv=null;
-   }
- };
- for(const [id,runs] of serviceRuns(G)){
-   const r=layout.rooms.get(id);
-   if(!r||view&&(r.x>=view.x+view.w||r.y>=view.y+view.h||r.x+r.w<view.x||r.y+r.h<view.y))continue;
-   if(!r.patches)r.patches=patches(runs);
-   for(const p of r.patches){
-     if(view&&(p.l>=view.x+view.w||p.t>=view.y+view.h||p.r<view.x||p.b<view.y))continue;
-     const w=p.r-p.l,h=p.b-p.t;
-     if(p.cv&&p.density!==density)discard(p);
-     if(!p.cv){
-       const area=w*h*density*density;
-       while(rendered.size&&layout.area+area>1572864)discard(rendered.values().next().value);
-       const cv=document.createElement('canvas');
-       cv.width=w*density;cv.height=h*density;
-       const pen=cv.getContext('2d');
-       if(!pen)continue;
-       pen.setTransform(density,0,0,density,-p.l*density,-p.t*density);
-       paintServices(pen,r,p.runs,density===4);
-       cv.addEventListener?.('contextlost',()=>{if(p.cv===cv)discard(p)},{once:true});
-       p.cv=cv;p.density=density;rendered.add(p);layout.area+=area;
+ const layout=index(G),{rendered,visible}=layout;
+ const limit=scale>2?4:scale>1.25?2:1;
+ const l=view?.x,t=view?.y,w=view?.w,h=view?.h;
+ const old=layout.window;
+ if(!old||old.l!==l||old.t!==t||old.w!==w||old.h!==h||old.limit!==limit){
+   const frame=layout.window={l,t,w,h,limit};
+   visible.length=0;
+   for(const [id,runs] of serviceRuns(G)){
+     const r=layout.rooms.get(id);
+     if(!r||view&&(r.x>=l+w||r.y>=t+h||r.x+r.w<l||r.y+r.h<t))continue;
+     if(!r.patches)r.patches=patches(runs);
+     for(const p of r.patches){
+       if(view&&(p.l>=l+w||p.t>=t+h||p.r<l||p.b<t))continue;
+       p.window=frame;p.room=r;visible.push(p);
      }
-     g.save();g.imageSmoothingEnabled=true;
-     g.globalAlpha*=r.alpha;
-     g.drawImage(p.cv,p.l,p.t,w,h);g.restore();
    }
+   let density=limit,total;
+   // The same four-tile/room phase is retained at every density. The
+   // last step permits fractional rasters for exceptionally wide overviews.
+   for(;;){
+     total=0;
+     for(const p of visible)total+=Math.ceil((p.r-p.l)*density)*Math.ceil((p.b-p.t)*density);
+     if(total<=SERVICE_TEXELS||density<=1/256)break;
+     density/=2;
+   }
+   let missing=total;
+   for(const p of visible)if(p.cv){
+     if(p.density!==density)discardPatch(layout,p);
+     else missing-=p.cv.width*p.cv.height;
+   }
+   for(const p of rendered){
+     if(layout.area+missing<=SERVICE_TEXELS)break;
+     if(p.window!==frame)discardPatch(layout,p);
+   }
+   frame.density=density;
+ }
+ const density=layout.window.density;
+ for(const p of visible){
+   const width=p.r-p.l,height=p.b-p.t;
+   if(!p.cv){
+     const cv=document.createElement('canvas');
+     cv.width=Math.ceil(width*density);cv.height=Math.ceil(height*density);
+     const pen=cv.getContext('2d');
+     if(!pen)continue;
+     const sx=cv.width/width,sy=cv.height/height;
+     pen.setTransform(sx,0,0,sy,-p.l*sx,-p.t*sy);
+     paintServices(pen,p.room,p.runs,density===4);
+     cv.addEventListener?.('contextlost',()=>{if(p.cv===cv)discardPatch(layout,p)},{once:true});
+     p.cv=cv;p.density=density;rendered.add(p);layout.area+=cv.width*cv.height;
+   }
+   g.save();g.imageSmoothingEnabled=true;
+   g.globalAlpha*=p.room.alpha;
+   g.drawImage(p.cv,p.l,p.t,width,height);g.restore();
  }
 }
 
@@ -397,7 +427,7 @@ function index(G){
    const sign=room.id===a?1:-1;
    room.doors.push({x:(x+nx+1)*6,y:(y+ny+1)*6,dx:(nx-x)*sign,dy:(ny-y)*sign});
  }
- saved={rooms,glass,seats,area:0,rendered:new Set()};
+ saved={rooms,glass,seats,area:0,rendered:new Set(),visible:[]};
  layouts.set(G,saved);
  return saved;
 }

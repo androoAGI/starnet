@@ -10,7 +10,9 @@ class Path {
   constructor() { this.rects=[]; }
   rect(...bounds) { this.rects.push(bounds); }
 }
+let allocations=0;
 function canvas() {
+  allocations++;
   const stack=[];
   const gradient=()=>({addColorStop(){}});
   const ctx=new Proxy({
@@ -143,6 +145,32 @@ for(const t of ['deck_light','arc_floorlight','steamvent','floor_vent_sq','floor
 const isolated=station('helm','bridge',[{t:'desk',x:7,y:11}]);
 isolated.blockedTiles=new Set(['6,11','8,11','7,10']);
 assert.equal(plan(isolated).length,0,'the only exit is a door');
+// A screen filled with routes used to evict its own first patches on each
+// draw. Exercise both sides of the editor's high-resolution threshold.
+for(const [cols,rows,zoom] of [[3,3,2.5],[5,4,1.6]]){
+  const f=station('auto','bridge');
+  f.COLS=cols*19;f.ROWS=rows*12;f.W=f.COLS*12;f.H=f.ROWS*12;
+  f.ROOM_IDS=[];f.zones={};f.allRects=[];f.doorDefs=[];f.zoneGrid=[];
+  for(let y=0;y<f.ROWS;y+=12)for(let x=0;x<f.COLS;x+=19){
+    const z='r'+x+','+y,r={z,x1:x,y1:y,x2:x+17,y2:y+10};
+    f.zones[z]=r;f.allRects.push(r);f.ROOM_IDS.push(z);
+    for(let j=y;j<y+11;j++)for(let i=x;i<x+18;i++)f.zoneGrid[j*f.COLS+i]=z;
+    for(const a of [2,12])for(const b of [1,7]){
+      f.props.push({x:x+a,y:y+b,t:'desk',w:3,h:1},{x:x+a+1,y:y+b+2,t:'patch_rack'});
+    }
+  }
+  const viewport={x:0,y:0,w:f.W,h:f.H},start=paths.length,first=allocations;
+  plate.floor(g,f,viewport,zoom);
+  assert.ok(paths.length>start&&allocations>first);
+  for(const offset of [0,42,0]){
+    viewport.x=offset;
+    plate.floor(g,f,viewport,zoom);
+    const n=paths.length,m=allocations;
+    plate.floor(g,f,viewport,zoom);
+    assert.equal(paths.length,n,'steady fleet does not rebuild paths');
+    assert.equal(allocations,m,'steady fleet does not allocate canvases');
+  }
+}
 const fleet=station('helm','bridge');
 fleet.COLS=360;fleet.ROWS=12;fleet.zoneGrid=[];fleet.props=[];
 for(let i=0;i<30;i++){
