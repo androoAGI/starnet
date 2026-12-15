@@ -146,7 +146,10 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
       /* The lens is drawn for whole screen pixels at full size: never the laptop two-thirds here. */
       & .crew-portrait { justify-self: center; margin: 0 !important; zoom: 1 !important; }
       & .crew-main { padding-right: 34px; }
-      & .crew-name { flex-basis: calc(100% + 34px); margin-right: -34px; font-size: 20px; }
+      /* Keep the name, clock and status out of the actions/count column, even on hover. */
+      & .crew-name { flex-basis: 100%; font-size: 20px; }
+      & .crew-room { position: absolute; top: 15px; right: 13px; padding: 0; }
+      & [data-cf=options] { top: 10px; right: 9px; }
       & .rs-ovr-tag { overflow-wrap: anywhere; }
       & .cf-count {
         top: auto; bottom: 13px; right: 13px; transform: none;
@@ -234,7 +237,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
         display: block !important; grid-area: meta; justify-self: end; pointer-events: none;
         font-size: 15px; line-height: 1; color: var(--deck-muted);
       }
-      &:is(.sel,:hover,:focus-within) .ws-meta,
+      &:is(:hover,:focus-visible,:has(.ws-kebab:focus-visible)) .ws-meta,
       &.cf-stamped:not(:has(> .ws-dot:is(.seen,.unseen))) .ws-meta { visibility: hidden; }
       @media (hover: none) { & .ws-meta { visibility: hidden; } }
       /* ⋯ is drawn, never typed: three square pixels on one baseline. */
@@ -250,7 +253,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
         }
         &:hover { background: var(--vx-cap-hot); --kb: #fff; }
       }
-      &:is(.sel,:hover,:focus-within) .ws-kebab { opacity: 1; }
+      &:is(:hover,:focus-visible,:has(.ws-kebab:focus-visible)) .ws-kebab { opacity: 1; }
       @media (hover: none) { & .ws-kebab { opacity: 1; } }
     }
 
@@ -300,7 +303,8 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
         min-height: 50px; padding: 5px 8px 5px 0 !important;
         & .crew-portrait { zoom: .6667 !important; }
         & .crew-name { font-size: 18px; }
-        & .cf-count { right: 8px; bottom: 7px; }
+        & [data-cf=options] { top: 3px; right: 5px; }
+        & .cf-count { right: 10px; bottom: 7px; }
         & .crew-room { display: none; }
       }
       & :is(#ws-wrap #workstreams,.cf-page) > .ws-row { padding: 6px 4px 6px 0 !important; }

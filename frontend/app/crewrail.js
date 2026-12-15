@@ -146,7 +146,8 @@ const CrewRail = (() => {
     // filter. A second click on any other open group folds just that group.
     left.addEventListener('click',event=>{
       const row=event.target.closest('#crew .crew-row');
-      if(!row || mode || event.target.closest('button')) return;
+      if(!row || mode || event.target.closest('button') ||
+         (typeof CrewOrder!=='undefined' && CrewOrder.justDragged())) return;
       const id=row.dataset.agentId;
       holdRow(id);sync();
       if(row.classList.contains('asking')) {choose(id);return;}
@@ -319,10 +320,6 @@ const CrewRail = (() => {
       e.preventDefault();activatePreview(option,true);return;
     }
     const row=e.target.closest('#crew .crew-row');
-    if(e.target.closest('button[data-cf=options]')) {
-      if(e.key===' '||e.key==='Enter') e.stopPropagation();
-      return;
-    }
     if(!row && !(e.key==='ArrowLeft' && e.target.closest('#workstreams .ws-row') && !e.target.closest('input'))) return;
     if(mode || e.altKey || e.metaKey || e.ctrlKey) return;
     if(row && e.key==='ArrowRight') {
@@ -522,12 +519,18 @@ const CrewRail = (() => {
       let badge=row.querySelector('.cf-count');
       if(!badge) {badge=document.createElement('span');badge.className='cf-count';badge.setAttribute('aria-hidden','true');row.append(badge);}
       const open=expanded.has(id);
-      setText(badge,(alert?'? ':'')+mine.length+(pins.has(id)?' ◆':open?' ▾':' ▸'));
+      setText(badge,(alert?'? ':'')+mine.length+(pins.has(id)?' ◆':''));
+      badge.classList.toggle('cf-pinned',pins.has(id));
       badge.classList.toggle('cf-alert',alert);
       row.setAttribute('aria-expanded',String(open));
       if(!row.querySelector('[data-cf=options]')) {
         row.insertAdjacentHTML('beforeend',button('options','',name(id)+' actions'));
-        row.querySelector('[data-cf=options]').setAttribute('aria-haspopup','true');
+        const options=row.querySelector('[data-cf=options]');
+        options.setAttribute('aria-haspopup','true');
+        // Keep key activation on the menu button, before the parent row handles Enter.
+        options.addEventListener('keydown',event=>event.stopPropagation());
+        const portrait=row.querySelector('.crew-portrait');
+        if(portrait && row.querySelector('.crew-grip')) portrait.dataset.tip='Drag to reorder · Alt+Up / Alt+Down';
       }
       // The row is a button. Keep interactive chats outside it, but
       // expose one disclosure and its tray to assistive technology.

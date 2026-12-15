@@ -127,7 +127,7 @@ const CrewOrder = (() => {
     ul.addEventListener('pointerdown', ev => {
       if (drag || ev.button !== 0 || hooks.busy()) return;
       const li = ev.target.closest && ev.target.closest('.crew-row');
-      if (!li || !ul.contains(li)) return;
+      if (!li || !ul.contains(li) || ev.target.closest('button')) return;
       const fromGrip = !!ev.target.closest('.crew-grip'), touch = ev.pointerType === 'touch';
       drag = { ul, li, hooks, x0: ev.clientX, y0: ev.clientY, fromGrip, armed: fromGrip || !touch, started: false, timer: 0, scroller: null };
       if (fromGrip) ev.preventDefault();   // no text selection, no focus jump: the grip only ever drags
@@ -142,6 +142,7 @@ const CrewOrder = (() => {
     ul.addEventListener('contextmenu', ev => { if (drag && drag.started) ev.preventDefault(); }, true);
   }
 
-  return { GRIP, reorder, laySaved, move, wire };
+  // The drawer handles clicks in capture phase before the list sees them.
+  return { GRIP, reorder, laySaved, move, wire, justDragged: () => Date.now() - endedAt < 400 };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = CrewOrder;

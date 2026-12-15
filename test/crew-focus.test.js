@@ -125,6 +125,15 @@ const stack={scrollTop:309,clientHeight:465,scrollHeight:774,style:{setProperty(
 const rail=vm.runInNewContext(railFns+'\n({fold,holdRow,reserveEnd})',{
   stack,tail:0,held:null,focused:null,expanded:new Set(['sage']),drawers:new Map([['sage',{root:{offsetHeight:70}}]])
 });
+// A press on the actions button must never arm the row drag.
+{
+  const events={}, list={dataset:{},contains:()=>true,addEventListener:(key,fn)=>{events[key]=fn;}};
+  const order=require('../frontend/app/crew-order.js');
+  order.wire(list,{busy:()=>false});
+  const row={}, button={closest:selector=>selector==='.crew-row'?row:selector==='button'?button:null};
+  for(const pointerType of ['mouse','touch']) events.pointerdown({target:button,button:0,pointerType});
+  ok(!order.justDragged(),'menu presses leave the row at rest');
+}
 // The compact room filter is icon-only. Both Bench entry points need a distinct silhouette.
 const icons=require('../frontend/app/railicons.js');
 ok(icons.svg('bench') && icons.svg('bench')!==icons.svg('grid'),'Bench is visually distinct from the room filter');
