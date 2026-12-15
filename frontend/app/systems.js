@@ -96,7 +96,7 @@ const Systems = (() => {
     if (!state || state.mode !== 'staged') return true;
     return state.online.includes(id);
   }
-  const itemOf = s => (typeof document !== 'undefined' && s && s.sel) ? document.querySelector('#bottombar ' + s.sel) : null;
+  const itemOf = s => (typeof document !== 'undefined' && s && s.sel) ? document.querySelector(s.sel) : null;
 
   /* paint the dock: an offline system's button carries data-offline (CSS hides it; navdock's keyboard walk skips
      it). A separate attribute from `hidden`, so apps.js (which hides BUILD's NEW APP once the APPS dock exists)
@@ -108,7 +108,7 @@ const Systems = (() => {
       if (isOnline(s.id)) b.removeAttribute('data-offline'); else b.setAttribute('data-offline', '');
       if (state && state.fresh.includes(s.id) && isOnline(s.id)) b.setAttribute('data-fresh', ''); else b.removeAttribute('data-fresh');
     });
-    document.querySelectorAll('#bottombar .bb-group').forEach(g => {
+    document.querySelectorAll('#screen-game .bb-group').forEach(g => {
       g.classList.toggle('has-fresh', LIST.some(item => item.group === g.dataset.group && state && state.fresh.includes(item.id) && isOnline(item.id)));
     });
     const coachAll = document.getElementById('nav-coach-all');

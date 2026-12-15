@@ -587,6 +587,7 @@
     <!-- WIDGET RAIL (widgets.js) — user-pinnable telemetry instruments in the bar's dead middle;
          flex-fills between the logo and the instrument cluster, scrolls thin if over-stuffed -->
     <div id="wr-top" class="widget-rail" data-rail="top" role="group" aria-label="Pinned widgets (top rail)"></div>
+    <button class="bb xs" id="automation-resume" hidden style="display:none" data-tip="Resume previously paused automation">RESUME AUTOMATION</button>
     <div class="tb-stats">
       <!-- AGENT/MODEL are intentionally NOT shown in the HUD: a station runs many agents, so a single
            name+model here misrepresents the crew. Kept hidden as the focused-agent data source that
@@ -603,14 +604,15 @@
       </div>
       <span class="tb-sep" aria-hidden="true"></span>
       <div class="tb-status">
-        <button class="bb xs" id="automation-resume" hidden style="display:none" data-tip="Resume previously paused automation">RESUME AUTOMATION</button>
         <div class="tb-connection">
           <svg class="tb-link-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v5M5 17v-4h14v4"/><rect x="9" y="2" width="6" height="6" rx="1"/><rect x="2" y="17" width="6" height="5" rx="1"/><rect x="16" y="17" width="6" height="5" rx="1"/></svg>
           <div class="tb-link-copy"><span id="sig" title="local sidecar uplink">UPLINK <b aria-hidden="true">▂▄▆█</b></span><span id="status-pill">ONLINE</span></div>
           <span id="save-dot" title="autosave">●</span>
         </div>
-        <button id="tb-notifs" type="button" aria-label="Notifications" aria-haspopup="dialog" aria-expanded="false" data-tip="Notifications" data-hint="notification"><span id="nf-badge" aria-hidden="true" style="display:none"></span></button>
       </div>
+    </div>
+    <div id="tb-actions" role="group" aria-label="Station controls">
+      <button id="tb-notifs" type="button" aria-label="Notifications" aria-haspopup="dialog" aria-expanded="false" data-tip="Notifications" data-hint="notification"><span id="nf-badge" aria-hidden="true" style="display:none"></span></button>
     </div>
   </header>
 
@@ -652,6 +654,7 @@
     <select id="room-picker" aria-label="Go to room" hidden></select>
     <button type="button" id="room-back" class="room-back" hidden data-tip="Show the whole station (Esc)">‹ ALL ROOMS</button>
     <div class="cam-hud">
+      <div id="stage-actions" role="group" aria-label="Station view"></div>
       <span class="cam-c cam-tl">┌</span><span class="cam-c cam-tr">┐</span>
       <span class="cam-c cam-bl">└</span><span class="cam-c cam-br">┘</span>
       <span class="cam-label">CAM · STATION VIEW</span>
@@ -751,7 +754,7 @@
   </aside>
 
   <footer id="bottombar">
-    <!-- Stable positions, including an empty app library. Each key opens its destination directly. -->
+    <!-- Canonical action order. Navdock places System on the rail and Build beside Cinema when space permits. -->
     <div class="bb-group" data-group="crew">
       <button class="bb-grp" id="bb-crew" type="button" data-family="crew" data-hint="crew" title="Your agents, recruitment and your own profile"><span class="bb-gi">☻</span>CREW<span id="bb-crew-stepin-badge" class="bb-grp-badge" aria-label="agents waiting for you in Step-In" hidden></span></button>
     </div>
@@ -768,7 +771,7 @@
       <button class="bb-grp" id="bb-apps" type="button" data-term="apps" data-hint="apps" title="Open an app or make a new one"><span class="bb-gi">▦</span>APPS</button>
     </div>
     <div class="bb-group" data-group="system">
-      <button class="bb-grp" id="bb-system" type="button" data-family="system" data-hint="system" title="Settings, updates and the Field Manual"><span class="bb-gi">▣</span>SYSTEM<span id="bb-sys-badge" class="bb-grp-badge" aria-label="A StarNet update is ready" hidden></span></button>
+      <button class="bb-grp" id="bb-system" type="button" aria-label="System" data-family="system" data-hint="system" title="Settings, updates and the Field Manual"><span class="bb-gi">▣</span>SYSTEM<span id="bb-sys-badge" class="bb-grp-badge" aria-label="A StarNet update is ready" hidden></span></button>
     </div>
     <!-- Stable badge sources for dock and tab indicators, including while their windows are closed. -->
     <div hidden>

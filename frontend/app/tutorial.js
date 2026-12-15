@@ -358,9 +358,9 @@ const Tutorial = (() => {
   }
   function nextKit() { return kitNeeded ? KIT.find(k => kitNeeded.has(k.grant)) : null; }
 
-  // BUILD opens the builder directly from the bottom bar.
+  // BUILD opens the builder directly.
   function kitGuideToRefit() {
-    kitFocus(q('#bb-build'), 'choose BUILD on the bottom bar to place my gear.', 'to-refit-station', { scrim: true, zone: 'bottom' });
+    kitFocus(q('#bb-build'), 'choose BUILD to place my gear.', 'to-refit-station', { scrim: true, zone: 'bottom' });
   }
 
   // INSIDE BUILD MODE: compute the single next sub-step and glow exactly that control, named with the REAL label + tab.
@@ -1205,12 +1205,12 @@ const Tutorial = (() => {
       const anywhere = [['F11', 'Full screen on / off'], ['Ctrl + Shift + H', 'HUD mode on / off'], ['Ctrl + = / Ctrl + -', 'Text size up / down'], ['Ctrl + 0', 'Text size back to AUTO']];
       const onFocus = [['Esc', 'In a window: close it. In a text field the first Esc only leaves the field, so a draft is never lost.'], ['Esc', 'In COMMS: stops the running turn. On a focused approval card: Deny. On a focused question card: answers “use your judgment”.'], ['Shift + F10', 'On a focused row: a session or project row opens its actions; a crew row opens the agent’s dossier.']];
       const keyRows = rows => rows.map(([key, label]) => '<div><dt>' + key.split(' / ').map(k => '<kbd>' + k + '</kbd>').join(' ') + '</dt><dd>' + label + '</dd></div>').join('');
-      return '<p class="fm-lead">Send a message in COMMS or use the six buttons on the bottom bar.</p>'
+      return '<p class="fm-lead">Start in COMMS or use the shortcuts below. The gear beside the bell opens System.</p>'
         + fmEntry('CHAT', 'Send a command', '<kbd>Enter</kbd> sends. <kbd>Shift + Enter</kbd> adds a line. Type <kbd>/</kbd> to browse slash commands. Use the agent picker in COMMS to choose who receives your message.')
         + '<div class="fm-map fm-dock">'
         + '<div><b>CREW</b><span>Inspect agents, recruit a teammate or edit your profile in You.</span></div>'
         + '<div><b>WORK</b><span>Start a workflow, schedule a job or review results.</span></div>'
-        + '<div><b>BUILD</b><span>Enter Build Mode to lay out rooms, equipment and conveyor lines.</span></div>'
+        + '<div><b>BUILD</b><span>Choose Build beside Cinema to edit rooms and equipment. When the station is tucked away, Build moves to the bottom bar.</span></div>'
         + '<div><b>CONNECT</b><span>Give agents tools and services in Abilities or set up messaging in Channels.</span></div>'
         + '<div><b>APPS</b><span>Describe your first app here. Then open an app or choose + New app.</span></div>'
         + '<div><b>SYSTEM</b><span>Change settings, check for updates or open the Field Manual.</span></div></div>'

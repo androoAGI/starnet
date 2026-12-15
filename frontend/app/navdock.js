@@ -1,4 +1,4 @@
-/* Six direct dock actions. StationUI owns windows, App owns Build, and Work opens here.
+/* One set of direct actions. StationUI owns windows, App owns Build, and Work opens here.
    Shared keyboard traversal, coach, active lights and live badges stay on the bar.
    Optional legacy groups with a popover use the existing focus and viewport behavior. */
 'use strict';
@@ -8,6 +8,30 @@
   if (!bar) return;
   const groups = Array.from(bar.querySelectorAll('.bb-group'));
   if (!groups.length) return;
+
+  // Keep one focus target, update badge and click handler per action, even as the view changes.
+  const system = bar.querySelector('.bb-group[data-group="system"]');
+  const build = bar.querySelector('.bb-group[data-group="build"]');
+  const tools = document.getElementById('tb-actions');
+  if (tools && system) tools.appendChild(system);
+  const stage = document.getElementById('stage-wrap');
+  const actions = document.getElementById('stage-actions');
+  if (stage && actions && build) {
+    // COMMS can occupy the entire station. Return Build to the dock before its button would clip.
+    const placeBuild = () => {
+      // The controls keep their physical size when the user scales text.
+      const { width, height } = stage.getBoundingClientRect();
+      const onStage = width >= 204 && height >= 84;
+      const parent = onStage ? actions : bar;
+      if (build.parentElement === parent) return;
+      const focused = build.contains(document.activeElement);
+      parent.insertBefore(build, onStage ? actions.firstChild : bar.querySelector('[data-group="connect"]'));
+      bar.classList.toggle('with-build', !onStage);
+      if (focused) build.querySelector('button').focus({ preventScroll: true });
+    };
+    bar.classList.add('with-build');
+    new ResizeObserver(placeBuild).observe(stage);
+  }
 
   // the menuitem buttons inside a group's popover (role=menuitem; see index.html .bb-menu)
   // (an item whose station system is not online yet carries data-offline — systems.js — and is skipped too)
@@ -179,8 +203,9 @@
     // trapped inside an open popover so focus can't wander to the page behind it.
     // the adjacent group in the visual row (wrapping), for horizontal dock navigation.
     // (a HIDDEN dock — APPS before the first app — is skipped)
-    const sibling = (dir) => { let gi = groups.indexOf(g); for (let k = 0; k < groups.length; k++) { gi = (gi + (dir > 0 ? 1 : groups.length - 1)) % groups.length; if (!groups[gi].hidden) break; } return groups[gi]; };
+    const sibling = (dir) => { let gi = groups.indexOf(g); for (let k = 0; k < groups.length; k++) { gi = (gi + (dir > 0 ? 1 : groups.length - 1)) % groups.length; if (groups[gi].parentElement === bar && !groups[gi].hidden) break; } return groups[gi]; };
     g.addEventListener('keydown', ev => {
+      if (g.parentElement !== bar) return;
       const open = g.classList.contains('open');
       if (trigger && !open && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') && [primary, trigger].includes(document.activeElement)) {
         ev.preventDefault(); toggle(g, true); return;   // keyboard open → toggle() focuses the first item
@@ -237,9 +262,8 @@
       const handoff = chip.closest('[data-stepin]');
       if (handoff) handoff.hidden = !value;
     });
-    const sys = bar.querySelector('.bb-group[data-group="system"]');
     const update = !!(upBadge && upBadge.style.display !== 'none' && upBadge.textContent);
-    if (sys) sys.classList.toggle('has-alert', update);
+    if (system) system.classList.toggle('has-alert', update);
     // Guard writes inside the observer on this same subtree.
     if (sysBadge) {
       const text = update ? 'NEW' : '';
@@ -270,6 +294,7 @@
     syncGroupState();
   });
   const mo = new MutationObserver(syncGroupState);
+  if (tools) mo.observe(tools, { subtree: true, attributes: true, attributeFilter: ['class'] });
   mo.observe(bar, { subtree: true, attributes: true, attributeFilter: ['class', 'style'], childList: true, characterData: true });
   syncGroupState();
 })();

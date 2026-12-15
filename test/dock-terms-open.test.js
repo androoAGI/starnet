@@ -17,8 +17,8 @@ A.ok(/const k = b\.dataset\.term, def = BUILDERS\[k\];[\s\S]{0,80}toggleTerm\(k,
 
 // The two tabbed dock buttons open their own family. Exercise the tab registry
 // itself so a stale label or another reference to the window cannot pass.
-A.ok(/querySelectorAll\('#bottombar \[data-family\]'\)[\s\S]{0,100}addEventListener\('click', \(\) => toggleFamily\(b\.dataset\.family\)/.test(sui),
-  'the dock routes each family button to toggleFamily');
+A.ok(/querySelectorAll\('\.bb-grp\[data-family\]'\)[\s\S]{0,100}addEventListener\('click', \(\) => toggleFamily\(b\.dataset\.family\)/.test(sui),
+  'the family binding includes Crew and Connect in the dock and System on the top rail');
 A.ok(/querySelectorAll\('\[data-fam-tab\]'\)[\s\S]{0,100}addEventListener\('click'[\s\S]{0,160}switchFamilyTab\(key, famId, tab\)/.test(sui),
   'tab clicks select the corresponding family destination');
 const registry = sui.slice(sui.indexOf('const FAMILIES = {'), sui.indexOf('function familyOf('));

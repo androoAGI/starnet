@@ -376,14 +376,12 @@
       & footer { justify-content: flex-end; }
     }
     @media (min-width: 861px) and (min-height: 501px), (min-width: 1001px) {
-      html body.vx:not(.hud-mode) #screen-game #bottombar[data-dock-side=left] {
-        /* Keep the six shortcuts together, then share the gap before CTX with widgets and minimized windows. */
-        grid-template-columns: repeat(6, var(--dock-key)) repeat(2, minmax(0, 1fr)) auto;
-        & > #wr-bot { grid-column: 7 / 9; margin-inline: 16px 6px; }
-        &:has(> #term-strip.has-chips) > #wr-bot { grid-column-end: 8; }
-        & > #term-strip.has-chips { grid-column: 8 / 9; }
-        & > #wr-bot[data-empty="1"] + #term-strip.has-chips { grid-column: 7 / 9; margin-left: 64px; }
-        & > .bb-right { grid-column: 9 / 10; }
+      html body.vx:not(.hud-mode) #screen-game #bottombar[data-dock-side=center] {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) repeat(var(--dock-count), var(--dock-key)) minmax(0, 2fr);
+        & > #wr-bot { grid-column: 1 / 3; margin-inline: 3px 10px; }
+        &:has(> #term-strip.has-chips) > #wr-bot { grid-column-end: 2; }
+        & > #term-strip.has-chips { grid-column: 2 / 3; }
+        & > #wr-bot[data-empty="1"] + #term-strip.has-chips { grid-column: 1 / 3; margin-left: 50px; }
       }
     }
     html body.vx:not(.hud-mode) #screen-game #bottombar#bottombar[data-preview] > .bb-group[data-group] {
@@ -397,62 +395,19 @@
       }
     }
     html body.vx:not(.hud-mode) #screen-game #bottombar#bottombar {
-      /* v0.16.0's shared bezel, 34px keycaps and window lamps. The six current actions stay wired. */
-      &:is([data-preview=steel], [data-preview=glass]) {
-        @media (min-width: 1001px) { --dock-key: clamp(104px, 8vw + 10px, 128px); }
-      }
       &:is([data-preview=steel], [data-preview=glass]) > .bb-group[data-group] {
-        &::before { content: ''; }
-        & > .bb-grp {
-          @media (max-width: 1199px) { width: calc(100% - 4px); margin-inline: 2px; }
-          & .bb-gi { background: none; box-shadow: none; }
-        }
         &[data-group=crew] > .bb-grp { border-radius: 20px var(--preview-radius) var(--preview-radius) 20px !important; }
-        &[data-group=system] > .bb-grp { border-radius: var(--preview-radius) 20px 20px var(--preview-radius) !important; }
-        &:is(.has-active, .open) > .bb-grp .bb-gi, & > .bb-grp:active .bb-gi {
-          background: none; color: inherit; filter: none;
-        }
-        /* Reuse the original lamp socket and navdock's actual open-window state. */
-        @media (min-width: 1001px) {
-          &::before { top: -3px; bottom: -3px; }
-          & > .bb-grp {
-            padding-right: 20px !important;
-            &::before { content: ''; right: 7px !important; width: 10px; height: 10px; margin-top: -5px; }
-            &::after { content: '' !important; right: 9px; }
-          }
-          @media (min-height: 800px) {
-            & > .bb-grp { height: 34px !important; }
-          }
-          @media (max-width: 1399px) {
-            & > .bb-grp { font-size: 16px; letter-spacing: .5px; gap: 4px !important; }
-          }
-        }
-        @media (max-width: 1000px) {
-          &.has-active > .bb-grp::after {
-            content: '' !important; top: 4px; right: 4px; width: 4px; height: 4px; margin-top: 0;
-          }
-          &::before { inset: -2px 0; }
-        }
-        @media (max-width: 600px) {
-          &::before { inset: 0; border-radius: 0; box-shadow: none; }
-          &:is([data-group=crew], [data-group=connect]) {
-            &::before { border-radius: 24px 0 0 24px; }
-            & > .bb-grp { border-radius: 20px var(--preview-radius) var(--preview-radius) 20px !important; }
-          }
-          &:is([data-group=build], [data-group=system]) {
-            &::before { border-radius: 0 24px 24px 0; }
-            & > .bb-grp { border-radius: var(--preview-radius) 20px 20px var(--preview-radius) !important; }
-          }
-        }
+        &[data-group=apps] > .bb-grp { border-radius: var(--preview-radius) 20px 20px var(--preview-radius) !important; }
       }
-      &[data-preview=steel] > .bb-group[data-group]:not(.has-active, .open) > .bb-grp:not(:active) {
-        --key-face: var(--vx-keyg), radial-gradient(ellipse 50% 60% at 28% 0%, #fff9, transparent),
-          linear-gradient(#f6f9fc, #d8e0e8 34%, #abb6c3 55%, #7c8998 82%, #bcc6d3);
-        --key-ink: var(--vx-ink);
-        text-shadow: 0 1px var(--vx-ink-hi);
-        box-shadow: inset 0 1px #fff, inset 0 -1px #ffffffab, inset 0 -7px 7px -3px #050b14b3,
-          inset 0 0 5px #04091594, 0 0 0 1px #030507, 0 2px 3px #000;
-        & .bb-gi { color: color-mix(in srgb, var(--ph) 50%, #06101b); filter: drop-shadow(0 1px #fff6); }
+      &:is([data-preview=round], [data-preview=orbit], [data-preview=bridge], [data-preview=alloy], [data-preview=silver], [data-preview=prism]) > .bb-group[data-group] {
+        &::before { content: none; }
+        &:not(.has-active, .open) > .bb-grp:not(:active) {
+          --key-face: var(--vx-keyg), linear-gradient(#535e6b, #2a3039 42%, #141820 49%, #090c10 84%, #202630);
+          --key-ink: #f0f6ff; text-shadow: 0 1px 2px #000;
+          box-shadow: inset 0 1px #ffffff5e, 0 0 0 1px #06070a,
+            0 1px 0 2px #cbd0d9, 0 -1px 0 2px #1f262c, 0 2px 1px 2px #0007;
+          & .bb-gi { filter: none; color: var(--vx-ink); border-radius: 50%; background: var(--vx-knob); box-shadow: 0 0 0 1px #040506; }
+        }
       }
       &[data-preview=glass] > .bb-group[data-group]:not(.has-active, .open) > .bb-grp:not(:active) {
         --key-face: var(--vx-cap);
@@ -510,7 +465,7 @@
           background: #05080c; box-shadow: 0 1px 1px #fffa, 0 -1px 1px #000;
         }
         &[data-group=crew]::before { border-radius: 30px 0 0 30px; }
-        &[data-group=system]::before { border-radius: 0 30px 30px 0; }
+        &[data-group=apps]::before { border-radius: 0 30px 30px 0; }
         &:not(.has-active) > .bb-grp:not(:active) {
           --key-face: linear-gradient(#666f79, #313a43 35%, #1b2229 54%, #171d25 84%, #303945);
           box-shadow: inset 0 1px #c2c7cd, inset 0 -1px #000, inset 0 -4px 6px #0008;
@@ -541,7 +496,7 @@
     copy.textContent = 'COPY VALUES';
   }
   for (const b of positions.children) b.onclick = () => align(b.value);
-  align(params.get('dockside') === 'left' ? 'left' : 'center');
+  align(params.get('dockside') === 'center' ? 'center' : 'left');
   const sliders = controls.map(([prop, label, min, max]) => {
     const row = document.createElement('label');
     row.dataset.setting = prop;

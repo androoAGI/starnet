@@ -972,7 +972,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // hand focus to the dock GROUP trigger (always visible), NOT the in-menu item (it lives in a
       // display:none popover when the dock is closed — focusing a hidden node silently drops to <body>).
       const fam = familyOf(key);
-      const item = document.querySelector('#bottombar [data-term="' + CSS.escape(key) + '"]') || (fam ? document.querySelector('#bottombar [data-family="' + fam + '"]') : null);
+      const item = document.querySelector('#bottombar [data-term="' + CSS.escape(key) + '"]') || (fam ? document.querySelector('.bb-grp[data-family="' + fam + '"]') : null);
       const grpBtn = item?.closest('.bb-group')?.querySelector('.bb-grp') || (['automation','deliverables','workflows','tasks'].includes(key) ? $('#bb-work') : null);
       const target = key === 'notifs' ? $('#tb-notifs') : (grpBtn && grpBtn.offsetParent !== null) ? grpBtn : null;
       try { target ? target.focus() : (active.blur && active.blur()); } catch (_) {}
@@ -1653,7 +1653,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (bell) bell.setAttribute('aria-expanded', String(!!open.notifs && !minimized.notifs));
     document.querySelectorAll('#bottombar [data-term]').forEach(b => b.classList.toggle('active', !!open[b.dataset.term]));
     $('#bb-work')?.classList.toggle('active', ['workflows','tasks','deliverables','automation'].some(k => open[k] && !minimized[k]));
-    document.querySelectorAll('#bottombar [data-family]').forEach(b => b.classList.toggle('active', Object.keys(open).some(k => open[k] && familyOf(k) === b.dataset.family)));
+    document.querySelectorAll('.bb-grp[data-family]').forEach(b => b.classList.toggle('active', Object.keys(open).some(k => open[k] && familyOf(k) === b.dataset.family)));
   }
 
   /* ============== CONSOLE MODE — the large two-pane window framework ==============
@@ -11837,7 +11837,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const glyphOf = id => {
       if (id === 'notifs') return RailIcons.svg('bell');
       const def = Systems.LIST.find(x => x.id === id);
-      const b = def && def.group ? document.querySelector('#bottombar [data-group="' + def.group + '"] .bb-gi') : null;
+      const b = def && def.group ? document.querySelector('.bb-group[data-group="' + def.group + '"] .bb-gi') : null;
       if (!b) return '◇';
       const svg = b.querySelector('svg');
       return svg ? svg.outerHTML : esc(b.textContent || '◇');
@@ -13053,7 +13053,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       else openTerm('trophies');
     });
     // Direct dock keys for sibling tabs.
-    document.querySelectorAll('#bottombar [data-family]').forEach(b => b.addEventListener('click', () => toggleFamily(b.dataset.family)));
+    document.querySelectorAll('.bb-grp[data-family]').forEach(b => b.addEventListener('click', () => toggleFamily(b.dataset.family)));
     badges();
   }
 

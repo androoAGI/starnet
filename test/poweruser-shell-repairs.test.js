@@ -22,8 +22,13 @@ A.ok(/aria-label="Read instructions for ' \+ esc\(s\.name\)/.test(ui),
   'PL-04: each skill disclosure names its skill');
 A.ok(/function setSearchContext\(/.test(ui) && /con-sec-nomatch\s*\{\s*display:\s*none/.test(appCss),
   'PL-07: settings search highlights a matching section and hides irrelevant headings');
-A.ok(/aria-label="Dismiss ' \+ esc\(n\.txt\)/.test(ui),
-  'PL-09: each notification dismiss action names its notification');
+// Exercise the actual dismiss buttons for both history and live items.
+const { notifRow } = require('../frontend/app/easy-play.js');
+for (const entry of [{ id: 'history' }, { key: 'pending' }]) {
+  const row = notifRow({ ...entry, text: 'File "a" saved', tag: 'Alert', cls: '', kind: 'info', dismiss: true }, 0);
+  A.ok(row.includes('aria-label="Dismiss File &quot;a&quot; saved"'),
+    'PL-09: each notification dismiss action names its notification');
+}
 A.ok(/aria-pressed="' \+ \(s\.theme === t \? 'true' : 'false'\)/.test(ui) && /syncThemeSelection/.test(ui),
   'PL-10: theme buttons expose and update pressed state');
 A.ok(/getBoundingClientRect\(\)[\s\S]{0,300}anchor/.test(ui) && /CASCADE_STEP/.test(ui),

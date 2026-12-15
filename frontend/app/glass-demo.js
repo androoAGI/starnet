@@ -9,11 +9,11 @@
     build: '<path d="m2 5 6-3.2L14 5 8 8.2zM2 5v6l6 3.2 6-3.2V5M8 8.2v6M5 3.4l6 3.2"/>',
     connect: '<path d="m6.5 6 3-3a3 3 0 0 1 4.2 4.2l-2 2M9.5 10l-3 3a3 3 0 1 1-4.2-4.2l2-2M6 10l4-4"/>',
     apps: '<rect x="2" y="2" width="4.5" height="4.5" rx="1"/><rect x="9.5" y="2" width="4.5" height="4.5" rx="1"/><rect x="2" y="9.5" width="4.5" height="4.5" rx="1"/><rect x="9.5" y="9.5" width="4.5" height="4.5" rx="1"/>',
-    system: '<path d="M2 4.5h2m4 0h6M2 11.5h6m4 0h2"/><circle cx="6" cy="4.5" r="2"/><circle cx="10" cy="11.5" r="2"/>'
+    system: null
   };
   Object.entries(dockIcons).forEach(([group, paths]) => {
-    const icon = document.querySelector('#bottombar [data-group="'+group+'"] > .bb-grp .bb-gi');
-    if (icon) { icon.setAttribute('aria-hidden','true'); icon.innerHTML = '<svg viewBox="0 0 16 16" focusable="false" aria-hidden="true">'+paths+'</svg>'; }
+    const icon = document.querySelector('.bb-group[data-group="'+group+'"] > .bb-grp .bb-gi');
+    if (icon) { icon.setAttribute('aria-hidden','true'); icon.innerHTML = group === 'system' ? RailIcons.svg('gear') : '<svg viewBox="0 0 16 16" focusable="false" aria-hidden="true">'+paths+'</svg>'; }
   });
 
   const windowPaths = {
