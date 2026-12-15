@@ -6,6 +6,8 @@ on:
     paths:
       - '.github/workflows/linux-desktop.yml'
       - 'scripts/**'
+      - 'test/parent-watch.test.js'
+      - 'test/prepare-node.test.js'
       - 'src-tauri/**'
       - 'frontend/**'
       - 'sidecar/**'
@@ -87,7 +89,10 @@ jobs:
     name: Debian 12 native build compatibility
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    container: debian:12
+    # Reap detached test children after their owner is killed; do not mistake zombies for live sidecars.
+    container:
+      image: debian:12
+      options: --init
     steps:
       - name: Install dependencies
         run: |
@@ -109,7 +114,9 @@ jobs:
     name: Fedora native build compatibility
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    container: fedora:44
+    container:
+      image: fedora:44
+      options: --init
     steps:
       - name: Install dependencies
         run: |
