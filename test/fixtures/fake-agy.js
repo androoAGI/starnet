@@ -66,8 +66,19 @@ async function prompt(id, params) {
   if (crew) {
     const server = mcpServers.find(x => x.name === 'starnet-crew');
     if (!server) { update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'no crew server' } }); return send({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } }); }
-    update({ sessionUpdate: 'tool_call', toolCallId: 'call_m1', title: 'starnet-crew: ' + crew[1], kind: 'other', status: 'pending' });
-    const r = await mcpCall(server, crew[1], crew[2] ? JSON.parse(crew[2]) : {});
+    const args = crew[2] ? JSON.parse(crew[2]) : {};
+    update({ sessionUpdate: 'tool_call', toolCallId: 'call_m1', title: 'MCP Tool ' + crew[1], kind: 'execute', status: 'pending' });
+    // agy 1.5.31 asks before an MCP tool, naming its server and tool in rawInput (live 2026-12-15)
+    const res = await ask('session/request_permission', { sessionId: session, toolCall: { toolCallId: 'call_m1', title: 'MCP Tool ' + crew[1], kind: 'execute', rawInput: { Arguments: args, ServerName: server.name, ToolName: crew[1] } },
+      options: [{ optionId: 'allow-once', name: 'Allow', kind: 'allow_once' }, { optionId: 'reject', name: 'Reject', kind: 'reject_once' }] });
+    const chosen = res && res.outcome && res.outcome.outcome === 'selected' ? res.outcome.optionId : 'cancelled';
+    if (process.env.FAKE_AGY_ARGV_LOG) fs.appendFileSync(process.env.FAKE_AGY_ARGV_LOG, JSON.stringify({ mcpPermission: crew[1], chosen }) + '\n');
+    if (chosen !== 'allow-once') {
+      update({ sessionUpdate: 'tool_call_update', toolCallId: 'call_m1', status: 'failed' });
+      update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: crew[1] + ': not allowed' } });
+      return send({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } });
+    }
+    const r = await mcpCall(server, crew[1], args);
     const said = ((r.result.content || [])[0] || {}).text || '';
     update({ sessionUpdate: 'tool_call_update', toolCallId: 'call_m1', status: r.result.isError ? 'failed' : 'completed' });
     update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'crew tools: ' + r.names.join(',') + ' · ' + crew[1] + ': ' + said + (r.result.isError ? ' [error]' : '') } });

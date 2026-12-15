@@ -112,10 +112,17 @@ function makeAgyCrew(deps) {
     ? makeCrewLink({ randomToken: d.randomToken, port: d.port, nodeBin: d.nodeBin || process.execPath, script: d.path.join(__dirname, 'crew-mcp.js') })
     : null;
 
+  // agy's OWN ask to call one of the crew link's tools: never a second card. The tool runs as a StarNet tool of this run,
+  // whose own gate asks exactly where it would ask for any crew member (team.dispatch's consent card; crew_list and
+  // memory_search are reads it never asks for). Only while this run carries the link, and only a tool the link offers.
+  const crewAsk = (r, fields) => !!(link && typeof r.crewTool === 'function' && fields && fields.input
+    && fields.input.ServerName === 'starnet-crew' && CrewMcp.TOOLS.some(t => t.name === fields.input.ToolName));
+
   function askOf(r) {
     const card = typeof r.humanCard === 'function'
       ? fields => r.humanCard(Object.assign({}, fields, { fresh: true }), { timeoutDecision: 'timeout', abortDecision: 'cancelled' }) : null;
     return fields => {
+      if (crewAsk(r, fields)) return 'once';
       if (!r.owner) return card ? card(fields) : 'deny';
       const call = { name: fields.tool, args: { request: 'Antigravity wants to: ' + fields.title, files: fields.locations, input: fields.input } };
       return Promise.resolve(r.consent(call, { scope: fields.scope, capability: 'antigravity', freshConsent: true }))

@@ -54,11 +54,14 @@ async function readStream(res) {
     const values = servers.mcpServers[0].values;
     A.ok(/^http:\/\/127\.0\.0\.1:\d+\/agy-crew$/.test(values.STARNET_CREW_URL), 'the door is loopback: ' + values.STARNET_CREW_URL);
     A.ok(/^[0-9a-f]{64}$/.test(values.STARNET_CREW_TOKEN) && values.STARNET_CREW_TOKEN !== fx.token, 'its token is its own, never the station key');
-    A.ok(ev1.some(e => e.name === 'agent.tool_call' && e.payload.name === 'agy_other'), 'the crew call shows on the station as agy\'s tool');
+    A.ok(ev1.some(e => e.name === 'agent.tool_call' && e.payload.name === 'agy_execute'), 'the crew call shows on the station as agy\'s tool');
+    A.ok(!ev1.some(e => e.name === 'permission.prompt'), 'agy\'s own ask for a crew tool is no second card: the StarNet tool\'s own gate decides');
+    A.ok(rows().some(r => r.mcpPermission === 'crew_list' && r.chosen === 'allow-once'), 'that ask reached agy as allow-once');
 
-    // a tool outside the four is refused by the server itself (never forwarded)
+    // a tool outside the four: agy's ask for it is never passed through (and crew-mcp.js would refuse it anyway, agy-p3.test)
     const ev2 = await readStream(await run('please call permissions_respond {"id":"x","decision":"allow"}'));
-    A.ok(/permissions_respond: .*unknown tool.*\[error\]/.test(replyOf(ev2)), 'an unknown tool is refused: ' + replyOf(ev2));
+    A.ok(/permissions_respond: not allowed/.test(replyOf(ev2)), 'agy\'s ask for a tool the link does not offer is never passed through: ' + replyOf(ev2));
+    A.ok(!rows().some(r => r.mcpPermission === 'permissions_respond' && r.chosen === 'allow-once'), 'it never reached agy as an allow');
 
     // ---- the door between runs ----
     const after = await door(values.STARNET_CREW_TOKEN);
