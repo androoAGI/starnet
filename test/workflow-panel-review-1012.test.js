@@ -54,11 +54,12 @@ const body = () => ({ innerHTML: '', querySelector: () => null, querySelectorAll
   const selected = [], link = { dataset: { branch: 'b' } };
   const branchBody = { ...body(), querySelectorAll: key => key === '[data-branch]' ? [link] : [] };
   const pane = load(panel, ['function paintPlain(body, f, p)', 'function laneName(f, l, arrow)'], {
-    H: { junctionInfo: () => ({ lanes }), sfx() {} }, wireEdits() {}, dockLabel: (f, id) => id, select: id => selected.push(id)
+    H: { junctionInfo: () => ({ lanes }), sfx() {} }, wireEdits() {}, prop: () => ({}), dockLabel: (f, id) => id, select: id => selected.push(id)
   });
   pane.paintPlain(branchBody, { order: ['a', 'b'], docks: { a: {}, b: {} } }, { id: 's1', t: 'splitter' });
   const links = [...branchBody.innerHTML.matchAll(/data-branch="([^"]+)"/g)].map(m => m[1]);
   A.ok(links.join(',') === 'a,b' && lanes[0].dock === 'b' && branchBody.innerHTML.includes('Unconnected'), 'branch shortcuts follow step order and leave the actual belts alone');
+  A.ok(branchBody.innerHTML.includes('Step 1</span>Choose an agent'), 'unnamed steps give an action instead of a second number');
   link.onclick();
   A.ok(selected.join(',') === 'b', 'the shortcut selects its own step on the line');
 

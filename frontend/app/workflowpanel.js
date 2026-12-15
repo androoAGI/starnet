@@ -1792,8 +1792,10 @@ const WorkflowPanel = (() => {
       ? '<ul class="wf-branches">' + byStep.map(l => {
         const d = l.dock && f?.docks?.[l.dock];
         if (!d || rank(l) === Infinity) return '<li>' + esc(laneName(f, l, true)) + '</li>';
+        const named = (prop(l.dock) || {}).label || d.role;
+        const target = named ? laneName(f, l, false) : d.agentId ? nameOf(d.agentId) : 'Choose an agent';
         return '<li><button type="button" class="wf-branch" data-branch="' + esc(l.dock) + '">'
-          + '<span>Step ' + (rank(l) + 1) + '</span>' + esc(laneName(f, l, false)) + '<span aria-hidden="true">›</span></button></li>';
+          + '<span>Step ' + (rank(l) + 1) + '</span>' + esc(target) + '<span aria-hidden="true">›</span></button></li>';
       }).join('') + '</ul>'
       : '<p class="wf-warnline">' + n + '</p>';
     if (p.t === 'splitter') {
