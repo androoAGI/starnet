@@ -156,6 +156,7 @@ function census() {
     ['app/chat.js', 'Diag.copy({ notify: false, context: context, onDone: (ok, text) => {', "'✓ diagnostics copied — paste into your report'"],   // a failed turn's diagnostics
     ['app/chat.js', 'copyText(h[i].content).then(ok =>', "'copied the last reply'"],                                    // /copy (the last reply)
     ['app/crtlab.js', 'U.copyText(txt).then(ok =>', "'copied ✓'"],                                                      // CRT lab: COPY VALUES
+    ['app/crtlab.js', 'U.copyText(current).then(ok =>', "ok ? 'COPIED'"],                                               // Dock preview settings
     ['app/diagnostics.js', 'copyToClipboard(t).then(ok => {', "'✓ copied'"],                                            // the shown report's copy again
     ['app/diagnostics.js', 'const okP = copyDeferred(textP);', 'ok ? okMsg'],                                            // Diag.copy's own toast
     ['app/group-chat.js', 'U.copyText(content).then(done);', "'copied'"],                                               // group chat: copy message

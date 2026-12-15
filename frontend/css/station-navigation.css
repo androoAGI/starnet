@@ -76,43 +76,42 @@ html body.vx:not(.hud-mode) #screen-game #bottombar {
     & > .bb-group[data-group] { flex-basis: calc(100% / 3); }
   }
 }
-/* vector.css gives both rails the same steel finish. Only the centered keys use smoked glass. */
+/* The steel rail comes from vector.css. Each key has its own inset icon and pressed state. */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #bottombar#bottombar {
   &::after { content: none; }
   & > .bb-group[data-group] {
-    &::before {
-      inset: -2px 0; border-radius: 0; clip-path: inset(-4px 0);
-      background: linear-gradient(#434d5a, #272f3a 45%, #121821 48%, #0b1017 80%, #19222e);
-      box-shadow: inset 0 1px rgba(255,255,255,.3), inset 0 -1px rgba(255,255,255,.09), 0 0 0 1px #06090d, 0 1px 1px 1px #ffffff24;
-    }
-    &[data-group=crew]::before { border-radius: 12px 0 0 12px; clip-path: inset(-4px 0 -4px -4px); }
-    &[data-group=system]::before { border-radius: 0 12px 12px 0; clip-path: inset(-4px -4px -4px 0); }
-    &:not([data-group=system])::after {
-      content: ''; position: absolute; inset: 23% 0 23% auto; width: 1px; height: auto;
-      background: #ffffff29; box-shadow: none; pointer-events: none;
-    }
+    &::before, &::after { content: none; }
     & > .bb-grp {
-      border: 0; border-radius: 9px !important; background: none; box-shadow: none;
-      color: #ecf3fc; text-shadow: 0 1px 1px #000;
-      &.refit-nudge { animation: none; }
-      &.refit-nudge .bb-gi { filter: drop-shadow(0 0 3px var(--ph)); }
+      border: 0; border-radius: 24px !important;
+      --key-face: var(--vx-keyg), linear-gradient(#535e6b, #2a3039 42%, #141820 49%, #090c10 84%, #202630);
+      --key-ink: #f0f6ff;
+      /* Keep the phone skin’s sticky hover fallback from repainting the selected key. */
+      background: var(--key-face) !important; color: var(--key-ink) !important;
+      box-shadow: inset 0 1px #ffffff5e, 0 0 0 1px #06070a,
+        0 1px 0 2px #cbd0d9, 0 -1px 0 2px #1f262c, 0 2px 1px 2px #0007;
+      text-shadow: 0 1px 2px #000;
+      @media (min-width: 961px) and (min-height: 501px), (min-width: 1001px) {
+        margin-inline: 4px; width: calc(100% - 8px);
+      }
       &::before, &::after { content: none; }
-      & .bb-gi { color: var(--vx-core); opacity: 1; filter: none; }
-      & .bb-gi svg { stroke-linejoin: round; stroke-linecap: round; }
-      &:focus-visible { outline: 2px solid var(--ph-bright); outline-offset: 1px; }
+      &.refit-nudge { animation: none; }
+      &.refit-nudge .bb-gi svg { filter: drop-shadow(0 0 2px var(--ph)); }
+      & .bb-gi {
+        display: grid; place-items: center; width: 18px !important; height: 18px;
+        opacity: 1; filter: none; color: var(--vx-ink);
+        border-radius: 50%; background: var(--vx-knob); box-shadow: 0 0 0 1px #040506;
+      }
+      & .bb-gi svg { stroke-linejoin: round; stroke-linecap: round; width: 12px; height: 12px; stroke-width: 1.8; }
+      &:focus-visible { outline: 2px solid var(--ph-bright); outline-offset: 2px; }
       @media (hover: hover) {
-        &:hover { background: var(--vx-cap-hot); color: #fff; }
+        &:hover { --key-face: var(--vx-cap-hot); --key-ink: #fff; }
       }
     }
     &:is(.has-active, .open) > .bb-grp, & > .bb-grp:active {
-      background: var(--vx-cap-on); box-shadow: var(--vx-cap-on-shadow);
-      color: var(--vx-ink-hot); text-shadow: none;
-      & .bb-gi { color: inherit; }
-    }
-    @media (max-width: 600px) {
-      &[data-group=build]::before { border-radius: 0 12px 12px 0; clip-path: inset(-4px -4px -4px 0); }
-      &[data-group=connect]::before { border-radius: 12px 0 0 12px; clip-path: inset(-4px 0 -4px -4px); }
-      &[data-group=build]::after { content: none; }
+      --key-face: var(--vx-cap-on); --key-ink: var(--vx-ink-hot);
+      box-shadow: var(--vx-cap-on-shadow);
+      text-shadow: 0 1px var(--vx-ink-hi);
+      & .bb-gi { background: var(--vx-lcd); color: var(--vx-core); }
     }
   }
 }
