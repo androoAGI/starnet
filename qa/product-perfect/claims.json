@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "8c6e502c387c3f8129eeec9a0383fe9093859dd2",
+    "sourceCommit": "c4d3c2666635d0285221136067eb1c4563ebfddd",
     "pathSetSha256": "d21c4aeff084f0a40a22513d8ffb739a0234a9e0bc35a743d92aeb26c27ee5f5",
     "files": [
       {
@@ -903,8 +903,8 @@
       },
       {
         "path": "frontend/app/prop-catalog-data.js",
-        "bytes": 449659,
-        "sha256": "cf2534d42bdd4e788667d3f7865d9fb35d504147b25ef20a21c0787679fd630e"
+        "bytes": 451512,
+        "sha256": "81dca1ea8c6f5dacbd1a6fcf6fcd0372ac2efef1040de7a27eff14103152deeb"
       },
       {
         "path": "frontend/app/prop-catalog-fixture.js",
@@ -913,8 +913,8 @@
       },
       {
         "path": "frontend/app/prop-catalog-review.js",
-        "bytes": 9296,
-        "sha256": "21779e7e179518e5487d73d7e2337425d7b1961bfe0723f6910bd447cdcbda06"
+        "bytes": 9390,
+        "sha256": "bc784679a49e7818a550dd24dffd87b322c4bcd43b4b689c47c82f21d3312de0"
       },
       {
         "path": "frontend/app/prop-room-review.js",
@@ -1173,8 +1173,8 @@
       },
       {
         "path": "frontend/app/roomdisplays.js",
-        "bytes": 19010,
-        "sha256": "0cf4c1ab8d635b92505233a546c354900b1d00ebeb928cd082a9309abdf6356d"
+        "bytes": 18936,
+        "sha256": "02afbf7329c5d4f347de77ddfa889092277fbf1d0c411e6032eaa34577e7ef38"
       },
       {
         "path": "frontend/app/roompresets.js",
@@ -2008,8 +2008,8 @@
       },
       {
         "path": "frontend/css/service-rows.css",
-        "bytes": 6534,
-        "sha256": "944fefb10cc26751ea4149128293018a3868c89baaef44026ead2b5bba062c14"
+        "bytes": 6631,
+        "sha256": "bb40c737d52a32c4c4818975089258ff8087a9a713ca58732769cd5964048554"
       },
       {
         "path": "frontend/css/settings.css",
@@ -2203,8 +2203,8 @@
       },
       {
         "path": "frontend/prop-catalog-review.html",
-        "bytes": 5215,
-        "sha256": "946afca03aa2c0848b88411759279ae54ca1fd8e3d1276ad2bcfeed367faf1ed"
+        "bytes": 5257,
+        "sha256": "62e2592742bba7c98ab3b5616ab230cb27dd61339e4435063c79db79b0ce7658"
       },
       {
         "path": "frontend/prop-motion-calibration.html",
