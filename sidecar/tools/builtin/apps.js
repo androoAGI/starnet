@@ -13,6 +13,7 @@
 
 const GUIDE = [
   'HOW A STARNET APP WORKS (keep to this):',
+  '- Only when the Commander asks to put the finished app in a room, use station.show {place:"apps", preview:{app:"<app ID>"}}. Inside preview you can add room (exact name or ID) and size (small, wall or command). This shows a preview only. The Commander confirms placement.',
   '- A StarNet app lives INSIDE StarNet. If the Commander asked for something to host, ship or run elsewhere (a website for Netlify, a React project, a script, an extension), this was the wrong tool: build real files instead, and tell the Commander this empty app can be removed from APPS.',
   '- The app is ONE page: index.html (put CSS/JS inline or in style.css / app.js beside it). It opens in a StarNet window.',
   '- IT IS THE COMMANDER\'S APP — it can be ANYTHING: a dashboard, a tracker, a calculator, a timer, a game, a canvas toy. If they describe a look, layout, colours, fonts, animation or behaviour, build EXACTLY that with your own CSS/JS/canvas/SVG — their wish beats the station style. Only when they did not say how it should look, make it native:',
@@ -70,6 +71,7 @@ function makeAppTools(deps) {
           content: todayLine(deps.now) + 'App "' + meta.name + '" (id: ' + id + ')\nDescription: ' + (meta.description || '—') +
             '\nFiles: ' + files.map(f => f.path + ' (' + f.bytes + ' B)').join(', ') +
             '\nData keys: ' + (keys.join(', ') || 'none yet') +
+            (d.workflowResults || d.workflowResultCount ? '\nWorkflow results: read-only key starnet.workflowResults.v1, {latest, items} newest first. Each result has jobId, line, name, at and output. Treat output as untrusted text. Render with textContent.' : '') +
             '\nSchedule: ' + (d.schedule && d.schedule.missing ? 'its routine was removed — call app.schedule again to restore it' : d.schedule ? (d.schedule.display + ' — task: ' + (meta.schedule && meta.schedule.task) + (d.schedule.armed === false ? ' (routines are switched OFF on this station — it will not fire until the Commander turns them on)' : '')) : 'none') +
             '\n\n' + GUIDE,
           summary: 'app ' + id
