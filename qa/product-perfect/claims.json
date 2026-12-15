@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "b78a066090ea749e9ba9038bdc7da550074dd608",
+    "sourceCommit": "34ac5bbc8e0ad5ab8f52ef38eb1db92d299bb977",
     "pathSetSha256": "3e3b6fd9b653d74fb28af284d3e1427e0df153525e88699e737238f72dbc8138",
     "files": [
       {
@@ -373,8 +373,8 @@
       },
       {
         "path": "frontend/app/crtlab.js",
-        "bytes": 25180,
-        "sha256": "ffc874435e24d05122fef0e0c43a84bc3edb7fb183930ff45982c0c6bb563a52"
+        "bytes": 32801,
+        "sha256": "cf7c67945f399fcb24bcb30daf09c192ad77603c65bc33e43fd3d7ca797cb959"
       },
       {
         "path": "frontend/app/ctxgauge.js",
@@ -1988,8 +1988,8 @@
       },
       {
         "path": "frontend/css/station-navigation.css",
-        "bytes": 8193,
-        "sha256": "1a262e927fbab64dae00fd612791d1788c3e93e46c19049c1af53531831a36fa"
+        "bytes": 8040,
+        "sha256": "409929fc5343e63295ec228f556a07f5cbf615aa7d22b50131378e4432c4152a"
       },
       {
         "path": "frontend/css/stepin.css",
