@@ -185,7 +185,7 @@ console.log('OK workstation placement, persisted routing, moves, undo, chat over
 console.log('OK workstation operator overlap, blocked approaches and schedule warnings');
 
 require('node:test')('a late snapshot cannot drop a newer run at a second workstation', async () => {
-  const vm = require('node:vm'), { fnBody } = require('./_assert');
+  const vm = require('node:vm'), { fnBody } = require('./_fnbody');
   const source = require('node:fs').readFileSync(require.resolve('../frontend/app/world'), 'utf8');
   const hooks = ['fetchSnapshot','normalizeSnapshot','reconcileFromSnapshot','noteRunStart','noteRunEnd','stampRun'];
   let deliver, observed;
