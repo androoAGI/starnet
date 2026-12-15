@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "4f4ccac6d7a0a24688e787ae2433a4706fb71d9f",
+    "sourceCommit": "f872ee9b694623555c8e4a061f7d847a520d1b77",
     "pathSetSha256": "57bae59a0ad41c42b380e37ba726b2594321d3dfb3ab955a2b4a6c362fef5926",
     "files": [
       {
@@ -373,8 +373,8 @@
       },
       {
         "path": "frontend/app/crewjob.js",
-        "bytes": 23798,
-        "sha256": "ae811e48a0ec4e4592a0771cb7f2be6af0ad7b80a27b48bf7555b2041c758fdb"
+        "bytes": 23801,
+        "sha256": "d37c2e0814abedbd6591f6d5f58e63c3693b44ef1017c78d92b0dd3981b16c17"
       },
       {
         "path": "frontend/app/crewprogress.js",
@@ -1233,8 +1233,8 @@
       },
       {
         "path": "frontend/app/roomdisplays.js",
-        "bytes": 18999,
-        "sha256": "36414087a0d149f40f05db661fef3b55f76a0ed85e9b8b0e9796e49e11fe8161"
+        "bytes": 19002,
+        "sha256": "122eccbaea473fb9f969a5e213a9148cbc09745c62b14dec37db18c0a09f3276"
       },
       {
         "path": "frontend/app/roomfinish.js",
@@ -1248,8 +1248,8 @@
       },
       {
         "path": "frontend/app/roomscope.js",
-        "bytes": 36632,
-        "sha256": "b5d57e9cb8a0be0090f96a45a0a1451fc517ef6843c48b008d512bc1cee20f8c"
+        "bytes": 36908,
+        "sha256": "deefa688dcf2f68e06e9157f62abc82ea096aef4512a84a15db1a7215e5b7b06"
       },
       {
         "path": "frontend/app/roomstyles.js",
@@ -1623,8 +1623,8 @@
       },
       {
         "path": "frontend/app/windows/connectors.js",
-        "bytes": 172367,
-        "sha256": "58bc1244128ebf8b300ce4933a6ce83e3cc92ccce8de42b3131cc7e17b195b14"
+        "bytes": 172330,
+        "sha256": "5e8ea4c0e267dd9d5762bdae163850bbca09602f4d9c0aaf5ee1808e209d6dc4"
       },
       {
         "path": "frontend/app/windows/logbook.js",
@@ -1768,8 +1768,8 @@
       },
       {
         "path": "frontend/app/world.js",
-        "bytes": 993970,
-        "sha256": "6666f07b22e7f934672551da9189fef45239975e1782ed50ec11d285405c4194"
+        "bytes": 994321,
+        "sha256": "b17a4224b97fdad2261c37a8c79601f9e52efc5f476c1d4827be5a83eee7e384"
       },
       {
         "path": "frontend/app/worldlab.js",
