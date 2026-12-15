@@ -33,7 +33,8 @@ const strip=ctx.module.exports.create({S,esc:s=>String(s).replaceAll('<','&lt;')
   demo:()=>false,alive:()=>true,crew:()=>crew,focus:noop,web:()=>false,building:()=>false,poll:noop,
   runningJob:()=>false,sync:noop,refresh:noop,plain:s=>s,routine:()=>scheduled,
   loadJob:async()=>job,lineOf:(f,key)=>f.lines.find(l=>l.key===key),
-  confirmWorkflow:async r=>routes.recorded(doc,r.workflow)});
+  confirmWorkflow:async r=>{ if (pendingSave) await pendingSave; return routes.recorded(doc,r.workflow); }});
+let pendingSave;
 const html=()=>strip.html(floor());
 function hit(dataset) {
   const el={isConnected:true,querySelector:()=>null,contains:()=>true};
@@ -60,7 +61,15 @@ async function main() {
   scheduled=true;
   await load();
   assert.match(html(),/Save to app/);
+  let resume;
+  pendingSave=new Promise(r=>{resume=r;});
   await pick('target'); await pick('clear');
+  assert.match(html(),/data-strip="run"[^>]*disabled/);
+  await hit({strip:'run'});
+  assert.match(html(),/Saving to Work/);
+  resume();pendingSave=null;
+  await new Promise(setImmediate);
+  assert.doesNotMatch(html(),/data-strip="run"[^>]*disabled/);
   assert.ok(!('appId' in latest()) && !('appCreatedAt' in latest()));
   assert.equal(routes.destination(st,Pipeline,old,target).ok,false);
   assert.equal(latest().tasks[0].text,'Review design.');

@@ -15806,10 +15806,9 @@ async function runSampleJob(readArgs) {
     if (!plan) {
       return json(409, { ok: false, error: 'no work line is armed — draw a complete line (INBOX → belts → a crewed dock) and it arms itself.' });
     }
-    /* a NAMED line must exist on the armed plan — the same 409-never-404 contract as every refusal above/
-       below. An unknown key means the floor changed since the card was drawn (a line re-keys when its
-       oldest machine is deleted) or the browser's compile and the armed plan have drifted; running the
-       sample down some OTHER line instead would be the exact lie this parameter exists to end. */
+    // Refuse a stale destination before opening a job or spending model quota.
+    if (body.expectedApp !== undefined && !workflowDelivery.matches(plan, line, body.expectedApp))
+      return json(409, { ok: false, error: 'The workflow app changed. Reopen the workflow and check where results go.' });
     if (line && !((Array.isArray(plan.lines) ? plan.lines : []).some(l => l && String(l.lineId) === line))) {
       return json(409, { ok: false, error: 'no armed work line is named "' + line + '" — the floor changed since this card was drawn; re-open the line and try again.' });
     }

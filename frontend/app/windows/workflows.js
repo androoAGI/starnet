@@ -221,7 +221,11 @@ const WorkflowsWindow = (() => {
         return settle(line, { ok: false, error: 'The assignment changed. Check the Inbox before sending.' }, 409);
       if (S.out) S.out.phase = 'run';
       schedule();
-      postJSON('/api/routing/sample', Object.assign({ line: line.key, text, name: line.name }, retryOf ? { retryOf } : {}))
+      // A cleared destination is an explicit expectation. The server must never
+      // reuse a stale link after a concurrent save, even from another window.
+      const row = line.route?.row;
+      const expectedApp = row && (row.appId ? { appId: row.appId, appCreatedAt: row.appCreatedAt } : null);
+      postJSON('/api/routing/sample', Object.assign({ line: line.key, text, name: line.name }, row ? { expectedApp } : {}, retryOf ? { retryOf } : {}))
         .then(({ status, j }) => settle(line, j, status), () => settle(line, null, 0));
     });
   }

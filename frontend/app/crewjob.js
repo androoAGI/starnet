@@ -71,7 +71,8 @@ const CrewJob = (() => {
   function signature(line) {
     if (!line?.ready?.ready) return '';
     return JSON.stringify([line.key, line.roomId, line.intakeId, line.outboxes, line.loops, line.sends, line.senderNames,
-      line.steps.map(s => [s.id, s.agentId, s.brief, s.hands, s.role, s.label]), line.flow?.order, line.flow?.gates]);
+      line.steps.map(s => [s.id, s.agentId, s.brief, s.hands, s.role, s.label]), line.flow?.order, line.flow?.gates,
+      ...(line.route?.row?.appId ? [line.route.row.appId,line.route.row.appCreatedAt] : [])]);
   }
   function prepare(f, room, tasks, env) {
     const fail = error => ({ error });

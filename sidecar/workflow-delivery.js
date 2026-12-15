@@ -8,6 +8,16 @@ function makeWorkflowDelivery({ getPlan, get, record, apps, now, failNote }) {
   const byJob = makeKeyedMutex(), queued = new Set();
   const same = (a, b) => a && b && a.appId === b.appId && a.appCreatedAt === b.appCreatedAt;
 
+  // This is only an assertion about the saved plan. A caller cannot add an app
+  // to a job or replace the destination read by admit().
+  function matches(plan, lineId, expected) {
+    const line = plan?.lines?.find(l => l.lineId === lineId && l.workflow);
+    if (!line) return false;
+    if (expected === null) return !line.appId && line.appCreatedAt == null;
+    const target = Jobs.appDestination(expected);
+    return !!target && same(line, target);
+  }
+
   function admit(rec) {
     // Capture the host's admitted plan before any step runs. Never trust a
     // caller-supplied receipt or re-resolve a changed workflow at completion.
@@ -64,7 +74,7 @@ function makeWorkflowDelivery({ getPlan, get, record, apps, now, failNote }) {
     }
     return job;
   }
-  return { admit, deliver, observe };
+  return { admit, deliver, observe, matches };
 }
 
 module.exports = { makeWorkflowDelivery };

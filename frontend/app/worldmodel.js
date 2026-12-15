@@ -1204,7 +1204,22 @@ const WorldModel = (() => {
     }
 
     /* ---------- layered validation (returns {ok} | {ok:false, error, msg}) ---------- */
-    function checkRects(rects, kind, ignoreId) {
+    // A display needs its whole north edge. Check the final deck before a preview or write.
+    // A room carries its display. Its old tiles and those vacated in the same move do not count.
+    function displayWallLoss(rects, moves = []) {
+      for (const p of doc.props) {
+        const w = screenWidth(p.t); if (w <= 2) continue;
+        const ride = moves.find(m => m.rm.id === roomAt(p.x, p.y));
+        const left = p.x + (ride?.dx || 0), y = p.y - 1 + (ride?.dy || 0);
+        for (let x = left; x < left + w; x++) {
+          const old = roomAt(x, y);
+          if (old && !ride) continue;  // an unrelated edit must not freeze a legacy layout
+          if ((old && !moves.some(m => m.rm.id === old)) || rects.some(r => inRect(r, x, y)))
+            return fail('LOSES_WALL', 'Move the display first. It needs the back wall here.');
+        }
+      }
+    }
+    function checkRects(rects, kind, ignoreId, resizing = false) {
       const isCor = kind === 'corridor';
       for (const r of rects) {
         const w = rectW(r), h = rectH(r);
@@ -1218,8 +1233,7 @@ const WorldModel = (() => {
       // candidate rects must not overlap EACH OTHER (multi-rect / L-shaped footprints)
       for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++)
         if (rectsHit(rects[i], rects[j])) return fail('OVERLAP', 'self-overlapping footprint');
-      // the whole footprint can't sprawl past a sane span — a room placed thousands of tiles
-      // away would balloon the bake canvas to gigabytes. Reject early so the ghost tints red.
+      // Cap the full span before it can balloon the bake canvas.
       let mnx = Infinity, mny = Infinity, mxx = -Infinity, mxy = -Infinity;
       const acc = r => { if (r.x1 < mnx) mnx = r.x1; if (r.y1 < mny) mny = r.y1; if (r.x2 > mxx) mxx = r.x2; if (r.y2 > mxy) mxy = r.y2; };
       eachRectWorld(ignoreId, (id, rm, r) => acc(r));
@@ -1231,17 +1245,15 @@ const WorldModel = (() => {
         for (const nr of rects) if (rectsHit(nr, r)) { hitName = rm.name || id; return; }
       });
       if (hitName) return fail('OVERLAP', 'overlaps ' + hitName);
-      return { ok: true };
+      // Build previews a translated room with ignoreId. Resizing never translates contents.
+      const rm = !resizing && ignoreId && roomById(ignoreId), a = rm?.rects?.[0], b = rects[0];
+      const carry = a && b && rectW(a) === rectW(b) && rectH(a) === rectH(b) && (a.x1 !== b.x1 || a.y1 !== b.y1);
+      return displayWallLoss(rects, carry ? [{rm, dx:b.x1-a.x1, dy:b.y1-a.y1}] : []) || { ok:true };
     }
 
-    const canPlaceRoom = (rects, kind, ignoreId) =>
-      checkRects((rects || []).map(normRect), kind || 'hab', ignoreId);
-    const canPlaceHallway = (rects, ignoreId) =>
-      checkRects((rects || []).map(normRect), 'corridor', ignoreId);
-    /* ROOM SPOTS (2026-09-29; moved here from Build mode's MAKE ROOM so the agent's station builder uses the same finder):
-       every W×H room rect that touches the station orthogonally (so the auto-doors can join it) and passes the same
-       room check a drawn room does — right of the station, then below, left, above, each slid along its edge, the one
-       nearest that edge's middle first. Pure: it only looks. `limit` caps how many it returns (default all). */
+    const canPlaceRoom = (rects, kind, ignoreId) => checkRects((rects || []).map(normRect), kind || 'hab', ignoreId);
+    const canPlaceHallway = (rects, ignoreId) => canPlaceRoom(rects, 'corridor', ignoreId);
+    // Build and the station builder share these touching candidates, ordered right, below, left, above.
     function roomSpots(W, H, kind, limit) {
       W |= 0; H |= 0;
       if (W < MIN_ROOM || H < MIN_ROOM) return [];
@@ -1400,7 +1412,7 @@ const WorldModel = (() => {
       const rm = doc.rooms[id];
       if (!rm) return fail('NOT_FOUND', 'no such room');
       const nr = normRect(rect || {});
-      const v = checkRects([nr], rm.kind, id);
+      const v = checkRects([nr], rm.kind, id, true);
       if (!v.ok) return v;
       const inOld = (x, y) => rm.rects.some(r => x >= r.x1 && x <= r.x2 && y >= r.y1 && y <= r.y2);
       const inNew = (x, y) => x >= nr.x1 && x <= nr.x2 && y >= nr.y1 && y <= nr.y2;
@@ -1410,14 +1422,10 @@ const WorldModel = (() => {
           if (inOld(x, y) && !inNew(x, y)) return fail('CUTS_CONTENTS', 'a ' + p.t + ' would be left off the deck');
       }
       for (const k of Object.keys(doc.belts)) { const q = k.split(','), x = +q[0], y = +q[1]; if (inOld(x, y) && !inNew(x, y)) return fail('CUTS_CONTENTS', 'a belt would be left off the deck'); }
-      // a piece hung on a wall keeps its wall: growing a room over the wall above it left it hanging in mid-floor
-      for (const p of doc.props) {
-        if (screenWidth(p.t) <= 2 && ruleOf(p.t).mount !== 'wall') continue;
-        const fp = propFootprint(p);
-        for (let x = fp.x1; x <= fp.x2; x++) {
-          const y = fp.y1 - 1, other = roomAt(x, y);
-          if (!other && inNew(x, y)) return fail('LOSES_WALL', 'a ' + p.t + ' hangs on the wall there: it would be left in mid-floor — move it first');
-        }
+      // Retain the resize-only rule for other wall art.
+      for (const p of doc.props) if (!screenWidth(p.t) && ruleOf(p.t).mount === 'wall') {
+        for (let x = p.x; x < p.x + (p.w || 1); x++) if (!roomAt(x, p.y - 1) && inNew(x, p.y - 1))
+          return fail('LOSES_WALL', 'a ' + p.t + ' hangs on the wall there: it would be left in mid-floor — move it first');
       }
       snapshot();
       const before = rm.rects.slice();
@@ -1445,13 +1453,7 @@ const WorldModel = (() => {
       const moved = rm.rects.map(r => ({ x1: r.x1 + dTx, y1: r.y1 + dTy, x2: r.x2 + dTx, y2: r.y2 + dTy }));
       const v = checkRects(moved, rm.kind, id);
       if (!v.ok) return v;
-      /* the room carries its contents: every prop standing WHOLLY on this room's tiles rides the
-         move, and so does every belt tile on them (pipeline edges are prop-id based, so a wired
-         line survives untouched). A machine straddling the join with a neighbour belongs to
-         neither room — it stays. The landing needs one extra guard: rooms can't overlap, so the
-         only stationary props/belts the destination can contain are straddlers reaching into the
-         old∩new overlap of a short move. A rider that would land on one vetoes the whole move —
-         all-or-nothing, one undo slot, same shape as placeBeltRun. */
+      // Carry whole props and belt tiles together. A straddler stays put and can veto the landing.
       const inRoom = (x, y) => { for (const r of rm.rects) if (x >= r.x1 && x <= r.x2 && y >= r.y1 && y <= r.y2) return true; return false; };
       const wholly = f => { for (let y = f.y1; y <= f.y2; y++) for (let x = f.x1; x <= f.x2; x++) if (!inRoom(x, y)) return false; return true; };
       const riders = doc.props.filter(p => wholly(propFootprint(p)));
@@ -1490,10 +1492,7 @@ const WorldModel = (() => {
       return { ok: true };
     }
 
-    /* MOVE SEVERAL ROOMS AT ONCE (the lead builder's re-lay, 2026-10-02): each room carries its contents exactly as moveRoom
-       does (every prop wholly on it, every belt tile on it, its floor paint), but only the FINAL arrangement is checked:
-       rooms passing each other on the way, or a station briefly wider than the span while half its rooms have moved, never
-       block a re-lay whose result is sound. Checked before anything changes, then applied as one undo slot. */
+    // A group move checks only the final floor plan and applies as one undo slot.
     function moveRooms(moves) {
       const list = (Array.isArray(moves) ? moves : []).filter(m => m && doc.rooms[m.id] && (Math.round(+m.dx || 0) || Math.round(+m.dy || 0)));
       if (!list.length) return { ok: true, moved: 0 };
@@ -1526,7 +1525,8 @@ const WorldModel = (() => {
       if (mxx - mnx + 1 > MAX_SPAN || mxy - mny + 1 > MAX_SPAN) return fail('TOO_FAR', 'too far from the station');
       // no moved room lands on another room (moved or not)
       for (const pl of plans) for (const z of all) if (z.id !== pl.rm.id && pl.rects.some(r => z.rects.some(q => hits(r, q)))) return fail('OVERLAP', (pl.rm.name || pl.rm.id) + ' would overlap ' + (z.rm.name || z.id));
-      // nothing that stays (a piece or a belt riding no moved room) is left inside a moved room's new floor
+      const lost = displayWallLoss(plans.flatMap(pl => pl.rects), plans);
+      if (lost) return lost;
       const riding = new Set(), beltOf = new Map();
       for (const pl of plans) { for (const p of pl.riders) riding.add(p.id); for (const k of pl.belts) beltOf.set(k, pl); }
       for (const pl of plans) {

@@ -83,4 +83,51 @@ for (const c of D.catalog) {
   A.ok(!drawn.includes('STUDIO'),'an obsolete reference never shows a replacement app');
 }
 A.ok(D.search('Apps') && D.search('app screen') && !D.search('appliance'),'direct app searches find displays only');
+// North is the only wall visible from the station camera. The entire screen must keep
+// that wall through additions, previews, batch moves, and automatic room extensions.
+for (const t of ['app_display','app_display_wide']) {
+  const st=W.create(), home=st.spawnRoomId(), x=5, w=D.size(t).w;
+  const display=st.addProp({t,x,y:0,w,h:1,...app}).id;
+  const far={x1:x+w-1,x2:x+w+4,y1:-11,y2:-7}, near={...far,y1:-5,y2:-1};
+  const neighbor=st.addRoom({kind:'lab',rect:far}).id;
+  const hall={x1:x+w-1,x2:x+w,y1:-2,y2:-1};
+  const before=JSON.stringify(st.serialize()), seq=st.getSeq();
+  const blocked=(v,label)=>A.ok(!v.ok && v.error==='LOSES_WALL',t+' '+label);
+  blocked(st.canPlaceRoom([near],'lab'),'last tile protected in room preview');
+  blocked(st.addRoom({kind:'lab',rect:near}),'abutting room refused');
+  blocked(st.canPlaceHallway([hall]),'hall preview refused');
+  blocked(st.placeHallway({rect:hall}),'abutting hall refused');
+  blocked(st.resizeRoom(neighbor,{...far,y2:-1}),'extending another room refused');
+  const base=st.roomById(home).rects[0];
+  blocked(st.canPlaceRoom([{...base,y1:-1}],'hab',home),'resize preview protects all mounted screens');
+  blocked(st.resizeRoom(home,{...base,y1:-1}),'extending into own display refused');
+  blocked(st.canPlaceRoom([near],'lab',neighbor),'move preview protects stationary display');
+  blocked(st.moveRoom(neighbor,0,6),'moving neighbor refused');
+  blocked(st.canPlaceRoom([{...base,y1:-6,y2:4}],'hab',home),'move preview follows display');
+  blocked(st.moveRoom(home,0,-6),'display cannot ride into another deck');
+  blocked(st.moveRooms([{id:home,dx:0,dy:-3},{id:neighbor,dx:0,dy:3}]),'batch checks the final positions together');
+  A.ok(!st.roomSpots(5,5,'lab').some(r=>r.y2===-1 && r.x1<x+w && r.x2>=x),'automatic room suggestions skip the occupied wall');
+  A.ok(st.getSeq()===seq && JSON.stringify(st.serialize())===before,'refusals are read-only');
+  A.ok(st.moveRoom(home,0,-1).ok && st.propById(display).y===-1,'old wall tiles do not veto moving the display with its room');
+  A.ok(st.undo().ok && JSON.stringify(st.serialize())===before,'move remains one undo step');
+  A.ok(st.moveRooms([{id:home,dy:-6},{id:neighbor,dy:-6}]).ok,'a neighboring room may vacate the landing in the same move');
+  A.ok(st.propById(display).appId===appId && !st.roomAt(x,-7),'rider remains linked to the app and against a wall');
+  A.ok(st.undo().ok && st.addRoom({kind:'lab',rect:{x1:0,x2:4,y1:-5,y2:-1}}).ok,'adjacent free wall remains usable');
+}
+{
+  const WorkRoutes=require('../frontend/app/workroutes.js'), Pipeline=require('../frontend/app/pipeline.js');
+  for (const t of ['app_display','app_display_small',null]) {
+    const st=W.create(), room=st.spawnRoomId();
+    st.addProp({t:'desk',x:4,y:0,w:2,h:1,agentId:'orion'});
+    for (const [x,y] of [[3,0],[6,0],[4,1],[5,1]]) st.addProp({t:'plant',x,y});
+    if (t) A.ok(st.addProp({t,x:11,y:0,...D.size(t)}).ok,'place fixture display');
+    const request={name:'News',room,tasks:[{aid:'orion',text:'Prepare the news.'}]};
+    const result=WorkRoutes.change(st,{WorldModel:W,Pipeline},request,'saved','wf_'+'a'.repeat(24));
+    const free=t!=='app_display';
+    A.ok(result.ok && WorkRoutes.recorded(st.serialize(),result.row),'saving still works even without extra floor');
+    A.eq(!!result.grow,free,'automatic extension respects the wall and ignores freestanding displays');
+    A.eq(!!st.roomAt(11,-1),free,'only the unoccupied wall becomes floor');
+    A.eq(WorkRoutes.routes(st,Pipeline)[0].fits,free,'only physically valid routes are drawn');
+  }
+}
 A.report('display-prop');

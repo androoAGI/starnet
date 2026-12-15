@@ -47,6 +47,13 @@ async function exercise(dir) {
   const key = apps.RESULTS_KEY;
   const feed = () => apps.dataGet(a.id, key);
   plan = { lines: [{ lineId: line, workflow: true, ...target }] };
+  assert.equal(service.matches(plan,line,target),true);
+  assert.equal(service.matches(plan,line,other),false);
+  assert.equal(service.matches(plan,line,null),false);
+  assert.equal(service.matches(plan,line,{...target,appCreatedAt:target.appCreatedAt+1}),false);
+  const empty = { lines: [{ lineId: line, workflow: true }] };
+  assert.equal(service.matches(empty,line,null),true);
+  assert.equal(service.matches(empty,line,target),false);
   await apps.publish(a.id, 'custom', { own: true });
   await assert.rejects(apps.publish(a.id, key, []), /station/);
   for (const op of ['set', 'delete']) for (const k of [key, [key]])

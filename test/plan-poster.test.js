@@ -409,6 +409,8 @@ const at = (list, i) => list[i] || { resolve() {}, reject() {} };
       sendTo: { o1: { toLine: 'l2' } }
     };
     A.eq(key(full), 'abcd1234|alpha:computer,connector#c1;beta:|b1:B;b2:|{"l1":{"maxHops":3}}|[["l1","/p","N"],["l2","",""]]|{"o1":{"toLine":"l2"}}', 'the key is the one every earlier page offered (byte for byte)');
+    const toApp=stamp=>key({...full,lines:[{...full.lines[0],appId:'ideas',appCreatedAt:stamp},full.lines[1]]});
+    A.ok(toApp(5)!==key(full) && toApp(5)!==toApp(6),'connect, disconnect and rebind each require fresh plan publication');
     A.eq(key({ hash: 'h' }), 'h|||{}|[]|{}', 'a bare plan keys on its hash and empty parts');
     A.eq(key({}), '|||{}|[]|{}', 'a plan with no hash keys on empty parts');
     A.eq(key(null), '', 'no plan has the empty key');

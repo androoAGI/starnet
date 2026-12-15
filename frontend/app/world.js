@@ -10197,7 +10197,7 @@ const World = (() => {
       + '|' + (plan.dockBays || []).map(b => b.workflow ? JSON.stringify([b.propId,b.agentId,b.objects,b.brief]) : b.propId + ':' + (b.brief || '')).join(';')
       // LINE BUDGET rides the key too (2026-08-21): limits live on `lines`, outside plan.hash (policy, not
       // topology — splitter balance must survive a cap edit), but the sidecar's copy must re-read them.
-      + '|' + JSON.stringify(plan.lineLimits || {}) + '|' + JSON.stringify((plan.lines || []).map(l => [l.lineId, l.projectRoot || '', l.name || '']))
+      + '|' + JSON.stringify(plan.lineLimits || {}) + '|' + JSON.stringify((plan.lines || []).map(l => [l.lineId, l.projectRoot || '', l.name || '', ...(l.appId ? [l.appId,l.appCreatedAt] : [])]))
       // SEND TO rides the key too (2026-10-10): plan.sendTo is outside plan.hash (a hand-off is not dispatch topology), but the
       // sidecar's handoff runner reads the posted copy — an edited SEND TO that never re-posted would hand work to the old line
       + '|' + JSON.stringify(plan.sendTo || {});

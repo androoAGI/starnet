@@ -221,7 +221,8 @@ const WorkflowStrip = (() => {
           const l=lineOf(floor(),key);
           if (routeMode(l)==='past') {
             const draft=d?.key===key?d:base(l.roomId,null);
-            Object.assign(draft,{name:title(l),tasks:M.tasksOf(l),key:null,slot:'draft-'+(++draftNo),dirty:true,routeVersion:null,follow:false});
+            Object.assign(draft,{appId:l.route.row.appId,appCreatedAt:l.route.row.appCreatedAt,
+              name:title(l),tasks:M.tasksOf(l),key:null,slot:'draft-'+(++draftNo),dirty:true,routeVersion:null,follow:false});
             drafts.set(draft.slot,draft);
           }
         }
@@ -510,7 +511,7 @@ const WorkflowStrip = (() => {
           '<span>In progress</span>'):
           d.locked ? btn('advanced','Route settings ›')+more : plan? (d.space?btn('place',d.space.rect?'Expand & place':'Place conveyor','ws-primary'):'') :
           btn('repeat',when,'ws-clock')+(save?btn('save',keep,readyToKeep || preview || needsSave?'ws-primary':''):'')+
-          (needsSave || preview?'':btn('run',runLabel,readyToKeep?'':'ws-primary',!!S.out || !!ui.runningJob()))+more)+'</div>';
+          (needsSave || preview?'':btn('run',runLabel,readyToKeep?'':'ws-primary',!!S.out || !!ui.runningJob() || !!ack && ack.state!=='confirmed'))+more)+'</div>';
       const webRecord=d.job && !d.dirty && !live && ui.web(d.job.text || '') && attempts(d.tasks[0])[0];
       const proof=webRecord && d.read[webRecord.runId];
       const webNote=webRecord && !demo() ? !proof || proof.loading ? 'Checking web activity…' :
@@ -668,6 +669,7 @@ const WorkflowStrip = (() => {
       return l;
     }
     function run() {
+      if (d.key && !d.dirty && checking.has(d.key)) return;
       if (S.out || ui.runningJob() || running()) return warn('Another job is running. These steps are ready when it finishes.');
       const text=d.tasks[0].text.trim();
       if (!text) { warn('Give the first step a purpose.'); return; }
