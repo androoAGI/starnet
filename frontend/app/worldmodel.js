@@ -564,7 +564,7 @@ const WorldModel = (() => {
      did not cause. Keep footprints tight — a blueprint is only useful if it FITS on a real deck. */
   const BLUEPRINTS = [
     { id: 'front_desk', grp: 'chain', label: 'FRONT DESK', w: 12, h: 2,
-      desc: 'INBOX ▸ BAY ▸ OUTBOX — the whole round trip in one row: work arrives, one agent does it, the result ships.',
+      desc: 'INBOX ▸ WORKSTATION ▸ OUTBOX — one agent handles the job and sends the result.',
       props: [
         { t: 'intake', x: 0, y: 0, w: 2, h: 2 },
         { t: 'bay', x: 5, y: 0, w: 2, h: 2, role: 'GENERALIST' },
@@ -577,7 +577,7 @@ const WorldModel = (() => {
     /* the FRONT DESK with a hard ceiling: the INBOX stamps carrying a line budget ($5/day, $1/message)
        so the line can NEVER spend more than it says on the card — the worry-free first line. */
     { id: 'allowance_desk', grp: 'chain', label: 'ALLOWANCE DESK', w: 12, h: 2,
-      desc: 'INBOX ▸ BAY ▸ OUTBOX with a hard budget on the door — this line can never spend more than $5 a day or $1 a message; raise it on the INBOX when you trust it.',
+      desc: 'INBOX ▸ WORKSTATION ▸ OUTBOX — capped at $5 a day and $1 a message. Adjust the limit at the INBOX.',
       props: [
         { t: 'intake', x: 0, y: 0, w: 2, h: 2, label: 'ALLOWANCE', limits: { maxUsdPerDay: 5, maxUsdPerMessage: 1 } },
         { t: 'bay', x: 5, y: 0, w: 2, h: 2, role: 'GENERALIST' },
@@ -591,7 +591,7 @@ const WorldModel = (() => {
        funneled through a MERGER means channel work and routine work share a crew but keep separate
        names, budgets and logbooks. */
     { id: 'two_doors', grp: 'chain', label: 'TWO DOORS', w: 14, h: 6,
-      desc: 'two INBOXes ▸ MERGER ▸ BAY ▸ OUTBOX — two entrances share one desk; each door is its own line with its own name and budget.',
+      desc: 'Two INBOXes ▸ MERGER ▸ WORKSTATION ▸ OUTBOX — two lines share one workstation. Each keeps its own name and budget.',
       props: [
         { t: 'intake', x: 0, y: 0, w: 2, h: 2 },
         { t: 'intake', x: 0, y: 4, w: 2, h: 2 },
@@ -606,7 +606,7 @@ const WorldModel = (() => {
         { x: 9, y: 3, d: 'E' }, { x: 10, y: 3, d: 'E' }, { x: 11, y: 3, d: 'E' },
       ] },
     { id: 'research_line', grp: 'chain', label: 'RESEARCH LINE', w: 17, h: 2,
-      desc: 'INBOX ▸ BAY ▸ BAY ▸ OUTBOX — work rides in, two agents work it in turn (a hand-off chain), the result ships out.',
+      desc: 'INBOX ▸ STEP 1 ▸ STEP 2 ▸ OUTBOX — two agents handle a job in order.',
       props: [
         { t: 'intake', x: 0, y: 0, w: 2, h: 2 },
         { t: 'bay', x: 5, y: 0, w: 2, h: 2, role: 'RESEARCHER' },
@@ -646,7 +646,7 @@ const WorldModel = (() => {
         { x: 3, y: 0, d: 'S' }, { x: 3, y: 1, d: 'S' }, { x: 3, y: 2, d: 'S' }, { x: 3, y: 3, d: 'S' },
       ] },
     { id: 'sorting_office', grp: 'sort', label: 'SORTING OFFICE', w: 13, h: 5,
-      desc: 'INBOX ▸ FILTER ▸ two BAYs ▸ two OUTBOXes — the filter sends code one way, everything else the other; each lane ships its result.',
+      desc: 'INBOX ▸ FILTER ▸ two WORKSTATIONS ▸ two OUTBOXes — code goes one way and other jobs go the other.',
       props: [
         { t: 'intake', x: 0, y: 0, w: 2, h: 2 },
         // pre-configured so a fresh stamp never nags FILTER_NO_DEFAULT: code → east lane, everything else → south
@@ -668,7 +668,7 @@ const WorldModel = (() => {
        dark forever. The MERGER funnels the three lanes back into one exit: every crate rides
        straight through (it combines nothing), so ONE outbox serves all three specialists. */
     { id: 'triage_desk', grp: 'sort', label: 'TRIAGE DESK', w: 16, h: 8,
-      desc: 'INBOX ▸ FILTER ▸ three BAYs ▸ MERGER ▸ OUTBOX — code, research and everything else each get their own specialist, and every result leaves by the same door.',
+      desc: 'INBOX ▸ FILTER ▸ three WORKSTATIONS ▸ MERGER ▸ OUTBOX — code, research and everything else each get a specialist.',
       props: [
         { t: 'intake', x: 0, y: 3, w: 2, h: 2 },
         { t: 'filter', x: 5, y: 4, w: 1, h: 1, block: false, routes: { code: 'N', research: 'S' }, def: 'E' },
@@ -691,7 +691,7 @@ const WorldModel = (() => {
     /* PARALLEL CREW ships (2026-10-10): it had no MERGER and no OUTBOX, so its results reached no door, and its splitter's
        COPY TO EACH could never be switched on. Now its three branches meet at a MERGER (the split takes turns) that ships. */
     { id: 'parallel_crew', grp: 'crew', label: 'PARALLEL CREW', w: 17, h: 8,
-      desc: 'INBOX ▸ SPLITTER ▸ three BAYs ▸ MERGER ▸ OUTBOX — each job goes to the next of three agents (turn about), and every result ships by the same door.',
+      desc: 'INBOX ▸ SPLITTER ▸ three WORKSTATIONS ▸ MERGER ▸ OUTBOX — three agents take turns handling jobs.',
       props: [
         { t: 'intake', x: 0, y: 3, w: 2, h: 2 },
         { t: 'splitter', x: 4, y: 4, w: 1, h: 1, block: false },
@@ -717,7 +717,7 @@ const WorldModel = (() => {
        joiner-less splitter round-robins one job to one dock. The ANALYST dock past the barrier is
        the stage that turns three partial answers into the one that ships. */
     { id: 'swarm_synthesis', grp: 'crew', label: 'RESEARCH SWARM', w: 20, h: 8,
-      desc: 'INBOX ▸ SPLITTER ▸ three BAYs ▸ JOINER ▸ ANALYST ▸ OUTBOX — three agents attack the same job at once, the joiner waits for all three, and one agent writes the answer from what they found.',
+      desc: 'INBOX ▸ SPLITTER ▸ three WORKSTATIONS ▸ JOINER ▸ ANALYST ▸ OUTBOX — three agents work in parallel. One agent combines all three results.',
       props: [
         { t: 'intake', x: 0, y: 3, w: 2, h: 2 },
         { t: 'splitter', x: 5, y: 4, w: 1, h: 1, block: false },
@@ -740,7 +740,7 @@ const WorldModel = (() => {
         { x: 16, y: 4, d: 'E' }, { x: 17, y: 4, d: 'E' },
       ] },
     { id: 'second_opinion', grp: 'crew', label: 'SECOND OPINION', w: 15, h: 6,
-      desc: 'INBOX ▸ SPLITTER ▸ two BAYs ▸ JOINER ▸ OUTBOX — two agents answer the same job independently and the joiner ships both takes as one crate.',
+      desc: 'INBOX ▸ SPLITTER ▸ two WORKSTATIONS ▸ JOINER ▸ OUTBOX — two agents work independently and both answers arrive together.',
       props: [
         { t: 'intake', x: 0, y: 2, w: 2, h: 2 },
         { t: 'splitter', x: 5, y: 3, w: 1, h: 1, block: false },
@@ -761,7 +761,7 @@ const WorldModel = (() => {
        runs on ONE of the two docks (halved queue, not doubled spend) — and both docks' results
        funnel through the MERGER to the same pallet. The high-volume inbox line. */
     { id: 'load_balancer', grp: 'crew', label: 'LOAD BALANCER', w: 15, h: 6,
-      desc: 'INBOX ▸ SPLITTER ▸ two BAYs ▸ MERGER ▸ OUTBOX — each job runs on whichever desk is next (turn about, not both), and every result ships by the same door.',
+      desc: 'INBOX ▸ SPLITTER ▸ two WORKSTATIONS ▸ MERGER ▸ OUTBOX — two agents take turns handling jobs.',
       props: [
         { t: 'intake', x: 0, y: 2, w: 2, h: 2 },
         { t: 'splitter', x: 5, y: 3, w: 1, h: 1, block: false },
@@ -779,7 +779,7 @@ const WorldModel = (() => {
         { x: 10, y: 3, d: 'E' }, { x: 11, y: 3, d: 'E' }, { x: 12, y: 3, d: 'E' },
       ] },
     { id: 'ship_out', grp: 'chain', label: 'SHIP-OUT LOOP', w: 7, h: 2,
-      desc: 'BAY ▸ OUTBOX — the smallest line: one agent, and every finished job ships a crate to the pallet.',
+      desc: 'WORKSTATION ▸ OUTBOX — one agent sends each finished job to the pallet.',
       props: [
         { t: 'bay', x: 0, y: 0, w: 2, h: 2, role: 'SHIPPER' },
         { t: 'outbox', x: 5, y: 0, w: 2, h: 2 },
@@ -791,7 +791,7 @@ const WorldModel = (() => {
        contract as every card above (zero-error crewed compile, one undo), they just chain the
        machines the shelf has already taught. */
     { id: 'assembly_line', grp: 'chain', label: 'ASSEMBLY LINE', w: 22, h: 2,
-      desc: 'INBOX ▸ four BAYs ▸ OUTBOX — the deep hand-off chain: dig, make sense of it, write it, ship it, each stage building on the last.',
+      desc: 'INBOX ▸ four STEPS ▸ OUTBOX — research, analyze, write and deliver. Each step builds on the last.',
       props: [
         { t: 'intake', x: 0, y: 0, w: 2, h: 2 },
         { t: 'bay', x: 4, y: 0, w: 2, h: 2, role: 'RESEARCHER' },
@@ -891,7 +891,7 @@ const WorldModel = (() => {
        The gate's back lane re-enters at the ANALYST — a failed review redoes the synthesis from
        the same two takes, never re-runs the crews. */
     { id: 'gauntlet', grp: 'flagship', label: 'THE GAUNTLET', w: 25, h: 6,
-      desc: 'INBOX ▸ SPLITTER ▸ two BAYs ▸ JOINER ▸ ANALYST ▸ REVIEWER ▸ LOOP GATE ▸ OUTBOX — two takes, one synthesis, and a reviewer who sends it back until the verdict is APPROVED.',
+      desc: 'INBOX ▸ SPLITTER ▸ two WORKSTATIONS ▸ JOINER ▸ ANALYST ▸ REVIEWER ▸ LOOP GATE ▸ OUTBOX — two takes, one synthesis, and a reviewer who sends it back until the verdict is APPROVED.',
       props: [
         { t: 'intake', x: 0, y: 2, w: 2, h: 2 },
         { t: 'splitter', x: 5, y: 3, w: 1, h: 1, block: false },
@@ -2140,8 +2140,8 @@ const WorldModel = (() => {
         if (reached && !bad) return mergeAt > 0 ? { ok: true, tiles: tiles.slice(0, mergeAt), beforeJoin: true } : { ok: true, tiles };
         if (bad) why = bad;
       }
-      if (why === 'PASSES') return fail('LANE_PASSES', 'this belt passes another machine, so a step cannot be added here automatically. Add it by hand: Conveyors › MACHINES › BAY, then connect it with BELT');
-      return fail('NO_DIRECT_LANE', 'no single belt runs straight from the first machine to the next, so a step cannot be added here automatically. Add it by hand: Conveyors › MACHINES › BAY, then connect it with BELT');
+      if (why === 'PASSES') return fail('LANE_PASSES', 'this belt passes another machine, so a step cannot be added here automatically. Add it by hand: Conveyors › MACHINES › WORKSTATION, then connect it with BELT');
+      return fail('NO_DIRECT_LANE', 'no single belt runs straight from the first machine to the next, so a step cannot be added here automatically. Add it by hand: Conveyors › MACHINES › WORKSTATION, then connect it with BELT');
     }
     /* the compiler's own verdict on a trial insert: with probe agents on any uncrewed endpoint, the compiled plan
        must hand A's work to the new bay and the new bay's to B (or ship it to B when B is an OUTBOX), with no
@@ -2212,7 +2212,7 @@ const WorldModel = (() => {
         try { r = makeStation(clone(doc)).insertBayBetween(fromId, toId, size); } catch (e) { r = fail('THREW', String((e && e.message) || e)); }
         // (x, y = where the dry run put the BAY: the same insert on a clone at the same edit lands it there too — the drop ghost
         // stands THERE, never at the pointer: final floor lane M4)
-        insertProbe.memo[k] = (r && r.ok) ? { ok: true, beforeJoin: !!lane.beforeJoin, x: r.x, y: r.y } : (r || fail('NO_ROOM', 'no room for a new BAY here'));
+        insertProbe.memo[k] = (r && r.ok) ? { ok: true, beforeJoin: !!lane.beforeJoin, x: r.x, y: r.y } : (r || fail('NO_ROOM', 'no room for a new workstation here'));
       }
       return insertProbe.memo[k];
     }
@@ -2259,7 +2259,7 @@ const WorldModel = (() => {
           if (!insertCompiles(A, add.id, B, before)) { restore(pre); continue; }
           return { ok: true, id: add.id, x: c.x, y: c.y, removed: lane.tiles.length, laid: (c1.count || 0) + (c2.count || 0) };
         }
-        return fail('NO_ROOM', 'no clear spot near this belt fits a new BAY with both belts. Make floor space, or place one yourself (Conveyors › MACHINES › BAY) and connect it with BELT');
+        return fail('NO_ROOM', 'no clear spot near this belt fits a new WORKSTATION with both belts. Make floor space, or place one yourself (Conveyors › MACHINES › WORKSTATION) and connect it with BELT');
       });
     }
 
@@ -2559,7 +2559,7 @@ const WorldModel = (() => {
       while (q.length) for (const n of (next[q.shift()] || [])) { if (n === b) return true; if (!seen.has(n)) { seen.add(n); q.push(n); } }
       return false;
     }
-    const machineWord = p => (p && LABEL_OF[p.t]) || 'MACHINE';
+    const machineWord = p => p && p.t === 'bay' ? 'STEP' : (p && LABEL_OF[p.t]) || 'MACHINE';
     function circleFail(here, there, fromId, toId) {
       return Object.assign(fail('CIRCLE', 'That belt would close a circle: ' + there.toLowerCase() + ' already hands its work on, round to ' + here.toLowerCase()
         + ', so a job would go round for ever and routing would stop for the whole station. A LOOP gate is the one way to send work back — belt it upstream from a LOOP.'),
@@ -2736,8 +2736,8 @@ const WorldModel = (() => {
       const g = sendGraph();
       const a = g && g.lineOfProp[O.id], b = g && g.lineOfProp[I.id];
       // (10-11) both ends must be on a line, or the compiler drops the pointer: never a green ghost + a chime for a hand-off it won't make
-      if (g && !a) return sendFail('NO_LINE', 'This OUTBOX ends no line yet — belt the last BAY of a line into it first.', 'THIS OUTBOX ENDS NO LINE YET');
-      if (g && !b) return sendFail('NO_LINE', 'That INBOX starts no line yet — belt it to a BAY first.', 'THAT INBOX STARTS NO LINE YET');
+      if (g && !a) return sendFail('NO_LINE', 'This OUTBOX ends no line yet — belt the last workstation of a line into it first.', 'THIS OUTBOX ENDS NO LINE YET');
+      if (g && !b) return sendFail('NO_LINE', 'That INBOX starts no line yet — belt it to a workstation first.', 'THAT INBOX STARTS NO LINE YET');
       if (oldHandoffBelts(outboxId).some(l => l.intakeId === intakeId)) return sendFail('OLD_BELT', 'An old belt joins this OUTBOX to that INBOX. Convert it to SEND TO so the lines can work separately.', 'CONVERT THE OLD BELT TO SEND TO');
       if (a && b && a === b) return sendFail('SAME_LINE', 'That INBOX starts this same line — pick another line’s INBOX.', 'THAT INBOX STARTS THIS SAME LINE');
       if (a && b && sendReaches(g, b, a)) {
@@ -2833,7 +2833,7 @@ const WorldModel = (() => {
       const A = doc.props.find(p => p.id === fromId), B = doc.props.find(p => p.id === toId);
       if (!A || !B) return fail('NOT_FOUND', 'no such prop');
       if (A.id === B.id) return fail('SAME_PROP', 'pick two different machines');
-      if (!CONNECTABLE[A.t] || !CONNECTABLE[B.t]) return fail('NOT_CONNECTABLE', 'connect workflow machines (INBOX/BAY/OUTBOX/junctions)');
+      if (!CONNECTABLE[A.t] || !CONNECTABLE[B.t]) return fail('NOT_CONNECTABLE', 'connect workflow machines (INBOX/workstation/OUTBOX/junctions)');
       const no = laneRefusal(A, B);   // its ends, then a circle (NO CIRCLE BUT A LOOP'S)
       if (no) return no;
       const linked = Array.isArray(currentLinks());
@@ -2929,7 +2929,7 @@ const WorldModel = (() => {
       else if (aOn) { for (const [dx, dy] of N4) { const x = A.x + dx, y = A.y + dy; if (pathable(x, y)) starts.push({ x, y }); } }
       else for (const t of ring(A)) if (pathable(t.x, t.y)) starts.push(t);
       if (linked) starts = starts.filter(t => !nearOther.has(beltKey(t.x, t.y)));
-      if (starts.length && !starts.some(t => !sharedRing(t.x, t.y))) return fail('TOO_CLOSE', 'these two BAYs stand too close — a belt from this one into that one would touch both at once. Move one a tile further away, then connect again');
+      if (starts.length && !starts.some(t => !sharedRing(t.x, t.y))) return fail('TOO_CLOSE', 'these two workstations stand too close — a belt from this one into that one would touch both at once. Move one a tile further away, then connect again');
       starts = starts.filter(t => !sharedRing(t.x, t.y));
       if (!starts.length) return fail('FROM_BLOCKED', aJ ? 'no free tile beside the ' + A.t.toUpperCase() + ' to leave from — clear one of its four sides' : 'no free tile beside the start machine');
       // GOAL set: a beltless junction is entered THROUGH its own tile; a junction already on a line only via a
@@ -4063,7 +4063,7 @@ const WorldModel = (() => {
        went or moved between two states, and every belt tile that changed — plus a word for it: the label the edit was
        taken under, else one read off the diff (the one machine that came or went, BELT, MOVE). Read off the two snapshots
        themselves, so it can never name an edit that did not happen. */
-    const LABEL_OF = { intake: 'INBOX', bay: 'BAY', outbox: 'OUTBOX', splitter: 'SPLITTER', merger: 'MERGER', joiner: 'JOINER', filter: 'FILTER', loop: 'LOOP' };
+    const LABEL_OF = { intake: 'INBOX', bay: 'WORKSTATION', outbox: 'OUTBOX', splitter: 'SPLITTER', merger: 'MERGER', joiner: 'JOINER', filter: 'FILTER', loop: 'LOOP' };
     function editDiff(a, b) {
       const rects = [], pa = new Map(), pb = new Map();
       for (const p of (a.props || [])) pa.set(p.id, p);
@@ -4741,7 +4741,7 @@ const WorldModel = (() => {
     function setPropRole(propId, role) {
       const p = doc.props.find(q => q.id === propId);
       if (!p) return fail('NOT_FOUND', 'no such prop');
-      if (p.t !== 'bay') return fail('BAD_TYPE', 'only a BAY has a role');
+      if (p.t !== 'bay') return fail('BAD_TYPE', 'only a workstation has a role');
       const r = (typeof role === 'string' && BAY_ROLES[role]) ? role : null;
       if ((p.role || null) === r) return { ok: true, id: propId, role: r };
       snapshot();
@@ -4752,7 +4752,7 @@ const WorldModel = (() => {
     function setPropBrief(propId, brief) {
       const p = doc.props.find(q => q.id === propId);
       if (!p) return fail('NOT_FOUND', 'no such prop');
-      if (p.t !== 'bay') return fail('BAD_TYPE', 'only a BAY carries a job brief');
+      if (p.t !== 'bay') return fail('BAD_TYPE', 'only a workstation carries a job brief');
       const b = (brief == null ? '' : String(brief)).trim().slice(0, 2000);
       if ((p.brief || '') === b || (!p.brief && !b)) return { ok: true, id: propId, brief: p.brief || null };   // no-op: no undo slot, no re-emit
       snapshot();
@@ -4766,7 +4766,7 @@ const WorldModel = (() => {
     function setPropHands(propId, hands) {
       const p = doc.props.find(q => q.id === propId);
       if (!p) return fail('NOT_FOUND', 'no such prop');
-      if (p.t !== 'bay') return fail('BAD_TYPE', 'only a BAY hands work off');
+      if (p.t !== 'bay') return fail('BAD_TYPE', 'only a workstation hands work off');
       const h = (hands == null ? '' : String(hands)).replace(/\s+/g, ' ').trim().slice(0, 160);
       if ((p.hands || '') === h || (!p.hands && !h)) return { ok: true, id: propId, hands: p.hands || null };
       snapshot();
@@ -4779,7 +4779,7 @@ const WorldModel = (() => {
     function setPropLabel(propId, label) {
       const p = doc.props.find(q => q.id === propId);
       if (!p) return fail('NOT_FOUND', 'no such prop');
-      if (p.t !== 'intake' && p.t !== 'bay') return fail('BAD_TYPE', 'only an INBOX or BAY has a name');
+      if (p.t !== 'intake' && p.t !== 'bay') return fail('BAD_TYPE', 'only an INBOX or workstation has a name');
       const l = (label == null ? '' : String(label)).trim().slice(0, 48);
       if ((p.label || '') === l || (!p.label && !l)) return { ok: true, id: propId, label: p.label || null };
       // one name per line, judged by what the floor SHOWS (lineNameTaken — 'Line: Alpha 2' is LINE ALPHA 2, and an unnamed line

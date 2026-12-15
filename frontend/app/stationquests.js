@@ -156,10 +156,10 @@
         kind: 'station-gap',
         title: done
           ? (who + ' can reach ' + e.capLabel + ' now')
-          : (who + ' reached for ' + e.capLabel + ' — place a ' + prop + ' in its bay'),
+          : (who + ' reached for ' + e.capLabel + ' — place a ' + prop + ' in the agent’s room'),
         desc: done
           ? 'done — the ' + prop + ' is on its floor.'
-          : 'its run hit a wall: the room grants no ' + e.capLabel + '. drop a ' + prop + ' in its bay and it can do this for real.',
+          : 'its run hit a wall: the room grants no ' + e.capLabel + '. drop a ' + prop + ' in the agent’s room to supply it.',
         reward: 'the ' + e.capLabel + ' capability, live on the floor',
         status: done ? 'done' : 'open',
         firstSeenAt: e.firstSeenAt == null ? null : e.firstSeenAt   // the BUILD-dock glow dates a gap by it (dockglow.js SEEN)

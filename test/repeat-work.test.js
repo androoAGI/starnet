@@ -242,7 +242,7 @@ const one = { key: 'single', name: 'Client waitlists', ready: { ready: true }, f
 const page = () => workflows._pageHTML({ lines: [one] });
 Object.assign(workflows._state, { view: 'line', line: one.key, job: null, jobs: [], out: { line: one.key, text: 'New brief', phase: 'post' } });
 global.World = { bayLive: () => ({ state: 'working', agentId: 'luna' }) };
-assert.match(page(), /wf-nname">LUNA<\/span><span class="wf-nmeta">Workflow bay/);
+assert.match(page(), /wf-nname">LUNA<\/span><span class="wf-nmeta">Workstation/);
 assert.doesNotMatch(page(), /GENERALIST|is working|READY TO RUN/);
 assert.match(page(), /WATCH ON FLOOR/);
 workflows._state.out.phase = 'run';

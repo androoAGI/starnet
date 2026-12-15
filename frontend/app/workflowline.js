@@ -387,7 +387,7 @@
   function howItRuns(flow, opt) {
     const o = opt || {}, nameOf = o.nameOf || (a => String(a || '').toUpperCase()), segs = [];
     const T = s => segs.push({ t: 'text', s });
-    const dockName = d => d.agentId ? nameOf(d.agentId) : (d.role || 'an empty BAY');
+    const dockName = d => d.agentId ? nameOf(d.agentId) : (d.role || 'an empty workstation');
     /* UNDER A BELT CYCLE (station.layout audit 2026-09-28) reach is never computed and the router refuses the whole
        floor, so any "who hands to whom" or "not connected" line would be invented: say the one true thing. */
     if (flow && flow.cyclic) {
@@ -404,7 +404,7 @@
     else if (!starts.length && paused.length) T('Nothing starts it right now (' + paused.join('; ') + '); it runs when you send it a job. ');
     else if (!starts.length) T('It runs when you send it a job. ');   // (2026-09-30: short — the INBOX card lists what could start it by itself)
     else T(cap(joinOr(starts)) + ', ');
-    if (!flow || !flow.cols.length) { T('there is no BAY on it yet.'); return segs; }
+    if (!flow || !flow.cols.length) { T('there is no workstation on it yet.'); return segs; }
     const run = flow.cols.filter(c => !c.detached), apart = flow.cols.filter(c => c.detached);
     run.forEach((c, i) => {
       if (c.escalation) {
@@ -433,7 +433,7 @@
       const g = c.gate;
       if (g && g.kind === 'loop') {
         const back = g.backTo && flow.docks[g.backTo];
-        const who = back ? (back.agentId ? nameOf(back.agentId) : (back.role || 'the earlier bay')) : 'an earlier bay';
+        const who = back ? (back.agentId ? nameOf(back.agentId) : (back.role || 'the earlier step')) : 'an earlier step';
         const until = g.when === 'approved' ? 'until it is approved' : g.when === 'revise' ? 'until the verdict says revise'
           : g.when ? 'while it reads as ' + g.when + ' work' : 'every pass';
         segs.push({ t: 'loop', s: ' and sends it back to ' + who + ' ' + until + ' (' + (g.max || 5) + ' tries max)' });
@@ -492,7 +492,7 @@
   }
   function sendRefusalText(name, r) {
     if (!r) return '';
-    return r.code === 'CAP' ? name + ' has spent its $' + (+r.cap).toFixed(2) + ' daily limit' : name + ' has no agent on its first BAY yet';
+    return r.code === 'CAP' ? name + ' has spent its $' + (+r.cap).toFixed(2) + ' daily limit' : name + ' has no agent on its first step yet';
   }
   function onwardPromise(plan, lineKey, nOutboxes, P, o) {
     o = o || {};
@@ -543,8 +543,8 @@
      (station.layout audit 2026-09-28: the station-wide refusal, the per-BAY compute gate, crew membership, a loop's
      dead escalation lane, paused starts and the belt CYCLE were all read wrong or not at all.) */
   function readiness(flow, comp, facts) {
-    const f = facts || {}, blocking = [], hints = [];
-    if (!comp) return { ready: false, blocking: [{ what: 'Connect this BAY to a line: drag a machine onto it (or use the BELT tool)', propId: null }], hints };
+    const f = facts || {}, blocking = [], hints = [], step = f.stepWord || 'BAY ';
+    if (!comp) return { ready: false, blocking: [{ what: 'Connect this workstation to a line: drag a machine onto it (or use the BELT tool)', propId: null }], hints };
     const mine = {}; for (const id of (comp.props || [])) mine[id] = true;
     const onLine = e => (e.propId != null && mine[e.propId]) || !!(e.tile && comp.tiles && comp.tiles[key(e.tile.x, e.tile.y)]);
     const label = code => (f.labelOf ? f.labelOf(code) : code);
@@ -561,17 +561,17 @@
     let n = 0;
     for (const pid of flow.order) {
       n++;
-      const d = flow.docks[pid], nm = (f.stepName && f.stepName(pid)) || d.role, lbl = 'BAY ' + n + (nm ? ' (' + nm + ')' : '');
+      const d = flow.docks[pid], nm = (f.stepName && f.stepName(pid)) || d.role, lbl = step + n + (nm ? ' (' + nm + ')' : '');
       if (!d.agentId) { blocking.push({ what: lbl + ' needs an agent', propId: pid }); continue; }
       // an id that is not on the crew still RUNS — on the station's default identity (runOnce identityFallback)
       if (f.isCrew && !f.isCrew(d.agentId)) hints.push({ what: lbl + '\'s agent "' + d.agentId + '" is not on the crew: its runs use the station\'s default identity. Assign a crew agent', propId: pid });
       // PER BAY: a run gets the tools of the dock it runs at (router.stationFor(agentId, dockId))
-      if (f.hasCompute && !f.hasCompute(d.agentId, pid)) blocking.push({ what: lbl + ' needs a workstation', propId: pid });
+      if (f.hasCompute && !f.hasCompute(d.agentId, pid)) blocking.push({ what: lbl + (f.stepWord ? ' needs a desk' : ' needs a workstation'), propId: pid });
       if (f.briefOf && !f.briefOf(pid)) hints.push({ what: lbl + ' has no instructions', propId: pid });
     }
     // under a belt CYCLE reach is unknown: "not connected" and "no route to the OUTBOX" would be guesses
-    if (flow.trigger.propId && !cyclic) { let k = 0; for (const pid of flow.order) { k++; const d = flow.docks[pid]; if (d.detached && d.agentId) blocking.push({ what: 'BAY ' + k + ' is not connected to the INBOX', propId: pid }); } }
-    if (!flow.order.length) blocking.push({ what: 'add a BAY', propId: null });
+    if (flow.trigger.propId && !cyclic) { let k = 0; for (const pid of flow.order) { k++; const d = flow.docks[pid]; if (d.detached && d.agentId) blocking.push({ what: step + k + ' is not connected to the INBOX', propId: pid }); } }
+    if (!flow.order.length) blocking.push({ what: 'add a workstation', propId: null });
     // belts that already reach the OUTBOX once every bay is crewed are not a belt problem: the uncrewed bays' own
     // "needs an agent" items above are what is missing (sweep 2026-09-25)
     else if (!cyclic && !flow.outbox.reached && !(flow.outbox.reachedOnceCrewed && flow.order.some(pid => !flow.docks[pid].agentId))) blocking.push({ what: flow.outbox.propId ? 'connect the last step to the OUTBOX' : 'add an OUTBOX', propId: flow.outbox.propId });

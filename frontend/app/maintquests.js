@@ -170,7 +170,7 @@
         title: done ? ('fixed — ' + title) : ('⚑ ' + title),
         desc: done
           ? 'the line is running clean again — the signal cleared.'
-          : (e.fix || 'review the run and adjust the task or the bay.'),
+          : (e.fix || 'review the run and adjust the task or the workstation.'),
         reward: 'the line running clean again',
         status: done ? 'done' : 'open'
       };

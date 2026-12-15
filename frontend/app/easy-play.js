@@ -106,7 +106,7 @@ const EasyPlay = (() => {
     { id: 'build', icon: 'cube', name: 'BUILD MODE', line: 'Rooms, equipment and conveyor lines', qa: [
       ['What is BUILD MODE for?', 'Choose BUILD to add rooms, place equipment and lay conveyor lines that pass work between agents.', { open: 'refit', label: 'ENTER BUILD MODE' }],
       ['What does equipment do?', 'A prop gives the station an ability: a dish searches the web, a cabinet reads and writes files, a workbench runs commands. Decoration grants nothing.', { chapter: 'GEAR', label: 'READ: GEAR' }],
-      ['What is a conveyor line?', 'A repeatable job. Work arrives at an INBOX, an agent does one step at each BAY, and the result leaves at the OUTBOX.', { chapter: 'LINES', label: 'READ: LINES' }],
+      ['What is a conveyor line?', 'A repeatable job. Work arrives at an INBOX, an agent does one step at each WORKSTATION, and the result leaves at the OUTBOX.', { chapter: 'LINES', label: 'READ: LINES' }],
       ['Which keys does it use?', 'Every key is listed in one chapter, with the ones that work on any screen.', { chapter: 'CONTROLS', label: 'READ: CONTROLS' }]
     ] },
     { id: 'quests', icon: 'target', name: 'QUESTS & LEVELS', line: 'Goals, points and what they are for', qa: [
@@ -115,7 +115,7 @@ const EasyPlay = (() => {
     ] },
     { id: 'fix', icon: 'search', name: 'SOMETHING IS WRONG', line: 'Quick checks when the station stalls', qa: [
       ['An agent says a tool is missing.', 'Check the agent in CREW › AGENTS, then its abilities in CONNECT › ABILITIES.', { go: 'abilities', label: 'OPEN ABILITIES' }],
-      ['My conveyor line does nothing.', 'In BUILD MODE check four things: the INBOX has a source, each BAY has an agent, that agent has a workstation, and the belts connect.', { chapter: 'HELP', label: 'READ: HELP' }],
+      ['My conveyor line does nothing.', 'In BUILD MODE check the INBOX source, the agent assigned to each step, each agent’s home desk and the belt connections.', { chapter: 'HELP', label: 'READ: HELP' }],
       ['I cannot find a result.', 'Find the chat in COMMS › Sessions and the files in WORK › RESULTS › FILES & REVIEWS. Open APPS for apps your crew built.', { go: 'deliverables', label: 'OPEN FILES & REVIEWS' }]
     ] }
   ];
