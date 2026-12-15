@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "2b374e0bd86b8f84c44c8787af8890b624bb5256",
+    "sourceCommit": "144c73191b37906b293ad948180229fc518ce8d0",
     "pathSetSha256": "57bae59a0ad41c42b380e37ba726b2594321d3dfb3ab955a2b4a6c362fef5926",
     "files": [
       {
@@ -1738,8 +1738,8 @@
       },
       {
         "path": "frontend/app/workstation.js",
-        "bytes": 7540,
-        "sha256": "6f0f6b2afff713bb2b3cbe045e511ab2ad0a76aafe2c8167be1200de8b7ad860"
+        "bytes": 7699,
+        "sha256": "4d0b810c295e250d758ac8d87dda0d506c112b3345d6281818e77c6dc4521c61"
       },
       {
         "path": "frontend/app/workstationarm.js",
