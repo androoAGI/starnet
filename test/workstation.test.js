@@ -149,8 +149,10 @@ console.log('OK workstation placement, persisted routing, moves, undo, chat over
   const refocused = {};
   live.sync(refocused,'orion');
   assert.equal(refocused.conveyorDockId,'p12');
+  refocused.goal='operate';
   live.prune((aid,id) => id === 'chat');
   live.sync(refocused,'orion');
+  assert.equal(refocused.goal,'operate','the lead finishes the work goal in the idle transition');
   assert.equal(refocused.taskViaConveyor,false);
   assert.equal(refocused.conveyorDockId,null);
   live.begin(first); live.begin(final); live.end('orion');

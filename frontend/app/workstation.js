@@ -139,7 +139,9 @@
       b.target = b.pathPts = b.operatorPost = null;
       b.workRetryAt = b.postRetryAt = 0;
       b.sitting = false;
-      if (b.goal === 'operate' || b.goal === 'work') b.goal = null;
+      // The lead's idle transition consumes its work goal to clear the
+      // working pose. Only interrupt the goal when another post takes over.
+      if (dock && (b.goal === 'operate' || b.goal === 'work')) b.goal = null;
     }
     return {begin, end, prune, at, sync, busy: () => live.size > 0};
   }
