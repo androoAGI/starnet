@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "144c73191b37906b293ad948180229fc518ce8d0",
+    "sourceCommit": "5011a611aad5d5c7c20c839ac967115016703399",
     "pathSetSha256": "57bae59a0ad41c42b380e37ba726b2594321d3dfb3ab955a2b4a6c362fef5926",
     "files": [
       {
@@ -1678,8 +1678,8 @@
       },
       {
         "path": "frontend/app/workflowline.js",
-        "bytes": 64051,
-        "sha256": "d0071019a03805ddb6493ef4770d9c7812291ea416a61e0f9045e765ceed0f73"
+        "bytes": 64586,
+        "sha256": "90072bb418372d08611742aa4549640bbf9dc1de59a200706c3d917246620222"
       },
       {
         "path": "frontend/app/workflowpanel.js",
