@@ -4347,29 +4347,19 @@ const WorldModel = (() => {
       const mouthLanes = [];
       const wallUp = Number.isFinite(walls.up) ? Math.max(0, Math.round(walls.up)) : 30;
       const capH = Number.isFinite(walls.capH) ? Math.max(2, Math.round(walls.capH)) : 4;
-      const at = (x,y) => x<0||y<0||x>=COLS||y>=ROWS ? null : zoneGrid[idx(x,y)];
-      const seam = (x,y) => {
-        const a=at(x,y-1),b=at(x,y);
-        return a===b ? 0 : a==null||b==null ? 2 : canStep(x,y-1,x,y) ? 1 : 2;
-      };
-      if (wallUp >= 4) for(let y=1;y<ROWS;y++) for(let x=0;x<COLS;x++) {
-        if(seam(x,y)!==1)continue;
-        let end=x;while(end+1<COLS&&seam(end+1,y)===1)end++;
-        let left=0,right=0;
-        for(let c=x-1;c>=0&&seam(c,y)===2;c--)left++;
-        for(let c=end+1;c<COLS&&seam(c,y)===2;c++)right++;
-        // Same architectural doorway rule as StationBake.classifyJoins.
-        if(left&&right&&end-x+1<left+right)for(let a=x;a<=end;a++) {
-          const room=at(a,y);
-          if(isCorridor(room)||!isCorridor(at(a,y-1)))continue;
-          let b=a;while(b<end&&at(b+1,y)===room&&isCorridor(at(b+1,y-1)))b++;
-          const x0=a*TILE,x1=(b+1)*TILE;
-          const reach=Math.min(6,Math.max(1,Math.floor((x1-x0-8)/2)));
-          const inset=Math.min((x1-x0)/2-.5,reach+1+4.5);
-          mouthLanes.push({x0,x1,top:y*TILE-wallUp-capH,bottom:y*TILE+10,left:x0+inset,right:x1-inset});
-          a=b;
-        }
-        x=end;
+      const { open: openJoins, mouths, frames: doorFrames } = finishes()?.classifyJoins?.({ COLS, ROWS, idx, zoneGrid, canStep, isCorridor }, doorDefs)
+        || { open: new Set(), mouths: [] };
+      // Keep doorDefs for routing, even where the floor has no visual boundary.
+      const sillDefs = doorDefs.filter(([x,y,u,v]) => {
+        if (openJoins.has(x+','+y+(x===u?',s':',e'))) return false;
+        const a = zoneGrid[idx(x,y)], b = zoneGrid[idx(u,v)];
+        return matOfRoom(doc.rooms[a]) !== matOfRoom(doc.rooms[b]) || baseColorOf(a,x,y) !== baseColorOf(b,u,v);
+      });
+      if (wallUp >= 4) for (const {start,end,y} of mouths) {
+        const x0=start*TILE,x1=(end+1)*TILE;
+        const reach=Math.min(6,Math.max(1,Math.floor((x1-x0-8)/2)));
+        const inset=Math.min((x1-x0)/2-.5,reach+1+4.5);
+        mouthLanes.push({x0,x1,top:y*TILE-wallUp-capH,bottom:y*TILE+10,left:x0+inset,right:x1-inset});
       }
       function footPoint(x,y) {
         let px=x*TILE+TILE/2;const py=y*TILE+TILE-1;
@@ -4570,7 +4560,7 @@ const WorldModel = (() => {
         TILE, COLS, ROWS, W: COLS * TILE, H: ROWS * TILE + HULL_PAD,
         origin: { tx: ox, ty: oy }, workflows: doc.meta.workflows, computerAgents: doc.props.filter(p=>p.agentId && CAP_PROP_MAP[p.t]==='computer').map(p=>p.agentId),
         allRects, zones, ROOM_IDS, isCorridor, chamfers, windows: [], props: propsLocal, belts: beltsLocal, ...(linksLocal ? { links: linksLocal } : {}),
-        doorDefs, zoneGrid, idx, canStep, baseColorOf, walkable, path, clearFootSegment, footPoint, blockedTiles,
+        doorDefs, sillDefs, openJoins, doorFrames, zoneGrid, idx, canStep, baseColorOf, walkable, path, clearFootSegment, footPoint, blockedTiles,
         nameOf: id => (doc.rooms[id] ? doc.rooms[id].name : ''),
         kindOf: id => (doc.rooms[id] ? doc.rooms[id].kind : null),
         matOf: id => matOfRoom(doc.rooms[id]),   // effective deck material (override, else kind default)

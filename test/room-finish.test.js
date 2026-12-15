@@ -303,6 +303,43 @@ async function verifyMounts(){
     assert.ok(a.y+a.h<=top||a.y>=bottom,'the hallway wall and skirt stay clear');
   }
 }
+// A Build edit can change a far doorway edge while reusing nearby canvas tiles.
+// Compare both painted pixels and the surfaces that can hide passing agents.
+function verifyDoorEdits(Bake){
+  const frames=b=>b.doorRecords.filter(r=>!r.wall).map(({x,y,w,h})=>[x,y,w,h]);
+  const pixels=b=>Buffer.from(b.baseCv.getContext('2d').getImageData(76,46,64,68).data);
+  function track(s){
+    let cache=Bake.bake(s.projectGeometry()),patch;
+    s.onChange(p=>{patch=p;});
+    return (expected,label)=>{
+      const g=s.projectGeometry(),next=Bake.bakeIncremental(g,cache,patch.dirtyRects);
+      const stitched=Bake.stitchWhole(g,next),cold=Bake.bake(g);
+      assert.ok(stitched,label+' stitches');
+      assert.equal(frames(cold).length,expected,label+' fresh frame count');
+      assert.deepEqual(frames(stitched),frames(cold),label+' masks');
+      assert.ok(pixels(stitched).equals(pixels(cold)),label+' first jamb pixels');
+      cache=next;
+      return next.stats;
+    };
+  }
+  const s=WM.create(),hall=s.placeHallway({rect:{x1:6,x2:9,y1:-4,y2:-1}});
+  assert.ok(hall.ok);
+  assert.ok(s.addRoom({kind:'hab',rect:{x1:95,x2:104,y1:0,y2:6}}).ok);
+  const resize=track(s);
+  assert.ok(s.resizeRoom(hall.id,{x1:6,x2:10,y1:-4,y2:-1}).ok);
+  assert.ok(resize(1,'widen hallway').reusedChunks>0,'distant floor stays cached');
+
+  // Change only the far end of a 48-tile doorway. At half the wall width
+  // it becomes open floor, including the end several chunks from the edit.
+  const long=WM.create();
+  assert.ok(long.resizeRoom(long.spawnRoomId(),{x1:0,x2:99,y1:0,y2:10}).ok);
+  assert.ok(long.placeHallway({rect:{x1:6,x2:53,y1:-4,y2:-1}}).ok);
+  const check=track(long);
+  assert.ok(long.placeHallway({rect:{x1:54,x2:55,y1:-4,y2:-1}}).ok);
+  check(0,'extend a shared opening');
+  long.undo();
+  check(1,'undo the extension');
+}
 // Measure the opaque artwork against the real station silhouette. Counting
 // sockets alone misses equipment buried behind a small room's wall or skirt.
 async function verifyHullContact(){
@@ -314,6 +351,7 @@ async function verifyHullContact(){
     global.document={createElement:()=>createCanvas(1,1)};
     global.U={hash:()=>17,shade:c=>c};
     const Bake=require('../frontend/app/stationbake.js');
+    verifyDoorEdits(Bake);
     for(const n of [3,6,11,18]){
       const station=WM.create(),id=station.spawnRoomId();
       assert.ok(station.resizeRoom(id,{x1:0,y1:0,x2:n-1,y2:n-1}).ok);

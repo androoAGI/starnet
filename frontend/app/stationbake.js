@@ -575,71 +575,9 @@ const StationBake = (() => {
      void past the opening — there is no wall for it to be a hole in, and the two decks are one
      floor: paint nothing and let them meet.
 
-     Classified once per bake straight off the zone grid, keyed on world tile coords so a chunked
-     bake and a monolithic bake can never disagree. */
-  // 0 = the seam line has run out here (void/void, or the same zone on both sides — no seam at all)
-  // 1 = an OPEN seam (two zones, passable)   2 = WALL (one side void, or a sealed seam)
-  function seamClass(g, ax, ay, bx, by) {
-    const idx = g.idx, COLS = g.COLS, ROWS = g.ROWS, zg = g.zoneGrid;
-    const at = (x, y) => (x < 0 || y < 0 || x >= COLS || y >= ROWS) ? null : zg[idx(x, y)];
-    const za = at(ax, ay), zb = at(bx, by);
-    if (za === zb) return 0;                                   // covers void/void and interior alike
-    if (za == null || zb == null) return 2;
-    return (g.canStep(ax, ay, bx, by) || g.canStep(bx, by, ax, ay)) ? 1 : 2;
-  }
-  /* ---- and a doorway is a MINORITY OF THE WALL IT PIERCES ----
-     "Capped by wall at both ends" alone is NOT the definition, and shipping it that way put the
-     border straight back (Andrew, 2026-08-05, red circle round the seam in his own station: "this
-     does not look blended in the slightest"). His geometry is why:
-
-         r1  HAB       x0..17, y0..10
-         r8  CORRIDOR  x3..4,  y11..18
-         r9  HAB       x5..16, y11..18
-
-     The seam under r1 is one contiguous OPEN run x3..16 — the corridor and the room below are
-     side by side, so nothing breaks it — and it happens to be capped by 3 tiles of wall at x0..2
-     and 1 tile at x17. Both ends walled, so the cap test alone called a FOURTEEN-tile opening a
-     doorway and dressed every tile of it. That is a room's whole face, not a door.
-
-     The missing half is scale, and it needs no magic number: an opening is a doorway when it is
-     SHORTER THAN THE WALL IT INTERRUPTS. 14 tiles of gap against 4 of wall is not a hole in a wall,
-     it is two rooms that meet. 3 tiles of hallway mouth against 10 of a room's south wall is.
-     Measured off the seam line itself, so it scales with the station and never needs tuning. */
-  const wallRunFrom = (seg, from, d, lo, hi) => { let n = 0; for (let c = from; c >= lo && c <= hi; c += d) { if (seg(c) !== 2) break; n++; } return n; };
-
-  /* every open seam that is NOT a doorway, as 'x,y,side' for the tile on each side of it. Runs are
-     walked whole — doorway-ness is a property of the RUN, not of one tile in it, so a 14-tile join
-     resolves once and identically for all 14. */
-  function classifyJoins(g) {
-    const open = new Set(), COLS = g.COLS, ROWS = g.ROWS;
-    const doorway = (seg, a, b, hi) => {
-      const wLo = wallRunFrom(seg, a - 1, -1, 0, hi), wHi = wallRunFrom(seg, b + 1, 1, 0, hi);
-      return wLo > 0 && wHi > 0 && (b - a + 1) < wLo + wHi;   // jambs on both sides, and narrower than them
-    };
-    for (let y = 1; y < ROWS; y++) {                                    // horizontal seams: row y-1 | row y
-      const seg = c => seamClass(g, c, y - 1, c, y);
-      for (let x = 0; x < COLS; x++) {
-        if (seg(x) !== 1) continue;
-        let x2 = x; while (x2 + 1 < COLS && seg(x2 + 1) === 1) x2++;
-        if (!doorway(seg, x, x2, COLS - 1)) {
-          for (let c = x; c <= x2; c++) { open.add(c + ',' + (y - 1) + ',s'); open.add(c + ',' + y + ',n'); }
-        }
-        x = x2;
-      }
-    }
-    for (let x = 1; x < COLS; x++) {                                    // vertical seams: col x-1 | col x
-      const seg = c => seamClass(g, x - 1, c, x, c);
-      for (let y = 0; y < ROWS; y++) {
-        if (seg(y) !== 1) continue;
-        let y2 = y; while (y2 + 1 < ROWS && seg(y2 + 1) === 1) y2++;
-        if (!doorway(seg, y, y2, ROWS - 1)) {
-          for (let c = y; c <= y2; c++) { open.add((x - 1) + ',' + c + ',e'); open.add(x + ',' + c + ',w'); }
-        }
-        y = y2;
-      }
-    }
-    return open;
-  }
+     RoomFinish classifies each opening once per projection. Unprojected
+     renderer inputs have the same rule, applied directly to their grid. */
+  const classifyJoins = g => g.openJoins || finishes?.classifyJoins?.(g).open || new Set();
   const isOpenJoin = (x, y, side) => openJoins.has(x + ',' + y + ',' + side);
   /* the same question asked of a `doorDefs` pair, for the two LIGHT passes that walk it. worldmodel
      emits every pair +x/+y ordered, so the owning tile is always the first one. Both passes exist to
@@ -2641,7 +2579,7 @@ const StationBake = (() => {
     const interiorPath = chunk ? null : interiorLightPath(interiorCv, inside);
     const doorOccluders = chunk ? [] : buildDoorOccluders(baseCv);
     return { baseCv, lightCv, interiorCv, interiorPath, doorOccluders, W: geo.W, H: geo.H, origin: geo.origin, flickers, lamps, wallFixtures,
-      viewport: viewport || { x: 0, y: 0, w: geo.W, h: geo.H }, doorRecords: doorOcclusion, glassRects: viewportRects };
+      doorFrames: geo.doorFrames, viewport: viewport || { x: 0, y: 0, w: geo.W, h: geo.H }, doorRecords: doorOcclusion, glassRects: viewportRects };
   }
 
   /* THE WHOLE STATION IS ITS CHUNKS, STITCHED (2026-10-14, the busy-station walk). BUILD MODE's first edit cuts the chunks
@@ -2872,6 +2810,27 @@ const StationBake = (() => {
     if ((!reuse || everything) && visible) dirty = dirty.filter(d => visibleKeys.has(d.key));
     // with no viewport the caller wants the whole floor, like a cold bake: chunks a grown frame dropped or added fill in too
     if (grown && !visible) for (const d of dirtyChunks(geo, [])) if (!chunkMap.has(d.key) && !dirty.some(x => x.key === d.key)) dirty.push(d);
+    // A local edit can change the status of a whole opening. Invalidate its
+    // old and new spans, even at the far shoulder. Reusable frames share an
+    // origin. Leave any extra off-screen chunks to the normal pan-in path.
+    const before = previous?.doorFrames, after = geo.doorFrames;
+    if (reuse && dirty.length && dirtyRects?.length && before && after && before !== after) {
+      const changed = [];
+      const difference = (a, b) => {
+        for (const key of a) if (!b.has(key)) {
+          const [x,y,u,v] = key.split(',').map(Number), {tx,ty} = geo.origin;
+          changed.push({x1:x+tx, y1:y+ty, x2:u+tx, y2:v+ty});
+        }
+      };
+      difference(before, after); difference(after, before);
+      if (changed.length) {
+        const covered = new Set(dirty.map(d => d.key));
+        for (const d of dirtyChunks(geo, changed)) if (!covered.has(d.key)) {
+          if (visible && !visibleKeys.has(d.key)) chunkMap.delete(d.key);
+          else dirty.push(d);
+        }
+      }
+    }
     const bakedNow = [];
     for (const d of dirty) { const c = bakeChunk(geo, d.cx, d.cy, generation); chunkMap.set(d.key, c); bakedNow.push(c); }
     const requiredKeys = new Set(dirty.map(d => d.key));
@@ -2899,7 +2858,11 @@ const StationBake = (() => {
     return {
       chunked: true, chunks, chunkMap, chunkPx: CHUNK_PX, generation,
       W: geo.W, H: geo.H, origin: geo.origin, flickers: lists(), lamps: lists('lamps'),
-      wallFixtures: lists('wallFixtures'),
+      wallFixtures: lists('wallFixtures'), doorFrames: geo.doorFrames,
+      // Each bake emits every corridor mouth. Only the latest masks describe
+      // this layout, even when a distant chunk still carries an older width.
+      mouthRecords: bakedNow.length ? (bakedNow[0].doorRecords || []).filter(d => !d.wall)
+        : previous?.mouthRecords || previous?.doorRecords?.filter(d => !d.wall) || [],
       stats: { chunkCount: chunks.length, rebakedChunks: dirty.length + visibleBaked, reusedChunks: reuse ? Math.max(0, chunks.length - dirty.length - visibleBaked) : 0,
         dirtyChunks: dirty.map(d => d.key), visibleChunks: visible ? Array.from(visibleKeys) : null,
         evictedChunks: pruned.evicted, fullReset: !reuse }
@@ -2935,7 +2898,8 @@ const StationBake = (() => {
     if (typeof IndustrialTextures !== 'undefined' && IndustrialTextures.stitchBase &&
       !IndustrialTextures.stitchBase(baseCv, cells.map(c => ({ cv: c.baseCv, x: c.x, y: c.y })))) return null;
     const seen = new Set(), unique = (list, key) => list.filter(d => { const k = key(d); if (seen.has(k)) return false; seen.add(k); return true; });
-    doorOcclusion = unique([].concat(...cells.map(c => c.doorRecords)), d => 'd' + d.x + ',' + d.y + ',' + d.w + ',' + d.h + ',' + d.sortY);
+    doorOcclusion = unique([].concat(...cells.map(c => c.doorRecords)).filter(d => d.wall), d => 'd' + d.x + ',' + d.y + ',' + d.w + ',' + d.h + ',' + d.sortY);
+    doorOcclusion.push(...baked.mouthRecords);
     viewportRects = unique([].concat(...cells.map(c => c.glassRects)), v => 'g' + v.x + ',' + v.y + ',' + v.w + ',' + v.h);
     lampPos = []; wallFixtures = plan;
     const inside = interiorCv.getContext('2d').getImageData ? interiorCv.getContext('2d').getImageData(0, 0, W, H).data : null;
@@ -2943,7 +2907,7 @@ const StationBake = (() => {
     const doorOccluders = buildDoorOccluders(baseCv);
     return { baseCv, lightCv, interiorCv, interiorPath, doorOccluders, W: geo.W, H: geo.H, origin: geo.origin,
       flickers: baked.flickers, lamps: baked.lamps, wallFixtures, viewport: { x: 0, y: 0, w: geo.W, h: geo.H },
-      doorRecords: doorOcclusion, glassRects: viewportRects, stitched: true };
+      doorFrames: geo.doorFrames, doorRecords: doorOcclusion, glassRects: viewportRects, stitched: true };
   }
 
   function drawBase(ctx, baked, ox, oy, visibleRect) {

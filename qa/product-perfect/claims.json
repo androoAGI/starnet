@@ -768,8 +768,8 @@
       },
       {
         "path": "frontend/app/meridian-plate.js",
-        "bytes": 58038,
-        "sha256": "ffac28389954fc9e31cb21e64a1bd0692d96ce672d7a1c44a2ec30fc76768174"
+        "bytes": 58050,
+        "sha256": "16a5fe3cdb1632300c753816f2c7138103405e914857e310cb66c92cfc72c79b"
       },
       {
         "path": "frontend/app/mint.js",
@@ -1238,8 +1238,8 @@
       },
       {
         "path": "frontend/app/roomfinish.js",
-        "bytes": 11017,
-        "sha256": "6bd51bbceb591217da2cf4fa0afac995b452627dbeb68ea9493f80b68b1ec6ad"
+        "bytes": 14219,
+        "sha256": "562c292c1874bd2c94eb02e19932db67ac71876cbb730752185731a554557e22"
       },
       {
         "path": "frontend/app/roompresets.js",
@@ -1373,8 +1373,8 @@
       },
       {
         "path": "frontend/app/stationbake.js",
-        "bytes": 207675,
-        "sha256": "85fab354256445c25d7ad325af19c3a8e415f0ef0ce66fb8356c6c3e0a254cc7"
+        "bytes": 205602,
+        "sha256": "dc64d2c6f6a56ffb08c0bca24d1687da3cb740cabd551b977876be3c274feb47"
       },
       {
         "path": "frontend/app/stationbuilder.js",
@@ -1778,13 +1778,13 @@
       },
       {
         "path": "frontend/app/worldlight.js",
-        "bytes": 58762,
-        "sha256": "8021c7c210953306055b3c7a6d175f37dff9b68b65e26a737de8954c8a8c2bf2"
+        "bytes": 58781,
+        "sha256": "508cb95a5ec84b9f0c92185e666a08197e7cda43c84dcc7816c901d9cd4f879d"
       },
       {
         "path": "frontend/app/worldmodel.js",
-        "bytes": 368796,
-        "sha256": "83d7155fedbde61e77a2936ae49a2d3a037fcbf9c17a74d506a84a35086bbdb1"
+        "bytes": 368574,
+        "sha256": "4f61c9cc70c014e1081128c9478d1a9ff0edf1326809e8cec991ffeac2b4598c"
       },
       {
         "path": "frontend/app/worldrenderer.js",
@@ -2308,8 +2308,8 @@
       },
       {
         "path": "frontend/prop-catalog-review.html",
-        "bytes": 5598,
-        "sha256": "a04e0c9c421e85e740db11ca13cb5e68b86b1e7956eae8631d6007419776d740"
+        "bytes": 5639,
+        "sha256": "bd3fc5227fcbda6c43208c953511fed1326371757012738336420c4a8b784acf"
       },
       {
         "path": "frontend/prop-motion-calibration.html",
@@ -2323,8 +2323,8 @@
       },
       {
         "path": "frontend/prop-room-review.html",
-        "bytes": 2207,
-        "sha256": "30fb089a846795254b995744fe2fb4e16bac13cd1622121f021b556c374b77ff"
+        "bytes": 2248,
+        "sha256": "acbe6054012bc5943e66b7bcacbf91bbe190dcb7a6eb1985781473e153f560d2"
       },
       {
         "path": "frontend/prop-scale-review.html",
