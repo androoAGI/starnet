@@ -443,12 +443,18 @@
           '<button class="bb xs danger" data-act="remove">✕ DELETE</button>' +
         '</div></div>';
     }
+    let refreshId = 0;
     async function refresh() {
+      const id = ++refreshId;
       try {
+        // A pending widget poll may predate a station pause or scheduling edit.
+        // Supersede it so neither this window nor the rail accepts the old reply.
+        if (typeof QuerySpine !== 'undefined' && QuerySpine.state?.('cron')?.pending) QuerySpine.invalidate('cron');
         // Publish the same read-back to the widget rail and every scheduler consumer.
         // Otherwise create/arm/pause updates this panel while NEXT ROUTINE lags a full poll.
         const j = typeof QuerySpine !== 'undefined' && QuerySpine.refresh
           ? (await QuerySpine.refresh('cron')).data : await Harness.api.get('/api/cron');
+        if (id !== refreshId) return;
         const jobs = (j && j.jobs) || [];
         listedJobs = jobs;
         // the live cronArmed — feeds the create-confirm's honest arm-state line. A HALTED scheduler is not armed no
@@ -547,6 +553,7 @@
         }
         positionOut();   // re-slot a live RUN NOW result under its row after the list re-renders (P0 #11)
       } catch (_) {
+        if (id !== refreshId) return;
         schedulerArmed = false;
         listedJobs = [];
         const createState = body.querySelector('#rt-create-state');

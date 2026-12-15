@@ -115,9 +115,28 @@ try {
 
   // ---- the customer's state: routines on, an E-STOP, then ROUTINES › TURN SCHEDULING ON ----
   await api(base, token, 'POST', '/api/cron/arm', { enabled: true });
+  // Hold the widget's real pre-pause response until Routines opens. A fresh
+  // read must not join this older poll, even when the poll succeeds.
+  const pending = await evalJS(cdp, `new Promise((resolve, reject) => {
+    const read = (path, options) => Harness.api.get(path, options);
+    QuerySpine._setGetForTest(async (path, options) => {
+      if (path !== '/api/cron') return read(path, options);
+      QuerySpine._setGetForTest(read);
+      const before = await read(path, options);
+      await new Promise(release => {
+        window.finishOldCron = release;
+        resolve(before.enabled && !before.halted && QuerySpine.state('cron').pending);
+      });
+      return before;
+    });
+    window.oldCron = QuerySpine.invalidate('cron', { refresh: true });
+    window.oldCron.catch(reject);
+  })`);
+  check('the earlier read is in flight with scheduling on', pending);
   const stop = await api(base, token, 'POST', '/api/halt', {});   // the route the tray's Pause Automation and a tray Quit post
   check('setup: the E-STOP halts all four parts', JSON.stringify(parts(stop.json && stop.json.state)) === JSON.stringify({ cron: true, nightshift: true, loops: true, overseer: true }), JSON.stringify(stop.json && stop.json.state));
   await evalJS(cdp, `(() => { StationUI.openTerm('routines'); return true; })()`);
+  await evalJS(cdp, `(async () => { window.finishOldCron(); await window.oldCron; return true; })()`);
   const stopped = await waitGate(g => /SCHEDULING IS STOPPED/.test(g.banner || ''));
   check('ROUTINES: the window says SCHEDULING IS STOPPED (E-STOP) with ▶ TURN SCHEDULING ON', !!stopped && /SCHEDULING IS STOPPED/.test(stopped.banner) && stopped.arm === '1', JSON.stringify(stopped));
   await evalJS(cdp, `(() => { document.getElementById('rt-arm').click(); return true; })()`);
