@@ -1022,7 +1022,7 @@ const PropSprites = (() => {
     { id: "rug_small", label: "SMALL RUG", cat: "decor", tier: "cosmetic", w: 3, h: 3, animated: true, blocks: false, flat: true },
     { id: "rug_large", label: "LARGE RUG", cat: "decor", tier: "cosmetic", w: 5, h: 5, animated: true, blocks: false, flat: true },
     { id: "treasury_pnl_holo", label: "PNL HOLO", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: true, blocks: false },
-    { id: "arc_floorlight", label: "FLOOR LIGHT", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: true, blocks: false },
+    { id: "arc_floorlight", label: "FLOOR LIGHT", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: true, blocks: false, recessed: true },
     { id: "arc_ladder", label: "LADDER", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: true, blocks: false },
     // THE ONLY SITTABLE FURNITURE (SEAT LAW, see the couch row): a single-tile seat. world.js planSeat
     // claims it, walks the body to an adjacent tile, then RENDERS the body on the seat's own tile — the
@@ -1073,7 +1073,7 @@ const PropSprites = (() => {
     { id: "figurine", label: "FIGURINE", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: true, blocks: false, stack: true },
     { id: "deskterminal", label: "TERMINAL", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: true, blocks: false, stack: true },
     { id: "modelship", label: "MODEL SHIP", cat: "decor", tier: "cosmetic", w: 2, h: 1, animated: true, blocks: false, stack: true },
-    { id: "steamvent", label: "STEAM VENT", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: true, blocks: false },
+    { id: "steamvent", label: "STEAM VENT", cat: "decor", tier: "cosmetic", w: 1, h: 1, animated: true, blocks: false, recessed: true },
     { id: "fishtank", label: "FISH TANK", cat: "lounge", tier: "cosmetic", w: 2, h: 1, animated: true, blocks: true, use: { kind: 'fish', sit: false, approach: 'south' } },
     { id: "pokertable", label: "POKER TABLE", cat: "lounge", tier: "cosmetic", w: 4, h: 2, animated: true, blocks: true, use: { kind: 'poker', sit: false, approach: 'south' } },
     // FREESTANDING LOUNGE SET (2026-07-29) — floor pieces that are DESTINATIONS, not scenery.
@@ -2176,7 +2176,7 @@ const PropSprites = (() => {
   function drawShadow(f, mounted) {
     if (!ctx) return;
     if ((mounted || f.mount) === 'surface') return;
-    const s = spec(f.t); if (s && s.flat) return;
+    const s = spec(f.t); if (s && (s.flat || s.recessed)) return;
     const X = f.x * TILE, Y = f.y * TILE, W = (f.w || 1) * TILE, H = (f.h || 1) * TILE;
     const mask=shadowMask(f);
     if(mask && typeof PropRemaster!=='undefined' && PropRemaster.isProjection() && (mounted||f.mount)!=='wall'){
@@ -2248,7 +2248,7 @@ const PropSprites = (() => {
     tube: { c: [120, 255, 170], r: 20, a: 0.12, m: 'pulse', y: 0.4 }, research_corelens: { c: [180, 200, 255], r: 24, a: 0.14, m: 'pulse', y: 0.3 },
     research_trendpillar: { c: [120, 200, 255], r: 20, a: 0.10, m: 'screen', y: 0.3 }, etsy_kiln: { c: [255, 120, 50], r: 28, a: 0.18, m: 'fire', y: 0.5 },
     etsy_dyevat: { c: [200, 100, 255], r: 20, a: 0.10, m: 'pulse', y: 0.5 }, easel: { c: WARM_RGB, r: 16, a: 0.05, m: 'steady', y: 0.4 },
-    desklamp: { c: WARM_RGB, r: 26, a: 0.22, m: 'steady', y: 0.3 }, arc_floorlight: { c: [255, 220, 170], r: 36, a: 0.24, m: 'steady', y: 0.2 },
+    desklamp: { c: WARM_RGB, r: 26, a: 0.22, m: 'steady', y: 0.3 }, arc_floorlight: { c: AMBER_RGB, r: 16, a: 0.16, m: 'steady', y: 0.5 },
     lavalamp: { c: [255, 90, 140], r: 18, a: 0.14, m: 'pulse', y: 0.4 }, plasmaglobe: { c: [170, 110, 255], r: 22, a: 0.16, m: 'fire', y: 0.4 },
     holopet: { c: [120, 255, 220], r: 16, a: 0.12, m: 'pulse', y: 0.4 }, deskterminal: { c: SCR_RGB, r: 18, a: 0.10, m: 'screen', y: 0.35 },
     treasury_pnl_holo: { c: [120, 255, 180], r: 18, a: 0.12, m: 'screen', y: 0.35 }, cryopod: { c: [120, 210, 255], r: 24, a: 0.14, m: 'pulse', y: 0.4 },

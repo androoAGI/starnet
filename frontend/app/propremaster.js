@@ -243,9 +243,253 @@ const PropRemaster = (() => {
   // Set the painted equipment against the dark V1 deck once, at its fitted
   // resolution. This is also the image restored after a lost canvas.
   // Leave functional colour, the floor markings and alternate art sets alone.
-  const uncoated = /^(?:intake|outbox|bay|filter|merger|splitter|joiner|loop|vault|fabricator|floor_.+|decal_.+|rug(?:_.+)?|.+_rug|deck_light|cablerun|hazardpad|viewport|.+_viewport|observation_slit|industrial_floorvent|industrial_cabletray|bridge_deckperimeter)$/;
+  const uncoated = /^(?:intake|outbox|bay|filter|merger|splitter|joiner|loop|vault|fabricator|floor_.+|decal_.+|rug(?:_.+)?|.+_rug|deck_light|arc_floorlight|steamvent|cablerun|hazardpad|viewport|.+_viewport|observation_slit|industrial_floorvent|industrial_cabletray|bridge_deckperimeter)$/;
   const instrument = /(?:helm|pilot|rack|transceiver|radar|telemetry|console|cabinet|cab_|server|flight|tactical|operator|engineer|panel|amplifier|recorder|control|gyro|monitor|computer|readout|_desk|_bench|_station|analyzer|receiver|_pump|chassis|relay|_cart|_mill|weld|robot|turbine|housing|feeder|press|tool_|loader|_chest|_stand|oxygen|_core)/;
   const organic = /(?:wood|book|paper|flower|plant|grow_|lettuce|brassica|citrus|palm|monstera|herb|tree|chair|stool|couch|recliner|aquarium|cushion|blanket|cot|pillow|beanbag|wingback|bed|sofa|carpet|fishtank)/;
+  // Fit the original utility family in the retained body, once on load or
+  // recovery. Work in the artwork's coordinate space, never the tile margin
+  // or steam extent. RGB only: holes, worn paint and pick masks stay intact.
+  const vents = new Set(['floor_grate','floor_grille','floor_vent_sq','industrial_floorvent','steamvent']);
+  const markings = new Set(['decal_wrench','decal_gear','decal_medcross','decal_power','decal_arrow']);
+  const serviceParts = new Set([...vents,...markings,'arc_floorlight','floor_hatch','industrial_cabletray','cablerun',
+    'hazardpad','bridge_deckperimeter','arc_ladder','generator','cable_reel','control_pedestal','monitor_stand','desk_monitor',
+    'toolbox','crate','goldcrate','boxes','research_papers','gas_cylinders','vial_rack','parts_shelf','specimen_shelf',
+    'tool_chest','speaker','coffee','bookstack','radio']);
+  function serviceFinish(id,pixels,box,frame) {
+    const {width,height,data}=pixels;
+    const left=(box.x-frame.x)*DENSITY,top=(box.y-frame.y)*DENSITY;
+    const w=box.width*DENSITY,h=box.height*DENSITY;
+    const edge=0x16212b, steel=0x536472, lip=0xabb2aa, ochre=0xd58a38, bone=0xe1c598;
+    // Work in hundredths of this particular face. Every stroke is clipped
+    // to the original alpha and snaps to the prepared texel grid.
+    function plate(x,y,a,b,colour) {
+      const l=Math.max(0,Math.round(left+w*x/100)),t=Math.max(0,Math.round(top+h*y/100));
+      const r=Math.min(width,Math.round(left+w*(x+a)/100)),d=Math.min(height,Math.round(top+h*(y+b)/100));
+      for(let j=t;j<d;j++)for(let i=l;i<r;i++){
+        const p=4*(j*width+i);if(!data[p+3])continue;
+        data[p]=colour>>16;data[p+1]=(colour>>8)&255;data[p+2]=colour&255;
+      }
+    }
+    // Perforated inspection tag, with a folded lip and a dark punched slot.
+    function tag(x,y,a,b,c=bone){
+      plate(x,y+1,a,b+1,edge);plate(x,y,a,b,c);plate(x+a*.14,y+b*.26,a*.36,b*.45,0x624e35);
+      plate(x+a*.72,y,b*.24*h/w,b,0x9a6434);
+    }
+    function rib(x,y,a,b,c=steel){
+      plate(x,y,a,b,edge);plate(x,y,a,b*.70,c);plate(x,y,a,b*.2,lip);
+    }
+    // Stable fine pitting derived from the texel, never from the frame.
+    function paint(shader){
+      for(let j=Math.max(0,Math.floor(top));j<Math.min(height,top+h);j++){
+        const y=(j+.5-top)/h;
+        for(let i=Math.max(0,Math.floor(left));i<Math.min(width,left+w);i++){
+          const p=4*(j*width+i);if(!data[p+3])continue;
+          const x=(i+.5-left)/w;
+          const seed=Math.imul(i*137+j*1171+37,0x45d9f3b);
+          const grit=((seed^(seed>>>11))&15)-7;
+          const r=data[p],g=data[p+1],b=data[p+2];
+          shader(x,y,r,g,b,grit,p);
+        }
+      }
+    }
+    const rgb=(p,r,g,b)=>{data[p]=r;data[p+1]=g;data[p+2]=b;};
+    if(id==='arc_floorlight'){
+      // The original four fasteners stay in the outer collar. Two recessed
+      // amber lenses share a metal bridge. Cooler metal catches the deck key.
+      paint((x,y,r,g,b,n,p)=>{
+        const u=x-.5,v=y-.5,d=u*u+v*v;
+        if(d>.119){
+          const key=(.52-y)*22+n*.32;
+          if(r<g+12)rgb(p,r*.91+key,g+key+4,b+key+10);
+          return;
+        }
+        const dx=Math.abs(u),dy=Math.abs(v);
+        const rim=Math.max(dx-.305,dy-.221,dx+dy-.444,d*1.5-.15);
+        if(rim>.015){const s=26+(v>0?24:0)+n;rgb(p,s+13,s+9,s+4);return;}
+        if(rim>0||dy<.023){rgb(p,106+n,57+n,19);return;}
+        const heat=1-Math.min(1,Math.max(dx*3.29,Math.abs(dy-.113)*9.5));
+        const glint=dy>.15&&dy<.18&&v<0?25:0;
+        rgb(p,250+heat*15+n*.6,146+heat*73+n*.52+glint,23+heat*96+glint);
+      });
+    }else if(vents.has(id)){
+      const square=id==='floor_vent_sq',tall=id==='floor_grate',hot=id==='steamvent';
+      paint((x,y,r,g,b,n,p)=>{
+        const value=(r+g*2+b)*.25, border=Math.min(x,1-x)*w<4||Math.min(y,1-y)*h<4;
+        const key=1.1-.23*y-.13*x;
+        let s=value*key+(border?16:4)+n*.53;
+        if(hot)s=value*.56+15+n*.45;
+        if(square&&!border)s=value*1.19+n*.38;
+        rgb(p,s*.89,s+3,s*1.05+9);
+      });
+      // Heavy retaining rails across the short ends, heat witness paint
+      // and slotted catches. The grating between them is actually open.
+      const wide=w>h;
+      const rail=(x,y,a,b,c)=>wide?plate(x,y,a,b,c):plate(y,x,b,a,c);
+      const len=wide?w:h,thick=wide?h:w, tab=100*4/len;
+      for(const x of [tab*.45,100-tab*1.75]){
+        rail(x,2,tab*1.35,96,edge);rail(x,4,tab,90,steel);rail(x,4,tab*.25,90,lip);
+        for(const y of [13,74])rail(x,y,tab,10,0x202834);
+      }
+      for(const y of [0,100-300/thick]){
+        rail(tab*1.8,y,100-tab*3.6,300/thick,edge);
+        rail(tab*1.8,y,100-tab*3.6,100/thick,0x87949c);
+      }
+      if(hot||tall||square)for(const x of [tab*.45,100-tab*1.75]){
+        rail(x,32,tab,34,0x7c4728);rail(x,34,tab*.78,24,ochre);rail(x,34,tab*.22,24,bone);
+      }
+      if(!hot&&!tall&&!square)for(const x of [6,88]){
+        plate(x,5,6,6,ochre);plate(x,89,6,5,0xbb7635);
+      }
+    }else if(id==='floor_hatch'){
+      // Paired grab recesses, split lid, external hinges and a service latch.
+      paint((x,y,r,g,b,n,p)=>{
+        if(r>g*1.25)return;
+        const s=(r+g+b)/3*(1.16-.3*y)+n*.65;
+        rgb(p,s*.88,s+5,s+14);
+      });
+      plate(49,5,2,90,edge);plate(51,6,.8,88,0x748491);
+      for(const x of [6,84])for(const y of [18,71]){
+        rib(x,y,10,10);plate(x+4,y,2,9,0x323841);
+      }
+      for(const x of [17,60]){
+        rib(x,54,23,4);plate(x+5,45,13,2,0x936332);
+        for(let i=0;i<3;i++)rib(x+2,76+i*3,17,2,0x3a4b5a);
+      }
+      tag(34,15,12,7);rib(45,62,10,8,ochre);
+    }else if(markings.has(id)){
+      const tint=id==='decal_medcross'?[231,111,76]:id==='decal_power'?[248,178,72]:[208,198,167];
+      paint((x,y,r,g,b,n,p)=>{
+        const dx=Math.min(x,1-x),dy=Math.min(y,1-y);
+        const worn=n===-7?.52:1+n*.018;
+        if(Math.min(dx,dy)<.075){
+          if(Math.max(dx,dy)<.19)rgb(p,200*worn,143*worn,74*worn);
+          else rgb(p,49+n,62+n,72+n);
+        }else{
+          const s=worn*(.98-.13*y);
+          rgb(p,tint[0]*s,tint[1]*s,tint[2]*s);
+        }
+      });
+    }else if(id==='hazardpad'||id==='bridge_deckperimeter'){
+      const pad=id==='hazardpad';
+      paint((x,y,r,g,b,n,p)=>{
+        if(r>g*1.08&&r>b*1.4)rgb(p,r*.94+n,g*.81+n*.5,b*.67+18);
+        else rgb(p,r*.66+9,g*.73+13,b*.82+19);
+      });
+      if(pad){
+        rib(0,0,100,7);rib(0,92,100,8);
+        for(const x of [0,96]){plate(x,4,4,91,edge);plate(x,9,2,79,steel);}
+      }
+    }else if(id==='cablerun'||id==='industrial_cabletray'){
+      const bowed=id==='cablerun';
+      paint((x,y,r,g,b,n,p)=>{
+        if(bowed&&x>.42&&x<.58&&b>r+32){rgb(p,244,165+n,67);return;}
+        const k=(r+g+b)/3;
+        if(g>b*1.32&&g>r*.83)rgb(p,k*.76,k*.95,k*1.12+7);
+        else if(r>b*1.45)rgb(p,r*.96,g*.91,b*.79+7);
+        else rgb(p,k*.86,k*.97,k*1.04+8);
+      });
+      if(!bowed)for(const x of [6,23,41,57,75,91])plate(x,38,3,20,0xaf7941);
+    }else if(id==='arc_ladder'){
+      paint((x,y,r,g,b,n,p)=>{
+        const s=(r+g+b)/3;
+        if(r>b*1.42)rgb(p,r*.87,g*.73,b+12);
+        else rgb(p,s*.79,s*.89,s*.98+7);
+      });
+    }else workshopFace(id,plate,tag,rib,paint,rgb);
+  }
+  // Fixed hardware only. Leave display pixels, work cues and animated
+  // speaker cones, steam and dial faces to their existing effect layers.
+  function workshopFace(id,plate,tag,rib,paint,rgb){
+    const ink=0x16232e,alloy=0x647784,ivory=0xcdbd97,amber=0xd08941;
+    if(id==='generator'){
+      // Vented alternator cover inside the existing bolted circle.
+      paint((x,y,r,g,b,n,p)=>{
+        const u=x-.5,v=y-.365,d=u*u+v*v;
+        if(d<.033){
+          const slot=((v+.22)*26)%1;
+          const s=d<.0016?88:d>.028?43:slot<.26?106:slot<.72?59:14;
+          rgb(p,s*.86+n,s+n,s*1.09+7+n);
+        }
+      });
+      rib(46,32,8,7,amber);tag(18,66,16,7);
+      for(const x of [8,85])for(const y of [22,41])rib(x,y,7,14);
+      for(let j=0;j<4;j++)rib(56+j*4,65,2,8,0x485362);
+    }else if(id==='cable_reel'){
+      // Insulating collars and the coiled copper catching a strip of light.
+      paint((x,y,r,g,b,n,p)=>{
+        if(r>b*1.75&&r>50){
+          const y0=y>.5?.72:.21, gleam=Math.max(0,1-Math.abs(y-y0)*17);
+          const k=1+gleam*.39+n*.009;
+          rgb(p,r*k+9,g*k+3,b*k+2);
+        }
+      });
+      for(const x of [6,87]){
+        for(const y of [8,63])rib(x,y,7,8);
+        tag(x,43,7,9,amber);
+      }
+    }else if(id==='control_pedestal'||id==='monitor_stand'||id==='desk_monitor'){
+      const desk=id==='desk_monitor',post=id==='monitor_stand';
+      if(post){
+        plate(7,13,24,3,ivory);rib(72,13,14,4,amber);
+        rib(42,55,16,7);rib(22,87,56,6);plate(12,93,13,3,amber);
+      }else if(desk){
+        rib(14,9,72,5);plate(18,12,19,2,ivory);
+        plate(33,72,34,4,ink);rib(40,75,20,4);plate(62,64,12,3,amber);
+      }else{
+        rib(26,8,40,5);plate(32,8,18,3,ivory);rib(69,8,8,5,amber);
+        plate(34,66,32,24,ink);for(let j=0;j<3;j++)rib(37,69+j*6,26,5);
+      }
+    }else if(id==='toolbox'){
+      // Fired red enamel and separate galvanized catches.
+      paint((x,y,r,g,b,n,p)=>{
+        if(r>g*1.7)rgb(p,r*.67+n,g*.72+r*.125+n,b*.72+r*.07+n);
+      });
+      for(const x of [13,75]){rib(x,70,12,20);plate(x+4,74,4,9,ink);}
+      for(const x of [7,72])rib(x,26,20,6,0x8b3a2a);
+      tag(38,53,24,12);
+    }else if(id==='crate'||id==='goldcrate'){
+      const gold=id==='goldcrate';
+      tag(32,gold?19:21,24,10);
+      for(let j=0;j<4;j++)plate(59+3*j,22,1.4,6,ink);
+      for(const x of [28,61])rib(x,gold?79:81,12,4,gold?0x99733d:alloy);
+    }else if(id==='boxes'){
+      tag(12,64,17,14);tag(56,46,12,13,0xc69653);
+      for(const x of [32,35,39])plate(x,70,2,14,0x634932);
+      plate(53,82,12,3,0x705238);
+    }else if(id==='research_papers'){
+      paint((x,y,r,g,b,n,p)=>{
+        if(r>150&&g>150)rgb(p,r*.88+n,g*.83+n,b*.73+n);
+      });
+      plate(9,11,14,5,0x984831);plate(53,25,13,3,0x405869);
+      for(let j=0;j<3;j++)plate(9,52+j*6,18-j*3,3,0x746654);
+    }else if(id==='gas_cylinders'||id==='vial_rack'){
+      const rack=id==='vial_rack';
+      const bands=rack?[0xd7b66d,0xa4cbce,0xd07c41,0x99b5ba]:[ivory,amber,0x87bacc];
+      bands.forEach((c,i)=>rib((rack?8:10)+i*(rack?22:28),rack?29:23,rack?16:22,rack?9:6,c));
+      if(!rack)rib(41,49,17,8,0x876744);
+    }else if(id==='parts_shelf'||id==='specimen_shelf'){
+      for(const y of [33,64]){
+        rib(8,y,84,3);
+        tag(13,y-1,14,4);tag(67,y-1,14,4,y===33?amber:ivory);
+      }
+    }else if(id==='tool_chest'){
+      rib(18,17,56,9,alloy);tag(18,44,23,6);
+      for(const x of [13,77])plate(x,77,8,4,amber);
+    }else if(id==='speaker'){
+      rib(13,13,74,4);tag(19,82,20,6,0xb3915e);
+    }else if(id==='coffee'){
+      rib(28,12,44,6);rib(30,85,41,6,0x58666c);
+      for(const x of [16,78])plate(x,36,5,16,0x889993);
+    }else if(id==='bookstack'){
+      plate(32,45,7,14,0xb85730);plate(33,45,2,13,0xf8a854);
+      for(const x of [16,22])plate(x,62,3,13,0x987643);
+      tag(57,83,20,8);
+    }else if(id==='radio'){
+      rib(12,9,32,7,0x88512c);tag(60,11,22,6);
+      plate(15,68,25,3,0x8d663d);
+    }
+  }
+
   // Small surface details on the original front views only. Source-pixel
   // coordinates keep the tape and screws on the same panel after fitting.
   // Work directly on the retained colours. Picking and the silhouette stay put.
@@ -1849,6 +2093,12 @@ const PropRemaster = (() => {
       // Lay a shallow cable channel along the back edge of the floor tile.
       // The exposed deck separates the jaws of the fabrication arm.
       if(channel){box.y=0;box.height=4.35;}
+      // A flush port sits at tile centre. Trim empty edges before the steam extent is added.
+      const recessed=detail && (id==='arc_floorlight'||id==='steamvent');
+      if(recessed){
+        box.height=id==='arc_floorlight'?7.8:box.height;
+        box.y=(12-box.height)*.5;
+      }
       if(recut){
         // The floor contact and walkable cells do not move. Give the
         // tower its own tile and clear the analyzer on the adjacent tile.
@@ -1873,7 +2123,7 @@ const PropRemaster = (() => {
       // tabletop object gets a sliver of room for contact in its own blit.
       const goods=projectionReview && !preloaded && measuredOK && v.mode==='approved' &&
         v.effects===false && !v.foreground && smallGoods.test(id);
-      const frame={...(fitted || goods || recut || compact || channel ? box : bounds)},regions=v.nativeLayers||[],nb=v.nativeBounds||v.bounds;
+      const frame={...(fitted || goods || recut || compact || channel || recessed ? box : bounds)},regions=v.nativeLayers||[],nb=v.nativeBounds||v.bounds;
       const include=(x,y)=>{const right=Math.max(frame.x+frame.width,x),bottom=Math.max(frame.y+frame.height,y);
         frame.x=Math.min(frame.x,x);frame.y=Math.min(frame.y,y);frame.width=right-frame.x;frame.height=bottom-frame.y;};
       if(gantry){
@@ -1965,11 +2215,16 @@ const PropRemaster = (() => {
       entry.recoveryPixels=twinPixels||body.getContext('2d').getImageData(0,0,pw,ph);
       // All further writes use device pixels, including direct readback on repair.
       g.setTransform?.(1,0,0,1,0,0);
+      const service=detail && view==='s' && serviceParts.has(id) && !v.foreground && !screen && g.putImageData;
       if(chart){etchDesk(entry.recoveryPixels);g.putImageData(entry.recoveryPixels,0,0);}
       if(projectionReview && !preloaded && measuredOK && v.mode==='approved' && !v.foreground &&
           !chart && !uncoated.test(id) && g.putImageData) {
         const effects=projectionHandled ? ProjectionPropEffects.classify(id,view).effects : [];
-        if(finishCasing(entry.recoveryPixels,id,v,box,frame,crop,effects) && !goods) g.putImageData(entry.recoveryPixels,0,0);
+        if(finishCasing(entry.recoveryPixels,id,v,box,frame,crop,effects) && !goods && !service) g.putImageData(entry.recoveryPixels,0,0);
+      }
+      if(service){
+        serviceFinish(id,entry.recoveryPixels,box,frame);
+        if(!goods)g.putImageData(entry.recoveryPixels,0,0);
       }
       const side = CASES[id] && projectionReview && !preloaded && view==='s' && v.mode==='approved' &&
         !v.foreground && !v.screenPower && !v.activity && !insert && !approved &&
@@ -2403,7 +2658,7 @@ const PropRemaster = (() => {
   function deckContact(g, p, station) {
     if (p.mount==='surface' || p.mount==='wall' || !p.t) return;
     const id=p.t, spec=typeof PropSprites!=='undefined' && PropSprites.spec?.(p.t);
-    if (id==='deck_light'){
+    if (id==='deck_light'||id==='arc_floorlight'){
       const x=(p.x+.5)*12,y=(p.y+.5)*12;
       const glow=g.createRadialGradient(x,y,0,x,y,10);
       glow.addColorStop(0,'rgba(252,172,70,.36)');glow.addColorStop(1,'rgba(248,145,44,0)');

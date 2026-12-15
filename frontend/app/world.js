@@ -3836,7 +3836,7 @@ const World = (() => {
   function isFlatProp(t) {
     if (typeof PropSprites === 'undefined' || !PropSprites.spec) return false;
     const s = PropSprites.spec(t);
-    return !!(s && s.flat);
+    return !!(s && (s.flat || s.recessed));
   }
   // the `use.kind` of a placed prop BY ID (what arrive() has to work with), or null
   function useKindOf(propId) {

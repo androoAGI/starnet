@@ -8245,7 +8245,7 @@ const Build = (() => {
     // FLOOR DECALS (catalog `flat`: rug / cable run / hazard pad) sort BELOW the whole floor: they are
     // deck paint, and anything placed on them must draw on top (the same floor pass world.js runs, in
     // the form this sorted list can express). -1e6 is unreachable by a real footprint key.
-    const flatOf = p => { const s = PropSprites.spec(p.t); return !!(s && s.flat); };
+    const flatOf = p => { const s = PropSprites.spec(p.t); return !!(s && (s.flat || s.recessed)); };
     const key = p => {
       if (flatOf(p)) return -1e6;
       const mounted = mounts.get(p.id) || p.mount;

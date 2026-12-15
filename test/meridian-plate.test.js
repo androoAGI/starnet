@@ -131,13 +131,14 @@ for(const [from,to] of [['pilot_station','holo_table'],['desk','flight_recorder'
 const corner=station('helm','bridge',[{...desk,x:7,y:6},{t:'patch_rack',x:10,y:9}]);
 corner.belts=[{x:7,y:7}];
 corner.blockedTiles=new Set(['7,8']);
-corner.props.push({t:'deck_light',x:9,y:8,block:false});
-const cornerRun=plan(corner).find(r=>r.from==='desk');
-assert.equal(cornerRun.to,'patch_rack');
-for(const [x,y] of cornerRun.points){
-  const i=Math.floor(x/12),j=Math.floor(y/12);
-  assert.equal(corner.zoneGrid[j*22+i],id,'concave void');
-  assert.ok(!['7,7','7,8','9,8'].includes(i+','+j),'avoid occupied tiles');
+for(const t of ['deck_light','arc_floorlight','steamvent','floor_vent_sq','floor_hatch','decal_gear','decal_power','decal_arrow','decal_medcross','decal_wrench']){
+  const cornerRun=plan({...corner,props:[...corner.props,{t,x:9,y:8,block:false}]}).find(r=>r.from==='desk');
+  assert.equal(cornerRun.to,'patch_rack',t);
+  for(const [x,y] of cornerRun.points){
+    const i=Math.floor(x/12),j=Math.floor(y/12);
+    assert.equal(corner.zoneGrid[j*22+i],id,'concave void');
+    assert.ok(!['7,7','7,8','9,8'].includes(i+','+j),'avoid occupied tiles including '+t);
+  }
 }
 const isolated=station('helm','bridge',[{t:'desk',x:7,y:11}]);
 isolated.blockedTiles=new Set(['6,11','8,11','7,10']);

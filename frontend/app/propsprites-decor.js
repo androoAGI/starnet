@@ -1014,21 +1014,15 @@
       rimEdge(x + 9, y + 4, 1, 4, 0.22);                          // cold bounce on the east arc
       px(x + 3, y + 4, 1, 1, '#48544c'); px(x + 8, y + 4, 1, 1, '#48544c');   // bezel bolts
       px(x + 3, y + 7, 1, 1, '#1f2622'); px(x + 8, y + 7, 1, 1, '#1f2622');
-      // LENS. v4 filled the well with a 6x4 slab of neutral #dfe2e0 and two blooms, which is a white pill
-      // lying on the deck — no colour to say "lamp" and no internal structure to say "lens". Two changes fix
-      // it: the light is COOL (this deck's own aisle lighting, not paper), and the lens carries FRESNEL RIBS,
-      // which is the one detail that reads as an optic at any size.
-      // Also STEADY. It used to breathe on a 1300ms clock, and an aisle lamp has no mechanism that breathes —
-      // idle is not "dead" here, it is simply a lamp that is on.
-      const LENS = '#79b4cc';
-      const lens = [[4, 4], [3, 6], [3, 6], [4, 4]];
-      lens.forEach((s, j) => px(x + s[0], y + 4 + j, s[1], 1, shade(LENS, -0.30)));
-      px(x + 3, y + 5, 6, 1, shade(LENS, 0.22)); px(x + 3, y + 6, 6, 1, shade(LENS, -0.52));  // fresnel ribs
-      px(x + 4, y + 5, 2, 1, shade(LENS, 0.50));                // hot inner glint, west-biased
-      bloom(x + 3, y + 4, 6, 4, LENS, 0.16);                      // real falloff onto the surrounding plating
-      px(x + 4, y + 7, 4, 1, shade(LENS, -0.10));               // the lens's south face, back toward the bezel
-      px(cx - 2, y + 10, 1, 1, '#56706e'); px(cx + 1, y + 10, 1, 1, '#56706e');   // aisle chevron (kept)
-      px(cx - 1, y + 11, 2, 1, '#56706e');
+      // Recessed amber glass and one narrow bridge. Keep this steady
+      // while the fitted artwork for the same fixture is loading.
+      px(cx - 2, y + 3, 4, 6, '#653c22');
+      px(cx - 3, y + 4, 6, 4, '#d8771e');
+      px(cx - 2, y + 4, 4, 1, '#ffe092');
+      px(cx - 3, y + 5, 6, 1, '#ffb537');
+      px(cx - 3, y + 6, 6, 1, '#78421a');
+      px(cx - 2, y + 7, 4, 1, '#ffbf47');
+      bloom(cx - 3, y + 4, 6, 4, '#ffac34', 0.16);
     };
     F.arc_ladder = (x, y, w, h, f) => {   // v4 ladder — bold diagonal LEANING on the wall; feet-only floor contact
       // blocks:false, so it must not read as a solid mass parked on the deck: it leans, its footprint is two
