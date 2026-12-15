@@ -398,6 +398,18 @@ const CrewRail = (() => {
       d.more.setAttribute('aria-expanded',String(!!d.full));
     }
   }
+  function chatTip(title,text) { return text ? title+' — '+text : title; }
+  function setChatTip(row,title,text) {
+    // Tooltip adopts title on first hover or keyboard focus. Keep that source
+    // and the open card current without recreating a native tooltip.
+    const tip=chatTip(title,text);
+    const attr=row.hasAttribute('title')?'title':'data-tip';
+    if(row.getAttribute(attr)!==tip) row.setAttribute(attr,tip);
+    if(row.getAttribute('aria-describedby')==='station-tip') {
+      const card=$('station-tip');
+      if(card && !card.hidden) setText(card,tip.slice(0,Tooltip.MAX_LEN));
+    }
+  }
   function preview(d,mine,needs) {
     // Use the same typography and row geometry for other open agents.
     // Menus are always handed back to the real list for that agent.
@@ -408,7 +420,7 @@ const CrewRail = (() => {
       return '<button type="button" class="ws-row'+(sel?' sel':'')+(stamped?' cf-stamped':'')+
         '" data-cf="pinned" data-session="'+esc(w.id)+'"'+(sel?' aria-current="true"':'')+
         // A settled chat shows one line: its preview rides the hover tip.
-        ' title="'+esc(App.sessionDisplayName(w)+(text?' — '+text:''))+'">'+
+        ' title="'+esc(chatTip(App.sessionDisplayName(w),text))+'">'+
         '<span class="'+state.dot+'"></span><span class="ws-title">'+esc(App.sessionDisplayName(w))+'</span>'+
         (w.pinned?'<span class="ws-pin">'+RailIcons.svg('pin')+'</span>':'')+
         '<span class="ws-meta">'+esc(state.meta)+'</span><span class="ws-kebab" title="Session actions"></span>'+
@@ -542,8 +554,7 @@ const CrewRail = (() => {
         if(!detail) {detail=document.createElement('span');detail.className='cf-detail';row.append(detail);}
         const text=model.detail(w,needs);
         setText(detail,text);detail.hidden=!text;
-        const tip=Workstreams.titleOf(w)+(text?' — '+text:'');
-        if(row.getAttribute('title')!==tip && row.dataset.tip!==tip) row.setAttribute('title',tip);
+        setChatTip(row,Workstreams.titleOf(w),text);
         // The file preview can already include this exact relative time.
         const age=row.querySelector('.ws-meta')?.textContent;
         row.classList.toggle('cf-stamped',!!age && text.endsWith(' · '+age));

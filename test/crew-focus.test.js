@@ -92,6 +92,34 @@ eq(pool.active.map(w=>w.id),['c','d','etsy'],'waiting and busy remain easy to re
 // Exercise the real disclosure helpers. Pixel positions are checked live.
 const {functionSourceIn,readFrontendFile}=require('./helpers/frontend-source');
 const railSource=readFrontendFile('app/crewrail.js');
+// Once the station adopts a title, the 1 s rail ticker and the Crew repaint
+// must agree on the preview, including a pointer resting on an open tip.
+{
+  const tip='Etsy posters — botanical.svg · 4m', card={textContent:tip,hidden:false};
+  const attrs={'data-tip':tip,'aria-describedby':'station-tip'};
+  const item={
+    dataset:{id:'etsy'}, classList:{contains:()=>false},querySelector:()=>null,
+    hasAttribute:k=>k in attrs,getAttribute:k=>attrs[k],setAttribute:(k,v)=>{attrs[k]=v;}
+  };
+  const game={classList:{contains:()=>true}};
+  const tick=vm.runInNewContext(functionSourceIn(readFrontendFile('app/app.js'),'updateRailLive')+'\nupdateRailLive',{
+    el:id=>id==='station-tip'?card:game,document:{querySelectorAll:()=>[item]},
+    railPendingIds:()=>[],railAttentionKey:'',railView:'sessions',CrewRail:{sync(){},nested:()=>true},
+    Workstreams:{activeId:()=>'',get:id=>({id})},railRowState:()=>({}),
+    rowClass:()=>'ws-row',railRowLabel:()=>'Etsy posters session',railRowTip:()=>'Etsy posters'
+  });
+  tick();
+  eq([attrs['data-tip'],card.textContent],[tip,tip],'a heartbeat preserves the adopted file preview');
+  const repaint=vm.runInNewContext(['setText','chatTip','setChatTip'].map(n=>functionSourceIn(railSource,n)).join('\n')+'\nsetChatTip',{
+    $:id=>id==='station-tip'?card:null,Tooltip:require('../frontend/app/tooltip.js')
+  });
+  repaint(item,'Etsy posters','Writing');
+  tick();
+  eq([attrs['data-tip'],card.textContent],['Etsy posters — Writing','Etsy posters — Writing'],'live detail replaces the file');
+  repaint(item,'Etsy posters','');
+  eq(card.textContent,'Etsy posters','empty detail clears the stale preview');
+  ok(!('title' in attrs),'the station never recreates an adopted native tooltip');
+}
 const railFns=['setText','fold','reserveEnd','holdRow'].map(n=>functionSourceIn(railSource,n)).join('\n');
 const stack={scrollTop:309,clientHeight:465,scrollHeight:774,style:{setProperty(k,v){this[k]=v;}}};
 const rail=vm.runInNewContext(railFns+'\n({fold,holdRow,reserveEnd})',{
