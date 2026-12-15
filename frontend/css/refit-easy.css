@@ -132,7 +132,7 @@
   margin-top: 10px; padding-top: 8px;
   border-top: 1px solid var(--refit-edge);
   display: flex; flex-direction: column; gap: 8px;
-  width: 100%; box-sizing: border-box; grid-column: 1 / -1; align-self: stretch;   /* the full palette width, like the type grid above it */
+  width: 100%; box-sizing: border-box; grid-column: 1 / -1; align-self: stretch;   /* the full palette width, even inside the options drawer */
 }
 .refit-overlay .refit-quick-rooms-head {
   font-size: 14px; letter-spacing: 1.4px; color: var(--ph-dim);
@@ -261,8 +261,6 @@ body.refit-on .refit-overlay {
   }
   & #refit-tool-help { padding-block: 7px; }
   & #refit-stop { color: var(--ph-bright); }
-  & .refit-kindtile .refit-matname { color: var(--ph-bright); }
-  & .refit-dock .refit-kindtile { justify-content: center; gap: 8px; min-height: 76px; }
   & .refit-hint .refit-hint-verb { white-space: normal; }
   @media (pointer: coarse) { & .refit-propsearch kbd { display: none; } }
   @media (max-width: 700px), (max-height: 600px) {
@@ -321,5 +319,76 @@ body.refit-on .refit-overlay {
     & .refit-dock .refit-category-menu > summary { padding-block: 3px; }
     &[data-tool="prop"] .refit-option-section:not([hidden]) { min-height: 0; }
     &[data-tool="prop"] .refit-propworkspace { min-height: 0; }
+  }
+}
+
+/* Rooms opens with a single gesture. Types and shortcuts stay behind Room options. */
+body.refit-on .refit-overlay[data-build-group="rooms"] {
+  & .refit-toolset-buttons { gap: 8px; }
+  & .refit-toolset-buttons .refit-tool {
+    justify-content: center; gap: 9px; min-height: 38px; font-size: 17px;
+  }
+  & .refit-toolset-buttons .refit-toolname { flex: none; font-size: 16px !important; }
+  & #refit-palette { display: block; padding: 0; overflow-x: hidden; }
+  & .refit-drawing {
+    display: grid; gap: 14px; text-align: left; letter-spacing: .25px;
+    font: 18px/1.16 'VT323', monospace; color: var(--ph-bright);
+  }
+  & .refit-draw-guide {
+    display: grid; gap: 8px; padding: 14px; min-width: 0;
+    border-radius: 12px; border: 1px solid #adcae132;
+    background: linear-gradient(165deg,#202a34,#111821 60%,#0a0f16);
+    box-shadow: inset 0 1px #ffffff12, 0 1px 3px #0009;
+    & strong { font-size: 25px; line-height: 1; font-weight: 400; }
+    & p { color: #c2cfde; margin: 0; text-wrap: pretty; }
+    & .refit-draw-min { font-size: 16px; color: var(--ph); }
+  }
+  & .refit-draw-plan {
+    display: block; width: 100%; margin-bottom: 6px; border-radius: 7px;
+    background:
+      linear-gradient(#8fc9ff26 1px, transparent 1px) 0 0/5% 10%,
+      linear-gradient(90deg,#8fc9ff26 1px, transparent 1px) 0 0/5% 10%,
+      radial-gradient(ellipse,#132838,#070d14);
+    color: var(--ph); box-shadow: inset 0 1px 5px #000a, 0 1px #ffffff18;
+  }
+  & .refit-draw-width { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px; }
+  & .refit-room-options {
+    color: var(--ph-bright); border-block: 1px solid var(--refit-edge);
+    & summary {
+      display: flex; align-items: center; justify-content: space-between; list-style: none;
+      cursor: pointer; padding: 11px 4px; color: var(--vx-core);
+      &:hover { color: var(--ph-bright); }
+      &::after {
+        content: ''; margin-right: 4px; width: 7px; height: 7px;
+        border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg);
+      }
+    }
+    &[open] summary::after { transform: rotate(225deg); }
+    & label { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    & select {
+      font: inherit; color: var(--ph-bright); background: #101821; border: 1px solid var(--refit-edge);
+      border-radius: 7px; padding: 5px 12px; cursor: pointer; min-width: 50%;
+    }
+    & > .bb { width: 100%; margin-block: 10px 14px; }
+    & .refit-quick-rooms-head { font-size: 17px; letter-spacing: .4px; }
+    & .refit-quick-rooms { padding-bottom: 10px; }
+  }
+  &.has-selection .refit-draw-guide { display: none; }
+  @media (max-width: 959px), (max-height: 720px) {
+    & .refit-toolset-buttons .refit-tool { min-height: 31px; }
+    & .refit-drawing { gap: 8px; font-size: 16px; }
+    & .refit-draw-guide { gap: 5px; padding: 9px; }
+    & .refit-draw-guide strong { font-size: 21px; }
+    & .refit-draw-plan { width: min(100%, 218px); margin: 0 auto 4px; }
+  }
+  @media (max-width: 700px), (max-height: 520px) {
+    & .refit-draw-plan { display: none; }
+    & .refit-toolset-buttons .refit-toolname { font-size: 14px !important; }
+    & .refit-room-options summary { padding-block: 7px; }
+  }
+  @media (max-width: 700px) and (min-height: 550px) {
+    & .refit-dock:not(.is-collapsed) { height: min(60%, 385px); }
+    & .refit-dock:not(.is-collapsed):has(.refit-room-options[open]) { height: min(72%, 490px); }
+    & .refit-drawing:has(.refit-room-options[open]) .refit-draw-guide { display: none; }
   }
 }

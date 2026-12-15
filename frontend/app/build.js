@@ -14,7 +14,7 @@ const Build = (() => {
   const TOOLS = [
     // SELECT is the default. Drag a selection to move it. Key 4 remains reserved.
     { id: 'select', key: '0', label: 'SELECT', verb: 'click to select · drag a machine onto another to belt them · drag a selected piece onto open floor to move it', hint: 'click to select · drag a selected piece to move it · drag a box to select several', cursor: 'default' },
-    { id: 'room', key: '1', label: 'ROOM', verb: 'click to place · drag to size', hint: 'click the deck to place a room at the last size you drew, or drag out any size', cursor: 'crosshair' },
+    { id: 'room', key: '1', label: 'DRAW ROOM', verb: 'Drag on the empty grid to draw a room', hint: 'Drag from one corner to the opposite corner, then release', cursor: 'crosshair' },
     { id: 'hall', key: '2', label: 'HALLWAY', verb: 'click to run · drag to size', hint: 'click to run a corridor at the last length you drew, or drag along an axis for any length', cursor: 'crosshair' },
     // Preserve the saved tool IDs and shortcut map.
     { id: 'paint', key: '3', label: 'SURFACE', verb: 'click a room to lay this deck', hint: 'click a room to lay the selected deck · drag to paint single tiles in the colour', cursor: 'cell' },
@@ -35,8 +35,6 @@ const Build = (() => {
      phosphor colour: one typeface, in the station's own art language, crisp at any DPR. */
   const ICON_PX = [
     ['select', '#...........,##..........,###.........,####........,#####.......,######......,#######.....,########....,#####.......,##.###......,#...###.....,.....###....'],
-    ['room',   '############,#..........#,#..........#,#..........#,#..........#,#..........#,#..........#,#..........#,#..........#,#..........#,#..........#,#####..#####'],
-    ['hall',   '............,............,............,############,............,..##..##..##,............,............,############,............,............,............'],
     ['paint',  '############,#.#..#..#..#,#..#..#..#.#,#.#..#..#..#,#..#..#..#.#,#.#..#..#..#,#..#..#..#.#,#.#..#..#..#,#..#..#..#.#,#.#..#..#..#,#..#..#..#.#,############'],
     // a BIN, not an X — an X reads "cancel/close"; a bin reads "delete", in every UI there is
     ['reclaim','....####....,############,............,.##########.,.#.##..##.#.,.#.##..##.#.,.#.##..##.#.,.#.##..##.#.,.#.##..##.#.,.#........#.,..########..,............'],
@@ -161,6 +159,7 @@ const Build = (() => {
   const MINZ = 0.4, MAXZ = 6;
 
   // interaction state
+  let stampRoom = false;   // fixed-size placement is opt-in, never the default Rooms gesture
   let tool = 'select', kind = 'hab', style = 'cobalt', mat = 'plate', hallWidth = 2, propType = 'war_intelcab', propCat = 'all', propTier = 'functional';
   let selectedPropId=null, positionOpen=false, groupIds=[];   // groupIds: a selection of two or more (MANY AT ONCE)
   let selBelts=null;   // THE HAND part 2: the belts a box (or a whole line) took with the selection — { key, links:[id], tiles:[{x,y}] } (see beltSel)
@@ -303,6 +302,7 @@ const Build = (() => {
     propShelfScroll.clear();
     buildGroup = pendingGroup || readLastGroup() || 'props'; pendingGroup = null; propSection = 'decoration'; propAbility = ''; propCat = 'all'; propType = PropSprites.STARTER[0];
     equipmentAgentId = ''; equipmentAccessKey = ''; equipmentAccessView = null; equipmentAccessTicket++;
+    stampRoom = false;
     tool = 'select';   // SELECT is the default mode — a fresh BUILD MODE session never opens with a placement tool armed
     escExitArmedAt = 0;   // a fresh session never inherits a half-pressed exit
     ridePending = false; rideAgentId = null; ridePrevReach = null;   // the auto first-ride re-arms (and re-baselines its reach snapshot) from THIS session's compile, never a stale one
@@ -472,14 +472,13 @@ const Build = (() => {
       btn.type = 'button';
       btn.setAttribute('aria-pressed', t.id === tool ? 'true' : 'false');
       btn.dataset.tool = t.id;
-      const ico = document.createElement('canvas');
-      ico.className = 'refit-toolicon';
-      // 8× supersample: every icon pixel lands on an exact 8px block in the backing store, so the
-      // browser's downscale to the 16px display box is a clean box filter. Painting at ~1.3 device
-      // px per icon pixel instead (with image-rendering:pixelated) doubles some rows and not others
-      // — the bitmap comes out visibly lopsided, which is exactly what these icons are replacing.
-      ico.width = ico.height = ICON_N * 8;
-      btn.appendChild(ico);
+      if (t.id === 'room' || t.id === 'hall') btn.appendChild(BuildLibrary.icon(t.id));
+      else {
+        const ico = document.createElement('canvas');
+        ico.className = 'refit-toolicon';
+        ico.width = ico.height = ICON_N * 8;   // supersample the bitmap at 8px per icon pixel
+        btn.appendChild(ico);
+      }
       const nm = document.createElement('span'); nm.className = 'refit-toolname'; nm.textContent = t.label;
       btn.appendChild(nm);
       /* the Conveyors tab's HOTBAR owns 1–8 while that tab is up (repair 2026-10-11): a tool shown only there (BELT) never wears a
@@ -489,7 +488,7 @@ const Build = (() => {
       btn.title = t.hint + (shadowed ? '' : '  (' + t.key + ')');
       // clicking the ARMED tool's own button again DESELECTS it (back to select) — a tool must
       // always have an obvious off switch, not just eight other on switches.
-      btn.onclick = () => selectTool(t.id === 'line' || t.id === tool ? 'select' : t.id);
+      btn.onclick = () => selectTool(t.id === 'line' || (t.id === tool && !stampRoom) ? 'select' : t.id);
       return btn;
     };
     const byId = id => TOOLS.find(x => x.id === id);
@@ -498,7 +497,11 @@ const Build = (() => {
     for (const [id,name,ids] of BUILD_GROUPS) {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'bb';
       b.dataset.buildGroup = id; b.textContent = name;
-      b.onclick = () => { if (buildGroup === id) return; buildGroup = id; writeLastGroup(id); selectTool('select'); };
+      b.onclick = () => {
+        if (buildGroup === id && (id !== 'rooms' || (tool === 'room' && !stampRoom))) return;
+        buildGroup = id; writeLastGroup(id);
+        selectTool(id === 'rooms' ? 'room' : 'select');
+      };
       tabs.appendChild(b);
     }
     BuildLibrary.decorate(root);
@@ -1274,47 +1277,14 @@ const Build = (() => {
       const keys = document.createElement('details'); keys.className = 'refit-shortcuts';
       keys.innerHTML = '<summary>Controls &amp; shortcuts</summary>';
       keys.append(note.querySelector('.refit-keyrows')); note.insertBefore(keys, finder);
-    } else if (tool === 'room' || (tool === 'select' && buildGroup === 'rooms')) {
-      /* ROOM TYPE was the last palette in BUILD MODE still made of bare text chips, next to a prop
-         gallery of live animated previews and a material grid painted by the real bake. A room
-         kind IS a deck (a hue × a material), so it can preview itself the same honest way every
-         other surface here does — through StationBake, so the chip can never promise a floor the
-         station won't deliver. Now you pick FOUNDRY because you can see the rust tread. */
-      paletteLabel = 'TYPE';
-      const grid = document.createElement('div'); grid.className = 'refit-matgrid refit-kindgrid';
-      grid.setAttribute('aria-label', 'Room types');
-      station.KIND_ORDER.forEach(k => {
-        const def = station.ROOM_KINDS[k]; if (!def) return;
-        const active = tool === 'room' && k === kind;   // nothing armed = nothing lit: the grid is a choice, not a state
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'refit-mattile refit-kindtile' + (active ? ' active' : '');
-        b.dataset.kind = k;
-        b.setAttribute('aria-pressed', active ? 'true' : 'false');
-        const hue = (station.FLOOR_STYLES[def.floor] || station.FLOOR_STYLES.hull).base;
-        b.appendChild(matSwatchCanvas(def.mat || 'plate', hue, 5, 3));
-        const nm = document.createElement('span'); nm.className = 'refit-matname'; nm.textContent = def.label;
-        b.appendChild(nm);
-        const hueDef = station.FLOOR_STYLES[def.floor];
-        b.title = def.label + ' — ' + ((station.FLOOR_MATERIALS[def.mat] || {}).label || def.mat || 'plate')
-          + ' deck in ' + ((hueDef && hueDef.label) || def.floor) + ' (SURFACE re-lays it any time)';
-        b.onclick = () => { kind = k; if (tool !== 'room') selectTool('room', { silent: true }); else { renderPalette(); setHint(); } sfx('click'); };
-        grid.appendChild(b);
-      });
-      if (typeof RoomPresets !== 'undefined' && RoomPresets.mountInPalette) RoomPresets.mountInPalette(pal, { station, sfx, flashTip, fitCamera });
-      const note = document.createElement('div'); note.className = 'refit-linenote';
-      note.textContent = 'To draw a custom room, pick a style and drag on empty space.';
-      pal.append(note, grid);
-    } else if (tool === 'hall') {
-      paletteLabel = 'WIDTH';
-      [1, 2, 3].forEach(w => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'bb sm refit-kind' + (w === hallWidth ? ' active' : '');
-        b.setAttribute('aria-pressed', w === hallWidth ? 'true' : 'false');
-        b.textContent = w + (w === 1 ? ' tile' : ' tiles');
-        b.onclick = () => { hallWidth = w; renderPalette(); sfx('click'); };
-        pal.appendChild(b);
+    } else if (buildGroup === 'rooms' && (tool === 'room' || tool === 'hall' || tool === 'select')) {
+      paletteLabel = tool === 'hall' ? 'WIDTH' : 'ROOMS';
+      RoomPresets.mountDrawing(pal, {
+        station, sfx, flashTip, fitCamera, tool, kind, stampRoom, stampW, stampH, hallWidth,
+        chooseWidth(w) { hallWidth = w; renderPalette(); sfx('click'); },
+        chooseKind(k) { kind = k; selectTool('room'); },
+        stamp() { selectTool('room', { stamp: true }); },
+        added() { deselectTool({ silent: true }); }
       });
     } else if ((tool === 'prop' && buildGroup !== 'workflow') || ((tool === 'select' || tool === 'dupe') && buildGroup === 'props')) {
       paletteLabel = 'CATALOG';
@@ -1573,10 +1543,6 @@ const Build = (() => {
       }
     }
     if (pal.querySelector('.refit-linegrid')) pal.scrollTop = propShelfScroll.get('workflow-layouts') || 0;
-    /* NAME THE ARMED TOOL IN THE OPTIONS HEADER. The two zones of this dock — the tool you picked
-       and the options for it — were only related by adjacency: "ROOM TYPE" over a grid of decks
-       does not say WHICH tool it belongs to, and the connection is the whole reason the options
-       changed. The header now reads `ROOM ▸ TYPE`, the armed tool in phosphor. */
     if (label) {
       const t = TOOLS.find(x => x.id === tool);
       label.innerHTML = t
@@ -2612,6 +2578,8 @@ const Build = (() => {
   function selectTool(id, o) {
     if (id === 'move') id = 'select';   // the MOVE tool is retired (10-11): SELECT moves — a stale caller lands where moving lives now
     const wasSelect = tool === 'select';
+    const enteringRoom = id === 'room' && tool !== 'room';
+    stampRoom = !!(id === 'room' && o && o.stamp);
     // arming any tool (or a bare deselect) puts down what was in hand — BEFORE the card repaints: an unanswered PICK WHAT GOES HERE
     // stayed docked with dead tiles after a tab switch, 0/9, BELT or Ctrl+V (wave 2, build-08)
     hand = null; touchArm = null; dropPick = null;
@@ -2630,6 +2598,7 @@ const Build = (() => {
     if ((id !== 'select' || !wasSelect) && !(o && o.keepKit)) toggleKit(false);   // (keepKit: the Workflow panel's JOIN A LINE arms BELT beside it)
     renderPalette(); repaintIcons(); setHint(); setCursor();
     if (buildGroup === 'props' && window.matchMedia('(max-width: 700px)').matches) fitCamera();
+    else if (enteringRoom) fitCamera(true);   // reveal space only if the user is still at the initial fit
     renderFinCard();
     if (id === 'line') frameBlueprint();   // a footprint you cannot see whole cannot be aimed
     if (!(o && o.silent)) sfx('click');
@@ -2682,7 +2651,8 @@ const Build = (() => {
     if (tool === 'select' && touchArm === 'remove') verb = 'REMOVE · tap a conveyor piece or a belt to remove it · tap REMOVE again to stop';
     if (tool === 'select' && touchArm === 'pipette') verb = 'PICK UP · tap a piece to hold one like it · tap PICK UP again to stop';
     if (tool === 'select' && buildGroup === 'edit') verb = 'Select an object · Drag a selected object to move it';
-    if (tool === 'select' && buildGroup === 'rooms') verb = 'Pick a room type, then drag on the grid · click a room to move, resize or furnish it';
+    if (tool === 'select' && buildGroup === 'rooms') verb = 'Select a room to move, resize or furnish it';
+    if (tool === 'room' && stampRoom) verb = 'Place a ' + stampW + ' × ' + stampH + ' room on the grid';
     if (tool === 'select' && buildGroup === 'surfaces') verb = 'Pick a finish, then click a room to lay it · DECK, WALLS or SHELL';
     if (tool === 'paint') verb = paintTarget === 'hull' ? 'click a room to re-clad its outside'
       : paintTarget === 'walls' ? 'click a room to clad its walls'
@@ -2710,7 +2680,7 @@ const Build = (() => {
     if (help) {
       help.hidden = tool === 'select';
       const guidance = {
-        room: 'Choose a room type. Drag in empty space to set its size.',
+        room: stampRoom ? verb : 'Drag to build · Select a room to edit',
         hall: 'Choose a width, then drag between rooms to connect them.',
         dupe: 'Click the room or prop you want to copy, then click a clear space to place the copy.',
         reclaim: 'Click a room, prop or belt to remove it. Undo brings it back.',
@@ -3311,7 +3281,7 @@ const Build = (() => {
           <div class="refit-step" data-art="room">
             <span class="refit-step-n">1</span>
             <b>MAKE A ROOM</b>
-            <span>Pick <b>ROOM</b>, then drag on the grid.</span>
+            <span>Open <b>Rooms</b>, then drag on the empty grid.</span>
           </div>
           <div class="refit-step" data-art="bay">
             <span class="refit-step-n">2</span>
@@ -5160,15 +5130,20 @@ const Build = (() => {
     }
     return out;
   }
-  function fitCamera() {
+  let lastFit = null;
+  function fitCamera(onlyInitial = false) {
+    // Expanding the drawing margin must never reset a deliberate pan or zoom.
+    if (onlyInitial && (!lastFit || zoom !== lastFit.zoom || panX !== lastFit.panX || panY !== lastFit.panY)) return;
     const b = station.bounds(), t = T();
     const wx1 = b.minTx * t, wy1 = b.minTy * t, wx2 = (b.maxTx + 1) * t, wy2 = (b.maxTy + 1) * t;
-    const ww = (wx2 - wx1) + 8 * t, wh = (wy2 - wy1) + 8 * t;
+    const ww = wx2 - wx1, wh = wy2 - wy1;
     const ins = viewInsets();
     const vw = Math.max(1, cv.width - ins.l - ins.r), vh = Math.max(1, cv.height - ins.t - ins.b);
-    zoom = clamp(Math.min(vw / ww, vh / wh), MINZ, MAXZ);
+    const margin = (tool === 'room' ? 16 : 8) * t;
+    zoom = clamp(Math.min(vw / (ww + margin), vh / (wh + margin)), MINZ, MAXZ);
     panX = ins.l + vw / 2 - (wx1 + wx2) / 2 * zoom;
     panY = ins.t + vh / 2 - (wy1 + wy2) / 2 * zoom;
+    lastFit = { zoom, panX, panY };
   }
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
   function toCanvas(ev) {
@@ -5489,6 +5464,12 @@ const Build = (() => {
       const exist = station.propAt(d.cur.tx, d.cur.ty);
       const ep = exist && station.propById(exist);
       if (ep) { onInspect(ep, ev); return; }
+      if (tool === 'room' && !stampRoom) {
+        const id = station.roomAt(d.cur.tx, d.cur.ty);
+        if (id) { deselectTool({ silent: true }); openRoomCard(id, ev); }
+        else flashTip(ev, 'Drag across the grid to draw a room');
+        return;
+      }
     }
     /* a click stamps the remembered size (what the hover ghost was showing); a drag draws its own.
        Both go through the SAME snapFit the ghost drew — commit what was on screen, never the raw
@@ -7329,16 +7310,8 @@ const Build = (() => {
   /* ---------- geometry helpers (world tiles) ---------- */
   function norm(a, b) { return { x1: Math.min(a.tx, b.tx), y1: Math.min(a.ty, b.ty), x2: Math.max(a.tx, b.tx), y2: Math.max(a.ty, b.ty) }; }
 
-  /* ---------- CLICK ALSO PLACES (2026-08-07) ----------
-     ROOM and HALLWAY were drag-ONLY, and a plain click was worse than nothing: it committed a 1×1
-     footprint, which the model correctly rejects ("room min 3×3", "hallway too short"). So the most
-     natural thing to try with a tool armed — point at the floor and click — was guaranteed to fail
-     and to teach a size rule by refusing you. Now a click stamps the LAST SIZE YOU DREW (seeded at
-     a sensible default), the same size the hover ghost has been previewing under the cursor the
-     whole time, so what a click does is visible BEFORE you commit to it. Dragging still does
-     exactly what it always did, and every drag re-teaches the click its size.
-     The cursor tile is the footprint's TOP-LEFT — identical to where a drag starts from — so the
-     ghost never jumps when you switch from clicking to dragging. */
+  // Place by size repeats the last snapped dimensions. Hallways still stamp on click.
+  // Both previews use the cursor tile as the top-left corner.
   const DEFAULT_ROOM = { w: 7, h: 5 };   // one screen-legible room; over MIN_ROOM (3) with room to spare
   let stampW = DEFAULT_ROOM.w, stampH = DEFAULT_ROOM.h;   // last ROOM size drawn
   let hallLen = 8, hallVert = false;                      // last HALLWAY run drawn (long axis + orientation)
@@ -7565,7 +7538,7 @@ const Build = (() => {
       // ROOM / HALLWAY armed: the footprint a CLICK would stamp, previewed under the cursor and
       // validated live — so "what happens if I press here" is answered before you press. A drag
       // from the same tile takes over the moment you move (drag.mode 'draw' below).
-      if ((tool === 'room' || tool === 'hall') && hoverTile && !station.propAt(hoverTile.tx, hoverTile.ty)) {
+      if (((tool === 'room' && stampRoom) || tool === 'hall') && hoverTile && !station.propAt(hoverTile.tx, hoverTile.ty)) {
         const rect = snapFit(stampRectFor(hoverTile.tx, hoverTile.ty), {});
         const v = tool === 'hall' ? station.canPlaceHallway([rect]) : station.canPlaceRoom([rect], kind);
         return { rects: [rect], v, kind: tool, stamp: true };
@@ -7573,6 +7546,7 @@ const Build = (() => {
       return null;
     }
     if (drag.mode === 'draw') {
+      if (!drag.moved && tool === 'room' && !stampRoom) return null;
       const rect = snapFit((tool === 'hall') ? laneRect(drag.start, drag.cur) : norm(drag.start, drag.cur), { resize: true });
       const v = (tool === 'hall') ? station.canPlaceHallway([rect]) : station.canPlaceRoom([rect], kind);
       return { rects: [rect], v, kind: tool };
@@ -9325,6 +9299,8 @@ const Build = (() => {
     if (g.kind === 'resize') return (g.v && g.v.msg) || 'Choose a clear space';   // a room's own refusal names its own reason
     if (g.v && g.v.short) return g.v.short;   // a refusal with a floor caption of its own (a belt out of an OUTBOX / into an INBOX)
     const code = g.v && g.v.error;
+    if (g.kind === 'room' && code === 'TOO_SMALL') return 'Drag to at least ' + station.MIN_ROOM + ' × ' + station.MIN_ROOM;
+    if (g.kind === 'room' && code === 'OVERLAP') return 'Draw outside the existing room';
     if (code === 'OFF_DECK') return 'Place this on a room floor';
     if (code === 'NEEDS_WALL') return 'Place this against the back wall';
     if (code === 'NEEDS_SURFACE') return 'Place this on a table or counter';
@@ -9503,7 +9479,7 @@ const Build = (() => {
     if (!g.belt && !g.move && g.kind !== 'line' && w * h > 1) lines[0] = dims + '   ' + (w * h) + ' TILES';
     // (a line that fits laid out: the drawn shape will not go here, but the click lays the same line out round what stands here)
     if (!ok) lines.push(g.kind === 'line' && g.laid ? 'THE DRAWN SHAPE DOES NOT FIT HERE — IT WILL BE LAID OUT TO FIT' : ((footprint && footprint.msg) || placementReason(g)).toUpperCase());
-    // the hover preview teaches BOTH gestures: this size on a click, any size on a drag
+    else if (g.kind === 'room' && !g.stamp) lines.push('RELEASE TO BUILD');
     else if (g.stamp && root.classList.contains('library-drag')) lines.push('RELEASE TO PLACE');
     else if (g.stamp) lines.push(g.insert ? (propType === 'bay' ? 'INSERT A STEP — THE LINE MAKES ROOM' : 'CLICK TO PUT IT ON THIS BELT') : g.kind === 'prop' ? (rowable(propType) ? 'CLICK TO PLACE · DRAG FOR A ROW' : 'CLICK TO PLACE') : 'CLICK TO PLACE · DRAG TO SIZE');
     /* SPACING (2026-09-27 audit B4): a dock hooks every belt in the 1-tile ring around it, so two docks with one empty tile
