@@ -122,7 +122,7 @@ function makeAgyCrew(deps) {
     const card = typeof r.humanCard === 'function'
       ? fields => r.humanCard(Object.assign({}, fields, { fresh: true }), { timeoutDecision: 'timeout', abortDecision: 'cancelled' }) : null;
     return fields => {
-      if (crewAsk(r, fields)) return 'once';
+      if (fields && fields.input && fields.input.ServerName === 'starnet-crew') return crewAsk(r, fields) ? 'once' : 'deny';
       if (!r.owner) return card ? card(fields) : 'deny';
       const call = { name: fields.tool, args: { request: 'Antigravity wants to: ' + fields.title, files: fields.locations, input: fields.input } };
       return Promise.resolve(r.consent(call, { scope: fields.scope, capability: 'antigravity', freshConsent: true }))

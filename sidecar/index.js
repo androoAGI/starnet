@@ -18803,14 +18803,8 @@ function handleStateSnapshot(req, res) {
       }
     }
   } catch (_) {}
-  try {
-    for (const [runId, pending] of pendingSummonByRun) {
-      for (const requestId of pending.keys()) out.summons.push({ runId: runId, requestId: requestId });
-    }
-  } catch (_) {}
-  try {
-    for (const [agentId, depth] of queueDepth) { if (depth > 0) out.queues.push({ agentId: agentId, depth: depth }); }
-  } catch (_) {}
+  try { for (const [runId, pending] of pendingSummonByRun) for (const requestId of pending.keys()) out.summons.push({ runId, requestId }); } catch (_) {}
+  try { for (const [agentId, depth] of queueDepth) if (depth > 0) out.queues.push({ agentId, depth }); } catch (_) {}
   res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(out));
 }

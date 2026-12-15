@@ -20,6 +20,7 @@ async function readStream(res) {
 
 (async () => {
   const env = { STARNET_DEFAULT_MODEL: '', SKYNET_DEFAULT_MODEL: '', STARNET_CRON_ENABLED: '0', SKYNET_CRON_ENABLED: '0',
+    STARNET_CONSENT_TIMEOUT_MS: '1500', SKYNET_CONSENT_TIMEOUT_MS: '1500',
     SKYNET_AUX_BUDGET: '0', SKYNET_SKILL_REVIEW: '0', SKYNET_SKILL_CURATOR: '0', SKYNET_QUEST_REFRESH: '0' };
   for (const profile of Reg.listProviderProfiles({ public: false })) for (const name of [...(profile.keyEnv || []), ...(profile.baseUrlEnv || [])]) {
     env[name] = ''; env['STARNET_' + name] = ''; env['SKYNET_' + name] = '';

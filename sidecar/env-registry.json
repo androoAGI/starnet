@@ -2318,6 +2318,19 @@
       "category": "platform",
       "type": "csv",
       "description": "Lowercase comma-separated hostnames bypassed by outbound channel proxy-fetch."
+    },
+    {
+      "name": "STARNET_CREW_URL",
+      "category": "server",
+      "type": "url",
+      "description": "Loopback station endpoint passed to the Antigravity crew-link stdio MCP bridge."
+    },
+    {
+      "name": "STARNET_CREW_TOKEN",
+      "category": "auth",
+      "type": "string",
+      "description": "Per-run auth token passed to the Antigravity crew-link stdio MCP bridge.",
+      "secret": true
     }
   ]
 }
