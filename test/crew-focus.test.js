@@ -134,10 +134,14 @@ const rail=vm.runInNewContext(railFns+'\n({fold,holdRow,reserveEnd})',{
   for(const pointerType of ['mouse','touch']) events.pointerdown({target:button,button:0,pointerType});
   ok(!order.justDragged(),'menu presses leave the row at rest');
 }
-// The compact room filter is icon-only. Both Bench entry points need a distinct silhouette.
+// Session Overview stays distinguishable from the compact room filter.
 const icons=require('../frontend/app/railicons.js');
-ok(icons.svg('bench') && icons.svg('bench')!==icons.svg('grid'),'Bench is visually distinct from the room filter');
-ok(railSource.includes("bench.innerHTML=RailIcons.svg('bench')") && railSource.includes("['bench','bench']"),'drawer and menu use the same workbench');
+ok(icons.svg('sessions') && icons.svg('sessions')!==icons.svg('grid'),'session previews and rooms use different symbols');
+ok(railSource.includes("bench.innerHTML=RailIcons.svg('sessions');") && railSource.includes("['bench','sessions']"),'icon-only drawer key matches the agent menu');
+const overviewSource=readFrontendFile('app/crewbench.js');
+ok(railSource.includes("button('bench','Session Overview')") && railSource.includes("'Session Overview for '+name(id)") &&
+  overviewSource.includes("registerWindow(key,'SESSION OVERVIEW',build"),'one name in the menu, accessible shortcut and window');
+ok(overviewSource.includes('data-cb="focus"') && !overviewSource.includes("action('focus',"),'each preview has one open-chat action');
 // An open drawer can belong to someone other than the selected agent.
 {
   const opened=[], tools={contains:b=>b.menu};
@@ -148,7 +152,7 @@ ok(railSource.includes("bench.innerHTML=RailIcons.svg('bench')") && railSource.i
     const target={menu,dataset:{cf:'bench'},closest:s=>s==='.cf-drawer'&&!menu?{dataset:{owner:'nova'}}:null};
     click({target:{closest:()=>target}});
   }
-  eq(opened,['nova','kai'],'Bench follows its drawer or menu owner, never an unrelated active chat');
+  eq(opened,['nova','kai'],'Session Overview follows its drawer or menu owner, never an unrelated active chat');
 }
 // A stale expanded filter cannot conceal the search row on a single-room station.
 const choices={hidden:false},caption={},trigger={

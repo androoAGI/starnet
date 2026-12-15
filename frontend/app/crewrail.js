@@ -120,8 +120,8 @@ const CrewRail = (() => {
     tools.className='ws-menu';
     tools.setAttribute('role','menu');
     tools.addEventListener('click',click);
-    tools.innerHTML=button('profile','Agent dossier')+button('bench','Open Bench')+button('pin','Keep open');
-    for(const [key,icon] of [['bench','bench'],['pin','pin'],['profile','person']]) {
+    tools.innerHTML=button('profile','Agent dossier')+button('bench','Session Overview')+button('pin','Keep open');
+    for(const [key,icon] of [['bench','sessions'],['pin','pin'],['profile','person']]) {
       const item=tools.querySelector('[data-cf='+key+']');
       item.className='ws-menu-item';
       item.setAttribute('role','menuitem');
@@ -378,8 +378,8 @@ const CrewRail = (() => {
     more.type='button';more.dataset.cf='older';more.hidden=true;
     const bench=document.createElement('button');
     bench.type='button';bench.dataset.cf='bench';
-    bench.dataset.tip='See chats side by side';
-    bench.innerHTML=RailIcons.svg('bench')+'Bench';
+    bench.dataset.tip='Session Overview · See chats side by side';
+    bench.innerHTML=RailIcons.svg('sessions');
     root.firstChild.append(more,bench);
     const entry={root,page,more,bench};
     stack.append(root);drawers.set(id,entry);
@@ -451,7 +451,7 @@ const CrewRail = (() => {
     for(const [id,group] of groups) {
       const d=drawer(id);
       d.root.style.order=group.index;
-      const label='Open Bench for '+name(id);
+      const label='Session Overview for '+name(id);
       if(d.bench.getAttribute('aria-label')!==label) d.bench.setAttribute('aria-label',label);
       if(id!==host && !mode) {preview(d,group.mine,needs);fold(d);}
       d.root.inert=false;
