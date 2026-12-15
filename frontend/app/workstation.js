@@ -109,6 +109,18 @@
       ' ' + (source === 'strip' ? 'Save again' : 'Repeat the change') + ' to confirm.';
   }
 
+  // Older unpowered bays are inert until their owner explicitly activates
+  // one. A personal desk always takes precedence over a bay preference.
+  function homeChoice(st,p) {
+    if (!st?.homeWorkstation || !p?.agentId || p.t !== 'bay' || p.deskId) return null;
+    const home = st.homeWorkstation(p.agentId);
+    if (home && home.t !== 'bay') return null;
+    if (home?.id === p.id) return {here:true,note:'Home for chats and individual work.'};
+    const powered = p.onboard || st.bayObjects(p.agentId,p.id).includes('computer');
+    return powered ? {label:'Use as home',note:'Chats and individual work will use this workstation.'} :
+      {label:'Turn on & use as home',note:'This turns on the computer. Enabled schedules may run.'};
+  }
+
   // A run owns its exact station from start to end. Multiple live runs can
   // light separate screens. The single operator stays with the oldest one.
   function operators() {
@@ -146,5 +158,5 @@
     return {begin, end, prune, at, sync, busy: () => live.size > 0};
   }
 
-  return { available, stamp, single, delivered, portNote, operators, schedules, reassignment };
+  return { available, stamp, single, delivered, portNote, operators, schedules, reassignment, homeChoice };
 });

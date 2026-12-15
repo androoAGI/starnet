@@ -9,6 +9,7 @@
    the caller fall back to its own resolution, so real work never stalls. */
 'use strict';
 const Pipeline = require('../../frontend/app/pipeline.js');
+const { homeSeat } = require('../../frontend/app/worldmodel.js');
 const { makeStationStore } = require('../station-store.js');
 const { healPlan } = require('./planlines.js');
 const { fullOffice } = require('../capability/office.js');
@@ -367,7 +368,10 @@ function makeRouter(o) {
        rooms. A deskful agent still gets its desk room on every hop: the floor computes each dock record's
        `objects` through worldmodel.bayObjects(agentId, dockId), which prefers the desk room (remote-bay
        ruling). The first matching record is only the fallback for a plan that predates the dock key. */
-    const bay = planBayOf(p, agentId, dockId);
+    // Personal work can have a chosen workstation. Never change the entry
+    // dock, stage brief or permissions of a job addressed to a specific bay.
+    const home = !dockId && homeSeat(getStation()?.props, agentId);
+    const bay = planBayOf(p, agentId, home?.t === 'bay' ? home.id : dockId);
     if (!bay) return null;
     const authoritative = !savedProjection && stationStore.hasStation() ? stationStore.bayObjects(agentId, bay.propId) : null;
     const objs = Array.isArray(authoritative) ? authoritative : (Array.isArray(bay.objects) ? bay.objects : []);
@@ -397,7 +401,8 @@ function makeRouter(o) {
     const bays = st ? st.props().filter(b => b && b.t === 'bay' && b.agentId === agentId).map(b => String(b.id)) : [];
     if (bays.length) {
       const planDock = p ? dockOf(agentId, dockId) : null;
-      const dock = [dockId, planDock].map(d => (d == null ? '' : String(d))).find(d => d && bays.indexOf(d) >= 0) || bays[0];
+      const home = !dockId && st.homeWorkstation?.(agentId);
+      const dock = [dockId, home?.t === 'bay' ? home.id : null, planDock].map(d => (d == null ? '' : String(d))).find(d => d && bays.indexOf(d) >= 0) || bays[0];
       const saved = st.bayObjects(agentId, dock);
       const objs = Array.isArray(saved) ? saved : [];
       const listed = planBayOf(p, agentId, dock);

@@ -886,7 +886,19 @@ const WorkflowPanel = (() => {
   }
   const LIVE = {};
   LIVE.send = (f, n) => (n.contains(document.activeElement) ? null : sendDynHTML(f));   // the SEND box follows the job; never rebuilt under the cursor
-  function wireLive() { const b = $('#wf-pc'); if (b && !b._wired) { b._wired = true; b.onclick = () => addWorkstation(b); } wireSend(); }
+  function wireLive() {
+    const b = $('#wf-pc');
+    if (b && !b._wired) { b._wired = true; b.onclick = () => addWorkstation(b); }
+    const home = $('#wf-home');
+    if (home) home.onclick = () => {
+      const p = prop(S.sel);
+      if (!p || home.dataset.owner !== p.agentId || home.dataset.prop !== p.id) { paint(true); return; }
+      const r = H.station().setHomeWorkstation(p.agentId,p.id);
+      if (!r.ok) { refuse(r.msg); return; }
+      H.sfx('click'); paint(true);
+    };
+    wireSend();
+  }
   function saveOpenFields() {
     if (!el) return;
     if (el._saveName) el._saveName();
@@ -929,6 +941,14 @@ const WorkflowPanel = (() => {
   function computeHTML(p) {
     if (!p || !p.agentId) return '';
     if (p.deskId && H.station().deskMate?.(p) && H.hasCompute(p.agentId, p.id)) return '';
+    const home = typeof Workstation !== 'undefined' && Workstation.homeChoice?.(H.station(),p);
+    if (home?.here) return '<span class="wf-ok">' + esc(home.note) + '</span>';
+    if (home) {
+      const use = '<span class="wf-help">' + esc(home.note) + '</span><button type="button" class="bb sm" id="wf-home" data-owner="' +
+        esc(p.agentId) + '" data-prop="' + esc(p.id) + '">' + esc(home.label) + '</button>';
+      if (H.hasCompute(p.agentId,p.id)) return use;
+      return use + '<button type="button" class="bb sm" id="wf-pc">Give a separate desk</button>';
+    }
     if (H.hasCompute(p.agentId, p.id)) return '<span class="wf-ok">✓ ' + esc(nameOf(p.agentId)) + ' has a workstation for this step.</span>';
     return '<span class="wf-warnline">' + esc(nameOf(p.agentId)) + ' needs a desk in this room before this step can run.</span>'   // (org D9) one word, desk, for the line and its ⊕ key
       + '<button type="button" class="bb sm refit-primary" id="wf-pc">⊕ GIVE ' + esc(String(nameOf(p.agentId)).toUpperCase()) + ' A DESK</button>';
@@ -1024,7 +1044,7 @@ const WorkflowPanel = (() => {
     }
     $$('.wf-agent[data-aid]').forEach(b => b.onclick = () => {
       if (!confirmAgent(b.dataset.aid)) return;
-      const res = H.station().assignPropAgent(p.id, b.dataset.aid);
+      const res = H.station().assignPropAgent(p.id, b.dataset.aid, {onboard:true});
       if (res && res.ok) { H.sfx('click'); H.flashTip('step → ' + nameOf(b.dataset.aid), true); paint(true); } else H.sfx('bad');
     });
     const find = $('#wf-agent-find');
@@ -1033,13 +1053,13 @@ const WorkflowPanel = (() => {
     if (rec) rec.onclick = () => {
       rec.disabled = true;
       if (!confirmAgent('recruit')) { rec.disabled=false; return; }
-      const a = H.summonForRole(p.role, ri), res = a && H.station().assignPropAgent(p.id, a.id);
+      const a = H.summonForRole(p.role, ri), res = a && H.station().assignPropAgent(p.id, a.id, {onboard:true});
       if (res && res.ok) { H.sfx('chime'); H.flashTip(a.name + ' recruited and assigned to this step', true); paint(true); }
       else { rec.disabled = false; refuse(a ? 'recruited, but the workstation refused the assignment' : 'recruit failed — pick an agent above', rec); }
     };
     const aid = $('#wf-aid'), aerr = $('#wf-aid-err');
     aid.oninput = () => aerr.classList.remove('show');
-    $('#wf-aid-ok').onclick = () => { if (!confirmAgent(aid.value.trim())) return; const res = H.station().assignPropAgent(p.id, aid.value.trim()); if (res && res.ok) { H.sfx('click'); paint(true); } else { aerr.classList.add('show'); H.sfx('bad'); } };
+    $('#wf-aid-ok').onclick = () => { if (!confirmAgent(aid.value.trim())) return; const res = H.station().assignPropAgent(p.id, aid.value.trim(), {onboard:true}); if (res && res.ok) { H.sfx('click'); paint(true); } else { aerr.classList.add('show'); H.sfx('bad'); } };
     $('#wf-aid-clear').onclick = () => { if (!confirmAgent('')) return; H.station().assignPropAgent(p.id, ''); H.sfx('click'); paint(true); };
     wireLive();
     // the contract: DOES (the standing brief) + HANDS OFF save on blur / Ctrl-Enter / close

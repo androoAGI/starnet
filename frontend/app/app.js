@@ -1376,7 +1376,7 @@ const App = (() => {
     const id = String(agentId || '');
     if (!id || id === 'agent' || !agents.has(id)) return false;
     if (!station || typeof station.propsByAgent !== 'function' || typeof station.capForProp !== 'function') return false;
-    try { return !station.propsByAgent(id).some(p => station.capForProp(p.t) === 'computer'); } catch (_) { return false; }
+    try { if (station.homeWorkstation?.(id)) return false; return !station.propsByAgent(id).some(p => station.capForProp(p.t) === 'computer'); } catch (_) { return false; }
   }
   // OPEN BUILD MODE WITH DESK PLACEMENT TEED UP — the target of the post-summon "PLACE ITS DESK" chip. Opens the
   // builder (the same door the ⚒ BUILD dock opens) and, once its DOM is up, drives it to the PROP tool on the
@@ -4210,7 +4210,7 @@ const App = (() => {
     // "NO COMPUTE beside the visible PC" lie). Idempotent per load; world keeps its synthetic fallback
     // only for the pathological no-space floor.
     if (agent && agent.id && typeof station.ensureWorkstation === 'function') {
-      const seeded = station.ensureWorkstation(agent.id);
+      const seeded = station.propsByAgent?.(agent.id)?.some(p=>p.t==='bay') ? null : station.ensureWorkstation(agent.id);
       // a real floor change, OR a save that just received its station id — either way the doc on disk is
       // now behind the doc in memory, and the id in particular MUST be durable (see hadStationId above).
       if (!hadStationId || (seeded && seeded.ok && !seeded.existing)) persist();

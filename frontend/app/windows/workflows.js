@@ -437,7 +437,7 @@ const WorkflowsWindow = (() => {
     const st = stationOf(); if (!st) return;
     const risk = typeof Workstation !== 'undefined' && st.propById(stepId)?.agentId !== aid && Workstation.reassignment?.([{id:stepId,aid}], 'work');
     if (risk) return notify(risk,'warn');
-    const r = st.assignPropAgent(stepId, aid);
+    const r = st.assignPropAgent(stepId, aid, {onboard:true});
     if (r && r.ok) { sfx('click'); syncSoon(); schedule(); } else { sfx('bad'); notify('that step could not be given to ' + NAME(aid), 'warn'); }
   }
   function assignAll(line, aid) {
@@ -446,7 +446,7 @@ const WorkflowsWindow = (() => {
     const changes=line.steps.filter(s=>s.agentId!==aid).map(s=>({id:s.id,aid}));
     const risk=typeof Workstation !== 'undefined' && Workstation.reassignment?.(changes, 'all');
     if (risk) return notify(risk,'warn');
-    for (const s of line.steps) if (s.agentId !== aid) { const r = st.assignPropAgent(s.id, aid); ok = ok && !!(r && r.ok); }
+    for (const s of line.steps) if (s.agentId !== aid) { const r = st.assignPropAgent(s.id, aid, {onboard:true}); ok = ok && !!(r && r.ok); }
     sfx(ok ? 'click' : 'bad'); syncSoon(); schedule();
   }
   /* a step's agent needs a workstation in reach (the router's compute gate): the agent's own desk first (worldmodel.ensureWorkstation
@@ -552,7 +552,7 @@ const WorkflowsWindow = (() => {
     }
     const ids = r.ids || [], bays = ids.map(id => st.propById(id)).filter(p => p && p.t === 'bay');
     const intake = ids.map(id => st.propById(id)).find(p => p && p.t === 'intake');
-    bays.forEach((p, i) => { const aid = pk.agents[i] || pk.agents[0]; if (aid) st.assignPropAgent(p.id, aid); });
+    bays.forEach((p, i) => { const aid = pk.agents[i] || pk.agents[0]; if (aid) st.assignPropAgent(p.id, aid, {onboard:true}); });
     /* one name per workflow, judged by what the floor SHOWS (worldmodel.lineNameTaken — the key setPropLabel refuses on): a second
        "Research + write" is "Research + write 2", "Line Research" beside "Research" is "Line Research 2", and an unnamed line's
        LINE <letter> is taken too. Then the window says the name the floor STORED, never the one it asked for (final floor lane M18:
