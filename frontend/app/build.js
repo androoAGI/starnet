@@ -501,6 +501,7 @@ const Build = (() => {
       b.onclick = () => { if (buildGroup === id) return; buildGroup = id; writeLastGroup(id); selectTool('select'); };
       tabs.appendChild(b);
     }
+    BuildLibrary.decorate(root);
     tools.setAttribute('role', 'toolbar'); tools.setAttribute('aria-label', 'Build tools');
     for (const [id,name,ids] of BUILD_GROUPS) {
       const group = document.createElement('section'); group.className = 'refit-toolset'; group.dataset.group = id; group.setAttribute('aria-label',name);
@@ -602,7 +603,7 @@ const Build = (() => {
     ? (WorldModel.grantLabelForProp(c && c.id) || '') : '');
   const capOf = c => WorldModel.capForProp(c.id);
   const sectionOf = c => EquipmentHelp.kind(c, capOf(c));
-  const SECTION_NAMES = { decoration: 'FURNITURE', equipment: 'EQUIPMENT', abilities: 'ABILITIES' };
+  const SECTION_NAMES = { decoration: 'FURNITURE', equipment: 'EQUIPMENT', abilities: 'ABILITIES', saved: 'SAVED' };
   const starterProps = () => PropSprites.STARTER.map(id => PropSprites.spec(id)).filter(Boolean);
   const abilityName = cap => EquipmentHelp.ABILITY_NAMES[cap] || String(cap || '').toUpperCase();
   const chooseLibrarySection = section => {
@@ -630,6 +631,7 @@ const Build = (() => {
   const pickable = (list) => list.filter(c => !STATION_PLACED.has(c.id));
   function propsForGrid() {
     if (isSearching()) return pickable(PropSearch.matchProps(catalog(), propQuery, searchOpts()));
+    if (propSection === 'saved') return BuildLibrary.savedProps(pickable(catalog()));
     if (propSection === 'abilities') return pickable(propAbility
       ? catalog().filter(c => capOf(c) === propAbility) : starterProps());
     const list = pickable(catalog().filter(c => sectionOf(c) === propSection && (propCat === 'all' || c.cat === propCat)));
@@ -1009,7 +1011,7 @@ const Build = (() => {
     const menu = root.querySelector('.refit-category-menu');
     if (menu) {
       if (on) menu.open = false;
-      menu.hidden = on || propSection === 'abilities';
+      menu.hidden = on || propSection === 'abilities' || propSection === 'saved';
       menu.querySelector('.refit-category-current').textContent = propCat === 'all' ? 'ALL ' + SECTION_NAMES[propSection] : catLabelOf(propCat);
     }
     if (clr) clr.style.display = propQuery ? '' : 'none';
@@ -1036,6 +1038,7 @@ const Build = (() => {
         ? (on ? 'SEARCH · ALL CATEGORIES' : propSection === 'abilities' ? 'ABILITY EQUIPMENT' : propCat === 'all' ? SECTION_NAMES[propSection] : catLabelOf(propCat)) + ' / ' + list.length + ' ITEMS'
         : on ? 'No props match “' + propQuery.trim() + '”. Try a name or ability, such as web, files or desk.' : 'No equipment in this category.';
       if (!on && (list.length || propSection === 'abilities')) note.hidden = true;
+      if (!on && !list.length && propSection === 'saved') note.textContent = 'Star a prop in the library to keep it here.';
       if (on && list.length) note.textContent = list.length + (list.length === 1 ? ' match' : ' matches') + ' across all props';
       host.appendChild(note);
       if (!list.length && on) {
@@ -1047,16 +1050,17 @@ const Build = (() => {
     grid.setAttribute('aria-label', 'Props');
     const coreView = !on && propSection === 'abilities' && !propAbility;
     if (coreView) grid.classList.add('refit-core-grid');
-    list.forEach(c => grid.appendChild(propTile(c, coreView)));
+    const unstar = !on && propSection === 'saved' ? () => { setLibraryPlacement(false); renderPropGrid(); } : null;
+    list.forEach(c => grid.appendChild(coreView ? propTile(c, true) : BuildLibrary.card(propTile(c), c, unstar)));
     host.appendChild(grid);
     if (coreView) {
       const coreCaps = new Set(list.map(capOf));
-      const extras = catalog().filter(c => sectionOf(c) === 'abilities' && !coreCaps.has(capOf(c)));
+      const extras = pickable(catalog()).filter(c => sectionOf(c) === 'abilities' && !coreCaps.has(capOf(c)));
       if (extras.length) {
         const label = document.createElement('div'); label.className = 'refit-ability-intro';
         label.innerHTML = '<b>CONNECTED SERVICES</b><span>Optional equipment for connected accounts and tools.</span>'; host.appendChild(label);
         const extraGrid = document.createElement('div'); extraGrid.className = 'refit-propgrid';
-        extras.forEach(c => extraGrid.appendChild(propTile(c))); host.appendChild(extraGrid);
+        extras.forEach(c => extraGrid.appendChild(BuildLibrary.card(propTile(c), c))); host.appendChild(extraGrid);
       }
     }
     renderPropPreview();
@@ -1249,6 +1253,7 @@ const Build = (() => {
     root.dataset.buildGroup = buildGroup;
     root.dataset.catalog = String((tool === 'prop' && buildGroup !== 'workflow') || ((tool === 'select' || tool === 'dupe') && buildGroup === 'props'));
     root.querySelectorAll('[data-build-group]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.buildGroup === buildGroup)));
+    BuildLibrary.heading(root, buildGroup);
     root.querySelectorAll('.refit-toolset').forEach(g => { g.hidden = g.dataset.group !== buildGroup; });
     pal.innerHTML = '';
     shelfObserver?.disconnect(); shelfObserver = null;
@@ -1320,7 +1325,9 @@ const Build = (() => {
       const sections = document.createElement('nav'); sections.className = 'refit-prop-sections'; sections.setAttribute('aria-label', 'Prop purpose');
       for (const id of Object.keys(SECTION_NAMES)) {
         const b = document.createElement('button'); b.type = 'button'; b.className = 'bb refit-prop-section'; b.dataset.propSection = id;
-        b.textContent = SECTION_NAMES[id]; b.onclick = () => chooseLibrarySection(id); sections.appendChild(b);
+        b.textContent = SECTION_NAMES[id]; b.onclick = () => chooseLibrarySection(id);
+        if (id === 'saved') b.prepend(BuildLibrary.icon('saved'));
+        sections.appendChild(b);
       }
       const details = document.createElement('button'); details.type = 'button'; details.className = 'bb sm refit-details-toggle'; details.textContent = 'DETAILS ▾';
       details.setAttribute('aria-expanded', 'false');
@@ -1598,7 +1605,7 @@ const Build = (() => {
     if (!hide) wfKitAuto = false;   // the library was (re)opened — the Workflow panel no longer owes it a restore
     dock.classList.toggle('is-collapsed', hide);
     const b = root.querySelector('#refit-kit-toggle');
-    b.textContent = hide ? 'OPEN KIT ▾' : 'MINIMIZE ▴'; b.setAttribute('aria-expanded', String(!hide));
+    b.title = hide ? 'Open library' : 'Minimize library'; b.setAttribute('aria-label', b.title); b.setAttribute('aria-expanded', String(!hide));
     bumpUi(); updateSafetyClearance();
   }
 
@@ -1903,7 +1910,7 @@ const Build = (() => {
     b.onmouseenter = () => { hoverThumb = c.id; };
     b.onmouseleave = () => { hoverThumb = null; };
 
-    const DW = 76, DH = 50, SS = Math.max(2, Math.min(3, window.devicePixelRatio || 1));  // supersample so even wide props stay crisp
+    const DW = 104, DH = 68, SS = Math.max(2, Math.min(3, window.devicePixelRatio || 1));  // supersample so even wide props stay crisp
     const cvEl = document.createElement('canvas');
     cvEl.className = 'refit-proptile-cv';
     cvEl.style.width = DW + 'px'; cvEl.style.height = DH + 'px';
@@ -1916,7 +1923,7 @@ const Build = (() => {
 
     const lbl = document.createElement('span'); lbl.className = 'refit-proptile-lbl'; lbl.textContent = core ? 'ABILITY · ' + abilityName(capOf(c)) : c.label;
     b.appendChild(cvEl); b.appendChild(lbl);
-    const size = document.createElement('span'); size.className = 'refit-proptile-size'; size.textContent = core ? c.label : c.w + ' × ' + c.h + (c.w * c.h === 1 ? ' tile' : ' tiles'); b.appendChild(size);
+    const size = document.createElement('span'); size.className = 'refit-proptile-size'; size.textContent = core ? c.label : c.w + '×' + c.h; b.appendChild(size);
     const badge = document.createElement('span'); badge.className = 'refit-proptile-grant';
     const icon = document.createElement('canvas'); icon.width = icon.height = 24; icon.className = 'refit-purpose-icon'; icon.setAttribute('aria-hidden', 'true');
     badge.appendChild(icon); badge.append(document.createTextNode(core ? 'ABILITY' : EquipmentHelp.label(c, capOf(c)))); b.appendChild(badge);

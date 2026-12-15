@@ -114,4 +114,27 @@ for (const state of [{tool:'select',drag:{mode:'propmove'},dragPid:7},{tool:'bel
   assert.equal(finishes, picks, 'place and cancel both return to browsing exactly once');
   assert.deepEqual(drops, [['plant', 150]], 'only the release over the floor drops a prop');
 }
+// Saved is local to this browser. Missing catalog entries are never offered
+// for placement, including when a previously saved custom prop is gone.
+{
+  const code=fs.readFileSync(require.resolve('../frontend/app/build-library.js'),'utf8');
+  const storage=new Map();
+  const localStorage={getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)};
+  const element=()=>({attrs:{},children:[],append(...nodes){this.children.push(...nodes);},
+    setAttribute(k,v){this.attrs[k]=v;}});
+  const document={createElement:element,createElementNS:element};
+  const load=()=>vm.runInNewContext(code+'\nBuildLibrary',{localStorage, document});
+  const plant={id:'plant',label:'Plant'}, couch={id:'couch',label:'Couch'};
+  const library=load();
+  const star=library.card({},plant).children[1];
+  assert.equal(star.attrs['aria-pressed'],'false');
+  star.onclick();
+  assert.equal(star.attrs['aria-pressed'],'true');
+  assert.deepEqual(Array.from(load().savedProps([plant,couch])),[plant]);
+  assert.equal(load().savedProps([couch]).length,0);
+  star.onclick();
+  assert.equal(load().savedProps([plant,couch]).length,0);
+  localStorage.getItem=()=>'{invalid';
+  assert.equal(load().savedProps([plant]).length,0);
+}
 console.log('refit-flow-polish: placement ownership, single Escape cancellation, pointer release, safe search and quiet progress PASS');

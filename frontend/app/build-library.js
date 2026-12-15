@@ -2,6 +2,99 @@
 'use strict';
 
 const BuildLibrary = (() => {
+  // Keep the editor's real tools and shortcuts; give the five destinations a
+  // consistent, legible mark independent of the current font and color theme.
+  const icons = {
+    props: 'M12 2 22 7.5V17L12 22 2 17V7.5L12 2ZM2 7.5 12 13 22 7.5M12 13V22M7 5 17 10.2',
+    rooms: 'M3 3H21V21H3ZM3 12H10M14 12H21M12 3V8M10 12V16M10 20V21',
+    surfaces: 'M12 3 22 8 12 13 2 8 12 3ZM2 12 12 17 22 12M2 16 12 21 22 16',
+    workflow: 'M5 13H19A4 4 0 0 1 19 21H5A4 4 0 0 1 5 13ZM7 13V4H17V13M12 4V7M5 17h.2M12 17h.2M19 17h.2',
+    edit: 'M4 16 16 4 20 8 8 20 3 21 4 16ZM13 7 17 11M4 16 8 20M13 21H21',
+    saved: 'M12 2 15 8.5 22 9.5 17 14.5 18.3 21.5 12 18.2 5.7 21.5 7 14.5 2 9.5 9 8.5 12 2Z',
+    search: 'M17.5 10a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0ZM15.5 15.5 22 22',
+    presets: 'M3 3H21V21H3ZM3 9H21M10 9V21',
+    close: 'M14 5 7 12 14 19M20 5 13 12 20 19',
+    build: 'M2.5 16.5 16.5 2.5 21.5 7.5 7.5 21.5ZM14 5 17 8M10 9 12 11M6 13 9 16'
+  };
+  function icon(name) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('class', 'refit-symbol');
+    svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS(svg.namespaceURI, 'path');
+    path.setAttribute('d', icons[name]);
+    svg.append(path);
+    return svg;
+  }
+  function decorate(root) {
+    const bar = root.querySelector('.refit-library-tabs');
+    for (const b of bar.children) b.prepend(icon(b.dataset.buildGroup));
+    root.querySelector('.refit-title').prepend(icon('build'));
+    const head = root.querySelector('.refit-dock-head');
+    const title = head.querySelector('.refit-dock-head-t');
+    title.textContent = 'LIBRARY';
+    const find = head.querySelector('#refit-find');
+    find.setAttribute('aria-label', 'Search props');
+    find.replaceChildren(icon('search'));
+    const presets = head.querySelector('#refit-stations');
+    presets.replaceChildren(icon('presets'), 'Presets');
+    const fold = head.querySelector('#refit-kit-toggle');
+    const label = document.createElement('span');
+    label.textContent = 'Library';
+    fold.replaceChildren(icon('close'), label);
+    fold.title = 'Minimize library';
+    fold.setAttribute('aria-label', fold.title);
+  }
+  function heading(root, group) {
+    const tab = root.querySelector('.refit-library-tabs [aria-pressed="true"]');
+    root.querySelector('.refit-dock-head-t').textContent = tab?.textContent || group;
+  }
+
+  // Saved items are a local preference. Only live, pickable catalog entries can
+  // be shown. No world data or permission is stored alongside the ids.
+  const savedKey = 'starnet.build.saved-props.v1';
+  function readSaved() {
+    try {
+      const value = JSON.parse(localStorage.getItem(savedKey));
+      return new Set(Array.isArray(value) ? value.filter(id => typeof id === 'string') : []);
+    } catch { return new Set(); }
+  }
+  const saved = readSaved();
+  function savedProps(items) {
+    const byId = new Map(items.map(c => [c.id, c]));
+    return Array.from(saved, id => byId.get(id)).filter(Boolean);
+  }
+  function card(tile, spec, remove) {
+    const item = document.createElement('div');
+    item.className = 'refit-item';
+    const star = document.createElement('button');
+    star.type = 'button';
+    star.className = 'refit-save-prop';
+    star.append(icon('saved'));
+    function paint() {
+      const on = saved.has(spec.id);
+      star.setAttribute('aria-pressed', String(on));
+      star.setAttribute('aria-label', 'Save ' + spec.label);
+      star.title = on ? 'Remove from Saved' : 'Add to Saved';
+    }
+    paint();
+    star.onclick = () => {
+      if (saved.has(spec.id)) saved.delete(spec.id); else saved.add(spec.id);
+      try { localStorage.setItem(savedKey, JSON.stringify([...saved])); } catch { /* session only */ }
+      paint();
+      if (remove && !saved.has(spec.id)) {
+        const grid = item.parentElement;
+        const i = Array.prototype.indexOf.call(grid.children, item);
+        const dock = item.closest('.refit-dock');
+        remove();
+        const next = dock.querySelectorAll('.refit-save-prop');
+        (next[Math.min(i, next.length - 1)] || dock.querySelector('[data-prop-section="saved"]'))?.focus();
+      }
+    };
+    item.append(tile, star);
+    return item;
+  }
+
   function searchRow({ query, count, search, clear }) {
     const row = document.createElement('div');
     row.className = 'refit-propsearch';
@@ -15,6 +108,7 @@ const BuildLibrary = (() => {
     input.setAttribute('aria-label', 'Search props');
     input.setAttribute('aria-keyshortcuts', '/');
     input.placeholder = 'Search ' + count + ' props or abilities';
+    if (window.matchMedia('(max-width: 700px)').matches) input.placeholder = 'Search ' + count + ' props';
     input.oninput = () => search(input.value);
     input.onkeydown = ev => {
       if (ev.isComposing) return;
@@ -41,7 +135,7 @@ const BuildLibrary = (() => {
     reset.textContent = '✕';
     reset.setAttribute('aria-label', 'Clear search');
     reset.onclick = clear;
-    row.append(input, shortcut, reset);
+    row.append(icon('search'), input, shortcut, reset);
     return row;
   }
 
@@ -196,5 +290,5 @@ const BuildLibrary = (() => {
     return panel;
   }
 
-  return { searchRow, wireDrag, watchShelf, finder };
+  return { searchRow, wireDrag, watchShelf, finder, decorate, heading, icon, card, savedProps };
 })();
