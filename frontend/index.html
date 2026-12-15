@@ -21,6 +21,8 @@
 <link rel="preload" href="assets/brand/starnet-wordmark.svg" as="image" type="image/svg+xml" crossorigin>
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/app-features.css">
+<link rel="stylesheet" href="css/app-windows.css">
 <link rel="stylesheet" href="css/comms.css">
 <link rel="stylesheet" href="css/marketplace.css">
 <link rel="stylesheet" href="css/menu-glass.css">
@@ -818,11 +820,16 @@
 <script src="app/glass-boot.js"></script><!-- FIRST store-touching script: migrate starnet.* localStorage keys -> starnet.* before any store reads -->
 <script src="app/litefx.js"></script><!-- LITE EFFECTS: lighter glass + the floor stands aside during a scroll, only on a weak machine or an OS reduced-transparency/motion ask (decides before first paint; GPU probe at idle) -->
 <script src="js/util.js"></script>
+<script src="app/statebus.js"></script><!-- STATE BUS (Wave 0C): deterministic reactive topic store for frontend state; loads right after util.js before stores/UI -->
+<script src="app/laneloader.js"></script><!-- LANE REGISTRY (Wave 0C): order-independent window/panel lane registry with adoptLegacy() bridge; loads before stationui.js/windows -->
 <script src="app/pollgate.js"></script><!-- IDLE COST: the ONE owner of "is anyone looking?" for background polls (visible cadence unchanged, a 30 s floor while away, never a stop); MUST load before its consumers (queryspine, overseer, group-chat, stationui, world, widgets) -->
 <script src="app/asciifx.js"></script><!-- ASCII-motion kit (AsciiFX): decode/dissolve/typewriter primitives; must load before its consumers (chat.js, stationui.js) -->
 <script src="js/audio.js"></script>
 <script src="js/arcade.js"></script>
 <script src="app/backdrop-bake.js"></script>
+<script src="app/aurora-sky.js"></script>
+<script src="app/roomfinish.js"></script>
+<script src="app/hullfittings.js"></script>
 <script src="app/spacebg.js"></script><!-- THE VOID: shared deep-space backdrop (dense starfield + nebulas) — one sky for world.js AND build.js so BUILD MODE never jumps the stars -->
 <script src="app/terrain.js"></script><!-- THE GROUND: world-space ground layer for a LANDED station — pans AND zooms with the world (a backdrop must not), drawn under the station bake -->
 <script src="app/industrialtextures.js"></script>
@@ -830,11 +837,12 @@
 <script src="app/authored-service-content.js"></script>
 <script src="app/authored-prop-motion.js"></script>
 <script src="app/authored-machine-config.js"></script>
-<script src="app/approved-sheet-effects.js"></script><script src="app/projection-prop-effects.js"></script><script src="app/propremaster.js"></script>
+<script src="app/approved-sheet-effects.js"></script><script src="app/projection-prop-effects.js"></script><script src="app/meridian-plate.js"></script>
+<script src="app/propremaster.js"></script>
 <script src="app/displayprop.js"></script>
 <script src="app/deskseats.js"></script><!-- where an agent sits at a turned desk (world.js seats, propsprites redraws the desk over it) -->
 <script src="app/seatviews.js"></script><!-- how an agent sits in each painted seat view (world.js seats, propsprites redraws the seat over it) -->
-<script src="app/authored-surface-mounts.js"></script><script src="app/propsprites.js"></script>
+<script src="app/authored-surface-mounts.js"></script><script src="app/propsprites-work.js"></script><script src="app/propsprites-furniture.js"></script><script src="app/propsprites-decor.js"></script><script src="app/propsprites-rooms.js"></script><script src="app/propsprites.js"></script>
 <script src="app/propsearch.js"></script><!-- pure BUILD MODE palette search matcher (flat lookup across all 120 props, both tiers) -->
 <script src="app/conveyor.js"></script>
 <script src="app/line-verdict.js"></script><!-- shared work-line verdict parser: before Pipeline -->
@@ -919,6 +927,8 @@
 <script src="app/worldlight.js"></script>
 <script src="app/worldrenderer.js"></script>
 <script src="app/arrival.js"></script>
+<script src="app/crew-life.js"></script>
+<script src="app/world-effects.js"></script>
 <script src="app/world.js"></script>
 <script src="app/testapi.js"></script><!-- DEV-only: window.__SKYNET_TEST__ (inert unless __STARNET_DEV__) -->
 <script src="app/classify.js"></script>
@@ -970,6 +980,7 @@
 <script src="app/steadyview.js"></script><!-- STEADY VIEW: a change that shrinks COMMS where the reader can see it waits until it can't move what they're reading; MUST load before chat.js -->
 <script src="app/comms-visual.js"></script>
 <script src="app/toolwords.js"></script><!-- a tool call said as a verb: "Read notes.md", a burst as "Read 2 files, listed 1 folder" (chat.js) -->
+<script src="app/awaywords.js"></script><!-- the away-work card's lead line, goal and honest test line -->
 <script src="app/chat.js"></script>
 <script src="app/voice-stream.js"></script>
 <script src="app/speech-split.js"></script><!-- THE sentence splitter (mirror of sidecar/speech-split.js): voice.js and chat.js cut speech by it -->
@@ -1040,6 +1051,9 @@
 <script src="app/planpreview.js"></script><!-- the builder's approval card draws its plan: where it goes and what goes where -->
 <script src="app/linelayout.js"></script><!-- the line LAYOUT ENGINE: one line's graph in, every machine's tile and every link's belt out (conveyor-links phase C) -->
 <script src="app/lineedit.js"></script><!-- the Workflow panel's line edits (step, branch, review loop, sorter, remove, move, tidy, new line): graph edit → engine → one undo (phase D) -->
+<script src="app/stationbake-deck.js"></script>
+<script src="app/stationbake-wallcraft.js"></script>
+<script src="app/stationbake-hull.js"></script>
 <script src="app/stationbake.js"></script>
 <script src="app/crtlab.js"></script><!-- DEV-only CRT/lighting tuning panel; inert unless ?crtlab is in the URL -->
 <script src="app/projection-audit-panel.js"></script>
@@ -1054,6 +1068,8 @@
 <script src="app/workflowpanel.js"></script><!-- the DOCKED Workflow panel (BUILD MODE): one card for the whole line, beside the live floor -->
 <script src="app/roompresets.js"></script><!-- 1-click room expansion presets inside BUILD MODE -->
 <script src="app/build-library.js"></script>
+<script src="app/hullpalette.js"></script>
+<script src="app/placementadvice.js"></script>
 <script src="app/build.js"></script>
 <script src="app/save.js"></script>
 <script src="app/cloudsavecore.js"></script><!-- pure retry/health brain (unit-tested); MUST load before cloudsave.js -->

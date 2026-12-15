@@ -13,8 +13,9 @@
 const fs = require('fs');
 const path = require('path');
 const A = require('./_assert.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
-const src = fs.readFileSync(path.join(__dirname, '../frontend/app/world.js'), 'utf8');
+const src = readFrontendFile('frontend/app/world.js');
 
 // ---- layer 1: rederive() re-frames EVERY crew body across an origin shift, like the hero ----
 const red = src.slice(src.indexOf('function rederive('), src.indexOf('function rebake('));

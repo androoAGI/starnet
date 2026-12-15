@@ -88,7 +88,7 @@ const ProjectionPropEffects = (() => {
     quarters_minifridge:[lamp(rect(.76,.415,.06,.018),'work',C.cyan)],
     coffee:[{kind:'steam',region:rect(.42,.48,.22,.25),origin:[.54,.70],rise:.18,gate:'ambient',colour:[185,173,154]}],
     treasury_pnl_holo:[{kind:'hologram',region:rect(.32,.33,.37,.13),origin:[.5,.37],rise:1.6,gate:'ambient',colour:C.green}],
-    arc_floorlight:[{kind:'light',region:[[.29,.35],[.71,.35],[.80,.46],[.71,.56],[.29,.56],[.20,.46]],gate:'ambient',colour:C.cyan}],
+    arc_floorlight:[{kind:'light',region:[[.29,.35],[.71,.35],[.80,.46],[.71,.56],[.29,.56],[.20,.46]],gate:'ambient',colour:C.amber}],
     lavalamp:[{kind:'wax',region:[[.32,.25],[.67,.25],[.81,.67],[.65,.735],[.35,.735],[.19,.67]],patch:rect(.32,.30,.34,.36),gate:'ambient',colour:C.cyan}],
     crt_pile:[screen(rect(.245,.176,.40,.17),'ambient'),screen(rect(.17,.575,.52,.23),'ambient')],
     holopet:[{kind:'holo',region:rect(.19,.02,.61,.38),gate:'ambient',colour:C.cyan}],

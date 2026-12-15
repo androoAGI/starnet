@@ -23,6 +23,7 @@ const fs = require('fs');
 const path = require('path');
 const WM = require('../frontend/app/worldmodel.js');
 const P = require('../frontend/app/pipeline.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
 function freshFloor() {
   const s = WM.create();
@@ -128,8 +129,8 @@ const add = (s, t, x, y, w, h) => { const q = s.addProp({ t, x, y, w, h, block: 
 
 /* ---------- D. the REFIT wiring (source locks — build.js is a browser module) ---------- */
 {
-  const build = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'build.js'), 'utf8');
-  const wm = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'worldmodel.js'), 'utf8');
+  const build = readFrontendFile('frontend/app/build.js');
+  const wm = readFrontendFile('frontend/app/worldmodel.js');
   A.ok(/connectBelt, connectionPreview, hookedBelts,/.test(wm), 'the model exports connectionPreview + hookedBelts');
   const gi = build.slice(build.indexOf('function ghostInfo()'), build.indexOf('/* ---------- render loop ---------- */'));
   A.ok((gi.match(/ghostLinks\(/g) || []).length >= 3, 'the prop hover, prop drag-stamp and prop MOVE ghosts all ask connectionPreview');

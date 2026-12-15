@@ -9,6 +9,7 @@
 const A = require('./_assert.js');
 const fs = require('fs');
 const path = require('path');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 const M = require('../frontend/app/worldmodel.js'), P = require('../frontend/app/pipeline.js'), W = require('../frontend/app/workflowline.js');
 const SB = require('../frontend/app/stationbuilder.js'), T = require('../frontend/app/stationtemplates.js'), Sprites = require('../frontend/app/propsprites.js');
 
@@ -83,7 +84,7 @@ function station() {
 
 /* ---- 3. BUILD MODE's WHO SITS HERE chips bind through the same rule (build.js assignDesk, lifted) ---- */
 {
-  const build = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'build.js'), 'utf8');
+  const build = readFrontendFile('frontend/app/build.js');
   const body = A.fnBody(build, 'function assignDesk(');
   A.ok(body.length > 30 && body.length < 1500, 'build.js assignDesk located (length guard)');
   const { st, free, old } = station(), before = snap(st);
@@ -97,7 +98,7 @@ function station() {
 
 /* ---- 3b. PLACE ITS DESK (a desk dropped FOR an agent) lands through the same rule (build.js addOwnedDesk, lifted) ---- */
 {
-  const build = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'build.js'), 'utf8');
+  const build = readFrontendFile('frontend/app/build.js');
   const body = A.fnBody(build, 'function addOwnedDesk(');
   A.ok(body.length > 30 && body.length < 1500, 'build.js addOwnedDesk located (length guard)');
   // Belt insertion now precedes the owned-desk branch. Prove it cannot intercept a workstation,
@@ -132,7 +133,7 @@ function station() {
    after the save, whoever placed the desk: a WHO SITS HERE chip, PLACE ITS DESK, or the overseer's station-control op. */
 (async () => {
   const vm = require('vm');
-  const app = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'app.js'), 'utf8');
+  const app = readFrontendFile('frontend/app/app.js');
   const start = app.indexOf('  let unsubscribeStationSave = null;'), end = app.indexOf('  /* ---------- connect screen', start);
   A.ok(start > 0 && end > start, 'the production autosave watcher is found in app.js');
   const { st, free } = station();

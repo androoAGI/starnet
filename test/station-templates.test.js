@@ -3,7 +3,8 @@ const assert=require('node:assert/strict');
 const M=require('../frontend/app/worldmodel.js');
 const legacySprites=require('../frontend/app/propsprites.js');
 const remasterContext={module:{exports:{}},IndustrialTextures:{enabled:()=>true,ready:{then:fn=>fn()}}};
-require('node:vm').runInNewContext(require('node:fs').readFileSync(require.resolve('../frontend/app/propsprites.js'),'utf8'),remasterContext);
+const { readPropSpritesSource } = require('./helpers/frontend-source.js');
+require('node:vm').runInNewContext(readPropSpritesSource(),remasterContext);
 const T=require('../frontend/app/stationtemplates.js');
 const approved=require('./fixtures/station-default-approved.json');
 assert.equal(T.catalog.length,7); // five work presets (each with a ready line) and two look-only presets

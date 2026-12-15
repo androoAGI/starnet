@@ -18,11 +18,12 @@
    station, its real compiled plan and the real WorkflowLine start reader. */
 'use strict';
 const A = require('./_assert.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const WM = require('../frontend/app/worldmodel.js'), P = require('../frontend/app/pipeline.js'), LE = require('../frontend/app/lineedit.js');
 const WL = require('../frontend/app/workflowline.js');
-const build = fs.readFileSync(path.join(__dirname, '../frontend/app/build.js'), 'utf8');
-const world = fs.readFileSync(path.join(__dirname, '../frontend/app/world.js'), 'utf8');
+const build = readFrontendFile('frontend/app/build.js');
+const world = readFrontendFile('frontend/app/world.js');
 const slice = (src, from, to) => { const a = src.indexOf(from), b = src.indexOf(to, a + 1); A.ok(a >= 0 && b > a, 'source slice ' + from.trim().slice(0, 40)); return src.slice(a, b); };
 
 const s = WM.create(); s.addRoom({ kind: 'hab', rect: { x1: 30, y1: 0, x2: 90, y2: 40 } });

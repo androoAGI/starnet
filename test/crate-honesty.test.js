@@ -23,8 +23,9 @@
 const A = require('./_assert.js');
 const fs = require('fs');
 const path = require('path');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
-const world = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'world.js'), 'utf8');
+const world = readFrontendFile('frontend/app/world.js');
 const strip = s => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/.*/g, ' ');
 
 const ship = world.slice(world.indexOf('function shipProductCrate(p)'), world.indexOf('function enqueueSlag'));

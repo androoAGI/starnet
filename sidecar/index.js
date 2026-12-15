@@ -458,6 +458,7 @@ const { makeWidgetTools } = require('./tools/builtin/widgets.js'); // WIDGET RAI
 const MemoryStore = require('./memory-store.js');                                            // durable notebook:/todo:/declined:/minted:/pending: sibling stores
 const { makeMemoryStore, resetAgentMemory, restoreDeclined } = MemoryStore;
 const { makeWorkshopStore } = require('./workshop-store.js'); // durable per-agent away-workshop grant + backlog + discard denylist
+const { workshopBecause, workshopGoalOf, workshopGoal, WORKSHOP_READY_FIELD } = require('./workshop-words.js'); // the away card's recorded words
 const { makeDeliverableStore } = require('./deliverable-store.js'); // durable kept/discarded/failed Workshop lifecycle index
 const { makeSteerBuffers, steerNoteStatus } = require('./steer-buffer.js'); // h1: live-steer buffers + the run-end close (an honest 409 once a run can no longer apply a note)
 const { makeIdempotencyLedger } = require('./idempotency-ledger.js'); // SOP lane: durable connector-WRITE idempotency (no double-send on retry/resume)
@@ -11419,7 +11420,7 @@ async function runNightshiftActShift(opts) {
   const continueOf = sel.selected.continueOf || null;
   let queued = null;
   try { queued = await workshopStore.queue(agentId, { id: backlogId, title, detail: String(sel.selected.spec || ''), source: 'nightshift', grounds: String(sel.selected.grounds || ''),
-    focusRef: (foc.focus && foc.focus.ref) || '', continuesRunId: (continueOf && continueOf.runId) || undefined, ...quotedFrom }, Date.now()); }
+    focusRef: (foc.focus && foc.focus.ref) || '', goal: workshopGoalOf(foc.focus) || undefined, continuesRunId: (continueOf && continueOf.runId) || undefined, ...quotedFrom }, Date.now()); }
   catch (_) { /* a queue hiccup (e.g. a title the Commander earlier discarded) → stand down honestly */ return { delivered: false, reason: 'queue-refused' }; }
   // a title already lined up (or discarded) is NOT a new item: building anyway produced an orphan run whose
   // markBuilt found no backlog row, so it never reached the desk. Stand down instead of duplicating the work.
@@ -11486,6 +11487,8 @@ async function runNightshiftActShift(opts) {
   recordNightshiftAct(runId, sel.selected.archetype, sel.selected.threadId);   // so a keep/discard verdict feeds the RIGHT archetype into LEARN (+ NS-6: delivers/declines the cited thread)
   // WHY-THIS: the card's provenance line — the grounding-veto-checked GROUNDS quote this job was selected on.
   manifest.because = workshopBecause({ grounds: sel.selected.grounds, detail: sel.selected.spec, title: manifest.title });
+  // THE GOAL IT SERVES: the night's focus (the Commander's goal / quest / project this build was chosen for)
+  { const g = workshopGoalOf(foc.focus); if (g) manifest.goal = g; }
   // FREE = FINISHED (same as runWorkshopShift): a plan is an intermediate step at the top rung, so chain into the
   // build and deliver the thing. A failed chain still delivers the plan — never an empty morning.
   if (planAutoBuildAtFree(manifest)) {
@@ -13779,9 +13782,8 @@ const server = http.createServer((req, res) => {
   // openai-compat's own routes), while `/` inlines the per-launch API token — a rebound page could read the secret
   // the token layer exists to protect, plus /workshop-run/ bytes and the pre-gate fault line. Every legitimate
   // caller (browser, Tauri webview, tests, the desktop shell) addresses 127.0.0.1/localhost, so this costs nothing.
-  // ONE exemption: a line-trigger webhook POST /api/hooks/trg_… may arrive through a tunnel the Commander set up
-  // (cloudflared/ngrok forward the PUBLIC Host). It is fenced by its own per-trigger secret and returns no token.
-  const triggerHook = req.method === 'POST' ? TRIGGER_HOOK_RX.exec(String(req.url || '')) : null;
+  // ONE exemption: a line-trigger webhook (fire or owned-job cancel) may arrive through a tunnel (public Host); its per-trigger secret is the fence.
+  const triggerHook = matchTriggerHook(req.method, req.url);
   if (!triggerHook && !isAllowedHost(req.headers.host)) return refuseAtGate(req, res, 'forbidden host');
   // Once an uncaught exception has made this process's in-memory state unprovable, the server becomes a recovery
   // shell. Static GET/HEAD keeps the already-installed UI reloadable; health + authenticated diagnostics explain
@@ -13791,10 +13793,8 @@ const server = http.createServer((req, res) => {
   // /v1/* (external-harness OpenAI API) + /health are their OWN seam: intercept BEFORE the /api launch-token
   // machinery (they must NOT require the page token, and openai-compat applies its own bearer auth + Host pin).
   if (openaiCompat.handle(req, res)) return;
-  // LINE TRIGGER WEBHOOKS (2026-09-23): an outside caller has no launch token, so POST /api/hooks/trg_<id> is answered
-  // HERE, before the /api gate, and ONLY for that exact shape — its own per-trigger secret is the fence (serveTriggerHook).
-  // Any other method or path on /api/hooks still meets the full host/origin/token gate below.
-  if (triggerHook) return serveTriggerHook(req, res, triggerHook[1]);
+  // LINE TRIGGER WEBHOOKS (2026-09-23): external callers hold the trigger secret, not the launch token; only exact fire/cancel shapes enter serveTriggerHook.
+  if (triggerHook) return serveTriggerHook(req, res, triggerHook.triggerId, triggerHook.jobId);
   const isApi = String(req.url || '').indexOf('/api/') === 0 || req.url === '/api';
   if (isApi) {
     // Desktop serves the frontend from a Tauri app origin, while browser mode is same-origin loopback.
@@ -13916,7 +13916,7 @@ const GENERIC_CHANNEL_RX = {
 // STEP-THROUGH TEST (declared ahead of ROUTES and the E-STOP quiesce, which both read them): the /:id[/verb]
 // route family, and the lazy engine singleton (one per station, built on first use — a restart reloads its file).
 // LINE TRIGGERS (2026-09-23): the webhook ingress + per-trigger CRUD paths (declared before ROUTES reads them)
-const TRIGGER_HOOK_RX = /^\/api\/hooks\/(trg_[a-z0-9]{8,24})(?:\?.*)?$/;
+const { TRIGGER_HOOK_RX, matchTriggerHook, cancelTriggerJob } = require('./routing/trigger-cancel.js');
 const TRIGGER_ID_RX = /^\/api\/routing\/triggers\/(trg_[a-z0-9]{8,24})(\/secret)?(?:\?.*)?$/;
 const LINE_JOB_RX = /^\/api\/line-jobs\/(job-[a-z0-9]{8,24})(\/note|\/decision|\/stop)?(?:\?.*)?$/;   // WORKFLOWS: one job record (GET) / a change made because of it (POST …/note) / a person's word on a held job (POST …/decision) / STOP (DELETE, or POST …/stop)
 const STEPTEST_RX = /^\/api\/routing\/steptest\/([A-Za-z0-9_-]{1,80})(?:\/(continue|rerun|rewind|stop|pause))?(?:\?.*)?$/;
@@ -14465,7 +14465,7 @@ sidecarCtx
     spotifyPkce, SPOTIFY_REDIRECT,
     workshopOf, workshopRaiseAtDesk, workshopStore, armWorkshopShift, disarmWorkshopShift,
     deliverableStore, deliverableRows, lifecycleRow, findWorkshopRoutine, schedulerState,
-    SchedulerState, validateWorkshopManifest, workshopBecause, workshopBuiltAtOf, nightpatch,
+    SchedulerState, validateWorkshopManifest, workshopBecause, workshopGoal, workshopBuiltAtOf, nightpatch,
     nightshiftDecideLearn, pageRunSink, openRunAnswer, attachStreamKeepAlive, runLineWriter,
     wrapEmitDiag, makeEmitter, runWorkshopShift, runImplementBuild,
     loopJson, loopStateSnapshot, parseCronAgentIdOr400, parseCronProviderOr400, loopjobStore,
@@ -16351,17 +16351,18 @@ function triggerHookKey(req) {
   if (i < 0) return '';
   try { return String(new URLSearchParams(u.slice(i + 1)).get('key') || ''); } catch (_) { return ''; }
 }
-/* POST /api/hooks/:id — the WEBHOOK ingress. Its secret is checked before the body and before any reservation.
-   A 202 names a durable LineJob; it is acceptance, not completion. Idempotency-Key is scoped per trigger with
-   the existing 24-hour completed-receipt window. Unfinished reservations never expire or automatically rerun.
-   A restart interrupts queued/running jobs; replay returns their identity, never permission to spend again. */
-async function serveTriggerHook(req, res, id) {
+/* POST /api/hooks/:id (fire) · DELETE /api/hooks/:id/jobs/:jobId · POST /api/hooks/:id/jobs/:jobId/(cancel|stop).
+   Secret is checked before body/reservation/job lookup; 202 names a durable LineJob, cancel only stops owned jobs. */
+async function serveTriggerHook(req, res, id, cancelJobId) {
   const ticket = updatePreparation.beginRequest(req.method, req.url);
   try {
     if (!ticket.ok) return triggerJson(res, 423, { ok: false, error: 'StarNet is frozen for an update — retry shortly' });
     const t = triggerRunner.get(id);
-    if (!t || t.kind !== 'webhook' || !LineTriggers.secretMatches(triggerHookKey(req), t.secretHash)) {
-      return triggerJson(res, 401, { ok: false, error: 'unauthorized' }, { Connection: 'close' });
+    if (!t || t.kind !== 'webhook' || !LineTriggers.secretMatches(triggerHookKey(req), t.secretHash)) return triggerJson(res, 401, { ok: false, error: 'unauthorized' }, { Connection: 'close' });
+    if (cancelJobId) {
+      if (req.method === 'POST') { try { await readBody(req, 1 << 12, res); } catch (_) { return; } }
+      const c = cancelTriggerJob({ triggerId: id, jobId: cancelJobId, getJob: jid => LineJobs.get(lineJobs, jid), storageIssue: () => !!lineJobsStorageIssue, lineRunner, lineResume, isStuck: LineResume.stuck, failNote });
+      return triggerJson(res, c.status, c.body);
     }
     const suppliedKey = req.headers['idempotency-key'];
     if (suppliedKey != null && (typeof suppliedKey !== 'string' || !suppliedKey.trim() || suppliedKey.length > 256 || /[\x00-\x1f\x7f]/.test(suppliedKey))) {
@@ -19639,6 +19640,7 @@ function workshopPrompt(runId, item, ctx) {
     + '  { "v": 1, "runId": "' + runId + '", "agentId": "<your id>", "backlogId": "' + ((item && item.id) || '') + '",\n'
     + '    "title": "<short name>", "kind": "tool|fix|draft|doc|patch|other",\n'
     + Autopilot.planOnlyFieldFor(c.initiative) + '\n'
+    + WORKSHOP_READY_FIELD
     + '    "summary": "<2-3 SHORT plain sentences a busy person absorbs in ten seconds: what it IS and what it does for them. NEVER an inventory — no inline lists of categories, failure modes, or counts, and no sentence over ~25 words; the deliverable itself holds the detail>",\n'
     + '    "files": [{ "path": "<relative to ' + dir + '>", "bytes": <number> }],\n'
     + '    "howToUse": "<ONE short sentence — at most the single run command. The station already gives the Commander an Open link and one-click actions, so NEVER write multi-step setup or git instructions here>",\n'
@@ -19646,19 +19648,6 @@ function workshopPrompt(runId, item, ctx) {
     + '- The manifest MUST list the real files you wrote (paths relative to "' + dir + '/"). This is required — a shift with no manifest is discarded.';
 }
 
-// WHY-THIS (2026-07-17): the one-line grounding the delivery card shows — WHY the agent built this, from
-// REAL recorded data only: the backlog item's stored grounds quote (night-shift GROUNDS), else the
-// Commander's own ask detail. Never model-authored at delivery time and never synthesized here; empty
-// in → empty out (the card simply omits the line). Truthful telemetry: this is provenance, not prose.
-function workshopBecause(item) {
-  const it = item || {};
-  const grounds = String(it.grounds || '').replace(/\s+/g, ' ').trim();
-  const detail = String(it.detail || '').replace(/\s+/g, ' ').trim();
-  const title = String(it.title || '').replace(/\s+/g, ' ').trim().toLowerCase();
-  const pick = grounds || detail;
-  if (!pick || pick.toLowerCase() === title) return '';   // adds nothing over the headline → omit
-  return pick.length > 300 ? pick.slice(0, 300) + '…' : pick;
-}
 
 // validate a run's deliverable.json against the pinned schema v1 AND the real files on disk. Returns the parsed
 // manifest (normalized) on success, or null with a reason logged. Truthful telemetry: workshop.built is emitted
@@ -19720,6 +19709,8 @@ async function validateWorkshopManifest(agentId, runId) {
     summary: String(man.summary || '').slice(0, 4000),
     files: provenFiles,
     howToUse: String(man.howToUse || '').slice(0, 4000),
+    // THE READY LINE (2026-12-09): the agent's ONE plain line the card leads with (older manifests: the summary's first sentence)
+    ready: String(man.ready || '').replace(/\s+/g, ' ').trim().slice(0, 200),
     notVerified: Array.isArray(man.notVerified) ? man.notVerified.map(s => String(s).slice(0, 500)).slice(0, 40) : [],
     // PLAN-ONLY (2026-08-14): the shift declares that this deliverable DESCRIBES work rather than BEING it (a
     // backlog, spec, or plan). It only decides what the card's Implement action MEANS — build-it-for-real vs
@@ -19822,6 +19813,7 @@ async function runWorkshopShift(agentId, opts) {
   manifest.builtAt = wsBuiltAt;
   // WHY-THIS: the card's provenance line, from the REAL backlog ask that queued this build.
   manifest.because = workshopBecause(item);
+  { const g = workshopGoal(item); if (g) manifest.goal = g; }   // a build queued for a focus names the goal it serves
 
   // FREE = FINISHED: the plan is an intermediate step at the top rung — chain into the build and deliver the
   // THING. markBuilt ran first on purpose, so the plan is a disk-proven source the implement path can read (and
@@ -19917,6 +19909,7 @@ function implementPrompt(runId, source, ctx) {
     + '  { "v": 1, "runId": "' + runId + '", "agentId": "<your id>", "backlogId": "' + String(c.backlogId || '') + '",\n'
     + '    "title": "<short name of the THING YOU BUILT, not the plan>", "kind": "tool|fix|draft|doc|patch|other",\n'
     + '    "planOnly": false,\n'
+    + WORKSHOP_READY_FIELD
     + '    "summary": "<2-3 SHORT plain sentences: what you BUILT and what it does for them. Name which part of the plan this covers>",\n'
     + '    "files": [{ "path": "<relative to ' + dir + '>", "bytes": <number> }],\n'
     + '    "howToUse": "<ONE short sentence — at most the single run command>",\n'
@@ -19991,6 +19984,7 @@ async function runImplementBuild(agentId, sourceRunId, opts) {
     queued = await workshopStore.queue(id, { id: backlogId, title: title,
       detail: note || ('Build what "' + String(source.title || 'the plan') + '" describes.'),
       source: 'implement',
+      goal: (() => { try { return workshopGoal(workshopStore.itemForRun(id, String(sourceRunId))) || undefined; } catch (_) { return undefined; } })(),   // the plan's goal carries to its build
       grounds: note ? ('you asked for: ' + note) : ('the Commander pressed Implement on "' + String(source.title || 'a plan') + '"') }, Date.now());
   } catch (_) { queued = null; }
   // queue RESOLVES with a reason rather than throwing — a discarded/denylisted id comes back { item: null }.
@@ -20079,6 +20073,7 @@ async function runImplementBuild(agentId, sourceRunId, opts) {
     if (srcArch) recordNightshiftAct(runId, srcArch, srcThread);
   } catch (_) { /* best-effort: the build stands either way, it just teaches nothing */ }
   manifest.because = workshopBecause({ grounds: note ? ('you asked for: ' + note) : ('the Commander pressed Implement on "' + String(source.title || 'a plan') + '"'), title: manifest.title });
+  { const g = workshopGoal(queued && queued.item); if (g) manifest.goal = g; }
   /* RETIRE THE SOURCE PLAN — but ONLY here, where we know a build actually landed. The card deliberately does not
      decide the plan before starting (a keep-then-build retired it even when the build failed, stranding the
      Commander with the card gone and a "press Implement again" that pointed at nothing). A failed build simply
@@ -21856,7 +21851,7 @@ async function handleRun(req, res) {
         // additive: the run that holds the answer slot + the conversation that handed the work off (a page that never
         // saw this lead's stream, or reloaded since, files the ask under that conversation and answers with this runId)
         if (detached) Object.assign(row, { background: true, runId, streamId: streamId || '' });
-        if (fields && fields.outsideContent === true) row.outsideContent = true;   // additive: the card offers no Always (promptConsent)
+        if (fields && fields.outsideContent === true) row.outsideContent = true; if (fields && fields.outsideContent === true && fields.outsideSource) row.outsideSource = String(fields.outsideSource).slice(0, 180);   // additive: the card offers no Always and names what set it (promptConsent, #214)
         say('permission.prompt', row);
         observer.publish('permission.prompt', row, { runId, agentId, streamId: streamId || '' });   // a watching terminal sees the ask too
         // STARNET REMOTE: index the prompt so a paired phone can answer it too. A phone answer resolves the same
@@ -21909,7 +21904,7 @@ async function handleRun(req, res) {
     // ask.outsideContent: the post-taint one-call confirmation (dispatch, TAINT ENFORCEMENT), where an Always answer approves
     // this call only; the card says so instead of offering Always (customer report 11-08: Gmail asked again for every email)
     const outsideContent = !!(ask && ask.outsideContent === true) && !(tool && tool.freshConsent === true);
-    return askHuman({ tool: call.name, scope: (tool && tool.scope) || 'write', argsSummary: consentSummary(call, { streamId }), argsFull: consentArgsFull(call), fresh: !!(tool && tool.freshConsent === true), outsideContent, exactCommand: isExactCommand(tool) }, { timeoutDecision: 'timeout', abortDecision: 'cancelled' });
+    return askHuman({ tool: call.name, scope: (tool && tool.scope) || 'write', argsSummary: consentSummary(call, { streamId }), argsFull: consentArgsFull(call), fresh: !!(tool && tool.freshConsent === true), outsideContent, outsideSource: outsideContent && ask && ask.outsideSource ? String(ask.outsideSource).slice(0, 180) : '', exactCommand: isExactCommand(tool) }, { timeoutDecision: 'timeout', abortDecision: 'cancelled' });
   }
   // NS-5: the "work in <root>? always/once/no" channel — the SAME permission.prompt mechanism, so the browser's
   // existing consent card answers it (Always = record a standing path grant; Approve once = this access only;
@@ -24758,7 +24753,7 @@ async function runOnceCore(o) {
       if (heldFirst) return toolBudgetStopFor(c) || heldFirst;
       let decision = 'deny', humanAnswered = false;
       // a delegated worker's post-taint / connector confirmation names the worker too (the page answers it on its row)
-      const askEffect = () => effectPrompt(c, liveTool, { outsideContent: true });   // the card says Always cannot carry past this boundary
+      const askEffect = () => effectPrompt(c, liveTool, { outsideContent: true, outsideSource: taintSource ? String(taintSource).slice(0, 180) : '' });   // the card says Always cannot carry past this boundary and names what set it (#214)
       try { decision = await (o.delegatedBy ? askedBy.run({ agentId, runId, streamId: streamId || '', signal }, askEffect) : askEffect()); humanAnswered = true; } catch (_) {}
       postTaint = revokedByTaint.boundary(liveTool, {
         taintedBy: taintSource, surface: effectSurface, hasPrompt: true, decision,
@@ -25008,11 +25003,11 @@ async function runOnceCore(o) {
         if (verdict !== true) { failNote('turn.quotes.' + verdict, new Error('a read was refused: ' + verdict)); r = TurnDirective.quoteRefusal(r, verdict); }
       }
       if (r && typeof r.content === 'string' && RELAY_TOOL_RE.test(realName)) relayRunQuotes(r);   // a worker's answer is its reads
-      // Persist the full model-visible result before the loop advances to another call/turn. Once dispatch is
-      // durable, any exception before this result boundary means the side effect is unknown and must end the run.
+      // Persist the model-visible result (and host-minted webProvenance, if any) before advancing; failure ends the run.
+      const webProv = responseProvenance.ledgerEntry(r);
       if (execution.journalStarted() && !execution.journalFailed()) runJournal.toolResult(runId, {
         callId: c.id, ok: !!(r && r.ok), isError: !!(r && r.isError),
-        content: r && r.content != null ? r.content : '', summary: r && r.summary ? r.summary : ''
+        content: r && r.content != null ? r.content : '', summary: r && r.summary ? r.summary : '', ...(webProv ? { webProvenance: webProv } : {})
       });
       if (execution.journalStarted() && !execution.journalFailed()) execution.markToolSettled(c.id);
       // record the SUCCESSFUL write (only successes protect anything); a ledger write failure never fails the run.

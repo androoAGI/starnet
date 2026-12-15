@@ -12,6 +12,7 @@ const BackdropPreview = (() => {
     pending.clear();
   }
   function paint(canvas, id) {
+    if (typeof AuroraSky !== 'undefined' && AuroraSky.covers(id)) return AuroraSky.preview(canvas, id);
     if (unavailable || typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined') return Promise.resolve(false);
     try {
       if (!worker) {

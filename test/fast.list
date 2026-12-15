@@ -88,6 +88,7 @@ test/configexport.test.js
 test/harness-import.test.js
 test/settings-p1-backend.test.js
 test/concurrency.test.js
+test/concurrency-interactive-slots.test.js
 test/workspace-lease.test.js
 test/workspace-owner.test.js
 test/workspace-safety.test.js
@@ -402,6 +403,7 @@ test/implement-contract.test.js
 test/workshop-visibility.test.js
 test/workshop-resolution.test.js
 test/workshop-session-copy.test.js
+test/away-card-words.test.js
 test/row-menus-glass.test.js
 test/skill-cards-glass.test.js
 test/one-fold.test.js
@@ -447,6 +449,7 @@ test/apiauth.test.js
 test/peerowner.test.js
 test/provider-key-check.test.js
 test/custom-provider-model-id.test.js
+test/custom-key-save-217.test.js
 test/custom-models-keyed.page.test.js
 test/wake-key-check-copy.test.js
 test/engine-credential.test.js
@@ -1120,6 +1123,11 @@ test/steer-rows.test.js
 test/model-ack-honesty.test.js
 test/toolprops.test.js
 test/worldmodel.test.js
+test/room-finish.test.js
+test/aurora-sky.test.js
+test/crew-life.test.js
+test/meridian-plate.test.js
+test/conveyor-art.test.js
 test/path-smoothing.test.js
 test/path-oracle.test.js
 test/run-truth.test.js
@@ -1374,6 +1382,7 @@ test/mail-parse-redos.test.js
 test/mail-body-extraction.test.js
 test/connector-vault.test.js
 test/mcp.catalog.test.js
+test/oauth-core.test.js
 test/mcp.oauth.test.js
 test/mcp.oauth-fetch.test.js
 test/mcp.oauth-body-close.test.js
@@ -1866,6 +1875,7 @@ test/run-context.compaction.test.js
 test/comms-stop-queue-tips.test.js
 test/consent-timer-hint.test.js
 test/consent-outside-content.test.js
+test/outside-content-source-214.test.js
 test/needs-you-one-list.test.js
 test/delegated-needsyou-escape.test.js
 test/needs-you-bell-settle.test.js
@@ -2003,6 +2013,15 @@ test/easy-usage.test.js
 test/crew-order.test.js
 test/frontend-source-helper.test.js
 test/frontend-graph.lint.test.js
+test/statebus.test.js
 test/app-context.test.js
 test/http-router.test.js
 test/persist-async-stores.test.js
+test/web-provenance-ledger-166.test.js
+test/savestore-async.test.js
+test/env-registry.lint.test.js
+test/scripts-cli.test.js
+test/trigger-webhook-cancel-97.test.js
+test/fs-exclusive-create-199.test.js
+test/sse-stream.test.js
+test/test-shared-kits.test.js

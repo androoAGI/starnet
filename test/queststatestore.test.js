@@ -10,6 +10,7 @@
        that throw if touched. Plus source-level locks on the stationui/app wiring (browser-flow files). */
 'use strict';
 const A = require('./_assert.js');
+const { readAppCss } = require('./helpers/frontend-source.js');
 const fs = require('fs');
 const path = require('path');
 
@@ -119,7 +120,7 @@ A.ok(/QuestStateStore\.init\(\)/.test(appSrc), 'app.js initializes the quest mem
 
 const html = fs.readFileSync(path.join(__dirname, '../frontend/index.html'), 'utf8');
 A.ok(/app\/queststate\.js/.test(html) && /app\/queststatestore\.js/.test(html), 'index.html loads the engine and the store');
-const css = fs.readFileSync(path.join(__dirname, '../frontend/css/app.css'), 'utf8');
+const css = readAppCss();
 A.ok(/q-celebrate/.test(css) && /q-dismiss/.test(css), 'app.css styles the flourish and the dismiss affordance');
 
 /* ---------- a MILESTONE quest mirrors its trophy: flash only, no second sting or COMMS line (first-hour walk 2026-09-28) ---------- */

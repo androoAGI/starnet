@@ -2294,7 +2294,7 @@ const Marketplace = (() => {
       // bind the live preview stage to the picked skin
       const stageImg = sc.querySelector('#mkt-skin-stage-img');
       const stageName = sc.querySelector('#mkt-skin-stage-name');
-      if (stageImg && typeof SkinStage !== 'undefined') skinStage = SkinStage.mount(stageImg, stageName, pickedSummonSkin);
+      if (stageImg && typeof SkinStage !== 'undefined') skinStage = SkinStage.mount(stageImg, stageName, pickedSummonSkin, {root:skinWrap});
     }
 
     // SUMMON model picker: fill the catalog async, then track the choice ('' model → inherit the orchestrator's).

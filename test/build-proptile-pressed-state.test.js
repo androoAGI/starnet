@@ -16,8 +16,9 @@ const A = require('./_assert.js');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
-const build = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'build.js'), 'utf8');
+const build = readFrontendFile('frontend/app/build.js');
 
 /* ---------- the block under test: the grid-only refresh inside propTile's onclick ---------- */
 const open = "root.querySelectorAll('.refit-proptile').forEach(tile => {";

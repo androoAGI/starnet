@@ -15,8 +15,9 @@
 const A = require('./_assert.js');
 const fs = require('fs');
 const path = require('path');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
-const appjs = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'app.js'), 'utf8');
+const appjs = readFrontendFile('frontend/app/app.js');
 const m = appjs.match(/function setAgentApproval\([^)]*\) \{[\s\S]*?\n  \}/);
 A.ok(m, 'setAgentApproval found in app.js');
 if (!m) A.report('approval-posture-recorded.test');
@@ -78,7 +79,7 @@ function station(pushOk) {
     A.eq(s.fn('nobody', 'ask'), false, 'an unknown agent is refused');
   }
   // the permission card passes { recorded: true } (the sidecar persisted Full Access before answering)
-  const chat = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'chat.js'), 'utf8');
+  const chat = readFrontendFile('frontend/app/chat.js');
   A.ok(/App\.setApproval\([^\n]+, 'full', \{ recorded: true \}\)/.test(chat), 'the permission card marks its FULL ACCESS as already recorded');
   A.report('approval-posture-recorded.test');
 })();

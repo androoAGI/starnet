@@ -13,6 +13,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const ErrorClass = require('../sidecar/providers/errorClass.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
 const src = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'friendlyerror.js'), 'utf8');
 const NodeF = require('../frontend/app/friendlyerror.js');
@@ -36,7 +37,7 @@ const LOCAL_SILENT_OLD = LOCAL_SILENT.replace("the server's own log (a model too
 const OLLAMA_SILENT = 'provider stream connect timed out after 300000ms with no bytes received — Ollama on this computer had qwen3:8b loaded entirely on the CPU (no part of it is on a GPU) at a 8k window but sent no response to a ~6k-token prompt. A model running on the CPU reads StarNet task prompts slowly; a smaller model, or one that fits the GPU, answers sooner.';
 A.eq(ErrorClass.classifyApiError(new Error(LOCAL_SILENT_OLD), {}).reason, 'context_overflow', 'fixture: the older wording re-read from text alone is a context overflow upstream (why COMMS must recognise the sentence)');
 // what COMMS persists for an error row (chat.js errorHistoryLine): the verdict's userMessage
-const historyLine = new Function(A.fnBody(fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'chat.js'), 'utf8'), 'function errorHistoryLine(') + '\nreturn errorHistoryLine;')();
+const historyLine = new Function(A.fnBody(readFrontendFile('frontend/app/chat.js'), 'function errorHistoryLine(') + '\nreturn errorHistoryLine;')();
 
 for (const [where, F] of [['node', NodeF], ['browser', BrowserF]]) {
   // 1. the code decides — a ChatGPT 429 the classifier called a rate limit is a rate limit (doneMeans), a spent plan stays one

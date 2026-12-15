@@ -12,6 +12,7 @@
    the OpenRouter keychain slot and went out as the OpenRouter key. The Rust table is read from its match arms and must agree
    with the registry both ways and with every page alias; harness_store_provider_key refuses an id it does not know. */
 'use strict';
+const { readTauriSource } = require('./helpers/tauri-source.js');
 const A = require('./_assert.js');
 const fs = require('fs');
 const path = require('path');
@@ -66,7 +67,7 @@ for (const [alias, id] of pageAliases) A.eq(rust.get(alias), id, 'credentials.rs
 A.ok(/pub\(crate\) fn normalize_provider\(provider: &str\) -> &'static str \{\s*known_provider\(provider\)\.unwrap_or\("openrouter"\)\s*\}/.test(rs),
   'credentials.rs: normalize_provider is known_provider with the legacy openrouter fallback (one table)');
 // the store command refuses an id it does not know instead of writing the OpenRouter slot
-const main = fs.readFileSync(path.join(TAURI, 'main.rs'), 'utf8');
+const main = readTauriSource();
 const cmdAt = main.indexOf('fn harness_store_provider_key(');
 const cmd = cmdAt >= 0 ? main.slice(cmdAt, main.indexOf('\n}\n', cmdAt)) : '';
 A.ok(/let provider_id = known_provider\(&provider\)\s*\.ok_or_else\(/.test(cmd) && !/normalize_provider\(/.test(cmd),

@@ -6,12 +6,14 @@
  * their full path. The Rust host owns containment so renderer IPC is not an arbitrary launcher.
  */
 'use strict';
+const { readTauriSource } = require('./helpers/tauri-source.js');
 const A = require('./_assert.js');
 const fs = require('fs');
 const path = require('path');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
-const chat = fs.readFileSync(path.join(__dirname, '../frontend/app/chat.js'), 'utf8');
-const rust = fs.readFileSync(path.join(__dirname, '../src-tauri/src/main.rs'), 'utf8');
+const chat = readFrontendFile('frontend/app/chat.js');
+const rust = readTauriSource();
 const decisions = fs.readFileSync(path.join(__dirname, '../docs/DECISIONS.md'), 'utf8');
 
 A.ok(/core\.invoke\('starnet_open_artifact', \{ path: String\(title \|\| ''\), agentId: agentId \|\| 'agent' \}\)/.test(chat),
@@ -49,7 +51,7 @@ A.ok(/safe_native_artifact_extension[\s\S]{0,900}"md"/.test(rust),
   'Markdown is allowed through the OS default association');
 A.ok(!/safe_native_artifact_extension[\s\S]{0,900}"exe"/.test(rust),
   'executable files are not allowlisted for native opening');
-A.ok(/starnet_open_artifact,\s*starnet_reveal_path,/.test(rust),
+A.ok(/(?:commands_artifacts::)?starnet_open_artifact,\s*(?:commands_artifacts::)?starnet_reveal_path,/.test(rust),
   'both constrained commands are registered with Tauri');
 
 // Host-gesture gate (docs/MISTAKES.md: a renderer IPC call is not a human gesture). Every

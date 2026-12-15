@@ -201,6 +201,15 @@ const { note: failNote } = require('../../failopen');
         let actual = null, inspectFailed = null;
         try { actual = await readBytesOrMissing(spec.abs); } catch (e) { inspectFailed = e; }
         receipt.actualSha256 = inspectFailed ? null : sha256(actual);
+        if (spec.exclusive && cause && cause.code === 'EEXIST') {
+          receipt.state = 'failed';
+          receipt.phases.push('failed');
+          receipt.writtenBytes = 0;
+          receipt.verifiedBytes = 0;
+          const err = receiptError('exclusive create refused (EEXIST): ' + spec.path + ' already exists on disk — nothing was written.', receipt);
+          err.code = 'EEXIST';
+          throw err;
+        }
         if (!inspectFailed && sameBytes(actual, expected)) {
           receipt.state = 'read-back-verified';
           if (receipt.phases.indexOf('written') < 0) receipt.phases.push('written');
@@ -1024,19 +1033,34 @@ const { note: failNote } = require('../../failopen');
             operation: 'patch', path: touched.map(p => p.rel).join(', '), state: 'attempted', phases: ['attempted'],
             attemptedBytes: touched.reduce((n, p) => n + (p.content == null ? 0 : Buffer.byteLength(p.content, 'utf8')), 0), writtenBytes: 0, verifiedBytes: 0, sha256: null, files: []
           };
+          const attempted = new Set();
+          let failedExclusiveAbs = null;
           try {
-            // Apply destinations/updated files before deletes. In particular, a move must never
-            // remove the last source copy until its destination was written and read back exactly.
-            const ordered = touched.filter(plan => plan.content != null)
+            // Apply exclusive creates (O_CREAT|O_EXCL via wx) first so a concurrent create collision fails
+            // before any existing file is updated or deleted; apply updates before deletes so a move never
+            // removes the last source copy until its destination was written and read back exactly.
+            const ordered = touched.filter(plan => plan.content != null && plan.initialContent == null)
+              .concat(touched.filter(plan => plan.content != null && plan.initialContent != null))
               .concat(touched.filter(plan => plan.content == null));
             for (const plan of ordered) {
               const expected = plan.content == null ? null : Buffer.from(plan.content, 'utf8');
               const initial = plan.initialContent == null ? null : Buffer.from(plan.initialContent, 'utf8');
+              const exclusive = expected != null && initial == null;
               if (expected) await fsp.mkdir(P.dirname(plan.abs), { recursive: true });
-              const fileReceipt = await verifiedMutation({
-                operation: expected ? 'patch-write' : 'patch-delete', path: plan.rel, abs: plan.abs,
-                expected, initial, mutate: () => expected ? fsp.writeFile(plan.abs, expected) : fsp.rm(plan.abs, { force: true })
-              });
+              attempted.add(plan.abs);
+              let fileReceipt;
+              try {
+                fileReceipt = await verifiedMutation({
+                  operation: expected ? 'patch-write' : 'patch-delete', path: plan.rel, abs: plan.abs,
+                  expected, initial, exclusive,
+                  mutate: () => expected
+                    ? fsp.writeFile(plan.abs, expected, exclusive ? { flag: 'wx' } : undefined)
+                    : fsp.rm(plan.abs, { force: true })
+                });
+              } catch (err) {
+                if (exclusive && err && err.code === 'EEXIST') failedExclusiveAbs = plan.abs;
+                throw err;
+              }
               stampSeen(aid, plan.abs, expected);   // our own patch is the new baseline for the stale-write guard (deletes drop the stamp)
               patchReceipt.files.push(fileReceipt);
             }
@@ -1052,14 +1076,17 @@ const { note: failNote } = require('../../failopen');
               const initial = plan.initialContent == null ? null : Buffer.from(plan.initialContent, 'utf8');
               let actual = null, unreadable = false;
               try { actual = await readBytesOrMissing(plan.abs); } catch (_) { unreadable = true; }
-              const state = !unreadable && sameBytes(actual, expected) ? 'read-back-verified'
-                : (!unreadable && sameBytes(actual, initial) ? 'failed' : 'partially-applied');
+              const untouched = !attempted.has(plan.abs) || plan.abs === failedExclusiveAbs;
+              const state = untouched ? 'failed'
+                : (!unreadable && sameBytes(actual, expected) ? 'read-back-verified'
+                  : (!unreadable && sameBytes(actual, initial) ? 'failed' : 'partially-applied'));
               if (state === 'read-back-verified') expectedCount++;
               if (state === 'failed') initialCount++;
               patchReceipt.files.push({
                 operation: expected ? 'patch-write' : 'patch-delete', path: plan.rel, state,
                 phases: ['attempted', state], attemptedBytes: expected ? expected.length : 0,
-                writtenBytes: actual ? actual.length : 0, verifiedBytes: state === 'read-back-verified' && expected ? expected.length : 0,
+                writtenBytes: untouched ? 0 : (actual ? actual.length : 0),
+                verifiedBytes: state === 'read-back-verified' && expected ? expected.length : 0,
                 sha256: sha256(expected), actualSha256: unreadable ? null : sha256(actual)
               });
             }
@@ -1068,7 +1095,9 @@ const { note: failNote } = require('../../failopen');
             patchReceipt.phases.push(patchReceipt.state);
             patchReceipt.writtenBytes = patchReceipt.files.reduce((n, r) => n + r.writtenBytes, 0);
             patchReceipt.verifiedBytes = patchReceipt.files.reduce((n, r) => n + r.verifiedBytes, 0);
-            throw receiptError('filesystem patch ' + patchReceipt.state + ': ' + ((cause && cause.message) || cause), patchReceipt);
+            const err = receiptError('filesystem patch ' + patchReceipt.state + ': ' + ((cause && cause.message) || cause), patchReceipt);
+            if (cause && cause.code) err.code = cause.code;
+            throw err;
           }
           return patchReceipt;
         }).catch(resyncThenThrow(diagnosticTicket, ctx));

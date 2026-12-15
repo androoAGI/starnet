@@ -8,8 +8,9 @@
 const fs = require('fs');
 const path = require('path');
 const A = require('./_assert.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
-const ui = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'stationui.js'), 'utf8');
+const ui = readFrontendFile('frontend/app/stationui.js');
 const readFn = A.fnBody(ui, 'function creditsRead(url, opts)');
 const forgetFn = A.fnBody(ui, 'function forgetCreditsReads()');
 A.ok(readFn && forgetFn && readFn.length < 4000, 'the shared credits read exists');

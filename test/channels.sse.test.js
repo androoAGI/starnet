@@ -8,6 +8,7 @@
 const { readSidecarSource, sidecarFunctionSource } = require('./helpers/source');
 const A = require('./_assert.js');
 const { makeSseHub, runTeeView, formatKeepalive } = require('../sidecar/channels/sse.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
 // Minimal WHATWG SSE message extraction for the keepalive contract: comments are ignored and
 // only one or more `data:` fields produce a browser-visible MessageEvent. This is the exact seam
@@ -202,7 +203,7 @@ A.eq(runTeeView('agent.reasoning', { agentId: 'a1', runId: 'r1', on: true }), nu
 {
   const fs = require('fs');
   const path = require('path');
-  const world = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'world.js'), 'utf8');
+  const world = readFrontendFile('frontend/app/world.js');
 
   const openAt = world.indexOf('const open = () => {');
   A.ok(openAt > 0, 'world.js owns the channel-bridge open()');

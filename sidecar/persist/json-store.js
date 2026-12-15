@@ -49,7 +49,8 @@ async function ensureParentDirAsync(fsp, fs, pathMod, file, tag) {
 function createJsonStore(opts) {
   const o = opts || {};
   const fs = o.fs;
-  const fsp = o.fsp || (fs && fs.promises) || null;
+  const hasCustomSyncWriter = typeof o.writeDurable === 'function' && typeof o.writeDurableAsync !== 'function';
+  const fsp = hasCustomSyncWriter ? null : (o.fsp || (fs && fs.promises) || null);
   const pathMod = o.path;
   const file = String(o.file || '');
   if (!fs || typeof fs.readFileSync !== 'function') throw new Error('createJsonStore: injected fs is required');
@@ -64,6 +65,7 @@ function createJsonStore(opts) {
   const mutex = o.mutex || makeLocalMutex();
   const onRecover = typeof o.onRecover === 'function' ? o.onRecover : null;
   const onCorrupt = typeof o.onCorrupt === 'function' ? o.onCorrupt : null;
+  const quarantineOnRead = o.quarantineOnRead !== false;
   let writeGen = 0;
 
   function readTagged(readOpts) {
@@ -72,7 +74,7 @@ function createJsonStore(opts) {
       if (read.isBad(r.main)) {
         if (onCorrupt) {
           try { onCorrupt(file, r); } catch (e) { failNote(tag + '.onCorrupt', e); }
-        } else {
+        } else if (quarantineOnRead) {
           const moved = moveAside({ fs }, file, 'corrupt');
           if (!moved.ok && !moved.absent) failNote(tag + '.quarantine', moved.error);
         }
@@ -155,7 +157,7 @@ function createJsonStore(opts) {
     if (typeof fs.statSync !== 'function') return null;
     try {
       const st = fs.statSync(file, { bigint: true });
-      if (!st || typeof st.ino !== 'bigint' || typeof st.mtimeNs !== 'bigint') return null;
+      if (!st || typeof st.ino !== 'bigint' || typeof st.mtimeNs !== 'bigint' || typeof st.ctimeNs !== 'bigint') return null;
       return writeGen + ':' + st.dev + ':' + st.ino + ':' + st.size + ':' + st.mtimeNs + ':' + st.ctimeNs;
     } catch (e) {
       if (!e || e.code !== 'ENOENT') failNote(tag + '.signature', e);
@@ -170,6 +172,7 @@ function createJsonlLedger(opts) {
   const o = opts || {};
   const fs = o.fs;
   const fsp = o.fsp || (fs && fs.promises) || null;
+  const hasCustomSyncWriter = typeof o.writeDurable === 'function' && typeof o.writeDurableAsync !== 'function';
   const pathMod = o.path;
   const file = String(o.file || '');
   if (!fs || typeof fs.readFileSync !== 'function') throw new Error('createJsonlLedger: injected fs is required');
@@ -252,7 +255,7 @@ function createJsonlLedger(opts) {
   function compactAsync(entries) {
     return mutex.run(file, async () => {
       const body = formatBody(entries !== undefined ? entries : readAll());
-      if (fsp && typeof fsp.rename === 'function') {
+      if (!hasCustomSyncWriter && fsp && typeof fsp.rename === 'function') {
         await ensureParentDirAsync(fsp, fs, pathMod, file, tag);
         await writeDurableAsync({ fs, fsp, path: pathMod }, file, body);
       } else {

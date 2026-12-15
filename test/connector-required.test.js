@@ -19,6 +19,7 @@ const A = require('./_assert.js');
 const events = require('../shared/events.js');
 const { makeConnectorManager } = require('../sidecar/mcp/manager.js');
 const { makeMcpToolDef } = require('../sidecar/mcp/translate.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
 function stack(opts) {
   opts = opts || {};
@@ -180,7 +181,7 @@ function ctxFor(runId) {
       // TOOLS › COMPUTER CONTROL), and the skills lane's sections and blocks (SKILL MARKET › ADD FROM A LINK, SKILLS ›
       // LEARNED SKILLS) are drawn from stationui.js
       (win.match(/<span class="sec-l">([^<]+)<\/span>/g) || []).forEach(m => labels.add(m.replace(/^<span class="sec-l">/, '').replace(/<\/span>$/, '')));
-      const sui = fs.readFileSync(path.join(__dirname, '../frontend/app/stationui.js'), 'utf8');
+      const sui = readFrontendFile('frontend/app/stationui.js');
       const lane = sui.slice(sui.indexOf('function abilitySkillsLane('), sui.indexOf('window.AbilityLanes.push(abilitySkillsLane)'));
       A.ok(lane.length > 0, 'the skills lane source is found');
       (lane.match(/label: '([^']+)'/g) || []).forEach(m => labels.add(m.slice(8, -1)));
@@ -248,7 +249,7 @@ function ctxFor(runId) {
 
   // ---------- 3. chat.js seam (source lock) ----------
   {
-    const src = fs.readFileSync(path.join(__dirname, '../frontend/app/chat.js'), 'utf8');
+    const src = readFrontendFile('frontend/app/chat.js');
     const wire = A.fnBody(src, 'function wireConnectorRequired(');
     A.ok(wire.length > 50 && wire.length < 1500, 'wireConnectorRequired exists and is bounded');
     A.ok(/U\.bus\.on\('connector_required'/.test(wire), 'chat subscribes to connector_required on U.bus');

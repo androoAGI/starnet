@@ -1313,7 +1313,7 @@ const Harness = (() => {
   // never mutates provider state, so a rejection/timeout leaves the previous working key untouched.
   // `model`: the model the caller is about to run. Onboarding checks the key BEFORE it stores its pick, so the stored
   // pick was the wrong one there (#126: a CUSTOM key was tested on the endpoint's first-listed model and refused).
-  async function validateAndSetKey(key, provider, model) {
+  async function validateAndSetKey(key, provider, model, baseUrlOverride) {
     const p = normalizeProviderId(provider || getProv());
     const candidate = cleanKey(key);
     if (!candidate) return setKey('', p);
@@ -1322,10 +1322,12 @@ const Harness = (() => {
     const badChar = keyCharProblem(candidate);
     if (badChar) throw new Error(badChar + (hadKey ? ' Your previous key is unchanged.' : ' Nothing was saved.'));
     const checkModel = String(model || '').trim() || (p === getProv() ? getModel() : '');
-    const { r, j, text, code } = await postKeyCheck('/api/providers/validate', { provider: p, key: candidate, baseUrl: getBaseUrl(p) || '', model: checkModel });
+    const checkBase = String(baseUrlOverride || '').trim() || getBaseUrl(p) || '';
+    const { r, j, text, code } = await postKeyCheck('/api/providers/validate', { provider: p, key: candidate, baseUrl: checkBase, model: checkModel });
     if (!r.ok || !j.credentialVerified) {
       throw new Error(keyCheckLine(keyCheckFailure(r.status, j, text, code)) + (hadKey ? ' — your previous key is unchanged' : ' — nothing was saved'));
     }
+    if (baseUrlOverride && typeof setBaseUrl === 'function') await Promise.resolve(setBaseUrl(checkBase, p));
     const stored = await Promise.resolve(setKey(candidate, p));
     return Object.assign({}, j, { stored: true }, (stored && stored.engine) ? { engine: stored.engine } : {});
   }

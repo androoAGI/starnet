@@ -44,7 +44,15 @@ const editor = vm.createContext({
   visibleBakeRect() { return null; }, MAX_REFIT_CHUNKS: 18,
   StationBake: { bakeIncremental(g) { assert.equal(g, editedGeo); calls++; return editedCache; } }
 });
-vm.runInContext(build.slice(bakeStart, bakeEnd), editor);
+const artStart = build.indexOf('  const missingArt =');
+const artEnd = build.indexOf('  function surfaceChip(', artStart);
+const listener = build.indexOf("    window.addEventListener('starnet:industrial-art-ready'");
+const listenerStop = build.indexOf("    window.addEventListener('starnet:prop-art-ready'", listener);
+assert.ok(artStart > 0 && artEnd > artStart && listener > 0 && listenerStop > listener);
+let onArt;
+editor.window = { addEventListener(_, handler) { onArt = handler; } };
+editor.root = { querySelectorAll() { return []; } };
+vm.runInContext(build.slice(artStart, artEnd) + build.slice(listener, listenerStop) + build.slice(bakeStart, bakeEnd), editor);
 const initializeEditor = () => vm.runInContext('{\n' + initialize + '\n}', editor);
 for (let trial = 0; trial < 2; trial++) {
   initializeEditor();
@@ -66,6 +74,24 @@ assert.equal(calls, 1, 'clean frames do not repeat the edit bake');
 editor.opts.world.refitBake = () => null;
 initializeEditor(); editor.rebake();
 assert.equal(calls, 2, 'missing or stale world image takes the original cold-bake path');
+// Only a bake that actually sampled missing artwork should retry on arrival.
+onArt();
+assert.equal(editor.bakeDirty, false, 'an unrelated texture does not invalidate the floor');
+let misses = 0;
+editor.IndustrialTextures = { missingReads: () => misses };
+const bake = editor.StationBake.bakeIncremental;
+editor.StationBake.bakeIncremental = g => { misses++; return bake(g); };
+editor.bakeDirty = true;
+editor.rebake();
+assert.equal(editor.bakeDirty, false, 'a texture in flight does not cause a retry every frame');
+editor.StationBake.bakeIncremental = bake;
+onArt();
+assert.equal(editor.bakeDirty, true, 'the pending floor is invalidated when artwork arrives');
+assert.equal(editor.bakeDirtyRectsGlobal, true);
+editor.rebake();
+onArt();
+editor.rebake();
+assert.equal(calls, 4, 'a resolved miss causes exactly one extra bake');
 console.log('refit-bake-reuse: same-save handoff, invalidation, entry/reopen and cold fallback PASS');
 
 // Execute the actual edit listener, so coalesced invalidations cannot turn a

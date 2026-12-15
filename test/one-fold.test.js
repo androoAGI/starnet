@@ -10,10 +10,11 @@
    casing read in sentence case like the rest. */
 'use strict';
 const A = require('./_assert.js');
+const { readAppCss } = require('./helpers/frontend-source.js');
 const fs = require('node:fs');
 const path = require('node:path');
 const read = p => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
-const css = read('frontend/css/app.css');
+const css = readAppCss();
 const at = css.indexOf('/* ONE FOLD (old-UI review 10-26 #6).');
 A.ok(at > 0, 'app.css carries the one-fold rule');
 const block = css.slice(at, css.indexOf('[open] > summary::before { transform: rotate(45deg); }', at) + 60);

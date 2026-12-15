@@ -2,6 +2,7 @@
 'use strict';
 
 const SPRITES = (() => {
+  const deckSuits = typeof DeckSuits !== 'undefined' && DeckSuits.enabled;
   let ready = false;
   let loading = false;
   const frames = {};   // key "minion.walk.south" -> [Image]
@@ -50,7 +51,7 @@ const SPRITES = (() => {
      ultron keeps more of his source size so he towers over the crew. */
   const SCALE = { ultron: 0.60 };   // skins read their scale from DATA.SKINS; ULTRON is special
   function drawScaleFor(setName) {
-    const skin = DATA.SKINS[setName] || Object.values(DATA.SKINS).find(s => s.set === setName);
+    const skin = DATA.SKINS[setName] || (deckSuits && DeckSuits.skinForSet(setName)) || Object.values(DATA.SKINS).find(s => s.set === setName);
     return (skin && skin.scale) || SCALE[setName] || 2 / 3;
   }
   /* The set drawBody will resolve for this body, and the scale it will draw at. Exported (bodyScale)
@@ -81,6 +82,8 @@ const SPRITES = (() => {
   let padScratch = null, padCtx = null;
   const PAD_BAND = 48;
   function measureFootPad(img) {
+    const measured = deckSuits ? DeckSuits.footPad(img) : undefined;
+    if (measured !== undefined) return measured;
     try {
       const w = img.width | 0, h = img.height | 0;
       if (!w || !h) return DEFAULT_FOOT;
@@ -94,7 +97,7 @@ const SPRITES = (() => {
         for (let y = band - 1; y >= 0; y--) {
           const row = y * w * 4;
           for (let px = 0; px < w; px++) {
-            if (data[row + px * 4 + 3] > 16) return (h - 1) - (top + y);   // first opaque row from the bottom
+            if (data[row + px * 4 + 3] > 16) return (h - 1) - (top + y) + (deckSuits ? DeckSuits.geometry(img)?.y || 0 : 0);   // first opaque row from the bottom
           }
         }
       }
@@ -162,6 +165,7 @@ const SPRITES = (() => {
           : Math.max(fallback * 0.5, Math.min(fallback, 2 * widest * sc));
       }
     }
+    if (deckSuits && (!side?.length || !idleFr?.length)) return out;
     return (cycleCache[cacheKey] = out);
   }
 
@@ -231,6 +235,10 @@ const SPRITES = (() => {
      and can no longer push it out. Time is the caller's nowMs (deterministic, like the rest of drawBody). */
   const BODY_LIGHT_LIMIT = 4096, BODY_LIGHT_PIXELS = 4194304, BODY_LIGHT_PROBATION = 96, BODY_LIGHT_POOL = 8, BODY_LIGHT_PROMOTE_MS = 600;
   const bodyLights = new Map(), probation = new Map(), lightPool = [], frameIds = new WeakMap();
+  // The 56 x 92 finishes occupy less than a quarter of a padded master.
+  // Charge half a slot each. The provisional cache can hold a mixed crew
+  // within the existing pixel budget, with at most twice as many handles.
+  let probationCost = 0;
   let nextFrameId = 1, bodyLightScratch = null, bodyLightBuilds = 0, bodyLightPixels = 0, bodyLightRecycled = 0;
   const clamp01 = n => Math.max(0, Math.min(1, Number(n) || 0));
   function bodyLight(raw) {
@@ -255,17 +263,136 @@ const SPRITES = (() => {
   function flushBodyLights() {
     for (const c of bodyLights.values()) releaseBodyLight(c);
     for (const t of probation.values()) releaseBodyLight(t.c);
-    bodyLights.clear(); probation.clear(); lightPool.length = 0; bodyLightPixels = 0;
+    bodyLights.clear(); probation.clear(); probationCost = 0; lightPool.length = 0; bodyLightPixels = 0;
   }
   function watchLight(c) {
     try { c.addEventListener('contextlost', flushBodyLights); c.addEventListener('contextrestored', flushBodyLights); } catch (_) {}
     return c;
   }
-  function lightFrame(frame, light, nowMs) {
-    if (!light) return frame;
+  // Articulate the master once, on a miss in the existing bounded light
+  // cache. The finished figure is still one stamp. Keys are quantised poses,
+  // never times, agent IDs or coordinates.
+  const clockDirs=['east','south-east','south','south-west','west','north-west','north','north-east'];
+  const rigLandmarks=(deckSuits && DeckSuits.rigLandmarks)||{};
+  const gestures={tell:1,listen:2,nod:3,look:4,settle:5,check:6,reach:7,rest:8,study:9,watch:10,lean:11,sip:12,read:13};
+  function selectAct(b, cue, now, face, walk) {
+    const home=clockDirs.indexOf(face);
+    if(home<0)return 0;
+    const delta=cue.dir?clockDirs.indexOf(cue.dir)-home:0;
+    const hand=b._habit?.hand||(b.phase%2?-1:1);
+    const turn=delta===0?0:Math.abs(delta)===4?hand:Math.sign(Math.abs(delta)>4?-delta:delta);
+    const kind=gestures[cue.kind]||4,age=now-cue.start, left=cue.end-now;
+    if(age<0||left<=0)return 0;
+    // A long hold has two short eased edges and a still middle. Schedule only
+    // the next actual pose boundary with the station's existing sleep clock.
+    const edge=Math.min((cue.end-cue.start)*.24,kind===8?430:kind===3?140:205);
+    const strong=age>=edge && left>edge;
+    b._renderNextAt=Math.min(b._renderNextAt,age<edge?cue.start+edge:strong?cue.end-edge:cue.end);
+    if(!turn && (kind===4 || (walk && kind!==3)))return 0;
+    const step=walk && kind!==3?4:kind;
+    return 1+home+8*(turn+1)+24*(hand>0?1:0)+48*(strong?1:0)+96*step;
+  }
+  // Stamp only on a rig-cache miss. A rear-facing palm and anything in it
+  // stay behind the torso. Carry the object at the wrist through both poses.
+  function inHand(g,pose,x,y,side){
+    g.save();g.translate(Math.round(x),Math.round(y));g.scale(side,1);
+    if(pose===12){
+      g.translate(-2,3);
+      g.fillStyle='#121a24';g.fillRect(-3,-8,8,9);g.fillRect(-5,-6,3,5);
+      g.fillStyle='#536470';g.fillRect(-2,-7,6,6);
+      g.fillStyle='#a2b3b8';g.fillRect(0,-6,3,5);g.fillStyle='#d78648';g.fillRect(-2,-4,6,2);
+      g.fillStyle='#efe1bc';g.fillRect(-2,-7,6,1);
+    }else{
+      g.translate(-1,1);g.rotate(-.12);
+      g.fillStyle='#172029';g.fillRect(-6,-6,13,7);
+      g.fillStyle='#995235';g.fillRect(-5,-5,11,5);
+      g.fillStyle='#b49f7d';g.fillRect(-5,-6,5,4);g.fillRect(1,-6,5,4);
+      g.fillStyle='#75634a';g.fillRect(-4,-4,3,1);g.fillRect(2,-4,3,1);
+    }
+    g.restore();
+  }
+  function drawRig(g,frame,rig,set,b){
+    // Keep the compact trims in storage. Only an active pose uses joint
+    // space. Sample through the original crop, retaining the foot anchor.
+    const box=DeckSuits.rigBox, crop=DeckSuits.geometry(frame);
+    const ox=box.x-crop.x, oy=box.y-crop.y;
+    const joints=rigLandmarks[set], v=rig-1, dir=v%8, turn=Math.floor(v/8)%3-1;
+    const hand=(Math.floor(v/24)%2)?1:-1;
+    const full=Math.floor(v/48)%2, pose=Math.floor(v/96);
+    const kind=pose===12?6:pose===13?7:pose;
+    const sitting=b.sitting, walking=b.state==='walk', side=dir===0?1:dir===4?-1:0;
+    const neck=sitting?joints.sitting:joints.standing, i=sitting?dir:dir*2;
+    const nx=neck[i], ny=neck[i+1];
+    if(ny==null){g.drawImage(frame,-ox,-oy);return;}
+    // Turn at the collar. On a walk keep the original leg/arm timing. Helmet
+    // donors always use the same actor's palette, never a neighbour's lighting.
+    let target=(dir+turn+8)%8;
+    if(!turn && kind===10 && full)target=(dir+hand+8)%8;
+    const turnHead=target!==dir;
+    const donor=turnHead && !joints.slim && DeckSuits.resolve(set+'.rot.'+clockDirs[target],set,b.color)?.[0];
+    const amount=full?1:.48;
+    const bow=kind===3||kind===6||kind===7||kind===9;
+    const dips=bow?(full?3:1):kind===2||kind===5||kind===8?(full?2:1):0;
+    const lean=walking?0:Math.round(amount*(kind===5?hand*2:kind===8?-side*2:side*(kind===9||kind===11||kind===7?3:kind===1?2:0)));
+    const slump=sitting&&kind===8?(full?3:1):0;
+    const hinge=sitting?ny+24:65;
+    const shift=lean||slump;
+    if(shift) {
+      // Pivot the upper body at the hips. The contact patch never moves.
+      g.save();g.translate(0,hinge);g.transform(1,0,-lean/(hinge-ny),1-slump/(hinge-ny),0,0);g.translate(0,-hinge);
+    }
+    g.drawImage(frame,ox,ny+oy,56,hinge-ny,0,ny,56,hinge-ny);
+    if(!walking&&!sitting&&(kind===1||kind===6||kind===7)){
+      // The near arm folds at the elbow. Leave a far sleeve behind the
+      // torso in profile. The standing shoulder is the fixed joint.
+      if(side){
+        const ex=joints.slim?(side>0?29:26):(side>0?31:25),ey=set==='approved_alien'?46:44;
+        const bend=pose===12?2.25:kind===6?1.97:kind===7?1.59:1.22;
+        g.save();g.translate(ex,ey);g.rotate(-side*bend*amount);
+        // Slim profiles show the resting arm. Hinge the far arm behind
+        // the chest using the clean forearm from this suit's front view.
+        const sleeve=joints.slim && DeckSuits.resolve(set+'.rot.south',set,b.color)?.[0];
+        if(sleeve){
+          g.globalCompositeOperation='destination-over';
+          const source=DeckSuits.geometry(sleeve);
+          g.drawImage(sleeve,36+box.x-source.x,ey-3+box.y-source.y,8,19,-4,-3,8,19);
+        }else g.drawImage(frame,ex-5+ox,ey-3+oy,10,17,-5,-3,10,17);
+        g.restore();
+        if(pose>=12)inHand(g,pose,ex+side*12*Math.sin(bend*amount),ey+12*Math.cos(bend*amount),side);
+      }else if(dir===2 || dir===6){
+        const arm=dir===6?-hand:hand;
+        const ex=arm>0?(joints.slim?39:41):15, ey=set==='approved_alien'?46:44;
+        const x=arm>0?(joints.slim?36:38):(joints.slim?8:6);
+        const end=joints.slim?61:65;
+        g.clearRect(x,ey,12,end-ey);
+        g.save();g.translate(ex,ey);
+        const angle=kind===6?2.53:kind===7?1.98:1.08;
+        g.rotate(arm*amount*(dir===6?1.36:angle));
+        if(dir===6)g.globalCompositeOperation='destination-over';
+        g.drawImage(frame,x+ox,ey-3+oy,12,end-ey+3,x-ex,-3,12,end-ey+3);g.restore();
+        if(pose>=12&&dir===2)inHand(g,pose,ex-arm*12*Math.sin(angle*amount),ey+12*Math.cos(angle*amount),-arm);
+      }
+    }
+    if(shift)g.restore();
+    // Boots slide forward a fraction as the knees relax into the cushion.
+    g.drawImage(frame,ox,hinge+oy,56,92-hinge,0,hinge,56,92-hinge+slump);
+    const sx=donor?joints.standing[target*2]:nx,sy=donor?joints.standing[target*2+1]:ny;
+    const dx=nx+lean-sx, dy=ny+slump-sy+dips;
+    // Featureless faces incline in place, retaining their own silhouette.
+    const incline=joints.slim&&turnHead ? (target===(dir+1)%8?1:-1)*(dir>=4?-1:1)*.12*amount : 0;
+    if(side&&bow||incline){
+      g.save();g.translate(nx+lean,ny+slump);g.rotate(incline+(side&&bow?side*(full?.16:.07):0));g.translate(-nx-lean,-ny-slump);
+    }
+    const head=donor?DeckSuits.geometry(donor):crop;
+    g.drawImage(donor||frame,box.x-head.x,box.y-head.y,56,sy+1,dx,dy,56,sy+1);
+    if(side&&bow||incline)g.restore();
+  }
+
+  function lightFrame(frame, light, nowMs, rig=0, set, b) {
+    if (!light&&!rig) return frame;
     let id = frameIds.get(frame);
     if (!id) { id = nextFrameId++; frameIds.set(frame, id); }
-    const key = id + '|' + light.key;
+    const key = id + '|' + (light?light.key:'none') + (rig?'|'+rig:'');
     const hit = bodyLights.get(key);
     if (hit) {
       if (lightLive(hit)) { bodyLights.delete(key); bodyLights.set(key, hit); return hit; }
@@ -275,9 +402,10 @@ const SPRITES = (() => {
     if (trial) {
       probation.delete(key);
       const kept = trial.c;
-      if (!lightLive(kept)) releaseBodyLight(kept);
+      if (!lightLive(kept)) { probationCost -= trial.cost; releaseBodyLight(kept); }
       else if (!(nowMs - trial.at >= BODY_LIGHT_PROMOTE_MS)) { probation.set(key, trial); return kept; }
       else {   // still in use long after its build: this pair is worth keeping
+        probationCost -= trial.cost;
         bodyLights.set(key, kept); bodyLightPixels += kept.width * kept.height;
         while (bodyLights.size > 1 && (bodyLights.size > BODY_LIGHT_LIMIT || bodyLightPixels > BODY_LIGHT_PIXELS)) {
           const oldest = bodyLights.keys().next().value;
@@ -288,38 +416,51 @@ const SPRITES = (() => {
     }
     let canvas;
     try {
-      const w = frame.width | 0, h = frame.height | 0;
+      const size = rig ? DeckSuits.rigBox : frame;
+      const w = size.width | 0, h = size.height | 0;
       if (!w || !h || w * h > 262144) return frame;
       canvas = lightPool.pop();
       if (canvas) bodyLightRecycled++; else canvas = watchLight(document.createElement('canvas'));
       canvas.width = w; canvas.height = h;   // also clears a recycled bitmap and resets its state
       const g = canvas.getContext('2d');
       if (!g || (g.isContextLost && g.isContextLost())) { releaseBodyLight(canvas); return frame; }
-      g.drawImage(frame, 0, 0);
+      if(rig)drawRig(g,frame,rig,set,b);else g.drawImage(frame, 0, 0);
+      if(light){
+      const suit = deckSuits && DeckSuits.litHull && DeckSuits.trimmed(frame);
       const cx = w / 2, cy = h * 0.43, reach = Math.max(w, h) * 0.43;
       const ramp = g.createLinearGradient(cx - light.dx * reach, cy - light.dy * reach,
         cx + light.dx * reach, cy + light.dy * reach);
       ramp.addColorStop(0, 'rgba(12,20,34,' + (0.17 * light.strength) + ')');
       ramp.addColorStop(0.48, 'rgba(12,20,34,0)');
-      ramp.addColorStop(1, 'rgba(' + light.color.join(',') + ',' + (0.24 * light.strength) + ')');
+      ramp.addColorStop(1, 'rgba(' + light.color.join(',') + ',' + ((suit ? .13 : .24) * light.strength) + ')');
       // source-atop retains the master's alpha exactly, including its antialiased silhouette.
       g.globalCompositeOperation = 'source-atop'; g.fillStyle = ramp; g.fillRect(0, 0, w, h);
       if (!bodyLightScratch) bodyLightScratch = document.createElement('canvas');
-      bodyLightScratch.width = w; bodyLightScratch.height = h;
+      if (bodyLightScratch.width !== w) bodyLightScratch.width = w;
+      if (bodyLightScratch.height !== h) bodyLightScratch.height = h;
       const edge = bodyLightScratch.getContext('2d');
       if (edge && !(edge.isContextLost && edge.isContextLost())) {
-        edge.drawImage(frame, 0, 0);
+        edge.globalCompositeOperation = 'source-over';
+        edge.clearRect(0,0,w,h);
+        edge.drawImage(rig?canvas:frame, 0, 0);
         edge.globalCompositeOperation = 'destination-out';
-        edge.drawImage(frame, -light.dx * 1.6, -light.dy * 1.6);
+        const rim = suit ? 3.2 : deckSuits ? 2.3 : 1.6;
+        edge.drawImage(rig?canvas:frame, -light.dx * rim, -light.dy * rim);
         edge.globalCompositeOperation = 'source-in';
-        edge.fillStyle = 'rgb(' + light.color.join(',') + ')'; edge.fillRect(0, 0, w, h);
-        g.globalAlpha = 0.42 * light.strength; g.drawImage(bodyLightScratch, 0, 0);
+        // Only the reflecting edge picks up the white core of the fixture.
+        const reflected = suit ? light.color.map(v=>Math.min(255,Math.round(70+v*.81))) : light.color;
+        edge.fillStyle = 'rgb(' + reflected.join(',') + ')'; edge.fillRect(0, 0, w, h);
+        g.globalAlpha = suit ? Math.min(.54,.87*light.strength) : (deckSuits ? 0.62 : 0.42)*light.strength; g.drawImage(bodyLightScratch, 0, 0);
       }
       g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
-      probation.set(key, { c: canvas, at: +nowMs || 0 }); bodyLightBuilds++;
+      }
+      const cost = deckSuits && DeckSuits.trimmed(frame) && w*h <= 8192 ? 0.5 : 1;
+      probation.set(key, { c: canvas, at: +nowMs || 0, cost });
+      bodyLightBuilds++; probationCost += cost;
       // the ring's oldest pair was drawn BODY_LIGHT_PROBATION builds ago — long after any body used it this frame
-      while (probation.size > BODY_LIGHT_PROBATION) {
-        const oldest = probation.keys().next().value, c = probation.get(oldest).c;
+      while (probationCost > BODY_LIGHT_PROBATION) {
+        const oldest = probation.keys().next().value, slot = probation.get(oldest), c = slot.c;
+        probationCost -= slot.cost;
         probation.delete(oldest);
         if (lightPool.length < BODY_LIGHT_POOL) lightPool.push(c); else releaseBodyLight(c);
       }
@@ -517,13 +658,37 @@ const SPRITES = (() => {
   let strained = false;
   function setStrained(on) { strained = !!on; }
 
+  function stampBody(ctx, img, x, y, w, h, cut) {
+    if (cut) {
+      const dx = w * (cut.x / cut.size), dy = h * (cut.y / cut.size);
+      ctx.drawImage(img, x + dx, y + dy, w - dx * 2, h - dy * 2);
+    } else ctx.drawImage(img, x, y, w, h);
+  }
+
   /* main draw: foot-anchored at (x, y) */
   function drawBody(ctx, b, nowMs, appearance) {
     const reduced = !!(appearance && appearance.reducedMotion);
     const light = strained ? null : bodyLight(appearance && appearance.light);
     const set = setForBody(b);
     if (!loadedSets.has(set)) { loadSet(set); return null; }
-    const glancing = b.state !== 'walk' && b.glance && b.glance.until > nowMs;   // brief look-up: overrides facing & typing
+    if (deckSuits && !setJobs[set]) loadSet(set); // a primed portrait is now on the floor
+    // Crossfade poses only within one appearance. Never dissolve a previous
+    // skin or its different-size master over the newly equipped one.
+    if (deckSuits && (b._deckSet !== set || b._deckColor !== b.color)) {
+      b._deckSet = set;
+      b._deckColor = b.color;
+      b._poseFade = b._poseLast = null;
+    }
+    const act=deckSuits && b._acting;
+    const cueActive=act && !reduced && nowMs>=act.start && nowMs<act.end &&
+      !b.working && !b._addressed && !b.lying && !b.noShadow && b.goal!=='sleep' && b.goal!=='awaiting' &&
+      (b.state!=='walk'||act.kind==='look'||act.kind==='nod');
+    const articulated=cueActive && rigLandmarks[set];
+    // Turn away from the machine to sip or read. Other gestures
+    // use the collar where available. Never steer a walk or rotate a seat.
+    const attend = cueActive && !b.sitting && !b.seated && b.state!=='walk' &&
+      ((!articulated && (act.kind==='look' || act.duet)) || act.kind==='sip' || act.kind==='read') && act.dir && frames[set+'.rot.'+act.dir] && act.dir;
+    const glancing = !articulated && b.state !== 'walk' && b.glance && b.glance.until > nowMs;   // brief look-up: overrides facing & typing
     const meeting = b.meet && b.meet.until > nowMs;        // hallway chat: stand still, face partner
     const dir = glancing ? b.glance.dir : (b.dir || 'south');
     // per-agent animation offset. Prefer the FLOAT `aph`: `phase` is an integer (world.js needs it as a
@@ -532,7 +697,7 @@ const SPRITES = (() => {
     const aph = (b.aph != null ? b.aph : (b.phase || 0));
     // 8-sector render facing — only locomotion + standing poses use it; seated/desk states keep
     // the plain 4-dir vocabulary (their frames are cardinal-only and their facing is furniture-set)
-    const dir8 = renderDir8(b, dir, glancing, nowMs);
+    const dir8 = renderDir8(b, deckSuits && !reduced && !glancing && (attend || b.social?.stance) || dir, glancing, nowMs);
     let key = null, fps = 8, bob = 0, turnStep = false;
 
     if (meeting) {
@@ -638,7 +803,7 @@ const SPRITES = (() => {
     b._renderTravelError=key.includes('.walk.')&&b._resolvedTravelHeading!=null&&!b._strideBlocked
       ?Math.abs(ang(DIR8_A[key.split('.').at(-1)]-b._resolvedTravelHeading))*180/Math.PI:null;
 
-    const fr = tintFrames(b.id, key);
+    const fr = (deckSuits && DeckSuits.resolve(key, set, b.color)) || tintFrames(b.id, key);
     if (!fr || !fr.length) return null;
     // WALK advances on DISTANCE TRAVELLED (b.odo, world units — stepGait in world.js keeps it), not the wall
     // clock. A fixed-fps cycle made every body's feet skate, because pace is NOT fixed: crew temperament tilts
@@ -687,7 +852,11 @@ const SPRITES = (() => {
     // footprint = native master × per-set scale → identical on-floor size as before, but f is now the
     // full-resolution master. Draw it DOWN to that size with smoothing ON so the detail survives (and
     // stays sharp if the camera zooms in, since it resamples straight from the 92px master each frame).
-    const dw = f.width * sc, dh = f.height * sc;   // `sc` resolved above (the stride derivation needs it)
+    const cut = deckSuits && DeckSuits.geometry(f);
+    const rig=articulated && cut ? selectAct(b,act,nowMs,key.slice(key.lastIndexOf('.')+1),b.state==='walk') : 0;
+    if(deckSuits)b._rig=rig;
+    // Preserve the virtual master for overlays, foot planting, phone poses and seat clips.
+    const dw = (cut ? cut.size : f.width) * sc, dh = (cut ? cut.size : f.height) * sc;   // `sc` resolved above (the stride derivation needs it)
     // SUB-UNIT positioning. This used to be Math.round() on the raw world coordinate — i.e. a snap to integer
     // WORLD units. But the camera scales 0.5-6x (default 2), so one unit of rounding landed as a 2-6 DEVICE-pixel
     // jump, and at 34 u/s (~0.57 units per frame) the body held still for ~2 frames and then hopped a whole unit.
@@ -710,7 +879,7 @@ const SPRITES = (() => {
     // SPRITE rises, the shadow pool remains on the deck under the stool where light actually lands.
     // Gated on the RESOLVED track actually being a sit pose: a set with no sit frames (minionchar,
     // 2026-08-10) falls back to rot/stand, and lifting a STANDING body onto the pad reads as levitation.
-    const workstationLift = isReviewSet(set) && b.sitting && !b.seated && (b.working || b.goal === 'work') ? 7 : 0;
+    const workstationLift = (isReviewSet(set) || (deckSuits && sourceHeight)) && b.sitting && !b.seated && (b.working || b.goal === 'work') ? 7 : 0;
     const seatLift = b.sitting && /\.(sit|type)\./.test(key) ? (b.seatLift || workstationLift) : 0;
     // perched: anchor by THIS sit frame's own bottom padding (getTrackPad), not the standing footPad —
     // sets whose sit master carries extra empty rows below the tucked legs (skeleton) otherwise float.
@@ -719,7 +888,9 @@ const SPRITES = (() => {
     const walking = key.includes('.walk.') && !turnStep;
     // an in-between's boots sit between its two drawings' boots, so its foot line does too
     const framePad = fNext ? getFramePad(f) + (getFramePad(fNext) - getFramePad(f)) * tween : getFramePad(f);
-    const pad = (walking ? framePad : seatLift ? getTrackPad(key) : getFootPad(set)) * sc;
+    // Standing turns can shift the sole by a row between directions. Use the
+    // already measured feet on the deck. Keep a fixed perch within a seat cycle.
+    const pad = (walking || (cut && !b.sitting) ? framePad : seatLift ? getTrackPad(key) : getFootPad(set)) * sc;
     // Quiet standing breath changes the torso's height by less than a quarter world unit while
     // its measured foot line stays fixed. Existing walk/pivot, furniture, sleep, talk and gesture
     // tracks own their motion. Portraits keep their established framing. Omitting appearance
@@ -733,7 +904,7 @@ const SPRITES = (() => {
     b._speechEase=(b._speechEase||0)+(speechWant-(b._speechEase||0))*(1-Math.exp(-motionDt/180));
     // Uneven phrase accents and rests, never purported audio lip-sync. Deform about the planted feet.
     const accent=Math.max(0,Math.sin(nowMs/410+aph)*Math.sin(nowMs/970+aph*.7));
-    const speech=planted&&!reduced?(b._speechEase||0)*accent:0;
+    const speech=planted&&!reduced&&!rig?(b._speechEase||0)*accent:0;
     b._renderSpeechAccent=speech;
     const breath = planted && !reduced ? Math.sin(nowMs / 1050 + aph) * 0.12 - speech*.18 : 0;
     // STILL PACER readouts (world.js, 2026-10-21), never drawn from. _renderLive: this body's drawn geometry moves on the clock
@@ -788,7 +959,11 @@ const SPRITES = (() => {
         ctx.save();
         const floor = y + (dh - getFramePad(f) * sc) * breathScale;
         ctx.beginPath();
-        ctx.rect(x - 1, y - 1, dw + 2, Math.max(0, floor - y - 5));
+        // Meet the real chair back just below its crown. A fixed crop
+        // across the middle of a shorter chair leaves the torso floating.
+        const rise=typeof PropRemaster!=='undefined' && PropRemaster.deskBackRise?.();
+        const cut=rise ? Math.min(floor,b.py+1-rise+2.5) : floor-6;
+        ctx.rect(x - 1, y - 1, dw + 2, Math.max(0, cut-y+1));
         ctx.clip();
       }
       // POSE DISSOLVE (2026-09-22, Andrew: "you can see the frames when they turn"). A change of
@@ -803,11 +978,14 @@ const SPRITES = (() => {
       if (fade && ft < 1) {
         const keep = ctx.globalAlpha;
         ctx.globalAlpha = keep * (1 - ft) * (1 - ft * 0.35);
-        ctx.drawImage(lightFrame(fade.f, light, nowMs), snap(b.px + fade.ox), snap(b.py + fade.oy), fade.w, fade.h);
+        stampBody(ctx, lightFrame(fade.f, light, nowMs), snap(b.px + fade.ox), snap(b.py + fade.oy), fade.w, fade.h,
+          deckSuits && DeckSuits.geometry(fade.f));
         ctx.globalAlpha = keep;
       } else if (fade) b._poseFade = null;
       b._renderPoseFade = fade && ft < 1 ? +ft.toFixed(3) : null;
-      ctx.drawImage(fNext ? tweenFrame(lightFrame(f, light, nowMs), lightFrame(fNext, light, nowMs), tween) : lightFrame(f, light, nowMs), x, y, dw, drawHeight);
+      const lit=lightFrame(f,light,nowMs,rig,set,b);
+      stampBody(ctx, fNext ? tweenFrame(lit,lightFrame(fNext,light,nowMs,rig,set,b),tween):lit,x,y,dw,drawHeight,
+        rig && lit!==f ? DeckSuits.rigBox : cut);
       b._poseLast = { key, f, x, y, px: b.px, py: b.py, w: dw, h: drawHeight, at: nowMs };
       if (tuckDeskFeet) ctx.restore();
       if(speech)ctx.restore();
@@ -830,12 +1008,21 @@ const SPRITES = (() => {
     });
   }
 
+  const loadingTracks = new Map();
   function loadTrack(track, paths) {
-    return Promise.all(paths.map(p => loadImage('assets/sprites/' + p))).then(imgs => {
-      const ok = imgs.filter(Boolean);
+    if (deckSuits && loadingTracks.has(track)) return loadingTracks.get(track);
+    const result = Promise.all(paths.map(p => loadImage('assets/sprites/' + p))).then(async imgs => {
+      const loaded = imgs.filter(Boolean);
+      const ok = deckSuits ? await DeckSuits.prepare(track, loaded) : loaded;
       if (ok.length) frames[track] = ok;
       return ok.length;
     });
+    if (deckSuits) {
+      loadingTracks.set(track, result);
+      const done = () => loadingTracks.delete(track);
+      result.then(done, done);
+    }
+    return result;
   }
 
   function loadSet(set) {
@@ -847,7 +1034,8 @@ const SPRITES = (() => {
     const tracks = tracksBySet[key] || [];
     if (!tracks.length) return Promise.resolve(false);
     if (setJobs[key]) return setJobs[key];
-    setJobs[key] = Promise.all(tracks.map(([track, paths]) => loadTrack(track, paths))).then(counts => {
+    setJobs[key] = Promise.all(tracks.map(([track, paths]) =>
+      deckSuits && frames[track]?.length === paths.length ? paths.length : loadTrack(track, paths))).then(counts => {
       const loaded = counts.reduce((n, count) => n + count, 0);
       if (loaded) loadedSets.add(key);
       return loaded > 0;
@@ -889,6 +1077,17 @@ const SPRITES = (() => {
         loading = false;
       }
       const leaderSet = setForBody({ id: 'ULTRON' });
+      if (deckSuits && ready) {
+        // A roster can contain neither the default nor ULTRON. Leave their full
+        // walks, work and rest tracks to ensureSkin / first use by a real body.
+        // Keep the leader portrait primed even if drawn with a different skin id.
+        const key = leaderSet + '.rot.south', paths = man.sprites[key];
+        if (leaderSet !== defSet && !setJobs[leaderSet] && paths?.length) {
+          if (await loadTrack(key, paths)) loadedSets.add(leaderSet);
+          else await loadSet(leaderSet);
+        }
+        return;
+      }
       const startup = Promise.all([loadSet(defSet), loadSet(leaderSet)]).then(() => {
         if (frames[defSet + '.rot.south'] || frames[leaderSet + '.rot.south'] || Object.keys(frames).length) ready = true;
         console.log('[SPRITES] startup sets loaded:', Array.from(loadedSets).join(', '), '—', Object.keys(frames).length, 'animation tracks');

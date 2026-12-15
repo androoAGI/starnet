@@ -2,11 +2,12 @@
    shipped stylesheet's real rules (comments stripped), so a rule that regresses fails here before Andrew sees it. */
 'use strict';
 const A = require('./_assert.js');
+const { readAppCss } = require('./helpers/frontend-source.js');
 const fs = require('node:fs');
 const path = require('node:path');
 const read = p => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 const rulesOf = file => {
-  const css = read(file).replace(/\/\*[\s\S]*?\*\//g, '');
+  const css = (file === 'frontend/css/app.css' ? readAppCss() : read(file)).replace(/\/\*[\s\S]*?\*\//g, '');
   return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => ({ sels: m[1].split(/,(?![^()]*\))/).map(s => s.trim().replace(/\s+/g, ' ')), body: m[2] }));
 };
 const decl = (rules, sel, prop) => {

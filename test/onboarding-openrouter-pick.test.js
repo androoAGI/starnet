@@ -79,9 +79,9 @@ function page(catalogs, o) {
   return { api, els, chips };
 }
 const row = (id, extra) => Object.assign({ id, name: id }, extra || {});
-const LIVE_WITH = [row('anthropic/claude-opus-4.8'), row(NOW), row('anthropic/claude-sonnet-4.6'), row('openai/gpt-5'), row('google/gemini-2.5-pro')];
+const LIVE_WITH = [row('anthropic/claude-opus-4.8'), row(NOW), row('anthropic/claude-sonnet-4.6'), row('openai/gpt-5'), row('google/gemini-4-carbon')];
 const LIVE_WITHOUT = LIVE_WITH.filter(m => m.id !== NOW);
-const STATIC_OR = [WAS, 'anthropic/claude-sonnet-4.6', 'openai/gpt-5', 'google/gemini-2.5-pro'];
+const STATIC_OR = [WAS, 'anthropic/claude-sonnet-4.6', 'openai/gpt-5', 'google/gemini-4-carbon'];
 
 let base = null;
 try { base = page({}); } catch (e) { A.ok(false, 'the page code compiles on the fake document: ' + e.message); }
@@ -121,7 +121,15 @@ if (rule) {
   const F = base ? base.api.FALLBACK_MODELS : {};
   A.eq([F['claude-cli'] && F['claude-cli'][0], F.starnet && F.starnet[0], F.openai && F.openai[0], F.anthropic && F.anthropic[0]],
     ['claude-sonnet-5-5', 'anthropic/claude-sonnet-5.5', 'gpt-5.5', 'claude-sonnet-5-5'], 'B: the Claude CLI, OpenAI and Anthropic fallbacks are the ones they were; StarNet credit\'s opens with its first pick');
+  // OpenRouter's offline list is also the default of every provider with no row (defaultModelFor): it names only
+  // catalog-shaped vendor/model ids, never a bare slug OpenRouter does not list (it opened with 'gpt-5.5' until 2026-12-10)
+  A.eq(F.openrouter && F.openrouter[0], 'anthropic/claude-sonnet-5.5', 'B: OpenRouter\'s offline list opens with Sonnet 5.5');
+  A.ok(Array.isArray(F.openrouter) && F.openrouter.every(id => /^[a-z0-9-]+\/[a-z0-9.-]+$/.test(id)), 'B: every OpenRouter fallback id is vendor/model: ' + JSON.stringify(F.openrouter));
+  A.ok(Array.isArray(F.openrouter) && F.openrouter.includes('openai/gpt-6.2-astra') && !F.openrouter.includes('openai/gpt-5.5'), 'B: the OpenRouter offline OpenAI entry is GPT-6.2 Astra, not GPT-5.5 (2026-12-10 catalog)');
+  A.ok(app.includes("'type a model slug — e.g. ' + (defId || FALLBACK[0])"), 'B: the offline model field suggests the first fallback id, never a bare gpt-5.5');
   const dock = fs.readFileSync(path.join(ROOT, 'frontend/app/modeldock.js'), 'utf8');
+  const seed = (dock.match(/const OPENROUTER_FALLBACK = \[([\s\S]*?)\];/) || [])[1] || '';
+  A.ok(seed.includes("'google/gemini-4-carbon'") && !/gemini-2\.5-pro|'x-ai\/grok-4'/.test(seed), 'B: the offline OpenRouter seed in the model dock names live Gemini and Grok slugs (2026-12-10 catalog)');
   A.ok(/const CODEX_MODELS = \['gpt-5\.5', /.test(dock), 'B: the Codex lineup still opens with gpt-5.5');
   // the claim in the comment: the newer model lists lower, at the vendor's own rates as the station's price table holds them
   const prices = require('../sidecar/providers/prices.js');

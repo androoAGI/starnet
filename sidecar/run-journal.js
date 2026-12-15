@@ -364,6 +364,7 @@ function analyze(records, corrupt, damage) {
   const intents = new Map();
   const dispatched = new Map();
   const completed = [];
+  const webProvenance = [];
   const recoveryAttempts = [];
   let baseCheckpoint = null;
   let latestCheckpoint = null;
@@ -410,6 +411,9 @@ function analyze(records, corrupt, damage) {
     if (r.type === 'tool_result' && r.payload && r.payload.callId) {
       const callId = String(r.payload.callId);
       if (intents.has(callId)) completed.push({ intent: intents.get(callId), dispatch: dispatched.get(callId) || null, result: r.payload });
+      if (r.payload.webProvenance && typeof r.payload.webProvenance === 'object') {
+        webProvenance.push(Object.assign({ callId, seq: r.seq, ts: r.ts, recordHash: r.hash }, r.payload.webProvenance));
+      }
       intents.delete(callId);
       dispatched.delete(callId);
     }
@@ -502,7 +506,7 @@ function analyze(records, corrupt, damage) {
     // could not record everything it read, the time it saturated. A continuation seeds its latch from these; a delete since refuses it.
     quotes: Array.from(quoted, ([id, at]) => ({ id, at })), quotesSaturatedAt,
     firstTs: first ? Number(first.ts) || 0 : 0, lastTs: last ? Number(last.ts) || 0 : 0,
-    uncertain, replayableReads, replayablePrepared, completed, recoveryAttempts,
+    uncertain, replayableReads, replayablePrepared, completed, webProvenance, recoveryAttempts,
     baseCheckpoint: baseCheckpoint || {}, deltaCheckpoint: latestCheckpoint || {},
     checkpoint: checkpoint || {}, finish: finishPayload,
     resolution: resolutionValid ? resolution : null,

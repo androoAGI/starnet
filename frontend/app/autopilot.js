@@ -657,6 +657,7 @@
     // file copy AND skipped the savedOnly honesty line (which is keyed on the same kind). Never drop it again.
     lines.push('    "title": "<short name>", "kind": "tool|fix|draft|doc|patch|other",');
     lines.push(planOnlyFieldFor(ctx.initiative));
+    lines.push('    "ready": "<ONE plain line, under 16 words, the Commander reads first: what is ready and the one thing they do next, in their terms (e.g. \\"A faster movement patch for your parkour game. Apply it, then play one run.\\"). No jargon, no file names>",');
     lines.push('    "summary": "<2-3 SHORT plain sentences a busy person absorbs in ten seconds: what it IS and what it does for them. NEVER an inventory — no inline lists of categories, failure modes, or counts, and no sentence over ~25 words; the deliverable itself holds the detail>",');
     lines.push('    "files": [{ "path": "<relative to ' + dir + '>", "bytes": <number> }],');
     lines.push('    "howToUse": "<ONE short sentence — at most the single run command. The station gives the Commander an Open link and a one-click Implement action (a patch is applied for them), so NEVER write multi-step setup or git instructions here>",');

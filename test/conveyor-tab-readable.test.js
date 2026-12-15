@@ -13,10 +13,11 @@
        so nothing on the tab is under 14px. */
 'use strict';
 const A = require('./_assert.js');
+const { readAppCss } = require('./helpers/frontend-source.js');
 const fs = require('fs');
 const path = require('path');
 const rd = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8').replace(/\r\n/g, '\n');
-const build = rd('frontend/app/build.js'), app = rd('frontend/css/app.css'), polish = rd('frontend/css/refit-polish.css'), readable = rd('frontend/css/readability.css');
+const build = rd('frontend/app/build.js'), app = readAppCss().replace(/\r\n/g, '\n'), polish = rd('frontend/css/refit-polish.css'), readable = rd('frontend/css/readability.css');
 const at = (src, from, to) => { const a = src.indexOf(from); return a < 0 ? '' : src.slice(a, to ? src.indexOf(to, a) : a + 4000); };
 
 /* ---------- the tab: section keys, no paragraph ---------- */

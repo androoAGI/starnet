@@ -183,7 +183,10 @@ const STORES = [
   ['journey-store.js', 'exempt', '', 'the Commander\'s verified progression: outcomes the Commander or a harness contract confirmed, kept as earned'],
   ['request-reservations.js', 'exempt', '', 'API request ids and hashes (24 hour receipts)'],
   ['workflow-takeover.js', 'exempt', '', 'offer decisions keyed by workflow fingerprint (state and time)'],
-  ['session-tombstones.js', 'exempt', '', 'the ledger of deletes itself: ids and times only - it IS the record the purge reads']
+  ['session-tombstones.js', 'exempt', '', 'the ledger of deletes itself: ids and times only - it IS the record the purge reads'],
+  ['procledger.js', 'exempt', '', 'spawned OS child PID receipts (pid, creation time, redacted cmd), no session text'],
+  ['liveprices.js', 'exempt', '', 'regenerable models.dev pricing cache (provider model rates only, no session text)'],
+  ['sub-usage.js', 'exempt', '', 'provider subscription rate-limit windows (utilization and reset times only, no session text)']
 ];
 // stores no pattern above can see, with the entry or exemption that covers them
 const UNKEYED_ENTRIES = {

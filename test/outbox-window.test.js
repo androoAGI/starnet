@@ -12,6 +12,7 @@
    node-loadable, so its streamId contract is asserted by execution. */
 'use strict';
 const { readSidecarSource } = require('./helpers/source');
+const { readAppCss } = require('./helpers/frontend-source.js');
 const A = require('./_assert.js');
 const fs = require('fs');
 const path = require('path');
@@ -23,7 +24,7 @@ const chat = read('frontend/app/chat.js');
 const rstore = read('frontend/app/returnstore.js');
 const app = read('frontend/app/app.js');
 const world = read('frontend/app/world.js');
-const css = read('frontend/css/app.css');
+const css = readAppCss();
 
 /* ---- ONE PLACE FOR FINISHED WORK (Andrew 10-02): the list is DELIVERABLES' TO REVIEW section, not a window ----
    Every old door (the digest, chat) still says openTerm('outbox'); the alias lands it in DELIVERABLES. The floor chute does NOT. */

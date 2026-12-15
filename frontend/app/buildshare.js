@@ -58,10 +58,13 @@ const BuildShare = (() => {
         if (KEY_RE.test(k) && typeof v === 'string' && (!styles || styles[v])) paint[k] = v;
       }
     }
+    // Share only known artwork choices and bounded, room-relative mounts.
+    const finish = src.finish && kind !== 'corridor' && model?.cleanFinish?.(src.finish);
     const tier = int(src.tier);
     return {
       kind, name: cleanName(src.name, 24) || kind.toUpperCase(), rects,
       floorStyle: style(src.floorStyle), floorMat: style(src.floorMat), wallStyle: style(src.wallStyle), wallMat: style(src.wallMat),
+      ...(finish ? { finish } : {}),
       hullStyle: style(src.hullStyle), hullMat: style(src.hullMat), tier: tier != null && tier >= 0 && tier <= 9 ? tier : 0, floorPaint: paint
     };
   }

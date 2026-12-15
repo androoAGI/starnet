@@ -1,5 +1,6 @@
 'use strict';
 const { readSidecarSource } = require('./helpers/source');
+const { readAppCss } = require('./helpers/frontend-source.js');
 // provider-connections-ui.test.js - source guard for additive provider credentials in Settings.
 // ChatGPT/Codex OAuth and OpenRouter BYOK must coexist: signing into Codex must not erase,
 // hide, or leak the OpenRouter key path.
@@ -115,7 +116,7 @@ ok(/body\.querySelectorAll\('\[data-act="to-prov-card"\]\[data-provider\]'\)\.fo
 // the card of its group; a group's head claims no connection state of its own (SET UP is the cards' own bookkeeping).
 {
   const css = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'css', 'settings.css'), 'utf8');
-  const appCss = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'css', 'app.css'), 'utf8');
+  const appCss = readAppCss();
   const at = station.indexOf('  const provFoldOpen = new Map();');
   const fn = station.slice(at, station.indexOf('    function providerCardHtml(p, pi) {', at));
   ok(at > 0 && fn.length > 400 && fn.length < 2600, 'sliced providersHtml\'s grouping (' + fn.length + ' chars)');

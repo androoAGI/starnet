@@ -1,0 +1,418 @@
+'use strict';
+const assert = require('node:assert/strict');
+const WM = require('../frontend/app/worldmodel.js');
+const Finish = require('../frontend/app/roomfinish.js');
+const Art = require('../frontend/app/hullfittings.js');
+const B = require('../frontend/app/buildshare.js');
+const {makeStationStore} = require('../sidecar/station-store.js');
+const S = WM.create();
+const initial = S.serialize();
+{
+  const st=WM.create(),key=st.rooms()[0].id;
+  assert.equal(st.projectGeometry().wallMatOf(key),'bulkhead','legacy null still means Bulkhead');
+  assert.deepEqual(new Set(WM.WALL_ORDER),new Set(Object.keys(WM.WALL_MATERIALS)));
+  assert.equal(new Set(WM.WALL_ORDER).size,WM.WALL_ORDER.length);
+  for(const mat of ['plating','hauler','kiln','teak','medbay','turbine','liner']){
+    const previous=st.projectGeometry().wallMatOf(key);
+    assert.ok(st.setWalls(key,{mat,style:'ash'}).ok);
+    const doc=makeStationStore().validateStationDoc(st.serialize());
+    assert.ok(doc.ok);
+    assert.equal(doc.doc.rooms[key].wallMat,mat);
+    const share=B.readBuild(B.exportBuild(st.serialize(),WM,{name:'Walls'}).text,WM,812);
+    assert.ok(share.ok,share.message);
+    assert.equal(Object.values(share.doc.rooms)[0].wallMat,mat);
+    st.undo();assert.equal(st.projectGeometry().wallMatOf(key),previous);
+    st.redo();assert.equal(st.projectGeometry().wallMatOf(key),mat);
+  }
+  assert.ok(Finish.shipExterior('station','hauler',true));
+  assert.ok(Finish.shipExterior('station','kiln',true));
+  assert.ok(!Finish.shipExterior('station','teak',false));
+  assert.ok(Finish.shipExterior('station','medbay',true));
+  assert.ok(Finish.shipExterior('station','turbine',true));
+  assert.ok(!Finish.shipExterior('station','liner',false));
+}
+const r = S.addRoom({kind:'hab',name:'HAB-466',rect:{x1:24,y1:-3,x2:46,y2:13}});
+assert.ok(r.ok);
+const id = S.roomAt(25,0), slots = () => Art.layout(S.projectGeometry()).rooms.get(id);
+assert.equal(slots().length,8);
+assert.ok(slots().every(s=>s.art));
+assert.deepEqual(S.serialize().rooms[S.spawnRoomId()],initial.rooms[S.spawnRoomId()]);
+const prior = S.serialize();
+const top = slots().find(s=>s.edge==='n');
+assert.ok(S.setFinish(id,{mode:'bare'}).ok);
+assert.ok(slots().every(s=>!s.art));
+for(const part of Object.keys(Finish.parts)) {
+  const s=slots().find(t=>Finish.canMount(part,t.edge));
+  assert.ok(s);
+  assert.ok(S.setFinish(id,{edge:s.edge,x:s.x,y:s.y,part,flip:true}).ok);
+  assert.ok(slots().some(t=>t.part===part&&t.art.mirror));
+}
+assert.ok(S.setFinish(id,{edge:top.edge,x:top.x,y:top.y,part:'dish',flip:true}).ok);
+assert.ok(S.setFinish(id,{interior:'biology'}).ok);
+const custom=S.serialize().rooms[id].finish;
+assert.equal(S.projectGeometry().interiorOf(id),'biology');
+assert.equal(Art.layout(S.projectGeometry()).rooms.get(id)[0].part,'dish');
+S.undo();
+assert.equal(S.projectGeometry().interiorOf(id),'auto');
+S.redo();
+assert.deepEqual(S.serialize().rooms[id].finish,custom);
+const restored=makeStationStore().validateStationDoc(S.serialize());
+assert.ok(restored.ok);
+assert.deepEqual(restored.doc.rooms[id].finish,custom);
+assert.deepEqual(restored.doc.props,prior.props);
+const shared=B.exportBuild(S.serialize(),WM,{name:'Dock'});
+const imported=B.readBuild(shared.text,WM,200);
+assert.ok(imported.ok,imported.message);
+assert.deepEqual(Object.values(imported.doc.rooms).find(r=>r.name==='HAB-466').finish,custom);
+assert.ok(S.moveRoom(id,8,6).ok);
+assert.deepEqual(S.serialize().rooms[id].finish,custom);
+assert.ok(S.resizeRoom(id,{x1:32,y1:3,x2:56,y2:20}).ok);
+assert.ok(slots().some(s=>s.part==='dish'&&s.flip));
+assert.ok(S.addRoom({kind:'lab',rect:{x1:32,y1:-9,x2:56,y2:2}}).ok);
+assert.equal(slots().some(s=>s.edge==='n'),false);
+S.undo();
+assert.ok(slots().some(s=>s.part==='dish'&&s.flip));
+assert.ok(S.setFinish(id,{mode:'auto'}).ok);
+assert.deepEqual(S.serialize().rooms[id].finish,{interior:'biology'});
+assert.ok(S.setFinish(id,{interior:'auto'}).ok);
+assert.equal(S.serialize().rooms[id].finish,undefined);
+assert.equal(S.setFinish(id,{...top,part:'tanks'}).ok,false);
+assert.equal(Finish.clean({mounts:[null,{...top,x:-1},{...top,part:'__proto__'}],interior:'file',notes:'ignored'}),null);
+// Auto is a view of the saved layout. Switching the sky should not touch
+// the layout, resurrect cleared parts or leave invisible hit targets.
+{
+  const station=WM.create(),id=station.spawnRoomId();
+  const count=(g=station.projectGeometry())=>Art.layout(g).rooms.get(id).filter(s=>s.art).length;
+  const n=count();assert.ok(n>0);
+  for(const mat of WM.HULL_ORDER){
+    assert.ok(station.setHull(id,{mat}).ok);
+    const domestic=['timber','clapboard','shingle','brick','stone','stucco','curtain','hedge'].includes(mat);
+    assert.equal(count(),domestic?0:n,mat);
+  }
+  assert.ok(station.setHull(id,{mat:'station'}).ok);
+  for(const mat of WM.WALL_ORDER){
+    assert.ok(station.setWalls(id,{mat}).ok);
+    assert.equal(station.projectGeometry().wallMatOf(id),mat,'selected wall renders as '+mat);
+    assert.equal(count(),['courses','wainscot','hedge','acoustic','teak','liner'].includes(mat)?0:n,mat);
+  }
+  assert.ok(station.setWalls(id,{mat:'bulkhead'}).ok);
+  const G=station.projectGeometry(),saved=station.serialize();
+  let sky='galaxy',ground=null;
+  const code=require('node:fs').readFileSync(require.resolve('../frontend/app/hullfittings.js'),'utf8');
+  const view=require('node:vm').runInNewContext(code+';HullFittings',{
+    RoomFinish:Finish,SpaceBG:{getBackdrop:()=>sky},Terrain:{getGround:()=>ground}
+  });
+  const visible=(g=G,key=id)=>view.layout(g).rooms.get(key).filter(s=>s.art);
+  const orbital=view.layout(G);
+  for(sky of ['void','belt','nursery'])assert.equal(view.layout(G),orbital);
+  ground='moon';assert.equal(visible().length,n);
+  ground='forest';const landed=view.layout(G);assert.equal(visible().length,0);
+  assert.equal(landed.all.length,orbital.all.length);
+  ground=null;
+  for(sky of ['city','ocean'])assert.equal(view.layout(G),landed);
+  sky='galaxy';assert.equal(visible().length,n);
+  assert.deepEqual(station.serialize(),saved);
+  ground='forest';
+  assert.ok(station.setWalls(id,{mat:'pressure'}).ok);assert.equal(visible(station.projectGeometry()).length,n);
+  assert.ok(station.setHull(id,{mat:'timber'}).ok);
+  assert.ok(station.addRoom({kind:'bridge',rect:{x1:24,y1:0,x2:41,y2:10}}).ok);
+  const other=station.roomAt(24,0);
+  assert.ok(station.setHull(other,{mat:'thermal'}).ok);
+  const mixed=station.projectGeometry();
+  assert.equal(visible(mixed).length,0);assert.ok(visible(mixed,other).length);
+  const socket=view.layout(mixed).rooms.get(id).find(s=>s.edge==='n');
+  assert.ok(station.setFinish(id,{...socket,part:'dish',flip:true}).ok);
+  const current=station.projectGeometry();
+  for(ground of ['forest',null]){
+    assert.equal(visible(current).length,1);
+    assert.equal(visible(current)[0].part,'dish');assert.ok(visible(current)[0].flip);
+  }
+  assert.ok(station.setFinish(id,{mode:'bare'}).ok);
+  assert.ok(station.setHull(id,{mat:'thermal'}).ok);
+  assert.equal(visible(station.projectGeometry()).length,0);
+  assert.ok(station.setFinish(id,{mode:'auto'}).ok);
+  assert.equal(visible(station.projectGeometry()).length,n);
+}
+// Equal-size rooms used to receive the same four devices. Check both
+// across a three-wide station and down its two exposed sides.
+{
+  const station=WM.create();
+  for(let i=1;i<6;i++){
+    const x=i%3*18,y=Math.floor(i/3)*11;
+    assert.ok(station.addRoom({kind:'hab',rect:{x1:x,y1:y,x2:x+17,y2:y+10}}).ok);
+  }
+  const list=s=>Art.layout(s.projectGeometry()).all.map(t=>[t.edge,t.part]);
+  const design=list(station);
+  for(const edge of ['n','s','w','e']){
+    const row=design.filter(([e])=>e===edge).map(([,p])=>p);
+    assert.equal(new Set(row).size,'ns'.includes(edge)?3:2,'distinct '+edge+' equipment');
+  }
+  const imported=B.readBuild(B.exportBuild(station.serialize(),WM,{name:'Tier'}).text,WM,900);
+  const copy=WM.create();
+  assert.ok(copy.replaceLayout(imported.doc).ok);
+  assert.deepEqual(list(copy),design,'sharing and renumbering leave automatic gear in place');
+}
+{
+  const station=WM.create(),id=station.spawnRoomId();
+  assert.ok(station.resizeRoom(id,{x1:0,y1:0,x2:89,y2:59}).ok);
+  const plan=Art.layout(station.projectGeometry()).rooms.get(id);
+  for(const edge of ['n','s','w','e']){
+    const row=plan.filter(s=>s.edge===edge).map(s=>s.part);
+    assert.equal(new Set(row).size,5,'long '+edge+' rail');
+  }
+}
+{
+  const station=WM.create();
+  assert.ok(station.addRoom({kind:'hab',rects:[
+    {x1:40,y1:20,x2:77,y2:29},{x1:40,y1:0,x2:50,y2:19},{x1:67,y1:0,x2:77,y2:19}
+  ]}).ok);
+  const slots=Art.layout(station.projectGeometry()).rooms.get(station.roomAt(40,0));
+  const north=slots.filter(s=>s.edge==='n'&&s.art);
+  assert.ok(north.length>=2);
+  assert.equal(new Set(north.map(s=>s.part)).size,north.length,'separate roof runs keep cycling');
+}
+const shape=WM.create();
+assert.ok(shape.addRoom({kind:'factory',rects:[{x1:32,y1:0,x2:58,y2:6},{x1:32,y1:7,x2:39,y2:24}]}).ok);
+const g=shape.projectGeometry(),plan=Art.layout(g);
+assert.equal(Art.layout(g),plan);
+const art=plan.all.map(s=>s.art);
+for (let i=0;i<art.length;i++)for (const b of art.slice(i+1)){
+  const a=art[i];
+  assert.ok(a.x>=b.x+b.w||b.x>=a.x+a.w||a.y>=b.y+b.h||b.y>=a.y+a.h);
+}
+// The furnished module and the clean, shareable starter go through the same planner
+// and model used in Build mode. Start once away from the main room, once beside it.
+const M=WM;
+const Sprites=require('../frontend/app/propsprites.js');
+const SB=require('../frontend/app/stationbuilder.js');
+const env={WorldModel:WM,Pipeline:require('../frontend/app/pipeline.js'),WorkflowLine:require('../frontend/app/workflowline.js'),
+  RoomStyles:require('../frontend/app/roomstyles.js'),PropSprites:Sprites,StationDesign:require('../frontend/app/stationdesign.js'),
+  StationTemplates:require('../frontend/app/stationtemplates.js'),EquipmentHelp:require('../frontend/app/equipmenthelp.js')};
+WM.setPropRules(t=>{
+  const s=Sprites.spec(t);
+  return s?{mount:s.mount||null,stack:!!s.stack,surface:!!s.surface,flat:!!s.flat}:null;
+});
+const {presets}=require('../frontend/app/roomfinish.js');
+const samples = {
+  home:['meeting','starmap_table'],helm:['comms','holo_table'], medical:['lab','diag_scanner'],
+  fabrication:['workshop','weld_robot'], biology:['lab','vat'], hydroponics:['garden','hydro_bed'],
+  galley:['cafe','range_island'], lounge:['lounge','couch'], quarters:['quarters','crew_cot']
+};
+for (const [profile,[style,signature]] of Object.entries(samples)) for (const connected of [false,true]) {
+  const s=M.create();
+  const x=connected?s.rooms()[0].rects[0].x2+1:27;
+  const rect={x1:x,y1:0,x2:x+(connected?17:22),y2:connected?10:16};
+  const added=s.addRoom({name:'HAB-466',kind:'hab',rect}); if(!added.ok)throw Error(JSON.stringify(added));
+  const room=s.roomAt(x,0), config={...env,crew:[],heroId:null,furnishProfile:profile};
+  const plan=SB.planEdit(s.serialize(),{refurnish:{room:'HAB-466',style:presets[profile]?.[0]||style}},config);
+  assert.ok(plan.ok,profile+' '+plan.error);
+  const applied=SB.apply(s,plan.plan,config);
+  const placed=s.props().filter(p=>s.roomAt(p.x,p.y)===room);
+  assert.ok(applied.ok);
+  assert.ok(placed.some(p=>p.t===signature),profile+' includes '+signature);
+  assert.equal(s.projectGeometry().interiorOf(room),profile);
+  assert.equal(s.roomById(room).name,'HAB-466');
+  assert.notEqual(s.spawnRoomId(),room);
+  s.undo();
+  assert.equal(s.props().length,0);
+  assert.equal(s.projectGeometry().interiorOf(room),'auto');
+}
+const file=require('node:fs').readFileSync(require.resolve('../frontend/assets/meridian-works.starnet-build.json'),'utf8');
+const starter=B.readBuild(file,WM,500);
+assert.ok(starter.ok);
+assert.equal(starter.stats.rooms,9);
+assert.equal(starter.stats.props,446);
+const destination=WM.create();
+assert.ok(destination.replaceLayout(starter.doc).ok);
+assert.equal(new Set(destination.rooms().map(r=>r.finish?.interior).filter(Boolean)).size,9);
+assert.ok(destination.props().every(p=>Sprites.spec(p.t)));
+{
+  const styles=require('../frontend/assets/station-styles.json');
+  assert.equal(new Set(styles.map(s=>s.id)).size,6);
+  for(const {id,build} of styles){
+    const result=B.readBuild(JSON.stringify(build),WM,400);
+    assert.ok(result.ok,id);
+    assert.equal(result.stats.props,build.station.props.length);
+    assert.ok(result.doc.props.every(p=>Sprites.spec(p.t)));
+    const station=WM.create();
+    assert.ok(station.replaceLayout(result.doc).ok,id);
+    const plan=Finish.slots(station.projectGeometry(),id!=='orion'&&id!=='lunar-survey');
+    const equipped=[...plan.rooms.values()].filter(row=>row.some(s=>s.part!=='empty'));
+    assert.equal(equipped.length,['orion','lunar-survey','the-annex'].includes(id)?1:0,id);
+    assert.ok(station.undo());
+    assert.equal(station.props().length,0);
+  }
+}
+// A docked rib has two closed clamps, even when flipped. Inspect the actual
+// painted alpha just outside the wall so reversed columns and open pipe ends
+// cannot pass by reporting the correct bounding box.
+function images(){
+  const {loadImage}=require('@napi-rs/canvas');
+  return Promise.all(Art.sheets.map(name=>loadImage(require.resolve('../frontend/assets/meridian-'+name+'.webp'))));
+}
+async function verifyMounts(){
+  const {createCanvas}=require('@napi-rs/canvas');
+  const sheets=await images();
+  const cv=createCanvas(120,144),c=cv.getContext('2d');
+  for(const edge of ['w','e'])for(const key of Object.keys(Finish.parts).filter(k=>Finish.canMount(k,edge)))for(const flip of [false,true]){
+    c.clearRect(0,0,120,144);
+    const a=Art.shape({edge,px:5,py:6,span:11},key,flip);
+    Art.blit(c,a,sheets[a.atlas]);
+    const data=c.getImageData(0,0,120,144).data;
+    const ink=(x,y)=>data[4*(x+y*120)+3]>128;
+    const wall=edge==='w'?52:67,sign=edge==='w'?-1:1;
+    for(const end of [0,1]){
+      let contact=0;
+      for(let i=0;i<Math.ceil(a.h*.12);i++){
+        const y=end?Math.floor(a.y+a.h)-1-i:Math.ceil(a.y)+i;
+        if(ink(wall,y)&&ink(wall+sign*3,y))contact++;
+      }
+      assert.ok(contact>=4,key+' '+edge+' flip '+flip+' missing clamp '+end);
+    }
+    assert.ok(Math.abs(a.w/a.h-a.sw/a.sh)<.001,'no distortion for '+key);
+  }
+}
+{
+  const station=WM.create(),home=station.rooms()[0],room=home.rects[0];
+  const sides=()=>Art.layout(station.projectGeometry()).rooms.get(home.id).filter(s=>s.edge==='e'||s.edge==='w').map(s=>s.part);
+  const original=sides();
+  assert.ok(station.addRoom({kind:'lab',rect:{...room,y1:room.y1-8,y2:room.y1-1}}).ok);
+  assert.deepEqual(sides(),original,'joining a room above preserves both side devices');
+  const small={x1:36,y1:5,x2:40,y2:9};
+  assert.ok(station.addRoom({kind:'lab',rect:small}).ok);
+  const tiny=station.roomAt(37,7),mounts=()=>Art.layout(station.projectGeometry()).rooms.get(tiny);
+  assert.ok(mounts().length===4&&mounts().every(m=>!m.art),'tight edges default to bare');
+  for(const s of mounts()){
+    const part=({n:'dish',s:'tanks',w:'hatch',e:'pipe'})[s.edge];
+    assert.ok(station.setFinish(tiny,{edge:s.edge,x:s.x,y:s.y,part}).ok);
+  }
+  assert.ok(mounts().every(s=>s.art&&s.art.w<=60&&s.art.h<=60),'small manual fittings still fit');
+  assert.equal(mounts().find(s=>s.edge==='n').art.sw,672,'complete rack, including both ends');
+}
+{
+  const station=WM.create();
+  const room=station.rooms()[0],box=room.rects[0];
+  const x=box.x2+1,y=box.y1+4;
+  assert.ok(station.placeHallway({rect:{x1:x,x2:x+6,y1:y,y2:y+1}}).ok);
+  const G=station.projectGeometry();
+  const east=Art.layout(G).rooms.get(room.id).filter(s=>s.edge==='e');
+  assert.ok(east.length,'short uncovered ends still have a socket');
+  for(const s of east){
+    const a=Art.shape(s,'hatch',false);
+    const top=(y-G.origin.ty)*12-36,bottom=(y+2-G.origin.ty)*12+47;
+    assert.ok(a.y+a.h<=top||a.y>=bottom,'the hallway wall and skirt stay clear');
+  }
+}
+// Measure the opaque artwork against the real station silhouette. Counting
+// sockets alone misses equipment buried behind a small room's wall or skirt.
+async function verifyHullContact(){
+  const {createCanvas}=require('@napi-rs/canvas');
+  const sheets=await images();
+  const cv=createCanvas(240,152),ctx=cv.getContext('2d');
+  const previous={document:global.document,U:global.U};
+  try{
+    global.document={createElement:()=>createCanvas(1,1)};
+    global.U={hash:()=>17,shade:c=>c};
+    const Bake=require('../frontend/app/stationbake.js');
+    for(const n of [3,6,11,18]){
+      const station=WM.create(),id=station.spawnRoomId();
+      assert.ok(station.resizeRoom(id,{x1:0,y1:0,x2:n-1,y2:n-1}).ok);
+      const G=station.projectGeometry(),hull=Bake.bake(G).baseCv;
+      const mask=hull.getContext('2d').getImageData(0,0,hull.width,hull.height).data;
+      const solid=(x,y)=>x>=0&&x<hull.width&&y>=0&&y<hull.height&&mask[(y*hull.width+x)*4+3]>128;
+      const tested=new Set();
+      for(const s of Art.layout(G).all)for(const key of Object.keys(Finish.parts)){
+        if(!Finish.canMount(key,s.edge))continue;
+        for(const flip of [false,true]){
+          const a=Art.shape(s,key,flip),x0=Math.floor(a.x),y0=Math.floor(a.y);
+          const w=Math.ceil(a.w)+1,h=Math.ceil(a.h)+1;
+          ctx.clearRect(0,0,w,h);
+          ctx.save();ctx.translate(-x0,-y0);Art.blit(ctx,a,sheets[a.atlas],0,true);ctx.restore();
+          const ink=ctx.getImageData(0,0,w,h).data;
+          let total=0,visible=0,touch=0;
+          for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+            if(ink[4*(y*w+x)+3]<=128)continue;
+            total++;
+            const X=x+x0,Y=y+y0;
+            if(solid(X,Y))continue;
+            visible++;
+            if(solid(X-1,Y)||solid(X+1,Y)||solid(X,Y-1)||solid(X,Y+1))touch++;
+          }
+          const label=[n,s.edge,key,flip].join(' ');
+          assert.ok(visible>total/2,label+' hidden behind hull');
+          assert.ok(touch>=2,label+' detached from hull');
+          tested.add(key);
+        }
+      }
+      assert.equal(tested.size,Object.keys(Finish.parts).length);
+    }
+    // Check the painted surface on a newly drawn
+    // 18x25 HAB, including both east brackets and the first exposed lamp.
+    const copy=WM.create();
+    assert.ok(copy.addRoom({kind:'hab',rect:{x1:24,y1:0,x2:41,y2:24}}).ok);
+    const room=copy.roomAt(24,0),base=copy.projectGeometry(),edge=Art.layout(base).rooms.get(room).filter(s=>s.edge==='e');
+    assert.deepEqual(edge.map(s=>s.part),['hatch','pipe']);
+    assert.equal(edge[0].art.sx,84);
+    for(const s of edge)assert.ok(s.art.sy+s.art.sh<=417,'no pipe tails below the saddle');
+    const fixture=(G)=>{
+      const cv=Bake.bake(G).baseCv,z=G.zones[room];
+      const data=cv.getContext('2d').getImageData((31-G.origin.tx)*12-8,(z.y2+1)*12+20,16,7).data;
+      let amber=0;
+      for(let i=0;i<data.length;i+=4)if(data[i]>155&&data[i+1]>88&&data[i+2]<145)amber++;
+      return amber;
+    };
+    assert.ok(fixture(base)>=4,'exposed plate carries a warm running light');
+    assert.ok(copy.setHull(room,{mat:'stone'}).ok);
+    assert.equal(fixture(copy.projectGeometry()),0,'building materials omit the lamp');
+    copy.undo();
+    assert.ok(copy.placeHallway({rect:{x1:29,x2:32,y1:25,y2:32}}).ok);
+    assert.equal(fixture(copy.projectGeometry()),0,'hallway connection removes the lamp');
+    copy.undo();
+    assert.ok(fixture(copy.projectGeometry())>=4,'undo re-exposes the complete lamp');
+    for(const flip of [false,true]){
+      const rack=Art.shape({edge:'n',span:18,px:9,py:10},'relay',flip);
+      const at=t=>{
+        ctx.clearRect(0,0,cv.width,cv.height);
+        Art.blit(ctx,rack,sheets[0],t,false);
+        return ctx.getImageData(0,0,cv.width,cv.height).data;
+      };
+      const painted=at(0);
+      assert.ok(painted.some(Boolean),'roof artwork drawn');
+      assert.deepEqual(at(540),painted,'no timed flash over the painted lens');
+    }
+  }finally{Object.assign(global,previous)}
+}
+{
+  const station=WM.create();
+  for(const gap of [11,12]){
+    const y=11+gap;
+    assert.ok(station.addRoom({kind:'factory',rect:{x1:0,x2:17,y1:y,y2:y+8}}).ok);
+    const G=station.projectGeometry(),rack=Art.layout(G).rooms.get(station.roomAt(1,y)).find(s=>s.edge==='n');
+    assert.ok(rack.art.y>=(11-G.origin.ty)*12+47,'crane clears the next room');
+    station.undo();
+  }
+}
+for(const edge of ['n','s']){
+  const station=WM.create(),y=edge==='n'?16:0,arm=edge==='n'?0:9;
+  assert.ok(station.addRoom({kind:'bridge',rects:[
+    {x1:30,x2:51,y1:y,y2:y+8},{x1:30,x2:37,y1:arm,y2:arm+15},{x1:44,x2:51,y1:arm,y2:arm+15}
+  ]}).ok);
+  const G=station.projectGeometry(),s=Art.layout(G).rooms.get(station.roomAt(31,y)).find(s=>s.edge===edge&&s.span===6);
+  assert.ok(s.art.x>=(38-G.origin.tx)*12+7&&s.art.x+s.art.w<=(44-G.origin.tx)*12-7,'both return walls clear');
+}
+{
+  const station=WM.create(),id=station.spawnRoomId();
+  assert.ok(station.resizeRoom(id,{x1:0,y1:0,x2:2,y2:2}).ok);
+  const s=Art.layout(station.projectGeometry()).all.find(s=>s.edge==='s');
+  assert.ok(station.setFinish(id,{edge:s.edge,x:s.x,y:s.y,part:'thrust'}).ok);
+  const G=station.projectGeometry();
+  const code=require('node:fs').readFileSync(require.resolve('../frontend/app/hullpalette.js'),'utf8');
+  const palette=require('node:vm').runInNewContext(code+';HullPalette',{HullFittings:Art,RoomFinish:Finish});
+  palette.open('hull');
+  assert.equal(palette.hit(G,{tx:1,ty:6})?.part,'thrust','tap on the first visible row of a small thruster');
+  // A second click may arrive before Build produces its next projection.
+  assert.ok(palette.apply(station,G,id,{tx:1,ty:0}).ok);
+  const top=Art.layout(G).rooms.get(id).find(s=>s.edge==='n');
+  assert.equal(top.part,'relay','the next tool sees the newly placed rack on the same projection');
+}
+verifyMounts().then(verifyHullContact).then(()=>console.log('room-finish.test: OK')).catch(e=>{console.error(e);process.exitCode=1});

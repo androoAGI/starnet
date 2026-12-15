@@ -9,8 +9,9 @@ const fs = require('fs');
 const path = require('path');
 const A = require('./_assert.js');
 const F = require('../sidecar/file-response.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
-const chat = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'chat.js'), 'utf8');
+const chat = readFrontendFile('frontend/app/chat.js');
 const dlv = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'deliverables.js'), 'utf8');
 
 const reSrc = (/const TEXT_DOC_RE = (\/[^\n]+\/i);/.exec(chat) || [])[1];

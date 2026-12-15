@@ -1610,9 +1610,14 @@
       if (!staticProbe && (!proof.ok || !key || opts.modelsRequireAuth !== false)) return proof;
       // Public catalogs cannot validate an optional custom key. Prove the actual inference wire, with
       // the caller's deadline and a tiny output ceiling, before reporting an authenticated success.
+      // GH #217: never probe a CUSTOM endpoint with a foreign active model (e.g. gpt-6.2-sol) that its own /models
+      // did not list — use the requested model when listed (GH #126), else the endpoint's first listed chat model.
       try {
         let answered = false;
-        const model = staticProbe ? staticModels[0].id : (o.model || proof.models[0].id);
+        const listed = Array.isArray(proof.models) ? proof.models.filter(m => m && m.id) : [];
+        const reqListed = o.model && listed.find(m => m.id === o.model);
+        const chatPick = listed.find(m => !/(?:^|[\/_-])(?:embed|embedding|whisper|tts|audio|speech|rerank|moderation|dall-e|imagen|flux|sora|veo)(?:$|[\/_-])/i.test(m.id)) || listed[0];
+        const model = staticProbe ? staticModels[0].id : (reqListed ? reqListed.id : ((chatPick && chatPick.id) || o.model));
         for await (const ev of stream({ model, messages: [{ role: 'user', content: 'Reply OK.' }],
           max_tokens: 8, isTask: false, signal: o.signal })) {
           if (ev && ev.type === 'text' && ev.delta) { answered = true; break; }

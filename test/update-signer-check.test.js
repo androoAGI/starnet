@@ -8,13 +8,14 @@
      - the shell unpacks with the very tar/flate2 the plugin links (one Cargo.lock entry each);
      - every refusal reads in the Update Center as a refused download, and the no-team one as written. */
 'use strict';
+const { readTauriSource } = require('./helpers/tauri-source.js');
 const A = require('./_assert.js');
 const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.join(__dirname, '..');
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
-const main = read('src-tauri/src/main.rs');
+const main = readTauriSource();
 const verify = read('src-tauri/src/update_verify.rs');
 const train = read('.github/workflows/release-train.yml');
 const toml = read('src-tauri/Cargo.toml');

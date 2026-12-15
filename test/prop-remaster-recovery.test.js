@@ -12,7 +12,7 @@ async function fixture(count=1,options={}){
   const canvases=[],pending=[],state={now:1000,failLoads:0,hold:false,blankFresh:false,failDefaultContext:false,failCpuAfter:null,cpuRequests:0,cpuReads:0,defaultReads:0,requests:0,active:0,maxActive:0};
   if(options.refuseCpu)state.failCpuAfter=0;
   const projection=options.projection?require('../frontend/app/projection-prop-effects.js'):null;
-  const ids=projection?['console','connector_portal']:Array.from({length:count},(_,i)=>'sample_'+i),props={},geometry={};
+  const ids=options.ids||(projection?['console','connector_portal']:Array.from({length:count},(_,i)=>'sample_'+i)),props={},geometry={};
   for(const id of ids){const binding=projection?.classify(id)?.binding,spec={...view(id+'.png'),...(options.mode?{mode:options.mode}:{}),...(binding?{sourceWidth:binding.width,sourceHeight:binding.height}:{})};props[id]={views:{s:spec}};geometry[id+':s']={image:spec.image,width:spec.sourceWidth,height:spec.sourceHeight,crop:{x:0,y:0,width:spec.sourceWidth,height:spec.sourceHeight}};}
   class Image {constructor(){const c=solid();Object.defineProperty(c,'src',{set(url){
     const spec=Object.values(props).map(p=>p.views.s).find(v=>url.endsWith('/'+v.image));
@@ -43,7 +43,21 @@ async function fixture(count=1,options={}){
   const scope={...composedOwners,module:{exports:{}},console,URLSearchParams,location:{search:''},Image,ImageData:Canvas.ImageData,
     performance:{now:()=>state.now},Date,setTimeout,clearTimeout,queueMicrotask,document,
     IndustrialTextures:{isRemaster:()=>true},...(projection?{ProjectionPropEffects:projection}:{}),fetch:async url=>({ok:true,json:async()=>url.endsWith('runtime-geometry.json')?{version:1,views:geometry}:{version:1,props}})};
-  vm.runInNewContext(source,scope);const api=scope.module.exports;await api.ready;
+  if(options.race){
+    document.getElementById=id=>id==='screen-game'?{}:null;
+    state.hold=true;
+  }
+  vm.runInNewContext(source,scope);const api=scope.module.exports;
+  if(options.race){
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(pending.length,4,'boot decoders held');
+    const demand=api.ensureProps(ids);
+    state.hold=false;
+    while(pending.length)pending.shift()();
+    await demand;
+    assert.equal(api.status().views.length,ids.length,'demand waits for boot and the remaining cold prop');
+  }
+  await api.ready;
   if(options.refuseCpu)state.failCpuAfter=null;
   assert.equal(api.status().failures.length,0,'fixture artwork loaded');
   const output=Canvas.createCanvas(144,144),g=output.getContext('2d');g.scale(6,6);let nativeCalls=0;
@@ -58,6 +72,33 @@ const tests=[];
 function test(name,run){tests.push([name,run]);}
 function sameArt(f,id){assert.deepEqual(f.draw(id),{authored:true,pixel:rgb},'known authored art remains visible; legacy fallback is not selected');}
 function recoveryAPI(f){assert.equal(typeof f.api.restore,'function','global recovery is available');assert.equal(typeof f.api.whenRecovered,'function','recovery completion is observable');}
+
+test('saved props requested during boot are charged and decoded once',async()=>{
+  const ids=['chair','workbench','coffee','plant','sample_late'];
+  const reference=await fixture(5,{ids});
+  const f=await fixture(5,{ids,race:true});
+  assert.equal(f.state.requests,ids.length);
+  assert.equal(f.state.maxActive,4);
+  assert.equal(f.api.status().pixels,reference.api.status().pixels);
+  assert.equal(f.api.status().recoveryBytes,reference.api.status().recoveryBytes);
+});
+
+test('recessed floor light has two steady amber lenses through graphics recovery',async()=>{
+  const id='arc_floorlight',f=await fixture(1,{ids:[id],projection:true,mode:'approved'});
+  const read=now=>[5.15,6,6.85].map(y=>f.draw(id,{now},[6,y]).pixel);
+  const initial=read(0),budget=f.api.status();
+  for(const [r,g,b,a] of [initial[0],initial[2]]){
+    assert.ok(r>=228&&g>=140&&g>b+50&&a===255,'warm glass '+[r,g,b,a]);
+  }
+  assert.ok(initial[1][1]+70<Math.min(initial[0][1],initial[2][1]),'bridge separates lenses');
+  assert.deepEqual(read(3600),initial);
+  assert.equal(f.state.defaultReads,0,'no extra GPU read for the finish');
+  f.api.restore();await f.api.whenRecovered();
+  assert.deepEqual(read(7200),initial);
+  assert.equal(f.api.status().pixels,budget.pixels);
+  assert.equal(f.api.status().recoveryBytes,budget.recoveryBytes);
+  assert.equal(f.nativeCalls,0);
+});
 
 test('context loss preserves artwork, physical geometry and pixel picking immediately',async()=>{
   const f=await fixture();sameArt(f);const before=copy(f.api.viewGeometry(f.ids[0]));

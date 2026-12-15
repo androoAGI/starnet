@@ -9,12 +9,13 @@
    crew — …"; the empty API KEYS line is dim 16px; PROJECTS reads "No projects yet" (16px) over a 14px line. */
 'use strict';
 const A = require('./_assert.js');
+const { readAppCss } = require('./helpers/frontend-source.js');
 const fs = require('node:fs');
 const path = require('node:path');
 const read = p => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 const strip = s => s.replace(/\/\*[\s\S]*?\*\//g, '');
 const rule = (src, sel) => { const m = new RegExp('(?:^|\\n)' + sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{([^}]*)\\}').exec(src); return m ? m[1] : ''; };
-const app = strip(read('frontend/css/app.css')), pip = strip(read('frontend/css/pipglass.css'));
+const app = strip(readAppCss()), pip = strip(read('frontend/css/pipglass.css'));
 
 /* #7 */
 const con = read('frontend/app/windows/connectors.js');

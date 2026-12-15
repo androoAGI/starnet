@@ -127,6 +127,41 @@ const MODEL = 'hook-job-fixture';
     A.eq(count('hold-live'), 1, 'stopping the live job never retries it');
     A.eq((await fixture.json('DELETE', '/api/line-jobs/' + live.body.jobId)).body.stopRequested, false, 'a finished job has no fresh stop action');
 
+    // GH #97: external webhook caller cancels its own queued and live jobs over a public tunnel Host using only its trigger secret (no station launch token).
+    const otherTrigger = await api('POST', '/api/routing/triggers', { kind: 'webhook', lineId, maxPerHour: 60, config: { task: 'Other trigger work.' } });
+    const rawTunnel = (method, route, headers, body) => new Promise((resolve, reject) => {
+      const req = http.request({ host: '127.0.0.1', port: fixture.port, path: route, method,
+        headers: Object.assign({ Host: 'webhook-cancel.trycloudflare.com' }, headers || {}) }, res => {
+        let text = ''; res.on('data', d => { text += d; });
+        res.on('end', () => { let parsed = null; try { parsed = JSON.parse(text); } catch (_) {} resolve({ status: res.statusCode, text, body: parsed }); });
+      });
+      req.on('error', reject);
+      if (body != null) req.write(body);
+      req.end();
+    });
+    const extLive = await hook(trigger, 'ext-live', { token: 'hold-extcancel' });
+    assert.equal(extLive.status, 202, extLive.text);
+    await until(() => held.has('hold-extcancel'), 'external-cancel live upstream call');
+    const extQueued = await hook(trigger, 'ext-queued', { token: 'ext-queued-stop' });
+    assert.equal(extQueued.status, 202, extQueued.text);
+    const badSecretCancel = await rawTunnel('DELETE', '/api/hooks/' + trigger.trigger.id + '/jobs/' + extLive.body.jobId, { 'X-StarNet-Hook-Key': 'wrong-secret' });
+    A.eq(badSecretCancel.status, 401, 'wrong trigger secret cannot cancel a webhook job');
+    const crossTriggerCancel = await rawTunnel('DELETE', '/api/hooks/' + otherTrigger.trigger.id + '/jobs/' + extLive.body.jobId, { 'X-StarNet-Hook-Key': otherTrigger.secret });
+    A.eq(crossTriggerCancel.status, 404, 'another trigger secret cannot cancel trigger A job');
+    const getHookJobBlocked = await rawTunnel('GET', '/api/hooks/' + trigger.trigger.id + '/jobs/' + extLive.body.jobId, { 'X-StarNet-Hook-Key': trigger.secret });
+    A.eq(getHookJobBlocked.status, 403, 'GET on external hook job path remains blocked by Host floor');
+    const extStopQueued = await rawTunnel('DELETE', '/api/hooks/' + trigger.trigger.id + '/jobs/' + extQueued.body.jobId, { 'X-StarNet-Hook-Key': trigger.secret });
+    A.eq([extStopQueued.status, extStopQueued.body && extStopQueued.body.stopRequested, extStopQueued.body && extStopQueued.body.outcome], [200, true, 'stopped'], 'external DELETE durably stops queued webhook job over tunnel Host');
+    A.eq([extStopQueued.body && extStopQueued.body.runs, extStopQueued.text.indexOf(fixture.token) < 0], [undefined, true], 'external cancel answer leaks neither internal runs nor station token');
+    A.eq(count('ext-queued-stop'), 0, 'externally cancelled queued job buys no provider call');
+    const extStopLive = await rawTunnel('POST', '/api/hooks/' + trigger.trigger.id + '/jobs/' + extLive.body.jobId + '/cancel', { 'X-StarNet-Hook-Key': trigger.secret, 'Content-Type': 'application/json' }, '{}');
+    A.ok([200, 202].includes(extStopLive.status) && extStopLive.body && extStopLive.body.stopRequested, 'external POST .../cancel reaches the live job owner over tunnel Host');
+    A.eq((await settled(extLive.body.jobId)).outcome, 'stopped', 'externally cancelled live job settles stopped');
+    await until(() => !held.has('hold-extcancel'), 'external-cancel upstream abort');
+    const extStopAgain = await rawTunnel('DELETE', '/api/hooks/' + trigger.trigger.id + '/jobs/' + extLive.body.jobId, { 'X-StarNet-Hook-Key': trigger.secret });
+    A.eq([extStopAgain.status, extStopAgain.body && extStopAgain.body.stopRequested, extStopAgain.body && extStopAgain.body.outcome], [200, false, 'stopped'], 'duplicate external cancel is idempotent');
+    A.eq(count('hold-extcancel'), 1, 'external live cancel never retries upstream');
+
     fs.writeFileSync(ackMarker, 'drop only the acceptance acknowledgement');
     let acknowledgementLost = false;
     try { await hook(trigger, 'lost-ack', { token: 'lost-ack' }); } catch (_) { acknowledgementLost = true; }

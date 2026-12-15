@@ -15,6 +15,7 @@
    dev/crew-fit-probe.mjs and dev/crew-fit-stress.mjs. */
 'use strict';
 const A = require('./_assert.js');
+const { readAppCss } = require('./helpers/frontend-source.js');
 const fs = require('fs');
 const path = require('path');
 const { crewCap, rowsAtHeight, ROWS_MIN, SHARE, WS_FLOOR } = require('../frontend/app/leftrail.js');
@@ -120,7 +121,7 @@ A.eq(rowsAtHeight([], 200), 0, 'an empty roster has no notch to land on');
 
 /* ---- 4. SOURCE-LOCK the seam: the handle, the persistence unit, the drag vocabulary ---- */
 const html = fs.readFileSync(path.join(__dirname, '../frontend/index.html'), 'utf8');
-const appcss = fs.readFileSync(path.join(__dirname, '../frontend/css/app.css'), 'utf8');
+const appcss = readAppCss();
 
 A.ok(/id="crew-vresizer"[^>]*class="row-resizer"/.test(html), 'the rail ships the CREW/SESSIONS seam');
 A.ok(/role="separator"[^>]*aria-orientation="horizontal"/.test(html), '…announced as a horizontal separator');

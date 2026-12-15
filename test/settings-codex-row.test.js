@@ -11,13 +11,14 @@
      · the error card's codex-class door reads ⏼ RECONNECT CHATGPT and deep-links Settings→providers */
 'use strict';
 const A = require('./_assert.js');
+const { readAppCss } = require('./helpers/frontend-source.js');
 const fs = require('fs'); const path = require('path');
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8');
 const ui = read('frontend', 'app', 'stationui.js');
 const appjs = read('frontend', 'app', 'app.js');
 const signin = read('frontend', 'app', 'codexsignin.js');
 const html = read('frontend', 'index.html');
-const css = read('frontend', 'css', 'app.css');
+const css = readAppCss();
 
 // ---- the panel consumes the full status truth ----
 A.ok(/codexStatusKnown\s*=\s*next/.test(ui) && /expired:\s*!!\(j && j\.expired\)/.test(ui), 'stationui stores connected+expired+reason from /api/auth/codex/status (not a lone bool)');

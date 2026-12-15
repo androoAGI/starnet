@@ -20,6 +20,8 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
+const { createJsonStore } = require('../persist/json-store.js');
+const { note: failNote } = require('../failopen.js');
 
 const SOURCE_URL = 'https://models.dev/api.json';
 const REFRESH_MS = 24 * 60 * 60 * 1000;
@@ -72,26 +74,33 @@ function makeLivePrices(deps) {
   let fetchedAt = 0;
   let refreshing = false;
 
+  const store = file ? createJsonStore({
+    fs: deps.fs || fs,
+    path: deps.path || path,
+    file,
+    tag: 'liveprices',
+    defaults: () => null,
+    normalize: raw => raw
+  }) : null;
+
   // boot: last-good disk cache, synchronously — cheap (a few KB) and makes lookup warm from turn one
-  if (file) {
-    try {
-      const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
-      if (raw && raw.byFamily && typeof raw.byFamily === 'object') {
-        // re-validate what we ourselves wrote — a corrupted cache must not poison the seatbelt
-        const clean = {};
-        for (const fam of Object.keys(FAMILY_TO_PROVIDER)) {
-          const t = raw.byFamily[fam];
-          if (!t || typeof t !== 'object') continue;
-          const ct = {};
-          for (const id of Object.keys(t)) {
-            const v = t[id];
-            if (v && saneRate(Number(v.in)) && saneRate(Number(v.out))) ct[id] = { in: Number(v.in), out: Number(v.out) };
-          }
-          if (Object.keys(ct).length) clean[fam] = ct;
+  if (store) {
+    const raw = store.load();
+    if (raw && raw.byFamily && typeof raw.byFamily === 'object') {
+      // re-validate what we ourselves wrote — a corrupted cache must not poison the seatbelt
+      const clean = {};
+      for (const fam of Object.keys(FAMILY_TO_PROVIDER)) {
+        const t = raw.byFamily[fam];
+        if (!t || typeof t !== 'object') continue;
+        const ct = {};
+        for (const id of Object.keys(t)) {
+          const v = t[id];
+          if (v && saneRate(Number(v.in)) && saneRate(Number(v.out))) ct[id] = { in: Number(v.in), out: Number(v.out) };
         }
-        if (Object.keys(clean).length) { byFamily = clean; fetchedAt = Number(raw.fetchedAt) || 0; }
+        if (Object.keys(ct).length) clean[fam] = ct;
       }
-    } catch (_) { /* no cache yet, or garbage — built-ins answer until a refresh lands */ }
+      if (Object.keys(clean).length) { byFamily = clean; fetchedAt = Number(raw.fetchedAt) || 0; }
+    }
   }
 
   /* lookup(family, id) -> { in, out } | null — exact id first, then longest prefix (a dated or
@@ -128,11 +137,10 @@ function makeLivePrices(deps) {
       if (!table) return false;             // shape drifted — keep last-good, try again next cadence
       byFamily = table;
       fetchedAt = now();
-      if (file) {
+      if (store) {
         try {
-          fs.mkdirSync(path.dirname(file), { recursive: true });
-          fs.writeFileSync(file, JSON.stringify({ fetchedAt, byFamily }, null, 2));
-        } catch (_) { /* a failed cache write only costs the next boot a refetch */ }
+          await store.saveAsync({ fetchedAt, byFamily });
+        } catch (e) { failNote('liveprices.save', e); }
       }
       return true;
     } catch (_) { return false; }

@@ -185,7 +185,7 @@ const Build = (() => {
   let hoverThumb = null;
   // SURFACE targets one surface at a time — the deck or the walls — so the palette stays two rows
   // instead of four. 'follow' wall colour = inherit the room's floor hue (the default).
-  let paintTarget = 'floor', wallMat = 'plating', wallStyle = 'follow';
+  let paintTarget = 'floor', wallMat = 'bulkhead', wallStyle = 'follow';
   // a deck MATERIAL the Commander picked from the palette (not PLATE by default): only a picked one rides a brush drag (paintLaysDeck)
   let matPicked = false;
   // the SHELL axis — a room's exterior, the surface you see from outside the station (WorldModel's
@@ -347,7 +347,7 @@ const Build = (() => {
     projectionDirty = false;
     cache = worldBake ? worldBake.cache : null;
     cacheGeo = worldBake ? worldBake.geo : null;
-    bakeDirty = !worldBake; bakeDirtyRects = null; bakeDirtyRectsGlobal = false; bakeVisibleOnly = false; planDirty = true;
+    waitingBake = false; bakeDirty = !worldBake; bakeDirtyRects = null; bakeDirtyRectsGlobal = false; bakeVisibleOnly = false; planDirty = true;
     frameFailures = 0;
     clearTimeout(frameRetryTimer); frameRetryTimer = 0;
     convey = (typeof Conveyor !== 'undefined') ? Conveyor.create({ onDeliver: onBuildDeliver, onAdvance: onBuildAdvance }) : null;
@@ -1352,16 +1352,6 @@ const Build = (() => {
       renderPropGrid();
     } else if (tool === 'paint' || (tool === 'select' && buildGroup === 'surfaces')) {
       if (tool === 'select') pal.addEventListener('click', armPaintFromBrowse, true);   // the same function twice is one listener
-      /* SURFACE — TWO AXES, TWO SECTIONS: the MATERIAL (what the surface is made of) and the HUE
-         (what colour it is). They compose — every material renders in whatever colour is selected
-         — so the Commander picks a room's finish the way you'd pick flooring: the stuff, then the
-         shade. Both sections speak the SAME card language as the prop gallery (a dark inset chip
-         with a phosphor rim). They used to be bare <button>s with only a border declared, which
-         let the UA paint its own grey buttonface + Arial behind every material name — raw HTML
-         chrome sitting inside a CRT panel. Never ship a bare button here. */
-      /* THREE surfaces now, not two (2026-08-05). DECK and WALLS dress the inside of a room; SHELL is
-         what the station shows the sky — and it was the one surface with no palette at all. Same two
-         sections, same card language: adding the axis is a third target, not a third panel. */
       const walls = paintTarget === 'walls', shell = paintTarget === 'hull';
       paletteLabel = shell ? 'SHELL' : walls ? 'WALLS' : 'DECK';
       const styles = station.FLOOR_STYLES || {};
@@ -1382,7 +1372,7 @@ const Build = (() => {
         pal.appendChild(wrap);
       };
 
-      // TARGET — deck or walls. Two surfaces, one palette; reuses the tier-toggle idiom.
+      // The deck and shell both have a second palette for room detailing.
       const tgt = document.createElement('div'); tgt.className = 'refit-tiers';
       tgt.setAttribute('aria-label', 'Surface target');
       [['floor', '▧ DECK'], ['walls', '▤ WALLS'], ['hull', '▥ SHELL']].forEach(([id, label]) => {
@@ -1396,9 +1386,10 @@ const Build = (() => {
         tgt.appendChild(b);
       });
       pal.appendChild(tgt);
+      if (typeof HullPalette === 'undefined' || !HullPalette.panel(pal, paintTarget, cap, () => { renderPalette(); setHint(); sfx('click'); })) {
 
       cap('MATERIAL', (matCatalog[curMat] && matCatalog[curMat].label) || '');
-      const matGrid = document.createElement('div'); matGrid.className = 'refit-matgrid';
+      const matGrid = document.createElement('div'); matGrid.className = walls ? 'refit-matgrid refit-wallgrid' : 'refit-matgrid';
       matGrid.setAttribute('aria-label', shell ? 'Shell materials' : walls ? 'Wall materials' : 'Deck materials');
       order.forEach(mid => {
         const def = matCatalog[mid];
@@ -1416,7 +1407,7 @@ const Build = (() => {
         // own 12px tile — pixel art is never scaled, and ten patches must still fit without the
         // dock growing into a full-height wall.
         b.appendChild(shell ? hullSwatchCanvas(mid, hullBaseFor(mid), 5, 34)
-          : walls ? wallSwatchCanvas(mid, wallBaseFor(mid), 5, 30) : matSwatchCanvas(mid, styleBaseFor(mid), 5, 3));
+          : walls ? wallSwatchCanvas(mid, wallBaseFor(mid), 4, 30) : matSwatchCanvas(mid, styleBaseFor(mid), 5, 3));
         const nm = document.createElement('span'); nm.className = 'refit-matname'; nm.textContent = def.label;
         b.appendChild(nm);
         // the shell catalog carries a one-line blurb — nine exteriors is past the point where a name
@@ -1476,6 +1467,7 @@ const Build = (() => {
         hueGrid.appendChild(b);
       });
       pal.appendChild(hueGrid);
+      }
     } else if (tool === 'belt') {
       /* the BELT tool's idle state, in the other tabs' voice — a title and one line, like Rooms' "Make space" (2026-09-30: the
          paragraph that sat here went; the whole gesture is spelled out in the tool help under the palette) */
@@ -1966,36 +1958,37 @@ const Build = (() => {
 
   const SWATCH_TILE = 12;   // the bake's own tile size — samples are drawn 1:1, never scaled
 
-  /* the hue a DECK material's chip previews in. The SELECTED material previews in the hue that is
-     actually selected: anything else lets a chip promise a look the deck won't deliver once you
-     override its suggested tone (pick PLANK, then COBALT, and a walnut chip is now a lie). An
-     UNSELECTED material previews in its own suggested tone, which stays honest because clicking it
-     MOVES the hue there — the chip is showing you what that click produces. */
+  // Show the suggested tone on unselected chips and the actual choice on the selected one.
   function styleBaseFor(mid) {
     const def = station.FLOOR_MATERIALS && station.FLOOR_MATERIALS[mid];
     const sid = (mid !== mat && def && def.suggest && station.FLOOR_STYLES[def.suggest]) ? def.suggest : style;
     return (station.FLOOR_STYLES[sid] || station.FLOOR_STYLES.hull).base;
   }
-  /* the material chip is rendered by the REAL bake (StationBake.sampleMaterial paints through the
-     same per-tile painters the station uses), so a deck preview can never promise a look the
-     station won't deliver. Falls back to the flat colour chip if the bake module isn't loaded. */
-  function matSwatchCanvas(mid, base, cols, rows) {
-    const w = (cols || 4) * SWATCH_TILE, h = (rows || 2) * SWATCH_TILE;
-    const c = document.createElement('canvas'); c.width = w; c.height = h;
+  // A lazy texture may arrive after the first sample. Record just those
+  // swatches so the picker can repaint them without losing scroll or focus.
+  const missingArt = () => typeof IndustrialTextures === 'undefined' ? 0 : IndustrialTextures.missingReads?.() || 0;
+  const waitingChips = new WeakMap();
+  let waitingBake = false;
+  function surfaceChip(method, mid, base, cols, rows, height, scale = 1) {
+    const c = document.createElement('canvas'), w = cols * SWATCH_TILE;
+    c.width = w * scale; c.height = height * scale;
     const x = c.getContext('2d'); x.imageSmoothingEnabled = false;
-    x.fillStyle = base; x.fillRect(0, 0, w, h);
-    try { if (typeof StationBake !== 'undefined' && StationBake.sampleMaterial) StationBake.sampleMaterial(x, mid, base, cols || 4, rows || 2, SWATCH_TILE); }
-    catch (e) { /* a swatch must never break the palette */ }
-    return c;
+    if (scale !== 1) x.scale?.(scale, scale);
+    function paint() {
+      const before = missingArt();
+      x.fillStyle = base || '#191712'; x.fillRect(0, 0, w, height);
+      try { if (typeof StationBake !== 'undefined') StationBake[method]?.(x, mid, base, cols, rows, SWATCH_TILE); }
+      catch (e) { /* a swatch must never break the palette */ }
+      if (before !== missingArt()) waitingChips.set(c, paint);
+      else waitingChips.delete(c);
+    }
+    paint(); return c;
   }
-
-  // the hue a WALL chip previews in — same honesty rule as styleBaseFor. AUTO has no hue of its
-  // own, so it borrows the currently selected deck colour, which is exactly what "match the deck"
-  // will produce.
+  const matSwatchCanvas = (id, b, n = 4, rows = 2) => surfaceChip('sampleMaterial', id, b, n, rows, rows * SWATCH_TILE);
   function wallBaseFor(mid) {
     const def = station.WALL_MATERIALS && station.WALL_MATERIALS[mid];
-    if (wallStyle !== 'follow' && station.FLOOR_STYLES[wallStyle]) return station.FLOOR_STYLES[wallStyle].base;
-    const sid = (mid !== wallMat && def && def.suggest && station.FLOOR_STYLES[def.suggest]) ? def.suggest : style;
+    const hint = mid !== wallMat && def && def.suggest;
+    const sid = hint || (wallStyle !== 'follow' ? wallStyle : style);
     return (station.FLOOR_STYLES[sid] || station.FLOOR_STYLES.hull).base;
   }
   /* the hue a SHELL chip previews in. Distinct from wallBaseFor in one way that matters: AUTO here
@@ -2010,31 +2003,9 @@ const Build = (() => {
     if (hullStyle !== 'follow' && station.FLOOR_STYLES[hullStyle]) return station.FLOOR_STYLES[hullStyle].base;
     return hullAutoBase(mid);
   }
-  // same contract as the other two: painted by the REAL hull recipes. A shell chip shows the plate
-  // ring AND the skirt below it, because those are two different surfaces of one material and a
-  // preview of only the ring can't tell TIMBER from CLAPBOARD (see the sampleHull note).
-  function hullSwatchCanvas(mid, base, cols, height) {
-    const w = (cols || 4) * SWATCH_TILE, h = height || 32;
-    const c = document.createElement('canvas'); c.width = w; c.height = h;
-    const x = c.getContext('2d'); x.imageSmoothingEnabled = false;
-    const b = base === undefined ? hullBaseFor(mid) : base;
-    x.fillStyle = b || '#191712'; x.fillRect(0, 0, w, h);
-    try { if (typeof StationBake !== 'undefined' && StationBake.sampleHull) StationBake.sampleHull(x, mid, b, cols || 4, h, SWATCH_TILE); }
-    catch (e) { /* a swatch must never break the palette */ }
-    return c;
-  }
-
-  // same contract as matSwatchCanvas: painted by the REAL wall recipes, never a hand-drawn mock
-  function wallSwatchCanvas(mid, base, cols, height) {
-    const w = (cols || 4) * SWATCH_TILE, h = height || 26;
-    const c = document.createElement('canvas'); c.width = w; c.height = h;
-    const x = c.getContext('2d'); x.imageSmoothingEnabled = false;
-    const b = base || wallBaseFor(mid);
-    x.fillStyle = b; x.fillRect(0, 0, w, h);
-    try { if (typeof StationBake !== 'undefined' && StationBake.sampleWall) StationBake.sampleWall(x, mid, b, cols || 4, h, SWATCH_TILE); }
-    catch (e) { /* a swatch must never break the palette */ }
-    return c;
-  }
+  const hullSwatchCanvas = (id, b = hullBaseFor(id), n = 4, h = 32) => surfaceChip('sampleHull', id, b, n, h, h);
+  // Show one whole bay on material buttons. Keep colour chips small.
+  const wallSwatchCanvas = (id, b, n = 4, h = 26) => surfaceChip('sampleWall', id, b || wallBaseFor(id), n, h, h, n === 4 ? 2 : 1);
 
   /* ---------- STARTER LINES (blueprints): palette schematics + ghost + stamp ----------
      The catalog lives in WorldModel.BLUEPRINTS (pure, headless-tested); everything here is
@@ -2660,6 +2631,7 @@ const Build = (() => {
     if (tool === 'paint') verb = paintTarget === 'hull' ? 'click a room to re-clad its outside'
       : paintTarget === 'walls' ? 'click a room to clad its walls'
       : 'click a room to lay this deck · drag to paint tiles';
+    if (tool === 'paint' && typeof HullPalette !== 'undefined') verb = HullPalette.hint(paintTarget) || verb;
     // the PROP hint carries the orientation the next stamp will use, and only advertises the keys
     // this prop actually honours — a prop with one authored facing never mentions R.
     if (tool === 'prop' && !msg) {
@@ -2862,6 +2834,8 @@ const Build = (() => {
   function presetPreviewHTML(item, doc) {
     const guide = StationTemplates.guides && StationTemplates.guides[item.id];
     const rooms = item.rooms + (item.rooms === 1 ? ' room' : ' rooms');
+    if (!guide && typeof HullPalette !== 'undefined')
+      return HullPalette.lookPreview(esc(item.name), rooms, doc.props.length, starterGearSteps(doc.props));
     if (!guide) return '<span><b>' + esc(item.name) + '</b> · ' + rooms + ' · ' + doc.props.length + ' props</span><span class="station-build-need">Rooms and furniture only; add a line from the Lines shelf whenever you want one.</span>';
     const steps = Object.values(guide.roles).map(r => r.name);
     return '<span><b>' + esc(item.name) + '</b> · ' + rooms + '</span>'
@@ -2880,7 +2854,7 @@ const Build = (() => {
     g.className = 'refit-guide refit-station-builds refit-workflow-editor';
     g.setAttribute('role','dialog');g.setAttribute('aria-modal','true');g.setAttribute('aria-label','Station presets');
     g.innerHTML = '<div class="refit-guide-box station-build-box"><div class="station-build-heading"><div><span class="station-build-eyebrow">BUILD MODE / STATION PRESETS</span><h2>A place for your work</h2></div><button class="bb sm" data-workflow-close>BACK TO BUILD</button></div>' +
-      '<p class="station-build-intro">Pick a station for the kind of work you do, then make it yours. Every station includes your workstation and all five essentials.</p>' +
+      '<p class="station-build-intro">Pick a station for the kind of work you do, then make it yours. Work presets include the starter tools. Look presets let you choose your own equipment.</p>' +
       '<div class="station-build-scroll">' + PRESET_GROUPS.map(([id, label, blurb]) => '<section class="station-build-section" data-build-section="' + id + '"><div class="station-build-section-head"><h3>' + label + '</h3><p>' + esc(blurb) + '</p></div><div class="station-build-grid" aria-label="' + esc(label.toLowerCase()) + '"></div></section>').join('') +
       (typeof BuildShare !== 'undefined' ? '<section class="station-build-section" data-build-section="shared"><div class="station-build-section-head"><h3>SHARED BUILDS</h3><p>Save this layout as a file to share, or open one someone sent you. Only rooms, furniture and conveyors travel.</p><span class="station-build-share-keys"><button class="bb sm" type="button" data-export-build>EXPORT THIS STATION</button><button class="bb sm" type="button" data-import-build>IMPORT A BUILD…</button>' + (communityLive() ? '<button class="bb sm" type="button" data-share-community>SHARE TO COMMUNITY</button>' : '') + '<input type="file" accept=".json,application/json" hidden data-import-file></span></div><div class="station-build-grid" aria-label="shared builds"></div></section>' : '') +
       (typeof BuildShare !== 'undefined' && communityLive() ? '<section class="station-build-section" data-build-section="community"><div class="station-build-section-head"><h3>COMMUNITY MAPS</h3><p>Stations other players built and shared. Only layouts travel: you choose who works them.</p><span class="station-build-community-note" role="status"></span></div><div class="station-build-grid" aria-label="community maps"></div></section>' : '') + '</div>' +
@@ -2953,6 +2927,7 @@ const Build = (() => {
       addCard(item, doc, g.querySelector('[data-build-section="' + (item.group === 'work' ? 'work' : 'look') + '"] .station-build-grid'), () => presetPreviewHTML(item, doc));
     }
     wireSharedBuilds(g, status, addCard);
+    if (typeof HullPalette !== 'undefined') HullPalette.preset(g,addCard,presetPreviewHTML);
     wireCommunityMaps(g, status, addCard);
     const shareKey = g.querySelector('[data-share-community]');
     if (shareKey) shareKey.onclick = () => openShareToCommunity(g, status, shareKey);
@@ -4589,11 +4564,12 @@ const Build = (() => {
   const ordersDismissed = () => { try { return !!localStorage.getItem(ORDERS_KEY()); } catch (e) { return false; } };
   let ordersSeenDone = null;   // which steps were already done last render (so a NEW completion can chime)
 
-  function ordersSteps() {
+  function ordersSteps() { return starterGearSteps(station.props()); }
+  function starterGearSteps(props) {
     const starter = ((typeof PropSprites !== 'undefined' && PropSprites.STARTER) || [])
       .map(id => (PropSprites.spec ? PropSprites.spec(id) : null)).filter(Boolean);
     const placed = {};
-    for (const p of station.props()) { const g = grantLabelOf({ id: p.t }); if (g) placed[g] = 1; }
+    for (const p of props) { const g = grantLabelOf({ id: p.t }); if (g) placed[g] = 1; }
     return starter.map(c => {
       const g = grantLabelOf(c) || '?';
       return { id: c.id, done: !!placed[g], cat: c.cat, label: g + ' — ' + c.label,
@@ -5141,7 +5117,7 @@ const Build = (() => {
     if (onlyInitial && (!lastFit || zoom !== lastFit.zoom || panX !== lastFit.panX || panY !== lastFit.panY)) return;
     const b = station.bounds(), t = T();
     const wx1 = b.minTx * t, wy1 = b.minTy * t, wx2 = (b.maxTx + 1) * t, wy2 = (b.maxTy + 1) * t;
-    const ww = wx2 - wx1, wh = wy2 - wy1;
+    const ww = wx2 - wx1, wh = (wy2 - wy1) + (typeof HullFittings !== 'undefined' ? 9 : 0) * t;
     const ins = viewInsets();
     const vw = Math.max(1, cv.width - ins.l - ins.r), vh = Math.max(1, cv.height - ins.t - ins.b);
     const margin = (tool === 'room' ? 16 : 8) * t;
@@ -5332,7 +5308,7 @@ const Build = (() => {
       stampLine(w, ev);
       return;
     } else if (tool === 'paint') {
-      const id = station.roomAt(w.tx, w.ty);
+      const id = station.roomAt(w.tx, w.ty) || (typeof HullPalette !== 'undefined' && HullPalette.active(paintTarget) && HullPalette.hit(cacheGeo,w)?.id);
       if (!id) { flashTip(ev, 'nothing to paint here'); return; }
       drag = { mode: 'paint', roomId: id, start: w, cur: w, cells: new Set([w.tx + ',' + w.ty]), moved: false, cx: ev.clientX, cy: ev.clientY };   // cx/cy: a jitter is not a brush stroke
     } else if (tool === 'reclaim') {
@@ -6167,13 +6143,7 @@ const Build = (() => {
     clipGhostMemo = null; sfx('click');
     flashTip(ev, 'TURNED · ' + (dupe.rot * 90) + ' DEGREES', true);
   }
-  // the group's card: up to three of them in the art well, how many and what, then the three things a group can do
-  /* ---------- THE ROOM CARD (2026-10-01 build-mode upgrade, phase 2) ----------
-     A selected room: its deck in the art well, its name (type to rename — Enter or leaving the field saves it), its size, then
-     (a drag on its floor moves it, everything on it riding along — SELECT MOVES, 10-11), RESIZE (its gold handles: drag an edge out to grow it, in to shrink it — WorldModel.resizeRoom,
-     everything on it must still stand on it, one undo), FLOOR (arms SURFACE), FURNISH (a whole furnished room in one click: the
-     station builder's own refurnish — its furniture cleared, the style laid, floor and walls too; lines and agents' desks stay;
-     one undo), CLEAR (its furniture goes; lines and desks stay) and DELETE (the spawn room is protected). */
+  // Room controls share the model's undo history. Furnishing preserves desks and workflow lines.
   function selectRoom(rid) {
     const rm = rid ? station.roomById(rid) : null;
     selectedPropId = null; groupIds = []; selBelts = null; positionOpen = false; furnishOpen = false; roomDelArmedAt = 0; roomAsk = null; sendCutArm = null;
@@ -6193,7 +6163,7 @@ const Build = (() => {
       RoomStyles: typeof RoomStyles !== 'undefined' ? RoomStyles : null, LineLayout: typeof LineLayout !== 'undefined' ? LineLayout : null,
       LineEdit: typeof LineEdit !== 'undefined' ? LineEdit : null, EquipmentHelp: typeof EquipmentHelp !== 'undefined' ? EquipmentHelp : null, canRecruit: false };
   }
-  const styleLabel = sid => String(((typeof RoomStyles !== 'undefined' && RoomStyles.ROOMS[sid]) || {}).name || sid).replace(/^(a|an) /i, '').toUpperCase();
+  const styleLabel = sid => typeof RoomFinish !== 'undefined' && RoomFinish.presets[sid] ? sid.toUpperCase() : String(((typeof RoomStyles !== 'undefined' && RoomStyles.ROOMS[sid]) || {}).name || sid).replace(/^(a|an) /i, '').toUpperCase();
   // a style's tile shows its signature piece (the feature wall's centre), else its first real piece
   function styleIcon(sid) {
     const rec = RoomStyles.ROOMS[sid] || {}, known = t => t && typeof PropSprites !== 'undefined' && PropSprites.spec && PropSprites.spec(t);
@@ -6207,6 +6177,7 @@ const Build = (() => {
      bring back — is not applied on the first click: the card names what goes and asks once more (roomAsk). */
   function runRoomEdit(req, ev, ask, confirmed) {
     const env = furnishEnv();
+    if (typeof RoomFinish !== 'undefined' && ask?.sid) env.furnishProfile = RoomFinish.interiors.includes(ask.sid) ? ask.sid : 'auto';
     let r;
     try { r = StationBuilder.planEdit(station.serialize(), req, env); } catch (e) { r = { ok: false, error: String((e && e.message) || e) }; }
     if (!r || !r.ok) { sfx('bad'); flashTip(ev, (r && r.error) || 'that does not fit this room'); return null; }
@@ -6229,15 +6200,16 @@ const Build = (() => {
     }
     return out;
   }
-  function furnishRoom(rm, sid, ev, confirmed) {
+  function furnishRoom(rm, profile, ev, confirmed) {
+    const sid = (typeof RoomFinish !== 'undefined' && RoomFinish.presets[profile]?.[0]) || profile;
     if (!rm.name) { sfx('bad'); flashTip(ev, 'name this room first — then FURNISH it'); return; }
     const before = new Set(station.props().map(p => p.id)), was = station.props().filter(p => station.roomAt(p.x, p.y) === rm.id).map(p => Object.assign({}, p));
-    if (!runRoomEdit({ refurnish: { room: rm.name, style: sid } }, ev, { kind: 'furnish', sid }, confirmed)) return;
+    if (!runRoomEdit({ refurnish: { room: rm.name, style: sid } }, ev, { kind: 'furnish', sid: profile }, confirmed)) return;
     furnishOpen = false;
     was.filter(p => !station.propById(p.id)).forEach(p => vanishProp(p));
     landProps(station.props().filter(p => !before.has(p.id)).sort((a, b) => a.y - b.y || a.x - b.x).map(p => p.id), 28);   // the new room drops in, piece by piece
     renderSelection(); flashUndo();
-    sfx('chime'); flashTip(ev, 'furnished as ' + styleLabel(sid).toLowerCase() + ' · floor and walls too · one Undo puts it back', true);
+    sfx('chime'); flashTip(ev, 'furnished as ' + styleLabel(profile).toLowerCase() + ' · floor and walls too · one Undo puts it back', true);
   }
   function clearRoom(rm, ev, confirmed) {
     if (!rm.name) { sfx('bad'); flashTip(ev, 'name this room first — then CLEAR it'); return; }
@@ -6371,7 +6343,8 @@ const Build = (() => {
     const actions = host.querySelector('.refit-selection-actions');
     const key = (label, k, fn, cls) => { const el = document.createElement('button'); el.className = 'bb sm refit-sel-act' + (cls ? ' ' + cls : ''); el.type = 'button'; el.innerHTML = '<span>' + esc(label) + '</span>' + (k ? '<kbd>' + esc(k) + '</kbd>' : ''); el.onclick = fn; actions.appendChild(el); return el; };
     if (plain) key('RESIZE', 'edges', () => { sfx('click'); flashTip(orientEv(), 'drag a gold handle on its edge — out to grow it, in to shrink it', true); });
-    key('FLOOR', '3', () => { selectTool('paint'); flashTip(orientEv(), 'pick a finish, then click the room to lay it', true); });
+    key('FLOOR', '3', () => { paintTarget='floor'; if (typeof HullPalette !== 'undefined') HullPalette.open(null); selectTool('paint'); flashTip(orientEv(), 'pick a finish, then click the room to lay it', true); });
+    if (!corridor && typeof HullPalette !== 'undefined') key('EXTERIOR', '', () => { paintTarget='hull'; HullPalette.open('hull'); selectTool('paint'); }, 'refit-room-exterior');
     if (!corridor && plain && furnishReady()) key('FURNISH', '', () => { furnishOpen = !furnishOpen; sfx('click'); renderSelection(); }, 'refit-room-furnish').setAttribute('aria-expanded', String(furnishOpen));
     if (!corridor && furnishReady() && station.props().some(p => station.roomAt(p.x, p.y) === rm.id)) key('CLEAR', '', () => clearRoom(rm, orientEv()));
     const del = key(isSpawn ? 'PROTECTED' : 'DELETE', isSpawn ? '' : 'Del', () => deleteSelectedRoom(orientEv()), 'refit-sel-del');
@@ -6391,12 +6364,15 @@ const Build = (() => {
     // FURNISH: every whole-room style the station builder knows, as tiles — one click lays it (one undo)
     if (furnishOpen && !corridor && plain && furnishReady()) {
       const grid = document.createElement('div'); grid.className = 'refit-furnish-grid'; grid.setAttribute('aria-label', 'Furnish this room as');
-      for (const sid of RoomStyles.ROOM_ORDER || Object.keys(RoomStyles.ROOMS)) {
-        const rec = RoomStyles.ROOMS[sid]; if (!rec) continue;
+      const presets = typeof RoomFinish !== 'undefined' ? RoomFinish.presets : {};
+      const menu = Object.keys(presets);
+      for (const sid of RoomStyles.ROOM_ORDER || Object.keys(RoomStyles.ROOMS)) menu.push(sid);
+      for (const sid of menu) {
+        const rec = presets[sid] ? {about:presets[sid][2]} : RoomStyles.ROOMS[sid]; if (!rec) continue;
         const tile = document.createElement('button'); tile.type = 'button'; tile.className = 'refit-furnish-tile'; tile.dataset.style = sid;
         tile.setAttribute('data-tip', styleLabel(sid) + ' — ' + rec.about);
         const art = document.createElement('span'); art.className = 'refit-furnish-art'; tile.appendChild(art);
-        const icon = styleIcon(sid), sp = propSpec(icon);
+        const icon = presets[sid]?.[1] || styleIcon(sid), sp = propSpec(icon);
         propArtInto(art, { t: icon, w: sp.w || 1, h: sp.h || 1 });
         const nm = document.createElement('span'); nm.className = 'refit-furnish-name'; nm.textContent = styleLabel(sid); tile.appendChild(nm);
         tile.onclick = () => furnishRoom(rm, sid, orientEv());
@@ -6612,6 +6588,9 @@ const Build = (() => {
     feedback(res, ev, 'laid a row of ' + made.length + (skipped ? ' · ' + skipped + ' taken spot' + (skipped === 1 ? '' : 's') + ' skipped' : '') + ' · one Undo takes the row back');
   }
   // a row in hand: every spot's art where it will land (a taken one red and faint), and how many the release will lay
+  const placementNote = ps => typeof PlacementAdvice !== 'undefined' &&
+    PlacementAdvice.check(cacheGeo, ps, station, { art: PropSprites, anchor: PropAnchor, seats: DeskSeats, machine: isWorkflowType,
+      revision: typeof PropRemaster !== 'undefined' && PropRemaster.revision?.() });
   function drawRowGhost(t, now, g) {
     const ok = g.row.filter(r => r.v && r.v.ok), pr = propFacing(propType), pm = propFlipOn(propType);
     ctx.save(); PropSprites.setCtx(ctx); PropSprites.setNow(now);
@@ -6631,7 +6610,9 @@ const Build = (() => {
     for (const r of g.rects) bb = { x1: Math.min(bb.x1, r.x1), y1: Math.min(bb.y1, r.y1), x2: Math.max(bb.x2, r.x2), y2: Math.max(bb.y2, r.y2) };
     const lines = ['ROW OF ' + g.row.length + ' · ' + propLabel(propType)];
     lines.push(!ok.length ? 'EVERY SPOT IS TAKEN' : ok.length < g.row.length ? 'RELEASE TO LAY ' + ok.length + ' · ' + (g.row.length - ok.length) + ' TAKEN' : 'RELEASE TO LAY ALL ' + ok.length);
-    ghostBadge(t, lines, ok.length > 0, bb);
+    const note = placementNote(ok.map(p => ({ ...p, t: propType, r: pr, m: pm })));
+    if (note) lines.push(note);
+    ghostBadge(t, lines, ok.length > 0, bb, note, true);
   }
   function commitBeltRun(d, ev) {
     // CLICK-ON-MACHINE WINS: connectable machines were consumed by the connect flow in onDown; a
@@ -6665,6 +6646,10 @@ const Build = (() => {
     if(moved && moved.ok){if(selectedPropId!==d.propId||groupIds.length||selectedRoomId)setSelection([d.propId]);else renderSelection();landProps([d.propId]);}
   }
   function commitPaint(d, ev) {
+    if (typeof HullPalette !== 'undefined' && HullPalette.active(paintTarget)) {
+      feedback(HullPalette.apply(station,cacheGeo,d.roomId,d.cur || d.start), ev, paintTarget === 'hull' ? 'exterior updated' : 'deck detailed');
+      return;
+    }
     // WALLS are a whole-room surface — there's no per-tile wall, so a drag means the same thing
     // as a click here rather than silently doing nothing.
     if (paintTarget === 'walls') {
@@ -6787,7 +6772,8 @@ const Build = (() => {
     const v = dupe.type === 'prop'
       ? station.canPlaceProp(dupe.t, tx, ty, dupe.w, dupe.h)
       : (dupe.roomKind === 'corridor' ? station.canPlaceHallway(rects) : station.canPlaceRoom(rects, dupe.roomKind));
-    return { rects, v, kind: 'dupe' };
+    const preview = dupe.type === 'prop' ? { t: dupe.t, x: tx, y: ty, w: dupe.w, h: dupe.h, block: dupe.block, ...dupe.cfg } : null;
+    return { rects, v, kind: 'dupe', preview, links: preview && isWorkflowType(preview.t) ? ghostLinks({props:[preview]}) : [] };
   }
 
   /* ---------- THE HAND: the drag gestures (2026-10-10) ----------
@@ -7604,12 +7590,14 @@ const Build = (() => {
   function rebake() {
     // Prop-only edits still replace geometry: collision, mounts and capability
     // routing must see the new objects even when the environment pixels survive.
-    if (bakeDirty || !cache || projectionDirty) cacheGeo = station.projectGeometry();
+    if (!cache || projectionDirty || (bakeDirty && !bakeVisibleOnly)) cacheGeo = station.projectGeometry();
     if (bakeDirty || !cache) {
       const visibleRect = visibleBakeRect(cacheGeo);
+      const before = missingArt();
       cache = StationBake.bakeIncremental
         ? StationBake.bakeIncremental(cacheGeo, cache, bakeDirtyRects, { visibleRect, maxRetainedChunks: MAX_REFIT_CHUNKS, onlyMissingVisible: bakeVisibleOnly })
         : StationBake.bake(cacheGeo);
+      if (before !== missingArt()) waitingBake = true;
     }
     /* recompile the routing plan ONLY when the floor actually changed (planDirty — set by station.onChange
        and open(), the two edit paths; world.js compileRouting is gated the same way via its geoDirty edit
@@ -7769,15 +7757,7 @@ const Build = (() => {
     if (sceneRenderer) sceneRenderer.begin({ geo: cacheGeo, cache, now, scale: zoom,
       panX: panX + ox * zoom, panY: panY + oy * zoom, width: cv.width, height: cv.height,
       reducedMotion: typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches });
-    /* the ground, in world space under the bake — BUILD MODE blits the station at (ox,oy), so the
-       clearing must be placed there too, not at the origin like the live world.
-
-       THE CLEARING'S SIZE COMES FROM THE GEOMETRY, NOT FROM THE BAKE CANVAS. `cache.baseCv` only
-       exists on the WHOLE-CANVAS bake; when StationBake.bakeIncremental is available the cache is
-       CHUNKED and has no baseCv at all, so reading `.width` off it threw a TypeError out of the
-       draw function before a single pixel of ground or station was painted — BUILD MODE went black.
-       The line below it already knew this (it picks drawBase over drawImage(cache.baseCv) for
-       exactly that reason); this call did not. cacheGeo carries COLS/ROWS in tiles on both paths. */
+    // Ground and exterior use geometry bounds on both chunked and whole-canvas bakes.
     if (typeof Terrain !== 'undefined' && Terrain.active()) {
       const bt = (cacheGeo && cacheGeo.TILE) || t;
       const bw = cacheGeo ? cacheGeo.COLS * bt : (cache.baseCv ? cache.baseCv.width : 0);
@@ -7786,8 +7766,14 @@ const Build = (() => {
         { x: ox, y: oy, w: bw, h: bh });
     }
     const drawVisibleRect = visibleBakeRect(cacheGeo);
+    if (typeof HullFittings !== 'undefined') {
+      ctx.save(); ctx.translate(ox,oy);
+      HullFittings.draw(ctx,cacheGeo,zoom,panX+ox*zoom,panY+oy*zoom,cv.width,cv.height);
+      ctx.restore();
+    }
     if (StationBake.drawBase) StationBake.drawBase(ctx, cache, ox, oy, drawVisibleRect);
     else ctx.drawImage(cache.baseCv, ox, oy);
+    if (typeof MeridianPlate !== 'undefined') { ctx.save(); ctx.translate(ox,oy); MeridianPlate.floor(ctx,cacheGeo,drawVisibleRect,zoom); ctx.restore(); }
     voiceBegin();   // one-voice law: every text layer below REGISTERS; the arbiter paints at the end
     drawLayer('grid', () => drawGrid(t));
     drawLayer('conveyor', () => drawConveyor(now, t));   // belts (floor) → props → boxes ride on top
@@ -8138,7 +8124,7 @@ const Build = (() => {
     framePropLights = [];
     if (typeof PropSprites === 'undefined') return;
     const list = station.props();
-    if(PropSprites.setSurfaceLayout)PropSprites.setSurfaceLayout(list);
+    if(PropSprites.setSurfaceLayout)PropSprites.setSurfaceLayout(list,cacheGeo);
     if (!list.length) return;
     PropSprites.setCtx(ctx); PropSprites.setNow(now);
     // Share world.js mount order. Cache it per edit to avoid quadratic scans, keeping live prop records.
@@ -8217,7 +8203,7 @@ const Build = (() => {
     // FLOOR DECALS (catalog `flat`: rug / cable run / hazard pad) sort BELOW the whole floor: they are
     // deck paint, and anything placed on them must draw on top (the same floor pass world.js runs, in
     // the form this sorted list can express). -1e6 is unreachable by a real footprint key.
-    const flatOf = p => { const s = PropSprites.spec(p.t); return !!(s && s.flat); };
+    const flatOf = p => { const s = PropSprites.spec(p.t); return !!(s && (s.flat || s.recessed)); };
     const key = p => {
       if (flatOf(p)) return -1e6;
       const mounted = mounts.get(p.id) || p.mount;
@@ -9113,30 +9099,20 @@ const Build = (() => {
     }
   }
 
-  /* ---------- THE GESTURE BADGE (2026-08-07 build-mode overhaul) ----------
-     What you are about to do, printed ON the thing you are about to do it to. The dimensions used
-     to live in the DOM action tip trailing the cursor into a screen corner — you dragged a room in
-     the middle of the floor and read its size at the bottom-right of the glass. Now it is a small
-     phosphor plate pinned to the ghost's own top edge, green when the model says the placement is
-     legal and red with the REASON on a second line when it isn't.
-     It registers as `activeFlow` (top priority) so the one-voice arbiter mutes every lower label
-     near it — the ghost speaks alone while a gesture is live. */
-  function ghostBadge(t, lines, ok, rect, warn) {
-    const fs = Math.max(9, 11 / zoom), lh = fs * 1.08, pad = fs * 0.34;
+  // The size badge speaks alone via activeFlow, above the ghost where the user is looking.
+  function ghostBadge(t, lines, ok, rect, warn, prop) {
+    const fs = Math.min(prop ? 18 / zoom : Infinity, Math.max(9, 11 / zoom)), lh = fs * 1.08, pad = fs * 0.34;
     ctx.font = fs + "px 'VT323','Courier New',monospace";
     let wMax = 0;
     for (const s of lines) wMax = Math.max(wMax, ctx.measureText(s).width);
     const bw = wMax + pad * 2, bh = lh * lines.length + pad * 1.6;
-    /* CLAMP TO THE VISIBLE GLASS — the canvas runs UNDER the build dock and the top bar, so
-       clamping to the canvas edge is not clamping to anything the user can read. A ghost near the
-       left of the floor put its badge behind the dock and you lost the first words of the readout
-       ("…SEARCH LINE — CLICK TO STAMP"). viewInsets is the same measurement fitCamera frames by. */
-    const ins = viewInsetsFrame();
-    const topWorld = (ins.t - panY) / zoom;
-    // above the ghost by default; flip below when that would land off the top of the glass
-    const above = rect.y1 * t - bh - fs * 0.35;
-    const by = above > topWorld + fs ? above : (rect.y2 + 1) * t + fs * 0.35;
-    const leftWorld = (ins.l - panX) / zoom, rightWorld = (cv.width - panX) / zoom, m = 4 / zoom;
+    // The sprite rises above its footprint. Keep the badge under it when
+    // possible, leaving the art and the piece behind it visible for inspection.
+    const ins = viewInsetsFrame(), top = (ins.t - panY) / zoom, bottom = (cv.height - ins.b - panY) / zoom;
+    const below = (rect.y2 + 1) * t + fs * .65, above = (rect.y1 - (prop ? 2 : 0)) * t - bh - fs * .35;
+    const useBelow = prop ? below + bh < bottom - fs : above <= top + fs;
+    const by = clamp(useBelow ? below : above, top + fs * .25, Math.max(top, bottom - bh - fs * .25));
+    const leftWorld = (ins.l - panX) / zoom, rightWorld = (cv.width - ins.r - panX) / zoom, m = 4 / zoom;
     let bx = (rect.x1 + rect.x2 + 1) / 2 * t - bw / 2;
     bx = clamp(bx, leftWorld + m, Math.max(leftWorld + m, rightWorld - bw - m));
     const cx = bx + bw / 2;
@@ -9377,7 +9353,8 @@ const Build = (() => {
   // a group being dragged: every member's art at its new spot, outlined green (it fits) or red (something outside the group is in the way)
   function drawGroupGhost(t, now, g) {
     const ok = !!(g.v && g.v.ok), checking = !!(ok && g.v.checking);
-    const line = checking ? 'rgba(255,200,90,0.95)' : ok ? 'rgba(120,255,170,0.95)' : 'rgba(255,120,110,0.95)', fill = checking ? 'rgba(255,190,60,0.12)' : ok ? 'rgba(80,255,140,0.12)' : 'rgba(255,90,80,0.16)';
+    const note = ok && !checking && placementNote(g.group);
+    const line = checking || note ? 'rgba(255,200,90,0.95)' : ok ? 'rgba(120,255,170,0.95)' : 'rgba(255,120,110,0.95)', fill = checking || note ? 'rgba(255,190,60,0.12)' : ok ? 'rgba(80,255,140,0.12)' : 'rgba(255,90,80,0.16)';
     const ps = g.group.slice().sort((a, b) => (a.y + (a.h || 1)) - (b.y + (b.h || 1)));
     ctx.save(); ctx.globalAlpha = 0.65; PropSprites.setCtx(ctx); PropSprites.setNow(now);
     try { for (const p of ps) { const mount = station.mountOf ? station.mountOf(p) : null; PropSprites.draw(mount ? { ...p, mount } : p, false); } } finally { ctx.restore(); }
@@ -9387,9 +9364,12 @@ const Build = (() => {
     const lines = ['MOVE ' + (g.dx >= 0 ? '+' : '') + g.dx + ', ' + (g.dy >= 0 ? '+' : '') + g.dy + ' · ' + ps.length + ' THINGS'];
     if (!ok) lines.push(String((g.v && g.v.msg) || 'blocked').toUpperCase());
     else if (checking) lines.push(CHECKING_ROUTE);
-    ghostBadge(t, lines, ok, bb, checking);
+    else if (note) lines.push(note);
+    ghostBadge(t, lines, ok, bb, checking || note, true);
   }
   function drawGhost(t, now) {
+    if (tool === 'paint' && typeof HullPalette !== 'undefined' && HullPalette.active(paintTarget))
+      return HullPalette.ghost(ctx,cacheGeo,drag?.cur || hoverTile,drag?.roomId);
     // paint brush: tint the crossed tiles with the chosen deck colour
     if (drag && drag.mode === 'paint' && paintDragged(drag)) {
       const base = station.FLOOR_STYLES[style] ? station.FLOOR_STYLES[style].base : '#888';
@@ -9442,14 +9422,11 @@ const Build = (() => {
     // said on the ghost BEFORE the click, never discovered afterwards (2026-09-23 playtest)
     const links = ok && g.links && g.links.length ? g.links : null;
     const warn = !!(ok && (links || g.leftBehind || (g.v && g.v.checking)));
-    // a HOVER PREVIEW is quieter than a live gesture — it is showing you an option, not a commitment,
-    // and at full strength it read as "you are already dragging" every time the pointer crossed the floor
-    // ...and an INVALID preview is quieter still: with ROOM armed, every pass of the pointer over
-    // your own station would otherwise wash the whole floor red before you had asked for anything.
-    // The outline and the badge carry the refusal; the fill does not need to shout it.
+    const note = ok && preview && !g.insert && !warn && placementNote([preview]);
+    // A hovering stamp is quieter than a drag. The outline and badge carry warnings.
     const k = g.stamp ? (ok ? 0.6 : 0.3) : 1;
-    const fill = warn ? 'rgba(255,190,60,' + (0.16 * k).toFixed(3) + ')' : ok ? 'rgba(80,255,140,' + (0.16 * k).toFixed(3) + ')' : 'rgba(255,90,80,' + (0.18 * k).toFixed(3) + ')';
-    const line = warn ? 'rgba(255,200,90,' + (0.95 * k).toFixed(2) + ')' : ok ? 'rgba(120,255,170,' + (0.95 * k).toFixed(2) + ')' : 'rgba(255,120,110,' + (0.95 * k).toFixed(2) + ')';
+    const fill = warn || note ? 'rgba(255,190,60,' + (0.16 * k).toFixed(3) + ')' : ok ? 'rgba(80,255,140,' + (0.16 * k).toFixed(3) + ')' : 'rgba(255,90,80,' + (0.18 * k).toFixed(3) + ')';
+    const line = warn || note ? 'rgba(255,200,90,' + (0.95 * k).toFixed(2) + ')' : ok ? 'rgba(120,255,170,' + (0.95 * k).toFixed(2) + ')' : 'rgba(255,120,110,' + (0.95 * k).toFixed(2) + ')';
     if (footprint && footprint.ok) drawFootprint(t, footprint, fill, line);
     else {
       ctx.lineWidth = 1.5 / zoom;
@@ -9513,7 +9490,8 @@ const Build = (() => {
       const n = footprint.openings.length;
       lines.push(n ? n + (n === 1 ? ' OPEN CONNECTION' : ' OPEN CONNECTIONS') : footprint.sealed ? 'SEALED EDGE' : 'SEPARATE SECTION');
     }
-    ghostBadge(t, lines, ok, r0, warn);
+    if (note) lines.push(note);
+    ghostBadge(t, lines, ok, r0, warn || note, preview);
     // NOTE: deliberately does NOT hideTip() — flashTip's transient confirmations ("room placed")
     // fire while a ghost is still on screen, and hiding here every frame would eat them instantly.
   }
@@ -9896,6 +9874,12 @@ const Build = (() => {
     window.addEventListener('starnet:userprops-changed', () => {
       if (!root || !(tool === 'prop' || (tool === 'select' && buildGroup === 'props'))) return;
       renderPalette();
+    });
+    window.addEventListener('starnet:industrial-art-ready', () => {
+      if (!root) return;
+      for (const c of root.querySelectorAll('#refit-palette canvas')) waitingChips.get(c)?.();
+      if (!waitingBake) return;
+      waitingBake = false; bakeDirty = true; bakeDirtyRects = null; bakeDirtyRectsGlobal = true; bakeVisibleOnly = false;
     });
     window.addEventListener('starnet:prop-art-ready', () => {
       mountOrder = null; // Loaded support geometry can change host-relative sorting without an edit.

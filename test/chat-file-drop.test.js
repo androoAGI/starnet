@@ -1,4 +1,5 @@
 'use strict';
+const { readTauriSource } = require('./helpers/tauri-source.js');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
@@ -75,6 +76,6 @@ for (const root of ['frontend']) {
   document.fire('dragleave', {target:document.documentElement,relatedTarget:null});
   assert.equal(hint.hidden, true, 'leaving the browser window clears the overlay');
 }
-const rust = fs.readFileSync(path.join(__dirname, '../src-tauri/src/main.rs'), 'utf8');
+const rust = readTauriSource();
 assert.match(rust, /WebviewWindowBuilder::new\(app, "main"[^]*?\.disable_drag_drop_handler\(\)[^]*?\.build\(\)/, 'desktop shell must pass OS drops through to HTML5');
 console.log('chat-file-drop: PASS (desktop + website, panel/children, mixed files, directories, text, cancellation, session re-entry, groups, native bridge)');

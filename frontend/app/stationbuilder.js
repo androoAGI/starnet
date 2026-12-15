@@ -253,6 +253,7 @@
     }
     const rs = spec.restyle;
     if (rs) {
+      if (rs.interior && !st.setFinish(rs.roomId, {interior:rs.interior}).ok) return refuse('the room details could not be fitted');
       if (rs.deck) { const r = st.setDeck(rs.roomId, rs.deck); if (!r || !r.ok) return refuse('the floor could not be laid'); }
       if (rs.walls) { const r = st.setWalls(rs.roomId, rs.walls); if (!r || !r.ok) return refuse('the walls could not be put up'); }
       if (rs.name) { const r = st.renameRoom(rs.roomId, rs.name); if (!r || !r.ok) return refuse('the room could not be renamed'); }
@@ -2032,12 +2033,17 @@
         // a room still named for what it was (LOUNGE, ROOM 3) takes the name of what it becomes
         const auto = Object.keys(AUTO_NAME).some(k => AUTO_NAME[k] === room.name.replace(/ \d+$/, '')) || /^ROOM \d+$/.test(room.name);
         if (!name && auto && AUTO_NAME[sid] && AUTO_NAME[sid] !== room.name && !taken(AUTO_NAME[sid])) name = AUTO_NAME[sid];
-        const scratch = WM.create(clone(doc));
+        // Check approaches inside a detached module while the builder is still assembling it.
+        // Only this furniture probe gets a local starting tile. Real routing and edit checks stay global.
+        const draft = clone(doc);
+        if (!walkableRooms(live).has(room.id)) draft.meta.spawnRoomId = room.id;
+        const scratch = WM.create(draft);
         for (const p of old) scratch.removeProp(p.id);
-        const dr = dressRoom(scratch, env, room.id, sid);
+        const profile = env.furnishProfile === 'auto' ? null : env.furnishProfile;
+        const dr = dressRoom(scratch, env, room.id, sid, { profile });
         if (!dr.ok) return dr;
         if (!dr.props.length) return refuse(room.name + ' has no clear floor left for ' + rec.name + ' (its lines and agents\' desks stay where they are).');
-        spec = { kind: 'edit', removeProps: old.map(p => p.id), restyle: Object.assign({ roomId: room.id, deck: rec.deck, walls: rec.walls }, namedLook(env, sid, name || room.name), { name: name && name !== room.name ? name : null, paint: dr.paint }), props: dr.props };
+        spec = { kind: 'edit', removeProps: old.map(p => p.id), restyle: Object.assign({ roomId: room.id, deck: rec.deck, walls: rec.walls }, namedLook(env, sid, profile || name || room.name), env.furnishProfile ? { interior: env.furnishProfile } : {}, { name: name && name !== room.name ? name : null, paint: dr.paint }), props: dr.props };
         summary = 'Refurnish ' + room.name + ' as ' + rec.name.replace(/^(a|an) /i, m => m.toLowerCase()) + ': ' + (old.length ? 'its ' + old.length + (old.length === 1 ? ' piece' : ' pieces') + ' of furniture are cleared (' + shortList(env, old) + '), and it' : 'it')
           + ' is furnished as ' + rec.name.toLowerCase() + ', floor and walls too (' + shortList(env, dr.props) + ')' + (spec.restyle.name ? '; renamed ' + spec.restyle.name : '') + '. ' + lostGear(env, old.filter(p => !dr.props.some(q => q.t === p.t))) + 'Its workflow lines and agents\' desks stay; one UNDO in Build mode brings it back as it was.';
         where = 'the refurnishing of ' + room.name;
@@ -3207,8 +3213,7 @@
       for (let k = 0; k < 3; k++) reserve.add((d.x + d.dx * k) + ',' + (d.y + d.dy * k));
       for (const s of [-1, 1]) for (let k = 0; k < 2; k++) reserve.add((d.x + d.dx * k + d.dy * s) + ',' + (d.y + d.dy * k + d.dx * s));
     }
-    // the feature wall is the south one when the only door is north, unless the centrepiece holds a couch: it is drawn from
-    // behind facing north, so mirrored it would turn its back on the TV
+    // Face a single north door unless that turns the couch away from its TV.
     const flip = onWall.north > 0 && !onWall.south && !(rec.centre || []).some(set => set.pieces.some(p => p[0] === 'couch'));
     // ...and a set mirrored north-south turns its chairs with it (a chair below its table faces up at it); a desk keeps its
     // facing, since its north view comes with a chair of its own
@@ -3234,7 +3239,11 @@
       // a LEFT/RIGHT twin against a side wall faces into the room (a heavy bag on the west wall faces east)
       { const sf = sideFacing(S, t), s0 = S.spec(t); if (sf != null && s0 && ((sf === 1 && x === R.x1) || (sf === 3 && x + s0.w - 1 === R.x2))) t = twinOf(S, t) || t; }
       // (deck paint laid to a size of its own: a floor guide is drawn round whatever group it marks)
-      let sp = S.spec(t); if (sp && size && sp.flat) sp = Object.assign({}, sp, { w: size.w | 0 || sp.w, h: size.h | 0 || sp.h });
+      let sp = S.spec(t);
+      // A booth, worktop or desk turned along a wall reserves its plan view.
+      // Upright machines keep their original box, just as in a manual turn.
+      if (sp && (r & 1) && S.footprintAt) sp = Object.assign({}, sp, S.footprintAt(t, r));
+      if (sp && size && sp.flat) sp = Object.assign({}, sp, { w: size.w | 0 || sp.w, h: size.h | 0 || sp.h });
       if (!sp || blocks(sp, x, y)) return false;
       const solid = sp.blocks !== false;
       // a desk needs its own seat row clear, and keeps it clear for what comes after
@@ -3285,7 +3294,7 @@
     };
     /* A STYLE WITH A RECIPE IS COMPOSED (stationdesign.js): groups, a rhythm on the back wall, the empty floor filled, light and an
        inlay. A room with no recipe (the conveyor hall, a room of accents) dresses as it always has. */
-    const SD = env.StationDesign || designModule(), recipe = SD && !(styleId && typeof styleId === 'object') ? (SD.variantOf ? SD.variantOf(styleId, (opts && opts.variant) || 0, rm && rm.name) : SD.RECIPES[styleId]) : null;
+    const SD = env.StationDesign || designModule(), recipe = SD && !(styleId && typeof styleId === 'object') ? (SD.variantOf ? SD.variantOf(styleId, opts?.variant || 0, opts?.profile || rm?.name) : SD.RECIPES[styleId]) : null;
     if (recipe) {
       const existing = st.props().filter(p => st.roomAt(p.x, p.y) === roomId);
       const made = SD.compose({ R, S, doors, occ, belts, reserve, add, blocks, placed, existing, twinOf, recipe: opts && opts.accent ? Object.assign({}, recipe, { accent: opts.accent }) : recipe, seed: SD.hash(rm.name) });

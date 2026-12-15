@@ -6,8 +6,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const A = require('./_assert.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
-const ui = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'stationui.js'), 'utf8');
+const ui = readFrontendFile('frontend/app/stationui.js');
 const at = ui.indexOf('function loadReflectionConfig()');
 A.ok(at >= 0, 'loadReflectionConfig found');
 const src = ui.slice(at, ui.indexOf('\n  }\n', at) + 4);
