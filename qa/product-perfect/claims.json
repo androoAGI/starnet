@@ -18,8 +18,8 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "d82adf6ad84fc48eda65cae3a0f76ffed564721a",
-    "pathSetSha256": "3e3b6fd9b653d74fb28af284d3e1427e0df153525e88699e737238f72dbc8138",
+    "sourceCommit": "df9c4677404337a7d231227ffe9f60e28a02690b",
+    "pathSetSha256": "753f56498476747d3c920cdaab4272048e03f6002a716d81008857562fa4e49c",
     "files": [
       {
         "path": "INSTALL.md",
@@ -247,9 +247,14 @@
         "sha256": "24a07eb424665c6d8a0961ebac79c8600e4601fd1ab3b1069679af9aaf5435dc"
       },
       {
+        "path": "frontend/app/build-library.js",
+        "bytes": 8246,
+        "sha256": "8112cc02f45ef789ba51664eb5a974e04ae18f534f993341a018494e6c745cba"
+      },
+      {
         "path": "frontend/app/build.js",
-        "bytes": 756797,
-        "sha256": "a6f3ed8b0919392e984b96fedc4a84b78f13b5eaf3541f4b9e2ab41b0d6726fe"
+        "bytes": 754660,
+        "sha256": "dd8559a45b17d68eb9c1ae04361616178fdaf8e557d177773b33c139b3c3fa3b"
       },
       {
         "path": "frontend/app/buildshare.js",
@@ -1948,8 +1953,8 @@
       },
       {
         "path": "frontend/css/refit-easy.css",
-        "bytes": 15680,
-        "sha256": "63dbfbf7e9f6983771856f4929cd38b0d4df40f8f2b4831f41a81344906dc282"
+        "bytes": 25498,
+        "sha256": "43dfa5e1ed48e9dca0983e128dc92943b11c377335108c61b287868575d4cda3"
       },
       {
         "path": "frontend/css/refit-kit.css",
@@ -2113,8 +2118,8 @@
       },
       {
         "path": "frontend/index.html",
-        "bytes": 102455,
-        "sha256": "868d8fe835f4004c1cc8e6a8b4b21793fe368e40fb094ce08cc027f11c4bfa69"
+        "bytes": 102500,
+        "sha256": "3f753206e862d7f9fb65fbe5a911f0cd5da2ec0dc4aec8ac69694ed566750480"
       },
       {
         "path": "frontend/js/arcade.js",
