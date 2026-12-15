@@ -19,6 +19,8 @@ import { join, dirname, resolve, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isUnusedMuslSharp, isUnusedDesktopAccelerator, isDevelopmentOnlyPackage } from './lib/staged-native-packages.mjs';
 
+import { prepareLinuxNative } from "./prepare-linux-native.mjs";
+
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const argVal = (name, dflt) => {
@@ -196,6 +198,7 @@ for (const entry of readdirSync(SRC, { withFileTypes: true })) {
 }
 const afterCopy = dirSize(dest);
 const pruned = pruneOnnxBinaries(dest);
+prepareLinuxNative(dest, PLATFORM, ARCH);
 pruned.freed += pruneNodePtyPrebuilds(dest);
 
 // Drop the browser-only packages, leaked model caches, browser WASM, and debug symbols/maps, at any nesting depth.
