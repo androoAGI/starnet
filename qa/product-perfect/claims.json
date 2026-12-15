@@ -18,8 +18,8 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "a8e45edb8557ce9da91af226f7802b82a9a6a676",
-    "pathSetSha256": "c01ccad859909bc4b1dcba69a0ee3692130015c80d162fefa4986b18261673a2",
+    "sourceCommit": "0fe446e59b46c7277cd8a8cf7dad9e70fc3172d0",
+    "pathSetSha256": "5e65b58836cd075e738694096c9adec7bd0462792f18a3d847cc1d0326aac475",
     "files": [
       {
         "path": "INSTALL.md",
@@ -75,6 +75,11 @@
         "path": "frontend/app/agentportraits.js",
         "bytes": 12520,
         "sha256": "6318dba2cd588940fd690bdd1184f4fe16cdcd4b23c0cf091bba5098babe7768"
+      },
+      {
+        "path": "frontend/app/agycard.js",
+        "bytes": 7390,
+        "sha256": "057970e77e3a28f131b6fcbfc93bcfe828e98735254a3d45a7b2f4e664dc93e3"
       },
       {
         "path": "frontend/app/apiticket.js",
@@ -718,8 +723,8 @@
       },
       {
         "path": "frontend/app/modeldock.js",
-        "bytes": 59246,
-        "sha256": "ed9b1592f9f52356bb388591d260e2e962c5f82797a97198ea03e5a2b458d130"
+        "bytes": 60111,
+        "sha256": "0c8e5bb110d3a9e6fc3de97cb927fa29d765aab632bdf5a5cb9bf665b3d649f3"
       },
       {
         "path": "frontend/app/modelpicker.js",
@@ -1308,8 +1313,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1054527,
-        "sha256": "2737b882c3c89f1f0fc4c398a44d8ab722742fbb0eb7e9f4928e96fdbc991709"
+        "bytes": 1055506,
+        "sha256": "f703650f8074678cd2051e39343d116b49ac287b3414bad191b2bfa21b521aeb"
       },
       {
         "path": "frontend/app/steadyview.js",
@@ -2043,8 +2048,8 @@
       },
       {
         "path": "frontend/index.html",
-        "bytes": 107128,
-        "sha256": "8b11f7b0e21988eaa70dd324a3c01cb6cfb9f9cd7d8316d4b5a97807e4b2807c"
+        "bytes": 107287,
+        "sha256": "4f861a19c59fbdea10be5b5ac82f7486780dd86338f24b9cfa35399f482f8089"
       },
       {
         "path": "frontend/js/arcade.js",
