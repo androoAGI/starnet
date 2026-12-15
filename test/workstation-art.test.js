@@ -88,6 +88,8 @@ for (const box of ['data', 'product']) {
   const sim = start({ ...result, box });
   const grip = carried(sim);
   assert.ok(grip && grip.y < row + 6, 'claw holds cargo above belt');
+  const hit = sim.peekBoxes(T)[0];
+  assert.deepEqual([hit.wx,hit.wy],[grip.x,grip.y],'click target follows the grip above the belt');
   paint(sim, 2000);
   assert.deepEqual(carried(sim), grip, 'a stopped belt never advances the transfer');
   for (let n = 1; n <= 4; n++) sim.tick(64, 164 + n * 64, belt);

@@ -133,5 +133,24 @@ const request=opts=>displays.request({id:board.id,...opts});
   assert.ok(st.addProp({...target}).ok);
   await assert.rejects(request({room:deck,size:'command',fromAgent:true}),undefined,'an agent cannot show a blocked slot as ready');
   assert.equal(displays.busy(),false);
+  // The first section has no wall space left. An attached room still has a usable wall.
+  const annex=st.addRoom({kind:'lab',rect:{x1:30,y1:0,x2:41,y2:6}});
+  assert.ok(annex.ok);
+  const scope=load('roomscope');
+  ctx.RoomScope.rooms=()=>scope._listRooms(st,[]);
+  ctx.RoomScope.displayId=scope.displayId;
+  const group=ctx.RoomScope.rooms().find(r=>r.memberIds.includes(deck));
+  assert.equal(group.memberIds.length,2);
+  let frame;
+  ctx.World.frameReviewRoom=(id,ids)=>{frame={id,ids};return true;};
+  for (const room of [group.memberIds.find(id=>id!==group.id),group.name]) {
+    await request({room,size:'command',fromAgent:true});
+    assert.equal(paint().roomId,annex.id);
+    assert.deepEqual(frame,{id:annex.id,ids:group.memberIds});
+    observe();
+    assert.deepEqual(frame.ids,group.memberIds,'resizing keeps both sections in view');
+    click('Cancel');
+  }
+  assert.equal(writes,1,'an agent only previews the grouped room');
   console.log('room displays: preview, cancellation, stale app, slot change and confirmation passed');
 })().catch(e=>{console.error(e);process.exitCode=1;});

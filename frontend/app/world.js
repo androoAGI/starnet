@@ -2794,16 +2794,18 @@ const World = (() => {
     panX = (cv.width - W * scale) / 2; panY = (cv.height - H * scale) / 2;
     fitW = cv.width; fitH = cv.height;   // remember the size this fit framed — resize() treats a degenerate-size fit as "never fit"
   }
-  function frameReviewRoom(id){
+  function frameReviewRoom(id, memberIds){
     const placement=typeof RoomDisplays!=='undefined' && RoomDisplays.placing();
     const strip=!placement && typeof WorkflowsWindow!=='undefined' && WorkflowsWindow.stripOpen?.();
     if(!cache||!geo||!station||!cv)return false;
-    const room=id&&station.serialize().rooms[id];
+    const rooms=id&&station.serialize().rooms, room=id&&rooms[id];
     if(id&&!room)return false;
     camLock=null;camLerp=null;camUserAt=performance.now();
     if(!room){fitCamera();scale=Math.min(scale*.90,cv.height*.76/cache.H);panX=(cv.width-cache.W*scale)/2;panY=cv.height*.57-cache.H*scale/2;}
     else{
-      const r=(!placement && typeof FloorRoutes!=='undefined' && FloorRoutes.reviewRects?.()) || room.rects,x1=Math.min(...r.map(v=>v.x1)),x2=Math.max(...r.map(v=>v.x2))+1;
+      // Aim across the connected floor, but keep the chosen slot in its physical section.
+      const group=placement && memberIds?.includes(id) && memberIds.flatMap(key=>rooms[key]?.rects || []);
+      const r=(group?.length && group) || (!placement && typeof FloorRoutes!=='undefined' && FloorRoutes.reviewRects?.()) || room.rects,x1=Math.min(...r.map(v=>v.x1)),x2=Math.max(...r.map(v=>v.x2))+1;
       const y1=Math.min(...r.map(v=>v.y1)),y2=Math.max(...r.map(v=>v.y2))+1;
       const left=(x1-geo.origin.tx)*T-10,top=(y1-geo.origin.ty)*T-StationBake.WALL.up-8;
       const w=(x2-x1)*T+20,h=(y2-y1)*T+StationBake.WALL.up+StationBake.WALL.skirt+16;
@@ -10510,7 +10512,7 @@ const World = (() => {
     for (const d of routingPlan.dockBays) {
       if (!d.agentId || !propOnScreen(d)) continue;
       const s = w.status(d.propId, t);
-      if (focusRoomId && typeof Workstation !== 'undefined' && geo.props.some(p => p.deskId && p.id === d.propId && roomOfLocalTile(p.x, p.y) === focusRoomId)) {
+      if (focusRoomId && typeof Workstation !== 'undefined' && geo.props.some(p => p.deskId && p.id === d.propId && RoomScope.displayId(roomOfLocalTile(p.x, p.y)) === focusRoomId)) {
         const note = Workstation.portNote(w, d.propId, s.state, t);
         if (note && (s.state !== 'idle' || !bayLit(d, now))) screenTag(note.text, note.color, (d.x + 1) * T, (d.y + 3.2) * T, true);
       }

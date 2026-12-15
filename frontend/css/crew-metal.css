@@ -314,9 +314,13 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
   }
 
   @container vx-rail (max-width: 202px) {
-    & #left.cf-on #cf-menu .cf-access #ws-rail-search {
-      & label::before { display: none; }
-      & #ws-search { padding: 0 4px 0 10px; }
+    & #left.cf-on:not(.cf-browse) #cf-stack #crew > .crew-row .crew-main { padding-right: 26px; }
+    & #left.cf-on #cf-menu .cf-access {
+      gap: 3px;
+      & #ws-rail-search {
+        & label::before { display: none; }
+        & #ws-search { padding-inline: 6px 2px; }
+      }
     }
     & #left.cf-on:not(.cf-browse) #cf-stack .cf-stamped { --cf-detail-size: 14px; }
   }
@@ -327,7 +331,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
     @container (min-width: 440px) {
       & #left.cf-on ~ #chat-panel > .cf-comms-head { padding-right: 50% !important; }
       & #left.cf-on ~ #chat-panel #comms-idbar {
-        margin-left: 50% !important; gap: 5px !important;
+        margin-left: min(50%, 100% - 237px) !important; gap: 5px !important;
         & .comms-identity { gap: 4px !important; }
       }
       & #left.cf-on ~ #chat-panel > .cf-comms-head #comms-title .comms-session {

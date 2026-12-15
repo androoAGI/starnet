@@ -272,7 +272,7 @@ const RoomDisplays = (() => {
     const observer=typeof ResizeObserver==='function' ? new ResizeObserver(()=>{
       if (placing!==p) return;
       layout();
-      World.frameReviewRoom(p.spot?.roomId || p.room.id);
+      World.frameReviewRoom(p.spot?.roomId || p.room.id,p.room.memberIds);
     }) : null;
     function layout() {
       const r=stage.getBoundingClientRect();
@@ -301,7 +301,7 @@ const RoomDisplays = (() => {
       tip.textContent=p.spot ? (p.size==='small'?'Click a clear spot or use Place.':'Click the back wall or use Place.') :
         (p.size==='small'?'No clear space. Try another room.':'No clear wall. Try Desk or another room.');
       World.setFocusRoom(r.id,{pan:false});
-      if (!World.frameReviewRoom(p.spot?.roomId || r.id)) {
+      if (!World.frameReviewRoom(p.spot?.roomId || r.id,r.memberIds)) {
         confirm.disabled=true;
         throw new Error('Reopen when your station is ready.');
       }
@@ -399,7 +399,7 @@ const RoomDisplays = (() => {
       const rooms=RoomScope.rooms();
       if (!st || !rooms.length) throw new Error('Add a room first.');
       const current=typeof Workstreams!=='undefined' && Workstreams.get?.(Workstreams.activeId?.());
-      const r=room?match(rooms,room,'room') : RoomScope.activeRoomObj() ||
+      const r=room?match(rooms,RoomScope.displayId?.(room,st) || room,'room') : RoomScope.activeRoomObj() ||
         rooms.find(r=>r.crewIds?.includes(current?.agentId)) || rooms[0];
       const format=Object.hasOwn(types,size)?size:'wall';
       if (fromAgent && !DisplayProp.spot(st,r,types[format])) throw new Error('No space for this display in '+r.name+'. Choose a smaller size or a different room.');
