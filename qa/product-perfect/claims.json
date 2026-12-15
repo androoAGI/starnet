@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "82f280fc56a69bce1583369298b39ff39481837f",
+    "sourceCommit": "5b50c33a92c519b029e4556f25a54de115608bc4",
     "pathSetSha256": "3e3b6fd9b653d74fb28af284d3e1427e0df153525e88699e737238f72dbc8138",
     "files": [
       {
@@ -83,8 +83,8 @@
       },
       {
         "path": "frontend/app/app.js",
-        "bytes": 542882,
-        "sha256": "ab76e518770bd5cedf66c6020aba3f057cdea1135d734f9e4454ecff7f6a83df"
+        "bytes": 542686,
+        "sha256": "7bdfa865d9f5ca517ecb4bc92a9e9c5110cb2ac8fe1ec45f0b7f65f9ef9f093a"
       },
       {
         "path": "frontend/app/approved-sheet-effects.js",
@@ -548,8 +548,8 @@
       },
       {
         "path": "frontend/app/glass-demo.js",
-        "bytes": 16616,
-        "sha256": "b7dacbe9bb7c45006d085be5fded5d16bb45580900a5208ee118d7c9f51e36ef"
+        "bytes": 16975,
+        "sha256": "f5d41aa1d012fb107c8ba42d70402391e8178d40a3bd08ce68562bd116bc58e0"
       },
       {
         "path": "frontend/app/glossary.js",
@@ -718,8 +718,8 @@
       },
       {
         "path": "frontend/app/marketplace.js",
-        "bytes": 283237,
-        "sha256": "7dc58ea105045d54a26ee9d7a0937e9f79373a205a9f77f9e5620d9b4e71bf9b"
+        "bytes": 283638,
+        "sha256": "015698470a54ee98ebf797ca66f1d7bb46932b8e98b24daea0798c36e44e6e5f"
       },
       {
         "path": "frontend/app/memtruth.js",
@@ -1308,8 +1308,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1048165,
-        "sha256": "dbc84e6866d7bd4fc6d8963ae506226e2eb53cfcff4f5c36693205eaff290e22"
+        "bytes": 1047477,
+        "sha256": "7dc5f31357bd254aa84c6f36e5b6ce05b448b37412f2660ef4b35b1a36b368f4"
       },
       {
         "path": "frontend/app/steadyview.js",
@@ -1978,8 +1978,8 @@
       },
       {
         "path": "frontend/css/service-rows.css",
-        "bytes": 7570,
-        "sha256": "75a7e3fed776cda0ef6adb9b557fff9b0bb0ac371c55e5595a3c494fef68c0b8"
+        "bytes": 6534,
+        "sha256": "944fefb10cc26751ea4149128293018a3868c89baaef44026ead2b5bba062c14"
       },
       {
         "path": "frontend/css/settings.css",
@@ -1988,8 +1988,8 @@
       },
       {
         "path": "frontend/css/station-navigation.css",
-        "bytes": 3195,
-        "sha256": "6af76ac6f1916a3e2dc74e70312b7a0f87dda33fff15aa224bb62514f2473d45"
+        "bytes": 7538,
+        "sha256": "10a1c9bd9ec9d143950b68ac038ed331986b485ebd6367d73cf403ec5b9aca6a"
       },
       {
         "path": "frontend/css/stepin.css",
