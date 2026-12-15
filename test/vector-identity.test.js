@@ -529,10 +529,10 @@ A.ok(!/var\(--vx-slot(-hot)?\)/.test(cssI), 'nothing inside a window wears the l
 const paneI = ruleBy('background: var(--vx-pane);');
 A.eq(named(paneI.sel), ['ag-hero', 'ag-mission', 'ag-growth-hero', 'ag-achievements', 'ag-reflection-panel', 'ag-next-challenge', 'cf-group', 'cd-sec', 'cd-overview', 'cd-brief', 'cd-record',
   'q-return-card', 'q-life-goal', 'q-commander-growth', 'q-evolution', 'q-track', 'q-progress-section', 'q-refresh-options', 'q-metric-editor', 'q-card',
-  'cc-card', 'kb-col', 'fm-route', 'fm-mission', 'ob-stage', 'ob-row', 'ds-off', 'wh-source-settings', 'mc-row',
+  'cc-card', 'nf', 'nf-setting', 'kb-col', 'fm-route', 'fm-mission', 'ob-stage', 'ob-row', 'ds-off', 'wh-source-settings', 'mc-row',
   'platform-guide', 'ch-preferences', 'ch-setup', 'ch-connection', 'ch-bots', 'perm-master', 'perm-glance', 'perm-agent', 'perm-fold', 'settings-group',
   'mkt-fam', 'mkt-dossier', 'mkt-roster'].sort().join(' '),
-  'every card in every window is one pane: the dossier, the quests, the work sheets and the manual, connect and settings, the market');
+  'every card in every window is one pane: the dossier, quests, work sheets, manual, connect, notification rows and switches, settings and market');
 A.ok(/border-radius: 10px !important;/.test(paneI.body) && /box-shadow: var\(--vx-pane-shadow\);/.test(paneI.body) && !/border(-color|-width|-style)?:/.test(paneI.body),
   'a pane is fill, shadow and a 10px corner only: a card keeps its own border colour, so a gold wait, a red failure edge or an armed row still says so');
 // readouts

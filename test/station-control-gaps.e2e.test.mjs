@@ -114,6 +114,16 @@ try {
   const counts = await evalJS(cdp, `(() => ({ all: (document.querySelector('[data-nf-view="all"]') || {}).textContent, fresh: (document.querySelector('[data-nf-view="unread"]') || {}).textContent,
     bell: (document.getElementById('nf-badge') || {}).textContent, needs: document.querySelectorAll('.nf-list-needs .nf').length, rest: document.querySelectorAll('.nf-list:not(.nf-list-needs) .nf').length }))()`);
   check('NOTIFICATIONS counts what it shows: All · 2, New · 2 = the bell', counts && counts.all === 'All · 2' && counts.fresh === 'New · 2' && counts.bell === '2' && counts.needs === 1 && counts.rest === 1, JSON.stringify(counts));
+  check('the bell uses the station panes and keeps both shortcuts outside the feed', await evalJS(cdp, `(() => {
+    const tray = document.querySelector('.notifs-win'), row = tray.querySelector('.nf-feed .nf');
+    return !!row.querySelector('.nf-sev .rail-ico') && getComputedStyle(row).backgroundImage !== 'none'
+      && tray.querySelectorAll('.nf-inbox > .nf-actions [data-ez-go]').length === 2;
+  })()`));
+  await evalJS(cdp, `document.querySelector('.notifs-win [data-ez-go="settings-alerts"]').click()`); await sleep(350);
+  check('the four alert controls use the station switches inside the bell', await evalJS(cdp, `(() => {
+    const switches = [...document.querySelectorAll('.notifs-win .set-row input[type=checkbox]')];
+    return switches.length === 4 && switches.every(s => getComputedStyle(s).appearance === 'none' && s.offsetWidth > s.offsetHeight);
+  })()`));
   await evalJS(cdp, `(() => { StationUI.closeTerm('notifs'); return true; })()`);
   const halt0 = await api(base, token, 'GET', '/api/halt');
   check('setup: the station is not halted', halt0.json && halt0.json.halted === false, JSON.stringify(halt0.json));

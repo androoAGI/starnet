@@ -515,14 +515,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     return ((h % 12) || 12) + ':' + (m < 10 ? '0' : '') + m + ' ' + (h < 12 ? 'AM' : 'PM');
   }
   const ts = t => '<span class="ts">[' + clock(t) + ']</span>';
-  const NF_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  function sameDay(a, b) { const x = new Date(a), y = new Date(b); return x.getFullYear() === y.getFullYear() && x.getMonth() === y.getMonth() && x.getDate() === y.getDate(); }
-  // notification stamp: today shows just the clock; an older row prefixes the date so "[14:03]" isn't read as today.
-  function notifStamp(t) {
-    if (sameDay(t, Date.now())) return ts(t);
-    const d = new Date(t);
-    return '<span class="ts">[' + NF_MONTHS[d.getMonth()] + ' ' + d.getDate() + ' ' + clock(t) + ']</span>';
-  }
+  const notifStamp = t => EasyPlay.notifStamp(t, clock);
 
   /* ---------- activity labels (real World.setActivity state) ---------- */
   function activity() { try { return (access.activity && access.activity()) || 'idle'; } catch (_) { return 'idle'; } }
@@ -10501,12 +10494,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const checked = key => prefs[key] !== false ? ' checked' : '';
     const canClear = store.notifs.some(shownInHistory);
     body.innerHTML = '<section class="nf-prefs">' +
-      '<div class="nf-toolbar"><button type="button" class="bb sm" id="nf-back">‹ INBOX</button><h4 class="ms-h">ALERT SETTINGS</h4></div>' +
-      '<label><input type="checkbox" id="ntp-runComplete"' + checked('runComplete') + '><span>Work finished<small>An agent saved or made something</small></span></label>' +
-      '<label><input type="checkbox" id="ntp-needsApproval"' + checked('needsApproval') + '><span>Approval requests<small>An agent needs your decision</small></span></label>' +
-      '<label><input type="checkbox" id="ntp-cronDigest"' + checked('cronDigest') + '><span>Away report<small>What your agents did while you were away</small></span></label>' +
-      '<label><input type="checkbox" id="ntp-sound"' + checked('sound') + '><span>Chime<small>Requires terminal audio in Look & Sound</small></span></label>' +
-      '<div class="nf-actions"><button type="button" class="bb sm" id="ntp-test">TEST ALERT</button>' +
+      '<div class="nf-toolbar"><button type="button" class="bb sm" id="nf-back">‹ Inbox</button><h4 class="ms-h">ALERT SETTINGS</h4></div>' +
+      '<label class="set-row nf-setting"><input type="checkbox" id="ntp-runComplete"' + checked('runComplete') + '><span>Work finished<small>An agent saved or made something</small></span></label>' +
+      '<label class="set-row nf-setting"><input type="checkbox" id="ntp-needsApproval"' + checked('needsApproval') + '><span>Approval requests<small>An agent needs your decision</small></span></label>' +
+      '<label class="set-row nf-setting"><input type="checkbox" id="ntp-cronDigest"' + checked('cronDigest') + '><span>Away report<small>What your agents did while you were away</small></span></label>' +
+      '<label class="set-row nf-setting"><input type="checkbox" id="ntp-sound"' + checked('sound') + '><span>Chime<small>Requires terminal audio in Look & Sound</small></span></label>' +
+      '<div class="nf-actions"><button type="button" class="bb sm" id="ntp-test">Test alert</button>' +
       '<button type="button" class="bb sm danger" id="nf-history"' + (canClear ? '' : ' disabled') + '>CLEAR HISTORY</button></div>' +
       '<small>Clearing history keeps pending requests.</small><span class="msg" id="notifs-msg" aria-live="polite"></span></section>';
     body.querySelector('#nf-back').addEventListener('click', () => {
@@ -10531,12 +10524,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     let backfilled = false;
     store.notifs.forEach(n => { if (!n.id) { n.id = uid('n'); backfilled = true; } });
     if (backfilled) save();
-    // NEEDS YOU first (an agent is waiting on you — stays until it's answered or the run ends), then everything
-    // that finished or went wrong, newest first. Every entry with a destination is a door: click = go there.
+    // NEEDS YOU stays first until answered. Every entry with a destination is a door.
     const NY = liveNeeds();
     const live = NY ? NY.items() : [];
     const waiting = NY ? [] : store.notifs.filter(isWaiting).reverse();   // (no live list on this page: the stored entries)
-    const nWaiting = NY ? live.length : waiting.length;
     const rest = store.notifs.filter(shownInHistory);
     const unread = rest.filter(n => !n.read).length;
     const rows = rest.slice().reverse().filter(n => notifView !== 'unread' || !n.read);
@@ -10547,17 +10538,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
          is over: answered / its run ended (Handled), or a question you went and read without answering — its conversation
          opened, or dismissed with no conversation left — which says what it was: the agent asked you */
       const tag = n.kind === 'needs' ? (!n.done ? 'NEEDS YOU' : n.opened ? 'Asked you' : 'Handled') : (n.kind === 'result' ? 'Finished' : 'Alert');
-      return '<div class="nf ' + esc(n.cls || '') + ' sev-' + sev + ' nf-k-' + esc(n.kind || 'alert') + (n.read ? ' read' : '') + (door ? ' nf-door' : '') + '" style="--ci:' + i + '" data-nid="' + esc(n.id) + '"' +
-        (door ? ' role="button" tabindex="0" title="Open where this happened"' : '') + '>' +
-        '<span class="nf-sev" aria-hidden="true">' + esc(SEV_GLYPH[sev]) + '</span>' +
-        '<div class="nf-copy"><div class="nf-meta"><span class="nf-kind">' + tag + '</span><span class="nf-ts">' + notifStamp(n.t) + '</span>' +
-        (!n.read ? '<span class="nf-unread">New</span>' : '') + '</div><span class="nf-txt">' + esc(n.txt) + '</span>' +
-        (door ? '<span class="nf-go">OPEN ▸</span>' : '') + '</div>' +
-        '<button class="nf-x" data-nid="' + esc(n.id) + '" title="Dismiss notification" aria-label="Dismiss ' + esc(n.txt) + '">✕</button></div>';
+      return EasyPlay.notifRow({ id: n.id, kind: n.kind, cls: n.cls || '', sev, tag, text: n.txt,
+        stamp: notifStamp(n.t), read: n.read, door, dismiss: true }, i);
     };
-    // a live NEEDS YOU row: the rail's own line, its OPEN, and Dismiss only where the rail has one (failed work). Its lamp
-    // tells the kinds apart as the stored entries did: STEP-IN and a build decision gold ★, a quest said done and loop results
-    // to review ✓, failed work ✗, an approval / question / extension ⚠
     const LIVE_SEV = { stepin: 'gold', build: 'gold', attest: 'good', loop: 'good', failed: 'bad', routine: 'bad' };
     const liveRow = (it, i) => {
       // (a stored wait whose conversation is gone has no door: no OPEN, only its Dismiss)
@@ -10565,30 +10548,19 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const endSev = (it.kind === 'failed' || it.kind === 'routine') && it.oc && it.oc !== 'failed' ? (it.oc === 'stopped' ? 'info' : 'warn') : '';
       const dis = NY.canDismiss(it), sev = endSev || LIVE_SEV[it.kind] || 'warn', door = !it.noDoor;
       const line = (it.who ? it.who + ' ' : '') + NY.lineOf(it);
-      return '<div class="nf ' + sev + ' sev-' + sev + ' nf-k-needs' + (door ? ' nf-door' : '') + ' nf-live" style="--ci:' + i + '" data-ny-key="' + esc(it.key) + '"' + (door ? ' role="button" tabindex="0" data-tip="Open where this waits"' : '') + '>' +
-        '<span class="nf-sev" aria-hidden="true">' + esc(SEV_GLYPH[sev]) + '</span>' +
-        // the tag says WHERE it waits (every row here is under the NEEDS YOU heading: repeating that told nothing), and the
-        // line is who + what. A wait with no time (extensions: the sidecar's pending list carries none) shows no stamp.
-        '<div class="nf-copy"><div class="nf-meta"><span class="nf-kind">in ' + esc(it.where) + '</span>' + (it.since ? '<span class="nf-ts">' + notifStamp(it.since) + '</span>' : '') + '</div>' +
-        '<span class="nf-txt">' + esc(line) + '</span>' + (door ? '<span class="nf-go">OPEN ▸</span>' : '') + '</div>' +
-        (dis ? '<button class="nf-x" data-ny-dismiss="' + esc(it.key) + '" data-tip="Dismiss: it leaves NEEDS YOU here and on the rail" aria-label="Dismiss ' + esc(line) + '">✕</button>' : '') + '</div>';
+      return EasyPlay.notifRow({ key: it.key, kind: 'needs', cls: sev, sev, tag: 'in ' + it.where, text: line,
+        stamp: it.since ? notifStamp(it.since) : '', door, dismiss: dis }, i);
     };
-    const needsRows = NY ? live.map(liveRow) : waiting.map(row);
-    const needsHtml = needsRows.length ? '<section class="nf-needs"><h4 class="ms-h">NEEDS YOU <span class="dim">— ' + needsRows.length + ' waiting</span></h4><div class="nf-list nf-list-needs">' + needsRows.join('') + '</div></section>' : '';
-    body.innerHTML = '<header class="utility-head"><h2>Notifications</h2><p>What needs you and what just finished. Click one to go there.</p></header>' +
-      needsHtml +
-      '<div class="nf-toolbar"><div class="utility-tabs" role="group" aria-label="Show notifications">' +
-      // the counts include NEEDS YOU (shown above, in both views): "New" is the bell badge's own number, never fewer than the
-      // rows on screen (self-driving lane 5 — it read "All · 0" with waiting rows listed, and New disagreed with the bell)
-      '<button type="button" data-nf-view="all" aria-pressed="' + (notifView === 'all') + '">All · ' + (rest.length + nWaiting) + '</button>' +
-      '<button type="button" data-nf-view="unread" aria-pressed="' + (notifView === 'unread') + '">New · ' + (unread + nWaiting) + '</button></div>' +
-      '<button class="bb sm" id="nf-clear"' + (!unread ? ' disabled' : '') + '>MARK ALL READ</button></div>' +
-      '<div class="nf-list">' + (rows.length ? rows.map(row).join('') : nWaiting ? '' : (typeof EasyPlay !== 'undefined' && EasyPlay.notifEmpty) ? EasyPlay.notifEmpty(notifView) : '<div class="empty-state"><span class="es-glyph" aria-hidden="true"><svg viewBox="0 0 16 16" focusable="false"><path d="M4 11V7a4 4 0 0 1 8 0v4l1.5 1.5h-11zM6.5 14.5h3"/></svg></span><b>' + (notifView === 'unread' ? 'You’re all caught up' : 'Nothing yet') + '</b><span>' + (notifView === 'unread' ? 'Switch to All to see earlier ones.' : 'When an agent needs your OK, or work finishes while you’re elsewhere, it lands here.') + '</span></div>') + '</div>' + ((typeof EasyPlay !== 'undefined' && EasyPlay.notifDoors) ? EasyPlay.notifDoors() : '');
+    // Keep your place during a live update. Switching filters starts at the top.
+    const scroll = body.querySelector('.nf-feed[data-view="' + notifView + '"]')?.scrollTop || 0;
+    body.innerHTML = EasyPlay.notifInbox({ view: notifView, live: NY ? live.map(liveRow) : waiting.map(row),
+      rest: rest.length, unread, history: rows.map(row) });
+    if (scroll) body.querySelector('.nf-feed').scrollTop = scroll;
     body.querySelectorAll('[data-nf-view]').forEach(b => b.addEventListener('click', () => {
       notifView = b.dataset.nfView; buildNotifs(body);
       const selected = body.querySelector('[data-nf-view="' + notifView + '"]'); if (selected) selected.focus();
     }));
-    body.querySelector('#nf-clear').addEventListener('click', () => {
+    body.querySelector('#nf-clear')?.addEventListener('click', () => {
       notifsMarkRead(); sfx('click');
     });
     body.querySelectorAll('.nf.nf-live.nf-door').forEach(el => {

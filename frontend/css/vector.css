@@ -2796,7 +2796,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) {
    colour, so a gold wait, a red failure edge or an armed row still says so ---- */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.ag-hero, .ag-mission, .ag-growth-hero, .ag-achievements, .ag-reflection-panel, .ag-next-challenge, .cf-group, .cd-sec, .cd-overview, .cd-brief, .cd-record),
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.q-return-card, .q-life-goal, .q-commander-growth, .q-evolution, .q-track, .q-progress-section, .q-refresh-options, .q-metric-editor, .q-card),
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.cc-card, .kb-col, .fm-route, .fm-mission, .ob-stage, .ob-row, .ds-off, .wh-source-settings, .mc-row),
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.cc-card, .nf, .nf-setting, .kb-col, .fm-route, .fm-mission, .ob-stage, .ob-row, .ds-off, .wh-source-settings, .mc-row),
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.platform-guide, .ch-preferences, .ch-setup, .ch-connection, .ch-bots, .perm-master, .perm-glance, .perm-agent, .perm-fold, .settings-group),
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.mkt-fam, .mkt-dossier, .mkt-roster) {
   border-radius: 10px !important;
@@ -3233,7 +3233,7 @@ html body.vx:not(.hud-mode):not(.vx-b) .wg-pop.wg-library .wg-detail-reading {
 }
 
 /* --- THE TOASTS: small bays in the chrome lip; the severity keeps its left edge and its lamp --- */
-html body.vx:not(.hud-mode):not(.vx-b) #toast-stack { gap: 12px; }
+html body.vx:not(.hud-mode):not(.vx-b) #toast-stack { gap: 9px; }
 html body.vx:not(.hud-mode):not(.vx-b) #toast-stack .toast {
   border-color: transparent transparent transparent var(--sev);
   border-radius: 12px;
@@ -3248,7 +3248,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #toast-stack .toast.actionable:hover {
     linear-gradient(180deg, #0a0e13 0, #141a21 60%, #1d242c 100%) border-box;
 }
 html body.vx:not(.hud-mode):not(.vx-b) #toast-stack .toast::after { content: none; }
-html body.vx:not(.hud-mode):not(.vx-b) #toast-stack .toast .toast-lamp { text-shadow: 0 0 7px var(--sev); }
+html body.vx:not(.hud-mode):not(.vx-b) #toast-stack .toast .toast-lamp { text-shadow: none; }
 
 /* --- THE SMALL LEFTOVERS --- */
 /* the rail's crew filter strip: the crew member it is held to, as the chosen thing — ring and lit edge */

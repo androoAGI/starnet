@@ -12,7 +12,7 @@
                          inside another fold into a plain headed block, so nothing in the log is two clicks deep.
      manualHome(tabs)    the FIELD MANUAL's front page: the questions a beginner asks, in seven cards. An answer is one to
      wireManual(body)    three short lines and one door to the real place. The eight full chapters stay one click away.
-     notifEmpty(view)    NOTIFICATIONS with nothing in it says what lands here, in three rows.
+     notifInbox / notifRow    NOTIFICATIONS view, shared by the bell and station shortcuts.
      notifDoors()        the two places NOTIFICATIONS connects to: what pings you, and finished work.
 
    Doors open through places.js (the station's one list of where things are): data-ez-go="<place id>".
@@ -148,20 +148,53 @@ const EasyPlay = (() => {
   }
 
   /* ================= NOTIFICATIONS ================= */
-  const NOTIF_KINDS = [
-    ['shield', 'NEEDS YOU', 'An agent is waiting for your OK or your answer'],
-    ['flag', 'FINISHED', 'Work that ended while you were somewhere else'],
-    ['bell', 'STOPPED', 'A job that broke, ran out, or was held back']
-  ];
+  // Prefix older entries with their local date. Keep the station's 12-hour clock.
+  const shortDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
+  function notifStamp(t, clock) {
+    if (!t) return '';
+    const date = new Date(t);
+    if (!Number.isFinite(date.getTime())) return '';
+    return (date.toDateString() === new Date().toDateString() ? '' : shortDate.format(date) + ' ') + clock(t);
+  }
+  // Both sources use the same row. The live list decides where an item goes
+  // and whether it can be dismissed. Only history carries an unread flag.
+  function notifRow({ key, id, kind, tag, text, stamp, sev, cls, read, door, dismiss }, i) {
+    const live = key != null;
+    const mark = sev === 'gold' ? 'star' : sev === 'bad' ? 'bell' : ({ needs: 'shield', result: 'flag' }[kind] || 'bell');
+    const target = live ? 'data-ny-key="' + esc(key) + '"' : 'data-nid="' + esc(id) + '"';
+    const remove = live ? 'data-ny-dismiss="' + esc(key) + '"' : target;
+    const tip = live ? 'Dismiss from Notifications and Needs You' : 'Dismiss notification';
+    return '<div class="nf ' + esc(cls) + ' sev-' + sev + ' nf-k-' + esc(kind) + (read ? ' read' : '') + (door ? ' nf-door' : '') +
+      (live ? ' nf-live' : '') + '" style="--ci:' + i + '" ' + target + (door ? ' role="button" tabindex="0" data-tip="Open where this happened"' : '') + '>' +
+      '<div class="nf-copy"><div class="nf-meta"><span class="nf-kind">' + esc(tag) + '</span>' +
+      (!read && !live ? '<span class="nf-unread">New</span>' : '') + (stamp ? '<span class="nf-ts">' + stamp + '</span>' : '') +
+      '</div><span class="nf-txt">' + esc(text) + '</span>' + (door ? '<span class="nf-go">OPEN ▸</span>' : '') + '</div>' +
+      '<span class="nf-sev" aria-hidden="true">' + icon(mark) + '</span>' +
+      (dismiss ? '<button type="button" class="nf-x" ' + remove + ' data-tip="' + tip + '" aria-label="Dismiss ' + esc(text) + '">✕</button>' : '') + '</div>';
+  }
   function notifEmpty(view) {
-    if (view === 'unread') return '<div class="ezp-nf-empty"><b>You’re all caught up</b><span>Switch to All to see earlier ones.</span></div>';
-    return '<div class="ezp-nf-empty"><b>Nothing yet. Three things land here:</b>'
-      + NOTIF_KINDS.map(([ico, name, line]) => '<div class="ezp-nf-kind"><span class="ez-ico" aria-hidden="true">' + icon(ico) + '</span><span class="ez-txt"><span class="ez-name">' + name + '</span><span class="ez-line">' + line + '</span></span></div>').join('')
-      + '</div>';
+    const fresh = view === 'unread';
+    return '<div class="nf-empty"><span class="nf-emblem" aria-hidden="true">' + icon('bell') + '</span>' +
+      '<b>' + (fresh ? 'You’re all caught up' : 'No notifications yet') + '</b>' +
+      '<span>' + (fresh ? 'Select All to see earlier notifications.' : 'Requests, finished work and alerts will appear here.') + '</span></div>';
   }
   function notifDoors() {
-    return '<nav class="ezp-doors" aria-label="Related places"><button type="button" class="bb sm" data-ez-go="settings-alerts">ALERT SETTINGS</button>'
-      + '<button type="button" class="bb sm" data-ez-go="deliverables">FINISHED WORK</button></nav>';
+    return '<nav class="nf-actions" aria-label="Notification shortcuts">' +
+      '<button type="button" class="bb sm" data-ez-go="settings-alerts">' + icon('gear') + 'Alert settings</button>' +
+      '<button type="button" class="bb sm" data-ez-go="deliverables">' + icon('folder') + 'Finished work</button></nav>';
+  }
+  function notifInbox({ view, live, rest, unread, history }) {
+    // Both views include pending requests, so New always matches the bell.
+    const n = live.length, total = rest + n;
+    const filters = '<div class="nf-toolbar"><div class="nf-filters" role="group" aria-label="Show notifications">' +
+      '<button type="button" data-nf-view="all" aria-pressed="' + (view === 'all') + '">All · ' + total + '</button>' +
+      '<button type="button" data-nf-view="unread" aria-pressed="' + (view === 'unread') + '">New · ' + (unread + n) + '</button></div>' +
+      '<button type="button" class="bb sm" id="nf-clear"' + (!unread ? ' disabled' : '') + '>Mark all read</button></div>';
+    const needs = n ? '<section class="nf-needs"><h4 class="ms-h">NEEDS YOU <span class="dim">— ' + n +
+      ' waiting</span></h4><div class="nf-list nf-list-needs">' + live.join('') + '</div></section>' : '';
+    const recent = history.length ? (n ? '<h4 class="ms-h">ACTIVITY</h4>' : '') + '<div class="nf-list">' + history.join('') + '</div>' : '';
+    return '<div class="nf-inbox">' + (total ? filters : '') + '<div class="nf-feed" data-view="' + view + '">' +
+      (needs || recent ? needs + recent : notifEmpty(total ? view : 'all')) + '</div>' + notifDoors() + '</div>';
   }
 
   /* ================= QUESTS ================= */
@@ -233,6 +266,6 @@ const EasyPlay = (() => {
     });
   }
 
-  return { manualHome, wireManual, notifEmpty, notifDoors, quests, go, MANUAL, _flatten: flatten, _card: card };
+  return { manualHome, wireManual, notifInbox, notifRow, notifStamp, quests, go, MANUAL, _flatten: flatten, _card: card };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = EasyPlay;
