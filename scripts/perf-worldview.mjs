@@ -5,7 +5,7 @@
 // world bodies. This does not start providers, model sessions or real jobs.
 import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
-import { createServer } from 'node:net';
+import { allocatePorts } from '../test/helpers/ports.js';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, resolve, join } from 'node:path';
@@ -18,17 +18,8 @@ const here=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const repo=resolve(arg('repo',here)), out=resolve(arg('out',join(tmpdir(),'worldview.json')));
 const {bootSeededSidecar}=await import(pathToFileURL(join(repo,'scripts/lib/seed.mjs')).href);
 const crew=Number(arg('crew',64)), seconds=Number(arg('seconds',20)), rows=Number(arg('rows',3));
-const port=Number(arg('port',49695)), debugPort=port+100, url='http://127.0.0.1:'+port+'/';
+const [port,debugPort]=await allocatePorts(2), url='http://127.0.0.1:'+port+'/';
 if(process.platform!=='win32'||![crew,seconds,rows].every(Number.isInteger)||crew<2||crew>150||seconds<5||seconds>90||rows<1||rows>4)throw Error('Use Windows, 2–150 bodies, 5–90 seconds, and 1–4 rows.');
-// Never attach to a browser or sidecar in a different session.
-if(!Number.isInteger(port)||port<1024||debugPort>65535)throw Error('Invalid ports');
-for(const free of [port,debugPort]){
-  const s=createServer();
-  s.listen(free,'127.0.0.1');
-  await once(s,'listening');
-  s.close();
-  await once(s,'close');
-}
 const headed=process.argv.includes('--headed');
 const pw=join(process.env.LOCALAPPDATA,'ms-playwright');
 const chrome=[process.env.SKYNET_CHROME,join(process.env.ProgramFiles,'Google/Chrome/Application/chrome.exe'),

@@ -1111,6 +1111,8 @@ this.dock = dockArrival; this.deliver = onWorkitemDeliver; this.spawn = spawnAge
   };
   due("an idle body's next decision (idleUntil)", () => { mate.idleUntil = now + 700; }, now + 700, () => { mate.idleUntil = Infinity; });
   due('a glance cooldown ending (glanceCd)', () => { hero.glanceCd = now + 450; }, now + 450, () => { hero.glanceCd = Infinity; });
+  due('the next idle gesture starts', () => { mate._acting = { start: now + 150, end: now + 900 }; }, now + 150, () => { mate._acting = null; });
+  due('an idle gesture hands off to its next pose', () => { mate._acting = { start: now - 150, end: now + 300, next: { start: now + 450 } }; }, now + 300, () => { mate._acting = null; });
   due("a glance turning back", () => { hero.glance = { until: now + 380, dir: 'west' }; }, now + 380, () => { hero.glance = null; });
   due("a body's next fidget (nextFidget)", () => { mate.nextFidget = now + 640; }, now + 640, () => { mate.nextFidget = 0; });
   due("the hero at a prop: its fidget, not its lapsed glance cooldown", () => { hero.goal = 'use'; hero.glanceCd = 0; hero.nextFidget = now + 820; }, now + 820, () => { hero.goal = null; hero.glanceCd = Infinity; hero.nextFidget = 0; });
@@ -1363,6 +1365,7 @@ A.ok(/return wakeOnCall\(\{ init, rebake,/.test(code), 'the World API is returne
   const clocks = new Set(makeWorld(60).W.consts.BODY_CLOCKS);
   // tracked: the verdict must name it (RegExp over the verdict's source)
   const TRACKED = {
+    '_acting.end': /noteDue\(b\._acting\.end, now\)/,
     'glance.until': /b\.glance\.until/, 'say.until': /b\.say\.until/, 's.until': /b\.say\.until/, 'chatter.until': /b\.chatter\.until/,
     'ch.until': /noteDue\(ch\.until, now\)|b\.chatter\.until/, 'pl.until': /noteDue\(ch\.until, now\)[\s\S]*noteDue\(b\.mimic\.until, now\)/,
     'pl.endAt': /noteDue\(ch\.endAt, now\)/, 'pl.hardUntil': /noteDue\(ch\.hardUntil, now\)/, 'pl.repathAt': /ch\.repathAt > now[\s\S]*noteDue\(ch\.repathAt, now\)/,
