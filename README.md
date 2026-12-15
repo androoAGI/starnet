@@ -1,5 +1,6 @@
 > **Unofficial Linux port — upstream v0.16.0.** Native Tauri desktop build for Linux, tested on CachyOS x86_64 with KDE Wayland. [Linux installation guide](docs/LINUX.md). AppImage and user-local native installation are supported experimentally; check the Linux CI results before treating a build as compatible. Original StarNet project: [androoAGI/starnet](https://github.com/androoAGI/starnet).
 
+> **If you encounter any bugs, feel free to let me know either here on GitHub or message me on [My Discord](https://discord.com/users/1000131797545394267).
 <div align="center">
 
 <img src=".github/media/starnet-logo-glow.png" alt="StarNet" width="560">
