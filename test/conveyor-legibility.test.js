@@ -3,7 +3,7 @@
    A first-time builder could not find the conveyors, was told three different things about what belts are, could not
    tell the five 1×1 junctions apart, and could not see whether a SPLITTER copies a job to every branch or makes the
    branches take turns (a JOINER somewhere downstream decides). Locked here, read from the shipped sources:
-     F1 — WORK › WORKFLOWS opens the conveyor builder (Build.openWorkflows), and REFIT's subtitle names workflow lines;
+     F1 — WORK › WORKFLOWS opens the conveyor builder (Build.openWorkflows), and Build names workflow lines and exposes Conveyors;
      F2 — one account of belts everywhere: belts ARE the workflow (no "optional", no "to watch", no "no belts required");
      P1 — the splitter's mode is said where the Commander looks: its Workflow panel section, its hover card, its tag;
      P2 — every machine on the shelf carries a wiring diagram, and the shelf is grouped the way work meets it;
@@ -26,7 +26,8 @@ A.ok(/registerWindow\('workflows', 'WORKFLOWS'/.test(read('frontend/app/windows/
 A.ok(/const api = \{ init, open, openWorkflows,/.test(build), 'Build exports openWorkflows');
 const ow = build.slice(build.indexOf('function openWorkflows()'), build.indexOf('const api = {'));
 A.ok(/pendingGroup = 'workflow'/.test(ow) && /rebake\(\)/.test(ow) && /openFlowCard\(first\.id\)/.test(ow), 'it opens on the Conveyors tab, compiles, and docks the line’s panel');
-A.ok(/<b>BUILD MODE<\/b><small>[^<]*workflow lines<\/small>/.test(html), 'BUILD MODE’s subtitle names workflow lines');
+A.ok(/id="bb-build"[^>]*title="Build mode [^"]*workflow lines"[^>]*><span[^>]*>[^<]*<\/span>BUILD<\/button>/.test(html)
+  && build.includes("['workflow', 'Conveyors', ['line','belt']]"), 'BUILD describes workflow lines and opens a dedicated Conveyors tab');
 A.ok(/workflow:\s/.test(read('frontend/app/glossary.js')) && Glossary.has('workflow') && /INBOX[\s\S]*BAY[\s\S]*OUTBOX/.test(Glossary.lookup('workflow')), 'the glossary explains a workflow in the order work meets it');
 
 /* F2 — one account of belts */

@@ -71,7 +71,7 @@ console.log('refit-bake-reuse: same-save handoff, invalidation, entry/reopen and
 // Execute the actual edit listener, so coalesced invalidations cannot turn a
 // floor/airlock edit into a prop-only frame (including a pending pan bake).
 Object.assign(editor, { clearLineFields() {}, scheduleLineFitSync() {}, bumpGeo() {}, updateUndoRedo() {},
-  renderSelection() {}, renderEquipmentInfo() {}, tool: 'select' });
+  renderSelection() {}, renderEquipmentInfo() {}, tool: 'select', buildGroup: 'props' });
 const listenerStart = build.indexOf('    unsub = station.onChange(p => {');
 const listenerEnd = build.indexOf('    const worldBake =', listenerStart);
 vm.runInContext('this.edit = p => {' + build.slice(listenerStart, listenerEnd)

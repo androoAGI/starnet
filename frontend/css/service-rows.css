@@ -62,7 +62,9 @@
 #terms #cc-list .cc-api-label { display: none; }
 #terms #cc-list .cc-service > .cc-card:first-child:not([hidden]):not(.con-miss) {
   &:has(> .cc-details:not([open])) + .cc-card { display: none; }
-  &:has(> .cc-details[open]):has(+ .cc-card:not([hidden]):not(.con-miss)) {
+}
+#terms #cc-list .cc-service:has(> .cc-card:nth-child(2):not([hidden]):not(.con-miss)) > .cc-card:first-child:not([hidden]):not(.con-miss) {
+  &:has(> .cc-details[open]) {
     border-radius: 9px 9px 0 0 !important; border-bottom-width: 0;
     & + .cc-card {
       border-radius: 0 0 9px 9px !important;
