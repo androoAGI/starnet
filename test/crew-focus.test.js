@@ -125,6 +125,10 @@ const stack={scrollTop:309,clientHeight:465,scrollHeight:774,style:{setProperty(
 const rail=vm.runInNewContext(railFns+'\n({fold,holdRow,reserveEnd})',{
   stack,tail:0,held:null,focused:null,expanded:new Set(['sage']),drawers:new Map([['sage',{root:{offsetHeight:70}}]])
 });
+// The compact room filter is icon-only. Both Bench entry points need a distinct silhouette.
+const icons=require('../frontend/app/railicons.js');
+ok(icons.svg('bench') && icons.svg('bench')!==icons.svg('grid'),'Bench is visually distinct from the room filter');
+ok(railSource.includes("bench.innerHTML=RailIcons.svg('bench')") && railSource.includes("['bench','bench']"),'drawer and menu use the same workbench');
 // An open drawer can belong to someone other than the selected agent.
 {
   const opened=[], tools={contains:b=>b.menu};

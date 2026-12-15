@@ -121,7 +121,7 @@ const CrewRail = (() => {
     tools.setAttribute('role','menu');
     tools.addEventListener('click',click);
     tools.innerHTML=button('profile','Agent dossier')+button('bench','Open Bench')+button('pin','Keep open');
-    for(const [key,icon] of [['bench','grid'],['pin','pin'],['profile','person']]) {
+    for(const [key,icon] of [['bench','bench'],['pin','pin'],['profile','person']]) {
       const item=tools.querySelector('[data-cf='+key+']');
       item.className='ws-menu-item';
       item.setAttribute('role','menuitem');
@@ -382,7 +382,7 @@ const CrewRail = (() => {
     const bench=document.createElement('button');
     bench.type='button';bench.dataset.cf='bench';
     bench.dataset.tip='See chats side by side';
-    bench.innerHTML=RailIcons.svg('grid')+'Bench';
+    bench.innerHTML=RailIcons.svg('bench')+'Bench';
     root.firstChild.append(more,bench);
     const entry={root,page,more,bench};
     stack.append(root);drawers.set(id,entry);
