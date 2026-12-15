@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "34ac5bbc8e0ad5ab8f52ef38eb1db92d299bb977",
+    "sourceCommit": "1a3704c45e42987bcf09a092dbbe98aae1cafe19",
     "pathSetSha256": "3e3b6fd9b653d74fb28af284d3e1427e0df153525e88699e737238f72dbc8138",
     "files": [
       {
@@ -373,8 +373,8 @@
       },
       {
         "path": "frontend/app/crtlab.js",
-        "bytes": 32801,
-        "sha256": "cf7c67945f399fcb24bcb30daf09c192ad77603c65bc33e43fd3d7ca797cb959"
+        "bytes": 33904,
+        "sha256": "912e3308e0a7214edf96a634c25ef6f5094d61b4f3bf05f1b1ea8f5d8f5b117d"
       },
       {
         "path": "frontend/app/ctxgauge.js",
