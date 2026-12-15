@@ -18,8 +18,8 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "df9c4677404337a7d231227ffe9f60e28a02690b",
-    "pathSetSha256": "753f56498476747d3c920cdaab4272048e03f6002a716d81008857562fa4e49c",
+    "sourceCommit": "390519b417b6c1eed7f5b426c28068c0a7a9b73b",
+    "pathSetSha256": "b3567c9d84282a2af7e2f7599952affce4d957beb2083d4378ec8884a7cb5790",
     "files": [
       {
         "path": "INSTALL.md",
@@ -248,13 +248,13 @@
       },
       {
         "path": "frontend/app/build-library.js",
-        "bytes": 8246,
-        "sha256": "8112cc02f45ef789ba51664eb5a974e04ae18f534f993341a018494e6c745cba"
+        "bytes": 12703,
+        "sha256": "d3e9b6f8eee51931c631877d7d6879ace47ff6cd2fbc6155ed1e0548430c11fc"
       },
       {
         "path": "frontend/app/build.js",
-        "bytes": 754660,
-        "sha256": "dd8559a45b17d68eb9c1ae04361616178fdaf8e557d177773b33c139b3c3fa3b"
+        "bytes": 755259,
+        "sha256": "694b75b187bd1972bd76ba68d9a42d40c5cd285bd7c69b3d9f72f93257698b21"
       },
       {
         "path": "frontend/app/buildshare.js",
@@ -1313,8 +1313,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1047610,
-        "sha256": "4bb5a117ec8977249e7f2a62c31b2ed48fb33e0d8a4507e5847f4fff326d4a74"
+        "bytes": 1047764,
+        "sha256": "4b555d668fef9a17bbdae1c3892bf74d2fba0da170b2aef7f207fe9d640d6780"
       },
       {
         "path": "frontend/app/steadyview.js",
@@ -1757,6 +1757,11 @@
         "sha256": "ccfa4c5f1a2fcdf5d808e40bd2df20c12c4389cb4dc750e45b02c18351aff795"
       },
       {
+        "path": "frontend/css/build-workspace.css",
+        "bytes": 12627,
+        "sha256": "802c4d04b5deabcd672c809401a786abe8197f05aeb2e6b7731a7eee3d014eac"
+      },
+      {
         "path": "frontend/css/cabinet-clean.css",
         "bytes": 2668,
         "sha256": "fa5db23003914369815ab552153d43a69056a6933d6f44a2fa3c99bce3e172c1"
@@ -1993,8 +1998,8 @@
       },
       {
         "path": "frontend/css/station-navigation.css",
-        "bytes": 15247,
-        "sha256": "7f957167214593d66309b7a61ae08c2dbf0b54198dc241572d1db5ccaa67ce84"
+        "bytes": 16048,
+        "sha256": "11207286c5af8ed39c1e3711cd11342984f076c18bbccef454ace11dc630ba57"
       },
       {
         "path": "frontend/css/stepin.css",
@@ -2118,8 +2123,8 @@
       },
       {
         "path": "frontend/index.html",
-        "bytes": 102500,
-        "sha256": "3f753206e862d7f9fb65fbe5a911f0cd5da2ec0dc4aec8ac69694ed566750480"
+        "bytes": 102555,
+        "sha256": "bef47cb0ab4e707ec510d390137e0b41233a7b9c45f669a584e4855ccc2a5d7b"
       },
       {
         "path": "frontend/js/arcade.js",
