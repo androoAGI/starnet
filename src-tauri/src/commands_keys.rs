@@ -109,16 +109,9 @@ pub(crate) async fn harness_store_provider_key(
         let state = app.state::<AppState>();
         let mut rollback: Option<(keyring::Entry, Option<String>)> = None;
         if let Some(ref key_value) = key_trimmed {
-            // codex + the device-OAuth providers (grok/kimi) authenticate by OAuth token (sidecar-owned), not a
-            // keychain API key; ollama and claude-cli (the local CLI's own sign-in) are keyless; starnet's bearer is the
-            // station's device link (its own credits entry). None of them get a keychain entry.
-            if provider_id != "codex"
-                && provider_id != "ollama"
-                && provider_id != "claude-cli"
-                && provider_id != "grok"
-                && provider_id != "kimi"
-                && provider_id != "starnet"
-            {
+            // Only keyed providers in KEYCHAIN_PROVIDERS store an API key in the OS keychain; OAuth/CLI/managed
+            // keyless providers (codex, ollama, claude-cli, antigravity, grok, kimi, starnet) never create one.
+            if KEYCHAIN_PROVIDERS.contains(&provider_id) {
                 let entry = keychain_entry_for(provider_id).map_err(|e| e.to_string())?;
                 let previous = entry.get_password().ok().filter(|v| !v.trim().is_empty());
                 if key_value.is_empty() {

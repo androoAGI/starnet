@@ -5246,6 +5246,10 @@ const Chat = (() => {
       const ev = { promptId: row.promptId, agentId: row.leadAgentId || 'agent', tool: row.tool, scope: row.scope, argsSummary: row.argsSummary || '',
         workerAgentId: row.workerAgentId || '', workerRunId: row.workerRunId || '', workerStreamId: row.workerStreamId || '', askedAt: row.askedAt || Date.now(),
         background: true, runId: row.runId, streamId: row.streamId || '' };
+      if (row.exactCommand === true) ev.exactCommand = true;
+      if (row.tooLongForSession === true) ev.tooLongForSession = true;
+      if (row.outsideContent === true) { ev.outsideContent = true; if (row.outsideSource) ev.outsideSource = row.outsideSource; }
+      if (Number.isFinite(row.deadlineAt)) ev.deadlineAt = row.deadlineAt;
       if (reannounced.has(id)) { if (fileBackgroundAsk(ev)) filedLate++; continue; }
       reannounced.add(id);
       if (typeof U !== 'undefined' && U.bus && U.bus.emit) U.bus.emit('permission.prompt', ev); else fileBackgroundAsk(ev);

@@ -16356,7 +16356,7 @@ function triggerHookKey(req) {
 async function serveTriggerHook(req, res, id, cancelJobId) {
   const ticket = updatePreparation.beginRequest(req.method, req.url);
   try {
-    if (!ticket.ok) return triggerJson(res, 423, { ok: false, error: 'StarNet is frozen for an update — retry shortly' });
+    if (!ticket.ok) return triggerJson(res, 423, { ok: false, error: ticket.code === 'UPDATE_DRAINING' ? 'StarNet is draining for an update — retry shortly' : 'StarNet is frozen for an update — retry shortly' });
     const t = triggerRunner.get(id);
     if (!t || t.kind !== 'webhook' || !LineTriggers.secretMatches(triggerHookKey(req), t.secretHash)) return triggerJson(res, 401, { ok: false, error: 'unauthorized' }, { Connection: 'close' });
     if (cancelJobId) {
@@ -18805,6 +18805,7 @@ function handleStateSnapshot(req, res) {
         if (f && Number.isFinite(f.deadlineAt)) row.deadlineAt = f.deadlineAt;
         if (ask && ask.exactCommand === true) row.exactCommand = true;   // additive (GHSA-2hpj #4): a reloaded card offers no ALWAYS for a command
         if (ask && ask.tooLongForSession === true) row.tooLongForSession = true;   // additive (final review B8): …nor "for this session" for a long one
+        if (ask && ask.outsideContent === true) { row.outsideContent = true; if (ask.outsideSource) row.outsideSource = ask.outsideSource; }   // additive (#214): keep taint source on reload
         if (ask && f.detached) Object.assign(row, { background: true, tool: ask.tool, scope: ask.scope, argsSummary: ask.argsSummary,
           workerAgentId: ask.workerAgentId, workerRunId: ask.workerRunId, workerStreamId: ask.workerStreamId, streamId: ask.streamId, askedAt: ask.askedAt, leadAgentId: ask.agentId });
         out.prompts.push(row);
