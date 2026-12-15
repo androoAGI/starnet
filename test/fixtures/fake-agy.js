@@ -9,6 +9,8 @@
      "wait"         holds the turn until session/cancel, then stopReason cancelled
      "quota"        answers the prompt with a RESOURCE_EXHAUSTED error
      "die"          exits mid-turn
+     "call <tool> {json}"  starts the session's stdio MCP server (session/new mcpServers, as agy does), lists its tools and
+                    calls <tool>; answers "crew tools: a,b · <tool>: <text>" (with " [error]" when the call failed)
      anything else  one agent_message_chunk echoing the prompt, stopReason end_turn
    Subcommands: `--version`, `usage --json` (FAKE_AGY_SIGNED_OUT=1 answers signed out), `acp [--login]`.
    Every argv it was started with is appended to FAKE_AGY_ARGV_LOG when set (one JSON line per start). */
@@ -31,15 +33,57 @@ if (argv[0] !== 'acp') { process.stderr.write('fake agy: unknown command\n'); pr
 if (argv.includes('--login')) { process.stdout.write('Opening your browser to sign in with Google…\n'); setTimeout(() => process.exit(0), 50); return; }
 
 const MODELS = ['gemini-4-neon-high', 'gemini-4-carbon-high', 'gemini-4-hydrogen-high', 'claude-opus-5-5-high'].map(id => ({ modelId: id, name: id }));
-let buf = '', nextReq = 1000, session = '', current = MODELS[0].modelId;
+let buf = '', nextReq = 1000, session = '', current = MODELS[0].modelId, mcpServers = [];
 const waiting = new Map();
 let cancelTurn = null;
 const send = m => process.stdout.write(JSON.stringify(m) + '\n');
 const update = u => send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: session, update: u } });
 const ask = (method, params) => new Promise(r => { const id = nextReq++; waiting.set(id, r); send({ jsonrpc: '2.0', id, method, params }); });
 
+// one MCP round trip the way agy makes it: start the server it was handed, initialize, tools/list, tools/call
+function mcpCall(server, tool, args) {
+  return new Promise(resolve => {
+    const env = Object.assign({}, process.env);
+    for (const e of server.env || []) env[e.name] = e.value;
+    const child = require('child_process').spawn(server.command, server.args || [], { env, stdio: ['pipe', 'pipe', 'ignore'] });
+    let out = '', n = 0;
+    const pending = new Map();
+    const rpc = (method, params) => new Promise(r => { const id = ++n; pending.set(id, r); child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n'); });
+    child.stdout.on('data', d => { out += d; let i; while ((i = out.indexOf('\n')) >= 0) { const m = JSON.parse(out.slice(0, i)); out = out.slice(i + 1); const r = pending.get(m.id); if (r) { pending.delete(m.id); r(m); } } });
+    (async () => {
+      await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'fake-agy', version: '1' } });
+      const list = await rpc('tools/list', {});
+      const called = await rpc('tools/call', { name: tool, arguments: args });
+      child.kill();
+      resolve({ names: (list.result.tools || []).map(t => t.name), result: called.result || { content: [{ type: 'text', text: JSON.stringify(called.error) }], isError: true } });
+    })();
+  });
+}
+
 async function prompt(id, params) {
   const text = ((params.prompt || [])[0] || {}).text || '';
+  const crew = /\bcall ([a-z_]+)(?:\s+(\{.*\}))?/i.exec(text);
+  if (crew) {
+    const server = mcpServers.find(x => x.name === 'starnet-crew');
+    if (!server) { update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'no crew server' } }); return send({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } }); }
+    const args = crew[2] ? JSON.parse(crew[2]) : {};
+    update({ sessionUpdate: 'tool_call', toolCallId: 'call_m1', title: 'MCP Tool ' + crew[1], kind: 'execute', status: 'pending' });
+    // agy 1.5.31 asks before an MCP tool, naming its server and tool in rawInput (live 2026-12-15)
+    const res = await ask('session/request_permission', { sessionId: session, toolCall: { toolCallId: 'call_m1', title: 'MCP Tool ' + crew[1], kind: 'execute', rawInput: { Arguments: args, ServerName: server.name, ToolName: crew[1] } },
+      options: [{ optionId: 'allow-once', name: 'Allow', kind: 'allow_once' }, { optionId: 'reject', name: 'Reject', kind: 'reject_once' }] });
+    const chosen = res && res.outcome && res.outcome.outcome === 'selected' ? res.outcome.optionId : 'cancelled';
+    if (process.env.FAKE_AGY_ARGV_LOG) fs.appendFileSync(process.env.FAKE_AGY_ARGV_LOG, JSON.stringify({ mcpPermission: crew[1], chosen }) + '\n');
+    if (chosen !== 'allow-once') {
+      update({ sessionUpdate: 'tool_call_update', toolCallId: 'call_m1', status: 'failed' });
+      update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: crew[1] + ': not allowed' } });
+      return send({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } });
+    }
+    const r = await mcpCall(server, crew[1], args);
+    const said = ((r.result.content || [])[0] || {}).text || '';
+    update({ sessionUpdate: 'tool_call_update', toolCallId: 'call_m1', status: r.result.isError ? 'failed' : 'completed' });
+    update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'crew tools: ' + r.names.join(',') + ' · ' + crew[1] + ': ' + said + (r.result.isError ? ' [error]' : '') } });
+    return send({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } });
+  }
   if (/quota/i.test(text)) return send({ jsonrpc: '2.0', id, error: { code: -32000, message: 'RESOURCE_EXHAUSTED: Gemini weekly quota used up' } });
   if (/\bdie\b/i.test(text)) { update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'starting…' } }); setTimeout(() => process.exit(3), 20); return; }
   if (/\bthink\b/i.test(text)) update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'hmm' } });
@@ -75,6 +119,8 @@ function onMessage(m) {
   if (m.method === 'session/new') {
     if (process.env.FAKE_AGY_SIGNED_OUT === '1') return send({ jsonrpc: '2.0', id: m.id, error: { code: -32000, message: 'authentication required' } });
     session = 'sess-' + (Math.floor(Math.random() * 1e9)).toString(36);
+    mcpServers = Array.isArray(p.mcpServers) ? p.mcpServers : [];
+    if (process.env.FAKE_AGY_ARGV_LOG) fs.appendFileSync(process.env.FAKE_AGY_ARGV_LOG, JSON.stringify({ mcpServers: mcpServers.map(x => ({ name: x.name, command: x.command, args: x.args, env: (x.env || []).map(e => e.name), values: Object.fromEntries((x.env || []).map(e => [e.name, e.value])) })) }) + '\n');
     return send({ jsonrpc: '2.0', id: m.id, result: { sessionId: session, models: { availableModels: MODELS, currentModelId: current }, modes: { currentModeId: 'default', availableModes: [{ id: 'default' }, { id: 'accept-edits' }, { id: 'auto' }, { id: 'plan' }] }, _meta: { antigravity: { tier: { name: 'Google AI Ultra', id: 'g1-ultra-lite-tier' } } } } });
   }
   if (m.method === 'session/set_model') { current = p.modelId; return send({ jsonrpc: '2.0', id: m.id, result: {} }); }

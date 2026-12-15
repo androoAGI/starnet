@@ -5,7 +5,9 @@
    else of agy in sidecar/index.js.
 
      makeAgyCrew({ fs, path, workspaces, now, respondJson, failNote, onUsage?, host? })
-       -> { routes, status(force), run(r), shutdown() }
+       -> { routes, status(force), peek(), run(r), serveCrew(req, res) -> handled?, shutdown() }
+       + randomToken(), port(), nodeBin? to give agy the crew link (r.crewTool on each run)
+     peekLatest() -> the newest crew's peek(), or null before one exists (provider readiness reads it with no boot-order hazard)
 
    run(r) is ONE prompt to agy, which works with its OWN tools. StarNet's loop, tools, system prompt and transcript never
    reach it (Antigravity terms §6: never "a raw model proxy for an external agent loop"). r carries the run host's own
@@ -20,11 +22,76 @@
    sandboxed with that folder; anything else, and every run that is not the owner's = ASK. An owner run's asks go through
    its consent broker as FRESH asks (once or deny, never a stored grant), so they follow the watched COMMS card, a delegated
    worker's ask on its lead's card (attributeAsks), and an unattended run's silence denying. A run that may not skip never
-   meets that bypass: a human card, or deny. */
+   meets that bypass: a human card, or deny.
+
+   THE CREW LINK (phase 3). agy gets ONE MCP server of StarNet's: crew-mcp.js, four station tools (crew_list,
+   crew_dispatch, crew_message, memory_search) and never a permission answer or a channel send. It reaches the station
+   at the loopback path /agy-crew with a token minted for its conversation; the token is honoured only while a run of
+   that conversation is live, and each call runs as r.crewTool(tool, args): the run host's own dispatch, so the run's
+   grants, taint lock, consent card and budget decide it. No crewTool (a test, an old caller) = no MCP server at all.
+
+     makeCrewLink({ randomToken, nodeBin, script, port }) -> { servers(key), arm(key, exec) -> disarm, serve(req, res) -> bool } */
 'use strict';
 const { makeAgyHost } = require('./host.js');
 const { makeAgyRunner } = require('./runner.js');
 const { makeAgyAuthRoutes } = require('../routes/agy-auth.js');
+const nodeCrypto = require('crypto');
+const CrewMcp = require('./crew-mcp.js');
+
+const CREW_PATH = '/agy-crew';
+const CREW_BODY_MAX = 64 * 1024;
+
+function makeCrewLink(o) {
+  const tokens = new Map();   // sessionKey -> token (one per agy conversation)
+  const live = new Map();     // token -> exec(tool, args) while a run of that conversation is live
+  const tokenFor = key => { if (!tokens.has(key)) tokens.set(key, String(o.randomToken())); return tokens.get(key); };
+  function servers(key) {
+    return [{ name: 'starnet-crew', command: o.nodeBin, args: [o.script],
+      env: [{ name: 'STARNET_CREW_URL', value: 'http://127.0.0.1:' + o.port() + CREW_PATH }, { name: 'STARNET_CREW_TOKEN', value: tokenFor(key) }] }];
+  }
+  function arm(key, exec) {
+    const t = tokenFor(key);
+    live.set(t, exec);
+    return () => { if (live.get(t) === exec) live.delete(t); };
+  }
+  function execOf(given) {
+    const g = Buffer.from(String(given || ''));
+    let hit = null;
+    for (const [t, exec] of live) {
+      const b = Buffer.from(t);
+      if (b.length === g.length && nodeCrypto.timingSafeEqual(b, g)) hit = exec;
+    }
+    return hit;
+  }
+  function answer(res, code, body) {
+    res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify(body));
+  }
+  // the one door agy's crew-mcp.js uses: never a page's (a browser always sends Origin), never without a live run's token
+  function serve(req, res) {
+    const url = String(req.url || '');
+    if (url !== CREW_PATH && url.indexOf(CREW_PATH + '?') !== 0) return false;
+    if (req.method !== 'POST') { answer(res, 405, { ok: false, text: 'POST only' }); return true; }
+    if (req.headers.origin) { answer(res, 403, { ok: false, text: 'not for pages' }); return true; }
+    const exec = execOf(req.headers['x-starnet-crew-token']);
+    if (!exec) { answer(res, 403, { ok: false, text: 'no StarNet run is live for this crew link' }); return true; }
+    let size = 0, body = '', over = false;
+    req.setEncoding('utf8');
+    req.on('data', d => { size += d.length; if (size > CREW_BODY_MAX) over = true; else body += d; });
+    req.on('end', () => {
+      if (over) return answer(res, 413, { ok: false, text: 'too large' });
+      let m = null;
+      try { m = JSON.parse(body); } catch (_) { return answer(res, 400, { ok: false, text: 'not JSON' }); }
+      const call = CrewMcp.toStationCall(String(m && m.name || ''), m && m.args);
+      if (!call) return answer(res, 404, { ok: false, text: 'unknown crew tool' });
+      Promise.resolve().then(() => exec(call.tool, call.args)).then(
+        r => answer(res, 200, { ok: !(r && r.isError), text: String((r && r.text) || '') }),
+        e => answer(res, 200, { ok: false, text: 'StarNet could not run it: ' + String(e && e.message || e).slice(0, 300) }));
+    });
+    return true;
+  }
+  return { servers, arm, serve };
+}
 
 function fenceOf(r) {
   if (r.owner && r.wholeHost) return { mode: 'host' };
@@ -32,17 +99,30 @@ function fenceOf(r) {
   return { mode: 'ask' };
 }
 
+let latest = null;
+function peekLatest() { return latest ? latest.peek() : null; }
+
 function makeAgyCrew(deps) {
   const d = deps || {};
   const failNote = d.failNote || (() => {});
   const host = d.host || makeAgyHost();
   const runner = makeAgyRunner({ host, now: d.now });
   const auth = makeAgyAuthRoutes({ host, now: d.now, respondJson: d.respondJson, failNote, onUsage: d.onUsage });
+  const link = typeof d.randomToken === 'function' && typeof d.port === 'function'
+    ? makeCrewLink({ randomToken: d.randomToken, port: d.port, nodeBin: d.nodeBin || process.execPath, script: d.path.join(__dirname, 'crew-mcp.js') })
+    : null;
+
+  // agy's OWN ask to call one of the crew link's tools: never a second card. The tool runs as a StarNet tool of this run,
+  // whose own gate asks exactly where it would ask for any crew member (team.dispatch's consent card; crew_list and
+  // memory_search are reads it never asks for). Only while this run carries the link, and only a tool the link offers.
+  const crewAsk = (r, fields) => !!(link && typeof r.crewTool === 'function' && fields && fields.input
+    && fields.input.ServerName === 'starnet-crew' && CrewMcp.TOOLS.some(t => t.name === fields.input.ToolName));
 
   function askOf(r) {
     const card = typeof r.humanCard === 'function'
       ? fields => r.humanCard(Object.assign({}, fields, { fresh: true }), { timeoutDecision: 'timeout', abortDecision: 'cancelled' }) : null;
     return fields => {
+      if (crewAsk(r, fields)) return 'once';
       if (!r.owner) return card ? card(fields) : 'deny';
       const call = { name: fields.tool, args: { request: 'Antigravity wants to: ' + fields.title, files: fields.locations, input: fields.input } };
       return Promise.resolve(r.consent(call, { scope: fields.scope, capability: 'antigravity', freshConsent: true }))
@@ -56,8 +136,14 @@ function makeAgyCrew(deps) {
       cwd = d.path.join(d.workspaces, String(r.agentId));
       try { d.fs.mkdirSync(cwd, { recursive: true }); } catch (e) { failNote('agy.workspace', e); }
     }
-    const result = await runner.run({ agentId: r.agentId, runId: r.runId, model: r.model, trigger: r.trigger, messages: r.messages, cwd,
-      fence: fenceOf(r), signal: r.signal, emit: r.emit, ask: askOf(r), sessionKey: String(r.agentId) + '|' + String(r.streamId || 'default') });
+    const sessionKey = String(r.agentId) + '|' + String(r.streamId || 'default');
+    const crew = link && typeof r.crewTool === 'function';
+    const disarm = crew ? link.arm(sessionKey, r.crewTool) : () => {};
+    let result;
+    try {
+      result = await runner.run({ agentId: r.agentId, runId: r.runId, model: r.model, trigger: r.trigger, messages: r.messages, cwd,
+        fence: fenceOf(r), signal: r.signal, emit: r.emit, ask: askOf(r), sessionKey, mcpServers: crew ? link.servers(sessionKey) : [] });
+    } finally { disarm(); }
     // what the plan has left after this run, as agy itself says it (SETTINGS › USAGE): never blocks the run's end
     auth.status(true).catch(e => failNote('agy.usage.after-run', e));
     // an external harness's run is never a learning pass's input (no reflection, no failure review: AGY_CREW.md)
@@ -66,7 +152,9 @@ function makeAgyCrew(deps) {
 
   function shutdown() { auth.shutdown(); runner.closeAll(); }
 
-  return { routes: auth.routes, status: auth.status, run, shutdown };
+  const serveCrew = (req, res) => (link ? link.serve(req, res) : false);
+  latest = { routes: auth.routes, status: auth.status, peek: auth.peek, run, serveCrew, shutdown };
+  return latest;
 }
 
-module.exports = { makeAgyCrew, fenceOf };
+module.exports = { makeAgyCrew, makeCrewLink, fenceOf, peekLatest, CREW_PATH };

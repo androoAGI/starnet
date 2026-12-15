@@ -501,6 +501,7 @@ const OneShot = require('./oneshot-model.js');                 // W3.5: which mo
 const AuxGovernor = require('./auxgovernor.js');              // aux-budget lane: PURE joint ceiling over the post-run aux passes (priority + budget)
 const EffortClamp = require('./providers/effort-clamp.js');   // WIRE THE CLAUDE-CLI EFFORT (W3.8): the switch's parser (cliEffortMode reads STARNET_CLI_EFFORT through ENV()); the adapters share its clamp
 const CrewDefaults = require('../frontend/app/crewdefaults.js');   // LEANER CREW DEFAULTS (W3.3 + W3.4): the switch's parser and its crew effort rule (crewDefaultsMode reads STARNET_CREW_DEFAULTS through ENV(); the page loads the same module)
+const AgyCrew = require('./agy/crew.js');   // ANTIGRAVITY crew member: makeAgyCrew below; peekLatest() for provider readiness (no boot-order hazard)
 const ReplyShape = require('./reply-shape.js');              // the [REPLY SHAPE] block: answer first, length matched to the ask (runs the Commander reads in a conversation)
 const BatchHint = require('./batch-hint.js');                // W2.3: the batching sentence at the end of the task doctrine and its switch's parser (batchHintOn reads STARNET_BATCH_HINT through ENV())
 const { makeAuxAdmission } = require('./aux-admission.js');
@@ -3641,6 +3642,7 @@ function providerHasCredential(provider, key, baseUrl, explicitPool) {
   if (registryProviderUsesCodex(id)) return (!!(codexTokens && codexTokens.access_token) && accountLive(id, '')) || anyExtraAccountLive(id);
   if (registryProviderUsesDeviceOAuth(id)) { const e = oauthProviders[id]; return (!!(e && e.tokens && e.tokens.access_token) && accountLive(id, '')) || anyExtraAccountLive(id); }
   if (id === 'claude-cli') return accountLive(id, '') || anyExtraAccountLive(id);
+  if (getProviderProfile(id) && getProviderProfile(id).externalHarness) { const s = AgyCrew.peekLatest(); return !s || !!s.signedIn; }   // ANTIGRAVITY: not while the user's own agy SAYS it is signed out or missing; before its first answer a run is admitted and agy's own run says why if it can't (sidecar/agy/crew.js)
   if (providerRequiresBaseUrl(id) && !String(baseUrl || '').trim()) return false;
   if (providerRequiresKey(id) && !String(key || '').trim()) return false;
   return credStore.accepted(id, key, baseUrl, explicitPool);
@@ -13795,6 +13797,7 @@ const server = http.createServer((req, res) => {
   // /v1/* (external-harness OpenAI API) + /health are their OWN seam: intercept BEFORE the /api launch-token
   // machinery (they must NOT require the page token, and openai-compat applies its own bearer auth + Host pin).
   if (openaiCompat.handle(req, res)) return;
+  if (agyCrew.serveCrew(req, res)) return;   // ANTIGRAVITY's crew link (/agy-crew): its own per-conversation token, honoured only while that agy run is live; each call runs through that run's dispatch (sidecar/agy/crew.js)
   // LINE TRIGGER WEBHOOKS (2026-09-23): external callers hold the trigger secret, not the launch token; only exact fire/cancel shapes enter serveTriggerHook.
   if (triggerHook) return serveTriggerHook(req, res, triggerHook.triggerId, triggerHook.jobId);
   const isApi = String(req.url || '').indexOf('/api/') === 0 || req.url === '/api';
@@ -14524,7 +14527,7 @@ const loopsRoutes = makeLoopsRoutes(sidecarCtx);
 const remoteRoutes = makeRemoteRoutes(sidecarCtx);
 const hooksPluginsRoutes = makeHooksPluginsRoutes(sidecarCtx);
 const questsRoutes = makeQuestsRoutes(sidecarCtx);
-const agyCrew = require('./agy/crew.js').makeAgyCrew({ fs, path, workspaces: WORKSPACES, now: () => Date.now(), respondJson, failNote, onUsage: groups => subUsage.observeAgy('', groups) });   // ANTIGRAVITY crew member: the user's own agy (sidecar/agy/crew.js)
+const agyCrew = AgyCrew.makeAgyCrew({ fs, path, workspaces: WORKSPACES, now: () => Date.now(), respondJson, failNote, onUsage: groups => subUsage.observeAgy('', groups), randomToken: () => crypto.randomBytes(32).toString('hex'), port: () => PORT });   // ANTIGRAVITY crew member: the user's own agy (sidecar/agy/crew.js)
 
 // made beside the table, never inside it: the table holds names only (test/save-conflicts-route evaluates it with stubs)
 const usageDays = require('./usage-days.js').makeUsageDays({ ledger, now: () => Date.now() });
@@ -22965,7 +22968,7 @@ async function runOnceCore(o) {
   // never for /v1 (o.toolsOptional): its taskKey is per-AGENT, so a durable brief left clarifying by one client would
   // swallow the next client's request as the answer (#96 follow-up). Each /v1 request carries its own messages.
   if (isTask && o.taskKey && !o.toolsOptional && !grantedRun) {   // a granted run: no brief (it carries the goal and the evidence)
-    try {
+    if (!(getProviderProfile(providerId) || {}).externalHarness) try {   // an ANTIGRAVITY run: no brief either (only StarNet's own loop can settle one: it held agy's crew_dispatch for a brief_proceed agy cannot call)
       const latestUser = TurnDirective.wording(directive);   // the captured words (a captionless attachment turn: its label), never a file's bytes
       if (latestUser) taskBrief = await taskBriefStore.prepare({
         id: 'tb_' + runId, key: String(o.taskKey), streamId: streamId || '', agentId, runId,
@@ -26253,7 +26256,7 @@ async function runOnceCore(o) {
       loopEmit('agent.token', {agentId, runId, delta:text});
       loopEmit('agent.run.end', {agentId, runId, reason:'done', turns:0, usd:0});
       result = {reason:'done', turns:0, usd:0, messages:msgs.concat([{role:'assistant', content:text}])};
-    } else if (primaryProfile && primaryProfile.externalHarness) { result = await agyCrew.run({ agentId, runId, model, trigger, messages: msgs, signal, emit: loopEmit, streamId, root: o.projectRoot || o.workdir || '', consent, owner: !tasteWithheld && !hostPowerWithheld && !untrustedEntryRun && !remoteMachineNow(), wholeHost: unrestrictedHostNow(), fullPower: fullPowerNow(), humanCard: (surface === 'interactive' && typeof o.loginPrompt === 'function') ? o.loginPrompt : null });   // ANTIGRAVITY: the whole run is ONE prompt to the user's own agy, fenced by this run's posture (sidecar/agy/crew.js)
+    } else if (primaryProfile && primaryProfile.externalHarness) { result = await agyCrew.run({ agentId, runId, model, trigger, messages: msgs, signal, emit: loopEmit, streamId, root: o.projectRoot || o.workdir || '', consent, owner: !tasteWithheld && !hostPowerWithheld && !untrustedEntryRun && !remoteMachineNow(), wholeHost: unrestrictedHostNow(), fullPower: fullPowerNow(), humanCard: (surface === 'interactive' && typeof o.loginPrompt === 'function') ? o.loginPrompt : null, crewTool: (tool, args) => dispatch({ id: 'agy-crew-' + crypto.randomUUID(), name: String(tool).replace(/\./g, '_'), args, argsRaw: JSON.stringify(args) }, capCtx).then(r => ({ isError: !!(r && r.isError), text: redact(typeof (r && r.content) === 'string' ? r.content : JSON.stringify((r && r.content) || '')) })) });   // ANTIGRAVITY: the whole run is ONE prompt to the user's own agy, fenced by this run's posture (sidecar/agy/crew.js)
     } else {
       const detachWorkerCascade = cascadeCancelToWorkers(signal, runId);   // live only while the loop runs (see its note)
       try {
@@ -29284,6 +29287,7 @@ function providerReadiness(id, pair) {
       reason: live ? (live.status === 'unavailable' ? 'local sign-in status unavailable; last status cached' : 'local sign-in present; remote credential unverified') :
         pending ? 'checking local sign-in' : unavailable ? 'local sign-in status unavailable' : missing ? 'Claude Code is not installed' : 'Claude Code is not signed in' });
   }
+  if (profile.externalHarness) { const s = AgyCrew.peekLatest(), live = !!(s && s.signedIn); return providerVerification.project({ id, key: '', url: '', required: true, present: live, materialReady: live, endpointConfigured: true, credentialStatus: live ? 'unverified' : s ? 'missing' : 'unknown', reason: !s ? 'checking Antigravity' : live ? 'agy signed in on this computer' : s.installed ? 'Antigravity is not signed in' : 'Antigravity (agy) is not installed' }); }   // ANTIGRAVITY: what agy itself says (sidecar/routes/agy-auth.js peek)
   const url = pair ? pair.baseUrl : providerRuntimeBaseUrl(id, '');
   const oauth = registryProviderUsesCodex(id) || registryProviderUsesDeviceOAuth(id);
   let key = pair ? pair.key : providerRuntimeKey(id, ''), present = !!key;

@@ -56,7 +56,9 @@ Depending on what you set up, that provider is one of:
   ANTIGRAVITY). StarNet starts agy on your computer and sends it the task; agy talks to Google with
   its own sign-in, which StarNet never reads, stores or sends anywhere. agy's own files, commands and
   web use are agy's, under Google's terms; StarNet starts it without your StarNet keys in its
-  environment, and asks you before agy acts unless you gave that agent FULL ACCESS.
+  environment, and asks you before agy acts unless you gave that agent FULL ACCESS. While it works,
+  agy can ask StarNet for four things through a local link only that run can use: your crew's names,
+  that agent's own StarNet notebook, and handing a crewmate a task (whose answer comes back to agy).
 - or another OpenAI-compatible provider you point it at (xAI, Groq, Mistral, DeepSeek,
   Together, Fireworks, Perplexity, Cerebras).
 
