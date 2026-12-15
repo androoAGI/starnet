@@ -147,14 +147,20 @@ function makeUpdatePreparation(deps) {
     return bare === '/api/update/prepare' || bare === '/api/update/cancel' || bare === '/api/update/status' || bare === '/api/recovery/backup';
   }
 
+  function isHookCancel(verb, url) {
+    const u = String(url || '');
+    return (verb === 'DELETE' && /^\/api\/hooks\/[^/]+\/jobs\/[^/?#]+(?:\?.*)?$/.test(u))
+      || (verb === 'POST' && /^\/api\/hooks\/[^/]+\/jobs\/[^/?#]+\/(?:cancel|stop)(?:\?.*)?$/.test(u));
+  }
+
   function beginRequest(method, url) {
     const verb = String(method || '').toUpperCase();
     if (verb === 'GET' || verb === 'HEAD' || verb === 'OPTIONS' || isControl(url)) return { ok: true, tracked: false, release: function () {} };
     // a refusal still carries release(): serveTriggerHook releases its ticket in a finally, refused or not
     if (frozen) return { ok: false, tracked: false, code: 'UPDATE_MUTATIONS_FROZEN', release: function () {} };
-    // a line-trigger webhook only ever starts new work: during a drain it is told to retry (its 423), never accepted
-    // into a durable job the drain would then refuse to run
-    if (draining && /^\/api\/hooks\//.test(String(url || ''))) return { ok: false, tracked: false, code: 'UPDATE_DRAINING', release: function () {} };
+    // a line-trigger webhook fire starts new work: during a drain it is told to retry (its 423), never accepted
+    // into a durable job the drain would then refuse to run; an authenticated job cancel (GH #97) stays open as a STOP
+    if (draining && /^\/api\/hooks\//.test(String(url || '')) && !isHookCancel(verb, url)) return { ok: false, tracked: false, code: 'UPDATE_DRAINING', release: function () {} };
     activeMutations++;
     let released = false;
     return { ok: true, tracked: true, release: function () {

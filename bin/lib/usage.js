@@ -83,6 +83,8 @@ function usageLines(o) {
     const flow = connect.flowOf(p.id);
     if (flow === 'credits') { out.push(p.name + ' · ' + (facts.credits && typeof facts.credits.balanceUsd === 'number' ? usd(facts.credits.balanceUsd) + ' left' : 'linked — balance unknown right now')); continue; }
     if (flow === 'local') { out.push(p.name + ' · runs on this computer — no limit'); continue; }
+    // ANTIGRAVITY: the plan's windows as the user's own agy last said them (`agy usage`, sidecar/sub-usage.js observeAgy)
+    if (flow === 'agy') { out.push(p.name + ' · your Google plan'); out.push(accountLine('agy', (subs.antigravity || {}).primary || null, 0, now)); continue; }
     if (flow === 'device' || flow === 'claude') {
       const accts = (o.accounts && o.accounts[p.id]) || [{ account: '', label: 'account 1' }];
       const live = accts.filter(a => a.connected !== false && a.loggedIn !== false);

@@ -312,20 +312,20 @@
      registry label ("connect a OPENROUTER API key", "configure the CUSTOM base URL"), or the provider's own
      console host in the body. An "openai-compatible http …" error with no host names nobody, so it returns null
      and the copy stays provider-neutral. Ids are the AI & MODELS card ids (.prov-card[data-provider]). */
-  const PROVIDER_IDS = ['starnet', 'openrouter', 'codex', 'grok', 'kimi', 'openai', 'anthropic', 'gemini', 'xai', 'groq',
+  const PROVIDER_IDS = ['starnet', 'openrouter', 'codex', 'grok', 'kimi', 'antigravity', 'openai', 'anthropic', 'gemini', 'xai', 'groq',
     'mistral', 'deepseek', 'together', 'fireworks', 'perplexity', 'cerebras', 'ollama', 'custom'];
-  const PROVIDER_WORDS = { codex: 'CHATGPT', grok: 'GROK', kimi: 'KIMI', starnet: 'STARNET' };
+  const PROVIDER_WORDS = { codex: 'CHATGPT', grok: 'GROK', kimi: 'KIMI', antigravity: 'ANTIGRAVITY', starnet: 'STARNET' };
   function providerWord(id) { return PROVIDER_WORDS[id] || String(id || '').toUpperCase(); }
   // a provider's name inside a SENTENCE (org P03): the brand's own case, like the sibling rows' 'No ChatGPT sign-in yet'.
   // Key labels keep providerWord's capitals; an id with no prose name keeps the provider-neutral copy.
-  const PROVIDER_PROSE = { openrouter: 'OpenRouter', codex: 'ChatGPT', grok: 'Grok', kimi: 'Kimi', starnet: 'StarNet', openai: 'OpenAI',
+  const PROVIDER_PROSE = { openrouter: 'OpenRouter', codex: 'ChatGPT', grok: 'Grok', kimi: 'Kimi', antigravity: 'Antigravity', starnet: 'StarNet', openai: 'OpenAI',
     anthropic: 'Anthropic', gemini: 'Gemini', xai: 'xAI', groq: 'Groq', mistral: 'Mistral', deepseek: 'DeepSeek', together: 'Together AI',
     fireworks: 'Fireworks', perplexity: 'Perplexity', cerebras: 'Cerebras' };
   /* A SIGN-IN SUBSCRIPTION HAS NO WALLET (org P03, final round). The keyless sign-ins — ChatGPT (codex), Grok on SuperGrok /
-     X Premium+, Kimi for Coding — are PLANS (sidecar/providers/registry.js: oauth_device_code + unmetered), so a billing or
+     X Premium+, Kimi for Coding, Antigravity — are PLANS (sidecar/providers/registry.js: oauth_device_code / external harness + unmetered), so a billing or
      quota verdict on one is a spent plan allowance that resets on the provider's own schedule: never "out of credit — top
      it up" (there is no balance to top up). */
-  const SUBSCRIPTION_IDS = ['codex', 'grok', 'kimi'];
+  const SUBSCRIPTION_IDS = ['codex', 'grok', 'kimi', 'antigravity'];
   /* bug 06331054: a ChatGPT plan has a short rolling window (hours) AND a weekly one, so "resets weekly" sent a user whose
      short window was spent away for days. Name both, and quote the provider's own reset time when the error carries one
      ("Resets in 3 days", "try again in 4h 12m") — only its numbers and units, never other words from the error. */
@@ -429,6 +429,7 @@
     if (/\bconsole\.x\.ai\b|\bapi\.x\.ai\b/.test(low)) return 'xai';
     if (/\bopenrouter\.ai\b/.test(low)) return 'openrouter';
     if (/\bplatform\.openai\.com\b/.test(low)) return 'openai';
+    if (/\bantigravity\b/.test(low)) return 'antigravity';
     return null;
   }
 
@@ -1095,11 +1096,14 @@
         // refused, never "no model is connected" — the door beside it reads ⏼ RECONNECT CHATGPT (actionButton), and this copy
         // holds for an expired token (401) and a refused account (403) alike
         userMessage = 'ChatGPT refused this sign-in — reconnect it (or add a provider key instead).';
+      } else if (providerFromRaw(raw) === 'antigravity' || String((opts && opts.provider) || '').toLowerCase() === 'antigravity') {
+        userMessage = "Antigravity isn't signed in yet — press SIGN IN on the ANTIGRAVITY card under SETTINGS → AI & MODELS, then send this again.";
       } else if (!/sidecar http|chatgpt|codex/.test(low) && (REJECTED_KEY_RE.test(low) || /\bhttp (?:400|401|403)\b/.test(low))) {
         const who = PROVIDER_PROSE[keyRoute(raw, opts)];   // whose key: 'xAI rejected your API key'
         userMessage = (who ? who + ' rejected your API key' : 'The provider rejected the API key') + ' — check it, or paste a new one under SETTINGS → AI & MODELS.';
       }
-      return { userMessage: userMessage, kind: kind, retryable: k.retryable, action: k.action, provider: keyRoute(raw, opts), raw: raw };
+      const authProvider = keyRoute(raw, opts) || (String((opts && opts.provider) || '').toLowerCase() === 'antigravity' ? 'antigravity' : null);
+      return { userMessage: userMessage, kind: kind, retryable: k.retryable, action: k.action, provider: authProvider, raw: raw };
     }
     /* an UPSTREAM provider's 403 (xai-403-1023): the router (StarNet Cloud or OpenRouter) passed the request on, so the
        account and credits checks were met, and the provider behind it refused this request (xAI's safety check answers
@@ -1127,7 +1131,8 @@
     }
     // a spent plan allowance names the plan when it is a sign-in subscription's (quotaMessage); otherwise the neutral copy
     if (kind === 'quota_exhausted') {
-      const provider = providerFromRaw(raw);
+      const route = String((opts && opts.provider) || '').toLowerCase();
+      const provider = providerFromRaw(raw) || (SUBSCRIPTION_IDS.indexOf(route) >= 0 ? route : null);
       // OpenRouter's free-model daily cap is not a plan: the levers are a paid model, credits, or tomorrow
       const msg = DAILY_FREE_CAP_RE.test(raw.toLowerCase())
         ? "OpenRouter's daily limit for free models is used up — it resets tomorrow (UTC), not in seconds. To keep working now, pick a paid model in the COMMS model dock, or add credits on OpenRouter to raise the free limit."

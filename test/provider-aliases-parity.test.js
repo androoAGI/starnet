@@ -72,7 +72,9 @@ const cmdAt = main.indexOf('fn harness_store_provider_key(');
 const cmd = cmdAt >= 0 ? main.slice(cmdAt, main.indexOf('\n}\n', cmdAt)) : '';
 A.ok(/let provider_id = known_provider\(&provider\)\s*\.ok_or_else\(/.test(cmd) && !/normalize_provider\(/.test(cmd),
   'harness_store_provider_key refuses a provider id it does not know (an error, never the OpenRouter slot)');
-A.ok(/provider_id != "starnet"/.test(cmd), "harness_store_provider_key writes no keychain key for starnet (its bearer is the station's device link)");
+const kpBlock = (/const KEYCHAIN_PROVIDERS: \[&str; \d+\] = \[([\s\S]*?)\];/.exec(rs) || [])[1] || '';
+A.ok(/provider_id != "starnet"/.test(cmd) || (/KEYCHAIN_PROVIDERS\.contains\(&provider_id\)/.test(cmd) && !/"starnet"/.test(kpBlock)),
+  "harness_store_provider_key writes no keychain key for starnet (its bearer is the station's device link)");
 // review r8: ...and REFUSES a starnet key before anything is pushed — it never lands in the sidecar's runtime key table
 {
   const refuse = /\n    if provider_id == "starnet" && matches!\(key_trimmed\.as_deref\(\), Some\(k\) if !k\.is_empty\(\)\) \{\n        return Err\(/.exec(cmd);

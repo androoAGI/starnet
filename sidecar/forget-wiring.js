@@ -175,6 +175,7 @@ const STORES = [
   ['lineShipmentStore', 'exempt', '', 'work-line shipment receipts (ids and states, no title)'],
   ['triggerStore', 'exempt', '', 'trigger runner configuration the Commander made'],
   ['triggerSeenStore', 'exempt', '', 'trigger runner dedup state (hashes of items already seen)'],
+  ['mailStore', 'exempt', '', 'mailbox progress per workflow rule (revision hash, UID validity and next UID only)'],
   ['widgetStore', 'exempt', '', 'widgets placed on the desk: delivered artifacts, kept like delivered workspace files (Q4)'],
   ['appDataStore', 'exempt', '', 'data an installed app keeps for itself, not derived from a session'],
   ['pluginDataStore', 'exempt', '', 'data an installed plugin keeps for itself, not derived from a session'],

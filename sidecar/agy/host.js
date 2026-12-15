@@ -12,6 +12,7 @@
      childEnv() -> env                            the station-free env every agy process runs with (below)
      version() -> Promise<string>                 '' when it can't answer
      usage() -> Promise<{ ok, signedIn, groups, error? }>   parsed `agy usage --json`
+     models() -> Promise<{ ok, models: [{ id, name }], error? }>   parsed `agy models` (the plan's live model list)
      acpArgs(fence) -> [string]                   `acp` + the reach fence's flags (runner.js READ THE FENCE)
      spawnAcp(fence, cwd) -> ChildProcess
      login() -> ChildProcess                      `agy acp --login`, tethered outside the station job (breakaway.js)
@@ -61,6 +62,18 @@ function parseUsage(stdout) {
   })).filter(g => g.name);
   const ok = !!j && String(j.status || '') === 'SUCCESS';
   return { ok, signedIn: ok && groups.length > 0, groups, error: ok ? undefined : String((j && (j.error || j.response)) || 'agy usage failed').slice(0, 200) };
+}
+
+/* `agy models` -> one `<id>\t<name>` row per model after a "Fetching available models..." line (agy 1.5.28). An id is
+   agy's own model id, the same one ACP's session/set_model takes. */
+function parseModels(stdout) {
+  const out = [], seen = new Set();
+  for (const line of String(stdout || '').split(/\r?\n/)) {
+    const m = /^([a-z0-9][a-z0-9._-]{1,80})\t(.{1,120})$/i.exec(line.trim());
+    if (!m || seen.has(m[1])) continue;
+    seen.add(m[1]); out.push({ id: m[1], name: m[2].trim() });
+  }
+  return out.slice(0, 200);
 }
 
 function makeAgyHost(opts) {
@@ -131,6 +144,12 @@ function makeAgyHost(opts) {
     if (r.code === 'agy_not_installed') return { ok: false, signedIn: false, groups: [], error: 'agy is not installed' };
     return parseUsage(r.stdout);
   }
+  async function models() {
+    const r = await run(['models'], 40000);
+    if (r.code === 'agy_not_installed') return { ok: false, models: [], error: 'agy is not installed' };
+    const list = parseModels(r.stdout);
+    return list.length ? { ok: true, models: list } : { ok: false, models: [], error: String(r.stderr || r.stdout || 'agy models gave no list').trim().slice(0, 200) };
+  }
   function acpArgs(fence) { return ['acp'].concat(fenceFlags(fence)); }
   function spawnAcp(fence, cwd) {
     const c = command();
@@ -154,7 +173,7 @@ function makeAgyHost(opts) {
       else child.kill('SIGTERM');
     } catch (e) { failNote('agy.kill', e); try { child.kill(); } catch (e2) { failNote('agy.kill.direct', e2); } }
   }
-  return { command, installed: () => !!command(), childEnv, version, usage, acpArgs, spawnAcp, login, killTree };
+  return { command, installed: () => !!command(), childEnv, version, usage, models, acpArgs, spawnAcp, login, killTree };
 }
 
-module.exports = { makeAgyHost, fenceFlags, fenceMode, parseUsage, SECRET_NAME_RE };
+module.exports = { makeAgyHost, fenceFlags, fenceMode, parseUsage, parseModels, SECRET_NAME_RE };

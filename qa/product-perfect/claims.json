@@ -18,8 +18,8 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "f872ee9b694623555c8e4a061f7d847a520d1b77",
-    "pathSetSha256": "57bae59a0ad41c42b380e37ba726b2594321d3dfb3ab955a2b4a6c362fef5926",
+    "sourceCommit": "cad5bf4775bab93051f6256274106148e64b08d1",
+    "pathSetSha256": "ce3b4ecb1cd8e93b9087e2755485b649bf4b040aad67f28a0babd84d376ad647",
     "files": [
       {
         "path": "INSTALL.md",
@@ -28,8 +28,8 @@
       },
       {
         "path": "PRIVACY.md",
-        "bytes": 17926,
-        "sha256": "72480fa32e17c5056350d980d11a1b2a5204a6c445099aeafabf1395ad297375"
+        "bytes": 18144,
+        "sha256": "4911371d6b632e152345d2e3d14c68b5e7df4e83e552577a8d9da36ae1101a94"
       },
       {
         "path": "README.md",
@@ -77,14 +77,19 @@
         "sha256": "579e5baed20c053e76171a664bf9b84ec62bb9098298f2a662277ee223aa2065"
       },
       {
+        "path": "frontend/app/agycard.js",
+        "bytes": 7390,
+        "sha256": "057970e77e3a28f131b6fcbfc93bcfe828e98735254a3d45a7b2f4e664dc93e3"
+      },
+      {
         "path": "frontend/app/apiticket.js",
         "bytes": 12951,
         "sha256": "a2908ddb4cecea42f2d7009f92e3506322deb4fb5c8be48af222256555a2e666"
       },
       {
         "path": "frontend/app/app.js",
-        "bytes": 542882,
-        "sha256": "40902b2fd8bf8cc8b4616cec30af37f72cba85e50434d206f88ea4f37115542a"
+        "bytes": 543316,
+        "sha256": "e564bfb7097eeb99f878408ad4cfb0a9be592ee57cb5c3f0b317147f839116fe"
       },
       {
         "path": "frontend/app/approved-sheet-effects.js",
@@ -278,8 +283,8 @@
       },
       {
         "path": "frontend/app/chat.js",
-        "bytes": 987599,
-        "sha256": "7cfc0b68493f98c72a368673a5f35665fe11f155514479dd2129680de862ddcb"
+        "bytes": 987936,
+        "sha256": "f5e8b7156d052ac49c7af0e7146873ad2b883af618ef51b6614970c35f197821"
       },
       {
         "path": "frontend/app/chathandoff.js",
@@ -548,8 +553,8 @@
       },
       {
         "path": "frontend/app/friendlyerror.js",
-        "bytes": 125371,
-        "sha256": "e6567a781a8379cc77e4a0c3fb0094155125bbddce3b58818d0f87ef01ed7c11"
+        "bytes": 126102,
+        "sha256": "cad7772d85d0305c01b9d28a1aa646379b1b287268ae43f1a21d2e744b02870d"
       },
       {
         "path": "frontend/app/fullscreen.js",
@@ -783,8 +788,8 @@
       },
       {
         "path": "frontend/app/modeldock.js",
-        "bytes": 59246,
-        "sha256": "ed9b1592f9f52356bb388591d260e2e962c5f82797a97198ea03e5a2b458d130"
+        "bytes": 60111,
+        "sha256": "0c8e5bb110d3a9e6fc3de97cb927fa29d765aab632bdf5a5cb9bf665b3d649f3"
       },
       {
         "path": "frontend/app/modelpicker.js",
@@ -1408,8 +1413,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1048455,
-        "sha256": "f1245f1d149c21ca21bc0d99134d14d0d6c81e3ee092edd563fe2f5dbd7ef4e8"
+        "bytes": 1049434,
+        "sha256": "6a473b483f64ea6dcd29e9e9e3e60c407f0efae71fb1c61517437927c2348e05"
       },
       {
         "path": "frontend/app/steadyview.js",
@@ -1663,8 +1668,8 @@
       },
       {
         "path": "frontend/app/windows/workflows.js",
-        "bytes": 186508,
-        "sha256": "c048a582dcc4cf37a299428770320186153f80097e8c87f309fd2d54e6271b74"
+        "bytes": 186385,
+        "sha256": "4e5f33f9e25f736af2b4f80c853cd445b6901bd617d341c159f41d7bfbf12a4e"
       },
       {
         "path": "frontend/app/workactivity.js",
@@ -1678,13 +1683,13 @@
       },
       {
         "path": "frontend/app/workflowline.js",
-        "bytes": 64586,
-        "sha256": "90072bb418372d08611742aa4549640bbf9dc1de59a200706c3d917246620222"
+        "bytes": 65376,
+        "sha256": "e1774343dc20809b14353d9f673e2b2c9fcb1b7dccf3ba1a9e2517773e53db83"
       },
       {
         "path": "frontend/app/workflowpanel.js",
-        "bytes": 226311,
-        "sha256": "5bce1400b47c57b6a8d529835251025a936477a533dbe5e15d9de771eb2e886e"
+        "bytes": 237481,
+        "sha256": "d0c05e3b2a2018663564435710a70d7abbe1009b7885e952f608a59d901cfdf5"
       },
       {
         "path": "frontend/app/workflowstrip.js",
@@ -2183,8 +2188,8 @@
       },
       {
         "path": "frontend/css/workflow-panel.css",
-        "bytes": 59335,
-        "sha256": "dff7ba8b9f7f6d6941eba0d0913e545156ca0d6820be26878639f659270899ff"
+        "bytes": 60534,
+        "sha256": "0524355df884aa68934fb535f242f03451a828166cd11b80f1d5a871a26e5737"
       },
       {
         "path": "frontend/css/workflow-strip.css",
@@ -2253,8 +2258,8 @@
       },
       {
         "path": "frontend/index.html",
-        "bytes": 104095,
-        "sha256": "a1850862c50cec2334cb123215f9212cb9fe3987ea7809e1a9a6619b432f7a7d"
+        "bytes": 104254,
+        "sha256": "db0f57ee47cbb7727dbd02d943bc44f36c3463bd86d933e1b3b00aa0d582bedf"
       },
       {
         "path": "frontend/js/arcade.js",

@@ -3,7 +3,8 @@
 
    THE SHAPE (Antigravity terms §6, Andrew 12-09). Each run is ONE ACP prompt to agy's own agent loop, carrying only the
    newest user message. agy decides, calls its OWN tools (read, edit, terminal…) and answers; StarNet never strips agy's
-   tools, never sends it a system prompt, a StarNet tool list, a tool result or a replay of StarNet's transcript. One warm
+   tools, never sends it a system prompt, a tool result or a replay of StarNet's transcript. Its only StarNet tools are the
+   crew link's four (o.mcpServers: crew-mcp.js, phase 3), which the station runs under this run's own gates. One warm
    agy process and ACP session per conversation (sessionKey), so agy keeps its own context between messages.
 
    WHAT THE STATION SEES (truthful telemetry: only what agy reported):
@@ -23,7 +24,7 @@
    makeAgyRunner({ host, acp?, setTimer?, clearTimer?, now?, idleMs? }) -> {
      run(o) -> Promise<{ reason, text, messages, usd: 0, turns, tokens: 0, model }>
        o = { agentId, runId, model, trigger, messages, cwd, fence, signal, emit(name, payload), ask?(fields) -> Promise<word>,
-             sessionKey, startExtra? }
+             sessionKey, startExtra?, mcpServers? (set when the conversation's agy starts) }
      close(sessionKey)   ends that conversation's agy (a cleared or deleted conversation)
      closeAll()          the sidecar is exiting
      sessions() -> number
@@ -72,8 +73,8 @@ function makeAgyRunner(opts) {
     if (s.idle && typeof s.idle.unref === 'function') s.idle.unref();
   }
 
-  async function open(key, fence, cwd) {
-    const sig = fenceMode(fence) + '|' + JSON.stringify((fence && fence.dirs) || []);
+  async function open(key, fence, cwd, mcpServers) {
+    const sig = fenceMode(fence) + '|' + JSON.stringify((fence && fence.dirs) || []) + '|' + (Array.isArray(mcpServers) && mcpServers.length ? 'crew' : '');
     const had = live.get(key);
     if (had && had.sig === sig && had.cwd === cwd && !had.dead) return had;
     if (had) end(key);
@@ -98,7 +99,7 @@ function makeAgyRunner(opts) {
         clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
         clientInfo: { name: 'starnet', title: 'StarNet', version: '1' }
       });
-      s.facts = Acp.sessionFacts(await s.client.call('session/new', { cwd, mcpServers: [] }));
+      s.facts = Acp.sessionFacts(await s.client.call('session/new', { cwd, mcpServers: Array.isArray(mcpServers) ? mcpServers : [] }));
       s.sessionId = s.facts.sessionId;
       if (!s.sessionId) throw Object.assign(new Error('agy did not open a session'), { code: 'agy_no_session' });
     } catch (e) {
@@ -149,7 +150,7 @@ function makeAgyRunner(opts) {
     try {
       if (!prompt.trim()) throw Object.assign(new Error('There is no message for Antigravity to work on'), { code: 'agy_empty_prompt' });
       if (signal && signal.aborted) { reason = 'cancelled'; return finish(); }
-      s = await open(key, o.fence, o.cwd);
+      s = await open(key, o.fence, o.cwd, o.mcpServers);
       model = await pickModel(s, model);
       const handlers = {
         update(u) {
@@ -226,7 +227,7 @@ function makeAgyRunner(opts) {
       reasoning(false);
       if (failure) emit('agent.run.error', { agentId, runId, message: failure.message, transient: failure.transient, failureCode: failure.code });
       const endPayload = { agentId, runId, reason, turns: 1, usd: 0 };
-      if (failure) endPayload.failureCode = failure.code;
+      if (failure) { endPayload.failureCode = failure.code; endPayload.failureProvider = 'antigravity'; }
       emit('agent.run.end', endPayload);
       const messages = (Array.isArray(o.messages) ? o.messages : []).concat(text ? [{ role: 'assistant', content: text }] : []);
       const out = { reason, text, messages, usd: 0, turns: 1, tokens: 0, model: model || 'antigravity', subscriptionUsed: true };

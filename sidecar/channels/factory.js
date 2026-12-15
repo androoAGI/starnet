@@ -12,6 +12,7 @@ const POLICY = Object.freeze({
   canReadAllGroupMessages: { wired: ["telegram", "telegram-bot"], off: "This transport has no proven Telegram group-visibility claim." },
   chain: { wired: [], off: "The host supplies its one LineRunner instead of creating a private executor." },
   channel: { wired: ["telegram", "telegram-bot", "discord", "slack", "matrix", "signal", "dev", "sample", "trigger", "handoff"], off: "This hub kind has no caller for this dependency." },
+  channelTrigger: { wired: ["telegram", "telegram-bot", "discord", "slack", "matrix", "signal"], off: "Only a real incoming chat can trigger a channel rule. A workflow must never trigger itself." },
   chatAction: { wired: ["telegram", "telegram-bot", "discord", "slack", "matrix", "signal"], off: "This local or one-job surface has no typing transport." },
   classify: { wired: ["telegram", "telegram-bot", "discord", "slack", "matrix", "signal", "dev", "sample", "trigger", "handoff"], off: "This hub kind has no caller for this dependency." },
   clearTimeout: { wired: [], off: "The hub owns this timing or delivery default; the host does not override it." },

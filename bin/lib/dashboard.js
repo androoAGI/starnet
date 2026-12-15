@@ -449,7 +449,8 @@ function runDashboard(station, opts) {
     if (!(pr.ok && pr.status === 200 && pr.json)) throw new Error(pr.error || 'HTTP ' + pr.status);
     const provs = (pr.json.providers || []).filter(p => p && p.id && p.configured);
     const lists = await Promise.all(provs.map(async p => {
-      const r = await get('/api/models/' + encodeURIComponent(p.id), 20000);
+      // ANTIGRAVITY: the user's own agy's live list (`agy models`); it is one agent's brain, which is what /model sets
+      const r = await get(p.id === 'antigravity' ? '/api/auth/antigravity/models' : '/api/models/' + encodeURIComponent(p.id), p.id === 'antigravity' ? 60000 : 20000);
       return { p, models: (r.ok && r.status === 200 && r.json && Array.isArray(r.json.models)) ? r.json.models : [] };
     }));
     const items = [];
@@ -510,8 +511,8 @@ function runDashboard(station, opts) {
   const connectIO = () => stIO || (stIO = require('./station-io.js').makeStationIO(client));
   async function connectFacts() {
     const ok = r => !!(r && r.ok && r.status === 200 && r.json);
-    const [pr, cr, cl, ol] = await Promise.all([get('/api/providers', 10000), get('/api/credits?history=0', 20000),
-      get('/api/auth/claude-cli/status', 15000), get('/api/models/ollama', 6000)]);
+    const [pr, cr, cl, ol, ag] = await Promise.all([get('/api/providers', 10000), get('/api/credits?history=0', 20000),
+      get('/api/auth/claude-cli/status', 15000), get('/api/models/ollama', 6000), get('/api/auth/antigravity/status', 45000)]);
     let credits = { state: 'absent' };
     if (ok(cr) && cr.json.configured) credits = { state: cr.json.linkStatus === 'unavailable' ? 'saved' : 'linked', balanceUsd: typeof cr.json.balanceUsd === 'number' ? cr.json.balanceUsd : null };
     else { const lk = await get('/api/credits/linkable', 10000); if (ok(lk) && lk.json.available) credits = { state: 'linkable' }; }
@@ -519,6 +520,7 @@ function runDashboard(station, opts) {
       read: ok(pr), error: pr.error || 'HTTP ' + pr.status,
       configured: new Set(ok(pr) ? (pr.json.providers || []).filter(p => p && p.configured).map(p => p.id) : []),
       credits, claude: ok(cl) && typeof cl.json.installed === 'boolean' ? cl.json : null,
+      agy: ok(ag) && typeof ag.json.installed === 'boolean' ? ag.json : null,
       ollama: ok(ol) && Array.isArray(ol.json.models) && ol.json.models.length > 0
     };
   }
@@ -571,7 +573,7 @@ function runDashboard(station, opts) {
     let out = { ok: false, msg: '' };
     try {
       for (;;) {
-        out = connect.flowOf(p.id) === 'key' || connect.flowOf(p.id) === 'custom' ? await connectKey(p, run) : await connectSignIn(p);
+        out = connect.flowOf(p.id) === 'key' || connect.flowOf(p.id) === 'custom' ? await connectKey(p, run) : connect.flowOf(p.id) === 'agy' ? await connectAgy(p, run) : await connectSignIn(p);
         if (out.ok || run.cancelled || !out.retry) break;
         // a sign-in that did not land: its reason stays on screen until you choose
         const a = await wakeIO.ask({ options: [{ label: 'Try again', value: 'again' }, { label: 'Close', value: 'close', skip: true }] });
@@ -606,6 +608,26 @@ function runDashboard(station, opts) {
     }
     const ok = await aw.signIn(connect.brainOf(p.id));
     return ok ? { ok: true, msg: p.name + ' is connected.' } : { ok: false, retry: true };
+  }
+  /* ANTIGRAVITY: agy signs itself in (`agy acp --login` opens Google's page in the browser; agy keeps the sign-in, StarNet never
+     sees it) through the station's /api/auth/antigravity routes, the app card's own. It is a crew member's brain: /model sets it. */
+  async function connectAgy(p, run) {
+    const say = t => wakeIO.say([{ text: t, cps: 70 }], { who: 'STARNET' });
+    const done = { ok: true, msg: 'Antigravity is signed in. It works as one agent’s brain — your agy does the task with its own tools on your Google plan.' };
+    const st = connectIO();
+    const s = await st.post('/api/auth/antigravity/start', {}, 60000);
+    const j = (s && s.json) || {};
+    if (j.status === 'connected') return done;
+    if (j.status !== 'pending') return { ok: false, retry: j.code !== 'agy_not_installed', msg: j.error || (s && s.error) || 'the sign-in did not start' };
+    await say('finish the Google sign-in in your browser — Antigravity keeps it, StarNet never sees it');
+    for (;;) {
+      await new Promise(r => setTimeout(r, 1500));
+      if (run.cancelled) { await st.post('/api/auth/antigravity/cancel', {}, 10000); return { ok: false }; }
+      const q = await st.post('/api/auth/antigravity/poll', {}, 60000);
+      const qj = (q && q.json) || {};
+      if (qj.status === 'pending' || !q || !q.json) continue;   // a blip keeps waiting
+      return qj.status === 'connected' ? done : { ok: false, retry: true, msg: qj.error || 'Antigravity is still not signed in' };
+    }
   }
   async function connectKey(p, run) {
     const say = t => wakeIO.say([{ text: t, cps: 70 }], { who: 'STARNET' });

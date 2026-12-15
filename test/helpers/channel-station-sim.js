@@ -116,7 +116,7 @@ const MANIFEST = {
       ownerCardFree: 'absent: the owner\'s DM runs as a desk-bound (Full Access) agent\'s would, card-free (final review #1 is channels.buttons 5E)',
       desktopCommand: 'none', canReadAllGroupMessages: 'unknown', secrets: 'a configured provider', resolveEntryRunConfig: 'a configured provider', resolveRunConfig: 'a configured downstream provider',
       persona: 'a fixed persona', classify: 'every message is a task', redact: 'identity', emit: 'records channel.delivery events',
-      briefFor: 'no brief', groundedFor: 'none', resolveAgent: 'no floor plan', lineRunner: 'no work line',
+      briefFor: 'no brief', groundedFor: 'none', resolveAgent: 'no floor plan', lineRunner: 'no work line', channelTrigger: 'no workflow channel rules',
       lineOriginFor: 'no line', intakeReceiptFor: 'no floor binding or durable line intake in this delivery simulation', getTag: 'no tag', resolveStation: 'office default', stageBriefFor: 'no brief', roster: 'empty', setModel: 'refused',
       modelCatalog: 'empty', fetchMedia: 'no media', transcribe: 'no media', saveAttachment: 'no media', expandAttachments: 'identity'
     }
@@ -555,7 +555,7 @@ function makeWorld(seed, opts) {
         resolveEntryRunConfig: () => ({ ok: true, key: 'k', model: 'sim/model', provider: 'openrouter', configured: true }),
         resolveRunConfig: () => ({ ok: true, key: 'k', model: 'sim/model', provider: 'openrouter', configured: true }),
         persona: 'You are a simulated agent.', classify: () => true, redact: (p) => p, emit: emitter(channel, gen),
-        taskIntent: null, briefFor: () => null, groundedFor: () => null, resolveAgent: live, lineRunner: null, lineOriginFor: live, intakeReceiptFor: () => null, getTag: () => undefined,
+        taskIntent: null, briefFor: () => null, groundedFor: () => null, resolveAgent: live, lineRunner: null, lineOriginFor: live, channelTrigger: live, intakeReceiptFor: () => null, getTag: () => undefined,
         resolveStation: live, stageBriefFor: live, roster: () => [], setModel: () => ({ ok: false, error: 'not here' }), modelCatalog: () => [],
         fetchMedia: async () => ({ ok: false, error: 'no media' }), transcribe: null, saveAttachment: null, expandAttachments: (m) => m
       },

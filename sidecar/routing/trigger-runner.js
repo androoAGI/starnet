@@ -34,6 +34,7 @@
                                               ships) as the trigger's unattended start, so its usage receipts say who started it */
 'use strict';
 const T = require('./triggers.js');
+const Events = require('./trigger-events.js');
 const { makeLineRunner } = require('./line-runner.js');
 const Pipeline = require('../../frontend/app/pipeline.js');
 // TYPED OUTCOMES: a stage finished only when its run row's outcome SUCCEEDED (a provider-cut 'done' did not)
@@ -142,6 +143,10 @@ function makeTriggerRunner(deps) {
       try { why = d.folderConflict(t.config.path); } catch (e) { why = 'the station could not check this folder against its lines\' working folders'; warn('[triggers] folder conflict check failed: ' + ((e && e.message) || e)); }
       if (why) return why;
     }
+    if (t.kind === 'email' && d.mailBlocked) {
+      const reason = d.mailBlocked(t, plan);
+      if (reason) return reason;
+    }
     let cap = null;
     try { cap = dayCap(t.lineId); } catch (e) { cap = null; warn('[triggers] day-cap read failed: ' + ((e && e.message) || e)); }
     if (cap && typeof cap.cap === 'number' && cap.cap > 0 && (cap.spent || 0) >= cap.cap) return 'the line reached its $' + cap.cap.toFixed(2) + ' daily limit — it fires again tomorrow';
@@ -211,24 +216,66 @@ function makeTriggerRunner(deps) {
     const s = stateOf(id);
     const seenKey = item.seenKey ? String(item.seenKey) : null;   // a folder file: marked fired only when it dispatches
     const queued = { text: String(item.text || ''), preview: String(item.preview || '').slice(0, 40), source: String(item.source || '').slice(0, 200), at: nowMs, seenKey };
+    // A saved message job is also the duplicate receipt. Reserve its allowance first
+    // so a failed rate write cannot consume the message before a job exists.
+    const message = t.kind === 'email' || t.kind === 'channel';
+    const reserve = () => patch(id, () => ({ recent: a.recent }));
+    const refused = { ok: false, code: 'persist', error: 'the fire could not be recorded durably — refused' };
+    if (message && !reserve()) return refused;
     if (item.jobId) {
+      if (item.route) queued.route = item.route;
       queued.streamId = 'trigger-' + String(item.jobId).replace(/^job-/, '');
-      queued.job = lineRunner.open({ id: item.jobId, line: t.lineId, entry: 'trigger', text: queued.text,
-        streamId: queued.streamId, at: nowMs, delivery: item.delivery,
-        stopHandle: queueStopOwner(id, s, queued) });
+      try {
+        queued.job = lineRunner.open({ id: item.jobId, line: t.lineId, entry: 'trigger', text: queued.text,
+          streamId: queued.streamId, at: nowMs, delivery: item.delivery,
+          stopHandle: queueStopOwner(id, s, queued) });
+      } catch (e) {
+        if (!message) throw e;
+        // Dispatch never began. If rollback also fails, leave the allowance consumed.
+        patch(id, () => ({ recent: t.recent }));
+        warn('[triggers] could not save the message job');
+        return refused;
+      }
     }
-    if (!patch(id, () => ({ recent: a.recent }))) {
+    if (!message && !reserve()) {
       if (queued.job) {
         try { lineRunner.settle(queued.job, { error: 'The trigger rate admission could not be saved; nothing ran.' }); }
         catch (error) { holdFinish(id, s, queued, queued.job); throw error; }
       }
-      return { ok: false, code: 'persist', error: 'the fire could not be recorded durably — refused' };
+      return refused;
     }
     s.queue.push(queued);
     if (seenKey) s.queuedKeys.add(seenKey);
     const position = s.queue.length + (s.busy ? 1 : 0);
     pump(id);
     return Object.assign({ ok: true, queued: position }, queued.job ? { jobId: queued.job.id, streamId: queued.streamId } : null);
+  }
+
+  function admitEvent(t, event) {
+    const current = get(t.id);
+    if (!current || !current.enabled || current.updatedAt !== t.updatedAt)
+      return { ok: false, error: 'This rule changed. Check the new settings.' };
+    if (!Events.matches(t.config, event)) return { ok: true, ignored: true };
+    const jobId = Events.eventJobId(t, event) || 'job-' + String(newId()).replace(/[^a-z0-9]/gi, '').toLowerCase().slice(0, 24);
+    if (d.hasJob && d.hasJob(jobId)) return { ok: true, duplicate: true, jobId };
+    const item = Events.eventItem(t, event);
+    if (t.kind === 'channel') item.route = { agentId: event.agentId, dockId: event.dockId || null };
+    return enqueue(t.id, Object.assign(item, { jobId }));
+  }
+
+  // Only the already-resolved route owns this message. Matching replaces its usual dispatch.
+  function channelTrigger(event) {
+    const channel = String(event.channel || '').split(':')[0];
+    const routes = records.filter(t => t.enabled && t.kind === 'channel' && t.lineId === event.lineId && t.config.channel === channel);
+    if (!routes.length) return null;
+    for (const t of routes) {
+      if (!event.text || !event.text.trim()) continue;
+      const result = admitEvent(t, event);
+      if (result.ignored) continue;
+      if (!result.ok) return { handled: true, reply: 'This workflow could not start. Check its status in Workflows.' };
+      return result.duplicate ? { handled: true } : { handled: true, reply: 'Job received. Follow its progress in Workflows.' };
+    }
+    return { handled: true };
   }
 
   function pump(id) {
@@ -299,6 +346,7 @@ function makeTriggerRunner(deps) {
   function hubFor(id, s) {
     if (s.hub) return s.hub;
     s.hub = d.makeHub({
+      routedEntry: () => s.current && s.current.route,
       lineId: () => { const t = get(id); return t ? t.lineId : null; },
       // the ONE counter-advancing resolution the hub makes; remembered so the entry run config can refuse
       // any agent the line did not route to (a fallback agent must never run a trigger's work)
@@ -340,7 +388,7 @@ function makeTriggerRunner(deps) {
       mine[item.seenKey] = startedAt;
       if (!saveSeen()) { delete mine[item.seenKey]; recordError(t.id, 'could not record fired files — paused to avoid refiring'); return null; }
     }
-    s.current = { streamId, routed: null, resolved: null, lineOutcome: null, replies: [], turns: {},
+    s.current = { streamId, route: item.route, routed: null, resolved: null, lineOutcome: null, replies: [], turns: {},
       job: item.job || lineRunner.open({ line: t.lineId, entry: 'trigger', text: item.text, streamId, at: startedAt }),
       origin: { triggerId: t.id, triggerKind: t.kind, sourceText: String(item.text || ''), reservationId: item.delivery && item.delivery.reservationId, fingerprint: item.delivery && item.delivery.fingerprint } };
     // the previous fire's outcome is cleared as this one starts: a fire that dies mid-run (a restart, a crash) must
@@ -444,7 +492,7 @@ function makeTriggerRunner(deps) {
       if (!saveSeen()) { seen[id] = prev; return { ok: false, error: 'the folder\'s existing files could not be recorded — refused' }; }
       stateOf(id).pending = new Map(); stateOf(id).scanError = null;
     }
-    const changes = Object.assign({}, fields, { updatedAt: now() });
+    const changes = Object.assign({}, fields, { updatedAt: Math.max(now(), t.updatedAt + 1) });
     if (fields.config) changes.config = Object.assign({}, t.config, fields.config);
     if (extra && extra.secretHash) { changes.secretHash = extra.secretHash; changes.secretSetAt = now(); }
     // re-enabling (or editing) clears a stale failure: the next fire writes the new truth
@@ -489,6 +537,7 @@ function makeTriggerRunner(deps) {
       try {
         const mine = seen[t.id] || (seen[t.id] = {});
         const res = await d.watcher.scan(t.config.path, mine, s.pending, now());
+        if (!get(t.id) || get(t.id).updatedAt !== t.updatedAt) continue;
         if (!res.ok) { s.scanError = res.error; recordError(t.id, res.error); s.pending = new Map(); continue; }
         // the folder is readable again: a scan failure on record is no longer true — clear it (a fire error stays)
         if (s.scanError || /^(the folder no longer exists|cannot read the folder)/.test(t.lastError || '')) { s.scanError = null; clearError(t.id); }
@@ -498,12 +547,14 @@ function makeTriggerRunner(deps) {
            the instant they reappear. The record is bounded by count instead (newest SEEN_MAX per trigger). */
         const ready = res.ready.slice().sort((a, b) => a.mtimeMs - b.mtimeMs);
         for (const f of ready) {
+          if (!Events.matches(t.config, { name: f.name })) continue;
           const c = canAccept(t.id);
           if (!c.ok) { if (c.code === 'refused' || c.code === 'rate') recordError(t.id, c.error); break; }   // the file waits in the folder
           if (s.queuedKeys.has(f.key)) continue;   // already admitted, waiting its turn (marked fired when it dispatches)
           const bo = s.readBackoff.get(f.key);
           if (bo && bo.until > now()) continue;    // it failed to read recently: wait out its backoff
           const body = await d.watcher.readItem(f.abs, f.name);
+          if (!get(t.id) || get(t.id).updatedAt !== t.updatedAt) break;
           // a file that could not be READ (EBUSY / locked by the app still holding it / a sync placeholder) did not
           // fire: it stays unmarked so a later scan retries it, instead of recording it as fired and dropping it forever.
           // Each retry BACKS OFF (15 s doubling to 10 min, sweep 2026-09-25) so a file that stays unreadable is not
@@ -546,7 +597,7 @@ function makeTriggerRunner(deps) {
   function inflights() { const out = []; for (const s of live.values()) if (s.hub && s.hub._internals && s.hub._internals.inflight) out.push(s.hub._internals.inflight); return out; }
   function seenFor(id) { return Object.assign({}, seen[id] || {}); }
 
-  return { list, view, get, create, update, remove, enqueue, canAccept, tickFolders, recordError, clearError, preflight,
+  return { list, view, get, records: () => records.slice(), admitEvent, channelTrigger, create, update, remove, enqueue, canAccept, tickFolders, recordError, clearError, preflight,
     haltAll, inflights, seenFor, _internals: { dispatch, live, MAX_PENDING } };
 }
 

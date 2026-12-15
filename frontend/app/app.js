@@ -3905,7 +3905,7 @@ const App = (() => {
       // #89 (browser build): each save also hands the station its copy for routines; when it could not, the same
       // warning SETTINGS shows says so — the wake goes on (chat carries its key), but routines would not have it
       const warnStation = res => { if (typeof StationUI !== 'undefined' && StationUI.warnIfStationLacksKey) StationUI.warnIfStationLacksKey(res); };
-      if (providerNeedsBaseUrl(pickedProvider) && Harness.setBaseUrl) {
+      if (providerNeedsBaseUrl(pickedProvider) && Harness.setBaseUrl && !(pickedProvider === 'custom' && key && Harness.validateAndSetKey)) {
         const endpoint = await Harness.setBaseUrl(baseUrl, pickedProvider);
         if (door && !door.open()) return true;
         warnStation(endpoint);
@@ -3940,7 +3940,7 @@ const App = (() => {
       // Only (re)store when a key was actually typed — desktop keeps the existing keychain key on blank.
       // setKey is async in desktop (writes the keychain + pushes it to the sidecar); await so the run has it.
       if (key) {
-        const stored = await (Harness.validateAndSetKey ? Harness.validateAndSetKey(key, pickedProvider, model) : Harness.setKey(key, pickedProvider));
+        const stored = await (Harness.validateAndSetKey ? Harness.validateAndSetKey(key, pickedProvider, model, pickedProvider === 'custom' ? baseUrl : '') : Harness.setKey(key, pickedProvider));
         if (door && !door.open()) return true;
         warnStation(stored);
       }
@@ -4219,7 +4219,7 @@ const App = (() => {
     // give resumed summoned crew their real floor bodies now that the station/geo is loaded (no-op for a
     // single-agent save; summon-during-game spawns its own body directly).
     for (const a of liveAgents()) if (a.id !== agent.id && typeof World.spawnAgent === 'function') World.spawnAgent(a);
-    World.start();   // first frame now paints the fresh floor + crew, never a stale frame of the prior world
+    World.start(); { const open = Workstreams.active ? Workstreams.active() : null; if (open && open.agentId && open.agentId !== agent.id && agents.has(open.agentId)) focusAgent(open.agentId); }   // first frame now paints the fresh floor + crew, never a stale frame of the prior world · a reload reopens the session that was open: its crew member is focused too, so its run goes out on ITS model (it went out on the Overseer's)
     if (World.resumeBridge) World.resumeBridge();   // re-arm the channel SSE + connector poll if a prior disconnect released them (no-op on first entry)
     if (typeof Build !== 'undefined') {
       // agents: the live multi-agent roster the BAY agent-picker / builder offer. The bay->agent binding

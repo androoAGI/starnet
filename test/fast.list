@@ -1074,6 +1074,7 @@ test/routine-grant-rebind.test.js
 test/comms-tools.test.js
 test/acp-core.test.js
 test/agy-crew.test.js
+test/agy-p3.test.js
 test/headless-station-default.test.js
 test/workstreams.test.js
 test/workstreams.search-perf.test.js
@@ -1199,6 +1200,9 @@ test/chain.multibay.test.js
 test/routing.steptest.test.js
 test/routing.steptest.multibay.test.js
 test/routing.triggers.test.js
+test/routing.trigger-mail.test.js
+test/channels.workflow-trigger.test.js
+test/routing.trigger-events.test.js
 test/routing.handoff.test.js
 test/trigger-polish.test.js
 test/channels.multibay.test.js
@@ -2026,3 +2030,4 @@ test/trigger-webhook-cancel-97.test.js
 test/fs-exclusive-create-199.test.js
 test/sse-stream.test.js
 test/test-shared-kits.test.js
+test/prep-017-seams.test.js

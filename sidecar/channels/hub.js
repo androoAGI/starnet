@@ -370,6 +370,7 @@
        belongs to, or null when nothing triggered a workflow. Injected (index.js passes router.lineOriginFor)
        so the compiled plan alone decides; absent -> null -> the chain never advances, the safe default. */
     const lineOriginFor = typeof o.lineOriginFor === 'function' ? o.lineOriginFor : null;
+    const channelTrigger = typeof o.channelTrigger === 'function' ? o.channelTrigger : null;
     const intakeReceiptFor = typeof o.intakeReceiptFor === 'function' ? o.intakeReceiptFor : null;
     // Target-agent runtime identity for downstream work-line hops. The connection's own secrets belong only
     // to stage one; reusing them would silently run every later dock on the upstream model/provider.
@@ -1895,6 +1896,31 @@
         catch (e) {   // the saved floor went held after this message was routed: the same refusal, in words, with nothing run
           if (!e || e.held !== true) throw e;
           await holdRouting(chatId, agentId, intake, e, answers);
+          return;
+        }
+      }
+      // A channel rule can only take a message that already reached THIS line. Commands, prior attempts and
+      // steering were settled above. The host checks and enqueues synchronously under the same routing decision.
+      // null keeps the usual path. A handled message never opens another job, posts a crate or aborts live work.
+      if (lineId && channelTrigger) {
+        let decision;
+        try {
+          decision = channelTrigger({
+            lineId, agentId, dockId, channel, chatId, chatType: msg.chatType === 'group' ? 'group' : 'dm',
+            senderId: msg.userId == null ? '' : String(msg.userId), threadId: msg.threadId == null ? null : String(msg.threadId),
+            messageId: msg.messageId == null ? '' : String(msg.messageId), receiptIds: inboxIds.slice(),
+            text: String(msg.text || ''), edited: msg.edited === true, hasMedia
+          });
+          if (decision !== null && (!decision || decision.handled !== true)) throw new Error('Invalid channel trigger decision');
+        } catch (e) {
+          failNote('channels.hub.channelTrigger', e);
+          await deliver(chatId, '⚠ Could not confirm the workflow start. Check its jobs before trying again.', '', 'error', undefined, undefined, '', answers);
+          return;
+        }
+        if (decision) {
+          if (typeof decision.reply === 'string' && decision.reply.trim()) {
+            await deliver(chatId, decision.reply, '', 'admission', undefined, undefined, '', answers);
+          } else settleNow();
           return;
         }
       }
