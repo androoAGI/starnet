@@ -203,13 +203,25 @@ ok(overviewSource.includes('data-cb="focus"') && !overviewSource.includes("actio
 {
   const opened=[], tools={contains:b=>b.menu};
   const click=vm.runInNewContext(functionSourceIn(railSource,'click')+'\nclick',{
-    tools,menuAgent:'kai',current:()=>'luna',closeActions(){},sync(){},CrewBench:{open:id=>opened.push(id)}
+    historyDecision:()=>false,tools,menuAgent:'kai',current:()=>'luna',closeActions(){},sync(){},CrewBench:{open:id=>opened.push(id)}
   });
   for(const menu of [false,true]) {
     const target={menu,dataset:{cf:'bench'},closest:s=>s==='.cf-drawer'&&!menu?{dataset:{owner:'nova'}}:null};
     click({target:{closest:()=>target}});
   }
   eq(opened,['nova','kai'],'Session Overview follows its drawer or menu owner, never an unrelated active chat');
+}
+{
+  const opened=[], linked=new Map([['v',{need:'ask:q'}]]);
+  const go=vm.runInNewContext(functionSourceIn(railSource,'historyDecision')+'\nhistoryDecision',{
+    mode:'',drawers:new Map([['nova',{linked}]]),openChatItem:(id,item)=>opened.push([id,item.need])
+  });
+  for (const menu of [true,false]) {
+    const row={dataset:{id:'v'},closest:()=>({dataset:{owner:'nova'}})};
+    const target={closest:sel=>sel.includes('.ws-kebab')?menu:row};
+    go({target,preventDefault(){},stopPropagation(){}});
+  }
+  eq(opened,[['nova','ask:q']],'history opens the exact question and leaves session actions alone');
 }
 // A stale expanded filter cannot conceal the search row on a single-room station.
 const choices={hidden:false},caption={},trigger={
@@ -273,6 +285,10 @@ ok(rows.every(r=>!r.classList.folded),'older chats open in place');
   ok(!both.get('luna').some(x=>x.wsId==='current'),'job and its receipt appear once');
   ok(!rows({scope:'design',jobs:[job]}).has('orion'),'remote assignment cannot spread jobs into a different room');
   ok(!rows({scope:'design',sessions:[]}).size,'another room cannot leak a question');
+  const shared=rows({needs:[ask,{...ask,key:'ask:b'}],jobs:[{...job,wsId:'s',state:'needs'}]});
+  eq(shared.get('orion')[0].job,'j','a separate held job survives a chat question');
+  const second=activity.page(shared.get('luna'),{...shared.get('luna')[1],slot:0});
+  eq(second.rows.filter(x=>x.selected).map(x=>x.need),['ask:b'],'only the exact question stays selected');
   const p=activity.page(list);
   eq(p.rows.length,2,'two rows at rest');
   eq(p.more,'+1 more ready','more includes the work remaining');

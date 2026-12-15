@@ -142,6 +142,9 @@ const CrewRail = (() => {
     menu.after($('ws-needs'));
     left.addEventListener('click',click,true);
     left.addEventListener('keydown',key);
+    left.addEventListener('keydown',e=>{
+      if((e.key==='Enter' || e.key===' ') && e.target.matches('#workstreams .ws-row[data-id]')) historyDecision(e);
+    },true);
     // The portrait always controls history, even during a live question.
     left.addEventListener('click',event=>{
       const row=event.target.closest('#crew .crew-row');
@@ -236,7 +239,21 @@ const CrewRail = (() => {
     if(aid) {expanded.add(aid);choose(aid);}
     $('ws-new').click(); $('chat-input')?.focus();
   }
+  // The existing history row takes the first decision. Any additional questions
+  // in the same conversation retain their own one-click destinations.
+  function historyDecision(e) {
+    if(mode || e.target.closest('.ws-kebab,input,textarea,[contenteditable]')) return false;
+    const row=e.target.closest('.cf-page .ws-row[data-id],.cf-page [data-cf=pinned]');
+    if(!row) return false;
+    const id=row.closest('.cf-drawer')?.dataset.owner;
+    const item=drawers.get(id)?.linked?.get(row.dataset.id || row.dataset.session);
+    if(!item) return false;
+    e.preventDefault();e.stopPropagation();
+    openChatItem(id,item,0);
+    return true;
+  }
   function click(e) {
+    if(historyDecision(e)) return;
     const b=e.target.closest('button[data-cf]');
     if(!b) {
       if (e.target.closest('#ws-needs [data-ny-act=open]')) {
@@ -447,17 +464,21 @@ const CrewRail = (() => {
     const id=b.closest('.cf-drawer').dataset.owner;
     const d=drawers.get(id), row=d?.items.find(x=>x.key===b.dataset.activity);
     if(!row) return;
-    const chosen={...row,id,slot:d.items.indexOf(row)};
+    const slot=d.items.indexOf(row);
     if(row.job) {
+      if(row.state==='read' && CrewJobs.viewing(row.job)) return;
       if(b.getAttribute('aria-busy')==='true') return;
       b.setAttribute('aria-busy','true');
       CrewJobs.open(row.job).then(ok=>{
-        if(ok) anchor=chosen;
+        if(ok) anchor={...row,id,slot};
         else StationUI.notify('That run changed. Check its latest status in Work.','warn');
       }).catch(()=>StationUI.notify('Could not open that run. Try again in Work.','warn'))
         .finally(()=>{b.removeAttribute('aria-busy');sync();});
       return;
     }
+    openChatItem(id,row,slot);
+  }
+  function openChatItem(id,row,slot) {
     const ws=row.wsId && Workstreams.get(row.wsId);
     picking=true;
     try {
@@ -468,7 +489,7 @@ const CrewRail = (() => {
       else return;
       if(ws && Workstreams.activeId()===ws.id) {
         if(App.railHasAgent(ws,id)) choose(id);
-        anchor=chosen;
+        anchor={...row,id,slot};
       }
     } finally { picking=false; sync(); }
   }
@@ -495,7 +516,7 @@ const CrewRail = (() => {
     d.bench.hidden=!open;
     d.feed.hidden=!data.rows.length;
     if(!open) {
-      if(items.length<=2) d.extra=false;
+      if(!data.more) d.extra=false;
       d.more.hidden=!data.more;
       setText(d.more,data.more);
       d.more.setAttribute('aria-expanded',String(!!d.extra));
@@ -512,14 +533,14 @@ const CrewRail = (() => {
         b.innerHTML='<span class="ws-dot" aria-hidden="true"></span><span class="ws-title"></span><span class="cf-state"></span><span class="cf-detail"></span>';
       }
       old.delete(r.key);
-      const selected=anchor?.id===group.id && (anchor.key===r.key || (!r.job && r.wsId && anchor.wsId===r.wsId));
+      const selected=!!r.selected || (open && anchor?.id===group.id && anchor.key===r.key);
       const dot=({needs:'needsyou',ready:'unseen',new:'unseen',read:'seen'})[r.state] || r.state;
       const cls='ws-row'+(selected?' sel':'')+(r.state==='needs'?' attn':'');
       if(b.className!==cls) b.className=cls;
       if(selected) b.setAttribute('aria-current','true'); else b.removeAttribute('aria-current');
       if(b.firstChild.className!=='ws-dot '+dot) b.firstChild.className='ws-dot '+dot;
       const generic=/^(working|thinking|connecting)(?:[.]+|\u2026)?$/i.test(r.detail || '');
-      const detail=r.detail!==r.title && !generic?r.detail:'';
+      const detail=r.detail && r.detail!==r.title && !generic?r.detail:'';
       const terse=r.state==='needs'||r.state==='working'||r.state==='failed';
       setText(b.children[1],r.title);
       setText(b.children[2],meta[r.state] || '');
@@ -527,7 +548,7 @@ const CrewRail = (() => {
       b.children[3].hidden=!b.children[3].textContent;
       const label=[r.title,r.label || meta[r.state],detail].filter(Boolean).join(' · ');
       if(b.getAttribute('aria-label')!==label) b.setAttribute('aria-label',label);
-      if(!terse || (r.label && !detail)) setChatTip(b,r.title,detail);
+      if(!terse || r.label || detail.length>22) setChatTip(b,r.title,detail);
       else { b.removeAttribute('title'); b.removeAttribute('data-tip'); }
       if(d.feed.children[i]!==b) d.feed.insertBefore(b,d.feed.children[i] || null);
     });
@@ -554,6 +575,7 @@ const CrewRail = (() => {
       d.root.style.order=group.index;
       const label='Session Overview for '+name(id);
       if(d.bench.getAttribute('aria-label')!==label) d.bench.setAttribute('aria-label',label);
+      d.linked=group.linked;
       activityRows(d,group);
       if(group.open && id!==host && !mode) {preview(d,group.mine,needs);fold(d);}
       d.root.inert=false;
@@ -590,6 +612,20 @@ const CrewRail = (() => {
     label.after(crown);
     row.setAttribute('aria-description','Station Overseer. Available in every room.');
   }
+  let summary='';
+  function updateSummary(activity) {
+    let live=0, waiting=0;
+    for(const items of activity.values()) for(const item of items) {
+      if(item.state==='needs') waiting++;
+      if(item.state==='working') live++;
+    }
+    const text=live || waiting ? '<span class="pos">'+live+' LIVE</span>'+
+      (waiting?'<span class="dim">'+waiting+' WAITING</span>':'') : '';
+    if(text===summary) return;
+    summary=text;
+    const sum=$('crew-sum');
+    if(sum && text) sum.innerHTML=text;
+  }
   function render() {
     if(typeof App==='undefined'||!$('screen-game')?.classList.contains('active')||!$('crew')||!$('ws-wrap')) return;
     if(!left) mount();
@@ -623,10 +659,14 @@ const CrewRail = (() => {
     const shown=rows().filter(r=>!r.hidden && (!openSearch || r.getClientRects().length));
     const selected=shown.find(r=>r.dataset.agentId===aid);
     const jobs=typeof CrewJobs==='undefined'?[]:CrewJobs.items();
+    // A handoff moves the same job to its next owner. Never leave a second copy behind.
+    if(anchor?.job && jobs.some(x=>x.jobId===anchor.jobId && x.key!==anchor.job) &&
+        !jobs.some(x=>x.key===anchor.job)) anchor=null;
     if(anchor && (anchor.job ? !CrewJobs.viewing(anchor.job) :
-        anchor.wsId!==active?.id || active.archived || (scope && !RoomScope.strictlyInRoom(active)))) anchor=null;
+        anchor.wsId!==active?.id || !active || active.archived || (scope && !RoomScope.strictlyInRoom(active)))) anchor=null;
     const activity=mode?new Map():CrewActivity.collect({sessions:filtered,needs,jobs,
       agents:shown.map(r=>r.dataset.agentId),scope});
+    updateSummary(activity);
     left.classList.toggle('cf-expanded',!!selected);
     shown.forEach((row,i)=>{
       const id=row.dataset.agentId, n=row.hasAttribute('data-rs-overseer')?0:i+1;
@@ -638,7 +678,7 @@ const CrewRail = (() => {
       let badge=row.querySelector('.cf-count');
       if(!badge) {badge=document.createElement('span');badge.className='cf-count';badge.setAttribute('aria-hidden','true');row.append(badge);}
       const open=expanded.has(id);
-      setText(badge,String(mine.length)+(pins.has(id)?' ◆':''));
+      setText(badge,(mine.length || !work.length?String(mine.length):'')+(pins.has(id)?' ◆':''));
       badge.classList.toggle('cf-pinned',pins.has(id));
       badge.classList.toggle('cf-alert',alert);
       row.setAttribute('aria-expanded',String(open));
@@ -655,15 +695,23 @@ const CrewRail = (() => {
       // expose one disclosure and its tray to assistive technology.
       // In full history, linked chats already have a row. Keep independent Work and
       // station decisions accessible in the same tray, with their original destinations.
-      const extra=work.filter(item=>item.job || !mine.some(w=>w.id===item.wsId));
-      const items=open?extra:work;
+      const linked=new Map();
+      const items=open?work.filter(item=>{
+        if(item.job || !mine.some(w=>w.id===item.wsId) || linked.has(item.wsId)) return true;
+        if(item.need) linked.set(item.wsId,item);
+        return false;
+      }):work;
+      if(!anchor && !mode && active && !open) {
+        const slot=items.findIndex(item=>!item.job && !item.need && item.wsId===active.id && item.state==='working');
+        if(slot>=0 && slot<2) anchor={...items[slot],id,slot};
+      }
       const visible=open || items.length>0 || anchor?.id===id;
       row.classList.toggle('cf-peeking',visible&&!open);
       if(visible) {
         const tray=drawer(id).root;
         tray.setAttribute('aria-label',(open?'Chats with ':'Updates from ')+name(id));
         row.setAttribute('aria-controls',tray.id);
-        group.set(id,{id,mine,index:n*2+1,items,open});
+        group.set(id,{id,mine,index:n*2+1,items,open,linked});
       } else row.removeAttribute('aria-controls');
     });
     paintDrawers(group,selected,needs);
@@ -699,5 +747,5 @@ const CrewRail = (() => {
     if(held) {held.style.removeProperty('height');held=null;}
     if(typeof CrewBench!=='undefined') CrewBench.refresh(needs);
   }
-  return {sync,talk,attention,start,choose,found,reveal,opening:()=>picking,nested:()=>!!left && !mode};
+  return {sync,talk,attention,start,choose,found,reveal,summary:()=>summary,opening:()=>picking,nested:()=>!!left && !mode};
 })();

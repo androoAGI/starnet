@@ -46,7 +46,7 @@ const CrewActivity = (() => {
       if (scope && (!job.roomId || (RoomScope.displayId(job.roomId) || job.roomId) !== scope)) continue;
       const wsId = home(job.wsId);
       const w = wsId && current.get(wsId);
-      if (wsId && decisions.has(wsId)) continue;
+      if (wsId && decisions.has(wsId) && job.state==='working' && job.runId && Channels.runIdOf(wsId)===job.runId) continue;
       // A durable chat can host more than one run. Match the job to its own receipt.
       if (w && (!job.runId || w.runIds?.at(-1) === job.runId || Channels.runIdOf(wsId) === job.runId || !Channels.isBusy(wsId) && !w.runIds?.length)) covered.add(wsId);
       add(shown.has(job.agentId) ? job.agentId : 'agent',
@@ -71,9 +71,12 @@ const CrewActivity = (() => {
   function page(items, anchor, full) {
     const list=items.slice();
     if (anchor) {
-      const i=list.findIndex(r=>r.key===anchor.key || (!r.job && anchor.wsId && r.wsId===anchor.wsId));
+      let i=list.findIndex(r=>r.key===anchor.key);
+      // A question can become the live chat after answering. Never redirect a
+      // held slot to a different decision or another run sharing the same chat.
+      if (i<0 && !anchor.job && anchor.wsId) i=list.findIndex(r=>!r.job && !r.need && r.wsId===anchor.wsId);
       const row=i<0 ? {...anchor, state:'read', detail:'', need:null, label:''} : list.splice(i,1)[0];
-      list.splice(Math.min(list.length,full?anchor.slot:Math.min(anchor.slot,limit-1)),0,row);
+      list.splice(Math.min(list.length,full?anchor.slot:Math.min(anchor.slot,limit-1)),0,{...row,selected:true});
     }
     const rows=full?list:list.slice(0,limit);
     const rest=list.slice(limit), count=rest.length;

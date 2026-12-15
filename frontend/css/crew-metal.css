@@ -164,7 +164,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
         background: var(--cf-plate) !important;
         box-shadow: inset 0 0 0 1px var(--cf-ring), inset 0 1px rgba(255,255,255,.08) !important;
       }
-      &[aria-expanded=true].filtering:not(.asking) {
+      &:is([aria-expanded=true],.cf-peeking):is(.filtering,.asking) {
         box-shadow: inset 0 0 0 1px var(--cf-ring),
           inset 0 1px 0 rgba(255,255,255,.2), inset 0 -1px 0 rgba(0,0,0,.45) !important;
       }
