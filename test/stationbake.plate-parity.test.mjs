@@ -6,6 +6,7 @@
    it (keep the cache, re-bake the patch's rects) and the result is compared, chunk by chunk, base + light + dense plate,
    with a fresh chunked bake of the same floor. Any mismatch is a stale or wrong pixel a person would see. */
 import assert from 'node:assert/strict';
+import { checkWorldview } from './helpers/worldview-frames.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer as createHttp } from 'node:http';
 import { readFileSync, mkdtempSync, rmSync, existsSync, statSync } from 'node:fs';
@@ -135,6 +136,7 @@ try {
   }
   assert.ok(result.whole.stitched, 'a station wider than one chunk bakes as its chunks, stitched');
   console.log('stationbake.plate-parity: ' + result.rows.length + ' edits, kept bake == fresh bake (base, light, dense plate at ' + result.density + 'x)');
+  await checkWorldview(cdp);
 } catch (error) { failed = true; console.error(error.stack || error); }
 finally {
   try { if (cdp) await Promise.race([cdp.send('Browser.close'), sleep(2000)]); } catch { console.warn('stationbake.plate-parity: browser close interrupted; using process cleanup'); }
