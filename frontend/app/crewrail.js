@@ -481,6 +481,18 @@ const CrewRail = (() => {
     }
     for(const [id,group] of groups) drawers.get(id).last=group.mine;
   }
+  function markOverseer(row) {
+    if(row.dataset.agentId!=='agent' || row.querySelector('.cf-crown')) return;
+    const label=row.querySelector('.crew-nm');
+    if(!label) return;
+    const crown=document.createElement('span');
+    crown.className='cf-crown';
+    crown.dataset.tip='Station Overseer · Available in every room';
+    crown.setAttribute('aria-hidden','true');
+    crown.innerHTML=RailIcons.svg('crown');
+    label.after(crown);
+    row.setAttribute('aria-description','Station Overseer. Available in every room.');
+  }
   function render() {
     if(typeof App==='undefined'||!$('screen-game')?.classList.contains('active')||!$('crew')||!$('ws-wrap')) return;
     if(!left) mount();
@@ -521,6 +533,7 @@ const CrewRail = (() => {
       const mine=(id==='agent'?list:filtered).filter(w=>App.railHasAgent(w,id));
       const alert=needs.some(q=>q.aid===id || (q.wsId && mine.some(w=>w.id===q.wsId)));
       row.style.order=n*2;
+      markOverseer(row);
       let badge=row.querySelector('.cf-count');
       if(!badge) {badge=document.createElement('span');badge.className='cf-count';badge.setAttribute('aria-hidden','true');row.append(badge);}
       const open=expanded.has(id);

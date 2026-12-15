@@ -44,6 +44,5 @@
 #rs-rename :focus-visible { outline:2px solid var(--ph); outline-offset:2px; }
 
 /* The station overseer remains available in every room. */
-.rs-ovr-tag { margin-left: auto; color: var(--ph-dim); font: 14px/1.15 'VT323', monospace; letter-spacing: .8px; }
 html body #crew .crew-row[hidden] { display: none !important; }
 #crew .crew-row[data-rs-overseer="1"] { order: -1; }

@@ -30,6 +30,7 @@ const RailIcons = (() => {
     doc:      '<path d="M4 1.8h5.5L12.5 5v9.2H4z"/><path d="M9.5 1.8V5h3M6 8h4.5M6 10.5h4.5"/>',
     link:     '<path d="M6.8 9.2a2.8 2.8 0 0 0 4 0l2-2a2.8 2.8 0 0 0-4-4l-.8.8"/><path d="M9.2 6.8a2.8 2.8 0 0 0-4 0l-2 2a2.8 2.8 0 0 0 4 4l.8-.8"/>',
     cube:     '<path d="M8 1.8l5.5 3v6.4L8 14.2l-5.5-3V4.8z"/><path d="M2.5 4.8L8 7.8l5.5-3M8 7.8v6.4"/>',
+    crown:    '<path d="M1.4 4.2 5 6.6 8 2l3 4.6 3.6-2.4-1.7 6.6H3.1Z" fill="currentColor" stroke-width=".8"/><path d="M3.6 13.2h8.8" stroke-width="1.6"/>',
     pencil:   '<path d="m2 14 1-4 8-8 3 3-8 8-4 1ZM9 4l3 3"/>',
     sessions: '<path d="M3 1.75h7a1.5 1.5 0 0 1 1.5 1.5V7.5A1.5 1.5 0 0 1 10 9H6l-3.5 2.5V9a1.5 1.5 0 0 1-1-1.5V3.25A1.5 1.5 0 0 1 3 1.75Z"/><path d="M13.5 5.25q1 .35 1 1.5v4q0 1.2-1.25 1.5v2.1L10 12.25H7.5q-.9 0-1.25-.8"/>',
     monitor:  '<rect x="1.8" y="2.5" width="12.4" height="8.5" rx="1.2"/><path d="M5.5 14h5M8 11v3"/>',

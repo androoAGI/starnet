@@ -150,7 +150,6 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
       & .crew-name { flex-basis: 100%; font-size: 20px; }
       & .crew-room { position: absolute; top: 15px; right: 13px; padding: 0; }
       & [data-cf=options] { top: 10px; right: 9px; }
-      & .rs-ovr-tag { overflow-wrap: anywhere; }
       & .cf-count {
         top: auto; bottom: 13px; right: 13px; transform: none;
         font-size: 15px; color: var(--deck-muted); text-align: right;

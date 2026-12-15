@@ -4,7 +4,7 @@
      • Single-room stations need no navigation controls.
      • On larger stations, clicking a room on the floor or its nameplate narrows the
        CREW roster + SESSIONS list to ONLY that room's agents and work, while keeping the Station
-       Overseer 1-click pinned at the top with a quiet OVERSEER tag when she lives in another room.
+       Overseer pinned at the top when their desk is in another room.
      • Legacy sessions (`roomId == null`) or sessions whose room was deleted stay visible under ALL
        and under their agent's current room — nothing is ever lost.
    Also houses the canvas room-focus overlay, camera framing math, and walk-up BAY approach helper
@@ -585,34 +585,13 @@
     if (!ul) return;
     const cur = activeRoom ? rs.find(r => r.id === activeRoom) : null;
     const inRoom = cur ? new Set(cur.crewIds) : null;
-    const rows = ul.querySelectorAll('.crew-row[data-agent-id]');
-    rows.forEach(row => {
+    ul.querySelectorAll('.crew-row[data-agent-id]').forEach(row => {
       const aid = row.dataset.agentId;
-      if (!inRoom) {
-        row.hidden = false;
-        row.removeAttribute('data-rs-overseer');
-        const tag = row.querySelector('.rs-ovr-tag');
-        if (tag) tag.remove();
-        return;
-      }
-      const isMember = inRoom.has(aid);
-      const isStationOverseer = aid === 'agent' && !isMember;
-      row.hidden = !(isMember || isStationOverseer);
-      if (isStationOverseer) {
-        row.setAttribute('data-rs-overseer', '1');
-        if (!row.querySelector('.rs-ovr-tag')) {
-          const badge = document.createElement('span');
-          badge.className = 'rs-ovr-tag';
-          badge.textContent = 'OVERSEER';
-          // Seat inside .crew-main (below .crew-name) so .crew-name's single-line max-height never clips it
-          const main = row.querySelector('.crew-main') || row;
-          main.appendChild(badge);
-        }
-      } else {
-        row.removeAttribute('data-rs-overseer');
-        const tag = row.querySelector('.rs-ovr-tag');
-        if (tag) tag.remove();
-      }
+      const away = inRoom && !inRoom.has(aid);
+      row.hidden = !!away && aid !== 'agent';
+      // Pinning varies with room focus. The role on the card does not.
+      if (away && aid === 'agent') row.setAttribute('data-rs-overseer', '1');
+      else row.removeAttribute('data-rs-overseer');
     });
   }
 

@@ -134,6 +134,21 @@ const rail=vm.runInNewContext(railFns+'\n({fold,holdRow,reserveEnd})',{
   for(const pointerType of ['mouse','touch']) events.pointerdown({target:button,button:0,pointerType});
   ok(!order.justDragged(),'menu presses leave the row at rest');
 }
+// The Overseer's role is stable when the room filter changes or the rail repaints.
+{
+  const role=require('../frontend/app/railicons.js');
+  const mark=vm.runInNewContext(functionSourceIn(railSource,'markOverseer')+'\nmarkOverseer',{
+    document:{createElement:()=>({dataset:{},setAttribute(k,v){this[k]=v;}})},RailIcons:role
+  });
+  const crowns=[];
+  const row={dataset:{agentId:'nova'},setAttribute(k,v){this[k]=v;},
+    querySelector:s=>s==='.crew-nm'?{after:node=>crowns.push(node)}:crowns[0]};
+  mark(row);
+  ok(!crowns.length,'a specialist never gets the Overseer crown');
+  row.dataset.agentId='agent';mark(row);mark(row);
+  ok(crowns.length===1 && crowns[0].innerHTML.includes('<path') && crowns[0]['aria-hidden']==='true','one decorative crown beside the name');
+  ok(/Overseer/.test(crowns[0].dataset.tip) && /every room/.test(row['aria-description']),'the role is explained on hover and to screen readers');
+}
 // Session Overview stays distinguishable from the compact room filter.
 const icons=require('../frontend/app/railicons.js');
 ok(icons.svg('sessions') && icons.svg('sessions')!==icons.svg('grid'),'session previews and rooms use different symbols');
