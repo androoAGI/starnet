@@ -6627,6 +6627,9 @@ const Build = (() => {
     feedback(res, ev, 'laid a row of ' + made.length + (skipped ? ' · ' + skipped + ' taken spot' + (skipped === 1 ? '' : 's') + ' skipped' : '') + ' · one Undo takes the row back');
   }
   // a row in hand: every spot's art where it will land (a taken one red and faint), and how many the release will lay
+  const placementNote = ps => typeof PlacementAdvice !== 'undefined' &&
+    PlacementAdvice.check(cacheGeo, ps, station, { art: PropSprites, anchor: PropAnchor, seats: DeskSeats, machine: isWorkflowType,
+      revision: typeof PropRemaster !== 'undefined' && PropRemaster.revision?.() });
   function drawRowGhost(t, now, g) {
     const ok = g.row.filter(r => r.v && r.v.ok), pr = propFacing(propType), pm = propFlipOn(propType);
     ctx.save(); PropSprites.setCtx(ctx); PropSprites.setNow(now);
@@ -6646,7 +6649,9 @@ const Build = (() => {
     for (const r of g.rects) bb = { x1: Math.min(bb.x1, r.x1), y1: Math.min(bb.y1, r.y1), x2: Math.max(bb.x2, r.x2), y2: Math.max(bb.y2, r.y2) };
     const lines = ['ROW OF ' + g.row.length + ' · ' + propLabel(propType)];
     lines.push(!ok.length ? 'EVERY SPOT IS TAKEN' : ok.length < g.row.length ? 'RELEASE TO LAY ' + ok.length + ' · ' + (g.row.length - ok.length) + ' TAKEN' : 'RELEASE TO LAY ALL ' + ok.length);
-    ghostBadge(t, lines, ok.length > 0, bb);
+    const note = placementNote(ok.map(p => ({ ...p, t: propType, r: pr, m: pm })));
+    if (note) lines.push(note);
+    ghostBadge(t, lines, ok.length > 0, bb, note, true);
   }
   function commitBeltRun(d, ev) {
     // CLICK-ON-MACHINE WINS: connectable machines were consumed by the connect flow in onDown; a
@@ -6805,7 +6810,8 @@ const Build = (() => {
     const v = dupe.type === 'prop'
       ? station.canPlaceProp(dupe.t, tx, ty, dupe.w, dupe.h)
       : (dupe.roomKind === 'corridor' ? station.canPlaceHallway(rects) : station.canPlaceRoom(rects, dupe.roomKind));
-    return { rects, v, kind: 'dupe' };
+    const preview = dupe.type === 'prop' ? { t: dupe.t, x: tx, y: ty, w: dupe.w, h: dupe.h, block: dupe.block, ...dupe.cfg } : null;
+    return { rects, v, kind: 'dupe', preview, links: preview && isWorkflowType(preview.t) ? ghostLinks({props:[preview]}) : [] };
   }
 
   /* ---------- THE HAND: the drag gestures (2026-10-10) ----------
@@ -9134,30 +9140,20 @@ const Build = (() => {
     }
   }
 
-  /* ---------- THE GESTURE BADGE (2026-08-07 build-mode overhaul) ----------
-     What you are about to do, printed ON the thing you are about to do it to. The dimensions used
-     to live in the DOM action tip trailing the cursor into a screen corner — you dragged a room in
-     the middle of the floor and read its size at the bottom-right of the glass. Now it is a small
-     phosphor plate pinned to the ghost's own top edge, green when the model says the placement is
-     legal and red with the REASON on a second line when it isn't.
-     It registers as `activeFlow` (top priority) so the one-voice arbiter mutes every lower label
-     near it — the ghost speaks alone while a gesture is live. */
-  function ghostBadge(t, lines, ok, rect, warn) {
-    const fs = Math.max(9, 11 / zoom), lh = fs * 1.08, pad = fs * 0.34;
+  // The size badge speaks alone via activeFlow, above the ghost where the user is looking.
+  function ghostBadge(t, lines, ok, rect, warn, prop) {
+    const fs = Math.min(prop ? 18 / zoom : Infinity, Math.max(9, 11 / zoom)), lh = fs * 1.08, pad = fs * 0.34;
     ctx.font = fs + "px 'VT323','Courier New',monospace";
     let wMax = 0;
     for (const s of lines) wMax = Math.max(wMax, ctx.measureText(s).width);
     const bw = wMax + pad * 2, bh = lh * lines.length + pad * 1.6;
-    /* CLAMP TO THE VISIBLE GLASS — the canvas runs UNDER the build dock and the top bar, so
-       clamping to the canvas edge is not clamping to anything the user can read. A ghost near the
-       left of the floor put its badge behind the dock and you lost the first words of the readout
-       ("…SEARCH LINE — CLICK TO STAMP"). viewInsets is the same measurement fitCamera frames by. */
-    const ins = viewInsetsFrame();
-    const topWorld = (ins.t - panY) / zoom;
-    // above the ghost by default; flip below when that would land off the top of the glass
-    const above = rect.y1 * t - bh - fs * 0.35;
-    const by = above > topWorld + fs ? above : (rect.y2 + 1) * t + fs * 0.35;
-    const leftWorld = (ins.l - panX) / zoom, rightWorld = (cv.width - panX) / zoom, m = 4 / zoom;
+    // The sprite rises above its footprint. Keep the badge under it when
+    // possible, leaving the art and the piece behind it visible for inspection.
+    const ins = viewInsetsFrame(), top = (ins.t - panY) / zoom, bottom = (cv.height - ins.b - panY) / zoom;
+    const below = (rect.y2 + 1) * t + fs * .65, above = (rect.y1 - (prop ? 2 : 0)) * t - bh - fs * .35;
+    const useBelow = prop ? below + bh < bottom - fs : above <= top + fs;
+    const by = clamp(useBelow ? below : above, top + fs * .25, Math.max(top, bottom - bh - fs * .25));
+    const leftWorld = (ins.l - panX) / zoom, rightWorld = (cv.width - ins.r - panX) / zoom, m = 4 / zoom;
     let bx = (rect.x1 + rect.x2 + 1) / 2 * t - bw / 2;
     bx = clamp(bx, leftWorld + m, Math.max(leftWorld + m, rightWorld - bw - m));
     const cx = bx + bw / 2;
@@ -9396,7 +9392,8 @@ const Build = (() => {
   // a group being dragged: every member's art at its new spot, outlined green (it fits) or red (something outside the group is in the way)
   function drawGroupGhost(t, now, g) {
     const ok = !!(g.v && g.v.ok), checking = !!(ok && g.v.checking);
-    const line = checking ? 'rgba(255,200,90,0.95)' : ok ? 'rgba(120,255,170,0.95)' : 'rgba(255,120,110,0.95)', fill = checking ? 'rgba(255,190,60,0.12)' : ok ? 'rgba(80,255,140,0.12)' : 'rgba(255,90,80,0.16)';
+    const note = ok && !checking && placementNote(g.group);
+    const line = checking || note ? 'rgba(255,200,90,0.95)' : ok ? 'rgba(120,255,170,0.95)' : 'rgba(255,120,110,0.95)', fill = checking || note ? 'rgba(255,190,60,0.12)' : ok ? 'rgba(80,255,140,0.12)' : 'rgba(255,90,80,0.16)';
     const ps = g.group.slice().sort((a, b) => (a.y + (a.h || 1)) - (b.y + (b.h || 1)));
     ctx.save(); ctx.globalAlpha = 0.65; PropSprites.setCtx(ctx); PropSprites.setNow(now);
     try { for (const p of ps) { const mount = station.mountOf ? station.mountOf(p) : null; PropSprites.draw(mount ? { ...p, mount } : p, false); } } finally { ctx.restore(); }
@@ -9406,7 +9403,8 @@ const Build = (() => {
     const lines = ['MOVE ' + (g.dx >= 0 ? '+' : '') + g.dx + ', ' + (g.dy >= 0 ? '+' : '') + g.dy + ' · ' + ps.length + ' THINGS'];
     if (!ok) lines.push(String((g.v && g.v.msg) || 'blocked').toUpperCase());
     else if (checking) lines.push(CHECKING_ROUTE);
-    ghostBadge(t, lines, ok, bb, checking);
+    else if (note) lines.push(note);
+    ghostBadge(t, lines, ok, bb, checking || note, true);
   }
   function drawGhost(t, now) {
     if (tool === 'paint' && typeof HullPalette !== 'undefined' && HullPalette.active(paintTarget))
@@ -9463,14 +9461,11 @@ const Build = (() => {
     // said on the ghost BEFORE the click, never discovered afterwards (2026-09-23 playtest)
     const links = ok && g.links && g.links.length ? g.links : null;
     const warn = !!(ok && (links || g.leftBehind || (g.v && g.v.checking)));
-    // a HOVER PREVIEW is quieter than a live gesture — it is showing you an option, not a commitment,
-    // and at full strength it read as "you are already dragging" every time the pointer crossed the floor
-    // ...and an INVALID preview is quieter still: with ROOM armed, every pass of the pointer over
-    // your own station would otherwise wash the whole floor red before you had asked for anything.
-    // The outline and the badge carry the refusal; the fill does not need to shout it.
+    const note = ok && preview && !g.insert && !warn && placementNote([preview]);
+    // A hovering stamp is quieter than a drag. The outline and badge carry warnings.
     const k = g.stamp ? (ok ? 0.6 : 0.3) : 1;
-    const fill = warn ? 'rgba(255,190,60,' + (0.16 * k).toFixed(3) + ')' : ok ? 'rgba(80,255,140,' + (0.16 * k).toFixed(3) + ')' : 'rgba(255,90,80,' + (0.18 * k).toFixed(3) + ')';
-    const line = warn ? 'rgba(255,200,90,' + (0.95 * k).toFixed(2) + ')' : ok ? 'rgba(120,255,170,' + (0.95 * k).toFixed(2) + ')' : 'rgba(255,120,110,' + (0.95 * k).toFixed(2) + ')';
+    const fill = warn || note ? 'rgba(255,190,60,' + (0.16 * k).toFixed(3) + ')' : ok ? 'rgba(80,255,140,' + (0.16 * k).toFixed(3) + ')' : 'rgba(255,90,80,' + (0.18 * k).toFixed(3) + ')';
+    const line = warn || note ? 'rgba(255,200,90,' + (0.95 * k).toFixed(2) + ')' : ok ? 'rgba(120,255,170,' + (0.95 * k).toFixed(2) + ')' : 'rgba(255,120,110,' + (0.95 * k).toFixed(2) + ')';
     if (footprint && footprint.ok) drawFootprint(t, footprint, fill, line);
     else {
       ctx.lineWidth = 1.5 / zoom;
@@ -9533,7 +9528,8 @@ const Build = (() => {
       const n = footprint.openings.length;
       lines.push(n ? n + (n === 1 ? ' OPEN CONNECTION' : ' OPEN CONNECTIONS') : footprint.sealed ? 'SEALED EDGE' : 'SEPARATE SECTION');
     }
-    ghostBadge(t, lines, ok, r0, warn);
+    if (note) lines.push(note);
+    ghostBadge(t, lines, ok, r0, warn || note, preview);
     // NOTE: deliberately does NOT hideTip() — flashTip's transient confirmations ("room placed")
     // fire while a ghost is still on screen, and hiding here every frame would eat them instantly.
   }
