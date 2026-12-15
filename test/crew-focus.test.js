@@ -170,6 +170,7 @@ roomList.push({id:'two',name:'Research'});
 activeRoom=null;
 paintRooms();
 eq([trigger.hidden,caption.textContent,trigger['aria-expanded']],[false,'All rooms','false'],'room picker without a text arrow');
+ok((choices.innerHTML.match(/data-cf="rename-room"/g)||[]).length===2 && !choices.innerHTML.includes('Rename All rooms'),'only real rooms have a rename control');
 activeRoom='two';choices.hidden=false;
 paintRooms();
 eq([caption.textContent,trigger.classList['cf-scoped'],trigger['aria-expanded']],['Research',true,'true'],'current room and scope are explicit');

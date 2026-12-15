@@ -226,6 +226,20 @@ function machineCheck() {
   Object.assign(ink,{rotate(){},beginPath(){},moveTo(){},lineTo(){},stroke(){},strokeRect(){},
     translate(a,b){x=a;y=b;},measureText:t=>({width:t.length*7}),
     fillText(t,_,dy,width){tags.push({x,y,w:width+8,t});}});
+  // Open floor on a new HAB shares its neighbour's name. The belt and
+  // its clickable path survive, but there is no transfer to another room.
+  ctx.RoomScope=app('roomscope');
+  const joined=fresh(), op=R.desk(joined,'orion');
+  const extension=joined.addRoom({kind:'hab',rect:{x1:-10,y1:12,x2:-1,y2:26}});
+  assert.ok(extension.ok && joined.moveProp(op.id,-6-op.x,18-op.y).ok);
+  change(joined,plan,'saved');
+  const crossing=R.routes(joined,P)[0].ports.find(t=>t.kind==='TO');
+  assert.ok(crossing && ctx.RoomScope.displayId(crossing.room,joined)===room);
+  f.draw(ink,joined,{origin},12,1,0,true);
+  f.overlay(ink);
+  assert.deepEqual(tags.map(p=>p.t),['INBOX','OUTBOX']);
+  const seam=point(crossing);
+  assert.ok(f.coversRoute(seam.x-1,seam.y-1,2,2));
   for (const [dpr,scale] of [[1,1],[1,1.5],[2,1],[2,1.5],[2,4]]) {
     ctx.window={devicePixelRatio:dpr};
     tags.length=0;

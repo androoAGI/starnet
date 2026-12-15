@@ -277,6 +277,7 @@ const CrewRail = (() => {
     // in COMMS so the next keystroke goes into the new conversation.
     if(b.id==='ws-new') requestAnimationFrame(()=>$('chat-input')?.focus());
     if(action==='rooms') rooms.hidden=!rooms.hidden;
+    if(action==='rename-room') { RoomScope.editRoom(b.dataset.room); return; }
     if(action==='room') {
       rooms.hidden=true;
       RoomScope.setRoom(b.dataset.room||null,{pan:true});
@@ -351,8 +352,12 @@ const CrewRail = (() => {
     const sig=JSON.stringify([id,list.map(r=>[r.id,r.name])]);
     if(sig===roomKey) return;
     roomKey=sig;
-    rooms.innerHTML=[{id:'',name:'All rooms'},...list].map(r=>
-      '<button type="button" data-cf="room" data-room="'+esc(r.id)+'" aria-pressed="'+(r.id===(id||''))+'">'+esc(r.name)+'</button>').join('');
+    const pencil=typeof RailIcons!=='undefined'?RailIcons.svg('pencil'):'Edit';
+    rooms.innerHTML=[{id:'',name:'All rooms'},...list].map(r=>{
+      const key='<button type="button" data-cf="room" data-room="'+esc(r.id)+'" aria-pressed="'+(r.id===(id||''))+'">'+esc(r.name)+'</button>';
+      return !r.id ? key : '<div class="cf-choice">'+key+'<button type="button" data-cf="rename-room" data-room="'+esc(r.id)+
+        '" aria-label="Rename '+esc(r.name)+'" data-tip="Rename room">'+pencil+'</button></div>';
+    }).join('');
   }
   function activatePreview(b,actions=false) {
     const w=Workstreams.get(b.dataset.session);

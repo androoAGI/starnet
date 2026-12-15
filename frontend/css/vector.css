@@ -1873,7 +1873,7 @@ html body.vx:not(.hud-mode) #screen-game #stage-wrap .cam-hud::after {
   filter: drop-shadow(0 1px 0 rgba(0, 0, 0, .9)) drop-shadow(0 0 1px rgba(0, 0, 0, .9));
   opacity: calc(.8 - var(--vx-dim, 0) * .55);
 }
-/* ---- CINEMA: a silver pill key, like the dock's ---- */
+html body.vx:not(.hud-mode) > #rs-rename { background: var(--vx-capsule); box-shadow: var(--vx-capsule-shadow); }
 html body.vx:not(.hud-mode) #screen-game #stage-wrap .room-back,
 html body.vx:not(.hud-mode) #screen-game #stage-wrap .cam-cine {
   border: 0; border-radius: 999px; padding: 4px 14px; height: auto; color: var(--vx-ink2); letter-spacing: 2px;

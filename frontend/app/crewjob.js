@@ -146,7 +146,7 @@ const CrewJob = (() => {
     let timer = 0, digest = '', settled = false;
     const show = () => {
       const r = RoomScope.activeRoomId();
-      area.hidden = source()?.key?.[0] !== origin || (!!r && r !== l.roomId);
+      area.hidden = source()?.key?.[0] !== origin || (!!r && r !== (RoomScope.displayId?.(l.roomId) || l.roomId));
     };
     const start = () => {
       area.innerHTML = '<div class="cj-sheet">' + teamFace(l) + '<div class="cj-goal"></div>' +

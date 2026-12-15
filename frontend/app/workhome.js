@@ -24,9 +24,10 @@ const WorkHome = (() => {
   }
   function inRoom(row, room, lines, streamRoom) {
     if (!room) return true;
-    if (row.jobId) return !!row.line && lines.some(l => l.key === row.line && (l.roomId === room.id || l.route?.rooms?.includes(room.id)));
+    const belongs=id=>id===room.id || !!room.memberIds?.includes(id);
+    if (row.jobId) return !!row.line && lines.some(l => l.key === row.line && (belongs(l.displayRoom || l.roomId) || l.route?.rooms?.some(belongs)));
     const home = streamRoom(row);
-    return home ? home === room.id : room.crewIds.includes(row.agentId);
+    return home ? belongs(home) : room.crewIds.includes(row.agentId);
   }
   // Only a unique, ready, exact match can skip building a new conveyor.
   function reusable(lines, aid, request, target) {

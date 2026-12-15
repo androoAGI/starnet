@@ -93,7 +93,8 @@ const WorkflowsWindow = (() => {
         return p && st.roomAt && st.roomAt(p.x, p.y);
       }));
       const roomId = homes.size === 1 ? homes.values().next().value : null;
-      lines.push({ key: c.key, roomId, name: named ? named.label.trim() : ((st.lineName && st.lineName(c.key)) || (st.lineLetter ? 'LINE ' + st.lineLetter(intake.id) : 'LINE ' + c.key)), intakeId: c.intakes[0], intakes: c.intakes.slice(), flow, ready, steps,
+      const scopeIds = new Set([...homes].map(id => typeof RoomScope !== 'undefined' && RoomScope.displayId ? RoomScope.displayId(id,st) : id));
+      lines.push({ key: c.key, roomId, displayRoom: scopeIds.size===1 ? [...scopeIds][0] : null, name: named ? named.label.trim() : ((st.lineName && st.lineName(c.key)) || (st.lineLetter ? 'LINE ' + st.lineLetter(intake.id) : 'LINE ' + c.key)), intakeId: c.intakes[0], intakes: c.intakes.slice(), flow, ready, steps,
         single: c.intakes.length === 1 && c.bays.length === 1 && c.outboxes.length === 1 && !(flow.gates || []).length,
         loops: (flow.gates || []).some(g => g.kind === 'loop'), outbox: flow.outbox && flow.outbox.propId, outboxes: (c.outboxes || []).slice(), sends: Object.values(plan.sendTo || {}).filter(s => s.fromLine === c.key) });
     });

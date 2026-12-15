@@ -48,7 +48,7 @@ const CrewBench = (() => {
     if (!w) return;
     StationUI.closeTerm(key);
     if (!RoomScope.belongsToRoom(w) || !RoomScope.showsAgent(aid)) {
-      const home=RoomScope.rooms().find(r=>r.id===w.roomId);
+      const home=RoomScope.rooms().find(r=>r.memberIds?.includes(w.roomId) || r.id===w.roomId);
       RoomScope.setRoom(home?.id || null,{pan:true});
       if (!RoomScope.showsAgent(aid) || !RoomScope.belongsToRoom(w)) RoomScope.setRoom(null,{pan:false});
     }

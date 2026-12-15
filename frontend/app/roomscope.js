@@ -55,24 +55,113 @@
     return null;
   }
 
-  // Pure helper: list non-corridor rooms in station order with crew membership counts
-  function listRooms(station, agentIds) {
-    if (!station || typeof station.rooms !== 'function') return [];
-    const raw = station.rooms() || [];
-    const spawnId = typeof station.spawnRoomId === 'function' ? station.spawnRoomId() : null;
-    const ids = Array.isArray(agentIds) ? agentIds : [];
-    const byRoom = new Map();
-    for (const r of raw) if (r && r.id) byRoom.set(r.id, []);
-    for (const aid of ids) {
-      const rid = roomOfAgent(aid, station) || spawnId;
-      if (rid && byRoom.has(rid)) byRoom.get(rid).push(aid);
+  // A module stays a separate building part. The room a person sees is the
+  // connected component of open floor, using exactly the renderer's wall test.
+  const layouts = new WeakMap();
+  function layout(st, projection) {
+    if (!st?.rooms) return null;
+    const seq = st.getSeq?.(), cached = layouts.get(st);
+    if (seq != null && cached?.seq === seq) return cached;
+    const modules = st.rooms().filter(r => r?.id && r.kind !== 'corridor');
+    const geo = modules.length > 1 && (projection?.doorDefs ? projection : st.projectGeometry?.());
+    const byId = new Map(modules.map(r => [r.id, {id:r.id, memberIds:[r.id]}]));
+    if (geo?.doorDefs?.length) {
+      const baker = typeof StationBake !== 'undefined' ? StationBake :
+        typeof module !== 'undefined' && module.exports ? require('./stationbake.js') : null;
+      const open = new Set(baker?.seamOpenJoins?.(geo));
+      const at = (x,y) => byId.get(geo.zoneGrid[geo.idx(x,y)]);
+      for (const [x,y,u,v] of geo.doorDefs) {
+        const a = at(x,y), b = at(u,v);
+        if (!a || !b || a === b || !open.has(x+','+y+','+(u>x?'e':'s'))) continue;
+        const [keep, drop] = a.memberIds.length >= b.memberIds.length ? [a,b] : [b,a];
+        for (const id of drop.memberIds) { byId.set(id,keep); keep.memberIds.push(id); }
+      }
     }
-    return raw.filter(r => r && r.id && r.kind !== 'corridor').map(r => ({
-      id: String(r.id),
-      name: String(r.name || r.id).trim() || String(r.id),
-      isMain: r.id === spawnId,
-      crewIds: byRoom.get(r.id) || []
-    }));
+    const groups = [], spawn = st.spawnRoomId?.();
+    // Prefer an existing human name over HAB-34, independent of drawing order.
+    // Never write the display name into every section: detaching restores its own name.
+    for (const r of modules) {
+      const g = byId.get(r.id);
+      if (!g.primary) { g.primary=r; groups.push(g); }
+      const kind = st.ROOM_KINDS?.[r.kind]?.label;
+      const named = r.name && !(kind && r.name.startsWith(kind+'-') && /^\d+$/.test(r.name.slice(kind.length+1)));
+      if (named && !g.named) g.named=r;
+      if (r.id===spawn) g.primary=r;
+    }
+    for (const g of groups) {
+      g.id=g.primary.id;
+      g.title=g.named || g.primary;
+      g.name=String(g.title.name || g.id).trim() || String(g.id);
+    }
+    const result={seq, byId, groups};
+    if (seq!=null) layouts.set(st,result);
+    return result;
+  }
+  function displayId(id, st=currentStation()) {
+    return id && (layout(st)?.byId.get(id)?.id || id);
+  }
+  function nameRecord(st,id) {
+    return layout(st)?.byId.get(id)?.title || st.roomById(id);
+  }
+  function rename(st, id, value) {
+    const target=nameRecord(st,id), name=String(value || '').trim();
+    if (!target) return {ok:false,msg:'That room no longer exists.'};
+    if (!name || name.length>24 || /[\x00-\x1F\x7F]/.test(name)) return {ok:false,msg:'Use a room name of 1 to 24 characters.'};
+    if (target.name===name) return {ok:true};
+    if (st.rooms().some(r=>r.id!==target.id && r.kind!=='corridor' && String(r.name).trim().toUpperCase()===name.toUpperCase()))
+      return {ok:false,msg:'Another room already has that name.'};
+    return st.renameRoom(target.id,name);
+  }
+
+  // Crew and session membership are display concerns. Physical desk, tool
+  // access, placement and persisted room IDs still belong to the original module.
+  function listRooms(station, agentIds) {
+    const plan=layout(station);
+    if (!plan) return [];
+    const spawn=station.spawnRoomId?.();
+    const crews=new Map(plan.groups.map(g=>[g,[]]));
+    for (const aid of agentIds || []) {
+      const group=plan.byId.get(roomOfAgent(aid,station) || spawn);
+      crews.get(group)?.push(aid);
+    }
+    return plan.groups.map(g=>({id:g.id, name:g.name, isMain:g.id===spawn,
+      memberIds:g.memberIds.slice(), crewIds:crews.get(g)}));
+  }
+
+  function editRoom(id) {
+    const st=currentStation(), owner=st && nameRecord(st,id);
+    if (!owner || typeof document==='undefined' || document.getElementById('rs-rename')) return;
+    const before=owner.name, ownerId=owner.id;
+    const dialog=document.createElement('dialog');
+    dialog.id='rs-rename';
+    dialog.setAttribute('aria-labelledby','rs-rename-title');
+    dialog.innerHTML='<form><label id="rs-rename-title" for="rs-room-name">Rename room</label>'+
+      '<input id="rs-room-name" type="text" maxlength="24" autocomplete="off" spellcheck="false" required>'+
+      '<div role="alert" hidden></div><footer><button type="button">Cancel</button><button type="submit">Save name</button></footer></form>';
+    const input=dialog.querySelector('input'), error=dialog.querySelector('[role=alert]');
+    input.value=before;
+    dialog.querySelector('[type=button]').onclick=()=>dialog.close();
+    dialog.onclose=()=>dialog.remove();
+    dialog.onkeydown=e=>e.stopPropagation();
+    dialog.querySelector('form').onsubmit=e=>{
+      e.preventDefault();
+      const current=st===currentStation() && nameRecord(st,id);
+      const result=current?.id===ownerId && current.name===before ? rename(st,id,input.value) :
+        {ok:false,msg:'The room changed. Reopen it to edit its name.'};
+      if (!result?.ok) {
+        error.hidden=false; error.textContent=result?.msg || 'Could not rename this room.';
+        input.focus(); input.select(); return;
+      }
+      dialog.close();
+    };
+    document.body.appendChild(dialog);
+    dialog.showModal(); input.focus(); input.select();
+  }
+  function editSignAt(point) {
+    const id=signAt(point);
+    if (!id || (id!==activeRoom && layout(currentStation())?.groups.length!==1)) return false;
+    editRoom(id);
+    return true;
   }
 
   // Pure helper: does workstream `w` belong in the active `roomId` filter?
@@ -81,7 +170,7 @@
     if (!roomId || !w) return true;
     ctx = ctx || {};
     const valid = ctx.validRooms;
-    if (w.roomId && (!valid || valid.has(w.roomId))) return w.roomId === roomId;
+    if (w.roomId && (!valid || valid.has(w.roomId))) return ctx.members ? ctx.members.includes(w.roomId) : w.roomId === roomId;
     const roomCrew = ctx.roomCrewIds;
     if (!roomCrew) return true;
     const aid = w.agentId || 'agent';
@@ -119,9 +208,9 @@
   // Returns roomId (focus that room), null (reset to ALL), or undefined (no-op).
   function pickFloorRoom(station, rid, focusRoomId) {
     if (!station || typeof station.rooms !== 'function') return undefined;
-    if (station.rooms().filter(r => r && r.kind !== 'corridor').length < 2) return undefined;
+    if (layout(station).groups.length < 2) return undefined;
     const rm = rid && typeof station.roomById === 'function' ? station.roomById(rid) : null;
-    if (rid && rm && rm.kind !== 'corridor') return rid;
+    if (rid && rm && rm.kind !== 'corridor') return displayId(rid,station);
     if (!rid && focusRoomId) return null;
     return undefined;
   }
@@ -129,7 +218,7 @@
   // Pure helper (extracted from world.js): compute smooth camera lerp target for a focused room.
   function roomCamTarget(geo, cv, T, clampz, MINZ, MAXZ, focusRoomId) {
     if (!focusRoomId || !geo || !cv || !geo.zones) return null;
-    const z = geo.zones[focusRoomId];
+    const z = roomBounds(geo,focusRoomId);
     if (!z) return null;
     const cx = ((z.x1 + z.x2 + 1) * 0.5) * T, cy = ((z.y1 + z.y2 + 1) * 0.5) * T;
     const rw = Math.max(4, (z.x2 - z.x1 + 1)) * T, rh = Math.max(4, (z.y2 - z.y1 + 1)) * T;
@@ -147,8 +236,11 @@
   function drawDeskSigns(ctx, geo, T, zoom, room, bodyOf, hover) {
     deskSigns.length = 0;
     if (!geo?.props || !geo.zones) return;
+    const plan=layout(currentStation());
     const zone = room && geo.zones[room];
-    const overview = !zone && Object.keys(geo.zones).length > 1;
+    const overview = !zone && (plan?.groups.length ?? Object.keys(geo.zones).length) > 1;
+    const inRoom = p => plan && geo.zoneGrid && geo.idx ? plan.byId.get(geo.zoneGrid[geo.idx(p.x,p.y)])===plan.byId.get(room) :
+      p.x>=zone.x1 && p.x<=zone.x2 && p.y>=zone.y1 && p.y<=zone.y2;
     if (overview && !hover) return;
     const px = 1 / Math.max(.6, zoom), h = 19 * px;
     const overlaps = (x, y, w, b) => x < b.x + b.w && x + w > b.x && y < b.y + b.h && y + h > b.y;
@@ -158,14 +250,14 @@
     for (const desk of geo.props) {
       const hot = desk.id === hover;
       if (!desk.agentId || (desk.t !== 'desk' && desk.t !== 'desk2') || (overview && !hot)) continue;
-      if (zone && (desk.x < zone.x1 || desk.x > zone.x2 || desk.y < zone.y1 || desk.y > zone.y2)
+      if (zone && !inRoom(desk)
           && !(typeof FloorRoutes!=='undefined' && FloorRoutes.visibleDesk?.(desk.id))) continue;
       const body = bodyOf(desk.agentId);
       if (!body?.name || body.working || geo.props.some(p => p.deskId === desk.id)) continue;
       // The name is already over this operator's active bay. Retain desk
       // hover, interaction and distant-room labels without a second sign.
       if (!hot && zone && geo.props.some(p => p.t === 'bay' && p.agentId === desk.agentId &&
-          p.x >= zone.x1 && p.x <= zone.x2 && p.y >= zone.y1 && p.y <= zone.y2)) continue;
+          inRoom(p))) continue;
       const name = Array.from(String(body.name).trim().toUpperCase());
       const label = (name.length > 12 ? name.slice(0, 11).join('') + '…' : name.join('')) + (hot ? ' · OPEN DESK' : ' ›');
       const w = ctx.measureText(label).width + 12 * px;
@@ -320,56 +412,99 @@
     return { px: (bay.x + (bay.w || 1) / 2) * T, py: (bay.y + (bay.h || 1) / 2) * T };
   }
 
-  // Canvas helper (extracted from world.js): draw room nameplates (2+ rooms) + active room scope highlight/dim.
+  // Frame the union, but paint only real floor. A bounding box can also
+  // contain empty space or a different room inside the elbow of an L.
+  function roomBounds(geo, id, plan=layout(currentStation())) {
+    const parts=plan?.byId.get(id)?.memberIds || [id];
+    if (parts.length===1) return geo.zones[id];
+    const zs=parts.map(k=>geo.zones[k]).filter(Boolean);
+    if (!zs.length) return null;
+    return {x1:Math.min(...zs.map(z=>z.x1)),y1:Math.min(...zs.map(z=>z.y1)),
+      x2:Math.max(...zs.map(z=>z.x2)),y2:Math.max(...zs.map(z=>z.y2))};
+  }
+  const shapes=new WeakMap();
+  function shape(geo,g) {
+    let cache=shapes.get(geo);
+    if (!cache) {cache=new Map();shapes.set(geo,cache);}
+    if (cache.has(g)) return cache.get(g);
+    const parts=geo.allRects?.filter(r=>g.memberIds.includes(r.z)) || g.memberIds.map(id=>geo.zones[id]).filter(Boolean);
+    if (!parts.length) return null;
+    const inside=(x,y)=>parts.some(z=>x>=z.x1 && x<=z.x2 && y>=z.y1 && y<=z.y2);
+    const corners=[];
+    let wall;
+    for (const z of parts) {
+      for (const dx of [1,-1]) for (const dy of [1,-1]) {
+        const x=dx===1?z.x1:z.x2, y=dy===1?z.y1:z.y2;
+        if (!inside(x-dx,y) && !inside(x,y-dy)) corners.push({x,y,dx,dy});
+      }
+      // Use a real, continuous north edge. Shared horizontal boundaries
+      // are interior floor, never a place for a second sign.
+      for (let x=z.x1;x<=z.x2;x++) {
+        const y=z.y1;
+        if (inside(x,y-1) || (inside(x-1,y) && !inside(x-1,y-1))) continue;
+        let end=x+1;
+        while (inside(end,y) && !inside(end,y-1)) end++;
+        if (!wall || end-x>wall.span || (end-x===wall.span && y<wall.y)) wall={x,y,span:end-x};
+      }
+    }
+    const result={parts,corners,wall};
+    cache.set(g,result);
+    return result;
+  }
   function drawRoomFocus(ctx, station, geo, T, scale, focusRoomId) {
     signs.length = 0;
-    if (!ctx || !station || !geo || !geo.zones || !station.rooms) return;
-    const rs = station.rooms().filter(r => r && r.id && r.kind !== 'corridor');
-    if (!rs || rs.length < 2) return;
+    if (!ctx || !station || !geo?.zones || !station.rooms) return;
+    const plan=layout(station,geo), focus=plan.byId.get(focusRoomId);
     const ph = (typeof getComputedStyle !== 'undefined' && typeof document !== 'undefined' && document.body)
       ? (getComputedStyle(document.body).getPropertyValue('--ph').trim() || '#e8a63e') : '#e8a63e';
+    const routes=typeof FloorRoutes!=='undefined' && FloorRoutes;
     ctx.save();
-    for (const r of rs) {
-      const z = geo.zones[r.id];
-      if (!z) continue;
-      const x = z.x1 * T, y = z.y1 * T, w = (z.x2 - z.x1 + 1) * T, h = (z.y2 - z.y1 + 1) * T;
-      const isFocus = focusRoomId && r.id === focusRoomId;
-      if (focusRoomId && !isFocus && !(typeof FloorRoutes!=='undefined' && FloorRoutes.visibleRoom?.(r.id))) {
-        ctx.fillStyle = 'rgba(4, 6, 10, 0.36)';
-        ctx.fillRect(x, y, w, h);
+    for (const group of plan.groups) {
+      const region=shape(geo,group);
+      if (!region?.wall) continue;
+      const isFocus=group===focus, editable=isFocus || plan.groups.length===1;
+      if (focus && !isFocus && !group.memberIds.some(id=>routes?.visibleRoom?.(id))) {
+        ctx.fillStyle='rgba(4, 6, 10, 0.36)';
+        for (const z of region.parts) ctx.fillRect(z.x1*T,z.y1*T,(z.x2-z.x1+1)*T,(z.y2-z.y1+1)*T);
       }
       if (isFocus) {
-        ctx.strokeStyle = ph;
-        ctx.lineWidth = Math.max(1.5, 2 / (scale || 1));
-        const len = Math.min(T * .65, w * .15, h * .15);
+        ctx.strokeStyle=ph;
+        ctx.lineWidth=Math.max(1.5,2/(scale||1));
         ctx.beginPath();
-        for (const dx of [1, -1]) for (const dy of [1, -1]) {
-          const ax = x + (dx === 1 ? 1 : w - 1), ay = y + (dy === 1 ? 1 : h - 1);
-          ctx.moveTo(ax + len * dx, ay); ctx.lineTo(ax, ay); ctx.lineTo(ax, ay + len * dy);
+        for (const {x,y,dx,dy} of region.corners) {
+          const ax=(dx>0?x:x+1)*T+dx, ay=(dy>0?y:y+1)*T+dy;
+          ctx.moveTo(ax+T*.65*dx,ay); ctx.lineTo(ax,ay); ctx.lineTo(ax,ay+T*.65*dy);
         }
         ctx.stroke();
       }
-      const label = String(r.name || r.id).toUpperCase();
-      const px = Math.max(10, Math.round(13 / Math.max(0.65, scale || 1)));
-      ctx.font = px + 'px VT323, monospace';
-      const tw = ctx.measureText(label).width + 12, th = px + 6;
-      const middle = x + (w - tw) / 2, ly = y - th - 4;
-      const routes = typeof FloorRoutes !== 'undefined' && FloorRoutes;
-      // A northbound belt passes the centre of the wall. Keep the room
-      // name on a solid section and reserve it before painting port names.
-      const lx = [middle, x + w - tw - 4, x + 4].find(left =>
-        !routes?.coversRoute?.(left, ly, tw, th)) ?? middle;
-      const plate = { id: r.id, x: lx, y: ly, w: tw, h: th };
+      const {wall}=region, x=wall.x*T, y=wall.y*T, w=wall.span*T;
+      const label=group.name.toUpperCase();
+      const px=Math.max(10,Math.round(14/Math.max(.65,scale||1)));
+      ctx.font=px+'px VT323, monospace';
+      const extra=editable?px+4:0, th=px+7;
+      const tw=Math.min(ctx.measureText(label).width+14+extra,Math.max(extra+30,w-6));
+      const middle=x+(w-tw)/2, ly=y-th-4;
+      const lx=[middle,x+w-tw-4,x+4].find(left=>!routes?.coversRoute?.(left,ly,tw,th)) ?? middle;
+      const plate={id:group.id,x:lx,y:ly,w:tw,h:th};
       signs.push(plate);
       routes?.reserveRoom?.(plate);
-      ctx.fillStyle = isFocus ? 'rgba(10, 12, 18, 0.92)' : 'rgba(8, 10, 14, 0.72)';
-      ctx.fillRect(lx, ly, tw, th);
-      ctx.strokeStyle = isFocus ? ph : 'rgba(255, 255, 255, 0.22)';
-      ctx.lineWidth = 1 / Math.max(0.65, scale || 1);
-      ctx.strokeRect(lx, ly, tw, th);
-      ctx.fillStyle = isFocus ? ph : 'rgba(235, 228, 212, 0.78)';
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(label, lx + tw * 0.5, ly + th * 0.52);
+      ctx.fillStyle=editable?'rgba(10, 12, 18, 0.94)':'rgba(8, 10, 14, 0.76)';
+      ctx.fillRect(lx,ly,tw,th);
+      ctx.strokeStyle=editable?ph:'rgba(255, 255, 255, 0.22)';
+      ctx.lineWidth=1/Math.max(.65,scale||1);
+      ctx.strokeRect(lx,ly,tw,th);
+      ctx.fillStyle=editable?ph:'rgba(235, 228, 212, 0.86)';
+      ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillText(label,lx+(tw-extra)*.5,ly+th*.52,tw-extra-10);
+      if (editable) {
+        const u=px/16, a=lx+tw-extra, b=ly+(th-px)/2;
+        ctx.lineWidth=1.6*u;
+        ctx.beginPath();
+        ctx.moveTo(a+2*u,b+14*u);
+        ctx.lineTo(a+3*u,b+10*u);ctx.lineTo(a+11*u,b+2*u);ctx.lineTo(a+14*u,b+5*u);
+        ctx.lineTo(a+6*u,b+13*u);ctx.lineTo(a+2*u,b+14*u);
+        ctx.moveTo(a+9*u,b+4*u);ctx.lineTo(a+12*u,b+7*u);ctx.stroke();
+      }
     }
     ctx.restore();
   }
@@ -400,7 +535,11 @@
     watchedStation = st;
     signs.length = 0;
     if (st && typeof st.onChange === 'function') {
-      unsubStation = st.onChange(() => { signs.length = 0; try { sync(); } catch (_) {} });
+      unsubStation = st.onChange(() => {
+        signs.length = 0;
+        sync();
+        if (typeof CrewRail!=='undefined') CrewRail.sync();
+      });
     }
   }
 
@@ -430,11 +569,11 @@
     // An explicit click on the pinned overseer opens their station-wide chats without losing the room.
     if (strictRoom!==true && hooks.getAgentFilter && hooks.getAgentFilter() === 'agent') return true;
     const rs = rooms();
-    const validRooms = new Set(rs.map(r => r.id));
+    const validRooms = new Set(rs.flatMap(r => r.memberIds));
     const cur = rs.find(r => r.id === activeRoom);
     if (!cur) return true;
     return belongsToRoom(w, activeRoom, {
-      validRooms,
+      validRooms, members: cur.memberIds,
       roomCrewIds: new Set(cur.crewIds),
       groupMembersOf: typeof GroupChat !== 'undefined' ? GroupChat.membersOf : null
     });
@@ -485,6 +624,18 @@
     const picker = document.getElementById('room-picker');
     if (!back || !picker) return;
     back.hidden = !activeRoom;
+    let renameKey=document.getElementById('rs-rename-key');
+    if (!renameKey) {
+      renameKey=document.createElement('button');
+      renameKey.id='rs-rename-key'; renameKey.type='button';
+      picker.after(renameKey);
+    }
+    const lone=rs.length===1 && rs[0];
+    renameKey.hidden=!lone;
+    if (lone && renameKey.textContent!=='Rename '+lone.name) {
+      renameKey.textContent='Rename '+lone.name;
+      renameKey.onclick=()=>editRoom(rooms()[0]?.id);
+    }
     picker.hidden = rs.length < 2;
     const sig = JSON.stringify(rs.map(r => [r.id, r.name]));
     if (sig !== lastSig) {
@@ -500,6 +651,7 @@
   function sync() {
     watchStation();
     const rs = rooms();
+    activeRoom=displayId(activeRoom);
     if (activeRoom && (rs.length < 2 || !rs.some(r => r.id === activeRoom))) activeRoom = null;
     renderNavigation(rs);
     applyCrewFilter(rs);
@@ -510,6 +662,7 @@
     opts = opts || {};
     watchStation();
     const rs = rooms();
+    roomId=displayId(roomId);
     const next = roomId && rs.length > 1 && rs.some(r => r.id === roomId) ? String(roomId) : null;
     if (next !== activeRoom) locator = null;
     lastFocus = activeRoom = next;
@@ -538,7 +691,9 @@
 
   function sessionOptions(filter) {
     if (!activeRoom) return {};
-    return { roomId: activeRoom, agentId: filter || preferredAgentForActiveRoom() || 'agent' };
+    const agentId=filter || preferredAgentForActiveRoom() || 'agent';
+    const home=roomOfAgent(agentId,currentStation());
+    return {roomId:displayId(home)===activeRoom?home:activeRoom,agentId};
   }
 
   function observeCrewDom() {
@@ -589,6 +744,7 @@
 
   return {
     init, sync, rooms, activeRoomId, activeRoomObj, setRoom, showsAgent,
+    displayId, nameRecord, rename, editRoom, editSignAt,
     roomOfAgent: aid => roomOfAgent(aid, currentStation()),
     preferredAgentForActiveRoom,
     belongsToRoom: w=>matchesWorkstream(w), strictlyInRoom: w=>matchesWorkstream(w,true),

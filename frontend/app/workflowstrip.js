@@ -21,6 +21,8 @@ const WorkflowStrip = (() => {
     const reusable=l=>routeMode(l)==='saved';
     const projection=()=>typeof FloorRoutes==='undefined'?null:FloorRoutes;
     const rooms = () => RoomScope.rooms();
+    // Resolve only for display. A saved draft still addresses its original floor section.
+    const display = id => RoomScope.displayId?.(id) || id;
     const room = () => RoomScope.activeRoomObj();
     const scope = () => room()?.id || '';
     const current = () => S.view === 'strip' && ui.alive();
@@ -63,7 +65,7 @@ const WorkflowStrip = (() => {
     }
     function lead(r,exclude=[]) {
       const roster = ui.crew().filter(a => !exclude.includes(a.id));
-      const locals = rooms().find(v=>v.id===r)?.crewIds || [];
+      const locals = rooms().find(v=>v.id===display(r))?.crewIds || [];
       return (roster.find(a=>locals.includes(a.id) && a.id!=='agent') || roster.find(a=>a.id!=='agent') || roster[0])?.id || '';
     }
     function fresh(opts={},from) {
@@ -114,7 +116,7 @@ const WorkflowStrip = (() => {
     function roomChanged() {
       if (!current() || S.when?.saving || oldRoom === scope()) return;
       receipt=null;
-      if (d && (d.room === scope() || projection()?.moving())) { oldRoom=scope(); return; }
+      if (d && (display(d.room) === scope() || projection()?.moving())) { oldRoom=scope(); return; }
       home();
     }
     async function latest() {
@@ -269,13 +271,13 @@ const WorkflowStrip = (() => {
       if(!R) draft.space=M.spaceFor(draft,floor().st,env());
       present(draft);
     }
-    const roomName = id => rooms().find(r=>r.id===id)?.name || 'Choose room';
+    const roomName = id => rooms().find(r=>r.id===display(id))?.name || 'Choose room';
     function directory(f) {
       const roomId=allRooms?'':scope();
       const rows=[];
-      const show=receipt || Array.from(checking.values()).reverse().find(o=>!roomId || o.room===roomId);
+      const show=receipt || Array.from(checking.values()).reverse().find(o=>!roomId || display(o.room)===roomId);
       const add=(key,r,title,tasks,status,timing,action,routeKey=key)=>{
-        if ((roomId && r!==roomId && !f.lines.find(l=>l.key===routeKey)?.route?.rooms.includes(roomId)) ||
+        if ((roomId && display(r)!==roomId && !f.lines.find(l=>l.key===routeKey)?.route?.rooms.some(id=>display(id)===roomId)) ||
             (matchKeys && !matchKeys.has(routeKey))) return;
         const route=tasks.map(t=>t.aid?'<span'+crewInk(t.aid)+'>'+esc(name(t.aid))+'</span>':'Choose agent').join(' → ');
         const recent=show?.key===key;
@@ -297,7 +299,7 @@ const WorkflowStrip = (() => {
         const status=mode==='once' && !j && S.out?.line!==l.key?'Check run':drafts.has(l.key)?'Unsaved changes':j?.status==='running'||S.out?.line===l.key?'Working':
           j?.status==='held'||j?.unapproved||j?.continuation?'Needs review':
           l.route && !l.ready.ready?'Needs computer':l.route && !l.route.fits?'Work only':j?.status==='delivered'?'Result ready':j?.status || 'Saved';
-        add(l.key,l.roomId,title(l),M.tasksOf(l),status,start(l),'data-route');
+        add(l.key,l.displayRoom || l.roomId,title(l),M.tasksOf(l),status,start(l),'data-route');
       }
       rows.sort((a,b)=>Number(b.recent)-Number(a.recent));
       const held=ui.held?.(f)||[];
@@ -316,7 +318,7 @@ const WorkflowStrip = (() => {
       const undo=undoKey && !matchKeys ? '<div class="ws-save-notice" role="status"><span>Archived. Your results are still in Work.</span>'+btn('undo-archive','Undo')+'</div>' : '';
       const recent=!matchKeys && S.jobs?.find(j=>{
         const l=lineOf(f,j.line);
-        return l?.route && !reusable(l) && routeMode(l)!=='archived' && j.status!=='running' && (!roomId || roomId===l.roomId || l.route.rooms.includes(roomId));
+        return l?.route && !reusable(l) && routeMode(l)!=='archived' && j.status!=='running' && (!roomId || roomId===display(l.roomId) || l.route.rooms.some(id=>display(id)===roomId));
       });
       const last=recent && !notice && !undo ? '<button class="ws-last" data-result="'+esc(recent.id)+'"><span>Last run · '+esc(lineOf(f,recent.line).name)+'</span><b>View result ›</b></button>' : '';
       return head+notice+undo+last+'<div class="ws-list">'+held.map(j=>'<button class="ws-held" data-held="'+esc(j.id)+'">Review pending job · '+esc(j.name || 'Removed workflow')+' ›</button>').join('')+
@@ -334,7 +336,7 @@ const WorkflowStrip = (() => {
         (!l && !d.pendingId && d.tasks.length===1?btn('templates','Templates'):'')+
         (d.example?'<div class="ws-reference"><b>Original reply · for reference only</b>\n'+esc(d.example)+'</div>':'')+'</div>';
       const history=(S.jobs||[]).filter(j=>j.line===l.key);
-      const roomsUsed=[...new Set(l.route?.rooms || [l.roomId])];
+      const roomsUsed=[...new Set((l.route?.rooms || [l.roomId]).map(display))];
       return '<div class="ws-options">'+top+
         '<b>'+esc(roomsUsed.map(roomName).join(' → '))+'</b>'+
         (l.route?'<div>'+esc(reusable(l)?l.route.fits?'Shares existing workstations. Move a desk in Build to reroute.':'No clear path for a conveyor. You can still run these steps in Work.':'One-time runs leave the floor unchanged.')+'</div>':'')+
@@ -417,8 +419,8 @@ const WorkflowStrip = (() => {
         const room=desk?floor().st.roomAt(desk.x,desk.y):line()?.route?.rooms[d.i];
         return '<span class="ws-room">'+esc(roomName(room || d.room))+'</span>';
       }
-      const missing=!rooms().some(r=>r.id===d.room);
-      return '<select aria-label="Workflow room" id="ws-room">'+(missing?'<option value="">Choose room</option>':'')+rooms().map(r=>'<option value="'+esc(r.id)+'"'+(r.id===d.room?' selected':'')+'>'+esc(r.name)+'</option>').join('')+'</select>';
+      const selected=display(d.room), missing=!rooms().some(r=>r.id===selected);
+      return '<select aria-label="Workflow room" id="ws-room">'+(missing?'<option value="">Choose room</option>':'')+rooms().map(r=>'<option value="'+esc(r.id===selected?d.room:r.id)+'"'+(r.id===selected?' selected':'')+'>'+esc(r.name)+'</option>').join('')+'</select>';
     }
     function editor(t, live) {
       const editable=!live && !d.locked, result=d.job && !d.dirty;
@@ -535,7 +537,7 @@ const WorkflowStrip = (() => {
       checking.set(key,receipt);
       drafts.delete(d.slot);
       d.dirty=false;
-      allRooms=!!scope() && scope()!==roomId;
+      allRooms=!!scope() && scope()!==display(roomId);
       // Save in place. Keep the selected step and its editor in view while the
       // station confirms the write. A legacy unplaced plan has its own view.
       if (record.row) present(null);
@@ -562,7 +564,7 @@ const WorkflowStrip = (() => {
         const {row,fits}=l.route;
         const message=!fits ? l.ready.ready?'✓ Saved in Work. Run without a conveyor.':'✓ Saved in Work. Assign the missing computer before running.' : d.grow ?
           '✓ Saved. Expanded '+d.grow.name+' by '+d.grow.n+ (d.grow.n===1?' tile.':' tiles.') :
-          new Set(l.route.rooms).size>1?'✓ Saved in Work. Nothing was run.':'✓ Saved in '+roomName(l.roomId)+'. Nothing was run.';
+          new Set(l.route.rooms.map(display)).size>1?'✓ Saved in Work. Nothing was run.':'✓ Saved in '+roomName(l.roomId)+'. Nothing was run.';
         return saved(l.key,{workflow:row,message,grow:d.grow},l.roomId);
       }
       const before=d.pendingId;

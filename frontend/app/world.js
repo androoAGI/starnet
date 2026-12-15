@@ -1747,7 +1747,7 @@ const World = (() => {
       // a NO-FEED intake's nag says CLICK — the click opens the CHANNELS panel (the fix is wiring a feed)
       const inf = intakeFeedAt(wp);
       if (inf && onIntakeFeed) { onIntakeFeed(inf.id); return; }
-      if (onRoomClick && typeof RoomScope !== 'undefined' && RoomScope.pickFloorRoom) { const r = RoomScope.pickFloorRoom(station, RoomScope.signAt?.(wp) || roomOfLocalTile(Math.floor(wp.x / T), Math.floor(wp.y / T)), focusRoomId); if (r !== undefined) onRoomClick(r); }
+      if (onRoomClick && typeof RoomScope !== 'undefined' && RoomScope.pickFloorRoom) { if (RoomScope.editSignAt?.(wp)) return; const r = RoomScope.pickFloorRoom(station, RoomScope.signAt?.(wp) || roomOfLocalTile(Math.floor(wp.x / T), Math.floor(wp.y / T)), focusRoomId); if (r !== undefined) onRoomClick(r); }
     });
     cv.addEventListener('mouseleave', () => { if (kindleArmed) kindleHolding = false; hoverAgent = null; hoverBeltTile = null; hoverOutbox = null; hoverCrate = null; hoverBay = null; hoverPlate = null; hoverDesk = hoverCap = null; if (!drag) cv.style.cursor = 'default'; });
 
@@ -10798,7 +10798,7 @@ const World = (() => {
       const s = lineStats.known ? lineStats.byLine[l.lineId] : null;
       const ip = geo.props.find(q => q.id === (l.intakes && l.intakes[0])); if (!ip) continue;
       const room = lwRoomBox(ip.x, ip.y), reading = LineWatch.plateLines(s), linked = l.name && typeof RoomScope !== 'undefined' && RoomScope.directIntake?.(routingPlan, geo, ip.id);
-      const lines = l.name && (focusRoomId ? roomOfLocalTile(ip.x, ip.y) === focusRoomId : linked) && typeof RoomScope !== 'undefined' && RoomScope.inboxPlate
+      const lines = l.name && typeof RoomScope !== 'undefined' && RoomScope.inboxPlate && (focusRoomId ? RoomScope.displayId(roomOfLocalTile(ip.x, ip.y)) === focusRoomId : linked)
         ? RoomScope.inboxPlate(l.name, s, reading, room, text => ctx.measureText(text).width, linked) : reading;
       if (!lines) continue;
       let tw = lwPlateW.get(lines[0]);

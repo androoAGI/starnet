@@ -147,4 +147,50 @@ RoomScope.sync();
 ok(RoomScope.activeRoomId() === null, 'deleting active room resets scope cleanly to ALL');
 ok(!RoomScope.setRoom(r1, { pan: false }) && RoomScope.showsAgent('luna'), 'a sole remaining room never filters out station work');
 
+// A wall-free addition is one named room. Physical ownership must survive a split.
+{
+  const floor=WorldModel.create();
+  const main=floor.spawnRoomId();
+  floor.renameRoom(main,'Design Deck');
+  const annex=floor.addRoom({kind:'hab',rect:{x1:-10,y1:-2,x2:-1,y2:12}}).id;
+  const other=floor.addRoom({kind:'lab',name:'Research',rect:{x1:24,y1:0,x2:34,y2:10}}).id;
+  const desk=floor.addProp({t:'desk',x:-6,y:4});
+  ok(annex && other && desk.ok && floor.assignDesk(desk.id,'luna').ok,'seed an offset open floor and separate lab');
+  const before=floor.roomById(annex).name;
+  RoomScope._reset();
+  RoomScope.init({station:()=>floor,agentIds:()=>['agent','luna']});
+  const joined=RoomScope.rooms();
+  ok(joined.length===2 && joined[0].memberIds.includes(annex) && joined[0].name==='Design Deck','open addition inherits the existing room name');
+  ok(RoomScope.pickFloorRoom(floor,annex,null)===main && RoomScope.setRoom(annex,{pan:false})===main,'either floor selects one room');
+  ok(RoomScope.showsAgent('luna') && RoomScope.roomOfAgent('luna')===annex,'agent shows without changing their actual desk');
+  ok(RoomScope.sessionOptions('luna').roomId===annex,'new sessions keep the desk section for a later split');
+  const chat={roomId:annex,agentId:'luna'};
+  ok(RoomScope.strictlyInRoom(chat) && RoomScope.strictlyInRoom({roomId:main}) &&
+    !RoomScope.strictlyInRoom({roomId:other,agentId:'luna'}),'saved sessions follow both joined sections but exclude a different room');
+  const home=require('../frontend/app/workhome');
+  ok(home.inRoom({jobId:'j',line:'run'},joined[0],[{key:'run',roomId:annex}]),'a workflow result stays visible across the open join');
+  ok(home.inRoom({agentId:'luna'},joined[0],[],()=>annex) && !home.inRoom({agentId:'luna'},joined[0],[],()=>other),'chat results obey original ownership');
+  const names=[], scene=floor.projectGeometry();
+  RoomScope.drawRoomFocus({...ctx,fillText:t=>names.push(t)},floor,scene,16,1,main);
+  ok(names.join('|')==='DESIGN DECK|RESEARCH','one sign per open floor, one for the lab');
+  const target=RoomScope.roomCamTarget(scene,{width:800,height:550},16,(x,a,b)=>Math.min(b,Math.max(a,x)),.1,3,main);
+  const center=(scene.zones[annex].x1+scene.zones[main].x2+1)*8;
+  ok(Math.abs(target.panX+center*target.scale-400)<.01,'camera frames both sections');
+  ok(!RoomScope.rename(floor,main,'   ').ok && !RoomScope.rename(floor,annex,'RESEARCH').ok,'blank and duplicate names rejected');
+  ok(RoomScope.rename(floor,annex,'  Studio  ').ok && RoomScope.activeRoomObj().name==='Studio','renaming either part updates the group');
+  const restored=WorldModel.create(JSON.parse(JSON.stringify(floor.serialize())));
+  ok(RoomScope._listRooms(restored,[])[0].name==='Studio' && restored.roomById(annex).name===before,'save round-trip preserves both original module IDs');
+  floor.undo();
+  ok(RoomScope.activeRoomObj().name==='Design Deck','undo restores the displayed name');
+  ok(floor.moveRoom(annex,-4,0).ok && RoomScope.rooms().length===3 && !RoomScope.strictlyInRoom(chat),'pulling a section away restores its own scope');
+  floor.undo();
+  ok(RoomScope.rooms().length===2 && RoomScope.strictlyInRoom(chat),'undo reconnects the session');
+  const bottom=floor.addRoom({kind:'hab',rect:{x1:-10,x2:-3,y1:13,y2:21}});
+  ok(bottom.ok && RoomScope.displayId(bottom.id)===main,'open joins compose around a corner');
+  const door=floor.addProp({t:'airlock',x:-4,y:8});
+  ok(door.ok && floor.setDoorState(door.id,'closed').ok && RoomScope.displayId(annex)===annex,'closed airlock separates the room');
+  floor.undo();
+  ok(RoomScope.displayId(annex)===main,'airlock undo invalidates the room cache');
+}
+
 console.log(`tests: OK (${n} assertions)`);
