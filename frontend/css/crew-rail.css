@@ -29,7 +29,7 @@
   min-height:28px; padding:3px 6px; cursor:pointer; min-width:0; white-space:nowrap;
   overflow:hidden; text-overflow:ellipsis; letter-spacing:normal;
 }
-#screen-game #left.cf-on :is(#cf-menu,.cf-access) button:is(:hover,:focus-visible) {border-color:var(--cf-lit);filter:brightness(1.17);}
+#screen-game #left.cf-on :is(#cf-menu,.cf-access) button:is(:hover,:focus-visible) {border-color:var(--cf-lit);}
 #screen-game #left.cf-on #cf-menu .cf-access [data-cf=rooms] span {display:none;}
 #screen-game #left.cf-on #cf-menu .cf-access [data-cf=rooms].cf-scoped {color:var(--ph);}
 #screen-game #left.cf-on #cf-menu .cf-access {flex:none;padding:4px;gap:6px;}

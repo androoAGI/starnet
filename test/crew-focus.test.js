@@ -151,7 +151,9 @@ const rail=vm.runInNewContext(railFns+'\n({fold,holdRow,reserveEnd})',{
 }
 // Session Overview stays distinguishable from the compact room filter.
 const icons=require('../frontend/app/railicons.js');
-ok(icons.svg('sessions') && icons.svg('sessions')!==icons.svg('grid'),'session previews and rooms use different symbols');
+const overviewIcon=icons.svg('sessions');
+ok(overviewIcon.includes('<rect ') && !overviewIcon.includes('undefined') &&
+  ['grid','chat','monitor'].every(key=>overviewIcon!==icons.svg(key)),'session windows are distinct from rooms, chat and computer');
 ok(railSource.includes("bench.innerHTML=RailIcons.svg('sessions');") && railSource.includes("['bench','sessions']"),'icon-only drawer key matches the agent menu');
 const overviewSource=readFrontendFile('app/crewbench.js');
 ok(railSource.includes("button('bench','Session Overview')") && railSource.includes("'Session Overview for '+name(id)") &&
