@@ -141,7 +141,7 @@ async function main(target) {
     console.error(`[prepare-node] FAILED: could not establish the official checksum for ${r.shasumEntry}: ${e.message}`);
     process.exit(1);
   }
-  if (cachedRuntimeMatches(out, r.version, expected) && !process.env.SKYNET_BUNDLE_FORCE) {
+  if (cachedRuntimeMatches(out, r.version, expected) && (!r.target.startsWith('linux-') || existsSync(join(outDir, 'node-LICENSE'))) && !process.env.SKYNET_BUNDLE_FORCE) {
     console.log(`[prepare-node] ${out} already present; skipping (set SKYNET_BUNDLE_FORCE=1 to re-fetch)`);
     return;
   }
@@ -163,7 +163,11 @@ async function main(target) {
       const exDir = join(outDir, '.extract-' + r.target);
       rmSync(exDir, { recursive: true, force: true });
       mkdirSync(exDir, { recursive: true });
-      execFileSync('tar', ['-xzf', dl, '-C', exDir, r.member], { stdio: 'ignore' });
+      const licenseMember = r.target.startsWith('linux-') ? join(dirname(dirname(r.member)), 'LICENSE') : null;
+      execFileSync('tar', ['-xzf', dl, '-C', exDir, r.member, ...(licenseMember ? [licenseMember] : [])], { stdio: 'ignore' });
+      if (licenseMember) {
+        writeFileSync(join(outDir, 'node-LICENSE'), readFileSync(join(exDir, licenseMember)));
+      }
       rmSync(out, { force: true });
       renameSync(join(exDir, r.member), out);
       try { chmodSync(out, 0o755); } catch {}

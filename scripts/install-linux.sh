@@ -6,6 +6,7 @@ set -euo pipefail
 package="$(realpath -- "$1")"
 [[ -f "$package" ]] || { echo "Package not found." >&2; exit 1; }
 command -v dpkg-deb >/dev/null || { echo "Install dpkg (dpkg-deb) first." >&2; exit 1; }
+[[ "$(dpkg-deb -f "$package" Package)" == star-net ]] || { echo "Not a StarNet package." >&2; exit 1; }
 version="$(dpkg-deb -f "$package" Version)"
 arch="$(dpkg-deb -f "$package" Architecture)"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.+~-][a-zA-Z0-9.+~-]+)?$ ]] || { echo "Unexpected package version." >&2; exit 1; }
@@ -16,6 +17,12 @@ apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 entry="$apps/starnet.desktop"
 [[ ! -e "$dest" && ! -L "$dest" ]] || { echo "Already installed: $dest" >&2; exit 1; }
 [[ ! -e "$entry" && ! -L "$entry" ]] || { echo "Existing desktop entry: $entry; remove or back it up before installing." >&2; exit 1; }
+# Desktop Entry spec: escape backslash, double quote, backtick and dollar in quoted Exec.
+# Reject unusual path characters instead of emitting an ambiguous desktop entry.
+if [[ "$dest" =~ [\"\$\`\%] || "$dest" == *$'\n'* ]]; then
+  echo "Unsupported home path for desktop entry." >&2
+  exit 1
+fi
 mkdir -p -- "$prefix" "$apps"
 stage="$(mktemp -d "$prefix/.starnet-install-XXXXXXXX")"
 trap 'rm -rf -- "$stage"' EXIT
@@ -29,12 +36,6 @@ fi
 icon="usr/share/icons/hicolor/128x128/apps/skynet-desktop.png"
 [[ -f "$stage/$icon" ]] || { echo "Missing app icon." >&2; exit 1; }
 mv -- "$stage" "$dest"
-# Desktop Entry spec: escape backslash, double quote, backtick and dollar in quoted Exec.
-# Reject unusual path characters instead of emitting an ambiguous desktop entry.
-if [[ "$dest" =~ [\"\$\`\%] || "$dest" == *$'\n'* ]]; then
-  echo "Unsupported home path for desktop entry; launch $dest/usr/bin/skynet-desktop manually." >&2
-  exit 1
-fi
 cat > "$entry" <<DESKTOP
 [Desktop Entry]
 Type=Application

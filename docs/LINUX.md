@@ -6,8 +6,8 @@ This independent, unofficial fork is based on upstream **v0.16.0**. It uses the 
 
 - Tested on CachyOS (Arch Linux), x86_64, KDE Plasma / Wayland: release compilation, native window startup, backend health, all 298 frontend scripts, and simultaneous loading of both ONNX runtimes.
 - Upstream parent-watch and Linux process-tree tests passed.
-- The AppImage bundling step failed in linuxdeploy on the test machine. Use the native user-local installation method below instead.
-- Provider sign-in, Ollama, MCP, voice quality and other Linux distributions have not been fully validated. ARM64 is not tested.
+- AppImage build and extracted-runtime GUI/health smoke passed on CachyOS. The build script sets `NO_STRIP=1` because older linuxdeploy strip versions cannot parse modern RELR ELF sections. Cross-distro compatibility is not yet certified.
+- Ubuntu 22.04/24.04 packaged GUI smoke and Debian 12/Fedora 44 compile/package checks are configured in [Linux desktop CI](../.github/workflows/linux-desktop.yml); consult the actual run outcomes. Provider sign-in, real-model calls, MCP, voice quality and ARM64 are not fully validated.
 - Linux updates are manual. This fork is not an official StarNet distribution.
 
 ## Build prerequisites
@@ -37,7 +37,7 @@ cd starnet-linux
 ./scripts/install-linux.sh src-tauri/target/release/bundle/deb/StarNet_0.16.0_amd64.deb
 ```
 
-Use the actual filename printed by the build script if it differs. The second script extracts the locally built Debian package into your home and adds an application-menu entry, without replacing your system Node.js or using sudo. It refuses to overwrite an existing installation or launcher.
+Use the actual filename printed by the build script if it differs. Alternatively, make the locally built AppImage executable and launch it. If FUSE is unavailable, pass `--appimage-extract-and-run`. Build on the target distribution when glibc versions differ. For a DEB-only build, set `STARNET_LINUX_BUNDLES=deb`. The credential-free smoke test is `python3 scripts/smoke-linux.py path/to/StarNet.AppImage`; it checks frontend initialization and backend health, not every in-app feature. The second script extracts the locally built Debian package into your home and adds an application-menu entry, without replacing your system Node.js or using sudo. It refuses to overwrite an existing installation or launcher.
 
 The Debian package is a packaging intermediate for native installation on the same host; a package built on Arch is not necessarily compatible with older Debian/Ubuntu systems. Build on the target distribution.
 
