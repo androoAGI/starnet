@@ -4,6 +4,7 @@ const root = path.resolve(__dirname, '../..');
 global.IndustrialTextures = { isRemaster: () => true, enabled: () => true, ready: Promise.resolve() };
 global.PropRemaster = { isProjection: () => true, enabled: () => false, revision:()=>0, ready: Promise.resolve() };
 const P = require(path.join(root, 'frontend/app/propsprites.js'));
+const DisplayProp = require(path.join(root, 'frontend/app/displayprop.js'));
 const manifestFile = 'frontend/assets/industrial/projection-correction/manifest.json';
 const bytes = fs.readFileSync(path.join(root, manifestFile)), manifest = JSON.parse(bytes);
 const structure = JSON.parse(fs.readFileSync(path.join(root, 'dev/industrial-textures/prop-structure-manifest.json')));
@@ -14,7 +15,11 @@ for (const spec of P.CATALOG) for (const r of P.facings(spec.id)) {
   const artId = spec.artId || spec.id;
   const v = P.viewAt(spec.id, r), face = faces[r], candidates = manifest.props[artId]?.views || {};
   const artFace = candidates[face] ? face : (v.turned ? 's' : v.mirror ? (face === 'w' ? 'e' : 'w') : 's');
-  const art = candidates[artFace], fp = P.footprintAt(spec.id, r);
+  const fp = P.footprintAt(spec.id, r);
+  // Display screens are drawn by the live renderer, with no texture file.
+  const art = DisplayProp.is(spec.id) ? { image: null, bounds: {
+    x: 0, y: -spec.rise, width: fp.w * P.TILE, height: fp.h * P.TILE + spec.rise
+  } } : candidates[artFace];
   if (!art) throw Error('No art for native view ' + spec.id + ':' + face);
   const bounds = structure.props[artId]?.views?.[face]?.bounds || art.bounds;
   views.push({ key: spec.id + ':' + face, id: spec.id, face, r, label: spec.label,
