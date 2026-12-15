@@ -1,0 +1,254 @@
+'use strict';
+/* Cross-surface invariants use the production Workstreams message projection. */
+const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const {ok,eq,report}=require('./_assert.js');
+const Workstreams=require('../frontend/app/workstreams.js');
+const load=(file,name,ctx)=>vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../frontend/app',file+'.js'),'utf8')+'\n'+name,ctx);
+// A new demo saves selectable skin IDs. Existing demo saves used sprite
+// folders, which must resolve to the same faces without doubling the picker.
+const skins=load('data-shim','DATA.SKINS',{});
+const {doc}=require('../dev/seed-rooms-proto').buildStation('test/model').save;
+const roster=[doc.agent,...doc.agents];
+const picks=Object.keys(skins);
+eq(roster.map(a=>a.skin),['blank','blank_amber','blank_blue','astronaut','blank_green','alien'],'demo crew identity');
+for(const {skin} of roster) {
+  ok(picks.includes(skin),'selectable skin '+skin);
+  const set=skins[skin].set;
+  ok(skins[set]===skins[skin] && !picks.includes(set),'legacy portrait without duplicate '+skin);
+}
+const calls=[];
+const env={
+  Workstreams,
+  GoalLoop:{stepOfTurn:t=>t.continuation?'Review progress':null},
+  App:{
+    railRowState:w=>({busy:!!w.busy,status:w.busy?'Working':''}),
+    railReceipt:w=>Workstreams.latestVisibleMessage(w)?.content,
+    sessionDisplayName:w=>w.title, railRelTime:()=> '4m'
+  },
+  NeedsYou:{lineOf:q=>q.what,openKey:key=>calls.push(key)},
+  Chat:{
+    openFile:(...args)=>calls.push(args),fileBlobUrl:(...args)=>calls.push(args),
+    openLightbox:load=>load()
+  },
+  Channels:{runIdOf:()=>live,peek:()=>({toolEvents:events})},
+  ToolWords:{verb:name=>name==='write'?'Writing':''}
+};
+const C=load('contextstrip','ContextStrip',env), B=load('crewbench','CrewBench',env);
+let live=null, events=[];
+const prompt={role:'user',content:'Design three posters.'}, reply={role:'assistant',sourceRunId:'now',content:'Prints are ready.',projectRoot:'E:/original'};
+const w={id:'etsy',title:'Posters',agentId:'luna',projectRoot:'D:/changed',runIds:['old','now'],
+  history:[{role:'user',content:'hidden prompt',hidden:true},{role:'user',content:'hi'},prompt,reply,{role:'assistant',content:'trace',internal:true}],
+  deliverables:[
+    {runId:'old',kind:'image',title:'stale.svg',t:12},
+    {runId:'now',kind:'image',title:'current.svg',t:3},
+    {runId:'now',kind:'file',title:'report.md',agentId:'sage',t:1},
+    {runId:'now',kind:'file',title:'standalone.txt',agentId:'kai',root:'C:/exact',t:2},
+    {runId:'now',kind:'link',title:'never',t:13}
+  ]};
+const model=()=>C.model(w,[]);
+eq(model().goal,prompt.content,'original meaningful user request');
+eq(model().reply,reply.content,'no internal trace');
+eq(model().files.map(f=>[f.path,f.aid,f.root]),[['current.svg','luna','E:/original'],['standalone.txt','kai','C:/exact'],['report.md','sage','']],'writer and run own path resolution');
+eq(C.detail(w,[]),'current.svg · 4m','most recent file in the correct run');
+model().files.forEach(C.open);
+eq(calls,[['current.svg','luna','E:/original'],['standalone.txt','kai','C:/exact'],['report.md','sage',undefined]],'same target opens from Bench or context');
+ok(!C.visual('poster.html'),'HTML is never inserted as a live thumbnail');
+const casual={...w,history:[{role:'user',content:'Hello'},reply],deliverables:[]};
+ok(!C.model(casual,[]).visible,'no permanent header on casual chats');
+const ongoing={...w,history:[{role:'user',content:'Do not disclose raw prompt',continuation:true},reply]};
+eq(C.model(ongoing,[]).goal,'Review progress','only the public goal-loop step');
+const long={...w,history:[prompt,reply,prompt,reply,prompt,reply],deliverables:[]};
+ok(C.model(long,[]).visible,'context survives a long thread with no files');
+const ask={wsId:w.id,kind:'question',key:'q2',what:'Which size?'};
+eq(C.detail(w,[{...ask,wsId:'other'}]),'current.svg · 4m','unrelated prompts stay separate');
+w.busy=true;
+eq(model().files,[],'connecting does not show last attempt');
+eq(model().reply,'','never claim previous reply during a new run');
+events=[{t:'call',callId:7,name:'write'}];
+live='now';
+eq(C.detail(w,[]),'Writing','active call');
+eq(C.detail(w,[ask]),'Which size?','question wins over tool');
+C.review(ask);eq(calls.at(-1),'q2','review goes to native prompt');
+events.push({t:'result',callId:7});
+eq(C.detail(w,[]),'Working','finished tool is removed');
+ok(model().files[0].live,'live thumbnail scope');
+w.busy=false;
+ok(!model().files[0].live,'final thumbnail is refetched');
+for (const [runId,agentId] of [['old','luna'],['now','kai']]) C.remember('check',{runId,agentId,passed:true});
+eq(model().check,undefined,'verification needs exact agent and run');
+C.remember('check',{runId:'now',agentId:'luna',passed:false});
+C.remember('goal',{runId:'now',agentId:'luna',objective:'Rework the colors'});
+eq([model().check,model().goal],[false,'Rework the colors'],'failed check and latest objective');
+C.forget(new Set(['now']));
+eq([model().check,model().goal],[undefined,prompt.content],'deletion clears contextual facts');
+// Drive the COMMS disclosure through its real render and delegated clicks.
+{
+  const store=new Map(), localStorage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)};
+  const strip={classList:{toggle(){}},setAttribute(){},contains:()=>false,querySelectorAll:()=>[],replaceChildren(){this.innerHTML='';}};
+  const log={before(){},addEventListener(){},scrollHeight:200,
+    get clientHeight(){return strip.innerHTML?.includes('cf-open')?60:80;},
+    get scrollTop(){return Math.min(this.top??120,this.scrollHeight-this.clientHeight);},set scrollTop(y){this.top=y;}};
+  const document={getElementById:()=>log,createElement:()=>strip};
+  let active=w;
+  const mount=()=>load('contextstrip','ContextStrip',{...env,document,localStorage,
+    U:{bus:{on(){}},esc:s=>s},CrewRail:{sync(){}},Workstreams:{...Workstreams,activeId:()=>active.id}});
+  const click=action=>strip.onclick({target:{closest:()=>({dataset:{action}})}});
+  const shown=text=>strip.innerHTML.includes(text);
+  let view=mount();
+  view.render(w,[]);
+  eq(log.scrollTop,140,'a late request display preserves the latest line for a reader at the bottom');
+  ok(shown('aria-expanded="true"') && shown(prompt.content) && shown('current.svg') && shown('report.md'),'one disclosure reveals request and all current files');
+  click('goal');
+  ok(shown('aria-expanded="false"') && shown('3 files') && !shown(prompt.content) && !shown('cf-open'),'folding hides prompt and thumbnails together');
+  view=mount();
+  view.render(w,[]);
+  ok(shown('aria-expanded="false"'),'COMMS remembers the folded layout on reload');
+  view.remember('check',{runId:'now',agentId:'luna',passed:false});
+  view.render(w,[ask]);
+  ok(shown('Which size?') && shown('data-action="review"') && shown('Check failed'),'actionable requests and failures stay visible while folded');
+  click('review');
+  eq(calls.at(-1),'q2','review still targets the pending question');
+  active={...casual,id:'other',deliverables:[w.deliverables.find(f=>f.title==='standalone.txt')]};
+  view.render(active,[]);
+  ok(shown('1 file') && !shown('standalone.txt'),'a file without a meaningful first request can unfold');
+  log.scrollTop=23;
+  click('goal');
+  eq(log.scrollTop,23,'expanding never forces a reader back to the bottom');
+  ok(shown('standalone.txt') && !shown('current.svg'),'expansion uses the current session');
+  click('file0');
+  eq(calls.at(-1),['standalone.txt','kai','C:/exact'],'expanded file keeps its own writer and folder');
+  active={...casual,id:'casual',runIds:['greeting']};
+  view.render(active,[]);
+  ok(strip.hidden,'no disclosure on a short chat without context');
+}
+const sessions=ids=>ids.split('').map(id=>({id}));
+const first=B.arrange([],sessions('abcdefg'));
+eq(B.arrange(first,sessions('gfedcba')),first,'new activity leaves the order unchanged');
+eq(B.arrange(first,sessions('agcfde')),['a',null,'c','d','e','f','g'],'shelving preserves later positions');
+eq(B.arrange(first,sessions('gfedcxa')),['a','x','c','d','e','f','g'],'new work fills the vacant spot');
+const pool=B.split([{id:'a',lane:'shipped'},{id:'b',archived:true},{id:'c',busy:true,archived:true},{id:'d',lane:'shipped'},w],[{wsId:'d'}]);
+eq(pool.stored.map(w=>w.id),['a','b'],'only shipped and archived');
+eq(pool.active.map(w=>w.id),['c','d','etsy'],'waiting and busy remain easy to reach');
+// Exercise the real disclosure helpers. Pixel positions are checked live.
+const {functionSourceIn,readFrontendFile}=require('./helpers/frontend-source');
+const railSource=readFrontendFile('app/crewrail.js');
+// Once the station adopts a title, the 1 s rail ticker and the Crew repaint
+// must agree on the preview, including a pointer resting on an open tip.
+{
+  const tip='Etsy posters — botanical.svg · 4m', card={textContent:tip,hidden:false};
+  const attrs={'data-tip':tip,'aria-describedby':'station-tip'};
+  const item={
+    dataset:{id:'etsy'}, classList:{contains:()=>false},querySelector:()=>null,
+    hasAttribute:k=>k in attrs,getAttribute:k=>attrs[k],setAttribute:(k,v)=>{attrs[k]=v;}
+  };
+  const game={classList:{contains:()=>true}};
+  const tick=vm.runInNewContext(functionSourceIn(readFrontendFile('app/app.js'),'updateRailLive')+'\nupdateRailLive',{
+    el:id=>id==='station-tip'?card:game,document:{querySelectorAll:()=>[item]},
+    railPendingIds:()=>[],railAttentionKey:'',railView:'sessions',CrewRail:{sync(){},nested:()=>true},
+    Workstreams:{activeId:()=>'',get:id=>({id})},railRowState:()=>({}),
+    rowClass:()=>'ws-row',railRowLabel:()=>'Etsy posters session',railRowTip:()=>'Etsy posters'
+  });
+  tick();
+  eq([attrs['data-tip'],card.textContent],[tip,tip],'a heartbeat preserves the adopted file preview');
+  const repaint=vm.runInNewContext(['setText','chatTip','setChatTip'].map(n=>functionSourceIn(railSource,n)).join('\n')+'\nsetChatTip',{
+    $:id=>id==='station-tip'?card:null,Tooltip:require('../frontend/app/tooltip.js')
+  });
+  repaint(item,'Etsy posters','Writing');
+  tick();
+  eq([attrs['data-tip'],card.textContent],['Etsy posters — Writing','Etsy posters — Writing'],'live detail replaces the file');
+  repaint(item,'Etsy posters','');
+  eq(card.textContent,'Etsy posters','empty detail clears the stale preview');
+  ok(!('title' in attrs),'the station never recreates an adopted native tooltip');
+}
+const railFns=['setText','fold','reserveEnd','holdRow'].map(n=>functionSourceIn(railSource,n)).join('\n');
+const stack={scrollTop:309,clientHeight:465,scrollHeight:774,style:{setProperty(k,v){this[k]=v;}}};
+const rail=vm.runInNewContext(railFns+'\n({fold,holdRow,reserveEnd})',{
+  stack,tail:0,held:null,focused:null,expanded:new Set(['sage']),drawers:new Map([['sage',{root:{offsetHeight:70}}]])
+});
+// A press on the actions button must never arm the row drag.
+{
+  const events={}, list={dataset:{},contains:()=>true,addEventListener:(key,fn)=>{events[key]=fn;}};
+  const order=require('../frontend/app/crew-order.js');
+  order.wire(list,{busy:()=>false});
+  const row={}, button={closest:selector=>selector==='.crew-row'?row:selector==='button'?button:null};
+  for(const pointerType of ['mouse','touch']) events.pointerdown({target:button,button:0,pointerType});
+  ok(!order.justDragged(),'menu presses leave the row at rest');
+}
+// The Overseer's role is stable when the room filter changes or the rail repaints.
+{
+  const role=require('../frontend/app/railicons.js');
+  const mark=vm.runInNewContext(functionSourceIn(railSource,'markOverseer')+'\nmarkOverseer',{
+    document:{createElement:()=>({dataset:{},setAttribute(k,v){this[k]=v;}})},RailIcons:role
+  });
+  const crowns=[];
+  const row={dataset:{agentId:'nova'},setAttribute(k,v){this[k]=v;},
+    querySelector:s=>s==='.crew-nm'?{after:node=>crowns.push(node)}:crowns[0]};
+  mark(row);
+  ok(!crowns.length,'a specialist never gets the Overseer crown');
+  row.dataset.agentId='agent';mark(row);mark(row);
+  ok(crowns.length===1 && crowns[0].innerHTML.includes('<path') && crowns[0]['aria-hidden']==='true','one decorative crown beside the name');
+  ok(/Overseer/.test(crowns[0].dataset.tip) && /every room/.test(row['aria-description']),'the role is explained on hover and to screen readers');
+}
+// Session Overview stays distinguishable from the compact room filter.
+const icons=require('../frontend/app/railicons.js');
+const overviewIcon=icons.svg('sessions');
+ok(overviewIcon.includes('<rect ') && !overviewIcon.includes('undefined') &&
+  ['grid','chat','monitor'].every(key=>overviewIcon!==icons.svg(key)),'session windows are distinct from rooms, chat and computer');
+ok(railSource.includes("bench.innerHTML=RailIcons.svg('sessions');") && railSource.includes("['bench','sessions']"),'icon-only drawer key matches the agent menu');
+const overviewSource=readFrontendFile('app/crewbench.js');
+ok(railSource.includes("button('bench','Session Overview')") && railSource.includes("'Session Overview for '+name(id)") &&
+  overviewSource.includes("registerWindow(key,'SESSION OVERVIEW',build"),'one name in the menu, accessible shortcut and window');
+ok(overviewSource.includes('data-cb="focus"') && !overviewSource.includes("action('focus',"),'each preview has one open-chat action');
+// An open drawer can belong to someone other than the selected agent.
+{
+  const opened=[], tools={contains:b=>b.menu};
+  const click=vm.runInNewContext(functionSourceIn(railSource,'click')+'\nclick',{
+    tools,menuAgent:'kai',current:()=>'luna',closeActions(){},sync(){},CrewBench:{open:id=>opened.push(id)}
+  });
+  for(const menu of [false,true]) {
+    const target={menu,dataset:{cf:'bench'},closest:s=>s==='.cf-drawer'&&!menu?{dataset:{owner:'nova'}}:null};
+    click({target:{closest:()=>target}});
+  }
+  eq(opened,['nova','kai'],'Session Overview follows its drawer or menu owner, never an unrelated active chat');
+}
+// A stale expanded filter cannot conceal the search row on a single-room station.
+const choices={hidden:false},caption={},trigger={
+  querySelector:()=>caption,classList:{toggle(k,v){this[k]=v;}},
+  setAttribute(k,v){this[k]=v;}
+};
+let roomList=[{id:'one',name:'Design'}], activeRoom='one';
+const paintRooms=vm.runInNewContext(['setText','paintRooms'].map(n=>functionSourceIn(railSource,n)).join('\n')+'\npaintRooms',{
+  rooms:choices, RoomScope:{rooms:()=>roomList,activeRoomId:()=>activeRoom},
+  menu:{querySelector:()=>trigger},roomKey:null,esc:s=>s
+});
+paintRooms();
+ok(trigger.hidden && choices.hidden,'one room hides both the key and the open list');
+roomList.push({id:'two',name:'Research'});
+activeRoom=null;
+paintRooms();
+eq([trigger.hidden,caption.textContent,trigger['aria-expanded']],[false,'All rooms','false'],'room picker without a text arrow');
+ok((choices.innerHTML.match(/data-cf="rename-room"/g)||[]).length===2 && !choices.innerHTML.includes('Rename All rooms'),'only real rooms have a rename control');
+activeRoom='two';choices.hidden=false;
+paintRooms();
+eq([caption.textContent,trigger.classList['cf-scoped'],trigger['aria-expanded']],['Research',true,'true'],'current room and scope are explicit');
+rail.holdRow('other');
+eq(stack.style['--cf-tail'],undefined,'opening another agent never nudges the list');
+rail.holdRow('sage');
+eq(stack.style['--cf-tail'],'70px','bottom agent stays under pointer during collapse');
+stack.scrollTop-=30;
+rail.reserveEnd();
+eq(stack.style['--cf-tail'],'40px','scrolling up releases only unused space');
+stack.scrollHeight-=30;stack.scrollTop=0;
+rail.reserveEnd();
+eq(stack.style['--cf-tail'],'0px','no permanent empty space');
+const rows=['','','','','.sel','.working','.needsyou','.ws-pin','.unseen','.failed',':focus-within','.ws-runs'].map(kind=>({
+  matches:q=>!!kind && q.includes(kind),querySelector:q=>!!kind && q.includes(kind),
+  classList:{toggle(k,flag){if(k==='cf-older')this.folded=flag;}}
+}));
+const group={page:{querySelectorAll:()=>rows},more:{setAttribute(k,v){this[k]=v;}}};
+rail.fold(group);
+eq(rows.map((r,i)=>r.classList.folded?i:-1).filter(i=>i>=0),[3],'only older quiet chats fold away');
+eq(group.more.textContent,'Show 1 more','older count excludes live, unread, selected, focused and pinned chats');
+group.full=true;rail.fold(group);
+ok(rows.every(r=>!r.classList.folded),'older chats open in place');
+report();

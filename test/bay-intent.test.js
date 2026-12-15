@@ -51,7 +51,7 @@ if (M.intentOf) {
 if (M.titleFor) {
   A.eq(M.titleFor({ mode: 'pick', summon: true }, 'agents', true), 'RECRUITMENT BAY', 'the recruit door’s bay is the RECRUITMENT BAY');
   A.eq(M.titleFor({ mode: 'deploy' }, 'agents', true), 'CLASSES', 'gh#117: a class list that can only re-spec is never titled RECRUITMENT BAY');
-  A.eq(M.titleFor({ mode: 'deploy' }, 'recipes', true), 'MY WORK', 'the recipe library wears its dock button’s name (LABEL LAW)');
+  A.eq(M.titleFor({ mode: 'deploy' }, 'recipes', true), 'TASK LIBRARY', 'the template library names the tasks it contains');
   A.eq(M.titleFor({ mode: 'deploy', tab: 'recipes' }, 'agents', false), 'CLASSES', 'a recipe door whose library did not load lands on the class list — still never RECRUITMENT BAY');
   A.eq(M.titleFor({ mode: 'pick' }, 'agents', true), 'CLASSES', 'a pick list that does not recruit (no summon) is not the RECRUITMENT BAY either');
 }
@@ -76,10 +76,51 @@ if (M.titleFor) {
   const app = read('frontend/app/app.js');
   const recruitDoor = A.fnBody(app, '  function openSummonBayWith(classSeed) {');
   A.ok(/intent: 'recruit'/.test(recruitDoor), 'the CREW › RECRUIT door (openSummonBay → openSummonBayWith) opens the bay with intent: recruit');
-  // sliced from the function that wires it (enterGame), never a match anywhere in app.js (review 10-27)
-  const wiring = A.fnBody(app, '  function enterGame(opts) {');
-  A.ok(wiring.length > 1000 && wiring.length < app.length / 2, 'app.js enterGame (the floor wiring) sliced');
-  A.ok(/bbRecruit\.onclick = openSummonBay;/.test(wiring), 'and #bb-recruit is that door (wired as the floor comes up)');
+  // Exercise the Crew tab from the family registry, independent of unrelated recruitment prompts.
+  const ui = read('frontend/app/stationui.js');
+  const registry = ui.slice(ui.indexOf('const FAMILIES = {'), ui.indexOf('function familyOf('));
+  const calls = [];
+  const recruit = vm.runInNewContext(registry + "\nFAMILIES.crew.tabs.find(t => t.id === 'recruit')", {
+    App: { openSummonBay: () => calls.push('openSummonBay') }
+  });
+  recruit?.open?.();
+  A.eq(calls, ['openSummonBay'], 'the Crew › Recruit tab opens the recruitment bay once');
+  A.ok(/openSummonBayWith\(null\)/.test(A.fnBody(app, '  function openSummonBay() {')), 'the unseeded door calls the same recruit-intent function');
+}
+
+// A slow limits endpoint must not leave an empty Crew window or reopen it later.
+{
+  const opens = [], requests = [];
+  const door = A.fnBody(read('frontend/app/app.js'), 'function openSummonBayWith(classSeed)');
+  const recruit = vm.runInNewContext('let recruitLimitRequest = null;\n' + door + '\nopenSummonBayWith', {
+    agent: { name: 'Nova' }, AgentId: { NAME_MAX: 24 }, SFX: { click() {} },
+    summonAgent() {}, deploySpecialty() {},
+    Marketplace: { open: opts => opens.push(opts) },
+    fetch(url) { requests.push(url); return new Promise(() => {}); }
+  });
+  recruit(null);
+  A.eq(opens.length, 1, 'Recruit mounts synchronously with the limits request pending');
+  recruit({ id: 'editor' });
+  A.eq(requests, ['/api/limits'], 'rapid re-entry shares the pending limits read');
+  A.eq(opens[1]?.classSeed?.id, 'editor', 'a re-opened dossier gets its own class selection');
+}
+{
+  const refresh = A.fnBody(read('frontend/app/marketplace.js'), 'function refreshIfOpen()');
+  const shelf = {}, updates = [];
+  const ctx = {
+    root: { querySelector: sel => sel === '.mkt-suggestions' ? shelf : null }, view: 'grid', tab: 'agents',
+    suggestionsHTML: () => 'new suggestions', wireRoster: el => updates.push(el === shelf ? 'shelf' : 'other'),
+    renderStage: () => updates.push('stage')
+  };
+  const run = vm.runInNewContext(refresh + '\nrefreshIfOpen', ctx);
+  run();
+  A.eq(shelf.innerHTML, 'new suggestions', 'a scout response refreshes the suggestion contents');
+  ctx.root = { querySelector: () => null };
+  run();
+  A.eq(updates, ['shelf'], 'scout preserves roster and dossier, including during search');
+  ctx.tab = 'recipes';
+  run();
+  A.eq(updates, ['shelf', 'stage'], 'recipe grids still refresh their live recommendations');
 }
 
 A.report('bay-intent');

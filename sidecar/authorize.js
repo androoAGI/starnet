@@ -323,7 +323,7 @@ function makeRunConsent(opts) {
           String(execution.taintedBy()).slice(0, 120) + '). No image was made. Do NOT retry it; finish without the picture.';
       }
       return 'this routine is not allowed to make images unattended, so no image was made. Do NOT retry it. End your reply with one short clause ' +
-        'telling the Commander they can allow it with ▣ ALLOW IMAGES on this routine in AUTOMATE › SCHEDULES.';
+        'telling the Commander they can allow it with ▣ ALLOW IMAGES on this routine in WORK › AUTOMATIONS › SCHEDULES.';
     },
     surface: opts.surface,
     prompt: opts.prompt

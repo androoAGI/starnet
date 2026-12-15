@@ -22,7 +22,13 @@
   let awayAgent = null;
   window.AutomationWindow = {
     registerLane(fn) { if (typeof fn === 'function') lanes.push(fn); },
+    manage(section,id) {
+      if (StationUI.h.resumeDraft?.('automation')) return;
+      StationUI.h.navigateWork('workflows','automation',section);
+      if (id) reveal(section,id);
+    },
     openAway(agentId) {
+      if (StationUI.h.resumeDraft?.('automation')) return;
       awayAgent = agentId || null;
       StationUI.openTerm('automation', 'away');
       StationUI.h.rerender('automation');
@@ -46,6 +52,24 @@
     if (first) { sel.value = first.value; sel.dispatchEvent(new Event('change')); }
   }
 
+  // The two managers fetch independently. Wait only for the selected record,
+  // scoped to this visit, then leave their normal controls and refresh alone.
+  function reveal(section, id) {
+    const page = document.querySelector('.automation-win .con-sec[data-section="' + section + '"]');
+    if (!page) return;
+    const observer = new MutationObserver(find);
+    const timer = setTimeout(stop, 8000);
+    function stop() { observer.disconnect(); clearTimeout(timer); }
+    function find() {
+      if (!page.isConnected || StationUI.h.consoleSection.automation !== section) return stop();
+      const row = Array.from(page.querySelectorAll('.mc-row[data-id]')).find(r=>r.dataset.id === id);
+      if (!row) return;
+      stop();
+      row.tabIndex = -1; row.focus({preventScroll:true}); row.scrollIntoView({block:'nearest'});
+    }
+    observer.observe(page,{childList:true,subtree:true}); find();
+  }
+
   function buildAutomation(body) {
     const built = lanes.map(fn => fn(body)).filter(b => b && Array.isArray(b.sections));
     const sections = built.reduce((acc, b) => acc.concat(b.sections), []);
@@ -56,8 +80,10 @@
         // #auto-initiative is the same control with the same handler below, drawn as a card. Without the kit it is the old key.
         (typeof EasyWork !== 'undefined' ? EasyWork.doors(['deliverables:away', 'settings-autonomy:away#auto-initiative']) : '<button class="bb sm" id="auto-initiative">OPEN INITIATIVE SETTINGS</button>');
     }});
-    const labels = { routines: 'Scheduled jobs', 'routines-create': 'New schedule', loops: 'Goal loops', 'loops-start': 'New goal loop', away: 'Away work' };
+    const labels = { routines: 'Schedules', 'routines-create': 'New schedule', loops: 'Until complete', 'loops-start': 'New goal', away: 'Away work' };
+    const fromWorkflow = sections.find(s=>s.id==='loops-start')?.fromWorkflow;
     const hints = { routines: 'Next runs and recent results', 'routines-create': 'Repeat a task at a chosen time', loops: 'Progress and work to review', 'loops-start': 'Work toward a defined stopping point', away: 'Queued work between messages' };
+    if (fromWorkflow) labels['loops-start']='Until complete';
     sections.forEach(sec => { sec.label = labels[sec.id] || sec.label; });
     StationUI.h.mountConsole(body, 'automation', sections, { search: false });
     /* ONE SCREEN PER TAB (2026-11-11, Andrew: "All three"). AUTOMATE's own tabs (SCHEDULES / GOAL LOOPS / AWAY WORK)
@@ -80,6 +106,8 @@
       + '<button type="button" class="bb sm" id="auto-init-change" data-tip="Whether agents start work nobody asked for. It does not change the schedules here.">CHANGE</button>';
     own.querySelector('#auto-init-change').addEventListener('click', () => H.openTerm('settings', 'autonomy'));
     body.insertBefore(col, pane); col.appendChild(own); col.appendChild(pane);
+    // The agent's initiative is unrelated to the user's schedule or goal.
+    own.hidden = H.consoleSection.automation !== 'away';
     const secOf = id => body.querySelector('.con-sec[data-section="' + id + '"]');
     // where the keyboard lands on a page: a form's first control, or a list page's own NEW key
     const land = (id, form) => {
@@ -92,12 +120,13 @@
     // (a page key, an empty-state key in routines.js or loops.js), a keyboard left on nothing lands on the page it opened.
     body.querySelectorAll('.con-rail-item').forEach(tab => tab.addEventListener('click', () => {
       const at = document.activeElement, id = tab.dataset.section;
+      own.hidden = id !== 'away';
       if (!at || at === document.body || !at.getClientRects().length) land(id, id === 'routines-create' || id === 'loops-start');
     }));
     [['routines', 'routines-create'], ['loops', 'loops-start']].forEach(([list, form]) => {
       [[list, form, '+ '], [form, list, '← ']].forEach(([from, to, mark]) => {
         const head = secOf(from) && secOf(from).querySelector('.con-sec-head');
-        if (!head || !secOf(to)) return;
+        if (!head || !secOf(to) || (fromWorkflow && from==='loops-start')) return;
         const key = document.createElement('button'); key.type = 'button'; key.className = 'bb sm auto-page-key';
         key.dataset.autoGo = to; key.dataset.tip = hints[to] || '';
         key.textContent = mark + String(labels[to] || to).toUpperCase();

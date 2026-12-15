@@ -443,12 +443,18 @@
           '<button class="bb xs danger" data-act="remove">✕ DELETE</button>' +
         '</div></div>';
     }
+    let refreshId = 0;
     async function refresh() {
+      const id = ++refreshId;
       try {
+        // A pending widget poll may predate a station pause or scheduling edit.
+        // Supersede it so neither this window nor the rail accepts the old reply.
+        if (typeof QuerySpine !== 'undefined' && QuerySpine.state?.('cron')?.pending) QuerySpine.invalidate('cron');
         // Publish the same read-back to the widget rail and every scheduler consumer.
         // Otherwise create/arm/pause updates this panel while NEXT ROUTINE lags a full poll.
         const j = typeof QuerySpine !== 'undefined' && QuerySpine.refresh
           ? (await QuerySpine.refresh('cron')).data : await Harness.api.get('/api/cron');
+        if (id !== refreshId) return;
         const jobs = (j && j.jobs) || [];
         listedJobs = jobs;
         // the live cronArmed — feeds the create-confirm's honest arm-state line. A HALTED scheduler is not armed no
@@ -457,11 +463,11 @@
         const createState = body.querySelector('#rt-create-state');
         // ONE ARM RULE (org P16): the line says what saving will really do — it turns a never-set switch on, never an explicit OFF
         // (GET /api/cron armSet), never an E-STOP. It names the switch by its key and the page it is on, as AUTOMATE labels it
-        // (automation.js labels.routines = 'Scheduled jobs' — never an old page name no tab carries; org wire AUTO-P16-2)
+        // (automation.js labels.routines = 'Schedules' — never an old page name no tab carries; org wire AUTO-P16-2)
         if (createState) createState.textContent = schedulerArmed ? 'Scheduling is on. Saving adds this task to the schedule shown below.'
-          : (j && j.halted) ? 'Scheduling is stopped (E-STOP). Saving keeps it stopped: it runs only after you press ▶ TURN SCHEDULING ON in Scheduled jobs.'
+          : (j && j.halted) ? 'Scheduling is stopped (E-STOP). Saving keeps it stopped: it runs only after you press ▶ TURN SCHEDULING ON in Schedules.'
           : (j && j.degraded) ? 'Scheduling is paused until the saved routines are recovered or their loss is accepted below.'
-          : (j && j.armSet) ? 'Scheduling is off — you turned it off. Saving keeps it off: press ▶ TURN SCHEDULING ON in Scheduled jobs when you want it to run.'
+          : (j && j.armSet) ? 'Scheduling is off — you turned it off. Saving keeps it off: press ▶ TURN SCHEDULING ON in Schedules when you want it to run.'
           : 'Scheduling is off. Saving turns it on for the whole station, so every saved schedule runs at its time.';   // the INBOX form's own words (workflowpanel.js) — one SAVE SCHEDULE, one sentence
         maxConsecutive = (j && Number(j.maxConsecutiveFailures)) || 0;
         maxPendingDeliveries = (j && Number(j.maxPendingDeliveries)) || 0;
@@ -547,6 +553,7 @@
         }
         positionOut();   // re-slot a live RUN NOW result under its row after the list re-renders (P0 #11)
       } catch (_) {
+        if (id !== refreshId) return;
         schedulerArmed = false;
         listedJobs = [];
         const createState = body.querySelector('#rt-create-state');
@@ -1068,7 +1075,7 @@
           if (r && r.scheduler) schedulerArmed = !!r.scheduler.armed;   // the create reply carries the live arm state
           const arm = (typeof AutoJobs !== 'undefined' && AutoJobs.armStateLine) ? AutoJobs.armStateLine(schedulerArmed) : null;
           const who = line ? 'the ' + String(line.name || 'workflow').toUpperCase() + ' workflow' : agentLabel(agentId || 'agent');
-          if (r && r.scheduler && r.scheduler.halted) notify('routine "' + (name || 'unnamed') + '" saved — the scheduler is on E-STOP, so nothing fires until you press ▶ TURN SCHEDULING ON in AUTOMATE › SCHEDULES › Scheduled jobs', 'warn');
+          if (r && r.scheduler && r.scheduler.halted) notify('routine "' + (name || 'unnamed') + '" saved — the scheduler is on E-STOP, so nothing fires until you press ▶ TURN SCHEDULING ON in WORK › AUTOMATIONS › SCHEDULES', 'warn');
           // ONE ARM RULE (org P16): said as it happened — this save turned scheduling on, or it kept the Commander's OFF and offers the switch
           else if (r && r.scheduler && r.scheduler.armedNow) { msgEl.textContent = '✓ saved · scheduling is now on'; notify('routine "' + (name || 'unnamed') + '" scheduled for ' + who + ' — scheduling is now on', 'good'); }
           else if (r && r.scheduler && r.scheduler.offByChoice) {
@@ -1088,6 +1095,7 @@
           sfx('click');
           ['#rt-name', '#rt-prompt'].forEach(s => { body.querySelector(s).value = ''; });
           delete body.querySelector('#rt-prompt').dataset.workflowTakeoverId;
+          delete body.querySelector('#rt-prompt').dataset.dirty;
           ['#rt-term', '#rt-conn', '#rt-img'].forEach(s => { const el = body.querySelector(s); if (el) el.checked = false; });   // a grant is never sticky across creates
           // the WHEN selection SURVIVES a create (people add three morning routines in a row) — but a
           // sticky cadence with a cleared field would be a lie, so we re-emit it and let the preview

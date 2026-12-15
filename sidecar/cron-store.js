@@ -962,8 +962,8 @@
         next.disabledReason = 'consecutive-failures';
         next.disabledAt = iso(now);
         next.finalization.error = String(next.finalization.error || 'The run failed.')
-          // ENABLE is on the routine's row in AUTOMATE › SCHEDULES (windows/routines.js); ROUTINES is no door any more
-          + '\n\nRoutine paused after ' + next.consecutiveFailures + ' consecutive failures. Fix it, then re-enable it from AUTOMATE › SCHEDULES.';
+          // ENABLE is on the routine's row in WORK › AUTOMATIONS › SCHEDULES (windows/routines.js); ROUTINES is no door any more
+          + '\n\nRoutine paused after ' + next.consecutiveFailures + ' consecutive failures. Fix it, then re-enable it from WORK › AUTOMATIONS › SCHEDULES.';
       } else {
         next.nextRunAt = armAt(job.schedule, next.lastRunAt, now, ctx && ctx.defaultTz) || job.nextRunAt;  // re-arm defensively
         next.state = 'error';                  // visible, but enabled stays true (a recurring routine's spend-check pause lands here: B1)

@@ -327,7 +327,7 @@
     // a four-line paragraph sat (TO REVIEW still lands right after this p.muted — stationui's deliverables builder)
     body.innerHTML = '<div class="cfg dlv"><p class="muted dlv-lead" title="Previews open safely inside StarNet in a browser; desktop OPEN uses your file app.">Everything your crew finished. Open one to see it.</p>' +
       '<div id="dl-head" class="dlv-head-strip"></div><div id="dl-run-scope" class="cfg-block" hidden></div>' +
-      '<div class="deliverables-toolbar"><input id="dl-query" aria-label="Search deliverables" placeholder="search title, agent, project"><select id="dl-status" aria-label="Filter deliverables"><option value="">ALL</option><option value="pending">NEEDS A DECISION</option><option value="produced">DONE</option><option value="kept">KEPT</option><option value="implemented">IMPLEMENTED</option><option value="failed">FAILED</option><option value="discarded">DISCARDED</option></select><button class="bb sm" id="dl-clear-shown" data-tip="Takes these cards out of the library (not TO REVIEW&rsquo;s rating list) — the files stay on disk, and UNDO brings them back." hidden>CLEAR ALL</button>' +
+      '<div class="deliverables-toolbar"><input id="dl-query" aria-label="Search deliverables" placeholder="Search results…"><button type="button" id="dl-filter-toggle" class="bb sm" aria-expanded="false" aria-controls="dl-status dl-kinds dl-rail dl-tools dl-clear-shown">FILTERS &amp; TOOLS</button><select id="dl-status" aria-label="Filter deliverables"><option value="">ALL</option><option value="pending">NEEDS A DECISION</option><option value="produced">DONE</option><option value="kept">KEPT</option><option value="implemented">IMPLEMENTED</option><option value="failed">FAILED</option><option value="discarded">DISCARDED</option></select><button class="bb sm" id="dl-clear-shown" data-tip="Takes these cards out of the library (not TO REVIEW&rsquo;s rating list) — the files stay on disk, and UNDO brings them back." hidden>CLEAR ALL</button>' +
         // the two upkeep keys fold behind ONE quiet MORE key (org pass 10-14, P13): search, the status filter, the KIND chips and
         // CLEAR ALL/THESE stay in view (FOLD BY FREQUENCY); the fold opens inline in this row — never a popover.
         '<details class="dlv-tools" id="dl-tools"><summary class="bb sm" aria-label="More library tools">MORE <span class="dlv-tools-car" aria-hidden="true">▸</span></summary>' +
@@ -339,6 +339,9 @@
     const say = (s, bad) => { msg.textContent = s || ''; msg.className = 'msg ' + (bad ? 'bad' : 'ok'); };
     const restoreMsg = () => lastUndo ? sayUndo(lastUndo.text, lastUndo.token) : say('');
     const runScope = body.querySelector('#dl-run-scope');
+    const filterToggle = body.querySelector('#dl-filter-toggle');
+    const expand = v => filterToggle?.setAttribute?.('aria-expanded', String(v));
+    filterToggle?.addEventListener('click', () => expand(filterToggle.getAttribute('aria-expanded') !== 'true'));
     const renderRunScope = () => {
       const step = runFilter && !runFilter.from;   // a MADE BY pick is lit in the rail: it needs no second banner
       runScope.hidden = !step;
@@ -347,10 +350,12 @@
     };
     // org P01: NEEDS YOU's build row lands here on NEEDS A DECISION — the same status filter the summary's route drives
     body._deliverablesShowStatus = (st) => {
+      expand(!!st);
       runFilter = null; q.value = ''; project = ''; kind = ''; status.value = String(st || ''); renderRunScope(); load();
     };
-    body._deliverablesShowRun = (runId, label) => {
-      runFilter = { runId: String(runId), label: String(label || 'Selected step') };
+    body._deliverablesShowRun = (runId, label, itemId) => {
+      runFilter = { runId: String(runId), label: String(label || 'Selected step'), itemId };
+      expand(false);
       q.value = ''; status.value = ''; project = ''; kind = ''; renderRunScope(); load();
     };
 
@@ -410,7 +415,8 @@
             ? '<li><a class="bb sm' + (r.main && f.path === r.main ? ' dlv-hero' : '') + '" data-file="' + fi + '" href="' + esc(openHref(f)) + '" target="_blank" rel="noopener">OPEN</a><span class="dlv-fname">' + esc(f.path) + '</span><span class="dlv-fsize">' + esc(fmtSize(f.bytes)) + '</span>' + (r.main && f.path === r.main ? '<span class="dlv-fmain">the main one</span>' : '') + '<span class="dlv-floc" data-floc="' + fi + '"></span></li>'
             : '<li><span class="dlv-fname off">' + esc(f.path) + '</span><span class="dlv-fsize">no longer available</span></li>')) + '</ul>'
         : '<p class="dlv-none">This run recorded no files.</p>';
-      const openSession = (r.jobId ? '<button class="bb sm" data-act="workflow">OPEN IN WORKFLOWS</button>' : '') + ((run && run.streamId) ? '<button class="bb sm" data-act="session">↗ OPEN THE FULL CONVERSATION</button>' : '');
+      const repeat = typeof RepeatWork !== 'undefined' && RepeatWork.eligible(r) ? '<button class="bb sm" data-act="repeat">REPEAT THIS</button>' : '';
+      const openSession = repeat + (r.jobId ? '<button class="bb sm" data-act="workflow">OPEN IN WORKFLOWS</button>' : '') + ((run && run.streamId) ? '<button class="bb sm" data-act="session">↗ OPEN THE FULL CONVERSATION</button>' : '');
       const decide = ((r.actions && r.actions.keep) ? '<button class="bb sm" data-act="keep">KEEP IT</button>' : '') +
         ((r.actions && r.actions.discard) ? '<button class="bb sm danger" data-act="discard">DISCARD</button>' : '') +
         // DONE WITH IT (2026-10-10): clears the card out of the library — files stay on disk, UNDO brings it back. An
@@ -428,7 +434,8 @@
          and "**TEASER 1:**" on the glance is markup, not a sentence. An unnamed file says nothing under its name: its name and
          the facts band are the plain facts ("the agent did not name this one" was an apology, not information). */
       const sum = plainLine(r.summary);
-      const say2 = '<b class="dlv-title' + (r.authored ? '' : ' plain') + '">' + esc(r.title || 'Untitled output') + '</b>' + (sum ? '<p class="dlv-sum">' + esc(sum) + '</p>' : '');
+      const heading = r.jobId && r.ask && !r.authored ? plainLine(r.ask).slice(0, 120) : r.title;
+      const say2 = '<b class="dlv-title' + (r.authored ? '' : ' plain') + '">' + esc(heading || 'Untitled output') + '</b>' + (sum ? '<p class="dlv-sum">' + esc(sum) + '</p>' : '');
       // THE FACTS BAND — every item here is provable from the run log.
       // "size unknown" is for a file we could not measure. A row with NO files has nothing to measure, so it says
       // so — the two are different facts and the wrong one reads as a failed read.
@@ -495,6 +502,16 @@
         .map(b => '<section class="dlv-bucket"><h4><span>' + b + '</span>' + (canClear[b] ? '<button type="button" class="dlv-bclear" data-bucket="' + b + '">CLEAR ' + b + '</button>' : '') + '</h4>' + groups[b].join('') + '</section>').join('');
       wireDiscards();
       wireClears();
+      if (runFilter?.itemId) {
+        const index = rows.findIndex(r => r.id === runFilter.itemId && r.runId === runFilter.runId);
+        const button = index < 0 ? null : list.querySelector('[data-i="' + index + '"] .dlv-head');
+        if (button) {
+          toggleCard(button);
+          const card = button.closest('[data-i]');
+          card.scrollIntoView({ block: 'start', behavior: 'instant' });
+          button.focus({ preventScroll: true });
+        }
+      }
     }
     /* CLEAR — "I'm done with these, get them out of my library". Library-only and undoable: the files stay on disk and the
        run log is untouched (POST /api/deliverables/clear hides the rows; UNDO brings them back). A bulk clear names its
@@ -607,6 +624,10 @@
     }
     async function load() {
       const seq = ++loadSeq; say('Loading…');
+      if (filterToggle) {
+        const n = [status.value, project, kind, runFilter?.from].filter(Boolean).length;
+        filterToggle.textContent = 'FILTERS & TOOLS' + (n ? ' · ' + n : '');
+      }
       const url = '/api/deliverables?query=' + encodeURIComponent(runFilter && !runFilter.from ? runFilter.runId : q.value) + '&status=' + encodeURIComponent(status.value) + '&project=' + encodeURIComponent(project) + '&kind=' + encodeURIComponent(kind);
       try {
         const j = await fetch(url, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
@@ -732,6 +753,7 @@
       if (headBtn) return toggleCard(headBtn);
       const b = ev.target.closest('button[data-act]'); if (!b) return; const card = b.closest('[data-i]'), r = rows[Number(card.dataset.i)]; if (!r) return;
       // "open the session this came from" — the run's real workstream, via the same seam the OUTBOX uses.
+      if (b.dataset.act === 'repeat') return RepeatWork.open(r, 'deliverables');
       if (b.dataset.act === 'session') {
         const sid = r.run && r.run.streamId;
         if (!sid) return say('That run did not record a session to open.', true);
@@ -783,6 +805,7 @@
     // the summary's "N need a decision" is a route, not a label — it drives the real status filter
     head.addEventListener('click', ev => {
       const b = ev.target.closest('button[data-status]'); if (!b) return;
+      expand(true);
       status.value = b.dataset.status || '';
       load();
     });
@@ -800,9 +823,9 @@
     if (!body || typeof body._deliverablesShowStatus !== 'function') return false;
     body._deliverablesShowStatus(st); return true;
   }
-  function showRun(body, runId, label) {
+  function showRun(body, runId, label, itemId) {
     if (!runId || !body || typeof body._deliverablesShowRun !== 'function') return false;
-    body._deliverablesShowRun(runId, label); return true;
+    body._deliverablesShowRun(runId, label, itemId); return true;
   }
-  return { esc, safeMarkdown, plainLine, safeCsv, openUrl, fileHref, artifactPath, savedLocation, outsideNote, handleOpenClick, bucketOf, pillOf, agentLabel, agoOf, fmtSize, mount, showRun, showStatus, rowsForRun, BUCKETS };
+  return { esc, safeMarkdown, plainLine, safeCsv, openUrl, fileHref, openHref, revokePreview, artifactPath, savedLocation, outsideNote, handleOpenClick, bucketOf, pillOf, agentLabel, agoOf, fmtSize, mount, showRun, showStatus, rowsForRun, BUCKETS };
 });

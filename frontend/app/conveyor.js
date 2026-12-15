@@ -56,6 +56,8 @@ const Conveyor = (() => {
       const f = DIRV[from];
       if (map.get(key(b.x - f[0], b.y - f[1])) === from) incoming.push(from);
     }
+    // A projected workstation can feed directly into a bend on tile one.
+    if (LANE_ORDER.includes(b.entry) && !incoming.includes(b.entry)) incoming.push(b.entry);
     const sink = !map.has(key(b.x + v[0], b.y + v[1]));
     return { dir, incoming, source: !incoming.length, sink };
   }
@@ -404,7 +406,8 @@ const Conveyor = (() => {
     const rr = new Map();                                  // per-junction round-robin counter (deterministic splitter routing)
     const mergeFx = [];                                    // {x, y, t0} — a crate crossing a MERGE junction pulses the tile
 
-    function reset() { boxes = []; pending.length = 0; rr.clear(); mergeFx.length = 0; }
+    const carried = new Map();   // only the last painted offset, for crate picking
+    function reset() { carried.clear(); boxes = []; pending.length = 0; rr.clear(); mergeFx.length = 0; }
 
     /* FRAME SHIFT (origin-move truth, 2026-08-11): world.js hands us belts in its LOCAL tile frame
        (origin = station bounds − margin), so a floor edit that grows the bounds on the north/west
@@ -416,6 +419,7 @@ const Conveyor = (() => {
        items, splitter round-robin keys, and the merge pulses. Callers in a fixed frame never call this. */
     function shiftFrame(dtx, dty) {
       if (!dtx && !dty) return;
+      carried.clear();
       for (const bx of boxes) {
         bx.x += dtx; bx.y += dty;
         if (bx.spawnTile) { const s = bx.spawnTile.split(','); bx.spawnTile = key(+s[0] + dtx, +s[1] + dty); }
@@ -653,6 +657,7 @@ const Conveyor = (() => {
             // the tile as taken (via leaderDist's next-tile branch) and holds at its lane head instead.
             const ob = tileMap.get(key(bx.x, bx.y)); if (ob) { const oi = ob.indexOf(bx); if (oi >= 0) ob.splice(oi, 1); }
             bx.x = nx; bx.y = ny; bx.dir = nd; bx.prog -= 1;
+            bx.leftSource = true;   // returning on a loop must never repeat the original arm transfer
             const nk = key(nx, ny); (tileMap.get(nk) || tileMap.set(nk, []).get(nk)).push(bx);
           }
           else {                                                              // rode off the open end → deliver, then sink
@@ -1007,9 +1012,21 @@ const Conveyor = (() => {
     }
 
     /* ---------- box art ---------- */
-    function drawBoxes(ctx, nowMs, T) {
-      if (!boxes.length) return;
+    function drawBoxes(ctx, nowMs, T, lift, behind) {
+      carried.clear();
+      if (!boxes.length) return behind && behind();
       _ctx = ctx; _now = nowMs;
+      // Resolve grips first. Every pedestal, including a retracting arm
+      // and a reduced-motion still, belongs behind the same cargo layer.
+      if (lift) for (const bx of boxes) {
+        if (bx.leftSource || bx.sink || !bx.payload || bx.payload.ghost) continue;
+        const m = boxMotion(bx, nowMs);
+        if (m.alpha <= 0) continue;
+        const base = boxPix(bx, T);
+        const pose = lift(bx, base.cx + m.lx, base.py + m.bob + m.ly);
+        if (pose) carried.set(bx.id, pose);
+      }
+      if (behind) behind();
       const textured=!!(ctx.drawImage && fittings());
       // Different rows cannot cross. Only compare a projected y within
       // the same row, and skip the copy entirely for a lone case.
@@ -1019,8 +1036,9 @@ const Conveyor = (() => {
         const base=boxPix(bx,T);
         const m = boxMotion(bx, nowMs);
         if (m.alpha <= 0) continue;
-        let cx = base.cx + m.lx, py = base.py + m.bob + m.ly;
-        if (!textured) { cx = Math.round(cx); py = Math.round(py); }
+        const pose = carried.get(bx.id);
+        let cx = pose ? pose.x : base.cx + m.lx, py = pose ? pose.y : base.py + m.bob + m.ly;
+        if (!textured && !pose) { cx = Math.round(cx); py = Math.round(py); }
         // a GHOST projection casts no contact shadow and wears no work tag — nothing about it may
         // read as a real crate (ghostline.js rides these on its own dedicated engine)
         const isGhost = !!(bx.payload && bx.payload.ghost);
@@ -1061,14 +1079,15 @@ const Conveyor = (() => {
 
     return {
       tick, drawBelts, drawBoxes, reset, enqueueAt, dropWorkitem, shiftFrame,
+      carriedAt: id => carried.get(id),
       boxCount: () => boxes.length,
       // The optional tile size is for picking and gaze only. The
       // default transport snapshot remains entirely in tile coordinates.
       peekBoxes: T => boxes.map(b => {
         const item={ id:b.id, x:b.x, y:b.y, dir:b.dir, sink:b.sink, prog:b.prog, payload:b.payload || null };
         if (T>0) {
-          const point = boxPix(b, T);
-          item.wx = point.cx; item.wy = point.py;
+          const pose = carried.get(b.id), point = boxPix(b, T);
+          item.wx = pose ? pose.x : point.cx; item.wy = pose ? pose.y : point.py;
         }
         return item;
       })

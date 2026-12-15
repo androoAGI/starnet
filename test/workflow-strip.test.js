@@ -1,0 +1,386 @@
+'use strict';
+const assert = require('node:assert/strict');
+const M = require('../frontend/app/stripmodel');
+const vm = require('node:vm'), fs = require('node:fs');
+const m = f => require('../frontend/app/' + f);
+// Sessions' last reply and Workshop's file list share the ws- prefix. Work
+// must not override either layout, even when its window is closed.
+const stripCSS=fs.readFileSync(require.resolve('../frontend/css/workflow-strip.css'),'utf8');
+assert.doesNotMatch(stripCSS,/\.ws-(?:receipt|files)\b/);
+const demo = require('../dev/seed-living-repeat').fixture({prewired:false});
+const env = {builder:m('stationbuilder'), WorldModel:m('worldmodel'), Pipeline:m('pipeline'), WorkflowLine:m('workflowline'),
+  LineLayout:m('linelayout'), LineEdit:m('lineedit'), RoomStyles:m('roomstyles'), PropSprites:m('propsprites'), heroId:'agent', crew:demo.save.doc.agents};
+const st = env.WorldModel.create(demo.save.doc.station);
+const ctx = { ...env, module:{exports:{}}, App:{station:()=>st}, StationUI:{h:{present:env.crew}}, console };
+vm.runInNewContext(fs.readFileSync(require.resolve('../frontend/app/windows/workflows'),'utf8'),ctx);
+const floor = ctx.module.exports._floor, read = (s,k) => floor().lines.find(l=>l.key===k);
+const room = demo.rooms.r3, draft = {room,name:'Daily AI briefing',tasks:[{aid:'orion',text:'Find the latest AI news.'}]};
+const save = d => M.save(d,st,env,read);
+const bad = { ...draft, tasks:[{aid:'missing',text:'Go'}] };
+assert.ok(!save(bad).ok);
+assert.equal(floor().lines.length,0);
+const first = save(draft);
+assert.ok(first.ok,first.msg);
+const l = read(st,first.key);
+assert.equal(l.roomId,room);
+assert.equal(l.steps[0].brief,draft.tasks[0].text);
+const edit = {room,name:l.name,key:l.key,version:M.sig(l),tasks:[...M.tasksOf(l), {aid:'luna',text:'Write five bullets.'}]};
+const result = save(edit);
+assert.ok(result.ok,result.msg);
+const revised = read(st,l.key);
+assert.equal(revised.intakeId,l.intakeId);
+assert.equal(revised.steps[0].id,l.steps[0].id);
+assert.equal(revised.outbox,l.outbox);
+assert.equal(revised.steps[1].agentId,'luna');
+assert.equal(floor().lines.length,1);
+for (const [id,i] of [[l.intakeId,0],[l.steps[0].id,0],[revised.steps[1].id,1],[l.outbox,1]]) {
+  const match = M.target(floor().lines,id);
+  assert.equal(match.index,i);
+  assert.equal(match.result,id===l.outbox);
+}
+assert.ok(!M.target(floor().lines,'luna'));
+assert.ok(!M.target([revised,revised],l.outbox));
+assert.ok(!save(edit).ok);
+st.undo();
+assert.equal(read(st,l.key).steps.length,1);
+st.undo();
+assert.equal(floor().lines.length,0);
+const both=save({...draft,tasks:[draft.tasks[0],edit.tasks[1]]});
+assert.ok(both.ok,both.msg);
+const pair = read(st,both.key);
+const change={...draft,key:pair.key,version:M.sig(pair),tasks:M.tasksOf(pair)};
+change.tasks[1].aid='sage';
+change.tasks[1].text='Check the sources.';
+const changed=save(change);
+assert.ok(changed.ok,changed.msg);
+assert.equal(read(st,both.key).steps[1].agentId,'sage');
+assert.equal(read(st,both.key).steps[1].brief,'Check the sources.');
+assert.equal(floor().lines.length,1);
+// Place the missing Web dish in the actual capability room and verify that
+// the computed tool grant changes without changing who owns either step.
+const firstDock=read(st,both.key).steps[0].id;
+assert.ok(!st.bayObjects('orion',firstDock).includes('dish'));
+const spot=m('repeatspace').webSpot(st,'orion',firstDock);
+assert.ok(spot && st.addProp(spot).ok);
+assert.ok(st.bayObjects('orion',firstDock).includes('dish'));
+assert.equal(m('repeatspace').webSpot(st,'orion',firstDock),null);
+assert.equal(read(st,both.key).steps[1].agentId,'sage');
+console.log('workflow-strip: placement, exact floor selection, stale edits, reassign, extend and undo passed');
+
+assert.equal(M.description([{text:'Draft a welcome email for Jo at Sunrise Bakery.'}]), 'Draft a welcome email for Jo at Sunrise Bakery');
+assert.ok(M.description([{text:'Give me a detailed quarter by quarter comparison of these two businesses.'}]).endsWith('…'));
+
+const reply='Subject: Hi\n\nHere is the draft.\n';
+for (const [brief,files] of [['Edit this',[]],['Edit this',['draft.txt']],['',[]]]) {
+  const framed=env.Pipeline.handoffPrompt('Start','orion',reply,1,brief,null,true,files);
+  assert.equal(env.Pipeline.receivedText(framed),reply);
+}
+assert.equal(env.Pipeline.receivedText(reply),reply);
+
+
+// A full room must not make Save depend on building a conveyor. Exercise a
+// crowded station, rehydrate its actual serialized data and undo placement.
+function crowdedStation() {
+  const seed=require('../dev/seed-living-repeat').fixture({prewired:false});
+  let station=env.WorldModel.create(seed.save.doc.station);
+  const scope={...env,module:{exports:{}},App:{station:()=>station},StationUI:{h:{present:env.crew}},console};
+  vm.runInNewContext(fs.readFileSync(require.resolve('../frontend/app/windows/workflows'),'utf8'),scope);
+  const lines=()=>scope.module.exports._floor().lines, byKey=(st,k)=>lines().find(l=>l.key===k);
+  const plan={name:'Etsy research',room,tasks:[{aid:'orion',text:'Research wall art.'},{aid:'luna',text:'Suggest three designs.'}]};
+  const place=(d,grow=false)=>M.save(d,station,env,byKey,grow);
+  for (let i=0; i<6 && place({...plan,name:'Existing '+i}).ok; i++) {}
+  assert.ok(lines().length>0);
+  assert.equal(place(plan).ok,false);
+  const previous=lines().map(M.sig);
+  const rects=JSON.stringify(station.roomById(room).rects);
+  const {row}=M.saveDraft(plan,station,'pending-1');
+  assert.ok(M.recorded(station.serialize(),{row}));
+  assert.ok(!M.recorded(station.serialize(),{row:{...row,tasks:row.tasks.slice(1)}}));
+  const resume=p=>({...p,pendingId:p.id,pendingVersion:JSON.stringify(p)});
+  const edited=M.saveDraft({...resume(row),tasks:[row.tasks[0],{aid:'luna',text:'Design three posters.'}]},station).row;
+  assert.equal(M.saveDraft(resume(row),station).ok,false);
+  station=env.WorldModel.create(station.serialize());
+  assert.deepEqual(M.pending(station),[edited]);
+  assert.ok(M.recorded(station.serialize(),{row:edited}));
+  assert.ok(!M.recorded(station.serialize(),{row}));
+  const next=resume(edited);
+  assert.equal(place(resume(row),true).ok,false);
+  assert.ok(M.spaceFor(next,station,env)?.rect);
+  assert.equal(JSON.stringify(station.roomById(room).rects),rects);
+  assert.deepEqual(lines().map(M.sig),previous);
+  const result=place(next,true);
+  assert.ok(result.ok,result.msg);
+  const line=byKey(station,result.key);
+  assert.ok(M.verify(line,room,edited.tasks));
+  assert.deepEqual(M.pending(station),[]);
+  assert.deepEqual(lines().filter(l=>l.key!==result.key).map(M.sig),previous);
+  const record={intakeId:line.intakeId,label:station.propById(line.intakeId).label,outbox:line.outbox,tasks:M.tasksOf(line),prior:row.id};
+  assert.ok(M.recorded(station.serialize(),record));
+  station.undo();
+  assert.ok(!M.recorded(station.serialize(),record));
+  assert.equal(JSON.stringify(station.roomById(room).rects),rects);
+  assert.deepEqual(lines().map(M.sig),previous);
+  assert.deepEqual(M.pending(station),[edited]);
+  const original=require('../dev/seed-living-repeat').fixture({prewired:false}).save.doc.station;
+  assert.ok(station.replaceLayout(original).ok);
+  assert.deepEqual(M.pending(station),[edited],'changing floor plans cannot erase unplaced steps');
+  station.undo();
+  const moved=place({...next,room:seed.rooms.r4});
+  assert.ok(moved.ok,moved.msg);
+  assert.ok(M.verify(byKey(station,moved.key),seed.rooms.r4,edited.tasks));
+  assert.deepEqual(M.pending(station),[]);
+  // Another window saved B while this window placed A. An empty keyed
+  // list is intentional here. Deleting the field would drop both plans.
+  const other={...edited,id:'plan-b'};
+  const merged=require('../sidecar/save-merge').merge3([edited],station.serialize().meta.workflowDrafts,
+    [edited,other],['station','meta','workflowDrafts'],{overrode:[],lost:[]});
+  assert.deepEqual(merged,[other]);
+  console.log('workflow-strip: saved steps survive crowded rooms, edits, reload, expansion, undo and relocation');
+}
+crowdedStation();
+
+// Exercise the controller against the compiled room, not made-up prop IDs.
+// A late read of an earlier job must never replace the selected delivery.
+async function exerciseStrip() {
+  const S={}, active=demo.save.doc.station.rooms[room];
+  const roomObj={id:room,name:active.name,crewIds:['orion','luna','sage']};
+  const scope={activeRoomObj:()=>roomObj, activeRoomId:()=>room, rooms:()=>[roomObj]};
+  const context={module:{exports:{}}, StripModel:M, RoomScope:scope, Pipeline:env.Pipeline,
+    RunOutcome:{ofRow:r=>({ok:r.reason==='done'})}};
+  vm.runInNewContext(fs.readFileSync(require.resolve('../frontend/app/workflowstrip'),'utf8'),context);
+  let resolveOld, old=new Promise(done=>{resolveOld=done;});
+  const live=read(st,both.key), final={line:live.key,id:'new',status:'delivered',streamId:'thread',output:'Verified result',
+    runs:[{agentId:'sage',runId:'step-two',dockId:live.steps[1].id,reason:'done'},
+      {agentId:'orion',runId:'step-one',dockId:live.steps[0].id,reason:'done'}]};
+  let jobs=0, sends=0;
+  const ui={S, floor, env:()=>env, lineOf:(f,key)=>f.lines.find(l=>l.key===key), alive:()=>true,
+    crew:()=>env.crew, starts:()=>'by hand only', name:id=>id.toUpperCase(), esc:t=>String(t), thumb:()=>'', demo:()=>false,
+    paint(){},schedule(){},refresh(){},poll(){},focus(){},locate(){},open:v=>Object.assign(S,v),web:()=>false,plain:t=>t,
+    runningJob:()=>false, routine:()=>false,evidence:()=>({}),send(){sends++;},
+    loadJob:id=>id==='old'?old:Promise.resolve(final),
+    get:async url=>{
+      if (url.includes('line-jobs')) {jobs++;return {status:200,j:{jobs:[final]}};}
+      if (url.includes('transcript')) return {status:200,j:{turns:[
+        {role:'user',sourceRunId:'step-two',agentId:'sage',streamId:'thread',content:'Handed over'},
+        {role:'assistant',sourceRunId:'other',content:'Wrong job'},
+        {role:'assistant',sourceRunId:'step-one',agentId:'orion',streamId:'thread',content:'Handed over'},
+        {role:'assistant',sourceRunId:'step-one',agentId:'sage',streamId:'thread',content:'Wrong speaker'},
+        {role:'assistant',sourceRunId:'step-one',agentId:'orion',streamId:'other',content:'Wrong session'},
+        {role:'assistant',sourceRunId:'step-two',agentId:'orion',content:'Wrong speaker'},
+        {role:'assistant',sourceRunId:'step-two',agentId:'sage',streamId:'thread',content:'Correct step'},
+        {role:'assistant',sourceRunId:'step-two',agentId:'sage',streamId:'other',content:'Wrong session'}]}};
+      return {status:200,j:{runs:[]}};
+    }};
+  const strip=context.module.exports.create(ui), view=()=>strip.html(floor());
+  strip.home();
+  assert.match(view(),/New workflow/);
+  assert.doesNotMatch(view(),/textarea|wh-request/);
+  strip.loadLine(live,0,false,'old');
+  assert.ok(strip.machine(live.outbox));
+  await new Promise(setImmediate);
+  resolveOld({...final,id:'old',output:'Earlier result'});
+  await new Promise(setImmediate);
+  assert.match(view(),/Verified result/);
+  assert.doesNotMatch(view(),/Earlier result/);
+  assert.ok(strip.machine(live.steps[1].id));
+  await new Promise(setImmediate);
+  assert.match(view(),/Step 2 · SAGE/);
+  const node={querySelector:()=>null,isConnected:true,contains:()=>true};
+  const click=(controller,attrs)=>{
+    controller.wire({querySelector:()=>node});
+    const button={dataset:attrs,hasAttribute:a=>Object.hasOwn(attrs,a.slice(5).replace(/-([a-z])/g,(_,c)=>c.toUpperCase()))};
+    return node.onclick({target:{closest:()=>button}});
+  };
+  strip.wire({querySelector:()=>node});
+  await new Promise(setImmediate);
+  assert.match(view(),/Verified result/);
+  assert.doesNotMatch(view(),/Correct step|data-strip="final"|ws-description|ws-author|>Change agent</);
+  assert.match(view(),/data-pos="1" aria-pressed="true" aria-expanded="false"/);
+  const copies=[];
+  context.WorkHome={copy:t=>copies.push(t)};
+  click(strip,{strip:'input'});
+  assert.match(view(),/Handed over/);
+  click(strip,{strip:'copy'});
+  click(strip,{pos:'1'});
+  assert.match(view(),/data-assign-strip="sage"/);
+  click(strip,{assignStrip:'sage'});
+  assert.match(view(),/Handed over/,'keeping the agent must leave the view and run intact');
+  click(strip,{strip:'step'});
+  click(strip,{strip:'copy'});
+  assert.deepEqual(copies,['Handed over','Verified result']);
+  click(strip,{pos:'0'});
+  strip.wire({querySelector:()=>node});
+  await new Promise(setImmediate);
+  assert.match(view(),/Handed over/);
+  assert.doesNotMatch(view(),/Wrong (speaker|job|session)|Correct step|Verified result/);
+  click(strip,{history:'new'});
+  await new Promise(setImmediate);
+  assert.match(view(),/data-pos="1" aria-pressed="true"/);
+  click(strip,{pos:'1'});
+  click(strip,{assignStrip:'luna'});
+  assert.doesNotMatch(view(),/Verified result/);
+  click(strip,{strip:'options'});
+  click(strip,{strip:'discard'});
+  await new Promise(setImmediate);
+  assert.match(view(),/data-pos="1" aria-pressed="true"/);
+  assert.match(view(),/Verified result/);
+  for (const flag of [{unapproved:true},{continuation:true},{status:'held'}]) {
+    ui.loadJob=async()=>({...final,...flag});
+    strip.loadLine(live,0,true,final.id);
+    await new Promise(setImmediate);
+    assert.match(view(),/Needs review/);
+    assert.doesNotMatch(view(),/Verified result|Correct step|data-file-index|data-strip="(retry|copy)"/);
+  }
+  ui.loadJob=async()=>final;
+  assert.ok(strip.machine(live.intakeId));
+  assert.match(view(),/Step 1 · ORION/);
+  assert.equal(sends,0);
+  assert.ok(jobs>=2);
+  await new Promise(setImmediate);
+  const event={kind:'cron',lineId:live.key,jobId:'scheduled'};
+  let saved={...final,entry:'schedule',id:event.jobId,status:'running',runs:[],output:''};
+  ui.live=()=>({id:live.steps[0].id,text:'ORION is working'});
+  ui.loadJob=async id=>id===event.jobId?saved:final;
+  strip.loadLine(live,1,true,final.id);
+  await new Promise(setImmediate);
+  strip.placed(event);
+  assert.match(view(),/Verified result/,'keep explicitly selected history');
+  strip.loadLine(live,1,true);
+  await new Promise(setImmediate);
+  S.msg={text:'Scheduled for ORION'};
+  strip.placed({...event,lineId:'another-line'});
+  strip.placed({...event,jobId:undefined});
+  assert.match(view(),/Verified result/);
+  strip.placed(event);
+  assert.doesNotMatch(view(),/Verified result|Scheduled for ORION|data-strip="run"/);
+  await new Promise(setImmediate);
+  assert.equal(strip.watching(),true);
+  assert.match(view(),/ORION is working/);
+  assert.doesNotMatch(view(),/data-strip="stop"/,'manual Stop cannot stop a scheduled run');
+  saved={...saved,status:'delivered',output:'Scheduled delivery'};
+  strip.tick();
+  await new Promise(setImmediate);
+  assert.equal(strip.watching(),false);
+  assert.match(view(),/Scheduled delivery/);
+  assert.match(view(),/data-strip="run"/);
+  strip.placed(event);
+  assert.match(view(),/Scheduled delivery/,'no replay on duplicate crate');
+  assert.equal(sends,0);
+  strip.close();
+  ui.demo=()=>true;
+  ui.canDemo=()=>false;
+  const offline=context.module.exports.create(ui);
+  offline.fresh({room});
+  const draftView=offline.html(floor());
+  assert.doesNotMatch(draftView,/data-assign-strip=|>Draft<|>Change agent</);
+  assert.match(draftView,/aria-expanded="false"/);
+  assert.match(draftView,/ws-writing/);
+  assert.match(draftView,/ws-porthole/);
+  click(offline,{pos:'0'});
+  assert.match(offline.html(floor()),/data-assign-strip="luna"/);
+  click(offline,{assignStrip:'luna'});
+  assert.match(offline.html(floor()),/Step 1 · LUNA/);
+  assert.doesNotMatch(offline.html(floor()),/data-assign-strip=/);
+  assert.match(draftView,/textarea aria-label="Step purpose"/);
+  assert.match(draftView,/data-strip="templates"/);
+  click(offline,{strip:'templates'});
+  assert.match(offline.html(floor()),/Welcome email/);
+  click(offline,{strip:'sample'});
+  assert.match(offline.html(floor()),/Draft a welcome email/);
+  click(offline,{strip:'discard'});
+  assert.match(draftView,/aria-pressed="true"/);
+  offline.fresh({aid:'orion',room,text:'Find the latest AI news.'});
+  assert.doesNotMatch(offline.html(floor()),/data-strip="run"|Offline only/);
+  assert.match(offline.html(floor()),/data-strip="save"/);
+  assert.match(offline.html(floor()),/needs a connected model/);
+  offline.fresh({aid:'luna',room,text:'Design a reusable visual direction.',example:'Coffee shop reference'});
+  assert.doesNotMatch(offline.html(floor()),/Coffee shop reference|>Draft<|>Change agent</);
+  click(offline,{strip:'options'});
+  assert.match(offline.html(floor()),/Coffee shop reference/);
+  click(offline,{strip:'discard'});
+  // Save only. No successful notice until the station can read it back.
+  let confirm=false;
+  Object.assign(ui,{building:()=>false,sync(){},
+    confirmWorkflow:async record=>confirm && M.recorded(st.serialize(),record)});
+  offline.fresh({aid:'orion',room,name:'Etsy research',text:'Research wall art.'});
+  const html=()=>offline.html(floor());
+  ui.canDemo=()=>true;
+  assert.match(html(),/>▶ Run once</);
+  click(offline,{strip:'save'});
+  assert.match(html(),/Saving to Work/);
+  await new Promise(setImmediate);
+  assert.match(html(),/Save unconfirmed/);
+  assert.doesNotMatch(html(),/✓ Saved/);
+  const etsy=floor().lines.find(l=>l.name==='Etsy research');
+  assert.ok(etsy);
+  confirm=true;
+  await click(offline,{recheck:etsy.key});
+  assert.match(html(),/✓ Saved in DESIGN DECK. Nothing was run/);
+  assert.match(html(),/value="Etsy research"/);
+  assert.match(html(),/Research wall art/);
+  assert.match(html(),/>▶ Run</);
+  assert.doesNotMatch(html(),/New workflow|Run once|ws-writing/);
+  assert.match(html(),/ws-ready/);
+  click(offline,{strip:'home'});
+  assert.match(html(),/ws-chain/);
+  assert.ok(html().indexOf('Etsy research')>=0 && html().indexOf('Etsy research')<html().indexOf(live.name));
+  click(offline,{route:etsy.key});
+  await new Promise(setImmediate);
+  assert.match(html(),/Layout &amp; history|Layout & history/);
+  assert.doesNotMatch(html(),/>Advanced</);
+  click(offline,{strip:'options'});
+  assert.match(html(),/Run history/);
+  assert.doesNotMatch(html(),/textarea|New workflow/);
+  click(offline,{strip:'options'});
+  assert.match(html(),/Research wall art/);
+  click(offline,{strip:'home'});
+  assert.doesNotMatch(html(),/Nothing was run/);
+  let goal=null,manager=null;
+  ui.goal=t=>{goal=t;};
+  ui.manage=(section,id)=>{manager={section,id};};
+  offline.fresh({room,aid:'orion',tasks:[{aid:'orion',text:'Research markets'},{aid:'luna',text:'Design a brief'}]});
+  click(offline,{pos:'1'});
+  click(offline,{strip:'repeat'});
+  assert.match(html(),/Run all 2 steps/);
+  assert.match(html(),/Until complete · LUNA/);
+  assert.match(html(),/Step 2 only/);
+  click(offline,{strip:'goal'});
+  assert.equal(goal.text,'Design a brief');
+  assert.equal(goal.aid,'luna');
+  assert.equal(goal.index,1);
+  assert.equal(goal.previous,'ORION');
+  assert.equal(goal.count,2);
+  assert.ok(goal.workflow);
+  assert.equal(sends,0,'template selection, save and goal never dispatch');
+  click(offline,{strip:'home'});
+  context.WorkActivity=m('workactivity');
+  await click(offline,{strip:'activity'});
+  assert.match(html(),/Couldn’t read schedules or goals/);
+  click(offline,{strip:'schedules'});
+  assert.equal(manager.section,'routines');
+  click(offline,{strip:'goals'});
+  assert.equal(manager.section,'loops');
+  const rows=context.WorkActivity.records({cron:{enabled:true,halted:true,jobs:[
+    {id:'1',enabled:true,nextFireAt:Date.now()+999999},{id:'2',enabled:true,inFlight:true}]},
+    goals:{armed:true,loops:[{id:'3',pendingCount:2,state:'paused'}]}},x=>x);
+  assert.deepEqual(rows.map(r=>r.status),['Paused · Review 2','Running','Emergency stop']);
+  const home=m('workhome');
+  let openedLibrary;
+  const results=home.create({esc:String,active:()=>true,window:key=>{openedLibrary=key;}});
+  const filesKey = results.html({lines:[]}).match(/data-wh="([^"]+)">Files &amp; reviews/);
+  assert.ok(filesKey,'Results always offers the full file and review library');
+  const fileButton={dataset:{wh:filesKey[1]}};
+  results.wire({querySelectorAll:selector=>selector==='[data-wh]'?[fileButton]:[]});
+  await fileButton.onclick();
+  assert.equal(openedLibrary,'deliverables','Files & reviews opens the existing library without dispatching');
+  const combined=home.combined([{jobId:final.id,output:'Delivery'},{runId:'chat-id',status:'chat'}],[final],[live]);
+  assert.equal(combined.length,2);
+  const withheld=home.combined([{jobId:final.id,output:'unreviewed',files:[{name:'unsafe'}]}],[{...final,unapproved:true}],[live])[0];
+  assert.equal(withheld.status,'pending');
+  assert.ok(!withheld.output && !withheld.files);
+  assert.equal(combined.find(r=>r.jobId===final.id).output,'Delivery');
+  assert.ok(home.inRoom(combined.find(r=>r.jobId),{id:'other'},[{...live,route:{rooms:[room,'other']}}]));
+  assert.equal(sends,0);
+  console.log('workflow-strip: directory, exact job and run ownership, machine clicks without dispatch passed');
+}
+exerciseStrip().catch(e=>{console.error(e);process.exitCode=1;});

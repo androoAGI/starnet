@@ -71,7 +71,8 @@ async function main() {
   assert.ok(!/tell the Commander/.test(note), 'the old dead-end wording is gone');
   const ui = read('frontend/app/windows/connectors.js');
   const station = read('frontend/app/stationui.js');
-  assert.match(station, /\{ id: 'abilities', k: 'connectors', label: 'ABILITIES'/, 'the ABILITIES window is the connectors console');
+  assert.match(station, /connect: \{ label: 'CONNECT', first: 'abilities'/, 'CONNECT opens on ABILITIES');
+  assert.match(station, /\{ id: 'abilities', k: 'connectors', section: 'catalog', label: 'ABILITIES'/, 'the ABILITIES tab opens the connectors catalog');
   assert.match(ui, /mountConsole\(body, 'connectors', \[/, 'connectors.js mounts that console');
   assert.match(ui, /\{ id: 'mcp', label: 'CONNECTED'/, 'its CONNECTED tab exists');
   assert.match(ui, /<span class="sec-l">SERVICES<\/span>/, 'CONNECTED holds the SERVICES section');

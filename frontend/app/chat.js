@@ -1602,12 +1602,13 @@ const Chat = (() => {
         stopActive('esc');   // the card then says STOPPED BY YOU (ESC) — an Esc stop must never read as the run quitting
       }
     };
-    // SLASH PALETTE: a leading "/" opens the command menu and filters it live as you type past it.
-    // Once-guarded like every other wiring in this block: Chat.init re-runs per session entry
-    // (DISCONNECT -> resume), and #chat-input is a persistent node — an unguarded addEventListener
-    // stacked one more handler per re-entry.
+    // The composer survives reconnects. Bind the palette and optional workflow suggestion once.
     if (!input.__inputWired) {
       input.__inputWired = true;
+      if (typeof RepeatIntent !== 'undefined') RepeatIntent.bind(input, () => {
+        if (!activeWs || pendingAtts.length || queued.get(activeWs.id)?.length || historyLoads.get(activeWs)?.ready !== true || activeChoiceRows.size || askWaiting() || skillBeatBusy()) return null;
+        return { ws: activeWs, focus: focusVersion };
+      });
       input.addEventListener('input', () => { autoGrowInput(); warmChat(); histIdx = -1; const v = input.value; if (v[0] === '/') openSlash(v.slice(1)); else closeSlash(); });   // real typing exits history-recall mode
     }
     const stopBtn = el('chat-stop'); if (stopBtn) stopBtn.onclick = stopActive;
@@ -1615,9 +1616,7 @@ const Chat = (() => {
     wireComposerAttachments();   // ATTACHMENTS: paperclip · paste · drag-drop -> stage files in the composer
   }
 
-  // THE ONE SEND PATH — shared by Enter and the SEND chip. Handles: attachment-only sends, session history recall,
-  // typo'd/unknown slash commands (a LOCAL system line, never a paid model turn), type-ahead queueing while busy,
-  // and settling in-flight uploads so a staged file is never silently dropped.
+  // Enter and Send share the same path, including uploads, slash commands and busy queues.
   async function submitComposer() {
     const submissionFocusVersion = focusVersion;
     const t = input.value.trim();
@@ -1909,6 +1908,7 @@ const Chat = (() => {
   }
   // render the composer preview strip from pendingAtts (thumbnails for images, a glyph + name for files).
   function renderAttachStrip() {
+    if (pendingAtts.length && typeof RepeatIntent !== 'undefined') RepeatIntent.clear();
     if (!attachStrip) return;
     attachStrip.textContent = '';
     if (!pendingAtts.length) { attachStrip.hidden = true; return; }
@@ -1955,7 +1955,7 @@ const Chat = (() => {
     const id = String(streamId || ''), o = opts || {};
     if (!id) return { runs: 0, lines: 0, files: 0 };
     let runs = 0, lines = 0, files = 0;
-    const doomed = new Set((Array.isArray(o.runIds) ? o.runIds : []).map(String));
+    const doomed = new Set((Array.isArray(o.runIds) ? o.runIds : []).map(String)); if (typeof ContextStrip !== 'undefined') ContextStrip.forget(doomed);
     try { for (const [rid, meta] of Array.from(RUN_META)) if (doomed.has(rid) || (meta && meta.streamId === id)) { RUN_META.delete(rid); runs++; } } catch (_) {}
     try {
       lines = (sentNow.get(id) || []).length;
@@ -2015,6 +2015,7 @@ const Chat = (() => {
   function autoGrowInput() {
     if (!input) return;
     updateCharCount();
+    if (!input.value && typeof RepeatIntent !== 'undefined') RepeatIntent.clear();
     if (!input.value) { if (input.style.height) input.style.height = ''; _growLen = _growNl = _growH = 0; return; }
     if (typeof requestAnimationFrame !== 'function') { _measureGrow(); return; }
     if (!_growRaf) _growRaf = requestAnimationFrame(_measureGrow);
@@ -2440,6 +2441,7 @@ const Chat = (() => {
         ? '⚠ output has not arrived yet — StarNet will retry automatically when this session opens'
         : '⚠ couldn\'t load the output yet — StarNet will retry automatically when this session opens'
     });
+    read.ready = reachable;   // The promise outlives the read.
     const prevHist = ws.history || [];
     if (!readBack && JSON.stringify(next) === JSON.stringify(prevHist)) { if (setAside) noteSetAside(ws, loadToken, setAside); return reachable; }
     const appendOnly = !readBack && (typeof revealKey === 'undefined' || !revealKey) && !read.keepView && prevHist.length > 0 && next.length > prevHist.length && log && log.children && log.children.length > 0 && activeWs && activeWs.id === ws.id && typeof historyPinSeq !== 'undefined' && historyPinSeq === loadToken && typeof Channels !== 'undefined' && !Channels.isBusy(ws.id) && typeof renderHistory === 'function' && typeof syncStatus === 'function' && typeof pinLoadedHistoryAfterLayout === 'function' && JSON.stringify(next.slice(0, prevHist.length)) === JSON.stringify(prevHist);
@@ -2503,12 +2505,11 @@ const Chat = (() => {
     revealKey = '';   // a reveal into this conversation runs after load(); this only drops a stale one
     const nextWs = ws || (typeof Workstreams !== 'undefined' ? Workstreams.active() : null);
     const prevWs = activeWs;
-    if (activeWs?.id !== nextWs?.id) focusVersion++;
+    if (activeWs?.id !== nextWs?.id) { focusVersion++; if (typeof RepeatIntent !== 'undefined') RepeatIntent.clear(); }
     activeWs = nextWs;
     paintTitle();
     if (prevWs && nextWs && prevWs.id !== nextWs.id && typeof sealLeft === 'function') sealLeft(prevWs);   // it just left the screen: if a run's rows are unread, the seal pass reads them now
-    // ANOTHER CONVERSATION IS ON SCREEN (gh#158): an offer panel over COMMS (the first-task hand-off included) steps aside,
-    // unanswered, so COMMS shows the conversation now open and its message box. A re-sync of the same one never does.
+    // Only a switch steps an offer aside. Re-syncing the same conversation never does.
     if (prevWs && nextWs && prevWs.id !== nextWs.id) stepOfferAside('session');
     noteContinuity(activeWs, 'session-selected');
     heldCard = null; heldQueue.length = 0;
@@ -3877,7 +3878,7 @@ const Chat = (() => {
     return fetch(url, { cache: 'no-store' }).then(r => {
       if (!r.ok) throw new Error('file HTTP ' + r.status);
       return r.blob();
-    }).then(b => URL.createObjectURL(b));
+    }).then(b => URL.createObjectURL(/\.svg$/i.test(title) && b.type!=='image/svg+xml' ? new Blob([b],{type:'image/svg+xml'}) : b));
   }
   // Wire an anchor to OPEN a workspace file. The href IS the real jailed /api/file URL (query-token
   // auth — apiauth's documented native-load escape hatch, since a link navigation cannot attach the
@@ -5750,7 +5751,7 @@ const Chat = (() => {
     text.textContent = (job && job.text
       ? 'your test job (“' + (job.text.length > 70 ? job.text.slice(0, 70) + '…' : job.text) + '”) rides the real belts'
       : 'a labeled test crate (“SAMPLE JOB…”) rides the real belts — write your own test job in the INBOX’s Workflow panel —')
-      + ' — the router picks the dock, the run spends real budget, and the reply lands in this line’s OUTBOX and is also filed in DELIVERABLES.';
+      + ' — the router picks the dock, the run spends real budget, and the reply lands in this line’s OUTBOX and is also filed in FILES & REVIEWS.';
     const btns = document.createElement('span'); btns.className = 'consent-btns';
     item.appendChild(text); item.appendChild(btns);
     r.body.appendChild(item);
@@ -7253,7 +7254,7 @@ const Chat = (() => {
     if (Dialogue.preempt) return !!Dialogue.preempt(why);
     return !!(Dialogue.stepAside && Dialogue.stepAside(why));
   }
-  function noteAskLanding() { return stepOfferAside('ask'); }
+  function noteAskLanding() { if (typeof RepeatIntent !== 'undefined') RepeatIntent.clear(); return stepOfferAside('ask'); }
   /* A TASK THE COMMANDER TYPED COMPLETES A PENDING FIRST-TASK HAND-OFF (gh#158), on the composer paths that never reach send()'s
      own check: a group conversation (GroupChat.sendText) and the busy type-ahead queue. Same classifier as send() (the agent's
      last reply as context), and PitchStore.noteCommsTask keeps the first task pending on a station that cannot run it. */
@@ -8925,6 +8926,7 @@ const Chat = (() => {
         if (!parts[pi].trim()) continue;
         const r = row('agent', { stamp: stamp, who: spoke });   // past turns render as plain GROUPED messages; only the LIVE reply is the lit headline
         if (m.error) r.d.classList.add('err');
+        else if (pi === parts.length - 1 && typeof RepeatWork !== 'undefined') RepeatWork.chatButton(r.d, activeWs, m, parts[pi]);
         renderProse(r.body, parts[pi], { files });   // same linkify path as live tokens, so replayed history matches
       }
       if (m.stopped && m.stopNote) endLogLine(m.stopNote, m.stopWord);   // WHY it stopped survives the reload, in its outcome's mark (review 9.3)
@@ -9090,9 +9092,10 @@ const Chat = (() => {
         if (typeof Fork !== 'undefined' && Fork.stripMarkers) { raw = Fork.stripMarkers(raw); flushProse(); }
         else if (typeof TaskIntent !== 'undefined' && TaskIntent.strip) { raw = TaskIntent.strip(raw); flushProse(); }
       },
-      // the run's last paragraph closes: its caret goes (a run that is over is not typing), and STEADY VIEW holds the line it
-      // took at the transcript's end until the run compacts (`steady` is undeclared in the sandboxes that lift this function)
-      done() { if (typeof steady !== 'undefined' && steady && seg) steady.closing(seg.d, closeSeg); else closeSeg(); },
+      done(result) {
+        if (result && seg && typeof RepeatWork !== 'undefined') RepeatWork.chatButton(seg.d, result.ws, result, shownProse(true));
+        if (typeof steady !== 'undefined' && steady && seg) steady.closing(seg.d, closeSeg); else closeSeg();
+      },
       // m = the plain-language headline to LEAD with; rawDetail (optional) = the original technical text, kept
       // accessible as a dim sub-line + a title tooltip so debugging info isn't lost, just de-emphasized.
       error(m, rawDetail) {
@@ -10255,6 +10258,7 @@ const Chat = (() => {
   // show the Stop control + the queued pills for whatever stream is on screen. Called from syncStatus (covers
   // switch + turn-end) and at send() start (status goes 'thinking…' without a syncStatus).
   function updateControls() {
+    if (typeof RepeatIntent !== 'undefined') RepeatIntent.sync();
     const stop = el('chat-stop');
     if (stop) {
       stop.hidden = !isBusy();
@@ -10480,7 +10484,7 @@ const Chat = (() => {
        read as a contradiction). */
     const set = localLine('⊙ goal set for this session only: ' + s.goal + ' (budget ' + s.maxTurns + ' turns). It works while StarNet is open and stays with this session through a reload. Working toward it…');
     if (set && typeof StationUI !== 'undefined' && StationUI.openTerm) {
-      systemDoor(set, '▸ AUTOMATE › GOAL LOOPS', () => StationUI.openTerm('automation', 'loops'), { cls: 'goal-loops-door', lead: 'Lasting goal loops:', dest: 'automation:loops' });
+      systemDoor(set, '▸ UNTIL COMPLETE', () => StationUI.openTerm('automation', 'loops'), { cls: 'goal-loops-door', lead: 'Lasting goal loops:', dest: 'automation:loops' });
     }
     // an untitled session is named from its goal NOW (no-op when it already has a name): the first step may wait on a busy
     // stream or a pending card, and the rail row + COMMS title must never wear the continuation prompt meanwhile
@@ -10760,7 +10764,7 @@ const Chat = (() => {
       const st = localLine('Loop: every ' + cur.label + ', ' + cur.fired + '/' + LOOP_MAX_ITERS + ' runs done'
         + (cur.skipped ? ', ' + cur.skipped + ' tick' + (cur.skipped === 1 ? '' : 's') + ' skipped (a run, a question or another stream had the floor)' : '')
         + ' — "' + String(cur.prompt).slice(0, 60) + '". It stops if you close StarNet; /routine makes it permanent.');
-      automateDoor(st, '▸ AUTOMATE › SCHEDULES › NEW', 'routines-create');   // org P19: the lasting form of a loop is a schedule (its own label: it opens the New schedule form, not the list)
+      automateDoor(st, '▸ NEW SCHEDULE', 'routines-create');   // org P19: the lasting form of a loop is a schedule (its own label: it opens the New schedule form, not the list)
       return st;
     }
 
@@ -11237,7 +11241,7 @@ const Chat = (() => {
   async function cronCommand(args) {
     const raw = String(args || '').trim().toLowerCase();
     // org P19: /cron runs HERE (a client action, not a server 'say'), so its reply carries the SCHEDULES door itself
-    const reply = t => { const n = localLine(t); automateDoor(n, '▸ AUTOMATE › SCHEDULES', 'routines'); return n; };
+    const reply = t => { const n = localLine(t); automateDoor(n, '▸ SCHEDULES', 'routines'); return n; };
     try {
       if (/^(on|enable|enabled|arm)$/.test(raw) || /^(off|disable|disabled|disarm)$/.test(raw)) {
         const want = /^(on|enable|enabled|arm)$/.test(raw);
@@ -11661,7 +11665,7 @@ const Chat = (() => {
   // the server ran /routine or /away and printed its reply: the reply carries the door to the tab that holds that work
   // (/cron is a CLIENT action — cronCommand attaches its own door)
   // (client-side only — sidecar/slash.js and its reply text are unchanged)
-  const SERVER_SLASH_DOORS = { routine: ['▸ AUTOMATE › SCHEDULES', 'routines'], away: ['▸ AUTOMATE › AWAY WORK', 'away'] };
+  const SERVER_SLASH_DOORS = { routine: ['▸ SCHEDULES', 'routines'], away: ['▸ AWAY WORK', 'away'] };
   let lastSaid = null;
   async function dispatchSlash(item, rawInput) {
     lastSaid = null;
@@ -12041,17 +12045,17 @@ const Chat = (() => {
           // thumbnail, with no backend change. Unknown extensions fall back to the plain clickable row.
           if ((ev.kind === 'file' || ev.kind === 'image') && !seenDeliv[ev.title]) {
             seenDeliv[ev.title] = true; runDeliv++;
-            const mk = mediaKindOf(ev.title);
+            const mk = mediaKindOf(ev.title), writeRoot = !ev.agentId || ev.agentId === turnAgentId ? runRoot : null;
             if (isActiveWs(ws)) {
               breakLive();
-              if (mk === 'image') imageDeliverableLine(ev.title, ev.agentId);
-              else if (mk === 'video' || mk === 'audio') mediaPlayerLine(ev.title, ev.agentId, mk);
-              else deliverableLine(ev.title, ev.agentId);
+              if (mk === 'image') imageDeliverableLine(ev.title, ev.agentId, writeRoot);
+              else if (mk === 'video' || mk === 'audio') mediaPlayerLine(ev.title, ev.agentId, mk, writeRoot);
+              else deliverableLine(ev.title, ev.agentId, writeRoot);
               noteShownDeliverable(Channels.runIdOf(ws.id), ev.title);
             }
             // the frozen 'deliverable' event carries no runId/time — synthesize from the live run + clock.
             // record the rendered media kind so a future history/replay surface can re-render the same way.
-            if (typeof Workstreams !== 'undefined') Workstreams.recordDeliverable(ws.id, { title: ev.title, kind: mk === 'file' ? ev.kind : mk, runId: Channels.runIdOf(ws.id), t: Date.now(), agentId: ev.agentId !== (ws.agentId || 'agent') ? ev.agentId : undefined });   // a worker's file replays in the worker's own folder
+            if (typeof Workstreams !== 'undefined') Workstreams.recordDeliverable(ws.id, { title: ev.title, kind: mk === 'file' ? ev.kind : mk, runId: Channels.runIdOf(ws.id), root: writeRoot, t: Date.now(), agentId: ev.agentId !== (ws.agentId || 'agent') ? ev.agentId : undefined });   // a worker's file replays in the worker's own folder
             // POST-RUN DEDUPE: the recap card is the single artifact ledger. When the deliverable is ALREADY
             // visible in the on-screen transcript (inline row above + recap card below), the toast is a third
             // copy that also parks over the composer — suppress it. A BACKGROUND-stream deliverable isn't shown
@@ -12256,7 +12260,7 @@ const Chat = (() => {
               .catch(() => {});
           }, 1500);
         }
-        if (isActiveWs(ws) && activeLiveRow) activeLiveRow.done();
+        if (isActiveWs(ws) && activeLiveRow) activeLiveRow.done(chipOc === 'succeeded' && !cutShort && !taskQuestion && !postconditionUnmet ? { ws, sourceRunId: thisRunId } : null);
         if (isActiveWs(ws) && taskQuestion) presentTaskQuestion(ws, Object.assign({ runId: thisRunId }, taskQuestion));   // enriches with the stored recommendation, then renders
         // Belt-and-braces (live-caught 2026-07-16): a run can end 'clarifying' with the marker unparseable
         // client-side (e.g. a malformed/glued reply line) while the DURABLE brief holds the real validated
@@ -12295,9 +12299,6 @@ const Chat = (() => {
         if (isActiveWs(ws)) resolvePresence(ws, { outcome: chipOc, endReason: endWord, cutShort: cutShort, verificationRequired: postconditionUnmet, steps: runToolsOk, cost: runCost, stoppedBy: presenceStoppedBy });
         // WORK VISIBILITY: a passive recap of what this run PRODUCED, fetched from the run's recorded
         // artifacts ledger. A report, not an ask — it never claims the post-run beat slot. Fire-and-forget.
-        // DURATION HONESTY (2026-07-19): the recap's "RUN COMPLETE · M:SS" reads Channels.elapsedOf — the
-        // same confirmed-start, approval-pauses-excluded clock the live COMMS timer shows — never the raw
-        // send-click→teardown span (which silently counted connect latency + time paused waiting on YOU).
         // Read before the finally's Channels.end tears the channel down; 0/absent → the old span fallback.
         if (thisRunId) {
           const honestMs = (typeof Channels !== 'undefined' && Channels.elapsedOf) ? Channels.elapsedOf(ws.id, Date.now()) : 0;
@@ -12700,7 +12701,7 @@ const Chat = (() => {
 
   // the store asks for a conversation's packed rows through the same reader (Workstreams.sourceIdsOf: a purge must see every run a session holds)
   if (typeof Workstreams !== 'undefined' && Workstreams.setHydrator) Workstreams.setHydrator(ws => hydrateHistory(ws, { windowMs: 20000 }));
-  return { init, load, paintTitle, deliverTurns, forgetSession, send, consentInspect, appendConsentDetails, revealHistory, revealAsk, copyText, continuityDiagnostics, refreshStarters, sendOrQueue, continueConnectorTask, stopActive, status, localLine, broadcast, renderProse, toolRailOf, openFile, answerConsent, consentPhrase: actionPhrase, reconcileBackgroundAsks, setSystem, getHistory, hydrateHistory, sealRows, sealSoon, refreshFromStation, contextRef, abort, isBusy, beatBusy: skillBeatBusy, beginInterview, endInterview, echoUser, prefill, rememberSent: recordSent, autoGrowInput, choices, clearChoices, retireDeskPrompt, typeLine, nudge, clearNudge, offerCuriosity, offerFork, planGoalPath, briefingReceipt, isComposerEngaged, canFocusSession, runMeta, runDidWork, awayDigest, awayReview, awayRate, sampleCard, workshopReturn, refreshIdBar: renderIdBar, refreshGroupControls: updateControls, refreshAgentIdentity, setRosterStatus, askBudgetSpent, spendAsk, clockLabel: fmtClock, breakLabel: fmtBreak, workspaceFileRefs, imageBlobUrl, readableUrl, isCommandAsk,
+  return { init, load, paintTitle, deliverTurns, forgetSession, send, consentInspect, appendConsentDetails, revealHistory, revealAsk, copyText, continuityDiagnostics, refreshStarters, sendOrQueue, continueConnectorTask, stopActive, status, localLine, broadcast, renderProse, toolRailOf, openFile, answerConsent, consentPhrase: actionPhrase, reconcileBackgroundAsks, setSystem, getHistory, hydrateHistory, sealRows, sealSoon, refreshFromStation, contextRef, abort, isBusy, beatBusy: skillBeatBusy, beginInterview, endInterview, echoUser, prefill, rememberSent: recordSent, autoGrowInput, choices, clearChoices, retireDeskPrompt, typeLine, nudge, clearNudge, offerCuriosity, offerFork, planGoalPath, briefingReceipt, isComposerEngaged, canFocusSession, runMeta, runDidWork, awayDigest, awayReview, awayRate, sampleCard, workshopReturn, refreshIdBar: renderIdBar, refreshGroupControls: updateControls, refreshAgentIdentity, setRosterStatus, askBudgetSpent, spendAsk, clockLabel: fmtClock, breakLabel: fmtBreak, workspaceFileRefs, imageBlobUrl, readableUrl, isCommandAsk, openLightbox, fileBlobUrl,
     // the COMMS '▤ saved' row's folder / copy-path keys and their path resolver, shared with MY WORK › DELIVERABLES' FILES rows (org pass 10-14, P24)
     folderButton, copyPathButton, fullSavedPath: absoluteArtifactPath };
 })();

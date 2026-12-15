@@ -218,15 +218,21 @@ const path = require('node:path');
     check('reload 2: the completed hand-off is never offered over COMMS again', !box.panel && box.hitIsBox, JSON.stringify(box));
 
     /* ---- 4. gh#117: CREW › RECRUIT opens a bay that RECRUITS ---- */
-    await evalJS(cdp, `(() => { document.getElementById('bb-recruit').click(); return true; })()`);
+    await evalJS(cdp, `(() => {
+      document.getElementById('bb-crew').click();
+      const tab = document.querySelector('.term:not(.term-closing) [data-fam-tab="recruit"]');
+      if (!tab) throw new Error('Crew did not offer Recruit');
+      tab.click();
+      return true;
+    })()`);
     // measured where it opens, BEFORE any scroll: a key below the fold must fail here (review 10-27), not be scrolled into view
     const bay = await until(cdp, `(() => { const w = document.querySelector('.term.mkt-window'); const b = w && w.querySelector('.mkt-cta-main'); if (!w || !b) return null;
       const r = b.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-      return { title: ((w.querySelector('.term-title') || {}).textContent || '').trim(), cta: b.textContent.replace(/\\s+/g, ' ').trim(), onScreen: r.width > 0 && r.top >= 0 && r.bottom <= innerHeight + 1 && r.left >= 0 && r.right <= innerWidth + 1,
+      return { title: ((w.querySelector('.term-title') || {}).textContent || '').trim(), recruit: !!w.querySelector('[data-fam-tab="recruit"][aria-selected="true"]'), cta: b.textContent.replace(/\\s+/g, ' ').trim(), onScreen: r.width > 0 && r.top >= 0 && r.bottom <= innerHeight + 1 && r.left >= 0 && r.right <= innerWidth + 1,
         clickable: !!hit && (hit === b || b.contains(hit)), intent: (typeof Marketplace !== 'undefined' && Marketplace.currentIntent) ? Marketplace.currentIntent() : null,
         second: ((w.querySelector('.mkt-deploy-cur') || {}).textContent || '').trim() }; })()`, 40);
     await shot(cdp, '4-recruit-bay');
-    check('gh#117: CREW › RECRUIT opens the RECRUITMENT BAY', !!bay && /RECRUITMENT BAY/.test(bay.title), JSON.stringify(bay));
+    check('gh#117: CREW › RECRUIT opens the RECRUITMENT BAY', !!bay && bay.title === 'CREW' && bay.recruit, JSON.stringify(bay));
     check('gh#117: its intent is recruit', !!bay && bay.intent === 'recruit', JSON.stringify(bay));
     check('gh#117: its main key RECRUITS a new agent', !!bay && /^⏼ RECRUIT\b/.test(bay.cta), JSON.stringify(bay));
     check('gh#117: and that key is on screen and clickable where the bay opens (no scroll)', !!bay && bay.onScreen && bay.clickable, JSON.stringify(bay));
@@ -234,7 +240,7 @@ const path = require('node:path');
     await sleep(600);
     await evalJS(cdp, `(() => { App.openRecipes(); return true; })()`);   // WORK › MY WORK › RECIPES (stationui FAMILIES)
     const work = await until(cdp, `(() => { const w = document.querySelector('.term.mkt-window'); return w ? { title: ((w.querySelector('.term-title') || {}).textContent || '').trim(), intent: (typeof Marketplace !== 'undefined' && Marketplace.currentIntent) ? Marketplace.currentIntent() : null } : null; })()`, 40);
-    check('MY WORK’s door opens the same window as MY WORK (recipes intent)', !!work && /MY WORK/.test(work.title) && work.intent === 'recipes', JSON.stringify(work));
+    check('Templates opens the task library (recipes intent)', !!work && /TASK LIBRARY/.test(work.title) && work.intent === 'recipes', JSON.stringify(work));
 
     const errs = (diagnostics.exceptions || []).filter(e => !/favicon|ERR_ABORTED|net::ERR/i.test(String(e)));
     check('no uncaught page exceptions', errs.length === 0, errs.slice(0, 3).join(' | '));

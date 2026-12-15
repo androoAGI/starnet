@@ -1,0 +1,296 @@
+/* The library owns browsing gestures. Placement, permissions and undo stay in Build. */
+'use strict';
+
+const BuildLibrary = (() => {
+  // Keep the editor's real tools and shortcuts; give the five destinations a
+  // consistent, legible mark independent of the current font and color theme.
+  const icons = {
+    props: 'M12 2 22 7.5V17L12 22 2 17V7.5L12 2ZM2 7.5 12 13 22 7.5M12 13V22M7 5 17 10.2',
+    rooms: 'M3 3H21V21H3ZM3 12H10M14 12H21M12 3V8M10 12V16M10 20V21',
+    room: 'M3 3H21V21H3ZM8 8L16 16M10 16H16V10',
+    hall: 'M2 4V20M22 4V20M2 8H22M2 16H22M6 12H8M11 12H13M16 12H18',
+    surfaces: 'M12 3 22 8 12 13 2 8 12 3ZM2 12 12 17 22 12M2 16 12 21 22 16',
+    workflow: 'M5 13H19A4 4 0 0 1 19 21H5A4 4 0 0 1 5 13ZM7 13V4H17V13M12 4V7M5 17h.2M12 17h.2M19 17h.2',
+    edit: 'M4 16 16 4 20 8 8 20 3 21 4 16ZM13 7 17 11M4 16 8 20M13 21H21',
+    saved: 'M12 2 15 8.5 22 9.5 17 14.5 18.3 21.5 12 18.2 5.7 21.5 7 14.5 2 9.5 9 8.5 12 2Z',
+    search: 'M17.5 10a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0ZM15.5 15.5 22 22',
+    presets: 'M3 3H21V21H3ZM3 9H21M10 9V21',
+    close: 'M14 5 7 12 14 19M20 5 13 12 20 19',
+    build: 'M2.5 16.5 16.5 2.5 21.5 7.5 7.5 21.5ZM14 5 17 8M10 9 12 11M6 13 9 16'
+  };
+  function icon(name) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('class', 'refit-symbol');
+    svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS(svg.namespaceURI, 'path');
+    path.setAttribute('d', icons[name]);
+    svg.append(path);
+    return svg;
+  }
+  function decorate(root) {
+    const bar = root.querySelector('.refit-library-tabs');
+    for (const b of bar.children) b.prepend(icon(b.dataset.buildGroup));
+    root.querySelector('.refit-title').prepend(icon('build'));
+    const head = root.querySelector('.refit-dock-head');
+    const title = head.querySelector('.refit-dock-head-t');
+    title.textContent = 'LIBRARY';
+    const find = head.querySelector('#refit-find');
+    find.setAttribute('aria-label', 'Search props');
+    find.replaceChildren(icon('search'));
+    const presets = head.querySelector('#refit-stations');
+    presets.replaceChildren(icon('presets'), 'Presets');
+    const fold = head.querySelector('#refit-kit-toggle');
+    const label = document.createElement('span');
+    label.textContent = 'Library';
+    fold.replaceChildren(icon('close'), label);
+    fold.title = 'Minimize library';
+    fold.setAttribute('aria-label', fold.title);
+  }
+  function heading(root, group) {
+    const tab = root.querySelector('.refit-library-tabs [aria-pressed="true"]');
+    root.querySelector('.refit-dock-head-t').textContent = tab?.textContent || group;
+  }
+
+  // Saved items are a local preference. Only live, pickable catalog entries can
+  // be shown. No world data or permission is stored alongside the ids.
+  const savedKey = 'starnet.build.saved-props.v1';
+  function readSaved() {
+    try {
+      const value = JSON.parse(localStorage.getItem(savedKey));
+      return new Set(Array.isArray(value) ? value.filter(id => typeof id === 'string') : []);
+    } catch { return new Set(); }
+  }
+  const saved = readSaved();
+  function savedProps(items) {
+    const byId = new Map(items.map(c => [c.id, c]));
+    return Array.from(saved, id => byId.get(id)).filter(Boolean);
+  }
+  function card(tile, spec, remove) {
+    const item = document.createElement('div');
+    item.className = 'refit-item';
+    const star = document.createElement('button');
+    star.type = 'button';
+    star.className = 'refit-save-prop';
+    star.append(icon('saved'));
+    function paint() {
+      const on = saved.has(spec.id);
+      star.setAttribute('aria-pressed', String(on));
+      star.setAttribute('aria-label', 'Save ' + spec.label);
+      star.title = on ? 'Remove from Saved' : 'Add to Saved';
+    }
+    paint();
+    star.onclick = () => {
+      if (saved.has(spec.id)) saved.delete(spec.id); else saved.add(spec.id);
+      try { localStorage.setItem(savedKey, JSON.stringify([...saved])); } catch { /* session only */ }
+      paint();
+      if (remove && !saved.has(spec.id)) {
+        const grid = item.parentElement;
+        const i = Array.prototype.indexOf.call(grid.children, item);
+        const dock = item.closest('.refit-dock');
+        remove();
+        const next = dock.querySelectorAll('.refit-save-prop');
+        (next[Math.min(i, next.length - 1)] || dock.querySelector('[data-prop-section="saved"]'))?.focus();
+      }
+    };
+    item.append(tile, star);
+    return item;
+  }
+
+  function searchRow({ query, count, search, clear }) {
+    const row = document.createElement('div');
+    row.className = 'refit-propsearch';
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'refit-input refit-searchfield';
+    input.id = 'refit-propsearch-input';
+    input.value = query;
+    input.spellcheck = false;
+    input.autocomplete = 'off';
+    input.setAttribute('aria-label', 'Search props');
+    input.setAttribute('aria-keyshortcuts', '/');
+    input.placeholder = 'Search ' + count + ' props or abilities';
+    if (window.matchMedia('(max-width: 700px)').matches) input.placeholder = 'Search ' + count + ' props';
+    input.oninput = () => search(input.value);
+    input.onkeydown = ev => {
+      if (ev.isComposing) return;
+      if (ev.key === 'Escape') {
+        ev.stopPropagation();
+        if (input.value) clear(); else input.blur();
+      } else if (ev.key === 'Enter' && input.value.trim()) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const tile = row.closest('.refit-propbrowser').querySelector('#refit-propgrid-host .refit-proptile');
+        if (!tile) return;
+        tile.scrollIntoView({ block: 'nearest' });
+        tile.click();
+        input.blur();
+        if (tile.offsetWidth) tile.focus({ preventScroll: true });
+      }
+    };
+    const shortcut = document.createElement('kbd');
+    shortcut.textContent = '/';
+    shortcut.setAttribute('aria-hidden', 'true');
+    const reset = document.createElement('button');
+    reset.type = 'button';
+    reset.className = 'bb sm refit-searchclear';
+    reset.textContent = '✕';
+    reset.setAttribute('aria-label', 'Clear search');
+    reset.onclick = clear;
+    row.append(icon('search'), input, shortcut, reset);
+    return row;
+  }
+
+  // One drag places one item. A click still picks up the repeating brush.
+  // Leave touch scrolling and tap-to-place alone. Only capture after a real drag.
+  function wireDrag(root, canvas, { preview, leave, drop, finish }) {
+    let cancel;
+    root.addEventListener('pointerdown', ev => {
+      if (cancel) { cancel(); return; }
+      const tile = ev.target.closest('#refit-propgrid-host .refit-proptile');
+      if (!tile || ev.button !== 0 || !ev.isPrimary || ev.pointerType === 'touch') return;
+      const id = ev.pointerId;
+      const events = new AbortController();
+      const options = { signal: events.signal, capture: true };
+      let dragging = false;
+      const onFloor = e => document.elementFromPoint(e.clientX, e.clientY) === canvas;
+      function end(e) {
+        events.abort();
+        cancel = null;
+        if (!dragging) return;
+        if (root.hasPointerCapture(id)) root.releasePointerCapture(id);
+        try {
+          if (e && onFloor(e) && tile.isConnected) drop(e, tile.dataset.prop);
+        } finally {
+          root.classList.remove('library-drag');
+          leave();
+          finish(tile.dataset.prop);
+        }
+      }
+      cancel = () => end();
+      window.addEventListener('pointermove', e => {
+        if (e.pointerId !== id) return;
+        if (!(e.buttons & 1) || !tile.isConnected) { end(); return; }
+        if (!dragging) {
+          if (Math.hypot(e.clientX - ev.clientX, e.clientY - ev.clientY) < 8) return;
+          root.setPointerCapture(id);
+          dragging = true;
+          root.classList.add('library-drag');
+          tile.click();
+        }
+        if (onFloor(e)) preview(e); else leave();
+      }, options);
+      window.addEventListener('pointerup', e => { if (e.pointerId === id) end(e); }, options);
+      window.addEventListener('pointercancel', e => { if (e.pointerId === id) end(); }, options);
+      root.addEventListener('lostpointercapture', e => { if (e.pointerId === id && e.target === root) end(); }, options);
+      window.addEventListener('blur', cancel, { signal: events.signal });
+      window.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && dragging) {
+          e.preventDefault(); e.stopImmediatePropagation(); end();
+        }
+      }, options);
+    });
+    return () => { if (cancel) cancel(); };
+  }
+
+  // Draw each thumbnail once as it approaches the visible shelf. Animated
+  // selections keep using Build's normal frame loop.
+  function watchShelf(host, thumbs, draw) {
+    if (typeof IntersectionObserver === 'undefined' || thumbs.length <= 36) {
+      draw(thumbs);
+      return null;
+    }
+    const pending = new Map(thumbs.map(t => [t.dctx.canvas, t]));
+    const observer = new IntersectionObserver(entries => {
+      if (!host.isConnected) { observer.disconnect(); return; }
+      const batch = [];
+      for (const entry of entries) {
+        if (!entry.isIntersecting || !pending.has(entry.target)) continue;
+        observer.unobserve(entry.target);
+        batch.push(pending.get(entry.target));
+        pending.delete(entry.target);
+      }
+      if (batch.length) draw(batch);
+      if (!pending.size) observer.disconnect();
+    }, { root: host, rootMargin: '240px 0px' });
+    for (const canvas of pending.keys()) observer.observe(canvas);
+    return observer;
+  }
+
+  // Always inspect the current instance. Names can repeat and Undo can replace objects.
+  function finder(station, label, art, inspect) {
+    const panel = document.createElement('div');
+    panel.className = 'refit-floor-finder';
+    const input = document.createElement('input');
+    input.className = 'refit-input';
+    input.type = 'text';
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    input.setAttribute('aria-label', 'Find a placed object');
+    input.placeholder = 'Find by object or room name';
+    const results = document.createElement('div');
+    results.className = 'refit-floor-list';
+    const more = document.createElement('button');
+    more.className = 'bb sm';
+    more.type = 'button';
+    const empty = document.createElement('div');
+    empty.setAttribute('role', 'status');
+    panel.append(input, results, more, empty);
+    const page = 12;
+    let limit = page;
+    function refresh() {
+      const q = input.value.trim().toLowerCase();
+      const list = station.props().map(p => {
+        const room = station.roomById(station.roomAt(p.x, p.y));
+        return { p, name: label(p.t), place: room?.name || '' };
+      }).filter(({ name, place, p }) => (name + ' ' + place + ' ' + p.x + ', ' + p.y).toLowerCase().includes(q))
+        .sort((a, b) => a.name.localeCompare(b.name));
+      const fragment = document.createDocumentFragment();
+      for (const { p, name, place } of list.slice(0, limit)) {
+        const button = document.createElement('button');
+        button.className = 'refit-floor-item';
+        button.type = 'button';
+        button.dataset.placed = p.id;
+        const icon = document.createElement('span');
+        art(icon, p);
+        const nameEl = document.createElement('span');
+        nameEl.textContent = name;
+        const position = document.createElement('small');
+        position.textContent = (place ? place + ' · ' : '') + p.x + ', ' + p.y;
+        button.append(icon, nameEl, position);
+        button.onclick = () => {
+          const current = station.propById(p.id);
+          if (current) inspect(current); else refresh();
+        };
+        fragment.append(button);
+      }
+      results.replaceChildren(fragment);
+      more.hidden = list.length <= limit;
+      more.textContent = 'SHOW MORE';
+      empty.hidden = list.length > 0;
+      empty.textContent = q ? 'No matching objects. Try another name.' : 'Place a prop to see it here.';
+    }
+    more.onclick = () => {
+      const first = limit;
+      limit += page;
+      refresh();
+      results.children[first]?.focus();
+    };
+    input.oninput = () => { limit = page; refresh(); };
+    input.onkeydown = ev => {
+      if (ev.isComposing) return;
+      if (ev.key === 'Escape') {
+        ev.stopPropagation();
+        if (input.value) { input.value = ''; input.oninput(); } else input.blur();
+      } else if (ev.key === 'Enter' && results.firstChild) {
+        ev.preventDefault(); ev.stopPropagation();
+        results.firstChild.click(); input.blur();
+      }
+    };
+    panel.refresh = refresh;
+    refresh();
+    return panel;
+  }
+
+  return { searchRow, wireDrag, watchShelf, finder, decorate, heading, icon, card, savedProps };
+})();

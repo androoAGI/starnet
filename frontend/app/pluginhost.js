@@ -425,7 +425,7 @@
   function openApp(a) {
     const key = registerApp(a);
     if (!key) return false;
-    const ui = UI(); if (ui && ui.openTerm) ui.openTerm(key);
+    const ui = UI(); if (ui && ui.showTerm) ui.showTerm(key); else if (ui && ui.openTerm) ui.openTerm(key);
     return true;
   }
   // the crew rewrote the page: move every open window of it onto the new code (a new digest = a new page URL)

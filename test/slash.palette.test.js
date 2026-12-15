@@ -128,7 +128,7 @@ A.ok(/closeSlash[\s\S]{0,200}slashValueMode = null/.test(src), 'closing the pale
     loop('status');
     A.ok(/It stops if you close StarNet; \/routine makes it permanent\.$/.test(lines[0]), '/loop status keeps its note: ' + lines[0]);
     const d = doorOf(node);
-    A.ok(d && d.type === 'button' && /\bsys-door\b/.test(d.className) && d.textContent === '▸ AUTOMATE › SCHEDULES › NEW', '/loop status carries one door key to SCHEDULES › NEW (its own label: it opens the form, not the list)');
+    A.ok(d && d.type === 'button' && /\bsys-door\b/.test(d.className) && d.textContent === '▸ NEW SCHEDULE', '/loop status carries one door key to SCHEDULES › NEW (its own label: it opens the form, not the list)');
     A.ok(doorRowOk(node, d), 'the key rides a door row of its own under the line, not the tail of its text');
     d.onclick(); A.eq(opened.pop(), 'automation:routines-create', '…which opens the New schedule form');
   }
@@ -144,10 +144,10 @@ A.ok(/closeSlash[\s\S]{0,200}slashValueMode = null/.test(src), 'closing the pale
       return { ok, door: doorOf(node) };
     };
     const routine = await run('routine', { type: 'say', title: 'Routines', lines: ['1. Morning brief'] });
-    A.ok(routine.ok && routine.door && routine.door.textContent === '▸ AUTOMATE › SCHEDULES', '/routine reply carries the SCHEDULES door');
+    A.ok(routine.ok && routine.door && routine.door.textContent === '▸ SCHEDULES', '/routine reply carries the SCHEDULES door');
     routine.door.onclick(); A.eq(opened.pop(), 'automation:routines', '…opening Scheduled jobs');
     const away = await run('away', { type: 'say', text: 'queued: a small dashboard' });
-    A.ok(away.ok && away.door && away.door.textContent === '▸ AUTOMATE › AWAY WORK', '/away reply carries the AWAY WORK door');
+    A.ok(away.ok && away.door && away.door.textContent === '▸ AWAY WORK', '/away reply carries the AWAY WORK door');
     away.door.onclick(); A.eq(opened.pop(), 'automation:away', '…opening AWAY WORK');
     // /cron is a CLIENT action (sidecar/slash.js gives it no dispatch:'server'): the sidecar answers {type:'client', action:'cron'}
     // and cronCommand prints the reply itself — so the door must ride cronCommand's own line, on every outcome
@@ -171,7 +171,7 @@ A.ok(/closeSlash[\s\S]{0,200}slashValueMode = null/.test(src), 'closing the pale
       };
       const live = await runCron({ ok: true, status: 200, json: () => Promise.resolve({ enabled: true, halted: false, jobs: [{ name: 'Morning brief' }] }) });
       A.ok(live.ok && /^Routines: scheduler on, 1 job/.test(live.lines[0] || ''), '/cron prints its own status line: ' + live.lines[0]);
-      A.ok(live.doors.length === 1 && live.doors[0].textContent === '▸ AUTOMATE › SCHEDULES', '/cron reply carries ONE SCHEDULES door');
+      A.ok(live.doors.length === 1 && live.doors[0].textContent === '▸ SCHEDULES', '/cron reply carries ONE SCHEDULES door');
       live.doors[0].onclick(); A.eq(opened.pop(), 'automation:routines', '…opening Scheduled jobs');
       const down = await runCron({ ok: false, status: 503, json: () => Promise.resolve(null) });
       A.ok(/real state is unknown/.test(down.lines[0] || '') && down.doors.length === 1, 'an unread /cron still says the state is unknown and keeps the door');
@@ -186,8 +186,8 @@ A.ok(/closeSlash[\s\S]{0,200}slashValueMode = null/.test(src), 'closing the pale
     const line = () => { const n = mkEl('cmsg system'); n.appendChild(mkEl('body')); run.appendChild(n); return n; };
     const automateDoor = new Function('StationUI', 'document', DOOR_SRC + '\nreturn automateDoor;')(SUI, doc);
     const systemDoor = new Function('StationUI', 'document', DOOR_SRC + '\nreturn systemDoor;')(SUI, doc);
-    const a0 = line(); automateDoor(a0, '▸ AUTOMATE › SCHEDULES', 'routines');
-    const b = line(); automateDoor(b, '▸ AUTOMATE › SCHEDULES', 'routines');
+    const a0 = line(); automateDoor(a0, '▸ SCHEDULES', 'routines');
+    const b = line(); automateDoor(b, '▸ SCHEDULES', 'routines');
     A.eq(run.querySelectorAll('sys-door').length, 1, 'a run of system lines shows the SCHEDULES door once');
     A.ok(!a0.querySelector('.sys-doors') && b.querySelectorAll('sys-door').length === 1, '…under the newest line that offers it (the emptied row leaves with it)');
     b.querySelector('.sys-door').onclick(); A.eq(opened.pop(), 'automation:routines', '…and it opens what the newest line offers');
@@ -195,23 +195,23 @@ A.ok(/closeSlash[\s\S]{0,200}slashValueMode = null/.test(src), 'closing the pale
     // even when two doors carry the same words
     const run2 = mkEl('chat-log');
     const line2 = () => { const n = mkEl('cmsg system'); n.appendChild(mkEl('body')); run2.appendChild(n); return n; };
-    const l1 = line2(); automateDoor(l1, '▸ AUTOMATE › SCHEDULES', 'routines-create');
-    const l2 = line2(); automateDoor(l2, '▸ AUTOMATE › SCHEDULES', 'routines');
+    const l1 = line2(); automateDoor(l1, '▸ SCHEDULES', 'routines-create');
+    const l2 = line2(); automateDoor(l2, '▸ SCHEDULES', 'routines');
     A.ok(l1.querySelectorAll('sys-door').length === 1 && l2.querySelectorAll('sys-door').length === 1, 'two doors to different places are both kept, whatever their words');
     l1.querySelector('.sys-door').onclick(); A.eq(opened.pop(), 'automation:routines-create', '…the first still opens New schedule');
-    const l3 = line2(); systemDoor(l3, '▸ AUTOMATE › SCHEDULES', () => {}, {});
-    const l4 = line2(); systemDoor(l4, '▸ AUTOMATE › SCHEDULES', () => {}, {});
+    const l3 = line2(); systemDoor(l3, '▸ SCHEDULES', () => {}, {});
+    const l4 = line2(); systemDoor(l4, '▸ SCHEDULES', () => {}, {});
     A.ok(!l3.querySelector('.sys-doors') && l4.querySelectorAll('sys-door').length === 1, 'a door given no destination still de-dupes on its own words');
-    A.ok(/automateDoor\(st, '▸ AUTOMATE › SCHEDULES › NEW', 'routines-create'\)/.test(src) && src.includes("SERVER_SLASH_DOORS = { routine: ['▸ AUTOMATE › SCHEDULES', 'routines']"), 'the loop door and the /routine door read differently');
-    const c = line(); automateDoor(c, '▸ AUTOMATE › AWAY WORK', 'away');
+    A.ok(/automateDoor\(st, '▸ NEW SCHEDULE', 'routines-create'\)/.test(src) && src.includes("SERVER_SLASH_DOORS = { routine: ['▸ SCHEDULES', 'routines']"), 'the loop door and the /routine door read differently');
+    const c = line(); automateDoor(c, '▸ AWAY WORK', 'away');
     A.ok(b.querySelectorAll('sys-door').length === 1 && c.querySelectorAll('sys-door').length === 1, 'a different door on the next line keeps both');
     run.appendChild(mkEl('cmsg agent'));   // a reply ends the run: the same door again belongs to a new run
-    const d = line(); automateDoor(d, '▸ AUTOMATE › SCHEDULES', 'routines');
+    const d = line(); automateDoor(d, '▸ SCHEDULES', 'routines');
     A.ok(b.querySelectorAll('sys-door').length === 1 && d.querySelectorAll('sys-door').length === 1, 'after an agent reply the door shows again');
-    const e = line(); systemDoor(e, '▸ AUTOMATE › GOAL LOOPS', () => {}, { cls: 'goal-loops-door', lead: 'Lasting goal loops:' });
-    const f = line(); systemDoor(f, '▸ AUTOMATE › GOAL LOOPS', () => {}, { cls: 'goal-loops-door', lead: 'Lasting goal loops:' });
+    const e = line(); systemDoor(e, '▸ UNTIL COMPLETE', () => {}, { cls: 'goal-loops-door', lead: 'Lasting goal loops:' });
+    const f = line(); systemDoor(f, '▸ UNTIL COMPLETE', () => {}, { cls: 'goal-loops-door', lead: 'Lasting goal loops:' });
     A.ok(!e.querySelector('.sys-doors') && f.querySelectorAll('sys-doors-lead').length === 1, 'a moved key takes its lead label along');
-    const g = line(); automateDoor(g, '▸ AUTOMATE › SCHEDULES', 'routines'); automateDoor(g, '▸ AUTOMATE › AWAY WORK', 'away');
+    const g = line(); automateDoor(g, '▸ SCHEDULES', 'routines'); automateDoor(g, '▸ AWAY WORK', 'away');
     A.ok(g.querySelectorAll('sys-doors').length === 1 && g.querySelectorAll('sys-door').length === 2, 'two keys on one line share ONE door row');
     A.ok(!/consent-btn/.test(DOOR_SRC), 'a system door is the system register\'s own key, not an approval card\'s consent key');
   }

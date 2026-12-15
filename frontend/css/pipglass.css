@@ -935,18 +935,18 @@ body.glass-demo.rows-inbox:not(.hud-mode) #left #workstreams .ws-row[data-runs="
   margin-left: 28px; grid-template-areas: "dot title pin meta";
 }
 body.glass-demo.rows-inbox:not(.hud-mode) #left #workstreams .ws-row[data-runs="older"] > .ws-agent { display: none; }
-body.glass-demo.rows-inbox:not(.hud-mode) #left #workstreams .ws-row[data-runs="older"] .ws-title { font-size: 16px !important; -webkit-line-clamp: 1; }
+body.glass-demo.rows-inbox:not(.hud-mode) #left #workstreams .ws-row[data-runs="older"] .ws-title { font-size: 16px !important; }
 
 /* the lamp is the station's own SQUARE glass lamp (glass-demo.css: empty when read, lit core when unread, the
    scan / reply strokes / approval mark / failure X inside it). Andrew 10-03: the one thing he did not want
    changed. This block only seats it on the agent's line. */
 body.glass-demo.rows-inbox:not(.hud-mode) #left #workstreams .ws-row > .ws-dot { justify-self: start; align-self: center; margin: 0; }
 
-/* line 2: the session's title, full width, two lines at most */
+/* line 2: the session title takes the full width */
 body.glass-demo.rows-inbox:not(.hud-mode) #left #workstreams .ws-title {
   margin: 0; font-size: var(--sn-rail-title) !important; line-height: 1.2; letter-spacing: 0;   /* THE RAIL'S TYPE GRID */
   color: color-mix(in srgb, var(--text) 86%, var(--panel2));
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere;
+  white-space: normal; overflow-wrap: anywhere;
 }
 body.glass-demo.rows-inbox:not(.hud-mode) #left #workstreams .ws-row:is(.sel, .unread, .attn) .ws-title { color: var(--ph-bright); }
 
@@ -1837,20 +1837,10 @@ body.glass-demo:not(.hud-mode) #screen-game #bottombar #ctx-gauge :is(.ctx-lbl, 
 body.glass-demo:not(.hud-mode) #screen-game #topbar :is(#tb-station .tb-lbl, #sig) { letter-spacing: 1.6px; }
 /* KEYS: every terminal key is tracked .9 (the COMMS keys' own), the choice keys included */
 body.glass-demo:not(.hud-mode) #screen-game #chat-panel :is(#chat-log, #gc-log) .choice { letter-spacing: .9px; }
-/* A ROW'S TWO LINES sit 2px apart everywhere (a CREW card's status, a NEEDS YOU ask, a session's title), and a session's
-   title too long for its two lines fades out at its end rather than in VT323's flat "…" (read as a typo); an older run's
-   one-line title the same */
+/* Keep the same separation as the crew rail. Let the title set the
+   row height, including earlier runs, even on the narrowest rail. */
 body.glass-demo.rows-inbox:not(.hud-mode) #screen-game #left #workstreams .ws-title {
-  margin-top: 2px; display: block; -webkit-line-clamp: none; max-height: 2.4em; overflow: hidden;
-  -webkit-mask-image: linear-gradient(#000, #000), linear-gradient(90deg, #000 calc(100% - 28px), transparent);
-  -webkit-mask-size: 100% calc(100% - 1.2em), 100% 1.2em; -webkit-mask-position: top, bottom; -webkit-mask-repeat: no-repeat;
-  mask-image: linear-gradient(#000, #000), linear-gradient(90deg, #000 calc(100% - 28px), transparent);
-  mask-size: 100% calc(100% - 1.2em), 100% 1.2em; mask-position: top, bottom; mask-repeat: no-repeat;
-}
-body.glass-demo.rows-inbox:not(.hud-mode) #screen-game #left #workstreams .ws-row[data-runs="older"] .ws-title {
-  max-height: none; white-space: nowrap;
-  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); -webkit-mask-size: auto;
-  mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-size: auto;
+  margin-top: 2px; display: block; white-space: normal; overflow-wrap: anywhere;
 }
 
 /* ============================================================

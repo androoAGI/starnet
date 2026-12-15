@@ -25,6 +25,8 @@ const ID_RX = /^[a-z0-9][a-z0-9-]{0,47}$/;
 const MAX_FILE = 512 * 1024, MAX_FILES = 48, MAX_TOTAL = 6 * 1024 * 1024;
 const TEXT_EXT = /\.(?:html?|css|m?js|json|svg|txt|md)$/i;
 const META_KEY = '_meta';
+const RESULTS_KEY = 'starnet.workflowResults.v1';
+const { makeKeyedMutex } = require('./durable-store.js');
 
 function slugify(name) {
   return String(name || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()
@@ -40,6 +42,7 @@ function makeApps(deps) {
   const template = deps.template;          // ({ id, name, description }) -> { 'index.html': text }
   const cron = deps.cron || null;          // { create(spec) -> {ok, job|error}, remove(jobId), get(jobId) -> job|null, armed() -> bool }
   const notify = deps.notify || { reload() {}, data() {} };
+  const resultWrites = makeKeyedMutex();
   const appDir = (id) => P.join(dir, id);
   const idOk = (id) => ID_RX.test(String(id || ''));
   // An app only ever retires a routine that is really ITS OWN (meta.appId): a jobId that points anywhere else —
@@ -108,9 +111,12 @@ function makeApps(deps) {
       catch (e) { if (!e || e.code !== 'EEXIST' || n > 200) throw e; id = slugify(name).slice(0, 44) + '-' + (++n); }
     }
     try {
-      const files = template({ id, name, description });
+      const workflowResults = spec.workflowResults === true;
+      const files = template({ id, name, description, workflowResults });
       for (const rel of Object.keys(files)) await fsp.writeFile(P.join(appDir(id), rel), files[rel], 'utf8');
-      await writeMeta(id, { id, name, description, createdAt: now(), builtAt: null, schedule: null });
+      const createdAt = now();
+      await writeMeta(id, { id, name, description, createdAt, builtAt: workflowResults ? createdAt : null,
+        ...(workflowResults ? { workflowResults: true } : {}), schedule: null });
     } catch (e) {
       await fsp.rm(appDir(id), { recursive: true, force: true }).catch((e2) => note('apps.create-cleanup', e2));
       throw e;
@@ -118,7 +124,11 @@ function makeApps(deps) {
     notify.reload(id);   // the station page learns a new app exists (the APPS dock appears, its window opens)
     return { id, name, description };
   }
-  async function remove(id) {
+  function remove(id) {
+    const key = String(id || '').trim();
+    return resultWrites.run(key, () => removeLocked(key));
+  }
+  async function removeLocked(id) {
     const { meta } = await need(id);
     if (meta.schedule && meta.schedule.jobId && cron && ownJob(id, meta.schedule.jobId)) {
       try { await cron.remove(meta.schedule.jobId); }
@@ -184,7 +194,7 @@ function makeApps(deps) {
   async function publish(id, key, value) {
     await need(id);
     const k = String(key || '');
-    if (k === META_KEY) throw new Error('"' + META_KEY + '" is kept by the station');
+    if (k === META_KEY || k === RESULTS_KEY) throw new Error('"' + k + '" is kept by the station');
     // Models often send the JSON as TEXT ("{\"items\":[…]}"): the page would then read a string with no .items and
     // show nothing. Text that is a JSON object or array is stored as that value.
     if (typeof value === 'string' && /^\s*[[{]/.test(value)) value = jsonOr(value);
@@ -201,7 +211,55 @@ function makeApps(deps) {
   }
   async function dataGet(id, key) {
     const r = await store.op(id, 'get', key);
-    return r.ok ? r.value : null;
+    if (!r.ok) return null;
+    if (String(key) === RESULTS_KEY && r.value && r.value.source === RESULTS_KEY) {
+      const meta = await readMeta(id);
+      if (!meta || !ownedFeed(r.value, meta.createdAt)) return null;
+    }
+    return r.value;
+  }
+
+  // A single reserved value keeps .latest and .items atomic. Never infer
+  // custom app schemas or overwrite a pre-existing key with unrelated data.
+  function ownedFeed(f, stamp) {
+    return !!(f && f.source === RESULTS_KEY && f.appCreatedAt === stamp && Array.isArray(f.items)
+      && f.items.length && f.items.length <= 12 && f.items.every(x => x && typeof x.jobId === 'string' && typeof x.output === 'string')
+      && f.latest && f.latest.jobId === f.items[0].jobId);
+  }
+  function refuse(message) { throw Object.assign(new Error(message), { userMessage: message }); }
+  function saveWorkflowResult({ appId: id, appCreatedAt }, job, alreadySaved) {
+    return resultWrites.run(id, async () => {
+      const meta = await readMeta(id);
+      if (!meta || meta.createdAt !== appCreatedAt) refuse('That app was removed or replaced. Choose an app again.');
+      const page = await record(id);
+      if (!meta.builtAt || !page || !page.digest) refuse('Finish building the app before saving results to it.');
+      if (alreadySaved) return;
+      const prior = await store.op(id, 'get', RESULTS_KEY);
+      if (!prior.ok) refuse('Could not read this app. Retry from Results.');
+      const feed = prior.value;
+      if (!ownedFeed(feed, appCreatedAt)) {
+        const keys = await store.op(id, 'keys');
+        if (!keys.ok || feed != null || keys.value.includes(RESULTS_KEY))
+          refuse('This app already uses the workflow data key. Choose a different app.');
+      }
+      const items = feed ? feed.items.slice(0, 12) : [];
+      const existing = items.find(x => x.jobId === job.id);
+      if (existing) {
+        if (existing.line !== job.line || existing.at !== job.endedAt || existing.output !== job.output)
+          refuse('The saved result has a different source. Check Results.');
+        return;
+      }
+      const latest = { jobId: job.id, line: job.line, name: job.name, at: job.endedAt, output: job.output };
+      items.unshift(latest);
+      const value = { source: RESULTS_KEY, appCreatedAt, updatedAt: now(), latest, items };
+      while (items.length > 12 || (items.length > 1 && JSON.stringify(value).length > 256 * 1024)) items.pop();
+      const saved = await store.op(id, 'set', RESULTS_KEY, value);
+      if (!saved.ok) refuse('The app could not store this result. Check its storage and retry.');
+      const check = await store.op(id, 'get', RESULTS_KEY);
+      if (!check.ok || JSON.stringify(check.value) !== JSON.stringify(value))
+        refuse('Could not confirm the app update. Retry from Results.');
+      try { notify.data(id); } catch (e) { note('apps.workflow-notify', e); }
+    });
   }
 
   // ---- schedule (an ordinary routine; the app remembers which) --------------------------------------------------
@@ -275,6 +333,9 @@ function makeApps(deps) {
     if (!meta) return null;
     const rec = await record(id);
     const m = await dataGet(id, META_KEY);
+    const candidate = await dataGet(id, RESULTS_KEY);
+    const feed = ownedFeed(candidate, meta.createdAt) ? candidate : null;
+    const last = feed && feed.latest;
     let sched = null;
     if (meta.schedule && meta.schedule.jobId && cron) {
       const job = cron.get(meta.schedule.jobId);
@@ -289,7 +350,9 @@ function makeApps(deps) {
     }
     return {
       id, name: meta.name, description: meta.description || '', createdAt: meta.createdAt || null, builtAt: meta.builtAt || null, changedAt: meta.changedAt || null,
-      digest: rec ? rec.digest : null, updatedAt: (m && m.updatedAt) || null, schedule: sched
+      digest: rec ? rec.digest : null, updatedAt: Math.max(Number(m && m.updatedAt) || 0, Number(feed && feed.updatedAt) || 0) || null, schedule: sched,
+      workflowResults: meta.workflowResults === true, workflowResultCount: feed ? feed.items.length : 0,
+      latestWorkflowResult: last ? { jobId: last.jobId, line: last.line, name: last.name, at: last.at } : null
     };
   }
   async function list() {
@@ -300,7 +363,7 @@ function makeApps(deps) {
     return out;
   }
 
-  return { create, remove, rename, record, readFile, readWhole, writeFile, listFiles, publish, dataKeys, dataGet, schedule, describe, list, need, META_KEY };
+  return { create, remove, rename, record, readFile, readWhole, writeFile, listFiles, publish, dataKeys, dataGet, schedule, describe, list, need, META_KEY, RESULTS_KEY, saveWorkflowResult };
 }
 
 module.exports = { makeApps, slugify };

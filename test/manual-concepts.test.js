@@ -53,7 +53,7 @@ A.ok(paths.length >= 20, 'the manual names menu paths (' + paths.length + ')');
 // group/section labels that are real but are not themselves a place — each proven in its own source
 // (ABILITIES' INSTALLED group left with the ONE FLAT LIST, 2026-10-26: the manual names no group, only places)
 const LABELS = {
-  'NEEDS YOU': ['frontend/app/stationui.js', '>NEEDS YOU <']
+  'NEEDS YOU': ['frontend/app/easy-play.js', '>NEEDS YOU <']
 };
 A.ok(!/\bINSTALLED ›|› INSTALLED\b|\bDISCOVER ›|› DISCOVER\b|CREATE \/ ADVANCED/.test(full), 'the manual names no retired ABILITIES group (INSTALLED, DISCOVER, CREATE / ADVANCED)');
 for (const [label, [file, needle]] of Object.entries(LABELS)) A.ok(read(file).indexOf(needle) >= 0, 'label ' + label + ' still exists in ' + file);

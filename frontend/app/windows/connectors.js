@@ -15,6 +15,9 @@
   // parks here until ccRefresh has rendered the cards (the window builds async).
   let ccJumpPending = null;
   function ccFlash(target) {
+    // An API result can live under the same service as a sign-in connector.
+    const parent = target.closest('.cc-service');
+    if (parent && target === parent.lastElementChild) parent.querySelector('.cc-details').open = true;
     for (let p = target.parentElement; p; p = p.parentElement) { if (p.tagName === 'DETAILS') p.open = true; }
     target.scrollIntoView({ behavior: 'smooth', block: 'center' });
     target.classList.remove('cc-jump'); void target.offsetWidth;
@@ -214,7 +217,7 @@
     const secKeys =
       '<div class="sec" id="ab-keys"><span class="sec-l">API KEYS</span><span class="sec-r"></span><span class="sec-nd"></span></div>' +
       // ONE EMPTY LINE (UX night 10-26): with nothing saved, two labelled lists each said "none yet" and each offered OPEN
-      // APPS. The keyed-platform group shows only when it has rows (or a failed read to report); the key list's own
+      // SERVICES. The keyed-platform group shows only when it has rows (or a failed read to report); the key list's own
       // label shows only beside it, where the two groups need telling apart.
       '<div class="set-sub" id="ky-plat-head" hidden><span class="set-sub-k">CONNECTED PLATFORMS</span><span class="set-sub-d" id="ky-plat-n">0</span></div>' +
       '<div id="ky-platforms" class="mc-list" hidden></div>' +
@@ -331,12 +334,22 @@
       '</details>' +
       '<div id="cu-message" class="msg" role="status" aria-live="polite"></div>';
 
-    // FIRST OPEN LANDS ON APPS (first-hour walk 2026-09-28): a newcomer who came here to connect Gmail met "capability
-    // grants", "ASK mode" and REFRESH AUTHORITY first. With no remembered section yet, land on APPS ("find an app by
+    // FIRST OPEN LANDS ON SERVICES (first-hour walk 2026-09-28): a newcomer who came here to connect Gmail met "capability
+    // grants", "ASK mode" and REFRESH AUTHORITY first. With no remembered section yet, land on SERVICES ("find an app by
     // name"); every later open returns to the section last used.
     if (H.consoleSection && !H.consoleSection.connectors) H.consoleSection.connectors = 'catalog';
     const host = mountConsole(body, 'connectors', [
-      { id: 'catalog', label: 'APPS', glyph: '⊞', desc: 'Connect the apps you use, like Gmail, Notion or Google Drive. Pick one to see how to set it up.', build: frag(secCatalog) },
+      { id: 'catalog', label: 'SERVICES', glyph: '⊞', build: slot => {
+        slot.innerHTML = secCatalog;
+        const guide = slot.querySelector('.platform-guide');
+        if (!guide) return;
+        const heading = slot.parentElement.querySelector('.con-sec-head');
+        const header = document.createElement('div');
+        header.className = 'cc-heading';
+        slot.before(header);
+        header.append(heading, guide);
+        guide.querySelector('summary').textContent = 'Setup guide';
+      } },
       { id: 'mcp', label: 'CONNECTED', glyph: '⧉', desc: 'Everything you have connected: services and API keys. Add your own here too.', build: frag(
         '<div class="sec" id="ab-services"><span class="sec-l">SERVICES</span><span class="sec-r"></span><span class="sec-nd"></span></div>' + secMcp + secKeys) }
     ].concat(lanes.reduce((acc, l) => acc.concat(l.sections), []), [   // SKILL MARKET, SKILLS
@@ -345,7 +358,7 @@
     ]), {
       search: true,
       searchLabel: 'Search abilities',
-      searchPlaceholder: 'search abilities…',   // fits the rail's search box whole (the long hint was cut at 'search a platform,')
+      searchPlaceholder: 'Search',
       searchEmptyText: 'No abilities match that search. Try another platform, tool, or skill.'
     });
     lanes.forEach(l => { try { if (typeof l.wire === 'function') l.wire(); } catch (_) {} });
@@ -1157,10 +1170,10 @@
           listEl.querySelectorAll('.mc-inspect').forEach(el => { el.open = expanded.has(el.closest('.mc-row').dataset.id); });
         }
         else {
-          // the way in for almost everyone is an app from APPS; a service by its own address is the fold below
+          // the way in for almost everyone is an app from SERVICES; a service by its own address is the fold below
           listEl.innerHTML = '<div class="empty-state"><span class="es-glyph">⧉</span>' +
-            '<b>NOTHING CONNECTED YET</b><span>Connect an app like Gmail, Notion or GitHub from APPS.</span>' +
-            '<button class="es-cta" id="mc-empty-cta" type="button" data-ab-to="catalog">⊞ OPEN APPS</button></div>';
+            '<b>NOTHING CONNECTED YET</b><span>Connect Gmail, Notion or GitHub from SERVICES.</span>' +
+            '<button class="es-cta" id="mc-empty-cta" type="button" data-ab-to="catalog">⊞ OPEN SERVICES</button></div>';
         }
         wireRemoveButtons();
       } catch (_) {
@@ -1352,7 +1365,7 @@
     function ccResetSignBtn(id) {
       const btn = ccListEl && ccListEl.querySelector('.cc-card[data-id="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"] button[data-cc-act]');
       if (btn && (btn.dataset.ccAct === 'signin' || btn.dataset.ccAct === 'signin-cancel')) {
-        btn.dataset.ccAct = 'signin'; btn.textContent = id === 'github' ? 'SIGN IN WITH GITHUB' : '▸ SIGN IN'; btn.disabled = false;
+        btn.dataset.ccAct = 'signin'; btn.textContent = btn.dataset.idleLabel || 'SIGN IN'; btn.disabled = false;
         btn.title = 'opens a secure browser sign-in (OAuth)';
       }
     }
@@ -1365,7 +1378,7 @@
     function ccSeal(e) {
       return '<span class="cc-brand' + (e.id === 'spod' ? ' cc-brand-wide' : '') + '" aria-hidden="true">' + (ClassIcons.brandIcon(e) || esc(e.name.slice(0, 2).toUpperCase())) + '</span>';
     }
-    function ccCard(e, ci) {
+    function ccCard(e, ci, paired = false) {
       const cardId = e.catalogId || e.id;
       const chip = e.platformApi && e.unattendedSupported === false
         ? ['', 'manual setup', 'var(--gold)']
@@ -1377,6 +1390,7 @@
                     : '<span class="cc-badge cc-official" title="first-party REST API documented by the vendor">✓ official API</span>')
         : (e.official ? '<span class="cc-badge cc-official" title="first-party server, run by the vendor">✓ official</span>'
                       : '<span class="cc-badge cc-community" title="community-run server">community</span>');
+      const signLabel = e.id === 'google-files' ? 'CHOOSE GOOGLE FILES' : e.deviceFlow ? 'SIGN IN WITH CODE' : e.googleApi ? 'SIGN IN WITH GOOGLE' : 'SIGN IN';
       let action;
       if (e.installed) action = '<button class="bb xs" data-cc-act="manage" data-id="' + esc(cardId) + '">MANAGE SERVICE</button>' +
         // a rejected or revoked app password is fixed HERE (the login error says so): re-open the same form
@@ -1391,7 +1405,7 @@
       else if (e.googleApi && e.signInAvailable === false) action =
         '<button class="bb xs" disabled>' + (e.releaseDeferred ? 'DEFERRED' : 'GOOGLE SIGN-IN UNAVAILABLE') + '</button>';
       else if (e.authType === 'oauth') action = e.url
-        ? '<button class="bb xs" data-cc-act="signin" data-id="' + esc(cardId) + '" title="opens a secure browser sign-in (OAuth)">' + (e.id === 'google-files' ? 'CHOOSE GOOGLE FILES' : e.deviceFlow ? 'SIGN IN WITH GITHUB' : e.googleApi ? 'SIGN IN WITH GOOGLE' : '▸ SIGN IN') + '</button>'
+        ? '<button class="bb xs" data-cc-act="signin" data-id="' + esc(cardId) + '" data-idle-label="' + signLabel + '" title="opens a secure browser sign-in (OAuth)">' + signLabel + '</button>'
         : (e.via
           // url-less oauth entry reachable through an aggregator: a LIVE jump to that card, never a mute dead button.
           ? '<button class="bb xs" data-cc-act="via" data-id="' + esc(cardId) + '" data-via="' + esc(e.via) + '" title="no direct endpoint — jump to the connector that reaches it">▸ VIA ' + esc(e.via.toUpperCase()) + '</button>'
@@ -1404,22 +1418,24 @@
       const keyField = e.appPassword
         // address FIRST: both Google links then open as that account (authuser), so a browser signed in to several
         // Google accounts never mints the password on the wrong one (the #1 cause of "Gmail did not accept")
-        ? '<div class="cc-key cc-apppw" style="display:none"><div class="mc-hint">1. Your Gmail address:</div>' +
-            '<input type="text" inputmode="email" class="key-input" data-cc-addr="' + esc(cardId) + '" aria-label="Gmail address" placeholder="you@gmail.com" autocomplete="off" spellcheck="false">' +
-            '<div class="mc-hint">2. Turn on 2-Step Verification for that account. <a data-g-acct="https://myaccount.google.com/signinoptions/two-step-verification" href="https://myaccount.google.com/signinoptions/two-step-verification" target="_blank" rel="noopener">2-Step Verification ↗</a>' +
-            '<br>3. Create an app password (any name, for example StarNet). <a data-g-acct="' + esc(e.homepage || 'https://myaccount.google.com/apppasswords') + '" href="' + esc(e.homepage || 'https://myaccount.google.com/apppasswords') + '" target="_blank" rel="noopener">Create app password ↗</a>' +
-            '<br>Both links open Google as the address above.' +
-            '<br>4. Paste the 16-letter app password, then choose CONNECT.</div>' +
-            '<input type="password" class="key-input" data-cc-key="' + esc(cardId) + '" aria-label="Google app password" placeholder="16-letter app password" autocomplete="off" spellcheck="false">' +
-            '<div class="mc-hint">This uses an app password, not Google sign-in. StarNet talks to Gmail directly from this computer (IMAP and SMTP); the password is saved with your other connector credentials on this computer and never shown again.' +
-            ' Mail read through this connection is never sent to StarNet Managed. On a work or school account, an administrator can turn app passwords off. Remove the connection or revoke the app password in your Google account at any time.</div></div>'
+        ? '<div class="cc-key cc-apppw" style="display:none"><label>1. Gmail address' +
+            '<input type="text" inputmode="email" class="key-input" data-cc-addr="' + esc(cardId) + '" aria-label="Gmail address" placeholder="you@gmail.com" autocomplete="off" spellcheck="false"></label>' +
+            '<div>2. For this account, <a data-g-acct="https://myaccount.google.com/signinoptions/two-step-verification" href="https://myaccount.google.com/signinoptions/two-step-verification" target="_blank" rel="noopener">enable 2-Step Verification ↗</a> then ' +
+            '<a data-g-acct="' + esc(e.homepage || 'https://myaccount.google.com/apppasswords') + '" href="' + esc(e.homepage || 'https://myaccount.google.com/apppasswords') + '" target="_blank" rel="noopener">create an app password ↗</a>.</div>' +
+            '<label>3. Paste the 16-letter app password' +
+            '<input type="password" class="key-input" data-cc-key="' + esc(cardId) + '" aria-label="Google app password" placeholder="16-letter app password" autocomplete="off" spellcheck="false"></label>' +
+            '<div class="mc-hint">StarNet saves the password on this computer. Mail read here is never sent to StarNet Managed.</div>' +
+            '<details class="cc-help"><summary>Account help &amp; privacy</summary>' +
+              '<div class="mc-hint">Both links use the address above. Work or school administrators can disable app passwords. StarNet uses IMAP and SMTP directly and never displays the saved password again. Remove the connection in Connected or revoke the app password in Google.</div>' +
+              '<div class="mc-hint">' + esc(e.blurb) + '</div>' + origin +
+            '</details></div>'
         : (e.authType === 'apikey' || e.deviceFlow) && !e.platformApi
         ? '<div class="cc-key" style="display:none"><div class="mc-hint">1. Open your ' + esc(e.name) + ' account and create an API key or token. ' + (e.homepage ? '<a href="' + esc(e.homepage) + '" target="_blank" rel="noopener">Open ' + esc(e.name) + ' ↗</a>' : '') + '<br>2. Paste it below, then choose CONNECT.</div><input type="password" class="key-input" data-cc-key="' + esc(cardId) + '" aria-label="' + esc(e.name) + ' API key or token" placeholder="' + esc(e.name) + ' API key / token" autocomplete="off" spellcheck="false">' +
             '<div class="mc-hint">Stored locally by the sidecar, sent as ' + keyDelivery + ', never displayed again.</div></div>'
         : '';
-      const clientField = e.googleApi && e.signInAvailable === false
+      const clientField = e.installed && e.googleApi && e.signInAvailable === false
         ? '<div class="mc-hint">' + esc(e.signInMessage || 'Google sign-in is not available in this build. StarNet needs to finish enabling it. No account setup is required from you.') + '</div>' : '';
-      const home = e.homepage ? ' <a class="cc-home dim" href="' + esc(e.homepage) + '" target="_blank" rel="noopener">site ↗</a>' : '';
+      const home = e.homepage ? ' <a class="cc-home dim" href="' + esc(e.homepage) + '" target="_blank" rel="noopener">Open ' + esc(e.name) + ' ↗</a>' : '';
       // data-search: the console search box (stationui.js doFilter) matches textContent + this attribute, so a
       // Commander typing "google drive" reaches the Google Workspace card even though those words are only in
       // its blurb by luck. Off-screen matching text only — never rendered.
@@ -1432,23 +1448,43 @@
           '<div class="mc-url dim"><code>' + esc(e.envVar) + '</code>' +
             (e.docsUrl ? ' · <a class="dim" href="' + esc(e.docsUrl) + '" target="_blank" rel="noopener">docs ↗</a>' : '') + '</div>'
         : '';
-      const setupHint = e.installed ? 'Setup saved — manage access or reconnect.'
+      const setupHint = e.installed ? (e.releaseDeferred ? 'Saved connection retained. Open Manage Service to view or remove it.' : 'Setup saved. Open Manage Service to check access or reconnect.')
         : e.signInAvailable === false ? (e.signInMessage || 'Sign-in is unavailable in this build.')
         : e.platformApi ? (e.unattendedSupported === false ? 'Manual setup required. See the service instructions before adding a key.' : 'Requires an API key from your account. Guided setup opens the key form.')
         : e.appPassword ? 'Needs a Google app password.'
         : e.authType === 'apikey' ? 'Requires an API key or token from your account.'
+        : e.deviceFlow ? 'Enter the short code on GitHub, then return here.'
         : e.authType === 'oauth' ? (e.url ? 'Sign in in your browser, then return here to check the connection.' : 'Connect through the service shown below.')
         : e.local ? 'Start the local service first, then connect.' : 'No account credentials needed.';
-      // data-auth / data-installed drive the tier filter above. They mirror the chip the card already
-      // shows, so the filter can never disagree with what is printed on the card.
+      // The summary owns both info and setup. OAuth stays outside it so Cancel is
+      // always reachable. An API-only filter still needs a complete standalone row.
+      const brief = {
+        'gmail-app-password': 'Read, draft & send mail', notion: 'Pages & databases', github: 'Repositories & issues',
+        canva: 'Designs', linear: 'Issues & projects', stripe: 'Payments & invoices', asana: 'Tasks & projects',
+        clickup: 'Tasks, docs & spaces'
+      };
+      const warning = e.releaseDeferred || e.signInAvailable === false || e.signInHeld || e.unattendedSupported === false;
+      const note = warning ? chip[1] : e.installed ? 'Setup saved' : e.local ? 'Local service' : brief[cardId] || chip[1];
+      const codeSignIn = e.deviceFlow && !warning && !e.installed;
+      const name = e.id === 'gmail-app-password' && !e.installed ? 'Gmail' : e.name;
       return '<div class="cc-card' + (e.installed ? ' cc-on' : '') + '" data-id="' + esc(cardId) + '"' + alias +
           ' data-auth="' + esc(e.authType || 'none') + '" data-installed="' + (e.installed ? '1' : '0') + '"' +
-          ' style="--ci:' + (ci || 0) + '">' +
-          '<div class="cc-head">' + ccSeal(e) + '<div class="cc-identity"><b>' + esc(e.name) + '</b>' +
-            '<span class="cc-chip" style="color:' + chip[2] + '" title="' + esc(chip[1]) + '">' + (chip[0] ? chip[0] + ' ' : '') + esc(chip[1]) + '</span></div></div>' +
-          (e.appPassword ? '<div class="cc-blurb dim" data-tip="' + esc(e.blurb) + '">IMAP · SMTP · app password</div>' : '<div class="cc-blurb dim">' + esc(e.blurb) + '</div>') + '<details class="cc-details"><summary>Connection details</summary><div class="cc-details-body">' + clientField + origin + presets + platformMeta + (e.installed ? '<div class="mc-hint">' + (e.releaseDeferred ? 'Saved connection retained. Open Manage Service to view or remove it.' : 'Setup saved. Open Manage Service to check access or reconnect.') + '</div>' : '') + '</div></details>' + keyField +
-          '<div class="mc-hint cc-setup-hint">' + esc(setupHint) + '</div>' +
-          '<div class="cc-acts">' + action + home + '</div>' + (e.deviceFlow && !e.installed ? '<details><summary>Use a personal access token instead</summary><button class="bb xs" data-cc-act="key" data-id="' + esc(cardId) + '">SET UP TOKEN</button></details>' : '') +
+          ' style="--ci:' + (ci || 0) + '" role="group" aria-label="' + esc(e.name) + '">' +
+          (paired ? '<div class="cc-api-label"><b>' + esc(e.name) + ' API</b>' +
+            (warning || e.installed ? '<span class="cc-brief' + (warning ? ' cc-warning' : '') + '">' + esc(note) + '</span>' : '') +
+            platformMeta + '</div>' : '') +
+          '<details class="cc-details"><summary aria-label="Connection details for ' + esc(e.name) + ' — ' + esc(note) + '">' +
+            '<span class="cc-head">' + ccSeal(e) + '<span class="cc-identity"><b>' + esc(name) + '</b></span></span>' +
+            '<span class="cc-brief' + (warning ? ' cc-warning' : '') + '">' + esc(note) + '</span></summary>' +
+            '<div class="cc-details-body">' +
+              (codeSignIn ? '' : '<span class="cc-chip" style="color:' + chip[2] + '">' + esc(e.appPassword ? e.name : chip[1]) + '</span>') +
+              '<div class="cc-blurb">' + esc(e.blurb) + '</div>' +
+              (codeSignIn && e.blurb ? '' : '<div class="mc-hint cc-setup-hint">' + esc(setupHint) + '</div>') +
+              clientField + presets + platformMeta + '<div class="cc-source">' + origin + home + '</div>' +
+            '</div>' + keyField + '</details>' +
+          '<div class="cc-acts">' + action +
+            (e.deviceFlow && !e.installed ? '<button class="bb sm cc-token" data-cc-act="key" data-id="' + esc(cardId) + '">USE PERSONAL ACCESS TOKEN</button>' : '') +
+          '</div>' +
         '</div>';
     }
     function ccGroupHTML(g) {
@@ -1456,10 +1492,9 @@
       return '<details class="cc-group" data-cat="' + esc(g.category) + '"' + (ccDefaultOpen(g.category) ? ' open' : '') + '>' +
           '<summary class="sec"><span class="sec-l">' + esc(g.category) + '</span>' +
           '<span class="sec-tag">' + g.connectors.length + '</span><span class="sec-r"></span><span class="sec-nd"></span></summary>' +
-        (g.category === 'Popular' ? '<p class="mc-hint">A curated starting point for everyday work.</p>' : '') +
         '<div class="cc-grid">' + g.connectors.map((e, i) => {
           const alternate = ccAlternatives.get(e.catalogId || e.id);
-          return alternate ? '<div class="cc-service">' + ccCard(e, i) + '<details class="cc-alternatives"><summary>Advanced: ' + esc(e.name) + ' API connection</summary>' + ccCard(alternate, i) + '</details></div>' : ccCard(e, i);
+          return alternate ? '<div class="cc-service">' + ccCard(e, i) + ccCard(alternate, i, true) + '</div>' : ccCard(e, i);
         }).join('') + '</div></details>';
     }
     // Editorial picks, not a claim about measured customer usage. Move rather than duplicate
@@ -1574,8 +1609,18 @@
       });
       ccApplyFilter();
     }
+    // An explicit tier choice or a cross-service jump must not leave its target
+    // hidden by a previous console search (for example, Atlassian → Zapier).
+    const ccSearchIn = body.querySelector('.con-search-in');
+    function clearCatalogSearch() {
+      if (!ccSearchIn || !ccSearchIn.value) return;
+      // mountConsole's header click clears the search AND selects this section, even if the
+      // search began on a different tab. Clicking the rail would also rebuild the catalog.
+      ccListEl.closest('.con-sec').querySelector('.con-sec-head').click();
+    }
     if (ccFiltersEl) ccFiltersEl.addEventListener('click', ev => {
       const b = ev.target.closest('button[data-cc-filter]'); if (!b) return;
+      clearCatalogSearch();
       ccSetFilter(b.dataset.ccFilter); sfx('tick');
     });
     // remember the Commander's own fold choice (a click on the category line; Enter/Space on it clicks too). The click
@@ -1584,12 +1629,24 @@
       const head = ev.target.closest('summary'); const g = head && head.parentElement;
       if (g && g.matches('details.cc-group')) ccFoldOpen.set(g.dataset.cat, !g.open);
     });
+    // Folding setup must hide the form and turn CONNECT back into the opener.
+    // Never allow a later tap on the collapsed row to submit a hidden credential.
+    ccListEl.addEventListener('toggle', ev => {
+      const details = ev.target;
+      if (!details.matches('details.cc-details') || details.open) return;
+      const wrap = details.querySelector('.cc-key-open');
+      if (!wrap) return;
+      wrap.classList.remove('cc-key-open');
+      wrap.style.display = 'none';
+      const btn = details.closest('.cc-card').querySelector('button[data-cc-act="key"]');
+      btn.textContent = btn.dataset.idleLabel;
+      btn.classList.remove('refit-primary');
+    }, true);
     // SEARCH BEATS THE TIER FILTER. The console search (stationui doFilter) marks a matching card
     // `.con-hit`, but a card this filter set `hidden` stays display:none — so searching "stripe" with
     // "▸ no setup" active lit the CATALOG rail and showed NOTHING (probed live: hit:true, painted:false).
     // The Commander who types a name has stated a stronger intent than a chip they clicked earlier, so
     // entering search resets the filter to ALL rather than leaving two filters silently ANDed.
-    const ccSearchIn = body.querySelector('.con-search-in');
     if (ccSearchIn) ccSearchIn.addEventListener('input', () => {
       if ((ccSearchIn.value || '').trim() && ccFilter !== 'all') ccSetFilter('all');
     });
@@ -1803,7 +1860,7 @@
           await refresh();
           const target = Array.from(listEl.querySelectorAll('.mc-row')).find(r => r.dataset.id === entry.id);
           if (target) ccFlash(target);
-          else { msgEl.classList.remove('ok'); msgEl.textContent = 'This saved connection is no longer listed. Go back to APPS and refresh to check its setup.'; }
+          else { msgEl.classList.remove('ok'); msgEl.textContent = 'This saved connection is no longer listed. Go back to SERVICES and refresh to check its setup.'; }
         }
       }
       else if (act === 'add') { btn.disabled = true; await ccInstall(id); }
@@ -1818,7 +1875,15 @@
         const input = wrap && wrap.querySelector('input[data-cc-key]');
         const addrIn = wrap && wrap.querySelector('input[data-cc-addr]');
         // the class (not the inline style) is what menu-glass.css's :has() keys on: a :has() reading [style] re-checks on every inline-style write in the page
-        if (wrap && wrap.style.display === 'none') { wrap.style.display = ''; wrap.classList.add('cc-key-open'); btn.textContent = '▶ CONNECT'; if (addrIn || input) (addrIn || input).focus(); sfx('tick'); return; }
+        const details = card && card.querySelector('.cc-details');
+        if (wrap && (!details.open || wrap.style.display === 'none')) {
+          details.open = true;
+          wrap.style.display = ''; wrap.classList.add('cc-key-open');
+          if (!btn.dataset.idleLabel) btn.dataset.idleLabel = btn.textContent;
+          btn.textContent = 'CONNECT'; btn.classList.add('refit-primary');
+          if (addrIn || input) (addrIn || input).focus();
+          sfx('tick'); return;
+        }
         let token = ((input && input.value) || '').trim();
         if (addrIn) {
           const addr = (addrIn.value || '').trim();
@@ -1834,14 +1899,12 @@
         const useId = btn.dataset.use;
         const target = ccListEl.querySelector('.cc-card[data-id="' + (window.CSS && CSS.escape ? CSS.escape(useId) : useId) + '"]');
         if (!target) { ccMsgEl.classList.remove('ok'); ccMsgEl.textContent = '✕ the "' + useId + '" connector is not in the catalog'; sfx('bad'); return; }
-        for (let p = target.parentElement; p; p = p.parentElement) { if (p.tagName === 'DETAILS') p.open = true; }   // its category may be folded
+        clearCatalogSearch();
+        if (target.hidden) ccSetFilter('all');
+        ccFlash(target);
         const wrap = target.querySelector('.cc-key');
         const keyBtn = target.querySelector('button[data-cc-act="key"]');
         if (wrap && keyBtn && wrap.style.display === 'none') keyBtn.click();   // a closed form's first tap only reveals it, never submits
-        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        target.classList.remove('cc-jump'); void target.offsetWidth;   // restart the flash on a re-click
-        target.classList.add('cc-jump');
-        setTimeout(() => target.classList.remove('cc-jump'), 2500);
         const e = ccEntry(id);
         ccMsgEl.classList.remove('ok'); ccMsgEl.textContent = (e && e.signInMessage) || '';
         sfx('tick');
@@ -1856,11 +1919,9 @@
         ccMsgEl.classList.remove('ok');
         if (!target || !v) { ccMsgEl.textContent = '✕ the "' + viaId + '" connector is not in the catalog'; sfx('bad'); return; }
         ccMsgEl.textContent = ((e && e.name) || id) + ' connects through ' + v.name + ' — add ' + v.name + ' with one API key.';
-        for (let p = target.parentElement; p; p = p.parentElement) { if (p.tagName === 'DETAILS') p.open = true; }   // its category may be folded
-        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        target.classList.remove('cc-jump'); void target.offsetWidth;   // restart the flash on a re-click
-        target.classList.add('cc-jump');
-        setTimeout(() => target.classList.remove('cc-jump'), 2500);
+        clearCatalogSearch();
+        if (target.hidden) ccSetFilter('all');
+        ccFlash(target);
         sfx('tick');
       }
     });
@@ -1933,7 +1994,7 @@
         for (const e of ((gj && gj.connectors) || [])) byId[e.id] = e;
         const keyed = ((cj && cj.connectors) || []).filter(c => (c.hasToken || c.hasHeaders) && !c.oauth);
         const n = body.querySelector('#ky-plat-n'); if (n) n.textContent = String(keyed.length);
-        // none: the group stays out of sight; the key list's own empty line already points at APPS
+        // none: the group stays out of sight; the key list's own empty line already points at SERVICES
         kyPlatShown(keyed.length > 0);
         if (!keyed.length) { kyPlatEl.innerHTML = ''; return; }
         kyPlatEl.innerHTML = keyed.map((c, i) => {
@@ -1942,7 +2003,7 @@
           return '<div class="mc-row" style="--ci:' + i + '">' +
             '<div class="mc-top"><b>' + esc((cat && cat.name) || c.label || c.id) + '</b> <span class="dim">' + esc(c.id) + '</span>' +
               '<span class="mc-state" style="color:' + b[0] + '">' + b[1] + (c.toolCount ? ' · ' + c.toolCount + ' tool' + (c.toolCount === 1 ? '' : 's') : '') + '</span></div>' +
-            '<div class="mc-url dim"><span class="mc-tag">' + (c.hasHeaders && !c.hasToken ? 'header saved' : 'token saved') + '</span> managed in ' + (cat ? 'APPS' : 'CONNECTED › SERVICES') + '</div>' +
+            '<div class="mc-url dim"><span class="mc-tag">' + (c.hasHeaders && !c.hasToken ? 'header saved' : 'token saved') + '</span> managed in ' + (cat ? 'SERVICES' : 'CONNECTED › SERVICES') + '</div>' +
           '</div>';
         }).join('');
       } catch (_) { kyPlatShown(true); kyPlatEl.innerHTML = '<div class="mc-detail">sidecar offline — start it to see connected platforms.</div>'; }
@@ -1993,8 +2054,8 @@
       const n = body.querySelector('#ky-mine-n'); if (n) n.textContent = String(list.length);
       kyListEl.innerHTML = list.length ? list.map(kyRow).join('')
         // an empty list is not a fault: calm words like the SERVICES empty state above, never the alarm-red .mc-detail (old-UI review 10-26 #7)
-        : '<div class="ky-empty">No API keys yet. Pick an app in APPS, or add your own key below. ' +
-          '<button type="button" class="bb xs" data-ab-to="catalog">OPEN APPS</button></div>';
+        : '<div class="ky-empty">No API keys yet. Pick a service in SERVICES, or add your own key below. ' +
+          '<button type="button" class="bb xs" data-ab-to="catalog">OPEN SERVICES</button></div>';
     }
     body.querySelector('#ky-add').addEventListener('click', async () => {
       const name = (kyNameEl.value || '').trim(), key = (kyKeyEl.value || '').trim(), docsUrl = (kyDocsEl.value || '').trim();

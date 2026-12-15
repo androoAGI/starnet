@@ -29,7 +29,7 @@ const between = (start, end) => {
   return src.slice(i, j);
 };
 const line1 = re => { const m = src.match(re); if (!m) throw new Error('build.js line moved: ' + re); return m[0] + '\n'; };
-const CODE = line1(/const CONNECT_TYPES = [^\n]+/) + line1(/const JUNCTION_TAG_TYPES = [^\n]+/) + line1(/const HAND_CFG_KEYS = [^\n]+/)
+const CODE = line1(/const isDisplay = [^\n]+/) + line1(/const CONNECT_TYPES = [^\n]+/) + line1(/const JUNCTION_TAG_TYPES = [^\n]+/) + line1(/const HAND_CFG_KEYS = [^\n]+/)
   + line1(/const WORKSTATION_TYPES = [^\n]+/) + line1(/const CAMERA_KEYS = [^\n]+/)
   + between('  function setHand(h, o) {', '  // THE HOTBAR: the conveyor pieces')        // setHand · toggleHand · startNewLine
   + between('  function paintHandKeys() {', '  function propTile(')
@@ -51,6 +51,7 @@ function rig() {
   };
   const ctx = {
     console, Math, Object, Array, String, Number, JSON, Map, Set, performance: { now: () => ctx.__now },
+    DisplayProp: require('../frontend/app/displayprop.js'),
     __now: 1000, station: s, root, tool: 'select', buildGroup: 'workflow', hand: null, touchArm: null, dropPick: null, dupe: null, paintTarget: 'deck',
     selectedPropId: null, groupIds: [], selBelts: null, propHoverMemo: null, propType: 'chair', propRot: 0, propMir: 0, deskOwner: null, flipPref: false, altLatched: false,
     hintEl: { classList: { toggle() {} }, set innerHTML(v) { hint.html = v; }, get innerHTML() { return hint.html; } },

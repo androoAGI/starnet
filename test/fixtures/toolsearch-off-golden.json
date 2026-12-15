@@ -160,7 +160,7 @@
     "catalogue": {
      "hidden": 43,
      "listed": 30,
-     "sha256": "d1ed6af54fe2762af9b98e4b7f39a52ca27ddac6be5752b61066617ddfaf3c55",
+     "sha256": "0caa0716f75ab7f87cd11011da7bb5ae00fde58a19095e6c44b53c2b580e4b2e",
      "results": [
       " | browser.screenshot | 0848894e3819",
       "browser.upload |  | cba1e570fa6b",
@@ -191,9 +191,9 @@
       "app.read |  | b3a84015ffe7",
       "app.write |  | 40400edf93e8",
       "station.build station.control station.make_prop station.map station.plan app.create app.read app.write | routine.manage station.layout team.config team.configure | 1c26694f2be8",
-      "browser.intercept station.plan app.create app.read browser.upload station.start_line station.map | browser.wait browser.click routine.create session.create | e86b664430f2",
+      "browser.intercept station.plan app.create app.read browser.upload station.show station.start_line station.map | browser.wait browser.click routine.create session.create | 5c192e36678a",
       " | loop.list routine.list session.list task.list | e3fbc683c3c0",
-      "station.plan app.create app.read app.write browser.attach browser.emulate browser.eval browser.login station.map | browser.click | 55bc4d5106e3",
+      "station.plan station.map | browser.click | c9a5eaef6c75",
       "browser.test_input | session.create session.list task.manage | 437dd2d23e0a",
       "station.test_line browser.test_navigate app.create browser.detach browser.login browser.reset station.plan station.power station.map | routine.create loop.manage session.create station.layout | b82654cb7ea6",
       "browser.test_navigate app.create browser.detach browser.login browser.reset station.plan station.power station.start_line station.map | loop.manage session.create station.layout | c772137d7d31",

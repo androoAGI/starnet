@@ -1,0 +1,16 @@
+{
+  "frontend/app/workactivity.js": [
+    [
+      "({done:'Complete',paused:'Paused',stopped:'Stopped',budget:'Daily limit reached',dormant:'Idle',halted:'Emergency stop'})[l.binding||l.state] ||",
+      "2271da04d6fb",
+      "Goal bindings and pause states from /api/loops, independent of run outcome."
+    ]
+  ],
+  "frontend/app/workhome.js": [
+    [
+      "const label = s => ({ pending: 'Needs review', delivered: 'Delivered', held: 'On hold', running: 'Working', interrupted: 'Interrupted', failed: 'Failed', stopped: 'Stopped', kept: 'Kept', produced: 'Result', chat: 'Reply' })[s] || s || 'Record';",
+      "602c8cd46d8f",
+      "Work item and delivery review statuses. Run eligibility for replies is checked separately with RunOutcome.ofRow."
+    ]
+  ]
+}

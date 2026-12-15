@@ -172,7 +172,7 @@ A.ok(/data-live="gets"/.test(panelSrc) && /data-live="to"/.test(panelSrc) && /fu
 A.ok(/renderFinCard\(\);\n\s*refreshLineFacts\(\);/.test(build), 'line facts refresh after every plan recompile (click-connect lands on the open panel)');
 A.ok(/esc\(nameOf\(p\.agentId\)\) \+ ' needs a desk in this room/.test(panelSrc), 'the workstation requirement names the assigned agent and room');
 A.ok(/station\.addProp\(\{ t: 'desk', x, y, w: 2, h: 1, agentId: p\.agentId \}\)/.test(build) && /H\.requisitionPcFor\(S\.sel\)/.test(panelSrc), 'the one-click fix places a real desk in the room, bound to the agent (object=capability)');
-A.ok(/esc\(String\(a\.name \|\| a\.id\)\.toUpperCase\(\)\)/.test(panelSrc) && /H\.flashTip\('bay → ' \+ nameOf\(b\.dataset\.aid\)/.test(panelSrc), 'assignment shows the display name, never the raw id');
+A.ok(/esc\(String\(a\.name \|\| a\.id\)\.toUpperCase\(\)\)/.test(panelSrc) && /H\.flashTip\('step → ' \+ nameOf\(b\.dataset\.aid\)/.test(panelSrc), 'assignment shows the display name, never the raw id');
 
 // FINISH card follows the focused line; coach bubbles stack
 A.ok(/function finFocusLine\(propId\)/.test(build), 'a focus-line helper exists');

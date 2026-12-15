@@ -151,6 +151,47 @@ const EasyPanel = (() => {
     return true;
   }
 
-  return { cards, card, list, reveal, LINES, _nameOf: nameOf };
+  // Keep each provider's existing key editor, account status and recovery actions together.
+  // An unknown provider stays visible in the fallback list, even when no matching card exists.
+  const managedProviders = new Set();
+  function groupProviderAccounts(el, provName) {
+    const list = el.querySelector('.prov-list');
+    const keys = el.querySelector('.key-list');
+    if (!list || !keys) return;
+    const cards = new Map(Array.from(list.querySelectorAll('.prov-card[data-provider]'), card => [card.dataset.provider, card]));
+    for (const account of keys.querySelectorAll('[data-key-owner]')) {
+      const id = account.dataset.keyOwner, card = cards.get(id);
+      if (!card) continue;
+      const key = card.querySelector('.prov-manage');
+      if (key) { card.nextElementSibling.appendChild(account); continue; }
+      const box = document.createElement('div');
+      box.className = 'key-list provider-management';
+      box.id = 'provider-management-' + id;
+      box.appendChild(account);
+      card.after(box);
+      const manage = document.createElement('button');
+      manage.className = 'bb sm prov-addkey prov-manage'; manage.textContent = 'MANAGE';
+      manage.type = 'button';
+      manage.setAttribute('aria-label', 'Manage ' + provName(id));
+      manage.setAttribute('aria-controls', box.id);
+      const show = on => {
+        box.hidden = !on;
+        manage.setAttribute('aria-expanded', String(on));
+      };
+      show(managedProviders.has(id) || !!account.querySelector('.expired, .codex-inline:not([hidden])'));
+      manage.addEventListener('click', ev => {
+        ev.stopPropagation();
+        if (box.hidden) managedProviders.add(id); else managedProviders.delete(id);
+        show(box.hidden);
+      });
+      card.appendChild(manage);
+    }
+    if (!keys.children.length) keys.hidden = true;
+    const heading = keys.previousElementSibling;
+    if (heading && heading.matches('.ms-h')) heading.remove();
+    list.querySelectorAll('.prov-way[data-group="key"] .prov-card, .key-row').forEach(row => { row.dataset.search = 'api keys'; });
+  }
+
+  return { cards, card, list, reveal, groupProviderAccounts, LINES, _nameOf: nameOf };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = EasyPanel;

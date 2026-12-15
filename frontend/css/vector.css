@@ -210,8 +210,7 @@ html body.vx:not(.hud-mode) #screen-game #crew .crew-name { text-shadow: 0 0 7px
 html body.vx:not(.hud-mode) #screen-game #crew :is(.crew-status, .crew-clock) { letter-spacing: 1.5px; }
 
 /* the CREW head's keys (find, fold): square black keys on a dim edge; hover and an open finder light them */
-html body.vx:not(.hud-mode) #screen-game #left > h3 .crew-hide,
-html body.vx:not(.hud-mode) #screen-game #left #crew-search-close {
+html body.vx:not(.hud-mode) #screen-game #left > h3 .crew-hide, html body.vx:not(.hud-mode) #screen-game #left #crew-search-close {
   border-radius: 0; border: 1px solid var(--vx-line-dim); background: rgba(0, 0, 0, .6); color: var(--ph);
   box-shadow: inset 0 0 0 1px #000;
 }
@@ -1874,15 +1873,16 @@ html body.vx:not(.hud-mode) #screen-game #stage-wrap .cam-hud::after {
   filter: drop-shadow(0 1px 0 rgba(0, 0, 0, .9)) drop-shadow(0 0 1px rgba(0, 0, 0, .9));
   opacity: calc(.8 - var(--vx-dim, 0) * .55);
 }
-/* ---- CINEMA: a silver pill key, like the dock's ---- */
+html body.vx:not(.hud-mode) > #rs-rename { background: var(--vx-capsule); box-shadow: var(--vx-capsule-shadow); }
+html body.vx:not(.hud-mode) #screen-game #stage-wrap .room-back,
 html body.vx:not(.hud-mode) #screen-game #stage-wrap .cam-cine {
   border: 0; border-radius: 999px; padding: 4px 14px; height: auto; color: var(--vx-ink2); letter-spacing: 2px;
   text-shadow: 0 1px 0 var(--vx-ink-hi);
   background: linear-gradient(180deg, rgba(255, 255, 255, .85) 0, rgba(255, 255, 255, 0) 45%), linear-gradient(180deg, #e3e8ee 0, #a9b2bd 45%, #6b747f 80%, #9aa3ae 100%);
   box-shadow: var(--vx-veil), 0 0 0 1px #050608, 0 2px 5px rgba(0, 0, 0, .7), inset 0 -1px 2px rgba(0, 0, 0, .35);
 }
-html body.vx:not(.hud-mode) #screen-game #stage-wrap .cam-cine:is(:hover, :focus-visible) {
-  background: linear-gradient(180deg, rgba(255, 255, 255, .85) 0, rgba(255, 255, 255, 0) 45%), linear-gradient(180deg, #f4f7fa 0, color-mix(in srgb, var(--vx-core) 40%, #b8c0c9) 45%, color-mix(in srgb, var(--ph) 45%, #59626d) 85%);
+html body.vx:not(.hud-mode) #screen-game #stage-wrap :is(.cam-cine,.room-back):is(:hover, :focus-visible) {
+  color: var(--vx-ink-hot); background: linear-gradient(180deg, rgba(255, 255, 255, .85) 0, rgba(255, 255, 255, 0) 45%), linear-gradient(180deg, #f4f7fa 0, color-mix(in srgb, var(--vx-core) 40%, #b8c0c9) 45%, color-mix(in srgb, var(--ph) 45%, #59626d) 85%);
 }
 
 /* ---- the crew card: the portrait in a chrome bezel; the chosen agent on a quieter band ---- */
@@ -2134,7 +2134,7 @@ html body.vx:not(.hud-mode):where(.vx-b) #screen-game :is(#topbar, #bottombar) .
 }
 /* CINEMA: the same silver, a notch calmer than the dock so the stage owns its corner (the dark knob is a layer in its own
    fill: nothing under the station view carries a filter) */
-html body.vx:not(.hud-mode):where(.vx-b) #screen-game #stage-wrap .cam-cine {
+html body.vx:not(.hud-mode):where(.vx-b) #screen-game #stage-wrap :is(.cam-cine,.room-back) {
   background:
     linear-gradient(rgba(3, 4, 6, calc(var(--vx-dim, 0) * .3)), rgba(3, 4, 6, calc(var(--vx-dim, 0) * .3))),
     linear-gradient(180deg, rgba(255, 255, 255, .85) 0, rgba(255, 255, 255, 0) 45%),
@@ -2336,11 +2336,11 @@ html body.vx:not(.hud-mode).vx-b #screen-game #chat-panel #chat-inputrow #chat-s
 
 /* ---- the stage: hue viewfinder marks, a gel CINEMA key ---- */
 html body.vx:not(.hud-mode).vx-b #screen-game #stage-wrap .cam-hud::after { --cm: var(--vx-core); opacity: .55; inset: 14px; }
-html body.vx:not(.hud-mode).vx-b #screen-game #stage-wrap .cam-cine {
+html body.vx:not(.hud-mode).vx-b #screen-game #stage-wrap :is(.cam-cine,.room-back) {
   background: var(--vxb-gel); box-shadow: var(--vxb-gel-shadow);
   color: color-mix(in srgb, var(--vx-core) 62%, #fff); text-shadow: 0 0 7px rgba(var(--ph-rgb), .85);
 }
-html body.vx:not(.hud-mode).vx-b #screen-game #stage-wrap .cam-cine:is(:hover, :focus-visible) { background: var(--vxb-gel-hot); color: #fff; }
+html body.vx:not(.hud-mode).vx-b #screen-game #stage-wrap :is(.cam-cine,.room-back):is(:hover, :focus-visible) { background: var(--vxb-gel-hot); color: #fff; }
 
 /* ---- the windows: the same tube, and the window keys are orbs ---- */
 html body.vx:not(.hud-mode).vx-b .term:not(.pw) .term-head :is(.gd-window-button, .term-x) {
@@ -2796,7 +2796,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) {
    colour, so a gold wait, a red failure edge or an armed row still says so ---- */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.ag-hero, .ag-mission, .ag-growth-hero, .ag-achievements, .ag-reflection-panel, .ag-next-challenge, .cf-group, .cd-sec, .cd-overview, .cd-brief, .cd-record),
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.q-return-card, .q-life-goal, .q-commander-growth, .q-evolution, .q-track, .q-progress-section, .q-refresh-options, .q-metric-editor, .q-card),
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.cc-card, .kb-col, .fm-route, .fm-mission, .ob-stage, .ob-row, .ds-off, .wh-source-settings, .mc-row),
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.cc-card, .nf, .nf-setting, .kb-col, .fm-route, .fm-mission, .ob-stage, .ob-row, .ds-off, .wh-source-settings, .mc-row),
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.platform-guide, .ch-preferences, .ch-setup, .ch-connection, .ch-bots, .perm-master, .perm-glance, .perm-agent, .perm-fold, .settings-group),
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.mkt-fam, .mkt-dossier, .mkt-roster) {
   border-radius: 10px !important;
@@ -3233,7 +3233,7 @@ html body.vx:not(.hud-mode):not(.vx-b) .wg-pop.wg-library .wg-detail-reading {
 }
 
 /* --- THE TOASTS: small bays in the chrome lip; the severity keeps its left edge and its lamp --- */
-html body.vx:not(.hud-mode):not(.vx-b) #toast-stack { gap: 12px; }
+html body.vx:not(.hud-mode):not(.vx-b) #toast-stack { gap: 9px; }
 html body.vx:not(.hud-mode):not(.vx-b) #toast-stack .toast {
   border-color: transparent transparent transparent var(--sev);
   border-radius: 12px;
@@ -3248,7 +3248,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #toast-stack .toast.actionable:hover {
     linear-gradient(180deg, #0a0e13 0, #141a21 60%, #1d242c 100%) border-box;
 }
 html body.vx:not(.hud-mode):not(.vx-b) #toast-stack .toast::after { content: none; }
-html body.vx:not(.hud-mode):not(.vx-b) #toast-stack .toast .toast-lamp { text-shadow: 0 0 7px var(--sev); }
+html body.vx:not(.hud-mode):not(.vx-b) #toast-stack .toast .toast-lamp { text-shadow: none; }
 
 /* --- THE SMALL LEFTOVERS --- */
 /* the rail's crew filter strip: the crew member it is held to, as the chosen thing — ring and lit edge */

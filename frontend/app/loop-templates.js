@@ -127,6 +127,27 @@
       gate: 'review',
       queueCap: 3,
       dryStopAfter: 3
+    },
+    {
+      id: 'step-goal',
+      name: 'Workflow step',
+      emoji: '◇',
+      tagline: 'Work on a single task until there is nothing left to improve',
+      blurb: 'One agent works on the task. You review the results.',
+      shape: ['WORK', 'CHECK', 'IMPROVE'],
+      rigor: 'soft',
+      needsProject: false,
+      params: [{ key: 'goal', label: 'What should the agent work on?', placeholder: 'Describe the task, include any input it needs and say what a good result looks like.' }],
+      objective:
+        'TASK: {goal}\n\n' +
+        'Work on this task only. Use the input supplied here. If essential input is missing, say what is needed and report zero progress. ' +
+        'On each pass, check the work already recorded and deliver the requested result or a concrete improvement. ' +
+        'Count only new work toward the task. When it meets the request, report zero further changes. Do not repeat completed actions.\n\n' + DIGEST_RULE,
+      check: null,
+      exitOn: 'empty-digests',
+      gate: 'review',
+      queueCap: 3,
+      dryStopAfter: 3
     }
   ];
 
@@ -135,7 +156,7 @@
     shape: Object.freeze((t.shape || []).slice())
   })));
 
-  function list() { return FROZEN.slice(); }
+  function list(includeStep = false) { return FROZEN.filter(t => includeStep || t.id !== 'step-goal'); }
   function get(id) { return FROZEN.find(t => t.id === id) || null; }
 
   /* fillTokens — substitute {key} from `values`, falling back to a param default. An unfilled token whose
@@ -215,6 +236,8 @@
     if (t.id === 'build-test-verify') {
       lines.push({ k: 'What it does', v: 'Works ' + where + ', one change at a time, and after every pass the station runs ' + (spec.checkCmd || 'your check') + ' itself.' });
       lines.push({ k: 'When it stops', v: 'When that check genuinely passes — and it will not accept a pass that was reached by editing the tests.' });
+    } else if (t.id === 'step-goal') {
+      lines.push({ k: 'When it stops', v: 'After ' + spec.dryStopAfter + ' passes in a row where the agent reports no progress. Check the result yourself.' });
     } else if (t.id === 'sweep-and-fix') {
       lines.push({ k: 'What it does', v: 'Hunts ' + where + ' for one thing at a time, fixes it, and reports what it found.' });
       lines.push({ k: 'When it stops', v: 'After ' + (spec.dryStopAfter || 3) + ' passes in a row that turn up nothing new. That is its own report, not a proof — read what it produced.' });
@@ -224,7 +247,7 @@
     }
     lines.push({ k: 'Your part', v: spec.gate === 'auto'
       ? 'Nothing — you gave this loop full access, so it applies its own work. It still stops if it catches itself changing the check.'
-      : 'It stops after each pass and waits for you to approve or reject. Your verdict is what starts the next one, and it spends nothing while it waits.' });
+      : 'Approve or reject each result. The agent can keep working until ' + spec.queueCap + ' results are waiting for review.' });
     lines.push({ k: 'What it costs', v: (extra.perDayUsd ? ('At most $' + Number(extra.perDayUsd).toFixed(2) + ' a day. ') : 'No daily limit set. ') +
       'You can stop it at any time.' });
     return lines;

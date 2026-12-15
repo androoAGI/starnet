@@ -126,7 +126,9 @@ function fakeStack(tools) {
   const idx = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'index.html'), 'utf8');
 
   // the panel is still reachable + Spotify (the pre-existing card) is untouched
-  A.ok(/id="bb-connect" data-family="connect"/.test(idx) && /connect: \{ label: 'CONNECT', tabs: \[\s*\{ id: 'abilities', k: 'connectors'/.test(fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'stationui.js'), 'utf8')), 'the CONNECTORS panel is reached from the dock: BUILD › CONNECT opens it as its ABILITIES tab (ONE MENU, 2026-10-01)');
+  const connect = (idx.match(/<button\b[^>]*\bid="bb-connect"[^>]*>/) || [])[0] || '';
+  A.ok(/class="bb-grp"/.test(connect) && /data-family="connect"/.test(connect) && !/aria-haspopup|hidden/.test(connect),
+    'Connect is its own visible dock button wired to the Connect tabs');
   A.ok(/function buildConnectors/.test(station), 'buildConnectors panel builder present');
   A.ok(/setupSpotify\(body\)/.test(station), 'Spotify card is still wired (not regressed)');
   A.ok(/id="sp-connect"/.test(station), 'Spotify connect control preserved');
@@ -193,7 +195,7 @@ function fakeStack(tools) {
 
   // ---------- 3. CONNECTOR CATALOG tab (one-click browse-and-add) ----------
   // the tab exists and is fed by the catalog route
-  A.ok(/id:\s*'catalog', label:\s*'APPS'/.test(station), 'the catalog is the APPS section of the connectors console (ONE FLAT LIST 2026-10-26)');
+  A.ok(/id:\s*'catalog', label:\s*'SERVICES'/.test(station), 'SERVICES is the catalog section inside Connect');
   A.ok(/id="cc-list"/.test(station), 'catalog list container present');
   A.ok(/\/api\/connectors\/catalog/.test(station), 'catalog pane fetches GET /api/connectors/catalog');
   A.ok(/function ccCard/.test(station) && /function ccGroupHTML/.test(station), 'catalog card + category-group renderers present');
@@ -240,6 +242,21 @@ function fakeStack(tools) {
   A.ok(savedCard.includes('Setup saved.') && !savedCard.includes('✓ connected'), 'saved configuration does not assert live connectivity');
   const newCard = renderCatalog({ id: 'fixture', name: 'Fixture', installed: false, blurb: 'test' }, 0);
   A.ok(newCard.includes('data-cc-act="add"') && !newCard.includes('MANAGE SERVICE'), 'new service still offers its actual setup action');
+  const gmail = renderCatalog({ id: 'gmail-app-password', name: 'Gmail', authType: 'apikey', appPassword: true, blurb: 'Read and send mail' });
+  const disclosure = gmail.slice(gmail.indexOf('<details class="cc-details">'), gmail.indexOf('</details>'));
+  A.ok(disclosure.includes('data-cc-addr=') && disclosure.includes('data-cc-key='), 'Gmail summary owns both setup inputs');
+  A.eq((disclosure.match(/data-g-acct=/g) || []).length, 2, 'both Google steps use the chosen account');
+  A.ok(disclosure.indexOf('never sent to StarNet Managed') > 0 &&
+    disclosure.indexOf('never sent to StarNet Managed') < disclosure.indexOf('<details class="cc-help">'), 'mail privacy remains visible outside extra help');
+  const platform = { id: 'github', name: 'GitHub', catalogId: 'platform:github', platformApi: true, authType: 'apikey', envVar: 'GITHUB_API_KEY' };
+  const renderGroup = vm.runInNewContext('(' + A.fnBody(station, 'function ccGroupHTML(') + ')', {
+    ccCard: renderCatalog, esc: String, ccDefaultOpen: () => true, ccAlternatives: new Map([['github', platform]])
+  });
+  const group = renderGroup({ category: 'Popular', connectors: [{ id: 'github', name: 'GitHub', authType: 'oauth', url: 'github', deviceFlow: true }] });
+  A.ok(group.includes('data-cc-act="signin" data-id="github"') && group.includes('data-cc-act="key" data-id="github"') &&
+    group.includes('data-cc-act="platform" data-id="platform:github"'), 'GitHub code, token and API actions keep distinct handlers');
+  A.ok(group.includes('class="cc-api-label"') && !group.includes('<details class="cc-alternatives"'), 'GitHub exposes the API option without a second setup fold');
+  A.ok(group.indexOf('data-cc-act="signin"') < group.indexOf('data-cc-act="key"'), 'sign-in cancellation targets the primary button');
   const popularGroups = vm.runInNewContext('(' + A.fnBody(station, 'function ccPopularGroups(') + ')');
   const inputGroups = [{ category: 'Productivity', connectors: [
     { id: 'gmail', url: 'google', releaseDeferred: true },
@@ -311,12 +328,12 @@ function fakeStack(tools) {
     'KEYS shows connected credentials and no longer hides the curated platform catalog inside its add form');
   /* ONE FLAT LIST (UX night 2026-10-26, Andrew: CONNECT should be "more like the setting menu where u can see all the
      different options"): the ROUTES front door and its INSTALLED / DISCOVER / CREATE switch are gone. The rail IS the
-     front door, APPS first, so every service and platform (print-on-demand included) is found in APPS before anyone
+     front door, SERVICES first, so every service and platform (print-on-demand included) is found in SERVICES before anyone
      reaches the API KEYS form; a platform card's MANAGE lands on the API KEYS block, a service's on its CONNECTED row. */
   A.ok(!/const ROUTES = \[/.test(station) && !/secRouter|id="ab-routes"/.test(station), 'no router front door above the rail');
   const railSrc = station.slice(station.indexOf("mountConsole(body, 'connectors', ["), station.indexOf("searchLabel: 'Search abilities'"));
-  A.eq([...railSrc.matchAll(/\{ id: '([a-z-]+)', label: '([A-Z ]+)'/g)].map(m => m[2]).join(' / '), 'APPS / CONNECTED / TOOLS / EXTENSIONS',
-    'the rail reads APPS first, then CONNECTED, then (after the skills lane) TOOLS and EXTENSIONS');
+  A.eq([...railSrc.matchAll(/\{ id: '([a-z-]+)', label: '([A-Z ]+)'/g)].map(m => m[2]).join(' / '), 'SERVICES / CONNECTED / TOOLS / EXTENSIONS',
+    'the rail reads SERVICES first, then CONNECTED, then (after the skills lane) TOOLS and EXTENSIONS');
   A.ok(/lanes\.reduce\(\(acc, l\) => acc\.concat\(l\.sections\), \[\]\)/.test(railSrc) && !/groups:/.test(railSrc), 'the skills lane joins the same flat rail, with no intent groups');
   A.ok(/id="ab-keys"><span class="sec-l">API KEYS/.test(station) && /secMcp \+ secKeys/.test(railSrc), 'API KEYS is a block of CONNECTED, under its services');
   A.ok(/if \(act === 'manage'\) \{[\s\S]{0,200}#con-tab-connectors-mcp[\s\S]{0,120}if \(entry\.platformApi\) \{[^\n]*#ab-keys/.test(station),

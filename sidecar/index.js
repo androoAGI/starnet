@@ -5866,7 +5866,7 @@ const apps = makeApps({
   },
   relPathOk: require('./plugins.js')._internals.relPathOk,
   now: () => Date.now(),
-  template: ({ name, description }) => ({ 'index.html': APP_TEMPLATE.split('{{NAME_HTML}}').join(appHtml(name)).split('{{DESCRIPTION_HTML}}').join(appHtml(description || '')) }),
+  template: ({ name, description, workflowResults }) => ({ 'index.html': (workflowResults ? fs.readFileSync(path.join(__dirname, 'app-template', 'workflow-results.html.tpl'), 'utf8') : APP_TEMPLATE).split('{{NAME_HTML}}').join(appHtml(name)).split('{{DESCRIPTION_HTML}}').join(appHtml(description || '')) }),
   cron: {
     create: async (spec) => { const o = await createCronJobFromSpec(spec); return (o && o.body && o.body.ok && o.body.job) ? { ok: true, job: o.body.job } : { ok: false, error: (o && o.body && (o.body.error || o.body.message)) || 'the routine could not be created' }; },
     remove: async (id) => { const lease = cronDriver.leases.get(id); if (lease && lease.ac) { try { lease.ac.abort(); } catch (e) { failNote('apps.routine-abort', e); } } await withCronWrite(jobs => cronStore.removeJob(jobs, id)); },
@@ -7891,16 +7891,16 @@ function lineHopRun(o) {
   if (!sc) return runOnce(o);
   return asUnattended(sc.origin, sc.ref, () => runOnce(o), sc.start);
 }
+const workflowDelivery = require('./workflow-delivery.js').makeWorkflowDelivery({ apps, failNote, getPlan: () => admit.getPlan(), now: () => Date.now(),
+  get: id => LineJobs.get(lineJobsRefresh(), id), record: (id, d) => lineJobsSet(s => LineJobs.recordAppDelivery(s, id, d)) });
 const lineRunner = LineRunner.makeLineRunner({ chain: chainRunner, runOnce: lineHopRun, now: () => Date.now(), newId: () => crypto.randomUUID(),
-  intakeReceiptFor: facts => observe.intakeReceiptFor(facts),
-  label: stepTestLabel,
-  handoffFiles: lineHandoffFiles,
+  intakeReceiptFor: facts => observe.intakeReceiptFor(facts), label: stepTestLabel, handoffFiles: lineHandoffFiles,
   liveRuns: { add: (runId, rec) => {
     const lease = runTable.admit(Object.assign({}, rec, { runId, blocksGroup: true }));
     return () => lease.release();
   } },
   // Lazy closures: the durable job store is initialized below before any entry can dispatch work.
-  jobs: { start: rec => lineJobsSet(state => LineJobs.start(state, rec)), finish: (id, rec) => lineJobsSet(state => LineJobs.finish(state, id, rec)),
+  jobs: { start: rec => lineJobsSet(state => LineJobs.start(state, workflowDelivery.admit(rec))), finish: (id, rec) => lineJobsSet(state => LineJobs.finish(state, id, rec)),
     get: id => LineJobs.get(lineJobs, id), mark: (id, status) => lineJobsSet(state => LineJobs.mark(state, id, status)), all: () => lineJobs.jobs,
     // (GitHub #191) a stage written on its job's saved record before its run starts, and how it ended: the same verified writer
     stage: (id, stage) => lineJobsSet(state => LineJobs.stage(state, id, stage)),
@@ -9344,7 +9344,7 @@ function placeCronWorkitem(agentId, prompt, runId, dockId, opts) {
     if (runId) cronItems.set(runId, { agentId, workitemId, dockId: dk || admit.dockOf(agentId) || null, lineId: cronLine, byFire: !!(opts && opts.byFire), signal: opts && opts.signal, job });
   try {
     const depth = bumpQueue(agentId, +1);
-    chanEmit('workitem.placed', { workitemId, queueId: agentId, agentId, kind: 'cron', lineId: cronLine || undefined, dockId: dk || undefined, preview, queueDepth: depth, ts: Date.now() });
+    chanEmit('workitem.placed', { workitemId, queueId: agentId, agentId, kind: 'cron', lineId: cronLine || undefined, jobId: job?.id || undefined, dockId: dk || undefined, preview, queueDepth: depth, ts: Date.now() });
     chanEmit('queue.status', { queueId: agentId, depth, maxCapacity: QUEUE_CAP, nextAdvanceAt: 0 });
   } catch (e) { failNote('cron.crate.place', e); }
 }
@@ -14453,7 +14453,7 @@ sidecarCtx
     persistStudyState, nightshiftPreferenceWeights,
     resetNightshiftLearn: () => { nightshiftLearn = {}; try { saveResilient(NIGHTSHIFT_LEARN_FILE, { v: 1, learn: {} }); } catch (e) { failNote('personalization.nightshift.reset', e); } },
     connectors, liveServiceKeys, widgetTools, widgetsDeleting, cronDriver, withCronWrite, apps,
-    isRoutinesOn: () => !!cronArmed && !cronHalted, makePluginStore, appDataStore,
+    isRoutinesOn: () => !!cronArmed && !cronHalted, makePluginStore, appDataStore, workflowDelivery,
     startFreshConnectorStorage, connectorStorageSnapshot, connectedConnectorSnapshot,
     browserProfileWaiters, connectorCatalog, connectorStateMod, annotateConnectorAvailability,
     googleConnectorDeferred, googleDeferredMessage, googleClientConfig, persistConnectorState,
@@ -15439,7 +15439,7 @@ function lineJobsRefresh() {
   lineJobsStorageIssue = null;
   return lineJobs;
 }
-try { lineJobsRefresh(); }
+try { lineJobsRefresh(); if (typeof workflowDelivery !== 'undefined') lineJobs.jobs.forEach(workflowDelivery.observe); }
 catch (error) { lineJobsStorageRefusal(error && error.code); failNote('linejobs.boot', error); }
 function lineJobsRefreshForRead() {
   if (!lineJobsStorageIssue) return;
@@ -15460,7 +15460,7 @@ function lineJobsSet(change) {
     // The expected continuation revision/token remains the pure owner's authority.
     lineJobs = lineJobsWriteVerified(r.state);
     lineJobsStorageIssue = null;
-    return r.job ? LineJobs.get(lineJobs, r.job.id) : LineJobs.accounting(lineJobs);
+    const saved = r.job && LineJobs.get(lineJobs, r.job.id); return r.job ? (saved && saved.appDelivery ? workflowDelivery.observe(saved) : saved) : LineJobs.accounting(lineJobs);
   } catch (error) {
     lineJobsStorageRefusal(error && error.code);
     failNote('linejobs.save', error);
@@ -15806,10 +15806,9 @@ async function runSampleJob(readArgs) {
     if (!plan) {
       return json(409, { ok: false, error: 'no work line is armed — draw a complete line (INBOX → belts → a crewed dock) and it arms itself.' });
     }
-    /* a NAMED line must exist on the armed plan — the same 409-never-404 contract as every refusal above/
-       below. An unknown key means the floor changed since the card was drawn (a line re-keys when its
-       oldest machine is deleted) or the browser's compile and the armed plan have drifted; running the
-       sample down some OTHER line instead would be the exact lie this parameter exists to end. */
+    // Refuse a stale destination before opening a job or spending model quota.
+    if (body.expectedApp !== undefined && !workflowDelivery.matches(plan, line, body.expectedApp))
+      return json(409, { ok: false, error: 'The workflow app changed. Reopen the workflow and check where results go.' });
     if (line && !((Array.isArray(plan.lines) ? plan.lines : []).some(l => l && String(l.lineId) === line))) {
       return json(409, { ok: false, error: 'no armed work line is named "' + line + '" — the floor changed since this card was drawn; re-open the line and try again.' });
     }
@@ -15874,7 +15873,7 @@ async function runSampleJob(readArgs) {
           workitemId = crypto.randomUUID();
           sampleInFlight.workitemId = workitemId;
           const depth = bumpQueue(agentId, +1);
-          chanEmit('workitem.placed', { workitemId, queueId: agentId, agentId, kind: 'sample', sample: true, lineId: sampleResolved.lineId || undefined, dockId: sampleResolved.dockId || undefined, preview: text.replace(/\s+/g, ' ').slice(0, 40), queueDepth: depth, ts: Date.now() });
+          chanEmit('workitem.placed', { workitemId, queueId: agentId, agentId, kind: 'sample', sample: true, jobId: sampleInFlight.jobId || undefined, streamId, lineId: sampleResolved.lineId || undefined, dockId: sampleResolved.dockId || undefined, preview: text.replace(/\s+/g, ' ').slice(0, 40), queueDepth: depth, ts: Date.now() });
           chanEmit('queue.status', { queueId: agentId, depth, maxCapacity: QUEUE_CAP, nextAdvanceAt: 0 });
         }
       }

@@ -37,14 +37,15 @@ A.ok(/With one agent a crew-manifest row click opens its dossier; with 2\+ it sh
 /* ---------- P21: the dossier says where each per-agent setting lives ---------- */
 const CONN = read('frontend/app/windows/connectors.js');
 A.ok(!SUI.includes('title="change this in CONFIG"') && /data-goconfig="' \+ r\.go \+ '" data-tip="' \+ esc\(r\.tip\) \+ '"/.test(SUI), 'P21: each BRIEF setup row carries its own data-tip (no native title)');
-A.ok(SUI.includes("tip: 'opens AUTOMATE › AWAY WORK'"), 'P21: AWAY WORK says it opens AUTOMATE › AWAY WORK');
+A.ok(SUI.slice(SUI.indexOf('function agHead(a,'),SUI.indexOf('function agSetupStrip(a)')).includes('data-goconfig="ag-workshop-card" data-tip="Open this agent’s Away work settings">AWAY WORK '),
+  'P21: the agent header opens this agent’s Away work settings above the setup list');
 A.ok(/lbl: 'VOICE',[^\n]*go: 'ag-voice'/.test(SUI) && /lbl: 'SKILLS',[^\n]*go: 'ag-skills'/.test(SUI), 'P21: the BRIEF strip has VOICE and SKILLS rows');
 A.ok(/if \(anchor === 'ag-voice'\) \{ sfx\('click'\); openVoiceFor\(a\.id\); return; \}/.test(SUI) && /openTerm\('settings', 'appearance'\);/.test(SUI) && /pick\.value = agentId; if \(typeof pick\.onchange === 'function'\) pick\.onchange\(\);/.test(SUI),
   'P21: VOICE opens LOOK & SOUND with VOICE FOR preselected on this agent (and refreshes its voice list)');
 A.ok(/if \(anchor === 'ag-skills'\) \{ sfx\('click'\); skillsPick = a\.id; openTerm\('connectors', 'agent'\); return; \}/.test(SUI), 'P21: SKILLS opens ABILITIES › AGENT SKILLS for this agent');
 A.ok(SUI.includes('AWAY WORK ▸</button>') && !SUI.includes('WHILE I’M AWAY → AUTOMATE'), 'P21: CONFIG\'s away door reads AWAY WORK ▸');
 A.ok(SUI.includes('REFLECTION <b id="mc-reflect-state">…</b> (all agents)') && SUI.includes("st.textContent = o.checked ? (o._pausedOn ? 'ON, PAUSED ON ' + o._pausedOn : 'ON') : 'OFF'") && !SUI.includes('> REFLECTION ON <'), 'P21: the MEMORY reflection switch says it is station-wide and reads ON / OFF in words (ON, PAUSED ON <route> while the token ceiling stops it: test/aux-panel-ceiling.test.js)');
-A.ok(/function workshopCard\(a\)/.test(SUI) && /H\.workshopCard\(/.test(read('frontend/app/windows/automation.js')), 'P21: workshopCard stays — AUTOMATE › AWAY WORK renders with it');
+A.ok(/function workshopCard\(a\)/.test(SUI) && /H\.workshopCard\(/.test(read('frontend/app/windows/automation.js')), 'P21: workshopCard stays — this agent’s Away work settings renders with it');
 A.ok(/'Reusable procedures ' \+ n \+ ' created or learned\./.test(SUI) && SUI.includes('id="sk-agent-pick" class="ab-agent-pick"'), 'P21: AGENT SKILLS names the agent shown and has an agent picker');
 A.ok(/const shownId = skillsAgentId\(\);\n\s+if \(\(p\.agentId \|\| 'agent'\) !== shownId\) return;/.test(SUI), 'P21: the live skills refresh follows the agent the lane shows (one-shot pick behaviour in test/abilities.skills-lane.test.js)');
 A.ok(SUI.includes("return (AP && AP.approval === 'ask') ? AP.label : 'custom'; };") && SUI.includes("authority.unrestricted ? 'FULL POWER' : askingPosture()") && SUI.includes("'FULL POWER — on for every agent by ' + overrideBy") && SUI.includes('data-tip-below>'), 'P21: the ACCESS summary speaks the posture words, gated on the live authority');
@@ -63,7 +64,7 @@ A.ok(!MKT.includes("'⏼ DEPLOY TO ") && !MKT.includes("'\">⏼ DEPLOY TO ") && 
 A.ok(!MKT.includes("sectH('▮ YOUR SPECIALISTS')") && !MKT.includes('SPECIALIST ARCHIVE — deep cuts') && !MKT.includes("SPECIALIST ARCHIVE (' +") &&
   MKT.includes("sectH('▮ YOUR CLASSES')") && MKT.includes("sectH('▮ CLASS ARCHIVE — deep cuts')"), 'P22: the nouns are CLASS / YOUR CLASSES / CLASS ARCHIVE');
 // sentence case since the old-UI review (10-26 #8: the leads were lowercase); the words are P22's
-A.ok(/'Recruit a new agent onto your crew — it gets its own session'/.test(MKT) && /'Choose a class for your agent'/.test(MKT), 'P22: the subtitles say recruit / choose a class');
+A.ok(/'Recruit a new agent onto your crew — it gets its own chat'/.test(MKT) && /'Choose a class for your agent'/.test(MKT), 'P22: the subtitles say recruit / choose a class');
 A.ok(!/Same as the orchestrator|Inherits your orchestrator/.test(MKT) && !/inheritLabel: 'Same as the station default'/.test(MKT) && /Copies the model of the agent on the line now/.test(MKT),
   'P22: the model copy says an unpinned recruit copies the on-the-line agent\'s model (it does not track the station default)');
 A.ok(/model:\s*\(pin && pin\.model\)\s*\|\|\s*agent\.model/.test(read('frontend/app/app.js')), 'P22: …which stays true: summonAgent copies the focused agent\'s model');
@@ -95,7 +96,8 @@ A.ok(/model:\s*\(pin && pin\.model\)\s*\|\|\s*agent\.model/.test(read('frontend/
 A.ok(!/AS A SPECIALTY|SAVE SPECIALTY|EDIT SPECIALTY|none of your specialists|as a specialty above|before summoning|its own <span data-hint="workstream">chat thread/.test(MKT) &&
   MKT.includes('＋ SAVE THIS AGENT AS A CLASS') && MKT.includes("'none of your classes match your search'") && MKT.includes('build one with the plus at the top') && MKT.includes('before recruiting') &&
   MKT.includes('its own <span data-hint="workstream">session</span>'), 'P22 fix: the hints, save key, name helper and CTA sub-line speak RECRUIT / CLASS / session too');
-A.ok(read('frontend/index.html').includes('<b>RECRUIT</b><small>pick a class, or re-spec your agent</small>') && /Recruitment Bay and RECRUIT one/.test(MAN), 'P22: the dock subtitle and the manual say RECRUIT');
+A.ok(/id: 'recruit', k: 'marketplace', label: 'RECRUIT', tip: 'Add an agent or change a class'/.test(SUI) &&
+  /CREW › RECRUIT/.test(MAN) && /Recruitment Bay and RECRUIT one/.test(MAN), 'P22: the Crew tab and the manual say RECRUIT');
 
 /* ---------- P26: name the open session in the COMMS title (behaviour, run in a vm against the shipped functions) ---------- */
 const CHAT = read('frontend/app/chat.js');

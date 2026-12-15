@@ -802,10 +802,10 @@ A.ok(/const WAKE_API/.test(WAKE_SRC) && /function wakeOnCall\(api\)/.test(WAKE_S
 {
   // (a) frameReviewRoom: stationcommands.js frames what the builder built from a setTimeout (700 ms after the build) — the real
   // function, wrapped by the real wakeOnCall, cuts the camera on the next vsync; unwrapped (before the fix) it waited out a still tick
-  const extra = WAKE_SRC + '\n' + A.fnBody(code, 'function frameReviewRoom(id)') + '\n' + A.fnBody(code, 'function fitCamera()') + `
+  const extra = WAKE_SRC + '\n' + A.fnBody(code, 'function frameReviewRoom(id, memberIds)') + '\n' + A.fnBody(code, 'function fitCamera()') + `
 var MINZ = 0.5, MAXZ = 8, fitW = 0, fitH = 0, StationBake = { WALL: { up: 24, skirt: 6 } };
 function clampz(v, a, b) { return Math.max(a, Math.min(b, v)); }
-var station = { serialize: () => ({ rooms: { r1: { rects: [{ x1: 2, y1: 2, x2: 9, y2: 7 }] } } }) };
+var station = { serialize: () => ({ rooms: { r1: { rects: [{ x1: 2, y1: 2, x2: 9, y2: 7 }] }, r2: { rects: [{ x1: 10, y1: 2, x2: 39, y2: 7 }] } } }) };
 this.API = wakeOnCall({ frameReviewRoom }); this.rawFrameReviewRoom = frameReviewRoom;`;
   const run = (fn) => {
     const w = makeWorld(60, { extra }), b = body();
@@ -820,6 +820,12 @@ this.API = wakeOnCall({ frameReviewRoom }); this.rawFrameReviewRoom = frameRevie
     return { w, L, cut, moved: (c1.wake || 0) + (c1.camera || 0) - (c0.wake || 0) - (c0.camera || 0) };
   };
   const ok = run(w => w.sb.API.frameReviewRoom('r1'));
+  const display = ids => run(w => {
+    w.sb.RoomDisplays = { placing: () => true };
+    w.sb.API.frameReviewRoom('r1', ids);
+  });
+  const single = display(['r1']), joined = display(['r1', 'r2']);
+  A.ok(joined.cut && single.cut && joined.cut[1] < single.cut[1], 'placement camera includes the attached section on the first redraw');
   A.ok(ok.cut && Math.abs(ok.cut[0] - (ok.L + 1000 / 60)) < 0.01, "World.frameReviewRoom from a timer between still frames: the camera cut is drawn on the next vsync (+" + (ok.cut ? (ok.cut[0] - ok.L).toFixed(1) : '?') + ' ms)');
   A.ok(ok.moved >= 1 && ok.w.W.renderPace().mode === 'still', '...that frame is judged moving (' + ok.moved + '), and the new framing then goes still again');
   const raw = run(w => w.sb.rawFrameReviewRoom('r1'));

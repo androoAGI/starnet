@@ -708,13 +708,12 @@ body:has(#terms > .term:not(.term-min-hidden)) #nav-coach { visibility: hidden; 
 }
 .ws-title { flex: 1; min-width: 0; font-size: 14px; color: var(--ph); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ws-row.sel .ws-title { color: var(--ph-bright); }
-/* UNREAD: the stream did real work since the Commander last had it open (lastActiveAt > lastReadAt) —
-   a small gold spark beside the meta + a lit title. Clears the moment the row is opened. */
-/* The separate gold unread spark is RETIRED. It existed because the dot was busy encoding the lane
-   and could not say "not seen yet"; now that the dot says exactly that, the spark repeated it 200px
-   away in the same row — two marks for one fact, which the one-voice rule forbids and which is worse
-   than useless on a rail you are meant to scan. The brightened title stays: that is the thing you
-   actually read, and it reinforces the dot rather than duplicating it. */
+/* Wrap the actual title even before selection. Changing sessions should
+   not change row heights or scroll the next title out of reach. */
+body:not(.rows-inbox) #workstreams > .ws-row > .ws-title {
+  white-space: normal; overflow-wrap: anywhere; line-height: 1.05; text-overflow: clip;
+}
+/* The dot carries unread state. Keep the bright title without a second spark. */
 .ws-row.unread .ws-title { color: var(--ph-bright); }
 /* compact right-edge meta: live elapsed while busy (bright / gold when it needs you), a dim "last worked" stamp when idle */
 .ws-meta { flex: 0 0 auto; font-size: 11px; line-height: 1; color: var(--ph-dim); letter-spacing: .3px; font-variant-numeric: tabular-nums; }

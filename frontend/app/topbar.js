@@ -151,12 +151,15 @@ const Topbar = (() => {
       setTip(capturing ? 'StarNet is writing a recovery bundle and will answer when it finishes' : held ? downTip(canRestart()) : DOWN_TIP);
     } else {
       el.classList.remove('down', 'standby');
-      setNode(el.childNodes[0], 'UPLINK ');
+      setNode(el.childNodes[0], sampleStation() ? 'LOCAL ' : 'UPLINK ');
       setText(bars, SIG_UP);
-      setTip('connected to StarNet’s background service — everything on screen is live');
+      setTip(sampleStation() ? 'Offline preview · The local service runs scripted samples only.' : 'connected to StarNet’s background service — everything on screen is live');
     }
   }
 
+  function sampleStation() {
+    return typeof window !== 'undefined' && ['starnet/offline-workstation-demo', 'test/model'].includes(window.__STARNET_DEV__?.model);
+  }
   function init() {
     if (wired) return;
     wired = true;
@@ -201,7 +204,7 @@ const Topbar = (() => {
   }
 
   // expose a tiny read-only surface for dev/verification (mirrors testapi.js style; inert otherwise)
-  return { init, _paintXp: paintXp, _paintSig: paintSig, _restartFromChip: restartFromChip };
+  return { init, sampleStation, _paintXp: paintXp, _paintSig: paintSig, _restartFromChip: restartFromChip };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { Topbar };

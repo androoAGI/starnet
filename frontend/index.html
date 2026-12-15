@@ -49,7 +49,11 @@
 <link rel="stylesheet" href="css/refit-easy.css"><!-- BUILD MODE, easier + more fun (2026-10-01): the library shows its props, the selection card, the editor keys' look -->
 <link rel="stylesheet" href="css/linewatch.css"><!-- LINE WATCH: the crate-inspect card on the live floor + the Workflow panel's TODAY row -->
 <link rel="stylesheet" href="css/deskscreen.css"><!-- DESK SCREEN: click an agent's workstation → its live work -->
+<link rel="stylesheet" href="css/roomscope.css"><!-- ROOM SCOPE: click a named room → filter CREW + SESSIONS to that room -->
 <link rel="stylesheet" href="css/workflow-panel.css"><!-- the DOCKED Workflow panel of BUILD MODE (workflowpanel.js) — rides the refit glass tokens -->
+<link rel="stylesheet" href="css/workflow-strip.css">
+<link rel="stylesheet" href="css/crew-rail.css">
+<link rel="stylesheet" href="css/context-strip.css">
 <link rel="stylesheet" href="css/workflows-window.css"><!-- WORK › WORKFLOWS (windows/workflows.js): the Workflow panel glass, restated on its own docked window -->
 <link rel="stylesheet" href="css/deliverables-glass.css"><!-- MY WORK › DELIVERABLES: the current glass on its keys, fields and lead line -->
 <link rel="stylesheet" href="css/utility-menus.css?v=1">
@@ -81,6 +85,14 @@
 <link rel="stylesheet" href="css/easy-home.css"><!-- ABOUT YOU, RECRUIT and BUILD MODE made plain -->
 <link rel="stylesheet" href="css/phone.css"><!-- PHONE: the station in one hand — upright one column (≤600px wide), on its side two (≤500px tall), CREW as a drawer; places only, a desk-sized window never matches it -->
 <link rel="stylesheet" href="css/laptop.css"><!-- LAPTOP: the insides of the panels at a laptop-sized window (the CREW rail, COMMS, every window's title bar and console rail sit tighter); places only, a desk-sized window never matches it -->
+<link rel="stylesheet" href="css/crew-metal.css">
+<link rel="stylesheet" href="css/station-navigation.css">
+<link rel="stylesheet" href="css/build-workspace.css">
+<link rel="stylesheet" href="css/service-rows.css">
+<link rel="stylesheet" href="css/apps-home.css">
+<link rel="stylesheet" href="css/workflow-apps.css">
+<link rel="stylesheet" href="css/room-displays.css">
+<link rel="stylesheet" href="css/screen-type.css">
 <link rel="stylesheet" href="css/vector.css"><!-- VECTOR: StarNet's identity (2026-11-08) — vector-phosphor screens in a dark-chrome chassis; repaints existing surfaces only, loaded last on purpose -->
 
 </head>
@@ -581,6 +593,7 @@
     <!-- WIDGET RAIL (widgets.js) — user-pinnable telemetry instruments in the bar's dead middle;
          flex-fills between the logo and the instrument cluster, scrolls thin if over-stuffed -->
     <div id="wr-top" class="widget-rail" data-rail="top" role="group" aria-label="Pinned widgets (top rail)"></div>
+    <button class="bb xs" id="automation-resume" hidden style="display:none" data-tip="Resume previously paused automation">RESUME AUTOMATION</button>
     <div class="tb-stats">
       <!-- AGENT/MODEL are intentionally NOT shown in the HUD: a station runs many agents, so a single
            name+model here misrepresents the crew. Kept hidden as the focused-agent data source that
@@ -597,13 +610,15 @@
       </div>
       <span class="tb-sep" aria-hidden="true"></span>
       <div class="tb-status">
-        <button class="bb xs" id="automation-resume" hidden style="display:none" data-tip="Resume previously paused automation">RESUME AUTOMATION</button>
         <div class="tb-connection">
           <svg class="tb-link-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v5M5 17v-4h14v4"/><rect x="9" y="2" width="6" height="6" rx="1"/><rect x="2" y="17" width="6" height="5" rx="1"/><rect x="16" y="17" width="6" height="5" rx="1"/></svg>
           <div class="tb-link-copy"><span id="sig" title="local sidecar uplink">UPLINK <b aria-hidden="true">▂▄▆█</b></span><span id="status-pill">ONLINE</span></div>
           <span id="save-dot" title="autosave">●</span>
         </div>
       </div>
+    </div>
+    <div id="tb-actions" role="group" aria-label="Station controls">
+      <button id="tb-notifs" type="button" aria-label="Notifications" aria-haspopup="dialog" aria-expanded="false" data-tip="Notifications" data-hint="notification"><span id="nf-badge" aria-hidden="true" style="display:none"></span></button>
     </div>
   </header>
 
@@ -642,7 +657,10 @@
   <div id="stage-wrap">
     <canvas id="stage" role="img" aria-label="Live view of your agent station" aria-describedby="stage-summary"></canvas>
     <div id="stage-summary" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+    <select id="room-picker" aria-label="Go to room" hidden></select>
+    <button type="button" id="room-back" class="room-back" hidden data-tip="Show the whole station (Esc)">‹ ALL ROOMS</button>
     <div class="cam-hud">
+      <div id="stage-actions" role="group" aria-label="Station view"></div>
       <span class="cam-c cam-tl">┌</span><span class="cam-c cam-tr">┐</span>
       <span class="cam-c cam-bl">└</span><span class="cam-c cam-br">┘</span>
       <span class="cam-label">CAM · STATION VIEW</span>
@@ -662,7 +680,7 @@
 
   <aside id="chat-panel">
     <div id="comms-resizer" class="col-resizer" title="drag to resize COMMS" role="separator" aria-orientation="vertical" aria-label="Resize COMMS panel"><span class="col-resizer-grip"></span></div>
-    <h3><span id="comms-title">COMMS</span><span class="h3-right"><span class="dim" id="chat-status" role="status" aria-live="polite" aria-atomic="true">offline</span><span class="chat-elapsed" id="chat-elapsed" aria-hidden="true"></span><button id="comms-hud" type="button" hidden aria-label="Open the HUD" title="HUD: fold StarNet into a small panel that stays above your game or video (Ctrl+Shift+H)">HUD</button></span></h3>
+    <h3 class="cf-comms-head"><span id="comms-title">COMMS</span><span class="h3-right"><span class="dim" id="chat-status" role="status" aria-live="polite" aria-atomic="true">offline</span><span class="chat-elapsed" id="chat-elapsed" aria-hidden="true"></span><button id="comms-hud" type="button" hidden aria-label="Open the HUD" title="HUD: fold StarNet into a small panel that stays above your game or video (Ctrl+Shift+H)">HUD</button></span></h3>
     <!-- AGENT LINE (chat.js): pick which roster agent you're talking to + a truthful readout of that agent's
          current model. The <select> options + the model text are filled from the LIVE roster (App.agents),
          never hardcoded — the header is honest about who's on the line and what they run on. -->
@@ -681,6 +699,8 @@
     <div id="chat-log" class="scrolly" role="log" aria-live="polite" aria-label="Conversation transcript"></div>
     <!-- TYPE-AHEAD: follow-ups typed while the agent is working queue here as pills, auto-sent in order (chat.js) -->
     <div id="chat-queued" class="chat-queued" aria-live="polite"></div>
+    <!-- Workflows begin in Work or on a completed chat reply. -->
+    <section id="chat-handoff" hidden aria-label="Suggested steps" aria-live="polite"></section>
     <div id="chat-inputrow">
       <!-- SLASH COMMANDS: a leading "/" opens this filterable palette of turn controls + the recipe library (chat.js) -->
       <div id="chat-slash" class="chat-slash" role="listbox" aria-label="Commands" hidden></div>
@@ -740,71 +760,29 @@
   </aside>
 
   <footer id="bottombar">
-    <!-- The panels regrouped into 4 labelled docks; each .bb-grp opens a popover of its items.
-         Every item button keeps its original id / data-term so all existing handlers survive.
-         LABEL LAW (UX audit 2026-07-04): a button's label must match (or prefix) the title of the
-         window it opens, and no glyph repeats between a group trigger and any item. Menu items are
-         TWO-LINE: <span.bb-i>glyph</span><span.bb-tx><b>NAME</b><small>what it opens</small></span> —
-         the description column is the presentation, not a tooltip. Glyphs live in fixed-width spans
-         (.bb-gi / .bb-i) because raw glyph text pulls uneven fallback-font metrics and visibly
-         misaligns the bar. data-group keys are internal — never rename them (dockglow, navdock,
-         tutorial select on them); only the visible text is fair game.
-         ONE RECRUIT DOOR: the old ROSTER (deploy-to-current) + SUMMON (new agent) both opened the
-         same Recruitment Bay in different modes — now a single #bb-recruit opens the bay once, and
-         the class dossier offers BOTH verbs (summon new / deploy to current). -->
+    <!-- Canonical action order. Navdock places System on the rail and Build beside Cinema when space permits. -->
     <div class="bb-group" data-group="crew">
-      <button class="bb-grp" data-hint="crew" aria-haspopup="menu" aria-expanded="false" title="Your agents — dossiers, recruitment, and your own Commander file"><span class="bb-gi">☻</span>CREW<span id="bb-crew-stepin-badge" class="bb-grp-badge" aria-label="agents waiting for you in STEP-IN" hidden></span></button>
-      <div class="bb-menu" role="menu">
-        <button class="bb" data-term="agents"><span class="bb-i">◉</span><span class="bb-tx"><b>AGENTS</b><small>each crew member's dossier — config, memory, record</small></span></button>
-        <button class="bb" id="bb-recruit" data-hint="recruit"><span class="bb-i">＋</span><span class="bb-tx"><b>RECRUIT</b><small>pick a class, or re-spec your agent</small></span></button>
-        <button class="bb" data-term="commander"><span class="bb-i">◈</span><span class="bb-tx"><b>YOU</b><small>what the station has learned about you</small></span></button>
-        <!-- STEP-IN shows ONLY while an agent is waiting for you (stepin.js badge); saved sign-ins live in SETTINGS › BROWSER -->
-        <button class="bb" data-term="stepin" hidden><span class="bb-i">⇆</span><span class="bb-tx"><b>STEP-IN</b><small>take an agent's browser when it needs you to sign in — and your saved sign-ins</small></span><span id="si-badge" class="badge" style="display:none"></span></button>
-      </div>
+      <button class="bb-grp" id="bb-crew" type="button" data-family="crew" data-hint="crew" title="Your agents, recruitment, profile and quests"><span class="bb-gi">☻</span>CREW<span id="bb-crew-stepin-badge" class="bb-grp-badge" aria-label="agents waiting for you in Step-In" hidden></span></button>
     </div>
     <div class="bb-group" data-group="work">
-      <button class="bb-grp" data-hint="work" aria-haspopup="menu" aria-expanded="false" title="The station's work — tasks, recipes, automation, quests"><span class="bb-gi">▤</span>WORK</button>
-      <div class="bb-menu" role="menu">
-        <!-- ONE MENU (front doors, 2026-10-01): the WORK dock is three doors. MY WORK = one window with tabs TASKS ·
-             DELIVERABLES · RECIPES; AUTOMATE = WORKFLOWS · SCHEDULES · GOAL LOOPS · AWAY WORK (stationui.js
-             FAMILIES). Each tab is still its own window, so every deep link and slash command lands exactly as before. -->
-        <button class="bb" id="bb-mywork" data-family="mywork" data-hint="mywork"><span class="bb-i">☑</span><span class="bb-tx"><b>MY WORK</b><small>tasks, finished work &amp; ready-made jobs</small></span></button>
-        <button class="bb" id="bb-automate" data-family="automate" data-hint="automate"><span class="bb-i">∞</span><span class="bb-tx"><b>AUTOMATE</b><small>workflows, schedules, loops &amp; away&nbsp;work</small></span></button>
-        <button class="bb" data-term="quests" data-hint="quest"><span class="bb-i">⚑</span><span class="bb-tx"><b>QUESTS</b><small>small steps toward your goals &amp; recorded progress</small></span></button>
-      </div>
+      <button class="bb-grp" id="bb-work" type="button" data-hint="work" title="Room workflows, tasks and results"><span class="bb-gi">▤</span>WORK</button>
     </div>
     <div class="bb-group" data-group="build">
-      <button class="bb-grp" data-hint="build" aria-haspopup="menu" aria-expanded="false" title="Shape the station — Build Mode, abilities and channels, new apps"><span class="bb-gi">⚒</span>BUILD</button>
-      <div class="bb-menu" role="menu">
-        <button class="bb" id="bb-build" data-hint="refit"><span class="bb-i">⌂</span><span class="bb-tx"><b>BUILD MODE</b><small>rooms, corridors, gear &amp; workflow lines</small></span></button>
-        <!-- ONE MENU (front doors, 2026-10-01; back in BUILD 10-02 — Andrew): CONNECT = one window with tabs ABILITIES (the agents' tools OUT — toolsets,
-             connectors, skills) · CHANNELS (YOUR way in — Telegram, Slack, Discord). Two tabs, never one card grid. -->
-        <button class="bb" id="bb-connect" data-family="connect" data-hint="connect"><span class="bb-i">⇄</span><span class="bb-tx"><b>CONNECT</b><small>services your agents use, and where you message them</small></span></button>
-        <!-- APPS: the way to the FIRST app (the APPS dock itself only appears once one exists) -->
-        <button class="bb" id="bb-newapp-build" data-hint="app"><span class="bb-i">＋</span><span class="bb-tx"><b>NEW APP</b><small>a dashboard, tracker, tool or game, built for you</small></span></button>
-      </div>
+      <button class="bb-grp" id="bb-build" type="button" data-hint="refit" title="Build mode — edit rooms, gear and workflow lines"><span class="bb-gi">⚒</span>BUILD</button>
     </div>
-    <!-- APPS (2026-09-29): HIDDEN until the Commander has an app (frontend/app/apps.js syncDock). Then: one entry per
-         app (filled in by apps.js), plus NEW APP and the manage window. -->
-    <div class="bb-group" data-group="apps" hidden>
-      <button class="bb-grp" data-hint="apps" aria-haspopup="menu" aria-expanded="false" title="Your apps — open one, or describe a new one"><span class="bb-gi">▦</span>APPS</button>
-      <div class="bb-menu" role="menu">
-        <div id="bb-apps-items" class="bb-apps-items"></div>
-        <button class="bb" id="bb-newapp" data-hint="app"><span class="bb-i">＋</span><span class="bb-tx"><b>NEW APP</b><small>a dashboard, tracker, tool or game, built for you</small></span></button>
-        <button class="bb" data-term="apps" data-hint="app"><span class="bb-i">▦</span><span class="bb-tx"><b>MANAGE APPS</b><small>refresh, rename or delete the apps your crew built for you</small></span></button>
-      </div>
+    <div class="bb-group" data-group="connect">
+      <button class="bb-grp" id="bb-connect" type="button" data-family="connect" data-hint="connect" title="Services your agents use and where you message them"><span class="bb-gi">⇄</span>CONNECT</button>
+    </div>
+    <div class="bb-group" data-group="apps">
+      <button class="bb-grp" id="bb-apps" type="button" data-term="apps" data-hint="apps" title="Open an app or make a new one"><span class="bb-gi">▦</span>APPS</button>
     </div>
     <div class="bb-group" data-group="system">
-      <button class="bb-grp" data-hint="system" aria-haspopup="menu" aria-expanded="false" title="Station systems — manual, settings, updates, notifications"><span class="bb-gi">▣</span>SYSTEM<span id="bb-sys-badge" class="bb-grp-badge" aria-label="unread notifications" hidden></span></button>
-      <div class="bb-menu" role="menu">
-        <!-- NAV CONDENSE 2: LOGBOOK + RESTORE are per-agent and live in the AGENTS dossier
-             (LOGBOOK / RESTORE tabs); openTerm keeps the old keys as deep links. UPDATES stays
-             its own window (Andrew's call — check-it-now, not a setting). -->
-        <button class="bb" data-term="manual" data-hint="manual"><span class="bb-i">§</span><span class="bb-tx"><b>FIELD MANUAL</b><small>first mission, controls &amp; station handbook</small></span></button>
-        <button class="bb" data-term="settings" data-hint="settings"><span class="bb-i">⚙</span><span class="bb-tx"><b>SETTINGS</b><small>models, keys, permissions, spending &amp; more</small></span></button>
-        <button class="bb" data-term="updates" data-hint="update"><span class="bb-i">↑</span><span class="bb-tx"><b>UPDATES</b><small>version &amp; release notes</small></span><span id="up-badge" class="badge" style="display:none"></span></button>
-        <button class="bb" data-term="notifs" data-hint="notification"><span class="bb-i">▲</span><span class="bb-tx"><b>NOTIFICATIONS</b><small>alerts &amp; unread events</small></span><span id="nf-badge" class="badge"></span></button>
-      </div>
+      <button class="bb-grp" id="bb-system" type="button" aria-label="System" data-family="system" data-hint="system" title="Settings, updates and the Field Manual"><span class="bb-gi">▣</span>SYSTEM<span id="bb-sys-badge" class="bb-grp-badge" aria-label="A StarNet update is ready" hidden></span></button>
+    </div>
+    <!-- Stable badge sources for dock and tab indicators, including while their windows are closed. -->
+    <div hidden>
+      <span id="si-badge" style="display:none"></span>
+      <span id="up-badge" style="display:none"></span>
     </div>
     <!-- WIDGET RAIL (widgets.js) — the bottom bar's dead middle; #term-strip (stationui.js) docks
          AFTER this, just before .bb-right, so minimized-window chips keep their own room -->
@@ -827,9 +805,9 @@
 
   <!-- one-time coach teaching the new grouped-dock model; dismissed on first dock open / ✕ (navdock.js) -->
   <div id="nav-coach" class="nav-coach" hidden>
-    <span>Everything you run lives in these <b>docks</b>&nbsp;— click one to open it. Talk to your agent in <b>COMMS ▸</b></span>
-    <!-- systems.js: a fresh station's dock grows as it is used; a returning power user can have it all now -->
-    <button id="nav-coach-all" class="nav-coach-x" data-tip="Bring every station system online in the dock now" hidden>SHOW EVERYTHING</button>
+    <span>Choose a button below to get started. Talk to your agent in <b>COMMS ▸</b></span>
+    <!-- systems.js: feature discovery can be skipped without moving a dock button -->
+    <button id="nav-coach-all" class="nav-coach-x" data-tip="Mark every station feature as discovered" hidden>SHOW EVERYTHING</button>
     <button id="nav-coach-x" class="nav-coach-x" aria-label="dismiss hint">GOT IT ✕</button>
     <span class="nav-coach-arrow">▾</span>
   </div>
@@ -861,6 +839,7 @@
 <script src="app/authored-machine-config.js"></script>
 <script src="app/approved-sheet-effects.js"></script><script src="app/projection-prop-effects.js"></script><script src="app/meridian-plate.js"></script>
 <script src="app/propremaster.js"></script>
+<script src="app/displayprop.js"></script>
 <script src="app/deskseats.js"></script><!-- where an agent sits at a turned desk (world.js seats, propsprites redraws the desk over it) -->
 <script src="app/seatviews.js"></script><!-- how an agent sits in each painted seat view (world.js seats, propsprites redraws the seat over it) -->
 <script src="app/authored-surface-mounts.js"></script><script src="app/propsprites-work.js"></script><script src="app/propsprites-furniture.js"></script><script src="app/propsprites-decor.js"></script><script src="app/propsprites-rooms.js"></script><script src="app/propsprites.js"></script>
@@ -895,6 +874,10 @@
 <script src="app/linewatch.js"></script><!-- LINE WATCH (pure): bay status lamps, the crate card resolver, per-line plate text -->
 <script src="app/cratecard.js"></script><!-- LINE WATCH: the crate-inspect station card (DOM) -->
 <script src="app/deskscreen.js"></script><!-- DESK SCREEN: an agent's live work on its workstation (DOM + bus fold) -->
+<script src="app/workstation.js"></script>
+<script src="app/workstationarm.js"></script>
+<script src="app/workstationart.js"></script>
+<script src="app/roomscope.js"></script><!-- ROOM SCOPE: click a named room -> filter CREW + SESSIONS to that room -->
 <script src="app/floorgear.js"></script><!-- STATION GEAR: click an empty desk, a bay or a machine: who is here, what it does, why not -->
 <script src="app/slaglog.js"></script>
 <script src="app/xp.js"></script>
@@ -1028,6 +1011,17 @@
 <script src="app/windows/logbook.js"></script><!-- LOGBOOK dossier lane — per-agent run history (RUNS · SLAG · INSIGHTS; mounts in the AGENTS dossier). Registration order = dossier tab order: LOGBOOK before RESTORE. -->
 <script src="app/windows/rewind.js"></script><!-- RESTORE dossier lane — per-agent workspace checkpoints, two-step confirmed restore (mounts in the AGENTS dossier) -->
 <script src="app/windows/outbox.js"></script><!-- OUTBOX — FINISHED WORK: uncollected finished runs, readable + rateable accordion -->
+<script src="app/repeatspace.js"></script>
+<script src="app/repeatwork.js"></script>
+<script src="app/crewjob.js"></script>
+<script src="app/chathandoff.js"></script>
+<script src="app/workhome.js"></script>
+<script src="app/workroutes.js"></script>
+<script src="app/floorroutes.js"></script>
+<script src="app/stripmodel.js"></script>
+<script src="app/workactivity.js"></script>
+<script src="app/workflowapps.js"></script>
+<script src="app/workflowstrip.js"></script>
 <script src="app/windows/workflows.js"></script><!-- WORK › WORKFLOWS: pick a workflow, send it a job, read the result, change it, send it again — its own docked window, never Build Mode -->
 <script src="app/windows/automation.js"></script><!-- AUTOMATION — the merged ROUTINES+LOOPS console window; owns the window slot + the lane registry the next two files register into -->
 <script src="app/schedpicker.js"></script><!-- the WHEN builder (cadence keys + day chips + clock) the ROUTINES lane mounts; types a real schedule into the same text input the form always posted -->
@@ -1038,6 +1032,7 @@
 <script src="app/browserstream.js"></script><!-- one live picture of a real browser + optional input (BROWSER window) -->
 <script src="app/outputbrowser.js"></script><!-- BROWSER — agent-made web pages open in-app (sandboxed /view/ + /workshop-run/ frame), optional FOLLOW -->
 <script src="app/stepin.js"></script><!-- STEP-IN — an agent stuck on a sign-in / 2FA / human check hands you its live browser; you drive it, then HAND BACK --><!-- CHANNELS — messaging platforms catalog (Telegram/Discord/Slack/Matrix/Signal cards) -->
+<script src="app/roomdisplays.js"></script>
 <script src="app/apps.js"></script><!-- APPS: describe it, get it — the APPS window + dock, the bar under each app window, the build/change hand-off to COMMS -->
 <script src="app/pluginhost.js"></script><!-- PLUGIN WINDOWS: an approved plugin's screens as real station windows, a sandboxed frame + the starnet bridge (needs stationui.js + apiticket.js above) -->
 <script src="app/navdock.js"></script>
@@ -1072,6 +1067,7 @@
 <script src="app/communitymaps.js"></script><!-- COMMUNITY MAPS: share a layout for review, build one from the signed gallery (presets dialog) -->
 <script src="app/workflowpanel.js"></script><!-- the DOCKED Workflow panel (BUILD MODE): one card for the whole line, beside the live floor -->
 <script src="app/roompresets.js"></script><!-- 1-click room expansion presets inside BUILD MODE -->
+<script src="app/build-library.js"></script>
 <script src="app/hullpalette.js"></script>
 <script src="app/placementadvice.js"></script>
 <script src="app/build.js"></script>
@@ -1151,6 +1147,9 @@
 <script src="app/widgets.js"></script><!-- widget rails: pinnable read-only telemetry instruments (insights/cron polls + run.end/queue.status/cron.fire folds); own localStorage key, never emits -->
 <script src="app/autosessions.js"></script><!-- surface an unattended cron/routine run as a readable SESSION: cron.fire → adopt a 'cron-<runId>' workstream (busy, no focus-steal), cron.result → fold its durable transcript; boot backfill for runs finished while closed. Read-only on U.bus (after app.js so App/Workstreams/Channels/Chat/U exist) -->
 <script src="app/briefing.js"></script><!-- THE ONE RETURN REPORT: boot + first input after a real absence → POST /api/away/briefing/deliver → ONE pinned "While you were away" session (sidecar composes every unattended outcome); the older return beats stand down while it is live -->
+<script src="app/contextstrip.js"></script>
+<script src="app/crewrail.js"></script>
+<script src="app/crewbench.js"></script>
 <script src="app/needsyou.js"></script><!-- NEEDS YOU: every ask and failure waiting on the Commander, pinned atop SESSIONS -->
 <script src="app/delegated.js"></script><!-- DELEGATED WORK: one live card per dispatch in the conversation that asked; each worker's answer + receipt unfolds on it -->
 <script src="app/remoteview.js"></script><!-- StarNet Remote: the phone's STATION view. While a paired phone is looking, this page draws a still of the whole station with the real renderer (World.renderStill) and hands it to the sidecar (POST /api/remote/view) -->

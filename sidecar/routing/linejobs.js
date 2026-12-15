@@ -127,6 +127,29 @@ function normEnd(e) {
   if (ua) out.unapproved = ua;
   return out;
 }
+// An app destination is a captured identity, not just a mutable slug. Never
+// replay a pending write into a different app created under the same name.
+function appDestination(d) {
+  if (!d || typeof d.appId !== 'string' || !/^[a-z0-9][a-z0-9-]{0,47}$/.test(d.appId)
+      || !Number.isSafeInteger(d.appCreatedAt) || d.appCreatedAt <= 0) return null;
+  return { appId: d.appId, appCreatedAt: d.appCreatedAt };
+}
+function appReceipt(d) {
+  const target = appDestination(d);
+  if (!target || !['pending', 'failed', 'saved'].includes(d.state)) return null;
+  if (d.state === 'pending') return { ...target, state: 'pending' };
+  if (!num(d.at)) return null;
+  if (d.state === 'failed') return { ...target, state: 'failed', at: d.at, error: str(d.error, 200) };
+  return { ...target, state: 'saved', at: d.at };
+}
+function canDeliverToApp(j) {
+  // Work's manual Run and Run once go through the live 'sample' route.
+  // A floor simulation has no settled job and a step test is never a delivery.
+  return !!(j && j.status === 'delivered' && j.outcome === 'delivered' && j.endedAt
+    && ENTRIES[j.entry] && j.entry !== 'steptest' && !j.stop && !j.error
+    && !j.unapproved && !(j.from && j.from.unapproved) && !j.entryIssue && !j.continuationIssue
+    && j.runs.length && j.output.trim() && !pendingContinuation(j));
+}
 function normJob(j) {
   if (!j || typeof j !== 'object' || !ID_RE.test(String(j.id || '')) || !key(j.line)) return null;
   const job = {
@@ -213,6 +236,9 @@ function normJob(j) {
       job.error = p.issue.message; job.stop = { code: 'restart', why: p.issue.message };
     }
   }
+  const receipt = appReceipt(j.appDelivery);
+  if (receipt && (receipt.state !== 'pending' || !job.endedAt || canDeliverToApp(job))) job.appDelivery = receipt;
+  if (Array.isArray(j.appSaves)) job.appSaves = j.appSaves.slice(0, 64).map(appReceipt).filter(d => d && d.state === 'saved');
   return job;
 }
 function pendingContinuation(j) {
@@ -309,7 +335,7 @@ function start(state, o) {
   writable(state);
   const existing = get(state, o.id);
   if (existing && (owns(existing, 'continuation') || owns(existing, 'entryAdmission'))) throw new Error('line job paid-work authority cannot be replaced by a new admission');
-  const job = normJob({ id: o.id, line: o.line, name: o.name, text: o.text, streamId: o.streamId, status: 'running', outcome: 'running', startedAt: o.at, retryOf: o.retryOf, from: o.from, handedIn: o.handedIn, entry: o.entry, delivery: o.delivery, intakeId: o.intakeId });
+  const job = normJob({ id: o.id, line: o.line, name: o.name, text: o.text, streamId: o.streamId, status: 'running', outcome: 'running', startedAt: o.at, retryOf: o.retryOf, from: o.from, handedIn: o.handedIn, entry: o.entry, delivery: o.delivery, intakeId: o.intakeId, appDelivery: o.appDelivery });
   if (!job) return { state, job: null };
   const jobs = (state && Array.isArray(state.jobs) ? state.jobs : []).filter(j => j.id !== job.id).concat([job]);
   return { state: withJobs(state, retain(jobs)), job };
@@ -484,6 +510,7 @@ function summary(j) {
     streamId: j.streamId, notes: j.notes.length, from: j.from || null, sentTo: j.sentTo || null };
   if (j.repeats > 1) s.repeats = j.repeats;
   if (j.unapproved) s.unapproved = j.unapproved;
+  if (j.appDelivery) s.appDelivery = j.appDelivery;
   // (additive, line-job-runner) the door, the job's end and where it stopped — the WORKFLOWS rows and card read them
   if (j.entry) s.entry = j.entry;
   if (j.outcome) s.outcome = j.outcome;
@@ -679,6 +706,21 @@ function forgetVia(mutate, bound, why, at) {
   return ids.length;
 }
 
-module.exports = { start, finish, stage, mark, note, link, again, latest, byStream, boot, list, get, isId, normalizeAll, normJob, summary, retain, checkpoint, claimDecision, refuseDecision, assertWritable: writable, forgetUnfinished, forgetVia,
+// The latest attempt is all the UI needs. Keep prior successes too so an
+// explicit second destination cannot reinsert an evicted result in the first.
+function recordAppDelivery(state, id, attempt) {
+  writable(state);
+  const i = idx(state, id), j = state.jobs[i], receipt = appReceipt(attempt);
+  if (!canDeliverToApp(j) || !receipt || receipt.state === 'pending') throw new Error('No confirmed app delivery to record.');
+  const appSaves = (j.appSaves || []).slice();
+  if (receipt.state === 'saved' && !appSaves.some(x => x.appId === receipt.appId && x.appCreatedAt === receipt.appCreatedAt)) {
+    if (appSaves.length >= 64) throw new Error('This result has reached its app limit.');
+    appSaves.push(receipt);
+  }
+  const jobs = state.jobs.slice(), job = { ...j, appDelivery: receipt, appSaves };
+  jobs[i] = job;
+  return { state: withJobs(state, jobs), job };
+}
+module.exports = { appDestination, canDeliverToApp, recordAppDelivery, start, finish, stage, mark, note, link, again, latest, byStream, boot, list, get, isId, normalizeAll, normJob, summary, retain, checkpoint, claimDecision, refuseDecision, assertWritable: writable, forgetUnfinished, forgetVia,
   accounting, observeAccounting, enrollAccounting, decodeEnvelope, encodeEnvelope, prepareEntry, checkpointEntry, entryBootPending, adoptEntry,
   MAX_JOBS, MAX_HELD, MAX_OUTPUT, MAX_TEXT, MAX_NOTES, ENTRIES: Object.keys(ENTRIES) };

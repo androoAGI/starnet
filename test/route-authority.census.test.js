@@ -153,7 +153,7 @@ put('neutral', 'a plugin is created unapproved (allowing it is the desk-gated ro
   ex('/api/plugins/store')]);
 put('neutral', 'calls a plugin only as the desk approved it on disk', [ex('/api/plugins/call')], { must: /approvedRecord\(/ });
 put('neutral', 'apps: pages and their data; a schedule is an ordinary routine with no unattended grants', [ex('/api/apps'),
-  ex('/api/apps/rename'), ex('/api/apps/schedule'), ex('/api/apps/store')]);
+  ex('/api/apps/rename'), ex('/api/apps/schedule'), ex('/api/apps/deliver'), ex('/api/apps/store')]);
 put('neutral', 'a routine with no unattended grants asks (or is refused) like any unattended run; preview and degraded only read or clear a note',
   [ex('/api/cron/preview'), ex('/api/cron/degraded/clear')]);
 put('neutral', 'arming routines or lifting the E-STOP returns to what the desk already allowed; adds no grant',

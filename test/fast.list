@@ -269,6 +269,10 @@ test/plugin-windows.test.js
 test/plugin-runtime.test.js
 test/plugin-author.test.js
 test/apps.test.js
+test/app-workflow-delivery.test.js
+test/workflow-apps.test.js
+test/display-prop.test.js
+test/room-displays.test.js
 test/loop.replay.test.js
 test/loop.steer.test.js
 test/auto-steer.test.js
@@ -1777,6 +1781,11 @@ test/comms-wait-line.test.js
 test/line-stats.test.js
 test/linewatch.test.js
 test/deskscreen.test.js
+test/roomscope.test.js
+test/repeat-work.test.js
+test/workstation.test.js
+test/workstation-art.test.js
+test/repeat-intent.test.js
 test/agent-skin-thumbs.test.js
 test/estop-sample-hub.test.js
 test/estop-stop-handles.test.js
@@ -1796,6 +1805,9 @@ test/linejobs.test.js
 test/line-job-reader-identity.test.js
 test/linedraft.test.js
 test/workflows-window.test.js
+test/workflow-strip.test.js
+test/crew-focus.test.js
+test/workflow-routes.test.js
 test/build-mode-easy.test.js
 test/build-hand.test.js
 test/refit-firstride-stale.test.js

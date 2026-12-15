@@ -114,7 +114,7 @@ const NY = require('../frontend/app/needsyou.js');
   // only a build whose session cannot be had (the Commander deleted it: ensureSession returns null, adopt refuses the
   // tombstone) falls back to DELIVERABLES › NEEDS A DECISION, and its row names DELIVERABLES before the click
   deleted.add('workshop-b1');
-  A.eq(NY.items(NOW).find(i => i.key === 'build:b1').where, 'DELIVERABLES', 'a build whose session was deleted names DELIVERABLES, where its door now goes');
+  A.eq(NY.items(NOW).find(i => i.key === 'build:b1').where, 'FILES & REVIEWS', 'a build whose session was deleted names FILES & REVIEWS, where its door now goes');
   global.document = { querySelector: sel => sel === '#dl-status' ? { closest: () => ({}) } : null, hidden: false };
   ensured.length = 0;
   A.eq(NY.openKey('build:b1'), { conversation: false }, '…and opens DELIVERABLES, a window (NOTIFICATIONS keeps the focus there)');
@@ -173,7 +173,7 @@ const NY = require('../frontend/app/needsyou.js');
   const badge = { textContent: '', style: { display: '' } };
   const body = { innerHTML: '', querySelectorAll: () => [], querySelector: () => ({ addEventListener() {} }) };
   const ctx = {
-    NeedsYou: NY, store: { notifs: [
+    NeedsYou: NY, EasyPlay: require('../frontend/app/easy-play.js'), consoleSection: {}, store: { notifs: [
       // covered by a live row: the bell's stored entries for an approval (prompt), STEP-IN, extensions, loop reviews
       { id: 'n1', kind: 'needs', txt: 'VEX needs approval', prompt: 'bg1', key: 'needs:home', read: false, t: NOW - 50000 },
       { id: 'n2', kind: 'needs', txt: 'STEP-IN: MIRA', key: 'stepin-h1', read: false, t: NOW - 40000 },
@@ -195,6 +195,11 @@ const NY = require('../frontend/app/needsyou.js');
   global.StationUI.settleStoredWait = ctx.api.settleStoredWait;
   ctx.api.buildNotifs(body);
   const h = body.innerHTML;
+  const empty = ctx.EasyPlay.notifInbox({ view: 'all', live: [], rest: 0, unread: 0, history: [] });
+  A.ok(empty.includes('No notifications yet') && !empty.includes('nf-filters') && !empty.includes('nf-clear') &&
+    empty.includes('settings-alerts') && empty.includes('deliverables'), 'an empty bell keeps its two shortcuts and skips dead filters');
+  const older = ctx.EasyPlay.notifStamp(new Date(2020, 0, 10).getTime(), () => '6:05 PM');
+  A.eq(older, 'Jan 10 6:05 PM', 'older notifications keep the date alongside the station clock');
   const needsSec = h.slice(h.indexOf('<section class="nf-needs">'), h.indexOf('</section>'));
   A.ok(/<h4 class="ms-h">NEEDS YOU <span class="dim">— 7 waiting<\/span><\/h4>/.test(needsSec), 'NOTIFICATIONS › NEEDS YOU counts what the rail counts (6 live + the stored question)');
   A.eq((needsSec.match(/class="nf [^"]*nf-live/g) || []).length, 7, 'one row per wait');

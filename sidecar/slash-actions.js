@@ -286,7 +286,7 @@ function makeSlashActions(deps) {
           : (it && it.builtRunId ? '  [was built, but its files are gone]' : '')));
       if (!items.length) lines.push('(nothing queued — /away <what to build> adds one)');
       if ((st.backlog || []).length > items.length) lines.push('… and ' + ((st.backlog || []).length - items.length) + ' more.');
-      if (st.pending) lines.push('' + st.pending + ' finished build' + (st.pending === 1 ? '' : 's') + ' waiting for your KEEP IT or DISCARD — open MY WORK › DELIVERABLES (NEEDS A DECISION).');
+      if (st.pending) lines.push('' + st.pending + ' finished build' + (st.pending === 1 ? '' : 's') + ' waiting for your KEEP IT or DISCARD — open WORK › RESULTS › FILES & REVIEWS (NEEDS A DECISION).');
       lines.push('Build while away: ' + (st.granted ? 'ON' : 'OFF') + '.');
       return card('Away workshop — ' + (st.backlog || []).length + ' queued', lines);
     }
@@ -316,7 +316,7 @@ function makeSlashActions(deps) {
           + (r.parked ? '. That item is now parked and will NOT be retried — /away <the same idea> to queue it again.' : '.'));
       }
       const title = (r.manifest && r.manifest.title) ? String(r.manifest.title).slice(0, 80) : '';
-      return say('Away shift built' + (title ? ' "' + title + '"' : ' a deliverable') + '. It waits in MY WORK › DELIVERABLES (NEEDS A DECISION) for KEEP IT or DISCARD.');
+      return say('Away shift built' + (title ? ' "' + title + '"' : ' a deliverable') + '. It waits in WORK › RESULTS › FILES & REVIEWS (NEEDS A DECISION) for KEEP IT or DISCARD.');
     }
 
     // Anything else is the thing to build.

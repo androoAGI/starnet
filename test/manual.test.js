@@ -37,7 +37,7 @@ const { starnetManual } = require('../sidecar/manual.js');
   A.ok(/SCHEDULES/.test(m), 'names SCHEDULES (built-in scheduled work, AUTOMATE)');
   // the 0.13 dock (sweep 2026-10-02): every menu path the agent tells the Commander exists — no 0.12.5 dock buttons
   A.ok(!/⇄ ABILITIES|✉ CHANNELS|AUTOMATION \(dock|MCP CONNECTORS|Add a custom API key|BUILD STATION/.test(m), 'names no 0.12.5 dock button or removed tab');
-  A.ok(/CONNECT › ABILITIES/.test(m) && /CONNECT › CHANNELS/.test(m) && /MY WORK/.test(m) && /AUTOMATE/.test(m), 'names the 0.13 menus');
+  A.ok(/CONNECT › ABILITIES/.test(m) && /CONNECT › CHANNELS/.test(m) && /WORK › RESULTS › FILES & REVIEWS/.test(m) && /WORK › AUTOMATIONS/.test(m), 'names the Work actions');
   A.ok(/Recruitment Bay/.test(m), 'names the Recruitment Bay (summon)');
   A.ok(/APPROVAL/.test(m), 'names APPROVAL/APPROVALS');
 
@@ -54,7 +54,7 @@ const { starnetManual } = require('../sidecar/manual.js');
         Bay/APPROVALS and NEVER the window where platforms are actually connected, so a model asked "how do I
         connect X" had nothing true to say and invented a menu path. These assertions pin the surfaces. */
   A.ok(/ABILITIES/.test(m), 'names the ABILITIES window (where platforms are connected)');
-  A.ok(/\bAPPS\b/.test(m) && /CONNECTED › API KEYS/.test(m) && /CONNECTED, by address/.test(m), 'names the three connect routes, by the places on screen (ONE FLAT LIST 2026-10-26: APPS, CONNECTED › API KEYS, CONNECTED by address)');
+  A.ok(/CONNECT › ABILITIES › SERVICES/.test(m) && /CONNECTED › API KEYS/.test(m) && /CONNECTED, by address/.test(m), 'names the three connect routes, by the places on screen (SERVICES, CONNECTED › API KEYS, CONNECTED by address)');
   A.ok(/CHANNELS/.test(m), 'names the CHANNELS window (inbound messaging)');
   A.ok(/SETTINGS › AI & MODELS/.test(m), 'separates AI-provider keys from platform keys');
 

@@ -72,7 +72,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
      test's steptest-…, RUN ONE REAL JOB's sample-… (agent.run.start carries streamId) — is real work, but its words live in
      the line's TEST view, not in the agent's COMMS: a Commander who opened COMMS saw nothing and read the row as stuck. The
      crew row names it LINE TEST and its tip says where it shows and how it stops.
-     (2026-09-30) A sample-… stream is also every job the WORK › AUTOMATE › WORKFLOWS window sends — real work, not a test — so the row says
+     (2026-09-30) A sample-… stream is also every job the WORK › NEW WORKFLOW window sends — real work, not a test — so the row says
      ON A WORKFLOW and its tip names both places one shows: the WORKFLOWS window, or a step test's TEST view in BUILD. */
   const testRunIds = new Map();      // runId -> agentId, for the live runs that are line tests
   const isLineTestStream = s => /^(steptest|sample)-/.test(String(s || ''));
@@ -81,7 +81,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     return n > 0 && n >= (runningAgents.get(id) || 0);
   }
   function dropTestRuns(id) { for (const [r, a] of Array.from(testRunIds)) if (a === id) testRunIds.delete(r); }
-  const LINE_TEST_TIP = 'working on a workflow — it shows in WORK › AUTOMATE › WORKFLOWS (a step test: in BUILD › the line’s TEST view), not in COMMS; ■ STOP there ends it';
+  const LINE_TEST_TIP = 'working on a workflow — open it in WORK (a step test: in BUILD › the line’s TEST view), not in COMMS; ■ STOP there ends it';
   let crewLiveWired = false;         // the crew-status live listener is registered exactly once
   let repaintAutonomyDial = null;    // GROWTH Tier 3: the open Settings AUTONOMY panel's paint fn (null when closed) — lets an accepted trust offer repaint the EARNED badge live
   // Same idiom for the open Settings PERMISSIONS panel's per-agent APPROVAL list. The list is painted from
@@ -207,13 +207,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     return GLASS_STEPS.some(([id]) => id === v) ? v : 'full';
   }
   // SESSION ROWS (value → chip label → tooltip), same shape as GLASS_STEPS. COMPACT is the shipped
-  // one-line rail and stays the DEFAULT: a sidebar that reshapes itself on upgrade is a sidebar the
-  // user has to re-learn for a change they never asked for. INBOX trades roughly two thirds of the
-  // rows in view for the three facts that let you tell sessions apart without opening them.
+  // title-first default. Long titles wrap once, then expand in full on selection.
+  // INBOX adds the agent name and the most recent message.
   // Deliberately NOT surfaced in the rail head: .ws-head is SESSIONS/PROJECTS + NEW by directive, and
   // app.css's own note records that a fourth control there wrapped "+ NEW" out of the molded head.
   const ROW_STEPS = [
-    ['compact', 'COMPACT', 'one line per session — the most sessions in view'],
+    ['compact', 'COMPACT', 'short titles, with the full name on selection'],
     ['inbox', 'INBOX', 'agent name, wrapping title, and the latest message'],
   ];
   function resolveSessionRow(v) { return ROW_STEPS.some(([id]) => id === v) ? v : 'compact'; }
@@ -516,14 +515,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     return ((h % 12) || 12) + ':' + (m < 10 ? '0' : '') + m + ' ' + (h < 12 ? 'AM' : 'PM');
   }
   const ts = t => '<span class="ts">[' + clock(t) + ']</span>';
-  const NF_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  function sameDay(a, b) { const x = new Date(a), y = new Date(b); return x.getFullYear() === y.getFullYear() && x.getMonth() === y.getMonth() && x.getDate() === y.getDate(); }
-  // notification stamp: today shows just the clock; an older row prefixes the date so "[14:03]" isn't read as today.
-  function notifStamp(t) {
-    if (sameDay(t, Date.now())) return ts(t);
-    const d = new Date(t);
-    return '<span class="ts">[' + NF_MONTHS[d.getMonth()] + ' ' + d.getDate() + ' ' + clock(t) + ']</span>';
-  }
+  const notifStamp = t => EasyPlay.notifStamp(t, clock);
 
   /* ---------- activity labels (real World.setActivity state) ---------- */
   function activity() { try { return (access.activity && access.activity()) || 'idle'; } catch (_) { return 'idle'; } }
@@ -562,7 +554,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (!linkUp()) return ['STANDBY', 'standby'];   // bridge not yet proven up → STANDBY, never a premature ONLINE
     return act === 'task' ? ['WORKING', 'working']
       : act === 'talk' ? ['THINKING', 'thinking']
-      : ['ONLINE', ''];
+      : typeof Topbar !== 'undefined' && Topbar.sampleStation?.() ? ['DEMO', 'demo'] : ['ONLINE', ''];
   }
 
   /* ============== FLOATING TERMINAL WINDOWS (ported v7 ui.js) ============== */
@@ -908,7 +900,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   }
   function chipTitle(key) {
     const w = open[key];
-    // prefer the live title text; fall back to the term key so a chip is never blank
+    // Use the destination the button restores. The window title only names its menu.
+    const tab = w?.querySelector('.fam-tabs [aria-selected="true"]');
+    if (tab?.firstChild?.nodeValue?.trim()) return tab.firstChild.nodeValue.trim();
     const t = w && w.querySelector('.term-title');
     return (t && t.textContent.trim()) || String(key).toUpperCase();
   }
@@ -979,13 +973,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (w.contains(active)) {
       // hand focus to the dock GROUP trigger (always visible), NOT the in-menu item (it lives in a
       // display:none popover when the dock is closed — focusing a hidden node silently drops to <body>).
-      const fam = familyOf(key);   // a MY WORK / AUTOMATE / CONNECT window's dock door is its menu button
-      const item = document.querySelector('.bb[data-term="' + CSS.escape(key) + '"]') || (fam ? document.querySelector('.bb[data-family="' + fam + '"]') : null);
-      const grpBtn = item && item.closest('.bb-group') ? item.closest('.bb-group').querySelector('.bb-grp') : null;
-      const target = (grpBtn && grpBtn.offsetParent !== null) ? grpBtn : null;
+      const fam = familyOf(key);
+      const item = document.querySelector('#bottombar [data-term="' + CSS.escape(key) + '"]') || (fam ? document.querySelector('.bb-grp[data-family="' + fam + '"]') : null);
+      const grpBtn = item?.closest('.bb-group')?.querySelector('.bb-grp') || (['automation','deliverables','workflows','tasks'].includes(key) ? $('#bb-work') : null);
+      const target = key === 'notifs' ? $('#tb-notifs') : (grpBtn && grpBtn.offsetParent !== null) ? grpBtn : null;
       try { target ? target.focus() : (active.blur && active.blur()); } catch (_) {}
     }
-    addChip(key);
+    if (key !== 'notifs') addChip(key);   // the bell itself restores its tray
     syncScrim();   // all-minimized → scrim fades; dock .active stays (open slot kept)
     syncBB();
   }
@@ -1077,7 +1071,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   function windowDirty(w) {
     const drafts = w && w.querySelector && w.querySelector('.term-body')?._questDrafts;
     return !!(w && w.querySelector && w.querySelector('textarea[data-dirty="1"]'))
-      || !!(w && w.querySelector && w.querySelector('.quests-content input[data-dirty="1"]'))
+      || !!(w && w.querySelector && w.querySelector('input[type="password"][data-dirty="1"]')?.value)
+      || !!(w && w.querySelector && (w.querySelector('.quests-content input[data-dirty="1"]') || w.querySelector('#lp-cap[data-dirty="1"]')))
       // a one-line composer that holds a draft (TASKS' "What would you like to get done?"): typed text is unsaved work, so a
       // tab click or ✕ arms the guard instead of dropping it (QA 2026-10-02 — 0.12.5 kept TASKS in its own window)
       || !!(w && w.querySelectorAll && Array.from(w.querySelectorAll('input[data-draft]')).some(i => String(i.value || '').trim()))
@@ -1094,35 +1089,28 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     clearTimeout(w._closeArmTimer);
     w._closeArmTimer = setTimeout(() => { if (!w) return; w._closeArmed = false; w._closeArmTimer = 0; const b = w.querySelector('.term-unsaved-bar'); if (b) b.remove(); }, 3000);
   }
-  /* ============== ONE MENU, ONE WINDOW (front doors, 2026-10-01) ==============
-     Andrew: "less different menus … easy for users to do what they want without a million different things,
-     without removing any functionality." Related windows are ONE menu: one dock button, and a tab strip under
-     the window's title that swaps between them in place (same spot, same size) — MY WORK (tasks, finished work,
-     work awaiting a rating, ready-made jobs), AUTOMATE (workflows, schedules, goal loops, away work), CONNECT
-     (abilities, channels). Every member window, alias, deep link and slash command still opens exactly as
-     before (and gets the strip), so nothing is removed and no builder changes. The tabs keep each window's own
-     name — the name the manual, the agents and every error door already use. Never a merged card grid: each
-     tab stays its own distinct surface (the August ABILITIES lesson). */
+
+  // Only entry from a closed dock uses these defaults. Explicit sections and restored drafts take precedence.
   const FAMILIES = {
-    mywork: { label: 'MY WORK', first: 'deliverables', tabs: [
-      { id: 'deliverables', k: 'deliverables', label: 'DELIVERABLES', tip: 'Everything your crew finished, with its files' },
-      { id: 'tasks', k: 'tasks', label: 'TASKS', tip: 'Planned work you track — chats and routines live in COMMS' },
-      { id: 'recipes', k: 'marketplace', label: 'RECIPES', tip: 'Ready-made jobs to start',
-        is: () => typeof Marketplace !== 'undefined' && Marketplace.currentTab && Marketplace.currentTab() === 'recipes',
-        open: () => { if (typeof App !== 'undefined' && App.openRecipes) App.openRecipes(); } }
+    crew: { label: 'CREW', first: 'agents', tabs: [
+      { id: 'agents', k: 'agents', label: 'AGENTS', tip: 'Your crew, their memory and settings' },
+      { id: 'recruit', k: 'marketplace', label: 'RECRUIT', tip: 'Add an agent or change a class',
+        is: () => typeof Marketplace !== 'undefined' && Marketplace.currentIntent() === 'recruit',
+        open: () => App.openSummonBay() },
+      { id: 'commander', k: 'commander', label: 'YOU', tip: 'Your profile, briefing and progress' },
+      { id: 'quests', k: 'quests', section: 'available', label: 'QUESTS', tip: 'Next steps, goals, progress and trophies' }
     ] },
-    automate: { label: 'AUTOMATE', tabs: [
-      { id: 'workflows', k: 'workflows', label: 'WORKFLOWS', tip: 'Send a job down a line of agents' },
-      { id: 'schedules', k: 'automation', section: 'routines', match: ['routines', 'routines-create'], label: 'SCHEDULES', tip: 'Run any job on a schedule' },
-      { id: 'loops', k: 'automation', section: 'loops', match: ['loops', 'loops-start'], label: 'GOAL LOOPS', tip: 'Repeat a job until it is done' },
-      { id: 'away', k: 'automation', section: 'away', match: ['away'], label: 'AWAY WORK', tip: 'What agents work on between your messages' }
-    ] },
-    connect: { label: 'CONNECT', tabs: [
-      { id: 'abilities', k: 'connectors', label: 'ABILITIES', tip: 'Tools, apps, connectors and skills your agents can use' },
+    connect: { label: 'CONNECT', first: 'abilities', tabs: [
+      { id: 'abilities', k: 'connectors', section: 'catalog', label: 'ABILITIES', tip: 'Services, tools and skills your agents can use' },
       { id: 'channels', k: 'messaging', label: 'CHANNELS', tip: 'Talk to your agents from Telegram, Slack, Discord' }
+    ] },
+    system: { label: 'SYSTEM', first: 'settings', tabs: [
+      { id: 'settings', k: 'settings', label: 'SETTINGS', tip: 'Models, permissions, appearance and preferences' },
+      { id: 'updates', k: 'updates', label: 'UPDATES', badge: 'up-badge', tip: 'Version, release notes and updates' },
+      { id: 'manual', k: 'manual', label: 'FIELD MANUAL', tip: 'First steps, controls and station handbook' }
     ] }
   };
-  // which menu a window belongs to (marketplace counts only while it is the RECIPES library, not the recruit bay)
+  // which menu a window belongs to (only the recruit intent on the shared marketplace)
   function familyOf(key) {
     for (const id of Object.keys(FAMILIES)) {
       if (FAMILIES[id].tabs.some(t => t.k === key && (!t.is || t.is()))) return id;
@@ -1156,8 +1144,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const fam = FAMILIES[famId];
     const nav = mkEl('nav', 'fam-tabs'); nav.dataset.family = famId;
     nav.setAttribute('role', 'tablist'); nav.setAttribute('aria-label', fam.label);
-    // the window is named for its MENU (MY WORK / AUTOMATE / CONNECT) — the lit tab says which part is showing,
-    // so the title never changes under the Commander as they move between tabs
     const titleEl = w.querySelector('.term-title'); if (titleEl) titleEl.textContent = fam.label;
     const plate = w.querySelector('.term-foot-k'); if (plate) plate.textContent = fam.label;
     const x = w.querySelector('.term-x'); if (x) x.setAttribute('aria-label', 'Close ' + fam.label);
@@ -1165,6 +1151,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<button type="button" role="tab" class="fam-tab" data-fam-tab="' + esc(t.id) + '" data-tip="' + esc(t.tip) + '">' + esc(t.label) + '</button>').join('');
     const head = w.querySelector('.term-head'); if (!head) return;
     head.after(nav);
+    document.dispatchEvent(new CustomEvent('starnet:family-mounted', { detail: { nav, tabs: fam.tabs } }));
     nav.querySelectorAll('[data-fam-tab]').forEach(b => b.addEventListener('click', () => {
       const tab = fam.tabs.find(t => t.id === b.dataset.famTab); if (tab) { sfx('click'); switchFamilyTab(key, famId, tab); }
     }));
@@ -1174,7 +1161,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       if (i < 0 || n < 0) return;
       ev.preventDefault(); bs[n].focus();
     });
-    // a section change inside the window (AUTOMATION's own rail) moves the lit tab with it
     w.addEventListener('click', () => setTimeout(() => syncFamilyTabs(w, key), 0));
     syncFamilyTabs(w, key);
   }
@@ -1182,53 +1168,49 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   function openFamilyTab(famId, tab) {
     rememberFamilyTab(famId, tab.id);
     if (tab.open) { tab.open(); return; }
-    if (open[tab.k] && tab.section) { consoleSection[tab.k] = tab.section; rerender(tab.k); syncFamilyTabs(open[tab.k], tab.k); if (minimized[tab.k]) restoreTerm(tab.k); return; }
-    openTerm(tab.k, tab.section);
+    showTerm(tab.k, windowDirty(open[tab.k]) ? undefined : tab.section);
     if (open[tab.k]) syncFamilyTabs(open[tab.k], tab.k);
   }
   // a tab click: the next window takes the current one's place (spot, size, docked height), the current one closes
   function switchFamilyTab(fromKey, famId, tab) {
     const w = open[fromKey];
-    /* UNSAVED WORK SURVIVES A TAB CLICK (sweep 2026-10-02). The first click on another tab with an unsaved draft arms the
-       guard and switches nothing; a second click within 3s discards and switches (it used to CLOSE the whole menu).
-       The lit tab again is a no-op (RECIPES used to close + reopen and drop the recipe in progress), and a tab in the
-       SAME window (AUTOMATE's SCHEDULES / GOAL LOOPS / AWAY WORK) meets the same guard (a half-typed schedule vanished). */
+    // First click warns, second click discards. Clicking the current tab never discards.
     const lit = familyActiveTab(famId, fromKey);
     if (tab.k === fromKey && lit && lit.id === tab.id) return;
-    if (w && windowDirty(w) && !w._closeArmed) { requestCloseTerm(fromKey); return; }   // arms only: a dirty window never closes on a first click
+    if (w && windowDirty(w) && !w._closeArmed) {
+      requestCloseTerm(fromKey);
+      const warning = w.querySelector('.term-unsaved-bar');
+      if (warning) warning.textContent = 'Unsaved changes. Choose the tab again to discard, or save first.';
+      return;
+    }   // arms only: a dirty window never closes on a first click
     if (tab.k === fromKey) { openFamilyTab(famId, tab); return; }
     swapInPlace(fromKey, () => openFamilyTab(famId, tab), tab.k);
   }
-  // the next window takes the current one's spot, size and docked height; the current one closes. toKey is optional
-  // (the opener names it); without it the geometry is carried by key after the open. While the flag is up, the closing
-  // sheet and the opening one skip their travel animations (glass-demo moveSheet + the .term power keyframes), so a
-  // tab reads as a tab, not a close-and-rise.
+  // A tab inherits the current sheet, including default geometry. Suppress travel only during the swap.
   function swapInPlace(fromKey, openNext, toKey) {
     const carry = k => {
       if (!k || k === fromKey) return;
-      if (termPos[fromKey]) termPos[k] = Object.assign({}, termPos[fromKey]); else delete termPos[k];
-      if (termSize[fromKey]) termSize[k] = Object.assign({}, termSize[fromKey]);
-      if (store.termDock && store.termDock[fromKey]) store.termDock[k] = Object.assign({}, store.termDock[fromKey]);
+      for (const map of [termPos, termSize, store.termDock]) {
+        if (!map) continue;
+        if (map[fromKey]) map[k] = Object.assign({}, map[fromKey]); else delete map[k];
+      }
     };
+    const fam = familyOf(fromKey), before = new Set(Object.keys(open));
     carry(toKey);
     save();
     document.body.setAttribute('data-fam-switch', '');
-    clearTimeout(swapInPlace._t);
-    swapInPlace._t = setTimeout(() => document.body.removeAttribute('data-fam-switch'), 400);
-    const fam = familyOf(fromKey);
-    const before = new Set(Object.keys(open));
-    if (open[fromKey]) closeTerm(fromKey);
-    openNext();
-    // the opener did not name its window: find the menu window that just appeared and seat it where the old one was
-    if (!toKey) {
+    try {
+      if (open[fromKey]) closeTerm(fromKey);
+      openNext();
+      if (toKey) return;
       const k = Object.keys(open).find(x => !before.has(x) && familyOf(x) === fam);
-      // the sheet was already seated from ITS OWN dock state when it mounted: re-seat it from the carried one
-      if (k && open[k] && termPos[fromKey]) { carry(k); placeTerm(open[k], k); if (typeof open[k]._reseatDock === 'function') open[k]._reseatDock(); }
-    }
+      if (!k || !open[k]) return;
+      carry(k);
+      placeTerm(open[k], k);
+      if (typeof open[k]._reseatDock === 'function') open[k]._reseatDock();
+    } finally { document.body.removeAttribute('data-fam-switch'); }
   }
-  // the dock button of a menu: open its last-used tab — or, like every dock button, raise / close what is showing.
-  // A menu's FIRST open lands on its `first` tab when it names one (MY WORK opens on DELIVERABLES: the TASKS board
-  // stays empty after plain COMMS work, org pass 10-14 #45/#46); the tab ORDER, aliases and deep links never change.
+  // Reuse an existing family window, including a minimized or buried draft.
   function toggleFamily(famId) {
     const fam = FAMILIES[famId]; if (!fam) return;
     const showing = Object.keys(open).filter(k => open[k] && !minimized[k] && familyOf(k) === famId);
@@ -1240,11 +1222,26 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     }
     const min = Object.keys(open).find(k => open[k] && minimized[k] && familyOf(k) === famId);
     if (min) { restoreTerm(min); return; }
-    const last = !fam.first && store.famLast && store.famLast[famId];   // a menu with a `first` always opens there: MY WORK goes straight to finished work (Andrew 12-07)
-    openFamilyTab(famId, fam.tabs.find(t => t.id === last) || (fam.first && fam.tabs.find(t => t.id === fam.first)) || fam.tabs[0]);
+    if (famId === 'crew') {
+      if (!present.length && typeof App !== 'undefined' && App.currentAgent?.()) { App.openSummonBay(); return; }
+      const focus = typeof App !== 'undefined' && (App.railAgentFilter?.() || App.currentAgent?.()?.id);
+      const i = present.findIndex(a => a.id === focus);
+      if (i >= 0) sel = i;
+      consoleSection.agents = 'brief';
+    }
+    const last = !fam.first && store.famLast && store.famLast[famId];
+    openFamilyTab(famId, fam.tabs.find(t => t.id === (fam.first || last)) || fam.tabs[0]);
   }
 
   function toggleTerm(key, title, builder, opts) {
+    // Recruit also opens via quests and class links. Recipes shares its window key but has no Crew tabs.
+    if (key === 'marketplace' && familyOf(key) === 'crew') {
+      const sibling = Object.keys(open).find(k => k !== key && familyOf(k) === 'crew' && !minimized[k]);
+      if (sibling && !windowDirty(open[sibling])) {
+        swapInPlace(sibling, () => toggleTerm(key, title, builder, opts), key);
+        return;
+      }
+    }
     // a minimized window's dock button RESTORES it; a BURIED visible window is RAISED (not closed); only the
     // topmost visible window toggles closed (through the unsaved-draft guard). This kills the "clicked the dock to
     // reach my panel and it vanished" trap when several windows are stacked.
@@ -1356,7 +1353,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     $('#terms').appendChild(w);
     open[key] = w;
     placeTerm(w, key);   // land in a cascaded slot (or its remembered spot) — never dead-center pile-up
-    mountFamilyTabs(w, key);   // ONE MENU: a window that belongs to MY WORK / AUTOMATE / CONNECT carries that menu's tabs
+    mountFamilyTabs(w, key);
     // SEAT BEFORE BUILD (10-26 window-open lag): the dock seats a sheet from its own MutationObserver, which runs after this
     // function returns — after the builder filled the window and w.focus() had laid all of it out at the CSS default width,
     // so the dock's width then laid it all out a second time. Seated now, while the window is still an empty frame, its
@@ -1376,7 +1373,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // dirty-tracking for the unsaved-draft close guard: any keystroke into a textarea (CONFIG file / memory /
     // commander belief editor) flags THAT textarea modified. Delegated once per window; the flag rides the
     // textarea element, which a save/cancel rerender destroys — so it can never go stale.
-    w.addEventListener('input', ev => { const t = ev.target; if (t && t.tagName === 'TEXTAREA') t.dataset.dirty = '1'; });
+    w.addEventListener('input', ev => { const t = ev.target; if (t && (t.tagName === 'TEXTAREA' || t.type === 'password')) t.dataset.dirty = '1'; });
     head.addEventListener('mousedown', ev => {
       if (ev.target === x) return;   // header controls handle their own clicks
       // Bake the window's CURRENT VISUAL position into explicit left/top before dragging. A freshly
@@ -1513,6 +1510,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     w._isBuilding = () => building;   // the render contract: invalidate() owes a mid-build poke to this build's one follow-up
     const paint = (swap) => {
       const keep = swap === false ? captureForms() : null;   // background poke: preserve what the Commander typed
+      // If a tray action replaces its own button, keep Tab and Escape inside the tray.
+      if (key === 'notifs' && body.contains(document.activeElement)) w.focus({ preventScroll: true });
       const outerScope = buildScope; buildScope = w._scope;   // scopeOf() inside this build (a console pane is built detached) is this window's
       try { builder(body); } finally { buildScope = outerScope; }
       if (keep && (keep.length || keep.reveal.length)) restoreForms(keep);
@@ -1653,9 +1652,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     return buildScope || DEAD_SCOPE;
   }
   function syncBB() {
-    document.querySelectorAll('.bb[data-term]').forEach(b => b.classList.toggle('active', !!open[b.dataset.term]));
-    // a menu's dock button is lit while any of its windows is open
-    document.querySelectorAll('.bb[data-family]').forEach(b => b.classList.toggle('active', Object.keys(open).some(k => open[k] && familyOf(k) === b.dataset.family)));
+    const bell = $('#tb-notifs');
+    if (bell) bell.setAttribute('aria-expanded', String(!!open.notifs && !minimized.notifs));
+    document.querySelectorAll('#bottombar [data-term]').forEach(b => b.classList.toggle('active', !!open[b.dataset.term]));
+    $('#bb-work')?.classList.toggle('active', ['workflows','tasks','deliverables','automation'].some(k => open[k] && !minimized[k]));
+    document.querySelectorAll('.bb-grp[data-family]').forEach(b => b.classList.toggle('active', Object.keys(open).some(k => open[k] && familyOf(k) === b.dataset.family)));
   }
 
   /* ============== CONSOLE MODE — the large two-pane window framework ==============
@@ -2049,7 +2050,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         const row = e.closest('.crew-row');
         row.classList.toggle('selected', a.id === focusedId);
         row.classList.toggle('filtering', !!railFilter && a.id === railFilter);
-        const hide = !!crewQuery && !String(a.name || a.id).toLowerCase().includes(crewQuery) && !String(a.id).toLowerCase().includes(crewQuery);
+        const hide = (!!crewQuery && !String(a.name || a.id).toLowerCase().includes(crewQuery) && !String(a.id).toLowerCase().includes(crewQuery)) || (typeof RoomScope !== 'undefined' && RoomScope.showsAgent && !RoomScope.showsAgent(a.id));
         if (row.hidden !== hide) row.hidden = hide;
         if (!row.hidden) visible++;
       }
@@ -2187,7 +2188,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             (duplicateAgentName(a) ? '<span class="ag-name-id">[' + esc(duplicateAgentName(a)) + ']</span>' : '') +
             '<button class="ag-rename" id="ag-rename-btn" title="rename this agent" aria-label="Rename agent">✎</button>' +
             (lv ? '<span class="ag-lv">Lv ' + lv + '</span>' : '') + '</div>') +
-      '<div class="ag-role-line"><span class="ag-sdot ' + dotCls + '"></span>' + statusText + '</div>' +
+      '<div class="ag-role-line"><span class="ag-sdot ' + dotCls + '"></span>' + statusText +
+      '<button type="button" class="bb xs ag-away" data-goconfig="ag-workshop-card" data-tip="Open this agent’s Away work settings">AWAY WORK ' + (a.workshop ? 'on' : 'off') + ' ›</button></div>' +
       '<div class="ag-tags">' +
       // the agent's deployed SPECIALTY (set by the Recruitment Bay) — its primary "what it's FOR" identity, shown first.
       ((typeof Specialties !== 'undefined' && a.specialtyId) ? (function () { var s = Specialties.get(a.specialtyId); return s ? '<span class="tag">' + esc(s.emoji + ' ' + s.name) + '</span>' : ''; })() : '') +
@@ -2243,7 +2245,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       { lbl: 'PROFILE',   val: prof.label.toLowerCase(),  dim: false,               go: 'ag-execution-card', tip: 'change it in CONFIG › ACCESS' },
       { lbl: 'VOICE',     val: voice || 'station default', dim: !voice,             go: 'ag-voice',          tip: 'opens SETTINGS › LOOK & SOUND › VOICE FOR this agent' },
       { lbl: 'SKILLS',    val: 'its own procedures',       dim: true,               go: 'ag-skills',         tip: 'opens ABILITIES › SKILLS › LEARNED SKILLS for this agent' },
-      { lbl: 'AWAY WORK', val: (a && a.workshop) ? 'on'  : 'off', dim: !(a && a.workshop), go: 'ag-workshop-card',  tip: 'opens AUTOMATE › AWAY WORK' }
     ];
     return '<div class="ag-setup" role="group" aria-label="How this agent is set up">' +
       rows.map(r =>
@@ -2944,7 +2945,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       CF_GROUPS.map((g, i) => {
         const key = a.id + ':' + g.id;
         return '<details class="cf-group" id="' + g.id + '" data-cf-group="' + esc(key) + '"' + (cfOpen.get(key) ? ' open' : '') + '><summary><span class="cf-group-title">' + g.label + '</span><span class="cf-group-summary">' + esc(summaries[i]) + '</span></summary><div class="cf-group-body">' + content[i] + '</div></details>';
-      }).join('') + '<div class="cf-card" id="ag-away-link"><button class="bb sm" data-away-open data-tip="opens AUTOMATE › AWAY WORK">AWAY WORK ▸</button></div>' +
+      }).join('') + '<div class="cf-card" id="ag-away-link"><button class="bb sm" data-away-open data-tip="opens this agent’s Away work settings">AWAY WORK ▸</button></div>' +
       agDeleteRow(a);
   }
 
@@ -3490,7 +3491,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const due = nextAt ? (nextAt - Date.now()) : 0;
       // the station withholds the clock while scheduling is OFF or E-STOPped (shiftsPaused) — say that, never a countdown
       const next = (j.granted && j.shiftsPaused === 'halted') ? 'shifts paused — the E-STOP is engaged (resume automation to lift it)'
-        : (j.granted && j.shiftsPaused) ? 'shifts paused — scheduling is OFF (AUTOMATE › SCHEDULES › TURN SCHEDULING ON)'
+        : (j.granted && j.shiftsPaused) ? 'shifts paused — scheduling is OFF (WORK › AUTOMATIONS › SCHEDULES › TURN SCHEDULING ON)'
         : (j.granted && nextAt)
         ? (due <= 60000 ? 'next shift: due now' : 'next shift in ' + rel(due))
         : (j.granted ? 'shift not scheduled yet' : 'shifts are off — switch on the queue above');
@@ -3777,10 +3778,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       { id: 'config', label: 'CONFIG', glyph: '▣', desc: 'Change how this agent works.',
         build: elx => { elx.innerHTML = agConfig(a); if (typeof EasyDossier !== 'undefined') EasyDossier.config(elx); } }
     ], {
-      // tabsTop: the five section tabs (BRIEF/GROWTH/RECORD/MEMORY/CONFIG) render as a horizontal strip at the
-      // top of the right pane; the left rail becomes the agent roster full-height (railTop below).
-      tabsTop: true,
-      search: true, searchPlaceholder: 'search dossier…',
+      search: true, searchPlaceholder: 'Search dossier…',
       railTop: (top) => {
         // ROSTER: keep the exact .ag-list / .ag-item class names; upgrade the rows premium (color dot, name,
         // and a cheap live status hint driven by the same run state the crew panel reads).
@@ -3793,7 +3791,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             '<span class="ag-item-dot" style="color:' + esc(x.color) + '">●</span>' +
             '<span class="ag-item-nm">' + esc(x.name) + '</span>' + hint(x) + '</div>').join('') +
           '</div>';
-        const pick = (it) => { sel = +it.dataset.i; delete agEdit['__name']; sfx('click'); rerender('agents'); };
+        const pick = (it) => {
+          if (+it.dataset.i === sel) return;
+          if (windowDirty(dossierWindow)) { notify('Save or discard your changes before switching agents.'); return; }
+          sel = +it.dataset.i; delete agEdit['__name']; sfx('click'); rerender('agents');
+        };
         top.querySelectorAll('.ag-item').forEach(it => {
           it.addEventListener('click', () => pick(it));
           it.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pick(it); } });
@@ -3950,7 +3952,15 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (open.desk) { if (minimized.desk) restoreTerm('desk'); rerender('desk'); } else openTerm('desk');
     return true;
   }
-  function openAgent(i) { sel = i; if (open.agents) { if (minimized.agents) restoreTerm('agents'); rerender('agents'); } else toggleTerm('agents', 'AGENT DOSSIER', buildAgents, { console: true, className: 'dossier' }); }
+  function openAgent(i, section) {
+    if (open.agents && windowDirty(open.agents)) {
+      showTerm('agents');
+      if (sel !== i) notify('Save or discard your changes before switching agents.');
+      return;
+    }
+    sel = i;
+    showTerm('agents', section || 'brief');
+  }
 
   /* SHOW A PLACE (station.show, 2026-10-04 — the agent puts a window in front of the Commander). Opens through the
      window's own door (openTerm: aliases, the ONE MENU tab swap, a minimized window restored), then RAISES it when
@@ -3964,6 +3974,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     return { open: !minimized[key] && w.isConnected, key, title: (BUILDERS[key] || [])[0] || key, section: consoleSection[key] || null };
   }
   function showTerm(key, section) {
+    if (key === 'settings' && section === 'notifs') return showTerm('notifs', 'alerts');
     if (key === 'work') key = 'tasks';
     const al = TERM_ALIAS[key];
     openTerm(key, section);
@@ -3974,10 +3985,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const i = present.findIndex(x => x && x.id === agentId);
     if (i < 0) return { open: false, key: desk ? 'desk' : 'agents' };
     if (desk) return openDesk(agentId) ? shown('desk') : { open: false, key: 'desk' };
-    if (section) consoleSection.agents = section;
-    openAgent(i);
+    openAgent(i, section);
     const out = shown('agents');
     out.agent = (present[sel] && present[sel].id) || null;
+    if (out.agent !== agentId || (section && out.section !== section)) out.open = false;
     return out;
   }
 
@@ -5420,7 +5431,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // hunting HERE, but this board only holds queued directives — finished routine/away runs are
       // readable sessions in COMMS and collectable on the OUTBOX. Shown only when the board is empty
       // (that's exactly when the hunt strands); openTerm('outbox') is the one-click door.
-      (streams.length ? '' : '<div class="win-note" style="margin-top:8px">Chats and scheduled runs show in COMMS, not here. Finished work is in <button type="button" class="lb-tx-btn" id="kb-outbox-link">▸ DELIVERABLES</button>.' + (typeof EasyWork !== 'undefined' ? ' Need an idea? <button type="button" class="lb-tx-btn" data-ew-go="recipes">▸ RECIPES</button> has ready-made jobs.' : '') + '</div>');
+      (streams.length ? '' : '<div class="win-note" style="margin-top:8px">Chats and scheduled runs show in COMMS, not here. Finished work is in <button type="button" class="lb-tx-btn" id="kb-outbox-link">▸ FILES &amp; REVIEWS</button>.' + (typeof EasyWork !== 'undefined' ? ' Need an idea? <button type="button" class="lb-tx-btn" data-ew-go="recipes">▸ RECIPES</button> has ready-made jobs.' : '') + '</div>');
     // entrance motion belongs to USER-initiated opens only — a background data poke must not re-animate.
     // (body persists across rebuilds, so the class must be actively toggled both ways.)
     body.classList.toggle('kb-live-refresh', live);
@@ -6367,18 +6378,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const addProvider = active === 'codex' ? 'openrouter' : active;
     const hasAddProvider = keys.some(k => k.provider === addProvider);
     if (!keys.length) return (cardOffersAdd(addProvider) || !providerAcceptsKey(addProvider)) ? '<div class="key-empty"><p>' + ADD_ON_CARD + '</p></div>' : addKeyHtml(addProvider, true);
-/*
-    if (!keys.length) {
-      // reachable in-session via REMOVE — let the user reconnect right here, no CONNECT-screen round-trip.
-      return '<div class="key-empty">' +
-        '<p>No API keys connected. Paste a key here to reconnect — it stays on this machine.</p>' +
-        '<div class="key-edit">' +
-        '<input type="password" class="key-input" id="key-in-new" placeholder="paste ' + esc(provName(active)) + ' key…" autocomplete="off" spellcheck="false">' +
-        '<button class="bb sm" data-act="add">SAVE</button>' +
-        '</div></div>';
-    }
-    return keys.map((k, i) => {
-*/
     const rows = keys.map((k, i) => {
       // The credential row follows the same truth contract as the provider card above. Selection is useful context,
       // but ACTIVE is reserved for a selected model whose endpoint/credential probe proved it can run.
@@ -6483,7 +6482,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         '<span class="dim">up to 8 · scoped only to ' + esc(provName(k.provider)) + ' · a failed save keeps your previous spare keys or reports an incomplete rollback</span>' +
         '</div>' +
         baseBlock;
-    });
+    }).map((html, i) => '<div class="provider-account" data-key-owner="' + esc(keys[i].provider) + '">' + html + '</div>');
     if (providerAcceptsKey(addProvider) && !hasAddProvider && !cardOffersAdd(addProvider)) rows.push(addKeyHtml(addProvider, false));
     // org P04: the selected provider's card holds its ＋ ADD KEY, but API KEYS still says the selected provider has no key yet
     // (only when addProvider IS the selection: under CHATGPT it is the openrouter stand-in, which is not selected).
@@ -8120,7 +8119,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     bind('#ntp-cronDigest', 'cronDigest');
     bind('#ntp-sound', 'sound');
     const test = body.querySelector('#ntp-test');
-    if (test) test.addEventListener('click', () => notify('test notification — this is what a ping looks like', 'good', 'runComplete'));
+    if (test) test.addEventListener('click', () => notify('Test notification', 'good', undefined, { transient: true }));
   }
 
   // P1-9 ADVANCED runtime knobs — fetch the server's current + effective values, render an editable form, POST
@@ -8402,8 +8401,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const awakeDesktop = !!(typeof KeepAwake !== 'undefined' && KeepAwake.isDesktop && KeepAwake.isDesktop());
     const awakeChecked = awakeDesktop && !!s.keepComputerAwake;
     const lifecycleDesktop = !!(typeof Lifecycle !== 'undefined' && Lifecycle.isDesktop && Lifecycle.isDesktop());
-    if (!s.notifyPrefs) s.notifyPrefs = notifyDefaults();   // defensive: an old save may predate P1-8
-    const npf = k => s.notifyPrefs[k] !== false;            // per-category checked-state (default on)
     // ── SECTION FRAGMENTS ──────────────────────────────────────────────────────────────────
     // Each fragment is the EXACT markup the monolithic panel used, regrouped under a console section.
     // The inner <h4 class="ms-h"> sub-headers stay (they read as sub-labels within a section and every
@@ -8416,12 +8413,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<h4 class="ms-h">API KEYS</h4>' +
       '<div class="key-list">' + keysHtml() + '</div>' +
       '<p class="set-about">Your keys stay on this computer, always masked; the desktop app keeps them in the system keychain when it can.</p>' +
-      // org P05: model keys live here; a SERVICE key lives in CONNECT › ABILITIES › CONNECTED › API KEYS — one door, the
-      // places.js api-connections target (live walk 10-14: the door used to open the catalog, so no key reached the place the
-      // sentence named). Gmail and Notion are SIGN IN catalog connectors (sidecar/mcp/catalog.js authType 'oauth') that an
-      // API key cannot connect, so the line says they connect from APPS — the neighbouring section of the window this key
-      // opens. The key sits OUTSIDE the .set-about prose: that paragraph's 0.55 reading-dim greyed it into a disabled-looking key.
-      '<p class="set-about">A key for any other service goes in CONNECT › ABILITIES › CONNECTED › API KEYS; Gmail, Notion and other sign-in services connect from APPS beside it.</p>' +
+      // Service keys and sign-ins live in Connect, outside the model provider list.
+      '<p class="set-about">A key for any other service goes in CONNECT › ABILITIES › CONNECTED › API KEYS; Gmail, Notion and other sign-in services connect from SERVICES beside it.</p>' +
       '<div class="mc-acts"><button type="button" class="bb sm" data-act="to-service-keys">▸ CONNECT › API KEYS</button></div>' +
       // STORE / MANAGED CREDITS — rendered ONLY when the sidecar reports a configured credits backend (/api/credits).
       // When credits aren't wired this stays an empty node (no dead card, no fake balance — the honesty law). wireCredits
@@ -8721,9 +8714,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         return '<button class="set-theme ' + (cur === v ? 'sel' : '') + '" aria-pressed="' + (cur === v ? 'true' : 'false') + '" data-srow="' + v + '" title="' + why + '">' + name + '</button>';
       }).join('') +
       '</div>' +
-      // STATION DOCK (systems.js) — GROW WITH ME adds dock buttons as the station is used; SHOW EVERYTHING puts every
-      // system in the dock now. Either way every window opens from every other door; this only shapes the dock.
-      '<div class="set-row"><span class="dim">STATION DOCK — GROW WITH ME adds a dock button the first time you need it; SHOW EVERYTHING puts every system in the dock now</span></div>' +
+      // The six launchers stay fixed. This preference controls progressive system discovery.
+      '<div class="set-row"><span class="dim">STATION DOCK — GROW WITH ME introduces features as you use the station. SHOW EVERYTHING marks them all as discovered.</span></div>' +
       '<div class="set-themes" id="set-stationdock">' +
       [['staged', 'GROW WITH ME'], ['all', 'SHOW EVERYTHING']].map(([v, name]) => {
         const cur = (typeof Systems !== 'undefined' && Systems.staged && Systems.staged()) ? 'staged' : 'all';
@@ -8754,19 +8746,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<label class="set-row"><input type="checkbox" id="set-sound-heartbeat" ' + (s.soundHeartbeat ? 'checked' : '') + '> HEARTBEAT <span class="dim">— awakening pulse (needs TERMINAL AUDIO on)</span></label>' +
       '<div class="dim">Turn off the hum and heartbeat to keep just the clicks and chimes.</div>' +
       '<span class="msg" id="appearance-msg" aria-live="polite"></span>';
-    const secNotifs =
-      // NOTIFICATIONS — per-category on/off + a notification sound toggle (P1-8). Each is HONORED at emit time in
-      // notify(): a muted category is dropped before it ever reaches the panel/toast (not decorative).
-      '<h4 class="ms-h ez-main">NOTIFICATIONS</h4>' +
-      '<label class="set-row"><input type="checkbox" id="ntp-runComplete"' + (npf('runComplete') ? ' checked' : '') + '> RUN COMPLETE <span class="dim">a run saved or made something</span></label>' +
-      '<label class="set-row"><input type="checkbox" id="ntp-needsApproval"' + (npf('needsApproval') ? ' checked' : '') + '> NEEDS APPROVAL <span class="dim">an agent is waiting on your yes or no</span></label>' +
-      '<label class="set-row"><input type="checkbox" id="ntp-cronDigest"' + (npf('cronDigest') ? ' checked' : '') + '> AWAY REPORT <span class="dim">what your agents did while you were away</span></label>' +
-      '<label class="set-row"><input type="checkbox" id="ntp-sound"' + (npf('sound') ? ' checked' : '') + '> SOUND <span class="dim">a chime on each ping (TERMINAL AUDIO must be on too)</span></label>' +
-      // CLEAR NOTIFICATIONS lives WITH the notification controls (it was buried in SYSTEM ›  STATION DATA). Armed
-      // 2-click confirm + a "cleared ✓" line so the wipe answers "did that stick?".
-      '<div class="set-save"><button class="bb xs" id="ntp-test">TEST NOTIFICATION</button>' +
-        '<button class="bb sm danger" id="set-clear">CLEAR NOTIFICATIONS</button></div>' +
-      '<span class="msg" id="notifs-msg" aria-live="polite"></span>';
     const secSystem =
       // "POWER" — this header held only KEEP COMPUTER AWAKE, so "SCHEDULED TASKS" mislabelled it.
       '<h4 class="ms-h">POWER</h4>' +
@@ -8834,13 +8813,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // P1.5 build provenance — the git commit this desktop binary was compiled from. Hidden until resolved (and
       // stays hidden in a plain browser, where there is no binary to prove). Populated in wireDiagnostics().
       '<div id="diag-build" class="dim" style="margin-top:6px;font-size:11px" hidden></div>' +
-      // CLEAR NOTIFICATIONS moved to the NOTIFICATIONS section (where it belongs); this is now just the about note.
       '<h4 class="ms-h">ABOUT</h4>' +
-      '<p class="set-about">STARNET — gamified AI-agent harness.<br>Theme, display & audio preferences are saved locally on this machine. Manage planned tasks under MY WORK › TASKS and saved conversations under SESSIONS in COMMS.</p>';
+      '<p class="set-about">STARNET — gamified AI-agent harness.<br>Theme, display & audio preferences are saved locally on this machine. Manage planned tasks under WORK › TASKS and saved conversations under SESSIONS in COMMS.</p>';
 
     // Keep every control mounted and reachable; group existing nodes without replacing their IDs.
     function arrangeSettingsPane(el) {
       el.classList.add('settings-pane');
+      if (typeof EasyPanel !== 'undefined') EasyPanel.groupProviderAccounts(el, provName);
       const nodes = Array.from(el.children);
       let group = null;
       const groups = [];
@@ -8853,9 +8832,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         }
         group.appendChild(node);
       });
-      // The groups become a LIST OF CARDS that open in place (easypanel.js): the cards are the index, so the old row of
-      // jump chips is gone. Every control keeps its node, its id and its wiring.
-      if (typeof EasyPanel !== 'undefined') EasyPanel.cards(el, 'set:' + ((groups.find(g => g.querySelector('h4.ms-h')) || el).textContent || '').slice(0, 24));
+          if (typeof EasyPanel !== 'undefined') EasyPanel.cards(el, 'set:' + ((groups.find(g => g.querySelector('h4.ms-h')) || el).textContent || '').slice(0, 24));
       el.querySelectorAll('label.set-row, label.set-check').forEach(label => {
         const input = label.querySelector('input[type="checkbox"]');
         if (!input) return;
@@ -8952,17 +8929,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       { id: 'providers', label: 'AI & MODELS', glyph: '⌁', desc: 'Pick the AI your agents think with. One is enough.', build: el => frag(secProviders() + secModels)(el) },
       // ONE WORD: AUTONOMY — the dial and what it did while you were away are one section (the old NIGHT SHIFT
       // section folded in; openTerm maps its id here so an old deep link still lands).
-      { id: 'autonomy', label: 'AUTONOMY', glyph: '◈', desc: 'How much your agents do on their own.', build: frag(secAutonomy + secAwayActivity) },
-      { id: 'permissions', label: 'PERMISSIONS', glyph: '⊘', desc: 'What your agents may do without asking you.', build: frag(secPermissions) },
+      { id: 'autonomy', label: 'AUTONOMY', glyph: '◈', desc: 'What can run while you’re away? These settings apply to the station.', build: frag(secAutonomy + secAwayActivity) },
+      { id: 'permissions', label: 'PERMISSIONS', glyph: '⊘', desc: 'When should agents ask first? This choice also changes the station’s autonomy.', build: frag(secPermissions) },
       { id: 'budget', label: 'USAGE', glyph: '$', desc: 'What your agents used, and the most they may spend.', build: frag(secBudget) },
       // build, not frag: the pane is created lazily when the section is opened, so wiring at MOUNT time
       // ran before this element existed and left the list stuck on its placeholder. Paint it when it is born.
       { id: 'appearance', label: 'LOOK & SOUND', glyph: '☀', desc: 'How your station looks and sounds.', build: el => { el.innerHTML = secAppearance + secLiveVoice; arrangeSettingsPane(el); wireLiveVoice(el); }, onShow: () => paintBackdropSwatches() },
-      // NAV CONDENSE (2026-08-04) — two label renames, ids untouched (remembered-section keys + wiring
-      // bind to the id): 'NOTIFICATIONS' collided with the SYSTEM-dock NOTIFICATIONS panel (inbox vs
-      // preferences — same word, two doors), and a 'SYSTEM' section inside SETTINGS inside the SYSTEM
-      // dock read as a loop.
-      { id: 'notifs', label: 'ALERTS', glyph: '◔', desc: 'Pick what pings you. Changes save right away.', build: frag(secNotifs) },
       // STARNET REMOTE: pair a phone and drive the station from anywhere (app/remote-devices.js owns the pane)
       { id: 'remote', label: 'REMOTE', glyph: '▯', desc: 'Pair your phone and control this station from anywhere.', build: el => { if (typeof RemoteDevices !== 'undefined') RemoteDevices.mount(el, arrangeSettingsPane); else el.textContent = 'Remote is not available in this build.'; } },
       // BROWSER: where the station browser lives — built-in / a Chrome window (YOUR CHROME is not offered yet; app/outputbrowser.js owns the pane)
@@ -8981,7 +8953,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     ];
     // ONE PLAIN LIST (Andrew 10-02): no intent-group buttons — a few natural pairs share a page instead (AI & MODELS,
     // LOOK & SOUND); every old section id still lands through SETTINGS_ALIAS in openTerm.
-    const host = mountConsole(body, 'settings', sections, { search: true, searchPlaceholder: 'search settings…' });
+    const host = mountConsole(body, 'settings', sections, { search: true, searchPlaceholder: 'Search' });
     sectionsOf(body)['*'] = scheduleSettingsRepaint;   // invalidate('settings') takes the coalesced, scroll-keeping repaint
     if (settingsWindow) settingsWindow._refreshProviderStatus = () => {
       const pane = host.querySelector('.con-sec[data-section="providers"] .con-sec-body');
@@ -9014,7 +8986,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     wireFallbackChain(host);
     wireTierModels(host);
     wireVoiceChatModel(host);
-    wireNotifyPrefs(host);
     wireAdvanced(host);
     wireBackup(host);
     wireDiagnostics(host);
@@ -10212,17 +10183,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       if (PermissionsStore.refresh) Promise.resolve(PermissionsStore.refresh()).then(repaintPerm).catch(() => {});
     }
     if (typeof Updates !== 'undefined' && Updates.wireSettings) Updates.wireSettings(host);
-    // two-step arm/confirm — no native dialogs inside the phosphor terminal
-    const clr = host.querySelector('#set-clear');
-    if (clr) ArmConfirm.wire(clr, {
-      armedLabel: '✕ CONFIRM CLEAR', restLabel: 'CLEAR NOTIFICATIONS', timeoutMs: 4000,
-      onArm: () => sfx('bad'),
-      onConfirm: () => {
-        const n = store.notifs.length;
-        store.notifs = []; save(); badges(); rerender('notifs'); sfx('bad');
-        flashSaved(host.querySelector('#notifs-msg'), '✓ cleared ' + n + ' notification' + (n === 1 ? '' : 's'), true);
-      }
-    });
   }
 
   /* ============== NOTIFICATIONS — driven by real harness events ============== */
@@ -10313,7 +10273,15 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (!go) return false;
     if (go.ws && typeof Workstreams !== 'undefined' && Workstreams.get && !Workstreams.get(go.ws)) { toast('that session was deleted', 'warn'); return false; }   // the bell stays: it opened nothing
     if (go.ws && typeof App !== 'undefined' && App.openWorkstream) { App.openWorkstream(go.ws); if (open.notifs) workConversation('notifs'); return true; }   // the session is the point: step the bell aside, keep a way back
-    if (go.term) { openTerm(go.term, go.section); return true; }
+    if (go.term) {
+      openTerm(go.term, go.section);
+      if (open.notifs && go.term !== 'notifs' && open[go.term]) {
+        closeTerm('notifs');
+        shown(go.term);
+        open[go.term].focus();
+      }
+      return true;
+    }
     return false;
   }
   function openNotif(rec, go) {
@@ -10521,18 +10489,45 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     save(); badges(); if (open.notifs) invalidate('notifs', null, { fresh: true });
     return true;
   }
+  function buildAlertPrefs(body) {
+    const prefs = store.settings.notifyPrefs || notifyDefaults();
+    const checked = key => prefs[key] !== false ? ' checked' : '';
+    const canClear = store.notifs.some(shownInHistory);
+    body.innerHTML = '<section class="nf-prefs">' +
+      '<div class="nf-toolbar"><button type="button" class="bb sm" id="nf-back">‹ Inbox</button><h4 class="ms-h">ALERT SETTINGS</h4></div>' +
+      '<label class="set-row nf-setting"><input type="checkbox" id="ntp-runComplete"' + checked('runComplete') + '><span>Work finished<small>An agent saved or made something</small></span></label>' +
+      '<label class="set-row nf-setting"><input type="checkbox" id="ntp-needsApproval"' + checked('needsApproval') + '><span>Approval requests<small>An agent needs your decision</small></span></label>' +
+      '<label class="set-row nf-setting"><input type="checkbox" id="ntp-cronDigest"' + checked('cronDigest') + '><span>Away report<small>What your agents did while you were away</small></span></label>' +
+      '<label class="set-row nf-setting"><input type="checkbox" id="ntp-sound"' + checked('sound') + '><span>Chime<small>Requires terminal audio in Look & Sound</small></span></label>' +
+      '<div class="nf-actions"><button type="button" class="bb sm" id="ntp-test">Test alert</button>' +
+      '<button type="button" class="bb sm danger" id="nf-history"' + (canClear ? '' : ' disabled') + '>CLEAR HISTORY</button></div>' +
+      '<small>Clearing history keeps pending requests.</small><span class="msg" id="notifs-msg" aria-live="polite"></span></section>';
+    body.querySelector('#nf-back').addEventListener('click', () => {
+      showTerm('notifs');
+      body.querySelector('[data-ez-go="settings-alerts"]')?.focus();
+    });
+    wireNotifyPrefs(body);
+    const clr = body.querySelector('#nf-history');
+    if (canClear) ArmConfirm.wire(clr, {
+      armedLabel: 'CONFIRM CLEAR', restLabel: 'CLEAR HISTORY', timeoutMs: 4000,
+      onArm: () => sfx('bad'),
+      onConfirm: () => {
+        const result = notifsClear();
+        flashSaved(body.querySelector('#notifs-msg'), 'Cleared ' + result.cleared + ' from history');
+      }
+    });
+  }
   function buildNotifs(body) {
     pruneLegacyNotifs();
     reapDeadPrompts();
+    if (consoleSection.notifs === 'alerts') return buildAlertPrefs(body);
     let backfilled = false;
     store.notifs.forEach(n => { if (!n.id) { n.id = uid('n'); backfilled = true; } });
     if (backfilled) save();
-    // NEEDS YOU first (an agent is waiting on you — stays until it's answered or the run ends), then everything
-    // that finished or went wrong, newest first. Every entry with a destination is a door: click = go there.
+    // NEEDS YOU stays first until answered. Every entry with a destination is a door.
     const NY = liveNeeds();
     const live = NY ? NY.items() : [];
     const waiting = NY ? [] : store.notifs.filter(isWaiting).reverse();   // (no live list on this page: the stored entries)
-    const nWaiting = NY ? live.length : waiting.length;
     const rest = store.notifs.filter(shownInHistory);
     const unread = rest.filter(n => !n.read).length;
     const rows = rest.slice().reverse().filter(n => notifView !== 'unread' || !n.read);
@@ -10543,17 +10538,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
          is over: answered / its run ended (Handled), or a question you went and read without answering — its conversation
          opened, or dismissed with no conversation left — which says what it was: the agent asked you */
       const tag = n.kind === 'needs' ? (!n.done ? 'NEEDS YOU' : n.opened ? 'Asked you' : 'Handled') : (n.kind === 'result' ? 'Finished' : 'Alert');
-      return '<div class="nf ' + esc(n.cls || '') + ' sev-' + sev + ' nf-k-' + esc(n.kind || 'alert') + (n.read ? ' read' : '') + (door ? ' nf-door' : '') + '" style="--ci:' + i + '" data-nid="' + esc(n.id) + '"' +
-        (door ? ' role="button" tabindex="0" title="Open where this happened"' : '') + '>' +
-        '<span class="nf-sev" aria-hidden="true">' + esc(SEV_GLYPH[sev]) + '</span>' +
-        '<div class="nf-copy"><div class="nf-meta"><span class="nf-kind">' + tag + '</span><span class="nf-ts">' + notifStamp(n.t) + '</span>' +
-        (!n.read ? '<span class="nf-unread">New</span>' : '') + '</div><span class="nf-txt">' + esc(n.txt) + '</span>' +
-        (door ? '<span class="nf-go">OPEN ▸</span>' : '') + '</div>' +
-        '<button class="nf-x" data-nid="' + esc(n.id) + '" title="Dismiss notification" aria-label="Dismiss ' + esc(n.txt) + '">✕</button></div>';
+      return EasyPlay.notifRow({ id: n.id, kind: n.kind, cls: n.cls || '', sev, tag, text: n.txt,
+        stamp: notifStamp(n.t), read: n.read, door, dismiss: true }, i);
     };
-    // a live NEEDS YOU row: the rail's own line, its OPEN, and Dismiss only where the rail has one (failed work). Its lamp
-    // tells the kinds apart as the stored entries did: STEP-IN and a build decision gold ★, a quest said done and loop results
-    // to review ✓, failed work ✗, an approval / question / extension ⚠
     const LIVE_SEV = { stepin: 'gold', build: 'gold', attest: 'good', loop: 'good', failed: 'bad', routine: 'bad' };
     const liveRow = (it, i) => {
       // (a stored wait whose conversation is gone has no door: no OPEN, only its Dismiss)
@@ -10561,31 +10548,20 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const endSev = (it.kind === 'failed' || it.kind === 'routine') && it.oc && it.oc !== 'failed' ? (it.oc === 'stopped' ? 'info' : 'warn') : '';
       const dis = NY.canDismiss(it), sev = endSev || LIVE_SEV[it.kind] || 'warn', door = !it.noDoor;
       const line = (it.who ? it.who + ' ' : '') + NY.lineOf(it);
-      return '<div class="nf ' + sev + ' sev-' + sev + ' nf-k-needs' + (door ? ' nf-door' : '') + ' nf-live" style="--ci:' + i + '" data-ny-key="' + esc(it.key) + '"' + (door ? ' role="button" tabindex="0" data-tip="Open where this waits"' : '') + '>' +
-        '<span class="nf-sev" aria-hidden="true">' + esc(SEV_GLYPH[sev]) + '</span>' +
-        // the tag says WHERE it waits (every row here is under the NEEDS YOU heading: repeating that told nothing), and the
-        // line is who + what. A wait with no time (extensions: the sidecar's pending list carries none) shows no stamp.
-        '<div class="nf-copy"><div class="nf-meta"><span class="nf-kind">in ' + esc(it.where) + '</span>' + (it.since ? '<span class="nf-ts">' + notifStamp(it.since) + '</span>' : '') + '</div>' +
-        '<span class="nf-txt">' + esc(line) + '</span>' + (door ? '<span class="nf-go">OPEN ▸</span>' : '') + '</div>' +
-        (dis ? '<button class="nf-x" data-ny-dismiss="' + esc(it.key) + '" data-tip="Dismiss: it leaves NEEDS YOU here and on the rail" aria-label="Dismiss ' + esc(line) + '">✕</button>' : '') + '</div>';
+      return EasyPlay.notifRow({ key: it.key, kind: 'needs', cls: sev, sev, tag: 'in ' + it.where, text: line,
+        stamp: it.since ? notifStamp(it.since) : '', door, dismiss: dis }, i);
     };
-    const needsRows = NY ? live.map(liveRow) : waiting.map(row);
-    const needsHtml = needsRows.length ? '<section class="nf-needs"><h4 class="ms-h">NEEDS YOU <span class="dim">— ' + needsRows.length + ' waiting</span></h4><div class="nf-list nf-list-needs">' + needsRows.join('') + '</div></section>' : '';
-    body.innerHTML = '<header class="utility-head"><h2>Notifications</h2><p>What needs you and what just finished. Click one to go there.</p></header>' +
-      needsHtml +
-      '<div class="nf-toolbar"><div class="utility-tabs" role="group" aria-label="Show notifications">' +
-      // the counts include NEEDS YOU (shown above, in both views): "New" is the bell badge's own number, never fewer than the
-      // rows on screen (self-driving lane 5 — it read "All · 0" with waiting rows listed, and New disagreed with the bell)
-      '<button type="button" data-nf-view="all" aria-pressed="' + (notifView === 'all') + '">All · ' + (rest.length + nWaiting) + '</button>' +
-      '<button type="button" data-nf-view="unread" aria-pressed="' + (notifView === 'unread') + '">New · ' + (unread + nWaiting) + '</button></div>' +
-      '<button class="bb sm" id="nf-clear"' + (!unread ? ' disabled' : '') + '>MARK ALL READ</button></div>' +
-      '<div class="nf-list">' + (rows.length ? rows.map(row).join('') : (typeof EasyPlay !== 'undefined' && EasyPlay.notifEmpty) ? EasyPlay.notifEmpty(notifView) : '<div class="empty-state"><span class="es-glyph" aria-hidden="true"><svg viewBox="0 0 16 16" focusable="false"><path d="M4 11V7a4 4 0 0 1 8 0v4l1.5 1.5h-11zM6.5 14.5h3"/></svg></span><b>' + (notifView === 'unread' ? 'You’re all caught up' : 'Nothing yet') + '</b><span>' + (notifView === 'unread' ? 'Switch to All to see earlier ones.' : 'When an agent needs your OK, or work finishes while you’re elsewhere, it lands here.') + '</span></div>') + '</div>' + ((typeof EasyPlay !== 'undefined' && EasyPlay.notifDoors) ? EasyPlay.notifDoors() : '');
+    // Keep your place during a live update. Switching filters starts at the top.
+    const scroll = body.querySelector('.nf-feed[data-view="' + notifView + '"]')?.scrollTop || 0;
+    body.innerHTML = EasyPlay.notifInbox({ view: notifView, live: NY ? live.map(liveRow) : waiting.map(row),
+      rest: rest.length, unread, history: rows.map(row) });
+    if (scroll) body.querySelector('.nf-feed').scrollTop = scroll;
     body.querySelectorAll('[data-nf-view]').forEach(b => b.addEventListener('click', () => {
       notifView = b.dataset.nfView; buildNotifs(body);
       const selected = body.querySelector('[data-nf-view="' + notifView + '"]'); if (selected) selected.focus();
     }));
-    body.querySelector('#nf-clear').addEventListener('click', () => {
-      store.notifs.forEach(n => { if (!isWaiting(n)) n.read = true; }); save(); rerender('notifs'); badges(); sfx('click');
+    body.querySelector('#nf-clear')?.addEventListener('click', () => {
+      notifsMarkRead(); sfx('click');
     });
     body.querySelectorAll('.nf.nf-live.nf-door').forEach(el => {
       // a session door (a conversation, or a build's own keep/discard session) steps NOTIFICATIONS aside with a way back (as a
@@ -10612,8 +10588,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   }
   // The bell counts what's worth looking at: everyone still waiting on you + anything new that finished or broke.
   /* NOTIFICATIONS FROM CHAT (station.control notifications.read / notifications.clear, 2026-10-05): the MARK ALL READ and
-     CLEAR NOTIFICATIONS keys' own effect — except that an agent can NEVER read or clear a NEEDS YOU entry, so an agent can
-     never hide the approval it is waiting on. `saved` is the localStorage write's own answer, never assumed. */
+     CLEAR HISTORY buttons preserve NEEDS YOU so a pending approval can never be hidden. `saved` is the localStorage write's own answer, never assumed. */
   function notifsMarkRead() {
     let marked = 0;
     store.notifs.forEach(n => { if (!isWaiting(n) && !n.read) { n.read = true; marked++; } });
@@ -10641,6 +10616,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const n = store.notifs.filter(x => x && x.kind && !(NY && isWaiting(x)) && (isWaiting(x) || !x.read)).length + (NY ? NY.items().length : 0);
     // the open NOTIFICATIONS window follows the live list (an ask answered on the rail, a STEP-IN handed back)
     if (NY && NY.listShape) { const sh = NY.listShape(); if (lastLiveShape !== null && sh !== lastLiveShape && open.notifs) invalidate('notifs', null, { fresh: true }); lastLiveShape = sh; }
+    const bell = $('#tb-notifs');
+    if (bell) {
+      const label = n ? 'Notifications, ' + n + ' waiting or unread' : 'Notifications';
+      if (bell.getAttribute('aria-label') !== label) bell.setAttribute('aria-label', label);
+    }
     const b = $('#nf-badge');
     if (b) { const t = n ? String(n) : ''; if (b.textContent !== t) b.textContent = t; const d = n ? 'inline-block' : 'none'; if (b.style.display !== d) b.style.display = d; }
   }
@@ -11006,7 +10986,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   function buildCommander(body) {
     const ds = CDS();
     const sum = ds ? ds.summary() : null;
-    if (!ds || !sum) { body.innerHTML = '<p class="dim">The Commander Dossier warms up once your agent is awake.</p>'; return; }
+    const questsKey = mkEl('button', 'bb sm', 'Quests ›');
+    questsKey.type = 'button'; questsKey.onclick = () => navigateWork('commander','quests');
+    if (!ds || !sum) { body.innerHTML = '<p class="dim">The Commander Dossier warms up once your agent is awake.</p>'; body.appendChild(questsKey); return; }
     const dims = ds.dims();
     body.innerHTML = '';
 
@@ -11053,7 +11035,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       if (began) { sfx('click'); notify('the station is interviewing you — answer in COMMS →', 'good'); }
     };
     actRow.appendChild(goBtn);
-    actRow.appendChild(mkEl('p', 'cd-interview-help', 'or open a topic below'));
+    actRow.appendChild(questsKey);
 
     // one section per dimension, laid out as a two-column grid (the window is 760px wide — a single
     // column of short cards wasted half of it). The composed block is passed down so each card can
@@ -11511,7 +11493,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         + '<span class="sub dim">' + (latest.source === 'commander' ? 'You reported this action' : 'Recorded work completion') + ' · ' + esc(qrRel(latest.doneAt)) + '</span>' : '<p>This is a step you chose toward ' + esc(goal.text) + '.</p>')
       + (latest ? '<div class="q-return-actions">' + jump('progress', 'VIEW PROGRESS')
         + (latestWork && latestWork.runId ? '<button class="consent-btn q-step-outputs" data-run="' + esc(latestWork.runId) + '" data-label="' + esc(latest.text) + '">OPEN THIS STEP’S OUTPUTS</button>'
-          : latest.source !== 'commander' ? '<button class="consent-btn q-go" data-dest="deliverables">OPEN DELIVERABLES</button>' : '') + '</div>' : '') + '</details>';
+          : latest.source !== 'commander' ? '<button class="consent-btn q-go" data-dest="deliverables">OPEN FILES &amp; REVIEWS</button>' : '') + '</div>' : '') + '</details>';
     const action = next && !brief.inFlight
       ? '<button class="consent-btn q-arc-accept" data-gid="' + esc(goal.id) + '" data-mid="' + esc(next.id) + '">START THIS STEP</button>' : '';
     return '<section class="q-return-card" aria-label="Your next move"><span class="q-ns-eyebrow">YOUR NEXT MOVE · ' + brief.progress.done + ' / ' + brief.progress.total + ' PLANNED STEPS</span>'
@@ -11856,8 +11838,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const pct = s.total ? Math.round(s.online * 100 / s.total) : 0;
     // the tile wears the SAME icon as its dock button (our own static markup — an SVG instrument icon, or a glyph)
     const glyphOf = id => {
+      if (id === 'notifs') return RailIcons.svg('bell');
       const def = Systems.LIST.find(x => x.id === id);
-      const b = def && def.sel ? document.querySelector('#bottombar ' + def.sel + ' .bb-i') : null;
+      const b = def && def.group ? document.querySelector('.bb-group[data-group="' + def.group + '"] .bb-gi') : null;
       if (!b) return '◇';
       const svg = b.querySelector('svg');
       return svg ? svg.outerHTML : esc(b.textContent || '◇');
@@ -11875,11 +11858,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       + (staged ? '<div class="arc-bar q-bar"><div class="q-bar-fill" style="width:' + pct + '%"></div></div>' : '')
       + '<div class="q-star-map q-sys-map">' + s.list.map(x =>
         '<button type="button" class="q-star q-sys' + (x.online ? ' q-star-reached' : ' q-sys-off') + (x.fresh ? ' q-sys-fresh' : '') + '" data-sys="' + esc(x.id) + '" data-tip="'
-        + esc(x.tip + (x.online ? '' : ' — it already works; open it now and it joins your dock')) + '">'
+        + esc(x.tip + (x.online ? '' : ' — open to try it now')) + '">'
         + '<span class="q-star-glyph" aria-hidden="true">' + glyphOf(x.id) + '</span><span>' + esc(x.label) + '</span><small>'
-        + (x.online ? (x.fresh ? 'NEW · ' : '') + esc(x.group.toUpperCase()) + ' DOCK' : esc(x.how || 'not in your dock yet')) + '</small></button>').join('')
+        + (x.online ? (x.fresh ? 'NEW · ' : '') + (x.id === 'notifs' ? 'TOP-RIGHT BELL' : esc(x.group.toUpperCase()) + ' DOCK') : esc(x.how || 'open to explore')) + '</small></button>').join('')
       + '</div>'
-      + (staged ? '<p class="sub dim">Your dock grows as you use the station. Every system already works: open any of them here.</p>'
+      + (staged ? '<p class="sub dim">Open any feature here. New ones light up as you use the station.</p>'
         + '<div class="q-journey-actions"><button type="button" class="bb sm q-sys-all">SHOW EVERYTHING</button></div>' : '')
       + '</div></details>';
   }
@@ -11891,7 +11874,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (strip) strip.addEventListener('click', ev => { if (!ev.defaultPrevented) sysFoldUser = !root.open; });
     root.querySelectorAll('.q-sys').forEach(b => b.addEventListener('click', () => { sfx('click'); Systems.openSystem(b.dataset.sys); }));
     const all = root.querySelector('.q-sys-all');
-    if (all) all.addEventListener('click', () => { sfx('click'); Systems.showEverything(); notify('Every station system is in your dock now. SETTINGS › LOOK & SOUND › STATION DOCK switches it back.', '', undefined, { transient: true }); });
+    if (all) all.addEventListener('click', () => { sfx('click'); Systems.showEverything(); notify('All features marked as discovered. Change this in SETTINGS › LOOK & SOUND › STATION DOCK.', '', undefined, { transient: true }); });
   }
   // repaint ONLY the systems block of an open quest log — never the whole window (drafts live there)
   function refreshSystems() {
@@ -12076,7 +12059,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           + '<ol class="q-history-line">' + (events.length ? events.map(e => '<li><span class="q-ns-eyebrow">' + esc(e.label.toUpperCase()) + '</span><time>' + esc(e.at ? new Date(e.at).toLocaleDateString() : '') + '</time><p>' + esc(e.text) + '</p></li>').join('') : '<li>The plan is saved. Results and reflections will appear as you work.</li>') + '</ol>'
           + '<button class="consent-btn q-goal-review" data-gid="' + esc(g.id) + '">REFLECT WITH MY CREW</button></details>';
       }).join('')
-      + '<div class="q-journey-actions"><button class="consent-btn q-journey-export">EXPORT JOURNEY NOTES</button><button class="consent-btn q-go" data-dest="deliverables">OPEN DELIVERABLES</button></div><p class="sub dim">Plans, possibilities, and reflections are saved on this device. Export includes those notes; output files remain in your library.</p></div>';
+      + '<div class="q-journey-actions"><button class="consent-btn q-journey-export">EXPORT JOURNEY NOTES</button><button class="consent-btn q-go" data-dest="deliverables">OPEN FILES &amp; REVIEWS</button></div><p class="sub dim">Plans, possibilities, and reflections are saved on this device. Export includes those notes; output files remain in your library.</p></div>';
   }
 
   // Stores can repaint synchronously during a write. Resolve submitted fields by their stable ids,
@@ -12966,7 +12949,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // the same reason the dossier does: a never-moved window is CSS-centred, so a content-fit box would re-centre
     // itself every time a card's details drawer opens — the row you just clicked would slide out from under you.
     // The `dlv` class owns that height; the card list scrolls inside it.
-    deliverables:['DELIVERABLES',         body => {
+    deliverables:['FILES & REVIEWS',         body => {
       if (typeof Deliverables !== 'undefined') Deliverables.mount(body);
       // TO REVIEW (the old OUTBOX): finished runs waiting for your verdict, above the library — hidden when none
       const lib = body.querySelector('.dlv'), host = mkEl('section', 'dlv-review');
@@ -13009,7 +12992,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // shared window fragments (roster switcher for the per-agent windows; dossier memory loader)
     rosterSwitchHtml, wireRosterSwitch, loadMemoryCore, workshopCard, wireWorkshop,
     // workstream + persistence seams
-    WS, persistWS, save, consoleSection,
+    WS, persistWS, save, consoleSection, boardStreams,
+    resumeDraft(key) {
+      if (!windowDirty(open[key])) return false;
+      openTerm(key); notify('Your unfinished form is still here. Finish it or close it first.'); return true;
+    },
     // live core state (read-only views — never reassign through these)
     get present() { return present; },
     get sel() { return sel; },
@@ -13038,7 +13025,21 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (e.key === 'ArrowDown') { const first = $('#crew .crew-row:not([hidden])'); if (first) { e.preventDefault(); first.focus(); } }
       };
     }
-    document.querySelectorAll('.bb[data-term]').forEach(b =>
+    const bell = $('#tb-notifs');
+    if (bell) {
+      bell.insertAdjacentHTML('afterbegin', RailIcons.svg('bell'));
+      bell.addEventListener('click', () => {
+        if (!open.notifs) consoleSection.notifs = 'inbox';
+        toggleTerm('notifs', ...BUILDERS.notifs);
+      });
+      // An outside press dismisses the bell without consuming the next action.
+      document.addEventListener('pointerdown', ev => {
+        const tray = open.notifs;
+        if (tray && !minimized.notifs && tray.classList.contains('gd-docked') &&
+            !bell.contains(ev.target) && !tray.contains(ev.target)) closeTerm('notifs');
+      }, true);
+    }
+    document.querySelectorAll('#bottombar [data-term]').forEach(b =>
       b.addEventListener('click', () => {
         const k = b.dataset.term, def = BUILDERS[k];
         if (def) toggleTerm(k, def[0], def[1], def[2]);
@@ -13054,21 +13055,15 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       if (b.hasAttribute('data-open-progress')) openTerm('quests', 'progress');
       else openTerm('trophies');
     });
-    // ONE MENU dock buttons (MY WORK / AUTOMATE / CONNECT): open the menu's last-used tab
-    document.querySelectorAll('.bb[data-family]').forEach(b => b.addEventListener('click', () => toggleFamily(b.dataset.family)));
+    // Direct dock keys for sibling tabs.
+    document.querySelectorAll('.bb-grp[data-family]').forEach(b => b.addEventListener('click', () => toggleFamily(b.dataset.family)));
     badges();
   }
 
-  // OPEN (never toggle-closed) a dock term by key — used by deep links like the COMMS error chip that
-  // points a beginner at Settings (fix your model key) or SKILLS (enable a capability). No-op if unknown;
-  // if the panel is already open it's left as-is rather than closed.
-  // NAV CONDENSE (2026-08-04): ROUTINES + LOOPS merged into the one AUTOMATION window. The old term
-  // keys live on as deep-link aliases so every existing openTerm('routines'|'loops') caller (and any
-  // future one) lands on its old content — the matching SECTION of the merged console. An explicit
-  // section arg from a caller is honored by namespacing it the way the lanes now name their panes
-  // ('create' → 'routines-create', 'start'/'active' → 'loops-start'/'loops').
+  // Explicit links keep their target section. Older names still resolve to the same controls.
   const TERM_ALIAS = {
     routines: { term: 'automation', section: 'routines', map: { active: 'routines', create: 'routines-create' } },
+    schedules: { term: 'automation', section: 'routines', map: { active: 'routines', create: 'routines-create' } },
     // ONE PLACE FOR FINISHED WORK (10-02): the OUTBOX is DELIVERABLES' TO REVIEW section — every old door lands there
     outbox:   { term: 'deliverables', section: 'review', map: {} },
     loops:    { term: 'automation', section: 'loops',    map: { active: 'loops', start: 'loops-start' } },
@@ -13105,10 +13100,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     setTimeout(() => { if (pane && pane.isConnected && pane.scrollTop === landed) land(); }, 700);
   }
   function openTerm(key, section) {
-    if (key === 'work') key = 'tasks'; // compatibility for old saved links; the station remains home
+    if (key === 'settings' && section === 'notifs') return openTerm('notifs', 'alerts');
+    if (key === 'work') key = 'tasks';
     const al = TERM_ALIAS[key];
     if (al) { section = (section && al.map[section]) || al.section; key = al.term; }
     const def = BUILDERS[key]; if (!def) return;
+    if (key === 'notifs' && !section) section = 'inbox';
     const sal = section && SECTION_ALIAS[key] && SECTION_ALIAS[key][section];
     if (sal) { section = sal[0]; revealInTerm(key, sal[1]); }   // the scroll runs after this open/rerender below
     // the old NIGHT SHIFT settings section is part of AUTONOMY now (ONE WORD: AUTONOMY) — an old link still lands.
@@ -13121,13 +13118,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // minimized → restore, not duplicate. A door that moves an open menu window to another section (AWAY WORK while
     // SCHEDULES shows) lights that section's tab too — the strip otherwise only followed clicks inside the window
     if (open[key]) { if (minimized[key]) restoreTerm(key); if (section) { rerender(key); syncFamilyTabs(open[key], key); } return; }
-    // ONE MENU: a link to a sibling of a menu window that is already showing (OUTBOX → DELIVERABLES, ABILITIES →
-    // CHANNELS, a schedule draft while WORKFLOWS is up) switches that window's tab in place — never a second window
+    // Swap a clean sibling in place. Leave a dirty one available for the user to finish.
     const fam = familyOf(key);
     const sib = fam && Object.keys(open).find(k => k !== key && open[k] && !minimized[k] && !open[k]._closing && familyOf(k) === fam);
-    // name the window (toKey): the sheet is seated the moment its frame mounts (SEAT BEFORE BUILD), so the source's spot,
-    // size and docked height must be carried BEFORE it opens — carried after, a deep link (TASKS' ▸ DELIVERABLES) opened
-    // at the sibling's own dock height and the tab switch snapped (0.14.1 review)
     if (sib && !windowDirty(open[sib])) { swapInPlace(sib, () => toggleTerm(key, def[0], def[1], def[2]), key); return; }
     toggleTerm(key, def[0], def[1], def[2]);
   }
@@ -13207,13 +13200,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
 
   // Following work should uncover the destination and preserve the source's scroll/draft.
   // Reuse the window manager's suspension, never destroy a form to follow a link.
-  const WORK_LABELS = { tasks: 'TASKS', deliverables: 'DELIVERABLES', agents: 'AGENT DOSSIER', notifs: 'NOTIFICATIONS' };   // display words only (org P30): the keys stay
+  const WORK_LABELS = { workflows: 'WORK', automation: 'AUTOMATION', commander: 'YOU', quests: 'QUESTS', tasks: 'TASKS', deliverables: 'FILES & REVIEWS', agents: 'AGENT DOSSIER', notifs: 'NOTIFICATIONS' };
   let workTrail = [];
-  function navigateWork(from, to, section, back) {
+  function navigateWork(from, to, section, back, workflowName) {
     const alias = TERM_ALIAS[to];
     if (alias) { section = (section && alias.map[section]) || alias.section; to = alias.term; }
     if (!BUILDERS[to]) return;
-    // ONE MENU: two tabs of the same menu (OUTBOX → DELIVERABLES) — the tab strip is the way back, so switch in place
+    if (to === 'automation' && section && windowDirty(open[to])) { openTerm(to); notify('Finish your open form or close it first.'); return; }
     if (from !== to && familyOf(from) && familyOf(from) === familyOf(to)) { openTerm(to, section); return; }
     if (!back) {
       if (!workTrail.length || workTrail[workTrail.length - 1].key !== from) workTrail = [{ key: from, section: consoleSection[from] }];
@@ -13221,9 +13214,15 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       if (prior >= 0) workTrail = workTrail.slice(0, prior + 1);
       else workTrail.push({ key: to, section });
     }
-    if (from !== to) minimizeTerm(from);
+    // Back from a clean work detail closes it. Keep an edited form available
+    // in the tray, including the agent's review notes and budget choices.
+    if (from !== to) {
+      if (back && to==='workflows' && ['tasks','automation','deliverables'].includes(from) && !windowDirty(open[from])) closeTerm(from);
+      else minimizeTerm(from);
+    }
     openTerm(to, section);
     const w = open[to]; if (!w) return;
+    if (back && to==='workflows' && typeof WorkflowsWindow!=='undefined') WorkflowsWindow.returned?.();
     let nav = w.querySelector('.work-path');
     if (!nav) {
       nav = mkEl('nav', 'work-path'); nav.setAttribute('aria-label', 'Work navigation');
@@ -13233,11 +13232,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     nav.hidden = workTrail.length < 2;
     if (workTrail.length > 1) {
       const previous = workTrail[workTrail.length - 2];
-      const b = mkEl('button', 'work-back', '‹ ' + (WORK_LABELS[previous.key] || previous.key.toUpperCase()));
-      b.type = 'button'; b.onclick = () => { workTrail.pop(); navigateWork(to, previous.key, previous.section, true); };
+      const label = previous.key==='workflows' && workflowName ? 'Back to '+workflowName : WORK_LABELS[previous.key] || previous.key.toUpperCase();
+      const b = mkEl('button', 'work-back', '‹ ' + label);
+      b.type = 'button'; b.onclick = () => { workTrail.pop(); navigateWork(to, previous.key, previous.key === 'workflows' ? undefined : previous.section, true); };
       nav.appendChild(b);
     }
-    const label = mkEl('span', 'work-location', WORK_LABELS[to] || to.toUpperCase()); nav.appendChild(label);
+    if (workTrail[0]?.key !== 'workflows') { const label = mkEl('span', 'work-location', WORK_LABELS[to] || to.toUpperCase()); nav.appendChild(label); }
     const comms = $('#comms-workpath'); if (comms) comms.hidden = true;
     w.focus();
   }

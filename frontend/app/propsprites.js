@@ -1453,9 +1453,12 @@ const PropSprites = (() => {
       : { id, label, cat, tier: 'cosmetic', w, h, animated: false, blocks: k !== 'hung', ...(k === 'hung' ? { flat: true } : {}) }),
     /* END ADDITIONS CATALOG */
   ];
+  const displays = typeof DisplayProp !== 'undefined' ? DisplayProp : typeof module !== 'undefined' && module.exports && typeof require === 'function' ? require('./displayprop.js') : null;
+  for (const c of displays?.catalog || []) {
+    CATALOG.push(c); F[c.id] = (x,y,w,h,f) => displays.draw(ctx,c.id,x,y,f,remasterStyle(),now);
+  }
   const BY_ID = {};
-  // The wider industrial art occupies three real tiles; picking, placement and
-  // navigation must reserve the same width as the visible console.
+  // Picking and navigation reserve all three tiles of a wide industrial desk.
   if (typeof IndustrialTextures !== 'undefined') {
     const fitIndustrialDesks = () => {
       if (IndustrialTextures.enabled())
@@ -1580,7 +1583,7 @@ const PropSprites = (() => {
        flow  — logistics machinery whose art reads as a DIRECTION of travel (dock mouths, lane
                arrows). Same truth rule as the junctions above. */
   const NO_MIRROR = [
-    'missionboard', 'trophycase', 'calwall', 'ticker',                                   // text
+    'missionboard', 'trophycase', 'calwall', 'ticker', 'app_display', 'app_display_small', 'app_display_wide',                                   // text
     'comms_dish', 'safe', 'vault', 'studio', 'bigscreen', 'holotable', 'chartwall',      // path
     'wartable', 'bridge_tacticaltable', 'bridge_consolebank', 'bridge_tacscreen', 'bridge_orderqueue', 'war_threatcore', 'vat',
     'research_corelens', 'research_trendpillar', 'etsy_dyevat', 'etsy_kiln',
@@ -1746,14 +1749,14 @@ const PropSprites = (() => {
     bunk: (X, Y, W, H, o) => kit.bunkQuilt(X, Y, W, H, true, o.now),
   };
   function hitTest(f,x,y) {
+    if(displays?.is(f.t))return !!displays.hit([f],{x,y});
     if(typeof PropRemaster==='undefined'||!PropRemaster.hitTest)return null;
     const w=(f.w||1)*TILE,h=(f.h||1)*TILE;
     let lx=x-f.x*TILE;const ly=y-f.y*TILE+surfaceLift(f);
     if(canMirror(f.t)&&f.m)lx=w-lx;
     return PropRemaster.hitTest(f.t,['s','w','n','e'][(f.r|0)&3],lx,ly,w,h);
   }
-  // Build-mode outlines follow the same oriented silhouette as the rendered prop.
-  // Tile occupancy stays a separate contract; transparent packing is not artwork.
+  // Select the rendered silhouette, separate from its tile occupancy.
   const selectionMasks = new WeakMap();
   function selectionBounds(f) {
     const mask=shadowMask(f);if(!mask)return null;
@@ -1845,7 +1848,7 @@ const PropSprites = (() => {
     // applied — a prop function must never bake its own mount height.
     const lift = surfaceLift(f);
     const X = f.x * TILE, Y = f.y * TILE - lift, W = (f.w || 1) * TILE, H = (f.h || 1) * TILE;
-    const o = { x: f.x, work: !!work, agentId: f.agentId || null, dockName: f.dockName || null, door: f.door || null, tagRoom: f.tagRoom || null };
+    const o = { x: f.x, work: !!work, appId:f.appId, appCreatedAt:f.appCreatedAt, agentId: f.agentId || null, dockName: f.dockName || null, door: f.door || null, tagRoom: f.tagRoom || null };
     o.harnessWork=!!live?.harnessWork;
     o.kitB=f.t==='desk2';o.panelRole=live?.panelRole;
     o.occupied = live && typeof live.occupied === 'boolean' ? live.occupied : !!work;
@@ -2174,6 +2177,7 @@ const PropSprites = (() => {
   }
 
   function drawShadow(f, mounted) {
+    if (displays?.is(f?.t)) return;   // own standoffs cast onto the back wall
     if (!ctx) return;
     if ((mounted || f.mount) === 'surface') return;
     const s = spec(f.t); if (s && (s.flat || s.recessed)) return;
@@ -2230,6 +2234,7 @@ const PropSprites = (() => {
     core: { c: [186, 110, 255], r: 32, a: 0.22, m: 'pulse', y: 0.35 }, comms_beacon: { c: [255, 200, 120], r: 30, a: 0.16, m: 'pulse', y: 0.2 },
     comms_dish: { c: [74, 217, 255], r: 22, a: 0.10, m: 'steady', y: 0.5 }, comms_uplink: { c: [74, 217, 255], r: 22, a: 0.10, m: 'steady', y: 0.5 },
     studio: { c: [255, 106, 213], r: 30, a: 0.16, m: 'pulse', y: 0.4 }, connector_portal: { c: [120, 220, 255], r: 22, a: 0.12, m: 'pulse', y: 0.35 },
+    app_display: { c:AMBER_RGB, r:29, a:.10, m:'screen', y:-.3 }, app_display_wide: { c:AMBER_RGB, r:43, a:.12, m:'screen', y:-.4 }, app_display_small: { c:AMBER_RGB, r:18, a:.07, m:'screen', y:0 },
     bigscreen: { c: BLUE_RGB, r: 46, a: 0.12, m: 'screen', y: 0.4 }, holotable: { c: [120, 200, 255], r: 30, a: 0.14, m: 'screen', y: 0.45 },
     screens: { c: BLUE_RGB, r: 24, a: 0.12, m: 'screen', y: 0.35 }, tank: { c: [80, 200, 220], r: 22, a: 0.12, m: 'pulse', y: 0.45 },
     ticker: { c: AMBER_RGB, r: 26, a: 0.10, m: 'screen', y: 0.35 }, chartwall: { c: BLUE_RGB, r: 26, a: 0.10, m: 'screen', y: 0.35 },
@@ -2476,7 +2481,7 @@ const PropSprites = (() => {
   function ruleFor(t) {
     if (USER_DELETED.has(String(t || ''))) return null;
     const s = spec(t);
-    if (s) return { mount: s.mount || null, stack: !!s.stack, surface: !!s.surface, flat: !!s.flat, footprintMigration: s.footprintMigration };
+    if (s) return { mount: s.mount || null, stack: !!s.stack, surface: !!s.surface, flat: !!s.flat, ...(s.flat && (s.cat === 'screens' || t.startsWith('wall_')) ? {screenSpace:true} : {}), footprintMigration: s.footprintMigration };
     return USER_ID.test(String(t || '')) ? { mount: null, stack: false, surface: false, flat: false } : null;
   }
   /* The OS reduced-motion preference, read per draw. (2026-10-10) a fresh MediaQueryList per prop per frame was ~3% of

@@ -31,9 +31,11 @@ A.ok(/else if \(k === 'flicker' \|\| k === 'sound' \|\| k === 'hints'\) bool\(k\
 
 // every bottom-bar dock trigger speaks through the glossary, so HINTS quiets the whole dock (CREW too)
 const triggers = read('frontend/index.html').match(/<button class="bb-grp"[^>]*>/g) || [];
-A.ok(triggers.length >= 5, 'the bottom-bar dock triggers are located');
-A.ok(triggers.every(t => /data-hint="[a-z]+"/.test(t)), 'every dock trigger (CREW, WORK, BUILD, APPS, SYSTEM) carries a glossary hint');
-A.ok(/<button class="bb-grp" data-hint="crew"/.test(read('frontend/index.html')), 'CREW uses the core "crew" glossary term');
+A.eq(triggers.length, 6, 'six direct dock buttons');
+const gloss = read('frontend/app/glossary.js');
+const hints = triggers.map(t => (t.match(/data-hint="([a-z]+)"/) || [])[1]);
+A.eq(hints, ['crew', 'work', 'refit', 'connect', 'apps', 'system'], 'each dock button uses its own hint in display order');
+for (const name of hints) A.ok(new RegExp('^\\s+' + name + ':', 'm').test(gloss), 'the glossary defines ' + name);
 
 // on the dock the glossary bubble is the only hover, so it wears the station tip's themed nameplate (not gold)
 const dockHint = (read('frontend/css/interface.css').match(/body > \.hint-bubble\.dock-tip \{([^}]*)\}/g) || []).join(' ');

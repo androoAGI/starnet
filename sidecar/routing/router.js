@@ -265,6 +265,11 @@ function makeRouter(o) {
      not know (a stale id after a floor edit) falls back to the entry dock rather than to nothing. */
   function dockOf(agentId, dockId) {
     const p = capabilityPlan();
+    // A scheduled workflow has no default desk fallback. An earlier version
+    // may have been undone, archived, or reassigned since the schedule was set.
+    if (/^wf_[a-f0-9]{24}_d[0-5]$/.test(dockId) && (!activePlan() ||
+        Pipeline.agentOfDock(p,dockId)!==agentId || Pipeline.lineOfDock(p,dockId)!==dockId.slice(0,27)))
+      throw savedFailure('workflow-changed', true);
     return p ? Pipeline.dockOf(p, agentId, dockId) : null;
   }
   function entryDockOf(agentId) { const p = activePlan(); return p ? Pipeline.entryDockOf(p, agentId) : null; }
@@ -350,6 +355,8 @@ function makeRouter(o) {
     // or not (a broken belt graph must not widen an agent's reach; see the setPlan note).
     const p = capabilityPlan();
     if (!agentId) return null;
+    if (/^wf_[a-f0-9]{24}_d[0-5]$/.test(dockId) && (!p || Pipeline.agentOfDock(p,dockId)!==agentId))
+      return roomStation(agentId, dockId, []);
     if (!savedProjection && savedStation && !stationStore.hasStation()) return savedStationFor(agentId, dockId, p);
     if (!p) return null;
     // a bay isolates its agent whether or not a belt is hooked to it: `bays` = belt-hooked dispatch targets,
@@ -371,7 +378,7 @@ function makeRouter(o) {
     if (!p) return null;
     const want = dockOf(agentId, dockId);
     return (want && ((p.bays || []).find(b => b.propId === want && b.agentId === agentId) || (p.dockBays || []).find(b => b.propId === want && b.agentId === agentId)))
-      || (p.bays || []).find(b => b.agentId === agentId) || (p.dockBays || []).find(b => b.agentId === agentId) || null;
+      || (p.bays || []).find(b => b.agentId === agentId) || (p.dockBays || []).find(b => !b.workflow && b.agentId === agentId) || null;
   }
   /* A PLAN MAY NARROW A GRANT, NEVER WIDEN IT (2026-10-21). The saved floor and the posted plan each bound a bay's room:
      - the saved floor crews the agent: the room of the run's dock when that dock is one of its saved bays (else its first
@@ -461,7 +468,7 @@ function makeRouter(o) {
     // and prompt text may not move the dispatch hash (a brief edit was re-posting the plan and wiping splitter
     // balance — see the pipeline.js note). `bays` stays as a fallback so a plan persisted by an older compile,
     // which carried the brief on both lists, still answers. dockBays ⊇ bays, so nothing is lost.
-    const bay = (p.dockBays || []).find(b => b.agentId === agentId) || (p.bays || []).find(b => b.agentId === agentId);
+    const bay = (p.dockBays || []).find(b => !b.workflow && b.agentId === agentId) || (p.bays || []).find(b => b.agentId === agentId);
     const b = bay && typeof bay.brief === 'string' ? bay.brief.trim() : '';
     return b ? b.slice(0, 2000) : null;
   }

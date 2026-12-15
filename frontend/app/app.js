@@ -76,7 +76,7 @@ const App = (() => {
         bridgeObservedEmpty = null;
         try { if (typeof Topbar !== 'undefined' && Topbar._paintSig) Topbar._paintSig(); } catch (_) {}
         if (typeof Chat !== 'undefined' && Chat.status && !(Chat.isBusy && Chat.isBusy())) Chat.status('online');
-        const pill = el('status-pill'); if (pill) { pill.textContent = 'ONLINE'; pill.className = ''; }
+        const pill = el('status-pill'); if (pill) { const demo = typeof Topbar !== 'undefined' && Topbar.sampleStation?.(); pill.textContent = demo ? 'DEMO' : 'ONLINE'; pill.className = demo ? 'demo' : ''; }
         const empty = document.querySelector('.cmsg-empty-line');
         if (empty && agent) empty.textContent = 'What would you like to work on?';
         return;
@@ -744,12 +744,11 @@ const App = (() => {
      focus follows whichever workstream is active (switchWorkstream calls it with the stream's agentId). */
   function liveAgents() { return [...agents.values()]; }
   function reorderCrew(ids) { if (typeof CrewOrder === 'undefined' || !CrewOrder.reorder(agents, ids)) return false; persist(); pushRoster(); if (typeof StationUI !== 'undefined' && StationUI.setRoster) StationUI.setRoster(liveAgents()); renderRail(); return true; }   // CREW ORDER (crew-order.js): the CREW drag lays the registry out in the Commander's order; save, sidecar roster, COMMS rail follow
-  // Canvas bodies carry stable agent ids, while the dossier owns a roster index. Resolve at click time from
-  // the same live registry StationUI receives so a summoned specialist opens its own record without changing
-  // COMMS focus. Unknown/stale bodies fail closed instead of silently opening the Overseer.
+  // Resolve stable body IDs on click. Keep the dossier fallback outside the crew rail.
   function openWorldAgent(agentId) {
     const i = liveAgents().findIndex(a => a && a.id === agentId);
     if (i < 0 || typeof StationUI === 'undefined' || !StationUI.openAgent) return false;
+    if (typeof CrewRail !== 'undefined' && CrewRail.talk(agentId)) return true;
     StationUI.openAgent(i);
     return true;
   }
@@ -857,7 +856,6 @@ const App = (() => {
     else if (wirePinOwner && Harness.setModel) Harness.setModel('');
     wirePinOwner = (w.model && w.owner && w.owner !== 'agent') ? String(w.owner) : '';
     if (w.provider && Harness.setProv) Harness.setProv(w.provider);
-    // the focused agent's own effort, else NONE (the provider default): the per-provider slot must not keep the effort of
     // the agent focused before (a pinned agent with no effort never borrows another's — the one effort rule, run-wire.js)
     if (w.effort && Harness.setReasoningEffort) Harness.setReasoningEffort(w.effort);
     else if (!w.effort && Harness.clearReasoningEffort) Harness.clearReasoningEffort(w.provider);
@@ -1439,9 +1437,8 @@ const App = (() => {
   // and ALSO carries the deploy context so each class dossier offers the second verb — DEPLOY TO
   // <current agent> (deploySpecialty). The old split (ROSTER=deploy door, SUMMON=new-agent door)
   // was two dock buttons opening the same screen; the verbs now live on the card, not the dock.
-  let concurrentCap = null;   // server MAX_CONCURRENT_AGENTS (how many agents RUN at once) — fetched once, kept honest
-  // the ONE recruit door. Wired directly to a click handler (#bb-recruit), so it takes NO arguments — an
-  // optional first param would receive the DOM event. Deep-links pass through openClassDossier instead.
+  let recruitLimitRequest = null;
+  // Crew’s Recruit tab and class links use the same bay, with the agent and limits supplied here.
   function openSummonBay() { openSummonBayWith(null); }
   // INTENT OFFER deep-link: open the same bay already focused on ONE class's dossier (the class a COMMS offer
   // named). Without this the accept dumps the Commander on the roster's default card and they have to hunt for
@@ -1454,9 +1451,14 @@ const App = (() => {
     if (typeof Marketplace === 'undefined' || !agent) return;
     if (typeof Systems !== 'undefined') Systems.opened('recruit');   // door law: whoever opened the bay, RECRUIT is online
     SFX.click();
-    const go = () => Marketplace.open({
+    // The limit is supplemental. Never leave a Crew tab empty waiting on the server.
+    if (!recruitLimitRequest) recruitLimitRequest = fetch('/api/limits')
+      .then(r => r.ok ? r.json() : null)
+      .then(j => j && Number.isInteger(j.maxConcurrentAgents) ? j.maxConcurrentAgents : null)
+      .catch(() => null).finally(() => { recruitLimitRequest = null; });
+    Marketplace.open({
       intent: 'recruit',   // the door's intent: this bay RECRUITS (RE-SPEC … INSTEAD is its second verb) — gh#117
-      mode: 'pick', summon: true, concurrentCap: concurrentCap,
+      mode: 'pick', summon: true, capReady: recruitLimitRequest,
       classSeed: classSeed || null,   // one-shot: the bay focuses this class's dossier on open (maybeConsumeClassSeed)
       notify: (typeof StationUI !== 'undefined') ? StationUI.notify : null,
       onPick: summonAgent,
@@ -1469,10 +1471,6 @@ const App = (() => {
       nameConflict: name => AgentId.nameConflict(name, liveAgents()),
       displayNameLimit: AgentId.NAME_MAX
     });
-    // surface the REAL concurrency ceiling in the bay so "summon as many as you like" doesn't imply they all
-    // run at once (the gate refuses excess parallel workers). Fetch once; open immediately thereafter.
-    if (concurrentCap != null) return go();
-    fetch('/api/limits').then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }).then(j => { concurrentCap = (j && +j.maxConcurrentAgents) || null; }).catch(() => {}).then(go);
   }
 
   // LAUNCH a recipe (from the Recipe library's RECIPES tab): mint a fresh workstream named after the mission, then
@@ -4181,10 +4179,11 @@ const App = (() => {
       });
       World.setOnDesk(o => DeskScreen.open(o.agentId));
     }
+    if (typeof RoomScope !== 'undefined') RoomScope.init({ station: () => station, agentIds: () => Array.from(agents.keys()), renderRail: () => { renderRail(); renderSessionSearch(); }, getAgentFilter: () => railAgentFilter, clearAgentFilter: () => { railAgentFilter = null; }, world: typeof World !== 'undefined' ? World : null });
     if (typeof FloorGear !== 'undefined') FloorGear.init();   // STATION GEAR: an empty desk, a bay or a machine answers a click with its own window
     if (World.setOnBayAssign) World.setOnBayAssign(pid => { if (typeof FloorGear !== 'undefined') FloorGear.open(pid); else if (typeof Build !== 'undefined' && Build.openAssign) Build.openAssign(pid); });   // belt legibility: click an unbound BAY's "NO AGENT" nag → BUILD MODE opens straight into its agent picker
     if (World.setOnIntakeFeed) World.setOnIntakeFeed(() => { if (typeof StationUI !== 'undefined' && StationUI.openTerm) StationUI.openTerm('messaging'); });   // belt legibility: click a starved INTAKE's "NO FEED" nag → the CHANNELS panel (wire a real feed)
-    if (World.setOnIntakeSample) World.setOnIntakeSample(o => { if (typeof Chat !== 'undefined' && Chat.sampleCard) Chat.sampleCard(o); });   // guided workflow Phase 4: click the INBOX on a COMPLETE line → the RUN-A-SAMPLE-JOB card (POST /api/routing/sample)
+    if (World.setOnIntakeSample) World.setOnIntakeSample(o => { if (typeof WorkflowsWindow !== 'undefined' && WorkflowsWindow.openInbox && WorkflowsWindow.openInbox(o)) return; if (typeof Chat !== 'undefined' && Chat.sampleCard) Chat.sampleCard(o); });
     if (opts.awaitingPurpose) World.beginAwakening();        // wake in darkness — the awakening lifts the room to first light (set BEFORE start so there's no flash of the lit room)
     else if (opts.wake) { World.wakeIn(); SFX.level(); }
     // the canonical station the builder edits — restored from the save, or a fresh starter room. LOAD it
@@ -4239,9 +4238,6 @@ const App = (() => {
     }
     // WORK › AUTOMATE › WORKFLOWS (2026-09-30) is its own docked window (frontend/app/windows/workflows.js, data-term="workflows"): the dock binds it
     // like every other window — it no longer opens Build Mode. The full editor is that window's EDIT WORKFLOW key.
-    const bbRecruit = el('bb-recruit');
-    if (bbRecruit) bbRecruit.onclick = openSummonBay;   // the ONE recruit door — bay carries both verbs (summon new / deploy to current)
-
     const bbMissions = el('bb-missions');
     if (bbMissions) bbMissions.onclick = () => openDeployBay('recipes');   // straight to the RECIPES (mission) library tab
     if (typeof StationUI !== 'undefined') {
@@ -4816,17 +4812,16 @@ const App = (() => {
   let railFocusId = null;         // roving-tabindex cursor: one rail stop regardless of session count
   let railLineObserver = null;    // re-fits each group row's names line when its room changes (fitRailAgentLines)
   let railAttentionKey = '';
-  // PER-AGENT THREADS: a crew-row click narrows the rail to that agent's sessions — the streams bound to it
-  // plus group chats and conversations holding its delegated work. The SESSIONS tab, the chip's ✕,
-  // or the same crew row again clears it. View state only: never persisted, never touches a stream.
+  // View-only filter includes delegated work and shared conversations.
   let railAgentFilter = null;
   function railHasAgent(w, id) {
     return Workstreams.hasAgent(w, id, typeof GroupChat !== 'undefined' ? GroupChat.membersOf : null);
   }
-  function setRailAgentFilter(id) {
+  function setRailAgentFilter(id,keepChat=false) {
     id = id && agents.has(String(id)) ? String(id) : null;
     if (id && id === railAgentFilter) id = null;   // the same crew row again = back to every session
     railAgentFilter = id;
+    if (!keepChat && id === 'agent' && typeof RoomScope !== 'undefined' && RoomScope.activeRoomId()) openWorkstream(Workstreams.generalId());
     if (id && railView !== 'sessions') setRailView('sessions', { keepAgentFilter: true });
     renderSessionSearch();   // a typed search re-scopes to (or back out of) the chosen agent
     renderRail();
@@ -4887,6 +4882,7 @@ const App = (() => {
   function showNeedsYou() {
     if (railView !== 'sessions') setRailView('sessions');
     if (typeof NeedsYou !== 'undefined' && NeedsYou.render) NeedsYou.render();
+    if (typeof CrewRail !== 'undefined') CrewRail.attention();
     const left = el('left'), host = el('ws-needs');
     const railShown = !!(left && left.getClientRects && left.getClientRects().length);
     const waiting = typeof NeedsYou !== 'undefined' && NeedsYou.items ? NeedsYou.items().length : 0;
@@ -5088,7 +5084,7 @@ const App = (() => {
   }
   function railRowTip(w, st, project = false) {
     const full = railModelFull(w);
-    // the latest line rides the hover tip: the row itself is name + agent + time (NO SENTENCES UNDER TILES)
+    if (!project && typeof CrewRail !== 'undefined' && CrewRail.nested()) return Workstreams.titleOf(w);
     const latest = !project && typeof railReceipt === 'function' ? railReceipt(w) : '';
     return Workstreams.titleOf(w) + (latest ? ' — ' + latest : '') + (w.archived ? ' · archived' : '') + (st.status ? ' · ' + st.status : '')
       + (Workstreams.unread(w) && !st.dot.includes('unseen') ? ' · unread activity' : '')
@@ -5108,9 +5104,7 @@ const App = (() => {
       + (w.pinned ? ' pinned' : '') + (w.archived ? ' archived' : '')
       + (Workstreams.unread(w) ? ' unread' : '');   // real unseen activity (lastActiveAt > lastReadAt, never the open stream)
   }
-  /* the name the rail printed for a session on its last pass — the D12 disambiguation ("New session · NOVA", "… 2") included —
-     else Workstreams.titleOf. A printed name is used only while its base still matches titleOf, so a session titled since the
-     last pass never shows the stale one. Chat.sessionTitleText (the COMMS title) and the busy row read this. */
+  // Only use a displayed disambiguation while its base still matches the live title.
   let railShownNames = new Map();
   function sessionDisplayName(w) {
     if (!w || typeof Workstreams === 'undefined') return '';
@@ -5125,10 +5119,10 @@ const App = (() => {
     const restoreFocus = !!(oldFocus && ul.contains(oldFocus));
     if (oldFocus && oldFocus.dataset.id) railFocusId = oldFocus.dataset.id;
     const pending = railPendingIds();
-    syncRailAttention(pending);
+    syncRailAttention(pending); if (typeof RoomScope !== 'undefined' && RoomScope.sync) RoomScope.sync();
     if (railAgentFilter && !agents.has(railAgentFilter)) railAgentFilter = null;   // that agent left the station
     const allRows = Workstreams.list({ includeArchived: true }).filter(w =>
-      (!railAgentFilter || railHasAgent(w, railAgentFilter))
+      (typeof RoomScope === 'undefined' || RoomScope.belongsToRoom(w)) && (!railAgentFilter || railHasAgent(w, railAgentFilter))
       && (!w.archived || railShowArchived || pending.has(w.id)));
     syncRailAgentChip(allRows.length);
     const grouped = Workstreams.railGroups(allRows, { view: railKind, activeId, expanded: [...railExpanded], urgent: allRows.filter(w => railRowState(w).busy || pending.has(w.id)).map(w => w.id) });
@@ -5178,7 +5172,7 @@ const App = (() => {
       const tip = railRowTip(w, st);
       return '<li class="' + rowClass(w, st, activeId) + '" data-id="' + U.esc(w.id) + '"' + runAttr + ' tabindex="' + (w.id === railFocusId ? '0' : '-1') + '" role="option" aria-selected="' + (w.id === activeId ? 'true' : 'false') + '" aria-posinset="' + (i + 1) + '" aria-setsize="' + rows.length + '" aria-label="' + U.esc(railRowLabel(w, st)) + '" aria-keyshortcuts="Shift+F10" title="' + U.esc(tip) + '">' +
         '<span class="' + st.dot + '" aria-hidden="true"></span>' +
-        (w.pinned ? '<span class="ws-pin" aria-hidden="true">★</span>' : '') +
+        (w.pinned ? '<span class="ws-pin" aria-hidden="true">' + rowMenuIcon('pin') + '</span>' : '') +
         '<span class="ws-agent' + (w.conversationMode === 'group' ? ' ws-agent-group' : '') + '" aria-hidden="true"' + railAgentColorAttr(w) + '>' + railAgentFaces(w) + railAgentLine(w) + '</span>' +
         '<span class="ws-title">' + U.esc(title) + '</span>' + runsKey +
         '<span class="ws-meta">' + U.esc(st.meta) + '</span>' +
@@ -5245,6 +5239,7 @@ const App = (() => {
       if (target) target.focus({ preventScroll: true });
     }
     updateArchivedToggle();
+    if (typeof CrewRail !== 'undefined') CrewRail.sync();
     armRailTicker();
     if (typeof StationUI !== 'undefined' && StationUI.refreshBoard) StationUI.refreshBoard();
   }
@@ -5260,6 +5255,7 @@ const App = (() => {
     const pending = railPendingIds();
     if ([...pending].sort().join('\n') !== railAttentionKey) { renderRail(); return; }
     if (railView === 'sessions' && typeof NeedsYou !== 'undefined' && NeedsYou.render) NeedsYou.render();   // ages tick, failures arrive
+    if (typeof CrewRail !== 'undefined') CrewRail.sync();
     if (typeof StationUI !== 'undefined' && StationUI.badges) StationUI.badges();   // org P01: the bell adds the live NEEDS YOU count, in every rail view
     const activeId = Workstreams.activeId();
     document.querySelectorAll('#workstreams .ws-row,#projects .proj-sess-full').forEach(li => {
@@ -5274,8 +5270,8 @@ const App = (() => {
       if (rec) { const next = railReceipt(w); if (rec.textContent !== next) rec.textContent = next; }
       const cls = rowClass(w, st, activeId) + (project ? ' proj-sess-full' : ''); if (li.className !== cls) li.className = cls;
       const label = railRowLabel(w, st, project); if (li.getAttribute('aria-label') !== label) li.setAttribute('aria-label', label);
-      // Tooltip adoption moves title into data-tip. Update whichever owns it so a live
-      // approval/resume/completion cannot leave the previous state on hover or focus.
+      // CrewRail.sync owns the nested preview, including the open tooltip. Keep updating project and browse rows here.
+      if (!project && typeof CrewRail !== 'undefined' && CrewRail.nested()) return;
       const tip = railRowTip(w, st, project), tipAttr = li.hasAttribute('title') ? 'title' : 'data-tip';
       if (li.getAttribute(tipAttr) !== tip) li.setAttribute(tipAttr, tip);
       const card = el('station-tip');
@@ -5318,22 +5314,21 @@ const App = (() => {
     if (railAgentFilter && !railHasAgent(ws, railAgentFilter)) { railAgentFilter = null; if (typeof StationUI !== 'undefined' && StationUI.refreshCrew) StationUI.refreshCrew(); }
     SFX.click();
     focusAgent(ws.agentId || 'agent');   // the focused agent follows the stream's binding (multi-agent COMMS)
-    if (typeof World !== 'undefined' && World.lockBody) World.lockBody(ws.agentId || 'agent');   // Commander PICKED this session → the camera follow-locks its agent (any wheel/drag releases it)
+    if (typeof World !== 'undefined' && World.lockBody && !(typeof RoomScope !== 'undefined' && RoomScope.activeRoomId())) World.lockBody(ws.agentId || 'agent');   // Commander PICKED this session → the camera follow-locks its agent (any wheel/drag releases it)
     Chat.load(ws); refreshUsage(); renderRail(); persist();
     if (typeof StationCommands !== 'undefined' && StationCommands.reconcile) StationCommands.reconcile(id);
     if (railView === 'projects') renderProjects();   // keep the entered-project selection truthful
   }
   function openWorkstream(id) { switchWorkstream(id); }
   function newWorkstream() {
-    yieldCommsToPick();   // + NEW over an untouched blank reuses the session on screen (startSession): still the Commander's pick
-    let ws = Workstreams.startSession();
-    // + NEW while the rail shows one agent's sessions starts a session WITH that agent: a blank line is
-    // rebound (no transcript to corrupt); the General home stream never is, so that case mints a fresh one.
-    const f = railAgentFilter && agents.has(railAgentFilter) ? railAgentFilter : null;
+    yieldCommsToPick();
+    const opts = typeof RoomScope !== 'undefined' ? RoomScope.sessionOptions(railAgentFilter) : {};
+    let ws = Workstreams.startSession(opts);
+    const f = opts.agentId || (railAgentFilter && agents.has(railAgentFilter) ? railAgentFilter : null);
     if (f && ws && (ws.agentId || 'agent') !== f && (ws.id === Workstreams.generalId() || !Workstreams.setAgent(ws.id, f))) {
       ws = Workstreams.create(null, { agentId: f });
     }
-    if (f && ws) { focusAgent(f); if (typeof World !== 'undefined' && World.lockBody) World.lockBody(f); }
+    if (f && ws) { focusAgent(f); if (!opts.roomId && typeof World !== 'undefined' && World.lockBody) World.lockBody(f); }
     SFX.open(); Chat.load(ws); refreshUsage(); renderRail(); persist();
   }
   /* Rail search + per-session export — what survived the SESSION TOOLS window (retired 2026-07-17).
@@ -5368,7 +5363,7 @@ const App = (() => {
     if (sessions) sessions.hidden = railView !== 'sessions' || !!q;
     if (!q) return;
     // narrowed to one agent, search stays inside that agent's sessions (the chip above still names it)
-    const hits = Workstreams.search(q).filter(hit => { if (!railAgentFilter) return true; const w = Workstreams.get(hit.id); return !!(w && railHasAgent(w, railAgentFilter)); });
+    const hits = Workstreams.search(q).filter(hit => { if (!railAgentFilter) return true; const w = Workstreams.get(hit.id); return !!(w && railHasAgent(w, railAgentFilter)); }).filter(hit => typeof RoomScope === 'undefined' || RoomScope.belongsToRoom(Workstreams.get(hit.id)));
     for (const hit of hits) {
       const li = document.createElement('li'); li.className = 'ws-search-hit'; li.tabIndex = 0; li.dataset.id = hit.id;
       // a delegated worker's words are found in its CONVERSATION: say whose work it was, and open it unfolded there
@@ -5376,7 +5371,7 @@ const App = (() => {
       const title = document.createElement('b'); title.textContent = (hit.title || Workstreams.titleOf(hit.id)) + (worker ? ' · ' + (((agents.get(worker.agentId) || {}).name) || worker.agentId) + '\'s work' : '');
       const snippet = document.createElement('small'); snippet.textContent = hit.snippet;
       li.append(title, snippet);
-      const open = () => { switchWorkstream(hit.id); if (worker && typeof Delegated !== 'undefined' && Delegated.reveal) Delegated.reveal(worker.id); input.value = ''; renderSessionSearch(); };
+      const open = () => { switchWorkstream(hit.id); if (worker && typeof Delegated !== 'undefined' && Delegated.reveal) Delegated.reveal(worker.id); input.value = ''; renderSessionSearch(); if (typeof CrewRail !== 'undefined') CrewRail.found(hit.id); };
       li.onclick = open; li.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
       out.appendChild(li);
     }
@@ -5454,15 +5449,15 @@ const App = (() => {
      its label's line. The ✎ ★ ⤓ ⇲ ✕ they replace were fallback-font symbols on another baseline, and both exports shared one. */
   const ROW_MENU_PATHS = {
     rename: 'M3 13l1-3 7-7 2 2-7 7zM9.5 4.5l2 2',
-    pin: 'M4 2h8v12l-4-3-4 3z',
-    unpin: 'M4 2h8v12l-4-3-4 3zM2 2l12 12',
+    pin: 'M9.5 1.8l4.7 4.7-1.9.4-3.2 3.2-.3 2.8-5.7-5.7 2.8-.3 3.2-3.2zM6 10l-4.2 4.2',
+    unpin: 'M9.5 1.8l4.7 4.7-1.9.4-3.2 3.2-.3 2.8-5.7-5.7 2.8-.3 3.2-3.2zM6 10l-4.2 4.2M2 2l12 12',
     markdown: 'M3 2h7l3 3v9H3zM10 2v3h3M5 8h6M5 11h4',
     json: 'M6 2H5L4 3v3.5L3 8l1 1.5V13l1 1h1M10 2h1l1 1v3.5L13 8l-1 1.5V13l-1 1h-1',
     archive: 'M2 3h12v3H2zM3 6v8h10V6M6 9h4',
     unarchive: 'M2 3h12v3H2zM3 6v8h10V6M8 13V8.5M6 10.5l2-2 2 2',
     open: 'M2 8h8M7 5l3 3-3 3M11 2h3v12h-3',
     comms: 'M2 3h12v9H7l-3 2v-2H2zM5 6h6M5 9h4',
-    delete: 'M4 4l8 8M12 4l-8 8'
+    delete: 'M2 4h12M6 4V2h4v2M4 4l.6 10h6.8l.6-10M6.6 7v4M9.4 7v4'
   };
   const rowMenuIcon = name => '<span class="ws-menu-glyph" aria-hidden="true"><svg viewBox="0 0 16 16" focusable="false"><path d="' + (ROW_MENU_PATHS[name] || '') + '"/></svg></span>';
   function openWsMenu(id, x, y, returnEl) {
@@ -5719,6 +5714,7 @@ const App = (() => {
     }
     if (view === railView) return;
     railView = view;
+    if (typeof CrewRail !== 'undefined') CrewRail.sync();
     syncRailAttention(railPendingIds());
     SFX.click();
     const pan = (typeof Projects !== 'undefined') ? Projects.panels(view) : { sessionsList: view === 'sessions', projectsList: view === 'projects', newBtn: view === 'sessions', addBtn: view === 'projects' };
@@ -6962,7 +6958,7 @@ const App = (() => {
     agents: () => liveAgents().map(serializeAgentLite),
     selectAgent: selectAgent,   // COMMS top-bar agent selector: switch to (or mint) a workstream bound to agentId
     // PER-AGENT THREADS: the CREW roster narrows the SESSIONS rail to one agent (same id again / null = all); CREW ORDER: the rows' drag reorders it
-    filterRailByAgent: setRailAgentFilter, reorderCrew,
+    filterRailByAgent: setRailAgentFilter, reorderCrew, railRowState, railHasAgent, railReceipt, railRelTime, setRailView,
     showNeedsYou: showNeedsYou,   // station.show 'needs-you' (app/places.js)
     // NEEDS YOU lives in the SESSIONS view only: needsyou.js reads this before it shows its block (a build landing, a STEP-IN,
     // a dismiss from NOTIFICATIONS re-render it from any view, and must never un-hide it above PROJECTS)

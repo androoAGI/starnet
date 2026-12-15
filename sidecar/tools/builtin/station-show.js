@@ -29,7 +29,12 @@ function makeStationShowTool(deps) {
       + 'Only works while the Commander is watching this conversation; if refused, tell them where it is.',
     // no `required`: a real model (Claude Haiku 4.5, 2026-10-08) sent {target | window | page | section: "settings-…"} and was turned away as
     // invalid arguments — the place is read from place | target | id | window here, and only a catalog id ever opens
-    schema: { type: 'object', properties: { place: { type: 'string', enum: Places.ids() }, agent: { type: 'string' } } },
+    schema: { type: 'object', properties: {
+      place: { type: 'string', enum: Places.ids() }, agent: { type: 'string' },
+      preview: { type: 'object', description: 'With place "apps" only, preview a room display when requested. Use exact names or IDs. Only the Commander can confirm placement.',
+        required: ['app'], additionalProperties: false,
+        properties: { app: { type: 'string' }, room: { type: 'string' }, size: { type: 'string', enum: Places.displaySizes } } }
+    } },
     run: async (args, ctx) => {
       const asked = ['place', 'target', 'id', 'window', 'page', 'section'].map(k => args && args[k]).find(v => typeof v === 'string' && v.trim()) || '';
       const place = Places.get(asked);
@@ -39,10 +44,19 @@ function makeStationShowTool(deps) {
       if (!station) return refuse('this run has no StarNet page attached (nobody has the station open)');
       const origin = ctx && ctx.streamId && ctx.runId ? { streamId: String(ctx.streamId), runId: String(ctx.runId) } : null;
       let out;
-      try { out = await station.request('station.show', { place: place.id, agent: agent || undefined, origin }); }
+      const request = { place: place.id, agent: agent || undefined, origin };
+      try {
+        if (args.preview !== undefined) request.preview = Places.appPreview(place, args.preview);
+        out = await station.request('station.show', request);
+      }
       catch (e) { out = { ok: false, error: String((e && e.message) || e) }; }
       if (!out || !out.ok) return refuse(String((out && out.error) || 'the station did not answer'));
       const r = out.result || {};
+      if (request.preview) {
+        if (r.preview !== true || r.place !== 'apps') return refuse('the station did not confirm the room display preview');
+        return { content: 'PREVIEW ONLY. A display preview is on screen. Nothing has been placed. Ask the Commander to review and confirm or cancel it.',
+          summary: 'display preview shown' };
+      }
       const where = place.words + (r.agentName ? ' for ' + r.agentName : '');
       // real-model run 2026-10-08: "clear my notifications" opened NOTIFICATIONS and told the Commander to clear them by hand
       return { content: 'OPEN on the Commander\'s screen: ' + where + ' — ' + place.about + '. If they asked you to CHANGE something '

@@ -12,7 +12,7 @@
                          inside another fold into a plain headed block, so nothing in the log is two clicks deep.
      manualHome(tabs)    the FIELD MANUAL's front page: the questions a beginner asks, in seven cards. An answer is one to
      wireManual(body)    three short lines and one door to the real place. The eight full chapters stay one click away.
-     notifEmpty(view)    NOTIFICATIONS with nothing in it says what lands here, in three rows.
+     notifInbox / notifRow    NOTIFICATIONS view, shared by the bell and station shortcuts.
      notifDoors()        the two places NOTIFICATIONS connects to: what pings you, and finished work.
 
    Doors open through places.js (the station's one list of where things are): data-ez-go="<place id>".
@@ -65,6 +65,7 @@ const EasyPlay = (() => {
     if (door) {
       // a door out of the FIELD MANUAL closes the manual first, as its own doors do: it never covers the place it opened
       if (door.closest('.fm-body') && typeof StationUI !== 'undefined' && StationUI.closeTerm) { try { StationUI.closeTerm('manual'); } catch (_) { /* not open */ } }
+      if (door.dataset.ezGo !== 'settings-alerts' && door.closest('.notifs-win') && typeof StationUI !== 'undefined') StationUI.closeTerm('notifs');
       go(door.dataset.ezGo);
       // a door that names a card inside the place (SPENDING LIMITS inside USAGE) lands with that card open, as the chat's own door does
       const rv = door.dataset.ezReveal;
@@ -95,14 +96,15 @@ const EasyPlay = (() => {
       ['Can I talk instead of type?', 'Yes. Use the microphone in COMMS. Voices are chosen in SYSTEM › SETTINGS › LOOK & SOUND.', { go: 'settings-look', label: 'OPEN LOOK & SOUND' }],
       ['How much can an agent do without asking me?', 'SYSTEM › SETTINGS › PERMISSIONS decides what runs without asking. FULL POWER covers the whole computer.', { go: 'settings-permissions', label: 'OPEN PERMISSIONS' }]
     ] },
-    { id: 'work', icon: 'doc', name: 'YOUR WORK', line: 'Find results, repeat jobs, connect apps', qa: [
-      ['Where does finished work go?', 'WORK › MY WORK › DELIVERABLES keeps every file and app your agents made. Press OPEN on one.', { go: 'deliverables', label: 'OPEN DELIVERABLES' }],
+    { id: 'work', icon: 'doc', name: 'YOUR WORK', line: 'Find results, repeat jobs and create apps', qa: [
+      ['Where does finished work go?', 'Open WORK › RESULTS › FILES & REVIEWS to check finished work. Choose OPEN to see a file.', { go: 'deliverables', label: 'OPEN FILES & REVIEWS' }],
       ['An agent is waiting on me. Where?', 'NEEDS YOU at the top of SESSIONS lists every job waiting on you. NOTIFICATIONS shows the same list.', { go: 'notifications', label: 'OPEN NOTIFICATIONS' }],
-      ['How do I make a job repeat by itself?', 'Open WORK › AUTOMATE. A routine runs on a schedule. A loop repeats until the job is done.', { go: 'schedules', label: 'OPEN AUTOMATE' }],
-      ['How do I connect my mail, calendar or chat apps?', 'Apps let an agent work with your services. Channels let you message it from another platform. The guide walks you through both.', { chapter: 'CONNECT PLATFORMS', label: 'OPEN THE CONNECTION GUIDE' }]
+      ['How do I make a job repeat by itself?', 'Open a workflow in WORK. Choose REPEAT to set a schedule or give one agent a goal. Check or pause it in WORK › AUTOMATIONS.', { go: 'workflows', label: 'OPEN WORK' }],
+      ['How do I make an app?', 'Open APPS and describe what you want. If you already have an app, choose + New app first.', { go: 'apps', label: 'OPEN APPS' }],
+      ['How do I connect my mail, calendar or chat apps?', 'Use CONNECT › ABILITIES › SERVICES for mail and calendars. Use CONNECT › CHANNELS to chat from another platform.', { chapter: 'CONNECT PLATFORMS', label: 'OPEN THE CONNECTION GUIDE' }]
     ] },
     { id: 'build', icon: 'cube', name: 'BUILD MODE', line: 'Rooms, equipment and conveyor lines', qa: [
-      ['What is BUILD MODE for?', 'It is where you shape the station: add rooms, place equipment, and lay conveyor lines that pass work from agent to agent.', { open: 'refit', label: 'ENTER BUILD MODE' }],
+      ['What is BUILD MODE for?', 'Choose BUILD to add rooms, place equipment and lay conveyor lines that pass work between agents.', { open: 'refit', label: 'ENTER BUILD MODE' }],
       ['What does equipment do?', 'A prop gives the station an ability: a dish searches the web, a cabinet reads and writes files, a workbench runs commands. Decoration grants nothing.', { chapter: 'GEAR', label: 'READ: GEAR' }],
       ['What is a conveyor line?', 'A repeatable job. Work arrives at an INBOX, an agent does one step at each BAY, and the result leaves at the OUTBOX.', { chapter: 'LINES', label: 'READ: LINES' }],
       ['Which keys does it use?', 'Every key is listed in one chapter, with the ones that work on any screen.', { chapter: 'CONTROLS', label: 'READ: CONTROLS' }]
@@ -112,9 +114,9 @@ const EasyPlay = (() => {
       ['Do levels unlock anything?', 'No. Tiers give titles and frames only. Every tool works from the first minute.', { chapter: 'PROGRESS', label: 'READ: PROGRESS' }]
     ] },
     { id: 'fix', icon: 'search', name: 'SOMETHING IS WRONG', line: 'Quick checks when the station stalls', qa: [
-      ['An agent says a tool is missing.', 'Check the agent in CREW › AGENTS, then its abilities in BUILD › CONNECT › ABILITIES.', { go: 'abilities', label: 'OPEN ABILITIES' }],
+      ['An agent says a tool is missing.', 'Check the agent in CREW › AGENTS, then its abilities in CONNECT › ABILITIES.', { go: 'abilities', label: 'OPEN ABILITIES' }],
       ['My conveyor line does nothing.', 'In BUILD MODE check four things: the INBOX has a source, each BAY has an agent, that agent has a workstation, and the belts connect.', { chapter: 'HELP', label: 'READ: HELP' }],
-      ['I cannot find a result.', 'Look in COMMS › Sessions for the conversation, and in DELIVERABLES for files and apps.', { go: 'deliverables', label: 'OPEN DELIVERABLES' }]
+      ['I cannot find a result.', 'Find the chat in COMMS › Sessions and the files in WORK › RESULTS › FILES & REVIEWS. Open APPS for apps your crew built.', { go: 'deliverables', label: 'OPEN FILES & REVIEWS' }]
     ] }
   ];
   function doorHtml(d) {
@@ -146,20 +148,53 @@ const EasyPlay = (() => {
   }
 
   /* ================= NOTIFICATIONS ================= */
-  const NOTIF_KINDS = [
-    ['shield', 'NEEDS YOU', 'An agent is waiting for your OK or your answer'],
-    ['flag', 'FINISHED', 'Work that ended while you were somewhere else'],
-    ['bell', 'STOPPED', 'A job that broke, ran out, or was held back']
-  ];
+  // Prefix older entries with their local date. Keep the station's 12-hour clock.
+  const shortDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
+  function notifStamp(t, clock) {
+    if (!t) return '';
+    const date = new Date(t);
+    if (!Number.isFinite(date.getTime())) return '';
+    return (date.toDateString() === new Date().toDateString() ? '' : shortDate.format(date) + ' ') + clock(t);
+  }
+  // Both sources use the same row. The live list decides where an item goes
+  // and whether it can be dismissed. Only history carries an unread flag.
+  function notifRow({ key, id, kind, tag, text, stamp, sev, cls, read, door, dismiss }, i) {
+    const live = key != null;
+    const mark = sev === 'gold' ? 'star' : sev === 'bad' ? 'bell' : ({ needs: 'shield', result: 'flag' }[kind] || 'bell');
+    const target = live ? 'data-ny-key="' + esc(key) + '"' : 'data-nid="' + esc(id) + '"';
+    const remove = live ? 'data-ny-dismiss="' + esc(key) + '"' : target;
+    const tip = live ? 'Dismiss from Notifications and Needs You' : 'Dismiss notification';
+    return '<div class="nf ' + esc(cls) + ' sev-' + sev + ' nf-k-' + esc(kind) + (read ? ' read' : '') + (door ? ' nf-door' : '') +
+      (live ? ' nf-live' : '') + '" style="--ci:' + i + '" ' + target + (door ? ' role="button" tabindex="0" data-tip="Open where this happened"' : '') + '>' +
+      '<div class="nf-copy"><div class="nf-meta"><span class="nf-kind">' + esc(tag) + '</span>' +
+      (!read && !live ? '<span class="nf-unread">New</span>' : '') + (stamp ? '<span class="nf-ts">' + stamp + '</span>' : '') +
+      '</div><span class="nf-txt">' + esc(text) + '</span>' + (door ? '<span class="nf-go">OPEN ▸</span>' : '') + '</div>' +
+      '<span class="nf-sev" aria-hidden="true">' + icon(mark) + '</span>' +
+      (dismiss ? '<button type="button" class="nf-x" ' + remove + ' data-tip="' + tip + '" aria-label="Dismiss ' + esc(text) + '">✕</button>' : '') + '</div>';
+  }
   function notifEmpty(view) {
-    if (view === 'unread') return '<div class="ezp-nf-empty"><b>You’re all caught up</b><span>Switch to All to see earlier ones.</span></div>';
-    return '<div class="ezp-nf-empty"><b>Nothing yet. Three things land here:</b>'
-      + NOTIF_KINDS.map(([ico, name, line]) => '<div class="ezp-nf-kind"><span class="ez-ico" aria-hidden="true">' + icon(ico) + '</span><span class="ez-txt"><span class="ez-name">' + name + '</span><span class="ez-line">' + line + '</span></span></div>').join('')
-      + '</div>';
+    const fresh = view === 'unread';
+    return '<div class="nf-empty"><span class="nf-emblem" aria-hidden="true">' + icon('bell') + '</span>' +
+      '<b>' + (fresh ? 'You’re all caught up' : 'No notifications yet') + '</b>' +
+      '<span>' + (fresh ? 'Select All to see earlier notifications.' : 'Requests, finished work and alerts will appear here.') + '</span></div>';
   }
   function notifDoors() {
-    return '<nav class="ezp-doors" aria-label="Related places"><button type="button" class="bb sm" data-ez-go="settings-alerts">CHOOSE WHAT PINGS YOU</button>'
-      + '<button type="button" class="bb sm" data-ez-go="deliverables">SEE FINISHED WORK</button></nav>';
+    return '<nav class="nf-actions" aria-label="Notification shortcuts">' +
+      '<button type="button" class="bb sm" data-ez-go="settings-alerts">' + icon('gear') + 'Alert settings</button>' +
+      '<button type="button" class="bb sm" data-ez-go="deliverables">' + icon('folder') + 'Finished work</button></nav>';
+  }
+  function notifInbox({ view, live, rest, unread, history }) {
+    // Both views include pending requests, so New always matches the bell.
+    const n = live.length, total = rest + n;
+    const filters = '<div class="nf-toolbar"><div class="nf-filters" role="group" aria-label="Show notifications">' +
+      '<button type="button" data-nf-view="all" aria-pressed="' + (view === 'all') + '">All · ' + total + '</button>' +
+      '<button type="button" data-nf-view="unread" aria-pressed="' + (view === 'unread') + '">New · ' + (unread + n) + '</button></div>' +
+      '<button type="button" class="bb sm" id="nf-clear"' + (!unread ? ' disabled' : '') + '>Mark all read</button></div>';
+    const needs = n ? '<section class="nf-needs"><h4 class="ms-h">NEEDS YOU <span class="dim">— ' + n +
+      ' waiting</span></h4><div class="nf-list nf-list-needs">' + live.join('') + '</div></section>' : '';
+    const recent = history.length ? (n ? '<h4 class="ms-h">ACTIVITY</h4>' : '') + '<div class="nf-list">' + history.join('') + '</div>' : '';
+    return '<div class="nf-inbox">' + (total ? filters : '') + '<div class="nf-feed" data-view="' + view + '">' +
+      (needs || recent ? needs + recent : notifEmpty(total ? view : 'all')) + '</div>' + notifDoors() + '</div>';
   }
 
   /* ================= QUESTS ================= */
@@ -201,7 +236,7 @@ const EasyPlay = (() => {
     try { step = hasBar && Goals.nextMilestone ? Goals.nextMilestone(goal) : null; } catch (_) { step = null; }
     const title = hasBar ? (step ? step.text : goal.text) : quest ? quest.title : goal ? goal.text : 'No quest yet';
     const up = s => { s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); };
-    const line = hasBar ? (step ? 'Goal: ' + goal.text : 'Every planned step is done. Say how it turned out.') : quest ? up(quest.whyNow || quest.desc) : goal ? 'Plan it in steps and your first quest lands here.' : 'Set a goal and your first quest lands here.';
+    const line = hasBar ? (step ? 'Goal: ' + goal.text : 'Every planned step is done. Say how it turned out.') : quest ? up(quest.whyNow || (quest.desc || '').split('\n')[0]) : goal ? 'Plan it in steps and your first quest lands here.' : 'Set a goal and your first quest lands here.';
     const act = hasBar ? (step ? ['step', 'OPEN QUEST'] : ['plan', 'REVIEW MY OUTCOME']) : quest ? ['quest', 'OPEN QUEST'] : goal ? ['plan', 'PLAN IT IN STEPS'] : ['goal', 'SET A GOAL'];
     const hero = document.createElement('div');
     hero.className = 'ezq-hero';
@@ -231,6 +266,6 @@ const EasyPlay = (() => {
     });
   }
 
-  return { manualHome, wireManual, notifEmpty, notifDoors, quests, go, MANUAL, _flatten: flatten, _card: card };
+  return { manualHome, wireManual, notifInbox, notifRow, notifStamp, quests, go, MANUAL, _flatten: flatten, _card: card };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = EasyPlay;

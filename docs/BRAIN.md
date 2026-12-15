@@ -22,6 +22,45 @@ telemetry**: the UI never asserts anything the harness can't prove.
   `src-tauri/Cargo.lock`. `release:bump` moves all five together; release preflight and CI must prove
   their agreement before an artifact is named or tagged.
 
+## Living station direction · from a result to a workflow
+
+Keep CREW and COMMS in reach. A room narrows the view. Each specialist has one personal workstation.
+Ask LUNA a question and she walks to that desk. Her answer stays in COMMS, even while a conveyor is
+connected. A job from an inbox uses the same seat and sends its result to the outbox. A personal
+conversation must never take a queued job, light a production lamp or put a crate on a belt.
+
+For example, after LUNA designs a waitlist page, the Commander can turn that result into a workflow.
+Preview highlights her desk, the proposed inbox, both belts and the outbox. Review the instructions
+and example before placement. Keep the original conversation intact. Placing a line, sending its first
+job and enabling a schedule are separate choices.
+
+The first version connects an unlinked, forward-facing desk or desk2 in its own room. The saved
+computer still owns the chair and tools. A half-depth port behind it owns the route and instructions.
+Move them together and reconnect both belts. Removing the line leaves the desk. Existing independent
+bays keep their jobs. A delivered text packet needs an exact terminal receipt. File and tool shipments
+retain their own counting rules. Only observed pending jobs count toward the queue.
+
+Keep the room easy to read as it grows. Prefer a clear row through the existing desk. If it has to
+move, preview the original and proposed positions. Protect walkways and doors. If more floor is
+needed, show the exact extension or a separate room in Preview. Only Place changes the station. One Undo restores the previous floor. In room view, label each named
+workflow at its inbox. Click the inbox to send a new brief and the outbox to read the result.
+
+Next, let several named tasks share one set of ports. A job should keep its chosen instructions,
+destination and project through retries. Preserve the default for automated work. Shared room dispatch
+comes after named workstations and must show the actual specialist who accepted each job.
+
+Start with a named specialist. Typing “do this for every new client” in COMMS offers a review of the last
+finished reply in that chat. Enter still sends a normal message. Review leaves the message in place and
+checks the source run before opening the preview. A new client is a brief you send to the inbox.
+The station can only start automatically when a real trigger has been configured.
+
+Use the original task and its output to suggest editable defaults. A renamed chat must not change the task.
+If exactly one ready line in the room already uses the same specialist, instructions and example, offer to
+open it or make a copy. Recheck the floor on click. After a successful delivery, New Job starts with an
+empty brief unless the Commander has written a new draft. Send It Again uses the recorded job.
+Only offer room-wide assignment when dispatch, motion, cost and the delivered result agree on the worker.
+A completed job must reopen by its own identity, even when two jobs share a channel.
+
 ## Customer and owner bug fixes
 
 Check [qa/BUGS.md](../qa/BUGS.md) before fixing a reported bug. Create or update its durable

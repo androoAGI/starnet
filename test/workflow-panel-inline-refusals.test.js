@@ -22,7 +22,7 @@ const placeNote = fn('placeNote', '  function note(');
 const note = fn('note', '\n  }\n');
 A.ok(/S\.note = \{ t: String\(t \|\| ''\), bad: !!bad, at: anchorKey\(anchor\), ts: Date\.now\(\) \};/.test(note) && /placeNote\(\);/.test(note), 'note() remembers the answer and the control it answers');
 A.ok(/const a = findAnchor\(n\.at\)/.test(placeNote) && /a\.closest\('\.wf-chips, \.wf-row, \.wf-toolong, \.wf-inserter \.h'\)/.test(placeNote), 'placeNote() puts it under the clicked control\'s own row');
-A.ok(/if \(a && map && map\.contains\(a\)\) \{ after\(map, 'top'\); return; \}/.test(placeNote) && /if \(a && foot && foot\.contains\(a\)\) \{ p\.classList\.add\('top'\); el\.insertBefore\(p, foot\); return; \}/.test(placeNote), '…under the line diagram for a +, just above the footer for a footer key');
+A.ok(/if \(a && map && map\.contains\(a\)\) \{ p\.classList\.add\('top'\); el\.insertBefore\(p, foot\); return; \}/.test(placeNote) && /if \(a && foot && foot\.contains\(a\)\) \{ p\.classList\.add\('top'\); el\.insertBefore\(p, foot\); return; \}/.test(placeNote), '…visible above the footer for actions from the route and footer');
 A.ok(/p\.setAttribute\('role', n\.bad \? 'alert' : 'status'\);/.test(placeNote), '…announced (a refusal is an alert)');
 const paintAll = fn('paintAll', '\n  }\n'), paintStrip = fn('paintStrip', '\n  /* THE LINE');
 A.ok(/placeNote\(\);/.test(paintAll) && /placeNote\(\);/.test(paintStrip), 'it survives the repaint an edit causes (re-placed after every paint)');

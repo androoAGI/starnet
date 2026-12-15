@@ -12,28 +12,12 @@
 
 const Build = (() => {
   const TOOLS = [
-    // SELECT is the DEFAULT mode (2026-08-05 interaction reshape): entering BUILD MODE arms NO placement
-    // tool — a click INSPECTS the machine under it (its picker/editor/flow card) instead of trying to
-    // place something. Key 0, ESC and right-click all return here from any armed tool.
-    // labels are WORDS ONLY — the leading symbol each one used to carry (◎ ▦ ═ …) is now a pixel
-    // icon painted on the button's canvas, because those glyphs fall back to a system font
-    /* SELECT MOVES (Andrew 10-11: "rather than a move button, which is annoying can we just make the select button allow the
-       user to move"). The MOVE tool (it was key 4) is retired: click a piece to select it, then drag it to move it (a selection
-       moves together, its belts re-laid); a machine dragged ONTO another machine lays a belt (THE HAND) — selected or not, the target
-       decides (refine 10-11); Shift+drag moves anything; a selected ROOM moves by a drag inside it. Key 4 stays free — no other
-       tool's number changed. */
+    // SELECT is the default. Drag a selection to move it. Key 4 remains reserved.
     { id: 'select', key: '0', label: 'SELECT', verb: 'click to select · drag a machine onto another to belt them · drag a selected piece onto open floor to move it', hint: 'click to select · drag a selected piece to move it · drag a box to select several', cursor: 'default' },
-    { id: 'room', key: '1', label: 'ROOM', verb: 'click to place · drag to size', hint: 'click the deck to place a room at the last size you drew, or drag out any size', cursor: 'crosshair' },
+    { id: 'room', key: '1', label: 'DRAW ROOM', verb: 'Drag on the empty grid to draw a room', hint: 'Drag from one corner to the opposite corner, then release', cursor: 'crosshair' },
     { id: 'hall', key: '2', label: 'HALLWAY', verb: 'click to run · drag to size', hint: 'click to run a corridor at the last length you drew, or drag along an axis for any length', cursor: 'crosshair' },
-    // 'paint' stays the INTERNAL id (the drag mode, the model's paintTiles verb, the key map and every
-    // saved reference key off it) — only the display name changed. The tool stopped being "paint" the
-    // day it grew wall cladding and a material axis: it now sets what a room's surfaces are MADE OF,
-    // deck and walls, so it's SURFACE. Same law as the skynet.* keys: rename the label, never the key.
+    // Preserve the saved tool IDs and shortcut map.
     { id: 'paint', key: '3', label: 'SURFACE', verb: 'click a room to lay this deck', hint: 'click a room to lay the selected deck · drag to paint single tiles in the colour', cursor: 'cell' },
-    /* DELETE, not RECLAIM (2026-08-07). "Reclaim" is salvage-economy fiction from a tier system
-       that was never built — the button's whole job is to remove a thing, and every player already
-       knows the word for that. Same law as SURFACE above: the LABEL changed, the tool id `reclaim`
-       did not (the key map, the drag mode, the model verb and every saved reference key ride it). */
     { id: 'reclaim', key: '5', label: 'DELETE', verb: 'click anything to delete it', hint: 'click a room, prop, or belt to delete it · drag across a belt to clear the whole run (UNDO restores it)', cursor: 'not-allowed' },
     { id: 'prop', key: '6', label: 'PROPS', verb: 'click the deck to place it', hint: 'browse equipment and decoration, then click the deck to place your selection', cursor: 'crosshair' },
     { id: 'belt', key: '7', label: 'BELT', verb: 'click one machine, then another · or drag across the floor to lay belt by hand', hint: 'CLICK one machine, then another — the belt lays itself · (or drag to lay tiles by hand)', cursor: 'crosshair' },
@@ -51,8 +35,6 @@ const Build = (() => {
      phosphor colour: one typeface, in the station's own art language, crisp at any DPR. */
   const ICON_PX = [
     ['select', '#...........,##..........,###.........,####........,#####.......,######......,#######.....,########....,#####.......,##.###......,#...###.....,.....###....'],
-    ['room',   '############,#..........#,#..........#,#..........#,#..........#,#..........#,#..........#,#..........#,#..........#,#..........#,#..........#,#####..#####'],
-    ['hall',   '............,............,............,############,............,..##..##..##,............,............,############,............,............,............'],
     ['paint',  '############,#.#..#..#..#,#..#..#..#.#,#.#..#..#..#,#..#..#..#.#,#.#..#..#..#,#..#..#..#.#,#.#..#..#..#,#..#..#..#.#,#.#..#..#..#,#..#..#..#.#,############'],
     // a BIN, not an X — an X reads "cancel/close"; a bin reads "delete", in every UI there is
     ['reclaim','....####....,############,............,.##########.,.#.##..##.#.,.#.##..##.#.,.#.##..##.#.,.#.##..##.#.,.#.##..##.#.,.#........#.,..########..,............'],
@@ -177,6 +159,7 @@ const Build = (() => {
   const MINZ = 0.4, MAXZ = 6;
 
   // interaction state
+  let stampRoom = false;   // fixed-size placement is opt-in, never the default Rooms gesture
   let tool = 'select', kind = 'hab', style = 'cobalt', mat = 'plate', hallWidth = 2, propType = 'war_intelcab', propCat = 'all', propTier = 'functional';
   let selectedPropId=null, positionOpen=false, groupIds=[];   // groupIds: a selection of two or more (MANY AT ONCE)
   let selBelts=null;   // THE HAND part 2: the belts a box (or a whole line) took with the selection — { key, links:[id], tiles:[{x,y}] } (see beltSel)
@@ -283,6 +266,7 @@ const Build = (() => {
   }
   let convey = null, lastFrameTs = 0;   // editor conveyor sim (boxes flow live as you build)
   let ghost = null;                     // GHOST PROJECTION (Phase 3): dedicated engine — never mixes with convey
+  let shelfObserver, cancelShelfDrag;
   let propThumbs = [], lastThumbTs = 0; // visual prop palette: live animated preview tiles + redraw throttle
   let propQuery = '';                   // palette SEARCH text: non-empty = browse the whole catalog flat, ignoring tier/cat
 
@@ -318,6 +302,7 @@ const Build = (() => {
     propShelfScroll.clear();
     buildGroup = pendingGroup || readLastGroup() || 'props'; pendingGroup = null; propSection = 'decoration'; propAbility = ''; propCat = 'all'; propType = PropSprites.STARTER[0];
     equipmentAgentId = ''; equipmentAccessKey = ''; equipmentAccessView = null; equipmentAccessTicket++;
+    stampRoom = false;
     tool = 'select';   // SELECT is the default mode — a fresh BUILD MODE session never opens with a placement tool armed
     escExitArmedAt = 0;   // a fresh session never inherits a half-pressed exit
     ridePending = false; rideAgentId = null; ridePrevReach = null;   // the auto first-ride re-arms (and re-baselines its reach snapshot) from THIS session's compile, never a stale one
@@ -331,6 +316,7 @@ const Build = (() => {
     buildDOM();
     if (opts.world && opts.world.stop) opts.world.stop();       // freeze the live sim
     document.body.classList.add('refit-on');
+    document.getElementById('bb-build')?.classList.add('active');
     updateSafetyClearance();
     unsub = station.onChange(p => {
       projectionDirty = true;
@@ -354,6 +340,7 @@ const Build = (() => {
       }
       updateUndoRedo();
       renderSelection();
+      if (buildGroup === 'edit') root.querySelector('.refit-floor-finder')?.refresh();
       if (tool === 'prop') renderEquipmentInfo();
     });
     const worldBake = opts.world && opts.world.refitBake && opts.world.refitBake(station);
@@ -375,8 +362,8 @@ const Build = (() => {
     running = true;
     if (typeof SFX !== 'undefined') SFX.open();
     raf = requestAnimationFrame(frame);
-    /* the BUILD menu's own tooltip, armed under a pointer that did not move after the click, used to sit on the glass for the whole
-       session: BUILD MODE opens OVER that button, so its pointerout never fires. The station tooltip hides on a scroll signal. */
+    // The overlay covers its launch button before it can receive pointerout.
+    // Scroll also dismisses the shared station tooltip.
     try { document.dispatchEvent(new Event('scroll')); } catch (_) {}
   }
 
@@ -391,6 +378,7 @@ const Build = (() => {
     clearTimeout(rideTimer); rideTimer = 0; ridePending = false;   // a ride can't fire into a closed BUILD MODE
     if (convey) convey.reset(), convey = null;
     if (ghost) ghost.reset(), ghost = null;
+    cancelShelfDrag?.(); cancelShelfDrag = null; shelfObserver?.disconnect(); shelfObserver = null;
     propThumbs.length = 0; lastThumbTs = 0;   // free the preview tiles' canvases
     if (unsub) unsub(), unsub = null;
     if (ro) { try { ro.disconnect(); } catch (e) {} ro = null; }
@@ -398,6 +386,7 @@ const Build = (() => {
     wfHighlightId = null; wfPaused = null;
     finCardEl = null; finComp = null; finSig = '';   // the card's DOM dies with root below
     document.body.classList.remove('refit-on');
+    document.getElementById('bb-build')?.classList.remove('active');
     document.body.style.removeProperty('--refit-dock-clearance');
     if (root && root.parentNode) root.parentNode.removeChild(root);
     root = cv = ctx = tip = hintEl = undoBtn = redoBtn = null;
@@ -421,6 +410,7 @@ const Build = (() => {
     if (opts.world && opts.world.refit) opts.world.refit();     // recenter the live world on the new build
     if (opts.world && opts.world.start) opts.world.start();     // resume the live sim with the new build
     if (opts.onClose) opts.onClose();
+    if (typeof RoomScope !== 'undefined' && RoomScope.sync) RoomScope.sync();
   }
 
   const toggle = () => (running ? close() : open());
@@ -451,7 +441,7 @@ const Build = (() => {
         <button class="bb sm refit-primary" id="refit-done" title="finish + save (or press Esc twice)">SAVE & EXIT</button>
       </div>
       <div class="refit-dock" role="region" aria-label="Construction kit">
-        <div class="refit-dock-head"><span class="refit-dock-head-t">BUILD LIBRARY</span><button class="bb refit-presets-entry" id="refit-stations" type="button">▦ Presets</button><button class="bb sm" type="button" id="refit-kit-toggle" aria-expanded="true" aria-controls="refit-option-section">MINIMIZE ▴</button></div>
+        <div class="refit-dock-head"><span class="refit-dock-head-t">LIBRARY</span><button class="bb sm" type="button" id="refit-find" title="Find a prop (/)" aria-keyshortcuts="/">FIND PROPS</button><button class="bb refit-presets-entry" id="refit-stations" type="button">▦ Presets</button><button class="bb sm" type="button" id="refit-kit-toggle" aria-expanded="true" aria-controls="refit-option-section">MINIMIZE ▴</button></div>
         <nav class="refit-library-tabs" aria-label="Build categories"></nav>
         <div class="refit-dock-section refit-mode-section">
           <div id="refit-tools"></div>
@@ -482,14 +472,13 @@ const Build = (() => {
       btn.type = 'button';
       btn.setAttribute('aria-pressed', t.id === tool ? 'true' : 'false');
       btn.dataset.tool = t.id;
-      const ico = document.createElement('canvas');
-      ico.className = 'refit-toolicon';
-      // 8× supersample: every icon pixel lands on an exact 8px block in the backing store, so the
-      // browser's downscale to the 16px display box is a clean box filter. Painting at ~1.3 device
-      // px per icon pixel instead (with image-rendering:pixelated) doubles some rows and not others
-      // — the bitmap comes out visibly lopsided, which is exactly what these icons are replacing.
-      ico.width = ico.height = ICON_N * 8;
-      btn.appendChild(ico);
+      if (t.id === 'room' || t.id === 'hall') btn.appendChild(BuildLibrary.icon(t.id));
+      else {
+        const ico = document.createElement('canvas');
+        ico.className = 'refit-toolicon';
+        ico.width = ico.height = ICON_N * 8;   // supersample the bitmap at 8px per icon pixel
+        btn.appendChild(ico);
+      }
       const nm = document.createElement('span'); nm.className = 'refit-toolname'; nm.textContent = t.label;
       btn.appendChild(nm);
       /* the Conveyors tab's HOTBAR owns 1–8 while that tab is up (repair 2026-10-11): a tool shown only there (BELT) never wears a
@@ -499,7 +488,7 @@ const Build = (() => {
       btn.title = t.hint + (shadowed ? '' : '  (' + t.key + ')');
       // clicking the ARMED tool's own button again DESELECTS it (back to select) — a tool must
       // always have an obvious off switch, not just eight other on switches.
-      btn.onclick = () => selectTool(t.id === 'line' || t.id === tool ? 'select' : t.id);
+      btn.onclick = () => selectTool(t.id === 'line' || (t.id === tool && !stampRoom) ? 'select' : t.id);
       return btn;
     };
     const byId = id => TOOLS.find(x => x.id === id);
@@ -508,9 +497,14 @@ const Build = (() => {
     for (const [id,name,ids] of BUILD_GROUPS) {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'bb';
       b.dataset.buildGroup = id; b.textContent = name;
-      b.onclick = () => { if (buildGroup === id) return; buildGroup = id; writeLastGroup(id); selectTool('select'); };
+      b.onclick = () => {
+        if (buildGroup === id && (id !== 'rooms' || (tool === 'room' && !stampRoom))) return;
+        buildGroup = id; writeLastGroup(id);
+        selectTool(id === 'rooms' ? 'room' : 'select');
+      };
       tabs.appendChild(b);
     }
+    BuildLibrary.decorate(root);
     tools.setAttribute('role', 'toolbar'); tools.setAttribute('aria-label', 'Build tools');
     for (const [id,name,ids] of BUILD_GROUPS) {
       const group = document.createElement('section'); group.className = 'refit-toolset'; group.dataset.group = id; group.setAttribute('aria-label',name);
@@ -527,6 +521,18 @@ const Build = (() => {
     }, true);
     root.querySelector('#refit-kit-toggle').onclick = () => toggleKit();
     root.querySelector('#refit-stop').onclick = () => selectTool('select');
+    root.querySelector('#refit-find').onclick = focusPropSearch;
+    cancelShelfDrag = BuildLibrary.wireDrag(root, cv, {
+      preview: onMove,
+      leave() { hoverTile = hoverPropId = hoverRoomId = null; hidePropCard(); },
+      drop(ev, id) {
+        // A shelf drag has no floor origin. It never inspects an occupied tile or starts a row.
+        if (tool === 'prop' && propType === id) commitPropStamp({ moved: true, cur: toWorldTile(ev) }, ev);
+      },
+      finish(id) {
+        if (tool === 'prop' && propType === id) setLibraryPlacement(false);
+      }
+    });
     renderPalette();
     repaintIcons();
     setCursor();
@@ -600,11 +606,11 @@ const Build = (() => {
     ? (WorldModel.grantLabelForProp(c && c.id) || '') : '');
   const capOf = c => WorldModel.capForProp(c.id);
   const sectionOf = c => EquipmentHelp.kind(c, capOf(c));
-  const SECTION_NAMES = { decoration: 'FURNITURE', equipment: 'EQUIPMENT', abilities: 'ABILITIES' };
+  const SECTION_NAMES = { decoration: 'FURNITURE', equipment: 'EQUIPMENT', abilities: 'ABILITIES', saved: 'SAVED' };
   const starterProps = () => PropSprites.STARTER.map(id => PropSprites.spec(id)).filter(Boolean);
   const abilityName = cap => EquipmentHelp.ABILITY_NAMES[cap] || String(cap || '').toUpperCase();
   const chooseLibrarySection = section => {
-    if (section === propSection) return;
+    if (section === propSection && !propQuery) return;
     propSection = section; propAbility = ''; propCat = 'all'; propQuery = '';
     // Browsing another shelf must not silently arm its first item.
     selectTool('select');
@@ -624,10 +630,13 @@ const Build = (() => {
   // what the gallery is showing right now: matches across the WHOLE catalog, or the chosen tab
   // Props the STATION places for you (a plugin's terminal appears when an approved plugin brings tools) are never
   // offered in the picker: a Commander placing one by hand would get a terminal bound to nothing.
+  const isDisplay = t => typeof DisplayProp !== 'undefined' && DisplayProp.is(t);
   const STATION_PLACED = new Set(['plugin_terminal']);
   const pickable = (list) => list.filter(c => !STATION_PLACED.has(c.id));
   function propsForGrid() {
+    if (typeof DisplayProp !== 'undefined' && DisplayProp.search(propQuery)) return catalog().filter(c=>isDisplay(c.id));
     if (isSearching()) return pickable(PropSearch.matchProps(catalog(), propQuery, searchOpts()));
+    if (propSection === 'saved') return BuildLibrary.savedProps(pickable(catalog()));
     if (propSection === 'abilities') return pickable(propAbility
       ? catalog().filter(c => capOf(c) === propAbility) : starterProps());
     const list = pickable(catalog().filter(c => sectionOf(c) === propSection && (propCat === 'all' || c.cat === propCat)));
@@ -639,11 +648,7 @@ const Build = (() => {
     return list;
   }
 
-  /* Leave search mode and go back to browsing. This must rebuild the WHOLE palette, not just the
-     gallery: picking a prop out of a search result moves propTier/propCat to that prop's own drawer,
-     so the tier and category buttons carry stale `active` classes until they are re-created. Clearing
-     with only a grid re-render is what left the palette showing WORKSTATIONS with nothing lit while a
-     beanbag was the armed prop. Re-focus the field afterwards — the caller is still typing. */
+  // Restore the matching shelf as well as the grid after a cross-category search.
   function clearSearch({ refocus = true } = {}) {
     propQuery = '';
     selectTool('select', {silent:true});
@@ -974,40 +979,15 @@ const Build = (() => {
   }
 
   function propSearchRow() {
-    const row = document.createElement('div'); row.className = 'refit-propsearch';
-    const inp = document.createElement('input');
-    // type=text, NOT type=search — a search field gets the UA's own ✕ and cancel affordance, which is raw
-    // OS chrome sitting inside a CRT panel (the no-white-controls order). We draw our own clear key.
-    inp.type = 'text';
-    inp.className = 'refit-input refit-searchfield';
-    inp.id = 'refit-propsearch-input';
-    inp.value = propQuery;
-    inp.spellcheck = false;
-    inp.autocomplete = 'off';
-    inp.setAttribute('aria-label', 'Search props');
-    // the count is READ from the catalog — a hardcoded "120" becomes a lie the first time a prop lands
-    inp.placeholder = 'Search ' + catalog().length + ' props · name, category or ability';
-    inp.oninput = () => {
-      propQuery = inp.value;
-      if (tool === 'prop') setLibraryPlacement(false);
-      renderPropGrid();
-    };
-    inp.onkeydown = (ev) => {
-      if (ev.key !== 'Escape') return;
-      ev.stopPropagation();   // a clear must never bubble out and close BUILD MODE behind the Commander
-      if (inp.value) { clearSearch(); sfx('click'); }
-      else inp.blur();        // an already-empty field hands Escape back to the editor
-    };
-    row.appendChild(inp);
-
-    const clr = document.createElement('button');
-    clr.type = 'button';
-    clr.className = 'bb sm refit-searchclear';
-    clr.textContent = '✕';
-    clr.title = 'clear search';
-    clr.onclick = () => { clearSearch(); sfx('click'); };
-    row.appendChild(clr);
-    return row;
+    return BuildLibrary.searchRow({
+      count: pickable(catalog()).length, query: propQuery,
+      search(value) {
+        propQuery = value;
+        if (tool === 'prop') setLibraryPlacement(false);
+        renderPropGrid();
+      },
+      clear() { clearSearch(); sfx('click'); }
+    });
   }
 
   /* rebuild ONLY the gallery and category selection. Runs on every keystroke and every tile
@@ -1036,7 +1016,7 @@ const Build = (() => {
     const menu = root.querySelector('.refit-category-menu');
     if (menu) {
       if (on) menu.open = false;
-      menu.hidden = on || propSection === 'abilities';
+      menu.hidden = on || propSection === 'abilities' || propSection === 'saved';
       menu.querySelector('.refit-category-current').textContent = propCat === 'all' ? 'ALL ' + SECTION_NAMES[propSection] : catLabelOf(propCat);
     }
     if (clr) clr.style.display = propQuery ? '' : 'none';
@@ -1044,6 +1024,7 @@ const Build = (() => {
     propThumbs.length = 0;   // the gallery is the only thumb source; free the outgoing tiles' canvases
     host.innerHTML = '';
     const list = propsForGrid();
+    if (menu && !menu.hidden) menu.querySelector('.refit-category-current').textContent += ' · ' + list.length;
     if (!on && propSection === 'abilities') {
       const intro = document.createElement('div'); intro.className = 'refit-ability-intro';
       intro.innerHTML = '<b>' + esc(propAbility ? abilityName(propAbility) + ' · CHOOSE A DESIGN' : 'FIVE CORE ABILITIES') + '</b><span>' +
@@ -1061,7 +1042,9 @@ const Build = (() => {
       note.textContent = list.length
         ? (on ? 'SEARCH · ALL CATEGORIES' : propSection === 'abilities' ? 'ABILITY EQUIPMENT' : propCat === 'all' ? SECTION_NAMES[propSection] : catLabelOf(propCat)) + ' / ' + list.length + ' ITEMS'
         : on ? 'No props match “' + propQuery.trim() + '”. Try a name or ability, such as web, files or desk.' : 'No equipment in this category.';
-      if (!on && propSection === 'abilities') note.hidden = true;
+      if (!on && (list.length || propSection === 'abilities')) note.hidden = true;
+      if (!on && !list.length && propSection === 'saved') note.textContent = 'Star a prop in the library to keep it here.';
+      if (on && list.length) note.textContent = list.length + (list.length === 1 ? ' match' : ' matches') + ' across all props';
       host.appendChild(note);
       if (!list.length && on) {
         const reset = document.createElement('button'); reset.type = 'button'; reset.className = 'bb sm'; reset.textContent = 'CLEAR SEARCH';
@@ -1072,22 +1055,27 @@ const Build = (() => {
     grid.setAttribute('aria-label', 'Props');
     const coreView = !on && propSection === 'abilities' && !propAbility;
     if (coreView) grid.classList.add('refit-core-grid');
-    list.forEach(c => grid.appendChild(propTile(c, coreView)));
+    const unstar = !on && propSection === 'saved' ? () => { setLibraryPlacement(false); renderPropGrid(); } : null;
+    list.forEach(c => grid.appendChild(coreView ? propTile(c, true) : BuildLibrary.card(propTile(c), c, unstar)));
     host.appendChild(grid);
     if (coreView) {
       const coreCaps = new Set(list.map(capOf));
-      const extras = catalog().filter(c => sectionOf(c) === 'abilities' && !coreCaps.has(capOf(c)));
+      const extras = pickable(catalog()).filter(c => sectionOf(c) === 'abilities' && !coreCaps.has(capOf(c)));
       if (extras.length) {
         const label = document.createElement('div'); label.className = 'refit-ability-intro';
         label.innerHTML = '<b>CONNECTED SERVICES</b><span>Optional equipment for connected accounts and tools.</span>'; host.appendChild(label);
         const extraGrid = document.createElement('div'); extraGrid.className = 'refit-propgrid';
-        extras.forEach(c => extraGrid.appendChild(propTile(c))); host.appendChild(extraGrid);
+        extras.forEach(c => extraGrid.appendChild(BuildLibrary.card(propTile(c), c))); host.appendChild(extraGrid);
       }
     }
     renderPropPreview();
     renderEquipmentInfo();
     host.scrollTop = propShelfScroll.get(shelfKey) || 0;
-    try { paintThumbs(performance.now(), true); } catch (e) {}   // paint each card once; animate only the selected/hovered item
+    shelfObserver?.disconnect();
+    shelfObserver = BuildLibrary.watchShelf(host, propThumbs, batch => {
+      try { paintThumbs(performance.now(), true, batch); }
+      finally { if (ctx) PropSprites.setCtx(ctx); }
+    });
   }
 
   // The selected prop's existing palette explains purpose, scope and effective access.
@@ -1241,8 +1229,8 @@ const Build = (() => {
     const nativeW = (p.w || 1) * 12 + 24, nativeH = (p.h || 1) * 12 + 24;
     const density = typeof PropRemaster !== 'undefined' && PropRemaster.isProjection && PropRemaster.isProjection() ? 4 : 1;
     const off = document.createElement('canvas'); off.width = nativeW * density; off.height = nativeH * density;
-    const o = off.getContext('2d'); o.scale(density, density); o.translate(12, 12); o.imageSmoothingEnabled = true;
-    try { PropSprites.setCtx(o); PropSprites.setNow(0); PropSprites.draw({ t: p.t, x: 0, y: 0, w: p.w || 1, h: p.h || 1, r: p.r | 0, m: p.m ? 1 : 0 }, false); }
+    const o = off.getContext('2d'); o.scale(density, density); o.translate(12, isDisplay(p.t) ? DisplayProp.rise(p.t)+4 : 12); o.imageSmoothingEnabled = true;
+    try { PropSprites.setCtx(o); PropSprites.setNow(0); PropSprites.draw({ t: p.t, x: 0, y: 0, w: p.w || 1, h: p.h || 1, r: p.r | 0, m: p.m ? 1 : 0, appId:p.appId, appCreatedAt:p.appCreatedAt }, false); }
     catch (e) { return; }
     finally { if (ctx) PropSprites.setCtx(ctx); }
     const c = document.createElement('canvas'); c.width = 84; c.height = 54;   // the card's art well (refit-easy.css .refit-sel-art)
@@ -1270,69 +1258,35 @@ const Build = (() => {
     root.dataset.buildGroup = buildGroup;
     root.dataset.catalog = String((tool === 'prop' && buildGroup !== 'workflow') || ((tool === 'select' || tool === 'dupe') && buildGroup === 'props'));
     root.querySelectorAll('[data-build-group]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.buildGroup === buildGroup)));
+    BuildLibrary.heading(root, buildGroup);
     root.querySelectorAll('.refit-toolset').forEach(g => { g.hidden = g.dataset.group !== buildGroup; });
     pal.innerHTML = '';
+    shelfObserver?.disconnect(); shelfObserver = null;
     propThumbs.length = 0;   // drop any preview tiles from a prior render (they're rebuilt below for the prop tool)
-    /* THE TABS SHOW THEIR THINGS (2026-10-01 build-mode upgrade). Rooms, Surfaces and Edit each opened on a title, one sentence
-       and an empty glass until you armed their tool. Now Rooms opens on its room types and Surfaces on its finishes — picking
-       one arms the tool with it (the branches below) — and Edit on the editor's keys, as key caps, with the object finder. */
     if (tool === 'select' && buildGroup === 'edit') {
       paletteLabel = 'INSPECT';
       const note = document.createElement('div');
       note.className = 'refit-selectnote refit-keycard';
-      const KEYS = [['Click', 'select it'], ['Drag a box', 'select several'], ['Double-click', 'a whole line'], ['Shift + click', 'add or drop one'], ['Drag a machine', 'onto another: belt them'], ['Drag a selected one', 'onto floor: move it'], ['Shift + drag', 'move any piece'], ['Right-click', 'remove a piece'], ['Ctrl + drag a belt', 'reshape it'], ['Q · Alt', 'pick up · every setting'],
+      const KEYS = [['Click', 'select it'], ['Drag a box', 'select several'], ['Double-click', 'a whole line'], ['Shift + click', 'add or drop one'], ['Drag a machine', 'onto another: belt them'], ['Drag a selected one', 'onto floor: move it'], ['Shift + drag', 'move any piece'], ['Right-click', 'remove a conveyor piece or belt'], ['Ctrl + drag a belt', 'reshape it'], ['Q · Alt', 'pick up · every setting'],
         ['Arrows', 'nudge · Shift: 5'], ['R · M', 'turn · flip'], ['Ctrl + D', 'duplicate'], ['Ctrl + C · X · V', 'copy · cut · paste'], ['Del', 'delete'], ['Ctrl + Z', 'undo'],
-        ['Click a room', 'move · resize · furnish']];
-      note.innerHTML = '<b>Click anything to edit</b><div class="refit-keyrows">' + KEYS.map(([k, v]) => '<span class="refit-keyrow"><kbd>' + esc(k) + '</kbd><span>' + esc(v) + '</span></span>').join('') + '</div>';
+        ['Click a room', 'move · resize · furnish'], ['/', 'search props'], ['Esc', 'cancel or deselect']];
+      note.innerHTML = '<b>Select a placed object</b><div class="refit-keyrows">' + KEYS.map(([k, v]) => '<span class="refit-keyrow"><kbd>' + esc(k) + '</kbd><span>' + esc(v) + '</span></span>').join('') + '</div>';
       pal.appendChild(note);
-      const finder=document.createElement('select');finder.setAttribute('aria-label','Find a placed object');finder.className='refit-object-finder';
-      const refresh=()=>{finder.replaceChildren();const blank=document.createElement('option');blank.value='';blank.textContent='Find a placed object…';finder.append(blank);
-        for(const p of station.props().slice().sort((a,b)=>propLabel(a.t).localeCompare(propLabel(b.t)))){const o=document.createElement('option');o.value=p.id;o.textContent=propLabel(p.t)+' · '+p.x+', '+p.y;finder.append(o);}};
-      refresh();finder.onfocus=refresh;
-      finder.onchange=()=>{const p=station.propById(finder.value);if(!p)return;onInspect(p,orientEv());zoom=Math.max(zoom,1);panX=cv.width*.72-(p.x+p.w/2)*T()*zoom;panY=cv.height*.5-(p.y+p.h/2)*T()*zoom;};
-      note.insertBefore(finder, note.querySelector('.refit-keyrows'));   // the finder first (it acts), the keys under it (they teach)
-    } else if (tool === 'room' || (tool === 'select' && buildGroup === 'rooms')) {
-      /* ROOM TYPE was the last palette in BUILD MODE still made of bare text chips, next to a prop
-         gallery of live animated previews and a material grid painted by the real bake. A room
-         kind IS a deck (a hue × a material), so it can preview itself the same honest way every
-         other surface here does — through StationBake, so the chip can never promise a floor the
-         station won't deliver. Now you pick FOUNDRY because you can see the rust tread. */
-      paletteLabel = 'TYPE';
-      const grid = document.createElement('div'); grid.className = 'refit-matgrid refit-kindgrid';
-      grid.setAttribute('aria-label', 'Room types');
-      station.KIND_ORDER.forEach(k => {
-        const def = station.ROOM_KINDS[k]; if (!def) return;
-        const active = tool === 'room' && k === kind;   // nothing armed = nothing lit: the grid is a choice, not a state
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'refit-mattile refit-kindtile' + (active ? ' active' : '');
-        b.dataset.kind = k;
-        b.setAttribute('aria-pressed', active ? 'true' : 'false');
-        const hue = (station.FLOOR_STYLES[def.floor] || station.FLOOR_STYLES.hull).base;
-        b.appendChild(matSwatchCanvas(def.mat || 'plate', hue, 5, 3));
-        const nm = document.createElement('span'); nm.className = 'refit-matname'; nm.textContent = def.label;
-        b.appendChild(nm);
-        const hueDef = station.FLOOR_STYLES[def.floor];
-        b.title = def.label + ' — ' + ((station.FLOOR_MATERIALS[def.mat] || {}).label || def.mat || 'plate')
-          + ' deck in ' + ((hueDef && hueDef.label) || def.floor) + ' (SURFACE re-lays it any time)';
-        b.onclick = () => { kind = k; if (tool !== 'room') selectTool('room', { silent: true }); else { renderPalette(); setHint(); } sfx('click'); };
-        grid.appendChild(b);
+      const finder = BuildLibrary.finder(station, propLabel, propArtInto, p => {
+        onInspect(p, orientEv()); zoom = Math.max(zoom, 1); focusPropOnFloor(p.id);
       });
-      pal.appendChild(grid);
-      const note = document.createElement('div'); note.className = 'refit-linenote';
-      note.textContent = 'A type is just the deck it starts with — SURFACE (3) re-lays any room later.';
-      pal.appendChild(note);
-      if (typeof RoomPresets !== 'undefined' && RoomPresets.mountInPalette) RoomPresets.mountInPalette(pal, { station, sfx, flashTip, fitCamera });
-    } else if (tool === 'hall') {
-      paletteLabel = 'WIDTH';
-      [1, 2, 3].forEach(w => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'bb sm refit-kind' + (w === hallWidth ? ' active' : '');
-        b.setAttribute('aria-pressed', w === hallWidth ? 'true' : 'false');
-        b.textContent = w + (w === 1 ? ' tile' : ' tiles');
-        b.onclick = () => { hallWidth = w; renderPalette(); sfx('click'); };
-        pal.appendChild(b);
+      note.insertBefore(finder, note.querySelector('.refit-keyrows'));
+      const keys = document.createElement('details'); keys.className = 'refit-shortcuts';
+      keys.innerHTML = '<summary>Controls &amp; shortcuts</summary>';
+      keys.append(note.querySelector('.refit-keyrows')); note.insertBefore(keys, finder);
+    } else if (buildGroup === 'rooms' && (tool === 'room' || tool === 'hall' || tool === 'select')) {
+      paletteLabel = tool === 'hall' ? 'WIDTH' : 'ROOMS';
+      RoomPresets.mountDrawing(pal, {
+        station, sfx, flashTip, fitCamera, tool, kind, stampRoom, stampW, stampH, hallWidth,
+        chooseWidth(w) { hallWidth = w; renderPalette(); sfx('click'); },
+        chooseKind(k) { kind = k; selectTool('room'); },
+        stamp() { selectTool('room', { stamp: true }); },
+        added() { deselectTool({ silent: true }); }
       });
     } else if ((tool === 'prop' && buildGroup !== 'workflow') || ((tool === 'select' || tool === 'dupe') && buildGroup === 'props')) {
       paletteLabel = 'CATALOG';
@@ -1343,7 +1297,9 @@ const Build = (() => {
       const sections = document.createElement('nav'); sections.className = 'refit-prop-sections'; sections.setAttribute('aria-label', 'Prop purpose');
       for (const id of Object.keys(SECTION_NAMES)) {
         const b = document.createElement('button'); b.type = 'button'; b.className = 'bb refit-prop-section'; b.dataset.propSection = id;
-        b.textContent = SECTION_NAMES[id]; b.onclick = () => chooseLibrarySection(id); sections.appendChild(b);
+        b.textContent = SECTION_NAMES[id]; b.onclick = () => chooseLibrarySection(id);
+        if (id === 'saved') b.prepend(BuildLibrary.icon('saved'));
+        sections.appendChild(b);
       }
       const details = document.createElement('button'); details.type = 'button'; details.className = 'bb sm refit-details-toggle'; details.textContent = 'DETAILS ▾';
       details.setAttribute('aria-expanded', 'false');
@@ -1370,7 +1326,7 @@ const Build = (() => {
       categoryMenu.appendChild(categoryTrigger);
       const catRow = document.createElement('nav'); catRow.className = 'refit-propcats';
       catRow.setAttribute('aria-label', 'Prop categories');
-      const sectionProps = catalog().filter(c => sectionOf(c) === propSection);
+      const sectionProps = pickable(catalog()).filter(c => sectionOf(c) === propSection);
       ['all', ...new Set(sectionProps.map(c => c.cat))].forEach(g => {
         const b = document.createElement('button');
         b.type = 'button';
@@ -1581,10 +1537,6 @@ const Build = (() => {
       }
     }
     if (pal.querySelector('.refit-linegrid')) pal.scrollTop = propShelfScroll.get('workflow-layouts') || 0;
-    /* NAME THE ARMED TOOL IN THE OPTIONS HEADER. The two zones of this dock — the tool you picked
-       and the options for it — were only related by adjacency: "ROOM TYPE" over a grid of decks
-       does not say WHICH tool it belongs to, and the connection is the whole reason the options
-       changed. The header now reads `ROOM ▸ TYPE`, the armed tool in phosphor. */
     if (label) {
       const t = TOOLS.find(x => x.id === tool);
       label.innerHTML = t
@@ -1613,7 +1565,7 @@ const Build = (() => {
     if (!hide) wfKitAuto = false;   // the library was (re)opened — the Workflow panel no longer owes it a restore
     dock.classList.toggle('is-collapsed', hide);
     const b = root.querySelector('#refit-kit-toggle');
-    b.textContent = hide ? 'OPEN KIT ▾' : 'MINIMIZE ▴'; b.setAttribute('aria-expanded', String(!hide));
+    b.title = hide ? 'Open library' : 'Minimize library'; b.setAttribute('aria-label', b.title); b.setAttribute('aria-expanded', String(!hide));
     bumpUi(); updateSafetyClearance();
   }
 
@@ -1720,31 +1672,30 @@ const Build = (() => {
     return wrap;
   }
   const THUMB_PAD = 7;   // native-px halo so art that overflows the footprint (monitors, masts, shadows) isn't clipped
-  /* A MACHINE'S OWN FLOOR ART, AS A STILL (2026-09-30). The Workflow panel's line diagram shows every part as the machine it is
-     on the floor: the same PropSprites draw the MACHINES shelf tiles and the selected-prop preview use, rendered once per
-     machine at the art's own density and kept as a data URL (an <img> survives the diagram's repaints; a canvas would not).
-     One still per machine, re-made when the remaster's revision moves (a still made before the authored art finished
-     loading is made again after). */
+  // Cache the floor sprite per machine and remaster revision. A paired console has its own silhouette.
   const STILL_PAD = 4;
   const machineStills = {};
-  function machineStill(type) {
+  function machineStill(type) { return renderMachineStill(type, false); }
+  function renderMachineStill(type, paired) {
     if (typeof PropSprites === 'undefined' || typeof document === 'undefined') return '';
     const remaster = typeof PropRemaster !== 'undefined' ? PropRemaster : null;
     const density = remaster && remaster.isProjection() ? 4 : 1;
-    const key = type + '@' + density, rev = remaster && remaster.revision ? remaster.revision() : 0;
+    paired = paired && typeof WorkstationArt !== 'undefined';
+    const key = (paired ? 'paired:' : '') + type + '@' + density, rev = remaster && remaster.revision ? remaster.revision() : 0;
     const had = machineStills[key];
     if (had && had.rev === rev) return had.url;
     let url = '';
     try {
       const c = catalog().find(x => x && x.id === type);
       if (c) {
-        const tile = PropSprites.TILE || 12, nativeW = c.w * tile + STILL_PAD * 2, nativeH = c.h * tile + STILL_PAD * 2;
+        const tile = PropSprites.TILE || 12, nativeW = paired ? 54 : c.w * tile + STILL_PAD * 2, nativeH = paired ? 48 : c.h * tile + STILL_PAD * 2;
         const px = density > 1 ? density : 3;   // pixel-native art is drawn 3x, so the card's 36px image stays crisp
         const off = document.createElement('canvas'); off.width = nativeW * px; off.height = nativeH * px;
         const o = off.getContext('2d');
-        o.scale(px, px); o.imageSmoothingEnabled = false; o.translate(STILL_PAD, STILL_PAD);
+        o.scale(px, px); o.imageSmoothingEnabled = false; o.translate(paired ? 6 : STILL_PAD, paired ? 22 : STILL_PAD);
         PropSprites.setCtx(o); PropSprites.setNow(0);
-        PropSprites.draw({ t: c.id, x: 0, y: 0, w: c.w, h: c.h }, true);
+        if (paired) WorkstationArt.thumbnail(o, PropSprites, c.id);
+        else PropSprites.draw({ t: c.id, x: 0, y: 0, w: c.w, h: c.h }, true);
         url = off.toDataURL('image/png');
       }
     } catch (e) { url = ''; /* no art: the diagram shows the part by name alone */ }
@@ -1753,8 +1704,14 @@ const Build = (() => {
     return url;
   }
   function setLibraryPlacement(placing) {
+    if (placing && (selectedPropId || selectedRoomId || groupIds.length || selBelts)) {
+      selectedPropId = selectedRoomId = selBelts = null; groupIds = []; renderSelection();
+    }
+    if (!placing) root.querySelectorAll('.refit-proptile.active').forEach(tile => {
+      tile.classList.remove('active'); tile.setAttribute('aria-pressed', 'false');
+    });
     tool = placing ? 'prop' : 'select';
-    root.dataset.tool = tool; hideTip(); setCursor();
+    root.dataset.tool = tool; if (placing) hideTip(); setCursor();
     root.querySelectorAll('.refit-tool').forEach(b => {
       const active = b.dataset.tool === tool;
       b.classList.toggle('active',active); b.setAttribute('aria-pressed',String(active));
@@ -1893,12 +1850,7 @@ const Build = (() => {
     const glance = purpose || EquipmentHelp.PURPOSE[capOf(c)] || '';
     b.setAttribute('data-tip', c.label + ' · ' + EquipmentHelp.label(c, capOf(c)) + (glance ? '\n' + glance : ''));
     b.setAttribute('aria-description', c.label + ' · ' + c.w + '×' + c.h + (grant ? ' · grants ' + grant : '') + (purpose ? ' — ' + purpose : ''));
-    // Grid-only re-render: a full renderPalette() here would rebuild the search field and steal focus
-    // out of it mid-search. But a pick out of a SEARCH result does change tab state — the prop almost
-    // always lives under a different tier/category than the one still selected behind the results. Move
-    // the tabs to the prop's own drawer NOW (silently, no re-render) so that whenever the search is
-    // cleared the palette opens on the shelf holding what you actually armed, with the tile lit. Without
-    // this, clearing dropped you back on WORKSTATIONS with nothing selected while a beanbag was armed.
+    // Keep the search input alive and remember the picked item’s shelf.
     b.onclick = () => {
       propType = c.id;
       setLibraryPlacement(true);
@@ -1918,20 +1870,21 @@ const Build = (() => {
     b.onmouseenter = () => { hoverThumb = c.id; };
     b.onmouseleave = () => { hoverThumb = null; };
 
-    const DW = 76, DH = 50, SS = Math.max(2, Math.min(3, window.devicePixelRatio || 1));  // supersample so even wide props stay crisp
+    const DW = 104, DH = 68, SS = Math.max(2, Math.min(3, window.devicePixelRatio || 1));  // supersample so even wide props stay crisp
     const cvEl = document.createElement('canvas');
     cvEl.className = 'refit-proptile-cv';
     cvEl.style.width = DW + 'px'; cvEl.style.height = DH + 'px';
     cvEl.width = Math.round(DW * SS); cvEl.height = Math.round(DH * SS);
 
     const tile = (typeof PropSprites !== 'undefined') ? PropSprites.TILE : 12;
-    const nativeW = c.w * tile + THUMB_PAD * 2, nativeH = c.h * tile + THUMB_PAD * 2;
+    const padY = isDisplay(c.id) ? DisplayProp.rise(c.id)+3 : THUMB_PAD;
+    const nativeW = c.w * tile + THUMB_PAD * 2, nativeH = c.h * tile + THUMB_PAD + padY;
     const density=typeof PropRemaster!=='undefined'&&PropRemaster.isProjection()?4:1;
     const off = document.createElement('canvas'); off.width = nativeW*density; off.height = nativeH*density;
 
     const lbl = document.createElement('span'); lbl.className = 'refit-proptile-lbl'; lbl.textContent = core ? 'ABILITY · ' + abilityName(capOf(c)) : c.label;
     b.appendChild(cvEl); b.appendChild(lbl);
-    const size = document.createElement('span'); size.className = 'refit-proptile-size'; size.textContent = core ? c.label : c.w + ' × ' + c.h + ' tiles'; b.appendChild(size);
+    const size = document.createElement('span'); size.className = 'refit-proptile-size'; size.textContent = core ? c.label : c.w + '×' + c.h; b.appendChild(size);
     const badge = document.createElement('span'); badge.className = 'refit-proptile-grant';
     const icon = document.createElement('canvas'); icon.width = icon.height = 24; icon.className = 'refit-purpose-icon'; icon.setAttribute('aria-hidden', 'true');
     badge.appendChild(icon); badge.append(document.createTextNode(core ? 'ABILITY' : EquipmentHelp.label(c, capOf(c)))); b.appendChild(badge);
@@ -1940,7 +1893,7 @@ const Build = (() => {
     // (the old '○' walkable marker is gone — playtesting showed it read as an unexplained mystery badge;
     //  the hover card already states "N×M · walkable", which is where that fact is actually legible)
     propThumbs.push({ id: c.id, w: c.w, h: c.h, off, octx: off.getContext('2d'), dctx: cvEl.getContext('2d'),
-                      nativeW, nativeH, density, bw: cvEl.width, bh: cvEl.height });
+                      nativeW, nativeH, density, bw: cvEl.width, bh: cvEl.height, padY });
     return b;
   }
   // One static, truthful preview per selection/orientation change. The gallery already owns
@@ -1953,12 +1906,12 @@ const Build = (() => {
     const previewKey = [c.id,r,m].join('|'); if (host.dataset.previewKey === previewKey) return; host.dataset.previewKey = previewKey;
     host.innerHTML = '<div class="refit-preview-art"><canvas width="280" height="180" aria-label="' + esc(c.label) + ' preview"></canvas></div>' +
       '<div class="refit-preview-info"><b>' + esc(c.label) + '</b>' +
-      '<span>' + box.w + ' × ' + box.h + ' tiles · ' + FACE_WORD[r] + (m ? ' · flipped' : '') + '</span>' +
+      '<span>' + box.w + ' × ' + box.h + (box.w * box.h === 1 ? ' tile · ' : ' tiles · ') + FACE_WORD[r] + (m ? ' · flipped' : '') + '</span>' +
       '<span class="refit-preview-grant">' + esc(EquipmentHelp.label(c, capOf(c))) + '</span>' +
       '<div class="refit-preview-actions">' +
       (canTurn(c.id) ? '<button class="bb xs" type="button" data-preview-turn>↻ TURN · R</button>' : '') +
       (canFlip(c.id) ? '<button class="bb xs" type="button" data-preview-flip>⇆ FLIP · M</button>' : '') + '</div></div>' +
-      '<span class="refit-placement-note">Click a clear spot on the station · Esc cancels</span>';
+      '<span class="refit-placement-note">'+(isDisplay(c.id) && c.mount==='wall' ? 'Click the back wall, then choose an app' : 'Click a clear spot on the station · Esc cancels')+'</span>';
     const alternatives = capOf(c) && capOf(c) !== 'computer' ? catalog().filter(p => capOf(p) === capOf(c)) : [];
     const more = root.querySelector('.refit-prop-more');
     more?.querySelector('.refit-designs')?.remove();
@@ -1970,7 +1923,7 @@ const Build = (() => {
     const nativeW = box.w * 12 + 24, nativeH = box.h * 12 + 24;
     const density=typeof PropRemaster!=='undefined'&&PropRemaster.isProjection()?6:1;
     const off = document.createElement('canvas'); off.width = nativeW*density; off.height = nativeH*density;
-    const o = off.getContext('2d'); o.scale(density,density);o.translate(12, 12); o.imageSmoothingEnabled = true;
+    const o = off.getContext('2d'); o.scale(density,density);o.translate(12, isDisplay(c.id) ? DisplayProp.rise(c.id)+4 : 12); o.imageSmoothingEnabled = true;
     PropSprites.setCtx(o); PropSprites.setNow(0);
     PropSprites.draw({ t: c.id, x: 0, y: 0, w: box.w, h: box.h, r, m }, false);
     const cv = host.querySelector('canvas'), d = cv.getContext('2d'); d.imageSmoothingEnabled = true;d.imageSmoothingQuality='high';
@@ -1982,16 +1935,16 @@ const Build = (() => {
     if (flip) flip.onclick = () => { propMir = propMir ? 0 : 1; renderPropPreview(); renderEquipmentInfo(); setHint(); sfx('click'); };
   }
   // draw every visible preview tile for time `now` (animated). Renders native → fit-blits with nearest-neighbour.
-  function paintThumbs(now, all) {
+  function paintThumbs(now, all, batch = propThumbs) {
     if (typeof PropSprites === 'undefined' || !propThumbs.length) return;
-    for (const th of propThumbs) {
+    for (const th of batch) {
       if (!all && th.id !== propType && th.id !== hoverThumb) continue;
       const o = th.octx;
       o.setTransform(1, 0, 0, 1, 0, 0);
       o.clearRect(0, 0, th.off.width, th.off.height);
       o.scale(th.density||1,th.density||1);
       o.imageSmoothingEnabled = false;
-      o.translate(th.pad != null ? th.pad : THUMB_PAD, th.pad != null ? th.pad : THUMB_PAD);
+      o.translate(th.pad ?? THUMB_PAD, th.padY ?? th.pad ?? THUMB_PAD);
       PropSprites.setCtx(o); PropSprites.setNow(now);
       PropSprites.draw({ t: th.id, x: 0, y: 0, w: th.w, h: th.h }, true);   // work=true → screens read alive in the preview
       const d = th.dctx, s = Math.min(th.bw / th.nativeW, th.bh / th.nativeH);
@@ -2599,6 +2552,8 @@ const Build = (() => {
   function selectTool(id, o) {
     if (id === 'move') id = 'select';   // the MOVE tool is retired (10-11): SELECT moves — a stale caller lands where moving lives now
     const wasSelect = tool === 'select';
+    const enteringRoom = id === 'room' && tool !== 'room';
+    stampRoom = !!(id === 'room' && o && o.stamp);
     // arming any tool (or a bare deselect) puts down what was in hand — BEFORE the card repaints: an unanswered PICK WHAT GOES HERE
     // stayed docked with dead tiles after a tab switch, 0/9, BELT or Ctrl+V (wave 2, build-08)
     hand = null; touchArm = null; dropPick = null;
@@ -2617,9 +2572,16 @@ const Build = (() => {
     if ((id !== 'select' || !wasSelect) && !(o && o.keepKit)) toggleKit(false);   // (keepKit: the Workflow panel's JOIN A LINE arms BELT beside it)
     renderPalette(); repaintIcons(); setHint(); setCursor();
     if (buildGroup === 'props' && window.matchMedia('(max-width: 700px)').matches) fitCamera();
+    else if (enteringRoom) fitCamera(true);   // reveal space only if the user is still at the initial fit
     renderFinCard();
     if (id === 'line') frameBlueprint();   // a footprint you cannot see whole cannot be aimed
     if (!(o && o.silent)) sfx('click');
+  }
+  function focusPropSearch() {
+    toggleKit(false);
+    if (buildGroup !== 'props' || tool !== 'select') { buildGroup = 'props'; selectTool('select'); }
+    const field = root.querySelector('#refit-propsearch-input');
+    if (field) { field.focus(); field.select?.(); }
   }
   /* FRAME THE GHOST. At the entering zoom a 17-tile line is wider than the glass, so half the
      footprint you are placing is off-screen. Arming a blueprint that does not fit the viewport
@@ -2652,7 +2614,9 @@ const Build = (() => {
     const t = TOOLS.find(x => x.id === tool);
     // SURFACE means three different gestures depending on which surface is targeted — say which
     let verb = (t && t.verb) || (t && t.hint) || '';
-    if (tool === 'select' && buildGroup === 'props') verb = 'Pick a prop, then click the floor to place it · click a placed one to edit it';
+    if (tool === 'select' && buildGroup === 'props') verb = window.matchMedia('(pointer: coarse)').matches
+      ? 'Tap a prop, then tap the floor. Tap a placed item to edit.'
+      : 'Drag a prop onto the floor · Click to place several';
     if (tool === 'select' && buildGroup === 'workflow') verb = 'Drag a machine onto another to belt them · click a piece, then drag it onto open floor to move it · drag a belt to branch it · 1–8 pick a piece · Q picks up the one under the pointer · right-click removes a conveyor piece or belt · hold Alt to see every setting';
     // THE HAND: what is held, what a click does with it, and how to put it down (or what the armed dock key's next tap does)
     if (tool === 'select' && hand && hand.newLine) verb = 'Click where your line starts · Esc cancels';   // (the dock's hint bar shows ~45 characters; right-click cancels too)
@@ -2660,7 +2624,9 @@ const Build = (() => {
     if (tool === 'dupe' && dupe && dupe.type === 'lines') verb = 'Holding ' + dupe.label + ' · click to place a copy (it stays in hand) · R turns it · right-click or Esc puts it down';   // THE HAND part 2
     if (tool === 'select' && touchArm === 'remove') verb = 'REMOVE · tap a conveyor piece or a belt to remove it · tap REMOVE again to stop';
     if (tool === 'select' && touchArm === 'pipette') verb = 'PICK UP · tap a piece to hold one like it · tap PICK UP again to stop';
-    if (tool === 'select' && buildGroup === 'rooms') verb = 'Pick a room type, then drag on the grid · click a room to move, resize or furnish it';
+    if (tool === 'select' && buildGroup === 'edit') verb = 'Select an object · Drag a selected object to move it';
+    if (tool === 'select' && buildGroup === 'rooms') verb = 'Select a room to move, resize or furnish it';
+    if (tool === 'room' && stampRoom) verb = 'Place a ' + stampW + ' × ' + stampH + ' room on the grid';
     if (tool === 'select' && buildGroup === 'surfaces') verb = 'Pick a finish, then click a room to lay it · DECK, WALLS or SHELL';
     if (tool === 'paint') verb = paintTarget === 'hull' ? 'click a room to re-clad its outside'
       : paintTarget === 'walls' ? 'click a room to clad its walls'
@@ -2675,19 +2641,22 @@ const Build = (() => {
          'clear deck tile' copy steered people to empty floor and three hand-wired belts. */
       const JUNC = { splitter: 1, joiner: 1, filter: 1, merger: 1, loop: 1 };
       if (WORKSTATION_TYPES[propType]) verb = (spec ? spec.label + ' · ' : '') + 'click a clear deck tile to place ' + (deskOwner ? agentLabel(deskOwner) + '’s desk' : 'it, then pick who sits there');
+      else if (isDisplay(propType)) verb = spec.label + (spec.mount==='wall' ? ' · place on the back wall, then choose an app' : ' · place on the floor, then choose an app');
       else verb = (spec ? spec.label + ' · ' : '') + (JUNC[propType] ? 'drop it ON a belt to put it on that line, or on clear floor' : 'click a clear deck tile to place' + (rowable(propType) ? ' · drag for a row' : ''));
       const bits = [];
       if (canTurn(propType)) bits.push('R turn (facing ' + FACE_WORD[propFacing(propType)] + ')');
       if (canFlip(propType)) bits.push('M flip' + (propFlipOn(propType) ? ' ✓' : ''));
-      if (bits.length) verb += ' · ' + bits.join(' · ');
+      if (window.matchMedia('(pointer: coarse)').matches) verb = verb.replace('click a clear deck tile', 'tap a clear tile');
+      else if (bits.length) verb += ' · ' + bits.join(' · ');
     }
     hintEl.innerHTML = '<span class="refit-hint-verb">' + esc(msg || verb) + '</span>' + '<span class="refit-hint-keys">' + esc(CAMERA_KEYS) + '</span>';
     const help = root.querySelector('#refit-tool-help');
-    const coachSay = () => { if (typeof EasyHome !== 'undefined' && EasyHome.coach) EasyHome.coach(root, (help && !help.hidden && help.querySelector('span').textContent) || msg || verb, CAMERA_KEYS, !!msg); };
+    const urgent = !!msg && !(selectedPropId && String(msg).startsWith('Selected '));
+    const coachSay = () => { if (typeof EasyHome !== 'undefined' && EasyHome.coach) EasyHome.coach(root, (help && !help.hidden && help.querySelector('span').textContent) || msg || verb, CAMERA_KEYS, urgent); };
     if (help) {
       help.hidden = tool === 'select';
       const guidance = {
-        room: 'Choose a room type. Drag in empty space to set its size.',
+        room: stampRoom ? verb : 'Drag to build · Select a room to edit',
         hall: 'Choose a width, then drag between rooms to connect them.',
         dupe: 'Click the room or prop you want to copy, then click a clear space to place the copy.',
         reclaim: 'Click a room, prop or belt to remove it. Undo brings it back.',
@@ -2695,7 +2664,7 @@ const Build = (() => {
         line: 'Choose a conveyor line, then click clear floor to place it. Assign agents after placing.'
       };
       help.querySelector('span').textContent = msg || ((tool === 'dupe' && dupe && dupe.type === 'lines') ? verb : guidance[tool]) || verb;
-      help.querySelector('button').textContent = 'CANCEL';
+      help.querySelector('button').textContent = tool === 'prop' ? 'STOP PLACING' : 'CANCEL';
       let turn = help.querySelector('#refit-turn');
       if (!turn) { turn = document.createElement('button'); turn.type = 'button'; turn.id = 'refit-turn'; turn.className = 'bb sm'; turn.textContent = 'TURN'; turn.onclick = () => turnClip(1, orientEv()); help.appendChild(turn); }
       turn.hidden = !(tool === 'dupe' && dupe && dupe.type === 'lines');
@@ -3215,7 +3184,7 @@ const Build = (() => {
         (sr?.view ? '<div class="example-result">'+finSampleHTML(sr.view)+finOnwardHTML(sr)+(sr.output?'<details><summary>Read the finished result</summary><pre>'+esc(sr.output)+'</pre></details>':'')+'</div>' : '')+
         /* NEXT: USE IT FOR REAL — one click to the Inbox's own settings in the Workflow panel (what starts it; the working
            folder a software line builds in), instead of a sentence about where to click */
-        '<section class="example-next"><h4>Use it for real</h4><p>'+(software ? 'Choose the project folder the Builder works in, and when the line runs: on a schedule or from a chat app.' : 'Choose when the line runs: on a schedule or from a chat app.')+' Finished work lands in its OUTBOX and is also filed in DELIVERABLES.</p>'+
+        '<section class="example-next"><h4>Use it for real</h4><p>'+(software ? 'Choose the project folder the Builder works in, and when the line runs: on a schedule or from a chat app.' : 'Choose when the line runs: on a schedule or from a chat app.')+' Finished work lands in its OUTBOX and is also filed in FILES &amp; REVIEWS.</p>'+
         (e.inboxId ? '<button type="button" class="bb" data-example-inbox'+(pending?' disabled':'')+'>'+(software ? 'OPEN THE INBOX: FOLDER + START' : 'OPEN THE INBOX: HOW IT STARTS')+'</button>' : '')+'</section>';
       body.querySelectorAll('[data-example-agent]').forEach(select => { select.onchange = () => {
         const propId = select.dataset.exampleAgent;
@@ -3291,7 +3260,7 @@ const Build = (() => {
           <div class="refit-step" data-art="room">
             <span class="refit-step-n">1</span>
             <b>MAKE A ROOM</b>
-            <span>Pick <b>ROOM</b>, then drag on the grid.</span>
+            <span>Open <b>Rooms</b>, then drag on the empty grid.</span>
           </div>
           <div class="refit-step" data-art="bay">
             <span class="refit-step-n">2</span>
@@ -3487,7 +3456,7 @@ const Build = (() => {
     WorkflowPanel.open(wfHost(), propId, { fromFloor: !!fromFloor });
   }
   // the machines a line is made of — clicking one on the floor opens/selects it in the panel
-  const WF_PART = { bay: 1, intake: 1, outbox: 1, loop: 1, joiner: 1, merger: 1, splitter: 1 };
+  const WF_PART = { bay: 1, intake: 1, outbox: 1, loop: 1, joiner: 1, merger: 1, splitter: 1, filter: 1 };
   let wfHighlightId = null, wfPaused = null, wfHostMemo = null, wfKitAuto = false;   // wfKitAuto: the panel minimized the Build Library (and owes it back)
   let wfShownPart = null;   // the part the panel last showed (its close-time highlight(null) leaves it): the line DONE keeps clear of the library
   let wfArtRev = -1, wfArtAt = 0;   // the authored-art revision the panel's tiles were last painted at (frame(): repaint when it moves)
@@ -3554,7 +3523,8 @@ const Build = (() => {
           return { dir: d, dock: ex.dock || null, label: plain(ex.label) || ('the ' + ({ N: 'north', S: 'south', E: 'east', W: 'west' }[d] || d) + ' belt') }; }) };
       },
       machineDiagram: id => machineDiagramSVG(id),
-      machineStill: type => machineStill(type),          // a part's own floor art, for the panel's line diagram
+      machineStill: type => machineStill(type),
+      workstationStill: type => renderMachineStill(type, true),          // a part's own floor art, for the panel's line diagram
       bayLive: id => (opts.world && opts.world.bayLive) ? opts.world.bayLive(id) : null,   // a bay's live lamp state (WORKING / WAITING …)
       preview: () => sendTestBoxes(null),               // the TEST view's WATCH IT: the free walkthrough on the floor
       splitModeInfo: id => splitModeInfo(id),            // { mode: 'copy'|'turns', toCopy, toTurns } — the SPLITTER switch
@@ -4069,7 +4039,7 @@ const Build = (() => {
     if (typeof fetch === 'undefined') { rowsEl.innerHTML = '<div class="refit-conn-note">no sidecar — can\'t list connectors here.</div>'; return; }
     fetch('/api/connectors').then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }).then(j => {
       const list = (j && j.connectors) || [];
-      if (!list.length) { rowsEl.innerHTML = '<div class="refit-conn-note">No connected services yet — add one first in <b>BUILD › CONNECT › ABILITIES</b> (APPS for the catalog, or CONNECTED › Add a service by its address), then come back and bind it here.</div>'; return; }
+      if (!list.length) { rowsEl.innerHTML = '<div class="refit-conn-note">Add a service in <b>CONNECT › ABILITIES › SERVICES</b> or use <b>CONNECTED</b> to add one by address. Then return here to link it.</div>'; return; }
       rowsEl.innerHTML = list.map(c => {
         const sel = (c.id === p.connectorId), scls = STATE_CLASS[c.state] || '';
         const meta = c.toolCount ? (c.toolCount + ' tool' + (c.toolCount === 1 ? '' : 's')) : (c.state || 'idle');
@@ -5128,7 +5098,7 @@ const Build = (() => {
     const dock = root.querySelector('.refit-dock');
     if (dock) {
       const d = dock.getBoundingClientRect();
-      if (window.matchMedia('(max-width: 700px)').matches) out.b = Math.max(0, c.bottom - d.top) * sy;
+      if (window.matchMedia('(max-width: 700px)').matches && d.width >= c.width * 0.8) out.b = Math.max(0, c.bottom - d.top) * sy;
       else if (!dock.classList.contains('is-collapsed')) out.l = Math.max(0, d.right - c.left) * sx;
     }
     const wp = root.querySelector('.wf-panel');
@@ -5141,15 +5111,20 @@ const Build = (() => {
     }
     return out;
   }
-  function fitCamera() {
+  let lastFit = null;
+  function fitCamera(onlyInitial = false) {
+    // Expanding the drawing margin must never reset a deliberate pan or zoom.
+    if (onlyInitial && (!lastFit || zoom !== lastFit.zoom || panX !== lastFit.panX || panY !== lastFit.panY)) return;
     const b = station.bounds(), t = T();
     const wx1 = b.minTx * t, wy1 = b.minTy * t, wx2 = (b.maxTx + 1) * t, wy2 = (b.maxTy + 1) * t;
-    const ww = (wx2 - wx1) + 8 * t, wh = (wy2 - wy1) + (typeof HullFittings !== 'undefined' ? 17 : 8) * t;
+    const ww = wx2 - wx1, wh = (wy2 - wy1) + (typeof HullFittings !== 'undefined' ? 9 : 0) * t;
     const ins = viewInsets();
     const vw = Math.max(1, cv.width - ins.l - ins.r), vh = Math.max(1, cv.height - ins.t - ins.b);
-    zoom = clamp(Math.min(vw / ww, vh / wh), MINZ, MAXZ);
+    const margin = (tool === 'room' ? 16 : 8) * t;
+    zoom = clamp(Math.min(vw / (ww + margin), vh / (wh + margin)), MINZ, MAXZ);
     panX = ins.l + vw / 2 - (wx1 + wx2) / 2 * zoom;
     panY = ins.t + vh / 2 - (wy1 + wy2) / 2 * zoom;
+    lastFit = { zoom, panX, panY };
   }
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
   function toCanvas(ev) {
@@ -5470,6 +5445,12 @@ const Build = (() => {
       const exist = station.propAt(d.cur.tx, d.cur.ty);
       const ep = exist && station.propById(exist);
       if (ep) { onInspect(ep, ev); return; }
+      if (tool === 'room' && !stampRoom) {
+        const id = station.roomAt(d.cur.tx, d.cur.ty);
+        if (id) { deselectTool({ silent: true }); openRoomCard(id, ev); }
+        else flashTip(ev, 'Drag across the grid to draw a room');
+        return;
+      }
     }
     /* a click stamps the remembered size (what the hover ghost was showing); a drag draws its own.
        Both go through the SAME snapFit the ghost drew — commit what was on screen, never the raw
@@ -5613,7 +5594,7 @@ const Build = (() => {
     }
     const p=station&&station.propById(selectedPropId);host.hidden=!p;root.classList.toggle('has-selection',!!p);
     if(!p){host.replaceChildren();return;}
-    host.innerHTML='<div class="refit-sel-head"><span class="refit-sel-art" aria-hidden="true"></span><span class="refit-sel-name"><b>'+esc(propLabel(p.t))+'</b><small>'+p.w+' × '+p.h+' tiles'+(canTurn(p.t)?' · facing '+FACE_WORD[(p.r|0)&3]:'')+(pressMovesSelection()?' · '+(CONNECT_TYPES[p.t]?'drag onto floor to move, onto a machine to belt':'drag it to move')+' · arrows nudge':'')+'</small></span>'
+    host.innerHTML='<div class="refit-sel-head"><span class="refit-sel-art" aria-hidden="true"></span><span class="refit-sel-name"><b>'+esc(propLabel(p.t))+'</b><small>'+p.w+' × '+p.h+(p.w*p.h===1?' tile':' tiles')+(canTurn(p.t)?' · facing '+FACE_WORD[(p.r|0)&3]:'')+(pressMovesSelection()?' · '+(CONNECT_TYPES[p.t]?'drag onto floor to move, onto a machine to belt':'drag it to move')+' · arrows nudge':'')+'</small></span>'
       +'<button class="bb sm refit-sel-x" type="button" aria-label="Deselect" data-tip="Deselect · Esc">\u2715</button></div><div class="refit-selection-actions"></div>';
     propArtInto(host.querySelector('.refit-sel-art'),p);
     host.querySelector('.refit-sel-x').onclick=()=>{selectedPropId=null;renderSelection();setHint();sfx('click');};
@@ -5621,6 +5602,9 @@ const Build = (() => {
     if(WORKSTATION_TYPES[p.t])actions.before(sitsRow(p));   // the desk's agent is picked RIGHT HERE, one click (no CONFIGURE, no modal)
     const addKey=(label,key,fn,cls)=>{const b=document.createElement('button');b.className='bb sm refit-sel-act'+(cls?' '+cls:'');b.type='button';b.innerHTML='<span>'+esc(label)+'</span>'+(key?'<kbd>'+esc(key)+'</kbd>':'');b.onclick=fn;actions.appendChild(b);return b;};
     const add=(label,fn)=>addKey(label,'',fn);
+    // A desk only opens a step when the model confirms that exact desk/port pair.
+    const port = WORKSTATION_TYPES[p.t] && station.deskMate?.(p);
+    if (port) add('EDIT STEP', () => openWorkflowPanel(port.id, true));
     // (no MOVE key — SELECT MOVES, 10-11: the selected piece moves when dragged; the sub-line above says so)
     if(canTurn(p.t))addKey('TURN','R',()=>{const nr=nextFace(p.t,p.r|0,1);feedback(station.faceProp(p.id,nr,propBox(p.t,nr,p)),orientEv(),'turned');renderSelection();});
     if(canFlip(p.t))addKey('FLIP','M',()=>{feedback(station.mirrorProp(p.id),orientEv(),'flipped');renderSelection();});
@@ -5636,7 +5620,7 @@ const Build = (() => {
       if(k<UserProps.SCALES[UserProps.SCALES.length-1])add('SIZE + ('+Math.round(k*100)+'%)',()=>sizeMadeProp(1,p.t));
       if(!made.side&&!made.symmetric)add('\u21bb SIDE VIEW',async()=>{setHint('Starting a side view of '+(made.label||'this prop')+'\u2026');const r=await startMakeSide(p.t);if(!r)setHint('A prop job is already running \u00b7 wait for it to finish');else setHint(r.ok?'Making a side view of '+(made.label||'this prop')+' \u00b7 about $0.30 \u00b7 it turns with R when it lands':(r.message||'That side view could not be started.'));});
     }
-    if(isEditableProp(p.t)&&!WORKSTATION_TYPES[p.t])add('CONFIGURE',()=>configureProp(p,orientEv()));
+    if(isEditableProp(p.t)&&!WORKSTATION_TYPES[p.t])add(isDisplay(p.t)?(p.appId?'CHANGE APP':'CHOOSE APP'):'CONFIGURE',()=>configureProp(p,orientEv()));
     addKey('DELETE','Del',()=>deleteSelected(orientEv()),'refit-sel-del');
     // typing an exact tile: its own key in the grid (the arrows nudge; this is for "put it at 12, 4"), the fields only when asked
     addKey('POSITION','',()=>{positionOpen=!positionOpen;renderSelection();},'refit-sel-pos').setAttribute('aria-expanded',String(positionOpen));
@@ -6332,10 +6316,10 @@ const Build = (() => {
   }
   function renderRoomCard(host, rm) {
     const isSpawn = rm.id === station.spawnRoomId(), corridor = rm.kind === 'corridor', plain = rm.rects.length === 1;
-    const kd = station.ROOM_KINDS[rm.kind] || {}, b = rm.rects[0];
+    const kd = station.ROOM_KINDS[rm.kind] || {}, b = rm.rects[0], named = typeof RoomScope !== 'undefined' ? RoomScope.nameRecord(station,rm.id) : rm;
     const shape = plain ? (b.x2 - b.x1 + 1) + ' × ' + (b.y2 - b.y1 + 1) : rm.rects.length + ' sections';
     host.innerHTML = '<div class="refit-sel-head"><span class="refit-sel-art is-room" aria-hidden="true"></span><span class="refit-sel-name">'
-      + '<input class="refit-room-name" type="text" maxlength="40" aria-label="Room name" placeholder="name this room" value="' + esc(rm.name || '') + '">'
+      + '<input class="refit-room-name" type="text" maxlength="24" aria-label="Room name" placeholder="name this room" value="' + esc(named.name || '') + '">'
       + '<small>' + esc((kd.label || rm.kind) + ' · ' + shape + ' · ' + roomTiles(rm) + ' tiles' + (isSpawn ? ' · the spawn room' : '') + ' · drag inside to move · arrows nudge') + '</small></span>'
       + '<button class="bb sm refit-sel-x" type="button" aria-label="Deselect" data-tip="Let go of the room · Esc">\u2715</button></div><div class="refit-selection-actions"></div>';
     // the art well: the room's own deck, painted by the bake
@@ -6347,11 +6331,11 @@ const Build = (() => {
     host.querySelector('.refit-sel-x').onclick = () => { selectRoom(null); sfx('click'); };
     // the name: type to rename — Enter or leaving the field saves it (Esc puts it back)
     const nameEl = host.querySelector('.refit-room-name');
-    let saved = rm.name || '';
+    let saved = named.name || '';
     const saveName = () => {
       const v = (nameEl.value || '').trim();
       if (v === saved) return;
-      const res = station.renameRoom(rm.id, v);
+      const res = typeof RoomScope !== 'undefined' ? RoomScope.rename(station,rm.id,v) : station.renameRoom(rm.id, v);
       if (res && res.ok) { saved = v; sfx('click'); } else { sfx('bad'); nameEl.value = saved; }
     };
     nameEl.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); nameEl.blur(); } else if (e.key === 'Escape') { e.preventDefault(); nameEl.value = saved; nameEl.blur(); } };
@@ -6434,6 +6418,7 @@ const Build = (() => {
     if (t === 'filter') return typeof WorkflowPanel !== 'undefined' ? openFlowCard(p.id) : openJunctionEditor(p.id, ev);
     if (t === 'airlock') return openDoorPicker(p.id, ev);
     if (t === 'connector_portal') return openConnectorEditor(p.id, ev);
+    if (isDisplay(t)) return RoomDisplays.configure(p.id);
     if (t === 'plugin_terminal') return openPluginBinder(p.id, ev);
     if (t === 'intake' || t === 'outbox' || t === 'merger' || t === 'splitter' || t === 'joiner' || t === 'loop') return openFlowCard(p.id);
     // no config surface: answer the click honestly instead of doing nothing
@@ -6446,13 +6431,14 @@ const Build = (() => {
      green CLICK TO PLACE while the click snapped onto a belt the model then refused, or landed the piece on another tile */
   const SNAP_JUNCTIONS = { filter: 1, splitter: 1, merger: 1, joiner: 1, loop: 1 };
   function junctionSnap(t, px, py) {
+    if (isDisplay(t)) return DisplayProp.snap(station,t,px,py);
     if (!SNAP_JUNCTIONS[t] || station.beltAt(px, py)) return null;
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) if (station.beltAt(px + dx, py + dy)) return { x: px + dx, y: py + dy };
     return null;
   }
   const openPropEditor = (id, t, ev) => { const p = station && station.propById(id); if (p) configureProp(p, ev); };
   const PROP_EDITABLE = { bay: 1, filter: 1, merger: 1, splitter: 1, joiner: 1, loop: 1, airlock: 1, connector_portal: 1, plugin_terminal: 1, intake: 1, outbox: 1 };   // merger/splitter = flow card only (no config)
-  const isEditableProp = t => !!PROP_EDITABLE[t] || !!WORKSTATION_TYPES[t];   // a workstation binds an agent + opens its picker on place/click
+  const isEditableProp = t => isDisplay(t) || !!PROP_EDITABLE[t] || !!WORKSTATION_TYPES[t];   // a workstation binds an agent + opens its picker on place/click
   function beltUnderFoot(t, x, y, size) {
     if (!CONNECT_TYPES[t] || JUNCTION_TAG_TYPES[t] || !linkedFloor()) return null;
     const tiles = new Set();
@@ -6467,12 +6453,9 @@ const Build = (() => {
   // the pointer: the ghost, its art and the landing flash stand THERE (final floor lane M4 — preview == commit)
   const landRect = (foot, rect, s) => (foot && foot.v && foot.v.ok && foot.v.x != null) ? { x1: foot.v.x, y1: foot.v.y, x2: foot.v.x + s.w - 1, y2: foot.v.y + s.h - 1 } : rect;
   function commitPropStamp(d, ev) {
-    // CLICK-ON-MACHINE WINS: a click (no drag) on ANY existing prop inspects it instead of attempting
-    // a placement on top of it — placement happens only on clear deck. (The old rule only caught a
-    // same-type editable prop, so clicking a bay with a desk armed silently tried an invalid place —
-    // the exact "it believes I'm trying to place something" complaint.)
+    // CLICK-ON-MACHINE WINS: a click inspects an existing piece. A drag places.
     if (!d.moved) {
-      const exist = station.propAt(d.cur.tx, d.cur.ty);
+      const exist = (isDisplay(propType) && propAtEvent(ev)) || station.propAt(d.cur.tx, d.cur.ty);
       const ep = exist && station.propById(exist);
       if (ep) { onInspect(ep, ev); return; }
     }
@@ -6484,7 +6467,7 @@ const Build = (() => {
     // NEXT to one, snap it onto the nearest belt tile instead of leaving an inert junction (the exact
     // silent failure of the 2026-07-05 playtest). Dropped ON a belt already? Unchanged. (junctionSnap — the hover ghost asks the same)
     const snapped = junctionSnap(propType, px, py);
-    if (snapped) { px = snapped.x; py = snapped.y; flashTip(ev, 'snapped onto the line', true); }
+    if (snapped) { px = snapped.x; py = snapped.y; if (!isDisplay(propType)) flashTip(ev, 'snapped onto the line', true); }
     const placement = { t: propType, x: px, y: py, w: s.w, h: s.h, block: propSpec(propType).blocks !== false };
     const pr = propFacing(propType), pm = propFlipOn(propType);
     if (pr) placement.r = pr;                            // orientation rides the placement (omitted when south)
@@ -6536,17 +6519,16 @@ const Build = (() => {
         if (propType === 'connector_portal') { if (Tutorial.onConnectorPlaced) Tutorial.onConnectorPlaced(); }
         else if ((!isEditableProp(propType) || CONNECT_TYPES[propType]) && Tutorial.onPropPlaced) Tutorial.onPropPlaced(propType);
       }
-      // PLACEMENT FLOW (2026-08-10, Andrew's order): a prop stamp KEEPS the tool and the pick
-      // armed — dropping to SELECT here threw the user out of the prop drawer after EVERY
-      // placement, so furnishing a room meant a re-pick per prop. Double-stamping on top of the
-      // fresh prop can't happen (CLICK-ON-MACHINE WINS inspects it; occupied tiles fail red).
-      // ESC / right-click still drops the tool; rooms and blueprints keep their one-shot flow.
-      // Configuration is a separate, explicit click on the placed object.
+      // Keep the tool armed after a stamp. The selection card offers explicit configuration.
     }
     if (res && res.ok) renderEquipmentInfo(propType);
     if (res && res.ok && held && held.newLine) {   // NEW LINE (startNewLine): one INBOX, where they clicked — then the hand's way on
       setHand(null, { silent: true });
       return feedback(res, ev, 'INBOX PLACED · DRAG FROM IT TO LAY YOUR LINE');
+    }
+    if (res && res.ok && isDisplay(propType)) {
+      deselectTool();
+      setSelection([res.id]); return feedback(res, ev, 'Display placed · Choose app in the selection card');
     }
     if (res && res.ok && WORKSTATION_TYPES[propType]) {
       if (owner) { deskOwner = null; setHint(); }   // the next desk dropped is nobody's until picked
@@ -6647,13 +6629,14 @@ const Build = (() => {
     }
     feedback(res, ev, res && res.dir ? ('belt → ' + res.dir) : 'belt');
   }
+  function moveDelta(d,p) {
+    const dx = d.cur.tx - d.start.tx, dy = d.cur.ty - d.start.ty;
+    return p && isDisplay(p.t) ? DisplayProp.move(station,p,dx,dy) : {dx,dy};
+  }
   function commitPropMove(d, ev) {
-    let dx = d.cur.tx - d.start.tx, dy = d.cur.ty - d.start.ty;
+    const mp = station.propById(d.propId), {dx,dy} = moveDelta(d,mp);
     if (!dx && !dy) { hideTip(); return; }
-    // a MOVE is only ever a move: an OUTBOX aimed at another line's INBOX is THE HAND's SEND TO (selectedDragAims / planHandGesture —
-    // its ghost, its commit); the old propmove SEND TO here could only be reached by Shift-moving onto an INBOX and letting Shift go
-    // before the release, and then sent where its own ghost had shown a refused move (wave 2, build-13)
-    const mp = station.propById(d.propId);
+    // A move never configures a handoff. Its preview and release share the same snapped delta.
     // belts never ride along with a machine: say so at the drop (the ghost already warned amber)
     const left = mp ? beltsLeftBehind(mp, mp.x + dx, mp.y + dy) : 0;
     // (a SELECTED conveyor machine let go on another machine never lands here: that drag is THE HAND's — selectedDragAims)
@@ -7267,7 +7250,7 @@ const Build = (() => {
       sfx(r.ok ? 'click' : 'bad'); floatHistory(r, ev.shiftKey ? 'REDID' : 'UNDID'); return;
     }
     if ((ev.ctrlKey || ev.metaKey) && (ev.key === 'y' || ev.key === 'Y')) { ev.preventDefault(); dropPickOff(); const r = station.redo(); sfx(r.ok ? 'click' : 'bad'); floatHistory(r, 'REDID'); return; }
-    if (ev.key === '/') { ev.preventDefault(); buildGroup = 'props'; selectTool('select'); root.querySelector('#refit-propsearch-input')?.focus(); return; }
+    if (ev.key === '/') { ev.preventDefault(); focusPropSearch(); return; }
     if (ev.key === 'f' || ev.key === 'F') { fitCamera(); return; }
     // THE HAND: R mid-drag flips the belt's corner; Q picks up one like the piece under the pointer (Q again puts it down)
     if ((ev.key === 'r' || ev.key === 'R') && drag && HAND_PLAN_MODES[drag.mode]) { ev.preventDefault(); flipCorner(); return; }
@@ -7320,16 +7303,8 @@ const Build = (() => {
   /* ---------- geometry helpers (world tiles) ---------- */
   function norm(a, b) { return { x1: Math.min(a.tx, b.tx), y1: Math.min(a.ty, b.ty), x2: Math.max(a.tx, b.tx), y2: Math.max(a.ty, b.ty) }; }
 
-  /* ---------- CLICK ALSO PLACES (2026-08-07) ----------
-     ROOM and HALLWAY were drag-ONLY, and a plain click was worse than nothing: it committed a 1×1
-     footprint, which the model correctly rejects ("room min 3×3", "hallway too short"). So the most
-     natural thing to try with a tool armed — point at the floor and click — was guaranteed to fail
-     and to teach a size rule by refusing you. Now a click stamps the LAST SIZE YOU DREW (seeded at
-     a sensible default), the same size the hover ghost has been previewing under the cursor the
-     whole time, so what a click does is visible BEFORE you commit to it. Dragging still does
-     exactly what it always did, and every drag re-teaches the click its size.
-     The cursor tile is the footprint's TOP-LEFT — identical to where a drag starts from — so the
-     ghost never jumps when you switch from clicking to dragging. */
+  // Place by size repeats the last snapped dimensions. Hallways still stamp on click.
+  // Both previews use the cursor tile as the top-left corner.
   const DEFAULT_ROOM = { w: 7, h: 5 };   // one screen-legible room; over MIN_ROOM (3) with room to spare
   let stampW = DEFAULT_ROOM.w, stampH = DEFAULT_ROOM.h;   // last ROOM size drawn
   let hallLen = 8, hallVert = false;                      // last HALLWAY run drawn (long axis + orientation)
@@ -7556,7 +7531,7 @@ const Build = (() => {
       // ROOM / HALLWAY armed: the footprint a CLICK would stamp, previewed under the cursor and
       // validated live — so "what happens if I press here" is answered before you press. A drag
       // from the same tile takes over the moment you move (drag.mode 'draw' below).
-      if ((tool === 'room' || tool === 'hall') && hoverTile && !station.propAt(hoverTile.tx, hoverTile.ty)) {
+      if (((tool === 'room' && stampRoom) || tool === 'hall') && hoverTile && !station.propAt(hoverTile.tx, hoverTile.ty)) {
         const rect = snapFit(stampRectFor(hoverTile.tx, hoverTile.ty), {});
         const v = tool === 'hall' ? station.canPlaceHallway([rect]) : station.canPlaceRoom([rect], kind);
         return { rects: [rect], v, kind: tool, stamp: true };
@@ -7564,6 +7539,7 @@ const Build = (() => {
       return null;
     }
     if (drag.mode === 'draw') {
+      if (!drag.moved && tool === 'room' && !stampRoom) return null;
       const rect = snapFit((tool === 'hall') ? laneRect(drag.start, drag.cur) : norm(drag.start, drag.cur), { resize: true });
       const v = (tool === 'hall') ? station.canPlaceHallway([rect]) : station.canPlaceRoom([rect], kind);
       return { rects: [rect], v, kind: tool };
@@ -7575,7 +7551,8 @@ const Build = (() => {
     if (drag.mode === 'propstamp') {
       const row = rowSpots(drag);
       if (row) return { rects: row.map(r => ({ x1: r.x, y1: r.y, x2: r.x + r.w - 1, y2: r.y + r.h - 1 })), v: { ok: row.some(r => r.v && r.v.ok) }, kind: 'prop', row };
-      const s = propBox(propType, propFacing(propType)), tx = drag.cur.tx, ty = drag.cur.ty;   // ghost shows the TURNED box
+      const s = propBox(propType, propFacing(propType)), sn = isDisplay(propType) && junctionSnap(propType,drag.cur.tx,drag.cur.ty);
+      const tx = sn ? sn.x : drag.cur.tx, ty = sn ? sn.y : drag.cur.ty;
       const rect = { x1: tx, y1: ty, x2: tx + s.w - 1, y2: ty + s.h - 1 };
       const links = isWorkflowType(propType) ? ghostLinks({ props: [{ t: propType, x: tx, y: ty, w: s.w, h: s.h }] }) : [];
       const foot = beltUnderFoot(propType,tx,ty,s);
@@ -7583,7 +7560,7 @@ const Build = (() => {
     }
     if (drag.mode === 'propmove') {
       const p = station.propById(drag.propId); if (!p) return null;
-      const dx = drag.cur.tx - drag.start.tx, dy = drag.cur.ty - drag.start.ty;
+      const {dx,dy} = moveDelta(drag,p);
       const nx = p.x + dx, ny = p.y + dy;
       const rect = { x1: nx, y1: ny, x2: nx + p.w - 1, y2: ny + p.h - 1 };
       const links = isWorkflowType(p.t) && (dx || dy) ? ghostLinks({ props: [{ t: p.t, x: nx, y: ny, w: p.w, h: p.h }], ignoreId: p.id }) : [];
@@ -7825,7 +7802,8 @@ const Build = (() => {
     drawLayer('bayNames', () => {
       if (typeof PropSprites !== 'undefined' && PropSprites.drawBayNames) {
         PropSprites.setCtx(ctx);
-        PropSprites.drawBayNames(frameBayLabels, zoom, window.devicePixelRatio || 1);
+        if (typeof WorkstationArt !== 'undefined') WorkstationArt.drawNames(ctx, PropSprites, frameBayLabels, zoom, window.devicePixelRatio || 1);
+        else PropSprites.drawBayNames(frameBayLabels, zoom, window.devicePixelRatio || 1);
       }
     });
     // the candidate field is an INSTRUMENT — above the light with the crosshair, or the deck swallows it
@@ -8149,15 +8127,8 @@ const Build = (() => {
     if(PropSprites.setSurfaceLayout)PropSprites.setSurfaceLayout(list,cacheGeo);
     if (!list.length) return;
     PropSprites.setCtx(ctx); PropSprites.setNow(now);
-    // MOUNT LIFT — resolved per frame through station.mountOf, the SAME seam world.js draws through.
-    // BUILD MODE is where props are actually placed, so a table-top prop that only lifted in the live world
-    // looked, in the one view you judge it from, like it had been dropped INSIDE the table.
-    // Authored mounts sort after their whole host, including children on a deep table's far row.
-    // …resolved ONCE PER EDIT, not per frame: mountOf is O(props) inside the model (a propById find
-    // plus a surface-host scan), so asking it for every prop every frame was O(props²) at 60fps —
-    // and the map+sort it fed allocated two arrays a frame for an order that cannot change without a
-    // station.onChange. The wrapper object for a MOUNTED prop is still built per frame (as before),
-    // so PropSprites keeps reading the live prop, never a snapshot of it.
+    // Share world.js mount order. Cache it per edit to avoid quadratic scans, keeping live prop records.
+    const rig = typeof WorkstationArt !== 'undefined' && WorkstationArt.frame(ctx, T(), valPlan, cacheGeo?.origin);
     /* VIEWPORT CULL. Measured 2026-08-08: on a 337-prop floor the props layer was 28.8ms of a 32ms
        frame — PropSprites renders every prop procedurally, every frame, with no offscreen cache. A
        prop entirely off the glass paints nothing, so the frame owes it nothing; culling changes what
@@ -8191,6 +8162,11 @@ const Build = (() => {
         if (!bayNames) { bayNames = new Map(); for (const a of ((opts && typeof opts.agents === 'function' && opts.agents()) || [])) bayNames.set(a.id, a.name); }
         const nm = bayNames.get(p.agentId);
         if (nm) dp = Object.assign(dp === p ? Object.assign({}, p) : dp, { dockName: nm });
+        if (p.deskId && rig && station.deskMate(p)) {
+          frameBayLabels.push(WorkstationArt.label(dp, tp));
+          rig.mount(dp);
+          continue;
+        }
         frameBayLabels.push(dp);
       }
       const land = landings.size ? landState(p.id, now) : null;
@@ -8200,6 +8176,7 @@ const Build = (() => {
         try { PropSprites.draw(dp, true); } finally { ctx.restore(); }
       } else PropSprites.draw(dp, true);
     }
+    if (rig) rig.parked();
     drawVanishing(now);
   }
   /* 4 tiles = 48px at TILE 12. The worst upward overshoot in the whole prop catalog is 21px above a
@@ -8305,14 +8282,15 @@ const Build = (() => {
      over the station — never across the hull into space — and beside the machine its "HERE" names, slid onto the visible
      glass by captionFit. It never covers a bay's name plate either (world.js captionInStation refuses the live floor's plates
      the same way): the gantry plate PropSprites.drawBayNames paints this frame for every bound bay drawProps listed — centred
-     on the bay, straddling its top edge, 11px tall. A spot that fails answers null, so ghostline.js tries the caption's next
+     on the bay, with a smaller inset plate on a paired workstation. A spot that fails answers null, so ghostline.js tries the caption's next
      spot (and with none clear it sits the pass out). */
   function ghostCaptionFit(box, n) {
     const t = T(), b = GhostLine.onStation(box, n, buildRoomBoxes(), t, bx => { captionFit(bx); return true; });
     if (!b) return null;
     for (const p of frameBayLabels) {
-      const w = Math.max(12, (p.w || 1) * t - 1), cx = (p.x + (p.w || 1) / 2) * t, top = p.y * t + 1 - 5.5;
-      if (b.x < cx + w / 2 && b.x + b.w > cx - w / 2 && b.y < top + 11 && b.y + b.h > top) return null;
+      const plate = p.namePlate, cx = (p.x + (p.w || 1) / 2) * t;
+      const w = plate ? plate.width : Math.max(12, (p.w || 1) * t - 1), top = plate ? plate.top : p.y * t + 1 - 5.5;
+      if (b.x < cx + w / 2 && b.x + b.w > cx - w / 2 && b.y < top + (plate ? plate.h : 11) && b.y + b.h > top) return null;
     }
     return b;
   }
@@ -9305,6 +9283,8 @@ const Build = (() => {
     if (g.kind === 'resize') return (g.v && g.v.msg) || 'Choose a clear space';   // a room's own refusal names its own reason
     if (g.v && g.v.short) return g.v.short;   // a refusal with a floor caption of its own (a belt out of an OUTBOX / into an INBOX)
     const code = g.v && g.v.error;
+    if (g.kind === 'room' && code === 'TOO_SMALL') return 'Drag to at least ' + station.MIN_ROOM + ' × ' + station.MIN_ROOM;
+    if (g.kind === 'room' && code === 'OVERLAP') return 'Draw outside the existing room';
     if (code === 'OFF_DECK') return 'Place this on a room floor';
     if (code === 'NEEDS_WALL') return 'Place this against the back wall';
     if (code === 'NEEDS_SURFACE') return 'Place this on a table or counter';
@@ -9484,7 +9464,8 @@ const Build = (() => {
     if (!g.belt && !g.move && g.kind !== 'line' && w * h > 1) lines[0] = dims + '   ' + (w * h) + ' TILES';
     // (a line that fits laid out: the drawn shape will not go here, but the click lays the same line out round what stands here)
     if (!ok) lines.push(g.kind === 'line' && g.laid ? 'THE DRAWN SHAPE DOES NOT FIT HERE — IT WILL BE LAID OUT TO FIT' : ((footprint && footprint.msg) || placementReason(g)).toUpperCase());
-    // the hover preview teaches BOTH gestures: this size on a click, any size on a drag
+    else if (g.kind === 'room' && !g.stamp) lines.push('RELEASE TO BUILD');
+    else if (g.stamp && root.classList.contains('library-drag')) lines.push('RELEASE TO PLACE');
     else if (g.stamp) lines.push(g.insert ? (propType === 'bay' ? 'INSERT A STEP — THE LINE MAKES ROOM' : 'CLICK TO PUT IT ON THIS BELT') : g.kind === 'prop' ? (rowable(propType) ? 'CLICK TO PLACE · DRAG FOR A ROW' : 'CLICK TO PLACE') : 'CLICK TO PLACE · DRAG TO SIZE');
     /* SPACING (2026-09-27 audit B4): a dock hooks every belt in the 1-tile ring around it, so two docks with one empty tile
        between them share that tile — a belt there hooks BOTH, and the job goes nowhere. Said while the ghost is in hand,
@@ -9909,37 +9890,36 @@ const Build = (() => {
     });
   }
 
-  /* WORK › AUTOMATE › WORKFLOWS (2026-09-27 audit F1): the conveyor builder had no door named for what people come to do. This one opens
-     BUILD MODE on the Conveyors tab and, when the floor already has a line, docks that line's Workflow panel so its sentence and
-     steps are the first thing on screen; with no line yet the CONVEYOR LINES library is what shows. */
+  // Build opens the preset guide for unstaffed lines, otherwise the first line or the conveyor library.
   function openWorkflows() {
-    pendingGroup = 'workflow'; writeLastGroup('workflow');
-    if (!running) open(); else { buildGroup = 'workflow'; selectTool('select'); }
-    if (!running || !station) return;
-    // the panel names the line from the compiled line groups (valComps): compile NOW, or it opens on a bare "single BAY"
-    try { rebake(); } catch (e) { /* the frame loop compiles on its next tick; the panel repaints when it does */ }
-    /* ONE DOOR TO SET UP A PRESET (2026-09-28): while a work preset's line still has a step nobody works, WORKFLOWS opens its
-       setup guide (who works each step + the sample job) — the onboarding pick's closing line points here. Once every
-       step is staffed it opens the Workflow panel as always. */
+    if (!enterConveyors()) return;
     const ex = currentPresetExample();
     if (ex && ex.roles.length && ex.roles.some(r => !r.agentId)) { openPresetExample(); return; }
     const first = station.props().find(p => p.t === 'intake') || station.props().find(p => p.t === 'bay');
     if (first && typeof WorkflowPanel !== 'undefined') { try { openFlowCard(first.id); } catch (e) {} }
     else if (!first) { try { selectTool('line'); } catch (e) {} }
   }
-  /* EDIT WORKFLOW (2026-09-30): the WORKFLOWS window's door into the full editor — BUILD MODE open on the floor with THIS line's own
-     Workflow panel on screen (the diagram, every step's instructions, what starts it, its budget, floor edits). */
-  function editLine(propId) {
+  function enterConveyors(propId) {
     pendingGroup = 'workflow'; writeLastGroup('workflow');
     if (!running) open(); else { buildGroup = 'workflow'; selectTool('select'); }
-    if (!running || !station || !station.propById(propId)) return false;
-    try { rebake(); } catch (e) { /* the frame loop compiles on its next tick; the panel repaints when it does */ }
-    try { openFlowCard(propId); } catch (e) { return false; }
+    if (!running || !station || (propId && !station.propById(propId))) return false;
+    try { rebake(); } catch (e) { /* compile names and groups now or on the next tick */ }
     return true;
   }
-  const api = { init, open, openWorkflows, editLine, testJobForProp, close, toggle, isOpen, requisition, refitNames: guideNames, openAssign, placeDeskFor, noteLineShipped, markLineShipped, lineShipSpent, lineOfAgentInfo, summonForRole, nagLabel: code => VAL_LABEL[code] || code,
+  // Work edits steps in the strip. Layout selects the physical conveyor. Keep the full panel for route settings.
+  function editLineLayout(propId) {
+    if (!propId || !enterConveyors(propId)) return false;
+    focusPropOnFloor(propId);
+    frameLineOnFloor(lineOfProp(propId)?.key);
+    return selectWholeLine(propId, orientEv());
+  }
+  function editLine(propId) {
+    if (!propId || !enterConveyors(propId)) return false;
+    try { openFlowCard(propId); return true; } catch (e) { return false; }
+  }
+  const api = { init, open, openWorkflows, editLine, editLineLayout, testJobForProp, close, toggle, isOpen, requisition, refitNames: guideNames, openAssign, placeDeskFor, noteLineShipped, markLineShipped, lineShipSpent, lineOfAgentInfo, summonForRole, nagLabel: code => VAL_LABEL[code] || code,
     // the WORKFLOWS window speaks the shelf's own words and shows the shelf's own art (one name per line, never a second one)
-    lineWords: () => ({ plain: LINE_PLAIN, purpose: LINE_PURPOSE }), lineSchematic: bp => lineSchematic(bp), machineStill: t => machineStill(t),
+    lineWords: () => ({ plain: LINE_PLAIN, purpose: LINE_PURPOSE }), lineSchematic: bp => lineSchematic(bp), machineStill: renderMachineStill,
     // (org P18) the shelf's FOR YOUR GOAL line, for WORKFLOWS › NEW WORKFLOW to lead with (null when no belief names a shape)
     goalLine: () => { const g = goalLine(); return g ? { id: g.bp.id, why: g.why, quote: g.quote } : null; },
     nagWhy: valWhy };   // nagLabel: the floor's own nag copy for a compiler code (ROUTINES RUN NOW refusal reads it); nagWhy: the full fix sentence the hover card + Workflow panel say (station.layout reads it)

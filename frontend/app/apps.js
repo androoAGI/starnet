@@ -6,7 +6,7 @@
    station's normal rules, and the page appears the moment the crew writes it. Changing an app is the same move
    from the bar under its window: describe the change.
 
-   Owns: the APPS window (NEW APP + your apps), the APPS dock (hidden until the first app exists), the bar under
+   Owns: the APPS window (NEW APP + your apps), the bar under
    every app window (change · refresh · honest status), and the station-bridge verbs app.reload / app.data (see
    stationcommands.js). The frame, bridge and kit are PluginHost's (frontend/app/pluginhost.js, the 'app' kind).
 
@@ -33,77 +33,34 @@
     ['Weekly Recap', 'Every Friday evening, a one-page recap of what my crew finished this week, grouped by project. Refresh weekly.']
   ];
 
+  // A background refresh must not replace a newer answer (or revive an app just deleted).
+  let nextRead = 0, lastRead = 0;
   async function load() {
+    const seq = ++nextRead;
     try {
       const r = await fetch('/api/apps');
       if (!r.ok) throw new Error('HTTP ' + r.status);
       const j = await r.json();
-      list = Array.isArray(j.apps) ? j.apps : [];
+      if (!Array.isArray(j.apps) || j.apps.some(a => !a?.id || !a.name)) throw new Error('Invalid app list');
+      if (seq < lastRead) return !loadError;
+      list = j.apps;
       routinesOn = j.routinesOn !== false;
       loadError = false;
-    } catch (_) { loadError = true; return false; }   // keep the last known list; the window says it could not load
+    } catch (_) {
+      if (seq < lastRead) return !loadError;
+      lastRead = seq;
+      loadError = true;
+      rerenderList();
+      return false;
+    }
+    lastRead = seq;
     const h = host();
     for (const a of list) if (h && h.registerApp) h.registerApp(a);
-    syncDock();
+    if (typeof RoomDisplays !== 'undefined') RoomDisplays.refresh(list);
+    rerenderList();
     return true;
   }
   const find = (id) => list.find((a) => a.id === id) || null;
-
-  /* THE DOCK FOLLOWS THE LIST: no APPS button until the Commander has an app (NEW APP lives under BUILD until then);
-     after that the APPS menu opens each app in one click. */
-  function syncDock() {
-    const group = document.querySelector('#bottombar .bb-group[data-group="apps"]');
-    if (!group) return;
-    group.hidden = !list.length;
-    if (!list.length) group.classList.remove('open');
-    // ONE NEW APP DOOR: BUILD carries it only until the APPS dock exists — then it lives in APPS alone
-    const buildNew = document.getElementById('bb-newapp-build');
-    if (buildNew) buildNew.hidden = !!list.length;
-    const box = document.getElementById('bb-apps-items');
-    if (!box) return;
-    // each entry reads like every other dock item: the instrument icon, the name, ONE short line (its live status —
-    // never the whole description, which is what the manage window is for)
-    const sig = list.map((a) => a.id + '\u0000' + a.name).join('\u0001');
-    if (box.dataset.sig === sig) {
-      // same apps: only their one-line status moves ("Updated 3m ago") — update the text in place, so a focused
-      // dock item keeps focus and the keyboard model keeps working
-      box.querySelectorAll('.bb-app').forEach((b) => { const a = find(b.dataset.app), sm = b.querySelector('small'); if (a && sm) { const t = dockLine(a); if (sm.textContent !== t) sm.textContent = t; } });
-      return;
-    }
-    box.dataset.sig = sig;
-    box.textContent = '';
-    for (const a of list.slice(0, 12)) {
-      const b = document.createElement('button');
-      b.className = 'bb bb-app'; b.type = 'button'; b.setAttribute('role', 'menuitem'); b.dataset.hint = 'app'; b.dataset.app = a.id;
-      const i = document.createElement('span'); i.className = 'bb-i'; i.setAttribute('aria-hidden', 'true');
-      i.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2 3h12v10H2zM2 6h12M4.5 4.5h1M6.5 4.5h1"/></svg>';
-      const tx = document.createElement('span'); tx.className = 'bb-tx';
-      const nm = document.createElement('b'); nm.textContent = a.name;
-      const sm = document.createElement('small'); sm.textContent = dockLine(a);
-      tx.append(nm, sm); b.append(i, tx);
-      b.addEventListener('click', () => {
-        const cur = find(a.id), h = host();
-        if (cur && h && h.openApp) h.openApp(cur);
-        const trig = group.querySelector('.bb-grp');
-        if (group.classList.contains('open') && trig) trig.click();   // collapse the dock, like every other item
-      });
-      box.appendChild(b);
-    }
-    if (list.length > 12) {
-      const more = document.createElement('small'); more.className = 'bb-apps-more';
-      more.textContent = '+ ' + (list.length - 12) + ' more in MANAGE APPS';
-      box.appendChild(more);
-    }
-    const sep = document.createElement('div'); sep.className = 'bb-apps-sep'; sep.setAttribute('role', 'separator');
-    box.appendChild(sep);
-  }
-  // the dock's one line for an app: whether it exists yet / when it last changed, and whether it refreshes itself
-  function dockLine(a) {
-    const last = Math.max(a.updatedAt || 0, a.changedAt || 0);
-    const first = refreshing.has(a.id) ? 'Refreshing now' : last ? 'Updated ' + ago(last) : a.builtAt ? 'Built ' + ago(a.builtAt) : 'Not built yet';
-    const s = a.schedule;
-    return first + (s && !s.missing && s.enabled !== false ? ' · ' + (routinesOn ? 'refreshes ' + s.display : 'routines off') : '');
-  }
 
   function ago(t) {
     if (!t) return '';
@@ -216,7 +173,7 @@
       const r = await post('/api/cron/arm', { enabled: true });
       if (!r.ok) throw new Error('HTTP ' + r.status);
       notify('Scheduling is on: your apps refresh on schedule.');
-    } catch (_) { notify('Could not turn scheduling on — open WORK › AUTOMATE › SCHEDULES to check.', 'warn'); return; }
+    } catch (_) { notify('Could not turn scheduling on — open WORK › AUTOMATIONS › SCHEDULES to check.', 'warn'); return; }
     await load(); paintAll();
   }
   async function removeApp(id) {
@@ -225,7 +182,7 @@
       if (!r.ok) { const j = await r.json().catch(() => ({})); notify((j && j.error) || 'Could not delete that app.', 'warn'); return false; }
     } catch (_) { notify('Could not delete that app — the station did not answer.', 'warn'); return false; }
     dropLocal(id);
-    await load(); rerenderList();
+    await load();
     return true;
   }
   // the app is gone (deleted here, or by anything else): close its window, forget its session link, drop it from view
@@ -234,7 +191,9 @@
     const h = host(); if (h && h.forgetApp) h.forgetApp(id);
     forgetSession(id);
     list = list.filter((a) => a.id !== id);
-    syncDock();
+    if (typeof RoomDisplays !== 'undefined') RoomDisplays.refresh(list);
+    lastRead = ++nextRead;
+    rerenderList();
   }
   async function renameApp(id, name) {
     const n = String(name || '').trim();
@@ -247,7 +206,6 @@
     await load();
     const a = find(id), h = host();
     if (a && h && h.renameApp) h.renameApp(id, a.name);
-    rerenderList();
     return true;
   }
 
@@ -288,6 +246,7 @@
       bar.querySelector('.app-refresh').addEventListener('click', () => refreshNow(id));
       bar.querySelector('.app-arm').addEventListener('click', () => turnOnRoutines());
       wireAuto(bar, id);
+      if (typeof RoomDisplays !== 'undefined') RoomDisplays.mount(bar, id);
       body.appendChild(bar);
     }
     paintBar(bar, find(id));
@@ -360,6 +319,9 @@
   // repaint from what is already known (no fetch): every bar of `id` (or all), and the list's status lines
   function paintAll(id) {
     for (const [bar, appId] of barsOf(id)) paintBar(bar, find(appId));
+    paintRows();
+  }
+  function paintRows() {
     if (listEl && listEl.isConnected) listEl.querySelectorAll('.app-row').forEach((row) => {
       const a = find(row.dataset.app); if (!a) return;
       const st = row.querySelector('.app-row-status'); if (st) st.textContent = statusOf(a);
@@ -367,27 +329,50 @@
     });
   }
   function refreshBar(id) { return load().then(() => paintAll(id)); }
-  const repaintDock = () => syncDock();   // the status lines update in place (see syncDock)
 
-  /* ---- the APPS window ---------------------------------------------------------------------------------------- */
+  /* APPS opens the launcher, or the creation form when there are no apps. Both views
+     stay mounted. Returning to the list or receiving an app update keeps the draft. */
   let listEl = null;
+  function showView(view) {
+    const home = listEl.closest('.apps-home');
+    if (view) home.dataset.view = view;
+    const empty = lastRead > 0 && !loadError && !list.length;
+    const form = home.querySelector('.apps-new'), toggle = home.querySelector('[data-app-new]');
+    const editing = empty || home.dataset.view === 'new';
+    const draft = form.querySelector('#app-name').value || form.querySelector('#app-what').value;
+    form.hidden = !editing;
+    listEl.hidden = editing;
+    toggle.hidden = empty;
+    toggle.classList.toggle('primary', !editing);
+    toggle.textContent = editing ? '‹ Apps' : draft ? 'Resume draft' : '+ New app';
+    home.querySelector('.apps-h').textContent = editing ? 'New app' : 'Your apps';
+  }
   function rerenderList() {
     if (!listEl || !listEl.isConnected) return;
-    if (loadError && !list.length) { listEl.innerHTML = '<div class="ext-empty">Could not load your apps — the station did not answer. <button class="apps-btn" type="button" data-app-retry>RETRY</button></div>'; return; }
-    if (!list.length) { listEl.innerHTML = '<div class="ext-empty">No apps yet. Describe one above — your crew builds it in its own window.</div>'; return; }
-    // a card = NAME + ONE short status line + its keys; the description is the hover tip (no sentences under tiles)
-    listEl.innerHTML = list.map((a) => '<div class="mc-row ext-row app-row" data-app="' + esc(a.id) + '"' +
-      (a.description ? ' data-tip="' + esc(a.description) + '" aria-description="' + esc(a.description) + '"' : '') + '>' +
-      '<div class="mc-top"><b class="app-row-name">' + esc(a.name) + '</b><span class="mc-state ' + (built(a) ? 'app-ready' : 'app-unbuilt') + '">' + (built(a) ? '● ready' : '○ not built yet') + '</span></div>' +
-      '<div class="mc-hint app-row-status">' + esc(statusOf(a)) + '</div>' +
-      '<div class="mc-acts"><button class="apps-btn" type="button" data-app-open="' + esc(a.id) + '">OPEN</button>' +
-      (a.schedule && a.schedule.jobId && !a.schedule.missing ? '<button class="apps-btn" type="button" data-app-refresh="' + esc(a.id) + '"' + (refreshing.has(a.id) ? ' disabled' : '') + '>' + (refreshing.has(a.id) ? '⟳ REFRESHING…' : '⟳ REFRESH NOW') + '</button>' : '') +
-      '<button class="apps-btn" type="button" data-app-rename="' + esc(a.id) + '">RENAME</button>' +
-      '<button class="apps-btn danger" type="button" data-app-delete="' + esc(a.id) + '">DELETE</button></div></div>').join('');
-    listEl.querySelectorAll('[data-app-delete]').forEach((btn) => {
-      const del = () => removeApp(btn.dataset.appDelete);
-      if (typeof ArmConfirm !== 'undefined' && ArmConfirm.wire) ArmConfirm.wire(btn, { armedLabel: 'SURE? DELETE', restLabel: 'DELETE', timeoutMs: 4000, onConfirm: del });
-      else btn.addEventListener('click', del);
+    showView();
+    const error = listEl.parentElement.querySelector('.apps-error');
+    error.hidden = !loadError;
+    error.querySelector('span').textContent = list.length ? 'Couldn’t refresh apps. Showing the last known list.' : 'Couldn’t load apps.';
+    if (!lastRead) return;
+    // Keep focus, an in-progress rename and the open Manage controls on status updates.
+    const shape = JSON.stringify(list.map(a => [a.id, a.name, a.description, a.schedule?.jobId, a.schedule?.missing]));
+    if (shape === listEl._shape || listEl.querySelector('.app-rename-in')) { paintRows(); return; }
+    listEl._shape = shape;
+    listEl.innerHTML = list.map(a => {
+      const id = esc(a.id), name = esc(a.name);
+      return '<div class="app-row" data-app="' + id + '">' +
+        '<button class="apps-btn app-row-name" type="button" data-app-open="' + id + '" aria-label="Open ' + name + '"' +
+        (a.description ? ' data-tip="' + esc(a.description) + '" aria-description="' + esc(a.description) + '"' : '') + '>' + name + '</button>' +
+        '<button class="apps-btn rd-place" type="button" data-app-place="' + id + '" aria-label="Place ' + name + ' in room">Place in room</button>' +
+        '<button class="apps-btn app-manage" type="button" aria-expanded="false" aria-label="Manage ' + name + '" data-app-manage>Manage</button>' +
+        '<div class="app-row-status">' + esc(statusOf(a)) + '</div>' +
+        '<div class="app-actions" hidden>' +
+        (a.schedule && a.schedule.jobId && !a.schedule.missing ? '<button class="apps-btn" type="button" data-app-refresh="' + id + '"' + (refreshing.has(a.id) ? ' disabled' : '') + '>' + (refreshing.has(a.id) ? '⟳ REFRESHING…' : '⟳ REFRESH NOW') + '</button>' : '') +
+        '<button class="apps-btn" type="button" data-app-rename="' + id + '">RENAME</button>' +
+        '<button class="apps-btn danger" type="button" data-app-delete="' + id + '">DELETE</button></div></div>';
+    }).join('');
+    listEl.querySelectorAll('[data-app-delete]').forEach(btn => {
+      ArmConfirm.wire(btn, { armedLabel: 'SURE? DELETE', restLabel: 'DELETE', timeoutMs: 4000, onConfirm: () => removeApp(btn.dataset.appDelete) });
     });
   }
   // RENAME: the name becomes a field in place; Enter saves, Escape (or leaving it unchanged) puts the name back
@@ -402,7 +387,8 @@
     const finish = async (save) => {
       if (done) return; done = true;
       const v = inp.value.trim();
-      if (save && v && v !== a.name) { if (await renameApp(id, v)) return; }
+      inp.replaceWith(nameEl);
+      if (save && v && v !== a.name) await renameApp(id, v);
       rerenderList();
     };
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); finish(true); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); } });
@@ -411,58 +397,111 @@
     inp.focus(); inp.select();
   }
   function buildWindow(body) {
+    if (body.querySelector('.apps-home')) { rerenderList(); return; }
     body.innerHTML =
-      '<form class="apps-new mc-form" aria-label="New app">' +
-      '<div class="apps-h">NEW APP</div>' +
+      '<section class="apps-home">' +
+      '<div class="apps-tools"><strong class="apps-h">Your apps</strong><button class="apps-btn primary" type="button" data-app-new>+ New app</button></div>' +
+      '<div class="apps-error" role="status" hidden><span></span><button class="apps-btn" type="button" data-app-retry>Retry</button></div>' +
+      '<div class="apps-list"><div class="mc-hint">Loading apps…</div></div>' +
+      '<form class="apps-new" aria-label="New app" hidden>' +
+      '<button type="button" class="apps-btn rd-starter" data-results-app>Quick start · Results board</button>' +
       '<label for="app-name">Name</label>' +
-      '<input id="app-name" class="apps-field" maxlength="60" autocomplete="off" aria-describedby="apps-msg" placeholder="Call it anything">' +
+      '<input id="app-name" class="apps-field" data-draft maxlength="60" autocomplete="off" aria-describedby="apps-msg" placeholder="Name your app">' +
       '<label for="app-what">What should it do?</label>' +
-      '<textarea id="app-what" class="apps-field apps-what" maxlength="1500" rows="4" aria-describedby="apps-msg" placeholder="In your own words: what it shows or does, how it should look, and whether it updates by itself."></textarea>' +
-      '<div class="mc-hint">It can be anything — a dashboard, a tracker, a tool, a game. Say how it should look and work; where you don\'t, it matches the station.</div>' +
-      '<div class="apps-examples"><span class="mc-hint">Try:</span>' + EXAMPLES.map((e, i) => '<button class="apps-btn apps-chip" type="button" aria-pressed="false" data-app-example="' + i + '">' + esc(e[0]) + '</button>').join('') + '</div>' +
-      '<div class="mc-acts"><button class="apps-btn primary" id="app-create" type="submit">+ BUILD IT</button><span id="apps-msg" class="mc-hint apps-msg" role="status"></span></div>' +
-      '</form>' +
-      '<div class="apps-h">YOUR APPS</div>' +
-      '<div class="apps-list"><div class="mc-hint">loading…</div></div>';
-    listEl = body.querySelector('.apps-list');
-    const form = body.querySelector('.apps-new'), btn = body.querySelector('#app-create');
-    const nameEl = body.querySelector('#app-name'), whatEl = body.querySelector('#app-what'), msg = body.querySelector('.apps-msg');
-    const chips = body.querySelectorAll('[data-app-example]');
-    chips.forEach((b) => b.addEventListener('click', () => { const e = EXAMPLES[+b.dataset.appExample]; nameEl.value = e[0]; whatEl.value = e[1]; chips.forEach((c) => c.setAttribute('aria-pressed', String(c === b))); whatEl.focus(); }));
+      '<textarea id="app-what" class="apps-field apps-what" maxlength="1500" rows="3" aria-describedby="apps-msg" placeholder="Describe what it does, how it looks and when it should update."></textarea>' +
+      '<div class="apps-examples">' + EXAMPLES.map((e, i) => '<button class="apps-btn apps-chip" type="button" aria-pressed="false" data-app-example="' + i + '">' + esc(e[0]) + '</button>').join('') + '</div>' +
+      '<button class="apps-btn primary" id="app-create" type="submit">Build app</button></form>' +
+      '<div id="apps-msg" class="apps-msg" role="status"></div></section>';
+    const home = body.querySelector('.apps-home');
+    listEl = home.querySelector('.apps-list');
+    const form = home.querySelector('.apps-new'), btn = home.querySelector('#app-create');
+    const nameEl = home.querySelector('#app-name'), whatEl = home.querySelector('#app-what'), msg = home.querySelector('.apps-msg');
+    const chips = home.querySelectorAll('[data-app-example]');
+    const toggle = home.querySelector('[data-app-new]');
+    toggle.addEventListener('click', () => {
+      const opening = form.hidden;
+      showView(opening ? 'new' : 'list');
+      if (opening) { msg.textContent = ''; nameEl.focus(); }
+    });
+    form.addEventListener('input', () => {
+      home.dataset.view = 'new';
+      chips.forEach(c => c.setAttribute('aria-pressed', 'false'));
+    });
+    chips.forEach(b => b.addEventListener('click', () => {
+      home.dataset.view = 'new';
+      const e = EXAMPLES[+b.dataset.appExample];
+      nameEl.value = e[0]; whatEl.value = e[1]; whatEl.dataset.dirty = '1';
+      chips.forEach(c => c.setAttribute('aria-pressed', String(c === b)));
+      whatEl.focus();
+    }));
     form.addEventListener('submit', async (ev) => {
       ev.preventDefault();
       if (btn.disabled) return;
       const name = nameEl.value.trim(), what = whatEl.value.trim();
       if (!name) { msg.textContent = 'Give it a name.'; nameEl.focus(); return; }
       if (!what) { msg.textContent = 'Say what it should do.'; whatEl.focus(); return; }
-      btn.disabled = true; msg.textContent = 'Creating…';
+      home.dataset.view = 'new';
+      btn.disabled = toggle.disabled = nameEl.readOnly = whatEl.readOnly = true;
+      chips.forEach(c => { c.disabled = true; });
+      msg.textContent = 'Creating…';
       try {
         const out = await create(name, what);
-        nameEl.value = ''; whatEl.value = '';
+        nameEl.value = ''; whatEl.value = ''; delete whatEl.dataset.dirty;
+        chips.forEach(c => c.setAttribute('aria-pressed', 'false'));
+        home.dataset.view = 'list';
         msg.textContent = out.sent.ok
-          ? (out.sent.state === 'pending' ? 'Created — your request is waiting for delivery to the running task.' : 'Building — follow along in COMMS.')
+          ? (out.sent.state === 'pending' ? 'Created — your request is waiting for delivery to the running task.' : 'Sent to your crew. Follow along in COMMS.')
           : 'Created, but COMMS was not ready, so your crew does not have it yet. Your description is in the box under the app\'s window — press BUILD there.';
         rerenderList();
       } catch (e) { msg.textContent = (e && e.message) || String(e); }
-      finally { btn.disabled = false; }
+      finally {
+        btn.disabled = toggle.disabled = nameEl.readOnly = whatEl.readOnly = false;
+        chips.forEach(c => { c.disabled = false; });
+      }
     });
     // Enter in the description is a new line; Ctrl/Cmd+Enter builds
     whatEl.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); form.requestSubmit(); } });
-    body.addEventListener('click', (ev) => {
+    home.addEventListener('click', (ev) => {
+      const manage = ev.target.closest('[data-app-manage]');
+      if (manage) {
+        const actions = manage.closest('.app-row').querySelector('.app-actions');
+        actions.hidden = !actions.hidden;
+        manage.setAttribute('aria-expanded', String(!actions.hidden));
+        return;
+      }
+      const place = ev.target.closest('[data-app-place]');
+      if (place) {
+        const id = place.dataset.appPlace;
+        RoomDisplays.request({ id, created: find(id)?.createdAt }).catch(e => notify(e.message, 'warn'));
+        return;
+      }
+      if (ev.target.closest('[data-results-app]')) {
+        RoomDisplays.createResultsApp(nameEl.value.trim()).then(app => {
+          if (app) { showView('list'); host()?.openApp(app); }
+        }).catch(e => notify(e.message, 'warn'));
+        return;
+      }
       const o = ev.target.closest('[data-app-open]');
       if (o) { const a = find(o.dataset.appOpen), h = host(); if (a && h) h.openApp(a); return; }
       const r = ev.target.closest('[data-app-refresh]');
       if (r) { refreshNow(r.dataset.appRefresh); return; }
       const n = ev.target.closest('[data-app-rename]');
       if (n) { startRename(n.dataset.appRename); return; }
-      if (ev.target.closest('[data-app-retry]')) { listEl.innerHTML = '<div class="mc-hint">loading…</div>'; load().then(rerenderList); }
+      const retry = ev.target.closest('[data-app-retry]');
+      if (retry) {
+        retry.disabled = true; retry.textContent = 'Retrying…';
+        load().finally(() => { retry.disabled = false; retry.textContent = 'Retry'; });
+      }
     });
-    load().then(rerenderList);
+    rerenderList();
+    load();
   }
   function openNew() {
     const ui = UI(); if (!ui || !ui.openTerm) return;
-    ui.openTerm('apps');
-    setTimeout(() => { const n = document.getElementById('app-name'); if (n) n.focus(); }, 60);
+    if (ui.showTerm) ui.showTerm('apps'); else ui.openTerm('apps');
+    if (!listEl || !listEl.isConnected) return;
+    showView('new');
+    listEl.parentElement.querySelector('#app-name').focus();
   }
 
   /* ---- the crew changed something (station bridge verbs) ----------------------------------------------------- */
@@ -470,11 +509,11 @@
     const was = find(id);
     await load();
     const a = find(id), h = host();
-    if (!a) { if (was && !loadError) { dropLocal(id); rerenderList(); } return { ok: true }; }   // it was deleted
+    if (!a) { if (was && !loadError) { dropLocal(id); } return { ok: true }; }   // it was deleted
     // the crew made this app itself (asked for in COMMS, not through NEW APP): show it
-    if (!was && h && h.openApp) h.openApp(a);
+    if (!was && !a.workflowResults && h && h.openApp) h.openApp(a);
     if (h) { if (was && was.name !== a.name && h.renameApp) h.renameApp(id, a.name); h.appReload(id, a.digest || digest); }
-    rerenderList(); paintAll(id);
+    paintAll(id);
     return { ok: true };
   }
   async function onData(id) {
@@ -486,14 +525,15 @@
   function init() {
     const ui = UI();
     if (ui && ui.registerWindow) ui.registerWindow('apps', 'APPS', buildWindow, { className: 'apps-win' });
-    for (const nid of ['bb-newapp', 'bb-newapp-build']) { const nb = document.getElementById(nid); if (nb) nb.addEventListener('click', openNew); }
-    // the station may still be booting: a failed first load is retried a few times, so the dock is never left wrong
+    // Retry while the station is starting. The window also offers manual retry.
     let tries = 0;
-    const boot = () => load().then((ok) => { if (!ok && ++tries < 6) setTimeout(boot, 2500 * tries); else rerenderList(); });
+    const boot = () => load().then((ok) => { if (!ok && ++tries < 6) setTimeout(boot, 2500 * tries); });
     boot();
     // "Updated 3m ago" and "next 14:00" must not sit stale: repaint what is on screen once a minute (no fetch)
-    setInterval(() => { if (document.hidden) return; repaintDock(); if (barsOf().length || (listEl && listEl.isConnected)) paintAll(); }, 60000);
+    setInterval(() => { if (document.hidden) return; if (barsOf().length || (listEl && listEl.isConnected)) paintAll(); }, 60000);
   }
-  root.AppsUI = { load, list: () => list.slice(), create, change, refreshNow, turnOnRoutines, renameApp, removeApp, mountBar, refreshBar, openNew, onReload, onData, _test: { statusOf, toCrew } };
+  root.AppsUI = { load, list: () => list.slice(), create,
+    createResultsApp: name => RoomDisplays.createResultsApp(name),
+    openResults: (id, created) => RoomDisplays.openResults(id, created), change, refreshNow, turnOnRoutines, renameApp, removeApp, mountBar, refreshBar, openNew, onReload, onData, _test: { statusOf, toCrew } };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })(typeof window !== 'undefined' ? window : this);

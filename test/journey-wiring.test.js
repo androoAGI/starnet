@@ -41,6 +41,6 @@ A.ok(/journey snapshot is unconfirmed/i.test(ui), 'cached journey proof is visib
   A.ok(/fmAction\('workflows', 'OPEN WORKFLOWS'\)/.test(tut) && !/'OPEN AUTOMATION'/.test(tut), 'FIELD MANUAL › LINES ends on OPEN WORKFLOWS (the window that runs lines), not SCHEDULES');
   A.ok(/<b>Routines = WHEN\.<\/b>/.test(tut), '…and keeps Routines = WHEN (DECISIONS.md, Andrew’s call #4)');
   A.ok(/type <code>\/away<\/code> in COMMS/.test(ui) && /<b>Build while away<\/b>/.test(ui) && !/<code>\/build-away<\/code>/.test(ui), 'the AWAY WORK queue names /away (canonical) beside the quest’s Build while away');
-  A.ok(/<small>workflows, schedules, loops &amp; away&nbsp;work<\/small>/.test(index), 'the AUTOMATE dock subtitle names all four tabs on one line (away&nbsp;work never strands "work")');
+  A.ok(/id="bb-work"/.test(index) && !/id="bb-automate"|id="bb-mywork"/.test(index), 'the station has just one Work door');
 }
 A.report('journey-wiring.test');

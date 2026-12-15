@@ -260,7 +260,7 @@ const Marketplace = (() => {
   }
   // the nameplate for a view: what the window can actually do there (LABEL LAW: a dock button's name where one opened it)
   function titleFor(c, onTab, recipesLoaded) {
-    if (onTab === 'recipes' && recipesLoaded && !(c && c.mode === 'pick')) return 'MY WORK';
+    if (onTab === 'recipes' && recipesLoaded && !(c && c.mode === 'pick')) return 'TASK LIBRARY';
     return (c && c.mode === 'pick' && c.summon) ? 'RECRUITMENT BAY' : 'CLASSES';
   }
 
@@ -282,7 +282,6 @@ const Marketplace = (() => {
     importStep = 'detect'; importFound = null; importDetecting = false; importScanning = false; importDetectErr = '';
     importScan = null; importOrigin = null; importName = ''; importErr = '';
     laneFilter = 'all'; catFilter = 'all'; query = '';
-    lastDecodedHero = null;   // a fresh bay open replays the hero decode beat once
     recipeRuns = null; recipeDrift = null;   // re-read the run log (+ drift) on every open: work done since the last visit shows up
     invalidateFit();          // …and so does a folder granted or a channel connected in another panel since
     // SCOUT: re-read server truth on open (fresh drafts/interests land) and push the browser-only dedup context.
@@ -326,7 +325,14 @@ const Marketplace = (() => {
     if (q) q.addEventListener('input', () => { query = (q.value || '').toLowerCase().trim(); renderStage(); restoreSearchFocus(); });
     root.addEventListener('keydown', onKey);
     sfx('open');
-    pendingCardAnim = true;   // the first paint gets the staggered card entrance
+    // Show the whole Crew tab at once. Keep the decode effect for explicit class picks.
+    pendingCardAnim = intent !== 'recruit';
+    lastDecodedHero = intent === 'recruit' ? focusAgent : null;
+    if (ctx.capReady) ctx.capReady.then(cap => {
+      if (root !== mounted || !(cap > 0)) return;
+      ctx.concurrentCap = cap;
+      syncSub();
+    });
     renderBar();
     renderStage();
     const panel = root.querySelector('.mkt'); if (panel) panel.focus();
@@ -468,8 +474,8 @@ const Marketplace = (() => {
   function subtitle() {
     // ORG P22 — ONE LANGUAGE: a new agent is RECRUITED from a CLASS; rewriting an existing agent is a RE-SPEC.
     if (ctx && ctx.mode === 'pick') return ctx.summon
-      ? ('Recruit a new agent onto your crew — it gets its own session'
-         + (ctx.concurrentCap > 0 ? ' · up to ' + ctx.concurrentCap + ' run at once' : ''))
+      ? (ctx.concurrentCap > 0 ? 'Each recruit gets a new chat · up to ' + ctx.concurrentCap + ' run at once'
+         : 'Recruit a new agent onto your crew — it gets its own chat')
       : 'Choose a class for your agent';
     const who = (ctx && ctx.agentName) || 'your agent';
     return tab === 'recipes'
@@ -562,7 +568,7 @@ const Marketplace = (() => {
   }
   // the nameplate + the close button's aria-label follow the tab, exactly like syncSub does for the subtitle.
   function syncTitle() {
-    const win = root && root.closest('.term'); if (!win) return;
+    const win = root && root.closest('.term'); if (!win || win.querySelector('.fam-tabs')) return;
     win.querySelector('.term-title').textContent = plainTitle();
     win.querySelector('.term-x').setAttribute('aria-label', 'Close ' + plainTitle());
     win.querySelector('.term-foot-k').textContent = plainTitle();
@@ -749,8 +755,11 @@ const Marketplace = (() => {
       else html += '<div class="mkt-grid mkt-rows">' + customs.map(cardHTML).join('') + '</div>';
     }
     if (!filtering) html += '<details class="mkt-library-more"><summary>Suggestions for your station</summary>' +
-      glassHTML() + recShelfHTML() + interestGapShelfHTML() + prospectShelfHTML() + scoutLogHTML() + '</details>';
+      '<div class="mkt-suggestions">' + suggestionsHTML() + '</div></details>';
     return html;
+  }
+  function suggestionsHTML() {
+    return glassHTML() + recShelfHTML() + interestGapShelfHTML() + prospectShelfHTML() + scoutLogHTML();
   }
   /* ---------- SPECIALIST ARCHIVE: the deep-cut archetype pool (never gated, never in the way) ----------
      The default roster is the curated 12; the demoted deep cuts stay one click away here — full specs,
@@ -903,7 +912,7 @@ const Marketplace = (() => {
       : dup ? 'duplicate name — recruiting needs a second confirmation; the agent id will remain unique'
       : 'blank uses the proposed default: ' + summonCandidateName((focusAgent && Specialties.get(focusAgent)) || null);
     return '<div class="mkt-skinbar mkt-namebar"><label class="mkt-skinlabel" for="mkt-summon-name">NAME</label>' +
-      '<input class="mkt-in" id="mkt-summon-name" type="text" autocomplete="off" spellcheck="false" aria-invalid="' + (issue ? 'true' : 'false') + '" placeholder="' + esc(summonCandidateName((focusAgent && Specialties.get(focusAgent)) || null)) + '" value="' + esc(pickedSummonName) + '">' +
+      '<input class="mkt-in" id="mkt-summon-name" data-draft type="text" autocomplete="off" spellcheck="false" aria-invalid="' + (issue ? 'true' : 'false') + '" placeholder="' + esc(summonCandidateName((focusAgent && Specialties.get(focusAgent)) || null)) + '" value="' + esc(pickedSummonName) + '">' +
       '<div class="mkt-name-meta"><span class="mkt-name-help' + (issue || dup ? ' warn' : '') + '">' + esc(helper) + '</span><span class="mkt-name-count' + (used > max ? ' over' : '') + '">' + used + ' / ' + max + '</span></div></div>';
   }
 
@@ -3067,7 +3076,7 @@ const Marketplace = (() => {
       ? '<div class="mkt-r-warn">⚠ this routine runs UNATTENDED and its directive looks like it may SEND or WRITE something. by default unattended sends are refused, so it can only draft — but if this agent has Full Access, or you grant the routine connected tools, it WILL send without asking. (a heads-up, not a block.)</div>'
       : '';
     const armNote = (cronJobs != null && !cronArmed)
-      ? '<div class="mkt-r-warn dim">◷ scheduling is currently OFF — your routine is saved but dormant until you enable the scheduler in AUTOMATE › SCHEDULES.</div>' : '';
+      ? '<div class="mkt-r-warn dim">◷ scheduling is currently OFF — your routine is saved but dormant until you enable the scheduler in WORK › AUTOMATIONS › SCHEDULES.</div>' : '';
     const routinePanel = (launchMode === 'routine')
       ? '<div class="mkt-r-routine">' +
           '<label class="mkt-lbl">RUN AS<select class="mkt-in" id="mkt-l-runas">' +
@@ -3087,9 +3096,9 @@ const Marketplace = (() => {
           '<button class="bb sm mkt-do-routine">◷ SCHEDULE IT</button></div>'
       : '<div class="mkt-save-acts"><button class="bb sm mkt-cancel">‹ BACK</button>' +
           '<button class="bb sm mkt-do-launch">START SESSION</button>' +
-          '<button class="bb sm mkt-do-makeroutine" title="puts this recipe on a schedule — it becomes a ROUTINE you can manage in AUTOMATE › SCHEDULES">◷ MAKE ROUTINE</button></div>';
+          '<button class="bb sm mkt-do-makeroutine" title="puts this recipe on a schedule — it becomes a ROUTINE you can manage in WORK › AUTOMATIONS › SCHEDULES">◷ MAKE ROUTINE</button></div>';
     const modeNote = (launchMode === 'routine')
-      ? '◷ fills the blanks ONCE, then runs the same directive on your chosen cadence as <b class="mkt-runas-name">' + esc(runAsName()) + '</b> — it becomes a ROUTINE (manage or stop it any time in AUTOMATE › SCHEDULES).'
+      ? '◷ fills the blanks ONCE, then runs the same directive on your chosen cadence as <b class="mkt-runas-name">' + esc(runAsName()) + '</b> — it becomes a ROUTINE (manage or stop it any time in WORK › AUTOMATIONS › SCHEDULES).'
       : '▸ opens a new session and starts this workflow with <b>' + esc(who) + '</b>.';
     /* WHAT GETS SENT — the filled directive, live. The dossier shows the raw template with its {tokens}; the last
        thing the Commander saw before committing used to be a form full of blanks, so the actual instruction the
@@ -3326,9 +3335,9 @@ const Marketplace = (() => {
         sfx('click');
         // said as it happened (the server's verdict, never assumed): a routine that cannot fire never reads as scheduled
         const sch = (d && d.scheduler) || null, said = r.name + ' as ' + runAsName() + ' — ' + cadenceLabel(launchCadence === 'custom' ? null : launchCadence).replace('one-shot', 'on your schedule');
-        if (sch && sch.halted) note('routine saved: ' + said + ' — scheduling is stopped (E-STOP), so it will not run until you press ▶ TURN SCHEDULING ON in AUTOMATE › SCHEDULES › Scheduled jobs.', 'warn');
-        else if (sch && !sch.armed) note('routine saved: ' + said + ' — scheduling is off' + (sch.offByChoice ? ' (you turned it off)' : '') + ', so it will not run until you press ▶ TURN SCHEDULING ON in AUTOMATE › SCHEDULES › Scheduled jobs.', 'warn');
-        else note('routine scheduled: ' + said + (sch && sch.armedNow ? ' · scheduling is now on' : '') + '. find it in AUTOMATE › SCHEDULES.', 'good');
+        if (sch && sch.halted) note('routine saved: ' + said + ' — scheduling is stopped (E-STOP), so it will not run until you press ▶ TURN SCHEDULING ON in WORK › AUTOMATIONS › SCHEDULES.', 'warn');
+        else if (sch && !sch.armed) note('routine saved: ' + said + ' — scheduling is off' + (sch.offByChoice ? ' (you turned it off)' : '') + ', so it will not run until you press ▶ TURN SCHEDULING ON in WORK › AUTOMATIONS › SCHEDULES.', 'warn');
+        else note('routine scheduled: ' + said + (sch && sch.armedNow ? ' · scheduling is now on' : '') + '. find it in WORK › AUTOMATIONS › SCHEDULES.', 'good');
         launchId = null; launchMode = 'run'; close();
       })
       .catch(() => { sfx('bad'); note('could not reach the scheduler', 'bad'); if (btn) { btn.disabled = false; btn.textContent = '◷ SCHEDULE IT'; } });
@@ -3852,9 +3861,15 @@ const Marketplace = (() => {
     if (nameIn) { nameIn.addEventListener('input', () => nameIn.classList.remove('mkt-bad')); nameIn.focus(); }
   }
 
-  // Slice 4: let ProspectStore refresh the open bay when a fresh prospect mints (no-op when the bay is closed or
-  // not on the grid view — never yanks the user out of the editor).
-  function refreshIfOpen() { if (root && view === 'grid') { try { renderStage(); } catch (_) {} } }
+  // Scout responses can arrive during a click or a search. Keep the roster, scroll and dossier intact.
+  function refreshIfOpen() {
+    if (!root || view !== 'grid') return;
+    if (tab === 'recipes') return renderStage();
+    const shelf = root.querySelector('.mkt-suggestions');
+    if (!shelf) return;
+    shelf.innerHTML = suggestionsHTML();
+    wireRoster(shelf);
+  }
   // currentTab: which library the open bay shows ('recipes' | 'agents') — StationUI files the RECIPES library under MY WORK
   return { open, close, refreshIfOpen, currentTab: () => (root ? tab : null), currentIntent: () => (root && ctx ? ctx.intent : null), INTENTS: BAY_INTENTS, intentOf, titleFor };
 })();

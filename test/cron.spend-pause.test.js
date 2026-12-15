@@ -18,7 +18,7 @@
      3. each fire's session and its NEEDS YOU row (autosessions.js, needsyou.js) say the way out in the chat's own words
         (friendlyerror.js spendUnknownMessage): COUNT AS;
      4. after COUNT AS settles the item, the next fire runs and succeeds;
-     5. an ordinary error still auto-pauses after 5, and the pause note names AUTOMATE › SCHEDULES, where ENABLE is. */
+     5. an ordinary error still auto-pauses after 5, and the pause note names WORK › AUTOMATIONS › SCHEDULES, where ENABLE is. */
 'use strict';
 const A = require('./_assert.js');
 require('./helpers/frontend-esc.js').installEsc();   // needsyou.js escapes with the production U.esc
@@ -208,7 +208,7 @@ const rowOf = runId => NeedsYou.items().find(i => i.key === 'routine:cron-' + ru
     const b = cronStore.getJob(store, 'broken');
     A.eq([runs, b.enabled, b.disabledReason, b.consecutiveFailures, b.nextRunAt], [5, false, 'consecutive-failures', 5, null], 'an ordinary error still auto-pauses after 5 (the sixth tick fires nothing)');
     const note = String(b.finalization && b.finalization.error);
-    A.ok(/Routine paused after 5 consecutive failures\. Fix it, then re-enable it from AUTOMATE › SCHEDULES\./.test(note), 'the pause note names AUTOMATE › SCHEDULES: ' + note);
+    A.ok(/Routine paused after 5 consecutive failures\. Fix it, then re-enable it from WORK › AUTOMATIONS › SCHEDULES\./.test(note), 'the pause note names WORK › AUTOMATIONS › SCHEDULES: ' + note);
     A.ok(!/from ROUTINES/.test(note), 'and never ROUTINES, which is no door');
     A.eq(events.filter(e => e.name === 'cron.result').pop().payload.pausedAfter, 5, 'cron.result says it paused after 5');
   }

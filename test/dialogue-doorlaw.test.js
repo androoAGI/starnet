@@ -2,8 +2,8 @@
 
    On a fresh station the dock grows with use (systems.js): AUTOMATE and STEP-IN start hidden (org P10, 2026-10-14: RECRUIT and
    CONNECT — the two doors customers ask for on day one — start online). A line that names a system brings it
-   online — but only COMMS lines did. The awakening ("its line is waiting for a crew: WORK › AUTOMATE › WORKFLOWS …") and the quick
-   tour ("open WORK › AUTOMATE › WORKFLOWS", "BUILD › CONNECT › ABILITIES") speak through Dialogue.say / Dialogue.node, so they sent a
+   online — but only COMMS lines did. The awakening ("its line is waiting for a crew: WORK › NEW WORKFLOW …") and the quick
+   tour ("open WORK › NEW WORKFLOW", "CONNECT › ABILITIES › SERVICES") speak through Dialogue.say / Dialogue.node, so they sent a
    brand-new Commander to a dock button that was not there. Dialogue now applies the door law to every line it speaks. */
 'use strict';
 const A = require('./_assert.js');
@@ -22,9 +22,11 @@ A.ok(Systems.isOnline('recruit') && Systems.isOnline('connect'), 'org P10: RECRU
 
 // the exact lines the awakening and the tour speak
 const onb = rd('frontend/app/onboarding.js'), tut = rd('frontend/app/tutorial.js');
-const built = 'done. the software studio is built, and its line is waiting for a crew: WORK › AUTOMATE › WORKFLOWS walks you through who works each step.';
-A.ok(onb.indexOf("its line is waiting for a crew: WORK › AUTOMATE › WORKFLOWS walks you through who works each step.") >= 0, 'fixture: the awakening still says it');
-A.ok(/WORK › AUTOMATE › WORKFLOWS/.test(tut) && /BUILD › CONNECT › ABILITIES/.test(tut), 'fixture: the tour still names both');
+const built = 'done. the software studio is built, and its line is waiting for a crew: open WORK and pick the WORKFLOW to assign each step.';
+A.ok(onb.indexOf("its line is waiting for a crew: open WORK and pick the WORKFLOW to assign each step.") >= 0, 'fixture: the awakening still says it');
+A.ok(/WORK › NEW WORKFLOW/.test(tut) && /CONNECT › ABILITIES › SERVICES/.test(tut) && /CONNECT › CHANNELS/.test(tut),
+  'the tour names the workflow, service and messaging routes');
+A.ok(!/BUILD › CONNECT|CONNECT › ABILITIES › APPS/.test(tut), 'the tour never points at the old two-step dock or names the catalog Apps');
 Systems.noticeReply(built);
 A.ok(Systems.isOnline('automate'), 'the awakening line brings AUTOMATE online, so the button it names is there');
 Systems.noticeReply('Your agent needs you to sign in — open CREW › STEP-IN to take its browser.');
@@ -46,15 +48,21 @@ A.ok(typeof Dialogue.say === 'function' && typeof Dialogue.node === 'function', 
   A.ok(/start: true/.test(line('recruit')) && !/jobs:|how:/.test(line('recruit')), 'RECRUIT starts online, with no milestone or how-line');
   A.ok(/start: true/.test(line('connect')) && !/jobs:|how:/.test(line('connect')), 'CONNECT starts online, with no milestone or how-line');
   A.ok(!/start: true/.test(line('automate')) && !/start: true/.test(line('stepin')), 'AUTOMATE and STEP-IN stay staged');
-  A.ok(/tip: 'Pick a class, or re-spec your agent'/.test(line('recruit')) && /<b>RECRUIT<\/b><small>pick a class, or re-spec your agent<\/small>/.test(idx), 'the RECRUIT tip and dock line drop "summon" and say what is inside, not the title again');
-  A.ok(/tip: 'Services your agents use, and where you message them'/.test(line('connect')) && /<b>CONNECT<\/b><small>services your agents use, and where you message them<\/small>/.test(idx), 'the CONNECT tip and dock line say services');
-  A.ok(/these <b>docks<\/b>/.test(idx) && !/4 docks/.test(idx), 'the nav coach says "these docks" (APPS can make a fifth)');
+  A.ok(/tip: 'Pick a class, or re-spec your agent'/.test(line('recruit')) && /id: 'recruit', k: 'marketplace'/.test(ui),
+    'the Recruit tip describes the actions and its Crew tab reaches the recruitment bay');
+  A.ok(/group: 'connect', sel: '#bb-connect'/.test(line('connect')) && /tip: 'Services your agents use, and where you message them'/.test(line('connect'))
+    && /id="bb-connect"[^>]+title="Services your agents use and where you message them"/.test(idx),
+    'Connect and its progress tip describe services and messaging');
+  A.ok(/group: 'apps', sel: '#bb-apps'/.test(line('newapp')) && /start: true/.test(line('newapp')) && Systems.isOnline('newapp'),
+    'the first app has a permanent place in Apps');
+  A.ok(/Choose a button below to get started/.test(idx) && !/4 docks|these <b>docks/.test(idx), 'the coach points directly at the buttons');
   A.ok(!/DELIVERABLES · OUTBOX · RECIPES/.test(idx), 'the MY WORK comment no longer lists an OUTBOX tab');
   A.eq((ui.match(/<span>RECRUIT one from the CREW dock\.<\/span>/g) || []).length, 2, 'both empty states point at RECRUIT in the CREW dock');
   A.ok(!/Commission one from RECRUITMENT/.test(ui), 'no empty state names RECRUITMENT');
   // the staged note: ONE helper, printed in FIRST MISSION, CREW, LINES and HELP
   A.eq((tut.match(/\+ stagedNote\(\)/g) || []).length, 4, 'the staged-dock note prints in FIRST MISSION, CREW, LINES and HELP');
-  A.eq((tut.match(/Your dock adds buttons as you use the station/g) || []).length, 1, 'one sentence, one place');
+  A.eq((tut.match(/Find every station system in <b>CREW › QUESTS › PROGRESS/g) || []).length, 1,
+    'one progress note for staged systems, independent of the permanent dock buttons');
   // an existing staged station picks up the new start flags on its next load
   const st = new Map();
   const c2 = vm.createContext({ console, module: { exports: {} }, localStorage: { getItem: k => (st.has(k) ? st.get(k) : null), setItem: (k, v) => st.set(k, String(v)), removeItem: k => st.delete(k) } });

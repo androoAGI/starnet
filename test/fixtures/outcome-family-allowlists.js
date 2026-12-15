@@ -384,6 +384,7 @@ const AGGREGATED = {
 
 const FOLD_OK = 'its catch-all is legitimate: ';
 const OUTCOME_MAPS = {
+  ...require('./work-outcome-maps.json'),
   'sidecar/acp/core.js': [
     ["const STOP_REASON = {", '2dd8f10a79a1', "the ACP protocol's stopReason vocabulary (end_turn · max_tokens · max_turn_requests · refusal · cancelled) is coarser than the run's outcomes by its spec: an editor gets the protocol's word, and the outcome rides beside it in _meta"],
     ["const STOP_REASON_OF = { succeeded: 'end_turn', asked: 'end_turn', step_limit: 'max_turn_requests', stopped: 'cancelled', refused: 'refusal',", 'cd872f8179f7', "the same ACP stopReason map, keyed on the outcome; cut_short is decided apart on the line below it (max_tokens / refusal by finishReason)"]

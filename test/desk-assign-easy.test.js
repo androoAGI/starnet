@@ -20,7 +20,8 @@ const fn = name => { const i = build.indexOf('function ' + name + '('); A.ok(i >
 // 1. the card is the picker
 const sel = fn('renderSelection');
 A.ok(/if\(WORKSTATION_TYPES\[p\.t\]\)actions\.before\(sitsRow\(p\)\);/.test(sel), 'a selected workstation shows WHO SITS HERE above its keys');
-A.ok(/if\(isEditableProp\(p\.t\)&&!WORKSTATION_TYPES\[p\.t\]\)add\('CONFIGURE'/.test(sel), 'a workstation has no CONFIGURE key');
+A.ok(sel.includes("if(isEditableProp(p.t)&&!WORKSTATION_TYPES[p.t])add(isDisplay(p.t)?(p.appId?'CHANGE APP':'CHOOSE APP'):'CONFIGURE',"),
+  'workstations skip CONFIGURE and displays name the app assignment action');
 const row = fn('sitsRow');
 A.ok(/WHO SITS HERE/.test(row) && /const res = assignDesk\(p\.id, aid\);/.test(row), 'each chip assigns in one click');
 A.ok(/if \(p\.agentId\) chip\('NOBODY', ''\);/.test(row), 'a bound desk can be emptied from the same row');

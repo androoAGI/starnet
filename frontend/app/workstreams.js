@@ -428,7 +428,7 @@
     opts = opts || {};
     // create() always mints a 'todo' record, so make()'s lane-inference would read it as a task — pass an
     // EXPLICIT kind so a freshly-created stream is 'chat' UNLESS the caller is a board directive (kind:'task').
-    const w = make({ title: title || null, lane: 'todo', agentId: opts.agentId, kind: opts.kind === 'task' ? 'task' : 'chat', projectRoot: opts.projectRoot, questId: opts.questId });   // summon binds a stream to its NEW agent
+    const w = make({ title: title || null, lane: 'todo', agentId: opts.agentId, roomId: opts.roomId, kind: opts.kind === 'task' ? 'task' : 'chat', projectRoot: opts.projectRoot, questId: opts.questId });   // summon binds a stream to its NEW agent
     if (w.projectRoot) w.projectRootAt = w.createdAt;   // born in the project: every turn of it ran with the root
     ws.push(w);
     if (opts.activate !== false) activeId = w.id;   // board "add" passes {activate:false} so it won't hijack the active chat
@@ -444,8 +444,9 @@
     const cur = active();
     const scoped = Object.prototype.hasOwnProperty.call(opts, 'projectRoot');
     const wantedRoot = scoped && opts.projectRoot != null ? String(opts.projectRoot) : null;
+    const room = opts.roomId || null;
     const sameScope = !scoped || ((cur && cur.projectRoot) || null) === wantedRoot;
-    if (opts.reuseActive !== false && isUntouched(cur) && sameScope) return cur;
+    if (opts.reuseActive !== false && isUntouched(cur, room) && sameScope && (!room || (cur.id !== generalId && cur.agentId === opts.agentId))) return cur;
     /* …and an untouched blank already in the rail, just not the open one, is the same blank line (org live walk 10-14:
        +NEW from another session minted a SECOND empty 'New session' row beside it). Same untouched test, same scope rule
        — scoped: the exact stored root; unscoped (+NEW on the sessions rail): an unanchored blank only. Never the General
@@ -453,7 +454,7 @@
        is focused here, exactly as create() focuses a fresh one (activate:false leaves the focus to the caller). */
     if (opts.reuseActive !== false) {
       const blank = ws.filter(w => w !== cur && w.id !== generalId && !w.worker && !w.parentStreamId && !w.automation
-        && isUntouched(w) && ((w.projectRoot || null) === wantedRoot) && (!opts.agentId || (w.agentId || 'agent') === opts.agentId)).pop();
+        && isUntouched(w, room) && ((w.projectRoot || null) === wantedRoot) && (!opts.agentId || (w.agentId || 'agent') === opts.agentId)).pop();
       if (blank) { if (opts.activate !== false) switchTo(blank.id); return blank; }
     }
     return create(null, opts);
@@ -462,10 +463,10 @@
   // title / pin / room / goal loop / task-card kind someone gave it. The ONE blank test every "reuse the open session
   // instead of minting a row" seam shares (+NEW above, COMMS starter ideas in chat.js), so a titled task card or a
   // pinned empty session is never taken over by a different conversation.
-  function isUntouched(w) {
+  function isUntouched(w, room) {
     const c = (w && w.cost) || {};
     return !!w && w.conversationMode !== 'group' && !w.archived && w.kind === 'chat' && w.title == null
-      && w.titleAuto !== false && !w.pinned && w.roomId == null && !w.goalLoop
+      && w.titleAuto !== false && !w.pinned && (w.roomId || null) === (room || null) && !w.goalLoop
       && (!w.history || w.history.length === 0) && !w.historyRef   // rows named by a packed history are messages the page has not read yet, not a blank
       && (!w.runIds || w.runIds.length === 0)
       && (!w.deliverables || w.deliverables.length === 0)
