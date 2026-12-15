@@ -110,4 +110,48 @@ A.ok(/'skips ' \+ order\.slice\(0, i\)\.map\(x => dockLabel\(f, x\)\)/.test(pane
   A.ok(body.indexOf('if (!el) return reject') < body.indexOf('setTimeout('), 'the closed check runs before the next poll is scheduled');
 }
 
+// Run the actual Inbox draft, button handlers, renderer and save request against a tiny panel host.
+{
+  const nodes = {}, el = { querySelector: q => nodes[q] || (nodes[q] = { focus() {} }) };
+  const ctx = { panelEl: el, U: require('../frontend/js/util.js'), WorkflowLine: require('../frontend/app/workflowline.js') };
+  const api = require('node:vm').runInNewContext(panel.replace('  return { open, close, isOpen,',
+    '  el = panelEl; H = { sfx() {} }; return { S, ltDraft, ltFormHtml, ltRequest, ltRowHtml, wireLtEditor, open, close, isOpen,') + '\nWorkflowPanel;', ctx);
+  const account = { id: 'gmail_00000000000000000000000000000000', label: 'orders@example.test' };
+  api.S.lt = { email: { available: true, accounts: [account] }, channels: [{ id: 'telegram', label: 'Telegram' }] };
+  const form = {}, click = (dataset, id) => form.onclick({ target: { dataset, id } });
+  const input = (ltInput, value) => form.oninput({ target: { dataset: { ltInput }, value } });
+  const pick = (ltChoice, value) => click({ ltChoice, value });
+  const open = (kind, saved) => { api.S.ltForm = api.ltDraft(kind, saved); api.wireLtEditor(form, api.S.ltForm); return api.S.ltForm; };
+  const F = open('email');
+  A.ok(api.ltRequest(F).error, 'a blank condition is never silently accepted as a catch-all');
+  input('value', 'new order'); input('task', 'Summarize'); input('rate', '7');
+  click({}, 'lt-add'); pick('field', 'from'); pick('op', 'endsWith'); input('value', '@example.test');
+  const expected = { task: 'Summarize', match: 'all', conditions: [{ field: 'subject', op: 'contains', value: 'new order' },
+    { field: 'from', op: 'endsWith', value: '@example.test' }], accountId: account.id };
+  A.eq(api.ltRequest(F).body, { name: '', config: expected, maxPerHour: 7 }, 'source, task, hourly limit and both typed conditions travel together');
+  pick('match', 'any');
+  A.eq(api.ltRequest(F).body.config.match, 'any', 'Match ANY is saved');
+  const saved = { id: 'saved', kind: 'email', name: '<b>Jobs</b>', config: expected, maxPerHour: 7, enabled: true,
+    mailState: { ready: false, error: '<bad connection>' } };
+  const edit = open('email', saved);
+  input('value', '<img onerror="bad">');
+  A.ok(api.ltFormHtml('email').includes('&lt;img') && !api.ltFormHtml('email').includes('<img'), 'condition text cannot become markup');
+  A.ok(api.ltRowHtml(saved).includes('&lt;bad connection&gt;') && api.ltRowHtml(saved).includes('&lt;b&gt;Jobs'), 'mail errors and names are escaped');
+  A.eq(expected.conditions[0].value, 'new order', 'unsaved edits do not mutate server rows');
+  api.S.lt.email.accounts = [{ id: 'different', label: 'new@example.test' }];
+  A.ok(api.ltRequest(edit).error, 'a removed mailbox is never silently replaced');
+  const chat = open('channel');
+  pick('field', 'senderId'); pick('op', 'equals'); input('value', '123');
+  A.eq(api.ltRequest(chat).body.config, { task: '', match: 'all', conditions: [{ field: 'senderId', op: 'equals', value: '123' }], channel: 'telegram' }, 'channel choice and sender ID');
+  click({ ltRemove: '0' });
+  A.eq(api.ltRequest(chat).body.config.conditions, [], 'explicit removal allows every authorized message');
+  const hook = open('webhook');
+  click({}, 'lt-add'); pick('field', 'json'); input('key', 'order.state'); input('value', 'open');
+  A.eq(api.ltRequest(hook).body.config.conditions[0].field, 'json.order.state', 'nested webhook path is encoded');
+  const folder = open('folder', { id: 'old', config: { path: 'Drops' }, maxPerHour: 30 });
+  A.eq(api.ltRequest(folder).body.config, { task: '', match: 'all', conditions: [], path: 'Drops' }, 'a legacy folder still matches every file');
+  input('rate', '0');
+  A.ok(api.ltRequest(folder).error, 'bad hourly limits do not revert to a higher default');
+}
+
 A.report('workflow-panel-source');

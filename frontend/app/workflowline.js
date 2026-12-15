@@ -588,7 +588,7 @@
     for (const g of (flow.gates || [])) if (g.kind === 'loop' && g.escTo && !g.when) hints.push({ what: 'the LOOP\'s escalation lane never runs: give the LOOP a pass condition (for example, until approved)', propId: g.propId || null });
     const t = f.triggers || {}, paused = t.paused || [];
     const live = (t.schedules || []).length || (t.channels || []).length || (t.events || []).length;
-    if (flow.trigger.propId && !live) hints.push({ what: paused.length ? 'nothing starts it right now: ' + paused.join('; ') : 'nothing starts it yet (no schedule, channel, folder or webhook)', propId: flow.trigger.propId });
+    if (flow.trigger.propId && !live) hints.push({ what: paused.length ? 'nothing starts it right now: ' + paused.join('; ') : 'nothing starts it yet (no schedule, channel, email, folder or webhook)', propId: flow.trigger.propId });
     else if (paused.length) hints.push({ what: 'paused: ' + paused.join('; '), propId: flow.trigger.propId });
     return { ready: !blocking.length, blocking, hints };
   }
@@ -679,18 +679,28 @@
       startsLine: j.runsLine === true && atEntry(j) && j.enabled !== false }));
   }
 
-  /* ---------- LINE TRIGGERS: the folder / webhook events that start THIS line ----------
+  /* ---------- LINE TRIGGERS: the events that start THIS line ----------
      list = GET /api/routing/triggers .triggers. A trigger belongs to ONE line by id (lineId = the compiled line key).
      It counts as starting the line only when the SERVER says it is enabled and nothing blocks it (blockedBy null —
      the same preflight a fire runs: E-STOP, armed plan, the line on the floor, a crewed dock, the day cap). */
+  function eventStart(t) {
+    const cfg = t.config || {}, filtered = !!(cfg.conditions && cfg.conditions.length);
+    const name = t.name ? ' "' + t.name + '"' : '';
+    if (t.kind === 'folder') return 'when a ' + (filtered ? 'matching ' : '') + 'file lands in ' + (cfg.path || 'its folder');
+    if (t.kind === 'webhook') return 'when its webhook' + name + (filtered ? ' gets a matching request' : ' is called');
+    const source = t.kind === 'email' ? 'new mail' : 'a ' + (CHAN_LABEL[cfg.channel] || 'channel') + ' message';
+    return 'when ' + source + (filtered ? ' matches ' + (name || 'this rule').trim() : ' arrives');
+  }
   function lineEventTriggers(list, lineId) {
     const mine = (Array.isArray(list) ? list : []).filter(t => t && t.lineId === lineId);
     const live = mine.filter(t => t.enabled && !t.blockedBy);
     const sentences = [];
-    const folders = live.filter(t => t.kind === 'folder').map(t => 'when a file lands in ' + ((t.config && t.config.path) || 'its folder'));
-    const hooks = live.filter(t => t.kind === 'webhook');
-    for (const s of folders) sentences.push(s);
-    if (hooks.length === 1) sentences.push('when its webhook' + (hooks[0].name ? ' "' + hooks[0].name + '"' : '') + ' is called');
+    const hooks = [];
+    for (const t of live) {
+      if (t.kind === 'webhook' && !(t.config && t.config.conditions && t.config.conditions.length)) hooks.push(t);
+      else sentences.push(eventStart(t));
+    }
+    if (hooks.length === 1) sentences.push(eventStart(hooks[0]));
     else if (hooks.length > 1) sentences.push('when one of its ' + hooks.length + ' webhooks is called');
     return { mine, live, sentences };
   }
@@ -709,17 +719,19 @@
     const said = d => (x.human ? x.human(d) : String(d == null ? '' : d));
     // LINE TRIGGERS: only the ones the server reports enabled with nothing blocking them start the line; an enabled one
     // the server holds back is PAUSED, with the server's own reason (E-STOP, the day cap, …) — never silently dropped
+    const filteredChannels = new Set();
     if (x.lt) {
       const ev = lineEventTriggers(x.lt.triggers, x.lineKey);
       out.events = ev.sentences;
+      // An enabled message rule replaces normal chat on this line and platform, even while blocked.
+      for (const t of ev.mine) if (t.enabled && t.kind === 'channel' && t.config) filteredChannels.add(t.config.channel);
       for (const t of ev.mine) if (t && t.enabled && t.blockedBy) {
         out.paused.push((t.kind === 'folder' ? 'its folder trigger (' + ((t.config && t.config.path) || 'a folder') + ')'
-          : 'its webhook' + (t.name ? ' "' + t.name + '"' : '')) + ' is waiting: ' + t.blockedBy);
+          : 'its ' + (t.kind === 'webhook' ? 'webhook' : t.kind === 'email' ? 'email rule' : 'message rule') + (t.name ? ' "' + t.name + '"' : '')) + ' is waiting: ' + t.blockedBy);
         /* …and as the START it is, held with the server's own reason (org wire AUTO-P15-1): WORKFLOWS' STARTS line said 'by hand only'
            for a line whose folder trigger the E-STOP or the day cap held. `held` = the trigger and channel starts the server holds back
            (a routine held by the switch is offSchedules), each in the words of the start it is. */
-        out.held.push((t.kind === 'folder' ? 'when a file lands in ' + ((t.config && t.config.path) || 'its folder') : 'when its webhook' + (t.name ? ' "' + t.name + '"' : '') + ' is called')
-          + ' (waiting: ' + String(t.blockedBy).replace(/ · /g, ' — ') + ')');
+        out.held.push(eventStart(t) + ' (waiting: ' + String(t.blockedBy).replace(/ · /g, ' — ') + ')');
       }
     }
     if (x.cron && Array.isArray(x.cron.jobs)) {
@@ -740,6 +752,7 @@
       out.chanRows = channelFeeds(x.chans, entryAgentsOf(flow), x.agents);
       for (const c of out.chanRows) {
         if (c.feeds !== true) continue;
+        if (filteredChannels.has(c.id.split(':')[0])) { c.filtered = true; continue; }
         if (c.connected) { if (out.channels.indexOf(c.label.split(' ')[0]) < 0) out.channels.push(c.label.split(' ')[0]); }
         else { out.paused.push('its ' + c.label + ' channel answers as its first step but is not connected'); out.held.push('when a ' + c.label.split(' ')[0] + ' message arrives (not connected)'); }
       }

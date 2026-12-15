@@ -141,9 +141,9 @@ A.eq(others.map(s => /const \{ admit, observe, hold: routingHold \}/.test(s.arou
 // ---- 4. the observe set is pinned, by reader ----
 const observed = {};
 for (const s of calls) if (s.receiver === 'observe') observed[s.method] = (observed[s.method] || 0) + 1;
-A.eq(observed, { lineLimits: 6, intakeReceiptFor: 4, dockOf: 1, lineOfAgent: 1, getPlan: 2, docksOf: 1 },
+A.eq(observed, { lineLimits: 6, intakeReceiptFor: 4, dockOf: 1, lineOfAgent: 1, getPlan: 2, lineOriginFor: 1, docksOf: 1 },
   'the observe seams, by reader: line limits (the chain, both runners\' day caps, the step test, line stats, the layout budget); the persisted/stored intake receipt (the line runner, the routine store, the hub, the trigger runner); '
-  + 'the routine store\'s dock and line reads; the trigger folder roots and line stats; the room-scope hasBay probe. Everything else is admit. (The layout fact reads the authority\'s status, not the router.)');
+  + 'the routine store\'s dock and line reads, the trigger folder roots and line stats, the room-scope hasBay probe and a channel rule\'s bot status. Everything else is admit. (The layout fact reads the authority\'s status, not the router.)');
 /* INVARIANT: a ROOM is never an observe. A held floor degrades an observe read to "no answer", and for stationFor "no answer" is null, which every
    caller reads as the WHOLE default office (router.js savedStationFor: "NEVER null" — the 2026-08-10 audit #1 class). So a group chat's participant
    and the slash readout ask admit.stationFor: a hold stops the turn in the hold's words, or leaves the readout with no placed objects. */

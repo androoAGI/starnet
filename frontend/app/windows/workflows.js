@@ -1612,7 +1612,7 @@ const WorkflowsWindow = (() => {
     // …and a folder/webhook trigger or a channel the server holds back (E-STOP, the day cap, not connected) is a start, held, with its reason
     const off = (st.offSchedules || []).map(s => s + offWhy).concat(st.held || []);
     // World keeps a fact only once its endpoint has answered: a fact never read is UNKNOWN, so 'by hand only' would be a claim it can't prove
-    const unread = [facts.cron ? '' : 'schedules', facts.chans ? '' : 'channels', facts.lt ? '' : 'folder/webhook triggers'].filter(Boolean);
+    const unread = [facts.cron ? '' : 'schedules', facts.chans ? '' : 'channels', facts.lt ? '' : 'event triggers'].filter(Boolean);
     const unknown = unread.length ? ' · ' + unread.join(', ').replace(/, ([^,]*)$/, ' and $1') + ' could not be read' : '';
     if (!auto.length && !off.length) return unknown ? 'by hand' + unknown : 'by hand only';
     return ['by hand'].concat(auto, off).join(' · ') + unknown;
@@ -1627,8 +1627,8 @@ const WorkflowsWindow = (() => {
       + parts.filter(p => /could not be read$/.test(p)).map(p => ' · ' + p).join(''))(t.split(' · '));
     return '<section class="wfw-sec wfw-starts"><div class="wf-row"><span class="wfw-k">STARTS:</span><span class="wfw-startsv">' + esc(said) + '</span>'
       + (started
-        ? '<button type="button" class="bb sm" data-act="automatic" data-tip="Opens EDIT WORKFLOW at its INBOX’s ‘Or start it automatically’: change these starts, or add a schedule, a channel message, a folder or a webhook.">⊕ CHANGE STARTS</button>'
-        : '<button type="button" class="bb sm" data-act="automatic" data-tip="Opens EDIT WORKFLOW at its INBOX’s ‘Or start it automatically’: a schedule, a channel message, a folder or a webhook.">⊕ MAKE IT AUTOMATIC</button>')
+        ? '<button type="button" class="bb sm" data-act="automatic" data-tip="Open the INBOX to edit schedules, message rules, Gmail, folders or webhooks.">⊕ CHANGE STARTS</button>'
+        : '<button type="button" class="bb sm" data-act="automatic" data-tip="Open the INBOX to add a schedule, channel message, Gmail, folder or webhook trigger.">⊕ MAKE IT AUTOMATIC</button>')
       + '</div></section>';
   }
   function runningHTML(l, rec) {

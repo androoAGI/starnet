@@ -1,7 +1,7 @@
 /* node test/routing.triggers.test.js — LINE TRIGGERS, the pure core + the runner + the folder watcher (headless).
 
    Locks: the durable record normalizes (unknown kinds/ids dropped, no secret in the public view), input validation
-   (email refused honestly — there is no mail connector), the webhook secret (sha256 at rest, constant-time match,
+   (mail requires a specific account), the webhook secret (sha256 at rest, constant-time match,
    wrong/empty keys refused), the per-trigger RATE LIMIT (a burst can't buy more than maxPerHour; the window is on
    the durable record so a new runner — a restart — keeps it), the bounded queue + one fire in flight, the folder
    watcher's settle/debounce, temp-name ignores and name+mtime+size DEDUPE, the arming BASELINE (files already in
@@ -23,7 +23,7 @@ const { makeFolderWatcher, makeFolderPolicy } = require('../sidecar/routing/trig
   const good = T.normalizeTrigger({ id: 'trg_abc123def456', lineId: 'p12', kind: 'webhook', secretHash: 'a'.repeat(64), config: { task: 'sum it' }, maxPerHour: 9999 });
   A.ok(good && good.kind === 'webhook', 'a well-formed webhook record normalizes');
   A.eq(good.maxPerHour, T.MAX_PER_HOUR_CEILING, 'maxPerHour is clamped to the ceiling');
-  A.eq(T.normalizeTrigger({ id: 'trg_abc123def456', lineId: 'p12', kind: 'email' }), null, 'an email kind is not a record (not built)');
+  A.eq(T.normalizeTrigger({ id: 'trg_abc123def456', lineId: 'p12', kind: 'email' }), null, 'an email trigger must pin a mailbox');
   A.eq(T.normalizeTrigger({ id: 'nope', lineId: 'p12', kind: 'folder' }), null, 'a bad id is dropped');
   A.eq(T.normalizeTrigger({ id: 'trg_abc123def456', lineId: 'p 12!', kind: 'folder' }), null, 'a bad lineId is dropped');
   const pv = T.publicView(good, 1000);
@@ -33,8 +33,8 @@ const { makeFolderWatcher, makeFolderPolicy } = require('../sidecar/routing/trig
   A.eq(all.triggers.length, 1, 'normalizeAll de-duplicates and drops junk');
 
   /* ---- 2. validation ---- */
-  A.ok(!T.validateInput({ kind: 'email', lineId: 'p1' }).ok, 'email is refused');
-  A.ok(/no mail connector/.test(T.validateInput({ kind: 'email', lineId: 'p1' }).error), 'with the honest reason');
+  A.ok(!T.validateInput({ kind: 'email', lineId: 'p1' }).ok, 'mail without an account is refused');
+  A.ok(/connected Gmail/.test(T.validateInput({ kind: 'email', lineId: 'p1' }).error), 'with the honest reason');
   A.ok(!T.validateInput({ kind: 'folder', lineId: 'p1', config: {} }).ok, 'a folder needs a path');
   A.ok(T.validateInput({ kind: 'webhook', lineId: 'p1' }).ok, 'a webhook needs only its line');
   A.ok(!T.validateInput({ kind: 'webhook', lineId: 'p1', maxPerHour: 0 }).ok, 'maxPerHour 0 is refused');

@@ -1199,6 +1199,9 @@ test/chain.multibay.test.js
 test/routing.steptest.test.js
 test/routing.steptest.multibay.test.js
 test/routing.triggers.test.js
+test/routing.trigger-mail.test.js
+test/channels.workflow-trigger.test.js
+test/routing.trigger-events.test.js
 test/routing.handoff.test.js
 test/trigger-polish.test.js
 test/channels.multibay.test.js

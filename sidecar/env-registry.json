@@ -1300,6 +1300,14 @@
       "legacyAlias": "SKYNET_TRIGGER_POLL_MS"
     },
     {
+      "name": "STARNET_TRIGGER_MAIL_POLL_MS",
+      "category": "runtime",
+      "type": "number",
+      "description": "Minimum interval in milliseconds between successful Gmail Inbox checks for workflow rules.",
+      "default": 60000,
+      "legacyAlias": "SKYNET_TRIGGER_MAIL_POLL_MS"
+    },
+    {
       "name": "STARNET_WORKSHOP_SHIFT_SCHEDULE",
       "category": "runtime",
       "type": "string",
