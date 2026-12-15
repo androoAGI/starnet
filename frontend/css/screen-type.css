@@ -1,4 +1,4 @@
-/* VECTOR A • phosphor lettering on glass only. Keep the station's VT323
+/* VECTOR A • COMMS lettering only. Keep the station's VT323
    metrics and let the selected phosphor drive the core and reflected light. */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
   --tube-lit: color-mix(in srgb, var(--ph) 70%, var(--vx-core));
@@ -15,44 +15,6 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
     --tube-read: none;
     --tube-soft: none;
     --tube-dim: var(--text);
-  }
-
-  & #left.cf-on:not(.cf-browse) {
-    & #crew-sum, & #cf-menu #ws-search { color: var(--tube-dim); text-shadow: var(--tube-soft); }
-    & #cf-stack #crew .crew-name .crew-nm {
-      text-shadow: var(--tube-label);
-      letter-spacing: .075em;
-    }
-    & #cf-stack #crew :is(.crew-status, .crew-step, .crew-room, .crew-clock, .cf-count) {
-      text-shadow: var(--tube-soft);
-    }
-    & #cf-stack #crew .crew-row:not(.working,.asking) :is(.crew-status, .crew-room, .cf-count:not(.cf-alert)) {
-      color: var(--tube-dim);
-    }
-
-    /* The focused list and the other open trays use the same type. */
-    & #cf-stack :is(#ws-wrap #workstreams,.cf-page) > .ws-row {
-      & > .ws-title {
-        text-transform: uppercase;
-        color: var(--tube-lit);
-        text-shadow: var(--tube-label);
-      }
-      & > :is(.ws-meta,.cf-detail) {
-        color: var(--tube-dim);
-        text-shadow: var(--tube-soft);
-      }
-      &.sel:not(.attn) > .ws-title {
-        color: var(--vx-core) !important;
-        text-shadow: var(--tube-label) !important;
-      }
-      &.sel:not(.attn) > .cf-detail {
-        color: var(--tube-prose) !important;
-        text-shadow: var(--tube-soft) !important;
-      }
-    }
-    @container vx-rail (min-width: 280px) {
-      & #cf-stack :is(#ws-wrap #workstreams,.cf-page) > .ws-row > .ws-title { letter-spacing: .045em; }
-    }
   }
 
   & #chat-panel {
