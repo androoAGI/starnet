@@ -662,7 +662,9 @@ const WorldLight = (() => {
       if (!geo.doorDefs || !geo.zoneGrid || !geo.isCorridor) return;
       const T = geo.TILE, zone = (x, y) => geo.zoneGrid[y * geo.COLS + x];
       for (const [x, y, u, v] of geo.doorDefs) {
-        if (geo.isCorridor(zone(x, y)) === geo.isCorridor(zone(u, v))) continue;
+        const a=zone(x,y), b=zone(u,v);
+        if (geo.isCorridor(a) === geo.isCorridor(b)) continue;
+        const warm=typeof RoomFinish!=='undefined'&&RoomFinish.residential(geo,geo.isCorridor(a)?b:a);
         const alongX = x !== u, cx = (x + u + 1) * T / 2, cy = (y + v + 1) * T / 2;
         const fill = (offset, depth, ink) => {
           g.fillStyle = ink;
@@ -671,6 +673,14 @@ const WorldLight = (() => {
         };
         const spill = alongX ? g.createLinearGradient(cx - T, cy, cx + T, cy)
           : g.createLinearGradient(cx, cy - T, cx, cy + T);
+        if (warm) {
+          // Soft reflected light instead of powered threshold strips.
+          spill.addColorStop(0, 'rgba(255,182,105,0)');
+          spill.addColorStop(.5, 'rgba(255,196,129,.17)');
+          spill.addColorStop(1, 'rgba(255,182,105,0)');
+          fill(-T, 2 * T, spill);
+          continue;
+        }
         spill.addColorStop(0, 'rgba(45,188,255,0)');
         spill.addColorStop(.5, 'rgba(66,197,255,.42)');
         spill.addColorStop(1, 'rgba(45,188,255,0)');

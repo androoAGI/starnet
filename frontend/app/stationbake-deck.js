@@ -822,6 +822,7 @@
       const sillTo = (nx, ny, side) => doorTo(x, y, nx, ny) && !isOpenJoin(x, y, side) && !deckContinues(x, y, nx, ny);
       const dN = sillTo(x, y - 1, 'n'), dS = sillTo(x, y + 1, 's'), dW = sillTo(x - 1, y, 'w'), dE = sillTo(x + 1, y, 'e');
       if (dN || dS || dW || dE) {
+        if (env.finishes?.residential(model,r.z)) continue;
         b.fillStyle = sh(0.13);
         for (let i = 2; i < T - 2; i += 5) {
           if (dN) b.fillRect(X + i, Y + 1, 2, 1);

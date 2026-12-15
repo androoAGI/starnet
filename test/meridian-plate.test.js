@@ -25,6 +25,7 @@ function canvas() {
   return {getContext:()=>ctx,addEventListener(){}};
 }
 const scope = {
+  RoomFinish:require('../frontend/app/roomfinish.js'),
   module:{exports:{}}, document:{createElement:canvas}, Path2D:Path, performance, console,
   IndustrialTextures:{enabled:()=>true}, setTimeout(fn){queue.push(fn);return queue.length;},
   clearTimeout(){}, StationBake:{WALL:{up:30},paintDeckDetail(g,geo,r){detail.push(r);return true;}}
@@ -105,6 +106,19 @@ for(const t of ['desk','desk2','console','consoleL','pixelrig','bench','workbenc
 assert.equal(feed([{t:'chair',x:4,y:6}]).length,0);
 assert.equal(feed([{...desk,mount:'wall'}]).length,0);
 assert.equal(plan(plain).length,0);
+{
+  const cabin=(style,materials)=>Object.assign(station(style,'bridge',units),materials);
+  for(const material of [{wallMatOf:()=>'wainscot'}, {hullMatOf:()=>'timber'},
+    {matOf:()=>'parquet'}, {matOf:()=>'plank'}, {matOf:()=>'turf'}]){
+    const room=cabin('auto',material);
+    assert.equal(plan(room).length,0,'no automatic service runs on residential materials');
+    assert.equal(plate.panelRole(room,desk),'','no automatic bridge overlays');
+    assert.ok(plan(cabin('helm',material)).length,'explicit deck detail is preserved');
+  }
+  assert.ok(plan(cabin('auto',{matOf:()=>'plank',wallMatOf:()=>'pressure'})).length);
+  const layout=cabin('auto',{wallMatOf:()=>'bulkhead'});
+  assert.ok(plan(layout).length);
+}
 assert.deepEqual(Array.from(feed(units),r=>r.from),['desk','desk2']);
 assert.equal(feed([desk])[0].to,'wall');
 assert.equal(JSON.stringify(feed(units)),JSON.stringify(feed([...units].reverse())));

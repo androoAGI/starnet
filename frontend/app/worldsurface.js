@@ -632,7 +632,8 @@ const WorldSurface = (() => {
           }
           if (occluded) continue;
           const kind = geo.kindOf && geo.kindOf(z);
-          const rgb = kind === 'lab' ? '215,232,246' : '255,222,179';
+          const home = typeof RoomFinish !== 'undefined' && RoomFinish.residential(geo,z);
+          const rgb = home ? '255,197,132' : kind === 'lab' ? '215,232,246' : '255,222,179';
           // Alternate practical task lamps in the fixed physical grid. Their
           // smaller, stronger pools leave unlit intervals and never lift ambient.
           const taskLamp = !corridor && mod(c.tx + ox, 12) === 3;
@@ -659,6 +660,15 @@ const WorldSurface = (() => {
       if (v && (x + 5 <= v.x || x - 5 >= v.x + v.w || y + 6 <= v.y || y - 2 >= v.y + v.h)) continue;
       const p = palette(f.base, detailOf(opts));
       const mark = (dx, dy, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x + dx, y + dy, w, h); };
+      if (typeof RoomFinish !== 'undefined' && RoomFinish.residential(geo,f.zone)) {
+        // A shallow brass wall lamp on the same mount. Keep the lit row
+        // aligned with emitY so the static pool meets the frosted shade.
+        mark(-2, -1, 4, 6, p.deep); mark(-1, -1, 2, 5, '#89603a');
+        mark(-3, 0, 6, 4, '#563821'); mark(-3, 0, 6, 1, '#b38651');
+        mark(-2, 1, 4, 2, '#ffca84'); mark(-1, 1, 2, 2, '#ffe3ae');
+        mark(-2, 3, 4, 1, '#aa7341');
+        continue;
+      }
       if (remastered()) {
         // Same mount, housing bounds and real lens; dark cast metal and captive
         // brass fasteners follow the bridge reference without moving its source.

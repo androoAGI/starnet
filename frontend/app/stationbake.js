@@ -115,7 +115,7 @@ const StationBake = (() => {
     if (p) return p;
     const base = (G && G.wallBaseOf && G.wallBaseOf(z)) || '#3a3b41';
     p = { base, face: shade(base, WALL_TONE.face), top: shade(base, WALL_TONE.top), cap: shade(base, WALL_TONE.cap) };
-    if (finishes && !finishes.shipExterior(hullMatOf(z), wallMatOf(z))) p.trim = p.top;
+    if (finishes?.residential(G,z)) p.trim = p.top;
     if (!wallPalCache) wallPalCache = new Map();
     wallPalCache.set(z, p);
     return p;
@@ -302,6 +302,7 @@ const StationBake = (() => {
   const LAMP_RGB_BY_KIND = { lab: '250,213,160', bridge: '246,213,172', factory: '255,178,88', storage: '250,204,140', quarters: '255,188,96', corridor: '255,207,145' };
   const lampRgbOf = z => {
     if (G && G.isCorridor && G.isCorridor(z)) return LAMP_RGB_BY_KIND.corridor;
+    if (finishes?.residential(G,z)) return '255,196,131';
     const k = (G && G.kindOf) ? G.kindOf(z) : null;
     return LAMP_RGB_BY_KIND[k] || LAMP_RGB;
   };
@@ -1452,7 +1453,7 @@ const StationBake = (() => {
       if (e.door) {
         // same-deck doorways carry no track either — the floor continues through (see deckContinues)
         const dx = e.side === 'w' ? -1 : e.side === 'e' ? 1 : 0, dy = e.side === 'n' ? -1 : e.side === 's' ? 1 : 0;
-        if (!e.open && !deckContinues(e.x, e.y, e.x + dx, e.y + dy)) bakeThreshold(b, e, X, Y);
+        if (!e.open && !deckContinues(e.x, e.y, e.x + dx, e.y + dy)) bakeThreshold(b, e, X, Y, G.zoneGrid[G.idx(e.x + dx, e.y + dy)]);
         continue;
       }
       const fw = e.room ? FACEW : 2, out = e.room ? 4 : 2, face = e.room ? NFACE : 5;
@@ -1590,7 +1591,7 @@ const StationBake = (() => {
         const up = Math.max(0, Math.round(WALL.up)); if (up < 4) continue;
         const top = Y - up, foot = Y + NFACE, capH = Math.max(2, Math.round(WALL.capH));
         const reach = Math.min(6, Math.max(1, Math.floor((x1 - x0 - 8) / 2)));
-        const pal = wallPal(first.z), industrial = remastered();
+        const pal = wallPal(first.z), industrial = remastered() && !pal.trim;
         const occlusion = { x: x0 - T * 2, y: top - capH, w: x1 - x0 + T * 4, h: foot - top + capH + 1, sortY: foot + 0.5, rects: [] };
         // Include the solid wall shoulders too: hiding an arm behind the jamb
         // must not leave it visible again on the wall immediately beside it.
@@ -1668,7 +1669,23 @@ const StationBake = (() => {
   }
 
   /* a doorway threshold: a recessed metal track + lit lip across the open seam */
-  function bakeThreshold(b, e, X, Y) {
+  function bakeThreshold(b, e, X, Y, neighbour) {
+    // Carry the same stained sill across the doorway and the hall tile.
+    // Open joins and continuous decks bypass this function as before.
+    const home = finishes?.residential(G,e.z) ? e.z : finishes?.residential(G,neighbour) ? neighbour : null;
+    if (home != null) {
+      const pal = wallPal(home), across = e.side === 'n' || e.side === 's';
+      const x = X + (e.side === 'e' ? T : 0), y = Y + (e.side === 's' ? T : 0);
+      const band = (offset, width, color) => {
+        b.fillStyle = color;
+        if (across) b.fillRect(x, y + offset, T, width);
+        else b.fillRect(x + offset, y, width, T);
+      };
+      band(-2, 4, pal.face);
+      band(-1, 2, pal.base);
+      band(-1, 1, shade(pal.cap, -0.24));
+      return;
+    }
     const industrial = remastered();
     const track = industrial ? '#1d2022' : '#3a352c';
     const lip = industrial ? 'rgba(187,151,91,0.34)' : 'rgba(255,236,196,0.18)';

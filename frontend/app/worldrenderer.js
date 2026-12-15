@@ -107,6 +107,7 @@ const WorldRenderer = (() => {
       const kind = geo.kindOf && geo.kindOf(id);
       if (kind==='corridor') return null;
       if (mat==='turf' || wall==='hedge') return [[80,178,139],[203,246,167]];
+      if (typeof RoomFinish!=='undefined'&&RoomFinish.residential(geo,id)) return [[203,146,111],[255,197,132]];
       if (wall==='viewport') return [[86,120,211],[166,203,255]];
       if (mat==='checker' || mat==='plank' || kind==='quarters') return [[196,124,97],[255,166,91]];
       if (kind==='lab') return mat==='maggrid' ? [[98,124,230],[172,199,255]] : [[65,170,194],[152,247,237]];

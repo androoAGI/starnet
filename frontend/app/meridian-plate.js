@@ -30,9 +30,15 @@ function zone(G,x,y){
  if(x<0||x>=G.COLS||y<0||y>=G.ROWS)return null;
  return G.zoneGrid?.[y*G.COLS+x];
 }
+// A deliberate deck design wins. Automatic furnishing on a natural
+// surface keeps the original wood, stone or turf, even under a terminal.
+function quiet(G,id){
+ const pick=G.interiorOf?.(id);
+ return pick==='plain'||(!Object.hasOwn(styles,pick)&&typeof RoomFinish!=='undefined'&&RoomFinish.residential(G,id));
+}
 function resolve(G,id,types) {
  const pick=G.interiorOf?.(id);
- if(pick==='plain')return '';
+ if(quiet(G,id))return '';
  if(Object.hasOwn(styles,pick))return styles[pick];
  for(const [name,keys] of signatures)if(keys.some(t=>types?.has(t)))return name;
  return defaults[G.kindOf?.(id)]||'';
@@ -122,13 +128,14 @@ function fitLoom(G,source,kind,mirror,match,ports,clear){
 
 function connections(G){
  const stops=new Set(),grates=new Set(),seatRails=new Set(),ports=new Map(),sources=[];
+ const skip=new Set((G.ROOM_IDS||[]).filter(id=>quiet(G,id)));
  const key=(x,y)=>y*G.COLS+x;
  for(const [x,y,u,v] of G.doorDefs||[]){stops.add(key(x,y));stops.add(key(u,v))}
  for(const b of G.belts||[])stops.add(key(b.x,b.y));
  for(const p of G.props||[]){
    if(p.mount==='wall'||p.mount==='surface')continue;
    const id=zone(G,p.x,p.y);
-   if(id==null||G.isCorridor?.(id)||G.interiorOf?.(id)==='plain')continue;
+   if(id==null||G.isCorridor?.(id)||skip.has(id))continue;
    const type=p.t==='equipment_case'?'case':equipment(p.t);
    // The guide is a hollow perimeter. Actual floor fittings occupy their
    // tiles even where navigation deliberately allows feet to pass.

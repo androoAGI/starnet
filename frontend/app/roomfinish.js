@@ -129,6 +129,15 @@ const RoomFinish = (() => {
     if(!shipHulls.has(hull)||homeWalls.has(wall))return false;
     return !landed||hull!=='station'||shipWalls.has(wall);
   }
+  // Material decisions belong to the room. Changing sky, moving furniture
+  // or renaming it must never change the baked lighting or the doorway.
+  const naturalDecks=new Set(['plank','parquet','turf']);
+  function residential(G,id){
+    if(id==null||!G||G.isCorridor?.(id))return false;
+    const hull=G.hullMatOf?.(id)||'station',wall=G.wallMatOf?.(id);
+    return !shipExterior(hull,wall)||
+      (hull==='station'&&!shipWalls.has(wall)&&naturalDecks.has(G.matOf?.(id)));
+  }
   function slots(G,landed=false){
     const all=[],rooms=new Map(),grid=G.zoneGrid,cols=G.COLS,rows=G.ROWS;
     const at=(x,y)=>x>=0&&x<cols&&y>=0&&y<rows?grid[G.idx(x,y)]:null;
@@ -200,6 +209,6 @@ const RoomFinish = (() => {
     }
     return {all,rooms};
   }
-  return {presets,parts,interiors,decks,clean,restore,edit,slots,canMount,shipExterior};
+  return {presets,parts,interiors,decks,clean,restore,edit,slots,canMount,shipExterior,residential};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=RoomFinish;
