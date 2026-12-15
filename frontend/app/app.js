@@ -3907,7 +3907,7 @@ const App = (() => {
       // #89 (browser build): each save also hands the station its copy for routines; when it could not, the same
       // warning SETTINGS shows says so — the wake goes on (chat carries its key), but routines would not have it
       const warnStation = res => { if (typeof StationUI !== 'undefined' && StationUI.warnIfStationLacksKey) StationUI.warnIfStationLacksKey(res); };
-      if (providerNeedsBaseUrl(pickedProvider) && Harness.setBaseUrl) {
+      if (providerNeedsBaseUrl(pickedProvider) && Harness.setBaseUrl && !(pickedProvider === 'custom' && key && Harness.validateAndSetKey)) {
         const endpoint = await Harness.setBaseUrl(baseUrl, pickedProvider);
         if (door && !door.open()) return true;
         warnStation(endpoint);
@@ -3942,7 +3942,7 @@ const App = (() => {
       // Only (re)store when a key was actually typed — desktop keeps the existing keychain key on blank.
       // setKey is async in desktop (writes the keychain + pushes it to the sidecar); await so the run has it.
       if (key) {
-        const stored = await (Harness.validateAndSetKey ? Harness.validateAndSetKey(key, pickedProvider, model) : Harness.setKey(key, pickedProvider));
+        const stored = await (Harness.validateAndSetKey ? Harness.validateAndSetKey(key, pickedProvider, model, pickedProvider === 'custom' ? baseUrl : '') : Harness.setKey(key, pickedProvider));
         if (door && !door.open()) return true;
         warnStation(stored);
       }

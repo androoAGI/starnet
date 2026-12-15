@@ -191,7 +191,7 @@ function sandbox(opts) {
   const app = read('frontend', 'app', 'app.js');
   // (11-17: WAKE checks its door between each save and its warning, so an attempt a re-entry overtook warns about nothing)
   A.ok(/const endpoint = await Harness\.setBaseUrl\(baseUrl, pickedProvider\);\s*if \(door && !door\.open\(\)\) return true;\s*warnStation\(endpoint\);/.test(app)
-    && /const stored = await \(Harness\.validateAndSetKey \? Harness\.validateAndSetKey\(key, pickedProvider, model\) : Harness\.setKey\(key, pickedProvider\)\);\s*if \(door && !door\.open\(\)\) return true;\s*warnStation\(stored\);/.test(app),
+    && /const stored = await \(Harness\.validateAndSetKey \? Harness\.validateAndSetKey\(key, pickedProvider, model(?:, [^)]+)?\) : Harness\.setKey\(key, pickedProvider\)\);\s*if \(door && !door\.open\(\)\) return true;\s*warnStation\(stored\);/.test(app),
     'onboarding (the first connect) shows the same warning when the station could not keep the key');
 
   A.report('engine-key-sync.test');

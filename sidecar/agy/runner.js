@@ -226,7 +226,7 @@ function makeAgyRunner(opts) {
       reasoning(false);
       if (failure) emit('agent.run.error', { agentId, runId, message: failure.message, transient: failure.transient, failureCode: failure.code });
       const endPayload = { agentId, runId, reason, turns: 1, usd: 0 };
-      if (failure) endPayload.failureCode = failure.code;
+      if (failure) { endPayload.failureCode = failure.code; endPayload.failureProvider = 'antigravity'; }
       emit('agent.run.end', endPayload);
       const messages = (Array.isArray(o.messages) ? o.messages : []).concat(text ? [{ role: 'assistant', content: text }] : []);
       const out = { reason, text, messages, usd: 0, turns: 1, tokens: 0, model: model || 'antigravity', subscriptionUsed: true };
