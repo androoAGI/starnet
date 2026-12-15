@@ -298,7 +298,7 @@ const CrewRail = (() => {
     if(action==='profile') {
       const row=rowFor(a); if(row) StationUI.openAgent(+row.dataset.i);
     }
-    if(action==='bench' && typeof CrewBench!=='undefined') CrewBench.open(a);
+    if(action==='bench' && typeof CrewBench!=='undefined') CrewBench.open(b.closest('.cf-drawer')?.dataset.owner || a);
     sync();
   }
   function focusSessions() {
@@ -379,8 +379,12 @@ const CrewRail = (() => {
     const page=root.firstChild.firstChild;
     const more=document.createElement('button');
     more.type='button';more.dataset.cf='older';more.hidden=true;
-    root.firstChild.append(more);
-    const entry={root,page,more};
+    const bench=document.createElement('button');
+    bench.type='button';bench.dataset.cf='bench';
+    bench.dataset.tip='See chats side by side';
+    bench.innerHTML=RailIcons.svg('grid')+'Bench';
+    root.firstChild.append(more,bench);
+    const entry={root,page,more,bench};
     stack.append(root);drawers.set(id,entry);
     return entry;
   }
@@ -450,6 +454,8 @@ const CrewRail = (() => {
     for(const [id,group] of groups) {
       const d=drawer(id);
       d.root.style.order=group.index;
+      const label='Open Bench for '+name(id);
+      if(d.bench.getAttribute('aria-label')!==label) d.bench.setAttribute('aria-label',label);
       if(id!==host && !mode) {preview(d,group.mine,needs);fold(d);}
       d.root.inert=false;
       if(!d.root.classList.contains('cf-open')) {

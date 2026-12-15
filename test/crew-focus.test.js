@@ -125,6 +125,18 @@ const stack={scrollTop:309,clientHeight:465,scrollHeight:774,style:{setProperty(
 const rail=vm.runInNewContext(railFns+'\n({fold,holdRow,reserveEnd})',{
   stack,tail:0,held:null,focused:null,expanded:new Set(['sage']),drawers:new Map([['sage',{root:{offsetHeight:70}}]])
 });
+// An open drawer can belong to someone other than the selected agent.
+{
+  const opened=[], tools={contains:b=>b.menu};
+  const click=vm.runInNewContext(functionSourceIn(railSource,'click')+'\nclick',{
+    tools,menuAgent:'kai',current:()=>'luna',closeActions(){},sync(){},CrewBench:{open:id=>opened.push(id)}
+  });
+  for(const menu of [false,true]) {
+    const target={menu,dataset:{cf:'bench'},closest:s=>s==='.cf-drawer'&&!menu?{dataset:{owner:'nova'}}:null};
+    click({target:{closest:()=>target}});
+  }
+  eq(opened,['nova','kai'],'Bench follows its drawer or menu owner, never an unrelated active chat');
+}
 // A stale expanded filter cannot conceal the search row on a single-room station.
 const choices={hidden:false},caption={},trigger={
   querySelector:()=>caption,classList:{toggle(k,v){this[k]=v;}},

@@ -106,8 +106,18 @@
   transition:grid-template-rows 190ms cubic-bezier(.22,.72,.26,1);
 }
 #cf-stack .cf-drawer.cf-open {grid-template-rows:1fr;}
-#cf-stack .cf-clip {overflow:clip;min-height:0;}
-#cf-stack .cf-page {min-width:0;}
+#cf-stack .cf-clip {overflow:clip;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) auto;}
+#cf-stack .cf-page {min-width:0;grid-column:1/-1;}
+#screen-game #left.cf-on #cf-stack .cf-clip > button[data-cf=bench] {
+  grid-area:2/2;display:flex;align-items:center;gap:5px;align-self:center;
+  min-height:26px;margin:0 8px 5px 0;padding:2px 7px;border:1px solid rgba(var(--ph-rgb),.22);
+  border-radius:6px;background:rgba(var(--ph-rgb),.06);box-shadow:none;
+  font:16px/1 'VT323',monospace;color:var(--cf-lit);cursor:pointer;
+}
+#cf-stack .cf-clip > button[data-cf=bench] svg {width:13px;height:13px;}
+#screen-game #left.cf-on #cf-stack .cf-clip > button[data-cf=bench]:is(:hover,:focus-visible) {
+  color:var(--vx-core,var(--cf-lit));background:rgba(var(--ph-rgb),.17);border-color:currentColor;
+}
 #screen-game #left.cf-on #cf-stack .cf-clip > button[data-cf=older],
 #cf-stack .cf-page button[data-cf=start] {
   display:block; background:none;box-shadow:none;border:0;
