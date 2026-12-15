@@ -29,16 +29,29 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
       background: var(--vx-cap); box-shadow: var(--vx-cap-shadow);
       &:hover { background: var(--vx-cap-hot); }
     }
-    & [data-cf=needs], & #cf-rooms [aria-pressed=true] {
+    & [data-cf=needs] {
       color: var(--vx-ink-hot); text-shadow: var(--deck-print);
       background: var(--vx-cap-on); box-shadow: var(--vx-cap-on-shadow);
     }
+    /* The room list is a small screen: the current room is the lit band with a lead bar,
+       the same mark a chosen chat carries in the roster. */
     & #cf-rooms:not([hidden]) {
-      margin: 0 3px 2px; padding: 5px; border-radius: 9px;
-      background: var(--vx-lcd); box-shadow: var(--deck-rim);
+      margin: 2px 0 2px; padding: 4px; border-radius: 10px; corner-shape: round;
+      background: var(--vx-lcd); box-shadow: var(--vx-lcd-shadow);
     }
-    & #cf-rooms button { letter-spacing: .5px; }
-    & #cf-rooms button:not([aria-pressed=true]):hover { background: var(--vx-cap-hot); }
+    & #cf-rooms button {
+      min-height: 30px; padding: 5px 10px 5px 13px !important; border-radius: 6px !important; corner-shape: round;
+      font-size: 17px; letter-spacing: 1px; text-transform: uppercase; color: var(--deck-screen);
+      &:not([aria-pressed=true]):is(:hover,:focus-visible) {
+        background: linear-gradient(90deg,rgba(var(--ph-rgb),.16),rgba(var(--ph-rgb),.05)) !important; border-color: transparent;
+      }
+      &[aria-pressed=true] {
+        color: #fff !important; text-shadow: 0 0 6px rgba(var(--ph-rgb),.7);
+        background: linear-gradient(180deg,rgba(255,255,255,.1),rgba(255,255,255,0) 55%),
+          linear-gradient(90deg,rgba(var(--ph-rgb),.42),rgba(var(--ph-rgb),.16)) !important;
+        box-shadow: inset 3px 0 var(--vx-node), inset 0 1px rgba(255,255,255,.16), inset 0 -1px rgba(0,0,0,.4) !important;
+      }
+    }
   }
   & #left.cf-on.cf-browse #cf-menu { padding-block: 14px 6px; }
   & #left.cf-on.cf-browse:not(.cf-projects) #cf-stack { padding-inline: var(--vx-gut); }
@@ -113,7 +126,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
      against that slot on the right: both edges read the same. */
   & #left.cf-on:not(.cf-browse) #cf-stack {
     --cf-name-x: 76px; --cf-lamp-w: 24px; --cf-card-in: 6px; --cf-card-out: 0px; --cf-well-in: 9px;
-    --cf-ring: rgba(var(--ph-rgb),.24);
+    --cf-ring: rgba(var(--ph-rgb),.24); --cf-ring-rest: rgba(var(--ph-rgb),.12);
     --cf-plate: linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.015));
     margin: 4px var(--vx-gut) 12px; padding: 5px 0; border-radius: 12px;
     background: var(--vx-lcd); box-shadow: var(--vx-lcd-shadow);
@@ -125,6 +138,11 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
       display: grid; grid-template-columns: var(--cf-name-x) minmax(0,1fr); gap: 0;
       margin: 2px var(--cf-card-out) 2px var(--cf-card-in) !important; padding: 7px 12px 7px 0 !important; min-height: 70px;
       border-radius: 10px !important; corner-shape: round;
+      /* Every agent is the same card, open or shut: a plate and a faint ring. Only state lights it. */
+      &:not(.filtering):not(.asking):not(:hover):not(:focus-visible) {
+        background: var(--cf-plate) !important;
+        box-shadow: inset 0 0 0 1px var(--cf-ring-rest), inset 0 1px rgba(255,255,255,.06) !important;
+      }
       /* The lens is drawn for whole screen pixels at full size: never the laptop two-thirds here. */
       & .crew-portrait { justify-self: center; margin: 0 !important; zoom: 1 !important; }
       & .crew-main { padding-right: 34px; }
@@ -174,8 +192,20 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
       padding: 7px 8px 7px 0 !important; margin: 0 !important; border-radius: 6px !important; corner-shape: round;
       border: 0; column-gap: 0; font: 18px/1.05 'VT323',monospace;
       & + .ws-row:not(.sel) { box-shadow: inset 0 1px rgba(var(--ph-rgb),.09) !important; }
-      & .ws-dot { justify-self: center; }
-      & .ws-dot.seen { opacity: .42; }
+      /* One lamp in both lists: the square session lamp, 7 px. */
+      & > .ws-dot { justify-self: center; width: 7px; height: 7px; flex: none; border-radius: 1px; }
+      /* A read chat's lamp is the same flat square in both lists (the real list drew a dull bead). */
+      & .ws-dot.seen { opacity: .6; background: var(--ph) !important; box-shadow: none !important; }
+      /* A settled chat is one line: title and age. Its file or reply preview lives in the hover tip;
+         only a live state (a wait, a run, a failure) earns the second line. */
+      &:has(> .ws-dot:is(.seen,.unseen)) > .cf-detail { display: none !important; }
+      /* A chat that waits on the Commander carries the wait colour: lead bar, tint and its line. */
+      &:has(> .ws-dot.needsyou) {
+        background: linear-gradient(90deg,rgba(var(--gold-rgb),.2),rgba(var(--gold-rgb),.05)) !important;
+        box-shadow: inset 3px 0 var(--gold) !important;
+        & .cf-detail { color: var(--gold) !important; }
+        & + .ws-row { box-shadow: none !important; }
+      }
       &:not(.attn) {
         background: transparent !important;
         &:not(.sel):is(:hover,:focus-visible) {
@@ -190,8 +220,9 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
         }
       }
       & .ws-title {
-        color: var(--deck-screen); font-size: var(--sn-rail-title,18px) !important;
-        letter-spacing: .2px; line-height: 1.1;
+        /* Quieter than the agent's name above it: the name leads, the chats follow. */
+        color: color-mix(in srgb, var(--deck-screen) 78%, transparent); font-size: 17px !important;
+        letter-spacing: .3px; line-height: 1.1;
         white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis;
       }
       & .cf-detail { margin-top: 3px; font-size: var(--cf-detail-size,15px); line-height: 1.05; color: var(--deck-muted); }
@@ -204,7 +235,8 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
         display: block !important; grid-area: meta; justify-self: end; pointer-events: none;
         font-size: 15px; line-height: 1; color: var(--deck-muted);
       }
-      &:is(.cf-stamped,.sel,:hover,:focus-within) .ws-meta { visibility: hidden; }
+      &:is(.sel,:hover,:focus-within) .ws-meta,
+      &.cf-stamped:not(:has(> .ws-dot:is(.seen,.unseen))) .ws-meta { visibility: hidden; }
       @media (hover: none) { & .ws-meta { visibility: hidden; } }
       /* ⋯ is drawn, never typed: three square pixels on one baseline. */
       & .ws-kebab {
@@ -665,9 +697,12 @@ html body.vx:not(.hud-mode):not(.vx-b) > .ws-menu[role=menu] {
     background: transparent; border: 0; box-shadow: none; border-radius: 6px;
     &:not(.danger) { color: #e1e6ec; }
     &:not(.danger) .ws-menu-glyph { color: #a8b8c9; }
+    /* The pointed item is the rail's own lit band in the theme hue, never a fixed amber. */
     &:not(.danger):is(:hover,:focus-visible) {
-      color: #17100a; background: linear-gradient(#fff0c8,#f1b153 54%,#cb8031);
-      box-shadow: inset 0 1px #fff9,0 1px 3px #0009;
+      color: #fff; text-shadow: 0 0 6px rgba(var(--ph-rgb),.7);
+      background: linear-gradient(180deg,rgba(255,255,255,.1),rgba(255,255,255,0) 55%),
+        linear-gradient(90deg,rgba(var(--ph-rgb),.44),rgba(var(--ph-rgb),.16));
+      box-shadow: inset 3px 0 color-mix(in srgb,rgb(var(--ph-bright-rgb)) 62%,#fff),inset 0 1px #ffffff29,inset 0 -1px #0006;
       & .ws-menu-glyph { color: inherit; }
     }
   }

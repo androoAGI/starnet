@@ -406,7 +406,9 @@ const CrewRail = (() => {
       const stamped=state.meta && text.endsWith(' · '+state.meta);
       const sel=w.id===Workstreams.activeId();
       return '<button type="button" class="ws-row'+(sel?' sel':'')+(stamped?' cf-stamped':'')+
-        '" data-cf="pinned" data-session="'+esc(w.id)+'"'+(sel?' aria-current="true"':'')+'>'+
+        '" data-cf="pinned" data-session="'+esc(w.id)+'"'+(sel?' aria-current="true"':'')+
+        // A settled chat shows one line: its preview rides the hover tip.
+        ' title="'+esc(App.sessionDisplayName(w)+(text?' — '+text:''))+'">'+
         '<span class="'+state.dot+'"></span><span class="ws-title">'+esc(App.sessionDisplayName(w))+'</span>'+
         (w.pinned?'<span class="ws-pin">'+RailIcons.svg('pin')+'</span>':'')+
         '<span class="ws-meta">'+esc(state.meta)+'</span><span class="ws-kebab" title="Session actions"></span>'+
@@ -540,6 +542,8 @@ const CrewRail = (() => {
         if(!detail) {detail=document.createElement('span');detail.className='cf-detail';row.append(detail);}
         const text=model.detail(w,needs);
         setText(detail,text);detail.hidden=!text;
+        const tip=Workstreams.titleOf(w)+(text?' — '+text:'');
+        if(row.getAttribute('title')!==tip && row.dataset.tip!==tip) row.setAttribute('title',tip);
         // The file preview can already include this exact relative time.
         const age=row.querySelector('.ws-meta')?.textContent;
         row.classList.toggle('cf-stamped',!!age && text.endsWith(' · '+age));
