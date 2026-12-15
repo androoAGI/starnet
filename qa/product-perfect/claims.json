@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "70a18de9e03e29158916d340d77a4f95f16729e9",
+    "sourceCommit": "82f280fc56a69bce1583369298b39ff39481837f",
     "pathSetSha256": "3e3b6fd9b653d74fb28af284d3e1427e0df153525e88699e737238f72dbc8138",
     "files": [
       {
@@ -463,8 +463,8 @@
       },
       {
         "path": "frontend/app/easy-play.js",
-        "bytes": 19873,
-        "sha256": "019eefc3ee3fd3dd8b4ed4f313f51fd65d4f5b691dbe0b58d6c0b8644d5e20e3"
+        "bytes": 22796,
+        "sha256": "69cc1b8d20fb391cb702582b6960dc6a71651d5268e0c5951eadfa42616aa466"
       },
       {
         "path": "frontend/app/easy-usage.js",
@@ -548,8 +548,8 @@
       },
       {
         "path": "frontend/app/glass-demo.js",
-        "bytes": 16606,
-        "sha256": "dd3c5fda22c8a322d7e089541c6a1d8e9c6ebc6485200316c9bcf0f4604cadf6"
+        "bytes": 16616,
+        "sha256": "b7dacbe9bb7c45006d085be5fded5d16bb45580900a5208ee118d7c9f51e36ef"
       },
       {
         "path": "frontend/app/glossary.js",
@@ -1308,8 +1308,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1052341,
-        "sha256": "882a8077e929ef7ae3d642d888e0f30f8afff5827034330bc47166b36ba828af"
+        "bytes": 1048165,
+        "sha256": "dbc84e6866d7bd4fc6d8963ae506226e2eb53cfcff4f5c36693205eaff290e22"
       },
       {
         "path": "frontend/app/steadyview.js",
@@ -1823,8 +1823,8 @@
       },
       {
         "path": "frontend/css/easy-play.css",
-        "bytes": 5439,
-        "sha256": "2a1e68e7fd08ecb3c75ebd4dffe411a441e9f71c7f4b81ef045e8dd0124ca809"
+        "bytes": 11781,
+        "sha256": "ad7742e9864a20460e328d55e7a0e62db568ae8482ebb9d0060a396035b987a9"
       },
       {
         "path": "frontend/css/easy-usage.css",
@@ -1978,8 +1978,8 @@
       },
       {
         "path": "frontend/css/service-rows.css",
-        "bytes": 7535,
-        "sha256": "1b72674fec7238c79653d19b60232e2140fe38e1345ddaac375c0d37f967a7c5"
+        "bytes": 7570,
+        "sha256": "75a7e3fed776cda0ef6adb9b557fff9b0bb0ac371c55e5595a3c494fef68c0b8"
       },
       {
         "path": "frontend/css/settings.css",
@@ -2013,8 +2013,8 @@
       },
       {
         "path": "frontend/css/topbar.css",
-        "bytes": 7092,
-        "sha256": "ab3f88808a9e58b1684f800f36eb81b653854fb697300d5a1cf0cd1162513727"
+        "bytes": 7665,
+        "sha256": "dff203a2b6765ad04f472e253c5bb9cd0c07d700ee61a8a1f8a2f2c62e88ad61"
       },
       {
         "path": "frontend/css/tutorial.css",
@@ -2023,13 +2023,13 @@
       },
       {
         "path": "frontend/css/utility-menus.css",
-        "bytes": 19238,
-        "sha256": "efcb6c3b3fee19d43384ea3e8d2fc2997dbde205027c692d8665ee59f8063fa1"
+        "bytes": 14918,
+        "sha256": "54fdb59545dcf4a8a248032b89dbf3137f18416890acb952a0efac4d0ac9748c"
       },
       {
         "path": "frontend/css/vector.css",
-        "bytes": 412799,
-        "sha256": "60ae36ffdf0513c454b7312034b8a9106e636e30c66a23dcc8173bb81a461125"
+        "bytes": 412802,
+        "sha256": "7c790bd676a34932e118583aa91712e77022b62f398922e3c05b0d00bb0c6f3c"
       },
       {
         "path": "frontend/css/warroom.css",
