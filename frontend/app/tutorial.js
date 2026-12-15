@@ -744,7 +744,7 @@ const Tutorial = (() => {
       const classicClose = () => {
         if (!active) return;
         // (the WORK-dock orientation lives in beatWork() just before this — don't repeat it here.)
-        say([seg('you’ve already kitted me out and seen me work. find your next moves in CREW › YOU › QUESTS — recruit a specialist, lay a belt, bind a portal. go on. i’m yours to point.', 44, 0)],
+        say([seg('you’ve already kitted me out and seen me work. find your next moves in CREW › QUESTS — recruit a specialist, lay a belt, bind a portal. go on. i’m yours to point.', 44, 0)],
           () => Chat.choices([{ label: '▸ START COMMANDING', value: 'done' }], () => finishUp(false)));
       };
       const offered = (cleanRunId && typeof PitchStore !== 'undefined' && PitchStore.offerAtHandoff)
@@ -1170,7 +1170,7 @@ const Tutorial = (() => {
   const FM_TABS = ['FIRST MISSION', 'CONNECT PLATFORMS', 'CONTROLS', 'CREW', 'GEAR', 'LINES', 'PROGRESS', 'HELP'];
   // STATION SYSTEMS: keep the progress link available as systems come online.
   // ONE note, printed in every chapter that names a staged system (FIRST MISSION, CREW, LINES, HELP — org P10).
-  const stagedNote = () => ((typeof Systems !== 'undefined' && Systems.staged && Systems.staged()) ? '<p class="fm-note">Find every station system in <b>CREW › YOU › QUESTS › PROGRESS</b>.</p>' : '');
+  const stagedNote = () => ((typeof Systems !== 'undefined' && Systems.staged && Systems.staged()) ? '<p class="fm-note">Find every station system in <b>CREW › QUESTS › PROGRESS</b>.</p>' : '');
   function fmContent(tab) {
     if (tab === 'CONNECT PLATFORMS') {
       return '<p class="fm-lead">What would you like to connect?</p>'
@@ -1208,7 +1208,7 @@ const Tutorial = (() => {
       return '<p class="fm-lead">Start in COMMS or use the shortcuts below. The gear beside the bell opens System.</p>'
         + fmEntry('CHAT', 'Send a command', '<kbd>Enter</kbd> sends. <kbd>Shift + Enter</kbd> adds a line. Type <kbd>/</kbd> to browse slash commands. Use the agent picker in COMMS to choose who receives your message.')
         + '<div class="fm-map fm-dock">'
-        + '<div><b>CREW</b><span>Inspect agents, recruit a teammate or edit your profile in You.</span></div>'
+        + '<div><b>CREW</b><span>Inspect agents, recruit a teammate, edit your profile in You or open Quests.</span></div>'
         + '<div><b>WORK</b><span>Start a workflow, schedule a job or review results.</span></div>'
         + '<div><b>BUILD</b><span>Choose Build beside Cinema to edit rooms and equipment. When the station is tucked away, Build moves to the bottom bar.</span></div>'
         + '<div><b>CONNECT</b><span>Give agents tools and services in Abilities or set up messaging in Channels.</span></div>'
@@ -1271,7 +1271,7 @@ const Tutorial = (() => {
     }
     if (tab === 'PROGRESS') {
       return '<p class="fm-lead">The campaign is your real life. Set a goal, take useful steps, and record what changed.</p>'
-        + fmEntry('YOU', 'Commander progress', 'Open <b>CREW › YOU › QUESTS</b> to reach the QUEST LOG. Define a life goal and what success means. Record completed actions and metrics as you go. Confirm the outcome when it actually happens: finishing the plan alone does not complete the goal.')
+        + fmEntry('YOU', 'Commander progress', 'Open <b>CREW › QUESTS</b> to reach the QUEST LOG. Define a life goal and what success means. Record completed actions and metrics as you go. Confirm the outcome when it actually happens: finishing the plan alone does not complete the goal.')
         + fmMission('Name a finish line you can recognize', '<b>Goal:</b> play a song for a friend. <b>Success:</b> play the whole song without stopping. <b>First step:</b> practise the chorus. Record the practice now; confirm the goal after the performance.')
         + fmEntry('CREW', 'Agent experience', 'Positive feedback on agent work grows that agent’s XP. Your Commander journey and the crew’s track record are separate. Neither level locks capabilities behind a grind.')
         + fmEntry('NEXT STEP', 'Keep the plan useful', 'Use the QUEST LOG to report progress, extend a plan, or defer a suggestion that does not fit. The station can suggest a next action; you decide whether it belongs in your life.')

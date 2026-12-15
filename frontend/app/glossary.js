@@ -18,7 +18,7 @@
   // term -> one beginner-facing sentence. Keep each to a single sentence; no jargon inside the definition.
   const TERMS = {
     agent:        'one working AI identity with its own model, chat, workspace, memory, and run history.',
-    crew:         'your station’s agents. Inspect one in AGENTS, add one in RECRUIT or edit your own profile in YOU.',
+    crew:         'your station’s agents. Inspect one in AGENTS, add one in RECRUIT, edit your profile in YOU or see your next steps in QUESTS.',
     model:        'the AI engine an agent uses to think and answer; you can change it per agent.',
     effort:       'the reasoning depth used for a run — higher effort may think longer and cost more.',
     voice:        'the speaking style and personality an agent uses; it does not change its authority.',

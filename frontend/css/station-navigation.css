@@ -107,7 +107,7 @@ html body.vx:not(.hud-mode) #screen-game #topbar #tb-actions {
   flex: none; display: flex; align-items: center; gap: 10px; margin-left: 14px; position: relative;
   & .bb-group { border: 0; }
   & :is(#bb-system, #tb-notifs) {
-    display: grid; place-items: center; width: 34px; height: 34px; min-width: 0;
+    display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; min-width: 0;
     margin: 0; padding: 0; flex: none; gap: 0; position: relative; border: 0; border-radius: 50%;
     color: var(--vx-ink); background: var(--vx-knob); box-shadow: var(--deck-dial-shadow);
     cursor: pointer; -webkit-app-region: no-drag; text-shadow: none;
@@ -217,6 +217,27 @@ html body.vx:not(.hud-mode) #screen-game #stage-wrap #stage-actions {
 #screen-game.cinema #stage-actions .bb-group { display: none; }
 @media (max-width: 760px) {
   #terms .term .fam-tabs[data-family=system] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Size tabs against the window they live in, including at larger text scales. */
+#terms .term .fam-tabs[data-family=crew] { container-type: inline-size; }
+#terms .term .q-view-tabs { flex-wrap: wrap; border-radius: 22px !important; }
+@container (max-width: 480px) {
+  #terms .term :is(.fam-tabs[data-family=crew], .q-view-tabs) > button {
+    flex: 1 0 auto; padding-inline: 3px; letter-spacing: 0 !important;
+  }
+}
+@container (max-width: 338px) {
+  #terms .term .q-view-tabs > button {
+    flex-basis: 22%;
+    border-radius: 6px !important;
+    &:nth-child(2) { flex-basis: 40%; }
+    &:nth-child(n+4) { flex-basis: 45%; }
+    &:first-child { border-top-left-radius: 16px !important; }
+    &:nth-child(3) { border-top-right-radius: 16px !important; }
+    &:nth-child(4) { border-bottom-left-radius: 16px !important; }
+    &:last-child { border-bottom-right-radius: 16px !important; }
+  }
 }
 
 /* The management row belongs to its provider, and search includes actions in a closed row. */

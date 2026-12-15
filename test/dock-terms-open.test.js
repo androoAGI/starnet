@@ -1,5 +1,5 @@
 /* node test/dock-terms-open.test.js — the dock routes to QUEST LOG and UPDATE CENTER.
-   CREW → YOU → Quests and SYSTEM → UPDATES both reach a real builder. APPS still
+   CREW → QUESTS and SYSTEM → UPDATES both reach a real builder. APPS still
    uses the direct data-term route. Guard both paths and their shared builder map. */
 'use strict';
 const A = require('./_assert.js');
@@ -23,7 +23,7 @@ A.ok(/querySelectorAll\('\[data-fam-tab\]'\)[\s\S]{0,100}addEventListener\('clic
   'tab clicks select the corresponding family destination');
 const registry = sui.slice(sui.indexOf('const FAMILIES = {'), sui.indexOf('function familyOf('));
 const families = require('node:vm').runInNewContext(registry + '\nFAMILIES');
-for (const [family, label, target] of [['crew', 'YOU', 'commander'], ['system', 'UPDATES', 'updates']]) {
+for (const [family, label, target] of [['crew', 'YOU', 'commander'], ['crew', 'QUESTS', 'quests'], ['system', 'UPDATES', 'updates']]) {
   A.ok(new RegExp('<button [^>]*id="bb-' + family + '"[^>]*data-family="' + family + '"').test(html),
     'the dock contains a button for ' + family);
   A.eq(families[family].tabs.find(t => t.label === label)?.k, target, family + ' → ' + label + ' targets ' + target);

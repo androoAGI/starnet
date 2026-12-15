@@ -1095,7 +1095,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       { id: 'recruit', k: 'marketplace', label: 'RECRUIT', tip: 'Add an agent or change a class',
         is: () => typeof Marketplace !== 'undefined' && Marketplace.currentIntent() === 'recruit',
         open: () => App.openSummonBay() },
-      { id: 'commander', k: 'commander', label: 'YOU', tip: 'Your profile, briefing and progress' }
+      { id: 'commander', k: 'commander', label: 'YOU', tip: 'Your profile, briefing and progress' },
+      { id: 'quests', k: 'quests', section: 'available', label: 'QUESTS', tip: 'Next steps, goals, progress and trophies' }
     ] },
     connect: { label: 'CONNECT', first: 'abilities', tabs: [
       { id: 'abilities', k: 'connectors', section: 'catalog', label: 'ABILITIES', tip: 'Services, tools and skills your agents can use' },
@@ -1233,7 +1234,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   function toggleTerm(key, title, builder, opts) {
     // Recruit also opens via quests and class links. Recipes shares its window key but has no Crew tabs.
     if (key === 'marketplace' && familyOf(key) === 'crew') {
-      const sibling = ['agents', 'commander'].find(k => open[k] && !minimized[k]);
+      const sibling = Object.keys(open).find(k => k !== key && familyOf(k) === 'crew' && !minimized[k]);
       if (sibling && !windowDirty(open[sibling])) {
         swapInPlace(sibling, () => toggleTerm(key, title, builder, opts), key);
         return;

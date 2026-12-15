@@ -61,7 +61,7 @@ A.ok(typeof Dialogue.say === 'function' && typeof Dialogue.node === 'function', 
   A.ok(!/Commission one from RECRUITMENT/.test(ui), 'no empty state names RECRUITMENT');
   // the staged note: ONE helper, printed in FIRST MISSION, CREW, LINES and HELP
   A.eq((tut.match(/\+ stagedNote\(\)/g) || []).length, 4, 'the staged-dock note prints in FIRST MISSION, CREW, LINES and HELP');
-  A.eq((tut.match(/Find every station system in <b>CREW › YOU › QUESTS › PROGRESS/g) || []).length, 1,
+  A.eq((tut.match(/Find every station system in <b>CREW › QUESTS › PROGRESS/g) || []).length, 1,
     'one progress note for staged systems, independent of the permanent dock buttons');
   // an existing staged station picks up the new start flags on its next load
   const st = new Map();

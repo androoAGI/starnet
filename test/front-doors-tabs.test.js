@@ -80,7 +80,10 @@ A.ok(/^\.thumb-down \.thumb-px \{ transform: rotate\(180deg\); \}/m.test(appCss)
   vm.runInNewContext([fam, ...functions.map(name => A.fnBody(ui, name)), 'this.families = FAMILIES;'].join('\n'), ctx);
   const tabs = id => ctx.families[id].tabs.map(t => [t.id, t.k]);
   A.eq(Object.keys(ctx.families).sort(), ['connect', 'crew', 'system'], 'only the three multi-view docks have tabs');
-  A.eq(tabs('crew'), [['agents', 'agents'], ['recruit', 'marketplace'], ['commander', 'commander']], 'Crew tabs keep their routes');
+  A.eq(tabs('crew'), [['agents', 'agents'], ['recruit', 'marketplace'], ['commander', 'commander'], ['quests', 'quests']], 'Crew has a direct Quests tab alongside Agents, Recruit and You');
+  A.eq(ctx.familyOf('quests'), 'crew', 'the quest log shares Crew navigation');
+  ctx.openFamilyTab('crew', ctx.families.crew.tabs.find(t => t.id === 'quests'));
+  A.eq(calls.splice(0), [['quests', 'available']], 'Crew opens Next Steps, leaving Pass to the Commander gauge');
   A.eq(tabs('connect'), [['abilities', 'connectors'], ['channels', 'messaging']], 'Abilities and Channels use separate windows');
   A.eq(tabs('system'), [['settings', 'settings'], ['updates', 'updates'], ['manual', 'manual']], 'System has only settings, updates and help');
   A.eq(ctx.familyOf('notifs'), null, 'the bell does not activate a dock family');
