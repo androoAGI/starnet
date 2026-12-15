@@ -420,7 +420,7 @@ function index(G){
        seats.set(p.id,{x:(src.x+.5)*12,y:(p.y+.6)*12,r:p.t==='couch'?56:43,a:patina?.268:.35,c:[255,180,95]});
    }
  }
- for(const [x,y,nx,ny] of G.doorDefs||[]){
+ for(const [x,y,nx,ny] of G.sillDefs||G.doorDefs||[]){
    const a=zone(G,x,y),b=zone(G,nx,ny);
    const room=rooms.get(a)||rooms.get(b);
    if(!room?.name||!G.isCorridor?.(room.id===a?b:a))continue;

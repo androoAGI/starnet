@@ -11,6 +11,7 @@ import { findChrome, connectCDP, evalJS, sleep } from '../scripts/lib/cdp.mjs';
 
 const sharedSource = [
   'frontend/js/util.js',
+  'frontend/app/roomfinish.js',
   'frontend/app/worldmodel.js',
   'frontend/app/worldsurface.js',
   'frontend/app/stationbake-deck.js',
