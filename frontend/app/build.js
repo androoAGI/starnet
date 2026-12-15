@@ -3477,7 +3477,7 @@ const Build = (() => {
     WorkflowPanel.open(wfHost(), propId, { fromFloor: !!fromFloor });
   }
   // the machines a line is made of — clicking one on the floor opens/selects it in the panel
-  const WF_PART = { bay: 1, intake: 1, outbox: 1, loop: 1, joiner: 1, merger: 1, splitter: 1 };
+  const WF_PART = { bay: 1, intake: 1, outbox: 1, loop: 1, joiner: 1, merger: 1, splitter: 1, filter: 1 };
   let wfHighlightId = null, wfPaused = null, wfHostMemo = null, wfKitAuto = false;   // wfKitAuto: the panel minimized the Build Library (and owes it back)
   let wfShownPart = null;   // the part the panel last showed (its close-time highlight(null) leaves it): the line DONE keeps clear of the library
   let wfArtRev = -1, wfArtAt = 0;   // the authored-art revision the panel's tiles were last painted at (frame(): repaint when it moves)
@@ -3544,7 +3544,8 @@ const Build = (() => {
           return { dir: d, dock: ex.dock || null, label: plain(ex.label) || ('the ' + ({ N: 'north', S: 'south', E: 'east', W: 'west' }[d] || d) + ' belt') }; }) };
       },
       machineDiagram: id => machineDiagramSVG(id),
-      machineStill: type => machineStill(type),          // a part's own floor art, for the panel's line diagram
+      machineStill: type => machineStill(type),
+      workstationStill: type => renderMachineStill(type, true),          // a part's own floor art, for the panel's line diagram
       bayLive: id => (opts.world && opts.world.bayLive) ? opts.world.bayLive(id) : null,   // a bay's live lamp state (WORKING / WAITING …)
       preview: () => sendTestBoxes(null),               // the TEST view's WATCH IT: the free walkthrough on the floor
       splitModeInfo: id => splitModeInfo(id),            // { mode: 'copy'|'turns', toCopy, toTurns } — the SPLITTER switch
@@ -5621,6 +5622,9 @@ const Build = (() => {
     if(WORKSTATION_TYPES[p.t])actions.before(sitsRow(p));   // the desk's agent is picked RIGHT HERE, one click (no CONFIGURE, no modal)
     const addKey=(label,key,fn,cls)=>{const b=document.createElement('button');b.className='bb sm refit-sel-act'+(cls?' '+cls:'');b.type='button';b.innerHTML='<span>'+esc(label)+'</span>'+(key?'<kbd>'+esc(key)+'</kbd>':'');b.onclick=fn;actions.appendChild(b);return b;};
     const add=(label,fn)=>addKey(label,'',fn);
+    // A desk only opens a step when the model confirms that exact desk/port pair.
+    const port = WORKSTATION_TYPES[p.t] && station.deskMate?.(p);
+    if (port) add('EDIT STEP', () => openWorkflowPanel(port.id, true));
     // (no MOVE key — SELECT MOVES, 10-11: the selected piece moves when dragged; the sub-line above says so)
     if(canTurn(p.t))addKey('TURN','R',()=>{const nr=nextFace(p.t,p.r|0,1);feedback(station.faceProp(p.id,nr,propBox(p.t,nr,p)),orientEv(),'turned');renderSelection();});
     if(canFlip(p.t))addKey('FLIP','M',()=>{feedback(station.mirrorProp(p.id),orientEv(),'flipped');renderSelection();});
