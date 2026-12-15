@@ -9,7 +9,7 @@ const StripModel = (() => {
     if (!propId) return null;
     const found = [];
     for (const l of lines) {
-      const index = l.steps.findIndex(s => s.id === propId || s.workstation?.id === propId);
+      const index = l.steps.findIndex(s => s.id === propId || (!l.route && s.workstation?.id === propId));
       const result = l.outboxes.includes(propId);
       if (result || index >= 0 || (l.intakes || [l.intakeId]).includes(propId))
         found.push({ line: l, index: result ? l.steps.length - 1 : Math.max(0,index), result });
@@ -154,7 +154,7 @@ const StripModel = (() => {
             id = r.id || r.focus;
           }
           if (old?.agentId !== t.aid) {
-            const r = st.assignPropAgent(id,t.aid);
+            const r = st.assignPropAgent(id,t.aid,{onboard:true});
             if (!r.ok) return r;
           }
           if (old?.brief !== t.text.trim()) {

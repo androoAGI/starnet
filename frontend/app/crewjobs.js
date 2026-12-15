@@ -82,6 +82,8 @@ const CrewJobs = (() => {
     if (x.line?.startsWith('wf_') && typeof WorkRoutes!=='undefined') {
       const w=WorkRoutes.rows(st,Pipeline).find(v=>v.id===x.line);
       if (w) {
+        const assigned=w.layout && WorkRoutes.routes(st,Pipeline).find(r=>r.row.id===w.id);
+        if(assigned?.physical) return w.room;
         const seat=WorkRoutes.desk(st,x.agentId);
         return seat?st.roomAt(seat.x,seat.y):w.room;
       }

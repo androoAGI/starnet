@@ -1220,6 +1220,9 @@ const World = (() => {
   // the workstation: the hero's ASSIGNED desk if it placed one, else a 2-wide desk on the spawn room's north wall.
   function placeDesk() {
     blocked = new Set();
+    // Reserve confirmed footprints only. Drafts draw but never change paths.
+    if (typeof FloorRoutes !== 'undefined') for (const p of FloorRoutes.stations?.(station,geo) || []) if (!p.preview)
+      for (let y=p.y; y<p.y+p.h; y++) for (let x=p.x; x<p.x+p.w; x++) blocked.add(x+','+y);
     deskPropId = null; deskFace = 'north';
     // 1) the hero's own assigned workstation prop → THAT desk is its seat (it walks here + sits when tasked).
     //    Uses the SAME desk+seat resolver as crew (deskPropFor/deskSeat) so the hero & crew seat identically.
@@ -1230,6 +1233,7 @@ const World = (() => {
       for (let dx = 0; dx < (desk.w || 1); dx++) for (let dy = 0; dy < (desk.h || 1); dy++) blocked.add((desk.tx + dx) + ',' + (desk.ty + dy));
       return;   // the placed prop + its chair are drawn by the render loop (skip the synthetic desk/chair)
     }
+    if (geo.homeBays?.[agent?.id]) { desk = seat = null; return; }
     // 2) fallback: the auto workstation on the spawn room's north wall, seat one row below.
     const sid = station.spawnRoomId(), z = sid && geo.zones[sid];
     if (!z || (z.x2 - z.x1) < 1 || (z.y2 - z.y1) < 1) { desk = seat = null; return; }
@@ -1418,15 +1422,10 @@ const World = (() => {
     if (!agent.target) arrive(now);                             // already standing on the approach tile → survey now
     return true;
   }
-  // the hero's ASSIGNED conveyor: a walkable tile beside the BAY bound to this agent (agentId match, so it never
-  // reacts to another agent's bay). null = this agent has no conveyor → no fetch leg (straight to work).
-  /* THE HOME DOCK (multi-bay agents, 2026-09-22 — Andrew's ruling: one body, anchored at its home dock, no
-     walking between docks). An agent crewing several bays lives at its ENTRY dock (the compiled plan's
-     entryDock: the oldest bay an INBOX reaches, else its oldest); its other bays light up when work lands
-     there, but the body never walks to them. One bay = that bay, exactly as before. */
+  // A selected home workstation anchors personal work without changing routing.
   function homeBayOf(aid) {
     if (!geo || !geo.props || !aid) return null;
-    const home = routingPlan && routingPlan.entryDock ? routingPlan.entryDock[aid] : null;
+    const home = geo.homeBays?.[aid] || (routingPlan && routingPlan.entryDock ? routingPlan.entryDock[aid] : null);
     const bays = geo.props.filter(p => p.t === 'bay' && p.agentId === aid);
     if (!bays.length) return null;
     return (home && bays.find(p => p.id === home)) || bays[0];
@@ -1436,13 +1435,17 @@ const World = (() => {
   // A freestanding line station is operated in place. Reuse normal movement,
   // collision avoidance and traffic rules. Never fabricate a chair on a belt.
   function stepOperator(b, aid, dt, now) {
-    const id = b.conveyorDockId;
-    if (!id || (typeof FloorRoutes !== 'undefined' && FloorRoutes.owns(id))) return false;
-    const post = b.operatorPost;
+    const dock=b.conveyorDockId, post=b.operatorPost;
+    const workflow=dock && typeof FloorRoutes!=='undefined' && FloorRoutes.owns(dock);
+    const projected=workflow && FloorRoutes.stations?.(station,geo)?.find(p=>!p.preview && p.id===dock && p.agentId===aid);
+    const id=(workflow ? projected?.id : dock) || geo.homeBays?.[aid];
+    if (!id) { b.operatorPost=null; return false; }
     if (!post || post.geo !== geo || post.id !== id || (!post.seat && now >= b.postRetryAt)) {
       const cur = tileOf(b.px, b.py), hard = movementBlockers(b, blocked);
       const reachable = (x,y) => !!geo.path(cur.x,cur.y,x,y,hard);
-      const tile = typeof RoomScope !== 'undefined' && RoomScope.conveyorApproachTile(geo, movementBlockers(b, beltUnion()), aid, id, null, reachable);
+      const front=projected?.approach, clear=movementBlockers(b,beltUnion());
+      const tile=front && geo.walkable(front.x,front.y,clear) && reachable(front.x,front.y) ? front :
+        typeof RoomScope !== 'undefined' && RoomScope.conveyorApproachTile(geo,clear,aid,projected?null:id,projected,reachable);
       const seat = tile ? {tx:tile.x, ty:tile.y, face:tile.face} : null;
       b.operatorPost = {geo, id, seat};
       b.postRetryAt = seat ? 0 : now + 1200;
@@ -1702,7 +1705,7 @@ const World = (() => {
       // presence (feeds gaze), not "moving" (which lures THE CHASE). Compared against the PREVIOUS lastCursor.
       if (Math.hypot(wp.x - lastCursor.wx, wp.y - lastCursor.wy) > T * 0.5) cursorMoveT = nowMs;
       lastCursor = { wx: wp.x, wy: wp.y, t: nowMs };   // remember where you are — the agent's sense of your presence (feeds gaze)
-      const hit = typeof FloorRoutes!=='undefined' && FloorRoutes.hit(wp) ? null : agentHit(wp);
+      const hit = agentHit(wp);
       // rising edge: the HERO notices the Commander's cursor land on IT and turns to meet you.
       // (crew bodies just raise their nameplate on hover — only the hero self-acknowledges)
       if (agent && hit === agent && hoverAgent !== agent && activity === 'idle' && !agent.working) { setGlance('south', 900, performance.now()); curiositySay(SELF_ACK, 0.3, performance.now()); }
@@ -1727,15 +1730,14 @@ const World = (() => {
       if (!wp) return;
       const selectedNag = (routingNags || []).find(n => wp.x >= n.x * T && wp.x < (n.x + n.w) * T && wp.y >= n.y * T - 10 && wp.y < (n.y + n.h) * T + 2);
       selectedRoutingTile = selectedNag ? selectedNag.x + ',' + selectedNag.y : null;
-      // A moving agent must not intercept the Inbox. Off the route the
-      // same body that raises a nameplate opens its roster dossier.
-      if (typeof FloorRoutes!=='undefined' && FloorRoutes.click(wp)) return;
+      // A person always opens their conversation, including on a route.
       const hit = agentHit(wp);
       if (hit) {
         if (hit === agent && activity !== 'task') { agent.dir = 'south'; setGlance('south', 1000, performance.now()); curiositySay(SELF_GREET, 0.8, performance.now()); }   // eye contact for the Commander
         if (onClick) onClick(hit.agentId || hit.id);
         return;
       }
+      if (typeof FloorRoutes!=='undefined' && FloorRoutes.click(wp)) return;
       // CLICK PRIORITY MIRRORS HOVER PRIORITY (mousemove above: body > OUTBOX > crate > bay): whatever tag the
       // cursor is showing is what the click acts on — a crate riding past an OUTBOX must not steal its click.
       // G2.3: a stacked OUTBOX is the collect tap — clicking it opens the oldest pending run's review
@@ -1757,7 +1759,7 @@ const World = (() => {
       if (typeof DisplayProp !== 'undefined' && DisplayProp.openAt(geo?.props,wp)) return;
       const pt = pluginTerminalAt(wp);
       if (pt && onPluginTerminal) { onPluginTerminal(pt); return; }
-      const dk = onDesk ? deskAt(wp) : null, machine = boundBayAt(wp) || dk;
+      const dk = onDesk ? deskAt(wp) : null, machine = boundBayAt(wp);
       if (machine && typeof WorkflowsWindow !== 'undefined' && WorkflowsWindow.openMachine?.(machine.propId || machine.id)) return;
       if (dk) { onDesk({ agentId: dk.agentId, propId: dk.propId, clientX: ev.clientX, clientY: ev.clientY }); return; }
       // STATION GEAR: a desk nobody sits at, or a machine that grants a power, opens the window about it (floorgear.js)
@@ -7444,6 +7446,12 @@ const World = (() => {
     const side = ((typeof StationBake !== 'undefined' && StationBake.WALL && StationBake.WALL.side) || 0) + 2;   // + lwRoomBox's 2px inset
     return { x: r.x - side, y: r.y, w: r.w + side * 2, h: r.h };
   }
+  // Keep the saved geometry and routing plan untouched. Use the original
+  // y-sort, roster, lights and armature for every visible operator station.
+  function visibleOperators() {
+    const bays=typeof FloorRoutes!=='undefined' && FloorRoutes.stations?.(station,geo);
+    return bays?.length ? bays.filter(b=>!b.hidden) : [];
+  }
   function drawLitProp(p, work, live) {
     PropSprites.draw(p, work, live);
     if (!sceneRenderer || !PropSprites.canLightResponse || !PropSprites.canLightResponse(p)) return;
@@ -7666,7 +7674,8 @@ const World = (() => {
 
     const items = [], decals = [], propLights = [], bayLabels = [];   // decals = the flat floor pass, painted under every item (see isFlatProp) · propLights = this frame's emissive sources
     const rig = typeof WorkstationArt !== 'undefined' && WorkstationArt.frame(ctx, T, routingPlan, null, stillPass ? null : convey, reduceMotion() ? null : now);
-    if (geo && geo.props && geo.props.length && typeof PropSprites !== 'undefined') {
+    const projected=visibleOperators();
+    if (geo?.props && (geo.props.length || projected.length) && typeof PropSprites !== 'undefined') {
       PropSprites.setCtx(ctx); PropSprites.setNow(now);
       if(PropSprites.setSurfaceLayout)PropSprites.setSurfaceLayout(geo.props,geo);
       const leisureProps = new Set();
@@ -7690,7 +7699,7 @@ const World = (() => {
       }
       const outboxLit = now - lastOutboxFlash < 600;   // the OUTBOX flares for 600ms after a reply dispatches
       const occupants = bodyPropIndex();   // who lies in / sits on each prop, one walk for the whole pass (ONE WALK, NOT ONE PER PROP)
-      for (const p of geo.props) {
+      for (const p of projected.length ? geo.props.concat(projected) : geo.props) {
         // FLOOR DECALS never enter the y-sort: they are paint on the deck, so they go in the floor pass
         // and everything else — props, crates, bodies — is drawn ON them. Decals carry no seat/mount/live
         // state (no `use` row, nothing stands on them), so this branch skips work the decal cannot use.
@@ -7761,7 +7770,7 @@ const World = (() => {
         // Keep off-screen emitters in the light pass without allocating a paint closure for each one.
         if (propOnScreen(dp)) items.push({ y: sy, draw: () => {
           if (dp.deskId && rig) rig.mount(dp, watch && watch.status(dp.id, lwNow()));
-          else drawLitProp(dp, work, dp.t === 'bay' ? { ...live, rig, stationStatus:watch && watch.status(dp.id,lwNow()) } : live);
+          else drawLitProp(dp, work, dp.t === 'bay' ? { ...live, rig, stationStatus:!dp.preview && watch && watch.status(dp.id,lwNow()) } : live);
           if (dp.t === 'inspect_bench' && dp.agentId && typeof MeridianPlate !== 'undefined')
             MeridianPlate.bench(ctx, dp, bodyForAgent(dp.agentId), live);
         } });
@@ -7862,6 +7871,7 @@ const World = (() => {
     reviewMark('sceneSetup');
     if (sceneRenderer) sceneRenderer.prepareLight(propLights, { ambient: StationBake.LIGHT.ambient, emission: CRT.emit });
     drawPropShadows();
+    for (const p of projected) if (propOnScreen(p)) PropSprites.drawShadow?.(p,null);
     if (sceneRenderer && crewInScene) sceneRenderer.drawGrounding(ctx, [agent, ...crew].filter(b => b && !b.unplaced && !b.seated && !b.lying)
       .map(b => ({ x: bodyPosX(b), y: bodyPosY(b), width: 7, height: 20, opacity: .16 })));
     reviewMark('shadows');
@@ -7882,6 +7892,7 @@ const World = (() => {
       if (rig) WorkstationArt.drawNames(ctx, PropSprites, bayLabels, scale, window.devicePixelRatio || 1);
       else PropSprites.drawBayNames(bayLabels, scale, window.devicePixelRatio || 1);
     }
+    if (rig && liveWork && !stillPass && !reduceMotion() && projected.length) FloorRoutes.lift?.(rig);
     const drawArms = () => { if (rig && rig.parked()) stillMove('prop'); };
     if (convey && liveWork) convey.drawBoxes(ctx, now, T, rig && !reduceMotion() ? rig.lift : null, drawArms); else drawArms();
     // Training projections would obscure the operator and real cargo.
@@ -8827,13 +8838,14 @@ const World = (() => {
       const chars = full ? ACT_PLATE_W : Math.min(ACT_TAG_W, nm.length + 2 + tagText.length + 1);
       const w = cw * chars + PAD * 2 + (full ? 0 : 4), H = LH * rows + 2, hx = bodyPosX(b);
       let top = (b.visTopPy != null ? b.visTopPy : bodyPosY(b) - 18) - 3;
-      if (typeof WorkstationArt !== 'undefined') top = WorkstationArt.above(geo, aid, T, hx, top);
+      const deck=b.operatorPost?.seat ? {props:geo.props.concat(visibleOperators())} : geo;
+      if (typeof WorkstationArt !== 'undefined') top = WorkstationArt.above(deck, aid, T, hx, top);
       const desk=b.sitting&&deskPropFor(aid);
       if(desk&&workstationOccupied(desk))top=Math.min(top,desk.y*T-16);
       labelledBodies.add(b);
       const sw = cache ? cache.W : Infinity, vx0 = Math.max(-panX / scale + 2, T * 2), vx1 = Math.min((cv.width - panX) / scale - w - 2, sw - T * 2 - w), vy0 = -panY / scale + 2, vy1 = (cv.height - panY) / scale - H - 2;   // inside the view AND the station hull
       const clampX = v => Math.round(Math.max(vx0, Math.min(vx1, v)));
-      const hits = (x, y) => placed.some(q => x < q.x + q.w + 2 && q.x < x + w + 2 && y < q.y + q.h + 1 && q.y < y + H + 1);
+      const hits = (x, y) => (b.operatorPost?.seat && typeof FloorRoutes!=='undefined' && FloorRoutes.coversRoute?.(x,y,w,H)) || placed.some(q => x < q.x + q.w + 2 && q.x < x + w + 2 && y < q.y + q.h + 1 && q.y < y + H + 1);
       // RIGHT ABOVE THE HEAD (Andrew 10-26): centred over the agent; when a neighbour's tag is already there it steps up
       // one row (twice at most), never sideways — so every tag stays over its own agent.
       let x = clampX(hx - w / 2), y = Math.max(vy0, top - H);
@@ -8841,7 +8853,7 @@ const World = (() => {
       y = Math.round(Math.max(vy0, Math.min(vy1, y)));   // never off the top or bottom of the view
       // A second row can be immediately above this one. Keep its screen
       // readable by tucking the readout beside the standing operator.
-      if (b.operatorPost?.seat && !b.target && geo.props.some(q => q.t === 'bay' &&
+      if (b.operatorPost?.seat && !b.target && deck.props.some(q => q.t === 'bay' &&
           x < (q.x+q.w)*T && x+w > q.x*T && y < (q.y+q.h)*T && y+H > q.y*T-10)) {
         const beside = Math.round(Math.max(vy0, Math.min(vy1, bodyPosY(b)-H)));
         for (const candidate of [clampX(hx+6),clampX(hx-6-w)]) {
@@ -10534,7 +10546,7 @@ const World = (() => {
   }
   // The name plate on a bound bay, including the smaller workstation recess.
   function bayPlateBox(d) {
-    if (typeof WorkstationArt !== 'undefined' && WorkstationArt.rise(geo, d)) return WorkstationArt.nameBox(d, T);
+    if (typeof WorkstationArt !== 'undefined' && (d.workflow && Number.isFinite(d.x) || WorkstationArt.rise(geo, d))) return WorkstationArt.nameBox(d, T);
     const width = Math.max(12, (d.w || 1) * T - 1), cx = (d.x + (d.w || 1) / 2) * T;
     return { left: cx - width / 2, top: d.y * T + 1 - 5.5, width, h: 11, cx, rise: 0 };
   }
@@ -10547,8 +10559,11 @@ const World = (() => {
     const rm = reduceMotion(), t = lwNow();
     ctx.save();
     ctx.shadowBlur = 0;
-    for (const d of routingPlan.dockBays) {
-      if (!d.agentId || !propOnScreen(d)) continue;
+    const projected=visibleOperators();
+    for (const dock of routingPlan.dockBays) {
+      const p=dock.workflow && projected.find(b=>!b.preview && b.id===dock.propId && b.agentId===dock.agentId);
+      const d=p ? {...dock,...p} : dock;
+      if (!d.agentId || (dock.workflow && !p) || !propOnScreen(d)) continue;
       const status = w.status(d.propId, t);
       const s = status.state === 'idle' && operators && operators.at(d.agentId,d.propId) ? {...status,state:'working'} : status;
       if (focusRoomId && typeof Workstation !== 'undefined' && geo.props.some(p => p.t === 'bay' && p.id === d.propId && RoomScope.displayId(roomOfLocalTile(p.x, p.y)) === focusRoomId)) {
@@ -11631,6 +11646,11 @@ const World = (() => {
   }
   // is a BAY prop's bound agent actively working (so the bay lights up)?
   function bayLit(p) {
+    if (p.preview) return false;
+    if (p.agentId && geo?.homeBays?.[p.agentId]===p.id) {
+      const body=bodyForAgent(p.agentId);
+      if (body?.working && body.operatorPost?.id===p.id && body.operatorPost.seat) return true;
+    }
     return !!p.agentId && (operators ? !!operators.at(p.agentId, p.id) : !!watch && watch.status(p.id, lwNow()).state === 'working');
   }
   // a payload box reached an open end: route it to the bound agent's bay (the SAME bay the box rode to, per the
