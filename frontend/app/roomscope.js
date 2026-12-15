@@ -133,6 +133,11 @@
       memberIds:g.memberIds.slice(), crewIds:[...crews.get(g)], homeCrewIds:home.get(g)}));
   }
 
+  // All Rooms can show an operator on many lines. Placement defaults still follow the home desk.
+  function preferredRoomForAgent(rooms, aid) {
+    return rooms.find(r => r.homeCrewIds?.includes(aid)) || rooms.find(r => r.crewIds?.includes(aid));
+  }
+
   function editRoom(id) {
     const st=currentStation(), owner=st && nameRecord(st,id);
     if (!owner || typeof document==='undefined' || document.getElementById('rs-rename')) return;
@@ -747,7 +752,7 @@
     init, sync, rooms, activeRoomId, activeRoomObj, setRoom, showsAgent,
     displayId, nameRecord, rename, editRoom, editSignAt,
     roomOfAgent: aid => roomOfAgent(aid, currentStation()),
-    preferredAgentForActiveRoom,
+    preferredAgentForActiveRoom, preferredRoomForAgent,
     belongsToRoom: w=>matchesWorkstream(w), strictlyInRoom: w=>matchesWorkstream(w,true),
     sessionOptions,
     conveyorApproachTile,

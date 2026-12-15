@@ -72,6 +72,10 @@ function check() {
   const away = rooms.find(r=>r.id==='r3');
   assert.deepEqual(away.crewIds,['orion','luna'],'one operator per room, even with multiple assignments');
   assert.deepEqual(away.homeCrewIds,[]);
+  const home=rooms.find(r=>r.homeCrewIds.includes('orion'));
+  assert.ok(home && home!==away);
+  assert.equal(Scope.preferredRoomForAgent([away,home],'orion'),home,'All Rooms prefers home even when the first matching assignment is remote');
+  assert.equal(Scope.preferredRoomForAgent([away],'orion'),away,'still find an assigned operator when only that room is eligible');
   const context = {roomCrewIds:new Set(away.homeCrewIds),members:away.memberIds};
   assert.equal(Scope._belongsToRoom({agentId:'orion'},'r3',context),false,'legacy personal chats stay home');
   assert.equal(Scope._belongsToRoom({agentId:'orion',roomId:'r3'},'r3',context),true);

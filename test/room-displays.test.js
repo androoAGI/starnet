@@ -37,7 +37,7 @@ const ctx={
   PluginHost:{openApp:()=>{launches++;return true;}},
   AppsUI:{async load(){await wait; displays.refresh(apps); return true;}},
   DisplayProp:{...D,drawPreview:(_,p)=>{drawn=p;}},
-  RoomScope:{rooms:()=>rooms,activeRoomId:()=>rooms[0].id,activeRoomObj:()=>rooms[0],setRoom:noop},
+  RoomScope:{preferredRoomForAgent:load('roomscope').preferredRoomForAgent,rooms:()=>rooms,activeRoomId:()=>rooms[0].id,activeRoomObj:()=>rooms[0],setRoom:noop},
   World:{cameraState:()=>({zoom:2}),restoreCamera:c=>{restored=c.zoom;},setFocusRoom:noop,frameReviewRoom:()=>true}
 };
 const displays=vm.runInNewContext(fs.readFileSync(require.resolve('../frontend/app/roomdisplays'),'utf8')+'\nRoomDisplays;',ctx);
@@ -100,6 +100,19 @@ const request=opts=>displays.request({id:board.id,...opts});
   assert.deepEqual(st.serialize(),initial);
   assert.equal(launches,0);
 
+  // An extra assignment in the first room must not move the home preview in All Rooms.
+  const original=ctx.RoomScope.activeRoomObj;
+  ctx.Workstreams={get:()=>({agentId:'orion'})};
+  ctx.RoomScope.rooms=()=>rooms.map((r,i)=>({...r,crewIds:['orion'],homeCrewIds:i?['orion']:[]}));
+  for(const [active,expect] of [[null,deck],[rooms[0],rooms[0].id]]) {
+    ctx.RoomScope.activeRoomObj=()=>active;
+    await request({fromAgent:true});
+    const spot=paint();
+    assert.equal(st.roomAt(spot.x,spot.y),expect,'home in All Rooms, selected room otherwise');
+    click('Cancel');
+  }
+  ctx.RoomScope.activeRoomObj=original; ctx.RoomScope.rooms=()=>rooms;
+  delete ctx.Workstreams;
   await request();
   paint();
   apps=[{...board,createdAt:board.createdAt+1}];
