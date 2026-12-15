@@ -76,11 +76,8 @@ html body.vx:not(.hud-mode) #screen-game #bottombar {
     & > .bb-group[data-group] { flex-basis: calc(100% / 3); }
   }
 }
-/* One smoked glass strip. Keep the station's illuminated cap for the current destination. */
+/* vector.css gives both rails the same steel finish. Only the centered keys use smoked glass. */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #bottombar#bottombar {
-  background: var(--vx-grain), linear-gradient(#59636e, #2c343e 12%, #151b23 49%, #10151b 51%, #222933 94%, #38434f);
-  box-shadow: inset 0 1px 0 #aab4c2, inset 0 -1px 0 #394551, 0 0 0 1px #050608;
-  border-radius: 17px 17px 0 0;
   &::after { content: none; }
   & > .bb-group[data-group] {
     &::before {
