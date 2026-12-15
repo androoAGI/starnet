@@ -9884,7 +9884,7 @@ const World = (() => {
     if (Array.isArray(snap.prompts)) out.pendingPrompts = snap.prompts;
     return out;
   }
-  function reconcileFromSnapshot(snap) {
+  function reconcileFromSnapshot(snap, atRequest) {
     snap = normalizeSnapshot(snap);
     if (!snap || typeof snap !== 'object') return;
     const now = (typeof performance !== 'undefined') ? performance.now() : fnow;
@@ -9917,6 +9917,10 @@ const World = (() => {
         stampRun(r.agentId, r.runId);
         if (orphan && !serverLit.has(r.agentId)) { serverLit.add(r.agentId); setActivityFor(r.agentId, 'task'); }
       }
+      // A poll already in flight when a job started cannot disprove it. The next poll can.
+      if (atRequest) for (const [aid, ids] of liveRunsByAgent) for (const id of ids.keys()) {
+        if (!atRequest.has(id)) { live.add(aid); liveIds.add(id); }
+      }
       if (typeof operators !== 'undefined' && operators) operators.prune((aid,id) => liveIds.has(id));
       // Retire a missed end even if a sibling is still running on another workstation.
       for (const [aid,ids] of liveRunsByAgent) if (live.has(aid)) {
@@ -9927,9 +9931,9 @@ const World = (() => {
         if (serverLit.has(aid)) { serverLit.delete(aid); setActivityFor(aid, 'idle'); }
         const b = bodyForAgent(aid); if (b && b !== agent && b.workUntil) b.workUntil = 0;
       }
-    }
-    if (Array.isArray(snap.activeRuns) && !snap.activeRuns.some(r => r && r.agentId && !r.runId)) {
-      const w = lineWatch(); if (w) w.reconcileLive(snap.activeRuns.map(r => r && r.runId).filter(Boolean), now, 15000);   // LINE WATCH
+      if (!snap.activeRuns.some(r => r && r.agentId && !r.runId)) {
+        const w = lineWatch(); if (w) w.reconcileLive([...liveIds], now, 15000);   // LINE WATCH
+      }
     }
     // ---- inflight tool glyphs: authoritative rebuild ----
     if (Array.isArray(snap.inflightTools)) {
@@ -10594,7 +10598,7 @@ const World = (() => {
   function bayGlanceText(d) {
     const w = lineWatch(); if (!w) return null;
     const s = w.status(d.propId, lwNow());
-    if (s.state === 'idle' && operators && operators.at(d.agentId,d.propId)) return { text:'WORKING', col:LAMP.working };
+    if (s.state === 'idle' && d.agentId && operators && operators.at(d.agentId, d.propId)) return { text: 'WORKING', col: LAMP.working };
     if (s.state === 'working') return { text: 'WORKING · ' + lwSecs(lwNow() - s.since) + (s.usd > 0 ? ' · ' + U.usd(s.usd) : ''), col: LAMP.working };
     if (s.state === 'waiting') return { text: 'WAITING · ' + s.queued + (s.queued === 1 ? ' CRATE' : ' CRATES') + ' QUEUED', col: LAMP.waiting };
     if (s.state === 'failed') return { text: 'FAILED · ' + String(s.reason || 'error').toUpperCase().replace(/_/g, ' ') + ' — CLICK TO CLEAR', col: LAMP.failed };
@@ -12344,13 +12348,14 @@ const World = (() => {
      the auth header for /api/ URLs, matching every other frontend fetch. */
   function fetchSnapshot() {
     if (typeof fetch === 'undefined') return;
-    const source = chanES;
+    const source = chanES, atRequest = new Set();
+    for (const runs of liveRunsByAgent.values()) for (const id of runs.keys()) atRequest.add(id);
     try {
       fetch(apiUrl('/api/state/snapshot'), { cache: 'no-store' })
         .then(r => { if (!r.ok) return null; return r.json(); })
         .then(snap => {
           if (!snap || source !== chanES || bridgePaused) return;
-          try { reconcileFromSnapshot(snap); bridgeRecovering = false; } catch (_) {}
+          try { reconcileFromSnapshot(snap, atRequest); bridgeRecovering = false; } catch (_) {}
           motionWake();   // STILL: run clocks, glyphs, queues and lit bodies the snapshot rewrote are drawn on the next vsync
           // a background worker's ask this page never heard (a reload, a dropped bridge) is filed from the same snapshot
           try { if (typeof Chat !== 'undefined' && Chat.reconcileBackgroundAsks) Chat.reconcileBackgroundAsks(snap); } catch (e) { console.warn('[bridge] background asks reconcile failed', e); }

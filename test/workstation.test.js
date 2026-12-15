@@ -183,3 +183,29 @@ console.log('OK workstation placement, persisted routing, moves, undo, chat over
   assert.equal(check('p10','nova',9001),'');
 }
 console.log('OK workstation operator overlap, blocked approaches and schedule warnings');
+
+require('node:test')('a late snapshot cannot drop a newer run at a second workstation', async () => {
+  const vm = require('node:vm'), { fnBody } = require('./_assert');
+  const source = require('node:fs').readFileSync(require.resolve('../frontend/app/world'), 'utf8');
+  const hooks = ['fetchSnapshot','normalizeSnapshot','reconcileFromSnapshot','noteRunStart','noteRunEnd','stampRun'];
+  let deliver, observed;
+  const operators = Station.operators();
+  const ctx = {operators, fnow:50, chanES:{}, bridgePaused:false, bridgeRecovering:true, agent:null, delegateLead:null,
+    apiUrl:x=>x, fetch:()=>new Promise(resolve=>{deliver=runs=>resolve({ok:true,json:()=>({runs})});}),
+    liveRunsByAgent:new Map(), recentRunEnds:new Map(), RECENT_END_TTL_MS:35000, serverLit:new Set(),
+    runStartByAgent:new Map(), runLastSeenByAgent:new Map(), glyphByAgent:new Map(),
+    releaseActivity:()=>{}, bodyForAgent:()=>null, setActivityFor:()=>{}, motionWake:()=>{},
+    lineWatch:()=>({reconcileLive:ids=>{observed=Array.from(ids).sort();}})};
+  vm.runInNewContext(hooks.map(name=>fnBody(source,'function '+name+'(')).join('\n'),ctx);
+  const a={agentId:'orion',runId:'a',dockId:'p10'}, b={...a,runId:'b',dockId:'p12'};
+  const start=r=>{ctx.noteRunStart(r.agentId,r.runId);operators.begin(r);};
+  start(a); ctx.fetchSnapshot(); start(b); deliver([a]);
+  await new Promise(setImmediate);
+  assert.deepEqual(observed,['a','b']);
+  assert.equal(ctx.noteRunEnd('orion','a'),1);
+  assert.equal(operators.at('orion'),'p12','switch to the job that began after the poll started');
+  ctx.fetchSnapshot(); deliver([a]); await new Promise(setImmediate);
+  assert.deepEqual(observed,[],'a fresh poll clears a lost end without resurrecting a finished run');
+  assert.equal(operators.at('orion'),null);
+  assert.equal(ctx.liveRunsByAgent.size,0);
+});
