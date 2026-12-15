@@ -273,14 +273,8 @@ const SPRITES = (() => {
   // cache. The finished figure is still one stamp. Keys are quantised poses,
   // never times, agent IDs or coordinates.
   const clockDirs=['east','south-east','south','south-west','west','north-west','north','north-east'];
-  // Column and row of each collar in the trimmed 56 x 92 art. The seated
-  // quarters have their own registration, especially the two profile seats.
-  const rigLandmarks={
-    approved_astronaut:{standing:[27,27,25,28,28,27,30,28,28,27,27,24,28,28,27,25], sitting:[17,32,28,29,35,37,28,39]},
-    approved_robot:{standing:[25,28,28,27,28,26,28,27,30,28,29,28,27,27,25,28], sitting:[19,36,27,27,36,31,27,33]},
-    approved_alien:{standing:[26,32,28,28,27,28,27,29,28,32,28,30,28,30,27,31], sitting:[20,33,27,32,37,40,28,40]}
-  };
-  const gestures={tell:1,listen:2,nod:3,look:4,settle:5,check:6,reach:7,rest:8,study:9,watch:10,lean:11};
+  const rigLandmarks=(deckSuits && DeckSuits.rigLandmarks)||{};
+  const gestures={tell:1,listen:2,nod:3,look:4,settle:5,check:6,reach:7,rest:8,study:9,watch:10,lean:11,sip:12,read:13};
   function selectAct(b, cue, now, face, walk) {
     const home=clockDirs.indexOf(face);
     if(home<0)return 0;
@@ -298,20 +292,44 @@ const SPRITES = (() => {
     const step=walk && kind!==3?4:kind;
     return 1+home+8*(turn+1)+24*(hand>0?1:0)+48*(strong?1:0)+96*step;
   }
+  // Stamp only on a rig-cache miss. A rear-facing palm and anything in it
+  // stay behind the torso. Carry the object at the wrist through both poses.
+  function inHand(g,pose,x,y,side){
+    g.save();g.translate(Math.round(x),Math.round(y));g.scale(side,1);
+    if(pose===12){
+      g.translate(-2,3);
+      g.fillStyle='#121a24';g.fillRect(-3,-8,8,9);g.fillRect(-5,-6,3,5);
+      g.fillStyle='#536470';g.fillRect(-2,-7,6,6);
+      g.fillStyle='#a2b3b8';g.fillRect(0,-6,3,5);g.fillStyle='#d78648';g.fillRect(-2,-4,6,2);
+      g.fillStyle='#efe1bc';g.fillRect(-2,-7,6,1);
+    }else{
+      g.translate(-1,1);g.rotate(-.12);
+      g.fillStyle='#172029';g.fillRect(-6,-6,13,7);
+      g.fillStyle='#995235';g.fillRect(-5,-5,11,5);
+      g.fillStyle='#b49f7d';g.fillRect(-5,-6,5,4);g.fillRect(1,-6,5,4);
+      g.fillStyle='#75634a';g.fillRect(-4,-4,3,1);g.fillRect(2,-4,3,1);
+    }
+    g.restore();
+  }
   function drawRig(g,frame,rig,set,b){
+    // Keep the compact trims in storage. Only an active pose uses joint
+    // space. Sample through the original crop, retaining the foot anchor.
+    const box=DeckSuits.rigBox, crop=DeckSuits.geometry(frame);
+    const ox=box.x-crop.x, oy=box.y-crop.y;
     const joints=rigLandmarks[set], v=rig-1, dir=v%8, turn=Math.floor(v/8)%3-1;
     const hand=(Math.floor(v/24)%2)?1:-1;
-    const full=Math.floor(v/48)%2, kind=Math.floor(v/96);
+    const full=Math.floor(v/48)%2, pose=Math.floor(v/96);
+    const kind=pose===12?6:pose===13?7:pose;
     const sitting=b.sitting, walking=b.state==='walk', side=dir===0?1:dir===4?-1:0;
     const neck=sitting?joints.sitting:joints.standing, i=sitting?dir:dir*2;
     const nx=neck[i], ny=neck[i+1];
-    if(ny==null){g.drawImage(frame,0,0);return;}
+    if(ny==null){g.drawImage(frame,-ox,-oy);return;}
     // Turn at the collar. On a walk keep the original leg/arm timing. Helmet
     // donors always use the same actor's palette, never a neighbour's lighting.
     let target=(dir+turn+8)%8;
     if(!turn && kind===10 && full)target=(dir+hand+8)%8;
     const turnHead=target!==dir;
-    const donor=turnHead && DeckSuits.resolve(set+'.rot.'+clockDirs[target],set,b.color)?.[0];
+    const donor=turnHead && !joints.slim && DeckSuits.resolve(set+'.rot.'+clockDirs[target],set,b.color)?.[0];
     const amount=full?1:.48;
     const bow=kind===3||kind===6||kind===7||kind===9;
     const dips=bow?(full?3:1):kind===2||kind===5||kind===8?(full?2:1):0;
@@ -323,39 +341,51 @@ const SPRITES = (() => {
       // Pivot the upper body at the hips. The contact patch never moves.
       g.save();g.translate(0,hinge);g.transform(1,0,-lean/(hinge-ny),1-slump/(hinge-ny),0,0);g.translate(0,-hinge);
     }
-    g.drawImage(frame,0,ny,56,hinge-ny,0,ny,56,hinge-ny);
+    g.drawImage(frame,ox,ny+oy,56,hinge-ny,0,ny,56,hinge-ny);
     if(!walking&&!sitting&&(kind===1||kind===6||kind===7)){
       // The near arm folds at the elbow. Leave a far sleeve behind the
       // torso in profile. The standing shoulder is the fixed joint.
       if(side){
-        const ex=side===1?31:25,ey=set==='approved_alien'?46:44;
-        const bend=kind===6?1.97:kind===7?1.59:1.22;
+        const ex=joints.slim?(side>0?29:26):(side>0?31:25),ey=set==='approved_alien'?46:44;
+        const bend=pose===12?2.25:kind===6?1.97:kind===7?1.59:1.22;
         g.save();g.translate(ex,ey);g.rotate(-side*bend*amount);
-        g.drawImage(frame,ex-5,ey-3,10,17,-5,-3,10,17);g.restore();
+        // Slim profiles show the resting arm. Hinge the far arm behind
+        // the chest using the clean forearm from this suit's front view.
+        const sleeve=joints.slim && DeckSuits.resolve(set+'.rot.south',set,b.color)?.[0];
+        if(sleeve){
+          g.globalCompositeOperation='destination-over';
+          const source=DeckSuits.geometry(sleeve);
+          g.drawImage(sleeve,36+box.x-source.x,ey-3+box.y-source.y,8,19,-4,-3,8,19);
+        }else g.drawImage(frame,ex-5+ox,ey-3+oy,10,17,-5,-3,10,17);
+        g.restore();
+        if(pose>=12)inHand(g,pose,ex+side*12*Math.sin(bend*amount),ey+12*Math.cos(bend*amount),side);
       }else if(dir===2 || dir===6){
         const arm=dir===6?-hand:hand;
-        const ex=arm>0?41:15, ey=set==='approved_alien'?46:44;
-        const x=arm>0?38:6;
-        g.clearRect(x,ey,12,65-ey);
+        const ex=arm>0?(joints.slim?39:41):15, ey=set==='approved_alien'?46:44;
+        const x=arm>0?(joints.slim?36:38):(joints.slim?8:6);
+        const end=joints.slim?61:65;
+        g.clearRect(x,ey,12,end-ey);
         g.save();g.translate(ex,ey);
         const angle=kind===6?2.53:kind===7?1.98:1.08;
         g.rotate(arm*amount*(dir===6?1.36:angle));
         if(dir===6)g.globalCompositeOperation='destination-over';
-        g.drawImage(frame,x,ey-3,12,65-ey+3,x-ex,-3,12,65-ey+3);g.restore();
+        g.drawImage(frame,x+ox,ey-3+oy,12,end-ey+3,x-ex,-3,12,end-ey+3);g.restore();
+        if(pose>=12&&dir===2)inHand(g,pose,ex-arm*12*Math.sin(angle*amount),ey+12*Math.cos(angle*amount),-arm);
       }
     }
     if(shift)g.restore();
-    if(slump){
-      // Boots slide forward a fraction as the knees relax into the cushion.
-      g.drawImage(frame,0,hinge,56,92-hinge,0,hinge,56,92-hinge+slump);
-    }else g.drawImage(frame,0,hinge,56,92-hinge,0,hinge,56,92-hinge);
+    // Boots slide forward a fraction as the knees relax into the cushion.
+    g.drawImage(frame,ox,hinge+oy,56,92-hinge,0,hinge,56,92-hinge+slump);
     const sx=donor?joints.standing[target*2]:nx,sy=donor?joints.standing[target*2+1]:ny;
     const dx=nx+lean-sx, dy=ny+slump-sy+dips;
-    if(side&&bow){
-      g.save();g.translate(nx+lean,ny+slump);g.rotate(side*(full?.16:.07));g.translate(-nx-lean,-ny-slump);
+    // Featureless faces incline in place, retaining their own silhouette.
+    const incline=joints.slim&&turnHead ? (target===(dir+1)%8?1:-1)*(dir>=4?-1:1)*.12*amount : 0;
+    if(side&&bow||incline){
+      g.save();g.translate(nx+lean,ny+slump);g.rotate(incline+(side&&bow?side*(full?.16:.07):0));g.translate(-nx-lean,-ny-slump);
     }
-    g.drawImage(donor||frame,0,0,56,sy+1,dx,dy,56,sy+1);
-    if(side&&bow)g.restore();
+    const head=donor?DeckSuits.geometry(donor):crop;
+    g.drawImage(donor||frame,box.x-head.x,box.y-head.y,56,sy+1,dx,dy,56,sy+1);
+    if(side&&bow||incline)g.restore();
   }
 
   function lightFrame(frame, light, nowMs, rig=0, set, b) {
@@ -386,7 +416,8 @@ const SPRITES = (() => {
     }
     let canvas;
     try {
-      const w = frame.width | 0, h = frame.height | 0;
+      const size = rig ? DeckSuits.rigBox : frame;
+      const w = size.width | 0, h = size.height | 0;
       if (!w || !h || w * h > 262144) return frame;
       canvas = lightPool.pop();
       if (canvas) bodyLightRecycled++; else canvas = watchLight(document.createElement('canvas'));
@@ -653,10 +684,10 @@ const SPRITES = (() => {
       !b.working && !b._addressed && !b.lying && !b.noShadow && b.goal!=='sleep' && b.goal!=='awaiting' &&
       (b.state!=='walk'||act.kind==='look'||act.kind==='nod');
     const articulated=cueActive && rigLandmarks[set];
-    // Bodies without a joint map use the direction they already have for a
-    // standing look or conversation. Never steer a walk or rotate a seat.
-    const attend = cueActive && !articulated && !b.sitting && !b.seated && b.state!=='walk' &&
-      (act.kind==='look' || act.duet) && act.dir && frames[set+'.rot.'+act.dir] && act.dir;
+    // Turn away from the machine to sip or read. Other gestures
+    // use the collar where available. Never steer a walk or rotate a seat.
+    const attend = cueActive && !b.sitting && !b.seated && b.state!=='walk' &&
+      ((!articulated && (act.kind==='look' || act.duet)) || act.kind==='sip' || act.kind==='read') && act.dir && frames[set+'.rot.'+act.dir] && act.dir;
     const glancing = !articulated && b.state !== 'walk' && b.glance && b.glance.until > nowMs;   // brief look-up: overrides facing & typing
     const meeting = b.meet && b.meet.until > nowMs;        // hallway chat: stand still, face partner
     const dir = glancing ? b.glance.dir : (b.dir || 'south');
@@ -953,7 +984,8 @@ const SPRITES = (() => {
       } else if (fade) b._poseFade = null;
       b._renderPoseFade = fade && ft < 1 ? +ft.toFixed(3) : null;
       const lit=lightFrame(f,light,nowMs,rig,set,b);
-      stampBody(ctx, fNext ? tweenFrame(lit,lightFrame(fNext,light,nowMs,rig,set,b),tween):lit,x,y,dw,drawHeight,cut);
+      stampBody(ctx, fNext ? tweenFrame(lit,lightFrame(fNext,light,nowMs,rig,set,b),tween):lit,x,y,dw,drawHeight,
+        rig && lit!==f ? DeckSuits.rigBox : cut);
       b._poseLast = { key, f, x, y, px: b.px, py: b.py, w: dw, h: drawHeight, at: nowMs };
       if (tuckDeskFeet) ctx.restore();
       if(speech)ctx.restore();

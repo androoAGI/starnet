@@ -76,29 +76,39 @@ const CrewLife = (() => {
       return approachOffDuty(p,zone,now,use);
     }
     function approachOffDuty(p,zone,now,u){
-      const a=PropAnchor.deriveAnchor(p,api.geo,{approach:u?useApproach(u,p):'south',extra:api.blocked});
+      const a=PropAnchor.deriveAnchor(p,api.geo,{approach:useApproach(u,p),extra:api.blocked});
       if(!a || !tileInZone(zone,a.tx,a.ty) || !setPathTo({x:a.tx,y:a.ty}))return false;
       api.self.goal='use';api.self.usingProp=p.id;api.self.useFace=a.face;api.self.useSit=false;
       if(!api.self.target)arrive(now);
       return true;
     }
-    // Index the physical furnishings once per projection. Cache just references,
-    // never reservations. Skip the hundreds of floor details on later decisions.
+    // Index the room once per projection. Use the same prop kinds as the
+    // dwell/fidget table, including cosmetic variants without a catalog use.
     let fittingsFor=null, stops=null, socialFurniture=null;
-    const breakKinds={small_viewport:'horizon',viewport:'horizon',helm_viewport:'horizon',
-      terrarium:'garden',industrial_planter:'garden',herb_rack:'garden',reading_shelf:'read',
-      book_cubby:'read',record_shelf:'read',modelship:'read',helmet_locker:'kit',industrial_locker:'kit',
-      quarters_lockerbank:'kit',coffee:'coffee',coffee_counter:'coffee',water_cooler:'coffee',
-      industrial_bench:'seat',couch:'couch',pinball:'arcade',arcade_rocket:'arcade',arcade_racer:'arcade',
-      quarters_vending:'vend',grand_jukebox:'juke'};
+    const breakKinds={
+      small_viewport:'horizon',viewport:'horizon',helm_viewport:'horizon',
+      terrarium:'garden',industrial_planter:'garden',herb_rack:'garden',
+      bookshelf:'bookshelf',reading_shelf:'bookshelf',book_cubby:'bookshelf',oak_bookcase:'bookshelf',
+      archive_shelf:'bookshelf',plant_bookcase:'bookshelf',record_shelf:'juke',modelship:'study',
+      helmet_locker:'kit',industrial_locker:'kit',quarters_lockerbank:'kit',
+      coffee:'coffee',coffee_counter:'coffee',coffee_credenza:'coffee',water_cooler:'coffee',
+      industrial_bench:'couch',couch:'couch',booth:'couch',recliner:'couch',recliner_r:'couch',
+      arcade:'arcade',arcade2:'arcade',jukebox:'juke',quarters_pooltable:'pool',
+      pinball:'pinball',pinball_planet:'pinball',arcade_rocket:'arcade',arcade_racer:'arcade',
+      quarters_vending:'vend',grand_jukebox:'juke'
+    };
+    const useKind = t => breakKinds[t] || null;
     function indexFittings(){
       if(fittingsFor===api.geo.props)return;
-      fittingsFor=api.geo.props;stops=[];socialFurniture=[];
+      fittingsFor=api.geo.props;stops=new Map();socialFurniture=[];
       for(const p of fittingsFor){
-        const use=propUse(p),kind=breakKinds[p.t];
+        const use=propUse(p),kind=useKind(p.t);
         if(use)socialFurniture.push(p);
-        if(kind&&!isWorkstationProp(p.t)&&!p.agentId && (use||!(kind==='seat'||kind==='couch')))
-          stops.push({p,kind,use});
+        if(!kind||isWorkstationProp(p.t)||p.agentId||(kind==='couch'&&use?.kind!=='couch'))continue;
+        const room=api.roomOfLocalTile(p.x,p.y);
+        if(!room)continue;
+        if(!stops.has(room))stops.set(room,[]);
+        stops.get(room).push({p,kind,use});
       }
     }
     function aptitudes(b) {
@@ -116,28 +126,42 @@ const CrewLife = (() => {
       return b._habit;
     }
     function takeFive(now) {
-      if(!api.geo?.props || now<(api.self._nextStop||0) || api.self.goal || api.self.target)return false;
-      api.self._nextStop=now+U.irnd(18000,39000);
-      const {style}=aptitudes(api.self);
+      const b=api.self;
+      if(!api.geo?.props || now<(b._nextStop||0) || b.goal || b.target || !freeForLife(b,now))return false;
+      b._nextStop=now+U.irnd(18000,39000);
       if(!U.chance(.64))return false;
       indexFittings();
-      const zone=zoneFor(api.self), t=tileOf(api.self.px,api.self.py),room=api.roomOfLocalTile(t.x,t.y);
-      if(!room)return false;
-      // One local decision, one ordinary path request at most. Prefer a personal
-      // ritual but don't displace somebody or seek out a room beyond the leash.
+      const t=tileOf(b.px,b.py), room=api.roomOfLocalTile(t.x,t.y), options=stops.get(room);
+      if(!options)return false;
+      // One scan per decision, including bodies en route. Only a second
+      // legal cushion beside a settled sitter can share an occupied prop.
+      const taken=new Map();
+      for(const other of api.allBodies()){
+        if(!other||other===b||other.unplaced||!other.usingProp)continue;
+        const id=other.usingProp;
+        taken.set(id,taken.has(id)?null:other);
+      }
+      const zone=zoneFor(b),{style}=aptitudes(b);
       let selected=null,best=-1;
-      for(const s of stops){
-        const p=s.p;
-        if(p.id===api.self._lastStop||!tileInZone(zone,p.x,p.y)||api.roomOfLocalTile(p.x,p.y)!==room)continue;
-        if(!mayTouchProp(api.self.id,p)||propInUse(p.id))continue;
-        const score=(s.kind===style?2.15:1)*U.rnd(.1,1);
+      for(const s of options){
+        const {p,use,kind}=s;
+        if(p.id===b._lastStop&&now<b._avoidStopUntil)continue;
+        if(!tileInZone(zone,p.x,p.y)||!mayTouchProp(b.id,p))continue;
+        const host=taken.get(p.id);
+        if(host!==undefined){
+          const span=(p.r&1)?p.h:p.w;
+          if(!host||use?.kind!=='couch'||!host.seated||host.social||!freeForLife(host,now)||
+             !(host.useUntil>now+6000)||(span>=3?span-2:span)<2)continue;
+        }
+        const favorite=kind==='bookshelf'?'read':kind==='pinball'?'arcade':kind;
+        const score=(host?3.1:favorite===style?2.15:1)*U.rnd(.1,1);
         if(score>best){selected=s;best=score;}
       }
       if(!selected)return false;
-      const {p,use}=selected;
-      const ok=use?.kind==='couch'?planCouchSit(now,p,null,'south',zone):
+      const {p,use}=selected,host=taken.get(p.id);
+      const ok=use?.kind==='couch'?planCouchSit(now,p,host?.watchProp||null,host?.useFace||'south',zone):
         use?.kind==='seat'?planSeat(now,p,zone):approachOffDuty(p,zone,now,use);
-      if(ok)api.self._lastStop=p.id;
+      if(ok){b._lastStop=p.id;b._avoidStopUntil=now+U.irnd(78000,125000);}
       return ok;
     }
     // A real machine starts nearby. Give the closest idle observer who can
@@ -168,8 +192,9 @@ const CrewLife = (() => {
         if(other===b || !other.seated || other.social || !freeForLife(other,now) || now<(other.ackCd||0) ||
            other.useUntil-now<2300||!bodiesInSight(other,b))continue;
         const dx=bodyPosX(b)-bodyPosX(other),dy=bodyPosY(b)-bodyPosY(other);
-        if(Math.abs(dx)<api.T*.6 || Math.hypot(dx,dy)>2.8*api.T)continue;
-        const to=dx>0?'east':'west';
+        const distance=Math.hypot(dx,dy);
+        if(distance<api.T*.6 || distance>2.8*api.T)continue;
+        const to=dirToward(0,0,dx,dy);
         playCue(other,'look',now+230,1360,to);playCue(b,'nod',now+880,730,api.OPP[to]);
         other.ackCd=b.ackCd=now+38000;
         if(other._acting && b._acting){other._acting.partner=b.id;b._acting.partner=other.id;}
@@ -177,26 +202,55 @@ const CrewLife = (() => {
       }
     }
 
-    function beginBreak(b,now){
-      if(!freeForLife(b,now)||reduceMotion())return;
-      const p=api.geo.props.find(p=>p.id===b.usingProp);
-      if(!p)return;
-      const style=aptitudes(b),kind=breakKinds[p.t]||propUse(p)?.kind;
-      const seated=b.sitting||b.seated, duration=style.pace;
+    // Offsets from a single arrival, in ms. These are poses at the target,
+    // never work events, dialogue or timers. Each beat ends before departure.
+    const selectBook=[['study',0,2950],['reach',3500,1150],['read',5200,5100]];
+    const game=[['reach',0,1020],['watch',1650,2430],['reach',4900,920]];
+    const sequence={
+      coffee:[['reach',0,1030],['sip',1580,1290]],
+      bookshelf:selectBook, arcade:game, pinball:game,
+      juke:[['reach',0,1090],['listen',1630,1950]],
+      pool:[['study',0,2160],['reach',2660,870],['watch',3890,1500]],
+      vend:[['reach',0,1150],['check',1760,1090]]
+    };
+    function beginBreak(b,now,kind){
+      if(!freeForLife(b,now)||reduceMotion()||!b.usingProp)return;
+      const seated=b.sitting||b.seated, {pace,hand}=aptitudes(b);
+      const steps=!seated&&sequence[kind];
+      if(steps){
+        // A new cue or a summons replaces _acting, including its tail.
+        let next=null;
+        for(let i=steps.length-1;i>=0;i--){
+          const [pose,at,ms]=steps[i];
+          const start=now+Math.round(at*pace),end=Math.min(b.useUntil-140,start+Math.round(ms*pace));
+          // Turn sideways to take a sip or read, then naturally face the shelf again.
+          const dir=b.useFace==='north' && (pose==='sip'||pose==='read') ? (hand>0?'east':'west') : b.useFace;
+          if(end-start>=640)next={kind:pose,dir,start,end,next};
+        }
+        b._acting=next;
+        return;
+      }
       let cue='lean';
       if(seated)cue='rest';
-      else if(kind==='kit')cue='check';
+      else if(kind==='kit'||kind==='locker')cue='check';
       else if(kind==='horizon')cue='watch';
-      else if(kind==='coffee'||kind==='vend'||kind==='arcade'||kind==='pinball'||kind==='juke'||kind==='dj')cue='reach';
-      else if(kind==='garden'||kind==='read')cue='study';
-      const span=seated?Math.min(b.useUntil-now-40,12000):Math.min(b.useUntil-now-140,Math.round((cue==='watch'?5700:3100)*duration));
+      else if(kind==='dj')cue='reach';
+      else if(kind==='garden'||kind==='terra'||kind==='study')cue='study';
+      const span=seated?Math.min(b.useUntil-now-40,12000):Math.min(b.useUntil-now-140,Math.round((cue==='watch'?5700:3100)*pace));
       if(span>700)playCue(b,cue,now,span,b.useFace);
       if(b.seated)welcomeSitter(b,now);
+    }
+    function advanceBreak(b,now){
+      if(reduceMotion()||!freeForLife(b,now)||b.target||b.goal!=='use'||!b.usingProp||now>=b.useUntil){
+        b._acting=null;
+        return;
+      }
+      while(b._acting && now>=b._acting.end)b._acting=b._acting.next||null;
     }
     // A passing greeting and its reply share the existing sightline check.
     // The visitor keeps walking. No path or reservation is changed.
     function canGreet(b,now) {
-      return freeForLife(b,now) && !b.target && !(b._acting?.kind === 'reach' && now < b._acting.end);
+      return freeForLife(b,now) && !b.target && !(b._acting && now < b._acting.end && (b._acting.next || b._acting.kind==='reach' || b._acting.kind==='read' || b._acting.kind==='sip'));
     }
     function greetInPassing(me,other,now,dur){
       if(!freeForLife(other,now)||!freeForLife(me,now)||other._acting?.duet)return false;
@@ -346,7 +400,7 @@ const CrewLife = (() => {
     function furniture() { indexFittings(); return socialFurniture; }
     return {
       canGreet, freeForLife, playCue, offDutyCut, comeToAttention, standDown, resumeBreak, aptitudes,
-      takeFive, noticeMachine, beginBreak, greetInPassing, crewExchange, playExchange, furniture
+      takeFive, useKind, noticeMachine, beginBreak, advanceBreak, greetInPassing, crewExchange, playExchange, furniture
     };
   }
   return { create };

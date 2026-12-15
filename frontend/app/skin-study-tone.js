@@ -29,8 +29,8 @@ const SkinStudyTone=(()=>{
 if(typeof module!=='undefined'&&module.exports)module.exports=SkinStudyTone;
 
 /* Deck rendering. Each action shares one lossless crop and its original
-   coordinate system. Only the three individually mapped suits use color masks
-   and joint coordinates. All other skins keep their authored materials. */
+   coordinate system. Joint registration is independent of color masks, so
+   articulated skins without alternate suits keep their authored materials. */
 const DeckSuits = (() => {
   const enabled = typeof document !== 'undefined' && typeof DATA !== 'undefined' && !!DATA.SKINS;
   const x = 44, y = 26, width = 144 - 2*x, height = 144 - 2*y;
@@ -38,6 +38,19 @@ const DeckSuits = (() => {
   if (enabled && typeof DATA !== 'undefined') {
     for (const skin of Object.values(DATA.SKINS)) catalog.set(skin.set,skin);
   }
+  // Column and row of each collar in the trimmed 56 x 92 art. The seated
+  // quarters have their own registration, especially the two profile seats.
+  const rigLandmarks={
+    approved_android:{slim:true,standing:[28,27,27,26,28,26,28,26,27,27,29,26,27,27,26,26], sitting:[19,29,27,34,35,34,27,40]},
+    approved_blank_blue:{slim:true,standing:[26,30,28,26,28,25,27,24,29,31,28,26,27,29,27,26], sitting:[15,32,27,40,36,38,28,33]},
+    approved_blank_red:{slim:true,standing:[25,31,27,26,28,26,27,24,28,30,29,27,27,26,27,26], sitting:[17,30,28,39,36,34,28,31]},
+    approved_blank_amber:{slim:true,standing:[25,30,29,26,28,26,28,26,30,29,27,27,28,26,28,27], sitting:[17,32,28,35,36,39,27,37]},
+    approved_blank_green:{slim:true,standing:[25,31,28,25,27,25,26,27,29,31,28,27,27,26,28,25], sitting:[17,32,27,38,39,35,27,36]},
+    approved_station_minion:{standing:[28,27,30,26,27,26,26,25,26,27,28,26,28,26,28,25], sitting:[19,37,27,27,37,33,27,40]},
+    approved_astronaut:{standing:[27,27,25,28,28,27,30,28,28,27,27,24,28,28,27,25], sitting:[17,32,28,29,35,37,28,39]},
+    approved_robot:{standing:[25,28,28,27,28,26,28,27,30,28,29,28,27,27,25,28], sitting:[19,36,27,27,36,31,27,33]},
+    approved_alien:{standing:[26,32,28,28,27,28,27,29,28,32,28,30,28,30,27,31], sitting:[20,33,27,32,37,40,28,40]}
+  };
   const suits = {
     // helmet and yoke, coverall, lower leg, reflective trim
     approved_astronaut: [
@@ -234,6 +247,6 @@ const DeckSuits = (() => {
     }
     ctx.putImageData(grade(data,set,track,variant,frame.top-box.y,litHull),box.x-trim,box.y-trim);
   }
-  return { enabled, litHull, prepare, resolve, finishId, portrait, skinForSet: set => catalog.get(set),
+  return { enabled, litHull, rigLandmarks, rigBox, prepare, resolve, finishId, portrait, skinForSet: set => catalog.get(set),
     geometry: img => cropped.get(img)?.box, trimmed: img => cropped.has(img), footPad: img => cropped.get(img)?.pad };
 })();

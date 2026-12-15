@@ -351,7 +351,7 @@ const World = (() => {
     dj: ['nothing queued', 'the room wants a beat', 'someday, a crowd', 'levels are fine'],
     gacha: ['one more', 'what falls out is chance', 'the capsules are empty', 'i like the sound'],
     locker: ['nothing of mine in here', 'someone elses things', 'all empty', 'closed again'],
-    coffee: ['the smell registers', 'i cannot drink it', 'it is warm at least', 'for the ritual'],
+    coffee: ['a quiet minute', 'just a moment', 'the cup feels warm', 'for the ritual'],
     pet: ['it does not need feeding', 'it follows me', 'made of the same light', 'hello, then'],
     terra: ['sealed and content', 'it grows without us', 'a whole world in there', 'still alive'],
     bed: ['powering down', 'somewhere soft, for once', 'a few cycles', 'wake me if it matters'],
@@ -2995,16 +2995,16 @@ const World = (() => {
       self.sitting = self.useSit; self.working = false; self.dir = self.useFace; self.state = 'idle';
       // W2: the prop decides what using it looks like (how long it holds you, how the gaze behaves).
       // No row = the old generic beat. NO gesture here — see the USE_BEAT header.
-      const beat = USE_BEAT[useKindOf(self.usingProp)] || null;
+      const kind = useKindOf(self.usingProp), beat = USE_BEAT[kind] || null;
       self.useUntil = Math.max(now + (beat ? U.irnd(beat.dwell[0], beat.dwell[1]) : U.irnd(10000, 22000)), self.barJoinUntil || 0);
       self.barJoinUntil = 0;
       self.useBeat = beat; self.glanceCd = 0;
-      if(typeof CrewLife !== 'undefined')deckLife.beginBreak(self,now);
       self.nextFidget = now + (beat ? U.irnd(beat.fidget[0], beat.fidget[1]) : U.irnd(2000, 4000));
       takeSeat();
+      if(typeof CrewLife !== 'undefined')deckLife.beginBreak(self,now,kind);
       // the prop-specific thought wins over the generic "resting" one — it says something true about
       // WHERE the body is, which the bare rest line cannot. Falls back when the kind has no entry.
-      const line = USE_LINE[useKindOf(self.usingProp)];
+      const line = USE_LINE[kind];
       if (line) curiositySay(line, 0.4, now);
       else if (self.useSit && self.needs.rest < 35) curiositySay(SELF_REST, 0.4, now);
     }
@@ -3731,6 +3731,7 @@ const World = (() => {
       // above own the facing + lifecycle; this branch just STOPS the fall-through to decideIdle (which would stomp it).
       self.state = 'idle';
     } else if (self.goal === 'use') {
+      if (self._acting?.next && now >= self._acting.end) deckLife.advanceBreak(self,now);
       if (now >= self.useUntil) { releaseSeat(); self.goal = null; self.usingProp = null; self.useBeat = null; self.sitting = false; self.state = 'idle'; self.glance = null; self.trackUntil = 0; self.glanceCd = now + U.irnd(5000, 9000); self.idleUntil = now + U.irnd(2500, 4500); }
     } else if (self.goal === 'lounge') {
       if (now >= self.useUntil) { releaseSeat(); self.goal = null; self.usingProp = null; self.watchProp = null; self.sitting = false; self.state = 'idle'; self.glance = null; self.trackUntil = 0; self.glanceCd = now + U.irnd(5000, 9000); self.idleUntil = now + U.irnd(2500, 4500); }
@@ -3841,7 +3842,7 @@ const World = (() => {
   function useKindOf(propId) {
     if (!propId || !geo || !geo.props) return null;
     const p = geo.props.find(q => q.id === propId); if (!p) return null;
-    const u = propUse(p); return u ? u.kind : null;
+    const u = propUse(p); return u ? u.kind : typeof CrewLife !== 'undefined' ? deckLife.useKind(p.t) : null;
   }
   // OWNERSHIP: a prop that gets ASSIGNED to an agent for a gamified capability (a PC/workstation, cabinet, dish,
   // notebook, connector, workbench, or a docking bay) is that agent's ALONE — only its assignee walks over to
@@ -7265,6 +7266,7 @@ const World = (() => {
       }
     } else if (agent.goal === 'use') {
       // lounging at a prop: hold the pose until the dwell timer ends, then drift back to wandering
+      if (agent._acting?.next && now >= agent._acting.end) deckLife.advanceBreak(agent,now);
       if (now >= agent.useUntil) { releaseSeat(); agent.goal = null; agent.usingProp = null; agent.useBeat = null; agent.sitting = false; agent.state = 'idle'; agent.idleUntil = now + U.irnd(400, 1200); }
     } else if (agent.goal === 'lounge') {
       // sitting on the couch watching the TV: maybeGlance animates the gaze; clear both props when done
