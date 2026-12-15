@@ -1,6 +1,6 @@
 /* Upgrade a frozen 0.16.0 save through the normal load, edit, save and restart path.
    Captured with the tagged WorldModel, SaveStore, Cron and CronStore at 9e6b45c9d.
-   The single agent on both ends has a separate home desk and different jobs on the line.
+   Orion has a home desk and a job at each end of one line plus a job on another line.
    Keep the fixture frozen. No Git checkout, sidecar, clock, model or network required. */
 'use strict';
 const assert = require('node:assert/strict');
@@ -30,21 +30,23 @@ function check() {
   const station = world.serialize();
   assert.deepEqual(station.props, old.save.doc.station.props, 'keep every ID, placement, size, role and brief, without extra desks');
   assert.deepEqual(station.belts, old.save.doc.station.belts);
-  for (const id of ['p10', 'p12']) {
+  for (const id of ['p10', 'p12', 'p15']) {
     assert.equal(world.agentRoomId('orion', id), 'r1');
     assert.deepEqual(world.bayObjects('orion', id), ['computer', 'dish'], 'use home tools, not the remote workbench');
   }
 
   const plan = P.compileRoutingPlan(geo);
   assert.deepEqual(plan.errors, []);
-  assert.equal(plan.lines.length, 1);
+  assert.equal(plan.lines.length, 2);
   assert.equal(plan.lines[0].lineId, 'line-p9');
   assert.deepEqual(plan.lines[0].propIds, ['p9', 'p10', 'p11', 'p12', 'p13']);
-  assert.deepEqual(plan.docksOfAgent.orion, ['p10', 'p12']);
+  assert.deepEqual(plan.docksOfAgent.orion, ['p10', 'p12', 'p15']);
   assert.deepEqual(plan.dockBays.map(d => [d.propId, d.agentId, d.brief]), [
     ['p10', 'orion', 'Find three print ideas.'],
     ['p11', 'luna', 'Sketch a concept from the ideas.'],
-    ['p12', 'orion', 'Review the concept and write the final brief.']
+    ['p12', 'orion', 'Review the concept and write the final brief.'],
+    ['p15', 'orion', 'Write the packaging copy.'],
+    ['p16', 'luna', 'Check dimensions and tone.']
   ]);
   const flow = W.lineFlow(plan, P.lineComponents(geo)[0], P, geo.props);
   assert.deepEqual(flow.order, ['p10', 'p11', 'p12']);
@@ -52,7 +54,12 @@ function check() {
 
   const { jobs } = Jobs.loadEnvelope(fs.readFileSync(cronPath, 'utf8'));
   assert.deepEqual(jobs, old.cron.jobs, 'including personal schedule, dock IDs, enabled state and next run');
-  const routines = W.lineRoutines(jobs, ['orion', 'luna'], ['orion'], ['p10']);
+  const starts = f => W.lineStarts(f, {cron:{enabled:true,jobs}}).routines;
+  const routines = starts(flow);
+  const packaging = W.lineFlow(plan, P.lineComponents(geo)[1], P, geo.props);
+  assert.deepEqual(packaging.order, ['p15','p16']);
+  assert.deepEqual(starts(packaging).map(j=>[j.id,j.startsLine]), [['job_pack',true]],
+    'two lines can share both operators without showing the other line’s schedules');
   assert.deepEqual(routines.map(r => [r.id, r.dockId, r.runsLine, r.startsLine]), [
     ['job_prints', 'p10', true, true], ['job_review', 'p12', true, false], ['job_notes', null, false, false]
   ]);
@@ -68,11 +75,12 @@ function check() {
     assert.ok(mutate().ok);
     assert.equal(world.propById('p10').agentId,'orion');
     assert.equal(world.propById('p5').agentId,'orion');
+    assert.equal(world.propById('p15').agentId,'orion');
     assert.deepEqual(world.serialize().belts,station.belts);
     assert.deepEqual(Jobs.loadEnvelope(fs.readFileSync(cronPath,'utf8')).jobs,jobs);
     world.undo();
     assert.deepEqual(world.serialize().props,station.props,'Undo restores role, brief and exact station ID');
-    assert.deepEqual(P.compileRoutingPlan(world.projectGeometry()).docksOfAgent.orion,['p10','p12']);
+    assert.deepEqual(P.compileRoutingPlan(world.projectGeometry()).docksOfAgent.orion,['p10','p12','p15']);
   }
   return { doc, station, jobs };
 }

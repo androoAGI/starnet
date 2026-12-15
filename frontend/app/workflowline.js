@@ -112,6 +112,10 @@
     for (const b of bays) {
       out.docks[b.propId] = { propId: b.propId, agentId: b.agentId || null, role: b.role || null,
         bound: !!b.agentId, routed: false, col: null, deadEnd: false, reachedBy: null, detached: false };
+      // Untargeted legacy routines resolve to one entry station, even when
+      // the same operator has an assignment on another line.
+      const first = b.agentId && plan?.entryDock?.[b.agentId];
+      if (first && first !== b.propId) out.docks[b.propId].secondary = true;
     }
     const mine = pid => !!out.docks[pid];
     const layerOf = pl => (P && P.dockLayer && pl) ? P.dockLayer(pl) : { dockChains: {}, reachDock: {} };
@@ -723,7 +727,12 @@
       }
     }
     if (x.cron && Array.isArray(x.cron.jobs)) {
-      out.routines = lineRoutines(x.cron.jobs, dockAgentsOf(flow), entryAgentsOf(flow), entryDocksOf(flow));
+      const jobs = x.cron.jobs.filter(j => {
+        if (!j) return false;
+        if (j.dockId) return flow.docks[j.dockId]?.agentId === j.agentId;
+        return flow.order.some(id => flow.docks[id].agentId === j.agentId && !flow.docks[id].secondary);
+      });
+      out.routines = lineRoutines(jobs, dockAgentsOf(flow), entryAgentsOf(flow), entryDocksOf(flow));
       const armed = !!(x.cron.enabled && !x.cron.halted);
       for (const r of out.routines) {
         if (!r.startsLine) continue;

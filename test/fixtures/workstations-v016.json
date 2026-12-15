@@ -19,7 +19,7 @@
       "station": {
         "schema": "starnet.station",
         "version": 2,
-        "_nid": 14,
+        "_nid": 18,
         "meta": {
           "name": "STARNET STATION",
           "createdAt": 1796904000000,
@@ -191,6 +191,45 @@
             "y": 18,
             "w": 2,
             "h": 2
+          },
+          {
+            "id": "p14",
+            "t": "intake",
+            "x": -2,
+            "y": 22,
+            "w": 2,
+            "h": 2,
+            "lineId": "line-p14"
+          },
+          {
+            "id": "p15",
+            "t": "bay",
+            "x": 3,
+            "y": 22,
+            "w": 2,
+            "h": 2,
+            "agentId": "orion",
+            "role": "WRITER",
+            "brief": "Write the packaging copy."
+          },
+          {
+            "id": "p16",
+            "t": "bay",
+            "x": 8,
+            "y": 22,
+            "w": 2,
+            "h": 2,
+            "agentId": "luna",
+            "role": "REVIEWER",
+            "brief": "Check dimensions and tone."
+          },
+          {
+            "id": "p17",
+            "t": "outbox",
+            "x": 13,
+            "y": 22,
+            "w": 2,
+            "h": 2
           }
         ],
         "belts": {
@@ -205,7 +244,16 @@
           "12,18": "E",
           "15,18": "E",
           "16,18": "E",
-          "17,18": "E"
+          "17,18": "E",
+          "0,22": "E",
+          "1,22": "E",
+          "2,22": "E",
+          "5,22": "E",
+          "6,22": "E",
+          "7,22": "E",
+          "10,22": "E",
+          "11,22": "E",
+          "12,22": "E"
         },
         "edges": [],
         "links": [
@@ -317,6 +365,90 @@
               {
                 "x": 17,
                 "y": 18,
+                "d": "E"
+              }
+            ]
+          },
+          {
+            "id": "l5",
+            "from": {
+              "prop": "p14",
+              "port": "out"
+            },
+            "to": {
+              "prop": "p15",
+              "port": "in"
+            },
+            "path": [
+              {
+                "x": 0,
+                "y": 22,
+                "d": "E"
+              },
+              {
+                "x": 1,
+                "y": 22,
+                "d": "E"
+              },
+              {
+                "x": 2,
+                "y": 22,
+                "d": "E"
+              }
+            ]
+          },
+          {
+            "id": "l6",
+            "from": {
+              "prop": "p15",
+              "port": "out"
+            },
+            "to": {
+              "prop": "p16",
+              "port": "in"
+            },
+            "path": [
+              {
+                "x": 5,
+                "y": 22,
+                "d": "E"
+              },
+              {
+                "x": 6,
+                "y": 22,
+                "d": "E"
+              },
+              {
+                "x": 7,
+                "y": 22,
+                "d": "E"
+              }
+            ]
+          },
+          {
+            "id": "l7",
+            "from": {
+              "prop": "p16",
+              "port": "out"
+            },
+            "to": {
+              "prop": "p17",
+              "port": "in"
+            },
+            "path": [
+              {
+                "x": 10,
+                "y": 22,
+                "d": "E"
+              },
+              {
+                "x": 11,
+                "y": 22,
+                "d": "E"
+              },
+              {
+                "x": 12,
+                "y": 22,
                 "d": "E"
               }
             ]
@@ -583,6 +715,68 @@
         "notepadUpdatedAt": null,
         "noAgent": false,
         "runsLine": false,
+        "enabledToolsets": null,
+        "attachToSession": false,
+        "meta": null
+      },
+      {
+        "id": "job_pack",
+        "name": "Packaging",
+        "prompt": "Check the box.",
+        "schedule": {
+          "kind": "interval",
+          "minutes": 47520,
+          "display": "every 33d"
+        },
+        "scheduleDisplay": "every 33d",
+        "agentId": "orion",
+        "model": null,
+        "provider": null,
+        "deliver": "local",
+        "origin": null,
+        "enabled": true,
+        "state": "scheduled",
+        "repeat": {
+          "times": null,
+          "completed": 0
+        },
+        "createdAt": "2026-12-10T12:00:00.000Z",
+        "nextRunAt": "2027-01-12T12:00:00.000Z",
+        "lastRunAt": null,
+        "lastRunId": null,
+        "lastStatus": null,
+        "lastError": null,
+        "lastReason": null,
+        "lastOutput": null,
+        "lastLine": null,
+        "lastFire": null,
+        "retryCount": 0,
+        "misfire": null,
+        "lastDeliveryAt": null,
+        "lastDeliveryOk": null,
+        "lastDeliveryError": null,
+        "finalization": null,
+        "lastUsd": 0,
+        "fireClaim": null,
+        "lastFireAttemptAt": null,
+        "heartbeatAt": null,
+        "unattendedGrants": [],
+        "skills": [],
+        "script": null,
+        "scriptDigest": null,
+        "grantDrive": null,
+        "scriptTimeoutMs": 30000,
+        "workdir": null,
+        "contextFrom": null,
+        "monitorMode": false,
+        "monitorHash": null,
+        "monitorLastCheckedAt": null,
+        "blockedConfig": null,
+        "notepad": "",
+        "notepadUpdatedAt": null,
+        "noAgent": false,
+        "runsLine": true,
+        "dockId": "p15",
         "enabledToolsets": null,
         "attachToSession": false,
         "meta": null

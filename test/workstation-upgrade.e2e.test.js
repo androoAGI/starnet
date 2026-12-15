@@ -63,7 +63,7 @@ test('0.16.0 schedules keep distinct live workstations through a save and restar
     assert.equal((await station.json('POST', '/api/roster', { updatedAt: Date.now(), agents })).status, 200);
     const { save } = (await station.json('GET', '/api/save?agent=agent')).body;
     const { plan } = await publishFloor(station, canonical(save.station));
-    assert.deepEqual(plan.docksOfAgent.orion, ['p10', 'p12']);
+    assert.deepEqual(plan.docksOfAgent.orion, ['p10', 'p12', 'p15']);
 
     await station.restart();
     assert.deepEqual(config(await list()), config(jobs.jobs));
@@ -84,18 +84,21 @@ test('0.16.0 schedules keep distinct live workstations through a save and restar
     assert.ok(live[2].messages.includes('Review the concept and write the final brief.'));
 
     // The other Orion schedule starts at the final dock. The personal one never calls Luna.
-    for (const id of ['job_review', 'job_notes']) {
+    for (const id of ['job_review', 'job_notes', 'job_pack']) {
       const run = await station.json('POST', '/api/cron/run', { id });
       assert.equal(run.status, 200);
       assert.ok(!run.text.includes('agent.run.error'), run.text.slice(-400));
       assert.deepEqual(errors, []);
     }
-    assert.equal(live.length, 5);
+    assert.equal(live.length, 7);
     assert.deepEqual(observed()[3], ['orion', 'p12']);
     assert.deepEqual(observed()[4], ['orion', 'p10'], 'legacy routine resolves the same entry station without running the line');
     assert.ok(live[4].messages.includes('Find three print ideas.'));
     assert.ok(!live[4].messages.includes('Review the concept and write the final brief.'));
     assert.ok(live[4].messages.includes('Write a private note.'));
+    assert.deepEqual(observed().slice(5), [['orion','p15'],['luna','p16']]);
+    assert.ok(live[5].messages.includes('Write the packaging copy.'));
+    assert.ok(live[6].messages.includes('Check dimensions and tone.'));
     const settled = await station.json('GET', '/api/state/snapshot');
     assert.ok(!settled.body.runs.some(r => live.some(s => s.runId === r.runId)));
   } finally {
