@@ -368,8 +368,11 @@ const WorldModel = (() => {
     hauler:   { label: 'HAULER',   suggest: 'bone' },
     kiln:     { label: 'KILN',     suggest: 'rust' },
     teak:     { label: 'TEAK',     suggest: 'walnut' },
+    medbay:   { label: 'MEDBAY',   suggest: 'bone' },
+    turbine:  { label: 'TURBINE',  suggest: 'hull' },
+    liner:    { label: 'LINER',    suggest: 'indigo' },
   };
-  const WALL_ORDER = ['bulkhead', 'courses', 'service', 'plating', 'ribbed', 'panelled', 'viewport', 'pipework', 'wainscot', 'hedge', 'pressure', 'radiator', 'utility', 'acoustic', 'braced', 'machinery', 'insulation', 'hauler', 'kiln', 'teak'];
+  const WALL_ORDER = ['bulkhead', 'courses', 'service', 'plating', 'ribbed', 'panelled', 'viewport', 'pipework', 'wainscot', 'hedge', 'pressure', 'radiator', 'utility', 'acoustic', 'braced', 'machinery', 'insulation', 'hauler', 'kiln', 'teak', 'medbay', 'turbine', 'liner'];
 
   /* the HULL material catalog — THE THIRD SURFACE AXIS (2026-08-05, Andrew, circling the outside
      edges of five rooms in a screenshot: "the outer walls are not customizable... for users who

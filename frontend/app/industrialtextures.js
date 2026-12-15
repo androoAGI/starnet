@@ -115,7 +115,7 @@ const IndustrialTextures = (() => {
   const detailTargets = new WeakMap(), wallStrips = new Map(), materials = new Map(), emitters = new Map();
   let loaded = false;
   const floorIds = 'spine alloy plate panel tile tread soft grate hex plank turf diamond resin ceramic cargo runner treadway meshway basalt parquet rubber slotted terrazzo octile checker'.split(' ');
-  const wallIds = 'bulkhead courses service plating ribbed panelled pipework viewport wainscot hedge braced machinery insulation hauler kiln teak'.split(' ');
+  const wallIds = 'bulkhead courses service plating ribbed panelled pipework viewport wainscot hedge braced machinery insulation hauler kiln teak medbay turbine liner'.split(' ');
   const floorArtRevision = new Set(['basalt', 'rubber', 'soft']);
   const floorArtName = id => 'remaster/floors/' + id + (floorArtRevision.has(id) ? '-v2' : '');
   const wallArtRevision = new Set(['bulkhead', 'courses', 'panelled', 'pipework', 'ribbed', 'service']);
@@ -676,7 +676,7 @@ const IndustrialTextures = (() => {
     const wall = name.includes('/walls/');
     const deck = /\/floors\/(plate|panel|tread|spine|cargo|alloy)$/.test(name);
     if (!crown && !shell && !wall && !deck) return;
-    if (wall && /hedge|wainscot|viewport|hauler|kiln|teak/.test(name)) return;
+    if (wall && /hedge|wainscot|viewport|hauler|kiln|teak|medbay|turbine|liner/.test(name)) return;
     g.save();
     const sx = w / 500, sy = h / 390;
     const bar = (x, y, width, height, ink) => {

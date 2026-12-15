@@ -163,7 +163,7 @@ async function main() {
   equal(nearWall.sx,nearWall.image.width-nearWall.sw,'negative wall coordinate wraps to the preceding bay');
   const bays=nearWall.image.width/nearWall.sw, north=canvas(bays*12,39);
   for(let x=0;x<bays;x++) api.wall(north.getContext('2d'),x*12,0,12,39,x,'service','#556677');
-  for (const id of ['hauler','kiln','teak']) {
+  for (const id of ['hauler','kiln','teak','medbay','turbine','liner']) {
     const face=canvas(48,39), corner=api.wallStrip(39,id,'#556677');
     for (let x=0;x<4;x++) api.wall(face.getContext('2d'),x*12,0,12,39,x-4,id,'#556677');
     equal(Buffer.from(corner.d),Buffer.from(face.pixels),id+' wraps on the same four-tile phase');

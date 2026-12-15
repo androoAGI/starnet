@@ -438,7 +438,8 @@
     bulkhead: wallBulkhead, courses: wallCourses, service: wallService,
     pressure: spaceWall('pressure'), radiator: spaceWall('radiator'), utility: spaceWall('utility'), acoustic: spaceWall('acoustic'),
     braced: spaceWall('braced'), machinery: spaceWall('machinery'), insulation: spaceWall('insulation'),
-    hauler: spaceWall('hauler'), kiln: spaceWall('kiln'), teak: spaceWall('teak')
+    hauler: spaceWall('hauler'), kiln: spaceWall('kiln'), teak: spaceWall('teak'),
+    medbay: spaceWall('medbay'), turbine: spaceWall('turbine'), liner: spaceWall('liner')
   };
 
   /* ---------------- THE SIDE FACE — the same inner face, seen foreshortened ----------------
@@ -579,6 +580,9 @@
     hedge:     { pitch: 0,  speck: true },
     hauler:    { pitch: 12, joint: -0.33, litNext: 0.18, runs: [[2, -0.20]] },
     kiln:      { pitch: 6,  joint: -0.38, litNext: 0.12, runs: [[1, 0.18]] },
+    medbay:    { pitch: 12, joint: -0.31, litNext: 0.15, runs: [[1, -0.24]] },
+    turbine:   { pitch: 6,  joint: -0.35, runs: [[1, 0.20], [2, -0.18]] },
+    liner:     { pitch: 4,  joint: -0.24, litNext: 0.08, runs: [[2, 0.22]] },
     teak:      { pitch: 3,  joint: -0.27, runs: [[2, 0.16]], grain: 5 }
   };
 

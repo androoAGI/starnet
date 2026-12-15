@@ -12,7 +12,7 @@ const initial = S.serialize();
   assert.equal(st.projectGeometry().wallMatOf(key),'bulkhead','legacy null still means Bulkhead');
   assert.deepEqual(new Set(WM.WALL_ORDER),new Set(Object.keys(WM.WALL_MATERIALS)));
   assert.equal(new Set(WM.WALL_ORDER).size,WM.WALL_ORDER.length);
-  for(const mat of ['plating','hauler','kiln','teak']){
+  for(const mat of ['plating','hauler','kiln','teak','medbay','turbine','liner']){
     const previous=st.projectGeometry().wallMatOf(key);
     assert.ok(st.setWalls(key,{mat,style:'ash'}).ok);
     const doc=makeStationStore().validateStationDoc(st.serialize());
@@ -27,6 +27,9 @@ const initial = S.serialize();
   assert.ok(Finish.shipExterior('station','hauler',true));
   assert.ok(Finish.shipExterior('station','kiln',true));
   assert.ok(!Finish.shipExterior('station','teak',false));
+  assert.ok(Finish.shipExterior('station','medbay',true));
+  assert.ok(Finish.shipExterior('station','turbine',true));
+  assert.ok(!Finish.shipExterior('station','liner',false));
 }
 const r = S.addRoom({kind:'hab',name:'HAB-466',rect:{x1:24,y1:-3,x2:46,y2:13}});
 assert.ok(r.ok);
@@ -90,7 +93,7 @@ assert.equal(Finish.clean({mounts:[null,{...top,x:-1},{...top,part:'__proto__'}]
   for(const mat of WM.WALL_ORDER){
     assert.ok(station.setWalls(id,{mat}).ok);
     assert.equal(station.projectGeometry().wallMatOf(id),mat,'selected wall renders as '+mat);
-    assert.equal(count(),['courses','wainscot','hedge','acoustic','teak'].includes(mat)?0:n,mat);
+    assert.equal(count(),['courses','wainscot','hedge','acoustic','teak','liner'].includes(mat)?0:n,mat);
   }
   assert.ok(station.setWalls(id,{mat:'bulkhead'}).ok);
   const G=station.projectGeometry(),saved=station.serialize();

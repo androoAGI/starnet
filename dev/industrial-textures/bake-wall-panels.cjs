@@ -173,6 +173,104 @@ function teak(){
   pool(192,42,120,'#ffbb536d');
 }
 
+// A decontamination bay: green ceramic service spine, recessed glass
+// cartridges, coved enamel seams and a simple wayfinding mark.
+function medbay(){
+  box(0,0,W,H,down(0,H,'#3a4b51','#637177','#141b23'));
+  for(const y of [0,226])pipe(0,y,W,25);
+  const ivory=down(8,220,'#818e94','#d1d6c9','#b7c6c6','#819398','#465965');
+  plate(2,9,380,219,ivory,22,4,'#ecf9ef','#202c33');
+  for(const x of [8,348]){
+    plate(x,45,28,145,'#43595b',10,2,'#1d2b32','#d2e9e4');
+    for(let j=0;j<7;j++){
+      const y=55+18*j;
+      box(x+5,y,18,14,down(y,14,'#92aba8','#354649','#27363a'));
+      box(x+6,y+2,16,2,'#ccdfd4');
+    }
+  }
+  for(const x of [49,234]){
+    plate(x,26,101,180,ivory,15,3,'#34454c','#dce3d7');
+    plate(x+9,41,83,116,'#1b3341',12,4,'#46595c','#f0f0dc');
+    plate(x+15,47,71,104,down(47,104,'#14303b','#386969','#88cfc0','#508787','#19353a'),9,1,'#bfe6d4');
+    for(let k=0;k<3;k++){
+      const u=x+21+21*k;
+      box(u,62,14,68,grad(u,0,14,0,['#264f5c','#8cdbcb','#63948f','#275461']));
+      box(u-1,63,16,8,'#375a61');box(u+2,78,3,39,'#d8fff2a0');
+    }
+    box(x+15,53,71,3,'#c6fffc');
+    for(const y of [79,85,133])box(x+15,y,71,2,'#cee3de80');
+    box(x+20,170,59,9,dark);box(x+22,173,55,5,steel);
+    for(const dx of [9,90])screw(x+dx,188);
+  }
+  plate(161,11,62,213,down(11,213,'#446c72','#357d78','#234953','#152b34'),10,2,light,ink);
+  // White diagonal bars repeat the clinical teal band on the side returns.
+  box(178,55,28,38,'#1a4849');box(182,64,7,20,'#d7f3e3');box(195,64,7,20,'#d7f3e3');
+  slats(173,118,38,5);tag(181,185,'#b4d6c8');
+  for(const x of [37,250]){box(x,15,96,8,dark);box(x+3,16,90,5,'#dcfffd');pool(x+48,18,53,'#83e8e236')}
+  box(0,212,W,6,'#216662');box(0,220,W,2,'#67908c');
+  for(const x of [21,150,207,344])collar(x,223,18,30);
+}
+// A sealed turbine behind two guard bars. Only the cast duct is visible.
+function turbine(){
+  box(0,0,W,H,down(0,H,'#545e66',joint,'#162833',ink));
+  for(const [y,d] of [[6,8],[20,15],[41,6],[201,8],[214,24],[244,8]])pipe(0,y,W,d,y===20||y===201);
+  both(()=>{
+    plate(6,1,36,251,grad(6,0,36,0,[dark,steel,'#4c5455',dark]),6);
+    for(const y of [17,212])screw(24,y+8);
+    plate(13,50,85,145,down(50,145,'#454e56','#232832','#475661'),9,2,'#809094');
+    for(const y of [61,142])slats(24,y,60,5,8);
+    tag(27,116,'#e99c45');box(57,115,21,9,ink);
+    box(60,117,15,3,brass);box(60,121,7,1,light);
+    for(const y of [67,101,135,169])screw(92,y);
+  });
+  function disc(r,c){g.fillStyle=c;g.beginPath();g.arc(192,125,r,0,Math.PI*2);g.fill()}
+  disc(119,ink);disc(114,down(10,220,'#a6acac','#354653','#637583','#1e2830'));
+  disc(106,down(17,200,'#485965','#8b9ca4',dark));disc(92,'#101820');disc(90,'#be7a38');disc(85,'#071219');
+  g.save();g.translate(192,125);
+  for(let i=0;i<12;i++){
+    const c=grad(24,-24,12,49,['#122a37','#556d76','#42525a','#0e161c']);
+    g.fillStyle=c;g.beginPath();g.moveTo(13,-10);g.bezierCurveTo(47,-18,53,-30,78,-25);
+    g.lineTo(80,-4);g.quadraticCurveTo(52,-7,18,8);g.closePath();g.fill();
+    line([22,3,55,-6,79,-4],2,'#78939c');
+    box(96,-4,8,8,ink);box(97,-3,6,6,steel);box(97,-3,6,2,light);
+    g.rotate(Math.PI/6);
+  }
+  g.restore();disc(29,joint);disc(23,down(102,46,light,steel,dark));disc(16,dark);disc(9,brass);
+  for(const y of [84,156]){
+    pipe(93,y,198,11);for(const x of [86,279])collar(x,y-4,18,20);
+  }
+}
+// Quiet passenger-liner trim. Brass fluting, midnight upholstery and
+// a stepped inlaid diamond at each seam between cabins.
+function liner(){
+  box(0,0,W,H,down(0,H,'#080f1c','#243150','#1b2636',ink));
+  const bronze=down(0,H,'#7c5436','#e9bd7a','#9d6730','#674a36');
+  for(let j=0;j<14;j++){
+    const x=52+20*j;
+    box(x,19,19,196,grad(x,0,19,0,['#15202d','#354862','#233146','#17202a']));
+    box(x,21,1,195,'#75828d77');
+  }
+  both(()=>{
+    for(const x of [4,16,28]){
+      box(x,0,11,H,grad(x,0,11,0,['#473326','#c88d4d','#775631','#30221b']));
+    }
+    for(const y of [15,187])plate(3,y,45,39,bronze,4);
+    box(10,60,22,118,ink);box(14,66,14,107,down(66,107,'#936539','#ffcd79','#936539'));
+    box(18,68,5,102,'#ffe3a1');pool(20,112,51,'#ffac4330');
+    for(let i=0;i<3;i++){
+      const a=52+i*10;
+      line([a,208,a,59+10*i,87,59+10*i,127,19+10*i,194,19+10*i],3,bronze);
+    }
+  });
+  for(const [y,h] of [[1,9],[210,6],[219,12],[246,4]])box(0,y,W,h,down(y,h,'#69412a','#d9a363','#93633c','#39261d'));
+  for(const r of [53,42,24]){
+    const p=[192,113-r,192+r*.78,113,192,113+r,192-r*.78,113,192,113-r];
+    line(p,8,'#121b29');line(p,3,bronze);
+  }
+  box(189,103,6,20,bronze);
+  for(const x of [61,315]){box(x,109,8,29,ink);box(x+2,111,4,16,'#d2aa68')}
+}
+
 // Wear runs down from exposed seams. No noise passes or extra layers in game.
 function weather(id){
   const img=g.getImageData(0,0,W,H),d=img.data;
@@ -187,7 +285,7 @@ function weather(id){
   }
   g.putImageData(img,0,0);
 }
-for(const design of [hauler,kiln,teak]){
+for(const design of [hauler,kiln,teak,medbay,turbine,liner]){
   design();weather(design.name);
   fs.writeFileSync(path.join(out,design.name+'.png'),wall.toBuffer('image/png'));
 }
