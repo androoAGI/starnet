@@ -341,7 +341,7 @@
   const requested = new URLSearchParams(location.search).get('docklab');
   const rail = document.getElementById('bottombar');
   if (!requested || !rail) return;
-  const presets = { round: [24, 8, 12], silver: [24, 8, 16], prism: [15, 8, 16], orbit: [24, 10, 14], alloy: [20, 8, 13], bridge: [16, 4, 13] };
+  const presets = { steel: [9, 4, 16], glass: [9, 4, 16], round: [24, 8, 12], silver: [24, 8, 16], prism: [15, 8, 16], orbit: [24, 10, 14], alloy: [20, 8, 13], bridge: [16, 4, 13] };
   const controls = [['radius', 'Corners', 5, 24], ['space', 'Spacing', 4, 12], ['icon', 'Icon size', 11, 16]];
   const css = document.createElement('style');
   css.textContent = `
@@ -363,8 +363,10 @@
       & input { min-width: 0; width: 100%; accent-color: var(--ph); }
       & output { justify-self: end; }
       @media (max-width: 1199px) { & [data-setting=space] { display: none; } }
-      @media (max-width: 480px) {
-        & [role=group] { display: grid; grid-template-columns: repeat(3, 1fr); }
+      & [role=group] { display: grid; grid-template-columns: repeat(6, 1fr); }
+      & [role=group] button:is([value=steel], [value=glass]) { grid-column: span 3; }
+      @media (max-width: 520px) {
+        & [role=group] button { grid-column: span 2; }
       }
       & footer { justify-content: flex-end; }
     }
@@ -379,6 +381,69 @@
       }
     }
     html body.vx:not(.hud-mode) #screen-game #bottombar#bottombar {
+      /* v0.16.0's shared bezel, 34px keycaps and window lamps. The six current actions stay wired. */
+      &:is([data-preview=steel], [data-preview=glass]) {
+        @media (min-width: 1001px) { --dock-key: clamp(104px, 8vw + 10px, 128px); }
+      }
+      &:is([data-preview=steel], [data-preview=glass]) > .bb-group[data-group] {
+        &::before { content: ''; }
+        & > .bb-grp {
+          @media (max-width: 1199px) { width: calc(100% - 4px); margin-inline: 2px; }
+          & .bb-gi { background: none; box-shadow: none; }
+        }
+        &[data-group=crew] > .bb-grp { border-radius: 20px var(--preview-radius) var(--preview-radius) 20px !important; }
+        &[data-group=system] > .bb-grp { border-radius: var(--preview-radius) 20px 20px var(--preview-radius) !important; }
+        &:is(.has-active, .open) > .bb-grp .bb-gi, & > .bb-grp:active .bb-gi {
+          background: none; color: inherit; filter: none;
+        }
+        /* Reuse the original lamp socket and navdock's actual open-window state. */
+        @media (min-width: 1001px) {
+          &::before { top: -3px; bottom: -3px; }
+          & > .bb-grp {
+            padding-right: 20px !important;
+            &::before { content: ''; right: 7px !important; width: 10px; height: 10px; margin-top: -5px; }
+            &::after { content: '' !important; right: 9px; }
+          }
+          @media (min-height: 800px) {
+            & > .bb-grp { height: 34px !important; }
+          }
+          @media (max-width: 1399px) {
+            & > .bb-grp { font-size: 16px; letter-spacing: .5px; gap: 4px !important; }
+          }
+        }
+        @media (max-width: 1000px) {
+          &.has-active > .bb-grp::after {
+            content: '' !important; top: 4px; right: 4px; width: 4px; height: 4px; margin-top: 0;
+          }
+          &::before { inset: -2px 0; }
+        }
+        @media (max-width: 600px) {
+          &::before { inset: 0; border-radius: 0; box-shadow: none; }
+          &:is([data-group=crew], [data-group=connect]) {
+            &::before { border-radius: 24px 0 0 24px; }
+            & > .bb-grp { border-radius: 20px var(--preview-radius) var(--preview-radius) 20px !important; }
+          }
+          &:is([data-group=build], [data-group=system]) {
+            &::before { border-radius: 0 24px 24px 0; }
+            & > .bb-grp { border-radius: var(--preview-radius) 20px 20px var(--preview-radius) !important; }
+          }
+        }
+      }
+      &[data-preview=steel] > .bb-group[data-group]:not(.has-active, .open) > .bb-grp:not(:active) {
+        --key-face: var(--vx-keyg), radial-gradient(ellipse 50% 60% at 28% 0%, #fff9, transparent),
+          linear-gradient(#f6f9fc, #d8e0e8 34%, #abb6c3 55%, #7c8998 82%, #bcc6d3);
+        --key-ink: var(--vx-ink);
+        text-shadow: 0 1px var(--vx-ink-hi);
+        box-shadow: inset 0 1px #fff, inset 0 -1px #ffffffab, inset 0 -7px 7px -3px #050b14b3,
+          inset 0 0 5px #04091594, 0 0 0 1px #030507, 0 2px 3px #000;
+        & .bb-gi { color: color-mix(in srgb, var(--ph) 50%, #06101b); filter: drop-shadow(0 1px #fff6); }
+      }
+      &[data-preview=glass] > .bb-group[data-group]:not(.has-active, .open) > .bb-grp:not(:active) {
+        --key-face: var(--vx-cap);
+        box-shadow: inset 0 1px #ffffffa6, inset 0 -1px #d9e6f47a, inset 0 -5px 7px -4px #000,
+          inset 0 0 0 1px #8a9bae4d, 0 0 0 1px #040608, 0 2px 3px #000;
+        & .bb-gi { color: #e4ecf7; filter: drop-shadow(0 1px 1px #000); }
+      }
       &[data-preview=silver] > .bb-group[data-group] {
         /* Round's smoked glass with a single silver edge. Keep the glyph bare even when selected. */
         & > .bb-grp .bb-gi { background: none; box-shadow: none; color: inherit; }
@@ -475,7 +540,7 @@
     const b = document.createElement('button');
     b.type = 'button';
     b.value = name;
-    b.textContent = name.toUpperCase();
+    b.textContent = (name === 'steel' || name === 'glass' ? '0.16 ' : '') + name.toUpperCase();
     b.onclick = () => choose(name);
     buttons.appendChild(b);
   }
