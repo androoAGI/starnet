@@ -341,7 +341,7 @@
   const requested = new URLSearchParams(location.search).get('docklab');
   const rail = document.getElementById('bottombar');
   if (!requested || !rail) return;
-  const presets = { round: [24, 8, 12], orbit: [24, 10, 14], alloy: [20, 8, 13], prism: [15, 8, 16], bridge: [16, 4, 13] };
+  const presets = { round: [24, 8, 12], silver: [24, 8, 16], prism: [15, 8, 16], orbit: [24, 10, 14], alloy: [20, 8, 13], bridge: [16, 4, 13] };
   const controls = [['radius', 'Corners', 5, 24], ['space', 'Spacing', 4, 12], ['icon', 'Icon size', 11, 16]];
   const css = document.createElement('style');
   css.textContent = `
@@ -363,6 +363,9 @@
       & input { min-width: 0; width: 100%; accent-color: var(--ph); }
       & output { justify-self: end; }
       @media (max-width: 1199px) { & [data-setting=space] { display: none; } }
+      @media (max-width: 480px) {
+        & [role=group] { display: grid; grid-template-columns: repeat(3, 1fr); }
+      }
       & footer { justify-content: flex-end; }
     }
     html body.vx:not(.hud-mode) #screen-game #bottombar#bottombar[data-preview] > .bb-group[data-group] {
@@ -376,6 +379,23 @@
       }
     }
     html body.vx:not(.hud-mode) #screen-game #bottombar#bottombar {
+      &[data-preview=silver] > .bb-group[data-group] {
+        /* Round's smoked glass with a single silver edge. Keep the glyph bare even when selected. */
+        & > .bb-grp .bb-gi { background: none; box-shadow: none; color: inherit; }
+        &:not(.has-active, .open) > .bb-grp:not(:active) {
+          --key-face: var(--vx-keyg), linear-gradient(#ffffff21, #ffffff07 43%, transparent 45%),
+            linear-gradient(#53606f, #2c343e 43%, #111720 47%, #080c12 79%, #202a36);
+          box-shadow: inset 0 1px #ffffff91, inset 0 -1px #aebfcf52, 0 0 0 1px #07090d,
+            0 1px 0 1px #d6e0eacc, 0 2px 3px 1px #02060a9c;
+          & .bb-gi { color: #dce6f1; filter: drop-shadow(0 1px 1px #000); }
+          @media (hover: hover) {
+            &:hover { --key-face: var(--vx-cap-hot); }
+          }
+        }
+        &:is(.has-active, .open) > .bb-grp .bb-gi, & > .bb-grp:active .bb-gi {
+          background: none; color: inherit;
+        }
+      }
       &[data-preview=orbit] > .bb-group[data-group] > .bb-grp {
         background: linear-gradient(#404b58, #101820 47%, #060b10 54%, #232d37) !important;
         box-shadow: inset 0 1px 0 #ffffff4d, inset 0 -1px #000, 0 0 0 2px #080c10, 0 2px 0 2px #ffffff96;
