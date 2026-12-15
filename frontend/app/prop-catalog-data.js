@@ -1019,7 +1019,7 @@ const PropCatalogData = {
       "id": "bay",
       "face": "s",
       "r": 0,
-      "label": "BAY",
+      "label": "WORKSTATION",
       "category": "workflow",
       "tier": "functional",
       "footprint": {

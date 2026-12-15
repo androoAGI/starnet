@@ -88,7 +88,7 @@ const Build = (() => {
   // every label NAMES THE FIX, in words (mirrors world.js NAG_LABEL — keep the two in sync)
   const VAL_LABEL = {
     // ORPHAN_BAY names its fix (2026-10-09 P0: NOT ON THE LINE said what was wrong, never what to do)
-    ORPHAN_SOURCE: 'NOT CONNECTED — DRAG IT ONTO A BAY', ORPHAN_BAY: 'NOT ON A LINE — BELT INTO IT',
+    ORPHAN_SOURCE: 'DRAG TO A WORKSTATION', ORPHAN_BAY: 'NOT ON A LINE — BELT INTO IT',
     // a belt that only TOUCHES the junction corner feeds nothing: the lane must run THROUGH the junction tile
     // (SHORT on the floor — the full sentence rides the hover card, VAL_WHY: the long form ran wider than a room)
     BAY_NOT_FED: 'NOT FED — BELT INTO IT',
@@ -118,14 +118,14 @@ const Build = (() => {
      ran wider than the room). The floor keeps the short label; the machine's HOVER CARD and the Workflow panel's
      hints carry this — a glance says what is wrong, the card says exactly how to fix it. */
   const VAL_WHY = {
-    ORPHAN_BAY: 'This BAY isn’t on any line, so it only works when you message it directly. To add it to a line, drag from the machine that should hand it work onto this BAY — or pick BELT, click the machine that should hand it work, then this BAY (or click it and choose JOIN A LINE).',
-    BAY_NOT_FED: 'Not fed — no belt brings work into this BAY. Run a belt INTO it: drag from the machine before it onto this BAY (or BELT: click that machine, then this BAY). If the lane passes a junction, it must run THROUGH the junction’s tile, not past its corner.',
-    BAY_TOO_CLOSE: 'Too close — this BAY sits right beside the machine that feeds it, so the belt between them touches both at once and the job never arrives. Move one of them a tile further apart, then connect them again with BELT.',
+    ORPHAN_BAY: 'This workstation is off the line. Direct messages still reach its agent. Drag the machine that should send it work onto this workstation, or pick BELT, click that machine, then this workstation. You can also click the workstation and choose JOIN A LINE.',
+    BAY_NOT_FED: 'No belt brings work into this workstation. Drag the previous machine onto it, or pick BELT and click the two in order. A belt crossing a junction must go THROUGH the junction’s tile, not past its corner.',
+    BAY_TOO_CLOSE: 'Too close — the belt touches both machines at once. Move the workstation one tile farther away and reconnect with BELT.',
     ORPHAN_JUNCTION: 'This junction touches no belt, so it routes nothing. Belt into it: drag from the machine before it onto this junction (or pick BELT, click that machine, then this junction), then on to the machines after it. A junction cannot be moved onto a belt that already joins two machines — to put one ON a line, delete this one and drop a junction from the hotbar onto that belt.',
     SPLIT_ONE_LANE: 'This SPLITTER needs two out-lanes — run belts THROUGH its tile: in on one side, out on two others.',
     JOIN_ONE_LANE: 'This JOINER needs two in-lanes — run a second belt INTO its tile.',
     LOOP_NO_DONE: 'This LOOP has no DONE lane — run a belt OUT of its tile onward (the first exit, in E/S/W/N order, is DONE unless you choose one).',
-    LOOP_NO_BACK: 'This LOOP has no BACK lane — run a second belt OUT of its tile back to an earlier BAY.',
+    LOOP_NO_BACK: 'This LOOP has no BACK lane — run a second belt OUT of its tile back to an earlier step.',
     LINE_TOO_LONG: 'Too long — the longest way through this line runs more stages than its LINE BUDGET allows, so a job that goes the longest way would stop part-way (the stages that ran are still paid for). Raise “max stages after the first” in this INBOX’s Workflow card › Optional limits · LINE BUDGET (24 at most), or shorten the line.',
     LINE_BUDGET_SHADOWED: 'This INBOX has its own LINE BUDGET, but a line has ONE: the first INBOX on it that carries a budget sets it for the whole line, so the numbers on this one are not used. Change the budget on that INBOX, or clear this one’s.',
     SEND_TO_MISSING: 'This OUTBOX sends to an INBOX that is gone or starts no line yet (or the OUTBOX itself ends no line), so nothing is sent on. Click the OUTBOX and pick a line under SEND TO (or NOWHERE).',
@@ -1151,7 +1151,7 @@ const Build = (() => {
         esc('Equipment sharing: ' + facts.scope + '.') + '</div>' :
         category === 'decoration' ? '' : '<div class="refit-equipment-scope">Organizes the station; does not add an ability.</div>') +
         '<div class="refit-equipment-detail">' + esc(facts.cap ? facts.duplicates : spec.desc || '') +
-        (facts.cap ? '<p>Without a workflow bay, an agent draws on station equipment. With a bay, it uses equipment in its desk room (or bay room if there is no desk). Each workflow agent needs its own desk.</p><p>Connected accounts and providers are configured in Abilities.</p>' : '') + '</div>';
+        (facts.cap ? '<p>Agents without a workflow use station equipment. Workflow agents use gear in their home desk’s room, or the workstation’s room if they have no desk. Each agent needs a desk.</p><p>Configure connected accounts and providers in Abilities.</p>' : '') + '</div>';
     }
     refreshLibraryAccess(facts, id);
   }
@@ -1182,7 +1182,7 @@ const Build = (() => {
       + (facts.cap ? (agents.length > 1 ? '<label> For <select class="refit-input" aria-label="Inspect equipment for agent">' + agents.map(a => '<option value="' + esc(a.id) + '"' + (a.id === aid ? ' selected' : '') + '>' + esc(a.name || a.id) + '</option>').join('') + '</select></label>' : '')
       + '<div class="equipment-status" role="status">Checking current access…</div>'
       + '<div>Equipment scope: ' + esc(facts.scope) + (propRoom ? ' · This copy: ' + esc(propRoom.name || propRoom.id) : '') + '</div>'
-      + '<details' + (sharingOpen ? ' open' : '') + '><summary>Sharing, rooms & extra copies</summary><p>' + facts.count + ' matching prop' + (facts.count === 1 ? '' : 's') + '. ' + esc(facts.duplicates) + '</p>Without a workflow bay, the lead draws on equipment across the station. With a bay, an agent uses its desk room (or the bay room if it has no desk). Agents in that room share equipment; each needs its own desk. Moving or removing the last matching prop changes that room’s equipment; access settings may still supply its tools. Connect external services in Abilities.</details>' : '<div>' + esc(facts.duplicates) + '</div>');
+      + '<details' + (sharingOpen ? ' open' : '') + '><summary>Sharing, rooms & extra copies</summary><p>' + facts.count + ' matching prop' + (facts.count === 1 ? '' : 's') + '. ' + esc(facts.duplicates) + '</p>Without a workflow, the lead draws on equipment across the station. Workflow agents use gear in their home desk’s room, or the workstation’s room if they have no desk. Agents in that room share gear and each needs a desk. Moving the last matching prop changes the equipment there. Access settings may still supply tools. Connect external services in Abilities.</details>' : '<div>' + esc(facts.duplicates) + '</div>');
     const select = box.querySelector('select');
     if (select) select.onchange = () => renderEquipmentInfo(spec.id, placedProp);
     const status = box.querySelector('.equipment-status');
@@ -1576,7 +1576,7 @@ const Build = (() => {
      factory — lane, crate, out-lane — and JOINER and MERGER read as the same machine). Never a footprint. */
   const PALETTE_PURPOSE = {
     intake: 'where work comes in: a schedule, a chat message, a watched folder or another app calling in starts the line here',
-    bay: 'one step: the agent you put here does this part of the job and passes the result on',
+    bay: 'Choose who does this step. One agent can use several workstations and keep one home desk.',
     filter: 'sorts by task type (code, research or everything else) and sends each type down its own belt',
     merger: 'lets several belts share one; nothing waits and nothing is combined, each job goes on alone',
     splitter: 'one belt into several. With a JOINER after the branches every branch gets a copy; without one, jobs take turns',
@@ -1795,7 +1795,7 @@ const Build = (() => {
       b.dataset.tip = c.label + ' · key ' + (i + 1) + (PALETTE_PURPOSE[t] ? '\n' + PALETTE_PURPOSE[t] : '') + (JUNCTION_TAG_TYPES[t] ? '\nclick a belt to put it on that line' : '');
       const k = document.createElement('span'); k.className = 'refit-hotkey'; k.textContent = String(i + 1);
       const img = document.createElement('img'); img.alt = ''; img.className = 'refit-hotart'; const url = machineStill(t); if (url) img.src = url;
-      const nm = document.createElement('span'); nm.className = 'refit-hotname'; nm.textContent = c.label;
+      const nm = document.createElement('span'); nm.className = 'refit-hotname'; nm.textContent = c.id === 'bay' ? 'STEP' : c.label;
       b.append(k, img, nm);
       b.onclick = () => { toggleHand(t); };
       bar.appendChild(b);
@@ -3178,7 +3178,7 @@ const Build = (() => {
           (needsPc(r) ? '<div class="example-role-fix"><span>This agent has no desk of its own here.</span><button type="button" class="bb sm" data-example-pc="'+esc(r.propId)+'"'+(pending?' disabled':'')+'>⊕ GIVE '+esc(String(agentLabelFor(r.agentId)).toUpperCase())+' A DESK</button></div>' : '')+'</div>').join('')+'</div>'+
         (offerAll ? '<button type="button" class="bb sm example-all" data-example-all'+(pending?' disabled':'')+'>GIVE '+esc(String(agentLabelFor(firstAid)).toUpperCase())+' EVERY STEP</button>' : '')+
         '<p class="example-note">'+(agents.length ? 'One agent can work every step. ' : 'You have no agents yet. ')+(canSummon ? 'RECRUIT adds that step\'s specialist to your crew; it costs nothing until it works.' : '')+'</p>'+
-        '<p class="example-note">Assignments save when selected. Each step\'s instructions live on its Bay; click the Bay to edit them.</p>'+
+        '<p class="example-note">Choosing an agent saves the assignment. Click a workstation to edit its instructions.</p>'+
         '<section class="example-sample"><h4>Send a real job</h4><p>'+esc(e.sample.replace(/^SAMPLE JOB: /,''))+'</p><p class="example-note">This is one real job: the agents you chose run it on their own models, and normal model costs apply.</p><button class="bb refit-primary" data-example-run'+(!ready||pending?' disabled':'')+'>'+(pending?'JOB IN PROGRESS…':sr?.view?.ok?'↻ SEND IT AGAIN':'▶ SEND A REAL JOB')+'</button></section>'+
         '<p class="example-status" role="status">'+esc(status)+'</p>'+
         (sr?.view ? '<div class="example-result">'+finSampleHTML(sr.view)+finOnwardHTML(sr)+(sr.output?'<details><summary>Read the finished result</summary><pre>'+esc(sr.output)+'</pre></details>':'')+'</div>' : '')+
@@ -3265,15 +3265,15 @@ const Build = (() => {
           <div class="refit-step" data-art="bay">
             <span class="refit-step-n">2</span>
             <b>ASSIGN AN AGENT</b>
-            <span>Open <b>${esc(G.tab)}</b>, press <b>1</b> for a <b>BAY</b> and click the floor. Click the bay to pick its agent.</span>
+            <span>Open <b>${esc(G.tab)}</b>, press <b>1</b> for a <b>WORKSTATION</b> and click the floor. Click it to pick an agent.</span>
           </div>
           <div class="refit-step" data-art="belt">
             <span class="refit-step-n">3</span>
             <b>CONNECT THE STEPS</b>
-            <span><b>Drag</b> one machine onto the next. <b>INBOX → BAY → OUTBOX</b> is a whole line.</span>
+            <span><b>Drag</b> one machine onto the next. <b>INBOX → WORKSTATION → OUTBOX</b> is a whole line.</span>
           </div>
         </div>
-        <p class="refit-guide-foot">Shortcut: <b>${esc(G.tab)} › ${esc(G.lines)}</b> has ${G.lineCount} ready-made layouts. <b>${esc(G.preview)}</b> shows the route and runs no AI job.</p><details class="refit-guide-more"><summary>More tricks</summary><p>Use <b>SURFACE</b> to change a room’s floor. Click a bay: the <b>Workflow panel</b> docks beside the floor — choose an agent and describe their step. The bay needs an assigned agent to do the work.</p><p>While you drag from one machine onto the next, the belt follows your pointer and lays itself (a selected machine moves onto open floor; Shift + drag always moves). Drag a belt’s middle to branch it. Drag an <b>OUTBOX onto another line’s INBOX</b> to send its finished work onward with that line’s crew and budget.</p><p>To test for real, click any machine on a line and use <b>STEP TEST</b> in its Workflow panel: it runs the real agents one step at a time and pauses at every hand-off so you can read or edit what moves on.</p></details>
+        <p class="refit-guide-foot">Shortcut: <b>${esc(G.tab)} › ${esc(G.lines)}</b> has ${G.lineCount} ready-made layouts. <b>${esc(G.preview)}</b> shows the route and runs no AI job.</p><details class="refit-guide-more"><summary>More tricks</summary><p>Use <b>SURFACE</b> to change a room’s floor. Click a workstation to open the <b>Workflow panel</b>. Choose an agent and describe their step. One agent can use several workstations and keep one home desk.</p><p>While you drag from one machine onto the next, the belt follows your pointer and lays itself (a selected machine moves onto open floor; Shift + drag always moves). Drag a belt’s middle to branch it. Drag an <b>OUTBOX onto another line’s INBOX</b> to send its finished work onward with that line’s crew and budget.</p><p>To test for real, click any machine on a line and use <b>STEP TEST</b> in its Workflow panel: it runs the real agents one step at a time and pauses at every hand-off so you can read or edit what moves on.</p></details>
         <div class="refit-guide-shortcuts"><span><b>Wheel</b> Zoom</span><span><b>Space + drag</b> Pan</span><span><b>Ctrl + Z</b> Undo</span><span><b>Click</b> Select</span><span><b>Drag a selected piece</b> Move it</span><span><b>Drag a box</b> Select several</span><span><b>Ctrl + C · V</b> Copy · paste</span><span><b>SAVE &amp; EXIT</b> Leave (or Esc twice)</span></div><button class="btn-sm refit-primary" id="refit-guide-go">START BUILDING</button>
       </div>`;
     root.appendChild(g);
@@ -3815,7 +3815,7 @@ const Build = (() => {
         if (k === home) { to = 'round again'; kind = 'self'; break; }
         if (bayAt[k]) { to = 'to ' + String(nameOf ? nameOf(bayAt[k]) : bayAt[k]).toUpperCase(); kind = 'bay'; dock = dockAt[k] || null; break; }
         // a BAY with no agent yet is still where the belt goes (2026-09-28 retest: a fresh split read "nowhere yet" twice)
-        if (emptyAt[k]) { to = 'to a BAY with no agent yet'; kind = 'bay'; dock = emptyAt[k]; break; }
+        if (emptyAt[k]) { to = 'to a workstation with no agent yet'; kind = 'bay'; dock = emptyAt[k]; break; }
         if (outs[k]) { to = 'OUTBOX'; kind = 'outbox'; break; }
         if (junctions[k]) { to = 'a ' + (KIND[junctions[k].kind] || 'JUNCTION'); kind = 'junction'; break; }
         if (seen[k]) break;
@@ -3948,7 +3948,7 @@ const Build = (() => {
   function machineName(id) {
     const p = station.propById(id);
     if (!p) return 'a removed machine';
-    if (p.t === 'bay') return p.label ? String(p.label).toUpperCase() + (p.agentId ? ' · ' + String(agentLabelFor(p.agentId)).toUpperCase() : '') : p.agentId ? String(agentLabelFor(p.agentId)).toUpperCase() : 'AN EMPTY BAY';
+    if (p.t === 'bay') return p.label ? String(p.label).toUpperCase() + (p.agentId ? ' · ' + String(agentLabelFor(p.agentId)).toUpperCase() : '') : p.agentId ? String(agentLabelFor(p.agentId)).toUpperCase() : 'AN EMPTY STEP';
     if (p.t === 'intake') return lineWordOf(p);
     if (p.t === 'outbox') return 'THE OUTBOX';
     return 'THE ' + String(propLabel(p.t)).toUpperCase();
@@ -3986,7 +3986,7 @@ const Build = (() => {
         + '<div class="refit-filter-rows">' + rowHtml + '</div></section></div>'
         + '<aside class="workflow-aside"><section class="workflow-section"><h4>Which tasks get sorted?</h4>'
         + '<p class="workflow-help">Tasks without an assigned agent use these rules. A task already addressed to an agent follows that agent’s path.</p></section>'
-        + '<section class="workflow-section"><h4>Need another destination?</h4><p class="workflow-help">Close this panel and drag this Filter onto another Bay (or use BELT) to connect them. Its destination appears here.</p></section></aside></div>'
+        + '<section class="workflow-section"><h4>Need another destination?</h4><p class="workflow-help">Close this panel and drag this Filter onto another workstation (or use BELT) to connect them. Its destination appears here.</p></section></aside></div>'
         + '<div class="workflow-footer"><span>Save routes to apply your choices.</span><button type="button" class="btn-sm" id="j-clear">CLEAR ROUTES</button><button type="button" class="btn-sm" id="j-cancel">CANCEL</button><button type="button" class="btn-sm refit-primary" id="j-ok">▸ SAVE ROUTES</button></div></div>';
       root.appendChild(g);
       g.querySelector('[data-workflow-close]').onclick = closeP;
@@ -4023,7 +4023,7 @@ const Build = (() => {
     const closeP = () => { if (g.parentNode) g.parentNode.removeChild(g); };
     cardRegister(g, closeP);
     g.innerHTML = '<div class="refit-guide-card"><h3>▮ CONNECTOR PORTAL — bind an MCP server</h3>'
-      + '<ul><li>This gateway grants its bay\'s agent the <b>live tools</b> of ONE configured connector.</li>'
+      + '<ul><li>This gateway gives the assigned agent the <b>live tools</b> of ONE configured connector.</li>'
       + '<li>Bind it below — the portal then rides that server\'s state and pulses when its tools fire.</li></ul>'
       + '<div class="refit-conn-rows" id="c-rows">loading…</div>'
       + '<div class="refit-actions"><button type="button" class="btn-sm" id="c-unbind">✕ UNBIND</button><button type="button" class="btn-sm" id="c-cancel">CANCEL</button></div></div>';
@@ -5044,7 +5044,7 @@ const Build = (() => {
         <h3>▮ AIRLOCK — ROOM SEAL</h3>
         <ul><li>A <b>SEALED</b> room is contained on the floor — its agent’s body can’t path in or out (a staging seal, the unmerged-branch look).</li>
         <li><b>OPEN</b> = connected to the trunk hub · <b>JAMMED</b> = a merge conflict (sealed).</li>
-        <li>A spatial seal — it doesn’t change what the agent’s run can do; its tools &amp; permissions come from its BAY.</li>
+        <li>A spatial seal — it doesn’t change what the agent’s run can do; its tools &amp; permissions still apply.</li>
         ${isTrunk ? '<li><b>This is the trunk room</b> — it never seals (the integration hub).</li>' : ''}</ul>
         <div class="refit-agents">${rows}</div>
         <div class="refit-actions">
@@ -5260,7 +5260,7 @@ const Build = (() => {
           if (pid === connectTo) { connectTo = null; hideTip(); return; }
           const res = station.connectBelt(pid, connectTo);
           if (res && res.ok) {
-            connectTo = null; sfx('chime'); flashTip(ev, 'CONNECTED — ' + res.count + ' belts laid themselves · the BAY is on that line now', true);
+            connectTo = null; sfx('chime'); flashTip(ev, 'CONNECTED — ' + res.count + ' belts laid · workstation connected', true);
             if (typeof Tutorial !== 'undefined' && Tutorial.onBeltPlaced) Tutorial.onBeltPlaced();
           } else { sfx('bad'); flashTip(ev, (res && res.msg) || 'no clear route between those machines', false); }
           return;
@@ -5667,12 +5667,17 @@ const Build = (() => {
      build-15 — "repeat DELETE / REMOVE" told a Ctrl+X or right-click user to repeat a key they never pressed, in mixed case) */
   function warnSendCuts(ids, ev, roomId, again) {
     const gone = new Set(ids), cuts = station.props().filter(p => p.t==='outbox' && p.sendTo && gone.has(p.sendTo) && !gone.has(p.id));
-    if (!cuts.length) { sendCutArm=null; return false; }
+    const jobs = typeof Workstation !== 'undefined' && Workstation.schedules ? Workstation.schedules(ids) : [];
+    if (!cuts.length && !jobs.length) { sendCutArm=null; return false; }
     const verb = String(again || 'DELETE').toUpperCase();
-    const key = verb+'|'+ids.slice().sort().join(',')+'|'+cuts.map(p=>p.id+':'+p.sendTo).sort().join(',');
+    const key = verb+'|'+ids.slice().sort().join(',')+'|'+cuts.map(p=>p.id+':'+p.sendTo).sort().join(',')+'|'+jobs.map(j=>j.id+':'+j.dockId).sort().join(',');
     if (sendCutArm && sendCutArm.key===key && performance.now()-sendCutArm.t<6000) { sendCutArm=null; return false; }
     sendCutArm={key,t:performance.now(),room:roomId==null?null:roomId};
     const names=cuts.map(p=>(station.lineNameAt&&station.lineNameAt(p.id))||'A LINE');   // (the one line name: worldmodel.lineName)
+    if (jobs.length) {
+      const risk = jobs.length === 1 ? 'A schedule may start elsewhere' : jobs.length+' schedules may start elsewhere';
+      sfx('tick'); flashTip(ev,risk+(cuts.length?' and Send To links will break':'')+'. '+verb+' again to confirm. Undo restores the floor.',false); return true;
+    }
     sfx('tick'); flashTip(ev,('THIS CUTS '+cuts.length+' SEND TO'+(cuts.length===1?'':'S')+' FROM '+Array.from(new Set(names)).join(', ')+' — '+verb+' AGAIN TO CONTINUE · UNDO RESTORES THEM').toUpperCase(),false); return true;
   }
   function deleteSelected(ev) {
@@ -6446,7 +6451,7 @@ const Build = (() => {
     if (!tiles.size) return null;
     const hits = linksMemoed().filter(l => (l.path||[]).some(q => tiles.has(q.x+','+q.y)));
     const link = hits.length === 1 && hits[0].from.prop && hits[0].to.prop ? hits[0] : null;
-    const v = t === 'bay' && link && station.canInsertBayBetween ? station.canInsertBayBetween(link.from.prop,link.to.prop,{w:size.w,h:size.h,block:true}) : {ok:false,short:'A BELT RUNS HERE',msg:'Drop it beside the belt; a BAY can insert into one clear connection.'};
+    const v = t === 'bay' && link && station.canInsertBayBetween ? station.canInsertBayBetween(link.from.prop,link.to.prop,{w:size.w,h:size.h,block:true}) : {ok:false,short:'A BELT RUNS HERE',msg:'Drop beside the belt or add a workstation on one clear connection.'};
     return {link,v};
   }
   // a BAY dropped on a belt lands where insertBayBetween puts it (the model's own dry run — canInsertBayBetween's x, y), never at
@@ -6491,7 +6496,7 @@ const Build = (() => {
       const r = station.insertBayBetween(foot.link.from.prop,foot.link.to.prop,{w:s.w,h:s.h,block:true,role:held&&held.role});
       if (r && r.ok && held) { if(agentHere(held.agentId)) station.assignPropAgent(r.id,held.agentId); if(held.brief) station.setPropBrief(r.id,held.brief); if(held.hands) station.setPropHands(r.id,held.hands); }
       return r;
-    },'BAY') : foot.v) : owner
+    },'WORKSTATION') : foot.v) : owner
       ? addOwnedDesk(placement, owner)
       : onBelt ? station.junctionOnBelt(px, py, propType, { cfg: held && held.cfg })
       : bayExtras ? station.transact(() => {
@@ -6535,7 +6540,7 @@ const Build = (() => {
       selectedPropId = res.id; renderSelection();   // the tool stays armed; the new desk's card asks who sits there
       return feedback(res, ev, owner ? (agentLabel(owner) + '’s desk · they sit here now') : 'desk placed · pick who sits here');
     }
-    if (onBelt) return feedback(res, ev, propLabel(propType) + ' PUT ON THE LINE' + (propType === 'filter' ? ' · EVERYTHING ELSE KEEPS THIS LANE' : propType === 'loop' ? ' · DONE KEEPS THIS LANE — BELT ITS BACK LANE TO AN EARLIER BAY' : ''));
+    if (onBelt) return feedback(res, ev, propLabel(propType) + ' PUT ON THE LINE' + (propType === 'filter' ? ' · EVERYTHING ELSE KEEPS THIS LANE' : propType === 'loop' ? ' · DONE KEEPS THIS LANE — LINK BACK TO AN EARLIER STEP' : ''));
     feedback(res, ev, grant ? ('PLACED · ' + grant + ' equipment') : ('placed ' + ((typeof PropSprites !== 'undefined' && PropSprites.isUserProp && PropSprites.isUserProp(propType)) ? String((PropSprites.spec(propType) || {}).label || 'made prop').toLowerCase() : propType)));   // a made prop's id is internal; say its name
   }
   /* DRAG TO LAY A ROW (2026-10-01 build-mode upgrade). With a piece of furniture armed, a drag lays copies from where you pressed
@@ -6962,10 +6967,10 @@ const Build = (() => {
     const grid = host.querySelector('.refit-droppick');
     if (grid) for (const q of fits) {
       const c = catalog().find(x => x && x.id === q.t) || { label: q.t };
-      const b = document.createElement('button'); b.type = 'button'; b.className = 'refit-hotslot refit-dropslot'; b.dataset.drop = q.t;
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'refit-hotslot refit-dropslot'; b.dataset.drop = q.t; b.setAttribute('aria-label', c.label);
       b.dataset.tip = c.label + (PALETTE_PURPOSE[q.t] ? '\n' + PALETTE_PURPOSE[q.t] : '');
       const img = document.createElement('img'); img.alt = ''; img.className = 'refit-hotart'; const url = machineStill(q.t); if (url) img.src = url;
-      const nm = document.createElement('span'); nm.className = 'refit-hotname'; nm.textContent = c.label;
+      const nm = document.createElement('span'); nm.className = 'refit-hotname'; nm.textContent = c.id === 'bay' ? 'STEP' : c.label;
       b.append(img, nm); b.onclick = () => commitDropPick(q.t);
       // pointing at a piece shows ITS belt and footprint on the floor (a 2x2 stands where a 1x1's route ended — its belt is a tile shorter)
       const hot = on => { if (dropPick !== dp) return; dp.hot = on ? q.t : (dp.hot === q.t ? null : dp.hot); };
@@ -7459,7 +7464,7 @@ const Build = (() => {
   function linkNames(links) {
     const names = [];
     for (const l of links || []) {
-      const n = l.t === 'bay' ? (l.label ? String(l.label).toUpperCase() : l.agentId ? String(agentLabelFor(l.agentId)).toUpperCase() : 'AN EMPTY BAY')
+      const n = l.t === 'bay' ? (l.label ? String(l.label).toUpperCase() : l.agentId ? String(agentLabelFor(l.agentId)).toUpperCase() : 'AN EMPTY STEP')
         : l.t === 'intake' ? lineWordOf(l)
         : l.t === 'outbox' ? 'AN OUTBOX' : 'A ' + propLabel(l.t);
       if (names.indexOf(n) < 0) names.push(n);
@@ -8167,14 +8172,19 @@ const Build = (() => {
           rig.mount(dp);
           continue;
         }
-        frameBayLabels.push(dp);
+        frameBayLabels.push(rig ? WorkstationArt.label(dp, tp) : dp);
       }
       const land = landings.size ? landState(p.id, now) : null;
       const lift = !land && tool === 'select' && !drag && hoverPropId === p.id ? -1.5 : 0;   // a hovered prop rises a hair: it can be picked up
       if (land || lift) {
         ctx.save(); ctx.translate(0, land ? land.dy : lift); if (land) ctx.globalAlpha = land.a;
-        try { PropSprites.draw(dp, true); } finally { ctx.restore(); }
-      } else PropSprites.draw(dp, true);
+        // Paint the arm inside the translated canvas so it rises with the monitor.
+        try {
+          const moving = dp.t === 'bay' && rig && WorkstationArt.frame(ctx, tp, valPlan, cacheGeo?.origin);
+          PropSprites.draw(dp, true, moving ? {rig:moving} : undefined);
+          if (moving) moving.parked();
+        } finally { ctx.restore(); }
+      } else PropSprites.draw(dp, true, dp.t === 'bay' ? {rig} : undefined);
     }
     if (rig) rig.parked();
     drawVanishing(now);
@@ -8485,7 +8495,7 @@ const Build = (() => {
       // nothing but the INBOX feeds the splitter: a PLANNER step goes in on the belt that does
       let from = null;
       try { const g = station.lineGraph(splitId); const inl = g && g.ok ? g.graph.links.filter(l => l.to && l.to.node === splitId) : []; if (inl.length === 1) from = inl[0].from.node; } catch (e) { from = null; }
-      toDivide = from ? Object.assign({}, toDivide, { addLead: from }) : { ok: false, msg: 'put a step (a BAY) on the belt into the splitter first — it writes the parts each branch gets' };
+      toDivide = from ? Object.assign({}, toDivide, { addLead: from }) : { ok: false, msg: 'connect a workstation before the splitter to write the parts each branch gets' };
     }
     return { mode: divides ? 'divide' : copies ? 'copy' : 'turns', toCopy, toTurns, toDivide };
   }
@@ -8986,7 +8996,7 @@ const Build = (() => {
     // a role-carrying dock's glance names the role it wants while unbound ("BAY · needs a RESEARCHER")
     const ri = (!bound && p.role && typeof WorldModel !== 'undefined' && WorldModel.bayRoleInfo) ? WorldModel.bayRoleInfo(p.role) : null;
     const txt = isIntake ? lineWordOf(p)
-      : (isPc ? 'PC · ' : (p.label || 'BAY') + ' · ') + (bound ? String(p.agentId).replace(/^tg_/, '') : (ri ? 'needs a ' + p.role + ' — ' + ri.desc : 'unassigned'));
+      : (isPc ? 'PC · ' : (p.label || 'STEP') + ' · ') + (bound ? String(p.agentId).replace(/^tg_/, '') : (ri ? 'needs a ' + p.role + ' — ' + ri.desc : 'unassigned'));
     // dock→dock affordance: a BOUND bay's glance also says where its OUTPUT goes — read from the compiled
     // plan's chain record (valPlan.chains — the same fact the sidecar routes by), so the tag can never
     // claim a handoff dispatch wouldn't perform. Same tag chrome, stacked one line above; still a glance,

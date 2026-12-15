@@ -146,6 +146,8 @@ const FloorGear = (() => {
     if (row) {
       const aid = row.dataset.aid || '', kind = kindOf(st, p);
       if ((p.agentId || '') === aid) return;
+      const risk = p.t === 'bay' && typeof Workstation !== 'undefined' && Workstation.reassignment?.([{id:p.id,aid}], 'gear');
+      if (risk) { note = risk; paint(); return; }
       const res = kind === 'desk' ? st.assignDesk(p.id, aid) : st.assignPropAgent(p.id, aid);
       const who = aid ? ((crew().find(a => a.id === aid) || {}).name || aid) : '';
       if (!res || !res.ok) note = 'That could not be saved' + (res && res.msg ? ': ' + res.msg : '.');

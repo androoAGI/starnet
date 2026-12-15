@@ -48,13 +48,13 @@
     return { ok: true, ids };
   }
 
-  // A manually runnable workstation has a real inlet, a single seated
+  // A manually runnable workstation has a real inlet, a single assigned
   // operator and an exact exit. Never suppress advice on a broken line.
   function single(plan, geo, intakeId) {
     if (!plan || !geo || !intakeId || !Array.isArray(plan.lines)) return null;
     const l = plan.lines.find(x => x.intakeId === intakeId);
     if (!l || l.intakes?.length !== 1 || l.outboxes?.length !== 1 || l.propIds?.length !== 3) return null;
-    const port = geo.props.find(p => p.deskId && l.propIds.includes(p.id));
+    const port = geo.props.find(p => p.t === 'bay' && p.agentId && l.propIds.includes(p.id));
     const chain = port && plan.dockChains && plan.dockChains[port.id];
     return chain && chain.outbox && !chain.deadEnd && plan.reachDock?.[port.id] ? port : null;
   }
@@ -90,5 +90,59 @@
     return { text: 'TEXT DELIVERED', color: '#85dcd0' };
   }
 
-  return { available, stamp, single, delivered, portNote };
+  // Editing the floor does not delete an automation. Old schedules may
+  // fall back to the agent's first dock, so surface a real affected job
+  // before a destructive change and require the same gesture again.
+  function schedules(ids, cron) {
+    const jobs = cron?.jobs || (typeof World !== 'undefined' && World.startFacts?.()?.cron?.jobs);
+    if (!Array.isArray(jobs)) return [];
+    return jobs.filter(j => j.dockId && ids.includes(j.dockId) && j.state !== 'completed');
+  }
+  let pending;
+  function reassignment(changes, source, cron, now = Date.now()) {
+    const jobs = schedules(changes.map(c => c.id), cron);
+    if (!jobs.length) { pending = null; return ''; }
+    const key = JSON.stringify([source, changes, jobs.map(j => [j.id, j.agentId, j.dockId])]);
+    if (pending?.key === key && now >= pending.at && now - pending.at < 8000) { pending = null; return ''; }
+    pending = {key, at: now};
+    return (jobs.length === 1 ? 'One schedule may start elsewhere.' : jobs.length + ' schedules may start elsewhere.') +
+      ' ' + (source === 'strip' ? 'Save again' : 'Repeat the change') + ' to confirm.';
+  }
+
+  // A run owns its exact station from start to end. Multiple live runs can
+  // light separate screens. The single operator stays with the oldest one.
+  function operators() {
+    const live = new Map();
+    function begin(p) {
+      if (!p?.runId || !p.agentId || !p.dockId || p.internal || p.trigger === 'directive' ||
+          p.state === 'queued' || live.has(p.runId)) return;
+      live.set(p.runId, { agentId: p.agentId, dockId: p.dockId });
+    }
+    function end(aid, rid) {
+      if (rid) { if (live.get(rid)?.agentId === aid) live.delete(rid); }
+      else for (const [id, r] of live) if (r.agentId === aid) live.delete(id);
+    }
+    function prune(keep) {
+      for (const [id, r] of live) if (!keep(r.agentId, id)) live.delete(id);
+    }
+    function at(aid, dock) {
+      for (const r of live.values()) if (r.agentId === aid && (!dock || dock === r.dockId)) return r.dockId;
+      return null;
+    }
+    // Bodies are replaceable on focus switches and floor rebuilds. Never
+    // persist a second avatar or a seat assignment in the saved station.
+    function sync(b, aid) {
+      const dock = at(aid);
+      if ((b.conveyorDockId || null) === dock && !!b.taskViaConveyor === !!dock) return;
+      b.taskViaConveyor = !!dock;
+      b.conveyorDockId = dock;
+      b.target = b.pathPts = b.operatorPost = null;
+      b.workRetryAt = b.postRetryAt = 0;
+      b.sitting = false;
+      if (b.goal === 'operate' || b.goal === 'work') b.goal = null;
+    }
+    return {begin, end, prune, at, sync, busy: () => live.size > 0};
+  }
+
+  return { available, stamp, single, delivered, portNote, operators, schedules, reassignment };
 });

@@ -28,7 +28,7 @@ const ow = build.slice(build.indexOf('function openWorkflows()'), build.indexOf(
 A.ok(/pendingGroup = 'workflow'/.test(ow) && /rebake\(\)/.test(ow) && /openFlowCard\(first\.id\)/.test(ow), 'it opens on the Conveyors tab, compiles, and docks the line’s panel');
 A.ok(/id="bb-build"[^>]*title="Build mode [^"]*workflow lines"[^>]*><span[^>]*>[^<]*<\/span>BUILD<\/button>/.test(html)
   && build.includes("['workflow', 'Conveyors', ['line','belt']]"), 'BUILD describes workflow lines and opens a dedicated Conveyors tab');
-A.ok(/workflow:\s/.test(read('frontend/app/glossary.js')) && Glossary.has('workflow') && /INBOX[\s\S]*BAY[\s\S]*OUTBOX/.test(Glossary.lookup('workflow')), 'the glossary explains a workflow in the order work meets it');
+A.ok(/workflow:\s/.test(read('frontend/app/glossary.js')) && Glossary.has('workflow') && /INBOX[\s\S]*WORKSTATION[\s\S]*OUTBOX/.test(Glossary.lookup('workflow')), 'the glossary explains a workflow in the order work meets it');
 
 /* F2 — one account of belts */
 for (const [where, src] of [['tutorial', tutorial], ['catalog', props]]) {
@@ -36,8 +36,8 @@ for (const [where, src] of [['tutorial', tutorial], ['catalog', props]]) {
   A.ok(!/no belts required/.test(src) && !/the inbox is for watching/.test(src), where + ' never calls belts decoration');
 }
 const cat = id => PropSprites.CATALOG.find(c => c.id === id);
-A.ok(/Belts ARE the workflow/.test(cat('intake').desc), 'the INBOX card says belts are the workflow');
-A.ok(/one step of a workflow/.test(cat('bay').desc), 'the BAY card calls a bay one step of a workflow');
+A.ok(/Follow the belts from the INBOX through each WORKSTATION to the OUTBOX/.test(cat('intake').desc), 'the INBOX card explains the belt route');
+A.ok(cat('bay').label === 'WORKSTATION' && /one step of a workflow/.test(cat('bay').desc) && /several workstations without moving their home desk/.test(cat('bay').desc), 'bay saves still resolve to a workstation with one step and no desk move');
 
 /* P1 — the splitter says its mode */
 const plain = panel.slice(panel.indexOf('  function paintPlain(body, f, p) {'), panel.indexOf('  function paintFilter('));

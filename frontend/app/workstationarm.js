@@ -9,9 +9,12 @@
 
   const D = 6;   // same staging density as the projection props
   const rest = Object.freeze({ x: 37.2, y: -1.35, gap: 2.68 });
+  // Old machines can sit immediately beside each other. Fold the idle
+  // wrist against its own flange instead of reaching into the next desk.
+  const folded = Object.freeze({ x: 30.5, y: -1.35, gap: 2.68 });
   const graphite = '#282425', metal = '#676059', rim = '#beb19c', shadow = '#19191b';
   const ready = Object.freeze({ x: 33.1, y: -.45, gap: 5.8 });
-  let kit, idle, primed, moving, shell;
+  let kit, idle, tucked, primed, moving, shell;
   const trays = [];
 
   function surface(w, h) {
@@ -41,7 +44,7 @@
       if (robot && weld) {
         kit = { robot, weld };
         trays.length = 0;
-        idle = primed = shell = null;   // discard the untextured first paint
+        idle = tucked = primed = shell = null;   // discard the untextured first paint
       }
     }
     return kit;
@@ -241,22 +244,27 @@
     // As the tool comes in, the elbow folds back along the side of the
     // display. Leave a readable angle between the two links at full reach.
     const reach = Math.min(1, Math.max(0, (x - 27) / 10));
-    const ex = bx + 1.15 + 2.45 * reach;
+    // A near-side or lower roller needs the shoulder to turn outwards,
+    // folding beside the monitor instead of stretching down from above it.
+    const forward = Math.max(0, Math.min(1, (y - 6) / 12));
+    const ex = bx + 1.15 + 2.45 * reach + 7 * forward;
     const wy = y - 8.45;
     const clearance = Math.sqrt(Math.max(0, 6.7 ** 2 - (x - ex) ** 2));
-    const ey = Math.min(-13.8 + .34*(y-rest.y), wy - clearance);
+    const up = Math.min(-13.8 + .34*(y-rest.y), wy - clearance);
+    const ey = up + ((by + wy) / 2 - up) * forward;
     // The moving tool shades the receiving rail. The darkest area meets
     // the tread as the claw descends. Keep this below the package.
     const fall = Math.max(0,Math.min(1,(y+3)/9));
     const span = gap+1.9;
-    plate(g,x-span,2.1,span*2,6.8,1.6,'rgba(9,9,12,.15)');
+    const rail = Math.max(0, y - 6);
+    plate(g,x-span,rail+2.1,span*2,6.8,1.6,'rgba(9,9,12,.15)');
     for (const a of [x-gap, x+gap]) {
-      plate(g,a-1.6,4.3+fall,3.7,3.1,.8,'rgba(9,9,12,.24)');
+      plate(g,a-1.6,rail+4.3+fall,3.7,3.1,.8,'rgba(9,9,12,.24)');
     }
     // Let the casting cover the bottom of the rotating link. The bearing
     // turns inside its seat, clear of both the sign and the roller below.
     g.save();
-    contour(g,[22,-22, 44,-22, 44,by-.1, 22,by-.1]); g.clip();
+    if (!forward) { contour(g,[22,-22, 44,-22, 44,by-.1, 22,by-.1]); g.clip(); }
     cable(g,bx-1,by,bx-1.7,by-4,ex-4.3,ey-2.1,ex,ey-1.18);
     g.beginPath(); g.moveTo(bx+2.48,by+1); g.lineTo(ex+2.61,ey+.1);
     g.lineWidth=1.12; g.strokeStyle=shadow; g.stroke();
@@ -276,13 +284,20 @@
     // the small, transparent moving layer while a real package is leaving.
     if (typeof document === 'undefined' || !ctx.drawImage) return;
     materials();
-    let layer = pose === rest ? idle : pose === ready ? primed : null;
+    // The cached side mount is tightly cropped to its parked sweep.
+    // A vertical or compact exit can extend far outside that rectangle.
+    if (pose.x - pose.gap < 18 || pose.x + pose.gap > 48 || pose.y > 6 || pose.y < -4) {
+      linkage(ctx, pose);
+      return;
+    }
+    let layer = pose === rest ? idle : pose === folded ? tucked : pose === ready ? primed : null;
     if (!layer) {
-      layer = (pose === rest || pose === ready) ? surface(34,34) : (moving || (moving = surface(34,34)));
+      layer = (pose === rest || pose === folded || pose === ready) ? surface(34,34) : (moving || (moving = surface(34,34)));
       layer.save(); layer.clearRect(0,0,34,34); layer.translate(-16,24);
       linkage(layer, pose);
       layer.restore();
       if (pose === rest) idle = layer;
+      if (pose === folded) tucked = layer;
       if (pose === ready) primed = layer;
     }
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
@@ -371,5 +386,5 @@
     }
     ctx.stroke();
   }
-  return { draw, surround, tray, trayLamp, rest, ready };
+  return { draw, surround, tray, trayLamp, rest, folded, ready };
 });

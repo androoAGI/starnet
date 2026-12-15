@@ -76,9 +76,9 @@ const WorkflowPanel = (() => {
   const thumb = (aid, w, h, cls) => (typeof AgentPortraits !== 'undefined' && AgentPortraits.thumbHTML) ? AgentPortraits.thumbHTML(agentOf(aid), w, h, cls) : '';
   const lineName = () => { const c = comp(); return c ? H.lineNameOf(c) : null; };
   function dockLabel(f, pid) {
-    const d = f && f.docks[pid]; if (!d) { const p = prop(pid); return p ? (p.label || p.role || 'BAY') : 'BAY'; }
+    const d = f && f.docks[pid]; if (!d) { const p = prop(pid); return p ? (p.label || p.role || 'STEP') : 'STEP'; }
     const i = f.order.indexOf(pid);
-    return ((prop(pid) || {}).label || d.role || 'BAY ' + (i + 1)) + (d.agentId ? ' · ' + nameOf(d.agentId) : '');
+    return ((prop(pid) || {}).label || d.role || 'STEP ' + (i + 1)) + (d.agentId ? ' · ' + nameOf(d.agentId) : '');
   }
   // (multi-bay) the ENTRY DOCKS themselves — a routine that fires at one bay of a multi-dock agent is judged by its bay
   const entryDocks = f => { const W = WL(); return W ? W.entryDocksOf(f) : []; };
@@ -467,7 +467,7 @@ const WorkflowPanel = (() => {
     const head = $('#wf-head'); if (!head) return;
     const W = WL(), c = comp(), intake = f && f.trigger.propId ? prop(f.trigger.propId) : null;
     const tr = triggers(f);
-    const r = f && c ? W.readiness(f, c, { hasCompute: H.hasCompute, errors: (H.plan() || {}).errors || [], labelOf: H.valLabel, isCrew,
+    const r = f && c ? W.readiness(f, c, { stepWord: 'STEP ', hasCompute: H.hasCompute, errors: (H.plan() || {}).errors || [], labelOf: H.valLabel, isCrew,
       briefOf: pid => { const p = prop(pid); return p && (p.brief || p.hands); }, stepName: pid => { const p = prop(pid); return p && p.label; }, triggers: tr }) : null;
     const est = f ? W.costEstimate(f, testsMap()) : null;
     const loneStep = prop(S.lone)?.t === 'bay';
@@ -664,14 +664,14 @@ const WorkflowPanel = (() => {
       + editBtn('addBranch', from, { from, to, mode: 'turns' }, '⑂ BRANCH · TAKE TURNS', 'two new steps take turns and a MERGER passes each job on')
       + (B && !JN[B.t] ? editBtn('addSorter', from, { from, to }, '⧩ SORT BY TASK TYPE', 'a FILTER: CODE work to an ENGINEER, RESEARCH to a RESEARCHER, everything else straight on') : '')
       + '</div>' : '';
-    return '<div class="wf-inserter" role="group" aria-label="Add to the line"><div class="h">' + (lined ? 'ADD BETWEEN ' : 'ADD A BAY BETWEEN ') + esc(nm(from)) + ' AND ' + esc(nm(to)) + '<button type="button" class="bb sm" data-ins-close aria-label="Cancel">✕</button></div>'
+    return '<div class="wf-inserter" role="group" aria-label="Add to the line"><div class="h">' + (lined ? 'ADD BETWEEN ' : 'ADD A STEP BETWEEN ') + esc(nm(from)) + ' AND ' + esc(nm(to)) + '<button type="button" class="bb sm" data-ins-close aria-label="Cancel">✕</button></div>'
       + '<div class="wf-chips" aria-label="A step">' + roles.concat(['']).map(r => {
         // a chip whose step found no room where the line stands is ARMED: its second click lays the line out afresh round it
         const armed = lined && S.armTidy && S.armTidy.key === armKey('insertStep', from, { from, to, role: r || null }) && Date.now() - S.armTidy.t < ARM_MS;
         return '<button type="button" class="wf-chip' + (armed ? ' armed' : '') + '" data-ins-role="' + r + '"' + (armed ? ' data-tidy-armed="1" data-rest="' + esc(r || 'NO ROLE') + '" data-tip="the line where it stands has no room for this: a second click lays the whole line out afresh with it (its INBOX stays put) — one UNDO"' : '') + '>' + esc(armed ? '⌗ TIDY LINE TO FIT IT?' : (r || 'NO ROLE')) + '</button>';
       }).join('') + '</div>' + shapes
       + '<span class="n">' + (lined ? 'A step, or a branch or sorter with its steps: real machines are placed on the floor with their belts, and every other belt stays where it is — one UNDO takes it all back. If there is no room, nothing changes.'
-        : 'A real BAY is placed on the floor near this belt and the belts re-route through it — one UNDO takes it all back. If there is no room, nothing changes.') + '</span></div>';
+        : 'A workstation goes beside this belt and the belts connect through it. UNDO reverses the change. If there is no room, nothing changes.') + '</span></div>';
   }
   function nodeHTML(n, f) {
     const isSel = id => !!id && id === S.sel;
@@ -682,7 +682,7 @@ const WorkflowPanel = (() => {
     }
     if (n.kind === 'gate') {
       const g = n.gate, back = g.backTo && f.docks[g.backTo], loop = g.kind === 'loop';
-      const who = back ? (back.agentId ? nameOf(back.agentId) : back.role || 'BAY') : '?';
+      const who = back ? (back.agentId ? nameOf(back.agentId) : back.role || 'STEP') : '?';
       const txt = loop ? '⟲ back to ' + who + ' · up to ' + (g.max || 5) + '×' : 'waits for every part';
       return tileHTML({ cls: 'gate ' + g.kind, sel: isSel(g.propId), attrs: ' data-node="' + esc(g.propId || '') + '" data-gate="' + esc(g.key) + '"',
         mach: loop ? 'loop' : 'joiner', lamp: null, name: loop ? 'LOOP' : 'JOINER', meta: loop ? 'back to ' + who : 'waits for all',   // (how many times: the way back's label and the tip)
@@ -696,7 +696,7 @@ const WorkflowPanel = (() => {
       const brief = p.brief ? String(p.brief) : '';
       const unit = desk ? 'WORKSTATION ' : 'STEP ';
       const tip = unit + i + ' · ' + role + '\n' + (who ? who + ' works this step' : 'no agent yet')
-        + (who && !ok ? '\nneeds a workstation' : '') + (d.agentId && !d.routed ? '\nnot routed yet' : '')
+        + (who && !ok ? '\nneeds a desk' : '') + (d.agentId && !d.routed ? '\nnot routed yet' : '')
         + '\n' + (brief ? '“' + brief.slice(0, 140) + (brief.length > 140 ? '…' : '') + '”' : 'no instructions yet') + (t ? '\n✓ tested' : '');
       return tileHTML({ cls: 'dock', sel: isSel(d.propId), attrs: ' data-node="' + esc(d.propId) + '"', badge: String(i) + (t ? ' ✓' : ''), badgeOk: !!t,
         mach: desk ? desk.t : 'bay', agent: d.agentId ? thumb(d.agentId, 26, 32, 'wf-nthumb') : '', lamp: ok, name: desk ? 'WORKSTATION' : role, meta: who || 'needs an agent', warn: !who,
@@ -734,7 +734,7 @@ const WorkflowPanel = (() => {
     strip.appendChild(svg);
   }
   // why a + is off, in words (never the bare "not possible" its old label said)
-  const plusWhy = chk => (chk && chk.msg) || 'a step cannot be added on this belt automatically — add a BAY by hand (Conveyors › MACHINES › BAY) and connect it with BELT';
+  const plusWhy = chk => (chk && chk.msg) || 'a step cannot be added on this belt automatically — add a WORKSTATION by hand (Conveyors › MACHINES › WORKSTATION) and connect it with BELT';
   // a refusal: the bad sound and the panel's own answer line under the control that was clicked (note) — never an off-panel toast
   function refuse(msg, anchor) { H.sfx('bad'); note(msg, true, anchor); }
   /* a NAME's answer (line or step), said under its own field like every other panel answer (conveyor-ui-12: a refused name
@@ -749,7 +749,7 @@ const WorkflowPanel = (() => {
     // insert that lays its belts by the ring rule
     if (H.lineEdit && canEdit('insertStep', fromId, { from: fromId, to: toId }).ok) return lineEdit('insertStep', fromId, { from: fromId, to: toId, role: role || null }, 'step added', tidy ? { tidy: true } : null, anchor);
     const res = H.insertBay(fromId, toId, role || null);
-    if (res && res.ok) { S.insertAt = null; H.sfx('chime'); note('BAY placed on the floor · belts re-routed · UNDO removes it', false, anchor); S.sel = res.id; paint(true); H.highlight(res.id); H.focusProp(res.id); }
+    if (res && res.ok) { S.insertAt = null; H.sfx('chime'); note('WORKSTATION added · belts reconnected · UNDO removes it', false, anchor); S.sel = res.id; paint(true); H.highlight(res.id); H.focusProp(res.id); }
     else { paintStrip(flow()); refuse((res && res.msg) || 'could not add a step here', anchor); }   // (the inserter stays open: try another step, or close it)
     return res;
   }
@@ -817,7 +817,7 @@ const WorkflowPanel = (() => {
        the BELT tool with this BAY as the destination, so the next machine clicked on the floor is the one that hands it work */
     if (S.lone === p.id) return '<section class="wf-sec wf-shape"><h3>Put it on a line</h3><div class="wf-chips">'
       + editBtn('wrapLine', p.id, { id: p.id }, '▸ MAKE IT A LINE', 'an INBOX feeds this step and an OUTBOX takes its work')
-      + (H.joinLine ? '<button type="button" class="wf-chip" id="wf-join" data-tip="arms BELT with this BAY as the destination — then click the machine on the floor that should hand it work">⊕ JOIN A LINE</button>' : '')
+      + (H.joinLine ? '<button type="button" class="wf-chip" id="wf-join" data-tip="arms BELT with this workstation as the destination — then click the machine on the floor that should hand it work">⊕ JOIN A LINE</button>' : '')
       + '</div><p class="wf-help dim">MAKE IT A LINE places an INBOX before it and an OUTBOX after it, belts laid — one UNDO takes it back.'
       + (H.joinLine ? ' JOIN A LINE belts it onto a line that is already on the floor: click the machine that should hand it work.' : '') + '</p></section>';
     return '<section class="wf-sec wf-shape"><h3>Shape the line</h3><div class="wf-chips">'
@@ -919,7 +919,7 @@ const WorkflowPanel = (() => {
       else if (f.outbox.reached && !d.deadEnd) to = 'the OUTBOX';
       // the belt IS there — the bay it leads to just has no agent yet (never "connect a belt" for a belt that exists)
       else if (f.probeNext && f.probeNext[p.id]) to = 'nowhere yet — ' + f.probeNext[p.id].map(pid => dockLabel(f, pid)).join(' or ') + ' needs an agent';
-      else to = d.deadEnd ? 'nowhere — connect a belt to the next BAY or the OUTBOX' : 'no onward connection confirmed yet';
+      else to = d.deadEnd ? 'nowhere — connect a belt to the next workstation or the OUTBOX' : 'no onward connection confirmed yet';
     }
     return { gets, to };
   }
@@ -948,7 +948,7 @@ const WorkflowPanel = (() => {
     const other = others[0];
     const c = H.lineOfProp(other.id), ln = c ? H.lineNameOf(c) : null;
     // a named BAY is said by its NAME (conveyor-ui-15): "also on LINE A · Fact checker"; an unnamed one by its role, as before
-    return { busy: false, also: true, txt: 'also on ' + (other.label ? (ln ? ln + ' · ' : '') + other.label : (ln ? ln + ' ' : '') + (other.role || 'another') + ' bay') + (others.length > 1 ? ' +' + (others.length - 1) : '') };
+    return { busy: false, also: true, txt: 'also on ' + (other.label ? (ln ? ln + ' · ' : '') + other.label : (ln ? ln + ' ' : '') + (other.role || 'another') + ' step') + (others.length > 1 ? ' +' + (others.length - 1) : '') };
   }
   /* WHAT A STEP'S INSTRUCTIONS ARE (2026-09-30, issue #28: "Are these BAY instructions being used instead of the Agent's Purpose
      or in addition to it?" · "It's not obvious when I'm supposed to include instructions in a BAY versus in the Dossier"): the
@@ -977,7 +977,7 @@ const WorkflowPanel = (() => {
     const tr = tryInfo(f, p);
     const paired = p.deskId && H.station().deskMate?.(p);
     body.innerHTML = '<section class="wf-sec"><h3><span class="n">STEP ' + (f ? f.order.indexOf(p.id) + 1 : 1) + '</span>' + (paired ? 'Linked workstation' : 'Choose an agent') + '</h3>'
-      + (paired ? '<p class="wf-help">This step uses ' + esc(nameOf(p.agentId)) + '’s desk. Changing the agent unlinks the desk.</p>' : '')
+      + (paired ? '<p class="wf-help">This step uses ' + esc(nameOf(p.agentId)) + '’s desk. Changing the agent unlinks the desk.</p>' : '<p class="wf-help">An agent can use several workstations without moving their home desk.</p>')
       + (ri ? '<p class="wf-help">Suggested role: <b>' + esc(p.role) + '</b> — ' + esc(ri.desc) + '.</p>' : '')
       + (agents.length > 8 ? '<input id="wf-agent-find" class="refit-input wf-find" type="search" placeholder="Find an agent" aria-label="Find an agent" />' : '')
       + '<div class="wf-agents" id="wf-agents">' + (agents.length || canSummon ? rows : '<p class="wf-help">No agents yet — recruit one from CREW.</p>') + '</div>'
@@ -1009,15 +1009,21 @@ const WorkflowPanel = (() => {
     const join = $('#wf-join');
     if (join) join.onclick = () => {
       const ok = H.joinLine(p.id);
-      if (!ok) { H.sfx('bad'); note('BELT could not be armed for this BAY', true, join); return; }
-      note('BELT is armed with this BAY as the destination: click the machine on the floor that should hand it work (a BAY or an INBOX of that line) — ESC cancels.', false, join);
+      if (!ok) { H.sfx('bad'); note('BELT could not be armed for this workstation', true, join); return; }
+      note('BELT is ready. Click the workstation or INBOX that should send work here. ESC cancels.', false, join);
     };
     $$('[data-role]').forEach(b => b.onclick = () => {
       const res = H.station().setPropRole(p.id, b.getAttribute('aria-pressed') === 'true' ? '' : b.dataset.role);
       if (res && res.ok) { H.sfx('click'); H.flashTip(res.role ? 'this step is the ' + res.role : 'role cleared', true); paint(true); } else H.sfx('bad');
     });
-    // agent picks — ONE CLICK is the assignment
+    function confirmAgent(aid) {
+      if (!p.agentId || p.agentId === aid || typeof Workstation === 'undefined') return true;
+      const warning = Workstation.reassignment?.([{id:p.id,aid}], 'editor', S.cron);
+      if (warning) H.flashTip(warning, false);
+      return !warning;
+    }
     $$('.wf-agent[data-aid]').forEach(b => b.onclick = () => {
+      if (!confirmAgent(b.dataset.aid)) return;
       const res = H.station().assignPropAgent(p.id, b.dataset.aid);
       if (res && res.ok) { H.sfx('click'); H.flashTip('step → ' + nameOf(b.dataset.aid), true); paint(true); } else H.sfx('bad');
     });
@@ -1026,14 +1032,15 @@ const WorkflowPanel = (() => {
     const rec = $('#wf-recruit');
     if (rec) rec.onclick = () => {
       rec.disabled = true;
+      if (!confirmAgent('recruit')) { rec.disabled=false; return; }
       const a = H.summonForRole(p.role, ri), res = a && H.station().assignPropAgent(p.id, a.id);
       if (res && res.ok) { H.sfx('chime'); H.flashTip(a.name + ' recruited and assigned to this step', true); paint(true); }
-      else { rec.disabled = false; refuse(a ? 'recruited, but the bay refused the assignment' : 'recruit failed — pick an agent above', rec); }
+      else { rec.disabled = false; refuse(a ? 'recruited, but the workstation refused the assignment' : 'recruit failed — pick an agent above', rec); }
     };
     const aid = $('#wf-aid'), aerr = $('#wf-aid-err');
     aid.oninput = () => aerr.classList.remove('show');
-    $('#wf-aid-ok').onclick = () => { const res = H.station().assignPropAgent(p.id, aid.value.trim()); if (res && res.ok) { H.sfx('click'); paint(true); } else { aerr.classList.add('show'); H.sfx('bad'); } };
-    $('#wf-aid-clear').onclick = () => { H.station().assignPropAgent(p.id, ''); H.sfx('click'); paint(true); };
+    $('#wf-aid-ok').onclick = () => { if (!confirmAgent(aid.value.trim())) return; const res = H.station().assignPropAgent(p.id, aid.value.trim()); if (res && res.ok) { H.sfx('click'); paint(true); } else { aerr.classList.add('show'); H.sfx('bad'); } };
+    $('#wf-aid-clear').onclick = () => { if (!confirmAgent('')) return; H.station().assignPropAgent(p.id, ''); H.sfx('click'); paint(true); };
     wireLive();
     // the contract: DOES (the standing brief) + HANDS OFF save on blur / Ctrl-Enter / close
     const does = $('#wf-does'), hands = $('#wf-hands');
@@ -1217,7 +1224,7 @@ const WorkflowPanel = (() => {
         + '</div><div class="trg-preview" id="trg-preview"></div>'
         + (docks.length > 1 ? '<details class="wf-more"><summary>Run by · ' + esc(nameOf(trgAgent())) + '</summary><p class="wf-help">Usually, start with the first step. Choosing a later step skips the steps before it.</p><div class="wf-chips" id="trg-docks">' + docks.map(dockChip).join('') + '</div><div class="wf-help trg-dock-hint" id="trg-dock-hint">' + esc(dockHint(S.trgDock)) + '</div></details>'
           : docks.length === 1 ? '<div class="wf-help">fires at ' + thumb(docks[0].agentId, 16, 20, 'wf-ithumb') + '<b>' + esc((firstName ? firstName + ' · ' : '') + nameOf(docks[0].agentId)) + '</b> — this line’s first step</div>'
-          : '<div class="wf-warnline">Assign an agent to a connected BAY first. A schedule needs an agent to start the work.</div>')
+          : '<div class="wf-warnline">Assign an agent to a connected workstation first. A schedule needs an agent to start the work.</div>')
         /* ONE ARM RULE (org P16, 2026-10-14 — the SCHEDULES form's rule, one server seam): the first save on a scheduling switch nobody
            ever set turns it ON; after the Commander turned it OFF a save keeps it off and offers ▶ TURN SCHEDULING ON; an E-STOP is
            never lifted from here. One SAVE SCHEDULE key — the help line says which of the three this save will do (GET /api/cron armSet). */
@@ -1609,7 +1616,7 @@ const WorkflowPanel = (() => {
         + (loopExits.length
             ? '<div class="wf-chips loop-exits" id="loop-exits">' + loopExits.map(x => '<button type="button" class="bb sm loop-exit' + (x.dir === loopDoneCur ? ' active' : '') + '" data-dir="' + x.dir + '">' + esc(x.label) + '</button>').join('') + '</div>'
               + '<div class="wf-help" id="loop-back">' + esc(H.loopBackTxt(loopExits, loopDoneCur)) + '</div>'
-            : '<div class="wf-warnline">Add two outgoing belts first: one to the next step and one back to an earlier BAY.</div>')
+            : '<div class="wf-warnline">Add two outgoing belts first: one to the next step and one back to an earlier step.</div>')
         + '</section><section class="wf-sec"><h3>Limit the number of attempts</h3>'
         + jnField('loop-max', 'MAX PASSES', 1, loopMaxCeil, 1, p.maxIter ? String(p.maxIter) : '', String(loopMaxDef))
         + '<p class="wf-help">A pass is one attempt. The line stops repeating when it reaches this limit.</p></section>'
@@ -1687,7 +1694,7 @@ const WorkflowPanel = (() => {
   // a branch on its ✕ chip, named the way the strip names it — BAY n · ROLE (two WRITER branches must never read alike)
   function branchLabel(f, pid) {
     const i = f && f.order ? f.order.indexOf(pid) : -1, d = f && f.docks ? f.docks[pid] : null;
-    return i < 0 || (prop(pid) || {}).label ? dockLabel(f, pid) : 'BAY ' + (i + 1) + (d && d.role ? ' · ' + d.role : '');
+    return i < 0 || (prop(pid) || {}).label ? dockLabel(f, pid) : 'STEP ' + (i + 1) + (d && d.role ? ' · ' + d.role : '');
   }
   function laneName(f, l, arrow) {
     const d = l && l.dock && f && f.docks ? f.docks[l.dock] : null;
@@ -1754,7 +1761,7 @@ const WorkflowPanel = (() => {
     const why = [...whyBy].map(([m, names]) => '<p class="wf-help dim wf-sendwhy">' + esc(names.join(', ')) + ' — ' + esc(m) + '</p>').join('');
     const blocked = ss && !ss.off && on ? sendBlocked(p.id, onName) : '';
     body.innerHTML = '<section class="wf-sec"><h3><span class="n">OUTBOX</span>Collect the finished work</h3>'
-      + '<p class="wf-help">' + (f && f.outbox.reached ? 'This line’s finished work lands here — leave build mode and click it to read what came back.' : 'Drag the last BAY onto it to lay the belt (or BELT: click the BAY, then this OUTBOX).') + '</p>'
+      + '<p class="wf-help">' + (f && f.outbox.reached ? 'This line’s finished work lands here — leave build mode and click it to read what came back.' : 'Drag the last workstation onto this OUTBOX, or pick BELT and click them in that order.') + '</p>'
       + '<h4 class="wf-sub">SEND TO ›</h4>'
       + (oldBelts.length ? '<p class="wf-warnline">An old belt joins these lines into one.</p><button type="button" class="bb sm" id="wf-convert-sendto">MAKE IT A SEND TO</button>' : '')
       + (choices.length && endsNoLine
@@ -2174,7 +2181,7 @@ const WorkflowPanel = (() => {
   const fixInUse = x => { const p = prop(x.dockId) || {}; return (x.does == null || (p.brief || '') === x.does) && (x.hands == null || (p.hands || '') === x.hands); };
   function fixCardHTML(x, i, f) {
     const p = prop(x.dockId) || {}, n = f ? f.order.indexOf(x.dockId) + 1 : 0, inUse = fixInUse(x);
-    const label = (n > 0 ? 'BAY ' + n + ' · ' : '') + (p.label || p.role || 'STEP') + (p.agentId ? ' · ' + String(nameOf(p.agentId)).toUpperCase() : '');
+    const label = (n > 0 ? 'STEP ' + n + ' · ' : '') + (p.label || p.role || 'WORKSTATION') + (p.agentId ? ' · ' + String(nameOf(p.agentId)).toUpperCase() : '');
     return '<div class="wf-fix' + (inUse ? ' applied' : '') + '"><div class="wf-fix-h"><b>' + esc(label) + '</b>' + (inUse ? '<span class="wf-tag">IN USE</span>' : '') + '</div>'
       + (x.why ? '<p class="wf-help">' + esc(x.why) + '</p>' : '')
       + (x.does != null ? '<div class="wf-from"><span>DOES · NEW</span></div><div class="wf-io edited">' + esc(x.does) + '</div>'
@@ -2313,7 +2320,7 @@ const WorkflowPanel = (() => {
       body = '<p class="wf-help">A crate rides the belts and every machine says what it <b>would</b> do: who works it, where it splits, where it waits, where it ships. No agent runs and nothing is spent.</p>'
         + '<div class="wf-row"><button type="button" class="bb sm refit-primary" id="wf-watch">▶ WATCH IT</button></div>';
     } else if (mode === 'step') {
-      body = '<p class="wf-help">Your test job runs through the real line and <b>pauses after each step</b>, showing the exact text handed to the next one. Edit it, re-run a step with a better brief, or add a BAY right there. A paused test holds no model connection and spends nothing. Nothing is put in the OUTBOX.</p>'
+      body = '<p class="wf-help">Your test job runs through the real line and <b>pauses after each step</b>, showing the exact text handed to the next one. Edit it, re-run a step with a better brief, or add a step right there. A paused test holds no model connection and spends nothing. Nothing is put in the OUTBOX.</p>'
         + input
         + '<div class="wf-chips" role="group" aria-label="When to pause"><button type="button" class="wf-chip" data-pause="every" aria-pressed="' + (S.pauseMode !== 'none') + '">PAUSE AT EVERY HANDOFF</button><button type="button" class="wf-chip" data-pause="none" aria-pressed="' + (S.pauseMode === 'none') + '">RUN TO THE END</button></div>'
         + '<div class="wf-row"><button type="button" class="bb sm refit-primary" id="wf-st-go"' + (S.busy ? ' disabled' : '') + '>▶ START STEP-THROUGH</button></div>';
@@ -2438,7 +2445,7 @@ const WorkflowPanel = (() => {
       + (pid ? '<details class="wf-more" id="wf-rebrief"><summary>Rewrite ' + esc(p.label || p.role || nameOf(h.agentId)) + '’s brief &amp; re-run</summary>'
         + '<textarea id="wf-rebrief-in" data-keep="rebrief:' + esc(pid) + '" class="wf-io" rows="4">' + esc(p.brief || '') + '</textarea>'
         + '<div class="wf-row"><button type="button" class="bb sm refit-primary" id="wf-rebrief-go">↻ SAVE BRIEF &amp; RE-RUN ' + esc(nameOf(h.agentId)) + '</button></div></details>' : '')
-      + (pid && (nextPid || toOut) ? '<details class="wf-more" id="wf-addbay"><summary>Add a BAY before ' + esc(nextPid ? dockLabel(f, nextPid) : 'the OUTBOX') + '</summary>'
+      + (pid && (nextPid || toOut) ? '<details class="wf-more" id="wf-addbay"><summary>Add a step before ' + esc(nextPid ? dockLabel(f, nextPid) : 'the OUTBOX') + '</summary>'
         + '<p class="wf-help">It is placed on the floor between ' + esc(dockLabel(f, pid)) + ' and ' + esc(nextPid ? dockLabel(f, nextPid) : nx.label) + ', and the paused work rides into it when you continue.</p>'
         + '<div class="wf-chips">' + ['REVIEWER', 'RESEARCHER', 'WRITER', 'GENERALIST'].map(r => '<button type="button" class="wf-chip" data-addbay="' + r + '">' + r + '</button>').join('') + '</div></details>' : '')
       + '</section>';
@@ -2481,8 +2488,8 @@ const WorkflowPanel = (() => {
       const res = insertStep(from, to, b.dataset.addbay);
       if (res && res.ok) {
         S.view = 'edit';   // the new BAY needs its agent: set it up, then ▶ STEP TEST · PAUSED returns here
-        H.planGate(comp()).then(gate => { if (gate && gate.refuse) S.sessionErr = gate.refuse + ' — crew the new BAY, then continue'; paint(true); });
-        H.flashTip('BAY added — pick its agent, then back in the STEP TEST, CONTINUE rides the work into it', true);
+        H.planGate(comp()).then(gate => { if (gate && gate.refuse) S.sessionErr = gate.refuse + ' — crew the new step, then continue'; paint(true); });
+        H.flashTip('Step added — pick an agent, then choose CONTINUE in the STEP TEST.', true);
       }
     });
   }

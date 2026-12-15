@@ -83,7 +83,7 @@ const card = (fns, st, outboxId) => { const b = { innerHTML: '', querySelector: 
   fns = panelOn(st);
   html = card(fns, st, a.outbox);
   const warn = strip((/id="send-blocked">([\s\S]*?)<\/p>/.exec(html) || [])[1] || '');
-  A.ok(/^LINE B has no agent on its first BAY yet — nothing is sent on until it has one\.$/.test(warn), 'an uncrewed target line is said on the card — ' + warn + ' :: ' + strip(html).slice(0, 400));
+  A.ok(/^LINE B has no agent on its first step yet — nothing is sent on until it has one\.$/.test(warn), 'an uncrewed target line is said on the card — ' + warn + ' :: ' + strip(html).slice(0, 400));
   for (const id of b.bays) st.assignPropAgent(id, 'ag_' + id);
   // the target line's daily limit is spent (the LINE BUDGET ledger the floor reads)
   const planB = P.compileRoutingPlan(st.projectGeometry()), toLine = planB.sendTo[a.outbox].toLine;
@@ -183,10 +183,10 @@ const card = (fns, st, outboxId) => { const b = { innerHTML: '', querySelector: 
   for (const id of b.bays) st.assignPropAgent(id, '');
   let fns = panelOn(st, { comp: compA });
   let say = strip(fns.onwardNote());
-  A.ok(/^ Its SEND TO LINE B is set, but nothing will be sent on: LINE B has no agent on its first BAY yet\.$/.test(say), 'an uncrewed target: the send box says nothing will be sent on, and why — ' + say);
+  A.ok(/^ Its SEND TO LINE B is set, but nothing will be sent on: LINE B has no agent on its first step yet\.$/.test(say), 'an uncrewed target: the send box says nothing will be sent on, and why — ' + say);
   A.ok(!/starts a job of its own/.test(say), '…never the promise of a paid job the station would refuse');
-  A.ok(/lands in this line’s OUTBOX and is also filed in FILES &amp; REVIEWS\. Its SEND TO LINE B is set, but nothing will be sent on: LINE B has no agent on its first BAY yet\./.test(strip(fns.sendDynHTML(null))), 'SEND IT DOWN THE LINE says it too');
-  A.ok(/LINE B has no agent on its first BAY yet — nothing is sent on until it has one\./.test(strip(card(fns, st, a.outbox))), 'the OUTBOX card says the same refusal (one predicate)');
+  A.ok(/lands in this line’s OUTBOX and is also filed in FILES &amp; REVIEWS\. Its SEND TO LINE B is set, but nothing will be sent on: LINE B has no agent on its first step yet\./.test(strip(fns.sendDynHTML(null))), 'SEND IT DOWN THE LINE says it too');
+  A.ok(/LINE B has no agent on its first step yet — nothing is sent on until it has one\./.test(strip(card(fns, st, a.outbox))), 'the OUTBOX card says the same refusal (one predicate)');
   for (const id of b.bays) st.assignPropAgent(id, 'ag_' + id);
   // the target's daily limit is spent
   say = strip(panelOn(st, { comp: compA, world: { lineStatsFor: id => (id === toLine ? { usdToday: 2, capUsdPerDay: 1.5 } : null) } }).onwardNote());
@@ -240,7 +240,7 @@ const card = (fns, st, outboxId) => { const b = { innerHTML: '', querySelector: 
   let f = finOn(world);
   A.eq(f.finOnwardPromise(compA()), 'When it finishes cleanly it is sent on to LINE B: that line’s crew starts a job of its own on the result, at its own cost.', '③ RUN ONE REAL JOB says the job starts LINE B\'s own paid job, in the panel\'s words');
   for (const id of b.bays) st.assignPropAgent(id, '');
-  A.eq(finOn(world).finOnwardPromise(compA()), 'Its SEND TO LINE B is set, but nothing will be sent on: LINE B has no agent on its first BAY yet.', '…and a target that would refuse it says so instead');
+  A.eq(finOn(world).finOnwardPromise(compA()), 'Its SEND TO LINE B is set, but nothing will be sent on: LINE B has no agent on its first step yet.', '…and a target that would refuse it says so instead');
   for (const id of b.bays) st.assignPropAgent(id, 'ag_' + id);
   f = finOn(world);
   const key = compA().key, view = { ok: true, stages: ['AG'], usd: 0.01, reply: 'x' }, runs = [{ runId: 'r1', dockId: a.bays[1], agentId: 'ag', reason: 'done', usd: 0.01 }];

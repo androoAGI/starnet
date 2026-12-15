@@ -232,7 +232,7 @@ const body = () => ({ innerHTML: '', querySelector: () => null, querySelectorAll
       A.ok(nsCalls === 1 && /✓ DELIVERED[^]*wf-job-where[^]*not counted in SHIPPED/.test(okHtml), 'a DELIVERED job still says it was not counted in SHIPPED (' + nsCalls + ' call)');
       const live =A.fnBody(panel, 'function liveNow(f)');
       A.ok(/w\.p\.label \|\| w\.p\.role \|\| 'STEP'/.test(live) && /q\.p\.label \|\| q\.p\.role \|\| 'STEP'/.test(live), 'the riding job\'s "Now: step n" names it the same way');
-      A.ok(/p\.label \|\| p\.role \|\| 'STEP'/.test(A.fnBody(panel, 'function fixCardHTML(x, i, f)')), 'a suggested fix names its step the same way');
+      A.ok(/p\.label \|\| p\.role \|\| 'WORKSTATION'/.test(A.fnBody(panel, 'function fixCardHTML(x, i, f)')), 'a suggested fix names its step the same way');
     }
     {
       const st = { propById: id => ({ b1: { id: 'b1', t: 'bay', label: 'Fact checker', role: 'REVIEWER' } })[id] || null };
@@ -277,7 +277,7 @@ const body = () => ({ innerHTML: '', querySelector: () => null, querySelectorAll
       const ag = load(panel, ['function agentStatus(aid, bayId)'], { H: { station: () => ({ props: () => [{ id: 'b9', t: 'bay', agentId: 'nova', role: 'REVIEWER', label: 'Fact checker' }] }), lineOfProp: () => ({ key: 'L' }), lineNameOf: () => 'LINE A' } });
       A.eq(ag.agentStatus('nova', 'b1').txt, 'also on LINE A · Fact checker', 'the crew picker says where else the agent works by that step\'s NAME');
       const ag2 = load(panel, ['function agentStatus(aid, bayId)'], { H: { station: () => ({ props: () => [{ id: 'b9', t: 'bay', agentId: 'nova', role: 'REVIEWER', label: '' }] }), lineOfProp: () => ({ key: 'L' }), lineNameOf: () => 'LINE A' } });
-      A.eq(ag2.agentStatus('nova', 'b1').txt, 'also on LINE A REVIEWER bay', '…an unnamed one by its role, as before');
+      A.eq(ag2.agentStatus('nova', 'b1').txt, 'also on LINE A REVIEWER step', '…an unnamed one by its role, as before');
       // NOT RIGHT?: the fix model is given the step's NAME beside its role (both askFixes)
       A.ok(/role: p\.role \|\| '', name: p\.label \|\| ''/.test(A.fnBody(panel, 'function askFixes(mine, complaint)')) && /role: p\.role \|\| '', name: p\.label \|\| ''/.test(A.fnBody(windowSrc, 'function askFixes(job, line, complaint)')), 'NOT RIGHT? sends each step\'s NAME with its role, in the panel and in WORKFLOWS');
     }

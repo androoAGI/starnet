@@ -174,7 +174,7 @@ function drag(R, id, tiles, o) {
 {
   const R = rig(), { s, ctx } = R;
   A.ok(s.connectBelt(R.B3, R.B5).ok, 'rig: B3 → B5');
-  const words = 'A CIRCLE — THAT BAY ALREADY HANDS WORK BACK TO THIS BAY · USE A LOOP TO SEND WORK BACK';
+  const words = 'A CIRCLE — THAT STEP ALREADY HANDS WORK BACK TO THIS STEP · USE A LOOP TO SEND WORK BACK';
   for (const sel of [false, true]) {
     ctx.selectedPropId = sel ? R.B5 : null;
     const before = links(s), at = pos(s, R.B5), tag = sel ? ' (selected)' : ' (unselected)';

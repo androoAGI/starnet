@@ -6,7 +6,7 @@ global.U = { shade: c => c, hash: () => 1 };
 const Conveyor = require('../frontend/app/conveyor');
 
 const p = Object.freeze({ id: 'b', deskId: 'd', agentId: 'luna', x: 9, y: 4, w: 2, h: 1, t: 'bay' });
-const old = { ...p, id: 'normal', deskId: undefined };
+const old = Object.freeze({ ...p, id: 'normal', deskId: undefined, h: 2 });
 const geo = { props: [p, old] };
 const T = 12, row = p.y * T;
 const label = Art.label(p, T);
@@ -27,17 +27,17 @@ assert.deepEqual(Art.nameBox({ ...p, propId: 'b' }, T), badge, 'live lamp and bu
     boxes.push([m.a*x+m.e,m.d*y+m.f,w*m.a,h*m.d].map(v=>Math.round(v*100)/100));
   };
   sprites.setCtx(g);
-  Art.drawNames(g,sprites,[{...label,dockName:'LUNA'}, {...old,dockName:'NOVA'}],2,1);
+  Art.drawNames(g,sprites,[{...label,dockName:'LUNA'}, {...Art.label(old, T),dockName:'NOVA'}],2,1);
   assert.deepEqual(rows,['LUNA','NOVA']);
   assert.deepEqual(boxes[0],[badge.left,badge.top,badge.width,badge.h].map(n=>Math.round(n*200)/100));
-  assert.deepEqual(boxes[1],[217,87,46,22], 'ordinary bay geometry is unchanged');
+  assert.deepEqual(boxes[1],boxes[0], 'upgraded bays use the same inset name as paired stations');
   rows.length=0;
   Art.drawNames(g,sprites,[{...label,dockName:'Researcher Two'}],2,1);
   assert.equal(rows.length,2,'retains long-name wrapping');
   assert.equal(g.getTransform().a,2,'camera restored after the inset text');
 }
-assert.equal(Art.label(old, T), old);
-assert.equal(Art.rise(geo, { propId: old.id }), 0);
+assert.deepEqual(Art.label(old, T).namePlate, badge);
+assert.equal(Art.rise(geo, { propId: old.id }), Art.RISE);
 const chair = (p.x + 1) * T;
 assert.ok(Art.above(geo, 'luna', T, chair, row + 9) < label.y * T - 7);
 assert.equal(Art.above(geo, 'nova', T, chair, row + 9), row + 9);
@@ -53,10 +53,10 @@ function paint(sim, now, motion = true) {
     fillRect(x, y, w, h) { pixels.push([this.fillStyle, x, y, w, h]); }
   };
   const frame = Art.frame(ctx, T);
-  frame.mount(old); frame.mount(p, { state: 'idle' });
+  frame.mount({ ...old, x: 3 }); frame.mount(p, { state: 'idle' });
   const before = sim.peekBoxes();
   sim.drawBoxes(ctx, now, T, motion ? frame.lift : null, frame.parked);
-  assert.deepEqual(translations, [[108, 48], [108, 48]], 'one housing and one arm');
+  assert.deepEqual(translations.sort((a,b) => a[0]-b[0]), [[36, 48], [36, 48], [108, 48], [108, 48]], 'one housing and one arm per dock');
   assert.deepEqual(sim.peekBoxes(), before, 'paint cannot move, create or consume cargo');
   return pixels;
 }
@@ -116,6 +116,34 @@ for (const box of ['data', 'product']) {
   const editor = Art.frame(ctx, T, plan, { tx: -15, ty: 2 });
   editor.mount({ ...p, x: p.x - 15, y: p.y + 2 });
   editor.parked();
+}
+// 0.16.0 saved machines are complete workstations on their own. Only the
+// exact outgoing terminal can carry a result, even when two share an agent.
+for (const size of [1, 2]) {
+  for (const [dx, dy, dir] of [[-1,size-1,'W'], [size,0,'E'], [0,-1,'N'], [size-1,size,'S'], [size,0,'S']]) {
+    const ctx = { save() {}, restore() {}, translate() {}, scale() {} };
+    const bay = Object.freeze({ ...old, w: size, h: size, r: 1 });
+    const tile = { x: bay.x + dx, y: bay.y + dy };
+    const plan = { dockChains: { normal: { tile } } };
+    const rig = Art.frame(ctx, T, plan);
+    const desks = [];
+    const live = { rig, occupied: false, stationStatus: { state: 'idle' } };
+    Art.draw(ctx, { draw(f, work, opts) { desks.push(f); assert.equal(work, false); assert.equal(opts, live); } }, bay, false, live, T);
+    assert.equal(desks.length, 1);
+    assert.equal(desks[0].t, 'desk');
+    assert.equal(desks[0].id, bay.id);
+    assert.equal(desks[0].agentId, bay.agentId);
+    const payload = { kind: 'chain', fromAgentId: bay.agentId, fromDockId: bay.id, dockId: 'other', box: 'data' };
+    const bx = { payload, dir, ...tile, prog: .67 };
+    const x = (tile.x + .5 + (dir === 'E' ? .17 : dir === 'W' ? -.17 : 0)) * T;
+    const y = (tile.y + .5 + (dir === 'S' ? .17 : dir === 'N' ? -.17 : 0)) * T;
+    assert.equal(rig.lift({ ...bx, payload: { ...payload, fromDockId: 'other' } }, x, y), undefined);
+    assert.equal(rig.lift({ ...bx, x: bay.x, y: bay.y + size + 1 }, x, y), undefined);
+    const grip = rig.lift(bx, x, y);
+    assert.ok(grip && Math.abs(grip.x - x) < .001 && Math.abs(grip.y - y) < .001, 'releases at the actual belt coordinate ' + dir);
+    assert.equal(rig.lift(bx, x, y), undefined, 'one package at a time');
+    assert.equal(rig.parked(), false);
+  }
 }
 // Check every stage, including the in-between poses at high frame rates.
 // The feed slides out from behind the monitor before the jaw clamps.
@@ -178,8 +206,9 @@ async function loadMechanisms(names) {
   const props = Object.fromEntries(names.map(name => [name, manifest.props[name]]));
   const images = new Map();
   for (const { views } of Object.values(props)) {
-    const file = views.s.image;
-    images.set(file, await Canvas.loadImage(path.join(root, file)));
+    for (const { image } of Object.values(views)) {
+      if (!images.has(image)) images.set(image, await Canvas.loadImage(path.join(root, image)));
+    }
   }
   class Image {
     constructor() {
@@ -207,7 +236,42 @@ async function loadMechanisms(names) {
 }
 
 (async () => {
-  await loadMechanisms(['robot_arm','weld_robot']);
+  await loadMechanisms(['robot_arm','weld_robot','desk']);
+  // Run a compact and a standard old machine through the actual remaster.
+  // The primary desk can be busy elsewhere. This screen only tracks its
+  // own operator, while the arm follows this specific departing package.
+  for (const size of [1, 2]) {
+    const g = Canvas.createCanvas(384,384).getContext('2d');
+    g.setTransform(6,0,0,6,120,150);
+    const bay = Object.freeze({ ...old, x: 0, y: 0, w: size, h: size });
+    const sprites = { draw(f, work, live) {
+      assert.equal(f.w, 3, 'request the full desk projection');
+      assert.ok(PropRemaster.draw(g, f.t, 's', 0, 0, f.w*T, f.h*T, { ...live, work, still: true }));
+    } };
+    const screen = occupied => {
+      g.clearRect(-20,-25,64,64);
+      Art.draw(g,sprites,bay,occupied,{ occupied },T);
+      assert.equal(g.getTransform().a,6, 'preview restores the world transform');
+      return Buffer.from(g.getImageData(120+size*18,150+size*15,size*36,size*22).data);
+    };
+    const off = screen(false);
+    assert.notDeepEqual(screen(true), off);
+    assert.deepEqual(screen(false), off);
+    for (const dir of ['N','S']) {
+      const tile = { x: size-1, y: dir === 'N' ? -1 : size };
+      const rig = Art.frame(g,T,{ dockChains: { normal: { tile } } });
+      g.clearRect(-20,-25,64,64);
+      Art.draw(g,sprites,bay,false,{ rig },T);
+      g.clearRect(-20,-25,64,64); // isolate the moving layer from the console
+      const bx = { ...tile, dir, prog: .67, payload: { ...result, dockId: bay.id } };
+      const x = (tile.x+.5)*T, y = (tile.y+(dir === 'N' ? .33 : .67))*T;
+      assert.ok(rig.lift(bx,x,y));
+      for (const side of [-1,1]) {
+        const finger = g.getImageData(120+(x+.5+side*6.45)*6-2,150+y*6-5,4,4).data;
+        assert.ok(finger.some((value,i) => i%4 === 3 && value > 180), dir + ' jaw reaches the real belt');
+      }
+    }
+  }
   // At each legal edge both return rails must extend under the computer.
   // Check the actual paint with the station's remaster, including cache hits.
   for (let edge=0; edge<4; edge++) {
