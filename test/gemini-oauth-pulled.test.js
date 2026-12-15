@@ -58,7 +58,7 @@ for (const file of ['frontend/index.html', 'frontend/app/stationui.js', 'fronten
 {
   const ui = read('frontend/app/stationui.js');
   A.ok(/const OAUTH_EXTRA = \['grok', 'kimi'\];/.test(ui), 'SETTINGS polls a sign-in status for Grok and Kimi only');
-  A.ok(/ids: \['codex', 'grok', 'kimi', 'claude-cli'\]/.test(ui), 'the A SUBSCRIPTION YOU HAVE group is ChatGPT, Grok, Kimi and Claude Code');
+  A.ok(/ids: \['codex', 'grok', 'kimi', 'claude-cli', 'antigravity'\]/.test(ui), 'the A SUBSCRIPTION YOU HAVE group is ChatGPT, Grok, Kimi, Claude Code and Antigravity (the user’s own agy, a crew brain)');
   const html = read('frontend/index.html');
   A.ok(/data-prov="gemini"/.test(html) && !/data-prov="gemini-oauth"/.test(html), 'the first-run screen offers GEMINI (a key), and no Google sign-in button');
 }

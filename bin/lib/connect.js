@@ -31,11 +31,12 @@ const PROVIDERS = [
   { id: 'cerebras', name: 'CEREBRAS', endpoint: 'api.cerebras.ai/v1', blurb: 'Cerebras API' },
   { id: 'ollama', name: 'OLLAMA', endpoint: '127.0.0.1:11434/v1', blurb: 'local models' },
   { id: 'claude-cli', name: 'CLAUDE CODE', endpoint: 'local `claude` command', blurb: 'your Claude subscription' },
+  { id: 'antigravity', name: 'ANTIGRAVITY', endpoint: 'local `agy` command', blurb: 'your Google Antigravity sign-in' },
   { id: 'custom', name: 'CUSTOM', endpoint: 'any /v1 base URL', blurb: 'bring your endpoint' }
 ];
 const GROUPS = [
   { id: 'credits', label: 'STARNET CREDITS', note: 'link this station once, nothing to paste', short: 'CREDITS', ids: ['starnet'] },
-  { id: 'subscription', label: 'A SUBSCRIPTION YOU HAVE', note: 'sign in, no API key', short: 'SUBSCRIPTION', ids: ['codex', 'grok', 'kimi', 'claude-cli'] },
+  { id: 'subscription', label: 'A SUBSCRIPTION YOU HAVE', note: 'sign in, no API key', short: 'SUBSCRIPTION', ids: ['codex', 'grok', 'kimi', 'claude-cli', 'antigravity'] },
   { id: 'key', label: 'AN API KEY', note: 'paste a key from the service’s website', short: 'API KEY' },
   { id: 'own', label: 'YOUR OWN MODELS', note: 'on this computer, or a server you run', short: 'YOUR OWN', ids: ['ollama', 'custom'] }
 ];
@@ -50,6 +51,7 @@ function flowOf(id) {
   if (id === 'starnet') return 'credits';
   if (DEVICE[id]) return 'device';
   if (id === 'claude-cli') return 'claude';
+  if (id === 'antigravity') return 'agy';   // the user's own agy: a crew member's brain, never the station's (no brainOf)
   if (id === 'ollama') return 'local';
   if (id === 'custom') return 'custom';
   return 'key';
@@ -63,14 +65,14 @@ function brainOf(id) {
 function find(word) {
   const w = String(word || '').trim().toLowerCase();
   if (!w) return null;
-  const alias = { chatgpt: 'codex', claude: 'claude-cli', 'claude code': 'claude-cli', credits: 'starnet', starnet: 'starnet', moonshot: 'kimi', google: 'gemini' };
+  const alias = { chatgpt: 'codex', claude: 'claude-cli', 'claude code': 'claude-cli', credits: 'starnet', starnet: 'starnet', moonshot: 'kimi', google: 'gemini', agy: 'antigravity', 'google antigravity': 'antigravity' };
   const id = alias[w] || w;
   return PROVIDERS.find(p => p.id === id) || PROVIDERS.find(p => p.name.toLowerCase() === w)
     || PROVIDERS.find(p => p.name.toLowerCase().split(/[\s(]+/)[0] === w) || null;
 }
 
 /* What a row says, from facts the station gave: { configured: Set of ids (/api/providers), credits: { state, balanceUsd },
-   claude: /api/auth/claude-cli/status json | null, ollama: true|false|undefined }. -> [text, style]. Never a guess: a
+   claude: /api/auth/claude-cli/status json | null, agy: /api/auth/antigravity/status json | null, ollama: true|false|undefined }. -> [text, style]. Never a guess: a
    fact not read says so (CHECKING…), a key provider is KEY SAVED (presence, the app's own word), not "working". */
 function status(p, f) {
   const facts = f || {};
@@ -89,6 +91,13 @@ function status(p, f) {
       if (!c) return ['○ COULDN’T CHECK CLAUDE CODE', 'dim'];
       if (!c.installed) return ['○ CLAUDE CODE NOT INSTALLED', 'dim'];
       return c.loggedIn ? ['● SIGNED IN', 'ok'] : ['○ NOT SIGNED IN', 'dim'];
+    }
+    case 'agy': {
+      const g = facts.agy;
+      if (g === undefined) return ['◐ CHECKING ANTIGRAVITY…', 'dim'];
+      if (!g) return ['○ COULDN’T CHECK ANTIGRAVITY', 'dim'];
+      if (!g.installed) return ['○ ANTIGRAVITY NOT INSTALLED', 'dim'];
+      return g.signedIn ? ['● SIGNED IN · A CREW BRAIN', 'ok'] : ['○ NOT SIGNED IN', 'dim'];
     }
     case 'local':
       return facts.ollama === undefined ? ['◐ CHECKING…', 'dim'] : facts.ollama ? ['● REACHABLE', 'ok'] : ['○ NOT ANSWERING', 'dim'];

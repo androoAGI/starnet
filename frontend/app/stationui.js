@@ -5545,7 +5545,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     { id: 'perplexity',    name: 'PERPLEXITY',        endpoint: 'api.perplexity.ai',          blurb: 'Sonar API', live: true },
     { id: 'cerebras',      name: 'CEREBRAS',          endpoint: 'api.cerebras.ai/v1',         blurb: 'Cerebras API', live: true },
     { id: 'ollama',        name: 'OLLAMA',            endpoint: '127.0.0.1:11434/v1',         blurb: 'local models', live: true },
-    { id: 'claude-cli',    name: 'CLAUDE CODE',       endpoint: 'local `claude` command',     blurb: 'your Claude subscription', live: true },
+    { id: 'claude-cli',    name: 'CLAUDE CODE',       endpoint: 'local `claude` command',     blurb: 'your Claude subscription', live: true }, { id: 'antigravity', name: 'ANTIGRAVITY', endpoint: 'local `agy` command', blurb: 'your Google Antigravity sign-in', live: true },   // ANTIGRAVITY: a crew brain only (agycard.js)
     { id: 'custom',        name: 'CUSTOM',            endpoint: 'any /v1 base URL',           blurb: 'bring your endpoint', live: true }
   ];
   const H = () => (typeof Harness === 'object' && Harness) ? Harness : null;
@@ -6011,7 +6011,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   }
   function queueProviderHealthRefresh() {
     const h = H(); if (!h) return;
-    refreshClaudeCliCard(false);
+    refreshClaudeCliCard(false); if (typeof AgyCard !== 'undefined') AgyCard.refresh(false, scheduleSettingsRepaint);
     STACKABLE_OAUTH.forEach(pid => refreshOAuthAccounts(pid, false));
     for (const p of PROVIDERS) {
       const credentialSaved = !!(h.hasStoredCredential && h.hasStoredCredential(p.id));
@@ -6042,7 +6042,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (claudeCliSt && claudeCliSt.loggedIn) out.push({ provider: 'claude-cli', key: '', model: active === 'claude-cli' && h.getModel ? (h.getModel() || '') : '', claude: true });
     // OpenRouter BYOK: desktop keeps the key in the OS keychain (getKey returns ''); configured() reports it's set.
     function addProvider(provider) {
-      if (!provider || provider === 'claude-cli' || isOAuthProvider(provider) || out.some(k => k.provider === provider)) return;
+      if (!provider || provider === 'claude-cli' || provider === 'antigravity' || isOAuthProvider(provider) || out.some(k => k.provider === provider)) return;   // ANTIGRAVITY holds no key: agy keeps its own sign-in
       if (provider === 'ollama' && provider !== active) return;
       // Truthful list: only providers with an ACTUALLY-stored credential show a row/badge (never DEVMODE-fabricated).
       // hasStoredCredential is the honest getter; fall back to the older signals if an old harness lacks it.
@@ -6065,7 +6065,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // excludes it too); its card offers ↗ LINK STATION, never a key field
   function providerAcceptsKey(provider) {
     provider = provider || activeProv();
-    return !isOAuthProvider(provider) && provider !== 'ollama' && provider !== 'claude-cli' && provider !== 'starnet';
+    return !isOAuthProvider(provider) && provider !== 'ollama' && provider !== 'claude-cli' && provider !== 'antigravity' && provider !== 'starnet';
   }
   /* The selected provider's "not set up yet" line under API KEYS (org P04) names what ITS card is missing: a key for a key
      provider, the ENDPOINT for CUSTOM (its key is optional; the card reads ○ NO ENDPOINT), the LINK for STARNET MANAGED (the
@@ -6140,7 +6140,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   }
 
   function providerLogoHtml(id) {
-    const asset = id === 'starnet' ? 'starnet-wordmark.svg' : 'providers/' + (id === 'codex' ? 'openai' : id) + '.svg';
+    const asset = id === 'starnet' ? 'starnet-wordmark.svg' : 'providers/' + (id === 'codex' ? 'openai' : id === 'antigravity' ? 'gemini' : id) + '.svg';
     return '<span class="prov-logo' + (id === 'starnet' ? ' prov-logo-starnet' : '') + '" aria-hidden="true" style="--provider-icon:url(&quot;' + esc(new URL('assets/brand/' + asset, document.baseURI).href) + '&quot;)"></span>';
   }
 
@@ -6151,7 +6151,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
      what you need; its address rides the tip. The group with no id list takes every provider the others do not name. */
   const PROVIDER_GROUPS = [
     { id: 'credits', label: 'STARNET CREDITS', note: 'link this station once, nothing to paste', ids: ['starnet'] },
-    { id: 'subscription', label: 'A SUBSCRIPTION YOU HAVE', note: 'sign in, no API key', ids: ['codex', 'grok', 'kimi', 'claude-cli'] },
+    { id: 'subscription', label: 'A SUBSCRIPTION YOU HAVE', note: 'sign in, no API key', ids: ['codex', 'grok', 'kimi', 'claude-cli', 'antigravity'] },
     { id: 'key', label: 'AN API KEY', note: 'paste a key from the service’s website' },
     { id: 'own', label: 'YOUR OWN MODELS', note: 'on this computer, or a server you run', ids: ['ollama', 'custom'] }
   ];
@@ -6225,7 +6225,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         : !configured ? String(readiness.reason || '○ NOT SIGNED IN').toUpperCase()
         : '● SIGNED IN · REMOTE UNVERIFIED' + claudeCliPlan(claudeCliSt);
       let stat = !p.live ? '○ COMING SOON' : codexDead ? '⚠ SIGN-IN EXPIRED — RECONNECT'
-        : isClaude ? claudeStat : keyless ? localStat : credentialSaved ? keyStat : (isOAuthProvider(p.id) ? '○ NOT SIGNED IN' : (p.id === 'custom' ? '○ NO ENDPOINT' : '○ NO KEY'));
+        : isClaude ? claudeStat : (p.id === 'antigravity' && typeof AgyCard !== 'undefined') ? AgyCard.stat(readiness, configured) : keyless ? localStat : credentialSaved ? keyStat : (isOAuthProvider(p.id) ? '○ NOT SIGNED IN' : (p.id === 'custom' ? '○ NO ENDPOINT' : '○ NO KEY'));
       if (readiness.cached) stat += ' · CACHED STATION STATUS';
       if (readiness.persistenceError) stat += ' · CHECK NOT SAVED';
       // #62: NOT VERIFIED / CHECK FAILED says WHY (the probe's own reason: "credential probe HTTP 401", a station
@@ -6233,7 +6233,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // org P03: a probe that gave no reason still says what it saw — never a bare NOT VERIFIED / CHECK FAILED.
       // a probe with no failure reason (the provider answered, the key was just not confirmed) reads in the amber of
       // the NOT VERIFIED line it explains; only a real failure (HTTP 401, a refusal, no answer) keeps the error red
-      const statWhy = p.live && !codexDead && credentialSaved && !isClaude && !keyless && health && !health.credentialVerified
+      const statWhy = p.live && !codexDead && credentialSaved && !isClaude && p.id !== 'antigravity' && !keyless && health && !health.credentialVerified
         ? '<span class="prov-stat-why' + (!health.error && health.reachable ? ' soft' : '') + '">' + esc(health.error ? String(health.error).slice(0, 200)
           : health.reachable ? 'the provider answered but did not confirm this key' : 'the check got no answer from the provider') + '</span>' : '';
       const n = ks.length;
@@ -6266,10 +6266,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             '<span class="prov-ep" data-tip="' + esc(p.endpoint + ' · ' + p.blurb) + '">' + esc(providerNeed(p)) + '</span>' +
           '</span>' +
         '</button>' +
-          '<span class="prov-stat"><span class="prov-stat-t">' + stat + statWhy + (credentialSaved && !isOAuthProvider(p.id) ? '<i>' + n + (n === 1 ? ' key' : ' keys') + '</i>' : '') + '</span></span>' +   // org P03: the reason sits right under the verdict it explains, above the key count
+          '<span class="prov-stat"><span class="prov-stat-t">' + stat + statWhy + (credentialSaved && !isOAuthProvider(p.id) && p.id !== 'antigravity' ? '<i>' + n + (n === 1 ? ' key' : ' keys') + '</i>' : '') + '</span></span>' +   // org P03: the reason sits right under the verdict it explains, above the key count
         (wantsInline ? '<button class="bb sm prov-addkey" data-act="prov-add-toggle" data-provider="' + esc(p.id) + '" aria-label="Add a ' + esc(p.name) + ' key" title="paste a ' + esc(p.name) + ' key without leaving this card">＋ ADD KEY</button>' : '') +
         (wantsClaudeSignin && !claudeFlowing && !(typeof ClaudeCliSignIn !== 'undefined' && ClaudeCliSignIn.active()) ? '<button class="bb sm prov-addkey" data-act="prov-claude-signin" aria-label="Sign in with Claude" title="opens Claude in your browser — Claude Code keeps the sign-in, StarNet never sees it">' + (claudeCard.failed ? '⏼ TRY AGAIN' : '⏼ SIGN IN') + '</button>' : '') +
-        (wantsClaudeInstall ? '<button class="bb sm prov-addkey" data-act="prov-claude-install" aria-label="Get Claude Code" title="Claude Code needs a Pro, Max, Team or Enterprise plan">↗ GET CLAUDE CODE</button>' : '') +
+        (p.id === 'antigravity' && typeof AgyCard !== 'undefined' ? AgyCard.html() : '') + (wantsClaudeInstall ? '<button class="bb sm prov-addkey" data-act="prov-claude-install" aria-label="Get Claude Code" title="Claude Code needs a Pro, Max, Team or Enterprise plan">↗ GET CLAUDE CODE</button>' : '') +
         (wantsOAuthSignin ? '<button class="bb sm prov-addkey" data-act="prov-oauth-signin" data-provider="' + esc(p.id) + '" aria-label="Sign in to ' + esc(p.name) + '" title="device-code sign-in — no API key needed">' + (codexDead ? '⏼ RECONNECT' : '⏼ SIGN IN') + '</button>' : '') +
         (wantsInline
           ? '<div class="key-edit prov-key-edit" id="prov-key-edit-' + esc(p.id) + '" hidden>' +
@@ -6704,7 +6704,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const activate = () => {
         const h = H();
         const p = card.dataset.provider;
-        if (!h || !p || !h.setProv) return;
+        if (!h || !p || !h.setProv) return; if (p === 'antigravity' && typeof AgyCard !== 'undefined') { AgyCard.explainSelect(notify); sfx('click'); return; }   // a crew brain, never the station's
         /* LOOKING IS NOT SWITCHING (live walkthrough 2026-10-13): one click on the CUSTOM card — to see where its URL goes —
            made an unconfigured endpoint the station's brain; every later run failed "the CUSTOM endpoint has no base URL"
            while the model badge still read CLAUDE HAIKU 4.5. A provider that is not set up opens its own setup instead;
@@ -6905,7 +6905,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         });
       }
       const claudeInstall = card.querySelector('[data-act="prov-claude-install"]');
-      if (claudeInstall) claudeInstall.addEventListener('click', ev => { ev.stopPropagation(); sfx('click'); openExternal('https://code.claude.com/docs/en/setup'); });
+      if (claudeInstall) claudeInstall.addEventListener('click', ev => { ev.stopPropagation(); sfx('click'); openExternal('https://code.claude.com/docs/en/setup'); }); if (typeof AgyCard !== 'undefined') AgyCard.wire(card, { notify, sfx, openExternal, repaint: scheduleSettingsRepaint, invalidate: invalidateProviderHealth });
       // KIMI ACCOUNT REGION (#70): the pick rides the NEXT sign-in's start body; it never touches the stored sign-in.
       card.querySelectorAll('[data-act="kimi-region"]').forEach(btn => btn.addEventListener('click', ev => {
         ev.stopPropagation();

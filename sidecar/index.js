@@ -500,6 +500,7 @@ const OneShot = require('./oneshot-model.js');                 // W3.5: which mo
 const AuxGovernor = require('./auxgovernor.js');              // aux-budget lane: PURE joint ceiling over the post-run aux passes (priority + budget)
 const EffortClamp = require('./providers/effort-clamp.js');   // WIRE THE CLAUDE-CLI EFFORT (W3.8): the switch's parser (cliEffortMode reads STARNET_CLI_EFFORT through ENV()); the adapters share its clamp
 const CrewDefaults = require('../frontend/app/crewdefaults.js');   // LEANER CREW DEFAULTS (W3.3 + W3.4): the switch's parser and its crew effort rule (crewDefaultsMode reads STARNET_CREW_DEFAULTS through ENV(); the page loads the same module)
+const AgyCrew = require('./agy/crew.js');   // ANTIGRAVITY crew member: makeAgyCrew below; peekLatest() for provider readiness (no boot-order hazard)
 const ReplyShape = require('./reply-shape.js');              // the [REPLY SHAPE] block: answer first, length matched to the ask (runs the Commander reads in a conversation)
 const BatchHint = require('./batch-hint.js');                // W2.3: the batching sentence at the end of the task doctrine and its switch's parser (batchHintOn reads STARNET_BATCH_HINT through ENV())
 const { makeAuxAdmission } = require('./aux-admission.js');
@@ -3640,6 +3641,7 @@ function providerHasCredential(provider, key, baseUrl, explicitPool) {
   if (registryProviderUsesCodex(id)) return (!!(codexTokens && codexTokens.access_token) && accountLive(id, '')) || anyExtraAccountLive(id);
   if (registryProviderUsesDeviceOAuth(id)) { const e = oauthProviders[id]; return (!!(e && e.tokens && e.tokens.access_token) && accountLive(id, '')) || anyExtraAccountLive(id); }
   if (id === 'claude-cli') return accountLive(id, '') || anyExtraAccountLive(id);
+  if (getProviderProfile(id) && getProviderProfile(id).externalHarness) { const s = AgyCrew.peekLatest(); return !s || !!s.signedIn; }   // ANTIGRAVITY: not while the user's own agy SAYS it is signed out or missing; before its first answer a run is admitted and agy's own run says why if it can't (sidecar/agy/crew.js)
   if (providerRequiresBaseUrl(id) && !String(baseUrl || '').trim()) return false;
   if (providerRequiresKey(id) && !String(key || '').trim()) return false;
   return credStore.accepted(id, key, baseUrl, explicitPool);
@@ -14522,7 +14524,7 @@ const loopsRoutes = makeLoopsRoutes(sidecarCtx);
 const remoteRoutes = makeRemoteRoutes(sidecarCtx);
 const hooksPluginsRoutes = makeHooksPluginsRoutes(sidecarCtx);
 const questsRoutes = makeQuestsRoutes(sidecarCtx);
-const agyCrew = require('./agy/crew.js').makeAgyCrew({ fs, path, workspaces: WORKSPACES, now: () => Date.now(), respondJson, failNote, onUsage: groups => subUsage.observeAgy('', groups) });   // ANTIGRAVITY crew member: the user's own agy (sidecar/agy/crew.js)
+const agyCrew = AgyCrew.makeAgyCrew({ fs, path, workspaces: WORKSPACES, now: () => Date.now(), respondJson, failNote, onUsage: groups => subUsage.observeAgy('', groups) });   // ANTIGRAVITY crew member: the user's own agy (sidecar/agy/crew.js)
 
 // made beside the table, never inside it: the table holds names only (test/save-conflicts-route evaluates it with stubs)
 const usageDays = require('./usage-days.js').makeUsageDays({ ledger, now: () => Date.now() });
@@ -29295,6 +29297,7 @@ function providerReadiness(id, pair) {
       reason: live ? (live.status === 'unavailable' ? 'local sign-in status unavailable; last status cached' : 'local sign-in present; remote credential unverified') :
         pending ? 'checking local sign-in' : unavailable ? 'local sign-in status unavailable' : missing ? 'Claude Code is not installed' : 'Claude Code is not signed in' });
   }
+  if (profile.externalHarness) { const s = AgyCrew.peekLatest(), live = !!(s && s.signedIn); return providerVerification.project({ id, key: '', url: '', required: true, present: live, materialReady: live, endpointConfigured: true, credentialStatus: live ? 'unverified' : s ? 'missing' : 'unknown', reason: !s ? 'checking Antigravity' : live ? 'agy signed in on this computer' : s.installed ? 'Antigravity is not signed in' : 'Antigravity (agy) is not installed' }); }   // ANTIGRAVITY: what agy itself says (sidecar/routes/agy-auth.js peek)
   const url = pair ? pair.baseUrl : providerRuntimeBaseUrl(id, '');
   const oauth = registryProviderUsesCodex(id) || registryProviderUsesDeviceOAuth(id);
   let key = pair ? pair.key : providerRuntimeKey(id, ''), present = !!key;

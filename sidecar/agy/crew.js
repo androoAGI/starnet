@@ -5,7 +5,8 @@
    else of agy in sidecar/index.js.
 
      makeAgyCrew({ fs, path, workspaces, now, respondJson, failNote, onUsage?, host? })
-       -> { routes, status(force), run(r), shutdown() }
+       -> { routes, status(force), peek(), run(r), shutdown() }
+     peekLatest() -> the newest crew's peek(), or null before one exists (provider readiness reads it with no boot-order hazard)
 
    run(r) is ONE prompt to agy, which works with its OWN tools. StarNet's loop, tools, system prompt and transcript never
    reach it (Antigravity terms §6: never "a raw model proxy for an external agent loop"). r carries the run host's own
@@ -31,6 +32,9 @@ function fenceOf(r) {
   if (r.owner && r.fullPower && r.root) return { mode: 'project', dirs: [r.root] };
   return { mode: 'ask' };
 }
+
+let latest = null;
+function peekLatest() { return latest ? latest.peek() : null; }
 
 function makeAgyCrew(deps) {
   const d = deps || {};
@@ -66,7 +70,8 @@ function makeAgyCrew(deps) {
 
   function shutdown() { auth.shutdown(); runner.closeAll(); }
 
-  return { routes: auth.routes, status: auth.status, run, shutdown };
+  latest = { routes: auth.routes, status: auth.status, peek: auth.peek, run, shutdown };
+  return latest;
 }
 
-module.exports = { makeAgyCrew, fenceOf };
+module.exports = { makeAgyCrew, fenceOf, peekLatest };

@@ -7,10 +7,14 @@
      POST /api/auth/antigravity/start    -> { status: 'pending' | 'connected' | 'error', error?, code? }
      POST /api/auth/antigravity/poll     -> { status: 'pending' | 'connected' | 'error', error? }
      POST /api/auth/antigravity/cancel   -> { ok: true }
+     GET  /api/auth/antigravity/models   -> { models: [{ id, name }], source: 'agy' | 'none', error? }   agy's own live list
+
+   peek() -> the last status answer, or null before the first (and starts a fresh read when it is stale): the run host's
+   provider readiness reads it synchronously, so ANTIGRAVITY reads ready only while agy itself says it is signed in.
 
    makeAgyAuthRoutes({ host, now, respondJson, failNote, onUsage?, setTimer?, clearTimer?, ttlMs?, cacheMs? })
    (onUsage(groups): every signed-in `agy usage` answer, for SETTINGS › USAGE — sub-usage.js observeAgy)
-     -> { routes, status(force?), shutdown() } */
+     -> { routes, status(force?), peek(), models(), shutdown() } */
 'use strict';
 
 function makeAgyAuthRoutes(deps) {
@@ -22,6 +26,8 @@ function makeAgyAuthRoutes(deps) {
   const cacheMs = deps.cacheMs || 30 * 1000;       // `agy usage` starts a process: the card's polls share one answer
   let login = null;     // { child, exit: null | { code }, timer }
   let cached = null, cachedAt = 0, pending = null;
+  let modelsCached = null, modelsAt = 0, modelsPending = null;
+  const modelsMs = deps.modelsMs || 5 * 60 * 1000;   // `agy models` asks Google: the pickers share one answer for 5 minutes
 
   async function status(force) {
     if (!force && cached && now() - cachedAt < cacheMs) return Object.assign({}, cached, { signingIn: !!(login && !login.exit) });
@@ -39,6 +45,24 @@ function makeAgyAuthRoutes(deps) {
       return Object.assign({}, out, { signingIn: !!(login && !login.exit) });
     })().finally(() => { pending = null; });
     return pending;
+  }
+
+  function peek() {
+    if (!cached || now() - cachedAt >= cacheMs) status(false).catch(e => failNote('agy.status.peek', e));
+    return cached ? Object.assign({}, cached) : null;
+  }
+
+  async function models() {
+    if (modelsCached && now() - modelsAt < modelsMs) return modelsCached;
+    if (modelsPending) return modelsPending;
+    modelsPending = (async () => {
+      if (!host.installed()) return { models: [], source: 'none', error: 'Antigravity (agy) is not installed on this computer.' };
+      const r = await host.models();
+      const out = r.ok ? { models: r.models, source: 'agy' } : { models: [], source: 'none', error: String(r.error || 'agy gave no model list').slice(0, 200) };
+      if (r.ok) { modelsCached = out; modelsAt = now(); }
+      return out;
+    })().finally(() => { modelsPending = null; });
+    return modelsPending;
   }
 
   function endLogin() {
@@ -84,9 +108,10 @@ function makeAgyAuthRoutes(deps) {
     { m: 'GET', qsplit: '/api/auth/antigravity/status', h: wrap(() => status(false)) },
     { m: 'POST', exact: '/api/auth/antigravity/start', h: wrap(start) },
     { m: 'POST', exact: '/api/auth/antigravity/poll', h: wrap(poll) },
+    { m: 'GET', qsplit: '/api/auth/antigravity/models', h: wrap(models) },
     { m: 'POST', exact: '/api/auth/antigravity/cancel', h: wrap(async () => { endLogin(); return { ok: true }; }) }
   ];
-  return { routes, status, shutdown: endLogin };
+  return { routes, status, peek, models, shutdown: endLogin };
 }
 
 module.exports = { makeAgyAuthRoutes };
