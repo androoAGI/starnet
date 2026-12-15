@@ -102,7 +102,6 @@ A.eq(open.size, 16, 'the A|C join is the ONLY open join in this station (8 tiles
       (global.document above throws if a paint pass ever leaks into this path). */
 A.eq(StationBake.seamOpenJoins(geo).join('|'), StationBake.seamOpenJoins(geo).join('|'), 'seam classification is deterministic');
 
-
 // A long corridor can cross several rooms with no solid wall at their boundaries.
 // Verify the same projected spans used by the renderer and crew, in all four directions.
 {
@@ -154,6 +153,22 @@ A.eq(StationBake.seamOpenJoins(geo).join('|'), StationBake.seamOpenJoins(geo).jo
     A.eq(g.sillDefs?.filter(d => d[1] === y-1 && d[3] === y).length,width+2,'real threshold across split hallway');
     A.eq(g.footPoint(x,y-1).x,x*g.TILE+11.5,'real left jamb still has clearance');
   }
+}
+
+// A room made of multiple rectangles may have both a genuine entrance
+// and a flush join at different heights along its stepped north edge.
+{
+  const WM = require('../frontend/app/worldmodel.js'), s = WM.create();
+  const rect = (x1,y1,x2,y2) => ({x1,y1,x2,y2});
+  const left = -54;
+  A.ok(s.addRoom({kind:'hab', rects:[rect(left,0,-31,6),rect(-45,-6,-40,-1)]}).ok,'build a T room');
+  A.ok(s.placeHallway({rect:rect(-51,-5,-50,-1)}).ok,'inset entrance');
+  A.ok(s.placeHallway({rect:rect(-63,-9,-24,-7)}).ok,'flush across the narrow head');
+  const g = s.projectGeometry(), x = a => a-g.origin.tx, y = b => b-g.origin.ty;
+  const open = (a,b) => g.openJoins.has([x(a),y(b),'n'].join(','));
+  A.ok(!open(-51,0) && !open(-50,0),'real wall on either side of inset entrance');
+  for (let a=-45;a<=-40;a++) A.ok(open(a,-6),'the long hall cannot supply a missing wall at '+a);
+  A.eq(g.footPoint(x(-45),y(-7)).x,(x(-45)+.5)*g.TILE,'flush head has no invisible post');
 }
 
 A.report('stationbake.seam');

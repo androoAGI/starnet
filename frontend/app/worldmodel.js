@@ -4347,7 +4347,7 @@ const WorldModel = (() => {
       const mouthLanes = [];
       const wallUp = Number.isFinite(walls.up) ? Math.max(0, Math.round(walls.up)) : 30;
       const capH = Number.isFinite(walls.capH) ? Math.max(2, Math.round(walls.capH)) : 4;
-      const { open: openJoins, mouths } = finishes()?.classifyJoins({ COLS, ROWS, idx, zoneGrid, canStep, isCorridor }, doorDefs)
+      const { open: openJoins, mouths, frames: doorFrames } = finishes()?.classifyJoins?.({ COLS, ROWS, idx, zoneGrid, canStep, isCorridor }, doorDefs)
         || { open: new Set(), mouths: [] };
       // Keep doorDefs for routing, even where the floor has no visual boundary.
       const sillDefs = doorDefs.filter(([x,y,u,v]) => {
@@ -4560,7 +4560,7 @@ const WorldModel = (() => {
         TILE, COLS, ROWS, W: COLS * TILE, H: ROWS * TILE + HULL_PAD,
         origin: { tx: ox, ty: oy }, workflows: doc.meta.workflows, computerAgents: doc.props.filter(p=>p.agentId && CAP_PROP_MAP[p.t]==='computer').map(p=>p.agentId),
         allRects, zones, ROOM_IDS, isCorridor, chamfers, windows: [], props: propsLocal, belts: beltsLocal, ...(linksLocal ? { links: linksLocal } : {}),
-        doorDefs, sillDefs, openJoins, zoneGrid, idx, canStep, baseColorOf, walkable, path, clearFootSegment, footPoint, blockedTiles,
+        doorDefs, sillDefs, openJoins, doorFrames, zoneGrid, idx, canStep, baseColorOf, walkable, path, clearFootSegment, footPoint, blockedTiles,
         nameOf: id => (doc.rooms[id] ? doc.rooms[id].name : ''),
         kindOf: id => (doc.rooms[id] ? doc.rooms[id].kind : null),
         matOf: id => matOfRoom(doc.rooms[id]),   // effective deck material (override, else kind default)

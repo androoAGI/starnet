@@ -577,7 +577,7 @@ const StationBake = (() => {
 
      RoomFinish classifies each opening once per projection. Unprojected
      renderer inputs have the same rule, applied directly to their grid. */
-  const classifyJoins = g => g.openJoins || finishes?.classifyJoins(g).open || new Set();
+  const classifyJoins = g => g.openJoins || finishes?.classifyJoins?.(g).open || new Set();
   const isOpenJoin = (x, y, side) => openJoins.has(x + ',' + y + ',' + side);
   /* the same question asked of a `doorDefs` pair, for the two LIGHT passes that walk it. worldmodel
      emits every pair +x/+y ordered, so the owning tile is always the first one. Both passes exist to
@@ -2579,7 +2579,7 @@ const StationBake = (() => {
     const interiorPath = chunk ? null : interiorLightPath(interiorCv, inside);
     const doorOccluders = chunk ? [] : buildDoorOccluders(baseCv);
     return { baseCv, lightCv, interiorCv, interiorPath, doorOccluders, W: geo.W, H: geo.H, origin: geo.origin, flickers, lamps, wallFixtures,
-      viewport: viewport || { x: 0, y: 0, w: geo.W, h: geo.H }, doorRecords: doorOcclusion, glassRects: viewportRects };
+      doorFrames: geo.doorFrames, viewport: viewport || { x: 0, y: 0, w: geo.W, h: geo.H }, doorRecords: doorOcclusion, glassRects: viewportRects };
   }
 
   /* THE WHOLE STATION IS ITS CHUNKS, STITCHED (2026-10-14, the busy-station walk). BUILD MODE's first edit cuts the chunks
@@ -2810,6 +2810,27 @@ const StationBake = (() => {
     if ((!reuse || everything) && visible) dirty = dirty.filter(d => visibleKeys.has(d.key));
     // with no viewport the caller wants the whole floor, like a cold bake: chunks a grown frame dropped or added fill in too
     if (grown && !visible) for (const d of dirtyChunks(geo, [])) if (!chunkMap.has(d.key) && !dirty.some(x => x.key === d.key)) dirty.push(d);
+    // A local edit can change the status of a whole opening. Invalidate its
+    // old and new spans, even at the far shoulder. Reusable frames share an
+    // origin. Leave any extra off-screen chunks to the normal pan-in path.
+    const before = previous?.doorFrames, after = geo.doorFrames;
+    if (reuse && dirty.length && dirtyRects?.length && before && after && before !== after) {
+      const changed = [];
+      const difference = (a, b) => {
+        for (const key of a) if (!b.has(key)) {
+          const [x,y,u,v] = key.split(',').map(Number), {tx,ty} = geo.origin;
+          changed.push({x1:x+tx, y1:y+ty, x2:u+tx, y2:v+ty});
+        }
+      };
+      difference(before, after); difference(after, before);
+      if (changed.length) {
+        const covered = new Set(dirty.map(d => d.key));
+        for (const d of dirtyChunks(geo, changed)) if (!covered.has(d.key)) {
+          if (visible && !visibleKeys.has(d.key)) chunkMap.delete(d.key);
+          else dirty.push(d);
+        }
+      }
+    }
     const bakedNow = [];
     for (const d of dirty) { const c = bakeChunk(geo, d.cx, d.cy, generation); chunkMap.set(d.key, c); bakedNow.push(c); }
     const requiredKeys = new Set(dirty.map(d => d.key));
@@ -2837,7 +2858,11 @@ const StationBake = (() => {
     return {
       chunked: true, chunks, chunkMap, chunkPx: CHUNK_PX, generation,
       W: geo.W, H: geo.H, origin: geo.origin, flickers: lists(), lamps: lists('lamps'),
-      wallFixtures: lists('wallFixtures'),
+      wallFixtures: lists('wallFixtures'), doorFrames: geo.doorFrames,
+      // Each bake emits every corridor mouth. Only the latest masks describe
+      // this layout, even when a distant chunk still carries an older width.
+      mouthRecords: bakedNow.length ? (bakedNow[0].doorRecords || []).filter(d => !d.wall)
+        : previous?.mouthRecords || previous?.doorRecords?.filter(d => !d.wall) || [],
       stats: { chunkCount: chunks.length, rebakedChunks: dirty.length + visibleBaked, reusedChunks: reuse ? Math.max(0, chunks.length - dirty.length - visibleBaked) : 0,
         dirtyChunks: dirty.map(d => d.key), visibleChunks: visible ? Array.from(visibleKeys) : null,
         evictedChunks: pruned.evicted, fullReset: !reuse }
@@ -2873,7 +2898,8 @@ const StationBake = (() => {
     if (typeof IndustrialTextures !== 'undefined' && IndustrialTextures.stitchBase &&
       !IndustrialTextures.stitchBase(baseCv, cells.map(c => ({ cv: c.baseCv, x: c.x, y: c.y })))) return null;
     const seen = new Set(), unique = (list, key) => list.filter(d => { const k = key(d); if (seen.has(k)) return false; seen.add(k); return true; });
-    doorOcclusion = unique([].concat(...cells.map(c => c.doorRecords)), d => 'd' + d.x + ',' + d.y + ',' + d.w + ',' + d.h + ',' + d.sortY);
+    doorOcclusion = unique([].concat(...cells.map(c => c.doorRecords)).filter(d => d.wall), d => 'd' + d.x + ',' + d.y + ',' + d.w + ',' + d.h + ',' + d.sortY);
+    doorOcclusion.push(...baked.mouthRecords);
     viewportRects = unique([].concat(...cells.map(c => c.glassRects)), v => 'g' + v.x + ',' + v.y + ',' + v.w + ',' + v.h);
     lampPos = []; wallFixtures = plan;
     const inside = interiorCv.getContext('2d').getImageData ? interiorCv.getContext('2d').getImageData(0, 0, W, H).data : null;
@@ -2881,7 +2907,7 @@ const StationBake = (() => {
     const doorOccluders = buildDoorOccluders(baseCv);
     return { baseCv, lightCv, interiorCv, interiorPath, doorOccluders, W: geo.W, H: geo.H, origin: geo.origin,
       flickers: baked.flickers, lamps: baked.lamps, wallFixtures, viewport: { x: 0, y: 0, w: geo.W, h: geo.H },
-      doorRecords: doorOcclusion, glassRects: viewportRects, stitched: true };
+      doorFrames: geo.doorFrames, doorRecords: doorOcclusion, glassRects: viewportRects, stitched: true };
   }
 
   function drawBase(ctx, baked, ox, oy, visibleRect) {

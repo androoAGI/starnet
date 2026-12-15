@@ -215,7 +215,7 @@ const RoomFinish = (() => {
   // This is also the source of the clearance lanes used by walking crew.
   function classifyJoins(g, pairs) {
     const { COLS, ROWS, idx, zoneGrid, canStep, isCorridor } = g;
-    const open = new Set(), mouths = [];
+    const open = new Set(), mouths = [], frames = new Set();
     const at = (x,y) => zoneGrid[idx(x,y)];
     const hall = z => isCorridor && z != null && isCorridor(z);
     function scan(horizontal, fixed, start) {
@@ -250,6 +250,8 @@ const RoomFinish = (() => {
       }
       // An opening is a doorway only when narrower than the wall it pierces.
       if (left && right && end-start+1 < left+right) {
+        // The far end may gain or lose its frame after an edit at this end.
+        frames.add(horizontal ? [start,fixed-1,end,fixed].join(',') : [fixed-1,start,fixed,end].join(','));
         if (horizontal && roomSide === far) mouths.push({ start, end, y: fixed });
       } else {
         for (let c = start; c <= end; c++) {
@@ -269,7 +271,7 @@ const RoomFinish = (() => {
       for (let y=1; y<ROWS; y++) for (let x=0; x<COLS; x++) x=scan(true,y,x);
       for (let x=1; x<COLS; x++) for (let y=0; y<ROWS; y++) y=scan(false,x,y);
     }
-    return {open, mouths};
+    return {open, mouths, frames};
   }
   return {classifyJoins,presets,parts,interiors,decks,clean,restore,edit,slots,canMount,shipExterior,residential};
 })();
