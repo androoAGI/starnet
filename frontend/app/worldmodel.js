@@ -1686,6 +1686,7 @@ const WorldModel = (() => {
        flat means paint, transparent to the overlap test. Bindings are part of the save
        contract even when the station loads without a renderer, as in the sidecar. */
     const ruleOf = (t) => (propRules && t) ? (propRules(t) || {}) : {};
+    const needsBackWall = t => ruleOf(t).mount === 'wall' || screenWidth(t) > 2;
     // the single surface prop wholly covering `foot`, or null
     /* A host must WHOLLY contain `foot`, so it necessarily covers foot's top-left tile — the index
        list for that one tile is therefore a superset of every possible host, and walking it topmost-
@@ -1721,7 +1722,7 @@ const WorldModel = (() => {
       }
       let host = null;
       // This camera only shows the north wall. Every mounted tile needs a clear north edge.
-      if (rule.mount === 'wall' || width > 2) {
+      if (needsBackWall(type)) {
         for (let x = foot.x1; x <= foot.x2; x++) {
           if (roomAt(x, foot.y1 - 1)) return fail('NEEDS_WALL', 'must hang on a wall — put it against the top edge of a room');
         }
@@ -5023,7 +5024,7 @@ const WorldModel = (() => {
       hullMatOfRoom: id => hullMatOfRoom(doc.rooms[id]),
       hullStyleOfRoom: id => hullStyleOfRoom(doc.rooms[id]),
       // validation (no mutation — for ghost previews)
-      canPlaceRoom, canPlaceHallway, canPlaceProp, canPlaceBeltRun, canPlaceBlueprint, roomSpots,
+      canPlaceRoom, canPlaceHallway, canPlaceProp, canPlaceBeltRun, canPlaceBlueprint, roomSpots, needsBackWall,
       // mount rules: injected so the model never imports the prop catalog (see MOUNT RULES).
       // surfaceHostOf is the read surface the world layer uses to decide whether a placed prop is
       // ACTUALLY standing on a table right now — a prop whose table was reclaimed renders back on the

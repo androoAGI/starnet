@@ -195,4 +195,29 @@ for(const st of [fresh(),vintage()]) for(const rm of st.rooms().filter(r=>r.kind
   assert.deepEqual(st.doc().rooms,before);
   assert.equal(R.rows(st,P).length,0);
 }
+// The setup buttons in Work and Apps must not make a user's floor disappear.
+{
+  const R=require('../frontend/app/workroutes'), S=require('../frontend/app/repeatspace');
+  const displays=require('../frontend/app/displayprop'), env={Pipeline:P,WorldModel:WM};
+  const st=vintage(), d=make('r1',4);
+  assert.ok(st.removeProp(st.props().find(p=>p.t==='comms_dish').id).ok);
+  d.tasks.reverse();
+  d.tasks[0].text='Find the latest AI news.';
+  const preview=R.preview(st,env,d,d.id);
+  assert.ok(R.change(st,env,d,'saved',d.id,preview).ok);
+  const intake=preview.route.ports[0], before=structuredClone(st.doc());
+  assert.equal(L.allowsProp(st,{x:intake.x,y:intake.y,w:1,h:1,block:false}),false);
+  const spot=S.webSpot(st,'orion',d.id+'_d0');
+  assert.deepEqual(st.doc(),before);
+  assert.ok(spot && st.addProp(spot).ok,'there is a clear spot for the dish');
+  assert.ok(R.routes(st,P)[0].physical,'automatic dish placement protects the intake and path');
+  const screen=displays.spot(st,'r1','app_display_small',intake);
+  assert.ok(screen && st.addProp(screen).ok);
+  assert.ok(R.routes(st,P)[0].physical,'automatic display placement protects the same conveyor');
+  assert.ok(st.removeProp('p5').ok);
+  const w=R.rows(st,P)[0], edit={...w,routeVersion:JSON.stringify(w)};
+  assert.ok(!R.desk(st,'orion'));
+  assert.ok(R.change(st,env,edit,'saved',d.id,R.preview(st,env,edit,d.id,false)).ok);
+  assert.equal(R.rows(st,P)[0].layout,undefined,'a missing home never traps a generated conveyor');
+}
 console.log('workstation-layout: OK');

@@ -377,8 +377,10 @@ const WorkflowStrip = (() => {
       if(error) return warn(error);
       if(d.dirty && l && ui.routine(l)) return warn('Keep the current steps to change a scheduled conveyor.');
       const missing=d.tasks.find(t=>!R.desk(st,t.aid));
-      if(physical && missing) return warn('Assign '+name(missing.aid)+' a computer or workstation in Build first.');
-      const plan=R.preview(st,env(),reusable(l) && !d.dirty ? l.route.row:d,d.key || R.key(),physical);
+      // Losing a computer must not strand the workflow's conveyor or its schedule.
+      const plan=physical && missing
+        ? {ok:false,msg:'Assign '+name(missing.aid)+' a computer or workstation in Build to use this conveyor.'}
+        : R.preview(st,env(),reusable(l) && !d.dirty ? l.route.row:d,d.key || R.key(),physical);
       floorReview={plan,physical};
       d.bad=false;d.note='';page='floor';
       if(plan.ok) projection()?.previewFloor(st,plan,d.key);

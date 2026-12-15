@@ -99,7 +99,7 @@ const WorkstationLayout = (() => {
     if(Array.isArray(rows)) for(const r of rows) {
       if(r?.mode!=='saved' || !r.layout || !suitable(st,r) || !validLayout(r.layout,r.tasks.length)) continue;
       const route=shape(r,r.layout), cells=footprint(route);
-      if(cells.every(p=>st.roomAt(p.x,p.y)===r.room)) other.push({id:r.id,route,cells});
+      if(cells.every(p=>st.roomAt(p.x,p.y)===r.room)) other.push({id:r.id,row:r,route,cells});
     }
     const state={seq,geo,occupied,wires,homes,other};
     cache.set(st,state);
@@ -218,7 +218,7 @@ const WorkstationLayout = (() => {
   }
   function isolated(st,room,before,rect) {
     // No new door to a neighbouring room and no lost wall under a display.
-    if(rect.y1<before.y1 && st.props().some(p=>p.y===before.y1 && st.roomAt(p.x,p.y)===room)) return false;
+    if(rect.y1<before.y1 && st.props().some(p=>p.y===before.y1 && st.roomAt(p.x,p.y)===room && st.needsBackWall(p.t))) return false;
     for(let x=rect.x1;x<=rect.x2;x++) for(let y=rect.y1;y<=rect.y2;y++) {
       if(x>=before.x1 && x<=before.x2 && y>=before.y1 && y<=before.y2) continue;
       for(const [dx,dy] of offsets) {
@@ -265,6 +265,25 @@ const WorkstationLayout = (() => {
     }
     return {ok:false,msg:'No clear space for these workstations. Use animated handoffs or make room in Build.'};
   }
-  return {plan,geometry};
+  // Automatic equipment suggestions must protect the station, ports, belt and
+  // both standing tiles. A solid dish can also close the last walkable path.
+  function allowsProp(st,spec,WM) {
+    if(!st.doc?.().meta?.workflows?.some?.(w=>w?.mode==='saved' && w.layout)) return true;
+    const info=world(st);
+    if(!info.fitted) {
+      info.fitted=info.other.filter(item=>geometry(st,item.row));
+      info.reserved=new Set();
+      for(const item of info.fitted)
+        for(const p of item.cells) info.reserved.add(key(p.x,p.y));
+    }
+    if(!info.fitted.length) return true;
+    for(let y=spec.y;y<spec.y+spec.h;y++) for(let x=spec.x;x<spec.x+spec.w;x++)
+      if(info.reserved.has(key(x,y))) return false;
+    if(spec.block===false) return true;
+    if(!WM?.create) return false;
+    const probe=WM.create(JSON.parse(JSON.stringify(st.doc())));
+    return probe.addProp(spec).ok && info.fitted.every(item=>geometry(probe,item.row));
+  }
+  return {plan,geometry,allowsProp};
 })();
 if(typeof module!=='undefined' && module.exports) module.exports=WorkstationLayout;

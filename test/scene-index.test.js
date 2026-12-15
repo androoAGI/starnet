@@ -19,7 +19,7 @@ const idxLet = /\n  let propIndexOf = null, propIndexLen = -1, propIndex = null;
 A.ok(lying && byId && index && idxLet, 'world.js carries lyingBed, propById, bodyPropIndex and the index state');
 A.ok(lying.length < 600 && byId.length < 800 && index.length < 900, '(each lifted body is just that function)');
 // the prop pass reads the index, never a per-prop find
-A.ok(/const occupants = bodyPropIndex\(\);[^\n]*\n\s*for \(const p of geo\.props\) \{/.test(world), 'the prop pass builds the index once, right before its loop');
+A.ok(/const occupants = bodyPropIndex\(\);[^\n]*\n\s*for \(const p of projected\.length \? geo\.props\.concat\(projected\) : geo\.props\) \{/.test(world), 'one occupant index serves the shared prop and generated workstation loop');
 A.ok(world.includes('const sleeper = occupants.sleeper.get(p) || null;') && world.includes('const sitter = occupants.sitter.get(p.id);'), 'sleeper + sitter are index lookups');
 A.ok(!/crew\.find\(b => lyingBed\(b\) === p\)/.test(world) && !/crew\.find\(b => b\.seated && !b\.lying && b\.usingProp === p\.id\)/.test(world), 'no per-prop crew.find is left in the pass');
 
