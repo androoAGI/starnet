@@ -64,6 +64,10 @@ function check() {
     ['job_prints', 'p10', true, true], ['job_review', 'p12', true, false], ['job_notes', null, false, false]
   ]);
   const Scope = require('../frontend/app/roomscope.js');
+  for (const id of ['p9','p14']) assert.ok(Scope.directIntake(plan,geo,id),'manual starts work even before an external feed is assigned');
+  const broken=structuredClone(plan);
+  broken.dockChains.p11.deadEnd=true;
+  assert.ok(!Scope.directIntake(broken,geo,'p9'),'keep setup cues for a broken conveyor');
   const rooms = Scope._listRooms(world, ['agent','orion','luna']);
   const away = rooms.find(r=>r.id==='r3');
   assert.deepEqual(away.crewIds,['orion','luna'],'one operator per room, even with multiple assignments');

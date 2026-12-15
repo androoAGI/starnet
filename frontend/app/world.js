@@ -8839,6 +8839,17 @@ const World = (() => {
       let x = clampX(hx - w / 2), y = Math.max(vy0, top - H);
       for (let step = 0; step < 3 && hits(x, y); step++) y -= H + 1;
       y = Math.round(Math.max(vy0, Math.min(vy1, y)));   // never off the top or bottom of the view
+      // A second row can be immediately above this one. Keep its screen
+      // readable by tucking the readout beside the standing operator.
+      if (b.operatorPost?.seat && !b.target && geo.props.some(q => q.t === 'bay' &&
+          x < (q.x+q.w)*T && x+w > q.x*T && y < (q.y+q.h)*T && y+H > q.y*T-10)) {
+        const beside = Math.round(Math.max(vy0, Math.min(vy1, bodyPosY(b)-H)));
+        for (const candidate of [clampX(hx+6),clampX(hx-6-w)]) {
+          if ((candidate >= hx+5 || candidate+w <= hx-5) && !hits(candidate,beside)) {
+            x=candidate; y=beside; break;
+          }
+        }
+      }
       placed.push({ x, y, w, h: H });
       drawn.push({ p, nm, task, taskLines, what, w, H, x, y, hx, top });
     }
@@ -10072,7 +10083,7 @@ const World = (() => {
     beltTileSet = new Set(((geo && geo.belts) || []).map(b => b.x + ',' + b.y));
     routeTagCache = null; hoverBeltTile = null; selectedRoutingTile = null;   // the floor changed — cached positions and answers are stale
     routingNags = buildRoutingNags();
-    // Reserve practice crates for conventional lines. A linked desk shows only actual traffic.
+    // Only show practice crates on lines that still need setup.
     if (typeof GhostLine !== 'undefined' && typeof Pipeline !== 'undefined' && Pipeline.lineComponents && geo) {
       ghost = ghost || GhostLine.create();
       const comps = Pipeline.lineComponents(geo).filter(c => typeof RoomScope === 'undefined' || !RoomScope.directIntake?.(routingPlan, geo, c.intakes?.[0]));
@@ -10731,7 +10742,7 @@ const World = (() => {
     for (const l of routingPlan.lines) {
       const s = lineStats.known ? lineStats.byLine[l.lineId] : null;
       const ip = geo.props.find(q => q.id === (l.intakes && l.intakes[0])); if (!ip) continue;
-      const room = lwRoomBox(ip.x, ip.y), reading = LineWatch.plateLines(s), linked = l.name && typeof RoomScope !== 'undefined' && RoomScope.directIntake?.(routingPlan, geo, ip.id);
+      const room = lwRoomBox(ip.x, ip.y), reading = LineWatch.plateLines(s), linked = typeof RoomScope !== 'undefined' && !!RoomScope.directIntake?.(routingPlan, geo, ip.id);
       const lines = l.name && typeof RoomScope !== 'undefined' && RoomScope.inboxPlate && (focusRoomId ? RoomScope.displayId(roomOfLocalTile(ip.x, ip.y)) === focusRoomId : linked)
         ? RoomScope.inboxPlate(l.name, s, reading, room, text => ctx.measureText(text).width, linked) : reading;
       if (!lines) continue;

@@ -321,8 +321,20 @@
   // from the named intake, its counters only from a real server reading.
   function directIntake(plan, geo, id) {
     const l = plan?.lines?.find(l => l.intakes?.length === 1 && l.intakes[0] === id);
-    if (l?.name && l.outboxes?.length === 1 && l.stages > 0 && l.propIds?.length === l.stages + 2 &&
-        geo?.props?.filter(p => p.t === 'bay' && l.propIds.includes(p.id) && p.agentId && p.brief && p.role === 'GENERALIST').length === l.stages) return true;
+    // A hand-built sequence with a brief at every connected stop also
+    // accepts manual jobs. A role or a missing title does not require a feed.
+    if (l?.outboxes?.length === 1 && l.stages > 0 && l.propIds?.length === l.stages + 2) {
+      const stops = new Set(geo?.props?.filter(p => p.t === 'bay' && l.propIds.includes(p.id) &&
+        p.agentId && p.brief?.trim()).map(p => p.id));
+      let dock = l.propIds.find(pid => plan.reachDock?.[pid]);
+      if (stops.size === l.stages) while (stops.delete(dock)) {
+        const route = plan.dockChains?.[dock];
+        if (!route || route.deadEnd) break;
+        if (route.outbox) return !stops.size && !route.next?.length;
+        if (route.next?.length !== 1) break;
+        dock = route.next[0];
+      }
+    }
     return (typeof Workstation !== 'undefined' && Workstation.single(plan, geo, id)) ||
       (typeof CrewJob !== 'undefined' && CrewJob.manual(plan, geo, id));
   }
