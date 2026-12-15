@@ -6344,10 +6344,10 @@ const Build = (() => {
   }
   function renderRoomCard(host, rm) {
     const isSpawn = rm.id === station.spawnRoomId(), corridor = rm.kind === 'corridor', plain = rm.rects.length === 1;
-    const kd = station.ROOM_KINDS[rm.kind] || {}, b = rm.rects[0];
+    const kd = station.ROOM_KINDS[rm.kind] || {}, b = rm.rects[0], named = typeof RoomScope !== 'undefined' ? RoomScope.nameRecord(station,rm.id) : rm;
     const shape = plain ? (b.x2 - b.x1 + 1) + ' × ' + (b.y2 - b.y1 + 1) : rm.rects.length + ' sections';
     host.innerHTML = '<div class="refit-sel-head"><span class="refit-sel-art is-room" aria-hidden="true"></span><span class="refit-sel-name">'
-      + '<input class="refit-room-name" type="text" maxlength="40" aria-label="Room name" placeholder="name this room" value="' + esc(rm.name || '') + '">'
+      + '<input class="refit-room-name" type="text" maxlength="24" aria-label="Room name" placeholder="name this room" value="' + esc(named.name || '') + '">'
       + '<small>' + esc((kd.label || rm.kind) + ' · ' + shape + ' · ' + roomTiles(rm) + ' tiles' + (isSpawn ? ' · the spawn room' : '') + ' · drag inside to move · arrows nudge') + '</small></span>'
       + '<button class="bb sm refit-sel-x" type="button" aria-label="Deselect" data-tip="Let go of the room · Esc">\u2715</button></div><div class="refit-selection-actions"></div>';
     // the art well: the room's own deck, painted by the bake
@@ -6359,11 +6359,11 @@ const Build = (() => {
     host.querySelector('.refit-sel-x').onclick = () => { selectRoom(null); sfx('click'); };
     // the name: type to rename — Enter or leaving the field saves it (Esc puts it back)
     const nameEl = host.querySelector('.refit-room-name');
-    let saved = rm.name || '';
+    let saved = named.name || '';
     const saveName = () => {
       const v = (nameEl.value || '').trim();
       if (v === saved) return;
-      const res = station.renameRoom(rm.id, v);
+      const res = typeof RoomScope !== 'undefined' ? RoomScope.rename(station,rm.id,v) : station.renameRoom(rm.id, v);
       if (res && res.ok) { saved = v; sfx('click'); } else { sfx('bad'); nameEl.value = saved; }
     };
     nameEl.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); nameEl.blur(); } else if (e.key === 'Escape') { e.preventDefault(); nameEl.value = saved; nameEl.blur(); } };

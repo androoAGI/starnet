@@ -80,13 +80,16 @@ const CrewRail = (() => {
     left=$('left');
     menu=document.createElement('nav');
     menu.id='cf-menu'; menu.setAttribute('aria-label','Rooms and conversations');
-    menu.innerHTML='<div class="cf-nav">'+button('rooms','All rooms')+'</div><div id="cf-rooms"></div>'+
+    menu.innerHTML='<div id="cf-rooms"></div>'+
       button('back','‹ Back to crew')+button('needs','Needs you');
     left.querySelector('h3').after(menu);
     access=document.createElement('div');
     access.className='cf-access';
-    access.innerHTML=button('projects','','Projects and trusted folders');
-    access.querySelector('button').innerHTML=RailIcons.svg('folder');
+    access.innerHTML=button('rooms','')+button('projects','','Projects and trusted folders');
+    const filter=access.querySelector('[data-cf=rooms]');
+    filter.setAttribute('aria-controls','cf-rooms');
+    filter.innerHTML=RailIcons.svg('grid')+'<span></span>';
+    access.querySelector('[data-cf=projects]').innerHTML=RailIcons.svg('folder');
     // Keep a single search input even when the roster folds away. Results
     // take the list's place, while the field stays in the session header.
     const search=$('ws-search'), box=$('ws-rail-search');
@@ -117,14 +120,14 @@ const CrewRail = (() => {
     tools.className='ws-menu';
     tools.setAttribute('role','menu');
     tools.addEventListener('click',click);
-    tools.innerHTML=button('profile','Agent dossier')+button('bench','Open Bench')+button('pin','Keep open');
-    for(const [key,icon] of [['bench','grid'],['pin','pin'],['profile','person']]) {
+    tools.innerHTML=button('profile','Agent dossier')+button('bench','Session Overview')+button('pin','Keep open');
+    for(const [key,icon] of [['bench','sessions'],['pin','pin'],['profile','person']]) {
       const item=tools.querySelector('[data-cf='+key+']');
       item.className='ws-menu-item';
       item.setAttribute('role','menuitem');
       item.insertAdjacentHTML('afterbegin','<span class="ws-menu-glyph">'+RailIcons.svg(icon)+'</span>');
     }
-    menu.append(access);
+    rooms.before(access);
     stack.addEventListener('scroll',()=>{
       closeActions();
       if(tail && !stack.getAnimations({subtree:true}).some(a=>a.transitionProperty==='grid-template-rows')) reserveEnd();
@@ -143,7 +146,8 @@ const CrewRail = (() => {
     // filter. A second click on any other open group folds just that group.
     left.addEventListener('click',event=>{
       const row=event.target.closest('#crew .crew-row');
-      if(!row || mode || event.target.closest('button')) return;
+      if(!row || mode || event.target.closest('button') ||
+         (typeof CrewOrder!=='undefined' && CrewOrder.justDragged())) return;
       const id=row.dataset.agentId;
       holdRow(id);sync();
       if(row.classList.contains('asking')) {choose(id);return;}
@@ -163,7 +167,7 @@ const CrewRail = (() => {
       event.preventDefault();event.stopPropagation();
       if(mode) back();
       else if(waiting) {waiting=false;sync();}
-      else {rooms.hidden=true;sync();}
+      else {rooms.hidden=true;menu.querySelector('[data-cf=rooms]').focus();sync();}
     },true);
     new MutationObserver(sync).observe($('crew'),{childList:true});
     rooms.hidden=true;
@@ -273,6 +277,7 @@ const CrewRail = (() => {
     // in COMMS so the next keystroke goes into the new conversation.
     if(b.id==='ws-new') requestAnimationFrame(()=>$('chat-input')?.focus());
     if(action==='rooms') rooms.hidden=!rooms.hidden;
+    if(action==='rename-room') { RoomScope.editRoom(b.dataset.room); return; }
     if(action==='room') {
       rooms.hidden=true;
       RoomScope.setRoom(b.dataset.room||null,{pan:true});
@@ -295,7 +300,7 @@ const CrewRail = (() => {
     if(action==='profile') {
       const row=rowFor(a); if(row) StationUI.openAgent(+row.dataset.i);
     }
-    if(action==='bench' && typeof CrewBench!=='undefined') CrewBench.open(a);
+    if(action==='bench' && typeof CrewBench!=='undefined') CrewBench.open(b.closest('.cf-drawer')?.dataset.owner || a);
     sync();
   }
   function focusSessions() {
@@ -316,10 +321,6 @@ const CrewRail = (() => {
       e.preventDefault();activatePreview(option,true);return;
     }
     const row=e.target.closest('#crew .crew-row');
-    if(e.target.closest('button[data-cf=options]')) {
-      if(e.key===' '||e.key==='Enter') e.stopPropagation();
-      return;
-    }
     if(!row && !(e.key==='ArrowLeft' && e.target.closest('#workstreams .ws-row') && !e.target.closest('input'))) return;
     if(mode || e.altKey || e.metaKey || e.ctrlKey) return;
     if(row && e.key==='ArrowRight') {
@@ -339,16 +340,24 @@ const CrewRail = (() => {
   function paintRooms() {
     const list=RoomScope.rooms(), id=RoomScope.activeRoomId();
     const trigger=menu.querySelector('[data-cf=rooms]');
-    menu.querySelector('.cf-nav').classList.toggle('cf-single',list.length<2);
     trigger.hidden=list.length<2;
+    if(trigger.hidden) rooms.hidden=true;
     const active=list.find(r=>r.id===id);
-    setText(trigger,(rooms.hidden?'▸ ':'▾ ')+(active?.name || 'All rooms'));
-    trigger.title=active?.name || 'All rooms'; trigger.setAttribute('aria-expanded',String(!rooms.hidden));
+    const label=active?.name || 'All rooms';
+    setText(trigger.querySelector('span'),label);
+    trigger.title='Filter by room · '+label;
+    trigger.setAttribute('aria-label',trigger.title);
+    trigger.classList.toggle('cf-scoped',!!active);
+    trigger.setAttribute('aria-expanded',String(!rooms.hidden));
     const sig=JSON.stringify([id,list.map(r=>[r.id,r.name])]);
     if(sig===roomKey) return;
     roomKey=sig;
-    rooms.innerHTML=[{id:'',name:'All rooms'},...list].map(r=>
-      '<button type="button" data-cf="room" data-room="'+esc(r.id)+'" aria-pressed="'+(r.id===(id||''))+'">'+esc(r.name)+'</button>').join('');
+    const pencil=typeof RailIcons!=='undefined'?RailIcons.svg('pencil'):'Edit';
+    rooms.innerHTML=[{id:'',name:'All rooms'},...list].map(r=>{
+      const key='<button type="button" data-cf="room" data-room="'+esc(r.id)+'" aria-pressed="'+(r.id===(id||''))+'">'+esc(r.name)+'</button>';
+      return !r.id ? key : '<div class="cf-choice">'+key+'<button type="button" data-cf="rename-room" data-room="'+esc(r.id)+
+        '" aria-label="Rename '+esc(r.name)+'" data-tip="Rename room">'+pencil+'</button></div>';
+    }).join('');
   }
   function activatePreview(b,actions=false) {
     const w=Workstreams.get(b.dataset.session);
@@ -360,17 +369,24 @@ const CrewRail = (() => {
       row?.querySelector('.ws-kebab')?.click();
     });
   }
+  let trayCount=0;
   function drawer(id) {
     if(drawers.has(id)) return drawers.get(id);
     const root=document.createElement('div');
     root.className='cf-drawer';
+    root.id='cf-tray-'+(++trayCount);
+    root.setAttribute('role','group');
     root.dataset.owner=id;
     root.innerHTML='<div class="cf-clip"><div class="cf-page"></div></div>';
     const page=root.firstChild.firstChild;
     const more=document.createElement('button');
     more.type='button';more.dataset.cf='older';more.hidden=true;
-    root.firstChild.append(more);
-    const entry={root,page,more};
+    const bench=document.createElement('button');
+    bench.type='button';bench.dataset.cf='bench';
+    bench.dataset.tip='Session Overview · See chats side by side';
+    bench.innerHTML=RailIcons.svg('sessions');
+    root.firstChild.append(more,bench);
+    const entry={root,page,more,bench};
     stack.append(root);drawers.set(id,entry);
     return entry;
   }
@@ -388,6 +404,18 @@ const CrewRail = (() => {
       d.more.setAttribute('aria-expanded',String(!!d.full));
     }
   }
+  function chatTip(title,text) { return text ? title+' — '+text : title; }
+  function setChatTip(row,title,text) {
+    // Tooltip adopts title on first hover or keyboard focus. Keep that source
+    // and the open card current without recreating a native tooltip.
+    const tip=chatTip(title,text);
+    const attr=row.hasAttribute('title')?'title':'data-tip';
+    if(row.getAttribute(attr)!==tip) row.setAttribute(attr,tip);
+    if(row.getAttribute('aria-describedby')==='station-tip') {
+      const card=$('station-tip');
+      if(card && !card.hidden) setText(card,tip.slice(0,Tooltip.MAX_LEN));
+    }
+  }
   function preview(d,mine,needs) {
     // Use the same typography and row geometry for other open agents.
     // Menus are always handed back to the real list for that agent.
@@ -396,7 +424,9 @@ const CrewRail = (() => {
       const stamped=state.meta && text.endsWith(' · '+state.meta);
       const sel=w.id===Workstreams.activeId();
       return '<button type="button" class="ws-row'+(sel?' sel':'')+(stamped?' cf-stamped':'')+
-        '" data-cf="pinned" data-session="'+esc(w.id)+'"'+(sel?' aria-current="true"':'')+'>'+
+        '" data-cf="pinned" data-session="'+esc(w.id)+'"'+(sel?' aria-current="true"':'')+
+        // A settled chat shows one line: its preview rides the hover tip.
+        ' title="'+esc(chatTip(App.sessionDisplayName(w),text))+'">'+
         '<span class="'+state.dot+'"></span><span class="ws-title">'+esc(App.sessionDisplayName(w))+'</span>'+
         (w.pinned?'<span class="ws-pin">'+RailIcons.svg('pin')+'</span>':'')+
         '<span class="ws-meta">'+esc(state.meta)+'</span><span class="ws-kebab" title="Session actions"></span>'+
@@ -426,7 +456,8 @@ const CrewRail = (() => {
     for(const [id,group] of groups) {
       const d=drawer(id);
       d.root.style.order=group.index;
-      d.root.style.setProperty('--cf-ink',group.color);
+      const label='Session Overview for '+name(id);
+      if(d.bench.getAttribute('aria-label')!==label) d.bench.setAttribute('aria-label',label);
       if(id!==host && !mode) {preview(d,group.mine,needs);fold(d);}
       d.root.inert=false;
       if(!d.root.classList.contains('cf-open')) {
@@ -449,6 +480,18 @@ const CrewRail = (() => {
       }
     }
     for(const [id,group] of groups) drawers.get(id).last=group.mine;
+  }
+  function markOverseer(row) {
+    if(row.dataset.agentId!=='agent' || row.querySelector('.cf-crown')) return;
+    const label=row.querySelector('.crew-nm');
+    if(!label) return;
+    const crown=document.createElement('span');
+    crown.className='cf-crown';
+    crown.dataset.tip='Station Overseer · Available in every room';
+    crown.setAttribute('aria-hidden','true');
+    crown.innerHTML=RailIcons.svg('crown');
+    label.after(crown);
+    row.setAttribute('aria-description','Station Overseer. Available in every room.');
   }
   function render() {
     if(typeof App==='undefined'||!$('screen-game')?.classList.contains('active')||!$('crew')||!$('ws-wrap')) return;
@@ -490,17 +533,31 @@ const CrewRail = (() => {
       const mine=(id==='agent'?list:filtered).filter(w=>App.railHasAgent(w,id));
       const alert=needs.some(q=>q.aid===id || (q.wsId && mine.some(w=>w.id===q.wsId)));
       row.style.order=n*2;
+      markOverseer(row);
       let badge=row.querySelector('.cf-count');
       if(!badge) {badge=document.createElement('span');badge.className='cf-count';badge.setAttribute('aria-hidden','true');row.append(badge);}
       const open=expanded.has(id);
-      setText(badge,(alert?'? ':'')+mine.length+(pins.has(id)?' ◆':open?' ▾':' ▸'));
+      setText(badge,(alert?'? ':'')+mine.length+(pins.has(id)?' ◆':''));
+      badge.classList.toggle('cf-pinned',pins.has(id));
       badge.classList.toggle('cf-alert',alert);
       row.setAttribute('aria-expanded',String(open));
       if(!row.querySelector('[data-cf=options]')) {
         row.insertAdjacentHTML('beforeend',button('options','',name(id)+' actions'));
-        row.querySelector('[data-cf=options]').setAttribute('aria-haspopup','true');
+        const options=row.querySelector('[data-cf=options]');
+        options.setAttribute('aria-haspopup','true');
+        // Keep key activation on the menu button, before the parent row handles Enter.
+        options.addEventListener('keydown',event=>event.stopPropagation());
+        const portrait=row.querySelector('.crew-portrait');
+        if(portrait && row.querySelector('.crew-grip')) portrait.dataset.tip='Drag to reorder · Alt+Up / Alt+Down';
       }
-      if(open) group.set(id,{mine,index:n*2+1,color:row.querySelector('.crew-name')?.style.color||'var(--ph)'});
+      // The row is a button. Keep interactive chats outside it, but
+      // expose one disclosure and its tray to assistive technology.
+      if(open) {
+        const tray=drawer(id).root;
+        tray.setAttribute('aria-label','Chats with '+name(id));
+        row.setAttribute('aria-controls',tray.id);
+        group.set(id,{mine,index:n*2+1});
+      } else row.removeAttribute('aria-controls');
     });
     paintDrawers(group,selected,needs);
     // Move the original control. The walkthrough, keyboard and COMMS owner
@@ -524,6 +581,7 @@ const CrewRail = (() => {
         if(!detail) {detail=document.createElement('span');detail.className='cf-detail';row.append(detail);}
         const text=model.detail(w,needs);
         setText(detail,text);detail.hidden=!text;
+        setChatTip(row,Workstreams.titleOf(w),text);
         // The file preview can already include this exact relative time.
         const age=row.querySelector('.ws-meta')?.textContent;
         row.classList.toggle('cf-stamped',!!age && text.endsWith(' · '+age));

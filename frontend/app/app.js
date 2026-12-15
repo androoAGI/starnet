@@ -5270,8 +5270,8 @@ const App = (() => {
       if (rec) { const next = railReceipt(w); if (rec.textContent !== next) rec.textContent = next; }
       const cls = rowClass(w, st, activeId) + (project ? ' proj-sess-full' : ''); if (li.className !== cls) li.className = cls;
       const label = railRowLabel(w, st, project); if (li.getAttribute('aria-label') !== label) li.setAttribute('aria-label', label);
-      // Tooltip adoption moves title into data-tip. Update whichever owns it so a live
-      // approval/resume/completion cannot leave the previous state on hover or focus.
+      // CrewRail.sync owns the nested preview, including the open tooltip. Keep updating project and browse rows here.
+      if (!project && typeof CrewRail !== 'undefined' && CrewRail.nested()) return;
       const tip = railRowTip(w, st, project), tipAttr = li.hasAttribute('title') ? 'title' : 'data-tip';
       if (li.getAttribute(tipAttr) !== tip) li.setAttribute(tipAttr, tip);
       const card = el('station-tip');

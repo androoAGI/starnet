@@ -48,7 +48,7 @@ const CrewBench = (() => {
     if (!w) return;
     StationUI.closeTerm(key);
     if (!RoomScope.belongsToRoom(w) || !RoomScope.showsAgent(aid)) {
-      const home=RoomScope.rooms().find(r=>r.id===w.roomId);
+      const home=RoomScope.rooms().find(r=>r.memberIds?.includes(w.roomId) || r.id===w.roomId);
       RoomScope.setRoom(home?.id || null,{pan:true});
       if (!RoomScope.showsAgent(aid) || !RoomScope.belongsToRoom(w)) RoomScope.setRoom(null,{pan:false});
     }
@@ -99,14 +99,15 @@ const CrewBench = (() => {
     const preview=picture?'<img alt="" hidden>':'';
     const fileLabel=file?(picture?'':leaf(file.path)):'';
     const text=caption===title?'':caption;
+    const detail=m.attn?action('review','Review ›','class="cb-highlight"'):
+      file?action('file','Open file ↗','title="'+esc(file.path)+'"'):
+      hasCheck?'<span>'+(m.check?'✓ Check passed':'Check failed')+'</span>':'';
     node.innerHTML='<header><span>'+num+'</span><b>'+esc(author)+'</b><em>'+esc(status)+'</em></header>'+
-      '<button type="button" data-cb="focus" class="cb-face" aria-label="Focus '+esc(title)+'">'+
+      '<button type="button" data-cb="focus" class="cb-face" data-tip="Open chat" aria-label="Open chat for '+esc(title)+'">'+
       '<strong>'+esc(title)+'</strong>'+preview+
       (fileLabel?'<span class="cb-path">'+esc(fileLabel)+'</span>':'')+
       (text?'<span class="cb-reply">'+esc(text)+'</span>':'')+'</button>'+
-      '<footer>'+(m.attn?action('review','Review ›','class="cb-highlight"'):
-        file?action('file','Open ↗','title="'+esc(file.path)+'"'):hasCheck?'<span>'+(m.check?'✓ Check passed':'Check failed')+'</span>':'')+
-      action('focus','Chat ›','aria-label="Open chat for '+esc(title)+'"')+'</footer>';
+      (detail?'<footer>'+detail+'</footer>':'');
     if(picture) ContextStrip.thumbnail(node.querySelector('img'),file);
     return {sig,node,file,ask:m.attn};
   }
@@ -157,16 +158,17 @@ const CrewBench = (() => {
     }
     cards=keep;
     const count=(shelf?active:stored).filter(w=>has(w,scope)).length;
-    const bar=action('shelf',(shelf?'‹ Chats':'Shelf')+' · '+count,'aria-pressed="'+shelf+'" title="Shipped and archived chats"')+
+    const bar=(shelf || count?action('shelf',(shelf?'‹ Active chats':'Shipped & archived')+' · '+count):'')+
       '<span>'+(shelf?'Shipped & archived':'All rooms')+'</span>'+
       (pages>1?action('prev','‹','aria-label="Previous page" '+(page===0?'disabled':''))+' '+(page+1)+' / '+pages+action('next','›','aria-label="Next page" '+(page===pages-1?'disabled':'')):'')+
       (scope && !shelf?action('new','+ New chat','aria-label="New chat with '+esc(label(scope))+'"'):'');
     if(bar!==menuKey) {menuKey=bar;host.querySelector('.cb-bar').innerHTML=bar;}
-    if(restore && !focus.isConnected) {
+    if(restore && (!focus.isConnected || document.activeElement!==focus)) {
       const next=Array.from(host.querySelectorAll('button')).find(b=>b.dataset.cb===restore[0] && b.dataset.scope===restore[1] && b.closest('[data-session]')?.dataset.session===restore[2]);
-      (next || host.querySelector('[aria-pressed=true]'))?.focus({preventScroll:true});
+      const fallback=next?.disabled?host.querySelector('[data-cb=prev]:enabled,[data-cb=next]:enabled'):null;
+      (fallback || next || host.querySelector('[aria-pressed=true]'))?.focus({preventScroll:true});
     }
   }
-  if (typeof StationUI!=='undefined') StationUI.registerWindow(key,'BENCH',build,{className:'cf-bench',wide:true,onClose:closed});
+  if (typeof StationUI!=='undefined') StationUI.registerWindow(key,'SESSION OVERVIEW',build,{className:'cf-bench',wide:true,onClose:closed});
   return {open,refresh,arrange,split};
 })();

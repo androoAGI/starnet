@@ -322,7 +322,9 @@
       node('outbox', 'OUTBOX', d.fresh && !display.sample ? 'Get the result' : display.output)]
       .join('<span class="wf-belt"><span class="rail"></span></span>');
     const button = (key, label, primary) => '<button type="button" class="bb sm' + (primary ? ' refit-primary' : '') + '" data-repeat-action="' + key + '"' + (key === 'place' && ui.action?.run ? ' data-run-once="yes"' : '') + '>' + label + '</button>';
-    const plan = d.plan, rs = rooms(st);
+    const plan = d.plan, raw = rooms(st);
+    const group = id => typeof RoomScope !== 'undefined' && RoomScope.displayId ? RoomScope.displayId(id,st) : id;
+    const rs = raw.map(r=>({id:r.id,name:typeof RoomScope!=='undefined' && RoomScope.nameRecord ? RoomScope.nameRecord(st,r.id).name : r.name}));
     const top = '<section class="wfw-sec wfw-repeat"><div class="wfw-head"><h3>' + (plan ? (d.fromHome ? 'Review your task' : d.fresh ? 'Review layout' : 'Review ' + esc(plan.line.label)) : same ? esc(same.name) : 'Make a workflow') + '</h3>'
       + (d.fresh ? '<span class="wfw-note">Preview only</span>' : '<span class="wfw-note">From ' + esc(name(d.author)) + ' · ' + esc(d.title) + '</span>') + '</div>'
       + '<div class="wfw-mapwrap"><div class="wf-strip wfw-map">' + map + '</div></div>';
@@ -359,7 +361,7 @@
     const selected = home && !d.fixedRoom && d.roomId === d.homeId ? '@auto' : d.roomId;
     const roomList = (home ? option('@auto', 'Auto · ' + home.name, selected) : '')
       + (d.roomId && !rs.some(r => r.id === d.roomId) ? option(d.roomId, 'Room removed', d.roomId) : '')
-      + rs.map(r => option(r.id, r.name, selected)).join('') + option('', 'Add a new room', selected);
+      + rs.filter(r=>group(r.id)===r.id).map(r => option(group(d.roomId)===r.id ? d.roomId : r.id, r.name, selected)).join('') + option('', 'Add a new room', selected);
     if (d.fresh) return setup(d, agent, agentList, roomList, button, esc, rs.find(r => r.id === d.roomId));
     const start = '<p class="wfw-note repeat-start">' + (clean(d.example) ? (d.trimmed ? 'The first 1,000 characters become the example. ' : 'The workflow saves the style example. ') : '') + 'Send a brief to start each job.</p>';
     return top + start + '<div class="repeat-fields"><label>Name<input id="repeat-name" class="wfw-field" maxlength="48" value="' + esc(d.name) + '"></label>'

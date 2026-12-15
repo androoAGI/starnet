@@ -1,0 +1,45 @@
+/* VECTOR A • COMMS lettering only. Keep the station's VT323
+   metrics and let the selected phosphor drive the core and reflected light. */
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
+  --tube-lit: color-mix(in srgb, var(--ph) 70%, var(--vx-core));
+  --tube-prose: color-mix(in srgb, var(--vx-core) 72%, var(--ph));
+  --tube-dim: color-mix(in srgb, var(--text) 89%, var(--ink));
+  --tube-label: 0 0 2px color-mix(in srgb, currentColor 38%, transparent),
+                0 0 7px color-mix(in srgb, currentColor 54%, transparent),
+                0 0 15px color-mix(in srgb, currentColor 26%, transparent);
+  --tube-read: 0 0 2px rgba(var(--ph-rgb), .42), 0 0 9px rgba(var(--ph-rgb), .34);
+  --tube-soft: 0 0 5px rgba(var(--ph-rgb), .36);
+
+  @media (prefers-contrast: more) {
+    --tube-label: none;
+    --tube-read: none;
+    --tube-soft: none;
+    --tube-dim: var(--text);
+  }
+
+  & #chat-panel {
+    & #comms-title .comms-session, & #cf-context .cf-open > span {
+      color: var(--tube-prose); text-shadow: var(--tube-soft);
+    }
+    & #cf-context [data-action=goal], & #chat-input {
+      color: var(--tube-prose);
+      text-shadow: var(--tube-read);
+    }
+    & #cf-context [data-action=goal] b {
+      color: var(--tube-lit); letter-spacing: .06em; text-shadow: var(--tube-label);
+    }
+    & :is(#chat-log,#gc-log) .cmsg:is(.agent,.user):not(.tool,.consent,.turnin,.nudge) {
+      & > .cmsg-head .who, & > .who {
+        letter-spacing: .1em;
+        text-shadow: var(--tube-label);
+      }
+      & > .cmsg-head .cmsg-ts { color: var(--tube-dim); opacity: .8; text-shadow: var(--tube-soft); }
+      & > .body {
+        color: var(--tube-prose);
+        text-shadow: var(--tube-read);
+      }
+      &.user > .body { color: color-mix(in srgb, var(--gold) 52%, var(--tube-prose)); }
+      & > .body :is(pre,code,.md-pre,.md-code,button) { text-shadow: none; }
+    }
+  }
+}

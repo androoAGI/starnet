@@ -19,7 +19,7 @@ const FloorRoutes = (() => {
   function frameRoom(room,select=false) {
     moving=true;
     try {
-      if (select && RoomScope.activeRoomId()!==room) RoomScope.setRoom(room,{pan:false});
+      if (select && RoomScope.activeRoomId()!==(RoomScope.displayId?.(room) || room)) RoomScope.setRoom(room,{pan:false});
       World.frameReviewRoom?.(room);
     }
     finally { moving=false; }
@@ -36,7 +36,7 @@ const FloorRoutes = (() => {
       height=sheet.offsetHeight;
       if(resizeTimer) clearTimeout(resizeTimer);
       resizeTimer=setTimeout(()=>{
-        if(review && sheet===panel() && RoomScope.activeRoomId()===room) frameRoom(room);
+        if(review && sheet===panel() && RoomScope.activeRoomId()===(RoomScope.displayId?.(room) || room)) frameRoom(room);
       },110);
     });
     watcher.observe(sheet);
@@ -80,7 +80,11 @@ const FloorRoutes = (() => {
     return true;
   }
   const key=p=>p.x+','+p.y;
-  function project(list,origin) {
+  function sharedFloor(st,p) {
+    return p.other && typeof RoomScope!=='undefined' && RoomScope.displayId &&
+      RoomScope.displayId(p.room,st)===RoomScope.displayId(p.other,st);
+  }
+  function project(list,origin,st) {
     const local=p=>({...p,x:p.x-origin.tx,y:p.y-origin.ty});
     const collect=new Map(), ports=new Map(), hits=new Map(), desks=new Map();
     const register=(p,r,i)=>{
@@ -102,6 +106,7 @@ const FloorRoutes = (() => {
         if(r.row.id===chosen) ports.delete(key(p));
       }
       for(const t of r.ports) {
+        if(sharedFloor(st,t)) continue;
         const p=local(t);
         // An endpoint must face its own computer, including a rerouted
         // socket on the short edge of a multi-tile desk. Thresholds follow
@@ -172,7 +177,7 @@ const FloorRoutes = (() => {
     }
     const list=WorkRoutes.routes(st,Pipeline);
     if(!scene || scene.list!==list || scene.chosen!==chosen || scene.draft!==draft || scene.origin!==geo.origin) {
-      scene=project(list,geo.origin);
+      scene=project(list,geo.origin,st);
       if(review && !draft) review=list.find(r=>r.row.id===chosen) || null;
     }
     const live={}, show=[];
@@ -298,7 +303,10 @@ const FloorRoutes = (() => {
       }
       if(r.row.id===chosen) for(const p of r.ports) {
         const [x,y]=pt(local(p));
-        const label=p.other?p.kind+' '+(st.roomById(p.other)?.name||'').toUpperCase():p.kind==='IN'?'INBOX':'OUTBOX';
+        const scope=typeof RoomScope!=='undefined' && RoomScope;
+        if (sharedFloor(st,p)) continue;
+        const dest=p.other && (scope?.nameRecord?.(st,p.other) || st.roomById(p.other));
+        const label=p.other?p.kind+' '+(dest?.name||'').toUpperCase():p.kind==='IN'?'INBOX':'OUTBOX';
         ctx.save();
         ctx.textAlign='center';ctx.font='15px VT323, monospace';ctx.textBaseline='top';
         const w=Math.min(156,ctx.measureText(label).width)+8;
