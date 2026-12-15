@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "8b79bdb27af1edea170b2921ef6c2b437c39aa0a",
+    "sourceCommit": "48151de43f396a1d7eb659cd582e7bdc40089e67",
     "pathSetSha256": "b3567c9d84282a2af7e2f7599952affce4d957beb2083d4378ec8884a7cb5790",
     "files": [
       {
@@ -253,8 +253,8 @@
       },
       {
         "path": "frontend/app/build.js",
-        "bytes": 752637,
-        "sha256": "25a5685720b09f16e59622b151c979644d04324e6a6b864a754d311c860dc4f9"
+        "bytes": 752933,
+        "sha256": "f7bc67e876572fc41bd5d011521a3ba3e12628a69178b287f915d172df6cc3d1"
       },
       {
         "path": "frontend/app/buildshare.js",
@@ -1583,8 +1583,8 @@
       },
       {
         "path": "frontend/app/workflowpanel.js",
-        "bytes": 220665,
-        "sha256": "af5fa2b4d471e8f1024c0c1893939bfe41a83015e3a7f0f8a2a9de306d774755"
+        "bytes": 225813,
+        "sha256": "be5e506c3da559739fc9a59437aaeb4392d0938e12d006330ee98215fe44e042"
       },
       {
         "path": "frontend/app/workflowstrip.js",
@@ -2053,8 +2053,8 @@
       },
       {
         "path": "frontend/css/workflow-panel.css",
-        "bytes": 47596,
-        "sha256": "8b2de60c4a6adfef35b99a361fde103508b713ff91839974a80a51e98e1c9a00"
+        "bytes": 59335,
+        "sha256": "dff7ba8b9f7f6d6941eba0d0913e545156ca0d6820be26878639f659270899ff"
       },
       {
         "path": "frontend/css/workflow-strip.css",
