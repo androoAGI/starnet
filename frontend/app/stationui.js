@@ -900,7 +900,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   }
   function chipTitle(key) {
     const w = open[key];
-    // prefer the live title text; fall back to the term key so a chip is never blank
+    // Use the destination the button restores. The window title only names its menu.
+    const tab = w?.querySelector('.fam-tabs [aria-selected="true"]');
+    if (tab?.firstChild?.nodeValue?.trim()) return tab.firstChild.nodeValue.trim();
     const t = w && w.querySelector('.term-title');
     return (t && t.textContent.trim()) || String(key).toUpperCase();
   }
