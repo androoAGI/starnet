@@ -139,7 +139,7 @@ function connections(G){
    const type=p.t==='equipment_case'?'case':equipment(p.t);
    // The guide is a hollow perimeter. Actual floor fittings occupy their
    // tiles even where navigation deliberately allows feet to pass.
-   if(!type&&p.block===false&&!/^(?:deck_light|arc_floorlight|steamvent|floor_vent_sq|floor_hatch|floor_grille|floor_grate|industrial_floorvent|cablerun|hazardpad|decal_(?:arrow|gear|medcross|wrench|power)|rug(?:_.+)?|.+_rug)$/.test(p.t))continue;
+   if(!type&&p.block===false&&!/^(?:filter|merger|splitter|joiner|loop|airlock|brass_floorlamp|monstera|deck_light|arc_floorlight|steamvent|floor_vent_sq|floor_hatch|floor_grille|floor_grate|industrial_floorvent|cablerun|hazardpad|decal_(?:arrow|gear|medcross|wrench|power)|rug(?:_.+)?|.+_rug)$/.test(p.t))continue;
    const source=type?{p,id,type,uses:0,tiles:[]}:null;
    for(let y=p.y;y<p.y+(p.h||1);y++)for(let x=p.x;x<p.x+(p.w||1);x++){
      const k=key(x,y);
@@ -164,7 +164,8 @@ function connections(G){
  const clear=(k,x,y)=>!ports.has(k)&&!stops.has(k)&&!G.blockedTiles?.has(x+','+y);
  for(const source of sources){
    const {p,id}=source;
-   if(p.r||p.m||p.w!==3)continue;
+   // Both the two-tile Build desks and legacy three-tile desks fit the case plug.
+   if(p.r||p.m||(p.w!==3 && !(p.w===2 && (p.t==='desk'||p.t==='desk2'))))continue;
    const loom=(kind,mirror,...types)=>{
      // The recessed channel at the starmap passes under the operator's
      // seat rails and grille. No other prop can occupy its route.

@@ -194,6 +194,21 @@ const props=[
 const home={...station('auto'),COLS:26,ROWS:18,props,zoneGrid:[],doorDefs:[]};
 for(let y=3;y<14;y++)for(let x=4;x<22;x++)home.zoneGrid[y*26+x]=id;
 const bundles=plan(home);
+const catalog=require('../frontend/app/propsprites.js');
+for(const t of ['desk','desk2']){
+  const placed=props.map(p=>p.t==='desk'?{...p,t,...catalog.footprintAt(t,0)}:p);
+  assert.equal(plan({...home,props:placed}).filter(c=>c.kind==='case').length,2,t+' both plugs fit the Build footprint');
+}
+{
+  const endpoints=[{t:'desk',x:5,y:5,w:2,h:1},{t:'patch_rack',x:5,y:10,w:1,h:1}];
+  const direct=feed(endpoints).find(r=>r.from==='desk');
+  assert.equal(direct.to,'patch_rack');
+  for(const t of ['filter','merger','splitter','joiner','loop','airlock','brass_floorlamp','monstera']){
+    const detour=feed([...endpoints,{t,x:5,y:7,w:1,h:1,block:false}]).find(r=>r.from==='desk');
+    assert.ok(detour);
+    assert.notDeepEqual(detour.points,direct.points,t+' occupies the floor even when it is walkable');
+  }
+}
 assert.deepEqual(Array.from(bundles,c=>c.kind),['rack','cabinet','chart','rack','cabinet','chartEast','case','case']);
 assert.deepEqual(Array.from(bundles[2].points.flat()),[138,362,165,400,204,414,246,416,293,418,322,446,357,456,393,427,418,401]
   .map((n,i)=>i%2?36+(n-156)/4:48+(n-24)/4));

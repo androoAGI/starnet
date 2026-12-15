@@ -193,6 +193,20 @@ WM.setPropRules(t=>{
   return s?{mount:s.mount||null,stack:!!s.stack,surface:!!s.surface,flat:!!s.flat}:null;
 });
 const {presets}=require('../frontend/app/roomfinish.js');
+{
+  // A desk behind a centred chart can be trapped between the table and hull
+  // even when its side is reachable. Test from the actual entrance.
+  const s=WM.create(),name='HAB-466';
+  assert.ok(s.addRoom({name,kind:'hab',rect:{x1:6,y1:16,x2:11,y2:21}}).ok);
+  assert.ok(s.placeHallway({rect:{x1:8,y1:11,x2:9,y2:15}}).ok);
+  const config={...env,crew:[],heroId:null,furnishProfile:'helm'};
+  const edit=SB.planEdit(s.serialize(),{refurnish:{room:name,style:presets.helm[0]}},config);
+  assert.ok(edit.ok && SB.apply(s,edit.plan,config).ok);
+  const g=s.projectGeometry(),{tx,ty}=g.origin;
+  const desk=s.props().find(p=>p.t==='df_desk');
+  assert.ok(desk && s.props().some(p=>p.t==='holo_table'),'compact helm fits its chart and control desk');
+  assert.ok([8,9].every(x=>[0,1].some(i=>g.path(x-tx,15-ty,desk.x+i-tx,desk.y+desk.h-ty))),'both entry tiles reach the front of the desk');
+}
 const samples = {
   home:['meeting','starmap_table'],helm:['comms','holo_table'], medical:['lab','diag_scanner'],
   fabrication:['workshop','weld_robot'], biology:['lab','vat'], hydroponics:['garden','hydro_bed'],
@@ -236,7 +250,15 @@ assert.ok(destination.props().every(p=>Sprites.spec(p.t)));
     assert.ok(result.doc.props.every(p=>Sprites.spec(p.t)));
     const station=WM.create();
     assert.ok(station.replaceLayout(result.doc).ok,id);
-    const plan=Finish.slots(station.projectGeometry(),id!=='orion'&&id!=='lunar-survey');
+    const geo=station.projectGeometry();
+    // Walk every shared entrance on the imported layout, after ID remapping.
+    const doors=new Map();
+    for(const [x,y,u,v] of geo.doorDefs) {
+      const pair=[geo.zoneGrid[geo.idx(x,y)],geo.zoneGrid[geo.idx(u,v)]].sort().join('/');
+      doors.set(pair,doors.get(pair)||geo.walkable(x,y)&&geo.walkable(u,v));
+    }
+    for(const [pair,pass] of doors)assert.ok(pass,id+' furniture blocks all entrances between '+pair);
+    const plan=Finish.slots(geo,id!=='orion'&&id!=='lunar-survey');
     const equipped=[...plan.rooms.values()].filter(row=>row.some(s=>s.part!=='empty'));
     assert.equal(equipped.length,['orion','lunar-survey','the-annex'].includes(id)?1:0,id);
     assert.ok(station.undo());
