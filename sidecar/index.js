@@ -22980,7 +22980,7 @@ async function runOnceCore(o) {
   // never for /v1 (o.toolsOptional): its taskKey is per-AGENT, so a durable brief left clarifying by one client would
   // swallow the next client's request as the answer (#96 follow-up). Each /v1 request carries its own messages.
   if (isTask && o.taskKey && !o.toolsOptional && !grantedRun) {   // a granted run: no brief (it carries the goal and the evidence)
-    try {
+    if (!(getProviderProfile(providerId) || {}).externalHarness) try {   // an ANTIGRAVITY run: no brief either (only StarNet's own loop can settle one: it held agy's crew_dispatch for a brief_proceed agy cannot call)
       const latestUser = TurnDirective.wording(directive);   // the captured words (a captionless attachment turn: its label), never a file's bytes
       if (latestUser) taskBrief = await taskBriefStore.prepare({
         id: 'tb_' + runId, key: String(o.taskKey), streamId: streamId || '', agentId, runId,

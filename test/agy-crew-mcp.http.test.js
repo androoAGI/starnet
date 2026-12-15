@@ -33,7 +33,7 @@ async function readStream(res) {
   fx.env.NODE_OPTIONS = '--require ' + JSON.stringify(preload);
   const rows = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '').split('\n').filter(Boolean).map(l => JSON.parse(l));
   const run = text => fx.request('/api/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
-    provider: 'antigravity', model: 'gemini-4-neon-high', agentId: 'agent', isTask: true, reflect: false, streamId: 's-crew-1',
+    provider: 'antigravity', model: 'gemini-4-neon-high', agentId: 'agent', isTask: true, reflect: false, streamId: 's-crew-1', taskKey: 's-crew-1',
     messages: [{ role: 'user', content: text }] }) });
   const replyOf = events => events.filter(e => e.name === 'agent.token').map(e => e.payload.delta).join('');
   const door = (token, opts) => fetch(fx.baseUrl + '/agy-crew', Object.assign({ method: 'POST',
@@ -78,6 +78,10 @@ async function readStream(res) {
     const reply3 = replyOf(ev3);
     A.ok(/memory_search: /.test(reply3) && !/no StarNet run is live/.test(reply3), 'the next run of the conversation reaches the station again: ' + reply3);
     A.ok(/notebook\.read/.test(reply3), 'memory_search is the station\'s notebook.read, answered by this run\'s own gate (WITHHELD on a bare station with no memory grant): ' + reply3);
+    // a COMMS run (task key) carries no Task Brief: only StarNet's own loop can settle one, so it held agy's dispatch (live 12-15)
+    const ev4 = await readStream(await run('then call crew_dispatch {"agentId":"agent","task":"reply PONG"}'));
+    const reply4 = replyOf(ev4);
+    A.ok(/crew_dispatch: /.test(reply4) && !/Task Brief|brief_proceed/.test(reply4), 'crew_dispatch reaches team.dispatch, never the brief gate: ' + reply4.slice(0, 300));
     A.eq(rows().filter(r => r.argv && r.argv[0] === 'acp').length, 1, 'still one agy for the conversation');
   } catch (e) {
     A.ok(false, 'threw: ' + (e && e.stack || e) + '\n' + fx.output().slice(-3000));
