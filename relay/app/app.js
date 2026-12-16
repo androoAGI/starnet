@@ -1614,7 +1614,55 @@
   }
   // the message box is kept for this tab as it is typed, so a reload into a new app version never loses it
   const COMPOSE_KEY = 'starnet-remote-compose';
-  function autosize() { const ta = $('compose-text'); ta.style.height = 'auto'; ta.style.height = Math.min(140, ta.scrollHeight) + 'px'; try { if (ta.value) sessionStorage.setItem(COMPOSE_KEY, ta.value); else sessionStorage.removeItem(COMPOSE_KEY); } catch (_) {} }
+  // Safari can pan and shrink just the visual viewport when a keyboard opens. Leave pinch zoom alone.
+  function fitPhone() {
+    const screen = window.visualViewport, view = $('view'), ta = $('compose-text');
+    if (screen) {
+      const fit = () => {
+        if (screen.scale !== 1 || !screen.height) return;
+        document.body.style.setProperty('--screen-height', Math.floor(screen.height) + 'px');
+        document.body.style.setProperty('--screen-top', Math.round(screen.offsetTop) + 'px');
+      };
+      screen.addEventListener('resize', fit);
+      screen.addEventListener('scroll', fit);
+      fit();
+    }
+    if (typeof ResizeObserver === 'undefined') return;
+
+    // Remember whether the reader was at the end BEFORE a keyboard, photo or longer draft took space.
+    let follow = true, width = 0;
+    view.addEventListener('scroll', () => {
+      follow = view.dataset.key !== 'thread' || view.scrollHeight - view.scrollTop - view.clientHeight < 4;
+    }, { passive: true });
+    const observer = new ResizeObserver(() => {
+      if (ta.clientWidth !== width) {
+        width = ta.clientWidth;
+        // Measuring a restored draft can change both observed heights. Do that on the next frame.
+        if (width && ta.value) requestAnimationFrame(() => {
+          if (!ta.clientWidth) return;
+          sizeDraft();
+          if (document.activeElement === ta && ta.selectionEnd === ta.value.length) ta.scrollTop = ta.scrollHeight;
+        });
+      }
+      if (view.dataset.key === 'thread' && follow) view.scrollTop = view.scrollHeight;
+      const field = document.activeElement;
+      if (field !== ta && field && /^(INPUT|TEXTAREA)$/.test(field.tagName)) field.scrollIntoView({ block: 'nearest' });
+    });
+    observer.observe(view);
+    observer.observe($('setup'));
+    observer.observe(ta);
+  }
+
+  function sizeDraft() {
+    const ta = $('compose-text');
+    ta.style.height = 'auto';
+    ta.style.height = Math.min(140, ta.scrollHeight) + 'px';
+  }
+  function autosize() {
+    sizeDraft();
+    const text = $('compose-text').value;
+    try { if (text) sessionStorage.setItem(COMPOSE_KEY, text); else sessionStorage.removeItem(COMPOSE_KEY); } catch (_) {}
+  }
 
   /* ---------- pairing ---------- */
   const DECK = ['bar', 'view', 'tabs'];
@@ -1734,6 +1782,7 @@
   });
   $('compose-to').onclick = openSheet;
   $('sheet-scrim').onclick = closeSheet;
+  fitPhone();
   $('compose-text').addEventListener('input', autosize);
   try { const kept = sessionStorage.getItem(COMPOSE_KEY); if (kept && !$('compose-text').value) { $('compose-text').value = kept; autosize(); } } catch (_) {}
   $('compose-text').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && window.matchMedia('(pointer: fine)').matches) { e.preventDefault(); send(); } });
