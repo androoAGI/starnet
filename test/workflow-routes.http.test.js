@@ -84,5 +84,65 @@ const MODEL='workflows/model';
     assert.equal(routine.lastStatus,'error',JSON.stringify(routine).slice(-460));
     assert.match(routine.lastError,/workflow.changed/i);
     console.log('workflow-routes.http: scheduled record, cross-room Run Now and stale schedule refusal passed');
+    const archived=R.rows(st,Pipeline).find(r=>r.id===id);
+    const renewed=R.change(st,env,{...plan,routeVersion:JSON.stringify(archived)},'saved',id);
+    assert.ok(renewed.ok);
+    previous=renewed.row;
+    await publishFloor(server,st.serialize(),{label:'restore archived workflow'});
+    // Review the changes against all matching schedules, including a custom
+    // paused one. Save in place through the same API Work calls.
+    const edit=workflowEdit=>api('/api/cron/update','POST',{workflowEdit});
+    const getJobs=async()=> (await api('/api/cron')).j.jobs.filter(j=>j.dockId===dockId);
+    const custom=await saveLineSchedule(api,{agentId:'sage',dockId,name:'Friday edition',prompt:'Custom Friday message',
+      schedule:'35 8 * * 5',tz:'America/New_York'});
+    assert.ok(custom.saved,custom.error);
+    const tasks=[{aid:'orion',text:'Look for winter print trends.'},{aid:'luna',text:'Write a short winter brief.'}];
+    const req={op:'review',id,tasks};
+    const stale=(await edit(req)).j;
+    assert.equal(stale.summary?.length,2,JSON.stringify(stale).slice(0,210));
+    const pause=await api('/api/cron/update','POST',{id:custom.saved.id,patch:{enabled:false}});
+    assert.equal(pause.status,200);
+    assert.equal((await edit({...req,op:'hold',stamp:stale.stamp})).status,409,'an old review cannot re-enable or change a paused schedule');
+    const prior=await getJobs(), count=fake.seen.length;
+    const review=(await edit(req)).j;
+    assert.ok(review.summary.some(j=>j.custom && !j.enabled));
+    const held=(await edit({...req,op:'hold',stamp:review.stamp})).j;
+    assert.ok(held.ticket,JSON.stringify(held));
+    assert.ok((await getJobs()).every(j=>!j.enabled));
+    assert.notEqual((await trigger()).status,200,'Run Now waits while the editor owns the schedule');
+    assert.equal(fake.seen.length,count);
+    assert.equal((await edit({op:'finish',ticket:held.ticket})).status,409,'a write must be confirmed against the new saved station');
+    const revised=R.change(st,env,{...plan,tasks,routeVersion:JSON.stringify(previous)},'saved',id);
+    assert.ok(revised.ok,revised.msg);
+    await publishFloor(server,st.serialize(),{label:'edit scheduled workflow'});
+    const applied=await edit({op:'finish',ticket:held.ticket});
+    assert.equal(applied.status,200,JSON.stringify(applied.j));
+    assert.equal((await edit({op:'finish',ticket:held.ticket})).status,409,'a confirmation is single-use');
+    assert.equal(fake.seen.length,count,'saving never invokes the provider');
+    await server.restart();
+    const after=await getJobs();
+    assert.equal(after.length,2);
+    for(const old of prior) {
+      const row=after.find(v=>v.id===old.id);
+      assert.ok(row);
+      assert.equal(row.agentId,'orion');
+      assert.equal(row.prompt,old.id===result.saved.id?tasks[0].text:old.prompt);
+      assert.equal(row.nextRunAt,old.nextRunAt);
+      assert.equal(row.enabled,old.enabled);
+      assert.deepEqual(row.schedule,old.schedule);
+    }
+    assert.equal((await server.json('GET','/api/line-jobs/'+item.id)).body.job.id,item.id);
+    assert.equal((await trigger()).status,200);
+    assert.ok(fake.seen.slice(count).some(b=>JSON.stringify(b.messages).includes(tasks[0].text)));
+    assert.ok(fake.seen.slice(count).some(b=>JSON.stringify(b.messages).includes(tasks[1].text)));
+    // Undoing only a downstream instruction may keep the same first agent
+    // and dock. The binding must still reject a mixed version without spend.
+    const changed=R.change(st,env,{...plan,tasks:[tasks[0],plan.tasks[1]],routeVersion:JSON.stringify(revised.row)},'saved',id);
+    assert.ok(changed.ok);
+    await publishFloor(server,st.serialize(),{label:'stale second instruction'});
+    const used=fake.seen.length;
+    assert.notEqual((await trigger()).status,200);
+    assert.equal(fake.seen.length,used);
+    console.log('scheduled edits: agents, prompts, delivery history, restart and stale saves checked');
   } finally { await server.dispose();await fake.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1;});
