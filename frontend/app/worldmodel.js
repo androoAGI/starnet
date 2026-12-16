@@ -1250,6 +1250,9 @@ const WorldModel = (() => {
       // Build previews a translated room with ignoreId. Resizing never translates contents.
       const rm = !resizing && ignoreId && roomById(ignoreId), a = rm?.rects?.[0], b = rects[0];
       const carry = a && b && rectW(a) === rectW(b) && rectH(a) === rectH(b) && (a.x1 !== b.x1 || a.y1 !== b.y1);
+      if(ignoreId && !carry && doc.rooms[ignoreId]) {
+        const blocked=checkWorkResize(ignoreId,rects); if(blocked) return blocked;
+      }
       return displayWallLoss(rects, carry ? [{rm, dx:b.x1-a.x1, dy:b.y1-a.y1}] : []) || { ok:true };
     }
 
@@ -1303,13 +1306,14 @@ const WorldModel = (() => {
          group move / Ctrl+D after an undo used to kill Ctrl+Y. And a NESTED batch (applyLineLayout inside apply) never
          pushed its own slot, yet popped one on failure — the outer batch's (or the user's previous undo). */
       const nested = batchDepth > 0;
+      const verify=!nested && label!=='WORKFLOW' ? workFloor()?.guard(model) : null;
       const inner = nested ? snap() : null;
       const redoKept = nested ? null : redoStack.slice();
       const seqAtStart = seq;
       snapshot(label);
       batchDepth++;
       let r;
-      try { r = fn(); } catch (e) { r = fail('THREW', String((e && e.message) || e)); }
+      try { r = fn(); if(r?.ok && verify) r=verify(model) || r; } catch (e) { r = fail('THREW', String((e && e.message) || e)); }
       finally { batchDepth--; }
       if (!r || !r.ok) {
         if (nested) restore(inner);
@@ -1706,12 +1710,18 @@ const WorldModel = (() => {
       }
       return null;
     }
-    // A saved Work line is equipment even though it owns no Build props.
-    function workSpace(foot, type, ignoreId) {
-      if (!doc.meta?.workflows?.length) return null;
-      const layout = typeof WorkstationLayout !== 'undefined' ? WorkstationLayout : typeof require === 'function' ? require('./workstationlayout') : null;
-      return layout?.reserve(model,foot,type,ignoreId);
+    function workFloor() {
+      if (!doc.meta?.workflows?.some?.(w=>w?.mode==='saved' && w.layout)) return null;
+      return typeof WorkstationLayout !== 'undefined' ? WorkstationLayout : typeof require === 'function' ? require('./workstationlayout') : null;
     }
+    const workSpace=(foot,type,id)=>workFloor()?.reserve(model,foot,type,id);
+    function checkWorkResize(id, rects) {
+      const verify=workFloor()?.guard(model);
+      if(!verify) return null;
+      const next=clone(doc); next.rooms[id].rects=rects;
+      return verify(makeStation(next));
+    }
+    const guardFloor=fn=>(...args)=>!batchDepth && workFloor() ? transact(()=>fn(...args)) : fn(...args);
     function checkProp(foot, ignoreId, type, ignoreSet) {
       if (foot.x2 < foot.x1 || foot.y2 < foot.y1) return fail('NO_RECT', 'nothing to place');
       for (let y = foot.y1; y <= foot.y2; y++) for (let x = foot.x1; x <= foot.x2; x++) {
@@ -3706,8 +3716,10 @@ const WorldModel = (() => {
       });
       for (const b of (clip.belts || [])) {
         const x = ax + b.x, y = ay + b.y, k = beltKey(x, y);
+        const held=workSpace({x1:x,y1:y,x2:x,y2:y},'belt');
         let bad = null;
-        if (!roomAt(x, y)) bad = ['OFF_DECK', 'belts must sit on a deck', 'PART OF IT IS OFF THE STATION FLOOR'];
+        if (held) bad=[held.error,held.msg,held.short];
+        else if (!roomAt(x, y)) bad = ['OFF_DECK', 'belts must sit on a deck', 'PART OF IT IS OFF THE STATION FLOOR'];
         else if (doc.belts[k]) bad = ['ON_BELT', 'a belt is already here', 'A BELT IS ALREADY HERE'];
         else {
           const pid = propAt(x, y), p = pid && propById(pid);
@@ -5029,10 +5041,11 @@ const WorldModel = (() => {
         return surfaceHostFor(propFootprint(propById(p.id) || p), p.id) ? 'surface' : null;
       },
       setWorkflows(rows,temporary=false) { if (!temporary) snapshot('WORKFLOW'); doc.meta.workflows = clone(rows); emit([], {staticBakeUnchanged:true}); return {ok:true}; },
-      addRoom, placeHallway, removeRoom, moveRoom, moveRooms, resizeRoom, setRoomKind, setFloor, setMaterial, setDeck, setWalls, setHull, setFinish, paintTiles, renameRoom,
+      addRoom:guardFloor(addRoom), placeHallway:guardFloor(placeHallway), removeRoom:guardFloor(removeRoom),
+      moveRoom:guardFloor(moveRoom), moveRooms:guardFloor(moveRooms), resizeRoom, setRoomKind, setFloor, setMaterial, setDeck, setWalls, setHull, setFinish, paintTiles, renameRoom,
       setWorkflowDrafts(rows) { snapshot('WORKFLOW DRAFT'); doc.meta.workflowDrafts = clone(rows); emit([], { staticBakeUnchanged: true }); return { ok: true }; },
       addProp, removeProp, setStationPlan, moveProp, moveProps, canMoveProp, canMoveProps, rotateProp, faceProp, mirrorProp, assignPropAgent, assignDesk, ensureWorkstation, homeWorkstation, setHomeWorkstation, configureJunction, swapJoinerMerger, setSplitDivide, bindConnector, bindPlugin, bindApp, placePluginTerminal, setDoorState, setPropProject, setPropBrief, setPropRole, setPropHands, setPropLabel, setPropLimits, setSendTo, sendToRefusal, sendToChoices, lineLetter, lineName, lineNameAt, lineNameKey, lineNameTaken, oldHandoffBelts, convertHandoffBelt,
-      setBelt, removeBelt, removeBelts, placeBeltRun, connectBelt, connectionPreview, hookedBelts, stampBlueprint, insertBayBetween, canInsertBayBetween, transact, lineGraph, applyLineLayout, blueprintGraph,
+      setBelt, removeBelt, removeBelts, placeBeltRun, connectBelt, connectionPreview, hookedBelts, stampBlueprint:guardFloor(stampBlueprint), insertBayBetween, canInsertBayBetween, transact, lineGraph, applyLineLayout, blueprintGraph,
       // agent-bay binding queries
       propsByType, propsByAgent, pipelineEdges, setPipelineEdges, addPipelineEdge, removePipelineEdge, agentRoomId, bayObjects,
       capForProp: t => CAP_PROP_MAP[t] || null,   // a prop type's capability objectType (single source for the UI)

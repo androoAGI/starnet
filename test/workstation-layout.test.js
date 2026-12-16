@@ -116,6 +116,39 @@ for(const st of [fresh(),vintage()]) for(const rm of st.rooms().filter(r=>r.kind
 }
 
 // The same pair on a second workflow must get separate seats and tracks.
+// Build previews must agree with commits even before the first floor draw.
+{
+  const st=fresh(),row=make('r5',2);
+  row.layout=L.plan(st,row).layout;st.setWorkflows([row]);
+  const p=L.geometry(st,row).desks[0];
+  const cold=()=>WM.create(structuredClone(st.doc()));
+  const clip={nodes:[{oid:'p6',t:'intake',x:0,y:0,w:1,h:1},{oid:'p7',t:'outbox',x:14,y:0,w:1,h:1}],
+    links:[],belts:Array.from({length:13},(_,i)=>({x:i+1,y:0,d:'E'}))};
+  const preview=cold().checkPaste(clip,1,p.y);
+  assert.equal(preview.error,'WORK_RESERVED');
+  assert.ok(preview.badTiles.includes(key(p.x,p.y)));
+  assert.equal(st.pasteLines(clip,1,p.y).error,'WORK_RESERVED');
+  const flowers=st.props().filter(q=>q.t==='plant' && q.x===0 && st.roomAt(q.x,q.y)==='r5').map(p=>p.id);
+  assert.equal(flowers.length,2);
+  assert.equal(st.canMoveProps(flowers,p.x,0).error,'WORK_RESERVED');
+  const group=cold(),before=structuredClone(group.doc());
+  assert.equal(group.moveProps(flowers,p.x,0).error,'WORK_RESERVED');
+  assert.deepEqual(group.doc(),before);
+  assert.ok(group.moveProps(flowers,1,0).ok);
+  assert.ok(L.geometry(group,row));
+  const smaller=cold();
+  for(const q of smaller.props().slice()) if(q.x>=10 && smaller.roomAt(q.x,q.y)==='r5') smaller.removeProp(q.id);
+  const rect={...smaller.roomById('r5').rects[0],x2:9};
+  assert.ok(L.geometry(smaller,row));
+  assert.equal(smaller.canPlaceRoom([rect],'hab','r5').error,'WORK_RESERVED');
+  assert.equal(smaller.resizeRoom('r5',rect).error,'WORK_RESERVED');
+  assert.ok(L.geometry(smaller,row));
+  assert.equal(smaller.removeRoom('r5').error,'WORK_RESERVED');
+  assert.ok(L.geometry(smaller,row));
+  smaller.setWorkflows([]);
+  assert.ok(smaller.resizeRoom('r5',rect).ok);
+}
+
 // Changing a brief can reuse the exact layout without reserving it twice.
 {
   const st=vintage(), a=make('r1',2), b=make('r1',2,'b');

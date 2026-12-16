@@ -280,19 +280,30 @@ const WorkstationLayout = (() => {
     }
     return info;
   }
+  const reserved=item=>({ok:false,error:'WORK_RESERVED',code:'WORK_RESERVED',msg:'Keep the workflow clear. Change its conveyor in Work.',short:'Reserved by Work',workflowId:item.row.id});
+  // Multi-piece edits can each leave a path and together seal the last aisle.
+  // Capture the fitted IDs before the first move, including on a cold preview.
+  function guard(st) {
+    const prior=fitted(st).fitted;
+    if(!prior.length) return null;
+    return candidate=>{
+      const ids=new Set(fitted(candidate).fitted.map(w=>w.id));
+      const lost=prior.find(w=>!ids.has(w.id));
+      return lost?reserved(lost):null;
+    };
+  }
   function reserve(st,foot,type,ignoreId) {
     if(!st.doc().meta.workflows.some?.(w=>w?.mode==='saved' && w.layout)) return null;
     const info=fitted(st);
     if(!info.fitted.length) return null;
-    const fail=item=>({ok:false,code:'WORK_RESERVED',msg:'Keep the workflow clear. Change its conveyor in Work.', short:'Reserved by Work',workflowId:item.row.id});
     const margin=['bay','intake','outbox','belt'].includes(type) || st.capForProp(type)==='computer';
     const {x1,y1,x2,y2}=foot;
     for(let x=x1;x<=x2;x++) for(let y=y1;y<=y2;y++) {
       const direct=info.reserved.get(key(x,y));
-      if(direct) return fail(direct);
+      if(direct) return reserved(direct);
       if(margin) for(const [dx,dy] of offsets) {
         const near=info.reserved.get(key(x+dx,y+dy));
-        if(near && (type!=='belt' || near.cells.some(c=>c.x===x+dx && c.y===y+dy && !c.chair))) return fail(near);
+        if(near && (type!=='belt' || near.cells.some(c=>c.x===x+dx && c.y===y+dy && !c.chair))) return reserved(near);
       }
     }
     if(type==='belt' || type?.startsWith('app_display')) return null;
@@ -310,7 +321,7 @@ const WorkstationLayout = (() => {
       }
     }
     const problem=info.fitted.find(item=>!floor(probe,item.row,false,foot).reachable(item.route));
-    const result=problem?fail(problem):null;
+    const result=problem?reserved(problem):null;
     info.placements.set(memo,result);
     return result;
   }
@@ -325,6 +336,6 @@ const WorkstationLayout = (() => {
     const probe=WM.create(JSON.parse(JSON.stringify(st.doc())));
     return probe.addProp(spec).ok && info.fitted.every(item=>geometry(probe,item.row));
   }
-  return {plan,geometry,allowsProp,reserve};
+  return {plan,geometry,allowsProp,reserve,guard};
 })();
 if(typeof module!=='undefined' && module.exports) module.exports=WorkstationLayout;
