@@ -917,7 +917,7 @@
     const to = $('compose-to'); to.replaceChildren(document.createTextNode('TO '), el('b', null, target ? agentName(target) : '—'));
     if (!S.thread && agents().length > 1) to.appendChild(icon('caret'));
     to.disabled = !!S.thread || agents().length < 2;
-    $('compose-text').placeholder = S.thread ? 'Reply…' : target ? 'Give ' + agentName(target) + ' a task…' : 'Give your crew a task…';
+    $('compose-text').placeholder = S.thread ? 'Reply…' : 'New task…';
     $('compose-send').disabled = S.linkState !== 'open' || !target;
     $('compose-attach').disabled = S.linkState !== 'open' || !target;
     v.dataset.key = key;
