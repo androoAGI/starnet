@@ -122,7 +122,7 @@ const WorldRenderer = (() => {
       const pair = id != null && district(id);
       const c = pair ? pair[0] : kind === 'corridor' ? [64,196,224] : kind === 'bridge' ? [78,135,232] : [67,155,225];
       return Object.assign({}, l, {
-        c, rgb: c.join(','), gain: (l.gain == null || Math.abs(l.gain - .22) < .000001 ? 1 : l.gain) * .70,
+        c, rgb: c.join(','), gain: (l.gain == null || Math.abs(l.gain - .22) < .000001 ? 1 : l.gain) * (kind === 'corridor' ? .70 : .93),
         r: l.r * .84
       });
     });

@@ -106,7 +106,8 @@ const IndustrialTextures = (() => {
   // Keep the finish on the existing light maps. Enabling key or shadeCool
   // here would allocate two more full maps and add a draw to every frame.
   const lighting = { fixtureTint: projectionReview ? .23 : .04, propTint: projectionReview ? .65 : .48,
-    propLift: projectionReview ? .85 : .65, ambientLift: projectionReview ? .19 : 0, wallBounce: projectionReview,
+    propLift: projectionReview ? .85 : .65, ambientLift: projectionReview ? .19 : 0,
+    roomBounce: projectionReview ? .74 : 0, wallBounce: projectionReview,
     floorGain: projectionReview ? 1.13 : 1, wallGain: projectionReview ? 1.13 : 1, contact: .28,
     cut: 1, key: 0, keyReach: .5, keyProps: 1, keyPropReach: 1.5, shadeCool: 0 };
   const plates = new WeakMap();
