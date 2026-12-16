@@ -1,3 +1,5 @@
+2026-12-15 - Merged workbuild-1215 (d90b91d4c) locally at f8e8d0d88. Scheduled step edits, independent workflow stops, opt-in equipment sharing and protected conveyors. Identical tested tree, 2027 fast and 451 HTTP green. Isolated browser checks passed.
+
 2026-12-15 - Merged floor-choice-1215 (e1d773f50) locally at 33f27af55 including crew-live-1215, animated handoffs and optional workstation conveyors. Identical gated tree with 2026 fast and 451 HTTP green, including the v0.16.0 schedules and restart fixture.
 
 2026-12-15 - Merged operator-1215 (68bfd360e) locally at 82247e3f8 for multi-station conveyors. Same tested tree, 2022 fast and 451 HTTP green including the isolated CLI retry. Tagged 0.16.0 upgrade verified with four schedules and both lines.
