@@ -122,89 +122,77 @@ html body.vx:not(.hud-mode):not(.vx-b) {
   }
 }
 
-/* One neutral glass face per side. Leave the crew's inline colors, portrait
-   lenses and status lamps to the station. The selected theme marks actions. */
+/* Use VECTOR's original recessed display, including its theme and dimmer.
+   Keep the crest, agent colors and attention lamps on their own palette. */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game.active {
-  & :is(#left, #chat-panel) {
-    --screen-white: #e7edf4;
-    --screen-muted: #abb7c5;
-    --screen-line: #b4c6d735;
-    &::before {
-      inset: 8px;
-      border-radius: 22px;
-      background: var(--vx-veilg),
-        radial-gradient(ellipse 110% 42% at 20% -22%, #e6f0ff15, transparent 97%),
-        radial-gradient(ellipse 86% 78% at 50% 50%, transparent 56%, #0009),
-        var(--vx-grain-tube), linear-gradient(175deg, #10141a, #07090c 48%, #0e1116);
-      box-shadow: inset 0 0 5px 2px #000, inset 0 0 18px 3px #0008,
-        0 0 0 3px #060709, 0 0 0 7px #22252a;
-    }
-  }
-
-  /* The screen treatment stops at the header controls and composer. */
-  & #left :is(#cf-stack, #crew), & #chat-panel :is(#chat-log, #gc-log, #cf-context) {
-    --tube-prose: var(--screen-white);
-    --tube-lit: var(--ph);
-    --tube-dim: var(--screen-muted);
+  & #left #cf-stack, & #chat-panel :is(#chat-log, #gc-log, #cf-context) {
+    --tube-prose: color-mix(in srgb, var(--text) 74%, var(--vx-core));
+    --tube-dim: color-mix(in srgb, var(--text) 87%, var(--ink));
     --tube-read: none;
     --tube-label: none;
     --tube-soft: none;
-    --deck-muted: var(--screen-muted);
-    color: var(--screen-white);
+    --deck-muted: var(--tube-dim);
     text-shadow: none;
-  }
-  & #chat-panel #cf-context .cf-open b, & #chat-panel #chat-log .cmsg-repeat {
-    color: var(--screen-white) !important; text-shadow: none;
-    border-radius: 2px !important; box-shadow: none !important; background: none !important;
-    &:is(:hover, :focus-visible) {
-      background: rgba(var(--ph-rgb), .17) !important;
-      box-shadow: inset 0 0 0 1px var(--ph) !important;
-    }
-  }
-  & #left.cf-on:not(.cf-browse) #cf-stack, & #left #crew,
-  & #chat-panel :is(#chat-log, #gc-log, #cf-context),
-  & #chat-panel #cf-context :is([data-action=goal], .cf-open) {
-    border-radius: 0; background: none; box-shadow: none;
+    color: var(--tube-prose);
   }
 
+  & #left.cf-on #cf-menu #ws-rail-search #ws-search::placeholder { letter-spacing: 0; }
+
+  /* Keep the active band flush with the glass and reserve the scrollbar. */
   & #left.cf-on:not(.cf-browse) #cf-stack {
-    & :is(.cf-clip, .cf-page) { background: none; box-shadow: none; }
-    & .cf-clip { box-shadow: inset 1px 0 var(--screen-line); }
+    --cf-card-in: 0px;
+    padding-block: 0;
+    & #crew > .crew-row {
+      margin-block: 0 !important;
+      border-radius: 0 !important;
+      &:not(.filtering):not(.asking):not(:hover):not(:focus-visible) {
+        background: none !important; box-shadow: none !important;
+      }
+      & :is(.crew-name, .crew-status, .crew-step, .crew-room, .cf-count) { text-shadow: none; }
+    }
+    & :is(.cf-clip, .cf-page) { margin: 0; padding: 0; background: none; box-shadow: none; }
     & :is(#ws-wrap #workstreams, .cf-page) > .ws-row {
       border-radius: 0 !important;
       & :is(.ws-title, .ws-meta, .cf-detail) { text-shadow: none !important; }
-      &:not(.attn) {
-        & .ws-title { color: var(--screen-muted); }
-        &.sel {
-          background: #b4c6d71c !important;
-          box-shadow: inset 2px 0 var(--ph) !important;
-          & :is(.ws-title, .cf-detail) { text-shadow: none !important; }
-        }
+      &:not(.attn).sel {
+        background: var(--vx-litg), linear-gradient(#fff3, transparent 48%),
+          linear-gradient(90deg, rgba(var(--ph-rgb), .43), rgba(var(--ph-rgb), .23)) !important;
+        & :is(.ws-title, .cf-detail, .ws-meta) { text-shadow: none !important; color: #fff !important; }
       }
     }
   }
-  & #left.cf-on:not(.cf-browse) #cf-stack #crew > .crew-row:not(.asking) {
-    border-radius: 0 !important;
-    &:not(.filtering):not(:hover):not(:focus-visible) {
-      background: none !important; box-shadow: none !important;
-    }
-    &.filtering, &:hover, &:focus-visible {
-      background: linear-gradient(90deg, #aecbf72e, #acc2db0b) !important;
-      box-shadow: inset 3px 0 var(--ph) !important;
-    }
-    & .crew-name { text-shadow: none; }
-    & :is(.cf-count:not(.cf-alert), .crew-room) { color: var(--screen-muted); text-shadow: none; }
-  }
-  & #left #crew :is(.crew-status, .crew-step) { text-shadow: none; }
   & #left #crew .cf-crown, & #chat-panel #comms-resizer { filter: none; }
 
+  /* Context is pinned directly above the scrolling transcript. Join their
+     rims at the seam so the whole conversation sits behind one glass face. */
   & #chat-panel #cf-context {
     margin-inline: var(--vx-gut);
-    box-shadow: inset 0 -1px var(--screen-line);
-    & :is(.cf-open, [data-action=goal]):is(:hover, :focus-visible) { background: rgba(var(--ph-rgb), .12); }
+    margin-bottom: 0;
+    border-radius: 12px 12px 0 0;
+    background: var(--vx-lcd);
+    box-shadow: var(--vx-lcd-shadow);
+    clip-path: inset(-5px -5px 0);
+    & :is([data-action=goal], .cf-open) {
+      background: none; box-shadow: none;
+      &:is(:hover, :focus-visible) { background: rgba(var(--ph-rgb), .12); }
+    }
     & .cf-open { gap: 6px; }
     & .cf-open b { padding-inline: 5px; }
-    & .cf-open img { box-shadow: 0 0 0 1px var(--screen-line); border-radius: 0; }
+    & .cf-open img { box-shadow: 0 0 0 1px rgba(var(--ph-rgb), .28); border-radius: 2px; }
+  }
+  & #chat-panel #cf-context:not([hidden]) + #chat-log {
+    border-radius: 0 0 12px 12px;
+    margin-top: 0;
+    border-top: 10px solid transparent;
+    clip-path: inset(0 -5px -5px);
+  }
+  & #chat-panel #cf-context .cf-open b, & #chat-panel #chat-log .cmsg-repeat {
+    color: var(--tube-prose); text-shadow: none;
+    border-radius: 2px; box-shadow: none; background: none;
+    &:is(:hover, :focus-visible) {
+      background: rgba(var(--ph-rgb), .17);
+      box-shadow: inset 0 0 0 1px var(--ph);
+    }
   }
   & #chat-panel :is(#chat-log, #gc-log) .cmsg:is(.user, .agent):not(.tool,.consent,.turnin,.nudge) > .body {
     background: none; text-shadow: none;
@@ -215,9 +203,8 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game.active {
   }
 
   @media (prefers-contrast: more) {
-    & :is(#left, #chat-panel) {
-      --screen-white: #fff; --screen-muted: #dfe6ee;
-      &::before { background: #050505; }
+    & #left #cf-stack, & #chat-panel :is(#chat-log, #gc-log, #cf-context) {
+      --tube-prose: #fff; --tube-dim: #dfe6ee;
     }
   }
 }
