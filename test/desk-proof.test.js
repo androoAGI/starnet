@@ -86,6 +86,11 @@ const rnd = n => { const b = Buffer.alloc(n); for (let i = 0; i < n; i++) b[i] =
     const blind = D.makeDeskProof({ now: () => 1, randomBytes: rnd });
     const bc = blind.issue({ action: 'grant', scope: 'x' });
     A.eq(bc.codeWhere, '', 'a station that shows its code nowhere says so');
+    let withheld;
+    const quiet = D.makeDeskProof({ now: () => 1, randomBytes: rnd, announce: note => { withheld = note; return false; } });
+    const hidden = quiet.issue({ action: 'bypass-on', scope: '' });
+    A.eq(hidden.codeWhere, '', 'a withheld secret is not advertised to a browser');
+    A.eq(quiet.consume(hidden.id, 'bypass-on', '', withheld.code).reason, 'no-code-shown', 'even the withheld digits cannot authorize a change');
     A.eq(blind.consume(bc.id, 'grant', 'x', '123456').reason, 'no-code-shown', 'and no code is ever right');
     const failing = D.makeDeskProof({ now: () => 1, randomBytes: rnd, announce: () => { throw new Error('console closed'); } });
     const fc = failing.issue({ action: 'grant', scope: 'x' });

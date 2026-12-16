@@ -7498,13 +7498,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // BUDGET panel — read the live caps + real spend from the sidecar, fill the four inputs, wire SAVE / RESET.
   // Caps persist server-side and apply live; this is the ONLY UI for money limits (previously env-var-only).
   const BG_KEYS = ['perRun', 'perAgent', 'perDay', 'global'];
-  /* SPENDING MORE IS CONFIRMED AT THE DESK (GHSA-2hpj; sidecar/index.js budget-raise, budget-resume, budget-settle). Raising or
-     removing a limit, RESUME, and a settlement that reopens spending come back with the station's desk challenge, which the
-     fetch wrapper confirms and replays (harness.js deskConfirmation). What reaches here unconfirmed was a no, a station that
-     takes no confirmation from this page, or a lockout: say that, with nothing changed. Lowering a limit never asks. */
+  // After harness.js confirms and replays a spending change, distinguish an unavailable code from a declined prompt.
   function budgetDeskWords(r, what) {
-    const code = r && r.code;
-    if (code === 'desk_confirm_required') return what + ': it was not confirmed, so nothing changed';
+    const code = r && r.code, challenge = r && r.j && r.j.deskConfirm;
+    if (code === 'desk_confirm_required') {
+      if (challenge && challenge.mode === 'page' && challenge.codeWhere === '' && r.j.error) return what + '. ' + r.j.error;
+      return what + ': it was not confirmed, so nothing changed';
+    }
     if (code === 'desk_only') return what + ': this is changed in the StarNet window, where it asks you to confirm; nothing changed';
     if (code === 'desk_locked') return what + ': too many wrong confirmation codes were typed, so the station takes no change like this for a while';
     return '';

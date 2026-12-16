@@ -30,6 +30,14 @@ const tick=()=>new Promise(r=>setImmediate(r));
    fmtUsd:n=>'$'+n,sfx(){},document:{createElement:mkNode,createTextNode:t=>({textContent:String(t)})}});
   return {node,posts,gets};
  };
+ // Withheld console codes and declined prompts need different next steps.
+ {
+  const words=vm.runInNewContext(code+';budgetDeskWords');
+  const refused=deskConfirm=>words({code:'desk_confirm_required',j:{deskConfirm,error:'Use an interactive terminal.'}},'limits not saved');
+  assert.match(refused({mode:'page',codeWhere:''}),/limits not saved.*interactive terminal/);
+  assert.match(refused({mode:'page',codeWhere:'station-console'}),/nothing changed/);
+  assert.match(refused({mode:'desktop'}),/nothing changed/);
+ }
  // ---- SPEND-3: SAVE posts only what the Commander changed; typing the default back into a saved limit clears it ----
  {
   const envDefaults={perRun:0,perAgent:0,perDay:25,global:0};
