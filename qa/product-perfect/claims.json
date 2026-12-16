@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "02ed93470da914509e4936ed6287696b6cd5e9f0",
+    "sourceCommit": "8b9e79ae2a3bb9153a5946bc39e3c9c290f0f796",
     "pathSetSha256": "e072f91f3de77462b2b9b67185e3e877c80ba9e126834019d473a19007c6a618",
     "files": [
       {
@@ -1433,8 +1433,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1049132,
-        "sha256": "79d9a9fcfd8d56cf9633e4ae75fadaf753b84f6f1930d5a2d6e0eaeb5a2c2720"
+        "bytes": 1049252,
+        "sha256": "1c7f139ce367f0aedf07e0256e1985bca93a53e0d0ce5ef73e3f63135f5b55ca"
       },
       {
         "path": "frontend/app/steadyview.js",
