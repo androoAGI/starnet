@@ -1,7 +1,8 @@
 // node scripts/qa/remote-mobile.mjs — Chrome touch viewports, local relay, fixture station responses.
 // Keep this separate from the desktop phone.css checks. No account, model or running station needed.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,7 +22,10 @@ function fixture() {
     this.client = client;
     client.connectRelay = () => ({
       onEvent() {}, onStatus(fn) { this.status = fn; }, async open() { this.status('open'); }, close() {},
-      async call(verb) { return { ok: verb in data, data: data[verb] }; }
+      async call(verb, args) {
+        if (verb === 'send') { window.sent = args; return { ok: false, error: 'Fixture refused the task' }; }
+        return { ok: verb in data, data: data[verb] };
+      }
     });
   }, get() { return this.client; } });
   window.errors = [];
@@ -74,8 +78,16 @@ try {
   await waitFor("document.querySelector('.staged button')");
   await settle();
   assert(await run('byId("compose-send").getBoundingClientRect().bottom <= 270 && byId("view").clientHeight >= 40'), 'photo and draft fit above keyboard');
+  await run('document.querySelector(".staged button").click()');
+  await settle();
+  const point = await run('(() => { const r = byId("compose-send").getBoundingClientRect(); return {x:r.x+r.width/2, y:r.y+r.height/2}; })()');
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await waitFor('window.sent && !byId("toast").hidden');
+  assert.equal(await run('window.sent.text'), 'A multiline draft. '.repeat(20).trim(), 'touch reaches Send');
+  assert(await run('byId("compose-text").value.trim() === window.sent.text'), 'failed send leaves draft intact');
   await size(375, 548);
-  await run('document.querySelector(".staged button").click(); byId("compose-text").blur(); document.querySelector(".list .row").click()');
+  await run('byId("compose-text").blur(); document.querySelector(".list .row").click()');
   await waitFor("document.querySelectorAll('.msg').length >= 20");
   await settle();
   const gap = 'byId("view").scrollHeight - byId("view").clientHeight - byId("view").scrollTop';
@@ -91,11 +103,18 @@ try {
   await settle();
   assert(await run('byId("bar").getBoundingClientRect().top >= 50 && byId("compose-send").getBoundingClientRect().bottom <= 330'), 'panned visual viewport contains controls');
   assert.deepEqual(await run('window.errors'), []);
-  console.log('Remote mobile layout OK');
 } finally {
+  // Let Chrome release its profile locks before cleaning up on Windows.
+  if (proc.exitCode === null && !proc.signalCode) {
+    const exited = once(proc, 'exit');
+    const fallback = setTimeout(() => proc.kill(), 5000);
+    if (cdp) await cdp.send('Browser.close').catch(() => {});
+    else proc.kill();
+    await exited;
+    clearTimeout(fallback);
+  }
   cdp?.ws.close();
-  if (proc.exitCode === null) { const exited = once(proc, 'exit'); proc.kill(); await exited; }
   await relay.close();
-  rmSync(profileDir, { recursive: true, force: true, maxRetries: 5 });
+  await rm(profileDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 });
 }
-
+console.log('Remote mobile layout OK');
