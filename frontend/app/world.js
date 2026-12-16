@@ -7958,7 +7958,7 @@ const World = (() => {
     if (overlaysOn) {
     drawRunClocks(now);   // G0.2: the honest elapsed-time tag at every desk with a live run (world-space, over the lightmap)
     drawWorkGlyphs(now);  // stage-ticker STRETCH: the "▸ TOOL" tag at a desk with a real tool in flight (one line below the run clock)
-    if (PLATES_ON) drawActivityPlates(now);   // ACTIVITY TAGS: a one-line tag over every working agent (name + its task); the full card for the agent in COMMS / under the pointer
+    if (PLATES_ON) drawActivityPlates(now);
     drawAwaitTag(now);    // the existing lead wait anchor
     for (const b of crew) if (crewIsAwaiting(b)) drawAwaitTag(now, b);
     drawRoutingNags(now); // BELT LEGIBILITY: the compiled plan's errors as in-world callouts on the broken piece
@@ -8803,10 +8803,8 @@ const World = (() => {
   function drawActivityPlates(now) {
     labelledBodies.clear();
     if (!plateByAgent.size) return;
-    // TWO SIZES (Andrew 10-26, "it all clusters together"): every working agent wears a ONE-LINE tag — its name and, in
-    // words, what it was asked to do — and ONE agent at a time gets the full card (task on two lines, the live tool, the
-    // clock and the reported cost): the agent you are talking to in COMMS, or the one under your pointer. The full card
-    // is placed first so it gets the best spot, and drawn last so it sits on top.
+    // The hovered agent and the one in COMMS keep their full cards.
+    // A desk light can stand in for a background workflow's short tag.
     const live = [];
     for (const [aid, k] of plateByAgent) {
       const t0 = runStartByAgent.get(aid);
@@ -8814,10 +8812,13 @@ const World = (() => {
       if (t0 == null || !b || b.unplaced || crewIsAwaiting(b)) continue;
       const working = (b === agent) ? !!agent.working : !!(b.working || (b.workUntil && now < b.workUntil));
       if (!working) continue;
+      labelledBodies.add(b);
+      const full = b === hoverAgent || (chatFocusId != null && aid === chatFocusId);
+      if (!full && typeof FloorRoutes !== 'undefined' && FloorRoutes.quietRun?.(k.runId)) continue;
       // only a DELEGATED worker's run reads its dispatch thread's title — any other run of a crew agent (its own chat, a
       // routine) has no such thread, and a recent worker thread of that agent must never be passed off as this run's task
       if (!k.task && aid !== 'agent' && k.runId && typeof Harness !== 'undefined' && Harness.isDelegatedRun && Harness.isDelegatedRun(k.runId) && now - (k.taskTry || 0) > 1000) { k.taskTry = now; k.task = workerTaskFor(aid, k.wallStart || 0); }
-      live.push({ aid, k, b, t0, full: b === hoverAgent || (chatFocusId != null && aid === chatFocusId) });
+      live.push({ aid, k, b, t0, full });
     }
     if (!live.length) return;
     live.sort((p, q) => Number(q.full) - Number(p.full));
@@ -8842,7 +8843,6 @@ const World = (() => {
       if (typeof WorkstationArt !== 'undefined') top = WorkstationArt.above(deck, aid, T, hx, top);
       const desk=b.sitting&&deskPropFor(aid);
       if(desk&&workstationOccupied(desk))top=Math.min(top,desk.y*T-16);
-      labelledBodies.add(b);
       const sw = cache ? cache.W : Infinity, vx0 = Math.max(-panX / scale + 2, T * 2), vx1 = Math.min((cv.width - panX) / scale - w - 2, sw - T * 2 - w), vy0 = -panY / scale + 2, vy1 = (cv.height - panY) / scale - H - 2;   // inside the view AND the station hull
       const clampX = v => Math.round(Math.max(vx0, Math.min(vx1, v)));
       const hits = (x, y) => (b.operatorPost?.seat && typeof FloorRoutes!=='undefined' && FloorRoutes.coversRoute?.(x,y,w,H)) || placed.some(q => x < q.x + q.w + 2 && q.x < x + w + 2 && y < q.y + q.h + 1 && q.y < y + H + 1);

@@ -315,7 +315,7 @@ const FloorRoutes = (() => {
       scene=project(list,geo.origin,st);
       if(review && !draft) review=list.find(r=>r.row.id===chosen) || null;
     }
-    const live={}, show=[], lights=new Map(), animated=[], time=performance.now();
+    const live={}, show=[], lights=new Map(), quietRuns=new Set(), animated=[], time=performance.now();
     const overview=!draft && (!chosen || highlightOnly);
     for(const [id,p] of pulses) if(time-p.at>1650) pulses.delete(id);
     for(const r of list) {
@@ -323,8 +323,8 @@ const FloorRoutes = (() => {
       if((draft?.floor && id===draft.replaces) || (!['saved','once'].includes(r.row.mode) && !pulse)) continue;
       const seats=[];
       for(let i=0;i<r.row.tasks.length;i++) {
-        const state=World.bayLive?.(id+'_d'+i)?.state;
-        if(state==='working' || state==='waiting') seats.push({p:r.desks[i],state});
+        const {state,runId}=World.bayLive?.(id+'_d'+i) || {};
+        if(state==='working' || state==='waiting') seats.push({p:r.desks[i],state,runId});
       }
       const active=!!pulse || !!seats.length;
       if(!active && chosen!==id) continue;
@@ -337,14 +337,19 @@ const FloorRoutes = (() => {
     if(overview && animated.length===1) show.push(animated.pop());
     const hall=overview && animated.length>1 ? sharedHall(st,animated.map(a=>a.r),T) : null;
     for(const {r,seats,pulse} of animated) {
-      for(const {p,state} of seats) mark(lights,p,state);
+      for(const {p,state,runId} of seats) {
+        mark(lights,p,state);
+        // Match the exact run. Chat or a different job on the same agent
+        // still owns its own label, as does work without a visible desk.
+        if(p && state==='working' && runId) quietRuns.add(runId);
+      }
       if(pulse) {
         mark(lights,r.desks[pulse.i-1],'sent',pulse.at);
         mark(lights,r.desks[pulse.i],'received',pulse.at+600);
       }
     }
     if(draft) show.push({r:draft.route,active:false});
-    frame={T,scale,st,show,reduced,lights,hall,links:[],labels:[],roomLabels:[]};
+    frame={T,scale,st,show,reduced,lights,quietRuns,hall,links:[],labels:[],roomLabels:[]};
     if(scene.belts.length) {
       if(!engine) engine=Conveyor.create();
       engine.drawBelts(ctx,reduced?0:now,T,scene.belts,live);
@@ -574,6 +579,7 @@ const FloorRoutes = (() => {
     ctx.restore();
   }
   return {focus,preview,previewFloor,stations,buildFloor,drawBuild,start:focus,owns,placed,click,hit,draw,lift,overlay,reviewRects,reviewShare,visibleRoom,visibleDesk,coversRoute,reserveRoom:b=>frame?.roomLabels.push(b),moving:()=>moving,
+    quietRun:runId=>!!frame?.quietRuns.has(runId),
     highlight(key){stopWatching();draft=review=null; chosen=key; step=0; highlightOnly=true;},
     clear(){stopWatching();chosen='';step=0; draft=review=null; highlightOnly=false;},finish(key){pulses.delete(key);}};
 })();

@@ -315,7 +315,7 @@ function busyFloor() {
   assert.ok(lines.every(l=>l.ready.ready && l.route.segments.some(s=>s.tiles.some(t=>t.x===24 && t.y===9))));
   let now=300,opened,choices,dashes,crates,marks;
   const busy=new Map(rows.map((r,i)=>[r.id+'_d0',i===0?'waiting':'working']));
-  const ctx={WorkRoutes:R,Pipeline:P,World:{bayLive:id=>({state:busy.get(id)})},
+  const ctx={WorkRoutes:R,Pipeline:P,World:{bayLive:id=>({state:busy.get(id),runId:id+'/job'})},
     RoomScope:{activeRoomId:()=>rows[0].room},performance:{now:()=>now},window:{devicePixelRatio:1},
     Conveyor:{drawCrate:()=>crates++},WorkflowsWindow:{
       openMachine:id=>{opened=id;return true;},chooseRoutes:ids=>{choices=ids;return true;}}};
@@ -331,11 +331,14 @@ function busyFloor() {
   const hall=pt(23.5,9), join=pt(24,9);
   const select=i=>f.focus(lines[i]);
   const ids=rows.map(r=>r.id);
+  const quiet=i=>f.quietRun(ids[i]+'_d0/job');
   select(39); paint();
   assert.ok(f.click(hall));
   assert.equal(opened,ids[39]+'_d1','a later focused route beats the first overlapping route');
   assert.equal(dashes,1,'only the selected animated route draws a full path');
   assert.equal(choices,null);
+  assert.ok(!quiet(39) && quiet(38),'the selected run keeps its activity label');
+  assert.ok(!f.quietRun('other-job') && !quiet(0),'chat and waiting labels remain independent');
   for(let i=0;i<lines.length;i++){
     select(i);paint(false,i%2 ? .75 : 1.5);
     assert.ok(f.click(join),'tile joins remain clickable');
@@ -365,6 +368,7 @@ function busyFloor() {
   const tile=paths[0][0], away=pt(tile.x,tile.y);
   assert.ok(!f.click(away) && !f.coversRoute(away.x-1,away.y-1,2,2),'hidden branches are neither targets nor label obstacles');
   assert.equal(marks.length,40,'one lamp for each live source, no idle destinations');
+  assert.equal(ids.filter((_,i)=>quiet(i)).length,39,'working desks replace their background labels');
   assert.equal(new Set(marks.map(m=>m[5])).size,2,'waiting looks different from working');
   const first=marks;now+=325;paint();
   assert.notDeepEqual(marks,first,'working lights breathe');
@@ -390,6 +394,7 @@ function busyFloor() {
   paint();assert.ok(f.click(join) && choices.size===19,'departed workflows leave the chooser');
   busy.clear();busy.set(ids[39]+'_d1','working');paint();
   assert.equal(dashes,1,'one active animated workflow keeps its full path');
+  assert.ok(!quiet(1) && !f.quietRun(ids[39]+'_d1/job'),'no stale or solitary label suppression');
   assert.ok(f.click(join) && opened===ids[39]+'_d1');
   busy.clear();paint();
   assert.equal(marks.length+dashes+crates,0);assert.ok(!f.click(hall));
