@@ -1,34 +1,40 @@
-/* VECTOR's metal parts reflect the same warm fill and blue strip lights. Keep the
-   phosphor, status lamps and the picture behind the glass on their own palette. */
+/* Only the reflected strip light takes its color from the theme. Keep
+   white speculars, warm fill and deep shadows separate from the tint. */
 html body.vx:not(.hud-mode):not(.vx-b) {
+  --silver-flash: color-mix(in srgb, var(--ph) 11%, #fff);
+  --silver-pale: color-mix(in srgb, var(--ph) 29%, #f5f6f8);
+  --silver-tint: color-mix(in srgb, var(--ph) 43%, #e4e7ec);
+  --silver-band: color-mix(in srgb, var(--ph) 61%, #b5bac3);
+  --silver-deep: color-mix(in srgb, var(--ph) 49%, #848994);
+  --silver-shade: color-mix(in srgb, var(--ph-dim) 44%, #525761);
   --silver-sky: linear-gradient(106deg,
-    #443b37, #dcc49f 4%, #fff3d9 9%, #9b918c 14%, #b1ccf9 19%,
-    #639df0 25%, #bcdcff 31%, #7397cd 36%, #364161 42%, #191828 47%,
-    #554a4f 52%, #b9adb0 59%, #e5efff 66%, #9ac3ff 73%, #508aec 81%,
-    #91bdff 87%, #dadce0 93%, #b09886 97%, #493e42);
+    #443b37, #dcc49f 4%, #fff3d9 9%, #9b918c 14%, var(--silver-pale) 19%,
+    var(--silver-band) 25%, var(--silver-pale) 31%, var(--silver-deep) 36%, var(--silver-shade) 42%, #19191d 47%,
+    #554a4f 52%, #b9adb0 59%, var(--silver-flash) 66%, var(--silver-tint) 73%, var(--silver-band) 81%,
+    var(--silver-tint) 87%, #dadce0 93%, #b09886 97%, #493e42);
   --silver-roll: linear-gradient(180deg,
-    #fff 0, #ffffffb8 1px, #18233d99 3px, #18233d00 6px,
-    #fff4 17%, #0000 36%, #18152644 57%, #0e14284d 66%,
+    #fff 0, #ffffffb8 1px, #22252b99 3px, #22252b00 6px,
+    #fff4 17%, #0000 36%, #18152644 57%, #0e12184d 66%,
     #fff2 79%, #fff5 86%, #ffffffab calc(100% - 5px),
     #1b1a26b8 calc(100% - 3px), #ffebcb calc(100% - 2px), #302c36 100%);
   --silver-edge: inset 0 0 0 5px var(--vx-veilc), inset 1px 1px 1px #fffffff0, inset -1px -2px 2px #1d1825bd,
     inset 3px 0 3px #fff4, inset -4px 0 4px #27243955,
     0 0 0 1px #090812, 0 3px 5px #000b;
   --silver-button: radial-gradient(ellipse 55% 38% at 24% 0%, #fff, #fff0),
-    linear-gradient(115deg, #ffeac1, #c8ad92 18%, #ded9d4 34%, #f7faff 47%, #a1c3f2 65%, #739ee2 83%, #d3e3fa);
+    linear-gradient(115deg, #ffeac1, #c8ad92 18%, #ded9d4 34%, #f7faff 47%, var(--silver-tint) 65%, var(--silver-deep) 83%, var(--silver-pale));
   --silver-bevel: inset 0 0 0 4px var(--vx-keyc), inset 0 1px #fff, inset 1px 0 #fff1d9, inset -1px -1px #514438,
-    inset 0 -2px #f5d9b2, inset 0 -5px 4px -2px #171a31ae, inset 3px 0 4px -2px #fff,
-    inset -4px 0 6px -3px #18204dc9, inset 0 4px 4px -2px #fff9,
+    inset 0 -2px #f5d9b2, inset 0 -5px 4px -2px #171a21ae, inset 3px 0 4px -2px #fff,
+    inset -4px 0 6px -3px #20222bc9, inset 0 4px 4px -2px #fff9,
     0 0 0 1px #14111a, 0 1px 3px 1px #03040aaa;
-  --vx-knob: var(--vx-keyg), radial-gradient(ellipse at 38% 18%, #fff, #f7e4c6 14%, #cbb59e 32%, #8e99b1 55%, #6896d1 68%, #3b3645 79%, #ffe5ba 89%, #261b1f);
-  --vx-knob-hot: var(--vx-keyg), radial-gradient(ellipse at 38% 30%, #fff, #fff7da 26%, #b2d7ff 52%, #638bc1 68%, #443538 79%, #f5ce9d 89%, #261b1f);
+  --vx-knob: var(--vx-keyg), radial-gradient(ellipse at 38% 18%, #fff, #f7e4c6 14%, #cbb59e 32%, #959ba2 55%, var(--silver-deep) 68%, #3b3645 79%, #ffe5ba 89%, #261b1f);
+  --vx-knob-hot: var(--vx-keyg), radial-gradient(ellipse at 38% 30%, #fff, #fff7da 26%, var(--silver-pale) 52%, var(--silver-deep) 68%, #443538 79%, #f5ce9d 89%, #261b1f);
   --vx-seat: var(--vx-veilg), var(--silver-roll), var(--silver-sky);
   --silver-brass: linear-gradient(90deg, #4d3321, #e2ad71 12%, #fff9d7 23%, #e7ba81 28%,
     #b78250 43%, #ffedc4 53%, #fff6d8 68%, #a47244 83%, #efc997 93%, #5a3e2a);
 
   & #screen-game.active, & :is(#screen-boot, #screen-splash) {
     background: var(--vx-veilg),
-      linear-gradient(#ffffffad, #1c17266b 7px, #151124ad 14%, #597ab34d 28%, #0a061587 48%, #ffdb9833 75%, #110b1f99 97%, #fff5),
+      linear-gradient(#ffffffad, #1c17266b 7px, #151124ad 14%, rgba(var(--ph-rgb), .19) 28%, #0a061587 48%, #ffdb9833 75%, #110b1f99 97%, #fff5),
       var(--silver-sky);
   }
   & #screen-game {
@@ -41,7 +47,7 @@ html body.vx:not(.hud-mode):not(.vx-b) {
   & :is(#sn-titlebar, #topbar, #bottombar, #chat-inputrow, .term-head, .bb-grp, .term-title, .cam-cine, #comms-title, #left > h3, #chat-panel > h3) {
     --silver-point: -300px -300px;
     --silver-light: radial-gradient(ellipse 130px 90px at var(--silver-point),
-      #fff 0, #fffffcee 7%, #fff7eb75 29%, #9bcaff4b 55%, transparent);
+      #fff 0, #fffffcee 7%, #fff7eb75 29%, rgba(var(--ph-bright-rgb), .30) 55%, transparent);
   }
 
   & #sn-titlebar, & #screen-game :is(#topbar, #bottombar),
@@ -52,8 +58,8 @@ html body.vx:not(.hud-mode):not(.vx-b) {
   }
   & #screen-game #bottombar {
     background: var(--vx-veilg), var(--silver-light), var(--silver-roll),
-      linear-gradient(105deg, #574f59, #b8d7ff 12%, #648ace 21%, #e9ebed 31%, #e9c599 39%,
-        #a99688 45%, #51495a 51%, #2c2d40 56%, #5575a2 62%, #93c6ff 72%, #70a8ed 84%, #dcc6aa 97%, #584f55);
+      linear-gradient(105deg, #574f59, var(--silver-pale) 12%, var(--silver-deep) 21%, #e9ebed 31%, #e9c599 39%,
+        #a99688 45%, #51495a 51%, #2c2d31 56%, var(--silver-shade) 62%, var(--silver-tint) 72%, var(--silver-band) 84%, #dcc6aa 97%, #584f55);
   }
   & #screen-game #bottombar#bottombar .bb-group[data-group]:not(.open):not(.has-active) > .bb-grp:not(:active),
   & #screen-game.active :is(#left, #chat-panel) > h3::after,
@@ -67,7 +73,7 @@ html body.vx:not(.hud-mode):not(.vx-b) {
   & :is(.wg-add, #tb-notifs, #bb-system, .gd-window-button, .term-x) {
     --silver-point: -100px -100px;
     --vx-knob-hot: var(--vx-keyg), radial-gradient(circle 21px at var(--silver-point), #fffffa, #ffffff00),
-      radial-gradient(ellipse at 38% 30%, #fff, #f6dfb8 22%, #9dc8ff 49%, #537fb4 68%, #443538 79%, #f5ce9d 89%, #261b1f);
+      radial-gradient(ellipse at 38% 30%, #fff, #f6dfb8 22%, var(--silver-tint) 49%, var(--silver-deep) 68%, #443538 79%, #f5ce9d 89%, #261b1f);
   }
   & #screen-game.active :is(#topbar, #bottombar) .widget-rail .wg-add:not(:hover):not(:focus-visible) {
     background: var(--vx-knob);
@@ -95,8 +101,8 @@ html body.vx:not(.hud-mode):not(.vx-b) {
   }
   & #screen-game :is(#left, #chat-panel) > .silver-rim,
   & #screen-game.active:not(.cinema) #stage-wrap .cam-hud::before {
-    background: linear-gradient(180deg, #ffdfb14a, #fff6d963 11%, #518dedcc 24%, #12132e80 43%,
-      #8bc7ff 61%, #ffc4809c 84%, #fff5 96%, #07051888), var(--silver-sky);
+    background: linear-gradient(180deg, #ffdfb14a, #fff6d963 11%, color-mix(in srgb, var(--silver-band) 80%, transparent) 24%, #14151780 43%,
+      var(--silver-tint) 61%, #ffc4809c 84%, #fff5 96%, #07051888), var(--silver-sky);
     mix-blend-mode: hard-light;
     opacity: calc(.54 * (1 - var(--vx-dk)));
   }
