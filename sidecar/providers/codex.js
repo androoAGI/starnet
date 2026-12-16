@@ -644,7 +644,7 @@
     function verifyCredential(o) {
       return provider.verifyResponse(doFetch, baseUrl + '/models?client_version=' + CLIENT_VERSION,
         { headers: { Authorization: 'Bearer ' + (token || ''), Accept: 'application/json' }, signal: o && o.signal },
-        j => (Array.isArray(j.models) ? j.models : []).filter(m => m && typeof m.slug === 'string' && m.slug.trim()).map(m => ({ id: m.slug })), !!token, classifyApiError);
+        j => (Array.isArray(j.models) ? j.models : []).filter(m => m && typeof m.slug === 'string' && m.slug.trim()).map(m => ({ id: m.slug })), !!token, classifyApiError, { credentialName: 'sign-in' });
     }
     /* A PAID FOLD CAN READ THE RUN'S OWN PREFIX HERE (W2.7, history-edit.js prefixFold). The Responses backend caches a
        repeated prompt prefix by itself, under the prompt_cache_key every request of a run shares (promptCacheKey: the

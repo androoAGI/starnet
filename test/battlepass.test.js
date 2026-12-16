@@ -94,7 +94,10 @@ A.eq(se.no, 3, 'Aug = season 1, Oct = season 3');
 A.eq(se.pts, 60, 'only this month\'s awards count toward the season');
 A.eq(se.daysLeft, 10, 'Oct 21 → 10 days left after today');
 
-A.eq(BP.build({ now: NOW }).week.resetsIn, '4D 9H', 'Wed 15:00 → next Monday 00:00 is 4D 9H');
+const weekEnd = new Date(2026, 9, 26).getTime();   // next Monday 00:00 local
+const weekH = Math.floor((weekEnd - NOW) / 3600000);
+const weekLabel = Math.floor(weekH / 24) + 'D ' + (weekH % 24) + 'H';
+A.eq(BP.build({ now: NOW }).week.resetsIn, weekLabel, 'Wed 15:00 → next Monday 00:00 local counts real hours across DST');
 A.eq(BP.build({ now: at(2026, 10, 25, 23) }).week.resetsIn, '1H', 'Sunday 23:00 → 1H');
 
 // ---- sweep 10-20 regressions

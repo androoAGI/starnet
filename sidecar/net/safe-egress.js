@@ -472,6 +472,76 @@ function defaultAgent(options) {
 function assertMinted(dest, who) {
   if (!MINTED.has(dest)) throw new TypeError(who + ' dials only a Destination that resolveValidated minted');
 }
+/* undici 6's Agent expects the old handler shape (onConnect/onHeaders/onData/onComplete/onError). Node 26 bundles
+   undici 8, whose fetch sends the new shape (onRequestStart/onResponseStart/onResponseData/onResponseEnd/
+   onResponseError/onRequestUpgrade). A pin serves both: the old shape passes straight through, and the new one is
+   bridged onto the Agent's callbacks, including pause/resume and abort. */
+function oldHandlerFor(handler) {
+  let paused = false, aborted = false, reason = null, abortAgent = null, resumeAgent = null;
+  const controller = {
+    rawHeaders: null,
+    rawTrailers: null,
+    get aborted() { return aborted; },
+    get reason() { return reason; },
+    get paused() { return paused; },
+    pause() { paused = true; },
+    resume() { if (paused) { paused = false; if (resumeAgent) resumeAgent(); } },
+    abort(why) {
+      if (aborted) return;
+      aborted = true; reason = why;
+      if (abortAgent) abortAgent(why);
+    }
+  };
+  return {
+    onConnect(abort) {
+      abortAgent = abort;
+      return typeof handler.onRequestStart === 'function' ? handler.onRequestStart(controller) : undefined;
+    },
+    onHeaders(statusCode, rawHeaders, resume, statusText) {
+      resumeAgent = resume;
+      controller.rawHeaders = rawHeaders;
+      try {
+        if (typeof handler.onResponseStarted === 'function') handler.onResponseStarted();
+        if (typeof handler.onResponseStart === 'function') handler.onResponseStart(controller, statusCode, {}, statusText);
+      } catch (e) { controller.abort(e); }
+      return !paused && !aborted;
+    },
+    onData(chunk) {
+      try {
+        if (typeof handler.onResponseData === 'function') handler.onResponseData(controller, chunk);
+      } catch (e) { controller.abort(e); }
+      return !paused && !aborted;
+    },
+    onComplete(trailers) {
+      controller.rawTrailers = trailers;
+      if (typeof handler.onResponseEnd === 'function') handler.onResponseEnd(controller, {});
+    },
+    onError(err) {
+      if (typeof handler.onResponseError === 'function') handler.onResponseError(controller, err);
+    },
+    onUpgrade(statusCode, rawHeaders, socket) {
+      controller.rawHeaders = rawHeaders;
+      return typeof handler.onRequestUpgrade === 'function' ? handler.onRequestUpgrade(controller, statusCode, {}, socket) : undefined;
+    }
+  };
+}
+function compatibleDispatcher(dispatcher) {
+  if (!dispatcher || typeof dispatcher.dispatch !== 'function') return dispatcher;
+  return new Proxy(dispatcher, {
+    get(target, prop) {
+      if (prop === 'dispatch') {
+        return function (opts, handler) {
+          if (handler && typeof handler.onConnect !== 'function' && typeof handler.onRequestStart === 'function') {
+            return target.dispatch(opts, oldHandlerFor(handler));
+          }
+          return target.dispatch(opts, handler);
+        };
+      }
+      const value = target[prop];
+      return typeof value === 'function' ? value.bind(target) : value;
+    }
+  });
+}
 /* A dispatcher whose sockets can reach only dest's validated addresses. null for an IP literal (nothing to resolve)
    and in the static mode. The URL is untouched, so Host and TLS SNI keep the requested name. autoSelectFamily is
    explicit for 2+ addresses so every Node walks the list. */
@@ -482,7 +552,7 @@ function pinnedDispatcher(dest, opts) {
   const connect = Object.assign({}, opts.connect, { lookup: pinnedLookup(dest.addresses, dest.host) });
   if (dest.addresses.length > 1) connect.autoSelectFamily = true;
   const make = typeof opts.agentFactory === 'function' ? opts.agentFactory : defaultAgent;
-  return make({ connect });
+  return compatibleDispatcher(make({ connect }));
 }
 function reportClose(onCloseError, e) {
   if (typeof onCloseError !== 'function') return failNote(CLOSE_TAG, e);

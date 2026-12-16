@@ -6214,7 +6214,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // the codex OAuth path, which IS real auth) rather than the over-claiming "CONNECTED". The
       // ACTIVE/runnable badge logic below is unchanged — that already gates on selected provider + model.
       const connLabel = isOAuthProvider(p.id) ? '● SIGNED IN' : '● KEY SAVED';
-      const keyless = p.id === 'ollama' || p.id === 'claude-cli' || (p.id === 'custom' && endpointConfigured && !credentialSaved);
+      const keyless = p.id === 'ollama' || p.id === 'claude-cli' || (p.id === 'custom' && endpointConfigured && !credentialSaved && SK.providerReadiness.customEndpointIsLoopback(h && h.getBaseUrl && h.getBaseUrl(p.id)));
       const localStat = !endpointConfigured ? '○ NO ENDPOINT' : readiness.endpoint.status === 'unknown' ? '◐ LOCAL ENDPOINT CONFIGURED · UNVERIFIED'
         : readiness.endpoint.status === 'reachable' ? '● LOCAL ENDPOINT CONFIGURED · REACHABLE' : '○ LOCAL ENDPOINT CONFIGURED · OFFLINE';
       const keyStat = readiness.credential.status === 'rejected' ? 'KEY REJECTED' + (configured ? ' · ALTERNATE AVAILABLE' : ' — REPLACE KEY')
@@ -6225,7 +6225,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         : !configured ? String(readiness.reason || '○ NOT SIGNED IN').toUpperCase()
         : '● SIGNED IN · REMOTE UNVERIFIED' + claudeCliPlan(claudeCliSt);
       let stat = !p.live ? '○ COMING SOON' : codexDead ? '⚠ SIGN-IN EXPIRED — RECONNECT'
-        : isClaude ? claudeStat : keyless ? localStat : credentialSaved ? keyStat : (isOAuthProvider(p.id) ? '○ NOT SIGNED IN' : (p.id === 'custom' ? '○ NO ENDPOINT' : '○ NO KEY'));
+        : isClaude ? claudeStat : keyless ? localStat : credentialSaved ? keyStat : (isOAuthProvider(p.id) ? '○ NOT SIGNED IN' : (p.id === 'custom' ? (endpointConfigured ? '○ KEY REQUIRED' : '○ NO ENDPOINT') : '○ NO KEY'));
       if (readiness.cached) stat += ' · CACHED STATION STATUS';
       if (readiness.persistenceError) stat += ' · CHECK NOT SAVED';
       // #62: NOT VERIFIED / CHECK FAILED says WHY (the probe's own reason: "credential probe HTTP 401", a station

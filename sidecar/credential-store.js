@@ -1151,7 +1151,19 @@
       const pool = (profileOf(id) || {}).credentialPool ? keyPool(id, undefined, k) : [];
       d.readiness.syncPairs(id, [k, ...pool].filter((v, i, a) => a.indexOf(v) === i).map(value => ({ key: value, url })));
     }
+    // A CUSTOM endpoint outside this computer needs a key: only a loopback endpoint may run keyless.
+    function customNeedsKey(provider, k, u) {
+      const id = normalizeId(provider);
+      if (id !== 'custom' || String(k || '').trim()) return false;
+      const raw = String(u || '').trim();
+      if (!raw) return false;
+      const m = /^[a-z][a-z0-9+.-]*:\/\/(?:[^/?#@]*@)?(\[[^\]]*\]|[^/?#:]*)/i.exec(raw);
+      if (!m) return true;
+      const host = m[1].toLowerCase();
+      return !(host === 'localhost' || host === '[::1]' || /^127(?:\.\d+){3}$/.test(host) || /\.localhost$/.test(host));
+    }
     function credentialAccepted(id, k, u) {
+      if (customNeedsKey(id, k, u)) return false;
       syncReadiness(id);
       return !d.readiness || d.readiness.accepted(d.readiness.keySlot(id, k), k, u);
     }
@@ -1168,6 +1180,7 @@
       return out;
     }
     function accepted(id, k, u, explicitPool) {
+      if (customNeedsKey(id, k, u)) return false;
       return credentialAccepted(id, k, u) || readinessAlternates(id, k, u, explicitPool).eligible > 0;
     }
     function noteLetGo(id, before) {
@@ -1286,7 +1299,7 @@
       key, operatorKey, keyPool, pageRidesWith, baseUrl, endpointOf, resolve,
       keepsEndpoint, endpointNotHandedOver, keptEndpoints, loadKeptEndpoints, saveKeptEndpoints,
       push, putPage, presence, stationHeld, endpointIsForeign, alias, keychainValues, holds, fromStation, inFlight,
-      secretValues, urlSecretParts, maskedUrl, admitRun, admittedFromStation, accepted, credentialAccepted, readinessAlternates, syncReadiness,
+      secretValues, urlSecretParts, maskedUrl, admitRun, admittedFromStation, customNeedsKey, accepted, credentialAccepted, readinessAlternates, syncReadiness,
       credentialFor, endpointFor, consumerDeps,
       channel, putChannel, dropChannel, settleChannels, reconcileChannels, carriedChannels
     };

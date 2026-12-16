@@ -6,7 +6,8 @@
    "provider rejected this key (HTTP 401)"; the native Anthropic path now reaches the same words.
 
    Boots the REAL sidecar (hermetic SidecarFixture) against a fake Anthropic /v1 that answers /models by key:
-     · a refused key (401 / 403) -> credentialVerified:false, status, and the rejected-key copy (never "no usable models")
+     · a refused key (401) -> credentialVerified:false, status, and the rejected-key copy (never "no usable models")
+     · a permission 403 -> credentialVerified:false and unavailable copy, not a rejected key
      · a key the API accepts with an EMPTY catalog keeps the old "no usable models" line (that one is true)
      · a model list answering another status (404 from a proxy, 529 overloaded) names THAT answer, not a credential probe
      · a request that never reached Anthropic (refused connection) names the network cause (#62), never the key
@@ -58,7 +59,8 @@ const KEYS = { 'sk-ant-api03-good': 200, 'sk-ant-api03-empty': 200, 'sk-ant-usr-
     A.eq(refused.body.reachable, true, 'the endpoint answered, so it is reachable');
 
     const scoped = await check('sk-ant-api03-scoped');
-    A.eq(scoped.body.error, 'provider rejected this key (HTTP 403)' + asked, 'a 403 reads as a rejected key too');
+    A.eq(scoped.body.credentialVerified, false, 'a permission 403 is not verified');
+    A.eq(scoped.body.error, 'provider verification unavailable (permission denied; HTTP 403)' + asked, 'a permission 403 reads as unavailable, not a rejected key');
 
     const empty = await check('sk-ant-api03-empty');
     A.eq(empty.body.credentialVerified, false, 'an accepted key with no models is still not verified');

@@ -41,7 +41,7 @@ const top = name => { const s = sidecarTopLevelFunction(name); A.ok(s.length > 2
 const OR_KEY = 'sk-or-COMMANDER-OWN';
 const STATION_OR = 'sk-or-STATION-KEYCHAIN';
 const ANT_ENV = 'sk-ant-ENV-OPERATOR';
-const LAN = 'http://192.168.1.40:1234/v1';
+const LOCAL = 'http://127.0.0.1:1234/v1';
 const PROXY = 'https://commander-proxy.example/v1';
 const OR_DEFAULT = Reg.getProviderProfile('openrouter').baseUrl;
 const ANT_DEFAULT = Reg.getProviderProfile('anthropic').baseUrl;
@@ -184,16 +184,16 @@ const pageSync = (provider, model) => ({ agentId: 'agent', system: '', agentName
       A.eq(s.started.length, 0, tag + ': no bot is started');
       A.eq([recOf(s).provider, recOf(s).key], ['openrouter', OR_KEY], tag + ': the saved OpenRouter record is untouched');
     }
-    // A3. The agent moves to a keyless LAN CUSTOM server (the operator's env URL). Before: the OpenRouter key went to the
-    // LAN server with every message. Now the bot runs keyless there, as the station is configured.
+    // A3. The agent moves to a keyless loopback CUSTOM server (the operator's env URL). Before: the OpenRouter key went to the
+    // local server with every message. Now the bot runs keyless there, as the station is configured.
     {
-      const s = station({ provider: 'custom', model: 'local/qwen', env: { CUSTOM_OPENAI_BASE_URL: LAN },
+      const s = station({ provider: 'custom', model: 'local/qwen', env: { CUSTOM_OPENAI_BASE_URL: LOCAL },
         secrets: { [ch]: record({ key: OR_KEY, provider: 'openrouter' }) } });
-      const tag = ch + ' openrouter -> custom (LAN)';
+      const tag = ch + ' openrouter -> custom (loopback)';
       const r = await s.call(connect, { provider: 'custom', model: 'local/qwen', agentId: 'agent' }, ...extra);
       A.eq([r.status, recOf(s).provider], [200, 'custom'], tag + ': fixture: the reconnect lands: ' + JSON.stringify(r.body));
       A.ok(recOf(s).key !== OR_KEY, tag + ': the OpenRouter key is not saved under custom');
-      A.eq(sent(s.perMessage[ch]()), ['', LAN], tag + ': each message runs keyless at the LAN server, never with the OpenRouter key');
+      A.eq(sent(s.perMessage[ch]()), ['', LOCAL], tag + ': each message runs keyless at the local server, never with the OpenRouter key');
     }
     // A4/A5. The record as a real connect on OpenRouter saves it: the start function persists the RESOLVED endpoint
     // (OpenRouter's address), and the desktop strips only the token and key from disk. Before: in session the OpenRouter
@@ -211,24 +211,24 @@ const pageSync = (provider, model) => ({ agentId: 'agent', system: '', agentName
     }
 
     // ======================= B: the saved ENDPOINT never follows a provider switch =======================
-    // B1. The record is a CUSTOM LAN server's; the reconnect moves to OpenRouter with a new OpenRouter key in the body.
-    // Before: the LAN endpoint was reused, so the OpenRouter key went to the LAN server.
+    // B1. The record is a CUSTOM loopback server's; the reconnect moves to OpenRouter with a new OpenRouter key in the body.
+    // Before: the local endpoint was reused, so the OpenRouter key went to the local server.
     {
-      const s = station({ provider: 'openrouter', secrets: { [ch]: record({ key: 'sk-lan-OWN', provider: 'custom', model: 'local/qwen', baseUrl: LAN }) } });
+      const s = station({ provider: 'openrouter', secrets: { [ch]: record({ key: 'sk-lan-OWN', provider: 'custom', model: 'local/qwen', baseUrl: LOCAL }) } });
       const tag = ch + ' custom -> openrouter (body key)';
       const r = await s.call(connect, { provider: 'openrouter', model: 'openai/gpt-5', key: 'sk-or-NEW', agentId: 'agent' }, ...extra);
       A.eq(r.status, 200, tag + ': fixture: the reconnect lands: ' + JSON.stringify(r.body));
-      A.eq(sent(s.perMessage[ch]()), ['sk-or-NEW', OR_DEFAULT], tag + ': each message sends the new key to OpenRouter, never to the LAN server');
+      A.eq(sent(s.perMessage[ch]()), ['sk-or-NEW', OR_DEFAULT], tag + ': each message sends the new key to OpenRouter, never to the local server');
     }
-    // B2. A keyless LAN record; the desktop reconnect moves to OpenRouter with no key (the keychain holds one). Before:
-    // the station's own OpenRouter key went to the LAN server.
+    // B2. A keyless loopback record; the desktop reconnect moves to OpenRouter with no key (the keychain holds one). Before:
+    // the station's own OpenRouter key went to the local server.
     {
       const s = station({ provider: 'openrouter', runtimeKeys: { openrouter: STATION_OR },
-        secrets: { [ch]: record({ provider: 'custom', model: 'local/qwen', baseUrl: LAN }) } });
+        secrets: { [ch]: record({ provider: 'custom', model: 'local/qwen', baseUrl: LOCAL }) } });
       const tag = ch + ' custom -> openrouter (keychain key)';
       const r = await s.call(connect, { provider: 'openrouter', model: 'openai/gpt-5', agentId: 'agent' }, ...extra);
       A.eq(r.status, 200, tag + ': fixture: the reconnect lands: ' + JSON.stringify(r.body));
-      A.eq(sent(s.perMessage[ch]()), [STATION_OR, OR_DEFAULT], tag + ": each message sends the station's key to OpenRouter, never to the LAN server");
+      A.eq(sent(s.perMessage[ch]()), [STATION_OR, OR_DEFAULT], tag + ": each message sends the station's key to OpenRouter, never to the local server");
     }
 
     // ======================= C: a key in the body still wins on a switch (control) =======================
@@ -287,14 +287,14 @@ const pageSync = (provider, model) => ({ agentId: 'agent', system: '', agentName
       A.eq(r.status, 400, tag + ': the reconnect is refused (no Anthropic credential): ' + JSON.stringify(r.body));
       A.eq(s.started.length, 0, tag + ': no bot is started');
     }
-    // E5. A keyless LAN record; a model pick moves the agent to OpenRouter (the keychain holds a key). Before: the
-    // station's OpenRouter key went to the LAN server with every message.
+    // E5. A keyless loopback record; a model pick moves the agent to OpenRouter (the keychain holds a key). Before: the
+    // station's OpenRouter key went to the local server with every message.
     {
       const s = station({ provider: 'openrouter', runtimeKeys: { openrouter: STATION_OR },
-        secrets: { [ch]: record({ provider: 'custom', model: 'local/qwen', baseUrl: LAN }) } });
+        secrets: { [ch]: record({ provider: 'custom', model: 'local/qwen', baseUrl: LOCAL }) } });
       const tag = ch + ' sync custom -> openrouter (keychain key)';
       await s.call(sync, pageSync('openrouter', 'openai/gpt-5'), ...extra);
-      A.eq(sent(s.perMessage[ch]()), [STATION_OR, OR_DEFAULT], tag + ": after the sync, each message sends the station's key to OpenRouter, never to the LAN server");
+      A.eq(sent(s.perMessage[ch]()), [STATION_OR, OR_DEFAULT], tag + ": after the sync, each message sends the station's key to OpenRouter, never to the local server");
       const r = await s.call(connect, { provider: 'openrouter', model: 'openai/gpt-5', agentId: 'agent', key: '', baseUrl: '' }, ...extra);
       A.eq(r.status, 200, tag + ': fixture: the reconnect lands: ' + JSON.stringify(r.body));
       A.eq(sent(s.perMessage[ch]()), [STATION_OR, OR_DEFAULT], tag + ": after the reconnect, each message sends the station's key to OpenRouter");

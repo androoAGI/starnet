@@ -607,15 +607,15 @@ function station(opts) {
   }
 
   // ================================ review r8 F1 (MAJOR): a reconnect that switches provider ============================
-  // r8-connect-provider-switch*.js: the record holds the page's OpenRouter key; the Commander moves the agent to a keyless LAN
-  // CUSTOM server (the operator's env URL), or to Anthropic (an env key), and reconnects with no key in the body.
+  // r8-connect-provider-switch*.js: the record holds the page's OpenRouter key; the Commander moves the agent to a keyless
+  // loopback CUSTOM server (the operator's env URL), or to Anthropic (an env key), and reconnects with no key in the body.
   const R8 = [['handleChannelConnect', 'handleChannelSync', 'telegram', []], ['handleDiscordConnect', 'handleDiscordSync', 'discord', []],
     ['handleGenericChannelConnect', 'handleGenericChannelSync', 'slack', ['slack']]];
   const recOf = (s, ch) => s.view(ch);
   const s2k = c => (c && c.ok) ? c.key + '|' + c.baseUrl : 'refused: ' + (c && c.error);
-  const LAN = 'http://192.168.1.40:1234/v1';
+  const LOCAL = 'http://127.0.0.1:1234/v1';
   for (const [connect, , ch, extra] of R8) {
-    for (const [provider, model, env, want] of [['custom', 'local/qwen', { CUSTOM_OPENAI_BASE_URL: LAN }, ['', LAN]],
+    for (const [provider, model, env, want] of [['custom', 'local/qwen', { CUSTOM_OPENAI_BASE_URL: LOCAL }, ['', LOCAL]],
       ['anthropic', 'claude-x', { ANTHROPIC_API_KEY: 'sk-ant-ENV-OPERATOR' }, ['sk-ant-ENV-OPERATOR', 'https://api.anthropic.com/v1']]]) {
       const s = station({ env, roster: { agent: { name: 'NOVA', model, provider } },
         secrets: { [ch]: { token: 'tok', key: 'sk-or-COMMANDER', provider: 'openrouter', model: 'openai/gpt-5', baseUrl: '', enabled: true, agentId: 'agent' } } });

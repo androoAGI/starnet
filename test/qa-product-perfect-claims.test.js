@@ -1,5 +1,8 @@
 /* W0 advertised-claims authority: finite inventory, source lock, live locators, and
-   separate planning/terminal verdicts. */
+   separate planning/terminal verdicts.
+   Needs FULL git history: claims.json releaseSurface.sourceCommit must be proven an
+   ancestor of the candidate commit. A shallow clone cannot prove that, so this test
+   SKIPs with the unshallow command instead of failing test:fast. */
 'use strict';
 
 const fs = require('node:fs');
@@ -11,6 +14,16 @@ const A = require('./_assert.js');
 const TEST_ONLY_LEDGER_OVERRIDE = 'TEST_ONLY_UNCOMMITTED_LEDGER_FIXTURE';
 
 (async () => {
+  const repoRoot = path.resolve(__dirname, '..');
+  let shallow = false;
+  try {
+    shallow = execFileSync('git', ['rev-parse', '--is-shallow-repository'], { cwd: repoRoot, encoding: 'utf8' }).trim() === 'true';
+  } catch (_) { /* not a Git checkout: let the assertions below report the real failure */ }
+  if (shallow) {
+    console.log('SKIP: qa-product-perfect-claims.test needs full git history to prove claims.json source-commit ancestry (shallow clone); run: git fetch --unshallow');
+    return;
+  }
+
   const {
     buildReleaseSurface,
     discoverReleaseSurface,
@@ -18,8 +31,6 @@ const TEST_ONLY_LEDGER_OVERRIDE = 'TEST_ONLY_UNCOMMITTED_LEDGER_FIXTURE';
     trackedPathsAtCommit,
     validateClaimsLedger
   } = await import('../scripts/qa/product-perfect/claims.mjs');
-
-  const repoRoot = path.resolve(__dirname, '..');
   const ledgerFile = path.join(repoRoot, 'qa', 'product-perfect', 'claims.json');
   const ledgerBytes = fs.readFileSync(ledgerFile);
   const ledger = JSON.parse(ledgerBytes.toString('utf8'));

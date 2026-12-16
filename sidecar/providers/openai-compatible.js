@@ -1612,7 +1612,8 @@
       // the caller's deadline and a tiny output ceiling, before reporting an authenticated success.
       try {
         let answered = false;
-        const model = staticProbe ? staticModels[0].id : (o.model || proof.models[0].id);
+        const requested = String(o.model || '');
+        const model = staticProbe ? staticModels[0].id : (proof.models.find(m => m.id === requested) || proof.models[0]).id;
         for await (const ev of stream({ model, messages: [{ role: 'user', content: 'Reply OK.' }],
           max_tokens: 8, isTask: false, signal: o.signal })) {
           if (ev && ev.type === 'text' && ev.delta) { answered = true; break; }
@@ -1622,9 +1623,13 @@
           httpStatus: answered ? 200 : proof.httpStatus, error: undefined,
           ...(answered ? {} : { error: 'the endpoint did not complete a verification response' }) });
       } catch (e) {
-        const httpStatus = Number(e && e.status) || 0, rejected = classifyApiError(e, {}).reason === 'auth';
+        const httpStatus = Number(e && e.status) || 0;
+        const detail = String((e && e.message) || '');
+        const modelRefusal = /\b(?:model_not_found|unknown_model|no_endpoints)\b|(?:invalid|unknown|unsupported|no such) model\b|\bmodel\b[^.\n]{0,80}\b(?:does not exist|not found|not supported|not available|not enabled|not allowed)\b|no endpoints found for\b/i
+          .test(detail + ' ' + String((e && e.providerCode) || ''));
+        const rejected = !modelRefusal && classifyApiError(e, {}).reason === 'auth';
         return { ok: false, credentialVerified: false, reachable: !!httpStatus, httpStatus,
-          status: rejected ? 'rejected' : httpStatus ? 'unavailable' : 'unreachable', error: rejected ? 'provider rejected this key (HTTP ' + httpStatus + ')' : (e && e.message || 'verification failed') };
+          status: rejected ? 'rejected' : httpStatus ? 'unavailable' : 'unreachable', error: rejected ? 'provider rejected this key (HTTP ' + httpStatus + ')' : (detail || 'verification failed') };
       }
     }
 
