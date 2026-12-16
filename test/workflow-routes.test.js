@@ -337,6 +337,7 @@ async function testScheduledEdits() {
   const apply=async()=>{row={...current,tasks:view.tasks};return true;};
   await edit.check(view,current,apply);
   assert.match(edit.html(view),/Apply to future runs/);
+  assert.ok(edit.html(view).includes(task.text),'Review shows the instruction that will run');
   assert.match(edit.html(view),/approvals/);
   assert.equal(writes,0);
   assert.ok(edit.click('edit-back',view));

@@ -72,9 +72,9 @@ const WorkflowEdit=(()=>{
       if(jobs.some(j=>j.custom)) info.push('Custom requests stay as written.');
       if(jobs.some(j=>j.approvals)) info.push('Changed steps need new tool approvals. Previous approvals will be removed.');
       return '<section class="ws-strip ws-floor-review"><div class="ws-toolbar">'+btn('edit-back','‹ Back')+
-        '<strong>Apply to future runs?</strong></div><div class="ws-track">'+
-        r.tasks.map((t,i)=>'<span class="ws-floor-person"><b>'+(i+1)+' · '+esc(name(t.aid))+'</b></span>').join('<b class="ws-link" aria-hidden="true">→</b>')+
-        '</div><div class="ws-floor-summary" role="status">'+esc(info.join(' '))+'</div><div class="ws-actions">'+
+        '<strong>Apply to future runs?</strong></div><div class="ws-floor-summary" role="status">'+esc(info.join(' '))+'</div>'+
+        '<ol class="ws-scheduled-steps" tabindex="0" aria-label="Steps for future runs">'+
+        r.tasks.map(t=>'<li><b>'+esc(name(t.aid))+'</b> '+esc(t.text)+'</li>').join('')+'</ol><div class="ws-actions">'+
         btn('edit-apply','Apply changes','ws-primary')+'</div></section>';
     }
     function click(action,d) {
