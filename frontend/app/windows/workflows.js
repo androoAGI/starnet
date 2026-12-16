@@ -786,7 +786,7 @@ const WorkflowsWindow = (() => {
   function dock() {
     if (typeof WorkflowStrip === 'undefined') return null;
     return strip ||= WorkflowStrip.create({
-      S, esc, thumb, name: NAME, floor, get: getJSON, open, paint, schedule, lineOf, env: teamEnv, demo: demoStation,
+      S, esc, thumb, name: NAME, floor, get: getJSON, post: postJSON, open, paint, schedule, lineOf, env: teamEnv, demo: demoStation,
       routes: typeof WorkRoutes!=='undefined' && WorkRoutes,
       alive, crew: roster, live: liveNow, loadJob, poll: pollStarts, refresh: loadJobs, starts: startsText,
       web: webRequest, evidence: runEvidence, plain: t => workOf(t).rest, focus: focusIn, pending, runningJob: key => key ? runningJob(key) : null, canDemo, building: () => !!B()?.isOpen?.(),
