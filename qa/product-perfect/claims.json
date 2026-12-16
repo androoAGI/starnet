@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "c038a7e07fd4c22f0189136f55a98f2b2f06ef13",
+    "sourceCommit": "79a86777ab9f9da3d4c3c1b6e5f3a8a04e77f453",
     "pathSetSha256": "4a89393dd58e3c76a0fd2dec7e1bf37a3e732e806ab41d00358c84cb641464b6",
     "files": [
       {
@@ -523,8 +523,8 @@
       },
       {
         "path": "frontend/app/emergency-control.js",
-        "bytes": 4173,
-        "sha256": "286a5eb2ab786ddab4caa1d305fe1b58553711631196e80c5b2afe269a9d8323"
+        "bytes": 4599,
+        "sha256": "7dcc2342d8a1f9b7f949c39dcc9ddcbef74dc767d1dc584b146bab788dd0907d"
       },
       {
         "path": "frontend/app/equipmenthelp.js",
@@ -1428,8 +1428,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1049335,
-        "sha256": "ec659ca39d0a1d08ec69790d0d8b2b440ad7454ede7173a7e5fd0e5f8c5981d3"
+        "bytes": 1049132,
+        "sha256": "79d9a9fcfd8d56cf9633e4ae75fadaf753b84f6f1930d5a2d6e0eaeb5a2c2720"
       },
       {
         "path": "frontend/app/steadyview.js",
