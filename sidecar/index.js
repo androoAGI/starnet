@@ -17800,7 +17800,7 @@ function announceDeskCode(note) {
     process.stderr.write('\n  [StarNet] Confirm at the desk: ' + String(n.title || '').replace(/^StarNet — /, '') + ' (' + String(n.verb || 'Confirm') + '), asked for confirmation '
       + n.label + '. This station\'s console is ' + (kept === 'pm2' ? 'saved by pm2' : 'kept in a log') + ', so its code is not written here (whatever can read the log could use it). '
       + 'To confirm, run the station in a terminal (npm start, or the starnet terminal), or start it with STARNET_DESK_CODE_TO_LOG=1 to write codes to this log anyway.\n\n');
-    return;
+    return false;
   }
   process.stderr.write('\n  [StarNet] ' + line + '\n\n');
 }
@@ -17965,8 +17965,9 @@ function deskGate(req, res, action, scope, details) {
     : spent.reason === 'wrong-code' ? 'That confirmation code was wrong. Confirm it again with the new code.'
       : spent.reason === 'code-missing' ? 'This station needs the confirmation code it printed in its terminal. Confirm it again.'
         : 'That confirmation was not for this change, or it ran out. Confirm it again.';
-  const where = challenge.mode === 'page' && !challenge.codeWhere ? ' This station shows its confirmation codes nowhere (it runs under the desktop app without its proof), so this change cannot be confirmed here.' : '';
-  respondFail(res, 403, 'desk_confirm_required', why + where, { deskConfirm: challenge });
+  const unavailable = challenge.mode === 'page' && !challenge.codeWhere;
+  const guidance = 'No confirmation code was displayed. Use the StarNet desktop window or run this station in an interactive terminal and retry.';
+  respondFail(res, 403, 'desk_confirm_required', unavailable ? guidance : why, { deskConfirm: challenge });
   return false;
 }
 // POST /api/desk/approve { id, title, summary, verb } — the desktop shell's report (main.rs starnet_desk_confirm) that a

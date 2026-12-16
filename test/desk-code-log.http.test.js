@@ -36,6 +36,15 @@ async function bypassAsk(call, tok) {
     A.eq(r.status, 403, 'pm2: the client key cannot turn FULL BYPASS on by itself');
     const ch = r.body && r.body.deskConfirm;
     A.ok(ch && ch.mode === 'page' && ch.code, 'pm2: it gets the page challenge');
+    A.eq(ch && ch.codeWhere, '', 'a withheld code must not prompt for six digits');
+    const cap = await st.call(st.CLIENT, 'POST', '/api/budget/caps', { perAgent: 2 });
+    A.eq(cap.status, 200, 'a tighter cap needs no code');
+    const raise = await st.call(st.CLIENT, 'POST', '/api/budget/caps', { perAgent: 3 });
+    A.eq(raise.status, 403, 'a missing console cannot authorize more spending');
+    A.eq(raise.body.deskConfirm && raise.body.deskConfirm.codeWhere, '', 'no budget prompt for an unprinted code');
+    A.ok(/interactive terminal/i.test(raise.body.error), 'a service operator gets a way to confirm');
+    const read = await st.call(st.CLIENT, 'GET', '/api/budget/status');
+    A.eq(read.body.caps.perAgent, 2, 'the previous cap still holds');
     await sleep(400);
     const out = st.child.out();
     A.ok(!CODE_LINE.test(out), 'final review #9: pm2 keeps no desk code in its log');
@@ -89,6 +98,7 @@ async function bypassAsk(call, tok) {
       const CLIENT = m ? JSON.parse(m[1]) : '';
       const r4 = await fetch(B + '/api/permissions/bypass', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-StarNet-Token': CLIENT, Origin: B }, body: JSON.stringify({ on: true }) });
       A.eq(r4.status, 403, 'file: the challenge is given');
+      A.eq((await r4.json()).deskConfirm.codeWhere, '', 'no phantom prompt for redirected stderr');
       await sleep(500);
       const logged = fs.readFileSync(logFile, 'utf8');
       A.ok(!CODE_LINE.test(logged) && !CODE_LINE.test(outBuf), 'final review #9: a console redirected to a file keeps no desk code');

@@ -139,7 +139,9 @@ function makeDeskProof(deps) {
   }
   function tell(note) {
     if (!announce) return false;
-    try { announce(note); return true; } catch (_) { return false; }   // a code nobody was shown confirms nothing
+    // A console kept in a log may announce only the request, withholding the digits.
+    // Existing announcers return void on success. Only an explicit refusal or throw withholds proof.
+    try { return announce(note) !== false; } catch (_) { return false; }
   }
   // six uniform digits (rejection sampling keeps every code equally likely)
   function deskCode() {
