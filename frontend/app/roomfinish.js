@@ -248,8 +248,20 @@ const RoomFinish = (() => {
         for (let c = start-1; c >= 0 && shoulder(c); c--) left++;
         for (let c = end+1; c < limit && shoulder(c); c++) right++;
       }
-      // An opening is a doorway only when narrower than the wall it pierces.
-      if (left && right && end-start+1 < left+right) {
+      // Raised returns project above the entrance. A short throat can put a
+      // post across an elbow, a cross-hall or even a separate deck behind it.
+      // Look through the full projected height, including empty rows.
+      let crossesDeck = false;
+      if (horizontal && roomSide === far && left && right) {
+        const rows = g.mouthRows ?? Math.ceil(34 / (g.TILE || 12));
+        for (let y = fixed-1; y >= Math.max(0, fixed-rows); y--) {
+          if (canStep(start,y,start-1,y) || canStep(end,y,end+1,y)) {
+            crossesDeck = true;
+            break;
+          }
+        }
+      }
+      if (!crossesDeck && left && right && end-start+1 < left+right) {
         // The far end may gain or lose its frame after an edit at this end.
         frames.add(horizontal ? [start,fixed-1,end,fixed].join(',') : [fixed-1,start,fixed,end].join(','));
         if (horizontal && roomSide === far) mouths.push({ start, end, y: fixed });

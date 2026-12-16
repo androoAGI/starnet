@@ -1,3 +1,7 @@
+2026-12-16 - Merged builder-world-1213 locally at 9d8c61697. The tested tree passed 2027 fast steps including 12 Build screenshots, plus 37 release claims. Verified room lighting at default brightness in World and Build, narrow entrances, desk cables and furniture clearance. The 29-room check retained 323 sources and the same lighting cache size. Shared CPU load limited the final timing comparison.
+
+2026-12-16 - Merged route-focus-1216 (4d9b69bcc) locally at 4083f6312. Verified quiet desk lights and shared hallway selection with 40 simulated workflows and 80 desks. Identical tested tree, 2027 fast and 37 claims green.
+
 2026-12-15 - Merged workbuild-1215 visual follow-up (ad28b966e) locally at 5e50511a1. Room settings and one placement warning verified in the app. Identical tested tree, 2027 fast and 37 claims green. No backend changes since the 451 HTTP checks.
 
 2026-12-15 - Merged workbuild-1215 (d90b91d4c) locally at f8e8d0d88. Scheduled step edits, independent workflow stops, opt-in equipment sharing and protected conveyors. Identical tested tree, 2027 fast and 451 HTTP green. Isolated browser checks passed.

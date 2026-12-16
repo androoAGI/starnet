@@ -234,7 +234,7 @@ const WorldLight = (() => {
     const LIGHT_SLOTS = 18, ALPHA_SLOT = 17, MAP_ALPHA_BAND = 1.5;
     const lightKey = () => ({ keys: new Float64Array(LIGHT_SLOTS * 16), n: -1 });   // n < 0: nothing recorded yet
     const fixtureMap = lightKey(), propMap = lightKey(), fixtureSample = lightKey(), propSample = lightKey();
-    const STATIC_CONFIG = ['ambient', 'ambientLift', 'wallAmbient', 'fixtureTint', 'shafts', 'key', 'keyReach', 'shadeCool', 'cut'];
+    const STATIC_CONFIG = ['ambient', 'ambientLift', 'roomBounce', 'wallAmbient', 'fixtureTint', 'shafts', 'key', 'keyReach', 'shadeCool', 'cut'];
     const staticConfig = new Array(STATIC_CONFIG.length), dynamicConfig = new Float64Array(4);
     let sampleGeometry = -1, sampleConfig = -1, sampleQuality = '', sampleAmbient;   // what the cached samples were taken under
     let resourcesDirty = false, retryResourcesAt = 0;
@@ -434,12 +434,18 @@ const WorldLight = (() => {
       resourcesDirty = false; retryResourcesAt = 0; metrics.geometryRevision++; return metrics.supported;
     }
 
-    function clipDeckFootprint(g) {
+    function deckPath(g, roomsOnly = false) {
       g.beginPath();
       if (geo && geo.allRects) {
         const T = finite(geometryOptions.tileSize, finite(geo.TILE, 12));
-        for (const r of geo.allRects) g.rect(r.x1 * T, r.y1 * T, (r.x2 - r.x1 + 1) * T, (r.y2 - r.y1 + 1) * T);
+        for (const r of geo.allRects) {
+          if (roomsOnly && geo.isCorridor?.(r.z)) continue;
+          g.rect(r.x1 * T, r.y1 * T, (r.x2 - r.x1 + 1) * T, (r.y2 - r.y1 + 1) * T);
+        }
       }
+    }
+    function clipDeckFootprint(g) {
+      deckPath(g);
       g.clip();
     }
 
@@ -610,11 +616,18 @@ const WorldLight = (() => {
       }
     }
 
-    function paint(g, lights, amount, mode, beamOnly) {
+    function paint(g, lights, amount, mode, beamOnly = false, bounce = 0) {
       g.globalCompositeOperation = mode;
       for (const l of lights) {
         const s = stamp(l, beamOnly); if (!s) continue;
-        g.globalAlpha = clamp(l.a * amount, 0, 1); g.drawImage(s.canvas, s.x, s.y, s.size, s.size);
+        // Only the static ceiling pools carry reflected light. Keep direct
+        // intensity (sprite tint, shadows, active emitters) independent.
+        let a = l.a;
+        if (bounce && !l.beam && geo.zoneGrid) {
+          const i = Math.floor(l.y / geo.TILE) * geo.COLS + Math.floor(l.x / geo.TILE);
+          if (geo.zoneGrid[i] != null && !geo.isCorridor?.(geo.zoneGrid[i])) a *= 1 + bounce / .70;
+        }
+        g.globalAlpha = clamp(a * amount, 0, 1); g.drawImage(s.canvas, s.x, s.y, s.size, s.size);
       }
       g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
     }
@@ -746,6 +759,18 @@ const WorldLight = (() => {
         d.fillStyle = 'rgba(4,8,18,' + wall + ')'; d.fillRect(0, 0, width, height); d.globalCompositeOperation = 'source-over';
       }
       const inside = hasSurface() ? clamp((ambient - wall) / (1 - wall), 0, 1) : ambient;
+      // Indirect ceiling light only lifts the room shadows. A single union
+      // keeps intersecting rectangles even. At bright settings it fades out.
+      // Apply before fixture cuts so their highlights keep their headroom.
+      const under = hasSurface() ? wall : 0;
+      const bounce = clamp(finite(config.roomBounce, 0), 0, 1) * Math.max(0, ambient - Math.max(under, .2));
+      function liftRooms(g, opacity) {
+        if (!bounce) return;
+        g.save(); deckPath(g, true);
+        g.globalCompositeOperation = 'destination-out';
+        g.fillStyle = 'rgba(0,0,0,' + (bounce / opacity) + ')';
+        g.fill(); g.restore();
+      }
       // The exact interior receiver also contains projected, raised wall faces.
       // Floor visibility stops at the physical wall plane, so no light can carve
       // the heavy deck ambient out of those faces. Keep that ambient on the deck:
@@ -756,19 +781,51 @@ const WorldLight = (() => {
         const floor = reset(frameDark); floor.save(); clipDeckFootprint(floor);
         paintFloorMask(floor); floor.restore(); floor.globalCompositeOperation = 'source-in';
         floor.fillStyle = shade + inside + ')'; floor.fillRect(0, 0, width, height);
+        liftRooms(floor, ambient - under); // isolated deck, wall composited below
         d.drawImage(frameDark, 0, 0, width, height);
       } else {
         d.save(); clipDeckFootprint(d); clipFloor(d); d.fillStyle = shade + inside + ')';
-        d.fillRect(0, 0, width, height); d.restore();
+        d.fillRect(0, 0, width, height);
+        liftRooms(d, ambient); // deck already composited onto the silhouette
+        d.restore();
       }
       // cut > 1 opens a pool further; fill lamps arrive at ~.42 and left a third of
       // the ambient film standing directly under the fixture.
-      paint(d, lights, clamp(finite(config.cut, 1), 0, 3), 'destination-out');
-      paint(glow, lights, finite(config.fixtureTint, 0.17), 'screen');
+      paint(d, lights, clamp(finite(config.cut, 1), 0, 3), 'destination-out', false, bounce);
+      paint(glow, lights, finite(config.fixtureTint, 0.17), 'screen', false, bounce);
       if (config.shafts > 0) paint(glow, lights, clamp(config.shafts, 0, 2), 'screen', true);
       if (config.wallBounce && config.shafts > 0) paintArchitecture(glow, lights);
       rebuildKey(lights);
       metrics.staticBuilds++;
+    }
+
+    // Bake order is rooms, corridors, then wall lamps. Truncating that
+    // list can leave whole wings dark. Only thin oversized fixed rigs.
+    function budgetFixtures(lights, limit) {
+      const groups = new Map(), walls = [], T = geo.TILE;
+      for (const l of lights) {
+        if (l.beam) { walls.push(l); continue; }
+        const id = geo.zoneGrid[Math.floor(l.y / T) * geo.COLS + Math.floor(l.x / T)];
+        if (!groups.has(id)) groups.set(id, []);
+        groups.get(id).push(l);
+      }
+      const keep = new Set();
+      function spread(group, n) {
+        for (let i = 0; i < n; i++) keep.add(group[Math.floor((i + .5) * group.length / n)]);
+      }
+      // Keep physical lamps (bake caps them at 96). Reserve a fill per
+      // zone where possible, then divide spare slots by remaining demand.
+      spread(walls, Math.min(walls.length, Math.max(limit >> 1, limit - groups.size)));
+      const slots = limit - keep.size, min = slots >= groups.size ? 1 : 0;
+      const extra = slots - min * groups.size, demand = lights.length - walls.length - min * groups.size;
+      let seen = 0, used = 0;
+      for (const pool of groups.values()) {
+        seen += pool.length - min;
+        const target = demand ? Math.round(seen * extra / demand) : 0;
+        spread(pool, min + target - used);
+        used = target;
+      }
+      return lights.filter(l => keep.has(l));
     }
 
     // The projection renderer creates a private array of fixtures at geometry
@@ -785,7 +842,9 @@ const WorldLight = (() => {
         stableQuality === quality && stableGeometry === metrics.geometryRevision &&
         stableConfig === metrics.configRevision && fixtureLights.length > 0;
       if (!reuse) {
-        fixtureLights = sourceFixtures.map(s => normalizeLight(s, true, fg)).filter(Boolean).slice(0, q.maxSources);
+        const valid = sourceFixtures.map(s => normalizeLight(s, true, fg)).filter(Boolean);
+        fixtureLights = valid.length <= q.maxSources ? valid : frame.fixedRig && geo.zoneGrid
+          ? budgetFixtures(valid, q.maxSources) : valid.slice(0, q.maxSources);
         stableFixtures = frame.fixedRig ? sourceFixtures : null;
         stableGain = fg; stableQuality = quality;
         stableGeometry = metrics.geometryRevision; stableConfig = metrics.configRevision;

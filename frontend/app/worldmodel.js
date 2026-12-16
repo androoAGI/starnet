@@ -4367,7 +4367,7 @@ const WorldModel = (() => {
       const mouthLanes = [];
       const wallUp = Number.isFinite(walls.up) ? Math.max(0, Math.round(walls.up)) : 30;
       const capH = Number.isFinite(walls.capH) ? Math.max(2, Math.round(walls.capH)) : 4;
-      const { open: openJoins, mouths, frames: doorFrames } = finishes()?.classifyJoins?.({ COLS, ROWS, idx, zoneGrid, canStep, isCorridor }, doorDefs)
+      const { open: openJoins, mouths, frames: doorFrames } = finishes()?.classifyJoins?.({ COLS, ROWS, idx, zoneGrid, canStep, isCorridor, mouthRows: Math.ceil((wallUp+capH)/TILE) }, doorDefs)
         || { open: new Set(), mouths: [] };
       // Keep doorDefs for routing, even where the floor has no visual boundary.
       const sillDefs = doorDefs.filter(([x,y,u,v]) => {
@@ -4377,7 +4377,7 @@ const WorldModel = (() => {
       });
       if (wallUp >= 4) for (const {start,end,y} of mouths) {
         const x0=start*TILE,x1=(end+1)*TILE;
-        const reach=Math.min(6,Math.max(1,Math.floor((x1-x0-8)/2)));
+        const reach=start===end ? 0 : Math.min(6,Math.floor((x1-x0-8)/2));
         const inset=Math.min((x1-x0)/2-.5,reach+1+4.5);
         mouthLanes.push({x0,x1,top:y*TILE-wallUp-capH,bottom:y*TILE+10,left:x0+inset,right:x1-inset});
       }

@@ -124,7 +124,7 @@
     // (a column's first row keeps its inner tile open: the back corner piece above it is walked up to from there)
     q_col_back: { w: 2, h: 2, p: [['crew_cot', 0, 0], ['sidetable', 1, 1], ['bookstack', 1, 1]] },
     q_col_mid: { w: 1, h: 2, p: [['crew_cot', 0, 0]] },
-    lg_col_back: { w: 2, h: 2, p: [['guitar', 0, 0], ['record_shelf', 0, 1]] },
+    lg_col_back: { w: 2, h: 2, p: [['record_shelf', 0, 0], ['guitar', 1, 1]] },
     lg_col_mid: { w: 2, h: 1, p: [['record_shelf', 0, 0]] },
     // (front-facing shelves only on a side wall: the oak bookcase was painted side-on and drew sheared, Andrew 12-02)
     lib_col_back: { w: 1, h: 2, p: [['archive_shelf', 0, 0], ['card_catalog_tall', 0, 1]] },
@@ -605,12 +605,12 @@
   const WORK_AREAS = {
     holo_hero: {
       island: { w: 2, h: 2, p: [['pilot_station', 0, 0]] },
-      bench: { w: 4, h: 2, p: [['tube_amp', 0, 0], ['watch_console', 1, 0], ['stool', 2, 1, 2]] },
+      bench: { w: 4, h: 2, p: [['tube_amp', 0, 0], ['watch_console', 1, 0], ['stool', 2, 1]] },
       service: { w: 1, h: 1, p: [['patch_panel', 0, 0]] },
     },
     plot_table: {
-      island: { w: 3, h: 2, p: [['monitor_bank', 0, 0], ['tube_amp', 2, 0], ['stool', 0, 1, 2]] },
-      bench: { w: 4, h: 2, p: [['handset_pedestal', 0, 0], ['watch_console', 1, 0], ['stool', 2, 1, 2]] },
+      island: { w: 3, h: 2, p: [['monitor_bank', 0, 0], ['tube_amp', 2, 0], ['stool', 0, 1]] },
+      bench: { w: 4, h: 2, p: [['handset_pedestal', 0, 0], ['watch_console', 1, 0], ['stool', 2, 1]] },
       service: { w: 1, h: 1, p: [['receiver_cabinet', 0, 0]] },
     },
     tactical_core: {
@@ -620,22 +620,22 @@
     },
     data_core_hero: {
       island: { w: 2, h: 1, p: [['patch_rack', 0, 0], ['cooling_tower', 1, 0]] },
-      bench: { w: 4, h: 2, p: [['service_bench', 0, 0], ['patch_rack', 2, 0], ['cooling_tower', 3, 0], ['stool', 1, 1, 2], ['steamvent', 3, 1]] },
+      bench: { w: 4, h: 2, p: [['service_bench', 0, 0], ['patch_rack', 2, 0], ['cooling_tower', 3, 0], ['stool', 1, 1], ['steamvent', 3, 1]] },
       service: { w: 1, h: 1, p: [['transceiver_rack', 0, 0]] },
     },
     starmap_core: {
       island: { w: 2, h: 1, p: [['microscope_bench', 0, 0]] },
-      bench: { w: 4, h: 2, p: [['wetprep_bench', 0, 0], ['stool', 1, 1, 2]] },
+      bench: { w: 4, h: 2, p: [['wetprep_bench', 0, 0], ['stool', 1, 1]] },
       service: { w: 2, h: 1, p: [['belljar_cart', 0, 0]] },
     },
     scanner_core: {
       island: { w: 3, h: 2, p: [['vitals_cart', 0, 0], ['ward_bed', 1, 0], ['iv_stand', 2, 0]] },
-      bench: { w: 4, h: 2, p: [['dressing_counter', 0, 0], ['stool', 1, 1, 2]] },
+      bench: { w: 4, h: 2, p: [['dressing_counter', 0, 0], ['stool', 1, 1]] },
       service: { w: 1, h: 1, p: [['oxygen_stand', 0, 0]] },
     },
     chem_core: {
       island: { w: 3, h: 1, p: [['fume_hood', 0, 0], ['reagent_cart', 2, 0]] },
-      bench: { w: 4, h: 2, p: [['glassware_bench', 0, 0], ['eyewash', 3, 0], ['stool', 1, 1, 2]] },
+      bench: { w: 4, h: 2, p: [['glassware_bench', 0, 0], ['eyewash', 3, 0], ['stool', 1, 1]] },
       service: { w: 1, h: 1, p: [['reagent_cabinet', 0, 0]] },
     },
     cryo_bank: {
@@ -645,7 +645,7 @@
     },
     weld_core: {
       island: { w: 1, h: 2, p: [['tool_carousel', 0, 0], ['tool_cart', 0, 1]] },
-      bench: { w: 4, h: 2, p: [['weld_bench', 0, 0], ['cylinder_stand', 3, 0], ['stool', 1, 1, 2], ['steamvent', 3, 1]] },
+      bench: { w: 4, h: 2, p: [['weld_bench', 0, 0], ['cylinder_stand', 3, 0], ['stool', 1, 1], ['steamvent', 3, 1]] },
       service: { w: 1, h: 1, p: [['gas_cylinders', 0, 0]] },
     },
     schematic_core: {
@@ -700,7 +700,7 @@
     },
     sofa_set: {
       island: { w: 3, h: 1, p: [['record_shelf', 0, 0], ['speaker', 2, 0]] },
-      bench: { w: 3, h: 2, p: [['coffee_counter', 0, 0], ['stool', 1, 1, 2]] },
+      bench: { w: 3, h: 2, p: [['coffee_counter', 0, 0], ['stool', 1, 1]] },
       service: { w: 1, h: 1, p: [['holopet', 0, 0]] },
     },
     cozy_hearth: {
@@ -710,7 +710,7 @@
     },
     dev_pod: {
       island: { w: 1, h: 2, p: [['patch_panel', 0, 0], ['receiver_cabinet', 0, 1]] },
-      bench: { w: 4, h: 2, p: [['electronics_bench', 0, 0], ['tool_cart', 3, 0], ['stool', 1, 1, 2]] },
+      bench: { w: 4, h: 2, p: [['electronics_bench', 0, 0], ['tool_cart', 3, 0], ['stool', 1, 1]] },
       service: { w: 2, h: 3, p: [['snack_bar', 0, 0]] },
     },
     desk_pool: {
@@ -725,7 +725,7 @@
     },
     billiard_hall: {
       island: { w: 2, h: 2, p: [['arcade', 0, 0], ['pinball', 1, 0]] },
-      bench: { w: 2, h: 2, p: [['drinks_counter', 0, 0], ['stool', 1, 1, 2]] },
+      bench: { w: 2, h: 2, p: [['drinks_counter', 0, 0], ['stool', 1, 1]] },
       service: { w: 1, h: 1, p: [['gachapon', 0, 0]] },
     },
     study_hall: {
@@ -740,17 +740,17 @@
     },
     orrery_core: {
       island: { w: 2, h: 2, p: [['telescope_r', 0, 0], ['readout_pedestal', 1, 0]] },
-      bench: { w: 4, h: 2, p: [['watch_console', 0, 0], ['tube_amp', 3, 0], ['stool', 1, 1, 2]] },
+      bench: { w: 4, h: 2, p: [['watch_console', 0, 0], ['tube_amp', 3, 0], ['stool', 1, 1]] },
       service: { w: 2, h: 1, p: [['inertial_gyro', 0, 0]] },
     },
     culture_core: {
       island: { w: 2, h: 2, p: [['grow_tower', 0, 0], ['terrarium', 1, 0]] },
-      bench: { w: 4, h: 2, p: [['wetprep_bench', 0, 0], ['stool', 1, 1, 2]] },
+      bench: { w: 4, h: 2, p: [['wetprep_bench', 0, 0], ['stool', 1, 1]] },
       service: { w: 2, h: 1, p: [['belljar_cart', 0, 0]] },
     },
     hydro_core: {
       island: { w: 2, h: 2, p: [['grow_tower', 0, 0], ['terrarium', 1, 0]] },
-      bench: { w: 3, h: 2, p: [['hydro_bed', 0, 0], ['stool', 1, 1, 2]] },
+      bench: { w: 3, h: 2, p: [['hydro_bed', 0, 0], ['stool', 1, 1]] },
       service: { w: 2, h: 1, p: [['herb_rack', 0, 0]] },
     }
   };
@@ -1165,6 +1165,9 @@
       const hiY = Math.max(y0, gTop + 1), twoRows = deep && 2 * v.h + 1 <= R.y2 - 4 - hiY + 1;
       const ax = twoUp ? R.x1 + ((W - (2 * v.w + AISLE)) >> 1) : R.x1 + ((W - v.w) >> 1), ay = twoRows || narrowRun ? hiY : Math.max(y0, Math.min(gTop + 1 + Math.max(0, (gRows - v.h - 2) >> 1), y0 + Math.max(0, (span - v.h) >> 1)));
       const tries = [[0, 0], [0, -1], [0, 1], [-1, 0], [1, 0], [-2, 0], [2, 0], [-3, 0], [3, 0], [-4, 0], [4, 0], [-2, 1], [2, 1], [-2, -1], [2, -1], [-5, 0], [5, 0], [-5, 1], [5, 1]];
+      // Where the chart and a two-tile console share the only two rows,
+      // reserve a third tile at the console end so crew can reach its seat.
+      if (v.id === 'holo_nav' && northDoors.length && W - v.w === 3 && span === v.h) tries.unshift([-1, 0]);
       for (const [dx, dy] of tries) if (ax + dx >= R.x1 && ax + dx + v.w - 1 <= R.x2 && ay + dy >= top && ay + dy + v.h - 1 <= R.y2 && placeSet(v, ax + dx, ay + dy)) { hero = { x: ax + dx, y: ay + dy, w: v.w, h: v.h, v, twoUp, twoRows }; groups.push(v.id); break; }
       if (hero) break;
     }

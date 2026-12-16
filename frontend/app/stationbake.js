@@ -1528,7 +1528,8 @@ const StationBake = (() => {
         const x0 = first.x * T, x1 = (last.x + 1) * T, Y = first.y * T;
         const up = Math.max(0, Math.round(WALL.up)); if (up < 4) continue;
         const top = Y - up, foot = Y + NFACE, capH = Math.max(2, Math.round(WALL.capH));
-        const reach = Math.min(6, Math.max(1, Math.floor((x1 - x0 - 8) / 2)));
+        // A one-tile passage needs the full nine pixels of body clearance.
+        const reach = first === last ? 0 : Math.min(6, Math.floor((x1 - x0 - 8) / 2));
         const pal = wallPal(first.z), industrial = remastered() && !pal.trim;
         const occlusion = { x: x0 - T * 2, y: top - capH, w: x1 - x0 + T * 4, h: foot - top + capH + 1, sortY: foot + 0.5, rects: [] };
         // Include the solid wall shoulders too: hiding an arm behind the jamb

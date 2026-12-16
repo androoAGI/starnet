@@ -12,6 +12,11 @@ import { findChrome, connectCDP, evalJS } from '../scripts/lib/cdp.mjs';
 import { stopChrome } from './helpers/chrome-stop.mjs';
 
 const source = readFileSync(new URL('../frontend/app/worldlight.js', import.meta.url), 'utf8');
+// Read the shipped profile without loading the texture pack.
+const textures = readFileSync(new URL('../frontend/app/industrialtextures.js', import.meta.url), 'utf8');
+const profileFor = new Function('location', 'Image', textures + ';return IndustrialTextures.lighting;');
+const lighting = profileFor({ search: '' });
+assert.equal(profileFor({ search: '?textures=classic' }).roomBounce, 0);
 const freePort = () => new Promise((done, reject) => {
   const server = createServer(); server.once('error', reject);
   server.listen(0, '127.0.0.1', () => {
@@ -19,7 +24,7 @@ const freePort = () => new Promise((done, reject) => {
   });
 });
 
-function probe(sourceText) {
+function probe(sourceText, lighting) {
   const WorldLight = new Function(sourceText + ';return WorldLight;')();
   const W = 80, H = 70, T = 10;
   const canvas = () => { const cv = document.createElement('canvas'); cv.width = W; cv.height = H; return cv; };
@@ -71,6 +76,24 @@ function probe(sourceText) {
     output.push({ mode, dark: sample(dark), darkScene: sample(darkScene), lit: sample(lit), litScene: sample(litScene),
       stats: light.stats() });
     light.dispose();
+
+    // Two overlapping room footprints meet a corridor. A bright ceiling
+    // should never double-light the overlap or spill into the hall or hull.
+    const deck = { ...geo, isCorridor: id => id === 'hall', allRects: [
+      { x1: 2, y1: 3, x2: 3, y2: 5, z: 'room' },
+      { x1: 3, y1: 3, x2: 4, y2: 5, z: 'room' },
+      { x1: 5, y1: 3, x2: 5, y2: 5, z: 'hall' }
+    ] };
+    const indoor = WorldLight.create({ ...lighting, wallAmbient: .16 });
+    indoor.setGeometry(deck, options);
+    const read = ambient => {
+      const cv = canvas();
+      indoor.render(cv.getContext('2d'), { ...darkFrame, ambient });
+      return { ...sample(cv), hall: pixel(cv, 55, 45) };
+    };
+    const normal = read(.82), repeat = read(.82), stats = indoor.stats();
+    output.at(-1).rooms = { normal, repeat, stats, medium: read(.56), bright: read(.30) };
+    indoor.dispose();
   }
   return output;
 }
@@ -82,11 +105,24 @@ try {
   chrome = spawn(executable, ['--headless=new', '--no-first-run', '--no-default-browser-check', '--mute-audio',
     `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore', windowsHide: true, detached: process.platform !== 'win32' });
   cdp = await connectCDP(port);
-  const result = await evalJS(cdp, '(' + probe.toString() + ')(' + JSON.stringify(source) + ')');
+  const result = await evalJS(cdp, '(' + probe.toString() + ')(' + JSON.stringify(source) + ',' + JSON.stringify(lighting) + ')');
   const close = (actual, expected, label, tolerance = 2) => assert.ok(Math.abs(actual - expected) <= tolerance,
     `${label}: got ${actual}, expected ${expected} (+/-${tolerance})`);
   for (const row of result) {
     console.log(`${row.mode}: wall alpha=${row.dark.wall[3]}, deck alpha=${row.dark.deck[3]}, lit deck alpha=${row.lit.deck[3]}`);
+    const { normal, repeat, stats, medium, bright } = row.rooms;
+    assert.deepEqual(normal, repeat, row.mode + ' indirect light is stable');
+    assert.equal(stats.staticBuilds, 1, 'no additional lighting rebuild per frame');
+    assert.equal(stats.key, false, 'no default key maps');
+    close(normal.deck[3], 255 * .28, row.mode + ' unlit room gets indirect light');
+    close(normal.hall[3], 255 * .51, row.mode + ' corridor keeps its original exposure');
+    for (const p of [normal, medium, bright]) {
+      close(p.wall[3], 255 * .16, row.mode + ' raised wall exposure');
+      assert.equal(p.void[3] + p.corner[3], 0, 'no halo outside room');
+      assert.deepEqual(p.deck, p.sentinelDeck, 'no rectangle overlap seam');
+    }
+    assert.ok(normal.deck[3] > medium.deck[3] && medium.deck[3] > bright.deck[3], 'slider retains headroom');
+    assert.deepEqual(bright.deck, bright.hall, 'indirect correction fades at maximum brightness');
     close(row.dark.wall[3], 255 * .16, row.mode + ' raised wall receives only wall ambient');
     close(row.dark.sentinelWall[3], 255 * .16, row.mode + ' projected prop top avoids heavy floor ambient');
     close(row.dark.deck[3], 255 * (.208 + .82 * .6), row.mode + ' deck keeps configured room ambient');

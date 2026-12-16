@@ -120,6 +120,37 @@ function canvasFactory(w, h) {
     emit(name, event) { if (listeners[name]) listeners[name](event || {}); }, listeners };
   surfaces.push(canvas); return canvas;
 }
+// Oversized stations used to drop every lamp in the last rooms and every
+// physical wall beam. Test the fixed rig at all caps through sprite sampling.
+for (const [quality, q] of Object.entries(Light.QUALITY)) {
+  const rig = Light.create({ quality, canvasFactory, shafts: .5 });
+  rig.setGeometry(station(false));
+  const fills = Array.from({ length: q.maxSources + 50 }, () => ({ x: 30, y: 30, r: 7 }));
+  const last = { x: 65, y: 30, r: 7 };
+  const wall = { x: 30, y: 32, r: 7, emitX: 30, emitY: 24, normalX: 0, normalY: 1 };
+  const fixtures = Object.freeze([...fills, last, wall]);
+  rig.prepare({ fixedRig: true, fixtures });
+  A.eq(rig.stats().sources, q.maxSources, quality + ' stays within the fixture budget');
+  A.eq(rig.stats().droppedSources, 52, quality + ' reports the exact discarded count');
+  A.eq(rig.stats().shafts, 1, quality + ' retains the physical fixture');
+  A.ok(rig.sample(65, 30).strength > 0, quality + ' last room retains its only fill across a sealed wall');
+  const sample = rig.sample(30, 30);
+  rig.prepare({ fixedRig: true, fixtures });
+  A.ok(rig.sample(30, 30) === sample && sample.strength > 0, quality + ' unchanged rig reuses first room sample');
+  rig.dispose();
+}
+// Indirect light belongs to baked room surfaces, not to the moving crew.
+{
+  const room = Light.create({ canvasFactory, roomBounce: 0, ambientLift: .19 });
+  room.setGeometry(station(false));
+  const frame = { fixedRig: true, fixtures: [{ x: 30, y: 30, r: 18, gain: .70 }] };
+  room.prepare(frame);
+  const direct = room.sample(35, 30);
+  room.configure({ roomBounce: .74 });
+  room.prepare(frame);
+  A.eq(room.sample(35, 30), direct, 'room bounce never changes sprite tint or direct light direction');
+  room.dispose();
+}
 const engine = Light.create({ canvasFactory }), output = canvasFactory(96, 60).getContext('2d');
 engine.setGeometry(station(true));
 const frame = { fixtures: [{ x: 30, y: 30, r: 50, rgb: '255,192,104' }], lights: [source], ambient: 0.82 };

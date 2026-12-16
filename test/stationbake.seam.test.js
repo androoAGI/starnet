@@ -171,4 +171,24 @@ A.eq(StationBake.seamOpenJoins(geo).join('|'), StationBake.seamOpenJoins(geo).jo
   A.eq(g.footPoint(x(-45),y(-7)).x,(x(-45)+.5)*g.TILE,'flush head has no invisible post');
 }
 
+// Neither a T nor an elbow can be pinched off by the projected wall.
+{
+  const WM = require('../frontend/app/worldmodel.js');
+  for (const w of [1,2,3]) for (const depth of [1,2,3,4]) for (const left of [0,7]) {
+    if (w===1 && depth===1) continue; // a single tile is too short to place
+    const s=WM.create(), stem={x1:7,x2:6+w,y1:-depth,y2:-1};
+    const bar={x1:left,x2:17,y1:-depth-2,y2:-depth-1};
+    A.ok(s.placeHallway({rect:stem}).ok && s.placeHallway({rect:bar}).ok,'short hall fixture');
+    const g=s.projectGeometry(),x=a=>a-g.origin.tx,y=b=>b-g.origin.ty;
+    A.ok(g.path(x(left+1),y(bar.y2),x(15),y(bar.y2)),'cross-hall stays connected');
+    A.ok(g.path(x(15),y(bar.y2),x(7),y(4)),'can enter from a bend');
+    A.eq(g.openJoins.has([x(7),y(0),'n'].join(',')),depth<3,'only a clear throat can carry returns');
+  }
+  const s=WM.create();
+  s.placeHallway({rect:{x1:7,x2:8,y1:-1,y2:-1}});
+  s.placeHallway({rect:{x1:0,x2:17,y1:-3,y2:-3}});
+  const g=s.projectGeometry(),{tx,ty}=g.origin;
+  A.ok(g.path(3-tx,-3-ty,12-tx,-3-ty),'a separate corridor behind the wall stays clear');
+}
+
 A.report('stationbake.seam');
