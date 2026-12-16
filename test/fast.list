@@ -251,6 +251,7 @@ test/credits-store-recovery.test.js
 test/credits-topup-shows.test.js
 test/friendlyerror.test.js
 test/friendlyerror-codes.test.js
+test/provider.zero-rate-limit.test.js
 test/stop-reason.test.js
 test/run-outcome.test.js
 test/outcome-roundtrip.table.test.js

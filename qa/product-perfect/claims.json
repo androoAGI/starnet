@@ -563,8 +563,8 @@
       },
       {
         "path": "frontend/app/friendlyerror.js",
-        "bytes": 126102,
-        "sha256": "cad7772d85d0305c01b9d28a1aa646379b1b287268ae43f1a21d2e744b02870d"
+        "bytes": 128679,
+        "sha256": "917f7418d6f881a9fd6afd3381da6b8eb0b91eaf2060ae951e25a1d7b3231cfa"
       },
       {
         "path": "frontend/app/fullscreen.js",
