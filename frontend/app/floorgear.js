@@ -42,7 +42,7 @@ const FloorGear = (() => {
   // is THIS copy inside the agent's reach: the room its desk is in, or the whole station for an agent with no bay
   function inReach(station, p, agentId) {
     const room = station.agentRoomId(agentId);
-    return !room || station.roomAt(p.x, p.y) === room;
+    return !room || station.roomAt(p.x, p.y) === room || !!station.equipmentSharedFrom?.(agentId,p.id);
   }
   /* one agent's line for a machine, from the sidecar's access answer (EquipmentHelp.access) and the room rule.
      state: can | off | far | other | check | unknown. `fix` names the door that changes it. */

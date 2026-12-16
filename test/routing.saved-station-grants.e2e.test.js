@@ -155,6 +155,22 @@ const isMemory = n => /^notebook[._-]?(write|read)$/.test(n);
     A.eq(lag.indexOf('web_search'), -1, 'the DISH the save no longer holds is not granted');
     A.ok(sameSet(lag, narrow), 'the run gets the compute-only room again (' + lag.length + ' vs ' + narrow.length + ')');
     A.ok(!fs.existsSync(oldPlanFile()), 'through all of it no routing.plan.json was written');
+    // ---- 6. One displayed room still has a boundary until a specific device is shared. ----
+    const joined=WM.deserialize(stationDoc({}));
+    const annex=joined.addRoom({kind:'hab',rect:{x1:-10,y1:-2,x2:-1,y2:12}}).id;
+    A.ok(annex && joined.addProp({t:'comms_dish',x:-8,y:2,w:2,h:2}).ok &&
+      joined.addProp({t:'vault',x:-8,y:6,w:2,h:2}).ok,'an open annex contains Web and file equipment');
+    await publishFloor(fixture,joined.serialize(),{label:'same visual room, separate equipment'});
+    A.ok(sameSet(await turn('joined without sharing'),narrow),'sharing a name and floor never widens tools');
+    const choice=joined.equipmentChoices(annex).find(o=>o.agentId==='dev_auth1' && o.kind==='dish');
+    A.ok(joined.setEquipmentSharing(choice,true).ok,'explicitly share only Web with this agent');
+    await publishFloor(fixture,joined.serialize(),{label:'reviewed Web access'});
+    await fixture.restart();
+    const shared=await turn('shared dish after restart');
+    A.ok(shared.includes('web_search') && sameSet(shared,dish),'saved Web reaches the run without file access');
+    A.ok(joined.moveRoom(annex,-3,0).ok && joined.moveRoom(annex,3,0).ok,'split and rejoin the open floor');
+    await publishFloor(fixture,joined.serialize(),{label:'withdrawn even after reconnecting'});
+    A.ok(sameSet(await turn('rejoined without review'),narrow),'rejoining cannot revive a revoked tool');
   } finally {
     await fixture.dispose();
     mock.server.close();
