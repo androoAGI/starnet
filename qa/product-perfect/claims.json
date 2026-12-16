@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "c0c1700f2a69d2d795797da490a9f4975bdd9308",
+    "sourceCommit": "b1aff9f3e334f2cb70eb4754afb932d79f838d59",
     "pathSetSha256": "4a89393dd58e3c76a0fd2dec7e1bf37a3e732e806ab41d00358c84cb641464b6",
     "files": [
       {
@@ -268,8 +268,8 @@
       },
       {
         "path": "frontend/app/build.js",
-        "bytes": 753182,
-        "sha256": "561475f40fbc025d1444090f53e57c1858be1780abeb79b0108d53d9fc82623b"
+        "bytes": 753535,
+        "sha256": "d9f8239f273d6c696f3010e8664722abd4be2a1ad2a5131e79c1fada5aa4647f"
       },
       {
         "path": "frontend/app/buildshare.js",
@@ -398,8 +398,8 @@
       },
       {
         "path": "frontend/app/crewrail.js",
-        "bytes": 36800,
-        "sha256": "b88a000c688627c93f2539416a46c5b0f6b38c45117affb629460744ac3e080e"
+        "bytes": 36813,
+        "sha256": "de04782d5c8e225598ece7663f210bc5e9ecade7122f64d26d348a8e7cb6f2c5"
       },
       {
         "path": "frontend/app/cronhuman.js",
@@ -1268,8 +1268,8 @@
       },
       {
         "path": "frontend/app/roomscope.js",
-        "bytes": 41499,
-        "sha256": "8e0db7912685aaaeccf43e3ff01879ccdaf8a8e6e095fc8ab3f5eb26823bd83c"
+        "bytes": 41541,
+        "sha256": "60d0ea8e528d413fb88dab63c4f48b706e12550aef13168350fdcd10def5df1f"
       },
       {
         "path": "frontend/app/roomstyles.js",
@@ -2128,8 +2128,8 @@
       },
       {
         "path": "frontend/css/roomscope.css",
-        "bytes": 4501,
-        "sha256": "20340e4cf604a04eb4782cf92764ddba904349f83a2964a28768bbe6397ad379"
+        "bytes": 4514,
+        "sha256": "29f414582182842161dda1158a652b0aad68cc937405ec59dc04945698885d12"
       },
       {
         "path": "frontend/css/safety.css",
