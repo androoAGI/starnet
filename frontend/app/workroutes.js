@@ -30,9 +30,32 @@ const WorkRoutes = (() => {
     for (const p of st.props()) {
       for(let x=p.x;x<p.x+(p.w||1);x++) for(let y=p.y;y<p.y+(p.h||1);y++) fixed.add(at(x,y));
     }
-    const result={seq,clear,fixed};
+    const result={seq,clear,fixed,geo};
     floors.set(st,result);
     return result;
+  }
+  // A desk stays in the chosen room (including its open floor extensions).
+  // Search from the real spawn so a sealed-off annex cannot strand the crew.
+  function placeDesk(st,aid,roomIds) {
+    if(!aid || desk(st,aid)) return {ok:false,msg:'Check this agent’s workstation again.'};
+    const anchor=typeof PropAnchor!=='undefined'?PropAnchor:require('./propanchor');
+    const {geo,fixed}=floorOf(st), spawn=st.spawnRoomId();
+    const seats={bay:true};
+    for(const p of st.props()) if(st.capForProp(p.t)==='computer') seats[p.t]=true;
+    const spot=geo.zones[spawn] && anchor.fleetDesk(geo,spawn,seats,(x,y)=>{
+      if(!roomIds.includes(st.roomAt(x,y))) return false;
+      // Leave the desk and its chair clear of belts and WORK hardware.
+      for(let a=x;a<=x+1;a++) for(let b=y;b<=y+1;b++) if(fixed.has(at(a,b))) return false;
+      return st.canPlaceProp('desk',x,y,2,1).ok;
+    });
+    if(!spot) return {ok:false,full:true};
+    return st.transact(()=>{
+      const added=st.addProp({t:'desk',...spot,w:2,h:1,block:true});
+      if(!added.ok) return added;
+      const seat=st.assignDesk(added.id,aid);
+      if(!seat.ok) return seat;
+      return desk(st,aid)?.id===added.id ? added : {ok:false,msg:'Couldn’t assign the desk.'};
+    },'PLACE DESK');
   }
   function geometry(st,row) {
     const desks=row.tasks.map(t=>desk(st,t.aid));
@@ -219,6 +242,6 @@ const WorkRoutes = (() => {
       w.tasks?.length===row.tasks.length && w.tasks.every((t,i)=>t.aid===row.tasks[i].aid && t.text===row.tasks[i].text);
   }
   const key=()=> 'wf_'+Array.from(crypto.getRandomValues(new Uint8Array(12)),n=>n.toString(16).padStart(2,'0')).join('');
-  return {rows,desk,geometry,routes,lines,change,destination,finish,recorded,key,preview};
+  return {rows,desk,placeDesk,geometry,routes,lines,change,destination,finish,recorded,key,preview};
 })();
 if(typeof module!=='undefined' && module.exports) module.exports=WorkRoutes;
