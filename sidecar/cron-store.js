@@ -34,6 +34,7 @@
        lastFire,                                                      // the last FIRE's receipt { runId, outcome, failureCode, reason } (lastFireOf)
        fireReceipts,                                                  // the receipts of recent fires that did not succeed, newest last (firesOf / fireOf)
        lastRefused,                                                   // the last fire's calls a gate refused or withheld { runId, count, tools } (markRun); absent = none
+       lastRetryHeld,                                                 // the last fire was owed a retry and got none: it had started calls a retry would repeat { runId, tools } (markRun); absent = none
        fireClaim, lastFireAttemptAt, heartbeatAt,                      // G4.5 claim + NS-0 in-flight liveness heartbeat
        skills, script, workdir, contextFrom,                          // record-the-field, defer-the-consumer
        meta }                                                         // ADDITIVE provenance bag (e.g. {recipeId}); null when absent
@@ -707,7 +708,9 @@
   function clearBlockedConfig(jobs, id) {
     return mapJob(jobs, id, (job) => {
       if (!job.blockedConfig && job.state !== 'blocked_config') return job;
-      return Object.assign({}, job, { blockedConfig: null, state: job.enabled ? 'scheduled' : 'paused', lastError: null });
+      const cleared = Object.assign({}, job, { blockedConfig: null, state: job.enabled ? 'scheduled' : 'paused', lastError: null });
+      delete cleared.lastRetryHeld;   // it explained the error just cleared
+      return cleared;
     });
   }
 
@@ -859,6 +862,28 @@
          pausedAtStart and deliveriesHeld lets it go. Only a fire the routine was paused WHILE it ran waits. */
       const askedWhilePaused = pausedByYou && result.pausedAtStart === true;
       const isOnce = !!(job.schedule && job.schedule.kind === 'once');
+      /* RUN NOW IS AN EXTRA RUN, NOT THE SCHEDULED ONE (2026-12-10). A press by hand (result.manual: handleCronRun's lease, handed on
+         by finishFire) settled exactly like the routine's own fire: a one-shot still waiting for its time was switched off with its
+         time erased (the press silently cancelled it), and a routine with a repeat limit lost one of its counted runs. A press now
+         leaves the schedule as it found it: a one-shot stays whatever it was (waiting, paused or finished) and no repeat is counted.
+         It also takes no automatic retry on those two kinds: the retry is a scheduled fire, which would use the occurrence up after
+         all; the failure is in front of the person who pressed, and the press can be made again.
+         THE ONE PRESS THAT IS THE ROUTINE'S OWN RUN (review round 1): a one-shot whose time has already come (it fell due while
+         scheduling was stopped or held, or it is waiting between retries) and has not run yet. Pressing RUN NOW on that is how a
+         person gets it done, so the press settles as its fire; leaving it armed ran its work a second time on resume. */
+      // Judged at the PRESS (result.manualAt, the press lease's start), never at this settlement: a press made five minutes before the
+      // one-shot's time whose run ends a minute after it is still an extra run. Judged at the end, a press that was stopped or
+      // failed across that instant finished the one-shot for good, unrun (review of the round 1 fix).
+      const pressedAt = Number.isFinite(result.manualAt) ? Number(result.manualAt) : now;
+      const onceOwed = isOnce && !job.lastRunAt && ((Number(job.retryCount) || 0) > 0 || !!job.retryAnchorAt || !(Date.parse(job.nextRunAt || '') > pressedAt));
+      const manual = result.manual === true && !onceOwed;
+      const counted = isOnce || (job.repeat && job.repeat.times != null);
+      /* NO AUTOMATIC RETRY ONCE THE RUN HAS CHANGED SOMETHING (replay-safety.js, 2026-12-10). The retry below is a new run from the
+         first turn, so it repeats whatever the failed attempt already did: the message goes out twice, the command runs twice.
+         result.changed (cron-driver: the tool calls of this fire that started and are not repeatable) holds it: the fire settles as
+         a failure that says why, counts as one, and the next scheduled occurrence runs as usual. A fire that only read (and kept
+         its own checklist) still retries exactly as before. */
+      const changed = Array.isArray(result.changed) ? result.changed.map(function (t) { return String(t == null ? '' : t).slice(0, 80); }).filter(Boolean).slice(0, 6) : [];
       const next = Object.assign({}, job);
       delete next.lastHold;   // a real fire ends the hold receipt (markHeld); deleted, not nulled, so a record that never held is unchanged
       next.lastRunId = result.runId != null ? String(result.runId) : job.lastRunId;
@@ -893,7 +918,13 @@
 
       // transient failure with retries left: back off, stay eligible, do NOT finalize the occurrence (a stop is no failure to retry). A RUN NOW
       // pressed on the paused routine has no retry to wait for (a paused routine never fires one): its failure settles now and is delivered.
-      if (!ok && !stopped && result.transient && !askedWhilePaused && (job.retryCount || 0) < maxRetries) {
+      const retryDue = !ok && !stopped && result.transient && !askedWhilePaused && !(manual && counted) && (job.retryCount || 0) < maxRetries;
+      if (retryDue && changed.length) {
+        const said = String(next.lastError || 'The run failed').trim();
+        next.lastError = said + (/[.!?\u2026]$/.test(said) ? ' ' : '. ') + 'Not retried automatically: this run had already started ' + changed.join(', ') + ', and a retry would do that again.';
+        next.lastRetryHeld = { runId: next.lastRunId != null ? String(next.lastRunId) : null, tools: changed };
+      } else delete next.lastRetryHeld;   // deleted, not nulled: a record that never held a retry is unchanged (as lastHold)
+      if (retryDue && !changed.length) {
         next.retryCount = (job.retryCount || 0) + 1;
         // Preserve the ANCHORED occurrence before rewinding to the backoff instant: planTick advances an
         // interval from its due instant, and anchoring on `now+backoff` phase-shifted the schedule
@@ -927,16 +958,25 @@
         destination: String(job.deliver || 'local'), committedAt: iso(now), attempts: 0
       };
       if (askedWhilePaused) next.finalization.pausedAtStart = true;   // a RUN NOW pressed on the paused routine: its result goes out (header)
-      next.retryCount = 0;
-      next.retryAnchorAt = null;   // the occurrence is settled — the retry re-anchor must not outlive it
-      next.occurrenceScope = null; // ...nor its idempotency scope: the next occurrence may send again
+      if (!(manual && counted)) {   // an extra run (RUN NOW, above) settles no occurrence: a retry the routine was between keeps its count, anchor and scope
+        next.retryCount = 0;
+        next.retryAnchorAt = null;   // the occurrence is settled — the retry re-anchor must not outlive it
+        next.occurrenceScope = null; // ...nor its idempotency scope: the next occurrence may send again
+      }
       // CONSECUTIVE-FAILURE COUNTER (durable): terminal failures in a row; any ok/silent settlement resets it. A stop and a
       // spend-check pause (B1, header) leave it as it was.
       next.consecutiveFailures = ok ? 0 : (stopped || spendPaused) ? (Number(job.consecutiveFailures) || 0) : ((Number(job.consecutiveFailures) || 0) + 1);
       next.lastRunAt = iso(now);
-      next.repeat = Object.assign({}, job.repeat, { completed: ((job.repeat && job.repeat.completed) || 0) + 1 });
+      next.repeat = Object.assign({}, job.repeat, { completed: ((job.repeat && job.repeat.completed) || 0) + (manual ? 0 : 1) });
       const exhausted = next.repeat.times != null && next.repeat.completed >= next.repeat.times;
 
+      if (manual && isOnce) {
+        // enabled, nextRunAt and state are the one-shot's own: the press changed none of them (header). A one-shot's lastRunAt is the
+        // scheduler's "its own fire happened" mark (planTick, nextFireAt, resumeJob all refuse a once-job that has one), so a press on
+        // a one-shot still owed its fire is recorded as lastPressAt instead; the views show it as the last run (index.js, routine.list).
+        if (!job.lastRunAt) { next.lastRunAt = null; next.lastPressAt = iso(now); }
+        return next;
+      }
       if (isOnce || exhausted) {
         next.enabled = false;
         next.nextRunAt = null;
@@ -965,7 +1005,15 @@
           // ENABLE is on the routine's row in WORK › AUTOMATIONS › SCHEDULES (windows/routines.js); ROUTINES is no door any more
           + '\n\nRoutine paused after ' + next.consecutiveFailures + ' consecutive failures. Fix it, then re-enable it from WORK › AUTOMATIONS › SCHEDULES.';
       } else {
-        next.nextRunAt = armAt(job.schedule, next.lastRunAt, now, ctx && ctx.defaultTz) || job.nextRunAt;  // re-arm defensively
+        // a failed extra run (RUN NOW on a repeat-limited routine) takes no retry and leaves the routine's next time where it was:
+        // re-arming from `now` moved an interval routine later by however long before its time the press was made
+        const keeps = (manual && counted) ? Date.parse(job.nextRunAt || '') : NaN;
+        // A HELD RETRY ENDS THE OCCURRENCE ON THE SCHEDULE'S OWN GRID: planTick advanced nextRunAt before the run (kept as retryAnchorAt
+        // once a retry rewound it), and re-arming from `now` moved an interval routine later by the length of the failed run.
+        // The earliest of the two that is still ahead: after several retries the anchor may already be behind (a short interval),
+        // while nextRunAt holds the instant planTick advanced to when THIS attempt fired, which is on the grid (review round 2).
+        const ahead = next.lastRetryHeld ? [Date.parse(job.retryAnchorAt || ''), Date.parse(job.nextRunAt || '')].filter(function (t) { return t > now; }) : [];
+        next.nextRunAt = (keeps > now) ? job.nextRunAt : ahead.length ? iso(Math.min.apply(null, ahead)) : (armAt(job.schedule, next.lastRunAt, now, ctx && ctx.defaultTz) || job.nextRunAt);  // re-arm defensively
         next.state = 'error';                  // visible, but enabled stays true (a recurring routine's spend-check pause lands here: B1)
       }
       return next;

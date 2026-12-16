@@ -7505,7 +7505,7 @@ async function executeCronScript(job, signal) {
   }
   const spec = cronScriptSpec(job);
   if (!spec) return null;
-  let r;
+  let r; if (typeof job.onStart === 'function') job.onStart();   // the script is about to run: the fire's lease counts it (cron-driver 'routine.script.start')
   try {
     r = await cronScriptTool.run({ cmd: spec.cmd, cwd: spec.cwd, timeoutMs: Math.min(120000, Math.max(1000, Number(job.scriptTimeoutMs) || 30000)) }, { agentId: job.agentId, runId: job.id, callId: 'cron-script', signal, surface: 'autonomous', emit: () => {} });
   } catch (e) {
@@ -7632,7 +7632,7 @@ function delegatedReportPrompt(live, waiting, followUp) {
       stillWorking: waiting.map(w => ({ name: nameOf(w.agentId), agentId: w.agentId, objective: w.prompt, status: w.status })) });
 }
 async function tickOverseer() {
-  if (overseerTickRunning || workspaceDegraded || updateHolding() || overseer.paused()) return;
+  if (overseerTickRunning || workspaceDegraded || updateHolding() || overseer.paused() || (typeof _shuttingDown !== 'undefined' && _shuttingDown)) return;
   overseerTickRunning = true;
   try {
     overseer.collect(subagents.list());
@@ -9498,7 +9498,7 @@ const cronDriver = makeCronDriver({
   credentialError: (provider) => engineCredentialError(provider, 'this scheduled routine'),   // #89: the ONE sentence Run Now says too
   defaultModel: CRON_DEFAULT_MODEL, maxRunMs: CRON_MAX_RUN_MS, maxConsecutiveFailures: CRON_MAX_CONSECUTIVE_FAILURES,
   maxWallMs: CRON_MAX_WALL_MS,                             // a run that keeps heartbeating but never ends is stopped here
-  tickMs: CRON_TICK_MS,                                    // a sweep gap far past the tick period (a sleep) gives live leases that time back
+  tickMs: CRON_TICK_MS, replaySafe: ENV('ROUTINE_RETRY_AFTER_CHANGES') === '1' ? null : require('./replay-safety.js').makeReplaySafety({ buildCatalog: () => ToolCatalog.buildCatalog(), connectorObserves: (n) => idempotencyLedger.isObserve(n), connectorOf: (n) => idempotencyLedger.connectorOf(n), connectorToolInfo: (id, tool) => connectors.toolInfo(id, tool), onError: (e) => failNote('cron.replay-safety', e) }).repeatable,   // tickMs: a sweep gap far past the tick period (a sleep) gives live leases that time back; replaySafe: a fire that changed something gets no automatic retry (replay-safety.js)
   // NS-0 lease heartbeat: reclaim on stale-heartbeat, not fixed wall-clock age (a live long run fires exactly once).
   heartbeatStaleMs: CRON_HEARTBEAT_STALE_MS, stalenessMult: CRON_STALENESS_MULT, durableHeartbeatMs: CRON_DURABLE_HEARTBEAT_MS,
   maxParallel: CRON_MAX_PARALLEL,                          // G4.4 global concurrency cap: at most N cron runs in-flight; the rest defer
@@ -12157,7 +12157,7 @@ const loopDriver = makeLoopDriver({
   persona: () => cronSystemFor('agent'),
   defaultModel: CRON_DEFAULT_MODEL,
   maxParallel: LOOP_MAX_PARALLEL,
-  maxRunMs: LOOP_MAX_RUN_MS,
+  maxRunMs: LOOP_MAX_RUN_MS, tickMs: LOOP_TICK_MS,   // tickMs: the live stuck-pass sweep's sleep allowance (loopjob-driver)
   // the pre-iteration changed-file snapshot, so the check attributes files to THIS iteration only.
   // Tell the agent WHERE the project is. Reuses the interactive path's own helper AND its live blessing
   // check, so a revoked grant injects nothing rather than asserting folder access we cannot prove.
@@ -12609,7 +12609,7 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
     ? chatModelId(providerId, String(stationWire.model || '').trim()) : '';
   let model = auxModel || wireModel || (usingCodex ? CODEX_DEFAULT_MODEL : CRON_DEFAULT_MODEL);   // aux-tier: the ONE aux-model resolution (STARNET_AUX_MODEL, legacy REFLECT_MODEL)
   if (!model) { questRefreshNote({ outcome: 'skipped', blocked: true, reason: 'no model to plan quests on — the Overseer has no model set (and STARNET_DEFAULT_MODEL is unset)' }); return; }
-  const ac = new AbortController();
+  const ac = new AbortController(); stationOneShots.add(ac);   // an E-STOP aborts the look in flight: handleHalt stops every station one-shot
   const timer = setTimeout(() => { try { ac.abort(); } catch (_) {} }, QUESTREFRESH_TIMEOUT_MS);
   const spend = auxSpend('quest-refresh', providerId);
   try {
@@ -12758,7 +12758,7 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
   } catch (e) {
     try { questRefreshNote({ outcome: 'error', reason: (e && e.message) || 'quest refresh cycle failed' }); } catch (_) {}
   } finally {
-    clearTimeout(timer);
+    clearTimeout(timer); stationOneShots.delete(ac);
     try { spend.book({ runId: 'questrefresh-' + Date.now(), agentId: 'station', model: model || '', unmetered: !billing.policyOf(providerId).ledgerMetered }); } catch (_) {}
   }
 }
@@ -12766,7 +12766,7 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
 // the gate + launch (called by the timer AND nudged after confirm/dismiss so "caught up" feels immediate).
 // stampCycle fires BEFORE the async cycle so a slow/failed pass still spends the cadence (no tick-hammering).
 function questRefreshTick(opts) {
-  if (processFaultQuiesced) return;
+  if (processFaultQuiesced || nightshift.isHalted(nightshiftState)) return;   // E-STOP stands the AUTOMATIC look down like a night-shift beat (it kept making a paid call while halted); REFRESH QUESTS by hand never comes through here
   if (process.env.SKYNET_QUEST_REFRESH === '0') return;
   if (questRefreshingNow) return;
   // The cadence and caught-up triggers are BACKGROUND initiative. Read the server-owned effective posture on
@@ -12795,7 +12795,7 @@ function questRefreshTick(opts) {
   questRefreshingNow = true;
   automaticAux(refreshProvider, 'quest-refresh', 'station', 'quest-refresh', () => {
     // A queued look can outlive an autonomy change. Recheck authority before spending or stamping.
-    if (processFaultQuiesced || process.env.SKYNET_QUEST_REFRESH === '0' || !(commanderPosture.summary() || {}).enabled || !stationLife.station()) return;
+    if (processFaultQuiesced || nightshift.isHalted(nightshiftState) || process.env.SKYNET_QUEST_REFRESH === '0' || !(commanderPosture.summary() || {}).enabled || !stationLife.station()) return;
     // Waiting is not a cycle. Stamp only when the route admits this automatic pass.
     questRefreshState = QuestRefresh.stampCycle(questRefreshState, { now: Date.now(), contextKey: questContextKey() });
     persistQuestRefresh();
@@ -15214,8 +15214,8 @@ function gracefulShutdown(signal, code) {
   // before exit. The one RUNNING is said as interrupted at the next boot (LineJobs.boot). A hard kill skips this path entirely.
   // { close: true } closes admission as well (wave 2 repair): hub-driven jobs keep running through the ~3 s shutdown window, and a
   // hand-off one of them sends meanwhile is refused with the same reason on both lines, never queued into memory that exits.
-  // (The desktop Quit and window-close POST /api/halt FIRST — src-tauri drain_and_kill_sidecar — so there the waiting hand-offs
-  // were already said as "automation is stopped (E-STOP)"; this path is what SIGTERM/SIGINT, IPC and /api/lifecycle/quit alone get.)
+  // (The desktop Quit and window-close take this path too since 12-10: they no longer POST /api/halt first. A quit is not an E-STOP.)
+  try { disarmLoops(); if (triggerPollTimer) { clearInterval(triggerPollTimer); triggerPollTimer = null; } if (overseerTimer) clearInterval(overseerTimer); } catch (e) { failNote('shutdown.timers', e); } try { loopDriver.abortAllLeases('StarNet closed while this pass ran'); } catch (e) { failNote('shutdown.loops', e); } try { groupSessions.close(); } catch (e) { failNote('shutdown.groups', e); } try { for (const c of Array.from(stationOneShots)) c.abort(); } catch (e) { failNote('shutdown.oneshots', e); }   // no goal-loop iteration, folder scan or overseer review starts inside the shutdown window (the E-STOP a quit used to send stopped them); and the rest of what that E-STOP did, without its lasting halt: a goal-loop pass in flight settles CANCELLED now (left 'running' it was paused as interrupted at the next start), group chats start no next turn, a station one-shot call in flight is aborted; line triggers read _shuttingDown (closing)
   try { if (handoffRunner) handoffRunner.haltAll('the station stopped before this hand-off ran — send the job again', { close: true }); } catch (e) { failNote('shutdown.handoffs', e); }
   try { if (typeof cronTimer !== 'undefined' && cronTimer) { clearInterval(cronTimer); } } catch (_) {}
   try { if (typeof nightshiftTimer !== 'undefined' && nightshiftTimer) { clearInterval(nightshiftTimer); } } catch (_) {}   // NS-1: stop the night-shift ticker on shutdown
@@ -16039,7 +16039,7 @@ const triggerRunner = makeTriggerRunner({
     return { cap: lim.maxUsdPerDay, spent: lineSpend.spentToday(lineId) };
   },
   // the durable automation E-STOP, OR a process fault that quiesced this torn process (no new fire may start)
-  halted: () => cronHalted === true || processFaultQuiesced === true,
+  halted: () => cronHalted === true || processFaultQuiesced === true, closing: () => _shuttingDown === true,
   // the halt is the station's own fault containment (never the Commander's E-STOP, which wins when both are set): only the words differ
   faulted: () => processFaultQuiesced === true && cronHalted !== true,
   runsFor: (streamId) => (runStore.list(null, { streamId: streamId, limit: 200 }) || []).filter(r => r && String(r.streamId || '') === streamId)
@@ -18573,7 +18573,7 @@ function cronStateSnapshot(now) {
   const jobs = (Array.isArray(cronJobs) ? cronJobs : []).map(j => {
     if (!j || !j.id) return j;
     const lease = cronDriver.leases.get(j.id);
-    return Object.assign({}, j, (lease && !lease.settlement) ? { inFlight: true } : {}, lease ? { inFlightRunId: String(lease.runId || '') } : {}, { wire: routineWireRow(j), nextFireAt: SchedulerState.nextFireOf(scheduler, j) },   // null wire: a script-only routine
+    return Object.assign({}, j, (lease && !lease.settlement) ? { inFlight: true } : {}, lease ? { inFlightRunId: String(lease.runId || '') } : {}, { wire: routineWireRow(j), nextFireAt: SchedulerState.nextFireOf(scheduler, j) }, (!j.lastRunAt && j.lastPressAt) ? { lastRunAt: j.lastPressAt } : {},   // null wire: a script-only routine; lastPressAt: a RUN NOW on a one-shot still owed its fire (cron-store markRun)
       cronScriptStale(j) ? { scriptChanged: true } : {});   // review2 #3: its script is not the one the desk's yes was for
   });
   // `armSet` (additive, org P16): the Commander has set the switch at least once — enabled:false + armSet:true is an explicit
@@ -19362,7 +19362,7 @@ async function handleCronRun(req, res) {
   if (runsAsCommand(assembledPrompt, job.script)) {
     const runIdC = crypto.randomUUID();
     openRunAnswer(res, sink, { runId: runIdC });
-    cronDriver.leases.set(job.id, { runId: runIdC, startedAt: Date.now(), heartbeatAt: Date.now(), ac: new AbortController(), isOnce: false, pausedAtStart: cronStore.deliveriesHeld(job) });
+    cronDriver.leases.set(job.id, { runId: runIdC, startedAt: Date.now(), heartbeatAt: Date.now(), ac: new AbortController(), isOnce: false, manual: true, pausedAtStart: cronStore.deliveriesHeld(job) });
     const busC = { emit: (name, payload) => { try { lines.write(name, redact(payload)); } catch (_) {} } };
     const emitC = wrapEmitDiag(makeEmitter(busC, e => { if (e) console.warn('[event]', e.kind, e.event, (e.errors || []).join(';')); }));
     try { cronEmit('cron.fire', { jobId: job.id, runId: runIdC, scheduledFor: firedAt }); } catch (_) {}
@@ -19385,7 +19385,7 @@ async function handleCronRun(req, res) {
   // firing a concurrent duplicate. Heartbeat renews off the tee below; the driver's stale sweep governs a
   // silent manual run by exactly the same rule as a scheduled one. Removed in the finally.
   // pausedAtStart (review 7.1): a press on a routine the Commander had already paused — its result goes out, never held for a resume
-  cronDriver.leases.set(job.id, { runId: runId, startedAt: Date.now(), heartbeatAt: Date.now(), ac: ac, isOnce: false, pausedAtStart: cronStore.deliveriesHeld(job), scope: pressScope });
+  cronDriver.leases.set(job.id, { runId: runId, startedAt: Date.now(), heartbeatAt: Date.now(), ac: ac, isOnce: false, manual: true, pausedAtStart: cronStore.deliveriesHeld(job), scope: pressScope });
   // res 'close', not req 'close' — same disconnect-detection law as handleRun: readBody() already consumed the
   // request, so req 'close' has fired before this listener attaches and a dead watcher was never noticed (F1).
   // DETACHED (additive, APPS 2026-09-30): an app's REFRESH is the routine's own job, not the watcher's — closing the
@@ -19460,7 +19460,7 @@ async function handleCronRun(req, res) {
       unattendedGrants: Array.isArray(job.unattendedGrants) ? job.unattendedGrants.slice() : [],
       // SOP recipes: Run Now is held to the same host-checked acceptance contract as the scheduled fire.
       postconditions: (job.meta && job.meta.postconditions != null) ? job.meta.postconditions : undefined,
-      preloadSkills: Array.isArray(job.skills) ? job.skills.slice() : [], requiredPreloads: true, cronScript: job.script || null, cronScriptDigest: job.scriptDigest || null,
+      preloadSkills: Array.isArray(job.skills) ? job.skills.slice() : [], requiredPreloads: true, cronScript: job.script || null, onCronScriptStart: () => cronDriver.noteLeaseEvent(job.id, runId, 'routine.script.start', {}), cronScriptDigest: job.scriptDigest || null,
       cronGrantDrive: job.grantDrive || null,   // the model its grants were given for (routineDriveFor, final review #2)
       scriptTimeoutMs: job.scriptTimeoutMs,
       // dockId comes from the crate above (placeCronWorkitem resolves job.dockId, else the agent's entry bay), exactly
@@ -22760,7 +22760,7 @@ async function runOnceCore(o) {
   // it and COMMS words it through FriendlyError.CODE_TO_KIND: a host refusal never reads as the sink's generic run_failure
   if (o.cronScript) {
     let checked;
-    try { checked = await executeCronScript({ id: runId, agentId, script: o.cronScript, scriptDigest: o.cronScriptDigest || null, workdir: o.workdir, unattendedGrants, scriptTimeoutMs: o.scriptTimeoutMs }, signal); }
+    try { checked = await executeCronScript({ id: runId, agentId, script: o.cronScript, scriptDigest: o.cronScriptDigest || null, onStart: o.onCronScriptStart, workdir: o.workdir, unattendedGrants, scriptTimeoutMs: o.scriptTimeoutMs }, signal); }
     catch (e) {
       refuse({ message: (e && e.message) || String(e), failureCode: 'routine_script_failed' }, o.noAgent ? '' : model);
       return;

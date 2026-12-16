@@ -128,6 +128,14 @@
      read, a skip). The stamps are sidecar/skillreview.js HELD_OR_REFUSED's; test/routine-refused.test.js fails on one nobody sorted. */
   const NOT_ALLOWED = /^(?:denied|capdenied|user-control-denied|code-nested-denied|withheld|hook-blocked|untrusted-content-lockout|direct-domain-local|direct-domain-target-only)$/;
   const notAllowed = r => !!(r && r.isError && NOT_ALLOWED.test(String(r.summary == null ? '' : r.summary)));
+  // …and the wider set a held retry reads (replaySafe): the host answered the call WITHOUT running it. A gate's refusal (above), a
+  // name no tool has, a spent worker budget, a busy workspace, the loop guard, a batch member the host skipped after it was
+  // announced ('skipped — terminal evidence', 'skipped — cancelled', 'skipped - cancelled': loop.js, tools/registry.js), an
+  // approval withdrawn before anyone answered ('cancelled'), a result-repair turn ('output-only'), and the two ledger answers (a
+  // recorded result replayed, an uncertain write held): none of them did anything this attempt. A schema or parse reject is
+  // stamped 'error' like a call that ran and failed, so it stays on the list.
+  const NEVER_RAN = /^(?:unknown-tool|tool-budget|workspace-busy|loop-break|skipped\b.*|cancelled|output-only|recovery-replay-blocked|idempotent-replay|held-uncertain)$/;
+  const neverRan = r => notAllowed(r) || !!(r && NEVER_RAN.test(String(r.summary == null ? '' : r.summary)));
   const MAX_REFUSED_TOOLS = 6;   // the distinct tool names a fire's record keeps (the count is of every such call)
   const iso = cron._internals.iso;   // ms(arg) -> ISO; deterministic (the lint bans only the zero-arg new Date)
   // B4 redacted-egress: the SAME structural redaction the channel tee applies, so both autonomous lanes
@@ -162,6 +170,11 @@
     const credentialError = typeof d.credentialError === 'function' ? d.credentialError
       : function (provider) { return engineCredential.credentialError({ id: provider, what: 'this scheduled routine' }); };
     const defaultModel = d.defaultModel || '';
+    /* A RETRY REPLAYS THE RUN FROM ITS FIRST TURN (replay-safety.js, 2026-12-10). replaySafe(toolName) -> true when doing that
+       call a second time cannot change anything more. Every call of a fire that STARTED and is not repeatable is kept on its
+       lease (noteLeaseEvent) and handed to markRun, which then gives the fire no automatic retry. Absent (a host that injects
+       nothing, and the host's STARNET_ROUTINE_RETRY_AFTER_CHANGES=1): nothing is recorded and every retry is as before. */
+    const replaySafe = typeof d.replaySafe === 'function' ? d.replaySafe : null;
     const identityForAgent = typeof d.identityForAgent === 'function' ? d.identityForAgent : function () { return null; };
     const agentExists = typeof d.agentExists === 'function' ? d.agentExists : null;
     // persona may be a STRING (the autonomous system prompt) or a GETTER that returns it fresh each fire
@@ -445,6 +458,36 @@
         if (!lease || lease.runId !== runId) return;
         const p = payload || {};
         const lead = !p.runId || String(p.runId) === String(runId);
+        // THE CALLS A RETRY WOULD REPEAT (replaySafe, above): the lead's and a work line hop's alike, since a
+        // retry replays the whole fire. A call the host answered without running (neverRan) is taken back when its result says so.
+        // A result closes the entry that is still OPEN for its run + call id and no other: providers reuse ids across turns
+        // (call_0 every turn), so the refused read of turn 2 must never take back the command that ran as call_0 in turn 1
+        // (review round 1). Past the cap nothing more is listed, and nothing is taken back either: the fire stays held.
+        if (replaySafe) {
+          // THE ROUTINE'S OWN SCRIPT (job.script) is a command the host runs before the first model turn, outside the tool loop: it
+          // emits no tool call, so the run host says when it STARTS (o.onCronScriptStart -> 'routine.script.start'). A retry runs
+          // it again, and a script that moves a cursor ("print what is new since last time") then tells the retry nothing is new.
+          if (name === 'routine.script.start' && !(lease.changing || []).some(function (c) { return c.id === 'cron-script'; })) {
+            if (!lease.changing) lease.changing = [];
+            lease.changing.unshift({ id: 'cron-script', run: String(runId), name: 'its pre-check script', open: false });
+          }
+          // (a delegated worker's own steps are not read here: the delegation is itself an execute-scope call of the lead's, already
+          // listed, and this driver names no worker-step event: test/summon-lines)
+          const isCall = name === 'agent.tool_call' && p.callId != null;
+          const isResult = name === 'agent.tool_result' && p.callId != null;
+          if (isCall && !replaySafe(String(p.name || ''), p.argsSummary)) {
+            if (!lease.changing) lease.changing = [];
+            if (lease.changing.length < MAX_OPEN_CALLS) lease.changing.push({ id: String(p.callId), run: String(p.runId || ''), name: String(p.name || 'unknown').slice(0, 80), open: true });
+            else lease.changingFull = true;
+          } else if (isResult && lease.changing) {
+            for (let i = lease.changing.length - 1; i >= 0; i--) {
+              const c = lease.changing[i];
+              if (!c.open || c.id !== String(p.callId) || c.run !== String(p.runId || '')) continue;
+              if (neverRan(p) && !lease.changingFull) lease.changing.splice(i, 1); else c.open = false;
+              break;
+            }
+          }
+        }
         if (name === 'agent.tool_call' && p.callId != null) {
           if (!lease.openCalls) lease.openCalls = new Set();
           if (lease.openCalls.size < MAX_OPEN_CALLS) lease.openCalls.add(String(p.callId));
@@ -543,6 +586,9 @@
             line: state.line || null,   // the work line's stop facts (stopped / unapproved / partial), null on a clean or no line
             refused: lease.refused || undefined,   // the lead run's calls a gate refused or withheld (noteLeaseEvent); absent on a fire with none
             pausedAtStart: lease.pausedAtStart === true,   // a RUN NOW pressed on a routine already paused (handleCronRun's lease): its result is not held
+            manual: lease.manual === true,   // a RUN NOW press (handleCronRun's lease), never the scheduled fire: it uses up no one-shot and no repeat count (markRun)
+            manualAt: lease.manual === true ? lease.startedAt : undefined,   // …and WHEN it was pressed: whether a one-shot's time had come is judged at the press, not when the press's run ended
+            changed: (lease.changing && lease.changing.length) ? Array.from(new Set(lease.changing.map(function (c) { return c.name; }))).slice(0, MAX_REFUSED_TOOLS) : undefined,   // what a retry would do again (replaySafe): markRun holds the retry
             monitorHash: ok ? state.monitorHash : undefined,
             idempotencyScope: lease.scope || undefined   // kept on the record while this occurrence still has retries (GHSA-2hpj #9)
           }, { now: at, defaultTz: defaultTz, maxConsecutiveFailures: maxConsecutiveFailures });
@@ -849,6 +895,7 @@
           preloadSkills: Array.isArray(job.skills) ? job.skills.slice() : [],
           requiredPreloads: true,
           cronScript: job.script || null,
+          onCronScriptStart: function () { noteLeaseEvent(job.id, runId, 'routine.script.start', {}); },   // the held retry counts the script once it has started (noteLeaseEvent)
           cronScriptDigest: job.scriptDigest || null,   // the bytes its grants were allowed for (index.js cronScriptDigest, review2 #3)
           cronGrantDrive: job.grantDrive || null,   // the model its grants were given for (index.js routineDriveFor, final review #2)
           scriptTimeoutMs: job.scriptTimeoutMs,
