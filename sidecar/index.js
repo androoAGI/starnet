@@ -3740,7 +3740,7 @@ function providerCredentialError(provider) {
   // are remedies that do not exist for it — the one real remedy is (re)linking the station.
   if (id === 'starnet') return 'link this station to a StarNet account (SETTINGS -> AI & MODELS -> STARNET MANAGED) to run on credits';
   if (providerRequiresBaseUrl(id)) {
-    const base = 'configure the ' + label + ' base URL';
+    const k = credStore.key(id, ''), base = credStore.customNeedsKey(id, k, credStore.baseUrl(id, '', k)) ? 'connect a ' + label + ' API key' : 'configure the ' + label + ' base URL';
     if (credStore.resolve(id).missing !== 'unpaired') return base;
     // the page's error ladder reads those words: an env key with no endpoint keeps them, and names itself and both exits
     return base + ' for ' + engineKeyPresence(id).envName + ': ' + engineCredential.unpairedExits({ baseUrlEnv: (profile.baseUrlEnv || [])[0] });
@@ -24167,8 +24167,8 @@ async function runOnceCore(o) {
   // an API key. A dead/missing token surfaces as a clean run.error so the UI can prompt a re-sign-in; everything
   // downstream of the provider seam (loop, cost, gauge) is identical to the OpenRouter path.
   let provider;
-  // a run that ends before its first call (a sign-in it cannot open, a key the station let go of): its start, why, and its end
   const endUnstarted = (message, transient) => refuse({ message, transient, failureCode: 'auth' });
+  if (credStore.customNeedsKey(providerId, runKey, baseUrl)) { endUnstarted(providerCredentialError(providerId), false); return; }
   // SUBSCRIPTION STACKING (ChatGPT / Grok / Kimi): the run opens on the first connected sign-in credPool is not
   // cooling. On the primary, the path below is unchanged; on an extra account, that account's own token keeper.
   const oauthAccounts = (usingCodex || usingDeviceOAuth) ? orderedAccountChain(providerId) : null;

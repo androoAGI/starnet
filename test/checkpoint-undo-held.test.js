@@ -357,6 +357,9 @@ async function blobOf(aid, id, p) {
         await refusedClean(store, aid, wt, t.id, 'uncaptured_check_failed', twinsRe, aid + ', a rewind while cs/A.txt and cs/a.txt stand side by side');
         A.eq((await gitIn(aid, ['show', ':cs/A.txt'])).out, 'T: capital A\n', aid + ': the shadow index still holds T\'s bytes for cs/A.txt, never A.txt at the twin\'s length or with its stat');
         fs.renameSync(path.join(wt, 'cs', 'A.txt'), path.join(BASE, 'aside-' + aid + '-A.txt'));   // as the refusal says: move one of them aside
+        // With core.ignorecase=true, Git for Windows drops cs/A.txt from the index and leaves its new spelling cs/a.txt
+        // untracked in the same add -A. Turn that fold off for this capture so Git sees the spelling that stands.
+        await gitRun(['--git-dir', gitDirOf(aid), 'config', 'core.ignorecase', 'false']);
         await pause(2200);
         const s2 = await store.snapshot(aid, { runId: 'r', turn: 1, label: 'S2: cs/A.txt moved aside, cs/a.txt standing' });
         const at = s2 ? (await tree(aid, s2.id)).filter((p) => /^cs\/a\.txt$/i.test(p)) : [];

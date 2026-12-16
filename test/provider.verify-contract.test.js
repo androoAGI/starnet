@@ -29,7 +29,7 @@ async function main() {
     A.ok(calls > before && !rejected.credentialVerified && rejected.status === 'rejected' && rejected.httpStatus === 401,
       id + ' later401 cannot use previous verified/catalog state');
     status = 403;
-    A.eq((await adapter.verifyCredential({})).status, 'rejected', id + '403 retained');
+    A.eq((await adapter.verifyCredential({})).status, 'unavailable', id + ' generic 403 is not a credential rejection');
     status = 529;
     A.eq((await adapter.verifyCredential({})).status, 'unavailable', id + 'server failure is not a credential rejection');
   }

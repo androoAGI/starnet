@@ -6,6 +6,13 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else { root.SK = root.SK || {}; root.SK.providerReadiness = api; }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  // A CUSTOM endpoint may run without a key only on this computer (loopback).
+  function customEndpointIsLoopback(raw) {
+    try {
+      const host = new URL(String(raw || '').trim()).hostname.toLowerCase();
+      return host === 'localhost' || host === '[::1]' || /^127(?:\.\d+){3}$/.test(host) || /\.localhost$/.test(host);
+    } catch (_) { return false; }
+  }
   function makeCache() {
     let rows = Object.create(null), cached = true, revision = 0;
     const clone = value => JSON.parse(JSON.stringify(value));
@@ -32,5 +39,5 @@
     }
     return { read, accept, invalidate, ticket: () => revision, offline: () => { cached = true; } };
   }
-  return { makeCache };
+  return { makeCache, customEndpointIsLoopback };
 });

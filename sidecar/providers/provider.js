@@ -60,23 +60,30 @@
 
   // Verification deliberately bypasses every catalog cache/fallback. Adapters supply their native auth
   // headers and a shape reader; an HTML login page or empty/malformed 200 is not an authenticated proof.
-  async function verifyResponse(doFetch, url, init, read, authenticated, classify) {
+  async function verifyResponse(doFetch, url, init, read, authenticated, classify, opts) {
     try {
       const res = await doFetch(url, Object.assign({}, init, { redirect: 'error' }));
       const httpStatus = Number(res.status) || 0;
+      const credentialName = (opts && opts.credentialName) || 'key';
       if (!res.ok) {
-        // A 403 can be a billing or region refusal for a valid key. Reuse the inference classifier;
-        // never turn those responses into durable "bad credential" evidence.
+        // A 401 is the provider refusing the credential. A 403 can be a billing, region, permission or account
+        // refusal for a valid credential, so reject only when the body names an invalid credential.
         const body = await readErrorBody(res, { signal: init && init.signal, url, tag: 'providers.verify' });
         const reason = typeof classify === 'function' ? classify({ status: httpStatus, body: body.data, message: body.text || '' }, {}).reason : '';
-        const rejected = reason ? reason === 'auth' : httpStatus === 401 || httpStatus === 403;
+        const refusalText = String(body.text || JSON.stringify(body.data || {})).toLowerCase();
+        const invalidCredential = /\b(?:invalid[\s_-]*(?:api[\s_-]*)?key|(?:incorrect|not[\s_-]+valid)[\s_-]*(?:api[\s_-]*)?key|api[\s_-]*key[\s_-]*(?:(?:is|was)\s+|has\s+been\s+)?(?:invalid|not\s+valid|incorrect|disabled|revoked|expired)\b(?!\s+for\b)|invalid[\s_-]+(?:x-api-key|(?:bearer\s+)?token|credentials?)|authentication[_\s]+(?:error|failed))\b/i
+          .test(refusalText);
+        const rejected = httpStatus === 403
+          ? invalidCredential && (!reason || reason === 'auth')
+          : (reason ? reason === 'auth' : httpStatus === 401);
+        const unavailable403 = reason === 'auth' ? 'permission denied; HTTP 403' : reason ? reason + '; HTTP 403' : 'HTTP 403';
         return { ok: false, credentialVerified: false, status: rejected ? 'rejected' : 'unavailable', reachable: true,
-          httpStatus, error: rejected ? 'provider rejected this key (HTTP ' + httpStatus + ')' : httpStatus === 403
-            ? 'provider verification unavailable (' + reason + '; HTTP 403)' : "the provider's model list answered HTTP " + httpStatus };
+          httpStatus, error: rejected ? 'provider rejected this ' + credentialName + ' (HTTP ' + httpStatus + ')' : httpStatus === 403
+            ? 'provider verification unavailable (' + unavailable403 + ')' : "the provider's model list answered HTTP " + httpStatus };
       }
       const models = read(await res.json());
       if (!Array.isArray(models) || !models.length) return { ok: false, credentialVerified: false, status: 'unverified',
-        reachable: true, httpStatus, error: 'provider returned no usable models for this key' };
+        reachable: true, httpStatus, error: 'provider returned no usable models for this ' + credentialName };
       return { ok: true, credentialVerified: !!authenticated, status: authenticated ? 'verified' : 'unverified',
         reachable: true, httpStatus, models };
     } catch (e) {
