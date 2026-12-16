@@ -28308,7 +28308,11 @@ function haltStatus() {
     loops: { halted: !!loopsHalted },
     overseer: { halted: overseer.paused(), error: overseer.error() }
   };
-  return { halted: Object.values(subsystems).some(s => s.halted), subsystems };
+  // Keep the legacy any-pause flag. The three automation controls match station.control
+  // and the recovery button. A chat can independently wake overseer reviews.
+  const automation = [subsystems.cron, subsystems.nightshift, subsystems.loops];
+  const automationHalt = automation.every(s => s.halted) ? 'full' : automation.some(s => s.halted) ? 'partial' : 'none';
+  return { halted: Object.values(subsystems).some(s => s.halted), automationHalt, subsystems };
 }
 function haltJson(res, code, body) {
   res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });

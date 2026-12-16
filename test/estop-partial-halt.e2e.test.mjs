@@ -145,6 +145,18 @@ try {
   halt = (await api(base, token, 'GET', '/api/halt')).json;
   check('the customer\'s state: routines armed and not halted, while the station still reads halted', cron && cron.enabled === true && cron.halted === false && halt && halt.halted === true && halt.subsystems.cron.halted === false,
     JSON.stringify({ cron: cron && { enabled: cron.enabled, halted: cron.halted }, halt: parts(halt), halted: halt && halt.halted }));
+  check('the halt snapshot distinguishes a partial automation pause', halt && halt.automationHalt === 'partial');
+  const recoveryShows = async (label, tip) => {
+    await evalJS(cdp, "window.dispatchEvent(new Event('focus')); true");
+    for (let i = 0; i < 40; i++) {
+      const view = await evalJS(cdp, "(() => { const b = document.getElementById('automation-resume'); return b && !b.hidden && { text: b.textContent, tip: b.getAttribute('data-tip') }; })()");
+      if (view && view.text === label && tip.test(view.tip)) return true;
+      await sleep(250);
+    }
+    return false;
+  };
+  check('top bar distinguishes a partial stop and names routines outside the pause',
+    await recoveryShows('RESUME PAUSED (2/3)', /not paused by E-STOP: routines/i));
   const t0 = cron && cron.health && cron.health.lastTickAt || 0;
   await sleep(900);
   const ticking = (await api(base, token, 'GET', '/api/cron')).json;
@@ -172,6 +184,8 @@ try {
   for (let i = 0; i < 40; i++) { after = (await api(base, token, 'GET', '/api/halt')).json; if (after && after.subsystems && after.subsystems.cron.halted === true) break; await sleep(250); }
   check('server: the E-STOP stood routines down again (cron, night shift and loops all halted)', !!after && after.subsystems.cron.halted === true && after.subsystems.nightshift.halted === true && after.subsystems.loops.halted === true, JSON.stringify(parts(after)));
   const cronAfter = (await api(base, token, 'GET', '/api/cron')).json;
+  check('snapshot and top bar return to a full automation stop', after && after.automationHalt === 'full' &&
+    await recoveryShows('RESUME AUTOMATION', /routines, autonomy, loops/));
   check('server: /api/cron reports halted, with the Commander\'s arm intent kept', cronAfter && cronAfter.halted === true && cronAfter.enabled === true, JSON.stringify(cronAfter && { enabled: cronAfter.enabled, halted: cronAfter.halted }));
   const t1 = cronAfter && cronAfter.health && cronAfter.health.lastTickAt || 0;
   await sleep(900);
