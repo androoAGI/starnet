@@ -9130,6 +9130,11 @@ const Build = (() => {
     const cx = bx + bw / 2;
     const box = { x: bx, y: by, w: bw, h: bh };
     voiceSay('activeFlow', box, box, () => {
+      // The cursor remains the fallback if the badge loses its slot or a drag ends.
+      if (!ok && tip?.style.display === 'block' && tip.classList.contains('bad')) {
+        const reason = tip.textContent.toUpperCase().replace(/^CAN’T PASTE HERE — /, '');
+        if (lines.some(line => String(line).toUpperCase() === reason)) hideTip();
+      }
       ctx.fillStyle = 'rgba(4,6,8,0.86)';
       ctx.fillRect(bx, by, bw, bh);
       ctx.lineWidth = 1 / zoom;
