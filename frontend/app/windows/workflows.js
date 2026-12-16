@@ -153,8 +153,8 @@ const WorkflowsWindow = (() => {
   function loadJob(id) {
     return getJSON('/api/line-jobs/' + encodeURIComponent(id)).then(({ status, j }) => (status === 200 && j && j.ok && j.job) ? j.job : null, () => null);
   }
-  function showJob(id, accept) {
-    return loadJob(id).then(job => {
+  function showJob(id, accept, known) {
+    return (known ? Promise.resolve(known) : loadJob(id)).then(job => {
       if (accept && !accept(job)) return false;
       if (!job) { notify('that job’s record could not be read', 'warn'); return false; }
       S.view = 'line'; S.line = job.line; S.job = job; S.fix = null; S.msg = null; S.scrollTo = '.wfw-port-result, .wfw-result';
@@ -437,7 +437,7 @@ const WorkflowsWindow = (() => {
     const st = stationOf(); if (!st) return;
     const risk = typeof Workstation !== 'undefined' && st.propById(stepId)?.agentId !== aid && Workstation.reassignment?.([{id:stepId,aid}], 'work');
     if (risk) return notify(risk,'warn');
-    const r = st.assignPropAgent(stepId, aid);
+    const r = st.assignPropAgent(stepId, aid, {onboard:true});
     if (r && r.ok) { sfx('click'); syncSoon(); schedule(); } else { sfx('bad'); notify('that step could not be given to ' + NAME(aid), 'warn'); }
   }
   function assignAll(line, aid) {
@@ -446,7 +446,7 @@ const WorkflowsWindow = (() => {
     const changes=line.steps.filter(s=>s.agentId!==aid).map(s=>({id:s.id,aid}));
     const risk=typeof Workstation !== 'undefined' && Workstation.reassignment?.(changes, 'all');
     if (risk) return notify(risk,'warn');
-    for (const s of line.steps) if (s.agentId !== aid) { const r = st.assignPropAgent(s.id, aid); ok = ok && !!(r && r.ok); }
+    for (const s of line.steps) if (s.agentId !== aid) { const r = st.assignPropAgent(s.id, aid, {onboard:true}); ok = ok && !!(r && r.ok); }
     sfx(ok ? 'click' : 'bad'); syncSoon(); schedule();
   }
   /* a step's agent needs a workstation in reach (the router's compute gate): the agent's own desk first (worldmodel.ensureWorkstation
@@ -552,7 +552,7 @@ const WorkflowsWindow = (() => {
     }
     const ids = r.ids || [], bays = ids.map(id => st.propById(id)).filter(p => p && p.t === 'bay');
     const intake = ids.map(id => st.propById(id)).find(p => p && p.t === 'intake');
-    bays.forEach((p, i) => { const aid = pk.agents[i] || pk.agents[0]; if (aid) st.assignPropAgent(p.id, aid); });
+    bays.forEach((p, i) => { const aid = pk.agents[i] || pk.agents[0]; if (aid) st.assignPropAgent(p.id, aid, {onboard:true}); });
     /* one name per workflow, judged by what the floor SHOWS (worldmodel.lineNameTaken — the key setPropLabel refuses on): a second
        "Research + write" is "Research + write 2", "Line Research" beside "Research" is "Line Research 2", and an unnamed line's
        LINE <letter> is taken too. Then the window says the name the floor STORED, never the one it asked for (final floor lane M18:
@@ -621,6 +621,11 @@ const WorkflowsWindow = (() => {
     else if (f && S.view === 'home') home.wire(body);
     else if (f && S.view === 'repeat' && S.repeat) repeatWire(); else wire(f);
     if (doors) EasyWork.wireDoors(body);
+    // A visible result counts as read. Opening a directory, step input or hidden window never does.
+    if (typeof CrewJobs!=='undefined' && !document.hidden && !body.closest('.term-min-hidden')) {
+      if (S.view==='strip' && body.querySelector('.ws-output .ws-value')) CrewJobs.seen(strip.resultOnScreen());
+      else if (S.view==='line' && S.job && body.querySelector('.wfw-result')) CrewJobs.seen(S.job);
+    }
     scroller.scrollTop = top;
     // a new stage of the job (it went out, its result came back) is brought into view once; every other repaint keeps the scroll
     if (S.scrollTo) { const n = body.querySelector(S.scrollTo); S.scrollTo = null; if (n) { const sr = scroller.getBoundingClientRect(), nr = n.getBoundingClientRect(); scroller.scrollTop += (nr.top - sr.top) - 8; } }
@@ -1862,6 +1867,7 @@ const WorkflowsWindow = (() => {
     S.deciding = { jobId: job.id, action: 'stop' }; S.heldMsg = null; sfx('click'); schedule();
     return postJSON('/api/line-jobs/' + encodeURIComponent(job.id) + '/stop', {}).then(({ status, j }) => {
       S.deciding = null;
+      if (typeof CrewJobs!=='undefined') CrewJobs.wake();
       if (j && j.job && S.job && S.job.id === job.id) S.job = j.job;
       if (status === 200 || status === 202) { S.heldMsg = null; follow(job.id); }
       else { sfx('bad'); S.heldMsg = { jobId: job.id, bad: true, text: (j && j.error) || ('the station refused (HTTP ' + status + ')') }; }
@@ -1875,6 +1881,7 @@ const WorkflowsWindow = (() => {
     S.deciding = { jobId: job.id, action: d.action }; S.heldMsg = null; sfx('click'); schedule();
     return postJSON('/api/line-jobs/' + encodeURIComponent(job.id) + '/decision', { action: d.action, token: d.token, revision: d.revision, note: d.note || '' }).then(({ status, j }) => {
       S.deciding = null;
+      if (typeof CrewJobs!=='undefined') CrewJobs.wake();
       if (j && j.job && S.job && S.job.id === job.id) S.job = j.job;
       if (status === 200 || status === 202) { sfx('chime'); S.heldMsg = null; if (j && j.job && j.job.status === 'running') follow(job.id); }
       else { sfx('bad'); S.heldMsg = { jobId: job.id, bad: true, text: (j && j.error) || ('the station refused (HTTP ' + status + ')') }; }
@@ -2187,6 +2194,37 @@ const WorkflowsWindow = (() => {
     const w = document.querySelector('.term.wfw-win');
     if (w && typeof U !== 'undefined' && U.zTop) w.style.zIndex = U.zTop();
   }
+  // A Crew row names a particular attempt, even when a newer job is on the same line.
+  async function openCrewJob(ref, valid) {
+    if (S.when || S.deciding) { notify('Finish the open workflow change first.'); return false; }
+    if (keepDraft()) return false;
+    const token=outboxRead, job=await loadJob(ref.jobId);
+    if (token!==outboxRead || !valid() || S.when || S.deciding || keepDraft() ||
+        job?.id!==ref.jobId || job.line!==ref.line) return false;
+    const l=lineOf(floor(),job.line), index=l?.steps.findIndex(s=>s.id===ref.dockId && s.agentId===ref.agentId);
+    const current=job.status==='running';
+    const attempt=[...(job.runs || []),...(job.stages || [])].find(a=>a.runId===ref.runId && a.agentId===ref.agentId && a.dockId===ref.dockId);
+    const binding=job.entryAdmission?.binding;
+    const entry=binding?.entryRunId===ref.runId && binding.entryNode?.agentId===ref.agentId && binding.entryNode?.dockId===ref.dockId;
+    if (current && !entry && attempt?.state!=='running') return false;
+    if (l && index>=0 && dock() && (attempt || entry) && !job.unapproved && !isHeld(job) &&
+        (!job.continuation || current) && !strip.hasDraft(l.key) && !strip.editing(l.key) && (current || ref.state==='ready')) {
+      strip.loadLine(l,index,!current,job.id,{job,runId:ref.runId});
+      return strip.current() && strip.showing(job.id);
+    }
+    if (current) return false;
+    if (S.view==='strip') strip?.park();
+    const ok=await showJob(job.id,valid,job);
+    if (!ok) return false;
+    open();
+    return alive() && S.job?.id===job.id && S.view==='line' && !!body.querySelector('.wfw-result');
+  }
+  function viewingCrewJob(id,run) {
+    if (!alive() || document.hidden || body.closest('.term-min-hidden')) return false;
+    if (S.view==='strip') return strip.showing(id,run) && !!body.querySelector('.ws-output');
+    return S.view==='line' && S.job?.id===id && !!body.querySelector('.wfw-result') &&
+      (!run || S.job.runs?.some(r=>r.runId===run) || S.job.stages?.some(r=>r.runId===run));
+  }
   function openJob(id, from) {
     return showJob(id).then(ok => {
       if (!ok) return false;
@@ -2340,7 +2378,7 @@ const WorkflowsWindow = (() => {
     strip.home();
     return strip.monitor();
   }
-  return { openActivity, returned: () => onHome() ? refreshHome() : strip?.returned(), open, openHome, fromReply, confirmHandoff, chooseRoutes: keys => !!dock()?.chooseRoutes(keys), openMachine: id => !!dock()?.machine(id), stripOpen: () => !!strip?.current(), bindTeam, chatCrew: roster, reviewChat, roomChanged, refresh, openLine: key => dock() ? strip.loadLine(lineOf(floor(), key)) : open({ view: 'line', line: key, job: null }), openNew, deskAction, openDeskAction, openByStream, openJob, openInbox, openOutbox, showJob, startLines,
+  return { openActivity, returned: () => onHome() ? refreshHome() : strip?.returned(), open, openHome, fromReply, confirmHandoff, chooseRoutes: keys => !!dock()?.chooseRoutes(keys), openMachine: id => !!dock()?.machine(id), stripOpen: () => !!strip?.current(), bindTeam, chatCrew: roster, reviewChat, roomChanged, refresh, openLine: key => dock() ? strip.loadLine(lineOf(floor(), key)) : open({ view: 'line', line: key, job: null }), openNew, deskAction, openDeskAction, openByStream, openJob, openCrewJob, viewingCrewJob, openInbox, openOutbox, showJob, startLines,
     _state: S, _suggestedTime: suggestedTime, _beginSchedule: beginSchedule, _saveTime: saveTime, _body: () => body, _floor: floor, _scheduleSource: scheduleSource, _lineWord: lineWord, _pick: pickStarter, _create: create, _send: send, _sendAgain: sendAgain, _useFix: useFix, _styleKept: styleKept, _keepStyle: keepStyle, _putStyleBack: putStyleBack, _exampleBrief: exampleBrief, _resultHTML: resultHTML, _runEvidence: runEvidence, _jobRows: jobRows, _listHTML: listHTML, _pageHTML: pageHTML, _decide: decide, _stopWalk: stopWalk, _startsText: startsText, _newHTML: newHTML, EX_HEAD };   // (the _ seams are test/eval reads)
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = WorkflowsWindow;

@@ -56,7 +56,24 @@ const MODEL='workflows/model';
     const job=receipt.body.job || receipt.body;
     assert.deepEqual(job.runs.map(r=>r.agentId).reverse(),['sage','luna']);
     assert.deepEqual(job.runs.map(r=>r.dockId).reverse(),[dockId,id+'_d1']);
-    assert.ok(R.change(st,env,{...plan,routeVersion:JSON.stringify(saved.row)},'archived',id).ok);
+    // Floor appearance can change without recreating a schedule, losing a receipt
+    // or invoking the provider. Only the original entry dock can run that schedule.
+    let previous=saved.row;
+    for(const physical of [true,false]) {
+      const d={...previous,routeVersion:JSON.stringify(previous)};
+      const before=fake.seen.length, preview=R.preview(st,env,d,id,physical);
+      assert.ok(preview.ok,preview.msg);
+      const res=R.change(st,env,d,'saved',id,preview);
+      assert.ok(res.ok,res.msg); previous=res.row;
+      await publishFloor(server,st.serialize(),{label:'change floor appearance'});
+      const existing=(await api('/api/cron')).j.jobs.find(j=>j.id===result.saved.id);
+      assert.equal(existing.dockId,dockId);
+      assert.equal(fake.seen.length,before);
+      assert.equal((await server.json('GET','/api/line-jobs/'+item.id)).body.job.id,item.id);
+      assert.equal((await trigger()).status,200);
+      assert.ok(fake.seen.length>=before+2);
+    }
+    assert.ok(R.change(st,env,{...plan,routeVersion:JSON.stringify(previous)},'archived',id).ok);
     await publishFloor(server,st.serialize(),{label:'an archived route'});
     const start=fake.seen.length;
     // This is a streaming endpoint. HTTP 200 opens the stream, while

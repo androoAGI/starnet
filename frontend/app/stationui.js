@@ -2061,7 +2061,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const empty = $('#crew-search-empty');
     if (empty) empty.hidden = !crewQuery || visible > 0;
     // crewcards.js seats this beside the CREW title ("2 WORKING · 1 IDLE"); the ▮ ▯ marks were fallback-font glyphs
-    if (sum) sum.innerHTML =
+    if (sum) sum.innerHTML = (typeof CrewRail !== 'undefined' && CrewRail.summary?.()) ||
       '<span class="pos">' + working + ' WORKING</span>' +
       '<span class="dim">' + (present.length - working) + ' IDLE</span>';
     // #8: keep the canvas's screen-reader live region in sync (the <canvas> itself is opaque to AT).
@@ -10356,12 +10356,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const bar = box('bottombar'), stage = box('stage-wrap');
     if (!bar || !stage) return;
     const z = uiZoom();
-    const cap = (stage.right - bar.left) / z;
-    // This corner is already the station's NOTICE corner — .nav-coach (the one-time "your panels
-    // now live down here" mark, app.css §2428) parks at left:14/bottom:58 and points at the docks.
-    // That is corroboration the gutter is the right home, not a reason to move: the rack simply
-    // stacks ABOVE the coach while it is up, so a first-run instruction with a dismiss button is
-    // never buried under a transient card (the rack wins on z at 9600, so nothing else can).
+    // Keep clickable notifications off the live Crew rows, including during a rail resize.
+    const rail = document.getElementById('left')?.classList?.contains('cf-on') && box('left');
+    const x = rail && stage.right - rail.right >= 230 * z ? Math.max(bar.left, stage.left, rail.right + 8 * z) : bar.left;
+    const cap = (stage.right - x) / z;
+    // Leave room for the coach above the dock.
     const coach = document.querySelector('.nav-coach');
     const cr = coach && !coach.hasAttribute('hidden') && coach.getBoundingClientRect
       ? coach.getBoundingClientRect() : null;
@@ -10373,9 +10372,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const rackW = Math.min(356, cap > 0 ? cap : 356) * z;   // the rack's own column, visual px (its CSS width cap, #toast-stack)
     document.querySelectorAll('#bottombar .bb-group.open .bb-menu').forEach(menu => {
       const mr = menu.getBoundingClientRect ? menu.getBoundingClientRect() : null;
-      if (mr && mr.height > 0 && mr.left < bar.left + rackW && mr.right > bar.left) floor = Math.max(floor, window.innerHeight - menuRestTop(menu, mr) + 6);
+      if (mr && mr.height > 0 && mr.left < x + rackW && mr.right > x) floor = Math.max(floor, window.innerHeight - menuRestTop(menu, mr) + 6);
     });
-    stack.style.setProperty('--toast-x', (bar.left / z) + 'px');
+    stack.style.setProperty('--toast-x', (x / z) + 'px');
     stack.style.setProperty('--toast-b', (floor / z) + 'px');
     if (cap > 0) stack.style.setProperty('--toast-cap', cap + 'px');
   }

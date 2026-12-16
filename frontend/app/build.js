@@ -3188,7 +3188,7 @@ const Build = (() => {
         (e.inboxId ? '<button type="button" class="bb" data-example-inbox'+(pending?' disabled':'')+'>'+(software ? 'OPEN THE INBOX: FOLDER + START' : 'OPEN THE INBOX: HOW IT STARTS')+'</button>' : '')+'</section>';
       body.querySelectorAll('[data-example-agent]').forEach(select => { select.onchange = () => {
         const propId = select.dataset.exampleAgent;
-        const result = station.assignPropAgent(propId,select.value);
+        const result = station.assignPropAgent(propId,select.value, {onboard:true});
         if (!result.ok) say(result.msg || 'That assignment could not be saved.');
         else { refresh(); g.querySelector('[data-example-agent="'+propId+'"]')?.focus(); }
       }; });
@@ -3196,7 +3196,7 @@ const Build = (() => {
         const r = e.roles.find(x=>x.propId===b.dataset.exampleRecruit); if (!r) return;
         b.disabled = true;
         const ri = WorldModel.bayRoleInfo ? WorldModel.bayRoleInfo(r.role) : null;
-        const a = summonForRole(r.role, ri), res = a && station.assignPropAgent(r.propId, a.id);
+        const a = summonForRole(r.role, ri), res = a && station.assignPropAgent(r.propId, a.id, {onboard:true});
         if (res && res.ok) { sfx('chime'); refresh(); }
         else { b.disabled = false; sfx('bad'); say(a ? 'Recruited, but the step refused the assignment. Pick the new agent from the list.' : 'Recruiting failed. Pick an agent from your crew instead.'); }
       }; });
@@ -3209,7 +3209,7 @@ const Build = (() => {
       const inboxBtn = body.querySelector('[data-example-inbox]');
       if (inboxBtn) inboxBtn.onclick = () => { closeP(); try { rebake(); openFlowCard(e.inboxId); } catch (_) {} };
       const all = body.querySelector('[data-example-all]');
-      if (all) all.onclick = () => { for (const r of e.roles) station.assignPropAgent(r.propId, firstAid); sfx('click'); refresh(); };
+      if (all) all.onclick = () => { for (const r of e.roles) station.assignPropAgent(r.propId, firstAid, {onboard:true}); sfx('click'); refresh(); };
       body.querySelector('[data-example-run]').onclick = () => {
         const now = currentPresetExample();
         if (!now?.ready || finSampleRes?.pending) return;
@@ -6485,7 +6485,7 @@ const Build = (() => {
        BAY's crew (only an agent this station has), role, brief and hand-off — all in ONE undo with the piece itself */
     const held = hand && hand.t === propType ? hand : null;
     if (held && held.cfg) for (const k of HAND_CFG_KEYS) if (held.cfg[k] != null) placement[k] = held.cfg[k];
-    if (held && propType === 'bay' && agentHere(held.agentId)) placement.agentId = held.agentId;
+    if (held && propType === 'bay' && agentHere(held.agentId)) { placement.agentId = held.agentId; placement.onboard = true; }
     const bayExtras = held && propType === 'bay' && (held.role || held.brief || held.hands);
     /* A JUNCTION ON A BELT goes through the model's junctionOnBelt (THE HAND, 2026-10-10): never on a belt's first or last tile
        (that took the line apart — ORPHAN_SOURCE), never touching another belt, and a FILTER's EVERYTHING ELSE / a LOOP's DONE lane
@@ -6494,7 +6494,7 @@ const Build = (() => {
     const foot = beltUnderFoot(propType,px,py,s);
     const res = foot ? (foot.v.ok ? station.transact(() => {
       const r = station.insertBayBetween(foot.link.from.prop,foot.link.to.prop,{w:s.w,h:s.h,block:true,role:held&&held.role});
-      if (r && r.ok && held) { if(agentHere(held.agentId)) station.assignPropAgent(r.id,held.agentId); if(held.brief) station.setPropBrief(r.id,held.brief); if(held.hands) station.setPropHands(r.id,held.hands); }
+      if (r && r.ok && held) { if(agentHere(held.agentId)) station.assignPropAgent(r.id,held.agentId, {onboard:true}); if(held.brief) station.setPropBrief(r.id,held.brief); if(held.hands) station.setPropHands(r.id,held.hands); }
       return r;
     },'WORKSTATION') : foot.v) : owner
       ? addOwnedDesk(placement, owner)

@@ -158,7 +158,7 @@ ok(html.indexOf('css/floorgear.css') < html.indexOf('css/vector.css'), 'the styl
 ok(/registerWindow\('gear', 'STATION GEAR', build, \{ className: 'gear-win' \}\)/.test(src), 'it is a registered station window (it rises from the dock)');
 ok(!/\btitle=/.test(src), 'no native tooltip');
 ok(!/window\.(confirm|alert|prompt)\(/.test(src), 'no native dialog');
-ok(/kind === 'desk' \? st\.assignDesk\(p\.id, aid\) : st\.assignPropAgent\(p\.id, aid\)/.test(src), 'a desk goes through the one-desk rule, a bay through the plain bind');
+ok(/kind === 'desk' \? st\.assignDesk\(p\.id, aid\) : st\.assignPropAgent\(p\.id, aid, \{onboard:true\}\)/.test(src), 'a desk goes through the one-desk rule, an assigned bay includes its own computer');
 ok(/api\/toolsets\?agent=/.test(src), 'who can use a machine is the sidecar\'s answer');
 
 console.log('floor-gear.test.js: ' + n + ' checks passed');

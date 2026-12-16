@@ -65,7 +65,26 @@ test('0.16.0 schedules keep distinct live workstations through a save and restar
     const { plan } = await publishFloor(station, canonical(save.station));
     assert.deepEqual(plan.docksOfAgent.orion, ['p10', 'p12', 'p15']);
 
+    // Add a NEW physical workflow to the old player's station. Neither
+    // the virtual line nor preview can borrow the old machinery or jobs.
+    const WM=require('../frontend/app/worldmodel'), P=require('../frontend/app/pipeline');
+    const R=require('../frontend/app/workroutes'), env={WorldModel:WM,Pipeline:P};
+    const base=canonical(save.station), st=WM.deserialize(structuredClone(base));
+    const id='wf_'+'9'.repeat(24);
+    const d={name:'New line',room:'r1',tasks:[{aid:'orion',text:'Collect ideas.'},{aid:'luna',text:'Review ideas.'}]};
+    const preview=R.preview(st,env,d,id);
+    assert.ok(preview.ok,preview.msg);
+    assert.deepEqual(st.props(),base.props);
+    const added=R.change(st,env,d,'saved',id,preview);
+    assert.ok(added.ok,added.msg);
+    await publishFloor(station,st.serialize());
     await station.restart();
+    const reload=async()=>WM.deserialize((await station.json('GET','/api/save?agent=agent')).body.save.station);
+    const withConveyor=await reload();
+    assert.ok(R.routes(withConveyor,P).find(r=>r.row.id===id).physical);
+    assert.deepEqual(withConveyor.props(),base.props);
+    assert.deepEqual(withConveyor.doc().belts,base.belts);
+    assert.equal(withConveyor.homeWorkstation('orion').id,'p5');
     assert.deepEqual(config(await list()), config(jobs.jobs));
     const armed = await station.deskJson('POST', '/api/cron/arm', { enabled: true });
     assert.equal(armed.status, 200, armed.text);
@@ -99,6 +118,19 @@ test('0.16.0 schedules keep distinct live workstations through a save and restar
     assert.deepEqual(observed().slice(5), [['orion','p15'],['luna','p16']]);
     assert.ok(live[5].messages.includes('Write the packaging copy.'));
     assert.ok(live[6].messages.includes('Check dimensions and tone.'));
+    const keepJobs=config(await list());
+    const restored=await reload(), row=R.rows(restored,P).find(r=>r.id===id);
+    const request={...row,routeVersion:JSON.stringify(row)};
+    const animated=R.preview(restored,env,request,id,false);
+    assert.ok(R.change(restored,env,request,'saved',id,animated).ok);
+    await publishFloor(station,restored.serialize());
+    await station.restart();
+    const again=await reload();
+    assert.ok(!R.rows(again,P).find(r=>r.id===id).layout);
+    assert.deepEqual(again.props(),base.props);
+    assert.deepEqual(again.doc().belts,base.belts);
+    assert.deepEqual(config(await list()),keepJobs);
+    assert.deepEqual(P.compileRoutingPlan(again.projectGeometry()).docksOfAgent.orion,['p10','p12','p15']);
     const settled = await station.json('GET', '/api/state/snapshot');
     assert.ok(!settled.body.runs.some(r => live.some(s => s.runId === r.runId)));
   } finally {

@@ -23,17 +23,12 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
      selected agent's session group shares the scroll surface with it. */
   & #left.cf-on #cf-menu {
     gap: 7px; padding: 2px var(--vx-gut) 5px;
-    & [data-cf=back], & [data-cf=needs] {
+    & [data-cf=back] {
       min-height: 28px; padding: 2px 10px; border: 0; border-radius: 14px;
       font-size: 16px; letter-spacing: 1px; color: var(--vx-core);
       background: var(--vx-cap); box-shadow: var(--vx-cap-shadow);
     }
     & [data-cf=back]:is(:hover,:focus-visible) { background: var(--vx-cap-hot); }
-    & [data-cf=needs] {
-      color: var(--vx-ink-hot); text-shadow: var(--deck-print);
-      background: var(--vx-cap-on); box-shadow: var(--vx-cap-on-shadow);
-      &:is(:hover,:focus-visible) { filter: brightness(1.06); }
-    }
     /* The room list is a small screen: the current room is the lit band with a lead bar,
        the same mark a chosen chat carries in the roster. */
     & #cf-rooms:not([hidden]) {
@@ -160,7 +155,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
         font-size: 15px; color: var(--deck-muted); text-align: right;
         &.cf-alert { color: var(--gold); }
       }
-      &[aria-expanded=true] {
+      &:is([aria-expanded=true],.cf-peeking) {
         margin-bottom: 0 !important; border-radius: 10px 10px 0 0 !important;
         & .cf-count { color: var(--vx-core); }
       }
@@ -169,7 +164,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
         background: var(--cf-plate) !important;
         box-shadow: inset 0 0 0 1px var(--cf-ring), inset 0 1px rgba(255,255,255,.08) !important;
       }
-      &[aria-expanded=true].filtering:not(.asking) {
+      &:is([aria-expanded=true],.cf-peeking):is(.filtering,.asking) {
         box-shadow: inset 0 0 0 1px var(--cf-ring),
           inset 0 1px 0 rgba(255,255,255,.2), inset 0 -1px 0 rgba(0,0,0,.45) !important;
       }
