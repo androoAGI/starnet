@@ -220,6 +220,7 @@ const WorkflowsWindow = (() => {
     outgoing.set(line.key, request);
     const settleHere = (j, status) => settle(line, request, j, status);
     S.job = null; S.msg = null; S.fix = null; S.step = null; S.scrollTo = '.wfw-run';
+    const expectedSteps = line.route?.row?.tasks?.map(({ aid, text }) => ({ aid, text }));
     const teamProof = (receipt || line.route || teamBox(line) || strip?.attached(line.key)) && CrewJob.signature(line);
     if ((line.single || teamProof || line.route) && typeof RoomScope !== 'undefined' && RoomScope.showLine) RoomScope.showLine(line, true);
     if (receipt) receipt.start();
@@ -236,7 +237,7 @@ const WorkflowsWindow = (() => {
       // reuse a stale link after a concurrent save, even from another window.
       const row = line.route?.row;
       const expectedApp = row && (row.appId ? { appId: row.appId, appCreatedAt: row.appCreatedAt } : null);
-      postJSON('/api/routing/sample', Object.assign({ line: line.key, text, name: line.name, requestId }, row ? { expectedApp } : {}, retryOf ? { retryOf } : {}))
+      postJSON('/api/routing/sample', Object.assign({ line: line.key, text, name: line.name, requestId }, row ? { expectedApp, expectedSteps } : {}, retryOf ? { retryOf } : {}))
         .then(({ status, j }) => settleHere(j, status), () => settleHere(null, 0));
     });
   }

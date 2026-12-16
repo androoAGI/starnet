@@ -25,21 +25,40 @@ function saved(id,read) {
   if(row?.mode!=='saved') stale();
   return row;
 }
-function expire() {
-  for(const [token,r] of reservations) if(r.until<=Date.now()) reservations.delete(token);
+function expire(now) {
+  for(const [token,r] of reservations) if(r.until<=now) reservations.delete(token);
 }
 // Called by the common Run Now and timer preflight. A floor-only change,
 // rename or app selection does not change what an operator is asked to do.
-function assertReady(job,read) {
+function assertReady(job,read,now) {
   if(!job?.runsLine || !job.workflowBinding) return;
-  expire();
+  expire(now);
   const id=String(job.dockId||'').slice(0,27);
   if(!key.test(id) || job.workflowBinding!==fingerprint(saved(id,read))) stale();
   if([...reservations.values()].some(r=>r.id===id)) throw new Refusal('Saving this workflow. Wait for it to finish.');
 }
+// Manual submissions and schedule saves share one per-line exclusion boundary.
+// A legacy unaddressed sample could pick any intake. A named sample only
+// conflicts with a hold on its own line. Compare every submitted step against
+// the armed plan, including downstream instructions that kept the same agent.
+function manualConflict(line,plan,expectedSteps,now) {
+  expire(now);
+  if([...reservations.values()].some(r=>!line || r.id===line))
+    return 'Saving this workflow. Wait for it to finish.';
+  if(expectedSteps===undefined) return null;
+  const bays=(plan.dockBays||[]).filter(b=>b.workflow && b.lineId===line);
+  if(!key.test(line) || !Array.isArray(expectedSteps) || !bays.length || bays.length!==expectedSteps.length ||
+     bays.some((b,i)=>b.propId!==line+'_d'+i || b.agentId!==expectedSteps[i]?.aid || b.brief!==expectedSteps[i]?.text))
+    return changed;
+  return null;
+}
+function checkIdle(id,ctx) {
+  if(ctx.running(id)) throw new Refusal('Wait for this workflow to finish before changing its steps.');
+}
 function prepare(spec,ctx,jobs) {
   const {id,tasks}=spec;
   if(!key.test(id) || ctx.degraded()) stale();
+  checkIdle(id,ctx);
   const before=saved(id,ctx.read), target={...before,tasks};
   if(!Pipeline.workflowRows([target]).length) stale();
   const linked=forLine(jobs,id);
@@ -49,9 +68,10 @@ function prepare(spec,ctx,jobs) {
   const edits=steps(tasks);
   for(const step of edits) {
     if(!ctx.scan(step.text).ok) throw new Refusal('Check the instructions before scheduling these steps.');
-    let valid=false;
-    try {valid=ctx.parseAgent(step.aid)===step.aid && ctx.hasAgent(step.aid);} catch (_) {}
-    if(!valid) throw new Refusal('Choose a current crew member for each step.');
+    const invalid=new Refusal('Choose a current crew member for each step.');
+    let aid;
+    try { aid=ctx.parseAgent(step.aid); } catch (_) { throw invalid; }
+    if(aid!==step.aid || !ctx.hasAgent(aid)) throw invalid;
   }
   const nextById=new Map();
   const summary=linked.map(j=>{
@@ -63,7 +83,7 @@ function prepare(spec,ctx,jobs) {
       throw new Refusal('A schedule starts at a missing or reassigned step. Check it in Schedules.');
     if(j.script || j.noAgent || j.skills?.length && old.aid!==next.aid)
       throw new Refusal('Check this schedule’s script or agent skills in Schedules first.');
-    if(j.enabled && !(Date.parse(j.nextRunAt)>Date.now()+15000))
+    if(j.enabled && !(Date.parse(j.nextRunAt)>ctx.now()+15000))
       throw new Refusal('A schedule is due. Wait for it to finish or pause it first.');
     const follows=j.prompt===old.text;
     nextById.set(j.id,{...j,agentId:next.aid,prompt:follows?next.text:j.prompt});
@@ -90,7 +110,7 @@ async function hold(spec,ctx) {
     const old=forLine(jobs,id);
     const held=old.map(j=>({...j,enabled:false,state:'paused',disabledReason:'workflow-edit',
       workflowBinding:j.workflowBinding || fingerprint(plan.before)}));
-    record={...plan,id,old,held:digest(frozen(held)),until:Date.now()+120000};
+    record={...plan,id,old,held:digest(frozen(held)),until:ctx.now()+120000};
     const byId=new Map(held.map(j=>[j.id,j]));
     return jobs.map(j=>byId.get(j.id)||j);
   });
@@ -103,7 +123,8 @@ async function finish({ticket,cancel},ctx) {
   if(!r) throw new Refusal(interrupted);
   let paused=false,final;
   await ctx.withCronWrite(jobs=>{
-    if(ctx.degraded() || reservations.get(ticket)!==r || Date.now()>=r.until) stale();
+    if(ctx.degraded() || reservations.get(ticket)!==r || ctx.now()>=r.until) stale();
+    checkIdle(r.id,ctx);
     const held=forLine(jobs,r.id), row=saved(r.id,ctx.read);
     if(digest(frozen(held))!==r.held || held.some(j=>ctx.leases.has(j.id))) stale();
     if(cancel===true) {
@@ -123,7 +144,7 @@ async function finish({ticket,cancel},ctx) {
         next={...Store.updateJob([j],j.id,patch)[0],workflowBinding:fingerprint(row)};
       }
       // Never replay an occurrence that came due during an interrupted save.
-      if(next.enabled && !(Date.parse(next.nextRunAt)>Date.now())) {
+      if(next.enabled && !(Date.parse(next.nextRunAt)>ctx.now())) {
         paused=true;
         return Store.pauseJob([next],next.id)[0];
       }
@@ -142,7 +163,7 @@ async function finish({ticket,cancel},ctx) {
 async function handle(spec,ctx) {
   const {json}=ctx;
   try {
-    expire();
+    expire(ctx.now());
     if(spec.op==='review') {
       const {before,summary,stamp}=prepare(spec,ctx,ctx.jobs());
       return json(200,{ok:true,before,summary,stamp});
@@ -154,4 +175,4 @@ async function handle(spec,ctx) {
     return json(e instanceof Refusal?409:503,{error:e instanceof Refusal?e.message:interrupted});
   }
 }
-module.exports={handle,assertReady};
+module.exports={handle,assertReady,manualConflict};

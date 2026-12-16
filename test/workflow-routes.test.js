@@ -316,15 +316,17 @@ async function testScheduledEdits() {
   let row=current,jobs=[base,source],problem='',writes=0;
   const task={aid:'luna',text:'Check the final three designs.'};
   const view={...current,key:id,tasks:[plan.tasks[0],task],routeVersion:JSON.stringify(current)};
-  const ctx={jobs:()=>jobs,read:()=>({status:'ok',doc:{station:{meta:{workflows:[row]}}}}),
+  let now=Date.now(),running=false;
+  const ctx={now:()=>now,running:()=>running,jobs:()=>jobs,read:()=>({status:'ok',doc:{station:{meta:{workflows:[row]}}}}),
     scan:text=>({ok:!text.includes('unsafe')}),degraded:()=>false,hasAgent:aid=>['orion','luna'].includes(aid),
-    parseAgent:v=>v,leases:new Map(),withCronWrite:async f=>{jobs=f(jobs);writes++;}};
+    parseAgent:v=>{if(v==='invalid') throw Error('Invalid id'); return v;},leases:new Map(),withCronWrite:async f=>{jobs=f(jobs);writes++;}};
   const api=async request=>{
     let response;
     await server.handle(request,{...ctx,json:(status,j)=>{response={status,j};}});
     return response;
   };
   const spec={id,tasks:view.tasks,op:'review'};
+  assert.equal((await api({...spec,tasks:[{aid:'invalid',text:'Run'}]})).status,409);
   ctx.leases.set(base.id,{});
   assert.equal((await api(spec)).status,409);
   ctx.leases.clear();
@@ -353,16 +355,24 @@ async function testScheduledEdits() {
   assert.deepEqual(jobs[0].unattendedGrants,[],'changed instructions require new approval');
   assert.equal(jobs[1],source);
   assert.equal(row.appId,'studio');
-  assert.doesNotThrow(()=>server.assertReady(jobs[0],ctx.read));
+  assert.doesNotThrow(()=>server.assertReady(jobs[0],ctx.read,ctx.now()));
   const verified=jobs[0];
   row=current;
-  assert.throws(()=>server.assertReady(verified,ctx.read),/changed/);
+  assert.throws(()=>server.assertReady(verified,ctx.read,ctx.now()),/changed/);
   jobs=[base,source];
   const review=(await api(spec)).j;
+  running=true;
+  assert.equal((await api({...spec,op:'hold',stamp:review.stamp})).status,409);
+  running=false;
   const hold=(await api({...spec,op:'hold',stamp:review.stamp})).j;
   assert.ok(hold.ticket);
   assert.equal(jobs[0].enabled,false);
-  assert.throws(()=>server.assertReady(jobs[0],ctx.read),/Saving/);
+  assert.throws(()=>server.assertReady(jobs[0],ctx.read,ctx.now()),/Saving/);
+  assert.match(server.manualConflict('',{},undefined,now),/Saving/);
+  assert.equal(server.manualConflict('other',{},undefined,now),null);
+  running=true;
+  assert.equal((await api({op:'finish',ticket:hold.ticket,cancel:true})).status,409);
+  running=false;
   assert.equal((await api({op:'finish',ticket:hold.ticket,cancel:true})).status,200);
   assert.deepEqual(jobs[0],base,'cancel restores exactly the prior record');
   jobs=[base,{...source,name:base.name}];
@@ -375,7 +385,10 @@ async function testScheduledEdits() {
   jobs[0]={...jobs[0],disabledReason:'paused'};
   assert.equal((await api({op:'finish',ticket:interrupted.ticket})).status,409);
   assert.equal(jobs[0].enabled,false,'a competing pause wins');
-  assert.throws(()=>server.assertReady(jobs[0],ctx.read),/changed/);
+  assert.throws(()=>server.assertReady(jobs[0],ctx.read,ctx.now()),/changed/);
+  now+=120001;
+  assert.equal(server.manualConflict(id,{},undefined,now),null,'an expired save does not lock a manual run forever');
+  assert.equal((await api({op:'finish',ticket:interrupted.ticket})).status,409);
   console.log('scheduled review: no-write preview, cancel, stale input, changed grants, collision and concurrent pause checked');
 }
 scheduleCheck().then(testScheduledEdits).catch(err=>{console.error(err);process.exitCode=1;});

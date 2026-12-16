@@ -9382,7 +9382,7 @@ function settleCronWorkitem(runId, reason, facts) {
 // the autonomous tick driver — pure orchestration with every ambient dep injected here
 // (timer/now/id/fs/provider credentials).
 function cronContextFor(job, jobs) {
-  if (job && job.workflowBinding) require('./workflow-edit.js').assertReady(job, () => saveStore.loadState('agent'));
+  if (job && job.workflowBinding) require('./workflow-edit.js').assertReady(job, () => saveStore.loadState('agent'), Date.now());
   const refs = cronStringList(job && job.contextFrom, 8, /^[A-Za-z0-9_-]{1,40}$/);
   if (!refs.length) return '';
   const blocks = [], seen = new Set(); let budget = 24000;
@@ -15793,7 +15793,8 @@ async function runSampleJob(readArgs) {
     if (!plan) {
       return json(409, { ok: false, error: 'no work line is armed — draw a complete line (INBOX → belts → a crewed dock) and it arms itself.' });
     }
-    // Refuse a stale destination before opening a job or spending model quota.
+    const conflict = require('./workflow-edit.js').manualConflict(line, plan, body.expectedSteps, Date.now());
+    if (conflict) return json(409, { ok: false, error: conflict });
     if (body.expectedApp !== undefined && !workflowDelivery.matches(plan, line, body.expectedApp))
       return json(409, { ok: false, error: 'The workflow app changed. Reopen the workflow and check where results go.' });
     if (line && !((Array.isArray(plan.lines) ? plan.lines : []).some(l => l && String(l.lineId) === line))) {
@@ -19084,6 +19085,7 @@ function handleCronUpdate(req, res) {
     let body; try { body = JSON.parse(raw) || {}; } catch (e) { return json(400, { error: 'bad json' }); }
     if (body.workflowEdit) return require('./workflow-edit.js').handle(body.workflowEdit, {
       json, jobs: () => cronJobs, read: () => saveStore.loadState('agent'), withCronWrite, leases: cronDriver.leases,
+      now: Date.now, running: id => sampleRuns.status().some(r => !r.line || r.line === id),
       hasAgent: id => id === 'agent' || agentRoster.has(id), parseAgent: parseCronAgentIdOr400,
       scan: cronGuard.scanRoutinePrompt, degraded: () => !!cronDegraded
     });
