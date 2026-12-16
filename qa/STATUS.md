@@ -1,3 +1,5 @@
+2026-12-16 - Merged route-focus-1216 (4d9b69bcc) locally at 4083f6312. Verified quiet desk lights and shared hallway selection with 40 simulated workflows and 80 desks. Identical tested tree, 2027 fast and 37 claims green.
+
 2026-12-15 - Merged workbuild-1215 visual follow-up (ad28b966e) locally at 5e50511a1. Room settings and one placement warning verified in the app. Identical tested tree, 2027 fast and 37 claims green. No backend changes since the 451 HTTP checks.
 
 2026-12-15 - Merged workbuild-1215 (d90b91d4c) locally at f8e8d0d88. Scheduled step edits, independent workflow stops, opt-in equipment sharing and protected conveyors. Identical tested tree, 2027 fast and 451 HTTP green. Isolated browser checks passed.

@@ -139,7 +139,8 @@ const WorkflowStrip = (() => {
     }
     function machine(prop) {
       if (S.when?.saving) return true;
-      const candidates=(floor()?.lines || []).filter(l=>!l.route || reusable(l) || pending(l.key));
+      const candidates=(floor()?.lines || []).filter(l=>!l.route || reusable(l) || pending(l.key) ||
+        (routeMode(l)==='once' && manual(l.key)));
       const selected=candidates.find(l=>l.key===d?.key);
       const matches=candidates.filter(l=>M.target([l],prop));
       const hit=(selected && M.target([selected],prop)) || M.target(candidates,prop);
