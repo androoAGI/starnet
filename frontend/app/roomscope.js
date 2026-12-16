@@ -483,6 +483,9 @@
     const ph = (typeof getComputedStyle !== 'undefined' && typeof document !== 'undefined' && document.body)
       ? (getComputedStyle(document.body).getPropertyValue('--ph').trim() || '#e8a63e') : '#e8a63e';
     const routes=typeof FloorRoutes!=='undefined' && FloorRoutes;
+    const fixtures=typeof RoomDisplays!=='undefined' ? RoomDisplays.obstacles(geo) : geo.props;
+    const machines=routes?.stations?.(station,geo)?.filter(p=>!p.hidden) || [];
+    const obstacles=machines.length?[...(fixtures || []),...machines]:fixtures;
     ctx.save();
     for (const group of plan.groups) {
       const region=shape(geo,group);
@@ -509,7 +512,7 @@
       const extra=editable?px+4:0, th=px+7;
       const tw=Math.min(ctx.measureText(label).width+14+extra,Math.max(extra+30,w-6));
       const {lx,ly} = typeof DisplayProp !== 'undefined' ? DisplayProp.plate(
-        typeof RoomDisplays !== 'undefined' ? RoomDisplays.obstacles(geo) : geo.props,x,y,w,tw,th,routes) : {
+        obstacles,x,y,w,tw,th,routes) : {
         lx:[x+(w-tw)/2,x+w-tw-4,x+4].find(left=>!routes?.coversRoute?.(left,y-th-4,tw,th)) ?? x+(w-tw)/2, ly:y-th-4
       };
       const plate={id:group.id,x:lx,y:ly,w:tw,h:th};

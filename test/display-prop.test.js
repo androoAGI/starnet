@@ -68,6 +68,9 @@ for (const c of D.catalog) {
   A.ok(!D.spot(st,'missing'),'never silently switch to another room');
   const signs=D.plate([{t:'app_display_wide',x:0,y:3}],0,36,84,60,16);
   A.ok(signs.ly+16 < 36-D.rise('app_display_wide'),'the room sign clears the case');
+  const machine={t:'bay',x:3,y:4,w:2,h:2};
+  A.eq(D.plate([machine],0,36,96,55,16).ly+16,24,'the nameplate clears the arm even one tile in');
+  A.eq(D.plate([{...machine,y:7}],0,36,96,55,16).ly+16,32,'an unrelated bay leaves the original sign position alone');
 }
 {
   const drawn=[];

@@ -130,8 +130,24 @@ for(const st of [fresh(),vintage()]) for(const rm of st.rooms().filter(r=>r.kind
   const conflict={...b,layout:a.layout};
   assert.equal(L.geometry(st,conflict),null);
   const p=L.geometry(st,a).desks[0];
-  assert.ok(st.addProp({t:'plant',x:p.x,y:p.y,block:true}).ok);
-  assert.equal(L.geometry(st,a),null,'furniture wins over an old preview');
+  const before=structuredClone(st.doc()),route=L.geometry(st,a);
+  for (const tile of [p,p.approach,...route.ports,...route.segments.flatMap(s=>s.tiles)]) {
+    const {x,y}=tile;
+    assert.equal(st.canPlaceProp('plant',x,y,1,1).code,'WORK_RESERVED');
+    assert.equal(st.addProp({t:'plant',x,y,block:true}).code,'WORK_RESERVED');
+    assert.equal(st.setBelt(x,y,'E').code,'WORK_RESERVED');
+    assert.equal(st.placeBeltRun({tx:x,ty:y},{tx:x+2,ty:y}).code,'WORK_RESERVED');
+  }
+  const source=st.props().find(o=>o.t==='comms_dish');
+  assert.equal(st.moveProp(source.id,p.x-source.x,p.y-source.y).code,'WORK_RESERVED');
+  assert.deepEqual(st.doc(),before,'Build cannot displace an active conveyor');
+  const copy=structuredClone(before);
+  copy.props.push({id:'p996',t:'plant',x:p.x,y:p.y,w:1,h:1,block:true});
+  const legacy=WM.deserialize(copy);
+  assert.equal(L.geometry(legacy,a),null,'an imported conflict keeps existing furniture');
+  assert.ok(legacy.removeProp('p996').ok && L.geometry(legacy,a),'removing a genuine blocker restores the layout');
+  st.setWorkflows([b]);
+  assert.ok(st.addProp({t:'plant',x:p.x,y:p.y,block:true}).ok,'the former floor is available after removal');
   assert.ok(L.geometry(st,b),'independent workflow remains valid');
 }
 

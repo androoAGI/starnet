@@ -8128,7 +8128,7 @@ const Build = (() => {
     frameBayLabels = [];
     framePropLights = [];
     if (typeof PropSprites === 'undefined') return;
-    const list = station.props();
+    const list = (typeof FloorRoutes!=='undefined' && FloorRoutes.buildFloor?.(station)?.props) || station.props();
     if(PropSprites.setSurfaceLayout)PropSprites.setSurfaceLayout(list,cacheGeo);
     if (!list.length) return;
     PropSprites.setCtx(ctx); PropSprites.setNow(now);
@@ -8271,6 +8271,7 @@ const Build = (() => {
       ghost.tick(dt, now, belts, ghostMap, { blocked, feed, fedLines: opts && opts.world && opts.world.fedLines ? opts.world.fedLines(valPlan) : Pipeline.fedLineIds(valPlan) });
     }
     convey.drawBelts(ctx, now, t, belts, valLive);
+    if(typeof FloorRoutes!=='undefined') FloorRoutes.drawBuild?.(ctx,station,t,now);
     /* DROP IT ON A BELT (2026-09-27 audit P5): with a junction in hand, every belt tile it can go on wears a crisp dashed
        edge — drawn geometry, never a glow — so the shelf's "drop it ON a belt" points at something on the floor. */
     if (placingProp() && JUNCTION_TAG_TYPES[propType] && belts.length) {

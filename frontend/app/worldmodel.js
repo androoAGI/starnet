@@ -1321,10 +1321,7 @@ const WorldModel = (() => {
     // undo/redo never restores copies of a player-made prop that was deleted since (its art and catalog row are gone)
     const keepRestored = (p) => !(propRules && p && typeof p.t === 'string' && p.t.startsWith('user_')) || !!propRules(p.t);
     function restore(s) { dropRoomIdx(); doc.rooms = s.rooms; doc.order = s.order; doc.meta = restoreMeta(s.meta); doc._nid = s._nid; doc.props = (s.props || []).filter(keepRestored); doc.belts = s.belts || {}; doc.edges = s.edges || []; if (s.links === undefined) delete doc.links; else doc.links = Array.isArray(s.links) ? s.links : null; }
-    /* `global: true` means THIS EDIT CANNOT BE INVALIDATED BY A RECTANGLE — a listener holding a
-       tile-cached render must throw the whole cache away, not just the chunks the rects touch.
-       Additive: the field is simply absent on every other mutation, and a listener that ignores it
-       behaves exactly as before. The one edit that needs it today is the HULL — see setHull. */
+    // Global edits (e.g. hull) invalidate the entire render cache.
     function emit(dirtyRects, opts) {
       seq++;
       dropRoomIdx();   // the floor just moved — the tile->room index is the derived state that must not survive it
@@ -1704,6 +1701,12 @@ const WorldModel = (() => {
       }
       return null;
     }
+    // A saved Work line is equipment even though it owns no Build props.
+    function workSpace(foot, type, ignoreId) {
+      if (!doc.meta?.workflows?.length) return null;
+      const layout = typeof WorkstationLayout !== 'undefined' ? WorkstationLayout : typeof require === 'function' ? require('./workstationlayout') : null;
+      return layout?.reserve(model,foot,type,ignoreId);
+    }
     function checkProp(foot, ignoreId, type, ignoreSet) {
       if (foot.x2 < foot.x1 || foot.y2 < foot.y1) return fail('NO_RECT', 'nothing to place');
       for (let y = foot.y1; y <= foot.y2; y++) for (let x = foot.x1; x <= foot.x2; x++) {
@@ -1733,13 +1736,7 @@ const WorldModel = (() => {
       } else if (rule.stack) {
         host = surfaceHostFor(foot, ignoreId);   // optional: on a table if there is one, else plain deck
       }
-      // FLOOR DECALS (`flat` — rug / cable run / hazard pad) are deck PAINT, not furniture: zero rise,
-      // walkable, and transparent to the overlap test in BOTH directions. A decal being placed skips the
-      // test entirely (a rug may be unrolled UNDER props that are already standing there), and a decal
-      // already on the deck is never an obstacle to anything placed on top of it. Before this a 4×3 rug
-      // was a 12-tile exclusion zone you could not put a single lamp on.
-      // two integer rects hit iff they share a tile, so only the props REGISTERED on foot's tiles can
-      // collide — the index turns this from a walk of the whole prop list into a walk of the footprint
+      // Flat decals can sit beneath objects. Screens still own their tiles.
       if (!rule.flat || rule.screenSpace) {
         for (let y = foot.y1; y <= foot.y2; y++) {
           for (let x = foot.x1; x <= foot.x2; x++) {
@@ -1755,7 +1752,7 @@ const WorldModel = (() => {
           }
         }
       }
-      return { ok: true, host: host ? host.id : null };
+      return workSpace(foot,type,ignoreId) || { ok: true, host: host ? host.id : null };
     }
     const canPlaceProp = (t, x, y, w, h, ignoreId, ignoreSet) =>
       checkProp({ x1: x, y1: y, x2: x + (w || 1) - 1, y2: y + (h || 1) - 1 }, ignoreId, t, ignoreSet);
@@ -2039,7 +2036,7 @@ const WorldModel = (() => {
       if (!roomAt(x, y)) return fail('OFF_DECK', 'belts must sit on a deck');
       const pid = propAt(x, y);
       if (pid) { const p = propById(pid); if (p && (p.block !== false || screenWidth(p.t))) return fail('ON_PROP', 'a prop is in the way'); }
-      return { ok: true };
+      return workSpace({x1:x,y1:y,x2:x,y2:y},'belt') || { ok: true };
     }
     function setBelt(x, y, dir) {
       x |= 0; y |= 0;
@@ -2887,7 +2884,7 @@ const WorldModel = (() => {
       const aOn = !!doc.belts[beltKey(A.x, A.y)], bOn = !!doc.belts[beltKey(B.x, B.y)];
       // a path tile: on deck, not an existing belt, not under ANY prop (docks hook via ring adjacency) —
       // EXCEPT a beltless 1x1 junction endpoint's own tile: the lane must run THROUGH it
-      const pathable = (x, y) => !doc.belts[beltKey(x, y)] && !!roomAt(x, y)
+      const pathable = (x, y) => !doc.belts[beltKey(x, y)] && !!roomAt(x, y) && !workSpace({x1:x,y1:y,x2:x,y2:y},'belt')
         && (!propAt(x, y) || (aJ && !aOn && x === A.x && y === A.y) || (bJ && !bOn && x === B.x && y === B.y));
       // the 1-tile ring around a footprint (the expanded rect minus the footprint) — matches beltTileNear's hookup scan
       const ring = p => {
@@ -5013,8 +5010,7 @@ const WorldModel = (() => {
     const serialize = () => { currentLinks(); return clone(doc); };
     function onChange(fn) { subs.push(fn); return () => { const i = subs.indexOf(fn); if (i >= 0) subs.splice(i, 1); }; }
 
-    return {
-      // reads
+    const model = {
       doc: () => doc, rooms, roomById, roomAt, bounds, spawnRoomId,
       props, propById, propAt, belts, beltAt, deskMate,
       getSeq: () => seq, FLOOR_STYLES, FLOOR_MATERIALS, MAT_ORDER, WALL_MATERIALS, WALL_ORDER, HULL_MATERIALS, HULL_ORDER, ROOM_KINDS, KIND_ORDER, TILE, MIN_ROOM, MIN_HALL,
@@ -5029,12 +5025,7 @@ const WorldModel = (() => {
       // surfaceHostOf is the read surface the world layer uses to decide whether a placed prop is
       // ACTUALLY standing on a table right now — a prop whose table was reclaimed renders back on the
       // deck rather than floating, so no save ever needs migrating.
-      // FRAME-PROOF: both readers below re-resolve the prop from the DOC by id before measuring it.
-      // A renderer holds whatever frame it draws in — build.js has WORLD props, world.js has the
-      // LOCAL ones projectGeometry() emits (same ids, shifted by the hull margin) — and the doc's
-      // tables are only ever in WORLD tiles. Measuring the caller's copy compared a local footprint
-      // against world footprints, so a station whose origin wasn't (0,0) — i.e. every real one —
-      // found no host and the live world silently never lifted a single table-top prop.
+      // Callers may hold a projected prop. Always measure the original by ID.
       surfaceHostOf: (p) => {
         const host = p ? surfaceHostFor(propFootprint(propById(p.id) || p), p.id) : null;
         return host ? host.id : null;
@@ -5075,6 +5066,7 @@ const WorldModel = (() => {
       lineMembers, copyLines: (ids, o) => { const r = copyLines(ids, o); return r.ok ? { ok: true, clip: clone(r.clip) } : r; },
       checkPaste, probePaste, pasteLines, clipGraph, pasteLinesLaid, removeLine, removeLinks,
     };
+    return model;
   }
 
   /* forward-only migration ladder for serialized docs (none yet — v1 is current) */
