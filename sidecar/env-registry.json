@@ -1153,6 +1153,14 @@
       "legacyAlias": "SKYNET_UNATTENDED_RAIL_TOKENS"
     },
     {
+      "name": "STARNET_ROUTINE_RETRY_AFTER_CHANGES",
+      "category": "runtime",
+      "type": "boolean",
+      "description": "Set to 1 to allow automatic retries after a routine has made changes. This can repeat external actions.",
+      "default": false,
+      "legacyAlias": "SKYNET_ROUTINE_RETRY_AFTER_CHANGES"
+    },
+    {
       "name": "STARNET_CRON_ENABLED",
       "category": "runtime",
       "type": "boolean",
