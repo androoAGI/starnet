@@ -40,7 +40,7 @@
     portraits: new Map(), portraitBusy: false,      // skin -> image URL (null = none)
     scroll: {}, seen: new Set(), retryMs: 1000, retryTimer: null, arrivedAt: new Map(),
     pics: new Map(),             // agentId|path -> { url, error, busy }: a picture in a conversation, fetched once from the station
-    staged: [], sending: false   // pictures picked for the next message: { blob, name, mime, url }; a send in flight (Enter never sends twice)
+    sending: null               // draft with a send in flight (Enter never sends twice)
   };
   const LIVE_VIEW_MS = 15000;   // a picture younger than this is "live"
   /* the pictures kept in memory: the newest PIC_KEEP. An older one is let go (its blob URL revoked) and fetched again if it is
@@ -918,8 +918,7 @@
     if (!S.thread && agents().length > 1) to.appendChild(icon('caret'));
     to.disabled = !!S.thread || agents().length < 2;
     $('compose-text').placeholder = S.thread ? 'Reply…' : 'New task…';
-    $('compose-send').disabled = S.linkState !== 'open' || !target;
-    $('compose-attach').disabled = S.linkState !== 'open' || !target;
+    selectDraft($('compose').hidden ? null : target, S.thread ? S.thread.streamId : undefined);
     v.dataset.key = key;
     if (picSeen) picSeen.disconnect();   // the old nodes go; the new view's pictures observe themselves again
     /* The station picture stays in place while the station screen redraws (every 10 s and on most news): taking its canvas
@@ -949,7 +948,7 @@
     box.appendChild(el('div', 'who', 'This phone was removed'));
     box.appendChild(el('div', 'what', 'The station no longer knows this phone. Pair it again from SETTINGS › REMOTE on your desktop.'));
     const b = el('button', 'btn', 'Pair again'); b.type = 'button';
-    b.onclick = async () => { await RemoteStore.forget(); location.reload(); };
+    b.onclick = async () => { await RemoteStore.forget(); forgetDrafts(); location.reload(); };
     const row = el('div', 'btns'); row.appendChild(b); box.appendChild(row);
     return box;
   }
@@ -1184,7 +1183,7 @@
   async function openThread(streamId, agentId, keepScroll) {
     const same = S.thread && S.thread.streamId === streamId;
     S.thread = { streamId, agentId, turns: same ? S.thread.turns : null };
-    S.file = null; S.page = null; S.target = agentId;
+    S.file = null; S.page = null;
     const v = $('view'), atEnd = v.scrollHeight - v.scrollTop - v.clientHeight < 80;
     render();
     // a refresh keeps every page already loaded (it re-reads as many turns as are on screen, at least the newest 80)
@@ -1254,7 +1253,7 @@
         const open = i === lastProse && !streamLive(S.thread.streamId) && S.linkState === 'open';
         if (q.options.length) {
           const row = el('div', 'btns');
-          for (const o of q.options) { const b = el('button', 'btn' + (open ? '' : ' quiet'), o); b.type = 'button'; b.disabled = !open; if (open) b.onclick = () => { $('compose-text').value = o; send(); }; row.appendChild(b); }
+          for (const o of q.options) { const b = el('button', 'btn' + (open ? '' : ' quiet'), o); b.type = 'button'; b.disabled = !open; if (open) b.onclick = () => send(o); row.appendChild(b); }
           box.appendChild(row);
         }
         if (open) box.appendChild(el('div', 'note-line', q.options.length ? 'Tap an answer, or type your own below.' : 'Type your answer below.'));
@@ -1491,7 +1490,7 @@
     b.onclick = async () => {
       if (!armed) { armed = true; b.textContent = 'Tap again to forget'; setTimeout(() => { armed = false; b.textContent = 'Forget station'; }, 4000); return; }
       try { S.client && S.client.close(); } catch (_) {}
-      await RemoteStore.forget(); location.replace(location.pathname);
+      await RemoteStore.forget(); forgetDrafts(); location.replace(location.pathname);
     };
     const row = el('div', 'btns'); row.appendChild(b); fs.appendChild(row); v.appendChild(fs);
   }
@@ -1543,30 +1542,33 @@
     if (!blob || !blob.size) throw new Error('this phone could not read that picture');
     return { blob, mime: 'image/jpeg' };
   }
-  async function addPictures(files) {
+  async function addPictures(files, draft = activeDraft) {
+    if (!draft) return;
     for (const f of Array.from(files || [])) {
-      if (S.staged.length >= PIC_MAX) { toast('At most ' + PIC_MAX + ' pictures in one message', true); break; }
+      if (draft.pics.length >= PIC_MAX) { toast('At most ' + PIC_MAX + ' pictures in one message', true); break; }
       if (!/^image\//.test(String(f.type || '')) && !/\.(png|jpe?g|gif|webp|heic|heif)$/i.test(f.name || '')) { toast((f.name || 'That file') + ' is not a picture', true); continue; }
       try {
         const out = await shrinkPicture(f);
-        if (S.staged.length >= PIC_MAX) { toast('At most ' + PIC_MAX + ' pictures in one message', true); break; }   // a paste may have filled it meanwhile
+        if (draft.pics.length >= PIC_MAX) { toast('At most ' + PIC_MAX + ' pictures in one message', true); break; }   // a paste may have filled it meanwhile
         const base = String(f.name || 'photo').replace(/\.[^.]*$/, '') || 'photo';
-        S.staged.push({ blob: out.blob, mime: out.mime, name: base + (out.mime === 'image/jpeg' ? '.jpg' : '.' + out.mime.split('/')[1]), url: URL.createObjectURL(out.blob) });
+        draft.pics.push({ blob: out.blob, mime: out.mime, name: base + (out.mime === 'image/jpeg' ? '.jpg' : '.' + out.mime.split('/')[1]), url: URL.createObjectURL(out.blob) });
       } catch (e) { toast(e.message, true); }
     }
-    paintStaged();
+    paintStaged(draft);
   }
-  function paintStaged(note) {
+  function paintStaged(draft, note) {
+    if (draft !== activeDraft) return;
     const box = $('compose-pics');
     box.replaceChildren();
-    S.staged.forEach((p, i) => {
+    box.hidden = !draft || !draft.pics.length;
+    if (box.hidden) return;
+    draft.pics.forEach((p, i) => {
       const d = el('div', 'staged');
       const img = el('img'); img.src = p.url; img.alt = p.name; d.appendChild(img);
-      if (!note) { const x = el('button'); x.type = 'button'; x.setAttribute('aria-label', 'Remove ' + p.name); x.appendChild(icon('close')); x.onclick = () => { URL.revokeObjectURL(p.url); S.staged.splice(i, 1); paintStaged(); }; d.appendChild(x); }
+      if (S.sending !== draft) { const x = el('button'); x.type = 'button'; x.setAttribute('aria-label', 'Remove ' + p.name); x.appendChild(icon('close')); x.onclick = () => { URL.revokeObjectURL(p.url); draft.pics.splice(i, 1); paintStaged(draft); }; d.appendChild(x); }
       box.appendChild(d);
     });
     if (note) box.appendChild(el('span', 'note', note));
-    box.hidden = !S.staged.length;
   }
   async function uploadPicture(agentId, p, onProgress) {
     const bytes = new Uint8Array(await p.blob.arrayBuffer());
@@ -1587,33 +1589,82 @@
     return ref.path;
   }
 
-  async function send() {
-    const ta = $('compose-text'); const text = ta.value.trim();
-    const agentId = S.thread ? S.thread.agentId : S.target;
-    const pics = S.staged.slice();
-    if ((!text && !pics.length) || !agentId || S.sending) return;
-    S.sending = true;
-    $('compose-send').disabled = true; $('compose-attach').disabled = true;
+  // A new task and each conversation have independent drafts, even with the same agent.
+  // Keep only text in this tab's storage. A photo stays in memory until sent or removed.
+  const COMPOSE_PREFIX = 'starnet-remote-compose:';
+  const messageDrafts = new Map();
+  let activeDraft = null, pickerDraft = null;
+  function selectDraft(agentId, streamId) {
+    const key = agentId ? COMPOSE_PREFIX + JSON.stringify([S.rec.station.deviceId, agentId, streamId]) : null;
+    if (key && !messageDrafts.has(key)) {
+      let text = '';
+      try { text = sessionStorage.getItem(key) || ''; } catch (_) {}
+      messageDrafts.set(key, { key, agentId, streamId, text, revision: 0, pics: [] });
+    }
+    const draft = messageDrafts.get(key) || null;
+    if (activeDraft !== draft) {
+      activeDraft = draft;
+      $('compose-text').value = draft ? draft.text : '';
+      sizeDraft();
+      paintStaged(draft);
+    }
+    updateSendControls();
+  }
+  function updateSendControls() {
+    $('compose-text').disabled = !activeDraft;
+    const disabled = !activeDraft || !!S.sending || S.linkState !== 'open';
+    $('compose-send').disabled = disabled;
+    $('compose-attach').disabled = disabled;
+  }
+  function saveText(draft, text) {
+    draft.text = text;
+    draft.revision++;
+    try { if (text) sessionStorage.setItem(draft.key, text); else sessionStorage.removeItem(draft.key); } catch (_) {}
+  }
+  function forgetDrafts() {
+    for (const draft of messageDrafts.values()) for (const p of draft.pics) URL.revokeObjectURL(p.url);
+    messageDrafts.clear();
+    try {
+      for (let i = sessionStorage.length - 1; i >= 0; i--) {
+        const key = sessionStorage.key(i);
+        if (key.startsWith(COMPOSE_PREFIX) || key === 'starnet-remote-compose') sessionStorage.removeItem(key);
+      }
+    } catch (_) {}
+  }
+
+  async function send(answer) {
+    // Capture the address before uploading. Navigation and new edits must not redirect or erase this send.
+    const draft = activeDraft;
+    if (!draft || S.sending || S.linkState !== 'open') return;
+    const { agentId, streamId, revision } = draft;
+    const quick = answer !== undefined;
+    const text = (quick ? answer : draft.text).trim();
+    const pics = quick ? [] : draft.pics.slice();
+    if (!text && !pics.length) return;
+    S.sending = draft;
+    updateSendControls();
     try {
       const paths = [];
       for (let i = 0; i < pics.length; i++) {
         const label = pics.length === 1 ? 'Sending picture' : 'Sending picture ' + (i + 1) + ' of ' + pics.length;
-        paintStaged(label + '…');
-        paths.push(await uploadPicture(agentId, pics[i], (pct) => paintStaged(label + ' · ' + pct + '%')));
+        paintStaged(draft, label + '…');
+        paths.push(await uploadPicture(agentId, pics[i], (pct) => paintStaged(draft, label + ' · ' + pct + '%')));
       }
-      const r = await call('send', Object.assign({ agentId, text, streamId: S.thread ? S.thread.streamId : undefined }, paths.length ? { attachments: paths } : {}));
+      const r = await call('send', Object.assign({ agentId, text, streamId }, paths.length ? { attachments: paths } : {}));
       if (!r.ok) { toast(r.error, true); return; }
-      ta.value = ''; autosize();
+      const edited = draft.revision !== revision;
+      if (!quick && !edited) {
+        saveText(draft, '');
+        if (activeDraft === draft) { $('compose-text').value = ''; sizeDraft(); }
+      }
       for (const p of pics) URL.revokeObjectURL(p.url);
-      S.staged = S.staged.filter(p => pics.indexOf(p) < 0);   // a picture added while this one was sending waits for the next message
+      draft.pics = draft.pics.filter(p => !pics.includes(p));
       S.live.set(r.data.runId, S.live.get(r.data.runId) || { streamId: r.data.streamId, agentId, text: '', steps: [], ended: null, seenAt: Date.now() });
-      await openThread(r.data.streamId, agentId);
-      refreshThreads();   // so the new session is in the list when you go back
+      if (activeDraft === draft && (streamId || (!edited && !draft.pics.length))) await openThread(r.data.streamId, agentId);
+      refreshThreads().then(() => render(true));
     } catch (e) { toast(e.message, true); }
-    finally { S.sending = false; $('compose-send').disabled = S.linkState !== 'open'; $('compose-attach').disabled = S.linkState !== 'open'; paintStaged(); }
+    finally { S.sending = null; updateSendControls(); paintStaged(draft); }
   }
-  // the message box is kept for this tab as it is typed, so a reload into a new app version never loses it
-  const COMPOSE_KEY = 'starnet-remote-compose';
   // Safari can pan and shrink just the visual viewport when a keyboard opens. Leave pinch zoom alone.
   function fitPhone() {
     const screen = window.visualViewport, view = $('view'), ta = $('compose-text');
@@ -1660,8 +1711,7 @@
   }
   function autosize() {
     sizeDraft();
-    const text = $('compose-text').value;
-    try { if (text) sessionStorage.setItem(COMPOSE_KEY, text); else sessionStorage.removeItem(COMPOSE_KEY); } catch (_) {}
+    if (activeDraft) saveText(activeDraft, $('compose-text').value);
   }
 
   /* ---------- pairing ---------- */
@@ -1769,10 +1819,14 @@
   $('setup-go').onclick = () => { const v = $('setup-link').value.trim(); const m = PAIR_RE.exec(v); if (!m) { toast('Paste the whole pairing link from the desktop', true); return; } pairAndStart(m[1]); };
   $('setup-paste').onclick = pasteAndPair;
   $('setup-retry').onclick = () => location.replace(location.pathname);
-  $('compose-send').onclick = send;
+  $('compose-send').onclick = () => send();
   $('compose-attach').appendChild(icon('picture'));
-  $('compose-attach').onclick = () => $('compose-file').click();
-  $('compose-file').onchange = () => { const f = $('compose-file').files; addPictures(f).then(() => { $('compose-file').value = ''; }); };
+  $('compose-attach').onclick = () => { pickerDraft = activeDraft; $('compose-file').click(); };
+  $('compose-file').onchange = () => {
+    const input = $('compose-file');
+    addPictures(input.files, pickerDraft || activeDraft);
+    input.value = ''; pickerDraft = null;
+  };
   // a picture pasted into the message box (a desktop browser, or a phone keyboard that pastes images) is attached too
   $('compose-text').addEventListener('paste', (e) => {
     const cd = e.clipboardData, f = cd && cd.files;
@@ -1784,7 +1838,6 @@
   $('sheet-scrim').onclick = closeSheet;
   fitPhone();
   $('compose-text').addEventListener('input', autosize);
-  try { const kept = sessionStorage.getItem(COMPOSE_KEY); if (kept && !$('compose-text').value) { $('compose-text').value = kept; autosize(); } } catch (_) {}
   $('compose-text').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && window.matchMedia('(pointer: fine)').matches) { e.preventDefault(); send(); } });
   $('back').onclick = () => {
     const wasThread = !!S.thread;

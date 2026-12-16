@@ -12,18 +12,30 @@ import { makeRelay } from '../../relay/server.js';
 
 function fixture() {
   const data = {
-    status: { station: 'HOME', agents: [{ name: 'NOVA', agentId: 'nova', state: 'idle' }] },
-    threads: [{ streamId: 's1', agentId: 'nova', title: 'Draft the weekly report', turns: 20 }],
+    status: { station: 'HOME', agents: [{ name: 'NOVA', agentId: 'nova', state: 'idle' }, { name: 'FORGE', agentId: 'forge', state: 'idle' }] },
+    threads: [{ streamId: 's1', agentId: 'nova', title: 'Draft the weekly report', turns: 20 },
+      { streamId: 's2', agentId: 'nova', title: 'Plan', turns: 20 },
+      { streamId: 's3', agentId: 'forge', title: 'Other agent', turns: 20 }],
     thread: { turns: Array.from({ length: 20 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: 'Message ' + i })) },
     approvals: [], activity: { live: [], done: [] }, routines: []
   };
-  Object.defineProperty(window, 'RemoteStore', { set(store) { store.load = async () => ({ station: {} }); this.store = store; }, get() { return this.store; } });
+  data.thread.turns.push({ role: 'assistant', content: 'TASK_QUESTION: Confirm? || Confirm | Cancel' });
+  Object.defineProperty(window, 'RemoteStore', { set(store) { store.load = async () => ({ station: { deviceId: 'fixture' } }); this.store = store; }, get() { return this.store; } });
   Object.defineProperty(window, 'PhoneClient', { set(client) {
     this.client = client;
     client.connectRelay = () => ({
       onEvent() {}, onStatus(fn) { this.status = fn; }, async open() { this.status('open'); }, close() {},
       async call(verb, args) {
-        if (verb === 'send') { window.sent = args; return { ok: false, error: 'Fixture refused the task' }; }
+        if (verb === 'attach') {
+          if (window.holdUpload && args.part === 0) await new Promise(resolve => { window.releaseUpload = resolve; });
+          return { ok: true, data: { path: '.attachments/icon.png' } };
+        }
+        if (verb === 'send') {
+          window.sent = args;
+          if (window.holdSend) await new Promise(resolve => { window.releaseSend = resolve; });
+          if (window.holdSend || window.holdUpload) return { ok: true, data: { runId: 'r-' + args.streamId, streamId: args.streamId } };
+          return { ok: false, error: 'Fixture refused the task' };
+        }
         return { ok: verb in data, data: data[verb] };
       }
     });
@@ -102,6 +114,54 @@ try {
   await run('Object.defineProperties(visualViewport, {height:{value:280}, offsetTop:{value:50}}); visualViewport.dispatchEvent(new Event("resize"))');
   await settle();
   assert(await run('byId("bar").getBoundingClientRect().top >= 50 && byId("compose-send").getBoundingClientRect().bottom <= 330'), 'panned visual viewport contains controls');
+  // New tasks, replies and quick answers must not share a draft, even for the same agent.
+  const draft = () => run('[byId("compose-text").value, document.querySelectorAll(".staged").length]');
+  const type = text => run('byId("compose-text").value = ' + JSON.stringify(text) + '; byId("compose-text").dispatchEvent(new Event("input"))');
+  const stage = async () => {
+    await cdp.send('DOM.setFileInputFiles', { nodeId, files: [join(root, 'relay/app/icon-180.png')] });
+    await waitFor("document.querySelector('.staged button')");
+  };
+  const back = () => run('byId("back").click()');
+  const thread = async i => {
+    await run('document.querySelectorAll(".list .row")[' + i + '].click()');
+    await waitFor("document.querySelector('.qcard button:not(:disabled)')");
+  };
+  assert.deepEqual(await draft(), ['', 0], 'the failed new task is separate from this reply');
+  await type('First reply');
+  await stage();
+  await run('document.querySelector(".qcard button").click()');
+  await waitFor('window.sent.text === "Confirm"');
+  assert.deepEqual(await run('window.sent'), { agentId: 'nova', streamId: 's1', text: 'Confirm' });
+  assert.deepEqual(await draft(), ['First reply', 1], 'a quick answer leaves staged text and photos untouched');
+  await back();
+  assert.equal((await draft())[0], 'A multiline draft. '.repeat(20));
+  await run('document.querySelector("[data-tab=sessions]").click()');
+  await thread(1);
+  assert.deepEqual(await draft(), ['', 0], 'second thread with the same agent starts clean');
+  await type('Second reply');
+  await back();
+  await thread(2);
+  assert.deepEqual(await draft(), ['', 0], 'other agent starts clean');
+  await back();
+  await thread(0);
+  assert.deepEqual(await draft(), ['First reply', 1], 'return restores that reply and photo');
+
+  // Switch during the upload. The send must keep its original address, even after navigating away.
+  await run('window.holdUpload = true; byId("compose-send").click()');
+  await waitFor('window.releaseUpload');
+  await back();
+  await thread(1);
+  await run('window.releaseUpload()');
+  await waitFor('window.sent.text === "First reply"');
+  assert.deepEqual(await run('window.sent'), { agentId: 'nova', streamId: 's1', text: 'First reply', attachments: ['.attachments/icon.png'] });
+  assert.deepEqual(await draft(), ['Second reply', 0], 'upload completion cannot replace the current thread');
+  await run('window.holdSend = true; byId("compose-send").click()');
+  await waitFor('window.releaseSend');
+  await type('More text during send');
+  await run('window.releaseSend()');
+  await waitFor('!byId("compose-send").disabled');
+  await settle();
+  assert.deepEqual(await draft(), ['More text during send', 0], 'a late acknowledgment keeps newer edits');
   assert.deepEqual(await run('window.errors'), []);
 } finally {
   // Let Chrome release its profile locks before cleaning up on Windows.
