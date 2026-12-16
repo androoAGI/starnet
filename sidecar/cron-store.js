@@ -374,7 +374,7 @@
         // re-enable WITHOUT a new schedule stays refused (resumeJob's settled-one-shot guard).
         if (next.schedule && next.schedule.kind === 'once' && next.lastRunAt) {
           next.lastRunAt = null; next.fireClaim = null; next.heartbeatAt = null;
-          if (!next.enabled && (next.state === 'completed' || next.state === 'stopped')) next.state = 'paused';   // re-armable again, honestly labeled
+          if (!next.enabled && (next.state === 'completed' || next.state === 'stopped' || next.state === 'error')) next.state = 'paused';   // re-armable again, honestly labeled
         }
         if (next.enabled) next.nextRunAt = armAt(next.schedule, null, now, ctx && ctx.defaultTz);   // re-anchor at now
         next.retryAnchorAt = null;   // the OLD schedule's retry anchor must never phase-lock the new cadence
