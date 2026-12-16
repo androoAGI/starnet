@@ -16797,11 +16797,17 @@ async function handleCredits(req, res) {
   // 8s read after the 8s /v1/whoami pushed the WAKE read past its client wait ("couldn't confirm your balance").
   if (!(heal && heal.healed)) await adapter.refresh().catch(swallow('credits.refresh'));   // adapter owns the active bearer+account identity
   const hist = await historyPromise;
+  const pendingBalance = adapter.pendingRefresh();
+  if (pendingBalance && adapter === credits) await pendingBalance;
   // A status read may span unlink/relink while waiting for balance or activity. Never return the
   // old account's cached zero/history, nor combine it with the new adapter's identity.
   if (adapter !== credits) return creditsJson(res, 200, {
     configured: credits.configured(), linked: false, linkSaved: !CREDITS_URL && creditsLink.hasSaved(),
     linkStatus: 'unavailable', balanceUsd: null, reachable: false, history: [], reason: 'account_changed'
+  });
+  if (adapter.pendingRefresh()) return creditsJson(res, 200, {
+    configured: true, linked: false, linkSaved: !CREDITS_URL && creditsLink.hasSaved(), linkStatus: 'unavailable',
+    balanceStatus: 'unavailable', balanceUsd: null, reachable: false, history: [], reason: 'balance_pending'
   });
   const snap = adapter.snapshot();
   const linkSaved = !CREDITS_URL && creditsLink.hasSaved();
@@ -22452,6 +22458,7 @@ async function runOnceCore(o) {
   const effortPicked = cliEffortMode() === EffortClamp.CLI_PICKED && effortPickedFor(agentId, reasoningEffort, runWire);
   // #182: a StarNet run arriving during or after a transient boot-heal outage joins/retries the link self-heal before resolving runKey/baseUrl.
   const creditsHealed = providerId === 'starnet' ? await retryCreditsSelfHealIfDue() : null;
+  const runCredits = credits;   // pin the adapter alongside the provider credential
   const runKey = providerRuntimeKey(providerId, callerCredential ? key : '');
   const baseUrl = providerRuntimeBaseUrl(providerId, callerCredential ? (o.baseUrl || o.base_url || '') : '', runKey, callerCredential ? key : '', callerCredential && o.keyInRequest === true);   // #89: a page copy's endpoint rides only its own key (review r8: unless /api/run's body sent that key)
   // S3 (decision 7; credential-store.js inFlight): each adapter this run builds below is watched on the key it sends when that
@@ -22867,14 +22874,18 @@ async function runOnceCore(o) {
   // The rule lives in billing-class.js (managedRoute): the run's payer is 'managed'.
   const managedRun = runBilling.managed;
   if (managedRun) {
-    if (!(creditsHealed && creditsHealed.healed)) await credits.refresh().catch(swallow('credits.refresh'));   // adapter owns the active bearer+account identity
+    if (runCredits === credits && !(creditsHealed && creditsHealed.healed)) await runCredits.refresh().catch(swallow('credits.refresh'));
+    // Join one overlapping poll at most. If another read overtakes us, refuse as
+    // unavailable instead of spending against an old balance or waiting indefinitely.
+    const pendingBalance = runCredits.pendingRefresh();
+    if (pendingBalance && runCredits === credits) await pendingBalance;
     // A managed reservation needs a FINITE cap to hold, and the reservation is also the loop's maxCostUsd
     // (below). With no opt-in cap this used to reserve the WHOLE wallet, so one prompt could spend all of it
     // (issue #53). Now it reserves the managed per-run default, clamped to the balance (a wallet smaller than
     // the default still runs); settle refunds whatever the run didn't use. A positive cap (the user's per-run
     // cap or a caller's) is a CEILING, so it is clamped to the wallet too: a $100 cap on a $79 wallet used to
     // be refused as "out of credit" (customer report 2026-10-06). budgetCaps.managedRunCapUsd owns the rule.
-    const snap = credits.snapshot();
+    const snap = runCredits === credits && !runCredits.pendingRefresh() ? runCredits.snapshot() : null;
     // ONLY a number the service reported is a balance. A failed refresh leaves null, and Number(null) is 0 — that
     // read a slow/5xx/revoked balance check as a known $0 and told funded customers they were out of credit.
     const avail = (snap && typeof snap.balanceUsd === 'number' && isFinite(snap.balanceUsd)) ? snap.balanceUsd : NaN;
