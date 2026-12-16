@@ -305,4 +305,90 @@ async function scheduleCheck() {
   assert.equal(R.rows(s,P).length,1);
   console.log('workflow-routes: one-off, promotion, desk reuse, transfer, undo, expansion, Work-only, archive, chat and schedule binding passed');
 }
-scheduleCheck().catch(err=>{console.error(err);process.exitCode=1;});
+async function testScheduledEdits() {
+  const server=require('../sidecar/workflow-edit');
+  const {create}=app('workflowedit');
+  const current={...plan,id,mode:'saved',appId:'studio',appCreatedAt:333};
+  const base={id:'job1',agentId:'orion',name:'Design review',dockId:first,runsLine:true,
+    prompt:plan.tasks[0].text,nextRunAt:new Date(Date.now()+86400000).toISOString(),enabled:true,
+    state:'scheduled',unattendedGrants:['images']};
+  const source={id:'other',dockId:'p1',prompt:'Do something else.',agentId:'orion',name:'Other'};
+  let row=current,jobs=[base,source],problem='',writes=0;
+  const task={aid:'luna',text:'Check the final three designs.'};
+  const view={...current,key:id,tasks:[plan.tasks[0],task],routeVersion:JSON.stringify(current)};
+  let now=Date.now(),running=false;
+  const ctx={now:()=>now,running:()=>running,jobs:()=>jobs,read:()=>({status:'ok',doc:{station:{meta:{workflows:[row]}}}}),
+    scan:text=>({ok:!text.includes('unsafe')}),degraded:()=>false,hasAgent:aid=>['orion','luna'].includes(aid),
+    parseAgent:v=>{if(v==='invalid') throw Error('Invalid id'); return v;},leases:new Map(),withCronWrite:async f=>{jobs=f(jobs);writes++;}};
+  const api=async request=>{
+    let response;
+    await server.handle(request,{...ctx,json:(status,j)=>{response={status,j};}});
+    return response;
+  };
+  const spec={id,tasks:view.tasks,op:'review'};
+  assert.equal((await api({...spec,tasks:[{aid:'invalid',text:'Run'}]})).status,409);
+  ctx.leases.set(base.id,{});
+  assert.equal((await api(spec)).status,409);
+  ctx.leases.clear();
+  assert.equal((await api({...spec,tasks:[{aid:'orion',text:'unsafe'}]})).status,409);
+  assert.equal((await api({...spec,tasks:[{aid:'gone',text:'Run'}]})).status,409);
+  assert.equal(writes,0);
+  const ui={routes:R,post:async(url,body)=>{assert.equal(url,'/api/cron/update');return api(body.workflowEdit);},
+    paint(){},focus(){},poll(){}};
+  const edit=create({ui,active:v=>v===view,btn:(_,s)=>s,esc:s=>s,name:s=>s,warn:t=>{problem=t;}});
+  const apply=async()=>{row={...current,tasks:view.tasks};return true;};
+  await edit.check(view,current,apply);
+  assert.match(edit.html(view),/Apply to future runs/);
+  assert.ok(edit.html(view).includes(task.text),'Review shows the instruction that will run');
+  assert.match(edit.html(view),/approvals/);
+  assert.equal(writes,0);
+  assert.ok(edit.click('edit-back',view));
+  assert.equal(edit.html(view),'');
+  assert.equal(writes,0);
+  await edit.check(view,current,apply);
+  assert.ok(edit.click('edit-apply',view));
+  await new Promise(r=>setImmediate(r));
+  assert.equal(problem,'');
+  assert.equal(writes,2);
+  assert.equal(jobs[0].enabled,true);
+  assert.equal(jobs[0].nextRunAt,base.nextRunAt);
+  assert.deepEqual(jobs[0].unattendedGrants,[],'changed instructions require new approval');
+  assert.equal(jobs[1],source);
+  assert.equal(row.appId,'studio');
+  assert.doesNotThrow(()=>server.assertReady(jobs[0],ctx.read,ctx.now()));
+  const verified=jobs[0];
+  row=current;
+  assert.throws(()=>server.assertReady(verified,ctx.read,ctx.now()),/changed/);
+  jobs=[base,source];
+  const review=(await api(spec)).j;
+  running=true;
+  assert.equal((await api({...spec,op:'hold',stamp:review.stamp})).status,409);
+  running=false;
+  const hold=(await api({...spec,op:'hold',stamp:review.stamp})).j;
+  assert.ok(hold.ticket);
+  assert.equal(jobs[0].enabled,false);
+  assert.throws(()=>server.assertReady(jobs[0],ctx.read,ctx.now()),/Saving/);
+  assert.match(server.manualConflict('',{},undefined,now),/Saving/);
+  assert.equal(server.manualConflict('other',{},undefined,now),null);
+  running=true;
+  assert.equal((await api({op:'finish',ticket:hold.ticket,cancel:true})).status,409);
+  running=false;
+  assert.equal((await api({op:'finish',ticket:hold.ticket,cancel:true})).status,200);
+  assert.deepEqual(jobs[0],base,'cancel restores exactly the prior record');
+  jobs=[base,{...source,name:base.name}];
+  assert.equal((await api({...spec,tasks:[{aid:'orion',text:source.prompt}]})).status,409,
+    'never create a duplicate another boot would delete');
+  jobs=[base,source];
+  const interrupted=(await api({...spec,op:'hold',stamp:review.stamp})).j;
+  assert.ok(interrupted.ticket);
+  await apply();
+  jobs[0]={...jobs[0],disabledReason:'paused'};
+  assert.equal((await api({op:'finish',ticket:interrupted.ticket})).status,409);
+  assert.equal(jobs[0].enabled,false,'a competing pause wins');
+  assert.throws(()=>server.assertReady(jobs[0],ctx.read,ctx.now()),/changed/);
+  now+=120001;
+  assert.equal(server.manualConflict(id,{},undefined,now),null,'an expired save does not lock a manual run forever');
+  assert.equal((await api({op:'finish',ticket:interrupted.ticket})).status,409);
+  console.log('scheduled review: no-write preview, cancel, stale input, changed grants, collision and concurrent pause checked');
+}
+scheduleCheck().then(testScheduledEdits).catch(err=>{console.error(err);process.exitCode=1;});

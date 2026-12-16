@@ -106,7 +106,7 @@ const WorkstationLayout = (() => {
     return state;
   }
 
-  function floor(st,row,planning=false) {
+  function floor(st,row,planning=false,obstacle=null) {
     const {geo,occupied,wires,homes,other}=world(st), {tx,ty}=geo.origin;
     const reserved=new Set(), walls=new Set(), checked=new Map();
     for(const item of other) {
@@ -150,6 +150,8 @@ const WorkstationLayout = (() => {
     function reachable(route) {
       const solid=new Set(walls);
       block(geo,route,solid);
+      if(obstacle) for(let x=obstacle.x1;x<=obstacle.x2;x++) for(let y=obstacle.y1;y<=obstacle.y2;y++)
+        solid.add(key(x-tx,y-ty));
       const start=route.desks[0].approach;
       const reaches=(x,y)=>!!geo.path(start.x-tx,start.y-ty,x-tx,y-ty,solid);
       for(const d of route.desks) {
@@ -265,17 +267,67 @@ const WorkstationLayout = (() => {
     }
     return {ok:false,msg:'No clear space for these workstations. Use animated handoffs or make room in Build.'};
   }
-  // Automatic equipment suggestions must protect the station, ports, belt and
-  // both standing tiles. A solid dish can also close the last walkable path.
-  function allowsProp(st,spec,WM) {
-    if(!st.doc?.().meta?.workflows?.some?.(w=>w?.mode==='saved' && w.layout)) return true;
+  // Never protect an unconfirmed preview, archived job or an already displaced
+  // plan. Build and one-click suggestions read the same fitted cells per edit.
+  function fitted(st) {
     const info=world(st);
     if(!info.fitted) {
       info.fitted=info.other.filter(item=>geometry(st,item.row));
-      info.reserved=new Set();
+      info.reserved=new Map();
+      info.placements=new Map();
       for(const item of info.fitted)
-        for(const p of item.cells) info.reserved.add(key(p.x,p.y));
+        for(const p of item.cells) info.reserved.set(key(p.x,p.y),item);
     }
+    return info;
+  }
+  const reserved=item=>({ok:false,error:'WORK_RESERVED',code:'WORK_RESERVED',msg:'Keep the workflow clear. Change its conveyor in Work.',short:'Reserved by Work',workflowId:item.row.id});
+  // Multi-piece edits can each leave a path and together seal the last aisle.
+  // Capture the fitted IDs before the first move, including on a cold preview.
+  function guard(st) {
+    const prior=fitted(st).fitted;
+    if(!prior.length) return null;
+    return candidate=>{
+      const ids=new Set(fitted(candidate).fitted.map(w=>w.id));
+      const lost=prior.find(w=>!ids.has(w.id));
+      return lost?reserved(lost):null;
+    };
+  }
+  function reserve(st,foot,type,ignoreId) {
+    if(!st.doc().meta.workflows.some?.(w=>w?.mode==='saved' && w.layout)) return null;
+    const info=fitted(st);
+    if(!info.fitted.length) return null;
+    const margin=['bay','intake','outbox','belt'].includes(type) || st.capForProp(type)==='computer';
+    const {x1,y1,x2,y2}=foot;
+    for(let x=x1;x<=x2;x++) for(let y=y1;y<=y2;y++) {
+      const direct=info.reserved.get(key(x,y));
+      if(direct) return reserved(direct);
+      if(margin) for(const [dx,dy] of offsets) {
+        const near=info.reserved.get(key(x+dx,y+dy));
+        if(near && (type!=='belt' || near.cells.some(c=>c.x===x+dx && c.y===y+dy && !c.chair))) return reserved(near);
+      }
+    }
+    if(type==='belt' || type?.startsWith('app_display')) return null;
+    // Preserve an approach path as well as the footprint. A move must measure
+    // the destination with the old location vacated.
+    const memo=[x1,y1,x2,y2,ignoreId].join(':');
+    if(info.placements.has(memo)) return info.placements.get(memo);
+    let probe=st;
+    if(ignoreId) {
+      const WM=typeof WorldModel!=='undefined'?WorldModel:typeof require==='function'?require('./worldmodel'):null;
+      if(WM) {
+        const doc=JSON.parse(JSON.stringify(st.doc()));
+        doc.props=doc.props.filter(p=>p.id!==ignoreId);
+        probe=WM.create(doc);
+      }
+    }
+    const problem=info.fitted.find(item=>!floor(probe,item.row,false,foot).reachable(item.route));
+    const result=problem?reserved(problem):null;
+    info.placements.set(memo,result);
+    return result;
+  }
+  function allowsProp(st,spec,WM) {
+    if(!st.doc?.().meta?.workflows?.some?.(w=>w?.mode==='saved' && w.layout)) return true;
+    const info=fitted(st);
     if(!info.fitted.length) return true;
     for(let y=spec.y;y<spec.y+spec.h;y++) for(let x=spec.x;x<spec.x+spec.w;x++)
       if(info.reserved.has(key(x,y))) return false;
@@ -284,6 +336,6 @@ const WorkstationLayout = (() => {
     const probe=WM.create(JSON.parse(JSON.stringify(st.doc())));
     return probe.addProp(spec).ok && info.fitted.every(item=>geometry(probe,item.row));
   }
-  return {plan,geometry,allowsProp};
+  return {plan,geometry,allowsProp,reserve,guard};
 })();
 if(typeof module!=='undefined' && module.exports) module.exports=WorkstationLayout;

@@ -1,0 +1,178 @@
+/* Editing a Work schedule crosses two stores. Freeze the exact jobs during
+   the normal station save. Only the confirmed, matching revision can release
+   them. A crashed window leaves work paused, never a new unattended trigger. */
+'use strict';
+const crypto=require('node:crypto');
+const Store=require('./cron-store');
+const Mint=require('./mint-ledger');
+const Pipeline=require('../frontend/app/pipeline');
+const key=/^wf_[a-f0-9]{24}$/;
+const changed='The workflow or schedule changed. Reopen it in Work and review the steps.';
+const interrupted='Could not confirm the schedule. Check it in Work before resuming.';
+const reservations=new Map();
+const stale=()=>{ throw new Refusal(changed); };
+class Refusal extends Error {}
+const digest=value=>crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
+// Intake receipts are regenerated when the host writes the jobs file. They are never dispatch inputs.
+const frozen=jobs=>jobs.map(({intakeBinding,...job})=>job);
+const steps=tasks=>tasks.map(t=>({aid:t.aid,text:t.text}));
+const fingerprint=row=>digest([row.id,steps(row.tasks)]);
+const forLine=(jobs,id)=>jobs.filter(j=>j.runsLine===true && j.state!=='completed' && String(j.dockId||'').startsWith(id+'_d'));
+function saved(id,read) {
+  const state=read(), raw=state?.doc?.station?.meta?.workflows;
+  if(state?.status!=='ok' || !Array.isArray(raw) || raw.filter(w=>w?.id===id).length!==1) stale();
+  const row=Pipeline.workflowRows(raw).find(r=>r.id===id);
+  if(row?.mode!=='saved') stale();
+  return row;
+}
+function expire(now) {
+  for(const [token,r] of reservations) if(r.until<=now) reservations.delete(token);
+}
+// Called by the common Run Now and timer preflight. A floor-only change,
+// rename or app selection does not change what an operator is asked to do.
+function assertReady(job,read,now) {
+  if(!job?.runsLine || !job.workflowBinding) return;
+  expire(now);
+  const id=String(job.dockId||'').slice(0,27);
+  if(!key.test(id) || job.workflowBinding!==fingerprint(saved(id,read))) stale();
+  if([...reservations.values()].some(r=>r.id===id)) throw new Refusal('Saving this workflow. Wait for it to finish.');
+}
+// Manual submissions and schedule saves share one per-line exclusion boundary.
+// A legacy unaddressed sample could pick any intake. A named sample only
+// conflicts with a hold on its own line. Compare every submitted step against
+// the armed plan, including downstream instructions that kept the same agent.
+function manualConflict(line,plan,expectedSteps,now) {
+  expire(now);
+  if([...reservations.values()].some(r=>!line || r.id===line))
+    return 'Saving this workflow. Wait for it to finish.';
+  if(expectedSteps===undefined) return null;
+  const bays=(plan.dockBays||[]).filter(b=>b.workflow && b.lineId===line);
+  if(!key.test(line) || !Array.isArray(expectedSteps) || !bays.length || bays.length!==expectedSteps.length ||
+     bays.some((b,i)=>b.propId!==line+'_d'+i || b.agentId!==expectedSteps[i]?.aid || b.brief!==expectedSteps[i]?.text))
+    return changed;
+  return null;
+}
+function checkIdle(id,ctx) {
+  if(ctx.running(id)) throw new Refusal('Wait for this workflow to finish before changing its steps.');
+}
+function prepare(spec,ctx,jobs) {
+  const {id,tasks}=spec;
+  if(!key.test(id) || ctx.degraded()) stale();
+  checkIdle(id,ctx);
+  const before=saved(id,ctx.read), target={...before,tasks};
+  if(!Pipeline.workflowRows([target]).length) stale();
+  const linked=forLine(jobs,id);
+  if(!linked.length) return {before,summary:[]};
+  if(new Set(linked.map(j=>j.id)).size!==linked.length) stale();
+  if([...reservations.values()].some(r=>r.id===id)) throw new Refusal('Another window is saving this workflow.');
+  const edits=steps(tasks);
+  for(const step of edits) {
+    if(!ctx.scan(step.text).ok) throw new Refusal('Check the instructions before scheduling these steps.');
+    const invalid=new Refusal('Choose a current crew member for each step.');
+    let aid;
+    try { aid=ctx.parseAgent(step.aid); } catch (_) { throw invalid; }
+    if(aid!==step.aid || !ctx.hasAgent(aid)) throw invalid;
+  }
+  const nextById=new Map();
+  const summary=linked.map(j=>{
+    if(j.blockedConfig || j.state==='blocked_config') throw new Refusal('Check the blocked schedule before editing these steps.');
+    if(ctx.leases.has(j.id) || j.fireClaim || j.retryCount || j.retryAnchorAt || j.personAskedAt && j.personAskedAt===j.nextRunAt)
+      throw new Refusal('Wait for the current scheduled run or retry to finish.');
+    const index=Number(j.dockId.slice(id.length+2)), old=before.tasks[index], next=edits[index];
+    if(j.dockId!==id+'_d'+index || !old || !next || old.aid!==j.agentId)
+      throw new Refusal('A schedule starts at a missing or reassigned step. Check it in Schedules.');
+    if(j.script || j.noAgent || j.skills?.length && old.aid!==next.aid)
+      throw new Refusal('Check this schedule’s script or agent skills in Schedules first.');
+    if(j.enabled && !(Date.parse(j.nextRunAt)>ctx.now()+15000))
+      throw new Refusal('A schedule is due. Wait for it to finish or pause it first.');
+    const follows=j.prompt===old.text;
+    nextById.set(j.id,{...j,agentId:next.aid,prompt:follows?next.text:j.prompt});
+    return {id:j.id,enabled:j.enabled===true,at:j.nextRunAt,custom:!follows,
+      approvals:!!j.unattendedGrants?.length && (j.workflowBinding || fingerprint(before))!==fingerprint(target)};
+  });
+  // A collision on the boot sweep's exact key would delete a schedule on restart.
+  const planned=jobs.map(j=>nextById.get(j.id)||j);
+  checkDuplicates(jobs,planned);
+  return {before,edits,summary,stamp:digest([before,edits,frozen(linked)])};
+}
+function checkDuplicates(old,planned) {
+  const prior=new Set(Mint.sweepDuplicates(old).removed.map(j=>j.id));
+  if(Mint.sweepDuplicates(planned).removed.some(j=>!prior.has(j.id)))
+    throw new Refusal('These changes would duplicate another schedule. Rename one of the schedules first.');
+}
+async function hold(spec,ctx) {
+  const ticket=crypto.randomBytes(24).toString('hex');
+  const {id}=spec;
+  let record;
+  await ctx.withCronWrite(jobs=>{
+    const plan=prepare(spec,ctx,jobs);
+    if(!plan.stamp || !spec.stamp || plan.stamp!==spec.stamp) stale();
+    const old=forLine(jobs,id);
+    const held=old.map(j=>({...j,enabled:false,state:'paused',disabledReason:'workflow-edit',
+      workflowBinding:j.workflowBinding || fingerprint(plan.before)}));
+    record={...plan,id,old,held:digest(frozen(held)),until:ctx.now()+120000};
+    const byId=new Map(held.map(j=>[j.id,j]));
+    return jobs.map(j=>byId.get(j.id)||j);
+  });
+  if(!record || digest(frozen(forLine(ctx.jobs(),id)))!==record.held) throw new Refusal(interrupted);
+  reservations.set(ticket,record);
+  return {ticket};
+}
+async function finish({ticket,cancel},ctx) {
+  const r=reservations.get(ticket);
+  if(!r) throw new Refusal(interrupted);
+  let paused=false,final;
+  await ctx.withCronWrite(jobs=>{
+    if(ctx.degraded() || reservations.get(ticket)!==r || ctx.now()>=r.until) stale();
+    checkIdle(r.id,ctx);
+    const held=forLine(jobs,r.id), row=saved(r.id,ctx.read);
+    if(digest(frozen(held))!==r.held || held.some(j=>ctx.leases.has(j.id))) stale();
+    if(cancel===true) {
+      if(digest(row)!==digest(r.before)) stale();
+    } else if(digest(steps(row.tasks))!==digest(r.edits) ||
+              row.appId!==r.before.appId || row.appCreatedAt!==r.before.appCreatedAt) stale();
+    // The original rows are restored only after byte-for-byte comparison with
+    // the holds. A concurrent pause, transfer or timing change always wins.
+    const updated=r.old.map((j,i)=>{
+      let next=j;
+      if(cancel!==true) {
+        const step=row.tasks[Number(j.dockId.slice(-1))];
+        const patch={};
+        if(j.agentId!==step.aid) patch.agentId=step.aid;
+        if(!r.summary[i].custom) patch.prompt=step.text;
+        if(r.summary[i].approvals || Store.grantsRevokedByEdit(j,patch).length) patch.unattendedGrants=[];
+        next={...Store.updateJob([j],j.id,patch)[0],workflowBinding:fingerprint(row)};
+      }
+      // Never replay an occurrence that came due during an interrupted save.
+      if(next.enabled && !(Date.parse(next.nextRunAt)>ctx.now())) {
+        paused=true;
+        return Store.pauseJob([next],next.id)[0];
+      }
+      return next;
+    });
+    final=digest(frozen(updated));
+    const byId=new Map(updated.map(j=>[j.id,j]));
+    const planned=jobs.map(j=>byId.get(j.id)||j);
+    if(cancel!==true) checkDuplicates(jobs,planned);
+    return planned;
+  });
+  if(!final || digest(frozen(forLine(ctx.jobs(),r.id)))!==final) throw new Refusal(interrupted);
+  reservations.delete(ticket);
+  return {paused};
+}
+async function handle(spec,ctx) {
+  const {json}=ctx;
+  try {
+    expire(ctx.now());
+    if(spec.op==='review') {
+      const {before,summary,stamp}=prepare(spec,ctx,ctx.jobs());
+      return json(200,{ok:true,before,summary,stamp});
+    }
+    if(spec.op==='hold') return json(200,{ok:true,...await hold(spec,ctx)});
+    if(spec.op==='finish') return json(200,{ok:true,...await finish(spec,ctx)});
+    return json(400,{error:'Check this workflow edit.'});
+  } catch(e) {
+    return json(e instanceof Refusal?409:503,{error:e instanceof Refusal?e.message:interrupted});
+  }
+}
+module.exports={handle,assertReady,manualConflict};

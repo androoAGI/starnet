@@ -43,6 +43,24 @@
 #rs-rename button:hover { filter:brightness(1.18); }
 #rs-rename :focus-visible { outline:2px solid var(--ph); outline-offset:2px; }
 
+#rs-rename.rs-with-tools { width:min(388px,91vw); max-height:86vh; overflow:auto; }
+#rs-rename .rs-equipment {
+  display:grid; gap:9px; padding:15px; border-radius:11px; background:var(--vx-lcd,#101011);
+  box-shadow:var(--vx-well-shadow,none); overflow-wrap:anywhere;
+}
+#rs-rename form + .rs-equipment { margin-top:5px; }
+#rs-rename .rs-equipment :is(h2,p) { font:inherit; margin:0; }
+#rs-rename .rs-equipment h2 { color:var(--vx-core,var(--ph-bright)); text-transform:uppercase; letter-spacing:1.5px; }
+#rs-rename .rs-equipment :is(p,small) { font-size:17px; color:var(--deck-muted,var(--ph)); }
+#rs-rename .rs-equipment [role=alert] { color:var(--vx-core,var(--ph-bright)); }
+#rs-rename .rs-device { border-top:1px solid var(--ph-dim); padding-top:8px; }
+#rs-rename .rs-device b { margin-right:5px; color:var(--vx-core,var(--ph-bright)); font:19px/1.1 'VT323',monospace; }
+#rs-rename .rs-device > div { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:7px; }
+#rs-rename .rs-device strong { font-weight:normal; text-transform:uppercase; letter-spacing:1px; }
+#rs-rename .rs-device button { flex:none; min-width:104px; }
+#rs-rename .rs-equipment > button { justify-self:end; }
+#rs-rename .rs-equipment:only-child .rs-device button { background:var(--vx-cap-on,var(--ph)); color:var(--vx-ink-hot,#080a0b); box-shadow:var(--vx-cap-on-shadow,none); }
+
 /* The station overseer remains available in every room. */
 html body #crew .crew-row[hidden] { display: none !important; }
 #crew .crew-row[data-rs-overseer="1"] { order: -1; }

@@ -19,10 +19,16 @@ function body(name) {
   return src.slice(i, j);
 }
 const halt = body('handleHalt');
-A.ok(/sampleHub\._internals\.inflight/.test(halt), 'handleHalt reads the sample hub inflight map');
-A.ok(/killAll\([^)]*sampleInflight\)/.test(halt), 'handleHalt passes it to killAll');
+A.ok(halt.includes('const sampleInflights = sampleRuns.halt();'), 'handleHalt gathers every sample hub');
+A.ok(/killAll\([^)]*\.\.\.sampleInflights\)/.test(halt), 'handleHalt passes every map to killAll');
 const quiesce = body('quiesceForProcessFault');
-A.ok(/contain\('sample',[^\n]*killAll\(null, \(sampleHub && sampleHub\._internals\) \? sampleHub\._internals\.inflight/.test(quiesce), 'the process-fault quiesce kills the sample run in its own containment');
+A.ok(quiesce.includes("contain('sample', () => { const hubs = sampleRuns.halt('fault'); markFaulted(...hubs); killAll(null, ...hubs);"),
+  'process-fault containment marks and stops every manual run');
+const registry = require('../sidecar/routing/manual-runs').makeManualRuns();
+const hub = { _internals:{ inflight:new Map() } }, owned={hub}, checking={};
+registry.begin(owned); registry.begin(checking);
+A.ok(registry.halt('fault')[0]===hub._internals.inflight && owned.stopRequested && checking.stopRequested &&
+  [owned,checking].every(r=>r.stopCause==='fault'),'fault includes preflights and keeps the cause');
 
 // the hub record shape the sample hub keeps ({ runId, abort, endReason }) is what killAll aborts
 let aborted = 0;

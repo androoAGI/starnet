@@ -116,6 +116,39 @@ for(const st of [fresh(),vintage()]) for(const rm of st.rooms().filter(r=>r.kind
 }
 
 // The same pair on a second workflow must get separate seats and tracks.
+// Build previews must agree with commits even before the first floor draw.
+{
+  const st=fresh(),row=make('r5',2);
+  row.layout=L.plan(st,row).layout;st.setWorkflows([row]);
+  const p=L.geometry(st,row).desks[0];
+  const cold=()=>WM.create(structuredClone(st.doc()));
+  const clip={nodes:[{oid:'p6',t:'intake',x:0,y:0,w:1,h:1},{oid:'p7',t:'outbox',x:14,y:0,w:1,h:1}],
+    links:[],belts:Array.from({length:13},(_,i)=>({x:i+1,y:0,d:'E'}))};
+  const preview=cold().checkPaste(clip,1,p.y);
+  assert.equal(preview.error,'WORK_RESERVED');
+  assert.ok(preview.badTiles.includes(key(p.x,p.y)));
+  assert.equal(st.pasteLines(clip,1,p.y).error,'WORK_RESERVED');
+  const flowers=st.props().filter(q=>q.t==='plant' && q.x===0 && st.roomAt(q.x,q.y)==='r5').map(p=>p.id);
+  assert.equal(flowers.length,2);
+  assert.equal(st.canMoveProps(flowers,p.x,0).error,'WORK_RESERVED');
+  const group=cold(),before=structuredClone(group.doc());
+  assert.equal(group.moveProps(flowers,p.x,0).error,'WORK_RESERVED');
+  assert.deepEqual(group.doc(),before);
+  assert.ok(group.moveProps(flowers,1,0).ok);
+  assert.ok(L.geometry(group,row));
+  const smaller=cold();
+  for(const q of smaller.props().slice()) if(q.x>=10 && smaller.roomAt(q.x,q.y)==='r5') smaller.removeProp(q.id);
+  const rect={...smaller.roomById('r5').rects[0],x2:9};
+  assert.ok(L.geometry(smaller,row));
+  assert.equal(smaller.canPlaceRoom([rect],'hab','r5').error,'WORK_RESERVED');
+  assert.equal(smaller.resizeRoom('r5',rect).error,'WORK_RESERVED');
+  assert.ok(L.geometry(smaller,row));
+  assert.equal(smaller.removeRoom('r5').error,'WORK_RESERVED');
+  assert.ok(L.geometry(smaller,row));
+  smaller.setWorkflows([]);
+  assert.ok(smaller.resizeRoom('r5',rect).ok);
+}
+
 // Changing a brief can reuse the exact layout without reserving it twice.
 {
   const st=vintage(), a=make('r1',2), b=make('r1',2,'b');
@@ -130,8 +163,24 @@ for(const st of [fresh(),vintage()]) for(const rm of st.rooms().filter(r=>r.kind
   const conflict={...b,layout:a.layout};
   assert.equal(L.geometry(st,conflict),null);
   const p=L.geometry(st,a).desks[0];
-  assert.ok(st.addProp({t:'plant',x:p.x,y:p.y,block:true}).ok);
-  assert.equal(L.geometry(st,a),null,'furniture wins over an old preview');
+  const before=structuredClone(st.doc()),route=L.geometry(st,a);
+  for (const tile of [p,p.approach,...route.ports,...route.segments.flatMap(s=>s.tiles)]) {
+    const {x,y}=tile;
+    assert.equal(st.canPlaceProp('plant',x,y,1,1).code,'WORK_RESERVED');
+    assert.equal(st.addProp({t:'plant',x,y,block:true}).code,'WORK_RESERVED');
+    assert.equal(st.setBelt(x,y,'E').code,'WORK_RESERVED');
+    assert.equal(st.placeBeltRun({tx:x,ty:y},{tx:x+2,ty:y}).code,'WORK_RESERVED');
+  }
+  const source=st.props().find(o=>o.t==='comms_dish');
+  assert.equal(st.moveProp(source.id,p.x-source.x,p.y-source.y).code,'WORK_RESERVED');
+  assert.deepEqual(st.doc(),before,'Build cannot displace an active conveyor');
+  const copy=structuredClone(before);
+  copy.props.push({id:'p996',t:'plant',x:p.x,y:p.y,w:1,h:1,block:true});
+  const legacy=WM.deserialize(copy);
+  assert.equal(L.geometry(legacy,a),null,'an imported conflict keeps existing furniture');
+  assert.ok(legacy.removeProp('p996').ok && L.geometry(legacy,a),'removing a genuine blocker restores the layout');
+  st.setWorkflows([b]);
+  assert.ok(st.addProp({t:'plant',x:p.x,y:p.y,block:true}).ok,'the former floor is available after removal');
   assert.ok(L.geometry(st,b),'independent workflow remains valid');
 }
 

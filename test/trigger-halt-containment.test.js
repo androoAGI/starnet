@@ -72,7 +72,7 @@ function fixture(failQueue) {
     },
     telegram: { hub: { _internals: { inflight: new Map([['ordinary-chat', unrelated]]) } } },
     discord: null, genericChannels: {}, GENERIC_CHANNEL_IDS: [], telegramBots: new Map(), devHub: null,
-    stepTest: null, sampleHub: null, sampleInFlight: null, handoffRunner: null, lineResumeInflight,
+    stepTest: null, sampleRuns: require('../sidecar/routing/manual-runs').makeManualRuns(), handoffRunner: null, lineResumeInflight,
     processFaultQuiesced: false, triggerPollTimer: 77, discoveryTimer: null, questRefreshTimer: null,
     executionCleanupTimer: null, connectorLifecycleTimer: null, livePricesRefreshTimer: null,
     clearInterval: id => cleared.push(id),

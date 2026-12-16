@@ -1250,6 +1250,9 @@ const WorldModel = (() => {
       // Build previews a translated room with ignoreId. Resizing never translates contents.
       const rm = !resizing && ignoreId && roomById(ignoreId), a = rm?.rects?.[0], b = rects[0];
       const carry = a && b && rectW(a) === rectW(b) && rectH(a) === rectH(b) && (a.x1 !== b.x1 || a.y1 !== b.y1);
+      if(ignoreId && !carry && doc.rooms[ignoreId]) {
+        const blocked=checkWorkResize(ignoreId,rects); if(blocked) return blocked;
+      }
       return displayWallLoss(rects, carry ? [{rm, dx:b.x1-a.x1, dy:b.y1-a.y1}] : []) || { ok:true };
     }
 
@@ -1287,12 +1290,15 @@ const WorldModel = (() => {
     const snap = () => clone({ rooms: doc.rooms, order: doc.order, meta: doc.meta, _nid: doc._nid, props: doc.props, belts: doc.belts, edges: doc.edges, links: doc.links });
     // A floor undo can remove a conveyor but must not erase run history or revive a completed one-off.
     function restoreMeta(meta) {
+      // Floor history must never bring back a withdrawn permission.
+      if(doc.meta.roomEquipment) meta.roomEquipment=doc.meta.roomEquipment;
+      else delete meta.roomEquipment;
       if (!Array.isArray(doc.meta.workflows) || !doc.meta.workflows.length) return meta;
       const runs=doc.meta.workflows.filter(w=>w && (w.mode==='once'||w.mode==='past')), byId=new Map(runs.map(w=>[w.id,w]));
       const kept=(Array.isArray(meta.workflows)?meta.workflows:[]).filter(Boolean).map(w=>w.mode==='once' && byId.has(w.id)?byId.get(w.id):w);
       return {...meta,workflows:kept.concat(runs.filter(w=>!kept.some(v=>v.id===w.id)))};
     }
-    function snapshot(label) { dropRoomIdx(); if (batchDepth) return; const s = snap(); if (label) s._label = String(label).slice(0, 32); undoStack.push(s); if (undoStack.length > 120) undoStack.shift(); redoStack.length = 0; }
+    function snapshot(label) { dropRoomIdx(); if (batchDepth) return; equipment?.prune(); const s = snap(); if (label) s._label = String(label).slice(0, 32); undoStack.push(s); if (undoStack.length > 120) undoStack.shift(); redoStack.length = 0; }
     // One transaction = one undo slot. Failed batches restore the pre-edit station.
     let batchDepth = 0;
     function transact(fn, label) {
@@ -1300,13 +1306,14 @@ const WorldModel = (() => {
          group move / Ctrl+D after an undo used to kill Ctrl+Y. And a NESTED batch (applyLineLayout inside apply) never
          pushed its own slot, yet popped one on failure — the outer batch's (or the user's previous undo). */
       const nested = batchDepth > 0;
+      const verify=!nested && label!=='WORKFLOW' ? workFloor()?.guard(model) : null;
       const inner = nested ? snap() : null;
       const redoKept = nested ? null : redoStack.slice();
       const seqAtStart = seq;
       snapshot(label);
       batchDepth++;
       let r;
-      try { r = fn(); } catch (e) { r = fail('THREW', String((e && e.message) || e)); }
+      try { r = fn(); if(r?.ok && verify) r=verify(model) || r; } catch (e) { r = fail('THREW', String((e && e.message) || e)); }
       finally { batchDepth--; }
       if (!r || !r.ok) {
         if (nested) restore(inner);
@@ -1316,18 +1323,17 @@ const WorldModel = (() => {
            (~2.5 s on a big one) for a move or a nudge the floor refused. One whose inner edits did emit stays global. */
         emit([], seq === seqAtStart ? { staticBakeUnchanged: true } : { global: true });
       }
+      if(!nested && r?.ok) equipment?.prune();
       return r;
     }
     // undo/redo never restores copies of a player-made prop that was deleted since (its art and catalog row are gone)
     const keepRestored = (p) => !(propRules && p && typeof p.t === 'string' && p.t.startsWith('user_')) || !!propRules(p.t);
     function restore(s) { dropRoomIdx(); doc.rooms = s.rooms; doc.order = s.order; doc.meta = restoreMeta(s.meta); doc._nid = s._nid; doc.props = (s.props || []).filter(keepRestored); doc.belts = s.belts || {}; doc.edges = s.edges || []; if (s.links === undefined) delete doc.links; else doc.links = Array.isArray(s.links) ? s.links : null; }
-    /* `global: true` means THIS EDIT CANNOT BE INVALIDATED BY A RECTANGLE — a listener holding a
-       tile-cached render must throw the whole cache away, not just the chunks the rects touch.
-       Additive: the field is simply absent on every other mutation, and a listener that ignores it
-       behaves exactly as before. The one edit that needs it today is the HULL — see setHull. */
+    // Global edits (e.g. hull) invalidate the entire render cache.
     function emit(dirtyRects, opts) {
       seq++;
       dropRoomIdx();   // the floor just moved — the tile->room index is the derived state that must not survive it
+      if(!batchDepth) equipment?.prune();
       const patch = { seq, dirtyRects: dirtyRects || [] };
       if (opts && opts.global) patch.global = true;
       // Ordinary prop edits change navigation/routing and the live sprite pass,
@@ -1704,6 +1710,18 @@ const WorldModel = (() => {
       }
       return null;
     }
+    function workFloor() {
+      if (!doc.meta?.workflows?.some?.(w=>w?.mode==='saved' && w.layout)) return null;
+      return typeof WorkstationLayout !== 'undefined' ? WorkstationLayout : typeof require === 'function' ? require('./workstationlayout') : null;
+    }
+    const workSpace=(foot,type,id)=>workFloor()?.reserve(model,foot,type,id);
+    function checkWorkResize(id, rects) {
+      const verify=workFloor()?.guard(model);
+      if(!verify) return null;
+      const next=clone(doc); next.rooms[id].rects=rects;
+      return verify(makeStation(next));
+    }
+    const guardFloor=fn=>(...args)=>!batchDepth && workFloor() ? transact(()=>fn(...args)) : fn(...args);
     function checkProp(foot, ignoreId, type, ignoreSet) {
       if (foot.x2 < foot.x1 || foot.y2 < foot.y1) return fail('NO_RECT', 'nothing to place');
       for (let y = foot.y1; y <= foot.y2; y++) for (let x = foot.x1; x <= foot.x2; x++) {
@@ -1733,13 +1751,7 @@ const WorldModel = (() => {
       } else if (rule.stack) {
         host = surfaceHostFor(foot, ignoreId);   // optional: on a table if there is one, else plain deck
       }
-      // FLOOR DECALS (`flat` — rug / cable run / hazard pad) are deck PAINT, not furniture: zero rise,
-      // walkable, and transparent to the overlap test in BOTH directions. A decal being placed skips the
-      // test entirely (a rug may be unrolled UNDER props that are already standing there), and a decal
-      // already on the deck is never an obstacle to anything placed on top of it. Before this a 4×3 rug
-      // was a 12-tile exclusion zone you could not put a single lamp on.
-      // two integer rects hit iff they share a tile, so only the props REGISTERED on foot's tiles can
-      // collide — the index turns this from a walk of the whole prop list into a walk of the footprint
+      // Flat decals can sit beneath objects. Screens still own their tiles.
       if (!rule.flat || rule.screenSpace) {
         for (let y = foot.y1; y <= foot.y2; y++) {
           for (let x = foot.x1; x <= foot.x2; x++) {
@@ -1755,7 +1767,7 @@ const WorldModel = (() => {
           }
         }
       }
-      return { ok: true, host: host ? host.id : null };
+      return workSpace(foot,type,ignoreId) || { ok: true, host: host ? host.id : null };
     }
     const canPlaceProp = (t, x, y, w, h, ignoreId, ignoreSet) =>
       checkProp({ x1: x, y1: y, x2: x + (w || 1) - 1, y2: y + (h || 1) - 1 }, ignoreId, t, ignoreSet);
@@ -2039,7 +2051,7 @@ const WorldModel = (() => {
       if (!roomAt(x, y)) return fail('OFF_DECK', 'belts must sit on a deck');
       const pid = propAt(x, y);
       if (pid) { const p = propById(pid); if (p && (p.block !== false || screenWidth(p.t))) return fail('ON_PROP', 'a prop is in the way'); }
-      return { ok: true };
+      return workSpace({x1:x,y1:y,x2:x,y2:y},'belt') || { ok: true };
     }
     function setBelt(x, y, dir) {
       x |= 0; y |= 0;
@@ -2887,7 +2899,7 @@ const WorldModel = (() => {
       const aOn = !!doc.belts[beltKey(A.x, A.y)], bOn = !!doc.belts[beltKey(B.x, B.y)];
       // a path tile: on deck, not an existing belt, not under ANY prop (docks hook via ring adjacency) —
       // EXCEPT a beltless 1x1 junction endpoint's own tile: the lane must run THROUGH it
-      const pathable = (x, y) => !doc.belts[beltKey(x, y)] && !!roomAt(x, y)
+      const pathable = (x, y) => !doc.belts[beltKey(x, y)] && !!roomAt(x, y) && !workSpace({x1:x,y1:y,x2:x,y2:y},'belt')
         && (!propAt(x, y) || (aJ && !aOn && x === A.x && y === A.y) || (bJ && !bOn && x === B.x && y === B.y));
       // the 1-tile ring around a footprint (the expanded rect minus the footprint) — matches beltTileNear's hookup scan
       const ring = p => {
@@ -3704,8 +3716,10 @@ const WorldModel = (() => {
       });
       for (const b of (clip.belts || [])) {
         const x = ax + b.x, y = ay + b.y, k = beltKey(x, y);
+        const held=workSpace({x1:x,y1:y,x2:x,y2:y},'belt');
         let bad = null;
-        if (!roomAt(x, y)) bad = ['OFF_DECK', 'belts must sit on a deck', 'PART OF IT IS OFF THE STATION FLOOR'];
+        if (held) bad=[held.error,held.msg,held.short];
+        else if (!roomAt(x, y)) bad = ['OFF_DECK', 'belts must sit on a deck', 'PART OF IT IS OFF THE STATION FLOOR'];
         else if (doc.belts[k]) bad = ['ON_BELT', 'a belt is already here', 'A BELT IS ALREADY HERE'];
         else {
           const pid = propAt(x, y), p = pid && propById(pid);
@@ -4059,6 +4073,7 @@ const WorldModel = (() => {
       prepared.meta.createdAt = doc.meta.createdAt;
       for (const k of ['workflowDrafts','workflows']) { if (doc.meta[k]) prepared.meta[k] = clone(doc.meta[k]); else delete prepared.meta[k]; }
       snapshot();
+      delete doc.meta.roomEquipment;
       restore(prepared);
       emit([], {global:true});
       return {ok:true};
@@ -4886,48 +4901,28 @@ const WorldModel = (() => {
       const p = personal || !dockId || home && home.t !== 'bay' ? home || (!personal && bay) : bay;
       return p ? roomAt(p.x, p.y) : null;
     }
-    // Tool capabilities come from the desk room, falling back to the dock room. Computers belong to their
-    // assigned agent. Only a solo agent may use an unbound computer. Other room tools are shared.
-    function bayObjects(agentId, dockId) {
-      const room = agentRoomId(agentId, dockId);
-      if (!room) return [];
-      // Determine occupancy by capability room, including remote bays.
-      const owners = {};
-      for (const p of doc.props) if (p.t === 'bay' && p.agentId && agentRoomId(p.agentId, p.id) === room) owners[p.agentId] = true;
-      const soloRoom = Object.keys(owners).length <= 1;   // one agent in the room -> an unbound PC is unambiguously this agent's
-      const seen = {}, out = [];
-      const seat = dockId && !/^wf_[a-f0-9]{24}_d[0-5]$/.test(dockId) ? propById(dockId) : homeWorkstation(agentId);
-      if (seat?.t === 'bay' && seat.onboard && !seat.deskId && seat.agentId === agentId && roomAt(seat.x,seat.y) === room) {
-        seen.computer = true; out.push('computer');
+    const sharing=typeof RoomEquipment!=='undefined'?RoomEquipment:typeof require==='function'?require('./roomequipment'):null;
+    const equipment=sharing?.create({doc,seq:()=>seq,roomAt,projectGeometry,homeWorkstation,propById,caps:CAP_PROP_MAP,
+      changed:()=>emit([],{staticBakeUnchanged:true})});
+    // Each run keeps its own capability room. Shared equipment may extend
+    // only an equipped seat, never the identity or ownership of a computer.
+    function bayObjects(agentId,dockId) {
+      const room=agentRoomId(agentId,dockId);
+      if(!room) return [];
+      const owners=new Set(doc.props.filter(p=>p.t==='bay' && p.agentId && agentRoomId(p.agentId,p.id)===room).map(p=>p.agentId));
+      const out=[], seat=dockId && !/^wf_[a-f0-9]{24}_d[0-5]$/.test(dockId)?propById(dockId):homeWorkstation(agentId);
+      if(seat?.t==='bay' && seat.onboard && !seat.deskId && seat.agentId===agentId && roomAt(seat.x,seat.y)===room) out.push('computer');
+      for(const p of doc.props) {
+        const cap=CAP_PROP_MAP[p.t];
+        if(!cap || roomAt(p.x,p.y)!==room) continue;
+        if(cap==='computer' && !(p.agentId===agentId || (!p.agentId && owners.size<=1))) continue;
+        // Each portal or plugin grants only its own bound instance.
+        if(cap==='connector' || cap==='plugin') {
+          const field=cap+'Id';
+          if(p[field]) out.push({objectType:cap,[field]:p[field]});
+        } else if(!out.includes(cap)) out.push(cap);
       }
-      for (const p of doc.props) {
-        const cap = CAP_PROP_MAP[p.t];
-        if (!cap) continue;
-        if (roomAt(p.x, p.y) !== room) continue;
-        if (cap === 'computer') {
-          if (!(p.agentId === agentId || (!p.agentId && soloRoom))) continue;   // not THIS agent's dedicated PC
-          if (seen.computer) continue;
-          seen.computer = true; out.push('computer');
-          continue;
-        }
-        if (cap === 'connector') {
-          // per-instance, NOT deduped: each BOUND connector portal grants its OWN server's tools. The sidecar
-          // reads { objectType, connectorId } (router.stationFor passes the object through; resolveTools yields
-          // no static grant — the MCP tools are projected dynamically by the connector manager). An UNBOUND
-          // portal (no connectorId) grants nothing until the Commander binds it.
-          if (p.connectorId) out.push({ objectType: 'connector', connectorId: p.connectorId });
-          continue;
-        }
-        if (cap === 'plugin') {
-          // same per-instance rule: a BOUND plugin terminal grants THAT plugin's tools (the sidecar projects them
-          // from the plugin's process, only while its approval covers its code); an unbound one grants nothing.
-          if (p.pluginId) out.push({ objectType: 'plugin', pluginId: p.pluginId });
-          continue;
-        }
-        if (seen[cap]) continue;
-        seen[cap] = true; out.push(cap);
-      }
-      return out;
+      return equipment ? equipment.extend(out,agentId,dockId) : out;
     }
     // Seed a personal computer only if no working seat already exists.
     const SEAT_WORKSTATIONS = { desk: 1, desk2: 1, console: 1, consoleL: 1, pixelrig: 1, bench: 1, microscope_desk: 1, crt_testbench: 1, df_desk: 1, tech_desk: 1, hwtest_desk: 1, news_proof_desk: 1, senior_desk: 1, nurse_desk: 1, analyst_desk: 1, inspect_bench: 1, admin_desk: 1, supervisor_desk: 1, reactor_console: 1, o2_console: 1, telemetry_console: 1, vitals_console: 1, engineer_console: 1, helm_console: 1, copilot_console: 1 };
@@ -5013,9 +5008,9 @@ const WorldModel = (() => {
     const serialize = () => { currentLinks(); return clone(doc); };
     function onChange(fn) { subs.push(fn); return () => { const i = subs.indexOf(fn); if (i >= 0) subs.splice(i, 1); }; }
 
-    return {
-      // reads
+    const model = {
       doc: () => doc, rooms, roomById, roomAt, bounds, spawnRoomId,
+      equipmentChoices:equipment?.equipmentChoices, setEquipmentSharing:equipment?.setEquipmentSharing, webSharingFor:equipment?.webSharingFor, equipmentSharedFrom:equipment?.equipmentSharedFrom,
       props, propById, propAt, belts, beltAt, deskMate,
       getSeq: () => seq, FLOOR_STYLES, FLOOR_MATERIALS, MAT_ORDER, WALL_MATERIALS, WALL_ORDER, HULL_MATERIALS, HULL_ORDER, ROOM_KINDS, KIND_ORDER, TILE, MIN_ROOM, MIN_HALL,
       matOfRoom: id => matOfRoom(doc.rooms[id]),   // the room's effective deck material (for the palette's active state)
@@ -5029,12 +5024,7 @@ const WorldModel = (() => {
       // surfaceHostOf is the read surface the world layer uses to decide whether a placed prop is
       // ACTUALLY standing on a table right now — a prop whose table was reclaimed renders back on the
       // deck rather than floating, so no save ever needs migrating.
-      // FRAME-PROOF: both readers below re-resolve the prop from the DOC by id before measuring it.
-      // A renderer holds whatever frame it draws in — build.js has WORLD props, world.js has the
-      // LOCAL ones projectGeometry() emits (same ids, shifted by the hull margin) — and the doc's
-      // tables are only ever in WORLD tiles. Measuring the caller's copy compared a local footprint
-      // against world footprints, so a station whose origin wasn't (0,0) — i.e. every real one —
-      // found no host and the live world silently never lifted a single table-top prop.
+      // Callers may hold a projected prop. Always measure the original by ID.
       surfaceHostOf: (p) => {
         const host = p ? surfaceHostFor(propFootprint(propById(p.id) || p), p.id) : null;
         return host ? host.id : null;
@@ -5051,10 +5041,11 @@ const WorldModel = (() => {
         return surfaceHostFor(propFootprint(propById(p.id) || p), p.id) ? 'surface' : null;
       },
       setWorkflows(rows,temporary=false) { if (!temporary) snapshot('WORKFLOW'); doc.meta.workflows = clone(rows); emit([], {staticBakeUnchanged:true}); return {ok:true}; },
-      addRoom, placeHallway, removeRoom, moveRoom, moveRooms, resizeRoom, setRoomKind, setFloor, setMaterial, setDeck, setWalls, setHull, setFinish, paintTiles, renameRoom,
+      addRoom:guardFloor(addRoom), placeHallway:guardFloor(placeHallway), removeRoom:guardFloor(removeRoom),
+      moveRoom:guardFloor(moveRoom), moveRooms:guardFloor(moveRooms), resizeRoom, setRoomKind, setFloor, setMaterial, setDeck, setWalls, setHull, setFinish, paintTiles, renameRoom,
       setWorkflowDrafts(rows) { snapshot('WORKFLOW DRAFT'); doc.meta.workflowDrafts = clone(rows); emit([], { staticBakeUnchanged: true }); return { ok: true }; },
       addProp, removeProp, setStationPlan, moveProp, moveProps, canMoveProp, canMoveProps, rotateProp, faceProp, mirrorProp, assignPropAgent, assignDesk, ensureWorkstation, homeWorkstation, setHomeWorkstation, configureJunction, swapJoinerMerger, setSplitDivide, bindConnector, bindPlugin, bindApp, placePluginTerminal, setDoorState, setPropProject, setPropBrief, setPropRole, setPropHands, setPropLabel, setPropLimits, setSendTo, sendToRefusal, sendToChoices, lineLetter, lineName, lineNameAt, lineNameKey, lineNameTaken, oldHandoffBelts, convertHandoffBelt,
-      setBelt, removeBelt, removeBelts, placeBeltRun, connectBelt, connectionPreview, hookedBelts, stampBlueprint, insertBayBetween, canInsertBayBetween, transact, lineGraph, applyLineLayout, blueprintGraph,
+      setBelt, removeBelt, removeBelts, placeBeltRun, connectBelt, connectionPreview, hookedBelts, stampBlueprint:guardFloor(stampBlueprint), insertBayBetween, canInsertBayBetween, transact, lineGraph, applyLineLayout, blueprintGraph,
       // agent-bay binding queries
       propsByType, propsByAgent, pipelineEdges, setPipelineEdges, addPipelineEdge, removePipelineEdge, agentRoomId, bayObjects,
       capForProp: t => CAP_PROP_MAP[t] || null,   // a prop type's capability objectType (single source for the UI)
@@ -5075,6 +5066,7 @@ const WorldModel = (() => {
       lineMembers, copyLines: (ids, o) => { const r = copyLines(ids, o); return r.ok ? { ok: true, clip: clone(r.clip) } : r; },
       checkPaste, probePaste, pasteLines, clipGraph, pasteLinesLaid, removeLine, removeLinks,
     };
+    return model;
   }
 
   /* forward-only migration ladder for serialized docs (none yet — v1 is current) */

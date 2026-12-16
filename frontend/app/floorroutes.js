@@ -50,6 +50,10 @@ const FloorRoutes = (() => {
     return true;
   }
   function preview(st,d) {
+    // A new operator can work in a different room from their personal desk.
+    // While editing a placed line keep its saved floor in view until preview.
+    const existing=d.key && WorkRoutes.routes(st,Pipeline).find(r=>r.row.id===d.key && r.physical);
+    if(existing) return focus({key:d.key,roomId:existing.row.room,route:existing},d.i);
     const row={id:'preview',mode:'draft',tasks:d.tasks.map(t=>({aid:t.aid}))};
     const route={row,...WorkRoutes.geometry(st,row)};
     focus({key:row.id,route,roomId:d.room},d.i);
@@ -113,7 +117,8 @@ const FloorRoutes = (() => {
     return p.other && typeof RoomScope!=='undefined' && RoomScope.displayId &&
       RoomScope.displayId(p.room,st)===RoomScope.displayId(p.other,st);
   }
-  function project(list,origin,st) {
+  function project(list,origin,st,showDraft=true) {
+    const floorEdit=showDraft && draft?.floor;
     const local=p=>({...p,x:p.x-origin.tx,y:p.y-origin.ty});
     const collect=new Map(), ports=new Map(), hits=new Map(), desks=new Map();
     const register=(p,r,i)=>{
@@ -121,10 +126,10 @@ const FloorRoutes = (() => {
       hits.get(key(p)).set(r.row.id,r.row.id+'_'+i);
     };
     // Shared tiles draw once. A selected route determines their direction.
-    const showing=draft?.floor?[...list,draft.route]:list;
+    const showing=floorEdit?[...list,draft.route]:list;
     for (const r of [...showing].sort((a,b)=>Number(a.row.id===chosen)-Number(b.row.id===chosen))) {
-      const preview=r===draft?.route;
-      if (!preview && draft?.floor && r.row.id===draft.replaces) continue;
+      const preview=floorEdit && r===draft.route;
+      if (!preview && floorEdit && r.row.id===draft.replaces) continue;
       if (!r.physical || !r.fits) continue;
       if (!preview) for (const p of r.desks) {
         if(!p) continue;
@@ -152,7 +157,7 @@ const FloorRoutes = (() => {
       }
     }
     const footprint=new Set([...collect.keys(),...ports.keys(),...desks.keys()]);
-    if(draft?.floor && draft.route.physical) for(const bay of draft.route.desks) {
+    if(floorEdit && draft.route.physical) for(const bay of draft.route.desks) {
       const p=local(bay);
       for(let a=p.x;a<p.x+bay.w;a++) for(let b=p.y;b<p.y+bay.h;b++) footprint.add(a+','+b);
     }
@@ -193,6 +198,29 @@ const FloorRoutes = (() => {
     if (typeof ids==='string') return WorkflowsWindow.openMachine(ids);
     if (ids.size>1 && (highlightOnly || !ids.has(chosen))) return WorkflowsWindow.chooseRoutes(new Map(ids));
     return WorkflowsWindow.openMachine(ids.get(chosen)||ids.values().next().value);
+  }
+  // Build renders the same saved floor in world coordinates. The separate
+  // belt renderer never receives simulation ticks, jobs or preview crates.
+  let editor, editorEngine;
+  function buildFloor(st) {
+    if(!st?.doc?.().meta?.workflows?.length || typeof WorkRoutes==='undefined') return null;
+    const list=WorkRoutes.routes(st,Pipeline);
+    if(editor?.list===list) return editor;
+    const desks=list.filter(r=>r.physical && r.fits).flatMap(r=>r.desks);
+    editor=project(list,{tx:0,ty:0},st,false);
+    editor.props=desks.length?st.props().concat(desks):st.props();
+    return editor;
+  }
+  function drawBuild(ctx,st,T,now) {
+    const floor=buildFloor(st);
+    if(!floor) return;
+    if(floor.belts.length) {
+      if(!editorEngine) editorEngine=Conveyor.create();
+      editorEngine.drawBelts(ctx,now,T,floor.belts,{});
+    }
+    for (const p of floor.ports.values()) if(!p.other) {
+      port(ctx,T,p,false);port(ctx,T,p,true);
+    }
   }
   function port(ctx,T,p,lights) {
     if (typeof WorkstationArm==='undefined') return;
@@ -451,7 +479,7 @@ const FloorRoutes = (() => {
     }
     ctx.restore();
   }
-  return {focus,preview,previewFloor,stations,start:focus,owns,placed,click,hit,draw,lift,overlay,reviewRects,reviewShare,visibleRoom,visibleDesk,coversRoute,reserveRoom:b=>frame?.roomLabels.push(b),moving:()=>moving,
+  return {focus,preview,previewFloor,stations,buildFloor,drawBuild,start:focus,owns,placed,click,hit,draw,lift,overlay,reviewRects,reviewShare,visibleRoom,visibleDesk,coversRoute,reserveRoom:b=>frame?.roomLabels.push(b),moving:()=>moving,
     highlight(key){stopWatching();draft=review=null; chosen=key; step=0; highlightOnly=true;},
     clear(){stopWatching();chosen='';step=0; draft=review=null; highlightOnly=false;},finish(key){pulses.delete(key);}};
 })();

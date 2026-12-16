@@ -4785,8 +4785,8 @@ const Build = (() => {
   function finRunSample(c, options = {}) {
     if (finSampleRes?.pending) return;
     sfx('click');
-    const key = c.key;
-    finSampleRes = { key, stamp: Date.now(), pending: true, phase: 'post', exampleSignature:options.exampleSignature };   // phase: 'post' (posting line…) → 'run' (running)
+    const key = c.key, requestId=crypto.randomUUID();
+    finSampleRes = { key, requestId, stamp: Date.now(), pending: true, phase: 'post', exampleSignature:options.exampleSignature };   // phase: 'post' (posting line…) → 'run' (running)
     finSig = ''; renderFinCard();
     options.onUpdate?.();
     /* what the server answered is KEPT (2026-09-30 — ease of use): every stage's run (the panel reads each step's own reply from
@@ -4810,9 +4810,9 @@ const Build = (() => {
     const bad = reason => ({ ok: false, stages: [], usd: null, reply: '', reason });
     finPlanGate(c).then(gate => {
       if (gate && gate.refuse) { settle(bad(gate.refuse)); return; }
-      finSampleRes = { key, stamp: Date.now(), pending: true, phase: 'run', exampleSignature:options.exampleSignature }; finSig = ''; if (running) renderFinCard(); options.onUpdate?.();
+      finSampleRes = { key, requestId, stamp: Date.now(), pending: true, phase: 'run', exampleSignature:options.exampleSignature }; finSig = ''; if (running) renderFinCard(); options.onUpdate?.();
       try {
-        fetch(finApi('/api/routing/sample'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ line: key, ...(options.text ? {text:options.text} : {}) }) })
+        fetch(finApi('/api/routing/sample'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ line: key, requestId, ...(options.text ? {text:options.text} : {}) }) })
           .then(r => r.json().catch(() => null).then(j => settle(sampleResultView(j, r.status, agentLabel),j)))
           .catch(() => settle(bad('sample failed — sidecar unreachable')));
       } catch (e) { settle(bad('sample failed — sidecar unreachable')); }
@@ -4825,8 +4825,9 @@ const Build = (() => {
   function finStopSample() {
     if (!finSampleRes || !finSampleRes.pending || finSampleRes.phase !== 'run') return Promise.resolve({ ok: false, error: 'no job is riding the line' });
     finSampleRes.stopping = true; finSig = ''; if (running) renderFinCard();
-    const undo = j => { if (finSampleRes && finSampleRes.pending) { finSampleRes.stopping = false; finSig = ''; if (running) renderFinCard(); } return j; };
-    return fetch(finApi('/api/routing/sample/stop'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+    const requestId=finSampleRes.requestId;
+    const undo = j => { if (finSampleRes?.requestId===requestId && finSampleRes?.pending) { finSampleRes.stopping = false; finSig = ''; if (running) renderFinCard(); } return j; };
+    return fetch(finApi('/api/routing/sample/stop'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({requestId}) })
       .then(r => r.json().catch(() => null).then(j => (j && j.ok) ? j : undo(j || { ok: false, error: 'the stop was not accepted (HTTP ' + r.status + ')' })))
       .catch(() => undo({ ok: false, error: 'sidecar unreachable — the job may still be running (E-STOP stops everything)' }));
   }
@@ -8128,7 +8129,7 @@ const Build = (() => {
     frameBayLabels = [];
     framePropLights = [];
     if (typeof PropSprites === 'undefined') return;
-    const list = station.props();
+    const list = (typeof FloorRoutes!=='undefined' && FloorRoutes.buildFloor?.(station)?.props) || station.props();
     if(PropSprites.setSurfaceLayout)PropSprites.setSurfaceLayout(list,cacheGeo);
     if (!list.length) return;
     PropSprites.setCtx(ctx); PropSprites.setNow(now);
@@ -8271,6 +8272,7 @@ const Build = (() => {
       ghost.tick(dt, now, belts, ghostMap, { blocked, feed, fedLines: opts && opts.world && opts.world.fedLines ? opts.world.fedLines(valPlan) : Pipeline.fedLineIds(valPlan) });
     }
     convey.drawBelts(ctx, now, t, belts, valLive);
+    if(typeof FloorRoutes!=='undefined') FloorRoutes.drawBuild?.(ctx,station,t,now);
     /* DROP IT ON A BELT (2026-09-27 audit P5): with a junction in hand, every belt tile it can go on wears a crisp dashed
        edge — drawn geometry, never a glow — so the shelf's "drop it ON a belt" points at something on the floor. */
     if (placingProp() && JUNCTION_TAG_TYPES[propType] && belts.length) {
