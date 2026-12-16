@@ -36,6 +36,7 @@ async function startCloud() {
     }
     if (req.url.startsWith('/v1/balance')) {
       state.balanceCalls++;
+      if (state.reads) await new Promise(resolve => state.reads.push(resolve));
       if (state.balanceStatus !== 200) { res.statusCode = state.balanceStatus; return res.end(JSON.stringify({ error: 'auth' })); }
       return res.end(JSON.stringify({ balanceUsd: state.balanceUsd }));
     }
@@ -125,6 +126,54 @@ async function runPrompt(fixture, text) {
     A.eq(r.end && r.end.reason, 'error', '2a: $0 wallet is refused');
     A.ok(/Out of managed credit/i.test(String(r.err && r.err.message || '')), '2a: honest empty-wallet message');
     A.eq(cloud.state.chatCalls, 0, '2a: no chat call made on $0 wallet');
+
+    // The run asks first, then a Store poll owns the next balance. The first answer
+    // must not be mistaken for a completed refresh of the previous cached amount.
+    async function overlap(latest, latestStatus = 200, storeFirst = false) {
+      const reads = cloud.state.reads = [];
+      const waitRead = async n => {
+        for (let i = 0; i < 500 && reads.length < n; i++) await new Promise(resolve => setTimeout(resolve, 10));
+        if (reads.length !== n) throw new Error('expected ' + n + ' pending balance reads');
+      };
+      cloud.state.chatCalls = 0;
+      try {
+        const startRun = () => runPrompt(fixture, 'balance race ' + latest + ' ' + latestStatus + ' ' + storeFirst);
+        const startPoll = () => fixture.json('GET', '/api/credits?history=0');
+        const first = storeFirst ? startPoll() : startRun();
+        await waitRead(1);
+        const second = storeFirst ? startRun() : startPoll();
+        await waitRead(2);
+        cloud.state.reads = null;
+        cloud.state.balanceUsd = 15.5;
+        reads[0]();
+        await new Promise(resolve => setTimeout(resolve, 120));
+        A.eq(cloud.state.chatCalls, 0, 'no model call before the authoritative balance arrives');
+        cloud.state.balanceUsd = latest;
+        cloud.state.balanceStatus = latestStatus;
+        reads[1]();
+        return await Promise.all(storeFirst ? [second, first] : [first, second]);
+      } finally {
+        cloud.state.reads = null;
+        for (const release of reads) release();
+        cloud.state.balanceStatus = 200;
+      }
+    }
+    const [funded, store] = await overlap(15.5);
+    A.eq(store.body.balanceUsd, 15.5, 'the Store sees the top-up');
+    A.eq(funded.end && funded.end.reason, 'done', 'funded run does not read stale zero during Store refresh');
+    A.eq(cloud.state.chatCalls, 1, 'one funded call');
+    const [empty] = await overlap(0);
+    A.eq(empty.err && empty.err.failureCode, 'managed_credit', 'new empty balance defeats stale funds');
+    A.eq(cloud.state.chatCalls, 0, 'stale funds never reach the provider');
+    const [unavailable] = await overlap(0, 503);
+    A.eq(unavailable.err && unavailable.err.failureCode, 'managed_credit_unavailable', 'outage does not look like a zero balance');
+    A.eq(cloud.state.chatCalls, 0, 'unverified funds never reach the provider');
+    const [revoked] = await overlap(0, 401);
+    A.eq(revoked.err && revoked.err.failureCode, 'managed_credit_link', 'newer revocation remains distinct from an outage');
+    A.eq(cloud.state.chatCalls, 0, 'revoked account makes no model call');
+    const [recovered, earlierPoll] = await overlap(15.5, 200, true);
+    A.eq(recovered.end && recovered.end.reason, 'done', 'run succeeds after balance recovery');
+    A.eq(earlierPoll.body.balanceUsd, 15.5, 'Store read that began first also waits for the newer balance');
 
     cloud.state.balanceUsd = 15.5;
     const snap = await fixture.json('GET', '/api/credits?history=0');

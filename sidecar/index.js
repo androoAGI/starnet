@@ -16797,11 +16797,17 @@ async function handleCredits(req, res) {
   // 8s read after the 8s /v1/whoami pushed the WAKE read past its client wait ("couldn't confirm your balance").
   if (!(heal && heal.healed)) await adapter.refresh().catch(swallow('credits.refresh'));   // adapter owns the active bearer+account identity
   const hist = await historyPromise;
+  const pendingBalance = adapter.pendingRefresh();
+  if (pendingBalance && adapter === credits) await pendingBalance;
   // A status read may span unlink/relink while waiting for balance or activity. Never return the
   // old account's cached zero/history, nor combine it with the new adapter's identity.
   if (adapter !== credits) return creditsJson(res, 200, {
     configured: credits.configured(), linked: false, linkSaved: !CREDITS_URL && creditsLink.hasSaved(),
     linkStatus: 'unavailable', balanceUsd: null, reachable: false, history: [], reason: 'account_changed'
+  });
+  if (adapter.pendingRefresh()) return creditsJson(res, 200, {
+    configured: true, linked: false, linkSaved: !CREDITS_URL && creditsLink.hasSaved(), linkStatus: 'unavailable',
+    balanceStatus: 'unavailable', balanceUsd: null, reachable: false, history: [], reason: 'balance_pending'
   });
   const snap = adapter.snapshot();
   const linkSaved = !CREDITS_URL && creditsLink.hasSaved();
@@ -17800,7 +17806,7 @@ function announceDeskCode(note) {
     process.stderr.write('\n  [StarNet] Confirm at the desk: ' + String(n.title || '').replace(/^StarNet — /, '') + ' (' + String(n.verb || 'Confirm') + '), asked for confirmation '
       + n.label + '. This station\'s console is ' + (kept === 'pm2' ? 'saved by pm2' : 'kept in a log') + ', so its code is not written here (whatever can read the log could use it). '
       + 'To confirm, run the station in a terminal (npm start, or the starnet terminal), or start it with STARNET_DESK_CODE_TO_LOG=1 to write codes to this log anyway.\n\n');
-    return;
+    return false;
   }
   process.stderr.write('\n  [StarNet] ' + line + '\n\n');
 }
@@ -17965,8 +17971,9 @@ function deskGate(req, res, action, scope, details) {
     : spent.reason === 'wrong-code' ? 'That confirmation code was wrong. Confirm it again with the new code.'
       : spent.reason === 'code-missing' ? 'This station needs the confirmation code it printed in its terminal. Confirm it again.'
         : 'That confirmation was not for this change, or it ran out. Confirm it again.';
-  const where = challenge.mode === 'page' && !challenge.codeWhere ? ' This station shows its confirmation codes nowhere (it runs under the desktop app without its proof), so this change cannot be confirmed here.' : '';
-  respondFail(res, 403, 'desk_confirm_required', why + where, { deskConfirm: challenge });
+  const unavailable = challenge.mode === 'page' && !challenge.codeWhere;
+  const guidance = 'No confirmation code was displayed. Use the StarNet desktop window or run this station in an interactive terminal and retry.';
+  respondFail(res, 403, 'desk_confirm_required', unavailable ? guidance : why, { deskConfirm: challenge });
   return false;
 }
 // POST /api/desk/approve { id, title, summary, verb } — the desktop shell's report (main.rs starnet_desk_confirm) that a
@@ -22452,6 +22459,7 @@ async function runOnceCore(o) {
   const effortPicked = cliEffortMode() === EffortClamp.CLI_PICKED && effortPickedFor(agentId, reasoningEffort, runWire);
   // #182: a StarNet run arriving during or after a transient boot-heal outage joins/retries the link self-heal before resolving runKey/baseUrl.
   const creditsHealed = providerId === 'starnet' ? await retryCreditsSelfHealIfDue() : null;
+  const runCredits = credits;   // pin the adapter alongside the provider credential
   const runKey = providerRuntimeKey(providerId, callerCredential ? key : '');
   const baseUrl = providerRuntimeBaseUrl(providerId, callerCredential ? (o.baseUrl || o.base_url || '') : '', runKey, callerCredential ? key : '', callerCredential && o.keyInRequest === true);   // #89: a page copy's endpoint rides only its own key (review r8: unless /api/run's body sent that key)
   // S3 (decision 7; credential-store.js inFlight): each adapter this run builds below is watched on the key it sends when that
@@ -22867,14 +22875,18 @@ async function runOnceCore(o) {
   // The rule lives in billing-class.js (managedRoute): the run's payer is 'managed'.
   const managedRun = runBilling.managed;
   if (managedRun) {
-    if (!(creditsHealed && creditsHealed.healed)) await credits.refresh().catch(swallow('credits.refresh'));   // adapter owns the active bearer+account identity
+    if (runCredits === credits && !(creditsHealed && creditsHealed.healed)) await runCredits.refresh().catch(swallow('credits.refresh'));
+    // Join one overlapping poll at most. If another read overtakes us, refuse as
+    // unavailable instead of spending against an old balance or waiting indefinitely.
+    const pendingBalance = runCredits.pendingRefresh();
+    if (pendingBalance && runCredits === credits) await pendingBalance;
     // A managed reservation needs a FINITE cap to hold, and the reservation is also the loop's maxCostUsd
     // (below). With no opt-in cap this used to reserve the WHOLE wallet, so one prompt could spend all of it
     // (issue #53). Now it reserves the managed per-run default, clamped to the balance (a wallet smaller than
     // the default still runs); settle refunds whatever the run didn't use. A positive cap (the user's per-run
     // cap or a caller's) is a CEILING, so it is clamped to the wallet too: a $100 cap on a $79 wallet used to
     // be refused as "out of credit" (customer report 2026-10-06). budgetCaps.managedRunCapUsd owns the rule.
-    const snap = credits.snapshot();
+    const snap = runCredits === credits && !runCredits.pendingRefresh() ? runCredits.snapshot() : null;
     // ONLY a number the service reported is a balance. A failed refresh leaves null, and Number(null) is 0 — that
     // read a slow/5xx/revoked balance check as a known $0 and told funded customers they were out of credit.
     const avail = (snap && typeof snap.balanceUsd === 'number' && isFinite(snap.balanceUsd)) ? snap.balanceUsd : NaN;
@@ -28308,7 +28320,11 @@ function haltStatus() {
     loops: { halted: !!loopsHalted },
     overseer: { halted: overseer.paused(), error: overseer.error() }
   };
-  return { halted: Object.values(subsystems).some(s => s.halted), subsystems };
+  // Keep the legacy any-pause flag. The three automation controls match station.control
+  // and the recovery button. A chat can independently wake overseer reviews.
+  const automation = [subsystems.cron, subsystems.nightshift, subsystems.loops];
+  const automationHalt = automation.every(s => s.halted) ? 'full' : automation.some(s => s.halted) ? 'partial' : 'none';
+  return { halted: Object.values(subsystems).some(s => s.halted), automationHalt, subsystems };
 }
 function haltJson(res, code, body) {
   res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
