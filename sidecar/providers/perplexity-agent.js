@@ -1,4 +1,5 @@
 'use strict';
+const UserText = require('../../frontend/app/usertext.js');
 
 // https://docs.perplexity.ai/docs/agent-api/migrate-from-sonar/how-to
 // Opt-in only. Preserve station model IDs, never replay a refused chat request on a paid search route.
@@ -34,10 +35,11 @@ function makeReader() {
     const complete = event.type === 'response.completed' && (!r.status || r.status === 'completed');
     const limited = r.incomplete_details?.reason === 'max_output_tokens';
     if (!complete && !limited) return { json: { error: { message: 'Perplexity Agent API response incomplete' } } };
-    const text = answered ? '' : (Array.isArray(r.output) ? r.output : [])
-      .filter(item => item.type === 'message' && item.role === 'assistant')
+    const parts = (Array.isArray(r.output) ? r.output : [])
+      .filter(item => item && item.type === 'message' && item.role === 'assistant')
       .flatMap(item => Array.isArray(item.content) ? item.content : [])
-      .filter(part => part.type === 'output_text' && typeof part.text === 'string').map(part => part.text).join('');
+      .filter(part => part && part.type === 'output_text');
+    const text = answered ? '' : UserText.flatten(parts, UserText.DIRECTIVE);
     if (!answered && !text && complete) return { json: { error: { message: 'Perplexity returned no answer text' } } };
     const u = r.usage;
     const usage = u && { prompt_tokens: u.input_tokens, completion_tokens: u.output_tokens, total_tokens: u.total_tokens };

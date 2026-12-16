@@ -3201,7 +3201,9 @@
     const bgKillTool = {
       name: 'shell.bg.kill', capability: 'workbench', impact: 'none', scope: 'write', requiresConsent: false,
       timeoutMs: BG_KILL_BUDGET_MS + 10000,
-      description: 'Request a stop by id (from shell.bg.status). Check the result for confirmation or an unverified stop.',
+      description: environment && (environment.backendId === 'docker' || environment.backendId === 'ssh')
+        ? 'Request a stop by id (from shell.bg.status). Check the result for confirmation or an unverified stop.'
+        : 'Stop one of your background processes by id (from shell.bg.status). Kills the whole process tree and confirms it is gone.',
       schema: { type: 'object', required: ['id'], properties: { id: { type: 'string' } } },
       run: async function (args, ctx) {
         const aid = safeAgentId((ctx && ctx.agentId) || 'agent');
