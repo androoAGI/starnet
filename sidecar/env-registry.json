@@ -901,6 +901,12 @@
       "description": "Perplexity API base URL override."
     },
     {
+      "name": "STARNET_PERPLEXITY_AGENT",
+      "category": "providers",
+      "type": "boolean",
+      "description": "Set to 1 to use Perplexity Agent API text streaming and credential probes for Sonar selections. Disabled by default."
+    },
+    {
       "name": "CEREBRAS_API_KEY",
       "category": "providers",
       "type": "string",
