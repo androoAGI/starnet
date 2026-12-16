@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "b1aff9f3e334f2cb70eb4754afb932d79f838d59",
+    "sourceCommit": "ca7944b9a3a82ed56765b2c68eaf81e8f183b752",
     "pathSetSha256": "4a89393dd58e3c76a0fd2dec7e1bf37a3e732e806ab41d00358c84cb641464b6",
     "files": [
       {
@@ -543,8 +543,8 @@
       },
       {
         "path": "frontend/app/floorroutes.js",
-        "bytes": 23034,
-        "sha256": "7e8d07b404e27a2d8238c9b5c24d41cc09d28d892aaf28653501796e98e4390d"
+        "bytes": 27605,
+        "sha256": "f2878fb36855042540432e5b3f217f73f6643c4f32c97f920613f37c066bad84"
       },
       {
         "path": "frontend/app/floorstats.js",
@@ -1713,8 +1713,8 @@
       },
       {
         "path": "frontend/app/workflowstrip.js",
-        "bytes": 66043,
-        "sha256": "f8b57276ceefc3e24319c00bc5b771654edb92141dd72c253974f837c100bfdd"
+        "bytes": 66095,
+        "sha256": "8c7ed497ae316f84408ad95e88d4e2c3b298b01ee082ec3bae2026324c1b7616"
       },
       {
         "path": "frontend/app/workflowtakeoverstore.js",
@@ -1798,8 +1798,8 @@
       },
       {
         "path": "frontend/app/world.js",
-        "bytes": 995733,
-        "sha256": "633815e1e097ceb6eff7bc8071332e881204dfa6daea2ee4ca126de1b4408710"
+        "bytes": 995406,
+        "sha256": "dc05708e4ab224f3ab1e1e1c1f07eff1cccb768ffe915388a746d9f1c70941dd"
       },
       {
         "path": "frontend/app/worldlab.js",

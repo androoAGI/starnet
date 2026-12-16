@@ -169,7 +169,7 @@ const FloorRoutes = (() => {
     if (!frame || !scene) return false;
     const {T}=frame;
     for (let a=Math.floor(x/T);a*T<x+w;a++) for (let b=Math.floor(y/T);b*T<y+h;b++) {
-      if (scene.footprint.has(a+','+b)) return true;
+      if (scene.footprint.has(a+','+b) || frame.hall?.tiles.has(a+','+b)) return true;
     }
     return frame.show.some(({r})=>!r.fits && r.segments.some(s=>s.tiles.some(t=>{
       const p=scene.local(t);
@@ -186,11 +186,19 @@ const FloorRoutes = (() => {
     const tile=Math.floor(wp.x/frame.T)+','+Math.floor(wp.y/frame.T);
     const here=scene.hits.get(tile) || scene.desks.get(tile);
     if(here) return here;
+    // Stop at the tile edge so zooming out cannot turn a desk into a path target.
+    const radius=Math.min(5/frame.scale,frame.T/2);
+    let matches;
     for(const {x,y,u,v,ids} of frame.links) {
-      const dx=u-x,dy=v-y, k=((wp.x-x)*dx+(wp.y-y)*dy)/(dx*dx+dy*dy);
-      if(k>0 && k<1 && Math.hypot(wp.x-x-k*dx,wp.y-y-k*dy)<5/frame.scale) return ids;
+      const dx=u-x,dy=v-y,len=dx*dx+dy*dy;
+      const k=len?Math.max(0,Math.min(1,((wp.x-x)*dx+(wp.y-y)*dy)/len)):0;
+      if(Math.hypot(wp.x-x-k*dx,wp.y-y-k*dy)>=radius) continue;
+      if(!matches) matches=new Map();
+      for(const [id,dock] of ids) {
+        if(!matches.has(id) || (id===chosen && dock===id+'_d'+step)) matches.set(id,dock);
+      }
     }
-    return null;
+    return matches || null;
   }
   function click(wp) {
     const ids=hit(wp);
@@ -231,6 +239,68 @@ const FloorRoutes = (() => {
     else WorkstationArm.tray(ctx,p.edge);
     ctx.restore();
   }
+  // In overview one stationary trace marks only the shared stretch of a
+  // hallway. Index it once per set of active routes, not once per frame.
+  function sharedHall(st,routes,T) {
+    const prior=scene.hall;
+    if(prior && prior.T===T && prior.routes.length===routes.length &&
+      routes.every((r,i)=>r===prior.routes[i])) return prior;
+    const edges=new Map(), tiles=new Set(), links=[];
+    for(const r of routes) {
+      let prev, leg, corridor=false;
+      for(const s of r.segments) {
+        const inHall=st.roomById(s.room)?.kind==='corridor';
+        for(const p of s.tiles) {
+          if(prev && leg===s.to && (inHall || corridor)) {
+            const a=key(prev), b=key(p), edge=a<b?a+'|'+b:b+'|'+a;
+            let span=edges.get(edge);
+            if(!span) {
+              span={a:scene.local(prev),b:scene.local(p),ids:new Map()};
+              edges.set(edge,span);
+            }
+            if(!span.ids.has(r.row.id)) span.ids.set(r.row.id,r.row.id+'_d'+s.to);
+          }
+          prev=p;leg=s.to;corridor=inHall;
+        }
+      }
+    }
+    for(const {a,b,ids} of edges.values()) if(ids.size>1) {
+      tiles.add(key(a));tiles.add(key(b));
+      links.push({x:(a.x+.5)*T,y:(a.y+.5)*T,u:(b.x+.5)*T,v:(b.y+.5)*T,ids});
+    }
+    return scene.hall={routes,T,links,tiles};
+  }
+  // A live bay is evidence of work at one seat. Only a chain event can
+  // light the receiving seat. Reused desks get one light even in a burst.
+  function mark(lights,p,state,at) {
+    if(!p) return;
+    let light=lights.get(p.id);
+    if(!light) lights.set(p.id,light={p});
+    if(at!=null) light.at=Math.max(light.at ?? -Infinity,at);
+    else if(light.state!=='waiting') light.state=state;
+  }
+  function background(ctx,now,px) {
+    const {hall,lights,T,reduced}=frame;
+    if(hall?.links.length) {
+      ctx.save();ctx.strokeStyle='#85ffcb';ctx.globalAlpha=.65;
+      ctx.lineWidth=1.35*px;ctx.beginPath();
+      for(const {x,y,u,v} of hall.links){ctx.moveTo(x,y);ctx.lineTo(u,v);}
+      ctx.stroke();ctx.restore();
+    }
+    if(!lights.size) return;
+    ctx.save();
+    const width=Math.max(.42*T,3*px),height=Math.max(.13*T,1.4*px);
+    for(const {p,state,at} of lights.values()) {
+      const waiting=state==='waiting';
+      const x=(p.x-scene.origin.tx+(p.w||1)/2)*T, y=(p.y-scene.origin.ty+(p.h||1)-.18)*T;
+      ctx.fillStyle=waiting?'#ffbf61':'#85ffcb';
+      const steady=state==='working' ? .62+.24*Math.sin(now/480+p.x*.8+p.y*1.7) : 0;
+      const flash=at==null ? 0 : Math.sin(Math.PI*Math.max(0,Math.min(1,(now-at)/1050)));
+      ctx.globalAlpha=reduced || waiting ? .8 : Math.max(steady,flash);
+      ctx.fillRect(x-width/2,y-height/2,width,height);
+    }
+    ctx.restore();
+  }
   function draw(ctx,st,geo,T,scale,now,reduced) {
     if(!st?.getSeq || !draft && !st.doc()?.meta?.workflows?.length) { scene=frame=null; return; }
     if (draft && st!==draft.st) draft=review=null;
@@ -245,18 +315,41 @@ const FloorRoutes = (() => {
       scene=project(list,geo.origin,st);
       if(review && !draft) review=list.find(r=>r.row.id===chosen) || null;
     }
-    const live={}, show=[];
-    for(const [id,p] of pulses) if(performance.now()-p.at>1650) pulses.delete(id);
+    const live={}, show=[], lights=new Map(), quietRuns=new Set(), animated=[], time=performance.now();
+    const overview=!draft && (!chosen || highlightOnly);
+    for(const [id,p] of pulses) if(time-p.at>1650) pulses.delete(id);
     for(const r of list) {
       const id=r.row.id, pulse=pulses.get(id);
       if((draft?.floor && id===draft.replaces) || (!['saved','once'].includes(r.row.mode) && !pulse)) continue;
-      const active=!!pulse || r.row.tasks.some((t,i)=>['working','waiting'].includes(World.bayLive?.(id+'_d'+i)?.state));
+      const seats=[];
+      for(let i=0;i<r.row.tasks.length;i++) {
+        const {state,runId}=World.bayLive?.(id+'_d'+i) || {};
+        if(state==='working' || state==='waiting') seats.push({p:r.desks[i],state,runId});
+      }
+      const active=!!pulse || !!seats.length;
       if(!active && chosen!==id) continue;
-      if(active && r.fits) for (const s of r.segments) for(const t of s.tiles) live[key(scene.local(t))]=true;
-      show.push({r,active,pulse});
+      if(r.fits || (!overview && chosen===id) || !active) {
+        if(active && r.fits) for(const s of r.segments) for(const t of s.tiles) live[key(scene.local(t))]=true;
+        show.push({r,active,pulse});
+      } else animated.push({r,active,pulse,seats});
+    }
+    // In a quiet room the only running line is already unambiguous.
+    if(overview && animated.length===1) show.push(animated.pop());
+    const hall=overview && animated.length>1 ? sharedHall(st,animated.map(a=>a.r),T) : null;
+    for(const {r,seats,pulse} of animated) {
+      for(const {p,state,runId} of seats) {
+        mark(lights,p,state);
+        // Match the exact run. Chat or a different job on the same agent
+        // still owns its own label, as does work without a visible desk.
+        if(p && state==='working' && runId) quietRuns.add(runId);
+      }
+      if(pulse) {
+        mark(lights,r.desks[pulse.i-1],'sent',pulse.at);
+        mark(lights,r.desks[pulse.i],'received',pulse.at+600);
+      }
     }
     if(draft) show.push({r:draft.route,active:false});
-    frame={T,scale,st,show,reduced,links:[],labels:[],roomLabels:[]};
+    frame={T,scale,st,show,reduced,lights,quietRuns,hall,links:[],labels:[],roomLabels:[]};
     if(scene.belts.length) {
       if(!engine) engine=Conveyor.create();
       engine.drawBelts(ctx,reduced?0:now,T,scene.belts,live);
@@ -297,6 +390,7 @@ const FloorRoutes = (() => {
     if(!frame || !scene) return;
     const {T,scale,st,show,reduced}=frame, {local}=scene, px=(window.devicePixelRatio||1)/scale;
     frame.labels.length=0;
+    frame.links=frame.hall ? frame.hall.links.slice() : [];
     // Desk signs are painted after the conveyor pass. Reserve their strip so
     // an incoming room name cannot disappear behind the receiving agent.
     const unit=1/Math.max(.6,scale);
@@ -335,7 +429,9 @@ const FloorRoutes = (() => {
       for (const side of [-1,1]) ctx.fillRect(-.36*T,side*.4*T-px,T*.72,px*2);
       ctx.restore();
     }
+    background(ctx,performance.now(),px);
     for(const {r,active,pulse,carry} of show) {
+      const focused=!draft && !highlightOnly && chosen===r.row.id;
       const color=active?'#85ffcb':'#ffd18b';
       const seats=r.desks.map(p=>p && local(p));
       ctx.lineWidth=1.3*px; ctx.strokeStyle=color;
@@ -367,18 +463,21 @@ const FloorRoutes = (() => {
             ctx.stroke();
           }
           for (const t of path) arrow(ctx,t,T);
-        } else if(active || r.row.mode==='draft') {
+        } else if(active || focused || r.row.mode==='draft') {
           ctx.setLineDash([4*px,3*px]); ctx.globalAlpha=.95;
           ctx.lineDashOffset=reduced || !active?0:-(performance.now()/52%7)*px;
           ctx.beginPath();
           const ids=new Map([[r.row.id,r.row.id+'_d'+to]]);
           let [x,y]=pt(path[0]);
           ctx.moveTo(x,y);
-          if (path.length===1) ctx.lineTo(x+px,y);
+          if (path.length===1) {
+            ctx.lineTo(x+px,y);
+            if(active || focused) frame.links.push({x,y,u:x,v:y,ids});
+          }
           for(const p of path.slice(1)) {
             const [u,v]=pt(p);
             ctx.lineTo(u,v);
-            if(active) frame.links.push({x,y,u,v,ids});
+            if(active || focused) frame.links.push({x,y,u,v,ids});
             x=u; y=v;
           }
           ctx.stroke();
@@ -480,6 +579,7 @@ const FloorRoutes = (() => {
     ctx.restore();
   }
   return {focus,preview,previewFloor,stations,buildFloor,drawBuild,start:focus,owns,placed,click,hit,draw,lift,overlay,reviewRects,reviewShare,visibleRoom,visibleDesk,coversRoute,reserveRoom:b=>frame?.roomLabels.push(b),moving:()=>moving,
+    quietRun:runId=>!!frame?.quietRuns.has(runId),
     highlight(key){stopWatching();draft=review=null; chosen=key; step=0; highlightOnly=true;},
     clear(){stopWatching();chosen='';step=0; draft=review=null; highlightOnly=false;},finish(key){pulses.delete(key);}};
 })();
