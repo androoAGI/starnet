@@ -18,8 +18,8 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "855ffac40c060ff7492ffce83164edd3b1b7f029",
-    "pathSetSha256": "3805107456eb16420cfaac24f9e434bcbb6758992dffbca1737275901e73208a",
+    "sourceCommit": "bd28000f235928f397ba5e657d91d460f066b0ca",
+    "pathSetSha256": "4a89393dd58e3c76a0fd2dec7e1bf37a3e732e806ab41d00358c84cb641464b6",
     "files": [
       {
         "path": "INSTALL.md",
@@ -268,8 +268,8 @@
       },
       {
         "path": "frontend/app/build.js",
-        "bytes": 752860,
-        "sha256": "bfa40dbccca140c6b57bff7ce87d05eff889a3e14e8b26786e3b064509961383"
+        "bytes": 753182,
+        "sha256": "561475f40fbc025d1444090f53e57c1858be1780abeb79b0108d53d9fc82623b"
       },
       {
         "path": "frontend/app/buildshare.js",
@@ -473,8 +473,8 @@
       },
       {
         "path": "frontend/app/displayprop.js",
-        "bytes": 11356,
-        "sha256": "5ef6b5121e80cf41e0b3602255659973b22ac4b628dee540090a0e3e71b1bf7d"
+        "bytes": 11749,
+        "sha256": "c3d2470367b2a4a3d577c21b3b1b730f3cc2520055a85e411cbc1107c6889706"
       },
       {
         "path": "frontend/app/dockglow.js",
@@ -528,8 +528,8 @@
       },
       {
         "path": "frontend/app/equipmenthelp.js",
-        "bytes": 4502,
-        "sha256": "2ebba409c22ae274f10af0157681b16ea1f16af014449a9330487921b42ec39d"
+        "bytes": 4551,
+        "sha256": "a1b2aac6dbe998da602b28d11fd64d35083b44002ac62e6c5e56047cbf46876a"
       },
       {
         "path": "frontend/app/firstvalue.js",
@@ -538,13 +538,13 @@
       },
       {
         "path": "frontend/app/floorgear.js",
-        "bytes": 15824,
-        "sha256": "f7efbd3528f84ad6340c0d639d9884cb7c493a4026b8e26df05f7a85444d158f"
+        "bytes": 15873,
+        "sha256": "82780aa37912d3c936ec5e58fed735edbc8b27e4aba9a876dc5cecd3cd211e5b"
       },
       {
         "path": "frontend/app/floorroutes.js",
-        "bytes": 21651,
-        "sha256": "bac680511e0a60ced9aa69ee46bdc5ebe20d5e6b9edf0f765f5064c5a7729d01"
+        "bytes": 23034,
+        "sha256": "7e8d07b404e27a2d8238c9b5c24d41cc09d28d892aaf28653501796e98e4390d"
       },
       {
         "path": "frontend/app/floorstats.js",
@@ -1252,6 +1252,11 @@
         "sha256": "122eccbaea473fb9f969a5e213a9148cbc09745c62b14dec37db18c0a09f3276"
       },
       {
+        "path": "frontend/app/roomequipment.js",
+        "bytes": 6210,
+        "sha256": "341e10904332b67caea7bb83c693149bfc602d2f32dc2f16492231ee57b4e082"
+      },
+      {
         "path": "frontend/app/roomfinish.js",
         "bytes": 14219,
         "sha256": "562c292c1874bd2c94eb02e19932db67ac71876cbb730752185731a554557e22"
@@ -1263,8 +1268,8 @@
       },
       {
         "path": "frontend/app/roomscope.js",
-        "bytes": 36908,
-        "sha256": "deefa688dcf2f68e06e9157f62abc82ea096aef4512a84a15db1a7215e5b7b06"
+        "bytes": 41499,
+        "sha256": "8e0db7912685aaaeccf43e3ff01879ccdaf8a8e6e095fc8ab3f5eb26823bd83c"
       },
       {
         "path": "frontend/app/roomstyles.js",
@@ -1678,8 +1683,8 @@
       },
       {
         "path": "frontend/app/windows/workflows.js",
-        "bytes": 189070,
-        "sha256": "b6aa4bfa6d100c1cc31a46d279c99f1ee329a2905f9bb49be3990216a5ee3e76"
+        "bytes": 190349,
+        "sha256": "21c8e18e928c14d640b87cf41f2362bb5c23acbf1b31c64af3f7227531f5d21a"
       },
       {
         "path": "frontend/app/workactivity.js",
@@ -1690,6 +1695,11 @@
         "path": "frontend/app/workflowapps.js",
         "bytes": 7476,
         "sha256": "44b402f9f52a7875710e4a700a5f03dc5d96f3a7c08f6aae520292c420942250"
+      },
+      {
+        "path": "frontend/app/workflowedit.js",
+        "bytes": 4844,
+        "sha256": "655483e23073a84b8e553af8dd80dcea912eb40740c9177a042bce889766efb0"
       },
       {
         "path": "frontend/app/workflowline.js",
@@ -1703,8 +1713,8 @@
       },
       {
         "path": "frontend/app/workflowstrip.js",
-        "bytes": 61495,
-        "sha256": "fb9b0d35cf46d2eeb9e55ac1b4b808a40ae0e726b2edf746be4d4fd539cf5390"
+        "bytes": 66043,
+        "sha256": "f8b57276ceefc3e24319c00bc5b771654edb92141dd72c253974f837c100bfdd"
       },
       {
         "path": "frontend/app/workflowtakeoverstore.js",
@@ -1768,8 +1778,8 @@
       },
       {
         "path": "frontend/app/workstationlayout.js",
-        "bytes": 13102,
-        "sha256": "4d6a41e87a7e77b78172c945c4ed1242852a0073e0de8544483ac817351f5da5"
+        "bytes": 15092,
+        "sha256": "a15bd06bc88d42b551103ab8ff9b20c1f5789736282dbfcc26249f35548dee5b"
       },
       {
         "path": "frontend/app/workstreams.js",
@@ -1803,8 +1813,8 @@
       },
       {
         "path": "frontend/app/worldmodel.js",
-        "bytes": 367096,
-        "sha256": "b8709af293f715f1600d0a77fbea6d6a08ef91c7e3ffbc5c7f8a672c5b6fba48"
+        "bytes": 365711,
+        "sha256": "423d99e59c064554bfdfc4995106a0647fb6b8ac355b19205e878b6273883095"
       },
       {
         "path": "frontend/app/worldrenderer.js",
@@ -2118,8 +2128,8 @@
       },
       {
         "path": "frontend/css/roomscope.css",
-        "bytes": 3115,
-        "sha256": "3ababab6ed4c2837ae91219552236e9900df00a8a5fd4e64b71e6b2d9b1eac98"
+        "bytes": 4501,
+        "sha256": "20340e4cf604a04eb4782cf92764ddba904349f83a2964a28768bbe6397ad379"
       },
       {
         "path": "frontend/css/safety.css",
@@ -2208,8 +2218,8 @@
       },
       {
         "path": "frontend/css/workflow-strip.css",
-        "bytes": 26365,
-        "sha256": "c914f6c4f57ce8ebd444789ca964eb874b743298d74f2eee934c3d963efe58e8"
+        "bytes": 26972,
+        "sha256": "31c898c8cb33b9af5443ce5c2a8c73744cb40c010e7d81ff1fb5e9021a8aa8b3"
       },
       {
         "path": "frontend/css/workflows-window.css",
@@ -2273,8 +2283,8 @@
       },
       {
         "path": "frontend/index.html",
-        "bytes": 104387,
-        "sha256": "2bf2bc3bd58b4342c5fcf3585bf4a23f8b8e4d7aab5eafa238891a922e52d1f6"
+        "bytes": 104476,
+        "sha256": "ab3800ec37577c6e249b3217c54007c0f834402f9b7f3e4f4ef377acc9d658c7"
       },
       {
         "path": "frontend/js/arcade.js",
