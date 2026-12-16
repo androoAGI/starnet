@@ -412,3 +412,8 @@ html body.vx:not(.hud-mode) #terms .ws-strip select:not(.comms-agent-select) {
 #terms .ws-floor-review .ws-actions button { min-height:32px; padding-inline:10px; }
 #terms .ws-strip:has(.ws-floor-action) { box-sizing:border-box; padding-bottom:10px; }
 #terms .ws-strip footer .ws-floor-action { min-height:29px; padding:2px 9px; }
+.ws-strip .ws-need { flex-wrap:wrap; }
+.ws-strip .ws-home { line-height:1.12; padding-block:4px; }
+.ws-strip .ws-home span { flex:1 1 190px; min-width:0; }
+.ws-strip .ws-home select { min-width:96px; max-width:165px; color:inherit; background:var(--ws-glass,#141210); }
+.ws-strip .ws-home button { white-space:nowrap; }

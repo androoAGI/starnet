@@ -50,6 +50,10 @@ const FloorRoutes = (() => {
     return true;
   }
   function preview(st,d) {
+    // A new operator can work in a different room from their personal desk.
+    // While editing a placed line keep its saved floor in view until preview.
+    const existing=d.key && WorkRoutes.routes(st,Pipeline).find(r=>r.row.id===d.key && r.physical);
+    if(existing) return focus({key:d.key,roomId:existing.row.room,route:existing},d.i);
     const row={id:'preview',mode:'draft',tasks:d.tasks.map(t=>({aid:t.aid}))};
     const route={row,...WorkRoutes.geometry(st,row)};
     focus({key:row.id,route,roomId:d.room},d.i);

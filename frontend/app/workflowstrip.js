@@ -27,7 +27,12 @@ const WorkflowStrip = (() => {
     const scope = () => room()?.id || '';
     const current = () => S.view === 'strip' && ui.alive();
     const line = () => d?.key && lineOf(floor(),d.key);
-    const running = () => !!(d?.key && (S.out?.line === d.key || d.activeId || d.job?.status === 'running' ||
+    const pending=key=>key && (ui.pending?ui.pending(key):S.out?.line===key?S.out:null);
+    const manual=key=>{
+      const job=key && ui.runningJob?.(key);
+      return job?.line===key?job:null;
+    };
+    const running = () => !!(d?.key && (pending(d.key) || d.activeId || d.job?.status === 'running' ||
       S.jobs?.some(j=>j.line === d.key && j.status === 'running')));
     const btn = (act,label,cls='',disabled=false) => '<button type="button" class="'+cls+'" data-strip="'+act+'"'+(disabled?' disabled':'')+'>'+label+'</button>';
     const compact = t => String(t || '').replace(/\s+/g,' ').trim();
@@ -37,6 +42,9 @@ const WorkflowStrip = (() => {
     const face = (a,w=30) => '<span class="ws-porthole" aria-hidden="true"'+crewInk(a)+'>'+
       thumb(a,w*2,Math.round(w*2.5),'ws-portrait')+'</span>';
     const warn = s => { d.note = s; d.bad = true; paint(); };
+    const edits=typeof WorkflowEdit!=='undefined' && ui.post && WorkflowEdit.create({
+      ui,btn,esc,name,warn:text=>{page='';floorReview=null;warn(text);},active:view=>current() && view===d && !running() && !ui.building()
+    });
     const apps = typeof WorkflowApps === 'undefined' || typeof AppsUI === 'undefined' ? null :
       WorkflowApps.create({apps:AppsUI,esc,paint,focus:ui.focus,assign:setDestination,
         post:(url,body)=>Harness.api.post(url,body),
@@ -131,7 +139,7 @@ const WorkflowStrip = (() => {
     }
     function machine(prop) {
       if (S.when?.saving) return true;
-      const candidates=(floor()?.lines || []).filter(l=>!l.route || reusable(l) || l.key===S.out?.line);
+      const candidates=(floor()?.lines || []).filter(l=>!l.route || reusable(l) || pending(l.key));
       const selected=candidates.find(l=>l.key===d?.key);
       const matches=candidates.filter(l=>M.target([l],prop));
       const hit=(selected && M.target([selected],prop)) || M.target(candidates,prop);
@@ -155,8 +163,9 @@ const WorkflowStrip = (() => {
     async function latest() {
       const draft = d, token = ++seq;
       if (!draft?.key) return;
-      if (S.out?.line === draft.key) {
-        if (S.out.jobId) { d.activeId=S.out.jobId; readJob(S.out.jobId); }
+      const outgoing=pending(draft.key);
+      if (outgoing) {
+        if (outgoing.jobId) { d.activeId=outgoing.jobId; readJob(outgoing.jobId); }
         return;
       }
       const res = await get('/api/line-jobs?line='+encodeURIComponent(draft.key)+'&limit=1').catch(()=>null);
@@ -191,7 +200,7 @@ const WorkflowStrip = (() => {
       // A routine ID also identifies past and future runs. Follow only the
       // specific job on this crate, leaving edits and historical views alone.
       if (p?.kind==='cron' && p.jobId && current() && d?.key && p.lineId===d.key &&
-          !S.when && !S.out && !d.dirty && !d.pick && !d.history && !d.activeId &&
+          !S.when && !pending(d.key) && !d.dirty && !d.pick && !d.history && !d.activeId &&
           d.job?.id!==p.jobId && d.job?.status!=='running') {
         apps?.close();
         Object.assign(d, {activeId:p.jobId, follow:true, job:null, read:{}, i:0, mode:'step',
@@ -201,8 +210,9 @@ const WorkflowStrip = (() => {
         readJob(p.jobId);
         return;
       }
-      if (S.out && p?.kind==='sample' && p.lineId===S.out.line && p.jobId) S.out.jobId=p.jobId;
-      if (current() && d?.key && p?.kind==='sample' && p.lineId===d.key && p.jobId && S.out?.line===d.key) {
+      const outgoing=p?.kind==='sample' && pending(p.lineId);
+      if (outgoing && p.jobId && (!outgoing.jobId || outgoing.jobId===p.jobId)) outgoing.jobId=p.jobId;
+      if (current() && d?.key && p?.kind==='sample' && p.lineId===d.key && p.jobId && outgoing?.jobId===p.jobId) {
         d.activeId=p.jobId; readJob(p.jobId);
       }
     }
@@ -211,7 +221,7 @@ const WorkflowStrip = (() => {
       const f=floor();
       if (!f?.st) return;
       for(const j of jobs) {
-        if (!j?.line?.startsWith('wf_') || S.out?.line===j.line || j.status==='running') continue;
+        if (!j?.line?.startsWith('wf_') || pending(j.line) || j.status==='running') continue;
         const l=lineOf(f,j.line);
         if (routeMode(l)==='once') finish(l.key,j.id);
       }
@@ -331,11 +341,11 @@ const WorkflowStrip = (() => {
       }
       for (const l of [...f.lines.filter(l=>l.route),...f.lines.filter(l=>!l.route).reverse()]) {
         const j=S.jobs?.find(j=>j.line===l.key), mode=routeMode(l);
-        if (mode==='archived' || mode==='past' && j?.status!=='running' && S.out?.line!==l.key) continue;
-        const status=mode==='once' && !j && S.out?.line!==l.key?'Check run':drafts.has(l.key)?'Unsaved changes':j?.status==='running'||S.out?.line===l.key?'Working':
+        if (mode==='archived' || mode==='past' && j?.status!=='running' && !pending(l.key)) continue;
+        const status=mode==='once' && !j && !pending(l.key)?'Check run':drafts.has(l.key)?'Unsaved changes':j?.status==='running'||pending(l.key)?'Working':
           j?.status==='held'||j?.unapproved||j?.continuation?'Needs review':
           j?.status==='delivered' && j.appDelivery?.state==='failed'?'App save failed':
-          l.route && !l.ready.ready?'Needs computer':l.route?.displaced?'Check layout':j?.status==='delivered'?'Result ready':j?.status || 'Saved';
+          l.route && !l.ready.ready?'Needs computer':shapeChanged(l,l.route?.row.tasks.length)?'Update conveyor':l.route?.displaced?'Check layout':j?.status==='delivered'?'Result ready':j?.status || 'Saved';
         add(l.key,l.displayRoom || l.roomId,title(l),M.tasksOf(l),status,start(l),'data-route');
       }
       rows.sort((a,b)=>Number(b.recent)-Number(a.recent));
@@ -364,9 +374,10 @@ const WorkflowStrip = (() => {
           (!matchKeys && R && demo() && ['orion','luna'].every(id=>ui.crew().some(a=>a.id===id))?btn('etsy','Try the Etsy example →','ws-example'):'')+'</div>')+'</div>'+foot;
     }
     // Preview is read-only. The only path that builds anything is Place & save.
+    const shapeChanged=(l,n)=>!!l?.route?.row.layout && l.route.row.layout.n!==n;
     function floorButton(l) {
-      if(!auto() || d.locked || running() || (d.dirty && l && ui.routine(l))) return '';
-      return btn('floor-preview',l?.route?.row.layout ? 'Conveyor settings' : 'Preview conveyor','ws-floor-action');
+      if(!auto() || d.locked || running()) return '';
+      return btn('floor-preview',shapeChanged(l,d.tasks.length)?'Update conveyor':l?.route?.row.layout?'Conveyor settings':'Preview conveyor','ws-floor-action');
     }
     function floorPreview(physical) {
       const l=line(), st=floor().st;
@@ -375,7 +386,6 @@ const WorkflowStrip = (() => {
         return warn('Finish the current change first.');
       const error=M.validate(d,env());
       if(error) return warn(error);
-      if(d.dirty && l && ui.routine(l)) return warn('Keep the current steps to change a scheduled conveyor.');
       const missing=d.tasks.find(t=>!R.desk(st,t.aid));
       // Losing a computer must not strand the workflow's conveyor or its schedule.
       const plan=physical && missing
@@ -413,11 +423,13 @@ const WorkflowStrip = (() => {
       else projection()?.focus(line(),d.i);
       paint();
     }
-    function confirmFloor() {
+    function confirmFloor(approved=false) {
       const reviewed=floorReview?.plan;
       if(!reviewed?.ok || !auto() || d.locked || running() || ui.building() || (d.key && checking.has(d.key))) return;
       const prev=line(), st=floor().st;
-      if(d.dirty && prev && ui.routine(prev)) return leaveFloor();
+      if(d.dirty && reusable(prev) && !approved && edits && !demo())
+        return edits.check(d,prev.route.row,()=>confirmFloor(true));
+      if(d.dirty && prev && ui.routine(prev) && !approved) return leaveFloor();
       const same=reusable(prev) && !d.dirty;
       const problem=M.validate(d,env());
       if(problem || (d.pendingId && !M.pending(st).some(p=>p.id===d.pendingId && JSON.stringify(p)===d.pendingVersion))) {
@@ -513,29 +525,64 @@ const WorkflowStrip = (() => {
         '<div class="ws-value" tabindex="0">'+esc(v.text || v.empty || '')+'</div>'+
         (fs.length?'<div class="ws-output-files">'+fs.map((f,i)=>'<a href="#" data-file-index="'+i+'">'+esc(f.path || f.rel || f.name || 'File')+'</a>').join('')+'</div>':'')+'</div>';
     }
+    const dockFor=(t,i)=>auto()?(d.key || 'wf_'+'0'.repeat(24))+'_d'+i:t.id;
+    function homeIssue(st) {
+      if(!st?.homeWorkstation || typeof Workstation==='undefined' || !Workstation.homeChoice) return null;
+      for(const [i,t] of d.tasks.entries()) {
+        if(!t.aid || st.homeWorkstation(t.aid)) continue;
+        const bays=st.props().filter(p=>p.t==='bay' && p.agentId===t.aid && !p.deskId &&
+          (auto() || p.id===t.id)).map(p=>({p,choice:Workstation.homeChoice(st,p)})).filter(a=>a.choice?.label);
+        if(bays.length) return {i,aid:t.aid,bays};
+      }
+      return null;
+    }
+    function homeBanner(issue,st) {
+      if(!issue) return '';
+      const {i,aid,bays}=issue;
+      const selected=bays.find(b=>b.p.id===d.homePick) || bays[0];
+      const {p,choice}=selected;
+      const place=b=>roomName(st.roomAt(b.p.x,b.p.y));
+      const picker=bays.length<2?'':'<select id="ws-home" aria-label="Choose a workstation for '+esc(name(aid))+'">'+
+        bays.map((b,k)=>'<option value="'+esc(b.p.id)+'"'+(p.id===b.p.id?' selected':'')+'>'+esc(place(b))+' · '+(k+1)+'</option>').join('')+'</select>';
+      return '<div class="ws-need ws-home" role="status"><span>'+esc(name(aid))+' needs a computer. '+
+        esc(choice.note)+'</span>'+picker+'<button type="button" data-strip="home-bay" data-operator="'+esc(aid)+'" data-home="'+esc(p.id)+'" data-step="'+i+'" data-seq="'+st.getSeq()+'">'+esc(choice.label)+'</button></div>';
+    }
+    function chooseHome(button) {
+      const st=floor().st,issue=homeIssue(st),b=button.dataset;
+      const target=issue?.bays.find(v=>v.p.id===b.home);
+      if(!target || issue.aid!==b.operator || issue.i!==Number(b.step) || st.getSeq()!==Number(b.seq) ||
+          target.choice.label!==button.textContent || running() || d.locked || ui.building())
+        return warn('The workstation changed. Check it before continuing.');
+      const result=st.setHomeWorkstation(issue.aid,b.home);
+      if(!result.ok) return warn(result.msg || 'Choose a workstation again.');
+      ui.sync();d.bad=false;d.homePick=null;d.note=name(issue.aid)+' can use this workstation for chats and workflows.';paint();
+    }
+    function webBanner(i) {
+      const t=d.tasks[i],shared=floor().st.webSharingFor?.(t.aid,dockFor(t,i));
+      return '<div class="ws-need">Step '+(i+1)+' needs web access. '+
+        (shared?btn('share-web','Share room Web…'):'')+
+        btn('dish',d.key || auto()?'+ Place Web dish':'Save & place Web dish')+'</div>';
+    }
     function needsWeb() {
       const st=floor()?.st;
       if (!st || !d) return -1;
-      return d.tasks.findIndex(t=>{
+      return d.tasks.findIndex((t,i)=>{
         if (!ui.web(t.text) || (demo() && ui.canDemo(d.tasks[0].text))) return false;
-        if (auto()) {
-          const seat=R.desk(st,t.aid), r=seat && st.roomAt(seat.x,seat.y);
-          return !r || !st.props().some(p=>st.capForProp(p.t)==='dish' && st.roomAt(p.x,p.y)===r);
-        }
-        return t.id ? !st.bayObjects(t.aid,t.id).includes('dish') :
+        const dock=dockFor(t,i);
+        return dock ? !st.bayObjects(t.aid,dock).includes('dish') :
           !st.props().some(p=>st.capForProp(p.t)==='dish' && st.roomAt(p.x,p.y)===d.room);
       });
     }
     function roomBox() {
       if (d.key) {
-        const desk=auto() && d.dirty && R.desk(floor().st,d.tasks[d.i].aid);
+        const desk=auto() && d.dirty && !line()?.route?.physical && R.desk(floor().st,d.tasks[d.i].aid);
         const room=desk?floor().st.roomAt(desk.x,desk.y):line()?.route?.rooms[d.i];
         return '<span class="ws-room">'+esc(roomName(room || d.room))+'</span>';
       }
       const selected=display(d.room), missing=!rooms().some(r=>r.id===selected);
       return '<select aria-label="Workflow room" id="ws-room">'+(missing?'<option value="">Choose room</option>':'')+rooms().map(r=>'<option value="'+esc(r.id===selected?d.room:r.id)+'"'+(r.id===selected?' selected':'')+'>'+esc(r.name)+'</option>').join('')+'</select>';
     }
-    function editor(t, live) {
+    function editor(t, live, issue) {
       const editable=!live && !d.locked, result=d.job && !d.dirty;
       const choices=d.pick && editable ? '<div class="ws-pick" role="group" aria-label="Who should do step '+(d.i+1)+'?">'+ui.crew().map(a=>
         '<button type="button" data-assign-strip="'+esc(a.id)+'" aria-pressed="'+(t.aid===a.id)+'"'+crewInk(a.id)+'>'+face(a.id,22)+esc(name(a.id))+'</button>').join('')+
@@ -543,7 +590,7 @@ const WorkflowStrip = (() => {
       const missing=needsWeb();
       return choices+'<textarea aria-label="Step purpose" id="ws-purpose" rows="2" maxlength="2000" placeholder="What should this step do?"'+
         (editable?'':' readonly')+'>'+esc(t.text)+'</textarea>'+
-        (editable && !d.pendingId && missing>=0?'<div class="ws-need">Step '+(missing+1)+' needs web access. '+btn('dish',d.key || auto()?'+ Place Web dish':'Save & place Web dish')+'</div>':'')+
+        (editable && !issue && !d.pendingId && missing>=0?webBanner(missing):'')+
         (result?output():'');
     }
     function offlineOnly(text) {
@@ -559,6 +606,8 @@ const WorkflowStrip = (() => {
       if (!t || d.key && !l) return '<section class="ws-strip">'+btn('home','‹ Work')+' This workflow is no longer on the floor.</section>';
       d.locked=!!l && !M.simple(l);
       const timing=S.when?.strip;
+      const review=edits?.html?.(d);
+      if(review) return review;
       const picker=apps?.picker(d);
       if (picker) return picker;
       const change=(!live && !d.locked && !timing);
@@ -584,40 +633,43 @@ const WorkflowStrip = (() => {
       const plan=!R && !!d.pendingId && !d.dirty;
       const once=auto() && !reusable(l), readyToKeep=once && !!d.job && !d.dirty;
       const when=routine?'Schedule ›':'Repeat…';
-      const keep=readyToKeep?'Save workflow':d.dirty && l?'Save changes':'Save';
+      const keep=readyToKeep?'Save workflow':d.dirty && shapeChanged(l,d.tasks.length)?'Update conveyor':d.dirty && l?'Save changes':'Save';
       const runLabel=l && !once?'▶ Run':'▶ Run once';
       const ack=!d.dirty && !live && !timing && (checking.get(d.key) || (receipt?.key===d.key && receipt));
       const save=change && !plan && (!d.key || d.dirty || once);
       const needsSave=d.dirty && reusable(l);
+      const issue=change && !d.expanded?homeIssue(f.st):null, update=shapeChanged(l,d.tasks.length);
       const more='<button type="button" data-strip="options" aria-label="More workflow options" title="'+
         (d.dirty || !l?d.example?'Original reply and draft options':'Draft options':'Layout &amp; history')+'">•••</button>';
+      const outgoing=pending(d.key), resumed=live && manual(d.key);
+      const stoppable=resumed?.id && (d.job?.id===resumed.id || d.activeId===resumed.id);
       const header='<div class="ws-toolbar">'+btn('home','‹ Work','',!!S.when?.saving)+
         '<input id="ws-name" aria-label="Workflow name" maxlength="48" placeholder="'+(l?'Workflow name':'New workflow')+'" value="'+esc(d.name)+'"'+(change?'':' readonly')+'>'+roomBox()+
-        (timing?'':live?(S.out?.line===d.key?btn('stop',S.out.stopping?'Stopping…':'Stop','',S.out.phase!=='run'||S.out.stopping):
-          '<span>In progress</span>'):
+        (timing?'':live?(outgoing?btn('stop',outgoing.stopping?'Stopping…':'Stop','',outgoing.phase!=='run'||outgoing.stopping):
+          stoppable?btn('stop','Stop'):'<span>In progress</span>'):
           d.locked ? btn('advanced','Route settings ›')+more : plan? (d.space?btn('place',d.space.rect?'Expand & place':'Place conveyor','ws-primary'):'') :
           btn('repeat',when,'ws-clock')+(save?btn('save',keep,readyToKeep || preview || needsSave?'ws-primary':''):'')+
-          (needsSave || preview?'':btn('run',runLabel,readyToKeep?'':'ws-primary',!!S.out || !!ui.runningJob() || !!ack && ack.state!=='confirmed'))+more)+'</div>';
+          (needsSave || preview || issue?'':btn('run',runLabel,readyToKeep?'':'ws-primary',!!outgoing || !!manual(d.key) || !!ack && ack.state!=='confirmed'))+more)+'</div>';
       const webRecord=d.job && !d.dirty && !live && ui.web(d.job.text || '') && attempts(d.tasks[0])[0];
       const proof=webRecord && d.read[webRecord.runId];
       const webNote=webRecord && !demo() ? !proof || proof.loading ? 'Checking web activity…' :
         proof.web ? 'Web results recorded.' : 'No web results verified. Check access before relying on this answer.' : '';
-      const hint=!auto() || timing || live || preview?'':routine && d.dirty?'Check the saved schedule before editing.':
+      const hint=!auto() || timing || live || preview || issue?'':update?'Steps changed':routine && d.dirty?'Review future runs when you save.':
         reusable(l) && !l.ready.ready?'Assign each agent a computer or workstation in Build.':
         l?.route?.displaced?'Layout blocked. Using animated handoffs.':'';
-      const note=d.bad?d.note:ack?ack.message:plan?(checking.has(d.pendingId)?'Save unconfirmed. Return to Workflows to check again.':
+      const note=d.bad?d.note:update?'Steps changed':ack?ack.message:plan?(checking.has(d.pendingId)?'Save unconfirmed. Return to Workflows to check again.':
         d.space?.rect?'Expand this room by '+d.space.n+' tile'+(d.space.n===1?'':'s')+' or pick another room above.':
         d.space?'A conveyor fits here.':'Choose another room above to place this workflow.'):
         S.msg?.text || d.note || webNote || hint || (live ? ui.live(l).text : preview?'Offline demo · Running this task needs a connected model.':
-        d.dirty && l && !once ? (routine ? 'Changes affect future runs. Check the saved schedule and its request in Schedules.' :
+        d.dirty && l && !once ? (routine ? 'Save to review these changes for future runs.' :
         'Saving changes affects future runs.') : !demo() && !timing && (!d.key || d.dirty)?'Runs may use model credits.':'');
-      const floorAction=!timing && !d.bad && !ack && !d.pick && !d.expanded && !d.job &&
+      const floorAction=!timing && !d.bad && !issue && !(update && needsSave) && (!ack || update) && !d.pick && !d.expanded && (!d.job || update) &&
         d.tasks.every(t=>t.text.trim()) ? floorButton(l):'';
       if (d.options && !live && !timing) return '<section class="ws-strip">'+options(l)+'</section>';
       return '<section class="ws-strip'+(timing?' ws-scheduling':!d.key && !plan?' ws-writing':!live && !plan && !d.job?' ws-ready':'')+'">'+header+
         (d.bad?'<div role="alert" class="ws-save-notice ws-warn">'+esc(note)+'</div>':'')+
         (timing?'<div class="ws-timer">'+ui.clockHTML(S.when)+'</div>':
-          d.expanded?output():cards(l)+(d.mode==='final' && d.job && !d.dirty?output():editor(t,live)))+
+          d.expanded?output():cards(l)+(d.mode==='final' && d.job && !d.dirty?output():editor(t,live,issue)))+homeBanner(issue,f.st)+
         ((!note && !floorAction) || d.bad?'':'<footer><span role="status" class="'+(ack?.state==='failed' || S.msg?.bad || (webNote && !proof?.web)?'ws-warn':'')+'">'+esc(note)+'</span>'+
           floorAction+(ack?.state==='failed'?'<button data-recheck="'+esc(ack.key)+'">Check again</button>':
             ack?.state==='confirmed' && ack.record.grow?btn('undo-grow','Undo expansion'):'')+'</footer>')+'</section>';
@@ -652,6 +704,7 @@ const WorkflowStrip = (() => {
           if (current()) schedule();
         },3500);
       }
+      return ok;
     }
     function saved(key,record,roomId) {
       matchKeys=null; undoKey='';
@@ -670,9 +723,9 @@ const WorkflowStrip = (() => {
         paint();
       }
       ui.refresh();
-      checkReceipt(receipt);
+      return checkReceipt(receipt);
     }
-    function saveOnly(expand=false) {
+    function saveOnly(expand=false,approved=false) {
       if (running() || d.locked || ui.building()) return warn('Finish editing the room or wait for the current run.');
       const error=M.validate(d,env());
       if (error) {
@@ -682,13 +735,15 @@ const WorkflowStrip = (() => {
       }
       if (auto()) {
         const existing=line()?.route?.row;
-        if(existing?.layout && (existing.room!==d.room || existing.tasks.length!==d.tasks.length))
+        if(existing?.layout && (existing.room!==d.room || existing.layout.n!==d.tasks.length))
           return floorPreview(true);
-        const l=save(false,true);
+        if(!approved && edits && d.dirty && existing?.mode==='saved' && !demo())
+          return edits.check(d,existing,()=>saveOnly(expand,true));
+        const l=save(false,true,false,approved);
         if (!l) return;
         const row=l.route.row;
         const message=!l.ready.ready?'Saved in Work. Assign the missing computer before running.':
-          l.route.displaced?'Saved. Layout blocked. Using animated handoffs.':
+          shapeChanged(l,d.tasks.length)?'Steps changed · Update conveyor':l.route.displaced?'Saved. Layout blocked. Using animated handoffs.':
           l.route.physical?'Saved. Kept the conveyor.':'Saved in Work. No floor changes.';
         return saved(l.key,{workflow:row,message},l.roomId);
       }
@@ -706,7 +761,7 @@ const WorkflowStrip = (() => {
       if (!kept.ok) return warn('Not saved. '+kept.msg);
       saved(kept.row.id,{row:kept.row},d.room);
     }
-    function writeWorkflow(once) {
+    function writeWorkflow(once,approved) {
       const st=floor().st,e=env(),problem=M.validate(d,e);
       if (problem) { warn(problem); return null; }
       const missing=d.tasks.find(t=>!R.desk(st,t.aid));
@@ -717,7 +772,7 @@ const WorkflowStrip = (() => {
         warn('This workflow changed. Reopen it in Work.');return null;
       }
       if (reusable(prev) && !d.dirty) return prev;
-      if (reusable(prev) && ui.routine(prev)) {warn('Remove this schedule before editing the steps.');return null;}
+      if (reusable(prev) && !approved && (ui.routine(prev) || edits && !demo())) {warn('Save your changes before continuing.');return null;}
       const fork=once && !!prev && !reusable(prev);
       const key=fork || !d.key ? R.key() : d.key;
       const temp=once && !reusable(prev);
@@ -734,9 +789,9 @@ const WorkflowStrip = (() => {
       S.line=l.key; ui.sync(); ui.poll();
       return l;
     }
-    function save(expand=false, explicit=false, once=false) {
+    function save(expand=false, explicit=false, once=false, approved=false) {
       if (running() || d.locked || ui.building()) { warn('Finish editing the room or wait for the current run.'); return null; }
-      if (auto()) return writeWorkflow(once);
+      if (auto()) return writeWorkflow(once,approved);
       if (d.key && !d.dirty) {
         const l=line();
         if (!l || M.sig(l)!==d.version) { warn('This workflow changed. Reopen it to review the steps.'); return null; }
@@ -771,7 +826,7 @@ const WorkflowStrip = (() => {
     }
     function run() {
       if (d.key && !d.dirty && checking.has(d.key)) return;
-      if (S.out || ui.runningJob() || running()) return warn('Another job is running. These steps are ready when it finishes.');
+      if (running() || manual(d.key)) return warn('This workflow is already running.');
       const text=d.tasks[0].text.trim();
       if (!text) { warn('Give the first step a purpose.'); return; }
       if (demo() && !ui.canDemo(text)) return warn('Offline preview. Try “Draft a welcome email for Jo at Sunrise Bakery.”');
@@ -829,11 +884,14 @@ const WorkflowStrip = (() => {
           });
         }
       }
+      const homeSelect=strip.querySelector('#ws-home');
+      if(homeSelect) homeSelect.onchange=()=>{if(valid()){d.homePick=homeSelect.value;paint();ui.focus('#ws-home');}};
       strip.onclick=ev=>{
         const b=ev.target.closest('button');
         if (!b || !strip.contains(b) || !valid() || S.when?.saving) return;
         if (apps && b.dataset.workApp) return apps.click(b.dataset.workApp,view);
         const a=b.dataset.strip;
+        if(edits?.click?.(a,view)) return;
         if (a==='new') return fresh();
         if (a==='tasks') return ui.tasks();
         if (a==='activity'||a==='refresh-activity') return monitor();
@@ -927,7 +985,12 @@ const WorkflowStrip = (() => {
           return ui.focus(d.pick?'.ws-pick [aria-pressed="true"]':'.ws-tile[aria-pressed="true"]');
         }
         if (a==='final') { d.follow=false; d.attempt=null; d.i=d.tasks.length-1; if(line()?.route) projection()?.focus(line(),d.i); d.mode='final'; d.expanded=d.pick=false; return paint(); }
-        if (a==='stop') return ui.stop();
+        if (a==='stop') {
+          const key=d.key,out=pending(key),live=manual(key);
+          if (out) return ui.stop(key,out.jobId);
+          if (live?.id && (live.id===d.job?.id || live.id===d.activeId)) return ui.stop(key,live.id);
+          return ui.refresh();
+        }
         if (a==='details' && d.job) return ui.details(d.job.id);
         if (a==='step' || a==='input') { d.follow=false; d.mode=a; return paint(); }
         if (a==='expand') { d.follow=false; d.pick=false; d.expanded=!d.expanded; return paint(); }
@@ -960,6 +1023,13 @@ const WorkflowStrip = (() => {
         if (a==='save') return saveOnly();
         if (a==='place' && d.pendingId) return saveOnly(true);
         if (a==='run') return run();
+        if (a==='home-bay') return chooseHome(b);
+        if (a==='share-web') {
+          const i=needsWeb(); if(i<0) return paint();
+          const t=d.tasks[i];
+          if(typeof RoomScope!=='undefined' && RoomScope.reviewWebFor?.(t.aid,dockFor(t,i))) return;
+          paint();return;
+        }
         if (a==='dish') {
           const i=needsWeb(); if(i<0) return;
           const l=auto()?null:save();
