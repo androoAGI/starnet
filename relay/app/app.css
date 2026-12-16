@@ -668,6 +668,7 @@ body {
 .attach, .send { width: 44px; height: 44px; }
 .compose-pics .staged button { width: 32px; height: 32px; border-radius: 50%; }
 .setup .manual summary { padding-block: 12px; }
+#setup-link { scroll-margin-bottom: 58px; } /* Keep Pair with the focused link above the keyboard. */
 
 /* A reply already names its recipient in the header. */
 #view[data-key="thread"] + .compose .to { display: none; }
