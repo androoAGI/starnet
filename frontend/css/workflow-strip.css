@@ -395,9 +395,22 @@ html body.vx:not(.hud-mode) #terms .ws-strip select:not(.comms-agent-select) {
 .ws-strip .ws-links [data-strip=activity].ws-review { color: var(--ph-bright); border-color: currentColor; }
 /* Same metal controls and agent colors as the step editor. */
 .ws-strip .ws-floor-action { flex:none; margin-left:auto; }
-.ws-scheduled-steps { margin:0; padding:0 8px 0 0; min-height:3em; overflow-y:auto; list-style-position:inside; }
-.ws-scheduled-steps li { padding:5px 8px; color:var(--text); line-height:1.3; white-space:pre-wrap; overflow-wrap:anywhere; }
-.ws-scheduled-steps li b { margin-right:6px; }
+/* Show the instructions being approved while the conveyor stays visible.
+   Keep user-sized windows intact and let longer lists scroll independently. */
+.term.wfw-win.ws-docked:not(.term-min-hidden,.gd-sized):is(.gd-docked,:not(.gd-sheet)):has(.ws-floor-review .ws-scheduled-steps) {
+  height:clamp(292px,calc(42vh * var(--sn-unzoom,1)),386px) !important;
+}
+#terms .ws-floor-review:has(.ws-scheduled-steps) { gap:6px; }
+#terms .ws-scheduled-steps {
+  flex:1 1 auto; margin:0; padding:0 8px 0 0; min-height:3em;
+  overflow-y:auto; list-style-position:inside; border-block:1px solid var(--wf-edge);
+  scrollbar-width:thin; scrollbar-color:var(--text) transparent;
+}
+#terms .ws-scheduled-steps li {
+  font-size:18px; line-height:1.18 !important; padding:3px 6px;
+  color:var(--text); white-space:pre-wrap; overflow-wrap:anywhere;
+}
+#terms .ws-scheduled-steps li b { margin-right:6px; font-size:inherit; line-height:inherit !important; color:var(--ph-bright,var(--text)); }
 .ws-strip.ws-floor-review { gap:10px; overflow-y:auto; }
 .ws-strip.ws-floor-review .ws-actions { flex-wrap:wrap; }
 .ws-floor-review .ws-primary { margin-left:auto; }
