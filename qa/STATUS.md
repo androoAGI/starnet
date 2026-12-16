@@ -1,3 +1,7 @@
+2026-12-16 - Merged comms-terminal-1216 (68cde73d8) locally at d48f47f10. The identical tree passed 2027 fast checks and 37 release claims. Verified 20 px conversation text at 100% with Comms fully expanded, narrow chat, code, tables, tool results and expandable run details using mock replies.
+
+2026-12-16 - Merged prism-1216 (6a1c45451) locally at 088d6a6b6. Identical tested tree, 2027 fast checks and 37 claims passed. Verified theme-matched metal and inset CREW and COMMS displays across six presets and a custom color, reduced motion, expanded sessions and short and long chats.
+
 2026-12-16 - Merged builder-world-1213 locally at 9d8c61697. The tested tree passed 2027 fast steps including 12 Build screenshots, plus 37 release claims. Verified room lighting at default brightness in World and Build, narrow entrances, desk cables and furniture clearance. The 29-room check retained 323 sources and the same lighting cache size. Shared CPU load limited the final timing comparison.
 
 2026-12-16 - Merged route-focus-1216 (4d9b69bcc) locally at 4083f6312. Verified quiet desk lights and shared hallway selection with 40 simulated workflows and 80 desks. Identical tested tree, 2027 fast and 37 claims green.
