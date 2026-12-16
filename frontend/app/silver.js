@@ -2,8 +2,8 @@
 (() => {
   'use strict';
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const plate = '#sn-titlebar, #topbar, #bottombar, .term-head';
-  const key = '.bb-grp, .term-title, .cam-cine, .wg-add, #tb-notifs, .gd-window-button, .term-x';
+  const plate = '#sn-titlebar, #topbar, #bottombar, #chat-inputrow, .term-head, #left > h3, #chat-panel > h3';
+  const key = '.bb-grp, .term-title, #comms-title, .cam-cine, .wg-add, #tb-notifs, .gd-window-button, .term-x';
   const hardware = plate + ', ' + key;
   let active = [];
   let pending = 0;
