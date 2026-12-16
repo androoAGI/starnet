@@ -333,6 +333,25 @@ A.ok(/station\.moveRoom\(rm\.id, dx, dy\)/.test(fn('nudgeRoom')) && /deleteSelec
   'with a room selected the arrows nudge it (its contents ride) and Delete deletes it');
 A.ok(/press Delete again to delete/.test(fn('deleteSelectedRoom')) && /now - roomDelArmedAt > \(cutArmFor\(rm\.id\) \? 6000 : 2500\)/.test(fn('deleteSelectedRoom')), '…on the SECOND press within 2.5 s (a room takes everything on it) — or anywhere in the 6 s window of a SEND TO cut warning for THIS room (final floor lane M15; repair: never a stale, unrelated warning’s)');
 A.ok(/on\.forEach\(p => vanishProp\(p\)\)/.test(fn('doDeleteRoom')), 'a deleted room\'s contents dissolve');
+// Only retire a duplicate refusal once the footprint actually wins a paint slot.
+{
+  let draw;
+  const tip={style:{display:'block'},textContent:'Reserved by Work',classList:{contains:k=>k==='bad'}};
+  const ghost=require('node:vm').runInNewContext('('+fn('ghostBadge')+')',{
+    zoom:1,panX:0,panY:0,cv:{height:500,width:500},viewInsetsFrame:()=>({t:0,b:0,l:0,r:0}),
+    clamp:(v,lo,hi)=>Math.max(lo,Math.min(hi,v)),tip,hideTip:()=>{tip.style.display='none';},
+    ctx:{measureText:()=>({width:100}),fillText(){},fillRect(){},strokeRect(){}},
+    voiceSay:(_layer,_anchor,_box,paint)=>{draw=paint;}
+  });
+  ghost(20,['1 X 1','RESERVED BY WORK'],false,{x1:2,y1:1,x2:2,y2:1});
+  A.ok(tip.style.display==='block','no canvas caption yet, keep the refusal');
+  draw();
+  A.ok(tip.style.display==='none','painted badge is the single refusal');
+  tip.style.display='block'; tip.textContent='A different warning'; draw();
+  A.ok(tip.style.display==='block','preserve unrelated warnings');
+  tip.textContent='Reserved by Work'; tip.classList.contains=()=>false; draw();
+  A.ok(tip.style.display==='block','preserve success confirmations');
+}
 const re = fn('runRoomEdit');
 A.ok(/StationBuilder\.planEdit\(station\.serialize\(\), req, env\)/.test(re) && /StationBuilder\.apply\(station, r\.plan, env\)/.test(re), 'FURNISH / CLEAR are the station builder\'s own planned edit, applied as planned (one undo)');
 A.ok(/if \(gear\.length && !confirmed\) \{ roomAsk = /.test(re) && /WorldModel\.capForProp/.test(fn('gearLost')) && /back\.has\(p\.t\)/.test(fn('gearLost')),

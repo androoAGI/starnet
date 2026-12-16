@@ -227,7 +227,7 @@
     const dialog=document.createElement('dialog');
     dialog.id='rs-rename';
     dialog.setAttribute('aria-labelledby','rs-rename-title');
-    dialog.innerHTML='<form><label id="rs-rename-title" for="rs-room-name">Rename room</label>'+
+    dialog.innerHTML='<form><h2 id="rs-rename-title">Room settings</h2><label for="rs-room-name">Room name</label>'+
       '<input id="rs-room-name" type="text" maxlength="24" autocomplete="off" spellcheck="false" required>'+
       '<div role="alert" hidden></div><footer><button type="button">Cancel</button><button type="submit">Save name</button></footer></form>';
     const input=dialog.querySelector('input'), error=dialog.querySelector('[role=alert]');
@@ -729,8 +729,8 @@
     }
     const lone=rs.length===1 && rs[0];
     renameKey.hidden=!lone;
-    if (lone && renameKey.textContent!=='Rename '+lone.name) {
-      renameKey.textContent='Rename '+lone.name;
+    if (lone && renameKey.textContent!=='Room settings for '+lone.name) {
+      renameKey.textContent='Room settings for '+lone.name;
       renameKey.onclick=()=>editRoom(rooms()[0]?.id);
     }
     picker.hidden = rs.length < 2;
