@@ -261,6 +261,7 @@
     if (!ws || !turn || !turn.sourceRunId || turn.error || turn.stopped || !clean(text) || ws.conversationMode === 'group' || ws.automation) return;
     const source = { streamId: ws.id, runId: turn.sourceRunId, agentId: turn.agentId || ws.agentId || 'agent', title: ws.title, text };
     const b = document.createElement('button');
+    b.dataset.sourceRunId = source.runId;   // Match the transcript's own receipt, even with interleaved turns.
     b.type = 'button'; b.className = 'cmsg-repeat'; b.textContent = 'Turn into workflow';
     b.setAttribute('data-tip', 'Review this reply as an example for future jobs.');
     b.onclick = async () => {

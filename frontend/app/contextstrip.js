@@ -19,10 +19,121 @@ const ContextStrip = (() => {
   function forget(runIds) {
     for (const key of facts.keys()) if (runIds.has(JSON.parse(key)[0])) facts.delete(key);
   }
+  // Keep the existing run card, fold and trophy lines in chronological order.
+  // VECTOR offers a shortcut in the speaker line. Other views keep their
+  // original controls. Never infer success from the position of a message.
+  function watchDetails(log) {
+    let serial=0;
+    const links=new WeakMap();
+    function link(head, target, kind, label) {
+      if (links.has(target) || head.querySelector('.cf-'+kind)) return;
+      const b=document.createElement('button');
+      b.type='button';
+      b.className='cf-detail cf-'+kind;
+      b.title=label;
+      b.setAttribute('aria-label',label);
+      const run=kind==='run';
+      const body=run ? target.nextElementSibling : target;
+      if (!body.id) body.id='cf-detail-'+(++serial);
+      b.setAttribute('aria-controls',body.id);
+      const sync=()=>{
+        const state=String(target.classList.contains('open'));
+        if (b.getAttribute('aria-expanded')!==state) b.setAttribute('aria-expanded',state);
+      };
+      sync();
+      if (run) {
+        // Same toggle for mouse, keyboard and the original footer.
+        target.addEventListener('click',sync);
+        target.addEventListener('keydown',sync);
+        b.onclick=()=>target.click();
+        head.querySelector('.who').appendChild(b);
+      } else {
+        b.onclick=()=>{target.classList.toggle('open');sync();};
+        head.appendChild(b);
+      }
+      links.set(target,b);
+      target.classList.add('cf-linked');
+    }
+    function pair(fold) {
+      const card=fold.previousElementSibling;
+      if (!card?.matches('.comms-presence.resolved.cp-succeeded.tone-ok.has-fold') || !card.dataset.runId) return;
+      // Success with a verification warning or a cut reply stays in view.
+      if (card.querySelector('.cp-sum')?.textContent.split(' · ')[0]!=='■ RUN COMPLETE') return;
+      for (let row=card.previousElementSibling;row;row=row.previousElementSibling) {
+        if (row.matches('.comms-presence,.user:not(.steer-echo)')) break;
+        if (row.querySelector(':scope > .cmsg-repeat')?.dataset.sourceRunId!==card.dataset.runId) continue;
+        const head=row.querySelector(':scope > .cmsg-head');
+        const who=head?.querySelector('.who');
+        if (!who || row.matches('.ts-repeat,.err,.tool,.brief,.reply,.consent,.deliverable,.nudge,.turnin')) return;
+        link(head,card,'run',who.textContent+' · Run details');
+        return;
+      }
+    }
+    function trophy(row) {
+      const line=row.querySelector('.bc-line[data-trophies]:only-child');
+      if (!line) return;
+      for (let n=row.previousElementSibling;n;n=n.previousElementSibling) {
+        if (n.matches('.user:not(.steer-echo),.cmsg-timebreak')) return;
+        if (!n.matches('.cmsg.agent:not(.tool,.nudge,.err,.turnin,.consent,.reply,.deliverable,.ts-repeat)')) continue;
+        const head=n.querySelector(':scope > .cmsg-head');
+        if (head) link(head,row,'trophy','Show earned trophies');
+        return;
+      }
+    }
+    function inspect(node) {
+      if (node.parentNode!==log || !node.classList) return;
+      if (node.classList.contains('run-fold')) pair(node);
+      if (node.classList.contains('broadcast')) trophy(node);
+    }
+    // Direct children only. Streaming text and the controls we add below a
+    // header must never trigger a rescan of the transcript.
+    new MutationObserver(records=>{
+      for (const change of records) {
+        for (const node of change.removedNodes) {
+          if (node.parentNode===log) continue; // a moved footer
+          const b=links.get(node);
+          if (b) {b.remove();node.classList.remove('cf-linked');links.delete(node);}
+        }
+        for (const node of change.addedNodes) inspect(node);
+      }
+    }).observe(log,{childList:true});
+    for (const node of log.children) inspect(node);
+  }
+
+  // Only fold a plain first request. Pending decisions, checks, task goals
+  // and deliverables always retain their own context strip.
+  function requestKey() {
+    const title=document.querySelector('#comms-title .comms-session');
+    const old=title?.querySelector('.cf-request');
+    if (!host?.classList.contains('cf-request-only') || host.hidden || !title) {
+      if (old) old.remove();
+      if (host?.classList.contains('cf-keyed')) host.classList.remove('cf-keyed');
+      return;
+    }
+    if (old) {
+      const shown=String(host.classList.contains('cf-shown'));
+      if (old.getAttribute('aria-expanded')!==shown) old.setAttribute('aria-expanded',shown);
+      return;
+    }
+    const b=document.createElement('button');
+    b.type='button';b.className='cf-detail cf-request';
+    b.title='First request';b.setAttribute('aria-label',b.title);
+    b.setAttribute('aria-controls',host.id);
+    b.setAttribute('aria-expanded',String(host.classList.contains('cf-shown')));
+    b.onclick=()=>b.setAttribute('aria-expanded',String(host.classList.toggle('cf-shown')));
+    title.appendChild(b);
+    host.classList.add('cf-keyed');
+  }
+
   function watch() {
     if (watching) return;
     watching=true;
     const log=document.getElementById('chat-log');
+    if (log && typeof MutationObserver!=='undefined') {
+      watchDetails(log);
+      const title=document.getElementById('comms-title');
+      if (title) new MutationObserver(requestKey).observe(title,{childList:true});
+    }
     log?.addEventListener('scroll',()=>{if (log.querySelector('[data-live-ask]')) CrewRail.sync();},{passive:true});
     for (const [topic,type] of [['taskbrief.settled','goal'],['verify.result','check']]) {
       U.bus.on(topic,p=>{remember(type,p);CrewRail.sync();});
@@ -116,7 +227,7 @@ const ContextStrip = (() => {
       host.setAttribute('aria-label','Conversation context');
       log.before(host);
     }
-    if (previous!==w?.id) {host.scrollTop=0;previous=w?.id;}
+    if (previous!==w?.id) {host.classList.toggle('cf-shown',false);host.scrollTop=0;previous=w?.id;}
     const sig=m?.visible?JSON.stringify([w.id,m.rid,m.attn?.key,m.waiting,m.goal,m.label,m.files,m.check,expanded]):'';
     if (sig===signature) return;
     // The strip can arrive a frame after history or change when a file lands.
@@ -124,6 +235,10 @@ const ContextStrip = (() => {
     const log=document.getElementById('chat-log');
     const atEnd=log && log.scrollHeight-log.clientHeight-log.scrollTop<=1;
     signature=sig; host.hidden=!sig;
+    if (typeof document.querySelector==='function') {
+      host.classList.toggle('cf-request-only',!!sig && m.label==='First request' && !m.waiting && !m.attn && !m.files.length && m.check==null);
+      requestKey();
+    }
     if (!sig) {host.onclick=null;host.replaceChildren();return;}
     const focused=host.contains(document.activeElement) ? document.activeElement.dataset.action : null;
     const count=m.files.length;
