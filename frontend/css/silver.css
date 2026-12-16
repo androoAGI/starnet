@@ -38,14 +38,13 @@ html body.vx:not(.hud-mode):not(.vx-b) {
 
   /* Each plate gets a local glint. Coordinates never propagate from a wide
      rail to the much smaller controls mounted on it. */
-  & :is(#sn-titlebar, #topbar, #bottombar, #chat-inputrow, .term-head, .bb-grp, .term-title, .cam-cine, #comms-title, #left > h3, #chat-panel > h3) {
+  & :is(#sn-titlebar, #topbar, #bottombar, .term-head, .bb-grp, .term-title, .cam-cine) {
     --silver-point: -300px -300px;
     --silver-light: radial-gradient(ellipse 130px 90px at var(--silver-point),
       #fff 0, #fffffcee 7%, #fff7eb75 29%, #9bcaff4b 55%, transparent);
   }
 
   & #sn-titlebar, & #screen-game :is(#topbar, #bottombar),
-  & #screen-game #chat-panel #chat-inputrow,
   & #screen-game.active #terms .term:not(.pw) .term-head {
     background: var(--vx-veilg), var(--silver-light), var(--silver-roll), var(--silver-sky);
     box-shadow: var(--silver-edge);
@@ -56,8 +55,6 @@ html body.vx:not(.hud-mode):not(.vx-b) {
         #a99688 45%, #51495a 51%, #2c2d40 56%, #5575a2 62%, #93c6ff 72%, #70a8ed 84%, #dcc6aa 97%, #584f55);
   }
   & #screen-game #bottombar#bottombar .bb-group[data-group]:not(.open):not(.has-active) > .bb-grp:not(:active),
-  & #screen-game.active :is(#left, #chat-panel) > h3::after,
-  & #screen-game.active #chat-panel > h3 #comms-title:not(:has(> .comms-session)),
   & #screen-game.active #terms .term:not(.pw) .term-head .term-title {
     --key-face: var(--vx-keyg), var(--silver-light), var(--silver-button);
     background: var(--key-face);
@@ -113,5 +110,142 @@ html body.vx:not(.hud-mode):not(.vx-b) {
   & #screen-game.active #terms .term:not(.pw) .set-slider input[type="range"]::-moz-range-thumb {
     background: var(--vx-litg), var(--silver-brass);
     box-shadow: inset 0 1px #fff9, inset 0 -2px #36212ca6, 0 0 0 1px #15131c, 0 2px 3px #000b;
+  }
+}
+
+/* One tube per side. The light falls off at the glass edge, independently
+   of where the roster and the transcript have scrolled. */
+html body.vx.theme-amber:not(.hud-mode):not(.vx-b) #screen-game.active :is(#left, #chat-panel) {
+  --crt-tint: sepia(.85) saturate(2.3) drop-shadow(0 0 5px var(--ph-glow));
+}
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game.active {
+  & :is(#left, #chat-panel) {
+    --crt-core: color-mix(in srgb, var(--ph) 65%, var(--vx-core));
+    --crt-muted: color-mix(in srgb, var(--ph) 57%, var(--text));
+    --crt-line: rgba(var(--ph-rgb), .32);
+    --crt-beam: 0 0 2px var(--ph-glow), 0 0 7px var(--ph-glow), 0 0 18px var(--ph-glow);
+    --crt-flare: 0 0 2px var(--ph-glow), 0 0 5px var(--ph-glow),
+      0 0 9px var(--ph-glow), 0 0 17px var(--ph-glow);
+    --tube-soft: 0 0 5px var(--ph-glow);
+    --tube-prose: var(--crt-core);
+    --tube-lit: var(--ph);
+    --tube-read: var(--crt-beam);
+    --tube-label: var(--crt-flare);
+    --tube-dim: var(--crt-muted);
+    --deck-muted: var(--crt-muted);
+    color: var(--crt-core);
+
+    &::before {
+      inset: 8px;
+      border-radius: 14% / 8%;
+      background: var(--vx-veilg),
+        radial-gradient(ellipse 78% 69% at 50% 50%, transparent 49%, #05020057 77%, #000c 100%),
+        radial-gradient(ellipse 100% 90% at 45% 46%, rgba(var(--ph-rgb), .158), rgba(var(--ph-rgb), .077) 63%, transparent 92%),
+        var(--vx-grain-tube), #100d0d;
+      box-shadow: inset 0 0 5px 2px #000, inset 0 0 18px 3px #0009,
+        0 0 0 3px #100d0c, 0 0 0 7px #241e1b;
+    }
+
+    & > h3 {
+      background: none;
+      box-shadow: inset 0 -1px var(--crt-line);
+      border-radius: 0;
+      color: var(--crt-core);
+      text-shadow: var(--crt-flare) !important;
+      &::after { content: none; }
+      &::before {
+        width: 9px; height: 12px; margin-top: -6px; border-radius: 0;
+        background: var(--crt-core);
+        box-shadow: 0 0 4px var(--ph-glow), 0 0 7px var(--ph-glow), 0 0 15px var(--ph-glow);
+      }
+      & :is(#comms-title, #crew-sum, .comms-session) {
+        color: var(--crt-core); background: none; box-shadow: none; text-shadow: var(--crt-beam);
+      }
+    }
+  }
+
+  /* The station keys inside the tubes are glyphs. Keep the original hit
+     areas and the controls' live states, including voice and agent status. */
+  & #left > h3 :is(.crew-hide, #crew-search-toggle),
+  & #left.cf-on #cf-menu .cf-access :is(button, #ws-new),
+  & #chat-panel #comms-idbar :is(#gc-add-agents, #comms-browser),
+  & #chat-panel #chat-inputrow :is(#chat-send, #chat-attach, #voice-toggle, #voice-live, #chat-mic, #model-dock-toggle):not([aria-pressed=true], .rec, .speaking),
+  & #chat-panel #cf-context .cf-open b, & #chat-panel #chat-log .cmsg-repeat {
+    color: var(--crt-core) !important; text-shadow: var(--crt-beam);
+    border-radius: 2px !important; box-shadow: none !important; background: none !important;
+    & svg { filter: drop-shadow(0 0 3px var(--ph-glow)); }
+    &:is(:hover, :focus-visible, [aria-expanded=true]:not(#crew-hide), .cf-scoped) {
+      background: rgba(var(--ph-rgb), .17) !important;
+      box-shadow: inset 0 0 0 1px var(--ph) !important;
+    }
+  }
+  & #chat-panel #chat-inputrow #voice-toggle.off {
+    color: var(--bad) !important;
+    & svg { filter: none; }
+  }
+  & #left.cf-on #cf-menu .cf-access #ws-new::before {
+    color: var(--crt-core); filter: drop-shadow(0 0 3px var(--ph-glow));
+  }
+  & #left.cf-on #cf-menu #ws-rail-search #ws-search {
+    background: none; border-radius: 0; box-shadow: none; color: var(--crt-core);
+    text-shadow: var(--crt-beam);
+    &:focus { box-shadow: inset 0 -1px var(--ph); }
+  }
+  & #left.cf-on:not(.cf-browse) #cf-stack, & #left #crew,
+  & #chat-panel :is(#chat-log, #gc-log, #cf-context, #chat-inputrow),
+  & #chat-panel #cf-context :is([data-action=goal], .cf-open), & #chat-panel #chat-inputrow .chat-editline {
+    border-radius: 0; background: none; box-shadow: none;
+  }
+
+  & #left.cf-on:not(.cf-browse) #cf-stack {
+    & :is(.cf-clip, .cf-page) { background: none; box-shadow: none; }
+    & .cf-clip { box-shadow: inset 1px 0 var(--crt-line); }
+    & .cf-page > .ws-row { border-radius: 0 !important; }
+  }
+  & #left.cf-on:not(.cf-browse) #cf-stack #crew > .crew-row:not(.asking) {
+    border-radius: 0 !important;
+    &:not(.filtering):not(:hover):not(:focus-visible) {
+      background: none !important; box-shadow: none !important;
+    }
+    &.filtering, &:hover, &:focus-visible {
+      background: linear-gradient(90deg, rgba(var(--ph-rgb), .24), rgba(var(--ph-rgb), .04)) !important;
+      box-shadow: inset 3px 0 var(--ph) !important;
+    }
+    & .crew-name { color: var(--crt-core) !important; text-shadow: var(--crt-flare); }
+    & :is(.cf-count:not(.cf-alert), .crew-room) { color: var(--crt-muted); text-shadow: var(--crt-beam); }
+  }
+  & #left #crew .crew-status { text-shadow: var(--crt-beam); }
+  & #left #crew .crew-portrait, & #chat-panel #comms-idbar .comms-portrait {
+    background: none; box-shadow: none; border-color: transparent;
+    &::after { content: none; }
+    & img { filter: var(--crt-tint, none); }
+  }
+
+  & #chat-panel #cf-context {
+    margin-inline: var(--vx-gut);
+    box-shadow: inset 0 -1px var(--crt-line);
+    & :is(.cf-open, [data-action=goal]):is(:hover, :focus-visible) { background: rgba(var(--ph-rgb), .12); }
+    & .cf-open img { box-shadow: 0 0 0 1px var(--crt-line); border-radius: 0; }
+  }
+  & #chat-panel :is(#chat-log, #gc-log) .cmsg:is(.user, .agent):not(.tool,.consent,.turnin,.nudge) > .body {
+    background: none;
+  }
+  & #chat-panel #chat-log .cmsg-repeat,
+  & #chat-panel #cf-context .cf-open b {
+    &::before { content: '[ ' / ''; }
+    &::after { content: ' ]' / ''; }
+  }
+  & #chat-panel #chat-inputrow {
+    box-shadow: inset 0 1px var(--crt-line);
+    background: linear-gradient(#0004, transparent);
+    & .chat-editline:focus-within { box-shadow: inset 0 -1px var(--ph); }
+    & #chat-input::placeholder { color: var(--crt-muted); opacity: .85; }
+  }
+
+  @media (prefers-contrast: more) {
+    & :is(#left, #chat-panel) {
+      --crt-flare: none; --crt-beam: none; --crt-core: var(--vx-core); --crt-muted: var(--text);
+      &::before { background: #050505; }
+    }
   }
 }
