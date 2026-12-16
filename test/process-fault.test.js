@@ -187,7 +187,7 @@ function harness(extra) {
     A.ok(/markFaulted\(tgInflight, dcInflight, \.\.\.genericInflights, \.\.\.tgBotInflights, devInflight, stepTest \? stepTest\.inflight : null\);\s*killAll\(null, tgInflight, dcInflight, \.\.\.genericInflights, \.\.\.tgBotInflights, devInflight, stepTest \? stepTest\.inflight : null\);/.test(q), 'fault quiesce marks the channel, dev and step-test runs faulted before it kills them');
     A.ok(/markFaulted\(\.\.\.triggerRunner\.inflights\(\)\);\s*killAll\(null, \.\.\.triggerRunner\.inflights\(\)\);/.test(q), '…the trigger runs');
     A.ok(/markFaulted\(\.\.\.handoffRunner\.inflights\(\)\); killAll\(null, \.\.\.handoffRunner\.inflights\(\)\);/.test(q), '…the hand-off runs');
-    A.ok(/sampleInFlight\.stopCause = 'fault';[^\n]*markFaulted\(\(sampleHub && sampleHub\._internals\) \? sampleHub\._internals\.inflight : null\); killAll\(null,/.test(q), '…and the sample run, whose record and answer say the fault');
+    A.ok(q.includes("sampleRuns.halt('fault'); markFaulted(...hubs); killAll(null, ...hubs);"), 'every manual run is marked and halted for a fault');
     const estop = A.fnBody(src, 'function handleHalt(req, res)');
     A.ok(/runTable\.stopOwners\('estop'\) \+ killAll\(null,/.test(estop) && !/markFaulted|stopCause/.test(estop), 'the Commander\'s E-STOP marks no fault');
     const sample = A.fnBody(src, 'async function runSampleJob(readArgs)');
