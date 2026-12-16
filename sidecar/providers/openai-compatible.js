@@ -896,7 +896,7 @@
       }
       // OLLAMA NATIVE: size the window to THIS request before it leaves (the model's trained maximum is one local
       // /api/show, cached per model). requestWithRetry resizes once more if Ollama counts more tokens than estimated.
-      let wire = null;
+      let wire = opts.agentApi ? { agentBody: opts.agentApi.request(body, req.credentialProbe === true) } : null;
       if (nativeWire) {
         const facts = await factsFor(req.model);
         const modelMax = (facts && facts.contextLength) || 0;
@@ -1034,6 +1034,7 @@
         return nativeObject(j);
       }
 
+      const agentEvent = opts.agentApi && opts.agentApi.makeReader();
       function parseLine(line) {
         const t = line.replace(/\r$/, '').trim();
         if (translate) {
@@ -1050,6 +1051,10 @@
         if (!t || t.charAt(0) === ':') return null;
         if (t.indexOf('data:') !== 0) return null;
         const data = t.slice(5).trim();
+        if (agentEvent) {
+          if (data === '[DONE]') return null;
+          return agentEvent(JSON.parse(data));
+        }
         if (data === '[DONE]') return { done: true };
         try { return { json: JSON.parse(data) }; } catch (_) { return null; }
       }
@@ -1186,7 +1191,7 @@
         if (wire) wire.native = native;
         const probe = (native && onWait) ? waitProbe(body, onWait, wire.openCall)   // WAIT TRUTH (#99): one per attempt
           : (!native && localCall && onWait) ? localWaitProbe(onWait, localCall) : null;
-        const payload = native ? ollamaNative.toNativeRequest(body, { numCtx: wire.numCtx, think: wire.think }) : body;
+        const payload = native ? ollamaNative.toNativeRequest(body, { numCtx: wire.numCtx, think: wire.think }) : (wire && wire.agentBody) || body;
         if (onSend) onSend(native ? (payload.think === false ? 'none' : null) : (payload.reasoning_effort || null));
         try {
           res = await doFetch(native ? nativeBase + '/api/chat' : baseUrl + chatPath, {
@@ -1268,7 +1273,7 @@
            template folds it itself (projectRoles 'chat-nosystem'); when that goes through, this endpoint + model keeps
            that shape (above). A refusal of that too goes on as template_refusal, naming the template — never resent as a
            server error. */
-        if (!healedTemplate && errorClass.isTemplateRefusal(detail) && Array.isArray(body.messages) && body.messages.some(m => m && m.role === 'system')) {
+        if (!opts.agentApi && !healedTemplate && errorClass.isTemplateRefusal(detail) && Array.isArray(body.messages) && body.messages.some(m => m && m.role === 'system')) {
           healedTemplate = true;
           body.messages = provider.projectRoles(body.messages, 'chat-nosystem');
           attempt--; continue;
@@ -1276,7 +1281,7 @@
         // The endpoint NAMED the levels this model takes (or, for gpt-5.6 with tools on Chat Completions, that only
         // 'none' works): learn them for the model and resend a level it accepts. Checked BEFORE the generic drop
         // below, which would otherwise delete the param and silently run the model at its own default instead.
-        if (!healedEffort && (res.status === 400 || res.status === 422)) {
+        if (!opts.agentApi && !healedEffort && (res.status === 400 || res.status === 422)) {
           const onlyNone = toolsForceNone(detail);
           const supported = onlyNone ? ['none'] : (body.reasoning_effort !== undefined ? supportedEffortsFrom(detail) : null);
           if (supported) {
@@ -1298,14 +1303,14 @@
         // Compatibility self-heal: providers behind the "OpenAI-compatible" label reject different optional
         // params. Strip the named param and retry immediately (remembered per model, so later turns in the
         // run never pay the extra round-trip). Does not consume a transient-retry attempt.
-        if (dropUnsupportedParam(body, res.status, detail)) { attempt--; continue; }
+        if (!opts.agentApi && dropUnsupportedParam(body, res.status, detail)) { attempt--; continue; }
         /* LOW-CREDIT SELF-HEAL (402) on the StarNet Credits route, as on direct OpenRouter (lifted from bfc635062, alone): a call
            holds its whole output ceiling against the balance, so a funded-but-small wallet is refused though the reply needs a
            fraction of it (walk 11-06: a buyer with $0.37 stopped dead). Keyed on the relay's OWN balance refusal (error.code
            `insufficient_credits`, which names the ceiling it can afford: "can only afford N max_tokens"), never on an upstream
            402's words: the relay answers those as 503 `supply_unavailable` now. ONCE, at 90% of N; under 1024 the wallet is
            genuinely empty and the honest 402 stands. */
-        if (res.status === 402 && !healedLowCredit && String(upstreamError.code || '').toLowerCase() === 'insufficient_credits') {
+        if (!opts.agentApi && res.status === 402 && !healedLowCredit && String(upstreamError.code || '').toLowerCase() === 'insufficient_credits') {
           const m = /can only afford (\d+)/i.exec(String(detail));
           const afford = m ? Math.floor(Number(m[1]) * 0.9) : 0, field = body.max_completion_tokens != null ? 'max_completion_tokens' : 'max_tokens', cur = Number(body[field] || 0);
           if (afford >= 1024 && (!cur || afford < cur)) { healedLowCredit = true; body[field] = afford; attempt--; continue; }
@@ -1338,6 +1343,10 @@
         if (imageRefused && !healedImages && Array.isArray(body.messages)) {
           const stripped = provider.withoutImageParts(body.messages, body.model);
           if (stripped !== body.messages) { healedImages = true; body.messages = stripped; attempt--; continue; }
+        }
+        const envelope = upstreamError.body && (upstreamError.body.error || upstreamError.body);
+        if (res.status === 403 && envelope && (envelope.code || envelope.type) === 'chat_completions_not_available') {
+          detail = 'Perplexity requires the Agent API for this account. The legacy chat endpoint is unavailable. This does not establish whether the key is valid.';
         }
         const err = new Error(errLabel + ' http ' + res.status + ' - ' + detail);
         err.status = res.status;
@@ -1619,8 +1628,8 @@
         const chatPick = listed.find(m => !/(?:^|[\/_-])(?:embed|embedding|whisper|tts|audio|speech|rerank|moderation|dall-e|imagen|flux|sora|veo)(?:$|[\/_-])/i.test(m.id)) || listed[0];
         const model = staticProbe ? staticModels[0].id : (reqListed ? reqListed.id : ((chatPick && chatPick.id) || o.model));
         for await (const ev of stream({ model, messages: [{ role: 'user', content: 'Reply OK.' }],
-          max_tokens: 8, isTask: false, signal: o.signal })) {
-          if (ev && ev.type === 'text' && ev.delta) { answered = true; break; }
+          max_tokens: 8, isTask: false, credentialProbe: true, signal: o.signal })) {
+          if (!opts.agentApi && ev && ev.type === 'text' && ev.delta) { answered = true; break; }
           if (ev && ev.type === 'done' && !ev.truncated && ev.finishReason === 'stop') answered = true;
         }
         return Object.assign({}, proof, { ok: answered, credentialVerified: answered, reachable: true, status: answered ? 'verified' : 'unverified',
@@ -1629,6 +1638,7 @@
       } catch (e) {
         const httpStatus = Number(e && e.status) || 0, rejected = classifyApiError(e, {}).reason === 'auth';
         return { ok: false, credentialVerified: false, reachable: !!httpStatus, httpStatus,
+          ...(staticProbe ? { asked: [baseUrl + modelsPath, baseUrl + chatPath] } : {}),
           status: rejected ? 'rejected' : httpStatus ? 'unavailable' : 'unreachable', error: rejected ? 'provider rejected this key (HTTP ' + httpStatus + ')' : (e && e.message || 'verification failed') };
       }
     }

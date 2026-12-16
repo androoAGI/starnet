@@ -575,6 +575,7 @@
     if (status) {
       // a 403 the UPSTREAM gave for this region (OpenAI behind OpenRouter: unsupported_country_region_territory) is the
       // model being unavailable here — the key is fine, and another model/provider may answer (shouldFallback)
+      if (status === 403 && code === 'chat_completions_not_available') return 'format_error';
       if (status === 403 && REGION_REFUSAL_RE.test(low)) return 'model_not_found';
       // an upstream provider's 403 (namesUpstream): a safety wording was content_policy_blocked above; anything else is
       // this model unavailable for this request — no resend, a configured fallback may answer, no credential rotation
