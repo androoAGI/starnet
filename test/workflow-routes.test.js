@@ -288,6 +288,121 @@ function machineCheck() {
   assert.equal(tags.length,0,'no doorway labels on animated routes');
 }
 machineCheck();
+function forty(WM) {
+  const st=WM.create(), room=st.spawnRoomId();
+  function add(result) { if(!result.ok) throw Error(result.msg); return result.id; }
+  add(st.resizeRoom(room,{x1:0,y1:0,x2:20,y2:18}));
+  add(st.addRoom({kind:'corridor',rect:{x1:21,y1:9,x2:27,y2:9}}));
+  add(st.addRoom({kind:'hab',rect:{x1:28,y1:0,x2:48,y2:18}}));
+  const rows=Array.from({length:40},(_,i)=>({
+    id:'wf_'+(i+1).toString(16).padStart(24,'0'),room,mode:'saved',name:'Workflow '+(i+1),
+    tasks:[0,1].map(k=>{
+      const aid='crew'+(2*i+k);
+      add(st.addProp({t:'desk',agentId:aid,x:1+4*(i%5)+28*k,y:1+2*Math.floor(i/5),w:2,h:1,block:true}));
+      return {aid,text:'Step '+(k+1)};
+    })
+  }));
+  add(st.setWorkflows(rows));
+  return {st,room,rows};
+}
+// Forty independent pairs use a single corridor. Exercise the real renderer,
+// including the hit list and the same receiving dock IDs that Work consumes.
+function busyFloor() {
+  const {st,rows}=forty(WM), geo=st.projectGeometry({},true), T=geo.TILE;
+  const lines=R.lines(st,P), paths=lines.map(l=>l.route.segments.flatMap(s=>s.tiles));
+  assert.equal(new Set(st.props().map(p=>p.agentId)).size,80);
+  assert.equal(lines.length,40);
+  assert.ok(lines.every(l=>l.ready.ready && l.route.segments.some(s=>s.tiles.some(t=>t.x===24 && t.y===9))));
+  let now=300,opened,choices,dashes,crates,marks;
+  const busy=new Map(rows.map((r,i)=>[r.id+'_d0',i===0?'waiting':'working']));
+  const ctx={WorkRoutes:R,Pipeline:P,World:{bayLive:id=>({state:busy.get(id)})},
+    RoomScope:{activeRoomId:()=>rows[0].room},performance:{now:()=>now},window:{devicePixelRatio:1},
+    Conveyor:{drawCrate:()=>crates++},WorkflowsWindow:{
+      openMachine:id=>{opened=id;return true;},chooseRoutes:ids=>{choices=ids;return true;}}};
+  const f=require('node:vm').runInNewContext(require('node:fs').readFileSync(require.resolve('../frontend/app/floorroutes'),'utf8')+'\nFloorRoutes',ctx);
+  const ink={save(){},restore(){},beginPath(){},moveTo(){},lineTo(){},stroke(){},strokeRect(){},
+    setLineDash:a=>{if(a.length) dashes++;},fillRect(x,y,w,h){marks.push([x,y,w,h,this.globalAlpha,this.fillStyle]);}};
+  function paint(still=false,scale=1) {
+    marks=[]; dashes=crates=0; opened=choices=null;
+    f.draw(ink,st,geo,T,scale,now,still);
+    f.overlay(ink);
+  }
+  const pt=(x,y)=>({x:(x-geo.origin.tx+.5)*T,y:(y-geo.origin.ty+.5)*T});
+  const hall=pt(23.5,9), join=pt(24,9);
+  const select=i=>f.focus(lines[i]);
+  const ids=rows.map(r=>r.id);
+  select(39); paint();
+  assert.ok(f.click(hall));
+  assert.equal(opened,ids[39]+'_d1','a later focused route beats the first overlapping route');
+  assert.equal(dashes,1,'only the selected animated route draws a full path');
+  assert.equal(choices,null);
+  for(let i=0;i<lines.length;i++){
+    select(i);paint(false,i%2 ? .75 : 1.5);
+    assert.ok(f.click(join),'tile joins remain clickable');
+    assert.equal(opened,ids[i]+'_d1');
+    assert.equal(dashes,1);
+  }
+  // At minimum zoom the click target must stop at the tile boundary,
+  // even where the path ends flush against a personal desk.
+  select(0);paint(false,.5);
+  const start=paths[0][0], desk=lines[0].route.desks[0];
+  const dx=Math.max(desk.x,Math.min(start.x,desk.x+desk.w-1))-start.x;
+  const dy=desk.y-start.y;
+  assert.equal(Math.abs(dx)+Math.abs(dy),1);
+  assert.ok(!f.hit(pt(start.x+.7*dx,start.y+.7*dy)),'a route endpoint cannot steal a desk click');
+  select(39);busy.delete(ids[39]+'_d0');paint();
+  assert.equal(dashes,1,'a selected line stays visible after it finishes');
+  assert.equal(ink.lineDashOffset,0,'the idle line is stationary');
+  assert.ok(f.click(hall) && opened===ids[39]+'_d1');
+  busy.set(ids[39]+'_d0','working');
+  f.clear();paint();
+  assert.equal(dashes,0,'no marching lines in the crowded overview');
+  assert.ok(f.click(hall));
+  assert.deepEqual([...choices.keys()],ids);
+  for(const id of ids) assert.equal(choices.get(id),id+'_d1');
+  assert.equal(opened,null);
+  assert.ok(f.hit(join).size===40 && f.coversRoute(join.x-1,join.y-1,2,2));
+  const tile=paths[0][0], away=pt(tile.x,tile.y);
+  assert.ok(!f.click(away) && !f.coversRoute(away.x-1,away.y-1,2,2),'hidden branches are neither targets nor label obstacles');
+  assert.equal(marks.length,40,'one lamp for each live source, no idle destinations');
+  assert.equal(new Set(marks.map(m=>m[5])).size,2,'waiting looks different from working');
+  const first=marks;now+=325;paint();
+  assert.notDeepEqual(marks,first,'working lights breathe');
+  paint(true);const still=marks;now+=700;paint(true);
+  assert.deepEqual(marks,still,'reduced motion is steady');
+  f.highlight(ids[0]);paint();assert.ok(f.click(hall) && choices.size===40,'a highlight is not an explicit selection');
+  f.clear();
+  for(const id of ids) f.placed({kind:'chain',from:'source',dockId:id+'_d1',lineId:id});
+  busy.set(ids[0]+'_d1','working');paint();
+  assert.ok(marks.some(m=>m[0]>hall.x && m[4]>.3),'a live receiver stays lit before the handoff flash');
+  busy.delete(ids[0]+'_d1');
+  now+=650;paint();
+  assert.equal(crates,0,'no floating product on an invisible path');
+  assert.equal(marks.length,80,'confirmed handoffs signal both ends without stacking lights');
+  select(18);paint();
+  assert.equal(crates,1);
+  assert.ok(f.click(hall) && opened===ids[18]+'_d1');
+  f.preview(st,{room:rows[0].room,tasks:rows[0].tasks,i:0});paint();
+  assert.equal(dashes,1);assert.equal(crates,0);
+  assert.equal(f.click(hall),false,'a draft never opens a different workflow');
+  f.clear();now+=2000;
+  for(const id of ids.slice(19)) busy.delete(id+'_d0');
+  paint();assert.ok(f.click(join) && choices.size===19,'departed workflows leave the chooser');
+  busy.clear();busy.set(ids[39]+'_d1','working');paint();
+  assert.equal(dashes,1,'one active animated workflow keeps its full path');
+  assert.ok(f.click(join) && opened===ids[39]+'_d1');
+  busy.clear();paint();
+  assert.equal(marks.length+dashes+crates,0);assert.ok(!f.click(hall));
+  // One workflow retraces the same one-tile corridor on the way back.
+  // The focused receiving step wins even if its segment was drawn last.
+  const roundTrip={...rows[0],tasks:[...rows[0].tasks,rows[1].tasks[0]]};
+  assert.ok(st.setWorkflows([roundTrip,rows[1]]).ok);
+  busy.set(ids[0]+'_d2','working');busy.set(ids[1]+'_d0','waiting');
+  paint();assert.ok(f.click(hall) && choices.size===2,'no duplicate option for the return leg');
+  f.focus(R.lines(st,P)[0],2);paint();
+  assert.ok(f.click(hall) && opened===ids[0]+'_d2','clicking the return leg keeps step three');
+}
+busyFloor();
 async function scheduleCheck() {
   const s=fresh();change(s,plan,'saved');
   const line=R.lines(s,P)[0], router=dispatch(s);

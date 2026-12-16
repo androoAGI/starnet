@@ -171,6 +171,17 @@ async function exerciseStrip() {
         {role:'assistant',sourceRunId:'step-two',agentId:'sage',streamId:'other',content:'Wrong session'}]}};
       return {status:200,j:{runs:[]}};
     }};
+  // On reconnect a running one-time route has a job but no local send.
+  const once={...live,route:{row:{mode:'once'}}};
+  const job={line:once.key,status:'running'};
+  const restored={jobs:[job]};
+  const resumed=context.module.exports.create({...ui,S:restored,floor:()=>({st,lines:[once]}),
+    open:v=>Object.assign(restored,v),runningJob:key=>restored.jobs.find(j=>j.line===key),
+    get:async()=>({status:200,j:{jobs:[]}})});
+  assert.ok(resumed.machine(once.steps[1].id));
+  assert.equal(restored.line,once.key);
+  restored.jobs=[];
+  assert.equal(resumed.machine(once.steps[1].id),false,'no target for a finished one-time run');
   const strip=context.module.exports.create(ui), view=()=>strip.html(floor());
   strip.home();
   assert.match(view(),/New workflow/);
