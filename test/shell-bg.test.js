@@ -61,6 +61,8 @@ let T = 1000; const clock = { now: () => T };
   A.eq(spawn.children[0].args[0], 'exec', 'backend argv is preserved');
   A.eq(spawn.children[0].opts.shell, false, 'backend child never crosses a host shell parser');
   A.eq(spawn.children[0].opts.env.VALUE, 'safe', 'backend child receives its explicit client environment');
+  A.ok(bg.status('docker', started.bgId).clientOnly && bg.read('docker', started.bgId, {}).clientOnly,
+    'the process record and its log retain the client boundary even after a backend change');
 }
 
 // ---- start / status / streaming / natural exit ----
@@ -234,6 +236,20 @@ const reaperBlock = (async () => {
   const asyncTools = makeShellTool({ environment: asyncEnvironment, fs, pathMod: path, root: path.join('root'), clock, platform: 'win32' });
   const remote = await asyncTools.execTool.run({ cmd: 'node server.js', background: true }, ctx);
   A.ok(/Started background process bg_remote/.test(remote.content), 'shell tool awaits an async persistent-backend startup');
+  A.ok(/container.*loopback/i.test(remote.content), 'a Docker handle alone cannot prove a host browser URL');
+  {
+    const ended = { ok: true, bgId: 'bg_remote', running: false, killed: true, killState: 'verified', state: 'exited',
+      clientOnly: true, exitCode: 1, cmd: 'node server.js', ms: 120, totalLines: 0, returned: 0 };
+    const env = Object.assign({}, asyncEnvironment, { backendId: 'local',
+      statusBackground: (_, id) => id ? ended : [ended], waitBackground: () => ended, readBackground: () => ended });
+    const t = makeShellTool({ environment: env, fs, pathMod: path, root: path.join('root'), clock, platform: 'win32' });
+    for (const [tool, args] of [[t.bgStatusTool, {}], [t.bgStatusTool], [t.bgWaitTool], [t.bgReadTool]]) {
+      const reply = await tool.run(args || { id: ended.bgId }, ctx);
+      A.ok(/client exited 1.*unverified/i.test(reply.content) && !/\(killed\)/.test(reply.content),
+        tool.name + ' only confirms the host client exit');
+      A.ok(!/^exited/.test(reply.summary), tool.name + ' summary does not claim job exit');
+    }
+  }
 
   // a docker/ssh kill is never reported as a confirmed tree kill: the host-side proof covers only the exec client
   for (const backendId of ['docker', 'ssh']) {
