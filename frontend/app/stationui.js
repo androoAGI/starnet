@@ -13304,6 +13304,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // selected portrait through Chat's identity-only path; never reload the transcript.
     if (typeof Chat !== 'undefined' && Chat.refreshIdBar) Chat.refreshIdBar();
     if (open.agents) rerender('agents');
+    if (open.workflows?.querySelector('.ws-pick') && typeof WorkflowsWindow !== 'undefined') WorkflowsWindow.refresh();
     if (open.automation) rerender('automation');   // the ROUTINES lane's create form shows the roster
     // SETTINGS ▸ PERMISSIONS paints one APPROVAL row per crew member. Repaint just that list (never a
     // whole-panel rerender, which would wipe a half-typed budget/key field) so a summon or delete can't

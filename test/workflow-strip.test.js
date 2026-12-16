@@ -202,6 +202,35 @@ async function exerciseStrip() {
     const button={dataset:attrs,hasAttribute:a=>Object.hasOwn(attrs,a.slice(5).replace(/-([a-z])/g,(_,c)=>c.toUpperCase()))};
     return node.onclick({target:{closest:()=>button}});
   };
+  // Recruiting with the picker still open must refresh its choices, without
+  // changing the draft or assigning the new recruit without a click.
+  {
+    const {readFrontendFile}=require('./helpers/frontend-source');
+    const {fnBody}=require('./_fnbody');
+    const panel={present:[{id:'orion'}],sel:0,open:{},crewRender(){},repaintPermAgents:null};
+    vm.runInNewContext(fnBody(readFrontendFile('frontend/app/stationui.js'),'function setRoster(agents)'),panel);
+    const state={}, work=context.module.exports.create({...ui,S:state,crew:()=>panel.present,open:v=>Object.assign(state,v)});
+    work.fresh({room,name:'Morning brief',text:'Tally orders.'});
+    click(work,{strip:'add'});
+    const input={value:'Report the total.'};
+    work.wire({querySelector:()=>({...node,querySelector:q=>q==='#ws-purpose'?input:null})});
+    input.oninput();
+    let html=work.html(floor()), paints=0;
+    panel.open.workflows={querySelector:q=>q==='.ws-pick' && html.includes('class="ws-pick"')};
+    panel.WorkflowsWindow={refresh(){paints++;html=work.html(floor());}};
+    assert.match(html,/data-assign-strip="orion"/);
+    assert.doesNotMatch(html,/data-assign-strip="luna"/);
+    panel.setRoster([{id:'orion'},{id:'luna'}]);
+    assert.equal(paints,1,'refresh the open picker immediately');
+    assert.match(html,/data-assign-strip="luna" aria-pressed="false"/);
+    assert.match(html,/data-assign-strip="orion" aria-pressed="true"/);
+    assert.match(html,/Report the total\.<\/textarea>/);
+    click(work,{assignStrip:'luna'});
+    html=work.html(floor());
+    assert.match(html,/Step 2 · LUNA/);
+    panel.setRoster([{id:'orion'},{id:'luna'},{id:'sage'}]);
+    assert.equal(paints,1,'leave a closed picker alone');
+  }
   // A brand new hire can get a personal desk from the current step. No
   // silent move, new workflow, schedule, or run is part of this operation.
   {
