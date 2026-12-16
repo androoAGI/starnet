@@ -139,6 +139,18 @@ for (const [quality, q] of Object.entries(Light.QUALITY)) {
   A.ok(rig.sample(30, 30) === sample && sample.strength > 0, quality + ' unchanged rig reuses first room sample');
   rig.dispose();
 }
+// Indirect light belongs to baked room surfaces, not to the moving crew.
+{
+  const room = Light.create({ canvasFactory, roomBounce: 0, ambientLift: .19 });
+  room.setGeometry(station(false));
+  const frame = { fixedRig: true, fixtures: [{ x: 30, y: 30, r: 18, gain: .70 }] };
+  room.prepare(frame);
+  const direct = room.sample(35, 30);
+  room.configure({ roomBounce: .74 });
+  room.prepare(frame);
+  A.eq(room.sample(35, 30), direct, 'room bounce never changes sprite tint or direct light direction');
+  room.dispose();
+}
 const engine = Light.create({ canvasFactory }), output = canvasFactory(96, 60).getContext('2d');
 engine.setGeometry(station(true));
 const frame = { fixtures: [{ x: 30, y: 30, r: 50, rgb: '255,192,104' }], lights: [source], ambient: 0.82 };

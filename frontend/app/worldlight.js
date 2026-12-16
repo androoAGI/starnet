@@ -616,11 +616,18 @@ const WorldLight = (() => {
       }
     }
 
-    function paint(g, lights, amount, mode, beamOnly) {
+    function paint(g, lights, amount, mode, beamOnly = false, bounce = 0) {
       g.globalCompositeOperation = mode;
       for (const l of lights) {
         const s = stamp(l, beamOnly); if (!s) continue;
-        g.globalAlpha = clamp(l.a * amount, 0, 1); g.drawImage(s.canvas, s.x, s.y, s.size, s.size);
+        // Only the static ceiling pools carry reflected light. Keep direct
+        // intensity (sprite tint, shadows, active emitters) independent.
+        let a = l.a;
+        if (bounce && !l.beam && geo.zoneGrid) {
+          const i = Math.floor(l.y / geo.TILE) * geo.COLS + Math.floor(l.x / geo.TILE);
+          if (geo.zoneGrid[i] != null && !geo.isCorridor?.(geo.zoneGrid[i])) a *= 1 + bounce / .70;
+        }
+        g.globalAlpha = clamp(a * amount, 0, 1); g.drawImage(s.canvas, s.x, s.y, s.size, s.size);
       }
       g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
     }
@@ -784,8 +791,8 @@ const WorldLight = (() => {
       }
       // cut > 1 opens a pool further; fill lamps arrive at ~.42 and left a third of
       // the ambient film standing directly under the fixture.
-      paint(d, lights, clamp(finite(config.cut, 1), 0, 3), 'destination-out');
-      paint(glow, lights, finite(config.fixtureTint, 0.17), 'screen');
+      paint(d, lights, clamp(finite(config.cut, 1), 0, 3), 'destination-out', false, bounce);
+      paint(glow, lights, finite(config.fixtureTint, 0.17), 'screen', false, bounce);
       if (config.shafts > 0) paint(glow, lights, clamp(config.shafts, 0, 2), 'screen', true);
       if (config.wallBounce && config.shafts > 0) paintArchitecture(glow, lights);
       rebuildKey(lights);
