@@ -1,3 +1,5 @@
+2026-12-15 - Merged workbuild-1215 visual follow-up (ad28b966e) locally at 5e50511a1. Room settings and one placement warning verified in the app. Identical tested tree, 2027 fast and 37 claims green. No backend changes since the 451 HTTP checks.
+
 2026-12-15 - Merged workbuild-1215 (d90b91d4c) locally at f8e8d0d88. Scheduled step edits, independent workflow stops, opt-in equipment sharing and protected conveyors. Identical tested tree, 2027 fast and 451 HTTP green. Isolated browser checks passed.
 
 2026-12-15 - Merged floor-choice-1215 (e1d773f50) locally at 33f27af55 including crew-live-1215, animated handoffs and optional workstation conveyors. Identical gated tree with 2026 fast and 451 HTTP green, including the v0.16.0 schedules and restart fixture.
