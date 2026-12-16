@@ -1287,12 +1287,15 @@ const WorldModel = (() => {
     const snap = () => clone({ rooms: doc.rooms, order: doc.order, meta: doc.meta, _nid: doc._nid, props: doc.props, belts: doc.belts, edges: doc.edges, links: doc.links });
     // A floor undo can remove a conveyor but must not erase run history or revive a completed one-off.
     function restoreMeta(meta) {
+      // Floor history must never bring back a withdrawn permission.
+      if(doc.meta.roomEquipment) meta.roomEquipment=doc.meta.roomEquipment;
+      else delete meta.roomEquipment;
       if (!Array.isArray(doc.meta.workflows) || !doc.meta.workflows.length) return meta;
       const runs=doc.meta.workflows.filter(w=>w && (w.mode==='once'||w.mode==='past')), byId=new Map(runs.map(w=>[w.id,w]));
       const kept=(Array.isArray(meta.workflows)?meta.workflows:[]).filter(Boolean).map(w=>w.mode==='once' && byId.has(w.id)?byId.get(w.id):w);
       return {...meta,workflows:kept.concat(runs.filter(w=>!kept.some(v=>v.id===w.id)))};
     }
-    function snapshot(label) { dropRoomIdx(); if (batchDepth) return; const s = snap(); if (label) s._label = String(label).slice(0, 32); undoStack.push(s); if (undoStack.length > 120) undoStack.shift(); redoStack.length = 0; }
+    function snapshot(label) { dropRoomIdx(); if (batchDepth) return; equipment?.prune(); const s = snap(); if (label) s._label = String(label).slice(0, 32); undoStack.push(s); if (undoStack.length > 120) undoStack.shift(); redoStack.length = 0; }
     // One transaction = one undo slot. Failed batches restore the pre-edit station.
     let batchDepth = 0;
     function transact(fn, label) {
@@ -1316,6 +1319,7 @@ const WorldModel = (() => {
            (~2.5 s on a big one) for a move or a nudge the floor refused. One whose inner edits did emit stays global. */
         emit([], seq === seqAtStart ? { staticBakeUnchanged: true } : { global: true });
       }
+      if(!nested && r?.ok) equipment?.prune();
       return r;
     }
     // undo/redo never restores copies of a player-made prop that was deleted since (its art and catalog row are gone)
@@ -1325,6 +1329,7 @@ const WorldModel = (() => {
     function emit(dirtyRects, opts) {
       seq++;
       dropRoomIdx();   // the floor just moved — the tile->room index is the derived state that must not survive it
+      if(!batchDepth) equipment?.prune();
       const patch = { seq, dirtyRects: dirtyRects || [] };
       if (opts && opts.global) patch.global = true;
       // Ordinary prop edits change navigation/routing and the live sprite pass,
@@ -4056,6 +4061,7 @@ const WorldModel = (() => {
       prepared.meta.createdAt = doc.meta.createdAt;
       for (const k of ['workflowDrafts','workflows']) { if (doc.meta[k]) prepared.meta[k] = clone(doc.meta[k]); else delete prepared.meta[k]; }
       snapshot();
+      delete doc.meta.roomEquipment;
       restore(prepared);
       emit([], {global:true});
       return {ok:true};
@@ -4883,48 +4889,28 @@ const WorldModel = (() => {
       const p = personal || !dockId || home && home.t !== 'bay' ? home || (!personal && bay) : bay;
       return p ? roomAt(p.x, p.y) : null;
     }
-    // Tool capabilities come from the desk room, falling back to the dock room. Computers belong to their
-    // assigned agent. Only a solo agent may use an unbound computer. Other room tools are shared.
-    function bayObjects(agentId, dockId) {
-      const room = agentRoomId(agentId, dockId);
-      if (!room) return [];
-      // Determine occupancy by capability room, including remote bays.
-      const owners = {};
-      for (const p of doc.props) if (p.t === 'bay' && p.agentId && agentRoomId(p.agentId, p.id) === room) owners[p.agentId] = true;
-      const soloRoom = Object.keys(owners).length <= 1;   // one agent in the room -> an unbound PC is unambiguously this agent's
-      const seen = {}, out = [];
-      const seat = dockId && !/^wf_[a-f0-9]{24}_d[0-5]$/.test(dockId) ? propById(dockId) : homeWorkstation(agentId);
-      if (seat?.t === 'bay' && seat.onboard && !seat.deskId && seat.agentId === agentId && roomAt(seat.x,seat.y) === room) {
-        seen.computer = true; out.push('computer');
+    const sharing=typeof RoomEquipment!=='undefined'?RoomEquipment:typeof require==='function'?require('./roomequipment'):null;
+    const equipment=sharing?.create({doc,seq:()=>seq,roomAt,projectGeometry,homeWorkstation,propById,caps:CAP_PROP_MAP,
+      changed:()=>emit([],{staticBakeUnchanged:true})});
+    // Each run keeps its own capability room. Shared equipment may extend
+    // only an equipped seat, never the identity or ownership of a computer.
+    function bayObjects(agentId,dockId) {
+      const room=agentRoomId(agentId,dockId);
+      if(!room) return [];
+      const owners=new Set(doc.props.filter(p=>p.t==='bay' && p.agentId && agentRoomId(p.agentId,p.id)===room).map(p=>p.agentId));
+      const out=[], seat=dockId && !/^wf_[a-f0-9]{24}_d[0-5]$/.test(dockId)?propById(dockId):homeWorkstation(agentId);
+      if(seat?.t==='bay' && seat.onboard && !seat.deskId && seat.agentId===agentId && roomAt(seat.x,seat.y)===room) out.push('computer');
+      for(const p of doc.props) {
+        const cap=CAP_PROP_MAP[p.t];
+        if(!cap || roomAt(p.x,p.y)!==room) continue;
+        if(cap==='computer' && !(p.agentId===agentId || (!p.agentId && owners.size<=1))) continue;
+        // Each portal or plugin grants only its own bound instance.
+        if(cap==='connector' || cap==='plugin') {
+          const field=cap+'Id';
+          if(p[field]) out.push({objectType:cap,[field]:p[field]});
+        } else if(!out.includes(cap)) out.push(cap);
       }
-      for (const p of doc.props) {
-        const cap = CAP_PROP_MAP[p.t];
-        if (!cap) continue;
-        if (roomAt(p.x, p.y) !== room) continue;
-        if (cap === 'computer') {
-          if (!(p.agentId === agentId || (!p.agentId && soloRoom))) continue;   // not THIS agent's dedicated PC
-          if (seen.computer) continue;
-          seen.computer = true; out.push('computer');
-          continue;
-        }
-        if (cap === 'connector') {
-          // per-instance, NOT deduped: each BOUND connector portal grants its OWN server's tools. The sidecar
-          // reads { objectType, connectorId } (router.stationFor passes the object through; resolveTools yields
-          // no static grant — the MCP tools are projected dynamically by the connector manager). An UNBOUND
-          // portal (no connectorId) grants nothing until the Commander binds it.
-          if (p.connectorId) out.push({ objectType: 'connector', connectorId: p.connectorId });
-          continue;
-        }
-        if (cap === 'plugin') {
-          // same per-instance rule: a BOUND plugin terminal grants THAT plugin's tools (the sidecar projects them
-          // from the plugin's process, only while its approval covers its code); an unbound one grants nothing.
-          if (p.pluginId) out.push({ objectType: 'plugin', pluginId: p.pluginId });
-          continue;
-        }
-        if (seen[cap]) continue;
-        seen[cap] = true; out.push(cap);
-      }
-      return out;
+      return equipment ? equipment.extend(out,agentId,dockId) : out;
     }
     // Seed a personal computer only if no working seat already exists.
     const SEAT_WORKSTATIONS = { desk: 1, desk2: 1, console: 1, consoleL: 1, pixelrig: 1, bench: 1, microscope_desk: 1, crt_testbench: 1, df_desk: 1, tech_desk: 1, hwtest_desk: 1, news_proof_desk: 1, senior_desk: 1, nurse_desk: 1, analyst_desk: 1, inspect_bench: 1, admin_desk: 1, supervisor_desk: 1, reactor_console: 1, o2_console: 1, telemetry_console: 1, vitals_console: 1, engineer_console: 1, helm_console: 1, copilot_console: 1 };
@@ -5012,6 +4998,7 @@ const WorldModel = (() => {
 
     const model = {
       doc: () => doc, rooms, roomById, roomAt, bounds, spawnRoomId,
+      equipmentChoices:equipment?.equipmentChoices, setEquipmentSharing:equipment?.setEquipmentSharing, webSharingFor:equipment?.webSharingFor, equipmentSharedFrom:equipment?.equipmentSharedFrom,
       props, propById, propAt, belts, beltAt, deskMate,
       getSeq: () => seq, FLOOR_STYLES, FLOOR_MATERIALS, MAT_ORDER, WALL_MATERIALS, WALL_ORDER, HULL_MATERIALS, HULL_ORDER, ROOM_KINDS, KIND_ORDER, TILE, MIN_ROOM, MIN_HALL,
       matOfRoom: id => matOfRoom(doc.rooms[id]),   // the room's effective deck material (for the palette's active state)
