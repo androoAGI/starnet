@@ -18,8 +18,8 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "79a86777ab9f9da3d4c3c1b6e5f3a8a04e77f453",
-    "pathSetSha256": "4a89393dd58e3c76a0fd2dec7e1bf37a3e732e806ab41d00358c84cb641464b6",
+    "sourceCommit": "d807bc66b401e4ff825bc1e3d0394f0d7c50ef58",
+    "pathSetSha256": "e072f91f3de77462b2b9b67185e3e877c80ba9e126834019d473a19007c6a618",
     "files": [
       {
         "path": "INSTALL.md",
@@ -1678,8 +1678,8 @@
       },
       {
         "path": "frontend/app/windows/routines.js",
-        "bytes": 94374,
-        "sha256": "a9aed4268ba2b078d2c7a514fa1e6fc71d1e8a98e0e8ed3a62cf2135ab344395"
+        "bytes": 94575,
+        "sha256": "d0ffa98823c9fe7c33c79cf2a155f544d45f898cde99cb34051f5648d7450e65"
       },
       {
         "path": "frontend/app/windows/trophies.js",
@@ -1718,8 +1718,8 @@
       },
       {
         "path": "frontend/app/workflowstrip.js",
-        "bytes": 66095,
-        "sha256": "8c7ed497ae316f84408ad95e88d4e2c3b298b01ee082ec3bae2026324c1b7616"
+        "bytes": 68438,
+        "sha256": "5e411af203873a4574b2e7ed31bcc902d6fbc50ec314460fb9ec14afd1bfbb62"
       },
       {
         "path": "frontend/app/workflowtakeoverstore.js",
@@ -1748,8 +1748,8 @@
       },
       {
         "path": "frontend/app/workroutes.js",
-        "bytes": 11412,
-        "sha256": "74b4a4394b531da64b1b52bf9cf5005e85d79f4487b4bbcf9b837698888f31f7"
+        "bytes": 12699,
+        "sha256": "4004f939469f787072f2c2db6badc15a0bf8bd575dac7b9a8fbbd02384c77bdd"
       },
       {
         "path": "frontend/app/workshopstore.js",
