@@ -14,7 +14,7 @@ async function paint() {
   // Real art and geometry, with no UI fonts, agents or moving clock in frame.
   for (const file of ['approved-sheet-effects','projection-prop-effects','propremaster','authored-surface-mounts',
     'propsprites-work','propsprites-furniture','propsprites-decor','propsprites-rooms','propsprites',
-    'propanchor','hullfittings','meridian-plate']) {
+    'propanchor','hullfittings','meridian-plate','worldlight','worldrenderer']) {
     await new Promise((ok, fail) => {
       const s = document.createElement('script');
       s.src = 'app/' + file + '.js'; s.onload = ok; s.onerror = () => fail(Error(file)); document.body.append(s);
@@ -42,11 +42,30 @@ async function paint() {
     StationBake.drawBase(ctx,baked,0,0);
     MeridianPlate.floor(ctx,G,null,scale);
     PropSprites.setCtx(ctx); PropSprites.setNow(0); PropSprites.setSurfaceLayout(props,G);
-    const order = p => PropSprites.surfacePlacement(p)?.sortY ?? ((p.y+p.h)*G.TILE);
+    // Match Build's propDrawOrder: a rug must never hide the furnishings.
+    const order = p => {
+      const rule = PropSprites.spec(p.t);
+      if (rule?.flat || rule?.recessed) return -1e6;
+      const mount = PropSprites.surfacePlacement(p);
+      return mount?.authored && Number.isFinite(mount.sortY) ? mount.sortY / G.TILE
+        : p.y + (p.h || 1) + (p.mount ? .5 : 0);
+    };
     props.sort((a,b) => order(a)-order(b));
     for (const p of props) PropSprites.drawShadow(p,p.mount);
     for (const p of props) PropSprites.draw(p,true,{still:true});
-    StationBake.drawLight(ctx,baked,0,0);
+    // Exercise Build's spatial compositor with static prop emissions.
+    // The empty layouts above have only their built-in ceiling light.
+    const lights = [];
+    for (const p of props) {
+      const l = PropSprites.lightOf(p,true,true);
+      if (l) lights.push({...l,originX:(p.x+p.w/2)*G.TILE,originY:(p.y+p.h/2)*G.TILE});
+    }
+    const renderer = WorldRenderer.create();
+    renderer.begin({geo:G,cache:baked,scale,now:1000,reducedMotion:true});
+    if (!renderer.drawLight(ctx,lights,{ambient:StationBake.LIGHT.ambient,emission:.9})) {
+      throw Error('WorldLight unavailable for '+label);
+    }
+    renderer.dispose();
     ctx.restore();
     labels.push(label);
   }
