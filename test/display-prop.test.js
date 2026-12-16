@@ -68,6 +68,9 @@ for (const c of D.catalog) {
   A.ok(!D.spot(st,'missing'),'never silently switch to another room');
   const signs=D.plate([{t:'app_display_wide',x:0,y:3}],0,36,84,60,16);
   A.ok(signs.ly+16 < 36-D.rise('app_display_wide'),'the room sign clears the case');
+  const machine={t:'bay',x:3,y:4,w:2,h:2};
+  A.eq(D.plate([machine],0,36,96,55,16).ly+16,24,'the nameplate clears the arm even one tile in');
+  A.eq(D.plate([{...machine,y:7}],0,36,96,55,16).ly+16,32,'an unrelated bay leaves the original sign position alone');
 }
 {
   const drawn=[];
@@ -118,16 +121,24 @@ for (const t of ['app_display','app_display_wide']) {
   const WorkRoutes=require('../frontend/app/workroutes.js'), Pipeline=require('../frontend/app/pipeline.js');
   for (const t of ['app_display','app_display_small',null]) {
     const st=W.create(), room=st.spawnRoomId();
-    st.addProp({t:'desk',x:4,y:0,w:2,h:1,agentId:'orion'});
-    for (const [x,y] of [[3,0],[6,0],[4,1],[5,1]]) st.addProp({t:'plant',x,y});
+    // Leave the desk accessible with expansion possible only along the back.
+    st.addProp({t:'desk',x:4,y:4,w:2,h:1,agentId:'orion'});
+    for (const rect of [{x1:-8,x2:-2,y1:0,y2:10},{x1:19,x2:25,y1:0,y2:10},{x1:0,x2:17,y1:12,y2:20}])
+      A.ok(st.addRoom({kind:'lab',rect}).ok,'other edges are near existing rooms');
+    for(const y of [2,5,8]) for(let x=1;x<=17;x+=2)
+      if(x!==5 || y!==5) A.ok(st.addProp({t:'plant',x,y}).ok,'leave only narrow aisles');
     if (t) A.ok(st.addProp({t,x:11,y:0,...D.size(t)}).ok,'place fixture display');
     const request={name:'News',room,tasks:[{aid:'orion',text:'Prepare the news.'}]};
-    const result=WorkRoutes.change(st,{WorldModel:W,Pipeline},request,'saved','wf_'+'a'.repeat(24));
-    const free=t!=='app_display';
+    const id='wf_'+'a'.repeat(24), env={WorldModel:W,Pipeline};
+    const free=t!=='app_display', before=JSON.stringify(st.doc());
+    const preview=WorkRoutes.preview(st,env,request,id);
+    A.eq(preview.ok,free,'a mounted display keeps the wall, a freestanding display can stay put');
+    A.eq(JSON.stringify(st.doc()),before,'a preview never edits the room');
+    const result=WorkRoutes.change(st,env,request,'saved',id,preview.ok?preview:null);
     A.ok(result.ok && WorkRoutes.recorded(st.serialize(),result.row),'saving still works even without extra floor');
-    A.eq(!!result.grow,free,'automatic extension respects the wall and ignores freestanding displays');
+    A.eq(!!result.grow,free,'only an approved physical placement extends the room');
     A.eq(!!st.roomAt(11,-1),free,'only the unoccupied wall becomes floor');
-    A.eq(WorkRoutes.routes(st,Pipeline)[0].fits,free,'only physically valid routes are drawn');
+    A.eq(!!WorkRoutes.routes(st,Pipeline)[0].physical,free,'only physically valid routes are drawn');
   }
 }
 A.report('display-prop');

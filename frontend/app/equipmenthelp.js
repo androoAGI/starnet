@@ -43,7 +43,7 @@
     const roomId = station.agentRoomId(agentId);
     const props = station.props();
     const room = roomId && station.roomById(roomId);
-    const within = p => !roomId || station.roomAt(p.x, p.y) === roomId;
+    const within = p => !roomId || station.roomAt(p.x, p.y) === roomId || !!station.equipmentSharedFrom?.(agentId,p.id);
     const equivalents = cap ? props.filter(p => within(p) && station.capForProp(p.t) === cap) : [];
     const objects = roomId ? station.bayObjects(agentId) : props.map(p => ({ objectType: station.capForProp(p.t) }));
     const placed = [...new Set(objects.map(o => typeof o === 'string' ? o : o.objectType).filter(Boolean))];

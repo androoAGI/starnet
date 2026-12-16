@@ -118,6 +118,29 @@ const path = require('node:path');
   };
   const offerUp = `(() => { const p = document.querySelector('.fnv-dialogue.show'); return !!p && /FIRST TASK/.test((document.querySelector('.fnv-stage') || {}).textContent || ''); })()`;
 
+  // The folded Crew rail keeps quiet history off screen. Reveal the same agent's
+  // tray first and require a visible, hittable row before sending a real click.
+  const reveal = async (cdp,id) => {
+    const read = `(() => {
+      const id=${JSON.stringify(id)}, aid=Workstreams.get(id)?.agentId || 'agent';
+      const row=Array.from(document.querySelectorAll('#crew .crew-row')).find(el=>el.dataset.agentId===aid);
+      const li=Array.from(document.querySelectorAll('#workstreams .ws-row')).find(el=>el.dataset.id===id);
+      const history=li && li.getBoundingClientRect().height>0;
+      const target=history?li:row;
+      if (!target || (!history && row.getAttribute('aria-expanded')==='true')) return null;
+      target.scrollIntoView({block:'nearest'});
+      const r=target.getBoundingClientRect(), x=r.left+Math.min(r.width/2,120),y=r.top+r.height/2;
+      return r.width>0 && r.height>0 && target.contains(document.elementFromPoint(x,y)) ? {id,x,y,history:!!history}:null;
+    })()`;
+    const first=await until(cdp,read,24,100);
+    if(!first) return null;
+    if(first.history) return first;
+    await click(cdp,first.x,first.y);
+    await sleep(450);
+    check('opening Crew history leaves the first task on offer',!!(await evalJS(cdp,offerUp)));
+    return until(cdp,'(() => {const c='+read+';return c?.history?c:null;})()',24,100);
+  };
+
   let cdp = null;
   try {
     check('isolated seeded sidecar starts', await waitUp(base + '/'), base);
@@ -148,7 +171,7 @@ const path = require('node:path');
     const made = await evalJS(cdp, `(() => { const w = Workstreams.create('Continue Scrap Yard Crew Development', { activate: false }); if (App.refreshRail) App.refreshRail(); return w ? w.id : null; })()`);
     check('a second session exists in the rail', !!made, String(made));
     await sleep(400);
-    const row = await evalJS(cdp, `(() => { const li = document.querySelector('.ws-row[data-id=${JSON.stringify(String(made))}]'); if (!li) return null; li.scrollIntoView({ block: 'center' }); const r = li.getBoundingClientRect(); return { x: r.left + Math.min(r.width / 2, 120), y: r.top + r.height / 2 }; })()`);
+    const row = await reveal(cdp,made);
     check('its rail row is on screen', !!row, JSON.stringify(row));
     if (row) { await click(cdp, row.x, row.y); await sleep(700); }
     box = await evalJS(cdp, BOX);
@@ -167,12 +190,11 @@ const path = require('node:path');
     check('select: ↑ in the empty message box brings the draft back', recalled === DRAFT, JSON.stringify(recalled));
 
     /* ---- 2b. picks that land on the conversation already on screen ---- */
-    const activeRow = `(() => { const id = Workstreams.activeId(); const li = document.querySelector('.ws-row[data-id=' + JSON.stringify(String(id)) + ']'); if (!li) return null; li.scrollIntoView({ block: 'center' }); const r = li.getBoundingClientRect(); return { id, x: r.left + Math.min(r.width / 2, 120), y: r.top + r.height / 2 }; })()`;
     const newKey = `(() => { const b = document.getElementById('ws-new'); if (!b) return null; const r = b.getBoundingClientRect(); if (!(r.width > 0)) return null; return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`;
     check('2b reload: the station is back', await reloadStation(cdp));
     check('2b reload: the pending first task is re-offered', !!(await until(cdp, offerUp, 40)));
     await sleep(500);
-    const own = await evalJS(cdp, activeRow);
+    const own = await reveal(cdp,await evalJS(cdp,'Workstreams.activeId()'));
     check('2b: the session on screen has its rail row', !!own, JSON.stringify(own));
     if (own) { await click(cdp, own.x, own.y); await sleep(700); }
     box = await evalJS(cdp, BOX);

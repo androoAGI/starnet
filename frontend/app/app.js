@@ -887,7 +887,7 @@ const App = (() => {
     if (typeof Chat !== 'undefined' && Chat.setSystem) Chat.setSystem(a.systemPrompt);   // runs carry the FOCUSED agent's identity
     const gtA = el('gt-agent'); if (gtA) gtA.textContent = a.name;
     const gtM = el('gt-model'); if (gtM) gtM.textContent = wire.model || '';
-    if (typeof World !== 'undefined' && World.focusBody) World.focusBody(a.id);   // Phase C: reframe the camera onto this body
+    if (typeof World !== 'undefined' && World.focusBody && !(typeof CrewRail !== 'undefined' && CrewRail.opening?.())) World.focusBody(a.id);   // Phase C: reframe the camera onto this body
     if (typeof ModelDock !== 'undefined' && ModelDock.reflect) ModelDock.reflect();
   }
   function shortModelLabel(model) {
@@ -1376,7 +1376,7 @@ const App = (() => {
     const id = String(agentId || '');
     if (!id || id === 'agent' || !agents.has(id)) return false;
     if (!station || typeof station.propsByAgent !== 'function' || typeof station.capForProp !== 'function') return false;
-    try { return !station.propsByAgent(id).some(p => station.capForProp(p.t) === 'computer'); } catch (_) { return false; }
+    try { if (station.homeWorkstation?.(id)) return false; return !station.propsByAgent(id).some(p => station.capForProp(p.t) === 'computer'); } catch (_) { return false; }
   }
   // OPEN BUILD MODE WITH DESK PLACEMENT TEED UP — the target of the post-summon "PLACE ITS DESK" chip. Opens the
   // builder (the same door the ⚒ BUILD dock opens) and, once its DOM is up, drives it to the PROP tool on the
@@ -4210,7 +4210,7 @@ const App = (() => {
     // "NO COMPUTE beside the visible PC" lie). Idempotent per load; world keeps its synthetic fallback
     // only for the pathological no-space floor.
     if (agent && agent.id && typeof station.ensureWorkstation === 'function') {
-      const seeded = station.ensureWorkstation(agent.id);
+      const seeded = station.propsByAgent?.(agent.id)?.some(p=>p.t==='bay') ? null : station.ensureWorkstation(agent.id);
       // a real floor change, OR a save that just received its station id — either way the doc on disk is
       // now behind the doc in memory, and the id in particular MUST be durable (see hadStationId above).
       if (!hadStationId || (seeded && seeded.ok && !seeded.existing)) persist();
@@ -5314,7 +5314,7 @@ const App = (() => {
     if (railAgentFilter && !railHasAgent(ws, railAgentFilter)) { railAgentFilter = null; if (typeof StationUI !== 'undefined' && StationUI.refreshCrew) StationUI.refreshCrew(); }
     SFX.click();
     focusAgent(ws.agentId || 'agent');   // the focused agent follows the stream's binding (multi-agent COMMS)
-    if (typeof World !== 'undefined' && World.lockBody && !(typeof RoomScope !== 'undefined' && RoomScope.activeRoomId())) World.lockBody(ws.agentId || 'agent');   // Commander PICKED this session → the camera follow-locks its agent (any wheel/drag releases it)
+    if (typeof World !== 'undefined' && World.lockBody && !(typeof RoomScope !== 'undefined' && RoomScope.activeRoomId()) && !(typeof CrewRail !== 'undefined' && CrewRail.opening?.())) World.lockBody(ws.agentId || 'agent');   // Commander PICKED this session → the camera follow-locks its agent (any wheel/drag releases it)
     Chat.load(ws); refreshUsage(); renderRail(); persist();
     if (typeof StationCommands !== 'undefined' && StationCommands.reconcile) StationCommands.reconcile(id);
     if (railView === 'projects') renderProjects();   // keep the entered-project selection truthful

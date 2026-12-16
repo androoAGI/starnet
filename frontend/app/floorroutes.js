@@ -50,16 +50,49 @@ const FloorRoutes = (() => {
     return true;
   }
   function preview(st,d) {
+    // A new operator can work in a different room from their personal desk.
+    // While editing a placed line keep its saved floor in view until preview.
+    const existing=d.key && WorkRoutes.routes(st,Pipeline).find(r=>r.row.id===d.key && r.physical);
+    if(existing) return focus({key:d.key,roomId:existing.row.room,route:existing},d.i);
     const row={id:'preview',mode:'draft',tasks:d.tasks.map(t=>({aid:t.aid}))};
     const route={row,...WorkRoutes.geometry(st,row)};
     focus({key:row.id,route,roomId:d.room},d.i);
     draft={route,st,seq:st.getSeq(),replaces:d.key};
+  }
+  function previewFloor(st,p,replaces) {
+    const route={...p.route,row:p.row};
+    focus({key:p.row.id,roomId:p.row.room,route});
+    draft={route,st,seq:st.getSeq(),replaces,floor:true,grow:p.grow};
+  }
+  // The renderer receives local positions and never edits saved prop records.
+  // During a preview, keep the old collision geometry until placement succeeds.
+  let stationCache;
+  function stations(st,geo) {
+    if(!st?.getSeq || !geo?.origin) return [];
+    const list=WorkRoutes.routes(st,Pipeline);
+    const view=draft?.st===st && draft.floor && draft.seq===st.getSeq()?draft:null;
+    if(stationCache && stationCache.list===list && stationCache.view===view && stationCache.geo===geo)
+      return stationCache.props;
+    const {tx,ty}=geo.origin, props=[];
+    function add(r,preview,hidden) {
+      if(!r.physical || !r.fits) return;
+      for (const p of r.desks) props.push({...p,t:'bay',r:0,x:p.x-tx,y:p.y-ty,preview,hidden,
+        approach:p.approach && {...p.approach,x:p.approach.x-tx,y:p.approach.y-ty}});
+    }
+    for(const r of list) add(r,false,view?.replaces===r.row.id);
+    if(view) add(view.route,true,false);
+    stationCache={list,view,geo,props};
+    return props;
   }
   // Camera scope is independent of the selected room's sessions. Include
   // the actual turns and both ends without zooming out to the whole station.
   function reviewRects() {
     if(!moving || !review) return null;
     const points=review.desks.filter(Boolean).concat(review.segments.flatMap(s=>s.tiles),review.ports);
+    if(draft?.grow) {
+      const {x1,y1,x2,y2}=draft.grow.rect;
+      points.push({x:x1,y:y1},{x:x2,y:y2});
+    }
     if(!points.length) return null;
     // Leave a little more headroom for the floating names and progress
     // signs. The wall skirt already supplies clearance below the route.
@@ -75,7 +108,7 @@ const FloorRoutes = (() => {
     if (!owns(p.dockId)) return false;
     const id=p.dockId.slice(0,27);
     if (p.kind==='chain' && p.from && (!p.lineId || p.lineId===id)) {
-      pulses.set(id,{i:+p.dockId.slice(-1),at:performance.now()});
+      pulses.set(id,{i:+p.dockId.slice(-1),at:performance.now(),from:p.from,fromDock:p.fromDock});
     }
     return true;
   }
@@ -84,7 +117,8 @@ const FloorRoutes = (() => {
     return p.other && typeof RoomScope!=='undefined' && RoomScope.displayId &&
       RoomScope.displayId(p.room,st)===RoomScope.displayId(p.other,st);
   }
-  function project(list,origin,st) {
+  function project(list,origin,st,showDraft=true) {
+    const floorEdit=showDraft && draft?.floor;
     const local=p=>({...p,x:p.x-origin.tx,y:p.y-origin.ty});
     const collect=new Map(), ports=new Map(), hits=new Map(), desks=new Map();
     const register=(p,r,i)=>{
@@ -92,17 +126,19 @@ const FloorRoutes = (() => {
       hits.get(key(p)).set(r.row.id,r.row.id+'_'+i);
     };
     // Shared tiles draw once. A selected route determines their direction.
-    for (const r of [...list].sort((a,b)=>Number(a.row.id===chosen)-Number(b.row.id===chosen))) {
-      if (r.row.id===draft?.replaces) continue;
-      if (r.row.mode==='saved') for (const p of r.desks) {
+    const showing=floorEdit?[...list,draft.route]:list;
+    for (const r of [...showing].sort((a,b)=>Number(a.row.id===chosen)-Number(b.row.id===chosen))) {
+      const preview=floorEdit && r===draft.route;
+      if (!preview && floorEdit && r.row.id===draft.replaces) continue;
+      if (!r.physical || !r.fits) continue;
+      if (!preview) for (const p of r.desks) {
         if(!p) continue;
         const a=local(p);
         for(let x=a.x;x<a.x+(p.w||1);x++) for(let y=a.y;y<a.y+(p.h||1);y++) desks.set(x+','+y,p.id);
       }
-      if (!r.fits) continue;
       for(const s of r.segments) for(const t of s.tiles) {
         const p=local(t);
-        collect.set(key(p),p); register(p,r,'d'+s.to);
+        collect.set(key(p),p); if(!preview) register(p,r,'d'+s.to);
         if(r.row.id===chosen) ports.delete(key(p));
       }
       for(const t of r.ports) {
@@ -117,10 +153,15 @@ const FloorRoutes = (() => {
         }
         ports.set(key(p),{...p,id:r.row.id});
         if(r.row.id===chosen && !p.other) collect.delete(key(p));
-        register(p,r,t.kind==='IN'?'in':t.kind==='OUT'?'out':'d'+(t.i+(t.kind==='TO'?1:-1)));
+        if(!preview) register(p,r,t.kind==='IN'?'in':t.kind==='OUT'?'out':'d'+(t.i+(t.kind==='TO'?1:-1)));
       }
     }
-    return {list,origin,chosen,draft,hits,ports,desks,belts:Array.from(collect.values()),local};
+    const footprint=new Set([...collect.keys(),...ports.keys(),...desks.keys()]);
+    if(floorEdit && draft.route.physical) for(const bay of draft.route.desks) {
+      const p=local(bay);
+      for(let a=p.x;a<p.x+bay.w;a++) for(let b=p.y;b<p.y+bay.h;b++) footprint.add(a+','+b);
+    }
+    return {list,origin,chosen,draft,hits,ports,desks,footprint,belts:Array.from(collect.values()),local};
   }
   // Check the same canvas footprint used for pointer hits, including the
   // temporary route that has no permanent tiles yet.
@@ -128,7 +169,7 @@ const FloorRoutes = (() => {
     if (!frame || !scene) return false;
     const {T}=frame;
     for (let a=Math.floor(x/T);a*T<x+w;a++) for (let b=Math.floor(y/T);b*T<y+h;b++) {
-      if (scene.hits.has(a+','+b)) return true;
+      if (scene.footprint.has(a+','+b)) return true;
     }
     return frame.show.some(({r})=>!r.fits && r.segments.some(s=>s.tiles.some(t=>{
       const p=scene.local(t);
@@ -158,6 +199,29 @@ const FloorRoutes = (() => {
     if (ids.size>1 && (highlightOnly || !ids.has(chosen))) return WorkflowsWindow.chooseRoutes(new Map(ids));
     return WorkflowsWindow.openMachine(ids.get(chosen)||ids.values().next().value);
   }
+  // Build renders the same saved floor in world coordinates. The separate
+  // belt renderer never receives simulation ticks, jobs or preview crates.
+  let editor, editorEngine;
+  function buildFloor(st) {
+    if(!st?.doc?.().meta?.workflows?.length || typeof WorkRoutes==='undefined') return null;
+    const list=WorkRoutes.routes(st,Pipeline);
+    if(editor?.list===list) return editor;
+    const desks=list.filter(r=>r.physical && r.fits).flatMap(r=>r.desks);
+    editor=project(list,{tx:0,ty:0},st,false);
+    editor.props=desks.length?st.props().concat(desks):st.props();
+    return editor;
+  }
+  function drawBuild(ctx,st,T,now) {
+    const floor=buildFloor(st);
+    if(!floor) return;
+    if(floor.belts.length) {
+      if(!editorEngine) editorEngine=Conveyor.create();
+      editorEngine.drawBelts(ctx,now,T,floor.belts,{});
+    }
+    for (const p of floor.ports.values()) if(!p.other) {
+      port(ctx,T,p,false);port(ctx,T,p,true);
+    }
+  }
   function port(ctx,T,p,lights) {
     if (typeof WorkstationArm==='undefined') return;
     ctx.save();
@@ -170,6 +234,7 @@ const FloorRoutes = (() => {
   function draw(ctx,st,geo,T,scale,now,reduced) {
     if(!st?.getSeq || !draft && !st.doc()?.meta?.workflows?.length) { scene=frame=null; return; }
     if (draft && st!==draft.st) draft=review=null;
+    if (draft?.floor && st.getSeq()!==draft.seq) { draft=review=null; }
     if (draft && st.getSeq()!==draft.seq) {
       const row=draft.route.row;
       review={row,...WorkRoutes.geometry(st,row)};
@@ -184,7 +249,7 @@ const FloorRoutes = (() => {
     for(const [id,p] of pulses) if(performance.now()-p.at>1650) pulses.delete(id);
     for(const r of list) {
       const id=r.row.id, pulse=pulses.get(id);
-      if(id===draft?.replaces || (!['saved','once'].includes(r.row.mode) && !pulse)) continue;
+      if((draft?.floor && id===draft.replaces) || (!['saved','once'].includes(r.row.mode) && !pulse)) continue;
       const active=!!pulse || r.row.tasks.some((t,i)=>['working','waiting'].includes(World.bayLive?.(id+'_d'+i)?.state));
       if(!active && chosen!==id) continue;
       if(active && r.fits) for (const s of r.segments) for(const t of s.tiles) live[key(scene.local(t))]=true;
@@ -205,6 +270,29 @@ const FloorRoutes = (() => {
     ctx.beginPath();ctx.moveTo(-T*.1,-T*.15);ctx.lineTo(T*.1,0);ctx.lineTo(-T*.1,T*.15);ctx.stroke();
     ctx.restore();
   }
+  // The operator arm and visible product share a single confirmed handoff.
+  // Only the source of this exact event may pick up the box. Like a manual
+  // bay, lift it for the first tile, then let the ordinary belt take over.
+  function lift(rig) {
+    if(!scene || !frame || frame.reduced) return;
+    const {T}=frame, now=performance.now();
+    for(const item of frame.show) {
+      const {r,pulse}=item;
+      if(!r.fits || !pulse?.i) continue;
+      const from=r.desks[pulse.i-1];
+      if(from?.t!=='bay' || from.id!==pulse.fromDock || from.agentId!==pulse.from) continue;
+      const tiles=r.segments.find(s=>s.to===pulse.i)?.tiles;
+      if(!tiles?.length) continue;
+      const age=Math.max(0,now-pulse.at);
+      const prog=age/Math.min(800,1650/Math.max(1,tiles.length-1));
+      if(prog>=.68) continue;
+      const p=scene.local(tiles[0]), q=scene.local(tiles[1] || tiles[0]);
+      const f=age*(tiles.length-1)/1650;
+      item.carry=rig.lift({id:pulse.at,...p,prog,payload:{
+        kind:'chain',box:'product',fromDockId:from.id,fromAgentId:from.agentId
+      }}, (p.x+.5+(q.x-p.x)*f)*T,(p.y+.5+(q.y-p.y)*f)*T);
+    }
+  }
   function overlay(ctx) {
     if(!frame || !scene) return;
     const {T,scale,st,show,reduced}=frame, {local}=scene, px=(window.devicePixelRatio||1)/scale;
@@ -217,6 +305,13 @@ const FloorRoutes = (() => {
       if(!p.agentId || (p.t!=='desk' && p.t!=='desk2')) continue;
       const desk=local(p), cx=(desk.x+(p.w||1)/2)*T;
       reserved.push({x:cx-62*unit,y:desk.y*T-T-19*unit,w:124*unit,h:19*unit});
+    }
+    if(draft?.grow) {
+      const rect=draft.grow.rect, start=local({x:rect.x1,y:rect.y1});
+      ctx.save();ctx.strokeStyle='#ffd18b';ctx.lineWidth=1.6*px;
+      ctx.setLineDash([5*px,3*px]);
+      ctx.strokeRect(start.x*T,start.y*T,(rect.x2-rect.x1+1)*T,(rect.y2-rect.y1+1)*T);
+      ctx.restore();
     }
     const pt=p=>[(p.x+(p.w||1)/2)*T,(p.y+(p.h||1)/2)*T];
     ctx.save();
@@ -240,7 +335,7 @@ const FloorRoutes = (() => {
       for (const side of [-1,1]) ctx.fillRect(-.36*T,side*.4*T-px,T*.72,px*2);
       ctx.restore();
     }
-    for(const {r,active,pulse} of show) {
+    for(const {r,active,pulse,carry} of show) {
       const color=active?'#85ffcb':'#ffd18b';
       const seats=r.desks.map(p=>p && local(p));
       ctx.lineWidth=1.3*px; ctx.strokeStyle=color;
@@ -299,7 +394,21 @@ const FloorRoutes = (() => {
         const t=reduced ? .8 : Math.min(1,Math.max(0,(performance.now()-pulse.at)/1650));
         const offset=t*(path.length-1), f=offset%1;
         const [x,y]=pt(path[Math.floor(offset)]), [u,v]=pt(path[Math.ceil(offset)]);
-        Conveyor.drawCrate(ctx,x+(u-x)*f,y+(v-y)*f,'product');
+        Conveyor.drawCrate(ctx,carry?.x ?? x+(u-x)*f,carry?.y ?? y+(v-y)*f,'product');
+      }
+      // A closed door or a packed floor has no walkable line. On a real
+      // handoff, signal departure and arrival at the seats without drawing
+      // through the wall. Nothing animates while merely editing or idle.
+      if(pulse && !path?.length && !r.physical) {
+        const progress=(performance.now()-pulse.at)/1650;
+        for(const i of [pulse.i-1,pulse.i]) {
+          const p=seats[i];
+          if(!p) continue;
+          const t=reduced ? .5 : Math.min(1,Math.max(0,progress*1.6-(i===pulse.i ? .6 : 0)));
+          const [x,y]=pt(p);
+          ctx.save();ctx.globalAlpha=Math.sin(t*Math.PI);
+          ctx.beginPath();ctx.arc(x,y,T*(.55+t),0,2*Math.PI);ctx.stroke();ctx.restore();
+        }
       }
       if(r.row.id===chosen) for(const p of r.ports) {
         const [x,y]=pt(local(p));
@@ -370,7 +479,7 @@ const FloorRoutes = (() => {
     }
     ctx.restore();
   }
-  return {focus,preview,start:focus,owns,placed,click,hit,draw,overlay,reviewRects,reviewShare,visibleRoom,visibleDesk,coversRoute,reserveRoom:b=>frame?.roomLabels.push(b),moving:()=>moving,
+  return {focus,preview,previewFloor,stations,buildFloor,drawBuild,start:focus,owns,placed,click,hit,draw,lift,overlay,reviewRects,reviewShare,visibleRoom,visibleDesk,coversRoute,reserveRoom:b=>frame?.roomLabels.push(b),moving:()=>moving,
     highlight(key){stopWatching();draft=review=null; chosen=key; step=0; highlightOnly=true;},
     clear(){stopWatching();chosen='';step=0; draft=review=null; highlightOnly=false;},finish(key){pulses.delete(key);}};
 })();

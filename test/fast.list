@@ -1812,7 +1812,12 @@ test/linedraft.test.js
 test/workflows-window.test.js
 test/workflow-strip.test.js
 test/crew-focus.test.js
+test/crewjobs.test.js
 test/workflow-routes.test.js
+test/workstation-layout.test.js
+test/workstation-home.test.js
+test/connected-room-equipment.test.js
+test/projected-operator.test.js
 test/build-mode-easy.test.js
 test/build-hand.test.js
 test/refit-firstride-stale.test.js

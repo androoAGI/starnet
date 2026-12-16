@@ -39,7 +39,7 @@ A.ok(/id="wf-send-stop"/.test(sendDyn) && /H\.stopSample\(\)/.test(sendDyn), '�
 /* found walking a fresh station: the job ran, and a card whose job box kept the cursor never showed it riding or what came back */
 A.ok(/'<div data-live="send">' \+ sendDynHTML\(f\) \+ '<\/div><\/section>'/.test(trig) && /LIVE\.send = \(f, n\) => \(n\.contains\(document\.activeElement\) \? null : sendDynHTML\(f\)\);/.test(panel),
   'the SEND box\'s moving parts are a LIVE region: they follow the job whatever has focus, never rebuilt under the cursor');
-A.ok(/const h = fn\(f, n\); if \(h != null\) n\.innerHTML = h;/.test(panel) && /function wireLive\(\) \{[^\n]*wireSend\(\); \}/.test(panel) && /if \(!send \|\| send\._wired\) return;/.test(sendDyn),
+A.ok(/const h = fn\(f, n\); if \(h != null\) n\.innerHTML = h;/.test(panel) && /\bwireSend\(\);/.test(A.fnBody(panel,'  function wireLive() {')) && /if \(!send \|\| send\._wired\) return;/.test(sendDyn),
   '…a live region can be left as it is, and a rebuilt one is wired again (once per element)');
 A.ok(/job\.blur\(\);/.test(sendDyn) && /const nrIn = \$\('#wf-nr-in'\); if \(nrIn\) nrIn\.blur\(\);/.test(panel) && /if \(si\) si\.blur\(\);/.test(panel),
   '…and SEND, SUGGEST FIXES and RUN ONE REAL JOB take the cursor out of their box first (WebKit keeps it there on a click)');

@@ -28,13 +28,13 @@
   font:19px/1.12 'VT323',monospace;
 }
 #rs-rename::backdrop { background:rgba(2,4,7,.42); }
-#rs-rename form { display:grid; gap:12px; padding:15px; border-radius:11px; background:var(--vx-lcd,#101011); box-shadow:var(--vx-well-shadow,none); }
-#rs-rename label { text-transform:uppercase; letter-spacing:2px; }
+#rs-rename form { display:grid; gap:6px; padding:15px; border-radius:11px; background:var(--vx-lcd,#101011); box-shadow:var(--vx-well-shadow,none); }
+#rs-rename label { color:var(--deck-muted,var(--ph)); font-size:17px; }
 #rs-rename input {
   box-sizing:border-box; width:100%; min-width:0; padding:7px 9px; border-radius:6px; color:var(--vx-core,var(--ph-bright));
   background:var(--vx-well,#090a0c); border:1px solid var(--ph-dim); font:21px/1 'VT323',monospace;
 }
-#rs-rename footer { display:flex; justify-content:flex-end; gap:7px; }
+#rs-rename footer { margin-top:5px; display:flex; justify-content:flex-end; gap:7px; }
 #rs-rename button {
   font:inherit; padding:5px 13px; border-radius:7px; background:var(--vx-cap,#292c31);
   color:var(--vx-core,var(--ph)); box-shadow:var(--vx-cap-shadow,none); border:0; cursor:pointer;
@@ -42,6 +42,24 @@
 #rs-rename button[type=submit] { background:var(--vx-cap-on,var(--ph)); color:var(--vx-ink-hot,#080a0b); box-shadow:var(--vx-cap-on-shadow,none); }
 #rs-rename button:hover { filter:brightness(1.18); }
 #rs-rename :focus-visible { outline:2px solid var(--ph); outline-offset:2px; }
+
+#rs-rename.rs-with-tools { width:min(388px,91vw); max-height:86vh; overflow:auto; }
+#rs-rename .rs-equipment {
+  display:grid; gap:9px; padding:15px; border-radius:11px; background:var(--vx-lcd,#101011);
+  box-shadow:var(--vx-well-shadow,none); overflow-wrap:anywhere;
+}
+#rs-rename form + .rs-equipment { margin-top:5px; }
+#rs-rename h2, #rs-rename .rs-equipment p { font:inherit; margin:0; }
+#rs-rename h2 { color:var(--vx-core,var(--ph-bright)); text-transform:uppercase; letter-spacing:1.5px; }
+#rs-rename .rs-equipment :is(p,small) { font-size:17px; color:var(--deck-muted,var(--ph)); }
+#rs-rename .rs-equipment [role=alert] { color:var(--vx-core,var(--ph-bright)); }
+#rs-rename .rs-device { border-top:1px solid var(--ph-dim); padding-top:8px; }
+#rs-rename .rs-device b { margin-right:5px; color:var(--vx-core,var(--ph-bright)); font:19px/1.1 'VT323',monospace; }
+#rs-rename .rs-device > div { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:7px; }
+#rs-rename .rs-device strong { font-weight:normal; text-transform:uppercase; letter-spacing:1px; }
+#rs-rename .rs-device button { flex:none; min-width:104px; }
+#rs-rename .rs-equipment > button { justify-self:end; }
+#rs-rename .rs-equipment:only-child .rs-device button { background:var(--vx-cap-on,var(--ph)); color:var(--vx-ink-hot,#080a0b); box-shadow:var(--vx-cap-on-shadow,none); }
 
 /* The station overseer remains available in every room. */
 html body #crew .crew-row[hidden] { display: none !important; }

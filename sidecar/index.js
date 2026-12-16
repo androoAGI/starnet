@@ -9382,6 +9382,7 @@ function settleCronWorkitem(runId, reason, facts) {
 // the autonomous tick driver — pure orchestration with every ambient dep injected here
 // (timer/now/id/fs/provider credentials).
 function cronContextFor(job, jobs) {
+  if (job && job.workflowBinding) require('./workflow-edit.js').assertReady(job, () => saveStore.loadState('agent'), Date.now());
   const refs = cronStringList(job && job.contextFrom, 8, /^[A-Za-z0-9_-]{1,40}$/);
   if (!refs.length) return '';
   const blocks = [], seen = new Set(); let budget = 24000;
@@ -15178,10 +15179,7 @@ function quiesceForProcessFault() {
   contain('handoffs', () => { if (handoffRunner) { handoffRunner.haltAll('the station hit an internal fault and stopped its background work'); markFaulted(...handoffRunner.inflights()); killAll(null, ...handoffRunner.inflights()); } });
   // the walks of held jobs a person let go on (line-hold lane, S4): the station's own fault, never an E-STOP nobody pressed
   contain('resumed-lines', () => { markFaulted(lineResumeInflight); killAll(null, lineResumeInflight); });
-  // the whole-line SAMPLE hub's run (POST /api/routing/sample) is real spend too — its own containment for the same
-  // reason as the triggers above (sampleHub is declared further down this file). stopCause 'fault': its record and its answer
-  // name the station's fault, never "you stopped this job" (wave 2 repair, conveyor-backend-08's sibling)
-  contain('sample', () => { if (sampleInFlight) { sampleInFlight.stopRequested = true; sampleInFlight.stopCause = 'fault'; } markFaulted((sampleHub && sampleHub._internals) ? sampleHub._internals.inflight : null); killAll(null, (sampleHub && sampleHub._internals) ? sampleHub._internals.inflight : null); });
+  contain('sample', () => { const hubs = sampleRuns.halt('fault'); markFaulted(...hubs); killAll(null, ...hubs); });
   // every run runOnce drives by id (routine fires, hops, triggers, hubs, /v1, a turn still queued) through its run-table stop, after the kills above
   contain('run-table', () => runTable.stopAll('fault'));
   contain('groups', () => groupSessions && groupSessions.halt && groupSessions.halt());
@@ -15362,7 +15360,7 @@ function answerRoutingHint(res, hint) {
 /* ---- GET /api/routing/sample — inert feature discovery for the Build Mode finish-the-line card. ---- */
 function handleRoutingSampleStatus(_req, res) {
   res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-  res.end(JSON.stringify({ ok: true, available: true }));
+  res.end(JSON.stringify({ ok: true, available: true, running: sampleRuns.status() }));
 }
 
 /* ---- POST /api/routing/sample — PROOF: feed ONE real, clearly-labeled work item through the armed line.
@@ -15379,7 +15377,7 @@ function handleRoutingSampleStatus(_req, res) {
    Contract (the finish-the-line card feature-detects this endpoint):
      · every refusal is 409 {ok:false,error} — never 404, so "route exists but refuses" is distinguishable
        from "old sidecar without the route" (400 only for unparseable JSON);
-     · ONE sample in flight per station (the lock is taken synchronously before the first await);
+     · named, addressed manual jobs may overlap when their assigned crews are disjoint. Legacy requests stay exclusive;
      · 200 answers only after the line DELIVERED: { replies, runs, delivered, streamId, totalUsd } are the
        real recorded outcomes (runs.jsonl rows scoped by the sample's own streamId — never synthesized).
    The workitem events carry an additive `sample:true` marker (obj() stanzas in shared/events.js set no
@@ -15726,19 +15724,7 @@ const SAMPLE_TEXT = 'SAMPLE JOB: summarize what this work line does, in three se
 const SAMPLE_PERSONA = 'You are an agent aboard the STARNET station. This is a clearly-labeled SAMPLE JOB — a small test '
   + 'crate the Commander sent through the work line to prove it runs end to end. Do the small task directly and '
   + 'report the result clearly, in a few sentences.';
-let sampleHub = null;        // lazy singleton, one per station — mirrors getDevHub
-let sampleResolved = null;   // one-shot resolution slot (one-resolver law: telemetry reads the hub's own pick)
-let sampleLineOutcome = null; // terminal chain truth for the current proof; clean runs alone are not OUTBOX proof
-let sampleInFlight = null;   // { streamId, workitemId, startedAt } — ONE sample per station, tracked
-/* LINE-SCOPED PROOF (2026-08-10 audit — "sample not line-scoped"). The FINISH card is titled for ONE line
-   ("FINISH ‹LINE B›") and posts { line: c.key } — the lineComponents key, which IS the compiled plan's
-   lineId (pipeline.js attaches lineId = c.key; one namespace by construction). The route used to read only
-   body.text, so on a two-line floor the card's sample dispatched down whichever line's source compiled
-   first. This slot carries the requested lineId for the CURRENT dispatch only — set under the in-flight
-   lock before onInbound, cleared in the same finally, and read by the hub's resolveAgent closure below so
-   the ONE counter-advancing resolution (one-resolver law) walks only the named line's own doors. */
-let sampleLineScope = null;
-const sampleReplies = [];    // outbound text the line delivered for the CURRENT sample (cleared per dispatch)
+const sampleRuns = require('./routing/manual-runs.js').makeManualRuns();
 function sampleRunConfigFor(agentId) {
   // Installed stations own their model/provider on the roster: the ONE resolution (channelRunConfigFor -> runWireFor), the
   // agent's pin else the station default. A headless host that has never received a roster runs the environment rule
@@ -15749,9 +15735,8 @@ function sampleRunConfigFor(agentId) {
   }
   return devHubSecrets();
 }
-function getSampleHub() {
-  if (sampleHub) return sampleHub;
-  sampleHub = makeChannelHub(makeHubDeps('sample', {
+function getSampleHub(sampleInFlight, sampleLineScope, sampleReplies) {
+  const sampleHub = makeChannelHub(makeHubDeps('sample', {
     channel: 'sample',
     maxMessageLength: 4000,
     agentPrefix: 'smp_',
@@ -15768,8 +15753,8 @@ function getSampleHub() {
     jobId: () => sampleInFlight && sampleInFlight.jobId,
     jobEntry: 'sample',
     onJobSettled: result => { if (sampleInFlight) sampleInFlight.result = result; },
-    onResolved: (info) => { sampleResolved = info; },
-    onLineOutcome: (info) => { sampleLineOutcome = info; },
+    onResolved: (info) => { sampleInFlight.resolved = info; },
+    onLineOutcome: (info) => { sampleInFlight.lineOutcome = info; },
     streamId: () => (sampleInFlight && sampleInFlight.streamId) || undefined
   }));
   return sampleHub;
@@ -15780,20 +15765,15 @@ async function handleRoutingSample(req, res) {
 }
 /* RUN ONE REAL JOB down a line: the route above (the Workflow panel's TEST, WORKFLOWS' SEND A JOB) and the lead's
    station.test_line (2026-10-01) both come here, so a test the lead runs is the very job the Commander's button sends:
-   the same one-per-station lock, the same refusals, the same job record in the OUTBOX. Answers { code, obj }. */
+   one admission check, a private hub and the same OUTBOX record per job. Answers { code, obj }. */
 async function runSampleJob(readArgs) {
   const json = (code, obj) => ({ code, obj });
-  // ONE PER STATION — the lock is claimed in this synchronous slice (before any await), so two concurrent
-  // posts can never both dispatch. Refusal paths below release it before answering.
-  if (sampleInFlight) {
-    const age = Math.max(0, Math.round((Date.now() - sampleInFlight.startedAt) / 1000));
-    return json(409, { ok: false, error: 'a sample job is already riding the line (started ' + age + 's ago) — wait for it to deliver.' });
-  }
-  sampleInFlight = { streamId: 'sample-' + crypto.randomUUID().slice(0, 8), workitemId: '', startedAt: Date.now(), turns: {} };   // turns: this job's hop history (perFireStore)
+  const sampleInFlight = { streamId: 'sample-' + crypto.randomUUID(), startedAt: Date.now(), turns: {} };
+  sampleRuns.begin(sampleInFlight, readArgs.signal, () => stopSampleJob(sampleInFlight));
   try {
     let body = {};
     try { body = (await readArgs()) || {}; }
-    catch (_) { return json(400, { ok: false, error: 'bad json' }); }   // the finally releases the lock on every exit
+    catch (_) { return json(400, { ok: false, error: 'bad json' }); }
     const text = String(body.text == null ? '' : body.text).trim().slice(0, 2000) || SAMPLE_TEXT;
     /* the line this proof is FOR (additive, 2026-08-10): the FINISH card posts { line: c.key } — the same
        lineId namespace the compiled plan carries (lineComponents key === plan lineId). Absent -> exactly
@@ -15813,32 +15793,15 @@ async function runSampleJob(readArgs) {
     if (!plan) {
       return json(409, { ok: false, error: 'no work line is armed — draw a complete line (INBOX → belts → a crewed dock) and it arms itself.' });
     }
-    // Refuse a stale destination before opening a job or spending model quota.
+    const conflict = require('./workflow-edit.js').manualConflict(line, plan, body.expectedSteps, Date.now());
+    if (conflict) return json(409, { ok: false, error: conflict });
     if (body.expectedApp !== undefined && !workflowDelivery.matches(plan, line, body.expectedApp))
       return json(409, { ok: false, error: 'The workflow app changed. Reopen the workflow and check where results go.' });
     if (line && !((Array.isArray(plan.lines) ? plan.lines : []).some(l => l && String(l.lineId) === line))) {
       return json(409, { ok: false, error: 'no armed work line is named "' + line + '" — the floor changed since this card was drawn; re-open the line and try again.' });
     }
-    /* side-effect-free precondition: does the armed line reach ANY crewed dock through its own doors?
-
-       This must NEVER name a dock. It used to run Pipeline.resolveTarget with a static lane picker while the
-       real dispatch below runs the router's round-robin one — two resolutions of the same floor that legitimately
-       disagree on a SPLITTER (the check would clear lane 0 while the run took lane 1, or refuse on a lane-0
-       dead end while a crewed dock sat on lane 1). A pre-flight that can name a different dock than the run is
-       a pre-flight that is lying about the run.
-
-       `plan.reach` is the compiled answer to exactly the question a refusal needs — "which bound bays do this
-       plan's INBOX sources actually feed?", a BFS that fans every junction lane, so it is lane-choice-blind by
-       construction and cannot disagree with any single dispatch. It is also the same fact lineOriginOf keys the
-       line gate on, so the refusal and the line semantics quote ONE artifact. The hub's own resolveAgent call
-       below stays the one and only counter-advancing resolution (one-resolver law). */
-    /* When the proof is line-scoped, the same reach question is asked OF THAT LINE: a dock counts only
-       when the plan's sources feed it AND it sits on the named line. Asked of the DOCK layer (reachDock +
-       lineOfDock — multi-bay: an agent crewing bays on two lines has one lineOfAgent entry, its entry dock's,
-       so the agent view refused a working second line); a plan with no dock layer falls back to the agent
-       view. Lines are connected components, so a dock on line B is only ever reachable through line B's own
-       doors — the intersection is exact, still lane-choice-blind, and the refusal still never names a dock.
-       ONE helper (trigger-runner.crewedDocksOnLine) answers this for the sample AND every line trigger. */
+    // Every reachable dock belongs to the reservation, including both sides
+    // of splitters. Only the hub's own resolveAgent advances a lane counter.
     const reachedDocks = crewedDocksOnLine(plan, line || null);
     if (!reachedDocks.length) {
       return json(409, line
@@ -15850,6 +15813,8 @@ async function runSampleJob(readArgs) {
       return json(409, { ok: false, error: 'no provider/model is configured for headless runs — connect a provider and set a default model first.' });
     }
 
+    const refusal = sampleRuns.claim(sampleInFlight, body, plan, line, reachedDocks);
+    if (refusal) return json(409, { ok: false, error: refusal.error });
     // ■ STOP pressed while the line was still being checked (POST /api/routing/sample/stop): nothing runs, nothing is spent
     if (sampleInFlight.stopRequested) return json(409, { ok: false, stopped: true, error: 'stopped before it started — nothing ran.' });
     const t0 = Date.now();
@@ -15859,17 +15824,13 @@ async function runSampleJob(readArgs) {
       sampleInFlight.jobId = sampleInFlight.job.id;
     }
     const streamId = sampleInFlight.streamId;
-    sampleReplies.length = 0;
-    const hub = getSampleHub();
-    sampleResolved = null;
-    sampleLineOutcome = null;
-    // scope the ONE resolution to the named line's doors (read by the hub's resolveAgent closure);
-    // safe under the in-flight lock — one sample per station means one scope per dispatch.
-    sampleLineScope = line || null;
+    const sampleReplies = [];
+    const hub = sampleInFlight.hub = getSampleHub(sampleInFlight, line || null, sampleReplies);
     // same intercept shape as the dev seam: resolution lands synchronously in onInbound's first slice; only a
     // real TASK directive places a crate (the belt is work-only); the settle owns the queue decrement.
     const settled = Promise.resolve(hub.onInbound({ chatId: SAMPLE_CHAT, userId: String(body.userId || 'commander'), text: text, chatType: 'dm' }))
       .catch(e => { console.warn('[routing-sample] error:', (e && e.message) || e); return { error: (e && e.message) || String(e) }; });
+    const sampleResolved = sampleInFlight.resolved;
     let agentId = '', workitemId = '', isTask = false, entryLineId = null;
     try {
       if (sampleResolved && String(sampleResolved.chatId) === SAMPLE_CHAT && sampleResolved.agentId) {
@@ -15885,8 +15846,8 @@ async function runSampleJob(readArgs) {
         }
       }
     } catch (e) { console.warn('[routing-sample] intercept error:', (e && e.message) || e); }
-    sampleResolved = null;
     await settled;
+    const sampleLineOutcome = sampleInFlight.lineOutcome;
     // the REAL recorded outcomes: runs.jsonl rows carrying this sample's streamId (newest-first from the
     // store, so [0] is the LAST stage that ran — the one whose reply the line delivered).
     let runs = [], anyProvenWork = null;   // anyProvenWork: did ANY stage of this job do proven work (the receipt rule)? null = unread
@@ -15966,32 +15927,28 @@ async function runSampleJob(readArgs) {
   } finally {
     // a job whose route threw after it went out is never left "running"
     if (sampleInFlight && sampleInFlight.jobId) { try { lineRunner.settle(sampleInFlight.job, { stopCode: 'station_fault', error: 'the station hit an error while the job was out' }); } catch (e) { failNote('linejobs.finish', e); } }
-    sampleInFlight = null;
-    sampleLineScope = null;
+    sampleRuns.finish(sampleInFlight);
   }
 }
-/* ---- POST /api/routing/sample/stop — ■ STOP for RUN ONE REAL JOB (2026-09-29).
-   The Workflow panel's TEST › RUN ONE REAL JOB had no stop: while the job rode the line the panel showed only a disabled
-   "THE JOB IS RIDING THE LINE…", and the one way out was the station-wide E-STOP. This stops THIS station's one sample
-   and nothing else: the sample hub's live runs (its entry run AND every stage it chains live in its inflight record)
-   die the way E-STOP kills them (sidecar/halt.js killAll gives them the endReason 'halted', so the chain goes no further
-   and no stale reply is delivered), and the in-flight POST answers stopped:true — the panel says STOPPED from the
-   server's own answer, never on the click alone. A stop that lands before the first run starts is honoured by the POST
-   itself (stopRequested). Same contract as the sample route: behind the launch token, and 409 {ok:false,error} when
-   there is nothing to stop — never 404. */
-function stopSampleJob() {
+// A stale or unaddressed Stop never falls through to another workflow.
+function stopSampleJob(sampleInFlight) {
   if (!sampleInFlight) return null;
   sampleInFlight.stopRequested = true;
+  const sampleHub = sampleInFlight.hub;
   let halted = 0;
   try { halted = killAll(null, (sampleHub && sampleHub._internals) ? sampleHub._internals.inflight : null); }
   catch (e) { failNote('routing.sample.stop', e); }
   return { halted, streamId: sampleInFlight.streamId };
 }
-function handleRoutingSampleStop(_req, res) {
+function handleRoutingSampleStop(req, res) {
   const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  const r = stopSampleJob();
-  if (!r) return json(409, { ok: false, error: 'no sample job is riding the line — nothing to stop.' });
-  return json(200, { ok: true, stopped: true, halted: r.halted, streamId: r.streamId });
+  return readBody(req, 4096).then(raw => {
+    let body;
+    try { body = raw.trim() ? JSON.parse(raw) : {}; } catch (_) { return json(400,{ok:false,error:'bad json'}); }
+    const r = stopSampleJob(sampleRuns.target(body));
+    if (!r) return json(409, { ok: false, error: 'no sample job is riding the line with that address — nothing to stop.' });
+    return json(200, { ok: true, stopped: true, halted: r.halted, streamId: r.streamId });
+  }, () => json(413,{ok:false,error:'Stop request too large.'}));
 }
 
 /* ---- LINE TRIGGERS (2026-09-23, owner-approved) — /api/routing/triggers[/:id[/secret]] + POST /api/hooks/:id.
@@ -19126,6 +19083,12 @@ function handleCronUpdate(req, res) {
   const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
   readBody(req, 1 << 16).then(async raw => {
     let body; try { body = JSON.parse(raw) || {}; } catch (e) { return json(400, { error: 'bad json' }); }
+    if (body.workflowEdit) return require('./workflow-edit.js').handle(body.workflowEdit, {
+      json, jobs: () => cronJobs, read: () => saveStore.loadState('agent'), withCronWrite, leases: cronDriver.leases,
+      now: Date.now, running: id => sampleRuns.status().some(r => !r.line || r.line === id),
+      hasAgent: id => id === 'agent' || agentRoster.has(id), parseAgent: parseCronAgentIdOr400,
+      scan: cronGuard.scanRoutinePrompt, degraded: () => !!cronDegraded
+    });
     const id = String(body.id || '');
     if (!cronStore.getJob(cronJobs, id)) return json(404, { error: 'no such routine' });
     const patch = Object.assign({}, body.patch || {});
@@ -23536,19 +23499,8 @@ async function runOnceCore(o) {
     lenderName: o.delegatedBy ? String((agentRoster.get(o.delegatedBy) || {}).name || o.delegatedBy) : '',
     planMemo: stationPlanMemo, lineMenu: stationLineMenu, kitMenu: stationKitMenu, presetMenu: stationPresetMenu, styleMenu: stationStyleMenu, roomMenu: stationRoomMenu,
     userProps,   // MAKE A PROP: the station's own prop maker (StarNet credits), for station.make_prop
-    // TEST A LINE: the very job SEND A JOB sends, for station.test_line. A stopped lead run (or the tool's own timeout)
-    // stops ITS job the way the panel's STOP does — it used to ride on, spending, holding the one-per-station lock.
-    sampleLineJob: (args, signal) => {
-      const before = sampleInFlight;
-      const p = runSampleJob(async () => args);
-      const mine = sampleInFlight !== before ? sampleInFlight : null;   // the lock is claimed synchronously; a 409 claims nothing
-      if (mine && signal) {
-        const stopMine = () => { if (sampleInFlight === mine) stopSampleJob(); };
-        if (signal.aborted) stopMine(); else signal.addEventListener('abort', stopMine, { once: true });
-        p.finally(() => signal.removeEventListener('abort', stopMine)).catch(swallow('station.test_line.unwire'));
-      }
-      return p;
-    },
+    // The tool cannot claim a UI stop address. Its abort signal belongs to its own invocation.
+    sampleLineJob: (args, signal) => runSampleJob(Object.assign(async () => ({ ...args, requestId: undefined }), { signal })),
     startLine: spec => startLineFor(spec),                 // WHAT STARTS A LINE: the panel's own schedule + trigger cores, for station.start_line
     // station.layout's HARNESS facts (audit 2026-09-28): the plan the router actually holds, each line's effective
     // budget (the runner's own effectiveLimits), and today's numbers since local midnight (the line plate's window)
@@ -28429,11 +28381,9 @@ function handleHalt(req, res) {
   // plugins' BACKGROUND JOBS stop with everything else; their processes stay up so a pre_tool_call veto keeps guarding
   // (killing them made every plugin hook answer "allow" until RESUME). RESUME unpauses the jobs.
   try { pluginRuntime.setJobsPaused(true); } catch (e) { failNote('plugins.halt', e); }
-  // the whole-line SAMPLE hub (POST /api/routing/sample): its entry run AND every stage it chains live in its inflight record
-  const sampleInflight = (sampleHub && sampleHub._internals) ? sampleHub._internals.inflight : null;
-  if (sampleInFlight) sampleInFlight.stopRequested = true;   // its record says STOPPED, never "did not finish cleanly — send it again"
+  const sampleInflights = sampleRuns.halt();
   // Preserve the existing attempted-owner count, then mark/abort hubs before the final fresh-core stop below.
-  const halted = runTable.stopOwners('estop') + killAll(null, tgInflight, dcInflight, ...genericInflights, ...tgBotInflights, devInflight, stepTest ? stepTest.inflight : null, ...triggerInflights, lineResumeInflight, sampleInflight);   // owned runs + ALL channel hub runs (see sidecar/halt.js) + the walks of held jobs a person let go on
+  const halted = runTable.stopOwners('estop') + killAll(null, tgInflight, dcInflight, ...genericInflights, ...tgBotInflights, devInflight, stepTest ? stepTest.inflight : null, ...triggerInflights, lineResumeInflight, ...sampleInflights);   // owned runs + ALL channel hub runs (see sidecar/halt.js) + the walks of held jobs a person let go on
   // a phone task accepted a moment ago gets its owned admission only on the next tick (host.send's setImmediate): stop it too, so an
   // E-STOP pressed in that gap never lets it start (QA 2026-10-02). Counted once — those not already inside `halted`.
   let phoneAborted = 0;

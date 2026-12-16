@@ -194,11 +194,14 @@
     const id = st.agentRoomId(agentId, dockId), room = id && st.roomById(id);
     if (!room || st.bayObjects(agentId, dockId).includes('dish')) return null;
     const { keep } = clearance(st, st.doc(), id, null, true);
+    const layout=typeof WorkstationLayout!=='undefined'?WorkstationLayout:require('./workstationlayout');
+    const model=typeof WorldModel!=='undefined'?WorldModel:require('./worldmodel');
     for (const r of room.rects) {
       for (let y = r.y1; y < r.y2; y++) {
         for (let x = r.x1; x < r.x2; x++) {
           if (keep.has(key(x, y)) || keep.has(key(x + 1, y)) || keep.has(key(x, y + 1)) || keep.has(key(x + 1, y + 1))) continue;
-          if (st.canPlaceProp('comms_dish', x, y, 2, 2).ok) return { t: 'comms_dish', x, y, w: 2, h: 2, block: true };
+          const dish={ t: 'comms_dish', x, y, w: 2, h: 2, block: true };
+          if (st.canPlaceProp(dish.t,x,y,dish.w,dish.h).ok && layout.allowsProp(st,dish,model)) return dish;
         }
       }
     }

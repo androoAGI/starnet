@@ -7,7 +7,7 @@
        readout points at CONNECT › ABILITIES, never a SKILLS tab the dossier does not have;
      - the FIELD MANUAL's CONTROLS calls BUILD MODE key 9 by build.js's own label (CONVEYOR LINES), lists the APPS
        dock and the keys that work anywhere — each backed by a real handler in the app;
-     - the manual and the HELP chapter send waiting items to NEEDS YOU at the top of SESSIONS first;
+     - the manual and HELP point to requests under each agent in CREW and to the bell;
      - START FRESH is not listed under APP & BACKUP (it lives only on the boot recovery screen);
      - MY WORK's display words read TASKS / AGENT DOSSIER while the window keys stay `tasks` / `agents`;
      - BROWSER settings never promise "your own Chrome" (outputbrowser.js does not offer it);
@@ -96,11 +96,11 @@ A.ok(!/\['Alt \+ H'/.test(tutorial), 'CONTROLS never lists Alt+H: no handler for
   A.ok(/e\.shiftKey && e\.key === 'F10'\)\) \{ e\.preventDefault\(\); const b = li\.getBoundingClientRect\(\); openProjectMenu\(/.test(read('frontend/app/app.js')), 'a project row\'s Shift+F10 opens its actions');
 }
 
-// ---- NEEDS YOU first ----
-A.ok(/NEEDS YOU at the top of SESSIONS lists every one still waiting \(also NOTIFICATIONS › NEEDS YOU\)/.test(manualSrc),
-  'the manual sends waiting approvals to NEEDS YOU at the top of SESSIONS first');
-A.ok(/<b>NEEDS YOU<\/b> at the top of SESSIONS lists every job waiting on you \(also <b>NOTIFICATIONS › NEEDS YOU<\/b>\)/.test(tutorial),
-  'the HELP chapter\'s WAITING entry names NEEDS YOU');
+// ---- Requests in Crew and in the bell ----
+A.ok(manualSrc.includes('Look under the agent in CREW. The bell lists all requests in NOTIFICATIONS › NEEDS YOU.'),
+  'the manual names the agent in CREW and the station-wide list in the bell');
+A.ok(tutorial.includes('Look under the agent in <b>CREW</b>. Choose <b>ALL ROOMS</b> to see everyone. The top-right bell lists all requests in <b>NOTIFICATIONS › NEEDS YOU</b>.') && read('frontend/app/easy-play.js').includes('Look under each agent in CREW for requests, live work and new replies. Choose ALL ROOMS for the whole crew.'),
+  'the HELP chapter\'s WAITING entry and quick answer name the room filter and Crew');
 
 // ---- START FRESH is a boot-screen door only ----
 const Places = require('../frontend/app/places.js');

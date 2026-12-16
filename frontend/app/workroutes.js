@@ -5,7 +5,8 @@ const WorkRoutes = (() => {
   const rows=(st,P)=>P.workflowRows(st.doc().meta.workflows);
   const at=(x,y)=>x+','+y;
   const dirs=[[1,0,'E'],[0,1,'S'],[-1,0,'W'],[0,-1,'N']];
-  const desk=(st,id)=>st.props().find(p=>p.agentId===id && st.capForProp(p.t)==='computer');
+  const layouts=()=>typeof WorkstationLayout!=='undefined'?WorkstationLayout:typeof require==='function'?require('./workstationlayout'):null;
+  const desk=(st,id)=>st.homeWorkstation?st.homeWorkstation(id):st.props().find(p=>p.agentId===id && st.capForProp(p.t)==='computer');
   const room=(st,p)=>p && st.roomAt(p.x,p.y);
   const cache=new WeakMap();
   // Keep the same door and wall clearance as the walking crew. Canvas
@@ -14,10 +15,18 @@ const WorkRoutes = (() => {
   function floorOf(st) {
     const seq=st.getSeq(), prior=floors.get(st);
     if (prior?.seq===seq) return prior;
-    const geo=st.projectGeometry(), T=geo.TILE, {tx,ty}=geo.origin;
+    const geo=st.projectGeometry({},true), T=geo.TILE, {tx,ty}=geo.origin;
     const clear=(x,y,a=x,b=y)=>geo.clearFootSegment(
       (x-tx+.5)*T,(y-ty+.5)*T,(a-tx+.5)*T,(b-ty+.5)*T);
     const fixed=new Set(Object.keys(st.doc().belts||{}));
+    // A temporary pulse must not appear to enter another workflow's station.
+    for(const row of Array.isArray(st.doc().meta?.workflows)?st.doc().meta.workflows:[]) {
+      if(!row?.layout || row.mode!=='saved') continue;
+      const r=layouts()?.geometry(st,row);
+      if(!r) continue;
+      for(const p of r.desks) for(let x=0;x<p.w;x++) for(let y=0;y<p.h;y++) fixed.add(at(p.x+x,p.y+y));
+      for(const t of [...r.ports,...r.segments.flatMap(s=>s.tiles)]) fixed.add(at(t.x,t.y));
+    }
     for (const p of st.props()) {
       for(let x=p.x;x<p.x+(p.w||1);x++) for(let y=p.y;y<p.y+(p.h||1);y++) fixed.add(at(x,y));
     }
@@ -29,7 +38,11 @@ const WorkRoutes = (() => {
     const desks=row.tasks.map(t=>desk(st,t.aid));
     const rooms=desks.map(p=>room(st,p));
     const empty={desks,rooms,segments:[],ports:[],fits:false};
-    const physical=row.mode==='saved';
+    if(row.mode==='saved' && row.layout) {
+      const physical=layouts()?.geometry(st,row);
+      if(physical) return physical;
+      empty.displaced=true;
+    }
     if (!desks.length || rooms.some(r=>!r) || !['saved','draft','once'].includes(row.mode)) return empty;
     const {clear,fixed}=floorOf(st), used=new Set();
     const blocked=(x,y)=>fixed.has(at(x,y)) || used.has(at(x,y));
@@ -87,38 +100,19 @@ const WorkRoutes = (() => {
     }
     const exclusive=reserve(order) || (order.length>1 && reserve(order.slice().reverse()));
     if (!exclusive && (order.length<2 || !reserve(order,true))) return empty;
-    const segments=[], transfers=[];
+    const segments=[];
     for(let j=1;j<desks.length;j++){
-      const i=j-1;
-      if (desks[i].id===desks[j].id) continue;
-      const tiles=legs[j];
-      const foreign=rooms[i]!==rooms[j], start=segments.length;
+      if(!legs[j]) continue;
       let leg;
-      for(const t of tiles) {
+      for(const t of legs[j]) {
         const r=st.roomAt(t.x,t.y);
         if (!leg || r!==leg.room) {
-          leg={tiles:[],room:r,to:j,foreign}; segments.push(leg);
+          leg={tiles:[],room:r,to:j,foreign:rooms[j-1]!==rooms[j]}; segments.push(leg);
         }
         leg.tiles.push(t);
       }
-      if(foreign) {
-        // Threshold markings belong on the connected path itself.
-        const out=segments[start].tiles.at(-1), into=leg.tiles[0];
-        transfers.push({...out,kind:'TO',room:rooms[i],other:rooms[j],i},
-          {...into,kind:'FROM',room:rooms[j],other:rooms[i],i:j});
-      }
     }
-    // Drafts and one-offs borrow the path for their temporary overlay only.
-    if (!physical || !exclusive) return {...empty,segments};
-    const ports=[];
-    for (const [i,kind] of [[0,'IN'],[desks.length-1,'OUT']]) {
-      const socket=mouths(desks[i],kind==='OUT')[0];
-      if(!socket) return {...empty,segments};
-      const [x,y]=socket;
-      ports.push({x,y,kind,i,room:rooms[i]});
-      used.add(at(x,y));
-    }
-    return {desks,rooms,ports:ports.concat(transfers),segments,fits:true};
+    return {...empty,segments};
   }
   function routes(st,P) {
     const seq=st.getSeq(), last=cache.get(st);
@@ -131,40 +125,29 @@ const WorkRoutes = (() => {
     return routes(st,P).map(route=>{
       const {row,desks}=route, key=row.id, intakeId=key+'_in', outbox=key+'_out';
       const steps=row.tasks.map((t,i)=>({id:key+'_d'+i,n:i+1,role:'GENERALIST',agentId:t.aid,brief:t.text,
-        hands:'',label:'',workstation:desks[i],desk:!!desks[i]}));
+        hands:'',label:'',workstation:desks[i],desk:!!desk(st,t.aid)}));
       const flow={order:steps.map(s=>s.id),gates:[],docks:Object.fromEntries(steps.map((s,i)=>[s.id,{agentId:s.agentId,col:i,routed:true}]))};
       return {key,roomId:row.room,name:row.name,intakeId,intakes:[intakeId],outbox,outboxes:[outbox],flow,route,
         single:steps.length===1,steps,loops:false,sends:[],senderNames:[],sendNames:[],ready:{ready:steps.every(t=>t.desk)}};
     });
   }
-  // Probe on a copy. Only a single free outer strip may be added. A failed
-  // probe never changes a room, skips obstacles or costs an undo slot.
-  // Never punch a new doorway into another deck to solve a belt conflict.
-  function clearEdge(st,id,base,rect) {
-    for (let x=rect.x1;x<=rect.x2;x++) for (let y=rect.y1;y<=rect.y2;y++) {
-      if (x>=base.x1 && x<=base.x2 && y>=base.y1 && y<=base.y2) continue;
-      for(const [dx,dy] of dirs) {
-        const other=st.roomAt(x+dx,y+dy);
-        if (other && other!==id) return false;
-      }
-    }
-    return true;
+  // Floor appearance never changes a line's address, steps, permissions or history.
+  // Only a freshly confirmed preview may add stations or extend a wall.
+  function preview(st,env,d,id,physical=true) {
+    const row={id,name:d.name||'',room:d.room,mode:'saved',tasks:d.tasks.map(({aid,text})=>({aid,text}))};
+    if(!physical) return {ok:true,row,route:geometry(st,row),layout:null,grow:null};
+    const before=rows(st,env.Pipeline).find(w=>w.id===id);
+    if(before?.layout) row.layout=before.layout;
+    const placement=layouts().plan(st,row,env.WorldModel);
+    if(!placement.ok) return placement;
+    row.layout=placement.layout;
+    return {...placement,row};
   }
-  function extension(st,row,WM) {
-    const g=geometry(st,row);
-    if (g.fits || row.mode!=='saved' || g.rooms.some(r=>!r)) return null;
-    for(const id of new Set(g.rooms)){
-      const r=st.roomById(id);
-      if(r?.rects?.length!==1) continue;
-      const base=r.rects[0];
-      for(let n=1;n<=4;n++) for(const k of ['x2','x1','y2','y1']){
-        const rect={...base,[k]:base[k]+(k.endsWith('1')?-n:n)};
-        if(!st.canPlaceRoom([rect],r.kind,r.id).ok || !clearEdge(st,id,base,rect)) continue;
-        const probe=WM.create(st.serialize());
-        if(probe.resizeRoom(id,rect).ok && geometry(probe,row).fits) return {id,rect,n,name:r.name,before:{...base}};
-      }
-    }
-    return null;
+  function samePlacement(a,b) {
+    return !!b?.ok && a.row.id===b.row.id && a.row.room===b.row.room &&
+      JSON.stringify(a.row.tasks)===JSON.stringify(b.row.tasks) &&
+      JSON.stringify(a.layout)===JSON.stringify(b.layout) &&
+      JSON.stringify(a.grow || null)===JSON.stringify(b.grow || null);
   }
   function setTarget(row,d) {
     if (!d.appId && d.appCreatedAt == null) {
@@ -185,20 +168,37 @@ const WorkRoutes = (() => {
     if (!recorded(st.doc(),row)) return {ok:false,msg:'Couldn’t verify the app. Reopen this workflow.'};
     return {ok:true,row};
   }
-  function change(st,env,d,mode,id) {
-    const {Pipeline:P,WorldModel:WM}=env, prior=rows(st,P).find(w=>w.id===id);
+  function change(st,env,d,mode,id,approved=null) {
+    const {Pipeline:P}=env, prior=rows(st,P).find(w=>w.id===id);
     if(prior && JSON.stringify(prior)!==d.routeVersion || !prior && d.routeVersion)
       return {ok:false,msg:'This workflow changed. Reopen it in Work.'};
     const row={id,room:d.room,name:d.name.trim() || d.title,mode,
       tasks:d.tasks.map(t=>({aid:t.aid,text:t.text.trim()}))};
     if (!setTarget(row,d)) return {ok:false,msg:'Choose the app again.'};
     if(!P.workflowRows([row]).length) return {ok:false,msg:'Check the name, agents and instructions.'};
-    const grow=extension(st,row,WM);
+    let grow=null;
+    if(approved) {
+      if(mode!=='saved' || !approved.ok || !approved.row)
+        return {ok:false,msg:'Preview the conveyor before placing it.'};
+      const current=preview(st,env,d,id,!!approved.layout);
+      if(!samePlacement(approved,current))
+        return {ok:false,msg:'The room or steps changed. Preview the layout again.'};
+      grow=current.grow;
+      if(current.layout) row.layout=current.layout;
+    } else if(prior?.layout && (mode==='saved' || mode==='archived')) {
+      // Renaming, editing a purpose, archiving or undoing an archive does
+      // not create hardware. A different footprint needs a new preview.
+      if(mode==='saved' && (prior.tasks.length!==row.tasks.length || prior.room!==row.room))
+        return {ok:false,msg:'Preview the new conveyor layout first.'};
+      row.layout=prior.layout;
+    }
     const write=()=>{
       if(grow) {
         const res=st.resizeRoom(grow.id,grow.rect);
         if(!res.ok) return res;
       }
+      if(approved && row.layout && !layouts().geometry(st,row))
+        return {ok:false,msg:'Space changed. Your floor is unchanged. Preview again.'};
       if(d.pendingId) st.setWorkflowDrafts(st.doc().meta.workflowDrafts.filter(p=>p.id!==d.pendingId));
       const rest=(st.doc().meta.workflows||[]).filter(w=>w.id!==id);
       st.setWorkflows([row,...rest],mode==='once' || mode==='past');
@@ -214,10 +214,11 @@ const WorkRoutes = (() => {
   function recorded(doc,row) {
     const w=doc?.meta?.workflows?.find(w=>w.id===row.id);
     return !!w && w.name===row.name && w.room===row.room && w.mode===row.mode &&
+      JSON.stringify(w.layout || null)===JSON.stringify(row.layout || null) &&
       w.appId===row.appId && w.appCreatedAt===row.appCreatedAt &&
       w.tasks?.length===row.tasks.length && w.tasks.every((t,i)=>t.aid===row.tasks[i].aid && t.text===row.tasks[i].text);
   }
   const key=()=> 'wf_'+Array.from(crypto.getRandomValues(new Uint8Array(12)),n=>n.toString(16).padStart(2,'0')).join('');
-  return {rows,desk,geometry,routes,lines,change,destination,finish,recorded,key,extension};
+  return {rows,desk,geometry,routes,lines,change,destination,finish,recorded,key,preview};
 })();
 if(typeof module!=='undefined' && module.exports) module.exports=WorkRoutes;

@@ -240,8 +240,11 @@ const workflows = require('../frontend/app/windows/workflows');
 const one = { key: 'single', name: 'Client waitlists', ready: { ready: true }, flow: { order: ['bay'] },
   steps: [{ id: 'bay', n: 1, role: 'GENERALIST', agentId: 'luna', desk: true }] };
 const page = () => workflows._pageHTML({ lines: [one] });
-Object.assign(workflows._state, { view: 'line', line: one.key, job: null, jobs: [], out: { line: one.key, text: 'New brief', phase: 'post' } });
-global.World = { bayLive: () => ({ state: 'working', agentId: 'luna' }) };
+Object.assign(workflows._state, { view: 'line', line: one.key, job: null, jobs: [] });
+// Hold before dispatch. Use the actual per-line request slot, including its post phase.
+global.World = { syncPlan: () => new Promise(() => {}), bayLive: () => ({ state: 'working', agentId: 'luna' }) };
+workflows._send(one,'New brief');
+assert.equal(workflows._pending(one.key).phase,'post');
 assert.match(page(), /wf-nname">LUNA<\/span><span class="wf-nmeta">Workstation/);
 assert.doesNotMatch(page(), /GENERALIST|is working|READY TO RUN/);
 assert.match(page(), /WATCH ON FLOOR/);
@@ -253,7 +256,7 @@ assert.match(page(), /wf-nname">Art direction/);
 global.World.bayLive = () => null;
 assert.doesNotMatch(page(), /is working/);
 delete global.World;
-workflows._state.out = null;
+assert.equal(workflows._pending('saved'), null);
 const line = { key: 'saved', ready: { ready: true } };
 const closedJob = { line: line.key, id: 'older', name: 'A past job', status: 'delivered', text: 'First brief', output: 'First delivery' };
 Object.assign(workflows._state, { view: 'line', line: line.key, job: closedJob, jobs: [{ id: 'new', status: 'running', line: line.key }] });

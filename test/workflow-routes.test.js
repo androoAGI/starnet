@@ -38,7 +38,7 @@ R.finish(st,P,id);
 assert.equal(dispatch(st).resolveDock({lineId:id}),null);
 assert.equal(R.change(st,env,version(installed.row),'saved',id).ok,false);
 const saved=change(st,version(R.rows(st,P)[0]),'saved');
-assert.equal(R.routes(st,P)[0].fits,true);
+assert.equal(R.routes(st,P)[0].fits,false,'saving is animated by default');
 assert.equal(R.lines(st,P)[0].steps[0].id,first);
 for(let k=1;k<5;k++) change(st,{...plan,name:'Version '+k},'saved','wf_'+String(k).repeat(24));
 assert.equal(R.routes(st,P).length,5);
@@ -50,14 +50,14 @@ assert.equal(dispatch(st).resolveDock({}),null);
 const toRoom={...plan,tasks:[{aid:'sage',text:'Find Etsy trends.'},plan.tasks[1]]};
 const cross=change(st,{...version(saved.row),...toRoom},'saved');
 const route=R.routes(st,P)[0];
-assert.ok(route.fits);
+assert.ok(!route.fits && route.segments.length);
 assert.notEqual(...route.rooms);
 // Reproduce adding Sage to the saved Etsy example. A pair of isolated
 // wall stubs used to satisfy the per-room checks without crossing a door.
 {
   const s=fresh(), g=s.projectGeometry(), row={...plan,tasks:[...plan.tasks,toRoom.tasks[0]],mode:'saved'};
   const project=R.geometry(s,row);
-  assert.ok(project.fits);
+  assert.ok(!project.fits && project.segments.length);
   const leg=r=>r.segments.filter(t=>t.to===2).flatMap(t=>t.tiles);
   const path=leg(project);
   const center=p=>[(p.x-g.origin.tx+.5)*g.TILE,(p.y-g.origin.ty+.5)*g.TILE];
@@ -80,14 +80,14 @@ assert.notEqual(...route.rooms);
   const mid=path[Math.floor(path.length/2)];
   assert.ok(s.addProp({t:'plant',x:mid.x,y:mid.y,block:true}).ok);
   const detour=R.geometry(s,row);
-  assert.ok(detour.fits && !leg(detour).some(t=>t.x===mid.x && t.y===mid.y));
+  assert.ok(leg(detour).length && !leg(detour).some(t=>t.x===mid.x && t.y===mid.y));
   const closed=s.serialize();
   closed.props.push({id:'lock',t:'airlock',x:29,y:20,w:1,h:1,door:'closed'});
   const sealed=WM.create(closed);
   assert.equal(R.geometry(sealed,row).fits,false);
   assert.equal(R.geometry(sealed,{...row,mode:'draft'}).segments.length,0);
 }
-assert.deepEqual(route.ports.map(p=>p.kind),['IN','OUT','TO','FROM']);
+assert.deepEqual(route.ports,[],'no hardware on home desks');
 for(const seg of route.segments) for(const t of seg.tiles) assert.equal(st.roomAt(t.x,t.y),seg.room);
 assert.throws(()=>dispatch(st).dockOf('orion',first),/workflow-changed/);
 // Every two- and three-computer ordering in the starter station, including
@@ -101,7 +101,7 @@ assert.throws(()=>dispatch(st).dockOf('orion',first),/workflow-changed/);
   for (const a of ids) for(const b of ids) if(a!==b) for(const c of [null,...ids]) if (c!==b) {
     const chain=[a,b,c].filter(Boolean);
     const line=R.geometry(s,{tasks:chain.map(aid=>({aid})),mode:'saved'});
-    assert.ok(line.fits,chain.join(' -> '));
+    assert.ok(!line.fits && line.segments.length,chain.join(' -> '));
     const used=new Set();
     for(let i=1;i<chain.length;i++) {
       const tiles=line.segments.filter(seg=>seg.to===i).flatMap(seg=>seg.tiles);
@@ -148,11 +148,10 @@ assert.equal(count(full),6);
 const edge=fresh();
 assert.ok(edge.moveProp(R.desk(edge,'orion').id,0,1).ok);
 for(const [x,y] of [[7,24],[10,24],[8,23],[9,23]]) assert.ok(edge.addProp({t:'plant',x,y,block:true}).ok);
+const beforeEdge=JSON.stringify(edge.doc().rooms);
 const expanded=change(edge,{...plan,tasks:plan.tasks.slice(0,1)},'saved');
-assert.ok(expanded.grow);
-assert.equal(expanded.grow.n,1);
-assert.equal(R.routes(edge,P)[0].fits,true);
-assert.ok(edge.resizeRoom(expanded.grow.id,expanded.grow.before).ok);
+assert.equal(expanded.grow,null);
+assert.equal(JSON.stringify(edge.doc().rooms),beforeEdge,'a one-step job must not grow walls for its trays');
 assert.equal(R.routes(edge,P)[0].fits,false);
 assert.equal(dispatch(edge).resolveDock({lineId:id}).dockId,first);
 const stale=fresh();
@@ -170,10 +169,13 @@ for(const text of ['Orion, research Etsy trends. Luna, turn them into designs.',
 }
 assert.equal(chat.parse('Orion, research Etsy. Luna, design posters.',crew.concat({name:'Luna',id:'nova'}),'orion'),null);
 // A route uses local canvas coordinates while the station uses world
-// coordinates. A shared port keeps its exact step for every candidate.
+// coordinates. Only a dedicated station can open the workflow.
 function machineCheck() {
   const s=fresh(), second='wf_'+'b'.repeat(24);
-  change(s,plan,'saved');change(s,plan,'saved',second);
+  const preview=R.preview(s,env,plan,id);
+  assert.ok(preview.ok && !preview.grow);
+  assert.ok(R.change(s,env,plan,'saved',id,preview).ok);
+  change(s,plan,'saved',second);
   let opened, choices;
   const ctx={WorkRoutes:R,Pipeline:P,World:{bayLive:()=>null},performance,
     WorkflowsWindow:{openMachine(id){opened=id;return true;},chooseRoutes(map){choices=map;return true;}},
@@ -181,7 +183,7 @@ function machineCheck() {
   const code=require('node:fs').readFileSync(require.resolve('../frontend/app/floorroutes'),'utf8');
   const f=require('node:vm').runInNewContext(code+'\nFloorRoutes',ctx);
   const ink={save(){},restore(){},translate(){},scale(){},fillRect(){}}, origin={tx:-3,ty:-2};
-  const line=R.routes(s,P)[0], p=line.ports.find(p=>p.kind==='IN');
+  const line=R.routes(s,P).find(l=>l.physical), p=line.ports.find(p=>p.kind==='IN');
   const casts=[], lamps=[];
   ctx.WorkstationArm={tray(_,edge){casts.push(edge);},trayLamp(_,edge,input){lamps.push([edge,input]);}};
   ctx.window={devicePixelRatio:1};
@@ -191,7 +193,7 @@ function machineCheck() {
     const d=line.desks[t.i];
     return t.x<d.x?0:t.x>=d.x+d.w?2:t.y<d.y?1:3;
   });
-  assert.deepEqual(casts,edges,'shared desk hardware painted once before lighting');
+  assert.deepEqual(casts,edges,'dedicated station hardware painted once before lighting');
   assert.deepEqual(lamps,[]);
   f.overlay(ink);
   assert.deepEqual(lamps,[[edges[0],true],[edges[1],false]]);
@@ -212,11 +214,13 @@ function machineCheck() {
   f.clear();
   const point=p=>({x:(p.x-origin.tx+.5)*12,y:(p.y-origin.ty+.5)*12});
   assert.equal(f.click(point(p)),true);
-  assert.equal(choices.get(id),id+'_in');
-  assert.equal(choices.get(second),second+'_in');
+  assert.equal(opened,id+'_in');
+  assert.equal(choices,undefined);
   const desk=R.desk(s,'orion');
-  assert.equal(f.click(point(desk)),true);
-  assert.equal(opened,desk.id);
+  assert.equal(f.click(point(desk)),false,'no desk interception even with another animated workflow');
+  assert.equal(app('stripmodel').target(R.lines(s,P),desk.id),null);
+  assert.ok(f.click(point(line.desks[0])));
+  assert.equal(opened,first);
   assert.equal(f.click({x:0,y:0}),false);
   const transfer=fresh();
   change(transfer,{...plan,tasks:[plan.tasks[0],toRoom.tasks[0]]},'saved');
@@ -233,33 +237,32 @@ function machineCheck() {
   const extension=joined.addRoom({kind:'hab',rect:{x1:-10,y1:12,x2:-1,y2:26}});
   assert.ok(extension.ok && joined.moveProp(op.id,-6-op.x,18-op.y).ok);
   change(joined,plan,'saved');
-  const crossing=R.routes(joined,P)[0].ports.find(t=>t.kind==='TO');
+  const crossing=R.routes(joined,P)[0].segments.find(s=>s.room===room);
   assert.ok(crossing && ctx.RoomScope.displayId(crossing.room,joined)===room);
   f.draw(ink,joined,{origin},12,1,0,true);
   f.overlay(ink);
-  assert.deepEqual(tags.map(p=>p.t),['INBOX','OUTBOX']);
-  const seam=point(crossing);
+  assert.deepEqual(tags,[]);
+  assert.equal(f.click(point(op)),false);
+  const seam=point(crossing.tiles[0]);
   assert.ok(f.coversRoute(seam.x-1,seam.y-1,2,2));
   for (const [dpr,scale] of [[1,1],[1,1.5],[2,1],[2,1.5],[2,4]]) {
     ctx.window={devicePixelRatio:dpr};
     tags.length=0;
-    f.draw(ink,transfer,{origin},12,scale,0,true);
+    f.draw(ink,s,{origin},12,scale,0,true);
     f.overlay(ink);
-    assert.deepEqual(tags.map(p=>p.t),['INBOX','OUTBOX','TO RESEARCH BAY','FROM DESIGN DECK']);
+    assert.deepEqual(tags.map(p=>p.t),['INBOX','OUTBOX']);
     const px=dpr/scale;
     tags.forEach((a,i)=>{
       for (const b of tags.slice(0,i)) assert.ok(Math.abs(a.x-b.x)>=(a.w+b.w)*px/2 || Math.abs(a.y-b.y)>=17*px,
         a.t+' overlaps '+b.t+' at '+dpr+'/'+scale);
-      const unit=1/Math.max(.6,scale);
-      for (const seat of R.routes(transfer,P)[0].desks) {
-        const center=(seat.x+seat.w/2-origin.tx)*12, bottom=(seat.y-1-origin.ty)*12;
-        assert.ok(a.y>=bottom || a.y+17*px<=bottom-19*unit || Math.abs(a.x-center)>=a.w*px/2+30*unit,
-          a.t+' overlaps '+seat.agentId+' at '+dpr+'/'+scale);
-      }
       assert.ok(f.click({x:a.x,y:a.y+8*px}));
-      assert.equal(opened,id+['_in','_out','_d1','_d0'][i]);
+      assert.equal(opened,id+['_in','_out'][i]);
     });
+    f.draw(ink,transfer,{origin},12,scale,0,true);
+    tags.length=0; f.overlay(ink);
+    assert.deepEqual(tags,[],'animated handoffs have no persistent hardware or sign hit boxes');
   }
+  ink.setLineDash=()=>{};
   const path=R.routes(transfer,P)[0].segments.flatMap(s=>s.tiles);
   const index=path.findIndex(t=>transfer.roomById(transfer.roomAt(t.x,t.y))?.kind==='corridor');
   assert.ok(index>0);
@@ -281,10 +284,8 @@ function machineCheck() {
   tags.length=0;
   f.draw(ink,vertical,{origin},12,.88,0,true);
   f.overlay(ink);
-  const north=R.routes(vertical,P)[0].ports.find(t=>t.kind==='TO');
-  const name=tags.find(t=>t.t==='TO CODE LAB');
-  assert.equal(north.dir,'N');
-  assert.ok(Math.abs(name.y+8/.88-point(north).y)<12,'the label stays next to the vertical doorway');
+  assert.ok(R.routes(vertical,P)[0].segments.some(s=>s.tiles.some(t=>t.dir==='N')));
+  assert.equal(tags.length,0,'no doorway labels on animated routes');
 }
 machineCheck();
 async function scheduleCheck() {
@@ -304,4 +305,90 @@ async function scheduleCheck() {
   assert.equal(R.rows(s,P).length,1);
   console.log('workflow-routes: one-off, promotion, desk reuse, transfer, undo, expansion, Work-only, archive, chat and schedule binding passed');
 }
-scheduleCheck().catch(err=>{console.error(err);process.exitCode=1;});
+async function testScheduledEdits() {
+  const server=require('../sidecar/workflow-edit');
+  const {create}=app('workflowedit');
+  const current={...plan,id,mode:'saved',appId:'studio',appCreatedAt:333};
+  const base={id:'job1',agentId:'orion',name:'Design review',dockId:first,runsLine:true,
+    prompt:plan.tasks[0].text,nextRunAt:new Date(Date.now()+86400000).toISOString(),enabled:true,
+    state:'scheduled',unattendedGrants:['images']};
+  const source={id:'other',dockId:'p1',prompt:'Do something else.',agentId:'orion',name:'Other'};
+  let row=current,jobs=[base,source],problem='',writes=0;
+  const task={aid:'luna',text:'Check the final three designs.'};
+  const view={...current,key:id,tasks:[plan.tasks[0],task],routeVersion:JSON.stringify(current)};
+  let now=Date.now(),running=false;
+  const ctx={now:()=>now,running:()=>running,jobs:()=>jobs,read:()=>({status:'ok',doc:{station:{meta:{workflows:[row]}}}}),
+    scan:text=>({ok:!text.includes('unsafe')}),degraded:()=>false,hasAgent:aid=>['orion','luna'].includes(aid),
+    parseAgent:v=>{if(v==='invalid') throw Error('Invalid id'); return v;},leases:new Map(),withCronWrite:async f=>{jobs=f(jobs);writes++;}};
+  const api=async request=>{
+    let response;
+    await server.handle(request,{...ctx,json:(status,j)=>{response={status,j};}});
+    return response;
+  };
+  const spec={id,tasks:view.tasks,op:'review'};
+  assert.equal((await api({...spec,tasks:[{aid:'invalid',text:'Run'}]})).status,409);
+  ctx.leases.set(base.id,{});
+  assert.equal((await api(spec)).status,409);
+  ctx.leases.clear();
+  assert.equal((await api({...spec,tasks:[{aid:'orion',text:'unsafe'}]})).status,409);
+  assert.equal((await api({...spec,tasks:[{aid:'gone',text:'Run'}]})).status,409);
+  assert.equal(writes,0);
+  const ui={routes:R,post:async(url,body)=>{assert.equal(url,'/api/cron/update');return api(body.workflowEdit);},
+    paint(){},focus(){},poll(){}};
+  const edit=create({ui,active:v=>v===view,btn:(_,s)=>s,esc:s=>s,name:s=>s,warn:t=>{problem=t;}});
+  const apply=async()=>{row={...current,tasks:view.tasks};return true;};
+  await edit.check(view,current,apply);
+  assert.match(edit.html(view),/Apply to future runs/);
+  assert.ok(edit.html(view).includes(task.text),'Review shows the instruction that will run');
+  assert.match(edit.html(view),/approvals/);
+  assert.equal(writes,0);
+  assert.ok(edit.click('edit-back',view));
+  assert.equal(edit.html(view),'');
+  assert.equal(writes,0);
+  await edit.check(view,current,apply);
+  assert.ok(edit.click('edit-apply',view));
+  await new Promise(r=>setImmediate(r));
+  assert.equal(problem,'');
+  assert.equal(writes,2);
+  assert.equal(jobs[0].enabled,true);
+  assert.equal(jobs[0].nextRunAt,base.nextRunAt);
+  assert.deepEqual(jobs[0].unattendedGrants,[],'changed instructions require new approval');
+  assert.equal(jobs[1],source);
+  assert.equal(row.appId,'studio');
+  assert.doesNotThrow(()=>server.assertReady(jobs[0],ctx.read,ctx.now()));
+  const verified=jobs[0];
+  row=current;
+  assert.throws(()=>server.assertReady(verified,ctx.read,ctx.now()),/changed/);
+  jobs=[base,source];
+  const review=(await api(spec)).j;
+  running=true;
+  assert.equal((await api({...spec,op:'hold',stamp:review.stamp})).status,409);
+  running=false;
+  const hold=(await api({...spec,op:'hold',stamp:review.stamp})).j;
+  assert.ok(hold.ticket);
+  assert.equal(jobs[0].enabled,false);
+  assert.throws(()=>server.assertReady(jobs[0],ctx.read,ctx.now()),/Saving/);
+  assert.match(server.manualConflict('',{},undefined,now),/Saving/);
+  assert.equal(server.manualConflict('other',{},undefined,now),null);
+  running=true;
+  assert.equal((await api({op:'finish',ticket:hold.ticket,cancel:true})).status,409);
+  running=false;
+  assert.equal((await api({op:'finish',ticket:hold.ticket,cancel:true})).status,200);
+  assert.deepEqual(jobs[0],base,'cancel restores exactly the prior record');
+  jobs=[base,{...source,name:base.name}];
+  assert.equal((await api({...spec,tasks:[{aid:'orion',text:source.prompt}]})).status,409,
+    'never create a duplicate another boot would delete');
+  jobs=[base,source];
+  const interrupted=(await api({...spec,op:'hold',stamp:review.stamp})).j;
+  assert.ok(interrupted.ticket);
+  await apply();
+  jobs[0]={...jobs[0],disabledReason:'paused'};
+  assert.equal((await api({op:'finish',ticket:interrupted.ticket})).status,409);
+  assert.equal(jobs[0].enabled,false,'a competing pause wins');
+  assert.throws(()=>server.assertReady(jobs[0],ctx.read,ctx.now()),/changed/);
+  now+=120001;
+  assert.equal(server.manualConflict(id,{},undefined,now),null,'an expired save does not lock a manual run forever');
+  assert.equal((await api({op:'finish',ticket:interrupted.ticket})).status,409);
+  console.log('scheduled review: no-write preview, cancel, stale input, changed grants, collision and concurrent pause checked');
+}
+scheduleCheck().then(testScheduledEdits).catch(err=>{console.error(err);process.exitCode=1;});

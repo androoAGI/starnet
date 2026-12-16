@@ -28,6 +28,7 @@ const tick = () => new Promise(r => setTimeout(r, 15));
   const registered = {}, opened = [], folded = [], fetches = [], busOn = {};
   let replyFor = () => ({ ok: true, jobs: [] });
   const ctx = vm.createContext({
+    crypto: require('node:crypto').webcrypto,
     console, setTimeout, clearTimeout, setInterval, clearInterval, Promise, JSON, Math, Date, Set, Map, encodeURIComponent,
     U: { bus: { on: (n, fn) => { (busOn[n] = busOn[n] || []).push(fn); } } },
     module: { exports: {} }, window: {}, document: { activeElement: null, querySelector: () => null },
@@ -431,6 +432,57 @@ const tick = () => new Promise(r => setTimeout(r, 15));
   for (let i = 0; i < 8; i++) await tick();
   A.ok(!fetches.some(x => /\/api\/routing\/sample$/.test(x.url)) && S.msg && /nag:CYCLE/.test(S.msg.text), 'a floor with a blocking problem is not sent — the floor\'s own words say why');
 
+  // Hold both POSTs open. Navigating, stopping and settling the earlier
+  // workflow must never clear the foreground workflow or claim its receipt.
+  {
+    ctx.World.syncPlan = () => Promise.resolve({ errors: [] });
+    const first=WW._floor().lines[0], second={...first,key:'p777',name:'Design review'};
+    const active=new Map(), stopped=[], opened=[];
+    replyFor=(url,init)=>{
+      if(url.endsWith('/routing/sample')) {
+        const body=JSON.parse(init.body);
+        opened.push(body);
+        return new Promise(resolve=>active.set(body.line,resolve));
+      }
+      if(url.endsWith('/routing/sample/stop')) { stopped.push(JSON.parse(init.body)); return {ok:true}; }
+      return {ok:true,jobs:[]};
+    };
+    S.line=first.key; S.jobs=[]; S.job=null;
+    ctx.CrewJob=require('../frontend/app/crewjob');
+    const tasks=first.steps.map(s=>({aid:s.agentId,text:s.brief}));
+    const row={tasks:tasks.map(t=>({...t}))};
+    WW._send({...first,route:{row}},'Research');
+    row.tasks[1].text='Changed while waiting for the floor';
+    const before=S.out;
+    WW._send(first,'Repeat');
+    S.line=second.key;
+    A.eq(S.out,null,'an independent line has its own run control');
+    WW._send(second,'Design');
+    const foreground=S.out;
+    await tick();
+    A.ok(opened.length===2 && opened[0].requestId && opened[0].requestId!==opened[1].requestId,
+      'two distinct requests, one POST per line even on a double click');
+    A.eq(opened[0].expectedSteps,tasks,'send snapshots every saved instruction before waiting for the floor');
+    A.ok(!('expectedSteps' in opened[1]),'ordinary floor belts need no saved step proof');
+    delete ctx.CrewJob;
+    WW._stop(first.key);
+    await tick();
+    A.eq(stopped,[{requestId:before.requestId,line:first.key}],'Stop addresses exactly the earlier manual run');
+    A.ok(before.stopping && !foreground.stopping,'only the selected job says stopping');
+    active.get(first.key)({ok:false,__status:409,error:'Stopped before dispatch'});
+    await tick();
+    A.ok(S.out===foreground && !S.msg && !WW._pending(first.key),'a late stop or refusal cannot replace another run');
+    active.get(second.key)({ok:false,__status:409,error:'This job declined'});
+    await tick();
+    A.ok(!S.out && S.msg?.text==='This job declined','the right refusal stays with its workflow');
+    S.jobs=[{line:second.key,id:'cron',entry:'schedule',status:'running'},
+      {line:first.key,id:'manual',entry:'sample',status:'running'}];
+    WW._stop(second.key); WW._stop(first.key,'old'); WW._stop(first.key,'manual');
+    await tick();
+    A.eq(stopped.slice(1),[{jobId:'manual',line:first.key}],'reload Stop uses the live job id and never a schedule or stale receipt');
+    S.line=first.key; S.job=null; S.jobs=[]; S.msg=null;
+  }
+
   /* ---------- SEND TO (10-11 repair): a job another line HANDED ON is not the Commander's sample ---------- */
   {
     ctx.World.syncPlan = () => Promise.resolve({ errors: [] });
@@ -452,7 +504,7 @@ const tick = () => new Promise(r => setTimeout(r, 15));
     (busOn['workitem.delivered'] || []).forEach(fn => fn({ workitemId: 'w1', finalQueueId: 'outbox' }));
     await new Promise(r => setTimeout(r, 750));
     A.ok(folded.length === 1 && folded[0].runId === 'rh1' && folded[0].title === 'the first job', 'a delivered hand-off is folded into TO REVIEW from its own record, titled by the job as it first arrived — ' + JSON.stringify(folded));
-    S.jobs = []; S.out = null;
+    S.jobs = []; A.eq(S.out, null, 'the current request has settled');
   }
 
   /* ---------- a REFUSED hand-off says "not sent on" once (wave 2 review, conveyor-backend-09): the card's first line says it was

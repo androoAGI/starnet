@@ -27,7 +27,9 @@ const DisplayProp = (() => {
       if (st.roomById(st.roomAt(i,y+1))?.kind === 'corridor') return false;
     }
     if ([x-1,x+w].some(i => st.roomById(st.roomAt(i,y))?.kind === 'corridor')) return false;
-    return !!st.canPlaceProp(t,x,y,w,1,ignoreId)?.ok;
+    if (!st.canPlaceProp(t,x,y,w,1,ignoreId)?.ok) return false;
+    const layout=typeof WorkstationLayout!=='undefined'?WorkstationLayout:typeof require==='function'?require('./workstationlayout'):null;
+    return !layout || layout.allowsProp(st,{t,x,y,w,h:1,block:false});
   };
 
   // A suggested place never changes the station. Search every physical member of the room.
@@ -97,7 +99,11 @@ const DisplayProp = (() => {
   // Room plates get first choice of a free span. In a small room they tuck just above the case.
   function plate(props,x,y,w,tw,th,routes) {
     const lefts = [x+(w-tw)/2, x+w-tw-4, x+4];
-    const ly = y-th-4;
+    const north=(props || []).filter(p=>p.t==='bay' && p.y*TILE>=y && p.y*TILE<=y+TILE &&
+      p.x*TILE<x+w && (p.x+(p.w||1))*TILE>x);
+    // The raised arm extends beyond its tile. Lift the title, never the floor.
+    const arm=left=>north.some(p=>p.x*TILE-4<left+tw && (p.x+(p.w||1))*TILE+6>left);
+    const level=left=>y-th-(arm(left)?TILE:4);
     let top = y;
     const spans = [];
     for (const p of props || []) {
@@ -107,9 +113,9 @@ const DisplayProp = (() => {
       top = Math.min(top,y-c.rise);
     }
     const free = (left,ty) => !routes?.coversRoute?.(left,ty,tw,th);
-    const lx = lefts.find(left => free(left,ly) && !spans.some(([a,b]) => left+tw>a && left<b));
-    if (lx != null || !spans.length) return { lx: lx ?? lefts[0], ly };
-    const high = top-th-2;
+    const lx = lefts.find(left => free(left,level(left)) && !spans.some(([a,b]) => left+tw>a && left<b));
+    if (lx != null || !spans.length) return { lx: lx ?? lefts[0], ly:level(lx ?? lefts[0]) };
+    const high = Math.min(top-th-2,north.length?y-th-TILE:top);
     return { lx:lefts.find(left => free(left,high)) ?? lefts[0], ly:high };
   }
 

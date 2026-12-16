@@ -3188,7 +3188,7 @@ const Build = (() => {
         (e.inboxId ? '<button type="button" class="bb" data-example-inbox'+(pending?' disabled':'')+'>'+(software ? 'OPEN THE INBOX: FOLDER + START' : 'OPEN THE INBOX: HOW IT STARTS')+'</button>' : '')+'</section>';
       body.querySelectorAll('[data-example-agent]').forEach(select => { select.onchange = () => {
         const propId = select.dataset.exampleAgent;
-        const result = station.assignPropAgent(propId,select.value);
+        const result = station.assignPropAgent(propId,select.value, {onboard:true});
         if (!result.ok) say(result.msg || 'That assignment could not be saved.');
         else { refresh(); g.querySelector('[data-example-agent="'+propId+'"]')?.focus(); }
       }; });
@@ -3196,7 +3196,7 @@ const Build = (() => {
         const r = e.roles.find(x=>x.propId===b.dataset.exampleRecruit); if (!r) return;
         b.disabled = true;
         const ri = WorldModel.bayRoleInfo ? WorldModel.bayRoleInfo(r.role) : null;
-        const a = summonForRole(r.role, ri), res = a && station.assignPropAgent(r.propId, a.id);
+        const a = summonForRole(r.role, ri), res = a && station.assignPropAgent(r.propId, a.id, {onboard:true});
         if (res && res.ok) { sfx('chime'); refresh(); }
         else { b.disabled = false; sfx('bad'); say(a ? 'Recruited, but the step refused the assignment. Pick the new agent from the list.' : 'Recruiting failed. Pick an agent from your crew instead.'); }
       }; });
@@ -3209,7 +3209,7 @@ const Build = (() => {
       const inboxBtn = body.querySelector('[data-example-inbox]');
       if (inboxBtn) inboxBtn.onclick = () => { closeP(); try { rebake(); openFlowCard(e.inboxId); } catch (_) {} };
       const all = body.querySelector('[data-example-all]');
-      if (all) all.onclick = () => { for (const r of e.roles) station.assignPropAgent(r.propId, firstAid); sfx('click'); refresh(); };
+      if (all) all.onclick = () => { for (const r of e.roles) station.assignPropAgent(r.propId, firstAid, {onboard:true}); sfx('click'); refresh(); };
       body.querySelector('[data-example-run]').onclick = () => {
         const now = currentPresetExample();
         if (!now?.ready || finSampleRes?.pending) return;
@@ -4785,8 +4785,8 @@ const Build = (() => {
   function finRunSample(c, options = {}) {
     if (finSampleRes?.pending) return;
     sfx('click');
-    const key = c.key;
-    finSampleRes = { key, stamp: Date.now(), pending: true, phase: 'post', exampleSignature:options.exampleSignature };   // phase: 'post' (posting line…) → 'run' (running)
+    const key = c.key, requestId=crypto.randomUUID();
+    finSampleRes = { key, requestId, stamp: Date.now(), pending: true, phase: 'post', exampleSignature:options.exampleSignature };   // phase: 'post' (posting line…) → 'run' (running)
     finSig = ''; renderFinCard();
     options.onUpdate?.();
     /* what the server answered is KEPT (2026-09-30 — ease of use): every stage's run (the panel reads each step's own reply from
@@ -4810,9 +4810,9 @@ const Build = (() => {
     const bad = reason => ({ ok: false, stages: [], usd: null, reply: '', reason });
     finPlanGate(c).then(gate => {
       if (gate && gate.refuse) { settle(bad(gate.refuse)); return; }
-      finSampleRes = { key, stamp: Date.now(), pending: true, phase: 'run', exampleSignature:options.exampleSignature }; finSig = ''; if (running) renderFinCard(); options.onUpdate?.();
+      finSampleRes = { key, requestId, stamp: Date.now(), pending: true, phase: 'run', exampleSignature:options.exampleSignature }; finSig = ''; if (running) renderFinCard(); options.onUpdate?.();
       try {
-        fetch(finApi('/api/routing/sample'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ line: key, ...(options.text ? {text:options.text} : {}) }) })
+        fetch(finApi('/api/routing/sample'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ line: key, requestId, ...(options.text ? {text:options.text} : {}) }) })
           .then(r => r.json().catch(() => null).then(j => settle(sampleResultView(j, r.status, agentLabel),j)))
           .catch(() => settle(bad('sample failed — sidecar unreachable')));
       } catch (e) { settle(bad('sample failed — sidecar unreachable')); }
@@ -4825,8 +4825,9 @@ const Build = (() => {
   function finStopSample() {
     if (!finSampleRes || !finSampleRes.pending || finSampleRes.phase !== 'run') return Promise.resolve({ ok: false, error: 'no job is riding the line' });
     finSampleRes.stopping = true; finSig = ''; if (running) renderFinCard();
-    const undo = j => { if (finSampleRes && finSampleRes.pending) { finSampleRes.stopping = false; finSig = ''; if (running) renderFinCard(); } return j; };
-    return fetch(finApi('/api/routing/sample/stop'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+    const requestId=finSampleRes.requestId;
+    const undo = j => { if (finSampleRes?.requestId===requestId && finSampleRes?.pending) { finSampleRes.stopping = false; finSig = ''; if (running) renderFinCard(); } return j; };
+    return fetch(finApi('/api/routing/sample/stop'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({requestId}) })
       .then(r => r.json().catch(() => null).then(j => (j && j.ok) ? j : undo(j || { ok: false, error: 'the stop was not accepted (HTTP ' + r.status + ')' })))
       .catch(() => undo({ ok: false, error: 'sidecar unreachable — the job may still be running (E-STOP stops everything)' }));
   }
@@ -6485,7 +6486,7 @@ const Build = (() => {
        BAY's crew (only an agent this station has), role, brief and hand-off — all in ONE undo with the piece itself */
     const held = hand && hand.t === propType ? hand : null;
     if (held && held.cfg) for (const k of HAND_CFG_KEYS) if (held.cfg[k] != null) placement[k] = held.cfg[k];
-    if (held && propType === 'bay' && agentHere(held.agentId)) placement.agentId = held.agentId;
+    if (held && propType === 'bay' && agentHere(held.agentId)) { placement.agentId = held.agentId; placement.onboard = true; }
     const bayExtras = held && propType === 'bay' && (held.role || held.brief || held.hands);
     /* A JUNCTION ON A BELT goes through the model's junctionOnBelt (THE HAND, 2026-10-10): never on a belt's first or last tile
        (that took the line apart — ORPHAN_SOURCE), never touching another belt, and a FILTER's EVERYTHING ELSE / a LOOP's DONE lane
@@ -6494,7 +6495,7 @@ const Build = (() => {
     const foot = beltUnderFoot(propType,px,py,s);
     const res = foot ? (foot.v.ok ? station.transact(() => {
       const r = station.insertBayBetween(foot.link.from.prop,foot.link.to.prop,{w:s.w,h:s.h,block:true,role:held&&held.role});
-      if (r && r.ok && held) { if(agentHere(held.agentId)) station.assignPropAgent(r.id,held.agentId); if(held.brief) station.setPropBrief(r.id,held.brief); if(held.hands) station.setPropHands(r.id,held.hands); }
+      if (r && r.ok && held) { if(agentHere(held.agentId)) station.assignPropAgent(r.id,held.agentId, {onboard:true}); if(held.brief) station.setPropBrief(r.id,held.brief); if(held.hands) station.setPropHands(r.id,held.hands); }
       return r;
     },'WORKSTATION') : foot.v) : owner
       ? addOwnedDesk(placement, owner)
@@ -8128,7 +8129,7 @@ const Build = (() => {
     frameBayLabels = [];
     framePropLights = [];
     if (typeof PropSprites === 'undefined') return;
-    const list = station.props();
+    const list = (typeof FloorRoutes!=='undefined' && FloorRoutes.buildFloor?.(station)?.props) || station.props();
     if(PropSprites.setSurfaceLayout)PropSprites.setSurfaceLayout(list,cacheGeo);
     if (!list.length) return;
     PropSprites.setCtx(ctx); PropSprites.setNow(now);
@@ -8271,6 +8272,7 @@ const Build = (() => {
       ghost.tick(dt, now, belts, ghostMap, { blocked, feed, fedLines: opts && opts.world && opts.world.fedLines ? opts.world.fedLines(valPlan) : Pipeline.fedLineIds(valPlan) });
     }
     convey.drawBelts(ctx, now, t, belts, valLive);
+    if(typeof FloorRoutes!=='undefined') FloorRoutes.drawBuild?.(ctx,station,t,now);
     /* DROP IT ON A BELT (2026-09-27 audit P5): with a junction in hand, every belt tile it can go on wears a crisp dashed
        edge — drawn geometry, never a glow — so the shelf's "drop it ON a belt" points at something on the floor. */
     if (placingProp() && JUNCTION_TAG_TYPES[propType] && belts.length) {
@@ -9128,6 +9130,11 @@ const Build = (() => {
     const cx = bx + bw / 2;
     const box = { x: bx, y: by, w: bw, h: bh };
     voiceSay('activeFlow', box, box, () => {
+      // The cursor remains the fallback if the badge loses its slot or a drag ends.
+      if (!ok && tip?.style.display === 'block' && tip.classList.contains('bad')) {
+        const reason = tip.textContent.toUpperCase().replace(/^CAN’T PASTE HERE — /, '');
+        if (lines.some(line => String(line).toUpperCase() === reason)) hideTip();
+      }
       ctx.fillStyle = 'rgba(4,6,8,0.86)';
       ctx.fillRect(bx, by, bw, bh);
       ctx.lineWidth = 1 / zoom;

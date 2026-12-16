@@ -1279,7 +1279,7 @@ const Tutorial = (() => {
     }
     return '<p class="fm-lead">When the station stalls, follow the evidence. Start with the message beside the job.</p>'
       + fmEntry('NO REPLY', 'Check the connection', 'Open <b>SYSTEM › SETTINGS › AI &amp; MODELS</b> and check the selected provider’s sign-in or key. Check the agent’s model in COMMS. Read the error before retrying; a missing connection needs fixing first.')
-      + fmEntry('WAITING', 'Look for a decision', 'Open the top-right bell for notifications. In COMMS, <b>NEEDS YOU</b> at the top of SESSIONS lists every job waiting on you (also <b>NOTIFICATIONS › NEEDS YOU</b>). Answer a context question or approve or deny the pending action. An unanswered question is not a running tool.')
+      + fmEntry('WAITING', 'Look for a decision', 'Look under the agent in <b>CREW</b>. Choose <b>ALL ROOMS</b> to see everyone. The top-right bell lists all requests in <b>NOTIFICATIONS › NEEDS YOU</b>. Open a request to answer a question or approve or deny an action.')
       + fmEntry('MISSING TOOL', 'Check ability &amp; reach', 'Inspect the agent in <b>CREW › AGENTS</b>. In <b>CONNECT › ABILITIES</b>, check toolsets and connector status. Equipment, permissions, service sign-in, and operating-system access each affect what can run.')
       + fmEntry('COLD LINE', 'Check the source, agent and belts', 'In BUILD MODE, check the INBOX source, the agent assigned to each step, each agent’s home desk and the belts. Moving sample crates only test the route.')
       + fmEntry('WHERE IS IT?', 'Find the session or output', 'Return to <b>COMMS › Sessions</b> for the conversation. Open <b>WORK › RESULTS › FILES &amp; REVIEWS</b> for generated files and apps. Check <b>TASKS</b> if it was planned board work.')

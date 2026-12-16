@@ -81,7 +81,7 @@ const CrewRail = (() => {
     menu=document.createElement('nav');
     menu.id='cf-menu'; menu.setAttribute('aria-label','Rooms and conversations');
     menu.innerHTML='<div id="cf-rooms"></div>'+
-      button('back','‹ Back to crew')+button('needs','Needs you');
+      button('back','‹ Back to crew');
     left.querySelector('h3').after(menu);
     access=document.createElement('div');
     access.className='cf-access';
@@ -142,22 +142,23 @@ const CrewRail = (() => {
     menu.after($('ws-needs'));
     left.addEventListener('click',click,true);
     left.addEventListener('keydown',key);
-    // The native click still owns waiting questions and the multi-agent
-    // filter. A second click on any other open group folds just that group.
+    left.addEventListener('keydown',e=>{
+      if((e.key==='Enter' || e.key===' ') && e.target.matches('#workstreams .ws-row[data-id]')) historyDecision(e);
+    },true);
+    // The portrait always controls history, even during a live question.
     left.addEventListener('click',event=>{
       const row=event.target.closest('#crew .crew-row');
       if(!row || mode || event.target.closest('button') ||
          (typeof CrewOrder!=='undefined' && CrewOrder.justDragged())) return;
       const id=row.dataset.agentId;
       holdRow(id);sync();
-      if(row.classList.contains('asking')) {choose(id);return;}
+      event.stopPropagation();
       if(expanded.has(id)) {
-        event.stopPropagation();
         expanded.delete(id);pins.delete(id);
         if(current()===id) choose(null);
         sync();return;
       }
-      if(rows().length===1) {event.stopPropagation();choose(id);}
+      expanded.add(id);choose(id);
     },true);
     document.addEventListener('keydown',event=>{
       if(event.key!=='Escape'||event.defaultPrevented||!left.classList.contains('cf-on') ||
@@ -172,6 +173,7 @@ const CrewRail = (() => {
     new MutationObserver(sync).observe($('crew'),{childList:true});
     rooms.hidden=true;
     left.classList.add('cf-on');
+    if(typeof CrewJobs!=='undefined') CrewJobs.init();
   }
   function choose(aid) {
     if(aid!==current()) App.filterRailByAgent(aid,true);
@@ -216,7 +218,7 @@ const CrewRail = (() => {
   function reveal(w,aid=w.agentId || 'agent') {
     if(mode) back(w,true);
     if(!RoomScope.showsAgent(aid) || !RoomScope.belongsToRoom(w)) RoomScope.setRoom(null,{pan:false});
-    choose(aid);
+    expanded.add(aid);choose(aid);
     if(!RoomScope.belongsToRoom(w)) RoomScope.setRoom(null,{pan:false});
   }
   function found(id) {
@@ -234,10 +236,24 @@ const CrewRail = (() => {
   function start(aid) {
     if(mode) back(null,true);
     if(aid && !RoomScope.showsAgent(aid)) RoomScope.setRoom(RoomScope.roomOfAgent(aid),{pan:true});
-    if(aid) choose(aid);
+    if(aid) {expanded.add(aid);choose(aid);}
     $('ws-new').click(); $('chat-input')?.focus();
   }
+  // The existing history row takes the first decision. Any additional questions
+  // in the same conversation retain their own one-click destinations.
+  function historyDecision(e) {
+    if(mode || e.target.closest('.ws-kebab,input,textarea,[contenteditable]')) return false;
+    const row=e.target.closest('.cf-page .ws-row[data-id],.cf-page [data-cf=pinned]');
+    if(!row) return false;
+    const id=row.closest('.cf-drawer')?.dataset.owner;
+    const item=drawers.get(id)?.linked?.get(row.dataset.id || row.dataset.session);
+    if(!item) return false;
+    e.preventDefault();e.stopPropagation();
+    openChatItem(id,item,0);
+    return true;
+  }
   function click(e) {
+    if(historyDecision(e)) return;
     const b=e.target.closest('button[data-cf]');
     if(!b) {
       if (e.target.closest('#ws-needs [data-ny-act=open]')) {
@@ -275,7 +291,7 @@ const CrewRail = (() => {
     if(tools.contains(b)) closeActions(action==='pin');
     // Let the original session owner create it, then leave the keyboard
     // in COMMS so the next keystroke goes into the new conversation.
-    if(b.id==='ws-new') requestAnimationFrame(()=>$('chat-input')?.focus());
+    if(b.id==='ws-new') {if(a) expanded.add(a);requestAnimationFrame(()=>$('chat-input')?.focus());}
     if(action==='rooms') rooms.hidden=!rooms.hidden;
     if(action==='rename-room') { RoomScope.editRoom(b.dataset.room); return; }
     if(action==='room') {
@@ -285,7 +301,7 @@ const CrewRail = (() => {
     }
     if(action==='projects') browse(action);
     if(action==='back') back();
-    if(action==='needs') {waiting=!waiting;if(waiting)NeedsYou.render();}
+    if(action==='activity') {openActivity(b);return;}
     if(action==='pin' && a) {
       if(pins.has(a)) pins.delete(a);
       else {pins.add(a);expanded.add(a);}
@@ -293,6 +309,7 @@ const CrewRail = (() => {
     if(action==='pinned') activatePreview(b,!!e.target.closest('.ws-kebab'));
     if(action==='older') {
       const d=drawers.get(b.closest('.cf-drawer').dataset.owner);
+      if(d.root.classList.contains('cf-peek')) { d.extra=!d.extra;sync();return; }
       d.full=!d.full;
       if(!d.full) rowFor(d.root.dataset.owner)?.scrollIntoView({block:'nearest'});
     }
@@ -309,6 +326,8 @@ const CrewRail = (() => {
     target.scrollIntoView({block:'nearest'});
   }
   function key(e) {
+    const activity=e.target.closest('[data-cf=activity]');
+    if(activity) {activityKey(e,activity);return;}
     const group=e.target.closest('.cf-drawer');
     if(group && ['ArrowDown','End','ArrowUp'].includes(e.key) && e.target.matches('.ws-row')) {
       const d=drawers.get(group.dataset.owner);
@@ -324,7 +343,7 @@ const CrewRail = (() => {
     if(!row && !(e.key==='ArrowLeft' && e.target.closest('#workstreams .ws-row') && !e.target.closest('input'))) return;
     if(mode || e.altKey || e.metaKey || e.ctrlKey) return;
     if(row && e.key==='ArrowRight') {
-      choose(row.dataset.agentId);
+      expanded.add(row.dataset.agentId);choose(row.dataset.agentId);
       requestAnimationFrame(focusSessions);
     } else if(e.key==='ArrowLeft') {
       if(row && expanded.has(row.dataset.agentId)) {
@@ -356,7 +375,7 @@ const CrewRail = (() => {
     rooms.innerHTML=[{id:'',name:'All rooms'},...list].map(r=>{
       const key='<button type="button" data-cf="room" data-room="'+esc(r.id)+'" aria-pressed="'+(r.id===(id||''))+'">'+esc(r.name)+'</button>';
       return !r.id ? key : '<div class="cf-choice">'+key+'<button type="button" data-cf="rename-room" data-room="'+esc(r.id)+
-        '" aria-label="Rename '+esc(r.name)+'" data-tip="Rename room">'+pencil+'</button></div>';
+        '" aria-label="Room settings for '+esc(r.name)+'" data-tip="Room settings">'+pencil+'</button></div>';
     }).join('');
   }
   function activatePreview(b,actions=false) {
@@ -386,7 +405,9 @@ const CrewRail = (() => {
     bench.dataset.tip='Session Overview · See chats side by side';
     bench.innerHTML=RailIcons.svg('sessions');
     root.firstChild.append(more,bench);
-    const entry={root,page,more,bench};
+    const feed=document.createElement('div');
+    feed.className='cf-page cf-activity';feed.hidden=true;page.before(feed);
+    const entry={root,page,more,bench,feed,items:[]};
     stack.append(root);drawers.set(id,entry);
     return entry;
   }
@@ -438,9 +459,105 @@ const CrewRail = (() => {
       if(focus) Array.from(d.page.children).find(b=>b.dataset.session===focus)?.focus({preventScroll:true});
     }
   }
+  let anchor, picking=false;
+  function openActivity(b) {
+    const id=b.closest('.cf-drawer').dataset.owner;
+    const d=drawers.get(id), row=d?.items.find(x=>x.key===b.dataset.activity);
+    if(!row) return;
+    const slot=d.items.indexOf(row);
+    if(row.job) {
+      if(row.state==='read' && CrewJobs.viewing(row.job)) return;
+      if(b.getAttribute('aria-busy')==='true') return;
+      b.setAttribute('aria-busy','true');
+      CrewJobs.open(row.job).then(ok=>{
+        if(ok) anchor={...row,id,slot};
+        else StationUI.notify('That run changed. Check its latest status in Work.','warn');
+      }).catch(()=>StationUI.notify('Could not open that run. Try again in Work.','warn'))
+        .finally(()=>{b.removeAttribute('aria-busy');sync();});
+      return;
+    }
+    openChatItem(id,row,slot);
+  }
+  function openChatItem(id,row,slot) {
+    const ws=row.wsId && Workstreams.get(row.wsId);
+    picking=true;
+    try {
+      if(row.need) {
+        // A late click must not answer a different prompt or open an unrelated chat.
+        if(!NeedsYou.openKey(row.need)) return;
+      } else if(ws) App.openWorkstream(ws.id);
+      else return;
+      if(ws && Workstreams.activeId()===ws.id) {
+        if(App.railHasAgent(ws,id)) choose(id);
+        anchor={...row,id,slot};
+      }
+    } finally { picking=false; sync(); }
+  }
+  function activityKey(e,b) {
+    if(e.altKey || e.ctrlKey || e.metaKey) return;
+    const keys=['ArrowUp','ArrowDown','Home','End','ArrowLeft'];
+    if(!keys.includes(e.key)) return;
+    const list=Array.from(b.parentNode.children), index=list.indexOf(b);
+    const head=rowFor(b.closest('.cf-drawer').dataset.owner);
+    e.preventDefault();
+    if(e.key==='ArrowLeft' || (index===0 && e.key==='ArrowUp')) head?.focus();
+    else if(e.key==='ArrowDown' && index===list.length-1) {
+      const more=b.closest('.cf-clip').querySelector('[data-cf=older]:not([hidden])');
+      if(more) more.focus();
+    } else list[e.key==='Home'?0:e.key==='End'?list.length-1:index+(e.key==='ArrowUp'?-1:1)]?.focus();
+  }
+  function activityRows(d,group) {
+    const {items,open}=group;
+    if(open) d.extra=false;
+    const data=open?{rows:items}:CrewActivity.page(items,anchor?.id===group.id?anchor:null,d.extra);
+    d.items=data.rows;
+    d.root.classList.toggle('cf-peek',!open);
+    d.page.hidden=!open;
+    d.bench.hidden=!open;
+    d.feed.hidden=!data.rows.length;
+    if(!open) {
+      if(!data.more) d.extra=false;
+      d.more.hidden=!data.more;
+      setText(d.more,data.more);
+      d.more.setAttribute('aria-expanded',String(!!d.extra));
+    }
+    // Patch by identity. A heartbeat or changing tool label cannot replace a pressed key.
+    const old=new Map(Array.from(d.feed.children,b=>[b.dataset.activity,b]));
+    const focus=d.feed.contains(document.activeElement) && document.activeElement;
+    const meta={working:'Live',connecting:'Connecting',ready:'Ready',new:'New',needs:'',failed:'Failed',read:''};
+    data.rows.forEach((r,i)=>{
+      let b=old.get(r.key);
+      if(!b) {
+        b=document.createElement('button');
+        b.type='button';b.dataset.cf='activity';b.dataset.activity=r.key;
+        b.innerHTML='<span class="ws-dot" aria-hidden="true"></span><span class="ws-title"></span><span class="cf-state"></span><span class="cf-detail"></span>';
+      }
+      old.delete(r.key);
+      const selected=!!r.selected || (open && anchor?.id===group.id && anchor.key===r.key);
+      const dot=({needs:'needsyou',ready:'unseen',new:'unseen',read:'seen'})[r.state] || r.state;
+      const cls='ws-row'+(selected?' sel':'')+(r.state==='needs'?' attn':'');
+      if(b.className!==cls) b.className=cls;
+      if(selected) b.setAttribute('aria-current','true'); else b.removeAttribute('aria-current');
+      if(b.firstChild.className!=='ws-dot '+dot) b.firstChild.className='ws-dot '+dot;
+      const generic=/^(working|thinking|connecting)(?:[.]+|\u2026)?$/i.test(r.detail || '');
+      const detail=r.detail && r.detail!==r.title && !generic?r.detail:'';
+      const terse=r.state==='needs'||r.state==='working'||r.state==='failed';
+      setText(b.children[1],r.title);
+      setText(b.children[2],meta[r.state] || '');
+      setText(b.children[3],terse?detail || r.label || (r.state==='needs'?'Review':''):'');
+      b.children[3].hidden=!b.children[3].textContent;
+      const label=[r.title,r.label || meta[r.state],detail].filter(Boolean).join(' · ');
+      if(b.getAttribute('aria-label')!==label) b.setAttribute('aria-label',label);
+      if(!terse || r.label || detail.length>22) setChatTip(b,r.title,detail);
+      else { b.removeAttribute('title'); b.removeAttribute('data-tip'); }
+      if(d.feed.children[i]!==b) d.feed.insertBefore(b,d.feed.children[i] || null);
+    });
+    for(const b of old.values()) b.remove();
+    if(focus && document.activeElement!==focus) (focus.isConnected?focus:rowFor(group.id))?.focus({preventScroll:true});
+  }
   function paintDrawers(groups,selected,needs) {
     const wrap=$('ws-wrap');
-    const host=selected && !mode?selected.dataset.agentId:null;
+    const host=selected && !mode && expanded.has(selected.dataset.agentId)?selected.dataset.agentId:null;
     if(focused!==host) {
       const old=drawers.get(focused);
       if(old) old.page.classList.remove('cf-live');
@@ -458,7 +575,9 @@ const CrewRail = (() => {
       d.root.style.order=group.index;
       const label='Session Overview for '+name(id);
       if(d.bench.getAttribute('aria-label')!==label) d.bench.setAttribute('aria-label',label);
-      if(id!==host && !mode) {preview(d,group.mine,needs);fold(d);}
+      d.linked=group.linked;
+      activityRows(d,group);
+      if(group.open && id!==host && !mode) {preview(d,group.mine,needs);fold(d);}
       d.root.inert=false;
       if(!d.root.classList.contains('cf-open')) {
         // Establish the folded frame only on a real open, never on
@@ -470,7 +589,7 @@ const CrewRail = (() => {
     for(const [id,d] of drawers) if(!groups.has(id)) {
       if(d.root.classList.contains('cf-open')) {
         // Populate a closing group after the real list changes owners.
-        if(!d.page.childElementCount && d.last) {preview(d,d.last,needs);fold(d);}
+        if(!d.page.hidden && !d.page.childElementCount && d.last) {preview(d,d.last,needs);fold(d);}
         d.root.inert=true;
         d.root.classList.remove('cf-open');
         const clear=()=>{
@@ -493,6 +612,20 @@ const CrewRail = (() => {
     label.after(crown);
     row.setAttribute('aria-description','Station Overseer. Available in every room.');
   }
+  let summary='';
+  function updateSummary(activity) {
+    let live=0, waiting=0;
+    for(const items of activity.values()) for(const item of items) {
+      if(item.state==='needs') waiting++;
+      if(item.state==='working') live++;
+    }
+    const text=live || waiting ? '<span class="pos">'+live+' LIVE</span>'+
+      (waiting?'<span class="dim">'+waiting+' WAITING</span>':'') : '';
+    if(text===summary) return;
+    summary=text;
+    const sum=$('crew-sum');
+    if(sum && text) sum.innerHTML=text;
+  }
   function render() {
     if(typeof App==='undefined'||!$('screen-game')?.classList.contains('active')||!$('crew')||!$('ws-wrap')) return;
     if(!left) mount();
@@ -513,12 +646,11 @@ const CrewRail = (() => {
     left.classList.toggle('cf-projects',mode==='projects');
     left.classList.toggle('cf-wait',waiting);
     menu.querySelector('[data-cf=back]').hidden=!mode;
-    const asks=menu.querySelector('[data-cf=needs]');
-    asks.hidden=!needs.length || !!mode;
-    asks.setAttribute('aria-expanded',String(waiting));setText(asks,'?  Needs you · '+needs.length+(waiting?' ▴':' ▾'));
     paintRooms();
     const nextScope=RoomScope.activeRoomId()||'';
     if(!mode && nextScope!==scope) {
+      anchor=null;
+      for(const d of drawers.values()) d.extra=false;
       tail=0;stack.style.removeProperty('--cf-tail');
       for(const id of expanded) if(!pins.has(id)) expanded.delete(id);
       scope=nextScope;
@@ -526,18 +658,27 @@ const CrewRail = (() => {
     const group=new Map(), list=Workstreams.list(), filtered=list.filter(w=>RoomScope.strictlyInRoom(w));
     const shown=rows().filter(r=>!r.hidden && (!openSearch || r.getClientRects().length));
     const selected=shown.find(r=>r.dataset.agentId===aid);
-    if(selected && !mode) expanded.add(aid);
+    const jobs=typeof CrewJobs==='undefined'?[]:CrewJobs.items();
+    // A handoff moves the same job to its next owner. Never leave a second copy behind.
+    if(anchor?.job && jobs.some(x=>x.jobId===anchor.jobId && x.key!==anchor.job) &&
+        !jobs.some(x=>x.key===anchor.job)) anchor=null;
+    if(anchor && (anchor.job ? !CrewJobs.viewing(anchor.job) :
+        anchor.wsId!==active?.id || !active || active.archived || (scope && !RoomScope.strictlyInRoom(active)))) anchor=null;
+    const activity=mode?new Map():CrewActivity.collect({sessions:filtered,needs,jobs,
+      agents:shown.map(r=>r.dataset.agentId),scope});
+    updateSummary(activity);
     left.classList.toggle('cf-expanded',!!selected);
     shown.forEach((row,i)=>{
       const id=row.dataset.agentId, n=row.hasAttribute('data-rs-overseer')?0:i+1;
       const mine=(id==='agent'?list:filtered).filter(w=>App.railHasAgent(w,id));
-      const alert=needs.some(q=>q.aid===id || (q.wsId && mine.some(w=>w.id===q.wsId)));
+      const work=activity.get(id) || [];
+      const alert=work.some(r=>r.state==='needs');
       row.style.order=n*2;
       markOverseer(row);
       let badge=row.querySelector('.cf-count');
       if(!badge) {badge=document.createElement('span');badge.className='cf-count';badge.setAttribute('aria-hidden','true');row.append(badge);}
       const open=expanded.has(id);
-      setText(badge,(alert?'? ':'')+mine.length+(pins.has(id)?' ◆':''));
+      setText(badge,(mine.length || !work.length?String(mine.length):'')+(pins.has(id)?' ◆':''));
       badge.classList.toggle('cf-pinned',pins.has(id));
       badge.classList.toggle('cf-alert',alert);
       row.setAttribute('aria-expanded',String(open));
@@ -552,11 +693,25 @@ const CrewRail = (() => {
       }
       // The row is a button. Keep interactive chats outside it, but
       // expose one disclosure and its tray to assistive technology.
-      if(open) {
+      // In full history, linked chats already have a row. Keep independent Work and
+      // station decisions accessible in the same tray, with their original destinations.
+      const linked=new Map();
+      const items=open?work.filter(item=>{
+        if(item.job || !mine.some(w=>w.id===item.wsId) || linked.has(item.wsId)) return true;
+        if(item.need) linked.set(item.wsId,item);
+        return false;
+      }):work;
+      if(!anchor && !mode && active && !open) {
+        const slot=items.findIndex(item=>!item.job && !item.need && item.wsId===active.id && item.state==='working');
+        if(slot>=0 && slot<2) anchor={...items[slot],id,slot};
+      }
+      const visible=open || items.length>0 || anchor?.id===id;
+      row.classList.toggle('cf-peeking',visible&&!open);
+      if(visible) {
         const tray=drawer(id).root;
-        tray.setAttribute('aria-label','Chats with '+name(id));
+        tray.setAttribute('aria-label',(open?'Chats with ':'Updates from ')+name(id));
         row.setAttribute('aria-controls',tray.id);
-        group.set(id,{mine,index:n*2+1});
+        group.set(id,{id,mine,index:n*2+1,items,open,linked});
       } else row.removeAttribute('aria-controls');
     });
     paintDrawers(group,selected,needs);
@@ -592,5 +747,5 @@ const CrewRail = (() => {
     if(held) {held.style.removeProperty('height');held=null;}
     if(typeof CrewBench!=='undefined') CrewBench.refresh(needs);
   }
-  return {sync,talk,attention,start,choose,found,reveal,nested:()=>!!left && !mode};
+  return {sync,talk,attention,start,choose,found,reveal,summary:()=>summary,opening:()=>picking,nested:()=>!!left && !mode};
 })();

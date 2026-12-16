@@ -138,14 +138,96 @@
     return rooms.find(r => r.homeCrewIds?.includes(aid)) || rooms.find(r => r.crewIds?.includes(aid));
   }
 
-  function editRoom(id) {
+  // Each action applies to the listed equipment and named recipient only.
+  // The station tracks the exact devices, even when this room has several sections.
+  function addEquipment(dialog,st,id,choices,focus) {
+    const panel=document.createElement('section');
+    panel.className='rs-equipment';
+    panel.setAttribute('aria-label','Shared equipment');
+    const write=(parent,tag,text)=>{
+      const n=document.createElement(tag);
+      n.textContent=text;
+      parent.appendChild(n);
+      return n;
+    };
+    const nameOf=aid=>typeof App!=='undefined' && App.agentName?.(aid) || aid;
+    const friendly=aid=>{
+      const name=nameOf(aid);
+      return currentAgentIds().some(id=>id!==aid && nameOf(id)===name)?name+' ('+aid+')':name;
+    };
+    const h=write(panel,'h2',focus?'Use the room’s Web dish?':'Shared equipment');
+    if(focus) {
+      h.id='rs-equipment-title';
+      dialog.setAttribute('aria-labelledby',h.id);
+    }
+    write(panel,'p','Includes scheduled jobs. Sharing ends if the room splits.');
+    const error=write(panel,'div','');
+    error.setAttribute('role','alert'); error.hidden=true;
+    for(const [kind,title,desc] of [['dish','Web','Search and browse online.'],
+      ['studio','Images','Create or inspect. May use credits.']]) {
+      const options=choices.filter(o=>o.kind===kind);
+      if(!options.length) continue;
+      const group=document.createElement('div');
+      group.className='rs-device';
+      const heading=write(group,'p','');
+      write(heading,'b',title);
+      write(heading,'span','· '+desc);
+      for(const option of options) {
+        const row=document.createElement('div');
+        const name=friendly(option.agentId);
+        const multiple=options.some(o=>o!==option && o.agentId===option.agentId);
+        const seats=option.count>1?' · '+option.count+' seats':multiple?' · 1 seat':'';
+        write(row,'strong',name+seats+(option.shared?' ✓':''));
+        const label=option.shared?'Stop sharing':'Share '+title;
+        const action=write(row,'button',label);
+        action.type='button';
+        action.setAttribute('aria-label',option.shared?'Stop sharing '+title+' with '+name:label+' with '+name);
+        const index=options.indexOf(option)+panel.querySelectorAll('button').length;
+        action.onclick=()=>{
+          const result=st===currentStation() && name===friendly(option.agentId) && st.setEquipmentSharing(option,!option.shared);
+          if(!result?.ok) {
+            error.textContent=result?.msg || 'The crew changed. Reopen this room.';
+            error.hidden=false; return;
+          }
+          if(focus) {dialog.close();return;}
+          // A tool action never submits a pending rename. Re-read the real settings
+          // so each subsequent approval has its own current floor review.
+          const next=st.equipmentChoices(id);
+          panel.remove();
+          addEquipment(dialog,st,id,next);
+          const status=dialog.querySelector('.rs-equipment [role="alert"]');
+          status.hidden=false;
+          status.textContent=option.shared?'Stopped sharing '+title+' with '+name+'.':title+' sharing on for '+name+'.';
+          const actions=dialog.querySelectorAll('.rs-equipment button');
+          actions[index]?.focus();
+        };
+        group.appendChild(row);
+      }
+      panel.appendChild(group);
+    }
+    write(panel,'small',focus?'Other permissions stay the same.':'Computers, files, terminals and accounts stay local. Agent permissions still apply.');
+    if(focus) {
+      const close=write(panel,'button','Cancel');
+      close.type='button'; close.onclick=()=>dialog.close();
+    }
+    dialog.appendChild(panel);
+    dialog.classList.add('rs-with-tools');
+  }
+  function reviewWebFor(aid,dockId) {
+    const st=currentStation(), review=st?.webSharingFor?.(aid,dockId);
+    return !!(review && editRoom(review.roomId,review));
+  }
+  function editRoom(id,focus) {
     const st=currentStation(), owner=st && nameRecord(st,id);
     if (!owner || typeof document==='undefined' || document.getElementById('rs-rename')) return;
+    const choices=(st.equipmentChoices?.(id,focus?.seatId)||[]).filter(c=>!focus ||
+      c.agentId===focus.agentId && c.kind==='dish' && !c.shared);
+    if(focus && !choices.length) return false;
     const before=owner.name, ownerId=owner.id;
     const dialog=document.createElement('dialog');
     dialog.id='rs-rename';
     dialog.setAttribute('aria-labelledby','rs-rename-title');
-    dialog.innerHTML='<form><label id="rs-rename-title" for="rs-room-name">Rename room</label>'+
+    dialog.innerHTML='<form><h2 id="rs-rename-title">Room settings</h2><label for="rs-room-name">Room name</label>'+
       '<input id="rs-room-name" type="text" maxlength="24" autocomplete="off" spellcheck="false" required>'+
       '<div role="alert" hidden></div><footer><button type="button">Cancel</button><button type="submit">Save name</button></footer></form>';
     const input=dialog.querySelector('input'), error=dialog.querySelector('[role=alert]');
@@ -164,8 +246,14 @@
       }
       dialog.close();
     };
+    if(focus) dialog.querySelector('form').remove();
+    else if(choices.length) dialog.querySelector('form button[type=button]').textContent='Close';
+    if(choices.length) addEquipment(dialog,st,id,choices,focus);
     document.body.appendChild(dialog);
-    dialog.showModal(); input.focus(); input.select();
+    dialog.showModal();
+    if(focus) dialog.querySelector('.rs-equipment button').focus();
+    else { input.focus(); input.select(); }
+    return true;
   }
   function editSignAt(point) {
     const id=signAt(point);
@@ -483,6 +571,9 @@
     const ph = (typeof getComputedStyle !== 'undefined' && typeof document !== 'undefined' && document.body)
       ? (getComputedStyle(document.body).getPropertyValue('--ph').trim() || '#e8a63e') : '#e8a63e';
     const routes=typeof FloorRoutes!=='undefined' && FloorRoutes;
+    const fixtures=typeof RoomDisplays!=='undefined' ? RoomDisplays.obstacles(geo) : geo.props;
+    const machines=routes?.stations?.(station,geo)?.filter(p=>!p.hidden) || [];
+    const obstacles=machines.length?[...(fixtures || []),...machines]:fixtures;
     ctx.save();
     for (const group of plan.groups) {
       const region=shape(geo,group);
@@ -509,7 +600,7 @@
       const extra=editable?px+4:0, th=px+7;
       const tw=Math.min(ctx.measureText(label).width+14+extra,Math.max(extra+30,w-6));
       const {lx,ly} = typeof DisplayProp !== 'undefined' ? DisplayProp.plate(
-        typeof RoomDisplays !== 'undefined' ? RoomDisplays.obstacles(geo) : geo.props,x,y,w,tw,th,routes) : {
+        obstacles,x,y,w,tw,th,routes) : {
         lx:[x+(w-tw)/2,x+w-tw-4,x+4].find(left=>!routes?.coversRoute?.(left,y-th-4,tw,th)) ?? x+(w-tw)/2, ly:y-th-4
       };
       const plate={id:group.id,x:lx,y:ly,w:tw,h:th};
@@ -638,8 +729,8 @@
     }
     const lone=rs.length===1 && rs[0];
     renameKey.hidden=!lone;
-    if (lone && renameKey.textContent!=='Rename '+lone.name) {
-      renameKey.textContent='Rename '+lone.name;
+    if (lone && renameKey.textContent!=='Room settings for '+lone.name) {
+      renameKey.textContent='Room settings for '+lone.name;
       renameKey.onclick=()=>editRoom(rooms()[0]?.id);
     }
     picker.hidden = rs.length < 2;
@@ -750,7 +841,7 @@
 
   return {
     init, sync, rooms, activeRoomId, activeRoomObj, setRoom, showsAgent,
-    displayId, nameRecord, rename, editRoom, editSignAt,
+    displayId, nameRecord, rename, editRoom, editSignAt, reviewWebFor,
     roomOfAgent: aid => roomOfAgent(aid, currentStation()),
     preferredAgentForActiveRoom, preferredRoomForAgent,
     belongsToRoom: w=>matchesWorkstream(w), strictlyInRoom: w=>matchesWorkstream(w,true),

@@ -203,13 +203,25 @@ ok(overviewSource.includes('data-cb="focus"') && !overviewSource.includes("actio
 {
   const opened=[], tools={contains:b=>b.menu};
   const click=vm.runInNewContext(functionSourceIn(railSource,'click')+'\nclick',{
-    tools,menuAgent:'kai',current:()=>'luna',closeActions(){},sync(){},CrewBench:{open:id=>opened.push(id)}
+    historyDecision:()=>false,tools,menuAgent:'kai',current:()=>'luna',closeActions(){},sync(){},CrewBench:{open:id=>opened.push(id)}
   });
   for(const menu of [false,true]) {
     const target={menu,dataset:{cf:'bench'},closest:s=>s==='.cf-drawer'&&!menu?{dataset:{owner:'nova'}}:null};
     click({target:{closest:()=>target}});
   }
   eq(opened,['nova','kai'],'Session Overview follows its drawer or menu owner, never an unrelated active chat');
+}
+{
+  const opened=[], linked=new Map([['v',{need:'ask:q'}]]);
+  const go=vm.runInNewContext(functionSourceIn(railSource,'historyDecision')+'\nhistoryDecision',{
+    mode:'',drawers:new Map([['nova',{linked}]]),openChatItem:(id,item)=>opened.push([id,item.need])
+  });
+  for (const menu of [true,false]) {
+    const row={dataset:{id:'v'},closest:()=>({dataset:{owner:'nova'}})};
+    const target={closest:sel=>sel.includes('.ws-kebab')?menu:row};
+    go({target,preventDefault(){},stopPropagation(){}});
+  }
+  eq(opened,[['nova','ask:q']],'history opens the exact question and leaves session actions alone');
 }
 // A stale expanded filter cannot conceal the search row on a single-room station.
 const choices={hidden:false},caption={},trigger={
@@ -227,7 +239,8 @@ roomList.push({id:'two',name:'Research'});
 activeRoom=null;
 paintRooms();
 eq([trigger.hidden,caption.textContent,trigger['aria-expanded']],[false,'All rooms','false'],'room picker without a text arrow');
-ok((choices.innerHTML.match(/data-cf="rename-room"/g)||[]).length===2 && !choices.innerHTML.includes('Rename All rooms'),'only real rooms have a rename control');
+ok((choices.innerHTML.match(/data-cf="rename-room"/g)||[]).length===2 && !choices.innerHTML.includes('Room settings for All rooms'),'only real rooms have settings');
+ok(choices.innerHTML.includes('aria-label="Room settings for Research" data-tip="Room settings"'),'the room pencil identifies its room and opens settings');
 activeRoom='two';choices.hidden=false;
 paintRooms();
 eq([caption.textContent,trigger.classList['cf-scoped'],trigger['aria-expanded']],['Research',true,'true'],'current room and scope are explicit');
@@ -251,4 +264,46 @@ eq(rows.map((r,i)=>r.classList.folded?i:-1).filter(i=>i>=0),[3],'only older quie
 eq(group.more.textContent,'Show 1 more','older count excludes live, unread, selected, focused and pinned chats');
 group.full=true;rail.fold(group);
 ok(rows.every(r=>!r.classList.folded),'older chats open in place');
+{
+  const s={id:'s',title:'Shop',agentId:'luna',runIds:['run'],lastRunOk:true,lastRunReason:'succeeded',lastActiveAt:23,unread:true};
+  const file={...s,id:'print',title:'Print',deliverables:[{kind:'file',runId:'run',title:'print.svg'}]};
+  const live={...s,id:'current',busy:true};
+  const session=[s,file,live,{...s,id:'quiet',unread:false}];
+  const ask={key:'ask:q',kind:'question',aid:'luna',wsId:'s',what:'Which size?'};
+  const ctx={RunOutcome:require('../frontend/app/runoutcome'),Workstreams:{unread:w=>w.unread,get:id=>session.find(w=>w.id===id),homeOf:id=>id},
+    App:{sessionDisplayName:w=>w.title,railHasAgent:(w,id)=>w.agentId===id,railRowState:w=>({busy:w.busy,dot:'ws-dot working'})},
+    ContextStrip:{detail:w=>w.title}, NeedsYou:{kindLabel:q=>q.kind},
+    RoomScope:{displayId:r=>r,strictlyInRoom:()=>false,showsAgent:()=>true},Channels:{runIdOf:()=>'run'}};
+  const activity=load('crewactivity','CrewActivity',ctx);
+  const rows=(opts={})=>activity.collect({agents:['agent','luna','orion'],sessions:session,needs:[ask],jobs:[],...opts});
+  const list=rows().get('luna');
+  eq(list.map(i=>i.state),['needs','working','ready'],'question outranks current work and a new file, one row per decision');
+  eq(rows({needs:[]}).get('luna').find(i=>i.wsId==='s').state,'new','an unread message alone proves no result');
+  for(const lastRunReason of [undefined,'blocked','cut_short','asked']) {
+    const list=rows({needs:[],sessions:[{...file,lastRunReason}]}).get('luna');
+    eq(list[0].state,'new','an older success flag and a file cannot prove this run succeeded');
+  }
+  eq(rows({needs:[{...ask,key:'no-chat',wsId:null,aid:null}]}).get('agent')[0].need,'no-chat','station decisions stay accessible');
+  const job={key:'j',agentId:'orion',state:'working',roomId:'lab',runId:'run',wsId:'current'};
+  const both=rows({jobs:[job]});
+  eq(both.get('orion')[0].job,'j','show the current operator');
+  ok(!both.get('luna').some(x=>x.wsId==='current'),'job and its receipt appear once');
+  ok(!rows({scope:'design',jobs:[job]}).has('orion'),'remote assignment cannot spread jobs into a different room');
+  ok(!rows({scope:'design',sessions:[]}).size,'another room cannot leak a question');
+  const shared=rows({needs:[ask,{...ask,key:'ask:b'}],jobs:[{...job,wsId:'s',state:'needs'}]});
+  eq(shared.get('orion')[0].job,'j','a separate held job survives a chat question');
+  const second=activity.page(shared.get('luna'),{...shared.get('luna')[1],slot:0});
+  eq(second.rows.filter(x=>x.selected).map(x=>x.need),['ask:b'],'only the exact question stays selected');
+  const p=activity.page(list);
+  eq(p.rows.length,2,'two rows at rest');
+  eq(p.more,'+1 more ready','more includes the work remaining');
+  eq(activity.page(list,null,true).rows.length,3,'overflow shows all outstanding work');
+  const active={...list[1],slot:1};
+  const after=activity.page([list[0],list[2]],active);
+  eq(after.rows[1].wsId,'current','held until leaving after a completion');
+  eq(after.rows[1].state,'read','no lingering working label');
+  eq(activity.page([list[0],list[2]]).rows[1].wsId,'print','next outstanding file takes the slot');
+  ok(!railSource.includes("button('needs',"),'no separate Crew inbox control');
+}
+
 report();

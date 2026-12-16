@@ -200,11 +200,7 @@ const WorldModel = (() => {
   const cleanDoor = s => (DOOR_STATES[s] ? s : null);
   const doorSeals = s => s === 'closed' || s === 'jammed';
 
-  /* Phase B5 — object = capability, made real on the placed floor. A prop type maps to a CAP_REGISTRY
-     objectType (computer=compute · cabinet=files · dish=web · notebook=memory); the props in a BAY's room are
-     that agent's grants (via the sidecar's resolveTools). DATA, deliberately tunable — only a few intuitive
-     props grant reach; everything else is inert decor. A bay with no `computer` prop can't run (compute gate
-     stays shut = cost-safe), which the REFIT validator surfaces as NO COMPUTE. */
+  // Placed equipment maps to real capabilities. A workstation grants compute only to its assigned operator.
   const CAP_PROP_MAP = {
     console: 'computer', consoleL: 'computer', desk: 'computer', desk2: 'computer', pixelrig: 'computer', bench: 'computer',  // a workstation = compute
     // the painted work rooms' desks, each the crew's seat in its room (Andrew 2026-12-01: they replace the black terminals there)
@@ -1049,6 +1045,20 @@ const WorldModel = (() => {
   for (const bp of BLUEPRINTS) { if (LINE_PLAIN[bp.id]) bp.plain = LINE_PLAIN[bp.id]; if (LINE_WORK[bp.id]) bp.work = LINE_WORK[bp.id]; }
 
   /* ============================================================= */
+  // A personal computer always wins. New standalone workstations have an
+  // onboard computer. Never infer one on load from an old powerless trigger.
+  function homeSeat(props, aid) {
+    if (!aid || !Array.isArray(props)) return null;
+    let first, preferred;
+    for (const p of props) {
+      if (!p || p.agentId !== aid) continue;
+      if (CAP_PROP_MAP[p.t] === 'computer') return p;
+      if (p.t !== 'bay' || p.deskId || p.onboard !== true) continue;
+      if (!first) first = p;
+      if (!preferred && p.homeBay === true) preferred = p;
+    }
+    return preferred || first || null;
+  }
   function makeStation(doc) {
     doc = doc || freshDoc();
     migrate(doc);
@@ -1115,20 +1125,7 @@ const WorldModel = (() => {
       }
     }
 
-    /* ---------- roomAt, indexed (2026-08-08 perf pass) ----------
-       roomAt is the single most-called query in the model: every prop placement check, every belt
-       check, bayObjects (three times over the whole prop list), the blueprint candidate scan, and
-       REFIT's per-frame validation layer all bottom out here. The linear form below scanned every
-       room × every rect on EVERY call, so a 40-room floor turned each of REFIT's per-frame
-       bayObjects() calls into thousands of rect tests.
-
-       The index is a tile -> roomId map with EXACTLY the linear scan's semantics: doc.order is
-       walked in order and the FIRST room to claim a tile keeps it, so an overlapping rect resolves
-       identically either way. It is built lazily (a floor that is never queried never pays) and
-       dropped by BOTH snapshot() and emit() — snapshot() runs immediately before every doc
-       mutation, so a read taken mid-mutation rebuilds against the doc as it stands, which is what
-       the linear scan did. Nothing else may write doc.rooms/doc.order without going through one of
-       those two. */
+    // Preserve first-room-wins on overlaps. Rebuild after snapshot and emit, even during a transaction.
     let roomIdx = null, propIdx = null, propIdIdx = null;
     function dropRoomIdx() { roomIdx = null; propIdx = null; propIdIdx = null; }
     function roomIndex() {
@@ -1253,6 +1250,9 @@ const WorldModel = (() => {
       // Build previews a translated room with ignoreId. Resizing never translates contents.
       const rm = !resizing && ignoreId && roomById(ignoreId), a = rm?.rects?.[0], b = rects[0];
       const carry = a && b && rectW(a) === rectW(b) && rectH(a) === rectH(b) && (a.x1 !== b.x1 || a.y1 !== b.y1);
+      if(ignoreId && !carry && doc.rooms[ignoreId]) {
+        const blocked=checkWorkResize(ignoreId,rects); if(blocked) return blocked;
+      }
       return displayWallLoss(rects, carry ? [{rm, dx:b.x1-a.x1, dy:b.y1-a.y1}] : []) || { ok:true };
     }
 
@@ -1290,12 +1290,15 @@ const WorldModel = (() => {
     const snap = () => clone({ rooms: doc.rooms, order: doc.order, meta: doc.meta, _nid: doc._nid, props: doc.props, belts: doc.belts, edges: doc.edges, links: doc.links });
     // A floor undo can remove a conveyor but must not erase run history or revive a completed one-off.
     function restoreMeta(meta) {
+      // Floor history must never bring back a withdrawn permission.
+      if(doc.meta.roomEquipment) meta.roomEquipment=doc.meta.roomEquipment;
+      else delete meta.roomEquipment;
       if (!Array.isArray(doc.meta.workflows) || !doc.meta.workflows.length) return meta;
       const runs=doc.meta.workflows.filter(w=>w && (w.mode==='once'||w.mode==='past')), byId=new Map(runs.map(w=>[w.id,w]));
       const kept=(Array.isArray(meta.workflows)?meta.workflows:[]).filter(Boolean).map(w=>w.mode==='once' && byId.has(w.id)?byId.get(w.id):w);
       return {...meta,workflows:kept.concat(runs.filter(w=>!kept.some(v=>v.id===w.id)))};
     }
-    function snapshot(label) { dropRoomIdx(); if (batchDepth) return; const s = snap(); if (label) s._label = String(label).slice(0, 32); undoStack.push(s); if (undoStack.length > 120) undoStack.shift(); redoStack.length = 0; }
+    function snapshot(label) { dropRoomIdx(); if (batchDepth) return; equipment?.prune(); const s = snap(); if (label) s._label = String(label).slice(0, 32); undoStack.push(s); if (undoStack.length > 120) undoStack.shift(); redoStack.length = 0; }
     // One transaction = one undo slot. Failed batches restore the pre-edit station.
     let batchDepth = 0;
     function transact(fn, label) {
@@ -1303,13 +1306,14 @@ const WorldModel = (() => {
          group move / Ctrl+D after an undo used to kill Ctrl+Y. And a NESTED batch (applyLineLayout inside apply) never
          pushed its own slot, yet popped one on failure — the outer batch's (or the user's previous undo). */
       const nested = batchDepth > 0;
+      const verify=!nested && label!=='WORKFLOW' ? workFloor()?.guard(model) : null;
       const inner = nested ? snap() : null;
       const redoKept = nested ? null : redoStack.slice();
       const seqAtStart = seq;
       snapshot(label);
       batchDepth++;
       let r;
-      try { r = fn(); } catch (e) { r = fail('THREW', String((e && e.message) || e)); }
+      try { r = fn(); if(r?.ok && verify) r=verify(model) || r; } catch (e) { r = fail('THREW', String((e && e.message) || e)); }
       finally { batchDepth--; }
       if (!r || !r.ok) {
         if (nested) restore(inner);
@@ -1319,18 +1323,17 @@ const WorldModel = (() => {
            (~2.5 s on a big one) for a move or a nudge the floor refused. One whose inner edits did emit stays global. */
         emit([], seq === seqAtStart ? { staticBakeUnchanged: true } : { global: true });
       }
+      if(!nested && r?.ok) equipment?.prune();
       return r;
     }
     // undo/redo never restores copies of a player-made prop that was deleted since (its art and catalog row are gone)
     const keepRestored = (p) => !(propRules && p && typeof p.t === 'string' && p.t.startsWith('user_')) || !!propRules(p.t);
     function restore(s) { dropRoomIdx(); doc.rooms = s.rooms; doc.order = s.order; doc.meta = restoreMeta(s.meta); doc._nid = s._nid; doc.props = (s.props || []).filter(keepRestored); doc.belts = s.belts || {}; doc.edges = s.edges || []; if (s.links === undefined) delete doc.links; else doc.links = Array.isArray(s.links) ? s.links : null; }
-    /* `global: true` means THIS EDIT CANNOT BE INVALIDATED BY A RECTANGLE — a listener holding a
-       tile-cached render must throw the whole cache away, not just the chunks the rects touch.
-       Additive: the field is simply absent on every other mutation, and a listener that ignores it
-       behaves exactly as before. The one edit that needs it today is the HULL — see setHull. */
+    // Global edits (e.g. hull) invalidate the entire render cache.
     function emit(dirtyRects, opts) {
       seq++;
       dropRoomIdx();   // the floor just moved — the tile->room index is the derived state that must not survive it
+      if(!batchDepth) equipment?.prune();
       const patch = { seq, dirtyRects: dirtyRects || [] };
       if (opts && opts.global) patch.global = true;
       // Ordinary prop edits change navigation/routing and the live sprite pass,
@@ -1451,6 +1454,12 @@ const WorldModel = (() => {
       return { ok: true };
     }
 
+    function moveWorkstations(id, dx, dy) {
+      if (Array.isArray(doc.meta.workflows)) for(const row of doc.meta.workflows)
+        if(row?.room===id && row.layout?.v===1 && Number.isSafeInteger(row.layout.x) && Number.isSafeInteger(row.layout.y)) {
+          row.layout.x+=dx; row.layout.y+=dy;
+        }
+    }
     function moveRoom(id, dTx, dTy) {
       const rm = doc.rooms[id];
       if (!rm) return fail('NOT_FOUND', 'no such room');
@@ -1477,7 +1486,7 @@ const WorldModel = (() => {
       }
       snapshot();
       const before = rm.rects.slice();
-      rm.rects = moved;
+      rm.rects = moved; moveWorkstations(id,dTx,dTy);
       if (rm.floorPaint && Object.keys(rm.floorPaint).length) {
         const np = {};
         for (const k in rm.floorPaint) { const p = k.split(',').map(Number); np[(p[0] + dTx) + ',' + (p[1] + dTy)] = rm.floorPaint[k]; }
@@ -1542,7 +1551,7 @@ const WorldModel = (() => {
       const dirty = [];
       for (const pl of plans) {
         dirty.push(...pl.rm.rects, ...pl.rects);
-        pl.rm.rects = pl.rects;
+        pl.rm.rects = pl.rects; moveWorkstations(pl.rm.id,pl.dx,pl.dy);
         if (pl.rm.floorPaint && Object.keys(pl.rm.floorPaint).length) {
           const np = {};
           for (const k in pl.rm.floorPaint) { const p = k.split(',').map(Number); np[(p[0] + pl.dx) + ',' + (p[1] + pl.dy)] = pl.rm.floorPaint[k]; }
@@ -1683,6 +1692,7 @@ const WorldModel = (() => {
        flat means paint, transparent to the overlap test. Bindings are part of the save
        contract even when the station loads without a renderer, as in the sidecar. */
     const ruleOf = (t) => (propRules && t) ? (propRules(t) || {}) : {};
+    const needsBackWall = t => ruleOf(t).mount === 'wall' || screenWidth(t) > 2;
     // the single surface prop wholly covering `foot`, or null
     /* A host must WHOLLY contain `foot`, so it necessarily covers foot's top-left tile — the index
        list for that one tile is therefore a superset of every possible host, and walking it topmost-
@@ -1700,6 +1710,18 @@ const WorldModel = (() => {
       }
       return null;
     }
+    function workFloor() {
+      if (!doc.meta?.workflows?.some?.(w=>w?.mode==='saved' && w.layout)) return null;
+      return typeof WorkstationLayout !== 'undefined' ? WorkstationLayout : typeof require === 'function' ? require('./workstationlayout') : null;
+    }
+    const workSpace=(foot,type,id)=>workFloor()?.reserve(model,foot,type,id);
+    function checkWorkResize(id, rects) {
+      const verify=workFloor()?.guard(model);
+      if(!verify) return null;
+      const next=clone(doc); next.rooms[id].rects=rects;
+      return verify(makeStation(next));
+    }
+    const guardFloor=fn=>(...args)=>!batchDepth && workFloor() ? transact(()=>fn(...args)) : fn(...args);
     function checkProp(foot, ignoreId, type, ignoreSet) {
       if (foot.x2 < foot.x1 || foot.y2 < foot.y1) return fail('NO_RECT', 'nothing to place');
       for (let y = foot.y1; y <= foot.y2; y++) for (let x = foot.x1; x <= foot.x2; x++) {
@@ -1718,7 +1740,7 @@ const WorldModel = (() => {
       }
       let host = null;
       // This camera only shows the north wall. Every mounted tile needs a clear north edge.
-      if (rule.mount === 'wall' || width > 2) {
+      if (needsBackWall(type)) {
         for (let x = foot.x1; x <= foot.x2; x++) {
           if (roomAt(x, foot.y1 - 1)) return fail('NEEDS_WALL', 'must hang on a wall — put it against the top edge of a room');
         }
@@ -1729,13 +1751,7 @@ const WorldModel = (() => {
       } else if (rule.stack) {
         host = surfaceHostFor(foot, ignoreId);   // optional: on a table if there is one, else plain deck
       }
-      // FLOOR DECALS (`flat` — rug / cable run / hazard pad) are deck PAINT, not furniture: zero rise,
-      // walkable, and transparent to the overlap test in BOTH directions. A decal being placed skips the
-      // test entirely (a rug may be unrolled UNDER props that are already standing there), and a decal
-      // already on the deck is never an obstacle to anything placed on top of it. Before this a 4×3 rug
-      // was a 12-tile exclusion zone you could not put a single lamp on.
-      // two integer rects hit iff they share a tile, so only the props REGISTERED on foot's tiles can
-      // collide — the index turns this from a walk of the whole prop list into a walk of the footprint
+      // Flat decals can sit beneath objects. Screens still own their tiles.
       if (!rule.flat || rule.screenSpace) {
         for (let y = foot.y1; y <= foot.y2; y++) {
           for (let x = foot.x1; x <= foot.x2; x++) {
@@ -1751,7 +1767,7 @@ const WorldModel = (() => {
           }
         }
       }
-      return { ok: true, host: host ? host.id : null };
+      return workSpace(foot,type,ignoreId) || { ok: true, host: host ? host.id : null };
     }
     const canPlaceProp = (t, x, y, w, h, ignoreId, ignoreSet) =>
       checkProp({ x1: x, y1: y, x2: x + (w || 1) - 1, y2: y + (h || 1) - 1 }, ignoreId, t, ignoreSet);
@@ -1774,6 +1790,7 @@ const WorldModel = (() => {
       if (screen && opts.appId) { prop.appId = opts.appId; prop.appCreatedAt = opts.appCreatedAt; }
       if (!screen && typeof opts.agentId === 'string' && opts.agentId) prop.agentId = opts.agentId;   // a BAY binds a belt endpoint to an agent
       if (t === 'bay' && typeof opts.deskId === 'string' && propById(opts.deskId)) prop.deskId = opts.deskId;
+      if (t === 'bay' && !prop.deskId && opts.onboard === true) prop.onboard = true;
       const r0 = cleanRot(opts.r); if (r0) prop.r = r0;    // orientation: omitted when facing south (the default)
       if (opts.m) prop.m = 1;                              // mirrored handedness
       applyJunctionCfg(prop, opts);   // a FILTER/MERGER carries its routes/def/bufferSize (inert on other props)
@@ -2034,7 +2051,7 @@ const WorldModel = (() => {
       if (!roomAt(x, y)) return fail('OFF_DECK', 'belts must sit on a deck');
       const pid = propAt(x, y);
       if (pid) { const p = propById(pid); if (p && (p.block !== false || screenWidth(p.t))) return fail('ON_PROP', 'a prop is in the way'); }
-      return { ok: true };
+      return workSpace({x1:x,y1:y,x2:x,y2:y},'belt') || { ok: true };
     }
     function setBelt(x, y, dir) {
       x |= 0; y |= 0;
@@ -2882,7 +2899,7 @@ const WorldModel = (() => {
       const aOn = !!doc.belts[beltKey(A.x, A.y)], bOn = !!doc.belts[beltKey(B.x, B.y)];
       // a path tile: on deck, not an existing belt, not under ANY prop (docks hook via ring adjacency) —
       // EXCEPT a beltless 1x1 junction endpoint's own tile: the lane must run THROUGH it
-      const pathable = (x, y) => !doc.belts[beltKey(x, y)] && !!roomAt(x, y)
+      const pathable = (x, y) => !doc.belts[beltKey(x, y)] && !!roomAt(x, y) && !workSpace({x1:x,y1:y,x2:x,y2:y},'belt')
         && (!propAt(x, y) || (aJ && !aOn && x === A.x && y === A.y) || (bJ && !bOn && x === B.x && y === B.y));
       // the 1-tile ring around a footprint (the expanded rect minus the footprint) — matches beltTileNear's hookup scan
       const ring = p => {
@@ -3699,8 +3716,10 @@ const WorldModel = (() => {
       });
       for (const b of (clip.belts || [])) {
         const x = ax + b.x, y = ay + b.y, k = beltKey(x, y);
+        const held=workSpace({x1:x,y1:y,x2:x,y2:y},'belt');
         let bad = null;
-        if (!roomAt(x, y)) bad = ['OFF_DECK', 'belts must sit on a deck', 'PART OF IT IS OFF THE STATION FLOOR'];
+        if (held) bad=[held.error,held.msg,held.short];
+        else if (!roomAt(x, y)) bad = ['OFF_DECK', 'belts must sit on a deck', 'PART OF IT IS OFF THE STATION FLOOR'];
         else if (doc.belts[k]) bad = ['ON_BELT', 'a belt is already here', 'A BELT IS ALREADY HERE'];
         else {
           const pid = propAt(x, y), p = pid && propById(pid);
@@ -4054,6 +4073,7 @@ const WorldModel = (() => {
       prepared.meta.createdAt = doc.meta.createdAt;
       for (const k of ['workflowDrafts','workflows']) { if (doc.meta[k]) prepared.meta[k] = clone(doc.meta[k]); else delete prepared.meta[k]; }
       snapshot();
+      delete doc.meta.roomEquipment;
       restore(prepared);
       emit([], {global:true});
       return {ok:true};
@@ -4556,9 +4576,14 @@ const WorldModel = (() => {
         return smoothPath(out, sx, sy, extra);   // collapse the BFS staircase into straight runs + diagonals
       }
 
+      const homeBays = Object.create(null);
+      for (const p of doc.props) if (p.onboard && p.agentId && !homeBays[p.agentId]) {
+        const home = homeWorkstation(p.agentId);
+        if (home?.t === 'bay') homeBays[p.agentId] = home.id;
+      }
       return {
         TILE, COLS, ROWS, W: COLS * TILE, H: ROWS * TILE + HULL_PAD,
-        origin: { tx: ox, ty: oy }, workflows: doc.meta.workflows, computerAgents: doc.props.filter(p=>p.agentId && CAP_PROP_MAP[p.t]==='computer').map(p=>p.agentId),
+        origin: { tx: ox, ty: oy }, workflows: doc.meta.workflows, homeBays, computerAgents: doc.props.filter(p=>p.agentId && CAP_PROP_MAP[p.t]==='computer').map(p=>p.agentId).concat(Object.keys(homeBays)),
         allRects, zones, ROOM_IDS, isCorridor, chamfers, windows: [], props: propsLocal, belts: beltsLocal, ...(linksLocal ? { links: linksLocal } : {}),
         doorDefs, sillDefs, openJoins, doorFrames, zoneGrid, idx, canStep, baseColorOf, walkable, path, clearFootSegment, footPoint, blockedTiles,
         nameOf: id => (doc.rooms[id] ? doc.rooms[id].name : ''),
@@ -4580,7 +4605,7 @@ const WorldModel = (() => {
     }
 
     /* ---------- agent-bay binding (Phase B: a belt endpoint named for an agent) ---------- */
-    function assignPropAgent(propId, agentId) {
+    function assignPropAgent(propId, agentId, opts) {
       const p = doc.props.find(q => q.id === propId);
       if (!p) return fail('NOT_FOUND', 'no such prop');
       const aid = String(agentId || '').trim();
@@ -4588,6 +4613,10 @@ const WorldModel = (() => {
       snapshot();
       const mate = deskMate(p);
       if (mate && aid !== p.agentId) delete (p.deskId ? p : mate).deskId;
+      if (p.t === 'bay' && aid !== p.agentId) {
+        delete p.homeBay;
+        if (aid && !p.deskId && opts?.onboard === true) p.onboard = true;
+      }
       if (aid) p.agentId = aid; else delete p.agentId;   // empty string unbinds
       emit([{ x1: p.x, y1: p.y, x2: p.x + (p.w || 1) - 1, y2: p.y + (p.h || 1) - 1 }], { staticBakeUnchanged: true });
       return { ok: true, id: propId, agentId: aid || null };
@@ -4850,76 +4879,54 @@ const WorldModel = (() => {
       emit([], { staticBakeUnchanged: true });
       return { ok: true, count: next.length };
     }
-    /* The agent's CAPABILITY room — the capability-isolation seam. REMOTE-BAY RULING (2026-08-14, Andrew):
-       a bay is a REMOTE TRIGGER, placeable anywhere on the station — it fires the run and the crate physics,
-       but the agent's toolbox lives where its DESK is. So: still gated on OWNING a bay (a bayless agent keeps
-       its legacy scope — hero station-wide, summoned worker lead-conferred), but the room resolved is the
-       agent's own SEAT_WORKSTATIONS desk room first, falling back to the bay's room only when the agent has
-       no desk (a desk-less bay behaves byte-for-byte as before). */
-    /* MULTI-BAY (2026-09-22 — Andrew's ruling): an agent may crew several bays. `dockId` names the bay THIS run
-       is at: a deskful agent still resolves its desk room (the remote-bay ruling holds on every bay), a desk-less
-       one gets the room of THAT bay — never the union of its bays' rooms. No dockId = its first bay (the
-       pre-multi-bay reading; the router passes the entry dock whenever it knows one). */
+    function homeWorkstation(aid) { return homeSeat(doc.props,aid); }
+    function setHomeWorkstation(aid, id) {
+      const p = propById(id), home = homeWorkstation(aid);
+      if (!aid || p?.t !== 'bay' || p.agentId !== aid || p.deskId || (home && home.t !== 'bay'))
+        return fail('NOT_HOME', 'Choose an assigned workstation for an agent without a personal desk.');
+      if (p.homeBay && home === p) return {ok:true,id};
+      snapshot();
+      for (const q of doc.props) if (q.t === 'bay' && q.agentId === aid) delete q.homeBay;
+      p.onboard = p.homeBay = true;
+      emit([], {staticBakeUnchanged:true});
+      return {ok:true,id};
+    }
+    // A desk supplies every run. Without one, explicit manual steps keep
+    // their own room. Chats and Work use the home bay, never a union of rooms.
     function agentRoomId(agentId, dockId) {
       const bay = (dockId != null && doc.props.find(p => p.t === 'bay' && p.agentId === agentId && p.id === dockId))
         || doc.props.find(p => p.t === 'bay' && p.agentId === agentId);
       const personal=/^wf_[a-f0-9]{24}_d[0-5]$/.test(dockId); if (!bay && !personal) return null;
-      const desk = doc.props.find(p => (personal ? CAP_PROP_MAP[p.t] === 'computer' : SEAT_WORKSTATIONS[p.t]) && p.agentId === agentId);
-      if (desk) { const r = roomAt(desk.x, desk.y); if (r) return r; }
-      return !personal && bay ? roomAt(bay.x, bay.y) : null;
+      const home = homeWorkstation(agentId);
+      const p = personal || !dockId || home && home.t !== 'bay' ? home || (!personal && bay) : bay;
+      return p ? roomAt(p.x, p.y) : null;
     }
-    // Tool capabilities come from the desk room, falling back to the dock room. Computers belong to their
-    // assigned agent. Only a solo agent may use an unbound computer. Other room tools are shared.
-    function bayObjects(agentId, dockId) {
-      const room = agentRoomId(agentId, dockId);
-      if (!room) return [];
-      // Determine occupancy by capability room, including remote bays.
-      const owners = {};
-      for (const p of doc.props) if (p.t === 'bay' && p.agentId && agentRoomId(p.agentId, p.id) === room) owners[p.agentId] = true;
-      const soloRoom = Object.keys(owners).length <= 1;   // one agent in the room -> an unbound PC is unambiguously this agent's
-      const seen = {}, out = [];
-      for (const p of doc.props) {
-        const cap = CAP_PROP_MAP[p.t];
-        if (!cap) continue;
-        if (roomAt(p.x, p.y) !== room) continue;
-        if (cap === 'computer') {
-          if (!(p.agentId === agentId || (!p.agentId && soloRoom))) continue;   // not THIS agent's dedicated PC
-          if (seen.computer) continue;
-          seen.computer = true; out.push('computer');
-          continue;
-        }
-        if (cap === 'connector') {
-          // per-instance, NOT deduped: each BOUND connector portal grants its OWN server's tools. The sidecar
-          // reads { objectType, connectorId } (router.stationFor passes the object through; resolveTools yields
-          // no static grant — the MCP tools are projected dynamically by the connector manager). An UNBOUND
-          // portal (no connectorId) grants nothing until the Commander binds it.
-          if (p.connectorId) out.push({ objectType: 'connector', connectorId: p.connectorId });
-          continue;
-        }
-        if (cap === 'plugin') {
-          // same per-instance rule: a BOUND plugin terminal grants THAT plugin's tools (the sidecar projects them
-          // from the plugin's process, only while its approval covers its code); an unbound one grants nothing.
-          if (p.pluginId) out.push({ objectType: 'plugin', pluginId: p.pluginId });
-          continue;
-        }
-        if (seen[cap]) continue;
-        seen[cap] = true; out.push(cap);
+    const sharing=typeof RoomEquipment!=='undefined'?RoomEquipment:typeof require==='function'?require('./roomequipment'):null;
+    const equipment=sharing?.create({doc,seq:()=>seq,roomAt,projectGeometry,homeWorkstation,propById,caps:CAP_PROP_MAP,
+      changed:()=>emit([],{staticBakeUnchanged:true})});
+    // Each run keeps its own capability room. Shared equipment may extend
+    // only an equipped seat, never the identity or ownership of a computer.
+    function bayObjects(agentId,dockId) {
+      const room=agentRoomId(agentId,dockId);
+      if(!room) return [];
+      const owners=new Set(doc.props.filter(p=>p.t==='bay' && p.agentId && agentRoomId(p.agentId,p.id)===room).map(p=>p.agentId));
+      const out=[], seat=dockId && !/^wf_[a-f0-9]{24}_d[0-5]$/.test(dockId)?propById(dockId):homeWorkstation(agentId);
+      if(seat?.t==='bay' && seat.onboard && !seat.deskId && seat.agentId===agentId && roomAt(seat.x,seat.y)===room) out.push('computer');
+      for(const p of doc.props) {
+        const cap=CAP_PROP_MAP[p.t];
+        if(!cap || roomAt(p.x,p.y)!==room) continue;
+        if(cap==='computer' && !(p.agentId===agentId || (!p.agentId && owners.size<=1))) continue;
+        // Each portal or plugin grants only its own bound instance.
+        if(cap==='connector' || cap==='plugin') {
+          const field=cap+'Id';
+          if(p[field]) out.push({objectType:cap,[field]:p[field]});
+        } else if(!out.includes(cap)) out.push(cap);
       }
-      return out;
+      return equipment ? equipment.extend(out,agentId,dockId) : out;
     }
-    /* THE OVERSEER'S DESK, MADE REAL. Historically the hero's starter desk was a SYNTHETIC render in
-       world.js — drawn and walk-blocking, but absent from doc.props. That was an object=capability lie
-       with real teeth: bayObjects() truthfully found no computer in the room, so a bay placed beside the
-       visible "PC" nagged NO COMPUTE and the belt system looked broken on every fresh install (2026-07-05
-       playtest bug). This materializes the same desk as a REAL placed workstation prop assigned to the
-       agent, at the exact spot the synthetic one drew (spawn room, mid-width on the north wall), keeping
-       the old invariant — the overseer always has a desk — honestly. Idempotent: no-op when the agent
-       already owns any seat-type workstation. Falls back to the nearest valid spawn-room tile if the
-       canonical spot is occupied; callers may still synthesize when even that fails (crowded floor). */
+    // Seed a personal computer only if no working seat already exists.
     const SEAT_WORKSTATIONS = { desk: 1, desk2: 1, console: 1, consoleL: 1, pixelrig: 1, bench: 1, microscope_desk: 1, crt_testbench: 1, df_desk: 1, tech_desk: 1, hwtest_desk: 1, news_proof_desk: 1, senior_desk: 1, nurse_desk: 1, analyst_desk: 1, inspect_bench: 1, admin_desk: 1, supervisor_desk: 1, reactor_console: 1, o2_console: 1, telemetry_console: 1, vitals_console: 1, engineer_console: 1, helm_console: 1, copilot_console: 1 };
-    // Is there anywhere to put the CHAIR? world.js seats a body on the tile row directly SOUTH of a
-    // workstation (PropAnchor's 'south' approach), so a desk whose whole south row is wall or blocking
-    // prop is a desk nobody can sit at. Pure geometry — the model still knows nothing about chairs.
+    // A desk needs a free approach on the south side.
     function deskSeatFree(x, y, w) {
       const sy = y + 1;
       for (let sx = x; sx < x + w; sx++) {
@@ -4947,15 +4954,9 @@ const WorldModel = (() => {
     function ensureWorkstation(agentId) {
       const aid = String(agentId || '').trim();
       if (!aid || !AID_RE.test(aid)) return fail('BAD_AGENT');
-      const own = doc.props.find(p => SEAT_WORKSTATIONS[p.t] && p.agentId === aid);
+      const own = homeWorkstation(aid);
       if (own) return { ok: true, existing: true, id: own.id, agentId: aid, x: own.x, y: own.y, roomId: roomAt(own.x, own.y) };
-      // ADOPT BEFORE BUILDING. An UNBOUND workstation is dead furniture — no agent may walk to an unassigned
-      // capability prop (world.js mayTouchProp), so it grants nobody a seat. Two ways one appears: the Commander
-      // built a desk and never bound it, and deleteAgent unbinds (never demolishes) the props of a removed
-      // specialist. Without this, a summon → delete → summon cycle silently litters the spawn room with
-      // abandoned desks and eventually pushes the seeder into other rooms. Deliberately SPAWN-ROOM ONLY: a
-      // free desk the Commander built in some far lab is theirs to assign, and adopting it would land a
-      // newly-summoned specialist (and its whole zone/leash) somewhere they never asked for.
+      // Reuse unclaimed desks only in the spawn room, never a decorated office elsewhere.
       const adopt = doc.props.find(p => SEAT_WORKSTATIONS[p.t] && !p.agentId && roomAt(p.x, p.y) === doc.meta.spawnRoomId);
       if (adopt) {
         const bound = assignPropAgent(adopt.id, aid);
@@ -5007,9 +5008,9 @@ const WorldModel = (() => {
     const serialize = () => { currentLinks(); return clone(doc); };
     function onChange(fn) { subs.push(fn); return () => { const i = subs.indexOf(fn); if (i >= 0) subs.splice(i, 1); }; }
 
-    return {
-      // reads
+    const model = {
       doc: () => doc, rooms, roomById, roomAt, bounds, spawnRoomId,
+      equipmentChoices:equipment?.equipmentChoices, setEquipmentSharing:equipment?.setEquipmentSharing, webSharingFor:equipment?.webSharingFor, equipmentSharedFrom:equipment?.equipmentSharedFrom,
       props, propById, propAt, belts, beltAt, deskMate,
       getSeq: () => seq, FLOOR_STYLES, FLOOR_MATERIALS, MAT_ORDER, WALL_MATERIALS, WALL_ORDER, HULL_MATERIALS, HULL_ORDER, ROOM_KINDS, KIND_ORDER, TILE, MIN_ROOM, MIN_HALL,
       matOfRoom: id => matOfRoom(doc.rooms[id]),   // the room's effective deck material (for the palette's active state)
@@ -5018,17 +5019,12 @@ const WorldModel = (() => {
       hullMatOfRoom: id => hullMatOfRoom(doc.rooms[id]),
       hullStyleOfRoom: id => hullStyleOfRoom(doc.rooms[id]),
       // validation (no mutation — for ghost previews)
-      canPlaceRoom, canPlaceHallway, canPlaceProp, canPlaceBeltRun, canPlaceBlueprint, roomSpots,
+      canPlaceRoom, canPlaceHallway, canPlaceProp, canPlaceBeltRun, canPlaceBlueprint, roomSpots, needsBackWall,
       // mount rules: injected so the model never imports the prop catalog (see MOUNT RULES).
       // surfaceHostOf is the read surface the world layer uses to decide whether a placed prop is
       // ACTUALLY standing on a table right now — a prop whose table was reclaimed renders back on the
       // deck rather than floating, so no save ever needs migrating.
-      // FRAME-PROOF: both readers below re-resolve the prop from the DOC by id before measuring it.
-      // A renderer holds whatever frame it draws in — build.js has WORLD props, world.js has the
-      // LOCAL ones projectGeometry() emits (same ids, shifted by the hull margin) — and the doc's
-      // tables are only ever in WORLD tiles. Measuring the caller's copy compared a local footprint
-      // against world footprints, so a station whose origin wasn't (0,0) — i.e. every real one —
-      // found no host and the live world silently never lifted a single table-top prop.
+      // Callers may hold a projected prop. Always measure the original by ID.
       surfaceHostOf: (p) => {
         const host = p ? surfaceHostFor(propFootprint(propById(p.id) || p), p.id) : null;
         return host ? host.id : null;
@@ -5045,10 +5041,11 @@ const WorldModel = (() => {
         return surfaceHostFor(propFootprint(propById(p.id) || p), p.id) ? 'surface' : null;
       },
       setWorkflows(rows,temporary=false) { if (!temporary) snapshot('WORKFLOW'); doc.meta.workflows = clone(rows); emit([], {staticBakeUnchanged:true}); return {ok:true}; },
-      addRoom, placeHallway, removeRoom, moveRoom, moveRooms, resizeRoom, setRoomKind, setFloor, setMaterial, setDeck, setWalls, setHull, setFinish, paintTiles, renameRoom,
+      addRoom:guardFloor(addRoom), placeHallway:guardFloor(placeHallway), removeRoom:guardFloor(removeRoom),
+      moveRoom:guardFloor(moveRoom), moveRooms:guardFloor(moveRooms), resizeRoom, setRoomKind, setFloor, setMaterial, setDeck, setWalls, setHull, setFinish, paintTiles, renameRoom,
       setWorkflowDrafts(rows) { snapshot('WORKFLOW DRAFT'); doc.meta.workflowDrafts = clone(rows); emit([], { staticBakeUnchanged: true }); return { ok: true }; },
-      addProp, removeProp, setStationPlan, moveProp, moveProps, canMoveProp, canMoveProps, rotateProp, faceProp, mirrorProp, assignPropAgent, assignDesk, ensureWorkstation, configureJunction, swapJoinerMerger, setSplitDivide, bindConnector, bindPlugin, bindApp, placePluginTerminal, setDoorState, setPropProject, setPropBrief, setPropRole, setPropHands, setPropLabel, setPropLimits, setSendTo, sendToRefusal, sendToChoices, lineLetter, lineName, lineNameAt, lineNameKey, lineNameTaken, oldHandoffBelts, convertHandoffBelt,
-      setBelt, removeBelt, removeBelts, placeBeltRun, connectBelt, connectionPreview, hookedBelts, stampBlueprint, insertBayBetween, canInsertBayBetween, transact, lineGraph, applyLineLayout, blueprintGraph,
+      addProp, removeProp, setStationPlan, moveProp, moveProps, canMoveProp, canMoveProps, rotateProp, faceProp, mirrorProp, assignPropAgent, assignDesk, ensureWorkstation, homeWorkstation, setHomeWorkstation, configureJunction, swapJoinerMerger, setSplitDivide, bindConnector, bindPlugin, bindApp, placePluginTerminal, setDoorState, setPropProject, setPropBrief, setPropRole, setPropHands, setPropLabel, setPropLimits, setSendTo, sendToRefusal, sendToChoices, lineLetter, lineName, lineNameAt, lineNameKey, lineNameTaken, oldHandoffBelts, convertHandoffBelt,
+      setBelt, removeBelt, removeBelts, placeBeltRun, connectBelt, connectionPreview, hookedBelts, stampBlueprint:guardFloor(stampBlueprint), insertBayBetween, canInsertBayBetween, transact, lineGraph, applyLineLayout, blueprintGraph,
       // agent-bay binding queries
       propsByType, propsByAgent, pipelineEdges, setPipelineEdges, addPipelineEdge, removePipelineEdge, agentRoomId, bayObjects,
       capForProp: t => CAP_PROP_MAP[t] || null,   // a prop type's capability objectType (single source for the UI)
@@ -5069,6 +5066,7 @@ const WorldModel = (() => {
       lineMembers, copyLines: (ids, o) => { const r = copyLines(ids, o); return r.ok ? { ok: true, clip: clone(r.clip) } : r; },
       checkPaste, probePaste, pasteLines, clipGraph, pasteLinesLaid, removeLine, removeLinks,
     };
+    return model;
   }
 
   /* forward-only migration ladder for serialized docs (none yet — v1 is current) */
@@ -5121,6 +5119,9 @@ const WorldModel = (() => {
     if (propRules) doc.props = doc.props.filter(p => !(p && typeof p.t === 'string') || !!propRules(p.t));
     doc.props = doc.props.filter(p => p && typeof p === 'object' && typeof p.t === 'string')
       .map(p => { const o = { id: p.id || null, t: p.t, x: p.x | 0, y: p.y | 0, w: Math.max(1, p.w | 0 || 1), h: Math.max(1, p.h | 0 || 1) }; if (p.block === false && !LEGACY_WALKABLE_DOCKS[p.t]) o.block = false; if (typeof p.agentId === 'string' && p.agentId) o.agentId = p.agentId; const r0 = cleanRot(p.r); if (r0) o.r = r0; if (p.m) o.m = 1; if (typeof p.role === 'string' && p.role) o.role = p.role.slice(0, 24); if (typeof p.brief === 'string' && p.brief.trim()) o.brief = p.brief.slice(0, 2000); if (p.t === 'bay' && typeof p.deskId === 'string' && p.deskId) o.deskId = p.deskId; if (p.t === 'bay' && typeof p.hands === 'string' && p.hands.trim()) o.hands = p.hands.slice(0, 160); if (typeof p.label === 'string' && p.label.trim()) o.label = p.label.slice(0, 48); if (p.t === 'outbox' && typeof p.sendTo === 'string' && p.sendTo.trim()) o.sendTo = p.sendTo.trim().slice(0, 64); if (p.t === 'intake' && validLineId(p.lineId)) o.lineId = p.lineId; if (p.t === 'intake' && typeof p.projectRoot === 'string' && p.projectRoot.trim()) o.projectRoot = p.projectRoot.trim().slice(0, 4096); if (p.t === 'intake' && p.limits && typeof p.limits === 'object') { const nl = normalizeLimits(p.limits); if (nl) o.limits = { maxHops: nl.maxHops, maxUsdPerMessage: nl.maxUsdPerMessage, maxUsdPerDay: nl.maxUsdPerDay }; } applyJunctionCfg(o, p); if (cleanDoor(p.door)) o.door = p.door; if (typeof p.connectorId === 'string' && p.connectorId.trim()) o.connectorId = p.connectorId.trim(); if (p.t === 'plugin_terminal' && typeof p.pluginId === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(p.pluginId.trim())) o.pluginId = p.pluginId.trim();
+        if (p.t === 'bay' && !o.deskId && p.onboard === true) {
+          o.onboard = true; if (o.agentId && p.homeBay === true) o.homeBay = true;
+        }
         if (screenWidth(p.t)) {
           o.block = false; delete o.agentId;
           if (validApp(p.appId, p.appCreatedAt)) { o.appId = p.appId; o.appCreatedAt = p.appCreatedAt; }
@@ -5196,7 +5197,7 @@ const WorldModel = (() => {
     // install the prop-type -> {mount, surface} lookup once for every station this module makes
     setPropRules,
     // capability legibility — prop -> plain power word (WEB/FILES/…); one owned source for the palette tile + Field Manual
-    CAP_PROP_MAP, CAP_LABEL, capForProp: t => CAP_PROP_MAP[t] || null, grantLabelForProp,
+    homeSeat, CAP_PROP_MAP, CAP_LABEL, capForProp: t => CAP_PROP_MAP[t] || null, grantLabelForProp,
     // starter-line blueprints — the static catalog the REFIT LINES palette + headless tests read
     BLUEPRINTS,
     // bay-role catalog (guided workflows): placard copy + summon-class wiring for role-carrying docks

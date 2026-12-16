@@ -42,7 +42,7 @@ const FloorGear = (() => {
   // is THIS copy inside the agent's reach: the room its desk is in, or the whole station for an agent with no bay
   function inReach(station, p, agentId) {
     const room = station.agentRoomId(agentId);
-    return !room || station.roomAt(p.x, p.y) === room;
+    return !room || station.roomAt(p.x, p.y) === room || !!station.equipmentSharedFrom?.(agentId,p.id);
   }
   /* one agent's line for a machine, from the sidecar's access answer (EquipmentHelp.access) and the room rule.
      state: can | off | far | other | check | unknown. `fix` names the door that changes it. */
@@ -97,10 +97,13 @@ const FloorGear = (() => {
         + '<button type="button" class="bb sm" data-a="build">OPEN IN BUILD MODE</button></div>';
     } else if (kind === 'bay') {
       setTitle(body, (p.label ? String(p.label).toUpperCase() : 'WORKFLOW STEP'));
+      const home = typeof Workstation !== 'undefined' && Workstation.homeChoice?.(st,p);
       h = head('A WORKFLOW STEP', 'The agent here does one step of a line of work.')
         + '<p class="fg-sec">WHO WORKS THIS STEP</p>' + crewHtml(crewRows(st, p, agents), 'NOBODY')
         + '<p class="fg-note" role="status">' + esc(note) + '</p>'
-        + '<div class="fg-foot"><button type="button" class="bb sm" data-a="build">EDIT THIS STEP</button></div>';
+        + (home ? '<p class="fg-dim">' + esc(home.note) + '</p>' : '')
+        + '<div class="fg-foot">' + (home?.label ? '<button type="button" class="bb sm" data-a="home" data-owner="' + esc(p.agentId) + '" data-prop="' + esc(p.id) + '">' + esc(home.label) + '</button>' : '')
+        + '<button type="button" class="bb sm" data-a="build">EDIT THIS STEP</button></div>';
     } else {
       const cap = st.capForProp(p.t), power = String((typeof WorldModel !== 'undefined' && WorldModel.grantLabelForProp && WorldModel.grantLabelForProp(p.t)) || cap).toUpperCase();
       const purpose = (typeof EquipmentHelp !== 'undefined' && EquipmentHelp.PURPOSE[cap]) || '';
@@ -148,7 +151,7 @@ const FloorGear = (() => {
       if ((p.agentId || '') === aid) return;
       const risk = p.t === 'bay' && typeof Workstation !== 'undefined' && Workstation.reassignment?.([{id:p.id,aid}], 'gear');
       if (risk) { note = risk; paint(); return; }
-      const res = kind === 'desk' ? st.assignDesk(p.id, aid) : st.assignPropAgent(p.id, aid);
+      const res = kind === 'desk' ? st.assignDesk(p.id, aid) : st.assignPropAgent(p.id, aid, {onboard:true});
       const who = aid ? ((crew().find(a => a.id === aid) || {}).name || aid) : '';
       if (!res || !res.ok) note = 'That could not be saved' + (res && res.msg ? ': ' + res.msg : '.');
       else if (!aid) note = 'Nobody ' + (kind === 'desk' ? 'sits here' : 'works this step') + ' now.';
@@ -159,6 +162,13 @@ const FloorGear = (() => {
     }
     if (!door) return;
     const a = door.dataset.a;
+    if (a === 'home' && p.agentId) {
+      if (door.dataset.owner !== p.agentId || door.dataset.prop !== p.id) { paint(); return; }
+      const result = st.setHomeWorkstation(p.agentId,p.id);
+      note = result.ok ? '' : result.msg;
+      paint();
+      return;
+    }
     // the desk screen comes to the FRONT (showAgent raises it; a plain open leaves an already-open one behind this window)
     if (a === 'desk' && p.agentId) { if (typeof StationUI !== 'undefined' && StationUI.showAgent) StationUI.showAgent(p.agentId, null, true); else if (typeof DeskScreen !== 'undefined') DeskScreen.open(p.agentId); }
     else if (a === 'tools' && typeof StationUI !== 'undefined') StationUI.openTerm('connectors', 'toolsets');
