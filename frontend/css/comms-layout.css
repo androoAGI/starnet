@@ -95,3 +95,286 @@ body #screen-game.comms-expanded #chat-panel { min-height: 0; }
 @media (max-height: 740px) {
   body #screen-game.active.comms-expanded { grid-template-rows: calc(42px * var(--cz)) minmax(0, 1fr) minmax(38px, auto); }
 }
+
+/* The shortcuts are specific to VECTOR. Every other view retains the full cards. */
+#chat-panel .cf-detail { display: none; }
+/* Focus • Keep message text bright and the controls quiet. Limit these
+   rules to the main VECTOR transcript. Cards, group speakers and the HUD
+   retain their own hierarchy and status colours. */
+html body.vx.glass-demo:not(.hud-mode):not(.vx-b) #screen-game.active #chat-panel {
+  --focus-copy: color-mix(in srgb, var(--vx-core) 45%, white);
+  --focus-meta: color-mix(in srgb, var(--focus-copy) 64%, var(--ink));
+  --focus-agent: color-mix(in srgb, var(--ph) 56%, var(--focus-copy));
+  --focus-commander: color-mix(in srgb, var(--gold) 46%, var(--focus-copy));
+
+  & .cf-detail {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    color: var(--focus-agent);
+    cursor: pointer;
+    &:is(:hover, :focus-visible) { background: rgba(var(--ph-rgb), .14); }
+    &:focus-visible { outline: 1px solid currentColor; }
+    &:is(.cf-run, .cf-request)::after {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border-bottom: 1px solid;
+      border-right: 1px solid;
+      transform: translate(-3px,-2px) rotate(45deg);
+    }
+    &[aria-expanded="true"]::after { transform: translate(-3px,2px) rotate(225deg); }
+  }
+  & #cf-context.cf-request-only.cf-keyed:not(.cf-shown) { display: none; }
+  & #comms-title .comms-session:has(.cf-request) {
+    position: relative;
+    padding-right: 18px;
+    & .cf-request { position: absolute; inset: 0; width: 100%; justify-content: flex-end; }
+  }
+
+  & #chat-log {
+    padding: 22px clamp(14px, 4.6cqi, 32px);
+    gap: 0;
+    & > .cmsg-timebreak:first-child { display: none; }
+
+    & > .cmsg-timebreak {
+      margin: 0 0 14px;
+      &::before, &::after { border: 0; }
+      & .tb-when {
+        font-size: 14px;
+        letter-spacing: 1px;
+        color: var(--focus-meta);
+        opacity: 1;
+        text-shadow: none;
+      }
+    }
+
+    & > .cmsg:is(.agent, .user):not(.turnin, .tool, .consent, .nudge, .deliverable, .reply, .err, .brief) {
+      & > .cmsg-head {
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 2px 10px;
+        margin: 0;
+        min-height: 20px;
+        & .who {
+          --sn-type-control: 17px;
+          color: var(--focus-agent);
+          line-height: 1.15;
+          letter-spacing: .08em;
+          overflow-wrap: anywhere;
+          text-shadow: none;
+          opacity: 1;
+        }
+        & .cmsg-ts { color: var(--focus-meta); text-shadow: none; letter-spacing: 0; opacity: 1; }
+      }
+      & > .body {
+        --sn-type-prose: 20px;
+        background: none;
+        color: var(--focus-copy);
+        line-height: 1.36;
+        text-shadow: none;
+        & .md-b { color: var(--focus-agent); text-shadow: none; }
+      }
+
+      /* The right rail and prompt identify the Commander. Keep the name
+         accessible and leave delegated briefs on their original side. */
+      &.user {
+        max-width: 90%;
+        margin-top: 25px;
+        & > .cmsg-head {
+          position: absolute;
+          top: -21px;
+          right: 0;
+          padding: 0 2px;
+          pointer-events: none;
+          & .who { position: absolute; clip-path: inset(50%); }
+          & .cmsg-ts { color: var(--focus-commander); }
+        }
+        & > .body {
+          padding: 0 12px 0 0;
+          border-right-color: rgba(var(--gold-rgb), .55);
+          color: var(--focus-commander);
+          text-align: right;
+          line-height: 1.24;
+        }
+        & > .body::before { color: var(--focus-commander); opacity: 1; }
+        & > .cmsg-copy { top: 0; left: -28px; right: auto; }
+      }
+      &.agent {
+        &:not(.ts-repeat) { margin-top: 14px; }
+        & > .cmsg-head { padding-left: 0; margin-bottom: 4px; gap: 6px; min-height: 26px;
+          & .who { --sn-type-control: 18px; letter-spacing: .065em; } }
+        & > .body { padding: 0 0 0 13px; border-left: 1px solid rgba(var(--ph-rgb), .55); }
+      }
+
+      & > .cmsg-repeat {
+        color: var(--focus-meta);
+        background: none;
+        border: 0;
+        box-shadow: none;
+        padding: 2px 6px;
+        border-radius: 3px;
+        font-size: 15px;
+        margin: 2px 0 0 10px;
+        &:is(:hover, :focus-visible) {
+          color: var(--focus-copy);
+          background: rgba(var(--ph-rgb), .12);
+        }
+      }
+
+      /* Let the key size its own column next to Copy. No shift on hover.
+         On touch and small panels the action stays visible below the text. */
+      @media (hover: hover) and (pointer: fine) {
+        @container vx-comms (min-width: 400px) {
+          &.agent:not(.ts-repeat):has(> .cmsg-head):has(> .cmsg-repeat) {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            & > .cmsg-head { grid-area: 1 / 1; padding-right: 6px; }
+            & > .cmsg-repeat { grid-area: 1 / 2; align-self: start; margin: 0 34px 0 0; }
+            & > :not(.cmsg-head, .cmsg-repeat, .cmsg-copy) { grid-column: 1 / -1; min-width: 0; }
+            &:not(:hover, :focus-within) > .cmsg-repeat { opacity: 0; }
+          }
+        }
+      }
+    }
+    & > .cmsg-timebreak + .cmsg.user:not(.brief) { margin-top: 6px; }
+    & > .tool-rail { margin: 14px 0 0; }
+    & > .choice-row { margin-top: 10px; }
+    & > .cmsg.agent > .body {
+      & .md-p + .md-p { margin-top: .5em; }
+      & .md-pre-wrap { margin-block: 12px; }
+      & .md-pre { padding: 12px 14px; border-radius: 4px; line-height: 1.4; background: rgba(var(--ph-rgb), .055); }
+      & .md-table-scroll { margin: 14px 0; border: 0; border-radius: 0; }
+      & .md-table :is(th, td) { padding: 5px 8px; line-height: 1.3; }
+      & .md-table th { background: rgba(var(--ph-rgb), .1); color: var(--focus-agent); }
+      & .md-table :is(td, th):nth-child(n+2) { text-align: right; }
+      @container vx-comms (max-width: 400px) {
+        & .md-table :is(th, td) { padding: 6px 3px; }
+        & .md-pre { padding: 9px; }
+      }
+    }
+    & > .comms-presence.resolved.tone-ok {
+      align-self: flex-start;
+      margin: 0 0 0 16px;
+      font-size: 14px;
+      color: var(--focus-meta);
+      opacity: .84;
+      letter-spacing: .4px;
+      line-height: 1.3;
+      &:is(:hover, :focus-visible, .open) { color: var(--focus-copy); opacity: 1; }
+    }
+    & > .cmsg.broadcast { margin-block: 4px; }
+    & > .cmsg.broadcast .bc-line.bc-gold {
+      font-size: 14px;
+      color: var(--focus-commander);
+      letter-spacing: 1px;
+      text-shadow: none;
+    }
+
+    & > .cmsg.user:not(.brief):not(:hover,:focus-within) > .cmsg-head,
+    & > .cmsg.agent:not(:hover,:focus-within) > .cmsg-head:has(.cf-run) .cmsg-ts { opacity: 0; }
+    & > .cmsg.agent .cmsg-head:has(.cf-run) .cmsg-ts { order: 1; }
+    & > .cmsg.agent > .cmsg-head .who:has(.cf-run) {
+      position: relative;
+      display: inline-block;
+      padding-right: 19px;
+      max-width: 100%;
+    }
+    & .cf-run {
+      position: absolute;
+      inset: -3px 0;
+      justify-content: flex-end;
+    }
+    & .cf-trophy { width: 24px; height: 24px; color: var(--focus-commander); }
+    & .cf-trophy::before {
+      content: '';
+      width: 15px;
+      height: 15px;
+      background: currentColor;
+      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='black' stroke-width='1.5' d='M4 2h8v3q0 5-4 5T4 5zM4 3H1q0 4 4 4m7-4h3q0 4-4 4m-3 3v4m-3 0h6'/%3E%3C/svg%3E") center / contain no-repeat;
+    }
+    /* A later broadcast can join this stack. Only a lone trophy may fold. */
+    /* comms-convo pins the station line to display:flex !important. */
+    & > .broadcast.cf-linked:not(.open):has(.bc-line[data-trophies]:only-child) { display: none !important; }
+    & > .comms-presence.cf-linked:not(.open),
+    & .tool-chip.ok:not(.open) .tc-stat { display: none; }
+    & .tool-chip.ok .tc-exp { margin-left: auto; }
+    & > .comms-presence.cf-linked.open { margin-block: 8px; }
+    & > .run-fold .rt-run-head { font-size: 16px; color: var(--focus-meta); }
+
+    & .cmsg-empty {
+      width: 100%;
+      max-width: 414px;
+      flex: none;
+      padding: 8px 0;
+      margin: auto;
+      text-align: left;
+      overflow-wrap: anywhere;
+      & .cmsg-empty-line {
+        --sn-type-section: 30px;
+        color: var(--focus-copy);
+        text-shadow: none;
+        letter-spacing: .02em;
+        text-wrap: balance;
+      }
+      & .cmsg-empty-hint { display: none; }
+      & .cmsg-empty-chips { margin-top: 24px; gap: 0; }
+      & .cmsg-starter-row { display: block; width: 100%; border-top: 1px solid rgba(var(--ph-rgb), .24); }
+      & .cmsg-starter {
+        width: 100%;
+        margin: auto;
+        padding: 11px 0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        min-height: 30px;
+        border: 0;
+        border-radius: 4px;
+        /* VECTOR sets both properties with !important. */
+        background: none !important;
+        box-shadow: none !important;
+        &:is(:hover, :focus-visible) { background: rgba(var(--ph-rgb), .1) !important; }
+      }
+      & .cmsg-starter-title {
+        color: var(--focus-agent);
+        letter-spacing: .02em;
+        text-shadow: none;
+        white-space: normal;
+        text-align: left;
+      }
+      & .cmsg-starter-arrow { opacity: 1; color: var(--focus-agent); }
+    }
+  }
+
+  & #chat-inputrow {
+    background: var(--deck-channel);
+    box-shadow: var(--vx-lcd-shadow);
+    & .chat-editline {
+      background: rgba(var(--ph-rgb), .05);
+      box-shadow: inset 0 0 0 1px rgba(var(--ph-rgb), .28);
+      border-radius: 6px;
+      &:focus-within { box-shadow: inset 0 0 0 1px var(--focus-agent); }
+    }
+    & #chat-input::placeholder { color: var(--focus-copy); opacity: .86; }
+    & .chat-tools { gap: 6px; }
+    @container comms-composer (max-width: 250px) {
+      & .chat-editline .prompt { display: none; }
+      & .chat-editline #chat-input { padding-inline: 6px 2px; }
+      & .chat-tools { gap: 3px; }
+    }
+    @container comms-composer (max-width: 390px) {
+      & #chat-slash .slash-item {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 2px 6px;
+        & .slash-name { grid-column: 1 / -1; white-space: normal; overflow-wrap: anywhere; }
+        & .slash-cat { color: var(--focus-meta); opacity: 1; }
+      }
+    }
+  }
+}

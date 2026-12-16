@@ -338,8 +338,8 @@
       },
       {
         "path": "frontend/app/contextstrip.js",
-        "bytes": 9875,
-        "sha256": "44e1dd44e91818e60789703ebfc2acba3a5918ef7aca605b4a5c411f02ad95e5"
+        "bytes": 15299,
+        "sha256": "576c69c39b8f43df69bf124dd9f6111150dcaa32b14351b8751f492d9b985cba"
       },
       {
         "path": "frontend/app/conveyor.js",
@@ -1228,8 +1228,8 @@
       },
       {
         "path": "frontend/app/repeatwork.js",
-        "bytes": 33169,
-        "sha256": "f1fb2df6c1d90ec010d662e5bddb9b8d2cca2c55be2ba3fcdec4ba3c062c589a"
+        "bytes": 33281,
+        "sha256": "2ed75579458d63f3eb51817622ae9cfa139d0db885cbc856d2f139b2dbe627cf"
       },
       {
         "path": "frontend/app/resummonstore.js",
@@ -1933,8 +1933,8 @@
       },
       {
         "path": "frontend/css/comms-layout.css",
-        "bytes": 6354,
-        "sha256": "5cb6ad059e08e0481ab97a4526813c29f131df53efe2befea23a7f74e3dc7895"
+        "bytes": 17079,
+        "sha256": "1a447c668c48e4fe5c2f0c84fbb13b71cd34f0cb73e7d841e509901525a6881f"
       },
       {
         "path": "frontend/css/comms.css",

@@ -121,6 +121,47 @@ eq([model().check,model().goal],[undefined,prompt.content],'deletion clears cont
   view.render(active,[]);
   ok(strip.hidden,'no disclosure on a short chat without context');
 }
+// The speaker shortcut is only a second door into a verified run's own
+// receipt. A successful outcome can still carry a warning: leave that visible.
+{
+  let observe, button;
+  const log={children:[],before(){},addEventListener(){}};
+  const strip={classList:{toggle(){}},setAttribute(){},replaceChildren(){}};
+  const document={
+    getElementById:id=>id==='chat-log'?log:null,
+    createElement:tag=>tag==='button'?{
+      setAttribute(key,value){this[key]=value;},getAttribute(key){return this[key];},
+      remove(){button=null;}
+    }:strip
+  };
+  const view=load('contextstrip','ContextStrip',{...env,document,U:{bus:{on(){}}},
+    MutationObserver:class {constructor(fn){observe=fn;} observe(){}}
+  });
+  view.render(null,[]);
+  const who={textContent:'LUNA',appendChild:b=>{button=b;}};
+  const head={querySelector:key=>key==='.who'?who:null};
+  const reply={matches:()=>false,querySelector:key=>key.endsWith('.cmsg-head')?head:{dataset:{sourceRunId:'one'}}};
+  const sum={textContent:'■ RUN COMPLETE · 2s'}, classes=new Set(), listeners={};
+  const card={
+    previousElementSibling:reply,dataset:{runId:'other'},matches:()=>true,
+    querySelector:()=>sum,addEventListener:(k,fn)=>{listeners[k]=fn;},
+    classList:{contains:k=>classes.has(k),add:k=>classes.add(k),remove:k=>classes.delete(k)},
+    click(){fold.hidden=!fold.hidden;if(fold.hidden)classes.delete('open');else classes.add('open');listeners.click();}
+  };
+  const fold={hidden:true,parentNode:log,previousElementSibling:card,classList:{contains:k=>k==='run-fold'}};
+  card.nextElementSibling=fold;
+  const add=()=>observe([{addedNodes:[fold],removedNodes:[]}]);
+  add();ok(!button,'a nearby run cannot borrow a different reply');
+  card.dataset.runId='one';sum.textContent='■ RUN COMPLETE — VERIFICATION REQUIRED';
+  add();ok(!button,'verification warnings stay visible');
+  sum.textContent='■ RUN COMPLETE · 2s';
+  add();const original=button;add();
+  ok(original && button===original && classes.has('cf-linked'),'moving a receipt does not duplicate the shortcut');
+  button.onclick();ok(!fold.hidden && button['aria-expanded']==='true','speaker opens the existing run fold');
+  card.click();ok(fold.hidden && button['aria-expanded']==='false','closing the footer syncs the speaker');
+  observe([{removedNodes:[card],addedNodes:[]}]);
+  ok(!button,'removing the receipt removes the shortcut');
+}
 const sessions=ids=>ids.split('').map(id=>({id}));
 const first=B.arrange([],sessions('abcdefg'));
 eq(B.arrange(first,sessions('gfedcba')),first,'new activity leaves the order unchanged');
