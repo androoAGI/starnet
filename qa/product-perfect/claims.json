@@ -18,8 +18,8 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "414b94c5eb8ebfe2c75b1fc92b75c9fb691b22cc",
-    "pathSetSha256": "4a89393dd58e3c76a0fd2dec7e1bf37a3e732e806ab41d00358c84cb641464b6",
+    "sourceCommit": "c038a7e07fd4c22f0189136f55a98f2b2f06ef13",
+    "pathSetSha256": "e072f91f3de77462b2b9b67185e3e877c80ba9e126834019d473a19007c6a618",
     "files": [
       {
         "path": "INSTALL.md",
@@ -1327,6 +1327,11 @@
         "sha256": "49491ab6369a1040d9c650696cc93515297b85023f42ab9f0ebd6345ee00e5bd"
       },
       {
+        "path": "frontend/app/silver.js",
+        "bytes": 2367,
+        "sha256": "8bc211fd065d2d580eddf35290cd2cbd4565ad600182a6f1f3d8687f8e4d4317"
+      },
+      {
         "path": "frontend/app/skin-study-preview.js",
         "bytes": 2599,
         "sha256": "060f5dd135f93f468aa93b404a480e4e354f7503b8a8ac81c650b612eea99e4b"
@@ -2152,6 +2157,11 @@
         "sha256": "e9ae2bbda18411f7339ff24f74681e4484b2ea8b8bef7f4e7dc43604eb3658d1"
       },
       {
+        "path": "frontend/css/silver.css",
+        "bytes": 10660,
+        "sha256": "9ae2014322f4f42ea195617db5f04051b62583cf79b8a7c294b325b8c75f2faa"
+      },
+      {
         "path": "frontend/css/station-navigation.css",
         "bytes": 16048,
         "sha256": "11207286c5af8ed39c1e3711cd11342984f076c18bbccef454ace11dc630ba57"
@@ -2283,8 +2293,8 @@
       },
       {
         "path": "frontend/index.html",
-        "bytes": 104476,
-        "sha256": "ab3800ec37577c6e249b3217c54007c0f834402f9b7f3e4f4ef377acc9d658c7"
+        "bytes": 104672,
+        "sha256": "0c1c24f6806ca1c635e2045d8b7e594b9d7b047ff630046cd71f59f758c4d494"
       },
       {
         "path": "frontend/js/arcade.js",
