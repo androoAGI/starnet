@@ -308,9 +308,10 @@
         S.latency = null;
         if (S.linkState !== 'removed') scheduleReconnect();
       } else if (S.linkState !== 'offline' && S.linkState !== 'removed') S.linkState = 'connecting';   // a retry never un-says "offline"
+      if (s === 'open') { S.lastOkAt = Date.now(); refreshAll(); }
       paintLamp(); render(true);
     });
-    c.open().then(() => { S.lastOkAt = Date.now(); refreshAll(); }).catch(() => {});
+    c.open().catch(() => {});
   }
   function scheduleReconnect() {
     clearTimeout(S.retryTimer);
@@ -343,6 +344,7 @@
   async function refreshThreads() { try { const r = await call('threads', { limit: 300 }); if (r.ok) S.threads = r.data; } catch (_) {} }
   async function refreshRoutines() { try { const r = await call('routines'); if (r.ok) S.routines = r.data; } catch (_) {} }
   async function refreshAll() {
+    refreshThread();
     refreshView();   // needs nothing else: start the picture first, it is the biggest thing on the screen
     await Promise.all([refreshStatus(), refreshApprovals()]);
     if (!S.target) { try { S.target = localStorage.getItem(TARGET_KEY) || null; } catch (_) {} }
@@ -385,7 +387,7 @@
       statusSoonish();
       // the run's own tone (review 9.3): a refused or otherwise unfinished run's message in the warn tone, a stop's in the plain one — only a failure red
       if (e.error) { const tone = endLook(e).tone; toast(agentName(e.agentId) + ': ' + e.error, tone === 'bad' ? true : tone === 'stop' || tone === 'ok' ? false : 'warn'); }
-      if (showing) openThread(S.thread.streamId, S.thread.agentId, true);
+      if (showing) refreshThread();
       refreshThreads().then(() => render(true));
       if (S.tab === 'sessions') activitySoonish();
       return;
@@ -1180,33 +1182,57 @@
     all.appendChild(l); v.appendChild(all);
   }
 
-  async function openThread(streamId, agentId, keepScroll) {
-    const same = S.thread && S.thread.streamId === streamId;
-    S.thread = { streamId, agentId, turns: same ? S.thread.turns : null };
+  function openThread(streamId, agentId) {
+    if (!S.thread || S.thread.streamId !== streamId || S.thread.agentId !== agentId) {
+      S.thread = { streamId, agentId, turns: null };
+    }
     S.file = null; S.page = null;
-    const v = $('view'), atEnd = v.scrollHeight - v.scrollTop - v.clientHeight < 80;
     render();
-    // a refresh keeps every page already loaded (it re-reads as many turns as are on screen, at least the newest 80)
-    const want = Math.max(80, (same && S.thread.turns && S.thread.turns.length) || 0);
+    return refreshThread(true);
+  }
+
+  // A reconnect may have missed run.ended. Read the open conversation as well as the list,
+  // without navigating, resetting the reader's place, or letting a slower read win.
+  async function refreshThread(opening = false) {
+    const t = S.thread;
+    if (!t) return;
+    const client = S.client, read = t.read = {};
+    const current = () => S.thread === t && t.read === read && S.client === client;
+    const want = Math.max(80, (t.turns || []).length);
     try {
-      const r = await call('thread', { streamId, limit: Math.min(200, want), page: true });
-      if (r.ok && S.thread && S.thread.streamId === streamId) {
-        const d = r.data;
-        if (Array.isArray(d)) { S.thread.turns = d; S.thread.earlier = 0; }   // an older station answers with the bare list
-        else { S.thread.turns = d.turns || []; S.thread.earlier = Number(d.earlier) || 0; S.thread.beforeRowId = d.beforeRowId; }
+      const r = await call('thread', { streamId: t.streamId, limit: Math.min(200, want), page: true });
+      if (!current()) return;
+      if (!r.ok) throw new Error(r.error);
+      const d = Array.isArray(r.data) ? { turns: r.data } : r.data;
+      if (!d || !Array.isArray(d.turns)) throw new Error('Missing conversation');
+      // A station can cap a page by bytes or turn count. Keep earlier pages only at a proven overlap.
+      const overlap = t.turns && d.earlier && d.beforeRowId
+        ? t.turns.findIndex(row => row.streamId === t.streamId && row.rowId === d.beforeRowId) : -1;
+      if (overlap > 0 && overlap <= d.earlier) {
+        t.turns = t.turns.slice(0, overlap).concat(d.turns);
+        t.earlier = d.earlier - overlap;
+      } else {
+        t.turns = d.turns; t.earlier = Number(d.earlier) || 0; t.beforeRowId = d.beforeRowId;
       }
-    } catch (e) { toast(e.message, true); }
-    render();
-    if (!keepScroll || atEnd) v.scrollTop = v.scrollHeight;
+      t.retry = false;
+    } catch (_) {
+      if (!current()) return;
+      t.retry = true;
+    }
+    t.read = null;
+    const v = $('view'), atEnd = v.scrollHeight - v.scrollTop - v.clientHeight < 80;
+    render(!opening);
+    if (opening || atEnd) v.scrollTop = v.scrollHeight;
   }
 
   // the older part of a long conversation, a page at a time, above what is on screen
   async function loadEarlier(btn) {
     const t = S.thread; if (!t || !t.turns) return;
+    const turns = t.turns;
     btn.disabled = true; btn.textContent = 'Loading…';
     try {
       const r = await call('thread', { streamId: t.streamId, limit: 80, before: t.turns.length, beforeRowId: t.beforeRowId, page: true });
-      if (r.ok && S.thread === t && r.data && Array.isArray(r.data.turns)) {
+      if (r.ok && S.thread === t && t.turns === turns && r.data && Array.isArray(r.data.turns)) {
         const v = $('view'), fromBottom = v.scrollHeight - v.scrollTop;
         t.turns = r.data.turns.concat(t.turns); t.earlier = Number(r.data.earlier) || 0; t.beforeRowId = r.data.beforeRowId;
         render(); v.scrollTop = v.scrollHeight - fromBottom;   // keep the reader where they were
@@ -1223,8 +1249,9 @@
       b.onclick = () => loadEarlier(b);
       log.appendChild(b);
     }
-    if (!turns) log.appendChild(el('div', 'empty', 'Loading…'));
-    else {
+    if (S.thread.retry) log.appendChild(el('div', 'note-line', 'Could not refresh this conversation. Retrying…'));
+    if (!turns && !S.thread.retry) log.appendChild(el('div', 'empty', 'Loading…'));
+    if (turns) {
       const hasPics = (t) => Array.isArray(t.attachments) && t.attachments.length > 0;
       const shown = turns.filter(t => (t.role === 'user' || t.role === 'assistant') ? ((t.content && t.content !== 'null') || hasPics(t)) : !!(t.deliverable && t.deliverable.path));
       let lastProse = -1;
@@ -1250,10 +1277,10 @@
         const box = el('div', 'qcard');
         box.appendChild(el('div', 'q', q.question));
         // only the newest question can still be answered (anything later means it was answered already)
-        const open = i === lastProse && !streamLive(S.thread.streamId) && S.linkState === 'open';
+        const open = i === lastProse && !S.thread.retry && !S.thread.read && !streamLive(S.thread.streamId) && S.linkState === 'open';
         if (q.options.length) {
           const row = el('div', 'btns');
-          for (const o of q.options) { const b = el('button', 'btn' + (open ? '' : ' quiet'), o); b.type = 'button'; b.disabled = !open; if (open) b.onclick = () => send(o); row.appendChild(b); }
+          for (const o of q.options) { const b = el('button', 'btn' + (open ? '' : ' quiet'), o); b.type = 'button'; b.disabled = !open; if (open) b.onclick = () => { if (S.thread && S.thread.turns === turns && !S.thread.read && !S.thread.retry) send(o); }; row.appendChild(b); }
           box.appendChild(row);
         }
         if (open) box.appendChild(el('div', 'note-line', q.options.length ? 'Tap an answer, or type your own below.' : 'Type your answer below.'));
@@ -1806,7 +1833,15 @@
     if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.type === 'open') openFromPush(e.data.url); });
     setInterval(ping, 20000);
     setInterval(() => { if (document.visibilityState !== 'visible') return; for (const n of document.querySelectorAll('[data-since]')) n.textContent = clock(Date.now() - Number(n.dataset.since)); }, 1000);
-    setInterval(() => { if (looking()) refreshStatus().then(() => { if (S.tab === 'sessions' && !S.thread && !S.file && !S.page) return refreshActivity(); }).then(() => { render(true); ensurePortraits(); }); paintLamp(); }, 10000);
+    setInterval(() => {
+      if (looking()) {
+        if (S.thread && S.thread.retry && !S.thread.read) refreshThread();
+        refreshStatus().then(() => {
+          if (S.tab === 'sessions' && !S.thread && !S.file && !S.page) return refreshActivity();
+        }).then(() => { render(true); ensurePortraits(); });
+      }
+      paintLamp();
+    }, 10000);
     // the station picture: asked for only while it is on screen, which is also what keeps the desk drawing it
     setInterval(() => {
       const onScreen = !$('viewer').hidden || (S.tab === 'station' && !S.thread && !S.file && !S.page);

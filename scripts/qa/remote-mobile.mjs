@@ -24,8 +24,22 @@ function fixture() {
   Object.defineProperty(window, 'PhoneClient', { set(client) {
     this.client = client;
     client.connectRelay = () => ({
-      onEvent() {}, onStatus(fn) { this.status = fn; }, async open() { this.status('open'); }, close() {},
+      onEvent() {}, onStatus(fn) { window.link = this.status = fn; }, async open() { this.status('open'); }, close() {},
       async call(verb, args) {
+        if (verb === 'thread' && window.pageEnd) {
+          const end = args.beforeRowId ? args.beforeRowId - 1 : window.pageEnd;
+          const turns = [end - 1, end].map(rowId => ({ streamId: args.streamId, rowId, role: 'assistant', content: 'Turn ' + rowId }));
+          return { ok: true, data: { turns, beforeRowId: end - 1, earlier: end - 2 } };
+        }
+        if (verb === 'thread' && window.refuseRead) return { ok: false, error: 'Busy' };
+        if (verb === 'thread' && window.newReply) {
+          const turns = [...data.thread.turns, { role: 'assistant', content: window.newReply }];
+          if (window.delayRead) {
+            window.delayRead = false;
+            await new Promise(resolve => { window.releaseRead = resolve; });
+          }
+          return { ok: true, data: { turns } };
+        }
         if (verb === 'attach') {
           if (window.holdUpload && args.part === 0) await new Promise(resolve => { window.releaseUpload = resolve; });
           return { ok: true, data: { path: '.attachments/icon.png' } };
@@ -40,6 +54,7 @@ function fixture() {
       }
     });
   }, get() { return this.client; } });
+  window.byId = id => document.getElementById(id);
   window.errors = [];
   window.addEventListener('error', e => window.errors.push(e.message));
 }
@@ -74,7 +89,6 @@ try {
   await cdp.send('Page.navigate', { url: 'http://127.0.0.1:' + port });
   await waitFor("document.querySelector('.mate')");
   await run('document.fonts.ready.then(() => true)');
-  await run("window.byId = id => document.getElementById(id)");
   for (const [w, h] of [[320, 568], [375, 548], [390, 664], [568, 320], [760, 340]]) {
     await size(w, h);
     assert(await run('byId("view").scrollWidth <= byId("view").clientWidth'), 'no sideways drift at ' + w);
@@ -135,6 +149,12 @@ try {
   assert.deepEqual(await draft(), ['First reply', 1], 'a quick answer leaves staged text and photos untouched');
   await back();
   assert.equal((await draft())[0], 'A multiline draft. '.repeat(20));
+  const agent = i => run('byId("compose-to").click(); document.querySelectorAll("#sheet-body .row")[' + i + '].click()');
+  await agent(1);
+  assert.deepEqual(await draft(), ['', 0], 'another agent cannot inherit the new task');
+  await type('For Forge');
+  await agent(0);
+  assert.equal((await draft())[0], 'A multiline draft. '.repeat(20));
   await run('document.querySelector("[data-tab=sessions]").click()');
   await thread(1);
   assert.deepEqual(await draft(), ['', 0], 'second thread with the same agent starts clean');
@@ -162,6 +182,51 @@ try {
   await waitFor('!byId("compose-send").disabled');
   await settle();
   assert.deepEqual(await draft(), ['More text during send', 0], 'a late acknowledgment keeps newer edits');
+  // Losing the completion event while asleep must not strand the open conversation.
+  await run('window.newReply = "Returned while offline"; window.link("closed", {code:4404}); window.dispatchEvent(new Event("online"))');
+  await waitFor('byId("lamp").textContent.includes("LINKED")');
+  await waitFor('byId("view").innerText.includes("Returned while offline")');
+  assert.deepEqual(await draft(), ['More text during send', 0], 'reconnect keeps the active draft');
+  await run('byId("view").scrollTop = 30; window.newReply = "Returned during sleep"; document.dispatchEvent(new Event("visibilitychange"))');
+  await waitFor('byId("view").innerText.includes("Returned during sleep")');
+  assert.equal(await run('byId("view").scrollTop'), 30, 'resume does not pull the reader to the bottom');
+  await run('window.delayRead = true; document.dispatchEvent(new Event("visibilitychange"))');
+  await waitFor('window.releaseRead');
+  await run('window.newReply = "Current reply"; document.dispatchEvent(new Event("visibilitychange"))');
+  await waitFor('byId("view").innerText.includes("Current reply")');
+  await run('window.releaseRead()');
+  await settle();
+  assert(await run('byId("view").innerText.includes("Current reply")'), 'older response cannot replace a fresher read');
+  await run('window.delayRead = true; document.dispatchEvent(new Event("visibilitychange"))');
+  await waitFor('window.delayRead === false');
+  await back();
+  await run('window.releaseRead()');
+  await settle();
+  assert.equal(await run('byId("view").dataset.key'), 'sessions', 'late refresh cannot reopen a closed thread');
+  await run('window.newReply = ""; window.refuseRead = true; document.querySelectorAll(".list .row")[2].click()');
+  await waitFor('byId("view").innerText.includes("Could not refresh")');
+  await run('window.refuseRead = false; document.dispatchEvent(new Event("visibilitychange"))');
+  await waitFor('document.querySelector(".qcard button:not(:disabled)")');
+  await run('window.refuseRead = true; document.dispatchEvent(new Event("visibilitychange"))');
+  await waitFor('byId("view").innerText.includes("Could not refresh")');
+  assert(await run('document.querySelector(".qcard button").disabled'), 'cannot answer a stale question');
+  assert.deepEqual(await run('window.errors'), []);
+  await cdp.send('Page.reload');
+  await waitFor('document.querySelector(".mate")');
+  await agent(1);
+  assert.deepEqual(await draft(), ['For Forge', 0], 'reload restores text for the selected agent');
+  await run('document.querySelector("[data-tab=sessions]").click()');
+  await waitFor('document.querySelectorAll(".list .row").length >= 3');
+  await thread(1);
+  assert.deepEqual(await draft(), ['More text during send', 0], 'reload restores the edit to its own conversation');
+  await run('window.pageEnd = 4; document.dispatchEvent(new Event("visibilitychange"))');
+  await waitFor('document.querySelector(".earlier")');
+  await run('document.querySelector(".earlier").click()');
+  await waitFor('document.querySelectorAll(".msg").length === 4');
+  await run('window.pageEnd = 5; document.dispatchEvent(new Event("visibilitychange"))');
+  await waitFor('byId("view").innerText.includes("Turn 5")');
+  assert.deepEqual(await run('Array.from(document.querySelectorAll(".msg"), m => m.innerText.match(/Turn [0-9]/)?.[0])'),
+    ['Turn 1', 'Turn 2', 'Turn 3', 'Turn 4', 'Turn 5'], 'reconnect preserves previously loaded pages without duplicating the overlap');
   assert.deepEqual(await run('window.errors'), []);
 } finally {
   // Let Chrome release its profile locks before cleaning up on Windows.
@@ -177,4 +242,4 @@ try {
   await relay.close();
   await rm(profileDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 });
 }
-console.log('Remote mobile layout OK');
+console.log('Remote mobile layout, drafts and reconnects OK');
