@@ -1,3 +1,5 @@
+2026-12-16 - Merged remote-fit-1216 (b2136f5d4) locally at 80a2f93dc. Remote passed 2027 fast steps at ecc495969 before sync. The merged tree passed 44 focused checks, 5 HTTP checks, 37 release claims, Chrome touch tests and local station pairing and reconnect with draft recovery. Physical phones untested.
+
 2026-12-16 - Merged comms-terminal-1216 (68cde73d8) locally at d48f47f10. The identical tree passed 2027 fast checks and 37 release claims. Verified 20 px conversation text at 100% with Comms fully expanded, narrow chat, code, tables, tool results and expandable run details using mock replies.
 
 2026-12-16 - Merged prism-1216 (6a1c45451) locally at 088d6a6b6. Identical tested tree, 2027 fast checks and 37 claims passed. Verified theme-matched metal and inset CREW and COMMS displays across six presets and a custom color, reduced motion, expanded sessions and short and long chats.
