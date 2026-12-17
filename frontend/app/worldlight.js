@@ -142,7 +142,7 @@ const WorldLight = (() => {
   }
 
   const channel = n => Math.round(clamp(finite(n, 0), 0, 255));
-  function normalizeLight(source, fixture, gain) {
+  function normalizeLight(source, fixture, gain, tileSize = 12) {
     if (!source || !Number.isFinite(+source.x) || !Number.isFinite(+source.y) || !(+source.r > 0)) return null;
     let c = source.c || source.color || source.rgb || (fixture ? [255, 192, 104] : [170, 215, 255]);
     if (typeof c === 'string') c = c.split(',').map(Number);
@@ -165,6 +165,7 @@ const WorldLight = (() => {
     if (Number.isFinite(+b.x) && Number.isFinite(+b.y) && norm > EPS) {
       const reach = Math.hypot(+b.x - light.x, +b.y - light.y);
       light.beam = { x: +b.x, y: +b.y, dx: dx / norm, dy: dy / norm,
+        deckY: Number.isFinite(source.tileY) ? source.tileY * tileSize : Math.max(+b.y, light.y - 1.5 * tileSize),
         length: clamp(finite(b.length, reach + light.r * 0.32), 1, Math.min(256, reach + light.r)),
         width: clamp(finite(b.width, light.r * 0.18), 2, 36),
         strength: clamp(finite(b.strength, 0.055), 0, 0.12) };
@@ -226,15 +227,15 @@ const WorldLight = (() => {
        strings rebuilt every frame (~12 KB of them on Andrew's station), and the map key rounded each alpha to a byte, so
        a screen's ±1.5% flicker kept crossing a byte boundary and re-blitting the station-sized maps several times a
        second. Each light now packs into a reused Float64Array, LIGHT_SLOTS numbers a light:
-         x y r c0 c1 c2 originX originY softness · beam? bx by bdx bdy blength bwidth bstrength · alpha
+         x y r c0 c1 c2 originX originY softness · beam? bx by bdx bdy blength bwidth bstrength deckY · alpha
        Geometry and config compare exactly. The MAPS hold each alpha inside a MAP_ALPHA_BAND (1.5 LSB) band around the
        alpha they were built with: a wiggle that small is below what the map can show, while switching a light on, off
        or to work moves far past it and rebuilds that very frame. The SAMPLE key keeps exact alpha (band 0): sprites and
        shadows still follow sub-byte changes. */
-    const LIGHT_SLOTS = 18, ALPHA_SLOT = 17, MAP_ALPHA_BAND = 1.5;
+    const LIGHT_SLOTS = 19, ALPHA_SLOT = 18, MAP_ALPHA_BAND = 1.5;
     const lightKey = () => ({ keys: new Float64Array(LIGHT_SLOTS * 16), n: -1 });   // n < 0: nothing recorded yet
     const fixtureMap = lightKey(), propMap = lightKey(), fixtureSample = lightKey(), propSample = lightKey();
-    const STATIC_CONFIG = ['ambient', 'ambientLift', 'roomBounce', 'wallAmbient', 'fixtureTint', 'shafts', 'key', 'keyReach', 'shadeCool', 'cut'];
+    const STATIC_CONFIG = ['ambient', 'ambientLift', 'roomBounce', 'wallAmbient', 'fixtureTint', 'shafts', 'key', 'keyReach', 'shadeCool', 'cut', 'night', 'wallBounce'];
     const staticConfig = new Array(STATIC_CONFIG.length), dynamicConfig = new Float64Array(4);
     let sampleGeometry = -1, sampleConfig = -1, sampleQuality = '', sampleAmbient;   // what the cached samples were taken under
     let resourcesDirty = false, retryResourcesAt = 0;
@@ -506,7 +507,12 @@ const WorldLight = (() => {
     // Lens and masked shaft must agree, including when a fixture is covered
     // or its intensity changes without moving the housing.
     const keyLamp = l => !!config.night && l.beam?.dy === 1 && l.beam.strength >= .1 && l.a > .95;
-    const beamKey = l => l.beam ? Number(keyLamp(l)) + ':' + Object.values(l.beam).join(',') : '';
+    const nightShaft = l => config.night && l.beam?.dy === 1 && config.wallBounce && (interiorPath || hasInteriorMask());
+    function beamKey(l) {
+      if (!l.beam) return '';
+      const profile = nightShaft(l) ? (keyLamp(l) ? 'key' : 'fill') : 'plain';
+      return profile + ':' + Object.values(l.beam).join(',');
+    }
     // true when `lights` differ from what `k` recorded: the count or any geometry exactly, an alpha by `band` LSB or more
     // (band 0: any change at all). The slot order is LIGHT_SLOTS' above; a light without a shaft records zeros past its flag.
     function lightsStale(k, lights, band) {
@@ -517,7 +523,7 @@ const WorldLight = (() => {
         if (a[o] !== l.x || a[o + 1] !== l.y || a[o + 2] !== l.r || a[o + 3] !== l.c[0] || a[o + 4] !== l.c[1] || a[o + 5] !== l.c[2] ||
           a[o + 6] !== finite(l.originX, l.x) || a[o + 7] !== finite(l.originY, l.y) || a[o + 8] !== l.softness || a[o + 9] !== (b ? 1 : 0)) return true;
         if (b && (a[o + 10] !== b.x || a[o + 11] !== b.y || a[o + 12] !== b.dx || a[o + 13] !== b.dy ||
-          a[o + 14] !== b.length || a[o + 15] !== b.width || a[o + 16] !== b.strength)) return true;
+          a[o + 14] !== b.length || a[o + 15] !== b.width || a[o + 16] !== b.strength || a[o + 17] !== b.deckY)) return true;
         if (band ? Math.abs(l.a - a[o + ALPHA_SLOT]) * 255 >= band : a[o + ALPHA_SLOT] !== l.a) return true;
       }
       return false;
@@ -531,7 +537,7 @@ const WorldLight = (() => {
         a[o] = l.x; a[o + 1] = l.y; a[o + 2] = l.r; a[o + 3] = l.c[0]; a[o + 4] = l.c[1]; a[o + 5] = l.c[2];
         a[o + 6] = finite(l.originX, l.x); a[o + 7] = finite(l.originY, l.y); a[o + 8] = l.softness; a[o + 9] = b ? 1 : 0;
         a[o + 10] = b ? b.x : 0; a[o + 11] = b ? b.y : 0; a[o + 12] = b ? b.dx : 0; a[o + 13] = b ? b.dy : 0;
-        a[o + 14] = b ? b.length : 0; a[o + 15] = b ? b.width : 0; a[o + 16] = b ? b.strength : 0;
+        a[o + 14] = b ? b.length : 0; a[o + 15] = b ? b.width : 0; a[o + 16] = b ? b.strength : 0; a[o + 17] = b ? b.deckY : 0;
         a[o + ALPHA_SLOT] = l.a;
       }
       k.n = lights.length;
@@ -604,24 +610,43 @@ const WorldLight = (() => {
       return result;
     }
 
+    // A single taper for the face and the visibility-masked deck. Crossfade
+    // over the first part of the mounting tile, before any adjacent tile.
+    // The pool may be anchored several rows away when furniture is present.
+    function nightCone(g, light, wall) {
+      const b = light.beam, end = b.y + b.length;
+      const foot = clamp(b.deckY, b.y, end);
+      const join = Math.min(foot + finite(geo.TILE, 12) * .7, end);
+      const primary = keyLamp(light);
+      const energy = (primary ? 1 : .52) * b.strength / .12;
+      const bands = 12;
+      const gradient = g.createLinearGradient(0, b.y, 0, end);
+      const stop = (y, gain) => gradient.addColorStop(clamp((y - b.y) / b.length, 0, 1),
+        'rgba(' + light.c.join(',') + ',' + gain * energy / bands + ')');
+      if (wall) {
+        stop(b.y, 1.69);
+        stop(foot, 1.03);
+        stop(join, 0);
+      } else {
+        stop(foot, 0);
+        stop(join, .95);
+        stop(end, 0);
+      }
+      g.fillStyle = gradient;
+      for (let i = 0; i < bands; i++) {
+        // A denser core at the lens and a broad, feathered penumbra.
+        const k = .14 + 1.06 * Math.pow((i + .5) / bands, 1.1);
+        const near = 2 + 2.6 * k, far = b.width * k;
+        g.beginPath(); g.moveTo(b.x - near, b.y); g.lineTo(b.x + near, b.y);
+        g.lineTo(b.x + far, end); g.lineTo(b.x - far, end); g.closePath(); g.fill();
+      }
+    }
+
     function paintBeam(g, light) {
+      if (nightShaft(light)) return nightCone(g, light, false);
       const b = light.beam, ex = b.x + b.dx * b.length, ey = b.y + b.dy * b.length;
       const gradient = g.createLinearGradient(b.x, b.y, ex, ey);
       const rgb = 'rgba(' + light.c.join(',') + ',';
-      // Spread the primary housings over their own visibility masks. Each
-      // band fades back to the normal deck before the end of the beam.
-      if (keyLamp(light)) {
-        gradient.addColorStop(0, rgb + '.26)');
-        gradient.addColorStop(.55, rgb + '.105)');
-        gradient.addColorStop(1, rgb + '0)');
-        g.fillStyle = gradient;
-        for (const k of [.32, .6, .88, 1.1]) {
-          const far = b.width*k;
-          g.beginPath(); g.moveTo(b.x-3,b.y); g.lineTo(b.x+3,b.y);
-          g.lineTo(ex+far,ey); g.lineTo(ex-far,ey); g.closePath(); g.fill();
-        }
-        return;
-      }
       gradient.addColorStop(0, rgb + b.strength * 1.2 + ')');
       gradient.addColorStop(.35, rgb + b.strength * .64 + ')');
       gradient.addColorStop(1, rgb + '0)'); g.fillStyle = gradient;
@@ -640,6 +665,9 @@ const WorldLight = (() => {
         // Only the static ceiling pools carry reflected light. Keep direct
         // intensity (sprite tint, shadows, active emitters) independent.
         let a = l.a;
+        // Let the tapered shaft carry the colour across the seam. A full
+        // second tint from the circular pool would reveal its straight floor clip.
+        if (!beamOnly && mode === 'screen' && nightShaft(l) && l.beam.strength > 0) a *= .42;
         if (bounce && !l.beam && geo.zoneGrid) {
           const i = Math.floor(l.y / geo.TILE) * geo.COLS + Math.floor(l.x / geo.TILE);
           if (geo.zoneGrid[i] != null && !geo.isCorridor?.(geo.zoneGrid[i])) a *= 1 + bounce / .70;
@@ -740,19 +768,25 @@ const WorldLight = (() => {
         halo.addColorStop(.16, rgb + '.54)');
         halo.addColorStop(.42, rgb + '.16)');
         halo.addColorStop(1, rgb + '0)');
-        const primary = keyLamp(l);
-        g.globalAlpha = Math.min(1, l.a * config.shafts * (primary ? 2.1 : 1));
+        const primary = keyLamp(l), lens = Math.min(1, l.a * config.shafts * (primary ? 2.1 : 1));
+        g.globalAlpha = lens;
         // The mounting point is six pixels below the crown. Stop at the
         // crown even if a second room is visible just above this one.
         g.fillStyle = halo; g.fillRect(b.x - 18, b.y - 6, 36, 24);
-        const wash = g.createLinearGradient(0, b.y, 0, b.y + 32);
-        wash.addColorStop(0, rgb + '.66)');
-        wash.addColorStop(.5, rgb + (primary ? '.42)' : '.24)'));
-        wash.addColorStop(1, rgb + '0)');
-        g.fillStyle = wash; g.beginPath();
-        g.moveTo(b.x - 3, b.y); g.lineTo(b.x + 3, b.y);
-        g.lineTo(b.x + 12, b.y + 32); g.lineTo(b.x - 12, b.y + 32);
-        g.closePath(); g.fill();
+        if (config.night) {
+          g.globalAlpha = Math.min(1, l.a * config.shafts);
+          nightCone(g, l, true);
+          g.globalAlpha = lens;
+        } else {
+          const wash = g.createLinearGradient(0, b.y, 0, b.y + 32);
+          wash.addColorStop(0, rgb + '.66)');
+          wash.addColorStop(.5, rgb + '.24)');
+          wash.addColorStop(1, rgb + '0)');
+          g.fillStyle = wash; g.beginPath();
+          g.moveTo(b.x - 3, b.y); g.lineTo(b.x + 3, b.y);
+          g.lineTo(b.x + 12, b.y + 32); g.lineTo(b.x - 12, b.y + 32);
+          g.closePath(); g.fill();
+        }
         g.fillStyle = l.c[2] > l.c[0] ? '#e4fdff' : '#fffcdd';
         g.fillRect(b.x - 3, b.y - .5, 6, 1);
         // The narrow streak belongs to the physical lens. Use the existing
@@ -874,7 +908,7 @@ const WorldLight = (() => {
         stableQuality === quality && stableGeometry === metrics.geometryRevision &&
         stableConfig === metrics.configRevision && fixtureLights.length > 0;
       if (!reuse) {
-        const valid = sourceFixtures.map(s => normalizeLight(s, true, fg)).filter(Boolean);
+        const valid = sourceFixtures.map(s => normalizeLight(s, true, fg, geo.TILE)).filter(Boolean);
         fixtureLights = valid.length <= q.maxSources ? valid : frame.fixedRig && geo.zoneGrid
           ? budgetFixtures(valid, q.maxSources) : valid.slice(0, q.maxSources);
         stableFixtures = frame.fixedRig ? sourceFixtures : null;

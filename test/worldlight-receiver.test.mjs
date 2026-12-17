@@ -97,16 +97,23 @@ function probe(sourceText, lighting) {
 
     const beam = WorldLight.create({ ...lighting, night: true, shafts: .41, fixtureTint: 0 });
     beam.setGeometry(geo, options);
-    function readBeam(strength) {
-      const cv = canvas();
-      beam.render(cv.getContext('2d'), { ...darkFrame, fixtures: [
-        { x: 40, y: 45, r: 45, c: [255, 170, 78], a: 1,
+    function readBeam(strength, c = [255, 170, 78], tileY = 3) {
+      const cv = canvas(), ctx = cv.getContext('2d');
+      // A black receiver exposes the light contribution alone, independent
+      // of the ambient change where the wall gives way to the physical deck.
+      ctx.fillStyle = '#000'; ctx.fill(receiver);
+      beam.render(ctx, { ...darkFrame, fixtures: [
+        { x: 40, y: 45, r: 45, c, tileY, a: 1,
           beam: { x: 40, y: 16, dx: 0, dy: 1, width: 25, length: 60, strength } }
       ] });
-      return sample(cv);
+      const channel = c[0] > c[2] ? 0 : 2;
+      const axis = Array.from({length: 29}, (_, i) => pixel(cv, 40, 23 + i)[channel]);
+      const shoulder = Array.from({length: 15}, (_, i) => pixel(cv, 40 + i, 28)[channel]);
+      return { ...sample(cv), axis, shoulder };
     }
     const on = readBeam(.12), steady = readBeam(.12);
-    output.at(-1).night = { on, steady, builds: beam.stats().staticBuilds, covered: readBeam(0) };
+    const builds = beam.stats().staticBuilds, moved = readBeam(.12, undefined, 4);
+    output.at(-1).night = { on, steady, builds, moved, covered: readBeam(0), cool: readBeam(.12, [107, 214, 255]) };
     beam.dispose();
   }
   return output;
@@ -124,7 +131,15 @@ try {
     `${label}: got ${actual}, expected ${expected} (+/-${tolerance})`);
   for (const row of result) {
     console.log(`${row.mode}: wall alpha=${row.dark.wall[3]}, deck alpha=${row.dark.deck[3]}, lit deck alpha=${row.lit.deck[3]}`);
-    const { on, steady, builds, covered } = row.night;
+    const { on, steady, builds, covered, cool } = row.night;
+    const maxStep = samples => Math.max(...samples.slice(1).map((v, i) => Math.abs(v - samples[i])));
+    for (const { axis, shoulder } of [on, cool]) {
+      assert.ok(Math.min(...axis.slice(4, 16)) > 35, row.mode + ' no dark gap at the wall foot');
+      assert.ok(maxStep(axis) < 24, row.mode + ' no sudden brightness jump across the wall and deck');
+      assert.ok(shoulder[0] > 75 && shoulder.at(-1) < 8 && maxStep(shoulder) < 30,
+        row.mode + ' beam falls off gradually across its width');
+    }
+    assert.notDeepEqual(on.axis, row.night.moved.axis, 'changing only the mounting row invalidates the blend');
     assert.deepEqual(on, steady, row.mode + ' Night Shift fixtures stay steady');
     assert.equal(builds, 1, 'Night Shift reuses the light map');
     assert.equal(on.void[3] + on.corner[3], 0, 'Night Shift respects cutaway corners and void');
