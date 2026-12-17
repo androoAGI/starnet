@@ -1,3 +1,5 @@
+2026-12-16 - Merged support-rest-1216 (90e265f67) locally at 000be16b0. Identical tree passed 2029 fast, 453 HTTP and 37 release claims. Perplexity Agent API remains opt-in pending live proof and approval. Docker client exit leaves container shutdown unverified. No release.
+
 2026-12-16 - Merged hardening-1216 (b46733e2a) locally at 1169150b6. Identical tree passed 2029 fast, 453 HTTP, 37 claims and v0.16.0 upgrade (41 held, 8 pre-existing failures). Unsigned Windows package built. Four P1s remain open. No release.
 
 2026-12-16 - Merged remote-fit-1216 (b2136f5d4) locally at 80a2f93dc. Remote passed 2027 fast steps at ecc495969 before sync. The merged tree passed 44 focused checks, 5 HTTP checks, 37 release claims, Chrome touch tests and local station pairing and reconnect with draft recovery. Physical phones untested.
