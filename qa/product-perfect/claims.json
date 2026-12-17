@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "38c398e263dc7fc28f5910b22fe23764b1b5046d",
+    "sourceCommit": "4794fe4efd03ae4b9e465909dd9ba93b2e6b6507",
     "pathSetSha256": "e072f91f3de77462b2b9b67185e3e877c80ba9e126834019d473a19007c6a618",
     "files": [
       {
@@ -1268,8 +1268,8 @@
       },
       {
         "path": "frontend/app/roomscope.js",
-        "bytes": 41541,
-        "sha256": "60d0ea8e528d413fb88dab63c4f48b706e12550aef13168350fdcd10def5df1f"
+        "bytes": 41941,
+        "sha256": "41446af2abf121feb015b209f095bd0bed65e70dbed83d27b1102396a71f7129"
       },
       {
         "path": "frontend/app/roomstyles.js",
@@ -1803,8 +1803,8 @@
       },
       {
         "path": "frontend/app/world.js",
-        "bytes": 995406,
-        "sha256": "dc05708e4ab224f3ab1e1e1c1f07eff1cccb768ffe915388a746d9f1c70941dd"
+        "bytes": 996303,
+        "sha256": "b4508254846ddc2e8a99d5f5ee5513414670203d8cc4763203cee1cae5b2c10c"
       },
       {
         "path": "frontend/app/worldlab.js",
@@ -1813,8 +1813,8 @@
       },
       {
         "path": "frontend/app/worldlight.js",
-        "bytes": 61773,
-        "sha256": "1c30331b15b56bcbb53dd8ef06f7ec12aa09ce74c6bcbc21bf35609e73b799ed"
+        "bytes": 63339,
+        "sha256": "bb0c36026b49718e88a80b11529725a8770de06bae3c1b7886d8ae5686bc855f"
       },
       {
         "path": "frontend/app/worldmodel.js",
@@ -1823,8 +1823,8 @@
       },
       {
         "path": "frontend/app/worldrenderer.js",
-        "bytes": 15571,
-        "sha256": "26fbebcaeed73907f46bb06c50392e4881898f9c8c795f57bfdb609f7cb43301"
+        "bytes": 19232,
+        "sha256": "cebf9328dbba97551518614b6a18993b458aee28db28bc783af55fb038162224"
       },
       {
         "path": "frontend/app/worldsurface.js",
