@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "8b9e79ae2a3bb9153a5946bc39e3c9c290f0f796",
+    "sourceCommit": "da5e23881475c6174fcccb7366d96920fdae16cb",
     "pathSetSha256": "e072f91f3de77462b2b9b67185e3e877c80ba9e126834019d473a19007c6a618",
     "files": [
       {
@@ -78,8 +78,8 @@
       },
       {
         "path": "frontend/app/agycard.js",
-        "bytes": 7390,
-        "sha256": "057970e77e3a28f131b6fcbfc93bcfe828e98735254a3d45a7b2f4e664dc93e3"
+        "bytes": 8081,
+        "sha256": "f7d183757c98694b5c1e2d6f6d0eb9ccb98b16a2de4f299b82731f236c17cfe1"
       },
       {
         "path": "frontend/app/apiticket.js",
