@@ -100,7 +100,8 @@ for (const c of D.catalog) {
 {
   const drawn=[];
   D.preview=(id,stamp)=>id===appId && stamp===appCreatedAt ? {name:'Studio',title:'Two prints'} : null;
-  const noop=()=>{}, ctx={ save:noop, restore:noop, fillRect:noop, createLinearGradient:()=>({addColorStop:noop}),
+  const noop=()=>{}, ctx={ save:noop, restore:noop, fillRect:noop, translate:noop, scale:noop,
+    beginPath:noop, moveTo:noop, lineTo:noop, closePath:noop, fill:noop, stroke:noop, createLinearGradient:()=>({addColorStop:noop}),
     measureText:s=>({width:3*s.length}), fillText:s=>drawn.push(s) };
   D.draw(ctx,'app_display_wide',0,0,app,true,0);
   A.ok(drawn.includes('STUDIO') && drawn.includes('TWO PRINTS'),'actual app metadata reaches the glass');

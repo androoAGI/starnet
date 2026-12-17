@@ -148,97 +148,120 @@ const DisplayProp = (() => {
     return { lx:lefts.find(left => free(left,high)) ?? lefts[0], ly:high };
   }
 
-  // A recessed instrument between two ceramic clamps. Keep the glass width
-  // and type scale identical across the floor, library and placement preview.
-  function paint(ctx,t,x,y,app,bound,clean) {
-    const c = byId.get(t), w=c.w*TILE, small=c.w===2, stand=t===STAND, wide=stand || c.w===7;
-    const top=y-c.rise, bottom=y+(stand ? -2 : small ? 5 : 7), mid=x+w/2;
-    const rect=(x,y,a,b,color) => { ctx.fillStyle=color; ctx.fillRect(x,y,a,b); };
-    function gradient(a,b,colors) {
-      const g = ctx.createLinearGradient(0,a,0,b);
-      colors.forEach((color,i) => g.addColorStop(i/(colors.length-1),color));
-      return g;
+  // Paint the static housing once at remaster resolution. App metadata stays
+  // out of the cache so edits, unlinks and missing apps take effect immediately.
+  const housings = new Map();
+  function housing(g,c,lost) {
+    const w=c.w*TILE, small=c.w===2, stand=c.id===STAND, h=stand?24:small?14:c.rise+7;
+    const gradient=(x1,y1,x2,y2,...stops)=>{
+      const fill=g.createLinearGradient(x1,y1,x2,y2);
+      stops.forEach((s,i)=>fill.addColorStop(i/(stops.length-1),s));
+      return fill;
+    };
+    const vertical=(y,h,...colors)=>gradient(0,y,0,y+h,...colors);
+    // Cut corners in the same plane as the station's briefing screen.
+    function bevel(x,y,w,h,d,fill,edge,weight=.18) {
+      g.beginPath();
+      g.moveTo(x+d,y); g.lineTo(x+w-d,y); g.lineTo(x+w,y+d); g.lineTo(x+w,y+h-d);
+      g.lineTo(x+w-d,y+h); g.lineTo(x+d,y+h); g.lineTo(x,y+h-d); g.lineTo(x,y+d);
+      g.closePath(); g.fillStyle=fill; g.fill();
+      if (edge) { g.strokeStyle=edge; g.lineWidth=weight; g.stroke(); }
     }
+    const steel=(x,width)=>gradient(x,0,x+width,0,
+      '#403d39','#a99d89','#625d57','#544f4b','#756c60','#363537','#1b1b1e');
+    const dark='#141519', trim='#e2c59a';
+    function stud(x,y) {
+      bevel(x-.42,y-.39,.84,.84,.24,'#181719','#af9672',.1);
+      bevel(x-.21,y-.28,.42,.41,.12,vertical(y-.28,.41,trim,'#755638'));
+    }
+    if (stand || small) {
+      const depth=small?5.8:12.65, foot=h+depth;
+      if (stand) {
+        bevel(6,h+5,w-12,5.8,2.8,'#080a1050');
+        bevel(12,h+4.1,w-24,3.6,.5,vertical(h+4.1,3.6,'#696059','#302f2e','#17191c','#363331'),dark,.55);
+        bevel(13,h+4.53,w-26,.23,.1,'#ab9880');
+      }
+      for (const axis of small?[w/2]:[13,w-13]) {
+        const left=axis-7.3, post=axis-3.45;
+        bevel(left-.65,foot-4.7,15.9,5.05,1.5,'#05081099');
+        bevel(left,foot-5,14.6,4.7,1,vertical(foot-5,4.7,'#514941','#353332','#19191a'),dark,.45);
+        bevel(left,foot-6,14.6,4.6,1,vertical(foot-6,4.6,'#49443e','#867966','#554f4b','#9e8e79'),dark,.32);
+        bevel(left+.45,foot-1.94,13.7,.27,.12,trim);
+        bevel(post-1.1,foot-5.6,9.1,3.6,.76,'#282625','#b9a384');
+        bevel(post,h-1.6,6.9,depth-1.25,.55,steel(post,6.9),dark,.42);
+        if (!small) {
+          bevel(post+1.5,h+.2,3.7,7.9,.46,vertical(h,8,dark,'#544f48','#272626'),'#282528');
+          bevel(post+1.89,h+1,.22,6.6,.1,'#b69f7c');
+          bevel(post-.6,h-1,8.1,3,.55,vertical(h-1,3,dark,'#302f30','#75695b'),dark,.34);
+          stud(axis-5.8,foot-3); stud(axis+5.8,foot-3);
+        }
+      }
+    } else {
+      bevel(1,2,w-2,h-1,2,'#0c10168a');
+    }
+    // The top plane catches the deck lights. The inner metal slopes away
+    // into a black rubber seal, with a narrow reflection along the bottom.
+    const r=small?1.6:3.1;
+    bevel(.28,.28,w-.56,h-.56,r,vertical(0,h,'#8e7f6a','#393837','#26272a','#17181c'),dark,.5);
+    bevel(.61,.47,w-1.22,h-1.52,r-.28,vertical(0,3,'#c7ad88','#62594e','#343435'),dark,.27);
+    bevel(.72,1.65,w-1.44,h-2.29,r-.52,steel(0,w),dark,.48);
+    bevel(.9,1.81,w-1.8,h-2.66,r-.65,vertical(1.8,h-2.7,'#4e4c49','#343333','#4b4640'),trim,.16);
+    bevel(1.65,2.44,w-3.3,h-4.23,r-.85,vertical(2.44,h-4.23,'#151619','#282725','#a18c71'),dark,.28);
+    bevel(2.16,2.89,w-4.32,h-5.11,small?.65:1.66,'#081317',dark,.35);
+    const glass=lost?['#16181c','#292829','#181b1e']:['#041820','#0b3846','#072a37','#041b29'];
+    bevel(2.84,3.42,w-5.68,h-6.16,small?.56:1.22,vertical(3.42,h-6.16,...glass),lost?'#4c4844':'#256371',.18);
+    bevel(3.14,3.74,w-6.28,h-6.8,small?.45:1,
+      gradient(3,4,w*.78,h,'#79e6ff18','#80eaff03','#1e848900','#02212a30'));
+    if (!small) for (const side of [0,1]) {
+      g.save();
+      if (side) { g.translate(w,0); g.scale(-1,1); }
+      // Bronze corner keys and recessed amber lenses, mirrored about the glass.
+      for (const upper of [true,false]) {
+        g.save();
+        if (!upper) { g.translate(0,h+.85); g.scale(1,-1); }
+        g.beginPath();
+        g.moveTo(.46,4.22); g.lineTo(3.32,1.36); g.lineTo(5.32,1.36);
+        g.lineTo(5.32,2.87); g.lineTo(4.12,2.87); g.lineTo(2.12,4.87);
+        g.lineTo(2.12,6); g.lineTo(.46,6); g.closePath();
+        g.fillStyle=gradient(1,2,4,5,'#524132','#c19861','#725438','#342b22');
+        g.fill(); g.lineWidth=.23; g.strokeStyle=dark; g.stroke();
+        stud(2.58,3.21);
+        g.restore();
+      }
+      bevel(7,h-2.28,6,1.59,.48,'#1d1817','#9e8564');
+      bevel(7.64,h-1.97,4.72,.86,.3,vertical(h-1.97,.86,'#af4c0a','#ffe5a2','#f18d19'));
+      g.restore();
+    }
+  }
+
+  function paint(ctx,t,x,y,app,bound) {
+    const c=byId.get(t), w=c.w*TILE, small=c.w===2, stand=t===STAND, wide=stand || c.w===7;
+    const top=y-c.rise, bottom=y+(stand ? -2 : small ? 5 : 7);
+    const rect=(x,y,a,b,color) => { ctx.fillStyle=color; ctx.fillRect(x,y,a,b); };
     ctx.save();
     try {
-      const ready = !!app?.name, lost = bound && !ready;
-      const light = lost ? '#928f82' : '#70f5ee';
-      const shell = clean ? '#d7d6c8' : '#d8c9a9';
-      const gx=x+(small?3:4), gy=top+3, gw=w-2*(gx-x), gh=bottom-gy-3;
-      if (stand) {
-        // Two boxed uprights on deep skids. The crossbar sits behind the posts
-        // and the contact shadows stay inside the single occupied floor row.
-        rect(x+4,y+4,w-8,6,'#060e1b42');
-        rect(x+11,y+2,w-22,4,'#20303d');
-        rect(x+11,y+2,w-22,1,'#758691');
-        rect(x+11,y+3,w-22,1,'#495f6b');
-        for (const axis of [x+13,x+w-13]) {
-          rect(axis-9,y+6,18,5,'#050e1db0');
-          rect(axis-7,y+2,14,8,'#233543');
-          rect(axis-8,y+5,16,4,'#354759');
-          rect(axis-7,y+3,14,5,'#697d86');
-          rect(axis-6,y+3,12,4,'#9da9a6');
-          rect(axis-5,y+1,10,6,'#344756');
-          rect(axis-4,bottom,8,8,'#243646');
-          rect(axis-3,bottom,6,7,'#72848e');
-          rect(axis-3,bottom+1,2,6,shell);
-          rect(axis,bottom,2,6,'#384c59');
-          rect(axis-5,bottom,10,2,'#85969b');
-          rect(axis-6,y+7,12,1,shell);
-          for (const dx of [-6,4]) rect(axis+dx,y+5,2,1,'#263849');
+      const ready=!!app?.name, lost=bound && !ready;
+      const light=lost?'#928f82':'#70f5ee';
+      const gx=x+(small?3:4), gy=top+3.4, gw=w-2*(gx-x), gh=bottom-gy-2.8;
+      const height=c.rise+(c.mount?8:11), key=t+(lost?':dim':'');
+      if (typeof document!=='undefined' && ctx.drawImage) {
+        let layer=housings.get(key);
+        if (!layer) {
+          layer=document.createElement('canvas');
+          layer.width=w*8; layer.height=height*8;
+          const g=layer.getContext('2d');
+          g.scale(8,8);
+          housing(g,c,lost);
+          housings.set(key,layer);
         }
-      } else if (small) {
-        rect(x+2,bottom+3,w-4,3,'#07131da0');
-        rect(mid-4,bottom-1,8,5,'#26333f');
-        rect(mid-2,bottom,4,3,'#78878a');
-        rect(mid-8,bottom+3,16,2,'#354350');
-        rect(mid-7,bottom+3,14,1,shell);
+        ctx.imageSmoothingEnabled=true;
+        ctx.imageSmoothingQuality='high';
+        ctx.drawImage(layer,x,top,w,height);
       } else {
-        rect(x+2,top+4,w-4,bottom-top,'#07111e88');
-        for (const i of [x+7,x+w-13]) {
-          rect(i,top,6,bottom-top+2,'#233141');
-          rect(i+1,bottom,4,1,'#879195');
-        }
-      }
-      // Stepped metal crown, inset glass, slotted lower lip.
-      rect(x+2,top,w-4,bottom-top,'#263542');
-      rect(x+3,top+1,w-6,2,'#8796a0');
-      rect(x+4,top+1,w-8,1,shell);
-      rect(gx-1,gy-1,gw+2,gh+2,'#091421');
-      rect(gx,gy,gw,gh,gradient(gy,gy+gh,lost ?
-        ['#14181f','#292829','#181b1e'] : ['#082234','#104353','#0a3044','#071e30']));
-      rect(gx+1,gy,gw-2,1,'#90faff27');
-      rect(gx+1,gy+gh-1,gw-2,1,'#53fff138');
-      rect(gx,bottom-2,gw,1,'#84939b');
-      if (!small) {
-        rect(mid-8,bottom-2,16,2,'#34424d');
-        for (let i=mid-6;i<mid+6;i+=3) rect(i,bottom-2,2,1,'#101f2e');
-      }
-      // Mirrored jaws wrap the corners without covering the text.
-      for (const side of [-1,1]) {
-        const strip=(u,v,a,b,color)=>rect(side<0?x+u:x+w-u-a,v,a,b,color);
-        const reach=small?5:8, h=bottom-top;
-        strip(0,top+3,3,h-6,'#354551');
-        strip(1,top+1,2,h-2,'#8b969a');
-        strip(1,top+2,2,h-5,shell);
-        strip(2,top+1,reach-2,2,shell);
-        strip(3,top,reach-3,1,'#f4f0d8');
-        strip(2,bottom-3,reach-2,2,'#adb3af');
-        strip(3,bottom-2,reach-3,1,shell);
-        strip(1,top+5,2,h-10,'#213747');
-        strip(1,top+6,1,h-12,ready?light:'#596775');
-        if (stand) {
-          // The saddle overlaps both the bezel and upright, even in shadow.
-          strip(8,bottom-2,10,3,'#74838e');
-          strip(9,bottom-2,8,1,shell);
-          strip(10,bottom-1,2,4,shell);
-          strip(14,bottom-1,2,2,'#303f50');
-        }
-        if (!small) {
-          strip(3,top+3,1,gh,'#576772');
-          strip(4,top+1,2,1,'#606b70');
-          strip(4,bottom-2,2,1,'#59636b');
-        }
+        ctx.save();
+        ctx.translate(x,top);
+        housing(ctx,c,lost);
+        ctx.restore();
       }
       // Never synthesize charts or progress. Render current metadata only. Bound
       // displays whose app has disappeared stay dim until it can be resolved.
@@ -284,13 +307,13 @@ const DisplayProp = (() => {
     } finally { ctx.restore(); }
   }
 
-  function draw(ctx,t,x,y,f,clean) {
+  function draw(ctx,t,x,y,f) {
     let app;
     if (f.appId) app = api.preview(f.appId,f.appCreatedAt);
-    paint(ctx,t,x,y,app,!!f.appId,clean);
+    paint(ctx,t,x,y,app,!!f.appId);
   }
   function drawPreview(ctx,spot,app) {
-    if (spot && is(spot.t)) paint(ctx,spot.t,spot.x*TILE,spot.y*TILE,app,!!app,true);
+    if (spot && is(spot.t)) paint(ctx,spot.t,spot.x*TILE,spot.y*TILE,app,!!app);
   }
   const api = {
     catalog, is, size, rise:t=>byId.get(t)?.rise||0, spot, snap, hit, plate, draw, drawPreview,
