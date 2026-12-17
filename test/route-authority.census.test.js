@@ -170,7 +170,7 @@ put('neutral', 'line triggers start a line\'s job through its crew\'s own postur
 put('neutral', 'an inbound relay or line webhook, proved by its own signature or secret (not the station key)',
   ["POST prefix '/api/channels/webhook/'", 'POST serveTriggerHook'], { must: /verify\(|secretMatches\(/ });
 put('neutral', 'routing hints are only asked about, never installed', [ex('/api/routing')]);
-put('neutral', 'routing helpers that only draft or suggest', [ex('/api/routing/fix-suggest'), ex('/api/routing/line-draft')]);
+put('neutral', 'routing helpers that only draft or suggest', [ex('/api/routing/fix-suggest'), ex('/api/routing/improve'), ex('/api/routing/line-draft')]);
 put('neutral', 'channel housekeeping: sync, notify setting, moving a chat to a stream (owner status untouched)',
   [ex('/api/channels/telegram/sync'), ex('/api/channels/discord/sync'), 'POST rx GENERIC_CHANNEL_RX.sync', ex('/api/channels/notify'),
     ex('/api/channels/handoff')]);
