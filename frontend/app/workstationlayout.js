@@ -306,7 +306,7 @@ const WorkstationLayout = (() => {
         if(near && (type!=='belt' || near.cells.some(c=>c.x===x+dx && c.y===y+dy && !c.chair))) return reserved(near);
       }
     }
-    if(type==='belt' || type?.startsWith('app_display')) return null;
+    if(type==='belt' || (type?.startsWith('app_display') && type!=='app_display_stand')) return null;
     // Preserve an approach path as well as the footprint. A move must measure
     // the destination with the old location vacated.
     const memo=[x1,y1,x2,y2,ignoreId].join(':');
