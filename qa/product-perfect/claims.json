@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "8b9e79ae2a3bb9153a5946bc39e3c9c290f0f796",
+    "sourceCommit": "263d2df4f96caaa02bb0060ee9fb8b2ca0c318f8",
     "pathSetSha256": "e072f91f3de77462b2b9b67185e3e877c80ba9e126834019d473a19007c6a618",
     "files": [
       {
@@ -643,8 +643,8 @@
       },
       {
         "path": "frontend/app/hullfittings.js",
-        "bytes": 8631,
-        "sha256": "1e9620820a2410621f0d59bc07dfdc10834f1f0b8f4c32b0a95b90b237823000"
+        "bytes": 9166,
+        "sha256": "3f91ac1ef62c1b0d08f747b86ffa291a5e534033e54405b45437ce0f22ad7db1"
       },
       {
         "path": "frontend/app/hullpalette.js",
@@ -1258,8 +1258,8 @@
       },
       {
         "path": "frontend/app/roomfinish.js",
-        "bytes": 14762,
-        "sha256": "182c0da35ec17685921fa99c0ccd52e193294ccbf1b2d30b2e7ab605e20070db"
+        "bytes": 16515,
+        "sha256": "98f784a0d8afe50c4661685619da14e4961814ab544c4eeb435e1fbb1315ff12"
       },
       {
         "path": "frontend/app/roompresets.js",
