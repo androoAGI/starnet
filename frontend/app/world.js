@@ -7479,6 +7479,7 @@ const World = (() => {
         }
         g.clip(shadowReceiverPath);
       }
+      sceneRenderer?.shadeDeck?.(g, geo, worldRes > 0 ? null : propOnScreen);
       PropSprites.setCtx(g);
       if(typeof PropRemaster!=='undefined')PropRemaster.paintDeck?.(g,geo,station,worldRes>0?null:propOnScreen);
       if(geo&&geo.props)for(const p of geo.props)if(worldRes>0||propOnScreen(p))PropSprites.drawShadow(p,station&&station.mountOf?station.mountOf(p):null);
@@ -7928,7 +7929,7 @@ const World = (() => {
       } finally { ctx.restore(); }
     }
     reviewMark('lighting');
-    if (typeof RoomScope !== 'undefined' && RoomScope.drawRoomFocus) RoomScope.drawRoomFocus(ctx, station, geo, T, scale, focusRoomId);
+    if (typeof RoomScope !== 'undefined' && RoomScope.drawRoomFocus) RoomScope.drawRoomFocus(ctx, station, geo, T, scale, focusRoomId, sceneRenderer?.night);
     if (!(sceneRenderer && sceneRenderer.drawAtmosphere(ctx, { dust: CRT.dust }))) effects && WorldEffects.drawDust(now, ctx, cache, CRT, reduceMotion());
     if (liveWork) drawDeskFlashes(now);   // G0.4/G0.8: red distress strobe over a desk whose run just died (additive, with the glows)
     effects && WorldEffects.drawAwakenLight(now, ctx, agent, arrivalScene, awakeFrozen, dawnAt, sparkAt, wakeDark, truthPulseAt);   // the soul kindling: ignition spark + a growing halo + motes (world-space additive, awakening only)
@@ -8299,10 +8300,8 @@ const World = (() => {
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
       const loc = gl.getAttribLocation(prog, 'aPos'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
       _glTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, _glTex);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      for (const axis of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, axis, gl.CLAMP_TO_EDGE);
+      for (const filter of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, filter, gl.NEAREST);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
       gl.uniform1i(gl.getUniformLocation(prog, 'uTex'), 0);
       _glKLoc = gl.getUniformLocation(prog, 'uK'); _glAberrLoc = gl.getUniformLocation(prog, 'uAberr');

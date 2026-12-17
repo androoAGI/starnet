@@ -89,10 +89,39 @@ assert.notEqual(prepared.fixtures[1].rgb, prepared.fixtures[2].rgb, 'command and
 assert.equal(JSON.stringify(roomBake), savedBake, 'bake source geometry is unchanged');
 assert.equal(prepared.lights.length, 0, 'room lighting does not invent active prop lights');
 shaped.dispose();
+// The live world has its own lens and pool response. The editor still uses
+// the original shared light profile. A covered fixture loses its lens.
+const lamp = (x, tileX) => ({ x, tileX, tileY: 3, y: 50, r: 70, zone: 'deck', gain: 1.16,
+  emitX:x, emitY:15, normalX:0, normalY:1 });
+const rig = { W:240, H:160, wallFixtures:[lamp(54,4),lamp(186,15)] };
+const deck = { TILE:12, COLS:20, zones:{deck:{x1:0,x2:19}}, kindOf:()=>'workshop',
+  props:[{t:'screen',x:4,y:3,w:1}] };
+const profile = { cut:1, key:0, wallBounce:true, roomBounce:.74 };
+scope.IndustrialTextures = { enabled:()=>true, lighting:profile };
+scope.PropRemaster.detailFinish = true;
+let exposure;
+fakeLight.configure = settings => { exposure=settings; };
+const night = scope.module.exports.create({night:true});
+night.begin({geo:deck,cache:rig,hung:{screen:true}}); night.prepareLight([]);
+assert.equal(prepared.fixtures[0].beam.strength,0);
+assert.ok(prepared.fixtures[1].beam.strength>0);
+assert.ok(prepared.fixtures[0].c[2]>prepared.fixtures[0].c[0]);
+assert.ok(prepared.fixtures[1].c[0]>prepared.fixtures[1].c[2]);
+assert.equal(exposure.roomBounce,.39);
+assert.equal(profile.roomBounce,.74);
+profile.cut=2.4;
+night.begin({geo:deck,cache:rig});
+assert.equal(exposure.cut,2.4,'full light control reaches maximum');
+const editor=scope.module.exports.create();
+editor.begin({geo:deck,cache:rig});
+assert.equal(exposure,profile);
+assert.equal(editor.night,false);
+night.dispose(); editor.dispose();
 const classicScope = { module: { exports: {} }, URLSearchParams, location: { search: '?world=classic' },
   WorldLight: { create() { throw new Error('classic must not initialize replacement light'); } } };
 vm.runInNewContext(fs.readFileSync(require.resolve('../frontend/app/worldrenderer.js'), 'utf8'), classicScope);
-const classic = classicScope.module.exports.create();
+const classic = classicScope.module.exports.create({night:true});
+assert.equal(classic.night,false);
 classic.begin({ now: 10, geo, cache });
 assert.equal(classic.prepareLight([{ x: 12 }]), false);
 assert.equal(classic.sampleLight(12, 12), null, 'classic has no replacement shadow and must use the legacy body appearance');

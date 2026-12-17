@@ -120,7 +120,7 @@ const WorldRenderer = (() => {
   // The lamps in the bake are physical anchors. Shape the light here, once per
   // layout. Cool overhead bounce leaves a clear silhouette under warm task lamps.
   // Keep RGB numeric so the frame loop never parses a colour per ceiling light.
-  function stationFixtures(geo, fill, practical, hung) {
+  function stationFixtures(geo, fill, practical, hung, night) {
     // Fixture housings are already behind wall-mounted objects. Occlude
     // their second, additive lens too. Reindex on props-only edits even
     // when the underlying floor bake is still valid.
@@ -158,7 +158,12 @@ const WorldRenderer = (() => {
     for (const l of practical) {
       const kind = geo.kindOf && geo.kindOf(l.zone);
       const pair = l.zone != null && district(l.zone);
-      const c = pair ? pair[1] : kind === 'bridge' ? [107,214,255] : [255,186,99];
+      // Place cool fill on the left and a tungsten key on the right. Use the
+      // lamp's position within its room so a move or expansion of the station
+      // cannot flip the color. Preserve material-specific light (labs, etc.).
+      const room = geo.zones?.[l.zone];
+      const cool = night && room && l.gain >= 1 && l.tileX < (room.x1 + room.x2) / 2;
+      const c = pair ? pair[1] : cool || kind === 'bridge' ? [107,214,255] : [255,186,99];
       // The arcade glass sits directly under this lamp. Reduce the warm
       // spill as well as the cone so the two cabinet colours remain legible.
       const tile=l.tileY*geo.COLS+l.tileX,cabinet=arcades.has(tile);
@@ -170,6 +175,32 @@ const WorldRenderer = (() => {
       pools.push(Object.assign({}, l, { c, rgb: c.join(','), beam, r, gain: (l.gain == null ? 1 : l.gain) * (cabinet ? .54 : 1.65) }));
     }
     return pools;
+  }
+  const contactShadows = new Set(['desk', 'desk2', 'workbench', 'couch', 'comms_dish']);
+  // Painted only when the existing deck shadow cache is invalidated. The
+  // caller has already clipped the receiver to the walkable station footprint.
+  function shadeDeck(g, geo, visible) {
+    const T = geo.TILE;
+    for (const id of geo.ROOM_IDS || []) {
+      const z = geo.zones[id];
+      const x = z.x1*T, y = z.y1*T, w = (z.x2-z.x1+1)*T, h = (z.y2-z.y1+1)*T;
+      const r = Math.min(w,h);
+      const falloff = g.createRadialGradient(x+w*.5, y+h*.42, r*.1, x+w*.5, y+h*.42, Math.max(w,h)*.6);
+      falloff.addColorStop(0,'rgba(1,4,11,0)'); falloff.addColorStop(1,'rgba(1,4,11,.4)');
+      g.fillStyle = falloff;
+      g.fillRect(x,y,w,h);
+    }
+    for (const p of geo.props || []) {
+      if (!contactShadows.has(p.t) || (visible && !visible(p))) continue;
+      const w = p.w || 1, h = p.h || 1;
+      g.save();
+      g.translate((p.x+w*.5)*T+2, (p.y+h*.7)*T+4);
+      g.scale(w*9+4, 9);
+      const f = g.createRadialGradient(0,0,0,0,0,1);
+      f.addColorStop(0,'rgba(0,2,18,.85)'); f.addColorStop(1,'rgba(0,2,18,0)');
+      g.fillStyle = f; g.fillRect(-1,-1,2,2);
+      g.restore();
+    }
   }
   function create(options) {
     options = options || {};
@@ -183,6 +214,14 @@ const WorldRenderer = (() => {
     const push = (array, value) => { array.push(value); if (array.length > FRAME_WINDOW) array.shift(); };
     const night = !!options.night && !classic;
     const canLight = () => !classic && typeof WorldLight !== 'undefined';
+    // Keep the shared industrial profile intact for the Build canvas. A
+    // ROOM LIGHT drag still reaches the full original range at the top.
+    function profile(t) {
+      if (!night || !fixedRig || !t.wallBounce) return t;
+      const cut = finite(t.cut, 1), amount = Math.max(0, Math.min(1, (2.4 - cut) / 1.4));
+      return { ...t, night: true, cut: cut - .17*amount, shafts: .41,
+        fixtureTint: .13, ambientLift: .14, roomBounce: .39 };
+    }
     const poolKnobs = t => t ? t.cut + ',' + t.key : '';
     function begin(input) {
       frame = input || {};
@@ -199,13 +238,13 @@ const WorldRenderer = (() => {
         const projection = typeof PropRemaster !== 'undefined' && PropRemaster.isProjection?.();
         fixedRig = !!projection;
         const fill = baked.lamps || baked.flickers || [], practical = baked.wallFixtures || [];
-        presentationFixtures = projection ? stationFixtures(geometry, fill, practical, frame.hung) : fill.concat(practical);
+        presentationFixtures = projection ? stationFixtures(geometry, fill, practical, frame.hung, night) : fill.concat(practical);
         if (canLight()) {
           const fresh = !lighting;
           if (fresh) lighting = WorldLight.create({ quality: 'high', wallAmbient: .16, fixtureTint: .16, propTint: .48 });
           if (fresh || bakeChanged) {
             if (typeof IndustrialTextures !== 'undefined' && IndustrialTextures.enabled() && lighting.configure) {
-              lighting.configure(IndustrialTextures.lighting);
+              lighting.configure(profile(IndustrialTextures.lighting));
               lightKnobs = poolKnobs(IndustrialTextures.lighting);
             }
             lighting.setGeometry(geometry, { width: baked.W, height: baked.H,
@@ -219,7 +258,7 @@ const WorldRenderer = (() => {
       // SAME bake: configure() rebuilds only WorldLight's own pool layers, never its geometry or the station bake.
       if (lighting && lighting.configure && typeof IndustrialTextures !== 'undefined' && IndustrialTextures.enabled()) {
         const t = IndustrialTextures.lighting, sig = poolKnobs(t);
-        if (t && sig !== lightKnobs) { lightKnobs = sig; lighting.configure(t); }
+        if (t && sig !== lightKnobs) { lightKnobs = sig; lighting.configure(profile(t)); }
       }
       entityCount = 0;
       lightingMs = 0;
@@ -291,7 +330,7 @@ const WorldRenderer = (() => {
       presentationFixtures = []; lighting = null; geometry = null; baked = null; frame = null; preparedLight = null; lightKnobs = '';
       elapsed = []; durations = []; lightDurations = []; lastStart = 0;
     }
-    return { night, begin, drawBase, prepareLight, sampleLight, drawEntities, drawGrounding, drawAtmosphere, drawLight, finish, stats, dispose };
+    return { night, shadeDeck: night ? shadeDeck : null, begin, drawBase, prepareLight, sampleLight, drawEntities, drawGrounding, drawAtmosphere, drawLight, finish, stats, dispose };
   }
   return { GENERATION, PHOSPHOR, DETAIL_GLSL, nightPixel, sharpenSample, enabled: () => !classic, create, cameraReadout, visibleRect, intersects, sortedItems, percentile };
 })();

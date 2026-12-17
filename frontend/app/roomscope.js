@@ -564,7 +564,7 @@
     cache.set(g,result);
     return result;
   }
-  function drawRoomFocus(ctx, station, geo, T, scale, focusRoomId) {
+  function drawRoomFocus(ctx, station, geo, T, scale, focusRoomId, night) {
     signs.length = 0;
     if (!ctx || !station || !geo?.zones || !station.rooms) return;
     const plan=layout(station,geo), focus=plan.byId.get(focusRoomId);
@@ -595,7 +595,8 @@
       }
       const {wall}=region, x=wall.x*T, y=wall.y*T, w=wall.span*T;
       const label=group.name.toUpperCase();
-      const px=Math.max(10,Math.round(14/Math.max(.65,scale||1)));
+      const stencil = night && !editable;
+      const px=stencil ? Math.max(12,Math.round(15/Math.max(.65,scale||1))) : Math.max(10,Math.round(14/Math.max(.65,scale||1)));
       ctx.font=px+'px VT323, monospace';
       const extra=editable?px+4:0, th=px+7;
       const tw=Math.min(ctx.measureText(label).width+14+extra,Math.max(extra+30,w-6));
@@ -606,12 +607,19 @@
       const plate={id:group.id,x:lx,y:ly,w:tw,h:th};
       signs.push(plate);
       routes?.reserveRoom?.(plate);
-      ctx.fillStyle=editable?'rgba(10, 12, 18, 0.94)':'rgba(8, 10, 14, 0.76)';
-      ctx.fillRect(lx,ly,tw,th);
-      ctx.strokeStyle=editable?ph:'rgba(255, 255, 255, 0.22)';
-      ctx.lineWidth=1/Math.max(.65,scale||1);
-      ctx.strokeRect(lx,ly,tw,th);
-      ctx.fillStyle=editable?ph:'rgba(235, 228, 212, 0.86)';
+      if (stencil) {
+        ctx.fillStyle='rgba(5,9,11,.88)'; ctx.fillRect(lx,ly+2,tw,th-4);
+        ctx.fillStyle='#858578'; ctx.fillRect(lx,ly+1,tw,.6);
+        ctx.fillStyle='#1b2931'; ctx.fillRect(lx,ly+th-2,tw,1);
+        ctx.fillStyle='#c2d1c4';
+      } else {
+        ctx.fillStyle=editable?'rgba(10, 12, 18, 0.94)':'rgba(8, 10, 14, 0.76)';
+        ctx.fillRect(lx,ly,tw,th);
+        ctx.strokeStyle=editable?ph:'rgba(255, 255, 255, 0.22)';
+        ctx.lineWidth=1/Math.max(.65,scale||1);
+        ctx.strokeRect(lx,ly,tw,th);
+        ctx.fillStyle=editable?ph:'rgba(235, 228, 212, 0.86)';
+      }
       ctx.textAlign='center'; ctx.textBaseline='middle';
       ctx.fillText(label,lx+(tw-extra)*.5,ly+th*.52,tw-extra-10);
       if (editable) {

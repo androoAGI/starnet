@@ -503,7 +503,10 @@ const WorldLight = (() => {
     }
 
     const keyOf = l => l.x + ',' + l.y + ',' + l.r + ',' + l.c.join(',') + ',' + finite(l.originX, l.x) + ',' + finite(l.originY, l.y) + ',' + l.softness;
-    const beamKey = l => l.beam ? Object.values(l.beam).join(',') : '';
+    // Lens and masked shaft must agree, including when a fixture is covered
+    // or its intensity changes without moving the housing.
+    const keyLamp = l => !!config.night && l.beam?.dy === 1 && l.beam.strength >= .1 && l.a > .95;
+    const beamKey = l => l.beam ? Number(keyLamp(l)) + ':' + Object.values(l.beam).join(',') : '';
     // true when `lights` differ from what `k` recorded: the count or any geometry exactly, an alpha by `band` LSB or more
     // (band 0: any change at all). The slot order is LIGHT_SLOTS' above; a light without a shaft records zeros past its flag.
     function lightsStale(k, lights, band) {
@@ -605,6 +608,20 @@ const WorldLight = (() => {
       const b = light.beam, ex = b.x + b.dx * b.length, ey = b.y + b.dy * b.length;
       const gradient = g.createLinearGradient(b.x, b.y, ex, ey);
       const rgb = 'rgba(' + light.c.join(',') + ',';
+      // Spread the primary housings over their own visibility masks. Each
+      // band fades back to the normal deck before the end of the beam.
+      if (keyLamp(light)) {
+        gradient.addColorStop(0, rgb + '.26)');
+        gradient.addColorStop(.55, rgb + '.105)');
+        gradient.addColorStop(1, rgb + '0)');
+        g.fillStyle = gradient;
+        for (const k of [.32, .6, .88, 1.1]) {
+          const far = b.width*k;
+          g.beginPath(); g.moveTo(b.x-3,b.y); g.lineTo(b.x+3,b.y);
+          g.lineTo(ex+far,ey); g.lineTo(ex-far,ey); g.closePath(); g.fill();
+        }
+        return;
+      }
       gradient.addColorStop(0, rgb + b.strength * 1.2 + ')');
       gradient.addColorStop(.35, rgb + b.strength * .64 + ')');
       gradient.addColorStop(1, rgb + '0)'); g.fillStyle = gradient;
@@ -723,18 +740,33 @@ const WorldLight = (() => {
         halo.addColorStop(.16, rgb + '.54)');
         halo.addColorStop(.42, rgb + '.16)');
         halo.addColorStop(1, rgb + '0)');
-        g.globalAlpha = Math.min(1, l.a * config.shafts);
+        const primary = keyLamp(l);
+        g.globalAlpha = Math.min(1, l.a * config.shafts * (primary ? 2.1 : 1));
         // The mounting point is six pixels below the crown. Stop at the
         // crown even if a second room is visible just above this one.
         g.fillStyle = halo; g.fillRect(b.x - 18, b.y - 6, 36, 24);
         const wash = g.createLinearGradient(0, b.y, 0, b.y + 32);
-        wash.addColorStop(0, rgb + '.66)'); wash.addColorStop(.5, rgb + '.24)'); wash.addColorStop(1, rgb + '0)');
+        wash.addColorStop(0, rgb + '.66)');
+        wash.addColorStop(.5, rgb + (primary ? '.42)' : '.24)'));
+        wash.addColorStop(1, rgb + '0)');
         g.fillStyle = wash; g.beginPath();
         g.moveTo(b.x - 3, b.y); g.lineTo(b.x + 3, b.y);
         g.lineTo(b.x + 12, b.y + 32); g.lineTo(b.x - 12, b.y + 32);
         g.closePath(); g.fill();
         g.fillStyle = l.c[2] > l.c[0] ? '#e4fdff' : '#fffcdd';
         g.fillRect(b.x - 3, b.y - .5, 6, 1);
+        // The narrow streak belongs to the physical lens. Use the existing
+        // static mask and skip covered lamps, including wall-mounted screens.
+        if (primary) {
+          g.globalAlpha = Math.min(1, l.a * config.shafts * 2);
+          g.save(); g.translate(b.x, b.y); g.scale(1, .12);
+          const streak = g.createRadialGradient(0,0,0,0,0,24);
+          streak.addColorStop(0, '#fffde9');
+          streak.addColorStop(.25, rgb + '.85)');
+          streak.addColorStop(1, rgb + '0)');
+          g.fillStyle = streak; g.fillRect(-24,-24,48,48);
+          g.restore();
+        }
       }
       g.restore();
       if (!interiorPath) {

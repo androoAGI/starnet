@@ -94,6 +94,20 @@ function probe(sourceText, lighting) {
     const normal = read(.82), repeat = read(.82), stats = indoor.stats();
     output.at(-1).rooms = { normal, repeat, stats, medium: read(.56), bright: read(.30) };
     indoor.dispose();
+
+    const beam = WorldLight.create({ ...lighting, night: true, shafts: .41, fixtureTint: 0 });
+    beam.setGeometry(geo, options);
+    function readBeam(strength) {
+      const cv = canvas();
+      beam.render(cv.getContext('2d'), { ...darkFrame, fixtures: [
+        { x: 40, y: 45, r: 45, c: [255, 170, 78], a: 1,
+          beam: { x: 40, y: 16, dx: 0, dy: 1, width: 25, length: 60, strength } }
+      ] });
+      return sample(cv);
+    }
+    const on = readBeam(.12), steady = readBeam(.12);
+    output.at(-1).night = { on, steady, builds: beam.stats().staticBuilds, covered: readBeam(0) };
+    beam.dispose();
   }
   return output;
 }
@@ -110,6 +124,12 @@ try {
     `${label}: got ${actual}, expected ${expected} (+/-${tolerance})`);
   for (const row of result) {
     console.log(`${row.mode}: wall alpha=${row.dark.wall[3]}, deck alpha=${row.dark.deck[3]}, lit deck alpha=${row.lit.deck[3]}`);
+    const { on, steady, builds, covered } = row.night;
+    assert.deepEqual(on, steady, row.mode + ' Night Shift fixtures stay steady');
+    assert.equal(builds, 1, 'Night Shift reuses the light map');
+    assert.equal(on.void[3] + on.corner[3], 0, 'Night Shift respects cutaway corners and void');
+    assert.ok(on.sentinelDeck[0] > covered.sentinelDeck[0], 'shaft reaches the deck until covered');
+    assert.ok(on.sentinelWall[0] > covered.sentinelWall[0], 'covering the lens removes its glow');
     const { normal, repeat, stats, medium, bright } = row.rooms;
     assert.deepEqual(normal, repeat, row.mode + ' indirect light is stable');
     assert.equal(stats.staticBuilds, 1, 'no additional lighting rebuild per frame');
