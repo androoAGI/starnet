@@ -35,7 +35,7 @@ const r = S.addRoom({kind:'hab',name:'HAB-466',rect:{x1:24,y1:-3,x2:46,y2:13}});
 assert.ok(r.ok);
 const id = S.roomAt(25,0), slots = () => Art.layout(S.projectGeometry()).rooms.get(id);
 assert.equal(slots().length,8);
-assert.ok(slots().every(s=>s.art));
+assert.ok(slots().every(s=>!s.art),'large rooms start with empty sockets');
 assert.deepEqual(S.serialize().rooms[S.spawnRoomId()],initial.rooms[S.spawnRoomId()]);
 const prior = S.serialize();
 const top = slots().find(s=>s.edge==='n');
@@ -158,7 +158,7 @@ assert.equal(Finish.clean({mounts:[null,{...top,x:-1},{...top,part:'__proto__'}]
   const plan=Art.layout(station.projectGeometry()).rooms.get(id);
   for(const edge of ['n','s','w','e']){
     const row=plan.filter(s=>s.edge===edge).map(s=>s.part);
-    assert.equal(new Set(row).size,5,'long '+edge+' rail');
+    assert.deepEqual(row,Array(5).fill('empty'),'five manual mounts on long '+edge+' rail');
   }
 }
 {
@@ -167,9 +167,25 @@ assert.equal(Finish.clean({mounts:[null,{...top,x:-1},{...top,part:'__proto__'}]
     {x1:40,y1:20,x2:77,y2:29},{x1:40,y1:0,x2:50,y2:19},{x1:67,y1:0,x2:77,y2:19}
   ]}).ok);
   const slots=Art.layout(station.projectGeometry()).rooms.get(station.roomAt(40,0));
-  const north=slots.filter(s=>s.edge==='n'&&s.art);
-  assert.ok(north.length>=2);
-  assert.equal(new Set(north.map(s=>s.part)).size,north.length,'separate roof runs keep cycling');
+  assert.ok(slots.filter(s=>s.edge==='n').length>=2);
+  assert.ok(slots.every(s=>!s.art),'short roof sections on a large room stay clear');
+}
+// Resize through each limit. The explicit choice survives, and undo restores Auto.
+{
+  const st=WM.create(),id=st.spawnRoomId();
+  const size=(w,h)=>assert.ok(st.resizeRoom(id,{x1:0,y1:0,x2:w-1,y2:h-1}).ok);
+  const visible=()=>Art.layout(st.projectGeometry()).rooms.get(id).filter(s=>s.art);
+  size(18,14);
+  assert.equal(visible().length,4);
+  const socket=visible().find(s=>s.edge==='n');
+  assert.ok(st.setFinish(id,{...socket,part:'dish',flip:true}).ok);
+  const full=visible();
+  for(const [w,h] of [[19,14],[18,15],[19,15]]){
+    size(w,h);
+    assert.deepEqual(visible().map(s=>[s.part,s.flip]),[['dish',true]]);
+    st.undo();
+    assert.deepEqual(visible(),full);
+  }
 }
 // Sweep both axes through every supported length, including each point
 // where another socket first opens. Check the rendered gear, not just ids.
@@ -195,12 +211,10 @@ function checkClearance(slots){
     for(const edge of vertical?['w','e']:['n','s']){
       const row=plan.rooms.get(id).filter(s=>s.edge===edge);
       const parts=row.filter(s=>s.art).map(s=>s.part);
-      const pool=edge==='n'?8:edge==='s'?6:7; // hab equipment
-      assert.equal(row.length,Math.ceil(length/(vertical?14:18)),'all sockets stay available');
-      assert.equal(new Set(parts).size,Math.min(parts.length,pool),'use each design before cycling');
-      if(parts.length>pool+1)assert.notDeepEqual(parts.slice(pool),parts.slice(0,parts.length-pool),'no repeated strip');
-      if(row.length>=5)assert.ok(parts.length<row.length&&parts.length>=row.length*.6,'leave service gaps');
-      if(row.length>1)assert.ok(row.some(s=>s.companion)&&row.some(s=>s.art&&!s.companion));
+      const limit=vertical?14:18;
+      assert.equal(row.length,Math.ceil(length/limit),'all sockets stay available');
+      assert.equal(parts.length,length>=6&&length<=limit?1:0,'automatic gear on '+edge+' at '+length);
+      if(length>limit)assert.ok(plan.all.every(s=>!s.art&&s.part==='empty'),'short ends stay clear too');
     }
   }
 }
@@ -215,7 +229,14 @@ for(const boxes of [
   assert.ok(st.addRoom({kind:'factory',rects}).ok);
   const G=st.projectGeometry(),plan=Art.layout(G);
   checkClearance(plan.all);
-  assert.ok(plan.rooms.get(st.roomAt(rects[0].x1,0)).some(s=>s.art&&s.companion));
+  const row=plan.rooms.get(st.roomAt(rects[0].x1,0));
+  assert.ok(row.length&&row.every(s=>!s.art),'the entire irregular room stays clear');
+  assert.ok(plan.rooms.get(st.spawnRoomId()).some(s=>s.art),'neighbouring small room keeps its equipment');
+  const socket=row.find(s=>s.edge==='n');
+  assert.ok(st.setFinish(socket.id,{...socket,part:'dish'}).ok);
+  const after=Art.layout(st.projectGeometry());
+  checkClearance(after.all);
+  assert.equal(after.rooms.get(socket.id).filter(s=>s.art).length,1);
 }
 {
   const st=WM.create(),id=st.spawnRoomId();
@@ -224,21 +245,24 @@ for(const boxes of [
   checkClearance(initial);
   assert.equal(initial.length,64);
   const free=initial.find(s=>s.edge==='n'&&!s.art);
-  const small=initial.find(s=>s.edge==='n'&&s.companion);
+  assert.ok(initial.every(s=>!s.art));
+  const other=initial.find(s=>s.edge==='n'&&s!==free);
   const code=require('node:fs').readFileSync(require.resolve('../frontend/app/hullpalette.js'),'utf8');
   const palette=require('node:vm').runInNewContext(code+';HullPalette',{HullFittings:Art,RoomFinish:Finish});
   palette.open('hull');
   const point=(x,y)=>({tx:Math.floor(x/12)+G.origin.tx,ty:Math.floor(y/12)+G.origin.ty});
-  const a=small.art;
-  assert.equal(palette.hit(G,point(a.x+a.w/2,a.y+a.h/2)),small,'click the painted companion');
-  assert.ok(palette.apply(st,G,id,point(free.px*12,free.py*12-6)).ok,'install in a service gap');
+  const wall=point(free.px*12,free.py*12-6);
+  assert.equal(palette.hit(G,wall),free,'select an empty roof mount');
+  assert.ok(palette.apply(st,G,id,wall).ok,'install on a clear roof');
   const read=s=>Art.layout(s.projectGeometry({},true)).rooms.get(s.spawnRoomId());
   const edited=read(st);
   const i=initial.indexOf(free);
   assert.equal(edited[i].part,'relay');
+  const a=edited[i].art;
+  assert.equal(palette.hit(st.projectGeometry({},true),point(a.x+a.w/2,a.y+a.h/2))?.part,'relay','select the installed relay');
   assert.deepEqual(edited.filter((_,j)=>j!==i),initial.filter((_,j)=>j!==i),'a manual change is local');
-  assert.ok(st.setFinish(id,{edge:small.edge,x:small.x,y:small.y,part:'dish',flip:true}).ok);
-  const custom=read(st),rack=custom[initial.indexOf(small)];
+  assert.ok(st.setFinish(id,{edge:other.edge,x:other.x,y:other.y,part:'dish',flip:true}).ok);
+  const custom=read(st),rack=custom[initial.indexOf(other)];
   assert.deepEqual(rack.art,Art.shape(rack,'dish',true),'manual mounts keep full scale and flip');
   assert.deepEqual(read(WM.deserialize(st.serialize())),custom,'large layout survives reload');
   st.undo();assert.deepEqual(read(st),edited);
@@ -246,6 +270,9 @@ for(const boxes of [
 }
 const shape=WM.create();
 assert.ok(shape.addRoom({kind:'factory',rects:[{x1:32,y1:0,x2:58,y2:6},{x1:32,y1:7,x2:39,y2:24}]}).ok);
+const lId=shape.roomAt(32,0),choices=Art.layout(shape.projectGeometry()).rooms.get(lId);
+assert.ok(choices.length&&choices.every(s=>!s.art));
+for(const s of choices)assert.ok(shape.setFinish(lId,{...s,part:s.edge==='n'?'hoist':s.edge==='s'?'tanks':'pipe'}).ok);
 const g=shape.projectGeometry(),plan=Art.layout(g);
 assert.equal(Art.layout(g),plan);
 const art=plan.all.map(s=>s.art);
@@ -461,7 +488,7 @@ async function verifyHullContact(){
       const tested=new Set();
       for(const s of Art.layout(G).all)for(const key of Object.keys(Finish.parts)){
         if(!Finish.canMount(key,s.edge))continue;
-        // Actual fitted companions must also contact the hull after scaling.
+        // Include the actual automatic choice when the room is compact.
         const views=s.art&&s.part===key?[false,true,'auto']:[false,true];
         for(const flip of views){
           const a=flip==='auto'?s.art:Art.shape(s,key,flip),x0=Math.floor(a.x),y0=Math.floor(a.y);
@@ -490,7 +517,10 @@ async function verifyHullContact(){
     // 18x25 HAB, including both east brackets and the first exposed lamp.
     const copy=WM.create();
     assert.ok(copy.addRoom({kind:'hab',rect:{x1:24,y1:0,x2:41,y2:24}}).ok);
-    const room=copy.roomAt(24,0),base=copy.projectGeometry(),edge=Art.layout(base).rooms.get(room).filter(s=>s.edge==='e');
+    const room=copy.roomAt(24,0),sockets=Art.layout(copy.projectGeometry()).rooms.get(room).filter(s=>s.edge==='e');
+    assert.deepEqual(sockets.map(s=>s.part),['empty','empty']);
+    for(const [i,s] of sockets.entries())assert.ok(copy.setFinish(room,{...s,part:['hatch','pipe'][i]}).ok);
+    const base=copy.projectGeometry(),edge=Art.layout(base).rooms.get(room).filter(s=>s.edge==='e');
     assert.deepEqual(edge.map(s=>s.part),['hatch','pipe']);
     assert.equal(edge[0].art.sx,84);
     for(const s of edge)assert.ok(s.art.sy+s.art.sh<=417,'no pipe tails below the saddle');
@@ -537,7 +567,12 @@ for(const edge of ['n','s']){
   assert.ok(station.addRoom({kind:'bridge',rects:[
     {x1:30,x2:51,y1:y,y2:y+8},{x1:30,x2:37,y1:arm,y2:arm+15},{x1:44,x2:51,y1:arm,y2:arm+15}
   ]}).ok);
-  const G=station.projectGeometry(),s=Art.layout(G).rooms.get(station.roomAt(31,y)).find(s=>s.edge===edge&&s.span===6);
+  const room=station.roomAt(31,y);
+  const findReturn=()=>Art.layout(station.projectGeometry()).rooms.get(room).find(s=>s.edge===edge&&s.span===6);
+  const socket=findReturn();
+  assert.ok(socket&&!socket.art);
+  assert.ok(station.setFinish(room,{...socket,part:edge==='n'?'mast':'tanks'}).ok);
+  const G=station.projectGeometry(),s=findReturn();
   assert.ok(s.art.x>=(38-G.origin.tx)*12+7&&s.art.x+s.art.w<=(44-G.origin.tx)*12-7,'both return walls clear');
 }
 {

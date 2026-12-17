@@ -7,7 +7,7 @@ const HullPalette = (() => {
   function hint(target) {
     if (!active(target)) return '';
     if (tab === 'floor') return 'Click a room to change deck detailing · furniture stays in place';
-    if (part === 'auto') return 'Click to reset gear to match the walls, hull and backdrop';
+    if (part === 'auto') return 'Click to reset exterior gear · larger rooms stay clear until you place pieces';
     if (part === 'bare') return 'Click a room to clear all exterior equipment';
     if (part === 'empty' || part === 'turn') return 'Click an exterior piece to ' + (part === 'empty' ? 'remove' : 'flip') + ' it';
     const edge = {n:'top', x:'left or right', s:'bottom'}[RoomFinish.parts[part][0]];
@@ -45,7 +45,7 @@ const HullPalette = (() => {
           HullFittings.thumbnail(cv,key); b.appendChild(cv);
         }
         const name=document.createElement('span'); name.className='refit-matname'; name.textContent=label;
-        b.appendChild(name); b.title=!deck&&key==='auto'?'Reset individual pieces. On Forest, Ocean and Night City, choose a ship hull or a wall like Pressure for automatic gear.':label; grid.appendChild(b);
+        b.appendChild(name); b.title=!deck&&key==='auto'?`Resets individual pieces. Auto fits rooms up to ${RoomFinish.compactHull.width} tiles wide and ${RoomFinish.compactHull.height} tall. Place pieces manually on larger rooms. On Forest, Ocean and Night City, choose a ship hull or a wall like Pressure for automatic gear.`:label; grid.appendChild(b);
       }
       pal.appendChild(grid);
     };
