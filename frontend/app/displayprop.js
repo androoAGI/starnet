@@ -119,69 +119,77 @@ const DisplayProp = (() => {
     return { lx:lefts.find(left => free(left,high)) ?? lefts[0], ly:high };
   }
 
-  // Chamfered, face-on terminal. One cast shadow and two standoffs sit behind
-  // the case. The glass is inset, with warmer falloff at the foot of the CRT.
-  function paint(ctx,t,x,y,app,bound,clean,now) {
+  // A recessed instrument between two ceramic clamps. Keep the glass width
+  // and type scale identical across the floor, library and placement preview.
+  function paint(ctx,t,x,y,app,bound,clean) {
     const c = byId.get(t), w=c.w*TILE, small=!c.mount, wide=c.w===7;
-    const l=x+1, r=x+w-1, top=y-c.rise, bottom=y+(small ? 5 : 7), span=r-l;
+    const top=y-c.rise, bottom=y+(small ? 5 : 7), mid=x+w/2;
     const rect=(x,y,a,b,color) => { ctx.fillStyle=color; ctx.fillRect(x,y,a,b); };
     function gradient(a,b,colors) {
       const g = ctx.createLinearGradient(0,a,0,b);
       colors.forEach((color,i) => g.addColorStop(i/(colors.length-1),color));
       return g;
     }
-    function casework(m,color) {
-      const a=top+m,b=bottom-m;
-      rect(l+m+1,a,span-2*m-2,b-a,color);
-      rect(l+m,a+1,span-2*m,b-a-2,color);
-    }
     ctx.save();
     try {
       const ready = !!app?.name, lost = bound && !ready;
-      const light = lost ? '#8e8375' : '#ffb64f';
+      const light = lost ? '#928f82' : '#70f5ee';
+      const shell = clean ? '#d7d6c8' : '#d8c9a9';
+      const gx=x+(small?3:4), gy=top+3, gw=w-2*(gx-x), gh=bottom-gy-3;
+      // Wide foot for the desk version, two inset brackets for wall mounts.
       if (small) {
-        rect(x+3,y+8,w-5,3,'#0504069e');
-        rect(x+8,y+4,8,5,'#0a0b0e');
-        rect(x+9,y+4,6,4,gradient(y+4,y+8,['#131719','#576063','#292c30']));
-        rect(x+4,y+8,w-8,2,'#101116');
-        rect(x+5,y+8,w-10,.6,'#767573');
+        rect(x+2,bottom+3,w-4,3,'#07131da0');
+        rect(mid-4,bottom-1,8,5,'#26333f');
+        rect(mid-2,bottom,4,3,'#78878a');
+        rect(mid-8,bottom+3,16,2,'#354350');
+        rect(mid-7,bottom+3,14,1,shell);
       } else {
-        rect(l+.5,top+2,span,bottom-top+1,'#00000472');
-        for (const i of [l+4,r-8]) {
-          rect(i,top-1,4,bottom-top+2,'#0c0d10');
-          rect(i+1,top-1,2,.6,'#697077');
-          rect(i+1,bottom,2,.5,'#434348');
+        rect(x+2,top+4,w-4,bottom-top,'#07111e88');
+        for (const i of [x+7,x+w-13]) {
+          rect(i,top,6,bottom-top+2,'#233141');
+          rect(i+1,bottom,4,1,'#879195');
         }
-        rect(l+1,bottom,span-2,5,gradient(bottom,bottom+5,['#e3882930','#de852300']));
       }
-      casework(0,'#08090c');
-      casework(.6,gradient(top,bottom,clean ?
-        ['#969796','#535559','#292a2f','#161921','#434548','#151516'] :
-        ['#837a6a','#525253','#39383c','#191b20','#464343','#181815']));
-      casework(1.5,'#111217');
-      rect(l+2,top+.5,span-4,.4,clean ? '#c3c7c3' : '#b2a185');
-      rect(l+2,bottom-1.3,span-4,.55,'#58534d');
-      const gx=l+(small?2:3), gy=top+2.5, gw=span-2*(gx-l), gh=bottom-gy-3;
-      rect(gx-.65,gy-.6,gw+1.3,gh+1.4,'#040407');
+      // Stepped metal crown, inset glass, slotted lower lip.
+      rect(x+2,top,w-4,bottom-top,'#263542');
+      rect(x+3,top+1,w-6,2,'#8796a0');
+      rect(x+4,top+1,w-8,1,shell);
+      rect(gx-1,gy-1,gw+2,gh+2,'#091421');
       rect(gx,gy,gw,gh,gradient(gy,gy+gh,lost ?
-        ['#101011','#1f1d1b','#0b0b0e'] : ['#130f0c','#2c1c0c','#201408','#130e0b']));
-      rect(gx+1,gy,gw-2,.55,'#e1c18d3d');
-      rect(gx+.5,gy+.5,.5,gh-1,'#edd4ad1e');
+        ['#14181f','#292829','#181b1e'] : ['#082234','#104353','#0a3044','#071e30']));
+      rect(gx+1,gy,gw-2,1,'#90faff27');
+      rect(gx+1,gy+gh-1,gw-2,1,'#53fff138');
+      rect(gx,bottom-2,gw,1,'#84939b');
       if (!small) {
-        for (const i of [l+1.35,r-2.2]) for (const j of [top+2.3,bottom-3.1]) {
-          rect(i-.25,j-.15,1.4,1.35,'#090a0e');
-          rect(i,j,.85,.5,'#85817b');
+        rect(mid-8,bottom-2,16,2,'#34424d');
+        for (let i=mid-6;i<mid+6;i+=3) rect(i,bottom-2,2,1,'#101f2e');
+      }
+      // Mirrored jaws wrap the corners without covering the text.
+      for (const side of [-1,1]) {
+        const strip=(u,v,a,b,color)=>rect(side<0?x+u:x+w-u-a,v,a,b,color);
+        const reach=small?5:8, h=bottom-top;
+        strip(0,top+3,3,h-6,'#354551');
+        strip(1,top+1,2,h-2,'#8b969a');
+        strip(1,top+2,2,h-5,shell);
+        strip(2,top+1,reach-2,2,shell);
+        strip(3,top,reach-3,1,'#f4f0d8');
+        strip(2,bottom-3,reach-2,2,'#adb3af');
+        strip(3,bottom-2,reach-3,1,shell);
+        strip(1,top+5,2,h-10,'#213747');
+        strip(1,top+6,1,h-12,ready?light:'#596775');
+        if (!small) {
+          strip(3,top+3,1,gh,'#576772');
+          strip(4,top+1,2,1,'#606b70');
+          strip(4,bottom-2,2,1,'#59636b');
         }
-        for (let i=0;i<(wide?9:5);i++) rect(l+4+i*1.6,bottom-2.55,1,.9,'#020204');
-        rect(r-8,bottom-2.55,4,.8,light);
       }
       // Never synthesize charts or progress. Render current metadata only. Bound
       // displays whose app has disappeared stay dim until it can be resolved.
       const cx=gx+gw/2, cy=gy+gh/2;
-      const text=(value,y,px,ink,left=false) => {
+      const text=(value,y,px,ink) => {
         ctx.font=px+'px VT323, monospace';
         ctx.textBaseline='middle';
-        ctx.textAlign=left?'left':'center';
+        ctx.textAlign='center';
         const s=String(value).replace(/\s+/g,' ').trim().slice(0,96).toUpperCase();
         let shown=s;
         if (ctx.measureText(s).width>gw-3) {
@@ -190,7 +198,7 @@ const DisplayProp = (() => {
           shown=chars.join('')+'…';
         }
         ctx.fillStyle=ink;
-        ctx.fillText(shown,left?gx+2:cx,y,gw-3);
+        ctx.fillText(shown,cx,y,gw-3);
       };
       if (!bound) {
         const p=small?cx:gx+gw/2-9;
@@ -211,23 +219,21 @@ const DisplayProp = (() => {
           const breaks=words.slice(1).map((_,i)=>[words.slice(0,i+1).join(' '),words.slice(i+1).join(' ')]);
           const width=lines=>Math.max(...lines.map(line=>ctx.measureText(line.toUpperCase()).width));
           const lines=breaks.sort((a,b)=>width(a)-width(b))[0];
-          text(lines[0],cy-3.3,8,'#ffda92');
-          text(lines[1],cy+3.7,8,'#ffda92');
-        } else text(name,cy+(detail?-3.6:.25),wide?9:8,ready?'#ffda92':light,!!detail);
-        if (detail) text(detail,cy+4,7,'#e6a759',true);
+          text(lines[0],cy-3.3,8,'#e2fffa');
+          text(lines[1],cy+3.7,8,'#e2fffa');
+        } else text(name,cy+(detail?-3.6:.25),wide?9:8,ready?'#e2fffa':light);
+        if (detail) text(detail,cy+4,7,'#6deeea');
       }
-      for (let i=1;i<gh;i+=1.5) rect(gx,gy+i,gw,.25,'#0c080628');
-      if (ready && now>0) rect(gx+1,gy+1+((now%5200)/5200)*(gh-2),gw-2,.6,'#ffd37c12');
     } finally { ctx.restore(); }
   }
 
-  function draw(ctx,t,x,y,f,clean,now) {
+  function draw(ctx,t,x,y,f,clean) {
     let app;
     if (f.appId) app = api.preview(f.appId,f.appCreatedAt);
-    paint(ctx,t,x,y,app,!!f.appId,clean,f.still ? 0 : now);
+    paint(ctx,t,x,y,app,!!f.appId,clean);
   }
   function drawPreview(ctx,spot,app) {
-    if (spot && is(spot.t)) paint(ctx,spot.t,spot.x*TILE,spot.y*TILE,app,!!app,true,0);
+    if (spot && is(spot.t)) paint(ctx,spot.t,spot.x*TILE,spot.y*TILE,app,!!app,true);
   }
   const api = {
     catalog, is, size, rise:t=>byId.get(t)?.rise||0, spot, snap, hit, plate, draw, drawPreview,
