@@ -39,7 +39,7 @@ function makeDeps(d) {
     return cfg;
   }
   let called = false;
-  async function call({ agentId, system, user }) {
+  async function call({ agentId, system, user }, sourceCurrent) {
     if (called) return refused('This Improve request has already been used.');
     called = true;
     if (d.halted() || d.res.destroyed) return stopped();
@@ -51,7 +51,7 @@ function makeDeps(d) {
       const fresh = config(agentId);
       return fresh && ['provider', 'model', 'key', 'baseUrl', 'reasoningEffort'].every(k => cfg[k] === fresh[k]);
     };
-    return d.oneShot({ agentId, cfg, system: d.redact(system), user: d.redact(user), current,
+    return d.oneShot({ agentId, cfg, system: d.redact(system), user: d.redact(user), current, sourceCurrent,
       halted: d.halted, res: d.res }, 'improve');
   }
   const { readBody, respondJson, readStation, readPlan, readJob, redact } = d;
@@ -77,6 +77,9 @@ async function complete(prompt, d) {
     if (!(capUsd > 0)) return refused('Check your StarNet credit balance in Settings before using Improve.');
   }
   if (cancelled()) return stopped();
+  const stale = 'The recorded step changed or was removed. Reopen it in Work.';
+  try { if (!prompt.sourceCurrent()) return refused(stale); }
+  catch { return refused(stale); }
   if (!current() || !d.samePayer()) return refused('The agent or billing account changed. Reopen the step and try again.');
   if (d.governor.admit('oneshot', { providerId, agentId, attended: true })) return refused('Check your spending limits in Settings before using Improve.');
 

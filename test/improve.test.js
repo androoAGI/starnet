@@ -48,6 +48,15 @@ const Pipeline=require('../frontend/app/pipeline');
   assert.equal(JSON.stringify([row,job,attempt,tx]),before);
   row.tasks[2].text='Changed downstream';await assert.rejects(fire('next',next));
   const old=deps.call;let resolve;
+  const latest=await fire('context');
+  deps.call=async(req,check)=>{
+    assert.equal(check(),true);
+    const original=tx.pop();
+    try { assert.throws(check,/no recorded input/); }
+    finally { tx.push(original); }
+    return {ok:false,error:'Source lost'};
+  };
+  await assert.rejects(fire('try',{token:latest.token}),/Source lost/);
   deps.call=()=>new Promise(r=>{resolve=r;});
   const draft={op:'try',agentId:'luna',instruction:'Hello'};
   const pending=perform(draft,deps);
@@ -62,5 +71,35 @@ const Pipeline=require('../frontend/app/pipeline');
   const real=await perform(physical,legacy);
   assert.equal(real.instruction,'Old');
   assert.ok((await perform({...physical,instruction:'New',op:'try',token:real.token},legacy)).ok);
+  // Split tasks carry a different frame. They must never send the old
+  // brief, file paths or sibling work into a clean test.
+  const oldPath='C:/Data/old-reference.jpg';
+  for(const [frame,expected] of [
+    [Pipeline.partHandoff('Original request','only this part',0,2,1,'OLD BRIEF',[oldPath]),'only this part'],
+    [Pipeline.handoffInput({original:'Original request',output:'received from another line',files:[oldPath]}),'received from another line'],
+    [Pipeline.handoffPrompt('Original request','orion','unreviewed text',1,'','YOUR VERDICT DECIDES THE LOOP GATE AFTER YOU: OLD BRIEF'),'unreviewed text']
+  ]) {
+    tx[0].content=frame;
+    const ctx=await perform(physical,legacy);
+    assert.equal(ctx.received,expected);
+    await perform({...physical,instruction:'New',op:'cold',token:ctx.token},legacy);
+    const payload=calls.at(-1).user;
+    assert.equal(JSON.parse(payload).received,expected);
+    assert.equal(JSON.parse(payload).originalRequest,'Original request');
+    assert.doesNotMatch(payload,/old-reference|OLD BRIEF|YOUR PART|FILES IT MADE/);
+  }
+  tx[0].content=Pipeline.partHandoff('Original request','only this part',0,2,1,'OLD BRIEF',[oldPath]).slice(0,200);
+  await assert.rejects(perform(physical,legacy),/incomplete/);
+  tx[0].content='Do this';
+  const plan=legacy.readPlan(), st=legacy.readStation();
+  plan.dockBays.push({propId:'second',agentId:'pixel'});
+  plan.agentOfDock.second='pixel';plan.lineOfDock.second='physical';
+  st.props.push({id:'second',t:'bay',agentId:'pixel',brief:'Check'});
+  const chain={...legacy,readPlan:()=>plan,readStation:()=>st};
+  for(const flag of [{},{gated:true},{deadEnd:true}]){
+    plan.dockChains={desk:{next:['second'],outbox:false,...flag}};
+    const ctx=await perform(physical,chain);
+    assert.equal(ctx.tail.length,flag.gated||flag.deadEnd?0:1);
+  }
   console.log('improve: original attempt, clean retries, approved continuation, isolation, stale input and legacy bays passed');
 })().catch(e=>{console.error(e);process.exitCode=1;});

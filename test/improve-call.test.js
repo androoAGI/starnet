@@ -57,7 +57,7 @@ function fixture() {
   const route = vm.runInNewContext(['stationOneShot', 'handleRoutingImprove'].map(sidecarTopLevelFunction).join('\n') + '\nhandleRoutingImprove', env);
   return { requests, rows, checks, settlements, holds, controllers, env, roster, input, run, open: () => route({}, new EventEmitter()) };
 }
-const ask = d => d.call({ agentId: 'writer', system: 'Rules', user: 'secret', tools: [{}], model: 'ignored', provider: 'ignored' });
+const ask = (d, check=()=>true) => d.call({ agentId: 'writer', system: 'Rules', user: 'secret', tools: [{}], model: 'ignored', provider: 'ignored' }, check);
 
 (async () => {
   const f = fixture(), d = await f.open();
@@ -96,6 +96,20 @@ const ask = d => d.call({ agentId: 'writer', system: 'Rules', user: 'secret', to
     if (flag === 'external' || flag === 'unknown') g.roster.get('writer').provider = flag;
     assert.equal((await ask(await g.open())).ok, false, flag);
     assert.equal(g.requests.length, 0, flag); assert.equal(g.controllers.size, 0);
+  }
+  for (const throws of [false,true]) {
+    const deleted = fixture(), host = await deleted.open();
+    deleted.env.managed = true; deleted.env.balance = 1.5;
+    deleted.env.credits.refresh = async () => { deleted.env.forgotten = true; };
+    const check = () => {
+      const run = host.readRun('r', 'writer');
+      if (!run && throws) throw Error('source forgotten');
+      return !!run;
+    };
+    assert.ok(check());
+    const blocked = await ask(host,check);
+    assert.equal(blocked.ok,false);assert.match(blocked.error,/removed/);
+    assert.equal(deleted.requests.length,0);assert.equal(deleted.holds.length,0);
   }
   const capped = fixture(); capped.env.effectiveCaps.perRun = 0.01; capped.env.price = { in: 10, out: 100 };
   assert.equal((await ask(await capped.open())).ok, false); assert.equal(capped.requests.length, 0);

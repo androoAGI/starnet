@@ -47,7 +47,7 @@ function savedSteps(deps,line,dock,aid) {
   // Reviewers, loops, branches and external destinations stay on the live route.
   for(let i=0;i<5;i++) {
     const hop=own(plan.dockChains,steps[i].dock);
-    if(!hop||hop.next?.length!==1||hop.outbox||hop.loop||hop.gate||hop.junction||hop.split||hop.filter||hop.join)break;
+    if(!hop||hop.next?.length!==1||hop.outbox||hop.gated||hop.deadEnd||hop.loop||hop.gate||hop.junction||hop.split||hop.filter||hop.join)break;
     const next=read(hop.next[0]);
     if(!next||steps.some(t=>t.dock===next.dock))break;
     steps.push(next);
@@ -79,10 +79,12 @@ function context(b,deps) {
   const prompt=tx.find(m=>m.role==='user')?.content;
   const output=tx.filter(m=>m.role==='assistant'&&!m.stopped&&!m.error&&m.content?.trim()&&m.content.trim()!=='[SILENT]').at(-1)?.content||run.deliveryText;
   if(!prompt || !output) refuse('There is no recorded input and reply for this attempt.');
-  const received=Pipeline.receivedText(prompt);
+  const input=Pipeline.recordedInput(prompt);
+  if(!input)refuse('This handoff is incomplete. Choose a different recorded step.');
+  const {received}=input;
   if(received.length>64000 || output.length>64000)refuse('This attempt is too long for a text preview. Choose a shorter example.');
   const files=(run.artifacts||[]).map(f=>f.path||f.rel||f.name).filter(f=>typeof f==='string').map(f=>f.split(/[\\/]/).pop()).filter(Boolean).slice(0,24);
-  const request=Pipeline.parseHandoff(prompt)?.original || job.text || '';
+  const request=input.original ?? job.text ?? '';
   return {...route,agent,aid,name:route.name||job.name,received,request,output,files,
     token:stamp(line,jobId,dock,id,route,request,received,output,files)};
 }
@@ -137,7 +139,9 @@ async function perform(b,deps) {
   if(active.has(key))refuse('This step is already being tested.');
   active.add(key);
   try {
-    const r=await deps.call(request);
+    // Sign-in and credit refresh can yield. Verify the recorded source
+    // again at dispatch, before reserving credit or sending any text.
+    const r=await deps.call(request,()=>c.draft || context(b,deps).token===c.token);
     if(!r.ok)refuse(r.error||'Could not preview this step.',r.status||502);
     const out=String(r.out||'').trim();
     if(!out || out==='[SILENT]')refuse('The agent returned no text. Try a more specific instruction.',422);
