@@ -650,6 +650,26 @@
     const m = /the (['"])([a-z0-9][a-z0-9._/-]{0,119})\1 model is not supported when using codex/i.exec(String(raw || ''));
     return "ChatGPT won't run " + (m ? m[2] : 'this model') + ' on your account — pick a different model from the model dock in COMMS.';
   }
+  /* mirrored from errorClass.js (ZERO_RATE_LIMIT_RE) — keep the two in step: a 429 whose ceiling is 0 (xAI
+     "Requests per Minute (actual/limit): 0/0", Gemini "limit: 0") never clears by waiting. Name the provider and
+     model when the error proves them, say waiting won't clear it, and route to the model dock / AI & MODELS. */
+  // Require a provider rate or model quota metric. A bare "limit: 0" can be a spending or input limit.
+  const ZERO_RATE_LIMIT_RE = /(?:(?:\b(?:requests?|tokens?) per (?:minute|second|hour|day)|\brate[- ]?limit(?:ed)?)\s*\(actual\/limit\)\s*:\s*\d+\s*\/|\brate[- ]?limit(?:\s+(?:is|of)|\s*[:=])|\bquota exceeded for (?:quota )?metric:\s*[\w./-]+,\s*limit\s*[:=])\s*0(?!\.\d|\w)/;
+  const ZERO_LIMIT_STOPWORDS_RE = /^(?:is|are|was|were|has|have|for|on|in|to|of|the|this|that|your|its|not|no|cannot|can|rate|limit|quota|tier)$/i;
+  function zeroLimitModel(raw) {
+    const m = /\b(?:(?:and|for)\s+)?model(?:\s*[:=]\s*|\s+)(['"`]?)([a-z0-9][a-z0-9._/-]{0,119})\1/i.exec(String(raw || ''));
+    const slug = m ? m[2].replace(/[.,;:]+$/, '') : '';
+    return slug && !ZERO_LIMIT_STOPWORDS_RE.test(slug) ? slug : '';
+  }
+  function zeroLimitMessage(raw) {
+    const provider = providerFromRaw(raw);
+    const nm = provider && PROVIDER_PROSE[provider] ? PROVIDER_PROSE[provider] : 'The model provider';
+    const model = zeroLimitModel(raw);
+    const tierOwner = provider && PROVIDER_PROSE[provider] ? PROVIDER_PROSE[provider] : 'provider';
+    return nm + ' gave this account a rate limit of 0 for ' + (model || 'this model')
+      + " — waiting won't clear it. Pick a different model from the model dock in COMMS, or check your "
+      + tierOwner + ' tier under SETTINGS → AI & MODELS.';
+  }
   /* mirrored from errorClass.js (namesUpstream): a 403 that names the UPSTREAM provider ("[…; provider xAI]" from the
      openai-compatible adapter, or OpenRouter's "Provider returned error") is that provider refusing this request — the
      router accepted our key (a rejected key is a 401 naming nobody). xai-403-1023. */
@@ -819,6 +839,7 @@
       if (s === 429) {
         if (quotaSpent(low)) return 'quota_exhausted';
         if (TERMINAL_BILLING_RE.test(low)) return 'billing';
+        if (ZERO_RATE_LIMIT_RE.test(low)) return 'model_not_found';
         return 'rate_limit';
       }
       /* 5xx: WHO answered it decides the copy, and the BODY outranks the prefix. In-band adapter labels name
@@ -845,6 +866,7 @@
     // in-band provider overload phrasing, mirrored from sidecar/providers/errorClass.js — keep the two in step
     if (/overloaded|over capacity|temporarily unavailable|try again later/.test(low)) return 'provider_server_error';
     if (quotaSpent(low)) return 'quota_exhausted';
+    if (ZERO_RATE_LIMIT_RE.test(low)) return TERMINAL_BILLING_RE.test(low) ? 'billing' : 'model_not_found';
     if (/rate limit|too many requests|rate-limit/.test(low)) return 'rate_limit';
     // (kept in step with sidecar/providers/errorClass.js; a sign-in SUBSCRIPTION's "quota"/"insufficient" is re-read as its
     // spent plan allowance in friendlyError, which knows the provider — never "out of credit")
@@ -1005,6 +1027,10 @@
       } catch (_) { kind = kindFromRaw(raw, status); }
     } else {
       kind = kindFromRaw(raw, status);
+    }
+    // A provider's own zero-limit ceiling (0/0, limit: 0) never clears by waiting, even if an older station coded it rate_limit.
+    if (kind === 'rate_limit' && ZERO_RATE_LIMIT_RE.test(raw.toLowerCase())) {
+      kind = TERMINAL_BILLING_RE.test(raw.toLowerCase()) ? 'billing' : 'model_not_found';
     }
     /* A sign-in subscription's spent plan (org P03, final round), on BOTH ladders: the fallbacks read any "insufficient" /
        "quota" / 402 as billing, and a ChatGPT plan 429 can read like any rate limit ("Codex quota exceeded" — its decisive
@@ -1172,6 +1198,10 @@
     // ChatGPT refused the model for this account: name it, so the dock pick is obvious
     if (kind === 'model_not_found' && ACCOUNT_MODEL_RE.test(raw.toLowerCase())) {
       return { userMessage: accountModelMessage(raw), kind: kind, retryable: k.retryable, action: k.action, raw: raw };
+    }
+    // Provider reported a rate limit of 0 for this model on this account/tier: name both, never suggest waiting
+    if (kind === 'model_not_found' && ZERO_RATE_LIMIT_RE.test(raw.toLowerCase())) {
+      return { userMessage: zeroLimitMessage(raw), kind: kind, retryable: k.retryable, action: k.action, provider: providerFromRaw(raw) || undefined, raw: raw };
     }
     return { userMessage: k.msg, kind: kind, retryable: k.retryable, action: k.action, raw: raw };
   }

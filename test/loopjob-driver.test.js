@@ -59,7 +59,10 @@ function world(opts) {
     stationFor: opts.stationFor,
     ledger: (e) => ledger.push(e),
     maxParallel: opts.maxParallel,
-    maxRunMs: opts.maxRunMs
+    maxRunMs: opts.maxRunMs,
+    tickMs: opts.tickMs,
+    toolStaleMs: opts.toolStaleMs,
+    afterRunMs: opts.afterRunMs
   };
 
   const drv = makeLoopDriver(deps);
@@ -801,6 +804,130 @@ function world(opts) {
     const l = w.loop();
     A.eq([w.calls.length, l.failStreak, l.iterations[0].outcome], [0, 1, 'failed'], 'a throw that is NOT a hold keeps its old path: the pass fails loudly, before any model call');
     A.ok(/a bug in the room read/.test(l.iterations[0].error), 'with the error it raised: ' + l.iterations[0].error);
+  }
+
+  /* ---- THE LIVE STUCK-PASS SWEEP (2026-12-10) ----
+     A pass that hung used to hold its lease for as long as the process lived (decide() says 'in-flight' for a leased loop
+     before it looks at any heartbeat), so the loop never ran again until a restart. The tick now stops a pass that has sent
+     nothing for maxRunMs and settles it as a failed pass. */
+  {
+    // (a) a silent pass is stopped at the window, recorded failed, and the loop runs again
+    const w = world({ maxRunMs: 10 * MIN }); w.seed({});
+    w.tick(T0);
+    const ac = w.calls[0].signal;
+    A.eq(w.tick(T0 + 10 * MIN).fired, 0, 'at exactly the window the pass still holds its lease');
+    A.eq([w.drv.leases.size, ac.aborted], [1, false], 'and nothing was stopped');
+    const swept = w.tick(T0 + 10 * MIN + 1);
+    const l = w.loop();
+    A.eq([w.drv.leases.size, ac.aborted], [0, true], 'one tick past the window the stuck pass is stopped and its lease released');
+    A.eq([l.iterations[0].outcome, l.failStreak, l.fireClaim], ['failed', 1, null], 'it is recorded as a FAILED pass (it counts toward the failure pause) and the durable claim is cleared');
+    A.ok(/nothing came from it for 10 min/.test(l.iterations[0].error), 'with words that say why: ' + l.iterations[0].error);
+    A.eq(swept.fired, 0, 'the tick that reclaimed it starts nothing new');
+    A.eq(w.tick(T0 + 11 * MIN).fired, 1, 'the next tick runs the loop again, with no restart');
+    A.eq(w.calls.length, 2, 'as a fresh pass');
+    // the hung run answers after all: fenced out, the new pass is untouched
+    await new Promise(r => { w.pending[0].resolve({ reason: 'done', text: 'late answer', usd: 9 }); setImmediate(r); });
+    const l2 = w.loop();
+    A.eq([l2.iterations[0].outcome, l2.iterations[1].outcome, w.drv.leases.size], ['failed', 'running', 1], 'a late answer from the stopped pass changes neither its record nor the new pass');
+    // its late events do not keep the NEW pass's lease alive
+    w.calls[0].emit('agent.tool_call', { name: 'fs_write', callId: 'old-1' });
+    A.eq(w.drv.leases.get('l1').openCalls == null, true, 'a stopped pass\'s late events never touch its replacement\'s lease');
+  }
+  {
+    // (b) a pass that keeps emitting is never reclaimed, however long it runs
+    const w = world({ maxRunMs: 10 * MIN }); w.seed({});
+    w.tick(T0);
+    for (let k = 1; k <= 6; k++) { w.advance(9 * MIN); w.calls[0].emit('agent.token', { text: '.' }); w.tick(); }
+    A.eq([w.drv.leases.size, w.calls[0].signal.aborted, w.loop().iterations[0].outcome], [1, false, 'running'], 'a pass that keeps reporting runs 54 minutes untouched');
+  }
+  {
+    // (c) a tool call in flight is silent by nature: it gets the longer tool window, then the pass is stopped
+    const w = world({ maxRunMs: 10 * MIN, toolStaleMs: 25 * MIN }); w.seed({});
+    w.tick(T0);
+    w.calls[0].emit('agent.tool_call', { name: 'shell_exec', callId: 'c1' });
+    w.tick(T0 + 20 * MIN);
+    A.eq(w.drv.leases.size, 1, 'twenty silent minutes inside a tool call do not stop the pass');
+    w.calls[0].emit('agent.tool_result', { callId: 'c1' });   // the call returns (and proves the pass alive at T0+20)
+    w.tick(T0 + 30 * MIN);
+    A.eq(w.drv.leases.size, 1, 'after the result the ordinary window runs from that moment');
+    w.tick(T0 + 30 * MIN + 1);
+    A.eq([w.drv.leases.size, w.loop().iterations[0].outcome], [0, 'failed'], 'and a pass silent past it, with no call open, is stopped');
+    const w2 = world({ maxRunMs: 10 * MIN, toolStaleMs: 25 * MIN }); w2.seed({});
+    w2.tick(T0);
+    w2.calls[0].emit('agent.tool_call', { name: 'shell_exec', callId: 'c1' });
+    w2.tick(T0 + 25 * MIN + 1);
+    A.eq([w2.drv.leases.size, w2.loop().iterations[0].outcome], [0, 'failed'], 'a tool call that never returns is bounded by the tool window');
+    A.ok(/25 min/.test(w2.loop().iterations[0].error), 'and the words name that window');
+  }
+  {
+    // (d) a sleeping machine is not a stuck pass: a long gap between ticks is given back to the lease
+    const w = world({ maxRunMs: 10 * MIN, tickMs: 20000 }); w.seed({});
+    w.tick(T0);
+    w.tick(T0 + 20000);
+    w.tick(T0 + 20000 + 2 * HOUR);   // the lid was closed for two hours
+    A.eq([w.drv.leases.size, w.calls[0].signal.aborted], [1, false], 'a pass is not stopped for the hours the machine slept');
+    const wake = T0 + 20000 + 2 * HOUR;
+    for (let i = 1; i <= 28; i++) w.tick(wake + i * 20000);   // ordinary 20 s ticks from the wake
+    A.eq(w.drv.leases.size, 1, 'it gets a full window from the wake');
+    w.tick(wake + 29 * 20000);
+    A.eq([w.drv.leases.size, w.loop().iterations[0].outcome], [0, 'failed'], 'and a pass still silent a full window after the wake is stopped');
+  }
+  {
+    // (e) three stuck passes in a row park the loop (the existing failure pause), instead of spending forever
+    const w = world({ maxRunMs: 10 * MIN }); w.seed({});
+    let t = T0;
+    for (let k = 0; k < 3; k++) { w.tick(t); t += 10 * MIN + 1; w.tick(t); t += MIN; }
+    const l = w.loop();
+    A.eq([l.failStreak, w.calls.length], [3, 3], 'each stuck pass counts as a failure');
+    A.eq(w.tick(t).fired, 0, 'and the loop no longer fires on its own after the third');
+    A.ok(l.state === 'paused' || l.enabled === false, 'it is parked for the Commander (state ' + l.state + ')');
+  }
+  {
+    // (f) E-STOP is unchanged by the shared stop path: still cancelled, still no failure counted
+    const w = world({ maxRunMs: 10 * MIN }); w.seed({});
+    w.tick(T0);
+    A.eq(w.drv.abortAllLeases(), 1, 'E-STOP stops the live pass');
+    A.eq([w.loop().iterations[0].outcome, w.loop().failStreak, w.calls[0].signal.aborted], ['cancelled', 0, true], 'as cancelled, costing no failure');
+  }
+
+  {
+    // (g) the pass's run has ENDED and the host's check is running (no events): that step has its own window, never shorter
+    // than the longest check a loop may set. At the 60 s floor the sweep stopped a pass whose 2 min check was still running,
+    // and the next pass started beside it in the same folder (review round 1).
+    const w = world({ maxRunMs: MIN }); w.seed({});
+    w.tick(T0);
+    w.calls[0].emit('agent.run.end', { runId: w.calls[0].runId, reason: 'done' });
+    A.eq([w.tick(T0 + 2 * MIN).fired, w.drv.leases.size, w.calls[0].signal.aborted], [0, 1, false], 'two minutes after its run ended (window 1 min) the pass is still checking: not stopped');
+    A.eq([w.tick(T0 + 11 * MIN).fired, w.drv.leases.size], [0, 1], 'nor at eleven minutes, the longest check plus a minute');
+    w.tick(T0 + 11 * MIN + 1);
+    A.eq([w.drv.leases.size, w.loop().iterations[0].outcome], [0, 'failed'], 'past that it is stuck in the host step and is stopped like any stuck pass');
+    // a host with a long window keeps the longer of the two
+    const w2 = world({ maxRunMs: 30 * MIN }); w2.seed({});
+    w2.tick(T0);
+    w2.calls[0].emit('agent.run.end', { runId: w2.calls[0].runId, reason: 'done' });
+    A.eq([w2.tick(T0 + 30 * MIN).fired, w2.drv.leases.size], [0, 1], 'with the default 30 min window the check step keeps the 30 min');
+    w2.tick(T0 + 30 * MIN + 1);
+    A.eq(w2.drv.leases.size, 0, 'and is stopped past it');
+    // a worker's run ending is not the pass's own run ending
+    const w3 = world({ maxRunMs: MIN }); w3.seed({});
+    w3.tick(T0);
+    w3.calls[0].emit('agent.run.end', { runId: 'worker-9', reason: 'done' });
+    w3.tick(T0 + MIN + 1);
+    A.eq(w3.drv.leases.size, 0, 'a worker\'s run end opens no check window: the silent pass is stopped at the run window');
+  }
+  {
+    // (h) a quit stops the live pass as CANCELLED with its own words (index.js gracefulShutdown): left 'running', the loop was
+    // paused as interrupted at the next start
+    const w = world({ maxRunMs: 10 * MIN }); w.seed({});
+    w.tick(T0);
+    A.eq(w.drv.abortAllLeases('StarNet closed while this pass ran'), 1, 'the shutdown stop reaches the live pass');
+    const l = w.loop();
+    A.eq([l.iterations[0].outcome, l.failStreak, l.enabled !== false, l.fireClaim], ['cancelled', 0, true, null], 'it settles cancelled: no failure counted, the loop still on, its claim cleared');
+    A.ok(/StarNet closed while this pass ran/.test(l.iterations[0].error), 'and the record says the station closed, not E-STOP: ' + l.iterations[0].error);
+    // a fresh driver over the same store (the next start) finds nothing to park, and the loop runs
+    const next = world({ loops: w.loops, maxRunMs: 10 * MIN });
+    A.eq(next.tick(T0 + 20 * MIN).fired, 1, 'at the next start the loop fires again on its own');
+    A.ok(next.loop().enabled !== false && next.loop().state !== 'paused', 'and was not parked as interrupted');
   }
 
   A.report('loopjob-driver (LOOP tick driver)');

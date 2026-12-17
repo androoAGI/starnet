@@ -24,10 +24,15 @@
   function render() {
     recovery.hidden = !!state && !state.stopped.length;
     recovery.style.display = recovery.hidden ? 'none' : '';
-    recovery.textContent = busy ? 'CHECKING…' : state ? 'RESUME AUTOMATION' : 'CHECK AUTOMATION';
+    const outside = state ? Object.keys(names).filter(k => !state.stopped.includes(k)) : [];
+    const partial = state && state.stopped.length && outside.length;
+    recovery.textContent = busy ? 'CHECKING…' : !state ? 'CHECK AUTOMATION'
+      : partial ? 'RESUME PAUSED (' + state.stopped.length + '/' + Object.keys(names).length + ')' : 'RESUME AUTOMATION';
     recovery.disabled = busy;
-    recovery.setAttribute('data-tip', failure || (!state ? 'Pause state unavailable — click to retry'
-      : 'Resume previously paused ' + state.stopped.map(k => names[k]).join(', ')));
+    const detail = !state ? 'Pause state unavailable — click to retry'
+      : 'Resume previously paused ' + state.stopped.map(k => names[k]).join(', ')
+        + (partial ? '. Not paused by E-STOP: ' + outside.map(k => names[k]).join(', ') : '');
+    recovery.setAttribute('data-tip', failure ? failure + '. ' + detail : detail);
   }
   async function refresh() {
     if (busy) return;
@@ -37,6 +42,7 @@
       if (stamp !== sequence) return;
       if (!response.ok) throw new Error('Pause state unavailable');
       accept(data);
+      failure = '';
     } catch (_) { if (stamp === sequence) state = null; }
     if (stamp === sequence) render();
   }

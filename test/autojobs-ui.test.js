@@ -39,6 +39,13 @@ A.ok(/schedulerArmed = j && j\.scheduler \? !j\.scheduler\.held/.test(src),
   ctx.schedulerArmed = false;
   A.ok(!ctx.row(job).includes('next ' + atTime), 'legacy held host keeps its old countdown gate');
   A.ok(ctx.row({ ...job, nextFireAt: atTime }).includes('next ' + atTime), 'shared fire is the new host authority');
+
+  const once = { ...job, enabled: false, schedule: { kind: 'once' }, nextRunAt: null, state: 'error', lastRunAt: atTime };
+  const failed = ctx.row(once);
+  A.ok(failed.includes('failed') && !failed.includes('paused'), 'a settled failed one-shot is failed, not paused');
+  A.ok(!failed.includes('data-act="toggle"') && failed.includes('data-act="resched"'), 'only Reschedule can re-arm a failed one-shot');
+  A.ok(ctx.row({ ...once, state: 'paused', lastPressAt: atTime }).includes('data-act="toggle"'), 'an early press shown as last run does not hide Enable on a real pause');
+  A.ok(ctx.row({ ...once, schedule: { kind: 'interval' }, disabledReason: 'consecutive-failures' }).includes('data-act="toggle"'), 'an auto-paused repeat remains resumable');
 }
 A.eq(AutoJobStore._cronRunnable({ enabled: true, halted: true }), false,
   'self-initiation confirmations treat E-STOP as not runnable');

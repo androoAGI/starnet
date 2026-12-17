@@ -46,6 +46,7 @@
       beginRun() { return { ok: true, mode: 'byok', managed: false, skipped: true }; },
       finishRun() { return { ok: true, settled: true, skipped: true }; },
       refresh() { return Promise.resolve(null); },
+      pendingRefresh() { return null; },
       snapshot() { return { configured: false, accountId: '', balanceUsd: null, purchaseUrl: '', authStatus: 'absent', lastErrorStatus: 0 }; },
       held() { return { runs: 0, usd: 0, counted: false }; },
       history() { return Promise.resolve({ entries: [] }); }
@@ -230,8 +231,22 @@
     // Every balance-affecting network request gets one ticket. A delayed old GET/POST may finish, but it cannot
     // overwrite a newer top-up refresh, debit, credit, or auth verdict with yesterday's zero/failure.
     let authoritySeq = 0;
-    async function refresh() {
+    // refresh() answers its own caller even after a newer read superseded it. A caller
+    // about to rely on snapshot() can join that newer read without issuing another GET.
+    // A local debit or credit supersedes the pending read too.
+    let latestRead = null;
+    function pendingRefresh() {
+      return latestRead && latestRead.seq === authoritySeq ? latestRead.promise : null;
+    }
+    function refresh() {
       const seq = ++authoritySeq;
+      const promise = readBalance(seq).finally(() => {
+        if (latestRead && latestRead.seq === seq) latestRead = null;
+      });
+      if (seq === authoritySeq) latestRead = { seq, promise };
+      return promise;
+    }
+    async function readBalance(seq) {
       try {
         const j = await getJson('/v1/balance?account=' + encodeURIComponent(acct()));
         const rawBalance = j && (j.balanceUsd != null ? j.balanceUsd : j.balance);
@@ -365,7 +380,7 @@
       mode() { return 'managed'; },
       accountId() { return accountId; },
       purchaseUrl() { return purchaseUrl; },
-      beginRun, finishRun, refresh, history,
+      beginRun, finishRun, refresh, pendingRefresh, history,
       // StarNet runs this station has in flight and what they reserve (only runs still working: an ended run's hold is
       // not counted, settled or not). `counted`: the backend books those reservations against the balance (see
       // holdsCounted), so a $0 it reports can be a hold.

@@ -202,6 +202,104 @@ async function exerciseStrip() {
     const button={dataset:attrs,hasAttribute:a=>Object.hasOwn(attrs,a.slice(5).replace(/-([a-z])/g,(_,c)=>c.toUpperCase()))};
     return node.onclick({target:{closest:()=>button}});
   };
+  // Recruiting with the picker still open must refresh its choices, without
+  // changing the draft or assigning the new recruit without a click.
+  {
+    const {readFrontendFile}=require('./helpers/frontend-source');
+    const {fnBody}=require('./_fnbody');
+    const panel={present:[{id:'orion'}],sel:0,open:{},crewRender(){},repaintPermAgents:null};
+    vm.runInNewContext(fnBody(readFrontendFile('frontend/app/stationui.js'),'function setRoster(agents)'),panel);
+    const state={}, work=context.module.exports.create({...ui,S:state,crew:()=>panel.present,open:v=>Object.assign(state,v)});
+    work.fresh({room,name:'Morning brief',text:'Tally orders.'});
+    click(work,{strip:'add'});
+    const input={value:'Report the total.'};
+    work.wire({querySelector:()=>({...node,querySelector:q=>q==='#ws-purpose'?input:null})});
+    input.oninput();
+    let html=work.html(floor()), paints=0;
+    panel.open.workflows={querySelector:q=>q==='.ws-pick' && html.includes('class="ws-pick"')};
+    panel.WorkflowsWindow={refresh(){paints++;html=work.html(floor());}};
+    assert.match(html,/data-assign-strip="orion"/);
+    assert.doesNotMatch(html,/data-assign-strip="luna"/);
+    panel.setRoster([{id:'orion'},{id:'luna'}]);
+    assert.equal(paints,1,'refresh the open picker immediately');
+    assert.match(html,/data-assign-strip="luna" aria-pressed="false"/);
+    assert.match(html,/data-assign-strip="orion" aria-pressed="true"/);
+    assert.match(html,/Report the total\.<\/textarea>/);
+    click(work,{assignStrip:'luna'});
+    html=work.html(floor());
+    assert.match(html,/Step 2 · LUNA/);
+    panel.setRoster([{id:'orion'},{id:'luna'},{id:'sage'}]);
+    assert.equal(paints,1,'leave a closed picker alone');
+  }
+  // A brand new hire can get a personal desk from the current step. No
+  // silent move, new workflow, schedule, or run is part of this operation.
+  {
+    const model=env.WorldModel.create(require('../dev/seed-living-repeat').fixture({prewired:false}).save.doc.station);
+    const routes=m('workroutes'), hire={id:'newhire',name:'NEWHIRE'};
+    const placed={id:'wf_'+'9'.repeat(24),room,name:'On the floor',tasks:[
+      {aid:'orion',text:'Research.'},{aid:'luna',text:'Write.'}]};
+    const preview=routes.preview(model,env,placed,placed.id,true);
+    assert.ok(preview.ok && routes.change(model,env,placed,'saved',placed.id,preview).ok);
+    assert.ok(routes.routes(model,env.Pipeline)[0].physical);
+    const crew=[...env.crew,hire], state={}, desk=()=>model.homeWorkstation(hire.id);
+    const view=()=>({st:model,lines:routes.lines(model,env.Pipeline)});
+    const manual=[];
+    context.App={openDeskPlacement:aid=>manual.push(aid)};
+    context.Workstation=m('workstation');
+    const work=context.module.exports.create({...ui,S:state,routes,floor:view,env:()=>({...env,crew}),crew:()=>crew,
+      open:v=>Object.assign(state,v),building:()=>false,sync(){},web:t=>t.includes('news')});
+    const html=()=>work.html(view());
+    const tasks=[{aid:'orion',text:'Research the design.'},{aid:hire.id,text:'Summarize the news.'}];
+    work.fresh({room,name:'Studio handoff',tasks});click(work,{pos:'1'});
+    function action(strip) {
+      const tag=html().match(new RegExp('<button[^>]*data-strip="'+strip+'"[^>]*>'));
+      assert.ok(tag,'missing '+strip);
+      return Object.fromEntries([...tag[0].matchAll(/data-([a-z]+)="([^"]*)"/g)].map(m=>[m[1],m[2]]));
+    }
+    assert.match(html(),/NEWHIRE needs a desk in DESIGN DECK/);
+    assert.doesNotMatch(html(),/data-strip="dish"|data-strip="run"/);
+    const stale=action('place-desk');
+    assert.ok(model.addProp({t:'plant',x:2,y:2,w:1,h:1}).ok);
+    click(work,stale);
+    assert.ok(!desk(),'an outdated button cannot change the station');
+    const before=model.serialize(), place=action('place-desk');
+    click(work,place);
+    assert.equal(desk()?.t,'desk');
+    assert.equal(model.roomAt(desk().x,desk().y),room);
+    assert.equal(model.props().length,before.props.length+1);
+    assert.deepEqual(model.doc().rooms,before.rooms);
+    assert.deepEqual(model.doc().meta.workflows,before.meta.workflows);
+    assert.ok(routes.routes(model,env.Pipeline)[0].physical,'the existing conveyor and its approach still fit');
+    assert.match(html(),/data-pos="1" aria-pressed="true"/);
+    assert.match(html(),/Summarize the news/);
+    assert.match(html(),/Studio handoff/);
+    assert.match(html(),/data-strip="dish"/,'a Web dish is offered after the desk is placed');
+    assert.equal(sends,0);
+    click(work,place);
+    assert.equal(model.props().length,before.props.length+1,'a repeated click cannot duplicate a desk');
+    assert.ok(model.undo().ok && !desk(),'one Undo clears the new desk and assignment');
+    assert.match(html(),/data-strip="place-desk"/);
+    assert.doesNotMatch(html(),/desk placed in/,'Undo also clears the placement notice');
+    assert.deepEqual(model.props(),before.props);
+    assert.deepEqual(manual,[]);
+    assert.ok(model.addProp({t:'bay',agentId:hire.id,x:1,y:15,w:2,h:2}).ok);
+    assert.match(html(),/data-strip="home-bay"/);
+    assert.doesNotMatch(html(),/data-strip="place-desk"/,'an upgraded bay offers activation first');
+    assert.ok(model.undo().ok);
+    const r=model.roomById(room).rects[0];
+    for(let y=r.y1;y<=r.y2;y+=2) for(let x=r.x1;x<=r.x2;x++) {
+      if(model.canPlaceProp('plant',x,y,1,1).ok) model.addProp({t:'plant',x,y,w:1,h:1});
+    }
+    const crowded=model.serialize();
+    click(work,action('place-desk'));
+    assert.match(html(),/No clear desk space in DESIGN DECK/);
+    click(work,action('build-desk'));
+    assert.deepEqual(manual,[hire.id]);
+    assert.deepEqual(model.serialize(),crowded,'a full room never spills into another room or expands');
+    assert.match(html(),/Summarize the news/);
+    assert.match(html(),/data-pos="1" aria-pressed="true"/);
+    delete context.Workstation;delete context.App;
+  }
   strip.wire({querySelector:()=>node});
   await new Promise(setImmediate);
   assert.match(view(),/Verified result/);

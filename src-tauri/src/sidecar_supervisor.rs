@@ -1304,12 +1304,10 @@ pub(crate) fn stop_station(state: &AppState, how: StopHow, why: &str) -> Option<
     Some(pid)
 }
 
-/// Bounded drain, then stop: flip `shutting_down` so the guardian never respawns, ask the sidecar to halt all
-/// in-flight work (bounded), let it shut down cleanly, then terminate the child. The halt gives unattended runs a
-/// clean stop before the process dies; the kill guarantees no orphan sidecar outlives an explicit Quit.
+/// Shut down in-flight work without persisting an emergency stop. The sidecar
+/// drains active runs and records the results. An explicit Pause survives Quit.
 pub(crate) fn drain_and_kill_sidecar(state: &AppState) {
     state.shutting_down.store(true, Ordering::SeqCst);
-    post_sidecar_halt(state, Duration::from_secs(3));
     stop_sidecar_gracefully(state);
 }
 

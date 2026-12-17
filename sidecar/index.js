@@ -7505,7 +7505,7 @@ async function executeCronScript(job, signal) {
   }
   const spec = cronScriptSpec(job);
   if (!spec) return null;
-  let r;
+  let r; if (typeof job.onStart === 'function') job.onStart();   // the script is about to run: the fire's lease counts it (cron-driver 'routine.script.start')
   try {
     r = await cronScriptTool.run({ cmd: spec.cmd, cwd: spec.cwd, timeoutMs: Math.min(120000, Math.max(1000, Number(job.scriptTimeoutMs) || 30000)) }, { agentId: job.agentId, runId: job.id, callId: 'cron-script', signal, surface: 'autonomous', emit: () => {} });
   } catch (e) {
@@ -7632,7 +7632,7 @@ function delegatedReportPrompt(live, waiting, followUp) {
       stillWorking: waiting.map(w => ({ name: nameOf(w.agentId), agentId: w.agentId, objective: w.prompt, status: w.status })) });
 }
 async function tickOverseer() {
-  if (overseerTickRunning || workspaceDegraded || updateHolding() || overseer.paused()) return;
+  if (overseerTickRunning || workspaceDegraded || updateHolding() || overseer.paused() || (typeof _shuttingDown !== 'undefined' && _shuttingDown)) return;
   overseerTickRunning = true;
   try {
     overseer.collect(subagents.list());
@@ -9498,7 +9498,7 @@ const cronDriver = makeCronDriver({
   credentialError: (provider) => engineCredentialError(provider, 'this scheduled routine'),   // #89: the ONE sentence Run Now says too
   defaultModel: CRON_DEFAULT_MODEL, maxRunMs: CRON_MAX_RUN_MS, maxConsecutiveFailures: CRON_MAX_CONSECUTIVE_FAILURES,
   maxWallMs: CRON_MAX_WALL_MS,                             // a run that keeps heartbeating but never ends is stopped here
-  tickMs: CRON_TICK_MS,                                    // a sweep gap far past the tick period (a sleep) gives live leases that time back
+  tickMs: CRON_TICK_MS, replaySafe: ENV('ROUTINE_RETRY_AFTER_CHANGES') === '1' ? null : require('./replay-safety.js').makeReplaySafety({ buildCatalog: () => ToolCatalog.buildCatalog(), connectorObserves: (n) => idempotencyLedger.isObserve(n), connectorOf: (n) => idempotencyLedger.connectorOf(n), connectorToolInfo: (id, tool) => connectors.toolInfo(id, tool), onError: (e) => failNote('cron.replay-safety', e) }).repeatable,   // tickMs: a sweep gap far past the tick period (a sleep) gives live leases that time back; replaySafe: a fire that changed something gets no automatic retry (replay-safety.js)
   // NS-0 lease heartbeat: reclaim on stale-heartbeat, not fixed wall-clock age (a live long run fires exactly once).
   heartbeatStaleMs: CRON_HEARTBEAT_STALE_MS, stalenessMult: CRON_STALENESS_MULT, durableHeartbeatMs: CRON_DURABLE_HEARTBEAT_MS,
   maxParallel: CRON_MAX_PARALLEL,                          // G4.4 global concurrency cap: at most N cron runs in-flight; the rest defer
@@ -12157,7 +12157,7 @@ const loopDriver = makeLoopDriver({
   persona: () => cronSystemFor('agent'),
   defaultModel: CRON_DEFAULT_MODEL,
   maxParallel: LOOP_MAX_PARALLEL,
-  maxRunMs: LOOP_MAX_RUN_MS,
+  maxRunMs: LOOP_MAX_RUN_MS, tickMs: LOOP_TICK_MS,   // tickMs: the live stuck-pass sweep's sleep allowance (loopjob-driver)
   // the pre-iteration changed-file snapshot, so the check attributes files to THIS iteration only.
   // Tell the agent WHERE the project is. Reuses the interactive path's own helper AND its live blessing
   // check, so a revoked grant injects nothing rather than asserting folder access we cannot prove.
@@ -12609,7 +12609,7 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
     ? chatModelId(providerId, String(stationWire.model || '').trim()) : '';
   let model = auxModel || wireModel || (usingCodex ? CODEX_DEFAULT_MODEL : CRON_DEFAULT_MODEL);   // aux-tier: the ONE aux-model resolution (STARNET_AUX_MODEL, legacy REFLECT_MODEL)
   if (!model) { questRefreshNote({ outcome: 'skipped', blocked: true, reason: 'no model to plan quests on — the Overseer has no model set (and STARNET_DEFAULT_MODEL is unset)' }); return; }
-  const ac = new AbortController();
+  const ac = new AbortController(); stationOneShots.add(ac);   // an E-STOP aborts the look in flight: handleHalt stops every station one-shot
   const timer = setTimeout(() => { try { ac.abort(); } catch (_) {} }, QUESTREFRESH_TIMEOUT_MS);
   const spend = auxSpend('quest-refresh', providerId);
   try {
@@ -12758,7 +12758,7 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
   } catch (e) {
     try { questRefreshNote({ outcome: 'error', reason: (e && e.message) || 'quest refresh cycle failed' }); } catch (_) {}
   } finally {
-    clearTimeout(timer);
+    clearTimeout(timer); stationOneShots.delete(ac);
     try { spend.book({ runId: 'questrefresh-' + Date.now(), agentId: 'station', model: model || '', unmetered: !billing.policyOf(providerId).ledgerMetered }); } catch (_) {}
   }
 }
@@ -12766,7 +12766,7 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
 // the gate + launch (called by the timer AND nudged after confirm/dismiss so "caught up" feels immediate).
 // stampCycle fires BEFORE the async cycle so a slow/failed pass still spends the cadence (no tick-hammering).
 function questRefreshTick(opts) {
-  if (processFaultQuiesced) return;
+  if (processFaultQuiesced || nightshift.isHalted(nightshiftState)) return;   // E-STOP stands the AUTOMATIC look down like a night-shift beat (it kept making a paid call while halted); REFRESH QUESTS by hand never comes through here
   if (process.env.SKYNET_QUEST_REFRESH === '0') return;
   if (questRefreshingNow) return;
   // The cadence and caught-up triggers are BACKGROUND initiative. Read the server-owned effective posture on
@@ -12795,7 +12795,7 @@ function questRefreshTick(opts) {
   questRefreshingNow = true;
   automaticAux(refreshProvider, 'quest-refresh', 'station', 'quest-refresh', () => {
     // A queued look can outlive an autonomy change. Recheck authority before spending or stamping.
-    if (processFaultQuiesced || process.env.SKYNET_QUEST_REFRESH === '0' || !(commanderPosture.summary() || {}).enabled || !stationLife.station()) return;
+    if (processFaultQuiesced || nightshift.isHalted(nightshiftState) || process.env.SKYNET_QUEST_REFRESH === '0' || !(commanderPosture.summary() || {}).enabled || !stationLife.station()) return;
     // Waiting is not a cycle. Stamp only when the route admits this automatic pass.
     questRefreshState = QuestRefresh.stampCycle(questRefreshState, { now: Date.now(), contextKey: questContextKey() });
     persistQuestRefresh();
@@ -15214,8 +15214,8 @@ function gracefulShutdown(signal, code) {
   // before exit. The one RUNNING is said as interrupted at the next boot (LineJobs.boot). A hard kill skips this path entirely.
   // { close: true } closes admission as well (wave 2 repair): hub-driven jobs keep running through the ~3 s shutdown window, and a
   // hand-off one of them sends meanwhile is refused with the same reason on both lines, never queued into memory that exits.
-  // (The desktop Quit and window-close POST /api/halt FIRST — src-tauri drain_and_kill_sidecar — so there the waiting hand-offs
-  // were already said as "automation is stopped (E-STOP)"; this path is what SIGTERM/SIGINT, IPC and /api/lifecycle/quit alone get.)
+  // (The desktop Quit and window-close take this path too since 12-10: they no longer POST /api/halt first. A quit is not an E-STOP.)
+  try { disarmLoops(); if (triggerPollTimer) { clearInterval(triggerPollTimer); triggerPollTimer = null; } if (overseerTimer) clearInterval(overseerTimer); } catch (e) { failNote('shutdown.timers', e); } try { loopDriver.abortAllLeases('StarNet closed while this pass ran'); } catch (e) { failNote('shutdown.loops', e); } try { groupSessions.close(); } catch (e) { failNote('shutdown.groups', e); } try { for (const c of Array.from(stationOneShots)) c.abort(); } catch (e) { failNote('shutdown.oneshots', e); }   // no goal-loop iteration, folder scan or overseer review starts inside the shutdown window (the E-STOP a quit used to send stopped them); and the rest of what that E-STOP did, without its lasting halt: a goal-loop pass in flight settles CANCELLED now (left 'running' it was paused as interrupted at the next start), group chats start no next turn, a station one-shot call in flight is aborted; line triggers read _shuttingDown (closing)
   try { if (handoffRunner) handoffRunner.haltAll('the station stopped before this hand-off ran — send the job again', { close: true }); } catch (e) { failNote('shutdown.handoffs', e); }
   try { if (typeof cronTimer !== 'undefined' && cronTimer) { clearInterval(cronTimer); } } catch (_) {}
   try { if (typeof nightshiftTimer !== 'undefined' && nightshiftTimer) { clearInterval(nightshiftTimer); } } catch (_) {}   // NS-1: stop the night-shift ticker on shutdown
@@ -16039,7 +16039,7 @@ const triggerRunner = makeTriggerRunner({
     return { cap: lim.maxUsdPerDay, spent: lineSpend.spentToday(lineId) };
   },
   // the durable automation E-STOP, OR a process fault that quiesced this torn process (no new fire may start)
-  halted: () => cronHalted === true || processFaultQuiesced === true,
+  halted: () => cronHalted === true || processFaultQuiesced === true, closing: () => _shuttingDown === true,
   // the halt is the station's own fault containment (never the Commander's E-STOP, which wins when both are set): only the words differ
   faulted: () => processFaultQuiesced === true && cronHalted !== true,
   runsFor: (streamId) => (runStore.list(null, { streamId: streamId, limit: 200 }) || []).filter(r => r && String(r.streamId || '') === streamId)
@@ -16797,11 +16797,17 @@ async function handleCredits(req, res) {
   // 8s read after the 8s /v1/whoami pushed the WAKE read past its client wait ("couldn't confirm your balance").
   if (!(heal && heal.healed)) await adapter.refresh().catch(swallow('credits.refresh'));   // adapter owns the active bearer+account identity
   const hist = await historyPromise;
+  const pendingBalance = adapter.pendingRefresh();
+  if (pendingBalance && adapter === credits) await pendingBalance;
   // A status read may span unlink/relink while waiting for balance or activity. Never return the
   // old account's cached zero/history, nor combine it with the new adapter's identity.
   if (adapter !== credits) return creditsJson(res, 200, {
     configured: credits.configured(), linked: false, linkSaved: !CREDITS_URL && creditsLink.hasSaved(),
     linkStatus: 'unavailable', balanceUsd: null, reachable: false, history: [], reason: 'account_changed'
+  });
+  if (adapter.pendingRefresh()) return creditsJson(res, 200, {
+    configured: true, linked: false, linkSaved: !CREDITS_URL && creditsLink.hasSaved(), linkStatus: 'unavailable',
+    balanceStatus: 'unavailable', balanceUsd: null, reachable: false, history: [], reason: 'balance_pending'
   });
   const snap = adapter.snapshot();
   const linkSaved = !CREDITS_URL && creditsLink.hasSaved();
@@ -17800,7 +17806,7 @@ function announceDeskCode(note) {
     process.stderr.write('\n  [StarNet] Confirm at the desk: ' + String(n.title || '').replace(/^StarNet — /, '') + ' (' + String(n.verb || 'Confirm') + '), asked for confirmation '
       + n.label + '. This station\'s console is ' + (kept === 'pm2' ? 'saved by pm2' : 'kept in a log') + ', so its code is not written here (whatever can read the log could use it). '
       + 'To confirm, run the station in a terminal (npm start, or the starnet terminal), or start it with STARNET_DESK_CODE_TO_LOG=1 to write codes to this log anyway.\n\n');
-    return;
+    return false;
   }
   process.stderr.write('\n  [StarNet] ' + line + '\n\n');
 }
@@ -17965,8 +17971,9 @@ function deskGate(req, res, action, scope, details) {
     : spent.reason === 'wrong-code' ? 'That confirmation code was wrong. Confirm it again with the new code.'
       : spent.reason === 'code-missing' ? 'This station needs the confirmation code it printed in its terminal. Confirm it again.'
         : 'That confirmation was not for this change, or it ran out. Confirm it again.';
-  const where = challenge.mode === 'page' && !challenge.codeWhere ? ' This station shows its confirmation codes nowhere (it runs under the desktop app without its proof), so this change cannot be confirmed here.' : '';
-  respondFail(res, 403, 'desk_confirm_required', why + where, { deskConfirm: challenge });
+  const unavailable = challenge.mode === 'page' && !challenge.codeWhere;
+  const guidance = 'No confirmation code was displayed. Use the StarNet desktop window or run this station in an interactive terminal and retry.';
+  respondFail(res, 403, 'desk_confirm_required', unavailable ? guidance : why, { deskConfirm: challenge });
   return false;
 }
 // POST /api/desk/approve { id, title, summary, verb } — the desktop shell's report (main.rs starnet_desk_confirm) that a
@@ -18566,7 +18573,7 @@ function cronStateSnapshot(now) {
   const jobs = (Array.isArray(cronJobs) ? cronJobs : []).map(j => {
     if (!j || !j.id) return j;
     const lease = cronDriver.leases.get(j.id);
-    return Object.assign({}, j, (lease && !lease.settlement) ? { inFlight: true } : {}, lease ? { inFlightRunId: String(lease.runId || '') } : {}, { wire: routineWireRow(j), nextFireAt: SchedulerState.nextFireOf(scheduler, j) },   // null wire: a script-only routine
+    return Object.assign({}, j, (lease && !lease.settlement) ? { inFlight: true } : {}, lease ? { inFlightRunId: String(lease.runId || '') } : {}, { wire: routineWireRow(j), nextFireAt: SchedulerState.nextFireOf(scheduler, j) }, (!j.lastRunAt && j.lastPressAt) ? { lastRunAt: j.lastPressAt } : {},   // null wire: a script-only routine; lastPressAt: a RUN NOW on a one-shot still owed its fire (cron-store markRun)
       cronScriptStale(j) ? { scriptChanged: true } : {});   // review2 #3: its script is not the one the desk's yes was for
   });
   // `armSet` (additive, org P16): the Commander has set the switch at least once — enabled:false + armSet:true is an explicit
@@ -19355,7 +19362,7 @@ async function handleCronRun(req, res) {
   if (runsAsCommand(assembledPrompt, job.script)) {
     const runIdC = crypto.randomUUID();
     openRunAnswer(res, sink, { runId: runIdC });
-    cronDriver.leases.set(job.id, { runId: runIdC, startedAt: Date.now(), heartbeatAt: Date.now(), ac: new AbortController(), isOnce: false, pausedAtStart: cronStore.deliveriesHeld(job) });
+    cronDriver.leases.set(job.id, { runId: runIdC, startedAt: Date.now(), heartbeatAt: Date.now(), ac: new AbortController(), isOnce: false, manual: true, pausedAtStart: cronStore.deliveriesHeld(job) });
     const busC = { emit: (name, payload) => { try { lines.write(name, redact(payload)); } catch (_) {} } };
     const emitC = wrapEmitDiag(makeEmitter(busC, e => { if (e) console.warn('[event]', e.kind, e.event, (e.errors || []).join(';')); }));
     try { cronEmit('cron.fire', { jobId: job.id, runId: runIdC, scheduledFor: firedAt }); } catch (_) {}
@@ -19378,7 +19385,7 @@ async function handleCronRun(req, res) {
   // firing a concurrent duplicate. Heartbeat renews off the tee below; the driver's stale sweep governs a
   // silent manual run by exactly the same rule as a scheduled one. Removed in the finally.
   // pausedAtStart (review 7.1): a press on a routine the Commander had already paused — its result goes out, never held for a resume
-  cronDriver.leases.set(job.id, { runId: runId, startedAt: Date.now(), heartbeatAt: Date.now(), ac: ac, isOnce: false, pausedAtStart: cronStore.deliveriesHeld(job), scope: pressScope });
+  cronDriver.leases.set(job.id, { runId: runId, startedAt: Date.now(), heartbeatAt: Date.now(), ac: ac, isOnce: false, manual: true, pausedAtStart: cronStore.deliveriesHeld(job), scope: pressScope });
   // res 'close', not req 'close' — same disconnect-detection law as handleRun: readBody() already consumed the
   // request, so req 'close' has fired before this listener attaches and a dead watcher was never noticed (F1).
   // DETACHED (additive, APPS 2026-09-30): an app's REFRESH is the routine's own job, not the watcher's — closing the
@@ -19453,7 +19460,7 @@ async function handleCronRun(req, res) {
       unattendedGrants: Array.isArray(job.unattendedGrants) ? job.unattendedGrants.slice() : [],
       // SOP recipes: Run Now is held to the same host-checked acceptance contract as the scheduled fire.
       postconditions: (job.meta && job.meta.postconditions != null) ? job.meta.postconditions : undefined,
-      preloadSkills: Array.isArray(job.skills) ? job.skills.slice() : [], requiredPreloads: true, cronScript: job.script || null, cronScriptDigest: job.scriptDigest || null,
+      preloadSkills: Array.isArray(job.skills) ? job.skills.slice() : [], requiredPreloads: true, cronScript: job.script || null, onCronScriptStart: () => cronDriver.noteLeaseEvent(job.id, runId, 'routine.script.start', {}), cronScriptDigest: job.scriptDigest || null,
       cronGrantDrive: job.grantDrive || null,   // the model its grants were given for (routineDriveFor, final review #2)
       scriptTimeoutMs: job.scriptTimeoutMs,
       // dockId comes from the crate above (placeCronWorkitem resolves job.dockId, else the agent's entry bay), exactly
@@ -22452,6 +22459,7 @@ async function runOnceCore(o) {
   const effortPicked = cliEffortMode() === EffortClamp.CLI_PICKED && effortPickedFor(agentId, reasoningEffort, runWire);
   // #182: a StarNet run arriving during or after a transient boot-heal outage joins/retries the link self-heal before resolving runKey/baseUrl.
   const creditsHealed = providerId === 'starnet' ? await retryCreditsSelfHealIfDue() : null;
+  const runCredits = credits;   // pin the adapter alongside the provider credential
   const runKey = providerRuntimeKey(providerId, callerCredential ? key : '');
   const baseUrl = providerRuntimeBaseUrl(providerId, callerCredential ? (o.baseUrl || o.base_url || '') : '', runKey, callerCredential ? key : '', callerCredential && o.keyInRequest === true);   // #89: a page copy's endpoint rides only its own key (review r8: unless /api/run's body sent that key)
   // S3 (decision 7; credential-store.js inFlight): each adapter this run builds below is watched on the key it sends when that
@@ -22752,7 +22760,7 @@ async function runOnceCore(o) {
   // it and COMMS words it through FriendlyError.CODE_TO_KIND: a host refusal never reads as the sink's generic run_failure
   if (o.cronScript) {
     let checked;
-    try { checked = await executeCronScript({ id: runId, agentId, script: o.cronScript, scriptDigest: o.cronScriptDigest || null, workdir: o.workdir, unattendedGrants, scriptTimeoutMs: o.scriptTimeoutMs }, signal); }
+    try { checked = await executeCronScript({ id: runId, agentId, script: o.cronScript, scriptDigest: o.cronScriptDigest || null, onStart: o.onCronScriptStart, workdir: o.workdir, unattendedGrants, scriptTimeoutMs: o.scriptTimeoutMs }, signal); }
     catch (e) {
       refuse({ message: (e && e.message) || String(e), failureCode: 'routine_script_failed' }, o.noAgent ? '' : model);
       return;
@@ -22867,14 +22875,18 @@ async function runOnceCore(o) {
   // The rule lives in billing-class.js (managedRoute): the run's payer is 'managed'.
   const managedRun = runBilling.managed;
   if (managedRun) {
-    if (!(creditsHealed && creditsHealed.healed)) await credits.refresh().catch(swallow('credits.refresh'));   // adapter owns the active bearer+account identity
+    if (runCredits === credits && !(creditsHealed && creditsHealed.healed)) await runCredits.refresh().catch(swallow('credits.refresh'));
+    // Join one overlapping poll at most. If another read overtakes us, refuse as
+    // unavailable instead of spending against an old balance or waiting indefinitely.
+    const pendingBalance = runCredits.pendingRefresh();
+    if (pendingBalance && runCredits === credits) await pendingBalance;
     // A managed reservation needs a FINITE cap to hold, and the reservation is also the loop's maxCostUsd
     // (below). With no opt-in cap this used to reserve the WHOLE wallet, so one prompt could spend all of it
     // (issue #53). Now it reserves the managed per-run default, clamped to the balance (a wallet smaller than
     // the default still runs); settle refunds whatever the run didn't use. A positive cap (the user's per-run
     // cap or a caller's) is a CEILING, so it is clamped to the wallet too: a $100 cap on a $79 wallet used to
     // be refused as "out of credit" (customer report 2026-10-06). budgetCaps.managedRunCapUsd owns the rule.
-    const snap = credits.snapshot();
+    const snap = runCredits === credits && !runCredits.pendingRefresh() ? runCredits.snapshot() : null;
     // ONLY a number the service reported is a balance. A failed refresh leaves null, and Number(null) is 0 — that
     // read a slow/5xx/revoked balance check as a known $0 and told funded customers they were out of credit.
     const avail = (snap && typeof snap.balanceUsd === 'number' && isFinite(snap.balanceUsd)) ? snap.balanceUsd : NaN;
@@ -28308,7 +28320,11 @@ function haltStatus() {
     loops: { halted: !!loopsHalted },
     overseer: { halted: overseer.paused(), error: overseer.error() }
   };
-  return { halted: Object.values(subsystems).some(s => s.halted), subsystems };
+  // Keep the legacy any-pause flag. The three automation controls match station.control
+  // and the recovery button. A chat can independently wake overseer reviews.
+  const automation = [subsystems.cron, subsystems.nightshift, subsystems.loops];
+  const automationHalt = automation.every(s => s.halted) ? 'full' : automation.some(s => s.halted) ? 'partial' : 'none';
+  return { halted: Object.values(subsystems).some(s => s.halted), automationHalt, subsystems };
 }
 function haltJson(res, code, body) {
   res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });

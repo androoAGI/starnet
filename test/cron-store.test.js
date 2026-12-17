@@ -471,6 +471,14 @@ const iso = cron._internals.iso;
   A.eq(regened[0].enabled, true, 'resume after a real reschedule re-arms');
   A.eq(regened[0].nextRunAt, iso(T0 + HOUR + 2 * HOUR), 'and the new time is the one that arms');
   A.eq(cron.planTick(regened, T0 + HOUR + 2 * HOUR + 1).fire.length, 1, 'planTick fires the recommitted one-shot');
+
+  let failed = store.createJob([], { name: 'one', prompt: 'p', schedule: sched }, { id: 'os2', now: T0 });
+  failed = store.markRun(failed, 'os2', { manual: true, runId: 'early', status: 'ok' }, { now: T0 + 1 });
+  failed = store.markRun(failed, 'os2', { runId: 'failed', status: 'error', reason: 'error' }, { now: T0 + MIN });
+  A.eq([failed[0].state, store.resumeJob(failed, 'os2', { now: T0 + HOUR })[0].enabled], ['error', false], 'Enable cannot re-arm a settled failure');
+  const retry = store.updateJob(failed, 'os2', { schedule: fresh }, { now: T0 + HOUR });
+  A.eq([retry[0].state, retry[0].lastRunAt, retry[0].enabled], ['paused', null, false], 'Reschedule clears the failed state even when an early press supplies the displayed run time');
+  A.eq(store.resumeJob(retry, 'os2', { now: T0 + HOUR })[0].nextRunAt, iso(T0 + 3 * HOUR), 'Enable now arms the new time');
 }
 
 // ---- armAt NaN safety (bug-sweep 2026-08-28): a corrupt schedule arms to null, never throws iso(NaN) ----

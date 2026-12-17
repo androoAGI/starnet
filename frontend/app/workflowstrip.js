@@ -534,12 +534,22 @@ const WorkflowStrip = (() => {
         const bays=st.props().filter(p=>p.t==='bay' && p.agentId===t.aid && !p.deskId &&
           (auto() || p.id===t.id)).map(p=>({p,choice:Workstation.homeChoice(st,p)})).filter(a=>a.choice?.label);
         if(bays.length) return {i,aid:t.aid,bays};
+        if(auto() && R.placeDesk && ui.crew().some(a=>a.id===t.aid))
+          return {i,aid:t.aid,bays,manual:d.deskStatus?.full && d.deskStatus.aid===t.aid && d.deskStatus.seq===st.getSeq()};
       }
       return null;
     }
     function homeBanner(issue,st) {
       if(!issue) return '';
       const {i,aid,bays}=issue;
+      if(!bays.length) {
+        const manual=issue.manual;
+        const text=manual?'No clear desk space in '+roomName(d.room)+'. Choose a spot for '+name(aid)+' in Build.':
+          (i===d.i?'':'Step '+(i+1)+' · ')+name(aid)+' needs a desk in '+roomName(d.room)+'. Enabled schedules may run.';
+        return '<div class="ws-need ws-home" role="status"><span>'+esc(text)+'</span>'+
+          '<button type="button" data-strip="'+(manual?'build-desk':'place-desk')+'" data-operator="'+esc(aid)+'" data-room="'+esc(d.room)+
+          '" data-step="'+i+'" data-seq="'+st.getSeq()+'">'+(manual?'Place in Build':'+ Place desk')+'</button></div>';
+      }
       const selected=bays.find(b=>b.p.id===d.homePick) || bays[0];
       const {p,choice}=selected;
       const place=b=>roomName(st.roomAt(b.p.x,b.p.y));
@@ -547,6 +557,29 @@ const WorkflowStrip = (() => {
         bays.map((b,k)=>'<option value="'+esc(b.p.id)+'"'+(p.id===b.p.id?' selected':'')+'>'+esc(place(b))+' · '+(k+1)+'</option>').join('')+'</select>';
       return '<div class="ws-need ws-home" role="status"><span>'+esc(name(aid))+' needs a computer. '+
         esc(choice.note)+'</span>'+picker+'<button type="button" data-strip="home-bay" data-operator="'+esc(aid)+'" data-home="'+esc(p.id)+'" data-step="'+i+'" data-seq="'+st.getSeq()+'">'+esc(choice.label)+'</button></div>';
+    }
+    function placeDesk(b) {
+      const st=floor().st, issue=homeIssue(st);
+      if(!issue || issue.bays.length || issue.aid!==b.operator || issue.i!==Number(b.step) || d.room!==b.room ||
+          st.getSeq()!==Number(b.seq) || running() || d.locked || S.when || ui.building()) return paint();
+      if(b.strip==='build-desk') {
+        if(issue.manual) App.openDeskPlacement(issue.aid);
+        return;
+      }
+      const target=rooms().find(r=>r.id===display(d.room));
+      if(!target) return warn('Choose a room for this desk.');
+      const result=R.placeDesk(st,issue.aid,target.memberIds || [target.id]);
+      d.bad=false; d.note=''; S.msg=null;
+      d.deskStatus={aid:issue.aid,seq:st.getSeq(),full:result.full};
+      if(result.full) return paint();
+      if(!result.ok) return warn(result.msg || 'Couldn’t place the desk. Check Build.');
+      ui.sync();
+      if(typeof Chat!=='undefined') Chat.retireDeskPrompt?.();
+      if(receipt?.state==='confirmed') receipt=null;
+      d.deskStatus.message=name(issue.aid)+'’s desk placed in '+target.name+'.';
+      if(d.dirty || !d.key) projection()?.preview(st,d);
+      else if(line()?.route) projection()?.focus(line(),d.i);
+      paint(); ui.focus('#ws-purpose');
     }
     function chooseHome(button) {
       const st=floor().st,issue=homeIssue(st),b=button.dataset;
@@ -658,10 +691,11 @@ const WorkflowStrip = (() => {
       const hint=!auto() || timing || live || preview || issue?'':update?'Steps changed':routine && d.dirty?'Review future runs when you save.':
         reusable(l) && !l.ready.ready?'Assign each agent a computer or workstation in Build.':
         l?.route?.displaced?'Layout blocked. Using animated handoffs.':'';
+      const deskNote=d.deskStatus && d.deskStatus.seq===f.st.getSeq() && d.deskStatus.message;
       const note=d.bad?d.note:update?'Steps changed':ack?ack.message:plan?(checking.has(d.pendingId)?'Save unconfirmed. Return to Workflows to check again.':
         d.space?.rect?'Expand this room by '+d.space.n+' tile'+(d.space.n===1?'':'s')+' or pick another room above.':
         d.space?'A conveyor fits here.':'Choose another room above to place this workflow.'):
-        S.msg?.text || d.note || webNote || hint || (live ? ui.live(l).text : preview?'Offline demo · Running this task needs a connected model.':
+        S.msg?.text || d.note || deskNote || webNote || hint || (live ? ui.live(l).text : preview?'Offline demo · Running this task needs a connected model.':
         d.dirty && l && !once ? (routine ? 'Save to review these changes for future runs.' :
         'Saving changes affects future runs.') : !demo() && !timing && (!d.key || d.dirty)?'Runs may use model credits.':'');
       const floorAction=!timing && !d.bad && !issue && !(update && needsSave) && (!ack || update) && !d.pick && !d.expanded && (!d.job || update) &&
@@ -676,7 +710,7 @@ const WorkflowStrip = (() => {
             ack?.state==='confirmed' && ack.record.grow?btn('undo-grow','Undo expansion'):'')+'</footer>')+'</section>';
     }
     function changed() {
-      receipt=null; d.dirty=true; d.bad=false; d.note=''; S.msg=null; d.mode='step'; d.expanded=false; d.options=false;
+      receipt=null; d.deskStatus=null; d.dirty=true; d.bad=false; d.note=''; S.msg=null; d.mode='step'; d.expanded=false; d.options=false;
     }
     function select(i, pick=false) {
       d.i=i; d.mode='step'; d.expanded=false; d.attempt=null; d.follow=false;
@@ -1024,6 +1058,7 @@ const WorkflowStrip = (() => {
         if (a==='save') return saveOnly();
         if (a==='place' && d.pendingId) return saveOnly(true);
         if (a==='run') return run();
+        if (a==='place-desk' || a==='build-desk') return placeDesk(b.dataset);
         if (a==='home-bay') return chooseHome(b);
         if (a==='share-web') {
           const i=needsWeb(); if(i<0) return paint();
@@ -1047,6 +1082,7 @@ const WorkflowStrip = (() => {
           page='';
           const error=M.validate(d,env());
           if (error) return warn(error);
+          if (homeIssue(floor().st)) return paint();
           if (needsWeb()>=0) return warn('Place the Web dish before scheduling.');
           return ui.beginTime(d);
         }

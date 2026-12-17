@@ -370,11 +370,13 @@
       const completedOnce = !on && j.state === 'completed' && j.schedule && j.schedule.kind === 'once';
       // a one-shot someone STOPPED (review r7: cron-store state 'stopped') is settled too — never "○ paused" with an ENABLE that cannot re-arm it
       const stoppedOnce = !on && j.state === 'stopped' && j.schedule && j.schedule.kind === 'once';
+      const failedOnce = !on && j.state === 'error' && j.schedule && j.schedule.kind === 'once' && !!j.lastRunAt;
       // real lease state off GET /api/cron (additive `inFlight`) — never synthesized client-side.
       const running = j.inFlight === true;
       const stateBadge = running ? '<span style="color:var(--gold)">● running</span>'
         : completedOnce ? '<span style="color:var(--good,var(--gold))">✓ completed</span>'
         : stoppedOnce ? '<span class="dim">■ stopped</span>'
+        : failedOnce ? '<span style="color:var(--bad)">× failed</span>'
         : on ? '<span style="color:var(--gold)">● scheduled</span>'
         : autoPaused ? '<span style="color:var(--bad)">○ paused — failing</span>'
         : '<span class="dim">○ paused</span>';
@@ -437,7 +439,7 @@
           '<button class="bb xs" data-act="resched">◷ RESCHEDULE</button>' +
           '<button class="bb xs" data-act="history"' + (j.lastRunAt ? '' : ' disabled title="no runs yet"') + '>☰ HISTORY</button>' +
           // no toggle on a settled one-shot: ENABLE can't re-arm it (see completedOnce above)
-          ((completedOnce || stoppedOnce) ? '' : '<button class="bb xs" data-act="toggle">' + (on ? '⏸ DISABLE' : '▶ ENABLE') + '</button>') +
+          ((completedOnce || stoppedOnce || failedOnce) ? '' : '<button class="bb xs" data-act="toggle">' + (on ? '⏸ DISABLE' : '▶ ENABLE') + '</button>') +
           // REVOKE — a standing unattended permission must be withdrawable without deleting the routine.
           // Only rendered when there is something to revoke, so an ordinary routine's action row is unchanged.
           (canAllowImages ? '<button class="bb xs" data-act="allow-images" title="let this routine make images with nobody approving each one — each picture can cost money and counts toward your spend caps">▣ ALLOW IMAGES</button>' : '') +

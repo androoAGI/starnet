@@ -251,6 +251,7 @@ test/credits-store-recovery.test.js
 test/credits-topup-shows.test.js
 test/friendlyerror.test.js
 test/friendlyerror-codes.test.js
+test/provider.zero-rate-limit.test.js
 test/stop-reason.test.js
 test/run-outcome.test.js
 test/outcome-roundtrip.table.test.js
@@ -1015,6 +1016,7 @@ test/cron.tick.test.js
 test/cron.hardening.test.js
 test/cron.spend-pause.test.js
 test/cron.reliability-ramp.test.js
+test/cron.retry-after-changes.test.js
 test/cron.english.test.js
 test/cron.dst.test.js
 test/cron.clock-rewind.test.js
