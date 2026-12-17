@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "4794fe4efd03ae4b9e465909dd9ba93b2e6b6507",
+    "sourceCommit": "e406a29cc907414e81d2a4c1cc051448f87deb1b",
     "pathSetSha256": "e072f91f3de77462b2b9b67185e3e877c80ba9e126834019d473a19007c6a618",
     "files": [
       {
@@ -1813,8 +1813,8 @@
       },
       {
         "path": "frontend/app/worldlight.js",
-        "bytes": 63339,
-        "sha256": "bb0c36026b49718e88a80b11529725a8770de06bae3c1b7886d8ae5686bc855f"
+        "bytes": 65083,
+        "sha256": "543824d89193bce0dc42135160342b994c703b95f70052c7fde07aa092cea773"
       },
       {
         "path": "frontend/app/worldmodel.js",
