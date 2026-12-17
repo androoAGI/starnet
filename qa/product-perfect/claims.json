@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "a9c65bc8c1da6216a7e0670b5262ea0421dc36b8",
+    "sourceCommit": "e92eedf67d502e95cbc5cb3420cd26ce3f446b9f",
     "pathSetSha256": "f7e68bd56cd6e2d9911cb8c870f5ead7e48a37c8f2a55175e9027a7c88a86ec8",
     "files": [
       {
@@ -883,8 +883,8 @@
       },
       {
         "path": "frontend/app/pipeline.js",
-        "bytes": 181405,
-        "sha256": "68b4bed26c38246be63d4741f255444359a4cbf2af17e66078d62b2db183591e"
+        "bytes": 182554,
+        "sha256": "b9f9c41d62807d8d7556ced559811bdada7652b7354b282525b428bf7b9ca1d6"
       },
       {
         "path": "frontend/app/pitch.js",
