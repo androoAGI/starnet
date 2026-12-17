@@ -1,3 +1,5 @@
+2026-12-17 - Merged agy-signin-1216 (85c390045) locally at 4de84c4fb. The identical tree passed 2,029 fast checks, all 453 HTTP steps (cli-app-launch passed 37 assertions on isolated retry) and 37 claims. Verified cancellation and retry with a simulated login through the Windows launcher and an existing real agy session in Settings. Fresh Google consent in the packaged app remains unverified. No push or release.
+
 2026-12-17 - Merged screen-style-1216 (193488b77) locally at 91f048bd4. Identical tree passed 2029 fast checks and 37 release claims. Verified Enhanced by default, Classic switching, draft retention and both choices on reload in the offline station on trunk.
 
 2026-12-16 - Merged support-rest-1216 (90e265f67) locally at 000be16b0. Identical tree passed 2029 fast, 453 HTTP and 37 release claims. Perplexity Agent API remains opt-in pending live proof and approval. Docker client exit leaves container shutdown unverified. No release.
