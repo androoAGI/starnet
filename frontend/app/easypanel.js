@@ -79,6 +79,29 @@ const EasyPanel = (() => {
     if (pane.dataset.ezKey) { if (on) lastOpen.set(pane.dataset.ezKey, card.dataset.ezName); else lastOpen.delete(pane.dataset.ezKey); }
   }
 
+  // Single-choice button rows. Keep the original data attributes for the
+  // settings search and callers that address individual buttons.
+  function choices(attr, rows, current) {
+    return rows.map(([value, label, help]) => {
+      const on = value === current;
+      const title = help ? ' title="' + esc(help) + '"' : '';
+      return '<button type="button" class="set-theme' + (on ? ' sel' : '') + '" aria-pressed="' + on +
+        '" data-' + attr + '="' + esc(value) + '"' + title + '>' + esc(label) + '</button>';
+    }).join('');
+  }
+  function wireChoices(host, attr, select) {
+    const key = 'data-' + attr;
+    const buttons = host.querySelectorAll('button[' + key + ']');
+    buttons.forEach(button => button.addEventListener('click', () => {
+      const current = select(button.getAttribute(key));
+      buttons.forEach(b => {
+        const on = b.getAttribute(key) === current;
+        b.classList.toggle('sel', on);
+        b.setAttribute('aria-pressed', String(on));
+      });
+    }));
+  }
+
   /* Turn a pane's headed groups into cards. `key` names the pane (so the open card survives a rebuild); a pane with
      fewer than two headed groups is left as it is. Returns how many cards it made. */
   function cards(pane, key) {
@@ -193,6 +216,6 @@ const EasyPanel = (() => {
     list.querySelectorAll('.prov-way[data-group="key"] .prov-card, .key-row').forEach(row => { row.dataset.search = 'api keys'; });
   }
 
-  return { cards, card, list, reveal, groupProviderAccounts, LINES, _nameOf: nameOf };
+  return { cards, card, list, reveal, choices, wireChoices, groupProviderAccounts, LINES, _nameOf: nameOf };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = EasyPanel;

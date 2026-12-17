@@ -8681,10 +8681,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '</div>' +
       '<h4 class="ms-h" id="screen-style-title">SCREEN STYLE</h4>' +
       '<div class="set-themes" role="group" aria-labelledby="screen-style-title" id="set-screen-style">' +
-      SCREEN_STYLES.map(value => {
-        const on = value === s.screenStyle;
-        return '<button type="button" class="set-theme' + (on ? ' sel' : '') + '" data-screen-style="' + value + '" aria-pressed="' + on + '">' + value.toUpperCase() + '</button>';
-      }).join('') +
+      EasyPanel.choices('screen-style', SCREEN_STYLES.map(v => [v, v.toUpperCase()]), s.screenStyle) +
       '</div>' +
       '<p class="set-about">Enhanced highlights the active crew member, tints the glass and frames the message box in silver. Classic keeps the screens dark.</p>' +
       // CUSTOM PHOSPHOR — hue + saturation derive a full palette live (moving either switches to CUSTOM);
@@ -8729,10 +8726,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // because it is the same kind of dial: how much of a fixed-width rail one entry may spend.
       '<div class="set-row"><span class="dim">SESSION ROWS — COMPACT is one line each; INBOX shows the agent, a wrapping title, and the latest message so you can tell sessions apart without opening them</span></div>' +
       '<div class="set-themes" id="set-sessionrow">' +
-      ROW_STEPS.map(([v, name, why]) => {
-        const cur = resolveSessionRow(s.sessionRow);
-        return '<button class="set-theme ' + (cur === v ? 'sel' : '') + '" aria-pressed="' + (cur === v ? 'true' : 'false') + '" data-srow="' + v + '" title="' + why + '">' + name + '</button>';
-      }).join('') +
+      EasyPanel.choices('srow', ROW_STEPS, resolveSessionRow(s.sessionRow)) +
       '</div>' +
       // The six launchers stay fixed. This preference controls progressive system discovery.
       '<div class="set-row"><span class="dim">STATION DOCK — GROW WITH ME introduces features as you use the station. SHOW EVERYTHING marks them all as discovered.</span></div>' +
@@ -8751,10 +8745,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<h4 class="ms-h">CRT <span class="dim">— how strong the tube reads</span></h4>' +
       '<div class="set-row"><span class="dim">DULLED thins the glass over the panels &amp; COMMS so text sits clearer under it. The station keeps its tube either way.</span></div>' +
       '<div class="set-themes" id="set-crtglass">' +
-      GLASS_STEPS.map(([v, name, why]) => {
-        const cur = resolveGlass(s.crtGlass);
-        return '<button class="set-theme ' + (cur === v ? 'sel' : '') + '" aria-pressed="' + (cur === v ? 'true' : 'false') + '" data-glass="' + v + '" title="' + why + '">' + name + '</button>';
-      }).join('') +
+      EasyPanel.choices('glass', GLASS_STEPS, resolveGlass(s.crtGlass)) +
       '</div>' +
       '<label class="set-slider"><span class="set-slider-name">STATIC LEVEL</span><input type="range" id="set-static" min="0" max="200" step="5" aria-describedby="set-static-help" value="' + clampN(s.staticLevel, 0, 200, 100) + '"><span class="set-slider-val" id="set-static-val">' + clampN(s.staticLevel, 0, 200, 100) + '%</span></label>' +
       '<p class="mc-hint" id="set-static-help">Film grain over the station view. 0% removes static; 100% is the default. Changes preview and save immediately.</p>' +
@@ -9054,42 +9045,17 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       roomLightIn.addEventListener('input', ev => { s.roomLighting = resolveRoomLighting(ev.target.value); applyRoomLighting(s.roomLighting, true); sliderVal('#set-room-light-val', s.roomLighting + '%'); });
       roomLightIn.addEventListener('change', () => { commitRoomLighting(() => store.settings.roomLighting); save(); sfx('click'); flashSaved(appMsg()); });
     }
-    const screenChips = host.querySelectorAll('#set-screen-style [data-screen-style]');
-    screenChips.forEach(b => b.addEventListener('click', () => {
-      s.screenStyle = resolveScreenStyle(b.dataset.screenStyle);
-      applyScreenStyle(); save(); sfx('click');
-      screenChips.forEach(x => {
-        const on = x.dataset.screenStyle === s.screenStyle;
-        x.classList.toggle('sel', on);
-        x.setAttribute('aria-pressed', String(on));
+    // Update these panels in place to preserve keyboard focus, drafts and scroll.
+    const wireChoice = (attr, key, resolve, apply = applySettings) => {
+      EasyPanel.wireChoices(host, attr, value => {
+        s[key] = resolve(value);
+        apply(); save(); sfx('click'); flashSaved(appMsg());
+        return s[key];
       });
-      flashSaved(appMsg());
-    }));
-    // CRT GLASS chips — same instant-apply + persist idiom as TEXT SIZE below.
-    const glChips = host.querySelectorAll('#set-crtglass [data-glass]');
-    const syncGlass = () => glChips.forEach(x => {
-      const on = x.dataset.glass === resolveGlass(s.crtGlass);
-      x.classList.toggle('sel', on);
-      x.setAttribute('aria-pressed', on ? 'true' : 'false');
-    });
-    glChips.forEach(b => b.addEventListener('click', () => {
-      s.crtGlass = resolveGlass(b.dataset.glass);
-      applySettings(); save(); sfx('click');
-      syncGlass(); flashSaved(appMsg());
-    }));
-    // SESSION ROWS chips — same instant-apply + persist idiom as CRT GLASS above. applySettings()
-    // only flips a body class, so the rail repaints in place and never loses focus or scroll.
-    const srChips = host.querySelectorAll('#set-sessionrow [data-srow]');
-    const syncSessionRow = () => srChips.forEach(x => {
-      const on = x.dataset.srow === resolveSessionRow(s.sessionRow);
-      x.classList.toggle('sel', on);
-      x.setAttribute('aria-pressed', on ? 'true' : 'false');
-    });
-    srChips.forEach(b => b.addEventListener('click', () => {
-      s.sessionRow = resolveSessionRow(b.dataset.srow);
-      applySettings(); save(); sfx('click');
-      syncSessionRow(); flashSaved(appMsg());
-    }));
+    };
+    wireChoice('screen-style', 'screenStyle', resolveScreenStyle, applyScreenStyle);
+    wireChoice('glass', 'crtGlass', resolveGlass);
+    wireChoice('srow', 'sessionRow', resolveSessionRow);
     // STATION DOCK chips — the mode lives in systems.js (its own store); switching never takes a button away
     const sdChips = host.querySelectorAll('#set-stationdock [data-sdock]');
     sdChips.forEach(b => b.addEventListener('click', () => {
