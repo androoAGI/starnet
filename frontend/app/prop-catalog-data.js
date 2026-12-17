@@ -21000,18 +21000,18 @@ const PropCatalogData = {
       "id": "app_display_stand",
       "face": "s",
       "r": 0,
-      "label": "FLOOR STAND DISPLAY",
+      "label": "ADAPTIVE DISPLAY",
       "category": "screens",
       "tier": "functional",
       "footprint": {
-        "w": 6,
+        "w": 5,
         "h": 1
       },
       "bounds": {
         "x": 0,
-        "y": -26,
-        "width": 72,
-        "height": 38
+        "y": -23,
+        "width": 60,
+        "height": 35
       },
       "placement": "floor",
       "requiredMount": null,

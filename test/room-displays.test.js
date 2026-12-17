@@ -168,7 +168,7 @@ const request=opts=>displays.request({id:board.id,...opts});
   await request({size:'stand'});
   const floor=paint();
   assert.equal(floor.t,'app_display_stand');
-  assert.ok(floor.y>0 && floor.w===6 && floor.block);
+  assert.ok(floor.y>0 && floor.w===5 && floor.block);
   ctx.World.displayPoint=e=>e.point;
   const aim=(x,y)=>dialog.onpointermove({target:dialog,point:{x:x*12,y:y*12}});
   aim(4.6,7.8);

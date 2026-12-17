@@ -20,7 +20,7 @@ const WorldModel = (() => {
      setter would have to be re-armed at every create()/deserialize()/undo-clone site, and the one
      that got missed would silently place wall props in open floor. Null = no rules installed, which
      is the plain-node/test case: every prop is placeable on bare deck exactly as before. */
-  const screenWidth = t => t === 'app_display' ? 4 : t === 'app_display_small' ? 2 : t === 'app_display_wide' ? 7 : t === 'app_display_stand' ? 6 : 0;
+  const screenWidth = t => t === 'app_display' ? 4 : t === 'app_display_small' ? 2 : t === 'app_display_wide' ? 7 : t === 'app_display_stand' ? 5 : 0;
   const wallDisplay = t => t === 'app_display' || t === 'app_display_wide';
   const validApp = (id, born) => typeof id === 'string' && /^[a-z0-9][a-z0-9-]{0,47}$/.test(id) && Number.isSafeInteger(born) && born > 0;
   let propRules = null;
@@ -1145,6 +1145,13 @@ const WorldModel = (() => {
         }
       }
       return (roomIdx = m);
+    }
+    // This mount follows geometry, so a move, resize or undo cannot leave a
+    // detached screen. The saved prop only needs its footprint and app link.
+    function displayOnWall(p) {
+      if (p.t!=='app_display_stand') return false;
+      for (let i=0;i<screenWidth(p.t);i++) if (roomAt(p.x+i,p.y-1)) return false;
+      return true;
     }
     function roomAt(tx, ty) {
       const v = roomIndex().get(Math.floor(tx) + ',' + Math.floor(ty));
@@ -4320,6 +4327,7 @@ const WorldModel = (() => {
         if (p.connectorId) lp.connectorId = p.connectorId;   // a CONNECTOR PORTAL's bound server -> live state + firing pulse on the sprite
         if (p.appId && screenWidth(p.t)) { lp.appId = p.appId; lp.appCreatedAt = p.appCreatedAt; }
         if (p.pluginId) lp.pluginId = p.pluginId;            // a PLUGIN TERMINAL's bound plugin -> the click opens that plugin's window
+        if (p.t==='app_display_stand') lp.wallMounted=displayOnWall(p);
         propsLocal.push(lp);
         if (p.block === false) continue;   // flat decor (rugs / wall panels) never blocks walking
         for (let yy = ly; yy < ly + h; yy++) for (let xx = lx; xx < lx + w; xx++) blockedTiles.add(xx + ',' + yy);
@@ -5008,7 +5016,7 @@ const WorldModel = (() => {
     function onChange(fn) { subs.push(fn); return () => { const i = subs.indexOf(fn); if (i >= 0) subs.splice(i, 1); }; }
 
     const model = {
-      doc: () => doc, rooms, roomById, roomAt, bounds, spawnRoomId,
+      doc: () => doc, rooms, roomById, roomAt, displayOnWall, bounds, spawnRoomId,
       equipmentChoices:equipment?.equipmentChoices, setEquipmentSharing:equipment?.setEquipmentSharing, webSharingFor:equipment?.webSharingFor, equipmentSharedFrom:equipment?.equipmentSharedFrom,
       props, propById, propAt, belts, beltAt, deskMate,
       getSeq: () => seq, FLOOR_STYLES, FLOOR_MATERIALS, MAT_ORDER, WALL_MATERIALS, WALL_ORDER, HULL_MATERIALS, HULL_ORDER, ROOM_KINDS, KIND_ORDER, TILE, MIN_ROOM, MIN_HALL,
@@ -5122,7 +5130,10 @@ const WorldModel = (() => {
           o.onboard = true; if (o.agentId && p.homeBay === true) o.homeBay = true;
         }
         if (screenWidth(p.t)) {
-          if (p.t === 'app_display_stand') delete o.block; else o.block = false;
+          if (p.t === 'app_display_stand') {
+            delete o.block;
+            if (o.w===6) o.w=screenWidth(p.t); // earlier six-tile preview
+          } else o.block = false;
           delete o.agentId;
           if (validApp(p.appId, p.appCreatedAt)) { o.appId = p.appId; o.appCreatedAt = p.appCreatedAt; }
         }

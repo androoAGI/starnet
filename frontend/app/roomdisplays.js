@@ -233,8 +233,9 @@ const RoomDisplays = (() => {
     p.origin=geo.origin; p.tile=T;
     if (!p.spot) return;
     const f={...p.spot,x:p.spot.x-geo.origin.tx,y:p.spot.y-geo.origin.ty};
+    f.wallMounted=station().displayOnWall(p.spot);
     ctx.save();
-    const y=f.y*T-DisplayProp.rise(f.t),b=(f.y+1)*T;
+    const y=f.y*T-DisplayProp.rise(f.t,f.wallMounted),b=(f.y+(f.wallMounted?0:1))*T;
     ctx.lineWidth=1.5/scale;
     ctx.strokeStyle='#ffe39a';
     for (const x of [f.x*T-1,(f.x+f.w)*T+1]) {
@@ -264,7 +265,7 @@ const RoomDisplays = (() => {
       p.room=rooms.find(r=>r.id===id); suggest();
     });
     else node(actions,'span',room.name);
-    const sizes=[{id:'small',name:'Desk'},{id:'wall',name:'Wall'},{id:'command',name:'Command'},{id:'stand',name:'Floor stand'}];
+    const sizes=[{id:'small',name:'Desk'},{id:'wall',name:'Wall'},{id:'command',name:'Command'},{id:'stand',name:'Adaptive'}];
     const control=select(actions,'Display size',sizes,size,v=>{p.size=v; suggest();});
     button(actions,'Cancel',()=>finish(false));
     const confirm=button(actions,'Place',commit,'rd-primary');
@@ -299,8 +300,8 @@ const RoomDisplays = (() => {
       p.spot=DisplayProp.spot(st,r,types[p.size]);
       confirm.disabled=!p.spot;
       const floor=p.size==='small' || p.size==='stand';
-      tip.textContent=p.spot ? (floor?'Click a clear spot or use Place.':'Click the back wall or use Place.') :
-        (floor?'No clear space. Try a smaller display or another room.':'No clear wall. Try Floor stand or Desk.');
+      tip.textContent=p.spot ? (p.size==='stand'?'Choose clear floor for a pedestal or the back edge for a wall mount.':floor?'Click a clear spot or use Place.':'Click the back wall or use Place.') :
+        (floor?'No clear space. Try a smaller display or another room.':'No clear wall. Try Adaptive or Desk.');
       World.setFocusRoom(r.id,{pan:false});
       if (!World.frameReviewRoom(p.spot?.roomId || r.id,r.memberIds)) {
         confirm.disabled=true;
