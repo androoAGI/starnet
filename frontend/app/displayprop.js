@@ -3,11 +3,13 @@
 'use strict';
 const DisplayProp = (() => {
   const TILE = 12;
+  const STAND = 'app_display_stand';
   const catalog = [
     { id:'app_display_small', label:'DESK DISPLAY', w:2, rise:9, desc:'A small console. Place it on a clear floor tile, then choose an app.' },
     { id:'app_display', label:'WALL DISPLAY', w:4, rise:14, mount:'wall', desc:'A room app at a glance. Place it along the back wall, then choose an app.' },
-    { id:'app_display_wide', label:'COMMAND DISPLAY', w:7, rise:17, mount:'wall', desc:'A wide app display with room for the latest update. Place it along the back wall, then choose an app.' }
-  ].map(c => ({...c, cat:'screens', tier:'functional', h:1, blocks:false, animated:true}));
+    { id:'app_display_wide', label:'COMMAND DISPLAY', w:7, rise:17, mount:'wall', desc:'A wide app display with room for the latest update. Place it along the back wall, then choose an app.' },
+    { id:STAND, label:'FLOOR STAND DISPLAY', w:6, rise:26, desc:'A large app screen on twin supports. Place its six-tile base on clear floor.' }
+  ].map(c => ({...c, cat:'screens', tier:'functional', h:1, blocks:c.id===STAND, animated:true}));
   const byId = new Map(catalog.map(c => [c.id, c]));
   const is = t => byId.has(t);
   const size = t => is(t) ? { w:byId.get(t).w, h:1 } : null;
@@ -23,28 +25,38 @@ const DisplayProp = (() => {
     if (!room || room.kind === 'corridor') return false;
     for (let i=x; i<x+w; i++) {
       if (st.roomAt(i,y) !== room.id || st.beltAt?.(i,y)) return false;
-      if (w > 2 && st.roomAt(i,y-1)) return false;
+      if (byId.get(t).mount && st.roomAt(i,y-1)) return false;
       if (st.roomById(st.roomAt(i,y+1))?.kind === 'corridor') return false;
     }
     if ([x-1,x+w].some(i => st.roomById(st.roomAt(i,y))?.kind === 'corridor')) return false;
     if (!st.canPlaceProp(t,x,y,w,1,ignoreId)?.ok) return false;
+    // A blocking stand already passed the model’s route and reserved-tile checks.
+    if (t===STAND) return true;
     const layout=typeof WorkstationLayout!=='undefined'?WorkstationLayout:typeof require==='function'?require('./workstationlayout'):null;
     return !layout || layout.allowsProp(st,{t,x,y,w,h:1,block:false});
   };
 
   // A suggested place never changes the station. Search every physical member of the room.
-  // Try the north edge first. Only a desktop can fall back to open floor.
+  // Start a stand inside the room. Mounted screens can only occupy the north edge.
   function spot(st, room, t='app_display', hint, ignoreId) {
     if (!st || !room || !is(t)) return null;
-    const {w} = byId.get(t), pointing = Number.isFinite(hint?.x) && Number.isFinite(hint?.y);
+    const {w,mount,blocks} = byId.get(t), pointing = Number.isFinite(hint?.x) && Number.isFinite(hint?.y);
+    // Aiming a floor stand tests only the six bases under the pointer, including
+    // in large joined rooms. Keyboard steps still use nearest-space navigation.
+    if (t===STAND && pointing && hint.pointer) {
+      const tx=Math.floor(hint.x), y=Math.floor(hint.y), roomId=st.roomAt(tx,y);
+      if (!roomId || !roomIds(st,room).includes(roomId)) return null;
+      const {x}=snap(st,t,tx,y);
+      return ok(st,t,x,y,w) ? {t,x,y,w,h:1,roomId,block:blocks} : null;
+    }
     let best = null, score = Infinity;
     for (const id of roomIds(st, room)) {
       const r = st.roomById(id);
       if (!r || r.kind === 'corridor') continue;
       for (const a of r.rects) {
         const cx = pointing ? hint.x : (a.x1+a.x2+1)/2;
-        const cy = pointing ? hint.y : a.y1;
-        for (let y=a.y1; y<=(w>2 ? a.y1 : a.y2); y++) {
+        const cy = pointing ? hint.y : t===STAND ? a.y1+Math.floor((a.y2-a.y1)/3) : a.y1;
+        for (let y=a.y1; y<=(mount ? a.y1 : a.y2); y++) {
           for (let x=a.x1; x<=a.x2; x++) {
             let d = Math.abs(x+w/2-cx)+Math.abs(y-cy)*(pointing ? 1 : 4);
             if (d >= score || !ok(st,t,x,y,w,ignoreId)) continue;
@@ -52,9 +64,13 @@ const DisplayProp = (() => {
             if (!pointing) for (let i=x; i<x+w; i++) {
               const p = st.propAt?.(i,y+1);
               if ((p && p !== ignoreId) || st.beltAt?.(i,y+1)) d += 6;
+              if (t===STAND) for (const dy of [-2,-1]) {
+                const back=st.propAt?.(i,y+dy);
+                if ((back && back!==ignoreId) || st.beltAt?.(i,y+dy)) d+=5;
+              }
             }
             if (d >= score) continue;
-            best = { t, x, y, w, h:1, roomId:id, block:false };
+            best = { t, x, y, w, h:1, roomId:id, block:blocks };
             score = d;
           }
         }
@@ -69,6 +85,11 @@ const DisplayProp = (() => {
     const c = byId.get(t);
     if (!c) return null;
     const x = ignoreId ? tx : tx-Math.floor(c.w/2);
+    if (t===STAND && !ignoreId && st.roomAt(tx,ty)) {
+      // Near a corner, keep the entire base in the same room and under the pointer.
+      for (let d=0; d<c.w; d++) for (const i of d ? [x-d,x+d] : [x])
+        if (tx>=i && tx<i+c.w && ok(st,t,i,ty,c.w)) return {x:i,y:ty};
+    }
     if (!c.mount) return { x, y:ty };
     const rid = st.roomAt(tx,ty);
     for (const dy of [0,1,-1,2,-2]) {
@@ -88,13 +109,19 @@ const DisplayProp = (() => {
 
   function hit(props, wp) {
     if (!props || !wp) return null;
+    let front=null;
     for (const p of props) {
       const c = byId.get(p.t);
       if (!c) continue;
       const x = wp.x-p.x*TILE, y = wp.y-p.y*TILE;
-      if (x>=0 && x<c.w*TILE && y>=-c.rise && y<(c.mount ? 8 : 11)) return p;
+      if (x<0 || x>=c.w*TILE || y < -c.rise || y >= (c.mount ? 8 : 11)) continue;
+      if (p.t===STAND && y>=-2) {
+        const edge=Math.min(x,c.w*TILE-x);
+        if (edge<5 || (edge>=21 && (y<2 || y>=6))) continue;
+      }
+      if (!front || p.y>front.y) front=p;
     }
-    return null;
+    return front;
   }
   // Room plates get first choice of a free span. In a small room they tuck just above the case.
   function plate(props,x,y,w,tw,th,routes) {
@@ -108,9 +135,11 @@ const DisplayProp = (() => {
     const spans = [];
     for (const p of props || []) {
       const c = byId.get(p.t);
-      if (!c || p.y*TILE !== y || p.x*TILE>=x+w || (p.x+c.w)*TILE<=x) continue;
+      if (!c || p.x*TILE>=x+w || (p.x+c.w)*TILE<=x) continue;
+      const reachesPlate = p.t===STAND && p.y*TILE>y && p.y*TILE-c.rise<y-4;
+      if (p.y*TILE!==y && !reachesPlate) continue;
       spans.push([p.x*TILE-2,(p.x+c.w)*TILE+2]);
-      top = Math.min(top,y-c.rise);
+      top = Math.min(top,p.y*TILE-c.rise);
     }
     const free = (left,ty) => !routes?.coversRoute?.(left,ty,tw,th);
     const lx = lefts.find(left => free(left,level(left)) && !spans.some(([a,b]) => left+tw>a && left<b));
@@ -122,8 +151,8 @@ const DisplayProp = (() => {
   // A recessed instrument between two ceramic clamps. Keep the glass width
   // and type scale identical across the floor, library and placement preview.
   function paint(ctx,t,x,y,app,bound,clean) {
-    const c = byId.get(t), w=c.w*TILE, small=!c.mount, wide=c.w===7;
-    const top=y-c.rise, bottom=y+(small ? 5 : 7), mid=x+w/2;
+    const c = byId.get(t), w=c.w*TILE, small=c.w===2, stand=t===STAND, wide=stand || c.w===7;
+    const top=y-c.rise, bottom=y+(stand ? -2 : small ? 5 : 7), mid=x+w/2;
     const rect=(x,y,a,b,color) => { ctx.fillStyle=color; ctx.fillRect(x,y,a,b); };
     function gradient(a,b,colors) {
       const g = ctx.createLinearGradient(0,a,0,b);
@@ -136,8 +165,29 @@ const DisplayProp = (() => {
       const light = lost ? '#928f82' : '#70f5ee';
       const shell = clean ? '#d7d6c8' : '#d8c9a9';
       const gx=x+(small?3:4), gy=top+3, gw=w-2*(gx-x), gh=bottom-gy-3;
-      // Wide foot for the desk version, two inset brackets for wall mounts.
-      if (small) {
+      if (stand) {
+        // Two boxed uprights on deep skids. The crossbar sits behind the posts
+        // and the contact shadows stay inside the single occupied floor row.
+        rect(x+4,y+4,w-8,6,'#060e1b42');
+        rect(x+11,y+2,w-22,4,'#20303d');
+        rect(x+11,y+2,w-22,1,'#758691');
+        rect(x+11,y+3,w-22,1,'#495f6b');
+        for (const axis of [x+13,x+w-13]) {
+          rect(axis-9,y+6,18,5,'#050e1db0');
+          rect(axis-7,y+2,14,8,'#233543');
+          rect(axis-8,y+5,16,4,'#354759');
+          rect(axis-7,y+3,14,5,'#697d86');
+          rect(axis-6,y+3,12,4,'#9da9a6');
+          rect(axis-5,y+1,10,6,'#344756');
+          rect(axis-4,bottom,8,8,'#243646');
+          rect(axis-3,bottom,6,7,'#72848e');
+          rect(axis-3,bottom+1,2,6,shell);
+          rect(axis,bottom,2,6,'#384c59');
+          rect(axis-5,bottom,10,2,'#85969b');
+          rect(axis-6,y+7,12,1,shell);
+          for (const dx of [-6,4]) rect(axis+dx,y+5,2,1,'#263849');
+        }
+      } else if (small) {
         rect(x+2,bottom+3,w-4,3,'#07131da0');
         rect(mid-4,bottom-1,8,5,'#26333f');
         rect(mid-2,bottom,4,3,'#78878a');
@@ -177,6 +227,13 @@ const DisplayProp = (() => {
         strip(3,bottom-2,reach-3,1,shell);
         strip(1,top+5,2,h-10,'#213747');
         strip(1,top+6,1,h-12,ready?light:'#596775');
+        if (stand) {
+          // The saddle overlaps both the bezel and upright, even in shadow.
+          strip(8,bottom-2,10,3,'#74838e');
+          strip(9,bottom-2,8,1,shell);
+          strip(10,bottom-1,2,4,shell);
+          strip(14,bottom-1,2,2,'#303f50');
+        }
         if (!small) {
           strip(3,top+3,1,gh,'#576772');
           strip(4,top+1,2,1,'#606b70');

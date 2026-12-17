@@ -20,7 +20,8 @@ const WorldModel = (() => {
      setter would have to be re-armed at every create()/deserialize()/undo-clone site, and the one
      that got missed would silently place wall props in open floor. Null = no rules installed, which
      is the plain-node/test case: every prop is placeable on bare deck exactly as before. */
-  const screenWidth = t => t === 'app_display' ? 4 : t === 'app_display_small' ? 2 : t === 'app_display_wide' ? 7 : 0;
+  const screenWidth = t => t === 'app_display' ? 4 : t === 'app_display_small' ? 2 : t === 'app_display_wide' ? 7 : t === 'app_display_stand' ? 6 : 0;
+  const wallDisplay = t => t === 'app_display' || t === 'app_display_wide';
   const validApp = (id, born) => typeof id === 'string' && /^[a-z0-9][a-z0-9-]{0,47}$/.test(id) && Number.isSafeInteger(born) && born > 0;
   let propRules = null;
   function setPropRules(fn) { propRules = (typeof fn === 'function') ? fn : null; }
@@ -1206,11 +1207,11 @@ const WorldModel = (() => {
     }
 
     /* ---------- layered validation (returns {ok} | {ok:false, error, msg}) ---------- */
-    // A display needs its whole north edge. Check the final deck before a preview or write.
-    // A room carries its display. Its old tiles and those vacated in the same move do not count.
+    // Only wall displays need a clear north edge after all moving rooms have landed.
     function displayWallLoss(rects, moves = []) {
       for (const p of doc.props) {
-        const w = screenWidth(p.t); if (w <= 2) continue;
+        if (!wallDisplay(p.t)) continue;
+        const w = screenWidth(p.t);
         const ride = moves.find(m => m.rm.id === roomAt(p.x, p.y));
         const left = p.x + (ride?.dx || 0), y = p.y - 1 + (ride?.dy || 0);
         for (let x = left; x < left + w; x++) {
@@ -1687,12 +1688,10 @@ const WorldModel = (() => {
       return { ok: true };
     }
 
-    /* Footprints come from the catalog via setPropRules. A wall needs a continuous bare
-       north edge. Surface items require a table, stack allows an optional table and
-       flat means paint, transparent to the overlap test. Bindings are part of the save
-       contract even when the station loads without a renderer, as in the sidecar. */
+    // Floor paint is transparent to overlaps. Display bindings and mounts also work headlessly
+    // without the catalog rules injected by the renderer.
     const ruleOf = (t) => (propRules && t) ? (propRules(t) || {}) : {};
-    const needsBackWall = t => ruleOf(t).mount === 'wall' || screenWidth(t) > 2;
+    const needsBackWall = t => ruleOf(t).mount === 'wall' || wallDisplay(t);
     // the single surface prop wholly covering `foot`, or null
     /* A host must WHOLLY contain `foot`, so it necessarily covers foot's top-left tile — the index
        list for that one tile is therefore a superset of every possible host, and walking it topmost-
@@ -1734,7 +1733,7 @@ const WorldModel = (() => {
         const clearDoor = () => fail('DOORWAY', 'leave the doorway clear');
         if (corridor(foot.x1,foot.y1) || corridor(foot.x1-1,foot.y1) || corridor(foot.x2+1,foot.y1)) return clearDoor();
         for (let x=foot.x1; x<=foot.x2; x++) {
-          if (roomAt(x,foot.y1) !== id || corridor(x,foot.y1+1)) return clearDoor();
+          if (roomAt(x,foot.y1) !== id || corridor(x,foot.y1+1) || (type==='app_display_stand' && corridor(x,foot.y1-1))) return clearDoor();
           if (beltAt(x,foot.y1)) return fail('OVERLAP', 'a conveyor runs here');
         }
       }
@@ -1786,7 +1785,7 @@ const WorldModel = (() => {
       // block defaults true; the caller (builder) passes the catalog's blocks flag. Wall murals /
       // floor rugs pass block:false so agents walk over/along them (they're flat decor, not obstacles).
       const prop = { id, t, x, y, w, h };
-      if (opts.block === false || screen) prop.block = false;
+      if (t !== 'app_display_stand' && (opts.block === false || screen)) prop.block = false;
       if (screen && opts.appId) { prop.appId = opts.appId; prop.appCreatedAt = opts.appCreatedAt; }
       if (!screen && typeof opts.agentId === 'string' && opts.agentId) prop.agentId = opts.agentId;   // a BAY binds a belt endpoint to an agent
       if (t === 'bay' && typeof opts.deskId === 'string' && propById(opts.deskId)) prop.deskId = opts.deskId;
@@ -5123,7 +5122,8 @@ const WorldModel = (() => {
           o.onboard = true; if (o.agentId && p.homeBay === true) o.homeBay = true;
         }
         if (screenWidth(p.t)) {
-          o.block = false; delete o.agentId;
+          if (p.t === 'app_display_stand') delete o.block; else o.block = false;
+          delete o.agentId;
           if (validApp(p.appId, p.appCreatedAt)) { o.appId = p.appId; o.appCreatedAt = p.appCreatedAt; }
         }
         return o; });

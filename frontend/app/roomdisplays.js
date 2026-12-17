@@ -2,7 +2,7 @@
    Keep app identity (including creation time) on the prop, never app content or access. */
 const RoomDisplays = (() => {
   'use strict';
-  const types = { small:'app_display_small', wall:'app_display', command:'app_display_wide' };
+  const types = { small:'app_display_small', wall:'app_display', command:'app_display_wide', stand:'app_display_stand' };
   const station = () => App.station();
   const key = 'starnet.workflowResults.v1';
   const index = new Map();
@@ -264,7 +264,7 @@ const RoomDisplays = (() => {
       p.room=rooms.find(r=>r.id===id); suggest();
     });
     else node(actions,'span',room.name);
-    const sizes=[{id:'small',name:'Desk'},{id:'wall',name:'Wall'},{id:'command',name:'Command'}];
+    const sizes=[{id:'small',name:'Desk'},{id:'wall',name:'Wall'},{id:'command',name:'Command'},{id:'stand',name:'Floor stand'}];
     const control=select(actions,'Display size',sizes,size,v=>{p.size=v; suggest();});
     button(actions,'Cancel',()=>finish(false));
     const confirm=button(actions,'Place',commit,'rd-primary');
@@ -298,8 +298,9 @@ const RoomDisplays = (() => {
       const r=p.room;
       p.spot=DisplayProp.spot(st,r,types[p.size]);
       confirm.disabled=!p.spot;
-      tip.textContent=p.spot ? (p.size==='small'?'Click a clear spot or use Place.':'Click the back wall or use Place.') :
-        (p.size==='small'?'No clear space. Try another room.':'No clear wall. Try Desk or another room.');
+      const floor=p.size==='small' || p.size==='stand';
+      tip.textContent=p.spot ? (floor?'Click a clear spot or use Place.':'Click the back wall or use Place.') :
+        (floor?'No clear space. Try a smaller display or another room.':'No clear wall. Try Floor stand or Desk.');
       World.setFocusRoom(r.id,{pan:false});
       if (!World.frameReviewRoom(p.spot?.roomId || r.id,r.memberIds)) {
         confirm.disabled=true;
@@ -358,7 +359,7 @@ const RoomDisplays = (() => {
       if (!pos) return false;
       const hint={x:pos.x/p.tile+p.origin.tx,y:pos.y/p.tile+p.origin.ty};
       const t=types[p.size];
-      const target=DisplayProp.spot(st,p.room,t,hint);
+      const target=DisplayProp.spot(st,p.room,t,{...hint,pointer:true});
       if (!target || hint.x<target.x-0.5 || hint.x>target.x+target.w+0.5 ||
           hint.y<target.y-DisplayProp.rise(t)/p.tile-0.25 || hint.y>target.y+1.4) return false;
       if (!p.spot || target.x!==p.spot.x || target.y!==p.spot.y) p.spot=target;

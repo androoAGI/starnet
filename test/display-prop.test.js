@@ -11,7 +11,11 @@ const app = {appId,appCreatedAt};
 for (const c of D.catalog) {
   const st = W.create(), id = st.spawnRoomId();
   const q = D.spot(st,id,c.id);
-  A.ok(q && q.y === 0 && q.w === c.w && q.h === 1 && q.block === false,c.id+' has a suggested back-wall slot');
+  if (c.id==='app_display_stand') {
+    A.ok(q && q.y>0 && q.w===6 && q.h===1 && q.block===true,'stand suggests an interior slot with a solid base');
+  } else {
+    A.ok(q && q.y === 0 && q.w === c.w && q.h === 1 && q.block === false,c.id+' has a suggested back-wall slot');
+  }
   A.eq(D.spot(st,id,c.id),q,'suggestion is stable');
   A.eq(st.props().length,0,'suggesting places nothing');
   A.eq(D.size(c.id),P.footprintAt(c.id,0),'same catalog footprint');
@@ -73,12 +77,36 @@ for (const c of D.catalog) {
   A.eq(D.plate([{...machine,y:7}],0,36,96,55,16).ly+16,32,'an unrelated bay leaves the original sign position alone');
 }
 {
+  const t='app_display_stand', st=W.create(), id=st.spawnRoomId();
+  A.eq(D.snap(st,t,0,5),{x:0,y:5},'left edge keeps the base in the room');
+  A.eq(D.snap(st,t,17,5),{x:12,y:5},'right edge keeps the base in the room');
+  A.ok(!st.canPlaceProp(t,13,5,6,1).ok && !st.canPlaceProp(t,1,5,5,1).ok,'refuse clipped or undersized bases');
+  const p=D.spot(st,id,t,{x:8,y:6});
+  const pid=st.addProp({...p,...app,block:false}).id;
+  const geo=W.deserialize(st.serialize()).projectGeometry(), f=geo.props.find(o=>o.id===pid);
+  A.ok(f.block && !geo.walkable(f.x,f.y) && !geo.walkable(f.x+5,f.y) && geo.walkable(f.x+6,f.y),'the saved stand occupies exactly six tiles');
+  const hit=(x,y)=>D.hit([f],{x:f.x*12+x,y:f.y*12+y})?.id;
+  A.ok(hit(36,-14)===pid && hit(13,8)===pid && hit(59,8)===pid && !hit(36,9),'face and feet open the app, clear floor beneath does not');
+  A.ok(!D.spot(st,id,t,{x:p.x+1,y:p.y,pointer:true}),'no remote landing when aiming at a blocked row');
+  const next={...f,id:'front',y:f.y+1};
+  A.eq(D.hit([f,next],{x:f.x*12+35,y:f.y*12-8})?.id,'front','visible screen wins on overlapping rows');
+  A.ok(!st.canPlaceProp(t,p.x+5,p.y,6,1).ok,'stands cannot share a foot');
+  A.ok(st.moveProp(pid,0,-3).ok && st.propById(pid).appId===appId,'move the stand into open floor with its app');
+  const sign=D.plate([{t,x:0,y:1}],0,0,72,60,16);
+  A.ok(sign.ly+16 < 12-D.rise(t),'a stand one tile from the wall clears the room label');
+  const hall=st.placeHallway({rect:{x1:6,x2:8,y1:-3,y2:-1}});
+  A.ok(hall.ok && !st.canPlaceProp(t,2,0,6,1).ok,'keep the north entrance clear');
+}
+{
   const drawn=[];
   D.preview=(id,stamp)=>id===appId && stamp===appCreatedAt ? {name:'Studio',title:'Two prints'} : null;
   const noop=()=>{}, ctx={ save:noop, restore:noop, fillRect:noop, createLinearGradient:()=>({addColorStop:noop}),
     measureText:s=>({width:3*s.length}), fillText:s=>drawn.push(s) };
   D.draw(ctx,'app_display_wide',0,0,app,true,0);
   A.ok(drawn.includes('STUDIO') && drawn.includes('TWO PRINTS'),'actual app metadata reaches the glass');
+  drawn.length=0;
+  D.draw(ctx,'app_display_stand',0,0,app,true,0);
+  A.ok(drawn.includes('STUDIO') && drawn.includes('TWO PRINTS'),'standing screen retains the full name and result');
   D.drawPreview(ctx,{t:'app_display',x:1,y:2},{name:'Etsy design lab'});
   A.ok(drawn.includes('ETSY') && drawn.includes('DESIGN LAB'),'long wall titles use both lines');
   drawn.length=0;
