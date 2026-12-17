@@ -287,14 +287,15 @@ const HullFittings=(()=>{
         ctx.drawImage(im,sx,sy,sw,sh,-len/2,-depth/2,len,depth);
         ctx.restore();
       }else if(r.type==='armor'&&w>sw*r.scale+.01){
-        // Keep both shoulders over the real corners, extending only the
-        // connecting brace on walls wider than the largest single plate.
-        const cap=[54,73,94][r.tier],end=cap*r.scale;
-        ctx.drawImage(im,sx,sy,cap,sh,x,y,end,h);
-        // Use one straight section of plate. Stretching the entire center
-        // would enlarge bolts, the junction box and seams on a 240-tile wall.
-        ctx.drawImage(im,sx+sw/2+10,sy,10,sh,x+end-.5,y,w-2*end+1,h);
-        ctx.drawImage(im,sx+sw-cap,sy,cap,sh,x+w-end,y,end,h);
+        // Stretch only the two plain seams when headroom limits the
+        // scale. The center lock and both tapered ends keep their aspect.
+        const half=sw/2,joint=[44,80,144][r.tier],wing=half-joint;
+        const center=joint*r.scale,end=wing*r.scale,gap=w/2-end-center;
+        ctx.drawImage(im,sx+wing-3,sy,5,sh,x+end-.5,y,gap+1,h);
+        ctx.drawImage(im,sx+sw-wing-2,sy,5,sh,x+w-end-gap-.5,y,gap+1,h);
+        ctx.drawImage(im,sx,sy,wing,sh,x,y,end,h);
+        ctx.drawImage(im,sx+wing,sy,2*joint,sh,x+w/2-center,y,2*center,h);
+        ctx.drawImage(im,sx+sw-wing,sy,wing,sh,x+w-end,y,end,h);
       }else ctx.drawImage(im,sx,sy,sw,sh,x,y,w,h);
       return;
     }

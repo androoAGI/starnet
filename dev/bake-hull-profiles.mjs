@@ -212,29 +212,62 @@ function paint(canvas,type,tier) {
     });
     trim(-4,top,8,-top);bolt(0,top+5);
   }
-  // This shoulder spans a real, uninterrupted roof from chamfer to
-  // chamfer. The buttresses sit at the corners, never in the middle.
+  // Follow the chamfers down into the wall. A low central lock ties two
+  // overlapping glacis plates together. Only the plain seams may extend.
   function armor() {
-    const top=[-27,-37,-43][tier],u=[36,55,76][tier];
+    const height=[22,29,36][tier],rail=[12,16,21][tier];
+    const joint=[44,80,144][tier],hub=[17,29,49][tier];
+    const e=edge,top=-height,y=-rail;
     mirror(()=>{
-      const e=edge,k=e-u;
-      box(0,-15,k+8,17,line);box(0,-13,k+7,12,gradient(-13,0,plate,inner,black));
-      box(0,-14,k+4,1,rim);
-      for(let x=0;x<k-8;x+=24) {
-        box(x,-11,22,8,gradient(-11,-3,'#394654','#263848',mid));
-        box(x+2,-6,17,1,line);box(x+5,-10,14,1,'#526273');
+      // Continuous sill and the bonded seam underneath the sloped plates.
+      poly(line,0,top+1,hub+3,top+1,joint-8,y-2,e*.70,y-2,e-16,-9,e,0,e,3,0,3);
+      poly(gradient(y,0,'#536d80','#263d51',mid,inner),0,y,e*.72,y,e-15,-7,e-3,0,0,0);
+      box(0,y,e*.71,1,'#8399a7');box(0,y+2,e*.70,1,line);
+      box(0,y+3,e*.70,1,'#415464');
+      box(0,-8,e*.78,6,black);
+      box(0,-7,e*.78,1,'#59432f');
+      box(0,-6,e*.78,1,'#bf7942');
+      box(0,-5,e*.78,1,'#75422a');
+      box(0,-2,e*.82,1,'#3c5263');
+      // Wide interlocking outboard plate with an exposed edge bevel.
+      const a=joint+7,b=Math.floor(e*.73),k=Math.floor(e*.87);
+      poly(line,a-6,0,a+1,y-3,b,y-3,k,y+3,e,0,e,2,a-6,2);
+      poly(gradient(y-1,0,'#577082','#324b5f','#1d3040','#0a1724'),a-4,0,a+2,y-1,b,y-1,k,y+5,e-3,0);
+      path('#91a3ad',1,a+1,y,b,y,k,y+6,e-6,-1);
+      path('#121f2b',2,a+6,y+4,b-2,y+4,k-2,y+9);
+      path(rim,1,a+5,y+5,b-3,y+5,k-3,y+10);
+      path(line,2,b-4,0,b+4,y+1);
+      path(rim,1,b-2,0,b+6,y+2);
+      bolt(a+6,-4);bolt(b-7,-5);
+      if(tier) {
+        slot(a+14,y+6,b-a-32,rail-8);
+        for(let j=0;j<3;j++)path('#ca904b',2,b+7+4*j,-4,b+10+4*j,-9);
       }
-      poly(line,k-14,0,k-10,-14,k+11,top,e-14,top,e,top+15,e,3,k,3);
-      poly(gradient(top,0,shine,plate,mid,inner),k-12,-1,k-8,-13,k+12,top+2,e-15,top+2,e-2,top+16,e-2,0);
-      path(shine,1,k-9,-12,k+12,top+2,e-15,top+2,e-2,top+16);
-      path(black,3,k+4,-2,k+18,top+8,e-17,top+8,e-8,top+18,e-8,1);
-      path(rim,1,k+6,-2,k+19,top+10,e-18,top+10,e-10,top+19,e-10,1);
-      if(tier>0)slot(k+19,top+14,u-37,11);
-      for(let a=0;a<3;a++)path('#b88a50',2,k+10+a*4,-5,k+13+a*4,-10);
-      bolt(e-15,top+14); bolt(k+13,top+5);lens(e-14,-6,true);
-      box(0,0,e,2,line);box(0,-1,e-2,1,rim);
+      // Central collar. The recessed strip, fasteners and diagonal
+      // hinge lines always retain the same proportions as the roof grows.
+      poly(line,0,top-2,hub-3,top-2,joint-6,y-1,joint-13,1,0,1);
+      poly(gradient(top,0,'#728798','#385469','#1e3244','#0d1b2a'),0,top,hub-4,top,joint-9,y,joint-15,-1,0,-1);
+      path('#9fb2bb',1,0,top,hub-4,top,joint-9,y);
+      path(black,2,hub-6,top+3,hub+3,-3,joint-15,-3);
+      path(rim,1,hub-4,top+3,hub+5,-5);
+      path('#192739',2,hub+1,top+6,joint-14,y+3);
+      bolt(joint-19,-7);
+      if(tier===2){
+        for(let i=0;i<3;i++){
+          const x=hub+19+i*15;
+          path(inner,3,x,-7,x-5,top+11+i*3);
+          path(rim,1,x+2,-7,x-3,top+11+i*3);
+        }
+        slot(joint-44,-16,20,11);
+      }else if(tier===1)slot(hub+9,-15,17,10);
+      trim(joint-16,y+2,6,rail-1);
+      path('#c69962',2,hub+1,-8,hub-3,top+6);
+      box(0,0,e,3,line);
+      box(0,0,e-4,1,'#374759');
     });
-    trim(-8,-16,16,17);slot(-5,-12,10,10);
+    cut(-hub+4,top+4,hub*2-8,height-6,3,inner);
+    slot(-hub+6,top+5,hub*2-12,height-9);
+    trim(-6,top-1,12,height+2);bolt(0,top+4);lens(0,-7,true);
   }
   // Rotate the same baked strip for side walls at draw time. Both lines
   // turn into a bulkhead at either end, with graduated intermediate clamps.
