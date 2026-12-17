@@ -192,4 +192,20 @@ for(const [r,face] of [[0,'south'],[1,'east'],[2,'north'],[3,'west']]){
   A.eq(Advice.check(geo,[shelf],lounge,{...kit,art,revision:1}),'','ordinary perspective overlap after an art reload');
 }
 
+{
+  const WM = require('../frontend/app/worldmodel'), Advice = require('../frontend/app/placementadvice');
+  const s=WM.create(),kit={art:PropSprites,anchor:PA,seats:require('../frontend/app/deskseats'),machine:()=>false};
+  const a=s.addProp({t:'duty_console_w',x:3,y:3,w:3,h:2});
+  const c={t:'podchair',x:6,y:4,w:1,h:1,r:1};
+  const note=p=>Advice.check(s.projectGeometry(),[p],s,kit);
+  A.eq(note(c),'','the actual seat is allowed beside the console');
+  A.ok(note({...c,r:3}).includes('POD CHAIR'),'chair facing away warrants a warning');
+  const b=s.addProp({t:'duty_console_e',x:7,y:3,w:3,h:2});
+  A.ok(s.assignDesk(a.id,'a').ok,'staff the first desk');
+  A.eq(s.assignDesk(b.id,'b').error,'NO_SEAT','two consoles cannot share a seat');
+  A.ok(s.addProp({t:'crate',x:6,y:5,w:1,h:1}).ok,'obstruct the south approach');
+  const g=s.projectGeometry(), seat=PA.dutyLayout(g)[0];
+  A.eq([seat.tx+g.origin.tx,seat.ty+g.origin.ty],[6,3],'use the other side of the chair');
+  A.ok(note({t:'crate',x:6,y:3,w:1,h:1}).includes('POD CHAIR'),'warn when closing the final approach');
+}
 A.report('propanchor.test');

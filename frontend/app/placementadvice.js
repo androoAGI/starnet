@@ -56,8 +56,18 @@ const PlacementAdvice = (() => {
     memo.set(id,seen);
     return seen;
   }
-  function access(G,p,open,doors,memo,anchor,seats) {
+  function access(G,p,open,doors,memo,anchor,seats,items=[],changed) {
     const room=G.zoneGrid[G.idx(p.x,p.y)];
+    const c=anchor.dutyChair(p);
+    if(c){
+      const i=G.idx(c.x,c.y), matches=q=>anchor.fitsDutyChair(c,q);
+      if(!open(i)&&!items.some(matches)&&!G.props.some(q=>!changed?.has(q.id)&&matches(q)))
+        return 'LEAVE ROOM FOR A POD CHAIR FACING THE KEYBOARD';
+      const clear=anchor.dutyApproaches(G,p,c,(x,y)=>open(G.idx(x,y)));
+      if(!clear.length)return 'KEEP A PATH TO THE POD CHAIR';
+      const entry=reached(G,room,doors,open,memo);
+      return entry&&!clear.some(t=>entry.has(G.idx(t.tx,t.ty)))?'NO PATH FROM DOOR TO POD CHAIR':'';
+    }
     const turned=seats.turns(p);
     const seat=turned&&seats.seat(p,p.r,G.TILE);
     const side=seat?seat.side:turned?anchor.frontOf(p):'south';
@@ -108,11 +118,11 @@ const PlacementAdvice = (() => {
       const after=new Map();
       for(const p of base.desks){
         if(changed.has(p.id)||!rooms.has(G.zoneGrid[G.idx(p.x,p.y)]))continue;
-        const issue=access(G,p,open,base.doors,after,anchor,seats);
+        const issue=access(G,p,open,base.doors,after,anchor,seats,items,changed);
         if(issue&&!access(G,p,base.open,base.doors,base.before,anchor,seats))return issue;
       }
       for(const p of items)if(station.capForProp(p.t)==='computer'){
-        const issue=access(G,p,open,base.doors,after,anchor,seats);
+        const issue=access(G,p,open,base.doors,after,anchor,seats,items,changed);
         if(issue)return issue;
       }
     }

@@ -1043,7 +1043,7 @@
      Rooms do not move or resize: the refusal says to remove one and build it again where it should be. */
   const EDIT_KEYS = ['remove', 'refurnish', 'clear', 'add', 'seat', 'move', 'staff', 'refit', 'rearrange', 'retheme'];
   const EDIT_HOW = 'An edit is one of: { remove: a room or [rooms] }, { remove: { room, pieces } }, { remove: { line } }, { refurnish: { room, style, name } }, { clear: a room }, { add: { room, pieces } }, { seat: { agent, room } }, { move: { room, beside, side } }, { staff: { line, steps } }, { retheme: a palette }. Rooms do not resize: remove one and build it again the size it should be.';
-  const SEAT_T = /^(desk|desk2|console|consoleL|pixelrig|bench|workbench|microscope_desk|crt_testbench|df_desk|tech_desk|hwtest_desk|news_proof_desk|senior_desk|nurse_desk|analyst_desk|inspect_bench|admin_desk|supervisor_desk|reactor_console|o2_console|telemetry_console|vitals_console|engineer_console|helm_console|copilot_console)$/, KEEP_T = /^(airlock)$/;
+  const SEAT_T = /^(desk|desk2|console|consoleL|pixelrig|bench|workbench|microscope_desk|crt_testbench|df_desk|tech_desk|hwtest_desk|news_proof_desk|senior_desk|nurse_desk|analyst_desk|inspect_bench|admin_desk|supervisor_desk|reactor_console|o2_console|telemetry_console|vitals_console|engineer_console|helm_console|copilot_console|duty_console_w|duty_console_e)$/, KEEP_T = /^(airlock)$/;
   // the zones a room or hallway opens onto
   function zoneNeighbours(st, id) {
     const g = st.projectGeometry(), ox = g.origin.tx, oy = g.origin.ty, out = new Set();
@@ -1709,7 +1709,7 @@
         const left = (as.released || []).map(id => st.propById(id)).filter(Boolean);
         // a desk seats its agent in its own chair: a chair already standing on its seat would make two, so it goes
         const gone = [];
-        if (aid && isWorkstation(st, t.p.t)) { const row = seatRow(st.propById(t.p.id) || t.p, S), isSeat = isSeatPiece(env); for (const q of st.props().slice()) if (isSeat(q.t) && row.some(([x, y]) => x >= q.x && x < q.x + (q.w || 1) && y >= q.y && y < q.y + (q.h || 1))) { const rm = st.removeProp(q.id); if (rm && rm.ok) gone.push('the ' + nm(q.t) + ' at ' + at(q.x, q.y)); } }
+        if (aid && isWorkstation(st, t.p.t) && !seatsAt?.isDuty(t.p)) { const row = seatRow(st.propById(t.p.id) || t.p, S), isSeat = isSeatPiece(env); for (const q of st.props().slice()) if (isSeat(q.t) && row.some(([x, y]) => x >= q.x && x < q.x + (q.w || 1) && y >= q.y && y < q.y + (q.h || 1))) { const rm = st.removeProp(q.id); if (rm && rm.ok) gone.push('the ' + nm(q.t) + ' at ' + at(q.x, q.y)); } }
         return { ok: true, text: 'the ' + nm(t.p.t) + ' at ' + at(t.p.x, t.p.y) + (aid ? ' is ' + nameOf(env, aid) + '\'s' : ' has nobody') + (gone.length ? ' (' + gone.join(', ') + ' removed: the desk brings its own chair)' : '')
           + (left.length ? '; ' + nameOf(env, aid) + ' leaves its ' + left.map(q => nm(q.t) + ' at ' + at(q.x, q.y)).join(' and its ') : '') }; }
       case 'door': { const t = propRef(o.prop); if (!t.ok) return t; return did(st.setDoorState(t.p.id, String(o.state || '')), 'the airlock at ' + at(t.p.x, t.p.y) + ' ' + o.state); }
@@ -4095,7 +4095,10 @@
      faces, exactly as world.js deskSeat seats it: a remastered desk turned to a facing it has seats on that side (r: 1 west,
      2 north, 3 east; m swaps west and east), every other workstation on its south row. */
   const isWorkstation = (st, t) => !!(st && typeof st.capForProp === 'function' && st.capForProp(t) === 'computer');
+  const seatsAt = typeof PropAnchor !== 'undefined' ? PropAnchor : typeof require === 'function' ? require('./propanchor.js') : null;
   function seatRow(p, S) {
+    const c = seatsAt?.dutyChair(p);
+    if (c) return [[c.x,c.y]];
     const w = p.w || 1, h = p.h || 1, out = [], r = (p.r | 0) & 3;
     const turned = r && (p.t === 'desk' || p.t === 'desk2') && S && S.facings && S.facings(p.t).indexOf(r) >= 0;
     const side = !turned ? 0 : p.m && (r === 1 || r === 3) ? 4 - r : r;
@@ -4114,7 +4117,7 @@
     const seats = deskSeats(st, null, env && env.PropSprites), out = [];
     for (const q of st.props()) {
       if (q.block === false || isWorkstation(st, q.t)) continue;
-      for (let y = q.y; y < q.y + (q.h || 1); y++) for (let x = q.x; x < q.x + (q.w || 1); x++) { const d = seats.get(x + ',' + y); if (d && !out.some(o => o.piece.id === q.id)) out.push({ piece: q, desk: d }); }
+      for (let y = q.y; y < q.y + (q.h || 1); y++) for (let x = q.x; x < q.x + (q.w || 1); x++) { const d = seats.get(x + ',' + y); if (d && !(seatsAt?.isDuty(d) && seatsAt.fitsDutyChair(seatsAt.dutyChair(d),q)) && !out.some(o => o.piece.id === q.id)) out.push({ piece: q, desk: d }); }
     }
     return out;
   }
