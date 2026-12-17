@@ -18,8 +18,8 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "0f2e700d46571eb2c7bda70514e4b9c7bde4c0fb",
-    "pathSetSha256": "e072f91f3de77462b2b9b67185e3e877c80ba9e126834019d473a19007c6a618",
+    "sourceCommit": "738ac68e44e87060ece8458293987c8ed038d35d",
+    "pathSetSha256": "f7e68bd56cd6e2d9911cb8c870f5ead7e48a37c8f2a55175e9027a7c88a86ec8",
     "files": [
       {
         "path": "INSTALL.md",
@@ -652,6 +652,16 @@
         "sha256": "daf3ed16eee46bbadf054cd3eae62eac2ea73466997a1b046acb7d507e9ed709"
       },
       {
+        "path": "frontend/app/improvechat.js",
+        "bytes": 7237,
+        "sha256": "623b9fd9c680f691c6af21edba4bbc96eb37a3f3d2beab77215fe49724218f3a"
+      },
+      {
+        "path": "frontend/app/improvecommit.js",
+        "bytes": 12101,
+        "sha256": "980df74c69b621b99983b4a89e0741ef079dd84fbab482d4e4be7d2666889869"
+      },
+      {
         "path": "frontend/app/industrialtextures.js",
         "bytes": 94929,
         "sha256": "1d46c9baa209ceb3003fb94cef2ce3c05054603cde076b52c3cd0c22b360795a"
@@ -873,8 +883,8 @@
       },
       {
         "path": "frontend/app/pipeline.js",
-        "bytes": 181405,
-        "sha256": "68b4bed26c38246be63d4741f255444359a4cbf2af17e66078d62b2db183591e"
+        "bytes": 182554,
+        "sha256": "b9f9c41d62807d8d7556ced559811bdada7652b7354b282525b428bf7b9ca1d6"
       },
       {
         "path": "frontend/app/pitch.js",
@@ -1678,8 +1688,8 @@
       },
       {
         "path": "frontend/app/windows/routines.js",
-        "bytes": 94575,
-        "sha256": "d0ffa98823c9fe7c33c79cf2a155f544d45f898cde99cb34051f5648d7450e65"
+        "bytes": 95209,
+        "sha256": "d86a2f514086b23a3b6b9f2de04b97c14df979996fb294a6909d6e4ea8a9cf16"
       },
       {
         "path": "frontend/app/windows/trophies.js",
@@ -1688,8 +1698,8 @@
       },
       {
         "path": "frontend/app/windows/workflows.js",
-        "bytes": 190455,
-        "sha256": "baaa6c40660501ed869d451f35f51e630b0f901c28f0515580a7f3b3ba0b8b1a"
+        "bytes": 191750,
+        "sha256": "ca083e15f5856543ae3c455343acc24095b9d5bb5db63b937c754f2bebe0f64c"
       },
       {
         "path": "frontend/app/workactivity.js",
@@ -1703,8 +1713,13 @@
       },
       {
         "path": "frontend/app/workflowedit.js",
-        "bytes": 4844,
-        "sha256": "655483e23073a84b8e553af8dd80dcea912eb40740c9177a042bce889766efb0"
+        "bytes": 4990,
+        "sha256": "fa8a7755d5ed1763375f4fdb8582e39426bee5cffa6d86406bbaae506e6d2db9"
+      },
+      {
+        "path": "frontend/app/workflowimprove.js",
+        "bytes": 10400,
+        "sha256": "abdc1a6466205726109a7bc9e0cb11093b7412bbe14b8d0774228c37a3279713"
       },
       {
         "path": "frontend/app/workflowline.js",
@@ -1718,8 +1733,8 @@
       },
       {
         "path": "frontend/app/workflowstrip.js",
-        "bytes": 68438,
-        "sha256": "5e411af203873a4574b2e7ed31bcc902d6fbc50ec314460fb9ec14afd1bfbb62"
+        "bytes": 70378,
+        "sha256": "6c67b92cdd6564b20e3caed46022cfbb884e9535141429ad694106a0c7e1c4e7"
       },
       {
         "path": "frontend/app/workflowtakeoverstore.js",
@@ -2022,6 +2037,11 @@
         "sha256": "627b7cac5fb7963d880d135f9862a9b018334201ce0d60455fc3fc79271654af"
       },
       {
+        "path": "frontend/css/improve-chat.css",
+        "bytes": 5526,
+        "sha256": "9b404cb0a776404ae83d6963f9532f8a520754553bebde48f4695516daca2bbb"
+      },
+      {
         "path": "frontend/css/interface.css",
         "bytes": 36684,
         "sha256": "4166b1b64a5c9d8df1d38f0c2d62c0600dd44f25837cecb57a8df71d6ab38b6f"
@@ -2222,6 +2242,11 @@
         "sha256": "d8b80ada8f0548a4844d6df0a17d515114539026ab4bd6fbe6682201498b5e5c"
       },
       {
+        "path": "frontend/css/workflow-improve.css",
+        "bytes": 1222,
+        "sha256": "59195902bd83aefad7f06fc8fce2cd747fdbfba4926dbbf729d02453d20cc68f"
+      },
+      {
         "path": "frontend/css/workflow-panel.css",
         "bytes": 60534,
         "sha256": "0524355df884aa68934fb535f242f03451a828166cd11b80f1d5a871a26e5737"
@@ -2293,8 +2318,8 @@
       },
       {
         "path": "frontend/index.html",
-        "bytes": 104672,
-        "sha256": "0c1c24f6806ca1c635e2045d8b7e594b9d7b047ff630046cd71f59f758c4d494"
+        "bytes": 104915,
+        "sha256": "de7c0b7a3c9c60300e542c5438f5f2fb877d9b13b45192e77ba70952b8dc9c5e"
       },
       {
         "path": "frontend/js/arcade.js",

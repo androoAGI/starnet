@@ -1,0 +1,17 @@
+.ws-strip.wi-review { overflow-y:auto; gap:8px; }
+.ws-strip.wi-review > .ws-toolbar strong { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.wi-tag, .wi-tabs button[data-strip=ref-chat] { margin-left:auto; }
+.wi-tag { color:var(--ws-accent); white-space:nowrap; }
+.wi-note { font-size:16px; line-height:1.1; color:var(--text); }
+.ws-strip .wi-tabs button[aria-pressed=true] { color:var(--ws-accent); border-bottom:2px solid currentColor; }
+.wi-pair { display:flex; gap:8px; flex:1; min-height:102px; overflow:auto; }
+.wi-sample { display:flex; flex-direction:column; flex:1 0 min(188px,44%); min-width:0; gap:5px; }
+.wi-sample b { font-size:16px; font-weight:normal; color:var(--ws-accent); }
+.wi-sample .ws-value { flex:1; min-height:0; overflow:auto; overflow-wrap:anywhere; white-space:pre-wrap; }
+.wi-tail { overflow-y:auto; flex:1; min-height:90px; }
+.wi-tail p { font-size:17px; margin:6px 0; }
+.wi-tail .ws-value { white-space:pre-wrap; overflow-wrap:anywhere; }
+#terms .ws-strip .wi-tools button { min-height:32px; }
+.wi-tools .ws-primary:last-child { margin-left:auto; }
+.ws-output .ws-tools:has(.wi-open) { flex-wrap:wrap; }
+.ws-strip .ws-output .wi-open { color:var(--ws-accent); }

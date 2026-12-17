@@ -1,0 +1,105 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {perform}=require('../sidecar/routing/improve');
+const Pipeline=require('../frontend/app/pipeline');
+(async()=>{
+  const key='wf_'+'a'.repeat(24);
+  const tasks=[{aid:'orion',text:'Get the counts'},{aid:'luna',text:'Add them'},{aid:'pixel',text:'Format a brief'}];
+  const row={name:'Orders',mode:'saved',id:key,room:'r1',tasks};
+  const b={line:key,jobId:'job-1',agentId:'luna',runId:'r2',dockId:key+'_d1'};
+  const job={id:b.jobId,line:key,text:'Get the counts',status:'delivered',runs:[{...b}]};
+  const attempt={...b,lineId:key,streamId:'s2',artifacts:[{path:'demo/graph.svg'}]};
+  const tx=['user','assistant'].map((role,i)=>({role,streamId:'s2',agentId:'luna',sourceRunId:'r2',
+    content:i?'PRIVATE OLD ANSWER':Pipeline.handoffPrompt(job.text,'orion','5 and 9',1,'OLD INSTRUCTION')}));
+  const calls=[];
+  const deps={readStation:()=>({meta:{workflows:[row]}}),readPlan:()=>({}),readJob:()=>job,
+    readTurns:()=>tx,readRun:()=>attempt,agentOf:id=>({name:id,id}),
+    call:async request=>{calls.push(request);return {ok:true,out:'result '+calls.length,model:'demo',usd:0};}};
+  const fire=(op,data={})=>perform({...b,instruction:'Please sum',op,...data},deps);
+  const c=await fire('context');
+  assert.deepEqual(c.files,['graph.svg']);assert.equal(c.received,'5 and 9');
+  assert.deepEqual(c.tail.map(t=>t.agentId),['pixel']); assert.equal(calls.length,0);
+  b.token=c.token;
+  for(const invalid of [{agentId:'pixel'},{line:'not-this-line'},{jobId:'other'},{dockId:key+'_d2'},{runId:'r3'},{token:null}])
+    await assert.rejects(fire('try',invalid));
+  const missing=tx.shift();await assert.rejects(fire('try'));tx.unshift(missing);
+  job.status='held';await assert.rejects(fire('try'));job.status='delivered';
+  assert.equal(calls.length,0);
+  const before=JSON.stringify([row,job,attempt,tx]);
+  const trial=await fire('try');
+  assert.equal(calls[0].agentId,'luna');
+  assert.match(calls[0].user,/5 and 9/);
+  assert.doesNotMatch(calls[0].user,/PRIVATE OLD ANSWER|OLD INSTRUCTION/);
+  const messages=[{role:'user',text:'SECRET COACHING. Use numerals.'}];
+  assert.ok((await fire('coach',{messages})).out);
+  assert.match(calls[1].user,/SECRET COACHING/);assert.match(calls[1].user,/PRIVATE OLD ANSWER/);
+  messages.push({role:'assistant',text:'I agree.'});
+  const proposal=await fire('propose',{messages});
+  assert.ok(!proposal.approval);
+  const cold=await fire('cold',{messages});
+  assert.deepEqual(calls[3],calls[0]);
+  assert.doesNotMatch(JSON.stringify(calls[3]),/SECRET COACHING|PRIVATE OLD ANSWER|OLD INSTRUCTION/);
+  const next={index:1,previous:cold.out,approval:cold.approval};
+  await assert.rejects(fire('next',{...next,approval:trial.approval}));
+  await assert.rejects(fire('next',{...next,index:2}));
+  await fire('next',next);
+  assert.equal(calls.length,5);
+  assert.equal(calls[4].agentId,'pixel');assert.ok(calls[4].user.includes(cold.out));
+  assert.equal(JSON.stringify([row,job,attempt,tx]),before);
+  row.tasks[2].text='Changed downstream';await assert.rejects(fire('next',next));
+  const old=deps.call;let resolve;
+  const latest=await fire('context');
+  deps.call=async(req,check)=>{
+    assert.equal(check(),true);
+    const original=tx.pop();
+    try { assert.throws(check,/no recorded input/); }
+    finally { tx.push(original); }
+    return {ok:false,error:'Source lost'};
+  };
+  await assert.rejects(fire('try',{token:latest.token}),/Source lost/);
+  deps.call=()=>new Promise(r=>{resolve=r;});
+  const draft={op:'try',agentId:'luna',instruction:'Hello'};
+  const pending=perform(draft,deps);
+  await assert.rejects(perform(draft,deps));
+  resolve({ok:true,out:'Draft'});assert.equal((await pending).out,'Draft');
+  deps.call=old;
+  const floorJob={...job,line:'physical',runs:[{...b,dockId:'desk'}]};
+  const legacy={...deps,readJob:()=>floorJob,readStation:()=>({props:[{id:'desk',t:'bay',agentId:'luna',brief:'Old'}]}),
+    readRun:()=>({...attempt,lineId:'physical',dockId:'desk'}),readPlan:()=>({dockBays:[{propId:'desk',agentId:'luna'}],
+    agentOfDock:{desk:'luna'},lineOfDock:{desk:'physical'},lines:[{lineId:'physical'}]})};
+  const physical={...b,line:'physical',dockId:'desk',op:'context'};
+  const real=await perform(physical,legacy);
+  assert.equal(real.instruction,'Old');
+  assert.ok((await perform({...physical,instruction:'New',op:'try',token:real.token},legacy)).ok);
+  // Split tasks carry a different frame. They must never send the old
+  // brief, file paths or sibling work into a clean test.
+  const oldPath='C:/Data/old-reference.jpg';
+  for(const [frame,expected] of [
+    [Pipeline.partHandoff('Original request','only this part',0,2,1,'OLD BRIEF',[oldPath]),'only this part'],
+    [Pipeline.handoffInput({original:'Original request',output:'received from another line',files:[oldPath]}),'received from another line'],
+    [Pipeline.handoffPrompt('Original request','orion','unreviewed text',1,'','YOUR VERDICT DECIDES THE LOOP GATE AFTER YOU: OLD BRIEF'),'unreviewed text']
+  ]) {
+    tx[0].content=frame;
+    const ctx=await perform(physical,legacy);
+    assert.equal(ctx.received,expected);
+    await perform({...physical,instruction:'New',op:'cold',token:ctx.token},legacy);
+    const payload=calls.at(-1).user;
+    assert.equal(JSON.parse(payload).received,expected);
+    assert.equal(JSON.parse(payload).originalRequest,'Original request');
+    assert.doesNotMatch(payload,/old-reference|OLD BRIEF|YOUR PART|FILES IT MADE/);
+  }
+  tx[0].content=Pipeline.partHandoff('Original request','only this part',0,2,1,'OLD BRIEF',[oldPath]).slice(0,200);
+  await assert.rejects(perform(physical,legacy),/incomplete/);
+  tx[0].content='Do this';
+  const plan=legacy.readPlan(), st=legacy.readStation();
+  plan.dockBays.push({propId:'second',agentId:'pixel'});
+  plan.agentOfDock.second='pixel';plan.lineOfDock.second='physical';
+  st.props.push({id:'second',t:'bay',agentId:'pixel',brief:'Check'});
+  const chain={...legacy,readPlan:()=>plan,readStation:()=>st};
+  for(const flag of [{},{gated:true},{deadEnd:true}]){
+    plan.dockChains={desk:{next:['second'],outbox:false,...flag}};
+    const ctx=await perform(physical,chain);
+    assert.equal(ctx.tail.length,flag.gated||flag.deadEnd?0:1);
+  }
+  console.log('improve: original attempt, clean retries, approved continuation, isolation, stale input and legacy bays passed');
+})().catch(e=>{console.error(e);process.exitCode=1;});

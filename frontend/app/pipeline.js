@@ -2018,13 +2018,26 @@
   const HANDOFF_RE = /^PIPELINE HANDOFF — you are stage (\d+) of a work line on this station\.\n\nThe original request was:\n([\s\S]*?)\n\nThe upstream stage \(([^)]*)\) produced:\n/;
   // Only peel a recognized frame. Keep the exact upstream prose, including
   // blank lines, separate from file metadata and the receiving instructions.
-  function receivedText(text) {
+  // A recorded input may be a whole request, a single split part or the
+  // delivery from another line. Never replay the machine's own framing
+  // (old instructions, tool paths or verdict policy) as a fresh input.
+  function recordedInput(text) {
     const raw = String(text ?? '');
+    const line = parseHandoffInput(raw);
+    if (line) return line.output ? { received:line.output, original:line.original } : null;
     const frame = HANDOFF_RE.exec(raw);
-    if (!frame) return raw;
-    const body = raw.slice(frame[0].length);
-    const end = body.search(/\n\n(?:FILES THE UPSTREAM STAGE MADE \(you can read these exact paths\):\n|YOUR STANDING BRIEF FOR THIS STATION:\n|You are the LAST stage:|Do YOUR part of this work and produce the output for the next stage\.)/);
-    return end < 0 ? raw : body.slice(0, end);
+    const part = !frame && /^PIPELINE HANDOFF — you are stage \d+ of a work line on this station\.\n\nThe job was split into (\d+) parts, and other agents are doing the other parts\. YOUR PART \(\d+ of \1\):\n/.exec(raw);
+    if (!frame && !part) return isHandoff(raw) || /^\s*(?:PIPELINE HANDOFF —|\[HAND-OFF —)/.test(raw) ? null : { received:raw };
+    const body = raw.slice((frame || part)[0].length);
+    const end = body.search(/\n\n(?:FILES THE UPSTREAM STAGE MADE \(you can read these exact paths\):\n|YOUR STANDING BRIEF FOR THIS STATION:\n|YOUR VERDICT DECIDES THE LOOP GATE AFTER YOU:|Do ONLY your part —|You are the LAST stage:|Do YOUR part of this work and produce the output for the next stage\.)/);
+    if (end < 0) return null;
+    const original = frame ? frame[2] : /\n\nFor context only, the whole request was:\n([\s\S]+)$/.exec(body.slice(end))?.[1];
+    if (original == null) return null;
+    const upstream = parseHandoffInput(original);
+    return { received:body.slice(0,end), original:upstream ? upstream.original : original };
+  }
+  function receivedText(text) {
+    return recordedInput(text)?.received ?? '';
   }
   function parseHandoff(text) {
     const m = HANDOFF_RE.exec(String(text == null ? '' : text));
@@ -2537,7 +2550,7 @@
     return { fromName: m[1] || '', original: orig ? orig[1] : '', output: out ? out[1] : '' };
   }
 
-  return { stepTestRefusal, lineStages, fedLineIds, lineSenders, rejoinOf, deriveLinks, reconcileLinks, compileRoutingPlan, sendToOf, sendsReachedOf, outboxesReached, lineWord, lineLetterOf, lineNames, uniqueLineName, handoffInput, parseHandoffInput, composeStageBrief, HANDS_LEAD, resolveTarget, lineOf, lineOriginOf, lineLimitsOf, normalizeLineLimits, LINE_LIMIT_DEFAULTS, LINE_LIMIT_CEILINGS, stageCeiling, overStageCeiling, hopsToFit, sourceFor, ok, liveTiles, routeFrom, junctionLaneOwners, chainNext, chainStep, fanSiblings, handoffPrompt, parseHandoff, receivedText, isHandoff, stripVerdictLine, joinPayload, divideJob, partTurn, partHandoff, divideBrief, divideAfterDock, splitFedByDock, lineComponents, LOOP_MAX_DEFAULT, LOOP_MAX_CEILING,
+  return { stepTestRefusal, lineStages, fedLineIds, lineSenders, rejoinOf, deriveLinks, reconcileLinks, compileRoutingPlan, sendToOf, sendsReachedOf, outboxesReached, lineWord, lineLetterOf, lineNames, uniqueLineName, handoffInput, parseHandoffInput, composeStageBrief, HANDS_LEAD, resolveTarget, lineOf, lineOriginOf, lineLimitsOf, normalizeLineLimits, LINE_LIMIT_DEFAULTS, LINE_LIMIT_CEILINGS, stageCeiling, overStageCeiling, hopsToFit, sourceFor, ok, liveTiles, routeFrom, junctionLaneOwners, chainNext, chainStep, fanSiblings, handoffPrompt, parseHandoff, receivedText, recordedInput, isHandoff, stripVerdictLine, joinPayload, divideJob, partTurn, partHandoff, divideBrief, divideAfterDock, splitFedByDock, lineComponents, LOOP_MAX_DEFAULT, LOOP_MAX_CEILING,
     // THE DOCK LAYER (multi-bay agents, 2026-09-22) — the dock-keyed truth the agent readings above are views of
     workflowRows, resolveDock, chainNextDock, chainStepDock, fanSiblingsDock, junctionLaneDocks, lineOfDock, lineOriginOfDock, entryDockOf, docksOf, dockOf, agentOfDock: agentOfDockIn, deriveDockLayer, dockLayer, hasDockLayer, stepToAgents, propIdCmp,
     _internals: { DIRV, OPP, LANE_ORDER, key, buildBeltMap, outLanes, inLanes, loopLanes, beltTileNear, ringBelts, junctionAnchor, dirBetween, linkTilesByProp, linkedBeltMap, nextTiles, splitLanes, detectCycle, hashStr, compileChains, compileDockChains, chainCycle, shipFrom, propIdCmp, entryDocksOf, agentChainsView } };

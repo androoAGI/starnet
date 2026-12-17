@@ -43,6 +43,7 @@ const TAGGED = [
   { key: 'keepStyle', anchor: "const lead = runView('keepStyle', runStore.all().find(r => r && r.runId === runId));" },
   { key: 'runs', anchor: "const allRows = runStore.all().filter(r => runView('runs', r));" },
   { key: 'runs', anchor: "const page = runStore.list(agent === '*' ? null : agent, { limit: limit + 1, since, through: snapshotAt, beforeRunId });", follow: "page.slice(0, limit).filter(r => runView('runs', r))" },
+  { key: 'improve', anchor: "visibleRun: id => runView('improve', runStore.latest(id))," },
   { key: 'lineResume', anchor: "inflight: lineResumeInflight, runRow: runId => runView('lineResume', runStore.latest(runId))," },
   { key: 'insights', anchor: "const rows = agent ? runStore.list(agent, { limit: 1000 }) : runStore.all();", follow: "Outcomes.fold(rows.filter(r => runView('insights', r))," }
 ];
