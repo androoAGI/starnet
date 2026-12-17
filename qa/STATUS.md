@@ -1,3 +1,5 @@
+2026-12-17 - Merged screen-style-1216 (193488b77) locally at 91f048bd4. Identical tree passed 2029 fast checks and 37 release claims. Verified Enhanced by default, Classic switching, draft retention and both choices on reload in the offline station on trunk.
+
 2026-12-16 - Merged support-rest-1216 (90e265f67) locally at 000be16b0. Identical tree passed 2029 fast, 453 HTTP and 37 release claims. Perplexity Agent API remains opt-in pending live proof and approval. Docker client exit leaves container shutdown unverified. No release.
 
 2026-12-16 - Merged hardening-1216 (b46733e2a) locally at 1169150b6. Identical tree passed 2029 fast, 453 HTTP, 37 claims and v0.16.0 upgrade (41 held, 8 pre-existing failures). Unsigned Windows package built. Four P1s remain open. No release.
