@@ -1,3 +1,5 @@
+2026-12-17 - Merged comms-popups-1216 (7f9dba5c0) locally at 01fe82e38. The identical tree passed 2,029 fast checks and 37 release claims. Verified direct and group transcript scope, 20 px follow-up text and aligned rails. Enhanced and Classic live checks left Crew and the composer unchanged. No push or release.
+
 2026-12-17 - Merged display-stand-1216 (7285da928) locally at ddc0ed9ba. The identical tree passed 2,029 fast checks and 37 release claims. Verified placement, moving, relinking, undo, redo and reload in the offline Station. With Enhanced screens on, the pedestal opened Studio and the wall display opened Designs. No push or release.
 
 2026-12-17 - Merged agy-signin-1216 (85c390045) locally at 4de84c4fb. The identical tree passed 2,029 fast checks, all 453 HTTP steps (cli-app-launch passed 37 assertions on isolated retry) and 37 claims. Verified cancellation and retry with a simulated login through the Windows launcher and an existing real agy session in Settings. Fresh Google consent in the packaged app remains unverified. No push or release.
