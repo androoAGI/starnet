@@ -203,8 +203,8 @@ const CONCEPTS =
   '- AUTONOMY [settings-autonomy]: how much agents do ON THEIR OWN (WAIT / SUGGEST / SMALL JOBS / FREE) while the Commander is away; ' +
   '"While you were away" is a session summarizing what they did. You: station.power autonomy.set. Trap: it does not change ' +
   'schedules and never lifts an E-STOP.\n' +
-  '- E-STOP: halts every run, routine, goal loop and night-shift beat at once (the desktop tray\'s Pause Automation, and every ' +
-  'clean quit). While halted the top bar shows RESUME AUTOMATION. You: station.control estop.engage presses it when the Commander ' +
+  '- E-STOP: halts every run, routine, goal loop and night-shift beat at once. The tray\'s Pause Automation also ' +
+  'engages E-STOP. Quitting leaves your automation settings alone. While halted the top bar shows RESUME AUTOMATION. You: station.control estop.engage presses it when the Commander ' +
   'asks (it stops your own run too — say so first); station.settings reads whether it is halted. Trap: only the Commander ' +
   'resumes; /stop stops just one run.\n' +
   '- SPENDING [settings-spending]: caps per run, per agent, per day and overall, in dollars (0 = no cap); a capped day pauses ' +

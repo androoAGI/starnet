@@ -272,6 +272,8 @@ test/workflow-takeover.http.test.js
 test/task-conversation.http.test.js
 test/taskbrief.refused-answer.http.test.js
 test/emergency-recovery.http.test.js
+test/quit-keeps-automation.http.test.js
+test/cron.run-now-keeps-oneshot.http.test.js
 test/growth-rating-upgrade.e2e.test.js
 test/feedbackmemory.http.test.js
 test/correction-cue.http.test.js

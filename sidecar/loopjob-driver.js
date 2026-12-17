@@ -134,6 +134,21 @@
     const maxRunMs = deps.maxRunMs != null ? deps.maxRunMs : DEFAULT_MAX_RUN_MS;
     // how often a live iteration persists its liveness heartbeat. Throttled so the token path never writes.
     const heartbeatMs = deps.heartbeatMs != null ? deps.heartbeatMs : DEFAULT_HEARTBEAT_MS;
+    /* THE LIVE STUCK-PASS SWEEP (2026-12-10). A pass that hung (a provider or tool that never answers)
+       held its in-memory lease for as long as the process lived: decide() answers 'in-flight' for a leased loop
+       before it ever looks at the heartbeat, so maxRunMs only reclaimed a stuck pass after a restart. applyTick now applies the
+       same window to the lease itself: no event from the pass for maxRunMs (toolStaleMs while a tool call it started is still
+       open: a tool is silent between its call and its result) = the pass is stopped and settled as FAILED, which counts toward
+       the loop's failure pause. tickMs (the host's tick period) lets the sweep tell a sleeping machine from a silent pass.
+       All injected ints; a host that passes no tickMs gets no sleep allowance, exactly like cron-driver. */
+    const toolStaleMs = (Number.isFinite(deps.toolStaleMs) && deps.toolStaleMs > 0) ? deps.toolStaleMs : 3 * maxRunMs;
+    // after the pass's own run has ENDED the host still runs its check and commits the result, with no events: that step gets its
+    // own window, never shorter than the longest check a loop may set (10 min, loopjob-store checkTimeoutMs) plus a minute.
+    // Without it a host set to the 60 s floor stopped a pass whose 2 min check was still running (review round 1).
+    const afterRunMs = Math.max(maxRunMs, (Number.isFinite(deps.afterRunMs) && deps.afterRunMs > 0) ? deps.afterRunMs : 11 * 60000);
+    const tickMs = (Number.isFinite(deps.tickMs) && deps.tickMs > 0) ? deps.tickMs : 0;
+    const MAX_OPEN_CALLS = 64;
+    let lastSweepAt = null;
     const declineRepeatMs = (Number.isFinite(deps.declineRepeatMs) && deps.declineRepeatMs >= 0) ? deps.declineRepeatMs : DEFAULT_DECLINE_REPEAT_MS;
     const tee = isFn(deps.tee) ? deps.tee : null;
     /* THE HOST-RUN CHECK (S2). Two hooks, both optional — a loop with no check behaves exactly as before.
@@ -396,8 +411,19 @@
       const sink = function (name, payload) {
         const p = payload || {};
         const lease = leases.get(loop.id);
-        if (lease) {
+        // only THIS pass's events prove its lease alive: a pass the sweep (or E-STOP) already stopped may still emit, and its
+        // late events must never keep its replacement's lease fresh
+        if (lease && lease.runId === runId) {
           lease.beatAt = now();
+          if (name === 'agent.tool_call' && p.callId != null) {
+            if (!lease.openCalls) lease.openCalls = new Set();
+            if (lease.openCalls.size < MAX_OPEN_CALLS) lease.openCalls.add(String(p.callId));
+          } else if (name === 'agent.tool_result' && p.callId != null) {
+            if (lease.openCalls) lease.openCalls.delete(String(p.callId));
+          } else if (name === 'agent.run.end' && (!p.runId || String(p.runId) === String(runId))) {
+            lease.openCalls = null;   // the pass's own run ended: nothing of its is still running
+            lease.runEnded = true;    // …and what is left is the host's check and commit (afterRunMs)
+          }
           if (lease.beatAt - (lease.persistedBeatAt || 0) > heartbeatMs) {
             lease.persistedBeatAt = lease.beatAt;
             try { setLoops(store.renewHeartbeat(getLoops(), loop.id, { now: lease.beatAt })); } catch (_) {}
@@ -600,6 +626,32 @@
         if (!leases.has(loopId)) settledThisTick.add(loopId);
       }
 
+      // THE LIVE STUCK-PASS SWEEP (header at toolStaleMs). First the sleep allowance: a gap between ticks far past the tick
+      // period is time the machine slept (or ticks were held), when no event could arrive, so each live lease's last beat
+      // moves on by that gap less one tick, never past now. A pass that is really dead is reclaimed one window later.
+      if (tickMs > 0) {
+        const gap = lastSweepAt != null ? nowMs - lastSweepAt : 0;
+        if (gap > Math.max(3 * tickMs, 60000)) {
+          for (const lease of leases.values()) {
+            if (!lease || lease.settlement || lease.recoveryBlocked) continue;
+            const beat = lease.beatAt != null ? lease.beatAt : lease.startedAt;
+            if (beat != null) lease.beatAt = Math.min(nowMs, beat + gap - tickMs);
+          }
+        }
+        lastSweepAt = nowMs;
+      }
+      for (const entry of Array.from(leases.entries())) {
+        const loopId = entry[0], lease = entry[1];
+        if (!lease || lease.settlement || lease.recoveryBlocked) continue;
+        const beat = lease.beatAt != null ? lease.beatAt : lease.startedAt;
+        if (beat == null) continue;
+        const limit = lease.runEnded ? afterRunMs : (lease.openCalls && lease.openCalls.size > 0) ? toolStaleMs : maxRunMs;
+        if (nowMs - beat <= limit) continue;
+        // stopped and settled here, at the host boundary, as a real failed pass. If the hung run ever does answer, its late
+        // settlement is fenced out by runId (settle), so the loop is never charged twice for it.
+        if (stopLease(loopId, { status: 'error', error: 'pass stopped: nothing came from it for ' + Math.round(limit / 60000) + ' min, so it was taken to be stuck' })) settledThisTick.add(loopId);
+      }
+
       // roll every loop's daily budget bucket first, persisting once if any changed. Done before the gate so a
       // loop that was budget-bound yesterday is genuinely free today rather than free-on-the-tick-after.
       const rolledAll = getLoops().map(l => LJ.rollBudgetDay(l, { now: nowMs }));
@@ -659,22 +711,24 @@
        as 'cancelled', which costs neither the fail streak nor the dry streak. Returns how many were aborted.
        Must never throw: an E-STOP that fails halfway is worse than no E-STOP. */
     function abortLease(loopId, reason) {
+      return stopLease(loopId, { status: 'error', cancelled: true, error: String(reason || 'cancelled by the Commander') });
+    }
+
+    // stopLease — abort a live pass and settle it NOW with `result` (the host owns the stop: a provider or tool that ignores
+    // the signal cannot keep the lease). E-STOP and a Commander's stop settle it cancelled; the stuck-pass sweep settles it failed.
+    function stopLease(loopId, result) {
       const lease = leases.get(loopId);
       if (!lease || lease.recoveryBlocked || lease.settlement) return false;
       try { if (lease.abort && isFn(lease.abort.abort)) lease.abort.abort(); } catch (_) {}
-      try {
-        settle(loopId, lease.runId, {
-          status: 'error', cancelled: true, error: String(reason || 'cancelled by the Commander')
-        });
-      } catch (_) {}
+      try { settle(loopId, lease.runId, result); } catch (_) {}
       return true;
     }
 
-    function abortAllLeases() {
+    function abortAllLeases(reason) {
       let n = 0;
       // abortLease/settle mutates the lease map, so iterate a stable snapshot. The host owns cancellation: once
       // E-STOP is accepted the loop is durably terminal even if a provider or tool ignores AbortSignal.
-      for (const [loopId] of Array.from(leases.entries())) if (abortLease(loopId, 'cancelled by E-STOP')) n++;
+      for (const [loopId] of Array.from(leases.entries())) if (abortLease(loopId, reason || 'cancelled by E-STOP')) n++;
       return n;
     }
 

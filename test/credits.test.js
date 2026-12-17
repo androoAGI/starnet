@@ -153,6 +153,18 @@ function fakeFetch(seed) {
   // ---- OVERLAPPING REFRESHES: a slower old zero/failure cannot overwrite a newer funded answer. ----
   {
     const pending = [];
+    const c = makeCredits({ url: 'https://credits.example', accountId: 'acct', fetch: () => new Promise(resolve => pending.push(resolve)) });
+    const old = c.refresh(), fresh = c.refresh();
+    pending[0]({ ok: true, json: async () => ({ balanceUsd: 12 }) });
+    await old;
+    A.ok(c.pendingRefresh() === fresh, 'an older response cannot clear the in-flight authoritative read');
+    pending[1]({ ok: false, status: 503 });
+    await fresh;
+    A.eq(c.pendingRefresh(), null, 'a failed authoritative read releases its waiters');
+    A.eq(c.snapshot().balanceUsd, null, 'failed read leaves no spendable cached balance');
+  }
+  {
+    const pending = [];
     const fetchImpl = () => new Promise(resolve => pending.push(resolve));
     const c = makeCredits({ url: 'https://credits.example', accountId: 'acct', fetch: fetchImpl });
     const old = c.refresh();
