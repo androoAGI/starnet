@@ -99,13 +99,15 @@ body #screen-game.comms-expanded #chat-panel { min-height: 0; }
 /* The shortcuts are specific to VECTOR. Every other view retains the full cards. */
 #chat-panel .cf-detail { display: none; }
 /* Focus • Keep message text bright and the controls quiet. Limit these
-   rules to the main VECTOR transcript. Cards, group speakers and the HUD
-   retain their own hierarchy and status colours. */
+   rules to the main VECTOR transcript. */
 html body.vx.glass-demo:not(.hud-mode):not(.vx-b) #screen-game.active #chat-panel {
   --focus-copy: color-mix(in srgb, var(--vx-core) 45%, white);
   --focus-meta: color-mix(in srgb, var(--focus-copy) 64%, var(--ink));
   --focus-agent: color-mix(in srgb, var(--ph) 56%, var(--focus-copy));
   --focus-commander: color-mix(in srgb, var(--gold) 46%, var(--focus-copy));
+  --focus-text: 20px;
+  --focus-label: 18px;
+  --focus-key: 17px;
 
   & .cf-detail {
     display: inline-flex;
@@ -172,7 +174,7 @@ html body.vx.glass-demo:not(.hud-mode):not(.vx-b) #screen-game.active #chat-pane
         & .cmsg-ts { color: var(--focus-meta); text-shadow: none; letter-spacing: 0; opacity: 1; }
       }
       & > .body {
-        --sn-type-prose: 20px;
+        --sn-type-prose: var(--focus-text);
         background: none;
         color: var(--focus-copy);
         line-height: 1.36;
@@ -207,7 +209,7 @@ html body.vx.glass-demo:not(.hud-mode):not(.vx-b) #screen-game.active #chat-pane
       &.agent {
         &:not(.ts-repeat) { margin-top: 14px; }
         & > .cmsg-head { padding-left: 0; margin-bottom: 4px; gap: 6px; min-height: 26px;
-          & .who { --sn-type-control: 18px; letter-spacing: .065em; } }
+          & .who { --sn-type-control: var(--focus-label); letter-spacing: .065em; } }
         & > .body { padding: 0 0 0 13px; border-left: 1px solid rgba(var(--ph-rgb), .55); }
       }
 
@@ -300,9 +302,7 @@ html body.vx.glass-demo:not(.hud-mode):not(.vx-b) #screen-game.active #chat-pane
     /* A later broadcast can join this stack. Only a lone trophy may fold. */
     /* comms-convo pins the station line to display:flex !important. */
     & > .broadcast.cf-linked:not(.open):has(.bc-line[data-trophies]:only-child) { display: none !important; }
-    & > .comms-presence.cf-linked:not(.open),
-    & .tool-chip.ok:not(.open) .tc-stat { display: none; }
-    & .tool-chip.ok .tc-exp { margin-left: auto; }
+    & > .comms-presence.cf-linked:not(.open) { display: none; }
     & > .comms-presence.cf-linked.open { margin-block: 8px; }
     & > .run-fold .rt-run-head { font-size: 16px; color: var(--focus-meta); }
 
@@ -376,5 +376,288 @@ html body.vx.glass-demo:not(.hud-mode):not(.vx-b) #screen-game.active #chat-pane
         & .slash-cat { color: var(--focus-meta); opacity: 1; }
       }
     }
+  }
+}
+
+/* Focus follows the message, including work returned by the station. Keep
+   these tokens local: Crew, HUD and the alternative shell share base sheets. */
+html:not(.hud-mode) body.vx.glass-demo:not(.hud-mode):not(.vx-b) {
+  & #screen-game.active #chat-panel, & > #live-voice-panel, & .gc-picker-win #gc-picker {
+    --focus-rule: rgba(var(--ph-rgb), .32);
+    --focus-pop: color-mix(in srgb, var(--ph) 5%, #05090d);
+    --focus-over: rgba(var(--ph-rgb), .09);
+    --focus-pick: rgba(var(--ph-rgb), .17);
+  }
+  & #screen-game.active #chat-panel {
+    --focus-aside: color-mix(in srgb, var(--warn) 76%, var(--focus-copy));
+    --focus-aside-rule: 1px solid color-mix(in srgb, var(--focus-aside) 58%, transparent);
+    & #chat-log {
+      /* A beat owns its rail. Questions and workshop sections inside it do
+         not add a second frame. Success and failure still come from the run. */
+      & > .cmsg:is(.nudge, .turnin, .consent, .tb-read, .deliverable, .recap):not(.rate-inline),
+      & > .dg-line {
+        --sn-type-prose: var(--focus-text);
+        --sn-type-control: var(--focus-key);
+        --sn-type-title: var(--focus-label);
+        --sn-type-meta: 16px;
+        --accent-line: var(--focus-agent);
+        margin: 19px 0 4px; padding: 0 0 0 13px;
+        border: 0; border-left: 1px solid color-mix(in srgb, var(--accent-line) 58%, transparent);
+        border-radius: 0; box-shadow: none; background: none;
+        color: var(--focus-copy); text-shadow: none; letter-spacing: 0;
+        min-width: 0; max-width: 100%; overflow-wrap: anywhere;
+        &:first-child { margin-top: 0; }
+        &:is(.nudge,.rec,.consent[data-live-ask]) { --accent-line: var(--focus-aside); }
+        &:is(.err,.bad) { --accent-line: var(--bad); }
+        & > .body {
+          margin: 0; padding: 0; border: 0; box-shadow: none; border-radius: 0;
+          background: none; color: var(--focus-copy); text-shadow: none;
+          font-size: var(--sn-type-prose); line-height: 1.36; letter-spacing: 0; gap: 8px;
+        }
+        & :is(.turnin-title,.consent-title,.rec-kind,.cq-who,.tc-caption,.ws-who,.cf-aside-title,.tb-read-cap) {
+          --sn-type-meta: var(--focus-label);
+          font-size: var(--focus-label); font-weight: normal; line-height: 1.22;
+          letter-spacing: .06em; text-transform: uppercase; color: var(--accent-line); text-shadow: none;
+        }
+        & :is(.turnin-text,.ws-line,.ws-v,.cq-text,.tc-question,.tb-read-objective,.lr-copy,.lr-text,.nl-t) {
+          font-size: var(--focus-text); line-height: 1.36; letter-spacing: 0; text-shadow: none;
+        }
+        & :is(.cq-text,.tc-question,.turnin-text,.lr-copy) { color: var(--focus-copy); }
+        & .ws-capture-warn {
+          margin-block: 7px; padding: 6px 0; border: 0; border-block: 1px solid var(--focus-rule);
+          border-radius: 0; box-shadow: none; background: none; color: var(--focus-aside);
+          font-size: var(--focus-key); text-shadow: none;
+        }
+        & :is(.consent-hint,.turnin-evidence,.ws-when,.tq-hint,.tq-reason,.cq-hint,.rec-who,.tb-read-meta) {
+          color: var(--focus-meta); opacity: 1; text-shadow: none; line-height: 1.3;
+        }
+        & :is(.turnin-queue,.turnin-kind,.ws-kindchip,.rec-kind,.lr-box,.ws-pane,.task-conversation,.tc-understanding,.tc-sample) {
+          border: 0; border-radius: 0; background: none; box-shadow: none; padding: 0;
+        }
+        & .turnin-item { padding: 6px 0; gap: 6px; min-width: 0; }
+        & :is(.turnin-slot,.turnin-rate,.consent-btns,.consent-payload,.ws-files,.ws-try,.ws-line) { min-width: 0; max-width: 100%; }
+        & :is(.consent-btns,.turnin-rate,.tc-actions) { margin: 6px 0 0; gap: 4px 14px; flex-wrap: wrap; }
+        & :is(.ws-pane,.ws-vcmd,.lr-row,.lr-applied-row,.tc-understanding,.tc-sample) { border-top: 1px solid var(--focus-rule); padding-block: 6px; }
+        & :is(.consent-payload pre,.ws-fview,.dg-inspect pre) {
+          margin: 6px 0; padding: 8px 10px; border: 0; border-radius: 2px; box-shadow: none;
+          background: rgba(var(--ph-rgb), .055); white-space: pre-wrap; overflow-wrap: anywhere;
+        }
+        /* VECTOR pins form wells with !important. Leave native focus outlines intact. */
+        & :is(.turnin-edit,.tb-read-in,.tc-answer) {
+          border-radius: 3px; background: var(--focus-over) !important;
+          border-color: var(--focus-rule) !important; box-shadow: none !important;
+          color: var(--focus-copy); max-width: 100%; min-width: 0;
+          &:focus { border-color: var(--focus-agent) !important; }
+        }
+        &.err > .body { color: var(--bad); }
+      }
+      & > .cmsg.nudge:not(.rate-inline) {
+        margin-bottom: 0;
+        &:has(.cf-aside-title) { padding-left: 0; border-left: 0; }
+        & .cf-aside-title { display: block; margin: 0 0 6px; }
+        & .cf-aside-dash { display: none; }
+        & .cf-aside-copy { display: block; border-left: var(--focus-aside-rule); padding-left: 13px; }
+      }
+      /* Choices are siblings of the prompt and retire independently. */
+      & > .choice-row {
+        --sn-type-control: var(--focus-key);
+        flex-wrap: wrap; gap: 4px 14px; padding: 0; margin: 8px 0 6px;
+        border: 0; background: none; box-shadow: none; border-radius: 0;
+      }
+      & > .cmsg.nudge + .choice-row {
+        margin-top: 0; padding: 7px 0 0 13px; border-left: var(--focus-aside-rule);
+        & .choice:first-child:not(.quiet) { --key-ink: var(--focus-aside); }
+        & .choice:not(:first-child,.suggested) { --key-ink: var(--focus-meta); }
+      }
+      & > .cmsg.system:not(.trim-marker), & > .cmsg.system + .choice-row {
+        --sn-type-control: var(--focus-key);
+        padding: 3px 0 3px 13px; margin: 0;
+        border: 0; border-left: 1px solid var(--focus-rule); border-radius: 0; background: none; box-shadow: none;
+      }
+      & > .cmsg.system:not(.system + .system,.trim-marker) { margin-top: 16px; }
+      & > .cmsg.system > .who { color: var(--focus-meta); margin-bottom: 4px; }
+      & > .cmsg.system:is(.err,.warn) { border-left-color: var(--warn); }
+      & > .cmsg.system.err { border-left-color: var(--bad); }
+      & > .cmsg.agent.err:not(.tool) > .body { border: 0; border-left: 1px solid var(--bad); padding: 0 0 0 13px; border-radius: 0; color: var(--bad); }
+      & > .dg-line {
+        &:has(.dg-line-sum.waiting) { --accent-line: var(--gold); }
+        & .dg-line-head { padding: 3px 0; color: var(--focus-copy); }
+        & :is(.dg-line-list,.dg-receipt-row) { border-top-color: var(--focus-rule); }
+        & .dg-li { padding-inline: 0; }
+        & .dg-work-answer { --sn-type-control: var(--focus-text); border-left: 0; padding-left: 0; line-height: 1.36; color: var(--focus-copy); }
+        & .dg-receipt { padding: 7px 0; border: 0; border-top: 1px solid var(--focus-rule); box-shadow: none; background: none; }
+        & :is(.dg-receipt-head,.dg-keys) { min-width: 0; flex-wrap: wrap; gap: 4px 10px; }
+      }
+    }
+    & :is(#chat-log,#gc-log) {
+      & .tool-rail { min-width: 0; }
+      & :is(.tool-chip,.tr-sum,.tc-head) { background: none; border-radius: 0; box-shadow: none; border: 0; text-shadow: none; }
+      & :is(.tc-head,.tr-sum) {
+        padding: 4px 0; min-height: 28px; font-size: var(--focus-key);
+        &:is(:hover,:focus-visible) { background: var(--focus-over); }
+      }
+      & :is(.tc-args,.tr-names) { color: var(--focus-meta); opacity: 1; }
+      & :is(.tc-detail,.tc-d-args,.tc-d-res) { border-radius: 0; box-shadow: none; overflow-wrap: anywhere; }
+      & .tool-rail:not(.open) > .tr-sum.ok .tr-stat, & .tool-chip.ok:not(.open) .tc-stat { display: none; }
+      & :is(.tool-chip.ok .tc-exp,.tr-sum.ok .tr-exp) { margin-left: auto; }
+      & :is(.tc-stat,.tr-stat) { font-size: 16px; max-width: 50%; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+    }
+    /* Participants remain visible and keep their individual speaker colours. */
+    & #group-chat {
+      --sn-type-prose: var(--focus-text);
+      --sn-type-control: var(--focus-key);
+      --sn-type-meta: 16px;
+      & #gc-log { padding: 22px clamp(14px, 4.6cqi, 32px); gap: 0; }
+      & #gc-log > .gc-masthead { margin: 0 0 14px; }
+      & #gc-log .gc-message {
+        &:not(.ts-repeat,.gc-cont) { margin-top: 14px; }
+        & > .cmsg-head { margin: 0 0 4px; min-height: 24px; }
+        & .who { --sn-type-control: var(--focus-label); letter-spacing: .065em; text-shadow: none; }
+        /* Older group messages have no timestamp wrapper. Restore the name
+           after a different agent, just as the stamped rows already do. */
+        &.agent:not(.gc-cont) > .who { display: inline-block; margin-bottom: 4px; }
+        &.user > .who, &.user > .cmsg-head .who { position: absolute; clip-path: inset(50%); }
+        &.user > .cmsg-head { position: absolute; top: -21px; right: 0; pointer-events: none; }
+        & .cmsg-ts { color: var(--focus-meta); text-shadow: none; letter-spacing: 0; }
+        &:not(:hover,:focus-within) .cmsg-ts { opacity: 0; }
+        & > .body { color: var(--focus-copy); background: none; border: 0; border-radius: 0; padding: 0; line-height: 1.36; text-shadow: none; }
+        &.agent > .body { padding-left: 13px; border-left: 1px solid color-mix(in srgb, var(--gc-c, var(--ph)) 55%, transparent); }
+        &.user > .body { color: var(--focus-commander); padding-right: 12px; border-right: 1px solid rgba(var(--gold-rgb), .55); text-align: right; line-height: 1.24; }
+      }
+      & #gc-log :is(.gc-transfer,.gc-asked,.gc-partial) { font-size: var(--sn-type-meta); color: var(--focus-meta); overflow-wrap: anywhere; }
+      & #gc-log .gc-transfer { margin-top: 6px; }
+      & #gc-tray :is(#gc-questions,#gc-states) { padding-inline: clamp(14px, 4.6cqi, 32px); }
+      & :is(#gc-questions .gc-question,#gc-states .gc-state,#gc-log .gc-retired) {
+        margin: 10px 0; padding: 0 0 0 13px; border: 0; border-radius: 0; box-shadow: none; background: none;
+        border-left: 1px solid color-mix(in srgb, var(--gc-c, var(--ph)) 55%, transparent);
+        &.hold { border-left-color: var(--gold); }
+        &:is(.bad,.gc-retired) { border-left-color: var(--bad); }
+      }
+      & .gc-question .gc-q-text { color: var(--focus-copy); line-height: 1.36; }
+      & .gc-question .gc-q-draft { background: none; border: 0; border-radius: 0; padding: 0; }
+      & :is(.gc-question-choices,.gc-ok-row) { gap: 4px 14px; margin: 5px 0; flex-wrap: wrap; }
+      & :is(.gc-q-folds > details,.gc-inspect) { min-width: 0; overflow-wrap: anywhere; }
+      & .gc-state .gc-what.gc-asks { --sn-type-control: var(--sn-type-prose); color: var(--focus-copy); }
+      & :is(#gc-recipients,#gc-notice,#gc-files-tog,#gc-preview small) { font-size: var(--sn-type-meta); }
+      & .gc-files { background: none; border-top-color: var(--focus-rule); }
+      & :is(#gc-files .gc-file,.gc-attachments .gc-file,.gc-attachment-image) {
+        max-width: 100%; background: none; border: 0; box-shadow: none; border-radius: 0; font-size: var(--sn-type-control);
+      }
+      & #gc-files .gc-file:is(:hover,:focus-visible,.open) { text-decoration: underline; }
+      & #gc-preview { border-top-color: var(--focus-rule); }
+      & #gc-preview h4 { font-size: var(--sn-type-control); }
+      & #gc-preview .gc-doc > .body { padding: 0; border: 0; background: none; color: var(--focus-copy); line-height: 1.36; }
+    }
+
+    /* VECTOR forces chrome on these keys, including hover and selected states.
+       Only reset the material, never display, click handling or disabled state. */
+    & :is(#chat-log,#group-chat,#chat-handoff,#cf-context,.fnv-dialogue)
+      :is(.consent-btn:not(.thumb),.choice,.dg-key,.tb-read-assump,.gc-ok,.gc-q-choice,.gc-preview-head a,
+          .gc-preview-head button,.gc-transfer button,.gc-state .bb,.lr-undo,.fnv-opt,.fnv-custom-send,
+          .fnv-custom-back,.fnv-more,.cf-review,.sys-door,.receipt-veto,[data-handoff]) {
+      --sn-type-control: var(--focus-key);
+      --key-ink: var(--focus-agent);
+      max-width: 100%; min-width: 0; min-height: 30px; padding: 2px 0;
+      font-size: var(--focus-key); letter-spacing: .035em; line-height: 1.25; text-transform: uppercase;
+      white-space: normal; overflow-wrap: anywhere; text-align: left;
+      border: 0 !important; border-radius: 0; background: none !important;
+      box-shadow: none !important; text-shadow: none; color: var(--key-ink) !important;
+      &::before { content: '[ '; color: inherit; opacity: .82; }
+      &::after { content: ' ]'; color: inherit; opacity: .82; }
+      &:is(.quiet,.skip,.tc-skip) { --key-ink: var(--focus-meta); }
+      &:is(.primary,.suggested,.lit,.confirm,.consent-confirm,.cf-review,[data-handoff="run"]) { --key-ink: var(--focus-aside); }
+      &:is(.danger,.deny) { --key-ink: var(--bad); }
+      &:is(:hover,:focus-visible):not(:disabled) { background: var(--focus-over) !important; text-decoration: underline; }
+      &:focus-visible { outline: 1px solid var(--focus-agent); outline-offset: 2px; }
+      &:is(.sel,.chosen,[aria-pressed="true"]) { background: var(--focus-pick) !important; text-decoration: underline; }
+      &:is(.gc-ok,.gc-q-choice) { min-height: 36px; }
+      &.gc-ok { min-width: min(8em, 100%); }
+      &:disabled { opacity: .55; }
+      @media (pointer: coarse) { min-height: 44px; }
+    }
+
+    & #cf-context {
+      border-radius: 0; border: 0; box-shadow: inset 0 -1px var(--focus-rule);
+      padding: 6px 10px; background: none; color: var(--focus-copy);
+      & [data-action="goal"] { padding: 2px 0; }
+      & .cf-original { color: var(--focus-meta); font-size: 16px; }
+      &.cf-alert { box-shadow: inset 1px 0 var(--focus-aside); }
+    }
+
+    /* Menus occlude the transcript, so unlike inline messages these need a solid face. */
+    & :is(#model-dock,#model-dock-tip,#gd-agent-menu,#chat-slash,#gc-mentions,.fnv-dialogue,.chat-drop-hint) {
+      background: var(--focus-pop); border-color: var(--focus-rule); border-radius: 3px;
+      color: var(--focus-copy); text-shadow: none; box-shadow: 0 8px 22px #0008;
+    }
+    & :is(#model-dock,#gd-agent-menu,#chat-slash,#gc-mentions) {
+      & :is(.model-dock-head,.slash-head) {
+        background: var(--focus-pop); box-shadow: inset 0 -1px var(--focus-rule);
+        color: var(--focus-agent); border-color: transparent; text-shadow: none;
+      }
+      & :is(.slash-name,#model-dock-current-model,.gc-mn) { color: var(--focus-agent); }
+      & :is(.slash-desc,.slash-cat,.model-dock-group,#model-dock-provider,.model-dock-scope,.gc-mt,.gc-mention-note) {
+        color: var(--focus-meta); opacity: 1;
+      }
+      & :is(.gd-agent-option,.model-dock-row,.slash-item,.model-dock-effort,.model-dock-foot button,.model-dock-foot a,.gc-mention) {
+        border-radius: 0; border-color: transparent; background: transparent;
+        text-shadow: none; box-shadow: none;
+        &:hover:not(:disabled) { background: var(--focus-over); }
+        &:is(.sel,[aria-selected="true"],[aria-pressed="true"]) {
+          background: var(--focus-pick); color: var(--focus-copy); box-shadow: inset 2px 0 var(--focus-agent);
+        }
+      }
+      & :is(.model-dock-presets,.model-dock-exact) { background: transparent; border-radius: 0; box-shadow: none; }
+      & .model-dock-row:not(.fallback) .model-dock-row-name { color: var(--focus-copy); }
+      & .model-dock-row-tier { border-radius: 2px; }
+      & #model-dock-search {
+        background: var(--focus-over); border-radius: 3px; box-shadow: none;
+        color: var(--focus-copy); border-color: var(--focus-rule);
+      }
+      & :is(button,a,summary,input):focus-visible { outline: 1px solid var(--focus-agent); outline-offset: -2px; }
+    }
+    & #model-dock-tip {
+      & .mdt-sep { background: var(--focus-rule); opacity: 1; }
+      & :is(.mdt-hint,.mdt-mean) { color: var(--focus-meta); }
+    }
+    & :is(.chat-attach-chip,.chat-attach-chip .thumb,.chat-attach-chip .glyph,.queued-pill,.queued-x) {
+      border-radius: 2px; box-shadow: none;
+    }
+    & :is(.chat-attach-chip:not(.err),.queued-pill) {
+      background: transparent; border-color: var(--focus-rule); color: var(--focus-copy);
+    }
+    & .chat-attach-chip.err { border-color: var(--bad); color: var(--bad); }
+    & .queued-pill :is(.queued-when,.queued-files) { color: var(--focus-meta); }
+    & .queued-pill .queued-tag { color: var(--focus-agent); }
+    & #voice-interruption { color: var(--warn); overflow-wrap: anywhere; text-shadow: none; }
+    & #chat-handoff:not([hidden]) {
+      border-radius: 0; background: transparent; box-shadow: inset 0 1px var(--focus-rule);
+      color: var(--focus-copy); text-shadow: none;
+      & strong { color: var(--focus-agent); }
+    }
+    & .fnv-dialogue {
+      --sn-type-prose: var(--focus-text);
+      & .fnv-line { border-left: 1px solid var(--focus-rule); padding-left: 13px; color: var(--focus-copy); line-height: 1.36; }
+      & :is(.fnv-speaker,.fnv-stage) { text-shadow: none; color: var(--focus-agent); }
+    }
+  }
+
+  /* Detached Comms controls. Do not change the generic window or agent list. */
+  & .gc-picker-win #gc-picker {
+    & .gc-sect-list { border: 0; border-radius: 0; background: none; box-shadow: none; }
+    & .gc-row { border-color: var(--focus-rule); }
+  }
+  & > #live-voice-panel {
+    border-color: var(--focus-rule); border-radius: 3px; background: var(--focus-pop); box-shadow: 0 8px 22px #0008;
+    & .lv-head { background: transparent; box-shadow: inset 0 -1px var(--focus-rule); }
+    & .lv-state { text-shadow: none; }
+    & :is(.lv-controls,.lv-details,.lv-rail,.lv-meter,.lv-error) { border-radius: 0; background: transparent; box-shadow: none; }
+    & .lv-details { box-shadow: inset 0 1px var(--focus-rule); }
+    & .lv-error { box-shadow: inset 1px 0 var(--bad); }
+    & :is(.lv-controls .bb,.lv-retry,.lv-x) {
+      border-radius: 2px; box-shadow: none; background: transparent; text-shadow: none;
+      &:hover:not(:disabled) { background: var(--focus-over); }
+      &[aria-pressed="true"] { background: var(--focus-pick); }
+    }
+    & :is(button,summary,select):focus-visible { outline: 1px solid var(--ph); outline-offset: -2px; }
   }
 }
