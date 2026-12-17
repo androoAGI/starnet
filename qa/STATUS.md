@@ -1,3 +1,5 @@
+2026-12-17 - Merged improve-1216 (b53260e5a) locally at ad7612372. Identical tree passed 2,035 fast checks, 37 claims and the v0.16.0 upgrade comparison with 41 preserved and eight pre-existing failures. All 454 HTTP checks passed on 251eff894 before the transcript sync, including unattended-hold on isolated retry. Backend unchanged. Verified coaching, cold comparison, scheduled save, Undo and downstream previews in the combined offline UI. No push or release.
+
 2026-12-17 - Merged comms-popups-1216 (7f9dba5c0) locally at 01fe82e38. The identical tree passed 2,029 fast checks and 37 release claims. Verified direct and group transcript scope, 20 px follow-up text and aligned rails. Enhanced and Classic live checks left Crew and the composer unchanged. No push or release.
 
 2026-12-17 - Merged display-stand-1216 (7285da928) locally at ddc0ed9ba. The identical tree passed 2,029 fast checks and 37 release claims. Verified placement, moving, relinking, undo, redo and reload in the offline Station. With Enhanced screens on, the pedestal opened Studio and the wall display opened Designs. No push or release.
