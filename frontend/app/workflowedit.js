@@ -1,12 +1,12 @@
 /* In-place schedule review. The only screen is the existing Work strip. */
 const WorkflowEdit=(()=>{
   'use strict';
-  function create({ui,active,btn,esc,name,warn}) {
+  function create({ui,active,btn,esc,name,warn,finished,backed,autoConfirm}) {
     let review=null;
     const taskList=d=>d.tasks.map(t=>({aid:t.aid,text:t.text.trim()}));
     const stamp=d=>JSON.stringify([d.routeVersion,d.key,d.room,d.name,taskList(d),d.appId,d.appCreatedAt]);
     const valid=r=>review===r && active(r.view) && stamp(r.view)===r.version;
-    const back=()=>{review=null;ui.paint();};
+    const back=()=>{const v=review.view;review=null;backed?.(v);ui.paint();};
     async function send(request) {
       const res=await ui.post('/api/cron/update',{workflowEdit:request});
       if(res?.status!==200 || !res.j?.ok) throw Error(res?.j?.error || 'Could not confirm schedules. Try again.');
@@ -26,6 +26,7 @@ const WorkflowEdit=(()=>{
         if(!receipt.stamp || (d.appId||'')!==(row.appId||'') || d.appCreatedAt!==row.appCreatedAt)
           throw Error('Keep the current app while editing a schedule. Change the app separately.');
         Object.assign(r,{receipt,busy:false});
+        if(autoConfirm?.(receipt))return confirm(r);
         ui.paint(); ui.focus('[data-strip="edit-back"]');
       } catch(e) {
         if(review===r) {review=null;if(active(d)) warn(e.message || 'Check the schedule before saving.');}
@@ -44,6 +45,7 @@ const WorkflowEdit=(()=>{
         const done=await send({op:'finish',ticket});
         ticket=null;
         if(review===r) review=null;
+        finished?.(r.view,done);
         ui.poll();
         if(active(r.view)) {
           if(done.paused) warn('A run came due while saving. Check the paused schedule before resuming.');
