@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "50262c3962605ae81863661bc0c294aadabf95bc",
+    "sourceCommit": "38c398e263dc7fc28f5910b22fe23764b1b5046d",
     "pathSetSha256": "e072f91f3de77462b2b9b67185e3e877c80ba9e126834019d473a19007c6a618",
     "files": [
       {
@@ -518,8 +518,8 @@
       },
       {
         "path": "frontend/app/easypanel.js",
-        "bytes": 12063,
-        "sha256": "8e27799080d5805ae6bf405f3fa9df6896dacfd59916a2f85a715a82167a4574"
+        "bytes": 13096,
+        "sha256": "f94be20b58be7cd497cb6b0a63880d16d0f1e5cf307bc08a71d32dd6aae3218d"
       },
       {
         "path": "frontend/app/emergency-control.js",
@@ -1433,8 +1433,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1051078,
-        "sha256": "4135a4df93be207ebcd939e6a3356bb1c9fad1c8484846c8b31fad4578b253c5"
+        "bytes": 1049174,
+        "sha256": "0def6a63c2b9613597026558cb2ddaa5217729e99dd7777696bb2566c942135f"
       },
       {
         "path": "frontend/app/steadyview.js",
