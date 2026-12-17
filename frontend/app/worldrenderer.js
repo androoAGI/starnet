@@ -6,15 +6,24 @@
 'use strict';
 const WorldRenderer = (() => {
   const GENERATION = 'II';
-  // Live-compared industrial finish: deep mids, readable cool/warm equipment,
-  // crisp materials, and restrained tube texture without a lifted-black veil.
-  const PHOSPHOR = Object.freeze({ scan: .10, pitch: 1, fade: 0, curve: .04, vig: .16,
-    over: 1.08, dust: .35, aberr: 0, grain: .26, bloom: 0, sharpen: .28, film: .38 });   // restored pre-key-light film (Andrew 09-23)
+  // Night Shift. The camera owns the tube, so hit testing and drawing share the same warp.
+  const PHOSPHOR = Object.freeze({ scan: .245, pitch: 1, fade: .22, curve: .064, vig: .22,
+    over: 1.115, dust: .35, aberr: .045, grain: .26, bloom: .39, sharpen: .22, film: .29 });
   // Five-tap local contrast, bounded by the existing neighbourhood. Flat light
   // gradients stay quiet; no bright/dark ringing is introduced beyond an edge.
   const DETAIL_GLSL = `
+    uniform float uNight;
+    vec3 nightShift(vec3 col) {
+      float y = dot(col, vec3(.253,.656,.091));
+      float v = max(0., y*1.36-.076);
+      float warm = smoothstep(.012,.16,col.r-col.b);
+      vec3 steel = mix(vec3(.49,.96,1.18),vec3(.96,1.11,1.15),smoothstep(.1,.6,v));
+      vec3 amber = mix(vec3(1.37,.82,.39),vec3(1.3,1.05,.76),smoothstep(.2,.79,v));
+      vec3 tint = vec3(.047,.065,.086) + v*mix(steel,amber,warm);
+      return clamp(tint + .46*(col-y) + .12*col*col, 0., 1.);
+    }
     vec3 detailAt(vec2 uv, vec3 col) {
-      if(uSharp <= 0.0) return col;
+      if(uSharp <= 0.0) return uNight > .5 ? nightShift(col) : col;
       vec3 c = texture2D(uTex, uv).rgb;
       vec3 a = texture2D(uTex, uv + vec2(uInvW, 0.0)).rgb;
       vec3 b = texture2D(uTex, uv - vec2(uInvW, 0.0)).rgb;
@@ -24,9 +33,29 @@ const WorldRenderer = (() => {
       vec3 hi = max(c, max(max(a,b), max(d,e)));
       vec3 span = hi-lo;
       float gate = clamp((max(span.r,max(span.g,span.b))*255.0-5.0)/20.0,0.0,1.0);
-      return clamp(col + (c-(a+b+d+e)*0.25)*uSharp*gate, min(lo,col), max(hi,col));
+      vec3 edge = c-(a+b+d+e)*0.25;
+      vec3 detail = clamp(col + edge*uSharp*gate, min(lo,col), max(hi,col));
+      return uNight > .5 ? nightShift(detail) : detail;
     }
   `;
+  // Same transfer curve on the software warp's packed RGBA pixels. The split
+  // follows the material's red/blue balance, independent of the UI phosphor.
+  function smooth(t) {
+    return t <= 0 ? 0 : t >= 1 ? 1 : t*t*(3-2*t);
+  }
+  function nightByte(base, value, steel, amber, warm, channel, luma) {
+    const color = base + value*(steel+(amber-steel)*warm) + .46*(channel-luma) + .12*channel*channel;
+    return Math.max(0, Math.min(255, Math.round(255*color)));
+  }
+  function nightPixel(pixel) {
+    const r=(pixel&255)/255, g=((pixel>>>8)&255)/255, b=((pixel>>>16)&255)/255;
+    const y=.253*r+.656*g+.091*b, v=Math.max(0,y*1.36-.076);
+    const warm=smooth((r-b-.012)/.148), s=smooth((v-.1)/.5), a=smooth((v-.2)/.59);
+    const red=nightByte(.047,v,.49+.47*s,1.37-.07*a,warm,r,y);
+    const green=nightByte(.065,v,.96+.15*s,.82+.23*a,warm,g,y);
+    const blue=nightByte(.086,v,1.18-.03*s,.39+.37*a,warm,b,y);
+    return ((pixel&0xff000000)|(blue<<16)|(green<<8)|red)>>>0;
+  }
   function sharpenSample(pixels, index, width, height, amount) {
     const c = pixels[index];
     if (!(amount > 0)) return c;
@@ -152,6 +181,7 @@ const WorldRenderer = (() => {
     let frames = 0, rebuilds = 0, entityCount = 0, lastStart = 0, startedAt = 0;
     let elapsed = [], durations = [], lightDurations = [], lightingMs = 0;
     const push = (array, value) => { array.push(value); if (array.length > FRAME_WINDOW) array.shift(); };
+    const night = !!options.night && !classic;
     const canLight = () => !classic && typeof WorldLight !== 'undefined';
     const poolKnobs = t => t ? t.cut + ',' + t.key : '';
     function begin(input) {
@@ -261,8 +291,8 @@ const WorldRenderer = (() => {
       presentationFixtures = []; lighting = null; geometry = null; baked = null; frame = null; preparedLight = null; lightKnobs = '';
       elapsed = []; durations = []; lightDurations = []; lastStart = 0;
     }
-    return { begin, drawBase, prepareLight, sampleLight, drawEntities, drawGrounding, drawAtmosphere, drawLight, finish, stats, dispose };
+    return { night, begin, drawBase, prepareLight, sampleLight, drawEntities, drawGrounding, drawAtmosphere, drawLight, finish, stats, dispose };
   }
-  return { GENERATION, PHOSPHOR, DETAIL_GLSL, sharpenSample, enabled: () => !classic, create, cameraReadout, visibleRect, intersects, sortedItems, percentile };
+  return { GENERATION, PHOSPHOR, DETAIL_GLSL, nightPixel, sharpenSample, enabled: () => !classic, create, cameraReadout, visibleRect, intersects, sortedItems, percentile };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = WorldRenderer;

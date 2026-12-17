@@ -14,7 +14,7 @@
 'use strict';
 
 const World = (() => {
-  const sceneRenderer = typeof WorldRenderer !== 'undefined' ? WorldRenderer.create() : null;
+  const sceneRenderer = typeof WorldRenderer !== 'undefined' ? WorldRenderer.create({ night: true }) : null;
   let shadowReceiverGeo = null, shadowReceiverPath = null;
   let propShadowLayer = null;
   let T = 12;
@@ -68,7 +68,7 @@ const World = (() => {
   let _lut = null, _lutKey = '', _outImg = null;   // CPU per-pixel barrel-warp inverse-map LUT + output buffer — see buildLUT()/drawCurveCPU()
   let _gl = null, _glc = null, _glProg = null, _glTex = null, _glKLoc = null, _glAberrLoc = null, _glVigLoc = null, _glOverLoc = null, _glReady = false, _glFailed = false;
   let _glProbeOk = false, _glProbeTries = 0, _glProbeSkip = 0, _glProbeClean = 0, _glProbeCv = null;
-  let _glSharpLoc = null, _glInvWLoc = null, _glInvHLoc = null, _glPostLoc = null, _glTexW = 0, _glTexH = 0, _glPostDone = false, _glGraded = false, _scanPat = null, _scanPatKey = '', _maskPat = null, _maskPatKey = '';
+  let _glSharpLoc = null, _glInvWLoc = null, _glInvHLoc = null, _glPostLoc = null, _glNightLoc = null, _glTexW = 0, _glTexH = 0, _glPostDone = false, _glGraded = false, _scanPat = null, _scanPatKey = '', _maskPat = null, _maskPatKey = '';
   function glContextLost(gl) {
     try { return !!(gl && typeof gl.isContextLost === 'function' && gl.isContextLost()); }
     catch (_) { return true; }
@@ -7354,6 +7354,7 @@ const World = (() => {
     }
     if (typeof SpaceBG !== 'undefined') SpaceBG.draw(ctx, cv.width, cv.height, now, cam);
     else { ctx.fillStyle = '#040302'; ctx.fillRect(0, 0, cv.width, cv.height); }
+    if (sceneRenderer?.night) { ctx.fillStyle = 'rgba(2,7,15,.48)'; ctx.fillRect(0, 0, cv.width, cv.height); }
   }
   const reviewPerformance = { enabled:false, samples:[] };
   let reviewParts = null, reviewStamp = 0;
@@ -8308,7 +8309,7 @@ const World = (() => {
       _glVigLoc = gl.getUniformLocation(prog, 'uVig'); _glOverLoc = gl.getUniformLocation(prog, 'uOver');
       _glSharpLoc = gl.getUniformLocation(prog, 'uSharp');
       _glInvWLoc = gl.getUniformLocation(prog, 'uInvW'); _glInvHLoc = gl.getUniformLocation(prog, 'uInvH');
-      _glPostLoc = gl.getUniformLocation(prog, 'uPost');
+      _glPostLoc = gl.getUniformLocation(prog, 'uPost'); _glNightLoc = gl.getUniformLocation(prog, 'uNight');
       _glProg = prog; _glReady = true; _glTexW = _glTexH = 0;
       return true;
     } catch (e) { _gl = null; return abandonCurveGL('WebGL curve unavailable: ' + ((e && e.message) || String(e))); }
@@ -8338,6 +8339,8 @@ const World = (() => {
       if (_glInvWLoc) gl.uniform1f(_glInvWLoc, 1 / W);
       if (_glInvHLoc) gl.uniform1f(_glInvHLoc, 1 / H);
       if (_glPostLoc) gl.uniform4f(_glPostLoc, fuse ? Math.max(0, +CRT.scan || 0) : 0, fuse ? Math.max(0, +CRT.film || 0) : 0, fuse ? Math.max(0, +CRT.fade || 0) : 0, fuse ? Math.max(2, Math.round((CRT.pitch || 1) * dpr)) : 0);
+      const night = sceneRenderer?.night && _glNightLoc;
+      if (night) gl.uniform1f(night, pre ? 0 : 1);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       if (glContextLost(gl)) return abandonCurveGL('WebGL context lost during draw');
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over';
@@ -8375,6 +8378,12 @@ const World = (() => {
           // probe budget before the room first lights.
           fail('bright output minted from a dark input');
         }
+        // The platform probe must see a neutral warp. Reuse its upload for
+        // the displayed frame so sampling never flashes an ungraded image.
+        if (night && !_glFailed) {
+          gl.uniform1f(night, 1); gl.drawArrays(gl.TRIANGLES, 0, 3);
+          ctx.drawImage(_glc, 0, _glc.height - H, W, H, 0, 0, W, H);
+        }
       }
       return true;
     } catch (e) { return abandonCurveGL('WebGL curve draw failed: ' + ((e && e.message) || String(e))); }
@@ -8389,7 +8398,9 @@ const World = (() => {
     if (!_outImg || _outImg.width !== W || _outImg.height !== H) _outImg = ctx.createImageData(W, H);
     const d32 = new Uint32Array(_outImg.data.buffer), lut = _lut, BLACK = 0xFF000000;
     const sharp = sharpAmt();
-    if (sharp) {
+    if (sceneRenderer?.night) {
+      for (let i = 0; i < d32.length; i++) { const s = lut[i]; d32[i] = s < 0 ? BLACK : WorldRenderer.nightPixel(WorldRenderer.sharpenSample(s32, s, W, H, sharp)); }
+    } else if (sharp) {
       for (let i = 0; i < d32.length; i++) { const s = lut[i]; d32[i] = s < 0 ? BLACK : WorldRenderer.sharpenSample(s32, s, W, H, sharp); }
     } else {
       for (let i = 0; i < d32.length; i++) { const s = lut[i]; d32[i] = s < 0 ? BLACK : s32[s]; }
