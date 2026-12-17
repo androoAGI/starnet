@@ -453,7 +453,11 @@ const Voice = (() => {
     if (!p) return;
     const cfg = ttsConfig(), cred = ttsCred();
     const lines = [];
-    if (Array.isArray(p.ambientLines)) for (const l of p.ambientLines) lines.push(l);
+    if (Array.isArray(p.ambientLines) && p.ambientLines.length) {
+      for (const l of p.ambientLines) lines.push(l);
+      const ack = toolAckLine('', activePersonaId);
+      if (ack) lines.push(ack);
+    }
     if (p.sampleVoiceReply) lines.push(p.sampleVoiceReply);
     for (const raw of lines) {
       const text = speakable(raw);
@@ -475,18 +479,30 @@ const Voice = (() => {
     }
   }
 
+  /* Convert a file path into a short spoken basename ("voice live dot js") instead of collapsing
+     every path in a coding reply to "that file". Opaque/hash/folder-only paths still read as "that file". */
+  function speakPath(_m, lead, rawPath) {
+    const clean = String(rawPath || '').replace(/[\/\\]+$/, '');
+    const base = clean.split(/[\/\\]/).pop() || '';
+    const m = /^([A-Za-z][A-Za-z0-9_.-]{0,24})\.([A-Za-z0-9]{1,6})$/.exec(base);
+    if (!m || /[a-f0-9]{12,}/i.test(m[1])) return lead + 'that file';
+    const stem = m[1].replace(/[-_]+/g, ' ').replace(/\./g, ' dot ').replace(/\s+/g, ' ').trim();
+    return lead + stem + ' dot ' + m[2].toLowerCase();
+  }
+
   /* text → speakable: strip what TTS would otherwise read LITERALLY (markdown, emoji, URLs/paths, and
      ALL-CAPS names it'd spell out letter-by-letter). VOICE_MODE_RULES only ASKS the model to avoid these;
      this is the enforcement the prompt can't guarantee. Pure + cheap; runs on every spoken line. */
   function speakable(s) {
     s = String(s || '');
+    s = s.replace(/<think>[\s\S]*?<\/think>/gi, ' ');               // leaked reasoning blocks
     s = s.replace(/\b(?:FORK|TASK_QUESTION)\s*:[^\n]*/gi, ' ');     // choice markers (chips carry them; spoken they're "pipe pipe" + every option) — chat.js suppresses these upstream, this is the last line of defense
     s = s.replace(/```[\s\S]*?```/g, ' ');                          // code fences
     s = s.replace(/`([^`]+)`/g, '$1');                              // inline code
     s = s.replace(/!?\[([^\]]*)\]\(([^)]+)\)/g, '$1');              // [label](url) / ![alt](url) → label
     s = s.replace(/https?:\/\/\S+/g, 'a link');                     // bare URLs
-    s = s.replace(/(^|\s)[~.]?[\/\\][\w./\\-]+/g, '$1that file');   // file paths → "that file"
-    s = s.replace(/(^|\s)[A-Za-z]:[\/\\][\w./\\-]+/g, '$1that file'); // Windows drive paths (C:\…) — else TTS spells them out
+    s = s.replace(/(^|\s)([A-Za-z]:[\/\\][\w./\\-]+)/g, speakPath); // Windows drive paths (C:\…) → short basename or "that file"
+    s = s.replace(/(^|\s)((?:[~.]?[\/\\]|[A-Za-z0-9_.-]+[\/\\])[\w./\\-]+)/g, speakPath); // POSIX/relative paths → short basename or "that file"
     s = s.replace(/^#{1,6}\s*/gm, '');                              // headers
     s = s.replace(/^\s*[-*+]\s+/gm, '');                            // bullet markers
     s = s.replace(/^\s*\d+\.\s+/gm, '');                            // numbered-list markers
@@ -1235,7 +1251,7 @@ const Voice = (() => {
      reply's synthesis pins: voice, effect (chain), fails/tried (MID_REPLY_GIVEUP), chunks, onDone, aside (mutter). */
   function open(opts) {
     opts = opts || {};
-    return Object.assign(registry.open(opts), { voice: null, effect: '', fails: 0, tried: false, chunks: 0, onDone: null, aside: false, volume: opts.volume, speedMul: opts.speedMul });
+    return Object.assign(registry.open(opts), { voice: null, effect: '', fails: 0, tried: false, chunks: 0, onDone: null, aside: false, lastSpokenNorm: '', volume: opts.volume, speedMul: opts.speedMul });
   }
   function openReply(opts) { return open(opts).handle; }
   // A chunk that cannot join an OPEN reply — no handle, a cancelled reply, one already closed — is dropped with a
@@ -1248,6 +1264,10 @@ const Voice = (() => {
     const clean = speakable(text);
     const body = reply.aside ? clean.slice(0, 80) : clean;
     if (!body.trim()) return;
+    // Consecutive identical sentence de-dupe (prevents LLM repetition loops from being read twice aloud).
+    const normChunk = body.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    if (!reply.aside && normChunk && normChunk.length >= 12 && normChunk === reply.lastSpokenNorm) return;
+    reply.lastSpokenNorm = normChunk;
     const opening = !reply.audible;
     if (opening && interruptionMessage) showInterruption(''); // a new reply gets a fresh outcome
     const agentId = String(reply.agentId || currentAgentId());
@@ -1278,6 +1298,56 @@ const Voice = (() => {
     if (talking() || cause === 'microphone_activity') recordSpeechEvent(cause, details);   // the stop itself, with its measurements
     const all = scope === 'all';
     cancel(registry.live().filter(reply => all || reply.audible), cause);
+  }
+
+  /* FIRST-TOOL SPOKEN ACK (V-ACK): when a spoken/hands-free run starts doing real tool work before
+     uttering prose, bridge the dead air with one short, prewarmed, in-character acknowledgment. Plays
+     as an optional aside so it never alters the transcript, never cancels the real reply on failure,
+     and fires at most once per runId while an interactive spoken reply for that agent is open. */
+  const TOOL_ACKS = {
+    professional: 'Checking that now.',
+    warm: 'Let me check.',
+    crisp: 'On it.',
+    sarcastic: 'Looking into it.',
+    unhinged: 'Hold on, checking.',
+    encouraging: 'Checking on that now.'
+  };
+  function toolAckLine(toolName, personaId) {
+    const p = String(personaId || activePersonaId || 'professional').toLowerCase();
+    const base = TOOL_ACKS[p] || TOOL_ACKS.professional;
+    const t = String(toolName || '').toLowerCase();
+    if (!t) return base;
+    if (/^(?:web|search|browse)/.test(t)) return p === 'crisp' ? 'Searching.' : 'Looking that up.';
+    if (/^(?:shell|terminal|verify)/.test(t)) return p === 'crisp' ? 'Running it.' : 'Running that now.';
+    return base;
+  }
+  const ackedToolRuns = new Set();
+  function ackTool(toolName, agentId) {
+    if (!speaker.isOn() || listening || talking()) return false;
+    const target = String(agentId || currentAgentId());
+    const openMain = registry.live().find(r => r.state === 'open' && !r.aside && !r.audible
+      && (!target || !r.agentId || r.agentId === target));
+    if (!openMain) return false;
+    const line = toolAckLine(toolName, activePersonaId);
+    if (!line) return false;
+    const aside = open({ owner: openMain.owner, agentId: openMain.agentId || target, volume: 0.85 });
+    aside.aside = true;
+    speakChunk(aside.handle, line, activeVoiceId);
+    endReply(aside.handle);
+    return true;
+  }
+  function wireToolAcks() {
+    if (wireToolAcks._wired || typeof U === 'undefined' || !U || !U.bus || typeof U.bus.on !== 'function') return;
+    wireToolAcks._wired = true;
+    U.bus.on('agent.tool_call', ev => {
+      if (!ev || !ev.runId || ackedToolRuns.has(ev.runId)) return;
+      if (!speaker.isOn() || listening || talking()) return;
+      if (ackTool(ev.name, ev.agentId)) {
+        ackedToolRuns.add(ev.runId);
+        if (ackedToolRuns.size > 32) ackedToolRuns.delete(ackedToolRuns.values().next().value);
+      }
+    });
+    U.bus.on('agent.run.end', ev => { if (ev && ev.runId) ackedToolRuns.delete(ev.runId); });
   }
 
   // an ambient, muttered aside — station-life flavor (from world.js curiosity remarks), in the agent's
@@ -1527,6 +1597,7 @@ const Voice = (() => {
     }
     function teardownAudio() {
       if (hardCapTimer) { clearTimeout(hardCapTimer); hardCapTimer = null; }
+      try { if (pcmProcessor && pcmProcessor.port) pcmProcessor.port.onmessage = null; } catch (_) {}
       try { if (pcmProcessor) pcmProcessor.disconnect(); } catch (_) {}
       try { if (pcmSink) pcmSink.disconnect(); } catch (_) {}
       pcmProcessor = pcmSink = null;
@@ -1631,6 +1702,8 @@ const Voice = (() => {
       const cred = sttCred();
       const headers = { 'Content-Type': blob.type || ('audio/' + fmt) };
       if (cred.key) { headers['X-OpenRouter-Key'] = cred.key; headers['X-Speech-Key-Provider'] = cred.provider; }
+      const hint = sttContextHint();
+      if (hint) headers['X-STT-Hint'] = hint;
       const r = await fetch('/api/stt', { method: 'POST', headers, body: blob });
       const j = await r.json().catch(() => ({}));
       /* CHECK r.ok. `fetch` RESOLVES on 4xx/5xx, and the route's honest 200-degrade envelope is not the only
@@ -1732,26 +1805,20 @@ const Voice = (() => {
         recorder.ondataavailable = e => { if (owns() && e.data && e.data.size) chunks.push(e.data); };
         recorder.onstop = () => { if (owns()) { teardownAudio(); finish(); } };
         recorder.onerror = () => { if (owns()) { teardownAudio(); if (!delivered) { cb && cb.onError && cb.onError('rec-error'); } } };
-        // WebAudio level meter for silence auto-stop (guarded — if it fails we still record, just no VAD).
+        // WebAudio PCM capture for local/native transcription & live previews (AudioWorklet preferred,
+        // ScriptProcessorNode fallback for embedded WebViews or test harnesses without AudioWorklet).
         try {
           const AC = window.AudioContext || window.webkitAudioContext;
           ac = new AC(); const src = ac.createMediaStreamSource(stream);
-          // ScriptProcessor remains available in the embedded WebViews we support and is already the proven
-          // capture seam used by Local Live. A silent gain keeps it clocked without feeding the mic to output.
-          if (ac.createScriptProcessor) {
-            pcmProcessor = ac.createScriptProcessor(2048, 1, 1);
-            pcmSink = ac.createGain(); pcmSink.gain.value = 0;
-            pcmProcessor.onaudioprocess = e => {
-              if (!owns()) return;
-              const samples = e && e.inputBuffer && e.inputBuffer.getChannelData(0);
-              if (samples && samples.length) {
-                pcmFrames.push(new Float32Array(samples));
-                pcmSamples += samples.length;
-                if (continuous) continuous.push(pcmFrames[pcmFrames.length - 1]);
-                requestLocalPreview();
-              }
-            };
-            src.connect(pcmProcessor); pcmProcessor.connect(pcmSink); pcmSink.connect(ac.destination);
+          const onPcm = samples => {
+            if (!owns() || !samples || !samples.length) return;
+            const copy = samples instanceof Float32Array ? new Float32Array(samples) : Float32Array.from(samples);
+            pcmFrames.push(copy);
+            pcmSamples += copy.length;
+            if (continuous) continuous.push(copy);
+            requestLocalPreview();
+          };
+          const wireStreamPreview = () => {
             pcmRate = ac.sampleRate || 48000;
             if (typeof VoiceStream !== 'undefined' && (takeSttMode === 'local' || classicPreviewMode === 'local')) {
               const seq = previewSeq;
@@ -1759,6 +1826,31 @@ const Voice = (() => {
                 if (seq === previewSeq && !delivered && !aborted && update.text) cb && cb.onInterim && cb.onInterim(update.text);
               }});
             }
+          };
+          const wireScriptProcessor = () => {
+            if (!ac || !ac.createScriptProcessor || !owns()) return;
+            pcmProcessor = ac.createScriptProcessor(2048, 1, 1);
+            pcmSink = ac.createGain(); pcmSink.gain.value = 0;
+            pcmProcessor.onaudioprocess = e => {
+              if (!owns()) return;
+              const samples = e && e.inputBuffer && e.inputBuffer.getChannelData(0);
+              if (samples && samples.length) onPcm(samples);
+            };
+            src.connect(pcmProcessor); pcmProcessor.connect(pcmSink); pcmSink.connect(ac.destination);
+            wireStreamPreview();
+          };
+          if (ac.audioWorklet && typeof AudioWorkletNode === 'function') {
+            ac.audioWorklet.addModule('app/voice-worklet.js').then(() => {
+              if (!owns() || !ac) return;
+              const worklet = new AudioWorkletNode(ac, 'starnet-pcm-capture');
+              pcmSink = ac.createGain(); pcmSink.gain.value = 0;
+              worklet.port.onmessage = ev => { if (owns() && ev && ArrayBuffer.isView(ev.data)) onPcm(ev.data); };
+              pcmProcessor = worklet;
+              src.connect(pcmProcessor); pcmProcessor.connect(pcmSink); pcmSink.connect(ac.destination);
+              wireStreamPreview();
+            }).catch(() => { if (owns()) wireScriptProcessor(); });
+          } else {
+            wireScriptProcessor();
           }
         } catch (_) { ac = null; }
         recorder.start();
@@ -1867,6 +1959,28 @@ const Voice = (() => {
     classicSttProvider = webSpeechProvider; classicSttMode = 'web';
     if (!coordinator) sttProvider = classicSttProvider;
     console.warn('[voice] server STT has no credential — falling back to browser speech recognition (it censors profanity; add a Groq/OpenAI/OpenRouter key for verbatim transcripts)');
+  }
+
+  /* Lightweight, secret-free station vocabulary hint for Whisper /api/stt (`X-STT-Hint`).
+     Helps Whisper spell StarNet, crew names, and the active session title accurately. */
+  function sttContextHint() {
+    const terms = ['StarNet'];
+    const add = v => {
+      const s = String(v || '').replace(/[\r\n\t]+/g, ' ').trim();
+      if (s && s.length <= 40 && !/^(?:agent|general|new session)$/i.test(s) && terms.indexOf(s) < 0) terms.push(s);
+    };
+    add(activeVoiceId);
+    try {
+      const sel = el('comms-agent-select');
+      if (sel && sel.options) for (const opt of Array.from(sel.options).slice(0, 8)) add(opt.textContent);
+    } catch (_) {}
+    try {
+      if (typeof Workstreams !== 'undefined' && Workstreams.active) {
+        const ws = Workstreams.active();
+        if (ws && ws.title) add(ws.title);
+      }
+    } catch (_) {}
+    return terms.join(', ').slice(0, 180);
   }
 
   function busyNow() { return typeof Chat !== 'undefined' && Chat.isBusy && Chat.isBusy(); }
@@ -2166,7 +2280,33 @@ const Voice = (() => {
 
     if (micBtn) {
       if (!canListen()) micBtn.style.display = 'none';      // graceful degradation
-      else { micBtn.onclick = () => onMicClick(); micBtn.innerHTML = ICON.mic; }
+      else {
+        micBtn._holdStart = 0; micBtn._skipClick = false;
+        micBtn.onclick = () => { if (micBtn._skipClick) { micBtn._skipClick = false; return; } onMicClick(); };
+        micBtn.innerHTML = ICON.mic;
+        // Press-and-hold walkie-talkie on the existing mic button (hold >= 350ms → release stops & sends;
+        // quick click < 350ms stays click-to-toggle). Bound once per element, state on micBtn so re-init stays in sync.
+        if (micBtn.addEventListener && !micBtn._holdWired) {
+          micBtn._holdWired = true;
+          micBtn.addEventListener('pointerdown', e => {
+            if (e && e.button != null && e.button !== 0) return;
+            if (!canListen() || listening || talking() || convoMode || (busyNow() && !coordinator)) return;
+            micBtn._holdStart = Date.now();
+            micBtn._skipClick = true;
+            clearResumeCue();
+            startListening();
+          });
+          const endHold = () => {
+            if (!micBtn._holdStart) return;
+            const held = Date.now() - micBtn._holdStart;
+            micBtn._holdStart = 0;
+            if (held >= 350 && listening && !convoMode) stopListening();
+            setTimeout(() => { if (micBtn) micBtn._skipClick = false; }, 0);
+          };
+          micBtn.addEventListener('pointerup', endHold);
+          micBtn.addEventListener('pointercancel', endHold);
+        }
+      }
     }
     if (toggleBtn) {
       // The speaker toggle needs only Audio + fetch (neural playback) — it is NO LONGER hidden when
@@ -2184,6 +2324,7 @@ const Voice = (() => {
     if (!init._esc) { init._esc = true; document.addEventListener('keydown', e => { if (e.key === 'Escape' && convoMode) { e.preventDefault(); savePref(LS_CONVO, false); stopConvo(); } }); }
     // unlock browser audio on the first user gesture so the agent's voice is never silently swallowed after a reload
     if (!init._audio) { init._audio = true; ['pointerdown', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, armAudio, { capture: true })); }
+    wireToolAcks();
     // were they hands-free last session? the refresh reset it — invite a one-tap resume (skipped during the
     // awakening, which owns the COMMS input). Never auto-starts; the click is the required mic-permission gesture.
     if (opts.resumeCue !== false && canListen() && loadPref(LS_CONVO, false)) showResumeCue();
