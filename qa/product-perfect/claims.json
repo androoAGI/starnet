@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "3a140238bc37d5257b11fafaf3aaa5a82a5c0694",
+    "sourceCommit": "35f62dc2d4f7ba6dba070fe9161631bc75ccf1e1",
     "pathSetSha256": "e072f91f3de77462b2b9b67185e3e877c80ba9e126834019d473a19007c6a618",
     "files": [
       {
@@ -1013,8 +1013,8 @@
       },
       {
         "path": "frontend/app/propsprites.js",
-        "bytes": 216797,
-        "sha256": "4db45f259723600e425149b12539f1a74798c024f496baa2e8d2b24527afce2d"
+        "bytes": 217018,
+        "sha256": "6d7fc48df9ddf42fc5ea545545ab3fd1d6d678d9546f79d360beb98c2d0efe60"
       },
       {
         "path": "frontend/app/prospect.js",
