@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "16162b3714a45378728a569da082f04d05ca8335",
+    "sourceCommit": "0f2e700d46571eb2c7bda70514e4b9c7bde4c0fb",
     "pathSetSha256": "e072f91f3de77462b2b9b67185e3e877c80ba9e126834019d473a19007c6a618",
     "files": [
       {
@@ -338,8 +338,8 @@
       },
       {
         "path": "frontend/app/contextstrip.js",
-        "bytes": 15299,
-        "sha256": "576c69c39b8f43df69bf124dd9f6111150dcaa32b14351b8751f492d9b985cba"
+        "bytes": 16325,
+        "sha256": "c407a02db8c159b6d3176f675e9bc9f5e027e5264ca91c3e83b12e976d30f5c0"
       },
       {
         "path": "frontend/app/conveyor.js",
@@ -1933,8 +1933,8 @@
       },
       {
         "path": "frontend/css/comms-layout.css",
-        "bytes": 17079,
-        "sha256": "1a447c668c48e4fe5c2f0c84fbb13b71cd34f0cb73e7d841e509901525a6881f"
+        "bytes": 29019,
+        "sha256": "5fdf5d97b9e54032ef22c9a64bdc50e96ab42d4667a6cbbc47dc1a7cda5ac395"
       },
       {
         "path": "frontend/css/comms.css",

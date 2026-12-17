@@ -80,8 +80,29 @@ const ContextStrip = (() => {
         return;
       }
     }
+    // Plain-text asides have no heading element. Separate their existing
+    // introductory phrase from the copy, without rewriting the message or
+    // moving any choice, editor, evidence or live question controls.
+    function captionAside(row) {
+      const body=row.querySelector(':scope > .body');
+      const first=body?.firstChild;
+      if (first?.nodeType!==3 || row.querySelector('.cf-aside-title')) return;
+      const lead=/^((?:✦|▼|◆|⚑) [^\n—]{1,42})( — )/.exec(first.data);
+      if (!lead) return;
+      const title=document.createElement('span');
+      title.className='cf-aside-title';
+      title.textContent=lead[1];
+      const dash=document.createElement('span');
+      dash.className='cf-aside-dash';
+      dash.textContent=lead[2];
+      const copy=document.createElement('span');
+      copy.className='cf-aside-copy';
+      copy.textContent=first.data.slice(lead[0].length);
+      first.replaceWith(title,dash,copy);
+    }
     function inspect(node) {
       if (node.parentNode!==log || !node.classList) return;
+      if (node.classList.contains('nudge')) captionAside(node);
       if (node.classList.contains('run-fold')) pair(node);
       if (node.classList.contains('broadcast')) trophy(node);
     }
