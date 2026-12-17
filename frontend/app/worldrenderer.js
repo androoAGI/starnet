@@ -15,8 +15,8 @@ const WorldRenderer = (() => {
     uniform float uNight;
     vec3 nightShift(vec3 col) {
       float y = dot(col, vec3(.253,.656,.091));
-      float v = max(0., y*1.36-.076);
-      float warm = smoothstep(.012,.16,col.r-col.b);
+      float v = max(0., y*1.31-.059);
+      float warm = smoothstep(-.018,.18,col.r-col.b);
       vec3 steel = mix(vec3(.49,.96,1.18),vec3(.96,1.11,1.15),smoothstep(.1,.6,v));
       vec3 amber = mix(vec3(1.37,.82,.39),vec3(1.3,1.05,.76),smoothstep(.2,.79,v));
       vec3 tint = vec3(.047,.065,.086) + v*mix(steel,amber,warm);
@@ -49,8 +49,8 @@ const WorldRenderer = (() => {
   }
   function nightPixel(pixel) {
     const r=(pixel&255)/255, g=((pixel>>>8)&255)/255, b=((pixel>>>16)&255)/255;
-    const y=.253*r+.656*g+.091*b, v=Math.max(0,y*1.36-.076);
-    const warm=smooth((r-b-.012)/.148), s=smooth((v-.1)/.5), a=smooth((v-.2)/.59);
+    const y=.253*r+.656*g+.091*b, v=Math.max(0,y*1.31-.059);
+    const warm=smooth((r-b+.018)/.198), s=smooth((v-.1)/.5), a=smooth((v-.2)/.59);
     const red=nightByte(.047,v,.49+.47*s,1.37-.07*a,warm,r,y);
     const green=nightByte(.065,v,.96+.15*s,.82+.23*a,warm,g,y);
     const blue=nightByte(.086,v,1.18-.03*s,.39+.37*a,warm,b,y);
@@ -207,6 +207,7 @@ const WorldRenderer = (() => {
     let geometry = null, baked = null, lighting = null, frame = null, preparedLight = null, presentationFixtures = [];
     const floorDetail = !classic && typeof MeridianPlate !== 'undefined'
       ? MeridianPlate.createFocus() : null;
+    const FIXTURE_GAIN = .79;
     let fixedRig = false;
     let lightKnobs = '';   // the industrial pool cut + key WorldLight was last configured with
     let frames = 0, rebuilds = 0, entityCount = 0, lastStart = 0, startedAt = 0;
@@ -219,8 +220,8 @@ const WorldRenderer = (() => {
     function profile(t) {
       if (!night || !fixedRig || !t.wallBounce) return t;
       const cut = finite(t.cut, 1), amount = Math.max(0, Math.min(1, (2.4 - cut) / 1.4));
-      return { ...t, night: true, cut: cut - .17*amount, shafts: .41,
-        fixtureTint: .13, ambientLift: .14, roomBounce: .39 };
+      return { ...t, night: true, cut: cut - .17*amount, shafts: .95,
+        fixtureTint: .27, ambientLift: .14, roomBounce: .39 };
     }
     const poolKnobs = t => t ? t.cut + ',' + t.key : '';
     function begin(input) {
@@ -271,6 +272,10 @@ const WorldRenderer = (() => {
       if (baked && baked.baseCv) {
         if (floorDetail) floorDetail.draw(ctx,frame,staticGround);
         else staticGround(ctx);
+        if (night && fixedRig) lighting?.drawSurface?.(ctx, {
+          fixtures: presentationFixtures, fixedRig, fixtureGain: FIXTURE_GAIN,
+          ambient: typeof StationBake !== 'undefined' ? StationBake.LIGHT?.ambient : undefined
+        });
       }
     }
     function drawEntities(ctx, items) {
@@ -282,7 +287,7 @@ const WorldRenderer = (() => {
     }
     function prepareLight(lights, params) {
       if (!lighting || classic) return false;
-      preparedLight = Object.assign({ lights: lights || [], fixtures: presentationFixtures, fixedRig, fixtureGain: .79,
+      preparedLight = Object.assign({ lights: lights || [], fixtures: presentationFixtures, fixedRig, fixtureGain: FIXTURE_GAIN,
         now: frame.now, reducedMotion: !!frame.reducedMotion }, params || {});
       // Prepare before the depth pass: a CRT that stops working must stop lighting
       // its operator and casting a shadow in this very frame, including after rebake.
