@@ -110,6 +110,17 @@ const HullFittings=(()=>{
     // Retain a 20px manual assembly plus its two three-pixel margins.
     return s.rail>=26;
   }
+  function installed(s){
+    const a=shape(s,s.part,s.flip);
+    if(s.mount||!s.companion)return a;
+    // Scale a complete fitting, never crop its feet. Use the device's
+    // measured length because a side rail can be taller than its hardware.
+    const side=a.kind==='x',axis=side?'h':'w',pos=side?'y':'x';
+    const length=Math.min(a[axis],Math.max(side?60:88,a[axis]*Math.abs(s.companion)));
+    const b=shape({...s,rail:length+(side?6:0)},s.part,s.flip);
+    b[pos]=a[pos]+(a[axis]-b[axis])*(s.companion>0 ? .94 : .06);
+    return b;
+  }
   function layout(G){
     // Changing the backdrop leaves geometry intact. Share the plan between
     // Build hit tests and World, rebuilding only when this distinction changes.
@@ -141,7 +152,7 @@ const HullFittings=(()=>{
           if(!buckets.has(k))buckets.set(k,[]);
           buckets.get(k).push(a);
         }
-        if(s.part!=='empty')s.art=shape(s,s.part,s.flip);
+        if(s.part!=='empty')s.art=installed(s);
       }
       if(blocked.size){
         plan.all=plan.all.filter(s=>!blocked.has(s));

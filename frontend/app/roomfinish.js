@@ -138,6 +138,41 @@ const RoomFinish = (() => {
     return !shipExterior(hull,wall)||
       (hull==='station'&&!shipWalls.has(wall)&&naturalDecks.has(G.matOf?.(id)));
   }
+  // Plan each continuous wall independently, before applying saved choices.
+  // 1 is a full rack and 0 leaves an editable bay clear. Smaller companions
+  // tuck against the next (+) or previous (-) rack inside their own footprint.
+  const ends=[[],[1],[.76,1],[.68,1,-.75],[1,-.67,.73,1]];
+  function arrangeRun(row,start,pool,first,reverse){
+    const pattern=[];
+    let left=row.length-start;
+    // Break long walls into groups of two and three. Leave a service gap
+    // between groups, but avoid putting a lone device at the very end.
+    while(left>4){
+      if(left>5&&(left%3===0||left%4===0))pattern.push(.69,1,-.77,0);
+      else pattern.push(1,-.72,0);
+      left=row.length-start-pattern.length;
+    }
+    pattern.push(...ends[left]);
+    if(reverse)pattern.reverse();
+
+    // Centre the room's signature piece on a full rack. Pick the remaining
+    // equipment without repetition until the family's whole set is visible.
+    const occupied=[],mid=(pattern.length-1)/2;
+    let lead=-1;
+    for(let i=0;i<pattern.length;i++){
+      const s=row[start+i],k=pattern[i];
+      if(!k){s.part='empty';continue}
+      if(k!==1)s.companion=reverse?-k:k;
+      else if(lead<0||Math.abs(i-mid)<Math.abs(lead-mid))lead=i;
+      occupied.push(i);
+    }
+    // A second pass starts out of phase and uses a coprime stride so a
+    // 240-tile wall doesn't repeat a strip of identical hardware.
+    const size=pool.length;
+    const rank=i=>i<size?i:1+(i-size)*(size%3===0?size-1:3);
+    const offset=first+size-rank(occupied.indexOf(lead))%size;
+    for(let i=0;i<occupied.length;i++)row[start+occupied[i]].part=pool[(offset+rank(i))%size];
+  }
   function slots(G,landed=false){
     const all=[],rooms=new Map(),grid=G.zoneGrid,cols=G.COLS,rows=G.ROWS;
     const at=(x,y)=>x>=0&&x<cols&&y>=0&&y<rows?grid[G.idx(x,y)]:null;
@@ -176,7 +211,7 @@ const RoomFinish = (() => {
             if(start===null)continue;
             const span=u-start;
             if(span>=3){
-              const count=Math.ceil(span/(side?14:18));
+              const count=Math.ceil(span/(side?14:18)),base=list.length,first=next;
               for(let j=0;j<count;j++){
                 const a=start+Math.floor(j*span/count),b=start+Math.floor((j+1)*span/count),center=(a+b)/2;
                 const px=side?v+(dx>0?1:0):center,py=side?center:v+(dy>0?1:0);
@@ -188,6 +223,7 @@ const RoomFinish = (() => {
                   x:Math.round((px-z.x1)*4096/(z.x2-z.x1+1)),y:Math.round((py-z.y1)*4096/(z.y2-z.y1+1))};
                 list.push(slot);all.push(slot);
               }
+              if(auto&&count>1)arrangeRun(list,base,pool,first,dx>0||dy>0);
             }
             start=null;
           }

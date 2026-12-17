@@ -171,6 +171,79 @@ assert.equal(Finish.clean({mounts:[null,{...top,x:-1},{...top,part:'__proto__'}]
   assert.ok(north.length>=2);
   assert.equal(new Set(north.map(s=>s.part)).size,north.length,'separate roof runs keep cycling');
 }
+// Sweep both axes through every supported length, including each point
+// where another socket first opens. Check the rendered gear, not just ids.
+function checkClearance(slots){
+  const visible=slots.filter(s=>s.art);
+  for(let i=0;i<visible.length;i++){
+    const s=visible[i],a=s.art,base=Art.shape(s,s.part,s.flip);
+    assert.ok(a.w>0&&a.h>0&&a.x>=base.x-1e-6&&a.y>=base.y-1e-6&&
+      a.x+a.w<=base.x+base.w+1e-6&&a.y+a.h<=base.y+base.h+1e-6,'inside the full reserved fitting');
+    for(let j=0;j<i;j++){
+      const b=visible[j].art;
+      assert.ok(a.x>=b.x+b.w||b.x>=a.x+a.w||a.y>=b.y+b.h||b.y>=a.y+a.h,'clear of other artwork');
+    }
+  }
+}
+{
+  for(let length=3;length<=240;length++)for(const vertical of [false,true]){
+    const st=WM.create(),id=st.spawnRoomId();
+    assert.ok(st.resizeRoom(id,{x1:0,y1:0,x2:vertical?10:length-1,y2:vertical?length-1:10}).ok);
+    const G=st.projectGeometry({},true),plan=Art.layout(G);
+    assert.equal(Art.layout(G),plan);
+    checkClearance(plan.all);
+    for(const edge of vertical?['w','e']:['n','s']){
+      const row=plan.rooms.get(id).filter(s=>s.edge===edge);
+      const parts=row.filter(s=>s.art).map(s=>s.part);
+      const pool=edge==='n'?8:edge==='s'?6:7; // hab equipment
+      assert.equal(row.length,Math.ceil(length/(vertical?14:18)),'all sockets stay available');
+      assert.equal(new Set(parts).size,Math.min(parts.length,pool),'use each design before cycling');
+      if(parts.length>pool+1)assert.notDeepEqual(parts.slice(pool),parts.slice(0,parts.length-pool),'no repeated strip');
+      if(row.length>=5)assert.ok(parts.length<row.length&&parts.length>=row.length*.6,'leave service gaps');
+      if(row.length>1)assert.ok(row.some(s=>s.companion)&&row.some(s=>s.art&&!s.companion));
+    }
+  }
+}
+// Check long concave walls, an enclosed courtyard and a staircase.
+for(const boxes of [
+  [[0,42,85,54],[0,0,17,41],[66,0,85,41]],
+  [[0,0,79,9],[0,10,9,49],[70,10,79,49],[0,50,79,59]],
+  [[0,0,29,9],[0,10,51,19],[0,20,78,29],[0,30,116,39]],
+  [[40,0,54,24],[0,25,99,39],[40,40,54,87]]
+]){
+  const st=WM.create(),rects=boxes.map(([x1,y1,x2,y2])=>({x1:x1+30,y1,x2:x2+30,y2}));
+  assert.ok(st.addRoom({kind:'factory',rects}).ok);
+  const G=st.projectGeometry(),plan=Art.layout(G);
+  checkClearance(plan.all);
+  assert.ok(plan.rooms.get(st.roomAt(rects[0].x1,0)).some(s=>s.art&&s.companion));
+}
+{
+  const st=WM.create(),id=st.spawnRoomId();
+  assert.ok(st.resizeRoom(id,{x1:0,y1:0,x2:239,y2:239}).ok);
+  const G=st.projectGeometry({},true),initial=Art.layout(G).rooms.get(id);
+  checkClearance(initial);
+  assert.equal(initial.length,64);
+  const free=initial.find(s=>s.edge==='n'&&!s.art);
+  const small=initial.find(s=>s.edge==='n'&&s.companion);
+  const code=require('node:fs').readFileSync(require.resolve('../frontend/app/hullpalette.js'),'utf8');
+  const palette=require('node:vm').runInNewContext(code+';HullPalette',{HullFittings:Art,RoomFinish:Finish});
+  palette.open('hull');
+  const point=(x,y)=>({tx:Math.floor(x/12)+G.origin.tx,ty:Math.floor(y/12)+G.origin.ty});
+  const a=small.art;
+  assert.equal(palette.hit(G,point(a.x+a.w/2,a.y+a.h/2)),small,'click the painted companion');
+  assert.ok(palette.apply(st,G,id,point(free.px*12,free.py*12-6)).ok,'install in a service gap');
+  const read=s=>Art.layout(s.projectGeometry({},true)).rooms.get(s.spawnRoomId());
+  const edited=read(st);
+  const i=initial.indexOf(free);
+  assert.equal(edited[i].part,'relay');
+  assert.deepEqual(edited.filter((_,j)=>j!==i),initial.filter((_,j)=>j!==i),'a manual change is local');
+  assert.ok(st.setFinish(id,{edge:small.edge,x:small.x,y:small.y,part:'dish',flip:true}).ok);
+  const custom=read(st),rack=custom[initial.indexOf(small)];
+  assert.deepEqual(rack.art,Art.shape(rack,'dish',true),'manual mounts keep full scale and flip');
+  assert.deepEqual(read(WM.deserialize(st.serialize())),custom,'large layout survives reload');
+  st.undo();assert.deepEqual(read(st),edited);
+  st.undo();assert.deepEqual(read(st),initial);
+}
 const shape=WM.create();
 assert.ok(shape.addRoom({kind:'factory',rects:[{x1:32,y1:0,x2:58,y2:6},{x1:32,y1:7,x2:39,y2:24}]}).ok);
 const g=shape.projectGeometry(),plan=Art.layout(g);
@@ -379,7 +452,7 @@ async function verifyHullContact(){
     global.U={hash:()=>17,shade:c=>c};
     const Bake=require('../frontend/app/stationbake.js');
     verifyDoorEdits(Bake);
-    for(const n of [3,6,11,18]){
+    for(const n of [3,6,11,18,19,53,91]){
       const station=WM.create(),id=station.spawnRoomId();
       assert.ok(station.resizeRoom(id,{x1:0,y1:0,x2:n-1,y2:n-1}).ok);
       const G=station.projectGeometry(),hull=Bake.bake(G).baseCv;
@@ -388,8 +461,10 @@ async function verifyHullContact(){
       const tested=new Set();
       for(const s of Art.layout(G).all)for(const key of Object.keys(Finish.parts)){
         if(!Finish.canMount(key,s.edge))continue;
-        for(const flip of [false,true]){
-          const a=Art.shape(s,key,flip),x0=Math.floor(a.x),y0=Math.floor(a.y);
+        // Actual fitted companions must also contact the hull after scaling.
+        const views=s.art&&s.part===key?[false,true,'auto']:[false,true];
+        for(const flip of views){
+          const a=flip==='auto'?s.art:Art.shape(s,key,flip),x0=Math.floor(a.x),y0=Math.floor(a.y);
           const w=Math.ceil(a.w)+1,h=Math.ceil(a.h)+1;
           ctx.clearRect(0,0,w,h);
           ctx.save();ctx.translate(-x0,-y0);Art.blit(ctx,a,sheets[a.atlas],0,true);ctx.restore();
