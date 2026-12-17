@@ -1146,9 +1146,7 @@ const WorldModel = (() => {
       }
       return (roomIdx = m);
     }
-    // This mount follows geometry, so a move, resize or undo cannot leave a
-    // detached screen. The saved prop only needs its footprint and app link.
-    function displayOnWall(p) {
+    function displayOnWall(p) { // Derive the mount after moves, resizes and undo.
       if (p.t!=='app_display_stand') return false;
       for (let i=0;i<screenWidth(p.t);i++) if (roomAt(p.x+i,p.y-1)) return false;
       return true;
