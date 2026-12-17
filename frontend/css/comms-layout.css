@@ -435,6 +435,12 @@ html:not(.hud-mode) body.vx.glass-demo:not(.hud-mode):not(.vx-b) {
           border: 0; border-radius: 0; background: none; box-shadow: none; padding: 0;
         }
         & .turnin-item { padding: 6px 0; gap: 6px; min-width: 0; }
+        & .receipt-item {
+          display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px;
+          & .turnin-kind { font-size: var(--focus-label); letter-spacing: .06em; }
+          & .receipt-text { flex: 1 1 100%; font-size: var(--focus-text); line-height: 1.36; }
+          &:not(.vetoed) .receipt-text { color: var(--focus-copy); }
+        }
         & :is(.turnin-slot,.turnin-rate,.consent-btns,.consent-payload,.ws-files,.ws-try,.ws-line) { min-width: 0; max-width: 100%; }
         & :is(.consent-btns,.turnin-rate,.tc-actions) { margin: 6px 0 0; gap: 4px 14px; flex-wrap: wrap; }
         & :is(.ws-pane,.ws-vcmd,.lr-row,.lr-applied-row,.tc-understanding,.tc-sample) { border-top: 1px solid var(--focus-rule); padding-block: 6px; }
@@ -466,6 +472,10 @@ html:not(.hud-mode) body.vx.glass-demo:not(.hud-mode):not(.vx-b) {
       }
       & > .cmsg.nudge + .choice-row {
         margin-top: 0; padding: 7px 0 0 13px; border-left: var(--focus-aside-rule);
+      }
+      /* Unranked forks have no recommendation. Only accent the lead
+         action of an explicitly captioned suggestion. */
+      & > .cmsg.nudge:has(.cf-aside-title) + .choice-row {
         & .choice:first-child:not(.quiet) { --key-ink: var(--focus-aside); }
         & .choice:not(:first-child,.suggested) { --key-ink: var(--focus-meta); }
       }
@@ -475,7 +485,7 @@ html:not(.hud-mode) body.vx.glass-demo:not(.hud-mode):not(.vx-b) {
         border: 0; border-left: 1px solid var(--focus-rule); border-radius: 0; background: none; box-shadow: none;
       }
       & > .cmsg.system:not(.system + .system,.trim-marker) { margin-top: 16px; }
-      & > .cmsg.system > .who { color: var(--focus-meta); margin-bottom: 4px; }
+      & > .cmsg.system > .who { color: var(--focus-meta); margin-bottom: 4px; font-size: 16px !important; }
       & > .cmsg.system:is(.err,.warn) { border-left-color: var(--warn); }
       & > .cmsg.system.err { border-left-color: var(--bad); }
       & > .cmsg.agent.err:not(.tool) > .body { border: 0; border-left: 1px solid var(--bad); padding: 0 0 0 13px; border-radius: 0; color: var(--bad); }
@@ -554,7 +564,7 @@ html:not(.hud-mode) body.vx.glass-demo:not(.hud-mode):not(.vx-b) {
     & :is(#chat-log,#group-chat,#chat-handoff,#cf-context,.fnv-dialogue)
       :is(.consent-btn:not(.thumb),.choice,.dg-key,.tb-read-assump,.gc-ok,.gc-q-choice,.gc-preview-head a,
           .gc-preview-head button,.gc-transfer button,.gc-state .bb,.lr-undo,.fnv-opt,.fnv-custom-send,
-          .fnv-custom-back,.fnv-more,.cf-review,.sys-door,.receipt-veto,[data-handoff]) {
+          .fnv-custom-back,.fnv-more,.cf-review,.sys-door,.receipt-veto,.deliverable-folder,[data-handoff]) {
       --sn-type-control: var(--focus-key);
       --key-ink: var(--focus-agent);
       max-width: 100%; min-width: 0; min-height: 30px; padding: 2px 0;
@@ -567,6 +577,10 @@ html:not(.hud-mode) body.vx.glass-demo:not(.hud-mode):not(.vx-b) {
       &:is(.quiet,.skip,.tc-skip) { --key-ink: var(--focus-meta); }
       &:is(.primary,.suggested,.lit,.confirm,.consent-confirm,.cf-review,[data-handoff="run"]) { --key-ink: var(--focus-aside); }
       &:is(.danger,.deny) { --key-ink: var(--bad); }
+      &.deliverable-folder {
+        margin-inline: 8px 0; gap: 4px; max-width: calc(100% - 8px);
+        & .fb-label { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+      }
       &:is(:hover,:focus-visible):not(:disabled) { background: var(--focus-over) !important; text-decoration: underline; }
       &:focus-visible { outline: 1px solid var(--focus-agent); outline-offset: 2px; }
       &:is(.sel,.chosen,[aria-pressed="true"]) { background: var(--focus-pick) !important; text-decoration: underline; }
@@ -636,6 +650,7 @@ html:not(.hud-mode) body.vx.glass-demo:not(.hud-mode):not(.vx-b) {
     }
     & .fnv-dialogue {
       --sn-type-prose: var(--focus-text);
+      &:not(.fnv-tour) .fnv-line { flex: 0 0 auto; min-height: 0; font-size: var(--focus-text); }
       & .fnv-line { border-left: 1px solid var(--focus-rule); padding-left: 13px; color: var(--focus-copy); line-height: 1.36; }
       & :is(.fnv-speaker,.fnv-stage) { text-shadow: none; color: var(--focus-agent); }
     }
