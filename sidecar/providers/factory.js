@@ -242,6 +242,8 @@
         ? Object.assign({}, profile.extraHeaders || {}, opts.headers || {})
         : undefined;
       const orCache = profile.explicitCache === 'openrouter' ? getOpenRouter() : null;
+      const agentApi = id === 'perplexity' && typeof require === 'function' && typeof process !== 'undefined' && process.env.STARNET_PERPLEXITY_AGENT === '1'
+        ? require('./perplexity-agent.js') : null;
       return getOpenAICompatible().makeOpenAICompatibleProvider(Object.assign({
         fetch: opts.fetch,
         clock: opts.clock,
@@ -253,13 +255,14 @@
         routedIdHint: id !== 'custom' && id !== 'ollama',
         key: isDeviceOAuth ? (opts.token || opts.key) : opts.key,
         baseUrl: opts.baseUrl || profile.baseUrl,
-        chatPath: profile.chatPath,
+        chatPath: agentApi ? (/\/v1\/?$/.test(opts.baseUrl || profile.baseUrl) ? '/responses' : '/v1/responses') : profile.chatPath,
+        agentApi,
         modelsPath: profile.modelsPath,
         modelsRequireAuth: profile.modelsRequireAuth !== false && id !== 'custom',
         reasoningEffort: opts.reasoningEffort,
         // profile wire hints: does this endpoint document `reasoning_effort`, and is tool support
         // asserted/denied at the provider level (fallback when the catalog carries no capability data)?
-        sendReasoningEffort: profile.wireReasoningEffort === true,
+        sendReasoningEffort: !agentApi && profile.wireReasoningEffort === true,
         // per-model levels the profile documents where the catalog publishes none (openai), the OFF value an
         // endpoint documents outside its declared lists (deepseek 'none'), and DeepSeek's reasoning_content replay
         reasoningModels: profile.reasoningModels,

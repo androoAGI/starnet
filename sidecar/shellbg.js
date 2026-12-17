@@ -236,6 +236,7 @@
       commitSpill(r);
       return {
         bgId: r.bgId, pid: r.child && r.child.pid || null, cmd: r.cmd, running: r.running, exitCode: r.exitCode, killed: r.killed,
+        clientOnly: r.clientOnly,
         killState: r.killState || null, survivors: r.survivors ? r.survivors.slice() : [],
         ms: Math.max(0, (r.endedAt != null ? r.endedAt : now()) - r.startedAt),
         tail: r.out.slice(-2000), ...spillFacts(r)
@@ -295,6 +296,8 @@
       const bgId = newId ? 'bg_' + String(newId()).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64) : 'bg_' + (++seq);
       const pid = Number(child && child.pid) > 0 ? Number(child.pid) : 0;
       const rec = { bgId, agentId, cmd, child, pid, isWin, out: '', running: true, exitCode: null, killed: false, startedAt: now(), endedAt: null, dropped: 0, stdinClosed: false, outputPath: null, outputBytes: 0, outputSpillError: '',
+        // An argv-form backend child (docker exec) is the host client. Its PID says nothing about descendants inside.
+        clientOnly: !!(o.file && Array.isArray(o.args)),
         spillStaged: 0, spillDirty: false, spillTimer: null, spillCapped: false,
         killRequested: false, killState: null, killPromise: null, survivors: null, survivorRows: null, exitSeen: false, exitAt: null, rootCreated: 0, waiters: [], receiptReleased: false };
       // record a REDACTED command to the on-disk ledger — a backgrounded command can carry a secret on its argv
@@ -426,6 +429,7 @@
 
       return {
         ok: true, bgId: r.bgId, running: r.running, exitCode: r.exitCode, killed: r.killed, cmd: r.cmd,
+        clientOnly: r.clientOnly, killState: r.killState, survivors: r.survivors && r.survivors.slice(),
         lines: page.map(x => x[1]), firstLineNo: page.length ? page[0][0] : 0, lineNos: page.map(x => x[0]),
         offset: off, returned: page.length,
         totalLines: all.length, matchedLines: needle ? numbered.length : null, grep: opts.grep || null,
@@ -633,7 +637,7 @@
           }
         }
         if (!res.verified) r.killPromise = null;   // unsettled: the next request retries (see above)
-        return Object.assign({ bgId: r.bgId }, res);
+        return Object.assign({ bgId: r.bgId, clientOnly: r.clientOnly }, res);
       }, (e) => {
         bgFailNote('shellbg.kill', e);
         r.killState = 'unverified';
@@ -646,7 +650,7 @@
     function kill(agentId, bgId) {
       const r = own(agentId, bgId);
       if (!r) return Promise.resolve({ ok: false, error: 'no such background process' });
-      if (!r.running && !r.killRequested) return Promise.resolve({ ok: true, alreadyExited: true, bgId: r.bgId });
+      if (!r.running && !r.killRequested) return Promise.resolve({ ok: true, alreadyExited: true, bgId: r.bgId, clientOnly: r.clientOnly });
       return startKill(r, true);
     }
 

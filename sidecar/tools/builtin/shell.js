@@ -2853,7 +2853,8 @@
             : bg.start({ agentId: aid, cmd: runCmd, cwd: cwd, isWin: isWin });
           return Promise.resolve(started).then(function (r) {
           const content = r.ok
-            ? 'Started background process ' + r.bgId + ' in your workspace. It keeps running while you work — check it with shell.bg.status (id "' + r.bgId + '"), read its full log with shell.bg.read, send it input with shell.bg.write, stop it with shell.bg.kill.'
+            ? 'Started background process ' + r.bgId + ' in your workspace. Check it with shell.bg.status (id "' + r.bgId + '"), read its log with shell.bg.read, send input with shell.bg.write or request a stop with shell.bg.kill.'
+              + (environmentBackendId === 'docker' ? ' This handle tracks the Docker client. A container loopback URL alone cannot prove ownership of a host browser.test_navigate URL. Client exit does not confirm server shutdown.' : '')
             : 'Could not start a background process: ' + r.error;
           // a real handle now exists: its controls ride the next call (a no-op where they were already advertised)
           return r.ok ? { content: content, summary: 'bg started ' + r.bgId, control: { revealTools: BG_CONTROLS.slice() } }
@@ -2979,12 +2980,12 @@
           const saved = v.outputSpillVerified ? '\n[full output: ' + v.outputBytes + ' bytes durably appended to ' + spillPath(v.outputPath, ctx) + ']'
             : v.outputSpillCapped ? '\n[output log: the first ' + v.outputBytes + ' bytes are durably appended to ' + spillPath(v.outputPath, ctx) + '; the log stopped at its cap, later output is only in the memory ring]'
             : (v.outputSpillError ? '\n[full-output spill failed: ' + v.outputSpillError + ']' : '');
-          const state = v.running ? 'RUNNING' + killNote(v) : v.lost ? 'LOST — ' + (v.remoteBoundary || 'remote process identity is unconfirmed') : 'exited ' + v.exitCode + (v.killed ? ' (killed)' : '') + killNote(v);
-          return withLiveControls({ content: '[' + v.bgId + '] ' + state + ' · ' + v.ms + 'ms · ' + v.cmd + saved + '\n--- output tail ---\n' + redact(v.tail || '(none)'), summary: v.running ? 'running' : v.lost ? 'lost' : 'exited ' + v.exitCode }, [v]);
+          const state = backgroundState(v);
+          return withLiveControls({ content: '[' + v.bgId + '] ' + state + ' · ' + v.ms + 'ms · ' + v.cmd + saved + '\n--- output tail ---\n' + redact(v.tail || '(none)'), summary: v.clientOnly ? state : v.running ? 'running' : v.lost ? 'lost' : 'exited ' + v.exitCode }, [v]);
         }
         const list = await Promise.resolve(source ? source.statusBackground(aid) : bg.status(aid)) || [];
         if (!list.length) return { content: 'No background processes.', summary: '0' };
-        return withLiveControls({ content: list.map(function (v) { return '[' + v.bgId + '] ' + (v.running ? 'RUNNING' : v.lost ? 'LOST (identity mismatch)' : 'exited ' + v.exitCode) + killNote(v) + ' · ' + v.cmd; }).join('\n'), summary: list.length + ' process(es)' }, list);
+        return withLiveControls({ content: list.map(function (v) { return '[' + v.bgId + '] ' + backgroundState(v) + ' · ' + v.cmd; }).join('\n'), summary: list.length + ' process(es)' }, list);
       }
     };
     // a status that SHOWS a running process (one started by another run of this agent while this one ran) brings its
@@ -2995,6 +2996,12 @@
     }
     // A kill is reported only as far as it was proven (shellbg.js killState): never "(killed)" for a tree that
     // may still be running.
+    function backgroundState(v) {
+      if (v.lost) return 'LOST — ' + (v.remoteBoundary || 'remote process identity is unconfirmed');
+      const state = v.running ? 'RUNNING' : 'exited ' + v.exitCode;
+      if (v.clientOnly) return 'host client ' + state + killNote(v) + (v.running ? '' : ' (container process shutdown unverified)');
+      return state + (v.killed && !v.running ? ' (killed)' : '') + killNote(v);
+    }
     function killNote(v) {
       if (!v || !v.killState || v.killState === 'verified') return '';
       if (v.killState === 'pending') return ' (kill in progress — not yet confirmed)';
@@ -3044,7 +3051,8 @@
         const waited = Number(r.waitedMs) || 0;
         const tail = '\n--- output tail ---\n' + redact(r.tail || '(none)');
         if (r.state === 'exited') {
-          return { content: '[' + r.bgId + '] exited ' + r.exitCode + (r.killed ? ' (killed)' : '') + killNote(r) + ' · after waiting ' + waited + 'ms · ' + r.cmd + tail, summary: 'exited ' + r.exitCode };
+          const state = backgroundState(r);
+          return { content: '[' + r.bgId + '] ' + state + ' · after waiting ' + waited + 'ms · ' + r.cmd + tail, summary: r.clientOnly || r.lost ? state : 'exited ' + r.exitCode };
         }
         if (r.state === 'cancelled') {
           return { content: '[' + r.bgId + '] still RUNNING — the wait was cancelled after ' + waited + 'ms · ' + r.cmd + tail, summary: 'wait cancelled' };
@@ -3088,7 +3096,7 @@
         const opts = { offset: args && args.offset, limit: args && args.limit, grep: args && args.grep };
         const r = await Promise.resolve(source ? source.readBackground(aid, id, opts) : bg.read(aid, id, opts));
         if (!r || !r.ok) return { content: 'Could not read: ' + ((r && r.error) || 'unknown error'), summary: 'not read' };
-        const head = '[' + r.bgId + '] ' + (r.running ? 'RUNNING' : 'exited ' + r.exitCode + (r.killed ? ' (killed)' : '')) + ' · ' + r.cmd;
+        const head = '[' + r.bgId + '] ' + backgroundState(r) + ' · ' + r.cmd;
         const scope = r.grep
           ? (r.matchedLines + ' line(s) match "' + r.grep + '" of ' + r.totalLines + ' held; showing ' + r.returned + ' from match ' + (r.offset + 1))
           : ('lines ' + (r.returned ? r.firstLineNo : 0) + '–' + (r.returned ? r.firstLineNo + r.returned - 1 : 0) + ' of ' + r.totalLines + ' held');
@@ -3193,7 +3201,9 @@
     const bgKillTool = {
       name: 'shell.bg.kill', capability: 'workbench', impact: 'none', scope: 'write', requiresConsent: false,
       timeoutMs: BG_KILL_BUDGET_MS + 10000,
-      description: 'Stop one of your background processes by id (from shell.bg.status). Kills the whole process tree and confirms it is gone.',
+      description: environment && (environment.backendId === 'docker' || environment.backendId === 'ssh')
+        ? 'Request a stop by id (from shell.bg.status). Check the result for confirmation or an unverified stop.'
+        : 'Stop one of your background processes by id (from shell.bg.status). Kills the whole process tree and confirms it is gone.',
       schema: { type: 'object', required: ['id'], properties: { id: { type: 'string' } } },
       run: async function (args, ctx) {
         const aid = safeAgentId((ctx && ctx.agentId) || 'agent');
@@ -3216,10 +3226,11 @@
         }
         /* 'verified' is proof about HOST processes. On a docker/ssh backend the host-side record is the docker exec /
            ssh client, so a verified verdict says nothing about the job inside the container or on the remote host. */
-        const backendId = environment
+        const backendId = r.clientOnly ? 'docker' : environment
           ? (typeof environment.backendIdFor === 'function' ? environment.backendIdFor(aid) : environment.backendId)
           : null;
         const remote = !!(environment && backendId && backendId !== 'local');
+        if (remote && r.alreadyExited) return { content: 'The ' + backendId + ' backend already reported an exit for ' + id + '. Process tree shutdown is unverified.', summary: 'kill unconfirmed' };
         const proven = remote
           ? ' — the kill was sent through the ' + backendId + ' backend, but the process tree inside it could not be confirmed gone (unverified).'
           : (r && r.verified ? ' — the whole process tree (' + (r.killedPids || []).length + ' process(es)) is confirmed gone.' : '.');

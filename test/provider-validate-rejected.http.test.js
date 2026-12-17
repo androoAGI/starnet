@@ -25,6 +25,15 @@ const KEYS = { 'sk-ant-api03-good': 200, 'sk-ant-api03-empty': 200, 'sk-ant-usr-
   const server = http.createServer((rq, rs) => {
     const key = String(rq.headers['x-api-key'] || '');
     seen.push(rq.method + ' ' + rq.url);
+    if (rq.url === '/pplx/v1/responses') {
+      rs.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      rs.write('data: {"type":"response.output_text.delta","delta":"OK"}\n\n');
+      return rs.end('data: {"type":"response.completed","response":{"status":"completed"}}\n\n');
+    }
+    if (rq.url === '/pplx/chat/completions') {
+      rs.writeHead(403, { 'Content-Type': 'application/json' });
+      return rs.end(JSON.stringify({ error: { code: 'chat_completions_not_available', message: 'Sonar has migrated to the Agent API.' } }));
+    }
     if (!/\/v1\/models/.test(rq.url)) { rs.writeHead(404, { 'Content-Type': 'application/json' }); return rs.end('{}'); }
     const status = KEYS[key] || 401;
     rs.writeHead(status, { 'Content-Type': 'application/json' });
@@ -41,10 +50,28 @@ const KEYS = { 'sk-ant-api03-good': 200, 'sk-ant-api03-empty': 200, 'sk-ant-usr-
   const deadBaseUrl = 'http://' + HOST + ':' + gone.address().port + '/v1';
   await new Promise(resolve => gone.close(resolve));
   const fixture = SidecarFixture.create({ prefix: 'validate-rejected-', timeoutMs: 20000, env: {
-    SKYNET_CRON_ENABLED: '0', STARNET_CRON_ENABLED: '0', ANTHROPIC_API_KEY: '', SKYNET_ANTHROPIC_KEY: '', STARNET_ANTHROPIC_KEY: ''
+    SKYNET_CRON_ENABLED: '0', STARNET_CRON_ENABLED: '0', ANTHROPIC_API_KEY: '', SKYNET_ANTHROPIC_KEY: '', STARNET_ANTHROPIC_KEY: '',
+    STARNET_PERPLEXITY_AGENT: '0'
   } });
   try {
     await fixture.start();
+    const migrated = await fixture.json('POST', '/api/providers/validate', { provider: 'perplexity',
+      key: 'pplx-fixture-only', baseUrl: 'http://' + HOST + ':' + server.address().port + '/pplx' });
+    A.eq(migrated.body.verificationStatus, 'unavailable', 'retired chat endpoint does not invalidate the key');
+    A.eq(migrated.body.credentialVerified, false, 'a migration notice never approves credentials');
+    A.ok(/Agent API/.test(migrated.body.error) && !/pplx-fixture-only/.test(migrated.body.error), 'actionable migration message without the key');
+    A.eq(seen.filter(s => s === 'POST /pplx/chat/completions').length, 1, 'one legacy probe and no automatic resend');
+    A.ok(migrated.body.error.includes('/pplx/chat/completions'), 'error names the actual refused endpoint');
+    const enabled = SidecarFixture.create({ prefix: 'pplx-agent-', timeoutMs: 20000, env: {
+      SKYNET_CRON_ENABLED: '0', STARNET_CRON_ENABLED: '0', STARNET_PERPLEXITY_AGENT: '1'
+    } });
+    try {
+      await enabled.start();
+      const checked = await enabled.json('POST', '/api/providers/validate', { provider: 'perplexity',
+        key: 'pplx-fixture-only', baseUrl: 'http://' + HOST + ':' + server.address().port + '/pplx' });
+      A.eq(checked.body.credentialVerified, true, 'a completed local Agent stream verifies on the opt-in sidecar');
+      A.eq(seen.filter(s => s === 'POST /pplx/v1/responses').length, 1, 'one Responses probe');
+    } finally { await enabled.dispose(); }
     const check = (key, at) => fixture.json('POST', '/api/providers/validate', { provider: 'anthropic', key, baseUrl: at || baseUrl });
     // #190: every failed check ends with the URL it asked and where the base URL came from; the verdict's own words are unchanged
     const asked = ' · asked ' + baseUrl + '/models (base URL sent with this check)';
