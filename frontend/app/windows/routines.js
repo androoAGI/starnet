@@ -223,6 +223,8 @@
     function runsLine(j) {
       const who = esc(agentLabel(j.agentId || 'agent'));
       if (j.runsLine !== true) return 'runs as ' + who;
+      // A missing personal workflow cannot be identified by an agent's other bay.
+      if (j.dockId?.startsWith('wf_')) return '<b>Check schedule</b> · Verify the first step in Work.';
       const info = (typeof Build !== 'undefined' && Build.lineOfAgentInfo) ? Build.lineOfAgentInfo(j.agentId, j.dockId) : null;   // (multi-bay) the bay it FIRES AT
       if (!info) return 'runs as ' + who;
       const actual = info.dockOrder?.[info.index];
@@ -360,6 +362,7 @@
       }
       return '';
     }
+    let scheduleLines = [];
     function row(j) {
       const on = j.enabled;
       const autoPaused = !on && j.disabledReason === 'consecutive-failures';
@@ -422,12 +425,16 @@
       // at 9:00 AM", and the audit string that actually fires the job is one hover away, never hidden.
       const sched = j.scheduleDisplay || '';
       const schedHuman = human(sched);
+      const summary = j.runsLine === true && typeof WorkflowsWindow !== 'undefined'
+        ? WorkflowsWindow.scheduleSummary?.(j, schedHuman, scheduleLines) : '';
+      const repeated = (j.name || '') + ' · ';
+      const detail = summary?.startsWith(repeated) ? summary.slice(repeated.length) : summary;
       const schedTz = j.schedule && j.schedule.kind === 'cron' ? String(j.schedule.tz || '') : '';
       const tzLabel = schedTz ? ' [' + schedTz + ']' : '';
       return '<div class="mc-row" data-id="' + esc(j.id) + '" data-agent="' + esc(j.agentId || 'agent') + '" data-name="' + esc(j.name || '') + '" data-on="' + (on ? '1' : '0') + '" data-sched="' + esc(sched) + '" data-tz="' + esc(schedTz) + '">' +
         '<div class="mc-top"><b>' + esc(j.name || '(unnamed)') + '</b> <span class="dim"' +
-          (schedHuman !== sched ? ' title="' + esc(sched) + '"' : '') + '>' + esc(schedHuman + tzLabel) + '</span> ' + stateBadge + termBadge + runtimeBadge + fromRecipe + '</div>' +
-        '<div class="mc-url dim">' + runsLine(j) + ' · next ' + next + ' · last ' + lastResult(j) + spendLine(j) + '</div>' +
+          (schedHuman !== sched ? ' title="' + esc(sched) + '"' : '') + '>' + esc((detail || schedHuman) + tzLabel) + '</span> ' + stateBadge + termBadge + runtimeBadge + fromRecipe + '</div>' +
+        '<div class="mc-url dim">' + (summary ? '' : runsLine(j) + ' · ') + 'next ' + next + ' · last ' + lastResult(j) + spendLine(j) + '</div>' +
         (j.lastError ? '<div class="mc-detail">' + esc(j.lastError === 'schedule-unfireable' ? 'schedule can never fire — reschedule this routine' : j.lastError) + '</div>' : '') +
         failureStreakLine(j) +
         deliveryLine(j) +
@@ -462,6 +469,7 @@
         if (id !== refreshId) return;
         const jobs = (j && j.jobs) || [];
         listedJobs = jobs;
+        scheduleLines = jobs.some(job => job?.runsLine) ? startLines() : [];
         // the live cronArmed — feeds the create-confirm's honest arm-state line. A HALTED scheduler is not armed no
         // matter what the intent flag says, or the create-confirm promises a fire that an E-STOP is holding down.
         schedulerArmed = j && j.scheduler ? !j.scheduler.held : !!(j && j.enabled && !j.halted && !j.degraded);

@@ -1813,6 +1813,12 @@ test/line-job-reader-identity.test.js
 test/linedraft.test.js
 test/workflows-window.test.js
 test/workflow-strip.test.js
+test/improve.test.js
+test/improve-call.test.js
+test/improve-commit.test.js
+test/improve-chat.test.js
+test/workflow-improve.test.js
+test/workflow-schedule-summary.test.js
 test/crew-focus.test.js
 test/crewjobs.test.js
 test/workflow-routes.test.js
