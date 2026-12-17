@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "c53346a3ad719228a707e8474331f54533a2283a",
+    "sourceCommit": "b38b8711ce82473df12f5b2038affcf7bec763e4",
     "pathSetSha256": "e072f91f3de77462b2b9b67185e3e877c80ba9e126834019d473a19007c6a618",
     "files": [
       {
@@ -643,8 +643,8 @@
       },
       {
         "path": "frontend/app/hullfittings.js",
-        "bytes": 15625,
-        "sha256": "0a8687048b0b99a284f24ceef0e55ca9e74eadaa8bb4cd78198d52548b51f767"
+        "bytes": 15698,
+        "sha256": "e59dfa41e3d48d824d5636302b2b70a03e8789550dbbf86783ad4da9c1add905"
       },
       {
         "path": "frontend/app/hullpalette.js",
