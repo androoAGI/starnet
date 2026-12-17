@@ -4933,12 +4933,9 @@ const WorldModel = (() => {
     const SEAT_WORKSTATIONS = { desk: 1, desk2: 1, console: 1, consoleL: 1, pixelrig: 1, bench: 1, microscope_desk: 1, crt_testbench: 1, df_desk: 1, tech_desk: 1, hwtest_desk: 1, news_proof_desk: 1, senior_desk: 1, nurse_desk: 1, analyst_desk: 1, inspect_bench: 1, admin_desk: 1, supervisor_desk: 1, reactor_console: 1, o2_console: 1, telemetry_console: 1, vitals_console: 1, engineer_console: 1, helm_console: 1, copilot_console: 1, duty_console_w: 1, duty_console_e: 1 };
     // A desk needs a free approach on the south side.
     function deskSeatFree(x, y, w) {
-      const sy = y + 1;
       for (let sx = x; sx < x + w; sx++) {
-        if (!roomAt(sx, sy)) continue;
-        const pid = propAt(sx, sy);
-        if (pid) { const p = propById(pid); if (p && p.block !== false) continue; }
-        return true;
+        const top = propsAtTile(sx, y + 1)?.at(-1);
+        if (roomAt(sx, y + 1) && (!top || top.block === false)) return true;
       }
       return false;
     }
@@ -4956,14 +4953,9 @@ const WorldModel = (() => {
         }
       return any;
     }
-    function seatAnchors() {
-      if (typeof PropAnchor !== 'undefined') return PropAnchor;
-      return typeof require === 'function' ? require('./propanchor.js') : null;
-    }
-    function seatFits(p, aid) {
-      const A = seatAnchors();
-      return !A?.isDuty?.(p) || A.canStaffDuty(projectGeometry({},true),p.id,aid);
-    }
+    const seatAnchors = () => typeof PropAnchor !== 'undefined' ? PropAnchor : typeof require === 'function' ? require('./propanchor.js') : null;
+    const seatFits = (p, aid, A = seatAnchors()) =>
+      !A?.isDuty?.(p) || A.canStaffDuty(projectGeometry({}, true), p.id, aid);
     function ensureWorkstation(agentId) {
       const aid = String(agentId || '').trim();
       if (!aid || !AID_RE.test(aid)) return fail('BAD_AGENT');
