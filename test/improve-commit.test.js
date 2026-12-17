@@ -34,7 +34,7 @@ function fixture(mode='saved') {
   const ui={floor:()=>({st,lines:[line()]}),lineOf:(f,k)=>f.lines.find(x=>x.key===k),
     env:()=>({Pipeline:P}),routes,esc:t=>String(t).replaceAll('<','&lt;'),name:String,
     demo:()=>false,focus(){},poll(){},paint(){},sync(){state.writes++;},
-    get:async p=>({status:200,j:p==='/api/cron'?{jobs:state.jobs}:{save:{station:state.doc}}}),
+    get:async p=>({status:200,j:p==='/api/cron'?{jobs:state.jobs,scheduler:{held:state.hold}}:{save:{station:state.doc}}}),
     async post(url,{workflowEdit:req}) {
       assert.equal(url,'/api/cron/update');
       state.ops.push(req.op);
@@ -141,6 +141,26 @@ async function main() {
   {
     const {state,c,d,apply}=fixture('floor');
     state.jobs=[{...schedule,dockId:d.tasks[0].id,agentId:d.tasks[0].aid}];
+    const job=state.jobs[0];
+    await apply('Unknown fire');
+    assert.match(state.warnings.at(-1),/verify the next run/);
+    job.nextFireAt=new Date(Date.now()+5000).toISOString();
+    await apply('Near fire');
+    assert.match(state.warnings.at(-1),/active or due/);
+    job.nextFireAt=null;
+    state.hold='off';
+    await apply('Scheduler off');
+    assert.match(c.html(d),/Apply to future runs/);
+    state.hold=null;
+    job.nextFireAt=later;
+    c.click('edit-apply',d);await tick();
+    assert.match(state.warnings.at(-1),/schedule changed/);
+    assert.equal(state.writes,0);
+    job.enabled=false;job.nextFireAt=null;
+    await apply('Job paused');
+    assert.match(c.html(d),/Apply to future runs/);
+    c.click('edit-back',d);
+    job.enabled=true;job.nextFireAt=later;
     await apply('Revised <review>');
     assert.match(c.html(d),/Scheduled requests stay as written/);
     assert.match(c.html(d),/&lt;review/);

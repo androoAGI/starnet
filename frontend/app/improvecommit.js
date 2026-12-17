@@ -143,10 +143,15 @@ const ImproveCommit=(()=>{
       if(jobs.length && l.route) throw Error('This workflow has a schedule. Check it in Schedules before changing how it runs.');
       if(jobs.some(j=>j.unattendedGrants?.length || j.script || j.blockedConfig || j.state==='blocked_config'))
         throw Error('Check the schedule’s tool approvals and settings in Schedules before changing this step.');
+      // The scheduler owns whether a time can actually fire. Missing
+      // projections on an active schedule must never count as a safe gap.
+      const hold=cron.j.scheduler?.held, paused=hold==='off'||hold==='halted';
+      if(jobs.some(j=>j.enabled!==false && !(paused && j.nextFireAt===null) && !Number.isFinite(Date.parse(j.nextFireAt))))
+        throw Error('Could not verify the next run. Check the schedule in Work.');
       if(jobs.some(j=>j.inFlight || j.inFlightRunId || j.fireClaim || j.retryCount || j.retryAnchorAt ||
-          j.enabled && !(Date.parse(j.nextRunAt)>Date.now()+15000)))
+          j.enabled!==false && j.nextFireAt!==null && Date.parse(j.nextFireAt)<=Date.now()+15000))
         throw Error('A scheduled run is active or due. Wait for it to finish or pause it in Schedules.');
-      const summary=JSON.stringify(jobs.map(j=>[j.id,j.dockId,j.agentId,j.runsLine,j.prompt,j.enabled,j.state,j.nextRunAt]));
+      const summary=JSON.stringify(jobs.map(j=>[j.id,j.dockId,j.agentId,j.runsLine,j.prompt,j.enabled,j.state,j.nextFireAt,j.schedule,hold]));
       if(op.summary && op.summary!==summary) throw Error('The schedule changed. Review this step again.');
       if(jobs.length && !op.summary && !(op.undo && last?.summary===summary)) {
         op.summary=summary;
