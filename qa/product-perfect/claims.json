@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "f2731cbf34774e86913cbf3945d021fbfe5faddb",
+    "sourceCommit": "ae0c9cde1e7cc23049e2194c212c677f4f009f40",
     "pathSetSha256": "f3f948ed5e845056f2e6d97dc5db4bead5cc244d148054adb8d28efbd6e36c1d",
     "files": [
       {
@@ -268,8 +268,8 @@
       },
       {
         "path": "frontend/app/build.js",
-        "bytes": 753749,
-        "sha256": "ff912558baedd81e3f82ba041754e42f21f1a3bff0e9746d7cb36a3bb7bb4d61"
+        "bytes": 753787,
+        "sha256": "056b9b6d8866946290adf5c09a33c9529e511dda6b81151ff868797bb81c7444"
       },
       {
         "path": "frontend/app/buildshare.js",
@@ -453,8 +453,8 @@
       },
       {
         "path": "frontend/app/deskseats.js",
-        "bytes": 5885,
-        "sha256": "6e98fa9c7f8d4de5d63465201290991f898494e948c9e49142f8f4aa255f267b"
+        "bytes": 7411,
+        "sha256": "7c07f04629ed2066261ac2d790568e3a576d8c09492e8da7b90279ddcbcb8143"
       },
       {
         "path": "frontend/app/diagnostics.js",
@@ -643,13 +643,13 @@
       },
       {
         "path": "frontend/app/hullfittings.js",
-        "bytes": 8631,
-        "sha256": "1e9620820a2410621f0d59bc07dfdc10834f1f0b8f4c32b0a95b90b237823000"
+        "bytes": 15698,
+        "sha256": "e59dfa41e3d48d824d5636302b2b70a03e8789550dbbf86783ad4da9c1add905"
       },
       {
         "path": "frontend/app/hullpalette.js",
-        "bytes": 8708,
-        "sha256": "daf3ed16eee46bbadf054cd3eae62eac2ea73466997a1b046acb7d507e9ed709"
+        "bytes": 9986,
+        "sha256": "1cf89f7d1fe842b48573fe69582f4a604dab8996f1311b9a712a3e13ccac5bf2"
       },
       {
         "path": "frontend/app/improvechat.js",
@@ -898,8 +898,8 @@
       },
       {
         "path": "frontend/app/placementadvice.js",
-        "bytes": 7144,
-        "sha256": "140cf1bb186751304fd992b43f1cef29cfc6b4fead199b55dc2dbb08dbdc864f"
+        "bytes": 7750,
+        "sha256": "54afec003fc109d03546ce86ea08dcc328f66d5c1559089cfcf17cc685e9c02e"
       },
       {
         "path": "frontend/app/places.js",
@@ -988,8 +988,8 @@
       },
       {
         "path": "frontend/app/propanchor.js",
-        "bytes": 8930,
-        "sha256": "4cfab2b9008a400ce10f701ea097c7f4cea8147d17334f404ae00e86f419e4f5"
+        "bytes": 11802,
+        "sha256": "f9e182f286bde5974ba295747e83949577b518bbd92dcce7bea6603116ed4ee3"
       },
       {
         "path": "frontend/app/propremaster.js",
@@ -1023,8 +1023,8 @@
       },
       {
         "path": "frontend/app/propsprites.js",
-        "bytes": 216647,
-        "sha256": "07c6f5f32cd9bf6a69cae4027b3e418f8fd08579ff4afad148f35bde927e4f96"
+        "bytes": 217141,
+        "sha256": "b47869eadf509ed30784ff997963c1b33f3fbbe8a1fbcc7d2b80b768e965db9b"
       },
       {
         "path": "frontend/app/prospect.js",
@@ -1268,8 +1268,8 @@
       },
       {
         "path": "frontend/app/roomfinish.js",
-        "bytes": 14762,
-        "sha256": "182c0da35ec17685921fa99c0ccd52e193294ccbf1b2d30b2e7ab605e20070db"
+        "bytes": 15105,
+        "sha256": "dfacbd63395818b72b05bf42cc13849cf1ebf33eb079756be0f87a5693bed751"
       },
       {
         "path": "frontend/app/roompresets.js",
@@ -1413,8 +1413,8 @@
       },
       {
         "path": "frontend/app/stationbuilder.js",
-        "bytes": 437674,
-        "sha256": "d406cb4af57550e281762ca7d2c3968eca078439f93b063a27a387f87bca9da7"
+        "bytes": 438005,
+        "sha256": "1947d29b1d536f879a8b5bf7737a609063c32f892e873547bc251b260e23b300"
       },
       {
         "path": "frontend/app/stationcommands.js",
@@ -1823,8 +1823,8 @@
       },
       {
         "path": "frontend/app/world.js",
-        "bytes": 995406,
-        "sha256": "dc05708e4ab224f3ab1e1e1c1f07eff1cccb768ffe915388a746d9f1c70941dd"
+        "bytes": 995774,
+        "sha256": "8e8170a2c133ef5a9d41e9ec59581d53edee39e413999834bd5aab6a97c6f441"
       },
       {
         "path": "frontend/app/worldlab.js",
@@ -1838,8 +1838,8 @@
       },
       {
         "path": "frontend/app/worldmodel.js",
-        "bytes": 366984,
-        "sha256": "1586cb0d0d88d30936ba3832580a81cebe9678ac5ee82af42c6bc35ccaaf0e4e"
+        "bytes": 367306,
+        "sha256": "3532231ab726630445a9c9ee9c623346e6f5d1df04ffb59b185e7ec4005c2994"
       },
       {
         "path": "frontend/app/worldrenderer.js",

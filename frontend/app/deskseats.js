@@ -85,6 +85,35 @@ const DeskSeats = (() => {
     return true;
   }
 
-  return { entry, turns, seat, chairDrawn, drawFront };
+  // Built once when World rebuilds its path blockers. A saved chair remains
+  // its own piece. A standalone console supplies the very same Pod Chair
+  // while assigned, with no extra object written to the user's station.
+  const duty = new Map(), operators = new Map(), reserved = new Set();
+  function indexDuty(g, blocked, T) {
+    duty.clear(); operators.clear(); reserved.clear();
+    if (!g?.props) return;
+    for (const {p,chair,virtual,tx,ty,face} of PropAnchor.dutyLayout(g,blocked)) {
+      if (virtual) {
+        blocked.add(chair.x+','+chair.y);
+        if (typeof PropRemaster !== 'undefined') PropRemaster.ensure?.('podchair','e');
+      }
+      else reserved.add(chair.id);
+      // Roll chair and operator in together so the hands reach the keys.
+      // Keep the original furniture position when the operator stands up.
+      const sv = SeatViews.entry(chair), sign = face === 'west' ? -1 : 1;
+      const pull = sign * 3.75, rise = 1;
+      const pod = { chair, pulled:{...chair,x:chair.x+pull/T,y:chair.y-rise/T},
+        px:(chair.x+.5)*T + (sv?.dx ?? sign*2) + pull,
+        py:(chair.y+1)*T - 1 - rise + (sv?.dy || 0), lift:sv?.lift || 2, sort:(chair.y+1)*T + .5 };
+      const s = { tx, ty, face, pod };
+      duty.set(p.id,s);
+      operators.set(p.agentId,s);
+    }
+  }
+  function dutySeat(p) { return duty.get(p.id) || null; }
+  function operator(b) { return operators.get(b.agentId || b.id); }
+  function reservedPod(id) { return reserved.has(id); }
+
+  return { indexDuty, dutySeat, operator, reservedPod, entry, turns, seat, chairDrawn, drawFront };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = DeskSeats;

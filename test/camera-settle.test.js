@@ -44,7 +44,7 @@ function makeCamera(withSnap) {
     'let scale = 2.0, panX = -1500, panY = -900, camLock = null, camLerp = null, camAnim = null, body = null;',
     'const cv = { width: 1920, height: 1080 }, CAM_SETTLE_PX = SETTLE;',
     'const bodyForAgent = () => body;',
-    easeSrc, posM[0], posYM[0],
+    easeSrc, A.fnBody(world, '  function workPod(b)'), posM[0], posYM[0],
     'return {',
     '  reset(b, ts) { scale = 2.0; panX = -1500; panY = -900; body = b; camLock = { id: "a", sc: ts, source: "cine" }; },',
     '  step(dt) {', src, '  },',

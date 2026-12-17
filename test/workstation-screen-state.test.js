@@ -83,5 +83,45 @@ A.ok(props.lightOf({t:'desk',x:2,y:4,w:2,h:1},true,true,{occupied:false}),'class
 A.ok(source.includes('occupied: workstationOccupied(p), still: reduceMotion()'),'placed frame feeds physical occupancy');
 A.ok(source.includes('PropSprites.lightOf(dp, work, reduceMotion(), live)'),'placed raster and bounce receive same state');
 A.ok(source.includes('occupied: bodyAtWorkstationSeat(agent, seat), still: reduceMotion()'),'synthetic frame feeds the same physical occupancy');
+// Both the saved Meridian layout and a bare, newly placed console have
+// a walkable approach and a separate, solid side seat. Exercise the actual
+// world seat, occupancy and draw-position helpers for hero and crew.
+for(const t of ['duty_console_w','duty_console_e']) for(const m of [0,1]) for(const existing of [false,true]){
+ const st=WM.create(), x=6, y=4, west=(t==='duty_console_w')!==!!m;
+ const spec=props.spec(t), aid=existing?'hero':'worker';
+ A.eq([spec.cat,spec.tier,spec.seat,spec.w,spec.h],['workstation','functional',true,3,2],'same console footprint, real seat');
+ const added=st.addProp({t,x,y,w:3,h:2,m});
+ A.ok(added.ok,'console placed');
+ const chair={t:'podchair',x:west?9:5,y:5,w:1,h:1,r:west?1:3};
+ const pod=existing&&st.addProp(chair);
+ if(existing)A.ok(pod.ok,'matching pod in the aisle');
+ A.ok(st.assignDesk(added.id,aid).ok,'bind console through the desk picker');
+ const station=WM.deserialize(st.serialize()),g=station.projectGeometry(),p=g.props.find(q=>q.id===added.id);
+ A.eq(station.homeWorkstation(aid).id,added.id,'home survives save and reload');
+ A.eq(props.lightOf(p,true,true),null,'Build must preserve the unoccupied room lighting');
+ A.eq(props.lightOf(p,true,true,{occupied:false}),null,'no glow on the way to work');
+ A.ok(props.lightOf(p,true,true,{occupied:true})?.a>0,'occupied working screen casts light');
+ const hero={id:'hero'}, worker={id:'worker',agentId:'worker'}, b=existing?hero:worker;
+ const run=Function('station','geo','agent','crew','PropAnchor','SeatViews',
+   'const T=12,blocked=new Set(),computeOkFor=()=>true;\n'+deskSeatsSrc+'\n'+helpers+'\n'+A.fnBody(source,'function workPod(')+
+   '\nDeskSeats.indexDuty(geo,blocked,T);return {blocked,deskSeat,seatFoot,workPod,workstationOccupied,workstationLit,DeskSeats};')
+   (station,g,hero,[worker],PropAnchor,require('../frontend/app/seatviews'));
+ const s=run.deskSeat(p), foot=run.seatFoot(s), c=s.pod.chair;
+ A.eq([s.face,c.x+g.origin.tx,c.y+g.origin.ty,c.r],[west?'west':'east',chair.x,chair.y,chair.r],'chair follows the actual keyboard');
+ A.ok(g.walkable(s.tx,s.ty,run.blocked)&&!g.walkable(c.x,c.y,run.blocked),'approach stays open and the chair stays solid');
+ A.eq(station.props().length,existing?2:1,'no chair added to the save');
+ if(existing)A.ok(c.id===pod.id&&run.DeskSeats.reservedPod(pod.id),'reuse saved pod and exclude idle sitters');
+ Object.assign(b,{state:'idle',px:foot.x,py:foot.y,working:true,sitting:false});
+ A.ok(!run.workPod(b)&&!run.workstationOccupied(p),'walking is not sitting');
+ b.sitting=true;
+ A.ok(run.workPod(b)===s.pod&&run.workstationOccupied(p)&&run.workstationLit(p),'work and seating resolve to the same console');
+ const sign=west?-1:1;
+ A.ok((s.pod.pulled.x-c.x)*sign>0,'chair rolls toward the keyboard');
+ A.eq(s.pod.px,(s.pod.pulled.x+.5)*12+sign*2,'hips follow the side cushion');
+ b.sitting=false;
+ A.ok(!run.workPod(b),'standing restores original navigation position');
+ run.DeskSeats.indexDuty(WM.create().projectGeometry(),new Set(),12);
+ A.ok(!run.deskSeat(p)&&!run.DeskSeats.reservedPod(c.id),'editing the floor clears old seating');
+}
 A.report('workstation-screen-state');
 

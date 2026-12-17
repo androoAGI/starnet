@@ -205,7 +205,7 @@ const WorldModel = (() => {
   const CAP_PROP_MAP = {
     console: 'computer', consoleL: 'computer', desk: 'computer', desk2: 'computer', pixelrig: 'computer', bench: 'computer',  // a workstation = compute
     // the painted work rooms' desks, each the crew's seat in its room (Andrew 2026-12-01: they replace the black terminals there)
-    microscope_desk: 'computer', crt_testbench: 'computer', df_desk: 'computer', tech_desk: 'computer', hwtest_desk: 'computer', news_proof_desk: 'computer', senior_desk: 'computer', nurse_desk: 'computer', analyst_desk: 'computer', inspect_bench: 'computer', admin_desk: 'computer', supervisor_desk: 'computer', reactor_console: 'computer', o2_console: 'computer', telemetry_console: 'computer', vitals_console: 'computer', engineer_console: 'computer', helm_console: 'computer', copilot_console: 'computer',
+    microscope_desk: 'computer', crt_testbench: 'computer', df_desk: 'computer', tech_desk: 'computer', hwtest_desk: 'computer', news_proof_desk: 'computer', senior_desk: 'computer', nurse_desk: 'computer', analyst_desk: 'computer', inspect_bench: 'computer', admin_desk: 'computer', supervisor_desk: 'computer', reactor_console: 'computer', o2_console: 'computer', telemetry_console: 'computer', vitals_console: 'computer', engineer_console: 'computer', helm_console: 'computer', copilot_console: 'computer', duty_console_w: 'computer', duty_console_e: 'computer',
     war_intelcab: 'cabinet', safe: 'cabinet', vault: 'cabinet', rack: 'cabinet', shelf: 'cabinet',                            // a locked cabinet = files
     comms_dish: 'dish', comms_uplink: 'dish', comms_beacon: 'dish',                                                           // a comms dish = web
     gigs_servercart: 'notebook', bridge_relaystack: 'notebook', core: 'notebook',                                            // a server/databank = memory
@@ -4930,15 +4930,12 @@ const WorldModel = (() => {
       return equipment ? equipment.extend(out,agentId,dockId) : out;
     }
     // Seed a personal computer only if no working seat already exists.
-    const SEAT_WORKSTATIONS = { desk: 1, desk2: 1, console: 1, consoleL: 1, pixelrig: 1, bench: 1, microscope_desk: 1, crt_testbench: 1, df_desk: 1, tech_desk: 1, hwtest_desk: 1, news_proof_desk: 1, senior_desk: 1, nurse_desk: 1, analyst_desk: 1, inspect_bench: 1, admin_desk: 1, supervisor_desk: 1, reactor_console: 1, o2_console: 1, telemetry_console: 1, vitals_console: 1, engineer_console: 1, helm_console: 1, copilot_console: 1 };
+    const SEAT_WORKSTATIONS = { desk: 1, desk2: 1, console: 1, consoleL: 1, pixelrig: 1, bench: 1, microscope_desk: 1, crt_testbench: 1, df_desk: 1, tech_desk: 1, hwtest_desk: 1, news_proof_desk: 1, senior_desk: 1, nurse_desk: 1, analyst_desk: 1, inspect_bench: 1, admin_desk: 1, supervisor_desk: 1, reactor_console: 1, o2_console: 1, telemetry_console: 1, vitals_console: 1, engineer_console: 1, helm_console: 1, copilot_console: 1, duty_console_w: 1, duty_console_e: 1 };
     // A desk needs a free approach on the south side.
     function deskSeatFree(x, y, w) {
-      const sy = y + 1;
       for (let sx = x; sx < x + w; sx++) {
-        if (!roomAt(sx, sy)) continue;
-        const pid = propAt(sx, sy);
-        if (pid) { const p = propById(pid); if (p && p.block !== false) continue; }
-        return true;
+        const top = propsAtTile(sx, y + 1)?.at(-1);
+        if (roomAt(sx, y + 1) && (!top || top.block === false)) return true;
       }
       return false;
     }
@@ -4956,13 +4953,16 @@ const WorldModel = (() => {
         }
       return any;
     }
+    const seatAnchors = () => typeof PropAnchor !== 'undefined' ? PropAnchor : typeof require === 'function' ? require('./propanchor.js') : null;
+    const seatFits = (p, aid, A = seatAnchors()) =>
+      !A?.isDuty?.(p) || A.canStaffDuty(projectGeometry({}, true), p.id, aid);
     function ensureWorkstation(agentId) {
       const aid = String(agentId || '').trim();
       if (!aid || !AID_RE.test(aid)) return fail('BAD_AGENT');
       const own = homeWorkstation(aid);
       if (own) return { ok: true, existing: true, id: own.id, agentId: aid, x: own.x, y: own.y, roomId: roomAt(own.x, own.y) };
       // Reuse unclaimed desks only in the spawn room, never a decorated office elsewhere.
-      const adopt = doc.props.find(p => SEAT_WORKSTATIONS[p.t] && !p.agentId && roomAt(p.x, p.y) === doc.meta.spawnRoomId);
+      const adopt = doc.props.find(p => SEAT_WORKSTATIONS[p.t] && !p.agentId && roomAt(p.x, p.y) === doc.meta.spawnRoomId && seatFits(p,aid));
       if (adopt) {
         const bound = assignPropAgent(adopt.id, aid);
         return bound.ok ? Object.assign({}, bound, { adopted: true, x: adopt.x, y: adopt.y, roomId: roomAt(adopt.x, adopt.y) }) : bound;
@@ -4972,8 +4972,7 @@ const WorldModel = (() => {
       if (!r) return fail('NO_SPAWN_ROOM');
       // Connected builds share the pathfinder with the renderer. Empty single rooms
       // and isolated starter annexes keep the original compact seeding behaviour.
-      let A = typeof PropAnchor !== 'undefined' ? PropAnchor : null;
-      if (!A && typeof require === 'function') { try { A = require('./propanchor.js'); } catch (_) {} }
+      const A = seatAnchors();
       const g = A && A.fleetDesk && doc.order.length > 1 ? projectGeometry({},true) : null;
       let spot;
       if (g && g.doorDefs.length) {
@@ -5000,6 +4999,7 @@ const WorldModel = (() => {
       if (!p) return fail('NOT_FOUND', 'no such prop');
       const aid = String(agentId || '').trim();
       if (aid && !AID_RE.test(aid)) return fail('BAD_AGENT', 'agentId must match ' + AID_RE);
+      if (aid && !seatFits(p,aid)) return fail('NO_SEAT', 'Leave room beside the keyboard for a Pod Chair facing the screen and a clear approach.');
       const seat = t => CAP_PROP_MAP[t] === 'computer';
       const others = (aid && seat(p.t)) ? doc.props.filter(q => q.id !== propId && q.agentId === aid && seat(q.t)).map(q => q.id) : [];
       const r = others.length ? transact(() => {
