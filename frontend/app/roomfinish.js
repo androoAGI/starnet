@@ -138,6 +138,9 @@ const RoomFinish = (() => {
     return !shipExterior(hull,wall)||
       (hull==='station'&&!shipWalls.has(wall)&&naturalDecks.has(G.matOf?.(id)));
   }
+  // One original roof rack by one side rail. Test the whole room, so a
+  // short return on a large stepped hull cannot spawn an isolated platform.
+  const compactHull=Object.freeze({width:18,height:14});
   function slots(G,landed=false){
     const all=[],rooms=new Map(),grid=G.zoneGrid,cols=G.COLS,rows=G.ROWS;
     const at=(x,y)=>x>=0&&x<cols&&y>=0&&y<rows?grid[G.idx(x,y)]:null;
@@ -151,7 +154,8 @@ const RoomFinish = (() => {
       const z=G.zones[id];if(!z)continue;
       const f=G.finishOf?.(id)||{},family=schemes[f.interior]||schemes[G.kindOf?.(id)]||'relay';
       // Keep the sockets and apply saved mounts below, even on a bare wall.
-      const auto=!f.bare&&shipExterior(G.hullMatOf?.(id),G.wallMatOf?.(id),landed);
+      const compact=z.x2-z.x1+1<=compactHull.width&&z.y2-z.y1+1<=compactHull.height;
+      const auto=compact&&!f.bare&&shipExterior(G.hullMatOf?.(id),G.wallMatOf?.(id),landed);
       const list=[];rooms.set(id,list);
       const kit=equipment[family],ordinal=seen.get(family)||0;
       seen.set(family,ordinal+1);
@@ -176,7 +180,7 @@ const RoomFinish = (() => {
             if(start===null)continue;
             const span=u-start;
             if(span>=3){
-              const count=Math.ceil(span/(side?14:18));
+              const count=Math.ceil(span/(side?compactHull.height:compactHull.width));
               for(let j=0;j<count;j++){
                 const a=start+Math.floor(j*span/count),b=start+Math.floor((j+1)*span/count),center=(a+b)/2;
                 const px=side?v+(dx>0?1:0):center,py=side?center:v+(dy>0?1:0);
@@ -285,6 +289,6 @@ const RoomFinish = (() => {
     }
     return {open, mouths, frames};
   }
-  return {classifyJoins,presets,parts,interiors,decks,clean,restore,edit,slots,canMount,shipExterior,residential};
+  return {classifyJoins,presets,parts,interiors,decks,clean,restore,edit,slots,canMount,shipExterior,residential,compactHull};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=RoomFinish;
