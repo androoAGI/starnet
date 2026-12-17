@@ -575,6 +575,8 @@ function runDashboard(station, opts) {
       for (;;) {
         out = connect.flowOf(p.id) === 'key' || connect.flowOf(p.id) === 'custom' ? await connectKey(p, run) : connect.flowOf(p.id) === 'agy' ? await connectAgy(p, run) : await connectSignIn(p);
         if (out.ok || run.cancelled || !out.retry) break;
+        if (p.id === 'antigravity' && out.msg) await wakeIO.say([{ text: out.msg, cps: 70 }], { who: 'STARNET' });
+        if (run.cancelled) break;
         // a sign-in that did not land: its reason stays on screen until you choose
         const a = await wakeIO.ask({ options: [{ label: 'Try again', value: 'again' }, { label: 'Close', value: 'close', skip: true }] });
         if (run.cancelled || a.value !== 'again') break;
@@ -584,7 +586,8 @@ function runDashboard(station, opts) {
     connecting = null; ui.wake = null; ui.input = ''; modelsCache = null;
     const a = model.state.agents.get(ui.focus);
     if (out.ok) sayHere('/connect', [out.msg + ' /model picks one of its models' + (a ? ' for ' + a.name : '') + '.'], true, 'CONNECT');
-    else if (run.cancelled) flash('nothing was connected', 'dim', 4000);
+    else if (run.cancelled) flash(p.id === 'antigravity' ? 'sign-in cancelled' : 'nothing was connected', 'dim', 4000);
+    else if (p.id === 'antigravity') sayHere('/connect', [out.msg || 'Could not confirm Antigravity sign-in.'], false, 'CONNECT');
     else sayHere('/connect', [p.name + ' is not connected' + (out.msg ? ': ' + out.msg : said ? ': ' + said.text : '.')], false, 'CONNECT');
   }
   async function connectSignIn(p) {
@@ -615,19 +618,24 @@ function runDashboard(station, opts) {
     const say = t => wakeIO.say([{ text: t, cps: 70 }], { who: 'STARNET' });
     const done = { ok: true, msg: 'Antigravity is signed in. It works as one agent’s brain — your agy does the task with its own tools on your Google plan.' };
     const st = connectIO();
-    const s = await st.post('/api/auth/antigravity/start', {}, 60000);
-    const j = (s && s.json) || {};
-    if (j.status === 'connected') return done;
-    if (j.status !== 'pending') return { ok: false, retry: j.code !== 'agy_not_installed', msg: j.error || (s && s.error) || 'the sign-in did not start' };
-    await say('finish the Google sign-in in your browser — Antigravity keeps it, StarNet never sees it');
-    for (;;) {
-      await new Promise(r => setTimeout(r, 1500));
-      if (run.cancelled) { await st.post('/api/auth/antigravity/cancel', {}, 10000); return { ok: false }; }
-      const q = await st.post('/api/auth/antigravity/poll', {}, 60000);
-      const qj = (q && q.json) || {};
-      if (qj.status === 'pending' || !q || !q.json) continue;   // a blip keeps waiting
-      return qj.status === 'connected' ? done : { ok: false, retry: true, msg: qj.error || 'Antigravity is still not signed in' };
-    }
+    run.cancelAgy = () => st.post('/api/auth/antigravity/cancel', {}, 10000);
+    try {
+      const s = await st.post('/api/auth/antigravity/start', {}, 60000);
+      if (run.cancelled) return { ok: false };
+      const j = (s && s.json) || {};
+      if (j.status === 'connected') return done;
+      if (j.status !== 'pending') return { ok: false, retry: j.code !== 'agy_not_installed', msg: j.error || (s && s.error) || 'the sign-in did not start' };
+      await say('finish the Google sign-in in your browser — Antigravity keeps it, StarNet never sees it');
+      for (;;) {
+        await new Promise(r => setTimeout(r, 1500));
+        if (run.cancelled) return { ok: false };
+        const q = await st.post('/api/auth/antigravity/poll', {}, 60000);
+        if (run.cancelled) return { ok: false };
+        const qj = (q && q.json) || {};
+        if (qj.status === 'pending' || !q || !q.json) continue;   // a blip keeps waiting
+        return qj.status === 'connected' ? done : { ok: false, retry: true, msg: qj.error || 'Antigravity is still not signed in' };
+      }
+    } finally { delete run.cancelAgy; }
   }
   async function connectKey(p, run) {
     const say = t => wakeIO.say([{ text: t, cps: 70 }], { who: 'STARNET' });
@@ -1803,7 +1811,10 @@ function runDashboard(station, opts) {
     const w = ui.wake;
     // /connect: esc leaves it, whatever it is waiting on (a sign-in in flight is cancelled on the station)
     if (w.connect && k.name === 'escape') {
-      if (connecting) connecting.cancelled = true;
+      if (connecting && !connecting.cancelled) {
+        connecting.cancelled = true;
+        if (connecting.cancelAgy) connecting.cancelAgy();
+      }
       ui.input = ''; w.ff = true;
       if (w.ask) wakeIO.cancelAsk({ value: 'back', skip: true });
       return true;

@@ -42,6 +42,9 @@ async function readStream(res, onEvent) {
   }
   const fx = SidecarFixture.create({ prefix: 'agy-crew-http-', env });
   const argvLog = path.join(fx.workspace, 'agy-argv.log');
+  const authState = path.join(fx.workspace, 'fake-agy-state');
+  fs.writeFileSync(authState, 'in');
+  fx.env.FAKE_AGY_STATE_FILE = authState;
   fx.env.STARNET_AGY_BIN = FAKE;
   fx.env.FAKE_AGY_ARGV_LOG = argvLog;
   fx.env.OPENAI_API_KEY = 'sk-station-held-should-not-reach-agy';
@@ -118,6 +121,24 @@ async function readStream(res, onEvent) {
     const ev4 = await readStream(res4);
     const err4 = ev4.find(e => e.name === 'agent.run.error');
     A.ok(err4 && /does not offer the model/.test(err4.payload.message), 'a model agy does not offer is named, not faked');
+    // Exercise the real sign-in routes and the provider row. Only the CLI is simulated.
+    const auth = (name, verb = 'POST') => fx.json(verb, '/api/auth/antigravity/' + name, verb === 'GET' ? undefined : {}).then(r => r.body);
+    const loginStarts = () => starts().filter(s => s.argv && s.argv.includes('--login')).length;
+    fs.writeFileSync(authState, 'broken');
+    A.eq((await auth('start')).code, 'agy_check_failed', 'an unreadable usage check refuses to launch login');
+    const row = (await fx.json('GET', '/api/providers')).body.providers.find(p => p.id === 'antigravity');
+    A.eq([row.credential.status, row.configured, loginStarts()], ['unavailable', false, 0], 'no false sign-out, readiness or browser launch');
+    fs.writeFileSync(authState, 'out');
+    A.eq((await auth('status', 'GET')).signedIn, false, 'a retry can recover to confirmed signed out');
+    A.eq((await auth('start')).status, 'pending', 'a real login child starts');
+    let result;
+    for (let i = 0; i < 60; i++) {
+      result = await auth('poll');
+      if (result.status !== 'pending') break;
+      await delay(100);
+    }
+    A.eq([result.status, loginStarts()], ['connected', 1], 'one login followed by a confirmed plan');
+    A.eq((await auth('status', 'GET')).signedIn, true, 'fresh status after sign-in');
   } finally { await fx.dispose(); }
   A.report('agy-crew.http');
 })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });
