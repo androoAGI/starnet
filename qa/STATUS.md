@@ -1,3 +1,5 @@
+2026-12-16 - Merged hardening-1216 (b46733e2a) locally at 1169150b6. Identical tree passed 2029 fast, 453 HTTP, 37 claims and v0.16.0 upgrade (41 held, 8 pre-existing failures). Unsigned Windows package built. Four P1s remain open. No release.
+
 2026-12-16 - Merged remote-fit-1216 (b2136f5d4) locally at 80a2f93dc. Remote passed 2027 fast steps at ecc495969 before sync. The merged tree passed 44 focused checks, 5 HTTP checks, 37 release claims, Chrome touch tests and local station pairing and reconnect with draft recovery. Physical phones untested.
 
 2026-12-16 - Merged comms-terminal-1216 (68cde73d8) locally at d48f47f10. The identical tree passed 2027 fast checks and 37 release claims. Verified 20 px conversation text at 100% with Comms fully expanded, narrow chat, code, tables, tool results and expandable run details using mock replies.
