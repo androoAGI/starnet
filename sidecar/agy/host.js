@@ -46,8 +46,8 @@ function fenceFlags(fence) {
 }
 function fenceMode(fence) { const m = fence && fence.mode; return m === 'host' || m === 'project' ? m : 'ask'; }
 
-/* `agy usage --json` -> the plan's windows. The JSON's command.data.groups is the structured form; a sign-in it does not
-   have answers status != SUCCESS (or no groups), which reads as signed out. */
+/* `agy usage --json` -> the plan's windows. The JSON's command.data.groups is the structured form; only explicit authentication
+   errors prove sign-out. The auth route distinguishes an inconclusive probe from a confirmed sign-out. */
 function parseUsage(stdout) {
   let j;
   try { j = JSON.parse(String(stdout || '').trim()); } catch (e) { return { ok: false, signedIn: false, groups: [], error: 'agy usage did not answer in JSON' }; }
@@ -142,7 +142,9 @@ function makeAgyHost(opts) {
   async function usage() {
     const r = await run(['usage', '--json'], 30000);
     if (r.code === 'agy_not_installed') return { ok: false, signedIn: false, groups: [], error: 'agy is not installed' };
-    return parseUsage(r.stdout);
+    const parsed = parseUsage(r.stdout);
+    if (!r.ok && parsed.signedIn) return { ok: false, signedIn: false, groups: [], error: 'agy usage failed' };
+    return parsed;
   }
   async function models() {
     const r = await run(['models'], 40000);

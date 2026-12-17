@@ -22,6 +22,8 @@ const AgyCard = (() => {
   const GET_URL = 'https://antigravity.google/';
   let st;                      // undefined = not asked yet, null = the station couldn't answer, else agy's own status
   let pending = false;
+  let attempt = 0;
+  let cancelling = null;
   const flow = { on: false, msg: '', failed: false, timer: null };
   let lastRepaint = null;
 
@@ -53,12 +55,14 @@ const AgyCard = (() => {
   }
 
   function stat(readiness, configured) {
+    if (st === null || (st && st.signedIn === null) || (readiness && readiness.credential && readiness.credential.status === 'unavailable')) return '○ COULDN’T CHECK ANTIGRAVITY';
     if (readiness && readiness.credential && readiness.credential.status === 'unknown') return '◐ CHECKING ANTIGRAVITY…';
     if (!configured) return String((readiness && readiness.reason) || '○ NOT SIGNED IN').toUpperCase();
     return '● SIGNED IN · A CREW BRAIN' + planLeft();
   }
 
   function html() {
+    if (st === null || (st && st.signedIn === null)) return '<button class="bb sm prov-addkey" data-act="prov-agy-retry" aria-label="Check Antigravity sign-in again">⏼ TRY AGAIN</button>';
     if (!st) return '';
     if (!st.installed) return '<button class="bb sm prov-addkey" data-act="prov-agy-install" aria-label="Get Antigravity" title="Antigravity is Google’s agent app; StarNet uses its agy command">↗ GET ANTIGRAVITY</button>';
     let out = '';
@@ -86,9 +90,13 @@ const AgyCard = (() => {
     const h = H();
     if (!h || flow.on) return;
     stop();
-    flow.on = true; flow.failed = false; flow.msg = 'opening Google’s sign-in in your browser…';
+    const current = ++attempt;
+    flow.on = true; flow.failed = false; flow.msg = 'checking Antigravity sign-in…';
     if (ui.repaint) ui.repaint();
+    if (cancelling) await cancelling;
+    if (current !== attempt) return;
     const r = await h.api.post(BASE + 'start', {}, { timeoutMs: 60000 }).catch(() => null);
+    if (current !== attempt) return;
     const j = r && r.ok ? r.j : null;
     if (j && j.status === 'connected') return done(true, '', ui);
     if (!j || j.status !== 'pending') return done(false, (j && j.error) || (r && h.api.why ? h.api.why(r) : '') || 'couldn’t start the Antigravity sign-in — try again', ui);
@@ -96,9 +104,9 @@ const AgyCard = (() => {
     if (ui.repaint) ui.repaint();
     const tick = async () => {
       flow.timer = null;
-      if (!flow.on) return;
+      if (!flow.on || current !== attempt) return;
       const p = await h.api.post(BASE + 'poll', {}, { timeoutMs: 60000 }).catch(() => null);
-      if (!flow.on) return;
+      if (!flow.on || current !== attempt) return;
       const pj = p && p.ok ? p.j : null;
       if (!pj || pj.status === 'pending') { flow.timer = setTimeout(tick, 1500); return; }   // a blip keeps polling
       done(pj.status === 'connected', pj.error, ui);
@@ -107,10 +115,11 @@ const AgyCard = (() => {
   }
 
   function cancel(ui) {
+    ++attempt;
     stop();
     flow.on = false; flow.msg = ''; flow.failed = false;
     const h = H();
-    if (h) h.api.post(BASE + 'cancel', {}).catch(() => null);
+    if (h) cancelling = h.api.post(BASE + 'cancel', {}, { timeoutMs: 10000 }).catch(() => null);
     if (ui.repaint) ui.repaint();
   }
 
@@ -118,6 +127,7 @@ const AgyCard = (() => {
     if (!card || card.dataset.provider !== 'antigravity') return;
     ui = ui || {};
     const on = (act, fn) => { const b = card.querySelector('[data-act="' + act + '"]'); if (b) b.addEventListener('click', ev => { ev.stopPropagation(); if (ui.sfx) ui.sfx('click'); fn(); }); };
+    on('prov-agy-retry', () => refresh(true));
     on('prov-agy-signin', () => signIn(ui));
     on('prov-agy-cancel', () => cancel(ui));
     on('prov-agy-install', () => { if (ui.openExternal) ui.openExternal(GET_URL); });
