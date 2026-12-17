@@ -33,6 +33,7 @@ const EasyPanel = (() => {
     'ABOUT': ['book', 'What StarNet is'],
     // SETTINGS › LOOK & SOUND
     'PHOSPHOR THEME': ['sun', 'Your station’s colour'],
+    'SCREEN STYLE': ['monitor', 'CREW and COMMS'],
     'CUSTOM PHOSPHOR': ['sliders', 'Mix your own colour'],
     'ROOM LIGHTING': ['moon', 'How bright rooms are'],
     'BACKDROP': ['globe', 'The view outside'],

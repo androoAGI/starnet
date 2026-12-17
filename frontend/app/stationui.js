@@ -115,7 +115,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // panelBright (−100…100, default 0) is the tube's BRIGHTNESS knob: above 0 it lifts the panel glass's black
   // level toward the phosphor colour (never toward white); below 0 it takes the panels DOWN toward true black
   // (Andrew 10-01: "it doesnt get dark enough"). 0 = the shipped look, untouched.
-  function defaults() { return { theme: 'amber', themeHue: 35, themeSat: 100, themeGlow: 100, panelBright: 0, roomLighting: 0, textScale: 0, flicker: true, crtGlass: 'full', staticLevel: 100, sound: true, soundHum: true, soundHeartbeat: true, hints: true, backdrop: 'void', sessionRow: 'compact', keepComputerAwake: false, notifyPrefs: notifyDefaults() }; }
+  function defaults() { return { theme: 'amber', themeHue: 35, themeSat: 100, themeGlow: 100, panelBright: 0, roomLighting: 0, textScale: 0, flicker: true, screenStyle: 'enhanced', crtGlass: 'full', staticLevel: 100, sound: true, soundHum: true, soundHeartbeat: true, hints: true, backdrop: 'void', sessionRow: 'compact', keepComputerAwake: false, notifyPrefs: notifyDefaults() }; }
   // ROOM LIGHT is a 0–100 slider (Andrew 10-10: "maybe we should have adjustable lighting setting?").
   // 0 is the approved station, untouched, and the default. Ambient alone barely moved the screen (the old
   // HIGH chip measured +3% over LOW, 10-10 player report: "high lighting but still too dark"): WorldLight's
@@ -206,6 +206,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (v === false || v === 'easy' || v === 'soft' || v === 'off') return 'dulled';
     return GLASS_STEPS.some(([id]) => id === v) ? v : 'full';
   }
+  const SCREEN_STYLES = ['enhanced', 'classic'];
+  function resolveScreenStyle(value) {
+    return SCREEN_STYLES.includes(value) ? value : 'enhanced';
+  }
   // SESSION ROWS (value → chip label → tooltip), same shape as GLASS_STEPS. COMPACT is the shipped
   // title-first default. Long titles wrap once, then expand in full on selection.
   // INBOX adds the agent name and the most recent message.
@@ -225,6 +229,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const r = JSON.parse(localStorage.getItem(KEY));
       if (r && r.v === 1) {
         r.settings = Object.assign(defaults(), r.settings || {});
+        r.settings.screenStyle = resolveScreenStyle(r.settings.screenStyle);
         r.settings.roomLighting = resolveRoomLighting(r.settings.roomLighting);   // an old LOW/MEDIUM/HIGH save reads back as its 0/15/30 level
         r.settings.notifyPrefs = Object.assign(notifyDefaults(), r.settings.notifyPrefs || {});   // merge new keys onto an old save
         if (!Array.isArray(r.tasks)) r.tasks = [];
@@ -367,7 +372,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   }
   function motionRestState() { return { atRest: motionAtRest(), resting: restingAnims.size }; }
 
+  function applyScreenStyle() {
+    document.body.classList.toggle('screens-enhanced', store.settings.screenStyle === 'enhanced');
+  }
   function applySettings() {
+    applyScreenStyle();
     const s = store.settings;
     applyRoomLighting(s.roomLighting);
     document.body.classList.remove('theme-amber', 'theme-green', 'theme-blue', 'theme-purple', 'theme-red', 'theme-white', 'theme-custom');
@@ -8294,7 +8303,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         themeSat: store.settings.themeSat, themeGlow: store.settings.themeGlow,
         panelBright: store.settings.panelBright, roomLighting: resolveRoomLighting(store.settings.roomLighting),
         backdrop: store.settings.backdrop, textScale: store.settings.textScale,
-        sessionRow: store.settings.sessionRow,
+        sessionRow: store.settings.sessionRow, screenStyle: store.settings.screenStyle,
         flicker: store.settings.flicker, crtGlass: store.settings.crtGlass,
         staticLevel: store.settings.staticLevel,
         sound: store.settings.sound, soundHum: store.settings.soundHum, soundHeartbeat: store.settings.soundHeartbeat, hints: store.settings.hints, keepComputerAwake: store.settings.keepComputerAwake
@@ -8362,7 +8371,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
               }
               // restore the browser-owned slices locally.
               const b = (j && j.browser) || {};
-              if (b.settings) { Object.assign(store.settings, b.settings); store.settings.roomLighting = resolveRoomLighting(store.settings.roomLighting); }
+              if (b.settings) {
+                Object.assign(store.settings, b.settings); store.settings.roomLighting = resolveRoomLighting(store.settings.roomLighting);
+                store.settings.screenStyle = resolveScreenStyle(store.settings.screenStyle);
+              }
               if (b.notifyPrefs) { store.settings.notifyPrefs = Object.assign(notifyDefaults(), b.notifyPrefs); }
               save(); applySettings();
               if (b.autonomy && typeof AutonomyStore !== 'undefined' && AutonomyStore.importState) {
@@ -8667,6 +8679,14 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       THEMES.map(([t, c]) => '<button type="button" class="set-theme settings-swatch ' + (s.theme === t ? 'sel' : '') + '" aria-pressed="' + (s.theme === t ? 'true' : 'false') + '" data-t="' + t + '" aria-label="' + t + ' theme" title="' + t + '" style="--sw:' + c + '"></button>').join('') +
       '<button type="button" class="set-theme settings-swatch settings-swatch-custom ' + (s.theme === 'custom' ? 'sel' : '') + '" aria-pressed="' + (s.theme === 'custom' ? 'true' : 'false') + '" data-t="custom" id="set-theme-custom" aria-label="Custom color theme" title="Custom color" style="--sw:' + customSw + '"></button>' +
       '</div>' +
+      '<h4 class="ms-h" id="screen-style-title">SCREEN STYLE</h4>' +
+      '<div class="set-themes" role="group" aria-labelledby="screen-style-title" id="set-screen-style">' +
+      SCREEN_STYLES.map(value => {
+        const on = value === s.screenStyle;
+        return '<button type="button" class="set-theme' + (on ? ' sel' : '') + '" data-screen-style="' + value + '" aria-pressed="' + on + '">' + value.toUpperCase() + '</button>';
+      }).join('') +
+      '</div>' +
+      '<p class="set-about">Enhanced highlights the active crew member, tints the glass and frames the message box in silver. Classic keeps the screens dark.</p>' +
       // CUSTOM PHOSPHOR — hue + saturation derive a full palette live (moving either switches to CUSTOM);
       // GLOW is independent and scales the bloom on EVERY theme, presets included. All instant-save.
       '<h4 class="ms-h">CUSTOM PHOSPHOR <span class="dim">— dial in any colour</span></h4>' +
@@ -9034,6 +9054,17 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       roomLightIn.addEventListener('input', ev => { s.roomLighting = resolveRoomLighting(ev.target.value); applyRoomLighting(s.roomLighting, true); sliderVal('#set-room-light-val', s.roomLighting + '%'); });
       roomLightIn.addEventListener('change', () => { commitRoomLighting(() => store.settings.roomLighting); save(); sfx('click'); flashSaved(appMsg()); });
     }
+    const screenChips = host.querySelectorAll('#set-screen-style [data-screen-style]');
+    screenChips.forEach(b => b.addEventListener('click', () => {
+      s.screenStyle = resolveScreenStyle(b.dataset.screenStyle);
+      applyScreenStyle(); save(); sfx('click');
+      screenChips.forEach(x => {
+        const on = x.dataset.screenStyle === s.screenStyle;
+        x.classList.toggle('sel', on);
+        x.setAttribute('aria-pressed', String(on));
+      });
+      flashSaved(appMsg());
+    }));
     // CRT GLASS chips — same instant-apply + persist idiom as TEXT SIZE below.
     const glChips = host.querySelectorAll('#set-crtglass [data-glass]');
     const syncGlass = () => glChips.forEach(x => {
@@ -13352,12 +13383,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const bds = typeof SpaceBG === 'undefined' ? [] : [].concat(SpaceBG.list()).concat(typeof Terrain === 'undefined' || !Terrain.list ? [] : Terrain.list());
     return { theme: THEMES.map(([n]) => n).concat('custom'), themeHue: '0-359', themeSat: '0-100', themeGlow: '0-150', panelBright: '-100-100',
       roomLighting: '0-100', textScale: TEXT_SCALES.map(([v, n]) => v + ' (' + n + ')'), flicker: 'true|false',
-      crtGlass: GLASS_STEPS.map(([id]) => id), staticLevel: '0-200', soundHum: 'true|false', soundHeartbeat: 'true|false', sound: 'true|false', hints: 'true|false', backdrop: bds.map(b => b.id), sessionRow: ROW_STEPS.map(([id]) => id),
+      screenStyle: SCREEN_STYLES.slice(), crtGlass: GLASS_STEPS.map(([id]) => id), staticLevel: '0-200', soundHum: 'true|false', soundHeartbeat: 'true|false', sound: 'true|false', hints: 'true|false', backdrop: bds.map(b => b.id), sessionRow: ROW_STEPS.map(([id]) => id),
       notifyPrefs: Object.keys(notifyDefaults()).join('|') + ': true|false' };
   }
   function lookNow() {
     const s = store.settings, out = {};
-    ['theme', 'themeHue', 'themeSat', 'themeGlow', 'panelBright', 'roomLighting', 'textScale', 'flicker', 'crtGlass', 'staticLevel', 'soundHum', 'soundHeartbeat', 'sound', 'hints', 'backdrop', 'sessionRow'].forEach(k => { out[k] = s[k]; });
+    ['theme', 'themeHue', 'themeSat', 'themeGlow', 'panelBright', 'roomLighting', 'textScale', 'flicker', 'screenStyle', 'crtGlass', 'staticLevel', 'soundHum', 'soundHeartbeat', 'sound', 'hints', 'backdrop', 'sessionRow'].forEach(k => { out[k] = s[k]; });
     out.notifyPrefs = Object.assign({}, s.notifyPrefs);
     return out;
   }
@@ -13376,6 +13407,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       else if (k === 'panelBright') num(k, -100, 100);
       else if (k === 'staticLevel') num(k, 0, 200);
       else if (k === 'roomLighting') num(k, 0, 100);
+      else if (k === 'screenStyle') pick(k, SCREEN_STYLES);
       else if (k === 'crtGlass') pick(k, GLASS_STEPS.map(([id]) => id));
       else if (k === 'sessionRow') pick(k, ROW_STEPS.map(([id]) => id));
       else if (k === 'backdrop') pick(k, opts.backdrop);
