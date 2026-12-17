@@ -1,3 +1,11 @@
+/* A pointer move belongs to one surface. Let the browser skip restyling
+   the widgets, menus and other descendants of that surface. */
+@property --silver-point {
+  syntax: "*";
+  inherits: false;
+  initial-value: -300px -300px;
+}
+
 /* Only the reflected strip light takes its color from the theme. Keep
    white speculars, warm fill and deep shadows separate from the tint. */
 html body.vx:not(.hud-mode):not(.vx-b) {
@@ -42,24 +50,27 @@ html body.vx:not(.hud-mode):not(.vx-b) {
     --deck-plate-shadow: var(--silver-bevel);
   }
 
-  /* Each plate gets a local glint. Coordinates never propagate from a wide
-     rail to the much smaller controls mounted on it. */
-  & :is(#sn-titlebar, #topbar, #bottombar, #chat-inputrow, .term-head, .bb-grp, .term-title, .cam-cine, #comms-title, #left > h3, #chat-panel > h3) {
-    --silver-point: -300px -300px;
-    --silver-light: radial-gradient(ellipse 130px 90px at var(--silver-point),
-      #fff 0, #fffffcee 7%, #fff7eb75 29%, rgba(var(--ph-bright-rgb), .30) 55%, transparent);
-  }
-
+  /* Use the point directly in the plate's background. Putting the moving
+     gradient in an inherited variable here would invalidate the subtree again. */
+  --silver-stops: #fff 0, #fffffcee 7%, #fff7eb75 29%, rgba(var(--ph-bright-rgb), .30) 55%, transparent;
   & #sn-titlebar, & #screen-game :is(#topbar, #bottombar),
   & #screen-game #chat-panel #chat-inputrow,
+  &.screens-enhanced #screen-game.active #chat-panel #chat-inputrow,
   & #screen-game.active #terms .term:not(.pw) .term-head {
-    background: var(--vx-veilg), var(--silver-light), var(--silver-roll), var(--silver-sky);
+    --silver-point: -300px -300px;
+    background: var(--vx-veilg), radial-gradient(ellipse 130px 90px at var(--silver-point), var(--silver-stops)),
+      var(--silver-roll), var(--silver-base, var(--silver-sky));
     box-shadow: var(--silver-edge);
   }
   & #screen-game #bottombar {
-    background: var(--vx-veilg), var(--silver-light), var(--silver-roll),
-      linear-gradient(105deg, #574f59, var(--silver-pale) 12%, var(--silver-deep) 21%, #e9ebed 31%, #e9c599 39%,
-        #a99688 45%, #51495a 51%, #2c2d31 56%, var(--silver-shade) 62%, var(--silver-tint) 72%, var(--silver-band) 84%, #dcc6aa 97%, #584f55);
+    --silver-base: linear-gradient(105deg, #574f59, var(--silver-pale) 12%, var(--silver-deep) 21%, #e9ebed 31%, #e9c599 39%,
+      #a99688 45%, #51495a 51%, #2c2d31 56%, var(--silver-shade) 62%, var(--silver-tint) 72%, var(--silver-band) 84%, #dcc6aa 97%, #584f55);
+  }
+
+  /* Small keys can paint on a pseudo-element, so pass the resolved light to it. */
+  & :is(.bb-grp, .term-title, .cam-cine, #comms-title, #left > h3, #chat-panel > h3) {
+    --silver-point: -300px -300px;
+    --silver-light: radial-gradient(ellipse 130px 90px at var(--silver-point), var(--silver-stops));
   }
   & #screen-game #bottombar#bottombar .bb-group[data-group]:not(.open):not(.has-active) > .bb-grp:not(:active),
   & #screen-game.active :is(#left, #chat-panel) > h3::after,
@@ -205,6 +216,35 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game.active {
   @media (prefers-contrast: more) {
     & #left #cf-stack, & #chat-panel :is(#chat-log, #gc-log, #cf-context) {
       --tube-prose: #fff; --tube-dim: #dfe6ee;
+    }
+  }
+}
+
+/* Enhanced changes the side displays only. Classic uses the original glass above. */
+html body.vx.screens-enhanced:not(.hud-mode):not(.vx-b) #screen-game.active {
+  /* Tint only the glass. Keep portraits and terminal text at full contrast. */
+  & #left.cf-on:not(.cf-browse) #cf-stack, & #chat-panel :is(#chat-log, #gc-log) {
+    background: radial-gradient(ellipse 95% 105% at 40% 0%, rgba(var(--ph-rgb), .075), transparent 90%), var(--vx-lcd);
+  }
+  & #chat-panel #comms-idbar:not(.ph-project) {
+    background: linear-gradient(90deg, rgba(var(--ph-rgb), .13), transparent 68%);
+  }
+
+  /* A conversation stays selected when the sessions filter is cleared. */
+  & #left.cf-on:not(.cf-browse) #cf-stack #crew > .crew-row.selected:not(.filtering):not(.asking):not(:focus-visible) {
+    background: var(--vx-litg), linear-gradient(#ffffff12, transparent 48%),
+      linear-gradient(90deg, rgba(var(--ph-rgb), .29), rgba(var(--ph-rgb), .085)) !important;
+    box-shadow: inset 3px 0 var(--ph), inset 0 1px rgba(var(--ph-bright-rgb), .34),
+      inset 0 -1px rgba(var(--ph-rgb), .18) !important;
+  }
+
+  & #chat-panel #chat-inputrow {
+    --silver-base: linear-gradient(#0c121d18, #0c121d42), var(--silver-sky);
+    & .chat-editline {
+      background: var(--vx-well);
+      box-shadow: var(--vx-well-shadow);
+      border-radius: 10px;
+      &:focus-within { box-shadow: inset 0 0 0 1px var(--focus-agent), var(--vx-well-shadow); }
     }
   }
 }
