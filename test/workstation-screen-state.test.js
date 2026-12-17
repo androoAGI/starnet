@@ -98,6 +98,9 @@ for(const t of ['duty_console_w','duty_console_e']) for(const m of [0,1]) for(co
  A.ok(st.assignDesk(added.id,aid).ok,'bind console through the desk picker');
  const station=WM.deserialize(st.serialize()),g=station.projectGeometry(),p=g.props.find(q=>q.id===added.id);
  A.eq(station.homeWorkstation(aid).id,added.id,'home survives save and reload');
+ A.eq(props.lightOf(p,true,true),null,'Build must preserve the unoccupied room lighting');
+ A.eq(props.lightOf(p,true,true,{occupied:false}),null,'no glow on the way to work');
+ A.ok(props.lightOf(p,true,true,{occupied:true})?.a>0,'occupied working screen casts light');
  const hero={id:'hero'}, worker={id:'worker',agentId:'worker'}, b=existing?hero:worker;
  const run=Function('station','geo','agent','crew','PropAnchor','SeatViews',
    'const T=12,blocked=new Set(),computeOkFor=()=>true;\n'+deskSeatsSrc+'\n'+helpers+'\n'+A.fnBody(source,'function workPod(')+

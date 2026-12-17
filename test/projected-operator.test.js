@@ -17,13 +17,14 @@ const w=readFrontendFile('app/world.js');
 const pieces=['placeDesk','visibleOperators','stepOperator','bayLit'].map(n=>functionSourceIn(w,n)).join('\n');
 const geo=room(), operators=Workstation.operators(), body={agentId:orion,working:true,px:1,py:1};
 const world={
+  T:12, PropAnchor:require('../frontend/app/propanchor'),
   geo,station:{},RoomScope,operators,agent:{id:'hero'},bodyForAgent:()=>body,
   deskPropFor:()=>pc,deskSeat:()=>({tx:1,ty:2}),tileOf:()=>({x:1,y:2}),
   FloorRoutes:{owns:key=>key.startsWith('wf_'),stations:()=>[draft,built]},
   movementBlockers:(_,b)=>new Set(b),tileBlockedFor:(b,x,y)=>b.has(x+','+y),
   stepCrewToSeat:(b,s)=>{b.sitting=true;b.observed=[s.tx,s.ty,s.face];}
 };
-const sim=vm.runInNewContext('let blocked,desk,seat,deskFace,deskPropId;const beltUnion=()=>blocked;\n'+pieces+
+const sim=vm.runInNewContext(readFrontendFile('app/deskseats.js')+'\nlet blocked,desk,seat,deskFace,deskPropId;const beltUnion=()=>blocked;\n'+pieces+
   '\n({place:()=>{placeDesk();return blocked;},stepOperator,visibleOperators,bayLit})',world);
 const reserve=sim.place();
 assert.equal(reserve.size,6);

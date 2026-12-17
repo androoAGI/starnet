@@ -2233,7 +2233,7 @@ const PropSprites = (() => {
     workbench: { c: [255, 200, 120], r: 22, a: 0.10, m: 'screen', work: 1, y: 0.3 },
     // the painted work-room desks: a crew seat, so their screens glow only while their agent really works (2026-12-01)
     microscope_desk: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, crt_testbench: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, df_desk: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, tech_desk: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, hwtest_desk: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, news_proof_desk: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, senior_desk: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, nurse_desk: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, analyst_desk: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, inspect_bench: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, admin_desk: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, supervisor_desk: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, reactor_console: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, o2_console: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, telemetry_console: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, vitals_console: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, engineer_console: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, helm_console: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 }, copilot_console: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: 0.25 },
-    duty_console_w: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: .27, x: .73 }, duty_console_e: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, y: .27, x: .27 },
+    duty_console_w: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, occupied: 1, y: .27, x: .73 }, duty_console_e: { c: SCR_RGB, r: 30, a: 0.16, m: 'screen', work: 1, occupied: 1, y: .27, x: .27 },
     core: { c: [186, 110, 255], r: 32, a: 0.22, m: 'pulse', y: 0.35 }, comms_beacon: { c: [255, 200, 120], r: 30, a: 0.16, m: 'pulse', y: 0.2 },
     comms_dish: { c: [74, 217, 255], r: 22, a: 0.10, m: 'steady', y: 0.5 }, comms_uplink: { c: [74, 217, 255], r: 22, a: 0.10, m: 'steady', y: 0.5 },
     studio: { c: [255, 106, 213], r: 30, a: 0.16, m: 'pulse', y: 0.4 }, connector_portal: { c: [120, 220, 255], r: 22, a: 0.12, m: 'pulse', y: 0.35 },
@@ -2281,6 +2281,9 @@ const PropSprites = (() => {
     const authoredScreen = authoredScreenOf(f,{...live,work});
     const phosphor=authoredScreen?.screenEmission;
     const e = EMIT[f.t] || (phosphor?{r:24,a:.14,m:'screen',y:.35}:null); if (!e) return null;
+    // Build previews request work=true for every emitter. These angled
+    // terminals only cast light when someone is actually at the keys.
+    if (e.occupied && !live?.occupied) return null;
     if(phosphor&&authoredScreen.power<=0)return null;
     const rasterDesk = remasterStyle() && (f.t === 'desk' || f.t === 'desk2');
     const screenOn = (rasterDesk || authoredScreen) && live && typeof live.occupied === 'boolean' ? live.occupied : work;

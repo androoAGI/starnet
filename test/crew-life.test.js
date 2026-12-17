@@ -7,7 +7,7 @@ const source = name => fs.readFileSync(path.join(app, name + '.js'), 'utf8');
 const preference = { matches:false };
 const context = vm.createContext({console, performance:{now:()=>2010}, document:{}, window: { matchMedia:()=>preference } });
 for(const name of ['js/util','app/data-shim','app/skinstage','js/sprite-load-plan','app/skin-study-tone',
-                   'js/assets','app/propanchor','app/seatviews','app/crew-life','app/world-effects',
+                   'js/assets','app/propanchor','app/seatviews','app/deskseats','app/crew-life','app/world-effects',
                    'app/worldlight','app/worldrenderer','app/agentportraits']) {
   vm.runInContext(source(name), context, { filename:name });
 }
