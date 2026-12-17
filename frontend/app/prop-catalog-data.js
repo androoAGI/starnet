@@ -2,8 +2,8 @@
 'use strict';
 const PropCatalogData = {
   "version": 1,
-  "catalogTypes": 522,
-  "supportedViews": 722,
+  "catalogTypes": 523,
+  "supportedViews": 723,
   "source": "frontend/assets/industrial/projection-correction/manifest.json",
   "sourceSha256": "f9ff25cca3299df44233bbf6d193b92737207211846709705ae1ec1594d36487",
   "categories": [
@@ -20986,6 +20986,35 @@ const PropCatalogData = {
       },
       "placement": "wall",
       "requiredMount": "wall",
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": null,
+      "surface": false,
+      "animated": true
+    },
+    {
+      "key": "app_display_stand:s",
+      "id": "app_display_stand",
+      "face": "s",
+      "r": 0,
+      "label": "ADAPTIVE DISPLAY",
+      "category": "screens",
+      "tier": "functional",
+      "footprint": {
+        "w": 5,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -23,
+        "width": 60,
+        "height": 35
+      },
+      "placement": "floor",
+      "requiredMount": null,
       "optionalStack": false,
       "flat": false,
       "artFace": "s",
