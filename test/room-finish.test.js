@@ -201,13 +201,129 @@ function checkClearance(slots){
     }
   }
 }
+// Architecture must be one connected installation on a single exposed
+// edge, with a physical socket under every pixel, even at a re-entrant wall.
+function checkProfiles(G,plan) {
+  const painted=plan.paint;
+  assert.equal(painted.length,plan.all.filter(s=>s.art).length+plan.profiles.size);
+  for(const [id,a] of plan.profiles){
+    const side=a.edge==='e'||a.edge==='w';
+    assert.equal(a.id,id);
+    assert.ok(painted.includes(a));
+    for(const b of painted)if(b!==a)
+      assert.ok(a.x>=b.x+b.w||b.x>=a.x+a.w||a.y>=b.y+b.h||b.y>=a.y+a.h,'clear of neighbouring installations');
+    const start=side?a.y:a.x,end=start+(side?a.h:a.w);
+    const limit=a.edge==='w'?a.x+a.w:a.edge==='e'?a.x:a.edge==='n'?a.y+a.h:a.y;
+    const lip=a.wall*12+({w:-7,e:7,n:-36,s:47})[a.edge];
+    assert.ok(('wn'.includes(a.edge)?limit-lip:lip-limit)>1,'bedded into the rim');
+    for(let u=Math.floor(start/12);u<Math.ceil(end/12);u++){
+      const x=side?a.wall-(a.edge==='e'?1:0):u,y=side?u:a.wall-(a.edge==='s'?1:0);
+      assert.equal(G.zoneGrid[G.idx(x,y)],id,'roof cannot span a void');
+      const next=G.idx(x+(side?(a.edge==='e'?1:-1):0),y+(side?0:a.edge==='s'?1:-1));
+      assert.ok(G.zoneGrid[next]==null,'no doors under a fitting');
+    }
+  }
+}
+{
+  const st=WM.create(),id=st.spawnRoomId(),get=()=>Art.layout(st.projectGeometry()).profiles.get(id);
+  for(const [interior,type] of Object.entries({helm:'sensor',fabrication:'exchanger',lounge:'windows',plain:'armor',biology:'conduit'})){
+    assert.ok(st.setFinish(id,{interior}).ok);
+    for(const [tier,width] of [19,37,114].entries()){
+      assert.ok(st.resizeRoom(id,{x1:0,y1:0,x2:width-1,y2:10}).ok);
+      const a=get();
+      assert.deepEqual([a.type,a.tier,a.edge],[type,tier,'n']);
+      assert.ok(a.w<width*12&&a.h<=67);
+      if(type==='armor')assert.ok(width*12-a.w<=12,'reinforced ends stay on real corners');
+      assert.deepEqual(Art.layout(WM.deserialize(st.serialize()).projectGeometry()).profiles.get(id),a);
+    }
+  }
+  for(const [mat,type] of [['viewport','windows'],['radiator','exchanger'],['pipework','conduit']]){
+    assert.ok(st.setWalls(id,{mat}).ok);
+    assert.equal(get().type,type);
+  }
+  assert.ok(st.setWalls(id,{mat:'bulkhead'}).ok);
+  assert.ok(st.setHull(id,{mat:'truss'}).ok);
+  assert.equal(get().type,'armor');
+  assert.ok(st.setHull(id,{mat:'timber'}).ok);assert.equal(get(),undefined);
+  assert.ok(st.setHull(id,{mat:'station'}).ok);
+  const sky={getBackdrop:()=>sky.value,value:'galaxy'};
+  const script=require('node:fs').readFileSync(require.resolve('../frontend/app/hullfittings.js'),'utf8');
+  const view=require('node:vm').runInNewContext(script+';HullFittings',{RoomFinish:Finish,SpaceBG:sky});
+  const G=st.projectGeometry(),before=st.serialize();
+  for(const [name,n] of [['galaxy',1],['forest',0],['city',0],['ocean',0],['void',1]]){
+    sky.value=name;assert.equal(view.layout(G).profiles.size,n);
+  }
+  assert.deepEqual(st.serialize(),before);
+  assert.ok(st.setFinish(id,{mode:'bare'}).ok);assert.equal(get(),undefined);
+  assert.ok(st.setFinish(id,{mode:'auto'}).ok);assert.equal(get().type,'conduit');
+}
+{
+  const code=require('node:fs').readFileSync(require.resolve('../frontend/app/hullfittings.js'),'utf8');
+  let loads=0,draws=0;
+  const view=require('node:vm').runInNewContext(code+';HullFittings',{RoomFinish:Finish,
+    Image:class {constructor(){loads++;this.naturalWidth=1}}
+  });
+  const ctx={save(){},restore(){},drawImage(){draws++}};
+  const st=WM.create(),id=st.spawnRoomId();
+  assert.ok(st.resizeRoom(id,{x1:0,y1:0,x2:113,y2:11}).ok);
+  const g=st.projectGeometry();
+  view.draw(ctx,g,1,3000,0,1920,1080);
+  assert.equal(loads,0,'offscreen art stays unloaded');
+  for(let i=0;i<20;i++)view.draw(ctx,g,1,0,80,1920,1080);
+  assert.equal(loads,1,'one shared sheet, no per-frame image allocation');
+  assert.equal(draws,20,'one blit for a long visible roof');
+  assert.ok(st.setFinish(id,{mode:'bare'}).ok);
+  view.draw(ctx,st.projectGeometry(),1,0,80,1920,1080);assert.equal(draws,20);
+}
+for(const gap of [11,12,13]){
+  const st=WM.create(),id=st.spawnRoomId();
+  assert.ok(st.resizeRoom(id,{x1:0,y1:0,x2:155,y2:10}).ok);
+  assert.ok(st.addRoom({kind:'lab',rect:{x1:0,y1:-gap-10,x2:155,y2:-gap-1}}).ok);
+  const G=st.projectGeometry(),plan=Art.layout(G),a=plan.profiles.get(id);
+  assert.equal(a.edge,'n');
+  assert.ok(a.y>=(0-gap-G.origin.ty)*12+47+3-1e-6,'neighbouring skirt keeps its clearance');
+  checkProfiles(G,plan);
+}
+{
+  const st=WM.create(),id=st.spawnRoomId();
+  assert.ok(st.resizeRoom(id,{x1:0,y1:0,x2:79,y2:9}).ok);
+  const initial=Art.layout(st.projectGeometry()).profiles.get(id);
+  assert.ok(st.placeHallway({rect:{x1:29,x2:32,y1:-5,y2:-1}}).ok);
+  const G=st.projectGeometry(),plan=Art.layout(G);
+  checkProfiles(G,plan);
+  assert.ok(plan.profiles.get(id).x>(33-G.origin.tx)*12,'longer shoulder beside a hallway');
+  st.undo();assert.deepEqual(Art.layout(st.projectGeometry()).profiles.get(id),initial);
+}
+{
+  // The builder can replace or remove the automatic casing without losing an outside mount.
+  const st=WM.create(),id=st.spawnRoomId();
+  assert.ok(st.resizeRoom(id,{x1:0,y1:0,x2:113,y2:11}).ok);
+  const socket=Art.layout(st.projectGeometry()).rooms.get(id).find(s=>s.edge==='n');
+  assert.ok(st.setFinish(id,{...socket,part:'dish'}).ok);
+  const G=st.projectGeometry({},true),a=Art.layout(G).profiles.get(id);
+  const code=require('node:fs').readFileSync(require.resolve('../frontend/app/hullpalette.js'),'utf8');
+  const palette=require('node:vm').runInNewContext(code+';HullPalette',{HullFittings:Art,RoomFinish:Finish});
+  palette.open('hull');
+  const w={tx:Math.floor((a.x+a.w*.75)/12)+G.origin.tx,ty:Math.floor((a.y+a.h*.65)/12)+G.origin.ty};
+  const target=palette.hit(G,w);
+  assert.equal(target.id,id);assert.ok(target.px>a.x/12+a.w/24);
+  assert.ok(palette.apply(st,G,id,w).ok);
+  const edited=Art.layout(G);
+  assert.ok(!edited.profiles.has(id));
+  assert.deepEqual(edited.paint.map(b=>b.row),[Finish.parts.dish[2],Finish.parts.relay[2]]);
+  st.undo();
+  assert.ok(st.setFinish(id,{...target,part:'empty'}).ok);
+  assert.equal(Art.layout(st.projectGeometry()).profiles.size,0);
+  st.undo();assert.deepEqual(Art.layout(st.projectGeometry()).profiles.get(id),a);
+}
 {
   for(let length=3;length<=240;length++)for(const vertical of [false,true]){
     const st=WM.create(),id=st.spawnRoomId();
     assert.ok(st.resizeRoom(id,{x1:0,y1:0,x2:vertical?10:length-1,y2:vertical?length-1:10}).ok);
     const G=st.projectGeometry({},true),plan=Art.layout(G);
     assert.equal(Art.layout(G),plan);
-    checkClearance(plan.all);
+    checkClearance(plan.all);checkProfiles(G,plan);
+    assert.equal(plan.profiles.size,length>(vertical?14:18)?1:0);
     for(const edge of vertical?['w','e']:['n','s']){
       const row=plan.rooms.get(id).filter(s=>s.edge===edge);
       const parts=row.filter(s=>s.art).map(s=>s.part);
@@ -228,14 +344,15 @@ for(const boxes of [
   const st=WM.create(),rects=boxes.map(([x1,y1,x2,y2])=>({x1:x1+30,y1,x2:x2+30,y2}));
   assert.ok(st.addRoom({kind:'factory',rects}).ok);
   const G=st.projectGeometry(),plan=Art.layout(G);
-  checkClearance(plan.all);
+  checkClearance(plan.all);checkProfiles(G,plan);
+  assert.equal(plan.profiles.size,1);
   const row=plan.rooms.get(st.roomAt(rects[0].x1,0));
-  assert.ok(row.length&&row.every(s=>!s.art),'the entire irregular room stays clear');
+  assert.ok(row.length&&row.every(s=>!s.art),'no compact equipment on irregular large rooms');
   assert.ok(plan.rooms.get(st.spawnRoomId()).some(s=>s.art),'neighbouring small room keeps its equipment');
   const socket=row.find(s=>s.edge==='n');
   assert.ok(st.setFinish(socket.id,{...socket,part:'dish'}).ok);
   const after=Art.layout(st.projectGeometry());
-  checkClearance(after.all);
+  checkClearance(after.all);checkProfiles(st.projectGeometry(),after);
   assert.equal(after.rooms.get(socket.id).filter(s=>s.art).length,1);
 }
 {
@@ -479,12 +596,33 @@ async function verifyHullContact(){
     global.U={hash:()=>17,shade:c=>c};
     const Bake=require('../frontend/app/stationbake.js');
     verifyDoorEdits(Bake);
-    for(const n of [3,6,11,18,19,53,91]){
+    for(const n of [3,6,11,18,19,37,53,91]){
       const station=WM.create(),id=station.spawnRoomId();
       assert.ok(station.resizeRoom(id,{x1:0,y1:0,x2:n-1,y2:n-1}).ok);
       const G=station.projectGeometry(),hull=Bake.bake(G).baseCv;
       const mask=hull.getContext('2d').getImageData(0,0,hull.width,hull.height).data;
       const solid=(x,y)=>x>=0&&x<hull.width&&y>=0&&y<hull.height&&mask[(y*hull.width+x)*4+3]>128;
+      // Compare actual atlas ink to the painted hull. A correct bounding
+      // box alone can hide a transparent gap under a rail or a window.
+      if(n>=19)for(const interior of ['helm','fabrication','lounge','plain','biology']){
+        assert.ok(station.setFinish(id,{interior}).ok);
+        const a=Art.layout(station.projectGeometry()).profiles.get(id);
+        const x0=Math.floor(a.x),y0=Math.floor(a.y);
+        const w=Math.ceil(a.w)+2,h=Math.ceil(a.h)+2;
+        const layer=createCanvas(w,h).getContext('2d');
+        layer.translate(-x0,-y0);Art.blit(layer,a,sheets[a.atlas]);
+        const ink=layer.getImageData(0,0,w,h).data;
+        let visible=0,touch=0,total=0;
+        for(let x=0;x<w;x++)for(let y=0;y<h;y++){
+          if(ink[(y*w+x)*4+3]<=128)continue;
+          total++;
+          if(solid(x+x0,y+y0))continue;
+          visible++;
+          if(solid(x+x0,y+y0+1))touch++;
+        }
+        assert.ok(visible>total*.65,n+' '+interior+' hidden');
+        assert.ok(touch>w*.75,n+' '+interior+' missing contact, '+touch+' of '+w);
+      }
       const tested=new Set();
       for(const s of Art.layout(G).all)for(const key of Object.keys(Finish.parts)){
         if(!Finish.canMount(key,s.edge))continue;
