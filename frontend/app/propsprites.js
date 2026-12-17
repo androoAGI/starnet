@@ -1583,7 +1583,7 @@ const PropSprites = (() => {
        flow  — logistics machinery whose art reads as a DIRECTION of travel (dock mouths, lane
                arrows). Same truth rule as the junctions above. */
   const NO_MIRROR = [
-    'missionboard', 'trophycase', 'calwall', 'ticker', 'app_display', 'app_display_small', 'app_display_wide',                                   // text
+    'missionboard', 'trophycase', 'calwall', 'ticker', 'app_display', 'app_display_small', 'app_display_wide', 'app_display_stand',                                   // text
     'comms_dish', 'safe', 'vault', 'studio', 'bigscreen', 'holotable', 'chartwall',      // path
     'wartable', 'bridge_tacticaltable', 'bridge_consolebank', 'bridge_tacscreen', 'bridge_orderqueue', 'war_threatcore', 'vat',
     'research_corelens', 'research_trendpillar', 'etsy_dyevat', 'etsy_kiln',
@@ -1850,7 +1850,7 @@ const PropSprites = (() => {
     // applied — a prop function must never bake its own mount height.
     const lift = surfaceLift(f);
     const X = f.x * TILE, Y = f.y * TILE - lift, W = (f.w || 1) * TILE, H = (f.h || 1) * TILE;
-    const o = { x: f.x, work: !!work, appId:f.appId, appCreatedAt:f.appCreatedAt, agentId: f.agentId || null, dockName: f.dockName || null, door: f.door || null, tagRoom: f.tagRoom || null };
+    const o = { x: f.x, work: !!work, appId:f.appId, appCreatedAt:f.appCreatedAt, wallMounted:f.wallMounted, agentId: f.agentId || null, dockName: f.dockName || null, door: f.door || null, tagRoom: f.tagRoom || null };
     o.harnessWork=!!live?.harnessWork;
     o.kitB=f.t==='desk2';o.panelRole=live?.panelRole;
     o.occupied = live && typeof live.occupied === 'boolean' ? live.occupied : !!work;
@@ -2237,6 +2237,7 @@ const PropSprites = (() => {
     core: { c: [186, 110, 255], r: 32, a: 0.22, m: 'pulse', y: 0.35 }, comms_beacon: { c: [255, 200, 120], r: 30, a: 0.16, m: 'pulse', y: 0.2 },
     comms_dish: { c: [74, 217, 255], r: 22, a: 0.10, m: 'steady', y: 0.5 }, comms_uplink: { c: [74, 217, 255], r: 22, a: 0.10, m: 'steady', y: 0.5 },
     studio: { c: [255, 106, 213], r: 30, a: 0.16, m: 'pulse', y: 0.4 }, connector_portal: { c: [120, 220, 255], r: 22, a: 0.12, m: 'pulse', y: 0.35 },
+    app_display_stand: { c:[95,225,222], r:38, a:.10, m:'screen', y:-.9 },
     app_display: { c:AMBER_RGB, r:29, a:.10, m:'screen', y:-.3 }, app_display_wide: { c:AMBER_RGB, r:43, a:.12, m:'screen', y:-.4 }, app_display_small: { c:AMBER_RGB, r:18, a:.07, m:'screen', y:0 },
     bigscreen: { c: BLUE_RGB, r: 46, a: 0.12, m: 'screen', y: 0.4 }, holotable: { c: [120, 200, 255], r: 30, a: 0.14, m: 'screen', y: 0.45 },
     screens: { c: BLUE_RGB, r: 24, a: 0.12, m: 'screen', y: 0.35 }, tank: { c: [80, 200, 220], r: 22, a: 0.12, m: 'pulse', y: 0.45 },

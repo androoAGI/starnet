@@ -1527,10 +1527,11 @@ const WorkflowsWindow = (() => {
     const off = !saved.enabled || !cur.enabled || cur.halted;
     const raw = saved.scheduleDisplay || schedule;
     const timing = typeof CronHuman !== 'undefined' && CronHuman.describeDisplay ? CronHuman.describeDisplay(raw, { tz }) || raw : raw;
+    const summary = scheduleSummary(saved, timing);
     const text = saved.state === 'completed' ? 'The scheduled run finished. Open Work → Results.'
       : off ? 'Schedule saved and paused. Open Schedules to resume.'
-      : w.strip ? 'Scheduled for ' + NAME(target.agent) + ' · ' + timing
-      : 'Scheduled for ' + NAME(target.agent) + ' · ' + timing + ' · Results go to this Outbox.';
+      : (summary ? 'Scheduled · ' + summary : 'Scheduled for ' + NAME(target.agent) + ' · ' + timing) +
+        (w.strip ? '' : ' · Results go to this Outbox.');
     w.saving = false;
     if (w === S.when) {
       S.when = null; S.review = null;
@@ -2377,9 +2378,27 @@ const WorkflowsWindow = (() => {
     const f = floor(), Wl = W();
     if (!f || !Wl) return [];
     return f.lines.map(l => {
-      const entry = (Wl.entryDocksOf ? Wl.entryDocksOf(l.flow) : [])[0] || null, d = entry && l.flow && l.flow.docks ? l.flow.docks[entry] : null;
-      return { key: l.key, name: l.name, dockId: d && d.agentId ? entry : null, agentId: d && d.agentId ? d.agentId : null, ready: !!(l.ready && l.ready.ready) };
+      const entries = Wl.entryDocksOf ? Wl.entryDocksOf(l.flow) : [];
+      const entry = entries[0], d = l.flow?.docks?.[entry], ready = !!l.ready?.ready;
+      // A branch's display order includes alternatives. Only say A → B if
+      // the saved sequence or each real edge proves that exact path.
+      const linear = l.route ? l.route.row.mode === 'saved' : entries.length === 1 && l.steps[0]?.id === entry &&
+        !l.flow.gates.length && !l.sends.length && l.outboxes.length === 1 && l.steps.every((s,i) => {
+          const next = l.flow.edges[s.id], after = l.steps[i+1];
+          return l.flow.docks[s.id]?.routed && (after ? next?.length === 1 && next[0] === after.id : next?.length === 0);
+        });
+      const path = !d?.agentId || (l.route && l.route.row.mode !== 'saved') ? '' :
+        !ready || l.steps.some(s => !agentOf(s.agentId)) ? 'Check setup in Work' :
+        linear ? l.steps.map(s => NAME(s.agentId)).join(' → ') : 'Starts with ' + NAME(d.agentId);
+      return { key: l.key, name: l.name, dockId: d?.agentId ? entry : null, agentId: d?.agentId || null, ready, path };
     });
+  }
+  function scheduleSummary(job, timing, lines = startLines()) {
+    if (job.runsLine !== true || !job.dockId || job.noAgent) return '';
+    const matches = lines.filter(l => l.dockId === job.dockId);
+    const line = matches.length === 1 && matches[0];
+    if (!line?.path || line.agentId !== job.agentId) return '';
+    return [line.name, line.path, timing.replace(/^every weekday at /, 'Weekdays at ')].filter(Boolean).join(' · ');
   }
   // ReturnStore's nudge when a crate this window may be showing a rate control for is rated elsewhere (no-op while closed). Given the
   // rated run ids it repaints ONLY when the delivered result shows the rate control for one of them (org P14 review): paint() rebuilds
@@ -2402,7 +2421,7 @@ const WorkflowsWindow = (() => {
     strip.home();
     return strip.monitor();
   }
-  return { openActivity, returned: () => onHome() ? refreshHome() : strip?.returned(), open, openHome, fromReply, confirmHandoff, chooseRoutes: keys => !!dock()?.chooseRoutes(keys), openMachine: id => !!dock()?.machine(id), stripOpen: () => !!strip?.current(), bindTeam, chatCrew: roster, reviewChat, roomChanged, refresh, openLine: key => dock() ? strip.loadLine(lineOf(floor(), key)) : open({ view: 'line', line: key, job: null }), openNew, deskAction, openDeskAction, openByStream, openJob, openCrewJob, viewingCrewJob, openInbox, openOutbox, showJob, startLines,
+  return { openActivity, returned: () => onHome() ? refreshHome() : strip?.returned(), open, openHome, fromReply, confirmHandoff, chooseRoutes: keys => !!dock()?.chooseRoutes(keys), openMachine: id => !!dock()?.machine(id), stripOpen: () => !!strip?.current(), bindTeam, chatCrew: roster, reviewChat, roomChanged, refresh, openLine: key => dock() ? strip.loadLine(lineOf(floor(), key)) : open({ view: 'line', line: key, job: null }), openNew, deskAction, openDeskAction, openByStream, openJob, openCrewJob, viewingCrewJob, openInbox, openOutbox, showJob, startLines, scheduleSummary,
     _state: S, _suggestedTime: suggestedTime, _beginSchedule: beginSchedule, _saveTime: saveTime, _body: () => body, _floor: floor, _scheduleSource: scheduleSource, _lineWord: lineWord, _pick: pickStarter, _create: create, _send: send, _stop: stop, _pending: pending, _sendAgain: sendAgain, _useFix: useFix, _styleKept: styleKept, _keepStyle: keepStyle, _putStyleBack: putStyleBack, _exampleBrief: exampleBrief, _resultHTML: resultHTML, _runEvidence: runEvidence, _jobRows: jobRows, _listHTML: listHTML, _pageHTML: pageHTML, _decide: decide, _stopWalk: stopWalk, _startsText: startsText, _newHTML: newHTML, EX_HEAD };   // (the _ seams are test/eval reads)
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = WorkflowsWindow;

@@ -21,8 +21,11 @@ if (process.env.FAKE_AGY_ARGV_LOG) {
   try { fs.appendFileSync(process.env.FAKE_AGY_ARGV_LOG, JSON.stringify({ argv, cwd: process.cwd(), secretSeen: Object.keys(process.env).filter(k => /KEY|TOKEN|SECRET/i.test(k)) }) + '\n'); } catch (_) { /* a test helper's log */ }
 }
 if (argv[0] === '--version') { process.stdout.write('1.5.27\n'); process.exit(0); }
+const authState = process.env.FAKE_AGY_STATE_FILE;
 if (argv[0] === 'usage') {
-  if (process.env.FAKE_AGY_SIGNED_OUT === '1') { process.stdout.write(JSON.stringify({ status: 'ERROR', error: 'authentication required' }) + '\n'); process.exit(1); }
+  const state = authState ? fs.readFileSync(authState, 'utf8') : '';
+  if (state === 'broken') { process.stdout.write('invalid response'); process.exit(1); }
+  if (state === 'out' || process.env.FAKE_AGY_SIGNED_OUT === '1') { process.stdout.write(JSON.stringify({ status: 'ERROR', error: 'authentication required' }) + '\n'); process.exit(1); }
   process.stdout.write(JSON.stringify({ status: 'SUCCESS', command: { name: 'usage', data: { groups: [
     { name: 'Gemini Models', buckets: [{ id: 'gemini-weekly', name: 'Weekly Limit Remaining', window: 'weekly', remaining_fraction: 0.84, reset_time: '2026-12-12T22:33:39Z' }, { id: 'gemini-5h', name: 'Five Hour Limit Remaining', window: '5h', remaining_fraction: 0.99, reset_time: '2026-12-10T05:57:50Z' }] },
     { name: 'Claude and GPT models', buckets: [{ id: '3p-weekly', name: 'Weekly Limit Remaining', window: 'weekly', remaining_fraction: 0.9, reset_time: '2026-12-10T03:25:15Z' }, { id: '3p-5h', name: 'Five Hour Limit Remaining', window: '5h', remaining_fraction: 1 }] }
@@ -30,7 +33,7 @@ if (argv[0] === 'usage') {
   process.exit(0);
 }
 if (argv[0] !== 'acp') { process.stderr.write('fake agy: unknown command\n'); process.exit(2); }
-if (argv.includes('--login')) { process.stdout.write('Opening your browser to sign in with Google…\n'); setTimeout(() => process.exit(0), 50); return; }
+if (argv.includes('--login')) { if (authState) fs.writeFileSync(authState, 'in'); process.stdout.write('Opening your browser to sign in with Google…\n'); setTimeout(() => process.exit(0), 50); return; }
 
 const MODELS = ['gemini-4-neon-high', 'gemini-4-carbon-high', 'gemini-4-hydrogen-high', 'claude-opus-5-5-high'].map(id => ({ modelId: id, name: id }));
 let buf = '', nextReq = 1000, session = '', current = MODELS[0].modelId, mcpServers = [];

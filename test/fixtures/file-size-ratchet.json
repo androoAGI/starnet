@@ -3,7 +3,7 @@
   "note": "Recorded lengths of source files over the limit. Files may only shrink: see test/file-size-ratchet.test.js.",
   "files": {
     "sidecar/index.js": 32549,
-    "frontend/app/stationui.js": 13408,
+    "frontend/app/stationui.js": 13406,
     "frontend/app/world.js": 13204,
     "frontend/app/chat.js": 12733,
     "frontend/app/build.js": 9967,

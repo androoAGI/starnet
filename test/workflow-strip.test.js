@@ -378,6 +378,12 @@ async function exerciseStrip() {
   strip.close();
   ui.demo=()=>true;
   ui.canDemo=()=>false;
+  const solo=context.module.exports.create({...ui,crew:()=>env.crew.slice(0,1)});
+  solo.fresh({room,aid:env.crew[0].id,text:'Prepare a brief.'});
+  assert.doesNotMatch(solo.html(floor()),/Crew → Recruit/);
+  click(solo,{strip:'add'});
+  assert.match(solo.html(floor()),/Crew → Recruit/);
+  solo.close();
   const offline=context.module.exports.create(ui);
   offline.fresh({room});
   const draftView=offline.html(floor());

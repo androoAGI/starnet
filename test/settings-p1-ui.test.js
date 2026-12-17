@@ -39,6 +39,17 @@ ok(/secrets excluded, re-enter keys after importing/.test(app('backup.js')), 'P1
 ok(/AutonomyStore\.exportState/.test(ui) && /AutonomyStore\.importState/.test(ui), 'P1-7: browser-owned autonomy slice round-trips');
 ok(/function exportState\(/.test(auto) && /function importState\(/.test(auto), 'P1-7: AutonomyStore exposes export/import');
 
+// Read old profiles through the real settings loader. The screen treatment is
+// independent of the CRT strength and the theme that were saved before it.
+const settingsCode = ui.slice(ui.indexOf('  function defaults() {'), ui.indexOf('  let store = load();'));
+const loadProfile = new Function('localStorage', 'KEY', 'window', settingsCode + '\nreturn load().settings;');
+for (const [stored, expected] of [[undefined, 'enhanced'], ['classic', 'classic'], ['enhanced', 'enhanced'], ['unknown', 'enhanced']]) {
+  const settings = { theme: 'blue', crtGlass: 'dulled', screenStyle: stored };
+  const profile = loadProfile({ getItem: () => JSON.stringify({ v: 1, settings }) }, 'starnet.station.v1', {});
+  ok(profile.screenStyle === expected, 'screen style loads ' + expected + ' for ' + stored);
+  ok(profile.theme === 'blue' && profile.crtGlass === 'dulled', 'screen style keeps theme and glass strength');
+}
+
 // Execute the production browser-slice collector: a successful import must restore
 // visual preferences as well as theme and sound, including the new sky choices.
 const collectStart = ui.indexOf('    const browserSections = () => {');
@@ -46,14 +57,14 @@ const collectEnd = ui.indexOf('    if (exportBtn)', collectStart);
 ok(collectStart >= 0 && collectEnd > collectStart, 'P1-7: browser export collector is located');
 for (const backdrop of ['void', 'galaxy', 'belt', 'moon']) {
   const settings = { theme: 'green', themeHue: 140, themeSat: 85, themeGlow: 75,
-    panelBright: 20, roomLighting: 'high', backdrop, textScale: 115, sessionRow: 'inbox',
+    panelBright: 20, roomLighting: 'high', backdrop, textScale: 115, sessionRow: 'inbox', screenStyle: 'classic',
     flicker: false, crtGlass: 'off', staticLevel: 45, sound: false, keepComputerAwake: false, notifyPrefs: { sound: false } };
   const collect = new Function('store', 'notifyDefaults', 'resolveRoomLighting',
     ui.slice(collectStart, collectEnd) + '\nreturn browserSections;')(
     { settings }, () => ({}), v => v);
   const sections = collect();
-  const restored = Object.assign({ backdrop: 'city', textScale: 0, sessionRow: 'compact' }, sections.settings);
-  for (const key of ['backdrop', 'textScale', 'sessionRow', 'roomLighting', 'staticLevel', 'theme', 'sound']) {
+  const restored = Object.assign({ backdrop: 'city', textScale: 0, sessionRow: 'compact', screenStyle: 'enhanced' }, sections.settings);
+  for (const key of ['backdrop', 'textScale', 'sessionRow', 'screenStyle', 'roomLighting', 'staticLevel', 'theme', 'sound']) {
     ok(restored[key] === settings[key], 'P1-7: backup/import preserves ' + key + ' with ' + backdrop);
   }
   ok(!Object.hasOwn(sections.settings, 'notifyPrefs'), 'P1-7: notification settings retain their separate section');
