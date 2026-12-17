@@ -3735,7 +3735,7 @@ function providerCredentialError(provider) {
   const profile = getProviderProfile(id);
   const label = (profile && profile.label) || id;
   // Local CLI readiness can be pending or unavailable, not evidence of a missing API key.
-  // Use the same bounded-status projection as Settings; this adds no wait or admission retry.
+  if (id === 'antigravity') return providerReadiness(id).reason;
   if (id === 'claude-cli') {
     const reason = providerReadiness(id).reason;
     return reason.includes('Claude Code') ? reason : reason + ' for Claude Code';
@@ -29272,7 +29272,7 @@ function providerReadiness(id, pair) {
       reason: live ? (live.status === 'unavailable' ? 'local sign-in status unavailable; last status cached' : 'local sign-in present; remote credential unverified') :
         pending ? 'checking local sign-in' : unavailable ? 'local sign-in status unavailable' : missing ? 'Claude Code is not installed' : 'Claude Code is not signed in' });
   }
-  if (profile.externalHarness) { const s = AgyCrew.peekLatest(), live = !!(s && s.signedIn); return providerVerification.project({ id, key: '', url: '', required: true, present: live, materialReady: live, endpointConfigured: true, credentialStatus: live ? 'unverified' : s ? 'missing' : 'unknown', reason: !s ? 'checking Antigravity' : live ? 'agy signed in on this computer' : s.installed ? 'Antigravity is not signed in' : 'Antigravity (agy) is not installed' }); }   // ANTIGRAVITY: what agy itself says (sidecar/routes/agy-auth.js peek)
+  if (profile.externalHarness) { const s = AgyCrew.peekLatest(), live = !!(s && s.signedIn); return providerVerification.project({ id, key: '', url: '', required: true, present: live, materialReady: live, endpointConfigured: true, credentialStatus: live ? 'unverified' : !s ? 'unknown' : s.signedIn === null ? 'unavailable' : 'missing', reason: !s ? 'checking Antigravity' : s.signedIn === null ? s.error : live ? 'agy signed in on this computer' : s.installed ? 'Antigravity is not signed in' : 'Antigravity (agy) is not installed' }); }   // ANTIGRAVITY: what agy itself says (sidecar/routes/agy-auth.js peek)
   const url = pair ? pair.baseUrl : providerRuntimeBaseUrl(id, '');
   const oauth = registryProviderUsesCodex(id) || registryProviderUsesDeviceOAuth(id);
   let key = pair ? pair.key : providerRuntimeKey(id, ''), present = !!key;

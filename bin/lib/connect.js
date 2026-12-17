@@ -95,7 +95,7 @@ function status(p, f) {
     case 'agy': {
       const g = facts.agy;
       if (g === undefined) return ['◐ CHECKING ANTIGRAVITY…', 'dim'];
-      if (!g) return ['○ COULDN’T CHECK ANTIGRAVITY', 'dim'];
+      if (!g || g.signedIn === null || typeof g.installed !== 'boolean') return ['○ COULDN’T CHECK ANTIGRAVITY', 'dim'];
       if (!g.installed) return ['○ ANTIGRAVITY NOT INSTALLED', 'dim'];
       return g.signedIn ? ['● SIGNED IN · A CREW BRAIN', 'ok'] : ['○ NOT SIGNED IN', 'dim'];
     }
