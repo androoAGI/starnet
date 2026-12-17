@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "e406a29cc907414e81d2a4c1cc051448f87deb1b",
+    "sourceCommit": "85bae733c04abdc661a951a1a4dc08effb5c5c97",
     "pathSetSha256": "e072f91f3de77462b2b9b67185e3e877c80ba9e126834019d473a19007c6a618",
     "files": [
       {
@@ -1813,8 +1813,8 @@
       },
       {
         "path": "frontend/app/worldlight.js",
-        "bytes": 65083,
-        "sha256": "543824d89193bce0dc42135160342b994c703b95f70052c7fde07aa092cea773"
+        "bytes": 67741,
+        "sha256": "e3f44993683ca92c16697172beecb662446f006868f91f53926dd988588bb1c7"
       },
       {
         "path": "frontend/app/worldmodel.js",
@@ -1823,8 +1823,8 @@
       },
       {
         "path": "frontend/app/worldrenderer.js",
-        "bytes": 19232,
-        "sha256": "cebf9328dbba97551518614b6a18993b458aee28db28bc783af55fb038162224"
+        "bytes": 19520,
+        "sha256": "181ab813aeaa3d2d3964527edd44dc313c74fa3288fcf5b38b85beb49ee6cf61"
       },
       {
         "path": "frontend/app/worldsurface.js",
