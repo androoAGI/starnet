@@ -1099,6 +1099,10 @@
   }
 
   // ---------- search (title + visible message bodies; client-side, localStorage scale) ----------
+  // Packed messages may still yield more hits. A worker's hit belongs to its parent conversation.
+  function searchIncomplete(inScope) {
+    return ws.some(w => w.historyRef && inScope(isHidden(w) ? find(w.parentStreamId) : w));
+  }
   function search(q) {
     q = String(q || '').trim().toLowerCase();
     if (!q) return [];
@@ -1234,7 +1238,7 @@
   }
 
   return {
-    init, reset, serialize, all, list, search, setConnectorHandoff, connectorHandoff, automationOf, railGroups,
+    init, reset, serialize, all, list, search, searchIncomplete, setConnectorHandoff, connectorHandoff, automationOf, railGroups,
     exportConversation, clearConversation, attachmentRefs, attachmentInUse, runIdsOf,
     previewArchive, archivePreview, canUndo, undoLast,
     create, startSession, isUntouched, adopt, get, active, activeId: getActiveId, generalId: getGeneralId, isHidden, homeOf, titleOf,

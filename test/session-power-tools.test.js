@@ -134,6 +134,16 @@ A.ok(/Search agents, chat titles and transcripts[\s\S]*id="ws-search"/.test(html
   A.eq(find('pilot'), [false, true, []], 'agent ID alone matches without a false empty message');
   A.eq(find('nebula-needle'), [true, true, ['s23']], 'transcript-only match hides unrelated agents');
   A.eq(find('no-such-match'), [true, true, ['No agents or chats found.']], 'one empty state covers both sources');
+  const saved = W.get('s23').history;
+  W.setHistory('s23', [{ $ref: 'e' }]);
+  const partial = 'Some chat history hasn’t loaded yet.';
+  A.eq(find('nebula-needle'), [true, true, [partial]], 'unread chat history prevents a false no-match result');
+  A.eq(find('Orchid'), [false, true, ['s17', partial]], 'known matches stay available while other chats load');
+  ctx.RoomScope = { belongsToRoom: w => w.id !== 's23' };
+  A.eq(find('nebula-needle'), [true, true, ['No agents or chats found.']], 'unread history outside this room has no effect');
+  delete ctx.RoomScope;
+  W.hydrate('s23', saved);
+  A.eq(find(input.value), [true, true, ['s23']], 'loaded history completes the same search');
   A.eq(find(' '), [false, false, []], 'clearing restores the roster and sessions');
 }
 A.ok(/sessions\.hidden = railView !== 'sessions' \|\| !!q/.test(app), 'an active search replaces ordinary session rows instead of leaving unrelated rows visible below the results');
