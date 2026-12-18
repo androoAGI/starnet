@@ -90,25 +90,30 @@ const CrewRail = (() => {
     filter.setAttribute('aria-controls','cf-rooms');
     filter.innerHTML=RailIcons.svg('grid')+'<span></span>';
     access.querySelector('[data-cf=projects]').innerHTML=RailIcons.svg('folder');
-    // Keep a single search input even when the roster folds away. Results
-    // take the list's place, while the field stays in the session header.
+    // Keep the real crew cards above matching chats in the same scroll area.
     const search=$('ws-search'), box=$('ws-rail-search');
     box.after($('ws-search-results'));
     access.prepend(box);
-    search.title='Search all sessions and transcripts';
+    search.dataset.tip='Search agents, chat titles and transcripts';
     // Keep a single real placeholder, sized to the space left after the
     // magnifier and the folder / new chat keys when the rail is resized.
-    search.placeholder='Chats';
+    search.placeholder='Search';
     if(typeof ResizeObserver==='function') new ResizeObserver(([entry])=>{
       const width=entry.contentRect.width;
-      const hint=width>=222?'Search sessions + transcripts':width>=114?'Search sessions':width>=85?'Search chats':'Chats';
+      const hint=width>=165?'Search agents & chats':width>=110?'Agents & chats':'Search';
       if(search.placeholder!==hint) search.placeholder=hint;
     }).observe(search);
     search.addEventListener('click',()=>{ if(!mode) browse('find'); });
     search.addEventListener('input',()=>{
       if(!mode && search.value.trim()) browse('find');
-      else if(mode==='find' && !search.value) back(null,true);
+      else if(mode==='find' && !search.value.trim()) back(null,true);
+      if(mode==='find') {stack.scrollTop=0;sync();}
     },true);
+    search.addEventListener('keydown',e=>{
+      if(e.key!=='ArrowDown' || mode!=='find') return;
+      const first=search.value.trim() && $('crew').querySelector('.crew-row:not([hidden])') || $('ws-search-results').querySelector('.ws-search-hit');
+      if(first) {e.preventDefault();first.focus();}
+    });
     rooms=$('cf-rooms');
     stack=document.createElement('div');
     stack.id='cf-stack';
@@ -148,9 +153,20 @@ const CrewRail = (() => {
     // The portrait always controls history, even during a live question.
     left.addEventListener('click',event=>{
       const row=event.target.closest('#crew .crew-row');
-      if(!row || mode || event.target.closest('button') ||
+      if(!row || mode==='projects' || event.target.closest('button') ||
          (typeof CrewOrder!=='undefined' && CrewOrder.justDragged())) return;
       const id=row.dataset.agentId;
+      if(mode==='find') {
+        event.stopPropagation();
+        back(null,true);
+        if(!RoomScope.showsAgent(id)) RoomScope.setRoom(null,{pan:false});
+        // Let a room change reset its old drawers before opening the match.
+        requestAnimationFrame(()=>{
+          expanded.add(id); choose(id);
+          rowFor(id)?.focus();
+        });
+        return;
+      }
       holdRow(id);sync();
       event.stopPropagation();
       if(expanded.has(id)) {
@@ -631,7 +647,7 @@ const CrewRail = (() => {
     if(!left) mount();
     if(menuTrigger && !menuTrigger.isConnected) closeActions();
     const active=Workstreams.active(), aid=current();
-    const openSearch=$('crew-search')?.value?.trim();
+    const searching=mode==='find' && !!$('ws-search').value.trim();
     if(!initialized && !rows().length) return;
     if(!initialized && active && !aid && App.railView()==='sessions') {
       initialized=true;
@@ -643,6 +659,7 @@ const CrewRail = (() => {
     const needs=typeof NeedsYou==='undefined'?[]:NeedsYou.items();
     if(!needs.length) waiting=false;
     left.classList.toggle('cf-browse',!!mode);
+    left.classList.toggle('cf-searching',searching);
     left.classList.toggle('cf-projects',mode==='projects');
     left.classList.toggle('cf-wait',waiting);
     menu.querySelector('[data-cf=back]').hidden=!mode;
@@ -656,7 +673,7 @@ const CrewRail = (() => {
       scope=nextScope;
     }
     const group=new Map(), list=Workstreams.list(), filtered=list.filter(w=>RoomScope.strictlyInRoom(w));
-    const shown=rows().filter(r=>!r.hidden && (!openSearch || r.getClientRects().length));
+    const shown=rows().filter(r=>!r.hidden);
     const selected=shown.find(r=>r.dataset.agentId===aid);
     const jobs=typeof CrewJobs==='undefined'?[]:CrewJobs.items();
     // A handoff moves the same job to its next owner. Never leave a second copy behind.
@@ -673,11 +690,11 @@ const CrewRail = (() => {
       const mine=(id==='agent'?list:filtered).filter(w=>App.railHasAgent(w,id));
       const work=activity.get(id) || [];
       const alert=work.some(r=>r.state==='needs');
-      row.style.order=n*2;
+      row.style.order=searching?0:n*2;
       markOverseer(row);
       let badge=row.querySelector('.cf-count');
       if(!badge) {badge=document.createElement('span');badge.className='cf-count';badge.setAttribute('aria-hidden','true');row.append(badge);}
-      const open=expanded.has(id);
+      const open=!searching && expanded.has(id);
       setText(badge,(mine.length || !work.length?String(mine.length):'')+(pins.has(id)?' ◆':''));
       badge.classList.toggle('cf-pinned',pins.has(id));
       badge.classList.toggle('cf-alert',alert);

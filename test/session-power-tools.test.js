@@ -28,6 +28,11 @@ A.eq(W.search('orchid').map(x => x.id), ['s17'], 'title search finds the known s
 A.eq(W.search('nebula-needle').map(x => x.id), ['s23'], 'body search finds the known transcript hit');
 A.ok(W.search('answer').length === 40, 'search spans all seeded transcript bodies');
 A.ok(!W.search('nebula-needle')[0].snippet.startsWith('Session 23'), 'body snippet does not repeat the separately rendered title');
+const context = W.get('s23').history;
+context.push({role: 'user', content: 'This introduction is deliberately long enough to clip before LUNA and her notes about the studio lighting, with more detail in the full chat.'});
+const snippet = W.search('luna')[0].snippet;
+A.ok(snippet.startsWith('…') && snippet.endsWith('…') && snippet.includes('LUNA'), 'a clipped transcript marks both cuts and keeps the match');
+context.pop();
 
 /* export: visible dialogue only, obvious secrets scrubbed, hidden/system material absent */
 const active = W.get('s17');
@@ -87,7 +92,33 @@ const sui = fs.readFileSync(require.resolve('../frontend/app/stationui.js'), 'ut
 A.ok(!/data-term="sessiontools"/.test(html) && !/ws-tools-park/.test(html), 'the SESSION TOOLS window entry and parked panel are fully removed');
 A.ok(!/buildSessionTools|parkSessionTools|sessiontools:/.test(sui), 'stationui no longer builds a SESSION TOOLS window');
 A.ok(!/ws-tools-btn/.test(html), 'rail head stays SESSIONS/PROJECTS + NEW only (no inline TOOLS button)');
-A.ok(/id="ws-rail-search"[\s\S]*id="ws-search"[\s\S]*search sessions \+ transcripts/.test(html), 'one labelled rail search surface covers sessions and transcripts');
+A.ok(/Search agents, chat titles and transcripts[\s\S]*id="ws-search"/.test(html) && !/id="crew-search(?:-toggle)?"/.test(html),
+  'one labelled Crew search covers agents, titles and transcripts');
+{
+  const vm = require('node:vm');
+  const row = { hidden: false, classList: { toggle() {} } };
+  const status = { closest: () => row, getAttribute: () => null };
+  const input = {}, sessions = {}, results = { children: [], set innerHTML(_) { this.children = []; }, appendChild(n) { this.children.push(n); } };
+  const ctx = vm.createContext({
+    present: [{ id: 'pilot', name: 'Orchid' }], runningAgents: new Map(), crewQuery: '',
+    activity: () => '', agentLive: () => false, $: sel => sel === '#cs-pilot' ? status : null,
+    railView: 'sessions', railAgentFilter: null, Workstreams: W,
+    el: id => ({ 'ws-search': input, 'workstreams': sessions, 'ws-search-results': results })[id],
+    document: { createElement: () => ({ dataset: {}, append() {} }) }
+  });
+  vm.runInContext(A.fnBody(sui, 'function crewTick()') + '\n' + A.fnBody(sui, 'function filterCrew(') +
+    '\nconst StationUI = { filterCrew };\n' + A.fnBody(app, 'function renderSessionSearch()'), ctx);
+  const find = value => {
+    input.value = value;
+    vm.runInContext('renderSessionSearch()', ctx);
+    return [row.hidden, sessions.hidden, results.children.map(n => n.dataset.id || n.textContent)];
+  };
+  A.eq(find(' OrCHid '), [false, true, ['s17']], 'a name and title can match the same query');
+  A.eq(find('pilot'), [false, true, []], 'agent ID alone matches without a false empty message');
+  A.eq(find('nebula-needle'), [true, true, ['s23']], 'transcript-only match hides unrelated agents');
+  A.eq(find('no-such-match'), [true, true, ['No agents or chats found.']], 'one empty state covers both sources');
+  A.eq(find(' '), [false, false, []], 'clearing restores the roster and sessions');
+}
 A.ok(/sessions\.hidden = railView !== 'sessions' \|\| !!q/.test(app), 'an active search replaces ordinary session rows instead of leaving unrelated rows visible below the results');
 A.ok(/input\.value = ''; renderSessionSearch\(\)/.test(app), 'opening a search hit clears search mode and restores the ordinary session rail');
 A.ok(/searchActive = view === 'sessions' && !!\(search && search\.value\.trim\(\)\)/.test(app)

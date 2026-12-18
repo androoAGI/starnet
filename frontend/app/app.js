@@ -5361,6 +5361,7 @@ const App = (() => {
     // Search results replace the ordinary rail rows; showing both made a no-match result claim "nothing
     // matches" while unrelated sessions stayed selectable directly underneath it.
     if (sessions) sessions.hidden = railView !== 'sessions' || !!q;
+    const agentHits = typeof StationUI !== 'undefined' && StationUI.filterCrew(q);
     if (!q) return;
     // narrowed to one agent, search stays inside that agent's sessions (the chip above still names it)
     const hits = Workstreams.search(q).filter(hit => { if (!railAgentFilter) return true; const w = Workstreams.get(hit.id); return !!(w && railHasAgent(w, railAgentFilter)); }).filter(hit => typeof RoomScope === 'undefined' || RoomScope.belongsToRoom(Workstreams.get(hit.id)));
@@ -5375,8 +5376,8 @@ const App = (() => {
       li.onclick = open; li.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
       out.appendChild(li);
     }
-    if (!hits.length) {
-      const li = document.createElement('li'); li.className = 'ws-search-hit'; li.textContent = 'No title or transcript matches.'; out.appendChild(li);
+    if (!hits.length && !agentHits) {
+      const li = document.createElement('li'); li.className = 'ws-search-empty'; li.textContent = 'No agents or chats found.'; out.appendChild(li);
     }
   }
   function wireRailSearch() {
