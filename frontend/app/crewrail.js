@@ -94,7 +94,6 @@ const CrewRail = (() => {
     const search=$('ws-search'), box=$('ws-rail-search');
     box.after($('ws-search-results'));
     access.prepend(box);
-    search.dataset.tip='Search agents, chat titles and transcripts';
     // Keep a single real placeholder, sized to the space left after the
     // magnifier and the folder / new chat keys when the rail is resized.
     search.placeholder='Search';
@@ -110,8 +109,8 @@ const CrewRail = (() => {
       if(mode==='find') {stack.scrollTop=0;sync();}
     },true);
     search.addEventListener('keydown',e=>{
-      if(e.key!=='ArrowDown' || mode!=='find') return;
-      const first=search.value.trim() && $('crew').querySelector('.crew-row:not([hidden])') || $('ws-search-results').querySelector('.ws-search-hit');
+      if(e.key!=='ArrowDown' || mode!=='find' || !search.value.trim()) return;
+      const first=$('crew').querySelector('.crew-row:not([hidden])') || $('ws-search-results').querySelector('.ws-search-hit');
       if(first) {e.preventDefault();first.focus();}
     });
     rooms=$('cf-rooms');
