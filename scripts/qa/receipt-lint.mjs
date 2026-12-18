@@ -34,6 +34,11 @@
    1 when a log holds a false green, an incomplete run, or no step result at all (an empty or foreign file must never
    lint clean); 2 on a usage error or an unreadable file.
 
+   CONCURRENT RUNS. run-test-list sorts work before launching it and flushes each buffered attempt beside
+   its result. The ids still name positions in the original list. Only its explicit pool banner enables
+   completion order. Require one result for each id, a full tally and a matching summary. The runner puts
+   quarantined tests in the serial tail, so their retry must own the very next result.
+
    Read-only: it reads the logs and the allow-list, writes nothing, runs nothing, and finishes in well under a
    second on a 1,784-step log. */
 import fs from 'node:fs';
@@ -50,6 +55,9 @@ const STEP_RESULT = /^(\S+): step (\d+)\/(\d+) (ok|FAILED \(([^)]*)\)) \d+(?:\.\
 const FLAKY_RETRY = /^(\S+): step (\d+)\/(\d+) failed \(.*\) in its quarantined flaky case\b.*retrying once/;
 // "<label>: ran 4 of 4 step(s) in 0m01s": the runner's own tally, printed once when a run ends (cut short or not).
 const TALLY = /^(\S+): ran (\d+) of (\d+) step\(s\) in /;
+const POOL = /^(\S+): running ([1-9]\d*) step\(s\) with concurrency ([1-9]\d*) \((0|[1-9]\d*) parallel, (0|[1-9]\d*) serial\)$/;
+const RETRY_ROW = /^(\S+): step (\d+)\/(\d+) failed \([^)]+\) in its quarantined flaky case \(test\/flaky\.list\) [—-] retrying once: node (\S+)$/;
+const SUMMARY = /^(\S+): (?:OK [—-] (\d+) step\(s\) green|FAILED [—-] (\d+) of (\d+) step\(s\) failed)$/;
 // The runner's lines that can come straight after a step's output. The runner prints each with console.log, so each
 // one ends its physical line; text in front of one on the same line is the step's last output, written with no
 // newline. A candidate counts only when the text from the label to the end of the line is a whole runner line.
@@ -152,14 +160,76 @@ function incompleteRun(run) {
   return null;
 }
 
-/* Lints the text of one gate log. allow: Map(step -> texts) or null. A step result line counts only when it
+// Validate the pool controls in wire order. Never sort the output blocks or infer a retry by position alone.
+function poolRow(run, line, block) {
+  const step = STEP_RESULT.exec(line);
+  const row = step || RETRY_ROW.exec(line);
+  if (row) {
+    const id = Number(row[2]);
+    if (run.tallied || row[1] !== run.label || row[3] !== String(run.total) ||
+        id < 1 || id > run.total || row[2] !== String(id) || run.seen.has(id)) {
+      return { error: 'unexpected or repeated result ' + row[1] + ' ' + row[2] + '/' + row[3] };
+    }
+    if (!step) {
+      // flakyCaseMatch in run-test-list refuses retries without a FAIL line.
+      if (run.retry || run.seen.size < run.parallel || !block.some(l => /^FAIL:/.test(l))) {
+        return { error: 'ambiguous retry at step ' + id };
+      }
+      run.retry = { id, path: row[4] };
+      return { retry: true };
+    }
+    if (run.retry && (run.retry.id !== id || run.retry.path !== step[6])) {
+      return { error: 'expected a retry of step ' + run.retry.id + ' ' + run.retry.path };
+    }
+    if (!/ [—-] node \S+\s*$/.test(line) || (run.redNotes.has(id) && step[4] === 'ok')) {
+      return { error: 'corrupt or contradictory result at step ' + id };
+    }
+    run.retry = null;
+    run.seen.add(id);
+    if (step[4] !== 'ok') run.red++;
+    return { step };
+  }
+  const tally = /^(\S+): ran (\d+) of (\d+) step\(s\) in \d+m[0-5]\ds$/.exec(line);
+  if (tally) {
+    if (run.tallied || run.retry || tally[1] !== run.label || tally[2] !== String(run.total) ||
+        tally[3] !== String(run.total) || run.seen.size !== run.total) {
+      return { error: 'invalid tally, read ' + run.seen.size + ' distinct step(s) of ' + run.total };
+    }
+    run.tallied = true;
+    return { tally: true };
+  }
+  const end = SUMMARY.exec(line);
+  if (end) {
+    if (!run.tallied || end[1] !== run.label || (end[2] || end[4]) !== String(run.total) ||
+        (run.red ? end[3] !== String(run.red) : !end[2])) return { error: 'summary disagrees with the results or tally' };
+    return { done: true };
+  }
+  // Timeouts and launch errors can arrive before a different worker's buffered output.
+  if (STEP_NOTE.test(line)) {
+    const note = /^(\S+): step ([1-9]\d*)\/(\d+) /.exec(line);
+    if (!note) return { error: 'invalid failure note' };
+    const id = Number(note[2]);
+    if (note[1] !== run.label || note[3] !== String(run.total) || id > run.total || run.seen.has(id)) {
+      return { error: 'unmatched failure note for step ' + id };
+    }
+    run.redNotes.add(id);
+    return { note: true };
+  }
+  if (run.tallied && signalEvents([line]).length) return { error: 'unattributed signal after the tally' };
+  if (/^\S+: (?:step |ran |running .*concurrency |OK \S+ \d+ step\(s\)|FAILED \S+ \d+ of )/.test(line)) {
+    return { error: 'ambiguous runner line ' + line.slice(0, 120) };
+  }
+  return null;
+}
+
+/* Lints the text of one gate log. allow: Map(step -> texts) or null. A serial step result line counts only when it
    continues a run (same label and total, next number) or starts one (step 1), so a test that prints a line shaped
    like the runner's cannot steal the steps after it. A run the lint cannot read to the runner's tally is reported
    in `incomplete` and makes the log unclean. */
 export function lintLog(text, allow) {
   const lines = toLines(text);
   const labels = new Set();
-  for (const line of lines) { const m = STEP_RESULT.exec(line) || TALLY.exec(line); if (m) labels.add(m[1]); }
+  for (const line of lines) { const m = POOL.exec(line) || STEP_RESULT.exec(line) || TALLY.exec(line); if (m) labels.add(m[1]); }
   const isRunnerLine = line => { for (const label of labels) if (line.startsWith(label + ': ')) return true; return false; };
 
   const result = { steps: 0, ok: 0, red: 0, runs: 0, glued: 0, falseGreens: [], allowed: [], retried: [], incomplete: [], notes: [] };
@@ -169,13 +239,79 @@ export function lintLog(text, allow) {
   const allRuns = [];
   let block = [];
   let retriedHere = false;
+  let pool = null, finished = null;
+  function score(m) {
+    const n = Number(m[2]), total = Number(m[3]);
+    result.steps++;
+    const step = m[6];
+    const position = n + '/' + total;
+    if (m[4] !== 'ok') {
+      result.red++;
+    } else {
+      result.ok++;
+      okSteps.add(step);
+      if (retriedHere) result.retried.push({ position, step });
+      const events = signalEvents(block);
+      if (events.length) {
+        const texts = allow ? allow.get(step) : null;
+        const unexplained = events.filter(event => {
+          const hit = texts ? texts.find(t => event.line.includes(t)) : null;
+          if (hit) {
+            if (!seenAllowText.has(step)) seenAllowText.set(step, new Set());
+            seenAllowText.get(step).add(hit);
+          }
+          return !hit;
+        });
+        const row = { position, step, events };
+        if (unexplained.length) result.falseGreens.push(Object.assign(row, { unexplained }));
+        else result.allowed.push(row);
+      }
+    }
+    block = [];
+    retriedHere = false;
+  }
   for (const physical of lines) {
     let line = physical;
+    if (/\[run-test-list: std(?:out|err) output truncated at /.test(line)) {
+      result.incomplete.push('the runner truncated step output before it could be checked');
+    }
     const cut = labels.size ? gluedAt(line, labels) : -1;
     if (cut > 0) {
+      if (pool && STEP_RESULT.test(line.slice(0, cut))) result.incomplete.push('two results on one line');
       block.push(line.slice(0, cut));
       line = line.slice(cut);
       result.glued++;
+    }
+    const banner = POOL.exec(line);
+    if (banner) {
+      const [total, workers, parallel, serial] = banner.slice(2).map(Number);
+      if (pool || !Number.isSafeInteger(total) || total < 2 || parallel + serial !== total ||
+          workers > Math.max(1, parallel) || (workers === 1 && parallel > 1)) {
+        result.incomplete.push('inconsistent or overlapping pool banner ' + line);
+      }
+      pool = { label: banner[1], total, parallel, seen: new Set(), redNotes: new Set(), red: 0 };
+      finished = null;
+      result.runs++;
+      continue;
+    }
+    if (!pool && /^\S+: running .* with concurrency /.test(line)) result.incomplete.push('invalid pool banner ' + line);
+    if (finished && (STEP_RESULT.test(line) || FLAKY_RETRY.test(line) || TALLY.test(line) || SUMMARY.test(line))) {
+      // gate.mjs may append an independent, serial 1/1 rerun after the pool summary.
+      const first = STEP_RESULT.exec(line);
+      if (!first || first[2] !== '1' || (first[1] === finished.label && Number(first[3]) === finished.total)) {
+        result.incomplete.push('unexpected runner line after the summary ' + line);
+      }
+      finished = null;
+    }
+    if (pool) {
+      const event = poolRow(pool, line, block);
+      if (!event) { if (!pool.tallied) block.push(line); continue; }
+      if (event.error) { result.incomplete.push(pool.label + ': ' + event.error); continue; }
+      if (event.retry) { block = []; retriedHere = true; continue; }
+      if (event.tally && block.some(l => l.trim())) result.incomplete.push('unattributed output before the tally');
+      if (event.done) { finished = pool; pool = null; block = []; }
+      if (event.step) score(event.step);
+      continue;
     }
     const tally = TALLY.exec(line);
     if (tally) {
@@ -212,35 +348,9 @@ export function lintLog(text, allow) {
       result.runs++;
     }
     run.last = n;
-    const total = run.total;
-    result.steps++;
-    const step = m[6];
-    const position = n + '/' + total;
-    if (m[4] !== 'ok') {
-      result.red++;
-    } else {
-      result.ok++;
-      okSteps.add(step);
-      if (retriedHere) result.retried.push({ position, step });
-      const events = signalEvents(block);
-      if (events.length) {
-        const texts = allow ? allow.get(step) : null;
-        const unexplained = events.filter(event => {
-          const hit = texts ? texts.find(t => event.line.includes(t)) : null;
-          if (hit) {
-            if (!seenAllowText.has(step)) seenAllowText.set(step, new Set());
-            seenAllowText.get(step).add(hit);
-          }
-          return !hit;
-        });
-        const row = { position, step, events };
-        if (unexplained.length) result.falseGreens.push(Object.assign(row, { unexplained }));
-        else result.allowed.push(row);
-      }
-    }
-    block = [];
-    retriedHere = false;
+    score(m);
   }
+  if (pool) result.incomplete.push(pool.label + ': lost the end of the concurrent run after ' + pool.seen.size + ' of ' + pool.total + ' step(s)');
   for (const run of allRuns) {
     const why = incompleteRun(run);
     if (why) result.incomplete.push(why);
