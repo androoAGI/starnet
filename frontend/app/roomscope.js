@@ -596,10 +596,10 @@
       const {wall}=region, x=wall.x*T, y=wall.y*T, w=wall.span*T;
       const label=group.name.toUpperCase();
       const stencil = night && !editable;
-      const px=stencil ? Math.max(12,Math.round(15/Math.max(.65,scale||1))) : Math.max(10,Math.round(14/Math.max(.65,scale||1)));
+      const px=stencil ? Math.max(11,Math.round(16/Math.max(.65,scale||1))) : Math.max(10,Math.round(14/Math.max(.65,scale||1)));
       ctx.font=px+'px VT323, monospace';
       const extra=editable?px+4:0, th=px+7;
-      const tw=Math.min(ctx.measureText(label).width+14+extra,Math.max(extra+30,w-6));
+      const tw=Math.min(ctx.measureText(label).width+(stencil?22:14)+extra,Math.max(extra+30,w-6));
       const {lx,ly} = typeof DisplayProp !== 'undefined' ? DisplayProp.plate(
         obstacles,x,y,w,tw,th,routes) : {
         lx:[x+(w-tw)/2,x+w-tw-4,x+4].find(left=>!routes?.coversRoute?.(left,y-th-4,tw,th)) ?? x+(w-tw)/2, ly:y-th-4
@@ -608,10 +608,27 @@
       signs.push(plate);
       routes?.reserveRoom?.(plate);
       if (stencil) {
-        ctx.fillStyle='rgba(5,9,11,.88)'; ctx.fillRect(lx,ly+2,tw,th-4);
-        ctx.fillStyle='#858578'; ctx.fillRect(lx,ly+1,tw,.6);
-        ctx.fillStyle='#1b2931'; ctx.fillRect(lx,ly+th-2,tw,1);
-        ctx.fillStyle='#c2d1c4';
+        // Dark enamel insert with a satin steel lip and two recessed fixings.
+        // All hardware stays inside the same rectangle reserved for the label.
+        const u=Math.min(1.35,Math.max(.84,1/(scale||1)));
+        const mid=ly+th/2;
+        ctx.fillStyle='#06090d';
+        ctx.fillRect(lx+u,ly,tw-2*u,th);
+        ctx.fillRect(lx,ly+u,tw,th-2*u);
+        ctx.fillStyle='#121e25'; ctx.fillRect(lx+2*u,ly+2*u,tw-4*u,th-5*u);
+        ctx.fillStyle='#0b141a'; ctx.fillRect(lx+2*u,mid,tw-4*u,th*.5-3*u);
+        ctx.fillStyle='#627983'; ctx.fillRect(lx+2*u,ly+u,tw-4*u,u);
+        ctx.fillStyle='#384c57'; ctx.fillRect(lx+2*u,ly+th-2*u,tw-4*u,u);
+        for(const x of [lx+u,lx+tw-5*u]){
+          ctx.fillStyle='#273740'; ctx.fillRect(x,ly+2*u,4*u,th-4*u);
+          ctx.fillStyle='#617785'; ctx.fillRect(x,ly+2*u,4*u,th*.5-2*u);
+          ctx.fillStyle='#a2b4b8'; ctx.fillRect(x,ly+2*u,4*u,u);
+          ctx.fillStyle='#9eafb2'; ctx.fillRect(x,mid-3*u,4*u,2*u);
+          ctx.fillStyle='#71848a'; ctx.fillRect(x,mid+u,4*u,th*.5-4*u);
+          ctx.fillStyle='#111b22'; ctx.fillRect(x+u,mid-u,2*u,2*u);
+          ctx.fillStyle='#c0d4ce'; ctx.fillRect(x+u,mid+u,2*u,u);
+        }
+        ctx.fillStyle='#f3efdf';
       } else {
         ctx.fillStyle=editable?'rgba(10, 12, 18, 0.94)':'rgba(8, 10, 14, 0.76)';
         ctx.fillRect(lx,ly,tw,th);
@@ -621,7 +638,7 @@
         ctx.fillStyle=editable?ph:'rgba(235, 228, 212, 0.86)';
       }
       ctx.textAlign='center'; ctx.textBaseline='middle';
-      ctx.fillText(label,lx+(tw-extra)*.5,ly+th*.52,tw-extra-10);
+      ctx.fillText(label,lx+(tw-extra)*.5,ly+th*.52,tw-extra-(stencil?17:10));
       if (editable) {
         const u=px/16, a=lx+tw-extra, b=ly+(th-px)/2;
         ctx.lineWidth=1.6*u;

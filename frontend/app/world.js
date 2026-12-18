@@ -7354,7 +7354,7 @@ const World = (() => {
     }
     if (typeof SpaceBG !== 'undefined') SpaceBG.draw(ctx, cv.width, cv.height, now, cam);
     else { ctx.fillStyle = '#040302'; ctx.fillRect(0, 0, cv.width, cv.height); }
-    if (sceneRenderer?.night) { ctx.fillStyle = 'rgba(2,7,15,.48)'; ctx.fillRect(0, 0, cv.width, cv.height); }
+    if (sceneRenderer?.night) { ctx.fillStyle = 'rgba(2,7,15,.11)'; ctx.fillRect(0, 0, cv.width, cv.height); }
   }
   const reviewPerformance = { enabled:false, samples:[] };
   let reviewParts = null, reviewStamp = 0;

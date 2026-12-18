@@ -203,6 +203,25 @@ const IndustrialTextures = (() => {
         R(a+c*.52,b+d*.31,c*.35,3,nickel);R(a+c*.52,b+d*.58,c*.22,2.5,colour);
       }
       function tube(a,b,c,d,mode){
+        // Build the satin bezel into the source art. Leave the glass and
+        // its power state inside the cutout. The same metal catches the light
+        // when the terminal is off, even when the desk is only 24px wide.
+        if (kind==='desk' || kind==='desk2' || kind==='compact' || kind==='compactB' || kind==='wide') {
+          const rim = grad(b-16,16,'#3a4650','#d1d5c7','#8d9da0','#192731');
+          R(a-12,b-16,c+24,16,rim);
+          R(a-12,b-2,c+24,4,'#07121c');
+          R(a-9,b+d,c+18,9,grad(b+d,9,'#101921','#899ba0','#3b484e'));
+          for (const x of [a-15,a+c+2]) {
+            R(x,b-9,13,d+13,grad(b-9,d+13,'#adb4ab','#536774','#1c313c'));
+            R(x+3,b+4,6,7,'#1b2729');
+            R(x+3,b+d-20,6,13,'#b4946b');
+          }
+          const lip=kind==='desk'?197:184;
+          for(const x of [32,231]){
+            R(x,lip,77,14,'#101b24');
+            R(x,lip,77,10,grad(lip,10,'#e0d8bc','#7c8d91','#30404a'));
+          }
+        }
         g.save();
         g.beginPath();g.moveTo(a+5,b);g.quadraticCurveTo(a+c*.46,b-2,a+c-5,b);g.lineTo(a+c,b+5);
         g.lineTo(a+c,b+d-4);g.lineTo(a+c-5,b+d);g.lineTo(a+5,b+d);g.lineTo(a,b+d-4);g.lineTo(a,b+4);g.closePath();g.clip();
@@ -945,7 +964,13 @@ const IndustrialTextures = (() => {
         for (const x of [0,48]) {
           const lip = ramp(0,9,0,16,[[0,'#9bb2c74f'],[.24,'#7890a91f'],[1,'#03081980']]);
           cut(x+8.4,9.4,31.2,15.1,1.8,lip);
-          bar(x+10,9.6,27.5,.52,'#d2d9d8a8');
+          bar(x+10,9.6,27.5,1.15,'#b3c7ccce');
+          bar(x+11,9.6,8,.64,'#ebf2e5');
+          for (const post of [x+6,x+40]) {
+            bar(post,8,2.6,14,dark);
+            bar(post,8,1.3,12,'#91a5b5c2');
+            bar(post,11,2.6,2,'#cc8c53');
+          }
           bar(x+10,11.4,27.5,.5,'#101723ba');
           stroke(x+8.1,15,x+12.8,20.1,.62,glint);
           stroke(x+12.8,20.1,x+35.1,20.1,.52,glint);
@@ -1172,10 +1197,10 @@ const IndustrialTextures = (() => {
       // six-to-one sample makes rivets and cable ribs alias at overview zoom.
       // Each level keeps the same world rectangle and premultiplied alpha.
       const m=ctx.getTransform(), density=Math.max(Math.hypot(m.a,m.b),Math.hypot(m.c,m.d));
-      // At distant zoom the architecture needs broad planes, not every rivet.
+      // Retain a full sample per display pixel through overview zoom, up to the 1.5x plate level.
       // Prefilter only the baked environment; props, crew and lights retain detail.
       const distanceDetail=.60+.40*Math.max(0,Math.min(1,(density-1.4)/1.1));
-      const target=Math.max(.25,density*distanceDetail), baseDensity=hi.width/cv.width;
+      const target=Math.max(.25,Math.min(1.5,density),density*distanceDetail), baseDensity=hi.width/cv.width;
       let chain=platePyramids.get(hi);
       if(!chain){chain=[hi];platePyramids.set(hi,chain);}
       let level=0;
@@ -1215,6 +1240,21 @@ const IndustrialTextures = (() => {
     if(vertical)ctx.transform(0,1,1,0,x,y);else ctx.transform(1,0,0,1,x,y);
     for(let a=0;a<length;){const p=mod(phase+a,96),n=Math.min(length-a,96-p);
       ctx.drawImage(im,p/96*im.width,.13*im.height,n/96*im.width,.73*im.height,a,0,n,depth);a+=n;}
+    // A broken bevel shares the material's phase across baked tile
+    // boundaries. It stays attached to the wall, below fixtures and props.
+    if(projectionReview && depth>=3){
+      for(let a=0; a<length;){
+        const p=mod(phase+a,24), run=Math.min(length-a,24-p);
+        const start=Math.max(0,2-p), span=Math.min(run,23-p)-start;
+        if(span>0){
+          ctx.fillStyle='rgba(180,205,209,.56)';
+          ctx.fillRect(a+start,depth*.23,span,.9);
+          ctx.fillStyle='rgba(4,13,19,.6)';
+          ctx.fillRect(a+start,depth*.23+.9,span,.6);
+        }
+        a+=run;
+      }
+    }
     ctx.restore();return true;
   }
   // Map the authored steel mullion down a splayed doorway reveal. Subpixel
@@ -1244,6 +1284,15 @@ const IndustrialTextures = (() => {
       ctx.drawImage(im,(side?.87:.03)*im.width,(.17+.58*(y-top)/height)*im.height,
         .10*im.width,.58*h/height*im.height,x,y,w,h);
       ctx.fillStyle=side?'rgba(0,0,0,0.13)':'rgba(0,0,0,0.27)';ctx.fillRect(x,y,w,h);
+    }
+    // Shear the steel edge along the jamb, keeping the opening clear.
+    if(projectionReview && reach>0 && height>2) {
+      const dir=side?-1:1;
+      ctx.save();
+      ctx.transform(1,0,-dir*reach/(foot-top),1,edge+dir*(reach+.5),top);
+      ctx.fillStyle=side?'#849da7':'#aec2c1';
+      ctx.fillRect(-.425,0,.85,foot-top);
+      ctx.restore();
     }
     const cap=material('remaster/crown',base);
     for(let i=0;i<capH*6;i++) {

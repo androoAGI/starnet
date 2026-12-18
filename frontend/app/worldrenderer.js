@@ -15,12 +15,19 @@ const WorldRenderer = (() => {
     uniform float uNight;
     vec3 nightShift(vec3 col) {
       float y = dot(col, vec3(.253,.656,.091));
-      float v = max(0., y*1.31-.059);
+      // Lift the midtones and roll off the hot end before clipping.
+      float v = max(0.,y*1.38-.052) - .87*max(0.,y-.43);
       float warm = smoothstep(-.018,.18,col.r-col.b);
       vec3 steel = mix(vec3(.49,.96,1.18),vec3(.96,1.11,1.15),smoothstep(.1,.6,v));
-      vec3 amber = mix(vec3(1.37,.82,.39),vec3(1.3,1.05,.76),smoothstep(.2,.79,v));
+      vec3 amber = mix(vec3(1.21,.91,.56),vec3(1.3,1.05,.76),smoothstep(.2,.79,v));
       vec3 tint = vec3(.047,.065,.086) + v*mix(steel,amber,warm);
-      return clamp(tint + .46*(col-y) + .12*col*col, 0., 1.);
+      // Keep the tube's split tone on steel, but let the source hue of
+      // nebulae, suit paint and bright filaments survive the transfer.
+      float span = max(col.r,max(col.g,col.b)) - min(col.r,min(col.g,col.b));
+      float keep = .30 + .62*smoothstep(.06,.34,span);
+      vec3 tube = tint + .46*(col-y) + .12*col*col;
+      vec3 rgb = mix(tube,col,keep);
+      return clamp(mix(vec3(y),rgb,.90), 0., 1.);
     }
     vec3 detailAt(vec2 uv, vec3 col) {
       if(uSharp <= 0.0) return uNight > .5 ? nightShift(col) : col;
@@ -43,17 +50,19 @@ const WorldRenderer = (() => {
   function smooth(t) {
     return t <= 0 ? 0 : t >= 1 ? 1 : t*t*(3-2*t);
   }
-  function nightByte(base, value, steel, amber, warm, channel, luma) {
+  function nightByte(base, value, steel, amber, warm, channel, luma, keep) {
     const color = base + value*(steel+(amber-steel)*warm) + .46*(channel-luma) + .12*channel*channel;
-    return Math.max(0, Math.min(255, Math.round(255*color)));
+    return Math.max(0, Math.min(255, Math.round(255*(.10*luma+.90*(color+(channel-color)*keep)))));
   }
   function nightPixel(pixel) {
     const r=(pixel&255)/255, g=((pixel>>>8)&255)/255, b=((pixel>>>16)&255)/255;
-    const y=.253*r+.656*g+.091*b, v=Math.max(0,y*1.31-.059);
+    const y=.253*r+.656*g+.091*b, v=Math.max(0,y*1.38-.052)-.87*Math.max(0,y-.43);
     const warm=smooth((r-b+.018)/.198), s=smooth((v-.1)/.5), a=smooth((v-.2)/.59);
-    const red=nightByte(.047,v,.49+.47*s,1.37-.07*a,warm,r,y);
-    const green=nightByte(.065,v,.96+.15*s,.82+.23*a,warm,g,y);
-    const blue=nightByte(.086,v,1.18-.03*s,.39+.37*a,warm,b,y);
+    const span=Math.max(r,g,b)-Math.min(r,g,b);
+    const keep=.30+.62*smooth((span-.06)/.28);
+    const red=nightByte(.047,v,.49+.47*s,1.21+.09*a,warm,r,y,keep);
+    const green=nightByte(.065,v,.96+.15*s,.91+.14*a,warm,g,y,keep);
+    const blue=nightByte(.086,v,1.18-.03*s,.56+.20*a,warm,b,y,keep);
     return ((pixel&0xff000000)|(blue<<16)|(green<<8)|red)>>>0;
   }
   function sharpenSample(pixels, index, width, height, amount) {
@@ -186,7 +195,7 @@ const WorldRenderer = (() => {
       const x = z.x1*T, y = z.y1*T, w = (z.x2-z.x1+1)*T, h = (z.y2-z.y1+1)*T;
       const r = Math.min(w,h);
       const falloff = g.createRadialGradient(x+w*.5, y+h*.42, r*.1, x+w*.5, y+h*.42, Math.max(w,h)*.6);
-      falloff.addColorStop(0,'rgba(1,4,11,0)'); falloff.addColorStop(1,'rgba(1,4,11,.4)');
+      falloff.addColorStop(0,'rgba(1,4,11,0)'); falloff.addColorStop(1,'rgba(1,4,11,.33)');
       g.fillStyle = falloff;
       g.fillRect(x,y,w,h);
     }
@@ -197,7 +206,7 @@ const WorldRenderer = (() => {
       g.translate((p.x+w*.5)*T+2, (p.y+h*.7)*T+4);
       g.scale(w*9+4, 9);
       const f = g.createRadialGradient(0,0,0,0,0,1);
-      f.addColorStop(0,'rgba(0,2,18,.85)'); f.addColorStop(1,'rgba(0,2,18,0)');
+      f.addColorStop(0,'rgba(0,2,18,.70)'); f.addColorStop(1,'rgba(0,2,18,0)');
       g.fillStyle = f; g.fillRect(-1,-1,2,2);
       g.restore();
     }
@@ -221,7 +230,7 @@ const WorldRenderer = (() => {
       if (!night || !fixedRig || !t.wallBounce) return t;
       const cut = finite(t.cut, 1), amount = Math.max(0, Math.min(1, (2.4 - cut) / 1.4));
       return { ...t, night: true, cut: cut - .17*amount, shafts: .95,
-        fixtureTint: .27, ambientLift: .14, roomBounce: .39 };
+        fixtureTint: .32, ambientLift: .19, roomBounce: .39 };
     }
     const poolKnobs = t => t ? t.cut + ',' + t.key : '';
     function begin(input) {

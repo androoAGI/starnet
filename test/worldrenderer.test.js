@@ -12,6 +12,17 @@ assert.ok(R.intersects({ x: 0, y: 0, w: 10, h: 10 }, { x: 12, y: 0, w: 1, h: 1 }
 assert.ok(!R.intersects({ x: 0, y: 0, w: 10, h: 10 }, { x: 12, y: 0, w: 1, h: 1 }, 0));
 assert.equal(R.percentile([], .95), null, 'no fabricated performance before sampling');
 const packed = (r,g=r,b=r,a=255) => ((a<<24)|(b<<16)|(g<<8)|r)>>>0;
+// The CRT should cool unpainted metal while preserving the colours of the
+// planet, nebula and suit paint. Use channel bounds so a hue shift also fails.
+const steel = R.nightPixel(packed(80));
+const bias = (steel>>>16&255) - (steel&255);
+assert.ok(bias>10 && bias<40, 'neutral steel picks up a restrained cool tint');
+for (const rgb of [[40,90,175],[172,33,120],[220,155,70]]) {
+  const result=R.nightPixel(packed(...rgb,127));
+  assert.equal(result>>>24,127,'the tube preserves coverage');
+  rgb.forEach((value,i) => assert.ok(Math.abs((result>>>(i*8)&255)-value)<=16,
+    'Night Shift keeps the original hue of '+rgb));
+}
 const flat = new Uint32Array(9).fill(packed(67,91,113));
 assert.equal(R.sharpenSample(flat,4,3,3,.6),flat[4],'sharpening adds no brightness or tint to a flat surface');
 const edge = new Uint32Array([packed(0),packed(40),packed(160),packed(0),packed(130),packed(160),packed(0),packed(40),packed(160)]);

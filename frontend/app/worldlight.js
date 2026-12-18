@@ -629,9 +629,11 @@ const WorldLight = (() => {
     function reflect(g, light, wall) {
       const b = light.beam, gap = Math.max(1, b.deckY - b.y);
       const x = wall ? b.x : light.x, y = wall ? b.y + gap * .34 : light.y;
-      const r = wall ? Math.min(gap * .63, 20) : light.r * .76;
+      const r = wall ? Math.min(gap * .63, 20) : light.r * .84;
       const gradient = g.createRadialGradient(x, wall ? Math.min(b.y + 2, y) : y, 0, x, y, r);
-      const rgb = 'rgba(' + light.c.join(',') + ',';
+      // The surface receives both the lamp and the neutral return from
+      // the reflector. Avoid inking blue shadows on warm metal (or vice versa).
+      const rgb = 'rgba(' + light.c.map(v => Math.round(92 + v * (163/255))).join(',') + ',';
       gradient.addColorStop(0, rgb + '1)');
       gradient.addColorStop(.32, rgb + '.87)');
       gradient.addColorStop(.68, rgb + '.33)');
@@ -643,7 +645,7 @@ const WorldLight = (() => {
 
     function paintBeam(g, light) {
       if (nightShaft(light)) {
-        g.save(); g.globalAlpha *= .67 * light.beam.strength / .12;
+        g.save(); g.globalAlpha *= .76 * light.beam.strength / .12;
         reflect(g, light, false); g.restore();
         return;
       }
@@ -913,10 +915,10 @@ const WorldLight = (() => {
     function housing(cool) {
       const i = cool ? 1 : 0;
       if (housings[i]) return housings[i];
-      const cv = makeCanvas(32, 20);
+      const cv = makeCanvas(56, 28);
       if (!cv) return null;
       const g = cv.getContext('2d');
-      g.translate(16, 10);
+      g.translate(28, 12);
       const strip = (x, y, w, h, color) => {
         g.fillStyle = color; g.fillRect(x, y, w, h);
       };
@@ -931,15 +933,16 @@ const WorldLight = (() => {
         strip(x, -3, 2, 6, '#23313a'); strip(x, -2, 2, 1, '#879596');
         strip(x, 2, 2, 2, '#080d10');
       }
-      strip(-8, 0, 16, 3, cool ? '#316484' : '#945529');
-      strip(-7, 0, 14, 2, cool ? '#9fe7fb' : '#ffbc6d');
-      strip(-6, 0, 12, 1, cool ? '#edffff' : '#ffefcc');
+      strip(-8, 0, 16, 4, cool ? '#316484' : '#945529');
+      strip(-7, 0, 14, 3, cool ? '#9fe7fb' : '#ffbc6d');
+      strip(-6, 0, 12, 2, cool ? '#edffff' : '#ffefcc');
       strip(-6, 3, 12, 1, cool ? '#477385' : '#885735');
-      const glow = g.createRadialGradient(0, 0, 0, 0, 0, 16);
+      const glow = g.createRadialGradient(0, 0, 0, 0, 0, 28);
       const rgb = cool ? 'rgba(130,224,255,' : 'rgba(255,184,85,';
-      glow.addColorStop(0, rgb + '.46)'); glow.addColorStop(.5, rgb + '.18)'); glow.addColorStop(1, rgb + '0)');
-      g.scale(1, .57); g.globalCompositeOperation = 'screen';
-      strip(-16, -16, 32, 32, glow);
+      glow.addColorStop(0, rgb + '.84)'); glow.addColorStop(.26, rgb + '.48)');
+      glow.addColorStop(.62, rgb + '.12)'); glow.addColorStop(1, rgb + '0)');
+      g.translate(0, 2); g.scale(1, .5); g.globalCompositeOperation = 'screen';
+      strip(-28, -28, 56, 56, glow);
       housings[i] = cv;
       return cv;
     }
@@ -964,7 +967,7 @@ const WorldLight = (() => {
           const b = l.beam;
           if (!nightShaft(l) || !b.strength) continue;
           const fixture = housing(l.c[2] > l.c[0]);
-          if (fixture) ctx.drawImage(fixture, b.x - 8, b.y - 5, 16, 10);
+          if (fixture) ctx.drawImage(fixture, b.x - 14, b.y - 6, 28, 14);
         }
       }
       ctx.restore();
