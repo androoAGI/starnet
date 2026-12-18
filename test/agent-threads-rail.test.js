@@ -61,7 +61,35 @@ A.ok(/railAgentFilter && !\(opts && opts\.keepAgentFilter\)/.test(app), 'the SES
 A.ok(/chip\.onclick = \(\) => \{ SFX\.click\(\); setRailAgentFilter\(null\); \}/.test(app), 'the chip returns to every session');
 A.ok(/ws\.id === Workstreams\.generalId\(\) \|\| !Workstreams\.setAgent\(ws\.id, f\)\)\) \{\s*ws = Workstreams\.create\(null, \{ agentId: f \}\);/.test(app),
   '+ NEW while narrowed binds the new session to that agent, never rebinding General');
-A.ok(/Workstreams\.search\(q\)\.filter\(hit => \{ if \(!railAgentFilter\) return true;/.test(app), 'search stays inside the narrowed agent');
+// Drive the actual search renderer. A member sees the group, another agent's
+// private chat stays out, and only in-scope unread history affects completeness.
+{
+  const vm = require('node:vm'), items = [];
+  const search = { value: 'quartz' }, out = {
+    appendChild(n) { items.push(n.dataset.id || n.textContent); },
+    set innerHTML(_) { items.length = 0; }
+  };
+  W.init({ generalId: hero.id, activeId: hero.id, workstreams: [hero, direct, group, unknownGroup].map(w =>
+    ({ ...w, kind: 'chat', title: 'Quartz', history: [] })) });
+  const ctx = vm.createContext({
+    Workstreams: W, GroupChat: { membersOf }, railAgentFilter: null, railView: 'sessions',
+    el: id => id === 'ws-search' ? search : id === 'ws-search-results' ? out : null,
+    document: { createElement: () => ({ dataset: {}, append() {} }) }
+  });
+  vm.runInContext(A.fnBody(app, 'function railHasAgent(') + '\n' + A.fnBody(app, 'function renderSessionSearch()'), ctx);
+  const results = agent => {
+    ctx.railAgentFilter = agent;
+    ctx.renderSessionSearch();
+    return items.slice().sort();
+  };
+  A.eq(results('finn'), ['g1', 's1'], 'a member sees their direct chat and the shared group');
+  A.eq(results('echo'), ['g1', 'g2'], 'the lead sees both groups and no private chat');
+  A.eq(results(null), ['g1', 'g2', 's1', 's2'], 'clearing the filter restores all matches');
+  W.setHistory('s1', [{ $ref: 'e' }]);
+  search.value = 'unmatched';
+  A.eq(results('echo'), ['No agents or chats found.'], 'unread history outside this agent does not affect results');
+  A.eq(results('finn'), ['Some chat history hasn’t loaded yet.'], 'unread history for this agent marks the results incomplete');
+}
 A.ok(/filterRailByAgent: setRailAgentFilter/.test(app), 'App exposes the filter to the roster');
 A.ok(/if \(w\.archived && \(!railAgentFilter \|\| railHasAgent\(w, railAgentFilter\)\)\) n\+\+;/.test(app),
   'narrowed, the "N archived" row counts only that agent\'s archived sessions (it never promises rows it won\'t show)');
