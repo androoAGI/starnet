@@ -352,6 +352,18 @@ async function until(pred, ms) {
     A.eq(desktop.headers, { 'Content-Type': 'application/json' }, 'desktop needs no new CORS header');
     const payload = JSON.parse(desktop.body);
     A.eq([payload.audio, payload.format, payload.hint], ['YWJj','webm',sttHeaders[0]['X-STT-Hint']], 'desktop sends the same vocabulary with the audio');
+    let completeRead;
+    sandbox.FileReader = class { readAsDataURL() { completeRead = () => { this.result='data:audio/webm;base64,YWJj'; this.onload(); }; } };
+    const priorRequests=sttHeaders.length;
+    (listeners.pointerdown || []).forEach(fn => fn({ button: 0 }));
+    await tick(20);
+    nowMs += 450;
+    (listeners.pointerup || []).forEach(fn => fn());
+    await until(() => !!completeRead, 500);
+    Voice.endSession('disconnect');
+    completeRead();
+    await tick(20);
+    A.eq(sttHeaders.length,priorRequests,'disconnect during desktop conversion never transmits the cancelled clip');
     sandbox.Harness.isDesktop = () => false;
     sandbox.fetch = fetch;
 

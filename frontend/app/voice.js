@@ -1708,12 +1708,14 @@ const Voice = (() => {
       let body = blob;
       if (typeof Harness !== 'undefined' && Harness.isDesktop?.()) {
         // The desktop origin cannot send custom STT headers. Use the existing JSON transport.
+        const seq = previewSeq;
         const audio = await new Promise((resolve, reject) => {
           const reader = new FileReader();
           reader.onload = () => resolve(String(reader.result).split(',')[1]);
           reader.onerror = () => reject(reader.error);
           reader.readAsDataURL(blob);
         });
+        if (aborted || seq !== previewSeq) return { text: '' };
         headers['Content-Type'] = 'application/json';
         body = JSON.stringify({ audio, format: fmt, hint, key: cred.key, keyProvider: cred.provider });
       } else {
