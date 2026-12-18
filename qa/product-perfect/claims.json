@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "ae0c9cde1e7cc23049e2194c212c677f4f009f40",
+    "sourceCommit": "cd18bfa0ab52dcd0630826e2ec3627478acacd7a",
     "pathSetSha256": "f3f948ed5e845056f2e6d97dc5db4bead5cc244d148054adb8d28efbd6e36c1d",
     "files": [
       {
@@ -663,8 +663,8 @@
       },
       {
         "path": "frontend/app/industrialtextures.js",
-        "bytes": 94929,
-        "sha256": "1d46c9baa209ceb3003fb94cef2ce3c05054603cde076b52c3cd0c22b360795a"
+        "bytes": 97151,
+        "sha256": "6fc3baadde99514249845d193b50e904916ffc50f558bc709ce1ae8254a9e500"
       },
       {
         "path": "frontend/app/intake.js",
@@ -1278,8 +1278,8 @@
       },
       {
         "path": "frontend/app/roomscope.js",
-        "bytes": 41541,
-        "sha256": "60d0ea8e528d413fb88dab63c4f48b706e12550aef13168350fdcd10def5df1f"
+        "bytes": 42957,
+        "sha256": "57f4bff9cc2d867f38e54a26f10cf5e2516777c5149f009c86bf6e281852886e"
       },
       {
         "path": "frontend/app/roomstyles.js",
@@ -1823,8 +1823,8 @@
       },
       {
         "path": "frontend/app/world.js",
-        "bytes": 995774,
-        "sha256": "8e8170a2c133ef5a9d41e9ec59581d53edee39e413999834bd5aab6a97c6f441"
+        "bytes": 995647,
+        "sha256": "8202657dd6a93e335584d7ab96702f20f2b26b230063846ca0069a649c86256a"
       },
       {
         "path": "frontend/app/worldlab.js",
@@ -1833,8 +1833,8 @@
       },
       {
         "path": "frontend/app/worldlight.js",
-        "bytes": 61773,
-        "sha256": "1c30331b15b56bcbb53dd8ef06f7ec12aa09ce74c6bcbc21bf35609e73b799ed"
+        "bytes": 67999,
+        "sha256": "374f7b5fb04473b9becdbe66eb998afa198db11f99a2c7a9d1fc727030ef4dff"
       },
       {
         "path": "frontend/app/worldmodel.js",
@@ -1843,8 +1843,8 @@
       },
       {
         "path": "frontend/app/worldrenderer.js",
-        "bytes": 15571,
-        "sha256": "26fbebcaeed73907f46bb06c50392e4881898f9c8c795f57bfdb609f7cb43301"
+        "bytes": 20380,
+        "sha256": "829d31e44586801a2e885fe36700dce87fa697e8dcdac407350fbad1660cc09e"
       },
       {
         "path": "frontend/app/worldsurface.js",

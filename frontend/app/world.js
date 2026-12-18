@@ -14,7 +14,7 @@
 'use strict';
 
 const World = (() => {
-  const sceneRenderer = typeof WorldRenderer !== 'undefined' ? WorldRenderer.create() : null;
+  const sceneRenderer = typeof WorldRenderer !== 'undefined' ? WorldRenderer.create({ night: true }) : null;
   let shadowReceiverGeo = null, shadowReceiverPath = null;
   let propShadowLayer = null;
   let T = 12;
@@ -68,7 +68,7 @@ const World = (() => {
   let _lut = null, _lutKey = '', _outImg = null;   // CPU per-pixel barrel-warp inverse-map LUT + output buffer — see buildLUT()/drawCurveCPU()
   let _gl = null, _glc = null, _glProg = null, _glTex = null, _glKLoc = null, _glAberrLoc = null, _glVigLoc = null, _glOverLoc = null, _glReady = false, _glFailed = false;
   let _glProbeOk = false, _glProbeTries = 0, _glProbeSkip = 0, _glProbeClean = 0, _glProbeCv = null;
-  let _glSharpLoc = null, _glInvWLoc = null, _glInvHLoc = null, _glPostLoc = null, _glTexW = 0, _glTexH = 0, _glPostDone = false, _glGraded = false, _scanPat = null, _scanPatKey = '', _maskPat = null, _maskPatKey = '';
+  let _glSharpLoc = null, _glInvWLoc = null, _glInvHLoc = null, _glPostLoc = null, _glNightLoc = null, _glTexW = 0, _glTexH = 0, _glPostDone = false, _glGraded = false, _scanPat = null, _scanPatKey = '', _maskPat = null, _maskPatKey = '';
   function glContextLost(gl) {
     try { return !!(gl && typeof gl.isContextLost === 'function' && gl.isContextLost()); }
     catch (_) { return true; }
@@ -7361,6 +7361,7 @@ const World = (() => {
     }
     if (typeof SpaceBG !== 'undefined') SpaceBG.draw(ctx, cv.width, cv.height, now, cam);
     else { ctx.fillStyle = '#040302'; ctx.fillRect(0, 0, cv.width, cv.height); }
+    if (sceneRenderer?.night) { ctx.fillStyle = 'rgba(2,7,15,.11)'; ctx.fillRect(0, 0, cv.width, cv.height); }
   }
   const reviewPerformance = { enabled:false, samples:[] };
   let reviewParts = null, reviewStamp = 0;
@@ -7485,6 +7486,7 @@ const World = (() => {
         }
         g.clip(shadowReceiverPath);
       }
+      sceneRenderer?.shadeDeck?.(g, geo, worldRes > 0 ? null : propOnScreen);
       PropSprites.setCtx(g);
       if(typeof PropRemaster!=='undefined')PropRemaster.paintDeck?.(g,geo,station,worldRes>0?null:propOnScreen);
       if(geo&&geo.props)for(const p of geo.props)if(worldRes>0||propOnScreen(p))PropSprites.drawShadow(p,station&&station.mountOf?station.mountOf(p):null);
@@ -7934,7 +7936,7 @@ const World = (() => {
       } finally { ctx.restore(); }
     }
     reviewMark('lighting');
-    if (typeof RoomScope !== 'undefined' && RoomScope.drawRoomFocus) RoomScope.drawRoomFocus(ctx, station, geo, T, scale, focusRoomId);
+    if (typeof RoomScope !== 'undefined' && RoomScope.drawRoomFocus) RoomScope.drawRoomFocus(ctx, station, geo, T, scale, focusRoomId, sceneRenderer?.night);
     if (!(sceneRenderer && sceneRenderer.drawAtmosphere(ctx, { dust: CRT.dust }))) effects && WorldEffects.drawDust(now, ctx, cache, CRT, reduceMotion());
     if (liveWork) drawDeskFlashes(now);   // G0.4/G0.8: red distress strobe over a desk whose run just died (additive, with the glows)
     effects && WorldEffects.drawAwakenLight(now, ctx, agent, arrivalScene, awakeFrozen, dawnAt, sparkAt, wakeDark, truthPulseAt);   // the soul kindling: ignition spark + a growing halo + motes (world-space additive, awakening only)
@@ -8208,20 +8210,15 @@ const World = (() => {
   }
 
   // ---- BARREL CURVE — bows the whole feed like a CRT tube --------------------------------------
-  // Same signed-off warp (f = 1 - curve·r²): the picture is pulled toward center as r² grows so the rooms
-  // bow and the corners fall away into dark, plus the edge vignette (1 - CRT.vig·r²). Rendered as an EXACT
-  // PER-PIXEL remap — each output pixel reads its source through a precomputed inverse-map LUT. NOT a
-  // triangle mesh: a mesh draws the picture as thousands of triangles whose seams line up into the diagonal
-  // stripes; a per-pixel remap has no triangles, so there are no seams and no diagonal lines. Curve is identical.
-  // the two aperture knobs, clamped to sane ranges — read by BOTH warp paths so they can never disagree
+  // Per-pixel inverse mapping avoids diagonal mesh seams. Both paths share
+  // the same aperture settings for the barrel curve and edge vignette.
   function vigAmt() { if (CRT.curve <= 0) return 0; const v = +CRT.vig; return Number.isFinite(v) ? (v < 0 ? 0 : v > 1 ? 1 : v) : 0.30; }
   function overAmt() { if (CRT.curve <= 0) return 1; const o = +CRT.over; return Number.isFinite(o) && o >= 1 ? (o > 1.6 ? 1.6 : o) : 1; }
   function sharpAmt() { return typeof WorldRenderer !== 'undefined' ? Math.max(0, Math.min(.6, +CRT.sharpen || 0)) : 0; }
 
   function buildLUT(k, W, H) {
     const over = overAmt();
-    // overscan is part of the mapping, so it MUST key the cache — otherwise dragging it in crtlab would
-    // silently keep serving the previous LUT and the CPU path would stop matching the GPU one.
+    // Overscan changes the inverse map, so include it in the CPU cache key.
     const key = k.toFixed(4) + '|' + over.toFixed(4) + '|' + W + 'x' + H;
     if (_lutKey === key && _lut) return;
     const hw = W / 2, hh = H / 2, lut = new Int32Array(W * H);
@@ -8305,17 +8302,15 @@ const World = (() => {
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
       const loc = gl.getAttribLocation(prog, 'aPos'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
       _glTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, _glTex);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      for (const axis of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, axis, gl.CLAMP_TO_EDGE);
+      for (const filter of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, filter, gl.NEAREST);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
       gl.uniform1i(gl.getUniformLocation(prog, 'uTex'), 0);
       _glKLoc = gl.getUniformLocation(prog, 'uK'); _glAberrLoc = gl.getUniformLocation(prog, 'uAberr');
       _glVigLoc = gl.getUniformLocation(prog, 'uVig'); _glOverLoc = gl.getUniformLocation(prog, 'uOver');
       _glSharpLoc = gl.getUniformLocation(prog, 'uSharp');
       _glInvWLoc = gl.getUniformLocation(prog, 'uInvW'); _glInvHLoc = gl.getUniformLocation(prog, 'uInvH');
-      _glPostLoc = gl.getUniformLocation(prog, 'uPost');
+      _glPostLoc = gl.getUniformLocation(prog, 'uPost'); _glNightLoc = gl.getUniformLocation(prog, 'uNight');
       _glProg = prog; _glReady = true; _glTexW = _glTexH = 0;
       return true;
     } catch (e) { _gl = null; return abandonCurveGL('WebGL curve unavailable: ' + ((e && e.message) || String(e))); }
@@ -8345,6 +8340,8 @@ const World = (() => {
       if (_glInvWLoc) gl.uniform1f(_glInvWLoc, 1 / W);
       if (_glInvHLoc) gl.uniform1f(_glInvHLoc, 1 / H);
       if (_glPostLoc) gl.uniform4f(_glPostLoc, fuse ? Math.max(0, +CRT.scan || 0) : 0, fuse ? Math.max(0, +CRT.film || 0) : 0, fuse ? Math.max(0, +CRT.fade || 0) : 0, fuse ? Math.max(2, Math.round((CRT.pitch || 1) * dpr)) : 0);
+      const night = sceneRenderer?.night && _glNightLoc;
+      if (night) gl.uniform1f(night, pre ? 0 : 1);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       if (glContextLost(gl)) return abandonCurveGL('WebGL context lost during draw');
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over';
@@ -8376,11 +8373,15 @@ const World = (() => {
           if (!plausibleMag || mintedTint || ratioDrift) fail(!plausibleMag ? 'implausible magnitude' : mintedTint ? 'minted tint' : 'channel-ratio drift');
           else if (++_glProbeClean >= 3) _glProbeOk = true;   // three clean readings — trust this GL stack for the session
         } else if (postSum > preSum * 1.15 + 45) {
-          // the reported mac scenario EXACTLY: the wash appeared over the DARK awakening — a
-          // near-black input cannot brighten through a darkening warp, so this alone is damning.
-          // No try consumed on dark frames either way: a long dark scene must never exhaust the
-          // probe budget before the room first lights.
+          // the reported mac scenario: a wash during the dark awakening. Check
+          // for brightening without consuming the lit-frame probe budget.
           fail('bright output minted from a dark input');
+        }
+        // The platform probe must see a neutral warp. Reuse its upload for
+        // the displayed frame so sampling never flashes an ungraded image.
+        if (night && !_glFailed) {
+          gl.uniform1f(night, 1); gl.drawArrays(gl.TRIANGLES, 0, 3);
+          ctx.drawImage(_glc, 0, _glc.height - H, W, H, 0, 0, W, H);
         }
       }
       return true;
@@ -8396,15 +8397,16 @@ const World = (() => {
     if (!_outImg || _outImg.width !== W || _outImg.height !== H) _outImg = ctx.createImageData(W, H);
     const d32 = new Uint32Array(_outImg.data.buffer), lut = _lut, BLACK = 0xFF000000;
     const sharp = sharpAmt();
-    if (sharp) {
+    if (sceneRenderer?.night) {
+      for (let i = 0; i < d32.length; i++) { const s = lut[i]; d32[i] = s < 0 ? BLACK : WorldRenderer.nightPixel(WorldRenderer.sharpenSample(s32, s, W, H, sharp)); }
+    } else if (sharp) {
       for (let i = 0; i < d32.length; i++) { const s = lut[i]; d32[i] = s < 0 ? BLACK : WorldRenderer.sharpenSample(s32, s, W, H, sharp); }
     } else {
       for (let i = 0; i < d32.length; i++) { const s = lut[i]; d32[i] = s < 0 ? BLACK : s32[s]; }
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.putImageData(_outImg, 0, 0);
-    // Edge vignette — the exact darkening complement of the shader's `1 - uVig·ro²`, so the CPU fallback
-    // stays pixel-equivalent to the GPU path (drawCurveGL's probe compares them). A stop at gradient
-    // fraction t sits at panel radius t·√2, which the shader sees as ro = t·√2/over, hence alpha = vig·ro².
+    // Match the GPU vignette: gradient fraction t gives ro = t * sqrt(2) / over,
+    // so the CPU darkening alpha is vig * ro^2.
     ctx.save(); ctx.globalCompositeOperation = 'source-over'; ctx.translate(hw, hh); ctx.scale(hw, hh);
     const vAmt = vigAmt(), o2 = overAmt() * overAmt();
     const vAlpha = t => Math.max(0, Math.min(1, vAmt * 2 * t * t / o2)).toFixed(4);

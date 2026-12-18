@@ -18,6 +18,8 @@ async function materials(){
   ctx.setTransform(1,0,0,1,0,0);assert(api.drawBase(ctx,base));assert.equal(source.width,48,'distant architecture uses a coarser 0.75x plate while props remain independent');
   const first=source;api.drawBase(ctx,base);assert.equal(source,first,'stationary frames reuse the plate');
   const px=ctx.getImageData(0,0,64,64).data;assert.equal(px[3],0,'empty space stays transparent');assert.equal(px[(32*64+32)*4+3],255,'interior remains opaque');
+  ctx.setTransform(1.2,0,0,1.2,0,0);api.drawBase(ctx,base);
+  assert.equal(source.width,96,'dashboard zoom resolves trim on the 1.5x plate');
   ctx.setTransform(6,0,0,6,0,0);api.drawBase(ctx,base);assert.equal(source.width,384,'close view retains the full authored detail');
   g.fillStyle='#ff0000';g.fillRect(0,0,64,64);ctx.setTransform(1,0,0,1,0,0);api.drawBase(ctx,base);assert.notEqual(source,first,'rebaked pixels invalidate cached reductions');
   const center=ctx.getImageData(32,32,1,1).data;assert(center[0]>240&&center[1]<5,'new pixels survive pyramid rebuild');

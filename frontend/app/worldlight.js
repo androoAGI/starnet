@@ -142,7 +142,7 @@ const WorldLight = (() => {
   }
 
   const channel = n => Math.round(clamp(finite(n, 0), 0, 255));
-  function normalizeLight(source, fixture, gain) {
+  function normalizeLight(source, fixture, gain, tileSize = 12) {
     if (!source || !Number.isFinite(+source.x) || !Number.isFinite(+source.y) || !(+source.r > 0)) return null;
     let c = source.c || source.color || source.rgb || (fixture ? [255, 192, 104] : [170, 215, 255]);
     if (typeof c === 'string') c = c.split(',').map(Number);
@@ -165,6 +165,7 @@ const WorldLight = (() => {
     if (Number.isFinite(+b.x) && Number.isFinite(+b.y) && norm > EPS) {
       const reach = Math.hypot(+b.x - light.x, +b.y - light.y);
       light.beam = { x: +b.x, y: +b.y, dx: dx / norm, dy: dy / norm,
+        deckY: Number.isFinite(source.tileY) ? source.tileY * tileSize : Math.max(+b.y, light.y - 1.5 * tileSize),
         length: clamp(finite(b.length, reach + light.r * 0.32), 1, Math.min(256, reach + light.r)),
         width: clamp(finite(b.width, light.r * 0.18), 2, 36),
         strength: clamp(finite(b.strength, 0.055), 0, 0.12) };
@@ -226,15 +227,15 @@ const WorldLight = (() => {
        strings rebuilt every frame (~12 KB of them on Andrew's station), and the map key rounded each alpha to a byte, so
        a screen's ±1.5% flicker kept crossing a byte boundary and re-blitting the station-sized maps several times a
        second. Each light now packs into a reused Float64Array, LIGHT_SLOTS numbers a light:
-         x y r c0 c1 c2 originX originY softness · beam? bx by bdx bdy blength bwidth bstrength · alpha
+         x y r c0 c1 c2 originX originY softness · beam? bx by bdx bdy blength bwidth bstrength deckY · alpha
        Geometry and config compare exactly. The MAPS hold each alpha inside a MAP_ALPHA_BAND (1.5 LSB) band around the
        alpha they were built with: a wiggle that small is below what the map can show, while switching a light on, off
        or to work moves far past it and rebuilds that very frame. The SAMPLE key keeps exact alpha (band 0): sprites and
        shadows still follow sub-byte changes. */
-    const LIGHT_SLOTS = 18, ALPHA_SLOT = 17, MAP_ALPHA_BAND = 1.5;
+    const LIGHT_SLOTS = 19, ALPHA_SLOT = 18, MAP_ALPHA_BAND = 1.5;
     const lightKey = () => ({ keys: new Float64Array(LIGHT_SLOTS * 16), n: -1 });   // n < 0: nothing recorded yet
     const fixtureMap = lightKey(), propMap = lightKey(), fixtureSample = lightKey(), propSample = lightKey();
-    const STATIC_CONFIG = ['ambient', 'ambientLift', 'roomBounce', 'wallAmbient', 'fixtureTint', 'shafts', 'key', 'keyReach', 'shadeCool', 'cut'];
+    const STATIC_CONFIG = ['ambient', 'ambientLift', 'roomBounce', 'wallAmbient', 'fixtureTint', 'shafts', 'key', 'keyReach', 'shadeCool', 'cut', 'night', 'wallBounce'];
     const staticConfig = new Array(STATIC_CONFIG.length), dynamicConfig = new Float64Array(4);
     let sampleGeometry = -1, sampleConfig = -1, sampleQuality = '', sampleAmbient;   // what the cached samples were taken under
     let resourcesDirty = false, retryResourcesAt = 0;
@@ -411,7 +412,13 @@ const WorldLight = (() => {
       }
       canvasWatches.delete(c); lostCanvases.delete(c); c.width = 1; c.height = 1;
     };
-    const clearStamps = () => { for (const s of stamps.values()) release(s.canvas); stamps.clear(); stampPixels = 0; };
+    const housings = [];
+    const clearStamps = () => {
+      for (const cv of housings) release(cv);
+      housings.length = 0;
+      for (const s of stamps.values()) release(s.canvas);
+      stamps.clear(); stampPixels = 0;
+    };
 
     function setGeometry(next, opts) {
       if (disposed) return false;
@@ -492,6 +499,7 @@ const WorldLight = (() => {
         if (ctx && typeof ctx.isContextLost === 'function' && ctx.isContextLost()) lost(c);
       };
       for (const c of [baseDark, baseGlow, frameDark, frameGlow, baseKey, frameLift]) inspect(c);
+      for (const cv of housings) inspect(cv);
       for (const s of stamps.values()) inspect(s.canvas, s.ctx);
       if (resourcesDirty) {
         if (clock() < retryResourcesAt) return false;
@@ -503,7 +511,12 @@ const WorldLight = (() => {
     }
 
     const keyOf = l => l.x + ',' + l.y + ',' + l.r + ',' + l.c.join(',') + ',' + finite(l.originX, l.x) + ',' + finite(l.originY, l.y) + ',' + l.softness;
-    const beamKey = l => l.beam ? Object.values(l.beam).join(',') : '';
+    const nightShaft = l => config.night && l.beam?.dy === 1 && config.wallBounce && (interiorPath || hasInteriorMask());
+    function beamKey(l) {
+      if (!l.beam) return '';
+      const profile = nightShaft(l) ? 'surface' : 'plain';
+      return profile + ':' + Object.values(l.beam).join(',');
+    }
     // true when `lights` differ from what `k` recorded: the count or any geometry exactly, an alpha by `band` LSB or more
     // (band 0: any change at all). The slot order is LIGHT_SLOTS' above; a light without a shaft records zeros past its flag.
     function lightsStale(k, lights, band) {
@@ -514,7 +527,7 @@ const WorldLight = (() => {
         if (a[o] !== l.x || a[o + 1] !== l.y || a[o + 2] !== l.r || a[o + 3] !== l.c[0] || a[o + 4] !== l.c[1] || a[o + 5] !== l.c[2] ||
           a[o + 6] !== finite(l.originX, l.x) || a[o + 7] !== finite(l.originY, l.y) || a[o + 8] !== l.softness || a[o + 9] !== (b ? 1 : 0)) return true;
         if (b && (a[o + 10] !== b.x || a[o + 11] !== b.y || a[o + 12] !== b.dx || a[o + 13] !== b.dy ||
-          a[o + 14] !== b.length || a[o + 15] !== b.width || a[o + 16] !== b.strength)) return true;
+          a[o + 14] !== b.length || a[o + 15] !== b.width || a[o + 16] !== b.strength || a[o + 17] !== b.deckY)) return true;
         if (band ? Math.abs(l.a - a[o + ALPHA_SLOT]) * 255 >= band : a[o + ALPHA_SLOT] !== l.a) return true;
       }
       return false;
@@ -528,7 +541,7 @@ const WorldLight = (() => {
         a[o] = l.x; a[o + 1] = l.y; a[o + 2] = l.r; a[o + 3] = l.c[0]; a[o + 4] = l.c[1]; a[o + 5] = l.c[2];
         a[o + 6] = finite(l.originX, l.x); a[o + 7] = finite(l.originY, l.y); a[o + 8] = l.softness; a[o + 9] = b ? 1 : 0;
         a[o + 10] = b ? b.x : 0; a[o + 11] = b ? b.y : 0; a[o + 12] = b ? b.dx : 0; a[o + 13] = b ? b.dy : 0;
-        a[o + 14] = b ? b.length : 0; a[o + 15] = b ? b.width : 0; a[o + 16] = b ? b.strength : 0;
+        a[o + 14] = b ? b.length : 0; a[o + 15] = b ? b.width : 0; a[o + 16] = b ? b.strength : 0; a[o + 17] = b ? b.deckY : 0;
         a[o + ALPHA_SLOT] = l.a;
       }
       k.n = lights.length;
@@ -561,8 +574,8 @@ const WorldLight = (() => {
       if (pool) {
         paintBeam(g, light);
         g.globalCompositeOperation = 'destination-in';
-        g.setTransform(1, 0, 0, 1, 0, 0);
-        g.drawImage(pool.canvas, 0, 0);
+        g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
+        g.drawImage(pool.canvas, 0, 0); g.restore();
       } else {
         const gradient = g.createRadialGradient(light.x, light.y, 0, light.x, light.y, light.r);
         const rgb = 'rgba(' + light.c.join(',') + ',';
@@ -583,6 +596,16 @@ const WorldLight = (() => {
         }
       }
       g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+      // At the wall foot the floor is nearly edge-on to the lamp. Ramp up
+      // the reflection over the first tile inside the existing visibility mask.
+      if (beamOnly && nightShaft(light)) {
+        const foot = light.beam.deckY;
+        const feather = g.createLinearGradient(0, foot, 0, foot + finite(geo.TILE, 12));
+        feather.addColorStop(0, 'rgba(0,0,0,0)');
+        feather.addColorStop(1, '#000');
+        g.save(); g.globalCompositeOperation = 'destination-in'; g.fillStyle = feather;
+        g.fillRect(x, y, light.r * 2, light.r * 2); g.restore();
+      }
       if (beamOnly) metrics.beamBuilds++;
       metrics.visibilityBuilds++;
       if (!pool && !interiorPath && hasInteriorMask()) {
@@ -601,7 +624,31 @@ const WorldLight = (() => {
       return result;
     }
 
+    // A broad reflection on the panel, plus a pool on the physical deck.
+    // The deck stamp is already masked for range and line of sight.
+    function reflect(g, light, wall) {
+      const b = light.beam, gap = Math.max(1, b.deckY - b.y);
+      const x = wall ? b.x : light.x, y = wall ? b.y + gap * .34 : light.y;
+      const r = wall ? Math.min(gap * .63, 20) : light.r * .84;
+      const gradient = g.createRadialGradient(x, wall ? Math.min(b.y + 2, y) : y, 0, x, y, r);
+      // The surface receives both the lamp and the neutral return from
+      // the reflector. Avoid inking blue shadows on warm metal (or vice versa).
+      const rgb = 'rgba(' + light.c.map(v => Math.round(92 + v * (163/255))).join(',') + ',';
+      gradient.addColorStop(0, rgb + '1)');
+      gradient.addColorStop(.32, rgb + '.87)');
+      gradient.addColorStop(.68, rgb + '.33)');
+      gradient.addColorStop(1, rgb + '0)');
+      g.fillStyle = gradient;
+      const top = wall ? Math.max(b.y - 6, y - r) : y - r;
+      g.fillRect(x - r, top, 2 * r, y + r - top);
+    }
+
     function paintBeam(g, light) {
+      if (nightShaft(light)) {
+        g.save(); g.globalAlpha *= .76 * light.beam.strength / .12;
+        reflect(g, light, false); g.restore();
+        return;
+      }
       const b = light.beam, ex = b.x + b.dx * b.length, ey = b.y + b.dy * b.length;
       const gradient = g.createLinearGradient(b.x, b.y, ex, ey);
       const rgb = 'rgba(' + light.c.join(',') + ',';
@@ -713,11 +760,16 @@ const WorldLight = (() => {
       g.save();
       if (interiorPath) g.clip(interiorPath);
       g.globalCompositeOperation = 'screen';
-      sillLight(g);
+      if (!config.night || !interiorPath) sillLight(g);
       for (const l of lights) {
         const b = l.beam;
         if (!b || b.dy !== 1 || !(b.strength > 0)) continue;
         const rgb = 'rgba(' + l.c.join(',') + ',';
+        if (config.night) {
+          g.globalAlpha = Math.min(1, l.a * config.shafts * 1.08 * b.strength / .12);
+          reflect(g, l, true);
+          continue;
+        }
         const halo = g.createRadialGradient(b.x, b.y, 0, b.x, b.y, 18);
         halo.addColorStop(0, rgb + '.96)');
         halo.addColorStop(.16, rgb + '.54)');
@@ -728,7 +780,9 @@ const WorldLight = (() => {
         // crown even if a second room is visible just above this one.
         g.fillStyle = halo; g.fillRect(b.x - 18, b.y - 6, 36, 24);
         const wash = g.createLinearGradient(0, b.y, 0, b.y + 32);
-        wash.addColorStop(0, rgb + '.66)'); wash.addColorStop(.5, rgb + '.24)'); wash.addColorStop(1, rgb + '0)');
+        wash.addColorStop(0, rgb + '.66)');
+        wash.addColorStop(.5, rgb + '.24)');
+        wash.addColorStop(1, rgb + '0)');
         g.fillStyle = wash; g.beginPath();
         g.moveTo(b.x - 3, b.y); g.lineTo(b.x + 3, b.y);
         g.lineTo(b.x + 12, b.y + 32); g.lineTo(b.x - 12, b.y + 32);
@@ -832,26 +886,101 @@ const WorldLight = (() => {
     // change. Share the normalized static lamps for the lifetime of that array.
     // Mutable callers, including dynamic prop lights, always normalize afresh.
     let stableFixtures, stableQuality, stableGain, stableGeometry, stableConfig;
-    function prepare(frame) {
-      if (disposed || !geo) return false;
-      frame = frame || {}; const q = QUALITY[quality];
-      if (Number.isFinite(+frame.ambient)) config.ambient = +frame.ambient;
-      const sourceFixtures = frame.fixtures || [], sourceProps = frame.lights || [];
+    function prepareFixtures(frame, sourceFixtures) {
+      const q = QUALITY[quality];
       const fg = finite(frame.fixtureGain, 1);
       const reuse = frame.fixedRig && stableFixtures === sourceFixtures && stableGain === fg &&
         stableQuality === quality && stableGeometry === metrics.geometryRevision &&
         stableConfig === metrics.configRevision && fixtureLights.length > 0;
       if (!reuse) {
-        const valid = sourceFixtures.map(s => normalizeLight(s, true, fg)).filter(Boolean);
+        const valid = sourceFixtures.map(s => normalizeLight(s, true, fg, geo.TILE)).filter(Boolean);
         fixtureLights = valid.length <= q.maxSources ? valid : frame.fixedRig && geo.zoneGrid
           ? budgetFixtures(valid, q.maxSources) : valid.slice(0, q.maxSources);
+        for (const light of fixtureLights) { light.origins = originsOf(light, q.areaSamples); light.segsNear = segsNear(light); }
         stableFixtures = frame.fixedRig ? sourceFixtures : null;
         stableGain = fg; stableQuality = quality;
         stableGeometry = metrics.geometryRevision; stableConfig = metrics.configRevision;
       }
+    }
+    function updateMaps(fixtures) {
+      if (staticConfigStale() || lightsStale(fixtureMap, fixtures, MAP_ALPHA_BAND)) {
+        rebuildStatic(fixtures); recordLights(fixtureMap, fixtures);
+        for (let i = 0; i < STATIC_CONFIG.length; i++) staticConfig[i] = config[STATIC_CONFIG[i]];
+        propMap.n = -1;   // the frame maps start from the static ones
+      }
+    }
+
+    // Small downlight at the baked emitter. The hood stays dark while the
+    // recessed filament and the reflector lip catch the lamp's own colour.
+    function housing(cool) {
+      const i = cool ? 1 : 0;
+      if (housings[i]) return housings[i];
+      const cv = makeCanvas(56, 28);
+      if (!cv) return null;
+      const g = cv.getContext('2d');
+      g.translate(28, 12);
+      const strip = (x, y, w, h, color) => {
+        g.fillStyle = color; g.fillRect(x, y, w, h);
+      };
+      strip(-10, -2, 20, 8, 'rgba(0,4,9,.64)');
+      strip(-11, -4, 22, 7, '#060c11');
+      strip(-9, -6, 18, 3, '#101820');
+      strip(-8, -6, 16, 1, '#516373');
+      strip(-10, -4, 20, 2, '#32404a');
+      strip(-6, -4, 12, 1, '#616a6e');
+      strip(-9, -2, 18, 2, '#0c1418');
+      for (const x of [-10, 8]) {
+        strip(x, -3, 2, 6, '#23313a'); strip(x, -2, 2, 1, '#879596');
+        strip(x, 2, 2, 2, '#080d10');
+      }
+      strip(-8, 0, 16, 4, cool ? '#316484' : '#945529');
+      strip(-7, 0, 14, 3, cool ? '#9fe7fb' : '#f8bd78');
+      strip(-6, 0, 12, 2, cool ? '#edffff' : '#fdefd0');
+      strip(-6, 3, 12, 1, cool ? '#477385' : '#885735');
+      const glow = g.createRadialGradient(0, 0, 0, 0, 0, 28);
+      const rgb = cool ? 'rgba(130,224,255,' : 'rgba(248,185,98,';
+      glow.addColorStop(0, rgb + '.84)'); glow.addColorStop(.26, rgb + '.48)');
+      glow.addColorStop(.62, rgb + '.12)'); glow.addColorStop(1, rgb + '0)');
+      g.translate(0, 2); g.scale(1, .5); g.globalCompositeOperation = 'screen';
+      strip(-28, -28, 56, 56, glow);
+      housings[i] = cv;
+      return cv;
+    }
+
+    // The plate, including its authored recesses, receives the light. Belts,
+    // props and people drawn later keep their own sampled lighting and shadows.
+    function drawSurface(ctx, frame) {
+      if (!config.night || disposed || !geo || !ctx || !ensureResources()) return;
+      // render() is called later with the prop lights for this same frame.
+      // Only the stationary map belongs under the furniture.
+      if (Number.isFinite(+frame.ambient)) config.ambient = +frame.ambient;
+      prepareFixtures(frame, frame.fixtures || []);
+      updateMaps(fixtureLights);
+      ctx.save(); ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = true;
+      ctx.globalCompositeOperation = 'overlay';
+      ctx.drawImage(baseGlow, 0, 0, width, height);
+      // The live plate supplies an exact path. Mask-only bakes already
+      // carry the original hardware and receive the same clipped gain.
+      if (interiorPath && config.wallBounce && config.shafts > 0) {
+        ctx.clip(interiorPath); ctx.globalCompositeOperation = 'source-over';
+        for (const l of fixtureLights) {
+          const b = l.beam;
+          if (!nightShaft(l) || !b.strength) continue;
+          const fixture = housing(l.c[2] > l.c[0]);
+          if (fixture) ctx.drawImage(fixture, b.x - 14, b.y - 6, 28, 14);
+        }
+      }
+      ctx.restore();
+    }
+    function prepare(frame) {
+      if (disposed || !geo) return false;
+      frame = frame || {}; const q = QUALITY[quality];
+      if (Number.isFinite(+frame.ambient)) config.ambient = +frame.ambient;
+      const sourceFixtures = frame.fixtures || [], sourceProps = frame.lights || [];
+      prepareFixtures(frame, sourceFixtures);
       preparedLights = sourceProps.map(s => normalizeLight(s, false, finite(frame.emission, config.emission))).filter(Boolean).slice(0, q.maxSources);
       currentLights = fixtureLights.concat(preparedLights); preparedFrame = frame;
-      for (const light of reuse ? preparedLights : currentLights) { light.origins = originsOf(light, q.areaSamples); light.segsNear = segsNear(light); }
+      for (const light of preparedLights) { light.origins = originsOf(light, q.areaSamples); light.segsNear = segsNear(light); }
       // Sample energy must respond to even sub-byte changes. Raster map keys may
       // quantize alpha for reuse; this key deliberately retains its exact value.
       if (sampleGeometry !== metrics.geometryRevision || sampleConfig !== metrics.configRevision || sampleQuality !== quality ||
@@ -875,17 +1004,18 @@ const WorldLight = (() => {
       // Reuse those exact normalized sources for the composite pass. Recovery
       // clears preparedFrame; explicit frames and config changes still refresh.
       if(frame !== undefined || !preparedFrame || preparedConfigRevision !== metrics.configRevision)prepare(nextFrame);
-      const fixtures = fixtureLights, lights = preparedLights;
-      if (staticConfigStale() || lightsStale(fixtureMap, fixtures, MAP_ALPHA_BAND)) {
-        rebuildStatic(fixtures); recordLights(fixtureMap, fixtures);
-        for (let i = 0; i < STATIC_CONFIG.length; i++) staticConfig[i] = config[STATIC_CONFIG[i]];
-        propMap.n = -1;   // the frame maps start from the static ones
-      }
+      const lights = preparedLights;
+      updateMaps(fixtureLights);
       const lift = finite(config.propLift, 0.65), tint = finite(config.propTint, 1), keyProps = finite(config.keyProps, 1), keyPropReach = finite(config.keyPropReach, 1.2);
       if (dynamicConfig[0] !== lift || dynamicConfig[1] !== tint || dynamicConfig[2] !== keyProps || dynamicConfig[3] !== keyPropReach ||
         lightsStale(propMap, lights, MAP_ALPHA_BAND)) {
         const d = reset(frameDark), glow = reset(frameGlow);
-        d.drawImage(baseDark, 0, 0, width, height); glow.drawImage(baseGlow, 0, 0, width, height);
+        d.drawImage(baseDark, 0, 0, width, height);
+        if (!config.night) glow.drawImage(baseGlow, 0, 0, width, height);
+        else if (interiorPath && config.wallBounce && config.shafts > 0) {
+          glow.save(); glow.clip(interiorPath); glow.globalCompositeOperation = 'screen';
+          sillLight(glow); glow.restore();
+        }
         paint(d, lights, lift, 'destination-out'); paint(glow, lights, clamp(tint, 0, 1), 'screen');
         if (baseKey && frameLift) {
           const k = reset(frameLift); k.drawImage(baseKey, 0, 0, width, height);
@@ -1001,13 +1131,13 @@ const WorldLight = (() => {
       invalidateSamples();
       interiorMask = null; surfaceChunks = [];
     }
-    return { setGeometry, prepare, render, drawGrounding, drawAtmosphere, configure, dispose, sample,
+    return { setGeometry, prepare, drawSurface, render, drawGrounding, drawAtmosphere, configure, dispose, sample,
       stats: () => Object.assign({}, metrics, { quality, width, height, resolution: +ratio.toFixed(4),
         segments: segments.length, sources: currentLights.length, cachedStamps: stamps.size, areaSamples: QUALITY[quality].areaSamples,
         sampleCacheSize: samples.size, sampleCacheLimit: sampleLimit(),
         shafts: fixtureLights.filter(l => l.beam && l.beam.strength > 0 && config.shafts > 0).length,
         ambient: clamp(0.208 + finite(config.ambient, 0.82) * 0.6 - clamp(finite(config.ambientLift, 0), 0, .2), 0, 0.9),
-        cacheBytes: 4 * stampPixels + (baseDark ? baseDark.width * baseDark.height * (baseKey ? 24 : 16) : 0),
+        cacheBytes: 4 * (stampPixels + housings.reduce((n, cv) => n + cv.width * cv.height, 0)) + (baseDark ? baseDark.width * baseDark.height * (baseKey ? 24 : 16) : 0),
         key: !!baseKey, disposed }) };
   }
   return { create, buildSegments, visibilityPolygon, visibleAt, visibilityFraction, emitterOrigins,
