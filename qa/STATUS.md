@@ -1,3 +1,5 @@
+2026-12-18 - Merged crew-search-1218 (4db1b514a) locally at 6c3b36dfd. The identical tree passed 2,036 fast checks, 37 release claims and 12 Worldview screenshot comparisons. Verified agent and chat results, keyboard selection, room restoration and narrow Crew layouts in an isolated demo station. No push or release.
+
 2026-12-18 - Merged nightshift-1217 (2e66ed113) locally at 7e2c74ea2. The identical tree passed 2,036 fast checks, 37 release claims and 12 Worldview screenshot comparisons. Verified all four rooms, the softer lamp tint at 5.8x, return from Build and software rendering after WebGL context loss in an isolated offline station. No push or release.
 
 2026-12-17 - Merged duty-seats-1216 and hull-scale-1216 (1dbfa372d) locally at 6a1a6821d. The identical tree passed 2,036 fast checks, 454 HTTP checks, 37 release claims and 12 Worldview screenshot comparisons. Verified both angled consoles, mirrored seating, reassignment and all five adaptive exterior families with Build edits and undo in isolated stations. No push or release.
