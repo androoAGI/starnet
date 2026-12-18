@@ -94,6 +94,34 @@ function probe(sourceText, lighting) {
     const normal = read(.82), repeat = read(.82), stats = indoor.stats();
     output.at(-1).rooms = { normal, repeat, stats, medium: read(.56), bright: read(.30) };
     indoor.dispose();
+
+    const beam = WorldLight.create({ ...lighting, night: true, shafts: .95, fixtureTint: 0 });
+    beam.setGeometry(geo, options);
+    function readBeam(strength, c = [255, 170, 78], tileY = 3) {
+      const cv = canvas(), ctx = cv.getContext('2d');
+      // Brushed midtone, black recess, then an opaque foreground prop. The
+      // stationary fixture must light only the reflective part of the plate.
+      ctx.fillStyle = '#606060'; ctx.fill(receiver);
+      ctx.fillStyle = '#000'; ctx.fillRect(38, 22, 1, 32);
+      const frame = { ...darkFrame, fixedRig: true, fixtures: [
+        { x: 40, y: 45, r: 45, c, tileY, a: 1,
+          beam: { x: 40, y: 16, dx: 0, dy: 1, width: 25, length: 60, strength } }
+      ] };
+      beam.drawSurface(ctx, frame);
+      const channel = c[0] > c[2] ? 0 : 2;
+      const axis = Array.from({ length: 29 }, (_, i) => pixel(cv, 40, 23 + i)[channel]);
+      const shoulder = Array.from({ length: 15 }, (_, i) => pixel(cv, 40 + i, 21)[channel]);
+      const recess = [pixel(cv, 38, 24), pixel(cv, 38, 43)];
+      const lens = pixel(cv, 40, 16);
+      ctx.fillStyle = '#536273'; ctx.fillRect(41, 16, 2, 32);
+      beam.render(ctx, frame);
+      const prop = [pixel(cv, 41, 17), pixel(cv, 41, 24), pixel(cv, 41, 43)];
+      return { ...sample(cv), axis, shoulder, lens, recess, prop };
+    }
+    const on = readBeam(.12), steady = readBeam(.12);
+    const builds = beam.stats().staticBuilds, moved = readBeam(.12, undefined, 4);
+    output.at(-1).night = { on, steady, builds, moved, covered: readBeam(0), cool: readBeam(.12, [107, 214, 255]) };
+    beam.dispose();
   }
   return output;
 }
@@ -110,6 +138,23 @@ try {
     `${label}: got ${actual}, expected ${expected} (+/-${tolerance})`);
   for (const row of result) {
     console.log(`${row.mode}: wall alpha=${row.dark.wall[3]}, deck alpha=${row.dark.deck[3]}, lit deck alpha=${row.lit.deck[3]}`);
+    const { on, steady, builds, covered, cool } = row.night;
+    const maxStep = samples => Math.max(...samples.slice(1).map((v, i) => Math.abs(v - samples[i])));
+    for (const { axis, shoulder, recess, prop } of [on, cool]) {
+      assert.deepEqual(recess, [[0, 0, 0, 255], [0, 0, 0, 255]], 'no light painted into black recesses');
+      assert.deepEqual(prop, covered.prop, 'the wall fixture cannot wash over foreground props');
+      assert.ok(Math.min(...axis.slice(4, 16)) >= 94, row.mode + ' no dark gap at the wall foot');
+      assert.ok(maxStep(axis) < 24, row.mode + ' no sudden brightness jump across the wall and deck');
+      assert.ok(shoulder[0] > 130 && Math.abs(shoulder.at(-1) - 96) < 8 && maxStep(shoulder) < 30,
+        row.mode + ' reflected light fades across the metal');
+    }
+    if (row.mode === 'path') assert.ok(on.lens[0] > 200 && covered.lens[0] === 96, 'covering the fixture hides its lens');
+    assert.notDeepEqual(on.axis, row.night.moved.axis, 'changing the mounting row updates the reflection');
+    assert.deepEqual(on, steady, row.mode + ' Night Shift fixtures stay steady');
+    assert.equal(builds, 1, 'Night Shift reuses the light map');
+    assert.equal(on.void[3] + on.corner[3], 0, 'Night Shift respects cutaway corners and void');
+    assert.ok(on.sentinelDeck[0] > covered.sentinelDeck[0], 'physical deck reflects light from the exposed fixture');
+    assert.ok(on.sentinelWall[0] > covered.sentinelWall[0], 'covering the lens removes its glow');
     const { normal, repeat, stats, medium, bright } = row.rooms;
     assert.deepEqual(normal, repeat, row.mode + ' indirect light is stable');
     assert.equal(stats.staticBuilds, 1, 'no additional lighting rebuild per frame');
