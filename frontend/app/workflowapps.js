@@ -29,9 +29,11 @@ const WorkflowApps = (() => {
         name ? 'Future results go to '+name+'. Change or remove this app.' : 'Also save finished results in an app');
     }
     const pending = j => j?.appDelivery?.state === 'pending' && canSave(j);
-    function result(j,waiting) {
+    function result(j,waiting,dirty) {
       if (!canSave(j)) return '';
       const receipt = j.appDelivery;
+      // A draft can still open an existing app or show a save in flight.
+      if (dirty && receipt?.state !== 'saved' && !(pending(j) && waiting)) return '';
       if (pending(j)) return waiting ? button('pending','Saving…','Waiting for the app',true) :
         button('single','Check save','Save unconfirmed. Choose the app to retry.');
       if (receipt?.state === 'failed') return button('single','Retry save',receipt.error || 'Choose an app and retry');

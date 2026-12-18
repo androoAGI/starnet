@@ -112,6 +112,20 @@ async function main() {
   await pick('single'); await pick('new');
   assert.equal(posted.payload.jobId,'job2');
   assert.match(html(),/View app/);
+  // An edited step can keep its prior output for comparison, but saving it
+  // to an app is unavailable until the draft is resolved.
+  await load({runs:[{runId:'r',dockId:id+'_d0'}]});
+  assert.match(html(),/Save to app/);
+  const input={value:'Revise the design review.'};
+  strip.wire({querySelector:()=>({querySelector:q=>q==='#ws-purpose'?input:null})});
+  input.oninput();
+  assert.ok(strip.editing(id));
+  assert.match(html(),/Verified output/);
+  assert.doesNotMatch(html(),/data-work-app="single"/);
+  job.appDelivery={...target,state:'failed'};
+  assert.doesNotMatch(html(),/Retry save/);
+  job.appDelivery={...target,state:'saved'};
+  assert.match(html(),/View app/);
   console.log('workflow-apps: draft, saved, scheduled, receipts, retries and stale changes passed');
 }
 main().catch(e=>{console.error(e); process.exitCode=1;});

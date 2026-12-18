@@ -545,7 +545,7 @@ const WorkflowStrip = (() => {
       return '<div class="ws-output"><div class="ws-actions">'+
         (v.jobLevel?'<b>Job result</b>':v.review?'':tab('step',d.dirty?'Last output':'Output')+(r?tab('input','Input'):''))+
         (v.all?.length>1?'<select aria-label="Attempt" id="ws-attempt">'+v.all.map((a,i)=>'<option value="'+esc(a.runId)+'"'+(a===r?' selected':'')+'>Attempt '+(v.all.length-i)+'</option>').join('')+'</select>':'')+
-        '<span class="ws-tools">'+(apps && v.finalResult && v.text && !running()?apps.result(d.job,waitingForApp()):'')+
+        '<span class="ws-tools">'+(apps && v.finalResult && v.text && !running()?apps.result(d.job,waitingForApp(),d.dirty):'')+
           (improve && v.text && r && !v.jobLevel && !input && !running() && !demo() ? btn('improve','Improve','wi-open'):'')+
           (v.text?btn('copy','Copy'):'')+
           (d.expanded || v.text?btn('expand',d.expanded?'Back':'Open'):'')+
