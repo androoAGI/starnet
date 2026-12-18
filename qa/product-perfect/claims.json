@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "cd18bfa0ab52dcd0630826e2ec3627478acacd7a",
+    "sourceCommit": "c4f65888d54c58c01bc9c21c59224a44463b8b54",
     "pathSetSha256": "f3f948ed5e845056f2e6d97dc5db4bead5cc244d148054adb8d28efbd6e36c1d",
     "files": [
       {
@@ -88,8 +88,8 @@
       },
       {
         "path": "frontend/app/app.js",
-        "bytes": 543553,
-        "sha256": "be5723f34bff63ffd75b9305d21863d87e5d3caabcdd4d00d4cd4cd9bb1f278d"
+        "bytes": 543646,
+        "sha256": "9fa0ae0c658061cb2d01525b69e7f06a293e0cab515b0c6baad47c79be67d8c2"
       },
       {
         "path": "frontend/app/approved-sheet-effects.js",
@@ -398,8 +398,8 @@
       },
       {
         "path": "frontend/app/crewrail.js",
-        "bytes": 36813,
-        "sha256": "de04782d5c8e225598ece7663f210bc5e9ecade7122f64d26d348a8e7cb6f2c5"
+        "bytes": 37461,
+        "sha256": "90e9f693abfe52cde7ea0de10089f15d43833099d6795a53ecee9c5f96ac5e4e"
       },
       {
         "path": "frontend/app/cronhuman.js",
@@ -723,8 +723,8 @@
       },
       {
         "path": "frontend/app/leftrail.js",
-        "bytes": 26480,
-        "sha256": "3a89c92b477750ff53ba1371a0554d78d90592b4a96ecec85382b716a2058717"
+        "bytes": 26441,
+        "sha256": "801e986c47e5ba7fdd325963c26ddfdc291cafc34b8e62be1a0660ee01e1d210"
       },
       {
         "path": "frontend/app/legacymigrate.js",
@@ -1443,8 +1443,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1049174,
-        "sha256": "0def6a63c2b9613597026558cb2ddaa5217729e99dd7777696bb2566c942135f"
+        "bytes": 1048233,
+        "sha256": "0577f7c6532992f06a1add61cc7c098b6087c7e6b7579692470e56857613978c"
       },
       {
         "path": "frontend/app/steadyview.js",
@@ -1808,8 +1808,8 @@
       },
       {
         "path": "frontend/app/workstreams.js",
-        "bytes": 86434,
-        "sha256": "6897c46dee90a93afd3b3788c51d3dacd6c6942137a3b15b344715f63d152cf0"
+        "bytes": 86812,
+        "sha256": "107b6b7e9778716eb08f053f6ce83fb5a8d69cdb10eca964fed890639e38d46c"
       },
       {
         "path": "frontend/app/workview.js",
@@ -1973,13 +1973,13 @@
       },
       {
         "path": "frontend/css/crew-metal.css",
-        "bytes": 38763,
-        "sha256": "f8f9e9e3f13b584320f41ce5cb27bb23486c0fbeca3e08221b5d1e5dbf8a2f70"
+        "bytes": 38782,
+        "sha256": "366037f5c83e36f0bfd50415f87a4d42294136898f5387ceda2c1b98b35ed68f"
       },
       {
         "path": "frontend/css/crew-rail.css",
-        "bytes": 14841,
-        "sha256": "29da5ee737ecbc956d94582c74947f18b758abe23b8a3c68691f647fc51d32a3"
+        "bytes": 15602,
+        "sha256": "bb5ff76943b790715d09a8408fe270da4778bc2877e406aaf8422ca0935859e9"
       },
       {
         "path": "frontend/css/deliverables-glass.css",
@@ -2323,8 +2323,8 @@
       },
       {
         "path": "frontend/index.html",
-        "bytes": 104915,
-        "sha256": "de7c0b7a3c9c60300e542c5438f5f2fb877d9b13b45192e77ba70952b8dc9c5e"
+        "bytes": 104337,
+        "sha256": "1a4a2882a110107a26cff7a5e7117219d0b0ff72d6f46cc4c89cad3d8e20e9b5"
       },
       {
         "path": "frontend/js/arcade.js",
