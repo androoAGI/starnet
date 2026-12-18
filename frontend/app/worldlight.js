@@ -934,11 +934,11 @@ const WorldLight = (() => {
         strip(x, 2, 2, 2, '#080d10');
       }
       strip(-8, 0, 16, 4, cool ? '#316484' : '#945529');
-      strip(-7, 0, 14, 3, cool ? '#9fe7fb' : '#ffbc6d');
-      strip(-6, 0, 12, 2, cool ? '#edffff' : '#ffefcc');
+      strip(-7, 0, 14, 3, cool ? '#9fe7fb' : '#f8bd78');
+      strip(-6, 0, 12, 2, cool ? '#edffff' : '#fdefd0');
       strip(-6, 3, 12, 1, cool ? '#477385' : '#885735');
       const glow = g.createRadialGradient(0, 0, 0, 0, 0, 28);
-      const rgb = cool ? 'rgba(130,224,255,' : 'rgba(255,184,85,';
+      const rgb = cool ? 'rgba(130,224,255,' : 'rgba(248,185,98,';
       glow.addColorStop(0, rgb + '.84)'); glow.addColorStop(.26, rgb + '.48)');
       glow.addColorStop(.62, rgb + '.12)'); glow.addColorStop(1, rgb + '0)');
       g.translate(0, 2); g.scale(1, .5); g.globalCompositeOperation = 'screen';

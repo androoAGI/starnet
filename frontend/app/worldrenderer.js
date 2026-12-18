@@ -172,7 +172,12 @@ const WorldRenderer = (() => {
       // cannot flip the color. Preserve material-specific light (labs, etc.).
       const room = geo.zones?.[l.zone];
       const cool = night && room && l.gain >= 1 && l.tileX < (room.x1 + room.x2) / 2;
-      const c = pair ? pair[1] : cool || kind === 'bridge' ? [107,214,255] : [255,186,99];
+      let c = pair ? pair[1] : cool || kind === 'bridge' ? [107,214,255] : [255,186,99];
+      // Soften only the tungsten spill, keeping its luminance and the cool fill.
+      if (night && c[0] > c[1] && c[1] > c[2]) {
+        const y = .253*c[0] + .656*c[1] + .091*c[2];
+        c = c.map(v => Math.round(v + .12*(y-v)));
+      }
       // The arcade glass sits directly under this lamp. Reduce the warm
       // spill as well as the cone so the two cabinet colours remain legible.
       const tile=l.tileY*geo.COLS+l.tileX,cabinet=arcades.has(tile);
