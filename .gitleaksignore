@@ -213,3 +213,7 @@ dc5994defa6294d91b80a1c589d3e890b81ab66b:test/correction-cue.http.test.js:generi
 dc5994defa6294d91b80a1c589d3e890b81ab66b:test/correction-cue.http.test.js:generic-api-key:45
 135d5ffbde374f0d58176fe1e1389c2a79d8bae3:test/provider-key-check.test.js:generic-api-key:70
 135d5ffbde374f0d58176fe1e1389c2a79d8bae3:test/engine-credential.test.js:generic-api-key:470
+
+# Reviewed 2026-12-18 with Gitleaks 8.30.1. Both provider aliases use the same 16-character
+# fixture for a local scripted provider. This fingerprint covers only that historical line.
+8d1628f10e95895bf6ddcdbdceb5f867b3d4ddf7:test/workflow-routes.http.test.js:generic-api-key:20
