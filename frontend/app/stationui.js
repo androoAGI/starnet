@@ -1980,6 +1980,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     return present.filter(x => x && String(x.name || '').trim().toUpperCase() === key).length > 1 ? String(a.id || '') : '';
   }
   let crewQuery = '';
+  function filterCrew(query) {
+    if (!query && !crewQuery) return 0;
+    crewQuery = query.toLowerCase();
+    return crewTick();
+  }
   const crewOrderHooks = { ids: () => present.map(a => a && a.id).filter(Boolean), busy: () => present.length < 2 || !!crewQuery, render: () => crewRender(), sfx: k => sfx(k) };   // CREW ORDER (crew-order.js)
   function crewPortrait(a) {
     return '<span class="crew-portrait" aria-hidden="true"><img alt="" draggable="false" hidden></span>';
@@ -2036,7 +2041,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // single global hero activity (which used to mark the whole crew WORKING in lockstep with the hero). The
   // talk/task text flavor still comes from the global activity (right for the common single-agent station).
   function crewTick() {
-    if (!present.length) return;
+    if (!present.length) return 0;
     // self-heal: drop any tracked id no longer on the roster (a left agent, or a stale id left behind when an
     // aborted/dropped run's agent.run.end never reached the bus) so the panel can't get stuck showing it WORKING.
     for (const id of Array.from(runningAgents.keys())) { if (!present.some(a => a.id === id)) { runningAgents.delete(id); runSeenAt.delete(id); } }
@@ -2067,8 +2072,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       if (e && e.parentElement && e.parentElement.parentElement) e.parentElement.parentElement.classList.toggle('working', live);
     });
     const sum = $('#crew-sum');
-    const empty = $('#crew-search-empty');
-    if (empty) empty.hidden = !crewQuery || visible > 0;
     // crewcards.js seats this beside the CREW title ("2 WORKING · 1 IDLE"); the ▮ ▯ marks were fallback-font glyphs
     if (sum) sum.innerHTML = (typeof CrewRail !== 'undefined' && CrewRail.summary?.()) ||
       '<span class="pos">' + working + ' WORKING</span>' +
@@ -2080,6 +2083,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const txt = 'Station crew: ' + working + ' working, ' + (present.length - working) + ' idle.';
       if (txt !== lastStageSummary) { lastStageSummary = txt; stageSum.textContent = txt; }
     }
+    return visible;
   }
   // ref-counted so two concurrent runs sharing an agentId (e.g. two hero streams as 'agent') both count, and
   // one finishing doesn't prematurely flip the pill to IDLE while the other is still live. Deleted at 0 so
@@ -13005,22 +13009,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   function init() {
     applySettings();
     syncTermBand();
-    const crewSearch = $('#crew-search'), crewSearchWrap = $('#crew-search-wrap'), crewSearchToggle = $('#crew-search-toggle');
-    if (crewSearch && crewSearchWrap && crewSearchToggle) {
-      const showSearch = on => {
-        crewSearchWrap.hidden = !on;
-        crewSearchToggle.setAttribute('aria-expanded', String(on));
-        if (on) crewSearch.focus();
-        else { crewSearch.value = ''; crewQuery = ''; crewTick(); crewSearchToggle.focus(); }
-      };
-      crewSearchToggle.onclick = () => { showSearch(crewSearchWrap.hidden); sfx('click'); };
-      $('#crew-search-close').onclick = () => showSearch(false);
-      crewSearch.oninput = () => { crewQuery = crewSearch.value.trim().toLowerCase(); crewTick(); };
-      crewSearch.onkeydown = e => {
-        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); showSearch(false); }
-        if (e.key === 'ArrowDown') { const first = $('#crew .crew-row:not([hidden])'); if (first) { e.preventDefault(); first.focus(); } }
-      };
-    }
     const bell = $('#tb-notifs');
     if (bell) {
       bell.insertAdjacentHTML('afterbegin', RailIcons.svg('bell'));
@@ -13400,7 +13388,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // GROWTH Tier 3: repaint the Settings AUTONOMY panel's EARNED badge if it is open (no-op otherwise — the paint fn
   // queries its own (possibly detached) host nodes, so a closed panel costs nothing). Called after a trust accept.
   const repaintAutonomy = () => { try { if (repaintAutonomyDial) repaintAutonomyDial(); } catch (_) {} };
-  return { init, enter, setRoster, leave, clearRunning, runningCount: () => runningAgents.size, isAgentRunning: (id) => agentLive(id), notify, warnIfStationLacksKey, settleNotifs, waitingNotifKeys, seenSession, storedWaits, settleStoredWait, flashSave, refreshSave: () => refreshSaveDurability(), offerPreservedSaves, openAgent, refreshCrew: () => crewTick(), openArcade, toggleTerm, openTerm, focusProvider, showTerm, showAgent, notifsMarkRead, notifsClear, badges, openDesk, closeTerm, rerender, invalidate, refreshBoard: refreshBoardLive, pokeQuests, setTheme, getTheme, setLook, lookNow, lookOptions, repaintAutonomy, initiativeLabel, refreshSystems, toggleFamily, familyOf, registerWindow, h, motionRestState, reseatToasts };
+  return { init, enter, setRoster, leave, clearRunning, runningCount: () => runningAgents.size, isAgentRunning: (id) => agentLive(id), notify, warnIfStationLacksKey, settleNotifs, waitingNotifKeys, seenSession, storedWaits, settleStoredWait, flashSave, refreshSave: () => refreshSaveDurability(), offerPreservedSaves, openAgent, filterCrew, refreshCrew: () => crewTick(), openArcade, toggleTerm, openTerm, focusProvider, showTerm, showAgent, notifsMarkRead, notifsClear, badges, openDesk, closeTerm, rerender, invalidate, refreshBoard: refreshBoardLive, pokeQuests, setTheme, getTheme, setLook, lookNow, lookOptions, repaintAutonomy, initiativeLabel, refreshSystems, toggleFamily, familyOf, registerWindow, h, motionRestState, reseatToasts };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { visibleTerminalRect, clampTerminalSize };

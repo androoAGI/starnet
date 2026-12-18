@@ -1115,7 +1115,11 @@
         // unsearchable and snippets remain safe.
         const raw = m.content, rawIndex = raw.toLowerCase().indexOf(q); if (rawIndex < 0) continue;
         const body = scrubSecrets(raw), i = body.toLowerCase().indexOf(q); if (i < 0) continue;
-        const start = Math.max(0, i - 20), snippet = body.slice(start, start + 60).replace(/\s+/g, ' ').trim();
+        // Clip only the scrubbed text. Prefer whole words on either side of the hit.
+        let start = Math.max(0, i - 28), end = Math.min(body.length, i + Math.min(q.length, 64) + 48);
+        while (start > 0 && start < i && !/\s/.test(body[start - 1])) start++;
+        while (end < body.length && end > i + q.length && !/\s/.test(body[end])) end--;
+        const snippet = (start ? '…' : '') + body.slice(start, end).replace(/\s+/g, ' ').trim() + (end < body.length ? '…' : '');
         if (hidden) {
           const home = find(w.parentStreamId);
           if (!seen.has(home.id)) { seen.add(home.id); out.push({ id: home.id, title: home.title, snippet, match: 'delegated', workerId: w.id }); }

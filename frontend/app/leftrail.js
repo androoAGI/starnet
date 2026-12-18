@@ -88,7 +88,7 @@
   const ul = document.getElementById('crew');
   const left = document.getElementById('left');
   const vseam = document.getElementById('crew-vresizer');
-  const crewSearch = document.getElementById('crew-search-wrap');
+  const crewSearch = document.getElementById('ws-search');
   // NEEDS YOU (needsyou.js) rides between the roster and SESSIONS — it replaced the old #ws-attention button
   const needs = document.getElementById('ws-needs');
 
@@ -158,7 +158,7 @@
     const spare = (left.getBoundingClientRect().bottom - ul.getBoundingClientRect().top - belowList() - needsH) / z - WS_FLOOR;
 
     // Search temporarily opens a deliberately shut roster, then restores the saved split on close.
-    const searching = crewSearch && !crewSearch.hidden;
+    const searching = crewSearch && crewSearch.value.trim();
     const cap = crewCap(cuts, { railH: left.clientHeight, spare: spare, rows: searching && wantRows === 0 ? null : wantRows });
     // A SHUT roster must measure zero, and `max-height: 0` alone does not get there: #crew's
     // 1px/3px padding (panelchrome §4) is outside the capped box, so the closed list still painted
@@ -185,7 +185,7 @@
     const watchRows = () => { if (!rowSize) return; rowSize.disconnect(); ul.querySelectorAll('.crew-row').forEach(r => rowSize.observe(r)); };
     new MutationObserver(() => { watchRows(); schedule(); }).observe(ul, { childList: true });
     watchRows();
-    if (crewSearch) new MutationObserver(schedule).observe(crewSearch, { attributeFilter: ['hidden'] });
+    if (crewSearch) crewSearch.addEventListener('input', schedule);
     // NEEDS YOU appearing, gaining or losing an ask, or expanding "N more" — a ResizeObserver, not a hidden-attribute
     // watch: needsyou.js re-sets `hidden` on every 1s tick while the list is empty, and that would re-fit every second
     if (needs && typeof ResizeObserver === 'function') new ResizeObserver(schedule).observe(needs);

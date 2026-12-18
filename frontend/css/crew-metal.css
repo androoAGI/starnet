@@ -124,7 +124,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
      recessed well flush with the card's inner edges. No tree line, no loose rows. The roster
      keeps its scrollbar slot (8 px) on the right, so cards sit 6 px in on the left and flush
      against that slot on the right: both edges read the same. */
-  & #left.cf-on:not(.cf-browse) #cf-stack {
+  & #left.cf-on:is(:not(.cf-browse),.cf-searching) #cf-stack {
     --cf-name-x: 76px; --cf-lamp-w: 24px; --cf-card-in: 6px; --cf-card-out: 0px; --cf-well-in: 9px;
     --cf-ring: rgba(var(--ph-rgb),.24); --cf-ring-rest: rgba(var(--ph-rgb),.12);
     --cf-plate: linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.015));

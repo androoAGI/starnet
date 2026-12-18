@@ -48,14 +48,16 @@
 }
 #screen-game #left.cf-on #cf-menu [hidden],
 #screen-game #left.cf-on :is(#crew-vresizer,#ws-agent-filter,#crew-sum:not(h3 *)),
-#screen-game #left.cf-browse :is([data-cf=rooms],[data-cf=projects],#cf-rooms,#crew,#crew-search-wrap,#crew-search-empty),
+#screen-game #left.cf-browse :is([data-cf=rooms],[data-cf=projects],#cf-rooms),
+#screen-game #left.cf-browse:not(.cf-searching) #crew,
+#screen-game #left.cf-on #cf-stack #crew > .crew-row[hidden],
 #screen-game #left.cf-projects .cf-access,
 #screen-game #left.cf-on:not(.cf-projects) .ws-head,
 #screen-game #left.cf-on:not(.cf-browse) #ws-kind-filter,
 #screen-game #left.cf-on:not(.cf-wait) #ws-needs,
 #screen-game #left.cf-browse .cf-detail {display:none!important;}
-#screen-game #left.cf-on:not(.cf-browse) #cf-stack #crew {display:contents!important;}
-#screen-game #left.cf-on:not(.cf-browse) #cf-stack #crew > .crew-row {
+#screen-game #left.cf-on:is(:not(.cf-browse),.cf-searching) #cf-stack #crew {display:contents!important;}
+#screen-game #left.cf-on:is(:not(.cf-browse),.cf-searching) #cf-stack #crew > .crew-row {
   flex:none!important; position:relative; width:100%; box-sizing:border-box; margin:1px 0!important;
   animation:none!important;transform:none!important;translate:none!important;padding-right:29px!important; min-height:46px; border-radius:8px;
 }
@@ -155,6 +157,14 @@
 #screen-game #left.cf-on #cf-stack .cf-clip > button[data-cf=older][hidden] {display:none!important;}
 @media (prefers-reduced-motion:reduce) { #cf-stack .cf-drawer {transition:none;} }
 #screen-game #left.cf-browse #cf-stack #ws-wrap {flex:1;order:0!important;}
+#screen-game #left.cf-searching #cf-stack #ws-wrap {flex:none;overflow:visible;}
+#screen-game #left.cf-searching #cf-stack .ws-search-hit b {font-size:18px;}
+#screen-game #left.cf-searching #cf-stack .ws-search-hit small {font-size:16px;white-space:normal;overflow-wrap:anywhere;}
+#screen-game #left.cf-searching #cf-stack #ws-search-results:has(> .ws-search-hit)::before {
+  content:'CHATS';display:block;padding:6px 8px 3px;font-size:15px;letter-spacing:2px;color:var(--cf-lit);
+}
+#screen-game #left.cf-searching #cf-stack .ws-search-empty {padding:10px;color:var(--cf-lit);}
+#screen-game #left.cf-searching #crew .crew-portrait {cursor:pointer;}
 #screen-game #left.cf-on #ws-needs:not([hidden]) {max-height:32vh;overflow:auto;}
 #screen-game #left.cf-on:not(.cf-browse) #cf-stack :is(#workstreams,.cf-page) > .ws-row {
   display:grid!important;grid-template-columns:auto minmax(0,1fr) auto auto;grid-template-areas:"dot title pin meta" ". info info info" ". group group group";

@@ -165,10 +165,10 @@ A.ok(/rowsAtHeight\(cuts, \(clientY[\s\S]{0,60}\/ zoomOf\(\)\)/.test(js), 'the d
   ul.querySelectorAll = () => rows;
   const left = el({ offsetParent: {}, clientHeight: 600, getBoundingClientRect: () => rect(0, 700) });
   const vseam = el({ getBoundingClientRect: () => rect(300, 300) });
-  const search = el({ hidden: true });
+  const search = el({ value: '' });
   let needsH = 0;
   const needs = el({ hidden: true, _cs: { marginTop: '8px', marginBottom: '4px' }, getBoundingClientRect: () => rect(0, needsH, needsH) });
-  const byId = { crew: ul, left, 'crew-vresizer': vseam, 'crew-search-wrap': search, 'ws-needs': needs };
+  const byId = { crew: ul, left, 'crew-vresizer': vseam, 'ws-search': search, 'ws-needs': needs };
   const frames = [], resized = [];
   const ctx = {
     document: { getElementById: id => byId[id] || null, body: el({}) },
@@ -213,7 +213,7 @@ A.ok(/rowsAtHeight\(cuts, \(clientY[\s\S]{0,60}\/ zoomOf\(\)\)/.test(js), 'the d
   ];
   ul.querySelectorAll = () => rows;
   const left = el({ offsetParent: {}, clientHeight: 600, getBoundingClientRect: () => rect(0, 700) });
-  const byId = { crew: ul, left, 'crew-vresizer': el({ getBoundingClientRect: () => rect(300, 300) }), 'crew-search-wrap': el({ hidden: true }), 'ws-needs': el({ hidden: true, getBoundingClientRect: () => rect(0, 0) }) };
+  const byId = { crew: ul, left, 'crew-vresizer': el({ getBoundingClientRect: () => rect(300, 300) }), 'ws-search': el({ value: '' }), 'ws-needs': el({ hidden: true, getBoundingClientRect: () => rect(0, 0) }) };
   const frames = [];
   vm.runInNewContext(js, {
     document: { getElementById: id => byId[id] || null, body: el({}) },

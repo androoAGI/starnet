@@ -629,13 +629,8 @@
     <span class="silver-rim" aria-hidden="true"></span>
     <!-- The head carried an "N AGENTS" count that #crew-sum already implied one panel lower
          ("0 WORKING / 2 IDLE" totals the same roster and says more). Dropped 2026-07-27 — one fact, one place. -->
-    <h3>CREW<span class="crew-h3-right"><button id="crew-search-toggle" class="crew-hide" type="button" title="Find an agent" aria-label="Find an agent" aria-expanded="false" aria-controls="crew-search-wrap">⌕</button><button id="crew-hide" class="crew-hide" type="button" title="Hide the crew rail" aria-label="Hide the crew rail" aria-expanded="true">◂</button></span></h3>
-    <div id="crew-search-wrap" class="crew-search-wrap" hidden>
-      <input id="crew-search" type="search" placeholder="Find an agent" aria-label="Find an agent by name" autocomplete="off" aria-controls="crew">
-      <button id="crew-search-close" type="button" aria-label="Close agent search" title="Close agent search">✕</button>
-    </div>
+    <h3>CREW<span class="crew-h3-right"><button id="crew-hide" class="crew-hide" type="button" title="Hide the crew rail" aria-label="Hide the crew rail" aria-expanded="true">◂</button></span></h3>
     <ul id="crew"></ul>
-    <div id="crew-search-empty" class="crew-search-empty" role="status" hidden>No agents match. Try another name.</div>
     <div id="crew-sum"></div>
     <!-- ROSTER SEAM (leftrail.js): drag the CREW/SESSIONS split. A zero-height flex anchor whose
          ::before covers the gap the eye reads as the seam — the flex flow places it exactly there,
@@ -649,9 +644,9 @@
            (the one capability no other surface covered); per-session export moved into the row ⋯ menu.
            The head above stays SESSIONS/PROJECTS + NEW only (Commander directive, 2026-07-08). -->
       <div id="ws-rail-search" class="ws-rail-search">
-        <label><span class="sr-only">Search session titles and transcripts</span><input id="ws-search" type="search" placeholder="search sessions + transcripts" autocomplete="off"></label>
+        <label><span class="sr-only">Search agents, chat titles and transcripts</span><input id="ws-search" type="search" placeholder="Search agents &amp; chats" aria-controls="crew ws-search-results" autocomplete="off"></label>
         
-        <ul id="ws-search-results" aria-live="polite"></ul>
+        <ul id="ws-search-results" aria-label="Matching chats" aria-live="polite"></ul>
       </div>
       <ul id="workstreams"></ul>
       <ul id="projects" hidden></ul>
