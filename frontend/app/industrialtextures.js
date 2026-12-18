@@ -1197,10 +1197,11 @@ const IndustrialTextures = (() => {
       // six-to-one sample makes rivets and cable ribs alias at overview zoom.
       // Each level keeps the same world rectangle and premultiplied alpha.
       const m=ctx.getTransform(), density=Math.max(Math.hypot(m.a,m.b),Math.hypot(m.c,m.d));
-      // Retain a full sample per display pixel through overview zoom, up to the 1.5x plate level.
+      // Keep the 0.75x plate at 1:1 to avoid shimmer. At dashboard zoom
+      // (1.2x) the next level resolves the segmented bevels and door trim.
       // Prefilter only the baked environment; props, crew and lights retain detail.
-      const distanceDetail=.60+.40*Math.max(0,Math.min(1,(density-1.4)/1.1));
-      const target=Math.max(.25,Math.min(1.5,density),density*distanceDetail), baseDensity=hi.width/cv.width;
+      const distanceDetail=.67+.33*Math.max(0,Math.min(1,(density-1.4)/1.1));
+      const target=Math.max(.25,density*distanceDetail), baseDensity=hi.width/cv.width;
       let chain=platePyramids.get(hi);
       if(!chain){chain=[hi];platePyramids.set(hi,chain);}
       let level=0;
