@@ -24,7 +24,7 @@ let receipt, job, posted, opened, missing=false, scheduled=false, deferred;
 const AppsUI={list:()=>[board,{...board,id:'unbuilt',builtAt:null}],load:async()=>true,
   createResultsApp:async()=>deferred,
   openResults:(...args)=>{opened=args;return !missing;}};
-const ctx={module:{exports:{}},StripModel:app('stripmodel'),AppsUI,WorkflowApps,
+const ctx={module:{exports:{}},StripModel:app('stripmodel'),WorkHome:app('workhome'),AppsUI,WorkflowApps,
   Harness:{api:{post:async(url,payload)=>{posted={url,payload};return {ok:true,j:{ok:true,delivery:receipt}};}}},
   RoomScope:{activeRoomObj:()=>({id:'deck'}),rooms:()=>[{id:'deck',name:'Deck',crewIds:['nova']}]}};
 vm.runInNewContext(fs.readFileSync(require.resolve('../frontend/app/workflowstrip'),'utf8'),ctx);
@@ -74,7 +74,10 @@ async function main() {
   assert.equal(routes.destination(st,Pipeline,old,target).ok,false);
   assert.equal(latest().tasks[0].text,'Review design.');
   assert.match(html(),/Verified output/);
-  for (const patch of [{entry:'steptest'},{status:'held'},{unapproved:true},{continuation:true},{simulation:true},
+  await load({continuation:{phase:'complete',version:1,revision:6,publication:{state:'confirmed'}}});
+  assert.match(html(),/Verified output/);
+  assert.match(html(),/Save to app/);
+  for (const patch of [{continuation:{phase:'complete',version:1,revision:6,publication:{state:'uncertain'}}},{entry:'steptest'},{status:'held'},{unapproved:true},{continuation:true},{simulation:true},
     {from:{unapproved:true}},{outcome:'failed'},{endedAt:0},{entry:null},{stop:{}},{error:'stopped'},
     {runs:[]},{entryIssue:true},{continuationIssue:true},{output:' '}]) {
     await load(patch);

@@ -7,10 +7,11 @@ const WorkflowApps = (() => {
   const matches = (a, dest) => a.id === dest.appId && a.createdAt === dest.appCreatedAt;
   // Mirror the visible fields checked by LineJobs.canDeliverToApp. The
   // server re-reads the job and verifies review/continuation state on save.
+  const results = typeof WorkHome !== 'undefined' ? WorkHome : require('./workhome.js');
   const canSave = j => !!(j?.id && j.status === 'delivered' && j.outcome === 'delivered' && j.endedAt &&
     ['channel','schedule','manual','trigger','sendto','sample'].includes(j.entry) &&
     !j.stop && !j.error && !j.unapproved && !j.from?.unapproved && !j.entryIssue && !j.continuationIssue &&
-    !j.continuation && !j.simulation && !j.simulated && j.runs?.length && typeof j.output === 'string' && j.output.trim());
+    results.checkpointStatus(j,true)==='delivered' && !j.simulation && !j.simulated && j.runs?.length && typeof j.output === 'string' && j.output.trim());
   function create({apps, post, esc, paint, focus, current, assign}) {
     let panel;
     const close = () => { panel = null; };
