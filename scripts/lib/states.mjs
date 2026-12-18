@@ -44,35 +44,30 @@ export const openSel = (sel, label) => `(() => {
   return 'opened:' + ${JSON.stringify(label || sel)};
 })()`;
 
-// The notifications panel is intentionally user-owned state, so its rows carry
-// wall-clock timestamps and whatever the capture run happened to emit. Normalize
-// only the rendered rows for this screenshot frame. Seed one notification through the real
-// API first: the empty-state renderer has no .nf-list, so relying on incidental boot events
-// made identical builds alternate between the empty and populated layouts. This runs only
-// in the screenshotter's disposable browser profile.
+// Use the current Crew menu and confirm the destination, including a missing or inert tab.
+export const openRecruit = `(() => {
+  const opened = ${openSel('#bb-crew', 'CREW')};
+  if (!opened.startsWith('opened:')) return opened;
+  const tab = document.querySelector('.term:not(.term-closing) [data-fam-tab="recruit"]');
+  if (!tab) return 'NOTFOUND:recruit-tab';
+  tab.click();
+  return typeof Marketplace !== 'undefined' && Marketplace.currentIntent() === 'recruit'
+    ? 'opened:RECRUIT' : 'DRIVE_ERR:recruit-not-open';
+})()`;
+
+// A toast does not enter the inbox. Seed a durable result in this disposable
+// station, open the bell, and normalize only the changing clock on the real row.
 export const openStableNotifs = `(() => {
   if (typeof StationUI === 'undefined' || typeof StationUI.notify !== 'function') return 'DRIVE_ERR:notification-api-missing';
-  StationUI.notify('Screenshot fixture notification', 'good');
-  ${openSel('[data-term="notifs"]', 'NOTIFS')};
-  const list = document.querySelector('.nf-list');
+  StationUI.notify('Station layout saved', 'good', undefined, { kind: 'result', quiet: true, key: 'qa-layout' });
+  const opened = ${openSel('#tb-notifs', 'NOTIFS')};
+  if (!opened.startsWith('opened:')) return opened;
+  const list = document.querySelector('.nf-list:not(.nf-list-needs)');
   if (!list) return 'DRIVE_ERR:notification-list-missing';
-  if (list) {
-    const rows = [
-      ['07:00', 'Station layout saved', 'good'],
-      ['07:01', 'NOVA is online - anthropic/claude-3.5-sonnet', 'good'],
-      ['07:02', 'Connector "local" connected', 'good'],
-      ['07:03', 'saved briefing.md - your agent runs on it now', 'gold'],
-      ['07:04', 'routine ran', 'good'],
-      ['07:05', 'budget resumed - global cap raised; agents can run again', 'good'],
-      ['07:06', 'StarNet is up to date', 'good'],
-      ['07:07', 'routine "morning check" scheduled for NOVA', 'good'],
-      ['07:08', 'copied the last reply', 'good'],
-      ['07:09', 'rewound agent to an earlier restore point', 'warn'],
-      ['07:10', 'Connector "local" removed', ''],
-      ['07:11', 'first steps complete - you have got the controls', 'gold']
-    ];
-    list.innerHTML = rows.map(r => '<div class="nf ' + r[2] + '"><span class="ts">[' + r[0] + ']</span> ' + r[1] + '</div>').join('');
-  }
+  const row = [...list.querySelectorAll('.nf-txt')].find(el => el.textContent === 'Station layout saved');
+  if (!row) return 'DRIVE_ERR:notification-row-missing';
+  const clock = row.closest('.nf').querySelector('.nf-ts');
+  if (clock) clock.textContent = '07:00';
   return 'opened:NOTIFS';
 })()`;
 
@@ -184,9 +179,7 @@ export function buildStates() {
     { name: 'ingame',          drive: closeOnly,                                   wait: 900 },
     // CREW group
     { name: 'crew-agents',     drive: openStableAgents },
-    // ONE recruit door now (#bb-recruit): the old ROSTER/SUMMON split collapsed into a single
-    // bay whose class dossier carries both verbs, so one state captures it.
-    { name: 'crew-recruit',    drive: openSel('#bb-recruit', 'RECRUIT'),           wait: 1800 },
+    { name: 'crew-recruit',    drive: openRecruit,                                wait: 1800 },
     { name: 'crew-commander',  drive: openSel('[data-term="commander"]', 'COMMANDER') },
     // WORK group
     { name: 'work-tasks',      drive: openSel('[data-term="tasks"]', 'TASKS') },

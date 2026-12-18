@@ -147,35 +147,40 @@ for (const states of [{ 'settings': sig(0) }, {}]) {
     'sys-settings settles a deterministic screenshot-only provider probe before capture');
 }
 
-// An empty notification store renders no list. The capture driver must create its fixture
-// before opening the panel, and a missing list must fail rather than bless an empty frame.
+// Exercise both current entry points. A toast or a menu click that did not
+// reach its intended panel must never become a replacement screenshot.
 {
   const vm = require('node:vm');
-  const { openStableNotifs } = require('../scripts/lib/states.mjs');
-  function captureNotifs(initial, broken = false) {
-    let count = initial, list = null;
-    const context = {
-      StationUI: { notify() { count++; } },
+  const { openStableNotifs, openRecruit } = require('../scripts/lib/states.mjs');
+  function capture(drive, disabled) {
+    let bell = false, crew = false, recruit = false, row;
+    const clock = { textContent: 'now' };
+    const ctx = {
+      StationUI: { notify(text, cls, category, opts) {
+        if (opts && opts.kind === 'result' && disabled !== 'row') row = { textContent: text, closest: () => ({ querySelector: () => clock }) };
+      } },
+      Marketplace: { currentIntent: () => recruit ? 'recruit' : null },
       KeyboardEvent: function () {},
       document: {
         body: { classList: { remove() {} } },
         getElementById() { return null; }, querySelectorAll() { return []; }, dispatchEvent() {},
         querySelector(sel) {
-          if (sel === '[data-term="notifs"]') return { click() { if (count && !broken) list = { innerHTML: '' }; } };
-          if (sel === '.nf-list') return list;
+          if (sel === '#tb-notifs') return { click() { bell = true; } };
+          if (sel === '.nf-list:not(.nf-list-needs)' && bell && disabled !== 'list') return { querySelectorAll: () => row ? [row] : [] };
+          if (sel === '#bb-crew') return { click() { crew = true; } };
+          if (crew && sel.includes('[data-fam-tab="recruit"]') && disabled !== 'tab') return { click() { recruit = disabled !== 'panel'; } };
           return null;
         }
       }
     };
-    return { result: vm.runInNewContext(openStableNotifs, context), list };
+    return [vm.runInNewContext(drive, ctx), clock.textContent];
   }
-  const empty = captureNotifs(0), populated = captureNotifs(5);
-  A.eq(empty.result, 'opened:NOTIFS', 'fresh empty notification store reaches the fixture list');
-  A.eq(empty.list && empty.list.innerHTML, populated.list && populated.list.innerHTML,
-    'empty and populated notification stores capture identical fixture rows');
-  A.ok(!!empty.list && /Station layout saved/.test(empty.list.innerHTML), 'notification fixture is actually rendered');
-  A.eq(captureNotifs(0, true).result, 'DRIVE_ERR:notification-list-missing',
-    'broken notification renderer fails capture instead of producing a false green');
+  A.eq(capture(openStableNotifs), ['opened:NOTIFS', '07:00'], 'the real notification row has a stable time');
+  A.eq(capture(openStableNotifs, 'list')[0], 'DRIVE_ERR:notification-list-missing', 'a missing inbox fails capture');
+  A.eq(capture(openStableNotifs, 'row')[0], 'DRIVE_ERR:notification-row-missing', 'an unrelated list is insufficient');
+  A.eq(capture(openRecruit)[0], 'opened:RECRUIT', 'the Crew tab opens the intended bay');
+  A.eq(capture(openRecruit, 'tab')[0], 'NOTFOUND:recruit-tab', 'no recruit tab fails capture');
+  A.eq(capture(openRecruit, 'panel')[0], 'DRIVE_ERR:recruit-not-open', 'a click without a transition fails capture');
 }
 
 A.report('golden.test');
