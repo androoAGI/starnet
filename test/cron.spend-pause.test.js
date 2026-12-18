@@ -138,6 +138,19 @@ const rowOf = runId => NeedsYou.items().find(i => i.key === 'routine:cron-' + ru
     A.eq(cronStore.getJob(o, 'r5').consecutiveFailures, 1, 'an ordinary failure counts as before');
   }
 
+  // The first tick after an outage can be late. A refusal is recorded at
+  // the actual attempt time, but it must not move the next scheduled fire.
+  for (const policy of [SOFT, CHOSEN]) {
+    W.init(null);
+    const s = station(policy);
+    const late = await fireAt(s, 1 + 17000 / HOUR);
+    A.eq(late.result && late.result.failureCode, SPEND, 'late fire still refuses unresolved spend');
+    A.eq(s.job().nextRunAt, iso(T0 + 2 * HOUR), 'spend refusal keeps the next scheduled hour despite a late tick');
+    const onTime = await fireAt(s, 2);
+    A.eq(onTime.result && onTime.result.failureCode, SPEND, 'the original next slot is checked on time');
+    A.eq(s.job().nextRunAt, iso(T0 + 3 * HOUR), 'successive refusals do not accumulate drift');
+  }
+
   /* ---- 2-4. through the driver, the real loop and the real budget: soft rail, then a chosen (strict) limit ---- */
   for (const [label, strictScope] of [['soft rail (shipped $25/day, paused)', SOFT], ['chosen limit (strict refusal)', CHOSEN]]) {
     W.init(null);
