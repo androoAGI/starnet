@@ -20,7 +20,8 @@ const WorldModel = (() => {
      setter would have to be re-armed at every create()/deserialize()/undo-clone site, and the one
      that got missed would silently place wall props in open floor. Null = no rules installed, which
      is the plain-node/test case: every prop is placeable on bare deck exactly as before. */
-  const screenWidth = t => t === 'app_display' ? 4 : t === 'app_display_small' ? 2 : t === 'app_display_wide' ? 7 : 0;
+  const screenWidth = t => t === 'app_display' ? 4 : t === 'app_display_small' ? 2 : t === 'app_display_wide' ? 7 : t === 'app_display_stand' ? 5 : 0;
+  const wallDisplay = t => t === 'app_display' || t === 'app_display_wide';
   const validApp = (id, born) => typeof id === 'string' && /^[a-z0-9][a-z0-9-]{0,47}$/.test(id) && Number.isSafeInteger(born) && born > 0;
   let propRules = null;
   function setPropRules(fn) { propRules = (typeof fn === 'function') ? fn : null; }
@@ -204,7 +205,7 @@ const WorldModel = (() => {
   const CAP_PROP_MAP = {
     console: 'computer', consoleL: 'computer', desk: 'computer', desk2: 'computer', pixelrig: 'computer', bench: 'computer',  // a workstation = compute
     // the painted work rooms' desks, each the crew's seat in its room (Andrew 2026-12-01: they replace the black terminals there)
-    microscope_desk: 'computer', crt_testbench: 'computer', df_desk: 'computer', tech_desk: 'computer', hwtest_desk: 'computer', news_proof_desk: 'computer', senior_desk: 'computer', nurse_desk: 'computer', analyst_desk: 'computer', inspect_bench: 'computer', admin_desk: 'computer', supervisor_desk: 'computer', reactor_console: 'computer', o2_console: 'computer', telemetry_console: 'computer', vitals_console: 'computer', engineer_console: 'computer', helm_console: 'computer', copilot_console: 'computer',
+    microscope_desk: 'computer', crt_testbench: 'computer', df_desk: 'computer', tech_desk: 'computer', hwtest_desk: 'computer', news_proof_desk: 'computer', senior_desk: 'computer', nurse_desk: 'computer', analyst_desk: 'computer', inspect_bench: 'computer', admin_desk: 'computer', supervisor_desk: 'computer', reactor_console: 'computer', o2_console: 'computer', telemetry_console: 'computer', vitals_console: 'computer', engineer_console: 'computer', helm_console: 'computer', copilot_console: 'computer', duty_console_w: 'computer', duty_console_e: 'computer',
     war_intelcab: 'cabinet', safe: 'cabinet', vault: 'cabinet', rack: 'cabinet', shelf: 'cabinet',                            // a locked cabinet = files
     comms_dish: 'dish', comms_uplink: 'dish', comms_beacon: 'dish',                                                           // a comms dish = web
     gigs_servercart: 'notebook', bridge_relaystack: 'notebook', core: 'notebook',                                            // a server/databank = memory
@@ -1145,6 +1146,11 @@ const WorldModel = (() => {
       }
       return (roomIdx = m);
     }
+    function displayOnWall(p) { // Derive the mount after moves, resizes and undo.
+      if (p.t!=='app_display_stand') return false;
+      for (let i=0;i<screenWidth(p.t);i++) if (roomAt(p.x+i,p.y-1)) return false;
+      return true;
+    }
     function roomAt(tx, ty) {
       const v = roomIndex().get(Math.floor(tx) + ',' + Math.floor(ty));
       return v === undefined ? null : v;
@@ -1206,11 +1212,11 @@ const WorldModel = (() => {
     }
 
     /* ---------- layered validation (returns {ok} | {ok:false, error, msg}) ---------- */
-    // A display needs its whole north edge. Check the final deck before a preview or write.
-    // A room carries its display. Its old tiles and those vacated in the same move do not count.
+    // Only wall displays need a clear north edge after all moving rooms have landed.
     function displayWallLoss(rects, moves = []) {
       for (const p of doc.props) {
-        const w = screenWidth(p.t); if (w <= 2) continue;
+        if (!wallDisplay(p.t)) continue;
+        const w = screenWidth(p.t);
         const ride = moves.find(m => m.rm.id === roomAt(p.x, p.y));
         const left = p.x + (ride?.dx || 0), y = p.y - 1 + (ride?.dy || 0);
         for (let x = left; x < left + w; x++) {
@@ -1687,12 +1693,10 @@ const WorldModel = (() => {
       return { ok: true };
     }
 
-    /* Footprints come from the catalog via setPropRules. A wall needs a continuous bare
-       north edge. Surface items require a table, stack allows an optional table and
-       flat means paint, transparent to the overlap test. Bindings are part of the save
-       contract even when the station loads without a renderer, as in the sidecar. */
+    // Floor paint is transparent to overlaps. Display bindings and mounts also work headlessly
+    // without the catalog rules injected by the renderer.
     const ruleOf = (t) => (propRules && t) ? (propRules(t) || {}) : {};
-    const needsBackWall = t => ruleOf(t).mount === 'wall' || screenWidth(t) > 2;
+    const needsBackWall = t => ruleOf(t).mount === 'wall' || wallDisplay(t);
     // the single surface prop wholly covering `foot`, or null
     /* A host must WHOLLY contain `foot`, so it necessarily covers foot's top-left tile — the index
        list for that one tile is therefore a superset of every possible host, and walking it topmost-
@@ -1734,7 +1738,7 @@ const WorldModel = (() => {
         const clearDoor = () => fail('DOORWAY', 'leave the doorway clear');
         if (corridor(foot.x1,foot.y1) || corridor(foot.x1-1,foot.y1) || corridor(foot.x2+1,foot.y1)) return clearDoor();
         for (let x=foot.x1; x<=foot.x2; x++) {
-          if (roomAt(x,foot.y1) !== id || corridor(x,foot.y1+1)) return clearDoor();
+          if (roomAt(x,foot.y1) !== id || corridor(x,foot.y1+1) || (type==='app_display_stand' && corridor(x,foot.y1-1))) return clearDoor();
           if (beltAt(x,foot.y1)) return fail('OVERLAP', 'a conveyor runs here');
         }
       }
@@ -1786,7 +1790,7 @@ const WorldModel = (() => {
       // block defaults true; the caller (builder) passes the catalog's blocks flag. Wall murals /
       // floor rugs pass block:false so agents walk over/along them (they're flat decor, not obstacles).
       const prop = { id, t, x, y, w, h };
-      if (opts.block === false || screen) prop.block = false;
+      if (t !== 'app_display_stand' && (opts.block === false || screen)) prop.block = false;
       if (screen && opts.appId) { prop.appId = opts.appId; prop.appCreatedAt = opts.appCreatedAt; }
       if (!screen && typeof opts.agentId === 'string' && opts.agentId) prop.agentId = opts.agentId;   // a BAY binds a belt endpoint to an agent
       if (t === 'bay' && typeof opts.deskId === 'string' && propById(opts.deskId)) prop.deskId = opts.deskId;
@@ -4321,6 +4325,7 @@ const WorldModel = (() => {
         if (p.connectorId) lp.connectorId = p.connectorId;   // a CONNECTOR PORTAL's bound server -> live state + firing pulse on the sprite
         if (p.appId && screenWidth(p.t)) { lp.appId = p.appId; lp.appCreatedAt = p.appCreatedAt; }
         if (p.pluginId) lp.pluginId = p.pluginId;            // a PLUGIN TERMINAL's bound plugin -> the click opens that plugin's window
+        if (p.t==='app_display_stand') lp.wallMounted=displayOnWall(p);
         propsLocal.push(lp);
         if (p.block === false) continue;   // flat decor (rugs / wall panels) never blocks walking
         for (let yy = ly; yy < ly + h; yy++) for (let xx = lx; xx < lx + w; xx++) blockedTiles.add(xx + ',' + yy);
@@ -4925,15 +4930,12 @@ const WorldModel = (() => {
       return equipment ? equipment.extend(out,agentId,dockId) : out;
     }
     // Seed a personal computer only if no working seat already exists.
-    const SEAT_WORKSTATIONS = { desk: 1, desk2: 1, console: 1, consoleL: 1, pixelrig: 1, bench: 1, microscope_desk: 1, crt_testbench: 1, df_desk: 1, tech_desk: 1, hwtest_desk: 1, news_proof_desk: 1, senior_desk: 1, nurse_desk: 1, analyst_desk: 1, inspect_bench: 1, admin_desk: 1, supervisor_desk: 1, reactor_console: 1, o2_console: 1, telemetry_console: 1, vitals_console: 1, engineer_console: 1, helm_console: 1, copilot_console: 1 };
+    const SEAT_WORKSTATIONS = { desk: 1, desk2: 1, console: 1, consoleL: 1, pixelrig: 1, bench: 1, microscope_desk: 1, crt_testbench: 1, df_desk: 1, tech_desk: 1, hwtest_desk: 1, news_proof_desk: 1, senior_desk: 1, nurse_desk: 1, analyst_desk: 1, inspect_bench: 1, admin_desk: 1, supervisor_desk: 1, reactor_console: 1, o2_console: 1, telemetry_console: 1, vitals_console: 1, engineer_console: 1, helm_console: 1, copilot_console: 1, duty_console_w: 1, duty_console_e: 1 };
     // A desk needs a free approach on the south side.
     function deskSeatFree(x, y, w) {
-      const sy = y + 1;
       for (let sx = x; sx < x + w; sx++) {
-        if (!roomAt(sx, sy)) continue;
-        const pid = propAt(sx, sy);
-        if (pid) { const p = propById(pid); if (p && p.block !== false) continue; }
-        return true;
+        const top = propsAtTile(sx, y + 1)?.at(-1);
+        if (roomAt(sx, y + 1) && (!top || top.block === false)) return true;
       }
       return false;
     }
@@ -4951,13 +4953,16 @@ const WorldModel = (() => {
         }
       return any;
     }
+    const seatAnchors = () => typeof PropAnchor !== 'undefined' ? PropAnchor : typeof require === 'function' ? require('./propanchor.js') : null;
+    const seatFits = (p, aid, A = seatAnchors()) =>
+      !A?.isDuty?.(p) || A.canStaffDuty(projectGeometry({}, true), p.id, aid);
     function ensureWorkstation(agentId) {
       const aid = String(agentId || '').trim();
       if (!aid || !AID_RE.test(aid)) return fail('BAD_AGENT');
       const own = homeWorkstation(aid);
       if (own) return { ok: true, existing: true, id: own.id, agentId: aid, x: own.x, y: own.y, roomId: roomAt(own.x, own.y) };
       // Reuse unclaimed desks only in the spawn room, never a decorated office elsewhere.
-      const adopt = doc.props.find(p => SEAT_WORKSTATIONS[p.t] && !p.agentId && roomAt(p.x, p.y) === doc.meta.spawnRoomId);
+      const adopt = doc.props.find(p => SEAT_WORKSTATIONS[p.t] && !p.agentId && roomAt(p.x, p.y) === doc.meta.spawnRoomId && seatFits(p,aid));
       if (adopt) {
         const bound = assignPropAgent(adopt.id, aid);
         return bound.ok ? Object.assign({}, bound, { adopted: true, x: adopt.x, y: adopt.y, roomId: roomAt(adopt.x, adopt.y) }) : bound;
@@ -4967,8 +4972,7 @@ const WorldModel = (() => {
       if (!r) return fail('NO_SPAWN_ROOM');
       // Connected builds share the pathfinder with the renderer. Empty single rooms
       // and isolated starter annexes keep the original compact seeding behaviour.
-      let A = typeof PropAnchor !== 'undefined' ? PropAnchor : null;
-      if (!A && typeof require === 'function') { try { A = require('./propanchor.js'); } catch (_) {} }
+      const A = seatAnchors();
       const g = A && A.fleetDesk && doc.order.length > 1 ? projectGeometry({},true) : null;
       let spot;
       if (g && g.doorDefs.length) {
@@ -4995,6 +4999,7 @@ const WorldModel = (() => {
       if (!p) return fail('NOT_FOUND', 'no such prop');
       const aid = String(agentId || '').trim();
       if (aid && !AID_RE.test(aid)) return fail('BAD_AGENT', 'agentId must match ' + AID_RE);
+      if (aid && !seatFits(p,aid)) return fail('NO_SEAT', 'Leave room beside the keyboard for a Pod Chair facing the screen and a clear approach.');
       const seat = t => CAP_PROP_MAP[t] === 'computer';
       const others = (aid && seat(p.t)) ? doc.props.filter(q => q.id !== propId && q.agentId === aid && seat(q.t)).map(q => q.id) : [];
       const r = others.length ? transact(() => {
@@ -5009,7 +5014,7 @@ const WorldModel = (() => {
     function onChange(fn) { subs.push(fn); return () => { const i = subs.indexOf(fn); if (i >= 0) subs.splice(i, 1); }; }
 
     const model = {
-      doc: () => doc, rooms, roomById, roomAt, bounds, spawnRoomId,
+      doc: () => doc, rooms, roomById, roomAt, displayOnWall, bounds, spawnRoomId,
       equipmentChoices:equipment?.equipmentChoices, setEquipmentSharing:equipment?.setEquipmentSharing, webSharingFor:equipment?.webSharingFor, equipmentSharedFrom:equipment?.equipmentSharedFrom,
       props, propById, propAt, belts, beltAt, deskMate,
       getSeq: () => seq, FLOOR_STYLES, FLOOR_MATERIALS, MAT_ORDER, WALL_MATERIALS, WALL_ORDER, HULL_MATERIALS, HULL_ORDER, ROOM_KINDS, KIND_ORDER, TILE, MIN_ROOM, MIN_HALL,
@@ -5123,7 +5128,11 @@ const WorldModel = (() => {
           o.onboard = true; if (o.agentId && p.homeBay === true) o.homeBay = true;
         }
         if (screenWidth(p.t)) {
-          o.block = false; delete o.agentId;
+          if (p.t === 'app_display_stand') {
+            delete o.block;
+            if (o.w===6) o.w=screenWidth(p.t); // earlier six-tile preview
+          } else o.block = false;
+          delete o.agentId;
           if (validApp(p.appId, p.appCreatedAt)) { o.appId = p.appId; o.appCreatedAt = p.appCreatedAt; }
         }
         return o; });

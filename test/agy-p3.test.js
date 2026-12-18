@@ -58,6 +58,51 @@ const Crew = require('../sidecar/agy/crew.js');
     A.eq(usageCalls, before + 1, 'a stale one starts a fresh read in the background');
   }
 
+  // A slow status check must not start a browser after cancel, replacement or shutdown.
+  {
+    const { EventEmitter } = require('node:events');
+    let release, usage, child, starts = 0, kills = 0;
+    const host = {
+      installed: () => true, version: async () => '1.5.31', usage: async () => usage,
+      login() { starts++; return (child = new EventEmitter()); }, killTree() { kills++; }
+    };
+    const auth = makeAgyAuthRoutes({ host, now: () => 100000, respondJson: (_, code, body) => body, failNote() {} });
+    const call = key => auth.routes.find(x => (x.exact || x.qsplit).endsWith('/' + key)).h({}, {});
+    const signedOut = { signedIn: false, error: 'authentication required' };
+    const failure = { signedIn: false, error: 'network down: private diagnostic' };
+    const slow = () => { usage = new Promise(resolve => { release = resolve; }); return call('start'); };
+    const first = slow();
+    await call('cancel'); release(signedOut);
+    A.eq([(await first).status, starts], ['error', 0], 'cancel during usage prevents a late browser launch');
+    const old = slow(), next = call('start');
+    release(signedOut);
+    A.eq([(await old).status, (await next).status, starts], ['error', 'pending', 1], 'a retry owns the only login');
+    await call('cancel');
+    A.eq(kills, 1, 'cancel stops a live login');
+    const closing = slow(); auth.shutdown(); release(signedOut);
+    A.eq([(await closing).status, starts], ['error', 1], 'shutdown invalidates a pending start');
+    usage = failure;
+    const failed = await call('start');
+    A.eq([failed.status, auth.peek().signedIn, starts], ['error', null, 1], 'a failed probe cannot assert signed out or launch login');
+    A.ok(!JSON.stringify(auth.peek()).includes('private diagnostic'), 'no raw diagnostics exposed');
+    usage = Promise.reject(new Error('usage failed'));
+    A.eq((await auth.status(true)).signedIn, null, 'a rejected probe also clears stale readiness');
+    usage = { ok: true, signedIn: false, groups: [] };
+    A.eq((await auth.status(true)).signedIn, null, 'a missing plan does not prove sign-out');
+    usage = signedOut;
+    A.eq((await call('start')).status, 'pending', 'confirmed signed out starts sign-in');
+    A.eq((await call('poll')).status, 'pending', 'wait for agy');
+    child.emit('exit', 0); usage = failure;
+    const unknown = await call('poll');
+    A.ok(unknown.status === 'error' && /check/i.test(unknown.error) && !/not signed in/i.test(unknown.error), 'failed post-login check stays unknown');
+    usage = signedOut; await call('start'); child.emit('exit', 0);
+    usage = { ok: true, signedIn: true, groups: [{ name: 'Test' }] };
+    A.eq((await call('poll')).status, 'connected', 'fresh usage confirms sign-in');
+    const count = starts;
+    A.eq([(await call('start')).status, starts], ['connected', count], 'already connected never launches another login');
+    auth.shutdown();
+  }
+
   // ---- crew.peekLatest: no boot-order hazard ----
   {
     A.eq(typeof Crew.peekLatest, 'function', 'crew.js exports peekLatest');
@@ -94,6 +139,24 @@ const Crew = require('../sidecar/agy/crew.js');
     Card.refresh(true); await new Promise(ok => setTimeout(ok, 5));
     A.eq(Card.html(), '', 'signed in: no button');
     A.eq(Card.stat({ credential: { status: 'unverified' } }, true), '● SIGNED IN · A CREW BRAIN · PLAN 70% LEFT', 'signed in: a crew brain, and the plan’s tightest window as agy said it');
+    statusReply = { installed: true, signedIn: null, error: 'check failed' };
+    Card.refresh(true); await new Promise(ok => setImmediate(ok));
+    A.ok(/COULDN’T CHECK/.test(Card.stat({ credential: { status: 'unavailable' } }, false)) && /prov-agy-retry/.test(Card.html()), 'an unknown account gets a status retry');
+    const buttons = {}, wire = () => Card.wire({ dataset: { provider: 'antigravity' }, querySelector: key => ({
+      addEventListener: (_, fn) => { buttons[key] = () => fn({ stopPropagation() {} }); }
+    }) }, {});
+    const click = key => buttons['[data-act="prov-agy-' + key + '"]']();
+    wire(); statusReply = { installed: true, signedIn: false };
+    click('retry'); await new Promise(ok => setImmediate(ok));
+    A.ok(/prov-agy-signin/.test(Card.html()) && calls.every(c => c[0] === 'GET'), 'retry checks without launching sign-in');
+    const replies = [];
+    global.Harness.api.post = async url => url.endsWith('cancel') ? { ok: true } : new Promise(resolve => replies.push(resolve));
+    wire(); click('signin'); click('cancel'); click('signin');
+    await new Promise(ok => setImmediate(ok));
+    replies[0]({ ok: true, j: { status: 'connected' } }); await new Promise(ok => setImmediate(ok));
+    A.ok(Card.flowing() && !Card._state().flow.timer, 'a late connection cannot complete the new attempt');
+    click('cancel'); replies[1]({ ok: true, j: { status: 'pending' } }); await new Promise(ok => setImmediate(ok));
+    A.ok(!Card.flowing() && !Card._state().flow.timer && !Card._state().flow.msg, 'cancelled start never resurrects polling or text');
     const notes = [];
     Card.explainSelect((m, k) => notes.push([m, k]));
     A.ok(/crew member’s brain, never the station’s/.test(notes[0][0]) && notes[0][1] === 'warn', 'a card click explains where it is picked instead');
@@ -192,6 +255,7 @@ const Crew = require('../sidecar/agy/crew.js');
     A.eq(connect.flowOf('antigravity'), 'agy', 'its own sign-in flow');
     A.eq(connect.brainOf('antigravity'), null, 'never the station’s brain');
     A.eq(connect.status(p, {}), ['◐ CHECKING ANTIGRAVITY…', 'dim'], 'unread: CHECKING');
+    A.eq(connect.status(p, { agy: { installed: true, signedIn: null } })[0], '○ COULDN’T CHECK ANTIGRAVITY', 'inconclusive usage in the terminal');
     A.eq(connect.status(p, { agy: { installed: false } })[0], '○ ANTIGRAVITY NOT INSTALLED', 'not installed');
     A.eq(connect.status(p, { agy: { installed: true, signedIn: true } }), ['● SIGNED IN · A CREW BRAIN', 'ok'], 'signed in');
     const { usageLines } = require('../bin/lib/usage.js');

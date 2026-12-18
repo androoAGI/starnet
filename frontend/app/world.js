@@ -200,12 +200,15 @@ const World = (() => {
   const crewColor = aid => CREW_COLORS[U.hash('' + aid) % CREW_COLORS.length];
   const footOf = (lx, ly) => geo && geo.footPoint ? geo.footPoint(lx, ly) : ({ x: lx * T + T / 2, y: ly * T + T - 1 });
   const tileOf = (px, py) => ({ x: Math.floor(px / T), y: Math.floor(py / T) });
-  // where the agent is DRAWN: on its couch seat when seated, otherwise its logical foot position
-  const rposX = () => (agent && agent.seated) ? agent.seatPx : agent.px;
-  const rposY = () => (agent && agent.seated) ? agent.seatPy : agent.py;
-  // same, for ANY placed body (the hero OR a crew/summoned body): its drawn foot/seat position
-  const bodyPosX = b => b ? (b.seated ? b.seatPx : b.px) : 0;
-  const bodyPosY = b => b ? (b.seated ? b.seatPy : b.py) : 0;
+  // Keep the logical foot on the walkable approach, even while sitting in a solid Pod Chair.
+  function workPod(b) {
+    if (!b.sitting || b.seated || b.usingProp) return null;
+    const s = DeskSeats.operator(b);
+    return s && bodyAtWorkstationSeat(b,s) ? s.pod : null;
+  }
+  const bodyPosX = b => b ? (b.seated ? b.seatPx : workPod(b)?.px ?? b.px) : 0;
+  const bodyPosY = b => b ? (b.seated ? b.seatPy : workPod(b)?.py ?? b.py) : 0;
+  const rposX = () => bodyPosX(agent), rposY = () => bodyPosY(agent);
 
   /* couch seat reservation (multi-agent seam): "propId:slot" of every taken seat. One agent drives
      world.js today, so this holds at most its own claim — but it's the shared occupancy a second
@@ -1223,6 +1226,7 @@ const World = (() => {
     // Reserve confirmed footprints only. Drafts draw but never change paths.
     if (typeof FloorRoutes !== 'undefined') for (const p of FloorRoutes.stations?.(station,geo) || []) if (!p.preview)
       for (let y=p.y; y<p.y+p.h; y++) for (let x=p.x; x<p.x+p.w; x++) blocked.add(x+','+y);
+    DeskSeats.indexDuty(geo, blocked, T);
     deskPropId = null; deskFace = 'north';
     // 1) the hero's own assigned workstation prop → THAT desk is its seat (it walks here + sits when tasked).
     //    Uses the SAME desk+seat resolver as crew (deskPropFor/deskSeat) so the hero & crew seat identically.
@@ -1233,7 +1237,7 @@ const World = (() => {
       for (let dx = 0; dx < (desk.w || 1); dx++) for (let dy = 0; dy < (desk.h || 1); dy++) blocked.add((desk.tx + dx) + ',' + (desk.ty + dy));
       return;   // the placed prop + its chair are drawn by the render loop (skip the synthetic desk/chair)
     }
-    if (geo.homeBays?.[agent?.id]) { desk = seat = null; return; }
+    if ((home && PropAnchor.isDuty?.(home)) || geo.homeBays?.[agent?.id]) { desk = seat = null; return; }
     // 2) fallback: the auto workstation on the spawn room's north wall, seat one row below.
     const sid = station.spawnRoomId(), z = sid && geo.zones[sid];
     if (!z || (z.x2 - z.x1) < 1 || (z.y2 - z.y1) < 1) { desk = seat = null; return; }
@@ -3904,6 +3908,7 @@ const World = (() => {
   function deskSeat(prop) {
     if (typeof PropAnchor === 'undefined' || !geo || !prop) return null;
     const r = (prop.r | 0) & 3;
+    if (PropAnchor.isDuty?.(prop)) return DeskSeats.dutySeat(prop);
     const turned = DeskSeats.turns(prop);
     const effective = !turned && r ? Object.assign({}, prop, { r: 0 }) : prop;
     const painted = turned && r ? DeskSeats.seat(prop, r, T) : null;
@@ -4118,6 +4123,7 @@ const World = (() => {
      makes the sit pose honest: there is a seat under the body. One occupant per seat (occupiedSeats),
      released by the same releaseSeat()/seizeFromIdle() paths as every other claim. */
   function planSeat(now, p, zone) {
+    if (DeskSeats.reservedPod(p.id)) return false;
     releaseSeat();                                            // STALE-CLAIM RULE (see planCouchSit)
     const key = p.id + ':0';
     if (occupiedSeats.has(key)) return false;                 // taken — planProp tries the next candidate
@@ -4337,6 +4343,7 @@ const World = (() => {
      Read-only over the tiny body list; a multi-tile prop (pool, a wide bar) is deliberately NOT
      exempted — one machine, one player, which is also how the real thing works. */
   function propInUse(propId) {
+    if (DeskSeats.reservedPod(propId)) return true;
     if (!propId) return false;
     for (const b of allBodies()) {
       if (!b || b === self || b.unplaced) continue;
@@ -7702,6 +7709,7 @@ const World = (() => {
       const outboxLit = now - lastOutboxFlash < 600;   // the OUTBOX flares for 600ms after a reply dispatches
       const occupants = bodyPropIndex();   // who lies in / sits on each prop, one walk for the whole pass (ONE WALK, NOT ONE PER PROP)
       for (const p of projected.length ? geo.props.concat(projected) : geo.props) {
+        if (p.t === 'podchair' && DeskSeats.reservedPod(p.id)) continue;   // drawn once with its console
         // FLOOR DECALS never enter the y-sort: they are paint on the deck, so they go in the floor pass
         // and everything else — props, crates, bodies — is drawn ON them. Decals carry no seat/mount/live
         // state (no `use` row, nothing stands on them), so this branch skips work the decal cannot use.
@@ -7792,12 +7800,11 @@ const World = (() => {
         // the COVERS, after the body (bodySortY puts a sleeper at sy + 0.5). Keyed off the same live
         // `sleeper` read as the base pass, so the quilt is never held back with nobody under it.
         if (sleeper && PropSprites.drawOver) items.push({ y: sy + 0.75, draw: () => PropSprites.drawOver(dp) });
-        // an ASSIGNED workstation is the hero's desk with another name: give it the same chair, in front,
-        // y-sorted at the same fractional anchor as its agent so the body sits in it. Scoped
-        // to assigned PCs so a decorative/unmanned console keeps its existing look and the chair only ever
-        // appears where an agent will actually sit (chair + sitter stay in lockstep — see stepCrewToSeat).
-        // (a turned desk2's own chair beside it draws UNDER its sitter, who sits on the cushion in profile)
-        if (p.agentId && isWorkstationProp(p.t) && DeskSeats.chairDrawn(p)) { const s = deskSeat(p); if (s) items.push(s.chx != null
+        // Pull in the Pod Chair only when the assigned operator is actually sitting here.
+        if (p.agentId && PropAnchor.isDuty(p)) {
+          const pod = DeskSeats.dutySeat(p)?.pod;
+          if (pod) items.push({ y: pod.sort - .5, draw: () => drawLitProp(live.occupied ? pod.pulled : pod.chair, false) });
+        } else if (p.agentId && isWorkstationProp(p.t) && DeskSeats.chairDrawn(p)) { const s = deskSeat(p); if (s) items.push(s.chx != null
           ? { y: seatFoot(s).y - 0.25, draw: () => drawSeatChair(s.tx, s.ty, s.chx, s.chy, s.face) }
           : { y: seatFoot(s).y + 1, draw: () => drawSeatChair(s.tx, s.ty, s.cx, s.cy, s.face) }); }
         // a TURNED desk with its agent seated redraws the desk in front of the sitter after the body (DeskSeats)
@@ -7848,7 +7855,7 @@ const World = (() => {
     const bodyItem = (b, fallbackY) => {
       const bed = lyingBed(b);
       return bed ? { y: (bed.y + (bed.h || 1)) * T + 0.5, draw: () => drawSleeper(now, b, bed) }
-                 : { y: fallbackY, draw: () => drawAgent(now, b) };
+                 : { y: workPod(b)?.sort ?? fallbackY, draw: () => drawAgent(now, b) };
     };
     const crewInScene = !(stillPass && stillPass.noBodies);   // a crew-free still: the phone draws the crew itself, live
     if (crewInScene && agent && !agent.unplaced && (typeof CrewLife === 'undefined'||stillPass||bodyOnScreen(agent))) items.push(bodyItem(agent, rposY()));
@@ -8203,20 +8210,15 @@ const World = (() => {
   }
 
   // ---- BARREL CURVE — bows the whole feed like a CRT tube --------------------------------------
-  // Same signed-off warp (f = 1 - curve·r²): the picture is pulled toward center as r² grows so the rooms
-  // bow and the corners fall away into dark, plus the edge vignette (1 - CRT.vig·r²). Rendered as an EXACT
-  // PER-PIXEL remap — each output pixel reads its source through a precomputed inverse-map LUT. NOT a
-  // triangle mesh: a mesh draws the picture as thousands of triangles whose seams line up into the diagonal
-  // stripes; a per-pixel remap has no triangles, so there are no seams and no diagonal lines. Curve is identical.
-  // the two aperture knobs, clamped to sane ranges — read by BOTH warp paths so they can never disagree
+  // Per-pixel inverse mapping avoids diagonal mesh seams. Both paths share
+  // the same aperture settings for the barrel curve and edge vignette.
   function vigAmt() { if (CRT.curve <= 0) return 0; const v = +CRT.vig; return Number.isFinite(v) ? (v < 0 ? 0 : v > 1 ? 1 : v) : 0.30; }
   function overAmt() { if (CRT.curve <= 0) return 1; const o = +CRT.over; return Number.isFinite(o) && o >= 1 ? (o > 1.6 ? 1.6 : o) : 1; }
   function sharpAmt() { return typeof WorldRenderer !== 'undefined' ? Math.max(0, Math.min(.6, +CRT.sharpen || 0)) : 0; }
 
   function buildLUT(k, W, H) {
     const over = overAmt();
-    // overscan is part of the mapping, so it MUST key the cache — otherwise dragging it in crtlab would
-    // silently keep serving the previous LUT and the CPU path would stop matching the GPU one.
+    // Overscan changes the inverse map, so include it in the CPU cache key.
     const key = k.toFixed(4) + '|' + over.toFixed(4) + '|' + W + 'x' + H;
     if (_lutKey === key && _lut) return;
     const hw = W / 2, hh = H / 2, lut = new Int32Array(W * H);
@@ -8371,10 +8373,8 @@ const World = (() => {
           if (!plausibleMag || mintedTint || ratioDrift) fail(!plausibleMag ? 'implausible magnitude' : mintedTint ? 'minted tint' : 'channel-ratio drift');
           else if (++_glProbeClean >= 3) _glProbeOk = true;   // three clean readings — trust this GL stack for the session
         } else if (postSum > preSum * 1.15 + 45) {
-          // the reported mac scenario EXACTLY: the wash appeared over the DARK awakening — a
-          // near-black input cannot brighten through a darkening warp, so this alone is damning.
-          // No try consumed on dark frames either way: a long dark scene must never exhaust the
-          // probe budget before the room first lights.
+          // On macOS the wash can start during the dark awakening. Check for it
+          // without consuming the probe budget before the room lights up.
           fail('bright output minted from a dark input');
         }
         // The platform probe must see a neutral warp. Reuse its upload for
@@ -8405,9 +8405,8 @@ const World = (() => {
       for (let i = 0; i < d32.length; i++) { const s = lut[i]; d32[i] = s < 0 ? BLACK : s32[s]; }
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.putImageData(_outImg, 0, 0);
-    // Edge vignette — the exact darkening complement of the shader's `1 - uVig·ro²`, so the CPU fallback
-    // stays pixel-equivalent to the GPU path (drawCurveGL's probe compares them). A stop at gradient
-    // fraction t sits at panel radius t·√2, which the shader sees as ro = t·√2/over, hence alpha = vig·ro².
+    // Match the GPU vignette: gradient fraction t gives ro = t * sqrt(2) / over,
+    // so the CPU darkening alpha is vig * ro^2.
     ctx.save(); ctx.globalCompositeOperation = 'source-over'; ctx.translate(hw, hh); ctx.scale(hw, hh);
     const vAmt = vigAmt(), o2 = overAmt() * overAmt();
     const vAlpha = t => Math.max(0, Math.min(1, vAmt * 2 * t * t / o2)).toFixed(4);
@@ -8506,8 +8505,9 @@ const World = (() => {
     if (who === agent) who.speaking = (typeof Voice !== 'undefined' && Voice.isSpeaking && Voice.isSpeaking()) || !!who.talking;
     // while seated on a couch the agent draws on the cushion, not its (adjacent) logical tile — swap
     // px/py for the draw and restore after, so movement/pathing keep using the real logical position.
-    const ox = who.px, oy = who.py;
+    const ox = who.px, oy = who.py, lift = who.seatLift, pod = workPod(who);
     if (who.seated) { who.px = who.seatPx; who.py = who.seatPy; }
+    else if (pod) { who.px = pod.px; who.py = pod.py; who.seatLift = pod.lift; }
     try {
       // color-into-being: the body fades up from a faint silhouette to full as the spark blooms (HERO only)
       let bornA = 1;
@@ -8584,7 +8584,7 @@ const World = (() => {
         ctx.save(); ctx.globalAlpha = lp * 0.7; ctx.strokeStyle = who.color; ctx.lineWidth = 1;
         ctx.beginPath(); ctx.ellipse(who.px, who.py, 8 + 2 * Math.sin(now / 320), 3.5, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
       }
-    } finally { who.px = ox; who.py = oy; }
+    } finally { who.px = ox; who.py = oy; if (pod) who.seatLift = lift; }
   }
 
   function drawFallback(now, who) {

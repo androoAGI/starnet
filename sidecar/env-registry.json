@@ -1597,6 +1597,14 @@
       "legacyAlias": "SKYNET_KOKORO_DTYPE"
     },
     {
+      "name": "STARNET_LOCAL_ASR_MODEL",
+      "category": "runtime",
+      "type": "string",
+      "description": "Override local ONNX Whisper ASR model repo slug (default Xenova/whisper-tiny.en).",
+      "default": "Xenova/whisper-tiny.en",
+      "legacyAlias": "SKYNET_LOCAL_ASR_MODEL"
+    },
+    {
       "name": "STARNET_EDGE_TTS",
       "category": "runtime",
       "type": "boolean",

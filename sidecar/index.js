@@ -366,6 +366,8 @@ const LineContinuation = require('./routing/line-continuation.js'); // private s
 const LineEntryInvocation = require('./routing/line-entry-invocation.js'); // private actual-run observation; no public caller or saved-floor grant
 const LineEntryAdoption = require('./routing/line-entry-adoption.js'); // private receipt/cursor bridge; no public or paid activation
 const LineDraft = require('./routing/linedraft.js');   // WORKFLOWS › SET IT UP FOR ME — "what should it make?" → a starter, a name, each step's instructions (/api/routing/line-draft)
+const LineImprove = require('./routing/improve.js');
+const RefineCall = require('./routing/refine-call.js');
 const LineFix = require('./routing/linefix.js');   // NOT RIGHT? — a result the Commander doesn't want → fixes to the line's step instructions (/api/routing/fix-suggest)
 const { lineStats: foldLineStats } = require('./routing/line-stats.js');   // LINE WATCH: per-line runs/shipped/failed/$ + each bay's last outcome (GET /api/routing/lines/stats)
 const { makeLineShipments, validateShipments, loadShipmentReceipts, cleanJobRows, provenWork, SHIPMENT_KEEP_MS } = require('./routing/line-shipments.js');
@@ -3733,7 +3735,7 @@ function providerCredentialError(provider) {
   const profile = getProviderProfile(id);
   const label = (profile && profile.label) || id;
   // Local CLI readiness can be pending or unavailable, not evidence of a missing API key.
-  // Use the same bounded-status projection as Settings; this adds no wait or admission retry.
+  if (id === 'antigravity') return providerReadiness(id).reason;
   if (id === 'claude-cli') {
     const reason = providerReadiness(id).reason;
     return reason.includes('Claude Code') ? reason : reason + ' for Claude Code';
@@ -14672,6 +14674,7 @@ const ROUTES = [
   { m: 'GET', exact: '/api/routing/sample', h: handleRoutingSampleStatus },
   { m: 'POST', exact: '/api/routing/sample', h: handleRoutingSample },
   { m: 'POST', exact: '/api/routing/sample/stop', h: handleRoutingSampleStop },   // ■ STOP on RUN ONE REAL JOB: this station's one sample, nothing else
+  { m: 'POST', exact: '/api/routing/improve', h: handleRoutingImprove },
   { m: 'POST', exact: '/api/routing/fix-suggest', h: handleRoutingFixSuggest },   // NOT RIGHT? — suggested fixes to a line's step instructions (one billed call)
   { m: 'POST', exact: '/api/routing/line-draft', h: handleRoutingLineDraft },   // WORKFLOWS › SET IT UP FOR ME — a line drafted from a description (one billed call; nothing placed)
   // STEP-THROUGH TEST (2026-09-22): GET is the active-or-latest session (the panel's feature probe + poll);
@@ -16387,21 +16390,23 @@ function providerForRunConfig(c, reasoningEffort) {
   if (providerUsesDeviceOAuth(providerId)) return ensureOAuthAccessToken(providerId).then(token => selectProvider({ provider: providerId, fetch: globalThis.fetch, token, headers: oauthInferenceHeaders(providerId), baseUrl: c.baseUrl, reasoningEffort }));
   return Promise.resolve(selectProvider({ provider: providerId, fetch: globalThis.fetch, key: c.key, baseUrl: c.baseUrl, reasoningEffort }));
 }
-/* ONE BILLED CALL ON THE STATION'S DEFAULT MODEL — NOT RIGHT?'s suggested fixes and SET IT UP FOR ME's drafted line share it. The COST
-   GATE is read before any spend (side-effect-free: an exhausted pool names the actionable reason); the model is the station default
-   (the Overseer's roster model — what an unpinned specialist runs on), reached through the channel probe's adapter and sign-in seams;
+/* ONE BILLED CALL. Improve selects its step's roster model. NOT RIGHT? and SET IT UP FOR ME use the station default.
+   The COST GATE is read before any spend (side-effect-free: an exhausted pool names the actionable reason).
+   The model is reached through the channel probe's adapter and sign-in seams;
    the spend is reconciled and booked on the ledger like the station's other passes (a failed booking is noted, never swallowed).
    Returns { ok:true, out, usd, model } or { ok:false, status, error }. */
 // the station's one-shot paid calls in flight (NEEDS CHANGES / SET IT UP FOR ME …): E-STOP aborts them too (QA 2026-10-02 —
 // each had its own 120 s controller nothing else could reach)
 const stationOneShots = new Set();
 async function stationOneShot(prompt, tag, failLead) {
+  const improve = tag === 'improve';
   let cfg = null;
-  try { cfg = sampleRunConfigFor('agent'); } catch (e) { cfg = null; }
+  try { if (improve) cfg = prompt.cfg; else cfg = sampleRunConfigFor('agent'); } catch (e) { cfg = null; }
   if (!cfg || cfg.ok === false || !cfg.model || (!cfg.configured && !cfg.key)) return { ok: false, status: 409, error: (cfg && cfg.error) || 'no model is set for the station — pick one in COMMS first' };
   const providerId = normalizeProvider(cfg.provider);
   // by the station model's payer: a ChatGPT plan spends no dollars, so no dollar cap refuses it; a throw refuses with its exit
-  const blocked = governor.admit('oneshot', { providerId, agentId: 'agent', attended: true });   // a press: the Commander is there
+  const blocked = improve ? governor.admit('oneshot', { providerId, agentId: prompt.agentId, attended: true })
+    : governor.admit('oneshot', { providerId, agentId: 'agent', attended: true });   // a press: the Commander is there
   if (blocked) return { ok: false, status: 409, error: blocked.gate === 'check' ? 'the station’s spending limits can’t be checked: ' + blocked.why + ' — ' + blocked.exit + ', then ask again'
     : blocked.unknown ? 'spend history is unavailable, so the station’s spending limits can’t be checked — see SETTINGS › USAGE, then ask again'
     : 'the station\'s spending cap is reached — raise it or resume spending, then ask again' };
@@ -16424,6 +16429,13 @@ async function stationOneShot(prompt, tag, failLead) {
   try {
     const provider = await providerForRunConfig(cfg, reasoningEffort);
     cost = makeCostEngine({ priceOf: provider.priceOf });
+    if (improve) {
+      const account = credits, policy = billing.policyOf(providerId), managed = policy.managedAdmission;
+      return await RefineCall.complete(prompt, { provider, ctrl, cost, reasoningEffort, governor,
+        runId: 'improve-' + crypto.randomUUID(), meter: auxSpend('oneshot-improve', providerId),
+        credits: account, managed, managedDefault: MANAGED_PER_RUN_DEFAULT, perRun: () => policy.dollarCaps ? effectiveCaps.perRun : 0,
+        samePayer: () => credits === account && billing.policyOf(providerId).managedAdmission === managed });
+    }
     for await (const ev of provider.stream({ model: cfg.model, stream: true, signal: ctrl.signal, reasoningEffort,
       messages: [{ role: 'system', content: prompt.system }, { role: 'user', content: prompt.user }] })) {
       if (ev && ev.type === 'text') out += ev.delta;
@@ -16432,10 +16444,21 @@ async function stationOneShot(prompt, tag, failLead) {
     }
   } catch (e) {
     book();
-    return { ok: false, status: 502, error: (failLead || 'the call failed') + ' — ' + String((e && e.message) || e).slice(0, 200) };
+    return { ok: false, status: 502, error: improve ? (ctrl.signal.aborted ? 'Improve stopped or timed out.' : 'The agent could not suggest a change. Check its connection and try again.') : (failLead || 'the call failed') + ' — ' + String((e && e.message) || e).slice(0, 200) };
   } finally { clearTimeout(timer); stationOneShots.delete(ctrl); }
   book();
   return { ok: true, out, usd, model: cfg.model };
+}
+async function handleRoutingImprove(req, res) {
+  return LineImprove.handleImprove(req, res, RefineCall.makeDeps({
+    readBody, respondJson, res, readJob: id => LineJobs.get(lineJobsReadVerified().value, id), readStation: () => admit.getStation(), readPlan: () => admit.getPlan(),
+    visibleRun: id => runView('improve', runStore.latest(id)),
+    prose: run => transcriptStore.view('model-replay', run.streamId, { run: run.runId, forAgent: run.agentId,
+      line: TurnKinds.ofRun({ lineHop: true, lineId: run.lineId, dockId: run.dockId }).line, limit: 5000, shape: 'prose', rows: true }),
+    member: id => agentRoster.get(id), configFor: sampleRunConfigFor, profileOf: getProviderProfile,
+    halted: () => _shuttingDown || processFaultQuiesced || haltStatus().automationHalt === 'full',
+    redact: PromptScrub.scrubStored, oneShot: stationOneShot
+  }));
 }
 async function handleRoutingFixSuggest(req, res) {
   const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
@@ -29249,7 +29272,7 @@ function providerReadiness(id, pair) {
       reason: live ? (live.status === 'unavailable' ? 'local sign-in status unavailable; last status cached' : 'local sign-in present; remote credential unverified') :
         pending ? 'checking local sign-in' : unavailable ? 'local sign-in status unavailable' : missing ? 'Claude Code is not installed' : 'Claude Code is not signed in' });
   }
-  if (profile.externalHarness) { const s = AgyCrew.peekLatest(), live = !!(s && s.signedIn); return providerVerification.project({ id, key: '', url: '', required: true, present: live, materialReady: live, endpointConfigured: true, credentialStatus: live ? 'unverified' : s ? 'missing' : 'unknown', reason: !s ? 'checking Antigravity' : live ? 'agy signed in on this computer' : s.installed ? 'Antigravity is not signed in' : 'Antigravity (agy) is not installed' }); }   // ANTIGRAVITY: what agy itself says (sidecar/routes/agy-auth.js peek)
+  if (profile.externalHarness) { const s = AgyCrew.peekLatest(), live = !!(s && s.signedIn); return providerVerification.project({ id, key: '', url: '', required: true, present: live, materialReady: live, endpointConfigured: true, credentialStatus: live ? 'unverified' : !s ? 'unknown' : s.signedIn === null ? 'unavailable' : 'missing', reason: !s ? 'checking Antigravity' : s.signedIn === null ? s.error : live ? 'agy signed in on this computer' : s.installed ? 'Antigravity is not signed in' : 'Antigravity (agy) is not installed' }); }   // ANTIGRAVITY: what agy itself says (sidecar/routes/agy-auth.js peek)
   const url = pair ? pair.baseUrl : providerRuntimeBaseUrl(id, '');
   const oauth = registryProviderUsesCodex(id) || registryProviderUsesDeviceOAuth(id);
   let key = pair ? pair.key : providerRuntimeKey(id, ''), present = !!key;

@@ -578,7 +578,7 @@ const Build = (() => {
   const CAT_LABEL = () => (typeof PropSprites !== 'undefined' && PropSprites.CAT_LABEL) || {};
   // the agent-assignable workstation types — the 'computer' props the agent walks to + sits at (matches
   // world.js isWorkstationProp / deskPropFor seating + the CATALOG seat:true set). These open the picker on place/click.
-  const WORKSTATION_TYPES = { desk: 1, desk2: 1, console: 1, consoleL: 1, pixelrig: 1, bench: 1, microscope_desk: 1, crt_testbench: 1, df_desk: 1, tech_desk: 1, hwtest_desk: 1, news_proof_desk: 1, senior_desk: 1, nurse_desk: 1, analyst_desk: 1, inspect_bench: 1, admin_desk: 1, supervisor_desk: 1, reactor_console: 1, o2_console: 1, telemetry_console: 1, vitals_console: 1, engineer_console: 1, helm_console: 1, copilot_console: 1 };
+  const WORKSTATION_TYPES = { desk: 1, desk2: 1, console: 1, consoleL: 1, pixelrig: 1, bench: 1, microscope_desk: 1, crt_testbench: 1, df_desk: 1, tech_desk: 1, hwtest_desk: 1, news_proof_desk: 1, senior_desk: 1, nurse_desk: 1, analyst_desk: 1, inspect_bench: 1, admin_desk: 1, supervisor_desk: 1, reactor_console: 1, o2_console: 1, telemetry_console: 1, vitals_console: 1, engineer_console: 1, helm_console: 1, copilot_console: 1, duty_console_w: 1, duty_console_e: 1 };
   const catalog = () => (typeof PropSprites !== 'undefined') ? PropSprites.CATALOG : [];
   // the ordered list of category ids that belong to a tier (first-appearance order in the catalog)
   function catsForTier(tier) {
@@ -631,6 +631,7 @@ const Build = (() => {
   // Props the STATION places for you (a plugin's terminal appears when an approved plugin brings tools) are never
   // offered in the picker: a Commander placing one by hand would get a terminal bound to nothing.
   const isDisplay = t => typeof DisplayProp !== 'undefined' && DisplayProp.is(t);
+  const displayPose = p => isDisplay(p.t) ? {...p,wallMounted:station.displayOnWall(p)} : p;
   const STATION_PLACED = new Set(['plugin_terminal']);
   const pickable = (list) => list.filter(c => !STATION_PLACED.has(c.id));
   function propsForGrid() {
@@ -1230,7 +1231,7 @@ const Build = (() => {
     const density = typeof PropRemaster !== 'undefined' && PropRemaster.isProjection && PropRemaster.isProjection() ? 4 : 1;
     const off = document.createElement('canvas'); off.width = nativeW * density; off.height = nativeH * density;
     const o = off.getContext('2d'); o.scale(density, density); o.translate(12, isDisplay(p.t) ? DisplayProp.rise(p.t)+4 : 12); o.imageSmoothingEnabled = true;
-    try { PropSprites.setCtx(o); PropSprites.setNow(0); PropSprites.draw({ t: p.t, x: 0, y: 0, w: p.w || 1, h: p.h || 1, r: p.r | 0, m: p.m ? 1 : 0, appId:p.appId, appCreatedAt:p.appCreatedAt }, false); }
+    try { PropSprites.setCtx(o); PropSprites.setNow(0); PropSprites.draw({ t: p.t, x: 0, y: 0, w: p.w || 1, h: p.h || 1, r: p.r | 0, m: p.m ? 1 : 0, appId:p.appId, appCreatedAt:p.appCreatedAt, wallMounted:isDisplay(p.t) && station.displayOnWall(p) }, false); }
     catch (e) { return; }
     finally { if (ctx) PropSprites.setCtx(ctx); }
     const c = document.createElement('canvas'); c.width = 84; c.height = 54;   // the card's art well (refit-easy.css .refit-sel-art)
@@ -5140,7 +5141,7 @@ const Build = (() => {
     const c=toCanvas(ev),x=(c.x-panX)/zoom,y=(c.y-panY)/zoom,t=T();
     const order=propDrawOrder(station.props());
     for(let i=order.length-1;i>=0;i--){
-      const p=order[i],m=mountMap.get(p.id),dp=m?{...p,mount:m}:p;
+      const p=order[i],m=mountMap.get(p.id),dp=m?{...p,mount:m}:displayPose(p);
       const hit=PropSprites.hitTest?PropSprites.hitTest(dp,x,y):null;
       if(hit===true || hit===null&&x>=p.x*t&&x<(p.x+p.w)*t&&y>=p.y*t&&y<(p.y+p.h)*t)return p.id;
     }
@@ -6603,7 +6604,7 @@ const Build = (() => {
     try {
       for (const r of g.row) {
         ctx.globalAlpha = r.v && r.v.ok ? 0.62 : 0.22;
-        PropSprites.draw({ t: propType, x: r.x, y: r.y, w: r.w, h: r.h, r: pr, m: pm }, false);
+        PropSprites.draw(displayPose({ t: propType, x: r.x, y: r.y, w: r.w, h: r.h, r: pr, m: pm }), false);
       }
     } finally { ctx.restore(); }
     ctx.lineWidth = 1.5 / zoom;
@@ -8155,7 +8156,7 @@ const Build = (() => {
     let bayNames = null;   // aid -> name, resolved once per paint (the roster read is a callback into app.js)
     for (const p of order) {
       const m = mountMap.get(p.id);
-      let dp = m ? Object.assign({}, p, { mount: m }) : p;
+      let dp = m ? Object.assign({}, p, { mount: m }) : displayPose(p);
       if (PropSprites.lightOf && cacheGeo) {
         // Light can reach into the viewport even when the emitting sprite is culled.
         const l = PropSprites.lightOf(dp, true, true), o = cacheGeo.origin;
@@ -9374,7 +9375,7 @@ const Build = (() => {
     const line = checking || note ? 'rgba(255,200,90,0.95)' : ok ? 'rgba(120,255,170,0.95)' : 'rgba(255,120,110,0.95)', fill = checking || note ? 'rgba(255,190,60,0.12)' : ok ? 'rgba(80,255,140,0.12)' : 'rgba(255,90,80,0.16)';
     const ps = g.group.slice().sort((a, b) => (a.y + (a.h || 1)) - (b.y + (b.h || 1)));
     ctx.save(); ctx.globalAlpha = 0.65; PropSprites.setCtx(ctx); PropSprites.setNow(now);
-    try { for (const p of ps) { const mount = station.mountOf ? station.mountOf(p) : null; PropSprites.draw(mount ? { ...p, mount } : p, false); } } finally { ctx.restore(); }
+    try { for (const p of ps) { const mount = station.mountOf ? station.mountOf(p) : null; PropSprites.draw(mount ? { ...p, mount } : displayPose(p), false); } } finally { ctx.restore(); }
     for (const p of ps) { const r = propRect(p); ctx.fillStyle = fill; ctx.fillRect(r.x1 * t, r.y1 * t, (r.x2 - r.x1 + 1) * t, (r.y2 - r.y1 + 1) * t); drawPropSelection(p, t, line, false); }
     let bb = g.rects[0];
     for (const r of g.rects) bb = { x1: Math.min(bb.x1, r.x1), y1: Math.min(bb.y1, r.y1), x2: Math.max(bb.x2, r.x2), y2: Math.max(bb.y2, r.y2) };
@@ -9431,7 +9432,7 @@ const Build = (() => {
     if(preview){
       const mount=station.mountOf?station.mountOf(preview):null;
       ctx.save();ctx.globalAlpha=.65;PropSprites.setCtx(ctx);PropSprites.setNow(now);
-      try{PropSprites.draw(mount?{...preview,mount}:preview,false);}finally{ctx.restore();}
+      try{PropSprites.draw(mount?{...preview,mount}:displayPose(preview),false);}finally{ctx.restore();}
     }
     const footprint = structureGhost(g);
     const ok = g.v && g.v.ok && (!footprint || footprint.ok);

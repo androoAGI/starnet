@@ -7,7 +7,7 @@ const HullPalette = (() => {
   function hint(target) {
     if (!active(target)) return '';
     if (tab === 'floor') return 'Click a room to change deck detailing · furniture stays in place';
-    if (part === 'auto') return 'Click to reset gear to match the walls, hull and backdrop';
+    if (part === 'auto') return 'Reset exterior gear · large rooms get one feature where space allows';
     if (part === 'bare') return 'Click a room to clear all exterior equipment';
     if (part === 'empty' || part === 'turn') return 'Click an exterior piece to ' + (part === 'empty' ? 'remove' : 'flip') + ' it';
     const edge = {n:'top', x:'left or right', s:'bottom'}[RoomFinish.parts[part][0]];
@@ -45,7 +45,7 @@ const HullPalette = (() => {
           HullFittings.thumbnail(cv,key); b.appendChild(cv);
         }
         const name=document.createElement('span'); name.className='refit-matname'; name.textContent=label;
-        b.appendChild(name); b.title=!deck&&key==='auto'?'Reset individual pieces. On Forest, Ocean and Night City, choose a ship hull or a wall like Pressure for automatic gear.':label; grid.appendChild(b);
+        b.appendChild(name); b.title=!deck&&key==='auto'?`Resets individual pieces. Larger rooms get one fitted exterior based on the wall, hull and deck details. Placing equipment on it replaces it. On Forest, Ocean and Night City, choose a ship hull or a wall like Pressure for automatic gear.`:label; grid.appendChild(b);
       }
       pal.appendChild(grid);
     };
@@ -64,8 +64,8 @@ const HullPalette = (() => {
     const [x,y]=local(G,w);
     // Let an equipment tap land on its mounting rail, including the raised wall
     // between the roof and the first tile. An actual piece wins at a corner.
-    const all=HullFittings.layout(G).all;
-    return touched(all,x,y) || all.find(s=>{
+    const plan=HullFittings.layout(G),all=plan.all;
+    return touched(all,x,y) || profileSocket(plan,x,y) || all.find(s=>{
       if (s.edge==='n'||s.edge==='s') {
         const d=s.edge==='n'?s.py-y:y-s.py;
         return d>=0 && d<=(s.edge==='s'?4:3) && Math.abs(x-s.px)<=s.span/2;
@@ -88,9 +88,32 @@ const HullPalette = (() => {
     }
     return partial;
   }
+  // A wide casing spans several original sockets. Map the tap back to
+  // the one underneath it so a replacement, removal and undo all round-trip.
+  function profileSocket(plan,x,y,id){
+    for(const a of plan.profiles.values()){
+      if(id&&a.id!==id)continue;
+      if(x*12+6<=a.x||x*12-6>=a.x+a.w||y*12+6<=a.y||y*12-6>=a.y+a.h)continue;
+      const side=a.edge==='e'||a.edge==='w';
+      let near=null,distance=Infinity;
+      for(const s of plan.rooms.get(a.id)){
+        if(s.edge!==a.edge||(side?s.px:s.py)!==a.wall)continue;
+        const d=Math.abs(side?s.py+s.rise/12-y:s.px-x);
+        if(d<=(side?s.rail/24:s.span/2)+.5&&d<distance){near=s;distance=d}
+      }
+      return near;
+    }
+    return null;
+  }
   function pick(G,id,w) {
     const [x,y]=local(G,w);
-    const slots=HullFittings.layout(G).rooms.get(id)||[],target=touched(slots,x,y);
+    const plan=HullFittings.layout(G),slots=plan.rooms.get(id)||[],target=touched(slots,x,y);
+    const covered=!target&&profileSocket(plan,x,y,id);
+    if(covered){
+      if(part==='turn')return null;
+      if(part==='empty')return {...covered,art:plan.profiles.get(id)};
+      return RoomFinish.canMount(part,covered.edge)?covered:null;
+    }
     let nearest=null,dist=Infinity;
     for (const s of slots) {
       if (part==='turn'||part==='empty' ? !s.art : !RoomFinish.canMount(part,s.edge)) continue;
@@ -111,6 +134,7 @@ const HullPalette = (() => {
     if (tab==='floor') return set({interior});
     if (part==='bare'||part==='auto') return set({mode:part});
     const s=pick(G,id,w);
+    if (!s&&part==='turn')return {ok:false,error:'NO_MOUNT',msg:'Only individual exterior pieces can be flipped'};
     if (!s) return {ok:false,error:'NO_MOUNT',msg:'No clear mount here for this piece'};
     return set({edge:s.edge,x:s.x,y:s.y,replace:s.mount,
       part:part==='turn'?s.part:part,flip:part==='turn'&&!s.flip});
@@ -125,7 +149,7 @@ const HullPalette = (() => {
     const s=!roomWide&&pick(G,id,w);
     if (s) {
       const a=part==='empty'?s.art:HullFittings.shape(s,part==='turn'?s.part:part,part==='turn'&&!s.flip);
-      const im=HullFittings.art(a.atlas);
+      const im=part!=='empty'&&HullFittings.art(a.atlas);
       if (im?.naturalWidth&&part!=='empty') HullFittings.blit(ctx,a,im);
       ctx.strokeStyle=part==='empty'?'#ff8974':'#face80'; ctx.lineWidth=1.5;
       ctx.strokeRect(a.x,a.y,a.w,a.h);

@@ -55,6 +55,58 @@ const PropAnchor = (() => {
     return prop&&prop.m ? (face==='west'?'east':face==='east'?'west':face) : face;
   };
 
+  // The suffix describes the bank the console belongs to. The operator looks
+  // outwards from the aisle, at the keyboard in the last row of the art.
+  const isDuty = p => p.t === 'duty_console_w' || p.t === 'duty_console_e';
+  function dutyChair(p) {
+    if (!isDuty(p)) return null;
+    const right = (p.t === 'duty_console_w') !== !!p.m;
+    return { t:'podchair', x:right ? p.x + p.w : p.x - 1, y:p.y + p.h - 1, w:1, h:1, r:right ? 1 : 3 };
+  }
+  function fitsDutyChair(c, q) {
+    return !!(q && q.t === c.t && q.x === c.x && q.y === c.y && frontOf(q) === frontOf(c));
+  }
+  // The chair itself is solid. Walk up beside it and draw the operator on
+  // the cushion. A tile across a wall must never serve as the approach.
+  function dutyApproaches(g, p, c, open) {
+    const room = g.zoneGrid[g.idx(p.x,p.y)];
+    const same = (x,y) => room != null && g.zoneGrid[g.idx(x,y)] === room;
+    if (!same(c.x,c.y)) return [];
+    return [[0,1],[0,-1],[frontOf(c) === 'west' ? 1 : -1,0]]
+      .map(([dx,dy]) => ({tx:c.x+dx,ty:c.y+dy}))
+      .filter(({tx,ty}) => same(tx,ty) && open(tx,ty) && g.canStep(c.x,c.y,tx,ty));
+  }
+
+  // Simulate the same floor when validating an assignment and when loading
+  // saved workstations. Reserve all chair tiles before selecting approaches.
+  function dutyLayout(g, extra, proposal) {
+    const consoles = g.props.filter(p => isDuty(p) &&
+      (p.id === proposal?.id || (p.agentId && p.agentId !== proposal?.agentId)));
+    if (!consoles.length) return [];
+    const pods = new Map(), slots = new Set(), pending = [], seats = [];
+    for (const p of g.props) if (p.t === 'podchair') pods.set(g.idx(p.x,p.y),p);
+    const open = (x,y) => g.walkable(x,y,extra) && !slots.has(g.idx(x,y));
+    for (const p of consoles) {
+      const c = dutyChair(p), i = g.idx(c.x,c.y), pod = pods.get(i);
+      if (pod ? !fitsDutyChair(c,pod) : !open(c.x,c.y)) continue;
+      if (slots.has(i) || g.zoneGrid[i] !== g.zoneGrid[g.idx(p.x,p.y)]) continue;
+      slots.add(i);
+      pending.push({p,chair:pod || c,virtual:!pod});
+    }
+    for (const item of pending) {
+      const {p,chair} = item;
+      const approach = dutyApproaches(g,p,chair,open)[0];
+      if (approach) seats.push({...item,...approach,face:frontOf(chair)});
+    }
+    return seats;
+  }
+  function canStaffDuty(g, id, agentId) {
+    const seats = dutyLayout(g,null,{id,agentId});
+    if (!seats.some(s => s.p.id === id)) return false;
+    // A new chair must not steal another operator's only seat or exit.
+    return dutyLayout(g).every(old => old.p.agentId === agentId || seats.some(s => s.p.id === old.p.id));
+  }
+
   /* CENTRE-OUT ordering of one edge's tiles. deriveAnchor used to take sideTiles' first walkable tile,
      which is always the WEST-most one — so on a 2-wide workstation the chair (and the body sitting in
      it) parked at the desk's far-left corner while the monitor and keyboard sit right of centre. An
@@ -115,6 +167,12 @@ const PropAnchor = (() => {
       if (!workstations[p.t]) continue;
       const id = zone(p.x,p.y);
       if (p.agentId) load.set(id, (load.get(id)||0)+1);
+      const c = dutyChair(p);
+      if (c) {
+        reserve(c.x,c.y);
+        for (const t of dutyApproaches(g,p,c,(x,y)=>g.walkable(x,y))) reserve(t.tx,t.ty);
+        continue;
+      }
       // The turned double desk has a keyboard opposite its paint direction.
       let side = 'south';
       if (p.t === 'desk' && p.r !== 2) side = frontOf(p);
@@ -167,7 +225,7 @@ const PropAnchor = (() => {
     return null;
   }
 
-  return { fleetDesk, deriveAnchor, facingToward, sideTiles, centreOut, frontOf, turnSide };
+  return { isDuty, dutyLayout, canStaffDuty, dutyChair, fitsDutyChair, dutyApproaches, fleetDesk, deriveAnchor, facingToward, sideTiles, centreOut, frontOf, turnSide };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = PropAnchor;

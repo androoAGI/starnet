@@ -45,6 +45,20 @@ const WorkflowStrip = (() => {
     const edits=typeof WorkflowEdit!=='undefined' && ui.post && WorkflowEdit.create({
       ui,btn,esc,name,warn:text=>{page='';floorReview=null;warn(text);},active:view=>current() && view===d && !running() && !ui.building()
     });
+    const canImprove=view=>current() && !!view && view===d && !running() && !manual(view.key) &&
+      !ui.building() && !S.when && !checking.has(view.key);
+    const commit=typeof ImproveCommit!=='undefined' && ui.post && ImproveCommit.create({
+      ui,active:canImprove,btn,warn,changed(view,{undo,warning,index}){
+        if(!view.dirty)drafts.delete(view.slot);
+        receipt=null;S.msg=null;
+        improve?.forget(view,index);
+        view.bad=!!warning;view.note=warning || (undo?'Previous instruction restored.':'Saved for future runs.');
+        paint();
+      }
+    });
+    const improve=typeof WorkflowImprove!=='undefined' && ui.post ? WorkflowImprove.create({
+      ui,btn,active:canImprove,commit,content,warn,canContinue:view=>!!line()?.route||M.simple(line())
+    }):null;
     const apps = typeof WorkflowApps === 'undefined' || typeof AppsUI === 'undefined' ? null :
       WorkflowApps.create({apps:AppsUI,esc,paint,focus:ui.focus,assign:setDestination,
         post:(url,body)=>Harness.api.post(url,body),
@@ -69,6 +83,7 @@ const WorkflowStrip = (() => {
       ui.focus('[data-work-app="target"]');
     }
     function park() {
+      improve?.hide();commit?.reset?.();
       if(floorReview) {floorReview=null;page='';projection()?.clear();}
       apps?.close();
       if (d && d.dirty) drafts.set(d.slot,d);
@@ -201,7 +216,7 @@ const WorkflowStrip = (() => {
       // A routine ID also identifies past and future runs. Follow only the
       // specific job on this crate, leaving edits and historical views alone.
       if (p?.kind==='cron' && p.jobId && current() && d?.key && p.lineId===d.key &&
-          !S.when && !pending(d.key) && !d.dirty && !d.pick && !d.history && !d.activeId &&
+          !S.when && !improve?.isActive() && !commit?.html?.(d) && !pending(d.key) && !d.dirty && !d.pick && !d.history && !d.activeId &&
           d.job?.id!==p.jobId && d.job?.status!=='running') {
         apps?.close();
         Object.assign(d, {activeId:p.jobId, follow:true, job:null, read:{}, i:0, mode:'step',
@@ -494,7 +509,10 @@ const WorkflowStrip = (() => {
     }
     function content() {
       const j=d.job, t=d.tasks[d.i];
-      if (!j || d.dirty) return {};
+      if (!j) return {};
+      // An edited instruction can still be compared to its prior output.
+      // Never attach a different person's or a removed step's result to a draft.
+      if(d.dirty && !attempts(t).length)return {};
       const all=attempts(t), r=all.find(a=>a.runId===d.attempt)||all[0];
       const data=r && d.read[r.runId], input=d.mode==='input';
       // A route with gates has a job result of its own. For a linear workflow
@@ -517,9 +535,10 @@ const WorkflowStrip = (() => {
       const v=content(), r=v.r, input=d.mode==='input', fs=input?[]:v.data?.files||[];
       const tab=(key,text)=>'<button type="button" data-strip="'+key+'" aria-pressed="'+(key===d.mode)+'">'+text+'</button>';
       return '<div class="ws-output"><div class="ws-actions">'+
-        (v.jobLevel?'<b>Job result</b>':v.review?'':tab('step','Output')+(r?tab('input','Input'):''))+
+        (v.jobLevel?'<b>Job result</b>':v.review?'':tab('step',d.dirty?'Last output':'Output')+(r?tab('input','Input'):''))+
         (v.all?.length>1?'<select aria-label="Attempt" id="ws-attempt">'+v.all.map((a,i)=>'<option value="'+esc(a.runId)+'"'+(a===r?' selected':'')+'>Attempt '+(v.all.length-i)+'</option>').join('')+'</select>':'')+
         '<span class="ws-tools">'+(apps && v.finalResult && v.text && !running()?apps.result(d.job,waitingForApp()):'')+
+          (improve && v.text && r && !v.jobLevel && !input && !running() && !demo() ? btn('improve','Improve','wi-open'):'')+
           (v.text?btn('copy','Copy'):'')+
           (d.expanded || v.text?btn('expand',d.expanded?'Back':'Open'):'')+
           (!v.text && !running()?(r && v.data && !v.data.loading?btn('retry','Retry'):'')+btn('details','Job details ›'):'')+'</span></div>'+
@@ -617,9 +636,10 @@ const WorkflowStrip = (() => {
       return '<select aria-label="Workflow room" id="ws-room">'+(missing?'<option value="">Choose room</option>':'')+rooms().map(r=>'<option value="'+esc(r.id===selected?d.room:r.id)+'"'+(r.id===selected?' selected':'')+'>'+esc(r.name)+'</option>').join('')+'</select>';
     }
     function editor(t, live, issue) {
-      const editable=!live && !d.locked, result=d.job && !d.dirty;
+      const editable=!live && !d.locked, result=d.job && (!d.dirty || attempts(t).length);
       const choices=d.pick && editable ? '<div class="ws-pick" role="group" aria-label="Who should do step '+(d.i+1)+'?">'+ui.crew().map(a=>
         '<button type="button" data-assign-strip="'+esc(a.id)+'" aria-pressed="'+(t.aid===a.id)+'"'+crewInk(a.id)+'>'+face(a.id,22)+esc(name(a.id))+'</button>').join('')+
+        (d.i>0 && ui.crew().length===1?'<span class="dim">Add another agent in Crew → Recruit</span>':'')+
         (d.tasks.length>1 && (!t.id || auto())?btn('remove','Remove step'):'')+'</div>' : '';
       const missing=needsWeb();
       return choices+'<textarea aria-label="Step purpose" id="ws-purpose" rows="2" maxlength="2000" placeholder="What should this step do?"'+
@@ -637,9 +657,14 @@ const WorkflowStrip = (() => {
     function html(f) {
       if (!d) return '<section class="ws-strip">'+(page==='activity'?WorkActivity.html(activity,esc,name,btn):directory(f))+'</section>';
       const l=lineOf(f,d.key), live=running(), t=d.tasks[d.i];
-      if (!t || d.key && !l) return '<section class="ws-strip">'+btn('home','‹ Work')+' This workflow is no longer on the floor.</section>';
+      if (!t || d.key && !l) {
+        improve?.hide();
+        return '<section class="ws-strip">'+btn('home','‹ Work')+' This workflow is no longer on the floor.</section>';
+      }
       d.locked=!!l && !M.simple(l);
       const timing=S.when?.strip;
+      const coaching=commit?.html?.(d)||improve?.html(d);
+      if(coaching)return coaching;
       const review=edits?.html?.(d);
       if(review) return review;
       const picker=apps?.picker(d);
@@ -672,6 +697,8 @@ const WorkflowStrip = (() => {
       const ack=!d.dirty && !live && !timing && (checking.get(d.key) || (receipt?.key===d.key && receipt));
       const save=change && !plan && (!d.key || d.dirty || once);
       const needsSave=d.dirty && reusable(l);
+      const retry=improve && !demo() && !d.locked && !timing && !live && d.dirty && t.text.trim() &&
+        (d.job?d.mode==='step' && !!content().text && !!content().r:!d.i);
       const issue=change && !d.expanded?homeIssue(f.st):null, update=shapeChanged(l,d.tasks.length);
       const more='<button type="button" data-strip="options" aria-label="More workflow options" title="'+
         (d.dirty || !l?d.example?'Original reply and draft options':'Draft options':'Layout &amp; history')+'">•••</button>';
@@ -683,6 +710,7 @@ const WorkflowStrip = (() => {
           stoppable?btn('stop','Stop'):'<span>In progress</span>'):
           d.locked ? btn('advanced','Route settings ›')+more : plan? (d.space?btn('place',d.space.rect?'Expand & place':'Place conveyor','ws-primary'):'') :
           btn('repeat',when,'ws-clock')+(save?btn('save',keep,readyToKeep || preview || needsSave?'ws-primary':''):'')+
+          (retry?btn('step-try',d.job?'Try again':'Try step'):'')+
           (needsSave || preview || issue?'':btn('run',runLabel,readyToKeep?'':'ws-primary',!!outgoing || !!manual(d.key) || !!ack && ack.state!=='confirmed'))+more)+'</div>';
       const webRecord=d.job && !d.dirty && !live && ui.web(d.job.text || '') && attempts(d.tasks[0])[0];
       const proof=webRecord && d.read[webRecord.runId];
@@ -706,7 +734,7 @@ const WorkflowStrip = (() => {
         (timing?'<div class="ws-timer">'+ui.clockHTML(S.when)+'</div>':
           d.expanded?output():cards(l)+(d.mode==='final' && d.job && !d.dirty?output():editor(t,live,issue)))+homeBanner(issue,f.st)+
         ((!note && !floorAction) || d.bad?'':'<footer><span role="status" class="'+(ack?.state==='failed' || S.msg?.bad || (webNote && !proof?.web)?'ws-warn':'')+'">'+esc(note)+'</span>'+
-          floorAction+(ack?.state==='failed'?'<button data-recheck="'+esc(ack.key)+'">Check again</button>':
+          (commit?.canUndo?.(d)?btn('undo-improve','Undo'):'')+floorAction+(ack?.state==='failed'?'<button data-recheck="'+esc(ack.key)+'">Check again</button>':
             ack?.state==='confirmed' && ack.record.grow?btn('undo-grow','Undo expansion'):'')+'</footer>')+'</section>';
     }
     function changed() {
@@ -926,7 +954,8 @@ const WorkflowStrip = (() => {
         if (!b || !strip.contains(b) || !valid() || S.when?.saving) return;
         if (apps && b.dataset.workApp) return apps.click(b.dataset.workApp,view);
         const a=b.dataset.strip;
-        if(edits?.click?.(a,view)) return;
+        if(a!=='home' && (edits?.click?.(a,view) || commit?.click?.(a,view) || improve?.click(a,view)))return;
+        if(a==='undo-improve' && commit?.canUndo?.(view))return commit.undo(view);
         if (a==='new') return fresh();
         if (a==='tasks') return ui.tasks();
         if (a==='activity'||a==='refresh-activity') return monitor();
