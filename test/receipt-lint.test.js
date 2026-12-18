@@ -226,6 +226,64 @@ const ERROR_THEN_OK = log([
     A.eq([inline.steps, inline.glued, inline.clean], [3, 0, true], 'L9 runner-shaped text that is not a whole runner line stays step output');
     A.eq([lint.lintLog(CLEAN, null).incomplete, lint.lintLog(ERROR_THEN_OK, null).incomplete], [[], []], 'L9 a complete run with its tally is read whole');
 
+    // The concurrent runner buffers each step with its own result. Positions are manifest ids.
+    const banner = 'run-fast-tests: running 4 step(s) with concurrency 2 (3 parallel, 1 serial)';
+    const a = step(1, 4, 'test/a.test.js'), b = step(2, 4, 'test/b.test.js');
+    const c = step(3, 4, 'test/c.test.js'), d = step(4, 4, 'test/d.test.js');
+    const pooled = [banner, c, a, d, b, ...tail(4)];
+    const check = lines => lint.lintLog(log(lines), null);
+    const good = check(pooled);
+    A.eq([good.clean, good.runs, good.steps, good.ok], [true, 1, 4, 4], 'parallel results count once in completion order');
+    A.ok(check(pooled.concat(pooled)).clean, 'two complete runs with the same label and size stay separate');
+    const badPool = lint.lintLog(log([banner, 'Error: planted delivery was not recorded', c, a, 'FAIL: hidden' + d,
+      'Error: planted delivery was not recorded', b, ...tail(4)]), allow);
+    A.eq(badPool.falseGreens.map(r => [r.position, r.step]), [['3/4', 'test/c.test.js'], ['4/4', 'test/d.test.js']], 'parallel errors follow their own result, even glued');
+    A.eq(badPool.allowed.map(r => r.step), ['test/b.test.js'], 'allow-list matches the right parallel step only');
+    const retry = 'run-fast-tests: step 2/4 failed (exit 1) in its quarantined flaky case (test/flaky.list) \u2014 retrying once: node test/b.test.js';
+    const attempts = [banner, c, a, d, 'FAIL: first attempt', retry];
+    const retried = check([...attempts, b, ...tail(4)]);
+    A.ok(retried.clean, 'only the scored attempt counts');
+    A.eq(retried.retried, [{ position: '2/4', step: 'test/b.test.js' }], 'a retry in the serial tail uses its manifest id');
+    A.eq(check([...attempts, 'Error: retry', b, ...tail(4)]).falseGreens.map(r => r.step), ['test/b.test.js'], 'retry errors still count');
+    const redPool = check([banner, c, 'Error: red', step(1, 4, 'test/a.test.js', 'FAILED (exit 1)'), d, b,
+      tail(4)[0], 'run-fast-tests: FAILED \u2014 1 of 4 step(s) failed', 'gate: running it ALONE',
+      step(1, 1, 'test/a.test.js'), ...tail(1)]);
+    A.eq([redPool.steps, redPool.red, redPool.runs, redPool.incomplete, redPool.falseGreens], [5, 1, 2, [], []], 'a solo rerun after a complete pool preserves the original red');
+    for (const [why, lines] of [
+      ['missing banner', pooled.slice(1)],
+      ['inconsistent banner counts', [banner.replace('3 parallel', '2 parallel'), ...pooled.slice(1)]],
+      ['nested banner', [banner, ...pooled]],
+      ['missing step', [banner, c, a, d, ...tail(4)]],
+      ['duplicate', [banner, b, ...pooled.slice(1)]],
+      ['extra zero', [banner, step(0, 4, 'zero.js'), ...pooled.slice(1)]],
+      ['out of range', [banner, step(5, 4, 'fifth.js'), ...pooled.slice(1)]],
+      ['wrong denominator', [banner, step(2, 5, 'other.js'), ...pooled.slice(1)]],
+      ['different runner', [banner, a.replace('run-fast-tests', 'other'), ...pooled.slice(1)]],
+      ['bad result', [banner, a.replace(' ok ', ' ?? '), ...pooled.slice(1)]],
+      ['corrupt separator', [banner, c, a.replace('\u2014', 'broken'), d, b, ...tail(4)]],
+      ['two results glued', [banner, a + c, ...pooled.slice(2)]],
+      ['wrong clock', [...pooled.slice(0, -2), tail(4)[0].replace(' in ', ' in garbage in '), tail(4)[1]]],
+      ['unattributed signal', [...pooled.slice(0, -1), 'Error: orphan', tail(4)[1]]],
+      ['unscored timeout', [banner, 'run-fast-tests: step 1/4 TIMED OUT after 1.0s', ...pooled.slice(1)]],
+      ['incomplete tally', [...pooled.slice(0, -2), 'run-fast-tests: ran 3 of 4 step(s) in 0m02s', tail(4)[1]]],
+      ['no tally', pooled.slice(0, -2)],
+      ['duplicate tally', [...pooled, tail(4)[0]]],
+      ['after tally', [...pooled.slice(0, -1), a, tail(4)[1]]],
+      ['after summary', [...pooled, c]],
+      ['no summary', pooled.slice(0, -1)],
+      ['wrong summary', [...pooled.slice(0, -1), tail(3)[1]]],
+      ['green with red step', [banner, c, a, step(4, 4, 'test/d.test.js', 'FAILED (exit 1)'), b, ...tail(4)]],
+      ['retry wrong path', [...attempts, step(2, 4, 'other.js'), ...tail(4)]],
+      ['retry twice', [...attempts, retry, b, ...tail(4)]],
+      ['retry without a quarantined assertion', [banner, c, a, d, 'Error: first attempt', retry, b, ...tail(4)]],
+      ['ambiguous retry', [banner, c, a, retry, d, b, ...tail(4)]],
+      ['truncated stdout', [banner, '[run-test-list: stdout output truncated at 1048576 bytes]', ...pooled.slice(1)]],
+      ['truncated stderr', [banner, '[run-test-list: stderr output truncated at 1048576 bytes]', ...pooled.slice(1)]]
+    ]) {
+      const invalid = check(lines);
+      A.ok(!invalid.clean && invalid.incomplete.length, 'reject a damaged parallel log - ' + why);
+    }
+
     // L10 real runner
     const runDir = path.join(dir, 'runner');
     fs.mkdirSync(runDir);
@@ -238,7 +296,7 @@ const ERROR_THEN_OK = log([
     // the steps run with the fixture folder as their cwd, so each result line names a bare file and a temp path with a
     // space in it cannot matter; the repo's slow and flaky lists are left out
     put('drive.mjs', "const { runList } = await import(process.argv[2]);\n" +
-      "process.exit(await runList({ listFile: process.argv[3], cwd: process.argv[4], label: 'run-test-list', slowList: null, flakyList: null }));\n");
+      "process.exit(await runList({ listFile: process.argv[3], cwd: process.argv[4], label: 'run-test-list', slowList: null, flakyList: null, concurrency: process.argv[5], serialList: process.argv[6] || null }));\n");
     const RUNNER = path.join(root, 'scripts', 'run-test-list.mjs');
     const ran = spawnSync(process.execPath, [path.join(runDir, 'drive.mjs'), pathToFileURL(RUNNER).href, path.join(runDir, 'mini.list'), runDir],
       { encoding: 'utf8', timeout: 90000, windowsHide: true });
@@ -248,6 +306,15 @@ const ERROR_THEN_OK = log([
     A.eq(real.falseGreens.map(r => [r.position, r.step]), [['3/4', 'b.js']], 'L10 the hidden error-then-OK step after the glued line is a false green');
     const realRun = quietMain([write('real-runner.log', ran.stdout || ''), '--no-allow']);
     A.eq(realRun.code, 1, 'L10 the CLI fails the real runner log');
+    // Put id 1 in the serial tail so completion order cannot accidentally match the manifest.
+    put('serial.list', 'c.js\n');
+    const concurrent = spawnSync(process.execPath, [path.join(runDir, 'drive.mjs'), pathToFileURL(RUNNER).href,
+      path.join(runDir, 'mini.list'), runDir, '2', path.join(runDir, 'serial.list')],
+      { encoding: 'utf8', timeout: 90000, windowsHide: true });
+    A.eq(concurrent.status, 0, 'the parallel runner also scores the hidden failure green');
+    const actual = lint.lintLog(concurrent.stdout || '', null);
+    A.eq([actual.steps, actual.ok, actual.glued, actual.incomplete.length], [4, 4, 1, 0], 'the actual parallel runner is read to its summary');
+    A.eq(actual.falseGreens.map(r => [r.position, r.step]), [['3/4', 'b.js']], 'parallel output stays paired with its own step');
   } finally {
     try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {}
   }
