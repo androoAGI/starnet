@@ -155,7 +155,7 @@ const SYNC_BASELINE = {
   'halt.js': 1,
   'harness-import.js': 1,
   'http-body.js': 2,
-  'index.js': 279,   // 325 -> 279: 11 route modules extracted to sidecar/routes/ with failNote/explicit handling (op10-sidecar-split)
+  'index.js': 277,   // 279 -> 277: workspace downloads handle open errors and response close without empty catches
   'ledger.js': 1,
   'logbound.js': 2,
   'loop.js': 2,   // AUDITED — 2 left: aborted sleep() during retry backoff (x2)
