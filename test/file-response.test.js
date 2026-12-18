@@ -55,4 +55,39 @@ A.ok(F.DOC_VIEW_MAX_BYTES >= 256 * 1024 && F.DOC_VIEW_MAX_BYTES <= 4 * 1024 * 10
   A.ok(/<pre[^>]*>/.test(F.documentViewHtml('rows.csv', 'a,b\n1,2')) && !/<pre[^>]*>/.test(F.documentViewHtml('n.md', 'hello')), 'other text formats keep the <pre> reading view');
 }
 
-A.report('file-response.test');
+// Drive the workspace route at the instant a deleted chat's attachment disappears.
+// A stat can succeed just before open fails. Once streaming starts, an error must
+// abort the transfer instead of turning a truncated download into a normal end.
+async function checkOpen() {
+  const { EventEmitter } = require('node:events');
+  const { readSidecarSource } = require('./helpers/source.js');
+  const body = A.fnBody(readSidecarSource(), 'async function serveWorkspaceFile(');
+  const check = async (size, range) => {
+    let stream;
+    const fs = { createReadStream() { stream = new EventEmitter(); stream.pipe = () => { res.piped = true; }; return stream; } };
+    const serve = require('node:vm').runInNewContext('(' + body + ')', {
+      ...F, fs, URL, path, refuseBadAgentId: () => false,
+      fsJail: { resolveInside: async () => ({ abs: 'note.txt' }) },
+      fsp: { stat: async () => ({ isFile: () => true, size }) }
+    });
+    const req = Object.assign(new EventEmitter(), { method: 'GET', url: '/api/file?path=note.txt', headers: { range } });
+    const res = Object.assign(new EventEmitter(), {
+      writeHead(status, headers) { this.headersSent = true; this.status = status; this.headers = headers; },
+      end() { this.ended = true; }, destroy() { this.destroyed = true; }
+    });
+    await serve(req, res);
+    return { res, stream };
+  };
+  const gone = await check(8);
+  A.ok(!gone.res.headersSent && !gone.res.piped, 'no success headers before open');
+  gone.stream.emit('error', Object.assign(new Error('removed'), { code: 'ENOENT' }));
+  A.ok(gone.res.status === 404 && gone.res.ended && !gone.res.destroyed, 'a vanished upload returns a complete missing response');
+  const part = await check(8, 'bytes=1-3');
+  part.stream.emit('open', 4);
+  A.ok(part.res.status === 206 && part.res.headers['Content-Length'] === 3 && part.res.piped, 'open commits the original range response');
+  part.stream.emit('error', new Error('interrupted'));
+  A.ok(part.res.destroyed && !part.res.ended, 'a read failure after headers aborts the transfer');
+  const empty = await check(0);
+  A.ok(empty.res.status === 200 && empty.res.ended && !empty.stream, 'an empty file completes without an invalid byte range');
+}
+checkOpen().then(() => A.report('file-response.test')).catch(e => { console.error(e); process.exitCode = 1; });

@@ -30379,14 +30379,21 @@ async function serveWorkspaceFile(req, res) {
   }
   headers['Content-Length'] = (end - start + 1);
 
-  // HEAD: browsers/players probe with it before streaming — answer headers only.
-  if (req.method === 'HEAD') { res.writeHead(code, headers); return res.end(); }
+  if (req.method === 'HEAD' || st.size === 0) { res.writeHead(code, headers); return res.end(); }
 
-  res.writeHead(code, headers);
+  // Forgetting a chat can remove an upload between stat and open. Commit success only once the file is open.
   const stream = fs.createReadStream(abs, { start, end });
-  stream.on('error', () => { try { res.destroy(); } catch (_) {} });
-  req.on('close', () => { try { stream.destroy(); } catch (_) {} });   // client navigated away / closed the tab
-  stream.pipe(res);
+  stream.once('open', () => {
+    if (res.destroyed) return stream.destroy();
+    res.writeHead(code, headers);
+    stream.pipe(res);
+  });
+  stream.on('error', () => {
+    if (res.destroyed) return;
+    if (res.headersSent) return res.destroy();   // never finish a truncated download as if complete
+    res.writeHead(404); res.end('not found');
+  });
+  res.once('close', () => stream.destroy());
 }
 // GET /api/notebook?agent=<id> — read-only JSON view of the agent's own notebook (its memory.md in the
 // dossier). The agent WRITES these notes itself via the notebook tool during runs; this route only reads
