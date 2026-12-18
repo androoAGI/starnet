@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "031d619e98c759cd94a2d10d770413aef1652177",
+    "sourceCommit": "00b61e4b0a41e81413dfdd960df27c155f29179f",
     "pathSetSha256": "f3f948ed5e845056f2e6d97dc5db4bead5cc244d148054adb8d28efbd6e36c1d",
     "files": [
       {
@@ -1633,8 +1633,8 @@
       },
       {
         "path": "frontend/app/voice.js",
-        "bytes": 159817,
-        "sha256": "06a5b8d8b5738e129a4160aeb3f37f7f60d4e4b55c350ada052f969eb3d789ca"
+        "bytes": 160181,
+        "sha256": "0f3530e48d8ab62f8beaf914c3331d8ec05d3a0e5a71daf1c3dd35239ad8a64a"
       },
       {
         "path": "frontend/app/waitanchor.js",
@@ -1713,8 +1713,8 @@
       },
       {
         "path": "frontend/app/workflowapps.js",
-        "bytes": 7596,
-        "sha256": "17957e3a76b6c797edcd37d30aa78cd98ce80b30cf7a8c0ed14240098ffef494"
+        "bytes": 7762,
+        "sha256": "c6ff78193af14058695f6515e379827eac597b5ce489fedb5226ad54d416ce7a"
       },
       {
         "path": "frontend/app/workflowedit.js",
@@ -1738,8 +1738,8 @@
       },
       {
         "path": "frontend/app/workflowstrip.js",
-        "bytes": 71018,
-        "sha256": "f45ee653d5b572559a7593b7bf6dfe0316a566f5436c664ed7358dc97e919f6a"
+        "bytes": 71026,
+        "sha256": "ba0c2a20c79537b0d081ef9f0a8979c6747471075e3423bedb3262d5f6576f87"
       },
       {
         "path": "frontend/app/workflowtakeoverstore.js",
