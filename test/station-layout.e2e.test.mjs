@@ -232,6 +232,10 @@ try {
     && heldAfter.full && heldAfter.cropped && heldAfter.sync.pending
     && heldAfter.sync.hash === heldBefore.sync.hash && heldAfter.sync.lastHash === heldBefore.sync.lastHash
     && !heldAfter.sync.inflight && heldAfter.posts === heldBefore.posts, JSON.stringify(heldAfter));
+  // The router reads the saved floor. Finish the debounced save before asking it to
+  // compare versions, while Build still holds back the new routing plan.
+  const savedEdit = await evalJS(cdp, 'CloudSave.flushForUpdate()');
+  check('the held floor is saved before the routing read', savedEdit?.ok === true, JSON.stringify(savedEdit));
   const run3 = await leadRun(base, token, 'why is step 2 not running?');
   const result3 = layoutResult(mock, run3, leadRequest(mock, run3));
   let P = null; try { P = JSON.parse(result3); } catch (_) { P = null; }
