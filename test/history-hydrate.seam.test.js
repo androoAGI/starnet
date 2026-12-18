@@ -158,7 +158,7 @@ async function makeEnv(root) {
 function page(env, opts) {
   const o = opts || {}, { W, HR, TM, Fit } = env.m, root = env.root;
   W.init(clone(env.doc));
-  const busy = new Set(), persisted = [], renders = { n: 0 }, polls = [], notes = [], copied = [];
+  const busy = new Set(), persisted = [], renders = { n: 0, searches: 0 }, polls = [], notes = [], copied = [];
   const api = harnessApi(env.tp.fetch);
   const ctx = vm.createContext({ TurnMerge: TM, HistoryFit: Fit, HistoryRef: HR, stationModes: {}, stationCaps: {}, Workstreams: W, Harness: { api },
     fetch: env.tp.fetch, Channels: { isBusy: id => busy.has(id), anyBusy: () => busy.size > 0 }, App: { persist() { persisted.push(clone(W.serialize().workstreams)); } },
@@ -182,6 +182,7 @@ function page(env, opts) {
   vm.runInContext(app.slice(receiptAt, receiptEnd) + '\nthis.railReceipt = railReceipt;', rail);
   const passAt = app.indexOf('  const HYDRATE_PER_TICK'), passEnd = app.indexOf('  let unsubscribeStationSave', passAt);
   const pass = vm.createContext({ Workstreams: W, Chat: { hydrateHistory: (ws, op) => ctx.api.hydrateHistory(ws, op) }, Channels: { anyBusy: () => busy.size > 0 }, renderRail() { renders.n++; },
+    el: id => id === 'ws-search' ? { value: 'pending query' } : null, renderSessionSearch() { renders.searches++; },
     PollGate: { every(fn, op) { const loop = { fn, op, stopped: false, stop() { loop.stopped = true; } }; polls.push(loop); return loop; } }, Date, Map, Promise });
   if (passAt > 0 && passEnd > passAt) vm.runInContext(app.slice(passAt, passEnd) + '\nthis.arm = armHistoryHydration; this.tick = hydrateTick;', pass);
   const open = id => { const ws = W.get(id); ctx.activeWs = ws; return ws; };
@@ -431,6 +432,7 @@ async function scenarios(root) {
       assert.equal(await p.tick(), false, 'no read while a run is live'); assert.equal(env.tp.rowsCalls().length, 0);
       p.busy.clear();
       assert.equal(await p.tick(), true);
+      assert.equal(p.renders.searches, 1, 'an active search refreshes once per batch of loaded chats');
       const readNow = STREAMS.concat(MANY).filter(id => !W.needsHydration(id));
       assert.deepEqual(readNow.slice().sort(), MANY.slice(-20).sort(), 'exactly twenty sessions were taken, the twenty most recently active (m05…m24)');
       assert.ok(W.needsHydration('m00') && W.needsHydration('m04') && STREAMS.every(id => W.needsHydration(id)), 'the older ones wait for the next tick');

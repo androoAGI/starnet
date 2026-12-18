@@ -1883,6 +1883,7 @@ const App = (() => {
       }
     } finally { hydrationTicking = false; }
     if (read && typeof renderRail === 'function') renderRail();
+    if (read && typeof renderSessionSearch === 'function' && el('ws-search')?.value.trim()) renderSessionSearch();
     return read > 0;
   }
   function armHistoryHydration() {
@@ -5357,27 +5358,29 @@ const App = (() => {
   }
   function renderSessionSearch() {
     const input = el('ws-search'), out = el('ws-search-results'), sessions = el('workstreams'); if (!input || !out) return;
+    const focused = document.activeElement?.closest?.('.ws-search-hit')?.dataset.id;
     const q = input.value.trim(); out.innerHTML = '';
-    // Search results replace the ordinary rail rows; showing both made a no-match result claim "nothing
-    // matches" while unrelated sessions stayed selectable directly underneath it.
+    // Results replace ordinary sessions while searching.
     if (sessions) sessions.hidden = railView !== 'sessions' || !!q;
     const agentHits = typeof StationUI !== 'undefined' && StationUI.filterCrew(q);
     if (!q) return;
-    // narrowed to one agent, search stays inside that agent's sessions (the chip above still names it)
-    const hits = Workstreams.search(q).filter(hit => { if (!railAgentFilter) return true; const w = Workstreams.get(hit.id); return !!(w && railHasAgent(w, railAgentFilter)); }).filter(hit => typeof RoomScope === 'undefined' || RoomScope.belongsToRoom(Workstreams.get(hit.id)));
+    const inScope = w => w && (!railAgentFilter || railHasAgent(w, railAgentFilter)) && (typeof RoomScope === 'undefined' || RoomScope.belongsToRoom(w));
+    const hits = Workstreams.search(q).filter(hit => inScope(Workstreams.get(hit.id)));
     for (const hit of hits) {
       const li = document.createElement('li'); li.className = 'ws-search-hit'; li.tabIndex = 0; li.dataset.id = hit.id;
-      // a delegated worker's words are found in its CONVERSATION: say whose work it was, and open it unfolded there
       const worker = hit.match === 'delegated' && hit.workerId ? Workstreams.get(hit.workerId) : null;
-      const title = document.createElement('b'); title.textContent = (hit.title || Workstreams.titleOf(hit.id)) + (worker ? ' · ' + (((agents.get(worker.agentId) || {}).name) || worker.agentId) + '\'s work' : '');
+      const title = document.createElement('b'); title.textContent = hit.title + (worker ? ' · ' + (((agents.get(worker.agentId) || {}).name) || worker.agentId) + '\'s work' : '');
       const snippet = document.createElement('small'); snippet.textContent = hit.snippet;
       li.append(title, snippet);
       const open = () => { switchWorkstream(hit.id); if (worker && typeof Delegated !== 'undefined' && Delegated.reveal) Delegated.reveal(worker.id); input.value = ''; renderSessionSearch(); if (typeof CrewRail !== 'undefined') CrewRail.found(hit.id); };
       li.onclick = open; li.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
       out.appendChild(li);
+      if (focused === hit.id) li.focus({ preventScroll: true });
     }
-    if (!hits.length && !agentHits) {
-      const li = document.createElement('li'); li.className = 'ws-search-empty'; li.textContent = 'No agents or chats found.'; out.appendChild(li);
+    const partial = Workstreams.searchIncomplete(inScope);
+    if (partial || (!hits.length && !agentHits)) {
+      const li = document.createElement('li'); li.className = 'ws-search-empty';
+      li.textContent = partial ? 'Some chat history hasn’t loaded yet.' : 'No agents or chats found.'; out.appendChild(li);
     }
   }
   function wireRailSearch() {

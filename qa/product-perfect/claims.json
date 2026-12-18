@@ -2051,8 +2051,8 @@
       },
       {
         "path": "frontend/app/app.js",
-        "bytes": 543646,
-        "sha256": "9fa0ae0c658061cb2d01525b69e7f06a293e0cab515b0c6baad47c79be67d8c2"
+        "bytes": 543621,
+        "sha256": "c306ec8984f0ce5efdd7e3a79668da66c62d397be5de15611d4babcc6e986b3b"
       },
       {
         "path": "frontend/app/approved-sheet-effects.js",
@@ -3771,8 +3771,8 @@
       },
       {
         "path": "frontend/app/workstreams.js",
-        "bytes": 86812,
-        "sha256": "107b6b7e9778716eb08f053f6ce83fb5a8d69cdb10eca964fed890639e38d46c"
+        "bytes": 87051,
+        "sha256": "2665f6f8f643784bef8d9f00ecb151de3979bb4ec92383e551df2d87fd5b355d"
       },
       {
         "path": "frontend/app/workview.js",

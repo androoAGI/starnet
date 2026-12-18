@@ -1099,6 +1099,10 @@
   }
 
   // ---------- search (title + visible message bodies; client-side, localStorage scale) ----------
+  // Packed messages may still yield more hits. A worker's hit belongs to its parent conversation.
+  function searchIncomplete(inScope) {
+    return ws.some(w => w.historyRef && inScope(isHidden(w) ? find(w.parentStreamId) : w));
+  }
   function search(q) {
     q = String(q || '').trim().toLowerCase();
     if (!q) return [];
@@ -1107,7 +1111,7 @@
       // a delegated worker's words are found, but the hit is its CONVERSATION (workerId says whose work it is)
       const hidden = isHidden(w);
       const title = safeTitle(w), ti = title.toLowerCase().indexOf(q);
-      if (!hidden && ti >= 0) { if (!seen.has(w.id)) { seen.add(w.id); out.push({ id: w.id, title: w.title, snippet: 'title match', match: 'title' }); } continue; }
+      if (!hidden && ti >= 0) { if (!seen.has(w.id)) { seen.add(w.id); out.push({ id: w.id, title, snippet: 'title match', match: 'title' }); } continue; }
       for (const m of visibleMessages(w)) {
         // Most queries do not occur in most turns. Check the raw text first so a miss does not pay
         // for every credential-redaction regex across the whole session archive. A raw candidate is
@@ -1122,8 +1126,8 @@
         const snippet = (start ? '…' : '') + body.slice(start, end).replace(/\s+/g, ' ').trim() + (end < body.length ? '…' : '');
         if (hidden) {
           const home = find(w.parentStreamId);
-          if (!seen.has(home.id)) { seen.add(home.id); out.push({ id: home.id, title: home.title, snippet, match: 'delegated', workerId: w.id }); }
-        } else if (!seen.has(w.id)) { seen.add(w.id); out.push({ id: w.id, title: w.title, snippet, match: 'transcript' }); }
+          if (!seen.has(home.id)) { seen.add(home.id); out.push({ id: home.id, title: safeTitle(home), snippet, match: 'delegated', workerId: w.id }); }
+        } else if (!seen.has(w.id)) { seen.add(w.id); out.push({ id: w.id, title, snippet, match: 'transcript' }); }
         break;
       }
     }
@@ -1234,7 +1238,7 @@
   }
 
   return {
-    init, reset, serialize, all, list, search, setConnectorHandoff, connectorHandoff, automationOf, railGroups,
+    init, reset, serialize, all, list, search, searchIncomplete, setConnectorHandoff, connectorHandoff, automationOf, railGroups,
     exportConversation, clearConversation, attachmentRefs, attachmentInUse, runIdsOf,
     previewArchive, archivePreview, canUndo, undoLast,
     create, startSession, isUntouched, adopt, get, active, activeId: getActiveId, generalId: getGeneralId, isHidden, homeOf, titleOf,
