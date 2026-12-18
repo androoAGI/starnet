@@ -50,8 +50,29 @@
   const clip = (v, n) => str(v).replace(/\s+/g, ' ').trim().slice(0, n);
 
   // the shared match shape: root + the cited line, normalized the declinedindex way (exact, never fuzzy).
-  function fingerprint(rootReal, quote) {
-    return (str(rootReal).toLowerCase() + '|' + str(quote).toLowerCase().replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 240);
+  function fullFingerprint(rootReal, quote) {
+    return (str(rootReal).toLowerCase() + '|' + str(quote).toLowerCase().replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim());
+  }
+
+  // The start of a long path can occupy the entire id. Keep short keys byte-for-byte
+  // compatible and compact longer values only after including all of the evidence.
+  function bounded(key, limit) {
+    if (key.length <= limit || typeof require !== 'function') return key;
+    return 'sha256:' + require('node:crypto').createHash('sha256').update(key).digest('hex');
+  }
+  function fingerprint(root, quote) {
+    return bounded(fullFingerprint(root, quote), 240);
+  }
+  function projectKeys(kind, root, quote, now) {
+    const full = fullFingerprint(root, quote);
+    const fp = bounded(full, 240);
+    return { id: kind + ':' + bounded(fp, 80) + ':' + now, fingerprint: fp,
+      // Only the eligibility check needs the old prefix, before stage normalizes the row.
+      ...(full.length > 240 ? { legacyFingerprint: full.slice(0, 240) } : {}) };
+  }
+  function recommendationId(finding) {
+    // Document fingerprints already consist of two hashes. Preserve their established ledger keys.
+    return 'discovery:' + (finding.kind === 'client-update' ? finding.fingerprint.slice(0, 100) : bounded(finding.fingerprint, 100));
   }
 
   const baseName = (p) => {
@@ -84,20 +105,20 @@
     if (status.length) {
       const quote = status.slice(0, 3).join(' · ');
       out.push({
-        id: 'wip:' + fingerprint(rootReal, base + ' wip').slice(0, 80) + ':' + now,
+        ...projectKeys('wip', rootReal, 'wip ' + quote, now),
         root: rootReal, displayPath, kind: 'wip',
         title: clip('uncommitted work sitting in ' + base + ' (' + status.length + (status.length >= 24 ? '+' : '') + ' file' + (status.length === 1 ? '' : 's') + ')', TITLE_MAX),
-        quote, fingerprint: fingerprint(rootReal, 'wip ' + quote), at: now
+        quote, at: now
       });
     }
 
     const todos = sec('TODO / FIXME markers');
     for (const line of todos.slice(0, TODO_PER_ROOT)) {
       out.push({
-        id: 'todo:' + fingerprint(rootReal, line).slice(0, 80) + ':' + now,
+        ...projectKeys('todo', rootReal, line, now),
         root: rootReal, displayPath, kind: 'todo',
         title: clip('a marker your code left in ' + base + ': ' + line.replace(/^[^:]*:\d+:\s*/, ''), TITLE_MAX),
-        quote: line, fingerprint: fingerprint(rootReal, line), at: now
+        quote: line, at: now
       });
     }
     return out;
@@ -122,6 +143,13 @@
       }
       return row;
     }).filter(Boolean).slice(-STAGED_CAP);
+    // Repair duplicate handles in a saved pre-upgrade shelf before exposing actions.
+    const seen = new Set();
+    for (const row of staged) {
+      if (seen.has(row.id)) row.id = row.kind + ':' + bounded(row.fingerprint, 80) + ':' + row.at;
+      while (seen.has(row.id)) row.id += '-';
+      seen.add(row.id);
+    }
     const caplist = (v, cap) => (Array.isArray(v) ? v : []).map(s => str(s).slice(0, 240)).filter(Boolean).slice(-cap);
     const perRoot = {};
     if (x.perRoot && typeof x.perRoot === 'object') {
@@ -155,6 +183,8 @@
     const s = normalize(state);
     const fp = str(finding && finding.fingerprint);
     if (!fp) return false;
+    const old = finding.legacyFingerprint;
+    if (old && (s.staged.some(f => f.fingerprint === old) || s.denylist.includes(old) || s.resolved.includes(old))) return false;
     if (s.staged.some(f => f.fingerprint === fp)) return false;         // already on offer
     if (s.denylist.indexOf(fp) >= 0) return false;                      // the Commander said no — forever
     if (s.resolved.indexOf(fp) >= 0) return false;                      // already picked up — don't re-nag
@@ -239,7 +269,7 @@
   return {
     STATE_VERSION, CYCLE_MIN_GAP_MS, ROOT_SCAN_GAP_MS, ROOTS_PER_CYCLE, TODO_PER_ROOT,
     STAGED_CAP, FINDING_TTL_MS, LEDGER_CAP, DENYLIST_CAP, RESOLVED_CAP, KINDS,
-    fingerprint, baseName, extractFindings, normalize, note, eligible, stage, markScanned,
+    fingerprint, recommendationId, baseName, extractFindings, normalize, note, eligible, stage, markScanned,
     dismiss, accept, sweep, decide, findingsForRoot
   };
 });

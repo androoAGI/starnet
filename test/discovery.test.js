@@ -150,4 +150,21 @@ A.ok(D.fingerprint(ROOT, 'todo one') !== D.fingerprint('D:\\other', 'todo one'),
   A.eq(s.perRoot.r.lastScanAt, 0, 'an unreadable clock is zero, not NaN');
 }
 
+// One scan of a deep project must preserve each independent action after save and reload.
+for (const depth of [110, 260]) {
+  const root = ROOT + 'x'.repeat(depth);
+  const rows = D.extractFindings(fakeScan(), { root, now: T });
+  const saved = rows.reduce((s, f) => D.stage(s, f, { now: T }), null);
+  const loaded = D.normalize(JSON.parse(JSON.stringify(saved)));
+  A.eq(new Set(loaded.staged.map(f => f.id)).size, 4, 'WIP and three markers keep separate handles');
+  const old = D.normalize({ staged: rows.map(f => ({ ...f, id: f.kind + ':shared-prefix' })) });
+  A.eq(new Set(old.staged.map(f => f.id)).size, 4, 'an existing shelf with duplicate actions gets independent handles');
+  A.eq(D.accept(old, old.staged[2].id, { now: T + 1 }).staged.length, 3, 'accepting one old marker preserves its siblings');
+  const next = D.dismiss(loaded, rows[2].id, { now: T + 1 });
+  A.eq(next.staged.length, 3, 'dismiss affects one marker only');
+  A.ok(next.staged.some(f => f.quote === rows[1].quote), 'the adjacent marker is untouched');
+  A.eq(D.eligible(D.normalize(next), rows[2]), false, 'dismissal survives reload');
+  A.eq(D.eligible({ resolved: [root.toLowerCase().slice(0, 240)] }, rows[2]), depth <= 240,
+    'a pre-upgrade decision with a clipped fingerprint stays binding');
+}
 A.report('discovery engine');

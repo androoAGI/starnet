@@ -135,7 +135,16 @@ function makeScoutDiscoveryRoutes(deps) {
     if (decision === 'validate') return json(200, { ok: true, validated: true, item });
     discoveryState = getDiscoveryState();
     setDiscoveryState(decision === 'accept' ? Discovery.accept(discoveryState, id, { now: now() }) : Discovery.dismiss(discoveryState, id, { now: now() }));
-    await recommendationLedger.verdict('discovery:' + item.fingerprint.slice(0, 100),
+    // Before 0.17 a clipped ledger id could name another finding in the same project.
+    // Only update a legacy impression if its stored target, kind and citation agree.
+    let ledgerId = Discovery.recommendationId(item);
+    if (item.kind !== 'client-update' && item.fingerprint.length > 100) {
+      const rows = recommendationLedger.read().entries;
+      const legacyId = 'discovery:' + item.fingerprint.slice(0, 100);
+      if (!rows.some(e => e.id === ledgerId) && rows.some(e => e.surface === 'discovery' && e.id === legacyId && e.kind === item.kind &&
+          e.target === item.root.slice(0, 240) && e.evidence.some(v => v.quote === item.quote.slice(0, 280)))) ledgerId = legacyId;
+    }
+    await recommendationLedger.verdict(ledgerId,
       decision === 'accept' ? 'accepted' : 'declined',
       decision === 'accept' ? 'accepted' : String(body.reason || 'not_relevant'), now()).catch(swallow('recledger.verdict', null));
     persistDiscovery();

@@ -10721,7 +10721,7 @@ async function scanDocumentSource(now, force) {
     if (!Discovery.eligible(discoveryState, finding)) continue;
     discoveryState = Discovery.stage(discoveryState, finding, { now });
     staged++;
-    await recommendationLedger.record({ id: 'discovery:' + finding.fingerprint.slice(0, 100),
+    await recommendationLedger.record({ id: Discovery.recommendationId(finding),
       surface: 'discovery', kind: finding.kind, title: finding.title, target: finding.root,
       evidence: finding.evidence.map((e, i) => ({ id: 'document-' + i, type: 'quote', quote: e.path + ':' + e.line + ': ' + e.quote })),
       readiness: { ready: true, reasons: [] }, projectId: finding.root, modelVersion: 'document-discovery-v1',
@@ -10774,7 +10774,7 @@ async function runDiscoveryCycle(opts) {
       // a legitimately re-staged finding could never mint a fresh impression (record() short-circuits on an
       // existing id). The server sweep now drops the lapsed unanswered row, which also frees the id.
       recommendationLedger.record({
-        id: 'discovery:' + f.fingerprint.slice(0, 100),
+        id: Discovery.recommendationId(f),
         surface: 'discovery', kind: f.kind, title: f.title, target: f.root,
         evidence: [{ id: 'scan', type: 'quote', quote: f.quote }],
         readiness: { ready: true, reasons: [] }, projectId: f.root, modelVersion: 'discovery-v1',
