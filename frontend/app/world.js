@@ -8373,8 +8373,8 @@ const World = (() => {
           if (!plausibleMag || mintedTint || ratioDrift) fail(!plausibleMag ? 'implausible magnitude' : mintedTint ? 'minted tint' : 'channel-ratio drift');
           else if (++_glProbeClean >= 3) _glProbeOk = true;   // three clean readings — trust this GL stack for the session
         } else if (postSum > preSum * 1.15 + 45) {
-          // On macOS the wash can start during the dark awakening. Check for it
-          // without consuming the probe budget before the room lights up.
+          // the reported mac scenario: a wash during the dark awakening. Check
+          // for brightening without consuming the lit-frame probe budget.
           fail('bright output minted from a dark input');
         }
         // The platform probe must see a neutral warp. Reuse its upload for
