@@ -148,6 +148,24 @@ const lastSR = () => srInstances[srInstances.length - 1];
     A.ok(t.sent().length === 1, 'mixing: the transcript still sends');
   }
 
+  // Browser abort may deliver a late interim before onend, without any onFinal.
+  for (const typed of ['', 'my edits']) {
+    const t = boot();
+    t.Voice.startListening(); await tick();
+    lastSR().fireInterim('old preview');
+    if (typed) t.input.value = typed;
+    t.Voice.endSession('disconnect');
+    lastSR().fireInterim('too late');
+    await tick();
+    A.eq(t.input.value, typed, 'abort clears only its own preview and rejects late words');
+    t.Voice.startListening(); await tick();
+    lastSR().fireInterim('next preview');
+    A.eq(t.input.value, typed || 'next preview', 'the next take starts with the correct draft');
+    t.Voice.endSession('disconnect'); await tick();
+    A.eq(t.input.value, typed, 'the next cancelled preview also clears without a late event');
+    A.eq(t.sent().length, 0, 'no cancelled draft sent');
+  }
+
   // --- webSpeech: a dead listen clears only ITS OWN preview; a fresh listen never inherits ------
   {
     const t = boot();

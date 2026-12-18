@@ -180,6 +180,24 @@ const chromeUad = (arch, opts = {}) => ({
   A.eq(await runSite({ userAgent: UA.win, platform: 'Win32' }, ''),
     { windows: 'detected', arm: '', intel: '', which: false }, 'Windows: the Windows card is DETECTED');
 
+  // Release uploads can put updater signatures before the installers.
+  const release = site.slice(end,site.indexOf('/* ---------- copy buttons'));
+  for (const signedFirst of [true,false]) {
+    const repo = 'androoAGI/starnet-releases';
+    const prefix = 'https://github.com/' + repo + '/releases/download/v1.0.0/StarNet_1.0.0_';
+    const buttons = ['x64-setup.exe','aarch64.dmg','x64.dmg','missing.dmg'].map(suffix=>({href:'fallback',getAttribute:()=>suffix}));
+    const assets = ['x64-setup.exe.sig','x64-setup.exe','aarch64.dmg','x64.dmg','missing.dmg.sig']
+      .map(name=>({name:'StarNet_1.0.0_'+name,browser_download_url:prefix+name}));
+    if (!signedFirst) assets.reverse();
+    assets.unshift({name:'StarNet_1.0.0_missing.dmg'});
+    const document = { getElementById:()=>null, querySelectorAll:q=>q==='.dl-btn[data-asset]'?buttons:[] };
+    vm.runInNewContext(release, { document, RELEASES_REPO:repo, FALLBACK_VERSION:'0.16.0',
+      fetch:async()=>({ok:true,json:async()=>({assets,tag_name:'v1.0.0'})}) });
+    await new Promise(r=>setImmediate(r));
+    A.eq(buttons.map(b=>b.href),[prefix+'x64-setup.exe',prefix+'aarch64.dmg',prefix+'x64.dmg','fallback'],
+      'only installer URLs replace release links, signature first: '+signedFirst);
+  }
+
   // ---- the page itself
   const html = read('website/index.html');
   A.ok(/<script src="platform\.js\?v=\d+"><\/script>\s*<script src="site\.js/.test(html), 'index.html loads platform.js right before site.js');

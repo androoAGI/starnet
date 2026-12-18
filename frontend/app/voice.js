@@ -129,7 +129,7 @@ const Voice = (() => {
     // ECHO GUARD for Live dictation: the mic re-opens while the run thinks (so the Commander can steer), but
     // dictation engines cannot tell the agent's voice from the Commander's — a take still open when audio
     // starts would send the agent's own sentence back as the next message. Discard it; the reply's end re-arms.
-    if (coordinator && convoMode && listening) { discarding = true; listening = false; setMicState(false); try { sttProvider.abort(); } catch (_) {} }
+    if (coordinator && convoMode && listening) { discardDictation(); listening = false; setMicState(false); try { sttProvider.abort(); } catch (_) {} }
     speaking = true; setSpeaking(true); duckSfx(true); coordinatorEvent('onState', 'speaking'); startOutputMeter();
   }
   function onSpeakEnd() {
@@ -482,12 +482,15 @@ const Voice = (() => {
   /* Convert a file path into a short spoken basename ("voice live dot js") instead of collapsing
      every path in a coding reply to "that file". Opaque/hash/folder-only paths still read as "that file". */
   function speakPath(_m, lead, rawPath) {
-    const clean = String(rawPath || '').replace(/[\/\\]+$/, '');
+    const tail = (rawPath.match(/[.]+$/) || [''])[0];
+    const clean = rawPath.slice(0, rawPath.length - tail.length).replace(/[\/\\]+$/, '');
+    // Relative paths need file evidence. A slash alone also occurs in dates, counts and choices.
+    if (!/^(?:[A-Za-z]:|[~.]?[\/\\]|\.\.[\/\\])/.test(clean) && !/\.[A-Za-z0-9]{1,8}$/.test(clean)) return _m;
     const base = clean.split(/[\/\\]/).pop() || '';
     const m = /^([A-Za-z][A-Za-z0-9_.-]{0,24})\.([A-Za-z0-9]{1,6})$/.exec(base);
-    if (!m || /[a-f0-9]{12,}/i.test(m[1])) return lead + 'that file';
+    if (!m || /[a-f0-9]{12,}/i.test(m[1])) return lead + 'that file' + tail;
     const stem = m[1].replace(/[-_]+/g, ' ').replace(/\./g, ' dot ').replace(/\s+/g, ' ').trim();
-    return lead + stem + ' dot ' + m[2].toLowerCase();
+    return lead + stem + ' dot ' + m[2].toLowerCase() + tail;
   }
 
   /* text → speakable: strip what TTS would otherwise read LITERALLY (markdown, emoji, URLs/paths, and
@@ -1441,7 +1444,7 @@ const Voice = (() => {
     convoMode = false;
     pendingListen = null;   // capability waits and delayed barge-in clicks belong to this session too
     clearTimeout(rearmTimer); rearmTimer = null;
-    if (listening) { discarding = true; sttProvider.abort(); }
+    if (listening) { discardDictation(); sttProvider.abort(); }
     stopSpeaking(opts.scope || 'all', cause);
     setSpeaker({ release: 'handsfree' });
     if (opts.lease) setSpeaker({ release: opts.lease });
@@ -1700,11 +1703,26 @@ const Voice = (() => {
       // OpenRouter key, named as one: the sidecar sends a page key to openrouter.ai only when the pair says openrouter.
       // (It used to send the RUN provider's key here, so an OpenAI or Anthropic secret went to openrouter.ai.)
       const cred = sttCred();
-      const headers = { 'Content-Type': blob.type || ('audio/' + fmt) };
-      if (cred.key) { headers['X-OpenRouter-Key'] = cred.key; headers['X-Speech-Key-Provider'] = cred.provider; }
       const hint = sttContextHint();
-      if (hint) headers['X-STT-Hint'] = hint;
-      const r = await fetch('/api/stt', { method: 'POST', headers, body: blob });
+      const headers = { 'Content-Type': blob.type || ('audio/' + fmt) };
+      let body = blob;
+      if (typeof Harness !== 'undefined' && Harness.isDesktop?.()) {
+        // The desktop origin cannot send custom STT headers. Use the existing JSON transport.
+        const seq = previewSeq;
+        const audio = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result).split(',')[1]);
+          reader.onerror = () => reject(reader.error);
+          reader.readAsDataURL(blob);
+        });
+        if (aborted || seq !== previewSeq) return { text: '' };
+        headers['Content-Type'] = 'application/json';
+        body = JSON.stringify({ audio, format: fmt, hint, key: cred.key, keyProvider: cred.provider });
+      } else {
+        if (cred.key) { headers['X-OpenRouter-Key'] = cred.key; headers['X-Speech-Key-Provider'] = cred.provider; }
+        if (hint) headers['X-STT-Hint'] = hint;
+      }
+      const r = await fetch('/api/stt', { method: 'POST', headers, body });
       const j = await r.json().catch(() => ({}));
       /* CHECK r.ok. `fetch` RESOLVES on 4xx/5xx, and the route's honest 200-degrade envelope is not the only
          thing that can come back: rejectBadApiToken answers 403 with the plain text 'forbidden token' BEFORE
@@ -1962,23 +1980,17 @@ const Voice = (() => {
   }
 
   /* Lightweight, secret-free station vocabulary hint for Whisper /api/stt (`X-STT-Hint`).
-     Helps Whisper spell StarNet, crew names, and the active session title accurately. */
+     Only short, header-safe crew names. Freeform chat titles stay on the station. */
   function sttContextHint() {
     const terms = ['StarNet'];
     const add = v => {
       const s = String(v || '').replace(/[\r\n\t]+/g, ' ').trim();
-      if (s && s.length <= 40 && !/^(?:agent|general|new session)$/i.test(s) && terms.indexOf(s) < 0) terms.push(s);
+      if (/^[A-Za-z0-9 ._'-]{1,40}$/.test(s) && !/^(?:agent|general|new session)$/i.test(s) && terms.indexOf(s) < 0) terms.push(s);
     };
     add(activeVoiceId);
     try {
       const sel = el('comms-agent-select');
       if (sel && sel.options) for (const opt of Array.from(sel.options).slice(0, 8)) add(opt.textContent);
-    } catch (_) {}
-    try {
-      if (typeof Workstreams !== 'undefined' && Workstreams.active) {
-        const ws = Workstreams.active();
-        if (ws && ws.title) add(ws.title);
-      }
     } catch (_) {}
     return terms.join(', ').slice(0, 180);
   }
@@ -2028,6 +2040,7 @@ const Voice = (() => {
     if (typeof SFX !== 'undefined') SFX.open();
     sttProvider.start({
       onInterim: t => {
+        if (discarding || !listening) return;
         coordinatorEvent('onInterim', String(t || ''));
         // DRAFT PROTECTION: an interim may only replace what dictation itself wrote — never a typed draft.
         // A non-empty composer that isn't our own last interim means the Commander is typing; leave it alone
@@ -2074,6 +2087,20 @@ const Voice = (() => {
     sttProvider.stop();
   }
 
+  function clearDictationPreview() {
+    // DRAFT PROTECTION (text-deletion bug): a listen used to clear the composer UNCONDITIONALLY here — wiping
+    // whatever the Commander had TYPED whenever the mic finalized (even an empty/noise transcript). Only text
+    // dictation itself wrote (dictShown, the interim preview) is ours to clear; a typed draft is never touched.
+    if (inputEl && inputEl.value && inputEl.value === dictShown) { inputEl.value = ''; if (typeof Chat !== 'undefined' && Chat.autoGrowInput) Chat.autoGrowInput(); }
+    dictShown = '';
+  }
+  // An aborted take may never call onFinal. Retire its preview immediately,
+  // including when a coordinator pause has already stopped the listening UI.
+  function discardDictation() {
+    discarding = true;
+    clearDictationPreview();
+  }
+
   function endListening() {
     if (!listening) return;
     listening = false; setMicState(false);
@@ -2095,11 +2122,7 @@ const Voice = (() => {
   function submitTranscript(text) {
     if (discarding) return;   // teardown in progress — drop the buffered transcript, never send it
     const t = String(text || '').trim();
-    // DRAFT PROTECTION (text-deletion bug): a listen used to clear the composer UNCONDITIONALLY here — wiping
-    // whatever the Commander had TYPED whenever the mic finalized (even an empty/noise transcript). Only text
-    // dictation itself wrote (dictShown, the interim preview) is ours to clear; a typed draft is never touched.
-    if (inputEl && inputEl.value && inputEl.value === dictShown) { inputEl.value = ''; if (typeof Chat !== 'undefined' && Chat.autoGrowInput) Chat.autoGrowInput(); }
-    dictShown = '';
+    clearDictationPreview();
     if (!t) return;   // heard nothing — endListening() handles the hands-free retry
     // spoken exit: leave voice mode by voice. Loosened so STT variants land ("stop the voice mode",
     // "turn off voice mode please") while still needing an explicit verb + the word "voice".
@@ -2163,7 +2186,7 @@ const Voice = (() => {
   function pauseCoordinator() {
     coordinatorPaused = true;
     clearTimeout(rearmTimer); rearmTimer = null;
-    if (listening) { discarding = true; sttProvider.abort(); listening = false; setMicState(false); }
+    if (listening) { discardDictation(); sttProvider.abort(); listening = false; setMicState(false); }
   }
   function resumeCoordinator() {
     unpauseMicLoop();
@@ -2281,7 +2304,7 @@ const Voice = (() => {
     if (micBtn) {
       if (!canListen()) micBtn.style.display = 'none';      // graceful degradation
       else {
-        micBtn._holdStart = 0; micBtn._skipClick = false;
+        micBtn._hold = null; micBtn._skipClick = false;
         micBtn.onclick = () => { if (micBtn._skipClick) { micBtn._skipClick = false; return; } onMicClick(); };
         micBtn.innerHTML = ICON.mic;
         // Press-and-hold walkie-talkie on the existing mic button (hold >= 350ms → release stops & sends;
@@ -2290,19 +2313,28 @@ const Voice = (() => {
           micBtn._holdWired = true;
           micBtn.addEventListener('pointerdown', e => {
             if (e && e.button != null && e.button !== 0) return;
-            if (!canListen() || listening || talking() || convoMode || (busyNow() && !coordinator)) return;
-            micBtn._holdStart = Date.now();
-            micBtn._skipClick = true;
+            if (micBtn._hold || pendingListen || !canListen() || listening || talking() || convoMode || (busyNow() && !coordinator)) return;
+            const hold = { start: Date.now(), pointer: e?.pointerId };
+            micBtn._hold = micBtn._skipClick = hold;
+            if (hold.pointer != null && micBtn.setPointerCapture) {
+              try { micBtn.setPointerCapture(hold.pointer); } catch (_) { micBtn._hold = micBtn._skipClick = null; return; }
+            }
             clearResumeCue();
             startListening();
           });
-          const endHold = () => {
-            if (!micBtn._holdStart) return;
-            const held = Date.now() - micBtn._holdStart;
-            micBtn._holdStart = 0;
-            if (held >= 350 && listening && !convoMode) stopListening();
-            setTimeout(() => { if (micBtn) micBtn._skipClick = false; }, 0);
+          const endHold = e => {
+            const hold = micBtn._hold;
+            if (!hold || hold.pointer !== e?.pointerId) return;
+            micBtn._hold = null;
+            const cancelled = e?.type === 'pointercancel' || e?.type === 'lostpointercapture';
+            if (!convoMode && (cancelled || Date.now() - hold.start >= 350)) {
+              if (pendingListen?.probe) pendingListen = null;
+              if (listening && cancelled) { discardDictation(); sttProvider.abort(); setStatus(savedStatus || 'online'); }
+              else if (listening) stopListening();
+            }
+            setTimeout(() => { if (micBtn?._skipClick === hold) micBtn._skipClick = false; }, 0);
           };
+          micBtn.addEventListener('lostpointercapture', endHold);
           micBtn.addEventListener('pointerup', endHold);
           micBtn.addEventListener('pointercancel', endHold);
         }

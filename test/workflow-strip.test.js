@@ -306,7 +306,7 @@ async function exerciseStrip() {
   assert.doesNotMatch(view(),/Correct step|data-strip="final"|ws-description|ws-author|>Change agent</);
   assert.match(view(),/data-pos="1" aria-pressed="true" aria-expanded="false"/);
   const copies=[];
-  context.WorkHome={copy:t=>copies.push(t)};
+  context.WorkHome={...m('workhome'),copy:t=>copies.push(t)};
   click(strip,{strip:'input'});
   assert.match(view(),/Handed over/);
   click(strip,{strip:'copy'});
@@ -333,7 +333,14 @@ async function exerciseStrip() {
   await new Promise(setImmediate);
   assert.match(view(),/data-pos="1" aria-pressed="true"/);
   assert.match(view(),/Verified result/);
-  for (const flag of [{unapproved:true},{continuation:true},{status:'held'}]) {
+  const confirmed={...final,endedAt:500,outcome:'delivered',continuation:{phase:'complete',revision:6,version:1,publication:{state:'confirmed'}}};
+  ui.loadJob=async()=>confirmed;
+  strip.loadLine(live,0,true,final.id);
+  await new Promise(setImmediate);
+  assert.match(view(),/Verified result/);
+  assert.doesNotMatch(view(),/Needs review|Correct step|Handed over|data-file-index|data-strip="input"/);
+  for (const flag of [{unapproved:true},{continuation:true},{status:'held'},{from:{unapproved:'review'}},
+    {...confirmed,continuationIssue:{}},{...confirmed,continuation:{...confirmed.continuation,publication:{state:'uncertain'}}}]) {
     ui.loadJob=async()=>({...final,...flag});
     strip.loadLine(live,0,true,final.id);
     await new Promise(setImmediate);
@@ -492,6 +499,19 @@ async function exerciseStrip() {
   assert.equal(combined.length,2);
   const withheld=home.combined([{jobId:final.id,output:'unreviewed',files:[{name:'unsafe'}]}],[{...final,unapproved:true}],[live])[0];
   assert.equal(withheld.status,'pending');
+  const resultFor=patch=>home.combined([], [{...confirmed,preview:'Final only',...patch}], [live])[0];
+  assert.equal(resultFor({}).output,'Final only');
+  for(const status of ['running','interrupted','stopped','failed']){
+    const row=resultFor({status,continuation:{version:1,revision:3,phase:status==='running'||status==='interrupted'?'ready':'complete'}});
+    assert.equal(row.status,status);
+    assert.ok(!row.output);
+  }
+  for(const patch of [{from:{unapproved:true}},{unapproved:true},{continuation:true},{outcome:'failed'},{endedAt:0},
+    {continuation:{phase:'terminal_pending'}},{continuation:{phase:'held'}},{continuation:{phase:'complete',version:2,revision:7}}]){
+    const row=resultFor(patch);
+    assert.equal(row.status,'pending');
+    assert.ok(!row.output);
+  }
   assert.ok(!withheld.output && !withheld.files);
   assert.equal(combined.find(r=>r.jobId===final.id).output,'Delivery');
   assert.ok(home.inRoom(combined.find(r=>r.jobId),{id:'other'},[{...live,route:{rooms:[room,'other']}}]));

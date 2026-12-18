@@ -273,6 +273,7 @@ async function until(pred, ms) {
           return { ok: true, status: 200, headers: { get: k => (/content-type/i.test(k) ? 'audio/wav' : '') }, blob: async () => ({ size: 32 }) };
         }
         if (String(url).includes('/api/stt')) {
+          new Headers(init.headers);   // reject invalid HTTP header values as a browser would
           sttHeaders.push(init.headers || {});
           return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ text: 'check voice live' }) };
         }
@@ -313,7 +314,16 @@ async function until(pred, ms) {
     await tick(30);
     A.eq(ttsTexts.length, 1, 'background tool call with no open reply stays silent');
 
+    const speech = Voice.openReply({ owner: 'ws-1', agentId: 'nova' });
+    Voice.speakChunk(speech, 'I finished 3/5 checks on 12/17/2026. Choose yes/no and open app/voice.js.', 'Nova');
+    Voice.endReply(speech);
+    await until(() => !Voice.isReplyPending(), 1000);
+    const words = ttsTexts.join(' ');
+    A.ok(words.includes('3/5') && words.includes('12/17/2026') && words.includes('yes/no') && words.includes('voice dot js'), 'dates and choices survive beside a filename at sentence end: ' + words);
+
     // 5c. Press-and-hold walkie-talkie on #chat-mic + X-STT-Hint header
+    nodes['comms-agent-select'].options.push({ textContent: '医院' });
+    sandbox.Workstreams.active = () => ({ id: 'ws-1', title: 'Private project — plan' });
     (listeners.pointerdown || []).forEach(fn => fn({ button: 0 }));
     await until(() => Voice.isListening(), 500);
     await tick(20);   // let async getUserMedia resolve and MediaRecorder enter recording state
@@ -321,8 +331,41 @@ async function until(pred, ms) {
     (listeners.pointerup || []).forEach(fn => fn());
     await until(() => sttHeaders.length === 1 && !Voice.isListening(), 1000);
     A.eq(sttHeaders.length, 1, 'hold-to-talk release submits one /api/stt request');
-    A.ok(String(sttHeaders[0]['X-STT-Hint'] || '').includes('StarNet') && String(sttHeaders[0]['X-STT-Hint'] || '').includes('Nova'),
+    A.ok(!JSON.stringify(sttHeaders).includes('Private project'), 'freeform chat titles stay out of cloud transcription');
+    A.ok(String(sttHeaders[0]?.['X-STT-Hint'] || '').includes('StarNet') && String(sttHeaders[0]['X-STT-Hint'] || '').includes('Nova'),
       'cloud STT request carries station X-STT-Hint header: ' + JSON.stringify(sttHeaders[0]));
+
+    // The desktop page crosses origins. The station's existing JSON STT route carries the hint without custom headers.
+    let desktop;
+    sandbox.Harness.isDesktop = () => true;
+    sandbox.FileReader = class { readAsDataURL() { this.result = 'data:audio/webm;base64,YWJj'; this.onload(); } };
+    const fetch = sandbox.fetch;
+    sandbox.fetch = (url, init) => {
+      if (url === '/api/stt') desktop = init;
+      return fetch(url, init);
+    };
+    (listeners.pointerdown || []).forEach(fn => fn({ button: 0 }));
+    await tick(20);
+    nowMs += 450;
+    (listeners.pointerup || []).forEach(fn => fn());
+    await until(() => !Voice.isListening(), 1000);
+    A.eq(desktop.headers, { 'Content-Type': 'application/json' }, 'desktop needs no new CORS header');
+    const payload = JSON.parse(desktop.body);
+    A.eq([payload.audio, payload.format, payload.hint], ['YWJj','webm',sttHeaders[0]['X-STT-Hint']], 'desktop sends the same vocabulary with the audio');
+    let completeRead;
+    sandbox.FileReader = class { readAsDataURL() { completeRead = () => { this.result='data:audio/webm;base64,YWJj'; this.onload(); }; } };
+    const priorRequests=sttHeaders.length;
+    (listeners.pointerdown || []).forEach(fn => fn({ button: 0 }));
+    await tick(20);
+    nowMs += 450;
+    (listeners.pointerup || []).forEach(fn => fn());
+    await until(() => !!completeRead, 500);
+    Voice.endSession('disconnect');
+    completeRead();
+    await tick(20);
+    A.eq(sttHeaders.length,priorRequests,'disconnect during desktop conversion never transmits the cancelled clip');
+    sandbox.Harness.isDesktop = () => false;
+    sandbox.fetch = fetch;
 
     // Quick click (< 350ms) keeps recording open as click-to-talk
     (listeners.pointerdown || []).forEach(fn => fn({ button: 0 }));
@@ -333,6 +376,31 @@ async function until(pred, ms) {
     A.eq(Voice.isListening(), true, 'quick tap keeps click-to-talk recording active');
     Voice.stopListening();
     await until(() => !Voice.isListening(), 1000);
+  }
+
+  for (const action of ['tap twice', 'release hold', 'cancel', 'lose capture', 'tap once']) {
+    const e = liveWindow(), events = {}, mic = e.node('chat-mic');
+    const emit = type => events[type]?.({ pointerId: 4, button: 0, type });
+    mic.addEventListener = (type, fn) => { events[type] = fn; };
+    let captured = null, resolveStatus, clock = 1000;
+    mic.setPointerCapture = id => { captured = id; };
+    e.sandbox.Date = class extends Date { static now() { return clock; } };
+    const original = e.sandbox.fetch;
+    e.sandbox.fetch = (url, init) => url === '/api/stt/status' ? new Promise(r => { resolveStatus = r; }) : original(url, init);
+    e.Voice.init({ name: 'Tester', resumeCue: false });
+    const press = () => {
+      emit('pointerdown');
+      clock += action === 'release hold' ? 500 : 50;
+      if (action === 'cancel') emit('pointercancel');
+      else if (action === 'lose capture') emit('lostpointercapture');
+      else { emit('pointerup'); mic.onclick(); }
+    };
+    press();
+    if (action === 'tap twice') press();
+    resolveStatus({ ok: true, json: async () => ({ preferred: 'none' }) });
+    await tick(10);
+    A.eq([captured, e.w.mics.length], [4, action === 'tap once' ? 1 : 0], 'delayed mic check: ' + action);
+    e.Voice.endSession('disconnect');
   }
 
   // ---- 6. voice-worklet.js registers processor cleanly ----

@@ -4,7 +4,7 @@
 
   // The network lookup below remains authoritative. This is the last signed public
   // release so an offline/rate-limited page never falls back to an older train.
-  var FALLBACK_VERSION = '0.15.5';
+  var FALLBACK_VERSION = '0.16.0';
 
   // Pricing page is written but deliberately NOT deployed (Andrew, 2026-08-02). Every link to
   // it is marked data-pricing-link and hidden while this is false, so the site never offers a
@@ -158,7 +158,12 @@
       var assets = rel.assets || [];
       document.querySelectorAll('.dl-btn[data-asset]').forEach(function(btn){
         var suffix = btn.getAttribute('data-asset');
-        var match = assets.find(function(a){ return a.name.indexOf(suffix) !== -1; });
+        // Signatures may be listed first. Keep the release-page fallback for incomplete uploads.
+        var root = 'https://github.com/' + RELEASES_REPO + '/releases/download/' + rel.tag_name + '/';
+        var match = assets.find(function(a){
+          return a && typeof a.name === 'string' && a.name.endsWith(suffix) &&
+            a.browser_download_url === root + encodeURIComponent(a.name);
+        });
         if(match) btn.href = match.browser_download_url;
       });
     })

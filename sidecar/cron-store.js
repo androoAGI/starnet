@@ -1012,7 +1012,9 @@
         // once a retry rewound it), and re-arming from `now` moved an interval routine later by the length of the failed run.
         // The earliest of the two that is still ahead: after several retries the anchor may already be behind (a short interval),
         // while nextRunAt holds the instant planTick advanced to when THIS attempt fired, which is on the grid (review round 2).
-        const ahead = next.lastRetryHeld ? [Date.parse(job.retryAnchorAt || ''), Date.parse(job.nextRunAt || '')].filter(function (t) { return t > now; }) : [];
+        // A spend refusal is recorded at settlement, but the planner already advanced the routine.
+        // Keep the next scheduled slot, even after a late tick or restart. Fall back if no future slot exists.
+        const ahead = (next.lastRetryHeld || spendPaused) ? [Date.parse(job.retryAnchorAt || ''), Date.parse(job.nextRunAt || '')].filter(function (t) { return t > now; }) : [];
         next.nextRunAt = (keeps > now) ? job.nextRunAt : ahead.length ? iso(Math.min.apply(null, ahead)) : (armAt(job.schedule, next.lastRunAt, now, ctx && ctx.defaultTz) || job.nextRunAt);  // re-arm defensively
         next.state = 'error';                  // visible, but enabled stays true (a recurring routine's spend-check pause lands here: B1)
       }

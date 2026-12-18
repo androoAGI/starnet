@@ -358,8 +358,9 @@ const WorkflowStrip = (() => {
       for (const l of [...f.lines.filter(l=>l.route),...f.lines.filter(l=>!l.route).reverse()]) {
         const j=S.jobs?.find(j=>j.line===l.key), mode=routeMode(l);
         if (mode==='archived' || mode==='past' && j?.status!=='running' && !pending(l.key)) continue;
+        const state=j?.continuation ? WorkHome.checkpointStatus(j) : j?.status;
         const status=mode==='once' && !j && !pending(l.key)?'Check run':drafts.has(l.key)?'Unsaved changes':j?.status==='running'||pending(l.key)?'Working':
-          j?.status==='held'||j?.unapproved||j?.continuation?'Needs review':
+          state==='held'||state==='pending'||j?.unapproved||j?.from?.unapproved?'Needs review':
           j?.status==='delivered' && j.appDelivery?.state==='failed'?'App save failed':
           l.route && !l.ready.ready?'Needs computer':shapeChanged(l,l.route?.row.tasks.length)?'Update conveyor':l.route?.displaced?'Check layout':j?.status==='delivered'?'Result ready':j?.status || 'Saved';
         add(l.key,l.displayRoom || l.roomId,title(l),M.tasksOf(l),status,start(l),'data-route');
@@ -518,7 +519,14 @@ const WorkflowStrip = (() => {
       // A route with gates has a job result of its own. For a linear workflow
       // the latest final step owns the delivery, even without a transcript.
       const separate=d.mode==='final', last=!d.locked && d.i===d.tasks.length-1;
-      if (j.status==='held' || j.unapproved || j.continuation)
+      // Job-level review never releases a step transcript, file or retry control.
+      if (j.continuation) {
+        const status=WorkHome.checkpointStatus(j,true);
+        if (status==='delivered') return {text:ui.plain(j.output),jobLevel:true,finalResult:true,empty:'Open job details.'};
+        if (status==='running') return {review:true,empty:'Still working…'};
+        if (status!=='pending') return {review:true,empty:'No confirmed result. Open job details.'};
+      }
+      if (j.status==='held' || j.unapproved || j.from?.unapproved || j.continuation || j.entryIssue || j.continuationIssue)
         return {review:true,empty:'Needs review. Open job details.'};
       if (separate || (last && j.status==='delivered' && !input && r===all[0])) {
         const text=j.status==='delivered'?ui.plain(j.output):'';
@@ -537,7 +545,7 @@ const WorkflowStrip = (() => {
       return '<div class="ws-output"><div class="ws-actions">'+
         (v.jobLevel?'<b>Job result</b>':v.review?'':tab('step',d.dirty?'Last output':'Output')+(r?tab('input','Input'):''))+
         (v.all?.length>1?'<select aria-label="Attempt" id="ws-attempt">'+v.all.map((a,i)=>'<option value="'+esc(a.runId)+'"'+(a===r?' selected':'')+'>Attempt '+(v.all.length-i)+'</option>').join('')+'</select>':'')+
-        '<span class="ws-tools">'+(apps && v.finalResult && v.text && !running()?apps.result(d.job,waitingForApp()):'')+
+        '<span class="ws-tools">'+(apps && v.finalResult && v.text && !running()?apps.result(d.job,waitingForApp(),d.dirty):'')+
           (improve && v.text && r && !v.jobLevel && !input && !running() && !demo() ? btn('improve','Improve','wi-open'):'')+
           (v.text?btn('copy','Copy'):'')+
           (d.expanded || v.text?btn('expand',d.expanded?'Back':'Open'):'')+

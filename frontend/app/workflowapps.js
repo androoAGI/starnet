@@ -7,10 +7,11 @@ const WorkflowApps = (() => {
   const matches = (a, dest) => a.id === dest.appId && a.createdAt === dest.appCreatedAt;
   // Mirror the visible fields checked by LineJobs.canDeliverToApp. The
   // server re-reads the job and verifies review/continuation state on save.
+  const results = typeof WorkHome !== 'undefined' ? WorkHome : require('./workhome.js');
   const canSave = j => !!(j?.id && j.status === 'delivered' && j.outcome === 'delivered' && j.endedAt &&
     ['channel','schedule','manual','trigger','sendto','sample'].includes(j.entry) &&
     !j.stop && !j.error && !j.unapproved && !j.from?.unapproved && !j.entryIssue && !j.continuationIssue &&
-    !j.continuation && !j.simulation && !j.simulated && j.runs?.length && typeof j.output === 'string' && j.output.trim());
+    results.checkpointStatus(j,true)==='delivered' && !j.simulation && !j.simulated && j.runs?.length && typeof j.output === 'string' && j.output.trim());
   function create({apps, post, esc, paint, focus, current, assign}) {
     let panel;
     const close = () => { panel = null; };
@@ -28,9 +29,11 @@ const WorkflowApps = (() => {
         name ? 'Future results go to '+name+'. Change or remove this app.' : 'Also save finished results in an app');
     }
     const pending = j => j?.appDelivery?.state === 'pending' && canSave(j);
-    function result(j,waiting) {
+    function result(j,waiting,dirty) {
       if (!canSave(j)) return '';
       const receipt = j.appDelivery;
+      // A draft can still open an existing app or show a save in flight.
+      if (dirty && receipt?.state !== 'saved' && !(pending(j) && waiting)) return '';
       if (pending(j)) return waiting ? button('pending','Saving…','Waiting for the app',true) :
         button('single','Check save','Save unconfirmed. Choose the app to retry.');
       if (receipt?.state === 'failed') return button('single','Retry save',receipt.error || 'Choose an app and retry');

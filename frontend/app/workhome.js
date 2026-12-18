@@ -37,6 +37,18 @@ const WorkHome = (() => {
     });
     return matches.length === 1 ? matches[0] : null;
   }
+  // A checkpoint survives review. Only the final, confirmed job may expose its result.
+  // The list API summarizes a validated checkpoint. The detail API also has its publication receipt.
+  function checkpointStatus(j, detail=false) {
+    if (j.status==='held' || j.unapproved || j.from?.unapproved || j.entryIssue || j.continuationIssue) return 'pending';
+    const c=j.continuation;
+    if (!c) return j.status;
+    if (c.version!==1 || !Number.isSafeInteger(c.revision) || c.revision<1 || c.issue || c.phase==='held') return 'pending';
+    if (['running','interrupted','stopped','failed','problem'].includes(j.status)) return j.status;
+    if (c.phase!=='complete' || j.status!=='delivered' || j.outcome!=='delivered' || !j.endedAt || j.stop || j.error) return 'pending';
+    if ((detail || c.publication) && c.publication?.state!=='confirmed') return 'pending';
+    return 'delivered';
+  }
   // Keep workflow attempts, non-workflow files and chat replies together. The
   // job id joins a delivery to its actual attempt, even after a rename.
   function combined(records,jobs,lines) {
@@ -50,11 +62,11 @@ const WorkHome = (() => {
       const row=byJob.get(j.id);
       if (!line && !row && !/^wf_[a-f0-9]{24}$/.test(j.line)) continue;
       seen.add(j.id);
-      const held=j.status==='held'||j.unapproved||j.continuation;
-      const delivered=j.status==='delivered' && !held;
+      const status=checkpointStatus(j);
+      const delivered=status==='delivered';
       merged.push({jobId:j.id,line:j.line,heading:j.name || line?.name || row?.title || 'Earlier workflow',
-        agentId:row?.agentId,status:held?'pending':delivered && row?.status || j.status,createdAt:j.startedAt || row?.createdAt,
-        attempt:true,output:delivered ? row?.output || j.preview : ''});
+        agentId:row?.agentId,status:delivered && row?.status || status,createdAt:j.startedAt || row?.createdAt,
+        attempt:true,output:delivered ? (j.continuation ? j.preview : row?.output || j.preview) : ''});
     }
     return merged.concat(records.filter(r=>!seen.has(r.jobId))).sort((a,b)=>+new Date(b.createdAt||0)-new Date(a.createdAt||0));
   }
@@ -209,6 +221,6 @@ const WorkHome = (() => {
       else b.textContent = 'Select text to copy';
     });
   }
-  return { create, rows, combined, inRoom, reusable, copy };
+  return { create, rows, checkpointStatus, combined, inRoom, reusable, copy };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = WorkHome;
