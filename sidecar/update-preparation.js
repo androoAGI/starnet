@@ -406,7 +406,9 @@ function makeUpdatePreparation(deps) {
         try { onThaw(); } catch (e) { failNote('update-preparation.drain-thaw', e); }
         return;
       }
-      if (Number(liveRuns()) === 0 && activeMutations === 0) {
+      // The desktop proof writes its own save and roster. They must finish before capture
+      // (canFinalize), but restarting the settle timer on those writes can loop forever.
+      if (Number(liveRuns()) === 0 && (dr.pageFinalize || activeMutations === 0)) {
         if (!dr.quietSince) dr.quietSince = Number(now());
         if (!dr.pageFinalize && Number(now()) - dr.quietSince >= drainSettleMs) break;
       } else dr.quietSince = 0;

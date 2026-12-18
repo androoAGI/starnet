@@ -197,8 +197,9 @@ async function until(pred, max) {
       A.eq(h.prep.isFrozen(), false, 'quiet alone cannot capture');
       const save = h.prep.beginRequest('POST', '/api/save');
       A.eq((await h.prep.prepare(finish)).draining, true, 'outstanding save sends the page back to waiting');
+      await tick(); await tick(); // the final HTTP save outlives a drain poll
       save.release();
-      await until(() => h.prep.status().drain?.canFinalize, 20);
+      A.eq(h.prep.status().drain?.canFinalize, true, 'a slow final save cannot keep restarting the settle period');
       const done = await h.prep.prepare(finish);
       A.ok(done.receipt && done.frozen, 'verified desktop finalization captures once');
       if (done.receipt) A.eq(Recovery.readBundle(done.receipt.snapshot.file).browser.map(x => x.key), ['starnet.final'], 'only the final browser state is captured');
