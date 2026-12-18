@@ -33,6 +33,23 @@ context.push({role: 'user', content: 'This introduction is deliberately long eno
 const snippet = W.search('luna')[0].snippet;
 A.ok(snippet.startsWith('…') && snippet.endsWith('…') && snippet.includes('LUNA'), 'a clipped transcript marks both cuts and keeps the match');
 context.pop();
+{
+  const fake = ['sk', 'abcdefghijklmnopqrstuvwx'].join('-');
+  const parent = W.get('s17'), child = W.get('s18'), saved = parent.title;
+  parent.title = 'Orchid ' + fake;
+  parent.history.push({ role: 'assistant', content: 'parent-only words' });
+  child.history.push({ role: 'assistant', content: 'worker-only words' });
+  const worker = child.worker, home = child.parentStreamId;
+  child.worker = true; child.parentStreamId = parent.id;
+  for (const [term, kind] of [['Orchid', 'title'], ['parent-only', 'transcript'], ['worker-only', 'delegated']]) {
+    const hit = W.search(term)[0];
+    A.eq([hit.id, hit.match, hit.title], ['s17', kind, 'Orchid [redacted]'], kind + ' result only returns the safe display title');
+  }
+  A.eq(W.search(fake), [], 'a hidden title fragment cannot be used as a search term');
+  A.eq(parent.title, 'Orchid ' + fake, 'search leaves the saved title alone');
+  parent.title = saved; child.worker = worker; child.parentStreamId = home;
+  parent.history.pop(); child.history.pop();
+}
 
 /* export: visible dialogue only, obvious secrets scrubbed, hidden/system material absent */
 const active = W.get('s17');
