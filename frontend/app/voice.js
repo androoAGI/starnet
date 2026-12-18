@@ -129,7 +129,7 @@ const Voice = (() => {
     // ECHO GUARD for Live dictation: the mic re-opens while the run thinks (so the Commander can steer), but
     // dictation engines cannot tell the agent's voice from the Commander's — a take still open when audio
     // starts would send the agent's own sentence back as the next message. Discard it; the reply's end re-arms.
-    if (coordinator && convoMode && listening) { discarding = true; listening = false; setMicState(false); try { sttProvider.abort(); } catch (_) {} }
+    if (coordinator && convoMode && listening) { discardDictation(); listening = false; setMicState(false); try { sttProvider.abort(); } catch (_) {} }
     speaking = true; setSpeaking(true); duckSfx(true); coordinatorEvent('onState', 'speaking'); startOutputMeter();
   }
   function onSpeakEnd() {
@@ -1444,7 +1444,7 @@ const Voice = (() => {
     convoMode = false;
     pendingListen = null;   // capability waits and delayed barge-in clicks belong to this session too
     clearTimeout(rearmTimer); rearmTimer = null;
-    if (listening) { discarding = true; sttProvider.abort(); }
+    if (listening) { discardDictation(); sttProvider.abort(); }
     stopSpeaking(opts.scope || 'all', cause);
     setSpeaker({ release: 'handsfree' });
     if (opts.lease) setSpeaker({ release: opts.lease });
@@ -2040,6 +2040,7 @@ const Voice = (() => {
     if (typeof SFX !== 'undefined') SFX.open();
     sttProvider.start({
       onInterim: t => {
+        if (discarding || !listening) return;
         coordinatorEvent('onInterim', String(t || ''));
         // DRAFT PROTECTION: an interim may only replace what dictation itself wrote — never a typed draft.
         // A non-empty composer that isn't our own last interim means the Commander is typing; leave it alone
@@ -2086,6 +2087,20 @@ const Voice = (() => {
     sttProvider.stop();
   }
 
+  function clearDictationPreview() {
+    // DRAFT PROTECTION (text-deletion bug): a listen used to clear the composer UNCONDITIONALLY here — wiping
+    // whatever the Commander had TYPED whenever the mic finalized (even an empty/noise transcript). Only text
+    // dictation itself wrote (dictShown, the interim preview) is ours to clear; a typed draft is never touched.
+    if (inputEl && inputEl.value && inputEl.value === dictShown) { inputEl.value = ''; if (typeof Chat !== 'undefined' && Chat.autoGrowInput) Chat.autoGrowInput(); }
+    dictShown = '';
+  }
+  // An aborted take may never call onFinal. Retire its preview immediately,
+  // including when a coordinator pause has already stopped the listening UI.
+  function discardDictation() {
+    discarding = true;
+    clearDictationPreview();
+  }
+
   function endListening() {
     if (!listening) return;
     listening = false; setMicState(false);
@@ -2107,11 +2122,7 @@ const Voice = (() => {
   function submitTranscript(text) {
     if (discarding) return;   // teardown in progress — drop the buffered transcript, never send it
     const t = String(text || '').trim();
-    // DRAFT PROTECTION (text-deletion bug): a listen used to clear the composer UNCONDITIONALLY here — wiping
-    // whatever the Commander had TYPED whenever the mic finalized (even an empty/noise transcript). Only text
-    // dictation itself wrote (dictShown, the interim preview) is ours to clear; a typed draft is never touched.
-    if (inputEl && inputEl.value && inputEl.value === dictShown) { inputEl.value = ''; if (typeof Chat !== 'undefined' && Chat.autoGrowInput) Chat.autoGrowInput(); }
-    dictShown = '';
+    clearDictationPreview();
     if (!t) return;   // heard nothing — endListening() handles the hands-free retry
     // spoken exit: leave voice mode by voice. Loosened so STT variants land ("stop the voice mode",
     // "turn off voice mode please") while still needing an explicit verb + the word "voice".
@@ -2175,7 +2186,7 @@ const Voice = (() => {
   function pauseCoordinator() {
     coordinatorPaused = true;
     clearTimeout(rearmTimer); rearmTimer = null;
-    if (listening) { discarding = true; sttProvider.abort(); listening = false; setMicState(false); }
+    if (listening) { discardDictation(); sttProvider.abort(); listening = false; setMicState(false); }
   }
   function resumeCoordinator() {
     unpauseMicLoop();
@@ -2318,7 +2329,7 @@ const Voice = (() => {
             const cancelled = e?.type === 'pointercancel' || e?.type === 'lostpointercapture';
             if (!convoMode && (cancelled || Date.now() - hold.start >= 350)) {
               if (pendingListen?.probe) pendingListen = null;
-              if (listening && cancelled) { discarding = true; sttProvider.abort(); setStatus(savedStatus || 'online'); }
+              if (listening && cancelled) { discardDictation(); sttProvider.abort(); setStatus(savedStatus || 'online'); }
               else if (listening) stopListening();
             }
             setTimeout(() => { if (micBtn?._skipClick === hold) micBtn._skipClick = false; }, 0);
