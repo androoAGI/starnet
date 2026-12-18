@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "d2561daadaddb30175b2e69c8c33aef31cd9c50b",
+    "sourceCommit": "031d619e98c759cd94a2d10d770413aef1652177",
     "pathSetSha256": "f3f948ed5e845056f2e6d97dc5db4bead5cc244d148054adb8d28efbd6e36c1d",
     "files": [
       {
@@ -1633,8 +1633,8 @@
       },
       {
         "path": "frontend/app/voice.js",
-        "bytes": 159721,
-        "sha256": "7fcfb0bc0bdd63b669413ea01fcfced63264bffc409db03740adb1b98a4688a5"
+        "bytes": 159817,
+        "sha256": "06a5b8d8b5738e129a4160aeb3f37f7f60d4e4b55c350ada052f969eb3d789ca"
       },
       {
         "path": "frontend/app/waitanchor.js",
