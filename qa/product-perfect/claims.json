@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "ae0c9cde1e7cc23049e2194c212c677f4f009f40",
+    "sourceCommit": "d2561daadaddb30175b2e69c8c33aef31cd9c50b",
     "pathSetSha256": "f3f948ed5e845056f2e6d97dc5db4bead5cc244d148054adb8d28efbd6e36c1d",
     "files": [
       {
@@ -1593,8 +1593,8 @@
       },
       {
         "path": "frontend/app/updates.js",
-        "bytes": 45984,
-        "sha256": "b31af3d374a08307128f91e8de28af1a4fbf9b485b18de799c7b4dede4901cfd"
+        "bytes": 46993,
+        "sha256": "500c5fa3f03f5d598868262fbc7a211f2c8feb68e9b2dac8685e797b64c82def"
       },
       {
         "path": "frontend/app/userprops.js",
@@ -1633,8 +1633,8 @@
       },
       {
         "path": "frontend/app/voice.js",
-        "bytes": 158228,
-        "sha256": "c4c92379ff17624513a07258e0c40427ea1dcc5a4d3ae62ba769b1cd6a9022b5"
+        "bytes": 159721,
+        "sha256": "7fcfb0bc0bdd63b669413ea01fcfced63264bffc409db03740adb1b98a4688a5"
       },
       {
         "path": "frontend/app/waitanchor.js",
@@ -1713,8 +1713,8 @@
       },
       {
         "path": "frontend/app/workflowapps.js",
-        "bytes": 7476,
-        "sha256": "44b402f9f52a7875710e4a700a5f03dc5d96f3a7c08f6aae520292c420942250"
+        "bytes": 7596,
+        "sha256": "17957e3a76b6c797edcd37d30aa78cd98ce80b30cf7a8c0ed14240098ffef494"
       },
       {
         "path": "frontend/app/workflowedit.js",
@@ -1738,8 +1738,8 @@
       },
       {
         "path": "frontend/app/workflowstrip.js",
-        "bytes": 70378,
-        "sha256": "6c67b92cdd6564b20e3caed46022cfbb884e9535141429ad694106a0c7e1c4e7"
+        "bytes": 71018,
+        "sha256": "f45ee653d5b572559a7593b7bf6dfe0316a566f5436c664ed7358dc97e919f6a"
       },
       {
         "path": "frontend/app/workflowtakeoverstore.js",
@@ -1748,8 +1748,8 @@
       },
       {
         "path": "frontend/app/workhome.js",
-        "bytes": 13179,
-        "sha256": "cac7295bc9ad89026a9a891908b24a454b4cf7a84a00bf2a59d299b0897b952e"
+        "bytes": 14070,
+        "sha256": "1a9857f4c153f6ab878dfc8bc0e87edab134d3f4af15d0ebbe500d9b2b738e4a"
       },
       {
         "path": "frontend/app/workhub.js",
