@@ -18,7 +18,7 @@
   "expectedClaimCount": 37,
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "85bae733c04abdc661a951a1a4dc08effb5c5c97",
+    "sourceCommit": "a47f2fb976e5152819466744f031b3759c855a43",
     "pathSetSha256": "e072f91f3de77462b2b9b67185e3e877c80ba9e126834019d473a19007c6a618",
     "files": [
       {
@@ -653,8 +653,8 @@
       },
       {
         "path": "frontend/app/industrialtextures.js",
-        "bytes": 94929,
-        "sha256": "1d46c9baa209ceb3003fb94cef2ce3c05054603cde076b52c3cd0c22b360795a"
+        "bytes": 97123,
+        "sha256": "d054321d02eca6dd798eabc31f1ad9166d728c5f35526a6aba37ee006b9a2269"
       },
       {
         "path": "frontend/app/intake.js",
@@ -1268,8 +1268,8 @@
       },
       {
         "path": "frontend/app/roomscope.js",
-        "bytes": 41941,
-        "sha256": "41446af2abf121feb015b209f095bd0bed65e70dbed83d27b1102396a71f7129"
+        "bytes": 42957,
+        "sha256": "57f4bff9cc2d867f38e54a26f10cf5e2516777c5149f009c86bf6e281852886e"
       },
       {
         "path": "frontend/app/roomstyles.js",
@@ -1804,7 +1804,7 @@
       {
         "path": "frontend/app/world.js",
         "bytes": 996303,
-        "sha256": "b4508254846ddc2e8a99d5f5ee5513414670203d8cc4763203cee1cae5b2c10c"
+        "sha256": "af3da0f85ab7429a40c33f04f4852e412a89a1435b5d0d6f0973b843706339a4"
       },
       {
         "path": "frontend/app/worldlab.js",
@@ -1813,8 +1813,8 @@
       },
       {
         "path": "frontend/app/worldlight.js",
-        "bytes": 67741,
-        "sha256": "e3f44993683ca92c16697172beecb662446f006868f91f53926dd988588bb1c7"
+        "bytes": 67999,
+        "sha256": "5916f33916535285e63d6ab7e1988000bb78ac7a87425c44e149b38dd5e42c47"
       },
       {
         "path": "frontend/app/worldmodel.js",
@@ -1823,8 +1823,8 @@
       },
       {
         "path": "frontend/app/worldrenderer.js",
-        "bytes": 19520,
-        "sha256": "181ab813aeaa3d2d3964527edd44dc313c74fa3288fcf5b38b85beb49ee6cf61"
+        "bytes": 20139,
+        "sha256": "0e70bddf8d64df69c0fbf749c1f1b9baa94111627fe6767743391b8db8e8f086"
       },
       {
         "path": "frontend/app/worldsurface.js",
