@@ -43,7 +43,7 @@ const Updates = (() => {
     lastCheckedAt: prefs.lastCheckAt || 0,
     confirmRuns: 0,
     // THE GRACEFUL DRAIN (sidecar/update-preparation.js): WAIT FOR AGENTS asks the sidecar to let the live runs finish
-    // and refuse new ones, then capture the recovery point by itself. Everything here is what GET /api/update/status
+    // and refuse new ones, then await this window’s final save. Everything here is what GET /api/update/status
     // last SAID (the live runs it names, its count, whether the station has gone quiet); null while no drain is waiting.
     drain: null
   };
@@ -325,7 +325,7 @@ const Updates = (() => {
 
   // the station-save journals (cloudsave.js): 'starnet.save' and one 'starnet.save.w.<window>' per extra live tab. Only THIS
   // window's journal rides the update bundle — every journal is a whole station save, and the prepare route reads at most
-  // 16 MiB (review 10-27: two journals of a big station would refuse the update). The others stay where they are.
+  // 96 MiB (review 10-27: two journals of a big station would refuse the update). The others stay where they are.
   const SAVE_JOURNAL_RE = /^starnet\.save(?:\.w\.[A-Za-z0-9_-]{1,80})?(?:\.merge)?$/;   // (.merge: a journal's merge description, cloudsave writeSide)
   function browserStoreSnapshot() {
     const out = {};
@@ -339,15 +339,15 @@ const Updates = (() => {
         const value = localStorage.getItem(key);
         if (value != null) out[key] = String(value);
       }
-    } catch (_) {}
+    } catch (e) { throw new Error('Could not read this window’s saved state - ' + cleanError(e)); }
     return out;
   }
 
   // the receipt, or (waitForRuns, runs still live) the sidecar's drain answer { draining: true, liveRuns, ... } with no receipt
-  async function prepareUpdate(force, waitForRuns) {
+  async function prepareUpdate(force, waitForRuns, drainId, finalize) {
     const r = await fetch('/api/update/prepare', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ targetVersion: state.update && state.update.version || '', force: force === true, waitForRuns: waitForRuns === true, browserStore: browserStoreSnapshot() })
+      body: JSON.stringify({ pageFinalize: true, drainId, finalize: !!finalize, targetVersion: state.update && state.update.version || '', force: force === true, waitForRuns: waitForRuns === true, browserStore: browserStoreSnapshot() })
     });
     let body = null;
     try { body = await r.json(); } catch (_) {}
@@ -355,15 +355,15 @@ const Updates = (() => {
     if (!r.ok || !body || body.ok !== true || !body.receipt) {
       throw Object.assign(new Error((body && (body.error || body.code)) || ('update preparation HTTP ' + r.status)), { code: (body && body.code) || '' });
     }
-    state.preparationReceipt = body.receipt;
+    if (drainId == null) state.preparationReceipt = body.receipt;
     return body.receipt;
   }
 
-  async function cancelPreparation() {
+  async function cancelPreparation(drainId) {
     let lastError = null;
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const r = await fetch('/api/update/cancel', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        const r = await fetch('/api/update/cancel', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ drainId }) });
         let body = null;
         try { body = await r.json(); } catch (_) {}
         if (r.ok && body && body.ok === true && body.frozen === false) return body;
@@ -445,7 +445,7 @@ const Updates = (() => {
         takeDrain(prepared);
         notify('Update waiting - agents finish their runs first; new runs are paused', '');
         emit();
-        pollDrain(prepared.liveRuns);
+        pollDrain(prepared.drain.id);
         return snapshot();
       }
     } catch (e) {
@@ -499,7 +499,7 @@ const Updates = (() => {
     const d = body && body.drain ? body.drain : {};
     const rows = Array.isArray(body && body.liveRuns) ? body.liveRuns : [];
     state.drain = {
-      startedAt: +d.startedAt || 0, forced: d.forced === true, quiet: !!d.quietSince,
+      id: d.id, startedAt: +d.startedAt || 0, forced: d.forced === true, quiet: !!d.quietSince,
       liveRuns: rows.map(r => ({ runId: String(r.runId || ''), agentId: String(r.agentId || ''), source: String(r.source || ''), startedAt: +r.startedAt || 0 })),
       liveRunCount: Math.max(rows.length, +body.liveRunCount || 0),
       stopping: state.drain ? !!state.drain.stopping : false
@@ -513,48 +513,57 @@ const Updates = (() => {
     if (error != null) state.error = error;
     busy = false;
   }
-  /* Follow the drain on GET /api/update/status until the sidecar says it captured (then install) or that the drain ended
-     without a recovery point (say why). Each read also keeps the drain alive: a drain no window reads for a minute ends
-     itself. When a run finishes, this window proves its newest save again and hands the sidecar its fresh state, so the
-     recovery point carries what the run changed. */
-  function pollDrain(prevRuns) {
+  // A status read cannot authorize installation. Only our own final save, roster and snapshot can.
+  function pollDrain(id) {
     clearTimeout(drainTimer);
+    const current = () => state.phase === 'draining' && state.drain?.id === id && !state.drain.cancelling;
     let misses = 0;
-    let seen = (prevRuns || []).map(r => String(r.runId || '')).filter(Boolean);
     const step = async () => {
-      if (state.phase !== 'draining') return;
-      let s = null;
+      if (!current()) return;
+      let s;
       try { s = await Harness.api.get('/api/update/status', { timeoutMs: 8000 }); misses = 0; }
       catch (e) {
+        if (!current()) return;
         if (++misses < 4) { drainTimer = setTimeout(step, DRAIN_POLL_MS); return; }
         endDrain('available', 'StarNet stopped answering while the update waited for agents, so nothing was installed. If it is answering again, the wait ends by itself within a minute and new runs start again. (' + cleanError(e) + ')');
         notify('Update paused - lost contact with the station', 'warn');
         emit();
         return;
       }
-      if (state.phase !== 'draining') return;   // cancelled while the read was out
-      if (s && s.draining === true) {
-        takeDrain(s);
-        const now = state.drain.liveRuns.map(r => r.runId).filter(Boolean);
-        const finished = seen.some(id => now.indexOf(id) === -1);
-        seen = now;
-        emit();
-        if (finished && !state.drain.forced) {
-          // a run just ended: prove this window's newest save landed, then hand the sidecar the window state to capture
-          const proof = await preInstallDrain();
-          if (proof.ok && state.phase === 'draining') { try { await prepareUpdate(false, true); } catch (_) { /* the poll below reports the drain's real state */ } }
-        }
-        drainTimer = setTimeout(step, DRAIN_POLL_MS);
+      if (!current()) return;
+      if (s?.ready || (s?.draining && (s.drain?.id !== id || typeof s.drain?.canFinalize !== 'boolean'))) {
+        await cancelDrain('The update wait changed. Nothing was installed. Check for updates again.');
         return;
       }
-      if (s && s.ready === true && s.receipt) {
-        state.preparationReceipt = s.receipt;
-        clearTimeout(drainTimer);
-        drainTimer = 0;
-        state.drain = null;
-        notify('Agents finished - recovery point saved, installing the update', 'good');
-        const Channel = TAURI && TAURI.Channel;
-        await runInstaller(new Channel(event => handleInstallEvent(event)));
+      if (s?.draining) {
+        takeDrain(s);
+        emit();
+        if (s.drain.canFinalize) {
+          try {
+            const proof = await preInstallDrain();
+            if (!current()) return;
+            if (!proof.ok) {
+              if (proof.conflict) raiseConflictNotice();
+              await cancelDrain(proof.conflict ? conflictRefusal(proof.conflict) : !proof.saveConfirmed
+                ? unconfirmedSaveRefusal(saveCause())
+                : 'The crew roster could not be saved. Nothing was installed. Try INSTALL UPDATE again.');
+              return;
+            }
+            const result = await prepareUpdate(false, true, id, true);
+            if (!current()) return;
+            if (!result.draining) {
+              state.preparationReceipt = result;
+              state.drain = null;
+              notify('Agents finished - recovery point saved, installing the update', 'good');
+              await runInstaller(new TAURI.Channel(event => handleInstallEvent(event)));
+              return;
+            }
+          } catch (e) {
+            if (current()) await cancelDrain('Pre-update recovery point failed - ' + cleanError(e) + '. Nothing was installed. Try INSTALL UPDATE again.');
+            return;
+          }
+        }
+        if (current()) drainTimer = setTimeout(step, DRAIN_POLL_MS);
         return;
       }
       // the drain ended without a recovery point: say how, in the sidecar's words
@@ -573,16 +582,23 @@ const Updates = (() => {
     };
     drainTimer = setTimeout(step, DRAIN_POLL_MS);
   }
-  async function cancelDrain() {
-    if (state.phase !== 'draining') return snapshot();
+  async function cancelDrain(reason) {
+    if (state.phase !== 'draining' || !state.drain) return snapshot();
+    const dr = state.drain;
+    dr.cancelling = true;   // invalidate in-flight proof even before the station answers
+    clearTimeout(drainTimer);
     try {
-      await cancelPreparation();
-      endDrain('available', '');
-      notify('Update cancelled - new runs can start again', '');
+      await cancelPreparation(dr.id);
+      if (state.drain !== dr) return snapshot();
+      endDrain('available', reason || '');
+      if (!reason) notify('Update cancelled - new runs can start again', '');
+      else if (typeof document === 'undefined' || !document.querySelector('.up-center')?.getClientRects().length) {
+        notify('Update paused - see Update Center', 'warn');
+      }
     } catch (e) {
-      // the sidecar did not confirm the thaw: keep following it, and say the runs may still be paused
-      state.error = 'Cancel did not reach the station, so new runs may still be paused - ' + cleanError(e);
-      notify('Update cancel failed - ' + cleanError(e), 'warn');
+      // Keep CANCEL available for retry, but never resume an install after cancellation.
+      state.error = (reason ? reason + ' ' : '') + 'Cancel did not reach the station. Writes may still be paused. Try CANCEL UPDATE again. ' + cleanError(e);
+      notify(state.error, 'warn');
     }
     emit();
     return snapshot();
@@ -590,12 +606,15 @@ const Updates = (() => {
   // INSTALL ANYWAY while waiting: the sidecar aborts the live runs, waits for them to settle, then captures
   async function forceDrain() {
     if (state.phase !== 'draining' || !state.drain) return snapshot();
+    if (state.drain.cancelling || state.drain.stopping) return snapshot();
+    const id = state.drain.id;
     state.drain.stopping = true;
     emit();
     try {
-      const r = await prepareUpdate(true, false);
-      if (r && r.draining === true) takeDrain(r);
+      const r = await prepareUpdate(true, false, id);
+      if (state.drain?.id === id && !state.drain.cancelling && r.draining) takeDrain(r);
     } catch (e) {
+      if (state.drain?.id !== id || state.drain.cancelling) return snapshot();
       state.drain.stopping = false;
       state.error = 'The station did not stop the runs - ' + cleanError(e);
     }
@@ -792,7 +811,7 @@ const Updates = (() => {
       (rows || unnamed ? '<ul class="up-drain-runs">' + rows + (unnamed ? '<li><b>' + esc(unnamed === 1 ? '1 MORE' : unnamed + ' MORE') + '</b><span>background work</span></li>' : '') + '</ul>' : '') +
       '<div class="up-actions">' +
       '<button class="bb sm" id="up-drain-cancel">CANCEL UPDATE</button>' +
-      (n && !d.stopping && !d.forced ? '<button class="bb sm danger" id="up-drain-force">INSTALL ANYWAY</button>' : '') +
+      (n && !d.stopping && !d.forced && !d.cancelling ? '<button class="bb sm danger" id="up-drain-force">INSTALL ANYWAY</button>' : '') +
       '</div>';
   }
 

@@ -204,9 +204,28 @@ function makeUpdatePreparation(deps) {
 
   async function prepare(opts) {
     const o = opts || {};
+    // A late desktop reply must never begin another preparation or reuse an unrelated receipt.
+    if (o.finalize || o.drainId != null) {
+      if (!draining || !draining.pageFinalize || o.drainId !== draining.id || o.targetVersion !== draining.targetVersion) {
+        return { ok: false, frozen, code: 'UPDATE_WAIT_CHANGED', error: 'The update wait changed. Check for updates again.' };
+      }
+      if (o.finalize) {
+        const dr = draining;
+        if (!canFinalize(dr)) return drainReply(dr);
+        if (!o.browserStore || typeof o.browserStore !== 'object' || Array.isArray(o.browserStore)) {
+          return { ok: false, frozen, code: 'UPDATE_MISSING_WINDOW_STATE' };
+        }
+        dr.browserStore = o.browserStore;
+        return captureDrain(dr);
+      }
+      return drainAgain(o);
+    }
+    if (o.pageFinalize && (draining || frozen)) return { ok: false, frozen, code: 'UPDATE_BUSY', error: 'Another update or backup is already in progress.' };
     if (frozen && receipt) return { ok: true, frozen: true, receipt: receipt, reused: true };
     if (frozen) return { ok: false, frozen: true, code: 'UPDATE_PREPARATION_IN_PROGRESS' };
+    if (draining && draining.pageFinalize) return { ok: false, frozen, code: 'UPDATE_DRAINING', error: 'An update is waiting for this station.' };
     if (draining) return drainAgain(o);
+    if (o.pageFinalize && o.force && Number(liveRuns()) > 0) return startDrain(o);
     // the page asked to WAIT for live runs: a soft barrier now, the capture once the station is quiet (THE GRACEFUL DRAIN)
     if (o.waitForRuns === true && !o.force && Number(liveRuns()) > 0) return startDrain(o);
     frozen = true;   // the HTTP + new-run barrier: nothing NEW starts from here
@@ -324,9 +343,14 @@ function makeUpdatePreparation(deps) {
       return row;
     });
   }
+  // Desktop waits for the final page save. Other clients keep the original automatic capture.
+  function canFinalize(dr) {
+    return !!(dr.pageFinalize && dr.quietSince && Number(now()) - dr.quietSince >= drainSettleMs &&
+      Number(liveRuns()) === 0 && activeMutations === 0);
+  }
   function drainView(dr) {
     return { id: dr.id, startedAt: dr.startedAt, targetVersion: dr.targetVersion, forced: dr.forced,
-      quietSince: dr.quietSince || null, settleMs: drainSettleMs, leaseMs: drainLeaseMs };
+      canFinalize: canFinalize(dr), quietSince: dr.quietSince || null, settleMs: drainSettleMs, leaseMs: drainLeaseMs };
   }
   function drainReply(dr) {
     return { ok: true, frozen: false, draining: true, drain: drainView(dr), liveRuns: listLive(), liveRunCount: Number(liveRuns()) || 0 };
@@ -339,12 +363,16 @@ function makeUpdatePreparation(deps) {
     const dr = {
       id: gen, startedAt: t, targetVersion: String(o.targetVersion || ''),
       browserStore: o.browserStore && typeof o.browserStore === 'object' ? o.browserStore : {},
-      forced: false, quietSince: 0, watchedAt: t,
+      pageFinalize: o.pageFinalize === true, forced: o.force === true, quietSince: 0, watchedAt: t,
       // what may still run: the runs live now, then whatever they delegate or the lines they walk go on to start
       admitted: new Set(rows.map(r => r.runId).filter(Boolean)),
       lines: new Set(rows.map(r => r.lineId).filter(Boolean))
     };
     draining = dr;
+    if (dr.forced) {
+      try { abortRuns(); }
+      catch (e) { draining = null; return prepareFailed(e, gen); }
+    }
     lastDrain = null;
     Promise.resolve().then(() => runDrain(dr)).catch(e => failNote('update-preparation.drain', e));
     return drainReply(dr);
@@ -380,22 +408,28 @@ function makeUpdatePreparation(deps) {
       }
       if (Number(liveRuns()) === 0 && activeMutations === 0) {
         if (!dr.quietSince) dr.quietSince = Number(now());
-        if (Number(now()) - dr.quietSince >= drainSettleMs) break;
+        if (!dr.pageFinalize && Number(now()) - dr.quietSince >= drainSettleMs) break;
       } else dr.quietSince = 0;
       await sleep(drainPollMs);
     }
     if (draining !== dr) return;   // cancelled (cancel() recorded it) while it slept
+    return captureDrain(dr);
+  }
+
+  async function captureDrain(dr) {
     // QUIET: the hard barrier goes up in the same tick the soft one comes down, so nothing starts between them
     draining = null;
     frozen = true;
     try {
-      await freezeAndCapture({ targetVersion: dr.targetVersion, browserStore: dr.browserStore, timeoutMs: 8000 }, dr.id, 0);
+      const result = await freezeAndCapture({ targetVersion: dr.targetVersion, browserStore: dr.browserStore, timeoutMs: 8000 }, dr.id, 0);
       lastDrain = { id: dr.id, outcome: 'captured', at: Number(now()) };
+      return result;
     } catch (e) {
       const r = prepareFailed(e, dr.id);
       lastDrain = r.code === 'UPDATE_PREPARATION_CANCELLED'
         ? { id: dr.id, outcome: 'cancelled', at: Number(now()) }
         : { id: dr.id, outcome: 'failed', code: r.code, error: r.error, at: Number(now()) };
+      return r;
     }
   }
 
@@ -498,7 +532,10 @@ function makeUpdatePreparation(deps) {
     }
   }
 
-  function cancel() {
+  function cancel(drainId) {
+    if (drainId != null && Number(drainId) !== generation) {
+      return { ok: !frozen && !draining, frozen, draining: !!draining };
+    }
     const dr = draining;
     generation++; frozen = false; receipt = null; draining = null;
     if (dr) lastDrain = { id: dr.id, outcome: 'cancelled', at: Number(now()) };

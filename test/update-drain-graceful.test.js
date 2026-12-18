@@ -181,6 +181,40 @@ async function until(pred, max) {
       A.eq(h.prep.refusesRun({ runId: 'run-new' }), null, '(7) runs start again');
     }
 
+    // Desktop owns the last save. Quiet alone cannot freeze the station while the page is absent.
+    for (const force of [false, true]) {
+      const h = host({ extra: 1 });
+      const opts = { targetVersion: '0.17.1', pageFinalize: true, waitForRuns: !force, force };
+      const start = await h.prep.prepare(opts);
+      A.ok(start.draining && start.drain.id, 'desktop starts a wait even for unnamed runs and forced stops');
+      if (!start.draining) { h.prep.cancel(); continue; }
+      const finish = { ...opts, force: false, finalize: true, drainId: start.drain.id, browserStore: { 'starnet.final': 'latest' } };
+      A.eq((await h.prep.prepare({ ...finish, drainId: 99 })).ok, false, 'stale finalize is refused');
+      A.eq((await h.prep.prepare({ ...finish, targetVersion: 'different' })).ok, false, 'wrong target is refused');
+      A.eq((await h.prep.prepare(finish)).draining, true, 'early finalization cannot skip the settling period');
+      h.extra = 0;
+      await until(() => h.prep.status().drain?.canFinalize, 20);
+      A.eq(h.prep.isFrozen(), false, 'quiet alone cannot capture');
+      const save = h.prep.beginRequest('POST', '/api/save');
+      A.eq((await h.prep.prepare(finish)).draining, true, 'outstanding save sends the page back to waiting');
+      save.release();
+      await until(() => h.prep.status().drain?.canFinalize, 20);
+      const done = await h.prep.prepare(finish);
+      A.ok(done.receipt && done.frozen, 'verified desktop finalization captures once');
+      if (done.receipt) A.eq(Recovery.readBundle(done.receipt.snapshot.file).browser.map(x => x.key), ['starnet.final'], 'only the final browser state is captured');
+      A.eq(h.prep.cancel(99).ok, false, 'late cancel from another drain cannot thaw this capture');
+      h.prep.cancel(start.drain.id);
+      A.eq((await h.prep.prepare(finish)).ok, false, 'late finalization after cancel cannot refreeze');
+      A.eq(h.prep.isFrozen(), false, 'still writable after late finalization');
+    }
+    {
+      const h = host({ extra: 1, leaseMs: 500 });
+      await h.prep.prepare({ waitForRuns: true, pageFinalize: true });
+      h.extra = 0;
+      await until(() => !h.prep.isDraining());
+      A.eq([h.prep.isFrozen(), h.prep.status().lastDrain?.outcome], [false, 'abandoned'], 'unwatched desktop wait expires even when the last run finishes');
+    }
+
     /* ---- 8. waitForRuns on a quiet station is the plain prepare: an immediate receipt ---- */
     {
       const h = host();

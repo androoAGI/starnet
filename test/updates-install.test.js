@@ -46,6 +46,12 @@ function makeCase(opts) {
       // THE GRACEFUL DRAIN fixture: a waitForRuns prepare while runs are live answers with the drain, never a receipt
       const sent = JSON.parse(init.body);
       o.drain.prepares.push({ force: sent.force === true, waitForRuns: sent.waitForRuns === true });
+      if (sent.finalize) {
+        A.eq([sent.pageFinalize, sent.drainId], [true, 7], 'refresh belongs to this desktop drain');
+        if (o.drain.rejectFinal) return { ok: false, status: 409, json: async () => ({ error: 'refresh refused' }) };
+        if (o.drain.onFinal) await o.drain.onFinal();
+        return { ok: true, status: 200, json: async () => ({ ok: true, receipt: { id: 'receipt-drain' } }) };
+      }
       if (sent.force === true) { o.drain.forced = true; return { ok: true, status: 202, json: async () => o.drain.view() }; }
       if (sent.waitForRuns === true && o.drain.runs.length) return { ok: true, status: 202, json: async () => o.drain.view() };
       return { ok: false, status: 409, json: async () => ({ ok: false, code: 'UPDATE_RUNS_ACTIVE', error: 'agent runs are still active' }) };
@@ -195,13 +201,31 @@ async function ready(c) { await c.updates.init(); await c.updates.check(true, 't
   function drainFixture() {
     const d = { runs: [{ runId: 'run-1', agentId: 'scout', source: 'chat', startedAt: Date.now() - 90000 }], forced: false, captured: false,
       lastDrain: null, prepares: [], down: false };
-    d.view = () => ({ ok: true, frozen: false, draining: true, drain: { id: 7, startedAt: 1, forced: d.forced, quietSince: d.runs.length ? null : 5 }, liveRuns: d.runs.slice(), liveRunCount: d.runs.length });
+    d.view = () => ({ ok: true, frozen: false, draining: true, drain: { id: 7, startedAt: 1, forced: d.forced, canFinalize: !!d.settled, quietSince: d.runs.length ? null : 5 }, liveRuns: d.runs.slice(), liveRunCount: d.runs.length });
     d.status = () => d.captured ? { ok: true, draining: false, ready: true, frozen: true, receipt: { id: 'receipt-drain' }, liveRuns: [], liveRunCount: 0, lastDrain: { id: 7, outcome: 'captured' } }
       : d.lastDrain ? { ok: true, draining: false, ready: false, frozen: false, receipt: null, liveRuns: [], liveRunCount: 0, lastDrain: d.lastDrain }
       : Object.assign(d.view(), { ready: false, receipt: null });
     return d;
   }
   async function drive(timers, n) { for (let i = 0; i < (n || 1); i++) { const fn = timers.shift(); if (fn) await fn(); for (let k = 0; k < 5; k++) await Promise.resolve(); } }
+  for (const failure of ['saveOk', 'rosterOk', 'refresh', 'unexpectedReceipt', 'cancel']) {
+    const drain = drainFixture();
+    const opts = { timers: [], drain };
+    const c = makeCase(opts);
+    await ready(c);
+    await c.updates.install({ wait: true });
+    if (failure === 'cancel') drain.onFinal = () => renderOf(c).handlers['up-drain-cancel:click']();
+    if (failure === 'refresh') drain.rejectFinal = true;
+    if (failure === 'unexpectedReceipt') drain.captured = true;
+    opts[failure] = false;
+    drain.runs = [];
+    drain.settled = true;
+    await drive(opts.timers);
+    drain.captured = true;
+    await drive(opts.timers);
+    A.eq([c.installCalls(), c.cancelCalls(), c.updates.phase()], [0, 1, 'available'], 'never install after failed or cancelled final proof: ' + failure);
+    if (failure !== 'cancel') A.ok(c.updates.snapshot().error, 'show why the update stopped: ' + failure);
+  }
   function renderOf(c) {
     const handlers = {};
     const body = { innerHTML: '', querySelector(sel) {
@@ -234,11 +258,11 @@ async function ready(c) { await c.updates.init(); await c.updates.check(true, 't
     A.ok(c.calls.includes('GET /api/update/status'), 'drain: the page follows GET /api/update/status');
     drain.runs = [];                               // the run finished
     await drive(timers);
-    A.ok(drain.prepares.length >= 2 && drain.prepares[drain.prepares.length - 1].waitForRuns === true, 'drain: a finished run makes the page re-prove its save and hand over its fresh state');
     A.ok(/ALL RUNS FINISHED - SAVING A RECOVERY POINT/.test(renderOf(c).html), 'drain: quiet is said as quiet, not as installed');
     A.eq(c.installCalls(), 0, 'drain: still nothing installed before the sidecar has a receipt');
-    drain.captured = true;
+    drain.settled = true;
     await drive(timers);
+    A.ok(drain.prepares.length >= 2 && drain.prepares.at(-1).waitForRuns === true, 'drain: a finished run makes the page re-prove its save and hand over its fresh state');
     A.eq(c.installCalls(), 1, 'drain: the install runs once the sidecar reports the recovery point');
     A.eq(c.updates.snapshot().preparationReceipt && c.updates.snapshot().preparationReceipt.id, 'receipt-drain', 'drain: with the receipt the sidecar captured');
   }
@@ -268,7 +292,7 @@ async function ready(c) { await c.updates.init(); await c.updates.check(true, 't
     const html = renderOf(c).html;
     A.ok(/STOPPING 1 RUN - THE UPDATE INSTALLS ONCE IT HAS STOPPED/.test(html), 'drain: forcing is said as stopping, until the sidecar says they stopped');
     A.eq(/id="up-drain-force"/.test(html), false, 'drain: no second force key');
-    drain.runs = []; drain.captured = true;
+    drain.runs = []; drain.settled = true;
     await drive(timers);
     A.eq(c.installCalls(), 1, 'drain: the forced drain installs once the sidecar captured');
   }

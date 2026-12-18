@@ -48,7 +48,8 @@ function makeUpdateRecoveryRoutes(deps) {
     // waitForRuns: live runs start a DRAIN (202, answered at once) instead of refusing; GET /api/update/status follows it
     const result = await getUpdatePreparation().prepare({
       targetVersion: String(body.targetVersion || ''), force: body.force === true, waitForRuns: body.waitForRuns === true,
-      browserStore, timeoutMs: 8000
+      pageFinalize: body.pageFinalize === true, finalize: body.finalize === true, drainId: body.drainId,
+      browserStore: body.finalize === true ? body.browserStore : browserStore, timeoutMs: 8000
     });
     return json(result.ok ? (result.draining ? 202 : 200) : 409, result);
   }
@@ -74,9 +75,16 @@ function makeUpdateRecoveryRoutes(deps) {
     res.end(JSON.stringify(recoveryInfo()));
   }
 
-  function handleUpdateCancel(req, res) {
-    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-    res.end(JSON.stringify(getUpdatePreparation().cancel()));
+  async function handleUpdateCancel(req, res) {
+    let body;
+    try { body = JSON.parse((await readBody(req, 1024)) || '{}'); }
+    catch (e) {
+      if (!res.headersSent) respondJson(res, 400, { ok: false, code: 'UPDATE_CANCEL_BAD_BODY' });
+      return;
+    }
+    // A previous window's delayed cancel must not thaw a newer preparation.
+    const result = getUpdatePreparation().cancel(body?.drainId);
+    return respondJson(res, result.ok ? 200 : 409, result);
   }
 
   function handleUpdateStatus(req, res) {
