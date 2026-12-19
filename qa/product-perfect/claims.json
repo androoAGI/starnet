@@ -1981,7 +1981,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "a8825b7cf5addbfee88923bb1cb7b87fb665725c",
+    "sourceCommit": "649976591ee4397123860f2fa39289557607a3fb",
     "pathSetSha256": "f3f948ed5e845056f2e6d97dc5db4bead5cc244d148054adb8d28efbd6e36c1d",
     "files": [
       {
@@ -2746,8 +2746,8 @@
       },
       {
         "path": "frontend/app/marketplace.js",
-        "bytes": 283655,
-        "sha256": "0b685d9dade602f9e4f6025bd36f7f176e1d0c86dd4ed8ddde314b2d5d6b662b"
+        "bytes": 283651,
+        "sha256": "7e831546be6cd546767bd07ee695e79f7d566a3975d3766fa99b81a3e90e8019"
       },
       {
         "path": "frontend/app/memtruth.js",
