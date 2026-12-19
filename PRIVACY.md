@@ -52,8 +52,9 @@ Depending on what you set up, that provider is one of:
 - Grok via sign-in (`api.x.ai` / `auth.x.ai`)
 - Kimi for Coding via sign-in (`api.kimi.com` / `auth.kimi.com`, or `api.kimi.ai` /
   `auth.kimi.ai` for a Global account)
-- Google Antigravity, through **your own installed `agy` command** (a crew member whose brain is
-  ANTIGRAVITY). StarNet starts agy on your computer and sends it the task; agy talks to Google with
+- Google Antigravity, through **your own installed `agy` command** for an Overseer or crewmate.
+  StarNet sends agy your setup conversation or current task. The local Overseer's crew link also
+  includes its name and a short purpose. Antigravity talks to Google with
   its own sign-in, which StarNet never reads, stores or sends anywhere. agy's own files, commands and
   web use are agy's, under Google's terms; StarNet starts it without your StarNet keys in its
   environment, and asks you before agy acts unless you gave that agent FULL ACCESS. While it works,

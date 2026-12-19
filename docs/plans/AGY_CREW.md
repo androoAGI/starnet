@@ -1,6 +1,8 @@
 # Antigravity crew member — plan (lane agy-crew-1209)
 
-Andrew's yes 2026-12-09. Product law updated the same day (starnet-ops 1b6fab7).
+**0.17.0 update, 2026-12-18.** The [current decision](../DECISIONS.md) extends the original crew-only scope below. The Commander can pick Antigravity as Overseer during setup, in Settings or in COMMS. A visible greeting and interview replace hidden generation. The named Overseer can use crew tools in COMMS. Model-only background work stays separate.
+
+Original scope approved 2026-12-09.
 
 ## What it is
 

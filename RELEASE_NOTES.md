@@ -25,6 +25,7 @@ StarNet now brings your crew, conversations and finished work together on the st
 ### Around the station
 
 - Rooms have updated lighting, exterior walls and screen reflections. The station metal follows your theme. Displays can mount on the wall or stand on a pedestal.
-- OpenRouter model choices use provider model names. Custom connections check the endpoint and key together. Antigravity users can connect their local installation and cancel a sign-in that has not completed.
+- OpenRouter model choices use provider model names. Custom connections check the endpoint and key together. You can choose Antigravity as your Overseer during setup, in Settings or in COMMS. Sign in through the local Antigravity CLI and choose a model from your plan. Your Overseer can hand work to crew members on other providers. Their usual access and costs apply. Background planning needs a separate model.
+- Crew search, Build Mode and the Apps window fit smaller displays and larger text. Provider stream errors now show a failure. Schedules shows when a model change has paused unattended access and lets you review it.
 - Spending limits identify which account is paying. Approval prompts give more context about where outside content came from.
 - A file that disappears while a chat is being removed now gives a missing-file response. An empty file opens without requesting an invalid range.
