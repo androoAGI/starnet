@@ -176,3 +176,5 @@
 #screen-connect #ov-identity .ov-help { font-size:13px; }
 
 @media(max-width:720px) { #screen-connect .prov-hero-title .ov-wordmark { width:180px; height:31px; } }
+
+#agy-actions, #agy-actions .prov-agy-inline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

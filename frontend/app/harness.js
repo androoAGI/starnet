@@ -795,7 +795,7 @@ const Harness = (() => {
      hand-over carries that revision and the station takes it only if nothing changed since — an older page can never
      put back a key the Commander rotated or removed elsewhere. A save or REMOVE that failed to reach the station is
      `pending`: the next page boot retries it (on the same condition) until the station confirms it. */
-  const ENGINE_SYNC_SKIP = { codex: 1, grok: 1, kimi: 1, starnet: 1, 'claude-cli': 1 };
+  const ENGINE_SYNC_SKIP = { codex: 1, grok: 1, kimi: 1, starnet: 1, 'claude-cli': 1, antigravity: 1 };
   const ENGINE_SYNC_SLOT = 'starnet.byok.engineSync';
   const ENGINE_RETRY_NOTE = ' — this page retries the next time it loads';
   function engineConfigOf(p) {
@@ -1252,6 +1252,10 @@ const Harness = (() => {
       let list;
       const p = normalizeProviderId(provider || getProv());
       try {
+        if (p === 'antigravity') {
+          const reply = await api.get('/api/auth/antigravity/models', { timeoutMs: 45000 });
+          return reply && reply.source === 'agy' && Array.isArray(reply.models) ? reply.models : [];
+        }
         const typed = p === 'custom' && opts && opts.key ? cleanKey(opts.key) : '';
         const q = (p === 'custom' && getBaseUrl(p)) ? ('?baseUrl=' + encodeURIComponent(getBaseUrl(p))) : '';
         list = typed
@@ -1580,8 +1584,9 @@ const Harness = (() => {
      stream of newline-delimited JSON events — the FROZEN agent.* U.bus events the harness emits.
      Each event is re-emitted on U.bus (for telemetry) and mapped to the caller's callbacks.
      onToken(delta) per text delta · onToolCall/onToolResult per tool step · onUsage per turn. */
-  async function chat({ system, messages, onToken, onTerminalReset, onUsage, onToolCall, onToolResult, onRunId, onDeliverable, onPermission, onSummon, agentId, isTask, recurring, signal, streamId, recipeId, questId, workbench, placed, stationPlaced, internal, evidence, keepEffort, oneShot, projectRoot, taskAction, postconditions, recovery, connectorContinuationOf, goalContinuation, quotesStream, retryUserRunId, voiceTurn, turnId, retryOf, turnAt, clientNow, turnRowId, windowTokens, windowFrom }) {
+  async function chat({ system, messages, onToken, onTerminalReset, onUsage, onToolCall, onToolResult, onRunId, onDeliverable, onPermission, onSummon, agentId, isTask, recurring, signal, streamId, recipeId, questId, workbench, placed, stationPlaced, internal, evidence, keepEffort, oneShot, projectRoot, taskAction, postconditions, recovery, connectorContinuationOf, goalContinuation, quotesStream, retryUserRunId, voiceTurn, turnId, retryOf, turnAt, clientNow, turnRowId, windowTokens, windowFrom, agyMeeting }) {
     const model = getModel(), provider = getProv(), key = getKey(provider), reasoningEffort = getReasoningEffort(provider);
+    if (provider === 'antigravity' && internal) return { error: 'This background operation needs a model provider.', text: '', outcome: 'failed', errorCode: 'external_agent_only' };
     // Codex authenticates by an OAuth token (server-side); the desktop build keeps the key in the
     // sidecar's env (keychain). Neither needs a key sent from here.
     if (providerNeedsKey(provider) && !DESKTOP && !DEVMODE && !key) throw new Error('no API key set');
@@ -1637,6 +1642,7 @@ const Harness = (() => {
       // reason-only self-talk (retitle / goal-judge / pitch / autopilot): the sidecar keeps the caller's system
       // prompt VERBATIM (no manual/capability/skill/memory dressing) and never stamps the away clock for it.
       if (internal) reqBody.internal = true;
+      if (agyMeeting && provider === 'antigravity' && !internal) reqBody.agyMeeting = agyMeeting;
       // self-talk runs on the cheap aux reasoning effort; keepEffort (work they read, the goal judge, the preflight) keeps theirs
       if (internal && keepEffort) reqBody.keepEffort = true;
       // the session title (W3.5): the station runs it on the small model of the run's provider family, the run model once if unusable
@@ -1668,8 +1674,8 @@ const Harness = (() => {
       // available when the STATION has the required shared gear (a specialist owns only a desk yet still gets its
       // class skills). Sent separately so the tool projection is untouched; the sidecar uses it for skills only.
       if (Array.isArray(stationPlaced) && stationPlaced.length) reqBody.stationPlaced = stationPlaced;
-      if (!DESKTOP && !DEVMODE && provider !== 'codex' && provider !== 'grok' && provider !== 'kimi' && provider !== 'gemini-oauth') reqBody.key = key;   // dev/desktop + the OAuth providers keep secrets server-side (custom/ollama may still ride an optional key)
-      if (!DESKTOP && !DEVMODE) {
+      if (!DESKTOP && !DEVMODE && provider !== 'codex' && provider !== 'grok' && provider !== 'kimi' && provider !== 'gemini-oauth' && provider !== 'antigravity') reqBody.key = key;   // dev/desktop + the OAuth providers keep secrets server-side (custom/ollama may still ride an optional key)
+      if (!DESKTOP && !DEVMODE && provider !== 'antigravity') {
         try { const pool = JSON.parse(readScoped(LS.keyPool, provider) || '[]'); if (Array.isArray(pool) && pool.length) reqBody.keyPool = pool; } catch (_) {}
       }
       // ONE STREAM PER PAGE: the run's lines ride the page's shared stream, so this POST does not hold a connection for the

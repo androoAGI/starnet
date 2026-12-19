@@ -402,12 +402,13 @@
       const grantBadge = (on2, label, title) => on2
         ? ' <span class="mc-term-grant" title="' + esc(title) + '" style="color:var(--warn,var(--gold))">' + label + '</span>'
         : '';
-      const termBadge =
+      const reviewAccess = !!(j.grantModelUnconfirmed || j.scriptChanged);
+      const termBadge = reviewAccess ?
+        grantBadge(!!j.grantModelUnconfirmed, '⚠ access paused · review model', 'Confirm unattended access for ' + (j.wire?.model || 'the current model') + ' or revoke it') +
+        grantBadge(!!j.scriptChanged, '⚠ script changed', 'Review this version before the script runs again') :
         grantBadge(grantsOf.indexOf('workbench') >= 0, '⌘ terminal', 'this routine may run shell commands unattended') +
         grantBadge(grantsOf.indexOf('connectors') >= 0, '⧉ connected tools', 'this routine may call your MCP connectors unattended') +
-        grantBadge(grantsOf.indexOf('studio') >= 0, '▣ images', 'this routine may make images unattended') +
-        // review2 #3: its script is not the file the desk's yes was for, so it does not run until it is allowed again
-        grantBadge(!!j.scriptChanged, '⚠ script changed', 'the script file changed since you allowed this routine to run it unattended; it will not run until you allow this version');
+        grantBadge(grantsOf.indexOf('studio') >= 0, '▣ images', 'this routine may make images unattended');
       // a routine made from a chat (the agent's routine.create) carries no grant, and the create form is the only other
       // place one is set — so images can be allowed on the row itself. A script-only routine never calls a model.
       const canAllowImages = grantsOf.indexOf('studio') < 0 && !j.noAgent;
@@ -433,7 +434,7 @@
       const tzLabel = schedTz ? ' [' + schedTz + ']' : '';
       return '<div class="mc-row" data-id="' + esc(j.id) + '" data-agent="' + esc(j.agentId || 'agent') + '" data-name="' + esc(j.name || '') + '" data-on="' + (on ? '1' : '0') + '" data-sched="' + esc(sched) + '" data-tz="' + esc(schedTz) + '">' +
         '<div class="mc-top"><b>' + esc(j.name || '(unnamed)') + '</b> <span class="dim"' +
-          (schedHuman !== sched ? ' title="' + esc(sched) + '"' : '') + '>' + esc((detail || schedHuman) + tzLabel) + '</span> ' + stateBadge + termBadge + runtimeBadge + fromRecipe + '</div>' +
+          (schedHuman !== sched ? ' title="' + esc(sched) + '"' : '') + '>' + esc((detail || schedHuman) + tzLabel) + '</span> ' + stateBadge + '<span class="rt-grants">' + termBadge + '</span>' + runtimeBadge + fromRecipe + '</div>' +
         '<div class="mc-url dim">' + (summary ? '' : runsLine(j) + ' · ') + 'next ' + next + ' · last ' + lastResult(j) + spendLine(j) + '</div>' +
         (j.lastError ? '<div class="mc-detail">' + esc(j.lastError === 'schedule-unfireable' ? 'schedule can never fire — reschedule this routine' : j.lastError) + '</div>' : '') +
         failureStreakLine(j) +
@@ -449,14 +450,36 @@
           ((completedOnce || stoppedOnce || failedOnce) ? '' : '<button class="bb xs" data-act="toggle">' + (on ? '⏸ DISABLE' : '▶ ENABLE') + '</button>') +
           // REVOKE — a standing unattended permission must be withdrawable without deleting the routine.
           // Only rendered when there is something to revoke, so an ordinary routine's action row is unchanged.
-          (canAllowImages ? '<button class="bb xs" data-act="allow-images" title="let this routine make images with nobody approving each one — each picture can cost money and counts toward your spend caps">▣ ALLOW IMAGES</button>' : '') +
-          (j.scriptChanged ? '<button class="bb xs" data-act="allow-script" title="the script file changed since you allowed it; StarNet shows you the new version and asks you to confirm">✓ ALLOW THIS VERSION</button>' : '') +
+          '<span class="rt-access" style="display:contents">' +
+          (canAllowImages && !reviewAccess ? '<button class="bb xs" data-act="allow-images" title="let this routine make images with nobody approving each one — each picture can cost money and counts toward your spend caps">▣ ALLOW IMAGES</button>' : '') +
+          (j.grantModelUnconfirmed ? '<button class="bb xs" data-act="review-access" data-tip="Review the current model, task and saved permissions before confirming">REVIEW ACCESS</button>' :
+            j.scriptChanged ? '<button class="bb xs" data-act="allow-script" title="the script file changed since you allowed it; StarNet shows you the new version and asks you to confirm">✓ ALLOW THIS VERSION</button>' : '') +
           (grantsOf.length ? '<button class="bb xs" data-act="revoke" title="stop this routine using the terminal / your connected tools / making images">⌫ REVOKE ACCESS</button>' : '') +
-          '<button class="bb xs danger" data-act="remove">✕ DELETE</button>' +
+          '</span><button class="bb xs danger" data-act="remove">✕ DELETE</button>' +
         '</div></div>';
     }
-    let refreshId = 0;
-    async function refresh() {
+    // A roster save can change the grants on an open schedule. Repaint only the permission controls
+    // so a task draft, reschedule picker, history or live run in the same list stays exactly where it is.
+    function repaintAccess(jobs) {
+      const byId = new Map(jobs.map(j => [j.id, j]));
+      const view = document.createElement('div');
+      for (const el of listEl.querySelectorAll('.mc-row')) {
+        const job = byId.get(el.dataset.id);
+        if (!job) {
+          el.querySelector('.rt-grants').textContent = ' ⚠ access unverified · reopen Schedules';
+          el.querySelector('.rt-access').replaceChildren();
+          continue;
+        }
+        view.innerHTML = row(job);
+        for (const part of ['.rt-grants', '.rt-access']) el.querySelector(part).replaceWith(view.querySelector(part));
+      }
+    }
+    let refreshId = 0, fullRead = false;
+    listEl.addEventListener('starnet:roster-saved', () => {
+      if (fullRead || listedJobs.some(j => !j.noAgent && j.unattendedGrants?.length)) refresh(true);
+    });
+    async function refresh(accessOnly = false) {
+      if (!accessOnly) fullRead = true;   // a pending full paint must survive a newer read
       const id = ++refreshId;
       try {
         // A pending widget poll may predate a station pause or scheduling edit.
@@ -468,6 +491,7 @@
           ? (await QuerySpine.refresh('cron')).data : await Harness.api.get('/api/cron');
         if (id !== refreshId) return;
         const jobs = (j && j.jobs) || [];
+        if (!fullRead) { repaintAccess(jobs); return; }
         listedJobs = jobs;
         scheduleLines = jobs.some(job => job?.runsLine) ? startLines() : [];
         // the live cronArmed — feeds the create-confirm's honest arm-state line. A HALTED scheduler is not armed no
@@ -567,12 +591,13 @@
         positionOut();   // re-slot a live RUN NOW result under its row after the list re-renders (P0 #11)
       } catch (_) {
         if (id !== refreshId) return;
+        if (!fullRead) { repaintAccess([]); return; }
         schedulerArmed = false;
         listedJobs = [];
         const createState = body.querySelector('#rt-create-state');
         if (createState) createState.textContent = 'Scheduling status could not be checked. Reconnect to the station before relying on an automatic run.';
         listEl.innerHTML = '<div class="mc-detail">sidecar offline — start it to manage routines.</div>';
-      }
+      } finally { if (id === refreshId) fullRead = false; }
     }
 
     // SELF-INITIATION: the agent reasons out a few standing-job proposals from the dossier, the Commander approves
@@ -902,14 +927,14 @@
         catch (_) { notify('could not reach the station — access was NOT revoked', 'warn'); }
         refresh(); return;
       }
-      if (act === 'allow-script') {
-        // review2 #3: keepGrants with no change asks the desk about the script as it is now; the yes records its bytes
+      if (act === 'allow-script' || act === 'review-access') {
+        // Ask about the routine as it resolves now. A stale row can also yield a successful no-op.
         sfx('click');
         try {
           const r = await Harness.api.post('/api/cron/update', { id, patch: {}, keepGrants: true });
-          const ok = !!(r.ok && r.j && r.j.job);
-          notify(ok ? 'this version of the script may run unattended' : 'the new version was NOT allowed' + (r.ok ? '' : ': ' + Harness.api.why(r)) + ' — the routine still will not run it', ok ? 'good' : 'warn');
-        } catch (_) { notify('could not reach the station — the new version was NOT allowed', 'warn'); }
+          const ok = !!(r.ok && r.j?.grantsConfirmed);
+          notify(ok ? 'unattended access confirmed' : r.ok ? 'no access changes to confirm' : 'access not confirmed — ' + Harness.api.why(r), ok ? 'good' : 'warn');
+        } catch (_) { notify('could not verify access — check the refreshed routine', 'warn'); }
         refresh(); return;
       }
       if (act === 'allow-images') {

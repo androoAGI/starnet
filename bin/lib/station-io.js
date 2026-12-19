@@ -26,6 +26,7 @@ function makeStationIO(client) {
   function chat(o) {
     return new Promise(resolve => {
       const body = { model: o.model, provider: o.provider, agentId: o.agentId || 'agent', system: o.system || '', messages: [{ role: 'user', content: String(o.directive || '') }], isTask: false, placed: [], internal: true };
+      if (o.agyMeeting && o.provider === 'antigravity') { body.internal = false; body.agyMeeting = true; }
       if (o.effort) body.reasoningEffort = o.effort;
       if (o.keepEffort) body.keepEffort = true;   // a verdict that steers the Commander's work runs on their effort, never the cheap aux one
       const payload = Buffer.from(JSON.stringify(body), 'utf8');

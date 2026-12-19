@@ -10,7 +10,7 @@ window.OverseerSetup = (() => {
     ollama: ['Ollama','Free · local'], xai: ['xAI','API key'], groq: ['Groq','API key'],
     mistral: ['Mistral','API key'], deepseek: ['DeepSeek','API key'], together: ['Together','API key'],
     fireworks: ['Fireworks','API key'], perplexity: ['Perplexity','API key'], cerebras: ['Cerebras','API key'],
-    custom: ['Custom','Your endpoint'], 'claude-cli': ['Claude Code','Your Claude subscription']
+    antigravity: ['Antigravity','Your Google plan'], custom: ['Custom','Your endpoint'], 'claude-cli': ['Claude Code','Your Claude subscription']
   };
   function reflectProvider(provider) {
     const title = el('ov-connection-title');
@@ -18,11 +18,14 @@ window.OverseerSetup = (() => {
     const help = el('ov-connection-help');
     if (help) help.textContent = provider === 'starnet' ? 'Confirm your account in the browser, then choose a model.'
       : provider === 'ollama' ? 'Choose a model installed on this computer.'
+      : provider === 'antigravity' ? 'WAKE starts a conversation on your Google plan. Antigravity gets your Overseer’s name and purpose and can work with your crew. Automated planning needs a separate model.'
       : provider === 'claude-cli' ? 'Sign in with your Claude subscription, then choose a model.'
       : provider === 'custom' ? 'Enter your endpoint, then choose or enter a model ID.'
       : provider === 'openai' ? 'Sign in with ChatGPT or add an OpenAI API key.'
       : ['grok','kimi','codex'].includes(provider) ? 'Sign in, then choose a model from your account.'
       : 'Add your provider’s API key, then choose a model.';
+    const custom = el('ov-model-custom');
+    if (custom) custom.hidden = provider === 'antigravity';
     const logo = el('ov-connection-logo');
     if (logo) {
       logo.classList.toggle('ov-starnet-logo', provider === 'starnet');
@@ -53,7 +56,7 @@ window.OverseerSetup = (() => {
     const api = ModelDock.efforts, item = currentModel;
     const options = api.optionsFor(item), presets = api.presetsFor(item);
     const selected = Harness.getReasoningEffort(item.provider);
-    el('ov-reasoning').hidden = !item.id || !presets.length;
+    el('ov-reasoning').hidden = item.provider === 'antigravity' || !item.id || !presets.length;
     const active = api.presetFor(selected, item);
     const render = (id, choices) => {
       const wrap = el(id); wrap.replaceChildren();

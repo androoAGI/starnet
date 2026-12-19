@@ -5,6 +5,10 @@
   "source": "https://github.com/lobehub/lobe-icons",
   "icons": [
     {
+      "name": "antigravity",
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.95.0/icons/antigravity.svg"
+    },
+    {
       "name": "anthropic",
       "url": "https://unpkg.com/@lobehub/icons-static-svg@1.95.0/icons/anthropic.svg"
     },

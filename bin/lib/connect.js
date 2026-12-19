@@ -51,7 +51,7 @@ function flowOf(id) {
   if (id === 'starnet') return 'credits';
   if (DEVICE[id]) return 'device';
   if (id === 'claude-cli') return 'claude';
-  if (id === 'antigravity') return 'agy';   // the user's own agy: a crew member's brain, never the station's (no brainOf)
+  if (id === 'antigravity') return 'agy';
   if (id === 'ollama') return 'local';
   if (id === 'custom') return 'custom';
   return 'key';
@@ -59,6 +59,7 @@ function flowOf(id) {
 // the awakening's brain for a sign-in flow (bin/lib/awaken.js signIn takes { id, flow, path })
 function brainOf(id) {
   const f = flowOf(id);
+  if (f === 'agy') return { id, flow: f };
   return f === 'device' ? { id, flow: 'device', path: id } : f === 'claude' ? { id, flow: 'claude' } : f === 'credits' ? { id, flow: 'credits' } : f === 'local' ? { id, flow: 'local' } : null;
 }
 // a typed name -> the provider: its id, its name, or a name's first word ("chatgpt", "claude code", "grok")
@@ -97,7 +98,7 @@ function status(p, f) {
       if (g === undefined) return ['◐ CHECKING ANTIGRAVITY…', 'dim'];
       if (!g || g.signedIn === null || typeof g.installed !== 'boolean') return ['○ COULDN’T CHECK ANTIGRAVITY', 'dim'];
       if (!g.installed) return ['○ ANTIGRAVITY NOT INSTALLED', 'dim'];
-      return g.signedIn ? ['● SIGNED IN · A CREW BRAIN', 'ok'] : ['○ NOT SIGNED IN', 'dim'];
+      return g.signedIn ? ['● SIGNED IN', 'ok'] : ['○ NOT SIGNED IN', 'dim'];
     }
     case 'local':
       return facts.ollama === undefined ? ['◐ CHECKING…', 'dim'] : facts.ollama ? ['● REACHABLE', 'ok'] : ['○ NOT ANSWERING', 'dim'];

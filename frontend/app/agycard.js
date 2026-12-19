@@ -1,12 +1,11 @@
 /* frontend/app/agycard.js — the ANTIGRAVITY card in SETTINGS › AI & MODELS › A SUBSCRIPTION YOU HAVE (docs/plans/AGY_CREW.md).
 
-   Antigravity is the user's own Google Antigravity CLI (`agy`) working as a CREW MEMBER: a crew member whose brain is
+   Antigravity is the user's own Google Antigravity CLI (`agy`) working as an Overseer or crewmate. An agent using
    ANTIGRAVITY hands each task to agy, which works with its own tools on the person's Google plan. This card says only what
    agy itself said (/api/auth/antigravity/status: installed, signed in, its plan's windows) and offers SIGN IN, which runs
    agy's own `agy acp --login`: Google's page opens in the browser and agy keeps the sign-in; StarNet never sees it.
 
-   It is never the station's brain: a card click does not switch the station (background passes cannot run on agy), it
-   says where Antigravity is picked instead, the brain choice in RECRUIT and in an agent's dossier.
+   Antigravity handles whole assignments. StarNet's own background generation needs a separate model.
 
    stationui.js holds the card's place and calls in:
      AgyCard.refresh(force, repaint)            ask agy's status (once, or again with force); repaint() when it lands
@@ -14,7 +13,7 @@
      AgyCard.html()                             the card's buttons and sign-in line
      AgyCard.flowing()                          a sign-in is under way (the card stays open)
      AgyCard.wire(card, ui)                     the buttons' clicks; ui = { notify, sfx, openExternal, repaint, invalidate }
-     AgyCard.explainSelect(notify)              a card click: where Antigravity is picked */
+     AgyCard.setup(active, onReady, openExternal) shares the connection flow with first run */
 'use strict';
 
 const AgyCard = (() => {
@@ -30,12 +29,12 @@ const AgyCard = (() => {
   const H = () => (typeof Harness === 'object' && Harness && Harness.api) ? Harness : null;
   const esc = s => (typeof U !== 'undefined' ? U : require('../js/util.js')).esc(s);
 
-  function refresh(force, repaint) {
+  function refresh(force, repaint, retry) {
     if (typeof repaint === 'function') lastRepaint = repaint;
     const h = H();
     if (!h || pending || (!force && st !== undefined)) return;
     pending = true;
-    h.api.get(BASE + 'status', { timeoutMs: 45000 })
+    h.api.get(BASE + (retry ? 'status?refresh=1' : 'status'), { timeoutMs: 45000 })
       .then(j => { st = (j && typeof j.installed === 'boolean') ? j : null; })
       .catch(() => { st = null; })
       .finally(async () => {
@@ -51,14 +50,14 @@ const AgyCard = (() => {
     for (const g of (st && Array.isArray(st.plan) ? st.plan : [])) {
       for (const b of (Array.isArray(g.buckets) ? g.buckets : [])) if (typeof b.remaining === 'number' && (low === null || b.remaining < low)) low = b.remaining;
     }
-    return low === null ? '' : ' · PLAN ' + Math.round(low * 100) + '% LEFT';
+    return low === null ? '' : ' · LOWEST WINDOW ' + Math.round(low * 100) + '% LEFT';
   }
 
   function stat(readiness, configured) {
     if (st === null || (st && st.signedIn === null) || (readiness && readiness.credential && readiness.credential.status === 'unavailable')) return '○ COULDN’T CHECK ANTIGRAVITY';
     if (readiness && readiness.credential && readiness.credential.status === 'unknown') return '◐ CHECKING ANTIGRAVITY…';
     if (!configured) return String((readiness && readiness.reason) || '○ NOT SIGNED IN').toUpperCase();
-    return '● SIGNED IN · A CREW BRAIN' + planLeft();
+    return '● SIGNED IN' + planLeft();
   }
 
   function html() {
@@ -80,7 +79,7 @@ const AgyCard = (() => {
     stop();
     flow.on = false; flow.failed = !ok;
     flow.msg = ok ? '' : String(err || 'Antigravity is still not signed in.');
-    if (ok && ui.notify) ui.notify('✓ Antigravity signed in — pick it as a crew member’s brain in RECRUIT or in an agent’s dossier', 'good');
+    if (ok && ui.notify) ui.notify('✓ Antigravity signed in — choose it for your Overseer or crew', 'good');
     if (ui.invalidate) ui.invalidate('antigravity');
     refresh(true);
     if (ui.repaint) ui.repaint();
@@ -127,7 +126,7 @@ const AgyCard = (() => {
     if (!card || card.dataset.provider !== 'antigravity') return;
     ui = ui || {};
     const on = (act, fn) => { const b = card.querySelector('[data-act="' + act + '"]'); if (b) b.addEventListener('click', ev => { ev.stopPropagation(); if (ui.sfx) ui.sfx('click'); fn(); }); };
-    on('prov-agy-retry', () => refresh(true));
+    on('prov-agy-retry', () => { refresh(true, ui.repaint, true); if (ui.repaint) ui.repaint(); });
     on('prov-agy-signin', () => signIn(ui));
     on('prov-agy-cancel', () => cancel(ui));
     on('prov-agy-install', () => { if (ui.openExternal) ui.openExternal(GET_URL); });
@@ -135,11 +134,93 @@ const AgyCard = (() => {
     if (box) box.addEventListener('click', ev => ev.stopPropagation());
   }
 
-  function explainSelect(notify) {
-    if (typeof notify === 'function') notify('ANTIGRAVITY is a crew member’s brain, never the station’s: pick it in RECRUIT, or in an agent’s dossier under BRAIN.', 'warn');
+  // A setup turn is a visible conversation with the agent. It never carries COMMS history or tools.
+  // Both terminal and desktop call the same interview. Only the Commander's own words go in the dossier.
+  function greeting(name) {
+    return 'Introduce yourself as ' + String(name).slice(0, 18) + ', my StarNet Overseer, in one short sentence. You can coordinate my crew. Just say hello, without using any tools.';
   }
 
-  return { refresh, stat, html, flowing: () => flow.on, wire, explainSelect, _state: () => ({ st, flow: Object.assign({}, flow, { timer: !!flow.timer }) }) };
+  async function interview({ depth, ask, say, send, alive }) {
+    let question = 'What would you like your crew to help you with first?';
+    const count = depth === 'deep' ? 4 : 2;
+    const conversation = [];
+    for (let i = 0; i < count && alive(); i++) {
+      const answer = await ask(question, i);
+      if (!alive() || !answer) break;
+      conversation.push({ question, answer });
+      const prompt = 'We are getting acquainted in StarNet. Keep this conversation to text and use no tools.\n'
+        + conversation.map(t => 'You asked: ' + t.question + '\nI answered: ' + t.answer).join('\n')
+        + (i + 1 === count ? '\nBriefly tell me what you understood and suggest a first step. Do not start work.' : '\nAsk me one short follow-up question about my goals. Do not start work.');
+      const reply = await send(prompt);
+      if (!alive()) return;
+      if (!reply || reply.error || !reply.text || (reply.outcome && reply.outcome !== 'succeeded')) {
+        await say('Antigravity couldn’t finish this conversation. Your answers are saved. You can continue in COMMS.');
+        break;
+      }
+      question = reply.text.trim();
+      if (i + 1 === count) await say(question);
+    }
+  }
+
+  let intro = '', checking = 0, wakeAbort = null;
+  async function talk(text) {
+    const h = H();
+    if (!h || h.getProv() !== 'antigravity') return { error: 'Antigravity is not selected.' };
+    const ac = new AbortController();
+    wakeAbort = ac;
+    const timer = setTimeout(() => ac.abort(), 90000);
+    try {
+      return await h.chat({ agyMeeting: true, agentId: 'agent', system: '', placed: [], isTask: false,
+        messages: [{ role: 'user', content: text }], signal: ac.signal });
+    } catch (e) { return { error: ac.signal.aborted ? 'Antigravity did not finish. Try again.' : String(e.message || e) }; }
+    finally { clearTimeout(timer); if (wakeAbort === ac) wakeAbort = null; }
+  }
+  async function wake(name) {
+    intro = '';
+    const reply = await talk(greeting(name));
+    if (!reply || reply.error || !String(reply.text || '').trim() || (reply.outcome && reply.outcome !== 'succeeded')) {
+      return { ok: false, outcome: reply && reply.outcome, why: String(reply && reply.error || 'Antigravity did not finish its introduction.').slice(0, 260) };
+    }
+    intro = reply.text.trim();
+    return { ok: true };
+  }
+
+  // One sign-in engine for first run and Settings. An old status or login cannot paint over a new provider.
+  function setup(active, onReady, openExternal) {
+    const box = document.getElementById('antigravity-block');
+    if (!box) return;
+    const rev = ++checking;
+    box.classList.toggle('hidden', !active);
+    if (wakeAbort) wakeAbort.abort();
+    if (!active) { if (flow.on) cancel({}); return; }
+    const status = document.getElementById('agy-status'), actions = document.getElementById('agy-actions');
+    let last;
+    const paint = () => {
+      if (rev !== checking) return;
+      const connected = !!(st && st.signedIn && !flow.on && !pending);
+      status.textContent = pending && !flow.on ? 'Checking Antigravity…' : !st || st.signedIn === null ? 'Couldn’t check Antigravity.'
+        : !st.installed ? 'Install the Antigravity CLI on this computer, then check again.'
+        : flow.on ? 'Waiting for Antigravity…' : connected ? 'Signed in to Antigravity' + planLeft() : 'Sign in with your Google account.';
+      actions.innerHTML = pending && !flow.on ? '' : html() + (!flow.on && st && st.signedIn !== null ? '<button type="button" class="bb sm" data-act="prov-agy-retry">CHECK AGAIN</button>' : '');
+      wire(box, { openExternal, repaint: paint });
+      if (!connected && last !== null) { last = null; onReady(false); }
+      if (connected && last !== st) { last = st; onReady(true); }
+    };
+    refresh(true, paint);
+    paint();
+  }
+
+  async function select(h, update, notify) {
+    const before = h.getProv(), model = h.getModel(), revision = h.getSelectionRevision();
+    const list = await h.listModels('antigravity');
+    if (revision !== h.getSelectionRevision() || before !== h.getProv() || model !== h.getModel()) return;
+    if (!list.length) { notify('No Antigravity models available. Check your sign-in and retry.', 'warn'); return; }
+    const next = list.find(m => m.id === model) || list[0];
+    if (update(next.id)) notify('Overseer · Antigravity · ' + (next.name || next.id), 'good');
+  }
+
+  return { refresh, stat, html, flowing: () => flow.on, wire, setup, select, wake, talk, greeting, interview,
+    takeIntro: () => { const text = intro; intro = ''; return text; }, _state: () => ({ st, flow: Object.assign({}, flow, { timer: !!flow.timer }) }) };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = AgyCard;
