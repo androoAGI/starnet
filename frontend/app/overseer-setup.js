@@ -12,6 +12,13 @@ window.OverseerSetup = (() => {
     fireworks: ['Fireworks','API key'], perplexity: ['Perplexity','API key'], cerebras: ['Cerebras','API key'],
     antigravity: ['Antigravity','Your Google plan'], custom: ['Custom','Your endpoint'], 'claude-cli': ['Claude Code','Your Claude subscription']
   };
+  const agyModelRequired = 'Sign in and choose a model available on your Antigravity plan.';
+  function clearAgyValidation() {
+    const msg = el('connect-msg');
+    if (msg?.textContent !== agyModelRequired) return false;
+    msg.textContent = '';
+    return true;
+  }
   function reflectProvider(provider) {
     const title = el('ov-connection-title');
     if (title) title.textContent = provider === 'starnet' ? 'Your StarNet account' : (providers[provider]?.[0] || 'Provider');
@@ -26,6 +33,9 @@ window.OverseerSetup = (() => {
       : 'Add your provider’s API key, then choose a model.';
     const custom = el('ov-model-custom');
     if (custom) custom.hidden = provider === 'antigravity';
+    const foot = el('ov-model-dialog').querySelector('.ov-model-dialog-foot .ov-help');
+    if (foot) foot.textContent = provider === 'antigravity' ? 'Choose a model on your Antigravity plan.' : 'Choose a model above, or enter its exact ID.';
+    if (provider !== 'antigravity') el('ov-model-open').disabled = false;
     const logo = el('ov-connection-logo');
     if (logo) {
       logo.classList.toggle('ov-starnet-logo', provider === 'starnet');
@@ -36,16 +46,31 @@ window.OverseerSetup = (() => {
     screen().dataset.connection = 'open';
     screen().querySelector('.ov-connection').hidden = false;
     el('ov-brain').scrollTop = 0;
+    el('ov-change-provider').focus();
   }
   function showProviders() {
     screen().dataset.connection = 'choose';
     screen().querySelector('.ov-connection').hidden = true;
     el('ov-brain').scrollTop = 0;
-    screen().querySelector('.prov.sel:not(.hidden)')?.focus({preventScroll:true});
+    clearAgyValidation();
+    screen().querySelector('.prov.sel:not(.hidden)')?.focus();
   }
-  function reflectModel(item, provider) {
+  function reflectModel(item, provider, models) {
     currentModel = { ...item, provider };
     if (el('ov-model-dialog')?.open) return;
+    if (provider === 'antigravity') {
+      const available = models && models.length > 0;
+      el('ov-model-open').disabled = !available;
+      if (!available) {
+        el('ov-model-name').textContent = 'Model selection unavailable';
+        el('ov-model-detail').textContent = 'Check your Antigravity connection above';
+        renderReasoning();
+        return;
+      }
+      if (models.some(m => m.id === item.id) && clearAgyValidation()) {
+        el('ov-model-open').scrollIntoView?.({ block: 'nearest' });
+      }
+    }
     // an id with no display name of its own (typed, or a bare catalog row) shows verbatim — humanized it read as StarNet
     // stripping the dashes from the id it would send (#126)
     el('ov-model-name').textContent = !item.id ? 'Choose a model' : (!item.name || item.name === item.id) ? item.id : ModelDock.labels.model(item);
@@ -119,7 +144,7 @@ window.OverseerSetup = (() => {
     screen.querySelector('.ov-grid').scrollTop = 0;
     if (focus) {
       const target = brain ? (screen.dataset.connection === 'open' ? el('ov-change-provider') : screen.querySelector('.prov.sel:not(.hidden)')) || el('ov-model-open') : el('in-name');
-      target.focus({ preventScroll: true });
+      target.focus();
     }
   }
   function init(isRecovery, callbacks) {
@@ -164,5 +189,5 @@ window.OverseerSetup = (() => {
     if (recovery) beginConnection();
   }
   // showStep: a setup restored after the page reloaded mid wire test (#181, app.js restoreWakeDraft) opens on the brain step
-  return { init, reflectProvider, reflectModel, beginConnection, modelPicked, cancelModel, showStep: select };
+  return { init, agyModelRequired, reflectProvider, reflectModel, beginConnection, modelPicked, cancelModel, showStep: select };
 })();

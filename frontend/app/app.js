@@ -2443,20 +2443,24 @@ const App = (() => {
   }
   function closeModelPop() {
     const pop = el('model-pop'); if (!pop || pop.hidden) return;
-    pop.hidden = true; el('in-model').setAttribute('aria-expanded', 'false'); modelPopIdx = -1;
+    pop.hidden = true; el('in-model').setAttribute('aria-expanded', 'false'); el('in-model').removeAttribute('aria-activedescendant'); modelPopIdx = -1;
     if (modelPopReposition) { window.removeEventListener('scroll', modelPopReposition, true); window.removeEventListener('resize', modelPopReposition); modelPopReposition = null; }
   }
-  function setModelPopIdx(i) { modelPopIdx = i; modelPopRows.forEach((r, k) => r.el.classList.toggle('hi', k === i)); const cur = modelPopRows[i]; if (cur) cur.el.scrollIntoView({ block: 'nearest' }); }
+  function setModelPopIdx(i) { modelPopIdx = i; modelPopRows.forEach((r, k) => r.el.classList.toggle('hi', k === i));
+    const cur = modelPopRows[i];
+    if (cur) { el('in-model').setAttribute('aria-activedescendant', cur.el.id); cur.el.scrollIntoView({ block: 'nearest' }); }
+  }
   function pickModelFromPop(id) { const inp = el('in-model'); genesisAutoFill = ''; inp.value = id; closeModelPop(); SFX.click(); updateHint(); if (window.OverseerSetup?.modelPicked()) return; inp.focus(); }
   function renderModelPop() {
     const pop = el('model-pop'); if (!pop) return;
     const cur = el('in-model').value.trim();   // the committed selection (drives the highlighted ✓ row)
     const q = modelPopQ.toLowerCase();          // '' = browse the whole catalog; the typed text while filtering
-    pop.innerHTML = ''; modelPopRows = [];
+    pop.innerHTML = ''; modelPopRows = []; el('in-model').removeAttribute('aria-activedescendant');
     const list = genesisModels.filter(m => !q || (m.id + ' ' + mdLabel(m) + ' ' + modelGroupOf(m)).toLowerCase().indexOf(q) >= 0);
     if (!list.length) {
       const none = document.createElement('div'); none.className = 'ov-mdl-none';
-      none.textContent = pickedProvider === 'antigravity' ? 'Choose an available Antigravity model' : genesisModels.length ? ('no match — “' + modelPopQ + '” will be used as a custom slug') : 'catalog unavailable — type a model slug';
+      none.setAttribute('role', 'status');
+      none.textContent = pickedProvider === 'antigravity' ? 'No matching model. Try another search.' : genesisModels.length ? ('no match — “' + modelPopQ + '” will be used as a custom slug') : 'catalog unavailable — type a model slug';
       pop.appendChild(none); modelPopIdx = -1; return;
     }
     let group = '';
@@ -2470,7 +2474,7 @@ const App = (() => {
         if (m.fallback || genesisOffline) { const off = document.createElement('i'); off.className = 'ov-mdl-off'; off.textContent = ' · catalog offline'; h.appendChild(off); }
         frag.appendChild(h);
       }
-      const row = document.createElement('div');
+      const row = document.createElement('div'); row.id = 'ov-model-option-' + modelPopRows.length;
       row.className = 'ov-mdl-row' + (m.id === cur ? ' sel' : '');
       row.setAttribute('role', 'option'); row.setAttribute('aria-selected', String(m.id === cur)); row.dataset.id = m.id; row.title = m.id;
       const name = document.createElement('span'); name.className = 'ov-mdl-name'; name.textContent = mdLabel(m);
@@ -2484,7 +2488,7 @@ const App = (() => {
     }
     pop.appendChild(frag);
     if (modelPopIdx >= modelPopRows.length) modelPopIdx = modelPopRows.length - 1;
-    modelPopRows.forEach((r, k) => r.el.classList.toggle('hi', k === modelPopIdx));
+    if (modelPopIdx >= 0) setModelPopIdx(modelPopIdx);
   }
   // Wire #in-model as a search-as-you-type combobox over #model-pop. Enter picks the highlighted (or first) row
   // when the popover is open; with the popover closed, Enter still commits WAKE (the field's original behavior).
@@ -2500,15 +2504,15 @@ const App = (() => {
       if (e.key === 'Escape') { if (el('ov-model-dialog')?.open) { window.OverseerSetup.cancelModel(); e.preventDefault(); e.stopPropagation(); return; } if (open) { closeModelPop(); e.preventDefault(); e.stopPropagation(); } return; }
       if (e.key === 'Enter' && !e.isComposing) {
         if (open && modelPopRows.length) { const pick = modelPopRows[modelPopIdx >= 0 ? modelPopIdx : 0]; if (pick) { pickModelFromPop(pick.id); e.preventDefault(); return; } }
-        e.preventDefault(); if (el('ov-model-dialog')?.open) { window.OverseerSetup.modelPicked(); return; } onWake();
+        e.preventDefault(); if (el('ov-model-dialog')?.open) { if (pickedProvider !== 'antigravity') window.OverseerSetup.modelPicked(); return; } onWake();
       }
     };
   }
 
   function updateHint() {
     const id = el('in-model').value.trim(), hint = el('model-hint');
-    window.OverseerSetup?.reflectModel(genesisModels.find(m => m.id === id) || { id, name: id }, pickedProvider === 'openai' && codexConnected && !el('in-key').value.trim() ? 'codex' : pickedProvider);
-    if (pickedProvider === 'antigravity') { hint.textContent = !id ? 'Choose a model from your Google plan.' : genesisModels.some(m => m.id === id) ? 'Uses your Antigravity plan' : 'Model unavailable. Choose a model on this plan.'; return; }
+    window.OverseerSetup?.reflectModel(genesisModels.find(m => m.id === id) || { id, name: id }, pickedProvider === 'openai' && codexConnected && !el('in-key').value.trim() ? 'codex' : pickedProvider, genesisModels);
+    if (pickedProvider === 'antigravity') { hint.textContent = !genesisModels.length ? '' : !id ? 'Choose a model from your Google plan.' : genesisModels.some(m => m.id === id) ? 'Uses your Antigravity plan' : 'Model unavailable. Choose a model on this plan.'; return; }
     syncModelPicks();   // keep the recommended-chip highlight in lockstep with whatever's in the field
     if (isOAuthProviderId(pickedProvider)) { hint.textContent = 'included in your ' + OAUTH_GENESIS[pickedProvider].sub.replace(/ subscription$/, '') + ' subscription'; return; }
     if (!id) { hint.textContent = 'pick or type a model slug'; return; }
@@ -3840,7 +3844,8 @@ const App = (() => {
     }
     const model = el('in-model').value.trim();
     if (pickedProvider === 'antigravity' && !genesisModels.some(m => m.id === model)) {
-      msg.textContent = 'Sign in and choose a model available on your Antigravity plan.';
+      msg.textContent = OverseerSetup.agyModelRequired;
+      el('agy-actions')?.querySelector('button')?.focus();
       return false;
     }
     if (!model) {

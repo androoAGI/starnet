@@ -178,3 +178,12 @@
 @media(max-width:720px) { #screen-connect .prov-hero-title .ov-wordmark { width:180px; height:31px; } }
 
 #agy-actions, #agy-actions .prov-agy-inline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+#screen-connect .ov-model-selection:disabled { opacity:.72; cursor:default; }
+#screen-connect .ov-model-selection:disabled > [aria-hidden] { display:none; }
+/* At high zoom a wrapped footer can leave just a few pixels for sign-in. Scroll the whole form. */
+@media (max-width:720px) and (max-height:520px) {
+  #screen-connect .ov-panel { overflow-y:auto; }
+  #screen-connect .ov-head { flex-shrink:0; row-gap:8px; padding-block:8px; }
+  #screen-connect .ov-grid { flex:none; overflow:visible; }
+}

@@ -188,6 +188,25 @@ const Crew = require('../sidecar/agy/crew.js');
     A.ok(/p === 'antigravity'\) \{[\s\S]{0,300}\/api\/auth\/antigravity\/models/.test(dock), 'its models are agy’s live list');
     const ui = fs.readFileSync(require.resolve('../frontend/app/stationui.js'), 'utf8');
     A.ok(ui.includes('AgyCard.select(h,') && ui.includes("App.agentConfig.setModel('agent', model, p, null)"), 'Settings sets the Overseer and model together');
+    // Health probes replace the cards inside the still-open pane while the catalog is pending.
+    const pick = ui.match(/AgyCard\.select\(h,[\s\S]*?, notify\)/)[0];
+    for (const event of ['repaint', 'newer pick', 'close']) {
+      const body = { isConnected: true }, card = { isConnected: true }, saved = [], notes = [];
+      let revision = 0, finish;
+      const h = { getProv: () => 'codex', getModel: () => 'old', getSelectionRevision: () => revision,
+        listModels: () => new Promise(resolve => { finish = resolve; }) };
+      const pending = require('node:vm').runInNewContext(pick, {
+        AgyCard: require('../frontend/app/agycard.js'), h, body, card, p: 'antigravity', notify: msg => notes.push(msg),
+        App: { agentConfig: { setModel: (...args) => saved.push(args) } }
+      });
+      card.isConnected = false;
+      if (event === 'newer pick') revision++;
+      if (event === 'close') body.isConnected = false;
+      finish([{ id: 'gemini-4-neon-high' }]);
+      await pending;
+      A.eq(saved, event === 'repaint' ? [['agent', 'gemini-4-neon-high', 'antigravity', null]] : [], 'pending Settings pick after ' + event);
+      A.eq(notes.length, saved.length, 'only confirmed changes are announced after ' + event);
+    }
     const html = fs.readFileSync(require.resolve('../frontend/index.html'), 'utf8');
     A.ok(html.includes('data-prov="antigravity"') && html.includes('id="antigravity-block"'), 'Antigravity is available during first run');
   }

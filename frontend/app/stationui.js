@@ -6726,7 +6726,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           return;
         }
         if (p === 'antigravity') {
-          AgyCard.select(h, model => card.isConnected && App.agentConfig.setModel('agent', model, p, null), notify).then(() => rerender('settings'));
+          AgyCard.select(h, model => body.isConnected && App.agentConfig.setModel('agent', model, p, null), notify).then(() => rerender('settings'));
           return;
         }
         h.setProv(p);
