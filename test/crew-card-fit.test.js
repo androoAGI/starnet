@@ -31,4 +31,7 @@ const rail = read('frontend/css/crew-rail.css');
 A.ok(/\.crew-step:not\(:empty\) \{[^}]*text-overflow:ellipsis;white-space:nowrap;/.test(rail), 'long active steps cannot wrap one character at a time');
 A.ok(/@container vx-rail \(max-width: 328px\) \{[^}]*\.crew-step:not\(:empty\) \{[^}]*flex-basis:100%;/.test(rail), 'a narrow active step gets a full row');
 A.ok(/\.crew-step:not\(:empty\)::before \{content:none;/.test(rail), 'no dangling separator on a new line');
+const brief = read('frontend/css/easy-dossier.css');
+A.ok(/\.ag-info \.ag-role-line \{ flex-wrap: wrap;/.test(brief), 'Away work can move below a long live status');
+A.ok(/@container agent-brief[\s\S]*?:is\(\.ag-role-line, \.ag-tags\) \{ grid-column: 1 \/ -1/.test(brief), 'room for a full action and model at large text sizes');
 A.report('crew-card-fit.test');

@@ -9,6 +9,7 @@
    title (the card head says the name and the count). ── */
 .you-topics { margin: 10px 0 12px; }
 .you-topics .ez-card:not(.you-known) .ez-stat { opacity: .7; }
+#terms .you-topics button.ez-head .ez-line { white-space: normal; overflow-wrap: anywhere; }
 /* !important: the skins draw a topic block's box and title bar with !important */
 html body #terms .you-topics .ez-body > div > .cd-sec { margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; }
 html body #terms .you-topics .ez-body .cd-sec > .cd-sech { display: none !important; }

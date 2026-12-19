@@ -31,6 +31,24 @@ html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossi
 html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-info .stat-cell > .stat-val { font-size: 22px !important; line-height: 1 !important; margin: 0 !important; }
 html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-info .stat-cell > .stat-lbl { font-size: 14px !important; margin: 0 !important; }
 
+/* Keep Away work reachable when the dossier shares a narrow window with the category rail. */
+#terms .term.dossier .ag-info .ag-role-line { flex-wrap: wrap; }
+#terms .term.dossier .ag-info .ag-role-line .ag-away { margin-left: 0; white-space: normal; text-wrap: balance; height: auto; }
+#terms .term.dossier .ag-info .ag-name { overflow-wrap: anywhere; }
+#terms .term.dossier .ag-hero { container: agent-brief / inline-size; }
+@container agent-brief (max-width: 310px) {
+  #terms .term.dossier .ag-portrait-wrap { zoom: .7; }
+  #terms .term.dossier .ag-info > .stat-grid > .stat-cell { flex-wrap: wrap; }
+}
+@container agent-brief (max-width: 265px) {
+  html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-hero {
+    & > .ag-portrait-wrap { grid-row: 1; }
+    & .ag-info > :is(.ag-name, .ag-name-edit) { align-self: center; }
+    & .ag-info > :is(.ag-role-line, .ag-tags) { grid-column: 1 / -1; padding-top: 6px; }
+    & .ag-info .ag-role-line .ag-away { margin-left: auto; }
+  }
+}
+
 /* ── BRIEF › purpose: one quiet card ── */
 html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-mission { padding: 10px 14px 12px !important; }
 html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-mission :is(.ag-mission-text, .ag-mission-cta) { font-size: 15px !important; line-height: 1.4 !important; }
