@@ -2,25 +2,28 @@
    choice commits it, and Full Access always needs its own confirmation. */
 'use strict';
 const CrewAccess = (() => {
-  function mount(host, choices, apply, sound) {
+  function mount(host, choices, apply, sound, agentName) {
+    const title = agentName ? agentName + ' · ACCESS' : 'CREW ACCESS';
+    const noteId = agentName ? 'ag-access-note' : 'access-note';
+    const explain = p => agentName ? p.agentBlurb : p.blurb;
     const icons = ['shield', 'folder', 'monitor'];
     host.innerHTML =
-      '<div class="access-head"><span>CREW ACCESS</span><span class="access-state"></span></div>' +
+      '<div class="access-head"><span>' + U.esc(title) + '</span><span class="access-state"></span></div>' +
       '<div class="access-track">' +
         '<div class="access-well" aria-hidden="true"><i></i></div>' +
         '<div class="access-path" aria-hidden="true"><b></b><b></b><b></b><i class="access-grip"></i></div>' +
-        '<input type="range" min="0" max="100" step="1" aria-label="Crew access" aria-describedby="access-note">' +
+        '<input type="range" min="0" max="100" step="1" aria-label="' + U.esc(title) + '" aria-describedby="' + noteId + '">' +
       '</div>' +
       '<div class="access-stops">' + choices.map((p, i) =>
-        '<button type="button" data-posture="' + p.id + '" aria-description="' + U.esc(p.blurb) + '">' +
+        '<button type="button" data-posture="' + p.id + '" aria-description="' + U.esc(explain(p)) + '">' +
           '<span aria-hidden="true">' + RailIcons.svg(icons[i]) + '</span>' + U.esc(p.label) + '</button>').join('') +
       '</div>' +
-      '<div id="access-note" role="status"></div><div class="access-error" role="alert"></div>' +
+      '<div id="' + noteId + '" role="status"></div><div class="access-error" role="alert"></div>' +
       '<div class="access-confirm" hidden><button type="button" class="bb sm danger" data-access-confirm>CONFIRM FULL ACCESS</button>' +
         '<button type="button" class="bb sm" data-access-cancel>CANCEL</button></div>';
     const range = host.querySelector('input');
     const state = host.querySelector('.access-state');
-    const note = host.querySelector('#access-note');
+    const note = host.querySelector('#' + noteId);
     const error = host.querySelector('.access-error');
     const stops = Array.from(host.querySelectorAll('[data-posture]'));
     const confirm = host.querySelector('.access-confirm');
@@ -44,8 +47,8 @@ const CrewAccess = (() => {
       });
       state.textContent = saving ? 'SAVING…' : timer ? 'PENDING' : preview ? 'PREVIEW' : label;
       confirm.hidden = !timer;
-      const copy = live.lock ? live.summary : shown ? shown.blurb : live.summary;
-      const text = (timer ? 'All agents. ' : '') + copy + (keyboard ? ' Press Enter to select.' : '');
+      const copy = live.lock ? live.summary : shown ? explain(shown) : live.summary;
+      const text = (timer ? (agentName ? agentName + ' only. ' : 'All agents. ') : '') + copy + (keyboard ? ' Press Enter to select.' : '');
       if (note.textContent !== text) note.textContent = text;
     };
     const clear = () => {

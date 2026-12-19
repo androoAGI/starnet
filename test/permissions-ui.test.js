@@ -71,24 +71,26 @@ ok(/class="perm-agent/.test(src) && /class="pa-state"/.test(src), 'agent rows ar
 // the agent DOSSIER asks the SAME question: ACCESS opens on the three answers, the exact controls fold under it
 ok(/function accessAnswerCard\(a\)/.test(src) && /accessAnswerCard\(a\) \+ agSkills\(a\.id\)/.test(src), 'dossier ACCESS opens on the three answers (12-07: the answers are drawn FIRST, the what-it-can-use grid under them)');
 ok(/<details class="cf-access-more"[\s\S]{0,200}executionProfileCard\(a\) \+ approvalCard\(a\)/.test(src), 'the exact reach ladder + asking pair fold under MORE OPTIONS in the dossier');
-ok(/accWrap\.querySelectorAll\('\[data-access-posture\]'\)/.test(src) && /if \(P\.id === 'open'\) ArmConfirm\.wire\(chip/.test(src), 'dossier answers apply through the same paths with a two-press FULL POWER');
+ok(src.includes('CrewAccess.mount(accWrap, STATION_POSTURES, applyOne, sfx, name)') &&
+  src.includes('config.setExecutionProfile(a.id, P.profile) && config.setApproval(a.id, P.approval)') &&
+  src.includes('await App.configSynced() === true && agentPostureOf(a) === P'), 'dossier reuses the confirmed slider and waits for the selected agent');
+ok(slider.includes("agentName ? p.agentBlurb : p.blurb") && slider.includes("agentName + ' only. '") &&
+  slider.includes("agentName ? 'ag-access-note' : 'access-note'"), 'single agent preview names its scope and has a distinct description');
 
-// P08 STRUCK (Andrew 10-14): the dossier's folded approval pair is the 0.13.5 candidate's again — ASK FOR APPROVAL /
-// FULL POWER, its copy and its two-press confirm — and the create screen's three-answer table export and the PERMISSIONS
-// posture notice's ON ITS OWN rung are gone with it. Kept from other lines: the chips' tips are station data-tips (P09),
-// and a FULL POWER custom mix never names a reach limit it does not have (approvalMode 'full' = unrestrictedHostNow).
+// Advanced approvals retain separate local, project-limited, and remote warnings.
 {
   const ap = /function approvalCard\(a\) \{[\s\S]*?\n  \}\n/.exec(src);
   ok(!!ap, 'the dossier asking pair is still its own card');
-  ok(ap && /chip\('ask', 'ASK FOR APPROVAL', 'stops to check with you before it writes, runs, or reaches out'/.test(ap[0]) && /chip\('full', 'FULL POWER', remote \? '[^']+' : fenced \? 'never asks, inside your approved project folders only' : 'uses the whole local computer without approval prompts'/.test(ap[0]), 'the fold reads ASK FOR APPROVAL / FULL POWER, as the candidate had it (THE REACH FENCE 11-08: a TRUSTED PROJECT agent\'s tip names its folders)');
-  ok(ap && /ASK respects the selected reach profile and pauses before risky calls\. ' \+ \(fenced/.test(ap[0]) && /: 'FULL POWER authorizes the whole local computer/.test(ap[0]) && /<code>\/yolo<\/code> is the Full Power shortcut/.test(ap[0]), 'the fold keeps the candidate\'s copy for every unfenced reach');
-  ok(ap && /const fenced = reachFencedId\(executionProfileId\(a\)\)/.test(ap[0]) && /FULL POWER never asks, but this agent\\'s reach is TRUSTED PROJECT, so it still reaches only your approved project folders: nothing else on this computer\./.test(ap[0]),
-    'THE REACH FENCE: a TRUSTED PROJECT agent\'s fold says Full Power never asks and still reaches only its folders');
-  // a REMOTE SSH agent's Full Power stays on its own machine (Andrew 2026-10-19): the card says so instead of "the whole local computer"
-  ok(ap && /const remote = executionProfileId\(a\) === 'remote-ssh'/.test(ap[0]) && /on that machine only<\/b>: it gets nothing on this computer/.test(ap[0]), 'a REMOTE SSH agent\'s card says where its Full Power applies');
+  ok(ap && /chip\('ask', 'ASK FOR APPROVAL', 'stops to check with you before it writes, runs, or reaches out'/.test(ap[0]) && /chip\('full', 'FULL ACCESS', remote \? '[^']+' : fenced \? 'never asks, inside your approved project folders only' : 'uses the whole local computer without approval prompts'/.test(ap[0]), 'the fold reads ASK FOR APPROVAL / FULL ACCESS, as the candidate had it (THE REACH FENCE 11-08: a TRUSTED PROJECT agent\'s tip names its folders)');
+  ok(ap && ap[0].includes('Full Access allows files, commands and screen control on this computer without asking.') &&
+    ap[0].includes('This changes Trusted Project to This Computer.'), 'the full local reach and profile promotion are explicit');
+  ok(ap && ap[0].includes('const fenced = reachFencedId(executionProfileId(a)) && full;') &&
+    ap[0].includes('Full Access stays inside approved project folders. No prompts.'), 'an existing project fence is explicit');
+  ok(ap && ap[0].includes("const remote = executionProfileId(a) === 'remote-ssh'") &&
+    ap[0].includes('on that machine only</b>. No local control.'), 'remote access stays on the remote machine');
   ok(ap && !/ASKS FIRST|NEVER ASKS|never-ask|CHECK WITH ME|LET IT WORK/.test(ap[0]), 'the fold carries no struck P08 name');
   ok(ap && /data-tip="' \+ esc\(desc\)/.test(ap[0]) && !/title="/.test(ap[0]), 'the whole-computer warning is a station data-tip, never a native title');
-  ok(/chip\.textContent = 'FULL POWER — SURE\?'/.test(src) && !/NEVER ASKS — SURE/.test(src), 'FULL POWER keeps its two-press confirm');
+  ok(/chip\.textContent = 'FULL ACCESS — SURE\?'/.test(src) && !/NEVER ASKS — SURE/.test(src), 'FULL ACCESS keeps its two-press confirm');
   // a custom mix on approvalMode full: the saved reach limits nothing (unrestrictedHostNow), so the row never says
   // "it reaches <reach> and never asks" — reach wording is kept for the asks-first case only
   // THE REACH FENCE (11-08): the ONE reach Full Power keeps (TRUSTED PROJECT) is named as its limit, and only that one

@@ -2498,7 +2498,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   }
 
   function agSkills(agentId) {
-    return '<div class="ag-effective" data-access-agent="' + esc(agentId || 'agent') + '" role="status">Checking effective access…</div>';
+    return '<details class="agent-tools"><summary>Available tools</summary><div class="ag-effective" data-access-agent="' + esc(agentId || 'agent') + '" role="status">Checking effective access…</div></details>';
   }
   // the BRIEF tab's one-line readout of the SAME live /api/toolsets answer CONFIG › ACCESS shows in full
   function agSkillsBrief(agentId) {
@@ -2517,28 +2517,33 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (!view || !view.authority || !Array.isArray(view.toolsets)) throw Error('Access unavailable');
         const authority = view.authority;
         const summary = body.querySelector('[data-goconfig="ag-approval-card"] .ag-setup-val');
-        // ORG P21: the summary speaks the ONE ACCESS posture words. FULL POWER only when the live authority is unrestricted;
+        // ORG P21: the summary speaks the ONE ACCESS posture words. FULL ACCESS only when the live authority is unrestricted;
         // otherwise the agent's saved posture if it is an asking one, else custom — never a posture the live answer contradicts.
         const askingPosture = () => { const AP = agentPostureOf(a); return (AP && AP.approval === 'ask') ? AP.label : 'custom'; };
         // the value is the posture word alone (the tile is narrow); what it means rides the row's tip
-        if (summary) summary.textContent = authority.unrestricted ? 'FULL POWER' : askingPosture();
-        // FULL POWER that comes from OUTSIDE this agent (the launch environment or the station-wide switch) beats its
+        if (summary) summary.textContent = authority.unrestricted ? 'FULL ACCESS' : askingPosture();
+        // FULL ACCESS that comes from OUTSIDE this agent (the launch environment or the station-wide switch) beats its
         // saved answer: CONFIG › ACCESS says so instead of showing the saved posture as if it were in force.
-        const overrideBy = !authority.unrestricted || authority.source === 'agent' ? ''
-          : authority.source === 'environment' ? 'the SKYNET_FULL_ACCESS launch setting' : 'the station-wide FULL POWER switch';
+        const overrideBy = !['environment', 'station'].includes(authority.source) ? ''
+          : authority.source === 'environment' ? 'the SKYNET_FULL_ACCESS launch setting' : 'station override';
+        body.querySelector('#ag-access-chips')?.showAccess?.(authority, overrideBy);
         const accessRow = body.querySelector('[data-goconfig="ag-approval-card"]');
         if (accessRow && accessRow.dataset) accessRow.dataset.tip = (authority.unrestricted
           ? 'never asks first' + (overrideBy ? ', set by ' + overrideBy : '') : 'asks first; standing grants apply') + ' · change it in CONFIG › ACCESS';
+        const SP = agentPostureOf(a);
+        const groupSummary = body.querySelector('#cf-grp-behaves .cf-group-summary');
         if (overrideBy) {
-          const SP = agentPostureOf(a);
-          const said = 'FULL POWER — on for every agent by ' + overrideBy + '. Its saved answer, ' + (SP ? SP.label : 'a custom mix') + ', applies again when that is off.';
-          const groupSummary = body.querySelector('#cf-grp-behaves .cf-group-summary');
+          const said = 'FULL ACCESS · ' + overrideBy + ' · Saved ' + (SP ? SP.label : 'custom');
           if (groupSummary) groupSummary.textContent = said;
           const plain = body.querySelector('#ag-access-plain');
           if (plain) plain.textContent = said;
+        } else {
+          if (groupSummary) groupSummary.textContent = SP ? SP.label : 'Custom mix';
+          const plain = body.querySelector('#ag-access-plain');
+          if (plain) plain.textContent = '';
         }
         const reach = body.querySelector('#ag-execution-plain');
-        if (reach) reach.textContent = authority.filesystemLabel + (authority.unrestricted ? '. Full Power overrides the saved profile below.' : '. The selected profile and standing grants apply.');
+        if (reach) reach.textContent = authority.filesystemLabel + (authority.unrestricted ? '. Full Access overrides the saved profile below.' : '. The selected profile and standing grants apply.');
         const html = '<p><b>' + esc(authority.approvalLabel) + '</b><br>' + esc(authority.filesystemLabel) + ' · ' + esc(authority.profileLabel) + '</p>' +
           '<div class="perk-grid">' + view.toolsets.map(t => '<div class="perk' + (t.available ? ' on' : '') + '"><div class="perk-name">' + esc(t.label) + '</div><div class="perk-stat">' +
             (t.available ? (t.consentGated ? 'AVAILABLE · risky actions may ask' : 'AVAILABLE') : !t.enabled ? 'SWITCHED OFF' : 'NEEDS GEAR OR ACCESS') +
@@ -2549,10 +2554,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         const ready = view.toolsets.filter(x => x.available);
         // in the words TOOLS and the ACCESS tile use (UX night 10-26): "7 of 8 tools ready · CHECK WITH ME", never the
         // sidecar's "ASK — standing grants apply"
-        const postureWord = authority.unrestricted ? 'FULL POWER' : (askingPosture() === 'custom' ? 'custom access' : askingPosture());
+        const postureWord = authority.unrestricted ? 'FULL ACCESS' : (askingPosture() === 'custom' ? 'custom access' : askingPosture());
         const compactHtml = '<p class="ag-can-do"><b>' + ready.length + ' of ' + view.toolsets.length + ' tools ready</b>'
           + (ready.length ? ' · ' + ready.slice(0, 6).map(x => esc(x.label)).join(', ') + (ready.length > 6 ? ' +' + (ready.length - 6) : '') : '')
-          + ' · ' + esc(postureWord) + '</p><button class="bb sm" data-access-full>SEE FULL ACCESS</button>';
+          + ' · ' + esc(postureWord) + '</p><button class="bb sm" data-access-full>VIEW ACCESS</button>';
         targets.forEach(target => {
           if (typeof target.hasAttribute === 'function' && target.hasAttribute('data-access-compact')) {
             target.innerHTML = compactHtml;
@@ -2560,6 +2565,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             target.querySelector('[data-access-full]').onclick = () => { cfOpen.set(a.id + ':cf-grp-behaves', true); consoleSection['agents'] = 'config'; sfx('click'); rerender('agents'); };
             return;
           }
+          target.closest?.('.agent-tools')?.querySelector('summary')?.replaceChildren('Available tools · ' + ready.length + ' of ' + view.toolsets.length);
           target.innerHTML = html;
           target.querySelector('[data-access-manage]').onclick = () => openTerm('connectors', 'toolsets');
           target.querySelector('[data-access-settings]').onclick = () => openTerm('settings', 'permissions');
@@ -2567,6 +2573,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         });
       }).catch(() => {
         if (!body.isConnected || body._accessRequest !== request) return;
+        body.querySelector('#ag-access-chips')?.showAccess?.(null, '', true);
         targets.forEach(t => { t.textContent = 'Effective access could not be checked. Reopen this panel after reconnecting.'; });
         const summary = body.querySelector('[data-goconfig="ag-approval-card"] .ag-setup-val');
         if (summary) summary.textContent = 'unavailable';
@@ -3000,7 +3007,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     { id: 'remote-ssh', label: 'REMOTE SSH', plainLabel: 'ANOTHER MACHINE', reach: 1, plain: 'None of your files. Commands run on a different machine you point it at below.', short: 'works on another machine', backend: 'ssh', files: 'synced agent workspace', tools: 'remote terminal + files + connectors', desktop: 'never', desc: 'strict-known-host SSH; pushes the workspace before each command and pulls it back afterward' },
     { id: 'station-gear', label: 'STATION GEAR', plainLabel: 'WHAT I PLACED', reach: 2, plain: 'Only what you placed on the station floor, plus project folders you approved. The default.', short: 'uses only the gear you placed', backend: 'current', files: 'placed gear + approved project folders', tools: 'only tools granted by floor objects', desktop: 'live lease required', desc: 'compatibility profile; the station floor remains the capability authority' },
     { id: 'trusted-project', label: 'TRUSTED PROJECT', plainLabel: 'MY PROJECT FOLDERS', reach: 3, plain: 'Its own workspace plus the project folders you approved — nothing else on this computer.', short: 'reaches your approved project folders', backend: 'local', files: 'workspace + approved project folders', tools: 'terminal + files + connectors', desktop: 'live lease required', desc: 'local project work with the folders you approve' },
-    { id: 'this-computer', label: 'THIS COMPUTER', plainLabel: 'MY WHOLE COMPUTER', reach: 4, plain: 'The whole local computer. In Full Power this includes protected files, arbitrary host commands, visible apps, and screen/input control.', short: 'reaches the whole local computer', backend: 'local', files: 'all host paths in Full Power', tools: 'all available tools + host terminal', desktop: 'Full Power or live lease', desc: 'host-wide authority when paired with Full Power; ASK mode retains approval boundaries' }
+    { id: 'this-computer', label: 'THIS COMPUTER', plainLabel: 'MY WHOLE COMPUTER', reach: 4, plain: 'The whole local computer. In Full Access this includes protected files, arbitrary host commands, visible apps, and screen/input control.', short: 'reaches the whole local computer', backend: 'local', files: 'all host paths in Full Access', tools: 'all available tools + host terminal', desktop: 'Full Access or live lease', desc: 'host-wide authority when paired with Full Access; ASK mode retains approval boundaries' }
   ];
   const EXECUTION_PROFILE_MAX_REACH = 4;
   /* ── STATION POSTURES — the beginner's front door (2026-08-07 round 2) ────────────────────────────
@@ -3055,7 +3062,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     return EXECUTION_PROFILES.some(p => p.id === id) ? id : EXECUTION_PROFILE_DEFAULT;
   }
   // THE REACH FENCE — the page's copy of sidecar/execution-profiles.js fencesHost (one id, locked together by
-  // test/reach-fence.test.js): the reach Full Power never widens past the approved project folders.
+  // test/reach-fence.test.js): the reach Full Access never widens past the approved project folders.
   function reachFencedId(id) { return id === 'trusted-project'; }
   // SANDBOX UNAVAILABLE chip (truthful telemetry): the sidecar's /api/execution-profiles row carries
   // environment.backendMatched from the router's real resolution. When the requested sandbox (Docker /
@@ -3079,7 +3086,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const chips = EXECUTION_PROFILES.map(x => '<button type="button" class="ov-vchip' + (x.id === current ? ' sel' : '') + '" data-execution-profile="' + x.id + '" data-name="' + esc(x.label) + '" data-reach="' + x.reach + '" title="' + esc(x.plain) + '" aria-pressed="' + (x.id === current ? 'true' : 'false') + '">' + reachMeter(x.reach) + esc(x.label) + '</button>').join('');
     return '<div class="cf-card" id="ag-execution-card">' +
       '<div class="cf-head"><span class="cf-file">▣ execution profile</span></div>' +
-      '<div class="cf-desc">Choose an execution profile. Changing the profile alone never grants real mouse, keyboard, or screen control; that requires Full Power or a live desktop-control grant. The effective-access summary above includes Full Power overrides; service connections and operating-system limits still apply.</div>' +
+      '<div class="cf-desc">A profile alone never grants real mouse, keyboard, or screen control. That needs Full Access or a live desktop-control grant.</div>' +
       '<div class="ov-vchips" id="ag-execution-chips">' + chips + '</div>' +
       '<div class="cf-desc pc-plain" id="ag-execution-plain">' + esc(p.plain) + '</div>' +
       '<div class="mc-hint" id="ag-execution-truth">ROUTES NEXT COMMAND TO <b>' + esc(p.backend.toUpperCase()) + '</b> · FILES: ' + esc(p.files) + ' · TOOLS: ' + esc(p.tools) + ' · DESKTOP: ' + esc(p.desktop) + ' · checking availability…</div>' +
@@ -3087,20 +3094,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     '</div>';
   }
 
-  /* ACCESS = the SAME three answers as SETTINGS › PERMISSIONS (2026-10-04, "make it less confusing"). This card used
-     to open on two separate controls — a five-rung execution-profile ladder and an ASK / FULL POWER pair — so the
-     dossier asked a different question than the settings pane about the same agent. Now it asks the same one; the
-     two exact controls (unchanged ids + wiring) fold under MORE OPTIONS for the rare case an answer is not enough. */
+  // The same slider as Crew Access, scoped to one agent. Its selection leaves station autonomy alone.
   function accessAnswerCard(a) {
-    const AP = agentPostureOf(a);
-    const chips = STATION_POSTURES.map(P =>
-      '<button type="button" class="ov-vchip' + (AP && AP.id === P.id ? ' sel' : '') + '" data-access-posture="' + P.id + '" data-name="' + esc(P.label) + '" aria-pressed="' + (AP && AP.id === P.id ? 'true' : 'false') + '">' + esc(P.label) + '<span class="acc-line">' + esc(P.agentBlurb) + '</span></button>').join('');
     return '<div class="cf-card" id="ag-access-card">' +
-      '<div class="cf-head"><span class="cf-file">How much can it do?</span></div>' +
-      '<div class="ov-vchips" id="ag-access-chips">' + chips + '</div>' +
-      '<div class="cf-desc pc-plain" id="ag-access-plain">' + (AP ? '' : 'A custom mix. Open More options to see what it can reach and whether it asks first.') + '</div>' +
-      '<div id="ag-access-msg" class="msg"></div>' +
-      '<details class="cf-access-more"' + (executionProfileId(a) === 'remote-ssh' ? ' open' : '') + '><summary>More options — exact reach and asking</summary>' +
+      '<div id="ag-access-chips"></div><div id="ag-access-plain" role="status"></div>' +
+      '<details class="cf-access-more"' + (executionProfileId(a) === 'remote-ssh' ? ' open' : '') + '><summary>More options</summary>' +
         executionProfileCard(a) + approvalCard(a) +
       '</details>' +
     '</div>';
@@ -3108,25 +3106,25 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
 
   function approvalCard(a) {
     const full = !!(a && a.approvalMode === 'full');
-    // THE FENCE IS A FULL POWER AGENT KEPT TO ITS FOLDERS (2026-11-23). On an agent that still asks first, TRUSTED PROJECT is
-    // only the reach it started with: picking FULL POWER moves it to THIS COMPUTER (app.js liftFenceForFullPower), and the
-    // card says so before the pick. The fence wording is for the agent that has Full Power and was put back on its folders.
+    // THE FENCE IS A FULL ACCESS AGENT KEPT TO ITS FOLDERS (2026-11-23). On an agent that still asks first, TRUSTED PROJECT is
+    // only the reach it started with: picking FULL ACCESS moves it to THIS COMPUTER (app.js liftFenceForFullPower), and the
+    // card says so before the pick. The fence wording is for the agent that has Full Access and was put back on its folders.
     const fenced = reachFencedId(executionProfileId(a)) && full;
     const lifts = reachFencedId(executionProfileId(a)) && !full;
-    // a REMOTE SSH agent's Full Power stays on its own machine (Andrew 2026-10-19) — the card says where it applies
+    // a REMOTE SSH agent's Full Access stays on its own machine (Andrew 2026-10-19) — the card says where it applies
     const remote = executionProfileId(a) === 'remote-ssh';
     const chip = (id, label, desc, sel) =>
       '<button type="button" class="ov-vchip' + (sel ? ' sel' : '') + '" data-approval="' + id + '" data-name="' + esc(label) + '" data-tip="' + esc(desc) + '" aria-pressed="' + (sel ? 'true' : 'false') + '">' + esc(label) + '</button>';
     return '<div class="cf-card" id="ag-approval-card">' +
       '<div class="cf-head"><span class="cf-file">approval prompts</span></div>' +
       '<div class="cf-desc">' + (remote
-        ? 'ASK pauses before risky calls and keeps its commands inside its folder on the other machine. FULL POWER never asks and lifts that folder limit — <b>on that machine only</b>: it gets nothing on this computer. <code>/yolo</code> is the Full Power shortcut.'
-        : 'ASK respects the selected reach profile and pauses before risky calls. ' + (fenced
-          ? 'FULL POWER never asks, but this agent\'s reach is TRUSTED PROJECT, so it still reaches only your approved project folders: nothing else on this computer.'
-          : 'FULL POWER authorizes the whole local computer: all available tools, host paths, arbitrary commands, visible apps, and screen/input control.' + (lifts ? ' Picking it moves the reach from TRUSTED PROJECT to THIS COMPUTER; pick TRUSTED PROJECT again afterwards to keep the agent to your project folders.' : '')) + ' <code>/yolo</code> is the Full Power shortcut.') + '</div>' +
+        ? 'Full Access lifts the folder limit <b>on that machine only</b>. No local control.'
+        : fenced ? 'Full Access stays inside approved project folders. No prompts.'
+        : 'Full Access allows files, commands and screen control on this computer without asking.' +
+          (lifts ? ' This changes Trusted Project to This Computer.' : '')) + '</div>' +
       '<div class="ov-vchips" id="ag-approval-chips">' +
         chip('ask', 'ASK FOR APPROVAL', 'stops to check with you before it writes, runs, or reaches out', !full) +
-        chip('full', 'FULL POWER', remote ? 'never asks; any command on its own machine, nothing on this computer' : fenced ? 'never asks, inside your approved project folders only' : 'uses the whole local computer without approval prompts', full) +
+        chip('full', 'FULL ACCESS', remote ? 'never asks; any command on its own machine, nothing on this computer' : fenced ? 'never asks, inside your approved project folders only' : 'uses the whole local computer without approval prompts', full) +
       '</div>' +
       '<div id="ag-approval-msg" class="msg"></div>' +
     '</div>';
@@ -3212,7 +3210,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       pane.scrollTop = Math.max(0, target.offsetTop - pane.offsetTop - 8);
     }));
     body.querySelectorAll('[data-cf-group]').forEach(group => {
-      group.addEventListener('toggle', () => { if (group.isConnected) cfOpen.set(group.dataset.cfGroup, group.open); });
+      group.addEventListener('toggle', () => { if (group.isConnected) {
+        cfOpen.set(group.dataset.cfGroup, group.open);
+        if (group.open && group.id === 'cf-grp-behaves' && group.closest('.con-pane') && group.getBoundingClientRect().bottom > group.closest('.con-pane').getBoundingClientRect().bottom)
+          group.scrollIntoView({ block: 'nearest' });
+      } });
     });
     body.querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', () => {
       agEdit[b.dataset.edit] = true; agEditBase[b.dataset.edit] = { id: a && a.id, text: docVal(a, b.dataset.edit) };
@@ -3337,7 +3339,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const paintBackendTruth = (row) => {
         const routed = String((row && row.profile && row.profile.effectiveBackend) || 'unknown').toUpperCase();
         const availability = String((row && row.environment && row.environment.availability && row.environment.availability.state) || 'unknown').toUpperCase();
-        if (epTruth) epTruth.innerHTML = sandboxChip(row) + 'ROUTES NEXT COMMAND TO <b>' + esc(routed) + '</b> · AVAILABILITY <b>' + esc(availability) + '</b>. Current reach is shown in effective access above.';
+        if (epTruth) epTruth.innerHTML = sandboxChip(row) + 'ROUTES NEXT COMMAND TO <b>' + esc(routed) + '</b> · AVAILABILITY <b>' + esc(availability) + '</b>';
       };
       Harness.api.get('/api/execution-profiles').then(j => paintBackendTruth((j && j.agents || []).find(x => x.agentId === (a && a.id)))).catch(() => paintBackendTruth(null));
       let epArmed = null;
@@ -3372,13 +3374,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       let apArmed = null;
       const apDisarm = () => { if (apArmed) { apArmed.textContent = apArmed.dataset.name; apArmed.classList.remove('arm'); apArmed = null; } };
       const curMode = (a && a.approvalMode === 'full') ? 'full' : 'ask';
-      apWrap.querySelectorAll('.ov-vchip').forEach(chip => chip.addEventListener('click', () => {
+      apWrap.querySelectorAll('.ov-vchip').forEach(chip => chip.addEventListener('click', async () => {
         const id = chip.dataset.approval;
         if (!id || id === curMode) { apDisarm(); return; }
         if (id === 'full' && apArmed !== chip) {
           apDisarm(); apArmed = chip;
           chip.classList.add('arm');
-          chip.textContent = 'FULL POWER — SURE?';
+          chip.textContent = 'FULL ACCESS — SURE?';
           sfx('click');
           return;
         }
@@ -3386,33 +3388,42 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (!(access.config && access.config.setApproval)) { setApMsg('approval change unavailable', false); sfx('bad'); return; }
         const ok = access.config.setApproval(a && a.id, id);
         if (ok === false) { setApMsg('could not change approval', false); sfx('bad'); return; }
-        notify(id === 'full' ? ((a && a.name) || 'agent') + (executionProfileId(a) === 'remote-ssh' ? ' now has Full Power on its own remote machine' : ' now has Full Power over the local computer') : ((a && a.name) || 'agent') + ' will ask before risky moves again', id === 'full' ? 'warn' : 'good');
+        apWrap.inert = true;
+        const synced = await App.configSynced().catch(() => false);
+        apWrap.inert = false;
+        if (!synced || a.approvalMode !== id) { setApMsg('Approval change not confirmed.', false); sfx('bad'); return; }
+        notify(id === 'full' ? ((a && a.name) || 'agent') + (executionProfileId(a) === 'remote-ssh' ? ' now has Full Access on its own remote machine' : ' now has Full Access over the local computer') : ((a && a.name) || 'agent') + ' will ask before risky moves again', id === 'full' ? 'warn' : 'good');
         sfx('click'); rerender('agents');
       }));
     }
-    // THE THREE ANSWERS (ACCESS card) — the same two write paths the settings rows use (reach first, then asking),
-    // reporting what actually landed; FULL POWER keeps the two-press confirm; the held answer is a no-op.
     const accWrap = body.querySelector('#ag-access-chips');
-    if (accWrap) {
-      const accMsg = body.querySelector('#ag-access-msg');
-      const held = agentPostureOf(a);
-      accWrap.querySelectorAll('[data-access-posture]').forEach(chip => {
-        const P = STATION_POSTURES.find(x => x.id === chip.dataset.accessPosture);
-        if (!P || (held && held.id === P.id)) return;
-        const apply = () => {
-          if (!(access.config && access.config.setExecutionProfile && access.config.setApproval)) { if (accMsg) accMsg.textContent = 'access change unavailable'; sfx('bad'); return; }
-          chip.disabled = true;
-          Promise.resolve(access.config.setExecutionProfile(a && a.id, P.profile))
-            .then(okP => !!okP && !!access.config.setApproval(a && a.id, P.approval))
-            .catch(() => false)
-            .then(ok => {
-              notify(ok ? ((a && a.name) || 'agent') + ' set to ' + P.label : 'could not change ' + ((a && a.name) || 'agent') + ' — it kept its previous setting', ok ? (P.id === 'open' ? 'warn' : 'good') : 'bad');
-              sfx(ok ? 'click' : 'bad'); rerender('agents');
-            });
-        };
-        if (P.id === 'open') ArmConfirm.wire(chip, { armedLabel: 'SURE? WHOLE COMPUTER', restLabel: P.label, timeoutMs: 4000, onArm: () => sfx('bad'), onConfirm: apply });
-        else chip.addEventListener('click', apply);
-      });
+    if (accWrap && a) {
+      const name = a.name || a.id;
+      const applyOne = async P => {
+        const config = access.config;
+        const advanced = accWrap.closest('#ag-access-card').querySelector('.cf-access-more');
+        advanced.inert = true;
+        let ok = false;
+        try {
+          ok = !!(await config.setExecutionProfile(a.id, P.profile) && config.setApproval(a.id, P.approval)
+            && await App.configSynced() === true && agentPostureOf(a) === P);
+        } finally {
+          advanced.inert = false;
+          notify(ok ? name + ' set to ' + P.label : name + ' access change not confirmed', ok ? (P.id === 'open' ? 'warn' : 'good') : 'bad');
+          if (accWrap.isConnected) rerender('agents');
+        }
+      };
+      const update = CrewAccess.mount(accWrap, STATION_POSTURES, applyOne, sfx, name);
+      accWrap.showAccess = (authority, override, failed) => {
+        const lock = failed ? 'UNAVAILABLE' : !authority ? 'CHECKING…' : override ? 'OVERRIDE ON' :
+          !(access.config?.setApproval && access.config?.setExecutionProfile) ? 'READ ONLY' : '';
+        const saved = agentPostureOf(a);
+        const current = !lock && saved && (saved.id === 'open' ? authority.unrestricted : !authority.source) ? saved : null;
+        update({ key: [lock, override, a.approvalMode, executionProfileId(a)].join('|'), current, lock,
+          summary: failed ? 'Reopen to check access.' : !authority ? 'Checking access…' : override ? 'Full Access for all agents. Change the override in Settings.'
+            : lock ? 'Access controls unavailable.' : 'Custom limits. See More options.' });
+      };
+      accWrap.showAccess(null);
     }
     body.querySelectorAll('[data-away-open]').forEach(b => { b.onclick = () => { if (window.AutomationWindow) window.AutomationWindow.openAway(a.id); }; });
   }
@@ -4099,7 +4110,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const block = (id, label) => '<div class="sec" id="' + id + '"><span class="sec-l">' + label + '</span><span class="sec-r"></span><span class="sec-nd"></span></div>';
     const sections = [
       { id: 'market', label: 'SKILL MARKET', glyph: '▦', desc: 'New skills for your crew, from StarNet and the community. Installing one switches it on for every agent.', build: frag(secMarket + block('ab-exchange', 'ADD FROM A LINK') + secExchange) },
-      { id: 'library', label: 'SKILLS', glyph: '▤', desc: 'What your crew knows how to do. Switch a skill on or off; agents use it when a task needs it, with the tools they already have.', build: frag(agentPicker + secLibrary + block('ab-agent-skills', 'LEARNED SKILLS') + secAgent) }
+      { id: 'library', label: 'SKILLS', glyph: '▤', build: frag('<div class="skill-picker">' + agentPicker + '<span>Switches apply to every agent.</span></div>' + secLibrary + block('ab-agent-skills', 'LEARNED SKILLS') + secAgent) }
     ];
     function wire() {
       loadSkillMarket(agentId);
@@ -4476,12 +4487,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const active = skills.filter(s => s.enabled && s.available).length;
     const agentName = ((present.find(x => x && x.id === agentId) || {}).name) || agentId;   // ORG P21: the agent this list was loaded for
     const groups = groupSkillsByState(skills);
-    let html = '<div class="sk-lib-sum">' + skills.length + ' skill' + (skills.length === 1 ? '' : 's') +
-      ' · <b>' + active + '</b> active for ' + esc(agentName) + '</div>';
+    let html = '<div class="sk-lib-sum"><b>' + active + ' / ' + skills.length + ' skill' + (skills.length === 1 ? '' : 's') + '</b> active for ' + esc(agentName) + '</div>';
     // A pill SWITCH (the user's choice) — reads unambiguously as a control, not a status dot. data-toggle drives the round-trip.
     const switchHTML = (s) =>
       '<button class="sk-switch ' + (s.enabled ? 'on' : 'off') + '" role="switch" aria-checked="' + (s.enabled ? 'true' : 'false') + '" ' +
-        'aria-label="Turn ' + (s.enabled ? 'off' : 'on') + ' ' + esc(s.name) + '" ' +
+        'aria-label="Turn ' + (s.enabled ? 'off' : 'on') + ' ' + esc(s.name) + ' for every agent" ' +
         'data-toggle="' + esc(s.slug) + '" data-enabled="' + (s.enabled ? 'true' : 'false') + '" title="' + (s.enabled ? 'Turn OFF' : 'Turn ON') + ' this skill station-wide">' +
         '<span class="sk-sw-track"><span class="sk-sw-knob"></span></span>' +
         '<span class="sk-sw-label">' + (s.enabled ? 'Enabled' : 'Disabled') + '</span>' +
@@ -4489,7 +4499,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // A SEPARATE readiness chip — the floor's grant, never merged with the switch. READY (green) or NEEDS GEAR (amber).
     const readyChip = (s, missing) => s.available
       ? '<span class="sk-ready ok">READY</span>'
-      : '<span class="sk-ready gear">NEEDS ' + missing.map(objLabel).join(' + ') + '</span>';
+      : '<span class="sk-ready gear">NEEDS ' + missing.map(r => esc(objLabel(r))).join(' + ') + '</span>';
     const reqBadges = (s) => (s.requires || []).length
       ? s.requires.map(r => '<span class="sk-badge ' + (placedSet[r] ? 'have' : 'miss') + '">' + objLabel(r) + '</span>').join('')
       : '<span class="sk-badge free">no gear needed</span>';
@@ -4497,22 +4507,24 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const placeBtns = (missing) => missing.map(r =>
       '<button class="sk-place" data-place="' + esc(r) + '" title="Open BUILD MODE to place ' + skArt(objLabel(r)) + esc(objLabel(r)) + '">→ PLACE ' + esc(objLabel(r)) + '</button>').join('');
     let ci = 0;
+    const icons = { communication: 'chat', creative: 'spark', engineering: 'gear', marketing: 'target',
+      operations: 'sliders', productivity: 'clock', research: 'search', writing: 'pen' };
     const card = (s) => {
       const missing = (s.requires || []).filter(r => !placedSet[r]);
       const state = s.enabled ? (s.available ? 'on' : 'want') : 'off';
+      const glyph = icons[String(s.category).toLowerCase()] || 'puzzle';
+      const icon = typeof RailIcons !== 'undefined' ? RailIcons.svg(glyph) : '';
       return '<div class="sk-card ' + state + '" style="--ci:' + (ci++) + '">' +
           '<div class="sk-card-head">' +
-            '<div class="sk-card-main">' +
-              '<div class="sk-name-row"><span class="sk-name">' + esc(s.name) + '</span>' +
-                (s.category ? '<span class="sk-badge cat">' + esc(String(s.category).toUpperCase()) + '</span>' : '') +
-                (s.enabled ? readyChip(s, missing) : '<span class="sk-ready">TURNED OFF</span>') + '</div>' +
-              '<div class="sk-desc">' + esc(s.description) + '</div>' +
-
-              (missing.length ? '<div class="sk-place-row">' + placeBtns(missing) + '</div>' : '') +
-            '</div>' +
-          '</div>' +
-          '<div class="sk-card-actions"><button class="sk-expand" data-expand="' + esc(s.slug) + '" aria-expanded="false" aria-label="Read instructions for ' + esc(s.name) + '">Read instructions</button>' + switchHTML(s) + '</div>' +
-          '<div class="sk-body"><div class="sk-detail-label">Required gear</div><div class="sk-reqs">' + reqBadges(s) + '</div><div class="sk-detail-label">Instructions</div><div class="sk-instructions">' + (typeof Deliverables !== 'undefined' && Deliverables.safeMarkdown ? Deliverables.safeMarkdown(s.body || '') : '<pre>' + esc(s.body || '') + '</pre>') + '</div>' +
+            '<button type="button" class="sk-expand" data-expand="' + esc(s.slug) + '" aria-expanded="false" aria-label="Read instructions for ' + esc(s.name) + '">' +
+              '<span class="sk-emblem" aria-hidden="true">' + icon + '</span><span class="sk-name">' + esc(s.name) + '</span>' +
+              (s.enabled ? readyChip(s, missing) : '<span class="sk-ready">OFF</span>') +
+            '</button>' + switchHTML(s) + '</div>' +
+          (s.enabled && missing.length ? '<div class="sk-place-row">' + placeBtns(missing) + '</div>' : '') +
+          '<div class="sk-body">' + (s.category ? '<div class="sk-detail-label">' + esc(s.category) + '</div>' : '') +
+            '<div class="sk-desc">' + esc(s.description) + '</div>' +
+            (!s.enabled && missing.length ? '<div class="sk-place-row">' + placeBtns(missing) + '</div>' : '') +
+            '<div class="sk-detail-label">Required gear</div><div class="sk-reqs">' + reqBadges(s) + '</div><div class="sk-detail-label">Instructions</div><div class="sk-instructions">' + (typeof Deliverables !== 'undefined' && Deliverables.safeMarkdown ? Deliverables.safeMarkdown(s.body || '') : '<pre>' + esc(s.body || '') + '</pre>') + '</div>' +
             (s.market ? '<div class="sk-attr">' + (s.shelf === 'originals' ? 'StarNet Original, installed from the Skill Market' : 'From the Skill Market' + (s.author ? ' · by ' + esc(s.author) : '')) + (s.license ? ' · ' + esc(s.license) : '') + '</div>'
               : s.author ? '<div class="sk-attr">Ported from ' + esc(s.author) + (s.license ? ' · ' + esc(s.license) : '') + '</div>' : '') +
           '</div>' +
@@ -4530,17 +4542,18 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (offFold) offFold.querySelector('summary').addEventListener('click', () => { skLibOffOpen = !offFold.open; });
     host.querySelectorAll('[data-toggle]').forEach(btn => btn.addEventListener('click', () => {
       const slug = btn.dataset.toggle, next = btn.dataset.enabled !== 'true';
-      btn.classList.add('busy');
+      btn.classList.add('busy'); btn.disabled = true;
+      const failed = () => { btn.classList.remove('busy'); btn.disabled = false; notify('Skill change not saved.', 'bad'); };
       Harness.api.post('/api/skills/toggle', { slug: slug, enabled: next })
-        .then(({ ok, j: res }) => { if (ok && res && res.ok) { sfx('click'); loadSkillLibrary(agentId); skillsChanged(); } else { btn.classList.remove('busy'); } })
-        .catch(() => btn.classList.remove('busy'));
+        .then(({ ok, j: res }) => { if (ok && res && res.ok) { sfx('click'); loadSkillLibrary(agentId); skillsChanged(); } else failed(); })
+        .catch(failed);
     }));
     host.querySelectorAll('[data-place]').forEach(btn => btn.addEventListener('click', () => {
       sfx('click'); placeGearForSkill(btn.dataset.place, agentName);
     }));
     host.querySelectorAll('[data-expand]').forEach(btn => btn.addEventListener('click', () => {
       const card = btn.closest('.sk-card'); if (!card) return;
-      const opened = card.classList.toggle('open'); btn.textContent = opened ? 'Hide instructions' : 'Read instructions'; btn.setAttribute('aria-expanded', String(opened)); sfx('click');
+      const opened = card.classList.toggle('open'); btn.setAttribute('aria-label', (opened ? 'Hide' : 'Read') + ' instructions for ' + btn.querySelector('.sk-name').textContent); btn.setAttribute('aria-expanded', String(opened)); sfx('click');
     }));
   }
 
@@ -4694,7 +4707,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   }
   function skillsIntro(a) {
     const n = '<b>' + esc((a && (a.name || a.id)) || 'this agent') + '</b>';
-    return 'Reusable procedures ' + n + ' created or learned. These appear as a compact index in ' + n + '’s future runs; it loads the full body only when a task matches.';
+    return 'Reusable procedures ' + n + ' created or learned.';
   }
   // ORG P21: open SETTINGS › LOOK & SOUND with VOICE FOR already on this agent (the existing picker, preselected)
   // The settings window can be rebuilt right after it opens (the credits re-read rerenders it), which drops a
@@ -4912,7 +4925,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (!skills.length && !(review.candidates || []).length && !review.error) {
       // the agent by name, like the line above it (UX night 10-26)
       const who = (present.find(x => x && x.id === agentId) || {}).name || 'This agent';
-      host.innerHTML = '<div class="sk-loading">' + esc(who) + ' has not learned any skills yet. Skills it writes or learns while working show up here.</div>'; return;
+      host.innerHTML = '<div class="sk-loading">' + esc(who) + ' has no learned skills yet.</div>'; return;
     }
     const active = skills.filter(s => s.state !== 'archived').length;
     const archived = skills.length - active;
