@@ -294,6 +294,16 @@ async function exerciseStrip() {
     work.loadLine(line(),0); hit('run'); type('x'.repeat(2000)); hit('start-run');
     assert.equal(sent.at(-1)[1].length,2000);
     work.close();
+    work.loadLine(line(),0); hit('run');
+    const longPath=type('/'+'x'.repeat(1990));
+    assert.ok(longPath.start.disabled && longPath.count.textContent.includes('Over limit by 1'));
+    hit('start-run'); assert.equal(sent.length,3);
+    const literal=type('  /stop\nSynthetic feedback');
+    assert.ok(!literal.start.disabled && literal.count.textContent.includes('Adds “Run input” heading'));
+    assert.ok(html().includes(literal.count.textContent));
+    hit('start-run');
+    assert.deepEqual(sent.at(-1),[id,'Run input\n/stop\nSynthetic feedback']);
+    work.close();
     const job={id:'stop',line:id,status:'cancelled',runs:[
       {agentId:'luna',dockId:line().steps[1].id,runId:'stop-two',state:'done',reason:'cancelled'}]};
     work.loadLine(line(),1,false,null,{job,runId:'stop-two'});

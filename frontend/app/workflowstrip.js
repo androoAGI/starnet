@@ -674,15 +674,25 @@ const WorkflowStrip = (() => {
         '<div class="ws-choices">'+rows.map(([id,label,detail])=>btn(id,'<b>'+esc(label)+'</b><small>'+esc(detail)+'</small>')).join('')+'</div></section>';
     }
     const inputLimit=2000; // /api/routing/sample caps text at this length
-    const inputCount=text=>text.length>inputLimit?'Over limit by '+(text.length-inputLimit):text.length+' / '+inputLimit;
+    // The shared sample hub interprets a leading slash as a chat command.
+    // Keep pasted paths and commands as data. Show the heading and its cost.
+    function reviewedInput(value) {
+      const text=value.trim() || d.tasks[0].text.trim();
+      const heading=text.startsWith('/')?'Run input\n':'';
+      const length=Math.max(value.length,heading?text.length+heading.length:0);
+      const over=length>inputLimit;
+      const count=(heading?'Adds “Run input” heading · ':'')+
+        (over?'Over limit by '+(length-inputLimit):length+' / '+inputLimit);
+      return {text:heading+text,over,count};
+    }
     function runPanel(l) {
-      const text=runReview.text, over=text.length>inputLimit;
+      const text=runReview.text, {over,count}=reviewedInput(text);
       const error=d.bad?d.note:S.msg?.bad?S.msg.text:'';
       const team=d.tasks.map(t=>esc(name(t.aid))).join(' → ');
       return '<section class="ws-strip"><div class="ws-toolbar">'+btn('cancel-run','‹ Back')+
         '<strong title="'+esc(title(l))+'">'+esc(title(l))+'</strong>'+btn('start-run','▶ Start run','ws-primary',over || !!manual(d.key) || checking.has(d.key))+'</div>'+
         '<div class="ws-run-review">'+(error?'<div role="alert">'+esc(error)+'</div>':'')+
-        '<b>'+team+'</b><label for="ws-run-input">Input for this run (optional) <span id="ws-run-count" aria-live="polite">'+inputCount(text)+'</span></label>'+
+        '<b>'+team+'</b><label for="ws-run-input">Input for this run (optional) <span id="ws-run-count" aria-live="polite">'+count+'</span></label>'+
         '<textarea id="ws-run-input" aria-describedby="ws-run-help ws-run-count" aria-invalid="'+over+'" rows="3" placeholder="Paste feedback or text from an export here">'+esc(text)+'</textarea>'+
         '<div id="ws-run-help">Leave blank to use the first step’s instructions. '+
         (d.tasks.length>1?'Each agent gets this input and its own instructions. Later steps also get the previous reply. “INPUT NEEDED” won’t pause the run.':'The agent gets this input with its saved instructions.')+'</div>'+
@@ -929,13 +939,15 @@ const WorkflowStrip = (() => {
       if (d.key && !d.dirty && checking.has(d.key)) return;
       if (running() || manual(d.key)) return warn('This workflow is already running.');
       const review=reusable(line()) && !d.dirty && !demo();
-      if (confirm && (!review || !runReview || runReview.sent || runReview.text.length>inputLimit)) return;
+      if (confirm && (!review || !runReview || runReview.sent)) return;
+      const input=confirm && reviewedInput(runReview.text);
+      if (input?.over) return;
       if (review && !confirm) {
         d.options=false; d.bad=false; d.note=''; S.msg=null;
         runReview={text:'',sent:false};
         paint(); return ui.focus('#ws-run-input');
       }
-      const text=(confirm && runReview.text.trim()) || d.tasks[0].text.trim();
+      const text=confirm?input.text:d.tasks[0].text.trim();
       if (!text) { warn('Give the first step a purpose.'); return; }
       if (demo() && !ui.canDemo(text)) return warn('Offline preview. Try “Draft a welcome email for Jo at Sunrise Bakery.”');
       const web=needsWeb();
@@ -974,9 +986,9 @@ const WorkflowStrip = (() => {
         on('#ws-run-input',n=>{
           if (!valid() || !runReview || runReview.sent) return;
           runReview.text=n.value;
-          const over=n.value.length>inputLimit;
+          const {over,count}=reviewedInput(n.value);
           n.setAttribute('aria-invalid',String(over));
-          strip.querySelector('#ws-run-count').textContent=inputCount(n.value);
+          strip.querySelector('#ws-run-count').textContent=count;
           strip.querySelector('[data-strip="start-run"]').disabled=over || !!manual(d.key) || checking.has(d.key);
         });
         on('#ws-purpose',n=>{
