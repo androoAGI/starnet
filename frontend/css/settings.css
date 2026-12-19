@@ -472,13 +472,13 @@
   & #ag-access-plain:not(:empty) { color: var(--ph-bright); line-height: 1.3; }
   & #ag-access-chips { min-width: 0; }
   & .access-head > span { min-width: 0; overflow-wrap: anywhere; }
-  & :is(.cf-access-more,.agent-tools) > summary {
+  & .cf-access-more > summary {
     cursor: pointer; color: var(--ph-bright); font-size: 17px; padding: 10px 2px;
     border-top: 1px solid var(--set-line); line-height: 1.2;
   }
   & .cf-access-more { margin-top: 14px; }
-  & .agent-tools { margin: 0 12px 6px; }
-  & .cf-access-more > summary:hover, & .agent-tools > summary:hover { color: var(--ph); }
+  & .ag-tool-count { color: var(--ph-dim); font-size: 16px; }
+  & .cf-access-more > summary:hover { color: var(--ph); }
   @container (max-width: 480px) {
     & .access-stops button { letter-spacing: 0; font-size: 16px; overflow-wrap: anywhere; }
     & .access-stops button span { display: none; }

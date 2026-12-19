@@ -2498,7 +2498,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   }
 
   function agSkills(agentId) {
-    return '<details class="agent-tools"><summary>Available tools</summary><div class="ag-effective" data-access-agent="' + esc(agentId || 'agent') + '" role="status">Checking effective access…</div></details>';
+    return '<div class="ag-effective" data-access-agent="' + esc(agentId || 'agent') + '" role="status">Checking effective access…</div>';
   }
   // the BRIEF tab's one-line readout of the SAME live /api/toolsets answer CONFIG › ACCESS shows in full
   function agSkillsBrief(agentId) {
@@ -2543,8 +2543,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           if (plain) plain.textContent = '';
         }
         const reach = body.querySelector('#ag-execution-plain');
-        if (reach) reach.textContent = authority.filesystemLabel + (authority.unrestricted ? '. Full Access overrides the saved profile below.' : '. The selected profile and standing grants apply.');
-        const html = '<p><b>' + esc(authority.approvalLabel) + '</b><br>' + esc(authority.filesystemLabel) + ' · ' + esc(authority.profileLabel) + '</p>' +
+        const filesystem = authority.profile === 'this-computer' && !authority.unrestricted ? 'Local files' : authority.filesystemLabel;
+        if (reach) reach.textContent = filesystem + (authority.unrestricted ? '. Full Access overrides the saved profile below.' : '. The selected profile and standing grants apply.');
+        const html = '<p><b>' + esc(authority.approvalLabel) + '</b><br>' + esc(filesystem) + ' · ' + esc(authority.profileLabel) + '</p>' +
           '<div class="perk-grid">' + view.toolsets.map(t => '<div class="perk' + (t.available ? ' on' : '') + '"><div class="perk-name">' + esc(t.label) + '</div><div class="perk-stat">' +
             (t.available ? (t.consentGated ? 'AVAILABLE · risky actions may ask' : 'AVAILABLE') : !t.enabled ? 'SWITCHED OFF' : 'NEEDS GEAR OR ACCESS') +
             '</div><div class="perk-desc">' + esc(t.grantSource || 'No current grant') + '</div></div>').join('') + '</div>' +
@@ -2565,7 +2566,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             target.querySelector('[data-access-full]').onclick = () => { cfOpen.set(a.id + ':cf-grp-behaves', true); consoleSection['agents'] = 'config'; sfx('click'); rerender('agents'); };
             return;
           }
-          target.closest?.('.agent-tools')?.querySelector('summary')?.replaceChildren('Available tools · ' + ready.length + ' of ' + view.toolsets.length);
+          target.closest?.('.cf-access-more')?.querySelector('.ag-tool-count')?.replaceChildren(' · ' + ready.length + ' of ' + view.toolsets.length + ' tools ready');
           target.innerHTML = html;
           target.querySelector('[data-access-manage]').onclick = () => openTerm('connectors', 'toolsets');
           target.querySelector('[data-access-settings]').onclick = () => openTerm('settings', 'permissions');
@@ -2574,6 +2575,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       }).catch(() => {
         if (!body.isConnected || body._accessRequest !== request) return;
         body.querySelector('#ag-access-chips')?.showAccess?.(null, '', true);
+        body.querySelector('.ag-tool-count')?.replaceChildren(' · Tools unavailable');
         targets.forEach(t => { t.textContent = 'Effective access could not be checked. Reopen this panel after reconnecting.'; });
         const summary = body.querySelector('[data-goconfig="ag-approval-card"] .ag-setup-val');
         if (summary) summary.textContent = 'unavailable';
@@ -2955,7 +2957,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       purpose ? fileCard(a, purpose) : '',
       CONFIG_FILES.filter(f => f.key !== 'purpose').map(f => fileCard(a, f)).join(''),
       modelCard(a), personaCard(a),
-      accessAnswerCard(a) + agSkills(a.id), agCommand(a)
+      accessAnswerCard(a), agCommand(a)
     ];
     const summaries = [a.purpose || 'What should this agent do?', 'Its rules and background',
       a.model || 'The station’s AI', (typeof Personas !== 'undefined' && Personas.get(a.personaId)?.name) || 'Station personality',
@@ -3112,8 +3114,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   function accessAnswerCard(a) {
     return '<div class="cf-card" id="ag-access-card">' +
       '<div id="ag-access-chips"></div><div id="ag-access-plain" role="status"></div>' +
-      '<details class="cf-access-more"' + (executionProfileId(a) === 'remote-ssh' ? ' open' : '') + '><summary>More options</summary>' +
-        executionProfileCard(a) + approvalCard(a) +
+      '<details class="cf-access-more"' + (executionProfileId(a) === 'remote-ssh' ? ' open' : '') + '><summary>More options<span class="ag-tool-count"></span></summary>' +
+        executionProfileCard(a) + approvalCard(a) + agSkills(a.id) +
       '</details>' +
     '</div>';
   }

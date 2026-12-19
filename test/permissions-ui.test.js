@@ -69,8 +69,11 @@ ok(/EACH CREW MEMBER[\s\S]{0,220}<div class="perm-list" id="perm-crew"><\/div>/.
 ok(/class="perm-agent/.test(src) && /class="pa-state"/.test(src), 'agent rows are structured (name/state/button), not one inline sentence');
 
 // the agent DOSSIER asks the SAME question: ACCESS opens on the three answers, the exact controls fold under it
-ok(/function accessAnswerCard\(a\)/.test(src) && /accessAnswerCard\(a\) \+ agSkills\(a\.id\)/.test(src), 'dossier ACCESS opens on the three answers (12-07: the answers are drawn FIRST, the what-it-can-use grid under them)');
+ok(/function accessAnswerCard\(a\)/.test(src) && /accessAnswerCard\(a\), agCommand\(a\)/.test(src) && /executionProfileCard\(a\) \+ approvalCard\(a\) \+ agSkills\(a\.id\)/.test(src), 'dossier ACCESS opens on the three answers (12-07: the answers are drawn FIRST, the what-it-can-use grid under them)');
 ok(/<details class="cf-access-more"[\s\S]{0,200}executionProfileCard\(a\) \+ approvalCard\(a\)/.test(src), 'the exact reach ladder + asking pair fold under MORE OPTIONS in the dossier');
+const tools = src.slice(src.indexOf('function agSkills(agentId)'), src.indexOf('function agSkillsBrief(agentId)'));
+ok(tools.includes('data-access-agent') && !tools.includes('<details') && src.includes('More options<span class="ag-tool-count">'),
+  'the count stays visible and tools share More options without adding another disclosure');
 ok(src.includes('CrewAccess.mount(accWrap, STATION_POSTURES, applyOne, sfx, name)') &&
   src.slice(src.indexOf('const applyOne = async P'), src.indexOf('const update = CrewAccess.mount(accWrap')).includes('await savePosture(a, P)'), 'dossier reuses the confirmed slider and waits for the selected agent');
 ok(slider.includes("agentName ? p.agentBlurb : p.blurb") && slider.includes("agentName + ' only. '") &&
