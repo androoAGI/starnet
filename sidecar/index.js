@@ -293,7 +293,7 @@ const LearningEligibility = require('./learning-eligibility.js');   // memory-tr
 const LearningCooldown = require('./learning-cooldown.js');   // W1.4: the ONE cooldown policy for reflection, failure review, study and thread mining
 const Embed = require('./embed.js');              // memory-compound: the embedding lane of hybrid recall (BM25 + vectors over a configured provider)
 const { swallow, note: failNote, summary: failopenSummary, setClock: failopenSetClock } = require('./failopen.js');    // tagged fail-open: a swallowed error stays visible (throttled warn + counter + diagnostics summary)
-const { makeProcessFaultHandler } = require('./process-fault.js');   // fail-loud-but-safe uncaughtException policy (degrade health, release locks, exit(1) for the shell watchdog)
+const { makeProcessFaultHandler, makeStorageProbe, isBenign: isBrokenPipe } = require('./process-fault.js');   // fail-loud-but-safe uncaughtException policy (degrade health, release locks, exit(1) for the shell watchdog)
 const { makeCrashLedger } = require('./crash-ledger.js');           // crash-loop circuit breaker: durable fault-exit ledger; ≥3 fault exits in 10m ⇒ hold alive DEGRADED instead of exiting again
 failopenSetClock(() => Date.now());   // composition root injects ambient time (lint-determinism keeps failopen.js pure)
 // GROWTH Tier 1 — the pure STUDY ENGINE (the dossier's Phase B). A UMD frontend module that also exports under
@@ -736,6 +736,7 @@ function defaultWorkspaces() {
   return neu;
 }
 const WORKSPACES = ENV('WORKSPACES') ? path.resolve(ENV('WORKSPACES')) : defaultWorkspaces();
+const storageReady = makeStorageProbe(() => fsp.stat(WORKSPACES));
 const outputArtifacts = makeOutputArtifacts({ fsp, fs, pathMod: path, root: WORKSPACES, crypto });
 
 const RECOVERY_CANDIDATE_ROOTS = workspaceCandidates({
@@ -1143,16 +1144,14 @@ const CRON_ROUTINE_NOTE = '\n\n[ROUTINE] This is an unattended scheduled routine
 // The agent's toolset is NOT a host-side constant — it is projected from the objects placed in the
 // agent's room (CAP_REGISTRY: computer/dish/cabinet/notebook). See handleRun's station + resolveTools.
 
-// last-resort nets so a single run's failure never takes the whole host (and all other runs) down. Policy
-// (decided): KEEP SERVING (log-and-continue) but SURFACE the degraded state — push the exception into the
-// diagnostics ring so the Commander's diagnostics UI shows it honestly instead of the app looking healthy while
-// something is actually on fire. Rate-limited so a fast-repeating throw can't flood the ring: at most one ring
-// entry per DISTINCT message per window. recordDiagError is a hoisted decl (defined below) + redacts on write.
+// Keep one redacted diagnostic per distinct process error per window. The fault handler decides
+// whether we can continue serving.
 const PROC_DIAG_WINDOW_MS = 5 * 60 * 1000;
 const _procDiagSeen = new Map();   // distinct message -> last-surfaced epoch ms (TTL-evicted on insert; see below)
 function surfaceProcessError(kind, e) {
   const raw = (e && (e.stack || e.message)) || String(e);
-  console.error(kind + ':', raw);
+  // Logging a broken pipe back to stderr can recursively starve file and chat requests. Keep the diagnostic below.
+  if (!isBrokenPipe(e)) console.error(kind + ':', raw);
   try {
     const msg = kind + ': ' + ((e && e.message) || String(e));   // key the rate-limit on the short message, not the volatile stack
     const now = Date.now();
@@ -14787,7 +14786,7 @@ const ROUTES = [
   ...skillsMarketRoutes.routes,      // skills catalog, Skill Market, community maps, exchange, candidates (sidecar/routes/skills-market.js)
   ...connectorsSpotifyRoutes.spotifyRoutes,    // Spotify PKCE OAuth (sidecar/routes/connectors-spotify.js)
   ...widgetsAppsRoutes.widgetRoutes,           // widget rail readouts/config (sidecar/routes/widgets-apps.js)
-  { m: 'GET', exact: '/api/state/snapshot', h: handleStateSnapshot },   // reconnect reconciliation (frontend lane consumes it)
+  { m: 'GET', exact: '/api/state/snapshot', h: async (req, res) => handleStateSnapshot(req, res, await storageReady()) },   // reconnect reconciliation (frontend lane consumes it)
   { m: 'GET', exact: '/api/agents/affinity', h: handleAgentAffinity },   // idle-life: the PROVEN social graph the world biases its social beats with
   { m: 'GET', exact: '/api/lifecycle/armed', h: handleLifecycleArmed },   // Lane 4D: tray supervisor's close-decision truth
   { m: 'POST', exact: '/api/lifecycle/quit', h: handleLifecycleQuit },    // the desktop shell's Quit: shut down cleanly before it kills
@@ -14832,10 +14831,11 @@ const ROUTES = [
   { m: 'GET', prefix: '/api/checkpoint', h: handleCheckpointList },
   // /api/health is the topbar LINK / Diag liveness probe. After an uncaught exception it answers 503 with the fault
   // summary (the process is degraded and exiting for the shell watchdog) — never a plain "ok" over torn state.
-  { m: 'GET', exact: '/api/health', h: (req, res) => {
-    // a HELD crash loop (breaker tripped) answers "degraded: crash-loop: N faults in 10m — last: …" (process-fault.healthLine)
+  { m: 'GET', exact: '/api/health', h: async (req, res) => {
+    const ready = !processFault.fault() && await storageReady();
     const f = processFault.fault();
     if (f) { res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(processFault.healthLine()); }
+    if (!ready) { res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end('degraded: station storage is not responding'); }
     res.writeHead(200); return res.end('ok');
   } },
   { m: 'GET', exact: '/api/execution-profiles', h: (req, res) => {
@@ -18734,8 +18734,8 @@ function handleLifecycleQuit(req, res) {
    NOT INCLUDED (honesty): inflight tool-call glyph per agent — there is no cheap central in-memory source for the
    agent's current tool name at snapshot time (it rides the per-run event stream), so it is omitted rather than
    guessed. If a cheap source appears later, add a `tools:[{agentId,tool}]` field. */
-function handleStateSnapshot(req, res) {
-  const out = { ts: Date.now(), runs: [], prompts: [], summons: [], queues: [] };
+function handleStateSnapshot(req, res, storageReady) {
+  const out = { ts: Date.now(), storageReady, runs: [], prompts: [], summons: [], queues: [] };
   const seenRunIds = new Set();
   // THE RUN TABLE: every run runOnce drives (hub entry runs, chain hops, step tests, routine hops, /v1, a turn queued behind its
   // conversation), under the source its entry names. A background worker is left to its manager's confirmed row below.
