@@ -167,7 +167,7 @@ const call = (fn, ...args) => '(' + fn.toString() + ')(' + args.map(a => a === T
 
 /* Boot an isolated station, walk every place, return the census. Throws when the station cannot be reached;
    returns { skipped: true } when this box has no Chromium. */
-export async function runCensus({ shots = '', log = () => {} } = {}) {
+export async function runCensus({ shots = '', log = () => {}, afterWalk } = {}) {
   let chromePath = null;
   try { chromePath = findChrome(); } catch (_) { chromePath = null; }
   if (!chromePath) return { skipped: true, reason: 'no Chromium installed' };
@@ -217,6 +217,12 @@ export async function runCensus({ shots = '', log = () => {} } = {}) {
       out.places[place.id] = row;
       if (shots && m) { try { await capture(cdp, shots, place.id); } catch (_) {} }
       log(place.id.padEnd(22) + (row.open ? '' : ' NOT OPEN ') + (m ? ' screens ' + String(m.screens).padStart(4) + '  words ' + String(m.words).padStart(4) + '  controls ' + String(m.firstScreenControls).padStart(3) + '/' + String(m.controls).padEnd(3) + '  folds ' + m.folds + (m.nestedFolds ? '  NESTED ' + m.nestedFolds : '') : ' ' + err));
+    }
+    // Reuse the disposable browser for interaction checks after recording the baseline.
+    if (afterWalk) {
+      await evalJS(cdp, call(pageCloseAll));
+      for (let i = 0; i < 60 && await evalJS(cdp, call(pageOpenCount)); i++) await sleep(100);
+      await afterWalk(cdp, fn => evalJS(cdp, call(fn)));
     }
     out.exceptions = (diagnostics.exceptions || []).filter(e => !/favicon|ERR_ABORTED|net::ERR/i.test(String(e)));
   } finally {

@@ -215,6 +215,9 @@
   & #sk-lib { container: skill-list / inline-size; margin-top: 6px; }
   & #sk-lib .sk-lib-sum { margin: 10px 0; color: var(--text); font-size: 16px; }
   & #sk-lib .sk-lib-sum b { color: var(--ph-bright); }
+  & #sk-lib :is(.sk-lib-sum, .sk-ready, .sk-desc, .sk-attr, .sk-badge, .sk-detail-label) {
+    min-width: 0; overflow-wrap: anywhere;
+  }
   & #sk-lib .sk-state-sec { margin: 14px 0 7px; }
   & #sk-lib .sk-card {
     background: linear-gradient(105deg,rgba(var(--ph-rgb),.065),rgba(var(--ph-rgb),.012) 60%),rgba(4,5,7,.36) !important;
@@ -226,7 +229,7 @@
     flex: 1; min-width: 0; display: flex; gap: 12px; align-items: center; cursor: pointer; text-align: left;
     padding: 9px 6px 9px 12px; min-height: 52px; border: 0; border-radius: 8px; color: var(--ph-bright);
   }
-  & #sk-lib .sk-expand::after { content: '›'; font-size: 24px; line-height: 1; color: var(--ph); }
+  & #sk-lib .sk-expand::after { flex: 0 0 24px; text-align: center; content: '›'; font-size: 24px; line-height: 1; color: var(--ph); }
   & #sk-lib .sk-expand[aria-expanded=true]::after { transform: rotate(90deg); }
   & #sk-lib .sk-emblem { display: grid; place-items: center; border-radius: 7px; width: 32px; height: 32px; flex: none; color: var(--ph); background: rgba(var(--ph-rgb),.08); border: 1px solid rgba(var(--ph-rgb),.23); }
   & #sk-lib .sk-emblem svg { width: 18px; height: 18px; }
