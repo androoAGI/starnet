@@ -75,16 +75,158 @@ const Arrival = (() => {
     return ()=>controller.abort();
   }
 
-  // The same fixed population of splinters orbits the ember, traces the opening
-  // and collapses into the body. Trails are sampled along their own paths.
-  const sparks = Array.from({length:210}, (_, i) => ({
-    seed:hash(i+51), a:hash(i+4)*tau, rate:.1+hash(i+51)*.23, offset:hash(i+1)
+  // Seeds never respawn on a dropped frame. Each is carried by a current,
+  // then lands on one opaque texel of the suit selected for this agent.
+  const field = Array.from({length:576}, (_,i) => ({
+    phase:hash(11*i), depth:hash(11*i+1), speed:hash(11*i+2), weight:hash(11*i+3),
+    lane:i%8, bend:hash(11*i+4)-.5, angle:tau*hash(11*i+5), target:hash(11*i+6)
   }));
+  const mix = (a,b,t) => a+(b-a)*t;
+  const ice='#90dfff', white='#f2fdff';
+  const crop = {x:44,y:64,w:40,h:40};
+  // Read only the small CPU copy of the pose, once. Never read the live stage.
+  // Store coordinates relative to the boot pivot in the 128px pose, no pixels.
+  function sampleSuit(sprite) {
+    if (!sprite || !sprite.ownerDocument) return null;
+    const {x,y,w,h}=crop, ratio=sprite.width/128;
+    const probe=sprite.ownerDocument.createElement('canvas');
+    probe.width=w; probe.height=h;
+    const pen=probe.getContext('2d',{willReadFrequently:true});
+    if (!pen) return null;
+    pen.drawImage(sprite,x*ratio,y*ratio,w*ratio,h*ratio,0,0,w,h);
+    let data;
+    try { data=pen.getImageData(0,0,w,h).data; }
+    catch { return null; } // readable pixels are optional for a custom suit
+    const sites=[];
+    for(let row=0;row<h;row++)for(let col=0;col<w;col++){
+      if(data[(row*w+col)*4+3]>80) sites.push({x:col+x-64+.5,y:row+y-100+.5});
+    }
+    return sites.length ? {sites,top:sites[0].y,bottom:sites[sites.length-1].y} : null;
+  }
+
+  // A small, reusable brush for the hot pinpoints and their softer falloff.
+  // Its center stays legible after the station's CRT and scanline pass.
+  let atlas=null;
+  function brushes(ctx,color) {
+    if(atlas && atlas.color===color) return atlas;
+    const palette=[ice, '#509dff', white, /^#[\da-f]{6}$/i.test(color)?color:ice];
+    const doc=ctx.canvas?.ownerDocument;
+    const stamp=doc ? doc.createElement('canvas') : null;
+    if(stamp){
+      stamp.width=128; stamp.height=32;
+      const c=stamp.getContext('2d');
+      for(let k=0;k<4;k++){
+        const cx=16+32*k;
+        const g=c.createRadialGradient(cx,16,0,cx,16,16);
+        g.addColorStop(0,white); g.addColorStop(.13,palette[k]);
+        g.addColorStop(.17,palette[k]); g.addColorStop(.24,palette[k]+'80');
+        g.addColorStop(.51,palette[k]+'24'); g.addColorStop(1,palette[k]+'00');
+        c.fillStyle=g; c.fillRect(cx-16,0,32,32);
+      }
+    }
+    return atlas={stamp,palette,color};
+  }
+  function particlePen(ctx,color) {
+    const {stamp,palette}=brushes(ctx,color);
+    ctx.globalCompositeOperation='lighter'; ctx.imageSmoothingEnabled=true;
+    return (px,py,size,alpha,k=0)=>{
+      if(alpha<.018)return;
+      ctx.globalAlpha=clamp(alpha);
+      if(stamp){
+        const r=size*2.6;
+        ctx.drawImage(stamp,k*32,0,32,32,px-r,py-r,2*r,2*r);
+      } else {
+        ctx.fillStyle=palette[k]; ctx.fillRect(px-size*.5,py-size*.5,size,size);
+      }
+    };
+  }
+
+  // The charge coils unfold vertically, then wind around the open seam.
+  // The front of each rotating strand passes in front of its dimmer return.
+  function converge(dot,x,core,R,u,time,t,p,open,suit,anchor,size,head) {
+    const uncoil=smooth(t/1.48);
+    const spin=.17*time+p*1.34;
+    // Lock the incoming wave at ignition. Recycling a strand mid-flight
+    // would move its brightest point from the core back to the perimeter.
+    const chargeTime=time-t;
+    for (let i=0;i<field.length;i++) {
+      const {phase,depth,speed,weight,lane,bend,angle,target}=field[i];
+      const site=suit?.sites[Math.floor(target*suit.sites.length)];
+      const row=site ? (site.y-suit.top)/Math.max(1,suit.bottom-suit.top) : target;
+      const arrives=2.26+2.18*row+.31*bend;
+      const age=t-arrives;
+      if(age>.56)continue;
+      const join=smooth(1+age/(.88+.62*speed));
+      const heat=1-smooth((age+.04)/.6);
+      const far=(phase+chargeTime*(.074+.037*speed))%1;
+      const distance=1-far;
+      const a=lane*tau/8+spin+far*(1.68+.95*p)+bend*(.17+.45*distance);
+      const radius=R*(.06+distance*2.5)*(.91-.72*p)*(.76+.45*depth);
+      const cx=radius*Math.cos(a);
+      const cy=radius*(Math.sin(a)*.68+.15*bend);
+      const height=phase*2-1;
+      const curl=lane*tau/8+height*2.8+t*(.74+speed*.22)+.18*bend;
+      const z=Math.sin(curl);
+      const spread=Math.sqrt(1-height*height)*R*open;
+      const sx=spread*(.43+.17*depth+.18*bend)*Math.cos(curl);
+      const sy=R*(height*(.83+.18*depth)+.047*z+.057*Math.sin(angle+2*t));
+      const tx=site ? x+site.x*size : x+Math.cos(angle)*size*3;
+      const ty=site ? anchor+site.y*size : head+row*size*20;
+      const swept=Math.sin(join*Math.PI)*R*(.13+.34*depth);
+      const px=mix(x+mix(cx,sx,uncoil),tx,join)+swept*Math.cos(curl+1.4);
+      const py=mix(core+mix(cy,sy,uncoil),ty,join)+swept*.52*z;
+      const light=mix(Math.sin(Math.PI*far)*(.21+.68*p),.65+.29*z,uncoil);
+      const twinkle=.71+.29*Math.sin(time*(2+speed*3)+angle);
+      const energy=heat*light*twinkle*(.42+weight*.86)*(1-.36*join);
+      const diameter=u*(.95+weight*weight*2.45+.8*join)*(1+.18*uncoil*z);
+      const tint=i%13===0?3:weight>.9?2:i%3===0?1:0;
+      dot(px,py,diameter,energy,tint);
+      // The brightest seeds leave a short taper in the direction of travel.
+      if(weight>.77 && join<1){
+        const dx=mix(cx*.015+cy*.036,(px-tx)*.026+z*R*.01,uncoil);
+        const dy=mix(cy*.015-cx*.021,(py-ty)*.026,uncoil);
+        for(let k=1;k<=4;k++)dot(px+dx*k,py+dy*k,diameter*(1-.16*k),energy*.65**k,tint);
+      }
+    }
+  }
+
+  // Hot fragments leave both boots. Project the flight and its reflection
+  // onto the same floor ellipse. The second arc loses energy at contact.
+  function land(dot,x,y,s,R,u,t) {
+    const elapsed=t-5.54;
+    if(elapsed<=0 || elapsed>2.65)return;
+    for(let i=0;i<156;i++){
+      const {angle,phase,depth,speed,weight}=field[i];
+      const age=elapsed-.16*phase;
+      const flight=.28+.79*depth;
+      if(age<=0 || age>flight*1.44+.4)continue;
+      const z=Math.sin(angle);
+      const vx=Math.cos(angle), boot=x+(i%2?1:-1)*s*1.8;
+      const travel=R*(.27+1.16*speed);
+      const power=smooth(age/.042)*(1-smooth((age-flight*.65)/(flight*.79+.4)));
+      const d=u*(1.28+1.66*weight)*(1+.23*z);
+      const tint=i%17===0?3:weight>.65?2:0;
+      // Sample the real ballistic arc backwards. Short exposure near the
+      // impact, almost none once the sparks have cooled against the floor.
+      const steps=age<flight && weight>.35?6:1;
+      for(let k=0;k<steps;k++){
+        const a=age-k*.0075;
+        if(a<0)break;
+        const distance=travel*(1-Math.exp(-a*2.7));
+        const floor=y+z*distance*.238, px=boot+vx*distance;
+        const up=a<flight ? (flight-a)*a : (a-flight)*Math.max(0,flight*1.44-a)*.76;
+        const height=R*up*(.42+.5*weight);
+        dot(px,floor-height,d*(1-.11*k),power*(.75+.21*z)*.68**k,tint);
+        if(k===0)dot(px,floor+height*.68,d*1.68,.18*power*(1-smooth(height/(R*.22))),tint);
+      }
+    }
+  }
+
   function draw(ctx, input) {
-    const {width:w, height:h, x, y, scale:s=3, sprite, reduced=false, waiting=false} = input;
+    const {width:w, height:h, x, y, scale:s=3, sprite, suit, reduced=false, waiting=false} = input;
     const f = frame(input.elapsed,reduced), t = f.t;
     const p = waiting ? clamp(input.progress || 0) : 1;
-    const color = input.color || '#ffaa68', ice = '#a5dfff', white = '#f1feff';
+    const color = input.color || '#ffaa68';
     const u = Math.max(.72, Math.min(w,h)/810), R = Math.min(w*.34,h*.35);
     const cy = y-12*s, lift = reduced ? 0 : (1-f.land)*7.5*s;
     const open = smooth(t/1.64)*(1-f.land), fade = 1-f.settle;
@@ -93,9 +235,13 @@ const Arrival = (() => {
     const pulse = (at, width) => Math.exp(-Math.pow((t-at)/width,2));
     const strike = reduced ? 0 : pulse(.18,.23)+.56*pulse(5.63,.25)+.28*pulse(7.46,.3);
     const core = cy-lift*f.gather;
+    const mind=smooth((t-1.36)/1.45)*(1-smooth((t-4.28)/1.06));
+    const size = s+(reduced?0:Math.max(0,R*.029-s)*mind);
+    const anchor = y-lift+(size-s)*12;
+    const top = suit?.top ?? -22, bottom = suit?.bottom ?? 0;
+    const head=anchor+(top+2)*size;
     ctx.save(); ctx.setTransform(1,0,0,1,0,0);
-    // The floor is already there. Ease out the cold shadow as the suit gains weight.
-    ctx.fillStyle='#01040a'; ctx.globalAlpha=(.975-.14*p-.835*smooth((t-3.4)/3.75));
+    ctx.fillStyle='#01040a'; ctx.globalAlpha=.975-.14*p-.835*smooth((t-3.4)/3.75);
     ctx.fillRect(0,0,w,h);
     ctx.globalCompositeOperation='screen';
     function glow(px,py,rx,ry,tint,alpha) {
@@ -113,65 +259,18 @@ const Arrival = (() => {
     const energy = (.17+.08*breath+.5*p)*fade;
     glow(x,core,R*1.56,R*1.37,'#124687',energy);
     glow(x,core,R*.78,R*.91,color,.24*energy);
-    // A bed of reflected light and the interrupted ellipses of the 0.16 floor.
+    // Reflected light gathers loosely on the steel before the boots land.
     const floor = smooth((t-.05)/3.55)*fade;
-    glow(x,y,R*1.27,R*.26,ice,.43*floor+.25*strike*f.land);
-    glow(x,y,R*.52,R*.083,color,.55*floor);
-    for (let ring=0;ring<4;ring++) {
-      const r=(.29+ring*.179)*R;
-      for(let k=0;k<5;k++){
-        const a=k*tau/5+time*.08*(ring%2?1:-1);
-        arc(x,y,r,r*.244,0,a,.99,ring%2?ice:color,floor*(.36-ring*.08),ring===0?1.35:.8);
-      }
-    }
-    // A narrow slit broadens into the nested contours of the original breach.
-    const slit = (1-smooth((t-2.25)/2.25));
-    const reach = (6+35*p)*u+R*.85*smooth(t/.55);
+    glow(x,y,R*1.27,R*.26,ice,.36*floor+.25*strike*f.land);
+    glow(x,y,R*.52,R*.083,color,.44*floor);
+    glow(x,y,R*.83,R*.046,white,.62*floor);
+    const slit=1-smooth((t-1.72)/1.56);
+    const reach=(6+35*p)*u+R*.85*smooth(t/.55);
     glow(x,core,30*u+R*(.24*p+.48*open),reach*1.33+28*u,ice,slit*(.38+.4*p));
     glow(x,core,(7+14*p)*u,reach*1.42,white,slit*.86);
     glow(x,core,R*(.26+.77*strike),u*(1+7*strike),white,slit*(.36+.52*p));
     ctx.globalAlpha=slit; ctx.fillStyle=white;
     ctx.fillRect(Math.round(x-u),Math.round(core-reach),Math.ceil(2*u),Math.ceil(2*reach));
-    const breach = smooth((t-.25)/2)*(1-smooth((t-4.1)/1.53));
-    if (breach>0) {
-      const height=R*(.56+.27*breach);
-      for(let layer=0;layer<9;layer++){
-        const wide=(.16+layer*.046)*R*breach;
-        ctx.strokeStyle=layer%3===0?ice:color;
-        ctx.globalAlpha=(.15+(8-layer)*.061)*breach; ctx.lineWidth=(layer===0?1.85:1.02)*u;
-        ctx.beginPath();
-        for(let j=0;j<=96;j++){
-          const a=j/96*tau;
-          const wave=(Math.sin(a*5+time*1.04+layer*.8)+.52*Math.sin(a*11-time*2.5+layer))*.033*R*breach;
-          const px=x+Math.sin(a)*(wide+wave),py=core+Math.cos(a)*(height+layer*.025*R+wave);
-          if(!j)ctx.moveTo(px,py);else ctx.lineTo(px,py);
-        }
-        ctx.closePath();ctx.stroke();
-      }
-      if(!reduced)for(let k=0;k<3;k++){
-        const a=time*(.25+k*.12)+k*2.1, tilt=-.71+k*.65, rx=R*(.84+k*.19), ry=R*(.22+k*.08);
-        arc(x,core,rx,ry,tilt,a,4.6,k%2?color:ice,.24*breach,.78);
-        arc(x,core,rx,ry,tilt,a+4.26,.34,white,.72*breach,1.4);
-      }
-    }
-    if(!reduced && f.land<1){
-      for(let i=0;i<sparks.length;i++){
-        const {a,seed,rate,offset}=sparks[i];
-        const cycle=(time*rate*.48+offset)%1;
-        const angle=a+time*rate+cycle*1.8;
-        const radius=(1-cycle)*R*(.52+seed*1.75)*(1-.55*p+.62*open)*(1-f.assemble*.9);
-        const px=x+Math.cos(angle)*radius, py=core+Math.sin(angle)*radius*.72;
-        const size=(i%11===0?3.3:1.55)*u;
-        ctx.globalAlpha=(.3+.7*cycle)*(.25+.75*p)*(1-f.land);
-        ctx.fillStyle=i%5===0?white:i%2===0?ice:color;
-        ctx.fillRect(Math.round(px),Math.round(py),size,size);
-        if(i%3===0) {
-          const past=angle-.13*(.4+p), r=radius*(1.05+.15*p);
-          ctx.strokeStyle=ctx.fillStyle; ctx.globalAlpha*=.38; ctx.lineWidth=u;
-          ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(x+Math.cos(past)*r,core+Math.sin(past)*r*.72);ctx.stroke();
-        }
-      }
-    }
     // One real charge ring. A release runs the same arc backwards.
     if(waiting) {
       const r=R*.24;
@@ -184,97 +283,96 @@ const Arrival = (() => {
       glow(x,cy,20*u,20*u,white,.68+.26*breath);
     }
     glow(x,core,R*(1+strike),R*.017,ice,strike*.8);
-    // Short discharges travel inward along branching paths. Each path has
-    // a stable shape for its lifetime and meets the helmet as it forms.
-    const mind=smooth((t-1.36)/1.45)*(1-smooth((t-4.28)/1.06));
-    const head=core-(10*s+R*.064)*mind;
-    if(!reduced && mind>0) {
-      for(let i=0;i<32;i++){
-        const {a,rate,seed,offset}=sparks[i*5];
-        const phase=(t*(.5+rate)+offset)%1;
-        const intensity=mind*Math.sin(Math.PI*phase);
-        const bend=Math.cos(a*4+time*.7)*.14;
-        const reach=R*(.54+seed*1.24);
-        let lastX=x, lastY=head;
-        for(let j=1;j<=18;j++){
-          const q=j/18;
-          const angle=a+bend*q+(hash(i*97+j)-.5)*.15;
-          const px=x+reach*q*Math.cos(angle);
-          const py=head+reach*q*.69*Math.sin(angle);
-          const hot=Math.max(0,1-Math.abs(q+phase-1)*6);
-          ctx.globalAlpha=intensity*(.15+.78*hot)*(1-.7*q);
-          ctx.strokeStyle=hot>.65?white:i%3===0?color:ice;
-          ctx.lineWidth=(.72+hot)*u;
-          ctx.beginPath();ctx.moveTo(lastX,lastY);ctx.lineTo(px,py);ctx.stroke();
-          if(hot>.8){
-            ctx.fillStyle=white;
-            ctx.fillRect(px-u,py-u,2.4*u,2.4*u);
-          }
-          lastX=px;lastY=py;
+
+    // Thin currents follow the two edges of the aperture. Light travels
+    // along the strands, breaking them up as the last pixels take shape.
+    const breach=smooth((t-.18)/1.66)*(1-smooth((t-3.58)/1.83));
+    const dot=reduced?null:particlePen(ctx,color);
+    if(!reduced && breach>0){
+      for(let k=0;k<10;k++){
+        const side=k%2?1:-1, layer=Math.floor(k/2);
+        const phase=time*(.86+.06*layer)+layer*1.35;
+        ctx.beginPath();
+        for(let j=0;j<=92;j++){
+          const v=j/92, a=v*Math.PI;
+          const wave=Math.sin(a*4.4+phase)*.07+Math.cos(a*9-phase*1.74)*.023;
+          const wide=(.26+layer*.09+wave)*R*breach;
+          const px=x+side*Math.sin(a)*wide;
+          const py=core+Math.cos(a)*R*(.74+.055*layer)+R*wave*.49;
+          if(!j)ctx.moveTo(px,py);else ctx.lineTo(px,py);
+          const light=Math.pow(.5+.5*Math.sin(a*3.2+phase*2+side),5);
+          const grain=field[(k*93+j)%field.length];
+          dot(px+grain.bend*R*.044,py,(1+2.1*grain.speed)*u,
+            breach*Math.sin(a)*(.09+.84*light),layer===1?3:0);
         }
+        ctx.globalAlpha=breach*(.29-.04*layer);
+        ctx.strokeStyle=layer===1?color:ice;ctx.lineWidth=u*.86;ctx.stroke();
       }
-      glow(x,head,R*.34,R*.34,ice,.62*mind);
     }
-    // A shard is an actual piece of the chosen suit. It joins head first, then
-    // shoulders, hands and feet. All pieces share the live body's boot anchor.
-    if(sprite && t>1.45 && f.body<1) {
-      const ratio=sprite.width/128 || 1;
-      const distance = Math.min(R,210*u);
-      const size = s+(reduced?0:Math.max(0,R*.029-s)*mind);
-      const anchor = y-lift+(size-s)*12;
-      ctx.save(); ctx.globalCompositeOperation='source-over'; ctx.imageSmoothingEnabled=false;
-      for(let row=0;row<20;row++)for(let col=0;col<10;col++){
-        const i=row*10+col, j=hash(i+112);
-        const at=1.45+row*.076+j*.53;
-        const v=smooth((t-at)/1.16), visible=smooth((t-at)/.7);
-        if(!visible) continue;
-        const angle=hash(i+101)*tau+(1-v)*1.25;
-        const r=reduced?0:(1-v)*(.3+hash(i+29)*.82)*distance;
-        const dx=x+(col*4-20)*size+Math.cos(angle)*r;
-        const dy=anchor+(row*2-36)*size+Math.sin(angle)*r*.78;
-        ctx.globalAlpha=visible*(.14+.86*v)*(1-f.body);
-        ctx.drawImage(sprite,(44+col*4)*ratio,(64+row*2)*ratio,4*ratio,2*ratio,dx,dy,4*size,2*size);
+    if(!reduced && t<5.2)converge(dot,x,core,R,u,time,t,p,open,suit,anchor,size,head);
+    ctx.globalCompositeOperation='screen';
+    glow(x,head,R*.32,R*.29,ice,.4*mind);
+
+    // Reveal the actual pose at the same advancing front as the incoming
+    // particles. A uniform crossfade takes over under reduced motion.
+    if(sprite && t>1.45 && f.body<1){
+      const {x:sx,y:sy,w:sw,h:sh}=crop, ratio=sprite.width/128;
+      ctx.save();ctx.globalCompositeOperation='source-over';ctx.imageSmoothingEnabled=false;
+      const dx=x+(sx-64)*size;
+      const front=clamp((t-2.26)/2.18);
+      for(let row=0;row<sh;row++){
+        const local=sy+row-100;
+        const v=clamp((local+.5-top)/Math.max(1,bottom-top));
+        const alpha=reduced?f.assemble:smooth((t-1.95-2.18*v)/.66);
+        if(!alpha)continue;
+        ctx.globalAlpha=alpha*(1-smooth((f.body-.32)/.68));
+        const y0=Math.round(anchor+local*size);
+        const y1=Math.round(anchor+(local+1)*size);
+        ctx.drawImage(sprite,sx*ratio,(sy+row)*ratio,sw*ratio,ratio,dx,y0,sw*size,y1-y0);
       }
       ctx.restore();
       if(!reduced){
-        const scan=anchor-size*28*(1-smooth((t-2.4)/2));
-        glow(x,scan,17*size,1.3*size,white,.75*smooth((t-2.25)/.8)*(1-smooth((t-4)/.64)));
-        glow(x,head,28*size,.85*size,ice,.7*mind);
+        const scan=anchor+mix(top,bottom,front)*size;
+        const glowAtFront=smooth((t-1.93)/.38)*(1-smooth((t-4.4)/.42));
+        glow(x,scan,15*size,1.2*size,white,.73*glowAtFront);
+        glow(x,scan,8*size,4.5*size,ice,.41*glowAtFront);
       }
     }
-    // The floor takes the impact once, then the shoulders turn in the room.
-    const impact=clamp((t-5.54)/1.83);
-    if(!reduced && impact>0 && impact<1)for(let k=0;k<3;k++){
-      const r=R*(.15+2.52*clamp(impact-k*.061));
-      arc(x,y,r,r*.28,0,0,tau,ice,(1-impact)*.55/(k+1),2-k*.35);
+    if(!reduced){
+      ctx.globalCompositeOperation='lighter';
+      land(dot,x,y,s,R,u,t);
+      ctx.globalCompositeOperation='screen';
+      glow(x,y,R*.92,R*.068,white,.78*pulse(5.61,.22));
+      glow(x,y-20*s,25*s,1.4*s,ice,.56*pulse(7.57,.23));
     }
     glow(x,cy,31*s,34*s,ice,f.land*fade*.12+.12*strike);
-    if(!reduced)glow(x,y-20*s,25*s,1.4*s,ice,.56*pulse(7.57,.23));
     ctx.restore(); return f;
   }
-  // The lights keep their distance until a keystroke draws them close.
-  // Only timing comes through here. A submitted answer releases the ring.
-  function drawEcho(ctx, now, x, y, s, color, pulse, answeredAt, opacity=1) {
-    const t = now/1000;
-    const age = answeredAt ? clamp((now-answeredAt)/1100) : 1;
-    const swell = Math.sin(age*Math.PI);
-    ctx.save(); ctx.setTransform(1,0,0,1,0,0);
-    ctx.globalCompositeOperation = 'screen';
-    for (let i=0; i<40; i++) {
-      const { a, rate, offset:shift, seed:reach } = sparks[i*3];
-      const speed = 1+rate;
-      const theta = 3*a + t*(.1+speed*.14);
-      const r = s*(13 + (10+reach*16)*(1-.79*pulse) + 14*swell);
-      const u = Math.max(1, Math.round(s*(.32+.34*shift)));
-      const px = Math.round(x+Math.cos(theta)*r);
-      const py = Math.round(y+s*(-8+Math.sin(t*speed+i)*3)+Math.sin(theta)*r*.57);
-      ctx.fillStyle = i%4===0 ? color || '#ffad67' : '#b5edff';
-      ctx.globalAlpha = opacity*(.46+.49*pulse+.05*swell)*(.68+.32*Math.sin(t*2.2+i));
-      ctx.fillRect(px,py,u,u);
-      if (i%3===0) ctx.fillRect(px+2*u,py,u,u);
+
+  // A few embers lift off the floor and stay with the agent into the
+  // conversation. We only see input timing here, never the user's words.
+  function drawEcho(ctx, now, x, y, s, color, pulse, answeredAt, opacity, state) {
+    const dt=state.last==null?0:Math.max(0,now-state.last);
+    state.last=now;
+    state.focus+=(clamp(pulse)-state.focus)*(1-Math.exp(-dt/145));
+    const t=now/1000, age=answeredAt ? clamp((now-answeredAt)/1160) : 1;
+    const answer=Math.sin(Math.PI*age)**2;
+    ctx.save();ctx.setTransform(1,0,0,1,0,0);
+    const dot=particlePen(ctx,color || '#ffaa68');
+    for(let i=0;i<64;i++){
+      const {angle,phase,weight,speed,bend}=field[i];
+      const h=(phase+t*(.094+speed*.065))%1;
+      const side=i%2?1:-1;
+      const front=answer*(1-smooth(Math.abs(h-age)*3.5));
+      const drift=Math.sin(angle+t*.94+h*4);
+      const span=(8+18*speed+drift*3)*(1-state.focus*.37);
+      const px=x+side*s*(span+front*5)*(.55+.45*Math.sin(Math.PI*h));
+      const py=y-s*(36*h+2*bend+front*1.8);
+      const power=opacity*Math.sin(Math.PI*h)*(.32+.18*drift+.22*state.focus+.56*front);
+      dot(px,py,s*(.24+.42*weight+.25*front),power,i%9===0?3:i%3===0?2:0);
     }
     ctx.restore();
   }
-  return { HOLD, DURATION, REDUCED, frame, framing, charge, bindHold, draw, drawEcho };
+  return { HOLD, DURATION, REDUCED, frame, framing, charge, bindHold, sampleSuit, draw, drawEcho };
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=Arrival;

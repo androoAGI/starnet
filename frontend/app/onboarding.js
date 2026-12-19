@@ -54,10 +54,6 @@ const Onboarding = (() => {
   })();
 
   function seg(text, cps, holdAfter) { return { text: text, cps: cps || 44, holdAfter: holdAfter || 0 }; }
-  const sfx = (fn, a) => {
-    if (fn !== 'boot' && typeof WakeSound !== 'undefined') return WakeSound.reply(fn);
-    if (typeof SFX !== 'undefined' && SFX[fn]) SFX[fn](a);
-  };
 
   // Structured setup choices use the dialogue panel; personal questions use an
   // immediately visible answer box. The existing specialist wake remains separate.
@@ -145,7 +141,8 @@ const Onboarding = (() => {
       if (running) startQuestions();
     }, () => {
       if (!running) return;
-      sfx('boot'); AU.start();
+      if (typeof SFX !== 'undefined') SFX.boot?.();
+      AU.start();
     })) return;
     resumeQuestions();   // a station without a renderer must still be usable
   }
@@ -342,7 +339,7 @@ const Onboarding = (() => {
   function bumpTruth() {
     beatN++;
     const p = Math.min(1, beatN / beatTotal);
-    sfx('truth', beatN - 1);                           // a rising bell — a truth clicks into place
+    if (typeof WakeSound !== 'undefined') WakeSound.reply('truth');
     if (World.setWakeProgress) World.setWakeProgress(p * 0.92);   // lift the light (keep a sliver for the dawn)
     if (World.truthPulse) World.truthPulse();          // the body flares as the truth is written in
     if (World.camCreep) World.camCreep();              // a hair closer
@@ -863,9 +860,9 @@ const Onboarding = (() => {
   // (in the dialogue panel), then HANDS OFF to the tutorial in that same panel — no rhetorical self-answer.
   function finish() {
     running = false;
-    if (World.endAwakening) World.endAwakening();      // light floods + the sonar ripple fires (agent holds your gaze)
+    if (World.endAwakening) World.endAwakening();      // dissolve the interview while the agent holds your gaze
     if (World.camPullBack) World.camPullBack();
-    sfx('dawn');
+    if (typeof WakeSound !== 'undefined') WakeSound.reply('dawn');
     AU.steady(1);
     setTimeout(() => AU.stop(), 2800);                 // let the swell + steady heartbeat ride the dawn, then tear down
     Chat.endInterview();

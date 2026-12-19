@@ -60,8 +60,8 @@ var RENDER_FAULT_LIMIT = 30, reviewPerformance = { enabled: false, samples: [] }
 var scale = 2, panX = 0, panY = 0, cv = { width: 800, height: 600 }, T = 12;
 var agent = null, crew = [], camAnim = null, camLerp = null, camLock = null, geo = null, beltLiveSet = null;
 var convey = null, ghost = null, handoffBoxes = [], sendCrates = [], deskFlash = new Map(), dockFlashes = new Map();
-var pinFlourishAt = -1e9, firstShipPulse = null, awakeFrozen = false, arrivalScene = null, kindleArmed = false, kindleP = 0, floodAt = 0;
-var wakeDark = 0, wakeDarkTarget = 0, dawnAt = 0, sparkAt = 0, bornAt = 0, truthPulseAt = 0, wakeAt = 0, levelUpAt = 0;
+var pinFlourishAt = -1e9, firstShipPulse = null, awakeFrozen = false, arrivalScene = null, contactLight = null;
+var wakeDark = 0, wakeDarkTarget = 0, truthPulseAt = 0, wakeAt = 0, levelUpAt = 0;
 var cineHoldUntil = 0, cineWalkAt = -1e9, cineIdleMs = 120000, socialBeat = null, gathering = null;
 var FLASH_MS = 950, HANDOFF_GRACE_MS = 8000;
 var activity = 'idle', lastCursor = { wx: 0, wy: 0, t: -1e9 }, gatherGateUntil = -1e9, stationBusyAt = -1e9, gatherRollAt = -1e9;
@@ -1074,13 +1074,9 @@ this.dock = dockArrival; this.deliver = onWorkitemDeliver; this.spawn = spawnAge
   flip('fx', "a SHIPPED pallet's newest crate popping in (drawPallet's 900 ms lift and glint)", () => { sb.palletPopAt = now - 850; });
   flip('fx', 'the awakening', () => { sb.awakeFrozen = true; }, () => { sb.awakeFrozen = false; });
   flip('fx', 'the arrival', () => { sb.arrivalScene = {}; }, () => { sb.arrivalScene = null; });
-  flip('fx', 'the kindling', () => { sb.kindleArmed = true; }, () => { sb.kindleArmed = false; });
-  flip('fx', 'the flood', () => { sb.floodAt = now; }, () => { sb.floodAt = 0; });
+  flip('fx', 'the interview field after landing', () => { sb.contactLight = { focus: 0 }; }, () => { sb.contactLight = null; });
   flip('fx', 'the dawn veil easing', () => { sb.wakeDark = 0.4; }, () => { sb.wakeDark = 0; });
-  flip('fx', 'the dawn bloom', () => { sb.dawnAt = now; });
-  flip('fx', 'the ignition spark', () => { sb.sparkAt = now; });
-  flip('fx', 'color-into-being', () => { sb.bornAt = now; });
-  flip('fx', 'a truth flare', () => { sb.truthPulseAt = now; });
+  flip('fx', 'the tail of the answer pulse', () => { sb.truthPulseAt = now - 1000; });
   flip('fx', "the hero's wake ripple", () => { sb.wakeAt = now; });
   flip('fx', "the hero's level surge", () => { sb.levelUpAt = now; });
   // ambient — none of these is motion
