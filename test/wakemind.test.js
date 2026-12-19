@@ -250,6 +250,8 @@ A.ok(!/Date\.now|Math\.random|new Date\(/.test(src), 'wakemind.js is determinist
   const guide=W.buildDigReply({remaining:1,conversation:[{question:'where to begin?',helpRequested:true}]});
   A.ok(!/answer was thin/.test(guide) && guide.includes('low-pressure'),'a request for guidance is not a refusal');
   const response=W.parseDigReply('ACK: that saves time.\nASK: whose notes? when?\nHINT: A name is enough.');
+  A.eq(W.parseDigReply('ACK: okay.\nASK: どこから？いつ？').ask, 'どこから？', 'keep the first full-width question mark');
+  A.eq(W.parseDigReply('ACK: okay.\nASK: Say more').ask, 'Say more', 'keep a prompt without punctuation');
   A.eq(response.ask,'whose notes?','only one question per turn');
   A.eq(response.hint,'A name is enough.','a hint is separate from the question');
   const guided=W.buildSynthesis({opening:'what do you want to make?',tuesday:'a game',offerDraft:true});

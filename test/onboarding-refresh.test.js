@@ -90,6 +90,13 @@ async function quickRun(answers, stopAt, wake = false, mind = null, receipts = [
   const fresh = await quickRun([{value:'quick'}, {value:'Help me build software.'}, {value:'wait'}], null, true);
   assert.equal(fresh.done, 1, 'fresh awakening reaches setup completion');
   assert.equal(fresh.taught, 1, 'fresh awakening hands off once');
+  for (const reduced of [false, true]) {
+    const document = {documentElement:{}, querySelector:()=>({})};
+    if (reduced) document.startViewTransition = () => assert.fail('reduced motion bypasses the dissolve');
+    const fallback = await quickRun([{value:'quick'}, {value:'Just exploring'}, {value:'wait'}],
+      null, true, null, [], {document, matchMedia:()=>({matches:reduced})});
+    assert.equal(fallback.taught, 1, 'older browsers and reduced motion both reach the first task');
+  }
   let held = false;
   const silent = await quickRun([{value:'quick'}, {value:'Build a prototype.'}, {value:'wait'}], null, true,
     () => { throw Error('unrequested wake monologue'); }, [], {

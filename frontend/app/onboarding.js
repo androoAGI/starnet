@@ -925,9 +925,9 @@ const Onboarding = (() => {
     if (!specialty && role === 'orchestrator') { await pickStation(); if (!running) return; }
     // Only after the last response, dissolve into the working desk. Capture
     // the entire old scene before the stage takes its normal grid dimensions.
-    if (typeof document !== 'undefined' && document.startViewTransition &&
-        document.querySelector('#screen-game.wake-meeting') && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      const root = document.documentElement;
+    const root = typeof document !== 'undefined' && document.documentElement;
+    if (root && document.querySelector('#screen-game.wake-meeting') &&
+        typeof document.startViewTransition === 'function' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       root.classList.add('wake-return');
       const reveal = document.startViewTransition(() => { if (running) finish(); });
       reveal.finished.finally(() => root.classList.remove('wake-return'));

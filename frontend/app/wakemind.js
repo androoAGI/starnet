@@ -284,7 +284,7 @@
     };
     return {
       ack,
-      ask: clamp(noneIsEmpty(grab(text, 'ASK')).split(/(?<=[?？])/u)[0], ASK_CHARS),
+      ask: clamp(noneIsEmpty(grab(text, 'ASK')).replace(/([?？]).*$/u, '$1'), ASK_CHARS),
       hint: clamp(noneIsEmpty(grab(text, 'HINT')), 100),
       chips: take('CHIP', 3, 48),
       painChips: take('PAIN', 3, 44),
