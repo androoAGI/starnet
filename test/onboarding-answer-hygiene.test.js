@@ -28,6 +28,7 @@ function awakening(answerFor) {
   let composer = null;
   const ctx = {
     console, Promise,
+    Dossier: require('../frontend/app/dossier.js'),
     Interview: require('../frontend/app/interview.js'),
     // every timer fires on a later macrotask: a stubbed brain that answers at once (microtasks) always beats its own
     // patience windows and ceilings, as a fast real reply does — and the heartbeat's self-rescheduling timer can never

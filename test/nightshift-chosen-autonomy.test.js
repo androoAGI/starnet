@@ -287,6 +287,7 @@ async function awakeningRun(opening, followUp, brain, extra) {
   };
   const ctx = vm.createContext({
     console, Promise,
+    Dossier: require('../frontend/app/dossier.js'),
     Interview: require('../frontend/app/interview.js'),
     setTimeout: fn => { setImmediate(fn); return 0; }, clearTimeout() {},
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
@@ -330,11 +331,11 @@ function gateFor(snap, preset) {
     const r = await awakeningRun({ value: '', skip: true }, null, thinBrain);
     A.eq(r.directives, [], 'a skip does not ask the model to invent a profile');
     A.ok(r.purpose.includes('discover what is useful'), 'a neutral purpose still commits');
-    A.eq(goalsWeights(r.snap), ['seed'], 'only the neutral purpose seed remains');
+    A.eq(goalsWeights(r.snap), [], 'a neutral station purpose supplies no user goal');
     A.eq(r.snap.beliefs.stack || [], [], 'no inferred tools');
     for (const preset of ['build', 'free']) {
       const g = gateFor(r.snap, preset);
-      A.eq([g.pre, g.tier], [{ ok: false, reason: 'readiness' }, 'warm'], preset + ' thin run: the chosen posture holds (warm, not hot)');
+      A.eq([g.pre, g.tier], [{ ok: false, reason: 'readiness' }, 'cold'], preset + ' thin run: a skip leaves no evidence for autonomous work');
       A.eq([g.tick.fired, g.tick.binding, g.beats], [false, 'readiness', 0], preset + ' thin run: the away tick declines before spending any leash');
     }
   }
@@ -342,7 +343,7 @@ function gateFor(snap, preset) {
   {
     const r = await awakeningRun({ help: true, label: 'Help me figure that out' }, null, helpBrain);
     A.ok(r.directives.some(d => /SHOW AN EXAMPLE/.test(d)), 'the help request gets a worked example');
-    A.eq(goalsWeights(r.snap), ['seed'], 'no invented goal from the demonstration');
+    A.eq(goalsWeights(r.snap), [], 'neither a demonstration nor a placeholder is a goal');
     A.ok(!JSON.stringify(r.snap).includes('side project'), 'even seed memory excludes hidden model guesses');
     const g = gateFor(r.snap, 'build');
     A.eq([g.pre, g.tick.fired, g.beats], [{ ok: false, reason: 'readiness' }, false, 0], 'help only: the chosen posture holds, nothing spent');

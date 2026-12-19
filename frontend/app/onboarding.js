@@ -97,7 +97,7 @@ const Onboarding = (() => {
   // required: purpose.md is ALWAYS authored by the end of the ceremony, whichever path got there.
   // These are ways into a conversation, never profile answers. The preview
   // is a fictional example the user can explicitly choose for task review.
-  const EXPLORING = 'Help me try small tasks and discover what is useful as we go.';
+  const EXPLORING = Dossier.EXPLORING;
   const starters = [
     { label: 'Save time', question: 'what’s one thing you keep doing by hand?', hint: 'A recurring chore, even a small one…',
       sample: 'Turn these sample notes into a checklist with owners and dates. Alex sends the draft on Tuesday. Sam reviews it by Friday.' },

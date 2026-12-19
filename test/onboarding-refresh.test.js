@@ -15,6 +15,7 @@ async function quickRun(answers, stopAt, wake = false, mind = null, receipts = [
     World: {},
     Chat: { typeLine(lines, cb) { cb(); }, beginInterview() {}, endInterview() {} },
     WakeMind: require('../frontend/app/wakemind.js'),
+    Dossier: require('../frontend/app/dossier.js'),
     Interview: require('../frontend/app/interview.js'),
     Harness: { configured() { return !!mind; }, chat(request) { calls.push(request.messages[0].content); return Promise.resolve(mind(request.messages[0].content)); } },
     Dialogue: {
