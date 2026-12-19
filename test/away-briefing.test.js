@@ -69,6 +69,39 @@ A.ok(b.text.indexOf('since Thu 12:16 AM') !== -1, 'since label is local wall-clo
 A.eq(b.items.filter(i => i.kind === 'routine').find(i => i.jobId === 'news').latest.open, 'cron-c2', 'routine item opens its latest fire session');
 A.eq(b.items.find(i => i.kind === 'build').open, 'workshop-b-new', 'build item opens its own decision session');
 
+// The summary is a bounded excerpt. Never turn a piece of the next sentence into a statement.
+{
+  const report = (summary, title = 'Drift checker') => B.compose({ since: SINCE, now: NOW,
+    builds: [{ runId: 'check', builtAt: NOW, title, summary }] });
+  for (const [sentence, tail] of [
+    ['Adds qa/docs-drift.cjs, a dependency-free Node script that checks claims in PROJECT.md, CONVEYOR.md and README.md against the repo.', ' It prints the differences.'],
+    ['Adds qa/docs-drift.cjs, which now checks the Easy/Standard CPU difficulty docs against game.js, core.js and index.html.', ' At HEAD it flags the changed lines.']
+  ]) {
+    const result = report(sentence + tail);
+    A.eq(result.items[0].summary, sentence, 'the recorded briefing ends at the complete sentence, preserving filenames');
+    A.ok(result.text.includes(sentence + ' It’s waiting on you'), 'the same complete sentence reaches Comms');
+    A.eq(B.excerptOf(sentence + tail), sentence, 'schedule and loop excerpts use the same boundary');
+  }
+  const words = 'Review '.repeat(19).trim();
+  const long = words + ' documentation changes';
+  A.eq(report(long).items[0].summary, words + '…', 'one long sentence ends on a whole word');
+  A.ok(report(long).text.includes(words + '… It’s waiting'), 'an excerpt keeps its ellipsis in the delivered message');
+  A.ok(report('Ready?').text.includes('Ready? It’s waiting'), 'no extra full stop after a question');
+  A.ok(report('x'.repeat(260)).text.includes('Built **“Drift checker”**. It’s waiting'), 'omit an oversized single token instead of quoting half');
+  A.eq(B.excerptOf('a'.repeat(140)), 'a'.repeat(140), 'an exact fit is unchanged');
+  A.eq(B.excerptOf('a'.repeat(180) + '\nAll links checked.'), 'All links checked.', 'an oversized identifier does not hide the following outcome');
+  A.eq(report('Check files', 'Project guide ' + 'x'.repeat(90)).items[0].title, 'Project guide…', 'a long title keeps whole words');
+  const quoted = 'The check says “All clear.”';
+  A.ok(report(quoted + ' More text'.repeat(18)).text.includes(quoted + ' It’s waiting'), 'keep the closing quote without adding punctuation');
+  const a = 'Guide ' + 'a'.repeat(90), other = 'Guide ' + 'b'.repeat(90);
+  const grouped = B.compose({ since: SINCE, now: NOW,
+    runs: [run({ runId: 'first', streamId: 'cron-first', title: a }), run({ runId: 'second', streamId: 'cron-second', title: other })],
+    builds: [{ runId: 'check', builtAt: NOW, title: a }],
+    drafts: [{ title: a, at: NOW }, { title: other, at: NOW }] });
+  A.eq(grouped.counts.routines, 2, 'different schedules stay distinct even when their visible labels match');
+  A.eq(grouped.counts.drafts, 1, 'only the draft matching the actual build is excluded');
+}
+
 // ---- excerpt + context block ----
 A.eq(B.excerptOf('## Title\n\n- **bold** thing'), 'Title', 'heading text is a fine first line');
 A.eq(B.excerptOf('---\n\n* item `x`'), 'item x', 'rules skipped, markdown stripped');

@@ -3153,6 +3153,7 @@ const Chat = (() => {
      rows beside a change are read, and the mark lands in the same task, before anything paints. A new row has no mark, so it shows
      the card's end as soon as it lands; marking the row before it only shrinks the log, so a log stuck to the bottom stays there. */
   function markSysRuns(records) {
+    if (typeof Briefing !== 'undefined' && Briefing.syncTimeline && activeWs && activeWs.id === Briefing.STREAM) Briefing.syncTimeline(log);
     const touched = new Set();
     const element = n => { while (n && n.nodeType !== 1) n = n.previousSibling; return n; };
     for (const r of records) {
@@ -8949,6 +8950,7 @@ const Chat = (() => {
         if (pi % 2 === 1) { steerRow(parts[pi], stamp); continue; }
         if (!parts[pi].trim()) continue;
         const r = row('agent', { stamp: stamp, who: spoke });   // past turns render as plain GROUPED messages; only the LIVE reply is the lit headline
+        if (parts.length === 1 && typeof Briefing !== 'undefined' && Briefing.renderReport && Briefing.renderReport(activeWs && activeWs.id, m, r, renderProse, files)) continue;
         if (m.error) r.d.classList.add('err');
         else if (pi === parts.length - 1 && typeof RepeatWork !== 'undefined') RepeatWork.chatButton(r.d, activeWs, m, parts[pi]);
         renderProse(r.body, parts[pi], { files });   // same linkify path as live tokens, so replayed history matches

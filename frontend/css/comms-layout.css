@@ -571,3 +571,68 @@ html:not(.hud-mode) body.vx.glass-demo:not(.hud-mode):not(.vx-b) #screen-game.ac
     @media (pointer: coarse) { min-height: 44px; }
   }
 }
+
+/* The pinned return chat. Each entry remains a real message with its own copy
+   button and date. The line connects only adjacent reports from one speaker. */
+html body #screen-game.active #chat-panel #chat-log {
+  & > .cmsg-timebreak.away-divider { display: none; }
+  & > .cmsg.agent.away-report {
+    --away-ink: var(--focus-copy, var(--text));
+    --away-accent: var(--focus-agent, var(--ph));
+    --away-meta: var(--focus-meta, color-mix(in srgb, var(--text) 72%, var(--ink)));
+    --away-line: rgba(var(--ph-rgb), .5);
+    min-width: 0;
+    & > .cmsg-head { justify-content: flex-start; }
+    & > .cmsg-head > .cmsg-ts { display: none; }
+    /* Reset the regular Focus message rail here. The timeline draws the only rail. */
+    & > .body { padding-left: 0 !important; border-left: 0 !important; color: var(--away-ink); white-space: normal; overflow-wrap: anywhere; }
+    & .away-heading {
+      display: flex; align-items: center; gap: 10px;
+      font-size: 23px; line-height: 1.15; margin: 0 0 20px;
+    }
+    & .away-heading::before {
+      content: ''; width: 14px; height: 14px; flex: none;
+      border-radius: 50%; background: var(--away-accent);
+      mask: radial-gradient(circle at 80% 25%, transparent 55%, black 61%);
+    }
+    & .away-entry { display: block; margin-left: 5px; padding-left: 20px; border-left: 1px solid var(--away-line); }
+    & .away-when {
+      position: relative; display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px;
+      margin-bottom: 8px; line-height: 1.2; min-height: 18px; padding-right: 34px;
+      color: var(--away-accent); font-size: 18px; letter-spacing: .035em;
+    }
+    & .away-when::before {
+      content: ''; position: absolute; left: -25px; top: 6px;
+      width: 9px; height: 9px; box-sizing: border-box;
+      background: var(--away-accent); border: 1px solid var(--away-accent);
+    }
+    & .away-since, & .away-count { color: var(--away-meta); font-size: 17px; letter-spacing: normal; }
+    @container vx-comms (min-width: 460px) { & .away-since { margin-left: auto; } }
+    & .away-title, & .away-section, & .away-summary, & .away-line { display: block; }
+    & .away-title { font-size: 21px; line-height: 1.18; }
+    & .away-summary, & .away-line { margin-top: 5px; }
+    & .away-section { color: var(--away-accent); font-size: 18px; text-transform: uppercase; letter-spacing: .055em; }
+    & :is(.away-title, .away-summary, .away-line) + :is(.away-title, .away-section) { margin-top: 15px; }
+    & .away-foot, & .briefing-links {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-width: 0;
+    }
+    & .away-foot:has(> .briefing-links, > .away-count:not([hidden])) {
+      border-top: 1px solid rgba(var(--ph-rgb), .22); margin-top: 14px; padding-top: 9px;
+    }
+    & .briefing-links { margin: 0; padding: 0; max-width: 100%; border: 0; box-shadow: none; background: none; }
+    & .briefing-links .choice { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+    & .briefing-links .away-earlier {
+      --key-ink: var(--away-meta) !important; text-transform: none !important; letter-spacing: normal; font-size: 17px;
+    }
+    & .briefing-links .away-earlier::before, & .briefing-links .away-earlier::after { content: none !important; }
+    &.away-more {
+      margin-bottom: 0; padding-bottom: 0;
+      & .away-entry { padding-bottom: 24px; }
+      & .away-when::before { background: var(--panel); }
+    }
+    &.away-cont {
+      margin-top: 0 !important; padding-top: 0;
+      & > .cmsg-head, & > .who, & .away-heading { display: none; }
+    }
+  }
+}

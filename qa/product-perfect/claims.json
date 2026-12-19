@@ -1985,8 +1985,8 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "70a5f2327329ced753ef8c1265aff0ff45159c7c",
-    "pathSetSha256": "1273f321ca378dae77a5d5994fcab7bf29bc8ecaeff854f66de5e98a198fdc87",
+    "sourceCommit": "185ea22aaed588b6f974ca6ef64051cb855cb9da",
+    "pathSetSha256": "5a7a091c5f8eff854e38c7a84265b121c2e6d038a4cacb32c9cf6866c3c55db7",
     "files": [
       {
         "path": "INSTALL.md",
@@ -2235,13 +2235,13 @@
       },
       {
         "path": "frontend/app/build-library.js",
-        "bytes": 13152,
-        "sha256": "2de35d0fd8fb5ba07ef726082e609d7386851275055ad5ddf210f54ad5ea707c"
+        "bytes": 12821,
+        "sha256": "f384077471a982679cf6a86f3d48d2f614daf7cb12c2565433704803533eb246"
       },
       {
         "path": "frontend/app/build.js",
-        "bytes": 752331,
-        "sha256": "80426a3b615d02067c18e59cafff9ee3e2eae1e3365200c139998f2634baf399"
+        "bytes": 753229,
+        "sha256": "0a2670ac4833bec0a561589e069867a885648760383a50d7c1e7cf1e5d1a762e"
       },
       {
         "path": "frontend/app/buildshare.js",
@@ -2255,8 +2255,8 @@
       },
       {
         "path": "frontend/app/chat.js",
-        "bytes": 988571,
-        "sha256": "b2496da3b6ef521beac15bd3ac8841a61af4d6df5ba29f51030a064fc3826ba6"
+        "bytes": 988680,
+        "sha256": "7213cb34b9c282887d5ad4e899c669eeb99407db536dd47bfb519661e2e2c320"
       },
       {
         "path": "frontend/app/chathandoff.js",
@@ -2625,8 +2625,8 @@
       },
       {
         "path": "frontend/app/improvechat.js",
-        "bytes": 7757,
-        "sha256": "851a65aa3430ea6f834a54fc2c47d3dff1bfd535cc3fcac5b2db053ae8d13ec5"
+        "bytes": 7237,
+        "sha256": "623b9fd9c680f691c6af21edba4bbc96eb37a3f3d2beab77215fe49724218f3a"
       },
       {
         "path": "frontend/app/improvecommit.js",
@@ -3415,8 +3415,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1038688,
-        "sha256": "1d693646b640d7ca8af11077efe8f4885db8148752f8692cba5d96844ef1b4d3"
+        "bytes": 1038668,
+        "sha256": "c7074f86bdc29c49063273ea369c7236809b006639f42f119298adad661609d3"
       },
       {
         "path": "frontend/app/steadyview.js",
@@ -3435,8 +3435,8 @@
       },
       {
         "path": "frontend/app/stripmodel.js",
-        "bytes": 9704,
-        "sha256": "af22d022ae2dc4989f3c4aa22117ea420b8a3f9675c136ca6e15332ac9452edc"
+        "bytes": 9691,
+        "sha256": "5facbf438610b2ee0438e112cfd2fc5b739a0573b8780c19453065b1defc746e"
       },
       {
         "path": "frontend/app/study.js",
@@ -3675,8 +3675,8 @@
       },
       {
         "path": "frontend/app/windows/workflows.js",
-        "bytes": 192863,
-        "sha256": "65527fbc6a4a09f4db79a201e68110c3402383c5c699fa555febfbe69fd31e69"
+        "bytes": 191852,
+        "sha256": "c2c450ff76b1ef3b5aa8a65d8c1c2ce24d7355b1c9482bc0e95db47fbfda18b3"
       },
       {
         "path": "frontend/app/workactivity.js",
@@ -3695,8 +3695,8 @@
       },
       {
         "path": "frontend/app/workflowimprove.js",
-        "bytes": 14038,
-        "sha256": "6ab43412588118646dad2c91f925e6e4b28bd212090ffefd31150e90c73f49a0"
+        "bytes": 10400,
+        "sha256": "abdc1a6466205726109a7bc9e0cb11093b7412bbe14b8d0774228c37a3279713"
       },
       {
         "path": "frontend/app/workflowline.js",
@@ -3705,18 +3705,13 @@
       },
       {
         "path": "frontend/app/workflowpanel.js",
-        "bytes": 240211,
-        "sha256": "193c388216e11c077db51303a82e76d4fd3a018c32ba4364c1d817564b4454e6"
-      },
-      {
-        "path": "frontend/app/workflowrehearsal.js",
-        "bytes": 3227,
-        "sha256": "ce7fcf94171294f85f6d06c39b21da2cda410f6711346c13b2131cd8be39a379"
+        "bytes": 238571,
+        "sha256": "98552d5fa123a6e18f4aab36ab8b734aa946522610de7d470efa6a7e8d83986d"
       },
       {
         "path": "frontend/app/workflowstrip.js",
-        "bytes": 87666,
-        "sha256": "ecc408d426d20154a6bdd82077ad427c2925e7ae161832fc831585f230978dcd"
+        "bytes": 75137,
+        "sha256": "5385fdc761dbad1d768f148361eda4b2be65baaea005c97c264a2a6c68cb0644"
       },
       {
         "path": "frontend/app/workflowtakeoverstore.js",
@@ -3745,8 +3740,8 @@
       },
       {
         "path": "frontend/app/workroutes.js",
-        "bytes": 12769,
-        "sha256": "9ca307016fd7123c73ab2d991c7faf2a0be8bc061fe8180358025cfcb4ffb244"
+        "bytes": 12699,
+        "sha256": "4004f939469f787072f2c2db6badc15a0bf8bd575dac7b9a8fbbd02384c77bdd"
       },
       {
         "path": "frontend/app/workshopstore.js",
@@ -3950,8 +3945,8 @@
       },
       {
         "path": "frontend/css/crew-metal.css",
-        "bytes": 39492,
-        "sha256": "cd1f6fa31117c76130057b8d14dc15eb015311ec88c54d28803238a755ddf7d5"
+        "bytes": 39464,
+        "sha256": "5ea2b672893301fcdc724947c313c7f6b7e74b65af2add0086bca8e8570ab66d"
       },
       {
         "path": "frontend/css/crew-rail.css",
@@ -4020,8 +4015,8 @@
       },
       {
         "path": "frontend/css/improve-chat.css",
-        "bytes": 5541,
-        "sha256": "70045fc191f3158b3f2b31785782c011b945fb5f9a66437d6a2ba874586e1dde"
+        "bytes": 5526,
+        "sha256": "9b404cb0a776404ae83d6963f9532f8a520754553bebde48f4695516daca2bbb"
       },
       {
         "path": "frontend/css/interface.css",
@@ -4239,11 +4234,6 @@
         "sha256": "c0e4e411a4fe0faebfe5a9a150b456b453f2e8bc96792ecd2da64cb3d9c3c7cf"
       },
       {
-        "path": "frontend/css/workflow-studio.css",
-        "bytes": 11369,
-        "sha256": "016a7af20e6ca1ffd7004a6e1d6fe2420940eed741a741446c552ce6289d3cbe"
-      },
-      {
         "path": "frontend/css/workflows-window.css",
         "bytes": 38067,
         "sha256": "e7b0ae598bc609737f12164d7dee6059403c1ba11192fd3c56c416878ecf7ea3"
@@ -4305,8 +4295,8 @@
       },
       {
         "path": "frontend/index.html",
-        "bytes": 104672,
-        "sha256": "208f7c59b097e82c8ad2fac85ef3bd0aa70fa85ff0cf2a8b490a61f0ebedef8a"
+        "bytes": 104568,
+        "sha256": "10af0523c3e3d0b543cac71316e917b0f8afb7b0058c14809bb45d7ae6dd156d"
       },
       {
         "path": "frontend/js/arcade.js",
