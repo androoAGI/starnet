@@ -28,20 +28,23 @@ ok(!/ms-h">\d · /.test(src) && !/block 2/i.test(src), 'no numbered blocks and n
 // compose reach + approval + unattended so a newcomer answers ONE question; the rest is behind a fold.
 ok(/const STATION_POSTURES = \[/.test(src), 'the station postures table exists');
 ok(/id="perm-postures"/.test(src) && /const paintPostures = \(\) =>/.test(src), 'the posture front door is rendered');
-for (const p of ['CHECK WITH ME', 'LET IT WORK', 'FULL POWER']) ok(new RegExp("label: '" + p + "'").test(src), 'posture offered: ' + p);
+for (const p of ['CHECK WITH ME', 'LET IT WORK', 'FULL ACCESS']) ok(new RegExp("label: '" + p + "'").test(src), 'posture offered: ' + p);
 // TRUTH: a posture is a shortcut for SETTING values, never a badge claiming one. It lights only when
 // every component matches, the override outranks it, and applying counts what actually changed.
 ok(/const activePosture = \(\) => \{[\s\S]{0,700}present\.every\(a =>[\s\S]{0,300}snap\.level === P\.level\)/.test(src),
   'a posture matches only when EVERY component matches the live state');
 ok(/if \(!snap\.loaded \|\| snap\.masterBypass \|\| snap\.envFullAccess\) return null;/.test(src),
   'the master override outranks every posture (no card may claim a bypassed station)');
-ok(/CUSTOM — your crew have different answers/.test(src), 'a hand-tuned station reads CUSTOM instead of being claimed by the nearest card');
+const slider = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'accessslider.js'), 'utf8');
+ok(/current: activePosture\(\)/.test(src) && slider.includes("live.lock || 'CUSTOM'"), 'a hand-tuned station reads CUSTOM');
 ok(/const done = res\.filter\(r => r\.ok\)\.length;/.test(src) && /r\.done \+ ' of ' \+ r\.of \+ ' crew set to '/.test(src),
   'applying a posture reports the number that ACTUALLY changed');
+ok(src.includes('await App.configSynced() === true && agentPostureOf(a) === P') &&
+  /if \(complete\) \{[\s\S]{0,100}await PermissionsStore\.setLevel/.test(src), 'wait for the confirmed crew before changing autonomy');
 ok(/STATION_POSTURES[\s\S]{0,900}profile: 'station-gear'[\s\S]{0,900}profile: 'trusted-project'[\s\S]{0,900}profile: 'this-computer'/.test(src),
   'postures only ever name LOCAL-runtime profiles (Docker/SSH need a probe and a saved target)');
-ok(/btn\.querySelector\('\.pp-name'\)\.textContent = 'SURE\? WHOLE COMPUTER'/.test(src),
-  'FULL POWER keeps a two-press confirm, arming the NAME span so the card is not flattened');
+ok(/CrewAccess\.mount\(postureWrap, STATION_POSTURES, applyPosture, sfx\)/.test(src) && slider.includes('type="range"'),
+  'the three settings drive one range control');
 // ADVANCED = the whole-station override + Safe Cell maintenance, ONE fold. The override's EFFECT is never hidden:
 // the glance and every crew row report it, and the fold opens itself while the override is ON.
 ok(/<details class="perm-fold" id="perm-advanced">/.test(src), 'ADVANCED is one closed fold');
@@ -53,7 +56,7 @@ ok(/<details class="perm-fold" id="perm-advanced">/.test(src), 'ADVANCED is one 
 }
 ok(/const advFold = bypassWrap\.closest\('details'\);[\s\S]{0,160}advFold\.open = true;/.test(src),
   'an ON override opens its fold, so the switch outranking every row is on screen');
-ok(/Turn the whole-station override off under <b>Advanced<\/b> below/.test(src), 'the glance says where to turn the override off');
+ok(src.includes('Turn the station override off in <b>Advanced</b>'), 'the glance says where to turn the override off');
 ok(/id="perm-crew"[\s\S]{0,400}<h4 class="ms-h"[^>]*>STANDING APPROVALS[\s\S]{0,600}id="perm-advanced"/.test(src),
   'the pane runs question → crew → standing approvals → advanced, in that order');
 // TIER 2 MUST STAY VISIBLE. Folding the per-agent rows away over-corrected: a posture can only set
@@ -90,13 +93,13 @@ ok(/accWrap\.querySelectorAll\('\[data-access-posture\]'\)/.test(src) && /if \(P
   // "it reaches <reach> and never asks" — reach wording is kept for the asks-first case only
   // THE REACH FENCE (11-08): the ONE reach Full Power keeps (TRUSTED PROJECT) is named as its limit, and only that one
   // …except a REMOTE SSH agent (Andrew 2026-10-19): its Full Power stays on its own machine, and the row says so
-  ok(/AP \? AP\.agentBlurb : fenced \? 'full power · only my project folders' : full \? \(id === 'remote-ssh' \? 'full power · on its own remote machine' : 'full power · the whole local computer'\) : 'asks first · ' \+ p\.short/.test(src)
+  ok(/AP \? AP\.agentBlurb : fenced \? 'full access · only my project folders' : full \? \(id === 'remote-ssh' \? 'full access · on its own remote machine' : 'full access · the whole local computer'\) : 'asks first · ' \+ p\.short/.test(src)
     && /const fenced = effFull && reachFencedId\(id\)/.test(src)
-    && /\(fenced\s*\/\/[^\n]*\n\s*\? 'it has <b>full power<\/b> inside <b>' \+ esc\(p\.plainLabel\.toLowerCase\(\)\) \+ '<\/b> only: nothing else on this computer'/.test(src)
-    && /: 'it has <b>full power<\/b> over the whole local computer; the saved reach below does not limit it'\)\s*: 'it reaches <b>' \+ esc\(p\.plainLabel\.toLowerCase\(\)\) \+ '<\/b> and asks before risky steps'/.test(src)
-    && /'it has <b>full power on its own remote machine<\/b> and none over this computer'/.test(src)
+    && /\(fenced\s*\/\/[^\n]*\n\s*\? 'it has <b>full access<\/b> inside <b>' \+ esc\(p\.plainLabel\.toLowerCase\(\)\) \+ '<\/b> only: nothing else on this computer'/.test(src)
+    && /: 'it has <b>full access<\/b> over the whole local computer; the saved reach below does not limit it'\)\s*: 'it reaches <b>' \+ esc\(p\.plainLabel\.toLowerCase\(\)\) \+ '<\/b> and asks before risky steps'/.test(src)
+    && /'it has <b>full access on its own remote machine<\/b> and none over this computer'/.test(src)
     && !/'never asks · '|\(full \? 'never asks' :/.test(src),
-    'a FULL POWER custom mix says full power over the whole local computer; only an asks-first mix names its reach');
+    'a FULL ACCESS custom mix says full access over the whole local computer; only an asks-first mix names its reach');
   ok(!/postureRung|levelSet/.test(src) && !/accessPostures:/.test(src), 'no struck P08 posture-notice rung and no create-screen table export');
 }
 
@@ -110,7 +113,7 @@ ok(/const paintGlance = \(\) =>/.test(src) && /present\.filter\(a => a && a\.app
 // bypass card — so ONE flip moves the card, every row, and the summary together.
 ok(/const paintCrew = \(\) => \{\s*if \(!crewList\) return;\s*paintGlance\(\);/.test(src),
   'the glance repaints with the crew (summary and rows can never disagree)');
-ok(/FULL POWER is host-wide: it may use protected files, arbitrary commands, visible apps, and screen\/input control/.test(src),
+ok(src.includes('Full Access includes protected files, commands, apps and screen control, even unattended.'),
   'the glance states the host-wide Full Power meaning in plain words');
 // ONE crew row per agent carrying BOTH axes — the two-tables-forty-rows-apart layout is the defect this
 // lane closed, so a future split has to break this lock deliberately.
@@ -137,7 +140,7 @@ ok(/plain: 'None of your files\./.test(src) && /plain: 'The whole local computer
 ok(/const effFull = full \|\| overridden;/.test(src), 'the row reports the EFFECTIVE approval posture, not the stored one alone');
 ok(/const overridden = !!\(snap\.loaded && \(snap\.masterBypass \|\| snap\.envFullAccess\)\);/.test(src),
   'the override state is read from SERVER truth, never guessed locally');
-ok(/OVERRIDDEN BY WHOLE-STATION FULL POWER/.test(src) && /The whole-station Full Power switch is ON, so this agent has host-wide authority/.test(src),
+ok(/OVERRIDDEN BY WHOLE-STATION FULL ACCESS/.test(src) && /The whole-station Full Access switch is ON, so this agent has host-wide authority/.test(src),
   'an overridden row says so in plain words instead of contradicting the glance');
 ok(/Turn that switch off and it goes back to stopping for your yes/.test(src),
   'the stored setting stays visible as what it returns to (never hidden)');
@@ -157,19 +160,19 @@ ok(/btn\.disabled = true;/.test(src), 'a flip in flight disables its button (no 
 ok(/class="perm-m-err"/.test(src) && /bypassErr/.test(src), 'a refused flip reports AT the switch, not in another block');
 ok(/ArmConfirm\.wire\(onBtn/.test(src), 'turning station-wide Full Power ON keeps the two-press confirm');
 ok(/snap\.envFullAccess/.test(src), 'an env-forced bypass is explained (pinned switch), never a dead toggle');
-ok(/host-wide authority: protected files, arbitrary commands, visible apps/.test(src), 'the bypass copy names the authority it actually grants');
+ok(src.includes('Includes protected files, arbitrary commands, visible apps and screen control. Project and SSH limits still apply.'), 'the bypass names its authority and exceptions');
 
 // ── 1 · per-agent APPROVAL chips ──
 ok(/setApproval/.test(src), 'rows apply through access.config.setApproval (the dossier/-yolo path)');
-ok(/ArmConfirm\.wire\(b, \{ armedLabel: 'SURE\? GRANT FULL POWER'/.test(src),
-  'escalating one agent to Full Power keeps the two-press confirm');
+ok(/ArmConfirm\.wire\(b, \{ armedLabel: 'SURE\? GRANT FULL ACCESS'/.test(src),
+  'escalating one agent to Full Access keeps the two-press confirm');
 // the SAME three answers per agent: both halves written through the card paths, counted, FULL POWER two-press
 ok(/const agentPostureOf = \(a\) => STATION_POSTURES\.find/.test(src), 'a crew row knows which of the three answers it holds');
 ok(/data-agent-posture="/.test(src) && /class="ov-vchips pc-chips pc-posture-chips"/.test(src), 'each crew row offers the three answers');
 ok(/setExecutionProfile\(id, P\.profile\)\)\s*\.then\(okP => !!okP && !!access\.config\.setApproval\(id, P\.approval\)\)/.test(src),
   'a per-agent answer writes reach THEN asking, and never half-applies after a refused reach change');
-ok(/if \(P\.id === 'open'\) ArmConfirm\.wire\(b, \{ armedLabel: 'SURE\? WHOLE COMPUTER'/.test(src), 'a per-agent FULL POWER keeps the two-press confirm');
-ok(/const badge = effFull \? 'FULL POWER' : \(AP \? AP\.label : 'CUSTOM'\)/.test(src), 'the row badge reports the EFFECTIVE answer (override first), else CUSTOM');
+ok(/if \(P\.id === 'open'\) ArmConfirm\.wire\(b, \{ armedLabel: 'SURE\? WHOLE COMPUTER'/.test(src), 'a per-agent FULL ACCESS keeps the two-press confirm');
+ok(/const badge = effFull \? 'FULL ACCESS' : \(AP \? AP\.label : 'CUSTOM'\)/.test(src), 'the row badge reports the EFFECTIVE answer (override first), else CUSTOM');
 ok(/<details class="mc-adv pc-exact"/.test(src) && /More options — exact reach, asking, sandbox/.test(src), 'the exact reach ladder / asking / sandbox fold under MORE OPTIONS');
 
 // the standing-grant list + grant/revoke wiring
@@ -188,7 +191,7 @@ ok(/emptyApprovals|No standing approvals yet/.test(src), 'teaching empty state (
 ok(/\[data-perm-revoke\]'\)\.forEach\(b => ArmConfirm\.wire\(b/.test(src), 'REVOKE uses the two-step arm/confirm idiom (destructive-action guard)');
 ok(/held\.filter\(k => curated\.indexOf\(k\) < 0\)/.test(src), 'NON-curated standing grants are listed too (nothing hidden/irrevocable)');
 ok(/pre-approve a capability|pre-bless/i.test(src), 'the curated GRANT offer is kept separate from the active-approvals ledger');
-ok(/Full Power applies watched or unattended/.test(src),
+ok(/Full Access includes protected files, commands, apps and screen control, even unattended/.test(src),
   'the permissions panel explicitly applies Full Power to unattended tasks too');
 ok(!/unattended runs[^.]*never inherit it/.test(src),
   'the panel never contradicts the persisted Full Access contract');
@@ -213,5 +216,44 @@ ok(/typeof PermissionsStore !== 'undefined'/.test(src), 'permissions block is fe
 // live placed-caps check, never shown as a silent "writes files" lie (object=capability).
 ok(/heroCaps/.test(src), 'panel reads the agent live placed caps (World.heroCaps) to judge effectiveness');
 ok(/grantEffective|objectHint/.test(src), 'panel flags a granted-but-inert capability with a place-the-object hint');
+
+// Exercise the actual DOM controller with the same tiny EventTarget surface used by the UI tests.
+{
+  const sandbox = { module: { exports: {} }, U: { esc: s => s }, RailIcons: { svg: () => '' }, setTimeout, clearTimeout };
+  require('vm').runInNewContext(slider, sandbox);
+  function control() {
+    const e = new EventTarget();
+    return Object.assign(e, { dataset: {}, classList: { toggle() {} }, style: { setProperty() {} },
+      setAttribute(k, v) { this[k] = v; }, fire(type) { this.dispatchEvent(new Event(type)); } });
+  }
+  const children = {}, host = control(), stops = [control(), control(), control()];
+  host.querySelector = k => children[k] || (children[k] = control());
+  host.querySelectorAll = () => stops;
+  const presets = ['careful', 'balanced', 'open'].map(id => ({ id, label: id, blurb: id }));
+  const writes = [];
+  const paint = sandbox.module.exports.mount(host, presets, p => writes.push(p.id), () => {});
+  const range = children.input, yes = children['[data-access-confirm]'], cancel = children['[data-access-cancel]'];
+  const drag = pos => { range.value = pos; range.fire('input'); };
+  paint({ key: 'a', current: null, summary: 'mixed' });
+  ok(range['aria-valuetext'] === 'CUSTOM' && stops.every(b => b['aria-pressed'] === 'false'), 'custom has no selected stop');
+  drag(52);
+  paint({ key: 'a', current: null, summary: 'mixed' });
+  ok(range.value === 52 && !writes.length, 'polling keeps the pointer and previews do not write');
+  drag(98); range.fire('change');
+  ok(!children['.access-confirm'].hidden && !writes.length, 'releasing on Full Access only arms');
+  cancel.fire('click'); yes.fire('click');
+  ok(!writes.length && children['.access-confirm'].hidden, 'cancelling disarms');
+  stops[2].fire('click');
+  paint({ key: 'b', current: null, summary: 'new agent' });
+  yes.fire('click');
+  ok(!writes.length, 'a changed crew cannot inherit confirmation');
+  paint({ key: 'c', current: null, lock: 'OVERRIDE ON', summary: 'override' });
+  ok(range.disabled && stops.every(b => b.disabled), 'override takes precedence');
+  paint({ key: 'd', current: presets[0] });
+  drag(90); range.fire('pointercancel'); range.fire('change');
+  ok(!writes.length && range.value === 0 && children['.access-confirm'].hidden, 'cancelled drag restores the saved position');
+  drag(100); range.fire('change'); yes.fire('click'); yes.fire('click');
+  ok(writes.join(',') === 'open', 'confirmation applies exactly once');
+}
 
 console.log('permissions-ui.test.js OK —', n, 'assertions');
