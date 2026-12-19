@@ -63,6 +63,34 @@ const Pipeline=require('../frontend/app/pipeline');
   await assert.rejects(perform(draft,deps));
   resolve({ok:true,out:'Draft'});assert.equal((await pending).out,'Draft');
   deps.call=old;
+  // Draft runs have their own provenance. A user cannot label edited text
+  // as a model handoff, reuse another plan's answer or turn a test into a job.
+  const start={op:'rehearse',inbox:'Synthetic orders',step:0,plan:tasks};
+  const one=await perform(start,deps);
+  const two={...start,step:1,pass:one.pass,received:one.out};
+  await assert.rejects(perform({...two,received:'changed'},deps));
+  await assert.rejects(perform({...two,inbox:'changed'},deps));
+  await assert.rejects(perform({...two,plan:[tasks[0],tasks[2]]},deps));
+  const answer=await perform(two,deps);
+  assert.equal(calls.at(-1).agentId,'luna');
+  assert.equal(JSON.parse(calls.at(-1).user).originalRequest,start.inbox);
+  const sample={...two,op:'context',output:answer.out,receipt:answer.receipt};
+  await assert.rejects(perform({...sample,jobId:'job-1'},deps));
+  await assert.rejects(perform({...sample,output:'edited'},deps));
+  const ctx=await perform(sample,deps);
+  assert.equal(ctx.received,one.out);
+  const retry={...sample,token:ctx.token,instruction:'Add them precisely'};
+  await perform({...retry,op:'coach',messages:messages.slice(0,1),tested:'LATEST TEST'},deps);
+  assert.match(calls.at(-1).user,/LATEST TEST/);
+  const clean=await perform({...retry,op:'cold',messages,tested:'LATEST TEST'},deps);
+  assert.doesNotMatch(calls.at(-1).user,/LATEST TEST|SECRET COACHING/);
+  await perform({...retry,op:'next',index:1,previous:clean.out,approval:clean.approval},deps);
+  assert.equal(calls.at(-1).agentId,'pixel');
+  const first={...start,receipt:one.receipt,output:one.out,op:'context'};
+  const source=await perform(first,deps);
+  const tested=await perform({...first,token:source.token,op:'cold',instruction:'Get totals'},deps);
+  await perform({...first,token:source.token,op:'next',index:1,previous:tested.out,approval:tested.approval,instruction:'Get totals'},deps);
+  assert.equal(calls.at(-1).agentId,'luna');
   const floorJob={...job,line:'physical',runs:[{...b,dockId:'desk'}]};
   const legacy={...deps,readJob:()=>floorJob,readStation:()=>({props:[{id:'desk',t:'bay',agentId:'luna',brief:'Old'}]}),
     readRun:()=>({...attempt,lineId:'physical',dockId:'desk'}),readPlan:()=>({dockBays:[{propId:'desk',agentId:'luna'}],
