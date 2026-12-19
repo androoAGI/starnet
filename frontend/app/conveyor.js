@@ -407,7 +407,9 @@ const Conveyor = (() => {
     const mergeFx = [];                                    // {x, y, t0} — a crate crossing a MERGE junction pulses the tile
 
     const carried = new Map();   // only the last painted offset, for crate picking
-    function reset() { carried.clear(); boxes = []; pending.length = 0; rr.clear(); mergeFx.length = 0; }
+    // Replaying a preview retires its boxes but splitters must still take turns.
+    function clearBoxes() { carried.clear(); boxes = []; pending.length = 0; mergeFx.length = 0; }
+    function reset() { clearBoxes(); rr.clear(); }
 
     /* FRAME SHIFT (origin-move truth, 2026-08-11): world.js hands us belts in its LOCAL tile frame
        (origin = station bounds − margin), so a floor edit that grows the bounds on the north/west
@@ -1078,7 +1080,7 @@ const Conveyor = (() => {
     }
 
     return {
-      tick, drawBelts, drawBoxes, reset, enqueueAt, dropWorkitem, shiftFrame,
+      tick, drawBelts, drawBoxes, reset, clearBoxes, enqueueAt, dropWorkitem, shiftFrame,
       carriedAt: id => carried.get(id),
       boxCount: () => boxes.length,
       // The optional tile size is for picking and gaze only. The

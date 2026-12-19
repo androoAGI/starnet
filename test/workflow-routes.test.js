@@ -202,6 +202,14 @@ function machineCheck() {
   // space for an unrelated room focus or a detached window.
   const dock={offsetHeight:372};
   ctx.document={querySelector:()=>dock};
+  const moves=[];
+  ctx.RoomScope={activeRoomId:()=>'elsewhere',setRoom:r=>moves.push(r)};
+  ctx.World.frameReviewRoom=r=>moves.push(r);
+  f.preview(s,{room:plan.room,tasks:plan.tasks,i:1});
+  f.track({key:id,route:line,roomId:plan.room},1);
+  assert.deepEqual(moves,[],'preview and Save never pan or change the Crew room');
+  f.focus({key:id,route:line},1);
+  assert.deepEqual(moves,[line.rooms[1],line.rooms[1]],'explicit navigation follows the selected step');
   ctx.RoomScope={activeRoomId:()=>line.rooms[0]};
   let share;
   ctx.World.frameReviewRoom=()=>{
