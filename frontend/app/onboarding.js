@@ -952,10 +952,9 @@ const Onboarding = (() => {
     // on the quick path the station is its counted last question, so it keeps that stage's name ("GET ACQUAINTED · 3 of 3"):
     // a switch to YOUR STATION read as step 3 of a three-step YOUR STATION run (P31 polish)
     stage(quickTotal ? 'GET ACQUAINTED' : 'YOUR STATION', (quickTotal ? (++quickN) + ' of ' + quickTotal + ' · ' : '') + 'Where the work happens');
-    const ask = 'last question: which station should i build for you? '
-      + (rec ? 'from what you told me, i’d start with the ' + rec.name.toLowerCase() + ': ' + rec.pitch + '.'
-             : 'pick the kind of work you’ll do most, or start with one room and build it yourself.')
-      + ' you can change it any time in BUILD MODE › Presets.';
+    const ask = 'last question: which station feels right? '
+      + (rec ? 'i’d try the ' + rec.name.toLowerCase() + '. ' + rec.pitch + '.'
+             : 'you can change it later.');
     const res = await Dialogue.node({
       lines: [seg(ask, 46, 0)],
       // each choice names its kind of work in the purpose question's own words ("Software Studio — Code & build")
