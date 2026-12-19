@@ -172,6 +172,35 @@
   .fnv-meeting .fnv-lead, .fnv-meeting .fnv-custom-in { font-size:18px; }
 }
 
+/* A live demonstration is transient. Keep the fictional input and the
+   agent's result together, visually separate from the visitor's words. */
+.fnv-discovery .fnv-lead {
+  padding:14px 17px; border-radius:7px; border:1px solid rgba(var(--ph-rgb),.32);
+  background:linear-gradient(110deg,rgba(var(--ph-rgb),.11),rgba(var(--ph-rgb),.025));
+  white-space:normal; overflow-wrap:anywhere;
+}
+.fnv-demo-skill {
+  color:var(--ph-bright); letter-spacing:1.4px; text-transform:uppercase; font-size:17px; margin-bottom:8px;
+}
+.fnv-demo-skill::before {content:'Example  /  '; color:var(--ph);}
+.fnv-demo-result {
+  padding-top:9px; margin-top:10px; border-top:1px solid rgba(var(--ph-rgb),.24); color:var(--voice);
+}
+.fnv-demo-result::before {content:'→ ';color:var(--ph);}
+.fnv-meeting .fnv-trials {
+  grid-column:1/-1; grid-row:2; display:flex; flex-wrap:wrap; gap:7px;
+}
+.fnv-meeting .fnv-trials[hidden] {display:none;}
+.fnv-meeting .fnv-trials .fnv-opt {width:auto; min-width:0; flex:1 1 auto; justify-content:center;}
+#screen-game .fnv-meeting.fnv-discovery .fnv-trials .fnv-opt {padding:8px 10px;font-size:18px;}
+.fnv-meeting .fnv-trials:not([hidden]) ~ .fnv-conversation .fnv-custom-send {display:none;}
+.fnv-meeting.fnv-discovery .fnv-custom-in {min-height:65px;height:3.9em;}
+@media(max-height:740px),(max-width:1100px) {
+  .fnv-discovery .fnv-lead {padding:10px 12px;}
+  .fnv-discovery .fnv-demo-skill {margin-bottom:4px;}
+  .fnv-discovery .fnv-demo-result {padding-top:5px; margin-top:6px;}
+}
+
 /* Only the hold and the skip affordance live over the stage. Keep its grid
    cell in place so the camera can return to the real COMMS split in one shot. */
 .arrival-controls {
@@ -239,6 +268,15 @@ html.wake-return::view-transition-new(root) { animation-duration:.62s; animation
 html body #screen-game.wake-meeting #chat-panel .fnv-meeting.show.fnv-proposal {
   padding-block:8vh 3vh; gap:13px;
 }
+html body #screen-game.wake-meeting #chat-panel .fnv-meeting.show.fnv-discovery {
+  padding-block:clamp(28px,9vh,120px) 2vh; gap:12px;
+}
+#screen-game.wake-meeting .fnv-discovery .fnv-opts:not(:has(.fnv-trials)) {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+}
+#screen-game.wake-meeting .fnv-discovery .fnv-opts:has(> .fnv-custom) {grid-template-columns:1fr;}
+#screen-game.wake-meeting .fnv-discovery .fnv-opts:has(> .fnv-conversation) {grid-template-columns:minmax(0,1fr) auto;}
+#screen-game.wake-meeting .fnv-discovery .fnv-opt {padding:10px 12px;}
 @media (max-height:740px), (max-width:1100px) {
   html body #screen-game.wake-meeting #chat-panel .fnv-meeting.show {
     inset:0 auto 0 47%; width:51%; padding:5vh 12px 2vh; gap:11px;
@@ -249,6 +287,9 @@ html body #screen-game.wake-meeting #chat-panel .fnv-meeting.show.fnv-proposal {
   #screen-game.wake-meeting .fnv-meeting .fnv-opt { padding:8px 12px; }
   #screen-game.wake-meeting .fnv-meeting .fnv-stage { padding-bottom:9px; }
   #screen-game.wake-meeting .fnv-meeting .fnv-sample { padding-top:10px; }
+  #screen-game.wake-meeting .fnv-meeting.fnv-proposal .fnv-opts {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+  }
   #screen-game.wake-meeting .fnv-meeting.fnv-proposal .fnv-detail {font-size:18px; line-height:1.21; padding:8px 12px;}
   #screen-game.wake-meeting .fnv-meeting.fnv-compact .fnv-opt {padding-block:7px;}
 }

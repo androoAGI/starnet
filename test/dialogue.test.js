@@ -127,4 +127,18 @@ A.ok(/function closePanel\(\) \{[\s\S]{0,600}clearTimeout\(inkTimer\)/.test(dlgS
   A.eq(s.find('fnv-custom-in').length,0,'preset retires the answer field');
   s.D.close();
 }
+{
+  const s = require('./helpers/comms-dom').station({globals:{performance:{now:()=>1000}}});
+  s.D.open({name:'VESPER',meeting:true});
+  s.D.node({lines:'a thought?',allowCustom:true,customFirst:true,options:[{label:'Another',value:'another'}],
+    demo:{example:{title:'Write a line',source:'A lighthouse'},result:'A signal.'}});
+  A.eq(s.find('fnv-demo-source')[0].textContent,'A lighthouse','fictional input separate from answer');
+  A.eq(s.find('fnv-demo-result')[0].textContent,'A signal.','a live worked example');
+  const input=s.find('fnv-custom-in')[0];
+  input.value='my turn'; input.dispatch('input');
+  A.ok(s.find('fnv-trials')[0].hidden,'a trial cannot overwrite a draft');
+  s.find('fnv-custom-send')[0].click();
+  A.eq(s.find('fnv-detail')[0].textContent,'my turn','their own answer is retained');
+  s.D.close();
+}
 A.report('dialogue.test');

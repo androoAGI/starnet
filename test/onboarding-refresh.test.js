@@ -137,11 +137,12 @@ async function quickRun(answers, stopAt, wake = false, mind = null, receipts = [
   assert(live.calls.some(c => c.includes('My station onboarding.')), 'next model turn sees prior answers');
   assert(!live.beliefs.some(([dim]) => dim === 'pain'), 'reason for creating an agent is not filed as pain');
   assert.equal(live.taught, 1);
-  const explore = await quickRun([{value:'loose'}, {help:true}, {value:'I want to learn animation.'}, {value:'yes'}, {value:'wait'}], null, false, mind);
-  assert(explore.calls.some(c => c.includes('helpRequested')), 'help action reaches model as a request for guidance');
+  const explore = await quickRun([{value:'loose'}, {help:true}, {value:'I want to learn animation.', custom:true}, {value:'yes'}, {value:'wait'}], null, false,
+    d=>d.includes('SHOW AN EXAMPLE')?{text:'SKILL: story\nRESULT: A new light appeared.'}:mind(d));
+  assert(explore.calls.some(c => c.includes('SHOW AN EXAMPLE')), 'help action reaches model as a request for guidance');
   assert(!explore.writes.some(w => w.context === 'Help me figure that out'), 'help action is never saved as a personal fact');
-  const early = await quickRun([{value:'loose'}, {value:'Just curious.'}, {value:'yes'}, {value:'wait'}], null, false,
-    d => d.includes('THE TUESDAY') ? {text:'ACK: we can explore together.\nASK: NONE'} : mind(d));
+  const early = await quickRun([{value:'loose'}, {value:'Teach me animation.'}, {value:'yes'}, {value:'wait'}], null, false,
+    d => d.includes('THE TUESDAY') ? {text:'ACK: animation.\nASK: NONE'} : mind(d));
   assert.equal(early.prompts.length, 4, 'ASK NONE skips unnecessary follow-ups');
   const repeated = await quickRun([{value:'deep'}, {value:'Build a game.'}, {value:'A puzzle game.'}, {value:'yes'}, {value:'wait'}], null, false, mind);
   assert.equal(repeated.prompts.filter(p => p.lines[0].text === 'which project would you like to make progress on?').length, 1, 'repeated generated questions are suppressed');
@@ -257,5 +258,68 @@ async function quickRun(answers, stopAt, wake = false, mind = null, receipts = [
   const change=await quickRun([...throughRead,{value:'adjust'},{value:'Use a simple menu.'},{value:'wait'}],null,false,propose,[],review);
   assert(!change.beliefs.some(([dim])=>dim==='style'),'discard early guesses too when the user corrects the read');
   assert.equal(moves.length,2,'neither editing nor accepting the mission alone chooses a task');
+  // Discovery is ephemeral even when a provider adds unsolicited facts or goals.
+  const trials = ['steps', 'memory', 'check'];
+  const unsafe = '\nBELIEF style: Hates planning.\nSTACK: Secret spreadsheets.\nFIRST_TASK: Read my files.';
+  const trialMind = d => {
+    if (d.includes('SHOW AN EXAMPLE')) {
+      return {text:'RESULT: One small example.' + unsafe};
+    }
+    return {text:'READ: I know your routine.\nPURPOSE: Plan all my days.' + unsafe};
+  };
+  const skipTrial = {skip:true,value:'later'}, wait = {value:'wait'};
+  const typed = value => ({value, custom:true});
+  const neutral = 'Help me try small tasks and discover what is useful as we go.';
+  const refuseGuess = {
+    PitchStore:{armFirstMove:()=>assert.fail('no draft without consent')},
+    ProfileStore:{seed:()=>assert.fail('no profile guess')},
+    Classify:{getTag:()=>assert.fail('no classifier on a neutral purpose')},
+    GoalStore:{proposeDecomposition:()=>assert.fail('no plan from an example')},
+    stations:{...stations,recommend:()=>assert.fail('no inferred station')}
+  };
+  const uncertain = await quickRun([{value:'deep'},typed('I don’t know'),typed('Maybe just feeling less scattered'),
+    typed('I keep forgetting little things I guess'),typed('I can’t really think of an example right now'),skipTrial,wait],null,false,trialMind,[],refuseGuess);
+  assert.deepEqual(uncertain.prompts.filter(p=>p.demo).map(p=>p.demo.example.id),trials);
+  assert.deepEqual(uncertain.writes.map(w=>w.purpose),[neutral]);
+  assert.equal(uncertain.beliefs.length,0);
+  assert(uncertain.calls.every(c=>c.includes('SHOW AN EXAMPLE')));
+  assert.deepEqual(uncertain.postures,['wait']);
+  assert.equal(uncertain.taught,1);
+  const open = [{value:'loose'},typed('Honestly I have no idea what I’d use this for.')];
+  const tryOne = await quickRun([...open,{value:'another'}, {value:'review'},wait],null,false,trialMind,[],review);
+  const selected = tryOne.prompts[3].demo.example;
+  assert.notEqual(selected.id,tryOne.prompts[2].demo.example.id);
+  assert.equal(moves.length,3);
+  assert(moves[2].includes(selected.source) && !/files|routine|One small example/.test(moves[2]));
+  assert(!tryOne.writes.some(w=>w.context));
+  assert.deepEqual(tryOne.beliefs,[]);
+  const cancel = await quickRun(open.slice(),3,false,trialMind,[],refuseGuess);
+  assert.equal(cancel.writes.length,0);
+  const fail = await quickRun([...open,skipTrial,wait],null,false,()=>({text:'BELIEF goals: open the files'}),[],refuseGuess);
+  assert.equal(fail.writes[0].purpose,neutral);
+  assert.equal(fail.calls.length,1);
+  const goal = 'Help me prepare a weekly podcast.';
+  const progress = await quickRun([...open,typed(goal),{value:'yes'},wait],null,false,
+    d=>d.includes('SHOW AN EXAMPLE') ? trialMind(d) : {text:'READ: weekly podcast.\nPURPOSE: '+goal+unsafe},[],review);
+  assert.deepEqual(progress.writes.map(w=>w.context || w.purpose),[goal,goal]);
+  assert.deepEqual(progress.beliefs.map(([key,b])=>[key,b.text]),[['goals',goal]]);
+  assert.equal(progress.calls.length,1,'an explicit request after a trial needs no generated interpretation');
+  assert.equal(progress.beliefs[0][1].weight,'stated');
+  assert.equal(progress.prompts[3].previous,goal);
+  const once = await quickRun([...open,typed(goal),{value:'once'},wait],null,false,trialMind,[],review);
+  assert.deepEqual(once.beliefs,[]);
+  assert.deepEqual(once.writes.map(w=>w.purpose),[neutral]);
+  assert.equal(moves.at(-1),goal,'a one-time request keeps their exact wording and no profile');
+  const rejectHidden = await quickRun([{value:'loose'},typed(goal),{value:'yes'},wait],null,false,
+    d=>d.includes('THE TUESDAY')?{text:'ACK: sure.\nASK: NONE'+unsafe}:trialMind(d));
+  assert.deepEqual(rejectHidden.beliefs.map(([k,b])=>[k,b.text]),[['goals','Plan all my days.']]);
+  const decline = await quickRun([{value:'loose'},typed(goal),skipTrial,wait],null,false,
+    d=>d.includes('THE TUESDAY')?{text:'ACK: podcast.\nASK: NONE'}:trialMind(d),[],refuseGuess);
+  assert.deepEqual(decline.writes.map(w=>w.purpose),[neutral]);
+  assert.deepEqual(decline.beliefs,[]);
+  const vague = await quickRun([{value:'loose'},typed('Looking to find my feet.'),skipTrial,wait],null,false,
+    d=>d.includes('THE TUESDAY')?{text:'EXPLORE: YES'}:trialMind(d),[],refuseGuess);
+  assert(vague.prompts[2].demo);
+  assert.deepEqual(vague.writes.map(w=>w.purpose),[neutral]);
   console.log('onboarding-refresh: OK (quick setup, exact answers, posture, deferred profile, cancellation, first path)');
 })().catch(error => { console.error(error); process.exitCode = 1; });

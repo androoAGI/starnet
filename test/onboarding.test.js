@@ -64,7 +64,7 @@ A.ok(/if\s*\(!purposeDone\)\s*\{[\s\S]{0,120}askStep\(fallbackPurposeStep\(\)\)/
   'runLeadMeeting falls back to the required mission question when the live read did not land');
 // the follow-up answer becomes context.md (the doc identity seeds from) — the broad context question is gone
 // from the lead path, but the doc it authored still gets written when the Commander answers the follow-up.
-A.ok(/commit\(\{ context: conversation\.map/.test(src), 'exact conversation is committed as context');
+A.ok(/accepted && commit\) commit\(\{ context: conversation\.map/.test(src), 'only accepted answers become context');
 // the synthesis' one direct dossier write targets a REAL dimension (same silent-drop guard as the beats above).
 const directDims = [...src.matchAll(/DossierStore\.upsert\('([^']+)'/g)].map(m => m[1]);
 for (const k of directDims) A.ok(D.DIM_KEYS.indexOf(k) >= 0, 'direct dossier write "' + k + '" targets a real dossier dimension');
@@ -96,9 +96,9 @@ A.ok(/your answers help me choose work that matters to you/.test(src),
 /* Conversation replaces the fixed personal-question sequence. */
 A.ok(/what made you want to set up an agent/.test(src), 'the opener asks why they came');
 A.ok(/Help me figure that out/.test(src), 'uncertainty has a first-class help path');
-A.ok(/openingAnswer.help/.test(src) && /helpRequested: true/.test(src), 'help is context, not a made-up personal answer');
-A.ok(/buildDigReply/.test(src) && /conversation, name: NAME/.test(src), 'each follow-up sees the whole conversation');
-A.ok(/!reply.ask \|\| followupsLeft <= 0/.test(src), 'model completion and budget both stop questioning');
+A.ok(/first.help/.test(src) && /showExamples\(/.test(src), 'help is context, not a made-up personal answer');
+A.ok(/buildDigReply/.test(src) && /conversation:\[\.\.\.conversation,candidate\]/.test(src), 'each follow-up sees the whole conversation');
+A.ok(/!reply\?\.ask \|\| !followupsLeft/.test(src), 'model completion and budget both stop questioning');
 // B7 the mirror: offers are generated (possibility-space teaching); a grab arms the proof beat.
 A.ok(/llmCall\(WakeMind\.buildMirror\(/.test(src), 'the mirror offers are generated, never canned');
 A.ok(/World\.heroCaps\('agent'\)/.test(src) && /capabilities:\s*liveCaps/.test(src),
@@ -119,13 +119,10 @@ A.ok(/World\.heroCaps\('agent'\)/.test(src) && /capabilities:\s*liveCaps/.test(s
 A.ok(/const mirrorCtx = \{ tuesday: tuesdayT, dig: digT/.test(src), 'the mirror sees motivation and follow-up answers');
 A.ok(/PitchStore\.armFirstMove\(firstTask \|\| grabbedMove\)/.test(src),   // a grabbed offer arrives phrased as the Commander accepting it (test/onboarding-answer-hygiene.test.js)
   'a grabbed offer arms the post-tour first move (the one below-gate starter allowed)');
-// B8 thin honesty: a loose/empty run synthesizes with thin:true and its purpose lands as a SEED belief.
-A.ok(/thin:\s*!gaveAnything/.test(src), 'a thin run tells the synthesis to own the thinness');
-A.ok(/gaveAnything\s*\?\s*'synth'\s*:\s*'seed'/.test(src),
-  'a thin-run purpose never lands as grounded evidence (seed, gate stays shut)');
-// every synth-belief write flows through the one helper with weight synth.
-A.ok(/weight:\s*'synth'\s*\}\);\s*\}\s*\}/.test(src.replace(/\r/g, '')) || /upsertSynthBeliefs/.test(src),
-  'mind-reply beliefs land through the synth-weight chokepoint');
+// Exploration can prepare a trial without writing an inferred profile.
+A.ok(/return finishExploring\(attempt.sample\)/.test(src), 'no subject bypasses mission creation');
+A.ok(/commit\(\{purpose:EXPLORING\}\)/.test(src), 'a new station gets a neutral purpose');
+A.ok(!/syn\.(?:stack|beliefs)|reply\.beliefs|mir\.beliefs/.test(src), 'model-only inferences are never imported');
 
 /* ---------- S5: brain-before-interview (plan §8) ---------- */
 // a keyless wake gets NO fake interview: the honest holding line, the required scripted beats, and a

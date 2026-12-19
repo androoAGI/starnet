@@ -355,12 +355,12 @@ const Onboarding = (() => {
         skipOnEmpty: !!s.optional
       });
       if (!running) return { text: '' };   // DISCONNECT mid-question — bail without committing or advancing
-      if (res.sample && s.starters?.includes(res.sample)) return { text:'', sample:res.sample };
+      if (res.sample && s.starters?.includes(res.sample)) return { text:'', sample:res.sample.sample };
       if (res.help || (s.discover && !res.skip && unsure(res.value))) {
         const unsureWhereToStart = !res.help && !/curious|explor|looking around/i.test(res.value);
-        return { text:'', help:true, explicit:!!res.help, unsureWhereToStart };
+        return { text:'', help:true, request:res.help ? '' : clipAnswer(res.value), explicit:!!res.help, unsureWhereToStart };
       }
-      if (s.presets && !res.skip && unsure(res.value)) res = {value:EXPLORING};
+      if (s.presets && !res.skip && exploring(res.value)) res = {value:EXPLORING};
       // V3 §3/S1: a STEERING chip never answers. Picking one narrows the ask and opens the typed path — only
       // the Commander's OWN words can land (skipping the steer follow-up counts as a skip, writes nothing).
       const steerOpt = (!res.custom && !res.skip && res.label) ? (s.options || []).find(x => x && x.steer && x.label === res.label) : null;
@@ -405,7 +405,7 @@ const Onboarding = (() => {
       }
       // seed the user-affinity profile from the stated PURPOSE so day-one suggestions aren't blank (the engine
       // ignores this once real usage accrues). Cheap, explicit, no inference.
-      if (!isSkip && s.field === 'purpose' && typeof ProfileStore !== 'undefined' && typeof Classify !== 'undefined') ProfileStore.seed(Classify.getTag(text));
+      if (!isSkip && s.field === 'purpose' && text !== EXPLORING && typeof ProfileStore !== 'undefined' && typeof Classify !== 'undefined') ProfileStore.seed(Classify.getTag(text));
       if (!o.quietAck) {
         bumpTruth();
         const ack = typeof s.ack === 'function' ? s.ack(text) : s.ack;
@@ -442,26 +442,92 @@ const Onboarding = (() => {
     } catch (_) {}
   }
 
-  // V3 helpers — synthesized beliefs from a mind reply land through the one store chokepoint; a quiet store is a
-  // no-op, never a crash. The weight says what the Commander actually GAVE (bug 41b2d015 review): 'synth' (grounded,
-  // counts toward readiness) only when the reply synthesizes their own words; a reply written with nothing of theirs
-  // to read — a thin run's read, the dig after "Help me figure that out" — lands as 'seed', never inked, so a goals
-  // line the model invented can never make the station think it knows what they want.
-  function upsertSynthBeliefs(beliefs, grounded) {
-    if (!Array.isArray(beliefs) || typeof DossierStore === 'undefined' || !DossierStore.upsert) return;
-    const weight = grounded ? 'synth' : 'seed';
-    let inked = 0;
-    for (const b of beliefs) {
-      if (!(b && b.dim && b.text)) continue;
-      // The same fact can arrive again in the offers and read-back.
-      if (DossierStore.beliefs && (DossierStore.beliefs(b.dim) || []).some(old =>
-        old.text === b.text && (old.weight !== 'seed' || !grounded))) continue;
-      DossierStore.upsert(b.dim, { text: b.text, source: 'onboarding', weight });
-      if (grounded && !inked++) ink(b.dim, b.text);   // the stamp shows the first learned line; the file holds them all
-    }
+  // Exploration is a sandbox. Only a choice to review a known sample can
+  // arm the editable first task. The model never writes the task itself.
+  const examples = [
+    { id:'steps', title:'Untangle a list', source:'Picnic Friday. Buy food, find out who’s coming, collect food allergies.',
+      instruction:'Sort the three tasks into a sensible sequence. Put buying food last. Use arrows between steps.',
+      question:'is there a jumble of things i could sort for you?', hint:'A few loose thoughts, or a different kind of help…' },
+    { id:'memory', title:'Make a reminder', source:'Tomorrow, take the library book and return the spare key.',
+      instruction:'Write a one-line reminder to put by the door. Mention both items.',
+      question:'anything you’d like a little help remembering?', hint:'A single thing is enough. It’s fine if nothing comes to mind.' },
+    { id:'check', title:'Make a checklist', source:'On the way out, bring the book and spare key. Lock the back door.',
+      instruction:'Make a pocket checklist with three short checkboxes in one line.',
+      question:'would a list like this help somewhere else?', hint:'A trip, a routine, or something else…' },
+    { id:'story', title:'Start a story', source:'A silent lighthouse starts broadcasting a voice.',
+      instruction:'Write an eerie first line of fiction with a surprising detail.',
+      question:'what would you like to bring to life?', hint:'A character, a scene, or a different idea…' },
+    { id:'choice', title:'Compare options', source:'Train for $30 in two hours, or bus for $12 in three hours.',
+      instruction:'Show the tradeoff in cost and time, without choosing for me.',
+      question:'is there a choice you’d like to see side by side?', hint:'Two options, or a decision that’s been on your mind…' },
+    { id:'explain', title:'Explain an idea', source:'Why does a cold glass get wet on the outside?',
+      instruction:'Explain it in one sentence using everyday words.',
+      question:'what have you been curious about lately?', hint:'A subject, a question, or a different kind of help…' },
+    { id:'rewrite', title:'Find the words', source:'Running late. Can we do 4 instead?',
+      instruction:'Rewrite this as a friendly text to a friend. Keep it short.',
+      question:'is there something you’d like help putting into words?', hint:'An occasion or a rough draft…' }
+  ];
+  const exploring = text => unsure(text) || (typeof WakeMind !== 'undefined' && WakeMind.openEnded?.(text));
+
+  // A hint can steer the next illustration without becoming a preference.
+  // Keep the thread when the visitor cannot supply an example of their own.
+  function exampleOrder(text) {
+    if (/\b(forget\w*|rememb\w*|remind\w*|memory)\b/i.test(text)) return ['memory','check','steps'];
+    if (/\b(chaos|scattered|mess|overwhelm\w*|organiz\w*|clutter|focus|stress|time|productive)\b/i.test(text)) return ['steps','check','memory'];
+    return [];
   }
-  // one generated follow-up ask → the Commander's typed words (steer-chip law: generated chips are
-  // plausible answers, but tapping one still asks for their own words — nothing canned ever lands).
+
+  async function showExamples(answer, remaining, interviewOnly) {
+    const available = examples.slice();
+    let previous = answer, order = ['story','choice','rewrite'];
+    while (running && available.length && !connectionFailed) {
+      const hint = exampleOrder(previous);
+      if (hint.length) order = hint;
+      const example = order.map(id => available.find(e => e.id === id)).find(Boolean) || available[0];
+      const pending = llmCall(WakeMind.buildDiscovery(previous, example));
+      const demo = await mindWait(pending, raw => WakeMind.parseDiscovery(raw, example), 'trying a small example', PAIN_REPLY_MS);
+      if (!running) return {};
+      if (!demo) {
+        // Never pass off a canned output as a live answer. The original
+        // selectable samples still work offline and cannot set a goal.
+        if (interviewOnly) break;
+        stage('GET ACQUAINTED', 'Choose an example');
+        const fallback = await Dialogue.node({
+          lines:[seg('i couldn’t show that one. want a sample to review later?')],
+          options:starters.map((s,i)=>({label:s.label, value:String(i)})).concat({label:'No goal yet', skip:true})
+        });
+        return {sample:!fallback?.skip && starters[Number(fallback?.value)]?.sample};
+      }
+      available.splice(available.indexOf(example), 1);
+      stage('GET ACQUAINTED', 'Try a skill');
+      const options = [];
+      if (!interviewOnly) options.push({label:'Try this example', value:'review'});
+      if (available.length) options.push({label:'Show another', value:'another'});
+      options.push({label:'No goal yet', value:'later', skip:true});
+      const canReply = remaining > 0;
+      const pick = await Dialogue.node({
+        previous, demo, options,
+        lines:[seg(canReply ? example.question : interviewOnly ? 'want to see another example?' : 'want to try one in chat? you can edit it first.')],
+        allowCustom:true, customFirst:canReply, customLabel:'I have my own idea', customPlaceholder:example.hint
+      });
+      if (!running || !pick || pick.skip) break;
+      if (pick.custom) {
+        const text = clipAnswer(String(pick.value || '').trim());
+        if (skipped(text)) break;
+        remaining = Math.max(0, remaining - 1);
+        if (!exploring(text)) return {text, remaining, question:canReply ? example.question : 'what would you like to try?'};
+        previous = text;
+        continue;
+      }
+      if (pick.value === 'another') { order = []; previous = ''; continue; }
+      if (pick.value === 'review' && !interviewOnly) {
+        return {sample:example.instruction + ' Use this fictional example: ' + example.source};
+      }
+      break;
+    }
+    return {};
+  }
+
   // Discovery does not require a model or a made-up goal. The chosen
   // example goes to the editable review only, never to context or beliefs.
   async function exploreFirst(postureStep, sample) {
@@ -471,7 +537,7 @@ const Onboarding = (() => {
     stage('AUTONOMY', 'While you are away');
     if (postureStep) await askStep(postureStep);
     if (running && sample && typeof PitchStore !== 'undefined' && PitchStore.armFirstMove) {
-      PitchStore.armFirstMove(sample.sample);
+      PitchStore.armFirstMove(sample);
     }
   }
   /* QUICK SETUP COUNTS WHAT IT ASKS (org P31, 2026-10-14): direction, then (when there is a posture step) while-you-are-
@@ -550,81 +616,85 @@ const Onboarding = (() => {
     // Keep the purpose of the question beside it, including while typing.
     const loose = guided || pace.value === 'loose';
     beatTotal = loose ? 4 : 7;   // opening, bounded follow-ups, mission, cadence
-    // the adaptive follow-up wallet: generated digs land only while this holds out (the mind's ASK: NONE
-    // spends nothing), so depth chases rich answers and the ceremony's runtime stays what Andrew set.
+    // The short and deep paths share one budget across questions and trials.
     let followupsLeft = loose ? 1 : FOLLOWUP_BUDGET;
 
-    // One opening question for both interview depths. Keep the exact conversation as
-    // context; only the model's grounded extraction assigns dossier dimensions.
+    // Stage the answer locally until the visitor accepts a mission.
     const opening = {
       field: 'context', optional: true, discover:true,
-      leadIn: guided ? 'try a question or pick an example. examples stay out of your dossier.'
-        : 'your answers help me choose work that matters to you. they’re saved in your dossier, where you can review and change them.',
+      leadIn: guided ? 'choose a skill or tell me what’s on your mind. examples stay out of your dossier.'
+        : 'your answers help me choose work that matters to you. if you keep a mission, they’re saved in your dossier, where you can review and change them.',
       prompt: guided ? 'what would you like a hand with?' : 'what made you want to set up an agent?',
       starters: guided ? starters : null,
       options: guided ? [{ label:'Just explore for now', value:'', skip:true }]
         : [{ label: 'Help me figure that out', help: true }, { label: 'Skip for now', value: '', skip: true }],
       custom: true, placeholder: guided ? 'A few words are enough…' : 'A rough idea, something you want to try, or a recent frustration…',
-      build: text => ({ context: text }), ack: () => ''
+      build: () => null
     };
-    const openingAnswer = await askStep(opening, { quietAck: true });
-    const tuesdayT = openingAnswer.text;
+    // Until a real subject emerges, keep the exchange local to this
+    // meeting. Neither a question nor a demonstration describes the user.
+    let first = await askStep(opening, { quietAck:true });
     if (!running) return;
-    if (guided && !tuesdayT) return exploreFirst(postureStep, openingAnswer.sample);
-    let digT = '';
-    const conversation = [];
-    const observations = [];
-    let previous = tuesdayT;
-    if (openingAnswer.help) conversation.push({ question: opening.prompt, helpRequested: true });
-    if (tuesdayT) {
-      conversation.push({ question: openingAnswer.question, answer: tuesdayT });
-      bumpTruth();
+    const finishExploring = sample => interviewOnly ? undefined : exploreFirst(postureStep, sample);
+    if (first.help && !first.explicit && first.unsureWhereToStart && !guided) {
+      stage('GET ACQUAINTED', 'Find a starting point');
+      first = await askStep({
+        optional:true, custom:true, discover:true,
+        prompt:'what would you like to try?',
+        leadIn:'pick a skill to see an example, or tell me what’s on your mind.',
+        starters:interviewOnly ? null : starters, placeholder:'A few words are enough…',
+        options:[{label:'Skip for now', skip:true}], build:()=>null
+      }, {quietAck:true});
+      followupsLeft--;
+      if (!running) return;
     }
-    // A short conversation gets one follow-up; deeper gets at most three. Every
-    // turn sees the whole conversation, and ASK: NONE ends questioning early.
-    while (conversation.length && running) {
-      // A bare "idk" contains nothing for a model to interpret. Offer the
-      // same local examples immediately and wait for an actual answer.
-      const looking = !conversation.some(turn => turn.answer);
-      const localGuide = looking && openingAnswer.unsureWhereToStart;
-      const pending = !localGuide && brainReady() ? llmCall(WakeMind.buildDigReply({
-        tuesday: tuesdayT, conversation, name: NAME, remaining: followupsLeft
+    if (first.sample || (!first.text && !first.help)) return finishExploring(first.sample);
+
+    let tuesdayT = '', digT = '', previous = '', fromExample = false;
+    const conversation = [];
+    let show = first.help || exploring(first.text);
+    while (running) {
+      if (show) {
+        const attempt = await showExamples(first.text || first.request || '', followupsLeft, interviewOnly);
+        if (!running) return;
+        if (!attempt.text) return finishExploring(attempt.sample);
+        first = attempt;
+        fromExample = true;
+        followupsLeft = attempt.remaining;
+        show = false;
+      }
+      const question = first.question || opening.prompt;
+      const candidate = {question, answer:first.text};
+      const pending = followupsLeft && brainReady() ? llmCall(WakeMind.buildDigReply({
+        tuesday:tuesdayT || first.text, conversation:[...conversation,candidate], name:NAME, remaining:followupsLeft
       })) : null;
       const reply = await mindWait(pending, WakeMind.parseDigReply, 'thinking it through', PAIN_REPLY_MS);
       if (!running) return;
-      if (reply) observations.push({beliefs:reply.beliefs,grounded:!looking});
-      // A help request always has a way forward, even if the provider
-      // returns no question. Respect an explicit skip and a finished budget.
-      const needsGuide = looking && followupsLeft > 0 && (openingAnswer.explicit || !reply);
-      if (!needsGuide && !reply) break;
-      const questionKey = text => String(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-      const repeated = reply && conversation.some(turn => questionKey(turn.question) === questionKey(reply.ask));
-      if (!needsGuide && (!reply.ask || followupsLeft <= 0 || repeated)) break;
-      followupsLeft--;
-      const question = reply?.ask && !repeated ? reply.ask : 'what would you like a hand with?';
-      stage('GET ACQUAINTED', looking ? 'Find a starting point' : 'A closer look');
-      const turn = await askStep({
-        optional:true, discover:true, custom:true, previous,
-        prompt:question, leadIn:looking ? 'we can try something small together. a few words are enough.' : reply.ack,
-        starters:looking && !interviewOnly && !connectionFailed ? starters : null,
-        placeholder:reply?.hint || (looking ? 'A topic or a small task…' : 'A few words or a recent example…'),
-        options:[{ label:'Skip for now', value:'', skip:true }], build:()=>null
-      }, { quietAck:true });
-      if (!running) return;
-      if (turn.sample || (localGuide && !turn.text && !interviewOnly)) return exploreFirst(postureStep,turn.sample);
-      const answer = turn.text;
-      if (!answer) break;
-      previous=answer;
-      conversation.push({ question:turn.question, answer });
-      const exchange = turn => turn.answer ? 'Question: ' + turn.question + '\nAnswer: ' + turn.answer : '';
-      digT = conversation.slice(1).map(exchange).filter(Boolean).join('\n\n');
-      if (commit) commit({ context: conversation.map(exchange).filter(Boolean).join('\n\n') });
+      if (reply?.explore) {
+        if (conversation.length) break;
+        show = true;
+        continue;
+      }
+      conversation.push(candidate);
+      previous = first.text;
+      tuesdayT = conversation[0].answer;
+      digT = conversation.slice(1).map(t => 'Question: ' + t.question + '\nAnswer: ' + t.answer).join('\n\n');
       bumpTruth();
-      // The summary can read the last answer directly. When guidance was
-      // requested, give the first real answer its own extraction pass.
-      if (connectionFailed || (!followupsLeft && (!looking || localGuide))) break;
+      if (!reply?.ask || !followupsLeft) break;
+      const key = text => String(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+      if (conversation.some(t => key(t.question) === key(reply.ask))) break;
+      followupsLeft--;
+      stage('GET ACQUAINTED', 'A closer look');
+      first = await askStep({
+        optional:true, discover:true, custom:true, previous,
+        prompt:reply.ask, leadIn:reply.ack, placeholder:reply.hint || 'A few words or a recent example…',
+        options:[{ label:'Skip for now', value:'', skip:true }], build:()=>null
+      }, {quietAck:true});
+      if (!running) return;
+      if (!first.text || exploring(first.text)) break;
     }
     if (!running) return;
+    const openingAnswer = conversation[0];
     // B7. THE MIRROR (deep + live mind + something real to mirror) — the agent makes concrete OFFERS from
     // their own life: the possibility-space teacher. A grab arms the closing proof beat AND the post-tour
     // first move; a redirect is premium signal (their own words → a stated goals belief). A quiet mind
@@ -685,7 +755,7 @@ const Onboarding = (() => {
           if (!running) return;
           const said = (!f.skip && f.value != null) ? String(f.value).trim() : '';
           // this box bypasses askStep, so it gets askStep's two guards here: a no-word reply is a non-answer, and a wall is clipped
-          const t = said && !skipped(said) && !unsure(said) ? clipAnswer(said) : '';
+          const t = said && !skipped(said) && !exploring(said) ? clipAnswer(said) : '';
           if (t) {
             grabbedMove = t;
             bumpTruth();
@@ -696,37 +766,47 @@ const Onboarding = (() => {
       if (!running) return;
     }
 
-    // B8. THE READ — the agent puts it together, speaks its read, and authors its OWN mission; the
-    //    Commander confirms or corrects it. V3: the synthesis sees the WHOLE meeting (tuesday, dig, lost
-    //    time, the year, the grabbed offer), and on a thin/loose run the directive makes the read OWN the
-    //    thinness — "i barely know you yet" is the honest read, never faked familiarity.
+    // Only a conversation with a concrete subject reaches mission review.
     let purposeDone = false;
     let pathPending = null;   // USER-STUDY LOOP: the confirmed mission's step plan, drafted while the cadence beat is asked
-    const gaveAnything = !!(tuesdayT || digT || grabbedMove);
-    const offerDraft = loose && !interviewOnly && gaveAnything && typeof PitchStore !== 'undefined' && !!PitchStore.armFirstMove;
-    const synPending = !connectionFailed && brainReady()
-      ? llmCall(WakeMind.buildSynthesis({ tuesday: tuesdayT, dig: digT, opening:openingAnswer.question, grabbed: grabbedMove, thin: !gaveAnything, offerDraft, name: NAME })) : null;
-    if (synPending) {
-      stage('YOUR MISSION', 'What I heard');
+    const offerDraft = loose && !interviewOnly && typeof PitchStore !== 'undefined' && !!PitchStore.armFirstMove;
+    // A concrete request after an example can stand on its own. Offer it
+    // once, verbatim, without asking the model to invent a recurring goal.
+    const direct = fromExample && offerDraft && !digT && tuesdayT.length <= WakeMind.PURPOSE_CHARS
+      && /\b(?:help me|i need help|i want help|can you|could you|i’d like help|i'd like help)\s+\S/i.test(tuesdayT);
+    const synPending = !connectionFailed && brainReady() && !direct
+      ? llmCall(WakeMind.buildSynthesis({ tuesday: tuesdayT, dig: digT, opening:openingAnswer.question, grabbed: grabbedMove, offerDraft, name: NAME })) : null;
+    if (direct || synPending) {
+      stage(direct ? 'YOUR REQUEST' : 'YOUR MISSION', direct ? 'In your words' : 'What I heard');
       if (!running) return;
-      const syn = await mindWait(synPending, WakeMind.parseSynthesis, 'putting your answers together', SYNTHESIS_MS);
+      const syn = direct ? {purpose:tuesdayT} : await mindWait(synPending, WakeMind.parseSynthesis, 'putting your answers together', SYNTHESIS_MS);
       if (!running) return;
+      if (syn?.explore) {
+        const trial = await showExamples(previous, 0, interviewOnly);
+        if (!running) return;
+        return finishExploring(trial.sample);
+      }
       if (syn) {
         const draft = offerDraft && syn.firstTask && !skipped(syn.firstTask) ? syn.firstTask : '';
         const choices = WakeMind.confirmChoices();
+        if (direct) choices.unshift({label:'Review once as a first task',value:'once'});
         if (draft) {
           choices[0].label = 'Keep the mission only';
           choices.unshift({label:'Keep the mission and review this draft', value:'draft'});
         }
-        const proposed = gaveAnything ? syn.purpose : EXPLORING;
+        choices.push({ label:interviewOnly ? 'Keep my current setup' : 'Keep exploring without a goal', value:'later', skip:true });
+        const proposed = syn.purpose;
         const c = await Dialogue.node({
-          leadIn: gaveAnything ? syn.read : 'we can learn what works for you as we go.',
-          mission: proposed, draft,
-          lines: [seg(draft ? 'review this draft before starting?' : 'is this the mission you want me to keep?')],
+          leadIn: syn.read,
+          previous: direct ? proposed : '', mission: direct ? '' : proposed, draft,
+          lines: [seg(direct ? 'try this once or keep it as my mission?' :
+            draft ? 'review this draft before starting?' : 'is this the mission you want me to keep?')],
           options: choices
         });
         if (!running) return;
-        if (draft && c?.value === 'draft') firstTask = draft;
+        if (direct && c?.value === 'once') return finishExploring(proposed);
+        if (!c || !['draft','yes','adjust'].includes(c.value)) return finishExploring();
+        if (draft && c.value === 'draft') firstTask = draft;
         let purposeT = proposed;
         // Only pressing the explicit keep key accepts the original in edit
         // mode. A typed "no" or "skip" is not permission to adopt a guess.
@@ -740,35 +820,31 @@ const Onboarding = (() => {
           });
           if (!running) return;
           if (own && own.skip && own.value === 'keep') break;
-          if (own && !own.skip && !skipped(own.value) && !unsure(own.value)) {
+          if (own && !own.skip && !skipped(own.value) && !exploring(own.value)) {
             purposeT = clipAnswer(String(own.value).trim());
             break;
           }
           retry = true;
         }
-        // Keep interpretations provisional until the read is accepted.
-        // An edit discards guesses made earlier in the conversation too.
-        if (purposeT === proposed) {
-          for (const turn of observations) upsertSynthBeliefs(turn.beliefs,turn.grounded);
-          if (grabbedMove && typeof DossierStore !== 'undefined' && DossierStore.upsert) {
+        // Approval is scoped to what was shown. Never file hidden model
+        // inferences, its questions, or a demonstration as personal facts.
+        const accepted = purposeT === proposed;
+        if (accepted && commit) commit({ context: conversation.map(t => t.answer).join('\n\n') });
+        if (!accepted) firstTask = grabbedMove = '';
+        if (typeof DossierStore !== 'undefined' && DossierStore.upsert) {
+          if (grabbedMove) {
             const text = firstTask ? 'Chose this first draft for review: “' + grabbedMove + '”' : grabbedMove;
-            DossierStore.upsert('goals',{ text,source:'onboarding',weight:firstTask?'synth':'stated' });
+            DossierStore.upsert('goals', {text,source:'onboarding',weight:firstTask?'synth':'stated'});
           }
-          upsertSynthBeliefs(syn.beliefs, gaveAnything);
-          if (syn.stack) upsertSynthBeliefs([{ dim: 'stack', text: syn.stack }], gaveAnything);
+          DossierStore.upsert('goals', {text:purposeT, source:'onboarding', weight:accepted && !direct?'synth':'stated'});
+          ink('goals', purposeT);
         }
-        // V3: the mission is REAL context (synthesized from — or re-stated in — the Commander's words), so it
-        // lands as a grounded `goals` belief BEFORE purpose.md commits (the doc-seed then dedupes to nothing).
-        // 'stated' when they put it their own way, 'synth' when they confirmed the agent's synthesis.
-        // A THIN run's confirmed synthesis is grounded in NOTHING the Commander said — it lands as 'seed'
-        // (purpose.md still exists; the readiness gate stays honestly shut until real words arrive).
-        if (typeof DossierStore !== 'undefined' && DossierStore.upsert) { DossierStore.upsert('goals', { text: purposeT, source: 'onboarding', weight: (purposeT !== proposed ? 'stated' : (gaveAnything ? 'synth' : 'seed')) }); if (purposeT !== proposed || gaveAnything) ink('goals', purposeT); }   // a seed-weight thin purpose is never inked — nothing was learned
         // THE MISSION BECOMES A PLAN (USER-STUDY LOOP). A mission grounded in something the Commander actually
         // said (never a thin seed) is drafted into ordered steps NOW, in parallel with the cadence question, so
         // the path can be confirmed before the meeting ends — quests then have a real step to aim at on day one
         // instead of waiting for a first clean task run. The draft is the existing decomposition (one reason-only
         // call); nothing is saved until the Commander confirms it below.
-        if ((purposeT !== proposed || gaveAnything) && typeof GoalStore !== 'undefined' && GoalStore.proposeDecomposition && typeof DossierStore !== 'undefined' && DossierStore.beliefs) {
+        if (typeof GoalStore !== 'undefined' && GoalStore.proposeDecomposition && typeof DossierStore !== 'undefined' && DossierStore.beliefs) {
           // the belief THIS beat just wrote = the NEWEST goals belief (upsert without an id always appends). Never an
           // exact-text find: the dossier trims + caps a belief at 280 chars, so a long mission in the Commander's own
           // words never matched (the offer silently vanished), and an identical older belief would win the find.
@@ -850,7 +926,7 @@ const Onboarding = (() => {
     if (!S || typeof S.fresh !== 'function' || !S.fresh() || typeof Dialogue === 'undefined') return;
     const works = (S.catalog() || []).filter(c => c && c.group === 'work');
     if (!works.length) return;
-    const recId = S.recommend ? S.recommend(purposeSaid) : null, rec = works.find(c => c.id === recId) || null;
+    const recId = purposeSaid && purposeSaid !== EXPLORING && S.recommend ? S.recommend(purposeSaid) : null, rec = works.find(c => c.id === recId) || null;
     const ordered = rec ? [rec].concat(works.filter(c => c !== rec)) : works;
     // on the quick path the station is its counted last question, so it keeps that stage's name ("GET ACQUAINTED · 3 of 3"):
     // a switch to YOUR STATION read as step 3 of a three-step YOUR STATION run (P31 polish)
@@ -887,7 +963,7 @@ const Onboarding = (() => {
     AU.steady(1);
     setTimeout(() => AU.stop(), 2800);                 // let the swell + steady heartbeat ride the dawn, then tear down
     Chat.endInterview();
-    if (notifyFn) notifyFn(NAME + ' is awake — and it knows why.', 'good');
+    if (notifyFn) notifyFn(NAME + (purposeSaid && purposeSaid !== EXPLORING ? ' is awake — and it knows why.' : ' is awake.'), 'good');
     if (doneCb) doneCb();
     closeOut();
   }

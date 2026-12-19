@@ -303,12 +303,22 @@ const Dialogue = (() => {
     if (meeting && thinkingEl) thinkingEl.textContent = text || '';
   }
   function prepareBeat(cfg) {
-    panel.classList.toggle('fnv-compact', !!(cfg && (cfg.starters || cfg.draft || cfg.options?.length >= 6)));
+    panel.classList.toggle('fnv-compact', !!(cfg && (cfg.demo || cfg.starters || cfg.draft || cfg.options?.length >= 6)));
     panel.classList.toggle('fnv-proposal', !!cfg?.draft);
     previousEl.textContent = cfg && cfg.previous || '';
     draftEl.textContent = cfg && cfg.draft || '';
     thinkingEl.textContent = '';
     leadEl.textContent = cfg && cfg.leadIn || '';
+    panel.classList.toggle('fnv-discovery', !!cfg?.demo);
+    if (cfg?.demo) {
+      const {example, result} = cfg.demo;
+      for (const [name, text] of [['skill',example.title], ['source',example.source], ['result',result]]) {
+        const line = document.createElement('div');
+        line.className = 'fnv-demo-' + name;
+        line.textContent = text;
+        leadEl.appendChild(line);
+      }
+    }
     detailEl.textContent = cfg && cfg.mission || '';
     detailEl.classList.toggle('fnv-mission', !!(cfg && cfg.mission));
     if (meeting) panel.scrollTop = 0;
@@ -581,12 +591,12 @@ const Dialogue = (() => {
     });
     send.onclick = submit;
     if (cfg.starters) renderStarters(cfg.starters,inp,finishPick);
-    if (cfg.presets) {
-      const group=document.createElement('div'); group.className='fnv-presets';
+    if (cfg.presets || cfg.demo) {
+      const group=document.createElement('div'); group.className=cfg.demo ? 'fnv-trials' : 'fnv-presets';
       for(const o of cfg.options){
         const b=document.createElement('button'); b.className='fnv-opt'; b.type='button';
         b.textContent=o.label;
-        b.onclick=()=>finishPick({value:o.value,label:o.label});
+        b.onclick=()=>finishPick({value:o.value,label:o.label,skip:!!o.skip});
         group.appendChild(b);
       }
       optsEl.appendChild(group);
@@ -597,7 +607,7 @@ const Dialogue = (() => {
       inp.addEventListener('input', () => { lastInput = performance.now(); });
       inp.focus({ preventScroll: true });
     }
-    if (cfg.presets) return;
+    if (cfg.presets || cfg.demo) return;
     const suggestions = (cfg.options || []).filter(o => !o.skip && !o.open && !o.help);
     if (suggestions.length) {
       const details = document.createElement('details'); details.className = 'fnv-suggestions';

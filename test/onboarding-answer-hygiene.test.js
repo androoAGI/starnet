@@ -126,6 +126,7 @@ function awakening(answerFor) {
       const opts = cfg.options || [];
       if (opts.some(o => o.value === 'deep')) return { value: 'deep', label: 'deep' };
       if (/set up an agent/.test(first)) return { value: 'I run a small poster shop and drown in customer email.', label: 'x', custom: true };
+      if (opts.some(o => o.value === 'yes')) return { value: 'yes' };  // explicitly accept the mission
       if (opts.some(o => o.value === 'redirect')) return mirrorPick === 'redirect' ? { value: 'redirect' } : { value: 'o0' };
       if (/what would you actually hand me/.test(first)) return { value: redirectText, label: redirectText, custom: true };
       const skip = opts.find(o => o.skip);
