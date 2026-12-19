@@ -27,4 +27,8 @@ A.ok(/body\.glass-demo:not\(\.hud-mode\) #crew \.crew-main \{[^}]*min-width:\s*0
 A.ok(!/\.crew-dossier/.test(css), 'the DOSSIER key is gone from the card (Andrew 10-26), so nothing sits on the portrait or the status line');
 A.ok(!/\.crew-step \{ padding-right: 66px; \}/.test(css), 'the status line no longer reserves room for a key that is not there');
 
+const rail = read('frontend/css/crew-rail.css');
+A.ok(/\.crew-step:not\(:empty\) \{[^}]*text-overflow:ellipsis;white-space:nowrap;/.test(rail), 'long active steps cannot wrap one character at a time');
+A.ok(/@container vx-rail \(max-width: 328px\) \{[^}]*\.crew-step:not\(:empty\) \{[^}]*flex-basis:100%;/.test(rail), 'a narrow active step gets a full row');
+A.ok(/\.crew-step:not\(:empty\)::before \{content:none;/.test(rail), 'no dangling separator on a new line');
 A.report('crew-card-fit.test');

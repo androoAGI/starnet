@@ -3769,13 +3769,17 @@ const Chat = (() => {
     head.appendChild(glyph); head.appendChild(nm); if (args.textContent) head.appendChild(args); head.appendChild(stat); head.appendChild(exp);
     const detail = document.createElement('div'); detail.className = 'tc-detail';
     const dArgs = document.createElement('div'); dArgs.className = 'tc-d-args';
-    /* TRUTHFUL TELEMETRY: the sidecar caps argsSummary on the wire, so the expand was never showing the
-       "full" arguments — it was showing a JSON prefix chopped mid-token, which reads as a malformed call
-       the agent supposedly made. Say when the record is cut instead of letting the reader assume it isn't. */
-    const argsCut = !!(ev.argsSummary && !(function () { try { JSON.parse(ev.argsSummary); return true; } catch (_) { return false; } })());
-    dArgs.textContent = (said ? shortName(ev.name) + ' ' : '') + (ev.argsSummary   // a worded chip keeps its tool id here, one click in
-      ? (cap(ev.argsSummary) + (argsCut ? '  … (arguments truncated in the run record)' : ''))
-      : '(no arguments)');
+    // Antigravity reports a plain title and optional locations. Keep its original tool id and title here.
+    if (/^agy[_.]/.test(ev.name || '')) dArgs.textContent = ev.name + (ev.argsSummary ? ' · ' + cap(ev.argsSummary) : '');
+    else {
+      /* TRUTHFUL TELEMETRY: the sidecar caps argsSummary on the wire, so the expand was never showing the
+         "full" arguments — it was showing a JSON prefix chopped mid-token, which reads as a malformed call
+         the agent supposedly made. Say when the record is cut instead of letting the reader assume it isn't. */
+      const argsCut = !!(ev.argsSummary && !(function () { try { JSON.parse(ev.argsSummary); return true; } catch (_) { return false; } })());
+      dArgs.textContent = (said ? shortName(ev.name) + ' ' : '') + (ev.argsSummary   // a worded chip keeps its tool id here, one click in
+        ? (cap(ev.argsSummary) + (argsCut ? '  … (arguments truncated in the run record)' : ''))
+        : '(no arguments)');
+    }
     detail.appendChild(dArgs);
     chip.appendChild(head); chip.appendChild(detail);
     return chip;

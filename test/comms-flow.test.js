@@ -169,6 +169,15 @@ const reset = () => { ROOT.children = []; const log = new El('div'); log.id = 'c
   T.resolveChip({ callId: 'v8', summary: 'denied', isError: true });
   A.ok(!solo.parentElement.classList.contains('all-asked'), 'and comes back with its result');
   A.eq(read(T.toolRailOf([{ name: 'fs_list', args: '{"path":"."}', done: true, ms: 10 }, { name: 'fs_read', args: '{"path":"x"}', done: false }])), ['▸', '2 steps', 'Reading x', ''], 'the group chat speaks the same verbs');
+
+  T.endToolRail();
+  A.eq(T.toolSaid('agy_execute', 'Run a long build', 'live'), 'Running a long build', 'ACP presence uses one verb');
+  A.eq(T.toolSaid('agy_read', 'Read notes.txt · notes.txt', 'live'), 'Reading notes.txt', 'the title and location name the file once');
+  const edit = T.toolChip({ callId: 'agy', name: 'agy_edit', argsSummary: 'Write hello.txt · hello.txt' });
+  A.eq(head(edit).slice(1, 3), ['Editing', 'hello.txt'], 'the ACP chip uses the same words');
+  A.eq(edit.querySelector('.tc-d-args').textContent, 'agy_edit · Write hello.txt · hello.txt', 'raw id and plain title survive without a false truncation warning');
+  T.resolveChip({ callId: 'agy', summary: 'denied', isError: true });
+  A.eq(head(edit).slice(1), ['Edit', 'hello.txt', 'denied'], 'denied edits never claim success');
 }
 
 /* ── 1c. ONE FILE, ONE ROW; THE DEADLINE BY THE STATION'S CLOCK (comms-say-once-1210) ── */
