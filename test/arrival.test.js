@@ -4,6 +4,13 @@ const Arrival=require('../frontend/app/arrival');
 assert.equal(Arrival.frame(23999).done,false);assert.equal(Arrival.frame(24000).done,true);
 assert.equal(Arrival.frame(5999,true).done,false);assert.equal(Arrival.frame(6000,true).done,true);
 assert.equal(Arrival.frame(NaN).t,0);assert.equal(Arrival.frame(-500).t,0);
+assert.equal(Arrival.cue(8.5).text, 'they all turned at once.');
+assert.deepEqual([12,16,20].map(t=>Arrival.cue(t).slot),['crest','settle','notice']);
+assert.equal(Arrival.cue(19,true).opacity,0,'short cut leaves the title clear');
+assert.equal(Arrival.cue(24).opacity,0,'the last subtitle clears before COMMS');
+for(let t=0;t<=24;t+=.05)for(const reduced of [false,true]){
+  const c=Arrival.cue(t,reduced);assert.ok(c.text && c.opacity>=0 && c.opacity<=1);
+}
 for(let ms=0;ms<=25000;ms+=100){const f=Arrival.frame(ms);for(const k of ['gather','assemble','land','settle','body','darkness'])assert.ok(f[k]>=0&&f[k]<=1,k);assert.deepEqual(f,Arrival.frame(ms));}
 let depth=0,calls=0;
 const ctx=new Proxy({save(){depth++},restore(){depth--},createRadialGradient(){return{addColorStop(){}}}}, {get(o,k){return k in o?o[k]:(()=>{calls++})},set(o,k,v){if(k==='globalAlpha')assert.ok(v>=0&&v<=1);o[k]=v;return true}});

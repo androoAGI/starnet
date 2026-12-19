@@ -2424,25 +2424,28 @@ const World = (() => {
     if(scene.title)scene.title.remove();
     camAnim=null;resize();
   }
-  function playArrival(onDone) {
+  function playArrival(onDone, readLine) {
     if(typeof Arrival==='undefined'||!agent||agent.unplaced||!cache||typeof SPRITES==='undefined'||!SPRITES.ready)return false;
     cancelArrival();kindleArmed=false;kindleP=0;sparkAt=0;
     const reduced=reduceMotion();
     const stamp=document.createElement('canvas');stamp.width=128;stamp.height=128;
-    if(typeof SPRITES!=='undefined'&&SPRITES.ready)SPRITES.drawBody(stamp.getContext('2d'),Object.assign({},agent,{px:64,py:100,dir:'north',seated:false,sitting:false,working:false}),performance.now(),{reducedMotion:true,skipGroundShadow:true});
+    // A non-default suit can still be loading when the default atlas is ready.
+    const stampBody=()=>SPRITES.drawBody(stamp.getContext('2d'),Object.assign({},agent,{px:64,py:100,dir:'north',seated:false,sitting:false,working:false}),performance.now(),{reducedMotion:true,skipGroundShadow:true});
     const controls=document.createElement('div');controls.className='arrival-controls';
-    const caption=document.createElement('span');caption.setAttribute('aria-live','off');
+    const caption=document.createElement('span');caption.setAttribute('aria-live','polite');
     const skip=document.createElement('button');skip.className='bb';skip.textContent='Skip arrival →';
     controls.append(caption,skip);document.body.appendChild(controls);
     const title=document.createElement('div');title.className='arrival-identity';title.setAttribute('aria-hidden','true');
     const name=document.createElement('strong');name.textContent=agent.name||'Your agent';
     const greeting=document.createElement('span');greeting.textContent='FIRST CONTACT';title.append(greeting,name);title.style.opacity='0';document.body.appendChild(title);
-    const scene=arrivalScene={at:performance.now(),reduced,stamp,controls,caption,title,turned:false,phase:'',timer:null};
+    const scene=arrivalScene={at:performance.now(),reduced,stamp,stampBody,ready:stampBody(),controls,caption,title,readLine,turned:false,phase:'',timer:null};
+    // Catch gestures on the film, away from desk actions and camera drags.
+    if(!reduced)controls.onpointermove=ev=>{scene.gaze=toCanvas(ev);};
     const finish=()=>{if(arrivalScene!==scene)return;cancelArrival();wakeDarkTarget=.16;if(agent)agent.dir='south';if(onDone)onDone();};
     skip.onclick=finish;
-    scene.timer=setTimeout(finish,reduced?6000:24000);
+    scene.timer=setTimeout(finish,Arrival.DURATION/(reduced?4:1));
     resize();
-    const [sc,cx,cy]=camCenterOn(agent.px,agent.py-15,3.4);
+    const [sc,cx,cy]=camCenterOn(agent.px,agent.py-12,5.5);
     if(reduced){camAnim=null;scale=sc;panX=cx;panY=cy;}else camTweenTo(sc,cx,cy,8000);
     return true;
   }
@@ -2451,12 +2454,20 @@ const World = (() => {
     const a=arrivalScene,f=Arrival.frame(now-a.at,a.reduced);
     wakeDarkTarget=f.darkness;
     a.title.style.opacity=String(f.land*(1-f.settle));
-    if(a.phase!==f.phase){a.phase=f.phase;a.caption.textContent=f.phase.toLowerCase().replaceAll('_',' ');
+    const line=Arrival.cue(f.t,a.reduced);
+    if(a.line!==line.id){
+      a.line=line.id;
+      const words=line.slot && a.readLine && a.readLine(line.slot);
+      a.caption.textContent=words && words.length<=72 ? words : line.text;
+    }
+    a.caption.style.opacity=String(line.opacity);
+    if(!a.ready && !f.body)a.ready=a.stampBody();
+    if(a.phase!==f.phase){a.phase=f.phase;
       const tone={CONVERGENCE:48,EMBODIMENT:72,ARRIVAL:38}[f.phase];
       if(tone&&typeof SFX!=='undefined'&&SFX.env)SFX.env(tone,{attack:.25,hold:.3,release:2,type:'sine',vol:.12});
     }
     if(f.t>=18.5&&!a.turned){a.turned=true;awakenTurn();if(typeof SFX!=='undefined'&&SFX.env)SFX.env(110,{attack:.2,hold:.1,release:1.2,type:'sine',vol:.06});}
-    Arrival.draw(ctx,{width:cv.width,height:cv.height,x:agent.px*scale+panX,y:agent.py*scale+panY,scale,elapsed:now-a.at,reduced:a.reduced,sprite:a.stamp,color:agent.color});
+    Arrival.draw(ctx,{width:cv.width,height:cv.height,x:agent.px*scale+panX,y:agent.py*scale+panY,scale,elapsed:now-a.at,reduced:a.reduced,sprite:a.ready?a.stamp:null,color:agent.color,gaze:a.gaze});
   }
   function igniteSpark() { sparkAt = performance.now(); bornAt = performance.now(); wakeDark = 0.985; wakeDarkTarget = 0.985; kindleArmed = false; kindleP = 0; }   // the mind catches fire — snap to near-total dark so the spark is the ONLY light (and end any kindle)
   /* THE KINDLING — the pre-ignition beat: one dim, almost-dead ember sits where the mind will be, and the
@@ -7961,6 +7972,11 @@ const World = (() => {
     }
     if (kindleArmed || kindleP > 0) effects && WorldEffects.drawKindle(now, ctx, cv, agent, kindleArmed, kindleP, kindleHolding, kindlePeak, scale, panX, panY);   // THE KINDLING — dormant ember + hold prompt + awareness bar (pre-ignition)
     if (arrivalScene) drawArrival(now);
+    else if (awakeFrozen && agent && !agent.unplaced && !reduceMotion() && typeof Arrival !== 'undefined'
+      && typeof Dialogue !== 'undefined' && Dialogue.meetingPulse) {
+      const pulse = Dialogue.meetingPulse(now);
+      if (pulse != null) Arrival.drawEcho(ctx, now, agent.px*scale+panX, agent.py*scale+panY, scale, agent.color, pulse, truthPulseAt);
+    }
     if (floodAt && effects && WorldEffects.drawFlood(now, ctx, cv, agent, floodAt, floodEndAt, floodStreams, scale, panX, panY)) { floodAt = 0; floodEndAt = 0; floodStreams = null; }   // THE FLOOD — the cascade of knowledge streaming in, over the dark room
     if (dawnAt && now - dawnAt < 1300) effects && WorldEffects.drawDawnBloom(now, ctx, cv, dawnAt, scale, panX, panY);   // the room takes its first breath of light
     if (liveWork && typeof FloorRoutes!=='undefined') FloorRoutes.overlay(ctx);
@@ -7974,7 +7990,7 @@ const World = (() => {
     reviewMark('overlays');
     drawBayLamps(now);    // LINE WATCH: every bound bay's status lamp, on its name plate
     drawLinePlates(now); if (typeof RoomScope !== 'undefined' && RoomScope.drawLocator) RoomScope.drawLocator(ctx, station, geo, T, scale);
-    if (onDesk && typeof RoomScope !== 'undefined') RoomScope.drawDeskSigns?.(ctx, geo, T, scale, focusRoomId, bodyForAgent, hoverDesk?.propId);
+    if (onDesk && !arrivalScene && typeof RoomScope !== 'undefined') RoomScope.drawDeskSigns?.(ctx, geo, T, scale, focusRoomId, bodyForAgent, hoverDesk?.propId);
     if (typeof RoomDisplays !== 'undefined') RoomDisplays.draw(ctx,geo,T,scale);
     drawSendPlates();     // SEND TO: an OUTBOX that hands its line's work on says where (the compiled plan's sendTo)
     drawBayGlance(now);   // LINE WATCH: hover a bay → one tiny glance plate (never a window)

@@ -77,4 +77,23 @@ A.ok(/inkEl\.textContent = '» filed · ' \+ t;/.test(dlgSrc), 'the stamp is a l
 A.ok(/function closePanel\(\) \{[\s\S]{0,600}clearTimeout\(inkTimer\)/.test(dlgSrc),
   'closePanel clears the ink fade timer (no dangling timeout after teardown)');
 
+// Run the actual panel in a small COMMS column. Keyboard focus and the
+// submitted answer belong to this exchange until the next one is ready.
+{
+  const s = require('./helpers/comms-dom').station({globals:{performance:{now:()=>1000}}});
+  s.D.open({name:'VESPER', meeting:true});
+  s.D.node({leadIn:'six picks.', lines:'which game?', allowCustom:true, customFirst:true});
+  const input = s.find('fnv-custom-in')[0];
+  A.eq(s.find('fnv-lead')[0].textContent, 'six picks.', 'response stays with the question');
+  A.ok(s.doc.activeElement === input, 'a ceremony question can be answered immediately');
+  input.value = 'a puzzle'; input.dispatch('input');
+  A.ok(s.D.meetingPulse(1000) > s.D.meetingPulse(2500), 'the input pulse settles');
+  s.find('fnv-custom-send')[0].click();
+  A.eq(s.find('fnv-custom-in').length, 0, 'no editable stale input during a wait');
+  A.eq(s.find('fnv-detail')[0].textContent, 'a puzzle', 'submitted answer stays visible');
+  s.D.node({leadIn:'one per week.', mission:'Find six games.', lines:'keep it?', options:[{label:'yes'}]});
+  A.eq(s.find('fnv-mission')[0].textContent, 'Find six games.', 'exact mission visible with the choice');
+  s.D.close();
+  A.eq(s.D.meetingPulse(1001), null, 'no input effect after teardown');
+}
 A.report('dialogue.test');

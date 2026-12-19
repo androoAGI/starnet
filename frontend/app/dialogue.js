@@ -19,6 +19,11 @@
 const Dialogue = (() => {
   let host = null, panel = null, speakerEl = null, lineEl = null, optsEl = null, moreEl = null;
   let stageEl = null, stageTitle = '', stageDetail = '';
+  let leadEl = null, detailEl = null, meeting = false, lastInput = null;
+  function meetingPulse(now) {
+    if (!open || owner !== 'ceremony' || !meeting) return null;
+    return lastInput == null ? 0 : Math.max(0, 1 - Math.abs(now - lastInput) / 1200);
+  }
   let inkEl = null, inkTimer = null;   // the operating-file ink stamp — shows a dossier write LANDING
   let open = false, name = 'AGENT';
   let typer = null;            // active typewriter cancel handle
@@ -123,7 +128,9 @@ const Dialogue = (() => {
     stageEl = document.createElement('div'); stageEl.className = 'fnv-stage';
     renderStage();
     speakerEl = document.createElement('div'); speakerEl.className = 'fnv-speaker'; speakerEl.textContent = name;
+    leadEl = document.createElement('div'); leadEl.className = 'fnv-lead';
     lineEl = document.createElement('div'); lineEl.className = 'fnv-line';
+    detailEl = document.createElement('div'); detailEl.className = 'fnv-detail';
     // the read-gate cue: a quiet blinking prompt under the line. Hidden until a narration beat finishes typing;
     // the beat then WAITS for the Commander (space / enter / click) instead of rolling on at machine speed.
     moreEl = document.createElement('button'); moreEl.className = 'fnv-more'; moreEl.type = 'button';
@@ -134,7 +141,8 @@ const Dialogue = (() => {
     // stamp is a receipt for a write that happened, never theater.
     inkEl = document.createElement('div'); inkEl.className = 'fnv-ink';
     optsEl = document.createElement('div'); optsEl.className = 'fnv-opts';
-    panel.appendChild(stageEl); panel.appendChild(speakerEl); panel.appendChild(lineEl); panel.appendChild(moreEl); panel.appendChild(inkEl); panel.appendChild(optsEl);
+    panel.appendChild(stageEl); panel.appendChild(speakerEl); panel.appendChild(leadEl); panel.appendChild(lineEl);
+    panel.appendChild(detailEl); panel.appendChild(moreEl); panel.appendChild(inkEl); panel.appendChild(optsEl);
     if (host) { host.classList.add('fnv-host'); host.appendChild(panel); }
     else { panel.classList.add('fnv-floating'); document.body.appendChild(panel); }   // COMMS missing → free-floating fallback
   }
@@ -154,6 +162,8 @@ const Dialogue = (() => {
     name = resolveName(opts && opts.name);
     ensure();
     panel.classList.toggle('fnv-tour', !!(opts && opts.tour));
+    meeting = !!(opts && opts.meeting); lastInput = null;
+    panel.classList.toggle('fnv-meeting', meeting);
     owner = ownerOf(opts);
     open = true;
     if (speakerEl) speakerEl.textContent = name;
@@ -254,7 +264,7 @@ const Dialogue = (() => {
     document.body.classList.remove('fnv-mode');
     if (host) host.classList.remove('fnv-host');
     if (panel) panel.remove();
-    panel = speakerEl = lineEl = optsEl = moreEl = inkEl = stageEl = host = null;
+    panel = speakerEl = lineEl = optsEl = moreEl = inkEl = stageEl = leadEl = detailEl = host = null;
     stageTitle = stageDetail = '';
     // COMMS is uncovered again: a hint that points at COMMS (navdock's coach) waits for this (org P31 review fix).
     if (wasOpen && typeof document !== 'undefined' && typeof CustomEvent === 'function') document.dispatchEvent(new CustomEvent('starnet:dialogue-closed'));
@@ -275,6 +285,15 @@ const Dialogue = (() => {
   function cancelType() { if (typer) { try { typer(); } catch (_) {} typer = null; } skipNow = null; }
   function clearKeys() { if (keyHandler) { window.removeEventListener('keydown', keyHandler); keyHandler = null; } }
   function clearOpts() { if (optsEl) optsEl.innerHTML = ''; }
+
+  // Keep the agent's response in view WHILE the Commander answers. The read
+  // and the exact mission share this same screen with their confirm keys.
+  function prepareBeat(cfg) {
+    leadEl.textContent = cfg && cfg.leadIn || '';
+    detailEl.textContent = cfg && cfg.mission || '';
+    detailEl.classList.toggle('fnv-mission', !!(cfg && cfg.mission));
+    if (meeting) panel.scrollTop = 0;
+  }
 
   // keys that belong to a real text field (the COMMS composer, a panel input) must never drive the dialogue —
   // the same guard the option picker uses (the awakening answer-swallow bug, 2026-07-20).
@@ -363,6 +382,7 @@ const Dialogue = (() => {
       let settled = false;
       const finish = () => { if (settled) return; settled = true; if (pendingSay === finish) pendingSay = null; resolve(); };
       pendingSay = finish;   // teardown (closePanel) or a superseding beat flushes this even mid-type
+      prepareBeat();
       const segs = norm(lines); doorLaw(segs);
       typeInto(segs, () => {
         if (auto) { setTimeout(finish, 260); return; }
@@ -379,9 +399,22 @@ const Dialogue = (() => {
     return new Promise(resolve => {
       ensure(); clearKeys(); clearOpts(); clearGate(true); flushSay();
       panel.classList.toggle('fnv-text-first', !!(cfg.allowCustom && cfg.customFirst));
+      prepareBeat(cfg);
       let settled = false;
-      const finishPick = res => { if (settled) return; settled = true; pendingPick = null; clearKeys(); sfx('click'); resolve(res); };
+      const finishPick = res => {
+        if (settled || !pendingPick || pendingPick.finishPick !== finishPick) return;
+        settled = true; pendingPick = null; clearKeys(); sfx('click');
+        // A model reply can take seconds. Retire the old controls on the
+        // accepting event, leaving a read-only echo instead of an editable lie.
+        if (meeting) {
+          clearOpts();
+          detailEl.classList.remove('fnv-mission');
+          detailEl.textContent = res.label || res.value || '';
+        }
+        resolve(res);
+      };
       const segs = norm(cfg.lines); doorLaw(segs, (cfg.options || []).map(o => String((o && o.label) || '')));
+      if (meeting) segs.forEach(s => { s.cps = 72; });
       typeInto(segs, () => renderOptions(cfg, finishPick));
     });
   }
@@ -479,6 +512,10 @@ const Dialogue = (() => {
     });
     send.onclick = submit;
     wrap.appendChild(inp); wrap.appendChild(send); optsEl.appendChild(wrap);
+    if (owner === 'ceremony' && meeting) {
+      inp.addEventListener('input', () => { lastInput = performance.now(); });
+      inp.focus({ preventScroll: true });
+    }
     const suggestions = (cfg.options || []).filter(o => !o.skip && !o.open && !o.help);
     if (suggestions.length) {
       const details = document.createElement('details'); details.className = 'fnv-suggestions';
@@ -553,7 +590,7 @@ const Dialogue = (() => {
     pendingPick.finishPick(res);
     return true;
   }
-  return { open: openPanel, close: closePanel, say, node, answer, setName, setStage, ink, yieldTour, stepAside, preempt, owner: () => (open ? owner : null), OWNER_RULES, isOpen: () => open, codename, isUnnamed };
+  return { open: openPanel, close: closePanel, say, node, answer, setName, setStage, ink, meetingPulse, yieldTour, stepAside, preempt, owner: () => (open ? owner : null), OWNER_RULES, isOpen: () => open, codename, isUnnamed };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { Dialogue };
