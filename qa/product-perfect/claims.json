@@ -1981,7 +1981,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "f26da5810486c6a57753f07dd75965eb0324a491",
+    "sourceCommit": "a8825b7cf5addbfee88923bb1cb7b87fb665725c",
     "pathSetSha256": "f3f948ed5e845056f2e6d97dc5db4bead5cc244d148054adb8d28efbd6e36c1d",
     "files": [
       {
@@ -2051,8 +2051,8 @@
       },
       {
         "path": "frontend/app/app.js",
-        "bytes": 541922,
-        "sha256": "e6a44433e5dc25a324feabc99abf52a0aac8a769107d37343d0be136558e332b"
+        "bytes": 542288,
+        "sha256": "9ae8d5d5314067083d7269c52012a9a451e00429f18aa4877f0768bcab6f99b7"
       },
       {
         "path": "frontend/app/approved-sheet-effects.js",
@@ -2246,8 +2246,8 @@
       },
       {
         "path": "frontend/app/chat.js",
-        "bytes": 988198,
-        "sha256": "4a09afde5dd6220d78e9e74e868c4a743961502e40df1080db982c6f2d3f2e75"
+        "bytes": 988680,
+        "sha256": "7213cb34b9c282887d5ad4e899c669eeb99407db536dd47bfb519661e2e2c320"
       },
       {
         "path": "frontend/app/chathandoff.js",
@@ -2336,8 +2336,8 @@
       },
       {
         "path": "frontend/app/crewcards.js",
-        "bytes": 16012,
-        "sha256": "4792429e6dd6b3422ec7dff64afbbc4c1ebceb372978fc86b04379a76e3c4727"
+        "bytes": 16037,
+        "sha256": "7b235a424221c741a3beb2e00a7791a190febc17e1ae0fc69c8ae7484d44444f"
       },
       {
         "path": "frontend/app/crewdefaults.js",
@@ -2816,8 +2816,8 @@
       },
       {
         "path": "frontend/app/overseer-setup.js",
-        "bytes": 9912,
-        "sha256": "b9ed7a7e189ff978ffde4a88fd52ab54c9cfb70f4cff1f1d0045686db7a6a983"
+        "bytes": 11075,
+        "sha256": "598b21ef37272ce3352bddfdfaca905f871d7af5da1ac3b8e301f90cbd8e3bad"
       },
       {
         "path": "frontend/app/overseer.js",
@@ -3407,7 +3407,7 @@
       {
         "path": "frontend/app/stationui.js",
         "bytes": 1047430,
-        "sha256": "fa28af9192d52235c9cc9d6b6768bd2829d0e3ad07ae39535362f7709306c77e"
+        "sha256": "dc651b2dcaf82fdd2d4fba30240b3262d119396a6131bf42c8c8b5b7691cd26a"
       },
       {
         "path": "frontend/app/steadyview.js",
@@ -3786,8 +3786,8 @@
       },
       {
         "path": "frontend/app/world.js",
-        "bytes": 994188,
-        "sha256": "0dd7f220a1a3a162826eb2943b04a774d015dcf9317a420983221839ba5b2909"
+        "bytes": 994386,
+        "sha256": "454d807f5c29385e8df4276db6deaf1eb69a9b94a9f46aad6060b2b1c313a8a3"
       },
       {
         "path": "frontend/app/worldlab.js",
@@ -3956,13 +3956,13 @@
       },
       {
         "path": "frontend/css/easy-dossier.css",
-        "bytes": 20316,
-        "sha256": "003530e3086d40c62679ee6f72901a18fad998ad9b7767d5b2a2cd4d5bc40dc8"
+        "bytes": 21343,
+        "sha256": "ad79e2d659a94cf7cc519125c5ed2909800fb794c258739072dad96e04d5c8ed"
       },
       {
         "path": "frontend/css/easy-home.css",
-        "bytes": 3856,
-        "sha256": "4e463d67551afc7de7dfaa0c9be98efbd1093c79838a1391611b7514d3abfd83"
+        "bytes": 3949,
+        "sha256": "82b2c35674571b9568b1fe32a57ab495cf23c03a853dc710d1b9e45733d190ad"
       },
       {
         "path": "frontend/css/easy-play.css",
@@ -4056,8 +4056,8 @@
       },
       {
         "path": "frontend/css/overseer-setup.css",
-        "bytes": 25161,
-        "sha256": "c18e92d5bcb2baf61f91e7159b9c80eb03a78df2f36c836afd1e6142aafcbc93"
+        "bytes": 25658,
+        "sha256": "b2fc9715db6d55c8cc5bb68ad4ff8080211cce07442dd01239a2b4293a174994"
       },
       {
         "path": "frontend/css/panelchrome.css",
