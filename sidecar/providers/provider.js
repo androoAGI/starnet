@@ -26,7 +26,7 @@
          |                                       //   OPTIONAL `cli` beside usage (claude-cli only, W3.7): how the call was served,
          |                                       //   { start, replay?, replayed?, replayNotes? } (claude-cli.js HOW A CALL WAS
          |                                       //   SERVED). Identifiers and counts; the call's usage receipt keeps them.
-         | { type:'done',       finishReason, truncated? }   // finishReason normalized via normalizeFinish()
+         | { type:'done',       finishReason, truncated?, finishError? }   // finishReason normalized via normalizeFinish()
          |     Adapters emit EXACTLY ONE 'done' per stream, and it is REQUIRED even when the upstream never
          |     stated a finish reason (finishReason: null) — the loop cannot distinguish a finished answer from
          |     a body that died in transit without it. `truncated: true` means the stream ended with NO terminal
@@ -119,6 +119,18 @@
     if (r === 'content_filter') return 'content_filter';
     if (r === 'stop' || r === 'end_turn' || r === 'stop_sequence') return 'stop';
     return 'error';
+  }
+
+  // Only an explicit wire error is a failure. normalizeFinish also returns 'error' for unfamiliar
+  // vendor stops. Carry a bounded reason code, never raw provider prose or tool arguments.
+  function chatFinishEvent(choice) {
+    const done = { type: 'done', finishReason: normalizeFinish(choice.finish_reason), truncated: false };
+    if (choice.finish_reason === 'error') {
+      const native = choice.native_finish_reason;
+      const code = typeof native === 'string' && /^[A-Z][A-Z0-9_]{0,63}$/.test(native) ? ' (' + native + ')' : '';
+      done.finishError = 'The provider stopped this reply with an error' + code + '.';
+    }
+    return done;
   }
 
   // ---- shared stream-timeout plumbing (every adapter uses this so the logic isn't copy-pasted 5×) ----
@@ -1188,7 +1200,7 @@
     return Number.isSafeInteger(n) && n > 0 && n < len ? n : 0;
   }
 
-  return { EVENT_TYPES, prefixReadOf, FINISH, GENERATION_IDS_MAX, generationId, generationFields, makeGenerationReceipt, normalizeFinish, verifyResponse, timeouts, runtime, repairToolPairs, preserveClaudeContinuations,
+  return { EVENT_TYPES, prefixReadOf, FINISH, GENERATION_IDS_MAX, generationId, generationFields, makeGenerationReceipt, normalizeFinish, chatFinishEvent, verifyResponse, timeouts, runtime, repairToolPairs, preserveClaudeContinuations,
     RUN_CONTEXT_OPEN, RUN_CONTEXT_CLOSE, runContextNote, isRunContextNote, CREW_CALL_OPEN, CREW_CALL_CLOSE, crewCallFence, isCrewCallNote,
     HOST_NOTE_TAGS, LOOP_HOST_TAGS, isHostNote, isClaudeModel, userSideHostNotes, chatRoleProjection, projectRoles, chatRolePolicy, inertHostTags, inertHostFences,
     prepareWireMessages, remapToolCallIds, ANTHROPIC_TOOL_ID, chatWireMessages, CHAT_WIRE_KEYS, isBatchOnlyModel, chatModelId,

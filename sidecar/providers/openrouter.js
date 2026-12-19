@@ -18,7 +18,6 @@
   // every request body goes out through the one serializer that never sends half an emoji (wire-json.js)
   const wireJson = (typeof require === 'function') ? require('./wire-json.js').wireJson : (v) => JSON.stringify(v);
 
-  const normalizeFinish = provider.normalizeFinish;
   const classifyApiError = errorClass.classifyApiError;
   const timeouts = provider.timeouts;
   const BASE = 'https://openrouter.ai/api/v1';
@@ -483,7 +482,7 @@
         if (j.usage) yield { type: 'usage', usage: generationId ? Object.assign({}, j.usage, { generation_id: generationId }) : j.usage };
         if (choice && choice.finish_reason && !doneEmitted) {
           doneEmitted = true;
-          yield { type: 'done', finishReason: normalizeFinish(choice.finish_reason), truncated: false };
+          yield provider.chatFinishEvent(choice);
         }
       }
 
