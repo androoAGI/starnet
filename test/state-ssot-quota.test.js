@@ -151,7 +151,7 @@ function testSurgicalBridgeObserver() {
   now = 12000;
   scheduled.pop().fn();
   const unavailable = emptyEl.textContent;
-  A.ok(/COMMS unavailable/.test(unavailable), 'the boot timeout explains the failure');
+  A.ok(/COMMS unavailable/.test(unavailable), 'a stalled initial snapshot explains why COMMS is unavailable');
   Object.assign(ctx, {
     log: ctx.document, activeWs: { id: 'general', history: [] }, input: { value: 'my unsent draft' },
     interview: false, isBusy: () => false, busyPeerFor: () => null, renderAgentBusy() {},
