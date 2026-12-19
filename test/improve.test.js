@@ -96,6 +96,13 @@ const Pipeline=require('../frontend/app/pipeline');
     readRun:()=>({...attempt,lineId:'physical',dockId:'desk'}),readPlan:()=>({dockBays:[{propId:'desk',agentId:'luna'}],
     agentOfDock:{desk:'luna'},lineOfDock:{desk:'physical'},lines:[{lineId:'physical'}]})};
   const physical={...b,line:'physical',dockId:'desk',op:'context'};
+  const single={...floorJob,entry:'steptest',status:'problem',outcome:'stopped_short',
+    stop:{code:'no_outbox',dockId:'desk',agentId:'luna'},
+    runs:[{...floorJob.runs[0],reason:'done',outcome:'succeeded'}]};
+  assert.equal((await perform(physical,{...legacy,readJob:()=>single})).instruction,'Old');
+  for(const fault of [{entry:'manual'},{stop:{code:'held'}},{unapproved:true},{continuationIssue:{}},
+    {runs:[{...single.runs[0],reason:'cancelled'}]},{runs:[...single.runs,...single.runs]}])
+    await assert.rejects(perform(physical,{...legacy,readJob:()=>({...single,...fault})}));
   const real=await perform(physical,legacy);
   assert.equal(real.instruction,'Old');
   assert.ok((await perform({...physical,instruction:'New',op:'try',token:real.token},legacy)).ok);

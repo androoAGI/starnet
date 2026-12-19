@@ -93,8 +93,15 @@ function context(b,deps) {
   const line=check(b.line,180,'workflow'), dock=check(b.dockId,180,'step');
   const jobId=check(b.jobId,180,'job'), id=check(b.runId,180,'attempt');
   const job=deps.readJob(jobId);
-  if(!job||job.id!==jobId||job.line!==line||!['delivered','failed','stopped'].includes(job.status)
-     ||job.unapproved||job.continuation||job.from?.unapproved)
+  // A single-bay test deliberately stops at that bay. Its reply is real,
+  // but settlement records no Outbox delivery. Require the exact terminal
+  // test hop. Other problem jobs, holds and interrupted runs stay ineligible.
+  const hop=job?.runs?.[0];
+  const tested=job?.entry==='steptest' && job.status==='problem' && job.outcome==='stopped_short' &&
+    job.stop?.code==='no_outbox' && job.stop.dockId===dock && job.stop.agentId===aid &&
+    job.runs?.length===1 && hop.runId===id && hop.reason==='done' && hop.outcome==='succeeded';
+  if(!job||job.id!==jobId||job.line!==line||(!tested&&!['delivered','failed','stopped'].includes(job.status))
+     ||job.unapproved||job.continuation||job.from?.unapproved||job.entryIssue||job.continuationIssue)
     refuse('Choose a finished step from this workflow.');
   const attempt=[...(job.runs||[]),...(job.stages||[])].find(r=>r.runId===id);
   if(!attempt||attempt.agentId!==aid||attempt.dockId!==dock||attempt.state==='running')
