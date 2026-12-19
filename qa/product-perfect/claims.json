@@ -1981,7 +1981,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "814f6671fb3f57c82db42cd74d05147df173e0ca",
+    "sourceCommit": "69ff23ed132d4b9800895a0918a7c97fbfc2557f",
     "pathSetSha256": "f3f948ed5e845056f2e6d97dc5db4bead5cc244d148054adb8d28efbd6e36c1d",
     "files": [
       {
@@ -2582,7 +2582,7 @@
       {
         "path": "frontend/app/harness.js",
         "bytes": 176041,
-        "sha256": "901225db7affd76d8bed03aa0423e22038cc1ec797720a8538967890c2cb69ef"
+        "sha256": "9173a278ed0b54dacd84295777033de4944d4e5f5f26aa77d738a0567efce588"
       },
       {
         "path": "frontend/app/hint.js",
