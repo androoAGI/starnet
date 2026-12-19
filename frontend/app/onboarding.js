@@ -85,7 +85,7 @@ const Onboarding = (() => {
         build: () => null,
         ack: t => t
           ? 'set — and you can retune that any time in SETTINGS › AUTONOMY.'
-          : 'no rush — until you decide, i’ll only line up suggestions for you to approve. nothing runs on its own.' }
+          : 'i’ve left your settings as they were. you can change them in SETTINGS › AUTONOMY.' }
     ];
     // Recruited specialists inherit the station posture and keep only their context beat.
     return specialty ? all.filter(s => s.field !== 'purpose' && s.field !== 'manual' && !s.dossierDim && !s.posturePreset) : all.filter(s => !s.specialtyOnly);
@@ -94,22 +94,40 @@ const Onboarding = (() => {
   // THE FALLBACK MISSION QUESTION — the classic 5-option purpose picker, kept for when the live read can't
   // land (no brain wired, offline, slow, unparseable, or the Commander shared nothing to read from). It is
   // required: purpose.md is ALWAYS authored by the end of the ceremony, whichever path got there.
+  // These are ways into a conversation, never profile answers. The preview
+  // is a fictional example the user can explicitly choose for task review.
+  const EXPLORING = 'Help me try small tasks and discover what is useful as we go.';
+  const starters = [
+    { label: 'Save time', question: 'what’s one thing you keep doing by hand?', hint: 'A recurring chore, even a small one…',
+      sample: 'Turn these sample notes into a checklist with owners and dates. Alex sends the draft on Tuesday. Sam reviews it by Friday.' },
+    { label: 'Make something', question: 'what’s something you’d love to make a first version of?', hint: 'A tiny game, a garden, a first newsletter…',
+      sample: 'Sketch a tiny game about a lighthouse in a storm. Give me a goal, one rule and a first level.' },
+    { label: 'Decide', question: 'what choice have you been going back and forth on?', hint: 'Two options, or just what makes it a hard call…',
+      sample: 'Compare a train trip and a road trip for a fictional weekend away. Show which tradeoffs would change the decision.' },
+    { label: 'Learn', question: 'what’s something you’ve been curious about lately?', hint: 'A topic, a skill or a question you keep coming back to…',
+      sample: 'Explain how the moon changes the tides using one everyday example. Then give me a question to try.' }
+  ];
+  function unsure(value) {
+    const text=String(value || '').toLowerCase().replace(/['’]/g,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+    return /^(?:(?:i |im |i am )?(?:really |still )?(?:not (?:too |quite |really )?sure|unsure|dont know|do not know|have no idea|just curious|just exploring|just looking around|curious|exploring)|idk|dunno|no idea|help me (?:decide|figure (?:it|that) out))(?: yet| where to start)?$/.test(text);
+  }
+
   function fallbackPurposeStep(opening = false) {
     const lead = (role === 'orchestrator');
-    return { field: 'purpose',
+    return { field: 'purpose', presets: true,
+      leadIn: 'choose a direction or write your own. we can change it later.',
       prompt: opening ? 'what made you want to set up an agent?' : (lead ? 'what would you like me to help you with?' : 'so — what’d you switch me on to do?'),
       options: [
         { label: 'Code & build', value: 'Help me write, debug, and ship software.' },
         { label: 'Research & brief', value: 'Research hard questions and brief me clearly.' },
         { label: 'Run tasks & ops', value: 'Run tasks, ops, and the day-to-day work.' },
         { label: 'Write & edit', value: 'Write and edit sharp content.' },
-        { label: 'A bit of everything', value: 'Be my general-purpose lead across whatever comes up.' }
+        { label: 'A bit of everything', value: 'Be my general-purpose lead across whatever comes up.' },
+        { label: 'Just exploring', value: EXPLORING }
       ],
       custom: true, placeholder: 'For example, help me prepare for client meetings…',
       build: t => ({ purpose: t }),
-      ack: lead
-        ? 'there it is — your station’s purpose, in ink. that’s what this station’s for.'
-        : 'there it is. now the firepower has a target.' };
+      ack: t => t === EXPLORING ? 'we can figure it out together as we go.' : 'i’ll use that as my starting point.' };
   }
 
   // enterGame has already put the room in darkness + frozen the newborn facing AWAY (World.beginAwakening),
@@ -170,49 +188,20 @@ const Onboarding = (() => {
   // and its mission are reasoned by the live model (wakemind.js) — degrading beat-for-beat to the scripted
   // ceremony whenever the mind is quiet (no key, offline, slow, unparseable). Purpose.md ALWAYS lands.
 
-  /* ---- the live-mind seam: one guarded reason-only round trip, null on ANY failure ----
-     PATIENCE, NOT A CLIFF: the first cut used tight timeouts (9s/14s) and silently dropped any reply that
-     beat them by seconds — a slow-but-good brain (codex reasoning models take 15-25s) produced a PERFECT
-     read that died in the wire while the Commander got the old script (proven live 2026-07-01: gpt-5.5's
-     synthesis landed ~2s past the window; the save shows the canned picker purpose). Now the ceremony WAITS
-     with presence: in-voice patter lines cover each patience window, and only the hard ceiling below ends
-     the wait. A fast reply skips all patter; a dead wire (fast error) skips it too — only slow-success waits. */
+  // These calls run without tools. Keep setup usable when a model is unavailable.
   const PAIN_REPLY_MS = 30000, SYNTHESIS_MS = 40000;   // HARD ceilings — past these, the scripted ceremony carries on alone
   const brainReady = () => typeof WakeMind !== 'undefined' && typeof Harness !== 'undefined'
     && !!Harness.chat && !!Harness.configured && !!Harness.configured();
-  const withTimeout = (p, ms) => Promise.race([p, new Promise(res => setTimeout(() => res(null), ms))]);
-  const sleep = ms => new Promise(res => setTimeout(res, ms));
-  // what the newborn says while a slow brain is still composing — presence, never a spinner. One line per
-  // patience window, typed in the panel; the reply usually lands mid-patter and speaks right after.
-  const PAIN_PATTER = [
-    '…give me a second with that one. i want to answer it properly.',
-    'still with you — a mind this new takes a moment to sort what matters.'
-  ];
-  const SYNTH_PATTER = [
-    'almost — i want to say this right the first time.',
-    'still composing. you handed me something real; i’m not going to waste it.'
-  ];
-  const AMBITION_PATTER = [
-    '…hold that thought — i want to ask the right thing here.',
-    'still here. sorting what you said from what you meant.'
-  ];
-  const DIG_PATTER = [
-    'give me a moment with what you said.',
-    'still here — thinking about where we could start.'
-  ];
-  const MIRROR_PATTER = [
-    'hold on — i’m lining up what i could actually take off you.',
-    'almost. i only want to offer what i can genuinely do.'
-  ];
-  const BENCH_PATTER = [
-    '…live projects. that’s the real map — give me a second with it.',
-    'still looking at your bench. this is where my work lands first.'
-  ];
-  // ADAPTIVE FOLLOW-UPS (Andrew, 2026-08-05): the mind decides per answer whether a follow-up is EARNED
-  // (ASK: NONE when the answer is thin or complete — wakemind's askOrNoneSpec), and this budget bounds the
-  // TOTAL generated digs across the meeting so depth chases the rich answers without blowing the ceremony's
-  // runtime. Each presented generated follow-up spends one; a NONE spends nothing. The scripted spine
-  // (tuesday/pain/stack/bench/lost/year themselves) is never budget-gated — only the digs on top.
+  // One bounded wait. The submitted words stay visible while the agent
+  // responds instead of being replaced by unrelated narration.
+  async function withTimeout(pending, ms) {
+    let timer;
+    try {
+      return await Promise.race([pending,new Promise(resolve=>{timer=setTimeout(()=>resolve(null),ms);})]);
+    } catch { return null; }
+    finally { if(typeof clearTimeout==='function') clearTimeout(timer); }
+  }
+  // One follow-up for the short conversation, up to three for the deep one.
   const FOLLOWUP_BUDGET = 3;
   // ONE answer's ceiling. Answers land in context.md, which rides EVERY system prompt, and are quoted into each meeting
   // directive — a pasted 42k-char wall made every later call ~93 KB (sweep/onboarding 2026-10-20). Keep the start.
@@ -231,45 +220,32 @@ const Onboarding = (() => {
         system: getSystem ? getSystem() : '',
         messages: [{ role: 'user', content: directive }],
         agentId: 'agent', isTask: false, placed: [], internal: true
-      }).catch(() => null);
+      });
     } catch (_) { return Promise.resolve(null); }
   }
-  // wait for an in-flight reply with patience windows: a quiet first beat, then one spoken patter line per
-  // window while it is still composing, up to the hard cap. Resolves the reply, or null past the ceiling.
-  async function awaitPatiently(pending, patter, capMs) {
-    let done = false, out = null;
-    pending.then(v => { done = true; out = v; });
-    const capped = withTimeout(pending, capMs);          // the ceiling clock starts NOW, patter or not
-    const windows = [7000, 9000, 11000];                 // quiet, then patter[0], then patter[1]
-    for (let w = 0; w < windows.length && !done && running; w++) {
-      await Promise.race([capped, sleep(windows[w])]);
-      if (done || !running) break;
-      const line = patter && patter[w];
-      if (line) await Dialogue.say([seg(line, 44, 240)], { auto: true });   // latency patter — never gate a wait on a click
-    }
-    if (!done && running) await capped;                  // the last stretch, bounded by the ceiling
-    return done ? out : null;
+  async function awaitPatiently(pending, status, capMs) {
+    const show = typeof Dialogue !== 'undefined' && Dialogue.thinking;
+    if (show) show(status);
+    try { return await withTimeout(pending,capMs); }
+    finally { if (show) show(''); }
   }
-  const PATH_PATTER = [
-    'one more moment — i’m laying that out as steps.',
-    'almost. i want the first step to be something we can actually start.'
-  ];
   // THE FIRST PATH (USER-STUDY LOOP): the mission drafted as ordered steps (GoalStore.proposeDecomposition,
   // started while the cadence beat was asked) is offered here — confirm, edit, or not now — through the same pure
   // resolver the post-run arc confirm uses (Goals.resolveConfirmChoice), so both doors persist identically. A
   // slow/failed/unusable draft simply skips the beat; the post-run arc offer still covers it later.
   async function offerFirstPath(pending) {
-    const res = await awaitPatiently(pending, PATH_PATTER, SYNTHESIS_MS);
+    const res = await awaitPatiently(pending, 'breaking the mission into steps', SYNTHESIS_MS);
     if (!running || !res || !res.belief || !Array.isArray(res.texts) || res.texts.length < 3) return;
     if (typeof GoalStore === 'undefined' || typeof Goals === 'undefined' || !Goals.resolveConfirmChoice) return;
     stage('YOUR FIRST PATH', 'Steps toward what you told me');
-    await Dialogue.say([seg('one last thing. here’s how i’d break that into steps — the first one is where we start. does this look right?', 44, 320)]);
-    if (!running) return;
     const path = res.texts.slice();
     const choice = await Dialogue.node({
-      lines: path.map((t, i) => seg((i ? '  ' : '') + (i + 1) + '. ' + t, 46, 200)),
+      leadIn: 'here’s how i’d start. you can edit the steps before we save them.',
+      lines: path.map((t, i) => seg((i ? '\n' : '') + (i + 1) + '. ' + t, 46, 100)),
       options: [{ label: 'Confirm the path', value: 'confirm' }, { label: 'Not now', value: 'other', skip: true }],
-      allowCustom: true, customLabel: 'edit the steps', customPlaceholder: 'your steps, separated by ; …'   // Dialogue draws the ✎ itself (it read "✎✎")
+      allowCustom: true, customLabel: 'edit the steps', customValue: path.join('\n'), submitLabel: 'Save steps',
+      customPlaceholder: 'One step per line…',
+      validate: value => Goals.resolveConfirmChoice({custom:true, value},path).action==='confirm' ? '' : 'Keep at least three steps, one per line.'
     });
     if (!running) return;
     const decision = Goals.resolveConfirmChoice(choice, path);
@@ -307,8 +283,8 @@ const Onboarding = (() => {
     stage('YOUR GOAL', 'What your quests steer toward');
     const res = await Dialogue.node({
       lines: [seg(draft
-        ? 'last thing. this is the goal i’ll steer your quests toward. put it the way you’d say it.'
-        : 'last thing. what goal do you want this station to move you toward? your quests steer by it.', 44, 0)],
+        ? 'should i plan quests for this goal? you can narrow it to one milestone.'
+        : 'is there a goal you’d like me to plan quests for?', 44, 0)],
       options: [{ label: 'Not now', value: '', skip: true }],
       allowCustom: true, customFirst: true, customValue: draft,
       customPlaceholder: 'the goal, in your own words…', submitLabel: 'That’s my goal →'
@@ -318,14 +294,14 @@ const Onboarding = (() => {
     if (text.length < 4) { await Dialogue.say([seg('fine. you can set it any time in QUESTS.', 44, 300)]); return; }
     const r = await QuestRefreshStore.setGoal(text);
     if (!running) return;
-    bumpTruth();
+    if (r && r.ok) bumpTruth();
     await Dialogue.say([seg(r && r.ok
       ? (r.started ? 'got it. i’ve started planning your first quests; they’ll show up in QUESTS.' : 'got it. it’s your goal in QUESTS now.')
       : 'i couldn’t save that here. you can set it any time in QUESTS.', 44, 340)]);
   }
-  async function mindWait(pending, parse, patter, capMs) {
+  async function mindWait(pending, parse, status, capMs) {
     if (!pending) return null;
-    const res = await awaitPatiently(pending, patter, capMs);
+    const res = await awaitPatiently(pending, status, capMs);
     if (!running) return null;
     if (!res || res.error || !res.text || (res.outcome && res.outcome !== 'succeeded')) {
       connectionFailed = true;
@@ -370,7 +346,8 @@ const Onboarding = (() => {
     o = o || {};
     while (true) {
       let res = await Dialogue.node({
-        leadIn: s.leadIn, lines: [seg(s.prompt, 46, 0)],
+        leadIn: s.leadIn, lines: [seg(s.prompt, 46, 0)], previous: s.previous,
+        starters: s.starters, presets: s.presets,
         options: s.options || [],
         allowCustom: !!s.custom,
         customFirst: true, customLabel: s.customLabel,
@@ -378,7 +355,12 @@ const Onboarding = (() => {
         skipOnEmpty: !!s.optional
       });
       if (!running) return { text: '' };   // DISCONNECT mid-question — bail without committing or advancing
-      if (res.help) return { text: '', help: true };
+      if (res.sample && s.starters?.includes(res.sample)) return { text:'', sample:res.sample };
+      if (res.help || (s.discover && !res.skip && unsure(res.value))) {
+        const unsureWhereToStart = !res.help && !/curious|explor|looking around/i.test(res.value);
+        return { text:'', help:true, explicit:!!res.help, unsureWhereToStart };
+      }
+      if (s.presets && !res.skip && unsure(res.value)) res = {value:EXPLORING};
       // V3 §3/S1: a STEERING chip never answers. Picking one narrows the ask and opens the typed path — only
       // the Commander's OWN words can land (skipping the steer follow-up counts as a skip, writes nothing).
       const steerOpt = (!res.custom && !res.skip && res.label) ? (s.options || []).find(x => x && x.steer && x.label === res.label) : null;
@@ -435,7 +417,7 @@ const Onboarding = (() => {
           try { const nl = await nightshiftPostureLine(text); if (nl && running) await Dialogue.say([seg(nl, 44, 360)]); } catch (_) {}
         }
       }
-      return { text };
+      return { text, question:res.question || s.prompt };
     }
   }
 
@@ -480,16 +462,18 @@ const Onboarding = (() => {
   }
   // one generated follow-up ask → the Commander's typed words (steer-chip law: generated chips are
   // plausible answers, but tapping one still asks for their own words — nothing canned ever lands).
-  async function askGenerated(askText, chips, customLabel, placeholder, leadIn) {
-    const options = (chips || []).map(c => ({ label: c, steer: 'close — type your version, with the real names and details.' }));
-    options.push({ label: 'Skip for now', value: '', skip: true });
-    const f = await askStep({ optional: true, prompt: askText, leadIn, options, custom: true, customLabel, placeholder, build: () => null, ack: () => '' }, { quietAck: true });
-    return f.text;
+  // Discovery does not require a model or a made-up goal. The chosen
+  // example goes to the editable review only, never to context or beliefs.
+  async function exploreFirst(postureStep, sample) {
+    if (commit) commit({purpose:EXPLORING});
+    purposeSaid = '';
+    setDeferred();
+    stage('AUTONOMY', 'While you are away');
+    if (postureStep) await askStep(postureStep);
+    if (running && sample && typeof PitchStore !== 'undefined' && PitchStore.armFirstMove) {
+      PitchStore.armFirstMove(sample.sample);
+    }
   }
-
-  // The meeting starts with why they came, follows their answers within a question
-  // budget, then offers grounded help and asks them to confirm the mission.
-  // A short setup authors the same purpose and posture as the full interview, without inventing a profile.
   /* QUICK SETUP COUNTS WHAT IT ASKS (org P31, 2026-10-14): direction, then (when there is a posture step) while-you-are-
      away, then (when the lead's station pick will be offered) the station. The pace label, the greeting and every
      "k of N" read this one count, so "two questions" can never be followed by a third. */
@@ -528,8 +512,8 @@ const Onboarding = (() => {
     const pace = await Dialogue.node({
       lines: [seg(interviewOnly
         ? 'what should i know about your work? we can keep it short or go deeper.'
-        : 'i’m ' + NAME + '. we can start with ' + quickSays.replace(/ (question)/, ' setup $1') + ' or talk through what you need.', 46, 0)],
-      leadIn: 'you can edit what i learn in your COMMANDER dossier.',
+        : 'i’m ' + NAME + '. we can start with ' + quickSays.replace(/ (question)/, ' setup $1') + ' or find something useful to do together.', 46, 0)],
+      guideLabel: !interviewOnly && 'I’m not sure yet. Help me get started',
       options: [
         ...(!interviewOnly ? [{ label: 'Quick setup — ' + quickSays, value: 'quick' }] : []),
         // the pace hint rides IN the label (no sentence under a choice). Only the quick path carries a count: the talks
@@ -542,7 +526,8 @@ const Onboarding = (() => {
     });
     if (!running) return;
     if (pace.value === 'quick') { await runQuickSetup(postureStep); return; }
-    stage('GET ACQUAINTED', 'Your work and goals');
+    const guided = pace.value === 'guide';
+    stage('GET ACQUAINTED', guided ? 'Find a starting point' : 'Your work and goals');
 
     // S5 BRAIN-BEFORE-INTERVIEW (plan §8): the guided-discovery meeting is a LIVE-MIND activity — a keyless
     // wake gets NO fake scripted interview (asking the deep questions with nothing listening would be the
@@ -563,57 +548,81 @@ const Onboarding = (() => {
     }
 
     // Keep the purpose of the question beside it, including while typing.
-    const loose = pace.value === 'loose';
+    const loose = guided || pace.value === 'loose';
     beatTotal = loose ? 4 : 7;   // opening, bounded follow-ups, mission, cadence
     // the adaptive follow-up wallet: generated digs land only while this holds out (the mind's ASK: NONE
     // spends nothing), so depth chases rich answers and the ceremony's runtime stays what Andrew set.
-    let followupsLeft = FOLLOWUP_BUDGET;
+    let followupsLeft = loose ? 1 : FOLLOWUP_BUDGET;
 
     // One opening question for both interview depths. Keep the exact conversation as
     // context; only the model's grounded extraction assigns dossier dimensions.
     const opening = {
-      field: 'context', optional: true,
-      leadIn: 'your answers help me choose work that matters to you. they’re saved in your dossier, where you can review and change them.',
-      prompt: 'what made you want to set up an agent?',
-      options: [{ label: 'Help me figure that out', help: true }, { label: 'Skip for now', value: '', skip: true }],
-      custom: true, placeholder: 'Something you want to make, a task that eats up time, or just curiosity…',
+      field: 'context', optional: true, discover:true,
+      leadIn: guided ? 'try a question or pick an example. examples stay out of your dossier.'
+        : 'your answers help me choose work that matters to you. they’re saved in your dossier, where you can review and change them.',
+      prompt: guided ? 'what would you like a hand with?' : 'what made you want to set up an agent?',
+      starters: guided ? starters : null,
+      options: guided ? [{ label:'Just explore for now', value:'', skip:true }]
+        : [{ label: 'Help me figure that out', help: true }, { label: 'Skip for now', value: '', skip: true }],
+      custom: true, placeholder: guided ? 'A few words are enough…' : 'A rough idea, something you want to try, or a recent frustration…',
       build: text => ({ context: text }), ack: () => ''
     };
     const openingAnswer = await askStep(opening, { quietAck: true });
     const tuesdayT = openingAnswer.text;
     if (!running) return;
+    if (guided && !tuesdayT) return exploreFirst(postureStep, openingAnswer.sample);
     let digT = '';
     const conversation = [];
+    const observations = [];
+    let previous = tuesdayT;
     if (openingAnswer.help) conversation.push({ question: opening.prompt, helpRequested: true });
     if (tuesdayT) {
-      conversation.push({ question: opening.prompt, answer: tuesdayT });
+      conversation.push({ question: openingAnswer.question, answer: tuesdayT });
       bumpTruth();
     }
     // A short conversation gets one follow-up; deeper gets at most three. Every
     // turn sees the whole conversation, and ASK: NONE ends questioning early.
-    followupsLeft = loose ? 1 : FOLLOWUP_BUDGET;
     while (conversation.length && running) {
-      const pending = brainReady() ? llmCall(WakeMind.buildDigReply({
+      // A bare "idk" contains nothing for a model to interpret. Offer the
+      // same local examples immediately and wait for an actual answer.
+      const looking = !conversation.some(turn => turn.answer);
+      const localGuide = looking && openingAnswer.unsureWhereToStart;
+      const pending = !localGuide && brainReady() ? llmCall(WakeMind.buildDigReply({
         tuesday: tuesdayT, conversation, name: NAME, remaining: followupsLeft
       })) : null;
-      const reply = await mindWait(pending, WakeMind.parseDigReply, DIG_PATTER, SYNTHESIS_MS);
+      const reply = await mindWait(pending, WakeMind.parseDigReply, 'thinking it through', PAIN_REPLY_MS);
       if (!running) return;
-      if (!reply) break;
-      upsertSynthBeliefs(reply.beliefs, conversation.some(turn => turn.answer));   // a help-only turn has no words of theirs yet
+      if (reply) observations.push({beliefs:reply.beliefs,grounded:!looking});
+      // A help request always has a way forward, even if the provider
+      // returns no question. Respect an explicit skip and a finished budget.
+      const needsGuide = looking && followupsLeft > 0 && (openingAnswer.explicit || !reply);
+      if (!needsGuide && !reply) break;
       const questionKey = text => String(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-      if (!reply.ask || followupsLeft <= 0 || conversation.some(turn => questionKey(turn.question) === questionKey(reply.ask))) {
-        await Dialogue.say([seg(reply.ack, 56, 0)]);
-        break;
-      }
+      const repeated = reply && conversation.some(turn => questionKey(turn.question) === questionKey(reply.ask));
+      if (!needsGuide && (!reply.ask || followupsLeft <= 0 || repeated)) break;
       followupsLeft--;
-      stage('GET ACQUAINTED', 'A closer look');
-      const answer = await askGenerated(reply.ask, [], 'Your answer', 'A specific example helps…', reply.ack);
+      const question = reply?.ask && !repeated ? reply.ask : 'what would you like a hand with?';
+      stage('GET ACQUAINTED', looking ? 'Find a starting point' : 'A closer look');
+      const turn = await askStep({
+        optional:true, discover:true, custom:true, previous,
+        prompt:question, leadIn:looking ? 'we can try something small together. a few words are enough.' : reply.ack,
+        starters:looking && !interviewOnly && !connectionFailed ? starters : null,
+        placeholder:reply?.hint || (looking ? 'A topic or a small task…' : 'A few words or a recent example…'),
+        options:[{ label:'Skip for now', value:'', skip:true }], build:()=>null
+      }, { quietAck:true });
       if (!running) return;
+      if (turn.sample || (localGuide && !turn.text && !interviewOnly)) return exploreFirst(postureStep,turn.sample);
+      const answer = turn.text;
       if (!answer) break;
-      conversation.push({ question: reply.ask, answer });
-      digT = conversation.slice(1).map(turn => 'Question: ' + turn.question + '\nAnswer: ' + (turn.helpRequested ? '[asked for help finding a starting point]' : turn.answer)).join('\n\n');
-      if (commit) commit({ context: conversation.map(turn => 'Question: ' + turn.question + '\nAnswer: ' + (turn.helpRequested ? '[asked for help finding a starting point]' : turn.answer)).join('\n\n') });
+      previous=answer;
+      conversation.push({ question:turn.question, answer });
+      const exchange = turn => turn.answer ? 'Question: ' + turn.question + '\nAnswer: ' + turn.answer : '';
+      digT = conversation.slice(1).map(exchange).filter(Boolean).join('\n\n');
+      if (commit) commit({ context: conversation.map(exchange).filter(Boolean).join('\n\n') });
       bumpTruth();
+      // The summary can read the last answer directly. When guidance was
+      // requested, give the first real answer its own extraction pass.
+      if (connectionFailed || (!followupsLeft && (!looking || localGuide))) break;
     }
     if (!running) return;
     // B7. THE MIRROR (deep + live mind + something real to mirror) — the agent makes concrete OFFERS from
@@ -636,19 +645,18 @@ const Onboarding = (() => {
           }).filter(Boolean);
         } catch (_) { return []; }
       })();
-      const mirrorCtx = { tuesday: tuesdayT, dig: digT, capabilities: liveCaps, name: NAME };
-      let mir = await mindWait(llmCall(WakeMind.buildMirror(mirrorCtx)), WakeMind.parseMirror, MIRROR_PATTER, SYNTHESIS_MS);
+      const mirrorCtx = { tuesday: tuesdayT, dig: digT, capabilities: liveCaps, name: NAME, opening: openingAnswer.question };
+      let mir = await mindWait(llmCall(WakeMind.buildMirror(mirrorCtx)), WakeMind.parseMirror, 'finding a useful first task', SYNTHESIS_MS);
       if (!running) return;
       let askedElse = false;
       while (mir && mir.offers && mir.offers.length) {
-        upsertSynthBeliefs(mir.beliefs, true);   // the mirror only runs on their words (tuesdayT || digT)
         stage('FIRST TASK', 'Choose a draft');
         const opts = mir.offers.map((o, i) => ({ label: o, value: 'o' + i }));
         if (!askedElse) opts.push({ label: 'what else could you do?', value: 'more' });
         opts.push({ label: 'none of these — i’ll say it', value: 'redirect' });
         opts.push({ label: 'Skip for now', value: '', skip: true });
         const pick = await Dialogue.node({
-          lines: [seg('which would help first? you’ll get to review it before anything starts.')], options: opts
+          previous, lines: [seg('which would help first? you’ll get to review it before anything starts.')], options: opts
         });
         if (!running) return;
         if (pick && /^o\d$/.test(String(pick.value))) {
@@ -657,20 +665,19 @@ const Onboarding = (() => {
           const offer = mir.offers[Number(String(pick.value).slice(1))] || '';
           grabbedMove = offer;   // the synthesis reads the offer itself ("the offer of yours they grabbed")
           firstTask = offer ? 'Go ahead with your offer: “' + offer.replace(/[.\s]+$/, '') + '.”' : '';
-          if (offer && typeof DossierStore !== 'undefined' && DossierStore.upsert) { DossierStore.upsert('goals', { text: 'Accepted the station’s offer: ' + offer, source: 'onboarding', weight: 'synth' }); ink('goals', 'Accepted the station’s offer: ' + offer); }
           bumpTruth();
           // The selected offer stays visible while the read is prepared.
           break;
         }
         if (pick && pick.value === 'more' && !askedElse) {
           askedElse = true;
-          mir = await mindWait(llmCall(WakeMind.buildMirror(Object.assign({}, mirrorCtx, { exclude: mir.offers }))), WakeMind.parseMirror, MIRROR_PATTER, SYNTHESIS_MS);
+          mir = await mindWait(llmCall(WakeMind.buildMirror(Object.assign({}, mirrorCtx, { exclude: mir.offers }))), WakeMind.parseMirror, 'considering other ideas', SYNTHESIS_MS);
           if (!running) return;
           continue;
         }
         if (pick && pick.value === 'redirect') {
           const f = await Dialogue.node({
-            lines: [seg('better. say it — what would you actually hand me?', 46, 0)],
+            lines: [seg('what would you actually hand me?', 46, 0)],
             options: [{ label: 'Skip for now', value: '', skip: true }],
             allowCustom: true, customFirst: true, customLabel: 'type your answer', customPlaceholder: 'the task you’d actually hand me…',
             skipOnEmpty: true
@@ -678,12 +685,10 @@ const Onboarding = (() => {
           if (!running) return;
           const said = (!f.skip && f.value != null) ? String(f.value).trim() : '';
           // this box bypasses askStep, so it gets askStep's two guards here: a no-word reply is a non-answer, and a wall is clipped
-          const t = (said && !(typeof Interview !== 'undefined' && Interview.isSkipAnswer && Interview.isSkipAnswer(said))) ? clipAnswer(said) : '';
+          const t = said && !skipped(said) && !unsure(said) ? clipAnswer(said) : '';
           if (t) {
             grabbedMove = t;
-            if (typeof DossierStore !== 'undefined' && DossierStore.upsert) { DossierStore.upsert('goals', { text: t, source: 'onboarding', weight: 'stated' }); ink('goals', t); }
             bumpTruth();
-            await Dialogue.say([seg('even better — your words beat my guesses. it’s in the file.', 44, 340)]);
           }
         }
         break;
@@ -698,41 +703,57 @@ const Onboarding = (() => {
     let purposeDone = false;
     let pathPending = null;   // USER-STUDY LOOP: the confirmed mission's step plan, drafted while the cadence beat is asked
     const gaveAnything = !!(tuesdayT || digT || grabbedMove);
+    const offerDraft = loose && !interviewOnly && gaveAnything && typeof PitchStore !== 'undefined' && !!PitchStore.armFirstMove;
     const synPending = !connectionFailed && brainReady()
-      ? llmCall(WakeMind.buildSynthesis({ tuesday: tuesdayT, dig: digT, grabbed: grabbedMove, thin: !gaveAnything, name: NAME })) : null;
+      ? llmCall(WakeMind.buildSynthesis({ tuesday: tuesdayT, dig: digT, opening:openingAnswer.question, grabbed: grabbedMove, thin: !gaveAnything, offerDraft, name: NAME })) : null;
     if (synPending) {
       stage('YOUR MISSION', 'What I heard');
       if (!running) return;
-      const syn = await mindWait(synPending, WakeMind.parseSynthesis, SYNTH_PATTER, SYNTHESIS_MS);
+      const syn = await mindWait(synPending, WakeMind.parseSynthesis, 'putting your answers together', SYNTHESIS_MS);
       if (!running) return;
       if (syn) {
-        // Show the exact text we will commit. A correction starts there, and
-        // supersedes this read's guesses about the Commander.
+        const draft = offerDraft && syn.firstTask && !skipped(syn.firstTask) ? syn.firstTask : '';
+        const choices = WakeMind.confirmChoices();
+        if (draft) {
+          choices[0].label = 'Keep the mission only';
+          choices.unshift({label:'Keep the mission and review this draft', value:'draft'});
+        }
+        const proposed = gaveAnything ? syn.purpose : EXPLORING;
         const c = await Dialogue.node({
-          leadIn: syn.read, mission: syn.purpose, lines: [seg('is this the mission you want me to keep?')],
-          options: WakeMind.confirmChoices()
+          leadIn: gaveAnything ? syn.read : 'we can learn what works for you as we go.',
+          mission: proposed, draft,
+          lines: [seg(draft ? 'review this draft before starting?' : 'is this the mission you want me to keep?')],
+          options: choices
         });
         if (!running) return;
-        let purposeT = syn.purpose;
+        if (draft && c?.value === 'draft') firstTask = draft;
+        let purposeT = proposed;
         // Only pressing the explicit keep key accepts the original in edit
         // mode. A typed "no" or "skip" is not permission to adopt a guess.
         let retry = false;
         while (c && c.value === 'adjust') {
           const own = await Dialogue.node({
             lines: [seg(retry ? 'give me a direction in your words, or choose “Keep your version” below.' : 'what should my mission be?', 46, 0)],
-            customValue: retry ? '' : syn.purpose, leadIn: retry ? syn.purpose : '',
+            customValue: retry ? '' : proposed, leadIn: retry ? proposed : '', submitLabel: 'Save mission',
             options: [{ label: 'Keep your version', value: 'keep', skip: true }],
             allowCustom: true, customFirst: true, customLabel: 'the mission, in my own words', customPlaceholder: 'what this station is for…'
           });
           if (!running) return;
           if (own && own.skip && own.value === 'keep') break;
-          if (own && !own.skip && !skipped(own.value)) {
+          if (own && !own.skip && !skipped(own.value) && !unsure(own.value)) {
             purposeT = clipAnswer(String(own.value).trim());
             break;
           }
           retry = true;
         }
-        if (purposeT === syn.purpose) {
+        // Keep interpretations provisional until the read is accepted.
+        // An edit discards guesses made earlier in the conversation too.
+        if (purposeT === proposed) {
+          for (const turn of observations) upsertSynthBeliefs(turn.beliefs,turn.grounded);
+          if (grabbedMove && typeof DossierStore !== 'undefined' && DossierStore.upsert) {
+            const text = firstTask ? 'Chose this first draft for review: “' + grabbedMove + '”' : grabbedMove;
+            DossierStore.upsert('goals',{ text,source:'onboarding',weight:firstTask?'synth':'stated' });
+          }
           upsertSynthBeliefs(syn.beliefs, gaveAnything);
           if (syn.stack) upsertSynthBeliefs([{ dim: 'stack', text: syn.stack }], gaveAnything);
         }
@@ -741,13 +762,13 @@ const Onboarding = (() => {
         // 'stated' when they put it their own way, 'synth' when they confirmed the agent's synthesis.
         // A THIN run's confirmed synthesis is grounded in NOTHING the Commander said — it lands as 'seed'
         // (purpose.md still exists; the readiness gate stays honestly shut until real words arrive).
-        if (typeof DossierStore !== 'undefined' && DossierStore.upsert) { DossierStore.upsert('goals', { text: purposeT, source: 'onboarding', weight: (purposeT !== syn.purpose ? 'stated' : (gaveAnything ? 'synth' : 'seed')) }); if (purposeT !== syn.purpose || gaveAnything) ink('goals', purposeT); }   // a seed-weight thin purpose is never inked — nothing was learned
+        if (typeof DossierStore !== 'undefined' && DossierStore.upsert) { DossierStore.upsert('goals', { text: purposeT, source: 'onboarding', weight: (purposeT !== proposed ? 'stated' : (gaveAnything ? 'synth' : 'seed')) }); if (purposeT !== proposed || gaveAnything) ink('goals', purposeT); }   // a seed-weight thin purpose is never inked — nothing was learned
         // THE MISSION BECOMES A PLAN (USER-STUDY LOOP). A mission grounded in something the Commander actually
         // said (never a thin seed) is drafted into ordered steps NOW, in parallel with the cadence question, so
         // the path can be confirmed before the meeting ends — quests then have a real step to aim at on day one
         // instead of waiting for a first clean task run. The draft is the existing decomposition (one reason-only
         // call); nothing is saved until the Commander confirms it below.
-        if ((purposeT !== syn.purpose || gaveAnything) && typeof GoalStore !== 'undefined' && GoalStore.proposeDecomposition && typeof DossierStore !== 'undefined' && DossierStore.beliefs) {
+        if ((purposeT !== proposed || gaveAnything) && typeof GoalStore !== 'undefined' && GoalStore.proposeDecomposition && typeof DossierStore !== 'undefined' && DossierStore.beliefs) {
           // the belief THIS beat just wrote = the NEWEST goals belief (upsert without an id always appends). Never an
           // exact-text find: the dossier trims + caps a belief at 280 chars, so a long mission in the Commander's own
           // words never matched (the offer silently vanished), and an identical older belief would win the find.
@@ -786,11 +807,11 @@ const Onboarding = (() => {
     }
 
     // B11. THE GOAL, IN YOUR OWN WORDS — the one goal every quest steers toward (added beat; every question above stays).
-    await offerGoal();
+    if (purposeSaid !== EXPLORING) await offerGoal();
     if (!running) return;
 
     // Carry the selected proposal into an editable handoff; starting happens there, once.
-    if (grabbedMove && typeof PitchStore !== 'undefined' && PitchStore.armFirstMove) {
+    if (!interviewOnly && (firstTask || grabbedMove) && typeof PitchStore !== 'undefined' && PitchStore.armFirstMove) {
       PitchStore.armFirstMove(firstTask || grabbedMove);
     }
 
@@ -948,7 +969,7 @@ const Onboarding = (() => {
         Dialogue.open({ name: NAME, meeting: true, offer: { notNow: () => leaveInterview(false), stepAside: () => leaveInterview(true) } });
         await runLeadMeeting({ interviewOnly: true });
         if (running && Dialogue.isOpen()) Dialogue.close();
-        if (running && notifyFn) notifyFn('the dossier is real now — i know who i work for.', 'good');
+        if (running && notifyFn) notifyFn('you can review your answers in your dossier.', 'good');
       } catch (_) {
         try { if (Dialogue.isOpen && Dialogue.isOpen()) Dialogue.close(); } catch (__) {}
       } finally {

@@ -24,7 +24,8 @@ async function quickRun(answers, stopAt, wake = false, mind = null, receipts = [
       node(cfg) {
         prompts.push(cfg);
         if (prompts.length === stopAt) vm.runInContext('Onboarding.stop()', context);
-        return Promise.resolve(answers.shift() || { value: '', skip: true });
+        const answer=answers.shift();
+        return Promise.resolve(typeof answer==='function'?answer(cfg):answer || { value:'',skip:true });
       }
     },
     DossierStore: { upsert(...args) { beliefs.push(args); } },
@@ -212,5 +213,49 @@ async function quickRun(answers, stopAt, wake = false, mind = null, receipts = [
   assert.ok(!savedGoals.length && later.said.some(t => /set it any time in QUESTS/.test(t)), 'not now saves nothing and says where to set it');
   const noGoalStore = await quickRun([{value:'loose'}, {value:'I want help deciding what to build.'}, {value:'My station onboarding.'}, {value:'yes'}, {value:'wait'}], null, false, mind);
   assert.ok(!noGoalStore.prompts.some(p => p.customLabel === 'edit the steps'), 'without a goal store the meeting is unchanged');
+  // Help, uncertainty and a deliberate skip have different consequences.
+  const noIdea = [{value:'idk'},{value:'I don’t know yet.'},{value:"I’m not too sure yet"},{value:'No idea!'}];
+  for (const opening of noIdea) {
+    const unsure = await quickRun([{value:'loose'}, opening, {skip:true},{value:'wait'}],null,false,
+      d=>({text:d.includes('THE READ')?'READ: you run a store.\nPURPOSE: Run the store.\nFIRST_TASK: Order supplies.':'ACK: we can start small.\nASK: NONE'}));
+    assert(unsure.prompts[2].starters?.length,'standalone uncertainty offers concrete directions');
+    assert.equal(unsure.calls.length,0,'no model interpretation of a bare idk or a skip');
+    assert(!unsure.writes.some(p=>p.context),'uncertainty and skips never enter personal context');
+    assert(unsure.writes.some(p=>p.purpose?.includes('discover what is useful')));
+    assert(unsure.beliefs.every(([,b])=>b.weight==='seed'),'no evidence of intent from a request for help');
+    assert(!unsure.prompts.some(p=>p.draft));
+  }
+  const mixed='I don’t know how to get my game in front of players.';
+  const named=await quickRun([{value:'loose'},{value:mixed},{skip:true},{value:'yes'},{value:'wait'}],null,false,mind);
+  assert(named.writes.some(p=>p.context===mixed),'uncertainty within a substantive answer is preserved');
+  const justLooking=await quickRun([{value:'quick'},{value:'idk',custom:true},{value:'wait'}]);
+  assert.equal(justLooking.prompts.length,3);
+  assert(!justLooking.beliefs.length && justLooking.writes[0].purpose.includes('discover'));
+  const skip=await quickRun([{value:'loose'},{skip:true},{value:'yes'},{value:'wait'}],null,false,mind);
+  assert(!skip.calls.some(c=>c.includes('THE TUESDAY')),'a skip is not a request for help');
+  const moves=[];
+  const review={PitchStore:{armFirstMove:m=>moves.push(m)}};
+  const example=await quickRun([{value:'guide'},cfg=>({sample:cfg.starters[1]}),{value:'wait'}],null,false,mind,[],review);
+  assert.equal(example.calls.length,0,'samples require no model call');
+  assert.equal(example.beliefs.length,0);
+  assert(!example.writes.some(p=>p.context));
+  assert.deepEqual(moves,[example.prompts[1].starters[1].sample],'only the chosen example is prepared for review');
+  const proposal='Make a list of three screen readers to test with.';
+  const propose=d=>({text:d.includes('THE READ')
+    ? 'READ: you want an accessible menu.\nPURPOSE: Make an accessible game.\nFIRST_TASK: '+proposal
+    : 'ACK: that changes how we test.\nASK: which part is hardest to use?\nHINT: One screen is enough.\nBELIEF style: Likes dense menus.'});
+  const throughRead=[{value:'guide'},{value:'My game.',question:'what do you want to make?'},{value:'menus'}];
+  const withDraft=await quickRun([...throughRead,{value:'draft'},{value:'wait'}],null,false,propose,[],review);
+  assert.equal(withDraft.prompts[2].previous,'My game.');
+  assert.equal(withDraft.prompts[2].customPlaceholder,'One screen is enough.');
+  assert.equal(withDraft.calls.length,2,'no extra model round trip after the last answer');
+  assert(withDraft.calls[1].includes('what do you want to make?') && withDraft.calls[1].includes('menus'));
+  assert.equal(withDraft.prompts[3].draft,proposal);
+  assert.equal(moves[1],proposal);
+  const missionOnly=await quickRun([...throughRead,{value:'yes'},{value:'wait'}],null,false,propose,[],review);
+  assert.equal(missionOnly.writes.find(p=>p.purpose).purpose,'Make an accessible game.');
+  const change=await quickRun([...throughRead,{value:'adjust'},{value:'Use a simple menu.'},{value:'wait'}],null,false,propose,[],review);
+  assert(!change.beliefs.some(([dim])=>dim==='style'),'discard early guesses too when the user corrects the read');
+  assert.equal(moves.length,2,'neither editing nor accepting the mission alone chooses a task');
   console.log('onboarding-refresh: OK (quick setup, exact answers, posture, deferred profile, cancellation, first path)');
 })().catch(error => { console.error(error); process.exitCode = 1; });

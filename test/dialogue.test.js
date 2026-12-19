@@ -96,4 +96,35 @@ A.ok(/function closePanel\(\) \{[\s\S]{0,600}clearTimeout\(inkTimer\)/.test(dlgS
   s.D.close();
   A.eq(s.D.meetingPulse(1001), null, 'no input effect after teardown');
 }
+{
+  const s = require('./helpers/comms-dom').station({globals:{performance:{now:()=>1000}}});
+  s.D.open({name:'VESPER', meeting:true});
+  const starters = [
+    {label:'Make',question:'what would you make?',hint:'a first version',sample:'sketch a game'},
+    {label:'Learn',question:'what are you curious about?',hint:'a topic',sample:'explain tides'}
+  ];
+  s.D.node({lines:'where to start?',allowCustom:true,customFirst:true,starters});
+  const input=s.find('fnv-custom-in')[0];
+  const tabs=s.find('fnv-starter');
+  tabs[0].click();
+  A.eq(input.value,'','looking at a sample never enters an answer');
+  A.eq(s.find('fnv-sample-text')[0].textContent,'sketch a game','the sample can be read before choosing it');
+  input.value='my own game'; input.dispatch('input');
+  tabs[1].click();
+  A.eq(input.value,'my own game','changing a question preserves the draft');
+  A.ok(s.find('fnv-sample')[0].hidden,'cannot pick a sample over a real draft');
+  A.eq(s.find('fnv-line')[0].textContent,starters[1].question,'one question changes in place');
+  s.find('fnv-custom-send')[0].click();
+  s.D.thinking('thinking it through');
+  A.eq(s.find('fnv-detail')[0].textContent,'my own game','the answer remains visible while waiting');
+  s.D.node({lines:'keep it?',mission:'Learn.',draft:'Try a maze.',previous:'my own game'});
+  A.eq(s.find('fnv-previous')[0].textContent,'my own game','last answer stays with its follow-up');
+  A.eq(s.find('fnv-draft')[0].textContent,'Try a maze.','exact starter displayed');
+  A.eq(s.find('fnv-thinking')[0].textContent,'','no stale waiting status');
+  s.D.node({lines:'pick',customFirst:true,allowCustom:true,presets:true,options:[{label:'Make',value:'Make a prototype.'}]});
+  s.find('fnv-opt')[0].click();
+  A.eq(s.find('fnv-detail')[0].textContent,'Make','a preset is a real one-tap choice');
+  A.eq(s.find('fnv-custom-in').length,0,'preset retires the answer field');
+  s.D.close();
+}
 A.report('dialogue.test');

@@ -20,6 +20,7 @@ const Dialogue = (() => {
   let host = null, panel = null, speakerEl = null, lineEl = null, optsEl = null, moreEl = null;
   let stageEl = null, stageTitle = '', stageDetail = '';
   let leadEl = null, detailEl = null, meeting = false, lastInput = null;
+  let previousEl = null, draftEl = null, thinkingEl = null;
   function meetingPulse(now) {
     if (!open || owner !== 'ceremony' || !meeting) return null;
     return lastInput == null ? 0 : Math.max(0, 1 - Math.abs(now - lastInput) / 1200);
@@ -132,6 +133,10 @@ const Dialogue = (() => {
     renderStage();
     speakerEl = document.createElement('div'); speakerEl.className = 'fnv-speaker'; speakerEl.textContent = name;
     leadEl = document.createElement('div'); leadEl.className = 'fnv-lead';
+    previousEl = document.createElement('div'); previousEl.className = 'fnv-previous';
+    draftEl = document.createElement('div'); draftEl.className = 'fnv-detail fnv-draft';
+    thinkingEl = document.createElement('div'); thinkingEl.className = 'fnv-thinking';
+    thinkingEl.setAttribute('role','status');
     lineEl = document.createElement('div'); lineEl.className = 'fnv-line';
     detailEl = document.createElement('div'); detailEl.className = 'fnv-detail';
     // the read-gate cue: a quiet blinking prompt under the line. Hidden until a narration beat finishes typing;
@@ -144,8 +149,10 @@ const Dialogue = (() => {
     // stamp is a receipt for a write that happened, never theater.
     inkEl = document.createElement('div'); inkEl.className = 'fnv-ink';
     optsEl = document.createElement('div'); optsEl.className = 'fnv-opts';
-    panel.appendChild(stageEl); panel.appendChild(speakerEl); panel.appendChild(leadEl); panel.appendChild(lineEl);
-    panel.appendChild(detailEl); panel.appendChild(moreEl); panel.appendChild(inkEl); panel.appendChild(optsEl);
+    panel.appendChild(stageEl); panel.appendChild(speakerEl); panel.appendChild(previousEl);
+    panel.appendChild(leadEl); panel.appendChild(lineEl); panel.appendChild(detailEl);
+    panel.appendChild(draftEl); panel.appendChild(thinkingEl);
+    panel.appendChild(moreEl); panel.appendChild(inkEl); panel.appendChild(optsEl);
     if (host) { host.classList.add('fnv-host'); host.appendChild(panel); }
     else { panel.classList.add('fnv-floating'); document.body.appendChild(panel); }   // COMMS missing → free-floating fallback
   }
@@ -268,6 +275,7 @@ const Dialogue = (() => {
     if (host) host.classList.remove('fnv-host');
     if (panel) panel.remove();
     panel = speakerEl = lineEl = optsEl = moreEl = inkEl = stageEl = leadEl = detailEl = host = null;
+    previousEl = draftEl = thinkingEl = null;
     stageTitle = stageDetail = '';
     // COMMS is uncovered again: a hint that points at COMMS (navdock's coach) waits for this (org P31 review fix).
     if (wasOpen && typeof document !== 'undefined' && typeof CustomEvent === 'function') document.dispatchEvent(new CustomEvent('starnet:dialogue-closed'));
@@ -291,7 +299,15 @@ const Dialogue = (() => {
 
   // Keep the agent's response in view WHILE the Commander answers. The read
   // and the exact mission share this same screen with their confirm keys.
+  function thinking(text) {
+    if (meeting && thinkingEl) thinkingEl.textContent = text || '';
+  }
   function prepareBeat(cfg) {
+    panel.classList.toggle('fnv-compact', !!(cfg && (cfg.starters || cfg.draft || cfg.options?.length >= 6)));
+    panel.classList.toggle('fnv-proposal', !!cfg?.draft);
+    previousEl.textContent = cfg && cfg.previous || '';
+    draftEl.textContent = cfg && cfg.draft || '';
+    thinkingEl.textContent = '';
     leadEl.textContent = cfg && cfg.leadIn || '';
     detailEl.textContent = cfg && cfg.mission || '';
     detailEl.classList.toggle('fnv-mission', !!(cfg && cfg.mission));
@@ -414,11 +430,13 @@ const Dialogue = (() => {
       let settled = false;
       const finishPick = res => {
         if (settled || !pendingPick || pendingPick.finishPick !== finishPick) return;
+        if (pendingPick.question && res.custom) res.question = pendingPick.question;
         settled = true; pendingPick = null; clearKeys(); sfx('click');
         // A model reply can take seconds. Retire the old controls on the
         // accepting event, leaving a read-only echo instead of an editable lie.
         if (meeting) {
           clearOpts();
+          previousEl.textContent = draftEl.textContent = '';
           detailEl.classList.remove('fnv-mission');
           detailEl.textContent = res.label || res.value || '';
         }
@@ -466,6 +484,12 @@ const Dialogue = (() => {
       optsEl.appendChild(b); rows.push(b);
     });
     let customBtn = null;
+    if (cfg.guideLabel) {
+      const guide = document.createElement('button');
+      guide.className = 'fnv-guide'; guide.type = 'button'; guide.textContent = cfg.guideLabel;
+      guide.onclick = () => finishPick({value:'guide',label:cfg.guideLabel});
+      optsEl.appendChild(guide);
+    }
     if (cfg.allowCustom) {
       customBtn = document.createElement('button');
       customBtn.className = 'fnv-opt custom'; customBtn.type = 'button';
@@ -496,7 +520,7 @@ const Dialogue = (() => {
       const t = e.target;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
       if (e.key === 'Escape' && cfg.dismissable && !e.defaultPrevented) { e.preventDefault(); finishPick({ value: '', skip: true, dismissed: true }); return; }   // an Esc another owner used (the model dock, Local Live) is not a dismiss
-      if (e.key === 'Enter' && cfg.allowCustom) { e.preventDefault(); openCustom(cfg, finishPick); return; }
+      if (e.key === 'Enter' && cfg.allowCustom && t?.tagName !== 'BUTTON') { e.preventDefault(); openCustom(cfg, finishPick); return; }
       const n = parseInt(e.key, 10);
       if (!isNaN(n) && n >= 1 && n <= rows.length) { e.preventDefault(); rows[n - 1].click(); }
     };
@@ -505,6 +529,40 @@ const Dialogue = (() => {
 
   // Interview answers start with the user's own words. Suggestions are optional prompts,
   // never prefilled answers, and opening one preserves the draft and the original question.
+  // Trying a question changes the prompt in place. A sample never fills
+  // the user's field or passes through the answer handler.
+  function renderStarters(starters, inp, finishPick) {
+    const group = document.createElement('div'); group.className='fnv-starters';
+    group.setAttribute('role','group'); group.setAttribute('aria-label','Try a question');
+    const sample = document.createElement('div'); sample.className='fnv-sample';
+    const preview = document.createElement('div'); preview.className='fnv-sample-text';
+    const use = document.createElement('button'); use.className='fnv-guide'; use.type='button';
+    use.textContent='Try this example instead';
+    sample.appendChild(preview); sample.appendChild(use);
+    const buttons=[];
+    let current=null;
+    const refresh = () => { sample.hidden = !current || !!inp.value.trim(); };
+    for (const starter of starters) {
+      const b=document.createElement('button');
+      b.type='button'; b.className='fnv-starter'; b.textContent=starter.label;
+      b.setAttribute('aria-pressed','false');
+      b.onclick=()=>{
+        if (pendingPick?.finishPick !== finishPick) return;
+        current=starter;
+        for(const other of buttons) other.setAttribute('aria-pressed',String(other===b));
+        lineEl.textContent=pendingPick.question=starter.question;
+        inp.placeholder=starter.hint; preview.textContent=starter.sample;
+        refresh(); sfx('click');
+      };
+      buttons.push(b); group.appendChild(b);
+    }
+    use.onclick=()=>{
+      if(current && !inp.value.trim()) finishPick({sample:current,label:current.sample});
+    };
+    inp.addEventListener('input',refresh);
+    refresh(); optsEl.appendChild(group); optsEl.appendChild(sample);
+  }
+
   function renderConversation(cfg, finishPick) {
     const wrap = document.createElement('div'); wrap.className = 'fnv-custom fnv-conversation';
     const inp = document.createElement('textarea'); inp.rows = 3; inp.className = 'fnv-custom-in';
@@ -522,11 +580,24 @@ const Dialogue = (() => {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); }
     });
     send.onclick = submit;
+    if (cfg.starters) renderStarters(cfg.starters,inp,finishPick);
+    if (cfg.presets) {
+      const group=document.createElement('div'); group.className='fnv-presets';
+      for(const o of cfg.options){
+        const b=document.createElement('button'); b.className='fnv-opt'; b.type='button';
+        b.textContent=o.label;
+        b.onclick=()=>finishPick({value:o.value,label:o.label});
+        group.appendChild(b);
+      }
+      optsEl.appendChild(group);
+      inp.addEventListener('input',()=>{group.hidden=!!inp.value.trim();});
+    }
     wrap.appendChild(inp); wrap.appendChild(send); optsEl.appendChild(wrap);
     if (owner === 'ceremony' && meeting) {
       inp.addEventListener('input', () => { lastInput = performance.now(); });
       inp.focus({ preventScroll: true });
     }
+    if (cfg.presets) return;
     const suggestions = (cfg.options || []).filter(o => !o.skip && !o.open && !o.help);
     if (suggestions.length) {
       const details = document.createElement('details'); details.className = 'fnv-suggestions';
@@ -562,17 +633,26 @@ const Dialogue = (() => {
     inp.setAttribute('aria-label', cfg.customPlaceholder || 'your answer');
     const send = document.createElement('button'); send.className = 'fnv-custom-send'; send.type = 'button'; send.textContent = 'Send →'; send.setAttribute('aria-label', 'Send answer');
     const back = document.createElement('button'); back.className = 'fnv-custom-back'; back.type = 'button'; back.textContent = '‹ back';
+    if (cfg.customValue) inp.value = cfg.customValue;
+    if (cfg.submitLabel) {send.textContent=cfg.submitLabel;send.setAttribute('aria-label',cfg.submitLabel);}
+    if (cfg.validate) inp.rows=5;
     wrap.appendChild(back); wrap.appendChild(inp); wrap.appendChild(send);
     optsEl.appendChild(wrap);
     const submit = () => {
       const v = inp.value.trim();
       if (!v) { if (cfg.skipOnEmpty) finishPick({ value: '', skip: true, custom: true }); else inp.focus(); return; }
+      if (cfg.validate) {
+        const issue=cfg.validate(v);
+        if (issue) {inp.setCustomValidity(issue); inp.reportValidity(); return;}
+      }
       finishPick({ value: v, label: v, custom: true });
     };
     send.onclick = submit;
-    back.onclick = () => { clearKeys(); renderOptions(cfg, finishPick); };
+    back.onclick = () => { if(cfg.validate) cfg.customValue=inp.value; clearKeys(); renderOptions(cfg, finishPick); };
+    inp.addEventListener('input', () => { if(cfg.validate) inp.setCustomValidity(''); });
     inp.addEventListener('keydown', e => {
-      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); }
+      if(e.isComposing)return;
+      if (e.key === 'Enter' && !e.shiftKey && (!cfg.validate || e.ctrlKey || e.metaKey)) { e.preventDefault(); submit(); }
       else if (e.key === 'Escape') { e.preventDefault(); back.onclick(); }
     });
     setTimeout(() => inp.focus(), 30);
@@ -601,7 +681,7 @@ const Dialogue = (() => {
     pendingPick.finishPick(res);
     return true;
   }
-  return { open: openPanel, close: closePanel, say, node, answer, setName, setStage, ink, meetingPulse, yieldTour, stepAside, preempt, owner: () => (open ? owner : null), OWNER_RULES, isOpen: () => open, codename, isUnnamed };
+  return { open: openPanel, close: closePanel, say, node, answer, setName, setStage, ink, thinking, meetingPulse, yieldTour, stepAside, preempt, owner: () => (open ? owner : null), OWNER_RULES, isOpen: () => open, codename, isUnnamed };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { Dialogue };

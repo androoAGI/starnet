@@ -246,4 +246,17 @@ A.ok(!/Date\.now|Math\.random|new Date\(/.test(src), 'wakemind.js is determinist
   A.ok(/never restate them/.test(s), 'and is told the verbatim bench is already recorded');
 }
 
+{
+  const guide=W.buildDigReply({remaining:1,conversation:[{question:'where to begin?',helpRequested:true}]});
+  A.ok(!/answer was thin/.test(guide) && guide.includes('low-pressure'),'a request for guidance is not a refusal');
+  const response=W.parseDigReply('ACK: that saves time.\nASK: whose notes? when?\nHINT: A name is enough.');
+  A.eq(response.ask,'whose notes?','only one question per turn');
+  A.eq(response.hint,'A name is enough.','a hint is separate from the question');
+  const guided=W.buildSynthesis({opening:'what do you want to make?',tuesday:'a game',offerDraft:true});
+  A.ok(guided.includes('what do you want to make?') && /^FIRST_TASK:/m.test(guided),'the first draft gets the answer in context');
+  A.ok(!/FIRST_TASK:/.test(W.buildSynthesis({thin:true,offerDraft:true})),'no draft requested without an answer');
+  const header='READ: okay\nPURPOSE: Build a game.\nFIRST_TASK: ';
+  A.eq(W.parseSynthesis(header+'Outline a maze.').firstTask,'Outline a maze.','a proposed task stays separate from the mission');
+  A.ok(!W.parseSynthesis(header+'X'.repeat(260)).firstTask,'drop an overlong task rather than losing its conditions');
+}
 A.report('wakemind.test');

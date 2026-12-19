@@ -109,6 +109,56 @@
   background:rgba(var(--ph-rgb),.16); border:1px solid var(--ph); border-radius:8px; box-shadow:none;
 }
 .fnv-meeting :is(.fnv-custom-send,.fnv-more):enabled:is(:hover,:focus-visible) { color:#fff; background:rgba(var(--ph-rgb),.25); }
+
+/* Personal questions share the same screen, even while trying a different
+   prompt. Keep one answer in view above the agent's reply. */
+.fnv-previous:empty,.fnv-thinking:empty,.fnv-draft:empty {display:none;}
+.fnv-meeting .fnv-previous {
+  padding:3px 0 3px 13px; border-left:2px solid rgba(var(--ph-rgb),.58);
+  color:var(--echo); font:20px/1.22 VT323,monospace;
+  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden;
+}
+.fnv-meeting .fnv-previous:empty {display:none;}
+.fnv-meeting .fnv-previous::before {content:'YOU'; letter-spacing:1.5px; font-size:16px; color:var(--ph); margin-right:11px;}
+.fnv-meeting :is(.fnv-mission,.fnv-draft,.fnv-sample)::before {
+  display:block; color:var(--echo); font:16px/1 VT323,monospace; margin-bottom:7px; letter-spacing:1.7px;
+}
+.fnv-meeting .fnv-mission::before {content:'MISSION';}
+.fnv-meeting .fnv-draft::before {content:'FIRST TASK  /  FOR REVIEW';}
+.fnv-meeting .fnv-sample::before {content:'EXAMPLE  /  FOR REVIEW';}
+.fnv-meeting .fnv-draft {color:var(--voice); border-color:rgba(var(--ph-rgb),.52);}
+.fnv-meeting .fnv-thinking {color:var(--echo); font:18px/1.2 VT323,monospace;}
+.fnv-meeting .fnv-thinking::before {content:'···'; letter-spacing:3px; margin-right:9px; color:var(--ph);}
+.fnv-meeting :is(.fnv-guide,.fnv-starter) {
+  margin:0; padding:8px 12px; color:var(--voice); font:19px/1.2 VT323,monospace;
+  cursor:pointer; background:rgba(var(--ph-rgb),.06); border:1px solid rgba(var(--ph-rgb),.32);
+  box-shadow:none; border-radius:8px; text-align:left; text-transform:none; letter-spacing:0;
+}
+.fnv-meeting .fnv-guide {
+  color:var(--echo); border:0; border-radius:0; padding:10px 0; background:none;
+  align-self:flex-start;
+}
+.fnv-meeting .fnv-guide::after {content:' →'; color:var(--ph-bright);}
+.fnv-meeting .fnv-guide:is(:hover,:focus-visible) {color:#fff; text-decoration:underline; text-underline-offset:4px;}
+.fnv-meeting :is(.fnv-starter,.fnv-guide):focus-visible {outline:1px solid var(--ph); outline-offset:2px;}
+.fnv-meeting .fnv-starters {grid-column:1/-1; grid-row:1; display:flex; gap:7px; flex-wrap:wrap;}
+.fnv-meeting .fnv-starter {flex:auto; padding:8px 9px; text-align:center;}
+.fnv-meeting .fnv-starter:is(:hover,[aria-pressed=true]) {border-color:var(--ph); background:rgba(var(--ph-rgb),.2);color:#fff;}
+.fnv-meeting .fnv-opts:has(.fnv-starters) .fnv-custom-in {grid-row:2;}
+.fnv-meeting .fnv-opts:has(.fnv-starters) .fnv-custom-send {grid-row:3;}
+.fnv-meeting .fnv-sample {
+  grid-column:1/-1; grid-row:4; margin-top:6px; border-top:1px solid rgba(var(--ph-rgb),.29); padding:15px 0 0;
+  font:19px/1.22 VT323,monospace; color:var(--echo);
+}
+.fnv-meeting .fnv-sample .fnv-guide {color:var(--voice); padding-bottom:3px;}
+.fnv-meeting .fnv-presets:not([hidden]) {grid-column:1/-1; grid-row:3; display:grid; gap:8px; grid-template-columns:repeat(2,minmax(0,1fr));}
+.fnv-meeting .fnv-presets .fnv-opt {min-width:0; overflow-wrap:anywhere;}
+@media (max-height:760px),(max-width:960px){
+  .fnv-meeting .fnv-detail {font-size:18px;padding:9px 12px;}
+  .fnv-meeting .fnv-starter {padding:7px 8px;font-size:18px;}
+  .fnv-meeting .fnv-previous {-webkit-line-clamp:2;}
+  .fnv-meeting .fnv-custom-in {min-height:70px;}
+}
 .fnv-meeting .fnv-suggestions { font-size:18px; color:var(--echo); }
 .fnv-meeting .fnv-suggestions summary { overflow-wrap:anywhere; }
 .fnv-meeting.fnv-text-first .fnv-opt.skip { width:fit-content; padding:6px 8px; font-size:17px; }
@@ -186,11 +236,21 @@ html:has(.wake-meeting) #screen-game .fnv-meeting .fnv-opt { font-size:20px; }
 html.wake-return::view-transition-old(root),
 html.wake-return::view-transition-new(root) { animation-duration:.62s; animation-timing-function:ease-in-out; }
 #screen-game.wake-meeting .fnv-meeting .fnv-custom-in { background:rgba(0,5,12,.6); }
+html body #screen-game.wake-meeting #chat-panel .fnv-meeting.show.fnv-proposal {
+  padding-block:8vh 3vh; gap:13px;
+}
 @media (max-height:740px), (max-width:1100px) {
   html body #screen-game.wake-meeting #chat-panel .fnv-meeting.show {
-    inset:0 auto 0 47%; width:51%; padding:6% 12px 3%; gap:12px;
+    inset:0 auto 0 47%; width:51%; padding:5vh 12px 2vh; gap:11px;
   }
-  #screen-game.wake-meeting .fnv-meeting .fnv-opt { padding:10px 12px; }
+  html body #screen-game.wake-meeting #chat-panel .fnv-meeting.show.fnv-compact {
+    padding-block:3.6vh 2vh; gap:9px;
+  }
+  #screen-game.wake-meeting .fnv-meeting .fnv-opt { padding:8px 12px; }
+  #screen-game.wake-meeting .fnv-meeting .fnv-stage { padding-bottom:9px; }
+  #screen-game.wake-meeting .fnv-meeting .fnv-sample { padding-top:10px; }
+  #screen-game.wake-meeting .fnv-meeting.fnv-proposal .fnv-detail {font-size:18px; line-height:1.21; padding:8px 12px;}
+  #screen-game.wake-meeting .fnv-meeting.fnv-compact .fnv-opt {padding-block:7px;}
 }
 @media (max-aspect-ratio:19/20) {
   body:has(.arrival-controls) #screen-game::after,
