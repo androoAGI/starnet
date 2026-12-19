@@ -1,3 +1,5 @@
+2026-12-19 - Merged agy-lead-1218 locally at 030749eea. Guardian 7/7 with 2,036 fast and 454 serial HTTP checks. Windows upgrade from 0.16.0, 2,642 installed files verified and desktop smoke 9/9. The UI-only beginner run passed. Release held for four open P1s.
+
 2026-12-18 - Merged audits-017-1218 locally at 3d66d240e for deep project Discovery IDs, Recruit and saved-floor checks. The same commit passed Guardian 7/7, fast 2036, serial HTTP 454 and 37 claims. Public release remains on hold.
 
 2026-12-18 - Local integration a53c08ab2 includes readiness-017-1217 ca7a52ea2, receipt-order-1217 b80b72f7b, history-review-1218 798fc38a1, crew-history-1218 0bf141b60 and file-open-1218 53746d2b6. Fast 2036 passed. HTTP 454 passed after one phone-session retry (shadow 20420 then passed six quiet repeats). Upgrade preserved 41 with eight baseline failures. Verified five disappearing attachments, draft recovery and delayed search. Recruit and Notifications screenshot drivers also failed on 45d57163f. Release on hold.
@@ -165,8 +167,8 @@ own runner (Q1 Guardian, Q2 Beginner Run, Q4 Janitor) or the Overseer digest; th
 
 | Crew member | Question it answers | Last run | Result | Open findings |
 | --- | --- | --- | --- | --- |
-| Green Guardian | Is trunk green and does the app still boot + look right? | 2026-09-17 08:26Z @ 98e70fc0 | GREEN | 1 |
-| Beginner Run | Can a brand-new user reach first value, unassisted? | 2026-10-12T02:31:46.882Z · ui-only · 39173ms | PASS | 0 |
+| Green Guardian | Is trunk green and does the app still boot + look right? | 2026-12-19 09:13Z @ 030749ee | GREEN | 0 |
+| Beginner Run | Can a brand-new user reach first value, unassisted? | 2026-12-19T09:22:41.921Z · ui-only · 42753ms | PASS | 0 |
 | Truth Auditor | Does the UI show what actually happened? | 2026-07-01 23:28Z (in Guardian cycle) | GREEN | 0 |
 | Visual Auditor | Is the rendered game coherent? (needs eyes) | — (local /loop; not headless) | — | 0 |
 | Overseer | What broke today, what needs Andrew? | 2026-07-01 (digest rendered) | 0 P0 · 106 P2 | — |
