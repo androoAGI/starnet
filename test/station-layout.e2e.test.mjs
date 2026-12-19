@@ -276,7 +276,7 @@ try {
     } finally { probe.remove(); }
   })()`);
   check('crowded picker keeps multi-line assignments inside cards and below names',
-    picker?.wrapped >= 4 && picker.scrolls && picker.gap >= 0 && picker.overflow <= 1, JSON.stringify(picker));
+    picker?.wrapped >= 4 && picker.scrolls && picker.gap >= 1 && picker.overflow <= 1, JSON.stringify(picker));
   // The explicit run boundary can still publish while Build stays open; closing Build publishes the next edit.
   const published = await evalJS(cdp, '(async () => { await World.syncPlan(); World.rebake(); return {build:Build.isOpen(),sync:World.planStatus()}; })()');
   check('explicit plan sync still publishes a held edit', published.build && !published.sync.pending && !published.sync.inflight
