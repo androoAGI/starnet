@@ -42,17 +42,24 @@ async function readStream(res) {
     body: JSON.stringify({ name: 'crew_list', args: {} }) }, opts || {}));
   try {
     await fx.start();
+    A.eq((await fx.json('POST', '/api/roster', { agents: [
+      { agentId: 'agent', name: 'Sol', role: 'Review my notes', system: 'PRIVATE_DOSSIER', model: 'gemini-4-neon-high', provider: 'antigravity' },
+      { agentId: 'worker-local', name: 'River', model: 'model/private-worker', provider: 'openrouter', system: 'PRIVATE_DOSSIER' }
+    ] })).status, 200, 'station knows the local crew without a connected page');
 
     // ---- a crew call inside a live run ----
-    const ev1 = await readStream(await run('please call crew_list'));
+    const ev1 = await readStream(await run('please call crew_list {"agentId":"worker-local"}'));
     const reply1 = replyOf(ev1);
     A.ok(/crew tools: crew_list,crew_dispatch,crew_message,memory_search /.test(reply1), 'agy sees exactly the four crew tools: ' + reply1);
     A.ok(/crew_list: /.test(reply1) && !/\[error\]/.test(reply1), 'a crew call runs as the station tool (team.config) and its answer reaches agy: ' + reply1);
+    A.ok(/worker-local/.test(reply1) && /River/.test(reply1) && !/REFUSED|PRIVATE_DOSSIER|private-worker/.test(reply1),
+      'the answer actually names the worker, without its documents or provider configuration: ' + reply1);
     A.ok(!/permissions_respond/.test(reply1), 'never a permission answer');
     const servers = rows().filter(r => r.mcpServers).pop();
     A.eq(servers && servers.mcpServers.map(s => s.name), ['starnet-crew'], 'one StarNet MCP server, the crew link');
-    A.eq(servers && servers.mcpServers[0].env, ['STARNET_CREW_URL', 'STARNET_CREW_TOKEN'], 'it carries only the door and its own token');
+    A.eq(servers && servers.mcpServers[0].env, ['STARNET_CREW_URL', 'STARNET_CREW_TOKEN', 'STARNET_CREW_PROFILE'], 'the owner lead gets a bounded station profile');
     const values = servers.mcpServers[0].values;
+    A.eq(JSON.parse(values.STARNET_CREW_PROFILE), { name: 'Sol', purpose: 'Review my notes' }, 'only the lead name and purpose enter the crew server');
     A.ok(/^http:\/\/127\.0\.0\.1:\d+\/agy-crew$/.test(values.STARNET_CREW_URL), 'the door is loopback: ' + values.STARNET_CREW_URL);
     A.ok(/^[0-9a-f]{64}$/.test(values.STARNET_CREW_TOKEN) && values.STARNET_CREW_TOKEN !== fx.token, 'its token is its own, never the station key');
     A.ok(ev1.some(e => e.name === 'agent.tool_call' && e.payload.name === 'agy_execute'), 'the crew call shows on the station as agy\'s tool');

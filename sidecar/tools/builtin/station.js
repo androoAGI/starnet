@@ -296,12 +296,23 @@
       }
     };
 
+    // The Antigravity link's crew_list can read the local roster without an attached page. The host
+    // decides when that is allowed. It can never satisfy a document lookup or a refused page request.
+    async function agentConfig(args) {
+      const agentId = args && args.agentId;
+      const rows = !agentId && deps.crewRoster && deps.crewRoster();
+      if (rows) {
+        const agents = Array.from(rows, ([id, a]) => ({ id: String(id), name: String(a.name || id) }));
+        return { ok: true, result: { agents } };
+      }
+      return ask('station.agent_config', { agentId });
+    }
     const agentConfigTool = {
       name: 'team.config', capability: 'orchestrator', impact: 'none', scope: 'read', requiresConsent: false,
       description: 'List crew IDs and names, or pass an exact agentId to read that agent\'s current Dossier documents: identity, purpose, manual (standing orders), and context. Read the target before changing it with team.configure. Notebook memory does not edit these documents.',
       schema: { type: 'object', properties: { agentId: { type: 'string' } } },
       run: async (args) => {
-        const out = await ask('station.agent_config', { agentId: args && args.agentId });
+        const out = await agentConfig(args);
         // revealTools: reading a Dossier is the step before editing it — team.configure is one call away even where a
         // tool budget holds it deferred (a no-op wherever it is already advertised; loop.js reveal)
         return out.ok ? { content: JSON.stringify(out.result), summary: 'crew configuration', control: { revealTools: ['team.configure'] } } : refuse(out.error);

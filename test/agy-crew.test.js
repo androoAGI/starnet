@@ -104,6 +104,10 @@ const argvLog = path.join(tmp, 'argv.log');
     A.eq(runner.sessions(), 1, 'the conversation keeps one warm agy');
   }
   {
+    const empty = await go('end with no answer');
+    A.eq([empty.res.reason, empty.res.failureCode, empty.names.includes('agent.run.error')], ['error', 'agy_empty_reply', true], 'an empty turn is an explicit error');
+    const image = await go('', { messages: [{ role: 'user', content: [{ type: 'text', text: 'describe' }, { type: 'image_url' }] }] });
+    A.eq([image.res.reason, image.res.failureCode], ['error', 'agy_attachment'], 'never silently drop an attachment');
     const r = await go('second message', { model: 'gemini-4-carbon-high' });
     A.ok(/model gemini-4-carbon-high/.test(r.res.text), 'the picked model is set on the session: ' + r.res.text);
     const starts = fs.readFileSync(argvLog, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)).filter(x => x.argv);
@@ -175,6 +179,55 @@ const argvLog = path.join(tmp, 'argv.log');
     A.eq(r2.res.reason, 'done', 'a changed fence restarts agy with the new flags');
     const lines = fs.readFileSync(argvLog, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)).filter(x => x.argv && x.argv[0] === 'acp');
     A.eq(lines[lines.length - 1].argv, ['acp', '--sandbox'], 'the fence is never carried across a change');
+  }
+  {
+    // Real ACP turns + the host's cancellation cascade. Hold the second prompt while the first Stop's
+    // grace callback is exercised. No timing assumption about how quickly the worker or the child starts.
+    const { sidecarTopLevelFunction } = require('./helpers/source.js');
+    const { makeSubagentManager } = require('../sidecar/subagents.js');
+    const subagents = makeSubagentManager({ fs, pathMod: path, file: path.join(tmp, 'workers.json'),
+      clock: { now: () => ++t }, emit() {}, newId: () => 'child-' + (++t) });
+    const cascadeCancelToWorkers = require('vm').runInNewContext('(' + sidecarTopLevelFunction('cascadeCancelToWorkers') + ')',
+      { subagents, console: { warn() {} }, failNote(tag, err) { throw err; } });
+    let current = null, opens = 0;
+    const timers = [];
+    const link = {
+      servers() { opens++; return []; }, forget() {},
+      arm(key, fn) { current = fn(); return () => { current = null; }; }
+    };
+    const q = makeAgyRunner({ host, link, cascadeCancelToWorkers, now: () => ++t,
+      setTimer(fn, ms) { const timer = { fn, ms }; timers.push(timer); return timer; }, clearTimer(timer) { timer.cleared = true; } });
+    const turn = id => {
+      let ready;
+      const ac = new AbortController(), started = new Promise(resolve => { ready = resolve; });
+      const done = q.run({ agentId: 'a1', runId: id, streamId: 's1', sessionKey: 'a1|s1', cwd: tmp, signal: ac.signal,
+        crewTool: () => id, messages: [{ role: 'user', content: 'wait for it' }],
+        emit(name) { if (name === 'agent.tool_call' || name === 'agent.run.end') ready(); } });
+      return { ac, started, done };
+    };
+    try {
+      const a = turn('first');
+      await a.started;
+      const child = subagents.start({ leadId: 'a1', agentId: 'worker', prompt: 'stay busy', parentRunId: 'first' }, () => new Promise(() => {}));
+      const skipped = turn('skipped'), b = turn('second');
+      skipped.ac.abort();
+      await new Promise(resolve => setImmediate(resolve));
+      A.eq(current, 'first', 'a queued prompt cannot steal the active crew link');
+      a.ac.abort();
+      A.eq((await a.done).reason, 'cancelled', 'the first turn acknowledged Stop');
+      A.eq((await skipped.done).reason, 'cancelled', 'a queued Stop never starts a prompt');
+      A.eq(subagents.get(child.id).status, 'interrupted', 'Stop reaches the background worker');
+      await b.started;
+      A.eq([opens, current], [1, 'second'], 'the next prompt alone owns the warm connection');
+      const grace = timers.find(timer => timer.ms === 5000);
+      A.ok(grace && grace.cleared, 'the acknowledged Stop disarmed its deadline');
+      if (grace) grace.fn();
+      A.eq(q.sessions(), 1, 'even a stale deadline cannot kill the next prompt');
+      const pending = turn('forgotten');
+      q.closeStream('s1');
+      A.eq([(await b.done).reason, (await pending.done).reason, q.sessions(), current],
+        ['cancelled', 'cancelled', 0, null], 'forget closes warm context, aborts queued work and drops the binding');
+    } finally { q.closeAll(); }
   }
   {
     const signedOut = makeAgyRunner({ host: makeAgyHost({ env: Object.assign({}, env, { FAKE_AGY_SIGNED_OUT: '1' }) }) });

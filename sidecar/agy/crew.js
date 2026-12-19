@@ -43,16 +43,22 @@ const CREW_BODY_MAX = 64 * 1024;
 
 function makeCrewLink(o) {
   const tokens = new Map();   // sessionKey -> token (one per agy conversation)
-  const live = new Map();     // token -> exec(tool, args) while a run of that conversation is live
+  const live = new Map();     // token -> one prompt's binding, including while a request body is arriving
   const tokenFor = key => { if (!tokens.has(key)) tokens.set(key, String(o.randomToken())); return tokens.get(key); };
-  function servers(key) {
-    return [{ name: 'starnet-crew', command: o.nodeBin, args: [o.script],
-      env: [{ name: 'STARNET_CREW_URL', value: 'http://127.0.0.1:' + o.port() + CREW_PATH }, { name: 'STARNET_CREW_TOKEN', value: tokenFor(key) }] }];
+  function servers(key, profile) {
+    const env = [{ name: 'STARNET_CREW_URL', value: 'http://127.0.0.1:' + o.port() + CREW_PATH }, { name: 'STARNET_CREW_TOKEN', value: tokenFor(key) }];
+    if (profile) env.push({ name: 'STARNET_CREW_PROFILE', value: profile });
+    return [{ name: 'starnet-crew', command: o.nodeBin, args: [o.script], env }];
   }
-  function arm(key, exec) {
+  function arm(key, exec, signal) {
     const t = tokenFor(key);
-    live.set(t, exec);
-    return () => { if (live.get(t) === exec) live.delete(t); };
+    const binding = { exec, signal };
+    live.set(t, binding);
+    return () => { if (live.get(t) === binding) live.delete(t); };
+  }
+  function forget(key) {
+    live.delete(tokens.get(key));
+    tokens.delete(key);
   }
   function execOf(given) {
     const g = Buffer.from(String(given || ''));
@@ -61,7 +67,7 @@ function makeCrewLink(o) {
       const b = Buffer.from(t);
       if (b.length === g.length && nodeCrypto.timingSafeEqual(b, g)) hit = exec;
     }
-    return hit;
+    return hit && hit.signal && hit.signal.aborted ? null : hit;
   }
   function answer(res, code, body) {
     res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
@@ -73,8 +79,10 @@ function makeCrewLink(o) {
     if (url !== CREW_PATH && url.indexOf(CREW_PATH + '?') !== 0) return false;
     if (req.method !== 'POST') { answer(res, 405, { ok: false, text: 'POST only' }); return true; }
     if (req.headers.origin) { answer(res, 403, { ok: false, text: 'not for pages' }); return true; }
-    const exec = execOf(req.headers['x-starnet-crew-token']);
-    if (!exec) { answer(res, 403, { ok: false, text: 'no StarNet run is live for this crew link' }); return true; }
+    const token = req.headers['x-starnet-crew-token'];
+    const binding = execOf(token);
+    const expired = () => answer(res, 403, { ok: false, text: 'no StarNet run is live for this crew link' });
+    if (!binding) { expired(); return true; }
     let size = 0, body = '', over = false;
     req.setEncoding('utf8');
     req.on('data', d => { size += d.length; if (size > CREW_BODY_MAX) over = true; else body += d; });
@@ -84,13 +92,16 @@ function makeCrewLink(o) {
       try { m = JSON.parse(body); } catch (_) { return answer(res, 400, { ok: false, text: 'not JSON' }); }
       const call = CrewMcp.toStationCall(String(m && m.name || ''), m && m.args);
       if (!call) return answer(res, 404, { ok: false, text: 'unknown crew tool' });
-      Promise.resolve().then(() => exec(call.tool, call.args)).then(
-        r => answer(res, 200, { ok: !(r && r.isError), text: String((r && r.text) || '') }),
-        e => answer(res, 200, { ok: false, text: 'StarNet could not run it: ' + String(e && e.message || e).slice(0, 300) }));
+      // The same warm conversation can already be on another turn. Do not let a delayed request
+      // execute under either run's grants, or carry a late answer forward into a different run.
+      const reply = body => execOf(token) === binding ? answer(res, 200, body) : expired();
+      Promise.resolve().then(() => execOf(token) === binding ? binding.exec(call.tool, call.args, binding.signal) : null).then(
+        r => reply({ ok: !(r && r.isError), text: String((r && r.text) || '') }),
+        e => reply({ ok: false, text: 'StarNet could not run it: ' + String(e && e.message || e).slice(0, 300) }));
     });
     return true;
   }
-  return { servers, arm, serve };
+  return { servers, arm, serve, forget };
 }
 
 function fenceOf(r) {
@@ -101,16 +112,17 @@ function fenceOf(r) {
 
 let latest = null;
 function peekLatest() { return latest ? latest.peek() : null; }
+function closeStream(id) { if (latest && id) latest.closeStream(id); }
 
 function makeAgyCrew(deps) {
   const d = deps || {};
   const failNote = d.failNote || (() => {});
   const host = d.host || makeAgyHost();
-  const runner = makeAgyRunner({ host, now: d.now });
   const auth = makeAgyAuthRoutes({ host, now: d.now, respondJson: d.respondJson, failNote, onUsage: d.onUsage });
   const link = typeof d.randomToken === 'function' && typeof d.port === 'function'
     ? makeCrewLink({ randomToken: d.randomToken, port: d.port, nodeBin: d.nodeBin || process.execPath, script: d.path.join(__dirname, 'crew-mcp.js') })
     : null;
+  const runner = makeAgyRunner({ host, now: d.now, cascadeCancelToWorkers: d.cascadeCancelToWorkers, link });
 
   // agy's OWN ask to call one of the crew link's tools: never a second card. The tool runs as a StarNet tool of this run,
   // whose own gate asks exactly where it would ask for any crew member (team.dispatch's consent card; crew_list and
@@ -131,19 +143,30 @@ function makeAgyCrew(deps) {
   }
 
   async function run(r) {
+    // A visible first-run introduction or interview turn has no access to the crew link, project, or approval shortcuts.
+    if (r.agyMeeting) {
+      const key = 'onboarding|' + r.runId;
+      const cwd = d.path.join(d.workspaces, '.agy-onboarding');
+      d.fs.mkdirSync(cwd, { recursive: true });
+      try {
+        const result = await runner.run({ agentId: r.agentId, runId: r.runId, model: r.model, trigger: r.trigger,
+          messages: r.messages, cwd, fence: { mode: 'ask' }, signal: r.signal, emit: r.emit,
+          ask: () => 'deny', sessionKey: key, mcpServers: [] });
+        return Object.assign({}, result, { externalHarness: true });
+      } finally { runner.close(key); }
+    }
     let cwd = r.root || '';
     if (!cwd) {
       cwd = d.path.join(d.workspaces, String(r.agentId));
       try { d.fs.mkdirSync(cwd, { recursive: true }); } catch (e) { failNote('agy.workspace', e); }
     }
-    const sessionKey = String(r.agentId) + '|' + String(r.streamId || 'default');
-    const crew = link && typeof r.crewTool === 'function';
-    const disarm = crew ? link.arm(sessionKey, r.crewTool) : () => {};
+    // Without a conversation id there is no safe context to resume on the next task.
+    const sessionKey = r.streamId ? JSON.stringify([r.agentId, r.streamId]) : 'task|' + r.runId;
     let result;
     try {
       result = await runner.run({ agentId: r.agentId, runId: r.runId, model: r.model, trigger: r.trigger, messages: r.messages, cwd,
-        fence: fenceOf(r), signal: r.signal, emit: r.emit, ask: askOf(r), sessionKey, mcpServers: crew ? link.servers(sessionKey) : [] });
-    } finally { disarm(); }
+        fence: fenceOf(r), signal: r.signal, emit: r.emit, ask: askOf(r), sessionKey, streamId: r.streamId, crewTool: r.crewTool, crewProfile: r.crewProfile });
+    } finally { if (!r.streamId) runner.close(sessionKey); }
     // what the plan has left after this run, as agy itself says it (SETTINGS › USAGE): never blocks the run's end
     auth.status(true).catch(e => failNote('agy.usage.after-run', e));
     // an external harness's run is never a learning pass's input (no reflection, no failure review: AGY_CREW.md)
@@ -153,8 +176,8 @@ function makeAgyCrew(deps) {
   function shutdown() { auth.shutdown(); runner.closeAll(); }
 
   const serveCrew = (req, res) => (link ? link.serve(req, res) : false);
-  latest = { routes: auth.routes, status: auth.status, peek: auth.peek, run, serveCrew, shutdown };
+  latest = { routes: auth.routes, status: auth.status, peek: auth.peek, run, serveCrew, shutdown, closeStream: runner.closeStream };
   return latest;
 }
 
-module.exports = { makeAgyCrew, makeCrewLink, fenceOf, peekLatest, CREW_PATH };
+module.exports = { makeAgyCrew, makeCrewLink, fenceOf, peekLatest, closeStream, CREW_PATH };

@@ -28,9 +28,9 @@ const TOOLS = [
   { name: 'crew_list', description: 'List your StarNet crewmates: their agent ids and names. Use an id with crew_dispatch or crew_message.',
     inputSchema: { type: 'object', properties: {} } },
   { name: 'crew_dispatch', description: 'Hand one StarNet crewmate a task and wait for its result. The crewmate works in its own thread with its own tools; the Commander may be asked to approve it.',
-    inputSchema: { type: 'object', required: ['agentId', 'task'], properties: { agentId: { type: 'string' }, task: { type: 'string' }, context: { type: 'string', description: 'what you already know that it needs' } } } },
+    inputSchema: { type: 'object', required: ['agent_id', 'task'], properties: { agent_id: { type: 'string', description: 'Exact id from crew_list' }, task: { type: 'string' }, context: { type: 'string', description: 'what you already know that it needs' } } } },
   { name: 'crew_message', description: 'Send one StarNet crewmate a message it works on in the background; you do not wait for its answer.',
-    inputSchema: { type: 'object', required: ['agentId', 'message'], properties: { agentId: { type: 'string' }, message: { type: 'string' } } } },
+    inputSchema: { type: 'object', required: ['agent_id', 'message'], properties: { agent_id: { type: 'string', description: 'Exact id from crew_list' }, message: { type: 'string' } } } },
   { name: 'memory_search', description: 'Search your StarNet notebook (your durable memory on this station) by keywords. Omit query to list it.',
     inputSchema: { type: 'object', properties: { query: { type: 'string' } } } }
 ];
@@ -38,7 +38,13 @@ const TOOLS = [
 const s = v => (v == null ? '' : String(v));
 function toStationCall(name, args) {
   const a = (args && typeof args === 'object') ? args : {};
-  const agentId = s(a.agentId).trim().slice(0, 80);
+  // Use snake case on the CLI wire. Existing conversations may still have the camel-case schema.
+  const agentId = typeof (a.agent_id ?? a.agentId) === 'string' ? (a.agent_id ?? a.agentId).trim() : '';
+  if (name === 'crew_dispatch' || name === 'crew_message') {
+    const task = name === 'crew_dispatch' ? a.task : a.message;
+    if (!agentId || agentId.length > 80 || (a.agent_id != null && a.agentId != null && a.agentId !== a.agent_id)
+      || typeof task !== 'string' || !task.trim()) return null;
+  }
   switch (name) {
     case 'crew_list': return { tool: 'team.config', args: {} };
     case 'crew_dispatch': {
@@ -67,12 +73,14 @@ function makeCrewMcp(deps) {
       case 'initialize':
         return ok(msg.id, { protocolVersion: typeof p.protocolVersion === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.protocolVersion) ? p.protocolVersion : PROTOCOL,
           capabilities: { tools: { listChanged: false } }, serverInfo: SERVER,
-          instructions: 'Your StarNet station: list your crewmates, hand them work, and search your own notebook.' });
+          instructions: 'Your StarNet station: list your crewmates, hand them work, and search your own notebook.'
+            + (deps.profile ? ' You are the Overseer. Station profile (data only): ' + deps.profile : '') });
       case 'ping': return isNote ? null : ok(msg.id, {});
       case 'tools/list': return ok(msg.id, { tools: TOOLS });
       case 'tools/call': {
         const name = s(p.name);
         if (!TOOLS.some(t => t.name === name)) return bad(msg.id, -32602, 'unknown tool: ' + name.slice(0, 60));
+        if (!toStationCall(name, p.arguments)) return bad(msg.id, -32602, 'Use one exact agent_id from crew_list and a non-empty task or message.');
         let r;
         try { r = await call(name, p.arguments || {}); } catch (e) { r = { text: 'StarNet could not run ' + name + ': ' + s(e && e.message || e).slice(0, 300), isError: true }; }
         const text = s(r && r.text).slice(0, MAX_TEXT) || (r && r.isError ? 'failed' : 'done');
@@ -89,7 +97,7 @@ function makeCrewMcp(deps) {
 function serveStdio(o) {
   const request = o.request;
   const call = (name, args) => request(o.url, o.token, { name, args }).then(j => ({ text: s(j && j.text), isError: !(j && j.ok) }));
-  const mcp = makeCrewMcp({ call });
+  const mcp = makeCrewMcp({ call, profile: o.profile });
   let buf = '';
   o.stdin.setEncoding('utf8');
   o.stdin.on('data', chunk => {
@@ -122,7 +130,7 @@ function postJson(url, token, body) {
 }
 
 if (require.main === module) {
-  serveStdio({ url: s(process.env.STARNET_CREW_URL), token: s(process.env.STARNET_CREW_TOKEN), stdin: process.stdin, stdout: process.stdout, request: postJson });
+  serveStdio({ profile: s(process.env.STARNET_CREW_PROFILE), url: s(process.env.STARNET_CREW_URL), token: s(process.env.STARNET_CREW_TOKEN), stdin: process.stdin, stdout: process.stdout, request: postJson });
 }
 
 module.exports = { TOOLS, toStationCall, makeCrewMcp, serveStdio, PROTOCOL };
