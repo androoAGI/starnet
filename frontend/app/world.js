@@ -10030,19 +10030,10 @@ const World = (() => {
   let chanES = null, connPollTimer = null, connPollFn = null, connOpenFn = null, bridgePaused = false;
   let bridgeCursor = '', bridgeRecovering = false;
   let spotifyPollTimer = null, spotifyPollFn = null;   // JUKEBOX dead-vs-live poll (shares the bridge pause/resume lifecycle)
-  // LINK-DOWN HONESTY (Lane E1): the live station telemetry (queue gauges, run clocks) is only truthful while
-  // the SSE bridge is actually delivering events. Track the last DATA event's wall-clock and the socket's
-  // readyState so a dead/stalled link renders an honest degraded state instead of freezing the last-known truth.
-  // The server sends a keep-alive COMMENT (`: ka`) every 25s (see index.js handleChannelEvents) — comment lines
-  // do NOT surface to EventSource.onmessage, so a healthy-but-quiet stream can legitimately look silent for up to
-  // 25s. LINK_STALE_MS sits comfortably above that so a quiet stream is never mislabelled down; the readyState
-  // check is the primary, fast signal (a truly dropped socket flips to CONNECTING/CLOSED within the retry window).
-  let lastSseEventAt = 0;              // performance.now() of the last DATA frame actually received over chanES
-  const LINK_STALE_MS = 40000;         // 40s: keep-alive is 25s; only flag stale well beyond one missed keep-alive
-  // link is DOWN when the bridge is meant to be live (not deliberately paused to the title screen) and EITHER the
-  // socket is not OPEN, OR it has gone stale (no data for > LINK_STALE_MS AND not currently OPEN). Never "down"
-  // when bridgePaused (the user disconnected on purpose) or before the bridge was ever opened (no chanES yet AND
-  // never stamped) — an un-opened bridge shows nothing rather than a false alarm.
+  // The server sends a DATA heartbeat every 25s. Even a stalled station can keep this socket open.
+  // Also require successful authenticated snapshots. The title screen has no live bridge to check.
+  let lastSseEventAt = 0;
+  const LINK_STALE_MS = 40000;
   function linkDown(now) {
     if (bridgePaused) return false;                                   // deliberately disconnected — not a fault
     if (!bridged) return false;                                       // bridge never set up yet (pre-entry)
@@ -12372,26 +12363,24 @@ const World = (() => {
     if (typeof PollGate !== 'undefined' && PollGate.every) PollGate.every(() => { if (!bridgePaused) fetchSnapshot(); }, { ms: 30000, immediate: false });
     else setInterval(() => { if (!bridgePaused) fetchSnapshot(); }, 30000);
   }
-  /* E2: fetch the authoritative live-state snapshot on every SSE (re)open and reconcile the paired-state maps.
-     404/failure-tolerant: the endpoint is owned by the lifecycle lane and may not exist here — any non-OK/throw
-     just falls through to the TTL net. Uses apiUrl() (desktop-origin safe) + the harness fetch monkey-patch adds
-     the auth header for /api/ URLs, matching every other frontend fetch. */
+  // The 30s snapshot doubles as our end-to-end health check, including a deadline on reading its body.
+  // A replaced stream cannot restore (or invalidate) the current connection.
   function fetchSnapshot() {
-    if (typeof fetch === 'undefined') return;
     const source = chanES, atRequest = new Set();
+    if (!source || bridgePaused || fetchSnapshot.pending === source) return;
+    fetchSnapshot.pending = source;
+    const current = () => source === chanES && !bridgePaused;
     for (const runs of liveRunsByAgent.values()) for (const id of runs.keys()) atRequest.add(id);
-    try {
-      fetch(apiUrl('/api/state/snapshot'), { cache: 'no-store' })
-        .then(r => { if (!r.ok) return null; return r.json(); })
-        .then(snap => {
-          if (!snap || source !== chanES || bridgePaused) return;
-          try { reconcileFromSnapshot(snap, atRequest); bridgeRecovering = false; } catch (_) {}
-          motionWake();   // STILL: run clocks, glyphs, queues and lit bodies the snapshot rewrote are drawn on the next vsync
-          // a background worker's ask this page never heard (a reload, a dropped bridge) is filed from the same snapshot
-          try { if (typeof Chat !== 'undefined' && Chat.reconcileBackgroundAsks) Chat.reconcileBackgroundAsks(snap); } catch (e) { console.warn('[bridge] background asks reconcile failed', e); }
-        })
-        .catch(() => {});   // endpoint absent / offline: TTL net covers it
-    } catch (_) {}
+    return Harness.api.get('/api/state/snapshot', { timeoutMs: 8000 })
+      .then(snap => {
+        if (!current()) return;
+        if (!snap || !Array.isArray(snap.runs)) throw new Error('invalid station snapshot');
+        reconcileFromSnapshot(snap, atRequest); bridgeRecovering = snap.storageReady === false;
+        motionWake();
+        try { if (typeof Chat !== 'undefined' && Chat.reconcileBackgroundAsks) Chat.reconcileBackgroundAsks(snap); } catch (e) { console.warn('[bridge] background asks reconcile failed', e); }
+      })
+      .catch(() => { if (current()) { bridgeRecovering = true; motionWake(); } })
+      .finally(() => { if (fetchSnapshot.pending === source) fetchSnapshot.pending = null; });
   }
   // the live backlog total — FloorStats owns it (tested), with the chanQueues sum as a fallback if
   // FloorStats isn't loaded. Both the numeric gauge and the physical jam read this one source.

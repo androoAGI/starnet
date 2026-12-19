@@ -191,7 +191,7 @@ require('node:test')('a late snapshot cannot drop a newer run at a second workst
   let deliver, observed;
   const operators = Station.operators();
   const ctx = {operators, fnow:50, chanES:{}, bridgePaused:false, bridgeRecovering:true, agent:null, delegateLead:null,
-    apiUrl:x=>x, fetch:()=>new Promise(resolve=>{deliver=runs=>resolve({ok:true,json:()=>({runs})});}),
+    Harness:{api:{get:()=>new Promise(resolve=>{deliver=runs=>resolve({runs});})}},
     liveRunsByAgent:new Map(), recentRunEnds:new Map(), RECENT_END_TTL_MS:35000, serverLit:new Set(),
     runStartByAgent:new Map(), runLastSeenByAgent:new Map(), glyphByAgent:new Map(),
     releaseActivity:()=>{}, bodyForAgent:()=>null, setActivityFor:()=>{}, motionWake:()=>{},
@@ -208,4 +208,35 @@ require('node:test')('a late snapshot cannot drop a newer run at a second workst
   assert.deepEqual(observed,[],'a fresh poll clears a lost end without resurrecting a finished run');
   assert.equal(operators.at('orion'),null);
   assert.equal(ctx.liveRunsByAgent.size,0);
+});
+
+require('node:test')('open heartbeats cannot mask stalled or failed station snapshots', async () => {
+  const vm = require('node:vm'), { fnBody } = require('./_fnbody');
+  const source = require('node:fs').readFileSync(require.resolve('../frontend/app/world'), 'utf8');
+  const ctx = { bridged:true, chanES:{ readyState:1 }, EventSource:{ OPEN:1 }, lastSseEventAt:1000, LINK_STALE_MS:40000,
+    bridgePaused:false, bridgeRecovering:false, liveRunsByAgent:new Map(), motionWake:()=>{}, reconcileFromSnapshot:()=>{},
+    Harness:{api:{get:null}} };
+  vm.runInNewContext(['fetchSnapshot','linkDown'].map(name=>fnBody(source,'function '+name+'(')).join('\n'),ctx);
+  let resolveOld, calls=0;
+  ctx.Harness.api.get=(url,opt)=>{
+    assert.equal(url,'/api/state/snapshot');
+    assert.equal(opt.timeoutMs,8000);
+    calls++;
+    return new Promise(resolve=>{resolveOld=resolve;});
+  };
+  const old=ctx.fetchSnapshot();
+  ctx.fetchSnapshot();
+  assert.equal(calls,1,'one snapshot in flight per connection');
+  ctx.chanES={readyState:1};
+  ctx.Harness.api.get=async()=>{throw new Error('timeout');};
+  await ctx.fetchSnapshot();
+  assert.equal(ctx.linkDown(1001),true,'a fresh heartbeat cannot hide a timeout');
+  resolveOld({runs:[]});
+  await old;
+  assert.equal(ctx.linkDown(1002),true,'old stream cannot heal a newer failure');
+  for (const [body,down] of [[{runs:[]},false],[{},true],[{runs:[],storageReady:true},false],[{runs:[],storageReady:false},true],[{runs:[],storageReady:true},false]]) {
+    ctx.Harness.api.get=async()=>body;
+    await ctx.fetchSnapshot();
+    assert.equal(ctx.linkDown(1003),down,JSON.stringify(body));
+  }
 });
