@@ -88,13 +88,13 @@ const P = require('../frontend/app/pipeline.js');
 const build = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'build.js'), 'utf8');
 const strip = s => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/.*/g, ' ');
 
-A.ok(/function rideMouthFor\(agentId\)/.test(build), 'the reach-aware ride-mouth picker exists (rideMouthFor)');
+A.ok(/function rideMouthFor\(agentId, line\)/.test(build), 'the reach-aware ride-mouth picker exists (rideMouthFor)');
 A.ok(/Pipeline\.sourceFor\(valPlan, agentId\)/.test(build), 'an addressed ride resolves through Pipeline.sourceFor — the compiled plan, never doc order');
 
 // sendTestBoxes: reach-verified mouth first; doc order only as the MANUAL fallback; AUTO never falls back
 const sendBlock = strip(build.slice(build.indexOf('function sendTestBoxes('), build.indexOf('THE FIRST CRATE NARRATES ITSELF')));
-A.ok(/const t = rideMouthFor\(agentId\) \|\| \(auto \? null : intakeBeltTile\(\)\);/.test(sendBlock),
-  'sendTestBoxes rides the reach-verified mouth; the doc-order intake only survives as the manual fallback');
+A.ok(/const t = scoped \? line && rideMouthFor\(null, line\) : rideMouthFor\(agentId\) \|\| \(auto \? null : intakeBeltTile\(\)\);/.test(sendBlock),
+  'sendTestBoxes rides the reach-verified mouth; only a lineless manual preview can fall back to doc order');
 A.ok(/return true;/.test(sendBlock) && /return false;/.test(sendBlock),
   'sendTestBoxes reports whether boxes actually rode (the auto one-shot keys on it)');
 
@@ -110,5 +110,81 @@ const fireBlock = strip(build.slice(build.indexOf('function fireFirstRide('), bu
 A.ok(/if \(running && convey && sendTestBoxes\(null, true, rideAgentId\)\) markRide\(\);/.test(fireBlock),
   'markRide() is gated on the ride actually narrating the armed line — a decoy/sunk ride can never burn the one shot');
 A.ok(fireBlock.indexOf('markRide') > fireBlock.indexOf('sendTestBoxes'), 'the burn strictly follows the ride');
+
+/* Run the production preview and real conveyor. The toolbar picked Crucible, but its
+   crate and the panel's replay both took a staffed research line on the same floor. */
+{
+  const vm = require('node:vm'), Conveyor = require('../frontend/app/conveyor.js');
+  const s = WM.create();
+  A.ok(s.addRoom({ kind: 'hab', rect: { x1: 30, y1: 0, x2: 61, y2: 15 } }).ok, 'two-line deck');
+  A.ok(s.stampBlueprint('crucible', 31, 1).ok && s.stampBlueprint('research_line', 31, 10).ok, 'Crucible before research');
+  s.props().filter(p => p.t === 'bay' && p.y >= 10).forEach((b, i) => A.ok(s.assignPropAgent(b.id, 'crew' + i).ok, 'staff research'));
+  const geo = s.projectGeometry(), plan = P.compileRoutingPlan(geo), lines = P.lineComponents(geo);
+  const [empty, staffed] = lines;
+  A.ok(empty.bays.length === 4 && empty.bays.every(b => !b.agentId), 'all four steps unassigned');
+  let selected, tip, now = 0;
+  const later = [], spawns = [];
+  const ctx = vm.createContext({
+    station: s, cacheGeo: geo, valPlan: plan, valComps: lines, Pipeline: P, running: true,
+    WorkflowLine: require('../frontend/app/workflowline.js'), lineOfProp: id => ctx.valComps.find(c => c.props.includes(id)),
+    WorkflowPanel: { isOpen: () => selected !== undefined, currentLine: () => selected, showTest: m => m === 'watch' },
+    openFlowCard: id => { selected = lines.find(c => c.intakes.includes(id)); },
+    flashTip: (_, text) => { tip = text; }, sfx() {}, pushFlash() {}, opts: null,
+    setTimeout: fn => { later.push(fn); return fn; },
+    clearTimeout(fn) { if (later.includes(fn)) later.splice(later.indexOf(fn), 1); }, rideTimer: 0, ridePending: false
+  });
+  const source = build.slice(build.indexOf('  const testNotes ='), build.indexOf('  /* ---------- THE FIRST CRATE NARRATES ITSELF'));
+  vm.runInContext(source, ctx);
+  const engine = Conveyor.create({ onDeliver: ctx.onBuildDeliver, onAdvance: ctx.onBuildAdvance });
+  ctx.convey = { ...engine, enqueueAt(x, y, p) { spawns.push([x, y, p.tag]); engine.enqueueAt(x, y, p); } };
+  const tick = () => { now += 50; engine.tick(50, now, s.belts(), null, ctx.testStops()); };
+  const notes = () => vm.runInContext('testNotes.map(n => n.text).join(" ")', ctx);
+  const watch = () => ctx.sendTestBoxes(null);
+  A.ok(ctx.openTest({}) && selected === empty, 'toolbar selects the first actual line');
+  A.eq(spawns.join('|'), '33,5,general', 'TEST uses Crucible even though only research has staff');
+  for (let i = 0; i < 80; i++) tick();
+  A.ok(notes().includes('NO AGENT') && !notes().includes('WORKS IT'), 'stops at the empty bay');
+  const other = Object.keys(staffed.tiles)[0];
+  plan.junctions[other] = { kind: 'filter' };
+  spawns.length = 0;
+  A.ok(watch(), 'WATCH IT can replay the empty line');
+  A.eq(spawns.join('|'), '33,5,general', 'a filter on a different line adds no copies');
+  delete plan.junctions[other];
+  selected = staffed;
+  A.ok(watch(), 'staffed line also works');
+  for (let i = 0; i < 120 && !later.length; i++) tick();
+  A.ok(notes().includes('CREW0 WORKS IT') && later.length === 1, 'staff member appears only on their own line');
+  selected = empty;
+  spawns.length = 0;
+  A.ok(watch(), 'switch back during the handoff');
+  later.splice(0).forEach(fn => fn());
+  A.eq(spawns.join('|'), '33,5,general', 'the previous handoff cannot reappear');
+  A.ok(!/WORKS IT|RESULT GOES ON/.test(notes()), 'no stale captions');
+  for (selected of [null, { ...empty, intakes: [] }]) {
+    spawns.length = 0;
+    A.ok(!watch() && /INBOX/.test(tip) && !spawns.length, 'detached or inboxless selection never borrows another door');
+  }
+  selected = staffed;
+  plan.junctions[other] = { kind: 'filter' };
+  A.ok(watch() && spawns.length === 3 && spawns.every(([x,y]) => x === 33 && y === 11), 'own filter still sorts all three jobs');
+  // The one-time narration can be waiting out a bind animation as a different panel opens.
+  vm.runInContext(A.fnBody(build, 'function fireFirstRide()'), ctx);
+  ctx.rideAgentId = 'crew0'; ctx.ridePending = true; ctx.fireFirstRide();
+  selected = empty; ctx.stopPreview(); spawns.length = 0;
+  later.splice(0).forEach(fn => fn());
+  A.ok(!ctx.rideTimer && !spawns.length, 'a panel switch cancels a queued narration from the previous line');
+
+  // One shared owner on two lines. The second line has a real outbox but an unassigned writer.
+  A.ok(s.assignPropAgent(empty.bays[0].propId, 'crew0').ok && s.assignPropAgent(staffed.bays[1].propId, '').ok, 'staff just the first step of each line');
+  ctx.cacheGeo = s.projectGeometry();
+  ctx.valPlan = P.compileRoutingPlan(ctx.cacheGeo);
+  ctx.valComps = P.lineComponents(ctx.cacheGeo);
+  selected = ctx.valComps[1];
+  A.ok(watch() && spawns[0][1] === 11, 'a shared owner does not change the selected inbox');
+  for (let i = 0; i < 120 && !later.length; i++) tick();
+  later.splice(0).forEach(fn => fn());
+  A.ok(notes().includes('NEXT STEP NEEDS AN AGENT') && !notes().includes('NO OUTBOX') && spawns.length === 1,
+    'a missing second agent stops the preview at the producer without blaming the outbox');
+}
 
 A.report('refit-testride-intake');
