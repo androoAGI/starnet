@@ -1,3 +1,5 @@
+2026-12-19 - Merged settings-console-1219 locally at 19d3b9129 for Settings, Agent Access, Tools, Skills, Channels, Schedules and the Trophy Case. The merge tree matched 169e44494 with 2,036 fast and 454 HTTP checks passed. The merged app passed browser checks for all seven panels, including permission refusal, reload, touch and schedule access refresh.
+
 2026-12-19 - Merged agy-lead-1218 locally at 030749eea. Guardian 7/7 with 2,036 fast and 454 serial HTTP checks. Windows upgrade from 0.16.0, 2,642 installed files verified and desktop smoke 9/9. The UI-only beginner run passed. Release held for four open P1s.
 
 2026-12-18 - Merged audits-017-1218 locally at 3d66d240e for deep project Discovery IDs, Recruit and saved-floor checks. The same commit passed Guardian 7/7, fast 2036, serial HTTP 454 and 37 claims. Public release remains on hold.
