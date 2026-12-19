@@ -641,6 +641,12 @@ const WorkflowsWindow = (() => {
     const doors = f && f.lines.length && S.view === 'list' && typeof EasyWork !== 'undefined' ? EasyWork.doors(['schedules:workflows', 'deliverables:workflows']) : '';
     body.innerHTML = '<div class="wfw">' + (demoStation() && S.view !== 'home' && S.view !== 'strip' ? '<div class="wfw-demo">' + demoNote + '</div>' : '') + html + doors + '</div>';
     portChrome();
+    body.closest('.term')?.classList.toggle('ws-build',!!buildReturn && S.view==='strip');
+    const coach=body.querySelector('.wi-host');
+    if(coach) {
+      if(!coachPanel){coachPanel=document.createElement('div');coachPanel.className='wi-comms';}
+      coach.appendChild(coachPanel);
+    }
     if (S.view === 'strip') UI()?.reseatToasts?.();   // Work can open under an existing notification
     if (f && S.view === 'strip') dock().wire(body);
     else if (f && S.view === 'home') home.wire(body);
@@ -785,9 +791,21 @@ const WorkflowsWindow = (() => {
     return true;
   }
   let strip;
+  let buildReturn=null,coachPanel=null;
+  function openFromBuild({prop,resume,text,jobId,step,runId}={}) {
+    if(!dock() || S.when?.saving || B()?.isOpen?.())return false;
+    buildReturn=resume;
+    if(!prop||!strip.machine(prop,{text,jobId,step,runId}))strip.home();
+    return true;
+  }
+  function backToBuild(){
+    if(!buildReturn || S.when?.saving)return;
+    body?.closest('.term')?.querySelector('.term-x')?.click();
+  }
   function dock() {
     if (typeof WorkflowStrip === 'undefined') return null;
     return strip ||= WorkflowStrip.create({
+      fromBuild:()=>!!buildReturn,backToBuild,coachMount:()=>coachPanel,
       S, esc, thumb, name: NAME, floor, get: getJSON, post: postJSON, open, paint, schedule, lineOf, env: teamEnv, demo: demoStation,
       routes: typeof WorkRoutes!=='undefined' && WorkRoutes,
       alive, crew: roster, live: liveNow, loadJob, poll: pollStarts, refresh: loadJobs, starts: startsText,
@@ -2317,10 +2335,13 @@ const WorkflowsWindow = (() => {
   /* CLOSED MEANS LET GO (night-leak, 2026-10-15): `body` is module state, so a closed WORKFLOWS window stayed reachable through it
      (and through every module closure that shares this scope, the bus handlers below included) until the next open. Closing drops
      the body and the floor subscription; every reader already treats a null body as closed (alive()). */
-  function closed() {
+  function closed(w) {
+    const back=w?._userClosed && buildReturn;
+    if(back)queueMicrotask(back);
+    buildReturn=null; coachPanel=null;
     if (S.view === 'strip' || (S.view === 'home' && strip)) {
       strip?.close(); S.view = 'list';
-      if (typeof World !== 'undefined' && typeof RoomScope !== 'undefined')
+      if (!back && typeof World !== 'undefined' && typeof RoomScope !== 'undefined')
         World.setFocusRoom?.(RoomScope.activeRoomId(), { pan: true });
     }
     outboxRead++; S.port = null; S.quick = null; S.more = false; body = null; stopTimers();
@@ -2422,7 +2443,7 @@ const WorkflowsWindow = (() => {
     strip.home();
     return strip.monitor();
   }
-  return { openActivity, returned: () => onHome() ? refreshHome() : strip?.returned(), open, openHome, fromReply, confirmHandoff, chooseRoutes: keys => !!dock()?.chooseRoutes(keys), openMachine: id => !!dock()?.machine(id), stripOpen: () => !!strip?.current(), bindTeam, chatCrew: roster, reviewChat, roomChanged, refresh, openLine: key => dock() ? strip.loadLine(lineOf(floor(), key)) : open({ view: 'line', line: key, job: null }), openNew, deskAction, openDeskAction, openByStream, openJob, openCrewJob, viewingCrewJob, openInbox, openOutbox, showJob, startLines, scheduleSummary,
+  return { openFromBuild, openActivity, returned: () => onHome() ? refreshHome() : strip?.returned(), open, openHome, fromReply, confirmHandoff, chooseRoutes: keys => !!dock()?.chooseRoutes(keys), openMachine: id => !!dock()?.machine(id), stripOpen: () => !!strip?.current(), bindTeam, chatCrew: roster, reviewChat, roomChanged, refresh, openLine: key => dock() ? strip.loadLine(lineOf(floor(), key)) : open({ view: 'line', line: key, job: null }), openNew, deskAction, openDeskAction, openByStream, openJob, openCrewJob, viewingCrewJob, openInbox, openOutbox, showJob, startLines, scheduleSummary,
     _state: S, _suggestedTime: suggestedTime, _beginSchedule: beginSchedule, _saveTime: saveTime, _body: () => body, _floor: floor, _scheduleSource: scheduleSource, _lineWord: lineWord, _pick: pickStarter, _create: create, _send: send, _stop: stop, _pending: pending, _sendAgain: sendAgain, _useFix: useFix, _styleKept: styleKept, _keepStyle: keepStyle, _putStyleBack: putStyleBack, _exampleBrief: exampleBrief, _resultHTML: resultHTML, _runEvidence: runEvidence, _jobRows: jobRows, _listHTML: listHTML, _pageHTML: pageHTML, _decide: decide, _stopWalk: stopWalk, _startsText: startsText, _newHTML: newHTML, EX_HEAD };   // (the _ seams are test/eval reads)
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = WorkflowsWindow;

@@ -47,17 +47,21 @@ const WorkflowStrip = (() => {
     });
     const canImprove=view=>current() && !!view && view===d && !running() && !manual(view.key) &&
       !ui.building() && !S.when && !checking.has(view.key);
+    const trials=typeof WorkflowRehearsal!=='undefined' && ui.post ? WorkflowRehearsal.create({ui,active:canImprove,paint,warn}):null;
+    const testing=()=>!!trials?.busy(d);
     const commit=typeof ImproveCommit!=='undefined' && ui.post && ImproveCommit.create({
       ui,active:canImprove,btn,warn,changed(view,{undo,warning,index}){
         if(!view.dirty)drafts.delete(view.slot);
         receipt=null;S.msg=null;
-        improve?.forget(view,index);
+        improve?.forget(view,index); trials?.reset(view);
+        view.mode='instructions';
         view.bad=!!warning;view.note=warning || (undo?'Previous instruction restored.':'Saved for future runs.');
         paint();
       }
     });
     const improve=typeof WorkflowImprove!=='undefined' && ui.post ? WorkflowImprove.create({
-      ui,btn,active:canImprove,commit,content,warn,canContinue:view=>!!line()?.route||M.simple(line())
+      ui,btn,active:canImprove,commit,content,warn,canContinue:view=>!!view.rehearsal?.[view.i]||!!line()?.route||M.simple(line()),
+      editDraft(view,text){view.tasks[view.i].text=text;changed();paint();}
     }):null;
     const apps = typeof WorkflowApps === 'undefined' || typeof AppsUI === 'undefined' ? null :
       WorkflowApps.create({apps:AppsUI,esc,paint,focus:ui.focus,assign:setDestination,
@@ -85,7 +89,8 @@ const WorkflowStrip = (() => {
     // Run input belongs to this open review, never to a saved step or schedule.
     let runReview=null;
     function park() {
-      runReview=null;
+      if(d && d.dirty)d.inboxDraft=runReview?.sent?null:runReview;
+      runReview=null; trials?.cancel();
       improve?.hide();commit?.reset?.();
       if(floorReview) {floorReview=null;page='';projection()?.clear();}
       apps?.close();
@@ -97,6 +102,8 @@ const WorkflowStrip = (() => {
       park(); page=''; request++;
       if (next) receipt=null;
       d = next; oldRoom = scope();
+      if(d?.dirty && d.inboxDraft)runReview=d.inboxDraft;
+      if(d?.mode==='inbox')runReview||={text:'',sent:false};
       open({view:'strip',line:d?.key || null,job:null,step:null,msg:null,fix:null,scrollTo:'.ws-strip'},from);
       if (quiet) { projection()?.clear(); return; }
       if (auto() && d.dirty && projection()) projection().preview(floor().st,d);
@@ -107,7 +114,7 @@ const WorkflowStrip = (() => {
     }
     function home() {
       if (S.when?.saving) return;
-      allRooms=false; matchKeys=null;
+      allRooms=!!ui.fromBuild?.(); matchKeys=null;
       if(d?.key && receipt?.key===d.key && !receipt.record.grow) receipt=null;
       present(null);
       ui.refresh();
@@ -143,11 +150,14 @@ const WorkflowStrip = (() => {
       const next = old || Object.assign(base(l.roomId,l.key),{tasks:M.tasksOf(l),name:title(l),version:M.sig(l)});
       if (l.route && !next.dirty) {
         const row=l.route.row;
-        Object.assign(next,{routeVersion:JSON.stringify(row),appId:row.appId,appCreatedAt:row.appCreatedAt});
+        Object.assign(next,{requireInput:row.requireInput===true,routeVersion:JSON.stringify(row),appId:row.appId,appCreatedAt:row.appCreatedAt});
       }
       next.i = result ? next.tasks.length-1 : Math.max(0,Math.min(index || 0,next.tasks.length-1));
       next.pick = false; next.follow = false; next.history = !!id; next.options=false;
       next.mode = result && !M.simple(l) ? 'final' : 'step';
+      next.showTest=false;next.received=false;next.testTo=null;
+      next.emptyOutput=!!(result||id||picked);next.pin=null;next.requestResult=!!result;
+      if(!next.dirty)trials?.reset(next);
       next.expanded = false;
       next.attempt = null;
       if (!next.dirty && !running()) { next.job=null; next.read={}; next.bad=false; next.note=''; }
@@ -159,7 +169,7 @@ const WorkflowStrip = (() => {
       if (id) readJob(id);
       else if (!running() || !d.job) latest();
     }
-    function machine(prop) {
+    function machine(prop,opts={}) {
       if (S.when?.saving) return true;
       const candidates=(floor()?.lines || []).filter(l=>!l.route || reusable(l) || pending(l.key) ||
         (routeMode(l)==='once' && manual(l.key)));
@@ -170,7 +180,14 @@ const WorkflowStrip = (() => {
         return chooseRoutes(new Map(matches.map(l=>[l.key,prop])));
       }
       if (!hit) return false;
-      loadLine(hit.line,hit.index,hit.result);
+      const index=hit.line.steps.findIndex(s=>s.id===opts.step);
+      loadLine(hit.line,index<0?hit.index:index,hit.result,opts.jobId);
+      if(opts.runId && opts.jobId && index>=0 && !d.dirty) {
+        d.pin={job:opts.jobId,run:opts.runId,dock:opts.step};
+        d.attempt=opts.runId; d.mode='step';d.emptyOutput=true;
+      }
+      if(opts.text && !d.dirty)runReview={text:opts.text,sent:false};
+      if(!opts.jobId && prop===hit.line.intakeId && M.simple(hit.line) && !demo())inbox();
       return true;
     }
     function chooseRoutes(keys) {
@@ -208,6 +225,21 @@ const WorkflowStrip = (() => {
       const settled = job.status !== 'running' && (d.activeId === id || (d.job?.id === id && d.job.status === 'running'));
       d.appChecks = apps?.pending(job) ? (d.job?.id===id ? d.appChecks || 0 : 0)+1 : 0;
       d.job = job;
+      if(d.requestResult){
+        d.requestResult=false;
+        const last=job.runs?.[0]||job.stages?.at(-1);
+        const owner=d.tasks[d.i];
+        if (d.mode==='step' && d.i===d.tasks.length-1 && job.status==='delivered' &&
+            (!last?.dockId || last.dockId!==owner.id || (last.agentId&&last.agentId!==owner.aid))) d.mode='final';
+      }
+      if(d.pin?.job===id){
+        const pin=d.pin;d.pin=null;
+        const step=d.tasks.find(t=>t.id===pin.dock);
+        if(!step || !attempts(step).some(a=>a.runId===pin.run && a.agentId===step.aid)){
+          d.job=null;d.attempt=null;d.activeId=null;
+          return warn('That test is unavailable. Choose a new test.');
+        }
+      }
       if (settled) {
         d.activeId = null;
         ui.refresh();
@@ -215,6 +247,7 @@ const WorkflowStrip = (() => {
       }
       if (job.status !== 'running' && d.follow) {
         d.follow = false;
+        if (job.status!=='delivered') { d.bad=true;d.note=job.error||'No delivery. Check Job details.';d.mode='step'; }
         if (job.status === 'delivered') { d.i = d.tasks.length-1; d.mode = d.locked ? 'final' : 'step'; d.attempt=null; }
       }
       schedule();
@@ -272,7 +305,7 @@ const WorkflowStrip = (() => {
       d.activeId=null;
       if (runReview?.sent) {
         if (id) runReview=null;
-        else runReview.sent=false; // keep the input visible on a confirmed refusal
+        else {runReview.sent=false; d.mode='inbox';} // keep the input visible on a confirmed refusal
       }
       if (id) readJob(id);
       else { d.follow=false; schedule(); }
@@ -329,9 +362,9 @@ const WorkflowStrip = (() => {
       const row=hits.length===1 ? hits[0] : null;
       const reply=turns.filter(m=>m.role==='assistant' && !m.error && !m.stopped && m.content.trim() && m.content.trim()!=='[SILENT]').at(-1);
       const prompt=turns.find(m=>m.role==='user')?.content || '';
-      const input=Pipeline.receivedText(prompt);
+      const recorded=Pipeline.recordedInput(prompt), input=recorded?.received || '';
       const output=reply?.content || row?.deliveryText || '';
-      d.read[id]={input,output, web:!!(row && ui.evidence(row)?.web), files:Array.isArray(row?.artifacts)?row.artifacts:[],root:row?.projectRoot,start:row?.startedAt || row?.ts,end:row?.endedAt};
+      d.read[id]={input,original:recorded?.original,output, web:!!(row && ui.evidence(row)?.web), files:Array.isArray(row?.artifacts)?row.artifacts:[],root:row?.projectRoot,start:row?.startedAt || row?.ts,end:row?.endedAt};
       if (current()) schedule();
     }
     function openSaved(id) {
@@ -396,7 +429,7 @@ const WorkflowStrip = (() => {
         return l?.route && !reusable(l) && routeMode(l)!=='archived' && j.status!=='running' && (!roomId || roomId===display(l.roomId) || l.route.rooms.some(id=>display(id)===roomId));
       });
       const last=recent && !notice && !undo ? '<button class="ws-last" data-result="'+esc(recent.id)+'"><span>Last run · '+esc(lineOf(f,recent.line).name)+'</span><b>View result ›</b></button>' : '';
-      return head+notice+undo+last+'<div class="ws-list">'+held.map(j=>'<button class="ws-held" data-held="'+esc(j.id)+'">Review pending job · '+esc(j.name || 'Removed workflow')+' ›</button>').join('')+
+      return (ui.fromBuild?.()?btn('build-return','‹ Back to Build'):'')+head+notice+undo+last+'<div class="ws-list">'+held.map(j=>'<button class="ws-held" data-held="'+esc(j.id)+'">Review pending job · '+esc(j.name || 'Removed workflow')+' ›</button>').join('')+
         (rows.map(r=>r.html).join('') || '<div class="ws-empty"><b>'+(matchKeys?'No matching workflows':roomId?'No workflows here yet':'No saved workflows yet')+'</b>'+
           (matchKeys?'Return to Work to see the latest list.':roomId?'Choose New workflow or look in All rooms.':'Choose New workflow. Pick an agent and describe the first step.')+
           (!matchKeys && R && demo() && ['orion','luna'].every(id=>ui.crew().some(a=>a.id===id))?btn('etsy','Try the Etsy example →','ws-example'):'')+'</div>')+'</div>'+foot;
@@ -504,24 +537,31 @@ const WorkflowStrip = (() => {
       return 'Step '+(i+1)+' · '+name(t.aid)+(label?' · '+label:'')+(choose?' · Change agent':'')+(t.text?' · '+compact(t.text):'');
     }
     function cards(l) {
-      const editable=!running() && !d.locked;
-      return '<div class="ws-track">'+d.tasks.map((t,i)=>{
-        const active=i===d.i && d.mode!=='final', choose=active && editable;
-        const label=status(t,l), state=label.startsWith('✓')?'✓':label==='Waiting'?'…':label;
+      const editable=!running() && !testing() && !d.locked;
+      const box=(act,art,text)=>'<button type="button" class="ws-tile ws-port" data-strip="'+act+
+        '" aria-pressed="'+(act===d.mode)+'"><img alt="" src="assets/industrial/dispatch-polish/'+art+'.png"><b>'+text+'</b></button>';
+      const arrow='<b class="ws-link" aria-hidden="true">→</b>';
+      return '<nav class="ws-path" aria-label="Workflow steps"><div class="ws-track">'+
+        (!d.locked&&!demo()?box('inbox','intake','Inbox')+arrow:'')+d.tasks.map((t,i)=>{
+        const active=i===d.i && !['inbox','final'].includes(d.mode), choose=active && editable;
+        const label=status(t,l), state=d.rehearsal?.[i]?'Tested':label.startsWith('✓')?'✓':label==='Waiting'?'…':label;
         const detail=esc(describe(t,i,label,choose));
         return '<button type="button" class="ws-tile'+(label.includes('Working')?' ws-active':'')+'" data-pos="'+i+'" aria-pressed="'+active+'"'+
-          (choose?' aria-expanded="'+!!d.pick+'"':'')+' aria-label="'+detail+'" title="'+(choose?'Change agent':label==='Waiting'?'Waiting':esc(compact(t.text)))+'"'+crewInk(t.aid)+'>'+
-          face(t.aid,26)+'<b>'+(i+1)+' · '+esc(name(t.aid))+'</b>'+(choose?'<span aria-hidden="true">'+(d.pick?'▴':'▾')+'</span>':'')+
+          (choose?' aria-expanded="'+!!d.pick+'"':'')+' aria-label="'+detail+'"'+(name(t.aid).length>8?' title="'+esc(name(t.aid))+'"':'')+crewInk(t.aid)+'>'+
+          '<span class="ws-number">'+(i+1)+'</span>'+face(t.aid,30)+'<b>'+esc(name(t.aid))+'</b>'+
           (state?'<small>'+esc(state)+'</small>':'')+'</button>';
-      }).join('<b class="ws-link" aria-hidden="true">→</b>')+
-        (d.locked && d.job && !d.dirty ? btn('final','Result',d.mode==='final'?'ws-on':''):'')+
-        (editable && d.tasks.length<6 ? btn('add','+ Add step','ws-add'):'')+
-        (editable && !d.key && !d.pendingId && d.tasks.length===1 && !d.tasks[0].text?btn('templates','Templates'):'')+
-        (apps && editable && auto() && !(d.dirty && l && ui.routine(l)) ? apps.target(d) : '')+'</div>';
+      }).join(arrow)+arrow+box('final','outbox','Outbox')+'</div>'+
+        (editable && d.tasks.length<6 ? '<button type="button" class="ws-add" data-strip="add" aria-label="Add step" title="Add step">+<span>Add step</span></button>':'')+
+        (editable && !d.key && !d.pendingId && d.tasks.length===1 && !d.tasks[0].text?btn('templates','Templates'):'')+'</nav>';
     }
     function content() {
       const j=d.job, t=d.tasks[d.i];
-      if (!j) return {};
+      const sample=trials?.sample(d);
+      if(sample)return {sample,text:sample.out};
+      if(testing())return {empty:'Testing '+name(t.aid)+'…'};
+      if(d.mode==='step' && d.showTest)return {empty:'This test has no reply. Try again or open the last run.'};
+      if (!j&&d.follow)return {empty:'Waiting for the first reply…'};
+      if (!j) return {empty:d.mode==='final'?'Run the workflow to deliver a result here. Tests stay on each step.':'Test this step or run the workflow to see a reply.'};
       // An edited instruction can still be compared to its prior output.
       // Never attach a different person's or a removed step's result to a draft.
       if(d.dirty && !attempts(t).length)return {};
@@ -529,7 +569,11 @@ const WorkflowStrip = (() => {
       const data=r && d.read[r.runId], input=d.mode==='input';
       // A route with gates has a job result of its own. For a linear workflow
       // the latest final step owns the delivery, even without a transcript.
-      const separate=d.mode==='final', last=!d.locked && d.i===d.tasks.length-1;
+      const deliveredBy=j.runs?.[0] || j.stages?.at(-1);
+      const ownsDelivery=!deliveredBy || (!!deliveredBy.dockId && deliveredBy.dockId===t.id &&
+        (!deliveredBy.agentId||t.aid===deliveredBy.agentId));
+      const separate=d.mode==='final', last=!d.locked && d.i===d.tasks.length-1 && ownsDelivery &&
+        (!d.dirty || t.id && t.id===line()?.steps.at(-1)?.id);
       // Job-level review never releases a step transcript, file or retry control.
       if (j.continuation) {
         const status=WorkHome.checkpointStatus(j,true);
@@ -545,24 +589,44 @@ const WorkflowStrip = (() => {
         return {text,finalResult:true,jobLevel:separate || other,r,all:separate?[]:all,data,
           empty:j.status==='running'?'Still working…':j.error || 'No confirmed result. Open job details.'};
       }
-      if (!r) return {empty:j.status==='running'?'Waiting for this step.':'No recorded attempt for this step.'};
+      if (!r) return {empty:j.status==='running'?'Waiting for this step.':j.error || 'No recorded attempt for this step.'};
       const text=(input?data?.input:data?.output)||'';
       return {r,all,data,text,empty:r.state==='running'?'Working…':j.streamId && (!data || data.loading)?'Reading this step…':
         !input && [r.state,r.reason,r.outcome].includes('cancelled')?'Step cancelled. No reply to show.':
         'No recorded '+(input?'input':'reply')+' for this attempt.'};
     }
+    function received(v) {
+      if(v.review||v.jobLevel||d.mode==='final')return '';
+      const sample=v.sample || d.showTest && d.rehearsal?.[d.i];
+      const data=sample?{input:sample.body.received,original:d.i?sample.body.inbox:null}:v.data;
+      let text=data?.input;
+      const same=!d.i&&text && text.trim()===d.tasks[0].text.trim();
+      const detail=!text ? (data?.loading?'Reading the recorded input…':v.r?'No received text recorded.':
+        'Test or run to see what this agent received.') :
+        (same?'This matches the instructions.\n':'')+esc(text)+
+        (data.original!=null?'\n\n<b>Original Inbox</b>\n'+esc(data.original):'');
+      return '<details class="ws-received"'+(d.received?' open':'')+'><summary>View received data</summary>'+
+        '<div class="ws-value" tabindex="0">'+detail+'</div>'+(text?btn('copy-received','Copy received text'):'')+'</details>';
+    }
+    function stepTabs() {
+      const tab=(key,text)=>'<button type="button" id="ws-show-'+key+'" data-strip="'+key+'" aria-pressed="'+(key===d.mode)+'">'+text+'</button>';
+      return tab('instructions','Instructions')+tab('step',d.dirty && d.job && !d.showTest?'Last output':'Output');
+    }
     function output() {
-      const v=content(), r=v.r, input=d.mode==='input', fs=input?[]:v.data?.files||[];
-      const tab=(key,text)=>'<button type="button" data-strip="'+key+'" aria-pressed="'+(key===d.mode)+'">'+text+'</button>';
+      const v=content(), r=v.r, fs=v.data?.files||[];
+      const canCoach=improve && v.text && (v.sample||r&&d.mode==='step'&&!v.jobLevel) && !running() && !demo();
       return '<div class="ws-output"><div class="ws-actions">'+
-        (v.jobLevel?'<b>Job result</b>':v.review?'':tab('step',d.dirty?'Last output':'Output')+(r?tab('input','Input'):''))+
+        (d.mode==='final'?'<b>Outbox · '+(d.dirty?'Last run':'Final result')+'</b>':stepTabs())+
+        (v.sample?'<b>Text test</b>':'')+
+        (d.mode!=='final'&&d.job && (d.showTest||d.rehearsal?.[d.i])?btn('source',d.showTest?'Show run':'Show test'):'')+
         (v.all?.length>1?'<select aria-label="Attempt" id="ws-attempt">'+v.all.map((a,i)=>'<option value="'+esc(a.runId)+'"'+(a===r?' selected':'')+'>Attempt '+(v.all.length-i)+'</option>').join('')+'</select>':'')+
         '<span class="ws-tools">'+(apps && v.finalResult && v.text && !running()?apps.result(d.job,waitingForApp(),d.dirty):'')+
-          (improve && v.text && r && !v.jobLevel && !input && !running() && !demo() ? btn('improve','Improve','wi-open'):'')+
+          (canCoach?btn('improve','Improve · Coach '+esc(name(d.tasks[d.i].aid)),'wi-open ws-primary'):'')+
+          (d.mode==='final'&&r&&!v.review?btn('last-step','Open last step'):'')+
           (v.text?btn('copy','Copy'):'')+
           (d.expanded || v.text?btn('expand',d.expanded?'Back':'Open'):'')+
-          (!v.text && !running()?(r && v.data && !v.data.loading?btn('retry','Retry'):'')+btn('details','Job details ›'):'')+'</span></div>'+
-        '<div class="ws-value" tabindex="0">'+esc(v.text || v.empty || '')+'</div>'+
+          (!v.text && d.job && !running()&&!testing()?(r && v.data && !v.data.loading?btn('retry','Retry'):'')+btn('details','Job details ›'):'')+'</span></div>'+
+        '<div class="ws-value" tabindex="0"'+(v.text?' data-md':'')+'>'+esc(v.text || v.empty || '')+'</div>'+
         (fs.length?'<div class="ws-output-files">'+fs.map((f,i)=>'<a href="#" data-file-index="'+i+'">'+esc(f.path || f.rel || f.name || 'File')+'</a>').join('')+'</div>':'')+'</div>';
     }
     const dockFor=(t,i)=>auto()?(d.key || 'wf_'+'0'.repeat(24))+'_d'+i:t.id;
@@ -660,11 +724,33 @@ const WorkflowStrip = (() => {
         '<button type="button" data-assign-strip="'+esc(a.id)+'" aria-pressed="'+(t.aid===a.id)+'"'+crewInk(a.id)+'>'+face(a.id,22)+esc(name(a.id))+'</button>').join('')+
         (d.i>0 && ui.crew().length===1?'<span class="dim">Add another agent in Crew → Recruit</span>':'')+
         (d.tasks.length>1 && (!t.id || auto())?btn('remove','Remove step'):'')+'</div>' : '';
-      const missing=needsWeb();
-      return choices+'<textarea aria-label="Step purpose" id="ws-purpose" rows="2" maxlength="2000" placeholder="What should this step do?"'+
+      const next=d.tasks[d.i+1],who=name(t.aid);
+      const flow=next?'Passes to '+name(next.aid):d.locked?'See route settings':'Passes to Outbox';
+      const head='<div class="ws-current">'+face(t.aid,28)+'<b>'+esc((d.i+1)+' · '+who)+'</b><span>'+esc(flow)+'</span>'+
+        (editable?btn('change-agent',d.pick?'Close picker':'Change agent'):'')+'</div>';
+      const v=content(),missing=needsWeb();
+      const receive=received(v);
+      const test=trials && !d.locked && !demo() && !live && !running() ?
+        '<div class="ws-actions ws-test">'+(d.testTo===d.i?
+          'From Inbox through '+esc(who)+' · '+(d.i+1)+' text call'+(d.i?'s':'')+'. No tools or delivery.'+
+          btn('skip-test','Cancel')+btn('go-test','Start test','ws-primary'):
+          btn('test-here','Test to here','ws-primary'))+'</div>':'';
+      if (d.mode==='step' && (result||v.sample||d.showTest||d.emptyOutput||d.follow))
+        return head+choices+output()+(!v.text?test:resumeTest(v.sample))+receive;
+      d.mode='instructions';
+      return head+choices+'<div class="ws-actions ws-views">'+stepTabs()+'</div>'+
+        '<label class="ws-flow" for="ws-purpose">What should '+esc(who)+' do each time?</label>'+
+        '<textarea aria-label="Step purpose" id="ws-purpose" rows="2" maxlength="2000" placeholder="Give this agent instructions for every run."'+
         (editable?'':' readonly')+'>'+esc(t.text)+'</textarea>'+
-        (editable && !issue && !d.pendingId && missing>=0?webBanner(missing):'')+
-        (result?output():'');
+        (editable && !issue && !d.pendingId && missing>=0?webBanner(missing):'')+test+receive;
+    }
+    function resumeTest(sample){
+      if(!sample || !sample.pass || d.i!==d.rehearsal.length-1 || d.tasks.length<=d.i+1)return '';
+      const count=d.tasks.length-d.i-1;
+      return '<div class="ws-actions ws-test">'+(d.testTo==='rest'?
+        'Pass this test to '+esc(name(d.tasks[d.i+1].aid))+' · '+count+' text call'+(count===1?'':'s')+'. No tools or delivery.'+
+          btn('skip-test','Cancel')+btn('go-rest','Continue test','ws-primary'):
+        btn('rest','Test remaining steps'))+'</div>';
     }
     function offlineOnly(text) {
       return !!(demo() && text.trim() && !ui.canDemo(text));
@@ -685,18 +771,38 @@ const WorkflowStrip = (() => {
         (over?'Over limit by '+(length-inputLimit):length+' / '+inputLimit);
       return {text:heading+text,over,count};
     }
+    function lastInput(){
+      const j=d.job;
+      return j?.line===d.key && j.status==='delivered' && !j.continuation && !j.unapproved &&
+        !j.from?.unapproved && !j.entryIssue && !j.continuationIssue && typeof j.text==='string' && j.text.trim() &&
+        j.text!==d.tasks[0]?.text && j.text.length<=inputLimit ? j.text:'';
+    }
+    function inboxText(){return runReview?.text||'';}
+    function inbox(){
+      d.options=d.pick=d.expanded=d.follow=false;d.testTo=null;
+      d.bad=false; d.note=''; S.msg=null;
+      runReview ||= {text:'',sent:false};
+      d.mode='inbox';
+      paint(); ui.focus('#ws-run-input');
+    }
     function runPanel(l) {
-      const text=runReview.text, {over,count}=reviewedInput(text);
-      const error=d.bad?d.note:S.msg?.bad?S.msg.text:'';
+      const text=inboxText(), {over,count}=reviewedInput(text), required=!!d.requireInput;
+      const waiting=running()||!!manual(d.key)||checking.has(d.key);
       const team=d.tasks.map(t=>esc(name(t.aid))).join(' → ');
-      return '<section class="ws-strip"><div class="ws-toolbar">'+btn('cancel-run','‹ Back')+
-        '<strong title="'+esc(title(l))+'">'+esc(title(l))+'</strong>'+btn('start-run','▶ Start run','ws-primary',over || !!manual(d.key) || checking.has(d.key))+'</div>'+
-        '<div class="ws-run-review">'+(error?'<div role="alert">'+esc(error)+'</div>':'')+
-        '<b>'+team+'</b><label for="ws-run-input">Input for this run (optional) <span id="ws-run-count" aria-live="polite">'+count+'</span></label>'+
-        '<textarea id="ws-run-input" aria-describedby="ws-run-help ws-run-count" aria-invalid="'+over+'" rows="3" placeholder="Paste feedback or text from an export here">'+esc(text)+'</textarea>'+
-        '<div id="ws-run-help">Leave blank to use the first step’s instructions. '+
-        (d.tasks.length>1?'Each agent gets this input and its own instructions. Later steps also get the previous reply. “INPUT NEEDED” won’t pause the run.':'The agent gets this input with its saved instructions.')+'</div>'+
-        '<div><b>Stop</b> requests cancellation during a run. It can’t undo completed work. Runs may use model credits.</div></div></section>';
+      const reuse=lastInput();
+      const needSave=d.dirty&&reusable(l);
+      return '<div class="ws-run-review"><div class="ws-actions"><b>Inbox</b>'+
+        (reuse?btn('reuse-input','Use last Inbox','',waiting||!!text):'')+btn('cancel-run','Clear & back','',!text||waiting)+'</div>'+
+        '<label for="ws-run-input">What should the team work on? <span id="ws-run-count" aria-live="polite">'+count+'</span></label>'+
+        '<textarea id="ws-run-input" aria-label="Input for this run" aria-describedby="ws-run-help ws-run-count" aria-invalid="'+over+'" rows="3"'+
+        (waiting?' readonly':'')+(required?' required':'')+' placeholder="Paste feedback or describe this run…">'+esc(text)+'</textarea>'+
+        '<div class="ws-actions">'+(auto()?'<label class="ws-required"><input id="ws-require" type="checkbox"'+
+          (required?' checked':'')+(waiting?' disabled':'')+'> Require Inbox text for manual runs</label>':'')+
+        (needSave?'<span>Save changes before running.</span>':btn('start-run','▶ Run workflow','ws-primary',over || waiting || required&&!text.trim()))+'</div>'+
+        '<div id="ws-run-help">'+(required?'Inbox text is required. ':'Leave blank to use the first step’s instructions. ')+
+        'Runs use model quota. Stop cancels remaining work when possible.</div>'+
+        '<details class="ws-guide"><summary>How the handoff works</summary><b>'+team+'</b>'+
+        '<p>Each agent gets the Inbox text and its own instructions. Later steps also get the previous reply. “INPUT NEEDED” won’t pause a run. Stop can’t undo completed work.</p></details></div>';
     }
     function html(f) {
       if (!d) return '<section class="ws-strip">'+(page==='activity'?WorkActivity.html(activity,esc,name,btn):directory(f))+'</section>';
@@ -713,12 +819,8 @@ const WorkflowStrip = (() => {
       if(review) return review;
       const picker=apps?.picker(d);
       if (picker) return picker;
-      const change=(!live && !d.locked && !timing);
+      const change=(!live && !testing() && !d.locked && !timing);
       const routine=l && ui.routine(l), preview=offlineOnly(d.tasks[0].text);
-      if (runReview && !runReview.sent) {
-        if (change && reusable(l) && !d.dirty && !demo()) return runPanel(l);
-        runReview=null;
-      }
       if (page==='floor' && floorReview) {
         if(change) return floorPanel(l);
         page='';floorReview=null;projection()?.clear();
@@ -745,21 +847,21 @@ const WorkflowStrip = (() => {
       const ack=!d.dirty && !live && !timing && (checking.get(d.key) || (receipt?.key===d.key && receipt));
       const save=change && !plan && (!d.key || d.dirty || once);
       const needsSave=d.dirty && reusable(l);
-      const retry=improve && !demo() && !d.locked && !timing && !live && d.dirty && t.text.trim() &&
+      const retry=!trials && improve && !demo() && !d.locked && !timing && !live && d.dirty && t.text.trim() &&
         (d.job?d.mode==='step' && !!content().text && !!content().r:!d.i);
       const issue=change && !d.expanded?homeIssue(f.st):null, update=shapeChanged(l,d.tasks.length);
       const more='<button type="button" data-strip="options" aria-label="More workflow options" title="'+
         (d.dirty || !l?d.example?'Original reply and draft options':'Draft options':'Layout &amp; history')+'">•••</button>';
       const outgoing=pending(d.key), resumed=live && manual(d.key);
       const stoppable=resumed?.id && (d.job?.id===resumed.id || d.activeId===resumed.id);
-      const header='<div class="ws-toolbar">'+btn('home','‹ Work','',!!S.when?.saving)+
+      const header='<div class="ws-toolbar">'+btn('home',ui.fromBuild?.()?'‹ Workflows':'‹ Work','',!!S.when?.saving)+
         '<input id="ws-name" aria-label="Workflow name" maxlength="48" placeholder="'+(l?'Workflow name':'New workflow')+'" value="'+esc(d.name)+'"'+(change?'':' readonly')+'>'+roomBox()+
-        (timing?'':live?(outgoing?btn('stop',outgoing.stopping?'Stopping…':'Stop','',outgoing.phase!=='run'||outgoing.stopping):
+        (timing?'':testing()?btn('stop-test','Stop test'):live?(outgoing?btn('stop',outgoing.stopping?'Stopping…':'Stop','',outgoing.phase!=='run'||outgoing.stopping):
           stoppable?btn('stop','Stop'):'<span>In progress</span>'):
           d.locked ? btn('advanced','Route settings ›')+more : plan? (d.space?btn('place',d.space.rect?'Expand & place':'Place conveyor','ws-primary'):'') :
           btn('repeat',when,'ws-clock')+(save?btn('save',keep,readyToKeep || preview || needsSave?'ws-primary':''):'')+
           (retry?btn('step-try',d.job?'Try again':'Try step'):'')+
-          (needsSave || preview || issue?'':btn('run',runLabel,readyToKeep?'':'ws-primary',!!outgoing || !!manual(d.key) || !!ack && ack.state!=='confirmed'))+more)+'</div>';
+          (needsSave || preview || issue || d.mode==='inbox'?'':btn('run',runLabel,readyToKeep?'':'ws-primary',!!outgoing || !!manual(d.key) || !!ack && ack.state!=='confirmed'))+more)+'</div>';
       const webRecord=d.job && !d.dirty && !live && ui.web(d.job.text || '') && attempts(d.tasks[0])[0];
       const proof=webRecord && d.read[webRecord.runId];
       const webNote=webRecord && !demo() ? !proof || proof.loading ? 'Checking web activity…' :
@@ -777,19 +879,21 @@ const WorkflowStrip = (() => {
       const floorAction=!timing && !d.bad && !issue && !(update && needsSave) && (!ack || update) && !d.pick && !d.expanded && (!d.job || update) &&
         d.tasks.every(t=>t.text.trim()) ? floorButton(l):'';
       if (d.options && !live && !timing) return '<section class="ws-strip">'+options(l)+'</section>';
-      return '<section class="ws-strip'+(timing?' ws-scheduling':!d.key && !plan?' ws-writing':!live && !plan && !d.job?' ws-ready':'')+'">'+header+
+      const destination=apps && change && auto() && !(d.dirty && l && ui.routine(l)) ? apps.target(d) : '';
+      return '<section class="ws-strip ws-studio'+(timing?' ws-scheduling':!d.key && !plan?' ws-writing':!live && !plan && !d.job?' ws-ready':'')+'">'+header+
         (d.bad?'<div role="alert" class="ws-save-notice ws-warn">'+esc(note)+'</div>':'')+
         (timing?'<div class="ws-timer">'+ui.clockHTML(S.when)+'</div>':
-          d.expanded?output():cards(l)+(d.mode==='final' && d.job && !d.dirty?output():editor(t,live,issue)))+homeBanner(issue,f.st)+
-        ((!note && !floorAction) || d.bad?'':'<footer><span role="status" class="'+(ack?.state==='failed' || S.msg?.bad || (webNote && !proof?.web)?'ws-warn':'')+'">'+esc(note)+'</span>'+
-          (commit?.canUndo?.(d)?btn('undo-improve','Undo'):'')+floorAction+(ack?.state==='failed'?'<button data-recheck="'+esc(ack.key)+'">Check again</button>':
+          d.expanded?output():'<div class="ws-workbench">'+cards(l)+'<div class="ws-page">'+
+            (d.mode==='inbox'?runPanel(l):d.mode==='final'?output():editor(t,live||testing(),issue))+'</div></div>')+homeBanner(issue,f.st)+
+        ((!note && !floorAction && !destination && !ui.fromBuild?.()) || d.bad&&!ui.fromBuild?.()?'':'<footer><span role="status" class="'+(ack?.state==='failed' || S.msg?.bad || (webNote && !proof?.web)?'ws-warn':'')+'">'+esc(d.bad?'':note)+'</span>'+
+          (!live&&!testing()&&commit?.canUndo?.(d)?btn('undo-improve','Undo'):'')+floorAction+destination+(ui.fromBuild?.()?btn('build-return','‹ Build Mode'):'')+(ack?.state==='failed'?'<button data-recheck="'+esc(ack.key)+'">Check again</button>':
             ack?.state==='confirmed' && ack.record.grow?btn('undo-grow','Undo expansion'):'')+'</footer>')+'</section>';
     }
     function changed() {
-      receipt=null; d.deskStatus=null; d.dirty=true; d.bad=false; d.note=''; S.msg=null; d.mode='step'; d.expanded=false; d.options=false;
+      receipt=null; d.deskStatus=null; d.dirty=true; d.bad=false; d.note=''; S.msg=null; trials?.reset(d); d.mode='instructions'; d.expanded=false; d.options=false;
     }
     function select(i, pick=false) {
-      d.i=i; d.mode='step'; d.expanded=false; d.attempt=null; d.follow=false;
+      d.i=i; d.mode=pick||d.dirty&&!d.rehearsal?.[i]?'instructions':'step'; d.showTest=!!d.rehearsal?.[i]; d.received=d.emptyOutput=false; d.testTo=null; d.expanded=false; d.attempt=null; d.follow=false;
       if (auto() && (d.dirty || !d.key)) projection()?.preview(floor().st,d);
       else if (line()?.route && !pick) projection()?.track(line(),i);
       d.pick=pick; paint();
@@ -828,7 +932,7 @@ const WorkflowStrip = (() => {
       // station confirms the write. A legacy unplaced plan has its own view.
       if (record.row) present(null);
       else {
-        d.mode='step'; d.expanded=false; d.options=false;
+        if(!d.job&&d.mode!=='inbox')d.mode='instructions'; d.expanded=false; d.options=false;
         page=''; S.msg=null; oldRoom=scope();
         if (record.workflow) projection()?.track(line(),d.i);
         paint();
@@ -938,15 +1042,12 @@ const WorkflowStrip = (() => {
     function run(confirm=false) {
       if (d.key && !d.dirty && checking.has(d.key)) return;
       if (running() || manual(d.key)) return warn('This workflow is already running.');
-      const review=reusable(line()) && !d.dirty && !demo();
-      if (confirm && (!review || !runReview || runReview.sent)) return;
+      const review=!demo() && (reusable(line()) && !d.dirty || d.mode==='inbox' || !!trials && !d.locked && (!!runReview || d.requireInput || d.key && !auto()));
+      if (confirm && (!review || !runReview || runReview.sent || d.mode!=='inbox')) return;
+      if (confirm && d.requireInput && !inboxText().trim()) return warn('Add Inbox text first.');
       const input=confirm && reviewedInput(runReview.text);
       if (input?.over) return;
-      if (review && !confirm) {
-        d.options=false; d.bad=false; d.note=''; S.msg=null;
-        runReview={text:'',sent:false};
-        paint(); return ui.focus('#ws-run-input');
-      }
+      if (review && !confirm) return inbox();
       const text=confirm?input.text:d.tasks[0].text.trim();
       if (!text) { warn('Give the first step a purpose.'); return; }
       if (demo() && !ui.canDemo(text)) return warn('Offline preview. Try “Draft a welcome email for Jo at Sunrise Bakery.”');
@@ -956,6 +1057,7 @@ const WorkflowStrip = (() => {
       const l=save(false,false,true); if (!l) return;
       receipt=null;
       if (confirm) runReview.sent=true;
+      trials?.reset(d);
       if (l.route) projection()?.start(l);
       d.job=null; d.history=false; d.read={}; d.i=0; d.mode='step'; d.follow=true; d.note=''; d.expanded=d.pick=false;
       seq++; ui.send(l,text);
@@ -980,22 +1082,35 @@ const WorkflowStrip = (() => {
       const view=d;
       const valid=()=>current() && d===view && strip.isConnected;
       if (d) {
+        const detail=strip.querySelector('.ws-received');
+        if(detail)detail.ontoggle=()=>{if(valid())d.received=detail.open;};
         const rail=strip.querySelector('.ws-track'), card=strip.querySelector('[data-pos="'+d.i+'"]');
+        if (rail && card && card.offsetTop+card.offsetHeight>rail.clientHeight && rail.scrollHeight>rail.clientHeight) rail.scrollTop=card.offsetTop-8;
         if (rail && card && card.offsetLeft+card.offsetWidth>rail.clientWidth) rail.scrollLeft=card.offsetLeft-8;
         const t=d.tasks[d.i];
+        on('#wi-instruction',n=>improve?.edit(n.value));
+        on('#ws-require',n=>{
+          if(!valid()||running())return;
+          d.requireInput=n.checked;changed();d.mode='inbox';paint();ui.focus('#ws-run-input');
+        });
         on('#ws-run-input',n=>{
           if (!valid() || !runReview || runReview.sent) return;
-          runReview.text=n.value;
+          runReview.text=n.value;trials?.reset(d);
           const {over,count}=reviewedInput(n.value);
           n.setAttribute('aria-invalid',String(over));
           strip.querySelector('#ws-run-count').textContent=count;
-          strip.querySelector('[data-strip="start-run"]').disabled=over || !!manual(d.key) || checking.has(d.key);
+          const start=strip.querySelector('[data-strip="start-run"]');
+          if(start)start.disabled=over || !!d.requireInput&&!n.value.trim() || !!manual(d.key) || checking.has(d.key);
+          const clear=strip.querySelector('[data-strip="cancel-run"]');
+          if(clear)clear.disabled=!n.value;
+          const reuse=strip.querySelector('[data-strip="reuse-input"]');
+          if(reuse)reuse.disabled=!!n.value;
         });
         on('#ws-purpose',n=>{
           const webWas=ui.web(t.text), wasOffline=offlineOnly(t.text), pristine=!d.dirty, hadText=!!t.text;
           t.text=n.value; changed();
           if (pristine || (!d.i && wasOffline!==offlineOnly(t.text)) || webWas!==ui.web(t.text) || hadText!==!!t.text) return paint();
-          if (card) card.title=card.ariaLabel=describe(t,d.i,'',true);
+          if (card) card.ariaLabel=describe(t,d.i,'',true);
         });
         const nameBox=strip.querySelector('#ws-name');
         if (nameBox) nameBox.title=d.name;
@@ -1020,10 +1135,15 @@ const WorkflowStrip = (() => {
       strip.onclick=ev=>{
         const b=ev.target.closest('button');
         if (!b || !strip.contains(b) || !valid() || S.when?.saving) return;
+        if (testing()) {
+          if(b.dataset.strip==='stop-test'){trials.cancel();d.note='Test stopped. An in-flight call may still use quota.';paint();}
+          return;
+        }
         if (apps && b.dataset.workApp) return apps.click(b.dataset.workApp,view);
         const a=b.dataset.strip;
         if(a!=='home' && (edits?.click?.(a,view) || commit?.click?.(a,view) || improve?.click(a,view)))return;
         if(a==='undo-improve' && commit?.canUndo?.(view))return commit.undo(view);
+        if (a==='build-return') return ui.backToBuild();
         if (a==='new') return fresh();
         if (a==='tasks') return ui.tasks();
         if (a==='activity'||a==='refresh-activity') return monitor();
@@ -1113,14 +1233,34 @@ const WorkflowStrip = (() => {
           return paint();
         }
         if (b.hasAttribute('data-history')) return loadLine(line(),d.i,true,b.dataset.history);
+        if(a==='inbox' && !running())return inbox();
+        if(a==='change-agent'){ d.pick=!d.pick; paint();return; }
+        if(a==='last-step')return select(d.tasks.length-1);
+        if(a==='source'){d.showTest=!d.showTest;d.received=false;return paint();}
+        if(a==='rest' || a==='go-rest'){
+          const sample=trials?.sample(d);
+          if(!sample || !resumeTest(sample) || !canImprove(d))return;
+          if(a==='go-rest'&&d.testTo==='rest')return trials.run(d,sample.body.inbox,d.tasks.length-1,d.i+1);
+          d.testTo='rest';return paint();
+        }
+        if(a==='skip-test'){d.testTo=null;return paint();}
+        if(a==='test-here'||a==='go-test'){
+          if(!trials||!canImprove(d)||d.locked||demo())return;
+          const input=reviewedInput(inboxText());
+          if(input.over||!input.text||(d.requireInput&&!inboxText().trim())){
+            inbox();return warn(input.over?'Shorten the Inbox text.':'Add Inbox text, then select the step to test.');
+          }
+          if(a==='go-test'&&d.testTo===d.i)return trials.run(d,input.text,d.i);
+          d.testTo=d.i;d.pick=false;return paint();
+        }
         if (b.hasAttribute('data-pos')) {
           const i=+b.dataset.pos;
-          if (i!==d.i || d.mode==='final' || running() || d.locked) return select(i);
+          if (i!==d.i || d.mode==='final' || d.mode==='inbox' || running() || d.locked) return select(i);
           d.pick=!d.pick;
           paint();
           return ui.focus(d.pick?'.ws-pick [aria-pressed="true"]':'.ws-tile[aria-pressed="true"]');
         }
-        if (a==='final') { d.follow=false; d.attempt=null; d.i=d.tasks.length-1; if(line()?.route) projection()?.track(line(),d.i); d.mode='final'; d.expanded=d.pick=false; return paint(); }
+        if (a==='final') { d.follow=false;d.showTest=false;d.testTo=null; d.attempt=null; d.i=d.tasks.length-1; if(line()?.route) projection()?.track(line(),d.i); d.mode='final'; d.expanded=d.pick=false; return paint(); }
         if (a==='stop') {
           const key=d.key,out=pending(key),live=manual(key);
           if (out) return ui.stop(key,out.jobId);
@@ -1128,8 +1268,12 @@ const WorkflowStrip = (() => {
           return ui.refresh();
         }
         if (a==='details' && d.job) return ui.details(d.job.id);
-        if (a==='step' || a==='input') { d.follow=false; d.mode=a; return paint(); }
+        if (a==='step' || a==='instructions') {
+          d.follow=d.pick=d.expanded=false; d.mode=a;d.emptyOutput=a==='step';d.testTo=null;
+          paint();return ui.focus('#ws-show-'+a);
+        }
         if (a==='expand') { d.follow=false; d.pick=false; d.expanded=!d.expanded; return paint(); }
+        if (a==='copy-received') return WorkHome.copy((d.showTest&&d.rehearsal?.[d.i]?.body.received)||content().data?.input||'',b);
         if (a==='retry') { const v=content(); if (v.r) { delete d.read[v.r.runId];readAttempt(v.r); } return; }
         if (a==='copy') return WorkHome.copy(content().text,b);
         if (running()) return;
@@ -1159,7 +1303,10 @@ const WorkflowStrip = (() => {
         if (a==='save') return saveOnly();
         if (a==='place' && d.pendingId) return saveOnly(true);
         if (a==='run') return run();
-        if (a==='cancel-run') { runReview=null; paint(); return ui.focus('[data-strip="run"]'); }
+        if(a==='reuse-input' && runReview && !inboxText() && lastInput()){
+          trials?.reset(d);runReview.text=lastInput();paint();return ui.focus('#ws-run-input');
+        }
+        if (a==='cancel-run') { runReview=null;trials?.reset(d);return select(d.i); }
         if (a==='start-run') return run(true);
         if (a==='place-desk' || a==='build-desk') return placeDesk(b.dataset);
         if (a==='home-bay') return chooseHome(b);
@@ -1208,7 +1355,7 @@ const WorkflowStrip = (() => {
       showing:(id,run)=>d?.job?.id===id && !!(!run || content().r?.runId===run ||
         (d.attempt===run && !content().r) || (content().finalResult && d.job.runs?.[0]?.runId===run)),
       editing:key=>d?.key===key && d.dirty,
-      resultOnScreen:()=>d?.job && !d.dirty && d.mode!=='input' && content().finalResult ? d.job : null,
+      resultOnScreen:()=>d?.job && !d.dirty && ['step','final'].includes(d.mode) && content().finalResult ? d.job : null,
       hasDraft:key=>drafts.has(key), attached:key=>current() && d?.key===key };
   }
   return { create };

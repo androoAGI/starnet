@@ -18,7 +18,7 @@ const StripModel = (() => {
   }
   const simple = l => l && (l.intakes || [l.intakeId]).length === 1 && l.outboxes.length === 1 &&
     !l.flow?.gates?.length && !l.loops && !l.sends?.length && !l.senderNames?.length && !!l.roomId &&
-    l.steps.length >= 1 && l.steps.length <= 6 && l.steps.every(s => s.role === 'GENERALIST' && !s.hands);
+    l.steps.length >= 1 && l.steps.length <= 6 && l.steps.every(s => (!s.role || s.role === 'GENERALIST') && !s.hands);
   function description(tasks) {
     const first = tasks[0]?.text.trim().split('\n')[0].split(/[.!?]/)[0].trim();
     if (!first) return 'New workflow';

@@ -1090,7 +1090,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   }
   function requestCloseTerm(key) {
     const w = open[key]; if (!w || w._closing) return;
-    if (w._closeArmed || !windowDirty(w)) { closeTerm(key); return; }
+    if (w._closeArmed || !windowDirty(w)) { w._userClosed=true; closeTerm(key); return; }
     // ARM: keep the window, warn, and require a second close within 3s.
     w._closeArmed = true; sfx('bad');
     let bar = w.querySelector('.term-unsaved-bar');

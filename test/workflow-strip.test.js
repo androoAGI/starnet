@@ -382,13 +382,14 @@ async function exerciseStrip() {
   strip.wire({querySelector:()=>node});
   await new Promise(setImmediate);
   assert.match(view(),/Verified result/);
-  assert.doesNotMatch(view(),/Correct step|data-strip="final"|ws-description|ws-author|>Change agent</);
+  assert.doesNotMatch(view(),/Correct step|data-strip="input"|ws-description|ws-author/);
+  assert.match(view(),/data-strip="final"/);
+  assert.match(view(),/Change agent/);
   assert.match(view(),/data-pos="1" aria-pressed="true" aria-expanded="false"/);
   const copies=[];
   context.WorkHome={...m('workhome'),copy:t=>copies.push(t)};
-  click(strip,{strip:'input'});
-  assert.match(view(),/Handed over/);
-  click(strip,{strip:'copy'});
+  assert.match(view(),/View received data[\s\S]*Handed over/);
+  click(strip,{strip:'copy-received'});
   click(strip,{pos:'1'});
   assert.match(view(),/data-assign-strip="sage"/);
   click(strip,{assignStrip:'sage'});
@@ -473,7 +474,7 @@ async function exerciseStrip() {
   const offline=context.module.exports.create(ui);
   offline.fresh({room});
   const draftView=offline.html(floor());
-  assert.doesNotMatch(draftView,/data-assign-strip=|>Draft<|>Change agent</);
+  assert.doesNotMatch(draftView,/data-assign-strip=|>Draft</);
   assert.match(draftView,/aria-expanded="false"/);
   assert.match(draftView,/ws-writing/);
   assert.match(draftView,/ws-porthole/);
@@ -495,7 +496,7 @@ async function exerciseStrip() {
   assert.match(offline.html(floor()),/data-strip="save"/);
   assert.match(offline.html(floor()),/needs a connected model/);
   offline.fresh({aid:'luna',room,text:'Design a reusable visual direction.',example:'Coffee shop reference'});
-  assert.doesNotMatch(offline.html(floor()),/Coffee shop reference|>Draft<|>Change agent</);
+  assert.doesNotMatch(offline.html(floor()),/Coffee shop reference|>Draft</);
   click(offline,{strip:'options'});
   assert.match(offline.html(floor()),/Coffee shop reference/);
   click(offline,{strip:'discard'});
