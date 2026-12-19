@@ -1,3 +1,5 @@
+2026-12-19 - Merged watch-lines-1219 locally at 2fa75faba. The tree matched e30340fee with 2,036 fast checks green. Build previews use the selected line, notifications stay clear of Tasks, assignment cards fit wrapped status, shared room sections are labeled and saved workflows show a review with optional text before a manual run. A five-step mock delivered once and stopped at step two on a second run. The merge passed 16 focused checks and 37 claims across 481 files. The installed build remains 030749eea.
+
 2026-12-19 - Merged settings-console-1219 locally at 19d3b9129 for Settings, Agent Access, Tools, Skills, Channels, Schedules and the Trophy Case. The merge tree matched 169e44494 with 2,036 fast and 454 HTTP checks passed. The merged app passed browser checks for all seven panels, including permission refusal, reload, touch and schedule access refresh.
 
 2026-12-19 - Merged agy-lead-1218 locally at 030749eea. Guardian 7/7 with 2,036 fast and 454 serial HTTP checks. Windows upgrade from 0.16.0, 2,642 installed files verified and desktop smoke 9/9. The UI-only beginner run passed. Release held for four open P1s.
