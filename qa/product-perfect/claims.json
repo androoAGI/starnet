@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "5e000bffb2a014c301d703a6f63b1a0b74bb6bac",
+    "sourceCommit": "ef685ac4523116936ab04891aa566e213658b560",
     "pathSetSha256": "5a7a091c5f8eff854e38c7a84265b121c2e6d038a4cacb32c9cf6866c3c55db7",
     "files": [
       {
@@ -3415,8 +3415,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1039388,
-        "sha256": "8988f4f7696d271f49376ddd3f427217c59a170f35e2f8f9e90d3bd5d4e3ce30"
+        "bytes": 1039557,
+        "sha256": "7d4a350304782336b0437537be2cfeb21a6380bc80e91be5b0a15c9d535f7221"
       },
       {
         "path": "frontend/app/steadyview.js",
@@ -4150,8 +4150,8 @@
       },
       {
         "path": "frontend/css/settings.css",
-        "bytes": 40342,
-        "sha256": "5324333c84ab0bf6d48e0f95e512d7fa4c0fbf007b1576a34a2354d4fef1e9bd"
+        "bytes": 40313,
+        "sha256": "d512da8e808db3af202daf62856a6aad09f0242d93cf1ccfac65c9d912b4de5c"
       },
       {
         "path": "frontend/css/silver.css",
