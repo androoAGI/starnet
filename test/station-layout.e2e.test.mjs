@@ -246,6 +246,37 @@ try {
     && /different version of the floor than the page last sent/.test(P.routing.note) && /newer edits/.test(P.routing.note) && !/running the floor as last sent|another open page/.test(P.routing.note), JSON.stringify(P && P.routing));
   const PL = P && (P.lines || []).find(l => l.name === 'RESEARCH DESK');
   check('and the drawn floor says what is missing', !!PL && /NEEDS AN AGENT/.test(PL.status), PL && PL.status);
+  // A short roster disguises the grid's height limit. Populate a copy of the real
+  // picker with wrapping assignments without changing the station or its routing hash.
+  const picker = await evalJS(cdp, `(async () => {
+    WorkflowPanel.select(${JSON.stringify(setup.bays[1])});
+    await document.fonts.ready;
+    const grid = document.querySelector('#wf-agents'), row = grid?.querySelector('.wf-agent.also');
+    if (!row) return { error: 'no shared assignment in the picker' };
+    const probe = grid.cloneNode(false);
+    probe.removeAttribute('id');
+    probe.style.cssText = 'position:absolute;width:440px;visibility:hidden';
+    for (let i = 0; i < 14; i++) {
+      const card = row.cloneNode(true);
+      card.querySelector('.st').textContent = i < 10 ? 'free' : i === 10
+        ? 'also on RIFT / 98 Evolution REVIEWER step' : 'also on ' + 'X'.repeat(48) + ' ENGINEER step';
+      probe.appendChild(card);
+    }
+    grid.after(probe);
+    try {
+      const text = el => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect(); };
+      const gaps = [];
+      let lines = 0;
+      for (const card of probe.children) {
+        const b = card.getBoundingClientRect(), name = text(card.querySelector('.nm')), status = text(card.querySelector('.st'));
+        if (status.height > name.height * 1.5) lines++;
+        gaps.push(status.top - name.bottom, name.top - b.top, b.bottom - status.bottom, b.right - status.right);
+      }
+      return { wrapped: lines, gap: Math.min(...gaps), scrolls: probe.scrollHeight > probe.clientHeight, overflow: probe.scrollWidth - probe.clientWidth };
+    } finally { probe.remove(); }
+  })()`);
+  check('crowded picker keeps multi-line assignments inside cards and below names',
+    picker?.wrapped >= 4 && picker.scrolls && picker.gap >= 0 && picker.overflow <= 1, JSON.stringify(picker));
   // The explicit run boundary can still publish while Build stays open; closing Build publishes the next edit.
   const published = await evalJS(cdp, '(async () => { await World.syncPlan(); World.rebake(); return {build:Build.isOpen(),sync:World.planStatus()}; })()');
   check('explicit plan sync still publishes a held edit', published.build && !published.sync.pending && !published.sync.inflight
