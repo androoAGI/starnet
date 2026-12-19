@@ -87,8 +87,9 @@ A.eq(b.items.find(i => i.kind === 'build').open, 'workshop-b-new', 'build item o
   A.eq(report(long).items[0].summary, words + '…', 'one long sentence ends on a whole word');
   A.ok(report(long).text.includes(words + '… It’s waiting'), 'an excerpt keeps its ellipsis in the delivered message');
   A.ok(report('Ready?').text.includes('Ready? It’s waiting'), 'no extra full stop after a question');
-  A.ok(report('x'.repeat(260)).text.includes('Built “Drift checker”. It’s waiting'), 'omit an oversized single token instead of quoting half');
+  A.ok(report('x'.repeat(260)).text.includes('Built **“Drift checker”**. It’s waiting'), 'omit an oversized single token instead of quoting half');
   A.eq(B.excerptOf('a'.repeat(140)), 'a'.repeat(140), 'an exact fit is unchanged');
+  A.eq(B.excerptOf('a'.repeat(180) + '\nAll links checked.'), 'All links checked.', 'an oversized identifier does not hide the following outcome');
   A.eq(report('Check files', 'Project guide ' + 'x'.repeat(90)).items[0].title, 'Project guide…', 'a long title keeps whole words');
   const quoted = 'The check says “All clear.”';
   A.ok(report(quoted + ' More text'.repeat(18)).text.includes(quoted + ' It’s waiting'), 'keep the closing quote without adding punctuation');

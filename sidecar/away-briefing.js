@@ -104,7 +104,8 @@ function firstReadable(lines) {
     if (FENCE_LINE.test(t)) { fenced = !fenced; continue; }   // code is material, never the outcome sentence
     if (fenced) continue;
     const l = readableLine(t);
-    if (l) return excerpt(l);
+    const words = excerpt(l);
+    if (words) return words;
   }
   return '';
 }
@@ -326,7 +327,9 @@ function compose(input) {
   for (const b of newBuilds.slice(0, MAX_BUILDS)) {
     const summary = b.summary ? ' — ' + b.summary : '';
     const stop = /[.!?…。！？]["'”’)\]]*$/u.test(summary) ? '' : '.';
-    needs.push('Built “' + b.title + '”' + summary + stop + ' It’s waiting on you: open it to keep it or toss it.');
+    // Mark the build heading in Markdown, including for plain transcript readers.
+    // The Comms reader can distinguish these from legacy hard-sliced summaries.
+    needs.push('Built **“' + b.title + '”**' + summary + stop + ' It’s waiting on you: open it to keep it or toss it.');
   }
   if (newBuilds.length > MAX_BUILDS) needs.push((newBuilds.length - MAX_BUILDS) + ' more new build' + (newBuilds.length - MAX_BUILDS === 1 ? '' : 's') + ' waiting.');
   if (olderBuilds.length) needs.push(olderBuilds.length + ' earlier build' + (olderBuilds.length === 1 ? ' is' : 's are') + ' still waiting on a decision.');

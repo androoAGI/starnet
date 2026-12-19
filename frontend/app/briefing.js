@@ -6,7 +6,7 @@
 
    THE SHAPE NOW: the sidecar owns the truth (sidecar/away-briefing.js + POST /api/away/briefing/deliver): one
    durable "briefed through" stamp, everything unattended that ended after it folded into ONE assistant turn in
-   ONE durable session (stream 'briefing', pinned, titled "While you were away"). This module only decides WHEN to
+   ONE durable session (stream 'briefing', pinned, titled "While you were away"). This module paints its timeline and decides WHEN to
    ask (boot, and the first input after a real absence), adopts that one session, opens it when the Commander
    isn't mid-something (else it stays the single unread row), and renders tap-to-open chips for the briefed
    items. The per-run sessions still exist — they are the evidence and hold each build's keep/toss card — but
@@ -28,6 +28,8 @@ const Briefing = (() => {
   let bootSettled = false, lastSeenAt = 0;
   let agentId = 'agent';
   let lastItems = null;             // the last delivered briefing's items (from the server), for the chips
+  let lastAt = 0;                   // the sidecar starts the report before it appends the transcript row
+  let revision = 0;                 // a delivery or reset supersedes any outstanding read of the previous report
 
   const tzOffsetMin = () => { try { return -new Date().getTimezoneOffset(); } catch (_) { return 0; } };
   const hasWS = () => typeof Workstreams !== 'undefined' && Workstreams && Workstreams.adopt;
@@ -68,6 +70,7 @@ const Briefing = (() => {
 
   async function deliver(why) {
     if (!enabled || inFlight) return null;
+    const start = revision;
     inFlight = true;
     lastSeenAt = Date.now();   // a delivery moves the stamp itself; the next presence stamp waits its turn behind it
     try {
@@ -75,9 +78,11 @@ const Briefing = (() => {
       const r = await fetch('/api/away/briefing/deliver', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tzOffsetMin: tzOffsetMin(), why: String(why || ''), minAwayMs: AWAY_MS }) });
       if (!r.ok) return null;
       const j = await r.json().catch(() => null);
-      if (!j || !j.delivered) return j;
+      if (!j || !j.delivered || start !== revision) return j;
+      revision++;
       if (j.agentId) agentId = String(j.agentId);
       lastItems = Array.isArray(j.items) ? j.items : null;
+      lastAt = Number(j.at) || 0;
       const ws = ensureSession(Number(j.at) || Date.now());
       const onScreen = typeof Workstreams !== 'undefined' && Workstreams.activeId && Workstreams.activeId() === STREAM;
       if (ws && onScreen && typeof Chat !== 'undefined' && Chat.load) {
@@ -88,6 +93,134 @@ const Briefing = (() => {
       return j;
     } catch (_) { return null; }
     finally { inFlight = false; }
+  }
+
+  // Each report is its own durable assistant turn. Only the newest one has structured
+  // navigation data. Read history from its actual words, never from today's inventory.
+  const FOOTER = 'Reply here to keep, change, or continue any of it.';
+  function reportOf(stream, turn) {
+    if (stream !== STREAM || !turn || turn.role !== 'assistant' || turn.error || turn.stopped ||
+        (turn.kind ? turn.kind !== 'briefing' : turn.sourceRunId)) return null;
+    const lines = String(turn.content || '').trim().split(/\r?\n/);
+    const head = /^\*\*While you were away\*\*(?: · (since .+))?$/.exec(lines[0]);
+    if (!head || lines.pop() !== FOOTER) return null;
+    const rows = [];
+    let section = '', earlier = 0;
+    for (const line of lines.slice(1)) {
+      if (!line) continue;
+      const label = /^\*\*(Waiting on you|Done|Stopped|Ideas drafted)\*\*$/.exec(line);
+      if (label) { section = label[1]; continue; }
+      const next = /^\*\*Next up:\*\* (.+)$/.exec(line);
+      if (next) { rows.push({ section: 'Next up', text: next[1] }); continue; }
+      if (!section || !line.startsWith('- ')) return null; // unfamiliar format: keep the ordinary Markdown rendering
+      const text = line.slice(2);
+      if (section === 'Waiting on you') {
+        const count = /^(\d+) earlier build(?: is|s are) still waiting on a decision\.$/.exec(text);
+        if (count) { earlier = Number(count[1]); continue; }
+        const build = /^Built (\*\*|)“(.{1,80}?)”\1(?: — (.+)|\.) It’s waiting on you: open it to keep it or toss it\.$/.exec(text);
+        if (build) {
+          const summary = build[3] || '';
+          let preview = summary;
+          // Older versions replaced the ellipsis after a 139-character slice with
+          // a period. Prefer the intact sentence for display; Copy retains the original.
+          if (!build[1] && summary.length === 140 && summary.endsWith('.')) {
+            for (const cut of summary.matchAll(/[.!?](?=\s+\S)/g)) preview = summary.slice(0, cut.index + 1);
+          }
+          rows.push({ title: build[2], summary, preview });
+          continue;
+        }
+      }
+      rows.push({ section, text });
+    }
+    return rows.length ? { since: head[1] || '', rows, earlier } : null;
+  }
+
+  function part(parent, name, text) {
+    const span = document.createElement('span');
+    span.className = 'away-' + name;
+    if (text) span.textContent = text;
+    return parent.appendChild(span);
+  }
+  function renderReport(stream, turn, row, renderProse, files) {
+    const report = reportOf(stream, turn);
+    if (!report) return false;
+    const { d, body } = row;
+    const prose = (el, text) => renderProse(el, text, { files });
+    const ts = d.querySelector('.cmsg-ts');
+    d.classList.add('away-report');
+    body.__proseSource = turn.content;
+    part(body, 'heading', TITLE);
+    const entry = part(body, 'entry');
+    const when = part(entry, 'when');
+    if (ts) part(when, 'time', ts.textContent);
+    if (report.since) part(when, 'since', report.since);
+    let previous = '';
+    for (const item of report.rows) {
+      if (item.title) {
+        part(entry, 'title', item.title);
+        if (item.summary) {
+          const summary = part(entry, 'summary');
+          prose(summary, item.preview);
+          if (item.preview !== item.summary) summary.setAttribute('data-tip', item.summary);
+        }
+      } else {
+        if (item.section !== previous) part(entry, 'section', item.section);
+        prose(part(entry, 'line'), item.text);
+      }
+      previous = item.section;
+    }
+    const foot = part(entry, 'foot');
+    if (report.earlier) part(foot, 'count', earlierLabel(report.earlier));
+    return true;
+  }
+  function earlierLabel(n) { return n + ' earlier build' + (n === 1 ? '' : 's') + ' to review'; }
+  function hideDuplicate(count, other) {
+    if (!count) return;
+    const hidden = count.textContent === other?.textContent;
+    if (count.hidden !== hidden) count.hidden = hidden;
+  }
+
+  // The existing log child-list watcher batches history replay, pruning and recovery.
+  // Keep per-turn DOM/copy targets and real time separators, joining only adjacent reports.
+  function syncTimeline(log) {
+    if (!log || !log.querySelectorAll) return;
+    const reports = log.querySelectorAll(':scope > .away-report');
+    const latest = reports[reports.length - 1];
+    const links = log.querySelector('.briefing-links');
+    // A load paints cached history before the server answers. Never attach new
+    // review actions to a previous turn, even when a build reuses its title.
+    if (latest && links && (!lastAt || Number(latest.dataset.ts) >= lastAt)) {
+      const foot = latest.querySelector('.away-foot');
+      if (links.parentElement !== foot) foot.insertBefore(links, foot.firstChild);
+      const review = links.querySelector('[data-build-title]');
+      if (review) {
+        const titles = latest.querySelectorAll('.away-title');
+        const label = titles.length === 1 && titles[0].textContent === review.dataset.buildTitle
+          ? 'Review build' : review.getAttribute('aria-label');
+        if (review.textContent !== label) review.textContent = label;
+      }
+    }
+    for (const divider of log.querySelectorAll(':scope > .away-divider')) {
+      if (!divider.nextElementSibling?.classList.contains('away-report')) divider.classList.remove('away-divider');
+    }
+    let prev = null;
+    for (const node of reports) {
+      const before = node.previousElementSibling;
+      const divider = before && before.classList.contains('cmsg-timebreak') ? before : null;
+      const joins = !!prev && (divider ? divider.previousElementSibling : before) === prev &&
+        prev.querySelector('.who').textContent === node.querySelector('.who').textContent;
+      node.classList.toggle('away-cont', joins);
+      if (divider) divider.classList.toggle('away-divider', joins);
+      if (prev) {
+        prev.classList.toggle('away-more', joins);
+        hideDuplicate(prev.querySelector('.away-count'), joins && node.querySelector('.away-count'));
+      }
+      prev = node;
+    }
+    if (latest) {
+      latest.classList.remove('away-more');
+      hideDuplicate(latest.querySelector('.away-count'), latest.querySelector('.away-earlier'));
+    }
   }
 
   // the chips under the briefing: each briefed thing's OWN session (the evidence + the keep/toss card). Only
@@ -107,7 +240,7 @@ const Briefing = (() => {
       if (!(typeof Workstreams !== 'undefined' && Workstreams.get && Workstreams.get(open))) continue;
       seen.add(open);
       // Briefing titles are already bounded. Let the review link wrap with its closing quote intact.
-      out.push({ label, value: open });
+      out.push({ label, value: open, item: it });
       if (out.length >= 6) break;
     }
     return out;
@@ -117,9 +250,15 @@ const Briefing = (() => {
     if (typeof Chat === 'undefined' || !Chat.choices) return;
     let items = lastItems;
     if (!items) {
+      const start = revision;
       try {
         const r = await fetch('/api/away/briefing', { cache: 'no-store' });
-        if (r.ok) { const j = await r.json(); items = (j && j.last && Array.isArray(j.last.items)) ? j.last.items : []; lastItems = items; }
+        if (!r.ok) return;
+        const j = await r.json();
+        if (start !== revision) return;
+        items = (j && j.last && Array.isArray(j.last.items)) ? j.last.items : [];
+        lastItems = items;
+        lastAt = Number(j?.last?.at) || 0;
       } catch (_) { return; }
     }
     if (typeof Workstreams === 'undefined' || !Workstreams.activeId || Workstreams.activeId() !== STREAM) return;   // switched away meanwhile
@@ -129,14 +268,32 @@ const Briefing = (() => {
     // a STANDING row under the briefing (not Chat.choices): the open-doors are navigation, not a one-shot question,
     // so another beat's chips must never clear them; renderHistory wipes the log, and load()/repaint re-present it.
     const old = log.querySelector('.briefing-links'); if (old) old.remove();
-    if (!chips.length) return;
+    if (!chips.length) { syncTimeline(log); return; }
     const row = document.createElement('div'); row.className = 'choice-row briefing-links';
+    const single = items.filter(it => it.kind === 'build').length === 1;
     for (const c of chips) {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'choice'; b.textContent = c.label;
+      if (c.item.kind === 'build' && single) {
+        b.setAttribute('data-build-title', c.item.title);
+        b.setAttribute('aria-label', 'Review build “' + c.item.title + '”');
+        b.setAttribute('data-tip', c.item.title);
+      } else if (c.item.kind === 'builds-waiting') {
+        b.className += ' away-earlier';
+        b.textContent = earlierLabel(c.item.count);
+        b.setAttribute('data-tip', 'Open the most recent earlier build');
+      }
       b.addEventListener('click', () => { try { if (typeof App !== 'undefined' && App.openWorkstream) App.openWorkstream(String(c.value)); } catch (_) {} });
       row.appendChild(b);
     }
     log.appendChild(row);
+    syncTimeline(log);
+  }
+
+  // The workshop poll and the report can finish in either order on boot or return.
+  // Once the real chats exist, replace only the open briefing's navigation.
+  function chatsReady() {
+    if (lastItems && typeof Workstreams !== 'undefined' && Workstreams.activeId?.() === STREAM)
+      presentFor(STREAM).catch(e => console.warn('[briefing] could not refresh review links', e));
   }
 
   // has the Commander been gone (no input) long enough that new unattended work belongs to a briefing?
@@ -192,8 +349,8 @@ const Briefing = (() => {
   }
   function ownsReturn() { return enabled; }
   // a fresh start: nothing stamps until the next page's init (the awakening's own init stamps again from there)
-  function reset() { enabled = false; lastItems = null; bootSettled = false; }
+  function reset() { revision++; enabled = false; lastItems = null; lastAt = 0; bootSettled = false; }
 
-  return { init, reset, deliver, presentFor, ownsReturn, isAway, chipsFor, STREAM, TITLE, _ensureSession: ensureSession };
+  return { init, reset, deliver, presentFor, chatsReady, ownsReturn, isAway, chipsFor, renderReport, syncTimeline, STREAM, TITLE, _ensureSession: ensureSession };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = Briefing;
