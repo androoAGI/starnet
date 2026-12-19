@@ -453,11 +453,15 @@
     {
       "id": "one-click-mutation-approval",
       "domain": "security",
-      "claim": "Approval behavior follows effective access: ASK respects standing grants; Full Power has no StarNet approval prompts.",
+      "claim": "Approval behavior follows effective access: ASK respects standing grants; Full Access has no StarNet approval prompts.",
       "surfaceLocators": [
         {
           "path": "frontend/app/stationui.js",
-          "needle": "ASK respects the selected reach profile and pauses before risky calls."
+          "needle": "asks first; standing grants apply"
+        },
+        {
+          "path": "frontend/app/stationui.js",
+          "needle": "Full Access allows files, commands and screen control on this computer without asking."
         }
       ],
       "authorityChecks": [
@@ -776,7 +780,7 @@
       "surfaceLocators": [
         {
           "path": "frontend/app/stationui.js",
-          "needle": "created or learned. These appear as a compact index in"
+          "needle": "created or learned."
         }
       ],
       "authorityChecks": [
@@ -912,7 +916,7 @@
         {
           "kind": "contains",
           "path": "frontend/app/windows/messaging.js",
-          "needle": "Both tokens are saved on this machine and never displayed."
+          "needle": "Both tokens are saved locally. Keep them private."
         }
       ],
       "verdict": "PARTIAL",
