@@ -1981,7 +1981,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "69ff23ed132d4b9800895a0918a7c97fbfc2557f",
+    "sourceCommit": "f26da5810486c6a57753f07dd75965eb0324a491",
     "pathSetSha256": "f3f948ed5e845056f2e6d97dc5db4bead5cc244d148054adb8d28efbd6e36c1d",
     "files": [
       {
@@ -2246,8 +2246,8 @@
       },
       {
         "path": "frontend/app/chat.js",
-        "bytes": 987936,
-        "sha256": "f5e8b7156d052ac49c7af0e7146873ad2b883af618ef51b6614970c35f197821"
+        "bytes": 988198,
+        "sha256": "4a09afde5dd6220d78e9e74e868c4a743961502e40df1080db982c6f2d3f2e75"
       },
       {
         "path": "frontend/app/chathandoff.js",
@@ -2336,8 +2336,8 @@
       },
       {
         "path": "frontend/app/crewcards.js",
-        "bytes": 15193,
-        "sha256": "a695b8dac4515117895a7e091c7a71b3cb506338c12e48f0ecd8bc07a580b0c2"
+        "bytes": 16012,
+        "sha256": "4792429e6dd6b3422ec7dff64afbbc4c1ebceb372978fc86b04379a76e3c4727"
       },
       {
         "path": "frontend/app/crewdefaults.js",
@@ -2421,8 +2421,8 @@
       },
       {
         "path": "frontend/app/diagnostics.js",
-        "bytes": 23691,
-        "sha256": "abd8871715f4b9581aa04f24d1661b4c9509c5db4fa8f535f7f83647abd20705"
+        "bytes": 23711,
+        "sha256": "250472b823602a8b3e266e7f3d9bc42a8a55bf000ecc79822cef146f3584549c"
       },
       {
         "path": "frontend/app/dialogue.js",
@@ -3491,8 +3491,8 @@
       },
       {
         "path": "frontend/app/toolwords.js",
-        "bytes": 6700,
-        "sha256": "224dfbc18634bc241455d964af7ef57a53bac77e9f200c5dc933ed647f3636cb"
+        "bytes": 7837,
+        "sha256": "112af4ef7dc3f13e54f7ede54699f627c8d50ca4d72934d625f5a648d7206591"
       },
       {
         "path": "frontend/app/topbar.js",
@@ -3786,8 +3786,8 @@
       },
       {
         "path": "frontend/app/world.js",
-        "bytes": 995647,
-        "sha256": "8202657dd6a93e335584d7ab96702f20f2b26b230063846ca0069a649c86256a"
+        "bytes": 994188,
+        "sha256": "0dd7f220a1a3a162826eb2943b04a774d015dcf9317a420983221839ba5b2909"
       },
       {
         "path": "frontend/app/worldlab.js",
@@ -3941,8 +3941,8 @@
       },
       {
         "path": "frontend/css/crew-rail.css",
-        "bytes": 15602,
-        "sha256": "bb5ff76943b790715d09a8408fe270da4778bc2877e406aaf8422ca0935859e9"
+        "bytes": 16120,
+        "sha256": "059ba48ed64b1dc1250e123549f4c85fc3f037cbb5aea94de9ba8d038f8da242"
       },
       {
         "path": "frontend/css/deliverables-glass.css",
