@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "b9f029d7490872ee7e81794afa2caac9d61a61df",
+    "sourceCommit": "153e352b7e83eec7e6c8032e5daaa77d1838a404",
     "pathSetSha256": "45ed572ca0f14a7d310bf9e9a6d61bb08d64715faab01c2b775c11ef9e988faa",
     "files": [
       {
@@ -2815,8 +2815,8 @@
       },
       {
         "path": "frontend/app/onboarding.js",
-        "bytes": 69063,
-        "sha256": "baeb7b5be205bebae9365e5d0e91a693eb24ffa10bd89a9233ba9e34433b0c0c"
+        "bytes": 69091,
+        "sha256": "7656e39c13f53005710c0124a5197b8a2942090d90af89b27e76761545639b8a"
       },
       {
         "path": "frontend/app/outputbrowser.js",
@@ -3615,8 +3615,8 @@
       },
       {
         "path": "frontend/app/wakemind.js",
-        "bytes": 41058,
-        "sha256": "86956ef5ac240dadb99e3b58af1d75b19a5b5a42ce2b59f578c8e326287bdc22"
+        "bytes": 41063,
+        "sha256": "9180d1891f77b312faba1df429ec1717f9cf72354b9a687b66c49f435364b04e"
       },
       {
         "path": "frontend/app/wakesound.js",
