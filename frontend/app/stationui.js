@@ -1021,6 +1021,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       w.addEventListener('animationend', clearRestore, { once: true });
       setTimeout(clearRestore, 460);
     }
+    if (key === 'workflows') reseatToasts();   // a mounted sheet can return without another paint
     // focus back onto the restored dialog itself (not its first control)
     try { w.focus(); } catch (_) {}
     syncScrim();
@@ -10315,23 +10316,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const m = TOAST_LABEL_RE.exec(String(text || ''));
     return m ? { label: m[1].trim(), body: m[2].trim() } : { label: '', body: String(text || '') };
   }
-  /* ---------- WHERE THE TOAST RACK IS BOLTED (motion.css §7) ----------
-     Same law as syncTermBand: the cabinet re-flows its padding, gap, rows and columns at three
-     breakpoints and again for crew-rail-off/cinema, and the CREW seam is draggable on top of that
-     — so the seat is MEASURED off the real chrome and published as vars, never arithmetic against
-     the grid's numbers written out a second time.
-       · #bottombar.left  — the shell's outer padding line (the same x as #topbar, the CREW rail
-         and the dock). Chosen over the stage's left edge because it survives a rail drag, a hidden
-         rail and cinema mode, and because it parks the rack in the left gutter instead of in the
-         middle of the stage where every floating window is centred.
-       · #stage-wrap.bottom — the line where the rail, the stage and COMMS all end; the rack rests
-         on that seam. Also gives the right-hand room cap, so the rack can never reach COMMS.
-     Rects are VISUAL px and a <body> child's style px are ZOOMED px, so divide by uiZoom() exactly
-     once (the uiZoom law). The rack is empty and invisible except while a card is up, so seating it
-     at emit time is enough; the resize listener re-seats a card that is already on screen (a TEXT
-     SIZE flip dispatches a synthetic resize, so that path is covered too).
-     Fail open, never closed: a screen that isn't the station — or a frame mid-boot — leaves the
-     CSS fallbacks alone rather than seating the rack against a degenerate rect. */
+  // Measure in visual pixels and convert once at the CSS boundary. The rail, Work
+  // strip, coach and dock menus can all move while a card is on screen.
   /* WHERE A DOCK MENU'S TOP WILL REST (review of rc walk #29): its pop-in (panelchrome pc-menu-in) starts 5px low and a hair
      small, so the first rect overstates the top and a raised toast overlapped the opening menu by ~2px until animationend.
      The menu's LAYOUT box ignores transforms: offsetTop against its positioned dock group, scaled by that group's own
@@ -10358,23 +10344,32 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const rail = document.getElementById('left')?.classList?.contains('cf-on') && box('left');
     const x = rail && stage.right - rail.right >= 230 * z ? Math.max(bar.left, stage.left, rail.right + 8 * z) : bar.left;
     const cap = (stage.right - x) / z;
+    if (cap > 0) stack.style.setProperty('--toast-cap', cap + 'px');   // wrapping changes the height
     // Leave room for the coach above the dock.
     const coach = document.querySelector('.nav-coach');
     const cr = coach && !coach.hasAttribute('hidden') && coach.getBoundingClientRect
       ? coach.getBoundingClientRect() : null;
     let floor = window.innerHeight - stage.bottom;
     if (cr && cr.height > 0) floor = Math.max(floor, window.innerHeight - cr.top + 6);
-    /* AN OPEN DOCK MENU IS NEVER COVERED (rc walk #29: an approval toast landed on the open BUILD menu, over CONNECT / NEW APP).
-       The rack stacks above a dock popover that reaches into its column, the way it stacks above the coach; navdock re-seats
-       it when a menu opens or closes. */
-    const rackW = Math.min(356, cap > 0 ? cap : 356) * z;   // the rack's own column, visual px (its CSS width cap, #toast-stack)
+    // Keep the Work directory's Tasks and Automations buttons usable while a card is up.
+    const rackW = Math.min(356, cap > 0 ? cap : 356) * z;
+    const links = document.querySelector('#terms .term:not(.term-min-hidden) .ws-links');
+    const lr = links?.getBoundingClientRect();
+    if (lr?.height && lr.left < x + rackW && lr.right > x) {
+      // The sheet slides up on entry. Reserve its resting position on the first frame.
+      const sheet = links.closest('.term');
+      const shift = sheet ? parseFloat(getComputedStyle(sheet).translate?.split(' ')[1]) || 0 : 0;
+      const dy = Math.max(0, shift * z);
+      const top = sheet?.getBoundingClientRect().top - dy;
+      const above = top - stage.top >= stack.getBoundingClientRect().height + 12;
+      floor = Math.max(floor, window.innerHeight - (above ? top : lr.top - dy) + 6);
+    }
     document.querySelectorAll('#bottombar .bb-group.open .bb-menu').forEach(menu => {
       const mr = menu.getBoundingClientRect ? menu.getBoundingClientRect() : null;
       if (mr && mr.height > 0 && mr.left < x + rackW && mr.right > x) floor = Math.max(floor, window.innerHeight - menuRestTop(menu, mr) + 6);
     });
     stack.style.setProperty('--toast-x', (x / z) + 'px');
     stack.style.setProperty('--toast-b', (floor / z) + 'px');
-    if (cap > 0) stack.style.setProperty('--toast-cap', cap + 'px');
   }
   // a card that is already up must follow the cabinet too — its seat is measured, not declarative,
   // so the resize path re-runs it (a TEXT SIZE flip dispatches a synthetic resize, so that is covered).
@@ -10400,7 +10395,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const prior = Array.prototype.find.call(stack.children, n => n.dataset && n.dataset.toastKey === toastKey);
       if (prior) { swapped = !prior._killed; swapSeat = prior.nextSibling; prior._killed = true; prior.remove(); }
     }
-    seatToastRack(stack);   // re-read the cabinet before the card is visible — a rail drag or a breakpoint may have moved the seam
     const sev = severityOf(cls);
     // keep the caller's raw cls (good/gold/warn/bad already have edge styling) AND add a normalized
     // sev-* class so 'error'/'info' also get an edge + the lead glyph.
@@ -10430,6 +10424,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     try { if (typeof AsciiFX !== 'undefined') AsciiFX.scramble(t.querySelector('.toast-txt'), { duration: 420 }); } catch (_) {}
     // cap the visible stack so a burst can't cover the screen
     while (stack.children.length > 4) stack.removeChild(stack.firstChild);
+    seatToastRack(stack);   // include this card when measuring space above Work
     const kill = () => {
       if (t._killed) return; t._killed = true;
       t.classList.add('leaving');

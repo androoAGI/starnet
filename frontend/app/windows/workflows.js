@@ -641,6 +641,7 @@ const WorkflowsWindow = (() => {
     const doors = f && f.lines.length && S.view === 'list' && typeof EasyWork !== 'undefined' ? EasyWork.doors(['schedules:workflows', 'deliverables:workflows']) : '';
     body.innerHTML = '<div class="wfw">' + (demoStation() && S.view !== 'home' && S.view !== 'strip' ? '<div class="wfw-demo">' + demoNote + '</div>' : '') + html + doors + '</div>';
     portChrome();
+    if (S.view === 'strip') UI()?.reseatToasts?.();   // Work can open under an existing notification
     if (f && S.view === 'strip') dock().wire(body);
     else if (f && S.view === 'home') home.wire(body);
     else if (f && S.view === 'repeat' && S.repeat) repeatWire(); else wire(f);

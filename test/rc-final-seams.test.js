@@ -152,16 +152,20 @@ function load(src, headers, globals, extra) {
   const ui = rd('frontend/app/stationui.js'), nav = rd('frontend/app/navdock.js');
   const rect = (l, t, w, h) => ({ left: l, top: t, right: l + w, bottom: t + h, width: w, height: h });
   // layout: the menu's resting box (transforms ignored) — its dock group's rect, the group's local height and the menu's offsetTop
-  function seat(menuRect, layout) {
+  function seat(menuRect, layout, work) {
     const props = {};
-    const stack = { style: { setProperty: (k, v) => { props[k] = v; } } };
+    const sheet = work && { getBoundingClientRect: () => work.panel };
+    const links = work && { getBoundingClientRect: () => work.links, closest: () => sheet };
+    const stack = { getBoundingClientRect: () => rect(11, 0, 356, 52), style: { setProperty: (k, v) => { props[k] = v; } } };
     const els = { 'screen-game': { classList: { contains: () => true } }, bottombar: { getBoundingClientRect: () => rect(11, 846, 1418, 46) }, 'stage-wrap': { getBoundingClientRect: () => rect(11, 40, 1418, 796) } };
     const menu = menuRect ? { getBoundingClientRect: () => menuRect } : null;
     if (menu && layout) { menu.offsetTop = layout.offsetTop; menu.offsetParent = { getBoundingClientRect: () => layout.group, offsetHeight: layout.groupLocalH }; }
     const menus = menu ? [menu] : [];
     const fns = load(ui, ['function menuRestTop(menu, mr)', 'function seatToastRack(stack)'], {
-      document: { getElementById: id => els[id] || null, querySelector: () => null, querySelectorAll: sel => (/\.bb-group\.open \.bb-menu/.test(sel) ? menus : []) },
-      window: { innerHeight: 900 }, uiZoom: () => 1
+      document: { getElementById: id => els[id] || null, querySelector: sel => sel.includes('.ws-links') ? links : null,
+        querySelectorAll: sel => (/\.bb-group\.open \.bb-menu/.test(sel) ? menus : []) },
+      getComputedStyle: () => ({ translate: work.translate || 'none' }),
+      window: { innerHeight: 900 }, uiZoom: () => work?.zoom || 1
     });
     fns.seatToastRack(stack);
     return parseFloat(props['--toast-b']);
@@ -179,6 +183,17 @@ function load(src, headers, globals, extra) {
   A.eq(seat(rect(214, 559, 300, 281), { group, groupLocalH: 44, offsetTop: -288 }), 900 - 559 + 6, '…the same seat once it has settled (no jump at animationend)');
   A.eq(seat(rect(216, 566, 297, 278), { group: rect(214, 847, 120, 55), groupLocalH: 44, offsetTop: -230.4 }), 900 - 559 + 6, 'a text-size zoom (visual 55 / local 44) scales the offset by the group\'s own ratio');
   A.eq(seat(rect(220, 560, 300, 280), { group: null, groupLocalH: 0, offsetTop: -280 }), 900 - 560 + 6, 'an unreadable layout falls back to the painted rect');
+  const work = { panel: rect(15, 240, 490, 590), links: rect(40, 778, 440, 35) };
+  A.eq(seat(null, null, work), 900 - 240 + 6, 'reserve the whole Work directory when the notification fits above it');
+  A.eq(seat(null, null, { ...work, panel: rect(15, 48, 490, 782) }), 900 - 778 + 6, 'a maximized sheet still keeps the Tasks footer clear');
+  A.eq(seat(null, null, { ...work, links: rect(430, 778, 440, 35) }), base, 'a detached footer outside the rack needs no lift');
+  A.eq(seat(null, null, { ...work, links: rect(0, 0, 0, 0) }), base, 'a hidden Work footer needs no space');
+  A.eq(seat(null, null, { ...work, panel: rect(15, 320, 490, 590), zoom: 1.25, translate: '0px 64px' }),
+    (900 - 240 + 6) / 1.25, 'reserve the settled position while the Work window opens at larger text size');
+  A.ok(/portChrome\(\);\s*if \(S.view === 'strip'\) UI\(\)\?\.reseatToasts/.test(rd('frontend/app/windows/workflows.js')),
+    'opening Work also moves an existing notification');
+  A.ok(/if \(key === 'workflows'\) reseatToasts\(\)/.test(A.fnBody(ui, 'function restoreTerm(key)')),
+    'restoring Work after a notification arrived while minimized also reserves its footer');
   A.ok(/registerWindow, h, motionRestState, reseatToasts \}/.test(ui), 'StationUI exposes reseatToasts');
   const toggle = A.fnBody(nav, 'function toggle(g, viaKeyboard)'), closeAll = A.fnBody(nav, 'function closeAll(except)');
   A.ok(/requestAnimationFrame\(reseatToasts\)/.test(toggle) && /else reseatToasts\(\)/.test(toggle), 'a dock menu opening or closing re-seats a toast already up');
