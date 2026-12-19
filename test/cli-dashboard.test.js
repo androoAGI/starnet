@@ -820,7 +820,7 @@ const awakenTests = (async () => {
   const rosters = [];
   const r = await awakenRun({ rosters, script: [
     typed('Vega'), opt(/^Blunt/), opt(/^Full power/), opt(/^An API key/), opt(/OpenRouter — already connected/), opt(/^m\/one/),
-    opt(/^Let’s talk it through/), typed('I write a newsletter.'), typed('About AI tools.'), opt(/^Draft the weekly issue/), opt(/^that’s me/), opt(/^build$/), opt(/^research$/)
+    opt(/^Let’s talk it through/), typed('I write a newsletter.'), typed('About AI tools.'), opt(/^Draft the weekly issue/), opt(/^Keep this mission$/), opt(/^build$/), opt(/^research$/)
   ] });
   const s = r.save(), ag = s.agent;
   A.ok(r.res.ok && ag.onboarded === true && ag.name === 'VEGA' && ag.personaId === 'blunt' && ag.approvalMode === 'full' && ag.executionProfile === 'this-computer' && ag.provider === 'openrouter' && ag.model === 'm/one', 'the awakening ends onboarded: VEGA, blunt, full power on this computer, openrouter · m/one');

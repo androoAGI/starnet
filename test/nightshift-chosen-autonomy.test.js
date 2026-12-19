@@ -281,7 +281,8 @@ async function awakeningRun(opening, followUp, brain, extra) {
     if (first === FALLBACK_ASK && extra.fallback) return extra.fallback;                         // the fallback mission question
     if (/set up an agent/.test(first)) return opening;
     if (cfg.demo || first === DIG_ASK) return followUp ? { value: followUp, label: followUp, custom: true } : { value: '', skip: true };
-    if (opts.some(o => o.value === 'yes')) return { value: 'yes', label: 'that’s me' };            // "did i read that right?"
+    const confirm = opts.find(o => o.value === 'yes');
+    if (confirm) return { value: confirm.value, label: confirm.label };
     const skip = opts.find(o => o.skip);
     return skip ? { value: '', skip: true } : (opts[0] || { value: '', skip: true });
   };
