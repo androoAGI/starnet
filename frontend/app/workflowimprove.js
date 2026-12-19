@@ -138,8 +138,9 @@ const WorkflowImprove=(()=>{
     function edit(text) {
       const s=session;
       if(!s||!live(s)||!s.proposed||s.tab!=='instruction'||s.thread.busy||s.chat)return;
+      const before=s.target?.before??s.current;
       const refresh=!!s.tests.length || !!text.trim()!==!!s.instruction.trim() ||
-        (text.trim()===s.target?.before)!==(s.instruction.trim()===s.target?.before);
+        (text.trim()===before)!==(s.instruction.trim()===before);
       Object.assign(s,{instruction:text,tests:[],reviewTail:false});
       Object.assign(s.thread,{selected:null,proposed:text,basis:text,tested:null});
       if(refresh)paint();
@@ -159,7 +160,7 @@ const WorkflowImprove=(()=>{
         const v=s.thread.versions[Number(a.slice(12))];
         if(v){if(s.chat){chat()?.close();s.chat=false;}restore(s,v);repaint(s);}
       }
-      if(a==='ref-draft'&&editDraft&&s.sample&&s.target?.error){
+      if(a==='ref-draft'&&editDraft&&s.sample&&s.target?.error&&s.instruction.trim()){
         hide();editDraft(d,s.instruction);return true;
       }
       if(a==='ref-try')test(s);
@@ -191,11 +192,12 @@ const WorkflowImprove=(()=>{
           '<div class="ws-value" tabindex="0">'+esc(s.tests.at(-1).out)+'</div></div>'+alert+
           '<div class="ws-actions">'+(meter||btn('ref-next','Continue · '+rest.length+' model call'+(rest.length===1?'':'s'),'ws-primary'))+'</div></section>';
       }
-      const first=s.tests[0],saved=s.target?.before??s.ctx?.instruction??'';
+      const draftOnly=!!(s.sample&&s.target?.error&&editDraft);
+      const first=s.tests[0],saved=draftOnly?s.current:s.target?.before??s.ctx?.instruction??'';
       const different=!!s.instruction.trim() && s.instruction.trim()!==saved.trim();
       const tab=(a,label)=>'<button type="button" data-strip="ref-'+a+'" aria-pressed="'+(s.tab===a)+'">'+label+'</button>';
       const block=(tag,text)=>'<div class="wi-sample"><b>'+esc(tag)+'</b><div tabindex="0" '+(s.tab==='instruction'?'':'data-md ')+'class="ws-value">'+esc(text)+'</div></div>';
-      const body=s.tab==='instruction'? (s.draft?'':block('Before · saved',saved||'No instruction'))+
+      const body=s.tab==='instruction'? (s.draft?'':block(draftOnly?'Current draft':'Before · saved',saved||'No instruction'))+
           (s.proposed&&!s.chat?'<label class="wi-sample"><b>Proposed instructions · edit before testing</b>'+
             '<textarea class="ws-value" maxlength="2000" id="wi-instruction"'+(busy?' readonly':'')+'>'+esc(s.instruction)+'</textarea></label>':
             block(s.draft?'Instruction':'After · proposed',s.instruction)):
@@ -203,7 +205,7 @@ const WorkflowImprove=(()=>{
           (s.original?block(first?'Before':'Last output',s.original):'')+
           (first?block((s.original?'After':'Preview')+' · '+(s.proposed?'cold test':'step test'),first.out):'');
       const nextStep=first && !s.draft && s.ctx.tail.length>=s.tests.length && canContinue(d);
-      const draftEdit=!!(editDraft&&s.sample&&s.target?.error&&s.instruction!==s.current);
+      const draftEdit=draftOnly && different;
       const apply=!s.draft && different && s.target && !s.target.error;
       const note=s.chat?'Tell '+s.name+' what to fix. When the reply looks right, choose Draft instructions.':
         s.proposed?'Test cold uses the original input without coaching or tools. One model call.':
@@ -216,7 +218,7 @@ const WorkflowImprove=(()=>{
         ((different||s.proposed||s.draft)&&(s.original||first)?tab('instruction','Instructions'):'')+
         (s.tests.length>1?tab('downstream','Next steps'):'')+
         (!s.draft&&!s.chat?btn('ref-chat','Coach again','',!!busy):'')+
-        '</div>'+history+'<div class="wi-pair">'+body+'</div>'+(s.chat?'':alert)+(s.target?.error&&!draftEdit?'<div class="ws-warn">'+esc(s.target.error)+'</div>':'')+
+        '</div>'+history+'<div class="wi-pair">'+body+'</div>'+(s.chat?'':alert)+(s.target?.error&&!draftOnly?'<div class="ws-warn">'+esc(s.target.error)+'</div>':'')+
         '<div class="wi-note">'+esc(note)+'</div><div class="ws-actions wi-tools">'+(meter||
         btn('ref-try',s.proposed?'Test cold':s.draft?'Try step':'Try again',apply?'':'ws-primary',!s.instruction.trim())+
         (nextStep?btn('ref-tail','Continue workflow'):'')+
