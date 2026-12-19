@@ -1380,7 +1380,6 @@ A.ok(/return wakeOnCall\(\{ init, rebake,/.test(code), 'the World API is returne
   // exempt: why the verdict need not know it
   const DECISION = 'read only inside a decision that a body clock (BODY_CLOCKS) or an event triggers — it starts nothing by itself';
   const EXEMPT = {
-    'a.sampleAt': 'arrivalScene already forces the fx tier during the entire press. Ignore older frame samples after input.',
     'body.ackScanAt': 'the acknowledgement re-scan gap: it acts only on a body walking past in view — motion already',
     'emote.until': 'a dev readout (World.bodies), never a gate', 'attn.until': DECISION, 'beltWatch.until': DECISION, 'socialPairCd.get': DECISION,
     'socialGateUntil': DECISION, 'crewBeatGateUntil': DECISION, 'chaseGateUntil': DECISION, 'placeCd': DECISION, 'postCd': DECISION, 'lastUntil': DECISION,
