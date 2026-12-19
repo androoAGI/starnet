@@ -3050,6 +3050,20 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // unattended level is not part of a single agent's answer — only the whole-station cards set that.
   const agentPostureOf = (a) => STATION_POSTURES.find(P =>
     (a && a.approvalMode === 'full' ? 'full' : 'ask') === P.approval && executionProfileId(a) === P.profile) || null;
+  async function saveApproval(a, mode) {
+    if (!a || !present.includes(a) || !access.config.setApproval(a.id, mode)) return false;
+    return await App.configSynced() === true && present.includes(a) && a.approvalMode === mode;
+  }
+  // Changing a project or SSH fence while still full can expose the local computer.
+  // Confirm ASK first on a downgrade. On a raise, confirm reach before granting access.
+  async function savePosture(a, P) {
+    if (!a || !present.includes(a)) return false;
+    const lower = a.approvalMode === 'full' && P.approval === 'ask';
+    if (lower && !await saveApproval(a, P.approval)) return false;
+    if (!await access.config.setExecutionProfile(a.id, P.profile)) return false;
+    if (!lower && !await saveApproval(a, P.approval)) return false;
+    return present.includes(a) && agentPostureOf(a) === P;
+  }
   // the fallback is the DEFAULT profile by id, never EXECUTION_PROFILES[0] — the array is ordered by reach,
   // so an index-based fallback would silently relabel an unknown profile as the narrowest one.
   const executionProfileOf = (id) => EXECUTION_PROFILES.find(x => x.id === id) ||
@@ -3400,13 +3414,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (accWrap && a) {
       const name = a.name || a.id;
       const applyOne = async P => {
-        const config = access.config;
         const advanced = accWrap.closest('#ag-access-card').querySelector('.cf-access-more');
         advanced.inert = true;
         let ok = false;
         try {
-          ok = !!(await config.setExecutionProfile(a.id, P.profile) && config.setApproval(a.id, P.approval)
-            && await App.configSynced() === true && agentPostureOf(a) === P);
+          ok = await savePosture(a, P);
         } finally {
           advanced.inert = false;
           notify(ok ? name + ' set to ' + P.label : name + ' access change not confirmed', ok ? (P.id === 'open' ? 'warn' : 'good') : 'bad');
@@ -9742,9 +9754,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         for (const a of agents) {
           let ok = false;
           try {
-            if (await access.config.setExecutionProfile(a.id, P.profile) && access.config.setApproval(a.id, P.approval)) {
-              ok = await App.configSynced() === true && agentPostureOf(a) === P;
-            }
+            ok = await savePosture(a, P);
           } catch (_) { /* a refusal or disconnect leaves this member unconfirmed */ }
           res.push({ ok });
         }
@@ -9943,24 +9953,18 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           const id = String(box.dataset.exactAgent || '');
           if (box.open) permExactOpen.add(id); else permExactOpen.delete(id);
         }));
-        /* THE THREE ANSWERS, per agent. One click writes BOTH halves of the answer through the same two paths the
-           cards use (setExecutionProfile, then setApproval) and reports what ACTUALLY landed — a refused profile
-           change leaves asking untouched rather than half-applying. FULL ACCESS keeps the house two-press confirm;
-           an answer the agent already holds does nothing. */
+        // Per-agent presets use the same acknowledged writes as both sliders.
         crewList.querySelectorAll('[data-agent-posture]').forEach(b => {
           const P = STATION_POSTURES.find(x => x.id === b.getAttribute('data-agent-posture'));
           const id = b.getAttribute('data-agent');
           if (!P || b.disabled || b.classList.contains('sel')) return;
-          const agentName = () => { const a = present.find(x => String(x.id) === id); return a ? (a.name || a.id) : id; };
-          const apply = () => {
+          const apply = async () => {
             b.disabled = true;
-            Promise.resolve(access.config.setExecutionProfile(id, P.profile))
-              .then(okP => !!okP && !!access.config.setApproval(id, P.approval))
-              .catch(() => false)
-              .then(ok => {
-                notify(ok ? agentName() + ' set to ' + P.label : 'could not change ' + agentName() + ' — it kept its previous setting', ok ? (P.id === 'open' ? 'warn' : 'good') : 'bad');
-                refreshExecutionProfiles();
-              });
+            const a = present.find(x => String(x.id) === id);
+            const name = a?.name || id;
+            const ok = await savePosture(a, P).catch(() => false);
+            notify(ok ? name + ' set to ' + P.label : name + ' access change not confirmed', ok ? (P.id === 'open' ? 'warn' : 'good') : 'bad');
+            refreshExecutionProfiles();
           };
           if (P.id === 'open') ArmConfirm.wire(b, { armedLabel: 'SURE? WHOLE COMPUTER', restLabel: P.label, timeoutMs: 4000, onArm: () => sfx('bad'), onConfirm: () => { sfx('bad'); apply(); } });
           else b.addEventListener('click', () => { sfx('click'); apply(); });
@@ -10039,13 +10043,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         crewList.querySelectorAll('[data-ap-flip]').forEach(b => {
           const id = b.getAttribute('data-ap-flip'), to = b.getAttribute('data-ap-to');
           if (b.classList.contains('sel')) return;   // already the live state — nothing to apply
-          // setApproval returns false when the roster no longer holds that id (deleted from another
-          // surface while this panel sat open). Repaint either way — the list is what is WRONG in that
-          // case — and say so, rather than leaving a dead chip that silently does nothing.
-          const apply = () => {
-            const ok = access.config.setApproval(id, to);
+          const apply = async () => {
+            b.disabled = true;
+            const a = present.find(x => String(x.id) === id);
+            const ok = await saveApproval(a, to).catch(() => false);
             paintCrew();
-            if (!ok) notify('that agent is no longer on the roster — the list has been refreshed', 'warn');
+            if (!ok) notify(a ? 'Approval change not confirmed.' : 'That agent is no longer on the roster.', 'warn');
           };
           if (to === 'full') ArmConfirm.wire(b, { armedLabel: 'SURE? GRANT FULL ACCESS', restLabel: 'FULL ACCESS', timeoutMs: 4000, onArm: () => sfx('bad'), onConfirm: () => { sfx('bad'); apply(); } });
           else b.addEventListener('click', () => { sfx('click'); apply(); });

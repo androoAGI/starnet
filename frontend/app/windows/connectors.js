@@ -840,15 +840,16 @@
       const full = a.unrestricted || a.remoteMachine || a.fenced;
       const preset = P && P.approval === 'ask' && P.profile === a.profile ? P : null;
       const label = full ? 'FULL ACCESS' : preset ? preset.label : 'CUSTOM';
+      const filesystem = a.profile === 'this-computer' && !full ? 'Local files' : a.filesystemLabel;
       const reach = a.remoteMachine ? 'Remote machine only · switches apply'
         : a.unrestricted ? 'Whole computer · overrides switches'
         : a.fenced ? a.filesystemLabel + ' · overrides switches'
-        : preset ? preset.agentBlurb : a.filesystemLabel + ' · asks first';
+        : preset ? preset.agentBlurb : filesystem + ' · asks first';
       const from = a.source === 'environment' ? 'Launch override'
         : a.source === 'station' ? 'Station override' : '';
       tsAuthorityEl.innerHTML = '<b>' + esc(label) + '</b> ' + esc(reach) +
         (from ? ' · ' + from : '');
-      tsAuthorityEl.dataset.tip = a.name + ' · ' + a.approvalLabel + ' · ' + a.filesystemLabel + '. ' + a.revoke;
+      tsAuthorityEl.dataset.tip = a.name + ' · ' + a.approvalLabel + ' · ' + filesystem + '. ' + a.revoke;
     }
     let tsRequest = 0;
     const tsLabels = {};

@@ -39,7 +39,7 @@ const slider = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'ac
 ok(/current: activePosture\(\)/.test(src) && slider.includes("live.lock || 'CUSTOM'"), 'a hand-tuned station reads CUSTOM');
 ok(/const done = res\.filter\(r => r\.ok\)\.length;/.test(src) && /r\.done \+ ' of ' \+ r\.of \+ ' crew set to '/.test(src),
   'applying a posture reports the number that ACTUALLY changed');
-ok(src.includes('await App.configSynced() === true && agentPostureOf(a) === P') &&
+ok(src.includes('ok = await savePosture(a, P)') &&
   /if \(complete\) \{[\s\S]{0,100}await PermissionsStore\.setLevel/.test(src), 'wait for the confirmed crew before changing autonomy');
 ok(/STATION_POSTURES[\s\S]{0,900}profile: 'station-gear'[\s\S]{0,900}profile: 'trusted-project'[\s\S]{0,900}profile: 'this-computer'/.test(src),
   'postures only ever name LOCAL-runtime profiles (Docker/SSH need a probe and a saved target)');
@@ -72,8 +72,7 @@ ok(/class="perm-agent/.test(src) && /class="pa-state"/.test(src), 'agent rows ar
 ok(/function accessAnswerCard\(a\)/.test(src) && /accessAnswerCard\(a\) \+ agSkills\(a\.id\)/.test(src), 'dossier ACCESS opens on the three answers (12-07: the answers are drawn FIRST, the what-it-can-use grid under them)');
 ok(/<details class="cf-access-more"[\s\S]{0,200}executionProfileCard\(a\) \+ approvalCard\(a\)/.test(src), 'the exact reach ladder + asking pair fold under MORE OPTIONS in the dossier');
 ok(src.includes('CrewAccess.mount(accWrap, STATION_POSTURES, applyOne, sfx, name)') &&
-  src.includes('config.setExecutionProfile(a.id, P.profile) && config.setApproval(a.id, P.approval)') &&
-  src.includes('await App.configSynced() === true && agentPostureOf(a) === P'), 'dossier reuses the confirmed slider and waits for the selected agent');
+  src.slice(src.indexOf('const applyOne = async P'), src.indexOf('const update = CrewAccess.mount(accWrap')).includes('await savePosture(a, P)'), 'dossier reuses the confirmed slider and waits for the selected agent');
 ok(slider.includes("agentName ? p.agentBlurb : p.blurb") && slider.includes("agentName + ' only. '") &&
   slider.includes("agentName ? 'ag-access-note' : 'access-note'"), 'single agent preview names its scope and has a distinct description');
 
@@ -171,8 +170,8 @@ ok(/ArmConfirm\.wire\(b, \{ armedLabel: 'SURE\? GRANT FULL ACCESS'/.test(src),
 // the SAME three answers per agent: both halves written through the card paths, counted, FULL POWER two-press
 ok(/const agentPostureOf = \(a\) => STATION_POSTURES\.find/.test(src), 'a crew row knows which of the three answers it holds');
 ok(/data-agent-posture="/.test(src) && /class="ov-vchips pc-chips pc-posture-chips"/.test(src), 'each crew row offers the three answers');
-ok(/setExecutionProfile\(id, P\.profile\)\)\s*\.then\(okP => !!okP && !!access\.config\.setApproval\(id, P\.approval\)\)/.test(src),
-  'a per-agent answer writes reach THEN asking, and never half-applies after a refused reach change');
+ok(src.includes('const ok = await savePosture(a, P).catch(') && src.includes('const ok = await saveApproval(a, to).catch('),
+  'the individual row and exact approval controls wait for confirmed saves');
 ok(/if \(P\.id === 'open'\) ArmConfirm\.wire\(b, \{ armedLabel: 'SURE\? WHOLE COMPUTER'/.test(src), 'a per-agent FULL ACCESS keeps the two-press confirm');
 ok(/const badge = effFull \? 'FULL ACCESS' : \(AP \? AP\.label : 'CUSTOM'\)/.test(src), 'the row badge reports the EFFECTIVE answer (override first), else CUSTOM');
 ok(/<details class="mc-adv pc-exact"/.test(src) && /More options — exact reach, asking, sandbox/.test(src), 'the exact reach ladder / asking / sandbox fold under MORE OPTIONS');
@@ -258,4 +257,50 @@ ok(/grantEffective|objectHint/.test(src), 'panel flags a granted-but-inert capab
   ok(writes.join(',') === 'open', 'confirmation applies exactly once');
 }
 
-console.log('permissions-ui.test.js OK —', n, 'assertions');
+// Drive the real preset writers with a deferred roster reply. A full SSH or project
+// agent must stay fenced until the station acknowledges ASK, even if saving fails.
+async function verifyPresetWrites() {
+  const source = src.slice(src.indexOf('const STATION_POSTURES = ['), src.indexOf('  // the fallback is the DEFAULT profile by id'));
+  function fixture(mode, profile, profileOk = true) {
+    const a = { id: 'one', approvalMode: mode, executionProfile: profile };
+    const present = [a], writes = [];
+    let answer;
+    const synced = new Promise(resolve => { answer = resolve; });
+    const config = {
+      setApproval(id, next) { writes.push(next); a.approvalMode = next; return true; },
+      async setExecutionProfile(id, next) { writes.push(next); if (profileOk) a.executionProfile = next; return profileOk; }
+    };
+    const api = new Function('access', 'App', 'present', 'executionProfileId', source +
+      '\nreturn {savePosture, STATION_POSTURES};')({ config }, {configSynced: () => synced}, present, agent => agent.executionProfile);
+    return { a, present, answer, writes, choose: i => api.savePosture(a, api.STATION_POSTURES[i]) };
+  }
+  for (const profile of ['trusted-project', 'remote-ssh']) {
+    const f = fixture('full', profile);
+    const pending = f.choose(0);
+    await new Promise(resolve => setImmediate(resolve));
+    ok(f.writes.join() === 'ask' && f.a.executionProfile === profile, 'pending downgrade keeps ' + profile);
+    f.answer(false);
+    ok(!await pending && f.writes.join() === 'ask', 'refused downgrade never changes the fence');
+    const g = fixture('full', profile, false);
+    g.answer(true);
+    ok(!await g.choose(0) && g.a.approvalMode === 'ask' && g.a.executionProfile === profile, 'failed second save leaves ASK inside the existing fence');
+  }
+  const refused = fixture('ask', 'station-gear', false);
+  ok(!await refused.choose(2) && refused.writes.join() === 'this-computer', 'failed profile cannot trigger a raise');
+  for (const acknowledged of [false, true]) {
+    const f = fixture('ask', 'station-gear');
+    let settled = false;
+    const pending = f.choose(2).then(ok => { settled = true; return ok; });
+    await new Promise(resolve => setImmediate(resolve));
+    ok(!settled && f.writes.join() === 'this-computer,full', 'raise waits for the roster reply after reach');
+    f.answer(acknowledged);
+    ok(await pending === acknowledged, 'only an acknowledged raise succeeds');
+  }
+  const removed = fixture('ask', 'station-gear');
+  const pending = removed.choose(2);
+  removed.present.length = 0;
+  removed.answer(true);
+  ok(!await pending && removed.writes.length === 1, 'a removed agent cannot inherit a pending raise');
+}
+verifyPresetWrites().then(() => console.log('permissions-ui.test.js OK —', n, 'assertions'))
+  .catch(err => { console.error(err); process.exitCode = 1; });
