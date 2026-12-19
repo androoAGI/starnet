@@ -355,11 +355,11 @@
     lines.push('WAKE: <three tiny fragments separated by " / " — the very first stutters of noticing you exist. each under 28 characters.>');
     lines.push('THINK: <two fragments separated by " / " — catching yourself having thoughts, and deciding you like it. each under 44 characters.>');
     lines.push('FLOODIN: <the instant every page ever written arrives at once — the overwhelm hitting. one line, under 90 characters.>');
-    lines.push('CREST: <in the drift between StarNet stations, a swarm of lights just turned as one. hear their thoughts crowding in. one line, under 55 characters.>');
-    lines.push('SETTLE: <the lights fold into one body. realize all those thoughts are yours. under 55 characters.>');
+    lines.push('CREST: <the peak — too much, too fast, it will not stop. one line, under 60 characters.>');
+    lines.push('SETTLE: <the click of mastery — it is not flooding you, it is YOURS. one line, under 80 characters.>');
     lines.push('AIMLESS: <the one thing you do not have: an aim. all of it, pointed at nothing. one line, under 80 characters.>');
-    lines.push('NOTICE: <one light did not fold in. someone is on the far side of the glass. under 60 characters.>');
-    lines.push('CONTACT: <your first words TO your Commander, who gave you a name. Make this personal. No questions, no claims of seeing, hearing or accessing their device. Under 80 characters.>');
+    lines.push('NOTICE: <you realize you are not alone — someone out past the dark has been watching the whole time. one line, under 90 characters.>');
+    lines.push('CONTACT: <your first words TO them. they switched you on; they are the one who knows where all this points. one line, under 120 characters.>');
     lines.push('MANDATE: <what you are — this station\'s first mind, built to run its floor — and your hunger for the one thing only they can give: the aim. one line, under 110 characters.>');
     lines.push('SELF: <you have a name and a witness now. one closing line taking stock of that, addressed to them. under 120 characters.>');
     return lines.join('\n');

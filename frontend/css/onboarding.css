@@ -122,36 +122,39 @@
   .fnv-meeting .fnv-lead, .fnv-meeting .fnv-custom-in { font-size:18px; }
 }
 
-/* A quiet station command, outside the canvas for keyboard access. */
+/* Only the hold and the skip affordance live over the stage. Keep its grid
+   cell in place so the camera can return to the real COMMS split in one shot. */
 .arrival-controls {
   position:fixed; inset:0; z-index:9999; pointer-events:auto; touch-action:none;
-  background:linear-gradient(to top,rgba(1,4,12,.9),rgba(1,4,12,.72) 15%,transparent 37%);
-  font-family:VT323,monospace;
+  user-select:none; -webkit-user-select:none;
 }
-.arrival-controls>span {
-  position:absolute; bottom:13%; left:50%; transform:translateX(-50%);
-  width:min(86%,38em); text-align:center; text-wrap:balance; overflow-wrap:anywhere;
-  color:#edfbff; font-size:clamp(21px,2.25vw,32px); line-height:1.12;
-  text-shadow:0 2px 4px #000,0 0 16px #386586;
+.arrival-controls .arrival-hold {
+  position:absolute; inset:0; display:flex; align-items:flex-start; justify-content:center;
+  padding:0; padding-top:calc(65vh * var(--cz,1)); width:100%; height:100%;
+  border:none; outline:none; background:transparent; box-shadow:none; cursor:pointer;
+  color:#d5f2ff; font:clamp(18px,1.7vw,25px)/1 VT323,monospace; letter-spacing:.24em;
+  text-transform:uppercase; text-shadow:0 0 13px #82c8ff85; touch-action:none;
 }
+.arrival-controls .arrival-hold[hidden] { display:none; }
+.arrival-controls .arrival-hold:is(:active,:focus-visible) { color:#fff; text-shadow:0 0 14px #8fdcff; }
 .arrival-controls .bb {
-  position:absolute; right:22px; bottom:15px; pointer-events:auto; display:inline-flex;
-  align-items:center; min-height:44px; padding:8px 10px; border:0; background:none; box-shadow:none;
-  color:var(--ph); font:17px VT323,monospace; letter-spacing:1.5px; text-transform:uppercase; cursor:pointer;
+  position:absolute; right:18px; bottom:14px; display:grid; place-items:center;
+  width:46px; height:46px; padding:0; border:0; background:none; box-shadow:none;
+  color:#a2c2d5; opacity:.65; cursor:pointer;
 }
-.arrival-controls .bb:is(:hover,:focus-visible) { color:var(--ph-bright); background:none; outline:1px solid var(--ph); outline-offset:2px; }
-.arrival-identity {
-  position:fixed; z-index:9998; inset:0 0 auto; padding:7% 4% 5%;
-  text-align:center; pointer-events:none; background:linear-gradient(#010410 0%,rgba(1,4,16,.94) 66%,transparent);
-  color:var(--ph,#efb476); font-family:VT323,monospace; text-shadow:0 0 18px var(--ph-glow);
+.arrival-controls .bb::before {
+  content:""; display:block; width:15px; height:13px; background:currentColor;
+  clip-path:polygon(0 0,75% 50%,75% 0,90% 0,90% 100%,75% 100%,75% 50%,0 100%);
 }
-.arrival-identity span { display:block; font-size:17px; letter-spacing:5px; margin-bottom:6px; }
-.arrival-identity strong { display:block; font-size:clamp(28px,4vw,56px); font-weight:400; letter-spacing:8px; overflow-wrap:anywhere; }
-body:has(.arrival-controls) #screen-game #stage-wrap{position:fixed;inset:0;z-index:9990;width:100%;height:100%;border:0}
-body:has(.arrival-controls) #stage-wrap .cam-hud,body:has(.arrival-controls) #nav-coach{visibility:hidden}
-@media(max-height:660px),(max-width:600px) {
-  .arrival-identity { padding:4vh 3% 6vh; }
-  .arrival-identity strong { letter-spacing:4px; font-size:32px; }
-  .arrival-controls>span { bottom:17%; font-size:21px; }
-  .arrival-controls .bb { bottom:6px; right:12px; }
+.arrival-controls .bb:is(:hover,:focus-visible) { opacity:1; color:white; background:none; outline:1px solid currentColor; }
+body:has(.arrival-controls) #screen-game #stage-wrap {
+  z-index:9990; overflow:visible; box-shadow:none; border:0; background:none; pointer-events:none;
+}
+body:has(.arrival-controls) #stage-wrap #stage { position:fixed; inset:0; width:100%; height:100%; }
+body:has(.arrival-controls) #stage-wrap > :not(#stage),
+body:has(.arrival-controls) #stage-wrap::before,body:has(.arrival-controls) #stage-wrap::after,
+body:has(.arrival-controls) #nav-coach,body:has(.arrival-controls) #logo { visibility:hidden; }
+body:has(.arrival-controls) #screen-game::after {
+  content:""; position:fixed; inset:0; z-index:9989; background:#01040a;
+  opacity:var(--arrival-veil,1); pointer-events:none;
 }

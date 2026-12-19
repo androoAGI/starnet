@@ -2417,57 +2417,126 @@ const World = (() => {
   // (awakeFrozen false) this is a no-op — the veil only moves while a birth/re-wake actually owns the room.
   function setWakeProgress(p) { if (!awakeFrozen) return; p = p < 0 ? 0 : p > 1 ? 1 : p; wakeDarkTarget = Math.min(wakeDarkTarget, 0.92 * (1 - p)); }
   function cancelArrival() {
-    if (!arrivalScene) return;
-    const scene=arrivalScene;arrivalScene=null;
-    if(scene.timer)clearTimeout(scene.timer);
-    if(scene.controls)scene.controls.remove();
-    if(scene.title)scene.title.remove();
-    camAnim=null;resize();
-  }
-  function playArrival(onDone, readLine) {
-    if(typeof Arrival==='undefined'||!agent||agent.unplaced||!cache||typeof SPRITES==='undefined'||!SPRITES.ready)return false;
-    cancelArrival();kindleArmed=false;kindleP=0;sparkAt=0;
-    const reduced=reduceMotion();
-    const stamp=document.createElement('canvas');stamp.width=128;stamp.height=128;
-    // A non-default suit can still be loading when the default atlas is ready.
-    const stampBody=()=>SPRITES.drawBody(stamp.getContext('2d'),Object.assign({},agent,{px:64,py:100,dir:'north',seated:false,sitting:false,working:false}),performance.now(),{reducedMotion:true,skipGroundShadow:true});
-    const controls=document.createElement('div');controls.className='arrival-controls';
-    const caption=document.createElement('span');caption.setAttribute('aria-live','polite');
-    const skip=document.createElement('button');skip.className='bb';skip.textContent='Skip arrival →';
-    controls.append(caption,skip);document.body.appendChild(controls);
-    const title=document.createElement('div');title.className='arrival-identity';title.setAttribute('aria-hidden','true');
-    const name=document.createElement('strong');name.textContent=agent.name||'Your agent';
-    const greeting=document.createElement('span');greeting.textContent='FIRST CONTACT';title.append(greeting,name);title.style.opacity='0';document.body.appendChild(title);
-    const scene=arrivalScene={at:performance.now(),reduced,stamp,stampBody,ready:stampBody(),controls,caption,title,readLine,turned:false,phase:'',timer:null};
-    // Catch gestures on the film, away from desk actions and camera drags.
-    if(!reduced)controls.onpointermove=ev=>{scene.gaze=toCanvas(ev);};
-    const finish=()=>{if(arrivalScene!==scene)return;cancelArrival();wakeDarkTarget=.16;if(agent)agent.dir='south';if(onDone)onDone();};
-    skip.onclick=finish;
-    scene.timer=setTimeout(finish,Arrival.DURATION/(reduced?4:1));
+    const a=arrivalScene;
+    if(!a)return;
+    arrivalScene=null;
+    clearTimeout(a.timer);
+    a.dispose();
+    a.controls.remove();
+    cv.style.removeProperty('clip-path');
+    cv.parentElement.parentElement.style.removeProperty('--arrival-veil');
+    camAnim=null;
     resize();
-    const [sc,cx,cy]=camCenterOn(agent.px,agent.py-12,5.5);
-    if(reduced){camAnim=null;scale=sc;panX=cx;panY=cy;}else camTweenTo(sc,cx,cy,8000);
+  }
+  function playArrival(onDone, onIgnite) {
+    if(typeof Arrival==='undefined'||!agent||agent.unplaced||!cv)return false;
+    cancelArrival(); kindleArmed=false; kindleP=0; sparkAt=0;
+    const reduced=reduceMotion();
+    const stamp=document.createElement('canvas');
+    stamp.width=stamp.height=384;
+    const pen=stamp.getContext('2d');
+    pen.scale(3,3);
+    // The selected suit may still be loading. Cache only a successful draw.
+    function stampBody(){
+      if(typeof SPRITES==='undefined'||!SPRITES.ready)return false;
+      const pose=Object.assign({},agent,{px:64,py:100,state:'idle',dir:'north',seated:false,sitting:false,working:false,
+        glance:null,_rA:null,_poseLast:null,_poseFade:null});
+      return !!SPRITES.drawBody(pen,pose,performance.now(),{reducedMotion:true,skipGroundShadow:true});
+    }
+    const controls=document.createElement('div');controls.className='arrival-controls';
+    const hold=document.createElement('button');hold.type='button';hold.className='arrival-hold';
+    hold.textContent='Hold to awaken';
+    const skip=document.createElement('button');skip.type='button';skip.className='bb';
+    skip.setAttribute('aria-label','Skip awakening');skip.title='Skip awakening';
+    controls.append(hold,skip);document.body.appendChild(controls);
+    const a=arrivalScene={at:null,reduced,stamp,stampBody,ready:false,controls,hold,phase:'',timer:null,
+      frame:Arrival.frame(0,reduced),sampleAt:performance.now(),progress:0,held:false,started:false,opened:false};
+    function startSound(){
+      if(a.started)return;
+      a.started=true;
+      if(onIgnite)onIgnite();
+    }
+    a.open=()=>{
+      if(a.opened)return;
+      a.opened=true;
+      if(onDone)onDone();
+    };
+    const finish=()=>{
+      if(arrivalScene!==a)return;
+      cancelArrival();
+      wakeDark=wakeDarkTarget=.16;
+      if(agent){
+        agent.dir='south';agent.glance=null;
+        [scale,panX,panY]=camCenterOn(agent.px,agent.py-12,5.35);
+      }
+      startSound();a.open();
+    };
+    skip.onclick=finish;
+    a.tick=now=>{
+      if(arrivalScene!==a||a.at!==null||now<a.sampleAt)return;
+      const prev=a.progress;
+      a.progress=Arrival.charge(prev,a.held,now-a.sampleAt);
+      a.sampleAt=now;
+      if(a.held && Math.floor(a.progress*6)>Math.floor(prev*6) && typeof SFX!=='undefined' && SFX.env){
+        SFX.env(64+112*a.progress,{channel:'hum',attack:.04,hold:.045,release:.34,glideTo:99+145*a.progress,vol:.063});
+      }
+      if(a.progress<1)return;
+      a.at=now;hold.hidden=true;
+      startSound();
+      a.timer=setTimeout(finish,reduced?Arrival.REDUCED:Arrival.DURATION);
+    };
+    a.dispose=Arrival.bindHold(hold,skip,down=>{
+      if(arrivalScene!==a||a.at!==null)return;
+      a.tick(performance.now());a.held=down;
+    });
+    camLock=camLerp=camAnim=null;
+    resize();
     return true;
   }
-  function drawArrival(now) {
-    if(!arrivalScene||typeof Arrival==='undefined'||!agent)return;
-    const a=arrivalScene,f=Arrival.frame(now-a.at,a.reduced);
+
+  // The canvas fills the screen above its usual grid cell. Clip it back into
+  // that cell while tracking the same point on the suit in device pixels.
+  function frameArrival(now) {
+    const a=arrivalScene;
+    a.tick(now);
+    const f=a.frame=Arrival.frame(a.at===null?0:now-a.at,a.reduced);
+    const k=a.reduced?0:f.reveal;
+    let cx=cv.width*.5,cy=cv.height*.46;
+    if(k>0){
+      const stage=cv.getBoundingClientRect(), target=cv.parentElement.getBoundingClientRect();
+      const left=(target.left-stage.left)/stage.width, top=(target.top-stage.top)/stage.height;
+      const right=(stage.right-target.right)/stage.width, bottom=(stage.bottom-target.bottom)/stage.height;
+      cx+=cv.width*k*(left-right)*.5;
+      cy+=cv.height*k*(.54*top-.46*bottom);
+      cv.style.clipPath='inset('+[top,right,bottom,left].map(n=>100*k*n+'%').join(' ')+')';
+      cv.parentElement.parentElement.style.setProperty('--arrival-veil',String(1-f.reveal));
+    }
+    if(f.t>8.95)a.open();
     wakeDarkTarget=f.darkness;
-    a.title.style.opacity=String(f.land*(1-f.settle));
-    const line=Arrival.cue(f.t,a.reduced);
-    if(a.line!==line.id){
-      a.line=line.id;
-      const words=line.slot && a.readLine && a.readLine(line.slot);
-      a.caption.textContent=words && words.length<=72 ? words : line.text;
-    }
-    a.caption.style.opacity=String(line.opacity);
+    scale=a.reduced?5.35:3.55+.38*a.progress+1.96*f.gather-.54*k;
+    panX=cx-agent.px*scale; panY=cy-(agent.py-12)*scale;
     if(!a.ready && !f.body)a.ready=a.stampBody();
-    if(a.phase!==f.phase){a.phase=f.phase;
-      const tone={CONVERGENCE:48,EMBODIMENT:72,ARRIVAL:38}[f.phase];
-      if(tone&&typeof SFX!=='undefined'&&SFX.env)SFX.env(tone,{attack:.25,hold:.3,release:2,type:'sine',vol:.12});
+    if(a.phase!==f.phase){
+      a.phase=f.phase;
+      const tone={CONVERGENCE:48,EMBODIMENT:72,ARRIVAL:38,CONTACT:110}[f.phase];
+      if(tone&&typeof SFX!=='undefined'&&SFX.env){
+        SFX.env(tone,{channel:'hum',attack:.12,hold:.3,release:1.9,type:'sine',vol:.12});
+        SFX.env(tone*3,{channel:'hum',attack:.08,hold:.06,release:1.3,glideTo:tone*2,vol:.055});
+        if(f.phase==='ARRIVAL'&&SFX.gasp)SFX.gasp();
+      }
     }
-    if(f.t>=18.5&&!a.turned){a.turned=true;awakenTurn();if(typeof SFX!=='undefined'&&SFX.env)SFX.env(110,{attack:.2,hold:.1,release:1.2,type:'sine',vol:.06});}
-    Arrival.draw(ctx,{width:cv.width,height:cv.height,x:agent.px*scale+panX,y:agent.py*scale+panY,scale,elapsed:now-a.at,reduced:a.reduced,sprite:a.ready?a.stamp:null,color:agent.color,gaze:a.gaze});
+    if(f.t>=6.52 && !a.turned){
+      a.turned=true;
+      if(a.reduced)agent.dir='south';
+      else awakenTurn();
+    }
+  }
+  function drawArrival(now) {
+    const a=arrivalScene;
+    if(!a||!agent)return;
+    Arrival.draw(ctx,{width:cv.width,height:cv.height,x:agent.px*scale+panX,y:agent.py*scale+panY,scale,
+      elapsed:a.at===null?0:now-a.at,time:now,waiting:a.at===null,progress:a.progress,
+      reduced:a.reduced,sprite:a.ready?a.stamp:null,color:agent.color});
   }
   function igniteSpark() { sparkAt = performance.now(); bornAt = performance.now(); wakeDark = 0.985; wakeDarkTarget = 0.985; kindleArmed = false; kindleP = 0; }   // the mind catches fire — snap to near-total dark so the spark is the ONLY light (and end any kindle)
   /* THE KINDLING — the pre-ignition beat: one dim, almost-dead ember sits where the mind will be, and the
@@ -2480,17 +2549,19 @@ const World = (() => {
   }
   function kindleHold(down) { if (kindleArmed) kindleHolding = !!down; }
   function camPushIn() { if (!cache || !agent || agent.unplaced) return; const [s, x, y] = camCenterOn(agent.px, agent.py - 4, 3.2); camTweenTo(s, x, y, 2600); }
-  function camCreep() { if (!cache || !agent || agent.unplaced || camAnim || !awakeFrozen) return; const [s, x, y] = camCenterOn(agent.px, agent.py - 4, scale * 1.035); camTweenTo(s, x, y, 600); }   // a hair closer with each truth — ceremony-only (the deferred interview must never steal the live camera)
+  function camCreep() { if (!cache || !agent || agent.unplaced || camAnim || !awakeFrozen || reduceMotion()) return; const [s, x, y] = camCenterOn(agent.px, agent.py - 12, scale * 1.035); camTweenTo(s, x, y, 600); }   // preserve the same anchor as the arrival
   function camPunch() { if (!agent || agent.unplaced || camAnim) return; const b = scale; const [s1, x1, y1] = camCenterOn(agent.px, agent.py - 4, b * 1.06); const [s0, x0, y0] = camCenterOn(agent.px, agent.py - 4, b); camTweenTo(s1, x1, y1, 150, t => t, () => camTweenTo(s0, x0, y0, 240)); }   // eyes finding yours
   function camPullBack() { if (!cache) return; const W = cache.W, H = cache.H; const s = clampz(Math.min(cv.width / W, cv.height / H), MINZ, MAXZ); camTweenTo(s, (cv.width - W * s) / 2, (cv.height - H * s) / 2, 1700); }   // recompute fit at fire time -> no jump on release
   // the Turn: the newborn finds the Commander — head leads, then the body pivots north -> side -> south and holds your gaze
   function awakenTurn() {
     if (!agent) return;
     const side = (cache && agent.px > cache.W / 2) ? 'west' : 'east';
+    const subject=agent, scene=arrivalScene;
+    const current=()=>subject===agent && scene===arrivalScene && awakeFrozen;
     setGlance(side, 650, performance.now());
-    setTimeout(() => { if (agent) agent.dir = side; motionWake(); }, 240);   // STILL: each beat of the Turn lands on the next vsync
-    setTimeout(() => { if (agent) setGlance('south', 700, performance.now()); motionWake(); }, 760);
-    setTimeout(() => { if (agent) agent.dir = 'south'; motionWake(); }, 1000);
+    setTimeout(() => { if (current()) { agent.dir = side; motionWake(); } }, 240);
+    setTimeout(() => { if (current()) { setGlance('south', 700, performance.now()); motionWake(); } }, 760);
+    setTimeout(() => { if (current()) { agent.dir = 'south'; motionWake(); } }, 1000);
   }
   function truthPulse() { truthPulseAt = performance.now(); }
   function endAwakening() { wakeDarkTarget = 0; dawnAt = performance.now(); wakeIn(); }   // DAWN: light floods + ripple fires (agent stays frozen/facing-you for the final line)
@@ -7632,6 +7703,7 @@ const World = (() => {
        camLerp ran would leave every finite-distance layer a frame behind the station, which is
        exactly the "picture behind a picture" tell the parallax exists to kill. Still screen
        space, still under the identity transform, still first — nothing has drawn yet. */
+    if (arrivalScene && agent) frameArrival(now);
     drawScene(now, dt, slices);
     stillVerdict(now);   // STILL: did anything but ambient effects change? (sets the next frame's pace — see RENDER PACING)
   }
@@ -7947,7 +8019,7 @@ const World = (() => {
       } finally { ctx.restore(); }
     }
     reviewMark('lighting');
-    if (typeof RoomScope !== 'undefined' && RoomScope.drawRoomFocus) RoomScope.drawRoomFocus(ctx, station, geo, T, scale, focusRoomId, sceneRenderer?.night);
+    if (!arrivalScene && typeof RoomScope !== 'undefined' && RoomScope.drawRoomFocus) RoomScope.drawRoomFocus(ctx, station, geo, T, scale, focusRoomId, sceneRenderer?.night);
     if (!(sceneRenderer && sceneRenderer.drawAtmosphere(ctx, { dust: CRT.dust }))) effects && WorldEffects.drawDust(now, ctx, cache, CRT, reduceMotion());
     if (liveWork) drawDeskFlashes(now);   // G0.4/G0.8: red distress strobe over a desk whose run just died (additive, with the glows)
     effects && WorldEffects.drawAwakenLight(now, ctx, agent, arrivalScene, awakeFrozen, dawnAt, sparkAt, wakeDark, truthPulseAt);   // the soul kindling: ignition spark + a growing halo + motes (world-space additive, awakening only)
@@ -8528,7 +8600,7 @@ const World = (() => {
       // color-into-being: the body fades up from a faint silhouette to full as the spark blooms (HERO only)
       let bornA = 1;
       if (who === agent && bornAt && now - bornAt < 1000) bornA = 0.16 + 0.84 * ((now - bornAt) / 1000);
-      if(who===agent&&arrivalScene&&typeof Arrival!=='undefined')bornA=Arrival.frame(now-arrivalScene.at,arrivalScene.reduced).body;
+      if(who===agent&&arrivalScene)bornA=arrivalScene.frame.body;
       const prevA = ctx.globalAlpha;
       if (bornA < 1) ctx.globalAlpha = prevA * bornA;
       let geom = null;

@@ -72,30 +72,19 @@ for (const k of directDims) A.ok(D.DIM_KEYS.indexOf(k) >= 0, 'direct dossier wri
 A.ok(/PAIN_REPLY_MS\s*=\s*\d+/.test(src) && /SYNTHESIS_MS\s*=\s*\d+/.test(src) && /withTimeout/.test(src),
   'every live-mind call races a timeout (the scripted ceremony carries on alone)');
 
-/* ---------- the LIVE birth script: full-monologue generation, per-slot fallback, honest on a dead wire ---------- */
-// the prefetch is fire-and-collect (.then, no await) — the ceremony's pacing can never hinge on the model.
-A.ok(/llmCall\(WakeMind\.buildBirthScript\([\s\S]{0,80}\)\)\.then\(/.test(src),
-  'the birth call is prefetched fire-and-collect (never awaited by a beat)');
-A.ok(!/await[\s\S]{0,40}buildBirthScript/.test(src), 'no beat awaits the birth call');
-// the only latency concession is the bounded held-dark poll at ignition — capped, never unbounded.
-A.ok(/waitBirth\(\s*\d+/.test(src) && /waited\s*>=\s*capMs/.test(src),
-  'the ignition dark-hold for the birth script is a BOUNDED poll (waitBirth cap)');
-// every slot keeps its scripted fallback line — a quiet mind still gets the full scripted ceremony.
-A.ok(/bs\('settle'\)\s*\|\|\s*'it’s not flooding me\. it’s mine\.'/.test(src),
-  'the settle slot falls back to the scripted spine');
-A.ok(/bs\('aimless'\)\s*\|\|\s*'incredible\. genuinely\. and pointed at nothing\.'/.test(src),
-  'the aimless slot falls back to the scripted spine');
-A.ok(/seg\('  so you’re the one who knows where this points\. aim me\.'/.test(src),
-  'the contact beat keeps its scripted fallback triplet');
+/* ---------- silent first wake ---------- */
+A.ok(/World\.playArrival\(\(\) => \{\s*if \(running\) startQuestions\(\)/.test(src),
+  'the film hands straight to the interview while this session is active');
+A.ok(!/buildBirthScript|waitBirth|Chat\.typeLine|theMandate|theFlood|firstContact|the drift/.test(src),
+  'no browser birth script, subtitle wait, fallback monologue or story in the close');
+A.ok(!/setTimeout\(.*ignite/.test(src), 'a timer cannot start the awakening');
 A.ok(/stage\('YOUR FIRST TASK', 'From getting acquainted to working together'\)/.test(src) && !/stage\('READY TO BEGIN'/.test(src) && /const readyLine = role/.test(src),
   'the closing handoff uses a concise role-aware message under the SAME header as the first-task review (org P31)');
 A.ok(/Dialogue\.setStage\('YOUR FIRST TASK', 'From getting acquainted to working together'\)/.test(fs.readFileSync(path.join(__dirname, '../frontend/app/pitchstore.js'), 'utf8')),
   'PitchStore\'s first-task review carries that same header');
-A.ok(/bs\('mandate'\)\s*\|\|\s*'and i’m built to run a floor/.test(src),
-  'the mandate slot falls back to the scripted promise');
 // a live-configured wire that answers DEAD is owned diegetically at the close, pointing at the model door (org P30:
 // models live in SETTINGS › AI & MODELS; CONNECT holds tools and channels).
-A.ok(/if \(birthFailed\) \{[\s\S]{0,200}check SETTINGS › AI & MODELS before starting a task/.test(src) && !/check CONNECT/.test(src),
+A.ok(/if \(connectionFailed\) \{[\s\S]{0,200}check SETTINGS › AI & MODELS before starting a task/.test(src) && !/check CONNECT/.test(src),
   'a dead wire during the ceremony is owned honestly at the close (the SETTINGS › AI & MODELS repair line)');
 // the stakes beat: extraction earns attention by declaring what the answers become, before asking —
 // and earns GENEROSITY by declaring the trade (sharper picture in → sharper first move out).
@@ -141,10 +130,11 @@ A.ok(/weight:\s*'synth'\s*\}\);\s*\}\s*\}/.test(src.replace(/\r/g, '')) || /upse
 /* ---------- S5: brain-before-interview (plan §8) ---------- */
 // a keyless wake gets NO fake interview: the honest holding line, the required scripted beats, and a
 // persisted IOU the first live-brain session pays via one gentle offer (spent on OFFER — never a nag).
-A.ok(/if \(!brainReady\(\) \|\| birthFailed\) \{[\s\S]{0,900}setDeferred\(\);[\s\S]{0,300}fallbackPurposeStep\(true\)/.test(src),
-  'a keyless OR dead-wire meeting banks the IOU and still lands purpose.md (no fake deep interview)');
-A.ok(/PROVEN, NOT ASSUMED/.test(src),
-  'the live-wire proof doctrine is stated at the gate (the birth call is the preflight)');
+A.ok(/if \(!brainReady\(\)\) \{[\s\S]{0,900}setDeferred\(\);[\s\S]{0,300}fallbackPurposeStep\(true\)/.test(src),
+  'an offline meeting defers the interview and still saves a purpose');
+A.ok(/connectionFailed = true;\s*setDeferred\(\);/.test(src)
+  && /const synPending = !connectionFailed && brainReady\(\)/.test(src),
+  'an interrupted interview defers the talk and avoids sending more requests');
 A.ok(/my wire is dark/.test(src), 'the keyless holding line owns the dead wire honestly');
 A.ok(/function offerDeferred/.test(src) && /clearDeferred\(\);\s*\/\/ spent on OFFER/i.test(src.replace(/ /g, ' ')) || /clearDeferred\(\);/.test(src),
   'the deferred offer exists and spends its flag on offer (one-shot)');
@@ -180,22 +170,9 @@ A.ok(!/Chat\.beginInterview\(\(\) => \{\}\)/.test(src),
   ]) A.ok(/PLAIN WORDS ONLY/.test(d), 'the ' + name + ' ASK spec carries the plain-words law');
 }
 
-/* ---------- THE RE-WAKE (2026-07-20) — a replayed awakening never re-runs the birth monologue ---------- */
-// wake:false is the resume-mid-awakening replay (app.js resumeInto: onboarded never flipped, so the ceremony
-// re-enters). The agent has already been born in front of this Commander once — the replay must route to the
-// short re-greeting (reignite), then straight back to the questions. Re-running the full birth speech reads
-// as amnesia (Andrew, 2026-07-20).
-A.ok(/else if \(!opts\.wake\)[\s\S]{0,700}reignite\(\)/.test(src),
-  'a wake:false (replay) entry routes to the re-wake, never the full birth ignition');
-{
-  const rStart = src.indexOf('function reignite()');
-  A.ok(rStart >= 0, 'the re-wake beat exists (reignite)');
-  const rEnd = src.indexOf('function floodWords');
-  const rSeg = src.slice(rStart, rEnd > rStart ? rEnd : src.length).replace(/\/\/[^\n]*/g, '');
-  A.ok(/startQuestions/.test(rSeg), 'the re-wake hands straight back to the questions');
-  A.ok(!/theFlood|firstContact|theMandate|waitBirth/.test(rSeg),
-    'the re-wake never replays the flood/contact/mandate birth monologue');
-}
+// A restored setup enters the questions immediately, including when the renderer is unavailable.
+A.ok(/if \(!opts\.wake\) return resumeQuestions\(\)/.test(src), 'resume bypasses the hold');
+A.ok(/function resumeQuestions\(\) \{[^}]*startQuestions\(\);/.test(src), 'resume opens the first question');
 
 /* Adaptive question budget and truthful memory receipts. */
 A.ok(/const FOLLOWUP_BUDGET = 3/.test(src), 'deeper interview has at most three follow-ups');

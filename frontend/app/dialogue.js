@@ -336,7 +336,7 @@ const Dialogue = (() => {
     cancelType();
     if (!lineEl) { if (onDone) onDone(); return; }
     lineEl.textContent = '';
-    let si = 0, ci = 0, killed = false, charN = 0;
+    let si = 0, ci = 0, killed = false, charN = 0, segmentAt = 0;
     const timers = [];
     // impatient tap DURING typing → reveal the whole beat at once and land in the same place a full
     // type-out would (done fires, so a say() gate arms / a node()'s options render immediately).
@@ -354,9 +354,17 @@ const Dialogue = (() => {
       const s = segs[si];
       const text = s.text;
       if (ci >= text.length) { si++; ci = 0; timers.push(setTimeout(step, s.holdAfter != null ? s.holdAfter : 0)); return; }
-      lineEl.textContent += text[ci++];
-      if ((charN++ % 2) === 0 && text[ci - 1] !== ' ') sfx('type');
+      // The camera is still settling as the first prompt arrives. Batch any
+      // letters due since the last frame so a busy canvas cannot stall input.
       const cps = s.cps || 46;
+      if (meeting) {
+        const now = performance.now();
+        if (!ci) segmentAt = now;
+        const end = Math.min(text.length, Math.max(ci+1, 1+Math.floor((now-segmentAt)*cps/1000)));
+        lineEl.textContent += text.slice(ci, end);
+        ci = end;
+      } else lineEl.textContent += text[ci++];
+      if ((charN++ % 2) === 0 && text[ci - 1] !== ' ') sfx('type');
       const base = 1000 / cps;
       const jitter = base * (0.6 + Math.random() * 0.5);
       timers.push(setTimeout(step, reduceMotion() ? 0 : jitter));

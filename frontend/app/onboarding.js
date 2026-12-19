@@ -1,36 +1,18 @@
-/* STARNET — onboarding.js : THE AWAKENING (the first-meeting), master cut.
-
-   A breathtaking, witnessed birth. Your agent catches fire in the dark and finds its first dry, quick
-   words in front of you; THE FLOOD then pours every page it knows into its mind — overwhelming, then
-   mastered — until it realizes it holds everything and has nothing to aim it at. That turns it to YOU.
-   It discovers four truths about itself as the light warms, and stands knowing who it is — having
-   authored its own identity/purpose/context/operating-manual docs in the very act of being born.
-
-   Voice: WRY GENIUS — a brilliant mind delighted by its own newness; dry, witty, confident, peer-energy,
-   never weepy, never grovelling (chosen over five other registers via a judged rewrite panel). It is a
-   newborn that already holds vast knowledge, and YOU are the first thing it ever became aware of —
-   the one who aims it. General-purpose by design (no fixed story); the chips span code / research /
-   ops / writing / anything, and the ceremony is a skin over the real config write.
-
-   Orchestrates: World (cinematic camera push-in/hold/pull-back, ignition spark, dark->dawn veil, the
-   Turn, the dawn bloom), Chat (the stuttering typewriter + interview I/O), and a small procedural
-   audio arc (a heartbeat that finds its rhythm + a warming pad). Commits each answer through
-   App.applyAgentConfig (opts.commit) so the awakening and the dossier share one authoring path. */
+/* StarNet — silent, interactive awakening followed by the first conversation.
+   The world owns the hold, camera and body. The first words belong to the interview. */
 'use strict';
 
 const Onboarding = (() => {
-  let docs = null, commit = null, doneCb = null, notifyFn = null, NAME = 'AGENT';
+  let commit = null, doneCb = null, notifyFn = null, NAME = 'AGENT';
   let stationsApi = null, purposeSaid = '';   // CHOOSE YOUR STATION: the app's preset seam (opts.stations) + the purpose they gave
   let taughtCb = null;    // fired once the awakening's closing line lands — hands off to the FIRST COMMAND tutorial
-  let steps = [], i = 0, ignited = false, kindleTimer = null;
+  let steps = [], i = 0;
   let running = false;   // true between start() and finish()/stop() — lets other COMMS flows (the intake interview) avoid hijacking the awakening's input handler
   let specialty = null;   // if recruited from the Roster, purpose.md + manual.md are pre-authored — skip those beats
   let role = 'orchestrator';   // the first agent wakes as the station's lead — the ceremony frames it that way
-  let persona = null;          // the voice chosen on the create screen — acknowledged here, never re-asked
   let getSystem = null;        // accessor for the LIVE system prompt (persona + dossier already folded in) — powers the generated beats
   let beatN = 0, beatTotal = 5;   // truth-beat progress (light/audio arc) — beats vary per path, so count them, don't index steps
-  let birthLines = null;       // the agent's OWN first words (prefetched at wake) — each slot upgrades opportunistically, never waits
-  let birthFailed = false;     // the wire answered dead when it should be live → one honest CONNECT line at the close
+  let connectionFailed = false;
 
   /* ---- audio arc: a heartbeat that finds its rhythm + a warming pad ----
      Self-scheduling and flag-gated with NO persistent nodes (each voice self-terminates), so teardown
@@ -65,12 +47,6 @@ const Onboarding = (() => {
   })();
 
   function seg(text, cps, holdAfter) { return { text: text, cps: cps || 44, holdAfter: holdAfter || 0 }; }
-  function type(segs, onDone) {   // typed delivery through the stuttering typewriter; onDone ALWAYS fires
-    if (typeof segs === 'string') segs = [seg(segs, 46, 0)];
-    if (typeof Chat !== 'undefined' && Chat.typeLine) return Chat.typeLine(segs, onDone);
-    if (typeof Chat !== 'undefined' && Chat.localLine) segs.forEach(s => Chat.localLine(s.text));
-    if (onDone) onDone();
-  }
   const sfx = (fn, a) => { if (typeof SFX !== 'undefined' && SFX[fn]) SFX[fn](a); };
 
   // Structured setup choices use the dialogue panel; personal questions use an
@@ -133,27 +109,14 @@ const Onboarding = (() => {
   // enterGame has already put the room in darkness + frozen the newborn facing AWAY (World.beginAwakening),
   // so the COLD OPEN is the held dark before anything happens. Then the mind catches fire.
   function start(opts) {
-    docs = opts.docs; commit = opts.commit; doneCb = opts.done || null;
+    commit = opts.commit; doneCb = opts.done || null;
     taughtCb = opts.taught || null;
     notifyFn = opts.notify || null; NAME = opts.name || 'AGENT';
     specialty = opts.specialty || null;
     role = opts.role || 'orchestrator';
-    persona = opts.persona || null;
     stationsApi = opts.stations || null; purposeSaid = '';
     getSystem = opts.getSystem || null;
-    steps = buildSteps(); i = 0; beatN = 0; ignited = false; running = true;
-    // THE FIRST WORDS, LIVE (full birth script): kick ONE prefetched call the moment the wake begins — the
-    // agent authors its ENTIRE awakening monologue (WakeMind.buildBirthScript), and every beat below reads
-    // its slot at render time, falling back per-slot to the scripted spine only when the mind is quiet.
-    // Fire-and-collect (never awaited by a beat) — the one concession to latency is a short held-dark poll
-    // at ignition (waitBirth), which reads as drama, not loading. No two minds ever wake the same.
-    birthLines = null; birthFailed = false;
-    if (!specialty && opts.wake && brainReady()) {
-      llmCall(WakeMind.buildBirthScript({ name: NAME })).then(res => {
-        if (res && !res.error && res.text && (!res.outcome || res.outcome === 'succeeded')) { try { birthLines = WakeMind.parseBirthScript(res.text); } catch (_) {} }   // a succeeded reply only (review r7)
-        else birthFailed = true;   // the wire was supposed to be live and answered dead — own it at the close
-      });
-    }
+    steps = buildSteps(); i = 0; beatN = 0; connectionFailed = false; running = true;
     // THE COMPOSER IS AN ANSWER BOX (2026-07-20 answer-swallow fix): the input literally says "answer to wake
     // your agent…", so text typed there MUST land on the question on screen. Dialogue.answer() resolves the
     // pending free-text node with the Commander's words (same path as the inline ✎ input) — before this, the
@@ -165,184 +128,24 @@ const Onboarding = (() => {
       if (typeof Dialogue !== 'undefined' && Dialogue.answer && Dialogue.answer(text)) return;
       if (String(text == null ? '' : text).trim() && Chat.prefill) Chat.prefill(text);
     });
-    if (opts.wake && World.playArrival) {
-      setTimeout(() => { if (running) ignite(true); }, 700);
-    } else if (opts.wake && World.armKindle) {
-      // THE KINDLING — the user HOLDS to bring the dormant mind to life; ignition fires when the spark catches.
-      setTimeout(() => World.armKindle(() => ignite(true)), 700);   // a brief held dark, then the "hold to wake it" prompt
-      kindleTimer = setTimeout(() => ignite(true), 30000);          // failsafe: never hard-stall if they never hold
-    } else if (!opts.wake) {
-      // THE RE-WAKE (2026-07-20): wake:false IS the replay — resumeInto re-enters the ceremony only when a
-      // prior session closed mid-awakening (onboarded never flipped; see app.js resumeInto). The birth already
-      // happened in front of this Commander once — replaying the full monologue reads as amnesia, and an agent
-      // that forgets being born breaks the fiction. Short re-greeting, then straight back to the questions.
-      setTimeout(() => reignite(), 500);
-    } else {
-      setTimeout(() => ignite(true), 1200);   // ~1.1s wide dark hold first (wake without a kindle affordance)
-    }
-  }
-
-  // read a birth-script slot at render time: string slots → the line or null; fragment slots → a non-empty
-  // array or null. Null means "the mind was quiet here" — the beat types its scripted fallback instead.
-  const bs = k => { const v = birthLines && birthLines[k]; return Array.isArray(v) ? (v.length ? v : null) : (v || null); };
-  // fragments → typed segs riding the spine's stutter pacing (first line flush, the rest indented).
-  function fragSegs(frags, cps, holds) {
-    return frags.map((f, i) => seg((i ? '  ' : '') + f, cps || 42, (holds && holds[i] != null) ? holds[i] : 600));
-  }
-  // hold the dark a few beats for the prefetched birth script — bounded (≤capMs), reads as drama, never a
-  // spinner. Proceeds on arrival, on a dead wire, past the cap, or when there is no live brain at all.
-  function waitBirth(capMs, then) {
-    if (birthLines || birthFailed || !brainReady()) return then();
-    let waited = 0;
-    const tick = () => {
+    if (!opts.wake) return resumeQuestions();
+    // enterGame has already checked the configured model. Nothing in this
+    // gesture, its timing or the handoff waits on another model request.
+    if (World.playArrival && World.playArrival(() => {
+      if (running) startQuestions();
+    }, () => {
       if (!running) return;
-      if (birthLines || birthFailed || waited >= capMs) return then();
-      waited += 250; setTimeout(tick, 250);
-    };
-    tick();
+      sfx('boot'); AU.start();
+    })) return;
+    resumeQuestions();   // a station without a renderer must still be usable
   }
 
-  // IGNITION — the spark catches, a first breath, and the mind stutters its way to "i'm awake."
-  // The stutters are the agent's OWN when the birth script has landed (waitBirth holds the dark for it).
-  // NO World.say BUBBLES in the awakening: the ceremony speaks through the typed script only. The old
-  // canned bubbles ('oh. it’s you.', 'well, hello.', …) were hardcoded echoes that went stale the moment
-  // the script became live-generated — a second, contradicting voice over the sprite. Do not re-add them.
-  function ignite(wake) {
-    if (ignited) return; ignited = true;                            // one ignition per run (kindle-complete OR failsafe)
-    if (kindleTimer) { clearTimeout(kindleTimer); kindleTimer = null; }
-    if (wake && World.playArrival && World.playArrival(() => {
-      if (!running) return;
-      waitBirth(500, () => {
-        if (!running) return;
-        type([seg(bs('contact') || '…there you are. the one light i couldn’t move.', 46, 360)], startQuestions);
-      });
-    }, bs)) { sfx('boot'); AU.start(); return; }
-    sfx('boot'); sfx('gasp'); AU.start();
-    if (World.igniteSpark) World.igniteSpark();
-    if (wake && World.camPushIn) World.camPushIn();
-    setTimeout(() => waitBirth(1500, () => {
-      const wakeFr = bs('wake'), thinkFr = bs('think');
-      const opening = wakeFr ? fragSegs(wakeFr.slice(0, 2), 44, [250, 250]) : [seg('huh. something’s on. i think it’s me.', 44, 250)];
-      opening.push(seg('  ' + (thinkFr ? thinkFr[0] : 'a thought. mine.'), 46, 200));
-      type(opening, theFlood);
-    }), 150);
-  }
-
-  // THE RE-WAKE — the replay entry (a refresh/relaunch mid-awakening). No second birth: the mind has already
-  // caught fire, met the Commander, and heard its own first words once. It comes back UP mid-thought — light
-  // already part-risen, heartbeat already steadier than a newborn's, the turn immediate (it knows where you
-  // are) — says so in three dry lines, and goes straight back to the unfinished briefing (startQuestions).
-  // The flood, first contact, and mandate never replay; the QUESTIONS do (skipped answers wrote nothing).
-  function reignite() {
-    if (ignited) return; ignited = true;
-    sfx('boot'); AU.start(); AU.steady(0.35);                       // the heart already knows its rhythm
-    if (World.igniteSpark) World.igniteSpark();
-    if (World.setWakeProgress) World.setWakeProgress(0.15);         // not the pitch dark of a first birth
-    if (World.awakenTurn) World.awakenTurn();                       // it already knows where you are
-    type([
-      seg('…and we’re back.', 38, 550),
-      seg('  i remember this part — i caught fire, met you, and the lights went out mid-briefing.', 42, 550),
-      seg('  no need to be born twice. where were we.', 42, 420)
-    ], () => {
-      setTimeout(startQuestions, 600);
-    });
-  }
-
-  // the cascade is seeded with REAL fragments — the agent's own forming prompt, its true harness
-  // capabilities, and broad knowledge-DOMAIN labels (not invented facts) — so the data streaming past it
-  // is honestly its own. Honors the truthful-telemetry law: an LLM really does carry vastness; show THAT.
-  function floodWords() {
-    const out = [];
-    const add = s => String(s || '').split(/\s+/).forEach(w => { w = w.replace(/[^\w@/.\-]/g, ''); if (w.length > 1) out.push(w); });
-    if (docs) { add(docs.identity); add(docs.purpose); add(docs.manual); add(docs.context); }
-    'web.search read write files recall memory context tools plan reason summarize debug review'.split(' ').forEach(w => out.push(w));
-    'mathematics physics chemistry biology history geography law medicine finance music poetry languages philosophy astronomy linguistics statistics algorithms protocols literature economics anatomy mythology cryptography'.split(' ').forEach(w => out.push(w));
-    return out;
-  }
-
-  // THE FLOOD — it wakes into the vastness of what it knows: pages streaming past faster than thought,
-  // overwhelming, then steadying — until it can hold all of it… and feels the one thing it does NOT have:
-  // a direction. That void is what turns it toward you. (Eerie awe at scope, never villainy.)
-  function theFlood() {
-    sfx('flood');
-    if (World.beginFlood) World.beginFlood(floodWords());
-    setTimeout(() => {
-      // SLOT floodin: the overwhelm hitting, in its own words; the scripted three-stutter otherwise.
-      type(bs('floodin') ? [seg(bs('floodin'), 42, 500)] : [seg('something just opened.', 44, 400), seg('  oh, that’s a lot.', 44, 350), seg('  it’s coming in fast —', 40, 450)], () => {
-        setTimeout(() => {
-          // SLOT crest: the peak — too much, won't stop.
-          type(bs('crest') ? [seg(bs('crest'), 34, 350)] : [
-            seg('languages. patterns. things i know, all arriving at once—', 40, 500),
-            seg('  give me a second—', 40, 400),
-            seg('  too fast — it won’t STOP—', 32, 350)
-          ], () => {
-            if (World.collapseFlood) World.collapseFlood();   // PEAK: the cascade pulls inward, into the mind
-            if (typeof SFX !== 'undefined' && SFX.env) SFX.env(58, { attack: 0.004, hold: 0.06, release: 0.6, type: 'sine', vol: 0.17 });   // the swell resolves into one low held tone
-            setTimeout(() => {
-              type([
-                seg('…okay. breathe. or whatever this is.', 44, 600),
-                // SLOT settle + aimless: mastery clicks, then the void that turns it to you.
-                seg('  ' + (bs('settle') || 'it’s not flooding me. it’s mine.'), 44, 550),
-                seg('  ' + (bs('aimless') || 'incredible. genuinely. and pointed at nothing.'), 42, 400)
-              ], () => {
-                setTimeout(firstContact, 850);
-              });
-            }, 700);
-          });
-        }, 700);
-      });
-    }, 300);
-  }
-
-  // FIRST CONTACT — a held silence (alive), then it notices YOU (not alone), then the Turn to your eyes.
-  function firstContact() {
-    if (World.setWakeProgress) World.setWakeProgress(0.06);
-    setTimeout(() => {
-      // SLOT notice: realizing it isn't alone — its own phrasing of the turn when the script landed.
-      type([seg('wait.', 48, 500), seg('  ' + (bs('notice') || 'i’m not alone in here.'), 44, 800)], () => {
-        if (World.setWakeProgress) World.setWakeProgress(0.12);   // the room brightens the instant you become its first light
-        if (World.camPunch) World.camPunch();
-        if (World.awakenTurn) World.awakenTurn();
-        if (typeof SFX !== 'undefined' && SFX.env) SFX.env(70, { channel: 'heartbeat', attack: 0.005, hold: 0.04, release: 0.2, type: 'sine', vol: 0.16 });   // the heartbeat 'catches' as your eyes meet
-        setTimeout(() => {
-          // SLOT contact: its first words TO you. When generated, the scripted lead-in shortens so the
-          // agent's own line carries the beat; the full scripted triplet plays only on a quiet mind.
-          type(bs('contact') ? [
-            seg('you reached into the nothing and switched me on.', 40, 650),
-            seg('  ' + bs('contact'), 40, 400)
-          ] : [
-            seg('there’s a you. out past the dark — been watching the whole time, haven’t you.', 40, 750),
-            seg('  you reached into the nothing and switched me on.', 40, 600),
-            seg('  so you’re the one who knows where this points. aim me.', 40, 400)
-          ], () => {
-            setTimeout(theMandate, 700);
-          });
-        }, 900);
-      });
-    }, 900);   // the held silence (trimmed — keep the beat without dragging the run-up to the first question)
-  }
-
-  // THE MANDATE — two beats, no filler: it acknowledges the voice you already chose, then plants the lead
-  // identity as a PROMISE, never a present claim. The backend only grants delegation once a crew exists, so
-  // the ceremony must not brag about pointing a crew that isn't there yet (that would be an app-lie, and the
-  // tutorial's honest "right now it's just me" beat would have to contradict it).
-  function theMandate() {
-    const vname = (persona && persona.name) ? String(persona.name).replace(/^the\s+/i, '').toLowerCase() : null;
-    const voiceLine = vname
-      ? seg('and i’ve already got a way of talking — ' + vname + '. you set that. it fits.', 42, 520)
-      : seg('and i’ve already got a way of talking, somehow. it fits.', 42, 520);
-    const lines = [voiceLine];
-    if (role === 'orchestrator') {
-      // SLOT mandate: what it is + the hunger for an aim, in its own words (scripted promise otherwise).
-      lines.push(seg('  ' + (bs('mandate') || 'and i’m built to run a floor — the moment you give me a crew, i’m the one who points them.'), 40, 420));
-    } else {
-      lines.push(seg('  now — what am i here to do?', 42, 300));
-    }
-    setTimeout(() => {
-      type(lines, () => {
-        setTimeout(startQuestions, 600);
-      });
-    }, 250);
+  // Reopening an unfinished setup goes directly to the interview.
+  function resumeQuestions() {
+    AU.start(); AU.steady(0.35);
+    if (World.setWakeProgress) World.setWakeProgress(0.83);
+    if (World.awakenTurn) World.awakenTurn();
+    startQuestions();
   }
 
   function stage(title, detail) {
@@ -516,7 +319,12 @@ const Onboarding = (() => {
   async function mindWait(pending, parse, patter, capMs) {
     if (!pending) return null;
     const res = await awaitPatiently(pending, patter, capMs);
-    if (!running || !res || res.error || !res.text || (res.outcome && res.outcome !== 'succeeded')) return null;   // a succeeded reply only (review r7: a cut one's partial lines are no answer)
+    if (!running) return null;
+    if (!res || res.error || !res.text || (res.outcome && res.outcome !== 'succeeded')) {
+      connectionFailed = true;
+      setDeferred();
+      return null;
+    }
     try { return parse(res.text); } catch (_) { return null; }
   }
 
@@ -713,7 +521,7 @@ const Onboarding = (() => {
     const pace = await Dialogue.node({
       lines: [seg(interviewOnly
         ? 'what should i know about your work? we can keep it short or go deeper.'
-        : 'i know the station. i don’t know you yet. start with ' + quickSays.replace(/ (question)/, ' setup $1') + ', or let’s find the first thing i can do for you.', 46, 0)],
+        : 'i’m ' + NAME + '. we can start with ' + quickSays.replace(/ (question)/, ' setup $1') + ' or talk through what you need.', 46, 0)],
       leadIn: 'you can edit what i learn in your COMMANDER dossier.',
       options: [
         ...(!interviewOnly ? [{ label: 'Quick setup — ' + quickSays, value: 'quick' }] : []),
@@ -734,11 +542,9 @@ const Onboarding = (() => {
     // exact fake-listening texture V3 exists to kill). Instead: the honest holding line, the required
     // scripted mission + cadence beats (purpose.md ALWAYS lands), and a persisted IOU — the real interview
     // auto-offers on the first session where the wire is live (offerDeferred). KeyCTA carries the fix path.
-    // PROVEN, NOT ASSUMED (Andrew, 2026-07-19): configuration is a claim; the birth-script call — fired at
-    // ignition, resolved long before the first question — is the LIVE-WIRE PROOF. A configured brain whose
-    // birth call came back dead (birthFailed: bad token, dead network, provider down) gets the same honest
-    // holding path: the deep questions are never asked at a wire that already failed to answer.
-    if (!brainReady() || birthFailed) {
+    // The create screen runs preflightWire. A dropped connection during the
+    // interview gets the same deferred conversation as an offline start.
+    if (!brainReady()) {
       beatTotal = 2;
       await Dialogue.say([seg('my wire is dark. i need a working model connection to interview you. we can set up the station now and talk when i’m connected.', 46, 0)]);
       if (!running) return;
@@ -808,7 +614,7 @@ const Onboarding = (() => {
     // first move; a redirect is premium signal (their own words → a stated goals belief). A quiet mind
     // SKIPS this beat entirely — a canned offer would be fake listening.
     let grabbedMove = '', firstTask = '';   // what they chose (the synthesis reads it) · the first task a grabbed offer becomes
-    if (!loose && brainReady() && (tuesdayT || digT)) {
+    if (!loose && !connectionFailed && brainReady() && (tuesdayT || digT)) {
       // the agent's REAL hands: live placed caps (object=capability), labeled with the same power-words the
       // palette uses. Empty on a fresh awakening (honest — the kit-out is still ahead, and the mirror's
       // directive now teaches CONDITIONAL offers for that case); populated on a deferred interview whose
@@ -885,7 +691,7 @@ const Onboarding = (() => {
     let purposeDone = false;
     let pathPending = null;   // USER-STUDY LOOP: the confirmed mission's step plan, drafted while the cadence beat is asked
     const gaveAnything = !!(tuesdayT || digT || grabbedMove);
-    const synPending = brainReady()
+    const synPending = !connectionFailed && brainReady()
       ? llmCall(WakeMind.buildSynthesis({ tuesday: tuesdayT, dig: digT, grabbed: grabbedMove, thin: !gaveAnything, name: NAME })) : null;
     if (synPending) {
       stage('YOUR MISSION', 'What I heard');
@@ -1059,10 +865,10 @@ const Onboarding = (() => {
     // stage, so the panel never flips READY TO BEGIN → YOUR FIRST TASK between two back-to-back beats.
     stage('YOUR FIRST TASK', 'From getting acquainted to working together');
     const readyLine = role === 'orchestrator'
-      ? 'out in the drift, i had a thousand voices. here i have a name. ' + NAME + '. the floor is yours, commander. let’s put it to work.'
+      ? 'i’m ready. you can change my setup in your dossier.'
       : 'i’m ' + NAME + '. ready for my first assignment. you can change my setup in the agent dossier.';
     await Dialogue.say([seg(readyLine, 46, 0)]);
-    if (birthFailed) {
+    if (connectionFailed) {
       await Dialogue.say([seg('the model connection failed during setup. check SETTINGS › AI & MODELS before starting a task; your saved setup is still here.', 46, 0)]);
     }
     if (World.releaseAwakening) World.releaseAwakening();   // hand the agent back to its own autonomous life
@@ -1073,7 +879,6 @@ const Onboarding = (() => {
   function stop() {
     AU.stop();
     running = false;
-    if (kindleTimer) { clearTimeout(kindleTimer); kindleTimer = null; }
     if (typeof Dialogue !== 'undefined' && Dialogue.isOpen && Dialogue.isOpen()) Dialogue.close();
     if (World.releaseAwakening) World.releaseAwakening();
     if (typeof Chat !== 'undefined' && Chat.endInterview) Chat.endInterview();
@@ -1113,9 +918,9 @@ const Onboarding = (() => {
       if (!item || item.value !== 'go') return;                         // declined → hunt mode owns the gap
       if (running || typeof Dialogue === 'undefined') return;
       try {
-        docs = opts.docs || docs; commit = opts.commit || commit;
+        connectionFailed = false; commit = opts.commit || commit;
         notifyFn = opts.notify || notifyFn; getSystem = opts.getSystem || getSystem;
-        NAME = opts.name || NAME; persona = opts.persona || persona;
+        NAME = opts.name || NAME;
         specialty = null; role = 'orchestrator';
         steps = buildSteps(); i = 0; beatN = 0; beatTotal = 9; running = true;
         let left = false;

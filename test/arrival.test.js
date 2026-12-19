@@ -1,27 +1,95 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),A=require('./_assert');
 const Arrival=require('../frontend/app/arrival');
-assert.equal(Arrival.frame(23999).done,false);assert.equal(Arrival.frame(24000).done,true);
-assert.equal(Arrival.frame(5999,true).done,false);assert.equal(Arrival.frame(6000,true).done,true);
-assert.equal(Arrival.frame(NaN).t,0);assert.equal(Arrival.frame(-500).t,0);
-assert.equal(Arrival.cue(8.5).text, 'they all turned at once.');
-assert.deepEqual([12,16,20].map(t=>Arrival.cue(t).slot),['crest','settle','notice']);
-assert.equal(Arrival.cue(19,true).opacity,0,'short cut leaves the title clear');
-assert.equal(Arrival.cue(24).opacity,0,'the last subtitle clears before COMMS');
-for(let t=0;t<=24;t+=.05)for(const reduced of [false,true]){
-  const c=Arrival.cue(t,reduced);assert.ok(c.text && c.opacity>=0 && c.opacity<=1);
+for (const reduced of [false,true]) {
+  const duration=reduced?Arrival.REDUCED:Arrival.DURATION;
+  assert.equal(Arrival.frame(duration-1,reduced).done,false);
+  assert.equal(Arrival.frame(duration,reduced).done,true);
+  assert.equal(Arrival.frame(0,reduced).body,0);
+  assert.equal(Arrival.frame(duration,reduced).reveal,1);
+  for(let ms=0;ms<duration+500;ms+=40){
+    const f=Arrival.frame(ms,reduced);
+    for (const k of ['gather','assemble','land','settle','body','darkness','reveal']) assert.ok(f[k]>=0&&f[k]<=1,k);
+    assert.deepEqual(f,Arrival.frame(ms,reduced));
+  }
 }
-for(let ms=0;ms<=25000;ms+=100){const f=Arrival.frame(ms);for(const k of ['gather','assemble','land','settle','body','darkness'])assert.ok(f[k]>=0&&f[k]<=1,k);assert.deepEqual(f,Arrival.frame(ms));}
+assert.equal(Arrival.frame(NaN).t,0);assert.equal(Arrival.frame(-500).t,0);
+assert.equal(Arrival.charge(0,true,750),.5);
+assert.equal(Arrival.charge(.5,false,450),0);
+assert.equal(Arrival.charge(0,false,60000),0);
+assert.equal(Arrival.charge(0,true,1500),1);
 let depth=0,calls=0;
 const ctx=new Proxy({save(){depth++},restore(){depth--},createRadialGradient(){return{addColorStop(){}}}}, {get(o,k){return k in o?o[k]:(()=>{calls++})},set(o,k,v){if(k==='globalAlpha')assert.ok(v>=0&&v<=1);o[k]=v;return true}});
-for(const reduced of [false,true])for(let elapsed=0;elapsed<=24000;elapsed+=100){Arrival.draw(ctx,{width:1280,height:720,x:640,y:390,scale:3,sprite:{},elapsed,reduced});assert.equal(depth,0);}
-assert.ok(calls>1000);
-// Exercise the actual world lifecycle, including stale timeout and double-skip paths.
+
+for(const reduced of [false,true])for(const waiting of [true,false]){
+  for(let elapsed=0;elapsed<=10500;elapsed+=75){
+    Arrival.draw(ctx,{width:1280,height:720,x:640,y:390,scale:3,sprite:{width:384},time:elapsed,progress:elapsed%1000/1000,waiting,elapsed:waiting?0:elapsed,reduced});
+    assert.equal(depth,0);
+  }
+}
+A.ok(calls>1000, 'renderer exercised the whole timeline');
+
+// Exercise the real controls, clock, camera and cancellation together.
 const source=fs.readFileSync(require.resolve('../frontend/app/world.js'),'utf8');
 const body=n=>A.fnBody(source,'function '+n+'(');
-const create=Function('Arrival',`let arrivalScene=null,kindleArmed=true,kindleP=0,sparkAt=0,wakeDarkTarget=.92,awakeFrozen=true,camAnim=null,scale=1,panX=0,panY=0;let reduced=false,callbacks=0;const timers=[];const agent={px:30,py:40},cache={};const SPRITES={ready:true,drawBody(){}};const nodes=[];const document={createElement(){const n={style:{},remove(){this.removed=true},setAttribute(){},append(...children){this.children=children},getContext(){return{}}};nodes.push(n);return n},body:{appendChild(){}}};const performance={now:()=>100};const resize=()=>{},reduceMotion=()=>reduced,camCenterOn=()=>[3,10,20],camTweenTo=()=>{camAnim={}},setTimeout=f=>{timers.push(f);return timers.length},clearTimeout=()=>{};${body('cancelArrival')}\n${body('playArrival')}\n${body('setWakeProgress')}\nreturn {start:()=>playArrival(()=>callbacks++),skip:()=>arrivalScene.controls.children[1].onclick(),cancel:cancelArrival,fire:i=>timers[i](),state:()=>({callbacks,scene:!!arrivalScene,scale,camAnim,wakeDarkTarget,titleRemoved:!!nodes.find(n=>n.className==='arrival-identity')?.removed}),reduce:()=>{reduced=true},progress:setWakeProgress};`);
-let w=create(Arrival);assert.equal(w.start(),true);w.skip();w.fire(0);assert.equal(w.state().callbacks,1);assert.equal(w.state().titleRemoved,true);assert.equal(w.state().camAnim,null);w.progress(.1);assert.equal(w.state().wakeDarkTarget,.16);
-w=create(Arrival);w.start();w.cancel();w.fire(0);assert.equal(w.state().callbacks,0);assert.equal(w.state().scene,false);
-w=create(Arrival);w.reduce();w.start();assert.equal(w.state().scale,3);assert.equal(w.state().camAnim,null);w.fire(0);assert.equal(w.state().callbacks,1);
-console.log('arrival: timeline, rendering, skip, cancellation, reduced motion, and interview lighting passed');
+const create=Function('Arrival','window','document',`
+  let arrivalScene=null,kindleArmed=true,kindleP=0,sparkAt=0,wakeDarkTarget=.92,wakeDark=.92,awakeFrozen=true;
+  let camAnim=null,camLock=null,camLerp=null,scale=1,panX=0,panY=0,reduced=false,callbacks=0,sounds=0,now=0;
+  const agent={px:30,py:40}, timers=[], performance={now:()=>now};
+  const cv=document.createElement('canvas');
+  cv.width=1200;cv.height=800;cv.parentElement=document.createElement('div');cv.parentElement.parentElement=document.createElement('div');
+  cv.getBoundingClientRect=()=>({left:0,top:0,width:1200,height:800,right:1200,bottom:800});
+  cv.parentElement.getBoundingClientRect=()=>({left:150,top:50,right:750,bottom:750});
+  const resize=()=>{},reduceMotion=()=>reduced,camCenterOn=()=>[5.35,10,20],awakenTurn=()=>{agent.dir='south'};
+  const setTimeout=f=>{timers.push(f);return timers.length},clearTimeout=()=>{};
+  ${body('cancelArrival')}
+  ${body('playArrival')}
+  ${body('frameArrival')}
+  ${body('setWakeProgress')}
+  return {start:(short=false)=>{reduced=short;return playArrival(()=>callbacks++,()=>sounds++)},
+    scene:()=>arrivalScene,advance:ms=>{now+=ms;frameArrival(now)},cancel:cancelArrival,
+    fire:()=>timers[0](),state:()=>({sounds,callbacks,scale,wakeDarkTarget,count:timers.length}),progress:setWakeProgress};
+`);
+class Target extends EventTarget {
+  style={removeProperty(){},setProperty(){}};
+  remove(){this.removed=true;}
+  setAttribute(){} setPointerCapture(){} focus(){}
+  append(...children){this.children=children;for(const c of children)c.parentElement=this;}
+  getContext(){return {scale(){}};}
+  emit(name, extra={}){this.dispatchEvent(Object.assign(new Event(name), {button:0,isPrimary:true,pointerId:1,...extra}));}
+}
+global.window=new Target();
+global.document=Object.assign(new Target(),{createElement(){return new Target();}, body:{appendChild(){}}});
+let w=create(Arrival,window,document);
+assert.equal(w.start(),true);
+const scene=w.scene(), [hold,skip]=scene.controls.children;
+assert.equal(hold.textContent,'Hold to awaken');
+w.advance(60000);
+A.ok(scene.at===null,'idle waits for the user indefinitely');
+assert.equal(scene.frame.body,0);assert.equal(w.state().count,0);
+hold.emit('pointerdown');w.advance(650);
+hold.emit('pointercancel');w.advance(950);assert.equal(scene.progress,0);
+hold.emit('pointerdown');w.advance(300);window.emit('blur');w.advance(1200);assert.equal(scene.progress,0);
+hold.emit('pointerdown');w.advance(500);hold.emit('pointerup',{pointerId:2});w.advance(999);
+A.ok(scene.at===null,'a partial hold cannot ignite');
+w.advance(1);assert.equal(hold.hidden,true);assert.equal(w.state().sounds,1);assert.equal(w.state().count,1);
+w.advance(8600);assert.equal(w.state().callbacks,0,'no typing until the stage begins uncovering COMMS');
+w.advance(500);assert.equal(w.state().callbacks,1,'interview starts under the reveal');
+w.advance(1000);assert.equal(w.state().callbacks,1);
+skip.onclick();w.fire();assert.equal(w.state().callbacks,1,'the finish timer cannot open a second interview');
+assert.equal(scene.controls.removed,true);
+w.progress(.1);assert.equal(w.state().wakeDarkTarget,.16);
+w=create(Arrival,window,document);w.start(true);
+const button=w.scene().hold;
+button.emit('keydown',{key:' '});w.advance(700);button.emit('keyup',{key:' '});w.advance(1000);
+assert.equal(w.scene().progress,0);
+button.emit('keydown',{key:'Enter'});w.advance(1500);
+assert.equal(w.state().scale,5.35);assert.equal(w.state().count,1);w.cancel();w.fire();
+assert.equal(w.state().callbacks,0);assert.equal(w.scene(),null);
+w=create(Arrival,window,document);w.start();
+const early=w.scene().controls.children[1];
+early.onclick();early.onclick();
+assert.equal(w.state().count,0);assert.equal(w.state().callbacks,1);assert.equal(w.state().sounds,1);
+delete global.window; delete global.document;
+console.log('arrival: press, release, cancellation, keyboard, skip, projection and interview handoff passed');
 A.report('arrival');

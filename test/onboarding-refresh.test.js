@@ -84,6 +84,19 @@ async function quickRun(answers, stopAt, wake = false, mind = null, receipts = [
   const fresh = await quickRun([{value:'quick'}, {value:'Help me build software.'}, {value:'wait'}], null, true);
   assert.equal(fresh.done, 1, 'fresh awakening reaches setup completion');
   assert.equal(fresh.taught, 1, 'fresh awakening hands off once');
+  let held = false;
+  const silent = await quickRun([{value:'quick'}, {value:'Build a prototype.'}, {value:'wait'}], null, true,
+    () => { throw Error('unrequested wake monologue'); }, [], {
+      World: { playArrival(open, ignite) { held = true; ignite(); open(); return true; } },
+      Chat: { beginInterview() {}, endInterview() {}, typeLine() { throw Error('speech before the first question'); } }
+    });
+  assert(held && silent.taught === 1 && !silent.calls.length, 'silent wake leads directly into setup with no generation');
+  const interrupted = await quickRun([{value:'deep'}, {value:'Make a puzzle.'}, {value:'Build a puzzle game.'}, {value:'wait'}], null, true,
+    () => ({error:'Connection lost'}));
+  assert.equal(interrupted.calls.length, 1, 'a dropped model connection does not queue more model requests');
+  assert(interrupted.storage.has('starnet.interview.deferred.v1'));
+  assert(interrupted.said.some(line => line.includes('SETTINGS › AI & MODELS')));
+  assert.equal(interrupted.taught, 1);
   const offline = await quickRun([{value:'deep'}, {value:'Help me write.'}, {value:'wait'}]);
   assert.equal(offline.prompts.length, 3, 'offline interview falls back to purpose and posture without pretending to learn');
   assert.equal(offline.taught, 1);
