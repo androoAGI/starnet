@@ -585,6 +585,9 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
       & .ws-tile, & .ws-pick button { gap: 5px; padding-inline: 6px; }
       & .ws-track, & .ws-pick { gap: 4px; }
     }
+    @container workstrip (max-width: 470px) {
+      & .ws-toolbar:has(.ws-room) #ws-name { flex-basis: calc(100% - 110px); }
+    }
     @media (max-height: 820px) {
       --ws-gap: 4px;
       padding-block: 3px 8px;

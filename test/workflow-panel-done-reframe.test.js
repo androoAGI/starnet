@@ -85,7 +85,7 @@ function rig(G, cam) {
     rebake: spy('rebake'), fitCamera: spy('fitCamera'), resize: spy('resize'),
     // wfHost()'s eagerly-read members (shorthand / renamed functions): stubs — this test only drives the camera + kit seams
     lineNameOf: stub, agentLabelFor: stub, esc: s => String(s), sfx: stub, valWhy: stub, summonForRole: stub, stepPositionOf: stub,
-    finApi: stub, loopRuleTxt: stub, loopBackTxt: stub
+    finApi: stub, loopRuleTxt: stub, loopBackTxt: stub, stopPreview: stub
   });
   const api = vm.runInContext(buildScript, ctx);
   const H = api.host;

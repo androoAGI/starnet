@@ -83,7 +83,8 @@
 
 /* ---- THE ROOM CARD (build.js renderRoomCard): the deck in the art well, the name as a field, the furnish tiles */
 .refit-overlay .refit-sel-art.is-room canvas { width: 84px; height: 48px; image-rendering: pixelated; border-radius: 6px; }
-.refit-overlay .refit-room-name { width: 100%; min-width: 0; padding: 3px 6px; font: 17px/1.15 'VT323', monospace; letter-spacing: .6px; color: var(--ph-bright);
+.refit-overlay .refit-sel-name label:has(.refit-room-name) { display: grid; gap: 3px; min-width: 0; color: var(--ph-bright); font-size: 16px; line-height: 1.12; }
+.refit-overlay .refit-room-name { box-sizing: border-box; width: 100%; min-width: 0; padding: 3px 6px; font: 17px/1.15 'VT323', monospace; letter-spacing: .6px; color: var(--ph-bright);
   background: rgba(0,0,0,.22); border: 1px solid var(--refit-edge); border-radius: 6px; outline: none; }
 .refit-overlay .refit-room-name:focus { border-color: rgba(var(--ph-rgb),.55); background: rgba(0,0,0,.32); }
 .refit-overlay .refit-room-furnish[aria-expanded="true"] { color: var(--ph-bright); border-color: rgba(var(--ph-rgb),.45); }

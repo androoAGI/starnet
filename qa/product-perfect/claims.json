@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "ef685ac4523116936ab04891aa566e213658b560",
+    "sourceCommit": "185ea22aaed588b6f974ca6ef64051cb855cb9da",
     "pathSetSha256": "5a7a091c5f8eff854e38c7a84265b121c2e6d038a4cacb32c9cf6866c3c55db7",
     "files": [
       {
@@ -2240,8 +2240,8 @@
       },
       {
         "path": "frontend/app/build.js",
-        "bytes": 753787,
-        "sha256": "056b9b6d8866946290adf5c09a33c9529e511dda6b81151ff868797bb81c7444"
+        "bytes": 753229,
+        "sha256": "0a2670ac4833bec0a561589e069867a885648760383a50d7c1e7cf1e5d1a762e"
       },
       {
         "path": "frontend/app/buildshare.js",
@@ -2315,8 +2315,8 @@
       },
       {
         "path": "frontend/app/conveyor.js",
-        "bytes": 67655,
-        "sha256": "61c5278f81ac036cb38e5a12037a544e8c639e6aef4bb28852a67732427b01dc"
+        "bytes": 67793,
+        "sha256": "c456822a413daf09aa01711a2bd8eb3bce132d5dcd4cfb5daf376bfa43281392"
       },
       {
         "path": "frontend/app/cratecard.js",
@@ -2515,8 +2515,8 @@
       },
       {
         "path": "frontend/app/floorroutes.js",
-        "bytes": 27605,
-        "sha256": "f2878fb36855042540432e5b3f217f73f6643c4f32c97f920613f37c066bad84"
+        "bytes": 27877,
+        "sha256": "d95063b59a0b573d925faaed4ea3beea1fa4542d82e52b534abd98e072ab5ffc"
       },
       {
         "path": "frontend/app/floorstats.js",
@@ -3250,8 +3250,8 @@
       },
       {
         "path": "frontend/app/roomscope.js",
-        "bytes": 42957,
-        "sha256": "57f4bff9cc2d867f38e54a26f10cf5e2516777c5149f009c86bf6e281852886e"
+        "bytes": 43962,
+        "sha256": "8296dc7db18ad794b82e4e676b5ccecce6df09c5bf16984aa9ba6c5a2b5f9b78"
       },
       {
         "path": "frontend/app/roomstyles.js",
@@ -3415,8 +3415,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1039557,
-        "sha256": "7d4a350304782336b0437537be2cfeb21a6380bc80e91be5b0a15c9d535f7221"
+        "bytes": 1038668,
+        "sha256": "c7074f86bdc29c49063273ea369c7236809b006639f42f119298adad661609d3"
       },
       {
         "path": "frontend/app/steadyview.js",
@@ -3675,8 +3675,8 @@
       },
       {
         "path": "frontend/app/windows/workflows.js",
-        "bytes": 191750,
-        "sha256": "ca083e15f5856543ae3c455343acc24095b9d5bb5db63b937c754f2bebe0f64c"
+        "bytes": 191852,
+        "sha256": "c2c450ff76b1ef3b5aa8a65d8c1c2ce24d7355b1c9482bc0e95db47fbfda18b3"
       },
       {
         "path": "frontend/app/workactivity.js",
@@ -3705,13 +3705,13 @@
       },
       {
         "path": "frontend/app/workflowpanel.js",
-        "bytes": 238473,
-        "sha256": "503f870502c8d1688244f2c87123bbb408c9f43aff878547a0bf97181bb3d796"
+        "bytes": 238571,
+        "sha256": "98552d5fa123a6e18f4aab36ab8b734aa946522610de7d470efa6a7e8d83986d"
       },
       {
         "path": "frontend/app/workflowstrip.js",
-        "bytes": 71026,
-        "sha256": "ba0c2a20c79537b0d081ef9f0a8979c6747471075e3423bedb3262d5f6576f87"
+        "bytes": 75137,
+        "sha256": "5385fdc761dbad1d768f148361eda4b2be65baaea005c97c264a2a6c68cb0644"
       },
       {
         "path": "frontend/app/workflowtakeoverstore.js",
@@ -3945,8 +3945,8 @@
       },
       {
         "path": "frontend/css/crew-metal.css",
-        "bytes": 39333,
-        "sha256": "f8828bbfea048a7cbf59a24c032fcba17dac7f3a9c043baf4f160c7029fc98cd"
+        "bytes": 39464,
+        "sha256": "5ea2b672893301fcdc724947c313c7f6b7e74b65af2add0086bca8e8570ab66d"
       },
       {
         "path": "frontend/css/crew-rail.css",
@@ -4105,8 +4105,8 @@
       },
       {
         "path": "frontend/css/refit-easy.css",
-        "bytes": 28880,
-        "sha256": "cdc133c42da5a528eb2f89479dda54444c3e80df5623a0ad4b79129dd943fa7f"
+        "bytes": 29067,
+        "sha256": "20c7faddaf8305ba61a7dc27c1ad6f3f02c6299b4ef776e20027865dbbde6ce9"
       },
       {
         "path": "frontend/css/refit-kit.css",
@@ -4225,13 +4225,13 @@
       },
       {
         "path": "frontend/css/workflow-panel.css",
-        "bytes": 60534,
-        "sha256": "0524355df884aa68934fb535f242f03451a828166cd11b80f1d5a871a26e5737"
+        "bytes": 60792,
+        "sha256": "8fb9798f063853e82cd25424d70079e7d07ea853e976436247206144210f9755"
       },
       {
         "path": "frontend/css/workflow-strip.css",
-        "bytes": 27656,
-        "sha256": "e5acaefa1b0029ee5e7db99960867c36873727487ef1ba51957d93896d919abb"
+        "bytes": 28430,
+        "sha256": "c0e4e411a4fe0faebfe5a9a150b456b453f2e8bc96792ecd2da64cb3d9c3c7cf"
       },
       {
         "path": "frontend/css/workflows-window.css",

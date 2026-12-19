@@ -122,6 +122,7 @@ const WorkflowPanel = (() => {
     if (!tests) loadTests();
     const c = H.lineOfProp(propId);
     const newLine = !el || (c ? c.key : null) !== S.lineKey || (!c && S.lone !== propId);
+    if (newLine) H.resetPreview?.();   // captions belong to the previous line
     S.lineKey = c ? c.key : null; S.lone = c ? null : propId;
     S.sel = propId; S.insertAt = null;
     if (!el) mount();
@@ -2698,7 +2699,7 @@ const WorkflowPanel = (() => {
     });
   }
 
-  return { open, close, isOpen, refresh, select, selectFromFloor, revealStarts, showTest, _state: S, _flow: () => flow(), _startsScrollBy: startsScrollBy, saveLineSchedule };
+  return { open, close, isOpen, currentLine: comp, refresh, select, selectFromFloor, revealStarts, showTest, _state: S, _flow: () => flow(), _startsScrollBy: startsScrollBy, saveLineSchedule };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = WorkflowPanel;

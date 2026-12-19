@@ -58,6 +58,10 @@
   // A module stays a separate building part. The room a person sees is the
   // connected component of open floor, using exactly the renderer's wall test.
   const layouts = new WeakMap();
+  function hasCustomName(st,r,name=r.name) {
+    const kind=st.ROOM_KINDS?.[r.kind]?.label;
+    return !!name && !(kind && name.startsWith(kind+'-') && /^\d+$/.test(name.slice(kind.length+1)));
+  }
   function layout(st, projection) {
     if (!st?.rooms) return null;
     const seq = st.getSeq?.(), cached = layouts.get(st);
@@ -83,9 +87,7 @@
     for (const r of modules) {
       const g = byId.get(r.id);
       if (!g.primary) { g.primary=r; groups.push(g); }
-      const kind = st.ROOM_KINDS?.[r.kind]?.label;
-      const named = r.name && !(kind && r.name.startsWith(kind+'-') && /^\d+$/.test(r.name.slice(kind.length+1)));
-      if (named && !g.named) g.named=r;
+      if (!g.named && hasCustomName(st,r)) g.named=r;
       if (r.id===spawn) g.primary=r;
     }
     for (const g of groups) {
@@ -103,6 +105,13 @@
   function nameRecord(st,id) {
     return layout(st)?.byId.get(id)?.title || st.roomById(id);
   }
+  // Layout and Crew use the same open-floor groups. A section keeps its own
+  // coordinates and stored name for edits and when the floor is split again.
+  function roomInfo(st,id) {
+    const plan=layout(st), group=plan?.byId.get(id), sections=group?.memberIds.length || 0;
+    return { rooms:plan?.groups.length || 0, name:group?.name, sections,
+      shared:sections>1 ? sections+' connected sections share this name and Crew. Separate them with a hallway for different names.' : '' };
+  }
   function rename(st, id, value) {
     const target=nameRecord(st,id), name=String(value || '').trim();
     if (!target) return {ok:false,msg:'That room no longer exists.'};
@@ -110,6 +119,10 @@
     if (target.name===name) return {ok:true};
     if (st.rooms().some(r=>r.id!==target.id && r.kind!=='corridor' && String(r.name).trim().toUpperCase()===name.toUpperCase()))
       return {ok:false,msg:'Another room already has that name.'};
+    const group=layout(st)?.byId.get(id);
+    if (group && !hasCustomName(st,target,name) && (group.primary.id!==target.id ||
+        st.rooms().some(r=>r.id!==target.id && group.memberIds.includes(r.id) && hasCustomName(st,r))))
+      return {ok:false,msg:'Choose a custom name. A section number would hide this shared name.'};
     return st.renameRoom(target.id,name);
   }
 
@@ -227,7 +240,9 @@
     const dialog=document.createElement('dialog');
     dialog.id='rs-rename';
     dialog.setAttribute('aria-labelledby','rs-rename-title');
-    dialog.innerHTML='<form><h2 id="rs-rename-title">Room settings</h2><label for="rs-room-name">Room name</label>'+
+    const info=roomInfo(st,id);
+    dialog.innerHTML='<form><h2 id="rs-rename-title">Room settings</h2><label for="rs-room-name">'+(info.shared?'Shared room name':'Room name')+'</label>'+
+      (info.shared?'<span>'+info.shared+'</span>':'')+
       '<input id="rs-room-name" type="text" maxlength="24" autocomplete="off" spellcheck="false" required>'+
       '<div role="alert" hidden></div><footer><button type="button">Cancel</button><button type="submit">Save name</button></footer></form>';
     const input=dialog.querySelector('input'), error=dialog.querySelector('[role=alert]');
@@ -866,7 +881,7 @@
 
   return {
     init, sync, rooms, activeRoomId, activeRoomObj, setRoom, showsAgent,
-    displayId, nameRecord, rename, editRoom, editSignAt, reviewWebFor,
+    displayId, nameRecord, roomInfo, rename, editRoom, editSignAt, reviewWebFor,
     roomOfAgent: aid => roomOfAgent(aid, currentStation()),
     preferredAgentForActiveRoom, preferredRoomForAgent,
     belongsToRoom: w=>matchesWorkstream(w), strictlyInRoom: w=>matchesWorkstream(w,true),

@@ -41,9 +41,16 @@ const FloorRoutes = (() => {
     });
     watcher.observe(sheet);
   }
-  function focus(line,i=0) {
+  // Editing highlights the selected desk. Only explicit navigation, placement
+  // review and live tracking should move the camera or change the Crew filter.
+  function track(line,i=0) {
     if(!line?.route) return false;
+    stopWatching();
     chosen=line.key; step=i; draft=null; highlightOnly=false; review=line.route;
+    return true;
+  }
+  function focus(line,i=0) {
+    if(!track(line,i)) return false;
     const room=line.route.rooms[i] || line.roomId;
     frameRoom(room,true);
     watchSize(room);
@@ -53,10 +60,10 @@ const FloorRoutes = (() => {
     // A new operator can work in a different room from their personal desk.
     // While editing a placed line keep its saved floor in view until preview.
     const existing=d.key && WorkRoutes.routes(st,Pipeline).find(r=>r.row.id===d.key && r.physical);
-    if(existing) return focus({key:d.key,roomId:existing.row.room,route:existing},d.i);
+    if(existing) return track({key:d.key,roomId:existing.row.room,route:existing},d.i);
     const row={id:'preview',mode:'draft',tasks:d.tasks.map(t=>({aid:t.aid}))};
     const route={row,...WorkRoutes.geometry(st,row)};
-    focus({key:row.id,route,roomId:d.room},d.i);
+    track({key:row.id,route,roomId:d.room},d.i);
     draft={route,st,seq:st.getSeq(),replaces:d.key};
   }
   function previewFloor(st,p,replaces) {
@@ -578,7 +585,7 @@ const FloorRoutes = (() => {
     }
     ctx.restore();
   }
-  return {focus,preview,previewFloor,stations,buildFloor,drawBuild,start:focus,owns,placed,click,hit,draw,lift,overlay,reviewRects,reviewShare,visibleRoom,visibleDesk,coversRoute,reserveRoom:b=>frame?.roomLabels.push(b),moving:()=>moving,
+  return {focus,track,preview,previewFloor,stations,buildFloor,drawBuild,start:focus,owns,placed,click,hit,draw,lift,overlay,reviewRects,reviewShare,visibleRoom,visibleDesk,coversRoute,reserveRoom:b=>frame?.roomLabels.push(b),moving:()=>moving,
     quietRun:runId=>!!frame?.quietRuns.has(runId),
     highlight(key){stopWatching();draft=review=null; chosen=key; step=0; highlightOnly=true;},
     clear(){stopWatching();chosen='';step=0; draft=review=null; highlightOnly=false;},finish(key){pulses.delete(key);}};
