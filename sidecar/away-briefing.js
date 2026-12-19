@@ -31,9 +31,33 @@ const MAX_LOOPS = 4;
 
 const str = (v) => (v == null ? '' : String(v));
 const num = (v) => ((typeof v === 'number' && isFinite(v)) ? v : (Number.isFinite(Number(v)) ? Number(v) : 0));
+const oneLine = s => str(s).replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
+// Grouping and draft dedup must not depend on where a display label happens to wrap.
+function titleKey(s) {
+  const t = oneLine(s);
+  return t.length > TITLE_MAX ? t.slice(0, TITLE_MAX - 1).trimEnd() + '…' : t;
+}
 function clip(s, max) {
-  const t = str(s).replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
-  return t.length > max ? t.slice(0, max - 1).trimEnd() + '…' : t;
+  const t = oneLine(s);
+  if (t.length <= max) return t;
+  const space = t.lastIndexOf(' ', max - 1);
+  if (space > 0) return t.slice(0, space) + '…';
+  // Even a single long identifier needs a recognizable label. Keep the cut Unicode-safe.
+  return t.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, '') + '…';
+}
+function excerpt(s) {
+  const t = oneLine(s);
+  if (t.length <= EXCERPT_MAX) return t;
+  // Take the last complete sentence that fits. Look one character ahead so a dot
+  // inside a filename, URL or version at the boundary cannot end a sentence.
+  let end = 0;
+  for (const m of t.slice(0, EXCERPT_MAX + 1).matchAll(/(?:[.!?…]["'”’)\]]*(?=\s)|[。！？])/gu)) {
+    if (m.index + m[0].length <= EXCERPT_MAX) end = m.index + m[0].length;
+  }
+  if (end) return t.slice(0, end);
+  // A partial sentence stays visibly partial. Don't quote half of a lone filename.
+  const space = t.lastIndexOf(' ', EXCERPT_MAX - 1);
+  return space > 0 ? t.slice(0, space) + '…' : '';
 }
 
 const RULE_LINE = /^[-*_]{3,}$/;
@@ -80,7 +104,7 @@ function firstReadable(lines) {
     if (FENCE_LINE.test(t)) { fenced = !fenced; continue; }   // code is material, never the outcome sentence
     if (fenced) continue;
     const l = readableLine(t);
-    if (l) return clip(l, EXCERPT_MAX);
+    if (l) return excerpt(l);
   }
   return '';
 }
@@ -232,7 +256,7 @@ function compose(input) {
         }
         continue;
       }
-      const key = str(r.cronJobId) || ('title:' + clip(r.sessionTitle || r.title, TITLE_MAX));
+      const key = str(r.cronJobId) || ('title:' + titleKey(r.sessionTitle || r.title));
       let g = routines.get(key);
       if (!g) { g = { kind: 'routine', jobId: str(r.cronJobId), name: jobName.get(str(r.cronJobId)) || clip(r.sessionTitle || r.title || 'Routine', TITLE_MAX), runs: 0, failed: 0, stopped: 0, silent: 0, latest: null }; routines.set(key, g); }
       g.runs++;
@@ -261,13 +285,14 @@ function compose(input) {
     }
   }
 
-  const allBuilds = (Array.isArray(o.builds) ? o.builds : []).filter(b => b && b.runId)
-    .map(b => ({ kind: 'build', runId: str(b.runId), agentId: str(b.agentId) || 'agent', title: clip(b.title || 'a deliverable', TITLE_MAX), summary: clip(b.summary, EXCERPT_MAX), builtAt: num(b.builtAt), isNew: inWindow(num(b.builtAt)), open: 'workshop-' + str(b.runId) }))
+  const builds = (Array.isArray(o.builds) ? o.builds : []).filter(b => b && b.runId);
+  const allBuilds = builds
+    .map(b => ({ kind: 'build', runId: str(b.runId), agentId: str(b.agentId) || 'agent', title: clip(b.title || 'a deliverable', TITLE_MAX), summary: excerpt(b.summary), builtAt: num(b.builtAt), isNew: inWindow(num(b.builtAt)), open: 'workshop-' + str(b.runId) }))
     .sort((a, b) => b.builtAt - a.builtAt);
   const newBuilds = allBuilds.filter(b => b.isNew);
   const olderBuilds = allBuilds.filter(b => !b.isNew);
-  const buildTitles = new Set(allBuilds.map(b => b.title.toLowerCase()));
-  const drafts = (Array.isArray(o.drafts) ? o.drafts : []).filter(d => d && inWindow(num(d.at)) && str(d.title).trim() && !buildTitles.has(clip(d.title, TITLE_MAX).toLowerCase()))
+  const buildTitles = new Set(builds.map(b => titleKey(b.title || 'a deliverable').toLowerCase()));
+  const drafts = (Array.isArray(o.drafts) ? o.drafts : []).filter(d => d && inWindow(num(d.at)) && str(d.title).trim() && !buildTitles.has(titleKey(d.title).toLowerCase()))
     .sort((a, b) => num(b.at) - num(a.at)).map(d => ({ kind: 'draft', title: clip(d.title, TITLE_MAX), at: num(d.at) }));
 
   const routineList = Array.from(routines.values()).sort((a, b) => (b.failed - a.failed) || ((b.latest && b.latest.at) - (a.latest && a.latest.at)));
@@ -298,7 +323,11 @@ function compose(input) {
   const sinceLabel = whenLabel(since, o.tzOffsetMin);
   L.push('**' + TITLE + '**' + (sinceLabel ? ' · since ' + sinceLabel : ''));
   const needs = [];
-  for (const b of newBuilds.slice(0, MAX_BUILDS)) needs.push('Built “' + b.title + '”' + (b.summary ? ' — ' + b.summary.replace(/[.!…\s]+$/, '') : '') + '. It’s waiting on you: open it to keep it or toss it.');
+  for (const b of newBuilds.slice(0, MAX_BUILDS)) {
+    const summary = b.summary ? ' — ' + b.summary : '';
+    const stop = /[.!?…。！？]["'”’)\]]*$/u.test(summary) ? '' : '.';
+    needs.push('Built “' + b.title + '”' + summary + stop + ' It’s waiting on you: open it to keep it or toss it.');
+  }
   if (newBuilds.length > MAX_BUILDS) needs.push((newBuilds.length - MAX_BUILDS) + ' more new build' + (newBuilds.length - MAX_BUILDS === 1 ? '' : 's') + ' waiting.');
   if (olderBuilds.length) needs.push(olderBuilds.length + ' earlier build' + (olderBuilds.length === 1 ? ' is' : 's are') + ' still waiting on a decision.');
   for (const f of failedBuilds.slice(0, 2)) needs.push('An away build (“' + f.title + '”) didn’t finish: ' + f.why + '.');
@@ -351,7 +380,7 @@ function compose(input) {
 
   const focus = o.focus && str(o.focus.title).trim() ? o.focus : null;
   if (focus) {
-    const why = Array.isArray(focus.why) ? clip(focus.why[0], EXCERPT_MAX) : '';
+    const why = Array.isArray(focus.why) ? excerpt(focus.why[0]) : '';
     L.push(''); L.push('**Next up:** ' + clip(focus.title, TITLE_MAX) + (why ? ' — ' + why : ''));
   }
   L.push(''); L.push('Reply here to keep, change, or continue any of it.');

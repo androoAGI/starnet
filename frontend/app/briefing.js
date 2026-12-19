@@ -106,7 +106,8 @@ const Briefing = (() => {
       if (!open || seen.has(open)) continue;
       if (!(typeof Workstreams !== 'undefined' && Workstreams.get && Workstreams.get(open))) continue;
       seen.add(open);
-      out.push({ label: label.slice(0, 60), value: open });
+      // Briefing titles are already bounded. Let the review link wrap with its closing quote intact.
+      out.push({ label, value: open });
       if (out.length >= 6) break;
     }
     return out;
