@@ -6,6 +6,19 @@ const WorkflowRehearsal=(()=>{
     const plan=d=>d.tasks.map(t=>({aid:t.aid,text:t.text.trim()}));
     const same=(d,p)=>JSON.stringify(plan(d))===JSON.stringify(p);
     const sample=d=>d.mode==='step' && d.showTest && d.rehearsal?.[d.i] || undefined;
+    // An external agent runs a complete assignment. It cannot take a model-only
+    // turn. Inspect the requested span before charging even its first step.
+    function limit(steps){
+      const crew=ui.crew?.()||[], root=crew.find(a=>a.id==='agent');
+      const registry=typeof SK!=='undefined' && SK.providers?.registry;
+      for(const step of steps){
+        const agent=crew.find(a=>a.id===(step.aid||step.agentId));
+        if(!agent)continue;
+        const profile=registry?.getProviderProfile?.((agent.model?agent:root)?.provider);
+        if(profile?.externalHarness)return (agent.name||agent.id)+' uses '+profile.name+'. Edit Instructions and use Run. Text tests and coaching are unavailable for this agent.';
+      }
+      return '';
+    }
     function cancel(){request=null;}
     function reset(d){cancel();d.rehearsal=[];d.showTest=false;d.testTo=null;}
     async function run(d,inbox,to,from=0){
@@ -17,6 +30,8 @@ const WorkflowRehearsal=(()=>{
       if(missing>=0)return warn('Check the agent and instructions for step '+(missing+1)+'.');
       if(from && (!d.rehearsal?.[from-1]?.pass || d.rehearsal[from-1].body.inbox!==inbox ||
           !same(d,d.rehearsal[from-1].body.plan)))return warn('The workflow changed. Test from the Inbox again.');
+      const issue=limit(steps.slice(from,to+1));
+      if(issue)return warn(issue);
       const op=request={d,to};
       d.bad=false;d.note='';d.testTo=null;d.pick=false;d.follow=false;
       d.rehearsal=from?d.rehearsal.slice(0,from):[];d.showTest=true;d.mode='step';d.expanded=false;
@@ -36,7 +51,7 @@ const WorkflowRehearsal=(()=>{
       }catch(e){if(valid())warn(e.message||'Couldn’t finish the test.');}
       finally{if(request===op){cancel();paint();}}
     }
-    return {run,reset,cancel,sample,busy:d=>!!d && request?.d===d};
+    return {run,reset,cancel,sample,limit,busy:d=>!!d && request?.d===d};
   }
   return {create};
 })();

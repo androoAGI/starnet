@@ -2,7 +2,7 @@
  * the ordinary chat, conveyor, memory, schedule or app delivery machinery. */
 const WorkflowImprove=(()=>{
   'use strict';
-  function create({ui,btn,active,commit,content,warn,canContinue,editDraft}) {
+  function create({ui,btn,active,commit,content,warn,previewLimit=()=>'',canContinue,editDraft}) {
     const {paint,esc}=ui, threads=new Map();
     let session=null,epoch=0;
     const chat=()=>typeof ImproveChat==='undefined'?null:ImproveChat;
@@ -122,8 +122,11 @@ const WorkflowImprove=(()=>{
         }
       });
     }
+    const tailLimit=s=>previewLimit(s.ctx.tail.slice(s.tests.length-1));
     function next(s){
       if(!s.reviewTail||!s.tests.length||!s.ctx?.tail.length||!canContinue(s.view))return;
+      const issue=tailLimit(s);
+      if(issue){s.reviewTail=false;s.error=issue;return repaint(s);}
       return work(s,'Continuing…',async()=>{
         while(live(s) && s.tests.length<=s.ctx.tail.length){
           const index=s.tests.length,prev=s.tests[index-1];
@@ -205,6 +208,7 @@ const WorkflowImprove=(()=>{
           (s.original?block(first?'Before':'Last output',s.original,!!s.run && !s.sample):'')+
           (first?block((s.original?'After':'Preview')+' · '+(s.proposed?'cold test':'step test'),first.out):'');
       const nextStep=first && !s.draft && s.ctx.tail.length>=s.tests.length && canContinue(d);
+      const limit=nextStep?tailLimit(s):'';
       const draftEdit=draftOnly && different;
       const apply=!s.draft && different && s.target && !s.target.error;
       const note=s.chat&&s.ctx.files?.length?'Coach sees the reply and file names only. Describe what to change, then choose Draft instructions.':s.chat?'Tell '+s.name+' what to fix. When the reply looks right, choose Draft instructions.':
@@ -221,7 +225,7 @@ const WorkflowImprove=(()=>{
         '</div>'+history+'<div class="wi-pair">'+body+'</div>'+(s.chat?'':alert)+(s.target?.error&&!draftOnly?'<div class="ws-warn">'+esc(s.target.error)+'</div>':'')+
         '<div class="wi-note">'+esc(note)+'</div><div class="ws-actions wi-tools">'+(meter||
         btn('ref-try',s.proposed?'Test cold':s.draft?'Try step':'Try again',apply?'':'ws-primary',!s.instruction.trim())+
-        (nextStep?btn('ref-tail','Continue workflow'):'')+
+        (limit?'<span class="ws-limit">'+esc(limit)+'</span>':nextStep?btn('ref-tail','Continue workflow'):'')+
         (draftEdit?btn('ref-draft','Use in draft','ws-primary'):apply?btn('ref-save','Save for future runs','ws-primary'):''))+'</div></div>'+
         (s.chat?'<aside class="wi-host"></aside>':'')+'</div></section>';
     }

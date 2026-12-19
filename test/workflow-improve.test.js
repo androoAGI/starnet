@@ -246,6 +246,19 @@ function rig() {
   {
     const dom=station({sources:['frontend/app/workflowrehearsal.js']});
     const factory=vm.runInContext('WorkflowRehearsal',dom.ctx);
+    const roster=[{id:'agent',provider:'antigravity',model:'external'},{id:'writer',provider:'custom',model:'text'},{id:'helper'}];
+    dom.ctx.SK={providers:{registry:require('../frontend/app/provider-registry')}};
+    const refusals=[], charged=[];
+    const mixed=factory.create({ui:{crew:()=>roster,post:(_,b)=>charged.push(b)},
+      active:()=>true,paint(){},warn:msg=>refusals.push(msg)});
+    const steps=[{aid:'writer',text:'First'},{aid:'helper',text:'Second'}];
+    await mixed.run({tasks:steps},'Inbox',1);
+    assert.equal(charged.length,0,'preflight the entire requested range before spending on the first step');
+    assert.match(refusals[0],/Antigravity/);
+    assert.equal(mixed.limit(steps.slice(0,1)),'','a later external agent does not block a shorter test');
+    assert.match(mixed.limit([{agentId:'agent'}]),/Antigravity/,'a recorded downstream route has the same limit');
+    roster[2].model='text';roster[2].provider='custom';
+    assert.equal(mixed.limit(steps),'','read the live roster again after a provider change');
     const sent=[];
     const engine=factory.create({ui:{post:(_,b)=>new Promise(resolve=>sent.push({b,resolve}))},
       active:()=>true,paint(){},warn:assert.fail});

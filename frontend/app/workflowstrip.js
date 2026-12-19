@@ -49,6 +49,7 @@ const WorkflowStrip = (() => {
       !ui.building() && !S.when && !checking.has(view.key);
     const trials=typeof WorkflowRehearsal!=='undefined' && ui.post ? WorkflowRehearsal.create({ui,active:canImprove,paint,warn}):null;
     const testing=()=>!!trials?.busy(d);
+    const previewLimit=steps=>trials?.limit?.(steps)||'';
     const commit=typeof ImproveCommit!=='undefined' && ui.post && ImproveCommit.create({
       ui,active:canImprove,btn,warn,changed(view,{undo,warning,index}){
         if(!view.dirty)drafts.delete(view.slot);
@@ -60,7 +61,7 @@ const WorkflowStrip = (() => {
       }
     });
     const improve=typeof WorkflowImprove!=='undefined' && ui.post ? WorkflowImprove.create({
-      ui,btn,active:canImprove,commit,content,warn,canContinue:view=>!!view.rehearsal?.[view.i]||!!line()?.route||M.simple(line()),
+      ui,btn,active:canImprove,commit,content,warn,previewLimit,canContinue:view=>!!view.rehearsal?.[view.i]||!!line()?.route||M.simple(line()),
       editDraft(view,text){view.tasks[view.i].text=text;changed();paint();}
     }):null;
     const apps = typeof WorkflowApps === 'undefined' || typeof AppsUI === 'undefined' ? null :
@@ -625,18 +626,20 @@ const WorkflowStrip = (() => {
     function output() {
       const v=content(), r=v.r, fs=v.data?.files||[];
       const canCoach=improve && v.text && (v.sample||r&&d.mode==='step'&&!v.jobLevel) && !running() && !demo();
+      const limit=canCoach?previewLimit([d.tasks[d.i]]):'';
       return '<div class="ws-output"><div class="ws-actions">'+
         (d.mode==='final'?'<b>Outbox · '+(d.dirty?'Last run':'Final result')+'</b>':stepTabs())+
         (v.sample?'<b>Text test</b>':'')+
         (d.mode!=='final'&&d.job && (d.showTest||d.rehearsal?.[d.i])?btn('source',d.showTest?'Show run':'Show test'):'')+
         (v.all?.length>1?'<select aria-label="Attempt" id="ws-attempt">'+v.all.map((a,i)=>'<option value="'+esc(a.runId)+'"'+(a===r?' selected':'')+'>Attempt '+(v.all.length-i)+'</option>').join('')+'</select>':'')+
         '<span class="ws-tools">'+(apps && v.finalResult && v.text && !running()?apps.result(d.job,waitingForApp(),d.dirty):'')+
-          (canCoach?btn('improve','Improve · Coach '+esc(name(d.tasks[d.i].aid)),'wi-open ws-primary'):'')+
+          (canCoach&&!limit?btn('improve','Improve · Coach '+esc(name(d.tasks[d.i].aid)),'wi-open ws-primary'):'')+
           (d.mode==='final'&&r&&!v.review&&d.tasks.some(t=>t.id===r.dockId&&t.aid===r.agentId)?btn('last-step','Open last step'):'')+
           (v.text?btn('copy','Copy'):'')+
           (d.expanded || v.text?btn('expand',d.expanded?'Back':'Open'):'')+
           (!v.text && d.job && !running()&&!testing()?(r && v.data && !v.data.loading?btn('retry','Retry'):'')+btn('details','Job details ›'):'')+'</span></div>'+
         '<div class="ws-value" tabindex="0"'+(v.text?' data-md'+(r?' data-ws-result':''):'')+'>'+esc(v.text || v.empty || '')+'</div>'+
+        (limit?'<div class="ws-limit">'+esc(limit)+'</div>':'')+
         (fs.length?'<div class="ws-output-files">'+fs.map((f,i)=>'<a href="#" data-file-index="'+i+'">'+esc(f.path || f.rel || f.name || 'File')+'</a>').join('')+'</div>':'')+'</div>';
     }
     const dockFor=(t,i)=>auto()?(d.key || 'wf_'+'0'.repeat(24))+'_d'+i:t.id;
@@ -740,8 +743,9 @@ const WorkflowStrip = (() => {
         (editable?btn('change-agent',d.pick?'Close picker':'Change agent'):'')+'</div>';
       const v=content(),missing=needsWeb();
       const receive=received(v);
+      const limit=previewLimit(d.tasks.slice(0,d.i+1));
       const test=trials && !d.locked && !demo() && !live && !running() ?
-        '<div class="ws-actions ws-test">'+(d.testTo===d.i?
+        '<div class="ws-actions ws-test">'+(limit?esc(limit):d.testTo===d.i?
           'From Inbox through '+esc(who)+' · '+(d.i+1)+' text call'+(d.i?'s':'')+'. No tools or delivery.'+
           btn('skip-test','Cancel')+btn('go-test','Start test','ws-primary'):
           btn('test-here','Test to here','ws-primary'))+'</div>':'';
@@ -756,8 +760,8 @@ const WorkflowStrip = (() => {
     }
     function resumeTest(sample){
       if(!sample?.pass || d.i!==d.rehearsal.length-1 || d.tasks.length<=d.i+1 || sample.body.plan.length!==d.tasks.length)return '';
-      const count=d.tasks.length-d.i-1;
-      return '<div class="ws-actions ws-test">'+(d.testTo==='rest'?
+      const count=d.tasks.length-d.i-1,limit=previewLimit(d.tasks.slice(d.i+1));
+      return '<div class="ws-actions ws-test">'+(limit?esc(limit):d.testTo==='rest'?
         'Pass this test to '+esc(name(d.tasks[d.i+1].aid))+' · '+count+' text call'+(count===1?'':'s')+'. No tools or delivery.'+
           btn('skip-test','Cancel')+btn('go-rest','Continue test','ws-primary'):
         btn('rest','Test remaining steps'))+'</div>';
