@@ -1981,7 +1981,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "7b6a6544aaae875fa527fd9786fd5168a64179bb",
+    "sourceCommit": "814f6671fb3f57c82db42cd74d05147df173e0ca",
     "pathSetSha256": "f3f948ed5e845056f2e6d97dc5db4bead5cc244d148054adb8d28efbd6e36c1d",
     "files": [
       {
@@ -2051,8 +2051,8 @@
       },
       {
         "path": "frontend/app/app.js",
-        "bytes": 541996,
-        "sha256": "db4b36b4160ff92f10d7f59ba51cfc74e966ab008f0888b4f1d0e28653baa426"
+        "bytes": 541922,
+        "sha256": "e6a44433e5dc25a324feabc99abf52a0aac8a769107d37343d0be136558e332b"
       },
       {
         "path": "frontend/app/approved-sheet-effects.js",
@@ -2582,7 +2582,7 @@
       {
         "path": "frontend/app/harness.js",
         "bytes": 176041,
-        "sha256": "05ac0e34587e1c9cba8aea0951d240d76eeac6d68374d2991f5f71ec86852b81"
+        "sha256": "901225db7affd76d8bed03aa0423e22038cc1ec797720a8538967890c2cb69ef"
       },
       {
         "path": "frontend/app/hint.js",
@@ -2806,8 +2806,8 @@
       },
       {
         "path": "frontend/app/onboarding.js",
-        "bytes": 77932,
-        "sha256": "a50d18c31b82ec308c16dbb8551f41d00c4603138898a6010c91ce5b768a6a25"
+        "bytes": 77964,
+        "sha256": "f415cfa1b41abb647f97d42a7b0b59577ab5ca815f69a6add9939b96274b9556"
       },
       {
         "path": "frontend/app/outputbrowser.js",
@@ -3406,8 +3406,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1047405,
-        "sha256": "4c38add03afd57e837af4a64fb68a1a21fd8f3a500aec1a01cfb92230ebebb60"
+        "bytes": 1047430,
+        "sha256": "fa28af9192d52235c9cc9d6b6768bd2829d0e3ad07ae39535362f7709306c77e"
       },
       {
         "path": "frontend/app/steadyview.js",
