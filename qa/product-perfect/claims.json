@@ -1981,7 +1981,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "649976591ee4397123860f2fa39289557607a3fb",
+    "sourceCommit": "7f8d50d34b10c595f231f802b6775a866598f0bd",
     "pathSetSha256": "f3f948ed5e845056f2e6d97dc5db4bead5cc244d148054adb8d28efbd6e36c1d",
     "files": [
       {
@@ -2231,8 +2231,8 @@
       },
       {
         "path": "frontend/app/build.js",
-        "bytes": 753787,
-        "sha256": "056b9b6d8866946290adf5c09a33c9529e511dda6b81151ff868797bb81c7444"
+        "bytes": 753388,
+        "sha256": "6e9ce639064726c3f5dac8ca8153e00751d41df54f49689ed83036d094e3aac9"
       },
       {
         "path": "frontend/app/buildshare.js",
@@ -2306,8 +2306,8 @@
       },
       {
         "path": "frontend/app/conveyor.js",
-        "bytes": 67655,
-        "sha256": "61c5278f81ac036cb38e5a12037a544e8c639e6aef4bb28852a67732427b01dc"
+        "bytes": 67793,
+        "sha256": "c456822a413daf09aa01711a2bd8eb3bce132d5dcd4cfb5daf376bfa43281392"
       },
       {
         "path": "frontend/app/cratecard.js",
@@ -3406,8 +3406,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1047430,
-        "sha256": "dc651b2dcaf82fdd2d4fba30240b3262d119396a6131bf42c8c8b5b7691cd26a"
+        "bytes": 1046541,
+        "sha256": "78cd6cc3708d7040f17899a13865ee6c2fe1a3b69db39c4089a34730dd55364c"
       },
       {
         "path": "frontend/app/steadyview.js",
@@ -3666,8 +3666,8 @@
       },
       {
         "path": "frontend/app/windows/workflows.js",
-        "bytes": 191750,
-        "sha256": "ca083e15f5856543ae3c455343acc24095b9d5bb5db63b937c754f2bebe0f64c"
+        "bytes": 191852,
+        "sha256": "c2c450ff76b1ef3b5aa8a65d8c1c2ce24d7355b1c9482bc0e95db47fbfda18b3"
       },
       {
         "path": "frontend/app/workactivity.js",
@@ -3696,8 +3696,8 @@
       },
       {
         "path": "frontend/app/workflowpanel.js",
-        "bytes": 238473,
-        "sha256": "503f870502c8d1688244f2c87123bbb408c9f43aff878547a0bf97181bb3d796"
+        "bytes": 238571,
+        "sha256": "98552d5fa123a6e18f4aab36ab8b734aa946522610de7d470efa6a7e8d83986d"
       },
       {
         "path": "frontend/app/workflowstrip.js",
