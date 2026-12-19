@@ -364,7 +364,11 @@ const WorkshopStore = (() => {
   // the builds whose session exists after the pass (a deleted session stays deleted: ensureSession answers null)
   function ensureSessions(list) {
     batchDepth++;
-    try { return (list || []).filter(m => ensureSession(m) != null); }
+    try {
+      const live = (list || []).filter(m => ensureSession(m) != null);
+      if (live.length && briefingOwnsReturn() && Briefing.chatsReady) Briefing.chatsReady();
+      return live;
+    }
     finally { if (--batchDepth === 0 && batchOwed) { batchOwed = false; railAndSave(); } }
   }
 

@@ -21,6 +21,7 @@ global.Chat = { isComposerEngaged: () => engaged, isBusy: () => false, choices: 
 function fakeEl(tag) { return { tag, className: '', textContent: '', children: [], listeners: {}, parent: null,
   appendChild(c) { c.parent = this; this.children.push(c); return c; }, remove() { if (this.parent) this.parent.children = this.parent.children.filter(x => x !== this); },
   addEventListener(n, f) { this.listeners[n] = f; },
+  setAttribute(n, v) { this[n] = v; },
   querySelector(sel) { const cls = sel.replace(/^./, ''); return this.children.find(c => String(c.className).split(' ').includes(cls)) || null; } }; }
 const chatLog = fakeEl('div');
 global.document = { getElementById: (id) => id === 'chat-log' ? chatLog : null, createElement: fakeEl, addEventListener() {}, visibilityState: 'visible' };
@@ -36,6 +37,57 @@ global.fetch = async (url, opts) => {
   return { ok: true, json: async () => ({ last: { items: reply.items } }) };
 };
 const B = require('../frontend/app/briefing.js');
+const composer = require('../sidecar/away-briefing.js');
+
+// The same host-composed text is used after a reload, including old reports for
+// which the navigation store has no items. Only quote the stored turn.
+function timelineRow(content, fields, stream = 'briefing') {
+  const d = fakeEl('div'), body = d.appendChild(fakeEl('span'));
+  const named = new Set();
+  d.classList = { add: n => named.add(n), toggle(n, set) { if (set) named.add(n); else named.delete(n); },
+    remove: n => named.delete(n), contains: n => named.has(n) };
+  const time = d.appendChild(fakeEl('span'));
+  time.className = 'cmsg-ts'; time.textContent = 'Yesterday 2:24 PM';
+  const who = d.appendChild(fakeEl('span')); who.className = 'who'; who.textContent = 'NOVA';
+  const rendered = B.renderReport(stream, Object.assign({ content, role: 'assistant', kind: 'briefing' }, fields),
+    { d, body }, (el, text) => { el.textContent = text; });
+  const entry = body.querySelector('.away-entry');
+  const count = entry && entry.querySelector('.away-foot').querySelector('.away-count');
+  const query = d.querySelector.bind(d);
+  d.querySelector = sel => sel === '.away-count' ? count : query(sel);
+  return { d, body, entry, count, rendered };
+}
+{
+  const title = '<img> checker';
+  const lead = 'Adds qa/docs-drift.cjs, a dependency-free Node script that checks claims in PROJECT.md, CONVEYOR.md and README.md against the repo.';
+  const report = summary => composer.compose({ since: 1000, now: 5000,
+    builds: [{ runId: 'one', builtAt: 3000, title, summary }, { runId: 'old', builtAt: 500, title: 'Older' }],
+    drafts: [{ title: 'A separate draft', at: 4000 }], focus: { title: 'CPU settings' } }).text;
+  const src = report(lead + ' It prints any drift.');
+  const current = timelineRow(src);
+  A.ok(current.rendered && current.body.__proseSource === src, 'the Timeline keeps the entire original for Copy');
+  A.eq(current.entry.querySelector('.away-when').querySelector('.away-time').textContent, 'Yesterday 2:24 PM', 'the existing, truthful clock is reused');
+  A.eq(current.entry.querySelector('.away-title').textContent, title, 'untrusted titles are literal text');
+  A.eq(current.entry.querySelector('.away-summary').textContent, lead, 'the build is readable in its own row');
+  A.eq(current.entry.children.filter(n => n.className === 'away-section').map(n => n.textContent).join(','), 'Ideas drafted,Next up', 'other report sections survive');
+  A.eq(current.count.textContent, '1 earlier build to review', 'older count is independent of the new build');
+  const exact = 'Done. ' + 'z'.repeat(133) + '.';
+  A.eq(timelineRow(report(exact)).entry.querySelector('.away-summary').textContent, exact, 'a complete new 140-character summary never loses its second sentence');
+  const archived = src.replace('**“' + title + '”**', '“' + title + '”').replace(lead, lead + ' It prin.');
+  const old = timelineRow(archived, { kind: undefined });
+  A.eq(old.entry.querySelector('.away-summary').textContent, lead, 'a legacy report shows the complete sentence');
+  A.eq(old.body.__proseSource, archived, 'legacy stored text is untouched');
+  A.ok(!timelineRow(src, {}, 'general').rendered && !timelineRow(src, { role: 'user' }).rendered &&
+    !timelineRow(src, { kind: 'chat' }).rendered && !timelineRow(src, { kind: undefined, sourceRunId: 'run' }).rendered &&
+    !timelineRow(src.replace('**Ideas drafted**', '**Other news**')).rendered, 'ordinary replies and unknown report formats keep their normal renderer');
+  const log = { querySelectorAll: sel => sel.endsWith('.away-report') ? [old.d, current.d] : [], querySelector: () => null };
+  current.d.previousElementSibling = old.d;
+  B.syncTimeline(log);
+  A.ok(current.d.classList.contains('away-cont') && old.d.classList.contains('away-more') && old.count.hidden && !current.count.hidden, 'consecutive reports share one heading and an identical waiting count');
+  current.d.previousElementSibling = { classList: { contains: () => false } };
+  B.syncTimeline(log);
+  A.ok(!current.d.classList.contains('away-cont') && !old.d.classList.contains('away-more') && !old.count.hidden, 'a reply splits the timeline and restores context');
+}
 
 (async () => {
   A.eq(B.ownsReturn(), false, 'before init the older return beats keep their job');
@@ -69,6 +121,9 @@ const B = require('../frontend/app/briefing.js');
   const dg = B.chipsFor([{ kind: 'delegated', name: 'Launch planning', runs: 3, failed: 1, open: 'cron-c2' }, { kind: 'delegated', name: 'Gone', runs: 1, failed: 0, open: 'deleted-1' }]);
   A.eq(dg.map(c => c.label + '>' + c.value).join(','), '⚠ Launch planning>cron-c2', 'delegated work links to the conversation that asked for it (a failure flagged), never into a deleted one');
   A.ok(/review “Speedrun timer v2”/.test(row.children[0].textContent), 'build link says what it opens');
+  const longTitle = 'Docs drift checker for the project guide and the complete CPU difficulty table';
+  const review = B.chipsFor([{ kind: 'build', title: longTitle, open: 'workshop-b1' }]);
+  A.eq(review[0].label, '⚒ review “' + longTitle + '”', 'review label wraps the entire briefing title, including the closing quote');
   opened = []; row.children[1].listeners.click();
   A.eq(opened.join(','), 'cron-c2', 'a link opens that item’s own session');
   active = 'briefing';
@@ -100,5 +155,23 @@ const B = require('../frontend/app/briefing.js');
   A.eq(opened.join(','), 'briefing', 'nothing waiting and nothing engaged → the briefing still opens itself on a real return');
   A.eq(deliverBody.minAwayMs, 30 * 60000, 'every delivery names the page\'s away threshold: a reload is not an absence');
 
+  const originalFetch = global.fetch;
+  let finish;
+  B.reset(); B.init({ enabled: true });
+  global.fetch = (url, opts) => opts.method === 'POST' ? originalFetch(url, opts) : new Promise(resolve => { finish = resolve; });
+  const stale = B.presentFor('briefing');
+  await B.deliver('return');
+  await B.presentFor('briefing');
+  finish({ ok: true, json: async () => ({ last: { items: [] } }) });
+  await stale;
+  await B.presentFor('briefing');
+  A.ok(chatLog.querySelector('.briefing-links')?.children[0].textContent.includes('Speedrun timer v2'), 'a slow read cannot overwrite a newer delivery');
+  global.fetch = originalFetch;
+  sessions.delete('workshop-b1');
+  await B.presentFor('briefing');
+  A.eq(chatLog.querySelector('.briefing-links').children.length, 1, 'a missing workshop chat never gets an action');
+  sessions.set('workshop-b1', { id: 'workshop-b1' });
+  B.chatsReady();
+  A.eq(chatLog.querySelector('.briefing-links').children.length, 2, 'delayed chat adoption restores the real review action without a reload');
   A.report('briefing-frontend');
 })().catch(e => { console.error(e); process.exit(1); });
