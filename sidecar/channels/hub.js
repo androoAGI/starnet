@@ -2170,6 +2170,10 @@
         interruptedNote = interruptedAttemptNote(rec.interruptedAttempt);
         try { store.saveChatRecord(chatId, { interruptedAttempt: null }); } catch (e) { failNote('channels.hub.interruptedAttempt.clear', e); }
       }
+      // A manual Run is an assignment even when the Inbox is just a greeting or a few IDs.
+      // Keep the verified brief separate from the transcript and from private system context.
+      const entryBrief = lineJob && lineId && dockId && lineJob.line === lineId ? dockBrief : undefined;
+      if (entryBrief && provider === 'antigravity' && ownerSurface && channel === 'sample') isTask = true;
       const system = dockSystem(persona, dockBrief, isTask) + interruptedNote;
 
       // B5: if this agent runs at a bound BAY, its tools are that bay room's objects (resolveStation), not the
@@ -2309,7 +2313,7 @@
         if (stageSaved) try {
           entryRan = await runOnce({
             key: usingCodex ? '' : sec.key, model: sec.model, provider, baseUrl: sec.baseUrl || sec.base_url || '', reasoningEffort, system, messages, agentId, isTask, wireSource: sec.wireSource || undefined,
-            emit: sink, signal: ac.signal, runId, lineId, trigger: 'event',
+            emit: sink, signal: ac.signal, runId, lineId, entryBrief, trigger: 'event',
             streamId: canonicalStreamId || undefined,
             handoffReads,
             // a second go of an interrupted run reuses that run's durable directive row instead of filing the words again

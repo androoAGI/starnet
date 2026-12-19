@@ -164,7 +164,7 @@ function makeAgyCrew(deps) {
     const sessionKey = r.streamId ? JSON.stringify([r.agentId, r.streamId]) : 'task|' + r.runId;
     let result;
     try {
-      result = await runner.run({ agentId: r.agentId, runId: r.runId, model: r.model, trigger: r.trigger, messages: r.messages, cwd,
+      result = await runner.run({ agentId: r.agentId, runId: r.runId, model: r.model, trigger: r.trigger, entryBrief: r.entryBrief, messages: r.messages, cwd,
         fence: fenceOf(r), signal: r.signal, emit: r.emit, ask: askOf(r), sessionKey, streamId: r.streamId, crewTool: r.crewTool, crewProfile: r.crewProfile });
     } finally { if (!r.streamId) runner.close(sessionKey); }
     // what the plan has left after this run, as agy itself says it (SETTINGS › USAGE): never blocks the run's end

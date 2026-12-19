@@ -134,6 +134,30 @@ async function readStream(res, onEvent) {
     A.ok((await meet('call crew_list')).includes('no crew server'), 'the interview has no crew link');
     A.ok((await meet('use a tool')).includes('not allowed'), 'setup cannot approve an edit');
     A.ok(starts().filter(x => x.argv && x.argv[0] === 'acp').slice(before).every(x => x.argv.includes('--sandbox')), 'all setup turns are sandboxed');
+    // A manual Inbox is data. The saved instructions must travel with it in a single
+    // assignment, without a private system prompt or a rewrite of the recorded input.
+    const { lineStation, publishFloor } = require('./helpers/saved-floor');
+    const worker = {agentId:'triage',name:'Triage',provider:'antigravity',model:'gemini-4-neon-high',system:'Private persona'};
+    A.eq((await fx.json('POST','/api/roster',{agents:[worker],updatedAt:Date.now()})).status,200,'set the workflow agent');
+    const { plan } = await publishFloor(fx,lineStation({agents:['triage']}),{label:'Antigravity entry'});
+    const line = plan.lines[0].lineId, brief = 'Stage 1 of the saved line';
+    for (const text of ['Group feedback on ticket T21.', 'hi', brief]) {
+      const sample = await fx.json('POST','/api/routing/sample',{line,text});
+      A.eq(sample.status,200,'manual Run starts');
+      const detail = await fx.json('GET','/api/line-jobs/'+sample.body.jobId);
+      const job = detail.body.job || detail.body;
+      A.eq([job.status,job.text],['delivered',text],'the Inbox text stays intact');
+      A.ok(job.output?.includes(text) && job.output.split(brief).length === 2 && !/Private persona|Commander has just/.test(job.output),
+        'one saved instruction and the Inbox, with no system text');
+    }
+    const step = await fx.json('POST','/api/routing/steptest',{line,text:'Use ticket T32.'});
+    let session = step.body.session;
+    for (let n=0; session?.state==='running' && n<150; n++) {
+      await delay(100);
+      session = (await fx.json('GET','/api/routing/steptest/'+session.id)).body.session;
+    }
+    const tested = session?.hops?.[0]?.output;
+    A.ok(tested?.includes('Use ticket T32.') && tested.split(brief).length===2,'Build step test includes the correct instruction once');
     // Exercise the real sign-in routes and the provider row. Only the CLI is simulated.
     const auth = (name, verb = 'POST') => fx.json(verb, '/api/auth/antigravity/' + name, verb === 'GET' ? undefined : {}).then(r => r.body);
     const loginStarts = () => starts().filter(s => s.argv && s.argv.includes('--login')).length;
