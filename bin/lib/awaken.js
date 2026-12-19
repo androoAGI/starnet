@@ -305,7 +305,7 @@ function makeAwakening(deps) {
         io.note('Waiting for your Overseer to introduce itself on your Antigravity plan…', 'dim');
         const answer = await st.chat({ provider: id, model, directive: Agy.greeting(name), agyMeeting: true, ms: 90000 });
         io.note('', 'dim');
-        if (answer && !answer.error && answer.text?.trim()) return { provider: id, model, hello: answer.text.trim() };
+        if (answer && !answer.error && answer.outcome === 'succeeded' && answer.text?.trim()) return { provider: id, model, hello: answer.text.trim() };
         await io.say([seg(answer?.error || 'Antigravity didn’t finish. Try again.', 44, 300)], { who: 'STARNET' });
         continue;
       }

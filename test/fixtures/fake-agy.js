@@ -69,6 +69,7 @@ function mcpCall(server, tool, args) {
 
 async function prompt(id, params) {
   const text = ((params.prompt || [])[0] || {}).text || '';
+  if (text === 'unknown outcome') return send({ jsonrpc: '2.0', id, result: { stopReason: 'unknown' } });
   if (text === 'end with no answer') return send({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } });
   const crew = /\bcall ([a-z_]+)(?:\s+(\{.*\}))?/i.exec(text);
   if (crew) {

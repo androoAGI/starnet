@@ -104,6 +104,8 @@ const argvLog = path.join(tmp, 'argv.log');
     A.eq(runner.sessions(), 1, 'the conversation keeps one warm agy');
   }
   {
+    const unknown = await go('unknown outcome');
+    A.eq([unknown.res.reason, unknown.names.includes('agent.run.error')], ['error', true], 'unknown terminal state never implies success');
     const empty = await go('end with no answer');
     A.eq([empty.res.reason, empty.res.failureCode, empty.names.includes('agent.run.error')], ['error', 'agy_empty_reply', true], 'an empty turn is an explicit error');
     const image = await go('', { messages: [{ role: 'user', content: [{ type: 'text', text: 'describe' }, { type: 'image_url' }] }] });

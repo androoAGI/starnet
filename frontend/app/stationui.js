@@ -6718,7 +6718,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         const p = card.dataset.provider;
         if (!h || !p || !h.setProv) return;
         // Inspecting a disconnected provider must leave the active model alone.
-        if (card.dataset.configured === '0' && p !== activeProv()) {
+        if (card.dataset.configured === '0' && (p !== activeProv() || p === 'antigravity')) {
           const ed = card.querySelector('.prov-key-edit');
           if (ed) { ed.hidden = false; const f = ed.querySelector('input'); if (f) f.focus(); }
           notify(provName(p) + ' is not set up yet — ' + (ed ? 'add it here first' : 'sign in on its card first') + '. Your agents stay on ' + provName(activeProv()) + '.', 'warn');

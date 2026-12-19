@@ -21999,7 +21999,7 @@ async function handleRun(req, res) {
       key, keyPool: bodyCredential ? (body && body.keyPool) : undefined, model, system: (projectLine || projectRules) ? (String(system || '') + projectLine + projectRules) : system, messages: runMessages, agentId, isTask, provider: runProvider, baseUrl, keyInRequest: !!(bodyCredential && String((body && body.key) || '').trim()), reasoningEffort, fallbackModels,
       // F4: a body fallback's own key arrived in THIS body too, so its endpoint rides with it (the mark is set here, never read from the body)
       fallbackProviders: Array.isArray(fallbackProviders) ? fallbackProviders.map(fb => (fb && typeof fb === 'object') ? Object.assign({}, fb, { keyInRequest: !!String(fb.key || fb.apiKey || fb.api_key || '').trim() }) : fb) : fallbackProviders,
-      emit, signal: ac.signal, runId, trigger: 'directive', internal, agyMeeting, evidence, keepEffort, runNotices,
+      emit, signal: ac.signal, runId, trigger: 'directive', internal, evidence, keepEffort, runNotices, agyMeeting,
       voiceTurn: !!(body && body.voiceTurn === true),   // the reply will be SPOKEN: the voice chat model may answer it
       initialTaint: null,   // never derived from the presence of references (see above): runOnceCore latches the attachment source when bytes are re-sent
       learningInput,   // host-captured BEFORE attachment expansion; never accepted from request metadata
@@ -24256,9 +24256,9 @@ async function runOnceCore(o) {
       continue;
     }
     const fbProviderId = normalizeProvider(fb.provider || providerId);
-    if (external || (getProviderProfile(fbProviderId) || {}).externalHarness) continue;
     const fbModel = chatModelId(fbProviderId, String(fb.model || '').trim());   // a batch-only id runs on its base model, like the primary's
     if (!fbModel || (fbProviderId === providerId && fbModel === model)) continue;
+    if ((getProviderProfile(providerId) || {}).externalHarness || (getProviderProfile(fbProviderId) || {}).externalHarness) continue;
     const fbBaseUrl = providerRuntimeBaseUrl(fbProviderId, fb.baseUrl || fb.base_url || '', undefined, fb.key || fb.apiKey || fb.api_key || '', fb.keyInRequest === true);   // F4: host-set (handleRun, the voice route)
     const fbKey = providerRuntimeKey(fbProviderId, fb.key || fb.apiKey || fb.api_key || '');
     if (!providerHasCredential(fbProviderId, fbKey, fbBaseUrl)) continue;
@@ -26918,7 +26918,7 @@ async function runOnceCore(o) {
       return runBackgroundSkillReview({ agentId, runId, messages: result.messages.slice(), learningEvidence, toolTrace: execution.toolTraceList(), completionEvidence: finalCompletionEvidence, reason: _leadOc.reason, outcome: _leadOc.outcome, projectRoot: o.projectRoot || '', route: activeProviderId, provider: auxProvider, model: _auxSkillModel, runEffort: reasoningEffort, cost, loadedSkills, managedSkills, unmetered: providerUnmetered });
     }).catch(swallow('aux.skillreview.envelope')).finally(() => { skillReviewingNow.delete(agentId); });
   }
-  if (!external && ENV('SKILL_REVIEW') !== '0' && (_auxDone || _auxFail || _leadOc.outcome === 'cut_short') && isTask && !internal && !_keyGone) {
+  if (!result.externalHarness && ENV('SKILL_REVIEW') !== '0' && (_auxDone || _auxFail || _leadOc.outcome === 'cut_short') && isTask && !internal && !_keyGone) {
     // CONSISTENCY LOOP (2026-08-22): park this real task run's review packet (a FAILED one too, 2026-10-01: the
     // rating route accepts max_iters/budget/refusal runs, and their `miss` used to find no packet; and a reply the provider
     // CUT short, typed outcomes: the route rates a 'done' row, and a `miss` on a cut reply found no packet) so that if the Commander rates it

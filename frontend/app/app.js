@@ -2099,8 +2099,8 @@ const App = (() => {
   }
   let agyCatalog = 0;
   async function loadModels(provider) {
-    const ticket = ++agyCatalog;
     const p = normalizeProviderId(provider || pickedProvider);
+    const ticket = p === 'antigravity' ? ++agyCatalog : 0;
     const countEl = el('model-count'), inp = el('in-model');
     el('model-hint').textContent = 'loading model catalog…';
     // StarNet credit's picks are read from the cloud's tier list (modelPicksFor). It is asked for BESIDE the catalog and
@@ -2111,22 +2111,13 @@ const App = (() => {
     const tiers = tiersAsked ? await tiersAsked : null;
     if (p !== normalizeProviderId(pickedProvider)) return;
     // Only use the connected account’s live list for Antigravity.
-    if (p === 'antigravity') {
-      if (ticket !== agyCatalog) return;
-      genesisModels = list;
-      genesisOffline = !list.length;
-      countEl.textContent = list.length ? '(' + list.length + ' on your plan)' : '(no models available)';
-      if (list.length && (!inp.value || inp.value === genesisAutoFill)) inp.value = genesisAutoFill = list[0].id;
-      inp.placeholder = 'Search Antigravity models';
-      if (el('model-pop') && !el('model-pop').hidden) renderModelPop();
-      updateHint();
-      return;
-    }
+    if (p === 'antigravity' && ticket !== agyCatalog) return;
     const picks = modelPicksFor(p, list, tiers);
     // an empty field, or one still holding the default an earlier load filled (genesisAutoFill): never a model the
     // Commander picked, typed or saved
     const fillable = !inp.value || inp.value === genesisAutoFill;
     let defId = (picks[0] && picks[0].id) || defaultModelFor(p);
+    if (p === 'antigravity' && list.length) defId = list[0].id;
     // A LOCAL catalog is exactly what is installed. The seed slug ('llama3.1') is only a name Ollama resolves if that
     // exact tag was pulled; prefilling it over a machine that has only qwen3:8b woke the agent on a model that does not
     // exist and failed its first run. Default to an installed model instead — one Ollama says can call tools.
@@ -2141,11 +2132,15 @@ const App = (() => {
     }
     if (list.length) {
       genesisModels = list; genesisOffline = false;
-      countEl.textContent = '(' + list.length + ' in catalog)';
+      countEl.textContent = '(' + list.length + (p === 'antigravity' ? ' on your plan)' : ' in catalog)');
       if (fillable) inp.value = genesisAutoFill = defId;   // DEFAULT-FILL so a first ⏼ WAKE never bounces on an empty model (matches the Codex path)
       // Retire the "loading models…" placeholder once the catalog resolves — a default-filled field must not keep
       // asserting "loading" as its accessible name.
-      inp.placeholder = 'search models — e.g. ' + defId;
+      inp.placeholder = p === 'antigravity' ? 'Search Antigravity models' : 'search models — e.g. ' + defId;
+    } else if (p === 'antigravity') {
+      genesisModels = []; genesisOffline = true;
+      countEl.textContent = '(no models available)';
+      inp.placeholder = 'Check your Antigravity connection';
     } else {
       // catalog unreachable (no network to openrouter.ai, or fetch blocked): seed the curated slugs MARKED
       // offline so the popover never reads as a verified live catalog. The screen stays usable — you can always

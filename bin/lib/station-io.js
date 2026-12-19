@@ -38,6 +38,7 @@ function makeStationIO(client) {
         const oc = RunOutcome.ofEnd(endP, errP);
         const said = oc.ok ? {} : Object.assign({ outcome: oc.outcome }, oc.failureCode ? { failureCode: oc.failureCode } : {});
         if (error) return resolve(Object.assign({ error, text }, said));
+        if (oc.ok && body.agyMeeting && text.trim()) return resolve({ text, outcome: oc.outcome });
         if (oc.ok) return resolve(text.trim() ? { text } : { error: 'the provider returned an error' });
         if (!endP) return resolve(Object.assign({ error: stalled ? 'no complete reply within ' + secs + ' seconds (network or provider stall)' : text.trim() ? 'the reply never finished: the stream closed before the run reported how it ended' : 'the run ended without a reply', text }, said));
         resolve(Object.assign({ error: String(endP.error || endP.message || ('the reply did not finish: ' + RunOutcome.line(oc))), text }, said));

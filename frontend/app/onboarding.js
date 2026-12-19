@@ -1116,7 +1116,7 @@ const Onboarding = (() => {
         docs = opts.docs || docs; commit = opts.commit || commit;
         notifyFn = opts.notify || notifyFn; getSystem = opts.getSystem || getSystem;
         NAME = opts.name || NAME; persona = opts.persona || persona;
-        agyLead = !!(Harness.getProv && Harness.getProv() === 'antigravity');
+        agyLead = typeof Harness !== 'undefined' && !!Harness.getProv && Harness.getProv() === 'antigravity';
         specialty = null; role = 'orchestrator';
         steps = buildSteps(); i = 0; beatN = 0; beatTotal = 9; running = true;
         let left = false;

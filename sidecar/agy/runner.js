@@ -240,8 +240,10 @@ function makeAgyRunner(opts) {
       if (crew && opts.cascadeCancelToWorkers) detach = opts.cascadeCancelToWorkers(signal, runId);
       if (crew) disarm = link.arm(key, o.crewTool, signal);
       const res = await s.client.call('session/prompt', { sessionId: s.sessionId, prompt: [{ type: 'text', text: prompt }] });
-      reason = STOP_REASON[String(res && res.stopReason)] || 'done';
-      if (reason === 'done' && !text.trim()) throw Object.assign(new Error('Antigravity returned no reply. Check tool activity before trying again.'), { code: 'agy_empty_reply' });
+      const stop = res && res.stopReason;
+      if (!Object.hasOwn(STOP_REASON, stop)) throw new Error('Antigravity did not confirm how this task ended. Check tool activity before trying again.');
+      reason = STOP_REASON[stop];
+      if (stop === 'end_turn' && !text.trim()) throw Object.assign(new Error('Antigravity returned no reply. Check tool activity before trying again.'), { code: 'agy_empty_reply' });
       if (signal && signal.aborted) reason = 'cancelled';
     } catch (e) {
       if (signal && signal.aborted) reason = 'cancelled';
