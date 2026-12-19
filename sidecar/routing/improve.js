@@ -114,7 +114,8 @@ function context(b,deps) {
     (!m.streamId||m.streamId===run.streamId)&&(!m.agentId||m.agentId===aid));
   const prompt=tx.find(m=>m.role==='user')?.content;
   const output=tx.filter(m=>m.role==='assistant'&&!m.stopped&&!m.error&&m.content?.trim()&&m.content.trim()!=='[SILENT]').at(-1)?.content||run.deliveryText;
-  if(!prompt || !output) refuse('There is no recorded input and reply for this attempt.');
+  if(!prompt || !output?.trim() || output.trim()==='[SILENT]' || [attempt.reason,attempt.outcome,run.reason,run.outcome].includes('empty'))
+    refuse('There is no recorded input and reply for this attempt.');
   const input=Pipeline.recordedInput(prompt);
   if(!input)refuse('This handoff is incomplete. Choose a different recorded step.');
   const {received}=input;

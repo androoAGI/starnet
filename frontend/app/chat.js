@@ -1323,8 +1323,7 @@ const Chat = (() => {
     live.next={norm,lines,marks,parts:kept};live.kept=mark.n;
     return html;
   }
-  // render agent prose into a body span. Fast textContent path when there's no URL AND no markdown marker (the
-  // common streamed token) — no per-token HTML reparse; otherwise the escaped+linkified+markdown pipeline.
+  // Static previews with files:false must never borrow the active conversation's workspace.
   function renderProse(bodyEl, raw, opts) {
     if (!bodyEl) return;
     raw = String(raw == null ? '' : raw);
@@ -1333,15 +1332,16 @@ const Chat = (() => {
     const prior = bodyEl.__mdLive; bodyEl.__mdLive = null;   // a streaming reply's previous frame (renderProseLive), kept only while it streams
     if (raw.indexOf('http') === -1 && !MD_MARKERS.test(raw)) { bodyEl.textContent = raw; return; }
     if ((opts && opts.live) || prior) { renderProseLive(bodyEl, raw, prior, !!(opts && opts.live)); if (!(opts && opts.live) && typeof CommsVisual !== 'undefined') CommsVisual.brief(bodyEl); return; }
-    // a streaming reply re-renders every frame: carry an image that already loaded into the new markup instead of
-    // rebuilding it (a rebuilt <img> collapses and re-grows each frame — flicker, and the log jumps under the reader)
+    // Preserve decoded images across frames so the transcript doesn't jump.
     const shown = new Map();
     if (bodyEl.querySelectorAll) bodyEl.querySelectorAll('.md-img[data-ready]').forEach(n => { const k = n.getAttribute('data-md-path'); if (!shown.has(k)) shown.set(k, n); });
     const drawn = typeof CommsVisual !== 'undefined' ? CommsVisual.keep(bodyEl) : null;   // a picture already drawn keeps its frame (comms-visual.js keep)
     bodyEl.innerHTML = renderMarkdown(raw);
     if (shown.size) bodyEl.querySelectorAll('.md-img:not([data-ready])').forEach(n => { const k = n.getAttribute('data-md-path'), old = shown.get(k); if (old) { n.replaceWith(old); shown.delete(k); } });
     if (drawn) { CommsVisual.reuse(drawn, [bodyEl]); CommsVisual.hydrate(bodyEl); CommsVisual.brief(bodyEl); }   // a finished reply with a picture reads as a briefing
-    hydrateFileRefs(bodyEl);
+    if (opts?.files !== false) hydrateFileRefs(bodyEl);
+    else bodyEl.querySelectorAll?.('.md-file, .md-img').forEach(n =>
+      n.replaceWith(n.textContent + ' (' + n.getAttribute('data-md-path') + ')'));
   }
   /* A LIVE REPLY'S FRAME (renderProse with opts.live — the streaming paragraph). The blocks renderMarkdown kept (live.kept) keep
      their DOM nodes, so a link, a loaded picture or a selection in an earlier block survives the next token; only the blocks

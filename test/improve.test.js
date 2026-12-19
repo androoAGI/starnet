@@ -16,6 +16,11 @@ const Pipeline=require('../frontend/app/pipeline');
     readTurns:()=>tx,readRun:()=>attempt,agentOf:id=>({name:id,id}),
     call:async request=>{calls.push(request);return {ok:true,out:'result '+calls.length,model:'demo',usd:0};}};
   const fire=(op,data={})=>perform({...b,instruction:'Please sum',op,...data},deps);
+  for (const bad of [{reason:'empty'},{deliveryText:' [SILENT] '}]) {
+    const recorded=bad.reason?tx:tx.slice(0,1);
+    await assert.rejects(perform({...b,op:'context'},{...deps,readTurns:()=>recorded,
+      readRun:()=>({...attempt,...bad})}),/no recorded input and reply/);
+  }
   const c=await fire('context');
   assert.deepEqual(c.files,['graph.svg']);assert.equal(c.received,'5 and 9');
   assert.deepEqual(c.tail.map(t=>t.agentId),['pixel']); assert.equal(calls.length,0);

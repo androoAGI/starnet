@@ -152,7 +152,7 @@ window.ImproveChat = (() => {
         const row = add(log, 'div', user ? 'ic-user' : 'ic-agent');
         add(row, 'div', 'ic-speaker', user ? 'COMMANDER' : view.agent);
         const text=add(row, 'div', 'ic-text', msg.text);
-        if (!user && view.panel && typeof Chat!=='undefined' && Chat.renderProse) Chat.renderProse(text,msg.text);
+        if (!user && view.panel && typeof Chat!=='undefined' && Chat.renderProse) Chat.renderProse(text,msg.text,{files:false});
       }
       use.hidden = !messages.some(m => m.role === 'user') || !messages.some(m => m.role === 'assistant');
       cost.textContent = use.hidden ? 'Each message uses model quota.' : 'Model quota · 1 call per message or proposal.';

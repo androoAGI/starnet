@@ -41,6 +41,8 @@ html body #terms .term.wfw-win.ws-docked .ws-strip:is(.ws-studio,.wi-review) {
     gap:9px; padding:5px 14px; overflow:auto; scrollbar-width:thin; }
   & .ws-page { background:var(--vx-lcd,var(--wf-well)); border-radius:10px; padding:13px 21px; box-shadow:var(--vx-lcd-shadow); }
   & .ws-page > :not(.ws-output,#ws-purpose,.ws-run-review), & .ws-run-review > :not(textarea){ flex-shrink:0; }
+  & .ws-output-files { flex:none; max-height:6em; overflow:auto; scrollbar-width:thin; }
+  & .ws-output-files a { min-width:0; }
   & .ws-current { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
   & .ws-current b, & .ws-run-review .ws-actions b { color:var(--ws-accent); font-size:23px; overflow-wrap:anywhere; }
   & .ws-current button, & .ws-run-review .ws-actions button:first-of-type, & .ws-test button:last-child { margin-left:auto; }

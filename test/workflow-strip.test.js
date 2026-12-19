@@ -196,7 +196,7 @@ async function exerciseStrip() {
   assert.ok(strip.machine(live.steps[1].id));
   await new Promise(setImmediate);
   assert.match(view(),/Step 2 · SAGE/);
-  const node={querySelector:()=>null,isConnected:true,contains:()=>true};
+  const node={querySelector:()=>null,querySelectorAll:()=>[],isConnected:true,contains:()=>true};
   const click=(controller,attrs)=>{
     controller.wire({querySelector:()=>node});
     const button={dataset:attrs,hasAttribute:a=>Object.hasOwn(attrs,a.slice(5).replace(/-([a-z])/g,(_,c)=>c.toUpperCase()))};
@@ -386,6 +386,37 @@ async function exerciseStrip() {
   assert.match(view(),/data-strip="final"/);
   assert.match(view(),/Change agent/);
   assert.match(view(),/data-pos="1" aria-pressed="true" aria-expanded="false"/);
+  // The same relative filename can exist in multiple agents' workspaces.
+  {
+    const routed=[], files=[], state={};
+    const records={...final,runs:final.runs.map(a=>({...a}))};
+    const app=context.module.exports.create({...ui,S:state,open:v=>Object.assign(state,v),
+      loadJob:async()=>records,get:async url=>url.startsWith('/api/runs?')?{status:200,j:{runs:[
+        {...final.runs[1],streamId:'thread',lineId:live.key,projectRoot:'C:/project',
+          artifacts:[{kind:'message',target:'mail'},{kind:'image',path:'chart.svg'}]}
+      ]}}:ui.get(url)});
+    context.Chat={workspaceFileRefs:(...values)=>{routed.push(values);return {wire:(_,p)=>files.push(p)};}};
+    const prose={}, root={...node,querySelector:q=>q==='[data-ws-result]'?prose:null,
+      querySelectorAll:q=>q==='[data-file-index]'?[{dataset:{fileIndex:'0'},removeAttribute(){}}]:[]};
+    app.loadLine(live,0,false,final.id);
+    await new Promise(setImmediate);
+    click(app,{strip:'step'});
+    await new Promise(setImmediate);
+    app.wire({querySelector:()=>root});
+    assert.match(app.html(floor()),/data-ws-result/);
+    assert.match(app.html(floor()),/chart\.svg/);
+    assert.doesNotMatch(app.html(floor()),/>File<\/a>/);
+    assert.equal(typeof prose.__workflowFiles?.wire,'function');
+    assert.deepEqual(routed,[['orion','workflow:step-one','C:/project']]);
+    assert.deepEqual(files,['chart.svg']);
+    records.runs.reverse();
+    click(app,{strip:'final'});
+    await new Promise(setImmediate);
+    assert.match(app.html(floor()),/Verified result/);
+    assert.match(app.html(floor()),/chart\.svg/,'Outbox follows the recorded producer, even if the last tile is different');
+    delete context.Chat;
+    app.close();
+  }
   const copies=[];
   context.WorkHome={...m('workhome'),copy:t=>copies.push(t)};
   assert.match(view(),/View received data[\s\S]*Handed over/);
@@ -407,6 +438,11 @@ async function exerciseStrip() {
   assert.match(view(),/data-pos="1" aria-pressed="true"/);
   click(strip,{pos:'1'});
   click(strip,{assignStrip:'luna'});
+  assert.doesNotMatch(view(),/Verified result/);
+  click(strip,{strip:'step'});
+  assert.match(view(),/No recorded reply for this step/);
+  click(strip,{strip:'final'});
+  assert.match(view(),/Save and run the edited workflow/);
   assert.doesNotMatch(view(),/Verified result/);
   click(strip,{strip:'options'});
   click(strip,{strip:'discard'});

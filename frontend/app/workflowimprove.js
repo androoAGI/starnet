@@ -196,18 +196,18 @@ const WorkflowImprove=(()=>{
       const first=s.tests[0],saved=draftOnly?s.current:s.target?.before??s.ctx?.instruction??'';
       const different=!!s.instruction.trim() && s.instruction.trim()!==saved.trim();
       const tab=(a,label)=>'<button type="button" data-strip="ref-'+a+'" aria-pressed="'+(s.tab===a)+'">'+label+'</button>';
-      const block=(tag,text)=>'<div class="wi-sample"><b>'+esc(tag)+'</b><div tabindex="0" '+(s.tab==='instruction'?'':'data-md ')+'class="ws-value">'+esc(text)+'</div></div>';
+      const block=(tag,text,recorded=false)=>'<div class="wi-sample"><b>'+esc(tag)+'</b><div tabindex="0" '+(s.tab==='instruction'?'':recorded?'data-md data-ws-result ':'data-md ')+'class="ws-value">'+esc(text)+'</div></div>';
       const body=s.tab==='instruction'? (s.draft?'':block(draftOnly?'Current draft':'Before · saved',saved||'No instruction'))+
           (s.proposed&&!s.chat?'<label class="wi-sample"><b>Proposed instructions · edit before testing</b>'+
             '<textarea class="ws-value" maxlength="2000" id="wi-instruction"'+(busy?' readonly':'')+'>'+esc(s.instruction)+'</textarea></label>':
             block(s.draft?'Instruction':'After · proposed',s.instruction)):
         s.tab==='downstream'?s.tests.slice(1).map(t=>block(t.name,t.out)).join(''):
-          (s.original?block(first?'Before':'Last output',s.original):'')+
+          (s.original?block(first?'Before':'Last output',s.original,!!s.run && !s.sample):'')+
           (first?block((s.original?'After':'Preview')+' · '+(s.proposed?'cold test':'step test'),first.out):'');
       const nextStep=first && !s.draft && s.ctx.tail.length>=s.tests.length && canContinue(d);
       const draftEdit=draftOnly && different;
       const apply=!s.draft && different && s.target && !s.target.error;
-      const note=s.chat?'Tell '+s.name+' what to fix. When the reply looks right, choose Draft instructions.':
+      const note=s.chat&&s.ctx.files?.length?'Coach sees the reply and file names only. Describe what to change, then choose Draft instructions.':s.chat?'Tell '+s.name+' what to fix. When the reply looks right, choose Draft instructions.':
         s.proposed?'Test cold uses the original input without coaching or tools. One model call.':
         'One model call per test. Text only, no tools or publishing.';
       const versions=s.thread.versions||[];

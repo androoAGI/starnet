@@ -660,7 +660,12 @@ const WorkflowsWindow = (() => {
     scroller.scrollTop = top;
     // a new stage of the job (it went out, its result came back) is brought into view once; every other repaint keeps the scroll
     if (S.scrollTo) { const n = body.querySelector(S.scrollTo); S.scrollTo = null; if (n) { const sr = scroller.getBoundingClientRect(), nr = n.getBoundingClientRect(); scroller.scrollTop += (nr.top - sr.top) - 8; } }
-    body.querySelectorAll('[data-md]').forEach(n => { const raw = n.getAttribute('data-md-src') != null ? n.getAttribute('data-md-src') : n.textContent; if (typeof Chat !== 'undefined' && Chat.renderProse) { n.classList.add('wf-md'); Chat.renderProse(n, raw); } });
+    body.querySelectorAll('[data-md]').forEach(n => {
+      if (typeof Chat === 'undefined' || !Chat.renderProse) return;
+      const raw = n.getAttribute('data-md-src') ?? n.textContent;
+      n.classList.add('wf-md');
+      Chat.renderProse(n, raw, n.closest?.('.ws-strip') ? {files:n.__workflowFiles || false} : undefined);
+    });
     if (keep) { const n = body.querySelector('#' + keep.id); if (n) { n.focus(); try { n.setSelectionRange(keep.s, keep.e); } catch (_) {} n.scrollTop = keep.top; } }
     if (S.out || runningJob() || strip?.watching()) { startLive(); tickLive(); }
   }

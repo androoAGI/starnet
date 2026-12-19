@@ -359,12 +359,16 @@ const WorkflowStrip = (() => {
         (!m.streamId || m.streamId===stream) && (!m.agentId || m.agentId===r.agentId) && typeof m.content==='string');
       const hits=(runs?.status===200 && runs.j?.runs || []).filter(a=>a.runId===id && a.agentId===r.agentId &&
         a.streamId===stream && a.dockId===r.dockId && a.lineId===job.line);
-      const row=hits.length===1 ? hits[0] : null;
+      const row=hits.length===1 && !hits[0].identityFallback ? hits[0] : null;
       const reply=turns.filter(m=>m.role==='assistant' && !m.error && !m.stopped && m.content.trim() && m.content.trim()!=='[SILENT]').at(-1);
       const prompt=turns.find(m=>m.role==='user')?.content || '';
       const recorded=Pipeline.recordedInput(prompt), input=recorded?.received || '';
-      const output=reply?.content || row?.deliveryText || '';
-      d.read[id]={input,original:recorded?.original,output, web:!!(row && ui.evidence(row)?.web), files:Array.isArray(row?.artifacts)?row.artifacts:[],root:row?.projectRoot,start:row?.startedAt || row?.ts,end:row?.endedAt};
+      const empty=[r.reason,r.outcome,row?.reason,row?.outcome].includes('empty');
+      const raw=reply?.content || row?.deliveryText || '';
+      const output=empty || !raw.trim() || raw.trim()==='[SILENT]'?'':raw;
+      const files=Array.isArray(row?.artifacts)?row.artifacts.filter(f=>f && f.kind!=='message' && (f.path||f.rel)):[];
+      d.read[id]={input,original:recorded?.original,output,empty,web:!!(row && ui.evidence(row)?.web),
+        files,verified:!!row,root:row?.projectRoot,start:row?.startedAt || row?.ts,end:row?.endedAt};
       if (current()) schedule();
     }
     function openSaved(id) {
@@ -564,14 +568,15 @@ const WorkflowStrip = (() => {
       if (!j) return {empty:d.mode==='final'?'Run the workflow to deliver a result here. Tests stay on each step.':'Test this step or run the workflow to see a reply.'};
       // An edited instruction can still be compared to its prior output.
       // Never attach a different person's or a removed step's result to a draft.
-      if(d.dirty && !attempts(t).length)return {};
+      if(d.dirty && !attempts(t).length)return {empty:d.mode==='final'?
+        'Save and run the edited workflow to see its final result.':'No recorded reply for this step. Test it or save and run the workflow.'};
       const all=attempts(t), r=all.find(a=>a.runId===d.attempt)||all[0];
       const data=r && d.read[r.runId], input=d.mode==='input';
       // A route with gates has a job result of its own. For a linear workflow
       // the latest final step owns the delivery, even without a transcript.
       const deliveredBy=j.runs?.[0] || j.stages?.at(-1);
       const ownsDelivery=!deliveredBy || (!!deliveredBy.dockId && deliveredBy.dockId===t.id &&
-        (!deliveredBy.agentId||t.aid===deliveredBy.agentId));
+        (!deliveredBy.agentId||t.aid===deliveredBy.agentId) && (!r||!deliveredBy.runId||deliveredBy.runId===r.runId));
       const separate=d.mode==='final', last=!d.locked && d.i===d.tasks.length-1 && ownsDelivery &&
         (!d.dirty || t.id && t.id===line()?.steps.at(-1)?.id);
       // Job-level review never releases a step transcript, file or retry control.
@@ -584,14 +589,19 @@ const WorkflowStrip = (() => {
       if (j.status==='held' || j.unapproved || j.from?.unapproved || j.continuation || j.entryIssue || j.continuationIssue)
         return {review:true,empty:'Needs review. Open job details.'};
       if (separate || (last && j.status==='delivered' && !input && r===all[0])) {
-        const text=j.status==='delivered'?ui.plain(j.output):'';
-        const other=!r && (j.runs?.length || j.stages?.length);
-        return {text,finalResult:true,jobLevel:separate || other,r,all:separate?[]:all,data,
-          empty:j.status==='running'?'Still working…':j.error || 'No confirmed result. Open job details.'};
+        const raw=j.status==='delivered'?ui.plain(j.output):'';
+        const text=raw?.trim()==='[SILENT]'?'':raw;
+        // A branch may end at a different tile. Resolve the receipt by run, never by list position.
+        const source=separate?(j.status==='delivered' && deliveredBy?.runId && deliveredBy.agentId && deliveredBy.dockId?deliveredBy:null):r;
+        const info=source && d.read[source.runId];
+        return {text,finalResult:true,jobLevel:separate || !r,r:source,all:separate?[]:all,data:info,
+          empty:j.status==='running'?'Still working…':j.error || (info?.files?.length?'Files recorded without a text reply.':'No confirmed result. Open job details.')};
       }
       if (!r) return {empty:j.status==='running'?'Waiting for this step.':j.error || 'No recorded attempt for this step.'};
       const text=(input?data?.input:data?.output)||'';
       return {r,all,data,text,empty:r.state==='running'?'Working…':j.streamId && (!data || data.loading)?'Reading this step…':
+        !input && data?.empty?'This step ended without a final reply.':
+        !input && data?.files?.length?'Files recorded without a text reply.':
         !input && [r.state,r.reason,r.outcome].includes('cancelled')?'Step cancelled. No reply to show.':
         'No recorded '+(input?'input':'reply')+' for this attempt.'};
     }
@@ -622,11 +632,11 @@ const WorkflowStrip = (() => {
         (v.all?.length>1?'<select aria-label="Attempt" id="ws-attempt">'+v.all.map((a,i)=>'<option value="'+esc(a.runId)+'"'+(a===r?' selected':'')+'>Attempt '+(v.all.length-i)+'</option>').join('')+'</select>':'')+
         '<span class="ws-tools">'+(apps && v.finalResult && v.text && !running()?apps.result(d.job,waitingForApp(),d.dirty):'')+
           (canCoach?btn('improve','Improve · Coach '+esc(name(d.tasks[d.i].aid)),'wi-open ws-primary'):'')+
-          (d.mode==='final'&&r&&!v.review?btn('last-step','Open last step'):'')+
+          (d.mode==='final'&&r&&!v.review&&d.tasks.some(t=>t.id===r.dockId&&t.aid===r.agentId)?btn('last-step','Open last step'):'')+
           (v.text?btn('copy','Copy'):'')+
           (d.expanded || v.text?btn('expand',d.expanded?'Back':'Open'):'')+
           (!v.text && d.job && !running()&&!testing()?(r && v.data && !v.data.loading?btn('retry','Retry'):'')+btn('details','Job details ›'):'')+'</span></div>'+
-        '<div class="ws-value" tabindex="0"'+(v.text?' data-md':'')+'>'+esc(v.text || v.empty || '')+'</div>'+
+        '<div class="ws-value" tabindex="0"'+(v.text?' data-md'+(r?' data-ws-result':''):'')+'>'+esc(v.text || v.empty || '')+'</div>'+
         (fs.length?'<div class="ws-output-files">'+fs.map((f,i)=>'<a href="#" data-file-index="'+i+'">'+esc(f.path || f.rel || f.name || 'File')+'</a>').join('')+'</div>':'')+'</div>';
     }
     const dockFor=(t,i)=>auto()?(d.key || 'wf_'+'0'.repeat(24))+'_d'+i:t.id;
@@ -745,7 +755,7 @@ const WorkflowStrip = (() => {
         (editable && !issue && !d.pendingId && missing>=0?webBanner(missing):'')+test+receive;
     }
     function resumeTest(sample){
-      if(!sample || !sample.pass || d.i!==d.rehearsal.length-1 || d.tasks.length<=d.i+1)return '';
+      if(!sample?.pass || d.i!==d.rehearsal.length-1 || d.tasks.length<=d.i+1 || sample.body.plan.length!==d.tasks.length)return '';
       const count=d.tasks.length-d.i-1;
       return '<div class="ws-actions ws-test">'+(d.testTo==='rest'?
         'Pass this test to '+esc(name(d.tasks[d.i+1].aid))+' · '+count+' text call'+(count===1?'':'s')+'. No tools or delivery.'+
@@ -1122,8 +1132,10 @@ const WorkflowStrip = (() => {
         const v=content();
         const record=v.r;
         if (record && !v.data) readAttempt(record);
-        if (record && v.data?.files?.length && typeof Chat!=='undefined' && Chat.workspaceFileRefs) {
-          const refs=Chat.workspaceFileRefs(record.agentId,null,v.data.root);
+        if (record?.agentId && v.data?.verified && typeof Chat!=='undefined' && Chat.workspaceFileRefs) {
+          const refs=Chat.workspaceFileRefs(record.agentId,'workflow:'+record.runId,v.data.root);
+          const result=strip.querySelector('[data-ws-result]');
+          if(result)result.__workflowFiles=refs;
           strip.querySelectorAll('[data-file-index]').forEach(a=>{
             const f=v.data.files[+a.dataset.fileIndex], path=f.path || f.rel;
             if (path && refs?.wire) refs.wire(a,path); else a.removeAttribute('href');
@@ -1235,7 +1247,11 @@ const WorkflowStrip = (() => {
         if (b.hasAttribute('data-history')) return loadLine(line(),d.i,true,b.dataset.history);
         if(a==='inbox' && !running())return inbox();
         if(a==='change-agent'){ d.pick=!d.pick; paint();return; }
-        if(a==='last-step')return select(d.tasks.length-1);
+        if(a==='last-step'){
+          const r=content().r, i=r?d.tasks.findIndex(t=>t.id===r.dockId && t.aid===r.agentId):-1;
+          if(i>=0)select(i);
+          return;
+        }
         if(a==='source'){d.showTest=!d.showTest;d.received=false;return paint();}
         if(a==='rest' || a==='go-rest'){
           const sample=trials?.sample(d);
