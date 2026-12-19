@@ -82,6 +82,52 @@ const argvLog = path.join(tmp, 'argv.log');
   }
   A.eq(lastUserText([{ role: 'user', content: 'old' }, { role: 'assistant', content: 'x' }, { role: 'user', content: [{ type: 'text', text: 'new' }, { type: 'image_url' }] }]), 'new', 'only the newest user message goes to agy');
 
+  {
+    // A warm process can lose its output pipe without exiting. Buffer boundaries are not character boundaries.
+    const { EventEmitter } = require('events');
+    const { PassThrough } = require('stream');
+    const children = [], prompts = [], events = [], killed = [], outcomes = [];
+    const q = makeAgyRunner({ host: {
+      killTree(child) { killed.push(child); },
+      spawnAcp() {
+        const c = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough() });
+        const sessionId = 's' + children.push(c);
+        c.stdin.on('data', line => {
+          const { method, id, params } = JSON.parse(line);
+          const reply = result => c.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result }) + '\n');
+          if (method === 'initialize') return reply({});
+          if (method === 'session/new') return reply({ sessionId, models: { currentModelId: 'gemini-4-neon-high' } });
+          if (method !== 'session/prompt') return;
+          const text = params.prompt[0].text;
+          prompts.push([sessionId, text]);
+          if (text === 'lost') return c.stdout.end();
+          const update = { sessionUpdate: 'agent_message_chunk', content: text + '🌞' };
+          const bytes = Buffer.from(JSON.stringify({ jsonrpc: '2.0', method: 'session/update', params: { sessionId, update } }) + '\n');
+          const cut = bytes.indexOf('🌞') + 1;
+          c.stdout.write(bytes.subarray(0, cut));
+          c.stdout.write(bytes.subarray(cut));
+          reply({ stopReason: 'end_turn' });
+        });
+        return c;
+      }
+    } });
+    const turn = text => q.run({ agentId: 'a', runId: text, model: 'gemini-4-neon-high', messages: [{ role: 'user', content: text }],
+      emit(name, payload) { if (payload.runId === 'lost') events.push(name); } });
+    try {
+      A.eq((await turn('first')).text, 'first🌞', 'ACP preserves split UTF-8');
+      turn('lost').then(r => outcomes.push(r.failureCode));
+      turn('next').then(r => outcomes.push(r.text));
+      await new Promise(resolve => setImmediate(resolve));   // drain the in-memory streams, never wait on a wedged turn
+      A.eq(events, ['agent.run.start', 'agent.run.error', 'agent.run.end'], 'lost output fails the warm turn exactly once');
+      A.eq(prompts, [['s1', 'first'], ['s1', 'lost'], ['s2', 'next']], 'the queue advances on a fresh child without replay');
+      A.eq(outcomes, ['agy_failed', 'next🌞'], 'the queued reply survives');
+      children[0].stdout.emit('error', new Error('late pipe error'));
+      children[0].emit('exit', 1);
+      A.ok(killed.length === 1 && killed[0] === children[0] && q.sessions() === 1, 'late exit cannot evict the replacement');
+      children[1].emit('exit', 0);
+      A.eq([q.sessions(), killed.length], [0, 1], 'an idle exit retires the session without killing a stale PID');
+    } finally { q.closeAll(); }
+  }
   // ---- runner against the real child process ----
   const env = { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot || '', STARNET_AGY_BIN: FAKE, FAKE_AGY_ARGV_LOG: argvLog, OPENAI_API_KEY: 'sk-should-not-leak' };
   const host = makeAgyHost({ env });

@@ -60,14 +60,14 @@ function makeAgyRunner(opts) {
   const idleMs = opts.idleMs || 20 * 60 * 1000;   // an idle conversation's agy is ended; the next message starts a new one
   const live = new Map();   // sessionKey -> { child, client, sessionId, facts, sig, cwd, idle, handlers }
 
-  function end(key) {
+  function end(key, reason, terminate = true) {
     const s = live.get(key);
     if (!s) return;
     live.delete(key);
     if (link) link.forget(key);
     if (s.idle) { clearTimer(s.idle); s.idle = null; }
-    try { s.client.close('conversation closed'); } catch (e) { failNote('agy.close.client', e); }
-    host.killTree(s.child);
+    try { s.client.close(reason || 'conversation closed'); } catch (e) { failNote('agy.close.client', e); }
+    if (terminate) host.killTree(s.child);
   }
   function arm(key, s) {
     if (s.idle) clearTimer(s.idle);
@@ -78,24 +78,29 @@ function makeAgyRunner(opts) {
   async function open(key, fence, cwd, mcpServers, crew, streamId, profile) {
     const sig = fenceMode(fence) + '|' + JSON.stringify((fence && fence.dirs) || []) + '|' + (crew || (Array.isArray(mcpServers) && mcpServers.length) ? 'crew' : '') + '|' + (profile || '');
     const had = live.get(key);
-    if (had && had.sig === sig && had.cwd === cwd && !had.dead) return had;
+    if (had && had.sig === sig && had.cwd === cwd) return had;
     if (had) end(key);
     const child = host.spawnAcp(fence, cwd);
-    const s = { child, sig, cwd, streamId, sessionId: '', facts: null, idle: null, dead: false, handlers: null, stderr: '' };
+    const s = { child, sig, cwd, streamId, sessionId: '', facts: null, idle: null, handlers: null, stderr: '' };
     s.client = Acp.makeAcpClient({
       write: line => child.stdin.write(line),
       onUpdate: params => { if (s.handlers && String(params.sessionId || '') === s.sessionId) s.handlers.update(params.update); },
       onPermission: params => (s.handlers ? s.handlers.permission(params) : null)
     });
+    // A child can survive losing its ACP reply pipe. Retire only this child so a late
+    // close/exit never tears down the next turn's replacement. Decode UTF-8 across chunk boundaries.
+    const gone = (why, terminate) => { if (live.get(key) === s) end(key, why, terminate); };
+    const failed = e => gone(String(e && e.message || e));
+    const lostOutput = () => gone('agy closed its reply stream');
+    if (typeof child.stdout.setEncoding === 'function') child.stdout.setEncoding('utf8');
     child.stdout.on('data', d => s.client.feed(d));
+    child.stdout.on('end', lostOutput);
+    child.stdout.on('close', lostOutput);
     child.stderr.on('data', d => { s.stderr = (s.stderr + String(d)).slice(-2000); });
-    const gone = why => {
-      s.dead = true; s.client.close(why);
-      if (live.get(key) === s) { live.delete(key); if (link) link.forget(key); }
-    };
-    child.on('exit', code => gone('agy exited (' + code + ')'));
-    child.on('error', e => gone(String(e && e.message || e)));
-    if (child.stdin && typeof child.stdin.on === 'function') child.stdin.on('error', e => gone(String(e && e.message || e)));
+    child.on('exit', code => gone('agy exited (' + code + ')', false));
+    for (const pipe of [child, child.stdin, child.stdout, child.stderr]) {
+      if (pipe && typeof pipe.on === 'function') pipe.on('error', failed);
+    }
     live.set(key, s);
     try {
       await s.client.call('initialize', {
