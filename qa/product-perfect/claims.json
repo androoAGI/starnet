@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "cdd74e62f028b5886b3b0b674f985688f3f4a2a5",
+    "sourceCommit": "1c5f62e7d0b2f07d555fc3b52f9ced654fff9c92",
     "pathSetSha256": "1273f321ca378dae77a5d5994fcab7bf29bc8ecaeff854f66de5e98a198fdc87",
     "files": [
       {
@@ -2255,8 +2255,8 @@
       },
       {
         "path": "frontend/app/chat.js",
-        "bytes": 988680,
-        "sha256": "7213cb34b9c282887d5ad4e899c669eeb99407db536dd47bfb519661e2e2c320"
+        "bytes": 988571,
+        "sha256": "b2496da3b6ef521beac15bd3ac8841a61af4d6df5ba29f51030a064fc3826ba6"
       },
       {
         "path": "frontend/app/chathandoff.js",
@@ -2625,8 +2625,8 @@
       },
       {
         "path": "frontend/app/improvechat.js",
-        "bytes": 7743,
-        "sha256": "9cedeebf46028d9a19c8d3c135e14bccf2e618d697a19d79276d35a78a52a16c"
+        "bytes": 7757,
+        "sha256": "851a65aa3430ea6f834a54fc2c47d3dff1bfd535cc3fcac5b2db053ae8d13ec5"
       },
       {
         "path": "frontend/app/improvecommit.js",
@@ -3675,8 +3675,8 @@
       },
       {
         "path": "frontend/app/windows/workflows.js",
-        "bytes": 192794,
-        "sha256": "1cdb549d8b2abc860b7981fabf319d56a3089a5cef569080d1e3e21a4dda9eca"
+        "bytes": 192863,
+        "sha256": "65527fbc6a4a09f4db79a201e68110c3402383c5c699fa555febfbe69fd31e69"
       },
       {
         "path": "frontend/app/workactivity.js",
@@ -3695,8 +3695,8 @@
       },
       {
         "path": "frontend/app/workflowimprove.js",
-        "bytes": 13547,
-        "sha256": "29d2f4f9ce13de0ee83ce3f1002c95fd3d572495c30f651b7c30bae60c3cf96e"
+        "bytes": 13747,
+        "sha256": "d3cf16594bc33c3c5319ea7c0cddc36c75637db3353475da05f36d5ec366e23d"
       },
       {
         "path": "frontend/app/workflowline.js",
@@ -3715,8 +3715,8 @@
       },
       {
         "path": "frontend/app/workflowstrip.js",
-        "bytes": 85951,
-        "sha256": "03cba3518ee7a146f6b07b54f503cf3b10461f5f7986f5fec5031f4d9a5f710d"
+        "bytes": 87331,
+        "sha256": "797d2fd007aeecacbb5aa5b2630c50382eecc3a86f6eef7c6f3f5ec12e41058b"
       },
       {
         "path": "frontend/app/workflowtakeoverstore.js",
@@ -4240,8 +4240,8 @@
       },
       {
         "path": "frontend/css/workflow-studio.css",
-        "bytes": 11240,
-        "sha256": "440560bab6ca853c88059838128a12852b055773ad3a11bf88908f58c2a28d0f"
+        "bytes": 11369,
+        "sha256": "016a7af20e6ca1ffd7004a6e1d6fe2420940eed741a741446c552ce6289d3cbe"
       },
       {
         "path": "frontend/css/workflows-window.css",
