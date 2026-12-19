@@ -30,11 +30,15 @@ async function quickRun(answers, stopAt, wake = false, mind = null, receipts = [
     },
     DossierStore: { upsert(...args) { beliefs.push(args); } },
     AutonomyStore: { async applyPreset(value) { postures.push(value); return receipts.shift() || { ok: true }; } },
-    opts: { name:'NOVA', wake, docs:{}, stations: extra.stations || null, commit(patch) { writes.push(patch); }, done() { done++; }, taught() { taught++; } },
+    opts: { name:'NOVA', wake, agy:!!extra.agy, docs:{}, stations: extra.stations || null, commit(patch) { writes.push(patch); }, done() { done++; }, taught() { taught++; } },
     ...extra
   });
   vm.runInContext(source, context);
-  vm.runInContext('Onboarding.start(opts)', context);
+  if (extra.deferred) {
+    storage.set('starnet.interview.deferred.v1', '1');
+    context.Chat.nudge = (text, options, accept) => accept({value:'go'});
+    assert(vm.runInContext('Onboarding.offerDeferred(opts)', context));
+  } else vm.runInContext('Onboarding.start(opts)', context);
   for (let turn=0; turn<180; turn++) {
     const pending = [...timers]; timers.clear();
     for (const [, fn] of pending) fn();
@@ -310,6 +314,24 @@ async function quickRun(answers, stopAt, wake = false, mind = null, receipts = [
   assert.deepEqual(once.beliefs,[]);
   assert.deepEqual(once.writes.map(w=>w.purpose),[neutral]);
   assert.equal(moves.at(-1),goal,'a one-time request keeps their exact wording and no profile');
+  // Antigravity refuses internal chat. Only its isolated meeting can show a live example.
+  const meetings = [], pending = [];
+  const external = {
+    agy:true, PitchStore:{armFirstMove:m=>pending.push(m)},
+    AgyCard:{
+      takeIntro:()=>meetings.push('wake'),
+      talk:async d=>{ meetings.push('demo'); return trialMind(d); },
+      interview:async ({depth})=>meetings.push(depth)
+    },
+    Harness:{configured:()=>true, getProv:()=>'antigravity', chat:()=>assert.fail('unexpected internal call')}
+  };
+  const guided = await quickRun([{value:'guide'},open[1],typed(goal),{value:'once'},wait],null,true,null,[],external);
+  assert.deepEqual(meetings,['wake','demo']);
+  assert.deepEqual(pending,[goal]);
+  assert.deepEqual(guided.beliefs,[]);
+  assert.deepEqual(guided.writes.map(w=>w.purpose),[neutral]);
+  await quickRun([{value:'deep'}],null,false,null,[],{...external,agy:false,deferred:true});
+  assert.deepEqual(meetings,['wake','demo','deep'],'reconnect checks the current provider');
   const rejectHidden = await quickRun([{value:'loose'},typed(goal),{value:'yes'},wait],null,false,
     d=>d.includes('THE TUESDAY')?{text:'ACK: sure.\nASK: NONE'+unsafe}:trialMind(d));
   assert.deepEqual(rejectHidden.beliefs.map(([k,b])=>[k,b.text]),[['goals','Plan all my days.']]);
