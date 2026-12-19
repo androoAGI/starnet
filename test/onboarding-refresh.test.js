@@ -15,6 +15,7 @@ async function quickRun(answers, stopAt, wake = false, mind = null, receipts = [
     World: {},
     Chat: { typeLine(lines, cb) { cb(); }, beginInterview() {}, endInterview() {} },
     WakeMind: require('../frontend/app/wakemind.js'),
+    Interview: require('../frontend/app/interview.js'),
     Harness: { configured() { return !!mind; }, chat(request) { calls.push(request.messages[0].content); return Promise.resolve(mind(request.messages[0].content)); } },
     Dialogue: {
       open() {}, close() {}, isOpen() { return false; },
@@ -104,6 +105,19 @@ async function quickRun(answers, stopAt, wake = false, mind = null, receipts = [
   assert.equal(live.prompts[1].lines[0].text, 'what made you want to set up an agent?');
   assert.equal(live.prompts[1].customFirst, true, 'typing is available immediately');
   assert.equal(live.prompts[2].lines[0].text, 'which project would you like to make progress on?');
+  assert.equal(live.prompts[2].leadIn, 'let’s find a useful place to start.', 'the acknowledgement stays with the specific question');
+  assert(!live.beliefs.some(([dim]) => dim === 'identity'), 'a pace choice never becomes a personal fact');
+  const read = live.prompts.find(p => p.mission);
+  assert.equal(read.leadIn, 'you want help choosing the next feature.');
+  assert.equal(read.mission, live.writes.find(w => w.purpose).purpose, 'the mission on the confirmation is the exact saved text');
+  const correction = await quickRun([
+    {value:'loose'}, {value:'Make a small game.'}, {value:'adjust'}, {value:'Build a maze.'}, {value:'wait'}
+  ], null, false, d => d.includes('THE READ')
+    ? {text:'READ: a shooter.\nPURPOSE: Build a shooter.\nSTACK: Uses Unity\nBELIEF style: Likes shooters.'}
+    : {text:'ACK: a game.\nASK: NONE'});
+  assert.equal(correction.prompts.find(p => p.customValue).customValue, 'Build a shooter.');
+  assert.equal(correction.writes.find(w => w.purpose).purpose, 'Build a maze.');
+  assert(!correction.beliefs.some(([dim]) => dim === 'style' || dim === 'stack'), 'rejected read never files guesses');
   assert.equal(live.prompts.filter(p => p.lines[0].text === 'which project would you like to make progress on?').length, 1, 'short path enforces budget even if model keeps asking');
   assert(live.writes.some(w => w.context && w.context.includes('My station onboarding.')), 'exact follow-up survives in context');
   assert(live.calls.some(c => c.includes('My station onboarding.')), 'next model turn sees prior answers');
@@ -177,6 +191,11 @@ async function quickRun(answers, stopAt, wake = false, mind = null, receipts = [
   const pathed = await pathRun({ value: 'confirm' }, true, null, QRS);
   assert.ok(!pathed.prompts.some(p => p.submitLabel === 'That’s my goal →') && !savedGoals.length, 'a confirmed path already is the goal: nothing more is asked');
   const later = await pathRun({ value: 'other', skip: true }, true, null, QRS, [{ value: '', skip: true }]);
+  const pass = await pathRun({ value: 'other', skip: true }, true, [{value:'adjust'}, {value:'no'}, {value:'skip'}, {value:'Finish my puzzle game.'}], QRS, [{value:'Skip!'}]);
+  assert.equal(pass.writes.find(w => w.purpose).purpose, 'Finish my puzzle game.');
+  const keep = await pathRun({value:'confirm'}, true, [{value:'adjust'}, {value:'keep',skip:true}]);
+  assert.equal(keep.writes.find(w => w.purpose).purpose, 'Help choose and build useful features.');
+  assert.deepEqual(savedGoals, [], 'a typed skip cannot start quest planning');
   assert.ok(!savedGoals.length && later.said.some(t => /set it any time in QUESTS/.test(t)), 'not now saves nothing and says where to set it');
   const noGoalStore = await quickRun([{value:'loose'}, {value:'I want help deciding what to build.'}, {value:'My station onboarding.'}, {value:'yes'}, {value:'wait'}], null, false, mind);
   assert.ok(!noGoalStore.prompts.some(p => p.customLabel === 'edit the steps'), 'without a goal store the meeting is unchanged');

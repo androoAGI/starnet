@@ -276,6 +276,9 @@ A.eq(PitchStore._decide({ reason: 'done', agentId: 'agent' }), { go: true, reaso
       clearFakes(); PitchStore.reset(); PitchStore.init(deps);
       const nudges = [];
       global.Chat = { nudge: (text, chips, cb) => { nudges.push({ text, chips, cb }); }, isBusy: () => false, clearNudge() {} };
+      const withBoundary = 'Draft a report using ' + 'our event notes and interview transcripts, '.repeat(5) + 'but never send it.';
+      PitchStore.armFirstMove(withBoundary);
+      A.eq(PitchStore._state().firstMove, withBoundary, 'preserve a boundary beyond the first 200 characters');
       PitchStore.armFirstMove('  draft your sponsor-brief replies each morning  ');
       A.eq(PitchStore._state().firstMove, 'draft your sponsor-brief replies each morning', 'armFirstMove trims + persists the grabbed move');
       readyState = { ready: false, reasons: ['no-direction'] };   // the grab outranks the gate — the Commander chose it

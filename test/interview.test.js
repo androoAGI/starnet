@@ -71,6 +71,7 @@ A.eq(I.beliefFromAnswer(q0, 'Skip.'), null, 'punctuation + case do not smuggle a
 A.eq(I.beliefFromAnswer(q0, 'idk'), null, 'a typed "idk" yields no belief');
 A.eq(I.beliefFromAnswer(q0, 'none'), null, 'a typed "none" yields no belief');
 A.ok(I.isSkipAnswer('  N/A  '), 'isSkipAnswer normalizes whitespace and punctuation');
+A.ok(I.isSkipAnswer("I don't know.") && I.isSkipAnswer('I don’t know'), 'a contracted non-answer is never a fact');
 // WHOLE-ANSWER MATCH ONLY — a real answer that merely contains a skip word must still land.
 A.eq(I.beliefFromAnswer(q0, 'skip the standup prep').weight, 'stated', 'a real answer CONTAINING "skip" still lands');
 A.ok(!I.isSkipAnswer('none of the dashboards refresh'), 'a substring is not a skip');

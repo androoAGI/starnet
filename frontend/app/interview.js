@@ -136,7 +136,7 @@
      recurring task and must land untouched. Punctuation and case are stripped first so "Skip." counts. */
   const SKIP_ANSWERS = new Set([
     'skip', 'skip for now', 'skip this', 'pass', 'next', 'later', 'no', 'nope', 'none', 'nothing',
-    'na', 'n a', 'nil', 'idk', 'dunno', 'i dont know', 'i do not know', 'no idea', 'no comment', 'prefer not to say'
+    'na', 'n a', 'nil', 'idk', 'dunno', 'i dont know', 'i don t know', 'i do not know', 'no idea', 'no comment', 'prefer not to say'
   ]);
   function isSkipAnswer(text) {
     const t = String(text == null ? '' : text).trim().toLowerCase().replace(/[.,!?/\-–—'’"]+/g, ' ').replace(/\s+/g, ' ').trim();

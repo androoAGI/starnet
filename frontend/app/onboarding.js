@@ -96,7 +96,7 @@ const Onboarding = (() => {
         options: [
           { label: 'Wait for me', value: 'wait' },
           { label: 'Line up suggestions', value: 'suggest' },
-          { label: 'Quietly do small jobs — each one a new session', value: 'build' },   // no ⚒: a symbol glyph falls back to another font in dialogue text
+          { label: 'Quietly do small jobs — each in a new chat', value: 'build' },
           { label: 'Run free toward my goals', value: 'free' },
           { label: 'Decide later', value: '', skip: true }
         ],
@@ -123,7 +123,7 @@ const Onboarding = (() => {
         { label: 'Write & edit', value: 'Write and edit sharp content.' },
         { label: 'A bit of everything', value: 'Be my general-purpose lead across whatever comes up.' }
       ],
-      custom: true, placeholder: 'in your own words — what’s the purpose?',
+      custom: true, placeholder: 'For example, help me prepare for client meetings…',
       build: t => ({ purpose: t }),
       ack: lead
         ? 'there it is — your station’s purpose, in ink. that’s what this station’s for.'
@@ -214,9 +214,9 @@ const Onboarding = (() => {
       if (!running) return;
       waitBirth(500, () => {
         if (!running) return;
-        type([seg(bs('contact') || '…there you are. what should we begin with?', 40, 450)], startQuestions);
+        type([seg(bs('contact') || '…there you are. the one light i couldn’t move.', 46, 360)], startQuestions);
       });
-    })) { sfx('boot'); AU.start(); return; }
+    }, bs)) { sfx('boot'); AU.start(); return; }
     sfx('boot'); sfx('gasp'); AU.start();
     if (World.igniteSpark) World.igniteSpark();
     if (wake && World.camPushIn) World.camPushIn();
@@ -407,6 +407,8 @@ const Onboarding = (() => {
   // ONE answer's ceiling. Answers land in context.md, which rides EVERY system prompt, and are quoted into each meeting
   // directive — a pasted 42k-char wall made every later call ~93 KB (sweep/onboarding 2026-10-20). Keep the start.
   const ANSWER_CHARS = 2000;
+  const skipped = value => typeof Interview !== 'undefined' && Interview.isSkipAnswer
+    ? Interview.isSkipAnswer(value) : !String(value || '').trim();
   const clipAnswer = t => {   // by code point, never splitting an emoji into a lone surrogate (cf. qa/bugs/d1d77332)
     const cps = Array.from(t);
     return cps.length > ANSWER_CHARS ? cps.slice(0, ANSWER_CHARS - 1).join('').replace(/\s+\S*$/, '') + '…' : t;
@@ -502,7 +504,7 @@ const Onboarding = (() => {
       customPlaceholder: 'the goal, in your own words…', submitLabel: 'That’s my goal →'
     });
     if (!running) return;
-    const text = res && !res.skip ? String(res.value || '').trim() : '';
+    const text = res && !res.skip && !skipped(res.value) ? clipAnswer(String(res.value).trim()) : '';
     if (text.length < 4) { await Dialogue.say([seg('fine. you can set it any time in QUESTS.', 44, 300)]); return; }
     const r = await QuestRefreshStore.setGoal(text);
     if (!running) return;
@@ -553,7 +555,7 @@ const Onboarding = (() => {
     o = o || {};
     while (true) {
       let res = await Dialogue.node({
-        lines: [seg(s.prompt, 46, 0)],
+        leadIn: s.leadIn, lines: [seg(s.prompt, 46, 0)],
         options: s.options || [],
         allowCustom: !!s.custom,
         customFirst: true, customLabel: s.customLabel,
@@ -654,16 +656,19 @@ const Onboarding = (() => {
     let inked = 0;
     for (const b of beliefs) {
       if (!(b && b.dim && b.text)) continue;
+      // The same fact can arrive again in the offers and read-back.
+      if (DossierStore.beliefs && (DossierStore.beliefs(b.dim) || []).some(old =>
+        old.text === b.text && (old.weight !== 'seed' || !grounded))) continue;
       DossierStore.upsert(b.dim, { text: b.text, source: 'onboarding', weight });
       if (grounded && !inked++) ink(b.dim, b.text);   // the stamp shows the first learned line; the file holds them all
     }
   }
   // one generated follow-up ask → the Commander's typed words (steer-chip law: generated chips are
   // plausible answers, but tapping one still asks for their own words — nothing canned ever lands).
-  async function askGenerated(askText, chips, customLabel, placeholder) {
+  async function askGenerated(askText, chips, customLabel, placeholder, leadIn) {
     const options = (chips || []).map(c => ({ label: c, steer: 'close — type your version, with the real names and details.' }));
     options.push({ label: 'Skip for now', value: '', skip: true });
-    const f = await askStep({ optional: true, prompt: askText, options, custom: true, customLabel, placeholder, build: () => null, ack: () => '' }, { quietAck: true });
+    const f = await askStep({ optional: true, prompt: askText, leadIn, options, custom: true, customLabel, placeholder, build: () => null, ack: () => '' }, { quietAck: true });
     return f.text;
   }
 
@@ -707,8 +712,9 @@ const Onboarding = (() => {
     stage('GET ACQUAINTED', 'Choose your pace');
     const pace = await Dialogue.node({
       lines: [seg(interviewOnly
-        ? 'let’s fill in the picture. a few questions about your work, or a deeper conversation about your goals? you can review and change what we save in your dossier.'
-        : 'i’m awake. let’s give this station a direction. start with ' + quickSays.replace(/ (question)/, ' setup $1') + ', or take time to tell me about your work. you can edit what we save in your dossier — the COMMANDER file of what the station knows about you.', 46, 0)],
+        ? 'what should i know about your work? we can keep it short or go deeper.'
+        : 'i know the station. i don’t know you yet. start with ' + quickSays.replace(/ (question)/, ' setup $1') + ', or let’s find the first thing i can do for you.', 46, 0)],
+      leadIn: 'you can edit what i learn in your COMMANDER dossier.',
       options: [
         ...(!interviewOnly ? [{ label: 'Quick setup — ' + quickSays, value: 'quick' }] : []),
         // the pace hint rides IN the label (no sentence under a choice). Only the quick path carries a count: the talks
@@ -734,7 +740,7 @@ const Onboarding = (() => {
     // holding path: the deep questions are never asked at a wire that already failed to answer.
     if (!brainReady() || birthFailed) {
       beatTotal = 2;
-      await Dialogue.say([seg('one thing, straight: the real interview — the one where i actually learn who you are — needs a live mind behind it, and my wire is dark. wire my brain and i’ll ask you the real questions the moment it hums.', 42, 380)]);
+      await Dialogue.say([seg('my wire is dark. i need a working model connection to interview you. we can set up the station now and talk when i’m connected.', 46, 0)]);
       if (!running) return;
       setDeferred();
       await askStep(fallbackPurposeStep(true));
@@ -743,15 +749,8 @@ const Onboarding = (() => {
       return;
     }
 
-    // B0. THE STAKES — the give-to-get trade, declared up front.
-    await Dialogue.say([seg('your answers help me choose work that matters to you. they’re saved in your dossier, where you can review and change them. skip anything you’d rather work out later.', 42, 380)]);
-    if (!running) return;
-
-    // The opening pace choice also owns interview depth; never ask the same choice twice.
+    // Keep the purpose of the question beside it, including while typing.
     const loose = pace.value === 'loose';
-    if (loose) {
-      if (typeof DossierStore !== 'undefined' && DossierStore.upsert) DossierStore.upsert('identity', { text: 'Chose a short introductory conversation.', source: 'onboarding', weight: 'seed' });
-    }
     beatTotal = loose ? 4 : 7;   // opening, bounded follow-ups, mission, cadence
     // the adaptive follow-up wallet: generated digs land only while this holds out (the mind's ASK: NONE
     // spends nothing), so depth chases rich answers and the ceremony's runtime stays what Andrew set.
@@ -761,9 +760,10 @@ const Onboarding = (() => {
     // context; only the model's grounded extraction assigns dossier dimensions.
     const opening = {
       field: 'context', optional: true,
+      leadIn: 'your answers help me choose work that matters to you. they’re saved in your dossier, where you can review and change them.',
       prompt: 'what made you want to set up an agent?',
       options: [{ label: 'Help me figure that out', help: true }, { label: 'Skip for now', value: '', skip: true }],
-      custom: true, placeholder: 'a project, an idea, something you need help with — or just curiosity…',
+      custom: true, placeholder: 'Something you want to make, a task that eats up time, or just curiosity…',
       build: text => ({ context: text }), ack: () => ''
     };
     const openingAnswer = await askStep(opening, { quietAck: true });
@@ -787,12 +787,14 @@ const Onboarding = (() => {
       if (!running) return;
       if (!reply) break;
       upsertSynthBeliefs(reply.beliefs, conversation.some(turn => turn.answer));   // a help-only turn has no words of theirs yet
-      await Dialogue.say([seg(reply.ack, 44, 360)]);
-      if (!running || !reply.ask || followupsLeft <= 0) break;
       const questionKey = text => String(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-      if (conversation.some(turn => questionKey(turn.question) === questionKey(reply.ask))) break;
+      if (!reply.ask || followupsLeft <= 0 || conversation.some(turn => questionKey(turn.question) === questionKey(reply.ask))) {
+        await Dialogue.say([seg(reply.ack, 56, 0)]);
+        break;
+      }
       followupsLeft--;
-      const answer = await askGenerated(reply.ask, [], 'Your answer', 'say as much or as little as you like…');
+      stage('GET ACQUAINTED', 'A closer look');
+      const answer = await askGenerated(reply.ask, [], 'Your answer', 'A specific example helps…', reply.ack);
       if (!running) return;
       if (!answer) break;
       conversation.push({ question: reply.ask, answer });
@@ -800,6 +802,7 @@ const Onboarding = (() => {
       if (commit) commit({ context: conversation.map(turn => 'Question: ' + turn.question + '\nAnswer: ' + (turn.helpRequested ? '[asked for help finding a starting point]' : turn.answer)).join('\n\n') });
       bumpTruth();
     }
+    if (!running) return;
     // B7. THE MIRROR (deep + live mind + something real to mirror) — the agent makes concrete OFFERS from
     // their own life: the possibility-space teacher. A grab arms the closing proof beat AND the post-tour
     // first move; a redirect is premium signal (their own words → a stated goals belief). A quiet mind
@@ -826,13 +829,14 @@ const Onboarding = (() => {
       let askedElse = false;
       while (mir && mir.offers && mir.offers.length) {
         upsertSynthBeliefs(mir.beliefs, true);   // the mirror only runs on their words (tuesdayT || digT)
-        await Dialogue.say([seg('okay. before i write anything down — here’s what i could take off you, starting tonight:', 44, 320)]);
-        if (!running) return;
-        const opts = mir.offers.map((o, i) => ({ label: (o.length > 64 ? o.slice(0, 63).replace(/\s+\S*$/, '') + '…' : o), value: 'o' + i }));
+        stage('FIRST TASK', 'Choose a draft');
+        const opts = mir.offers.map((o, i) => ({ label: o, value: 'o' + i }));
         if (!askedElse) opts.push({ label: 'what else could you do?', value: 'more' });
         opts.push({ label: 'none of these — i’ll say it', value: 'redirect' });
         opts.push({ label: 'Skip for now', value: '', skip: true });
-        const pick = await Dialogue.node({ lines: mir.offers.map((o, i) => seg((i ? '  ' : '') + '· ' + o, 46, 220)), options: opts });
+        const pick = await Dialogue.node({
+          lines: [seg('which would help first? you’ll get to review it before anything starts.')], options: opts
+        });
         if (!running) return;
         if (pick && /^o\d$/.test(String(pick.value))) {
           // the directive makes every offer the AGENT speaking ("i could …"): store and hand it on as the offer they
@@ -842,7 +846,7 @@ const Onboarding = (() => {
           firstTask = offer ? 'Go ahead with your offer: “' + offer.replace(/[.\s]+$/, '') + '.”' : '';
           if (offer && typeof DossierStore !== 'undefined' && DossierStore.upsert) { DossierStore.upsert('goals', { text: 'Accepted the station’s offer: ' + offer, source: 'onboarding', weight: 'synth' }); ink('goals', 'Accepted the station’s offer: ' + offer); }
           bumpTruth();
-          await Dialogue.say([seg('then that’s the one i keep my eye on.', 44, 340)]);
+          // The selected offer stays visible while the read is prepared.
           break;
         }
         if (pick && pick.value === 'more' && !askedElse) {
@@ -884,25 +888,40 @@ const Onboarding = (() => {
     const synPending = brainReady()
       ? llmCall(WakeMind.buildSynthesis({ tuesday: tuesdayT, dig: digT, grabbed: grabbedMove, thin: !gaveAnything, name: NAME })) : null;
     if (synPending) {
-      await Dialogue.say([seg('hold on — let me put together what you just handed me…', 44, 240)], { auto: true });   // covers the synthesis wait — never gate it on a click
+      stage('YOUR MISSION', 'What I heard');
       if (!running) return;
       const syn = await mindWait(synPending, WakeMind.parseSynthesis, SYNTH_PATTER, SYNTHESIS_MS);
       if (!running) return;
       if (syn) {
-        upsertSynthBeliefs(syn.beliefs, gaveAnything);   // a THIN read's BELIEF lines are the model's, not theirs
-        await Dialogue.say([seg(syn.read, 42, 420)]);
-        if (!running) return;
-        const c = await Dialogue.node({ lines: [seg('did i read that right?', 46, 0)], options: WakeMind.confirmChoices() });
+        // Show the exact text we will commit. A correction starts there, and
+        // supersedes this read's guesses about the Commander.
+        const c = await Dialogue.node({
+          leadIn: syn.read, mission: syn.purpose, lines: [seg('is this the mission you want me to keep?')],
+          options: WakeMind.confirmChoices()
+        });
         if (!running) return;
         let purposeT = syn.purpose;
-        if (c && c.value === 'adjust') {
+        // Only pressing the explicit keep key accepts the original in edit
+        // mode. A typed "no" or "skip" is not permission to adopt a guess.
+        let retry = false;
+        while (c && c.value === 'adjust') {
           const own = await Dialogue.node({
-            lines: [seg('then say it straight — what are we actually here to do?', 46, 0)],
-            options: [{ label: 'Keep your version', value: '', skip: true }],
+            lines: [seg(retry ? 'give me a direction in your words, or choose “Keep your version” below.' : 'what should my mission be?', 46, 0)],
+            customValue: retry ? '' : syn.purpose, leadIn: retry ? syn.purpose : '',
+            options: [{ label: 'Keep your version', value: 'keep', skip: true }],
             allowCustom: true, customFirst: true, customLabel: 'the mission, in my own words', customPlaceholder: 'what this station is for…'
           });
           if (!running) return;
-          if (own && own.value != null && String(own.value).trim()) purposeT = String(own.value).trim();
+          if (own && own.skip && own.value === 'keep') break;
+          if (own && !own.skip && !skipped(own.value)) {
+            purposeT = clipAnswer(String(own.value).trim());
+            break;
+          }
+          retry = true;
+        }
+        if (purposeT === syn.purpose) {
+          upsertSynthBeliefs(syn.beliefs, gaveAnything);
+          if (syn.stack) upsertSynthBeliefs([{ dim: 'stack', text: syn.stack }], gaveAnything);
         }
         // V3: the mission is REAL context (synthesized from — or re-stated in — the Commander's words), so it
         // lands as a grounded `goals` belief BEFORE purpose.md commits (the doc-seed then dedupes to nothing).
@@ -927,11 +946,10 @@ const Onboarding = (() => {
         }
         if (commit) commit({ purpose: purposeT });
         purposeSaid = purposeT;
-        // the one durable belief only this conversation could surface: the stack/domain they live in.
-        if (syn.stack && typeof DossierStore !== 'undefined' && DossierStore.upsert) DossierStore.upsert('stack', { text: syn.stack, source: 'onboarding', weight: gaveAnything ? 'synth' : 'seed' });
+        // Profile suggestions follow the confirmed or corrected mission.
         if (typeof ProfileStore !== 'undefined' && typeof Classify !== 'undefined') ProfileStore.seed(Classify.getTag(purposeT));
         bumpTruth();
-        await Dialogue.say([seg('there it is — your station’s purpose, in ink. that’s what this station’s for.', 44, 360)]);
+        // The mission write has its own ink receipt. Move on without a second confirmation.
         if (!running) return;
         purposeDone = true;
       }
@@ -943,6 +961,7 @@ const Onboarding = (() => {
 
     // B9. THE CADENCE — unchanged scripted beat.
     if (postureStep) {
+      stage('AUTONOMY', 'While you are away');
       await askStep(postureStep);
       if (!running) return;
     }
@@ -966,7 +985,7 @@ const Onboarding = (() => {
 
   async function startQuestions() {
     if (typeof Dialogue === 'undefined') return finish();   // panel missing → don't strand the ceremony
-    Dialogue.open({ name: NAME });
+    Dialogue.open({ name: NAME, meeting: true });
     stage('GET ACQUAINTED', specialty ? 'Your new crew member' : 'Your direction');
     beatN = 0;
     if (specialty) { beatTotal = Math.max(1, steps.length); await runSteps(steps); }
@@ -1035,12 +1054,12 @@ const Onboarding = (() => {
   // here — the awakening flows straight into the tour with no seam. No "where do we begin?" self-answer.
   async function closeOut() {
     if (typeof Dialogue === 'undefined') { if (World.releaseAwakening) World.releaseAwakening(); if (taughtCb) taughtCb(); return; }
-    Dialogue.open({ name: NAME });
+    Dialogue.open({ name: NAME, meeting: true });
     // ONE header for the hand-off (org P31): the first-task review that follows (PitchStore.offerHandoff) carries the same
     // stage, so the panel never flips READY TO BEGIN → YOUR FIRST TASK between two back-to-back beats.
     stage('YOUR FIRST TASK', 'From getting acquainted to working together');
     const readyLine = role === 'orchestrator'
-      ? 'i’m ' + NAME + '. the station is yours. give me one task to start with — we can build the rest around the work. your setup stays editable in the dossier.'
+      ? 'out in the drift, i had a thousand voices. here i have a name. ' + NAME + '. the floor is yours, commander. let’s put it to work.'
       : 'i’m ' + NAME + '. ready for my first assignment. you can change my setup in the agent dossier.';
     await Dialogue.say([seg(readyLine, 46, 0)]);
     if (birthFailed) {
@@ -1106,7 +1125,7 @@ const Onboarding = (() => {
           if (rearm) setDeferred();        // stepped aside unanswered: the IOU stands for a later boot
           try { if (Dialogue.isOpen()) Dialogue.close(); } catch (_) {}
         };
-        Dialogue.open({ name: NAME, offer: { notNow: () => leaveInterview(false), stepAside: () => leaveInterview(true) } });
+        Dialogue.open({ name: NAME, meeting: true, offer: { notNow: () => leaveInterview(false), stepAside: () => leaveInterview(true) } });
         await runLeadMeeting({ interviewOnly: true });
         if (running && Dialogue.isOpen()) Dialogue.close();
         if (running && notifyFn) notifyFn('the dossier is real now — i know who i work for.', 'good');

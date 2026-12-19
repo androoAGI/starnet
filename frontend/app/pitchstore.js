@@ -46,7 +46,9 @@ const PitchStore = (() => {
   function armFirstMove(move) {
     const t = String(move == null ? '' : move).trim();
     if (!ready() || !t) return;
-    state.firstMove = t.slice(0, 200); save();
+    // The interview already bounds the text. Keep the complete draft,
+    // including conditions at the end of an offer or a typed correction.
+    state.firstMove = t; save();
   }
 
   // opts: { getSystem(), getCaps(), getName(), getRecentTask(), launchRecipe(recipe,values), launchDirective(text) }

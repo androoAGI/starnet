@@ -136,6 +136,11 @@ A.ok(!/Date\.now|Math\.random|new Date\(/.test(src), 'wakemind.js is determinist
   A.eq(bl[0], { dim: 'identity', text: 'Runs a one-person pixel-art studio.' }, 'a valid belief line parses dim + text');
   A.ok(!bl.some(b => b.dim === 'nonsense'), 'an unknown dim is dropped, never mis-filed');
   A.eq(W.parseBeliefLines('BELIEF goals: NONE'), [], 'a NONE belief is honestly empty');
+  A.eq(W.parseBeliefLines('BELIEF goals: NONE   '), [], 'padded NONE stays empty');
+  A.eq(W.parseBeliefLines('BELIEF goals:\nASK: what next?'), [], 'an empty belief never consumes a question');
+  A.eq(W.parseDigReply('ACK: right.\r\nASK: \r\nBELIEF ambition: Learn Blender.').ask, '', 'blank ASK cannot expose an internal label');
+  A.eq(W.parseSynthesis('READ: a plan\nPURPOSE:\nSTACK: Uses Sheets'), null, 'a blank mission cannot consume the stack');
+  A.eq(W.parseSynthesis('READ: a plan\nPURPOSE: NONE'), null, 'a declined mission falls back to the real purpose question');
 }
 
 /* ---------- the dig (B3): ack required; chips/painChips/yearChips personalize later beats ---------- */
