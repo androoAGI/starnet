@@ -498,6 +498,8 @@ async function readNdjson(res) {
     let afterRestart = { connectors: [] };
     for (let i = 0; i < 50; i++) {
       afterRestart = await (await fetch(B + '/api/connectors', { headers: { 'X-StarNet-Token': token, Origin: B } })).json();
+      if (i === 0) A.ok(['demo', 'deepwiki', 'stripe', 'offline-demo', 'custom-oauth'].every(id =>
+        (afterRestart.connectors || []).some(c => c.id === id)), 'first list includes all saved connectors, even during warmup');
       if ((afterRestart.connectors || []).some(c => c.id === 'demo' && c.state === 'up')) break;
       await sleep(100);
     }

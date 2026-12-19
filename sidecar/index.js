@@ -14965,7 +14965,19 @@ function startSidecar() {
   // start a checkout's git describe now (async, never blocks), so the first /api/version or run reads it answered
   try { versionSource.read(); } catch (e) { failNote('version.boot', e); }
   console.log('  · boot: listening ' + Math.round(process.uptime() * 1000) + ' ms after this engine started');
-  await new Promise(resolve => setImmediate(resolve));   // yield one turn so /api/health answers before post-listen warmups
+  // Register before the first request. Defer transports and disk cache reads past the health yield.
+  const startAfter = new Promise(resolve => setImmediate(resolve));
+  try {
+    let warming = 0, disabled = 0;
+    for (const c of connectorConfigs) {
+      if (!c || !(c.url || c.command || c.oauth)) continue;
+      if (c.enabled === false) disabled++; else warming++;
+      configureConnectorCfg(c, { startAfter, deferConnect: c.transport === 'stdio' }).catch(swallow('connector.boot'));
+    }
+    if (warming) console.log('  · ' + warming + ' MCP connector(s) warming');
+    if (disabled) console.log('  · ' + disabled + ' disabled MCP connector(s) loaded');
+  } catch (e) { console.warn('[connectors] warm failed:', (e && e.message) || e); }
+  await startAfter;
   /* CLAUDE CODE, ASKED AT ONCE (2026-11-22): a station whose brain is Claude Code holds its boot until the CLI answers
      `claude auth status` (the page waits up to 20 s for that verdict before it resumes or shows RESUME), and the first
      launch of the CLI after a reboot is slow. Ask now, as the engine starts listening, instead of when the page first
@@ -15056,19 +15068,6 @@ function startSidecar() {
       }
     } catch (e) { console.warn('[channels] ' + gid + ' auto-start failed:', (e && e.message) || e); }
   }
-  // Restore EVERY saved connector into the manager so the control plane remains complete after restart.
-  // Disabled rows configure to manager state `down` without opening a transport (the same no-I/O path the
-  // interactive enabled:false upsert uses); enabled rows warm in the background for the first run.
-  try {
-    let warming = 0, disabled = 0;
-    for (const c of connectorConfigs) {
-      if (!c || !(c.url || c.command || c.oauth)) continue;
-      if (c.enabled === false) disabled++; else warming++;
-      configureConnectorCfg(c, { deferConnect: c.transport === 'stdio' }).catch(swallow('connector.boot'));
-    }
-    if (warming) console.log('  · ' + warming + ' MCP connector(s) warming');
-    if (disabled) console.log('  · ' + disabled + ' disabled MCP connector(s) loaded');
-  } catch (e) { console.warn('[connectors] warm failed:', (e && e.message) || e); }
   // cron (OPT-IN): the scheduler arms iff SKYNET_CRON_ENABLED OR the persisted runtime cronArmed flag is set
   // (G4.6 — `cronArmed` is that OR, computed at the store). armCron() RESUMES by running ONE immediate reconcile
   // tick — catching up any fires missed while the host was down (at-most-one within grace, else fast-forward+
