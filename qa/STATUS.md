@@ -1,3 +1,5 @@
+2026-12-18 - Merged audits-017-1218 locally at 3d66d240e for deep project Discovery IDs, Recruit and saved-floor checks. The same commit passed Guardian 7/7, fast 2036, serial HTTP 454 and 37 claims. Public release remains on hold.
+
 2026-12-18 - Local integration a53c08ab2 includes readiness-017-1217 ca7a52ea2, receipt-order-1217 b80b72f7b, history-review-1218 798fc38a1, crew-history-1218 0bf141b60 and file-open-1218 53746d2b6. Fast 2036 passed. HTTP 454 passed after one phone-session retry (shadow 20420 then passed six quiet repeats). Upgrade preserved 41 with eight baseline failures. Verified five disappearing attachments, draft recovery and delayed search. Recruit and Notifications screenshot drivers also failed on 45d57163f. Release on hold.
 
 2026-12-18 - Merged crew-search-1218 (4db1b514a) locally at 6c3b36dfd. The identical tree passed 2,036 fast checks, 37 release claims and 12 Worldview screenshot comparisons. Verified agent and chat results, keyboard selection, room restoration and narrow Crew layouts in an isolated demo station. No push or release.
