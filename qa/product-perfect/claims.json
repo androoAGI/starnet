@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "185ea22aaed588b6f974ca6ef64051cb855cb9da",
+    "sourceCommit": "6132332a73be2a7c9d6a04001cd7a7369ef4ddd5",
     "pathSetSha256": "5a7a091c5f8eff854e38c7a84265b121c2e6d038a4cacb32c9cf6866c3c55db7",
     "files": [
       {
@@ -2225,8 +2225,8 @@
       },
       {
         "path": "frontend/app/briefing.js",
-        "bytes": 13262,
-        "sha256": "2b571c7fd9966b79ff26a0c12b18cab769ab87cc91846ac00df4cf0f9f530b21"
+        "bytes": 21111,
+        "sha256": "139a0b5c61890ccae0e2b5f5cab067afefde70123417ba9e29b2e9de4e0cbb6d"
       },
       {
         "path": "frontend/app/browserstream.js",
@@ -2255,8 +2255,8 @@
       },
       {
         "path": "frontend/app/chat.js",
-        "bytes": 988680,
-        "sha256": "7213cb34b9c282887d5ad4e899c669eeb99407db536dd47bfb519661e2e2c320"
+        "bytes": 988999,
+        "sha256": "2b45ac407bb8530eea3f7126700995e66980d5e48abba06593e8bdf1ba9e6228"
       },
       {
         "path": "frontend/app/chathandoff.js",
@@ -3745,8 +3745,8 @@
       },
       {
         "path": "frontend/app/workshopstore.js",
-        "bytes": 43355,
-        "sha256": "a628c8c6ec12a29df5b5575a2b3023bcf1bd0de1444d10e42e7d683f4223f9d5"
+        "bytes": 43483,
+        "sha256": "f59e0bcf97a0bfda90c470439f086ffcff54266f7283eccb8849149fbdc13a56"
       },
       {
         "path": "frontend/app/worksignal.js",
@@ -3925,8 +3925,8 @@
       },
       {
         "path": "frontend/css/comms-layout.css",
-        "bytes": 29019,
-        "sha256": "5fdf5d97b9e54032ef22c9a64bdc50e96ab42d4667a6cbbc47dc1a7cda5ac395"
+        "bytes": 32676,
+        "sha256": "e1de2319cde46e5d23805b0ea09c752d8ba44bb000a3f72211c2b3c27f6b07c5"
       },
       {
         "path": "frontend/css/comms.css",
