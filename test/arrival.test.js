@@ -9,7 +9,7 @@ for (const reduced of [false,true]) {
   assert.equal(Arrival.frame(duration,reduced).reveal,1);
   for(let ms=0;ms<duration+500;ms+=40){
     const f=Arrival.frame(ms,reduced);
-    for (const k of ['gather','assemble','land','settle','body','darkness','reveal']) assert.ok(f[k]>=0&&f[k]<=1,k);
+    for (const k of ['gather','assemble','land','settle','body','darkness','reveal','voice']) assert.ok(f[k]>=0&&f[k]<=1,k);
     assert.deepEqual(f,Arrival.frame(ms,reduced));
   }
 }
@@ -33,24 +33,28 @@ A.ok(calls>1000, 'renderer exercised the whole timeline');
 const source=fs.readFileSync(require.resolve('../frontend/app/world.js'),'utf8');
 const body=n=>A.fnBody(source,'function '+n+'(');
 const create=Function('Arrival','window','document',`
-  let arrivalScene=null,kindleArmed=true,kindleP=0,sparkAt=0,wakeDarkTarget=.92,wakeDark=.92,awakeFrozen=true;
+  let arrivalScene=null,meetingStage=null,kindleArmed=true,kindleP=0,sparkAt=0,wakeDarkTarget=.92,wakeDark=.92,awakeFrozen=true;
   let camAnim=null,camLock=null,camLerp=null,scale=1,panX=0,panY=0,reduced=false,callbacks=0,sounds=0,now=0;
   const agent={px:30,py:40}, timers=[], performance={now:()=>now};
   const cv=document.createElement('canvas');
   cv.width=1200;cv.height=800;cv.parentElement=document.createElement('div');cv.parentElement.parentElement=document.createElement('div');
   cv.getBoundingClientRect=()=>({left:0,top:0,width:1200,height:800,right:1200,bottom:800});
   cv.parentElement.getBoundingClientRect=()=>({left:150,top:50,right:750,bottom:750});
-  const resize=()=>{},reduceMotion=()=>reduced,camCenterOn=()=>[5.35,10,20],awakenTurn=()=>{agent.dir='south'};
+  let resizes=0;
+  const resize=()=>{resizes++},reduceMotion=()=>reduced,camCenterOn=()=>[5.35,10,20],awakenTurn=()=>{agent.dir='south'};
   const setTimeout=f=>{timers.push(f);return timers.length},clearTimeout=()=>{};
+  ${body('leaveMeetingStage')}
   ${body('cancelArrival')}
   ${body('playArrival')}
   ${body('frameArrival')}
   ${body('setWakeProgress')}
   return {start:(short=false)=>{reduced=short;return playArrival(()=>callbacks++,()=>sounds++)},
     scene:()=>arrivalScene,advance:ms=>{now+=ms;frameArrival(now)},cancel:cancelArrival,
-    fire:()=>timers[0](),state:()=>({sounds,callbacks,scale,wakeDarkTarget,count:timers.length}),progress:setWakeProgress};
+    fire:()=>timers[0](),state:()=>({sounds,callbacks,scale,wakeDarkTarget,count:timers.length,
+      resizes,meeting:!!meetingStage,clip:cv.style.clipPath,center:panX+agent.px*scale}),progress:setWakeProgress};
 `);
 class Target extends EventTarget {
+  classList={add(){},remove(){}};
   style={removeProperty(){},setProperty(){}};
   remove(){this.removed=true;}
   setAttribute(){} setPointerCapture(){} focus(){}
@@ -73,10 +77,23 @@ hold.emit('pointerdown');w.advance(300);window.emit('blur');w.advance(1200);asse
 hold.emit('pointerdown');w.advance(500);hold.emit('pointerup',{pointerId:2});w.advance(999);
 A.ok(scene.at===null,'a partial hold cannot ignite');
 w.advance(1);assert.equal(hold.hidden,true);assert.equal(w.state().sounds,1);assert.equal(w.state().count,1);
-w.advance(8600);assert.equal(w.state().callbacks,0,'no typing until the stage begins uncovering COMMS');
+w.advance(7500);
+const full=w.state();
+for(let n=0;n<11;n++){
+  w.advance(100);
+  assert.equal(w.state().clip,undefined,'the stage is never cropped');
+  assert.equal(w.state().scale,full.scale,'no zoom between turn and question');
+  assert.equal(w.state().resizes,full.resizes,'the canvas retains its dimensions');
+}
+assert.equal(w.state().callbacks,0,'no typing before the camera clears room for the question');
 w.advance(500);assert.equal(w.state().callbacks,1,'interview starts under the reveal');
 w.advance(1000);assert.equal(w.state().callbacks,1);
 skip.onclick();w.fire();assert.equal(w.state().callbacks,1,'the finish timer cannot open a second interview');
+assert.equal(w.state().resizes,full.resizes,'the last frame does not snap into a smaller grid');
+assert.equal(w.state().meeting,true);
+assert.equal(w.state().center,1200*Arrival.framing(1200,800)[0]);
+assert.equal(Arrival.framing(450,800)[0],.5,'place the suit above the interview on tall screens');
+w.cancel();assert.equal(w.state().meeting,false,'teardown restores the station');
 assert.equal(scene.controls.removed,true);
 w.progress(.1);assert.equal(w.state().wakeDarkTarget,.16);
 w=create(Arrival,window,document);w.start(true);

@@ -555,6 +555,12 @@ const SFX = {
   // quest-complete sting (G1a): a shorter, brighter cousin of level() — three quick gold steps + one high
   // shimmer. A MOMENT, deliberately smaller than a level-up: quests pay out in real work, not fanfare.
   quest() {
+    // A single interview answer can file several discoveries at once.
+    // Acknowledge the batch quietly in the meeting, preserving desk cues.
+    if (typeof WakeSound !== 'undefined' && typeof World !== 'undefined' && World.awakeningHeld?.()) {
+      WakeSound.reply('filed');
+      return;
+    }
     if (SFX._sample('quest', { rate: 1, vol: 0.5 })) return;
     [659, 880, 1318].forEach((f, i) => SFX.voice({ freq: f, dur: 0.16, type: 'triangle', vol: 0.19, when: i * 0.055, atk: 0.008, detune: 3, verb: 0.32 }));
     SFX.voice({ freq: 1976, dur: 0.36, type: 'sine', vol: 0.08, when: 0.19, atk: 0.02, verb: 0.55 });

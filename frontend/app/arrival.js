@@ -13,9 +13,15 @@ const Arrival = (() => {
     return {
       t, done:t>=DURATION/1000, gather:rise(0,2.3), assemble:rise(1.55,3.05),
       land:rise(4.55,1.02), body:rise(5.58,.58), settle:rise(6.7,2.5),
-      darkness:.98-.82*rise(4.4,4.35), reveal:rise(8,2.2),
+      darkness:.98-.82*rise(4.4,4.35), reveal:rise(7.52,2.68),
+      shade:rise(7.55,1.81), voice:rise(8.95,1.05),
       phase:t<1.55?'SIGNAL':t<4.55?'CONVERGENCE':t<5.56?'EMBODIMENT':t<6.52?'ARRIVAL':'CONTACT'
     };
+  }
+
+  // Move only the camera. The first conversation stays on the very same canvas.
+  function framing(width, height) {
+    return width < height*.95 ? [.5, .24] : [.316, .46];
   }
 
   // Integrate the actual press interval, including release between two slow frames.
@@ -47,6 +53,9 @@ const Arrival = (() => {
       hold.addEventListener(name,e=>release(e.pointerId),options);
     }
     hold.addEventListener('contextmenu',e=>e.preventDefault(),options);
+    // The pressure sound already acknowledges this gesture. Do not let the
+    // station's delegated button click play a second sample on release.
+    hold.addEventListener('click',e=>e.stopPropagation(),options);
     const keys = e => e.key===' ' || e.key==='Enter';
     hold.addEventListener('keydown', e=>{
       if(!keys(e))return;
@@ -245,7 +254,7 @@ const Arrival = (() => {
   }
   // The lights keep their distance until a keystroke draws them close.
   // Only timing comes through here. A submitted answer releases the ring.
-  function drawEcho(ctx, now, x, y, s, color, pulse, answeredAt) {
+  function drawEcho(ctx, now, x, y, s, color, pulse, answeredAt, opacity=1) {
     const t = now/1000;
     const age = answeredAt ? clamp((now-answeredAt)/1100) : 1;
     const swell = Math.sin(age*Math.PI);
@@ -260,12 +269,12 @@ const Arrival = (() => {
       const px = Math.round(x+Math.cos(theta)*r);
       const py = Math.round(y+s*(-8+Math.sin(t*speed+i)*3)+Math.sin(theta)*r*.57);
       ctx.fillStyle = i%4===0 ? color || '#ffad67' : '#b5edff';
-      ctx.globalAlpha = (.46+.49*pulse+.05*swell)*(.68+.32*Math.sin(t*2.2+i));
+      ctx.globalAlpha = opacity*(.46+.49*pulse+.05*swell)*(.68+.32*Math.sin(t*2.2+i));
       ctx.fillRect(px,py,u,u);
       if (i%3===0) ctx.fillRect(px+2*u,py,u,u);
     }
     ctx.restore();
   }
-  return { HOLD, DURATION, REDUCED, frame, charge, bindHold, draw, drawEcho };
+  return { HOLD, DURATION, REDUCED, frame, framing, charge, bindHold, draw, drawEcho };
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=Arrival;

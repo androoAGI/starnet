@@ -96,7 +96,10 @@ const Dialogue = (() => {
     return minted;
   }
 
-  const sfx = n => { try { if (typeof SFX !== 'undefined' && SFX[n]) SFX[n](); } catch (_) {} };
+  const sfx = n => {
+    if (meeting && owner === 'ceremony' && typeof WakeSound !== 'undefined') return WakeSound.reply(n);
+    try { if (typeof SFX !== 'undefined' && SFX[n]) SFX[n](); } catch (_) {}
+  };
   const reduceMotion = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { return false; } };
   function seg(text, cps, hold) { return { text: String(text == null ? '' : text), cps: cps || 46, holdAfter: hold || 0 }; }
   /* THE DOOR LAW (systems.js): a line that names a station system brings it online. COMMS lines already did; the awakening and

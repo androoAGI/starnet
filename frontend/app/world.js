@@ -114,6 +114,7 @@ const World = (() => {
   let drag = null, hoverAgent = null, onClick = null, onArcade = null, onOutbox = null, onMissionBoard = null, onTrophyCase = null, onPluginTerminal = null, onBayAssign = null, onIntakeFeed = null, onIntakeSample = null, onDesk = null, onGear = null, wakeAt = 0;
   let camLerp = null;   // {scale,panX,panY} target — a gentle one-on-one framing for voice conversations
   let arrivalScene = null;
+  let meetingStage = null;   // full-size stage through the newborn's interview only
   let wakeDark = 0, wakeDarkTarget = 0, awakeFrozen = false;   // the AWAKENING: a darkness veil that lifts to first light, + a freeze so the newborn holds still during its first meeting
   let camAnim = null;                                          // {fromS,toS,fromX,toX,fromY,toY,t,dur,ease,onEnd} — a scripted awakening camera move
   /* FOLLOW-LOCK + IDLE CINECAM (the GTA-style idle camera). camLock is a CONTINUOUS follow of one body —
@@ -1879,6 +1880,7 @@ const World = (() => {
   }
   function stop() { cancelArrival(); running = false; cancelScheduled(); }
   function setStageOccluded(v) {
+    if (v && (arrivalScene || meetingStage)) return;   // the grid cell may be narrow while the canvas fills the window
     if (v) { if (running) { occludedPaused = true; stop(); } }
     else if (occludedPaused) { occludedPaused = false; start(); }
   }
@@ -2416,17 +2418,26 @@ const World = (() => {
   // interview replays the meeting beats (bumpTruth) during ordinary play, so outside the ceremony
   // (awakeFrozen false) this is a no-op — the veil only moves while a birth/re-wake actually owns the room.
   function setWakeProgress(p) { if (!awakeFrozen) return; p = p < 0 ? 0 : p > 1 ? 1 : p; wakeDarkTarget = Math.min(wakeDarkTarget, 0.92 * (1 - p)); }
-  function cancelArrival() {
+  function leaveMeetingStage() {
+    if (!meetingStage) return;
+    meetingStage.classList.remove('wake-meeting');
+    meetingStage.style.removeProperty('--wake-voice');
+    meetingStage=null;
+    resize();
+    if (agent) [scale,panX,panY]=camCenterOn(agent.px,agent.py-12,scale);
+  }
+  function cancelArrival(keepMeeting) {
+    if (!keepMeeting) leaveMeetingStage();
     const a=arrivalScene;
     if(!a)return;
     arrivalScene=null;
     clearTimeout(a.timer);
     a.dispose();
     a.controls.remove();
-    cv.style.removeProperty('clip-path');
-    cv.parentElement.parentElement.style.removeProperty('--arrival-veil');
+    cv.parentElement.parentElement.style.removeProperty('--wake-shade');
+    if (typeof WakeSound!=='undefined') WakeSound.fade();
     camAnim=null;
-    resize();
+    if (!keepMeeting) resize();
   }
   function playArrival(onDone, onIgnite) {
     if(typeof Arrival==='undefined'||!agent||agent.unplaced||!cv)return false;
@@ -2459,72 +2470,62 @@ const World = (() => {
     a.open=()=>{
       if(a.opened)return;
       a.opened=true;
+      meetingStage=cv.parentElement.parentElement;
+      meetingStage.classList.add('wake-meeting');
       if(onDone)onDone();
     };
     const finish=()=>{
       if(arrivalScene!==a)return;
-      cancelArrival();
+      startSound();a.open();
+      cancelArrival(true);
+      meetingStage.style.removeProperty('--wake-voice');
       wakeDark=wakeDarkTarget=.16;
       if(agent){
         agent.dir='south';agent.glance=null;
-        [scale,panX,panY]=camCenterOn(agent.px,agent.py-12,5.35);
+        const [x,y]=Arrival.framing(cv.width,cv.height);
+        scale=reduced?5.35:5.89;
+        panX=x*cv.width-agent.px*scale;panY=y*cv.height-(agent.py-12)*scale;
       }
-      startSound();a.open();
     };
-    skip.onclick=finish;
+    skip.onclick=ev=>{ if(ev)ev.stopPropagation(); finish(); };
     a.tick=now=>{
       if(arrivalScene!==a||a.at!==null||now<a.sampleAt)return;
-      const prev=a.progress;
-      a.progress=Arrival.charge(prev,a.held,now-a.sampleAt);
+      a.progress=Arrival.charge(a.progress,a.held,now-a.sampleAt);
       a.sampleAt=now;
-      if(a.held && Math.floor(a.progress*6)>Math.floor(prev*6) && typeof SFX!=='undefined' && SFX.env){
-        SFX.env(64+112*a.progress,{channel:'hum',attack:.04,hold:.045,release:.34,glideTo:99+145*a.progress,vol:.063});
-      }
       if(a.progress<1)return;
       a.at=now;hold.hidden=true;
       startSound();
+      if(typeof WakeSound!=='undefined') WakeSound.ignite(reduced);
       a.timer=setTimeout(finish,reduced?Arrival.REDUCED:Arrival.DURATION);
     };
     a.dispose=Arrival.bindHold(hold,skip,down=>{
       if(arrivalScene!==a||a.at!==null)return;
       a.tick(performance.now());a.held=down;
+      if(a.at===null && typeof WakeSound!=='undefined') WakeSound.hold(down,a.progress);
     });
     camLock=camLerp=camAnim=null;
     resize();
     return true;
   }
 
-  // The canvas fills the screen above its usual grid cell. Clip it back into
-  // that cell while tracking the same point on the suit in device pixels.
+  // One uninterrupted shot. Leave room for the interview by moving the camera
+  // in world space. There is no change to the canvas bounds or the suit scale.
   function frameArrival(now) {
     const a=arrivalScene;
     a.tick(now);
     const f=a.frame=Arrival.frame(a.at===null?0:now-a.at,a.reduced);
-    const k=a.reduced?0:f.reveal;
-    let cx=cv.width*.5,cy=cv.height*.46;
-    if(k>0){
-      const stage=cv.getBoundingClientRect(), target=cv.parentElement.getBoundingClientRect();
-      const left=(target.left-stage.left)/stage.width, top=(target.top-stage.top)/stage.height;
-      const right=(stage.right-target.right)/stage.width, bottom=(stage.bottom-target.bottom)/stage.height;
-      cx+=cv.width*k*(left-right)*.5;
-      cy+=cv.height*k*(.54*top-.46*bottom);
-      cv.style.clipPath='inset('+[top,right,bottom,left].map(n=>100*k*n+'%').join(' ')+')';
-      cv.parentElement.parentElement.style.setProperty('--arrival-veil',String(1-f.reveal));
+    const k=a.reduced?(f.t>=8.95?1:0):f.reveal;
+    const [x,y]=Arrival.framing(cv.width,cv.height);
+    const cx=cv.width*(.5+(x-.5)*k),cy=cv.height*(.46+(y-.46)*k);
+    if(f.shade>0)cv.parentElement.parentElement.style.setProperty('--wake-shade',String(f.shade));
+    if(f.voice>0){
+      a.open();
+      meetingStage.style.setProperty('--wake-voice',String(f.voice));
     }
-    if(f.t>8.95)a.open();
     wakeDarkTarget=f.darkness;
-    scale=a.reduced?5.35:3.55+.38*a.progress+1.96*f.gather-.54*k;
+    scale=a.reduced?5.35:3.55+.38*a.progress+1.96*f.gather;
     panX=cx-agent.px*scale; panY=cy-(agent.py-12)*scale;
     if(!a.ready && !f.body)a.ready=a.stampBody();
-    if(a.phase!==f.phase){
-      a.phase=f.phase;
-      const tone={CONVERGENCE:48,EMBODIMENT:72,ARRIVAL:38,CONTACT:110}[f.phase];
-      if(tone&&typeof SFX!=='undefined'&&SFX.env){
-        SFX.env(tone,{channel:'hum',attack:.12,hold:.3,release:1.9,type:'sine',vol:.12});
-        SFX.env(tone*3,{channel:'hum',attack:.08,hold:.06,release:1.3,glideTo:tone*2,vol:.055});
-        if(f.phase==='ARRIVAL'&&SFX.gasp)SFX.gasp();
-      }
-    }
     if(f.t>=6.52 && !a.turned){
       a.turned=true;
       if(a.reduced)agent.dir='south';
@@ -2564,7 +2565,7 @@ const World = (() => {
     setTimeout(() => { if (current()) { agent.dir = 'south'; motionWake(); } }, 1000);
   }
   function truthPulse() { truthPulseAt = performance.now(); }
-  function endAwakening() { wakeDarkTarget = 0; dawnAt = performance.now(); wakeIn(); }   // DAWN: light floods + ripple fires (agent stays frozen/facing-you for the final line)
+  function endAwakening() { leaveMeetingStage(); wakeDarkTarget = 0; dawnAt = performance.now(); wakeIn(); }
   function releaseAwakening() {
     cancelArrival(); awakeFrozen = false; sparkAt = 0; floodAt = 0; floodEndAt = 0; floodStreams = null; kindleArmed = false; kindleP = 0; kindleHolding = false; armFirstWake();   // hand the newborn back to its own autonomous life — and let it have its FIRST LIGHT
     // first-run chrome that must not talk over the arrival (navdock's nav coach, org P31) waits for this beat
@@ -7704,6 +7705,10 @@ const World = (() => {
        exactly the "picture behind a picture" tell the parallax exists to kill. Still screen
        space, still under the identity transform, still first — nothing has drawn yet. */
     if (arrivalScene && agent) frameArrival(now);
+    else if (meetingStage && agent && !agent.unplaced) {
+      const [x,y]=Arrival.framing(cv.width,cv.height);
+      panX=x*cv.width-agent.px*scale; panY=y*cv.height-(agent.py-12)*scale;
+    }
     drawScene(now, dt, slices);
     stillVerdict(now);   // STILL: did anything but ambient effects change? (sets the next frame's pace — see RENDER PACING)
   }
@@ -8019,10 +8024,14 @@ const World = (() => {
       } finally { ctx.restore(); }
     }
     reviewMark('lighting');
-    if (!arrivalScene && typeof RoomScope !== 'undefined' && RoomScope.drawRoomFocus) RoomScope.drawRoomFocus(ctx, station, geo, T, scale, focusRoomId, sceneRenderer?.night);
+    if (!arrivalScene && !meetingStage && typeof RoomScope !== 'undefined' && RoomScope.drawRoomFocus) RoomScope.drawRoomFocus(ctx, station, geo, T, scale, focusRoomId, sceneRenderer?.night);
     if (!(sceneRenderer && sceneRenderer.drawAtmosphere(ctx, { dust: CRT.dust }))) effects && WorldEffects.drawDust(now, ctx, cache, CRT, reduceMotion());
     if (liveWork) drawDeskFlashes(now);   // G0.4/G0.8: red distress strobe over a desk whose run just died (additive, with the glows)
-    effects && WorldEffects.drawAwakenLight(now, ctx, agent, arrivalScene, awakeFrozen, dawnAt, sparkAt, wakeDark, truthPulseAt);   // the soul kindling: ignition spark + a growing halo + motes (world-space additive, awakening only)
+    if (arrivalScene && arrivalScene.frame.reveal) {
+      ctx.save(); ctx.globalAlpha *= arrivalScene.frame.reveal;
+      effects && WorldEffects.drawAwakenLight(now, ctx, agent, null, awakeFrozen, dawnAt, sparkAt, wakeDark, truthPulseAt);
+      ctx.restore();
+    } else effects && WorldEffects.drawAwakenLight(now, ctx, agent, arrivalScene, awakeFrozen, dawnAt, sparkAt, wakeDark, truthPulseAt);
     // the AWAKENING veil — now a SPOTLIGHT on the newborn (center light, corners dark) that warms cold->dawn,
     // drawn UNDER the speech bubble so its first words still glow while the room is dark.
     if (wakeDark > 0.002) {
@@ -8044,10 +8053,10 @@ const World = (() => {
     }
     if (kindleArmed || kindleP > 0) effects && WorldEffects.drawKindle(now, ctx, cv, agent, kindleArmed, kindleP, kindleHolding, kindlePeak, scale, panX, panY);   // THE KINDLING — dormant ember + hold prompt + awareness bar (pre-ignition)
     if (arrivalScene) drawArrival(now);
-    else if (awakeFrozen && agent && !agent.unplaced && !reduceMotion() && typeof Arrival !== 'undefined'
+    if (awakeFrozen && agent && !agent.unplaced && !reduceMotion() && typeof Arrival !== 'undefined'
       && typeof Dialogue !== 'undefined' && Dialogue.meetingPulse) {
       const pulse = Dialogue.meetingPulse(now);
-      if (pulse != null) Arrival.drawEcho(ctx, now, agent.px*scale+panX, agent.py*scale+panY, scale, agent.color, pulse, truthPulseAt);
+      if (pulse != null) Arrival.drawEcho(ctx, now, agent.px*scale+panX, agent.py*scale+panY, scale, agent.color, pulse, truthPulseAt, arrivalScene ? arrivalScene.frame.voice : 1);
     }
     if (floodAt && effects && WorldEffects.drawFlood(now, ctx, cv, agent, floodAt, floodEndAt, floodStreams, scale, panX, panY)) { floodAt = 0; floodEndAt = 0; floodStreams = null; }   // THE FLOOD — the cascade of knowledge streaming in, over the dark room
     if (dawnAt && now - dawnAt < 1300) effects && WorldEffects.drawDawnBloom(now, ctx, cv, dawnAt, scale, panX, panY);   // the room takes its first breath of light
@@ -8062,7 +8071,7 @@ const World = (() => {
     reviewMark('overlays');
     drawBayLamps(now);    // LINE WATCH: every bound bay's status lamp, on its name plate
     drawLinePlates(now); if (typeof RoomScope !== 'undefined' && RoomScope.drawLocator) RoomScope.drawLocator(ctx, station, geo, T, scale);
-    if (onDesk && !arrivalScene && typeof RoomScope !== 'undefined') RoomScope.drawDeskSigns?.(ctx, geo, T, scale, focusRoomId, bodyForAgent, hoverDesk?.propId);
+    if (onDesk && !arrivalScene && !meetingStage && typeof RoomScope !== 'undefined') RoomScope.drawDeskSigns?.(ctx, geo, T, scale, focusRoomId, bodyForAgent, hoverDesk?.propId);
     if (typeof RoomDisplays !== 'undefined') RoomDisplays.draw(ctx,geo,T,scale);
     drawSendPlates();     // SEND TO: an OUTBOX that hands its line's work on says where (the compiled plan's sendTo)
     drawBayGlance(now);   // LINE WATCH: hover a bay → one tiny glance plate (never a window)

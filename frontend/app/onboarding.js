@@ -18,36 +18,46 @@ const Onboarding = (() => {
      Self-scheduling and flag-gated with NO persistent nodes (each voice self-terminates), so teardown
      is just "stop scheduling" — it can never hang or leak. */
   const AU = (() => {
-    let beatT = null, padT = null, on = false, period = 1.6, jit = 0.45, warm = 0;
-    const has = () => (typeof SFX !== 'undefined' && SFX.env && SFX.ctx);
+    let beatT = null, padT = null, on = false, warm = 0;
+    const has = () => typeof SFX !== 'undefined' && SFX.env && SFX.ctx;
     function heart() {
       if (!on) return;
       if (has()) {
-        SFX.env(55, { channel: 'heartbeat', attack: 0.005, hold: 0.04, release: 0.17, type: 'sine', vol: 0.15 });   // lub
-        SFX.env(90, { channel: 'heartbeat', attack: 0.005, hold: 0.03, release: 0.10, type: 'sine', vol: 0.06 });    // harmonic so it reads on laptop speakers
-        SFX.env(46, { channel: 'heartbeat', attack: 0.010, hold: 0.05, release: 0.22, type: 'sine', vol: 0.10, when: 0.16 });   // dub
+        // A muted pulse with a softer return. Leave the landing transient room.
+        const gain = .087 - warm*.036;
+        SFX.env(82, {channel:'heartbeat', glideTo:44, attack:.017, hold:.072, release:.38, vol:gain});
+        SFX.env(158, {channel:'heartbeat', glideTo:85, attack:.014, hold:.056, release:.23, vol:gain*.38});
+        SFX.env(68, {channel:'heartbeat', glideTo:41, when:.205, attack:.025, hold:.04, release:.35, vol:gain*.61});
       }
-      beatT = setTimeout(heart, Math.max(380, (period + (Math.random() * 2 - 1) * jit) * 1000));
+      beatT = setTimeout(heart, 1740 - 420*warm + 36*Math.random());
     }
     function pad() {
       if (!on) return;
       if (has()) {
-        SFX.env(110, { channel: 'hum', attack: 2.4, hold: 1.0, release: 2.6, type: 'sine', vol: 0.045 });   // cold root
-        SFX.env(165, { channel: 'hum', attack: 2.6, hold: 1.0, release: 2.6, type: 'sine', vol: 0.030 });   // bare fifth
-        if (warm > 0.25) SFX.env(138, { channel: 'hum', attack: 2.0, hold: 1.0, release: 2.2, type: 'sine', vol: 0.030 * warm });   // major third warms in
-        if (warm > 0.55) SFX.env(660, { channel: 'hum', attack: 1.6, hold: 0.8, release: 1.6, type: 'triangle', vol: 0.018 * warm });  // high shimmer
+        // Narrow beating partials settle towards unison during the interview.
+        const drift = 1.6 - warm*1.35;
+        SFX.env(82.4-drift, {channel:'hum', glideTo:82.4, attack:1.8, hold:.5, release:4.1, vol:.027});
+        SFX.env(164.8+drift, {channel:'hum', glideTo:164.8, attack:2.2, hold:.5, release:4.2, vol:.013});
       }
-      padT = setTimeout(pad, 3000);
+      padT = setTimeout(pad, 4400);
+    }
+    function stop() {
+      on = false;
+      clearTimeout(beatT); clearTimeout(padT);
+      beatT = padT = null;
     }
     return {
-      start() { on = true; period = 1.6; jit = 0.45; warm = 0; heart(); pad(); },
-      steady(p) { period = 1.6 - 0.7 * p; jit = Math.max(0.03, 0.45 - 0.42 * p); warm = p; },   // finds its rhythm + warms as it learns who it is
-      stop() { on = false; if (beatT) clearTimeout(beatT); if (padT) clearTimeout(padT); beatT = padT = null; }
+      start() { stop(); on = true; warm = 0; heart(); pad(); },
+      steady(p) { warm = Math.max(0, Math.min(1,p)); },
+      stop
     };
   })();
 
   function seg(text, cps, holdAfter) { return { text: text, cps: cps || 44, holdAfter: holdAfter || 0 }; }
-  const sfx = (fn, a) => { if (typeof SFX !== 'undefined' && SFX[fn]) SFX[fn](a); };
+  const sfx = (fn, a) => {
+    if (fn !== 'boot' && typeof WakeSound !== 'undefined') return WakeSound.reply(fn);
+    if (typeof SFX !== 'undefined' && SFX[fn]) SFX[fn](a);
+  };
 
   // Structured setup choices use the dialogue panel; personal questions use an
   // immediately visible answer box. The existing specialist wake remains separate.
@@ -798,7 +808,15 @@ const Onboarding = (() => {
     else { beatTotal = 6; await runLeadMeeting(); }   // pain, its follow-up, ambition, its follow-up, purpose, cadence
     if (!running) return;
     if (!specialty && role === 'orchestrator') { await pickStation(); if (!running) return; }
-    finish();
+    // Only after the last response, dissolve into the working desk. Capture
+    // the entire old scene before the stage takes its normal grid dimensions.
+    if (typeof document !== 'undefined' && document.startViewTransition &&
+        document.querySelector('#screen-game.wake-meeting') && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const root = document.documentElement;
+      root.classList.add('wake-return');
+      const reveal = document.startViewTransition(() => { if (running) finish(); });
+      reveal.finished.finally(() => root.classList.remove('wake-return'));
+    } else finish();
   }
 
   /* CHOOSE YOUR STATION (2026-09-28): the lead's last question, asked while the room is still dark so the dawn reveals

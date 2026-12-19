@@ -3831,7 +3831,8 @@ const App = (() => {
   // ONE DOOR ticket): an attempt a re-entry overtook while it waited on the station stands down, returning TRUE so it never
   // releases a latch or writes a line on the screen that re-entry now owns.
   async function onWakeAttempt(door) {
-    SFX.boot(); SFX.open();
+    SFX.boot();
+    if (typeof WakeSound !== 'undefined') WakeSound.reply('click');
     stopCodexPoll();   // leaving the connect screen — drop any in-flight sign-in poll
     stopStarnetLinkPoll();   // …and any in-flight StarNet pairing poll (same screen-exit rule)
     stopStarnetBalancePoll();   // …and the empty-wallet balance poll

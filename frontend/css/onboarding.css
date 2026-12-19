@@ -57,7 +57,7 @@
   order:-1; display:flex; align-items:center; gap:16px; color:var(--voice);
   padding:0; margin:0; border:0; text-shadow:none; font-size:30px; line-height:1; letter-spacing:3px;
 }
-/* A pair of pixels from the Drift, now in the speaker's nameplate. */
+/* The speaker's two-pixel signal. */
 .fnv-meeting .fnv-speaker::before {
   content:''; flex:none; width:5px; height:6px; background:var(--voice); margin:10px 10px 10px 6px;
   box-shadow:9px 0 var(--voice), -6px -4px 0 -1px var(--ph), 15px 4px 0 -1px var(--ph),
@@ -147,14 +147,57 @@
   clip-path:polygon(0 0,75% 50%,75% 0,90% 0,90% 100%,75% 100%,75% 50%,0 100%);
 }
 .arrival-controls .bb:is(:hover,:focus-visible) { opacity:1; color:white; background:none; outline:1px solid currentColor; }
-body:has(.arrival-controls) #screen-game #stage-wrap {
+body:has(.arrival-controls) #screen-game #stage-wrap,
+body #screen-game.wake-meeting #stage-wrap {
   z-index:9990; overflow:visible; box-shadow:none; border:0; background:none; pointer-events:none;
 }
-body:has(.arrival-controls) #stage-wrap #stage { position:fixed; inset:0; width:100%; height:100%; }
-body:has(.arrival-controls) #stage-wrap > :not(#stage),
-body:has(.arrival-controls) #stage-wrap::before,body:has(.arrival-controls) #stage-wrap::after,
-body:has(.arrival-controls) #nav-coach,body:has(.arrival-controls) #logo { visibility:hidden; }
-body:has(.arrival-controls) #screen-game::after {
-  content:""; position:fixed; inset:0; z-index:9989; background:#01040a;
-  opacity:var(--arrival-veil,1); pointer-events:none;
+body:has(.arrival-controls) #stage-wrap #stage,
+body #screen-game.wake-meeting #stage-wrap #stage { position:fixed; inset:0; width:100%; height:100%; }
+body:is(:has(.arrival-controls),:has(#screen-game.wake-meeting)) :is(#nav-coach,#logo),
+body:is(:has(.arrival-controls),:has(#screen-game.wake-meeting)) #stage-wrap > :not(#stage),
+body:is(:has(.arrival-controls),:has(#screen-game.wake-meeting)) #stage-wrap::before,
+body:is(:has(.arrival-controls),:has(#screen-game.wake-meeting)) #stage-wrap::after { visibility:hidden; }
+
+/* The floor remains full bleed through the interview. The COMMS DOM stays
+   in its own host, with a soft falloff across the room behind the text. */
+body #screen-game.wake-meeting > :not(#stage-wrap),
+body #screen-game.wake-meeting #chat-panel > :not(.fnv-dialogue) { visibility:hidden; }
+body:has(.arrival-controls) #screen-game::after,
+body #screen-game.wake-meeting::after {
+  content:""; position:fixed; inset:0; z-index:9991; opacity:var(--wake-shade,0);
+  background:linear-gradient(90deg,rgba(1,5,12,.28),transparent 27%,rgba(3,8,15,.2) 37%,rgba(3,8,15,.89) 56%,#03080e 100%),
+    linear-gradient(0deg,rgba(1,4,11,.76),transparent 33%,transparent 68%,rgba(1,4,11,.54));
+}
+body #screen-game.wake-meeting::after { opacity:var(--wake-shade,1); }
+html body #screen-game.wake-meeting #chat-panel.fnv-host {
+  z-index:9993; container-type:normal; overflow:visible; transform:none; filter:none; contain:none;
+  clip-path:none !important; /* release the usual COMMS rail's narrow clipping region */
+}
+html body #screen-game.wake-meeting #chat-panel .fnv-meeting.show {
+  position:fixed; inset:0 auto 0 53%; width:42%; max-width:680px; height:auto;
+  visibility:visible; opacity:var(--wake-voice,1); transition:none;
+  padding:clamp(26px,calc(15vh * var(--cz,1)),160px) 12px 6%; gap:17px;
+  background:none; box-shadow:none; border:0; border-radius:0; scrollbar-width:thin;
+}
+#screen-game.wake-meeting .fnv-meeting .fnv-speaker { font-size:clamp(29px,2.6vw,40px); }
+#screen-game.wake-meeting .fnv-meeting .fnv-line { font-size:clamp(24px,2vw,32px); }
+#screen-game.wake-meeting .fnv-meeting .fnv-opt { padding:14px 16px; }
+html:has(.wake-meeting) #screen-game .fnv-meeting .fnv-opt { font-size:20px; }
+html.wake-return::view-transition-old(root),
+html.wake-return::view-transition-new(root) { animation-duration:.62s; animation-timing-function:ease-in-out; }
+#screen-game.wake-meeting .fnv-meeting .fnv-custom-in { background:rgba(0,5,12,.6); }
+@media (max-height:740px), (max-width:1100px) {
+  html body #screen-game.wake-meeting #chat-panel .fnv-meeting.show {
+    inset:0 auto 0 47%; width:51%; padding:6% 12px 3%; gap:12px;
+  }
+  #screen-game.wake-meeting .fnv-meeting .fnv-opt { padding:10px 12px; }
+}
+@media (max-aspect-ratio:19/20) {
+  body:has(.arrival-controls) #screen-game::after,
+  body #screen-game.wake-meeting::after {
+    background:linear-gradient(180deg,rgba(1,5,12,.28),transparent 18%,rgba(3,8,15,.08) 29%,#03080ef7 46%,#03080e);
+  }
+  html body #screen-game.wake-meeting #chat-panel .fnv-meeting.show {
+    inset:40% 5% 0; width:auto; max-width:none; padding:3% 8px; gap:11px;
+  }
 }
