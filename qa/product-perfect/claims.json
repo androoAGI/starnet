@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "ef685ac4523116936ab04891aa566e213658b560",
+    "sourceCommit": "35807a69b9372cc51aa710826a6440f1fb3c887a",
     "pathSetSha256": "5a7a091c5f8eff854e38c7a84265b121c2e6d038a4cacb32c9cf6866c3c55db7",
     "files": [
       {
@@ -2035,8 +2035,8 @@
       },
       {
         "path": "frontend/app/accessslider.js",
-        "bytes": 6869,
-        "sha256": "aa9121c70a12d23d7e67ab8b34b32b3f67bc1ba6cf581f5ec175efe5191cc77f"
+        "bytes": 7047,
+        "sha256": "f90df1461c82958902e4746902b6f4e6d3f94454c0f12e530cc895eb24f886f2"
       },
       {
         "path": "frontend/app/agentid.js",
@@ -3415,8 +3415,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1039557,
-        "sha256": "7d4a350304782336b0437537be2cfeb21a6380bc80e91be5b0a15c9d535f7221"
+        "bytes": 1040721,
+        "sha256": "42956a43e3b464eec259fd840f46969c0655afb90a225b0ef58e52a358a92d24"
       },
       {
         "path": "frontend/app/steadyview.js",
@@ -3635,8 +3635,8 @@
       },
       {
         "path": "frontend/app/windows/connectors.js",
-        "bytes": 171027,
-        "sha256": "0867a1b11f4d5466ec46dabc3d6502a27c451a6cb9e841f4765e19d2bf39cc1f"
+        "bytes": 171280,
+        "sha256": "b582cc1fb6255427ae0dd781a027821541573319a07d13e39efd468e75e7ecb3"
       },
       {
         "path": "frontend/app/windows/logbook.js",
@@ -3650,8 +3650,8 @@
       },
       {
         "path": "frontend/app/windows/messaging.js",
-        "bytes": 66846,
-        "sha256": "d8325da08bba5d75a8615be70af3e4ee5f82fadb4dda6e438e4a5150adfd797a"
+        "bytes": 67577,
+        "sha256": "7b1059351feb154239446955b20bb5e4f1920c92d42b2f8e82d4121beed780f6"
       },
       {
         "path": "frontend/app/windows/outbox.js",
@@ -4045,8 +4045,8 @@
       },
       {
         "path": "frontend/css/menu-glass.css",
-        "bytes": 22549,
-        "sha256": "f02ddba5d202328488762c2bcb4a29e3b5eff40e75b7b73c1883af73e5ece429"
+        "bytes": 22723,
+        "sha256": "cb0f496691b0ee0f3c2e96eddea5b280f2334b1dff6440063b933bad8e8ffece"
       },
       {
         "path": "frontend/css/motion.css",
@@ -4150,8 +4150,8 @@
       },
       {
         "path": "frontend/css/settings.css",
-        "bytes": 40313,
-        "sha256": "d512da8e808db3af202daf62856a6aad09f0242d93cf1ccfac65c9d912b4de5c"
+        "bytes": 42836,
+        "sha256": "d9f381248f10b7ce71cdb7633879deab7b7f20cf82ae96e289bd0568c5c58928"
       },
       {
         "path": "frontend/css/silver.css",
@@ -4160,8 +4160,8 @@
       },
       {
         "path": "frontend/css/station-navigation.css",
-        "bytes": 16048,
-        "sha256": "11207286c5af8ed39c1e3711cd11342984f076c18bbccef454ace11dc630ba57"
+        "bytes": 17568,
+        "sha256": "f87ae63e0f9a046ecc52734ae02c96356256cf551cfbc5cc8f50b43447a18d15"
       },
       {
         "path": "frontend/css/stepin.css",
@@ -4195,8 +4195,8 @@
       },
       {
         "path": "frontend/css/utility-menus.css",
-        "bytes": 21593,
-        "sha256": "2d57a455e349c69e83da77ad76cc2b6f4bda8b7e69e09ce4e1fb051e539bc49c"
+        "bytes": 21818,
+        "sha256": "c5ef538bfd5f004e3b0a9e432455b0f514717d221de4433404b6b418014b52d1"
       },
       {
         "path": "frontend/css/vector.css",
