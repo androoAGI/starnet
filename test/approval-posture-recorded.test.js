@@ -48,7 +48,7 @@ function station(pushOk) {
     await s.settle();
     A.eq(s.a.approvalMode, 'full', 'a REFUSED push puts back the posture the station still enforces');
     A.ok(s.spies.setRoster >= 1, 'and repaints every roster readout (dossier, PERMISSIONS crew rows)');
-    A.ok(s.spies.notes.some(([t, k]) => k === 'bad' && /did not record/i.test(t) && /FULL POWER/.test(t)), 'and says so: ' + JSON.stringify(s.spies.notes));
+    A.ok(s.spies.notes.some(([t, k]) => k === 'bad' && /did not record/i.test(t) && /NOVA still has FULL ACCESS/.test(t)), 'and says so: ' + JSON.stringify(s.spies.notes));
   }
   {
     const s = station(true);

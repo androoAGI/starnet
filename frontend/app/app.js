@@ -607,7 +607,7 @@ const App = (() => {
       a.approvalMode = before; if (liftedFence && a.executionProfile === 'this-computer') a.executionProfile = 'trusted-project'; persist();
       if (typeof StationUI === 'undefined') return;
       if (StationUI.setRoster) StationUI.setRoster(liveAgents());
-      if (StationUI.notify) StationUI.notify('The station did not record that change — ' + (a.name || a.id) + (before === 'full' ? ' still has FULL POWER' : ' still asks first') + '. ' + rosterRefusalWords(), 'bad');
+      if (StationUI.notify) StationUI.notify('The station did not record that change — ' + (a.name || a.id) + (before === 'full' ? ' still has FULL ACCESS' : ' still asks first') + '. ' + rosterRefusalWords(), 'bad');
     });
     return true;
   }

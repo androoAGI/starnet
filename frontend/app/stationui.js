@@ -1913,7 +1913,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           // index the platforms. Locked by test/connectors-ui.test.js.
           // A hint INSIDE a card is part of that card's row, not a row of its own: matched separately it was marked a
           // miss and hidden (display:none !important) while its card matched — a pulled skill showed REMOVE with no reason.
-          const rows = pane.querySelectorAll('.con-sec-body .set-row, .con-sec-body label.set-row, .con-sec-body .prov-card, .con-sec-body .key-row, .con-sec-body .set-about, .con-sec-body .ms-h, .con-sec-body .perk, .con-sec-body .sk-card, .con-sec-body .mc-hint, .con-sec-body .mc-row, .con-sec-body .ts-row, .con-sec-body .cc-card');
+          const rows = pane.querySelectorAll('.con-sec-body .set-row, .con-sec-body label.set-row, .con-sec-body .prov-card, .con-sec-body .key-row, .con-sec-body .set-about, .con-sec-body .ms-h, .con-sec-body .perk, .con-sec-body .sk-card, .con-sec-body .mc-hint, .con-sec-body .mc-row, .con-sec-body .ts-row, .con-sec-body .cc-card, .con-sec-body .perm-postures');
           const ownRows = Array.from(rows).filter(r => !(r.parentElement && r.parentElement.closest('.cc-card, .sk-card')));
           let hits = 0;
           const headingMatch = sec.label.toLowerCase().includes(q);
@@ -2518,29 +2518,35 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (!view || !view.authority || !Array.isArray(view.toolsets)) throw Error('Access unavailable');
         const authority = view.authority;
         const summary = body.querySelector('[data-goconfig="ag-approval-card"] .ag-setup-val');
-        // ORG P21: the summary speaks the ONE ACCESS posture words. FULL POWER only when the live authority is unrestricted;
+        // ORG P21: the summary speaks the ONE ACCESS posture words. FULL ACCESS only when the live authority is unrestricted;
         // otherwise the agent's saved posture if it is an asking one, else custom — never a posture the live answer contradicts.
         const askingPosture = () => { const AP = agentPostureOf(a); return (AP && AP.approval === 'ask') ? AP.label : 'custom'; };
         // the value is the posture word alone (the tile is narrow); what it means rides the row's tip
-        if (summary) summary.textContent = authority.unrestricted ? 'FULL POWER' : askingPosture();
-        // FULL POWER that comes from OUTSIDE this agent (the launch environment or the station-wide switch) beats its
+        if (summary) summary.textContent = authority.unrestricted ? 'FULL ACCESS' : askingPosture();
+        // FULL ACCESS that comes from OUTSIDE this agent (the launch environment or the station-wide switch) beats its
         // saved answer: CONFIG › ACCESS says so instead of showing the saved posture as if it were in force.
-        const overrideBy = !authority.unrestricted || authority.source === 'agent' ? ''
-          : authority.source === 'environment' ? 'the SKYNET_FULL_ACCESS launch setting' : 'the station-wide FULL POWER switch';
+        const overrideBy = !['environment', 'station'].includes(authority.source) ? ''
+          : authority.source === 'environment' ? 'the SKYNET_FULL_ACCESS launch setting' : 'station override';
+        body.querySelector('#ag-access-chips')?.showAccess?.(authority, overrideBy);
         const accessRow = body.querySelector('[data-goconfig="ag-approval-card"]');
         if (accessRow && accessRow.dataset) accessRow.dataset.tip = (authority.unrestricted
           ? 'never asks first' + (overrideBy ? ', set by ' + overrideBy : '') : 'asks first; standing grants apply') + ' · change it in CONFIG › ACCESS';
+        const SP = agentPostureOf(a);
+        const groupSummary = body.querySelector('#cf-grp-behaves .cf-group-summary');
         if (overrideBy) {
-          const SP = agentPostureOf(a);
-          const said = 'FULL POWER — on for every agent by ' + overrideBy + '. Its saved answer, ' + (SP ? SP.label : 'a custom mix') + ', applies again when that is off.';
-          const groupSummary = body.querySelector('#cf-grp-behaves .cf-group-summary');
+          const said = 'FULL ACCESS · ' + overrideBy + ' · Saved ' + (SP ? SP.label : 'custom');
           if (groupSummary) groupSummary.textContent = said;
           const plain = body.querySelector('#ag-access-plain');
           if (plain) plain.textContent = said;
+        } else {
+          if (groupSummary) groupSummary.textContent = SP ? SP.label : 'Custom mix';
+          const plain = body.querySelector('#ag-access-plain');
+          if (plain) plain.textContent = '';
         }
         const reach = body.querySelector('#ag-execution-plain');
-        if (reach) reach.textContent = authority.filesystemLabel + (authority.unrestricted ? '. Full Power overrides the saved profile below.' : '. The selected profile and standing grants apply.');
-        const html = '<p><b>' + esc(authority.approvalLabel) + '</b><br>' + esc(authority.filesystemLabel) + ' · ' + esc(authority.profileLabel) + '</p>' +
+        const filesystem = authority.profile === 'this-computer' && !authority.unrestricted ? 'Local files' : authority.filesystemLabel;
+        if (reach) reach.textContent = filesystem + (authority.unrestricted ? '. Full Access overrides the saved profile below.' : '. The selected profile and standing grants apply.');
+        const html = '<p><b>' + esc(authority.approvalLabel) + '</b><br>' + esc(filesystem) + ' · ' + esc(authority.profileLabel) + '</p>' +
           '<div class="perk-grid">' + view.toolsets.map(t => '<div class="perk' + (t.available ? ' on' : '') + '"><div class="perk-name">' + esc(t.label) + '</div><div class="perk-stat">' +
             (t.available ? (t.consentGated ? 'AVAILABLE · risky actions may ask' : 'AVAILABLE') : !t.enabled ? 'SWITCHED OFF' : 'NEEDS GEAR OR ACCESS') +
             '</div><div class="perk-desc">' + esc(t.grantSource || 'No current grant') + '</div></div>').join('') + '</div>' +
@@ -2550,10 +2556,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         const ready = view.toolsets.filter(x => x.available);
         // in the words TOOLS and the ACCESS tile use (UX night 10-26): "7 of 8 tools ready · CHECK WITH ME", never the
         // sidecar's "ASK — standing grants apply"
-        const postureWord = authority.unrestricted ? 'FULL POWER' : (askingPosture() === 'custom' ? 'custom access' : askingPosture());
+        const postureWord = authority.unrestricted ? 'FULL ACCESS' : (askingPosture() === 'custom' ? 'custom access' : askingPosture());
         const compactHtml = '<p class="ag-can-do"><b>' + ready.length + ' of ' + view.toolsets.length + ' tools ready</b>'
           + (ready.length ? ' · ' + ready.slice(0, 6).map(x => esc(x.label)).join(', ') + (ready.length > 6 ? ' +' + (ready.length - 6) : '') : '')
-          + ' · ' + esc(postureWord) + '</p><button class="bb sm" data-access-full>SEE FULL ACCESS</button>';
+          + ' · ' + esc(postureWord) + '</p><button class="bb sm" data-access-full>VIEW ACCESS</button>';
         targets.forEach(target => {
           if (typeof target.hasAttribute === 'function' && target.hasAttribute('data-access-compact')) {
             target.innerHTML = compactHtml;
@@ -2561,6 +2567,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             target.querySelector('[data-access-full]').onclick = () => { cfOpen.set(a.id + ':cf-grp-behaves', true); consoleSection['agents'] = 'config'; sfx('click'); rerender('agents'); };
             return;
           }
+          target.closest?.('.cf-access-more')?.querySelector('.ag-tool-count')?.replaceChildren(' · ' + ready.length + ' of ' + view.toolsets.length + ' tools ready');
           target.innerHTML = html;
           target.querySelector('[data-access-manage]').onclick = () => openTerm('connectors', 'toolsets');
           target.querySelector('[data-access-settings]').onclick = () => openTerm('settings', 'permissions');
@@ -2568,6 +2575,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         });
       }).catch(() => {
         if (!body.isConnected || body._accessRequest !== request) return;
+        body.querySelector('#ag-access-chips')?.showAccess?.(null, '', true);
+        body.querySelector('.ag-tool-count')?.replaceChildren(' · Tools unavailable');
         targets.forEach(t => { t.textContent = 'Effective access could not be checked. Reopen this panel after reconnecting.'; });
         const summary = body.querySelector('[data-goconfig="ag-approval-card"] .ag-setup-val');
         if (summary) summary.textContent = 'unavailable';
@@ -2949,7 +2958,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       purpose ? fileCard(a, purpose) : '',
       CONFIG_FILES.filter(f => f.key !== 'purpose').map(f => fileCard(a, f)).join(''),
       modelCard(a), personaCard(a),
-      accessAnswerCard(a) + agSkills(a.id), agCommand(a)
+      accessAnswerCard(a), agCommand(a)
     ];
     const summaries = [a.purpose || 'What should this agent do?', 'Its rules and background',
       a.model || 'The station’s AI', (typeof Personas !== 'undefined' && Personas.get(a.personaId)?.name) || 'Station personality',
@@ -3001,7 +3010,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     { id: 'remote-ssh', label: 'REMOTE SSH', plainLabel: 'ANOTHER MACHINE', reach: 1, plain: 'None of your files. Commands run on a different machine you point it at below.', short: 'works on another machine', backend: 'ssh', files: 'synced agent workspace', tools: 'remote terminal + files + connectors', desktop: 'never', desc: 'strict-known-host SSH; pushes the workspace before each command and pulls it back afterward' },
     { id: 'station-gear', label: 'STATION GEAR', plainLabel: 'WHAT I PLACED', reach: 2, plain: 'Only what you placed on the station floor, plus project folders you approved. The default.', short: 'uses only the gear you placed', backend: 'current', files: 'placed gear + approved project folders', tools: 'only tools granted by floor objects', desktop: 'live lease required', desc: 'compatibility profile; the station floor remains the capability authority' },
     { id: 'trusted-project', label: 'TRUSTED PROJECT', plainLabel: 'MY PROJECT FOLDERS', reach: 3, plain: 'Its own workspace plus the project folders you approved — nothing else on this computer.', short: 'reaches your approved project folders', backend: 'local', files: 'workspace + approved project folders', tools: 'terminal + files + connectors', desktop: 'live lease required', desc: 'local project work with the folders you approve' },
-    { id: 'this-computer', label: 'THIS COMPUTER', plainLabel: 'MY WHOLE COMPUTER', reach: 4, plain: 'The whole local computer. In Full Power this includes protected files, arbitrary host commands, visible apps, and screen/input control.', short: 'reaches the whole local computer', backend: 'local', files: 'all host paths in Full Power', tools: 'all available tools + host terminal', desktop: 'Full Power or live lease', desc: 'host-wide authority when paired with Full Power; ASK mode retains approval boundaries' }
+    { id: 'this-computer', label: 'THIS COMPUTER', plainLabel: 'MY WHOLE COMPUTER', reach: 4, plain: 'The whole local computer. In Full Access this includes protected files, arbitrary host commands, visible apps, and screen/input control.', short: 'reaches the whole local computer', backend: 'local', files: 'all host paths in Full Access', tools: 'all available tools + host terminal', desktop: 'Full Access or live lease', desc: 'host-wide authority when paired with Full Access; ASK mode retains approval boundaries' }
   ];
   const EXECUTION_PROFILE_MAX_REACH = 4;
   /* ── STATION POSTURES — the beginner's front door (2026-08-07 round 2) ────────────────────────────
@@ -3031,22 +3040,33 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   const initiativeLabel = (id) => { const r = INITIATIVE_RUNGS.find(x => x.id === id); return r ? r.label : String(id || '').toUpperCase(); };
   const STATION_POSTURES = [
     { id: 'careful', label: 'CHECK WITH ME', approval: 'ask', profile: 'station-gear', level: 'suggest',
-      blurb: 'It asks you before every risky step, and only touches what you placed on the station.',
-      who: 'Best if you are just starting out.',
-      agentBlurb: 'Asks before every risky step. Uses only what you placed on the station.' },
+      blurb: 'Station tools only. Asks before risky steps. Suggests work while away.',
+      agentBlurb: 'Station tools · asks first' },
     { id: 'balanced', label: 'LET IT WORK', approval: 'ask', profile: 'trusted-project', level: 'draft',
-      blurb: 'It still asks before risky steps, but it can work in your project folders. Turns on unattended work: it leaves drafts while you are away.',
-      who: 'The everyday setting.',
-      agentBlurb: 'Asks before risky steps. Can work in your approved project folders.' },
-    { id: 'open', label: 'FULL POWER', approval: 'full', profile: 'this-computer', level: 'full',
-      blurb: 'It never asks and may use the whole local computer to complete your requests. Turns on unattended work while you are away.',
-      who: 'Only when you trust it completely.',
-      agentBlurb: 'Never asks. Can use the whole local computer.' }
+      blurb: 'Asks first in approved folders. Turns on unattended work for drafts.',
+      agentBlurb: 'Approved folders · asks first' },
+    { id: 'open', label: 'FULL ACCESS', approval: 'full', profile: 'this-computer', level: 'full',
+      blurb: 'Whole computer, no prompts. Turns on unattended work.',
+      agentBlurb: 'Whole computer · no prompts' }
   ];
   // the posture ONE agent matches (approval + reach profile), or null = its own custom mix. The station-wide
   // unattended level is not part of a single agent's answer — only the whole-station cards set that.
   const agentPostureOf = (a) => STATION_POSTURES.find(P =>
     (a && a.approvalMode === 'full' ? 'full' : 'ask') === P.approval && executionProfileId(a) === P.profile) || null;
+  async function saveApproval(a, mode) {
+    if (!a || !present.includes(a) || !access.config.setApproval(a.id, mode)) return false;
+    return await App.configSynced() === true && present.includes(a) && a.approvalMode === mode;
+  }
+  // Changing a project or SSH fence while still full can expose the local computer.
+  // Confirm ASK first on a downgrade. On a raise, confirm reach before granting access.
+  async function savePosture(a, P) {
+    if (!a || !present.includes(a)) return false;
+    const lower = a.approvalMode === 'full' && P.approval === 'ask';
+    if (lower && !await saveApproval(a, P.approval)) return false;
+    if (!await access.config.setExecutionProfile(a.id, P.profile)) return false;
+    if (!lower && !await saveApproval(a, P.approval)) return false;
+    return present.includes(a) && agentPostureOf(a) === P;
+  }
   // the fallback is the DEFAULT profile by id, never EXECUTION_PROFILES[0] — the array is ordered by reach,
   // so an index-based fallback would silently relabel an unknown profile as the narrowest one.
   const executionProfileOf = (id) => EXECUTION_PROFILES.find(x => x.id === id) ||
@@ -3059,7 +3079,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     return EXECUTION_PROFILES.some(p => p.id === id) ? id : EXECUTION_PROFILE_DEFAULT;
   }
   // THE REACH FENCE — the page's copy of sidecar/execution-profiles.js fencesHost (one id, locked together by
-  // test/reach-fence.test.js): the reach Full Power never widens past the approved project folders.
+  // test/reach-fence.test.js): the reach Full Access never widens past the approved project folders.
   function reachFencedId(id) { return id === 'trusted-project'; }
   // SANDBOX UNAVAILABLE chip (truthful telemetry): the sidecar's /api/execution-profiles row carries
   // environment.backendMatched from the router's real resolution. When the requested sandbox (Docker /
@@ -3083,7 +3103,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const chips = EXECUTION_PROFILES.map(x => '<button type="button" class="ov-vchip' + (x.id === current ? ' sel' : '') + '" data-execution-profile="' + x.id + '" data-name="' + esc(x.label) + '" data-reach="' + x.reach + '" title="' + esc(x.plain) + '" aria-pressed="' + (x.id === current ? 'true' : 'false') + '">' + reachMeter(x.reach) + esc(x.label) + '</button>').join('');
     return '<div class="cf-card" id="ag-execution-card">' +
       '<div class="cf-head"><span class="cf-file">▣ execution profile</span></div>' +
-      '<div class="cf-desc">Choose an execution profile. Changing the profile alone never grants real mouse, keyboard, or screen control; that requires Full Power or a live desktop-control grant. The effective-access summary above includes Full Power overrides; service connections and operating-system limits still apply.</div>' +
+      '<div class="cf-desc">A profile alone never grants real mouse, keyboard, or screen control. That needs Full Access or a live desktop-control grant.</div>' +
       '<div class="ov-vchips" id="ag-execution-chips">' + chips + '</div>' +
       '<div class="cf-desc pc-plain" id="ag-execution-plain">' + esc(p.plain) + '</div>' +
       '<div class="mc-hint" id="ag-execution-truth">ROUTES NEXT COMMAND TO <b>' + esc(p.backend.toUpperCase()) + '</b> · FILES: ' + esc(p.files) + ' · TOOLS: ' + esc(p.tools) + ' · DESKTOP: ' + esc(p.desktop) + ' · checking availability…</div>' +
@@ -3091,46 +3111,37 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     '</div>';
   }
 
-  /* ACCESS = the SAME three answers as SETTINGS › PERMISSIONS (2026-10-04, "make it less confusing"). This card used
-     to open on two separate controls — a five-rung execution-profile ladder and an ASK / FULL POWER pair — so the
-     dossier asked a different question than the settings pane about the same agent. Now it asks the same one; the
-     two exact controls (unchanged ids + wiring) fold under MORE OPTIONS for the rare case an answer is not enough. */
+  // The same slider as Crew Access, scoped to one agent. Its selection leaves station autonomy alone.
   function accessAnswerCard(a) {
-    const AP = agentPostureOf(a);
-    const chips = STATION_POSTURES.map(P =>
-      '<button type="button" class="ov-vchip' + (AP && AP.id === P.id ? ' sel' : '') + '" data-access-posture="' + P.id + '" data-name="' + esc(P.label) + '" aria-pressed="' + (AP && AP.id === P.id ? 'true' : 'false') + '">' + esc(P.label) + '<span class="acc-line">' + esc(P.agentBlurb) + '</span></button>').join('');
     return '<div class="cf-card" id="ag-access-card">' +
-      '<div class="cf-head"><span class="cf-file">How much can it do?</span></div>' +
-      '<div class="ov-vchips" id="ag-access-chips">' + chips + '</div>' +
-      '<div class="cf-desc pc-plain" id="ag-access-plain">' + (AP ? '' : 'A custom mix. Open More options to see what it can reach and whether it asks first.') + '</div>' +
-      '<div id="ag-access-msg" class="msg"></div>' +
-      '<details class="cf-access-more"' + (executionProfileId(a) === 'remote-ssh' ? ' open' : '') + '><summary>More options — exact reach and asking</summary>' +
-        executionProfileCard(a) + approvalCard(a) +
+      '<div id="ag-access-chips"></div><div id="ag-access-plain" role="status"></div>' +
+      '<details class="cf-access-more"' + (executionProfileId(a) === 'remote-ssh' ? ' open' : '') + '><summary>More options<span class="ag-tool-count"></span></summary>' +
+        executionProfileCard(a) + approvalCard(a) + agSkills(a.id) +
       '</details>' +
     '</div>';
   }
 
   function approvalCard(a) {
     const full = !!(a && a.approvalMode === 'full');
-    // THE FENCE IS A FULL POWER AGENT KEPT TO ITS FOLDERS (2026-11-23). On an agent that still asks first, TRUSTED PROJECT is
-    // only the reach it started with: picking FULL POWER moves it to THIS COMPUTER (app.js liftFenceForFullPower), and the
-    // card says so before the pick. The fence wording is for the agent that has Full Power and was put back on its folders.
+    // THE FENCE IS A FULL ACCESS AGENT KEPT TO ITS FOLDERS (2026-11-23). On an agent that still asks first, TRUSTED PROJECT is
+    // only the reach it started with: picking FULL ACCESS moves it to THIS COMPUTER (app.js liftFenceForFullPower), and the
+    // card says so before the pick. The fence wording is for the agent that has Full Access and was put back on its folders.
     const fenced = reachFencedId(executionProfileId(a)) && full;
     const lifts = reachFencedId(executionProfileId(a)) && !full;
-    // a REMOTE SSH agent's Full Power stays on its own machine (Andrew 2026-10-19) — the card says where it applies
+    // a REMOTE SSH agent's Full Access stays on its own machine (Andrew 2026-10-19) — the card says where it applies
     const remote = executionProfileId(a) === 'remote-ssh';
     const chip = (id, label, desc, sel) =>
       '<button type="button" class="ov-vchip' + (sel ? ' sel' : '') + '" data-approval="' + id + '" data-name="' + esc(label) + '" data-tip="' + esc(desc) + '" aria-pressed="' + (sel ? 'true' : 'false') + '">' + esc(label) + '</button>';
     return '<div class="cf-card" id="ag-approval-card">' +
       '<div class="cf-head"><span class="cf-file">approval prompts</span></div>' +
       '<div class="cf-desc">' + (remote
-        ? 'ASK pauses before risky calls and keeps its commands inside its folder on the other machine. FULL POWER never asks and lifts that folder limit — <b>on that machine only</b>: it gets nothing on this computer. <code>/yolo</code> is the Full Power shortcut.'
-        : 'ASK respects the selected reach profile and pauses before risky calls. ' + (fenced
-          ? 'FULL POWER never asks, but this agent\'s reach is TRUSTED PROJECT, so it still reaches only your approved project folders: nothing else on this computer.'
-          : 'FULL POWER authorizes the whole local computer: all available tools, host paths, arbitrary commands, visible apps, and screen/input control.' + (lifts ? ' Picking it moves the reach from TRUSTED PROJECT to THIS COMPUTER; pick TRUSTED PROJECT again afterwards to keep the agent to your project folders.' : '')) + ' <code>/yolo</code> is the Full Power shortcut.') + '</div>' +
+        ? 'Full Access lifts the folder limit <b>on that machine only</b>. No local control.'
+        : fenced ? 'Full Access stays inside approved project folders. No prompts.'
+        : 'Full Access allows files, commands and screen control on this computer without asking.' +
+          (lifts ? ' This changes Trusted Project to This Computer.' : '')) + '</div>' +
       '<div class="ov-vchips" id="ag-approval-chips">' +
         chip('ask', 'ASK FOR APPROVAL', 'stops to check with you before it writes, runs, or reaches out', !full) +
-        chip('full', 'FULL POWER', remote ? 'never asks; any command on its own machine, nothing on this computer' : fenced ? 'never asks, inside your approved project folders only' : 'uses the whole local computer without approval prompts', full) +
+        chip('full', 'FULL ACCESS', remote ? 'never asks; any command on its own machine, nothing on this computer' : fenced ? 'never asks, inside your approved project folders only' : 'uses the whole local computer without approval prompts', full) +
       '</div>' +
       '<div id="ag-approval-msg" class="msg"></div>' +
     '</div>';
@@ -3216,7 +3227,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       pane.scrollTop = Math.max(0, target.offsetTop - pane.offsetTop - 8);
     }));
     body.querySelectorAll('[data-cf-group]').forEach(group => {
-      group.addEventListener('toggle', () => { if (group.isConnected) cfOpen.set(group.dataset.cfGroup, group.open); });
+      group.addEventListener('toggle', () => { if (group.isConnected) {
+        cfOpen.set(group.dataset.cfGroup, group.open);
+        if (group.open && group.id === 'cf-grp-behaves' && group.closest('.con-pane') && group.getBoundingClientRect().bottom > group.closest('.con-pane').getBoundingClientRect().bottom)
+          group.scrollIntoView({ block: 'nearest' });
+      } });
     });
     body.querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', () => {
       agEdit[b.dataset.edit] = true; agEditBase[b.dataset.edit] = { id: a && a.id, text: docVal(a, b.dataset.edit) };
@@ -3341,7 +3356,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const paintBackendTruth = (row) => {
         const routed = String((row && row.profile && row.profile.effectiveBackend) || 'unknown').toUpperCase();
         const availability = String((row && row.environment && row.environment.availability && row.environment.availability.state) || 'unknown').toUpperCase();
-        if (epTruth) epTruth.innerHTML = sandboxChip(row) + 'ROUTES NEXT COMMAND TO <b>' + esc(routed) + '</b> · AVAILABILITY <b>' + esc(availability) + '</b>. Current reach is shown in effective access above.';
+        if (epTruth) epTruth.innerHTML = sandboxChip(row) + 'ROUTES NEXT COMMAND TO <b>' + esc(routed) + '</b> · AVAILABILITY <b>' + esc(availability) + '</b>';
       };
       Harness.api.get('/api/execution-profiles').then(j => paintBackendTruth((j && j.agents || []).find(x => x.agentId === (a && a.id)))).catch(() => paintBackendTruth(null));
       let epArmed = null;
@@ -3376,13 +3391,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       let apArmed = null;
       const apDisarm = () => { if (apArmed) { apArmed.textContent = apArmed.dataset.name; apArmed.classList.remove('arm'); apArmed = null; } };
       const curMode = (a && a.approvalMode === 'full') ? 'full' : 'ask';
-      apWrap.querySelectorAll('.ov-vchip').forEach(chip => chip.addEventListener('click', () => {
+      apWrap.querySelectorAll('.ov-vchip').forEach(chip => chip.addEventListener('click', async () => {
         const id = chip.dataset.approval;
         if (!id || id === curMode) { apDisarm(); return; }
         if (id === 'full' && apArmed !== chip) {
           apDisarm(); apArmed = chip;
           chip.classList.add('arm');
-          chip.textContent = 'FULL POWER — SURE?';
+          chip.textContent = 'FULL ACCESS — SURE?';
           sfx('click');
           return;
         }
@@ -3390,33 +3405,40 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (!(access.config && access.config.setApproval)) { setApMsg('approval change unavailable', false); sfx('bad'); return; }
         const ok = access.config.setApproval(a && a.id, id);
         if (ok === false) { setApMsg('could not change approval', false); sfx('bad'); return; }
-        notify(id === 'full' ? ((a && a.name) || 'agent') + (executionProfileId(a) === 'remote-ssh' ? ' now has Full Power on its own remote machine' : ' now has Full Power over the local computer') : ((a && a.name) || 'agent') + ' will ask before risky moves again', id === 'full' ? 'warn' : 'good');
+        apWrap.inert = true;
+        const synced = await App.configSynced().catch(() => false);
+        apWrap.inert = false;
+        if (!synced || a.approvalMode !== id) { setApMsg('Approval change not confirmed.', false); sfx('bad'); return; }
+        notify(id === 'full' ? ((a && a.name) || 'agent') + (executionProfileId(a) === 'remote-ssh' ? ' now has Full Access on its own remote machine' : ' now has Full Access over the local computer') : ((a && a.name) || 'agent') + ' will ask before risky moves again', id === 'full' ? 'warn' : 'good');
         sfx('click'); rerender('agents');
       }));
     }
-    // THE THREE ANSWERS (ACCESS card) — the same two write paths the settings rows use (reach first, then asking),
-    // reporting what actually landed; FULL POWER keeps the two-press confirm; the held answer is a no-op.
     const accWrap = body.querySelector('#ag-access-chips');
-    if (accWrap) {
-      const accMsg = body.querySelector('#ag-access-msg');
-      const held = agentPostureOf(a);
-      accWrap.querySelectorAll('[data-access-posture]').forEach(chip => {
-        const P = STATION_POSTURES.find(x => x.id === chip.dataset.accessPosture);
-        if (!P || (held && held.id === P.id)) return;
-        const apply = () => {
-          if (!(access.config && access.config.setExecutionProfile && access.config.setApproval)) { if (accMsg) accMsg.textContent = 'access change unavailable'; sfx('bad'); return; }
-          chip.disabled = true;
-          Promise.resolve(access.config.setExecutionProfile(a && a.id, P.profile))
-            .then(okP => !!okP && !!access.config.setApproval(a && a.id, P.approval))
-            .catch(() => false)
-            .then(ok => {
-              notify(ok ? ((a && a.name) || 'agent') + ' set to ' + P.label : 'could not change ' + ((a && a.name) || 'agent') + ' — it kept its previous setting', ok ? (P.id === 'open' ? 'warn' : 'good') : 'bad');
-              sfx(ok ? 'click' : 'bad'); rerender('agents');
-            });
-        };
-        if (P.id === 'open') ArmConfirm.wire(chip, { armedLabel: 'SURE? WHOLE COMPUTER', restLabel: P.label, timeoutMs: 4000, onArm: () => sfx('bad'), onConfirm: apply });
-        else chip.addEventListener('click', apply);
-      });
+    if (accWrap && a) {
+      const name = a.name || a.id;
+      const applyOne = async P => {
+        const advanced = accWrap.closest('#ag-access-card').querySelector('.cf-access-more');
+        advanced.inert = true;
+        let ok = false;
+        try {
+          ok = await savePosture(a, P);
+        } finally {
+          advanced.inert = false;
+          notify(ok ? name + ' set to ' + P.label : name + ' access change not confirmed', ok ? (P.id === 'open' ? 'warn' : 'good') : 'bad');
+          if (accWrap.isConnected) rerender('agents');
+        }
+      };
+      const update = CrewAccess.mount(accWrap, STATION_POSTURES, applyOne, sfx, name);
+      accWrap.showAccess = (authority, override, failed) => {
+        const lock = failed ? 'UNAVAILABLE' : !authority ? 'CHECKING…' : override ? 'OVERRIDE ON' :
+          !(access.config?.setApproval && access.config?.setExecutionProfile) ? 'READ ONLY' : '';
+        const saved = agentPostureOf(a);
+        const current = !lock && saved && (saved.id === 'open' ? authority.unrestricted : !authority.source) ? saved : null;
+        update({ key: [lock, override, a.approvalMode, executionProfileId(a)].join('|'), current, lock,
+          summary: failed ? 'Reopen to check access.' : !authority ? 'Checking access…' : override ? 'Full Access for all agents. Change the override in Settings.'
+            : lock ? 'Access controls unavailable.' : 'Custom limits. See More options.' });
+      };
+      accWrap.showAccess(null);
     }
     body.querySelectorAll('[data-away-open]').forEach(b => { b.onclick = () => { if (window.AutomationWindow) window.AutomationWindow.openAway(a.id); }; });
   }
@@ -4103,7 +4125,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const block = (id, label) => '<div class="sec" id="' + id + '"><span class="sec-l">' + label + '</span><span class="sec-r"></span><span class="sec-nd"></span></div>';
     const sections = [
       { id: 'market', label: 'SKILL MARKET', glyph: '▦', desc: 'New skills for your crew, from StarNet and the community. Installing one switches it on for every agent.', build: frag(secMarket + block('ab-exchange', 'ADD FROM A LINK') + secExchange) },
-      { id: 'library', label: 'SKILLS', glyph: '▤', desc: 'What your crew knows how to do. Switch a skill on or off; agents use it when a task needs it, with the tools they already have.', build: frag(agentPicker + secLibrary + block('ab-agent-skills', 'LEARNED SKILLS') + secAgent) }
+      { id: 'library', label: 'SKILLS', glyph: '▤', build: frag('<div class="skill-picker">' + agentPicker + '<span>Switches apply to every agent.</span></div>' + secLibrary + block('ab-agent-skills', 'LEARNED SKILLS') + secAgent) }
     ];
     function wire() {
       loadSkillMarket(agentId);
@@ -4480,12 +4502,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const active = skills.filter(s => s.enabled && s.available).length;
     const agentName = ((present.find(x => x && x.id === agentId) || {}).name) || agentId;   // ORG P21: the agent this list was loaded for
     const groups = groupSkillsByState(skills);
-    let html = '<div class="sk-lib-sum">' + skills.length + ' skill' + (skills.length === 1 ? '' : 's') +
-      ' · <b>' + active + '</b> active for ' + esc(agentName) + '</div>';
+    let html = '<div class="sk-lib-sum"><b>' + active + ' / ' + skills.length + ' skill' + (skills.length === 1 ? '' : 's') + '</b> active for ' + esc(agentName) + '</div>';
     // A pill SWITCH (the user's choice) — reads unambiguously as a control, not a status dot. data-toggle drives the round-trip.
     const switchHTML = (s) =>
       '<button class="sk-switch ' + (s.enabled ? 'on' : 'off') + '" role="switch" aria-checked="' + (s.enabled ? 'true' : 'false') + '" ' +
-        'aria-label="Turn ' + (s.enabled ? 'off' : 'on') + ' ' + esc(s.name) + '" ' +
+        'aria-label="Turn ' + (s.enabled ? 'off' : 'on') + ' ' + esc(s.name) + ' for every agent" ' +
         'data-toggle="' + esc(s.slug) + '" data-enabled="' + (s.enabled ? 'true' : 'false') + '" title="' + (s.enabled ? 'Turn OFF' : 'Turn ON') + ' this skill station-wide">' +
         '<span class="sk-sw-track"><span class="sk-sw-knob"></span></span>' +
         '<span class="sk-sw-label">' + (s.enabled ? 'Enabled' : 'Disabled') + '</span>' +
@@ -4493,7 +4514,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // A SEPARATE readiness chip — the floor's grant, never merged with the switch. READY (green) or NEEDS GEAR (amber).
     const readyChip = (s, missing) => s.available
       ? '<span class="sk-ready ok">READY</span>'
-      : '<span class="sk-ready gear">NEEDS ' + missing.map(objLabel).join(' + ') + '</span>';
+      : '<span class="sk-ready gear">NEEDS ' + missing.map(r => esc(objLabel(r))).join(' + ') + '</span>';
     const reqBadges = (s) => (s.requires || []).length
       ? s.requires.map(r => '<span class="sk-badge ' + (placedSet[r] ? 'have' : 'miss') + '">' + objLabel(r) + '</span>').join('')
       : '<span class="sk-badge free">no gear needed</span>';
@@ -4501,22 +4522,24 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const placeBtns = (missing) => missing.map(r =>
       '<button class="sk-place" data-place="' + esc(r) + '" title="Open BUILD MODE to place ' + skArt(objLabel(r)) + esc(objLabel(r)) + '">→ PLACE ' + esc(objLabel(r)) + '</button>').join('');
     let ci = 0;
+    const icons = { communication: 'chat', creative: 'spark', engineering: 'gear', marketing: 'target',
+      operations: 'sliders', productivity: 'clock', research: 'search', writing: 'pen' };
     const card = (s) => {
       const missing = (s.requires || []).filter(r => !placedSet[r]);
       const state = s.enabled ? (s.available ? 'on' : 'want') : 'off';
+      const glyph = icons[String(s.category).toLowerCase()] || 'puzzle';
+      const icon = typeof RailIcons !== 'undefined' ? RailIcons.svg(glyph) : '';
       return '<div class="sk-card ' + state + '" style="--ci:' + (ci++) + '">' +
           '<div class="sk-card-head">' +
-            '<div class="sk-card-main">' +
-              '<div class="sk-name-row"><span class="sk-name">' + esc(s.name) + '</span>' +
-                (s.category ? '<span class="sk-badge cat">' + esc(String(s.category).toUpperCase()) + '</span>' : '') +
-                (s.enabled ? readyChip(s, missing) : '<span class="sk-ready">TURNED OFF</span>') + '</div>' +
-              '<div class="sk-desc">' + esc(s.description) + '</div>' +
-
-              (missing.length ? '<div class="sk-place-row">' + placeBtns(missing) + '</div>' : '') +
-            '</div>' +
-          '</div>' +
-          '<div class="sk-card-actions"><button class="sk-expand" data-expand="' + esc(s.slug) + '" aria-expanded="false" aria-label="Read instructions for ' + esc(s.name) + '">Read instructions</button>' + switchHTML(s) + '</div>' +
-          '<div class="sk-body"><div class="sk-detail-label">Required gear</div><div class="sk-reqs">' + reqBadges(s) + '</div><div class="sk-detail-label">Instructions</div><div class="sk-instructions">' + (typeof Deliverables !== 'undefined' && Deliverables.safeMarkdown ? Deliverables.safeMarkdown(s.body || '') : '<pre>' + esc(s.body || '') + '</pre>') + '</div>' +
+            '<button type="button" class="sk-expand" data-expand="' + esc(s.slug) + '" aria-expanded="false" aria-label="Read instructions for ' + esc(s.name) + '">' +
+              '<span class="sk-emblem" aria-hidden="true">' + icon + '</span><span class="sk-name">' + esc(s.name) + '</span>' +
+              (s.enabled ? readyChip(s, missing) : '<span class="sk-ready">OFF</span>') +
+            '</button>' + switchHTML(s) + '</div>' +
+          (s.enabled && missing.length ? '<div class="sk-place-row">' + placeBtns(missing) + '</div>' : '') +
+          '<div class="sk-body">' + (s.category ? '<div class="sk-detail-label">' + esc(s.category) + '</div>' : '') +
+            '<div class="sk-desc">' + esc(s.description) + '</div>' +
+            (!s.enabled && missing.length ? '<div class="sk-place-row">' + placeBtns(missing) + '</div>' : '') +
+            '<div class="sk-detail-label">Required gear</div><div class="sk-reqs">' + reqBadges(s) + '</div><div class="sk-detail-label">Instructions</div><div class="sk-instructions">' + (typeof Deliverables !== 'undefined' && Deliverables.safeMarkdown ? Deliverables.safeMarkdown(s.body || '') : '<pre>' + esc(s.body || '') + '</pre>') + '</div>' +
             (s.market ? '<div class="sk-attr">' + (s.shelf === 'originals' ? 'StarNet Original, installed from the Skill Market' : 'From the Skill Market' + (s.author ? ' · by ' + esc(s.author) : '')) + (s.license ? ' · ' + esc(s.license) : '') + '</div>'
               : s.author ? '<div class="sk-attr">Ported from ' + esc(s.author) + (s.license ? ' · ' + esc(s.license) : '') + '</div>' : '') +
           '</div>' +
@@ -4534,17 +4557,18 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (offFold) offFold.querySelector('summary').addEventListener('click', () => { skLibOffOpen = !offFold.open; });
     host.querySelectorAll('[data-toggle]').forEach(btn => btn.addEventListener('click', () => {
       const slug = btn.dataset.toggle, next = btn.dataset.enabled !== 'true';
-      btn.classList.add('busy');
+      btn.classList.add('busy'); btn.disabled = true;
+      const failed = () => { btn.classList.remove('busy'); btn.disabled = false; notify('Skill change not saved.', 'bad'); };
       Harness.api.post('/api/skills/toggle', { slug: slug, enabled: next })
-        .then(({ ok, j: res }) => { if (ok && res && res.ok) { sfx('click'); loadSkillLibrary(agentId); skillsChanged(); } else { btn.classList.remove('busy'); } })
-        .catch(() => btn.classList.remove('busy'));
+        .then(({ ok, j: res }) => { if (ok && res && res.ok) { sfx('click'); loadSkillLibrary(agentId); skillsChanged(); } else failed(); })
+        .catch(failed);
     }));
     host.querySelectorAll('[data-place]').forEach(btn => btn.addEventListener('click', () => {
       sfx('click'); placeGearForSkill(btn.dataset.place, agentName);
     }));
     host.querySelectorAll('[data-expand]').forEach(btn => btn.addEventListener('click', () => {
       const card = btn.closest('.sk-card'); if (!card) return;
-      const opened = card.classList.toggle('open'); btn.textContent = opened ? 'Hide instructions' : 'Read instructions'; btn.setAttribute('aria-expanded', String(opened)); sfx('click');
+      const opened = card.classList.toggle('open'); btn.setAttribute('aria-label', (opened ? 'Hide' : 'Read') + ' instructions for ' + btn.querySelector('.sk-name').textContent); btn.setAttribute('aria-expanded', String(opened)); sfx('click');
     }));
   }
 
@@ -4698,7 +4722,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   }
   function skillsIntro(a) {
     const n = '<b>' + esc((a && (a.name || a.id)) || 'this agent') + '</b>';
-    return 'Reusable procedures ' + n + ' created or learned. These appear as a compact index in ' + n + '’s future runs; it loads the full body only when a task matches.';
+    return 'Reusable procedures ' + n + ' created or learned.';
   }
   // ORG P21: open SETTINGS › LOOK & SOUND with VOICE FOR already on this agent (the existing picker, preselected)
   // The settings window can be rebuilt right after it opens (the credits re-read rerenders it), which drops a
@@ -4916,7 +4940,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (!skills.length && !(review.candidates || []).length && !review.error) {
       // the agent by name, like the line above it (UX night 10-26)
       const who = (present.find(x => x && x.id === agentId) || {}).name || 'This agent';
-      host.innerHTML = '<div class="sk-loading">' + esc(who) + ' has not learned any skills yet. Skills it writes or learns while working show up here.</div>'; return;
+      host.innerHTML = '<div class="sk-loading">' + esc(who) + ' has no learned skills yet.</div>'; return;
     }
     const active = skills.filter(s => s.state !== 'archived').length;
     const archived = skills.length - active;
@@ -8426,7 +8450,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<div class="prov-list">' + providersHtml() + '</div>' +
       '<h4 class="ms-h">API KEYS</h4>' +
       '<div class="key-list">' + keysHtml() + '</div>' +
-      '<p class="set-about">Your keys stay on this computer, always masked; the desktop app keeps them in the system keychain when it can.</p>' +
+      '<p class="set-about">Keys stay masked on this computer. The desktop app uses your keychain when available.</p>' +
       // Service keys and sign-ins live in Connect, outside the model provider list.
       '<p class="set-about">A key for any other service goes in CONNECT › ABILITIES › CONNECTED › API KEYS; Gmail, Notion and other sign-in services connect from SERVICES beside it.</p>' +
       '<div class="mc-acts"><button type="button" class="bb sm" data-act="to-service-keys">▸ CONNECT › API KEYS</button></div>' +
@@ -8440,22 +8464,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // NO inner "AUTONOMY" h4 — the console section head already prints the title AND its desc line directly
       // above this pane, so the h4 was a second copy of both (the PROVIDERS rule; ONE label per anchor).
       '<p class="set-about" id="auto-desc">' + esc((typeof AutonomyStore !== 'undefined' && AutonomyStore.describe) ? AutonomyStore.describe() : '') + '</p>' +
-      /* CONTROL-GROUP SUB-LABELS (2026-08-13). Each of these used to be
-         `<div class="set-row"><span class="dim">INITIATIVE — does it start work on its own</span></div>`:
-         one dim span at body size, which is the SAME treatment the pane's ordinary prose gets, so the
-         labels of the dials did not read as labels at all. `.set-sub` splits the name from its gloss —
-         the name carries the phosphor, the gloss stays dim — and is shared with NIGHT SHIFT / the other
-         panes so every settings sub-label looks the same. Pure presentation; no ids or handlers move. */
-      /* ONE QUESTION UP FRONT (2026-10-04, "make it less confusing"): what does it do on its own? The other two
-         dials (how far, how often) and DIRECTION (where) are tuning, so they share ONE fold below — they used to
-         be three equal rows plus a fold, which read as four questions a newcomer had to answer. */
-      '<div class="set-sub"><span class="set-sub-k">ON ITS OWN</span><span class="set-sub-d">what it does while you are away</span></div>' +
+      '<div class="set-sub"><span class="set-sub-k">ON ITS OWN</span></div>' +
       '<div class="set-themes" id="auto-init">' +
         // rung names come from INITIATIVE_RUNGS (the ONE table trust offers and PERMISSIONS notices read too)
         INITIATIVE_RUNGS.map(r => '<button class="set-theme" data-init="' + r.id + '" data-tip="' + esc(r.tip) + '">' + esc(r.label) + '</button>').join('') +
       '</div>' +
-      '<p class="mc-hint">The three answers in PERMISSIONS set this too.</p>' +
-      '<details class="cf-group set-fold" id="auto-direction-fold"><summary><h4 class="ms-h">FINE-TUNE <span class="dim">— how far, how often, and where</span></h4></summary>' +
+      '<p class="mc-hint">Permissions presets also set autonomy.</p>' +
+      '<details class="cf-group set-fold" id="auto-direction-fold"><summary><h4 class="ms-h">FINE-TUNE <span class="dim">Reach, pace &amp; focus</span></h4></summary>' +
       '<div class="set-sub"><span class="set-sub-k">REACH</span><span class="set-sub-d">how far an unattended action may go</span></div>' +
       '<div class="set-themes" id="auto-reach">' +
         '<button class="set-theme" data-reach="observe" data-tip="read / research only — writes nothing">OBSERVE</button>' +
@@ -8480,11 +8495,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<div class="set-sub"><span class="set-sub-k">DIRECTION</span><span class="set-sub-d">where its unattended work should go</span></div>' +
       '<div class="set-sub"><span class="set-sub-k">FOCUS</span><span class="set-sub-d" id="auto-focus">…</span></div>' +
       '<div class="set-row ns-steer"><input id="auto-steer" class="key-input" type="text" autocomplete="off" placeholder="Project folder, thread:&lt;id&gt;, or goal"><button class="bb xs" id="auto-steer-set">SET FOCUS</button><button class="bb xs" id="auto-steer-clear" style="display:none">CLEAR</button></div>' +
-      '<div class="mc-hint">a steer outranks learned evidence (~7 days, or until cleared). It only redirects the unattended priority — no new access.</div>' +
+      '<div class="mc-hint">Lasts about 7 days or until cleared. Access stays the same.</div>' +
       '<div class="set-sub"><span class="set-sub-k">OFF-LIMITS</span><span class="set-sub-d">it will never pick these on its own</span></div>' +
       '<div class="key-list" id="auto-avoid"><p class="set-about">reading directives…</p></div>' +
       '<div class="set-row ns-steer"><input id="auto-avoid-ref" class="key-input" type="text" autocomplete="off" placeholder="a project folder, thread:&lt;id&gt;, or goal to rule out"><button class="bb xs" id="auto-avoid-add">ADD EXCLUSION</button></div>' +
-      '<div class="mc-hint">off-limits holds until you remove it. You can still work there yourself — it only stops the station choosing it unattended.</div>' +
+      '<div class="mc-hint">Applies to unattended work until you remove it.</div>' +
       '<div class="set-sub"><span class="set-sub-k">LEARNED INTERESTS</span><span class="set-sub-d">what it thinks you keep coming back to</span></div>' +
       '<div class="key-list" id="auto-interests"><p class="set-about">reading interests…</p></div>' +
       '</details>' +
@@ -8499,7 +8514,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
        away. This block (status, decision trail, last report) now renders INSIDE the AUTONOMY section, under the dial
        it reports on. "Night shift" stays only as the internal name of the server-side driver (routes, ids, files). */
     const secAwayActivity =
-      '<h4 class="ms-h">WHILE YOU’RE AWAY <span class="dim">— what autonomy did, and why</span></h4>' +
+      '<h4 class="ms-h">WHILE YOU’RE AWAY</h4>' +
       // NIGHT SHIFT — the honest live status of the server-owned night shift (NS-4). Every line maps to a field of
       // GET /api/nightshift/status + /api/autonomy/ledger; painted live from the routes (never invented). The
       // decision trail is the scrollable recent act/decline log. Loading/error states are honest, never fake-zero.
@@ -8539,38 +8554,19 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<div class="set-row"><button class="bb sm" id="ns-report-btn">▤ LAST REPORT</button></div>' +
       '<div id="ns-report"></div>';
     const secPermissions =
-      /* PERMISSIONS — ONE QUESTION (2026-10-04, Andrew: "make it less confusing").
-         Round 3 (08-07) left every permission visible, which made the pane honest but long: three postures,
-         then a crew table, two sweep buttons that repeated the postures, a master override, a second copy of
-         the AUTONOMY ladder and the approvals ledger — five ways to answer one question.
-         Now the pane answers it once and steps down only where an answer can differ:
-           AT A GLANCE   — what the station is allowed to do right now, COUNTED from the live roster.
-           THE QUESTION  — three postures. One click and you are done.
-           EACH CREW MEMBER — the SAME three answers per agent (the "except this one" override); the exact
-                           reach ladder / ask-or-not / sandbox for that agent fold under its own row.
-           ALWAYS-YES    — the standing approvals ledger. A revocation you cannot find is not revocable,
-                           so it stays on screen.
-           ADVANCED (closed) — the whole-station Full Power override + Safe Cell maintenance. The override
-                           is reported in the glance AND on every crew row whenever it is ON, so folding the
-                           switch never hides its EFFECT.
-         The four-rung unattended ladder lives in AUTONOMY only; a posture still sets it (one click, one truth).
-         No inner "PERMISSIONS" h4 — the console section head already prints it (the PROVIDERS rule). */
-      '<div id="perm-glance" class="perm-glance"><p class="pg-line">reading your crew…</p></div>' +
-      // ── THE QUESTION — three postures. One click sets reach, asks-first and the unattended level together for
-      // the whole station. Painted by paintPostures(): a card highlights only when every component matches.
-      '<div class="perm-postures" id="perm-postures"><p class="set-about">reading your station…</p></div>' +
-      // ── EACH CREW MEMBER — visible, directly under the cards it overrides. One collapsed row per agent.
-      '<h4 class="ms-h">EACH CREW MEMBER <span class="dim">— give one agent a different answer</span></h4>' +
+      '<div class="perm-postures" id="perm-postures" data-search="crew access full power autonomy approval permissions"><p class="set-about">Reading access…</p></div>' +
+      '<div id="perm-glance" class="perm-glance"></div>' +
+      '<h4 class="ms-h">EACH CREW MEMBER</h4>' +
       '<div class="perm-list" id="perm-crew"></div>' +
       // ── ALWAYS-YES — what you already said ALWAYS to. Visible: a revocation you cannot find is not revocable.
       // its tip says what happens to an ask nobody answers (org P02), filled from the sidecar's own timeout (consentTipText)
-      '<h4 class="ms-h" id="perm-standing-h" data-tip="' + esc(consentTipText(null)) + '">STANDING APPROVALS <span class="dim">— things you said ALWAYS to</span></h4>' +
+      '<div class="perm-ledger"><h4 class="ms-h" id="perm-standing-h" data-tip="' + esc(consentTipText(null)) + '">STANDING APPROVALS</h4>' +
       '<p class="set-about perm-lede" id="perm-status" aria-live="polite">checking standing approvals…</p>' +
-      '<div class="key-list perm-grants" id="perm-grants"></div>' +
+      '<div class="key-list perm-grants" id="perm-grants"></div></div>' +
       // ── ADVANCED — ONE fold, never a fold inside a fold. The override's EFFECT is never hidden (glance + rows).
       '<details class="perm-fold" id="perm-advanced">' +
-        '<summary>Advanced — whole-station override &amp; Safe Cell</summary>' +
-        '<div id="perm-bypass" class="perm-master"><p class="perm-m-desc">checking the Full Power override…</p></div>' +
+        '<summary>Advanced · Station override &amp; Safe Cell</summary>' +
+        '<div id="perm-bypass" class="perm-master"><p class="perm-m-desc">checking the Full Access override…</p></div>' +
         '<div id="perm-exec-policy"></div>' +
       '</details>';
     const secBudget =
@@ -8659,7 +8655,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
        hardcoded here, so it can never drift from what the provider actually offers. */
     const secLiveVoice =
       '<h4 class="ms-h">SPOKEN VOICE</h4>' +
-      '<p class="set-about">Choose a station default for LIVE VOICE, or assign each agent a built-in, keyless voice for spoken replies and hands-free conversations. Changes apply to the next reply or new Live Voice session. Saved in this app or browser.</p>' +
+      '<p class="set-about">Pick a default voice or set one per agent. Changes apply to the next reply or new Live Voice session.</p>' +
       '<div class="set-row"><label for="set-lv-agent">VOICE FOR</label><select id="set-lv-agent" class="fbc-sel"><option value="">Station default</option>' +
         present.map(a => '<option value="' + esc(a.id) + '">' + esc(a.name || a.id) + '</option>').join('') + '</select></div>' +
       '<button class="bb sm" id="set-lv-inherit" hidden>USE STATION DEFAULT</button>' +
@@ -8716,7 +8712,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<h4 class="ms-h">DISPLAY</h4>' +
       // TEXT SIZE — the laptop-readability dial (2026-07-19): every panel, window and COMMS face reads at the
       // chosen percent; above 100 it is the words that grow, not the boxes around them (textsize.js).
-      '<div class="set-row"><span class="dim">TEXT SIZE — AUTO matches this screen; bigger sizes grow the words, the frame stays slim</span></div>' +
+      '<div class="set-row"><span class="dim">TEXT SIZE</span></div>' +
       '<div class="set-themes" id="set-textsize">' +
       TEXT_SCALES.map(([v, name]) => {
         const cur = Number(s.textScale) || 0;
@@ -8726,12 +8722,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '</div>' +
       // SESSION ROWS — what one row of the SESSIONS rail is allowed to say. Sits with TEXT SIZE
       // because it is the same kind of dial: how much of a fixed-width rail one entry may spend.
-      '<div class="set-row"><span class="dim">SESSION ROWS — COMPACT is one line each; INBOX shows the agent, a wrapping title, and the latest message so you can tell sessions apart without opening them</span></div>' +
+      '<div class="set-row"><span class="dim">CHAT ROWS</span></div>' +
       '<div class="set-themes" id="set-sessionrow">' +
       EasyPanel.choices('srow', ROW_STEPS, resolveSessionRow(s.sessionRow)) +
       '</div>' +
       // The six launchers stay fixed. This preference controls progressive system discovery.
-      '<div class="set-row"><span class="dim">STATION DOCK — GROW WITH ME introduces features as you use the station. SHOW EVERYTHING marks them all as discovered.</span></div>' +
+      '<div class="set-row"><span class="dim">STATION DOCK</span></div>' +
       '<div class="set-themes" id="set-stationdock">' +
       [['staged', 'GROW WITH ME'], ['all', 'SHOW EVERYTHING']].map(([v, name]) => {
         const cur = (typeof Systems !== 'undefined' && Systems.staged && Systems.staged()) ? 'staged' : 'all';
@@ -8745,16 +8741,16 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // something, which is not what most of them report. There is no OFF: the station is a CRT.
       // SCREEN FLICKER lives here too — it is a CRT effect, not a display one.
       '<h4 class="ms-h">CRT <span class="dim">— how strong the tube reads</span></h4>' +
-      '<div class="set-row"><span class="dim">DULLED thins the glass over the panels &amp; COMMS so text sits clearer under it. The station keeps its tube either way.</span></div>' +
+      '<div class="set-row"><span class="dim">DULLED softens the glass effect for easier reading.</span></div>' +
       '<div class="set-themes" id="set-crtglass">' +
       EasyPanel.choices('glass', GLASS_STEPS, resolveGlass(s.crtGlass)) +
       '</div>' +
       '<label class="set-slider"><span class="set-slider-name">STATIC LEVEL</span><input type="range" id="set-static" min="0" max="200" step="5" aria-describedby="set-static-help" value="' + clampN(s.staticLevel, 0, 200, 100) + '"><span class="set-slider-val" id="set-static-val">' + clampN(s.staticLevel, 0, 200, 100) + '%</span></label>' +
-      '<p class="mc-hint" id="set-static-help">Film grain over the station view. 0% removes static; 100% is the default. Changes preview and save immediately.</p>' +
+      '<p class="mc-hint" id="set-static-help">0% removes static. Default 100%.</p>' +
       '<label class="set-row"><input type="checkbox" id="set-flicker" ' + (s.flicker ? 'checked' : '') + '> SCREEN FLICKER</label>' +
       // TERMINAL AUDIO is a sound control, not a display one — its own header (it also gates notification chimes).
       '<h4 class="ms-h">SOUND</h4>' +
-      '<label class="set-row"><input type="checkbox" id="set-sound" ' + (s.sound ? 'checked' : '') + '> TERMINAL AUDIO <span class="dim">— all terminal sounds, including clicks &amp; completion chimes</span></label>' +
+      '<label class="set-row"><input type="checkbox" id="set-sound" ' + (s.sound ? 'checked' : '') + '> TERMINAL AUDIO <span class="dim">— clicks &amp; chimes</span></label>' +
       '<label class="set-row"><input type="checkbox" id="set-sound-hum" ' + (s.soundHum ? 'checked' : '') + '> BACKGROUND HUM <span class="dim">— awakening ambience (needs TERMINAL AUDIO on)</span></label>' +
       '<label class="set-row"><input type="checkbox" id="set-sound-heartbeat" ' + (s.soundHeartbeat ? 'checked' : '') + '> HEARTBEAT <span class="dim">— awakening pulse (needs TERMINAL AUDIO on)</span></label>' +
       '<div class="dim">Turn off the hum and heartbeat to keep just the clicks and chimes.</div>' +
@@ -8845,7 +8841,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         }
         group.appendChild(node);
       });
-          if (typeof EasyPanel !== 'undefined') EasyPanel.cards(el, 'set:' + ((groups.find(g => g.querySelector('h4.ms-h')) || el).textContent || '').slice(0, 24));
+      if (typeof EasyPanel !== 'undefined') EasyPanel.cards(el, 'set:' + ((groups.find(g => g.querySelector('h4.ms-h')) || el).textContent || '').slice(0, 24));
       el.querySelectorAll('label.set-row, label.set-check').forEach(label => {
         const input = label.querySelector('input[type="checkbox"]');
         if (!input) return;
@@ -8856,7 +8852,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         label.classList.add('settings-toggle-row');
         input.setAttribute('role', 'switch');
       });
-      // Show what each autonomy choice means without requiring hover or memorized terminology.
+      // Show the daily limits beside the pace choices.
       el.querySelectorAll('#auto-init button, #auto-reach button, #auto-pace button').forEach(btn => {
         const help = btn.getAttribute('title');
         if (!help) return;
@@ -8867,6 +8863,14 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       });
     }
     const frag = html => (el => { el.innerHTML = html; arrangeSettingsPane(el); });  // curried: fill a pane element with a fragment
+    // Use the existing menu row for live values. Read from the same saved
+    // settings and selected controls as the editors, including asynchronous voices.
+    function settingValue(control, text) {
+      const line = control?.closest('.ez-card')?.querySelector('.ez-head .ez-line');
+      if (!line || !text) return;
+      if (line.textContent !== text) line.textContent = text;
+      line.classList.add('is-value');
+    }
     function wireLiveVoice(host) {
       const wrap = host && host.querySelector ? host.querySelector('#set-lv-voices') : null;
       if (!wrap) return;
@@ -8885,6 +8889,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const paint = (list, chosen, assigned) => {
         inherit.hidden = !target.value;
         inherit.disabled = !assigned;
+        const selected = list.find(v => v.id === chosen);
+        settingValue(wrap, selected ? selected.label : 'Choose voice');
         if (!list.length) { wrap.innerHTML = '<span class="dim">the speech engine has not reported its voices yet</span>'; return; }
         const group = sex => list.filter(v => v.sex === sex);
         const row = v => '<button class="set-theme ' + (v.id === chosen ? 'sel' : '') + '" aria-pressed="' +
@@ -8913,6 +8919,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const effectMsg = host.querySelector('#set-lv-effect-msg');
       const paintEffect = () => {
         const cur = (typeof Voice !== 'undefined' && Voice.voiceEffect) ? Voice.voiceEffect() : '';
+        settingValue(effects, cur || 'Auto');
         effects.querySelectorAll('[data-lv-effect]').forEach(btn => {
           const on = btn.getAttribute('data-lv-effect') === cur;
           btn.classList.toggle('sel', on); btn.setAttribute('aria-pressed', on ? 'true' : 'false');
@@ -8955,7 +8962,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (typeof OutputBrowser !== 'undefined' && OutputBrowser.mountSettings) OutputBrowser.mountSettings(el, arrangeSettingsPane);
         // SAVED SIGN-INS: STEP-IN is no longer a standing dock button, so the sign-ins it keeps get a door here
         const row = mkEl('div', 'set-row');
-        row.appendChild(mkEl('span', 'dim', 'SAVED SIGN-INS — the browser sign-ins your agents reuse, from times you took the wheel '));
+        row.appendChild(mkEl('span', 'dim', 'Sign-ins shared with agents'));
         const b = mkEl('button', 'bb sm', 'OPEN SAVED SIGN-INS'); b.type = 'button'; b.id = 'set-open-signins';
         b.addEventListener('click', () => { sfx('click'); openTerm('stepin'); });
         row.appendChild(b); el.appendChild(row);
@@ -9003,6 +9010,24 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     wireBackup(host);
     wireDiagnostics(host);
     const appMsg = () => host.querySelector('#appearance-msg');
+    const looks = host.querySelector('[data-section="appearance"] .settings-pane');
+    if (looks) {
+      const showValues = () => {
+        const at = sel => looks.querySelector(sel);
+        settingValue(at('[data-t]'), s.theme);
+        settingValue(at('#set-screen-style'), resolveScreenStyle(s.screenStyle));
+        settingValue(at('#set-hue'), s.themeHue + '° · ' + s.themeSat + '%');
+        settingValue(at('#set-room-light'), resolveRoomLighting(s.roomLighting) + '%');
+        settingValue(at('#set-backdrop'), at('#set-backdrop .sel .set-bd-name')?.textContent);
+        settingValue(at('#set-textsize'), s.textScale ? s.textScale + '%' : 'Auto');
+        settingValue(at('#set-crtglass'), at('#set-crtglass .sel')?.textContent);
+        settingValue(at('#set-sound'), s.sound ? 'On' : 'Off');
+      };
+      showValues();
+      looks.addEventListener('click', showValues);
+      looks.addEventListener('input', showValues);
+      looks.addEventListener('change', showValues);
+    }
     // switch theme in place — applySettings repaints via the body class; do NOT rerender (it would wipe an open key editor).
     const hueIn = host.querySelector('#set-hue'), satIn = host.querySelector('#set-sat'), glowIn = host.querySelector('#set-glow'), brightIn = host.querySelector('#set-bright');
     const sliderVal = (id, txt) => { const e = host.querySelector(id); if (e) e.textContent = txt; };
@@ -9582,10 +9607,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // re-read the status shortly after so the ⛔ HALTED card clears (or appears) from the ROUTE's truth, never a guess.
       host.querySelectorAll('#auto-init [data-init], #auto-reach [data-reach], #auto-pace [data-pace]')
         .forEach(b => b.addEventListener('click', () => { setTimeout(refreshPanel, 600); }));
-      // a PERMISSIONS posture sets the level too (the old level row's job) — its cards are repainted wholesale, so
-      // listen on the stable host rather than on cards that will be replaced.
+      // Slider, key and stop presses all refresh the away status after the save settles.
       const postureHost = host.querySelector('#perm-postures');
-      if (postureHost) postureHost.addEventListener('click', e => { if (e.target.closest('[data-posture]')) setTimeout(refreshPanel, 600); });
+      if (postureHost) postureHost.addEventListener('access-applied', () => setTimeout(refreshPanel, 600));
     }
     // PERMISSIONS panel — the never→fully-autonomous LEVEL chooser + the OS-style standing-grant list
     // (permissionsstore). Grants live server-side, so paint from cache now, refresh from the sidecar, repaint. A
@@ -9613,7 +9637,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         return (typeof Permissions !== 'undefined' && Permissions.grantAgeText) ? Permissions.grantAgeText(at, Date.now()) : '';
       };
       const pempty = () => (typeof Permissions !== 'undefined' && Permissions.emptyApprovals) ? Permissions.emptyApprovals()
-        : 'No standing approvals yet — when you answer ALWAYS to a permission prompt, it appears here.';
+        : 'No standing approvals yet. Choose ALWAYS to save one.';
       const renderGrants = (snap) => {
         const curated = pcurated(); const caps = heroCapsNow(); const rows = [];
         // THE LEDGER (P0-5) — every capability ACTUALLY blessed right now: what, WHEN, and a per-row REVOKE. A held
@@ -9654,10 +9678,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         // Kept visually separate from the ledger so the offer is never mistaken for an active approval.
         const offers = curated.filter(k => held.indexOf(k) < 0);
         if (offers.length) {
-          rows.push('<div class="set-row"><span class="dim">— pre-approve a capability —</span></div>');
+          rows.push('<details class="perm-offers"><summary>Pre-approve a capability</summary>');
           offers.forEach(k => {
             rows.push('<div class="set-row"><span class="perm-label">' + esc(plabel(k)) + '</span> <button class="bb sm" data-perm-grant="' + esc(k) + '">GRANT</button></div>');
           });
+          rows.push('</details>');
         }
         return rows.join('');
       };
@@ -9680,7 +9705,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (!policyHost) return;
         const idleMinutes = Number(truth && truth.policy && truth.policy.idleCleanupMinutes);
         policyHost.innerHTML =
-          '<p class="set-about perm-lede">A crew member on SAFE CELL runs inside a Docker container. This stops the containers that have been sitting idle — it <b>never deletes</b> them and it refuses to touch one that is still working, so nothing in them is lost.</p>' +
+          '<p class="set-about perm-lede">Stop idle Docker containers without deleting them. Active containers keep running.</p>' +
           '<div class="set-row perm-policy-row"><label for="exec-idle-min">STOP AFTER (MINUTES)</label>' +
             '<input id="exec-idle-min" class="key-input" type="number" min="0" max="1440" step="1" value="' + esc(String(Number.isFinite(idleMinutes) ? idleMinutes : 60)) + '">' +
             '<button class="bb sm" data-exec-policy-save>SAVE POLICY</button></div>' +
@@ -9696,55 +9721,24 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           }).catch(() => { notify('could not save cleanup policy', 'bad'); refreshExecutionProfiles(); });
         });
       };
-      /* AT A GLANCE — the plain-sentence summary, counted from the SAME live records the rows render, so it
-         can never claim a posture the roster does not hold. The standing floor is stated here once, in
-         ordinary words, because "what can it never do to me" is the first thing a beginner wants answered. */
+      // Show only exceptions to the active preset. Remote and project-only access
+      // stay fenced even when the whole-station override is on.
       const paintGlance = () => {
         if (!glanceWrap) return;
         const snap = PermissionsStore.snapshot() || {};
         const bypassOn = !!(snap.loaded && (snap.masterBypass || snap.envFullAccess));
-        const n = present.length;
-        const noPrompt = present.filter(a => a && a.approvalMode === 'full').length;
-        const asks = n - noPrompt;
-        // who holds Full Power over THIS computer: a REMOTE SSH agent's stays on its own machine (Andrew 2026-10-19)
-        const remoteN = present.filter(a => executionProfileId(a) === 'remote-ssh').length;
-        const hostFullN = bypassOn ? n - remoteN : present.filter(a => a && a.approvalMode === 'full' && executionProfileId(a) !== 'remote-ssh').length;
-        const remoteFullN = bypassOn ? remoteN : noPrompt - hostFullN;
-        // Whole sentences per branch rather than glued fragments — a concatenated subject and verb
-        // disagree the moment the crew count is 1 ("Your one crew member stops and ask you").
-        const everyone = (verbSingular, verbPlural) => n === 1
-          ? 'Your one crew member ' + verbSingular
-          : 'All ' + n + ' of your crew ' + verbPlural;
-        let head;
-        if (!n) head = 'No crew on the station yet. Nothing can run until you summon someone.';
-        else if (bypassOn) {
-          // a REMOTE SSH agent's Full Power stays on its own machine (Andrew 2026-10-19): never count it as holding this computer
-          const localN = n - remoteN;
-          head = !remoteN ? everyone('has', 'have') + ' Full Power over the local computer — the whole-station switch is ON.'
-            : !localN ? everyone('has', 'have') + ' Full Power on ' + (n === 1 ? 'its' : 'their') + ' own remote machine' + (n === 1 ? '' : 's') + ' and none over this computer — the whole-station switch is ON.'
-            : localN + ' of your ' + n + ' crew ' + (localN === 1 ? 'has' : 'have') + ' Full Power over the local computer; ' + remoteN + ' on another machine ' + (remoteN === 1 ? 'keeps' : 'keep') + ' it there — the whole-station switch is ON.';
-        }
-        else if (!noPrompt) head = everyone('stops and asks', 'stop and ask') + ' you before anything risky.';
-        else if (!asks) head = everyone('runs', 'run') + ' without stopping to ask you.';
-        else head = asks + ' of your ' + n + ' crew ask before anything risky; ' + noPrompt + ' run' + (noPrompt === 1 ? 's' : '') + ' without asking.';
-        // The host-wide meaning of FULL POWER is stated only when someone actually HOLDS it — on a station where
-        // everyone asks, the warning was a paragraph about a state that did not exist. When the whole-station
-        // override is the reason, the glance says where to turn it off (it lives in the ADVANCED fold).
+        const holders = present.filter(a => a && (bypassOn || a.approvalMode === 'full'));
+        const remote = holders.filter(a => executionProfileId(a) === 'remote-ssh').length;
+        const projects = holders.filter(a => reachFencedId(executionProfileId(a))).length;
+        const local = holders.length - remote - projects;
         glanceWrap.classList.toggle('loud', bypassOn);
         glanceWrap.innerHTML =
-          '<p class="pg-line">' + esc(head) + '</p>' +
-          (hostFullN ? '<p class="pg-floor">FULL POWER is host-wide: it may use protected files, arbitrary commands, visible apps, and screen/input control. Full Power applies watched or unattended.' +
-            (bypassOn && !snap.envFullAccess ? ' Turn the whole-station override off under <b>Advanced</b> below.' : '') + '</p>' : '') +
-          // only remote holders: say what their Full Power is, not the host-wide paragraph about a state nobody here holds
-          (remoteFullN ? '<p class="pg-floor">FULL POWER on a REMOTE SSH agent stays on its own machine: there it never asks and is not held to its folder. It gets nothing on this computer.' +
-            (!hostFullN && bypassOn && !snap.envFullAccess ? ' Turn the whole-station override off under <b>Advanced</b> below.' : '') + '</p>' : '') +
-          // a station with no credential-store key does not seal its permission files (GHSA-2hpj #3): said here, plainly
-          (snap.loaded && snap.sealed === false ? '<p class="pg-floor pg-unsealed">This station has no credential-store key, so its permission files are not sealed: a program running as you could change who has Full Access. The StarNet app seals them.</p>' : '');
+          (local ? '<p class="pg-floor">Full Access includes protected files, commands, apps and screen control, even unattended.</p>' : '') +
+          (remote ? '<p class="pg-floor">Remote SSH access stays on the remote machine.</p>' : '') +
+          (projects ? '<p class="pg-floor">Trusted Project access stays inside approved folders.</p>' : '') +
+          (bypassOn && !snap.envFullAccess ? '<p class="pg-floor">Turn the station override off in <b>Advanced</b>.</p>' : '') +
+          (snap.loaded && snap.sealed === false ? '<p class="pg-floor pg-unsealed">Permissions unsealed. Programs running as you could change Full Access.</p>' : '');
       };
-      /* ── THE POSTURE FRONT DOOR ────────────────────────────────────────────────────────────────────
-         A posture is a SHORTCUT FOR SETTING VALUES, never a badge. It highlights only when every one of
-         its components already matches the live state, so a station the user hand-tuned reads CUSTOM
-         rather than being falsely claimed by the nearest card. */
       const postureWrap = host.querySelector('#perm-postures');
       const activePosture = () => {
         if (!present.length) return null;
@@ -9754,62 +9748,52 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           present.every(a => (a.approvalMode === 'full' ? 'full' : 'ask') === P.approval && executionProfileId(a) === P.profile) &&
           snap.level === P.level) || null;
       };
+      const applyPosture = async P => {
+        const agents = present.slice();
+        if (!agents.length) return;
+        // Both writers post the entire roster. Serialize them so the next member
+        // cannot race a desk confirmation, and wait for any approval rollback.
+        const res = [];
+        for (const a of agents) {
+          let ok = false;
+          try {
+            ok = await savePosture(a, P);
+          } catch (_) { /* a refusal or disconnect leaves this member unconfirmed */ }
+          res.push({ ok });
+        }
+        const done = res.filter(r => r.ok).length;
+        const complete = done === agents.length && present.length === agents.length &&
+          present.every(a => agents.includes(a) && agentPostureOf(a) === P);
+        let levelFailed = !complete;
+        if (complete) {
+          try {
+            const saved = await PermissionsStore.setLevel(P.level);
+            levelFailed = !saved || !!saved.error || saved.level !== P.level;
+          } catch (_) { levelFailed = true; }
+        }
+        refreshExecutionProfiles(); repaintPerm(); repaintDial();
+        postureWrap.dispatchEvent(new Event('access-applied'));
+        const r = { done, of: agents.length };
+        if (done !== r.of || levelFailed) {
+          return !done ? 'Access change not confirmed. Try again.' : r.done + ' of ' + r.of + ' crew set to ' + P.label +
+            (levelFailed ? ' — autonomy not confirmed' : '');
+        }
+      };
+      const updateAccess = postureWrap && CrewAccess.mount(postureWrap, STATION_POSTURES, applyPosture, sfx);
       const paintPostures = () => {
-        if (!postureWrap) return;
-        const on = activePosture();
+        if (!updateAccess) return;
+        const snap = PermissionsStore.snapshot() || {};
         const can = !!(access.config && access.config.setApproval && access.config.setExecutionProfile);
-        postureWrap.innerHTML =
-          '<div class="pp-head"><span class="pp-q">HOW MUCH SHOULD YOUR CREW DO ON ITS OWN?</span>' +
-            '<span class="pp-state' + (on ? ' matched' : '') + '">' + (on ? 'SET TO ' + esc(on.label) : 'CUSTOM — your crew have different answers, see below') + '</span></div>' +
-          '<div class="pp-cards">' + STATION_POSTURES.map(P =>
-            '<button class="pp-card' + (on && on.id === P.id ? ' sel' : '') + (P.id === 'open' ? ' danger' : '') + '" data-posture="' + P.id + '"' +
-              ' data-name="' + esc(P.label) + '" aria-pressed="' + (on && on.id === P.id ? 'true' : 'false') + '"' + (can ? '' : ' disabled') + '>' +
-              '<span class="pp-name">' + esc(P.label) + '</span>' +
-              '<span class="pp-blurb">' + esc(P.blurb) + '</span>' +
-              '<span class="pp-who">' + esc(P.who) + '</span>' +
-            '</button>').join('') + '</div>' +
-          '<p class="pp-foot">Pick one and you are done. Everything below is optional.</p>';
-        // Applying: count what ACTUALLY changed and report that number. setApproval returns false for an
-        // agent deleted from another surface mid-click, and setExecutionProfile can be refused by the
-        // station — a blanket "posture applied" over a partly-failed sweep is the app asserting a state
-        // the harness never reached.
-        const apply = (P) => Promise.all(present.map(a =>
-          Promise.resolve(access.config.setExecutionProfile(a.id, P.profile))
-            .then(okP => ({ ok: !!okP && !!access.config.setApproval(a.id, P.approval) }))
-            .catch(() => ({ ok: false }))
-        )).then(res => {
-          const done = res.filter(r => r.ok).length;
-          return Promise.resolve(PermissionsStore.setLevel(P.level))
-            .then(() => ({ done: done, of: present.length }))
-            .catch(() => ({ done: done, of: present.length, levelFailed: true }));
-        });
-        const run = (btn, P) => {
-          btn.disabled = true;
-          apply(P).then(r => {
-            refreshExecutionProfiles(); repaintPerm(); repaintDial();
-            notify(!r.done
-              ? (present.length ? 'nothing changed — the station kept its previous settings' : 'no crew to change — summon an agent first')
-              : r.done + ' of ' + r.of + ' crew set to ' + P.label + (r.levelFailed ? ' — the unattended level could not be saved' : ''),
-              (!r.done || r.levelFailed) ? 'bad' : (P.id === 'open' ? 'warn' : 'good'));
-          });
-        };
-        // FULL POWER is the broadest action in the product, so it keeps the house two-press confirm — but
-        // a posture card is three stacked spans, and ArmConfirm's textContent swap would flatten it to one
-        // line. Arm the NAME span only, exactly as the reach chips arm their meter.
-        let armed = null;
-        const disarm = () => { if (armed) { armed.el.querySelector('.pp-name').textContent = armed.P.label; armed.el.classList.remove('armed'); delete armed.el.dataset.armed; armed = null; } };
-        postureWrap.querySelectorAll('[data-posture]').forEach(btn => {
-          const P = STATION_POSTURES.find(x => x.id === btn.getAttribute('data-posture'));
-          if (!P || btn.disabled) return;
-          btn.addEventListener('click', () => {
-            if (P.id !== 'open') { disarm(); sfx('click'); run(btn, P); return; }
-            if (armed && armed.el === btn) { disarm(); sfx('bad'); run(btn, P); return; }
-            disarm(); armed = { el: btn, P: P }; btn.classList.add('armed'); btn.dataset.armed = '1';
-            btn.querySelector('.pp-name').textContent = 'SURE? WHOLE COMPUTER';
-            sfx('bad');
-            setTimeout(() => { if (armed && armed.el === btn) disarm(); }, 4000);
-          });
-        });
+        const override = snap.loaded && (snap.masterBypass || snap.envFullAccess);
+        const noPrompt = present.filter(a => a && a.approvalMode === 'full').length;
+        const lock = !snap.loaded ? 'UNAVAILABLE' : override ? 'OVERRIDE ON' : !present.length ? 'NO CREW' : !can ? 'READ ONLY' : '';
+        const summary = !snap.loaded ? 'Waiting for the permissions service.' : override
+          ? (snap.envFullAccess ? 'The environment forces Full Access. See Advanced.' : 'Station access overrides individual approvals.')
+          : !present.length ? 'Summon an agent to set access.' : !can ? 'Access controls unavailable.'
+          : (present.length - noPrompt) + ' of ' + present.length + ' ' + (present.length - noPrompt === 1 ? 'asks' : 'ask') +
+            ' before risky steps. A preset changes the whole crew.';
+        const key = JSON.stringify([lock, snap.envFullAccess, snap.level, present.map(a => [a.id, a.approvalMode, executionProfileId(a)])]);
+        updateAccess({ key, lock, current: activePosture(), summary });
       };
       /* (`permCrewOpen` is module-scope — see its declaration up top. paintCrew replaces every row
          wholesale, which is deliberate ("nothing survives to leak"), and it is also driven by the 1s
@@ -9819,7 +9803,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (!crewList) return;
         paintGlance();
         paintPostures();
-        if (!present.length) { crewList.innerHTML = '<p class="set-about">No crew yet — summon an agent and it will appear here with its own two settings.</p>'; return; }
+        if (!present.length) { crewList.innerHTML = '<p class="set-about">No crew yet.</p>'; return; }
         const can = !!(access.config && access.config.setExecutionProfile);
         const canAsk = !!(access.config && access.config.setApproval);
         const truth = lastTruth;
@@ -9863,10 +9847,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           // beside it named the CURRENT one ("ASKS") — two opposite words on one row, read as a contradiction.
           const askChips =
             '<button class="ov-vchip' + (full ? '' : ' sel') + '" data-ap-flip="' + esc(String(a.id)) + '" data-ap-to="ask" data-name="YES — ASK ME" aria-pressed="' + (full ? 'false' : 'true') + '">YES — ASK ME</button>' +
-            '<button class="ov-vchip' + (full ? ' sel' : '') + '" data-ap-flip="' + esc(String(a.id)) + '" data-ap-to="full" data-name="NO — JUST DO IT" aria-pressed="' + (full ? 'true' : 'false') + '">NO — JUST DO IT</button>';
+            '<button class="ov-vchip' + (full ? ' sel' : '') + '" data-ap-flip="' + esc(String(a.id)) + '" data-ap-to="full" data-name="FULL ACCESS" aria-pressed="' + (full ? 'true' : 'false') + '">FULL ACCESS</button>';
           // the EFFECTIVE posture — what this agent will actually do on its next risky call
           const effFull = full || overridden;
-          // THE REACH FENCE (sidecar/execution-profiles.js fencesHost): under TRUSTED PROJECT, Full Power never asks but
+          // THE REACH FENCE (sidecar/execution-profiles.js fencesHost): under TRUSTED PROJECT, Full Access never asks but
           // still reaches only the approved project folders, so the stored reach DOES limit it and is named as the limit
           const fenced = effFull && reachFencedId(id);
           /* THE ROW COLLAPSES (2026-08-14, Andrew: "it will be annoying for people who have 10+ agents").
@@ -9888,35 +9872,35 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
              answer it holds (or CUSTOM — a hand-set mix of reach + asking that no card names) and what that
              means; opening it offers the three answers; the exact reach ladder, ask-or-not and sandbox fold
              under MORE OPTIONS for the rare case a card is not enough. The badge reports the EFFECTIVE state:
-             under the whole-station override every row reads FULL POWER, and the stored answer stays visible. */
+             under the whole-station override every row reads FULL ACCESS, and the stored answer stays visible. */
           const AP = agentPostureOf(a);
-          const badge = effFull ? 'FULL POWER' : (AP ? AP.label : 'CUSTOM');
+          const badge = effFull ? 'FULL ACCESS' : (AP ? AP.label : 'CUSTOM');
           // under the override the clause leads with what the agent returns to: the collapsed row ellipses it at ~40 characters,
-          // and "whole-station override is ON · returns to FU…" cut off the one fact it is there for (the badge says FULL POWER)
+          // and "whole-station override is ON · returns to FU…" cut off the one fact it is there for (the badge says FULL ACCESS)
           const stateLine = overridden
-            ? (AP ? 'returns to ' + AP.label : 'returns to its custom mix') + ' when the whole-station override is off'
-            : (AP ? AP.agentBlurb : fenced ? 'full power · only my project folders' : full ? (id === 'remote-ssh' ? 'full power · on its own remote machine' : 'full power · the whole local computer') : 'asks first · ' + p.short);
+            ? (AP ? 'returns to ' + AP.label : 'returns to its custom mix') + ' when the override is off'
+            : (AP ? AP.agentBlurb : fenced ? 'full access · only my project folders' : full ? (id === 'remote-ssh' ? 'full access · on its own remote machine' : 'full access · the whole local computer') : 'asks first · ' + p.short);
           const postureChips = STATION_POSTURES.map(P =>
             '<button class="ov-vchip pc-posture' + (AP && AP.id === P.id ? ' sel' : '') + (P.id === 'open' ? ' danger' : '') + '" data-agent-posture="' + P.id + '" data-agent="' + esc(String(a.id)) + '"' +
               ' title="' + esc(P.agentBlurb) + '" aria-pressed="' + (AP && AP.id === P.id ? 'true' : 'false') + '"' + (can && canAsk ? '' : ' disabled') + '>' + esc(P.label) + '</button>').join('');
           return '<details class="perm-agent perm-crew-row' + (effFull ? ' full' : '') + (overridden ? ' overridden' : '') + '" data-profile-agent="' + esc(String(a.id)) + '" data-ssh-configured="' + (sshConfigured ? '1' : '0') + '"' +
               (permCrewOpen.has(String(a.id)) ? ' open' : '') + '>' +
-            '<summary class="pc-head">' +
-              '<span class="pa-name">' + esc(a.name || a.id) + '</span>' +
+            '<summary class="pc-head' + (AP && !overridden ? ' pc-preset' : '') + '">' + crewPortrait(a) +
+              '<span class="pa-name" data-tip="' + esc(a.name || a.id) + '">' + esc(a.name || a.id) + '</span>' +
               '<span class="pa-mode">' + esc(badge) + '</span>' +
               '<span class="pa-state">' + esc(stateLine) + '</span>' +
               '<span class="pc-caret" aria-hidden="true">▸</span>' +
             '</summary>' +
             '<div class="ov-vchips pc-chips pc-posture-chips">' + postureChips + '</div>' +
             (AP ? '' : '<p class="pc-plain">A custom mix — ' + (fenced
-              // TRUSTED PROJECT is the one reach Full Power keeps (execution-profiles.js reachesWholeHost)
-              ? 'it has <b>full power</b> inside <b>' + esc(p.plainLabel.toLowerCase()) + '</b> only: nothing else on this computer'
+              // TRUSTED PROJECT is the one reach Full Access keeps (execution-profiles.js reachesWholeHost)
+              ? 'it has <b>full access</b> inside <b>' + esc(p.plainLabel.toLowerCase()) + '</b> only: nothing else on this computer'
               : full
               // approvalMode 'full' with any other reach is the whole local computer (unrestrictedHostNow): the saved reach limits nothing
               ? (id === 'remote-ssh'
-                // REMOTE SSH keeps its machine under Full Power (index.js remoteMachineNow): there the reach IS the limit
-                ? 'it has <b>full power on its own remote machine</b> and none over this computer'
-                : 'it has <b>full power</b> over the whole local computer; the saved reach below does not limit it')
+                // REMOTE SSH keeps its machine under Full Access (index.js remoteMachineNow): there the reach IS the limit
+                ? 'it has <b>full access on its own remote machine</b> and none over this computer'
+                : 'it has <b>full access</b> over the whole local computer; the saved reach below does not limit it')
               : 'it reaches <b>' + esc(p.plainLabel.toLowerCase()) + '</b> and asks before risky steps') + '. Pick an answer above to reset it, or fine-tune below.</p>') +
             '<details class="mc-adv pc-exact"' + (permExactOpen.has(String(a.id)) || id === 'remote-ssh' ? ' open' : '') + ' data-exact-agent="' + esc(String(a.id)) + '"><summary>More options — exact reach, asking, sandbox</summary>' +
             '<div class="pc-axis">' +
@@ -9924,24 +9908,24 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
               // `pc-reach-chips` lays the five rungs out as an EVEN grid rather than a flex-wrap (an ordered scale
               // must read as one). (CSS-only; the chips themselves are unchanged.)
               (can ? '<div class="ov-vchips pc-chips pc-reach-chips">' + reachChips + '</div>' : '<span class="pc-plain">' + esc(p.label) + '</span>') +
-              '<p class="pc-plain">' + (fenced ? esc(p.plain) + ' Full Power does not widen it.'
+              '<p class="pc-plain">' + (fenced ? esc(p.plain) + ' Full Access does not widen it.'
                 : effFull ? (id === 'remote-ssh'
-                  ? 'Full Power keeps it on the other machine: there it never asks and is not held to its folder. It gets nothing on this computer.'
-                  : 'Full Power currently overrides this stored reach profile; the profile applies again when Full Power is turned off.') : esc(p.plain)) + '</p>' +
+                  ? 'Full Access keeps it on the other machine: there it never asks and is not held to its folder. It gets nothing on this computer.'
+                  : 'Full Access currently overrides this stored reach profile; the profile applies again when Full Access is turned off.') : esc(p.plain)) + '</p>' +
               '<p class="mc-hint pc-truth">' + sandboxChip(row) + 'routes next command to <b>' + esc(routed) + '</b> · availability <b>' + esc(availability) + '</b> · files: ' + esc(p.files) + ' · tools: ' + esc(p.tools) + ' · desktop ' + esc(p.desktop) + '</p>' +
             '</div>' +
             '<div class="pc-axis pc-ask-axis">' +
-              '<span class="pc-q">AUTHORITY' + (overridden ? ' <span class="pc-ovr">— OVERRIDDEN BY WHOLE-STATION FULL POWER</span>' : '') + '</span>' +
+              '<span class="pc-q">AUTHORITY' + (overridden ? ' <span class="pc-ovr">— OVERRIDDEN BY WHOLE-STATION FULL ACCESS</span>' : '') + '</span>' +
               (canAsk ? '<div class="ov-vchips pc-chips">' + askChips + '</div>' : '') +
               '<p class="pc-plain">' + (fenced
-                ? 'It never stops to ask' + (overridden ? ' (the whole-station Full Power switch is ON)' : '') + ', inside its approved project folders only. A path outside them asks you on a watched run and is refused on an unattended one; screen and mouse control need a live desktop lease.'
+                ? 'It never stops to ask' + (overridden ? ' (the whole-station Full Access switch is ON)' : '') + ', inside its approved project folders only. A path outside them asks you on a watched run and is refused on an unattended one; screen and mouse control need a live desktop lease.'
                 : id === 'remote-ssh' && (overridden || full)
-                // a REMOTE SSH agent's Full Power stays on its own machine (Andrew 2026-10-19, index.js remoteMachineNow)
-                ? (overridden ? 'The whole-station Full Power switch is ON. ' : '') + 'On its own remote machine it never asks and may run any command, outside its folder too. It has no authority over this computer: no host files, apps, screen or input.'
+                // a REMOTE SSH agent's Full Access stays on its own machine (Andrew 2026-10-19, index.js remoteMachineNow)
+                ? (overridden ? 'The whole-station Full Access switch is ON. ' : '') + 'On its own remote machine it never asks and may run any command, outside its folder too. It has no authority over this computer: no host files, apps, screen or input.'
                   + (overridden && !full ? ' Turn that switch off and it goes back to stopping for your yes, as selected here.' : '')
                 : overridden
-                ? 'The whole-station Full Power switch is ON, so this agent has host-wide authority right now. ' + (full
-                  ? 'It is also set to retain Full Power on its own.'
+                ? 'The whole-station Full Access switch is ON, so this agent has host-wide authority right now. ' + (full
+                  ? 'It is also set to retain Full Access on its own.'
                   : 'Turn that switch off and it goes back to stopping for your yes, as selected here.')
                 : full
                   ? 'It may use the whole local computer without pausing: available tools, host files, arbitrary commands, visible apps, and screen/input control.'
@@ -9951,6 +9935,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             '</details>' +
             '</details>';
         }).join('');
+        if (typeof AgentPortraits !== 'undefined') {
+          crewList.querySelectorAll('.crew-portrait img').forEach((img, i) => AgentPortraits.paint(img, present[i]));
+        }
         wireCrew();
       };
       // Wiring is its own pass so paintCrew stays a pure template; every handler is re-bound against THIS
@@ -9969,24 +9956,18 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           const id = String(box.dataset.exactAgent || '');
           if (box.open) permExactOpen.add(id); else permExactOpen.delete(id);
         }));
-        /* THE THREE ANSWERS, per agent. One click writes BOTH halves of the answer through the same two paths the
-           cards use (setExecutionProfile, then setApproval) and reports what ACTUALLY landed — a refused profile
-           change leaves asking untouched rather than half-applying. FULL POWER keeps the house two-press confirm;
-           an answer the agent already holds does nothing. */
+        // Per-agent presets use the same acknowledged writes as both sliders.
         crewList.querySelectorAll('[data-agent-posture]').forEach(b => {
           const P = STATION_POSTURES.find(x => x.id === b.getAttribute('data-agent-posture'));
           const id = b.getAttribute('data-agent');
           if (!P || b.disabled || b.classList.contains('sel')) return;
-          const agentName = () => { const a = present.find(x => String(x.id) === id); return a ? (a.name || a.id) : id; };
-          const apply = () => {
+          const apply = async () => {
             b.disabled = true;
-            Promise.resolve(access.config.setExecutionProfile(id, P.profile))
-              .then(okP => !!okP && !!access.config.setApproval(id, P.approval))
-              .catch(() => false)
-              .then(ok => {
-                notify(ok ? agentName() + ' set to ' + P.label : 'could not change ' + agentName() + ' — it kept its previous setting', ok ? (P.id === 'open' ? 'warn' : 'good') : 'bad');
-                refreshExecutionProfiles();
-              });
+            const a = present.find(x => String(x.id) === id);
+            const name = a?.name || id;
+            const ok = await savePosture(a, P).catch(() => false);
+            notify(ok ? name + ' set to ' + P.label : name + ' access change not confirmed', ok ? (P.id === 'open' ? 'warn' : 'good') : 'bad');
+            refreshExecutionProfiles();
           };
           if (P.id === 'open') ArmConfirm.wire(b, { armedLabel: 'SURE? WHOLE COMPUTER', restLabel: P.label, timeoutMs: 4000, onArm: () => sfx('bad'), onConfirm: () => { sfx('bad'); apply(); } });
           else b.addEventListener('click', () => { sfx('click'); apply(); });
@@ -10065,15 +10046,14 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         crewList.querySelectorAll('[data-ap-flip]').forEach(b => {
           const id = b.getAttribute('data-ap-flip'), to = b.getAttribute('data-ap-to');
           if (b.classList.contains('sel')) return;   // already the live state — nothing to apply
-          // setApproval returns false when the roster no longer holds that id (deleted from another
-          // surface while this panel sat open). Repaint either way — the list is what is WRONG in that
-          // case — and say so, rather than leaving a dead chip that silently does nothing.
-          const apply = () => {
-            const ok = access.config.setApproval(id, to);
+          const apply = async () => {
+            b.disabled = true;
+            const a = present.find(x => String(x.id) === id);
+            const ok = await saveApproval(a, to).catch(() => false);
             paintCrew();
-            if (!ok) notify('that agent is no longer on the roster — the list has been refreshed', 'warn');
+            if (!ok) notify(a ? 'Approval change not confirmed.' : 'That agent is no longer on the roster.', 'warn');
           };
-          if (to === 'full') ArmConfirm.wire(b, { armedLabel: 'SURE? GRANT FULL POWER', restLabel: 'NO — JUST DO IT', timeoutMs: 4000, onArm: () => sfx('bad'), onConfirm: () => { sfx('bad'); apply(); } });
+          if (to === 'full') ArmConfirm.wire(b, { armedLabel: 'SURE? GRANT FULL ACCESS', restLabel: 'FULL ACCESS', timeoutMs: 4000, onArm: () => sfx('bad'), onConfirm: () => { sfx('bad'); apply(); } });
           else b.addEventListener('click', () => { sfx('click'); apply(); });
         });
       };
@@ -10119,8 +10099,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         // the card: title + live state chip · one description paragraph · the control on its OWN line ·
         // a hairline-separated floor note. The button never sits inside the prose (it read as part of
         // the sentence), and the state is a chip so ON/OFF is legible without reading the paragraph.
-        const floorNote = 'When ON, this is host-wide authority: protected files, arbitrary commands, visible apps, and real mouse &amp; screen control are in scope.';
-        const head = (chip, chipCls) => '<div class="perm-m-head"><span class="perm-m-title">FULL POWER OVERRIDE</span>' +
+        const floorNote = 'Includes protected files, arbitrary commands, visible apps and screen control. Project and SSH limits still apply.';
+        const head = (chip, chipCls) => '<div class="perm-m-head"><span class="perm-m-title">FULL ACCESS OVERRIDE</span>' +
           '<span class="perm-m-chip' + (chipCls ? ' ' + chipCls : '') + '">' + chip + '</span></div>';
         const errLine = bypassErr ? '<p class="perm-m-err">⚠ ' + esc(bypassErr) + ' — the switch is unchanged.</p>' : '';
         if (snap.envFullAccess) {
@@ -10131,12 +10111,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         }
         bypassWrap.innerHTML = snap.masterBypass
           ? (head('ON', 'on') +
-             '<p class="perm-m-desc">Every agent and surface receives Full Power over this local computer: all available tools, host paths, arbitrary commands, visible apps, and real screen/input control. Survives restarts until you turn it off.</p>' +
+             '<p class="perm-m-desc">Skips approval prompts for all agents until turned off, even after restart.</p>' +
              errLine +
              '<div class="perm-m-act"><button class="bb sm" id="perm-bypass-off">✕ TURN OFF</button></div>' +
              '<p class="perm-m-floor">' + floorNote + '</p>')
           : (head('OFF', '') +
-             '<p class="perm-m-desc">One switch grants every agent Full Power over this local computer. Turn it on only when you want host-wide action without prompts.</p>' +
+             '<p class="perm-m-desc">Skip approval prompts for all agents, even after restart.</p>' +
              errLine +
              '<div class="perm-m-act"><button class="bb sm danger" id="perm-bypass-on">TURN ON</button></div>' +
              '<p class="perm-m-floor">' + floorNote + '</p>');
@@ -10158,9 +10138,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (onBtn) ArmConfirm.wire(onBtn, {
           armedLabel: 'SURE? EVERYTHING, EVERYWHERE, NO PROMPTS', restLabel: 'TURN ON', timeoutMs: 4000,
           onArm: () => sfx('bad'),
-          onConfirm: () => { sfx('bad'); flip(onBtn, true, 'FULL POWER ON — every agent has host-wide authority until you turn it off', 'warn'); }
+          onConfirm: () => { sfx('bad'); flip(onBtn, true, 'FULL ACCESS override on', 'warn'); }
         });
-        if (offBtn) offBtn.addEventListener('click', () => { sfx('click'); flip(offBtn, false, 'FULL POWER off — approvals and reach profiles apply again', 'good'); });
+        if (offBtn) offBtn.addEventListener('click', () => { sfx('click'); flip(offBtn, false, 'FULL ACCESS off — approvals and reach profiles apply again', 'good'); });
       };
       const repaintPerm = () => {
         const snap = PermissionsStore.snapshot();
@@ -10173,7 +10153,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           else permStatus.textContent = snap.loaded ? '' : 'checking standing approvals…';
         }
         if (grantsWrap) {
+          const offersOpen = grantsWrap.querySelector('.perm-offers')?.open;
           grantsWrap.innerHTML = snap.loaded ? renderGrants(snap) : '<p class="set-about">Standing approvals are unavailable until the local permission service confirms them.</p>';
+          const offers = grantsWrap.querySelector('.perm-offers');
+          if (offers && offersOpen) offers.open = true;
           if (snap.loaded) wireGrants();
         }
       };
