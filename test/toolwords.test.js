@@ -18,6 +18,12 @@ A.eq([W.verb('agy.execute', 'done'), W.verb('agy_edit', 'base'), W.verb('agy_fut
   ['Ran', 'Edit', null, null], 'only known ACP kinds are worded');
 A.eq(W.did([{ name: 'agy_execute', state: 'ok' }, { name: 'agy_read', state: 'ok' }, { name: 'agy_edit', state: 'skip' }]),
   'used 2 tools · 1 not run', 'a crew call is not counted as a shell command, nor a denied edit as a completed change');
+{
+  const world = require('fs').readFileSync(require.resolve('../frontend/app/world.js'), 'utf8');
+  const tickerTool = require('vm').runInNewContext('(' + A.fnBody(world, 'function tickerTool(') + ')', { ToolWords: W });
+  A.eq([tickerTool('agy_execute'), tickerTool('agy_execute', false), tickerTool('mcp__source__list')],
+    ['RUNNING', 'RUN', 'SOURCE::LIST'], 'the station plate shows only a live tool in the present tense');
+}
 // what the module does not know keeps its id (the caller shows it): a connector's or a plugin's tool, whatever its name
 A.eq([W.verb('brief.proceed', 'done'), W.verb('station.build', 'live'), W.verb('mcp__fs__read', 'done'), W.verb('plugin__web__search', 'live'), W.verb('', 'done')],
   [null, null, null, null, null], 'unknown, connector and plugin tools are never worded');

@@ -8840,7 +8840,7 @@ const World = (() => {
       const { aid, k, b, t0, full } = p;
       const nm = String(b.name || aid).toUpperCase();
       const task = String(k.task || '').replace(/\s+/g, ' ').trim().replace(/\s*(…|\.\.\.)$/, '');
-      const what = k.name ? tickerTool(k.name).toLowerCase() + (k.target ? ' ' + k.target : '') : 'thinking';
+      const what = k.name ? tickerTool(k.name, k.live).toLowerCase() + (k.target ? ' ' + k.target : '') : 'thinking';
       // the full card: NAME · clock · cost / the task (two lines) / the live tool. The tag: NAME + the task (or, before
       // a task is known, what it is doing), one line, sized to its words.
       const taskLines = full ? (task ? wrapChars(task, ACT_PLATE_W, 2) : []) : [];
@@ -11711,9 +11711,13 @@ const World = (() => {
     return (b && b.color) ? String(b.color) : null;
   }
   // tool name → terse HUD glyph: mcp__foo__bar → FOO::BAR, web.search → WEB.SEARCH, else UPPERCASED.
-  function tickerTool(name) {
+  function tickerTool(name, live = true) {
     let n = String(name || '').trim();
     if (!n) return 'TOOL';
+    if (/^agy[_.]/.test(n) && typeof ToolWords !== 'undefined') {
+      const verb = ToolWords.verb(n, live ? 'live' : 'base');
+      if (verb) return verb.toUpperCase();
+    }
     const m = /^mcp__(.+?)__(.+)$/.exec(n);
     if (m) n = m[1] + '::' + m[2];
     return n.replace(/[_-]+/g, '.').toUpperCase();

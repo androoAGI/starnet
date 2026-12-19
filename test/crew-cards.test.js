@@ -77,7 +77,7 @@ function load(opts = {}) {
   const c = load();
   c.emit('agent.run.start', { agentId: 'nova', runId: 'r' });
   c.emit('agent.tool_call', { runId: 'r', name: 'agy_execute' });
-  A.eq([c.step(), c.tip()], ['Tool call', 'Tool call'], 'the Crew step describes an execution without repeating WORKING');
+  A.eq([c.step(), c.tip()], ['Tool', 'Tool call'], 'the narrow Crew step has a short label and the full tooltip');
   c.emit('agent.tool_call', { runId: 'r', name: 'mcp__source__list_all_conversations' });
   A.eq([c.step(), c.tip()], ['source.list.all.conversations', 'source.list.all.conversations'], 'a long connector label remains available on hover');
   c.emit('agent.tool_result', { runId: 'r' });

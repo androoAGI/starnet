@@ -177,11 +177,11 @@ const Chat = (() => {
     if (stick && log) log.scrollTop = log.scrollHeight; else if (log) showNewPill(true);   // content landed while unstuck → "new messages"
   }
   function flushHistoryScroll() { if (!historyScrollOwed) return; historyScrollOwed = false; autoscroll(); }
-  // the held room a new row took sat above it: on a short COMMS (a phone) the browser's scroll anchoring can move the view up for
-  // it, one frame before the scroll handler pins it back. Only a follower is moved; a reader scrolled up stays where they are.
-  // The row is often still easing in (the rating ask's margins run a .26 s transition) and, on a phone, the browser no longer
-  // follows that growth (probe 11-28: it ended 3-10 px short), so a follower is kept on the newest line until it settles: frame
-  // by frame, for 400 ms at most, and never against the reader's own hand.
+  // A resize can push a live turn below the fold without a scroll event. Preserve readers and pinned approval cards.
+  function followLiveResize() {
+    if (stick && log && log.clientHeight && !userScrollHeld && Date.now() - userScrollAt >= 1200 && isBusy() && !runPendingOf(activeWs)) log.scrollTop = log.scrollHeight;
+  }
+  // Keep a follower on the newest line while a row eases in, for at most 400 ms.
   function refollow() {
     if (!(stick && log)) return;
     log.scrollTop = log.scrollHeight;
@@ -663,6 +663,7 @@ const Chat = (() => {
     // click away (truthful telemetry intact, just collapsed).
     const rails = runRails.filter(r => r && r.isConnected && railChips(r).length > 0);
     runRails = [];
+    for (const rail of rails) retirePendingTools(rail);
     const tools = rails.reduce((n, r) => n + railChips(r).length, 0);   // the chips only: a folded rail's summary row is not a tool
     card.dataset.chips = String(tools);   // the fold holds this run's calls (hydrateRunTelemetry lists them once); cost and model are in it too
     const did = typeof ToolWords === 'undefined' ? '' : ToolWords.did(rails.flatMap(railChips).map(c => ({ name: c.dataset.tool, state: c.classList.contains('ok') ? 'ok' : c.classList.contains('err') ? 'err' : /held|denied/.test(c.className) ? 'skip' : '' })));
@@ -1435,13 +1436,13 @@ const Chat = (() => {
     attachInput = el('chat-attach-input'); attachStrip = el('chat-attach-strip');
     clearAttachments();   // a fresh agent session starts with no staged attachments (matches the clean-slate init above)
     if (log) {
+      if (typeof ResizeObserver !== 'undefined' && !log.__liveResize) {
+        log.__liveResize = new ResizeObserver(followLiveResize);
+        log.__liveResize.observe(log);
+      }
       log.addEventListener('scroll', () => {
         if (historyPinPending) return;   // row()-driven replay scroll events cannot cancel the load's final pin
-        /* ONLY THE COMMANDER UNSTICKS (2026-10-10). A scroll event also fires when the BROWSER moves the log — a reply
-           image decoding, a row re-rendering, scroll anchoring holding an old offset — and reading every one of those as
-           "they scrolled up" stopped the follow mid-reply and lit "new messages" over a conversation nobody had left.
-           Now: at the bottom = following; off the bottom right after a real gesture (wheel/touch/scrollbar/keys) =
-           reading history; off the bottom with NO gesture = layout moved under a follower, so follow it back down. */
+        // Only a real scroll gesture ends following. Images, reflow and anchoring also move the log.
         const near = nearBottom();
         if (near) stick = true;
         else if (userScrollHeld || Date.now() - userScrollAt < 1200) stick = false;
@@ -2917,12 +2918,12 @@ const Chat = (() => {
     // a working run reads its OWN ask (a background worker waiting does not pause it); an idle one reads any ask filed here
     const p = isBusy() ? runPendingOf(activeWs) : ((activeWs && typeof Channels !== 'undefined') ? Channels.pendingOf(activeWs.id) : null);
     const channelStatus = (activeWs && typeof Channels !== 'undefined' && Channels.statusOf) ? Channels.statusOf(activeWs.id) : '';
-    // F2 (2026-07-14 adversarial sweep): the idle claim folds the REAL bridge health (World.linkState — the
-    // same E1 predicate the topbar #sig / canvas LINK DOWN already read). A dead sidecar kept this label
-    // asserting 'online' indefinitely — connectivity the harness (being gone) provably couldn't back. Only a
-    // genuinely bridged-but-dead link downgrades; pre-entry and a deliberate pause still read as before.
-    let down = false;
-    try { const ls = (typeof World !== 'undefined' && World.linkState) ? World.linkState() : null; down = !!(ls && ls.bridged && !ls.paused && ls.down); } catch (_) {}
+    // The boot gate retires after 12s. A late snapshot must clear its warning even with a draft.
+    let ls = null;
+    try { if (typeof World !== 'undefined' && World.linkState) ls = World.linkState(); } catch (_) {}
+    const down = !!(ls && ls.bridged && !ls.paused && ls.down);
+    const line = ls && ls.bridged && !ls.paused && !ls.down && log && log.querySelector('.cmsg-empty-line');
+    if (line && line.textContent === 'COMMS unavailable — reconnecting to the station.') line.textContent = 'What would you like to work on?';
     const peer = !isBusy() ? busyPeerFor(activeWs) : null;
     // a peer run no longer blocks THIS session — the status stays an honest 'online' (send is allowed) with
     // the peer named beside it; the soft #comms-agent-busy row below carries the VIEW ACTIVE RUN route.
@@ -3689,6 +3690,20 @@ const Chat = (() => {
      ("▸ 4 steps · Reading notes.md"), then what ran, in verbs ("✓ Read 3 files, listed 2 folders  0.2s"). A single call keeps its
      row; one click lists every chip; the summary only reads the chips' own state. */
   function railChips(rail) { return rail ? Array.from(rail.children).filter(n => n.classList && n.classList.contains('tool-chip')) : []; }
+  // A confirmed Stop can close the reply stream before the last tool result gets here. End the
+  // indicator with the run. Without a result we cannot say whether the tool finished or failed.
+  function retirePendingTools(rail) {
+    const pending = railChips(rail).filter(c => c.classList.contains('pending'));
+    for (const chip of pending) {
+      chip.classList.remove('pending', 'asked');
+      chip.classList.add('unconfirmed');
+      const base = typeof ToolWords !== 'undefined' && !chip.classList.contains('skill') && ToolWords.verb(chip.dataset.tool, 'base');
+      if (base) chip.querySelector('.tc-name').textContent = base;
+      chip.querySelector('.tc-glyph').textContent = '–';
+      chip.querySelector('.tc-stat').textContent = 'no result';
+    }
+    if (pending.length) syncRail(rail);
+  }
   function syncRail(rail) {
     if (!rail || !rail.classList || !rail.classList.contains('tool-rail')) return;
     const chips = railChips(rail).filter(c => !c.classList.contains('asked'));   // a call its approval card holds is said there
@@ -3707,12 +3722,13 @@ const Chat = (() => {
     const text = (c, sel) => { const n = c.querySelector(sel); return n ? n.textContent : ''; };
     const live = chips.filter(c => c.classList.contains('pending')).pop();
     const errs = chips.filter(c => c.classList.contains('err')).length;
+    const missing = chips.filter(c => c.classList.contains('unconfirmed')).length;
     // a burst where SOME steps failed finished all the same: a plain check, and the stat says how many failed. Only a burst
     // where every step failed wears the red ✗ (an agent probing for a missing file is ordinary work, not an alarm)
     const allFailed = !live && errs === chips.length;
     sum.classList.toggle('pending', !!live); sum.classList.toggle('err', allFailed); sum.classList.toggle('mixed', !live && errs > 0 && !allFailed);
-    sum.classList.toggle('ok', !live && !errs);
-    sum.querySelector('.tr-glyph').textContent = live ? '▸' : allFailed ? '✗' : '✓';
+    sum.classList.toggle('ok', !live && !errs && !missing);
+    sum.querySelector('.tr-glyph').textContent = live ? '▸' : allFailed ? '✗' : missing ? '–' : '✓';
     let names = '', stat = '', count = chips.length + ' steps';
     if (live) {
       names = text(live, '.tc-name') + (text(live, '.tc-args') ? ' ' + text(live, '.tc-args') : '');
@@ -3722,7 +3738,7 @@ const Chat = (() => {
       for (const c of chips) { const n = text(c, '.tc-name'); if (n && seen.indexOf(n) < 0) seen.push(n); }
       names = ran || seen.join(', '); if (ran) count = '';   // "Read 2 files, listed 1 folder" says its own count
       const ms = chips.reduce((t, c) => t + (Number(c.dataset && c.dataset.ms) || 0), 0);
-      stat = errs ? errs + ' failed' : ms ? fmtMs(ms) : '';
+      stat = [errs && errs + ' failed', missing && missing + ' unconfirmed'].filter(Boolean).join(' · ') || (ms ? fmtMs(ms) : '');
     }
     sum.querySelector('.tr-count').textContent = count;
     sum.querySelector('.tr-names').textContent = names;
@@ -3826,7 +3842,7 @@ const Chat = (() => {
   const deniedResult = ev => !!(ev && ev.isError && ev.summary === 'denied');
   // fold a tool RESULT into a chip (✓/✗ + duration + result summary). ev: { summary, isError, ms }
   function foldChipResult(chip, ev) {
-    chip.classList.remove('pending', 'asked');
+    chip.classList.remove('pending', 'asked', 'unconfirmed');
     // A call the Task Brief gate HELD did not run and did not fail: the model settles the brief and makes it again (a new
     // chip). Neutral, never the red ✗ "failed" an error draws (rc walk 2026-10-14) — and never a ✓ either.
     const heldCall = typeof TaskIntent !== 'undefined' && TaskIntent.isGateHeld && TaskIntent.isGateHeld(ev);

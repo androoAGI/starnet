@@ -23,7 +23,7 @@
     const n = String(name || '').trim();
     if (/^agy[_.]/.test(n) && typeof ToolWords !== 'undefined') {
       // The status already says WORKING. ACP execution covers both commands and MCP calls.
-      if (/^agy[_.]execute$/.test(n)) return 'Tool call';
+      if (/^agy[_.]execute$/.test(n)) return 'Tool';
       const verb = ToolWords.verb(n, 'live');
       if (verb) return verb;
     }
@@ -145,7 +145,7 @@
       if (step && step.textContent !== sx) {
         step.textContent = sx;
         // Tooltip adopts title into data-tip on first hover. Clear both when the call ends.
-        if (sx) step.setAttribute(step.hasAttribute('data-tip') ? 'data-tip' : 'title', sx);
+        if (sx) step.setAttribute(step.hasAttribute('data-tip') ? 'data-tip' : 'title', sx === 'Tool' ? 'Tool call' : sx);
         else { step.removeAttribute('title'); step.removeAttribute('data-tip'); }
         if (step.getAttribute('aria-describedby') === 'station-tip') {
           const card = document.getElementById('station-tip');
