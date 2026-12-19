@@ -4094,12 +4094,8 @@ const Build = (() => {
     }).catch(() => { rowsEl.innerHTML = '<div class="refit-conn-note">sidecar offline — start it to bind a plugin.</div>'; });
   }
 
-  /* ---------- test run (Polish B): send work down your belts with NO bot connected, and watch it sort to the
-     bays right here in BUILD MODE — the build-time payoff + the first thing a tutorial points at.
-     THE NARRATED RIDE (2026-07-05): ▸ PREVIEW now teaches the whole two-trip model as it happens — numbered
-     captions land at each stage (① enters → ② sorted → ③ delivered to the dock → ④ result ships from the
-     dock → ⑤ out), and a delivered test crate spawns a RETURN product crate so the outbound leg shows too.
-     Ephemeral, BUILD MODE-preview only, driven by the same engine decisions real work rides on. ---------- */
+  // The free walkthrough runs only on the Build conveyor. A delivered crate
+  // spawns its result at the dock's shipping tile, just as a real handoff would.
   const testNotes = [];   // {x, y, text, col, t0} — stage captions over the ride (WORLD tiles)
   const NOTE_MS = 3200;
   function note(x, y, text, col) { testNotes.push({ x, y, text, col: col || '#9adcb0', t0: (typeof performance !== 'undefined') ? performance.now() : 0 }); if (testNotes.length > 12) testNotes.shift(); }
@@ -5478,7 +5474,8 @@ const Build = (() => {
       rememberDrawn(rect);
       deselectTool({ silent: true });
     }
-    feedback(res, ev, isHall ? 'hallway run' : 'room placed');
+    const info = !isHall && res?.ok && typeof RoomScope !== 'undefined' && RoomScope.roomInfo(station, res.id);
+    feedback(res, ev, isHall ? 'hallway run' : info?.shared ? 'Extended ' + info.name + ' · ' + info.sections + ' sections share a name and Crew' : 'room placed');
   }
   function commitMove(d, ev) {
     // the SAME snapped delta the move ghost drew — commit what was on screen, never the raw drag
@@ -6165,7 +6162,9 @@ const Build = (() => {
     selectedPropId = null; groupIds = []; selBelts = null; positionOpen = false; furnishOpen = false; roomDelArmedAt = 0; roomAsk = null; sendCutArm = null;
     selectedRoomId = rm ? rm.id : null;
     renderSelection();
-    if (rm) { setHint('Selected ' + (rm.name || 'the room') + ' · drag inside it to move it · drag a gold handle to resize it · arrows nudge it · Del deletes'); sfx('click'); }
+    if (rm) {
+      setHint('Selection · drag to move · drag a gold handle to resize · arrows nudge · Del deletes'); sfx('click');
+    }
     else setHint();
   }
   function roomTiles(rm) { let n = 0; for (const r of rm.rects) n += (r.x2 - r.x1 + 1) * (r.y2 - r.y1 + 1); return n; }
@@ -6334,8 +6333,11 @@ const Build = (() => {
     const isSpawn = rm.id === station.spawnRoomId(), corridor = rm.kind === 'corridor', plain = rm.rects.length === 1;
     const kd = station.ROOM_KINDS[rm.kind] || {}, b = rm.rects[0], named = typeof RoomScope !== 'undefined' ? RoomScope.nameRecord(station,rm.id) : rm;
     const shape = plain ? (b.x2 - b.x1 + 1) + ' × ' + (b.y2 - b.y1 + 1) : rm.rects.length + ' sections';
+    const info = !corridor && typeof RoomScope !== 'undefined' && RoomScope.roomInfo(station,rm.id);
     host.innerHTML = '<div class="refit-sel-head"><span class="refit-sel-art is-room" aria-hidden="true"></span><span class="refit-sel-name">'
-      + '<input class="refit-room-name" type="text" maxlength="24" aria-label="Room name" placeholder="name this room" value="' + esc(named.name || '') + '">'
+      + '<label>' + (info?.shared ? 'Edit shared room name' : corridor ? 'Edit hallway name' : 'Edit room name')
+      + '<input class="refit-room-name" type="text" maxlength="24" placeholder="name this room" value="' + esc(named.name || '') + '"></label>'
+      + (info?.shared ? '<small>' + esc(info.shared) + '</small><small>Selected section · ' + esc(rm.name) + '</small>' : '')
       + '<small>' + esc((kd.label || rm.kind) + ' · ' + shape + ' · ' + roomTiles(rm) + ' tiles' + (isSpawn ? ' · the spawn room' : '') + ' · drag inside to move · arrows nudge') + '</small></span>'
       + '<button class="bb sm refit-sel-x" type="button" aria-label="Deselect" data-tip="Let go of the room · Esc">\u2715</button></div><div class="refit-selection-actions"></div>';
     // the art well: the room's own deck, painted by the bake
@@ -6352,7 +6354,7 @@ const Build = (() => {
       const v = (nameEl.value || '').trim();
       if (v === saved) return;
       const res = typeof RoomScope !== 'undefined' ? RoomScope.rename(station,rm.id,v) : station.renameRoom(rm.id, v);
-      if (res && res.ok) { saved = v; sfx('click'); } else { sfx('bad'); nameEl.value = saved; }
+      if (res && res.ok) { saved = v; sfx('click'); } else { sfx('bad'); nameEl.value = saved; flashTip(null, res?.msg || 'Could not rename this room', false); }
     };
     nameEl.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); nameEl.blur(); } else if (e.key === 'Escape') { e.preventDefault(); nameEl.value = saved; nameEl.blur(); } };
     nameEl.onblur = saveName;
@@ -7166,11 +7168,7 @@ const Build = (() => {
       const zl = root.querySelector('#refit-zlvl');
       if (zl) zl.textContent = zt;
     }
-    /* THE CENSUS ONLY MOVES WITH THE FLOOR. The zoom readout above is per-frame (the camera is not
-       geometry), but rooms/rects/props cannot change without a station.onChange — and the scan below
-       walks every room AND every rect AND the whole prop list. The old throttle compared the finished
-       signature, which skipped the DOM write but paid the full walk on every one of 60 frames a
-       second. Gate the WALK on geoVer; the signature check still guards the DOM write. */
+    // Count visible rooms only on floor edits. A seam can change without a tile-count change.
     if (statVer === geoVer) return;
     const sub = root.querySelector('#refit-sub');
     if (!sub) return;   // DOM not up yet — do NOT bank the version, or the readout never lands
@@ -7182,11 +7180,12 @@ const Build = (() => {
       for (const r of rm.rects) tiles += (r.x2 - r.x1 + 1) * (r.y2 - r.y1 + 1);
     }
     const machines = station.props().length;
-    const sig = rooms + '/' + halls + '/' + tiles + '/' + machines;
+    const count = typeof RoomScope !== 'undefined' && RoomScope.roomInfo ? RoomScope.roomInfo(station).rooms : rooms;
+    const sig = count + '/' + rooms + '/' + halls + '/' + tiles + '/' + machines;
     if (sig === statSig) return;   // the sub is re-read every frame; only touch the DOM when it moved
     const first = statSig === '';
     statSig = sig;
-    const bits = [rooms + (rooms === 1 ? ' ROOM' : ' ROOMS')];
+    const bits = [count + (count === 1 ? ' ROOM' : ' ROOMS') + (count < rooms ? ' / ' + rooms + ' SECTIONS' : '')];
     if (halls) bits.push(halls + (halls === 1 ? ' HALL' : ' HALLS'));
     bits.push(tiles + ' TILES');
     if (machines) bits.push(machines + (machines === 1 ? ' OBJECT' : ' OBJECTS'));

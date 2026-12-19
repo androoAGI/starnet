@@ -161,6 +161,10 @@ ok(!RoomScope.setRoom(r1, { pan: false }) && RoomScope.showsAgent('luna'), 'a so
   RoomScope.init({station:()=>floor,agentIds:()=>['agent','luna']});
   const joined=RoomScope.rooms();
   ok(joined.length===2 && joined[0].memberIds.includes(annex) && joined[0].name==='Design Deck','open addition inherits the existing room name');
+  const group=RoomScope.roomInfo(floor,annex);
+  ok(group.rooms===2 && group.sections===2 && group.name==='Design Deck' && group.shared.includes('hallway'),
+    'Build distinguishes visible rooms from connected sections and explains shared renaming');
+  ok(!RoomScope.roomInfo(floor,other).shared,'a separate lab has its own name');
   ok(RoomScope.pickFloorRoom(floor,annex,null)===main && RoomScope.setRoom(annex,{pan:false})===main,'either floor selects one room');
   ok(RoomScope.showsAgent('luna') && RoomScope.roomOfAgent('luna')===annex,'agent shows without changing their actual desk');
   ok(RoomScope.sessionOptions('luna').roomId===annex,'new sessions keep the desk section for a later split');
@@ -180,6 +184,10 @@ ok(!RoomScope.setRoom(r1, { pan: false }) && RoomScope.showsAgent('luna'), 'a so
   ok(RoomScope.rename(floor,annex,'  Studio  ').ok && RoomScope.activeRoomObj().name==='Studio','renaming either part updates the group');
   const restored=WorldModel.create(JSON.parse(JSON.stringify(floor.serialize())));
   ok(RoomScope._listRooms(restored,[])[0].name==='Studio' && restored.roomById(annex).name===before,'save round-trip preserves both original module IDs');
+  restored.renameRoom(annex,'Annex');
+  const fallback=restored.ROOM_KINDS[restored.roomById(main).kind].label+'-1234';
+  ok(!RoomScope.rename(restored,annex,fallback).ok && RoomScope.roomInfo(restored,main).name==='Studio',
+    'a generated-looking title cannot silently hand a shared name to another section');
   floor.undo();
   ok(RoomScope.activeRoomObj().name==='Design Deck','undo restores the displayed name');
   ok(floor.moveRoom(annex,-4,0).ok && RoomScope.rooms().length===3 && !RoomScope.strictlyInRoom(chat),'pulling a section away restores its own scope');
