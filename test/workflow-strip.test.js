@@ -231,6 +231,29 @@ async function exerciseStrip() {
     panel.setRoster([{id:'orion'},{id:'luna'},{id:'sage'}]);
     assert.equal(paints,1,'leave a closed picker alone');
   }
+  // The owner of a saved workflow can be different from every agent's desk.
+  {
+    const model=env.WorldModel.create(demo.save.doc.station), routes=m('workroutes');
+    const plan={room,name:'Weekly feedback',tasks:[{aid:'sage',text:'Review.'},{aid:'vega',text:'Report.'}]};
+    const id='wf_'+'e'.repeat(24);
+    assert.ok(routes.change(model,env,plan,'saved',id).ok);
+    const view=()=>({st:model,lines:routes.lines(model,env.Pipeline)}), state={}, moves=[];
+    const work=context.module.exports.create({...ui,S:state,routes,floor:view,building:()=>false,
+      open:v=>Object.assign(state,v),get:async()=>({status:200,j:{jobs:[]}})});
+    context.FloorRoutes={track(){},preview(){},clear(){},focus(l,i){moves.push([l.key,i]);}};
+    const saved=view().lines.find(l=>l.key===id);
+    assert.notEqual(saved.route.rooms[1],room);
+    work.loadLine(saved,0); click(work,{pos:'1'});
+    assert.ok(work.html(view()).includes('Workflow room · '+roomObj.name));
+    assert.deepEqual(moves,[]);
+    click(work,{strip:'locate'});
+    assert.deepEqual(moves,[[id,1]]);
+    work.fresh({room,tasks:[{aid:'orion',text:'One'},{aid:'luna',text:'Two'},{aid:'sage',text:'Three'}]});
+    click(work,{strip:'add'});
+    assert.match(work.html(view()),/data-assign-strip="orion" aria-pressed="true"/,
+      'no unused local agent, keep the selected agent and open the picker');
+    work.close(); delete context.FloorRoutes;
+  }
   // A brand new hire can get a personal desk from the current step. No
   // silent move, new workflow, schedule, or run is part of this operation.
   {

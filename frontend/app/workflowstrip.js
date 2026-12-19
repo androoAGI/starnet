@@ -97,7 +97,7 @@ const WorkflowStrip = (() => {
       open({view:'strip',line:d?.key || null,job:null,step:null,msg:null,fix:null,scrollTo:'.ws-strip'},from);
       if (quiet) { projection()?.clear(); return; }
       if (auto() && d.dirty && projection()) projection().preview(floor().st,d);
-      else if (d?.key && line()?.route && projection()) projection().focus(line(),d.i);
+      else if (d?.key && line()?.route && projection()) projection().track(line(),d.i);
       else if (d?.key && line()) ui.locate(line());
       else if (R && d && !d.pick) projection()?.preview(floor().st,d);
       else projection()?.clear();
@@ -112,10 +112,14 @@ const WorkflowStrip = (() => {
     function base(r, key) {
       return { key,room:r,name:'',i:0,tasks:[],slot:key || 'draft-'+(++draftNo),dirty:false,read:{},pinned:!!scope(),mode:'step',job:null,note:'',bad:false,follow:false };
     }
-    function lead(r,exclude=[]) {
+    function lead(r,exclude=[],fallback='') {
       const roster = ui.crew().filter(a => !exclude.includes(a.id));
       const locals = rooms().find(v=>v.id===display(r))?.crewIds || [];
-      return (roster.find(a=>locals.includes(a.id) && a.id!=='agent') || roster.find(a=>a.id!=='agent') || roster[0])?.id || '';
+      const local=roster.find(a=>locals.includes(a.id) && a.id!=='agent');
+      // With no unused local specialist, keep the selected agent until the
+      // user picks someone else. Do not silently recruit from another room.
+      return local?.id || (fallback && ui.crew().find(a=>a.id===fallback)?.id) ||
+        roster.find(a=>a.id!=='agent')?.id || roster[0]?.id || '';
     }
     function fresh(opts={},from) {
       const r = opts.room || scope() || RoomScope.roomOfAgent(opts.aid || lead('')) || rooms()[0]?.id;
@@ -437,7 +441,7 @@ const WorkflowStrip = (() => {
     function leaveFloor() {
       page='';floorReview=null;
       if(d.dirty || !line()?.route) projection()?.preview(floor().st,d);
-      else projection()?.focus(line(),d.i);
+      else projection()?.track(line(),d.i);
       paint();
     }
     function confirmFloor(approved=false) {
@@ -605,7 +609,7 @@ const WorkflowStrip = (() => {
       if(receipt?.state==='confirmed') receipt=null;
       d.deskStatus.message=name(issue.aid)+'’s desk placed in '+target.name+'.';
       if(d.dirty || !d.key) projection()?.preview(st,d);
-      else if(line()?.route) projection()?.focus(line(),d.i);
+      else if(line()?.route) projection()?.track(line(),d.i);
       paint(); ui.focus('#ws-purpose');
     }
     function chooseHome(button) {
@@ -636,9 +640,8 @@ const WorkflowStrip = (() => {
     }
     function roomBox() {
       if (d.key) {
-        const desk=auto() && d.dirty && !line()?.route?.physical && R.desk(floor().st,d.tasks[d.i].aid);
-        const room=desk?floor().st.roomAt(desk.x,desk.y):line()?.route?.rooms[d.i];
-        return '<span class="ws-room">'+esc(roomName(room || d.room))+'</span>';
+        const owner=roomName(line()?.roomId || d.room);
+        return '<span class="ws-room" title="Workflow room · '+esc(owner)+'">'+esc(owner)+'</span>';
       }
       const selected=display(d.room), missing=!rooms().some(r=>r.id===selected);
       return '<select aria-label="Workflow room" id="ws-room">'+(missing?'<option value="">Choose room</option>':'')+rooms().map(r=>'<option value="'+esc(r.id===selected?d.room:r.id)+'"'+(r.id===selected?' selected':'')+'>'+esc(r.name)+'</option>').join('')+'</select>';
@@ -751,7 +754,7 @@ const WorkflowStrip = (() => {
     function select(i, pick=false) {
       d.i=i; d.mode='step'; d.expanded=false; d.attempt=null; d.follow=false;
       if (auto() && (d.dirty || !d.key)) projection()?.preview(floor().st,d);
-      else if (line()?.route && !pick) projection()?.focus(line(),i);
+      else if (line()?.route && !pick) projection()?.track(line(),i);
       d.pick=pick; paint();
       if (!d.key || d.dirty) ui.focus('#ws-purpose');
     }
@@ -790,7 +793,7 @@ const WorkflowStrip = (() => {
       else {
         d.mode='step'; d.expanded=false; d.options=false;
         page=''; S.msg=null; oldRoom=scope();
-        if (record.workflow) projection()?.focus(line(),d.i);
+        if (record.workflow) projection()?.track(line(),d.i);
         paint();
       }
       ui.refresh();
@@ -1042,7 +1045,11 @@ const WorkflowStrip = (() => {
         if (a==='advanced' && d.locked && line()) return ui.advanced(line());
         if (a==='archive' && reusable(line()) && !running()) return archive(d);
         if (a==='options') { d.options=!d.options; d.pick=false; return paint(); }
-        if (a==='locate' && line()) { d.options=false; ui.locateRoute(line()); return paint(); }
+        if (a==='locate' && line()) {
+          const l=line(); d.options=false;
+          if (l.route && projection()) projection().focus(l,d.i); else ui.locateRoute(l);
+          return paint();
+        }
         if (a==='layout' && line()) {
           d.options=false;
           if (!ui.layout(line())) return warn('Couldn’t open this conveyor. Reopen the workflow and try again.');
@@ -1056,7 +1063,7 @@ const WorkflowStrip = (() => {
           paint();
           return ui.focus(d.pick?'.ws-pick [aria-pressed="true"]':'.ws-tile[aria-pressed="true"]');
         }
-        if (a==='final') { d.follow=false; d.attempt=null; d.i=d.tasks.length-1; if(line()?.route) projection()?.focus(line(),d.i); d.mode='final'; d.expanded=d.pick=false; return paint(); }
+        if (a==='final') { d.follow=false; d.attempt=null; d.i=d.tasks.length-1; if(line()?.route) projection()?.track(line(),d.i); d.mode='final'; d.expanded=d.pick=false; return paint(); }
         if (a==='stop') {
           const key=d.key,out=pending(key),live=manual(key);
           if (out) return ui.stop(key,out.jobId);
@@ -1075,7 +1082,7 @@ const WorkflowStrip = (() => {
           return k?loadLine(lineOf(floor(),k),i):id?openSaved(id):home();
         }
         if (a==='add' && !d.locked && d.tasks.length<6) {
-          d.tasks.push({aid:lead(d.room,d.tasks.map(t=>t.aid)) || lead(d.room),text:''});
+          d.tasks.push({aid:lead(d.room,d.tasks.map(t=>t.aid),d.tasks[d.i].aid) || lead(d.room),text:''});
           changed(); return select(d.tasks.length-1,true);
         }
         if (a==='remove' && d.tasks.length>1 && (auto() || !d.tasks[d.i].id)) {
