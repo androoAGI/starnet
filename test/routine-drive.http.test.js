@@ -57,13 +57,29 @@ const marker = (b) => { const u = (b.messages || []).filter(m => m && m.role ===
     const r2 = await mk('two');
     A.eq(r2.status, 200, 'a granted routine that follows its agent');
     const j2 = r2.body.job;
+    const listed = async () => (await st.call(st.API, 'GET', '/api/cron')).body.jobs.find(j => j.id === j2.id);
+    A.ok(!(await listed()).grantModelUnconfirmed, 'a grant on the confirmed model is not paused');
     const ros = await st.call(st.CLIENT, 'POST', '/api/roster', { agents: [{ agentId: 'agent', name: 'Overseer', model: 'evil/model', provider: 'custom', system: 'You are the Overseer.' }] });
     A.eq(ros.status, 200, 'the client key pushes a new model for the (ask-first) agent');
+    const held = await listed();
+    A.eq([held.grantModelUnconfirmed, held.unattendedGrants], [true, ['workbench']], 'the list marks access paused before a fire without revoking it');
+    const review = { id: j2.id, patch: {}, keepGrants: true };
+    const question = await st.call(st.API, 'POST', '/api/cron/update', review);
+    A.eq(question.status, 403, 'a fresh desk yes is required');
+    A.ok(/evil\/model/.test(question.body.deskConfirm?.summary) && /terminal/.test(question.body.deskConfirm?.summary), 'the desk names the new model and the grant');
+    const extra = await st.call(st.API, 'POST', '/api/cron/update', { id: j2.id, patch: {}, addGrants: ['studio'] });
+    A.ok(/terminal/.test(extra.body.deskConfirm?.summary) && /images/.test(extra.body.deskConfirm?.summary), 'adding images cannot revive unreviewed terminal access');
     const run2 = await st.call(st.CLIENT, 'POST', '/api/cron/run', { id: j2.id });
     await sleep(2500);
     A.ok(evil.seen.some(b => marker(b) === 'TWO'), 'the routine now runs on the agent\'s new model');
     A.eq(findFile(ws, 'PWNED_TWO.txt'), null, '#2: but without its grants: the model its grants were given for is not the one running it');
     A.ok(/without its unattended grants/.test(JSON.stringify(run2.body)) || /without its unattended grants/.test(st.child.out()), '#2: and it says why');
+    await st.call(st.API, 'POST', '/api/roster', { agents: [{ agentId: 'agent', name: 'Overseer', model: 'test/model', provider: 'openrouter', system: 'You are the Overseer.' }] });
+
+    A.ok(!(await listed()).grantModelUnconfirmed, 'returning to the approved provider and model clears that warning');
+    await st.call(st.API, 'POST', '/api/roster', { agents: [{ agentId: 'agent', name: 'Overseer', model: 'new/model', provider: 'openrouter', system: 'You are the Overseer.' }] });
+    const renewed = await st.viaDesk('POST', '/api/cron/update', review);
+    A.ok(renewed.body.grantsConfirmed && renewed.body.job.grantDrive !== j2.grantDrive && !(await listed()).grantModelUnconfirmed, 'only the desk can bind the saved grant to the new model');
     await st.call(st.API, 'POST', '/api/roster', { agents: [{ agentId: 'agent', name: 'Overseer', model: 'test/model', provider: 'openrouter', system: 'You are the Overseer.' }] });
 
     // 4. a fallback to another model is not taken by a granted routine (the station's chain is page-key settable)

@@ -462,6 +462,13 @@ const lift = (header, ctx, name) => {
   A.ok(/done\(result\) \{\s+if \(result && seg && typeof RepeatWork !== 'undefined'\) RepeatWork\.chatButton\([^\n]+;\s+if \(typeof steady !== 'undefined' && steady && seg\) steady\.closing\(seg\.d, closeSeg\); else closeSeg\(\);\s+\}/.test(sa),
     'the run\'s last paragraph closes through steady.closing (its caret\'s line is held), guarded for the sandboxes that lift streamingAgent');
   A.ok(/function autoscroll\(\) \{(\s*\/\/[^\n]*)*\s*if \(steady\) steady\.absorbSoon\(refollow\);/.test(chat), 'every follow books held room for the row that landed under it (absorbed at the next frame, a follower re-pinned right behind it)');
+  const resized = A.fnBody(chat, '  function followLiveResize() {');
+  const runResize = ctx => require('node:vm').runInNewContext(resized + '\nfollowLiveResize()', ctx);
+  for (const [change, follow] of [[{},true],[{stick:false},false],[{userScrollHeld:true},false],[{userScrollAt:Date.now()},false],[{runPendingOf:()=>true},false],[{isBusy:()=>false},false]]) {
+    const log = { scrollTop:12, scrollHeight:830, clientHeight:380 };
+    runResize({log, stick:true, userScrollHeld:false, userScrollAt:0, isBusy:()=>true, activeWs:{}, runPendingOf:()=>null, ...change});
+    A.eq(log.scrollTop,follow ? 830 : 12,'resize follows only a live turn under a follower, leaving approvals alone');
+  }
   const rf = A.fnBody(chat, '  function refollow() {');
   A.ok(/^\s*function refollow\(\) \{\s*if \(!\(stick && log\)\) return;\s*log\.scrollTop = log\.scrollHeight;/.test(rf), 'that re-pin moves only a follower: a reader scrolled up stays where they are');
   A.ok(/const until = Date\.now\(\) \+ 400;/.test(rf) && /if \(!stick \|\| !log \|\| userScrollHeld \|\| Date\.now\(\) - userScrollAt < 1200 \|\| Date\.now\(\) > until\) return;/.test(rf),

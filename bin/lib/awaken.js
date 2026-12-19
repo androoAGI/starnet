@@ -27,6 +27,7 @@
 'use strict';
 const { randomUUID } = require('node:crypto');
 const appModules = require('./app-modules.js');
+const Agy = require('../../frontend/app/agycard.js');
 
 const seg = (text, cps, holdAfter) => ({ text: String(text), cps: cps || 44, hold: holdAfter || 0 });
 
@@ -72,13 +73,14 @@ function fallbackPurposeStep(opening) {
 // the brains a terminal can connect (no key ever passes through it). id = the station's provider id
 const BRAINS = [
   { id: 'codex', label: 'ChatGPT — sign in with your ChatGPT account', flow: 'device', path: 'codex' },
+  { id: 'antigravity', label: 'Antigravity — use your Google plan through the Antigravity CLI', flow: 'agy' },
   { id: 'claude-cli', label: 'Claude — sign in through Claude Code', flow: 'claude' },
   { id: 'grok', label: 'Grok — sign in with your X account', flow: 'device', path: 'grok' },
   { id: 'kimi', label: 'Kimi — sign in with your Kimi account', flow: 'device', path: 'kimi' },
   { id: 'starnet', label: 'StarNet credits — link your StarNet account', flow: 'credits' },
   { id: 'ollama', label: 'Ollama — free, runs on this computer', flow: 'local' }
 ];
-const BRAIN_NAME = { codex: 'ChatGPT', 'claude-cli': 'Claude', grok: 'Grok', kimi: 'Kimi', starnet: 'StarNet credits', ollama: 'Ollama' };
+const BRAIN_NAME = { antigravity: 'Antigravity', codex: 'ChatGPT', 'claude-cli': 'Claude', grok: 'Grok', kimi: 'Kimi', starnet: 'StarNet credits', ollama: 'Ollama' };
 
 function makeAwakening(deps) {
   const st = deps.st, io = deps.io, M = deps.mods;
@@ -299,6 +301,14 @@ function makeAwakening(deps) {
       }
       const model = await pickModel(id, named(id));
       if (!model) continue;
+      if (id === 'antigravity') {
+        io.note('Waiting for your Overseer to introduce itself on your Antigravity plan…', 'dim');
+        const answer = await st.chat({ provider: id, model, directive: Agy.greeting(name), agyMeeting: true, ms: 90000 });
+        io.note('', 'dim');
+        if (answer && !answer.error && answer.outcome === 'succeeded' && answer.text?.trim()) return { provider: id, model, hello: answer.text.trim() };
+        await io.say([seg(answer?.error || 'Antigravity didn’t finish. Try again.', 44, 300)], { who: 'STARNET' });
+        continue;
+      }
       io.note('testing the wire — one real call to ' + model + '…', 'dim');
       const wire = await st.chat({ system: '', directive: 'Reply with exactly: OK', model, provider: id, ms: 30000 }).catch(e => ({ error: String((e && e.message) || e) }));
       io.note('', 'dim');
@@ -323,6 +333,19 @@ function makeAwakening(deps) {
   // same link and code; a Claude Code account that never finished signing in is removed again, so nothing is left behind
   async function signIn(b, o) {
     if (o && o.add) return addAccount(b);
+    if (b.flow === 'agy') {
+      const start = await st.post('/api/auth/antigravity/start', {}, 60000);
+      const status = start && start.json;
+      if (status?.status === 'connected') return true;
+      if (status?.status !== 'pending') {
+        await io.say([seg(status?.error || 'Could not start Antigravity. Check the CLI and try again.', 44, 300)], { who: 'STARNET' });
+        return false;
+      }
+      return waitLink('Finish signing in with Google through Antigravity.', '', 180000, 1500, async () => {
+        const p = (await st.post('/api/auth/antigravity/poll', {}, 60000))?.json;
+        return p?.status === 'connected' ? 'ok' : p?.status === 'pending' ? '' : (p?.error || 'Could not check Antigravity.');
+      }, null, () => st.post('/api/auth/antigravity/cancel', {}, 10000));
+    }
     if (b.flow === 'local') {
       const r = await st.get('/api/models/ollama', 15000);
       const models = (ok(r) && r.json && Array.isArray(r.json.models)) ? r.json.models : [];
@@ -424,12 +447,12 @@ function makeAwakening(deps) {
     return false;
   }
   async function pickModel(provider, label) {
-    const route = (provider === 'codex' || provider === 'grok' || provider === 'kimi') ? '/api/auth/' + provider + '/models' : '/api/models/' + encodeURIComponent(provider);
-    const r = await st.get(route, 30000);
+    const route = (provider === 'codex' || provider === 'grok' || provider === 'kimi' || provider === 'antigravity') ? '/api/auth/' + provider + '/models' : '/api/models/' + encodeURIComponent(provider);
+    const r = await st.get(route, provider === 'antigravity' ? 45000 : 30000);
     const models = (ok(r) && r.json && Array.isArray(r.json.models)) ? r.json.models.filter(m => m && m.id) : [];
     const def = (r.json && r.json.default) || (models[0] && models[0].id) || '';
     await io.say([seg('which model?' + (def ? ' (' + def + ' is the station’s pick for ' + (label || BRAIN_NAME[provider] || provider) + ')' : ''), 46, 0)], { who: 'STARNET' });
-    const top = models.slice(0, 7);
+    const top = provider === 'antigravity' ? models.slice() : models.slice(0, 7);
     if (def && !top.some(m => m.id === def)) top.unshift({ id: def });
     const a = await io.ask({ options: top.map(m => ({ label: m.id + (m.displayName && m.displayName.toLowerCase() !== m.id.toLowerCase() ? ' — ' + m.displayName : '') + (m.id === def ? ' (suggested)' : ''), value: m.id })).concat([{ label: 'Go back', value: '', skip: true }]), custom: true, customLabel: 'a model slug', placeholder: 'type a model id', optional: true });
     return a.skip ? '' : String(a.value || '').trim();
@@ -538,6 +561,22 @@ function makeAwakening(deps) {
       { label: 'Let’s talk it through — your goals, in depth', value: 'deep' }
     ] });
     if (pace.value === 'quick') return runQuickSetup();
+    if (ctx.agent.provider === 'antigravity') {
+      await Agy.interview({
+        depth: pace.value, alive: () => true, say: text => io.say([seg(text, 46, 0)]),
+        send: directive => st.chat({ provider: 'antigravity', model: ctx.agent.model, directive, agyMeeting: true, ms: 90000 }),
+        ask: async (question, index) => {
+          const step = index === 0 ? fallbackPurposeStep() : {
+            optional: true, options: [{ label: 'Finish here', value: '', skip: true }], custom: true, build: () => null
+          };
+          const { text } = await askStep(Object.assign(step, { prompt: question }), { quietAck: true });
+          if (text && index) await upsertBelief('goals', { text, source: 'onboarding', weight: 'stated' });
+          return text;
+        }
+      });
+      await askStep(POSTURE_STEP);
+      return;
+    }
     io.stage('GET ACQUAINTED', 'Your work and goals');
     if (!brainReady() || ctx.birthFailed) {
       await io.say([seg('one thing, straight: the real interview — the one where i actually learn who you are — needs a live mind behind it, and my wire is dark. wire my brain and i’ll ask you the real questions the moment it hums.', 42, 380)]);
@@ -699,12 +738,13 @@ function makeAwakening(deps) {
       await wake(c, wire);
       io.speaker(c.name);
       // its own first words, asked for the moment it wakes (fire-and-collect, never awaited by a beat)
-      const pending = llm(M.WakeMind.buildBirthScript({ name: c.name })).then(res => {
+      const pending = wire.hello ? Promise.resolve() : llm(M.WakeMind.buildBirthScript({ name: c.name })).then(res => {
         if (res && !res.error && res.text) { try { ctx.birthLines = M.WakeMind.parseBirthScript(res.text); } catch (_) {} }
         else ctx.birthFailed = true;
       });
       io.stage('THE AWAKENING', '');
-      await awakening(pending);
+      if (wire.hello) await io.say([seg(wire.hello, 46, 0)]);
+      else await awakening(pending);
     }
     grabbed = (await runLeadMeeting()) || '';
     await pickStation();

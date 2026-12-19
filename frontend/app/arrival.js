@@ -75,6 +75,82 @@ const Arrival = (() => {
     return ()=>controller.abort();
   }
 
+  // Keep the controls, the timer and the pose sampler on the same scene clock.
+  // World owns the camera and the transition into the interview.
+  function mount({ reduced, getAgent, clock, schedule, onIgnite, onOpen, onFinish }) {
+    const stamp = document.createElement('canvas');
+    stamp.width = stamp.height = 384;
+    const pen = stamp.getContext('2d');
+    pen.scale(3, 3);
+    // The selected suit may still be loading. Cache only a successful draw.
+    function stampBody() {
+      if (typeof SPRITES === 'undefined' || !SPRITES.ready) return false;
+      const pose = Object.assign({}, getAgent(), {
+        px:64, py:100, state:'idle', dir:'north', seated:false, sitting:false, working:false,
+        glance:null, _rA:null, _poseLast:null, _poseFade:null
+      });
+      return !!SPRITES.drawBody(pen, pose, clock.now(), {reducedMotion:true, skipGroundShadow:true});
+    }
+    const controls = document.createElement('div');
+    controls.className = 'arrival-controls';
+    const hold = document.createElement('button');
+    hold.type = 'button';
+    hold.className = 'arrival-hold';
+    hold.textContent = 'Hold to awaken';
+    const skip = document.createElement('button');
+    skip.type = 'button';
+    skip.className = 'bb';
+    skip.setAttribute('aria-label', 'Skip awakening');
+    skip.title = 'Skip awakening';
+    controls.append(hold, skip);
+    document.body.appendChild(controls);
+    const scene = {
+      at:null, reduced, stamp, stampBody, ready:false, controls, hold, timer:null,
+      frame:frame(0, reduced), sampleAt:clock.now(), progress:0, held:false
+    };
+    let active = true, started = false, opened = false;
+    function startSound() {
+      if (started) return;
+      started = true;
+      if (onIgnite) onIgnite();
+    }
+    scene.open = () => {
+      if (!active || opened) return;
+      opened = true;
+      onOpen();
+    };
+    function finish() {
+      if (!active) return;
+      startSound();
+      scene.open();
+      onFinish();
+    }
+    skip.onclick = ev => { if (ev) ev.stopPropagation(); finish(); };
+    scene.tick = now => {
+      if (!active || scene.at !== null || now < scene.sampleAt) return;
+      scene.progress = charge(scene.progress, scene.held, now - scene.sampleAt);
+      scene.sampleAt = now;
+      if (scene.progress < 1) return;
+      scene.at = now;
+      hold.hidden = true;
+      startSound();
+      if (typeof WakeSound !== 'undefined') WakeSound.ignite(reduced);
+      scene.timer = schedule(finish, reduced ? REDUCED : DURATION);
+    };
+    const unbind = bindHold(hold, skip, down => {
+      if (!active || scene.at !== null) return;
+      scene.tick(clock.now());
+      scene.held = down;
+      if (scene.at === null && typeof WakeSound !== 'undefined') WakeSound.hold(down, scene.progress);
+    });
+    scene.dispose = () => {
+      active = false;
+      unbind();
+      controls.remove();
+    };
+    return scene;
+  }
+
   // Seeds never respawn on a dropped frame. Each is carried by a current,
   // then lands on one opaque texel of the suit selected for this agent.
   const field = Array.from({length:576}, (_,i) => ({
@@ -373,6 +449,6 @@ const Arrival = (() => {
     }
     ctx.restore();
   }
-  return { HOLD, DURATION, REDUCED, frame, framing, charge, bindHold, sampleSuit, draw, drawEcho };
+  return { HOLD, DURATION, REDUCED, frame, framing, charge, bindHold, mount, sampleSuit, draw, drawEcho };
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=Arrival;

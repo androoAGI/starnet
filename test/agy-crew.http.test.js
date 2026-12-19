@@ -121,6 +121,19 @@ async function readStream(res, onEvent) {
     const ev4 = await readStream(res4);
     const err4 = ev4.find(e => e.name === 'agent.run.error');
     A.ok(err4 && /does not offer the model/.test(err4.payload.message), 'a model agy does not offer is named, not faked');
+    const countAcp = () => starts().filter(x => x.argv && x.argv[0] === 'acp').length;
+    const before = countAcp();
+    for (const flags of [{ internal: true }, { outputOnly: true }, { agyMeeting: true, internal: true }]) {
+      const blocked = await readStream(await run('an automatic title', { ...flags, isTask: false }));
+      A.ok(blocked.some(e => e.name === 'agent.run.error' && e.payload.failureCode === 'external_agent_only'), 'model-only requests are explicitly refused');
+    }
+    A.eq(countAcp(), before, 'no background ACP process started');
+    const meeting = { isTask: false, agyMeeting: true };
+    const meet = async text => (await readStream(await run(text, meeting))).filter(e => e.name === 'agent.token').map(e => e.payload.delta).join('');
+    A.ok((await meet('introduce yourself')).includes('introduce yourself'), 'a visible greeting can complete');
+    A.ok((await meet('call crew_list')).includes('no crew server'), 'the interview has no crew link');
+    A.ok((await meet('use a tool')).includes('not allowed'), 'setup cannot approve an edit');
+    A.ok(starts().filter(x => x.argv && x.argv[0] === 'acp').slice(before).every(x => x.argv.includes('--sandbox')), 'all setup turns are sandboxed');
     // Exercise the real sign-in routes and the provider row. Only the CLI is simulated.
     const auth = (name, verb = 'POST') => fx.json(verb, '/api/auth/antigravity/' + name, verb === 'GET' ? undefined : {}).then(r => r.body);
     const loginStarts = () => starts().filter(s => s.argv && s.argv.includes('--login')).length;

@@ -2427,7 +2427,6 @@ const World = (() => {
     arrivalScene=null;
     clearTimeout(a.timer);
     a.dispose();
-    a.controls.remove();
     cv.parentElement.parentElement.style.removeProperty('--wake-shade');
     if (typeof WakeSound!=='undefined') WakeSound.fade();
     camAnim=null;
@@ -2438,73 +2437,29 @@ const World = (() => {
     cancelArrival();
     contactLight={focus:0};
     const reduced=reduceMotion();
-    const stamp=document.createElement('canvas');
-    stamp.width=stamp.height=384;
-    const pen=stamp.getContext('2d');
-    pen.scale(3,3);
-    // The selected suit may still be loading. Cache only a successful draw.
-    function stampBody(){
-      if(typeof SPRITES==='undefined'||!SPRITES.ready)return false;
-      const pose=Object.assign({},agent,{px:64,py:100,state:'idle',dir:'north',seated:false,sitting:false,working:false,
-        glance:null,_rA:null,_poseLast:null,_poseFade:null});
-      return !!SPRITES.drawBody(pen,pose,performance.now(),{reducedMotion:true,skipGroundShadow:true});
-    }
-    const controls=document.createElement('div');controls.className='arrival-controls';
-    const hold=document.createElement('button');hold.type='button';hold.className='arrival-hold';
-    hold.textContent='Hold to awaken';
-    const skip=document.createElement('button');skip.type='button';skip.className='bb';
-    skip.setAttribute('aria-label','Skip awakening');skip.title='Skip awakening';
-    controls.append(hold,skip);document.body.appendChild(controls);
-    const a=arrivalScene={at:null,reduced,stamp,stampBody,ready:false,controls,hold,phase:'',timer:null,
-      frame:Arrival.frame(0,reduced),sampleAt:performance.now(),progress:0,held:false,started:false,opened:false};
-    function startSound(){
-      if(a.started)return;
-      a.started=true;
-      if(onIgnite)onIgnite();
-    }
-    a.open=()=>{
-      if(a.opened)return;
-      a.opened=true;
-      meetingStage=cv.parentElement.parentElement;
-      meetingStage.classList.add('wake-meeting');
-      if(onDone)onDone();
-    };
-    const finish=()=>{
-      if(arrivalScene!==a)return;
-      startSound();a.open();
-      cancelArrival(true);
-      meetingStage.style.removeProperty('--wake-voice');
-      wakeDark=wakeDarkTarget=.16;
-      if(agent){
+    arrivalScene=Arrival.mount({ reduced, getAgent:()=>agent, clock:performance, schedule:setTimeout, onIgnite,
+      onOpen() {
+        meetingStage=cv.parentElement.parentElement;
+        meetingStage.classList.add('wake-meeting');
+        if(onDone)onDone();
+      },
+      onFinish() {
+        cancelArrival(true);
+        meetingStage.style.removeProperty('--wake-voice');
+        wakeDark=wakeDarkTarget=.16;
+        if(!agent)return;
         agent.dir='south';agent.glance=null;
         const [x,y]=Arrival.framing(cv.width,cv.height);
         scale=reduced?5.35:5.89;
         panX=x*cv.width-agent.px*scale;panY=y*cv.height-(agent.py-12)*scale;
       }
-    };
-    skip.onclick=ev=>{ if(ev)ev.stopPropagation(); finish(); };
-    a.tick=now=>{
-      if(arrivalScene!==a||a.at!==null||now<a.sampleAt)return;
-      a.progress=Arrival.charge(a.progress,a.held,now-a.sampleAt);
-      a.sampleAt=now;
-      if(a.progress<1)return;
-      a.at=now;hold.hidden=true;
-      startSound();
-      if(typeof WakeSound!=='undefined') WakeSound.ignite(reduced);
-      a.timer=setTimeout(finish,reduced?Arrival.REDUCED:Arrival.DURATION);
-    };
-    a.dispose=Arrival.bindHold(hold,skip,down=>{
-      if(arrivalScene!==a||a.at!==null)return;
-      a.tick(performance.now());a.held=down;
-      if(a.at===null && typeof WakeSound!=='undefined') WakeSound.hold(down,a.progress);
     });
     camLock=camLerp=camAnim=null;
     resize();
     return true;
   }
 
-  // One uninterrupted shot. Leave room for the interview by moving the camera
-  // in world space. There is no change to the canvas bounds or the suit scale.
+  // Move only the camera to leave room for the interview. Keep the canvas and suit scale.
   function frameArrival(now) {
     const a=arrivalScene;
     a.tick(now);
@@ -8893,7 +8848,7 @@ const World = (() => {
       const { aid, k, b, t0, full } = p;
       const nm = String(b.name || aid).toUpperCase();
       const task = String(k.task || '').replace(/\s+/g, ' ').trim().replace(/\s*(…|\.\.\.)$/, '');
-      const what = k.name ? tickerTool(k.name).toLowerCase() + (k.target ? ' ' + k.target : '') : 'thinking';
+      const what = k.name ? tickerTool(k.name, k.live).toLowerCase() + (k.target ? ' ' + k.target : '') : 'thinking';
       // the full card: NAME · clock · cost / the task (two lines) / the live tool. The tag: NAME + the task (or, before
       // a task is known, what it is doing), one line, sized to its words.
       const taskLines = full ? (task ? wrapChars(task, ACT_PLATE_W, 2) : []) : [];
@@ -10083,19 +10038,10 @@ const World = (() => {
   let chanES = null, connPollTimer = null, connPollFn = null, connOpenFn = null, bridgePaused = false;
   let bridgeCursor = '', bridgeRecovering = false;
   let spotifyPollTimer = null, spotifyPollFn = null;   // JUKEBOX dead-vs-live poll (shares the bridge pause/resume lifecycle)
-  // LINK-DOWN HONESTY (Lane E1): the live station telemetry (queue gauges, run clocks) is only truthful while
-  // the SSE bridge is actually delivering events. Track the last DATA event's wall-clock and the socket's
-  // readyState so a dead/stalled link renders an honest degraded state instead of freezing the last-known truth.
-  // The server sends a keep-alive COMMENT (`: ka`) every 25s (see index.js handleChannelEvents) — comment lines
-  // do NOT surface to EventSource.onmessage, so a healthy-but-quiet stream can legitimately look silent for up to
-  // 25s. LINK_STALE_MS sits comfortably above that so a quiet stream is never mislabelled down; the readyState
-  // check is the primary, fast signal (a truly dropped socket flips to CONNECTING/CLOSED within the retry window).
-  let lastSseEventAt = 0;              // performance.now() of the last DATA frame actually received over chanES
-  const LINK_STALE_MS = 40000;         // 40s: keep-alive is 25s; only flag stale well beyond one missed keep-alive
-  // link is DOWN when the bridge is meant to be live (not deliberately paused to the title screen) and EITHER the
-  // socket is not OPEN, OR it has gone stale (no data for > LINK_STALE_MS AND not currently OPEN). Never "down"
-  // when bridgePaused (the user disconnected on purpose) or before the bridge was ever opened (no chanES yet AND
-  // never stamped) — an un-opened bridge shows nothing rather than a false alarm.
+  // The server sends a DATA heartbeat every 25s. Even a stalled station can keep this socket open.
+  // Also require successful authenticated snapshots. The title screen has no live bridge to check.
+  let lastSseEventAt = 0;
+  const LINK_STALE_MS = 40000;
   function linkDown(now) {
     if (bridgePaused) return false;                                   // deliberately disconnected — not a fault
     if (!bridged) return false;                                       // bridge never set up yet (pre-entry)
@@ -11773,9 +11719,13 @@ const World = (() => {
     return (b && b.color) ? String(b.color) : null;
   }
   // tool name → terse HUD glyph: mcp__foo__bar → FOO::BAR, web.search → WEB.SEARCH, else UPPERCASED.
-  function tickerTool(name) {
+  function tickerTool(name, live = true) {
     let n = String(name || '').trim();
     if (!n) return 'TOOL';
+    if (/^agy[_.]/.test(n) && typeof ToolWords !== 'undefined') {
+      const verb = ToolWords.verb(n, live ? 'live' : 'base');
+      if (verb) return verb.toUpperCase();
+    }
     const m = /^mcp__(.+?)__(.+)$/.exec(n);
     if (m) n = m[1] + '::' + m[2];
     return n.replace(/[_-]+/g, '.').toUpperCase();
@@ -12425,26 +12375,24 @@ const World = (() => {
     if (typeof PollGate !== 'undefined' && PollGate.every) PollGate.every(() => { if (!bridgePaused) fetchSnapshot(); }, { ms: 30000, immediate: false });
     else setInterval(() => { if (!bridgePaused) fetchSnapshot(); }, 30000);
   }
-  /* E2: fetch the authoritative live-state snapshot on every SSE (re)open and reconcile the paired-state maps.
-     404/failure-tolerant: the endpoint is owned by the lifecycle lane and may not exist here — any non-OK/throw
-     just falls through to the TTL net. Uses apiUrl() (desktop-origin safe) + the harness fetch monkey-patch adds
-     the auth header for /api/ URLs, matching every other frontend fetch. */
+  // The 30s snapshot doubles as our end-to-end health check, including a deadline on reading its body.
+  // A replaced stream cannot restore (or invalidate) the current connection.
   function fetchSnapshot() {
-    if (typeof fetch === 'undefined') return;
     const source = chanES, atRequest = new Set();
+    if (!source || bridgePaused || fetchSnapshot.pending === source) return;
+    fetchSnapshot.pending = source;
+    const current = () => source === chanES && !bridgePaused;
     for (const runs of liveRunsByAgent.values()) for (const id of runs.keys()) atRequest.add(id);
-    try {
-      fetch(apiUrl('/api/state/snapshot'), { cache: 'no-store' })
-        .then(r => { if (!r.ok) return null; return r.json(); })
-        .then(snap => {
-          if (!snap || source !== chanES || bridgePaused) return;
-          try { reconcileFromSnapshot(snap, atRequest); bridgeRecovering = false; } catch (_) {}
-          motionWake();   // STILL: run clocks, glyphs, queues and lit bodies the snapshot rewrote are drawn on the next vsync
-          // a background worker's ask this page never heard (a reload, a dropped bridge) is filed from the same snapshot
-          try { if (typeof Chat !== 'undefined' && Chat.reconcileBackgroundAsks) Chat.reconcileBackgroundAsks(snap); } catch (e) { console.warn('[bridge] background asks reconcile failed', e); }
-        })
-        .catch(() => {});   // endpoint absent / offline: TTL net covers it
-    } catch (_) {}
+    return Harness.api.get('/api/state/snapshot', { timeoutMs: 8000 })
+      .then(snap => {
+        if (!current()) return;
+        if (!snap || !Array.isArray(snap.runs)) throw new Error('invalid station snapshot');
+        reconcileFromSnapshot(snap, atRequest); bridgeRecovering = snap.storageReady === false;
+        motionWake();
+        try { if (typeof Chat !== 'undefined' && Chat.reconcileBackgroundAsks) Chat.reconcileBackgroundAsks(snap); } catch (e) { console.warn('[bridge] background asks reconcile failed', e); }
+      })
+      .catch(() => { if (current()) { bridgeRecovering = true; motionWake(); } })
+      .finally(() => { if (fetchSnapshot.pending === source) fetchSnapshot.pending = null; });
   }
   // the live backlog total — FloorStats owns it (tested), with the chanQueues sum as a fallback if
   // FloorStats isn't loaded. Both the numeric gauge and the physical jam read this one source.

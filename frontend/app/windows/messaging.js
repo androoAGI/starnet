@@ -22,14 +22,15 @@
     // load-bearing (the wire source-guard pins e.g. id="sl-bot-token" type="password") — never reorder those.
     const CHANNEL_CATALOG = [
       { id: 'telegram', title: 'TELEGRAM', pre: 'tg', accent: '#37aee2',
-        tagline: 'DM your agent from Telegram.',
+        tagline: 'Private messages',
+        start: 'Send <code>/newbot</code> to <a href="https://t.me/BotFather" target="_blank" rel="noopener noreferrer">@BotFather</a> in Telegram. Name your bot and copy its token.',
         verb: 'polling',
         steps: [
           '<b>Create your bot in Telegram.</b><br>Search for <a href="https://t.me/BotFather" target="_blank" rel="noopener noreferrer">@BotFather</a>, open the chat, and send <code>/newbot</code>. Follow its replies to choose a name and an available username ending in <code>bot</code>.',
           '<b>Connect it to StarNet.</b><br>BotFather sends you a bot token (a long code). Copy it into <b>Bot token</b> below, then click <b>CONNECT</b>.',
           '<b>Pair and start chatting.</b><br>StarNet shows a <code>/pair</code> message with a code. Copy the whole message and send it to <b>your new bot</b> in Telegram. Once pairing is confirmed, you can chat with your agent.'
         ],
-        note: 'Your token is saved on this machine and never displayed.',
+        note: 'Your token is saved locally. Keep it private.',
         fieldsHtml: '<label class="ch-lbl" for="tg-token">BOT TOKEN <span class="dim">— from @BotFather</span></label>' +
           '<input id="tg-token" type="password" class="key-input" placeholder="123456789:ABCdef..." autocomplete="off" spellcheck="false">',
         read: (b) => ({ token: (b.querySelector('#tg-token').value || '').trim() }),
@@ -40,20 +41,20 @@
         // exclusively from the status payload's bots[] (truthful per-instance transport state); the add flow is
         // token + agent — the sidecar validates the token with getMe before anything persists.
         extraHtml:
-          '<div class="ch-bots" id="tg-owner">' +
-            '<div class="ch-bots-head">Pair your Telegram account <span class="dim" id="tg-owner-state">not paired</span></div>' +
-            '<p class="ch-note">Pairing tells your bot which Telegram account is yours. Send the /pair message to your new bot, not to BotFather. The pairing code expires after 10 minutes.</p>' +
-            '<div class="set-save"><button class="bb xs" id="tg-owner-pair">PAIR OWNER</button> <button class="bb xs danger" id="tg-owner-revoke" style="display:none">REVOKE OWNER</button></div>' +
+          '<div class="ch-bots ch-stage" data-step="3" id="tg-owner">' +
+            '<div class="ch-stage-head">PAIR ACCOUNT <span class="ch-owner-state" id="tg-owner-state">checking…</span></div>' +
+            '<p class="ch-note">Send <code>/pair</code> and the code to your new bot in a private chat. Expires in 10 minutes.</p>' +
+            '<div class="set-save"><button class="bb xs" id="tg-owner-pair" style="display:none">PAIR OWNER</button> <button class="bb xs danger" id="tg-owner-revoke" style="display:none">REVOKE OWNER</button></div>' +
           '</div>' +
           '<div class="ch-bots" id="tg-bots">' +
-            '<div class="ch-bots-head">Agent bots <span class="dim">A separate Telegram contact per agent</span></div>' +
+            '<div class="ch-bots-head">AGENT BOTS <span class="dim">Optional · one bot per agent</span></div>' +
             '<div id="tg-bots-list"></div>' +
             '<details class="ch-setup" id="tg-bot-addbox"><summary>ADD A BOT</summary>' +
-              '<ol class="ch-steps">' +
+              '<details class="ch-help"><summary>How to add another bot</summary><ol class="ch-steps">' +
                 '<li><b>Create another bot.</b><br>In Telegram, message <a href="https://t.me/BotFather" target="_blank" rel="noopener noreferrer">@BotFather</a> with <code>/newbot</code>. Choose a name and an available username ending in <code>bot</code>, then copy the token it sends back.</li>' +
                 '<li><b>Choose its agent.</b><br>Paste the token below, choose which agent should reply, and click <b>ADD AGENT BOT</b>.</li>' +
                 '<li><b>Pair and chat.</b><br>Send the full <code>/pair</code> message StarNet shows you to that new bot in Telegram. Once pairing is confirmed, message it whenever you want to talk to that agent.</li>' +
-              '</ol>' +
+              '</ol></details>' +
               '<label class="ch-lbl" for="tg-bot-token">BOT TOKEN <span class="dim">— from @BotFather</span></label>' +
               '<input id="tg-bot-token" type="password" class="key-input" placeholder="123456789:ABCdef..." autocomplete="off" spellcheck="false">' +
               '<label class="ch-lbl" for="tg-bot-agent">Agent that replies</label>' +
@@ -65,7 +66,9 @@
 
       { id: 'discord', title: 'DISCORD', pre: 'dc', accent: '#7c83f5',
         // HONESTY: server/channel messages need a chat allowlist no production path supplies yet — DMs only today.
-        tagline: 'DM your Discord bot to talk to your agent. Server channels are not supported yet.',
+        tagline: 'DM your Discord bot to talk to your agent. DMs only.',
+        start: 'Create a bot in the Discord Developer Portal. Copy its token and invite it to a shared server.',
+        pair: 'Send the code in a direct message to your bot. Server channels are ignored.',
         verb: 'receiving',
         steps: [
           'Open the <b>Discord Developer Portal</b> → <b>New Application</b> → <b>Bot</b> → <b>Reset Token</b> → copy the token.',
@@ -73,7 +76,7 @@
           'Paste the token below and connect.',
           '<b>Pair your account.</b> Open a <b>direct message</b> with the bot (click it in the server member list → Message) and send the <code>pair</code> message StarNet shows, exactly as shown. Messages in server channels are ignored. Until you pair, the bot refuses every message.'
         ],
-        note: 'Your token is saved on this machine and never displayed.',
+        note: 'Your token is saved locally. Keep it private.',
         fieldsHtml: '<label class="ch-lbl" for="dc-token">BOT TOKEN <span class="dim">— from the Discord Developer Portal</span></label>' +
           '<input id="dc-token" type="password" class="key-input" placeholder="MTE...Bot token" autocomplete="off" spellcheck="false">',
         read: (b) => ({ token: (b.querySelector('#dc-token').value || '').trim() }),
@@ -85,7 +88,9 @@
       { id: 'slack', title: 'SLACK', pre: 'sl', accent: '#b98ec8',
         // HONESTY: channel messages need a chat allowlist no production path supplies yet — DMs only today.
         // audit finding 5: Slack appears in BOTH panels — say which direction THIS one is.
-        tagline: 'DM your Slack app to talk to your agent. Channel conversations are not supported yet. To let your agent use Slack as a tool, open ABILITIES.',
+        tagline: 'DMs only · For Slack tools, open Abilities.',
+        start: 'Create a Slack app in Socket Mode. Copy the bot and app-level tokens.',
+        pair: 'DM your bot the pair message without a slash.',
         verb: 'receiving',
         steps: [
           'Open <b>api.slack.com/apps</b> → <b>Create New App</b> → From scratch.',
@@ -94,7 +99,7 @@
           'Under <b>Event Subscriptions</b> subscribe the bot to <code>message.im</code>.',
           '<b>Pair your account.</b> StarNet shows a <code>pair</code> message with a one-time code. Send it to the bot from YOUR account, without a slash (Slack reserves <code>/</code>). Until you do, the bot refuses every message.'
         ],
-        note: 'Both tokens are saved on this machine and never displayed.',
+        note: 'Both tokens are saved locally. Keep them private.',
         fieldsHtml: '<label class="ch-lbl" for="sl-bot-token">BOT TOKEN <span class="dim">— xoxb-…, from OAuth &amp; Permissions</span></label>' +
           '<input id="sl-bot-token" type="password" class="key-input" placeholder="xoxb-..." autocomplete="off" spellcheck="false">' +
           '<label class="ch-lbl" for="sl-app-token">APP-LEVEL TOKEN <span class="dim">— xapp-…, from Socket Mode</span></label>' +
@@ -109,7 +114,9 @@
         okMsg: '✓ connected — DM your Slack app' },
 
       { id: 'matrix', title: 'MATRIX', pre: 'mx', accent: '#5bd18d',
-        tagline: 'Reach your agent from any Matrix client (Element or another) on any homeserver.',
+        tagline: 'Matrix rooms · Only your account can give commands.',
+        start: 'Create a separate account for your agent. Copy its homeserver URL and access token.',
+        pair: 'Invite the agent to a private room. Accept as the agent, then send the pair message as yourself.',
         verb: 'syncing',
         steps: [
           'Create a Matrix account for the agent (e.g. on <b>matrix.org</b> or your homeserver).',
@@ -130,7 +137,9 @@
         okMsg: '✓ connected — message the agent\'s Matrix account' },
 
       { id: 'signal', title: 'SIGNAL', pre: 'sg', accent: '#6aa0ff', advanced: true,
-        tagline: 'Message your agent on Signal through a self-hosted signal-cli bridge.',
+        tagline: 'Use a local signal-cli bridge. Keep it bound to localhost.',
+        start: 'Start the bridge, then link it in Signal under Settings → Linked devices.',
+        pair: 'Send the pair message in Note to Self or to the spare number on your bridge.',
         verb: 'receiving',
         steps: [
           'Start the bridge with Docker: <code>docker run -d --name signal-api -p 127.0.0.1:8080:8080 -v signal-api:/home/.local/share/signal-cli -e MODE=native bbernhard/signal-cli-rest-api</code>. Keep <code>MODE=native</code> (or <code>normal</code>); <code>json-rpc</code> mode cannot be polled.',
@@ -174,9 +183,7 @@
     };
     const overviewHtml =
       (typeof Tutorial !== 'undefined' && Tutorial.platformGuideHTML ? Tutorial.platformGuideHTML('messaging') : '') +
-      '<div class="ch-intro"><h3>Chat with your agents anywhere</h3>' +
-        '<p>Connect a messaging app to the same agents, memory, tools, and workspace you use here.</p></div>' +
-      '<div class="ch-sum"><div class="ch-bots-head">Choose an app <span class="dim">Setup instructions included</span></div>' +
+      '<div class="ch-sum"><div class="ch-bots-head">CHOOSE AN APP</div>' +
         CHANNEL_CATALOG.map(c =>
           '<button type="button" class="ch-sum-row" data-ch="' + c.id + '">' +
             channelLogo(c.id) + '<span class="ch-sum-copy"><span class="ch-sum-t">' + c.title + '</span>' +
@@ -187,46 +194,47 @@
       // YOUR PHONE (Andrew 12-07: "Remote should show up in channels that would be pretty convenient for users who arent aware
       // of the remote"): the phone remote is one more way to reach your agents, so it is listed with the others. It is a DOOR to
       // SETTINGS › REMOTE, where pairing lives; never a second copy of the pairing controls, and it claims no state of its own.
-      '<div class="ch-sum ch-sum-phone"><div class="ch-bots-head">Or use your phone <span class="dim">No bot to set up</span></div>' +
+      '<div class="ch-sum ch-sum-phone"><div class="ch-bots-head">PHONE <span class="dim">No bot required</span></div>' +
         '<button type="button" class="ch-sum-row" id="ch-remote-door">' +
           '<span class="ch-logo ch-logo-line" aria-hidden="true">' + (typeof RailIcons !== 'undefined' && RailIcons.svg ? RailIcons.svg('phone') : '') + '</span>' +
-          '<span class="ch-sum-copy"><span class="ch-sum-t">StarNet Remote</span><span class="ch-sum-help">Pair your phone and run this station from anywhere</span></span>' +
+          '<span class="ch-sum-copy"><span class="ch-sum-t">StarNet Remote</span><span class="ch-sum-help">Control this station from your phone</span></span>' +
           '<span class="ch-sum-arrow" aria-hidden="true">›</span>' +
         '</button></div>' +
       '<div class="ch-preferences"><label class="set-row ch-optin"><span class="ch-optin-copy">' +
         '<span class="ch-optin-t">Send completed-work updates</span>' +
-        '<span class="ch-optin-d dim">When autonomous work produces a result, notify me on every connected channel.</span></span>' +
+        '<span class="ch-optin-d dim">Notify every connected channel when autonomous work finishes.</span></span>' +
         '<input type="checkbox" id="ch-notify"></label><div id="ch-notify-msg" class="msg"></div></div>' +
-      '<p class="ch-headless"><b>Keep StarNet running.</b> You can close this window. Messages sent while the station app is fully off are not processed; you receive an "I was offline" note instead.</p>';
+      '<p class="ch-headless"><b>Keep StarNet running.</b> You can close this window. Messages sent while the app is off get an offline reply instead of running.</p>';
     function cardHtml(c) {
       return '<div class="ch-card" id="ch-card-' + c.id + '" style="--accent:' + c.accent + '">' +
           '<div class="ch-head">' +
-            '<div class="ch-id">' +
-              (c.advanced ? '<span class="ch-adv">SELF-HOSTED BRIDGE</span>' : '') +
-              '<span class="ch-answers" id="' + c.pre + '-answers"></span>' +
-            '</div>' +
-            '<span class="ch-state" id="' + c.pre + '-status">checking…</span>' +
+            '<span class="ch-tagline">' + c.tagline + '</span>' +
+            '<span class="ch-state" id="' + c.pre + '-status" role="status">checking…</span>' +
           '</div>' +
-          '<p class="set-about ch-tagline">' + c.tagline + '</p>' +
-          // OPEN by default: the steps are the whole point of a card nobody has set up yet, and a folded
-          // <details> hides them at exactly the moment they are needed. paintCard folds it once this
-          // platform is actually configured (and never again after the Commander toggles it by hand).
-          '<details class="ch-setup" open data-autofold="1"><summary>SETUP GUIDE</summary>' +
-            '<ol class="ch-steps"><li>' + c.steps.join('</li><li>') + '</li></ol>' +
-            (c.note ? '<p class="ch-note">' + c.note + '</p>' : '') +
-          '</details>' +
-          '<section class="ch-connection"><h3 class="ch-section-title">Connection details</h3>' + c.fieldsHtml +
+          '<div class="ch-answers" id="' + c.pre + '-answers"></div>' +
+          // Keep the first step visible on a cold card. The full walkthrough is there on demand.
+          '<div class="ch-stage" data-step="1">' +
+            '<details class="ch-setup" open data-autofold="1"><summary>SETUP GUIDE</summary>' +
+              '<p class="ch-start">' + c.start + '</p>' +
+              '<details class="ch-help"><summary>Detailed instructions</summary>' +
+                '<ol class="ch-steps"><li>' + c.steps.join('</li><li>') + '</li></ol>' +
+              '</details>' +
+            '</details>' +
+          '</div>' +
+          '<section class="ch-connection ch-stage" data-step="2">' +
+            '<div class="ch-stage-head">CONNECT</div>' + c.fieldsHtml +
           '<div class="set-save">' +
             '<button class="bb sm" id="' + c.pre + '-connect">⏼ CONNECT</button> ' +
             '<button class="bb sm danger" id="' + c.pre + '-disconnect" style="display:none">⏏ DISCONNECT</button> ' +
-            '<button class="bb xs danger" id="' + c.pre + '-forget" style="display:none" title="' + (c.id === 'signal' ? 'removes the saved bridge URL and Signal number from this machine' : 'permanently deletes the saved token from this machine (record + OS keychain) — you’d have to set it up again') + '">' + (c.id === 'signal' ? '✕ REMOVE CONFIGURATION' : '⌫ FORGET') + '</button>' +
+            '<button class="bb xs danger" id="' + c.pre + '-forget" style="display:none" data-tip="' + (c.id === 'signal' ? 'removes the saved bridge URL and Signal number from this machine' : 'permanently deletes the saved token from this machine (record + OS keychain) — you’d have to set it up again') + '">' + (c.id === 'signal' ? '✕ REMOVE CONFIGURATION' : '⌫ FORGET') + '</button>' +
           '</div>' +
-          '<div id="' + c.pre + '-msg" class="msg"></div>' +
+          '<div id="' + c.pre + '-msg" class="msg" role="status"></div>' +
+          (c.note ? '<p class="ch-note">' + c.note + '</p>' : '') +
           '</section>' + (c.extraHtml || '') +
           (c.id === 'telegram' ? '' :
-            '<div class="ch-bots" id="' + c.pre + '-owner">' +
-              '<div class="ch-bots-head">Pair your account <span class="dim" id="' + c.pre + '-owner-state">not paired</span></div>' +
-              '<p class="ch-note">Pairing tells the bot which account is yours; every other sender is ignored. The code expires after 10 minutes.</p>' +
+            '<div class="ch-bots ch-stage" data-step="3" id="' + c.pre + '-owner">' +
+              '<div class="ch-stage-head">PAIR ACCOUNT <span class="ch-owner-state" id="' + c.pre + '-owner-state">checking…</span></div>' +
+              '<p class="ch-note">' + c.pair + ' Only the paired account can send commands. Code expires in 10 minutes.</p>' +
               '<div class="set-save"><button class="bb xs" id="' + c.pre + '-owner-pair" style="display:none">PAIR OWNER</button></div>' +
             '</div>') +
         '</div>';
@@ -382,7 +390,11 @@
       if (guide && guide.dataset.autofold === '1') guide.open = !configured;
       if (c.prefill) { try { c.prefill(body, st); } catch (_) {} }
       const card = body.querySelector('#ch-card-' + c.id);
-      if (card) card.classList.toggle('on', conn && !pairingBlocked);
+      if (card) {
+        card.classList.toggle('on', conn && !pairingBlocked);
+        // Highlight the next action, never an inferred success. Saved and offline still needs CONNECT.
+        card.dataset.next = !configured && !conn && !inFlight ? '1' : !conn ? '2' : pairingBlocked ? '3' : '';
+      }
 
       // ANSWERS AS / owner-locked truth line (only once a config exists — never claim an identity for a cold card).
       const ans = body.querySelector('#' + c.pre + '-answers');
@@ -409,7 +421,7 @@
       if (fBtn) { fBtn.style.display = configured ? '' : 'none'; if (!configured) disarm(c.pre + '-forget', fBtn, c.id === 'signal' ? '✕ REMOVE CONFIGURATION' : '⌫ FORGET'); }
 
       // saved-but-offline: swap the password placeholder to a non-echoing hint (never render the secret).
-      body.querySelectorAll('#ch-card-' + c.id + ' input[type=password]').forEach(inp => {
+      body.querySelectorAll('#ch-card-' + c.id + ' .ch-connection input[type=password]').forEach(inp => {
         if (savedPlaceholder[inp.id] == null) savedPlaceholder[inp.id] = inp.getAttribute('placeholder') || '';
         inp.placeholder = (configured && !inp.value) ? '•••• saved — paste to replace' : savedPlaceholder[inp.id];
       });
@@ -428,7 +440,7 @@
         const msgEl = body.querySelector('#tg-msg');
         if (ownerLocked && pairingInstruction.telegram) {
           delete pairingInstruction.telegram;
-          setMsg(msgEl, '✓ owner paired — Telegram is connected and accepting DMs', 'ok');
+          setMsg(msgEl, conn && st.acceptingDms === true ? '✓ Owner paired · Telegram accepts DMs' : 'Owner paired · waiting for Telegram', 'ok');
         } else if (!ownerLocked && !pairingActive && pairingInstruction.telegram) {
           delete pairingInstruction.telegram;
           setMsg(msgEl, 'pairing code expired — click PAIR OWNER for a fresh one', 'info');
@@ -443,7 +455,7 @@
         if (ownerState) ownerState.textContent = ownerLocked ? 'owner paired' : pairingActive ? 'pairing code active - awaiting pair message' : 'not paired';
         if (pairBtn) { pairBtn.style.display = configured && !ownerLocked ? '' : 'none'; pairBtn.disabled = !configured; }
         const oMsg = body.querySelector('#' + c.pre + '-msg');
-        if (ownerLocked && pairingInstruction[c.id]) { delete pairingInstruction[c.id]; setMsg(oMsg, '✓ owner paired — ' + c.title + ' is connected and accepting DMs', 'ok'); }
+        if (ownerLocked && pairingInstruction[c.id]) { delete pairingInstruction[c.id]; setMsg(oMsg, conn && st.acceptingDms === true ? '✓ Owner paired · ' + c.title + ' accepts messages' : 'Owner paired · waiting for ' + c.title, 'ok'); }
         else if (!ownerLocked && !pairingActive && pairingInstruction[c.id]) { delete pairingInstruction[c.id]; setMsg(oMsg, 'pairing code expired — click PAIR OWNER for a fresh one', 'info'); }
       }
 
@@ -465,7 +477,7 @@
 
     // ---- armed-confirm helper: a danger action needs a second click within 2s (no accidental token loss) ----
     const armTimers = {};
-    function disarm(id, btn, label) { if (armTimers[id]) { clearTimeout(armTimers[id]); delete armTimers[id]; } if (btn) { btn.classList.remove('armed'); btn.textContent = label; } }
+    function disarm(id, btn, label) { if (armTimers[id]) { clearTimeout(armTimers[id]); delete armTimers[id]; } if (btn) { btn.dataset.armed = ''; btn.classList.remove('armed'); btn.textContent = label; } }
     function armed(id, btn, label, confirmLabel, run) {
       if (btn.dataset.armed === '1') { disarm(id, btn, label); btn.dataset.armed = ''; run(); return; }
       btn.dataset.armed = '1'; btn.classList.add('armed'); btn.textContent = confirmLabel;
@@ -482,7 +494,7 @@
         const nb = body.querySelector('#ch-notify'); if (nb) nb.checked = notifyOn;
         // notify is on but nothing is connected → it can never fire; say so honestly (don't imply pings will arrive).
         const nMsg = body.querySelector('#ch-notify-msg');
-        if (notifyOn && !anyConnected) { setMsg(nMsg, 'no channel connected yet — connect one below so these pings have somewhere to go', 'info'); zeroChannelHintShown = true; }
+        if (notifyOn && !anyConnected) { setMsg(nMsg, 'Connect an app to receive updates.', 'info'); zeroChannelHintShown = true; }
         else if (zeroChannelHintShown) { setMsg(nMsg, '', 'info'); zeroChannelHintShown = false; }
       } catch (_) {
         for (const c of CHANNEL_CATALOG) {
@@ -492,6 +504,8 @@
           if (dot) dot.className = 'ch-rail-dot st-off';
           const sum = body.querySelector('#' + c.pre + '-sum');
           if (sum) { sum.className = 'ch-state st-off'; sum.textContent = '○ sidecar offline'; }
+          const card = body.querySelector('#ch-card-' + c.id);
+          if (card) { card.classList.remove('on'); delete card.dataset.next; }
           configuredById[c.id] = false;
         }
       }
@@ -659,8 +673,8 @@
           refreshAll();
         });
       });
-      // Enter in any of the card's inputs = CONNECT
-      body.querySelectorAll('#ch-card-' + c.id + ' input.key-input').forEach(inp => {
+      // A separate agent bot must never submit the main channel form.
+      body.querySelectorAll('#ch-card-' + c.id + ' .ch-connection input.key-input').forEach(inp => {
         inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); body.querySelector('#' + c.pre + '-connect').click(); } });
       });
     }

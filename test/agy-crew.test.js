@@ -82,6 +82,52 @@ const argvLog = path.join(tmp, 'argv.log');
   }
   A.eq(lastUserText([{ role: 'user', content: 'old' }, { role: 'assistant', content: 'x' }, { role: 'user', content: [{ type: 'text', text: 'new' }, { type: 'image_url' }] }]), 'new', 'only the newest user message goes to agy');
 
+  {
+    // A warm process can lose its output pipe without exiting. Buffer boundaries are not character boundaries.
+    const { EventEmitter } = require('events');
+    const { PassThrough } = require('stream');
+    const children = [], prompts = [], events = [], killed = [], outcomes = [];
+    const q = makeAgyRunner({ host: {
+      killTree(child) { killed.push(child); },
+      spawnAcp() {
+        const c = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough() });
+        const sessionId = 's' + children.push(c);
+        c.stdin.on('data', line => {
+          const { method, id, params } = JSON.parse(line);
+          const reply = result => c.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result }) + '\n');
+          if (method === 'initialize') return reply({});
+          if (method === 'session/new') return reply({ sessionId, models: { currentModelId: 'gemini-4-neon-high' } });
+          if (method !== 'session/prompt') return;
+          const text = params.prompt[0].text;
+          prompts.push([sessionId, text]);
+          if (text === 'lost') return c.stdout.end();
+          const update = { sessionUpdate: 'agent_message_chunk', content: text + '🌞' };
+          const bytes = Buffer.from(JSON.stringify({ jsonrpc: '2.0', method: 'session/update', params: { sessionId, update } }) + '\n');
+          const cut = bytes.indexOf('🌞') + 1;
+          c.stdout.write(bytes.subarray(0, cut));
+          c.stdout.write(bytes.subarray(cut));
+          reply({ stopReason: 'end_turn' });
+        });
+        return c;
+      }
+    } });
+    const turn = text => q.run({ agentId: 'a', runId: text, model: 'gemini-4-neon-high', messages: [{ role: 'user', content: text }],
+      emit(name, payload) { if (payload.runId === 'lost') events.push(name); } });
+    try {
+      A.eq((await turn('first')).text, 'first🌞', 'ACP preserves split UTF-8');
+      turn('lost').then(r => outcomes.push(r.failureCode));
+      turn('next').then(r => outcomes.push(r.text));
+      await new Promise(resolve => setImmediate(resolve));   // drain the in-memory streams, never wait on a wedged turn
+      A.eq(events, ['agent.run.start', 'agent.run.error', 'agent.run.end'], 'lost output fails the warm turn exactly once');
+      A.eq(prompts, [['s1', 'first'], ['s1', 'lost'], ['s2', 'next']], 'the queue advances on a fresh child without replay');
+      A.eq(outcomes, ['agy_failed', 'next🌞'], 'the queued reply survives');
+      children[0].stdout.emit('error', new Error('late pipe error'));
+      children[0].emit('exit', 1);
+      A.ok(killed.length === 1 && killed[0] === children[0] && q.sessions() === 1, 'late exit cannot evict the replacement');
+      children[1].emit('exit', 0);
+      A.eq([q.sessions(), killed.length], [0, 1], 'an idle exit retires the session without killing a stale PID');
+    } finally { q.closeAll(); }
+  }
   // ---- runner against the real child process ----
   const env = { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot || '', STARNET_AGY_BIN: FAKE, FAKE_AGY_ARGV_LOG: argvLog, OPENAI_API_KEY: 'sk-should-not-leak' };
   const host = makeAgyHost({ env });
@@ -104,6 +150,12 @@ const argvLog = path.join(tmp, 'argv.log');
     A.eq(runner.sessions(), 1, 'the conversation keeps one warm agy');
   }
   {
+    const unknown = await go('unknown outcome');
+    A.eq([unknown.res.reason, unknown.names.includes('agent.run.error')], ['error', true], 'unknown terminal state never implies success');
+    const empty = await go('end with no answer');
+    A.eq([empty.res.reason, empty.res.failureCode, empty.names.includes('agent.run.error')], ['error', 'agy_empty_reply', true], 'an empty turn is an explicit error');
+    const image = await go('', { messages: [{ role: 'user', content: [{ type: 'text', text: 'describe' }, { type: 'image_url' }] }] });
+    A.eq([image.res.reason, image.res.failureCode], ['error', 'agy_attachment'], 'never silently drop an attachment');
     const r = await go('second message', { model: 'gemini-4-carbon-high' });
     A.ok(/model gemini-4-carbon-high/.test(r.res.text), 'the picked model is set on the session: ' + r.res.text);
     const starts = fs.readFileSync(argvLog, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)).filter(x => x.argv);
@@ -175,6 +227,55 @@ const argvLog = path.join(tmp, 'argv.log');
     A.eq(r2.res.reason, 'done', 'a changed fence restarts agy with the new flags');
     const lines = fs.readFileSync(argvLog, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)).filter(x => x.argv && x.argv[0] === 'acp');
     A.eq(lines[lines.length - 1].argv, ['acp', '--sandbox'], 'the fence is never carried across a change');
+  }
+  {
+    // Real ACP turns + the host's cancellation cascade. Hold the second prompt while the first Stop's
+    // grace callback is exercised. No timing assumption about how quickly the worker or the child starts.
+    const { sidecarTopLevelFunction } = require('./helpers/source.js');
+    const { makeSubagentManager } = require('../sidecar/subagents.js');
+    const subagents = makeSubagentManager({ fs, pathMod: path, file: path.join(tmp, 'workers.json'),
+      clock: { now: () => ++t }, emit() {}, newId: () => 'child-' + (++t) });
+    const cascadeCancelToWorkers = require('vm').runInNewContext('(' + sidecarTopLevelFunction('cascadeCancelToWorkers') + ')',
+      { subagents, console: { warn() {} }, failNote(tag, err) { throw err; } });
+    let current = null, opens = 0;
+    const timers = [];
+    const link = {
+      servers() { opens++; return []; }, forget() {},
+      arm(key, fn) { current = fn(); return () => { current = null; }; }
+    };
+    const q = makeAgyRunner({ host, link, cascadeCancelToWorkers, now: () => ++t,
+      setTimer(fn, ms) { const timer = { fn, ms }; timers.push(timer); return timer; }, clearTimer(timer) { timer.cleared = true; } });
+    const turn = id => {
+      let ready;
+      const ac = new AbortController(), started = new Promise(resolve => { ready = resolve; });
+      const done = q.run({ agentId: 'a1', runId: id, streamId: 's1', sessionKey: 'a1|s1', cwd: tmp, signal: ac.signal,
+        crewTool: () => id, messages: [{ role: 'user', content: 'wait for it' }],
+        emit(name) { if (name === 'agent.tool_call' || name === 'agent.run.end') ready(); } });
+      return { ac, started, done };
+    };
+    try {
+      const a = turn('first');
+      await a.started;
+      const child = subagents.start({ leadId: 'a1', agentId: 'worker', prompt: 'stay busy', parentRunId: 'first' }, () => new Promise(() => {}));
+      const skipped = turn('skipped'), b = turn('second');
+      skipped.ac.abort();
+      await new Promise(resolve => setImmediate(resolve));
+      A.eq(current, 'first', 'a queued prompt cannot steal the active crew link');
+      a.ac.abort();
+      A.eq((await a.done).reason, 'cancelled', 'the first turn acknowledged Stop');
+      A.eq((await skipped.done).reason, 'cancelled', 'a queued Stop never starts a prompt');
+      A.eq(subagents.get(child.id).status, 'interrupted', 'Stop reaches the background worker');
+      await b.started;
+      A.eq([opens, current], [1, 'second'], 'the next prompt alone owns the warm connection');
+      const grace = timers.find(timer => timer.ms === 5000);
+      A.ok(grace && grace.cleared, 'the acknowledged Stop disarmed its deadline');
+      if (grace) grace.fn();
+      A.eq(q.sessions(), 1, 'even a stale deadline cannot kill the next prompt');
+      const pending = turn('forgotten');
+      q.closeStream('s1');
+      A.eq([(await b.done).reason, (await pending.done).reason, q.sessions(), current],
+        ['cancelled', 'cancelled', 0, null], 'forget closes warm context, aborts queued work and drops the binding');
+    } finally { q.closeAll(); }
   }
   {
     const signedOut = makeAgyRunner({ host: makeAgyHost({ env: Object.assign({}, env, { FAKE_AGY_SIGNED_OUT: '1' }) }) });

@@ -28,8 +28,7 @@ A.ok(/schedulerArmed = j && j\.scheduler \? !j\.scheduler\.held/.test(src),
   'the ROUTINES panel prefers the shared server scheduler state');
 {
   const vm = require('node:vm');
-  const at = src.indexOf('    function row(j) {');
-  const fn = src.slice(at, src.indexOf('\n    async function refresh()', at));
+  const fn = A.fnBody(src, 'function row(j) {');
   const ctx = { schedulerArmed: true, esc: String, fmtRel: String, human: String,
     runsLine: () => '', lastResult: () => '', spendLine: () => '', failureStreakLine: () => '', deliveryLine: () => '' };
   vm.createContext(ctx); vm.runInContext(fn + '\nthis.row = row;', ctx);

@@ -29,6 +29,26 @@ function harness(extra) {
 }
 
 (async () => {
+  {
+    const { makeStorageProbe } = require('../sidecar/process-fault.js');
+    let expire, release, count = 0;
+    const ready = makeStorageProbe(() => {
+      count++;
+      if (count === 1) return new Promise(resolve => { release = resolve; });
+      if (count === 2) throw new Error('unavailable');
+    }, (fn, ms) => { expire = fn; A.eq(ms, 2000, 'storage probe deadline'); }, () => {});
+    const first = ready();
+    A.ok(first === ready(), 'concurrent probes share a single operation');
+    await Promise.resolve();
+    expire();
+    A.eq(await first, false, 'the caller gets an answer even if storage stalls');
+    A.eq(await ready(), false, 'still stalled');
+    A.eq(count, 1, 'timeout does not let callers pile up work');
+    release();
+    await new Promise(setImmediate);
+    A.eq(await ready(), false, 'a filesystem error also fails the probe');
+    A.eq(await ready(), true, 'only a fresh successful probe restores readiness');
+  }
   // ---- security audit 2026-09-25: the fault text reaches /api/health (unauthenticated), the crash ledger and the log.
   //      It is scrubbed with the host redact() before truncation, so a credential in an error message never lands there.
   {
@@ -167,6 +187,34 @@ function harness(extra) {
   // ---- F. index.js wiring + Map bounds (source-level, mirrors the honesty asserts in sidecar.http.test.js) ----
   {
     const src = readSidecarSource();
+    // A closed stderr can report a fresh EPIPE for every attempt to log one. Run the
+    // actual reporter with a bounded reentrant console so a regression fails quickly.
+    {
+      const begin = src.indexOf('const PROC_DIAG_WINDOW_MS =');
+      const end = src.indexOf("if (SIDECAR_AUTO_BOOT) process.on('unhandledRejection'", begin);
+      A.ok(begin >= 0 && end > begin, 'found the process reporter and its diagnostic rate limit');
+      const pipe = Object.assign(new Error('write EPIPE'), { code: 'EPIPE' });
+      const destroyed = Object.assign(new Error('stream closed'), { code: 'ERR_STREAM_DESTROYED' });
+      const diagnostics = [], writes = [];
+      const surface = require('node:vm').runInNewContext(src.slice(begin, end) + '\nsurfaceProcessError', {
+        isBrokenPipe: isBenign, recordDiagError: msg => diagnostics.push(msg),
+        console: { error: (...args) => { writes.push(args); if (writes.length === 1) h.onUncaught(pipe); } }
+      });
+      const { h, calls } = harness({ surface });
+      h.onUncaught(pipe);
+      h.onUncaught(pipe);
+      h.onUncaught(destroyed);
+      surface('unhandledRejection', pipe);
+      A.eq(writes.length, 0, 'pipe errors never write back to the broken console');
+      A.eq(diagnostics.length, 3, 'each distinct kind and message stays visible, repeated EPIPE is deduplicated');
+      A.ok(diagnostics.some(s => /uncaughtException: write EPIPE/.test(s)), 'broken stderr is still diagnosable');
+      A.eq(h.fault(), null, 'benign errors do not degrade the station');
+      h.onUncaught(new Error('torn state'));
+      A.eq(writes.length, 1, 'a genuine fault still logs once, even if that log causes EPIPE');
+      A.eq(h.fault().message, 'torn state', 'the real fault survives a logging failure');
+      A.eq(calls.quiesced, 1, 'the station quiesces once');
+      A.eq(calls.scheduled.length, 1, 'the genuine fault still schedules a restart');
+    }
     A.ok(/process\.on\('uncaughtException',\s*e\s*=>\s*processFault\.onUncaught\(e\)\)/.test(src), 'uncaughtException is routed through the fail-loud handler');
     A.ok(/process\.on\('unhandledRejection',\s*e\s*=>\s*surfaceProcessError\('unhandledRejection',\s*e\)\)/.test(src), 'unhandledRejection stays log-only');
     A.ok(/ENV\('UNCAUGHT_KEEP_SERVING'\)/.test(src), 'test opt-out env is honoured');

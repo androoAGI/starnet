@@ -865,7 +865,8 @@
     // anthropic slug at the codex backend), so the host injects providerAuth(providerId) -> { provider, key,
     // baseUrl } | null to resolve the worker's own server-held credential. No resolver / no credential ->
     // the worker runs on the LEAD's provider+model (never a foreign model on the lead's wire) with an honest
-    // note in the dispatch result.
+    // note in the dispatch result. Never substitute an external agent for a native model or vice versa:
+    // that would change both who receives the work and which account does it.
     const providerAuth = (typeof deps.providerAuth === 'function') ? deps.providerAuth : null;
     /* THE STATION BRIDGE (optional) — { request(verb, args) -> {ok, result|error} }. Sessions are PAGE state, so
        resolving "the research session" to a stream id, and folding a worker's answer into that session's thread,
@@ -882,8 +883,20 @@
        when it follows the station, else the provider default — never the lead's. The lead's effort rides only a worker
        that runs on the lead's own wire (after its own class effort), and a legacy host keeps its own-class-else-lead rule. */
     const resolveWire = (typeof deps.resolveWire === 'function') ? deps.resolveWire : null;
-    function workerWire(ident, agentId) {
+    function refusedWire(p) {
+      return { error: 'NOT RUN — worker provider "' + p + '" is not connected. Check its sign-in or key in Settings, or choose a connected model for this worker and dispatch again.' };
+    }
+    async function workerWire(ident, agentId, preflight) {
       const w = (resolveWire && agentId) ? resolveWire(agentId) : null;
+      const target = (w && w.ok && w.model ? w.provider : ident && ident.model && ident.provider) || provider;
+      const noSubstitution = target === 'antigravity' || provider === 'antigravity';
+      if (preflight && !noSubstitution) return {};
+      if (target === 'antigravity' && deps.agyStatus) {
+        let state;
+        try { state = await deps.agyStatus(); } catch (_) { state = null; }
+        if (!state || state.signedIn === null) return { error: 'NOT RUN — the station could not check Antigravity sign-in. Retry the check in Settings before dispatching.' };
+        if (state.signedIn !== true) return refusedWire(target);
+      }
       const leadEffort = (ident && ident.reasoningEffort) || reasoningEffort;   // Class Loadouts S1: its own class effort first
       if (w && w.ok && w.model) {
         const p = String(w.provider || '');
@@ -891,6 +904,7 @@
         if (!p || p === provider) return { provider, key, baseUrl, model: String(w.model), note: '', wireSource: w.source, reasoningEffort: effort };
         const lent = providerAuth ? providerAuth(p) : null;
         if (lent) return { provider: lent.provider || p, key: lent.key || '', baseUrl: lent.baseUrl || '', model: String(w.model), note: '', wireSource: w.source, reasoningEffort: effort };
+        if (noSubstitution) return refusedWire(p);
         return { provider, key, baseUrl, model, note: 'worker provider "' + p + '" has no credential on this station — ran on the lead\'s model instead', wireSource: 'lead', reasoningEffort: leadEffort };
       }
       const wanted = (ident && ident.provider) ? String(ident.provider) : '';
@@ -900,6 +914,7 @@
       }
       const auth = providerAuth ? providerAuth(wanted) : null;
       if (auth) return { provider: auth.provider || wanted, key: auth.key || '', baseUrl: auth.baseUrl || '', model: ownModel, note: '', reasoningEffort: leadEffort };
+      if (noSubstitution) return refusedWire(wanted);
       return { provider, key, baseUrl, model, note: 'worker provider "' + wanted + '" has no credential on this station — ran on the lead\'s model instead', reasoningEffort: leadEffort };
     }
     // Opt-in ceiling only. Omitted/zero means dispatch every requested worker.
@@ -1216,6 +1231,21 @@
           return { agentId: aid, prompt: String((w && w.prompt) || ''), context: handoffContext(w && w.context), ident: crew.get(aid), session: session, resultSchema: contract.schema, builder, bounded: !!(w && w.bounded === true), onlyHost: scope.host,
             files: Array.isArray(w && w.files) ? w.files.map(x => String(x == null ? '' : x).trim()).filter(Boolean).slice(0, 64) : [] };
         });
+        // Check before granting files, filing child conversations or issuing a background handle.
+        // The actual run checks again, since a queued job can start after another sign-in change.
+        await Promise.all(jobs.map(async job => {
+          if (job.error) return;
+          const wire = await workerWire(job.ident, job.agentId, true);
+          if (wire.error) { job.error = wire.error; job.disconnected = true; }
+        }));
+        if (jobs.length && jobs.every(job => job.disconnected)) {
+          const refused = jobs.map(job => {
+            const row = { agentId: job.agentId, reason: 'error', result: job.error, usd: 0 };
+            stampVerdict(row, null, null, job.error);
+            return row;
+          });
+          return { content: JSON.stringify(refused.concat(overflowRows())), isError: true, summary: 'no worker started — check provider connections' + overflowNote };
+        }
         await proveHandOn(jobs);
         markBatchQuality(jobs);
         // WHERE before WHO does the work: an unresolvable session marks its job failed here, so that worker is
@@ -1232,8 +1262,9 @@
 
         const runWorker = async (job, o2) => {
           o2 = o2 || {};
+          const wire = !job.error && await workerWire(job.ident, job.agentId);
+          if (wire && wire.error) job.error = wire.error;
           if (job.error) { const bad = { agentId: job.agentId, reason: 'error', result: job.error, usd: 0 }; stampVerdict(bad, null, null, job.error); return bad; }
-          const wire = workerWire(job.ident, job.agentId);   // the worker's OWN provider+model when resolvable (see workerWire)
           // PER-WORKER WALL CLOCK (2026-07-26 audit finding A). Before this, the ONLY clock was the registry's
           // tool timeout over the WHOLE dispatch: one slow worker ate the shared budget, the registry rejected, and
           // every ALREADY-COMPLETED worker's result was thrown away — the lead received the string "team.dispatch
@@ -1470,7 +1501,8 @@
         if (args.background) {
           if (!subagents || typeof subagents.start !== 'function') return { content: 'background subagents unavailable (no subagent manager)', summary: 'error' };
           const started = jobs.map(job => {
-            if (job.error) return { agentId: job.agentId, reason: 'error', result: job.error };
+            if (ctx && ctx.signal && ctx.signal.aborted) return { agentId: job.agentId, reason: 'cancelled', result: 'The lead stopped before dispatch.', usd: 0 };
+            if (job.error) return { agentId: job.agentId, reason: 'error', result: job.error, usd: 0 };
             // parentRunId: a CANCELLED lead run cancels this worker too (subagents.cancelChildren); a lead that ends
             // normally leaves it running — outliving the call is what background:true is for.
             return subagents.start({ ...projectOptions(job.sessionContext || ctx), leadId, parentRunId: (ctx && ctx.runId) || '', parentStreamId: deps.coordinateResults === true && ctx && ctx.streamId !== 'global' ? ctx.streamId : '', streamId: job.streamId || '', agentId: job.agentId, prompt: job.prompt, context: job.context, runId: newId(), resultSchema: job.resultSchema, builder: job.builder === true, bounded: job.bounded === true, onlyHost: job.onlyHost || '', originLimits: originLimitsOf(ctx) }, async (h) => {
@@ -1992,7 +2024,8 @@
         const crew = roster() || new Map();
         const ident = crew.get(rec.agentId);
         if (!ident) return { status: 'error', reason: 'error', result: 'worker is no longer in the live roster', usd: 0 };
-        const wire = workerWire(ident, rec.agentId);   // same cross-provider resolution as a fresh dispatch
+        const wire = await workerWire(ident, rec.agentId);   // same cross-provider resolution as a fresh dispatch
+        if (wire.error) return { status: 'error', reason: 'error', result: wire.error, usd: 0 };
         let result;
         const bound = boundOf(rec);   // the record keeps the lead's bounded:true (subagents.js); never re-read from rec.prompt
         // The durable record carries the lead's handoff `context`, so a resumed worker rebuilds the SAME

@@ -321,6 +321,7 @@ const Build = (() => {
     unsub = station.onChange(p => {
       projectionDirty = true;
       planDirty = true;   // every edit refreshes navigation, routing and sprite state
+      resetPreview();
       clearLineFields();   // …and so is every cached "where can this blueprint go" answer
       scheduleLineFitSync();   // …so the line cards on screen re-say NO ROOM / fits once the floor settles
       bumpGeo();           // …and every per-edit derived memo (bounds / belts / bayObjects / mounts / the readout census)
@@ -375,8 +376,7 @@ const Build = (() => {
     if (raf) cancelAnimationFrame(raf), raf = 0;
     clearTimeout(frameRetryTimer); frameRetryTimer = 0;
     clearTimeout(tipTimer); tipTimer = 0;
-    clearTimeout(rideTimer); rideTimer = 0; ridePending = false;   // a ride can't fire into a closed BUILD MODE
-    if (convey) convey.reset(), convey = null;
+    stopPreview(); convey = null;
     if (ghost) ghost.reset(), ghost = null;
     cancelShelfDrag?.(); cancelShelfDrag = null; shelfObserver?.disconnect(); shelfObserver = null;
     propThumbs.length = 0; lastThumbTs = 0;   // free the preview tiles' canvases
@@ -3527,7 +3527,7 @@ const Build = (() => {
       machineStill: type => machineStill(type),
       workstationStill: type => renderMachineStill(type, true),          // a part's own floor art, for the panel's line diagram
       bayLive: id => (opts.world && opts.world.bayLive) ? opts.world.bayLive(id) : null,   // a bay's live lamp state (WORKING / WAITING …)
-      preview: () => sendTestBoxes(null),               // the TEST view's WATCH IT: the free walkthrough on the floor
+      preview: () => sendTestBoxes(null), resetPreview: stopPreview,   // the TEST view's free walkthrough
       splitModeInfo: id => splitModeInfo(id),            // { mode: 'copy'|'turns', toCopy, toTurns } — the SPLITTER switch
       setSplitMode: (id, mode) => setSplitMode(id, mode), // swaps the JOINER/MERGER where the branches meet (one undo)
       loopExits: id => {
@@ -4094,12 +4094,8 @@ const Build = (() => {
     }).catch(() => { rowsEl.innerHTML = '<div class="refit-conn-note">sidecar offline — start it to bind a plugin.</div>'; });
   }
 
-  /* ---------- test run (Polish B): send work down your belts with NO bot connected, and watch it sort to the
-     bays right here in BUILD MODE — the build-time payoff + the first thing a tutorial points at.
-     THE NARRATED RIDE (2026-07-05): ▸ PREVIEW now teaches the whole two-trip model as it happens — numbered
-     captions land at each stage (① enters → ② sorted → ③ delivered to the dock → ④ result ships from the
-     dock → ⑤ out), and a delivered test crate spawns a RETURN product crate so the outbound leg shows too.
-     Ephemeral, BUILD MODE-preview only, driven by the same engine decisions real work rides on. ---------- */
+  // The free walkthrough runs only on the Build conveyor. A delivered crate
+  // spawns its result at the dock's shipping tile, just as a real handoff would.
   const testNotes = [];   // {x, y, text, col, t0} — stage captions over the ride (WORLD tiles)
   const NOTE_MS = 3200;
   function note(x, y, text, col) { testNotes.push({ x, y, text, col: col || '#9adcb0', t0: (typeof performance !== 'undefined') ? performance.now() : 0 }); if (testNotes.length > 12) testNotes.shift(); }
@@ -4141,13 +4137,21 @@ const Build = (() => {
   const isOutboxMouth = (x, y) => { const k = localKeyOf(x, y); return ((valPlan && valPlan.outs) || []).some(o => o.tile && (o.tile.x + ',' + o.tile.y) === k); };
   const junctionCfgAt = (x, y) => (valPlan && valPlan.junctions && valPlan.junctions[localKeyOf(x, y)]) || null;
   const PREVIEW_MAX_HOPS = 8;   // a preview crate stops narrating after this many docks (a loop can't spin it forever)
-  const previewJoins = {};      // family -> copies that reached their JOINER (the preview's own barrier)
-  /* THE NARRATED RIDE follows the REAL line (2026-09-27 audit X2). The product crate used to be born on the tile
-     where the job ARRIVED (the dock's input side) and flagged outbound, so it fell off the belt into the dock's
-     own footprint and the preview announced "…AND OUT. THAT IS THE WHOLE LOOP" after step one of every
-     multi-step line. Now: a dock that gets a job works it, and its result is born on the dock's compiled SHIP
-     tile as a hand-off crate, so it rides on to the next dock (and the next), through splitters, joiners and
-     loop gates, until it reaches the OUTBOX or the belt ends. Every caption says what the engine just did. */
+  // BUILD owns a simulation separate from the live conveyor. A replay, edit or close
+  // retires its boxes and delayed hand-offs together, including incomplete joins.
+  let previewJoins = {}, previewEpoch = 0;
+  function resetPreview() {
+    previewEpoch++; previewJoins = {}; testNotes.length = 0;
+    if (convey) convey.clearBoxes();
+  }
+  function stopPreview() {
+    clearTimeout(rideTimer); rideTimer = 0; ridePending = false;
+    resetPreview();
+  }
+  function afterHandoff(fn) {
+    const epoch = previewEpoch;
+    setTimeout(() => { if (epoch === previewEpoch && running && convey) fn(); }, 900);
+  }
   function onBuildDeliver(bx, x, y) {
     pushFlash([{ x1: x, y1: y, x2: x, y2: y }], false); sfx('click');
     const p = bx.payload || {};
@@ -4160,23 +4164,31 @@ const Build = (() => {
     if (owner && !p.outbound && !own) {
       const hops = (p.hops | 0) + 1;
       note(x, y, p.product ? (p.joined ? 'COMBINED RESULT → ' : 'HANDED TO ') + agentLabelFor(owner) : agentLabelFor(owner) + ' WORKS IT', '#e8c860');
-      if (hops >= PREVIEW_MAX_HOPS) { setTimeout(() => note(x, y + 1, '…PREVIEW STOPS HERE', '#9adcb0'), 900); return; }
+      if (hops >= PREVIEW_MAX_HOPS) { afterHandoff(() => note(x, y + 1, '…PREVIEW STOPS HERE', '#9adcb0')); return; }
+      const chain = valPlan?.dockChains?.[dock];
+      if (chain?.deadEnd && !chain.outbox && !chain.next?.length && typeof WorkflowLine !== 'undefined') {
+        const line = lineOfProp(dock);
+        if (line && WorkflowLine.lineFlow(valPlan, line, Pipeline, cacheGeo.props).probeNext[dock]?.length) {
+          afterHandoff(() => note(x, y + 1, 'NEXT STEP NEEDS AN AGENT', '#ffbe3c'));
+          return;
+        }
+      }
       const ship = shipTileOf(dock);
-      if (!ship) { setTimeout(() => note(x, y + 1, 'NO BELT OUT — RESULT GOES BACK', '#ffbe3c'), 900); return; }
-      setTimeout(() => {
-        if (!running || !convey) return;
+      if (!ship) { afterHandoff(() => note(x, y + 1, 'NO BELT OUT — RESULT GOES BACK', '#ffbe3c')); return; }
+      afterHandoff(() => {
         convey.enqueueAt(ship.x, ship.y, { test: true, product: true, box: 'product', fromAgentId: owner, fromDockId: dock || undefined,
           hops, iteration: p.iteration | 0, family: p.family, familySize: p.familySize, workitemId: 'test-out-' + (++_testN) });
         note(ship.x, ship.y, 'RESULT GOES ON…', '#9adcb0');
-      }, 900);
+      });
       return;
     }
     if (owner && !own) return;   // a legacy outbound crate reaching a dock tile: nothing to narrate
     if (p.product || p.outbound) {
       const out = isOutboxMouth(x, y);
-      note(x, y, out ? '✓ OUT AT THE OUTBOX' : 'BELT ENDS — NO OUTBOX', out ? '#7ee2a8' : '#ffbe3c');
+      note(x, y, out ? '✓ OUT AT THE OUTBOX' : 'NO ROUTE TO OUTBOX', out ? '#7ee2a8' : '#ffbe3c');
     } else {
-      note(x, y, 'SANK — NO AGENT HERE YET', '#ffbe3c');
+      const vacant = valPlan?.unboundBayTile?.[localKeyOf(x, y)];
+      note(x, y, vacant ? 'NO AGENT — ASSIGN THIS STEP' : 'BELT ENDS — NO AGENT HERE', '#ffbe3c');
     }
   }
   // junction watcher: caption each decision the moment the engine makes it (the same onAdvance seam the telemetry
@@ -4232,35 +4244,27 @@ const Build = (() => {
         if (station.beltAt(xx, yy)) return { x: xx, y: yy };
     return null;
   }
-  /* the ride's SPAWN mouth, WORLD tiles — reach-aware (conveyor-audit 2026-08-10). The first
-     intake in doc order can be a decorative/unfinished one on a DIFFERENT line; a ride that
-     enters there sinks with "③ SANK" at the exact teachable moment. So the ride enters through
-     a door that provably leads somewhere, read from the SAME compiled plan the sidecar routes by
-     (mirror of ghostline's spawn rule + world.js's addressed-crate physics):
-       • agentId given (the line under test — the first ride names the dock whose reach flipped) →
-         Pipeline.sourceFor: the mouth whose lane actually REACHES that dock, or null (no guess);
-       • lineless (the toolbar ▸ PREVIEW) → the first source in PLAN order with a reaching mouth.
-     Plan mouths are LOCAL-frame (valPlan compiles from cacheGeo) → rebase by the geo origin,
-     the same rebase testStops() rides. */
-  function rideMouthFor(agentId) {
-    if (!valPlan || !valPlan.sources || !valPlan.sources.length || !cacheGeo) return null;
-    if (typeof Pipeline === 'undefined' || !Pipeline.sourceFor) return null;
-    const o = cacheGeo.origin || { tx: 0, ty: 0 }, rb = t => ({ x: t.x + o.tx, y: t.y + o.ty });
+  // The panel owns its INBOXes, even when a staffed line elsewhere could finish the ride.
+  // Match a dock, not just its agent (one agent can work on several lines). All plan tiles
+  // are local. Only the returned spawn is in world coordinates.
+  function rideMouthFor(agentId, line) {
+    if (!valPlan?.sources?.length || !cacheGeo || typeof Pipeline === 'undefined' || !Pipeline.sourceFor) return null;
+    const o = planOrigin(), rb = t => ({ x: t.x + o.tx, y: t.y + o.ty });
     if (agentId) { const t = Pipeline.sourceFor(valPlan, agentId); return t ? rb(t) : null; }
-    // lineless: every reaching dock names its own front door; the earliest such mouth in plan
-    // order wins (deterministic — plan order + ring-scan order are both fixed, like resolveTarget)
-    const mouths = [];
-    for (const a in (valPlan.reach || {})) {
-      if (!valPlan.reach[a]) continue;
-      const t = Pipeline.sourceFor(valPlan, a);
-      if (t) mouths.push(t);
-    }
-    if (!mouths.length) return null;
+    const mouths = line
+      ? line.bays.filter(b => b.agentId).map(b => Pipeline.sourceFor(valPlan, b.agentId, b.propId))
+      : Object.keys(valPlan.reach || {}).filter(a => valPlan.reach[a]).map(a => Pipeline.sourceFor(valPlan, a));
+    let first = null;
     for (const s of valPlan.sources) {
-      const ts = (s.tiles && s.tiles.length) ? s.tiles : (s.tile ? [s.tile] : []);
-      for (const mt of ts) if (mouths.some(m => m.x === mt.x && m.y === mt.y)) return rb(mt);
+      if (line && !line.intakes.includes(s.propId)) continue;
+      for (const t of (s.tiles?.length ? s.tiles : s.tile ? [s.tile] : [])) {
+        if (line && !line.tiles[t.x + ',' + t.y]) continue;
+        if (!first) first = t;
+        if (mouths.some(m => m && m.x === t.x && m.y === t.y)) return rb(t);
+      }
     }
-    return rb(mouths[0]);
+    // An unstaffed line can still show where work stops. Never borrow another line's intake.
+    return line && first ? rb(first) : null;
   }
   let _testN = 0;
   // fire one box per content tag at the INTAKE so you watch them SORT through your FILTERs to the right
@@ -4279,7 +4283,7 @@ const Build = (() => {
           if (pid) openFlowCard(pid);
         }
         WP.showTest('watch');
-      } catch (err) { /* the walkthrough below still runs */ }
+      } catch (err) { flashTip(e, 'Could not open this line for preview', false); return false; }
     }
     return sendTestBoxes(e);
   }
@@ -4287,14 +4291,15 @@ const Build = (() => {
   const tileClient = (tx, ty) => { const t = T(), r = U.pointerRect(cv); return { clientX: r.left + ((tx + 0.5) * t * zoom + panX) * (r.width / cv.width), clientY: r.top + ((ty + 0.5) * t * zoom + panY) * (r.height / cv.height) }; };
   function sendTestBoxes(ev, auto, agentId) {
     if (!convey) return false;
-    // reach-verified mouth first; the doc-order intake only for a MANUAL test on a floor where
-    // nothing reaches yet. The AUTO ride never takes the fallback: it only ever fires because a
-    // line powered on, and a decorative intake would spend the one narration on a sink.
-    const t = rideMouthFor(agentId) || (auto ? null : intakeBeltTile());
-    if (!t) { if (!auto) { flashTip(ev, 'place an INBOX on a belt first', false); sfx('bad'); } return false; }
-    // ONE crate tells a plain line's story; three (one per task type) only when a FILTER is there to sort them —
-    // three narrations of the same unsorted line just stacked their captions on top of each other (2026-09-27 audit X2)
-    const sorts = !!(valPlan && valPlan.junctions && Object.keys(valPlan.junctions).some(k => valPlan.junctions[k] && valPlan.junctions[k].kind === 'filter'));
+    // TEST and WATCH IT both resolve the panel at click time. A detached selection
+    // has no route. Only a genuinely lineless toolbar preview may try the first intake.
+    const scoped = !auto && typeof WorkflowPanel !== 'undefined' && WorkflowPanel.isOpen();
+    const line = scoped && WorkflowPanel.currentLine();
+    if (auto) resetPreview(); else stopPreview();
+    const t = scoped ? line && rideMouthFor(null, line) : rideMouthFor(agentId) || (auto ? null : intakeBeltTile());
+    if (!t) { if (!auto) { flashTip(ev, scoped ? 'Connect an INBOX to this line first' : 'place an INBOX on a belt first', false); sfx('bad'); } return false; }
+    const route = line || valComps?.find(c => c.tiles[localKeyOf(t.x, t.y)]);
+    const sorts = Object.keys(valPlan?.junctions || {}).some(k => (!route || route.tiles[k]) && valPlan.junctions[k]?.kind === 'filter');
     for (const tag of (sorts ? ['code', 'research', 'general'] : ['general'])) convey.enqueueAt(t.x, t.y, { workitemId: 'test-' + (++_testN), tag, preview: 'test ' + tag, test: true });
     note(t.x, t.y, '① WORK COMES IN HERE', '#e8c860');
     // the auto ride's word is said by the line's own door on the floor — never at the last pointer spot (that was over the panel)
@@ -5469,7 +5474,8 @@ const Build = (() => {
       rememberDrawn(rect);
       deselectTool({ silent: true });
     }
-    feedback(res, ev, isHall ? 'hallway run' : 'room placed');
+    const info = !isHall && res?.ok && typeof RoomScope !== 'undefined' && RoomScope.roomInfo(station, res.id);
+    feedback(res, ev, isHall ? 'hallway run' : info?.shared ? 'Extended ' + info.name + ' · ' + info.sections + ' sections share a name and Crew' : 'room placed');
   }
   function commitMove(d, ev) {
     // the SAME snapped delta the move ghost drew — commit what was on screen, never the raw drag
@@ -6156,7 +6162,9 @@ const Build = (() => {
     selectedPropId = null; groupIds = []; selBelts = null; positionOpen = false; furnishOpen = false; roomDelArmedAt = 0; roomAsk = null; sendCutArm = null;
     selectedRoomId = rm ? rm.id : null;
     renderSelection();
-    if (rm) { setHint('Selected ' + (rm.name || 'the room') + ' · drag inside it to move it · drag a gold handle to resize it · arrows nudge it · Del deletes'); sfx('click'); }
+    if (rm) {
+      setHint('Selection · drag to move · drag a gold handle to resize · arrows nudge · Del deletes'); sfx('click');
+    }
     else setHint();
   }
   function roomTiles(rm) { let n = 0; for (const r of rm.rects) n += (r.x2 - r.x1 + 1) * (r.y2 - r.y1 + 1); return n; }
@@ -6325,8 +6333,11 @@ const Build = (() => {
     const isSpawn = rm.id === station.spawnRoomId(), corridor = rm.kind === 'corridor', plain = rm.rects.length === 1;
     const kd = station.ROOM_KINDS[rm.kind] || {}, b = rm.rects[0], named = typeof RoomScope !== 'undefined' ? RoomScope.nameRecord(station,rm.id) : rm;
     const shape = plain ? (b.x2 - b.x1 + 1) + ' × ' + (b.y2 - b.y1 + 1) : rm.rects.length + ' sections';
+    const info = !corridor && typeof RoomScope !== 'undefined' && RoomScope.roomInfo(station,rm.id);
     host.innerHTML = '<div class="refit-sel-head"><span class="refit-sel-art is-room" aria-hidden="true"></span><span class="refit-sel-name">'
-      + '<input class="refit-room-name" type="text" maxlength="24" aria-label="Room name" placeholder="name this room" value="' + esc(named.name || '') + '">'
+      + '<label>' + (info?.shared ? 'Edit shared room name' : corridor ? 'Edit hallway name' : 'Edit room name')
+      + '<input class="refit-room-name" type="text" maxlength="24" placeholder="name this room" value="' + esc(named.name || '') + '"></label>'
+      + (info?.shared ? '<small>' + esc(info.shared) + '</small><small>Selected section · ' + esc(rm.name) + '</small>' : '')
       + '<small>' + esc((kd.label || rm.kind) + ' · ' + shape + ' · ' + roomTiles(rm) + ' tiles' + (isSpawn ? ' · the spawn room' : '') + ' · drag inside to move · arrows nudge') + '</small></span>'
       + '<button class="bb sm refit-sel-x" type="button" aria-label="Deselect" data-tip="Let go of the room · Esc">\u2715</button></div><div class="refit-selection-actions"></div>';
     // the art well: the room's own deck, painted by the bake
@@ -6343,7 +6354,7 @@ const Build = (() => {
       const v = (nameEl.value || '').trim();
       if (v === saved) return;
       const res = typeof RoomScope !== 'undefined' ? RoomScope.rename(station,rm.id,v) : station.renameRoom(rm.id, v);
-      if (res && res.ok) { saved = v; sfx('click'); } else { sfx('bad'); nameEl.value = saved; }
+      if (res && res.ok) { saved = v; sfx('click'); } else { sfx('bad'); nameEl.value = saved; flashTip(null, res?.msg || 'Could not rename this room', false); }
     };
     nameEl.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); nameEl.blur(); } else if (e.key === 'Escape') { e.preventDefault(); nameEl.value = saved; nameEl.blur(); } };
     nameEl.onblur = saveName;
@@ -7157,11 +7168,7 @@ const Build = (() => {
       const zl = root.querySelector('#refit-zlvl');
       if (zl) zl.textContent = zt;
     }
-    /* THE CENSUS ONLY MOVES WITH THE FLOOR. The zoom readout above is per-frame (the camera is not
-       geometry), but rooms/rects/props cannot change without a station.onChange — and the scan below
-       walks every room AND every rect AND the whole prop list. The old throttle compared the finished
-       signature, which skipped the DOM write but paid the full walk on every one of 60 frames a
-       second. Gate the WALK on geoVer; the signature check still guards the DOM write. */
+    // Count visible rooms only on floor edits. A seam can change without a tile-count change.
     if (statVer === geoVer) return;
     const sub = root.querySelector('#refit-sub');
     if (!sub) return;   // DOM not up yet — do NOT bank the version, or the readout never lands
@@ -7173,11 +7180,12 @@ const Build = (() => {
       for (const r of rm.rects) tiles += (r.x2 - r.x1 + 1) * (r.y2 - r.y1 + 1);
     }
     const machines = station.props().length;
-    const sig = rooms + '/' + halls + '/' + tiles + '/' + machines;
+    const count = typeof RoomScope !== 'undefined' && RoomScope.roomInfo ? RoomScope.roomInfo(station).rooms : rooms;
+    const sig = count + '/' + rooms + '/' + halls + '/' + tiles + '/' + machines;
     if (sig === statSig) return;   // the sub is re-read every frame; only touch the DOM when it moved
     const first = statSig === '';
     statSig = sig;
-    const bits = [rooms + (rooms === 1 ? ' ROOM' : ' ROOMS')];
+    const bits = [count + (count === 1 ? ' ROOM' : ' ROOMS') + (count < rooms ? ' / ' + rooms + ' SECTIONS' : '')];
     if (halls) bits.push(halls + (halls === 1 ? ' HALL' : ' HALLS'));
     bits.push(tiles + ' TILES');
     if (machines) bits.push(machines + (machines === 1 ? ' OBJECT' : ' OBJECTS'));

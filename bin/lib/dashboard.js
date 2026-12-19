@@ -613,10 +613,10 @@ function runDashboard(station, opts) {
     return ok ? { ok: true, msg: p.name + ' is connected.' } : { ok: false, retry: true };
   }
   /* ANTIGRAVITY: agy signs itself in (`agy acp --login` opens Google's page in the browser; agy keeps the sign-in, StarNet never
-     sees it) through the station's /api/auth/antigravity routes, the app card's own. It is a crew member's brain: /model sets it. */
+     sees it) through the station's /api/auth/antigravity routes, the app card's own. Use /model to choose it for the Overseer or any crew member. */
   async function connectAgy(p, run) {
     const say = t => wakeIO.say([{ text: t, cps: 70 }], { who: 'STARNET' });
-    const done = { ok: true, msg: 'Antigravity is signed in. It works as one agent’s brain — your agy does the task with its own tools on your Google plan.' };
+    const done = { ok: true, msg: 'Antigravity is signed in. Choose it in /model for your Overseer or a crew member. It runs on your Google plan.' };
     const st = connectIO();
     run.cancelAgy = () => st.post('/api/auth/antigravity/cancel', {}, 10000);
     try {

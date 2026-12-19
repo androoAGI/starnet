@@ -3,13 +3,12 @@
    AutomationWindow LANE — its two sections (ACTIVE ROUTINES · CREATE ROUTINE) mount inside the shared
    AUTOMATION console rather than a window of their own (NAV CONDENSE 2026-08-04). The only stationui
    internals it touches are the enumerated StationUI.h helper surface
-   (esc/sfx/notify/fmtRel, consoleSection, and the live present/sel views). */
+   (esc/sfx/notify/fmtRel and the live present/sel views). */
 'use strict';
 (() => {
   if (typeof StationUI === 'undefined' || typeof AutomationWindow === 'undefined') return;
   const H = StationUI.h;
   const esc = H.esc, sfx = H.sfx, notify = H.notify, fmtRel = H.fmtRel;
-  const consoleSection = H.consoleSection;
   let routineAgentId = 'agent'; // selected roster agent for new scheduled routines (window-local state)
   let routineLineKey = null;    // RUN BY a workflow (org P16): the picked line's key, or null when an agent runs it
   /* RUN BY's workflows (org P16, 2026-10-14): every line on the floor, read the way WORKFLOWS reads it (its compiled plan —
@@ -106,7 +105,7 @@
     const secActive =
       '<div id="rt-gate" class="set-about"></div>' +
       // SELF-INITIATION (autonomy Slice 2): let the agent propose standing jobs grounded in what it knows about you.
-      '<button class="bb sm" id="rt-propose" style="margin:2px 0 6px">✦ SUGGEST SCHEDULES</button>' +
+      '<button class="bb sm" id="rt-propose">✦ SUGGEST SCHEDULES</button>' +
       '<div id="rt-list" class="mc-list"><span class="loading pulse">loading…</span></div>' +
       // P0 #11: a RUN NOW result renders HERE, inline under the row the user clicked — never into the hidden CREATE
       // pane. It lives in the ACTIVE pane (sibling of #rt-list) so a list re-render can't destroy it; positionOut()
@@ -123,17 +122,16 @@
             esc(String(l.name || 'workflow').toUpperCase()) + (l.dockId ? '' : ' (no agent on its first step)') + '</option>').join('') + '</optgroup>' : '') +
         '</select></label></div>' +
         '<div hidden><div class="rt-agent-pick">' + roster.map(agentButton).join('') + '</div></div><input id="rt-agent" type="hidden" value="' + esc(routineAgentId) + '">' +
-        '<label class="sn-menu-field">What should it do?<textarea id="rt-prompt" class="key-input" rows="2" placeholder="e.g. Find three research updates and summarize them with source links." style="resize:vertical"></textarea></label>' +
+        '<label class="sn-menu-field">Task<textarea id="rt-prompt" class="key-input" rows="2" placeholder="Summarize the latest research with links." style="resize:vertical"></textarea></label>' +
         // WHEN — the schedule PICKER (frontend/app/schedpicker.js). It owns the `#rt-sched` text input and
         // types into it, so the preview below, #rt-add, the QA journey and every existing selector are
         // unchanged; without the module we fall back to that same bare input, never to a dead form.
-        '<div class="rt-when" id="rt-when"><div class="rt-when-k">When</div>' +
+        '<div class="rt-when" id="rt-when">' +
         (typeof SchedPicker !== 'undefined'
           ? SchedPicker.html({ inputId: 'rt-sched', compact: true })
           : '<input id="rt-sched" class="key-input" placeholder="schedule — every 30m · 0 9 * * * · in 2h" autocomplete="off">') +
         '</div>' +
-        '<div id="rt-preview" class="dim" style="min-height:1em;font-size:.9em"></div>' +
-        '<details class="sn-menu-options"><summary>Access &amp; other options</summary>' +
+        '<details class="sn-menu-options"><summary>Access &amp; options</summary>' +
           '<div class="sn-menu-tabs" role="group" aria-label="Advanced schedule options">' +
           ['Context', 'Execution', 'Delivery', 'Access'].map((label, i) => '<button type="button" data-auto-tab="' + i + '" aria-pressed="' + (i === 0) + '">' + label + '</button>').join('') + '</div>' +
           '<div data-auto-panel="0"><p class="sn-menu-note">Give each run the files and background it needs.</p>' +
@@ -173,20 +171,33 @@
         '</label>' +
         '</div>' +
         '</details>' +
-        '<div id="rt-create-state" class="set-about" role="status">Checking scheduling status…</div><button class="bb sm" id="rt-add">▸ SAVE SCHEDULE</button>' +
-      '</div>' +
-      '<div id="rt-msg" class="msg"></div>';
+        '<div class="rt-save-strip"><div class="rt-save-info">' +
+          '<div id="rt-preview" role="status"></div>' +
+          '<div id="rt-create-state" class="set-about" role="status">Checking scheduling status…</div>' +
+        '</div><button class="bb sm refit-primary" aria-describedby="rt-preview rt-create-state" id="rt-add">▸ SAVE SCHEDULE</button>' +
+          '<div id="rt-msg" class="msg" role="status"></div>' +
+        '</div>' +
+      '</div>';
     const frag = h => (el => { el.innerHTML = h; });
     // section ids are namespaced (routines / routines-create) because they share the AUTOMATION console's
     // rail with the loops lane — 'active' alone would collide. wire() runs after mountConsole has appended
     // every pane to `body`, so all the querySelector wiring below resolves exactly as it always did.
     const sections = [
-      { id: 'routines', label: 'ACTIVE ROUTINES', glyph: '◷', desc: 'Jobs that run by themselves at a set time.', build: frag(secActive) },
-      { id: 'routines-create', label: 'CREATE ROUTINE', glyph: '✦', desc: 'Pick a job and when it runs.', build: frag(secCreate) }
+      { id: 'routines', label: 'ACTIVE ROUTINES', glyph: '◷', build: frag(secActive) },
+      { id: 'routines-create', label: 'CREATE ROUTINE', glyph: '✦', build: frag(secCreate) }
     ];
     function wire() {
     const listEl = body.querySelector('#rt-list'), gateEl = body.querySelector('#rt-gate');
     const msgEl = body.querySelector('#rt-msg'), outEl = body.querySelector('#rt-out');
+    // One entry point for both empty and populated schedules. The automation
+    // header already opens the form and focuses Name for keyboard users.
+    const createKey = body.querySelector('[data-auto-go="routines-create"]');
+    const propBtn = body.querySelector('#rt-propose');
+    if (createKey) {
+      createKey.id = 'rt-empty-cta';
+      createKey.classList.add('refit-primary');
+      if (propBtn) createKey.before(propBtn);
+    }
     // EVERY JSON EXCHANGE HERE IS Harness.api.post (truthful acks, 2026-11-03): a refusal is the station's answer, worded by
     // Harness.api.why, and a success word appears only on r.ok. The bare fetch helper threw away the Response, so a plain-text
     // refusal read as "could not reach the sidecar". RUN NOW's /api/cron/run is a stream and stays a raw fetch with resp.ok.
@@ -402,12 +413,13 @@
       const grantBadge = (on2, label, title) => on2
         ? ' <span class="mc-term-grant" title="' + esc(title) + '" style="color:var(--warn,var(--gold))">' + label + '</span>'
         : '';
-      const termBadge =
+      const reviewAccess = !!(j.grantModelUnconfirmed || j.scriptChanged);
+      const termBadge = reviewAccess ?
+        grantBadge(!!j.grantModelUnconfirmed, '⚠ access paused · review model', 'Confirm unattended access for ' + (j.wire?.model || 'the current model') + ' or revoke it') +
+        grantBadge(!!j.scriptChanged, '⚠ script changed', 'Review this version before the script runs again') :
         grantBadge(grantsOf.indexOf('workbench') >= 0, '⌘ terminal', 'this routine may run shell commands unattended') +
         grantBadge(grantsOf.indexOf('connectors') >= 0, '⧉ connected tools', 'this routine may call your MCP connectors unattended') +
-        grantBadge(grantsOf.indexOf('studio') >= 0, '▣ images', 'this routine may make images unattended') +
-        // review2 #3: its script is not the file the desk's yes was for, so it does not run until it is allowed again
-        grantBadge(!!j.scriptChanged, '⚠ script changed', 'the script file changed since you allowed this routine to run it unattended; it will not run until you allow this version');
+        grantBadge(grantsOf.indexOf('studio') >= 0, '▣ images', 'this routine may make images unattended');
       // a routine made from a chat (the agent's routine.create) carries no grant, and the create form is the only other
       // place one is set — so images can be allowed on the row itself. A script-only routine never calls a model.
       const canAllowImages = grantsOf.indexOf('studio') < 0 && !j.noAgent;
@@ -433,30 +445,54 @@
       const tzLabel = schedTz ? ' [' + schedTz + ']' : '';
       return '<div class="mc-row" data-id="' + esc(j.id) + '" data-agent="' + esc(j.agentId || 'agent') + '" data-name="' + esc(j.name || '') + '" data-on="' + (on ? '1' : '0') + '" data-sched="' + esc(sched) + '" data-tz="' + esc(schedTz) + '">' +
         '<div class="mc-top"><b>' + esc(j.name || '(unnamed)') + '</b> <span class="dim"' +
-          (schedHuman !== sched ? ' title="' + esc(sched) + '"' : '') + '>' + esc((detail || schedHuman) + tzLabel) + '</span> ' + stateBadge + termBadge + runtimeBadge + fromRecipe + '</div>' +
+          (schedHuman !== sched ? ' title="' + esc(sched) + '"' : '') + '>' + esc((detail || schedHuman) + tzLabel) + '</span> ' + stateBadge + '<span class="rt-grants">' + termBadge + '</span>' + runtimeBadge + fromRecipe + '</div>' +
         '<div class="mc-url dim">' + (summary ? '' : runsLine(j) + ' · ') + 'next ' + next + ' · last ' + lastResult(j) + spendLine(j) + '</div>' +
         (j.lastError ? '<div class="mc-detail">' + esc(j.lastError === 'schedule-unfireable' ? 'schedule can never fire — reschedule this routine' : j.lastError) + '</div>' : '') +
         failureStreakLine(j) +
         deliveryLine(j) +
         '<div class="mc-acts">' +
           '<button class="bb xs" data-act="run"' + (running ? ' disabled title="already running — one run per routine"' : '') + '>▶ RUN NOW</button>' +
-          // RESCHEDULE — the same picker, opened on this routine's current schedule. Before this you could
-          // only DELETE and re-create a routine to move it an hour, which also threw away its run history.
+          // A settled one-shot can be rescheduled, never switched on again.
+          ((completedOnce || stoppedOnce || failedOnce) ? '' : '<button class="bb xs" data-act="toggle">' + (on ? '⏸ DISABLE' : '▶ ENABLE') + '</button>') +
+          '<button class="bb xs" data-act="history"' + (j.lastRunAt ? '' : ' disabled title="no runs yet"') + '>☰ HISTORY</button>' +
+          '<span class="rt-access" style="display:contents">' +
+          (j.grantModelUnconfirmed ? '<button class="bb xs" data-act="review-access" data-tip="Review the current model, task and saved permissions before confirming">REVIEW ACCESS</button>' :
+            j.scriptChanged ? '<button class="bb xs" data-act="allow-script" title="the script file changed since you allowed it; StarNet shows you the new version and asks you to confirm">✓ ALLOW THIS VERSION</button>' : '') +
+          (grantsOf.length ? '<button class="bb xs" data-act="revoke" title="stop this routine using the terminal / your connected tools / making images">⌫ REVOKE ACCESS</button>' : '') +
+          '</span>' +
+          '<details class="rt-manage"><summary>MANAGE</summary><div class="mc-acts">' +
           '<button class="bb xs" data-act="edit">✎ EDIT TASK</button>' +
           '<button class="bb xs" data-act="resched">◷ RESCHEDULE</button>' +
-          '<button class="bb xs" data-act="history"' + (j.lastRunAt ? '' : ' disabled title="no runs yet"') + '>☰ HISTORY</button>' +
-          // no toggle on a settled one-shot: ENABLE can't re-arm it (see completedOnce above)
-          ((completedOnce || stoppedOnce || failedOnce) ? '' : '<button class="bb xs" data-act="toggle">' + (on ? '⏸ DISABLE' : '▶ ENABLE') + '</button>') +
-          // REVOKE — a standing unattended permission must be withdrawable without deleting the routine.
-          // Only rendered when there is something to revoke, so an ordinary routine's action row is unchanged.
-          (canAllowImages ? '<button class="bb xs" data-act="allow-images" title="let this routine make images with nobody approving each one — each picture can cost money and counts toward your spend caps">▣ ALLOW IMAGES</button>' : '') +
-          (j.scriptChanged ? '<button class="bb xs" data-act="allow-script" title="the script file changed since you allowed it; StarNet shows you the new version and asks you to confirm">✓ ALLOW THIS VERSION</button>' : '') +
-          (grantsOf.length ? '<button class="bb xs" data-act="revoke" title="stop this routine using the terminal / your connected tools / making images">⌫ REVOKE ACCESS</button>' : '') +
+          '<span class="rt-image-access" style="display:contents">' +
+          (canAllowImages && !reviewAccess ? '<button class="bb xs" data-act="allow-images" title="let this routine make images with nobody approving each one — each picture can cost money and counts toward your spend caps">▣ ALLOW IMAGES</button>' : '') +
+          '</span>' +
           '<button class="bb xs danger" data-act="remove">✕ DELETE</button>' +
+          '</div></details>' +
         '</div></div>';
     }
-    let refreshId = 0;
-    async function refresh() {
+    // A roster save can change the grants on an open schedule. Repaint only the permission controls
+    // so a task draft, reschedule picker, history or live run in the same list stays exactly where it is.
+    function repaintAccess(jobs) {
+      const byId = new Map(jobs.map(j => [j.id, j]));
+      const view = document.createElement('div');
+      for (const el of listEl.querySelectorAll('.mc-row')) {
+        const job = byId.get(el.dataset.id);
+        if (!job) {
+          el.querySelector('.rt-grants').textContent = ' ⚠ access unverified · reopen Schedules';
+          el.querySelector('.rt-access').replaceChildren();
+          el.querySelector('.rt-image-access').replaceChildren();
+          continue;
+        }
+        view.innerHTML = row(job);
+        for (const part of ['.rt-grants', '.rt-access', '.rt-image-access']) el.querySelector(part).replaceWith(view.querySelector(part));
+      }
+    }
+    let refreshId = 0, fullRead = false;
+    listEl.addEventListener('starnet:roster-saved', () => {
+      if (fullRead || listedJobs.some(j => !j.noAgent && j.unattendedGrants?.length)) refresh(true);
+    });
+    async function refresh(accessOnly = false) {
+      if (!accessOnly) fullRead = true;   // a pending full paint must survive a newer read
       const id = ++refreshId;
       try {
         // A pending widget poll may predate a station pause or scheduling edit.
@@ -468,6 +504,7 @@
           ? (await QuerySpine.refresh('cron')).data : await Harness.api.get('/api/cron');
         if (id !== refreshId) return;
         const jobs = (j && j.jobs) || [];
+        if (!fullRead) { repaintAccess(jobs); return; }
         listedJobs = jobs;
         scheduleLines = jobs.some(job => job?.runsLine) ? startLines() : [];
         // the live cronArmed — feeds the create-confirm's honest arm-state line. A HALTED scheduler is not armed no
@@ -477,11 +514,11 @@
         // ONE ARM RULE (org P16): the line says what saving will really do — it turns a never-set switch on, never an explicit OFF
         // (GET /api/cron armSet), never an E-STOP. It names the switch by its key and the page it is on, as AUTOMATE labels it
         // (automation.js labels.routines = 'Schedules' — never an old page name no tab carries; org wire AUTO-P16-2)
-        if (createState) createState.textContent = schedulerArmed ? 'Scheduling is on. Saving adds this task to the schedule shown below.'
+        if (createState) createState.textContent = schedulerArmed ? 'Scheduling is on.'
           : (j && j.halted) ? 'Scheduling is stopped (E-STOP). Saving keeps it stopped: it runs only after you press ▶ TURN SCHEDULING ON in Schedules.'
-          : (j && j.degraded) ? 'Scheduling is paused until the saved routines are recovered or their loss is accepted below.'
+          : (j && j.degraded) ? 'Scheduling paused. Open Schedules to recover your saved jobs.'
           : (j && j.armSet) ? 'Scheduling is off — you turned it off. Saving keeps it off: press ▶ TURN SCHEDULING ON in Schedules when you want it to run.'
-          : 'Scheduling is off. Saving turns it on for the whole station, so every saved schedule runs at its time.';   // the INBOX form's own words (workflowpanel.js) — one SAVE SCHEDULE, one sentence
+          : 'Scheduling is off. Saving turns it on for the whole station, so every saved schedule runs at its time.';
         maxConsecutive = (j && Number(j.maxConsecutiveFailures)) || 0;
         maxPendingDeliveries = (j && Number(j.maxPendingDeliveries)) || 0;
         // DEGRADED STORE (routine hardening, 2026-08-21): GET /api/cron carries `degraded` when cron.jobs.json AND
@@ -519,14 +556,11 @@
             '</div></div>'
           : degraded ? '<span class="dim">Scheduling is paused until storage recovery.</span>'
           : schedulerArmed
-          ? '<span style="color:var(--gold)">● scheduling is on</span> <span class="dim">— routines run on their own schedule.</span>' + tickHealthLine(j) + ' ' +
-            '<button class="bb xs" id="rt-arm" data-arm="0">⏸ TURN SCHEDULING OFF</button>'
-          : '<div class="brief-block" style="border-left-color:var(--bad);margin-bottom:8px">' +
-              '<div class="brief-k" style="color:var(--bad)">○ SCHEDULING IS OFF</div>' +
-              // plain words (UX night 10-25): this is the first thing a newcomer reads here, since scheduling starts off
-              '<div class="brief-v">Your scheduled jobs are saved but <b>will not run</b> until you turn scheduling on.' +
-              '<div style="margin-top:8px"><button class="bb xs" id="rt-arm" data-arm="1">▶ TURN SCHEDULING ON</button></div>' +
-            '</div></div>');
+          ? '<div class="brief-block rt-switch"><div><div class="brief-k">● SCHEDULING IS ON</div>' +
+            tickHealthLine(j) + '</div><button class="bb xs" id="rt-arm" data-arm="0">⏸ TURN SCHEDULING OFF</button></div>'
+          : '<div class="brief-block rt-switch rt-off"><div><div class="brief-k">○ SCHEDULING IS OFF</div>' +
+              '<div class="brief-v">Saved jobs <b>will not run</b> automatically.</div></div>' +
+              '<button class="bb xs" id="rt-arm" data-arm="1">▶ TURN SCHEDULING ON</button></div>');
         const degradedBtn = gateEl.querySelector('#rt-degraded-clear');
         if (degradedBtn) degradedBtn.addEventListener('click', async () => {
           degradedBtn.disabled = true; degradedBtn.textContent = '… accepting';
@@ -550,36 +584,26 @@
         });
         if (jobs.length) { listEl.innerHTML = jobs.map((j, i) => row(j).replace('<div class="mc-row"', '<div class="mc-row" style="--ci:' + i + '"')).join(''); }
         else {
-          listEl.innerHTML = '<div class="empty-state"><span class="es-glyph">◷</span>' +
-            '<b>NO SCHEDULED JOBS YET</b><span>Have an agent do a job at a set time, like a morning brief.</span>' +
-            '<button class="es-cta" id="rt-empty-cta" type="button">+ NEW SCHEDULE</button></div>';
-          const cta = listEl.querySelector('#rt-empty-cta');
-          // jump the console to the CREATE section (mirrors buildAgents' CONFIG jump: set the remembered section,
-          // then re-activate the console tab) and focus the name field once the pane is visible.
-          if (cta) cta.addEventListener('click', () => {
-            sfx('click');
-            consoleSection['automation'] = 'routines-create';
-            const tab = body.querySelector('#con-tab-automation-routines-create');
-            if (tab) tab.click();
-            const nm = body.querySelector('#rt-name'); if (nm) nm.focus();
-          });
+          listEl.innerHTML = '<div class="empty-state"><span class="es-glyph" aria-hidden="true">' +
+            (typeof RailIcons !== 'undefined' ? RailIcons.svg('clock') : '◷') + '</span>' +
+            '<b>NO SCHEDULED JOBS YET</b><span>Try a daily briefing or a weekly recap.</span></div>';
         }
         positionOut();   // re-slot a live RUN NOW result under its row after the list re-renders (P0 #11)
       } catch (_) {
         if (id !== refreshId) return;
+        if (!fullRead) { repaintAccess([]); return; }
         schedulerArmed = false;
         listedJobs = [];
         const createState = body.querySelector('#rt-create-state');
         if (createState) createState.textContent = 'Scheduling status could not be checked. Reconnect to the station before relying on an automatic run.';
         listEl.innerHTML = '<div class="mc-detail">sidecar offline — start it to manage routines.</div>';
-      }
+      } finally { if (id === refreshId) fullRead = false; }
     }
 
     // SELF-INITIATION: the agent reasons out a few standing-job proposals from the dossier, the Commander approves
     // the ones they want (a Dialogue beat), and each approved one is created via POST /api/cron — then we refresh
     // the list so the new routines appear inline. An explicit ask, always allowed (it's the manual counterpart to
     // the one-time proactive offer). Falls back gracefully if the engine/store isn't present.
-    const propBtn = body.querySelector('#rt-propose');
     if (propBtn) propBtn.addEventListener('click', async () => {
       if (typeof AutoJobStore === 'undefined' || !AutoJobStore.propose) { notify('self-initiation is unavailable', 'warn'); return; }
       propBtn.disabled = true; sfx('click');
@@ -902,14 +926,14 @@
         catch (_) { notify('could not reach the station — access was NOT revoked', 'warn'); }
         refresh(); return;
       }
-      if (act === 'allow-script') {
-        // review2 #3: keepGrants with no change asks the desk about the script as it is now; the yes records its bytes
+      if (act === 'allow-script' || act === 'review-access') {
+        // Ask about the routine as it resolves now. A stale row can also yield a successful no-op.
         sfx('click');
         try {
           const r = await Harness.api.post('/api/cron/update', { id, patch: {}, keepGrants: true });
-          const ok = !!(r.ok && r.j && r.j.job);
-          notify(ok ? 'this version of the script may run unattended' : 'the new version was NOT allowed' + (r.ok ? '' : ': ' + Harness.api.why(r)) + ' — the routine still will not run it', ok ? 'good' : 'warn');
-        } catch (_) { notify('could not reach the station — the new version was NOT allowed', 'warn'); }
+          const ok = !!(r.ok && r.j?.grantsConfirmed);
+          notify(ok ? 'unattended access confirmed' : r.ok ? 'no access changes to confirm' : 'access not confirmed — ' + Harness.api.why(r), ok ? 'good' : 'warn');
+        } catch (_) { notify('could not verify access — check the refreshed routine', 'warn'); }
         refresh(); return;
       }
       if (act === 'allow-images') {

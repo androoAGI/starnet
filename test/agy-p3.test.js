@@ -3,7 +3,7 @@
 
    What it pins: `agy models` is read as agy prints it; the models route shares one answer and never caches a failure;
    readiness reads what agy said (peek), never a guess before the first answer; the card says only agy's own state, offers
-   SIGN IN / GET ANTIGRAVITY by that state, and never switches the station's brain; the CLI lists it where the app does;
+   SIGN IN / GET ANTIGRAVITY by that state, and only switches on a live model; the CLI lists it where the app does;
    the crew MCP offers four tools that map to StarNet tools and nothing else; its link's token answers only during its run. */
 'use strict';
 const A = require('./_assert.js');
@@ -138,7 +138,7 @@ const Crew = require('../sidecar/agy/crew.js');
     statusReply = { installed: true, signedIn: true, plan: [{ name: 'Gemini Models', buckets: [{ remaining: 0.7 }, { remaining: 1 }] }, { name: 'Claude and GPT models', buckets: [{ remaining: 0.95 }] }] };
     Card.refresh(true); await new Promise(ok => setTimeout(ok, 5));
     A.eq(Card.html(), '', 'signed in: no button');
-    A.eq(Card.stat({ credential: { status: 'unverified' } }, true), '● SIGNED IN · A CREW BRAIN · PLAN 70% LEFT', 'signed in: a crew brain, and the plan’s tightest window as agy said it');
+    A.eq(Card.stat({ credential: { status: 'unverified' } }, true), '● SIGNED IN · LOWEST WINDOW 70% LEFT', 'signed in: a crew brain, and the plan’s tightest window as agy said it');
     statusReply = { installed: true, signedIn: null, error: 'check failed' };
     Card.refresh(true); await new Promise(ok => setImmediate(ok));
     A.ok(/COULDN’T CHECK/.test(Card.stat({ credential: { status: 'unavailable' } }, false)) && /prov-agy-retry/.test(Card.html()), 'an unknown account gets a status retry');
@@ -157,23 +157,58 @@ const Crew = require('../sidecar/agy/crew.js');
     A.ok(Card.flowing() && !Card._state().flow.timer, 'a late connection cannot complete the new attempt');
     click('cancel'); replies[1]({ ok: true, j: { status: 'pending' } }); await new Promise(ok => setImmediate(ok));
     A.ok(!Card.flowing() && !Card._state().flow.timer && !Card._state().flow.msg, 'cancelled start never resurrects polling or text');
-    const notes = [];
-    Card.explainSelect((m, k) => notes.push([m, k]));
-    A.ok(/crew member’s brain, never the station’s/.test(notes[0][0]) && notes[0][1] === 'warn', 'a card click explains where it is picked instead');
+    const notes = [], picks = [];
+    let revision = 0;
+    const h = { getSelectionRevision: () => revision, getProv: () => 'openrouter', getModel: () => 'other', listModels: async () => [] };
+    await Card.select(h, m => picks.push(m), m => notes.push(m));
+    A.ok(!picks.length && notes[0].includes('No Antigravity models'), 'a failed discovery leaves the current model alone');
+    h.listModels = async () => [{ id: 'agy-first' }];
+    await Card.select(h, m => picks.push(m), m => notes.push(m));
+    A.eq(picks, ['agy-first'], 'only an offered model reaches the Overseer');
+    const late = Card.select(h, m => picks.push(m), m => notes.push(m));
+    ++revision;
+    await late;
+    A.eq(picks, ['agy-first'], 'a stale list cannot override a newer selection, even after switching back');
+    const prompts = [], spoken = [];
+    await Card.interview({ depth: 'loose', alive: () => true, ask: async (q,i) => i ? 'Release notes' : 'A desktop upgrade',
+      send: async text => { prompts.push(text); return { text: 'How can I help?' }; }, say: async text => spoken.push(text) });
+    A.ok(prompts.length === 2 && prompts[1].includes('Release notes') && spoken.length === 1, 'the short interview follows the Commander’s replies');
+    A.ok(Card.greeting('Nova').includes('Nova'), 'the introduction uses the chosen Overseer name');
     delete global.Harness; delete global.U;
   }
 
-  // ---- the station never offers it as ITS brain; the agent pickers do ----
+  // ---- Overseer and specialists use the live catalog ----
   {
     const fs = require('fs');
     const dock = fs.readFileSync(require.resolve('../frontend/app/modeldock.js'), 'utf8');
     const stationList = dock.match(/const ids = \['starnet'[^\]]*\];\n    const active = provider\(\);\n    if \(ids\.indexOf\(active\) < 0\) ids\.unshift\(active\);\n    const pending/);
-    A.ok(stationList && !/antigravity/.test(stationList[0]), 'the COMMS dock (the station’s provider) never lists ANTIGRAVITY');
+    A.ok(stationList && /antigravity/.test(stationList[0]), 'the COMMS dock includes Antigravity');
     const agentList = dock.match(/const ids = \['starnet'[^\]]*\];\n    const active = provider\(\);\n    if \(ids\.indexOf\(active\) < 0\) ids\.unshift\(active\);\n    const balance/);
     A.ok(agentList && /'antigravity'/.test(agentList[0]), 'the per-agent catalog (RECRUIT, the dossier) lists it');
     A.ok(/p === 'antigravity'\) \{[\s\S]{0,300}\/api\/auth\/antigravity\/models/.test(dock), 'its models are agy’s live list');
     const ui = fs.readFileSync(require.resolve('../frontend/app/stationui.js'), 'utf8');
-    A.ok(/if \(p === 'antigravity' && typeof AgyCard !== 'undefined'\) \{ AgyCard\.explainSelect\(notify\); sfx\('click'\); return; \}/.test(ui), 'a click on its Settings card never switches the station');
+    A.ok(ui.includes('AgyCard.select(h,') && ui.includes("App.agentConfig.setModel('agent', model, p, null)"), 'Settings sets the Overseer and model together');
+    // Health probes replace the cards inside the still-open pane while the catalog is pending.
+    const pick = ui.match(/AgyCard\.select\(h,[\s\S]*?, notify\)/)[0];
+    for (const event of ['repaint', 'newer pick', 'close']) {
+      const body = { isConnected: true }, card = { isConnected: true }, saved = [], notes = [];
+      let revision = 0, finish;
+      const h = { getProv: () => 'codex', getModel: () => 'old', getSelectionRevision: () => revision,
+        listModels: () => new Promise(resolve => { finish = resolve; }) };
+      const pending = require('node:vm').runInNewContext(pick, {
+        AgyCard: require('../frontend/app/agycard.js'), h, body, card, p: 'antigravity', notify: msg => notes.push(msg),
+        App: { agentConfig: { setModel: (...args) => saved.push(args) } }
+      });
+      card.isConnected = false;
+      if (event === 'newer pick') revision++;
+      if (event === 'close') body.isConnected = false;
+      finish([{ id: 'gemini-4-neon-high' }]);
+      await pending;
+      A.eq(saved, event === 'repaint' ? [['agent', 'gemini-4-neon-high', 'antigravity', null]] : [], 'pending Settings pick after ' + event);
+      A.eq(notes.length, saved.length, 'only confirmed changes are announced after ' + event);
+    }
+    const html = fs.readFileSync(require.resolve('../frontend/index.html'), 'utf8');
+    A.ok(html.includes('data-prov="antigravity"') && html.includes('id="antigravity-block"'), 'Antigravity is available during first run');
   }
 
   // ---- the crew MCP (sidecar/agy/crew-mcp.js): four tools, each a StarNet tool, nothing else ----
@@ -185,6 +220,9 @@ const Crew = require('../sidecar/agy/crew.js');
     A.eq(M.toStationCall('crew_dispatch', { agentId: ' eng ', task: 'fix it', context: 'tests in /t' }), { tool: 'team.dispatch', args: { workers: [{ agentId: 'eng', prompt: 'fix it', context: 'tests in /t' }] } }, 'crew_dispatch is a foreground team.dispatch');
     A.eq(M.toStationCall('crew_message', { agentId: 'eng', message: 'heads up' }), { tool: 'team.dispatch', args: { workers: [{ agentId: 'eng', prompt: 'heads up' }], background: true } }, 'crew_message is a background team.dispatch');
     A.eq(M.toStationCall('memory_search', { query: 'deploy' }), { tool: 'notebook.read', args: { query: 'deploy' } }, 'memory_search is notebook.read');
+    A.eq(M.toStationCall('crew_dispatch', { agent_id: 'iris', task: 'count' }).args.workers, [{ agentId: 'iris', prompt: 'count' }], 'CLI wire id reaches the named worker');
+    A.eq(M.toStationCall('crew_message', { agent_id: 'iris', agentId: 'other', message: 'count' }), null, 'never guess between conflicting ids');
+    A.eq(M.toStationCall('crew_dispatch', { task: 'count' }), null, 'a missing id cannot reach an approval card');
     A.eq(M.toStationCall('memory_search', {}), { tool: 'notebook.read', args: {} }, 'no query lists the notebook');
     A.eq(M.toStationCall('permissions_respond', {}), null, 'anything else maps to nothing');
     const calls = [];
@@ -240,7 +278,18 @@ const Crew = require('../sidecar/agy/crew.js');
     A.eq((await r.done).code, 404, 'an unknown tool is refused at the door too');
     r = fake({ 'x-starnet-crew-token': tok }, 'x'.repeat(70 * 1024));
     A.eq((await r.done).code, 413, 'an oversized body is refused');
+    const late = fake({ 'x-starnet-crew-token': tok }, JSON.stringify({ name: 'crew_dispatch', args: { agentId: 'eng', task: 'old' } }));
     disarm();
+    const next = new AbortController();
+    const off = link.arm('a|s1', async () => { seen.push('new'); return { text: 'new' }; }, next.signal);
+    A.eq((await late.done).code, 403, 'a body arriving on the next turn reaches neither turn');
+    const interrupted = fake({ 'x-starnet-crew-token': tok }, JSON.stringify({ name: 'crew_list' }));
+    next.abort();
+    A.eq((await interrupted.done).code, 403, 'a stopped turn cannot finish a late crew call');
+    A.eq(seen, [['team.config', {}]], 'only the original valid call reached the station');
+    off();
+    link.forget('a|s1');
+    A.ok(link.servers('a|s1')[0].env[1].value !== tok, 'closing the conversation rotates its token');
     r = fake({ 'x-starnet-crew-token': tok }, JSON.stringify({ name: 'crew_list' }));
     A.eq((await r.done).code, 403, 'after the run: refused again');
     const other = { url: '/api/run', method: 'POST', headers: {} };
@@ -253,11 +302,11 @@ const Crew = require('../sidecar/agy/crew.js');
     const p = connect.find('agy');
     A.eq(p && p.id, 'antigravity', '`agy` finds it');
     A.eq(connect.flowOf('antigravity'), 'agy', 'its own sign-in flow');
-    A.eq(connect.brainOf('antigravity'), null, 'never the station’s brain');
+    A.eq(connect.brainOf('antigravity'), { id: 'antigravity', flow: 'agy' }, 'terminal setup uses the same agent');
     A.eq(connect.status(p, {}), ['◐ CHECKING ANTIGRAVITY…', 'dim'], 'unread: CHECKING');
     A.eq(connect.status(p, { agy: { installed: true, signedIn: null } })[0], '○ COULDN’T CHECK ANTIGRAVITY', 'inconclusive usage in the terminal');
     A.eq(connect.status(p, { agy: { installed: false } })[0], '○ ANTIGRAVITY NOT INSTALLED', 'not installed');
-    A.eq(connect.status(p, { agy: { installed: true, signedIn: true } }), ['● SIGNED IN · A CREW BRAIN', 'ok'], 'signed in');
+    A.eq(connect.status(p, { agy: { installed: true, signedIn: true } }), ['● SIGNED IN', 'ok'], 'signed in');
     const { usageLines } = require('../bin/lib/usage.js');
     const lines = usageLines({ facts: { agy: { installed: true, signedIn: true }, configured: new Set() }, providers: [p], now: 2000,
       usage: { subscriptions: { antigravity: { primary: { windows: [{ id: 'g5', label: 'Gemini Models · 5-hour', usedPct: 10, resetsAt: null, minutes: 300 }], seenAt: 1000 } } } } });

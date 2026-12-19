@@ -56,16 +56,18 @@ function makeAgyRunner(opts) {
   const setTimer = opts.setTimer || setTimeout;
   const clearTimer = opts.clearTimer || clearTimeout;
   const now = typeof opts.now === 'function' ? opts.now : () => 0;
+  const link = opts.link;
   const idleMs = opts.idleMs || 20 * 60 * 1000;   // an idle conversation's agy is ended; the next message starts a new one
   const live = new Map();   // sessionKey -> { child, client, sessionId, facts, sig, cwd, idle, handlers }
 
-  function end(key) {
+  function end(key, reason, terminate = true) {
     const s = live.get(key);
     if (!s) return;
     live.delete(key);
+    if (link) link.forget(key);
     if (s.idle) { clearTimer(s.idle); s.idle = null; }
-    try { s.client.close('conversation closed'); } catch (e) { failNote('agy.close.client', e); }
-    host.killTree(s.child);
+    try { s.client.close(reason || 'conversation closed'); } catch (e) { failNote('agy.close.client', e); }
+    if (terminate) host.killTree(s.child);
   }
   function arm(key, s) {
     if (s.idle) clearTimer(s.idle);
@@ -73,24 +75,32 @@ function makeAgyRunner(opts) {
     if (s.idle && typeof s.idle.unref === 'function') s.idle.unref();
   }
 
-  async function open(key, fence, cwd, mcpServers) {
-    const sig = fenceMode(fence) + '|' + JSON.stringify((fence && fence.dirs) || []) + '|' + (Array.isArray(mcpServers) && mcpServers.length ? 'crew' : '');
+  async function open(key, fence, cwd, mcpServers, crew, streamId, profile) {
+    const sig = fenceMode(fence) + '|' + JSON.stringify((fence && fence.dirs) || []) + '|' + (crew || (Array.isArray(mcpServers) && mcpServers.length) ? 'crew' : '') + '|' + (profile || '');
     const had = live.get(key);
-    if (had && had.sig === sig && had.cwd === cwd && !had.dead) return had;
+    if (had && had.sig === sig && had.cwd === cwd) return had;
     if (had) end(key);
     const child = host.spawnAcp(fence, cwd);
-    const s = { child, sig, cwd, sessionId: '', facts: null, idle: null, dead: false, handlers: null, stderr: '' };
+    const s = { child, sig, cwd, streamId, sessionId: '', facts: null, idle: null, handlers: null, stderr: '' };
     s.client = Acp.makeAcpClient({
       write: line => child.stdin.write(line),
       onUpdate: params => { if (s.handlers && String(params.sessionId || '') === s.sessionId) s.handlers.update(params.update); },
       onPermission: params => (s.handlers ? s.handlers.permission(params) : null)
     });
+    // A child can survive losing its ACP reply pipe. Retire only this child so a late
+    // close/exit never tears down the next turn's replacement. Decode UTF-8 across chunk boundaries.
+    const gone = (why, terminate) => { if (live.get(key) === s) end(key, why, terminate); };
+    const failed = e => gone(String(e && e.message || e));
+    const lostOutput = () => gone('agy closed its reply stream');
+    if (typeof child.stdout.setEncoding === 'function') child.stdout.setEncoding('utf8');
     child.stdout.on('data', d => s.client.feed(d));
+    child.stdout.on('end', lostOutput);
+    child.stdout.on('close', lostOutput);
     child.stderr.on('data', d => { s.stderr = (s.stderr + String(d)).slice(-2000); });
-    const gone = why => { s.dead = true; s.client.close(why); if (live.get(key) === s) live.delete(key); };
-    child.on('exit', code => gone('agy exited (' + code + ')'));
-    child.on('error', e => gone(String(e && e.message || e)));
-    if (child.stdin && typeof child.stdin.on === 'function') child.stdin.on('error', e => gone(String(e && e.message || e)));
+    child.on('exit', code => gone('agy exited (' + code + ')', false));
+    for (const pipe of [child, child.stdin, child.stdout, child.stderr]) {
+      if (pipe && typeof pipe.on === 'function') pipe.on('error', failed);
+    }
     live.set(key, s);
     try {
       await s.client.call('initialize', {
@@ -99,11 +109,12 @@ function makeAgyRunner(opts) {
         clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
         clientInfo: { name: 'starnet', title: 'StarNet', version: '1' }
       });
-      s.facts = Acp.sessionFacts(await s.client.call('session/new', { cwd, mcpServers: Array.isArray(mcpServers) ? mcpServers : [] }));
+      const servers = crew ? link.servers(key, profile) : (Array.isArray(mcpServers) ? mcpServers : []);
+      s.facts = Acp.sessionFacts(await s.client.call('session/new', { cwd, mcpServers: servers }));
       s.sessionId = s.facts.sessionId;
       if (!s.sessionId) throw Object.assign(new Error('agy did not open a session'), { code: 'agy_no_session' });
     } catch (e) {
-      end(key);
+      if (live.get(key) === s) end(key);
       throw e;
     }
     return s;
@@ -121,13 +132,40 @@ function makeAgyRunner(opts) {
   }
 
   const queues = new Map();   // sessionKey -> the tail of that conversation's runs (one message at a time)
+  const pending = new Set();
   function run(o) {
     const key = String(o.sessionKey || (o.agentId + '|default'));
-    const p = (queues.get(key) || Promise.resolve()).then(() => runNow(key, o));
-    const tail = p.then(() => null, () => null);
+    const previous = queues.get(key) || Promise.resolve();
+    const controller = new AbortController();
+    const job = { key, streamId: o.streamId };
+    pending.add(job);
+    // A queued Stop settles that turn immediately without opening a session. Keep the predecessor
+    // in the queue so the next turn can never overtake a still-active prompt.
+    const p = new Promise(resolve => {
+      let started = false;
+      const start = () => {
+        if (started) return;
+        started = true;
+        resolve(runNow(key, Object.assign({}, o, { signal: controller.signal })));
+      };
+      job.stop = () => { controller.abort(); start(); };
+      if (o.signal && o.signal.aborted) job.stop();
+      else if (o.signal) o.signal.addEventListener('abort', job.stop, { once: true });
+      previous.then(start);
+    });
+    const cleanup = () => {
+      pending.delete(job);
+      if (o.signal) o.signal.removeEventListener('abort', job.stop);
+    };
+    const settled = p.then(cleanup, cleanup);
+    const tail = previous.then(() => settled);
     queues.set(key, tail);
     tail.then(() => { if (queues.get(key) === tail) queues.delete(key); });
     return p;
+  }
+  function closeMatching(match) {
+    for (const job of pending) if (match(job.key, job.streamId)) job.stop();
+    for (const [key, s] of live) if (match(key, s.streamId)) end(key);
   }
 
   async function runNow(key, o) {
@@ -146,12 +184,28 @@ function makeAgyRunner(opts) {
     const reasoning = on => { if (reasoningOn !== on) { reasoningOn = on; emit('agent.reasoning', { agentId, runId, on }); } };
     const prompt = lastUserText(o.messages);
     let s = null;
-    let onAbort = null;
+    let onAbort = null, cancelTimer = null, disarm = null, detach = null;
+    const crew = !!(link && typeof o.crewTool === 'function');
     try {
-      if (!prompt.trim()) throw Object.assign(new Error('There is no message for Antigravity to work on'), { code: 'agy_empty_prompt' });
       if (signal && signal.aborted) { reason = 'cancelled'; return finish(); }
-      s = await open(key, o.fence, o.cwd, o.mcpServers);
+      const latest = Array.isArray(o.messages) && o.messages.findLast(m => m && m.role === 'user');
+      if (latest && Array.isArray(latest.content) && latest.content.some(p => p && p.type !== 'text')) {
+        throw Object.assign(new Error('Antigravity accepts text here. Paste the relevant text or choose a model that accepts this attachment.'), { code: 'agy_attachment' });
+      }
+      if (!prompt.trim()) throw Object.assign(new Error('There is no message for Antigravity to work on'), { code: 'agy_empty_prompt' });
+      onAbort = () => {
+        if (!s || !s.handlers) { end(key); return; }   // Stop while initializing or switching models
+        try { s.client.notify('session/cancel', { sessionId: s.sessionId }); } catch (e) { failNote('agy.cancel', e); }
+        const turn = s.handlers;
+        cancelTimer = setTimer(() => { if (live.get(key) === s && s.handlers === turn) end(key); }, 5000);
+        if (cancelTimer && typeof cancelTimer.unref === 'function') cancelTimer.unref();
+      };
+      signal.addEventListener('abort', onAbort, { once: true });
+      s = await open(key, o.fence, o.cwd, o.mcpServers, crew, o.streamId, o.crewProfile);
+      if (signal.aborted) { reason = 'cancelled'; return finish(); }
+      if (s.idle) { clearTimer(s.idle); s.idle = null; }
       model = await pickModel(s, model);
+      if (signal.aborted) { reason = 'cancelled'; return finish(); }
       const handlers = {
         update(u) {
           for (const ev of Acp.mapUpdate(u)) {
@@ -184,21 +238,17 @@ function makeAgyRunner(opts) {
               argsSummary: ('Antigravity wants to: ' + title + (raw ? ' — ' + raw : '')).slice(0, 600), fresh: true });
           } catch (e) { failNote('agy.ask', e); word = 'deny'; }
           const approve = word === 'once' || word === 'session' || word === 'always' || word === 'full';
-          return approve && by.once ? { optionId: by.once } : deny;
+          return !signal.aborted && s.handlers === handlers && approve && by.once ? { optionId: by.once } : deny;
         }
       };
       s.handlers = handlers;
-      if (signal) {
-        onAbort = () => {
-          try { s.client.notify('session/cancel', { sessionId: s.sessionId }); } catch (e) { failNote('agy.cancel', e); }
-          // agy answers a cancel by ending the prompt with stopReason cancelled; one that does not is ended outright
-          const t = setTimer(() => { if (live.get(key) === s) end(key); }, 5000);
-          if (t && typeof t.unref === 'function') t.unref();
-        };
-        signal.addEventListener('abort', onAbort, { once: true });
-      }
+      if (crew && opts.cascadeCancelToWorkers) detach = opts.cascadeCancelToWorkers(signal, runId);
+      if (crew) disarm = link.arm(key, o.crewTool, signal);
       const res = await s.client.call('session/prompt', { sessionId: s.sessionId, prompt: [{ type: 'text', text: prompt }] });
-      reason = STOP_REASON[String(res && res.stopReason)] || 'done';
+      const stop = res && res.stopReason;
+      if (!Object.hasOwn(STOP_REASON, stop)) throw new Error('Antigravity did not confirm how this task ended. Check tool activity before trying again.');
+      reason = STOP_REASON[stop];
+      if (stop === 'end_turn' && !text.trim()) throw Object.assign(new Error('Antigravity returned no reply. Check tool activity before trying again.'), { code: 'agy_empty_reply' });
       if (signal && signal.aborted) reason = 'cancelled';
     } catch (e) {
       if (signal && signal.aborted) reason = 'cancelled';
@@ -207,7 +257,7 @@ function makeAgyRunner(opts) {
         const msg = String((e && e.message) || e);
         const said = (s && s.stderr) ? ' ' + s.stderr.trim().split(/\r?\n/).slice(-1)[0] : '';
         const code = (e && e.code === 'agy_not_installed') ? 'agy_not_installed'
-          : (e && e.code === 'agy_model_unavailable') ? 'agy_model_unavailable'
+          : (e && ['agy_model_unavailable', 'agy_attachment', 'agy_empty_reply'].includes(e.code)) ? e.code
             : SIGNED_OUT_RE.test(msg + said) ? 'auth'
               : QUOTA_RE.test(msg + said) ? 'quota_exhausted' : 'agy_failed';
         const words = code === 'agy_not_installed' ? 'Antigravity (agy) is not installed on this computer. Install it from antigravity.google, then sign in on the ANTIGRAVITY card.'
@@ -217,6 +267,9 @@ function makeAgyRunner(opts) {
         failure = { code, message: words.slice(0, 600), transient: code === 'quota_exhausted' || code === 'agy_failed' };
       }
     } finally {
+      if (disarm) disarm();
+      if (detach) detach();
+      if (cancelTimer) clearTimer(cancelTimer);
       if (signal && onAbort) signal.removeEventListener('abort', onAbort);
       if (s) { s.handlers = null; if (live.get(key) === s) arm(key, s); }
     }
@@ -238,8 +291,9 @@ function makeAgyRunner(opts) {
 
   return {
     run,
-    close: key => end(String(key)),
-    closeAll: () => { for (const k of Array.from(live.keys())) end(k); },
+    close: key => closeMatching(k => k === String(key)),
+    closeStream: id => { if (id) closeMatching((k, streamId) => streamId === id); },
+    closeAll: () => closeMatching(() => true),
     sessions: () => live.size
   };
 }

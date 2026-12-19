@@ -162,7 +162,15 @@ function page(userSays) {
   {
     const card = A.fnBody(ui, 'function approvalCard(a)');
     A.ok(/const fenced = reachFencedId\(executionProfileId\(a\)\) && full;/.test(card), 'the fence wording is for an agent that HAS Full Power and is kept to its folders');
-    A.ok(/const lifts = reachFencedId\(executionProfileId\(a\)\) && !full;/.test(card) && /lifts \? ' Picking it moves the reach from TRUSTED PROJECT to THIS COMPUTER/.test(card), 'on an agent that asks first on TRUSTED PROJECT the card says the pick moves the reach');
+    const render = vm.runInNewContext('(' + card + ')', {
+      esc: String, executionProfileId: a => a.executionProfile, reachFencedId: id => id === 'trusted-project'
+    });
+    const before = render({ approvalMode: 'ask', executionProfile: 'trusted-project' });
+    const after = render({ approvalMode: 'full', executionProfile: 'trusted-project' });
+    A.ok(before.includes('Full Access allows files, commands and screen control on this computer without asking.') &&
+      before.includes('This changes Trusted Project to This Computer.'), 'the card explains the reach change before Full Access is picked');
+    A.ok(after.includes('Full Access stays inside approved project folders.') &&
+      !after.includes('changes Trusted Project'), 'a full agent kept to approved folders retains the fence wording');
   }
   A.report('fullpower-reach.page.test');
 })().catch(e => { console.log('FAIL: unhandled ' + (e && e.stack || e)); process.exit(1); });

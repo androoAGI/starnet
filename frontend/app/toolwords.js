@@ -3,8 +3,8 @@
    list of ids ("fs.read, fs.list").
 
    verb(name, state) -> 'Reading' (state 'live'), 'Read' ('done': it ran), 'Read' ('base': it failed, was denied or held), or null
-     for a tool this module does not know (the caller shows the tool id, as before). Only the station's own built-in tools are
-     worded: a connector's tool (mcp__…) or a plugin's (plugin__…) keeps its id, whatever it is called.
+     for a tool this module does not know (the caller shows the tool id, as before). Only built-in tools and known Antigravity
+     kinds are worded. A connector's tool (mcp__…) or a plugin's (plugin__…) keeps its id, whatever it is called.
    target(name, digest) -> what the call was on, from the caller's own argument digest ("." in a folder listing is the workspace).
    tally(names) -> "Read 2 files, listed 1 folder": the calls that RAN, counted by kind in the order they first ran, at most 3 kinds
      and the rest as "+N more". A call the module does not know counts as a tool ("used 1 tool"). '' for no calls. The caller says
@@ -23,9 +23,19 @@
     cmd: ['ran', 'command', 'commands'], code: ['ran', 'code snippet', 'code snippets'], browse: ['took', 'browser step', 'browser steps'],
     make: ['made', 'image', 'images'], look: ['looked at', 'image', 'images'], skill: ['consulted', 'skill', 'skills'],
     recall: ['searched', 'past chat', 'past chats'], note: ['read', 'note', 'notes'], noted: ['wrote', 'note', 'notes'],
-    hand: ['handed off', 'task', 'tasks'], manual: ['read', 'manual page', 'manual pages']
+    hand: ['handed off', 'task', 'tasks'], manual: ['read', 'manual page', 'manual pages'], agy: ['used', 'tool', 'tools']
   };
   const W = {
+    // ACP reports broad kinds. An execution can be an MCP call, so count these as tool uses.
+    'agy.execute': ['Running', 'Ran', 'Run', 'agy'],
+    'agy.read': ['Reading', 'Read', 'Read', 'agy'],
+    'agy.edit': ['Editing', 'Edited', 'Edit', 'agy'],
+    'agy.delete': ['Deleting', 'Deleted', 'Delete', 'agy'],
+    'agy.move': ['Moving', 'Moved', 'Move', 'agy'],
+    'agy.search': ['Searching', 'Searched', 'Search', 'agy'],
+    'agy.fetch': ['Fetching', 'Fetched', 'Fetch', 'agy'],
+    'agy.think': ['Thinking', 'Thought', 'Think', 'agy'],
+    'agy.other': ['Using a tool', 'Used a tool', 'Use a tool', 'agy'],
     'fs.read': ['Reading', 'Read', 'Read', 'read'],
     'fs.list': ['Listing', 'Listed', 'List', 'list'],
     'fs.search': ['Searching', 'Searched', 'Search', 'find'],
@@ -68,6 +78,15 @@
   function verb(name, state) { const e = entry(name); return e ? e[STATE[state] == null ? 1 : STATE[state]] : null; }
   function target(name, digest) {
     const d = String(digest == null ? '' : digest).trim();
+    const e = entry(name);
+    if (e && e[3] === 'agy') {
+      // ACP titles already say "Run a build" or "Read notes.txt · notes.txt" (title plus location).
+      const verbs = canon(name) === 'agy.edit' ? [e[0], e[2], 'Write'] : [e[0], e[2]];
+      const prefix = verbs.find(v => d.startsWith(v + ' '));
+      const t = prefix ? d.slice(prefix.length + 1) : d;
+      const parts = t.split(' · ');
+      return parts.length === 2 && parts[0] === parts[1] ? parts[0] : t;
+    }
     return /^fs\.(?:list|search)$/.test(canon(name)) && /^\.?[\\/]?$/.test(d) ? 'the workspace' : d;
   }
   function tally(names) {

@@ -319,7 +319,7 @@ const rnd = n => { const b = Buffer.alloc(n); for (let i = 0; i < n; i++) b[i] =
   {
     // review2 #2: an edit that changes what a granted routine runs keeps its grants only with the desk's yes for the new routine
     const upd = A.fnBody(IDX, 'function handleCronUpdate(');
-    A.ok(/const rewrite = cronStore\.grantsRevokedByEdit\(current, patch\)\.length > 0;[\s\S]{0,200}const stale = cronScriptStale\(current\);\s*const confirm = \(\(rewrite \|\| stale\) && keepGrants\) \? \[\.\.\.wanted\]\.sort\(\) : added;/.test(upd), 'keeping grants through a rewrite (or a changed script file) confirms every grant it keeps');
+    A.ok(/const rewrite = cronStore\.grantsRevokedByEdit\(current, patch\)\.length > 0;[\s\S]{0,200}const stale = cronScriptStale\(current\) \|\| \(held\.size > 0 && grantModelUnconfirmed\(current, routineWireRow\(current\)\)\);\s*const confirm = \(\(rewrite \|\| stale\) && keepGrants\) \|\| \(stale && !rewrite && added\.length\) \? \[\.\.\.wanted\]\.sort\(\) : added;/.test(upd), 'keeping grants through a rewrite (or a changed script file) confirms every grant it keeps');
     A.ok(/const revoked = cronStore\.grantsRevokedByEdit\(current, patch\);[\s\S]{0,400}const keep = base\.filter\(g => revoked\.indexOf\(g\) < 0 \|\| confirmed\.has\(g\)\);/.test(upd), 'under the lock, a rewrite drops every grant the desk did not just confirm');
     A.ok(/routineGrantScope\(spec, confirm\), routineGrantWords\(spec, confirm, rewrite \|\| stale\)/.test(upd), 'the yes is scoped to the routine as it will run, and says it changed');
     const scope = A.fnBody(IDX, 'function routineGrantScope(');

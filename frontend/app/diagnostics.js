@@ -236,9 +236,10 @@
       if (context.error) lines.push('failure text:  ' + localRedact(context.error));
       try { if (typeof navigator !== 'undefined' && navigator.userAgent) lines.push('webview:       ' + String(navigator.userAgent).slice(0, 300)); } catch (_) {}
       lines.push('');
-      lines.push('NOTE FOR SUPPORT: "local engine: REACHABLE" means the sidecar is fine and the fault is upstream');
-      lines.push('(the model provider stream, or a request the sidecar accepted and never answered) — a restart or');
-      lines.push('reinstall will NOT help. "NOT REACHABLE" is the case where restarting the app is the right step.');
+      lines.push('REACHABLE means the local service answered. It may still have reported a fault.');
+      lines.push('Check the failure text and the LINK DOWN indicator for details.');
+      lines.push('If the model provider failed upstream, reinstalling StarNet will NOT help.');
+      lines.push('NOT REACHABLE means this window could not connect to the local service.');
       return lines.join('\n');
     }).catch(() => '');
   }

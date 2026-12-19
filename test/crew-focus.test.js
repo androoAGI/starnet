@@ -31,7 +31,7 @@ const env={
     openLightbox:load=>load()
   },
   Channels:{runIdOf:()=>live,peek:()=>({toolEvents:events})},
-  ToolWords:{verb:name=>name==='write'?'Writing':''}
+  ToolWords:require('../frontend/app/toolwords.js')
 };
 const C=load('contextstrip','ContextStrip',env), B=load('crewbench','CrewBench',env);
 let live=null, events=[];
@@ -64,13 +64,16 @@ eq(C.detail(w,[{...ask,wsId:'other'}]),'current.svg · 4m','unrelated prompts st
 w.busy=true;
 eq(model().files,[],'connecting does not show last attempt');
 eq(model().reply,'','never claim previous reply during a new run');
-events=[{t:'call',callId:7,name:'write'}];
+events=[{t:'call',callId:7,name:'fs_write'}];
 live='now';
 eq(C.detail(w,[]),'Writing','active call');
 eq(C.detail(w,[ask]),'Which size?','question wins over tool');
 C.review(ask);eq(calls.at(-1),'q2','review goes to native prompt');
 events.push({t:'result',callId:7});
 eq(C.detail(w,[]),'Working','finished tool is removed');
+events.push({t:'call',callId:8,name:'agy_execute'});
+eq([C.detail(w,[]),model().live],['Running','Running'],'Crew session detail and context share the ACP verb');
+events.push({t:'result',callId:8});
 ok(model().files[0].live,'live thumbnail scope');
 w.busy=false;
 ok(!model().files[0].live,'final thumbnail is refetched');

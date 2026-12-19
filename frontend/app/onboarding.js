@@ -13,6 +13,7 @@ const Onboarding = (() => {
   let getSystem = null;        // accessor for the LIVE system prompt (persona + dossier already folded in) — powers the generated beats
   let beatN = 0, beatTotal = 5;   // truth-beat progress (light/audio arc) — beats vary per path, so count them, don't index steps
   let connectionFailed = false;
+  let agyLead = false;
 
   /* ---- audio arc: a heartbeat that finds its rhythm + a warming pad ----
      Self-scheduling and flag-gated with NO persistent nodes (each voice self-terminates), so teardown
@@ -141,6 +142,8 @@ const Onboarding = (() => {
     stationsApi = opts.stations || null; purposeSaid = '';
     getSystem = opts.getSystem || null;
     steps = buildSteps(); i = 0; beatN = 0; connectionFailed = false; running = true;
+    agyLead = !!opts.agy;
+    if (agyLead && opts.wake) AgyCard.takeIntro(); // The connection check belongs to setup, before the silent arrival.
     // THE COMPOSER IS AN ANSWER BOX (2026-07-20 answer-swallow fix): the input literally says "answer to wake
     // your agent…", so text typed there MUST land on the question on screen. Dialogue.answer() resolves the
     // pending free-text node with the Commander's words (same path as the inline ✎ input) — before this, the
@@ -216,6 +219,8 @@ const Onboarding = (() => {
   // thinking about you is not a shipped task; XP/telemetry stay honest), cost still counted.
   function llmCall(directive) {
     try {
+      // Antigravity only accepts interview turns over its isolated meeting channel.
+      if (agyLead) return AgyCard.talk(directive);
       return Harness.chat({
         system: getSystem ? getSystem() : '',
         messages: [{ role: 'user', content: directive }],
@@ -593,6 +598,22 @@ const Onboarding = (() => {
     if (!running) return;
     if (pace.value === 'quick') { await runQuickSetup(postureStep); return; }
     const guided = pace.value === 'guide';
+    if (agyLead && !guided) {
+      stage('GET ACQUAINTED', 'Talk to your Antigravity Overseer');
+      await AgyCard.interview({
+        depth: pace.value, alive: () => running, send: AgyCard.talk,
+        say: text => Dialogue.say([seg(text, 46, 0)]),
+        ask: async (question, index) => {
+          const step = index === 0 ? fallbackPurposeStep() : {
+            optional: true, options: [{ label: 'Finish here', value: '', skip: true }], custom: true,
+            placeholder: 'Your answer…', dossierDim: 'goals', build: () => null
+          };
+          return (await askStep(Object.assign(step, { prompt: question }), { quietAck: true })).text;
+        }
+      });
+      if (running && postureStep) await askStep(postureStep);
+      return;
+    }
     stage('GET ACQUAINTED', guided ? 'Find a starting point' : 'Your work and goals');
 
     // S5 BRAIN-BEFORE-INTERVIEW (plan §8): the guided-discovery meeting is a LIVE-MIND activity — a keyless
@@ -1033,6 +1054,7 @@ const Onboarding = (() => {
         connectionFailed = false; commit = opts.commit || commit;
         notifyFn = opts.notify || notifyFn; getSystem = opts.getSystem || getSystem;
         NAME = opts.name || NAME;
+        agyLead = typeof Harness !== 'undefined' && !!Harness.getProv && Harness.getProv() === 'antigravity';
         specialty = null; role = 'orchestrator';
         steps = buildSteps(); i = 0; beatN = 0; beatTotal = 9; running = true;
         let left = false;

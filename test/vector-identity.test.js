@@ -1083,6 +1083,7 @@ const FINDERS = '#screen-game #terms .term:not(.pw) :is(.con-search .con-search-
 A.ok(/border-radius: 999px !important;[^}]*background: var\(--vx-lcd\) !important;/.test(ruleT(FINDERS)), 'every window search is the rail’s finder: an LCD pill');
 const lensRail = (css.match(/\.ws-rail-search label::before \{[^}]*?mask: (url\("[^"]+"\))/) || [])[1] || 'none';
 A.ok(ruleT('#screen-game #terms .term:not(.pw) .con-search .con-search-i, #screen-game #terms .term:not(.pw) .mkt-search::before').includes('mask: ' + lensRail), 'with the rail finder’s own lens at its lead');
+A.ok(mktJs.includes('<div class="mkt-search"><input id="mkt-q"'), 'Recruit uses one search lens even when a fallback glyph ignores a zero font size');
 const stJs = read('frontend/app/stationui.js'), dlJs = read('frontend/app/deliverables.js');
 A.ok(stJs.includes('class="con-search-i"') && stJs.includes('class="con-search-in"') && mktJs.includes('<div class="mkt-search">') && dlJs.includes('<input id="dl-query"'), 'and those are the three search fields the windows draw');
 A.ok(/background: var\(--vx-cap-hot\) border-box; box-shadow: var\(--vx-cap-shadow\);/.test(ruleT('#screen-game #terms .term.sn-menu .con-rail-item:not(.con-toptab):is(:hover, :focus-visible):not(.active):not([aria-selected="true"])')),

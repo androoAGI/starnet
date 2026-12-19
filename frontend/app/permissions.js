@@ -107,7 +107,7 @@
 
   // the teaching empty-state for the Standing-Approvals ledger: shown when NOTHING is blessed, so the panel
   // explains how a row gets here instead of looking broken. (Kept here as the single source of the copy.)
-  const EMPTY_APPROVALS = 'No standing approvals yet — when you answer ALWAYS to a permission prompt, it appears here.';
+  const EMPTY_APPROVALS = 'No standing approvals yet. Choose ALWAYS to save one.';
   function emptyApprovals() { return EMPTY_APPROVALS; }
 
   // PROVENANCE (additive B1.1): a short "granted <when>" line for a standing grant, from the sidecar meta map

@@ -259,6 +259,8 @@
                 <button class="prov" data-prov="openai" aria-pressed="false">OPENAI</button>
                 <button class="prov" data-prov="anthropic" aria-pressed="false">ANTHROPIC</button>
                 <button class="prov" data-prov="gemini" aria-pressed="false">GEMINI</button>
+                <button class="prov" data-prov="antigravity" aria-pressed="false">ANTIGRAVITY</button>
+                <button class="prov" data-prov="claude-cli" aria-pressed="false">CLAUDE CODE</button>
                 <!-- THE FREE PATH: a local model through Ollama — no key, no account, no bill. The tag makes the
                      zero-cost door visible at the moment the brain is chosen (issue #6 audit: it was invisible);
                      #ollama-block below is honest about needing Ollama installed and running. -->
@@ -274,9 +276,6 @@
                 <button class="prov tail" data-prov="perplexity" aria-pressed="false">PERPLEXITY</button>
                 <button class="prov tail" data-prov="cerebras" aria-pressed="false">CEREBRAS</button>
                 <button class="prov tail" data-prov="custom" aria-pressed="false">CUSTOM</button>
-                <!-- CLAUDE CLI: the locally installed Claude Code CLI as the brain — no key; its own sign-in is the
-                     credential. #claude-cli-block below reports what the sidecar actually detected. -->
-                <button class="prov" data-prov="claude-cli" aria-pressed="false">CLAUDE CODE</button>
                 <!-- label is COMPUTED by setProviderRowExpanded() from the live .prov.tail count — never hardcoded -->
                 <button type="button" id="prov-more" class="prov-more" aria-expanded="false">＋ MORE</button>
               </div>
@@ -346,6 +345,12 @@
                  sidecar's /api/auth/claude-cli/status, which asks the user's own `claude auth status`: "signed in" is
                  only ever said after the CLI proved it. SIGN IN WITH CLAUDE runs the CLI's own `claude auth login`;
                  StarNet never holds the Claude credential (app.js claudeCli*). -->
+            <div id="antigravity-block" class="hidden" data-provider="antigravity">
+              <div class="codex-signin">
+                <div class="codex-status" id="agy-status" role="status" aria-live="polite"></div>
+                <div id="agy-actions"></div>
+              </div>
+            </div>
             <div id="claude-cli-block" class="hidden">
               <div class="codex-signin">
                 <div id="claude-cli-status" class="codex-status">checking for Claude Code on this computer…</div>
@@ -1007,6 +1012,7 @@
 <script src="app/easy-home.js"></script><!-- ABOUT YOU, RECRUIT and BUILD MODE made plain -->
 <script src="app/crew-order.js"></script><!-- CREW ORDER: drag CREW rows to set the crew order; COMMS follows -->
 <script src="app/textsize.js"></script><!-- TEXT SIZE above 100% is mostly type: the layout / glyph split stationui.js applies -->
+<script src="app/accessslider.js"></script>
 <script src="app/stationui.js"></script>
 <!-- extracted station windows — each registers itself via StationUI.registerWindow, so they MUST load after stationui.js and before app.js init -->
 <script src="app/windows/trophies.js"></script><!-- TROPHY CASE — real earned achievements + the LIVING TOOLS shelf -->

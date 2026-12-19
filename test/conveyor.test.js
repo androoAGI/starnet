@@ -187,6 +187,12 @@ for (let n = 0; n < 4; n++) {                              // one box at a time 
     if (b && b.sink <= 0 && (b.x >= 2 || b.y >= 1)) lane = (b.y === 0) ? 'E' : 'S';
   }
   seq.push(lane);
+  if (!n) {
+    cvsp.enqueueAt(0, 0, { workitemId: 'queued' });
+    cvsp.clearBoxes();
+    now += 16; cvsp.tick(16, now, sbelts, sjunc);
+    A.eq(cvsp.boxCount(), 0, 'preview reset clears riding and queued crates but keeps the splitter turn');
+  }
   for (let i = 0; i < 200 && cvsp.boxCount() > 0; i++) { now += 16; cvsp.tick(16, now, sbelts, sjunc); }  // drain before next
 }
 A.eq(seq.join(''), 'ESES', 'a splitter round-robins boxes across its out-lanes (deterministic: ' + seq.join('') + ')');

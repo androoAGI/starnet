@@ -16,7 +16,6 @@ const ALLOWED = {
   'sidecar/browser-handoff-routes.js': [["[view.reason]", "not a run's end reason (a browser step-in's why: login / 2fa / captcha)"]],
   'sidecar/insights.js': [["byReason[reason] = (byReason[reason] || 0) + 1;", "reason is RunOutcome.reasonOf on the line above ('done' only for a SUCCEEDED run)"]],
   'sidecar/loop.js': [["return end(finalControl.reason || 'done');", "the loop PRODUCES its own 'it ended' word; the station stamps the outcome on that end (RunOutcome.sink)"]],
-  'sidecar/agy/runner.js': [["reason = STOP_REASON[String(res && res.stopReason)] || 'done';", "the Antigravity runner PRODUCES its run's 'it ended' word from agy's own stopReason (end_turn), like the loop's end; a cut (max_tokens) maps to max_iters and the station stamps the outcome on that end (RunOutcome.sink)"]],
   'sidecar/mcp/transport.gmail-imap.js': [["AUTH_HELP[reason]", "not a run's end reason (an IMAP auth failure's kind)"]],
   'sidecar/outcomes.js': [
     ["k.failReasons[reason] = (k.failReasons[reason] || 0) + 1;", "the track record's fail tally, keyed on the reason the RunOutcome.ofRow check below re-decided"],

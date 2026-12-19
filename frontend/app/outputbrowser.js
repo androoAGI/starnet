@@ -658,13 +658,13 @@
      Where the station browser lives. Same button idiom as AUTONOMY (.set-themes / .set-theme / .sel), so no new
      chrome. The live line under it says what is RUNNING now, from the station — never just what was clicked. */
   const MODE_TEXT = {
-    window: 'A real Chrome window on your desktop that you and your agents share. Sign in, type and paste in it like any browser; the BROWSER window follows it.',
-    builtin: 'Hidden inside StarNet: nothing opens on your desktop. The BROWSER window shows the page.',
+    window: 'You and your agents share a Chrome window on your desktop.',
+    builtin: 'Pages open inside StarNet.',
     chrome: 'Your own Chrome, with your logins. Agents ask before acting on each site. Needs the StarNet extension in your Chrome.'
   };
   function mountSettings(el, arrange) {
     el.innerHTML = '<p class="set-about" id="brw-desc">' + esc(MODE_TEXT.window) + '</p>'
-      + '<div class="set-sub"><span class="set-sub-k">WHERE IT RUNS</span><span class="set-sub-d">for you and for your agents</span></div>'
+      + '<div class="set-sub"><span class="set-sub-k">WHERE IT RUNS</span></div>'
       + '<div class="set-themes" id="brw-mode">'
       + '<button type="button" class="set-theme" data-mode="window" title="' + esc(MODE_TEXT.window) + '">CHROME WINDOW</button>'
       + '<button type="button" class="set-theme" data-mode="builtin" title="' + esc(MODE_TEXT.builtin) + '">BUILT-IN</button>'

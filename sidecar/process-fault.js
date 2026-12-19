@@ -121,4 +121,21 @@ function healthLine(fault) {
   return 'degraded: ' + fault.kind + ': ' + fault.message;
 }
 
-module.exports = { makeProcessFaultHandler, healthLine, summarize, isBenign, DEFAULT_DELAY_MS, BENIGN_CODES };
+// A responsive event loop does not prove async file operations are making progress. Share ONE probe
+// across all callers, including after its deadline. Never queue more work behind a stalled pool.
+// This is transient evidence only and must not quiesce work or restart a running station.
+function makeStorageProbe(stat, schedule = setTimeout, cancel = clearTimeout) {
+  let pending = null;
+  return function probe() {
+    if (!pending) {
+      pending = new Promise(resolve => {
+        const timer = schedule(() => resolve(false), 2000);
+        function finish(ready) { cancel(timer); pending = null; resolve(ready); }
+        Promise.resolve().then(stat).then(() => finish(true), () => finish(false));
+      });
+    }
+    return pending;
+  };
+}
+
+module.exports = { makeStorageProbe, makeProcessFaultHandler, healthLine, summarize, isBenign, DEFAULT_DELAY_MS, BENIGN_CODES };

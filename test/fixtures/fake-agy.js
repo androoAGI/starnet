@@ -32,6 +32,10 @@ if (argv[0] === 'usage') {
   ] } } }) + '\n');
   process.exit(0);
 }
+if (argv[0] === 'models') {
+  process.stdout.write('gemini-4-neon-high\tGemini 4 Neon (High)\ngemini-4-carbon-high\tGemini 4 Carbon (High)\n');
+  process.exit(0);
+}
 if (argv[0] !== 'acp') { process.stderr.write('fake agy: unknown command\n'); process.exit(2); }
 if (argv.includes('--login')) { if (authState) fs.writeFileSync(authState, 'in'); process.stdout.write('Opening your browser to sign in with Google…\n'); setTimeout(() => process.exit(0), 50); return; }
 
@@ -65,6 +69,8 @@ function mcpCall(server, tool, args) {
 
 async function prompt(id, params) {
   const text = ((params.prompt || [])[0] || {}).text || '';
+  if (text === 'unknown outcome') return send({ jsonrpc: '2.0', id, result: { stopReason: 'unknown' } });
+  if (text === 'end with no answer') return send({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } });
   const crew = /\bcall ([a-z_]+)(?:\s+(\{.*\}))?/i.exec(text);
   if (crew) {
     const server = mcpServers.find(x => x.name === 'starnet-crew');

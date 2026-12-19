@@ -252,6 +252,7 @@ const ModelDock = (() => {
     return opts.length === 1 && opts[0] === 'none';
   }
   function effortShown(effort, item) {
+    if (item && item.provider === 'antigravity') return { id: 'none', label: 'AGY', title: 'Antigravity controls reasoning through the selected model' };
     const e = normalizeEffort(effort);
     return (e === 'none' && dialLess(item)) ? MODEL_DEFAULT_EFFORT : effortDef(e);
   }
@@ -434,6 +435,7 @@ const ModelDock = (() => {
   }
 
   function effortOptionsFor(item) {
+    if (item && item.provider === 'antigravity') return OFF_ONLY_EFFORTS.slice();
     const declared = declaredEfforts(item);
     if (declared.length) return declared;
     if (normalizeProvider((item && item.provider) || provider()) === 'codex') return CODEX_EFFORTS.slice();
@@ -608,7 +610,7 @@ const ModelDock = (() => {
     loadTiers(!!force).then(() => { if (!loading && generation === fetchGeneration) renderList(); }).catch(() => {});
     // 'starnet' first: a linked station's own credits are the most direct way to run, and its catalog is
     // the whole managed lineup. providerEnabled() keeps it out of the list when no credits are configured.
-    const ids = ['starnet', 'codex', 'grok', 'kimi', 'openrouter', 'openai', 'anthropic', 'gemini', 'xai', 'groq', 'mistral', 'deepseek', 'together', 'fireworks', 'perplexity', 'cerebras', 'ollama', 'claude-cli', 'custom'];
+    const ids = ['starnet', 'codex', 'grok', 'kimi', 'openrouter', 'openai', 'anthropic', 'gemini', 'xai', 'groq', 'mistral', 'deepseek', 'together', 'fireworks', 'perplexity', 'cerebras', 'ollama', 'claude-cli', 'antigravity', 'custom'];
     const active = provider();
     if (ids.indexOf(active) < 0) ids.unshift(active);
     const pending = ids.map(p => fetchProviderModels(p, force));
@@ -1062,8 +1064,7 @@ const ModelDock = (() => {
   async function computeCatalog(force, ensure) {
     // #93: 'starnet' leads here exactly as in the dock — without it a per-agent picker offered managed credits only
     // while the FOCUSED agent already ran on them. providerEnabled() drops it (empty list) when the station is unlinked.
-    // ANTIGRAVITY is a CREW brain only (the user's own agy runs the whole task): it is offered here, where one agent's brain
-    // is picked, and never in the COMMS dock above, whose pick is the station's provider that background passes also use.
+    // The same live Antigravity catalog serves the Overseer and crew. Model-only work is excluded in the run host.
     const ids = ['starnet', 'codex', 'grok', 'kimi', 'openrouter', 'openai', 'anthropic', 'gemini', 'xai', 'groq', 'mistral', 'deepseek', 'together', 'fireworks', 'perplexity', 'cerebras', 'ollama', 'claude-cli', 'antigravity', 'custom'];
     const active = provider();
     if (ids.indexOf(active) < 0) ids.unshift(active);

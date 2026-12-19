@@ -201,3 +201,49 @@
 .sn-menu #sk-agent .sk-dl dt { color: var(--ph-dim); }
 .sn-menu #sk-agent .sk-dl dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
 .sn-menu #sk-agent .sk-read .sk-instructions { margin: 4px 0 6px; }
+
+/* Built-in skills. The first button opens the guide, the switch changes the whole crew. */
+#screen-game #terms .term:not(.pw) [data-section="library"] {
+  & .con-sec-body:has(#sk-agent .sk-loading) #sk-agent-intro { display: none; }
+  & .skill-picker {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 12px; border-radius: 10px;
+    border: 1px solid rgba(var(--ph-rgb),.2); background: var(--vx-pane,var(--menu-glass)); box-shadow: var(--vx-pane-shadow,none);
+  }
+  & .skill-picker > span { margin-left: auto; color: var(--text); font-size: 16px; }
+  & .skill-picker label { margin: 0; font-size: 17px; color: var(--ph-bright); }
+  & #sk-agent-pick { width: auto; max-width: min(100%,210px); min-width: 0; margin: 0; }
+  & #sk-lib { container: skill-list / inline-size; margin-top: 6px; }
+  & #sk-lib .sk-lib-sum { margin: 10px 0; color: var(--text); font-size: 16px; }
+  & #sk-lib .sk-lib-sum b { color: var(--ph-bright); }
+  & #sk-lib .sk-state-sec { margin: 14px 0 7px; }
+  & #sk-lib .sk-card {
+    background: linear-gradient(105deg,rgba(var(--ph-rgb),.065),rgba(var(--ph-rgb),.012) 60%),rgba(4,5,7,.36) !important;
+    margin: 0 0 5px !important; border: 1px solid rgba(var(--ph-rgb),.23); border-radius: 9px !important;
+  }
+  & #sk-lib .sk-card:is(:focus-within,:hover,.open) { border-color: rgba(var(--ph-rgb),.56); }
+  & #sk-lib .sk-card-head { display: flex; align-items: center; padding: 0 9px 0 0; gap: 8px; }
+  & #sk-lib .sk-expand {
+    flex: 1; min-width: 0; display: flex; gap: 12px; align-items: center; cursor: pointer; text-align: left;
+    padding: 9px 6px 9px 12px; min-height: 52px; border: 0; border-radius: 8px; color: var(--ph-bright);
+  }
+  & #sk-lib .sk-expand::after { content: '›'; font-size: 24px; line-height: 1; color: var(--ph); }
+  & #sk-lib .sk-expand[aria-expanded=true]::after { transform: rotate(90deg); }
+  & #sk-lib .sk-emblem { display: grid; place-items: center; border-radius: 7px; width: 32px; height: 32px; flex: none; color: var(--ph); background: rgba(var(--ph-rgb),.08); border: 1px solid rgba(var(--ph-rgb),.23); }
+  & #sk-lib .sk-emblem svg { width: 18px; height: 18px; }
+  & #sk-lib .sk-name { font-size: 18px; line-height: 1.1; min-width: 0; flex: 1; overflow-wrap: anywhere; }
+  & #sk-lib .sk-ready { font-size: 15px; line-height: 1.1; max-width: 40%; white-space: normal; text-align: right; }
+  & #sk-lib .sk-ready.ok { color: var(--ok); }
+  & #sk-lib .sk-ready.gear { color: var(--warn); }
+  & #sk-lib .sk-switch { min-width: 48px; min-height: 40px; justify-content: center; cursor: pointer; }
+  & #sk-lib .sk-sw-label { display: none; }
+  & #sk-lib .sk-switch:focus-visible, & #sk-lib .sk-expand:focus-visible { outline-offset: -3px; }
+  & #sk-lib .sk-place-row { margin: 0 14px 12px; }
+  & #sk-lib .sk-desc { margin: 0 0 12px; }
+  & #sk-lib .sk-reqs .sk-badge { color: var(--text); font-size: 16px; }
+  & #sk-lib .sk-detail-label { font-size: 15px; color: var(--ph); }
+  @container skill-list (max-width: 420px) {
+    & #sk-lib .sk-expand { gap: 5px; padding-left: 10px; }
+    & #sk-lib .sk-emblem { display: none; }
+    & #sk-lib .sk-card-head { gap: 0; padding-right: 3px; }
+  }
+}
