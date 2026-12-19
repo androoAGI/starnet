@@ -96,7 +96,8 @@ console.log('refit-bake-reuse: same-save handoff, invalidation, entry/reopen and
 
 // Execute the actual edit listener, so coalesced invalidations cannot turn a
 // floor/airlock edit into a prop-only frame (including a pending pan bake).
-Object.assign(editor, { clearLineFields() {}, scheduleLineFitSync() {}, bumpGeo() {}, updateUndoRedo() {},
+let previewResets = 0;
+Object.assign(editor, { resetPreview() { previewResets++; }, clearLineFields() {}, scheduleLineFitSync() {}, bumpGeo() {}, updateUndoRedo() {},
   renderSelection() {}, renderEquipmentInfo() {}, tool: 'select', buildGroup: 'props' });
 const listenerStart = build.indexOf('    unsub = station.onChange(p => {');
 const listenerEnd = build.indexOf('    const worldBake =', listenerStart);
@@ -106,6 +107,7 @@ const reset = () => Object.assign(editor, { bakeDirty: false, planDirty: false,
   projectionDirty: false, bakeDirtyRects: null, bakeDirtyRectsGlobal: false, bakeVisibleOnly: false });
 const propPatch = { staticBakeUnchanged: true, dirtyRects: [{x1:2,y1:2,x2:3,y2:3}] };
 reset(); editor.edit(propPatch);
+assert.equal(previewResets, 1, 'a floor edit cancels the old preview before refreshing the plan');
 assert.equal(editor.bakeDirty, false, 'ordinary prop keeps environment pixels');
 assert.equal(editor.projectionDirty, true, 'prop refreshes collision geometry');
 assert.equal(editor.planDirty, true, 'prop refreshes capability routing');
