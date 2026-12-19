@@ -33,7 +33,7 @@ const { installStore } = require('./helpers/credential-store-sandbox.js');
 
 const SRC = readSidecarSource();
 const from = SRC.indexOf('  // auto-start a previously-connected Telegram bot');
-const to = SRC.indexOf('  // Restore EVERY saved connector into the manager', from);
+const to = SRC.indexOf('  // cron (OPT-IN): the scheduler arms', from);
 A.ok(from > 0 && to > from && to - from < 8000, 'fixture: the boot auto-start block is sliced');
 const BOOT = SRC.slice(from, to);
 // (credential-store lane, S1) providerRuntimeKey and providerRuntimeBaseUrl are one-liners over the credential store; each station
