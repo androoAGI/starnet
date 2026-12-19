@@ -162,7 +162,7 @@
     if (!host || typeof document === 'undefined') return;
     const wrap = el('div', 'set-reset-browser');
     wrap.appendChild(el('h4', 'ms-h', 'RESET STATION BROWSER'));
-    wrap.appendChild(el('p', 'set-about', 'Pages will not load, or agents report the browser is stuck? This closes the station browser, ends any copy an earlier StarNet session left running, and clears its stale locks. It never touches your own Chrome. Saved sign-ins are kept.'));
+    wrap.appendChild(el('p', 'set-about', 'Closes stuck station browsers and clears stale locks. Your Chrome and saved sign-ins stay intact.'));
     const row = el('div', 'set-save');
     const btn = el('button', 'bb sm', 'RESET STATION BROWSER'); btn.type = 'button'; btn.id = 'set-reset-browser';
     row.appendChild(btn); wrap.appendChild(row);

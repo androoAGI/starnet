@@ -93,19 +93,16 @@
         '</div></details>' +
         '<div id="sp-msg" class="msg" role="status" aria-live="polite"></div>' +
       '</div>';
-    // NO LEAD PARAGRAPH HERE. mountConsole already prints this section's `desc` as `.con-sec-desc`
-    // directly above, and this pane used to follow it with a second sentence saying the same thing in
-    // different words ("Every capability your agents can use, grouped and switchable…" then "Every
-    // capability your agents can use, grouped into toolsets…"). Every pane in this console had the same
-    // stutter. The `desc` is the one that stays — it is also what the search box matches on.
+    // The picker changes the readout only. The switches still apply station-wide.
     const secToolsets =
-      '<label class="mc-hint" for="ts-agent">Show abilities of</label><select id="ts-agent" class="ab-agent-pick" aria-label="Show the abilities of agent"></select>' +
-      '<button class="bb xs" id="ts-refresh" type="button">REFRESH ACCESS</button>' +
-      '<div id="ts-authority" class="set-about" role="status"></div>' +
+      '<div class="ts-console"><div class="ts-bar">' +
+        '<label class="mc-hint" for="ts-agent">Show abilities of</label><select id="ts-agent" class="ab-agent-pick"></select>' +
+        '<div id="ts-authority" role="status"></div>' +
+        '<button class="bb sm" id="ts-refresh" type="button">REFRESH ACCESS</button>' +
+      '</div>' +
+      '<div id="ts-list"><span class="loading pulse">Checking tools…</span></div>' +
       '<div class="ts-core set-row"><span class="ts-glyph" aria-hidden="true"><svg viewBox="0 0 16 16" focusable="false"><path d="M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2zM8 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg></span>' +
-        '<span class="ts-main"><span class="ts-name">COMPUTE <span class="ts-core-tag">CORE</span></span>' +
-        '<span class="ts-desc dim">Thinking and talking to you. Every agent can always think; it has no switch.</span></span></div>' +
-      '<div id="ts-list"><span class="loading pulse">loading toolsets…</span></div>';
+        '<span class="ts-name">COMPUTE</span><span>Thinking and chat are always on.</span></div></div>';
     // ---- CONNECTORS pane markup (unchanged generic MCP manager) ----
     // The lead sentence that used to open this pane restated the section `desc` verbatim; only the two
     // asides were load-bearing, so only they remain. The CHANNELS pointer earns its place because
@@ -320,7 +317,7 @@
     const secComputer =
       '<div class="sec" id="ab-computer"><span class="sec-l">COMPUTER CONTROL</span><span class="sec-r"></span><span class="sec-nd"></span></div>' +
       // plain first (UX night 10-26): what it does and when it works; how the drivers work is one click away
-      '<div class="set-about">Let agents use the apps on your computer: open windows, click and type. It works for an agent on FULL POWER, or when you ask from your paired Telegram chat.</div>' +
+      '<div class="set-about">Agents can click and type with local FULL ACCESS or a request from your paired Telegram chat.</div>' +
       '<div id="cu-status" class="set-about" role="status" aria-live="polite">Checking computer control…</div>' +
       '<div class="mc-acts" role="group" aria-label="Computer control backend">' +
       '<button type="button" class="bb sm" data-cu-backend="cua" data-tip="Finds buttons and fields by name, and can work in the background where Windows allows it. Install it first.">CUA · ACCESSIBILITY</button>' +
@@ -353,7 +350,7 @@
       { id: 'mcp', label: 'CONNECTED', glyph: '⧉', desc: 'Everything you have connected: services and API keys. Add your own here too.', build: frag(
         '<div class="sec" id="ab-services"><span class="sec-l">SERVICES</span><span class="sec-r"></span><span class="sec-nd"></span></div>' + secMcp + secKeys) }
     ].concat(lanes.reduce((acc, l) => acc.concat(l.sections), []), [   // SKILL MARKET, SKILLS
-      { id: 'toolsets', label: 'TOOLS', glyph: '▤', desc: 'The tools built into StarNet, like web, files and terminal. Each switch turns a tool on or off for every agent; CHECK WITH ME and LET IT WORK obey the switches, FULL POWER overrides them.', build: frag(secToolsets + secComputer) },
+      { id: 'toolsets', label: 'TOOLS', glyph: '▤', build: frag(secToolsets + secComputer) },
       { id: 'extensions', label: 'EXTENSIONS', glyph: '⌥', desc: 'Advanced: run your own scripts and plugins inside StarNet.', build: frag(secExt) }
     ]), {
       search: true,
@@ -791,7 +788,8 @@
           : 'this agent’s abilities come from gear in ' + esc(scope.roomName)) + ' — no ' + gear + ' there yet'
         : 'no ' + gear + ' in this agent’s workspace — choose one matching prop for this ability';
       const place = t.object && t.object !== 'orchestrator';
-      return '<span class="ts-inert">' + where +
+      return '<span class="ts-inert" data-tip="' + where + '">' +
+          'Place ' + gear + (scope && scope.roomName ? ' in ' + esc(scope.roomName) : ' in this workspace') +
           (place ? '<button class="bb xs ts-place" type="button" data-ts-place="' + esc(t.object) + '">PLACE ONE</button>' : '') +
         '</span>';
     }
@@ -800,32 +798,31 @@
       const availability = tsAvailability(t);
       const inert = availability === 'NEEDS PROP';
       const hint = inert ? tsInertHint(t, tsScope) : '';
-      // the sidecar names an unrestricted grant 'Full Access'; on screen that is the FULL POWER posture (ONE ACCESS words)
-      const source = t.grantSource === 'Full Access' ? 'FULL POWER' : t.grantSource;
-      // ONE plain tag line under the name (old-UI review 10-26 #5): availability · where the grant comes from · whether risky
-      // actions ask · the tool count — words joined by dots, never a boxed AVAILABLE and a boxed FULL POWER on every row
-      const meta = ['<span class="ts-availability' + (t.available ? ' available' : '') + '">' + availability + '</span>',
-        '<span class="ts-tag">' + (t.available ? esc(source || 'granted') : 'not granted') + '</span>',
-        t.consentGated ? '<span class="ts-tag">risky actions may ask</span>' : '',
-        '<span class="ts-count">' + t.toolCount + ' tool' + (t.toolCount === 1 ? '' : 's') + '</span>'].filter(Boolean).join('<span class="ts-sep" aria-hidden="true"> · </span>');
+      const source = t.grantSource === 'Full Access' ? 'FULL ACCESS' : t.grantSource;
+      const meta = ['<span class="ts-tag">' + (t.available ? esc(source || 'granted') : 'not granted') + '</span>',
+        t.consentGated ? '<span class="ts-tag">risky actions may ask</span>' : '']
+        .filter(Boolean).join('<span class="ts-sep" aria-hidden="true"> · </span>');
       const isJuke = t.id === 'jukebox';
       const all = (t.tools && t.tools.length) ? t.tools : [];
       const rest = all.length - TS_TOOLS_SHOWN;
       const tools = all.length
-        ? '<details><summary>Inspect tools</summary><div class="ts-tools">' + all.map((n, i) =>
+        ? '<div class="ts-tools">' + all.map((n, i) =>
             '<code' + (i >= TS_TOOLS_SHOWN ? ' class="ts-tool-more" hidden' : '') + '>' + esc(n) + '</code>').join('') +
             (rest > 0 ? '<button class="ts-more" type="button" data-ts-more="' + esc(t.id) + '">+' + rest + ' more</button>' : '') +
-          '</div></details>'
+          '</div>'
         : '';
       return '<div class="set-row ts-row' + (off ? ' ts-off' : '') + (inert ? ' ts-inert-row' : '') + '" data-id="' + esc(t.id) + '" style="--ci:' + (ri || 0) + '">' +
-          '<input type="checkbox" data-ts-toggle="' + esc(t.id) + '"' + (t.enabled ? ' checked' : '') + ' aria-label="Enable ' + esc(t.label) + ' for every agent"' + (t.switchEffective ? ' data-tip="Turns ' + esc(t.label) + ' on or off for every agent"' : ' disabled data-tip-below data-tip="FULL POWER overrides this saved switch. Change access first."') + '>' +
-          '<span class="ts-glyph" aria-hidden="true">' + tsIcon(t.id) + '</span>' +
-          '<span class="ts-main">' +
+          '<details class="ts-inspect"><summary>' +
+            '<span class="ts-glyph" aria-hidden="true">' + tsIcon(t.id) + '</span>' +
             '<span class="ts-name">' + esc(t.label) + '</span>' +
-            '<span class="ts-meta">' + meta + '</span>' +
-            '<span class="ts-desc dim">' + esc(t.desc) + '</span>' + hint + tools +
-            (isJuke ? spotifyInline : '') +
-          '</span>' +
+            '<span class="ts-count">' + t.toolCount + ' tool' + (t.toolCount === 1 ? '' : 's') + '</span>' +
+            '<span class="ts-availability' + (t.available ? ' available' : '') + '">' + availability + '</span>' +
+          '</summary><div class="ts-main">' +
+            '<span class="ts-desc">' + esc(t.desc) + '</span>' +
+            '<span class="ts-meta">' + meta + '</span>' + tools +
+          '</div></details>' +
+          '<input type="checkbox" data-ts-toggle="' + esc(t.id) + '"' + (t.enabled ? ' checked' : '') + ' aria-label="Enable ' + esc(t.label) + ' for every agent"' + (t.switchEffective ? ' data-tip="Turns ' + esc(t.label) + ' on or off for every agent"' : ' disabled data-tip-below data-tip="FULL ACCESS overrides this saved switch. Change access first."') + '>' +
+          hint + (isJuke ? spotifyInline : '') +
         '</div>';
     }
     const tsAgentEl = body.querySelector('#ts-agent');
@@ -835,28 +832,24 @@
     // ORG P21: open on the same agent the skills lane in this console shows (sent from a dossier, or the dossier's own)
     const openOn = typeof H.skillsAgentId === 'function' ? H.skillsAgentId() : (agents[H.sel] && agents[H.sel].id);
     if (openOn && agents.some(a => a.id === openOn)) tsAgentEl.value = openOn; else if (agents[H.sel]) tsAgentEl.value = agents[H.sel].id;
-    /* THE ACCESS LINE (UX night 10-26, Andrew: "pretend these users are like 5"). It read "NOVA · ASK — standing grants
-       apply · Trusted project folders. Revoke standing grants in Settings → Permissions. Capability grants shown here;
-       the current task, service connection and operating system can still limit execution." Now it says what this agent
-       may do in the ONE ACCESS words the dossier uses, gated the same way (ORG P21): FULL POWER only when the live
-       authority is unrestricted, else the agent's saved asking posture, else its own mix. The sidecar's exact how-to-undo
-       rides the tip. */
+    // Full Access may be limited to a project or a remote machine. Only the live
+    // authority can say which limits and switches still apply.
     function tsAccessLine(a) {
       const agent = agents.find(x => x && x.id === a.agentId);
       const P = agent && typeof H.agentPostureOf === 'function' ? H.agentPostureOf(agent) : null;
-      const who = '<b>' + esc(a.name) + '</b>';
-      let html;
-      if (a.unrestricted) {
-        const from = a.source === 'environment' ? 'StarNet was started in full-access mode'
-          : a.source === 'station' ? 'FULL POWER is on for every agent in SETTINGS › PERMISSIONS' : 'set in its dossier, CONFIG › ACCESS';
-        html = who + ' is on <b>FULL POWER</b>: it never asks first and can use your whole computer. The switches below do not limit it <span class="dim">(' + esc(from) + ')</span>.';
-      } else if (P && P.approval === 'ask') {
-        html = who + ' is on <b>' + esc(P.label) + '</b>: ' + esc(P.agentBlurb) + ' <span class="dim">Change it in its dossier, CONFIG › ACCESS.</span>';
-      } else {
-        html = who + ' asks before risky steps, with its own mix of reach. <span class="dim">Change it in its dossier, CONFIG › ACCESS.</span>';
-      }
-      tsAuthorityEl.innerHTML = html;
-      tsAuthorityEl.dataset.tip = a.approvalLabel + ' · ' + a.filesystemLabel + '. ' + a.revoke;
+      const full = a.unrestricted || a.remoteMachine || a.fenced;
+      const preset = P && P.approval === 'ask' && P.profile === a.profile ? P : null;
+      const label = full ? 'FULL ACCESS' : preset ? preset.label : 'CUSTOM';
+      const filesystem = a.profile === 'this-computer' && !full ? 'Local files' : a.filesystemLabel;
+      const reach = a.remoteMachine ? 'Remote machine only · switches apply'
+        : a.unrestricted ? 'Whole computer · overrides switches'
+        : a.fenced ? a.filesystemLabel + ' · overrides switches'
+        : preset ? preset.agentBlurb : filesystem + ' · asks first';
+      const from = a.source === 'environment' ? 'Launch override'
+        : a.source === 'station' ? 'Station override' : '';
+      tsAuthorityEl.innerHTML = '<b>' + esc(label) + '</b> ' + esc(reach) +
+        (from ? ' · ' + from : '');
+      tsAuthorityEl.dataset.tip = a.name + ' · ' + a.approvalLabel + ' · ' + filesystem + '. ' + a.revoke;
     }
     let tsRequest = 0;
     const tsLabels = {};
@@ -870,6 +863,11 @@
     }
     async function tsRefresh() {
       const request = ++tsRequest;
+      if (tsAuthorityEl.dataset.agent !== tsAgentEl.value) {
+        tsAuthorityEl.textContent = 'Checking access…';
+        delete tsAuthorityEl.dataset.tip;
+        tsListEl.textContent = '';
+      }
       try {
         const caps = (typeof World !== 'undefined' && World.heroCaps) ? World.heroCaps(tsAgentEl.value) : [];
         placedTypes = caps.map(c => c.objectType);   // the family rows still read the type
@@ -878,17 +876,23 @@
         if (!j || j.error || !j.authority) throw new Error((j && j.error) || 'authority unavailable');
         const a = j.authority;
         tsAccessLine(a);
+        tsAuthorityEl.dataset.agent = tsAgentEl.value;
         const list = (j && j.toolsets) || [];
         tsScope = j.scope || null;
         list.forEach(t => { if (t && t.id) tsLabels[t.id] = t.label || t.id; });   // the toast names the ability, not its id
-        tsListEl.innerHTML = '<div class="ability-readout" aria-label="Selected agent toolset availability">' +
+        tsListEl.innerHTML = '<div class="ability-readout" aria-label="Selected agent toolset availability" data-tip="A task or a service can still restrict an available tool.">' +
           '<div><b>' + list.filter(t => t.available).length + '</b><span>AVAILABLE</span></div>' +
           '<div><b>' + list.filter(t => tsAvailability(t) === 'NEEDS PROP').length + '</b><span>NEED A PROP</span></div>' +
           '<div><b>' + list.filter(t => !t.available && tsAvailability(t) !== 'NEEDS PROP').length + '</b><span>UNAVAILABLE</span></div></div>' +
-          '<p class="ability-legend">AVAILABLE means this agent has the capability right now; a task or a service can still say no. Each switch below applies to every agent.</p>' +
+          '<p class="ability-legend">AVAILABLE means this agent has the capability. Each switch below applies to every agent.</p>' +
           list.map(tsRowHTML).join('');
         if (body.querySelector('#sp-connect')) setupSpotify(body);   // wire Spotify now the sp-* markup is in the JUKEBOX row
-      } catch (_) { if (request !== tsRequest) return; tsAuthorityEl.textContent = 'Effective authority unavailable.'; tsListEl.innerHTML = '<div class="mc-detail">Cannot read current capabilities. Reopen ABILITIES after reconnecting.</div>'; }
+      } catch (_) {
+        if (request !== tsRequest) return;
+        delete tsAuthorityEl.dataset.tip;
+        tsAuthorityEl.textContent = 'Access unavailable. Reconnect and refresh.';
+        tsListEl.textContent = '';
+      }
     }
     tsListEl.addEventListener('change', async ev => {
       const cb = ev.target.closest('input[data-ts-toggle]'); if (!cb) return;
