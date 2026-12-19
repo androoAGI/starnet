@@ -35,10 +35,13 @@ function load(opts = {}) {
   const win = {};
   const ctx = {
     window: win,
+    ToolWords: require('../frontend/app/toolwords.js'),
     U: { bus },
     Date: { now: () => t },
     document: { readyState: 'complete', querySelectorAll: () => [row], querySelector: () => null, getElementById: () => null,
-      createElement: () => ({ className: '', textContent: '', setAttribute() {} }) },
+      createElement: () => ({ className: '', textContent: '', attrs: {},
+        setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k] ?? null; },
+        hasAttribute(k) { return k in this.attrs; }, removeAttribute(k) { delete this.attrs[k]; } }) },
     MutationObserver: class { observe() {} },
     // the paint loop is a setTimeout chain timed to the clock's next turn; the stub keeps the latest one (advance fires it now)
     // and a real queue (frame() fires the due ones), so a page that draws frames can be stepped one frame at a time
@@ -52,6 +55,7 @@ function load(opts = {}) {
     advance(ms) { t += ms; if (tick) tick(); },
     clock: () => (kids['crew-clock'] || {}).textContent,
     step: () => (row._step || {}).textContent,
+    tip: () => require('../frontend/app/tooltip.js').adopt(row._step),
     asking: () => cl.has('asking'),
     elapsed: (runId, now = t) => win.CrewClock.elapsedForRun(runId, now),
     nextMs: () => nextMs, crewClock: () => win.CrewClock,
@@ -69,6 +73,16 @@ function load(opts = {}) {
   };
 }
 
+{
+  const c = load();
+  c.emit('agent.run.start', { agentId: 'nova', runId: 'r' });
+  c.emit('agent.tool_call', { runId: 'r', name: 'agy_execute' });
+  A.eq([c.step(), c.tip()], ['Tool', 'Tool call'], 'the narrow Crew step has a short label and the full tooltip');
+  c.emit('agent.tool_call', { runId: 'r', name: 'mcp__source__list_all_conversations' });
+  A.eq([c.step(), c.tip()], ['source.list.all.conversations', 'source.list.all.conversations'], 'a long connector label remains available on hover');
+  c.emit('agent.tool_result', { runId: 'r' });
+  A.eq([c.step(), c.tip()], ['', ''], 'a finished step clears its adopted tooltip');
+}
 // 1) a stopped run (no agent.run.end ever arrives) does not haunt the next run
 {
   const c = load();

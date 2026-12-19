@@ -2342,6 +2342,13 @@
       "description": "Lowercase comma-separated hostnames bypassed by outbound channel proxy-fetch."
     },
     {
+      "name": "STARNET_CREW_PROFILE",
+      "category": "server",
+      "type": "string",
+      "description": "Local Overseer name and short purpose for the Antigravity crew server.",
+      "secret": true
+    },
+    {
       "name": "STARNET_CREW_URL",
       "category": "server",
       "type": "url",

@@ -21,6 +21,12 @@
 
   const toolLabel = (name) => {
     const n = String(name || '').trim();
+    if (/^agy[_.]/.test(n) && typeof ToolWords !== 'undefined') {
+      // The status already says WORKING. ACP execution covers both commands and MCP calls.
+      if (/^agy[_.]execute$/.test(n)) return 'Tool';
+      const verb = ToolWords.verb(n, 'live');
+      if (verb) return verb;
+    }
     const m = /^mcp__(.+?)__(.+)$/.exec(n);
     return (m ? m[1] + '.' + m[2] : n).replace(/[_-]+/g, '.').toLowerCase();
   };
@@ -136,7 +142,16 @@
       row.classList.toggle('has-clock', !!ct);
       row.classList.toggle('asking', st.asking);
       const sx = st.asking ? 'needs your OK' : st.tool ? toolLabel(st.tool) : '';
-      if (step && step.textContent !== sx) step.textContent = sx;
+      if (step && step.textContent !== sx) {
+        step.textContent = sx;
+        // Tooltip adopts title into data-tip on first hover. Clear both when the call ends.
+        if (sx) step.setAttribute(step.hasAttribute('data-tip') ? 'data-tip' : 'title', sx === 'Tool' ? 'Tool call' : sx);
+        else { step.removeAttribute('title'); step.removeAttribute('data-tip'); }
+        if (step.getAttribute('aria-describedby') === 'station-tip') {
+          const card = document.getElementById('station-tip');
+          if (card && !card.hidden) { card.textContent = sx; if (!sx) card.hidden = true; }
+        }
+      }
       if (typeof CrewProgress !== 'undefined' && CrewProgress.paintRow) CrewProgress.paintRow(row);
     });
   }

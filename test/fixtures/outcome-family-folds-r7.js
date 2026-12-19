@@ -553,11 +553,11 @@ async function runR7Folds({ A, ROOT, RunOutcome, CUT, DONE, RAISED, sidecarSourc
         const ends = { cut: { reason: 'done', finishReason: 'length' }, stopped: { reason: 'cancelled' }, done: { reason: 'done', finishReason: 'stop' } };
         // (channel-delivery-ledger: nightshiftChat joins its reply through the one assembler, sidecar/reply-assembler.js)
         const { makeReplyAssembler } = require('../../sidecar/reply-assembler.js');
-        const chatOf = kind => new Function('NIGHTSHIFT_AGENT', 'cronIdentityFor', 'cronProviderFor', 'cronKeyFor', 'cronModelFor', 'cronHasCredential', 'crypto', 'runTable', 'runOnce', 'PromptScrub', 'cronSystemFor', 'RunOutcome', 'makeReplyAssembler',
+        const chatOf = kind => new Function('NIGHTSHIFT_AGENT', 'cronIdentityFor', 'cronProviderFor', 'cronKeyFor', 'cronModelFor', 'cronHasCredential', 'crypto', 'runTable', 'runOnce', 'PromptScrub', 'cronSystemFor', 'RunOutcome', 'makeReplyAssembler', 'getProviderProfile',
           chatSrc + '\nreturn nightshiftChat;')('agent', () => ({}), () => 'openrouter', () => 'sk', () => 'test/model', () => true, { randomUUID: () => 'ns-r' }, require('../../sidecar/run-table.js').makeRunTable(),
           async o => { if (kind === 'raised') { o.emit('agent.run.error', { runId: o.runId, message: 'rate limited' }); o.emit('agent.run.end', { runId: o.runId, reason: 'error' }); return; }
             o.emit('agent.token', { runId: o.runId, delta: 'VERDICT: sh' }); o.emit('agent.run.end', Object.assign({ runId: o.runId }, ends[kind])); },
-          { scrubStored: s => s }, () => 'SYS', RunOutcome, makeReplyAssembler);
+          { scrubStored: s => s }, () => 'SYS', RunOutcome, makeReplyAssembler, require('../../sidecar/providers/factory.js').getProviderProfile);
         const beatSrc = sidecarTopLevelFunction('runNightshiftBeat');
         const from = beatSrc.indexOf('  const qRes = await nightshiftChat('), to = beatSrc.indexOf("  if (crit.verdict === 'revise' && crit.revised) deliverable = crit.revised;");
         const step = from >= 0 && to > from ? beatSrc.slice(from, to) : '';

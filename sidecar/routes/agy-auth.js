@@ -29,7 +29,7 @@ function makeAgyAuthRoutes(deps) {
   let generation = 0;   // cancel, shutdown and a newer start supersede even a preflight with no child yet
   let login = null;     // { child, exit: null | { code }, timer }
   let cached = null, cachedAt = 0, pending = null;
-  let modelsCached = null, modelsAt = 0, modelsPending = null;
+  let modelsCached = null, modelsAt = 0, modelsPending = null, modelEpoch = 0;
   const modelsMs = deps.modelsMs || 5 * 60 * 1000;   // `agy models` asks Google: the pickers share one answer for 5 minutes
 
   async function status(force) {
@@ -47,6 +47,7 @@ function makeAgyAuthRoutes(deps) {
         if (signedIn === null) out.error = checkFailed;
         if (usage.signedIn && typeof deps.onUsage === 'function') { try { deps.onUsage(usage.groups || []); } catch (e) { failNote('agy.usage.observe', e); } }
       }
+      if (!out.signedIn || !cached || !cached.signedIn) { ++modelEpoch; modelsCached = null; modelsPending = null; }
       cached = out; cachedAt = now();
       return Object.assign({}, out, { signingIn: !!(login && !login.exit) });
     })().finally(() => { pending = null; });
@@ -61,13 +62,15 @@ function makeAgyAuthRoutes(deps) {
   async function models() {
     if (modelsCached && now() - modelsAt < modelsMs) return modelsCached;
     if (modelsPending) return modelsPending;
+    const epoch = modelEpoch;
     modelsPending = (async () => {
       if (!host.installed()) return { models: [], source: 'none', error: 'Antigravity (agy) is not installed on this computer.' };
       const r = await host.models();
       const out = r.ok ? { models: r.models, source: 'agy' } : { models: [], source: 'none', error: String(r.error || 'agy gave no model list').slice(0, 200) };
+      if (epoch !== modelEpoch) return { models: [], source: 'none', error: 'Antigravity sign-in changed. Check again.' };
       if (r.ok) { modelsCached = out; modelsAt = now(); }
       return out;
-    })().finally(() => { modelsPending = null; });
+    })().finally(() => { if (epoch === modelEpoch) modelsPending = null; });
     return modelsPending;
   }
 
@@ -114,11 +117,15 @@ function makeAgyAuthRoutes(deps) {
 
   const wrap = fn => async (req, res) => {
     let r;
-    try { r = await fn(); } catch (e) { failNote('agy.auth.route', e); r = { status: 'error', error: 'The station could not ask Antigravity.' }; }
+    try { r = await fn(req); } catch (e) { failNote('agy.auth.route', e); r = { status: 'error', error: 'The station could not ask Antigravity.' }; }
     return respondJson(res, 200, r);
   };
   const routes = [
-    { m: 'GET', qsplit: '/api/auth/antigravity/status', h: wrap(() => status(!!cached && cached.signedIn === null)) },
+    { m: 'GET', qsplit: '/api/auth/antigravity/status', h: wrap(req => {
+      const retry = req && /[?&]refresh=1(?:&|$)/.test(req.url || '');
+      if (retry) { ++modelEpoch; modelsCached = null; modelsPending = null; }
+      return status(retry || (!!cached && cached.signedIn === null));
+    }) },
     { m: 'POST', exact: '/api/auth/antigravity/start', h: wrap(start) },
     { m: 'POST', exact: '/api/auth/antigravity/poll', h: wrap(poll) },
     { m: 'GET', qsplit: '/api/auth/antigravity/models', h: wrap(models) },

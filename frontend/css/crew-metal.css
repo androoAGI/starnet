@@ -289,7 +289,9 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
 
   /* The compact rail: the laptop two-thirds lens and a tighter column. */
   @container vx-rail (max-width: 252px) {
-    & #left.cf-on:not(.cf-browse) #cf-stack {
+    & #left.cf-on.cf-browse #cf-menu [data-cf=back] { white-space: normal; }
+    & #left.cf-on.cf-browse.cf-searching #cf-stack { padding-inline: 0; --cf-card-in: 0px; }
+    & #left.cf-on:is(:not(.cf-browse),.cf-searching) #cf-stack {
       --cf-name-x: 52px; --cf-lamp-w: 18px; --cf-card-in: 4px; --cf-well-in: 6px;
       & #crew > .crew-row {
         min-height: 50px; padding: 5px 8px 5px 0 !important;
@@ -309,7 +311,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
   }
 
   @container vx-rail (max-width: 202px) {
-    & #left.cf-on:not(.cf-browse) #cf-stack #crew > .crew-row .crew-main { padding-right: 26px; }
+    & #left.cf-on:is(:not(.cf-browse),.cf-searching) #cf-stack #crew > .crew-row .crew-main { padding-right: 26px; }
     & #left.cf-on #cf-menu .cf-access {
       gap: 3px;
       & #ws-rail-search {
@@ -727,4 +729,12 @@ html body.vx:not(.hud-mode):not(.vx-b) > .ws-menu[role=menu] {
     }
   }
   & .ws-menu-sep { margin: 4px 5px; background: linear-gradient(#010204,#424b56); }
+}
+
+/* A multi-room station adds a third dial to a narrow rail. */
+@container vx-rail (max-width: 232px) {
+  html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left.cf-on:not(.cf-browse) #cf-menu .cf-access:has([data-cf=rooms]:not([hidden])) {
+    flex-wrap: wrap; justify-content: space-evenly;
+    & #ws-rail-search { flex: 0 0 100%; }
+  }
 }

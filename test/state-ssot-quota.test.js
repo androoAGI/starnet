@@ -141,6 +141,33 @@ function testSurgicalBridgeObserver() {
   A.eq(nodes['status-pill'].textContent, 'ONLINE', 'status-pill transitions to ONLINE');
   A.eq(emptyEl.textContent, 'What would you like to work on?', 'empty line restores ready copy');
   A.eq(chatStatusCalls[chatStatusCalls.length - 1], 'online', 'COMMS status transitions to online');
+
+  // Boot times out before the next 30s snapshot. A draft suppresses starter rerenders.
+  let now = 0;
+  linked = false;
+  ctx.Date = { now: () => now };
+  ctx.World.linkState = () => ({ bridged: true, paused: false, down: !linked });
+  ctx.begin();
+  now = 12000;
+  scheduled.pop().fn();
+  const unavailable = emptyEl.textContent;
+  A.ok(/COMMS unavailable/.test(unavailable), 'a stalled initial snapshot explains why COMMS is unavailable');
+  Object.assign(ctx, {
+    log: ctx.document, activeWs: { id: 'general', history: [] }, input: { value: 'my unsent draft' },
+    interview: false, isBusy: () => false, busyPeerFor: () => null, renderAgentBusy() {},
+    stopElapsedTimer() {}, updateControls() {}, status: ctx.Chat.status
+  });
+  vm.runInContext(A.fnBody(src('frontend/app/chat.js'), '  function syncStatus()'), ctx);
+  ctx.syncStatus();
+  A.eq(emptyEl.textContent, unavailable, 'a failed snapshot keeps the warning');
+  linked = true;
+  now = 30000;
+  ctx.syncStatus();
+  A.eq(emptyEl.textContent, 'What would you like to work on?', 'the idle status tick clears a stale boot warning after recovery');
+  A.eq(ctx.input.value, 'my unsent draft', 'recovery preserves a draft');
+  emptyEl.textContent = 'Another message';
+  ctx.syncStatus();
+  A.eq(emptyEl.textContent, 'Another message', 'unrelated empty copy is left alone');
 }
 
 // ================================================================================================================

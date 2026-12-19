@@ -14,3 +14,7 @@ The journal this file used to hold is in `docs/archive/2026-12/NEXT-journal-to-2
 ## Repo weight
 
 - `website/app` is a tracked copy of `frontend/` (about 1.4 GB), so every fresh worktree is a 3.4 GB checkout. Serve or build the website's app from `frontend/` instead of tracking a second copy (touches the release pipeline: needs the owner's go).
+
+## Release verification
+
+2026-12-19 - agy-lead-1218 landed at 030749eea with Guardian 7/7 and local Windows smoke 9/9. Verify Apple Silicon onboarding, startup and spend recovery, managed balance recovery, signed upgrades and a human first run before release.

@@ -39,8 +39,9 @@ const Diag = require('../frontend/app/diagnostics.js');
     const alive = await Diag.localReport({ engineAlive: true });
     A.ok(/REACHABLE \(GET \/api\/health answered\)/.test(verdictLine(alive)), 'a proven-alive engine says so explicitly');
     A.ok(!/NOT REACHABLE/.test(verdictLine(alive)), 'a proven-alive engine is never reported as unreachable');
-    // The whole point of the report: it must tell support that a restart is the WRONG fix in this case.
-    A.ok(/will NOT help/.test(alive), 'the alive report warns support that restart/reinstall cannot help');
+    // A 503 also proves reachability. Limit the reinstall advice to upstream failures.
+    A.ok(/may still have reported a fault/.test(alive), 'reachability alone cannot certify a healthy station');
+    A.ok(/If the model provider failed upstream, .*will NOT help/.test(alive), 'do not recommend a reinstall for provider errors');
 
     const unproven = await Diag.localReport({});
     A.ok(/UNPROVEN/.test(verdictLine(unproven)), 'an unanswered probe is reported UNPROVEN...');

@@ -293,7 +293,7 @@ const LearningEligibility = require('./learning-eligibility.js');   // memory-tr
 const LearningCooldown = require('./learning-cooldown.js');   // W1.4: the ONE cooldown policy for reflection, failure review, study and thread mining
 const Embed = require('./embed.js');              // memory-compound: the embedding lane of hybrid recall (BM25 + vectors over a configured provider)
 const { swallow, note: failNote, summary: failopenSummary, setClock: failopenSetClock } = require('./failopen.js');    // tagged fail-open: a swallowed error stays visible (throttled warn + counter + diagnostics summary)
-const { makeProcessFaultHandler } = require('./process-fault.js');   // fail-loud-but-safe uncaughtException policy (degrade health, release locks, exit(1) for the shell watchdog)
+const { makeProcessFaultHandler, makeStorageProbe, isBenign: isBrokenPipe } = require('./process-fault.js');   // fail-loud-but-safe uncaughtException policy (degrade health, release locks, exit(1) for the shell watchdog)
 const { makeCrashLedger } = require('./crash-ledger.js');           // crash-loop circuit breaker: durable fault-exit ledger; ≥3 fault exits in 10m ⇒ hold alive DEGRADED instead of exiting again
 failopenSetClock(() => Date.now());   // composition root injects ambient time (lint-determinism keeps failopen.js pure)
 // GROWTH Tier 1 — the pure STUDY ENGINE (the dossier's Phase B). A UMD frontend module that also exports under
@@ -736,6 +736,7 @@ function defaultWorkspaces() {
   return neu;
 }
 const WORKSPACES = ENV('WORKSPACES') ? path.resolve(ENV('WORKSPACES')) : defaultWorkspaces();
+const storageReady = makeStorageProbe(() => fsp.stat(WORKSPACES));
 const outputArtifacts = makeOutputArtifacts({ fsp, fs, pathMod: path, root: WORKSPACES, crypto });
 
 const RECOVERY_CANDIDATE_ROOTS = workspaceCandidates({
@@ -1143,16 +1144,14 @@ const CRON_ROUTINE_NOTE = '\n\n[ROUTINE] This is an unattended scheduled routine
 // The agent's toolset is NOT a host-side constant — it is projected from the objects placed in the
 // agent's room (CAP_REGISTRY: computer/dish/cabinet/notebook). See handleRun's station + resolveTools.
 
-// last-resort nets so a single run's failure never takes the whole host (and all other runs) down. Policy
-// (decided): KEEP SERVING (log-and-continue) but SURFACE the degraded state — push the exception into the
-// diagnostics ring so the Commander's diagnostics UI shows it honestly instead of the app looking healthy while
-// something is actually on fire. Rate-limited so a fast-repeating throw can't flood the ring: at most one ring
-// entry per DISTINCT message per window. recordDiagError is a hoisted decl (defined below) + redacts on write.
+// Keep one redacted diagnostic per distinct process error per window. The fault handler decides
+// whether we can continue serving.
 const PROC_DIAG_WINDOW_MS = 5 * 60 * 1000;
 const _procDiagSeen = new Map();   // distinct message -> last-surfaced epoch ms (TTL-evicted on insert; see below)
 function surfaceProcessError(kind, e) {
   const raw = (e && (e.stack || e.message)) || String(e);
-  console.error(kind + ':', raw);
+  // Logging a broken pipe back to stderr can recursively starve file and chat requests. Keep the diagnostic below.
+  if (!isBrokenPipe(e)) console.error(kind + ':', raw);
   try {
     const msg = kind + ': ' + ((e && e.message) || String(e));   // key the rate-limit on the short message, not the volatile stack
     const now = Date.now();
@@ -2186,6 +2185,7 @@ const CANONICAL_ROWS_LIMIT = 3000;   // the limit canonicalRows reads with: a li
 /* A row forgotten from its stream (an undo, a cached retraction) takes the stream's kept summaries with it at once: the stored note
    may quote the row, and the digest check only drops it lazily at the next send, so the words would sit on disk until then. */
 function forgetStreamSummaries(streamId) {
+  AgyCrew.closeStream(streamId);
   try { summaryLedger.drop(streamId).catch(swallow('summary-ledger.drop')); }
   catch (e) { failNote('summary-ledger.drop', e); }
 }
@@ -4082,7 +4082,7 @@ function observeDeletedSessions(save) {
   let fresh = [];
   try { fresh = sessionTombstones.observeSave(save); }
   catch (e) { failNote('session-tombstones.observe', e); }   // held in memory; the next save or boot writes it again
-  if (fresh.length) forgetDeletedSessionSummaries();   // sync, like the stamp: a kept summary of a deleted conversation is gone the moment this returns
+  if (fresh.length) { fresh.forEach(AgyCrew.closeStream); forgetDeletedSessionSummaries(); }
   if (fresh.length) forgetDeletedSessionMemory();
   return fresh;
 }
@@ -7401,13 +7401,13 @@ function cronScriptStale(job) {
   const grants = Array.isArray(job && job.unattendedGrants) ? job.unattendedGrants : [];
   return !!(job && job.script && grants.length && (!job.scriptDigest || cronScriptDigest(job) !== job.scriptDigest));
 }
-/* WHAT DRIVES A GRANT (final review #2, 2026-11-08). A routine's grants let the model that runs it use the terminal, the
-   accounts or the studio with nobody watching, so the model is part of what the desk said yes to: the routine's own model
-   and provider (cronStore RUN_FIELDS), and also what they resolve to when the routine follows its agent or the station
-   default, and the endpoint the provider's calls go to. The page key could re-point any of those without touching the
-   routine (the agent's model, the station default, a provider on a local port). So the station records the drive when
-   the desk says yes (grantDrive: 'd1:<model and provider>:<endpoint>', '-' for an endpoint not known then), and a run
-   whose drive differs runs without its grants and says why. A script-only routine (noAgent) calls no model: null. */
+// A grant binds the resolved model/provider, endpoint ('-' if unknown) and instructions. Only compare the model/provider here.
+function grantModelUnconfirmed(job, wire) {
+  if (!wire || !job.unattendedGrants?.length) return false;
+  const providerId = normalizeProvider(wire.provider || 'openrouter');
+  const model = chatModelId(providerId, String(wire.model || '').trim());
+  return !model || String(job.grantDrive || '').split(':')[1] !== routineDriveOf(providerId, model).split(':')[1];
+}
 const sha32 = s => crypto.createHash('sha256').update(String(s)).digest('hex').slice(0, 32);
 function routineDriveOf(providerId, model, baseUrl, instructions) {
   const pm = sha32(JSON.stringify([normalizeProvider(providerId || ''), String(model || '').trim()]));
@@ -10300,7 +10300,7 @@ async function nightshiftChat(o) {
   const provider = cronProviderFor({ agentId: agentId });
   const key = cronKeyFor(provider);
   const model = cronModelFor({ agentId: agentId });
-  if (!model || !cronHasCredential(provider, key)) return { error: 'no-capability' };
+  if (!model || (getProviderProfile(provider) || {}).externalHarness || !cronHasCredential(provider, key)) return { error: 'no-capability' };
   const runId = crypto.randomUUID();
   const state = { err: null, reason: null };
   const assembler = makeReplyAssembler();
@@ -10310,11 +10310,7 @@ async function nightshiftChat(o) {
     if (name === 'agent.run.error') state.err = p.message || 'run error';
     if (name === 'agent.run.end') { state.reason = p.reason; state.end = p; }
   };
-  // VISIBLE WHILE THINKING (2026-07-18): the beat's broadcast opt-in (driver + force route both pass it) used to
-  // reach only the ACT path — these reason-only runs ran with a local sink and NO SSE tee, so the station floor sat
-  // idle while the harness provably worked (the inverted truthful-telemetry violation: asserting idle over a live
-  // run). Forward the flag so run.start/cost/end tee to the floor (runTeeView policy — tokens never leave), and
-  // register in the run table for the run's lifetime so a reconnect snapshot lights the working pose too.
+  // Show the active beat on the floor without broadcasting tokens.
   const thoughtRun = runTable.admit({ runId: runId, agentId: agentId, startedAt: Date.now(), source: 'nightshift', blocksGroup: true });
   try {
     await runOnce({
@@ -11121,11 +11117,9 @@ function nightshiftPrecheck() {
     try { provider = cronProviderFor({ agentId: NIGHTSHIFT_AGENT }); } catch (_) { return { ok: false, reason: 'precheck-error' }; }
     const b = governor.admit('nightshift', { providerId: provider, agentId: NIGHTSHIFT_AGENT });
     if (b) return { ok: false, reason: b.gate === 'check' ? 'precheck-error' : b.unknown ? 'spend-unknown' : 'budget' };
-    // LANE L — CAPABILITY GATE (pre-spend, same wart): with no runnable provider/credential a beat stands down at
-    // 'no-capability' AFTER the leash was spent (runNightshiftBeat). Read it locally (no model call) and decline
-    // before the spend. A lookup hiccup stands down visibly; uncertainty is not unattended-work permission.
+    // Check the route before spending an unattended beat.
     try {
-      if (!cronModelFor({ agentId: NIGHTSHIFT_AGENT }) || !cronHasCredential(provider, cronKeyFor(provider))) return { ok: false, reason: 'no-provider' };
+      if (provider === 'antigravity' || !cronModelFor({ agentId: NIGHTSHIFT_AGENT }) || !cronHasCredential(provider, cronKeyFor(provider))) return { ok: false, reason: 'no-provider' };
     } catch (_) { return { ok: false, reason: 'precheck-error' }; }
     // THE UNATTENDED HOLD (W3.1, pre-spend): an away-shift beat is unattended work — held, with no call and no leash unit, while
     // every sign-in on its route is in its window's reserve before a reset still ahead, or unattended work has spent the rail.
@@ -12589,6 +12583,7 @@ let questRefreshCeilingNoted = false;   // this stretch at the token ceiling alr
 async function runQuestRefreshCycle(why, admittedProviderId) {
   // standalone provider (no live run to ride): the cron seam's provider/credential resolution, verbatim.
   const providerId = admittedProviderId || cronProviderFor(null);
+  if ((getProviderProfile(providerId) || {}).externalHarness) { questRefreshNote({ outcome: 'skipped', blocked: true, reason: 'Quest suggestions need a model provider.' }); return; }
   const usingCodex = providerUsesCodex(providerId);
   const usingDeviceOAuth = providerUsesDeviceOAuth(providerId);
   const baseUrl = providerRuntimeBaseUrl(providerId, '');
@@ -12788,6 +12783,7 @@ function questRefreshTick(opts) {
   // refresh runs on the first tick after the figure drops. One ledger line per stretch, or every 5-minute tick would write one. The
   // manual route never comes through here: a Commander asking IS the trigger. A dollar stand-down is the cycle's own (it stamps).
   const refreshProvider = cronProviderFor(null);
+  if ((getProviderProfile(refreshProvider) || {}).externalHarness) return;
   const look = governor.admit('quest-refresh', { providerId: refreshProvider, agentId: 'station', account: '' });
   if (look && look.gate === 'tokens') {
     if (!questRefreshCeilingNoted) { questRefreshCeilingNoted = true; questRefreshNote({ outcome: 'skipped', reason: 'background token ceiling reached' }); }
@@ -14530,7 +14526,7 @@ const loopsRoutes = makeLoopsRoutes(sidecarCtx);
 const remoteRoutes = makeRemoteRoutes(sidecarCtx);
 const hooksPluginsRoutes = makeHooksPluginsRoutes(sidecarCtx);
 const questsRoutes = makeQuestsRoutes(sidecarCtx);
-const agyCrew = AgyCrew.makeAgyCrew({ fs, path, workspaces: WORKSPACES, now: () => Date.now(), respondJson, failNote, onUsage: groups => subUsage.observeAgy('', groups), randomToken: () => crypto.randomBytes(32).toString('hex'), port: () => PORT });   // ANTIGRAVITY crew member: the user's own agy (sidecar/agy/crew.js)
+const agyCrew = AgyCrew.makeAgyCrew({ fs, path, workspaces: WORKSPACES, now: () => Date.now(), respondJson, failNote, onUsage: groups => subUsage.observeAgy('', groups), randomToken: () => crypto.randomBytes(32).toString('hex'), port: () => PORT, cascadeCancelToWorkers });
 
 // made beside the table, never inside it: the table holds names only (test/save-conflicts-route evaluates it with stubs)
 const usageDays = require('./usage-days.js').makeUsageDays({ ledger, now: () => Date.now() });
@@ -14790,7 +14786,7 @@ const ROUTES = [
   ...skillsMarketRoutes.routes,      // skills catalog, Skill Market, community maps, exchange, candidates (sidecar/routes/skills-market.js)
   ...connectorsSpotifyRoutes.spotifyRoutes,    // Spotify PKCE OAuth (sidecar/routes/connectors-spotify.js)
   ...widgetsAppsRoutes.widgetRoutes,           // widget rail readouts/config (sidecar/routes/widgets-apps.js)
-  { m: 'GET', exact: '/api/state/snapshot', h: handleStateSnapshot },   // reconnect reconciliation (frontend lane consumes it)
+  { m: 'GET', exact: '/api/state/snapshot', h: async (req, res) => handleStateSnapshot(req, res, await storageReady()) },   // reconnect reconciliation (frontend lane consumes it)
   { m: 'GET', exact: '/api/agents/affinity', h: handleAgentAffinity },   // idle-life: the PROVEN social graph the world biases its social beats with
   { m: 'GET', exact: '/api/lifecycle/armed', h: handleLifecycleArmed },   // Lane 4D: tray supervisor's close-decision truth
   { m: 'POST', exact: '/api/lifecycle/quit', h: handleLifecycleQuit },    // the desktop shell's Quit: shut down cleanly before it kills
@@ -14835,10 +14831,11 @@ const ROUTES = [
   { m: 'GET', prefix: '/api/checkpoint', h: handleCheckpointList },
   // /api/health is the topbar LINK / Diag liveness probe. After an uncaught exception it answers 503 with the fault
   // summary (the process is degraded and exiting for the shell watchdog) — never a plain "ok" over torn state.
-  { m: 'GET', exact: '/api/health', h: (req, res) => {
-    // a HELD crash loop (breaker tripped) answers "degraded: crash-loop: N faults in 10m — last: …" (process-fault.healthLine)
+  { m: 'GET', exact: '/api/health', h: async (req, res) => {
+    const ready = !processFault.fault() && await storageReady();
     const f = processFault.fault();
     if (f) { res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(processFault.healthLine()); }
+    if (!ready) { res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end('degraded: station storage is not responding'); }
     res.writeHead(200); return res.end('ok');
   } },
   { m: 'GET', exact: '/api/execution-profiles', h: (req, res) => {
@@ -17923,7 +17920,7 @@ function deskWords(action, d) {
       summary: 'Allow ' + who + ' to ' + (o.tool ? 'use "' + o.tool + '"' : 'do this') + (o.scope ? ' (' + o.scope + ')' : '') + ' without asking, for the rest of this session?\n\nEvery later request of this kind in the session is allowed, not only this one.' };
     case 'routine-grants': return { title: 'StarNet — let a routine work unattended', verb: o.changed ? 'Keep allowing' : 'Allow unattended',
       summary: (o.changed ? 'The routine "' + o.name + '" (' + o.agentName + ') is changing what it runs. Keep letting it ' : 'Let the routine "' + o.name + '" (' + o.agentName + ') ')
-        + o.grants + ' with nobody watching, every time it runs?' + (o.task ? '\n\nWhat it runs: ' + o.task : '') + '\n\nIt keeps this until you remove it in Routines.' };
+        + o.grants + ' with nobody watching, every time it runs?' + (o.model ? '\n\nModel: ' + o.model : '') + (o.task ? '\n\nWhat it runs: ' + o.task : '') + '\n\nIt keeps this until you remove it in Routines.' };
     case 'telegram-owner-pair': return { title: 'StarNet — pair a Telegram owner', verb: 'Make a pairing code',
       summary: (o.connecting ? 'Connect this station’s Telegram bot and make' : 'Make') + ' a one-time code that makes a Telegram account the OWNER of this station’s bot?\n\nThe owner can give your agents work from Telegram and answer their permission requests there.' };
     // review2 #1: Discord, Slack, Matrix, Signal and every agent's own Telegram bot
@@ -18611,10 +18608,10 @@ function cronStateSnapshot(now) {
 
 function handleCronList(req, res) {
   const snap = cronStateSnapshot(Date.now());
-  // W3.1 (additive): tokensPerFire — what one scheduled fire of the routine spent, weighted, over its newest fires; absent until one is
-  // recorded (Run Now is a person's run, and is not one of them)
+  // Compare the resolved pair only: a list refresh never loads credentials, instructions or skills.
   snap.jobs = snap.jobs.map(j => {
     const t = (j && j.id) ? unattendedPerStart(j.meta && j.meta.workshop === true ? 'workshop' : 'routine', j.id) : null;
+    if (j && grantModelUnconfirmed(j, j.wire)) j.grantModelUnconfirmed = true;
     return t ? Object.assign({}, j, { tokensPerFire: t }) : j;
   });
   res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
@@ -18737,8 +18734,8 @@ function handleLifecycleQuit(req, res) {
    NOT INCLUDED (honesty): inflight tool-call glyph per agent — there is no cheap central in-memory source for the
    agent's current tool name at snapshot time (it rides the per-run event stream), so it is omitted rather than
    guessed. If a cheap source appears later, add a `tools:[{agentId,tool}]` field. */
-function handleStateSnapshot(req, res) {
-  const out = { ts: Date.now(), runs: [], prompts: [], summons: [], queues: [] };
+function handleStateSnapshot(req, res, storageReady) {
+  const out = { ts: Date.now(), storageReady, runs: [], prompts: [], summons: [], queues: [] };
   const seenRunIds = new Set();
   // THE RUN TABLE: every run runOnce drives (hub entry runs, chain hops, step tests, routine hops, /v1, a turn queued behind its
   // conversation), under the source its entry names. A background worker is left to its manager's confirmed row below.
@@ -18987,11 +18984,12 @@ const ROUTINE_GRANT_WORDS = { workbench: 'use the terminal (run commands on this
 function routineGrantWords(spec, grants, changed) {
   const s = spec || {};
   const rec = agentRoster.get(String(s.agentId || ''));
-  // what it will run, in its own words, so the yes is given for something the person read (review2 #2, #3)
+  const wire = routineWireRow(s);
   const task = s.script
     ? 'the script ' + String(s.script) + ' (this file is checked before each run, and a run that read outside content asks before it writes code beside it):\n' + cronScriptExcerpt(s) + (s.noAgent === true ? '' : '\n\nthen: ' + String(s.prompt || ''))
     : String(s.prompt || '');
   return { name: deskProofMod.cutPoints(String(s.name || 'untitled'), 60), agentName: deskProofMod.cutPoints(String((rec && rec.name) || s.agentId || 'an agent'), 40),
+    model: wire && wire.model ? deskProofMod.cutPoints((wire.model + ' (' + wire.provider + ')').replace(/\s+/g, ' '), 120) : '',
     grants: grants.map(g => ROUTINE_GRANT_WORDS[g] || g).join(' and '), task: deskProofMod.cutPoints(task, 400), changed: changed === true };
 }
 async function createCronJobFromSpec(body, opts) {
@@ -19177,13 +19175,11 @@ function handleCronUpdate(req, res) {
        NOW, read inside the lock. The row's ▣ ALLOW IMAGES sends it. A page sending its rendered list instead could
        re-add a grant that was dropped since that row was drawn (an agent rewriting the task clears them all). */
     const addGrants = Array.isArray(body.addGrants) ? body.addGrants.map(g => String(g == null ? '' : g).trim()).filter(Boolean) : [];
-    /* fix-sec2 review 3: a grant this routine does not hold yet is confirmed at the desk (removing one never asks).
-       review2 #2: a grant was given for what the routine runs. An edit that changes that (its task, script, agent,
-       folder, toolsets, skills, upstream routines: cronStore.RUN_FIELDS) drops every grant it holds, unless the edit
-       asks to keep them (keepGrants) and the desk says yes for the routine as it will run. Before, a desk-confirmed
-       grant stayed on a routine whose prompt or script the page key had just rewritten. */
+    // New grants need a desk yes. Rewriting RUN_FIELDS drops old grants unless the desk explicitly keeps them.
+    // A changed script or model needs a fresh yes for every grant the changed routine would use.
     const keepGrants = body.keepGrants === true;
-    let confirmed = new Set(), confirmedDigest, confirmedDrive;
+    const priorScope = job => routineGrantScope(job, [...normalizeUnattendedGrants(job?.unattendedGrants)].sort());
+    let confirmed = new Set(), confirmedDigest, confirmedDrive, confirmedBase;
     {
       const current = cronStore.getJob(cronJobs, id) || {};
       const held = new Set(normalizeUnattendedGrants(current.unattendedGrants));
@@ -19192,9 +19188,8 @@ function handleCronUpdate(req, res) {
         : (Object.prototype.hasOwnProperty.call(patch, 'unattendedGrants') ? normalizeUnattendedGrants(patch.unattendedGrants) : held);
       const added = [...wanted].filter(g => !held.has(g)).sort();
       const rewrite = cronStore.grantsRevokedByEdit(current, patch).length > 0;
-      // review2 #3: a script whose bytes changed since the last yes is a rewrite too, for keeping its grants (ALLOW THIS VERSION)
-      const stale = cronScriptStale(current);
-      const confirm = ((rewrite || stale) && keepGrants) ? [...wanted].sort() : added;
+      const stale = cronScriptStale(current) || (held.size > 0 && grantModelUnconfirmed(current, routineWireRow(current)));
+      const confirm = ((rewrite || stale) && keepGrants) || (stale && !rewrite && added.length) ? [...wanted].sort() : added;
       if (confirm.length) {
         if (authoritySeal.held) return json(409, { ok: false, error: authoritySeal.held });   // it could not be sealed (review 4a/4d)
         const spec = Object.assign({}, current, patch);
@@ -19202,6 +19197,7 @@ function handleCronUpdate(req, res) {
         spec.grantDrive = routineDriveFor(spec);   // final review #2: the model it will run on, as it resolves now
         if (!deskGate(req, res, 'routine-grants', id + ':' + routineGrantScope(spec, confirm), routineGrantWords(spec, confirm, rewrite || stale))) return;
         confirmed = new Set(confirm);
+        confirmedBase = priorScope(current);
         if (spec.script) confirmedDigest = spec.scriptDigest;
         confirmedDrive = spec.grantDrive;
       }
@@ -19212,6 +19208,7 @@ function handleCronUpdate(req, res) {
       // so it cannot clobber a concurrent advance and the pause/resume sees the just-updated job.
       await withCronWrite(jobs => {
         const current = cronStore.getJob(jobs, id);
+        if (confirmed.size && priorScope(current) !== confirmedBase) throw new Error('routine changed during access review — review it again');
         let edit = addGrants.length
           ? Object.assign({}, patch, { unattendedGrants: (Array.isArray(patch.unattendedGrants) ? patch.unattendedGrants : ((current && current.unattendedGrants) || [])).concat(addGrants) })
           : patch;
@@ -19238,7 +19235,7 @@ function handleCronUpdate(req, res) {
     // work NOW, not after up to maxRunMs more spend. Only after the durable write above succeeded, so a
     // failed save never kills a run the store still says is armed.
     if (enabled === false) { const lease = cronDriver.leases.get(id); if (lease && lease.ac) { try { lease.ac.abort(); } catch (e) { failNote('cron.pause.abort', e); } } }
-    json(200, grantsDropped.length ? { ok: true, job: cronStore.getJob(cronJobs, id), grantsDropped } : { ok: true, job: cronStore.getJob(cronJobs, id) });
+    json(200, { ok: true, job: cronStore.getJob(cronJobs, id), grantsConfirmed: confirmed.size > 0, ...(grantsDropped.length ? { grantsDropped } : {}) });
   }).catch(() => { try { json(400, { error: 'bad request' }); } catch (_) {} });
 }
 
@@ -21605,7 +21602,8 @@ async function handleRun(req, res) {
   // prompt and parses the raw reply. runOnce keeps that system prompt VERBATIM (no manual/capability/skill/memory
   // dressing — which buries a "reply with ONLY a 3-6 word title" instruction and makes models answer chattily),
   // and the away clock is never stamped for it: agent self-talk is not user presence (NS away-detection contract).
-  const internal = !!(body && body.internal);
+  const agyMeeting = !!(body && body.agyMeeting === true && !body.internal && !body.outputOnly && provider === 'antigravity' && agentId === 'agent' && !isTask);
+  const internal = !!(body && (body.internal || body.outputOnly || agyMeeting));
   if (!internal && agentId === 'agent') overseer.resumeReviews();
   // …and the ONE exception to that bareness (rec perfection W2): a recommendation generator asks the model what
   // this Commander should do next, so it may request the same bounded evidence pack an ordinary task run gets.
@@ -22001,7 +21999,7 @@ async function handleRun(req, res) {
       key, keyPool: bodyCredential ? (body && body.keyPool) : undefined, model, system: (projectLine || projectRules) ? (String(system || '') + projectLine + projectRules) : system, messages: runMessages, agentId, isTask, provider: runProvider, baseUrl, keyInRequest: !!(bodyCredential && String((body && body.key) || '').trim()), reasoningEffort, fallbackModels,
       // F4: a body fallback's own key arrived in THIS body too, so its endpoint rides with it (the mark is set here, never read from the body)
       fallbackProviders: Array.isArray(fallbackProviders) ? fallbackProviders.map(fb => (fb && typeof fb === 'object') ? Object.assign({}, fb, { keyInRequest: !!String(fb.key || fb.apiKey || fb.api_key || '').trim() }) : fb) : fallbackProviders,
-      emit, signal: ac.signal, runId, trigger: 'directive', internal, evidence, keepEffort, runNotices,
+      emit, signal: ac.signal, runId, trigger: 'directive', internal, evidence, keepEffort, runNotices, agyMeeting,
       voiceTurn: !!(body && body.voiceTurn === true),   // the reply will be SPOKEN: the voice chat model may answer it
       initialTaint: null,   // never derived from the presence of references (see above): runOnceCore latches the attachment source when bytes are re-sent
       learningInput,   // host-captured BEFORE attachment expansion; never accepted from request metadata
@@ -22756,10 +22754,12 @@ async function runOnceCore(o) {
   // every up-front refusal below is ONE balanced receipt (start, its coded error, end) through that chain (RunTable.refuseRun)
   const refuse = (r, startModel) => RunTable.refuseRun(emit, { agentId, runId, trigger, model: startModel === undefined ? model : startModel, extra: runStartExtra }, r);
 
-  // A LINE BUDGET applies before the FIRST stage as well as between hops. Samples, channel messages and
-  // routines all reach this host-derived origin; checking only chain.advance let every new job buy its
-  // entry run after the day limit, and a one-step line never checked the cap at all. Re-read at admission
-  // (including queued turns), before a routine script or provider can run. Direct orders carry no origin.
+  const external = (getProviderProfile(providerId) || {}).externalHarness;
+  if (external && ((internal && !o.agyMeeting) || o.outputOnly || trigger === 'nightshift' || (!isTask && surface !== 'interactive')) && !o.noAgent) {
+    refuse({ failureCode: 'external_agent_only', message: 'Antigravity runs conversations and crew tasks. This background operation needs a model provider.' });
+    return;
+  }
+  // Check a line's budget before every stage, including admission after queuing.
   // A TERMINAL routine (runsLine !== true, Andrew's 08-07 ruling) is not line work: LINE WATCH stamps its crate with the bay's
   // line (workflowLine above keeps that for the crew check and the row), but its chain seed carries no line, so its spend never
   // reaches this ledger — the line's cap must not refuse it. Both routine entries carry cronJobId (the scheduled fire and Run
@@ -23487,16 +23487,13 @@ async function runOnceCore(o) {
     // at the default cap of 3 a 4-worker parallel dispatch used to run 2 and hand back two never-retried 'refused'
     // rows. null = no cap configured (gate unlimited) -> the tool fans out all at once, as before.
     freeSlots: () => { const m = concurrencyGate.max(); return m > 0 ? Math.max(0, m - concurrencyGate.active()) : null; },
-    // Cross-provider dispatch: resolve a WORKER's own roster provider to the station's server-held credential
-    // (BYOK keys / codex OAuth). null when the station holds none -> orchestration falls back to the lead's
-    // provider+model honestly instead of 400ing the worker's model down the wrong wire.
+    agyStatus: () => agyCrew.status(false),
     providerAuth: (pid) => {
       const id = normalizeProviderId(pid);
       const k = providerRuntimeKey(id, '');
       const b = providerRuntimeBaseUrl(id, '');
       return providerHasCredential(id, k, b) ? { provider: id, key: k, baseUrl: b } : null;
     },
-    // a worker runs the pair it runs on every other surface (run-wire.js): its pin, else the station default
     resolveWire: (aid) => runWireFor(aid)
   }).register(registry);
   /* THE OWNER'S WORD ON A HELD WORK JOB (GitHub #197, tools/builtin/work-decide.js): work.decide reaches the WORKFLOWS
@@ -23527,6 +23524,8 @@ async function runOnceCore(o) {
     // a routine-triggered run reads the saved station (GH #204): the same predicate that confers its stationreader object
     : StationReader.isReaderRun({ surface, trigger, cronJobId: o.cronJobId, ownerTrusted }, { lead: !!o.lead, delegatedBy: o.delegatedBy || '' }) ? stationReader
     : stationBridge, scanText: t => cronGuard.scanRoutinePrompt(t), now: () => Date.now(),
+    crewRoster: () => providerId === 'antigravity' && o.lead && o.ownerDirective && surface === 'interactive' && !internal && !o.groupTools
+      && !o.delegatedBy && !o.recovery && !untrustedEntryRun && !remoteMachineNow() && !pageListening() ? agentRoster : null,
     quoteRoom: ids => execution.quoteRoom(ids),   // session.peek: one run reads at most QUOTES_MAX sessions (commit 11)
     // THE LENT BUILDER: a delegated run's planner refuses binds and recruits, and its builds carry its own name
     agentId, delegatedBy: o.delegatedBy || '',
@@ -24248,8 +24247,7 @@ async function runOnceCore(o) {
   let fbUnsaid = 0;   // skipped past the four-notice cap: counted on one line, never echoed one by one
   for (const fb of rawProviderFallbacks) {
     if (!fb || typeof fb !== 'object') continue;
-    // a fallback on a provider this station does not know is skipped and said, never re-homed on OpenRouter's credential.
-    // The caller's id is echoed sanitised (word characters, '.', ':', '-'; 40 at most): agent.run.start is not its mouthpiece.
+    // Never substitute an external agent for an internal model or cross the boundary on a retry.
     const fbUnknown = unknownProviderError(fb.provider);
     if (fbUnknown) {
       if (runNotices.length < 4) runNotices.push('a fallback was skipped: provider "' + String(fb.provider).trim().replace(/[^\w.:-]/g, '').slice(0, 40) + '" is not a provider this station knows');
@@ -24260,6 +24258,7 @@ async function runOnceCore(o) {
     const fbProviderId = normalizeProvider(fb.provider || providerId);
     const fbModel = chatModelId(fbProviderId, String(fb.model || '').trim());   // a batch-only id runs on its base model, like the primary's
     if (!fbModel || (fbProviderId === providerId && fbModel === model)) continue;
+    if ((getProviderProfile(providerId) || {}).externalHarness || (getProviderProfile(fbProviderId) || {}).externalHarness) continue;
     const fbBaseUrl = providerRuntimeBaseUrl(fbProviderId, fb.baseUrl || fb.base_url || '', undefined, fb.key || fb.apiKey || fb.api_key || '', fb.keyInRequest === true);   // F4: host-set (handleRun, the voice route)
     const fbKey = providerRuntimeKey(fbProviderId, fb.key || fb.apiKey || fb.api_key || '');
     if (!providerHasCredential(fbProviderId, fbKey, fbBaseUrl)) continue;
@@ -26239,7 +26238,12 @@ async function runOnceCore(o) {
       loopEmit('agent.token', {agentId, runId, delta:text});
       loopEmit('agent.run.end', {agentId, runId, reason:'done', turns:0, usd:0});
       result = {reason:'done', turns:0, usd:0, messages:msgs.concat([{role:'assistant', content:text}])};
-    } else if (primaryProfile && primaryProfile.externalHarness) { result = await agyCrew.run({ agentId, runId, model, trigger, messages: msgs, signal, emit: loopEmit, streamId, root: o.projectRoot || o.workdir || '', consent, owner: !tasteWithheld && !hostPowerWithheld && !untrustedEntryRun && !remoteMachineNow(), wholeHost: unrestrictedHostNow(), fullPower: fullPowerNow(), humanCard: (surface === 'interactive' && typeof o.loginPrompt === 'function') ? o.loginPrompt : null, crewTool: (tool, args) => dispatch({ id: 'agy-crew-' + crypto.randomUUID(), name: String(tool).replace(/\./g, '_'), args, argsRaw: JSON.stringify(args) }, capCtx).then(r => ({ isError: !!(r && r.isError), text: redact(typeof (r && r.content) === 'string' ? r.content : JSON.stringify((r && r.content) || '')) })) });   // ANTIGRAVITY: the whole run is ONE prompt to the user's own agy, fenced by this run's posture (sidecar/agy/crew.js)
+    } else if (primaryProfile && primaryProfile.externalHarness) {
+      // Identify the local Overseer to its crew server. Never forward a dossier, a system prompt or a transcript.
+      const lead = agentId === 'agent' && o.lead && o.ownerDirective && !o.groupTools && !o.delegatedBy && !o.recovery
+        && surface === 'interactive' && !internal && !untrustedEntryRun && !remoteMachineNow() && agentRoster.get(agentId);
+      const crewProfile = lead && lead.name ? JSON.stringify({ name: String(lead.name).slice(0, 40), purpose: String(lead.role || '').slice(0, 120) }) : '';
+      result = await agyCrew.run({ agentId, runId, model, crewProfile, agyMeeting: o.agyMeeting, trigger, messages: msgs, signal, emit: loopEmit, streamId, root: o.projectRoot || o.workdir || '', consent, owner: !tasteWithheld && !hostPowerWithheld && !untrustedEntryRun && !remoteMachineNow(), wholeHost: unrestrictedHostNow(), fullPower: fullPowerNow(), humanCard: (surface === 'interactive' && typeof o.loginPrompt === 'function') ? o.loginPrompt : null, crewTool: (tool, args, crewSignal) => dispatch({ id: 'agy-crew-' + crypto.randomUUID(), name: String(tool).replace(/\./g, '_'), args, argsRaw: JSON.stringify(args) }, { ...capCtx, signal: crewSignal || signal }).then(r => ({ isError: !!(r && r.isError), text: redact(typeof (r && r.content) === 'string' ? r.content : JSON.stringify((r && r.content) || '')) })) });   // ANTIGRAVITY: the whole run is ONE prompt to the user's own agy, fenced by this run's posture (sidecar/agy/crew.js)
     } else {
       const detachWorkerCascade = cascadeCancelToWorkers(signal, runId);   // live only while the loop runs (see its note)
       try {
@@ -26914,7 +26918,7 @@ async function runOnceCore(o) {
       return runBackgroundSkillReview({ agentId, runId, messages: result.messages.slice(), learningEvidence, toolTrace: execution.toolTraceList(), completionEvidence: finalCompletionEvidence, reason: _leadOc.reason, outcome: _leadOc.outcome, projectRoot: o.projectRoot || '', route: activeProviderId, provider: auxProvider, model: _auxSkillModel, runEffort: reasoningEffort, cost, loadedSkills, managedSkills, unmetered: providerUnmetered });
     }).catch(swallow('aux.skillreview.envelope')).finally(() => { skillReviewingNow.delete(agentId); });
   }
-  if (ENV('SKILL_REVIEW') !== '0' && (_auxDone || _auxFail || _leadOc.outcome === 'cut_short') && isTask && !internal && !_keyGone) {
+  if (!result.externalHarness && ENV('SKILL_REVIEW') !== '0' && (_auxDone || _auxFail || _leadOc.outcome === 'cut_short') && isTask && !internal && !_keyGone) {
     // CONSISTENCY LOOP (2026-08-22): park this real task run's review packet (a FAILED one too, 2026-10-01: the
     // rating route accepts max_iters/budget/refusal runs, and their `miss` used to find no packet; and a reply the provider
     // CUT short, typed outcomes: the route rates a 'done' row, and a `miss` on a cut reply found no packet) so that if the Commander rates it

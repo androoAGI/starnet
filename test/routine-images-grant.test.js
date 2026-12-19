@@ -153,6 +153,15 @@ const imageCall = { name: 'image_generate', args: { prompt: 'a sunrise over the 
   A.ok(/grantBadge\(grantsOf\.indexOf\('studio'\) >= 0, '▣ images'/.test(panel), 'a routine that may make images is badged on its row');
   A.ok(/const canAllowImages = grantsOf\.indexOf\('studio'\) < 0 && !j\.noAgent;/.test(panel), 'ALLOW IMAGES shows only on a model routine that lacks it');
   A.ok(/data-act="allow-images"/.test(panel), 'the row key exists');
+  const row = new Function('esc', 'human', 'runsLine', 'lastResult', 'spendLine', 'failureStreakLine', 'deliveryLine',
+    A.fnBody(panel, 'function row(j)') + '\nreturn row;')(String, String, ...Array(5).fill(() => ''));
+  const job = { id: 'j', nextFireAt: null, enabled: true, unattendedGrants: ['workbench', 'connectors'], wire: { model: 'new/model' } };
+  const active = row(job), paused = row({ ...job, grantModelUnconfirmed: true });
+  A.ok(/may run shell/.test(active) && /allow-images/.test(active) && !/access paused/.test(active), 'active access keeps its badges');
+  A.ok(/scheduled/.test(paused) && /access paused/.test(paused) && /REVIEW ACCESS/.test(paused) && /REVOKE ACCESS/.test(paused), 'access alone is paused and both exits are available');
+  A.ok(!/may run shell|may call your|may make images|allow-images/.test(paused), 'paused access offers no active capability or new grant');
+  const both = row({ ...job, unattendedGrants: ['studio'], scriptChanged: true, grantModelUnconfirmed: true });
+  A.ok(/script changed/.test(both) && /access paused/.test(both) && !/may make images/.test(both), 'both changes remain visible without an active image badge');
   const h = panel.slice(panel.indexOf("if (act === 'allow-images') {"), panel.indexOf("if (act === 'toggle') {"));
   A.ok(/if \(!btn\.dataset\.armed\)/.test(h), 'granting takes a deliberate second click');
   A.ok(/addGrants: \['studio'\]/.test(h), 'the row sends addGrants, never its own (possibly stale) grant list');

@@ -105,6 +105,51 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
   A.ok(/no credential/.test(parsed[0].note || ''), 'the fallback is disclosed in the dispatch result (never silent)');
 }
 
+// An outside agent and a native model are never substitutes. No paid fallback, fake handle or background retry.
+for (const [provider, target] of [['antigravity', 'openrouter'], ['openrouter', 'antigravity']]) {
+  for (const resolved of [false, true]) {
+    const ro = fakeRunOnce();
+    const worker = { model: 'worker-model', provider: target };
+    const rec = { id: 'prior', leadId: 'lead', agentId: 'researcher' };
+    let handles = 0, resumed, threads = 0, grants = 0;
+    const { dispatchTool, resumeTool } = makeOrchestrationTools({
+      runOnce: ro, roster: () => new Map([['researcher', worker]]), key: 'test', model: 'lead-model', provider,
+      resolveWire: resolved ? () => ({ ...worker, ok: true, source: 'agent' }) : null,
+      providerAuth: () => null, newId: counter(),
+      childThread() { threads++; return { id: 'unexpected' }; },
+      handOnFiles() { grants++; return { ok: [], refused: [] }; },
+      subagents: { start() { handles++; return { id: 'unexpected' }; }, get: () => rec,
+        resume(id, run) { resumed = run({ record: rec }); return { ok: true }; } }
+    });
+    const ctx = { agentId: 'lead', streamId: 'assignments', emit: () => {} };
+    for (const background of [false, true]) {
+      const out = await dispatchTool.run({ workers: [{ agentId: rec.agentId, prompt: 'do it', files: ['report.txt'] }], background }, ctx);
+      A.eq([out.isError, threads, grants], [true, 0, 0], 'a refused assignment cannot leave a thread or grant');
+      const row = JSON.parse(out.content)[0];
+      A.eq([row.reason, row.usd, !!row.id], ['error', 0, false], target + ' was not started');
+      A.ok(row.result.includes(target) && /Settings/.test(row.result), 'the worker has a repair path');
+    }
+    await resumeTool.run({ id: rec.id }, ctx);
+    const failed = await resumed;
+    A.eq([failed.status, failed.usd, ro.calls.length, handles], ['error', 0, 0, 0], 'resume does not switch providers either');
+  }
+}
+{
+  const ro = fakeRunOnce(), worker = { model: 'test-agy', provider: 'antigravity' };
+  let signedIn = null;
+  const { dispatchTool } = makeOrchestrationTools({
+    runOnce: ro, roster: () => new Map([['researcher', worker]]), key: 'test', model: 'lead-model', provider: 'openrouter',
+    agyStatus: async () => ({ signedIn }), providerAuth: () => ({ provider: worker.provider, key: '' }), newId: counter()
+  });
+  const send = () => dispatchTool.run({ workers: [{ agentId: 'researcher', prompt: 'go' }] }, { agentId: 'lead', emit: () => {} });
+  A.ok(/could not check/.test((await send()).content), 'an inconclusive status is distinct from signed out');
+  signedIn = false;
+  A.ok(/not connected/.test((await send()).content), 'a signed-out worker stays stopped even if cached metadata said ready');
+  signedIn = true;
+  await send();
+  A.eq(ro.calls.map(c => [c.provider, c.model]), [['antigravity', 'test-agy']], 'one connected worker ran on exactly its own provider');
+}
+
 // ---- no providerAuth injected (bare/legacy host): behavior degrades to the safe fallback, not a crash ----
 {
   const ro = fakeRunOnce();

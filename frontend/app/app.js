@@ -928,11 +928,11 @@ const App = (() => {
   }
   function providerNeedsKey(provider) {
     const p = normalizeProviderId(provider);
-    return p !== 'codex' && p !== 'grok' && p !== 'kimi' && p !== 'ollama' && p !== 'custom' && p !== 'starnet' && p !== 'claude-cli';
+    return p !== 'codex' && p !== 'grok' && p !== 'kimi' && p !== 'ollama' && p !== 'custom' && p !== 'starnet' && p !== 'claude-cli' && p !== 'antigravity';
   }
   function providerUsesKeyBox(provider) {
     const p = normalizeProviderId(provider);
-    return p !== 'codex' && p !== 'grok' && p !== 'kimi' && p !== 'ollama' && p !== 'starnet' && p !== 'claude-cli';
+    return p !== 'codex' && p !== 'grok' && p !== 'kimi' && p !== 'ollama' && p !== 'starnet' && p !== 'claude-cli' && p !== 'antigravity';
   }
   function providerNeedsBaseUrl(provider) {
     return normalizeProviderId(provider) === 'custom';
@@ -980,6 +980,7 @@ const App = (() => {
   // stranding the user on an empty required field. Reuses the curated FALLBACK_MODELS lineup (first = best pick).
   function defaultModelFor(provider) {
     const p = normalizeProviderId(provider);
+    if (p === 'antigravity') return '';
     const list = FALLBACK_MODELS[p] || FALLBACK_MODELS.openrouter;
     return (list && list[0]) || 'anthropic/claude-sonnet-4.6';
   }
@@ -1780,10 +1781,8 @@ const App = (() => {
             throw new Error('roster refused: desk confirmation');
           }
           if (r && r.ok === false) throw new Error('roster HTTP ' + r.status);
-          // EL-11 FIX 1: the sidecar answers REFUSALS as HTTP 200 { ok:false, ... } (degraded workspace /
-          // stale stamp) — Response.ok alone never proves the roster landed. Parse the body; ok:false is a
-          // FAILED push (retried on the next persist with a fresh stamp), and degraded latches the shared
-          // save-health verdict so the save-dot tells the truth about refused writes.
+          // EL-11: even HTTP 200 can be a refusal (degraded workspace or stale stamp). Retry a failed push
+          // on the next persist with a fresh stamp and latch the degraded verdict for the save dot.
           let body = null;
           try { body = await r.json(); } catch (_) { body = null; }
           if (body && typeof body === 'object' && body.ok === false) {
@@ -1792,6 +1791,8 @@ const App = (() => {
             throw new Error('roster refused: ' + (body.error || (body.stale ? 'stale push' : 'unknown')));
           }
           rosterAccepted = rows; rosterRefusal = null;
+          if (body?.ok && (rosterBase.changed.length || rosterBase.known.length !== rows.size))
+            globalThis.document?.getElementById?.('rt-list')?.dispatchEvent?.(new Event('starnet:roster-saved'));
           if (body && Array.isArray(body.clamped) && body.clamped.length) {
             for (const id of body.clamped) { try { const row = JSON.parse(rows.get(String(id))); row.approvalMode = 'ask'; rows.set(String(id), JSON.stringify(row)); } catch (_) {} }
             settleRefusedRaise(body.clamped, 'Full Access is turned on in the dossier, where StarNet asks you to confirm it.');
@@ -2068,16 +2069,10 @@ const App = (() => {
     // 2026-11-30: the current generation, each id read off the live catalog that day ([0] = MODEL_PICKS.starnet[0]).
     starnet: ['anthropic/claude-sonnet-5.5', 'anthropic/claude-opus-5.5', 'deepseek/deepseek-v4.1-flash']
   });
-  // The genesis model catalog for the ACTIVE provider — {id, name, pricing, context_length, fallback?} items
-  // feeding the themed #model-pop popover (which replaced the native <datalist>). genesisOffline flags a
-  // seed-list fallback so the popover + hint say "catalog offline" instead of asserting a verified live list
-  // (mirrors ModelDock's E4 honesty). Harness.listModels() populates the price/context map priceOf reads.
+  // Only the selected provider supplies the visible catalog. Mark offline suggestions explicitly.
   let genesisModels = [];
   let genesisOffline = false;
-  // The model id loadModels itself put in an empty field ('' = none, or the Commander has since picked their own). A
-  // default nobody touched is still a default, so a later load may replace it with the pick that load arrives at: a
-  // Commander clicks the STARNET card BEFORE the station is linked, the field is filled from the list written into this
-  // build, and the link then brings the live catalog and the cloud's tier list (see modelPicksFor).
+  // A refreshed catalog can replace the untouched default, never a user choice.
   let genesisAutoFill = '';
   /* Why this page's keyed /api calls are refused, in one short phrase ('' = they are not, as far as the page knows).
      A page the station KEPT its key from (Harness.tokenWithheld: it could not prove this browser runs as the owner's OS
@@ -2102,8 +2097,10 @@ const App = (() => {
     const f = Harness.classifyApiFailure ? Harness.classifyApiFailure(reply) : null;
     return !!(f && (f.staleSession || f.tokenWithheld));
   }
+  let agyCatalog = 0;
   async function loadModels(provider) {
     const p = normalizeProviderId(provider || pickedProvider);
+    const ticket = p === 'antigravity' ? ++agyCatalog : 0;
     const countEl = el('model-count'), inp = el('in-model');
     el('model-hint').textContent = 'loading model catalog…';
     // StarNet credit's picks are read from the cloud's tier list (modelPicksFor). It is asked for BESIDE the catalog and
@@ -2113,16 +2110,14 @@ const App = (() => {
     const list = await Harness.listModels(p, typedKey ? { key: typedKey } : undefined);
     const tiers = tiersAsked ? await tiersAsked : null;
     if (p !== normalizeProviderId(pickedProvider)) return;
-    // DEFAULT = the curated MODEL_PICKS[provider][0] — NOT the alphabetical regex hit the old code used (which
-    // drifted onto stale slugs while the right answer sat one inch below in the picks). defaultModelFor() covers
-    // providers without a curated pick (custom / ollama). The picks are read through modelPicksFor: OpenRouter's first
-    // one follows the catalog that was just loaded (W3.11), StarNet credit's follow the cloud's tier list, every other
-    // provider's are the curated list as written.
+    // Only use the connected account’s live list for Antigravity.
+    if (p === 'antigravity' && ticket !== agyCatalog) return;
     const picks = modelPicksFor(p, list, tiers);
     // an empty field, or one still holding the default an earlier load filled (genesisAutoFill): never a model the
     // Commander picked, typed or saved
     const fillable = !inp.value || inp.value === genesisAutoFill;
     let defId = (picks[0] && picks[0].id) || defaultModelFor(p);
+    if (p === 'antigravity' && list.length) defId = list[0].id;
     // A LOCAL catalog is exactly what is installed. The seed slug ('llama3.1') is only a name Ollama resolves if that
     // exact tag was pulled; prefilling it over a machine that has only qwen3:8b woke the agent on a model that does not
     // exist and failed its first run. Default to an installed model instead — one Ollama says can call tools.
@@ -2137,11 +2132,15 @@ const App = (() => {
     }
     if (list.length) {
       genesisModels = list; genesisOffline = false;
-      countEl.textContent = '(' + list.length + ' in catalog)';
+      countEl.textContent = '(' + list.length + (p === 'antigravity' ? ' on your plan)' : ' in catalog)');
       if (fillable) inp.value = genesisAutoFill = defId;   // DEFAULT-FILL so a first ⏼ WAKE never bounces on an empty model (matches the Codex path)
       // Retire the "loading models…" placeholder once the catalog resolves — a default-filled field must not keep
       // asserting "loading" as its accessible name.
-      inp.placeholder = 'search models — e.g. ' + defId;
+      inp.placeholder = p === 'antigravity' ? 'Search Antigravity models' : 'search models — e.g. ' + defId;
+    } else if (p === 'antigravity') {
+      genesisModels = []; genesisOffline = true;
+      countEl.textContent = '(no models available)';
+      inp.placeholder = 'Check your Antigravity connection';
     } else {
       // catalog unreachable (no network to openrouter.ai, or fetch blocked): seed the curated slugs MARKED
       // offline so the popover never reads as a verified live catalog. The screen stays usable — you can always
@@ -2173,12 +2172,7 @@ const App = (() => {
     updateHint();
   }
 
-  /* ---------- recommended-model quick picks (OpenRouter) ----------
-     One-tap slugs for newcomers who don't know what to type — directly serves the "easier than a bare
-     coding-agent CLI for beginners" moat. These are SUGGESTIONS, not a claim of availability: a chip only prefills
-     #in-model, which the live catalog (updateHint → priceOf) then prices or flags. The slugs match the
-     curated FALLBACK list loadModels() already ships, so nothing new is fabricated. Codex hides them —
-     its menu is discovered live per-account (loadCodexModels), so a static list there could mislead. */
+  // Optional suggestions. Only a successful lookup can establish availability or price.
   const MODEL_PICKS = Object.freeze({
     // #93: managed ids are vendor/model, like OpenRouter's; [0] is the default a fresh STARNET setup saves.
     // This row is what shows when the cloud's tier list cannot be read (modelPicksFor): the list's own top picks as of
@@ -2449,20 +2443,24 @@ const App = (() => {
   }
   function closeModelPop() {
     const pop = el('model-pop'); if (!pop || pop.hidden) return;
-    pop.hidden = true; el('in-model').setAttribute('aria-expanded', 'false'); modelPopIdx = -1;
+    pop.hidden = true; el('in-model').setAttribute('aria-expanded', 'false'); el('in-model').removeAttribute('aria-activedescendant'); modelPopIdx = -1;
     if (modelPopReposition) { window.removeEventListener('scroll', modelPopReposition, true); window.removeEventListener('resize', modelPopReposition); modelPopReposition = null; }
   }
-  function setModelPopIdx(i) { modelPopIdx = i; modelPopRows.forEach((r, k) => r.el.classList.toggle('hi', k === i)); const cur = modelPopRows[i]; if (cur) cur.el.scrollIntoView({ block: 'nearest' }); }
+  function setModelPopIdx(i) { modelPopIdx = i; modelPopRows.forEach((r, k) => r.el.classList.toggle('hi', k === i));
+    const cur = modelPopRows[i];
+    if (cur) { el('in-model').setAttribute('aria-activedescendant', cur.el.id); cur.el.scrollIntoView({ block: 'nearest' }); }
+  }
   function pickModelFromPop(id) { const inp = el('in-model'); genesisAutoFill = ''; inp.value = id; closeModelPop(); SFX.click(); updateHint(); if (window.OverseerSetup?.modelPicked()) return; inp.focus(); }
   function renderModelPop() {
     const pop = el('model-pop'); if (!pop) return;
     const cur = el('in-model').value.trim();   // the committed selection (drives the highlighted ✓ row)
     const q = modelPopQ.toLowerCase();          // '' = browse the whole catalog; the typed text while filtering
-    pop.innerHTML = ''; modelPopRows = [];
+    pop.innerHTML = ''; modelPopRows = []; el('in-model').removeAttribute('aria-activedescendant');
     const list = genesisModels.filter(m => !q || (m.id + ' ' + mdLabel(m) + ' ' + modelGroupOf(m)).toLowerCase().indexOf(q) >= 0);
     if (!list.length) {
       const none = document.createElement('div'); none.className = 'ov-mdl-none';
-      none.textContent = genesisModels.length ? ('no match — “' + modelPopQ + '” will be used as a custom slug') : 'catalog unavailable — type a model slug';
+      none.setAttribute('role', 'status');
+      none.textContent = pickedProvider === 'antigravity' ? 'No matching model. Try another search.' : genesisModels.length ? ('no match — “' + modelPopQ + '” will be used as a custom slug') : 'catalog unavailable — type a model slug';
       pop.appendChild(none); modelPopIdx = -1; return;
     }
     let group = '';
@@ -2476,7 +2474,7 @@ const App = (() => {
         if (m.fallback || genesisOffline) { const off = document.createElement('i'); off.className = 'ov-mdl-off'; off.textContent = ' · catalog offline'; h.appendChild(off); }
         frag.appendChild(h);
       }
-      const row = document.createElement('div');
+      const row = document.createElement('div'); row.id = 'ov-model-option-' + modelPopRows.length;
       row.className = 'ov-mdl-row' + (m.id === cur ? ' sel' : '');
       row.setAttribute('role', 'option'); row.setAttribute('aria-selected', String(m.id === cur)); row.dataset.id = m.id; row.title = m.id;
       const name = document.createElement('span'); name.className = 'ov-mdl-name'; name.textContent = mdLabel(m);
@@ -2490,7 +2488,7 @@ const App = (() => {
     }
     pop.appendChild(frag);
     if (modelPopIdx >= modelPopRows.length) modelPopIdx = modelPopRows.length - 1;
-    modelPopRows.forEach((r, k) => r.el.classList.toggle('hi', k === modelPopIdx));
+    if (modelPopIdx >= 0) setModelPopIdx(modelPopIdx);
   }
   // Wire #in-model as a search-as-you-type combobox over #model-pop. Enter picks the highlighted (or first) row
   // when the popover is open; with the popover closed, Enter still commits WAKE (the field's original behavior).
@@ -2506,14 +2504,15 @@ const App = (() => {
       if (e.key === 'Escape') { if (el('ov-model-dialog')?.open) { window.OverseerSetup.cancelModel(); e.preventDefault(); e.stopPropagation(); return; } if (open) { closeModelPop(); e.preventDefault(); e.stopPropagation(); } return; }
       if (e.key === 'Enter' && !e.isComposing) {
         if (open && modelPopRows.length) { const pick = modelPopRows[modelPopIdx >= 0 ? modelPopIdx : 0]; if (pick) { pickModelFromPop(pick.id); e.preventDefault(); return; } }
-        e.preventDefault(); if (el('ov-model-dialog')?.open) { window.OverseerSetup.modelPicked(); return; } onWake();
+        e.preventDefault(); if (el('ov-model-dialog')?.open) { if (pickedProvider !== 'antigravity') window.OverseerSetup.modelPicked(); return; } onWake();
       }
     };
   }
 
   function updateHint() {
     const id = el('in-model').value.trim(), hint = el('model-hint');
-    window.OverseerSetup?.reflectModel(genesisModels.find(m => m.id === id) || { id, name: id }, pickedProvider === 'openai' && codexConnected && !el('in-key').value.trim() ? 'codex' : pickedProvider);
+    window.OverseerSetup?.reflectModel(genesisModels.find(m => m.id === id) || { id, name: id }, pickedProvider === 'openai' && codexConnected && !el('in-key').value.trim() ? 'codex' : pickedProvider, genesisModels);
+    if (pickedProvider === 'antigravity') { hint.textContent = !genesisModels.length ? '' : !id ? 'Choose a model from your Google plan.' : genesisModels.some(m => m.id === id) ? 'Uses your Antigravity plan' : 'Model unavailable. Choose a model on this plan.'; return; }
     syncModelPicks();   // keep the recommended-chip highlight in lockstep with whatever's in the field
     if (isOAuthProviderId(pickedProvider)) { hint.textContent = 'included in your ' + OAUTH_GENESIS[pickedProvider].sub.replace(/ subscription$/, '') + ' subscription'; return; }
     if (!id) { hint.textContent = 'pick or type a model slug'; return; }
@@ -2616,13 +2615,20 @@ const App = (() => {
     // repainted by loadModels() from the sidecar's live catalog for 127.0.0.1:11434.
     const isOllama = pickedProvider === 'ollama';
     { const ob = el('ollama-block'); if (ob) ob.classList.toggle('hidden', !isOllama); }
+    const isAgy = pickedProvider === 'antigravity';
+    if (typeof AgyCard !== 'undefined') AgyCard.setup(isAgy, connected => {
+      if (connected) return loadModels('antigravity');
+      ++agyCatalog; genesisModels = [];
+      el('model-count').textContent = '';
+      updateHint();
+    }, openExternalUrl);
     const isClaudeCli = pickedProvider === 'claude-cli';
     { const cb = el('claude-cli-block'); if (cb) cb.classList.toggle('hidden', !isClaudeCli); }
     if (isClaudeCli) refreshClaudeCliStatus(); else stopClaudeCliTimer();   // an in-flight sign-in resumes on re-pick
     // the BYOK note talks about your key on 127.0.0.1 / the OS keychain — irrelevant and contradictory on the
     // keyless subscription paths (no key at all), so hide the whole disclosure there. On BYOK it stays collapsed
     // behind its toggle (progressive disclosure) — the note's own .hidden is owned by #byok-toggle, not this switch.
-    { const bd = el('byok-disclose'); if (bd) bd.classList.toggle('hidden', isOAuth || isStarnet || isOllama || isClaudeCli); }   // ollama: no key exists to ask about
+    { const bd = el('byok-disclose'); if (bd) bd.classList.toggle('hidden', isOAuth || isStarnet || isOllama || isClaudeCli || isAgy); }   // ollama: no key exists to ask about
     // Switching providers must drop any OTHER provider's in-flight device-code poll — a code minted for the
     // previous pick has no business connecting the new one's block. The active pick's own poll survives a re-click.
     cancelOAuthPolls(isOpenAI ? 'codex' : pickedProvider);   // the OPENAI card's sign-in IS the codex poll — keep it alive
@@ -2638,7 +2644,7 @@ const App = (() => {
       // otherwise the OpenAI API catalog. refreshCodexStatus resolves async, so re-aim the catalog once known.
       refreshCodexStatus().then(() => { if (pickedProvider === 'openai' && codexConnected) loadCodexModels(); });
       loadModels('openai');
-    } else {
+    } else if (!isAgy) {
       loadModels(pickedProvider);
     }
     buildModelPicks();        // recommended chips (OpenRouter only; clears itself on the codex path)
@@ -3367,12 +3373,7 @@ const App = (() => {
     pv.appendChild(m);
   }
 
-  // initConnect(prefillName, isRecovery, savedAgent)
-  //  - fresh first run: initConnect() -> CREATE YOUR OVERSEER (everything live).
-  //  - RESUME / recovery (saved station, missing creds, or a disconnect re-entry): pass isRecovery=true and the
-  //    savedAgent so the screen becomes a RESUME console: a phosphor banner, the model pre-filled, and the
-  //    identity fields (name · skin · voice · approval) shown READ-ONLY so resume can't silently re-spec the
-  //    agent. The key/provider section stays live so the Commander can re-enter a key and continue.
+  // Recovery locks identity and prefills the saved provider and model.
   function initConnect(prefillName, isRecovery, savedAgent) {
     const recovery = !!isRecovery && !!savedAgent;
     el('in-key').value = Harness.getKey();
@@ -3481,15 +3482,7 @@ const App = (() => {
     }, 0);
   }
 
-  // RESUME mode dressing for the connect screen. Recovery = an existing station re-entering (missing creds or a
-  // disconnect): swap the GENESIS header for a RESUME banner, lock the identity fields (name · skin · voice ·
-  // approval) READ-ONLY so resume can't re-spec the agent, and keep the key/provider section + WAKE live. A
-  // fresh first run passes recovery=false, which clears all of this back to the CREATE YOUR OVERSEER console.
-  // What RESUME asks for is what the STATION reports for the saved provider, never a guess (11-17: a keyless Claude Code
-  // station was told to enter a key). An answer the station has not settled (none from it, an answer kept from before it
-  // went quiet, or its own check unanswered) is said as that, for every provider, with the key that re-asks; a READY
-  // answer (it landed after RESUME opened) is said as ready; "Enter your key" only when the station reports a key
-  // provider's key missing or refused; any other settled no asks to reconnect that provider.
+  // Use the station’s live readiness to distinguish an unsettled check from missing credentials.
   function resumeUnsettled(r) {
     const st = r && r.credential ? r.credential.status : '';
     return !r || r.cached === true || st === 'unknown' || st === 'unavailable';
@@ -3636,7 +3629,7 @@ const App = (() => {
      11-17 a cold boot showed a signed-in Claude Code station "Enter your key to continue" because the station's first
      `claude auth status` had not returned yet. */
   async function savedCanResume(opts) {
-    if (Harness.getKey() || Harness.getProv() === 'codex') return true;
+    if (Harness.getKey() || Harness.getProv() === 'codex' || Harness.getProv() === 'antigravity') return true;
     if (Harness.settleReadiness) await Harness.settleReadiness(Harness.getProv(), opts);
     return !!(Harness.configured && Harness.configured());
   }
@@ -3725,13 +3718,12 @@ const App = (() => {
       const msg = el('connect-msg'); if (msg) { msg.className = 'msg bad'; msg.textContent = 'could not start — ' + (refused || ((e && e.message) || 'try again')); }
     }
   }
-  // THE WIRE PREFLIGHT — one real reason-only round-trip through the exact path the awakening will use
-  // (Harness.chat: provider + model + auth + stream, end to end). Returns { ok } or { ok:false, why } with
-  // an honest, console-renderable reason. Bounded at 30s so a stalled provider can never hang the button.
+  // Prove the actual route before starting the ceremony.
   async function preflightWire() {
     try {
       if (typeof Harness === 'undefined' || !Harness.chat) return { ok: false, why: 'the harness is not loaded (reload the app)' };
-      // keepEffort: the Commander's own reasoning effort, the one the awakening runs on — not the aux effort self-talk uses
+      if (Harness.getProv && Harness.getProv() === 'antigravity') return AgyCard.wake(el('in-name').value);
+      // Prove native models on the same effort the awakening will use.
       const call = Harness.chat({ system: '', messages: [{ role: 'user', content: 'Reply with exactly: OK' }], agentId: 'agent', isTask: false, placed: [], internal: true, keepEffort: true })
         .catch(e => ({ error: true, text: String((e && e.message) || e) }));
       const res = await Promise.race([call, new Promise(r => setTimeout(() => r(null), 30000))]);
@@ -3851,6 +3843,11 @@ const App = (() => {
       return false;
     }
     const model = el('in-model').value.trim();
+    if (pickedProvider === 'antigravity' && !genesisModels.some(m => m.id === model)) {
+      msg.textContent = OverseerSetup.agyModelRequired;
+      el('agy-actions')?.querySelector('button')?.focus();
+      return false;
+    }
     if (!model) {
       // COLD-START: never strand a beginner on an empty required field. Pre-fill a sensible default for the
       // chosen provider (Codex discovers its own lineup, so leave that path to its own picker) and say so.
@@ -3866,9 +3863,7 @@ const App = (() => {
     // #181, from the attempt's first wait (wake-key-guard): a page that dies during the credit read, the endpoint save or the
     // KEY check comes back to these choices too, not only one that dies during the wire test (never a key: saveWakeDraft)
     if (!resumingSaved) saveWakeDraft(model, baseUrl);
-    // Which credential the wire test is about to ride, in the Commander's words — the merged OPENAI card has
-    // two doors (ChatGPT sign-in vs API key) and a dead-wire error that doesn't name the door sends people
-    // re-signing-in to ChatGPT when the request never left on it.
+    // Identify the selected sign-in or API key in any failure.
     let wireVia = '';
     if (pickedProvider === 'starnet') {
       // MONEY TRUTH MUST BE FRESH AT THE DECISION. The screen's painted balance can predate a purchase or a
@@ -3888,6 +3883,9 @@ const App = (() => {
       if (!creditState.linked) { msg.textContent = 'link your StarNet account first — press CONNECT STARNET ACCOUNT above.'; return false; }
       if (!(creditState.balanceUsd > 0)) { msg.className = 'msg bad'; msg.textContent = 'your StarNet account has no credits yet — waking your agent uses credits right away. Press ＄ ADD CREDITS above, then WAKE again.'; return false; }
       Harness.setModel(model); Harness.setProv('starnet');
+    } else if (pickedProvider === 'antigravity') {
+      Harness.setModel(model); Harness.setProv('antigravity');
+      wireVia = 'your Antigravity plan';
     } else if (pickedProvider === 'claude-cli') {
       await refreshClaudeCliStatus();   // collect local status; the common row below decides eligibility (including extra accounts)
       if (door && !door.open()) return true;
@@ -3963,7 +3961,9 @@ const App = (() => {
       return false;
     }
     wakeBtnBusy(true);
-    msg.textContent = 'testing the wire — one real call to ' + model + '…';
+    const agy = pickedProvider === 'antigravity';
+    msg.textContent = agy ? 'Waiting for your Overseer to introduce itself…' : 'testing the wire — one real call to ' + model + '…';
+    if (agy) el('in-name').value = name;
     const wire = await preflightWire();
     clearWakeDraft();
     // ONE DOOR: RETRY / a restored backup re-entered while the wire was tested. That re-entry resumed the station or
@@ -4746,7 +4746,7 @@ const App = (() => {
          lead was saved not onboarded, and every relaunch opened GET ACQUAINTED again. Every write names the met agent. */
       const met = agent;
       Onboarding.start({
-        name: agent.name,
+        name: agent.name, agy: met.provider === 'antigravity',
         role: agent.role || 'orchestrator',                  // the first agent wakes as the station's ORCHESTRATOR — the ceremony frames it as the lead
         docs: agentDocs(agent),
         wake: !!opts.wake,

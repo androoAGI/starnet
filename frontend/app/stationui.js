@@ -5579,7 +5579,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     { id: 'perplexity',    name: 'PERPLEXITY',        endpoint: 'api.perplexity.ai',          blurb: 'Sonar API', live: true },
     { id: 'cerebras',      name: 'CEREBRAS',          endpoint: 'api.cerebras.ai/v1',         blurb: 'Cerebras API', live: true },
     { id: 'ollama',        name: 'OLLAMA',            endpoint: '127.0.0.1:11434/v1',         blurb: 'local models', live: true },
-    { id: 'claude-cli',    name: 'CLAUDE CODE',       endpoint: 'local `claude` command',     blurb: 'your Claude subscription', live: true }, { id: 'antigravity', name: 'ANTIGRAVITY', endpoint: 'local `agy` command', blurb: 'your Google Antigravity sign-in', live: true },   // ANTIGRAVITY: a crew brain only (agycard.js)
+    { id: 'claude-cli',    name: 'CLAUDE CODE',       endpoint: 'local `claude` command',     blurb: 'your Claude subscription', live: true }, { id: 'antigravity', name: 'ANTIGRAVITY', endpoint: 'local `agy` command', blurb: 'your Google Antigravity sign-in', live: true },   // local Antigravity agent
     { id: 'custom',        name: 'CUSTOM',            endpoint: 'any /v1 base URL',           blurb: 'bring your endpoint', live: true }
   ];
   const H = () => (typeof Harness === 'object' && Harness) ? Harness : null;
@@ -6174,7 +6174,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   }
 
   function providerLogoHtml(id) {
-    const asset = id === 'starnet' ? 'starnet-wordmark.svg' : 'providers/' + (id === 'codex' ? 'openai' : id === 'antigravity' ? 'gemini' : id) + '.svg';
+    const asset = id === 'starnet' ? 'starnet-wordmark.svg' : 'providers/' + (id === 'codex' ? 'openai' : id) + '.svg';
     return '<span class="prov-logo' + (id === 'starnet' ? ' prov-logo-starnet' : '') + '" aria-hidden="true" style="--provider-icon:url(&quot;' + esc(new URL('assets/brand/' + asset, document.baseURI).href) + '&quot;)"></span>';
   }
 
@@ -6726,27 +6726,24 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const activate = () => {
         const h = H();
         const p = card.dataset.provider;
-        if (!h || !p || !h.setProv) return; if (p === 'antigravity' && typeof AgyCard !== 'undefined') { AgyCard.explainSelect(notify); sfx('click'); return; }   // a crew brain, never the station's
-        /* LOOKING IS NOT SWITCHING (live walkthrough 2026-10-13): one click on the CUSTOM card — to see where its URL goes —
-           made an unconfigured endpoint the station's brain; every later run failed "the CUSTOM endpoint has no base URL"
-           while the model badge still read CLAUDE HAIKU 4.5. A provider that is not set up opens its own setup instead;
-           the brain only switches to one that can run. */
-        if (card.dataset.configured === '0' && p !== activeProv()) {
+        if (!h || !p || !h.setProv) return;
+        // Inspecting a disconnected provider must leave the active model alone.
+        if (card.dataset.configured === '0' && (p !== activeProv() || p === 'antigravity')) {
           const ed = card.querySelector('.prov-key-edit');
           if (ed) { ed.hidden = false; const f = ed.querySelector('input'); if (f) f.focus(); }
           notify(provName(p) + ' is not set up yet — ' + (ed ? 'add it here first' : 'sign in on its card first') + '. Your agents stay on ' + provName(activeProv()) + '.', 'warn');
           sfx('click');
           return;
         }
+        if (p === 'antigravity') {
+          AgyCard.select(h, model => body.isConnected && App.agentConfig.setModel('agent', model, p, null), notify).then(() => rerender('settings'));
+          return;
+        }
         h.setProv(p);
         // the station default (the Overseer's pin) follows the pick, so unpinned agents do too (#24 follow-up)
         if (typeof App !== 'undefined' && App.setStationProvider) App.setStationProvider(p);
         if (typeof KeyCTA !== 'undefined' && KeyCTA.refresh) KeyCTA.refresh();
-        // MODEL RECONCILE (subscription providers): the model slug is GLOBAL, so switching to codex/grok/kimi
-        // with the previous provider's model (e.g. anthropic/claude-…) streams a foreign id to the new endpoint
-        // and bounces the first run while the card reads SIGNED IN. Genesis default-fills from the provider's
-        // catalog (loadOAuthModels); this is that same reconcile for the in-station switch. Keyed providers are
-        // untouched tonight (their catalogs come from provider probes, not /api/auth/<pid>/models).
+        // Select a valid model from the new subscription’s catalog.
         if (isOAuthProvider(p) && typeof fetch === 'function') {
           fetch('/api/auth/' + p + '/models', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
             const list = (j && Array.isArray(j.models)) ? j.models : [];

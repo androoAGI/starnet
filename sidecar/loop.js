@@ -2986,8 +2986,7 @@
         acc.text = ''; acc.toolCalls = {}; acc.reasoning = []; streamedTextChunks = []; usage = null; lastFinishReason = null;
         usageModel = model; usageCost = cost;
         const noteGeneration = generationReceipt.begin();
-        let streamErr = null;
-        let sawTruncation = false;
+        let streamErr = null, finishError = '', sawTruncation = false;
         let sawStreamEvent = false;   // any event from this attempt's stream: provider.retry `stage` + the waiting phase
         let streamClosed = false;     // the provider's stream ran to its own end (not cut off by a cancel)
         let billedPerCall = true;     // false once the adapter says this call bills nothing per call (a subscription sign-in)
@@ -3087,7 +3086,7 @@
               }
             }
             else if (ev.type === 'usage') { usage = ev.usage; noteGeneration(usage && usage.generation_id); if (cost) emit('cost.estimate', Object.assign({ agentId, runId }, cost.estimate(usage, model))); }
-            else if (ev.type === 'done') { lastFinishReason = ev.finishReason; sawTruncation = !!ev.truncated; if (ev.bindingDropped) unboundDrop = ev.bindingDropped; }   // A3: remember WHY the turn stopped
+            else if (ev.type === 'done') { lastFinishReason = ev.finishReason; finishError = ev.finishError || ''; sawTruncation = !!ev.truncated; if (ev.bindingDropped) unboundDrop = ev.bindingDropped; }   // A3: remember WHY the turn stopped
             else if (ev.type === 'tool_done') argsStream.delete(ev.index);   // its arguments are whole: no longer streaming
           }
           streamClosed = !signal.aborted;
@@ -3114,11 +3113,12 @@
         // a call that bills nothing per call (claude-cli on a subscription sign-in) cost nothing when cut: never a floor
         if (signal.aborted && sawStreamEvent && !streamClosed && billedPerCall) streamCut = true;
         if (!streamErr) {
+          // Drain trailing usage first. An explicit provider failure must never dispatch a partial tool call or retry as empty.
+          if (finishError && !signal.aborted) { fatal = { reason: 'provider_failure', retryable: false, message: finishError }; break; }
           // TRUNCATED STREAM (truthful-telemetry law). The response body ended CLEANLY mid-generation: the
-          // adapter observed neither its protocol's end-of-stream sentinel nor a finish_reason. There is no
-          // exception to classify, so this used to fall straight through the `break` below — a half-written
-          // answer shipped as a completed delivery, and the turn recorded $0 for tokens the provider still
-          // bills. Adapters that genuinely cannot tell report truncated:false, so this is inert for them.
+          // adapter saw neither an end sentinel nor a finish_reason. Without an exception the old path
+          // delivered the fragment and recorded $0 for tokens the provider still bills.
+          // Adapters that genuinely cannot tell report truncated:false, so this is inert for them.
           if (!sawTruncation) break;                 // clean, properly-terminated stream
           if (truncRetries < MAX_TRUNC_RETRIES && !signal.aborted) {
             truncRetries++;                          // a truncation is transient — re-run the turn once

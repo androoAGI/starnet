@@ -897,6 +897,10 @@
       const msg = /^local model/i.test(raw) ? k.msg : raw.replace(/\s*\[[\s\S]*$/, '');
       return { userMessage: msg, kind: 'local_model_memory', retryable: k.retryable, action: k.action, raw };
     }
+    // An explicit wire error has a station-authored sentence with an optional bounded native code.
+    if (!stationRefusal && !coded && /^The provider stopped this reply with an error(?: \([A-Z][A-Z0-9_]{0,63}\))?\.$/.test(raw)) {
+      return { userMessage: raw + ' Try a smaller step or switch models.', kind: 'provider_server_error', retryable: false, action: null, raw };
+    }
     // The adapter's own sentence names the server it reached and the card that speaks to it: that is the headline (its
     // bracketed server words stay in raw), and the door lands on that CUSTOM card. Before this, COMMS led with "Something
     // went wrong on that turn — try again" and a retry that reaches the same server.

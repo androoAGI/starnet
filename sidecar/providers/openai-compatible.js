@@ -10,7 +10,6 @@
   // every request body goes out through the one serializer that never sends half an emoji (wire-json.js)
   const wireJson = (typeof require === 'function') ? require('./wire-json.js').wireJson : (v) => JSON.stringify(v);
 
-  const normalizeFinish = provider.normalizeFinish;
   const { note: failNote } = (typeof require === 'function') ? require('../failopen.js') : { note: function (tag, e) { console.warn('[failopen] ' + tag + ':', (e && e.message) || e); } };
   const classifyApiError = errorClass.classifyApiError;
   const timeouts = provider.timeouts;
@@ -1107,7 +1106,7 @@
         if (choice.finish_reason && !doneEmitted) {
           yield* flushReasoning();
           doneEmitted = true;
-          yield { type: 'done', finishReason: normalizeFinish(choice.finish_reason), truncated: false };
+          yield provider.chatFinishEvent(choice);
         }
       }
 

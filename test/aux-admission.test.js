@@ -37,13 +37,13 @@ const defer = () => { let resolve; const promise = new Promise(r => { resolve = 
     let route = 'claude', enabled = true, halted = pause === 'estop', queued, admitted, called, stamps = 0;
     const names = ['processFaultQuiesced', 'process', 'questRefreshingNow', 'commanderPosture', 'stationLife', 'QuestRefresh',
       'questRefreshState', 'questRefreshOpenCount', 'questContextKey', 'governor', 'cronProviderFor', 'questRefreshCeilingNoted',
-      'questRefreshNote', 'automaticAux', 'persistQuestRefresh', 'runQuestRefreshCycle', 'swallow', 'nightshift', 'nightshiftState'];
+      'questRefreshNote', 'automaticAux', 'persistQuestRefresh', 'runQuestRefreshCycle', 'swallow', 'nightshift', 'nightshiftState', 'getProviderProfile'];
     const tick = new Function(...names, sidecarTopLevelFunction('questRefreshTick') + '; return questRefreshTick;')(
       false, { env: {} }, false, { summary: () => ({ enabled }) }, { station: () => ({}) },
       { decide: () => ({ fire: true, why: 'due' }), stampCycle: () => { stamps++; return {}; } }, {}, () => 0, () => 'ctx',
       { admit: () => null }, () => route, false, () => {},
       (r, kind, agent, run, work) => { admitted = r; queued = work; return Promise.resolve(); }, () => {},
-      (why, r) => { called = r; }, () => () => {}, { isHalted: () => halted }, {});
+      (why, r) => { called = r; }, () => () => {}, { isHalted: () => halted }, {}, require('../sidecar/providers/factory.js').getProviderProfile);
     tick();
     if (pause === 'estop') {
       assert.equal(queued, undefined, 'under E-STOP the automatic look is not even queued');

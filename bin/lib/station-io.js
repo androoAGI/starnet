@@ -26,6 +26,7 @@ function makeStationIO(client) {
   function chat(o) {
     return new Promise(resolve => {
       const body = { model: o.model, provider: o.provider, agentId: o.agentId || 'agent', system: o.system || '', messages: [{ role: 'user', content: String(o.directive || '') }], isTask: false, placed: [], internal: true };
+      if (o.agyMeeting && o.provider === 'antigravity') { body.internal = false; body.agyMeeting = true; }
       if (o.effort) body.reasoningEffort = o.effort;
       if (o.keepEffort) body.keepEffort = true;   // a verdict that steers the Commander's work runs on their effort, never the cheap aux one
       const payload = Buffer.from(JSON.stringify(body), 'utf8');
@@ -37,6 +38,7 @@ function makeStationIO(client) {
         const oc = RunOutcome.ofEnd(endP, errP);
         const said = oc.ok ? {} : Object.assign({ outcome: oc.outcome }, oc.failureCode ? { failureCode: oc.failureCode } : {});
         if (error) return resolve(Object.assign({ error, text }, said));
+        if (oc.ok && body.agyMeeting && text.trim()) return resolve({ text, outcome: oc.outcome });
         if (oc.ok) return resolve(text.trim() ? { text } : { error: 'the provider returned an error' });
         if (!endP) return resolve(Object.assign({ error: stalled ? 'no complete reply within ' + secs + ' seconds (network or provider stall)' : text.trim() ? 'the reply never finished: the stream closed before the run reported how it ended' : 'the run ended without a reply', text }, said));
         resolve(Object.assign({ error: String(endP.error || endP.message || ('the reply did not finish: ' + RunOutcome.line(oc))), text }, said));

@@ -29,6 +29,7 @@ const Onboarding = (() => {
   let persona = null;          // the voice chosen on the create screen — acknowledged here, never re-asked
   let getSystem = null;        // accessor for the LIVE system prompt (persona + dossier already folded in) — powers the generated beats
   let beatN = 0, beatTotal = 5;   // truth-beat progress (light/audio arc) — beats vary per path, so count them, don't index steps
+  let agyLead = false;
   let birthLines = null;       // the agent's OWN first words (prefetched at wake) — each slot upgrades opportunistically, never waits
   let birthFailed = false;     // the wire answered dead when it should be live → one honest CONNECT line at the close
 
@@ -148,7 +149,9 @@ const Onboarding = (() => {
     // Fire-and-collect (never awaited by a beat) — the one concession to latency is a short held-dark poll
     // at ignition (waitBirth), which reads as drama, not loading. No two minds ever wake the same.
     birthLines = null; birthFailed = false;
-    if (!specialty && opts.wake && brainReady()) {
+    agyLead = !!opts.agy;
+    if (agyLead && opts.wake) birthLines = { contact: AgyCard.takeIntro() };
+    if (!agyLead && !specialty && opts.wake && brainReady()) {
       llmCall(WakeMind.buildBirthScript({ name: NAME })).then(res => {
         if (res && !res.error && res.text && (!res.outcome || res.outcome === 'succeeded')) { try { birthLines = WakeMind.parseBirthScript(res.text); } catch (_) {} }   // a succeeded reply only (review r7)
         else birthFailed = true;   // the wire was supposed to be live and answered dead — own it at the close
@@ -721,6 +724,22 @@ const Onboarding = (() => {
     });
     if (!running) return;
     if (pace.value === 'quick') { await runQuickSetup(postureStep); return; }
+    if (agyLead) {
+      stage('GET ACQUAINTED', 'Talk to your Antigravity Overseer');
+      await AgyCard.interview({
+        depth: pace.value, alive: () => running, send: AgyCard.talk,
+        say: text => Dialogue.say([seg(text, 46, 0)]),
+        ask: async (question, index) => {
+          const step = index === 0 ? fallbackPurposeStep() : {
+            optional: true, options: [{ label: 'Finish here', value: '', skip: true }], custom: true,
+            placeholder: 'Your answer…', dossierDim: 'goals', build: () => null
+          };
+          return (await askStep(Object.assign(step, { prompt: question }), { quietAck: true })).text;
+        }
+      });
+      if (running && postureStep) await askStep(postureStep);
+      return;
+    }
     stage('GET ACQUAINTED', 'Your work and goals');
 
     // S5 BRAIN-BEFORE-INTERVIEW (plan §8): the guided-discovery meeting is a LIVE-MIND activity — a keyless
@@ -1097,6 +1116,7 @@ const Onboarding = (() => {
         docs = opts.docs || docs; commit = opts.commit || commit;
         notifyFn = opts.notify || notifyFn; getSystem = opts.getSystem || getSystem;
         NAME = opts.name || NAME; persona = opts.persona || persona;
+        agyLead = typeof Harness !== 'undefined' && !!Harness.getProv && Harness.getProv() === 'antigravity';
         specialty = null; role = 'orchestrator';
         steps = buildSteps(); i = 0; beatN = 0; beatTotal = 9; running = true;
         let left = false;

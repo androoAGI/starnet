@@ -216,3 +216,23 @@ body.refit-on .refit-overlay {
     & .refit-dock .refit-propbrowser .refit-prop-section.bb { padding-block: 3px; }
   }
 }
+
+/* Balance a long census on two lines within the existing header. */
+body.refit-on .refit-overlay {
+  @media (min-width: 1001px) {
+    & .refit-top .refit-sub {
+      white-space: normal; text-wrap: balance; line-height: 1.2; max-height: 48px;
+    }
+  }
+  @media (min-width: 1260px) and (max-width: 1366px) {
+    & .refit-top { gap: 5px; }
+    & .refit-top .bb { padding-inline: 8px; }
+  }
+  @media (min-width: 1001px) and (max-width: 1259px) {
+    & .refit-top { padding-inline: 6px; gap: 3px; }
+    & .refit-top .bb, & .refit-top #refit-done { padding-inline: 5px; font-size: 15px !important; }
+    & .refit-top .refit-title { padding-inline: 5px; font-size: 18px; }
+    & .refit-top .refit-title .refit-symbol { display: none; }
+    & .refit-top .refit-zoomlvl { min-width: 41px; }
+  }
+}

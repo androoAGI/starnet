@@ -113,7 +113,7 @@ const reset = () => { ROOT.children = []; const log = new El('div'); log.id = 'c
   const ctx = vm.createContext({ document, log, JSON, Array, Map, Set, Math, Number, String, Object, ToolWords, autoscroll() {}, clearEmptyState() {}, activeWs: { id: 'ws1' }, App: { agentName: () => '' } });
   const code = A.fnBody(src, 'function brief(s)') + '\n' + A.fnBody(src, 'function fmtMs(ms)') + '\n'
     + slice('  let toolRail = null;', '  // a clickable COMMS row for a file the agent produced')
-    + '\n;this.__t = { toolChip, resolveChip, toolRailOf, syncRail, endToolRail, holdAskedChip, toolSaid };';
+    + '\n;this.__t = { toolChip, resolveChip, toolRailOf, syncRail, endToolRail, holdAskedChip, toolSaid, retirePendingTools };';
   vm.runInContext(code, ctx);
   const T = ctx.__t;
   const head = c => ['.tc-glyph', '.tc-name', '.tc-args', '.tc-stat'].map(k => { const n = c.querySelector(k); return n ? n.textContent : ''; });
@@ -169,6 +169,26 @@ const reset = () => { ROOT.children = []; const log = new El('div'); log.id = 'c
   T.resolveChip({ callId: 'v8', summary: 'denied', isError: true });
   A.ok(!solo.parentElement.classList.contains('all-asked'), 'and comes back with its result');
   A.eq(read(T.toolRailOf([{ name: 'fs_list', args: '{"path":"."}', done: true, ms: 10 }, { name: 'fs_read', args: '{"path":"x"}', done: false }])), ['▸', '2 steps', 'Reading x', ''], 'the group chat speaks the same verbs');
+
+  T.endToolRail();
+  A.eq(T.toolSaid('agy_execute', 'Run a long build', 'live'), 'Running a long build', 'ACP presence uses one verb');
+  A.eq(T.toolSaid('agy_read', 'Read notes.txt · notes.txt', 'live'), 'Reading notes.txt', 'the title and location name the file once');
+  const edit = T.toolChip({ callId: 'agy', name: 'agy_edit', argsSummary: 'Write hello.txt · hello.txt' });
+  A.eq(head(edit).slice(1, 3), ['Editing', 'hello.txt'], 'the ACP chip uses the same words');
+  A.eq(edit.querySelector('.tc-d-args').textContent, 'agy_edit · Write hello.txt · hello.txt', 'raw id and plain title survive without a false truncation warning');
+  T.resolveChip({ callId: 'agy', summary: 'denied', isError: true });
+  A.eq(head(edit).slice(1), ['Edit', 'hello.txt', 'denied'], 'denied edits never claim success');
+  T.endToolRail();
+  const unfinished = T.toolChip({ callId: 'lost', name: 'agy_execute', argsSummary: 'Run a long build' });
+  const finished = T.toolChip({ callId: 'reported', name: 'fs_read', argsSummary: '{"path":"x"}' });
+  T.resolveChip({ callId: 'reported', summary: 'ok', ms: 4 });
+  T.retirePendingTools(unfinished.parentElement);
+  A.eq(head(unfinished), ['–', 'Run', 'a long build', 'no result'], 'a stopped stream never leaves a tool running on screen');
+  A.eq(head(finished), ['✓', 'Read', 'x', '4ms'], 'reported results survive the stop');
+  A.eq(read(finished.parentElement), ['–', '', 'Read 1 file', '1 unconfirmed'], 'only confirmed work counts in the closed rail');
+  A.ok(!unfinished.classList.contains('pending') && /retirePendingTools\(rail\)/.test(A.fnBody(src, 'function resolvePresence(ws, opts)')), 'a settled run retires pending tools');
+  T.resolveChip({ callId: 'lost', summary: 'received', ms: 5 });
+  A.ok(!unfinished.classList.contains('unconfirmed') && unfinished.classList.contains('ok'), 'a real late result replaces the provisional status');
 }
 
 /* ── 1c. ONE FILE, ONE ROW; THE DEADLINE BY THE STATION'S CLOCK (comms-say-once-1210) ── */

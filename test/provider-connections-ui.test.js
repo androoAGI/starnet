@@ -184,7 +184,7 @@ ok(/\.settings-console \.key-empty\.key-goto p \{ font-size: 16px;[^}]*opacity: 
 // LOOKING IS NOT SWITCHING (live walkthrough 2026-10-13): one click on the unconfigured CUSTOM card made it the station's
 // brain and every later run failed. A card says whether it is set up; a click on one that is not opens its setup instead.
 ok(/data-configured="' \+ \(configured \? '1' : '0'\) \+ '"/.test(station), 'each provider card says whether it is set up');
-ok(/if \(card\.dataset\.configured === '0' && p !== activeProv\(\)\) \{[\s\S]{0,400}return;\s*\}\s*h\.setProv\(p\);/.test(station), 'a click on a provider that is not set up never switches the brain to it');
+ok(/if \(card\.dataset\.configured === '0' && \(p !== activeProv\(\) \|\| p === 'antigravity'\)\) \{[\s\S]{0,400}return;\s*\}\s*if \(p === 'antigravity'\) \{\s*AgyCard\.select\([\s\S]{0,225}return;\s*\}\s*h\.setProv\(p\);/.test(station), 'a disconnected card returns before either the Antigravity model pick or a standard provider switch');
 
 // ONE LIVE LANDING (org P03 review): focusProvider sliced out of the shipped file and run over a fake Settings window and a
 // fake clock. A newer door ends the older landing (whose stay() loop used to re-land the pane on ITS card after the newer

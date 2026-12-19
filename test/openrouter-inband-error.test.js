@@ -70,5 +70,34 @@ const mk = fetch => makeOpenRouterProvider({ key: 'sk-or-v1-x', baseUrl: 'https:
     const plain = await thrown(mk(jsonFetch(401, { error: { message: 'User not found.', code: 401 } }, [])), REQ);
     A.eq(String(plain && plain.message), 'openrouter http 401 — User not found.', 'pre-stream 401 sentence unchanged');
   }
+  // 64dbe836: HTTP 200 with no error envelope. The explicit finish is enough, even after partial output.
+  const { runAgentLoop } = require('../sidecar/loop.js');
+  const { makeCostEngine } = require('../sidecar/cost.js');
+  const { makeOpenAICompatibleProvider } = require('../sidecar/providers/openai-compatible.js');
+  const { friendlyError } = require('../frontend/app/friendlyerror.js');
+  for (const adapter of [makeOpenRouterProvider, makeOpenAICompatibleProvider]) {
+    for (const partial of [false, true]) {
+      const calls = [], events = [];
+      const delta = partial ? { content: 'Started', tool_calls: [{ index: 0, id: 'c', function: { name: 'note', arguments: '{}' } }] } : { content: '' };
+      const chunks = [{ choices: [{ delta, finish_reason: 'error', native_finish_reason: 'MALFORMED_FUNCTION_CALL' }] }];
+      if (partial) chunks.push({ choices: [], usage: { prompt_tokens: 9, completion_tokens: 2 } });
+      const provider = adapter({ key: 'test', baseUrl: 'https://or.test/v1', fetch: sseFetch(chunks, calls) });
+      let dispatched = 0;
+      const result = await runAgentLoop({ provider, model: REQ.model, messages: REQ.messages.slice(), agentId: 'a', runId: 'r',
+        cost: makeCostEngine({ priceOf: () => ({ in: 1, out: 2 }) }), signal: new AbortController().signal,
+        emit: (name, payload) => events.push({ name, payload }), dispatch: async () => { dispatched++; }, sleep: async () => {} });
+      const errors = events.filter(e => e.name === 'agent.run.error').map(e => e.payload);
+      A.eq([result.reason, calls.length, dispatched, errors.length], ['error', 1, 0, 1], 'an explicit error never delivers, dispatches or retries');
+      A.ok(!events.some(e => e.name === 'iteration.refunded'), 'no empty refund');
+      A.ok(errors[0] && !errors[0].transient && /MALFORMED_FUNCTION_CALL/.test(friendlyError(errors[0]).userMessage), 'the user sees the provider reason');
+      if (partial) {
+        A.ok(events.some(e => e.name === 'agent.cost' && e.payload.tokensIn === 9 && e.payload.tokensOut === 2), 'the final usage-only chunk still counts');
+        A.ok(result.messages.some(m => m.role === 'assistant' && /Started/.test(m.content) && /interrupted/.test(m.content)), 'a partial reply is marked interrupted');
+      }
+    }
+  }
+  const { chatFinishEvent } = require('../sidecar/providers/provider.js');
+  A.ok(!chatFinishEvent({ finish_reason: 'vendor_stop' }).finishError, 'unknown stops are not explicit errors');
+  A.ok(!chatFinishEvent({ finish_reason: 'error', native_finish_reason: 'untrusted free text' }).finishError.includes('untrusted'), 'no untrusted prose');
   A.report('openrouter-inband-error.test');
 })().catch(e => { console.log('FAIL: openrouter-inband-error.test threw -- ' + (e && e.stack || e)); process.exit(1); });
