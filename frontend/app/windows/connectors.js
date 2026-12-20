@@ -887,6 +887,9 @@
           '<p class="ability-legend">AVAILABLE means this agent has the capability. Each switch below applies to every agent.</p>' +
           list.map(tsRowHTML).join('');
         if (body.querySelector('#sp-connect')) setupSpotify(body);   // wire Spotify now the sp-* markup is in the JUKEBOX row
+        // Reapply the active search after replacing the rows, including agent changes.
+        const search = body.querySelector('.con-search-in');
+        if (search && search.value.trim()) search.dispatchEvent(new Event('input', { bubbles: true }));
       } catch (_) {
         if (request !== tsRequest) return;
         delete tsAuthorityEl.dataset.tip;

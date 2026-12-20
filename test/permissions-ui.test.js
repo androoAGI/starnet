@@ -237,6 +237,8 @@ ok(/grantEffective|objectHint/.test(src), 'panel flags a granted-but-inert capab
   const writes = [];
   const paint = sandbox.module.exports.mount(host, presets, p => writes.push(p.id), () => {});
   const range = children.input, yes = children['[data-access-confirm]'], cancel = children['[data-access-cancel]'];
+  let shown = false;
+  children['.access-confirm'].scrollIntoView = () => { shown = !children['.access-confirm'].hidden; };
   const drag = pos => { range.value = pos; range.fire('input'); };
   paint({ key: 'a', current: null, summary: 'mixed' });
   ok(range['aria-valuetext'] === 'CUSTOM' && stops.every(b => b['aria-pressed'] === 'false'), 'custom has no selected stop');
@@ -245,6 +247,7 @@ ok(/grantEffective|objectHint/.test(src), 'panel flags a granted-but-inert capab
   ok(range.value === 52 && !writes.length, 'polling keeps the pointer and previews do not write');
   drag(98); range.fire('change');
   ok(!children['.access-confirm'].hidden && !writes.length, 'releasing on Full Access only arms');
+  ok(shown, 'dragging to Full Access reveals the prompt before scrolling it into view');
   cancel.fire('click'); yes.fire('click');
   ok(!writes.length && children['.access-confirm'].hidden, 'cancelling disarms');
   stops[2].fire('click');

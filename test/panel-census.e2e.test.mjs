@@ -51,8 +51,129 @@ check('the replaced-word list names no word twice', (() => { const all = Object.
 }
 
 // ---- the walk
+// These checks run in the census's disposable station after its original measurements.
+// Use actual CSS boxes at the largest selectable text size, not just the page viewport.
+async function responsiveChecks(cdp, inPage) {
+  const resize = (width, height) => cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  await resize(1280, 720);
+  await inPage(async function () {
+    const get = s => document.querySelector(s);
+    const wait = async fn => {
+      for (let i = 0; i < 100; i++) { if (fn()) return; await new Promise(resolve => setTimeout(resolve, 100)); }
+      throw Error('Panel did not become ready: ' + fn);
+    };
+    const fit = s => {
+      const nodes = [...document.querySelectorAll(s)].filter(e => e.checkVisibility() && e.clientWidth > 0);
+      if (!nodes.length) throw Error('Missing controls for ' + s);
+      for (const e of nodes) if (e.scrollWidth > e.clientWidth + 2)
+        throw Error(s + ' exceeds its box by ' + (e.scrollWidth - e.clientWidth) + 'px');
+    };
+    StationUI.setLook({ textScale: 145 });
+    await document.fonts.ready;
+    StationUI.openTerm('settings', 'providers');
+    await wait(() => get('.settings-console .prov-fold-stat')?.offsetWidth);
+    fit('.settings-console .con-pane');
+    StationUI.openTerm('settings', 'budget');
+    await wait(() => get('#usage-board .uh-scores .bg-stat b')?.offsetWidth);
+    fit('#usage-board .uh-scores .bg-stat b, #usage-board .uh-scores .dim');
+    StationUI.closeTerm('settings');
+    StationUI.openTerm('agents', 'config');
+    await wait(() => get('#cf-grp-behaves') && get('#ag-access-card .perk'));
+    get('#cf-grp-behaves').open = true;
+    get('.cf-access-more').open = true;
+    fit('#ag-execution-chips button');
+    fit('#ag-approval-chips button');
+    fit('#ag-access-chips .access-stops button');
+    for (const el of document.querySelectorAll('#ag-access-card .perk')) {
+      const a = el.querySelector('.perk-name').getBoundingClientRect();
+      const b = el.querySelector('.perk-stat').getBoundingClientRect();
+      if (!a.width || !b.width || (a.right > b.left + 1 && a.bottom > b.top + 1)) throw Error('Tool name and availability need separate space');
+    }
+    StationUI.closeTerm('agents');
+
+    StationUI.openTerm('connectors', 'toolsets');
+    await wait(() => get('#ts-list .ts-row'));
+    const search = get('#ts-list').closest('.term').querySelector('.con-search-in');
+    search.value = 'browser.screenshot';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    const first = get('#ts-list .ts-row');
+    get('#ts-refresh').click();
+    await wait(() => !first.isConnected && get('#ts-list .ts-row'));
+    const hits = [...document.querySelectorAll('#ts-list .ts-row')].filter(el => el.offsetWidth);
+    if (hits.length !== 1 || !hits[0].classList.contains('con-hit') || !get('.ts-bar label').offsetWidth)
+      throw Error('Refreshing tools lost the filter or picker caption');
+    StationUI.closeTerm('connectors');
+  });
+  check('large type fits provider summaries, usage values, access controls and tool rows', true);
+  check('refreshing abilities keeps filtered tools and the agent label together', true);
+
+  await inPage(async function () {
+    const original = window.fetch;
+    const get = s => document.querySelector(s);
+    const off = { configured: false, connected: false };
+    const on = { configured: true, connected: true, ownerLocked: true, acceptingDms: true, state: 'up', agentName: 'Atlas' };
+    const sample = { slack: off, discord: off, matrix: off, signal: off,
+      telegram: { ...on, bots: [{ ...on, username: 'sample_bot', botId: 'fixture', enabled: true }] } };
+    let available = true;
+    window.fetch = async function (req, ...args) {
+      if (new URL(req.url || req, location.href).pathname !== '/api/channels/status') return original.call(this, req, ...args);
+      return available ? Response.json(sample) : Response.json({}, { status: 503 });
+    };
+    const wait = async fn => {
+      for (let i = 0; i < 80; i++) { if (fn()) return; await new Promise(resolve => setTimeout(resolve, 100)); }
+      throw Error('Channel status did not update: ' + fn);
+    };
+    try {
+      StationUI.openTerm('messaging', 'telegram');
+      const connected = () => get('#tg-bots-list .tg-bot-row.on') && get('#tg-owner-revoke')?.offsetWidth;
+      await wait(connected);
+      get('#tg-token').value = 'draft';
+      available = false;
+      U.bus.emit('channel.connect', { channel: 'telegram' });
+      await wait(() => get('#tg-status').textContent.includes('unavailable'));
+      if (!get('#tg-sum').textContent.includes('unavailable') || !get('#tg-dot').classList.contains('st-off') ||
+          get('#tg-bots-list .tg-bot-row.on') || get('#tg-answers').textContent.trim() || get('#tg-owner-revoke').offsetWidth ||
+          !get('#ch-notify').disabled || get('#tg-token').value !== 'draft') throw Error('Stale channel state or lost input');
+      available = true;
+      U.bus.emit('channel.connect', { channel: 'telegram' });
+      await wait(connected);
+      if (get('#ch-notify').disabled || get('#tg-token').value !== 'draft') throw Error('Channel failed to recover');
+    } finally {
+      window.fetch = original;
+      StationUI.closeTerm('messaging');
+    }
+  });
+  check('channel failures clear stale indicators and preserve input through recovery', true);
+
+  await resize(720, 700);
+  await inPage(async function () {
+    StationUI.openTerm('settings', 'permissions');
+    const getPane = () => document.querySelector('.settings-console .con-pane');
+    for (let i = 0; i < 50 && !getPane()?.clientHeight; i++) await new Promise(r => setTimeout(r, 100));
+    const pane = getPane();
+    if (!pane || pane.clientHeight < 100 || pane.scrollWidth > pane.clientWidth + 2)
+      throw Error('Narrow navigation covered the permissions pane');
+    StationUI.closeTerm('settings');
+  });
+  check('the horizontal rail leaves room for the panel at the 720px breakpoint', true);
+
+  await resize(1640, 1024);
+  await inPage(async function () {
+    StationUI.setLook({ textScale: 100 });
+    StationUI.openTerm('automation', 'routines-create');
+    const get = s => document.querySelector(s);
+    for (let i = 0; i < 80 && !get('.rt-simple-create .sn-menu-options'); i++) await new Promise(r => setTimeout(r, 100));
+    get('.rt-simple-create .sn-menu-options').open = true;
+    get('#rt-msg').textContent = 'Validation failed. ' + 'W'.repeat(155);
+    const strip = get('.rt-simple-create .rt-save-strip');
+    if (!strip.offsetHeight || getComputedStyle(strip).position === 'sticky') throw Error('A tall validation message may cover permission controls');
+    StationUI.closeTerm('automation');
+  });
+  check('schedule validation leaves permission controls reachable', true);
+}
+
 let census = null;
-try { census = await runCensus({}); }
+try { census = await runCensus({ afterWalk: responsiveChecks }); }
 catch (e) { check('the census ran to the end', false, (e && e.stack) || String(e)); }
 
 if (census && census.skipped) {

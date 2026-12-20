@@ -82,6 +82,8 @@ const CrewAccess = (() => {
       sound('bad');
       timer = setTimeout(cancel, 4000);
       paint();
+      // The prompt can grow past the pane after a drag. Keep both choices in view.
+      confirm.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
       if (fromKey) yes.focus();
     };
     stops.forEach((b, i) => b.addEventListener('click', e => choose(choices[i], e.detail === 0)));
