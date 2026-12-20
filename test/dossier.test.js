@@ -228,6 +228,28 @@ A.eq(new Set(fixed.dims.identity.map(b => b.id)).size, 4, 'a post-hydrate add ne
   A.eq(GoalStore.activeGoal()?.id, plan.id, 'a linked plan survives setup and reload');
   A.eq(DossierStore.beliefs('goals').length, 1, 'same mission appears once after setup');
 
+  // A different answer (or a quick-setup chip) must not borrow the old
+  // plan's source. Otherwise the new mission is already "planned" forever.
+  for (const viaChip of [false, true]) {
+    storage.clear();
+    DossierStore.init({docs, canonical:true});
+    GoalStore.init();
+    const original = GoalStore.confirm(GoalStore.pendingDecomposition(), ['Collect stories', 'Edit the weekly report', 'Review and send']);
+    DossierStore.setPinned('goals', original.sourceBeliefId, true);
+    const changed = {purpose:'Organize my receipts'};
+    if (!viaChip) DossierStore.upsert('goals', {text:changed.purpose, source:'onboarding', weight:'stated'}, {purposeAnswer:true});
+    DossierStore.syncDocs(changed, {canonical:true});
+    DossierStore.init({docs:changed, dossier:JSON.parse(JSON.stringify(DossierStore.serialize())), canonical:true});
+    GoalStore.init();
+    GoalStore.syncDrift();
+    const [previous, current] = DossierStore.beliefs('goals');
+    A.eq(GoalStore.activeGoal()?.id, original.id, 'a different mission does not retire a saved plan');
+    A.eq([previous.id,previous.text,previous.pinned], [original.sourceBeliefId,docs.purpose,true], 'old plan still points to its own pinned mission');
+    A.eq(DossierStore.beliefs('goals').length, 2, 'each distinct mission appears once after reload');
+    A.eq([current?.text,current?.weight], [changed.purpose,viaChip?'seed':'stated'], 'the new mission retains its origin');
+    A.eq(GoalStore.pendingDecomposition()?.text, changed.purpose, 'the new mission can get its own plan');
+  }
+
   // hydrate: a valid weight round-trips; a legacy record without one infers honestly.
   const h = D.hydrate({ dims: { goals: [{ id: 'cd_1', text: 'kept', weight: 'seed' }], pain: [{ id: 'cd_2', text: 'legacy typed' }], stack: [{ id: 'cd_3', text: 'legacy observed', source: 'study', observedAt: 5 }] } });
   A.eq(h.dims.goals[0].weight, 'seed', 'hydrate preserves a valid weight');

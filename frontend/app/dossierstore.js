@@ -94,9 +94,10 @@ const DossierStore = (() => {
   // config .md). First-seed-wins PER DOC, so this only adds a dimension newly filled — never duplicates.
   // opts.canonical (the Overseer's own docs): an EDITED doc also updates its seed belief while that belief is still
   // the untouched copy (dossier.js seedFromDocs). A specialist's docs never rewrite the station's seeds.
+  const plans = () => typeof GoalStore !== 'undefined' && GoalStore.listGoals ? GoalStore.listGoals() : [];
   function syncDocs(docs, opts) {
     if (!ready() || !docs) return;
-    Dossier.seedFromDocs(dossier, docs, now(), { resync: !!(opts && opts.canonical === true) });
+    Dossier.seedFromDocs(dossier, docs, now(), { resync: !!(opts && opts.canonical === true), plans:plans() });
     try { persistFn(); } catch (_) {}
     pushToSidecar();   // newly-seeded (or re-synced) beliefs reach the sidecar for cron runs too
   }
@@ -122,7 +123,7 @@ const DossierStore = (() => {
   function upsert(dim, belief, opts) {
     if (!ready()) return;
     const seedId = opts?.purposeAnswer && dim === 'goals' && belief?.source === 'onboarding' && !belief.id
-      ? Dossier.purposeSeedId(dossier) : null;
+      ? Dossier.purposeSeedId(dossier, belief.text, plans()) : null;
     Dossier.upsert(dossier, dim, seedId ? { ...belief, id:seedId } : belief, now()); commit();
     if (dim === 'goals') { try { if (typeof StationUI !== 'undefined' && StationUI.invalidate) StationUI.invalidate('quests'); } catch (_) {} }
     if (typeof CuriosityStore !== 'undefined' && CuriosityStore.markAnswered) { try { CuriosityStore.markAnswered(dim); } catch (_) {} }
