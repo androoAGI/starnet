@@ -353,7 +353,7 @@ const Build = (() => {
     ghost = (typeof GhostLine !== 'undefined') ? GhostLine.create() : null;   // Phase 3: fresh projection per session
     testNotes.length = 0;   // never carry a prior session's ride captions into a fresh BUILD MODE
     statSig = zoomSig = '';   // the top readout re-derives from THIS session's station, never a stale signature
-    lastFrameTs = 0;
+    lastFrameTs = 0; lastBuildDrawAt = 0; wakeFloor();
     resize();
     fitCamera();
     updateUndoRedo();
@@ -390,6 +390,7 @@ const Build = (() => {
     root = cv = ctx = tip = hintEl = undoBtn = redoBtn = null;
     window.removeEventListener('resize', resize);
     window.removeEventListener('keydown', onKey);
+    window.removeEventListener('keydown', wakeFloor);
     window.removeEventListener('keyup', onKeyUp);
     window.removeEventListener('blur', onBlur);
     if (typeof SFX !== 'undefined') SFX.close();
@@ -550,6 +551,9 @@ const Build = (() => {
     redoBtn.onclick = () => { dropPickOff(); const r = station.redo(); sfx(r.ok ? 'click' : 'bad'); floatHistory(r, 'REDID'); };
 
     cv.addEventListener('pointerdown', onDown);
+    cv.addEventListener('pointermove', wakeFloor);
+    cv.addEventListener('wheel', wakeFloor, { passive:true });
+    root.addEventListener('pointerdown', wakeFloor, true);
     cv.addEventListener('pointermove', onMove);
     cv.addEventListener('pointerup', onUp);
     cv.addEventListener('dblclick', onDblClick);   // THE HAND part 2: a double-click on a conveyor piece takes its whole line
@@ -559,6 +563,7 @@ const Build = (() => {
     cv.addEventListener('contextmenu', e => e.preventDefault());
     window.addEventListener('resize', resize);
     window.addEventListener('keydown', onKey);
+    window.addEventListener('keydown', wakeFloor);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', onBlur);
     try { ro = new ResizeObserver(() => { resize(); }); ro.observe(cv); } catch (e) {}
@@ -7728,9 +7733,20 @@ const Build = (() => {
     if (perfAcc) perfAdd(name, performance.now() - pt0);
   }
 
+  // Like the live world's still cadence, leave time for the UI between draws
+  // when only the scenery moves. Keep listening on every rAF. A drag, gesture
+  // or conveyor preview gets the interactive cadence back immediately.
+  let activeUntil = 0;
+  function wakeFloor() { activeUntil = performance.now() + 250; }
+  function drawDue(now) {
+    if (bakeDirty || planDirty || !cache) return true;
+    const active = now < activeUntil || drag || touchPts.size || flashes.length || floaters.length ||
+      vanishing.length || testNotes.length || (convey && convey.boxCount());
+    return now - lastBuildDrawAt >= (active ? 15.5 : 32);
+  }
   function frame(now) {
     if (!running) return;
-    if (!bakeDirty && !planDirty && cache && now - lastBuildDrawAt < 15.5) { scheduleFrame(false); return; }
+    if (!drawDue(now)) { scheduleFrame(false); return; }
     lastBuildDrawAt = now; let failed = false; const fT0 = perfAcc ? performance.now() : 0; insMemo = null;
     try {
     const visibleRect = cacheGeo ? visibleBakeRect(cacheGeo) : null;

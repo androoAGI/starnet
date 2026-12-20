@@ -137,6 +137,30 @@ for (const state of [{tool:'select',drag:{mode:'propmove'},dragPid:7},{tool:'bel
   localStorage.getItem=()=>'{invalid';
   assert.equal(load().savedProps([plant]).length,0);
 }
+// Still scenery draws less often, but real edits, input and previews stay live.
+{
+  const state = vm.createContext({ lastBuildDrawAt:1000, cache:{}, bakeDirty:false, planDirty:false,
+    drag:null, touchPts:new Set(), flashes:[], floaters:[], vanishing:[], testNotes:[], convey:null,
+    performance:{ now:() => 1016 } });
+  vm.runInContext(between('let activeUntil = 0;', 'function frame(now)'), state);
+  assert.equal(state.drawDue(1016), false, 'still floor leaves this frame for UI work');
+  assert.equal(state.drawDue(1033), true, 'idle animations continue');
+  for (const [key, value] of [['planDirty',true],['bakeDirty',true],['cache',null]]) {
+    const old = state[key]; state[key] = value;
+    assert.equal(state.drawDue(1005), true, 'changes never wait for a pacing interval');
+    state[key] = old;
+  }
+  state.drag = {mode:'pan'};
+  assert.equal(state.drawDue(1016), true, 'drag responds even when the pointer paused');
+  state.drag = null;
+  state.convey = { boxCount:() => 1 };
+  assert.equal(state.drawDue(1016), true, 'test ride stays smooth');
+  state.convey = null;
+  state.wakeFloor();
+  assert.equal(state.drawDue(1016), true, 'hand on the floor wakes immediately');
+  state.lastBuildDrawAt = 1500;
+  assert.equal(state.drawDue(1516), false, 'settles after last input');
+}
 // A full furniture library keeps keyboard entry at both ends and releases distant
 // cards and thumbnail buffers. A callback from a retired shelf must be inert.
 {
