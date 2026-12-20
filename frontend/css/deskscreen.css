@@ -5,7 +5,7 @@
    activity feed is COMMS, never repeated here. Matte, no glow; theme tokens only. */
 /* the window body is a column so the monitor FILLS it: resize the window and the screen grows with it */
 .desk-win .term-body { display: flex; flex-direction: column; overflow: hidden; }
-.desk-win .ds-screen { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
+.desk-win .ds-screen { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; }
 /* the truthful "where was I" strip: status + proven step/file/cost facts + settled brief + touched-file jump pills */
 .ds-strip { display: flex; flex-direction: column; gap: 3px; padding: 0 0 5px; border-bottom: 1px solid var(--gd-edge, rgba(var(--ph-rgb),.24)); flex: none; }
 .ds-strip-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -36,7 +36,8 @@
 .ds-chip[data-s="bad"] { border-color: color-mix(in srgb, var(--bad, #ff4a3d) 65%, transparent); color: color-mix(in srgb, var(--bad, #ff4a3d) 78%, var(--text)); }
 .ds-chip[data-s="run"] { border-color: var(--ph); }
 .ds-rail-more { font-size: 14px; color: var(--ph-dim); padding: 0 2px; }
-.ds-main { flex: 1 1 auto; min-height: 110px; display: flex; flex-direction: column; gap: 4px; overflow: hidden; }
+.ds-main { flex: 1 1 auto; min-height: 176px; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; }
+.ds-main .ds-app { min-height: 176px; }
 .ds-dim { color: var(--ph-dim); font-size: 14px; line-height: 1.3; margin: 2px 0; }
 .ds-job { margin: 0; font-size: 14px; color: var(--ph-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ds-ask { margin: 0; padding: 4px 8px; font-size: 15px; color: var(--gold, #ffc24a); border: 1px solid rgba(var(--gold-rgb, 255,194,74), .35); border-radius: 4px; background: rgba(var(--gold-rgb, 255,194,74), .06); }
