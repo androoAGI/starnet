@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "4dc67f7854d33a04809830af9fba05022bbc5308",
+    "sourceCommit": "f102b418e83c10425944baf2fb1fa705a63a04a0",
     "pathSetSha256": "03ad55c20c6f2b5056029c3ac53ec4e3f646e868b7fa60193dbf0c1d8369f819",
     "files": [
       {
@@ -2475,8 +2475,8 @@
       },
       {
         "path": "frontend/app/easy-play.js",
-        "bytes": 23882,
-        "sha256": "ceea0adf7a62a840cc3f4377948063f65685e4c411569b55ef9b6cfdd116b600"
+        "bytes": 31575,
+        "sha256": "886d5f82f179f8a33e3dfa82ad2880f0b8f17831443848e00f07e2841dc454b7"
       },
       {
         "path": "frontend/app/easy-usage.js",
@@ -3415,8 +3415,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1043539,
-        "sha256": "340f7ac6a65783a50b94de51ab22753a488a463c2087517027e52df32bee16ee"
+        "bytes": 1036584,
+        "sha256": "5a8f3cd0e975b1fd00f29f44756a3643a4d89690cf7203a77b2cae2f03a2dd26"
       },
       {
         "path": "frontend/app/steadyview.js",
