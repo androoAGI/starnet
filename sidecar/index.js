@@ -15781,6 +15781,8 @@ async function runSampleJob(readArgs) {
     // WORKFLOWS (2026-09-30): what the job's record is kept under — the line's name as the window shows it, and the job it re-runs
     const jobName = String(body.name == null ? '' : body.name).replace(/\s+/g, ' ').trim().slice(0, 60);
     const retryOf = LineJobs.isId(body.retryOf) ? String(body.retryOf) : null;
+    if (retryOf && lineJobsRead(retryOf)?.entry === 'steptest')
+      return json(409, { ok: false, error: 'Reopen the workflow and use Test to here. A step test cannot be retried as a full run.' });
     // the armed plan is the precondition — a sample with no line to ride is a lie, not a fallback run.
     let plan = null;
     try { plan = admit.getPlan(); }
@@ -23841,7 +23843,11 @@ async function runOnceCore(o) {
   const leanRun = !!(localFit && localFit.lean);
   const projectionAgent = { id: agentId };
   const projectionOrigin = { surface, floorless: !!o.floorless, ownerTrusted, trigger, cronJobId: o.cronJobId, isTask, station: o.station,
-    workflowWeb: !!capLine && isTask && !o.internal && !o.outputOnly,
+    // capLine has passed the roster check and excludes terminal (non-line)
+    // routines. A channel, trigger or delegated task is not a Work/Build run.
+    workflowWeb: !!capLine && isTask && !o.internal && !o.outputOnly && !o.delegatedBy &&
+      (o.stepTest === true || o.taskSource === 'sample' || o.runsLine === true ||
+       (!!o.lineJobId && (trigger === 'schedule' || trigger === 'manual' || o.taskSource === 'cron'))),
     extraObjects: o.extraObjects, unattendedGrants, enabledToolsets: o.enabledToolsets, groupTools: Array.isArray(o.groupTools) ? o.groupTools : undefined };
   const projectionRole = { lead: !!o.lead, delegatedBy: o.delegatedBy || '' };
   const projectionFacts = {

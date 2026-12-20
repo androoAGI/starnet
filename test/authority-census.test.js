@@ -200,6 +200,19 @@ const READERS = Object.keys(READER_CONSENT);
   A.eq(d1.length, 0, 'projectTools reproduces the captured matrix: an EMPTY diff (' + d1.slice(0, 6).join(' | ') + ')');
   const d2 = C.diffMatrix(snapshot, viaRunOnce);
   A.eq(d2.length, 0, 'runOnceCore (which now calls projectTools) reproduces it too: an EMPTY diff (' + d2.slice(0, 6).join(' | ') + ')');
+  // Only a real line run confers the workflow browser. A generic scheduled
+  // agent with a line hint keeps exactly the original capability matrix.
+  {
+    const base=C.scenarios().find(s=>s.id==='routine.line.hop@ask');
+    for(const [patch,web] of [[{lineJobId:'job1'},true],[{trigger:'event',taskSource:'sample'},true],
+      [{trigger:'event',stepTest:true},true],[{trigger:'event',taskSource:'trigger',lineJobId:'job1'},false],
+      [{trigger:'schedule',cronJobId:'terminal',lineJobId:'job1'},false],
+      [{trigger:'event',taskSource:'sample',delegatedBy:'agent'},false]]){
+      const scenario={...base,origin:{...base.origin,o:{...base.origin.o,...patch}}};
+      const cap=await C.runOnceMatrix(ROOT,scenario);
+      A.eq(cap.out.projection.resolved.tools.includes('browser.navigate'),web,'real workflow projection for '+JSON.stringify(patch));
+    }
+  }
 
   // ---- THE RECORDED MOVE: the history plus the header's list IS the snapshot, so nothing else can ride a re-capture ----
   {
@@ -492,5 +505,21 @@ const READERS = Object.keys(READER_CONSENT);
     A.ok(!/composeOffice\(|stationWithObject\(|enforceRunAuthority\(|withheldCommandTools\(/.test(idx), 'index.js keeps no second copy of the office, augmentation, authority or withheld assembly');
   }
 
+  // Physical desks can lack a dish. Work/Build must continue to honour
+  // explicit capability, approval and routine restrictions in that case.
+  {
+    const {projectTools}=require('../sidecar/capability/project-tools.js');
+    const registry=require('./helpers/authority-census.js').catalogRegistry(require('node:path').resolve(__dirname,'..'));
+    const station={agents:{a:{id:'a',room:'r'}},rooms:{r:{id:'r',objects:[{instanceId:'desk',objectType:'computer'}]}}};
+    const project=(o={},f={})=>projectTools({id:'a'},{station,surface:'autonomous',isTask:true,workflowWeb:true,...o},{},
+      {registry,connectorIds:[],authority:{project:()=>true},disabledCaps:new Set(),deferralOff:true,...f}).resolved;
+    const live=project();
+    A.ok(live.tools.includes('browser.navigate')&&live.tools.includes('browser.get_text'),'workflows expose browser reads without a prop');
+    A.ok(live.approvalRules.web_request.requiresConsent,'workflow projection does not turn off consent');
+    A.eq(station.rooms.r.objects.length,1,'a workflow cannot install a dish for the agent or neighbours');
+    for (const p of [project({workflowWeb:false}),project({isTask:false}),project({},{disabledCaps:new Set(['web'])}),
+      project({enabledToolsets:['compute']}),project({},{authority:{project:()=>false}})])
+      A.ok(!p.tools.includes('browser.navigate'),'no projection past a missing or denied workflow grant');
+  }
   A.report('authority-census.test');
 })().catch(e => { console.error('FAIL: authority-census.test threw — ' + (e && e.stack || e)); process.exit(1); });

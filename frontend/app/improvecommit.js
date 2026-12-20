@@ -6,7 +6,7 @@ const ImproveCommit=(()=>{
   const uncertain='Save unconfirmed. Check the workflow in Work before editing again.';
   const fail=error=>({error});
   const stamp=d=>JSON.stringify([d.key,d.version,d.routeVersion,d.name,d.room,d.appId,d.appCreatedAt,
-    d.tasks,d.i,d.dirty,d.pendingId,d.job?.id,d.job?.line,d.job?.status,d.attempt]);
+    d.tasks,d.i,d.dirty,!!d.requireInput,d.pendingId,d.job?.id,d.job?.line,d.job?.status,d.attempt]);
   function create({ui,active,btn,warn,changed}) {
     const M=typeof StripModel!=='undefined'?StripModel:require('./stripmodel');
     const Edit=typeof WorkflowEdit!=='undefined'?WorkflowEdit:require('./workflowedit');
@@ -33,6 +33,7 @@ const ImproveCommit=(()=>{
             f.st.props().filter(p=>p.id===step.id).length!==1) return fail(stale);
       }
       if(view.tasks.length!==l.steps.length || view.name!==(l.name||'Workflow') || view.room!==l.roomId ||
+          !!view.requireInput!==!!row?.requireInput ||
           (view.appId||'')!==(row?.appId||'') || view.appCreatedAt!==row?.appCreatedAt ||
           view.tasks.some((t,i)=>t.id!==l.steps[i].id || t.aid!==l.steps[i].agentId ||
             i!==index && t.text!==l.steps[i].brief))

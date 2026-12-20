@@ -155,11 +155,11 @@ async function exerciseStrip() {
   let jobs=0, sends=0;
   const ui={S, floor, env:()=>env, lineOf:(f,key)=>f.lines.find(l=>l.key===key), alive:()=>true,
     crew:()=>env.crew, starts:()=>'by hand only', name:id=>id.toUpperCase(), esc:t=>String(t), thumb:()=>'', demo:()=>false,
-    paint(){},schedule(){},refresh(){},poll(){},focus(){},locate(){},open:v=>Object.assign(S,v),web:()=>false,plain:t=>t,
+    paint(){},schedule(){},refresh(){},poll(){},sync(){},focus(){},locate(){},open:v=>Object.assign(S,v),web:()=>false,plain:t=>t,
     runningJob:()=>false, routine:()=>false,evidence:()=>({}),send(){sends++;},
     loadJob:id=>id==='old'?old:Promise.resolve(final),
     get:async url=>{
-      if (url.includes('line-jobs')) {jobs++;return {status:200,j:{jobs:[final]}};}
+      if (url.includes('line-jobs')) {jobs++;return {status:200,j:{jobs:[{entry:'steptest',line:final.line,id:'test'},final]}};}
       if (url.includes('transcript')) return {status:200,j:{turns:[
         {role:'user',sourceRunId:'step-two',agentId:'sage',streamId:'thread',content:'Handed over'},
         {role:'assistant',sourceRunId:'other',content:'Wrong job'},
@@ -263,7 +263,7 @@ async function exerciseStrip() {
     assert.ok(routes.change(model,env,plan,'saved',id).ok);
     const view=()=>({st:model,lines:routes.lines(model,env.Pipeline)});
     const work=context.module.exports.create({...ui,S:state,routes,floor:view,building:()=>false,
-      open:v=>Object.assign(state,v),get:async()=>({status:200,j:{jobs:[]}}),send:(l,text)=>sent.push([l.key,text])});
+      open:v=>Object.assign(state,v),get:async()=>({status:200,j:{jobs:[]}}),send:(l,text)=>{sent.push([l.key,text]);return 'request-'+sent.length;}});
     const line=()=>view().lines.find(l=>l.key===id), before=JSON.stringify(line().route.row);
     const hit=strip=>click(work,{strip}), html=()=>work.html(view());
     const type=value=>{
@@ -303,6 +303,22 @@ async function exerciseStrip() {
     assert.ok(html().includes(literal.count.textContent));
     hit('start-run');
     assert.deepEqual(sent.at(-1),[id,'Run input\n/stop\nSynthetic feedback']);
+    work.lost(id,null,'earlier');
+    assert.doesNotMatch(html(),/id="ws-run-input"/,'ignore stale network events');
+    work.lost(id,null,'request-'+sent.length);
+    assert.match(html(),/id="ws-run-input"/,'unconfirmed submission is editable, never automatically resent');
+    type('updated after lost reply'); hit('start-run');
+    assert.equal(sent.at(-1)[1],'updated after lost reply');
+    work.close();
+    work.fresh({room,name:'Temporary',tasks:plan.tasks});
+    hit('inbox');type('First attempt');hit('start-run');
+    const once=sent.at(-1)[0];
+    assert.notEqual(once,id);
+    work.finish(once,null);
+    assert.match(html(),/First attempt/);
+    type('Corrected input');hit('start-run');
+    assert.notEqual(sent.at(-1)[0],once);
+    assert.equal(sent.at(-1)[1],'Corrected input');
     work.close();
     const job={id:'stop',line:id,status:'cancelled',runs:[
       {agentId:'luna',dockId:line().steps[1].id,runId:'stop-two',state:'done',reason:'cancelled'}]};
@@ -395,6 +411,38 @@ async function exerciseStrip() {
     assert.equal(fs.readFileSync(require('node:path').join(__dirname,'../frontend',url)).readUInt32BE(0),0x89504e47);
   }
   assert.match(view(),/data-pos="1" aria-pressed="true" aria-expanded="false"/);
+  {
+    // A lost start acknowledgement must never duplicate the live tools or
+    // borrow a session (or just its final reply) from a different test.
+    const real=vm.runInNewContext(fs.readFileSync(require.resolve('../frontend/app/workflowrehearsal'),'utf8')+'\nWorkflowRehearsal',
+      {crypto:require('node:crypto').webcrypto,setTimeout,clearTimeout,AbortController,RunOutcome:context.RunOutcome});
+    const tasks=[{aid:'orion',text:'Research'},{aid:'luna',text:'Edit'},{aid:'sage',text:'Publish'}];
+    const line={key:'saved',steps:tasks.map((t,i)=>({id:'d'+i,agentId:t.aid,brief:t.text}))};
+    for(const kind of ['good','other','failed','missing','stall']){
+      const d={tasks}, posts=[], warnings=[];
+      let session,cleaned=0,reads=0;
+      const client={planGate:async()=>({}),post:async(url,b)=>{
+        if(url.endsWith('/stop'))return {j:{ok:true,session:{...session,state:'stopped'}}};
+        posts.push(b);
+        session={id:'st_wf_'+b.requestId,lineId:line.key,jobId:'j1',streamId:'s',outcome:'stopped_short',state:'done',
+          hops:b.through.map((h,i)=>({...h,output:'reply'+i,runId:'r'+i}))};
+        throw Error('lost reply');
+      },get:async url=>{
+        assert.ok(url.endsWith(session.id));
+        if(++reads===1 && kind==='stall')throw Error('first read also lost');
+        return {j:{ok:true,session:kind==='other'?{...session,id:'other'}:session}};
+      },loadJob:async()=>({entry:'steptest',line:line.key,id:'j1',streamId:'s',status:'problem',outcome:'stopped_short',
+        stop:{code:'no_outbox',dockId:'d1',agentId:'luna'},runs:session.hops.map((h,i)=>({...h,reason:'done',
+          outcome:!i&&kind==='failed'?'failed':'succeeded'})).reverse().slice(0,kind==='missing'?1:2)})};
+      const test=real.create({ui:client,active:()=>true,paint(){},warn:s=>warnings.push(s)});
+      await test.live(d,'Weekly input',1,line,()=>cleaned++);
+      assert.equal(posts.length,1);assert.equal(posts[0].through.length,2);assert.equal(posts[0].text,'Weekly input');
+      assert.ok(!test.busy(d));assert.equal(cleaned,1);
+      if(kind==='good'||kind==='stall'){
+        assert.equal(d.rehearsal.length,2);assert.equal(d.rehearsal[1].body.runId,'r1');assert.equal(warnings.length,0);
+      }else{assert.equal(d.rehearsal.length,0);assert.ok(warnings.length);}
+    }
+  }
   // A test can be newer than the delivery. Opening its producer from the
   // Outbox must keep the delivered output selected for coaching.
   {

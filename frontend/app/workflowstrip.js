@@ -209,10 +209,10 @@ const WorkflowStrip = (() => {
         if (outgoing.jobId) { d.activeId=outgoing.jobId; readJob(outgoing.jobId); }
         return;
       }
-      const res = await get('/api/line-jobs?line='+encodeURIComponent(draft.key)+'&limit=1').catch(()=>null);
+      const res = await get('/api/line-jobs?line='+encodeURIComponent(draft.key)+'&limit=100').catch(()=>null);
       if (token!==seq || d!==draft || !current()) return;
-      const job = res?.j?.jobs?.[0];
       if (res?.status!==200 || !Array.isArray(res?.j?.jobs)) return warn('Couldn’t read the last job. Reopen this workflow to retry.');
+      const job = res.j.jobs.find(j=>j.entry!=='steptest');
       if (job?.id && job.line === draft.key) readJob(job.id);
     }
     async function readJob(id) {
@@ -254,10 +254,11 @@ const WorkflowStrip = (() => {
       schedule();
     }
     function placed(p) {
+      if(p?.steptest)return;
       // A routine ID also identifies past and future runs. Follow only the
       // specific job on this crate, leaving edits and historical views alone.
       if (p?.kind==='cron' && p.jobId && current() && d?.key && p.lineId===d.key &&
-          !S.when && !improve?.isActive() && !commit?.html?.(d) && !pending(d.key) && !d.dirty && !d.pick && !d.history && !d.activeId &&
+          !S.when && !testing() && !d.showTest && !improve?.isActive() && !commit?.html?.(d) && !pending(d.key) && !d.dirty && !d.pick && !d.history && !d.activeId &&
           d.job?.id!==p.jobId && d.job?.status!=='running') {
         apps?.close();
         Object.assign(d, {activeId:p.jobId, follow:true, job:null, read:{}, i:0, mode:'step',
@@ -283,11 +284,20 @@ const WorkflowStrip = (() => {
         if (routeMode(l)==='once') finish(l.key,j.id);
       }
     }
-    function lost(key,id) {
-      if (current() && d?.key===key && id) { d.activeId=id; readJob(id); }
+    function lost(key,id,requestId) {
+      if (current() && d?.key===key) {
+        if(runReview?.sent && requestId && runReview.requestId===requestId){
+          // No automatic resend. Leave the exact submission editable, even if
+          // there was no placed event to tell us which job to look for.
+          runReview.sent=false;
+          if(!id) {d.mode='inbox';d.follow=false;warn('Run unconfirmed. Check the run history before sending again.');}
+        }
+        if(id) {d.activeId=id; readJob(id);}
+      }
       ui.refresh();
     }
     function finish(key,id) {
+      const selected=current() && d?.key===key;
       if (R && key?.startsWith('wf_')) {
         R.finish(floor().st,env().Pipeline,key);
         if (d?.key===key && line()?.route) d.routeVersion=JSON.stringify(line().route.row);
@@ -302,7 +312,7 @@ const WorkflowStrip = (() => {
           }
         }
       }
-      if (!current() || d?.key!==key) return;
+      if (!selected) return;
       d.activeId=null;
       if (runReview?.sent) {
         if (id) runReview=null;
@@ -405,7 +415,7 @@ const WorkflowStrip = (() => {
         if (!drafts.has(row.id)) add(row.id,row.room,row.name,row.tasks,'Needs placement','', 'data-pending');
       }
       for (const l of [...f.lines.filter(l=>l.route),...f.lines.filter(l=>!l.route).reverse()]) {
-        const j=S.jobs?.find(j=>j.line===l.key), mode=routeMode(l);
+        const j=S.jobs?.find(j=>j.entry!=='steptest' && j.line===l.key), mode=routeMode(l);
         if (mode==='archived' || mode==='past' && j?.status!=='running' && !pending(l.key)) continue;
         const state=j?.continuation ? WorkHome.checkpointStatus(j) : j?.status;
         const status=mode==='once' && !j && !pending(l.key)?'Check run':drafts.has(l.key)?'Unsaved changes':j?.status==='running'||pending(l.key)?'Working':
@@ -430,6 +440,7 @@ const WorkflowStrip = (() => {
           show.state==='confirmed' && show.record.grow?btn('undo-grow','Undo expansion'):'')+'</div>' : '';
       const undo=undoKey && !matchKeys ? '<div class="ws-save-notice" role="status"><span>Archived. Your results are still in Work.</span>'+btn('undo-archive','Undo')+'</div>' : '';
       const recent=!matchKeys && S.jobs?.find(j=>{
+        if(j.entry==='steptest')return false;
         const l=lineOf(f,j.line);
         return l?.route && !reusable(l) && routeMode(l)!=='archived' && j.status!=='running' && (!roomId || roomId===display(l.roomId) || l.route.rooms.some(id=>display(id)===roomId));
       });
@@ -531,6 +542,7 @@ const WorkflowStrip = (() => {
         (l.route?'<div>'+esc(reusable(l)?l.route.physical?'Dedicated conveyor. Personal desks stay separate.':'Animated handoffs use existing computers.':'One-time runs leave the floor unchanged.')+'</div>':'')+
         '<b>Run history</b><div class="ws-history">'+history.map(j=>{
           const date=j.startedAt?new Date(j.startedAt).toLocaleString():'';
+          if(j.entry==='steptest')return '<button data-details="'+esc(j.id)+'">'+esc(date)+' · Step test ›</button>';
           return '<button data-history="'+esc(j.id)+'">'+esc(date)+' · '+esc(j.status)+' ›</button>';
         }).join('')+(history.length?'':S.jobsErr?'Couldn’t load runs.':'No recent runs.')+'</div></div>';
     }
@@ -862,7 +874,7 @@ const WorkflowStrip = (() => {
           btn('repeat',when,'ws-clock')+(save?btn('save',keep,readyToKeep || preview || needsSave?'ws-primary':''):'')+
           (retry?btn('step-try',d.job?'Try again':'Try step'):'')+
           (needsSave || preview || issue || d.mode==='inbox'?'':btn('run',runLabel,readyToKeep?'':'ws-primary',!!outgoing || !!manual(d.key) || !!ack && ack.state!=='confirmed'))+more)+'</div>';
-      const webRecord=d.job && !d.dirty && !live && ui.web(d.job.text || '') && attempts(d.tasks[0])[0];
+      const webRecord=d.job && !d.dirty && !live && !d.showTest && ui.web((d.job.text||'')+' '+d.tasks[0].text) && attempts(d.tasks[0])[0];
       const proof=webRecord && d.read[webRecord.runId];
       const webNote=webRecord && !demo() ? !proof || proof.loading ? 'Checking web activity…' :
         proof.web ? 'Web results recorded.' : 'No web results verified. Check access before relying on this answer.' : '';
@@ -872,9 +884,9 @@ const WorkflowStrip = (() => {
       const deskNote=d.deskStatus && d.deskStatus.seq===f.st.getSeq() && d.deskStatus.message;
       const tested=!testing() && trials?.sample(d);
       const testNote=tested && (tested.live ? tested.hop.denied?.length?'Some tools were denied. Check this agent’s access.':
-        ui.web(t.text) && !d.read[tested.hop.runId]?.web ? d.read[tested.hop.runId]?.loading?'Checking web activity…':'Web activity unverified. Check the sources.':
+        ui.web(t.text+' '+(d.i?'':tested.inbox)) && !d.read[tested.hop.runId]?.web ? !d.read[tested.hop.runId]||d.read[tested.hop.runId].loading?'Checking web activity…':'Web activity unverified. Check the sources.':
         'Live test · No Outbox delivery.' : 'Text only · No tools ran.');
-      const note=d.bad?d.note:update?'Steps changed':ack?ack.message:plan?(checking.has(d.pendingId)?'Save unconfirmed. Return to Workflows to check again.':
+      const note=d.bad?d.note:tested?testNote:webNote&&!proof?.web?webNote:update?'Steps changed':ack?ack.message:plan?(checking.has(d.pendingId)?'Save unconfirmed. Return to Workflows to check again.':
         d.space?.rect?'Expand this room by '+d.space.n+' tile'+(d.space.n===1?'':'s')+' or pick another room above.':
         d.space?'A conveyor fits here.':'Choose another room above to place this workflow.'):
         S.msg?.text || d.note || testNote || deskNote || webNote || hint || (live ? ui.live(l).text : preview?'Offline demo · Running this task needs a connected model.':
@@ -1051,7 +1063,7 @@ const WorkflowStrip = (() => {
       const missing=tasks.findIndex(t=>!t.text.trim() || !ui.crew().some(a=>a.id===t.aid));
       if(missing>=0)return warn('Check the agent and instructions for step '+(missing+1)+'.');
       let l=line(),finish;
-      if(auto() && (d.dirty || !l)){
+      if(auto() && (d.dirty || !reusable(l))){
         // A draft test must not publish edits to a scheduled workflow or
         // require unfinished downstream steps. Give the prefix a one-off route.
         const e=env(),key=R.key();
@@ -1085,7 +1097,8 @@ const WorkflowStrip = (() => {
       trials?.reset(d);
       if (l.route) projection()?.start(l);
       d.job=null; d.history=false; d.read={}; d.i=0; d.mode='step'; d.follow=true; d.note=''; d.expanded=d.pick=false;
-      seq++; ui.send(l,text);
+      seq++; const requestId=ui.send(l,text);
+      if(confirm && runReview?.sent)runReview.requestId=requestId;
     }
     async function archive(view) {
       const l=line(), docket=l.steps[0].id;
@@ -1143,7 +1156,7 @@ const WorkflowStrip = (() => {
         on('#ws-room',n=>{d.room=n.value;d.pinned=true;changed();paint();});
         on('#ws-attempt',n=>{d.attempt=n.value;d.follow=false;paint();});
         if (S.when?.strip) ui.mountTime(S.when,strip.querySelector('[data-clock]'));
-        if (d.job && !d.dirty && ui.web(d.job.text || '')) readAttempt(attempts(d.tasks[0])[0]);
+        if (d.job && !d.dirty && ui.web((d.job.text||'')+' '+d.tasks[0].text)) readAttempt(attempts(d.tasks[0])[0]);
         const v=content();
         const record=v.r;
         if (record && !v.data) readAttempt(record,v.sample);
@@ -1198,6 +1211,7 @@ const WorkflowStrip = (() => {
         if (b.hasAttribute('data-recheck') && checking.has(b.dataset.recheck)) return checkReceipt(checking.get(b.dataset.recheck));
         if (a==='resolve' && receipt) return openSaved(receipt.key);
         if (b.hasAttribute('data-held')) return ui.details(b.dataset.held);
+        if (b.hasAttribute('data-details')) return ui.details(b.dataset.details);
         if (b.hasAttribute('data-pending')) return openSaved(b.dataset.pending);
         if (b.hasAttribute('data-resume')) {
           const draft=drafts.get(b.dataset.resume);
@@ -1221,7 +1235,7 @@ const WorkflowStrip = (() => {
           ui.sync(); return loadLine(lineOf(floor(),row.id));
         }
         if (b.hasAttribute('data-route')) {
-          const l=lineOf(floor(),b.dataset.route), j=S.jobs?.find(j=>j.line===l?.key);
+          const l=lineOf(floor(),b.dataset.route), j=S.jobs?.find(j=>j.entry!=='steptest' && j.line===l?.key);
           if (l && matchKeys?.has(l.key)) {
             const hit=M.target([l],matchKeys.get(l.key));
             if (hit) return loadLine(l,hit.index,hit.result);

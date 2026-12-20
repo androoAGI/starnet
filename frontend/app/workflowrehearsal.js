@@ -20,16 +20,28 @@ const WorkflowRehearsal=(()=>{
       return '';
     }
     const endpoint='/api/routing/steptest';
-    async function stop(op) {
-      if(!op.id || op.stopping)return;
-      op.stopping=true;
+    // Step control replies are short. A stalled connection (even mid-body)
+    // must not hold Stop or a status refresh hostage to the model's runtime.
+    async function control(read,ms=8000){
+      const c=typeof AbortController==='function'?new AbortController():null;
+      let timer;
       try {
-        const r=await ui.post(endpoint+'/'+encodeURIComponent(op.id)+'/stop',{});
-        if(!r?.j?.ok)throw Error(r?.j?.error);
-      } catch {
-        op.stopping=false;
-        if(request===op)warn('Stop was not confirmed. Check the current step and try again.');
-      }
+        return await Promise.race([read(c?.signal),new Promise(resolve=>{
+          timer=setTimeout(()=>{resolve(null);c?.abort();},ms);
+        })]);
+      } catch {return null;}
+      finally {clearTimeout(timer);}
+    }
+    function stop(op) {
+      if(!op.id || op.ended)return;
+      if(op.stopping)return op.stopping;
+      op.stopping=(async()=>{
+        const r=await control(signal=>ui.post(endpoint+'/'+encodeURIComponent(op.id)+'/stop',{},signal));
+        if(r?.j?.ok && r.j.session?.id===op.id && r.j.session?.state==='stopped') op.ended=true;
+        else if(request===op)warn('Stop unconfirmed. The test may still be running. Try Stop again.');
+        else ui.testAlert?.('Stop unconfirmed. Check the current agent before retrying.');
+      })().finally(()=>{op.stopping=null;});
+      return op.stopping;
     }
     function cancel(){
       const op=request;
@@ -53,43 +65,71 @@ const WorkflowRehearsal=(()=>{
       try {
         if(through.length!==to+1 || through.some((t,i)=>t.agentId!==all[i].aid || t.brief!==all[i].text))
           throw Error('The steps changed. Reopen this workflow before testing.');
-        if(line.route && !await ui.confirmWorkflow({workflow:line.route.row}))throw Error('Could not confirm the test steps. Nothing started.');
-        const gate=await ui.planGate();
-        if(gate?.refuse)throw Error(gate.refuse);
+        if(line.route && !await control(()=>ui.confirmWorkflow({workflow:line.route.row}),20000))throw Error('Could not confirm the test steps. Nothing started.');
+        const gate=await control(async()=>({result:await ui.planGate()}),20000);
+        if(!gate)throw Error('Could not verify the test route. Nothing started.');
+        if(gate.result?.refuse)throw Error(gate.result.refuse);
         if(!current() || op.stop || !active(d))throw Error('Test cancelled before it started.');
-        const res=await ui.post(endpoint,{line:line.key,pause:'through',text:inbox,through});
+        const requestId=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
+        op.id='st_wf_'+requestId;
+        const url=endpoint+'/'+op.id;
+        const res=await control(signal=>ui.post(endpoint,{line:line.key,pause:'through',text:inbox,through,requestId},signal));
         let s=res?.j?.session;
-        if(!res?.j?.ok||!s?.id||s.lineId!==line.key)throw Error(res?.j?.error||'Test start could not be verified. Check Activity before retrying.');
-        op.id=s.id;
+        if(res?.j?.ok===false){op.ended=true;throw Error(res.j.error||'Test declined.');}
+        for(let probe=0;!s&&current()&&!op.ended&&probe<3;probe++){
+          if(probe)await new Promise(resolve=>setTimeout(resolve,500));
+          const check=await control(signal=>ui.get(url,signal));
+          if(check?.j?.ok)s=check.j.session;
+        }
+        if(op.ended)throw Error('Test stopped.');
+        if(!s||s.id!==op.id||s.lineId!==line.key)throw Error('Test start could not be verified. Check the agent before retrying.');
         if(!current()||op.stop)await stop(op);
         let missed=0;
         for(;;){
-          if(!current())return;
+          if(!current()){await stop(op);return;}
+          if(op.ended)throw Error('Test stopped.');
           if(s.hops.length>through.length || s.hops.some((h,i)=>h.agentId!==through[i].agentId||h.dockId!==through[i].dockId))
             throw Error('The tested agents changed. Check Activity before retrying.');
-          while(d.rehearsal.length<s.hops.length){
-            const i=d.rehearsal.length,h=s.hops[i];
-            if(h.error || !h.runId)break;
-            const body={agentId:h.agentId,dockId:h.dockId,line:s.lineId,jobId:s.jobId,runId:h.runId};
-            d.rehearsal.push({live:true,body,out:h.output||'',hop:h,inbox,job:{id:s.jobId,line:s.lineId,streamId:s.streamId}});
-          }
           const at=Math.min(to,s.state==='running'?s.hops.length:Math.max(0,s.hops.length-1));
           if(d.i!==at){d.i=at;paint();}
           if(s.state!=='running'){
-            if(s.state!=='done'||d.rehearsal.length!==to+1)throw Error(s.error||s.stop?.why||'The test stopped before this step finished.');
+            op.ended=['done','failed','stopped'].includes(s.state);
+            if(s.state!=='done'||s.outcome!=='stopped_short'||s.hops.length!==through.length || !s.jobId)
+              throw Error(s.error||s.stop?.why||'The test stopped before this step finished.');
+            // The engine intentionally ends before Outbox delivery. Only
+            // accept this precise boundary and durable success for every hop.
+            const job=await control(signal=>ui.loadJob(s.jobId,signal));
+            if(!current())return;
+            const last=through[to];
+            if(job?.entry!=='steptest'||job.id!==s.jobId||job.streamId!==s.streamId||job.line!==line.key||
+               job.status!=='problem'||job.outcome!=='stopped_short'||job.stop?.code!=='no_outbox'||
+               job.stop.dockId!==last.dockId||job.stop.agentId!==last.agentId||
+               job.runs?.length!==through.length||s.hops.some((h,i)=>{
+                 const r=job.runs[to-i];
+                 return !h.runId || h.error || h.runId!==r?.runId || r.dockId!==h.dockId ||
+                   r.agentId!==h.agentId || r.outcome!=='succeeded'||!RunOutcome.ofRow(r).ok;
+               }))throw Error('Could not verify every test step. Check the agent’s history.');
+            d.bad=false;d.note='';
+            d.rehearsal=s.hops.map(h=>({live:true,hop:h,job,inbox,out:h.output||'',
+              body:{agentId:h.agentId,dockId:h.dockId,line:s.lineId,jobId:s.jobId,runId:h.runId}}));
             return;
           }
           await new Promise(resolve=>setTimeout(resolve,500));
           if(!current())return;
-          const next=await ui.get(endpoint+'/'+encodeURIComponent(op.id)).catch(()=>null);
+          const next=await control(signal=>ui.get(url,signal));
           if(!next?.j?.ok || next.j.session?.id!==op.id || next.j.session.lineId!==line.key){
-            if(++missed<4)continue;
-            throw Error('Lost the test connection. Check Activity before retrying.');
+            if(op.ended)throw Error('Test stopped.');
+            if(++missed===4){warn('Connection lost. The test may still be running. Reconnecting…');await stop(op);}
+            if(missed>4)await new Promise(resolve=>setTimeout(resolve,1500));
+            continue;
           }
           missed=0;s=next.j.session;
         }
       } catch(e){
-        if(current()){await stop(op);if(current())warn(e.message||'Test could not be verified. Check Activity.');}
+        if(current()){
+          await stop(op);
+          if(current())warn(op.id&&!op.ended?'Test status unknown. Check the agent before retrying.':e.message||'Test could not be verified.');
+        }
       } finally {
         if(request===op){request=null;paint();}
         finish?.();

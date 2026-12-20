@@ -41,7 +41,8 @@ const settle = async (R, id) => { for (let i = 0; i < 50; i++) { await R.st.sett
       const bay = R.router.getPlan().dockBays.find(b => b.propId === id);
       return {dockId:id, agentId:bay.agentId, brief:bay.brief};
     });
-    const opts = {line:R.line, text:'a real test', pause:'through', through};
+    const opts = {line:R.line, text:'a real test', pause:'through', through,requestId:'a'.repeat(32)};
+    A.ok(!R.st.start({...opts,requestId:'../'}).ok,'the correlation key has a fixed grammar');
     A.ok(!R.st.start({...opts,pause:'none'}).ok,'a test cannot fall back to an unrestricted walk');
     for (const invalid of [null, [], through.slice(1), [through[0],{...through[1],brief:'stale'}]]) {
       A.ok(!R.st.start({...opts,through:invalid}).ok,'reject stale test before any run');
@@ -51,9 +52,20 @@ const settle = async (R, id) => { for (let i = 0; i < 50; i++) { await R.st.sett
     A.ok(started.ok,'bounded test accepted '+started.error);
     const s = await settle(R, started.session.id);
     A.eq(s.state,'done','test completed');
+    A.eq(s.id,'st_wf_'+opts.requestId,'a lost start reply can be reconciled by its exact ID');
+    A.ok(!R.st.start(opts).ok,'reposting a settled test does not run it twice');
+    A.ok(!R.st.rerun(s.id).ok && !R.st.pause(s.id,{pause:'none'}).ok,'bounded tests cannot lose their stop boundary');
     A.eq(R.calls.map(h=>h.dockId),['p2','p3'],'no hop after the selected dock');
     A.ok(s.hops[1].turn.includes(s.hops[0].output),'real handoff reaches the selected step');
     A.ok(!s.outboxId && !s.final,'test does not deliver to Outbox');
+    const wind=rig();
+    wind.st.inflight.set('stopping',{});
+    A.ok(!wind.st.start(opts).ok,'a previous step is still stopping');
+    A.eq(wind.calls.length,0,'no work starts while a stopped step is winding down');
+    const different=rig();
+    const altered=different.st.start({...opts,through:[through[0],through[0]]});
+    if(altered.ok) await settle(different,altered.session.id);
+    A.ok(different.calls.length<=1,'a different second step is never authorized by the first');
   }
   /* ---- RUN TO THE END: three hops, in order, each at its bay; bay C's brief in the third turn ---- */
   {

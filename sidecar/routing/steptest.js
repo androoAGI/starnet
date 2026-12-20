@@ -500,6 +500,7 @@ function makeStepTest(o) {
     const b = body && typeof body === 'object' ? body : {};
     const a = active();
     if (a) return refuse(busy(a));
+    if (inflight.size) return refuse('The stopped step is still winding down. Try again in a moment.');
     const line = String(b.line == null ? '' : b.line).trim().slice(0, 200);
     if (!line) return refuse('name the work line to test (line).');
     if (typeof b.text !== 'string' || !b.text.trim()) return refuse('give the test a job to carry (text).');
@@ -541,7 +542,12 @@ function makeStepTest(o) {
     if (through && (through[0].agentId !== agentId || through[0].dockId !== dockId)) return refuse(changedTest);
     const pre = call(preflight, agentId);
     if (pre) return refuse(String(pre));
-    const id = String(newId());
+    // A bounded test can have a client correlation ID, so a lost start reply
+    // is resolved by GET/stop on that exact ID, never a second POST or "latest".
+    if (through && b.requestId !== undefined && (typeof b.requestId !== 'string' ||
+        !/^[0-9a-f]{32}$/.test(b.requestId))) return refuse('Invalid test request.');
+    const id = through && b.requestId ? 'st_wf_' + b.requestId : String(newId());
+    if (sessions.some(other => other.id === id)) return refuse('This test already started. Check its result.');
     // the stage that hands this dock its input: by DOCK when the plan has the dock layer (never the other bay of a
     // multi-dock agent's own name by accident), else the agent-keyed chains
     const upDock = (!entry && dockId && p.dockChains) ? Object.keys(p.dockChains).sort().find(k => ((p.dockChains[k] || {}).next || []).indexOf(dockId) >= 0) : null;
