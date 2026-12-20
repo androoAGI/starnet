@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "3eac9efb6b4cf2dbc85ff8de882c7e1afc2f3fb3",
+    "sourceCommit": "d675e56ebea34fb8e6e20ff0c8fd3fc9e53ecf15",
     "pathSetSha256": "03ad55c20c6f2b5056029c3ac53ec4e3f646e868b7fa60193dbf0c1d8369f819",
     "files": [
       {
@@ -4160,8 +4160,8 @@
       },
       {
         "path": "frontend/css/settings.css",
-        "bytes": 54415,
-        "sha256": "3977881b44f06d04d4d3c59837bb2a743f1fe4f4b9d0f48b46247068d5737e3a"
+        "bytes": 54416,
+        "sha256": "7c26d43297461fdcce33645c42df6d40e4c88802b93e1fa4aa0e44f12bb2b905"
       },
       {
         "path": "frontend/css/silver.css",
