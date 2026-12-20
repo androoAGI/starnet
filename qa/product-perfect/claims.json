@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "9ce214f1c2d0291362e64793cf7ec95e1c35cd5a",
+    "sourceCommit": "303e40b14d824aa95b8a099e91335c20ee0fe3ca",
     "pathSetSha256": "45ed572ca0f14a7d310bf9e9a6d61bb08d64715faab01c2b775c11ef9e988faa",
     "files": [
       {
@@ -2060,8 +2060,8 @@
       },
       {
         "path": "frontend/app/app.js",
-        "bytes": 542341,
-        "sha256": "f7b37a2d627a850c8b783f91a525d277d49eaad5f9bcbd09f2a2d9ccc8a0e369"
+        "bytes": 542026,
+        "sha256": "2b2123520a85b5250592df88700f367ebeef7a19fd3c0d9c7997901fd198b5e6"
       },
       {
         "path": "frontend/app/approved-sheet-effects.js",
@@ -2255,8 +2255,8 @@
       },
       {
         "path": "frontend/app/chat.js",
-        "bytes": 988838,
-        "sha256": "bef24b9e2621d4e50fb8618c43a9a84d9f27fce9ade0568ae039fdfbf8180445"
+        "bytes": 988641,
+        "sha256": "4c612c4ed48280ce49ac2b1341475cc4dd150a1f7f438e6450d34fbadad0d7aa"
       },
       {
         "path": "frontend/app/chathandoff.js",
@@ -2590,8 +2590,8 @@
       },
       {
         "path": "frontend/app/harness.js",
-        "bytes": 176041,
-        "sha256": "9173a278ed0b54dacd84295777033de4944d4e5f5f26aa77d738a0567efce588"
+        "bytes": 176124,
+        "sha256": "f1852442b7b46f522b6669b6a0d9a9964ddac0b3fadde9d5e2227fcc710cb57d"
       },
       {
         "path": "frontend/app/hint.js",
@@ -2865,8 +2865,8 @@
       },
       {
         "path": "frontend/app/pitchstore.js",
-        "bytes": 32095,
-        "sha256": "13fe2b39793c48a302f113553ca3dca73246a1fded17cb7d821bdd12fd05511e"
+        "bytes": 32242,
+        "sha256": "a7133c09ed14de8406bf87b2b405fb53b5259df5c32ce7c05221e46cdc6c2f81"
       },
       {
         "path": "frontend/app/placementadvice.js",
