@@ -707,7 +707,9 @@ function steptest(o) {
     },
     entryBrief: h => {
       // A hold still refuses the hop. Both provider paths consume the same dock snapshot.
-      try { return o.brief(h.agentId, h.dockId); } catch (e) { if (holdOf(e)) throw e; failNote('steptest.brief', e); return null; }
+      let brief;
+      try { brief = o.brief(h.agentId, h.dockId); } catch (e) { if (holdOf(e)) throw e; failNote('steptest.brief', e); brief = null; }
+      return brief;
     },
     system: (h, cfg, brief) => {
       const persona = (cfg && cfg.system) || o.persona;

@@ -4,6 +4,7 @@
  * Only the caller's explicit review in WORK can edit a workflow. */
 const {createHmac,randomBytes}=require('node:crypto');
 const Pipeline=require('../../frontend/app/pipeline');
+const RunOutcome=require('../../frontend/app/runoutcome');
 const secret=randomBytes(32);
 const stamp=(...values)=>createHmac('sha256',secret).update(JSON.stringify(values)).digest('hex');
 const active=new Set();
@@ -99,7 +100,7 @@ function context(b,deps) {
   const hop=job?.runs?.[0];
   const tested=job?.entry==='steptest' && job.status==='problem' && job.outcome==='stopped_short' &&
     job.stop?.code==='no_outbox' && job.stop.dockId===dock && job.stop.agentId===aid &&
-    job.runs?.length===1 && hop.runId===id && hop.reason==='done' && hop.outcome==='succeeded';
+    job.runs?.length===1 && hop.runId===id && hop.outcome==='succeeded' && RunOutcome.resolve(hop).ok;
   if(!job||job.id!==jobId||job.line!==line||(!tested&&!['delivered','failed','stopped'].includes(job.status))
      ||job.unapproved||job.continuation||job.from?.unapproved||job.entryIssue||job.continuationIssue)
     refuse('Choose a finished step from this workflow.');
