@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "4a8be4502b0f4557238fee54614234b78c11734a",
+    "sourceCommit": "4dc67f7854d33a04809830af9fba05022bbc5308",
     "pathSetSha256": "03ad55c20c6f2b5056029c3ac53ec4e3f646e868b7fa60193dbf0c1d8369f819",
     "files": [
       {
@@ -2420,8 +2420,8 @@
       },
       {
         "path": "frontend/app/deskscreen.js",
-        "bytes": 50203,
-        "sha256": "168f8c841504ecfc7d9b18c548685b65aa671f1ff4cc4a09ee60c2228d34f921"
+        "bytes": 51284,
+        "sha256": "c1bb3f7a3e74eae4615c4011d6c4f50917e8dcb7e09d04a6b4c320301c6b694d"
       },
       {
         "path": "frontend/app/deskseats.js",
@@ -2475,8 +2475,8 @@
       },
       {
         "path": "frontend/app/easy-play.js",
-        "bytes": 22840,
-        "sha256": "cd79f2bd1a321cba959f8e9bbc8d04eac13d4149e4c68ef6646d9909e045fd59"
+        "bytes": 23882,
+        "sha256": "ceea0adf7a62a840cc3f4377948063f65685e4c411569b55ef9b6cfdd116b600"
       },
       {
         "path": "frontend/app/easy-usage.js",
@@ -2560,8 +2560,8 @@
       },
       {
         "path": "frontend/app/glass-demo.js",
-        "bytes": 17145,
-        "sha256": "3fa1cb030bf1967e442c85df2f0830291849904d0b81987f07276fae891bb19c"
+        "bytes": 17279,
+        "sha256": "e67c901b9def27392d5c3613ab2742318894ec5dfabc8153e2838e7c88fe8502"
       },
       {
         "path": "frontend/app/glossary.js",
@@ -2610,8 +2610,8 @@
       },
       {
         "path": "frontend/app/hudmode.js",
-        "bytes": 83894,
-        "sha256": "f4cb1cf9ad6ebe3e73ed9cbb75d3237b0e14ea1eb4b0c77c2630b090b069a7fe"
+        "bytes": 85860,
+        "sha256": "d53b66b57f0661bc49f7e7323af4619d539cfc3dbf29c37b2ce7ccf570e98459"
       },
       {
         "path": "frontend/app/hullfittings.js",
@@ -2790,8 +2790,8 @@
       },
       {
         "path": "frontend/app/navdock.js",
-        "bytes": 18192,
-        "sha256": "9fef23c940dc465fa042d145b6936860ed99bdf6a23d9246aea904303bbb498e"
+        "bytes": 18275,
+        "sha256": "4e3583942bc8f808cdc357e33d0226a2e5bd82975cdb8ed9b512fa335a3ef796"
       },
       {
         "path": "frontend/app/needsyou.js",
@@ -3415,8 +3415,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1039852,
-        "sha256": "f9e5db21daba0a32b22226223d5753c164305b43c01167b45c60a19d0e503b8c"
+        "bytes": 1043539,
+        "sha256": "340f7ac6a65783a50b94de51ab22753a488a463c2087517027e52df32bee16ee"
       },
       {
         "path": "frontend/app/steadyview.js",
@@ -3970,8 +3970,8 @@
       },
       {
         "path": "frontend/css/deskscreen.css",
-        "bytes": 8965,
-        "sha256": "963ff7db9ca1904a58bacfea845683b4bb45d478a69872d7292d12014df0b693"
+        "bytes": 9366,
+        "sha256": "28b54c497d572edb36700a9547a53ef678b4d4dc11cfdeb13934a1943d37a9c9"
       },
       {
         "path": "frontend/css/easy-dossier.css",
@@ -3985,8 +3985,8 @@
       },
       {
         "path": "frontend/css/easy-play.css",
-        "bytes": 11781,
-        "sha256": "ad7742e9864a20460e328d55e7a0e62db568ae8482ebb9d0060a396035b987a9"
+        "bytes": 12467,
+        "sha256": "81852e66e5b097913bc6e1a21541f35a87cb32289b39b282635c039dd3f8662b"
       },
       {
         "path": "frontend/css/easy-usage.css",
@@ -4020,8 +4020,8 @@
       },
       {
         "path": "frontend/css/hudmode.css",
-        "bytes": 36177,
-        "sha256": "627b7cac5fb7963d880d135f9862a9b018334201ce0d60455fc3fc79271654af"
+        "bytes": 38392,
+        "sha256": "df46966e3db491211f1e39bb8a38696f381dfc658c3659a78c957d660afb9055"
       },
       {
         "path": "frontend/css/improve-chat.css",
