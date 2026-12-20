@@ -161,13 +161,24 @@ const EasyPlay = (() => {
   function notifSummary(text) {
     const line = String(text || '').replace(/\s+/g, ' ').trim();
     const plan = /^(.{1,80}?) wants to build this on your station: BUILD MODE, (\d+) edits?, in order:/i.exec(line);
+    if (line.length <= 140 && !plan) return line;
+    // An earlier step can succeed even when the job failed. Quote whole
+    // sentences about problems or decisions, including a later resolution.
+    // When these don't fit together, don't imply an outcome from a prefix.
+    const attention = /\b(?:fail(?:ed|ure|ures|ing)?|errors?|denied|blocked|cancelled|canceled|stopped|interrupted|unavailable|missing|incomplete|timed out|could not|cannot|did not|(?:could|did|was|is|ca)n['’]t|approval|action required|needs? (?:your|attention)|please|must|requires?|confirm|retry|try again|sign in)\b|\?$/i;
+    const resolution = /\b(?:resolved|succeeded|successful(?:ly)?|recovered|fixed|completed|finished|works now)\b/i;
+    const neutral = 'See the full update for the outcome and next steps.';
+    let summary = '', start = 0;
+    for (const end of line.matchAll(/[.!?](?=\s|$)|$/g)) {
+      const sentence = line.slice(start, end.index + 1).trim();
+      start = end.index + 1;
+      if (!attention.test(sentence) && !(summary && resolution.test(sentence))) continue;
+      summary = summary ? summary + ' ' + sentence : sentence;
+      if (summary.length > 140) return neutral;
+    }
+    if (summary) return summary;
     if (plan) return plan[1] + ' requested ' + plan[2] + ' station change' + (plan[2] === '1' ? '' : 's') + '.';
-    if (line.length <= 140) return line;
-    const head = line.slice(0, 140);
-    const sentence = /^(.{16,}?[.!?])\s/.exec(head);
-    if (sentence) return sentence[1];
-    const space = head.lastIndexOf(' ');
-    return (space > 85 ? head.slice(0, space) : Array.from(line).slice(0, 139).join('')) + '…';
+    return neutral;
   }
   // Both sources use the same row. The live list decides where an item goes
   // and whether it can be dismissed. Only history carries an unread flag.
@@ -271,7 +282,7 @@ const EasyPlay = (() => {
       /* a stored wait under the NEEDS YOU heading (no live list on this page) is tagged NEEDS YOU. In the history every wait
          is over: answered / its run ended (Handled), or a question you went and read without answering — its conversation
          opened, or dismissed with no conversation left — which says what it was: the agent asked you */
-      const tag = n.kind === 'needs' ? (!n.done ? 'NEEDS YOU' : n.opened ? 'Asked you' : 'Handled') : (n.kind === 'result' ? 'Finished' : 'Alert');
+      const tag = n.kind === 'needs' ? (!n.done ? 'NEEDS YOU' : n.opened ? 'Asked you' : 'Handled') : (n.kind === 'result' ? 'Result' : 'Alert');
       return notifRow({ id: n.id, kind: n.kind, cls: n.cls || '', sev, tag, text: n.txt,
         stamp: stamp(n.t), read: n.read, door, dismiss: true }, i);
     };

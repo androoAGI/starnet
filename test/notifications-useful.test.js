@@ -51,6 +51,22 @@ A.ok(!easy.notifRow({ id: 'x', text: 'Short answer' }, 0).includes('<details'), 
 N.notify(plan, 'warn', 'needsApproval', { kind: 'needs', go: { ws: 'plan' } });
 A.eq(toasts.pop().txt, 'ULTRON requested 28 station changes.', 'the actionable toast shares the compact summary');
 A.eq(ctx.store.notifs.pop().txt, plan, 'the store always retains the full original notice');
+const problem = 'Publishing the report failed because the destination was unavailable.';
+const partial = 'The workflow finished preparing its draft. ' + problem + ' ' + 'The original draft is still here. '.repeat(6);
+const decision = 'Please approve the destination before retrying.';
+for (const record of [{ id: 'saved' }, { key: 'live' }]) {
+  const html = easy.notifRow({ ...record, text: partial, kind: 'result', tag: 'Result', door: true }, 0);
+  A.ok(html.includes('<span class="nf-txt">' + problem + '</span>') && html.includes(partial),
+    'the actual failure is visible and the full draft history remains in details');
+}
+A.eq(easy.notifSummary(partial + decision), problem + ' ' + decision, 'a later required action remains beside the failure');
+A.eq(easy.notifSummary('Saved. ' + 'Context. '.repeat(40) + decision), decision, 'an action beyond the first 140 characters is visible');
+A.eq(easy.notifSummary(partial + 'A later attempt succeeded.'), problem + ' A later attempt succeeded.', 'a later recovery is not hidden');
+A.eq(easy.notifSummary(partial + problem.repeat(3)), 'See the full update for the outcome and next steps.', 'ambiguous long outcomes use neutral wording');
+A.ok(!easy.notifSummary('The task was a success. ' + 'Context. '.repeat(40)).includes('success'), 'unrecognized updates do not claim success from the prefix');
+N.notify(partial, 'warn', 'runComplete', { go: { term: 'tasks' } });
+A.eq(toasts.pop().txt, problem, 'actionable toast shows the failure too');
+A.eq(ctx.store.notifs.pop().txt, partial, 'the full failure record is untouched');
 
 N.notify('✓ routine saved', 'good');
 N.notify('pick a schedule first', 'warn');
