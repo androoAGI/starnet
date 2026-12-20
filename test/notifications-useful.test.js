@@ -89,8 +89,8 @@ A.ok(ctx.store.notifs.length === before && toasts.length === tBefore, 'a muted c
 
 /* ---- the window: NEEDS YOU first, every entry a door, legacy noise gone, badge = what's worth a look ---- */
 const win = ui.slice(ui.indexOf('  function buildNotifs(body) {'), ui.indexOf('  /* ============== periodic + save dot'));
-A.ok(/NEEDS YOU/.test(win) && /isWaiting/.test(win), 'the window leads with NEEDS YOU');
-A.ok(/nf-door/.test(win) && /openNotif\(n\)/.test(win), 'an entry with a destination is clickable and goes there');
+A.ok(/EasyPlay\.mountNotifInbox/.test(win) && /NEEDS YOU/.test(easy.mountNotifInbox) && /isWaiting/.test(win), 'the window leads with NEEDS YOU');
+A.ok(/nf-door/.test(easy.mountNotifInbox) && /openSaved\(el.dataset.nid\)/.test(easy.mountNotifInbox) && /openNotif\(n\)/.test(win), 'an entry with a destination is clickable and goes there');
 A.ok(/pruneLegacyNotifs\(\)/.test(win), 'pre-10-02 toast-shaped history is cleared out');
 A.ok(/function badges\(\)[\s\S]{0,200}isWaiting\(x\) \|\| !x\.read/.test(win), 'the badge counts everyone waiting on you + anything new');
 

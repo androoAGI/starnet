@@ -214,6 +214,127 @@ const EasyPlay = (() => {
       (needs || recent ? needs + recent : notifEmpty(total ? view : 'all')) + '</div>' + notifDoors() + '</div>';
   }
 
+  // The notification tray owns rendering and keyboard focus. Actions that
+  // touch saved state or other windows are supplied by the station.
+  function wireNotifyPrefs(body, { onPreference, onTest, sfx, flashSaved }) {
+    const bind = (id, key) => {
+      body.querySelector(id).addEventListener('change', ev => {
+        onPreference(key, ev.target.checked);
+        sfx('click');
+        flashSaved(body.querySelector('#notifs-msg'));
+      });
+    };
+    bind('#ntp-runComplete', 'runComplete');
+    bind('#ntp-needsApproval', 'needsApproval');
+    bind('#ntp-cronDigest', 'cronDigest');
+    bind('#ntp-sound', 'sound');
+    body.querySelector('#ntp-test').addEventListener('click', onTest);
+  }
+
+  function mountAlertPrefs(body, actions) {
+    const { prefs, canClear, back, ArmConfirm, sfx, notifsClear, flashSaved } = actions;
+    const checked = key => prefs[key] !== false ? ' checked' : '';
+    body.innerHTML = '<section class="nf-prefs">' +
+      '<div class="nf-toolbar"><button type="button" class="bb sm" id="nf-back">‹ Inbox</button><h4 class="ms-h">ALERT SETTINGS</h4></div>' +
+      '<label class="set-row nf-setting"><input type="checkbox" id="ntp-runComplete"' + checked('runComplete') + '><span>Work finished<small>An agent saved or made something</small></span></label>' +
+      '<label class="set-row nf-setting"><input type="checkbox" id="ntp-needsApproval"' + checked('needsApproval') + '><span>Approval requests<small>An agent needs your decision</small></span></label>' +
+      '<label class="set-row nf-setting"><input type="checkbox" id="ntp-cronDigest"' + checked('cronDigest') + '><span>Away report<small>What your agents did while you were away</small></span></label>' +
+      '<label class="set-row nf-setting"><input type="checkbox" id="ntp-sound"' + checked('sound') + '><span>Chime<small>Requires terminal audio in Look & Sound</small></span></label>' +
+      '<div class="nf-actions"><button type="button" class="bb sm" id="ntp-test">Test alert</button>' +
+      '<button type="button" class="bb sm danger" id="nf-history"' + (canClear ? '' : ' disabled') + '>CLEAR HISTORY</button></div>' +
+      '<small>Clearing history keeps pending requests.</small><span class="msg" id="notifs-msg" aria-live="polite"></span></section>';
+    body.querySelector('#nf-back').addEventListener('click', () => {
+      back();
+      body.querySelector('[data-ez-go="settings-alerts"]')?.focus();
+    });
+    wireNotifyPrefs(body, actions);
+    const clr = body.querySelector('#nf-history');
+    if (canClear) ArmConfirm.wire(clr, {
+      armedLabel: 'CONFIRM CLEAR', restLabel: 'CLEAR HISTORY', timeoutMs: 4000,
+      onArm: () => sfx('bad'),
+      onConfirm: () => {
+        const result = notifsClear();
+        flashSaved(body.querySelector('#notifs-msg'), 'Cleared ' + result.cleared + ' from history');
+      }
+    });
+  }
+
+  function mountNotifInbox(body, options) {
+    const { view, NY, live, waiting, history, severityOf, stamp, sfx, notifsMarkRead,
+      selectView, onConversation, openSaved, dismissSaved, onDismiss } = options;
+    // NEEDS YOU stays first until answered. Every entry with a destination is a door.
+    const unread = history.filter(n => !n.read).length;
+    const rows = history.slice().reverse().filter(n => view !== 'unread' || !n.read);
+    const row = (n, i) => {
+      const sev = severityOf(n.cls);
+      const door = !!(n.go && (n.go.ws || n.go.term));
+      /* a stored wait under the NEEDS YOU heading (no live list on this page) is tagged NEEDS YOU. In the history every wait
+         is over: answered / its run ended (Handled), or a question you went and read without answering — its conversation
+         opened, or dismissed with no conversation left — which says what it was: the agent asked you */
+      const tag = n.kind === 'needs' ? (!n.done ? 'NEEDS YOU' : n.opened ? 'Asked you' : 'Handled') : (n.kind === 'result' ? 'Finished' : 'Alert');
+      return notifRow({ id: n.id, kind: n.kind, cls: n.cls || '', sev, tag, text: n.txt,
+        stamp: stamp(n.t), read: n.read, door, dismiss: true }, i);
+    };
+    const LIVE_SEV = { stepin: 'gold', build: 'gold', attest: 'good', loop: 'good', failed: 'bad', routine: 'bad' };
+    const liveRow = (it, i) => {
+      // (a stored wait whose conversation is gone has no door: no OPEN, only its Dismiss)
+      // (review 8.1: failed work and a routine row are ✗ for a FAILED end alone — one that asked or did not finish ⚠, a stop ▸)
+      const endSev = (it.kind === 'failed' || it.kind === 'routine') && it.oc && it.oc !== 'failed' ? (it.oc === 'stopped' ? 'info' : 'warn') : '';
+      const dis = NY.canDismiss(it), sev = endSev || LIVE_SEV[it.kind] || 'warn', door = !it.noDoor;
+      const line = (it.who ? it.who + ' ' : '') + NY.lineOf(it);
+      return notifRow({ key: it.key, kind: 'needs', cls: sev, sev, tag: 'in ' + it.where, text: line,
+        stamp: it.since ? stamp(it.since) : '', door, dismiss: dis }, i);
+    };
+    // Keep your place during a live update. Switching filters starts at the top.
+    const scroll = body.querySelector('.nf-feed[data-view="' + view + '"]')?.scrollTop || 0;
+    const detailKey = el => {
+      const row = el.closest('.nf');
+      return row.dataset.nyKey ? 'live:' + row.dataset.nyKey : 'saved:' + row.dataset.nid;
+    };
+    const active = body.querySelector('.nf-full summary:focus')?.parentElement;
+    const focused = active && detailKey(active);
+    const expanded = new Map(Array.from(body.querySelectorAll('.nf-full[open]'), el => [detailKey(el), el.textContent]));
+    body.innerHTML = notifInbox({ view, live: NY ? live.map(liveRow) : waiting.map(row),
+      rest: history.length, unread, history: rows.map(row) });
+    body.querySelectorAll('.nf-full').forEach(el => {
+      if (expanded.get(detailKey(el)) === el.textContent) el.open = true;
+      if (focused === detailKey(el) && active.textContent === el.textContent) el.querySelector('summary').focus({ preventScroll: true });
+      // Reading a proposal must not follow its door or mark it read.
+      el.addEventListener('click', ev => ev.stopPropagation());
+    });
+    if (scroll) body.querySelector('.nf-feed').scrollTop = scroll;
+    body.querySelectorAll('[data-nf-view]').forEach(b => b.addEventListener('click', () => {
+      const next = b.dataset.nfView;
+      selectView(next);
+      body.querySelector('[data-nf-view="' + next + '"]')?.focus();
+    }));
+    body.querySelector('#nf-clear')?.addEventListener('click', () => {
+      notifsMarkRead(); sfx('click');
+    });
+    body.querySelectorAll('.nf.nf-live.nf-door').forEach(el => {
+      // a session door (a conversation, or a build's own keep/discard session) steps NOTIFICATIONS aside with a way back (as a
+      // stored entry's go.ws does); a window door (STEP-IN, EXTENSIONS, QUESTS, GOAL LOOPS, and DELIVERABLES for a build whose
+      // session cannot be had) only opens its window and keeps the focus there (as go.term does)
+      const go = () => {
+        sfx('click');
+        if (NY?.openKey(el.dataset.nyKey)?.conversation) onConversation();
+      };
+      el.addEventListener('click', go);
+    });
+    body.querySelectorAll('[data-ny-dismiss]').forEach(b => b.addEventListener('click', ev => {
+      ev.stopPropagation();
+      if (NY?.dismissKey(b.dataset.nyDismiss)) onDismiss();
+    }));
+    body.querySelectorAll('.nf.nf-door:not(.nf-live)').forEach(el => {
+      el.addEventListener('click', () => openSaved(el.dataset.nid));
+    });
+    body.querySelectorAll('.nf-x[data-nid]').forEach(b => b.addEventListener('click', ev => {
+      ev.stopPropagation();
+      dismissSaved(b.dataset.nid);
+      onDismiss();
+    }));
+  }
+
   /* ================= QUESTS ================= */
   // every fold that sits inside another fold becomes a plain headed block: the same nodes (and their listeners), moved
   function flatten(root) {
@@ -283,6 +404,7 @@ const EasyPlay = (() => {
     });
   }
 
-  return { manualHome, wireManual, notifInbox, notifRow, notifStamp, notifSummary, quests, go, MANUAL, _flatten: flatten, _card: card };
+  return { manualHome, wireManual, mountAlertPrefs, mountNotifInbox, notifInbox, notifRow,
+    notifStamp, notifSummary, quests, go, MANUAL, _flatten: flatten, _card: card };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = EasyPlay;

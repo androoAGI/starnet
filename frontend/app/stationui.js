@@ -8220,20 +8220,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (effortSel) effortSel.addEventListener('change', post);
   }
 
-  // P1-8 NOTIFICATION PREFS — persist per-category on/off + sound to store.settings.notifyPrefs (localStorage);
-  // notify() reads it live at emit time, so a toggle takes effect on the very next notification with no rerender.
-  function wireNotifyPrefs(body) {
-    const s = store.settings;
-    if (!s.notifyPrefs) s.notifyPrefs = notifyDefaults();
-    const bind = (id, key) => { const el = body.querySelector(id); if (el) el.addEventListener('change', ev => { s.notifyPrefs[key] = !!ev.target.checked; save(); sfx('click'); flashSaved(body.querySelector('#notifs-msg')); }); };
-    bind('#ntp-runComplete', 'runComplete');
-    bind('#ntp-needsApproval', 'needsApproval');
-    bind('#ntp-cronDigest', 'cronDigest');
-    bind('#ntp-sound', 'sound');
-    const test = body.querySelector('#ntp-test');
-    if (test) test.addEventListener('click', () => notify('Test notification', 'good', undefined, { transient: true }));
-  }
-
   // P1-9 ADVANCED runtime knobs — fetch the server's current + effective values, render an editable form, POST
   // saved overrides. Precedence (env > saved > default) is enforced + reported by the sidecar; the UI just shows
   // whether a field is env-locked (read-only + a note) or a saved override.
@@ -10544,31 +10530,18 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     return true;
   }
   function buildAlertPrefs(body) {
-    const prefs = store.settings.notifyPrefs || notifyDefaults();
-    const checked = key => prefs[key] !== false ? ' checked' : '';
-    const canClear = store.notifs.some(shownInHistory);
-    body.innerHTML = '<section class="nf-prefs">' +
-      '<div class="nf-toolbar"><button type="button" class="bb sm" id="nf-back">‹ Inbox</button><h4 class="ms-h">ALERT SETTINGS</h4></div>' +
-      '<label class="set-row nf-setting"><input type="checkbox" id="ntp-runComplete"' + checked('runComplete') + '><span>Work finished<small>An agent saved or made something</small></span></label>' +
-      '<label class="set-row nf-setting"><input type="checkbox" id="ntp-needsApproval"' + checked('needsApproval') + '><span>Approval requests<small>An agent needs your decision</small></span></label>' +
-      '<label class="set-row nf-setting"><input type="checkbox" id="ntp-cronDigest"' + checked('cronDigest') + '><span>Away report<small>What your agents did while you were away</small></span></label>' +
-      '<label class="set-row nf-setting"><input type="checkbox" id="ntp-sound"' + checked('sound') + '><span>Chime<small>Requires terminal audio in Look & Sound</small></span></label>' +
-      '<div class="nf-actions"><button type="button" class="bb sm" id="ntp-test">Test alert</button>' +
-      '<button type="button" class="bb sm danger" id="nf-history"' + (canClear ? '' : ' disabled') + '>CLEAR HISTORY</button></div>' +
-      '<small>Clearing history keeps pending requests.</small><span class="msg" id="notifs-msg" aria-live="polite"></span></section>';
-    body.querySelector('#nf-back').addEventListener('click', () => {
-      showTerm('notifs');
-      body.querySelector('[data-ez-go="settings-alerts"]')?.focus();
-    });
-    wireNotifyPrefs(body);
-    const clr = body.querySelector('#nf-history');
-    if (canClear) ArmConfirm.wire(clr, {
-      armedLabel: 'CONFIRM CLEAR', restLabel: 'CLEAR HISTORY', timeoutMs: 4000,
-      onArm: () => sfx('bad'),
-      onConfirm: () => {
-        const result = notifsClear();
-        flashSaved(body.querySelector('#notifs-msg'), 'Cleared ' + result.cleared + ' from history');
-      }
+    const settings = store.settings;
+    if (!settings.notifyPrefs) settings.notifyPrefs = notifyDefaults();
+    EasyPlay.mountAlertPrefs(body, {
+      prefs: settings.notifyPrefs,
+      canClear: store.notifs.some(shownInHistory),
+      back: () => showTerm('notifs'),
+      onPreference(key, enabled) {
+        settings.notifyPrefs[key] = enabled;
+        save();
+      },
+      onTest: () => notify('Test notification', 'good', undefined, { transient: true }),
+      ArmConfirm, sfx, notifsClear, flashSaved
     });
   }
   function buildNotifs(body) {
@@ -10578,78 +10551,24 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     let backfilled = false;
     store.notifs.forEach(n => { if (!n.id) { n.id = uid('n'); backfilled = true; } });
     if (backfilled) save();
-    // NEEDS YOU stays first until answered. Every entry with a destination is a door.
     const NY = liveNeeds();
-    const live = NY ? NY.items() : [];
-    const waiting = NY ? [] : store.notifs.filter(isWaiting).reverse();   // (no live list on this page: the stored entries)
-    const rest = store.notifs.filter(shownInHistory);
-    const unread = rest.filter(n => !n.read).length;
-    const rows = rest.slice().reverse().filter(n => notifView !== 'unread' || !n.read);
-    const row = (n, i) => {
-      const sev = severityOf(n.cls);
-      const door = !!(n.go && (n.go.ws || n.go.term));
-      /* a stored wait under the NEEDS YOU heading (no live list on this page) is tagged NEEDS YOU. In the history every wait
-         is over: answered / its run ended (Handled), or a question you went and read without answering — its conversation
-         opened, or dismissed with no conversation left — which says what it was: the agent asked you */
-      const tag = n.kind === 'needs' ? (!n.done ? 'NEEDS YOU' : n.opened ? 'Asked you' : 'Handled') : (n.kind === 'result' ? 'Finished' : 'Alert');
-      return EasyPlay.notifRow({ id: n.id, kind: n.kind, cls: n.cls || '', sev, tag, text: n.txt,
-        stamp: notifStamp(n.t), read: n.read, door, dismiss: true }, i);
-    };
-    const LIVE_SEV = { stepin: 'gold', build: 'gold', attest: 'good', loop: 'good', failed: 'bad', routine: 'bad' };
-    const liveRow = (it, i) => {
-      // (a stored wait whose conversation is gone has no door: no OPEN, only its Dismiss)
-      // (review 8.1: failed work and a routine row are ✗ for a FAILED end alone — one that asked or did not finish ⚠, a stop ▸)
-      const endSev = (it.kind === 'failed' || it.kind === 'routine') && it.oc && it.oc !== 'failed' ? (it.oc === 'stopped' ? 'info' : 'warn') : '';
-      const dis = NY.canDismiss(it), sev = endSev || LIVE_SEV[it.kind] || 'warn', door = !it.noDoor;
-      const line = (it.who ? it.who + ' ' : '') + NY.lineOf(it);
-      return EasyPlay.notifRow({ key: it.key, kind: 'needs', cls: sev, sev, tag: 'in ' + it.where, text: line,
-        stamp: it.since ? notifStamp(it.since) : '', door, dismiss: dis }, i);
-    };
-    // Keep your place during a live update. Switching filters starts at the top.
-    const scroll = body.querySelector('.nf-feed[data-view="' + notifView + '"]')?.scrollTop || 0;
-    const detailKey = el => {
-      const row = el.closest('.nf');
-      return row.dataset.nyKey ? 'live:' + row.dataset.nyKey : 'saved:' + row.dataset.nid;
-    };
-    const active = body.querySelector('.nf-full summary:focus')?.parentElement;
-    const focused = active && detailKey(active);
-    const expanded = new Map(Array.from(body.querySelectorAll('.nf-full[open]'), el => [detailKey(el), el.textContent]));
-    body.innerHTML = EasyPlay.notifInbox({ view: notifView, live: NY ? live.map(liveRow) : waiting.map(row),
-      rest: rest.length, unread, history: rows.map(row) });
-    body.querySelectorAll('.nf-full').forEach(el => {
-      if (expanded.get(detailKey(el)) === el.textContent) el.open = true;
-      if (focused === detailKey(el) && active.textContent === el.textContent) el.querySelector('summary').focus({ preventScroll: true });
-      // Reading a proposal must not follow its door or mark it read.
-      el.addEventListener('click', ev => ev.stopPropagation());
+    EasyPlay.mountNotifInbox(body, {
+      view: notifView, NY, severityOf, stamp: notifStamp, sfx, notifsMarkRead,
+      live: NY ? NY.items() : [],
+      waiting: NY ? [] : store.notifs.filter(isWaiting).reverse(),
+      history: store.notifs.filter(shownInHistory),
+      selectView(view) { notifView = view; buildNotifs(body); },
+      onConversation() { if (open.notifs) workConversation('notifs'); },
+      openSaved(id) {
+        const n = store.notifs.find(x => x.id === id);
+        if (n) { sfx('click'); openNotif(n); }
+      },
+      dismissSaved(id) {
+        store.notifs = store.notifs.filter(x => x.id !== id);
+        save();
+      },
+      onDismiss() { badges(); rerender('notifs'); sfx('click'); }
     });
-    if (scroll) body.querySelector('.nf-feed').scrollTop = scroll;
-    body.querySelectorAll('[data-nf-view]').forEach(b => b.addEventListener('click', () => {
-      notifView = b.dataset.nfView; buildNotifs(body);
-      const selected = body.querySelector('[data-nf-view="' + notifView + '"]'); if (selected) selected.focus();
-    }));
-    body.querySelector('#nf-clear')?.addEventListener('click', () => {
-      notifsMarkRead(); sfx('click');
-    });
-    body.querySelectorAll('.nf.nf-live.nf-door').forEach(el => {
-      // a session door (a conversation, or a build's own keep/discard session) steps NOTIFICATIONS aside with a way back (as a
-      // stored entry's go.ws does); a window door (STEP-IN, EXTENSIONS, QUESTS, GOAL LOOPS, and DELIVERABLES for a build whose
-      // session cannot be had) only opens its window and keeps the focus there (as go.term does)
-      const go = () => { sfx('click'); const did = NY && NY.openKey(el.dataset.nyKey); if (did && did.conversation && open.notifs) workConversation('notifs'); };
-      el.addEventListener('click', go);
-    });
-    body.querySelectorAll('[data-ny-dismiss]').forEach(b => b.addEventListener('click', ev => {
-      ev.stopPropagation();
-      if (NY && NY.dismissKey(b.dataset.nyDismiss)) { badges(); rerender('notifs'); sfx('click'); }
-    }));
-    body.querySelectorAll('.nf.nf-door:not(.nf-live)').forEach(el => {
-      const go = () => { const n = store.notifs.find(x => x.id === el.dataset.nid); if (n) { sfx('click'); openNotif(n); } };
-      el.addEventListener('click', go);
-    });
-    body.querySelectorAll('.nf-x[data-nid]').forEach(b => b.addEventListener('click', ev => {
-      ev.stopPropagation();
-      store.notifs = store.notifs.filter(x => x.id !== b.dataset.nid);
-      save(); badges(); rerender('notifs'); sfx('click');
-    }));
   }
   // The bell counts what's worth looking at: everyone still waiting on you + anything new that finished or broke.
   /* NOTIFICATIONS FROM CHAT (station.control notifications.read / notifications.clear, 2026-10-05): the MARK ALL READ and
