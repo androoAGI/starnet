@@ -358,7 +358,7 @@
       const pairingBlocked = conn && !(st && st.acceptingDms === true);
       configuredById[c.id] = configured;
       el.className = 'ch-state ' + (pairingBlocked ? 'st-wait' : stateClass(conn, inFlight, state, configured));
-      el.textContent = pairingBlocked ? (c.id === 'telegram' ? '◐ POLLING — DMs BLOCKED: PAIR OWNER' : '◐ ' + c.verb.toUpperCase() + ' — DMs BLOCKED: PAIR OWNER')
+      el.textContent = !st ? '○ status unavailable' : pairingBlocked ? (c.id === 'telegram' ? '◐ POLLING — DMs BLOCKED: PAIR OWNER' : '◐ ' + c.verb.toUpperCase() + ' — DMs BLOCKED: PAIR OWNER')
         : conn ? ('● CONNECTED — ' + c.verb + (state && state !== 'up' ? ' (' + state + ')' : ''))
         : inFlight ? ('◐ ' + (state === 'reconnecting' ? 'reconnecting' : 'connecting') + '…' + (st.detail ? ' — ' + st.detail : ''))
         : state === 'error' ? ('✕ error' + (st.detail ? ' — ' + st.detail : '') + (c.errHint || ''))
@@ -373,7 +373,7 @@
       const sum = body.querySelector('#' + c.pre + '-sum');
       if (sum) {
         sum.className = 'ch-state ' + (pairingBlocked ? 'st-wait' : stateClass(conn, inFlight, state, configured));
-        sum.textContent = pairingBlocked ? '◐ ' + c.verb + ' — pair owner' : conn ? '● connected' : inFlight ? '◐ connecting…'
+        sum.textContent = !st ? '○ status unavailable' : pairingBlocked ? '◐ ' + c.verb + ' — pair owner' : conn ? '● connected' : inFlight ? '◐ connecting…'
           : state === 'error' ? '✕ error' : configured ? '○ saved — offline' : '○ not connected';
       }
       // SETUP GUIDE auto-fold — keyed off `configured` (a real saved config), never off `conn`: a platform
@@ -387,19 +387,20 @@
         const summary = guide.querySelector('summary');
         if (summary) summary.addEventListener('click', () => { delete guide.dataset.autofold; });
       }
-      if (guide && guide.dataset.autofold === '1') guide.open = !configured;
-      if (c.prefill) { try { c.prefill(body, st); } catch (_) {} }
+      if (st && guide && guide.dataset.autofold === '1') guide.open = !configured;
+      if (st && c.prefill) { try { c.prefill(body, st); } catch (_) {} }
       const card = body.querySelector('#ch-card-' + c.id);
       if (card) {
         card.classList.toggle('on', conn && !pairingBlocked);
         // Highlight the next action, never an inferred success. Saved and offline still needs CONNECT.
-        card.dataset.next = !configured && !conn && !inFlight ? '1' : !conn ? '2' : pairingBlocked ? '3' : '';
+        if (!st) delete card.dataset.next;
+        else card.dataset.next = !configured && !conn && !inFlight ? '1' : !conn ? '2' : pairingBlocked ? '3' : '';
       }
 
       // ANSWERS AS / owner-locked truth line (only once a config exists — never claim an identity for a cold card).
       const ans = body.querySelector('#' + c.pre + '-answers');
       if (ans) {
-        const nm = (st && st.agentName || '').trim();
+        const nm = String(st && st.agentName || '').trim();
         const bits = [];
         if ((conn || configured) && nm) bits.push((pairingBlocked ? 'WILL ANSWER AS: ' : 'ANSWERS AS: ') + nm);
         if (st && st.ownerLocked) bits.push('owner-locked ✓');
@@ -425,6 +426,22 @@
         if (savedPlaceholder[inp.id] == null) savedPlaceholder[inp.id] = inp.getAttribute('placeholder') || '';
         inp.placeholder = (configured && !inp.value) ? '•••• saved — paste to replace' : savedPlaceholder[inp.id];
       });
+
+      // A failed status read cannot confirm or expire a one-time pairing code.
+      // Leave draft fields, pending requests and pairing instructions intact.
+      if (!st) {
+        const owner = body.querySelector('#' + c.pre + '-owner-state');
+        if (owner) owner.textContent = 'status unavailable';
+        const pair = body.querySelector('#' + c.pre + '-owner-pair');
+        if (pair) { pair.style.display = 'none'; pair.disabled = true; }
+        if (c.id === 'telegram') {
+          const revoke = body.querySelector('#tg-owner-revoke');
+          if (revoke) { revoke.style.display = 'none'; disarm('tg-owner-revoke', revoke, 'REVOKE OWNER'); }
+          paintTelegramBots([]);
+        }
+        if (card) card.querySelectorAll('.msg.ok').forEach(msg => setMsg(msg, '', 'info'));
+        return;
+      }
 
       if (c.id === 'telegram') {
         try { paintTelegramBots(st && st.bots); } catch (_) {}
@@ -484,31 +501,35 @@
       armTimers[id] = setTimeout(() => { btn.dataset.armed = ''; disarm(id, btn, label); }, 2000);
     }
 
-    let zeroChannelHintShown = false;
+    let zeroChannelHintShown = false, statusRead = 0;
     async function refreshAll() {
+      const read = ++statusRead;
+      let all = null;
       try {
         const r = await fetch('/api/channels/status');
-        const all = await r.json();
-        let notifyOn = false, anyConnected = false;
-        for (const c of CHANNEL_CATALOG) { const st = all[c.id]; if (st) { paintCard(c, st); notifyOn = notifyOn || !!st.notifyAutonomous; anyConnected = anyConnected || !!st.connected; } }
-        const nb = body.querySelector('#ch-notify'); if (nb) nb.checked = notifyOn;
-        // notify is on but nothing is connected → it can never fire; say so honestly (don't imply pings will arrive).
-        const nMsg = body.querySelector('#ch-notify-msg');
-        if (notifyOn && !anyConnected) { setMsg(nMsg, 'Connect an app to receive updates.', 'info'); zeroChannelHintShown = true; }
-        else if (zeroChannelHintShown) { setMsg(nMsg, '', 'info'); zeroChannelHintShown = false; }
-      } catch (_) {
-        for (const c of CHANNEL_CATALOG) {
-          const el = body.querySelector('#' + c.pre + '-status');
-          if (el) { el.className = 'ch-state st-off'; el.textContent = '○ sidecar offline'; }
-          const dot = body.querySelector('#' + c.pre + '-dot');
-          if (dot) dot.className = 'ch-rail-dot st-off';
-          const sum = body.querySelector('#' + c.pre + '-sum');
-          if (sum) { sum.className = 'ch-state st-off'; sum.textContent = '○ sidecar offline'; }
-          const card = body.querySelector('#ch-card-' + c.id);
-          if (card) { card.classList.remove('on'); delete card.dataset.next; }
-          configuredById[c.id] = false;
+        if (r.ok) all = await r.json();
+      } catch (_) { /* No verified status for this poll. */ }
+      // An older poll must not restore a green card after a newer read failed.
+      if (read !== statusRead) return;
+      let complete = true, notifyOn = false, anyConnected = false;
+      for (const c of CHANNEL_CATALOG) {
+        const st = all && all[c.id];
+        if (!st || typeof st.connected !== 'boolean' || typeof st.configured !== 'boolean') {
+          complete = false;
+          paintCard(c, null);
+          continue;
         }
+        paintCard(c, st);
+        notifyOn = notifyOn || !!st.notifyAutonomous;
+        anyConnected = anyConnected || st.connected;
       }
+      const nb = body.querySelector('#ch-notify');
+      if (nb) { nb.disabled = !complete; if (complete) nb.checked = notifyOn; }
+      const nMsg = body.querySelector('#ch-notify-msg');
+      if (!complete || (notifyOn && !anyConnected)) {
+        setMsg(nMsg, complete ? 'Connect an app to receive updates.' : 'Channel status unavailable. Retrying…', 'info');
+        zeroChannelHintShown = true;
+      } else if (zeroChannelHintShown) { setMsg(nMsg, '', 'info'); zeroChannelHintShown = false; }
     }
     buildMessaging._refresh = refreshAll;
     // live transport health: channel.connect (up/down/error) is emitted + SSE-broadcast by every hub — one

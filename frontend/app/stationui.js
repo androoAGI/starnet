@@ -1849,6 +1849,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         host.scrollTop = 0;
       }
       if (viaClick) { try { railItems[id].focus(); } catch (_) {} }
+      // A restored section can start off the edge of a horizontal rail.
+      if (!tabsTop && typeof requestAnimationFrame === 'function') requestAnimationFrame(() => {
+        if (rail.isConnected && rail.scrollWidth > rail.clientWidth && railItems[id].getAttribute('aria-selected') === 'true')
+          railItems[id].scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+      });
     }
 
     // Search is temporary context, not navigation: expose which matching section owns the
@@ -1914,7 +1919,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           // A hint INSIDE a card is part of that card's row, not a row of its own: matched separately it was marked a
           // miss and hidden (display:none !important) while its card matched — a pulled skill showed REMOVE with no reason.
           const rows = pane.querySelectorAll('.con-sec-body .set-row, .con-sec-body label.set-row, .con-sec-body .prov-card, .con-sec-body .key-row, .con-sec-body .set-about, .con-sec-body .ms-h, .con-sec-body .perk, .con-sec-body .sk-card, .con-sec-body .mc-hint, .con-sec-body .mc-row, .con-sec-body .ts-row, .con-sec-body .cc-card, .con-sec-body .perm-postures');
-          const ownRows = Array.from(rows).filter(r => !(r.parentElement && r.parentElement.closest('.cc-card, .sk-card')));
+          // Agent picker labels describe the whole result set. Keep them with their controls.
+          const ownRows = Array.from(rows).filter(r => !(r.parentElement && r.parentElement.closest('.cc-card, .sk-card, .ts-bar, .skill-picker')));
           let hits = 0;
           const headingMatch = sec.label.toLowerCase().includes(q);
           ownRows.forEach(r => {
@@ -3814,7 +3820,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       { id: 'config', label: 'CONFIG', glyph: '▣', desc: 'Change how this agent works.',
         build: elx => { elx.innerHTML = agConfig(a); if (typeof EasyDossier !== 'undefined') EasyDossier.config(elx); } }
     ], {
-      search: true, searchPlaceholder: 'Search dossier…',
+      search: true, searchPlaceholder: 'Search', searchLabel: 'Search dossier',
       railTop: (top) => {
         // ROSTER: keep the exact .ag-list / .ag-item class names; upgrade the rows premium (color dot, name,
         // and a cheap live status hint driven by the same run state the crew panel reads).
@@ -3827,6 +3833,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             '<span class="ag-item-dot" style="color:' + esc(x.color) + '">●</span>' +
             '<span class="ag-item-nm">' + esc(x.name) + '</span>' + hint(x) + '</div>').join('') +
           '</div>';
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => {
+          const picked = top.querySelector('.ag-item.sel');
+          const roster = picked && picked.parentElement;
+          if (roster && picked.isConnected && (roster.scrollWidth > roster.clientWidth || roster.scrollHeight > roster.clientHeight))
+            picked.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+        });
         const pick = (it) => {
           if (+it.dataset.i === sel) return;
           if (windowDirty(dossierWindow)) { notify('Save or discard your changes before switching agents.'); return; }
@@ -8584,11 +8596,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // the SPENDING LIMITS card (closed until asked for), where a refusal of a button up here was never seen.
       '<div id="budget-act-msg" class="msg"></div>' +
       '<h4 class="ms-h">Spending limits <span class="dim">· USD</span></h4><div class="mc-form" id="budget-form">' +
-        '<div class="set-row bg-row"><label for="bg-perRun"><span class="bg-name">PER RUN <span class="src-badge" id="bg-src-perRun" hidden></span></span><span class="bg-what">The most one job can cost.</span></label><span class="bg-money"><input id="bg-perRun" class="key-input bg-cap" type="number" min="0" step="0.01" inputmode="decimal" autocomplete="off" placeholder="blank or 0 = no cap"></span></div>' +
+        '<div class="set-row bg-row"><label for="bg-perRun"><span class="bg-name">PER RUN <span class="src-badge" id="bg-src-perRun" hidden></span></span><span class="bg-what">The most one job can cost.</span></label><span class="bg-money"><input id="bg-perRun" class="key-input bg-cap" type="number" min="0" step="0.01" inputmode="decimal" autocomplete="off" placeholder="0" aria-describedby="bg-zero-hint"></span></div>' +
         '<div class="mc-hint" id="bg-managed-hint" hidden></div>' +   // #53: the StarNet-credit default, painted from /api/budget/status
-        '<div class="set-row bg-row"><label for="bg-perAgent"><span class="bg-name">PER AGENT <span class="src-badge" id="bg-src-perAgent" hidden></span></span><span class="bg-what">The most one agent can spend, ever.</span></label><span class="bg-money"><input id="bg-perAgent" class="key-input bg-cap" type="number" min="0" step="0.01" inputmode="decimal" autocomplete="off" placeholder="blank or 0 = no cap"></span></div>' +
-        '<div class="set-row bg-row"><label for="bg-perDay"><span class="bg-name">PER DAY <span class="src-badge" id="bg-src-perDay" hidden></span></span><span class="bg-what">The most all agents can spend in 24 hours.</span></label><span class="bg-money"><input id="bg-perDay" class="key-input bg-cap" type="number" min="0" step="0.01" inputmode="decimal" autocomplete="off" placeholder="blank or 0 = no cap"></span></div>' +
-        '<div class="set-row bg-row"><label for="bg-global"><span class="bg-name">GLOBAL <span class="src-badge" id="bg-src-global" hidden></span></span><span class="bg-what">The most StarNet can spend, ever.</span></label><span class="bg-money"><input id="bg-global" class="key-input bg-cap" type="number" min="0" step="0.01" inputmode="decimal" autocomplete="off" placeholder="blank or 0 = no cap"></span></div>' +
+        '<div class="set-row bg-row"><label for="bg-perAgent"><span class="bg-name">PER AGENT <span class="src-badge" id="bg-src-perAgent" hidden></span></span><span class="bg-what">The most one agent can spend, ever.</span></label><span class="bg-money"><input id="bg-perAgent" class="key-input bg-cap" type="number" min="0" step="0.01" inputmode="decimal" autocomplete="off" placeholder="0" aria-describedby="bg-zero-hint"></span></div>' +
+        '<div class="set-row bg-row"><label for="bg-perDay"><span class="bg-name">PER DAY <span class="src-badge" id="bg-src-perDay" hidden></span></span><span class="bg-what">The most all agents can spend in 24 hours.</span></label><span class="bg-money"><input id="bg-perDay" class="key-input bg-cap" type="number" min="0" step="0.01" inputmode="decimal" autocomplete="off" placeholder="0" aria-describedby="bg-zero-hint"></span></div>' +
+        '<div class="set-row bg-row"><label for="bg-global"><span class="bg-name">GLOBAL <span class="src-badge" id="bg-src-global" hidden></span></span><span class="bg-what">The most StarNet can spend, ever.</span></label><span class="bg-money"><input id="bg-global" class="key-input bg-cap" type="number" min="0" step="0.01" inputmode="decimal" autocomplete="off" placeholder="0" aria-describedby="bg-zero-hint"></span></div>' +
+        '<div class="mc-hint" id="bg-zero-hint">Blank or 0 = no cap. StarNet credit limits still apply.</div>' +
         '<div class="mc-acts">' +
           '<button class="bb sm" id="bg-save">SAVE LIMITS</button>' +
           '<button class="bb xs" id="bg-reset" title="clear the saved value so this cap follows the environment default again" style="display:none">RESET TO DEFAULTS</button>' +

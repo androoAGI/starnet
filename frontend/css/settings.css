@@ -155,7 +155,7 @@
 .settings-console .set-bd-name { font-size: 13px; margin-top: 6px; }
 .settings-console #set-lv-voices { display: grid; grid-template-columns: repeat(auto-fill,minmax(100px,1fr)); gap: 8px; }
 .settings-console #set-lv-voices > .dim { grid-column: 1 / -1; font-size: 12px; margin-top: 12px; }
-.settings-console .diag-pre { padding: 14px; border: 1px solid rgba(var(--ph-rgb), .2); border-radius: 8px; background: rgba(0,0,0,.2); font-size: 13px; line-height: 1.5; }
+.settings-console .diag-pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; padding: 14px; border: 1px solid rgba(var(--ph-rgb), .2); border-radius: 8px; background: rgba(0,0,0,.2); font-size: 13px; line-height: 1.5; }
 .settings-console .con-searching .settings-group:not(:has(.con-hit)) { display: none; }
 .settings-console .con-searching .settings-jumps { display: none; }
 @media (max-width: 680px) {
@@ -277,6 +277,10 @@
   & .ez-chev { width: 8px; height: 8px; opacity: .76; }
   & .ez-open .ez-chev { opacity: 1; }
   & .ez-body { padding: 14px; border-top: none; }
+  & .prov-way .prov-fold-txt { min-width: 0; }
+  & .prov-way :is(.prov-fold-names,.prov-fold-stat) {
+    flex: 0 1 auto; min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere;
+  }
   & .prov-way .prov-fold-body { margin: 4px 0 10px; border: none; padding: 0; gap: 6px; }
   & .prov-list { gap: 3px; }
   & .prov-card { padding: 12px; border-radius: 8px !important; }
@@ -326,7 +330,7 @@
   }
   & #perm-crew .perm-crew-row { padding: 0 12px; background: var(--set-face) !important; }
   & #perm-crew .pc-head {
-    display: grid !important; grid-template-columns: 32px minmax(0,1fr) auto 12px;
+    display: grid !important; grid-template-columns: 32px minmax(0,1fr) auto 16px;
     padding: 8px 0; gap: 2px 12px; align-items: center;
   }
   & #perm-crew .crew-portrait {
@@ -340,11 +344,11 @@
     position: absolute; inset: 0; width: 100%; height: 100%; max-width: none;
     object-fit: none; object-position: 50% 1px; image-rendering: pixelated;
   }
-  & #perm-crew .pc-head .pa-name { grid-area: 1 / 2; color: var(--ph-bright); font-size: 18px; }
+  & #perm-crew .pc-head .pa-name { min-width: 0; white-space: normal; overflow-wrap: anywhere; grid-area: 1 / 2; color: var(--ph-bright); font-size: 18px; }
   & #perm-crew .pc-head .pa-state { grid-area: 2 / 2 / 3 / -1; color: var(--set-muted); white-space: normal; line-height: 1.25; }
   & #perm-crew .perm-crew-row:not([open]) .pc-preset .pa-state { display: none; }
   & #perm-crew .pc-head .pa-mode { grid-area: 1 / 3; border: 0; padding: 0; background: none; color: var(--ph); }
-  & #perm-crew .pc-head .pc-caret { grid-area: 1 / 4; }
+  & #perm-crew .pc-head .pc-caret { grid-area: 1 / 4; width: 18px; line-height: 18px; margin: 0; text-align: center; }
   & #perm-crew .full .pc-head .pa-mode { color: var(--bad); }
   & #perm-crew .pc-axis { padding: 12px 0; }
   & #perm-crew .pc-chips { padding-bottom: 6px; }
@@ -361,23 +365,31 @@
   & :is(#perm-advanced,.perm-offers) > summary:hover { color: var(--ph); }
   @container settings-pane (max-width: 490px) {
     & .settings-pane > .settings-group:has(> #perm-postures) { padding: 13px !important; }
-    & .access-stops button { letter-spacing: 0; font-size: 16px; }
-    & .access-stops button { gap: 4px; }
     & :is(#auto-init,#auto-pace) { grid-template-columns: repeat(2,minmax(0,1fr)); }
     & #perm-crew .pc-head { gap: 2px 8px; }
     & :is(.ez-line,.prov-way .prov-fold-stat) { white-space: normal; }
   }
-  @container settings-pane (max-width: 407px) {
-    & .access-stops button span { display: none; }
+  & #usage-board .uh-scores .bg-stat :is(b,.dim,.bg-stat-k) {
+    white-space: normal; overflow-wrap: anywhere; max-width: 100%; overflow: visible; mask-image: none;
+  }
+  & #budget-spend .bg-stat { overflow-wrap: anywhere; }
+  & #budget-form .bg-name { display: flex; flex-wrap: wrap; gap: 5px 9px; align-items: baseline; }
+  & #budget-form .bg-name .src-badge { margin: 0; line-height: 1.25; }
+  @container settings-pane (max-width: 410px) {
+    & #usage-board .bg-stats.uh-scores { grid-template-columns: minmax(0,1fr); }
+    & #usage-board .uh-scores .bg-stat {
+      display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 3px 10px;
+    }
+    & #usage-board .uh-scores .bg-stat b { justify-self: end; }
+    & #usage-board .uh-scores .bg-stat .dim { grid-column: 1 / -1; }
+    & #perm-crew .pc-reach-chips { grid-template-columns: minmax(0,1fr); }
+    & #perm-crew .pc-rl { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
   }
   @container settings-pane (max-width: 330px) {
-    & .access-head { font-size: 20px; }
-    & #perm-crew .pc-head { grid-template-columns: 32px minmax(0,1fr) 12px; }
+    & #perm-crew .pc-head { grid-template-columns: 32px minmax(0,1fr) 18px; }
     & #perm-crew .pc-head .pc-caret { grid-area: 1 / 3; }
     & #perm-crew .pc-head .pa-mode { grid-area: 2 / 2; justify-self: start; }
     & #perm-crew .pc-head .pa-state { grid-area: 3 / 2 / 4 / -1; }
-    & #perm-postures { --grip: 34px; }
-    & .access-stops button { overflow-wrap: anywhere; align-items: flex-start; }
     & :is(#auto-reach,#brw-mode) { grid-template-columns: 1fr; }
   }
 }
@@ -385,7 +397,7 @@
 /* One range skin for crew and individual access. */
 #screen-game #terms .term:not(.pw):is(.settings-console,.dossier) {
   & :is(#perm-postures,#ag-access-chips) {
-    --grip: 42px; --signal: var(--ph); --lit: var(--ph-bright);
+    container: access-slide / inline-size; --grip: 42px; --signal: var(--ph); --lit: var(--ph-bright);
     margin: 0; padding: 0; display: block;
   }
   & :is(#perm-postures,#ag-access-chips)[data-access="open"] { --signal: var(--bad); --lit: color-mix(in srgb, var(--bad) 62%, white); }
@@ -463,6 +475,20 @@
   & :is(#access-note,#ag-access-note) { margin-top: 10px; font-size: 17px; line-height: 1.3; color: var(--set-light); text-wrap: pretty; }
   & .access-confirm:not([hidden]) { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
   & .access-confirm[hidden] { display: none !important; }
+  & :is(#access-note,#ag-access-note,.access-error,.access-head > span) { min-width: 0; overflow-wrap: anywhere; }
+  & .access-confirm { scroll-margin-block: 10px; }
+  & .access-confirm > button { max-width: 100%; white-space: normal; height: auto; line-height: 1.2; }
+  @container access-slide (max-width: 450px) {
+    & .access-stops button { gap: 3px; letter-spacing: 0; font-size: 16px; text-wrap: balance; }
+    & .access-stops button span { display: none; }
+    & .access-head { font-size: 19px; }
+  }
+  @container access-slide (max-width: 300px) {
+    & .access-stops { gap: 2px; }
+    & .access-stops button { align-items: flex-start; padding: 5px 0; line-height: 1.15; }
+    & .access-confirm > button { flex: 1 1 auto; padding: 8px 6px; }
+    & .access-track { --grip: 34px; }
+  }
   & .access-error:not(:empty) { color: var(--bad); margin-top: 8px; font-size: 16px; }
 }
 #screen-game #terms .term.dossier:not(.pw) #cf-grp-behaves {
@@ -471,7 +497,6 @@
   & #ag-access-card { container-type: inline-size; padding: 14px !important; }
   & #ag-access-plain:not(:empty) { color: var(--ph-bright); line-height: 1.3; }
   & #ag-access-chips { min-width: 0; }
-  & .access-head > span { min-width: 0; overflow-wrap: anywhere; }
   & .cf-access-more > summary {
     cursor: pointer; color: var(--ph-bright); font-size: 17px; padding: 10px 2px;
     border-top: 1px solid var(--set-line); line-height: 1.2;
@@ -479,9 +504,20 @@
   & .cf-access-more { margin-top: 14px; }
   & .ag-tool-count { color: var(--ph-dim); font-size: 16px; }
   & .cf-access-more > summary:hover { color: var(--ph); }
-  @container (max-width: 480px) {
-    & .access-stops button { letter-spacing: 0; font-size: 16px; overflow-wrap: anywhere; }
-    & .access-stops button span { display: none; }
-    & .access-head { font-size: 19px; }
+  & :is(.ag-effective, .perk, .perk-name, .perk-stat, .perk-desc, .cf-desc, .cf-file, .ov-vchip) {
+    min-width: 0; max-width: 100%; overflow-wrap: anywhere; white-space: normal;
+  }
+  & .ag-effective .bb { max-width: 100%; height: auto; white-space: normal; }
+  & .ov-vchip .pc-dots { display: inline-block; white-space: nowrap; margin-right: 5px; }
+  @container (max-width: 460px) {
+    & .ag-effective .perk { grid-template-columns: minmax(0,1fr) !important; }
+    & .ag-effective .perk-stat { justify-self: start; text-align: left; white-space: normal !important; }
+    & .ag-effective .perk-name { color: var(--ph-bright); }
+  }
+  @container (max-width: 360px) {
+    & .cf-group-body, & #ag-access-card, & .cf-access-more .cf-card, & .ag-effective { padding: 8px !important; }
+    & :is(#ag-execution-chips,#ag-approval-chips) { grid-template-columns: minmax(0,1fr); gap: 5px; }
+    & .ov-vchip { padding: 8px; line-height: 1.2; }
+    & .ag-effective .bb { padding-inline: 5px; }
   }
 }
