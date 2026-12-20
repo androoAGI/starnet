@@ -56,7 +56,7 @@ async function quickRun(answers, stopAt, wake = false, mind = null, receipts = [
   assert.deepEqual(result.postures, ['wait']);
   // quick setup never invents a profile: the ONE belief it writes is the mission they typed, in their words, as a stated
   // goal (41b2d015 review — a typed mission that only reached purpose.md stayed a seed and never grounded their posture)
-  assert.deepEqual(JSON.parse(JSON.stringify(result.beliefs)), [['goals', { text: 'Help me prepare weekly client updates.', source: 'onboarding', weight: 'stated' }]], 'quick setup must not invent a personal profile; it files only the typed mission, as stated');
+  assert.deepEqual(JSON.parse(JSON.stringify(result.beliefs)), [['goals', { text: 'Help me prepare weekly client updates.', source: 'onboarding', weight: 'stated' }, {purposeAnswer:true}]], 'quick setup must not invent a personal profile; it files only the typed mission, as stated');
   const chip = await quickRun([{value:'quick'}, {value:'Help me write, debug, and ship software.', label:'Code & build'}, {value:'wait'}]);
   assert.equal(chip.writes[0].purpose, 'Help me write, debug, and ship software.');
   assert.deepEqual(chip.beliefs, [], 'a tapped purpose chip files nothing: its canned line is the station’s wording (purpose.md alone, a seed)');

@@ -2009,7 +2009,8 @@ const App = (() => {
     // persist the provider so a codex agent resumes without a key prompt after a wipe/origin-reset. Like the root, it is
     // the STATION's (the hero's), never the focused crew member's pin — a saved pin reloaded as the station provider (#24).
     const prov = (hero && hero.provider) || ((typeof Harness !== 'undefined' && Harness.getProv) ? Harness.getProv() : undefined);
-    const reasoningEffort = (typeof Harness !== 'undefined' && Harness.getReasoningEffort) ? Harness.getReasoningEffort() : undefined;
+    const reasoningEffort = agent !== hero ? hero.reasoningEffort || undefined :
+      (typeof Harness !== 'undefined' && Harness.getReasoningEffort) ? Harness.getReasoningEffort() : undefined;
     const profile = (typeof ProfileStore !== 'undefined') ? ProfileStore.serialize() : undefined;
     const worksignal = (typeof WorkSignalStore !== 'undefined') ? WorkSignalStore.serialize() : undefined;   // the capability-usage histogram (adaptive recruitment)
     const roster = liveAgents();
@@ -4140,6 +4141,7 @@ const App = (() => {
   }
 
   function enterGame(opts) {
+    const lead = agent;   // station owner stays fixed when COMMS restores a crew conversation
     registerAgent(agent.id, agent.color);
     el('gt-agent').textContent = agent.name;
     el('gt-model').textContent = agent.model;
@@ -4220,7 +4222,7 @@ const App = (() => {
     // give resumed summoned crew their real floor bodies now that the station/geo is loaded (no-op for a
     // single-agent save; summon-during-game spawns its own body directly).
     for (const a of liveAgents()) if (a.id !== agent.id && typeof World.spawnAgent === 'function') World.spawnAgent(a);
-    World.start(); { const open = Workstreams.active ? Workstreams.active() : null; if (open && open.agentId && open.agentId !== agent.id && agents.has(open.agentId)) focusAgent(open.agentId); }   // first frame now paints the fresh floor + crew, never a stale frame of the prior world · a reload reopens the session that was open: its crew member is focused too, so its run goes out on ITS model (it went out on the Overseer's)
+    World.start();
     if (World.resumeBridge) World.resumeBridge();   // re-arm the channel SSE + connector poll if a prior disconnect released them (no-op on first entry)
     if (typeof Build !== 'undefined') {
       // agents: the live multi-agent roster the BAY agent-picker / builder offer. The bay->agent binding
@@ -4257,11 +4259,8 @@ const App = (() => {
         config: { apply: applyAgentConfig, setModel: setAgentModelPin, setPersona: setAgentPersona, setName: setAgentName, setWorkshop: setAgentWorkshop, setApproval: setAgentApproval, setExecutionProfile: setAgentExecutionProfile, setSkin: setAgentSkin, deleteAgent: deleteAgent, crewCount: () => agents.size },   // approval posture and execution profile are independent controls; both persist through the roster
         comms: { openWorkstream: openWorkstream }   // the while-you're-away card's "review" jumps straight to a deliverable's session (2026-07-15)
       });
-      // Presence is already proven by the live roster, link indicator, and COMMS state. Do not
-      // create a fresh persistent notification every time an existing station is reloaded.
     }
-    // STATION SYSTEMS ONLINE: a station whose awakening starts now grows its dock as it is used; one that was
-    // already awake opens with everything online. Keyed by the hero's epoch so a fresh start grows again.
+    // Dock progress belongs to the station's founding date.
     if (typeof Systems !== 'undefined' && Systems.init) {
       try { Systems.init({ epoch: agent && agent.createdAt != null ? agent.createdAt : 'legacy', fresh: !!(opts && opts.awaitingPurpose), crewCount: () => agents.size }); } catch (e) { console.warn('[systems] init failed', e); }
     }
@@ -4359,7 +4358,7 @@ const App = (() => {
     // COMMANDER JOURNEY: the durable sidecar-owned loop connecting goal metrics + verified outcomes to
     // agent-domain mastery, visible adaptation receipts, and expressive station evolution. Separate from XP;
     // never grants capabilities. Init before GoalStore so a just-folded milestone can post immediately.
-    if (typeof JourneyStore !== 'undefined') JourneyStore.init({ epoch: () => agent && agent.createdAt });
+    if (typeof JourneyStore !== 'undefined') JourneyStore.init({ epoch: () => lead && lead.createdAt });
     // G1b STATION-QUEST GENERATOR: subscribe to agent.tool_call and mint a fix-it quest when an agent reaches
     // for a tool its room can't grant (capdenied → playable direction). Init AFTER World.loadStation (its gap
     // check + resolution read World.heroCaps / the live floor) and after QuestStateStore so a resumed save's
@@ -4563,23 +4562,29 @@ const App = (() => {
       grant: (key) => (typeof PermissionsStore !== 'undefined' && PermissionsStore.grant) ? PermissionsStore.grant(key) : false,
       notify: (text, kind) => { if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify(text, kind || 'warn'); }
     });
+    // Restore the saved speaker only after the station has loaded its own profile and progress.
+    const open = Workstreams.active();
+    if (open && open.agentId && open.agentId !== lead.id) {
+      if (opts.awaitingPurpose) {
+        const home = Workstreams.get(Workstreams.generalId());
+        if (home && (home.agentId || 'agent') === lead.id && home.conversationMode !== 'group') Workstreams.switch(home.id);
+        else Workstreams.create(lead.name, { agentId: lead.id });
+      } else if (agents.has(open.agentId)) focusAgent(open.agentId);
+    }
     Chat.init({ system: agent.systemPrompt, name: agent.name, ws: Workstreams.active(), onTurn: persist });
     beginBridgeAuthorityGate();   // Chat mounted the four boot claims; hold them together until the bridge proves itself
-    // G2 RETURN RITUAL: arm the durable lastSeenAt heartbeat and (once per session, never during the
-    // awakening) fire the while-you-were-away digest for unattended runs the sidecar recorded. The
-    // store reads /api/runs + /api/cron itself and hands the rows to Chat.awayDigest; rating a row
-    // rides the same rate-the-work path as an attended run. Init AFTER Chat.init so the beat can render.
+    // Return and night-shift reports mount after Chat and stay quiet during the interview.
     if (typeof ReturnStore !== 'undefined') ReturnStore.init({ enabled: !opts.awaitingPurpose });
     // NS-4 MORNING REPORT: once per session (never during the awakening), on a genuine return, fetch the night-shift
     // status + autonomy ledger + drafts and surface ONE honest COMMS digest — the acts fired AND the declined half
     // (which gate held them back), or the one plain "did nothing and why" sentence. Own durable away-stamp so it and
     // ReturnStore never race one value; rides Chat.nudge (one-beat-at-a-time + vanish()). Init AFTER Chat.init.
-    if (typeof NightReportStore !== 'undefined') NightReportStore.init({ enabled: !opts.awaitingPurpose, agentId: agent.id });
+    if (typeof NightReportStore !== 'undefined') NightReportStore.init({ enabled: !opts.awaitingPurpose, agentId: lead.id });
     // NS VISIBILITY (live-session unseen-drafts nudge): the morning report only fires on app-CLOSURE absence; an app
     // left OPEN while away accumulates reason-only drafts the Commander never sees. This polls the drafts while the
     // app is open and, when N+ are unseen, surfaces ONE gentle "review?" nudge that opens the NIGHT SHIFT panel. Rides
     // Chat.nudge (one-beat-at-a-time) + a shared durable seen-stamp with the morning report. Init AFTER Chat.init.
-    if (typeof NightDraftNudge !== 'undefined') NightDraftNudge.init({ enabled: !opts.awaitingPurpose, agentId: agent.id });
+    if (typeof NightDraftNudge !== 'undefined') NightDraftNudge.init({ enabled: !opts.awaitingPurpose, agentId: lead.id });
     // W3 AWAY-WORKSHOP RETURN CARD: on attach (once per session, never during the awakening) poll
     // /api/workshop/pending and hand the oldest undecided manifest to Chat.workshopReturn — the same
     // one-post-run-beat slot the digest rides. Keep/Later/Discard route back through WorkshopStore.decide.
@@ -4593,7 +4598,7 @@ const App = (() => {
     // THE ONE RETURN REPORT: boot + the first input after a real absence ask the sidecar for ONE briefing of every
     // unattended outcome (routines, builds, loops, drafts, failures) and deliver it into ONE pinned session. The
     // older per-surface return beats (digest, morning report, drafts nudge, workshop reveal) stand down while it is live.
-    if (typeof Briefing !== 'undefined') Briefing.init({ enabled: !opts.awaitingPurpose, agentId: agent.id });
+    if (typeof Briefing !== 'undefined') Briefing.init({ enabled: !opts.awaitingPurpose, agentId: lead.id });
     if (typeof RemoteView !== 'undefined') RemoteView.init();   // the station picture a paired phone sees (drawn only while one is looking)
     if (typeof RemoteSessions !== 'undefined') RemoteSessions.init();   // phone conversations show up as desk sessions
     // Delegated-session recovery: if no page received the live delivery (or another open page won the ACK race
@@ -4738,19 +4743,12 @@ const App = (() => {
     // entered project = start a session anchored to it.
     { const ap = el('ws-addproject'); if (ap) ap.onclick = () => { beginAddProject(); }; }
     if (opts.awaitingPurpose && typeof Onboarding !== 'undefined') {
-      // THE AWAKENING — a guided first meeting that authors identity/purpose/context/operating-manual.md
-      // while the room rises from dark to first light. Replaces the old single "what is my purpose?" beat.
-      /* THE AGENT BEING MET, NOT THE ONE ON THE LINE (support 11-21, "existing station blocked by onboarding"): `agent` is
-         whoever COMMS is focused on, and a rail click on a crew member's session refocuses it while the questions are up.
-         The answers, the live prompt the generated beats read, and the onboarded mark then landed on that crew member, the
-         lead was saved not onboarded, and every relaunch opened GET ACQUAINTED again. Every write names the met agent. */
-      const met = agent;
+      // A rail click during the interview can change focus. Keep every answer with the Overseer.
+      const met = lead;
       Onboarding.start({
-        name: agent.name, agy: met.provider === 'antigravity',
-        role: agent.role || 'orchestrator',                  // the first agent wakes as the station's ORCHESTRATOR — the ceremony frames it as the lead
-        docs: agentDocs(agent),
-        wake: !!opts.wake,
-        persona: (typeof Personas !== 'undefined') ? Personas.get(agent.personaId) : null,   // the voice was chosen on the create screen — the awakening acknowledges it instead of re-asking
+        name: met.name, agy: met.provider === 'antigravity',
+        role: met.role || 'orchestrator', docs: agentDocs(met), wake: !!opts.wake,
+        persona: (typeof Personas !== 'undefined') ? Personas.get(met.personaId) : null,
         specialty: opts.specialty || null,                   // (reserved) a pre-specced wake skips re-asking the mission; the orchestrator authors it live
         commit: patch => applyAgentConfig(patch, met.id),    // each answer folds a real doc into the met agent's prompt + persists
         /* CHOOSE YOUR STATION (2026-09-28): the awakening's last question builds a work preset over the UNTOUCHED

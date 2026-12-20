@@ -186,6 +186,15 @@
     const pristine = seeds.filter(b => (b.updatedAt || 0) === (b.createdAt || 0));
     return pristine.length === 1 ? pristine[0] : null;
   }
+  const linkedPlan = (plans, seed) => plans?.some(g => g.sourceBeliefId === seed.id);
+  // When a resumed interview accepts the mission, promote only the doc's
+  // untouched copy. A goal plan or pin can already refer to that id.
+  function purposeSeedId(dossier, answer, plans) {
+    if (!dossier?.seededFrom?.purpose) return null;
+    const seed = untouchedSeed(dossier, 'goals', dossier.seedText?.purpose);
+    if (!seed || (seed.text !== clip(answer) && linkedPlan(plans, seed))) return null;
+    return seed.id;
+  }
   function seedFromDocs(dossier, docs, now, opts) {
     if (!dossier) return dossier;
     docs = docs || {};
@@ -209,7 +218,13 @@
         const was = typeof dossier.seedText[s.doc] === 'string' ? dossier.seedText[s.doc] : undefined;
         if (was === clipped) continue;
         const seed = untouchedSeed(dossier, s.dim, was);
-        if (seed && seed.text !== clipped) upsert(dossier, s.dim, { id: seed.id, text: clipped }, now);
+        if (seed && seed.text !== clipped) {
+          // Keep a confirmed plan attached to its original mission. A typed
+          // answer already exists here. A chip still needs its own doc seed.
+          if (s.doc === 'purpose' && linkedPlan(opts.plans, seed)) {
+            if (!dossier.dims.goals.some(b => b.text === clipped)) upsert(dossier, 'goals', { text:clipped, source:'onboarding', weight:'seed' }, now);
+          } else upsert(dossier, s.dim, { id:seed.id, text:clipped }, now);
+        }
         if (seed || was !== undefined) dossier.seedText[s.doc] = clipped;
         continue;
       }
@@ -358,5 +373,5 @@
     return d;
   }
 
-  return { fresh, hydrate, upsert, forget, setPinned, beliefs, seedFromDocs, composeBlock, provenance, purgeRuns, derived, runIdsOf, summary, weightOf, EXPLORING, DIMS, DIM_KEYS, WEIGHTS, BLOCK_CHARS, TEXT_CHARS };
+  return { fresh, hydrate, upsert, forget, setPinned, beliefs, seedFromDocs, purposeSeedId, composeBlock, provenance, purgeRuns, derived, runIdsOf, summary, weightOf, EXPLORING, DIMS, DIM_KEYS, WEIGHTS, BLOCK_CHARS, TEXT_CHARS };
 });

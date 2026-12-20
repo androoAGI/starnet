@@ -395,7 +395,7 @@ const Onboarding = (() => {
       // BEFORE purpose.md commits, exactly as the synthesis path does (the doc seed then dedupes to nothing). A tapped
       // chip's canned line stays the doc seed: it is the station's wording, not theirs.
       const typedPurpose = !isSkip && s.field === 'purpose' && !s.dossierDim && (!!res.custom || !(s.options || []).some(x => x && x.value === text));
-      if (typedPurpose && typeof DossierStore !== 'undefined' && DossierStore.upsert) { DossierStore.upsert('goals', { text, source: 'onboarding', weight: 'stated' }); ink('goals', text); }
+      if (typedPurpose && typeof DossierStore !== 'undefined' && DossierStore.upsert) { DossierStore.upsert('goals', { text, source: 'onboarding', weight: 'stated' }, {purposeAnswer:true}); ink('goals', text); }
       if (!isSkip && commit) { const patch = s.build(text); if (patch) commit(patch); }
       if (!isSkip && s.field === 'purpose') purposeSaid = text;   // the station pick reads what they said they want help with
       // a beat that targets a dossier dimension (not a config .md) writes its answer STRAIGHT to the station-wide
@@ -852,12 +852,13 @@ const Onboarding = (() => {
         const accepted = purposeT === proposed;
         if (accepted && commit) commit({ context: conversation.map(t => t.answer).join('\n\n') });
         if (!accepted) firstTask = grabbedMove = '';
+        let missionId;
         if (typeof DossierStore !== 'undefined' && DossierStore.upsert) {
           if (grabbedMove) {
             const text = firstTask ? 'Chose this first draft for review: “' + grabbedMove + '”' : grabbedMove;
             DossierStore.upsert('goals', {text,source:'onboarding',weight:firstTask?'synth':'stated'});
           }
-          DossierStore.upsert('goals', {text:purposeT, source:'onboarding', weight:accepted && !direct?'synth':'stated'});
+          missionId = DossierStore.upsert('goals', {text:purposeT, source:'onboarding', weight:accepted && !direct?'synth':'stated'}, {purposeAnswer:true});
           ink('goals', purposeT);
         }
         // THE MISSION BECOMES A PLAN (USER-STUDY LOOP). A mission grounded in something the Commander actually
@@ -866,11 +867,9 @@ const Onboarding = (() => {
         // instead of waiting for a first clean task run. The draft is the existing decomposition (one reason-only
         // call); nothing is saved until the Commander confirms it below.
         if (typeof GoalStore !== 'undefined' && GoalStore.proposeDecomposition && typeof DossierStore !== 'undefined' && DossierStore.beliefs) {
-          // the belief THIS beat just wrote = the NEWEST goals belief (upsert without an id always appends). Never an
-          // exact-text find: the dossier trims + caps a belief at 280 chars, so a long mission in the Commander's own
-          // words never matched (the offer silently vanished), and an identical older belief would win the find.
+          // A resumed mission keeps its seed id. A fresh answer appends a new goal.
           const goalsNow = DossierStore.beliefs('goals') || [];
-          const newest = goalsNow[goalsNow.length - 1];
+          const newest = missionId ? goalsNow.find(g => g.id === missionId) : goalsNow[goalsNow.length - 1];
           const head = s => String(s || '').trim().slice(0, 40);
           const missionBelief = (newest && newest.text && head(newest.text) === head(purposeT)) ? newest : null;
           if (missionBelief) pathPending = Promise.resolve(GoalStore.proposeDecomposition(missionBelief)).catch(() => null);
