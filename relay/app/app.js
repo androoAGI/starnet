@@ -345,11 +345,14 @@
     const client = S.client, read = S.threadsRead = {};
     let reply;
     try { reply = await call('threads', { limit: 300 }); } catch (_) { reply = null; }
-    if (S.client !== client || S.threadsRead !== read) return;
-    if (reply && reply.ok && Array.isArray(reply.data)) {
-      S.threads = reply.data;
-      S.threadsState = 'ready';
-    } else S.threadsState = 'failed';
+    if (S.client !== client) return [];
+    const rows = reply && reply.ok && Array.isArray(reply.data) ? reply.data : null;
+    if (S.threadsRead === read) {
+      if (rows) S.threads = rows;
+      S.threadsState = rows ? 'ready' : 'failed';
+    }
+    // A notification may still need its own lookup while a newer list request is pending.
+    return rows || [];
   }
   async function refreshRoutines() { try { const r = await call('routines'); if (r.ok) S.routines = r.data; } catch (_) {} }
   async function refreshAll() {
@@ -882,9 +885,15 @@
   async function openFromPush(url) {
     const m = /^#thread=([A-Za-z0-9_-]{1,64})$/.exec(String(url || ''));
     if (m) {
-      let t = S.threads.find(x => x.streamId === m[1]);
-      if (!t) { await refreshThreads(); t = S.threads.find(x => x.streamId === m[1]); }
-      const agentId = (t && t.agentId) || (((S.activity && S.activity.done) || []).find(r => r.streamId === m[1]) || {}).agentId || S.target;
+      const matches = x => x.streamId === m[1];
+      let t = S.threads.find(matches);
+      if (!t) {
+        const rows = await refreshThreads();
+        t = S.threads.find(matches) || rows.find(matches);
+      }
+      const activity = S.activity || {};
+      const agentId = (t && t.agentId) || ((activity.live || []).find(matches) || (activity.done || []).find(matches) || {}).agentId;
+      if (!agentId) { setTab('sessions'); toast('Could not find this session.', true); return; }
       openThread(m[1], agentId); return;
     }
     if (url === '#needs') { closeViewer(); setTab('station'); }

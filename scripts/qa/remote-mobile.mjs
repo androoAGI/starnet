@@ -251,6 +251,26 @@ try {
   await run('window.listReply = null');
   await sessions();
   await waitFor('!byId("view").innerText.includes("Could not refresh sessions") && document.querySelectorAll(".list .row").length === 3');
+  // A push can need the owner before the list has loaded. A second refresh must not
+  // redirect the reply to whichever agent was selected for a new task.
+  await agent(0);
+  await run('window.listReply = {ok:true, data:[]}');
+  await sessions();
+  await waitFor('byId("view").innerText.includes("No sessions yet")');
+  const notify = () => run('navigator.serviceWorker.dispatchEvent(new MessageEvent("message", {data:{type:"open", url:"#thread=s3"}}))');
+  await run('window.listReply = new Promise(resolve => { window.finishLookup = resolve; }); true');
+  await notify();
+  await run('window.listReply = new Promise(resolve => { window.finishRefresh = resolve; }); true');
+  await sessions();
+  await run('window.finishLookup({ok:true, data:[{streamId:"s3", agentId:"forge"}]})');
+  await waitFor('!byId("bar-sub").hidden');
+  assert.equal(await run('byId("bar-sub").textContent'), 'FORGE', 'push keeps the session owner across concurrent refreshes');
+  await run('window.finishRefresh({ok:true, data:[]})');
+  await back();
+  await run('window.listReply = {ok:false}');
+  await notify();
+  await waitFor('byId("view").innerText.includes("Could not load sessions")');
+  assert(await run('byId("bar-sub").hidden'), 'unknown session owner cannot fall back to the selected agent');
   assert.deepEqual(await run('window.errors'), []);
 } finally {
   // Let Chrome release its profile locks before cleaning up on Windows.
