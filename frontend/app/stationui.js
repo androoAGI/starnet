@@ -1220,15 +1220,32 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       if (typeof open[k]._reseatDock === 'function') open[k]._reseatDock();
     } finally { document.body.removeAttribute('data-fam-switch'); }
   }
+  // Only a fresh Work press goes to Home. Another press collapses the current
+  // sheet without discarding the editor, coaching history or run in progress.
+  function toggleWork() {
+    const z = k => parseInt(open[k].style.zIndex, 10) || 0;
+    const keys = Object.keys(open).filter(k => open[k] && !open[k]._closing).sort((a,b) => z(b) - z(a));
+    const work = keys.filter(k => ['workflows','tasks','deliverables','automation'].includes(k));
+    if (!work.length) return false;
+    const key = work.find(k => !minimized[k]);
+    if (!key) restoreTerm(work[0]);
+    else if (key !== keys.find(k => !minimized[k])) { open[key].style.zIndex = U.zTop(); sfx('open'); }
+    else minimizeTerm(key);
+    return true;
+  }
+
   // Reuse an existing family window, including a minimized or buried draft.
   function toggleFamily(famId) {
     const fam = FAMILIES[famId]; if (!fam) return;
     const showing = Object.keys(open).filter(k => open[k] && !minimized[k] && familyOf(k) === famId);
     if (showing.length) {
-      const k = showing[0], z = e => (parseInt(e.style.zIndex, 10) || 0);
+      const z = e => (parseInt(e.style.zIndex, 10) || 0);
+      const k = showing.reduce((a,b) => z(open[a]) >= z(open[b]) ? a : b);
       const maxZ = Object.keys(open).filter(x => !minimized[x]).reduce((m, x) => Math.max(m, z(open[x])), 0);
       if (z(open[k]) < maxZ) { open[k].style.zIndex = U.zTop(); sfx('open'); return; }
-      requestCloseTerm(k); return;
+      if (famId !== 'system' && windowDirty(open[k])) minimizeTerm(k);
+      else requestCloseTerm(k);
+      return;
     }
     const min = Object.keys(open).find(k => open[k] && minimized[k] && familyOf(k) === famId);
     if (min) { restoreTerm(min); return; }
@@ -1267,7 +1284,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         try { (termFocusables(w)[0] || w).focus(); } catch (_) {}
         return;
       }
-      requestCloseTerm(key);
+      if (key === 'apps' && windowDirty(w)) minimizeTerm(key);
+      else requestCloseTerm(key);
       return;
     }
     // Mode-exclusivity: a dock panel and full-screen BUILD MODE must never be mounted at once.
@@ -1664,9 +1682,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   function syncBB() {
     const bell = $('#tb-notifs');
     if (bell) bell.setAttribute('aria-expanded', String(!!open.notifs && !minimized.notifs));
-    document.querySelectorAll('#bottombar [data-term]').forEach(b => b.classList.toggle('active', !!open[b.dataset.term]));
+    document.querySelectorAll('#bottombar [data-term]').forEach(b => b.classList.toggle('active', !!open[b.dataset.term] && !minimized[b.dataset.term]));
     $('#bb-work')?.classList.toggle('active', ['workflows','tasks','deliverables','automation'].some(k => open[k] && !minimized[k]));
-    document.querySelectorAll('.bb-grp[data-family]').forEach(b => b.classList.toggle('active', Object.keys(open).some(k => open[k] && familyOf(k) === b.dataset.family)));
+    document.querySelectorAll('.bb-grp[data-family]').forEach(b => b.classList.toggle('active', Object.keys(open).some(k => open[k] && !minimized[k] && familyOf(k) === b.dataset.family)));
   }
 
   /* ============== CONSOLE MODE — the large two-pane window framework ==============
@@ -13376,7 +13394,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // GROWTH Tier 3: repaint the Settings AUTONOMY panel's EARNED badge if it is open (no-op otherwise — the paint fn
   // queries its own (possibly detached) host nodes, so a closed panel costs nothing). Called after a trust accept.
   const repaintAutonomy = () => { try { if (repaintAutonomyDial) repaintAutonomyDial(); } catch (_) {} };
-  return { init, enter, setRoster, leave, clearRunning, runningCount: () => runningAgents.size, isAgentRunning: (id) => agentLive(id), notify, warnIfStationLacksKey, settleNotifs, waitingNotifKeys, seenSession, storedWaits, settleStoredWait, flashSave, refreshSave: () => refreshSaveDurability(), offerPreservedSaves, openAgent, filterCrew, refreshCrew: () => crewTick(), openArcade, toggleTerm, openTerm, focusProvider, showTerm, showAgent, notifsMarkRead, notifsClear, badges, openDesk, closeTerm, rerender, invalidate, refreshBoard: refreshBoardLive, pokeQuests, setTheme, getTheme, setLook, lookNow, lookOptions, repaintAutonomy, initiativeLabel, refreshSystems, toggleFamily, familyOf, registerWindow, h, motionRestState, reseatToasts };
+  return { init, enter, setRoster, leave, clearRunning, runningCount: () => runningAgents.size, isAgentRunning: (id) => agentLive(id), notify, warnIfStationLacksKey, settleNotifs, waitingNotifKeys, seenSession, storedWaits, settleStoredWait, flashSave, refreshSave: () => refreshSaveDurability(), offerPreservedSaves, openAgent, filterCrew, refreshCrew: () => crewTick(), openArcade, toggleWork, toggleTerm, openTerm, focusProvider, showTerm, showAgent, notifsMarkRead, notifsClear, badges, openDesk, closeTerm, rerender, invalidate, refreshBoard: refreshBoardLive, pokeQuests, setTheme, getTheme, setLook, lookNow, lookOptions, repaintAutonomy, initiativeLabel, refreshSystems, toggleFamily, familyOf, registerWindow, h, motionRestState, reseatToasts };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { visibleTerminalRect, clampTerminalSize };
