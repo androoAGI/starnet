@@ -306,6 +306,47 @@ const jpeg = () => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.
     A.eq(list.length, 121, 'all 121 sessions are listed');
     A.ok(list.some(t => t.streamId === 'ws_quiet' && t.preview === 'what I asked from the phone'), 'a session whose turns live only in the station record is not hidden as blank');
   }
+  // A growing desktop save used to make the entire Remote list fail on the 2,001st cached row.
+  // Keep the real store's proof limit, including for one long conversation and its undone rows.
+  {
+    const io = require('../sidecar/transcript-history.js').makeMemoryTranscriptIo();
+    const session = (id, n, at) => ({ id, title: id, agentId: 'nova', lastActiveAt: at,
+      history: Array.from({ length: n }, (_, i) => io.appendDurable({ streamId: id, agentId: 'nova',
+        role: 'user', content: id + ' question ' + i, ts: i + 1 })) });
+    const desks = Array.from({ length: 25 }, (_, i) => session('ws_' + i, 80, 5000 + i));
+    const long = session('ws_long', 2001, 6000);
+    for (const w of [desks[0], long]) io.appendDurable({ streamId: w.id, kind: 'retract', role: 'system',
+      reason: 'undo', targets: [w.history.at(-1).rowId] });
+    const store = require('../sidecar/transcriptstore.js').makeTranscriptStore({ io, clock: { now: () => 7000 } });
+    const batches = [], reads = [];
+    const large = makeRemoteHost({ now: () => 7000, roster: () => [], deskSessions: () => desks, transcript: {
+      view: store.view,
+      cacheRetractionsBatch(rows) { batches.push(rows.length); return store.cacheRetractionsBatch(rows); },
+      cacheRetractions(id, ids) { reads.push(ids.length); return store.cacheRetractions(id, ids); }
+    } });
+    const gw = makeGateway({ host: large, now: () => 7000 });
+    const list = limit => gw.call({ verb: 'threads', args: { limit } });
+    const open = () => gw.call({ verb: 'thread', args: { streamId: long.id, limit: 2 } });
+    A.eq((await list(300)).data.filter(w => w.source === 'desk').length, 25, '2,000 cached messages across 25 desktop sessions fit one proof');
+    A.eq(batches.splice(0), [2000], 'full proof with no empty extra batch');
+    desks.push({ ...long, history: long.history.slice(0, 1) });
+    const first = await list(1);
+    A.ok(first.ok && first.data.length === 1 && first.data[0].streamId === long.id, '2,001 messages still list the newest session with limit one');
+    A.eq(batches.splice(0), [2000, 1], 'the list limit never truncates verification');
+    desks[25] = long;
+    const all = await list(300);
+    A.eq(batches.splice(0), [2000, 2000, 1], 'large saves use bounded proofs across sessions');
+    A.ok(all.ok && all.data.length === 26 && all.data[0].preview === 'ws_long question 1999' &&
+      all.data.find(w => w.streamId === 'ws_0').preview === 'ws_0 question 78', 'previews exclude undos from the first and last batches');
+    const page = await open();
+    A.ok(page.ok && page.data.map(row => row.content).join('|') === 'ws_long question 1998|ws_long question 1999', 'a long session opens without reviving the undone tail');
+    A.eq(reads, [2000, 1], 'one conversation respects the same proof limit');
+    long.history.push({ rowId: 999999, role: 'user', content: 'missing' });
+    A.eq([(await list(1)).ok, (await open()).ok], [false, false], 'an unproven final batch cannot return a partial list or conversation');
+    long.history.pop();
+    long.history.push({ rowId: desks[0].history[0].rowId, role: 'user', content: 'conflicting owner' });
+    A.eq((await list(300)).ok, false, 'a second stream cannot claim a row from an earlier batch');
+  }
   // a file read for an agent that does not exist makes nothing
   A.eq((await hl.fetchFile({ agentId: 'ghost', path: 'x.txt', offset: 0, length: 10 })).ok, false, 'no file read (and no folder) for a made-up agent');
   // a phone reads only what the station showed it: the agent's own workspace, or a file a run/deliverable recorded

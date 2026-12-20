@@ -107,6 +107,19 @@ function makeRemoteHost(d) {
     try { return new Set(((d.workerThreadIds && d.workerThreadIds()) || []).map(String)); }
     catch (e) { note('remote.host.workerThreads', e); return new Set(); }
   }
+  // The transcript store checks at most 2,000 identities per request. Keep nearby row IDs together
+  // on disk, and finish every check before using any cached turn, even for a one-session preview.
+  const PROOF_BATCH = 2000;
+  function cachedUndos(ids, prove, label) {
+    if (ids.length > PROOF_BATCH) ids.sort((a, b) => a - b);
+    const undone = [];
+    for (let i = 0; i < ids.length; i += PROOF_BATCH) {
+      const proof = prove(ids.slice(i, i + PROOF_BATCH));
+      if (!proof || proof.state !== 'done' || !Array.isArray(proof.retracted)) throw new Error('Cached ' + label + ' identity could not be proved');
+      undone.push(...proof.retracted);
+    }
+    return undone;
+  }
   const STATION_TURNS = 2000;
   function stationTurns(streamId, limit, more) {
     try {
@@ -150,11 +163,11 @@ function makeRemoteHost(d) {
     const ids = [...new Set(local.filter(row => row && row.idFrom !== 'collision' &&
       (!row.streamId || row.streamId === streamId) && Number.isSafeInteger(row.rowId) && row.rowId > 0).map(row => row.rowId))];
     if (ids.length) {
-      const proof = typeof d.transcript.cacheRetractions === 'function' && d.transcript.cacheRetractions(streamId, ids);
-      if (!proof || proof.state !== 'done') throw new Error('Cached transcript identity could not be proved');
-      const retracted = new Set(proof.retracted);
-      projection.turns = projection.turns.filter(row => !retracted.has(row.rowId));
-      projection.identity = Object.assign({ streamId }, projection.identity, { retracted: proof.retracted });
+      const retracted = cachedUndos(ids, batch => typeof d.transcript.cacheRetractions === 'function' &&
+        d.transcript.cacheRetractions(streamId, batch), 'transcript');
+      const removed = new Set(retracted);
+      projection.turns = projection.turns.filter(row => !removed.has(row.rowId));
+      projection.identity = Object.assign({ streamId }, projection.identity, { retracted });
     }
     const all = SteeringMessage.displayRows(mergeCanonical(local, projection.turns, projection.identity)).filter(keeps(more)).map(r => Object.assign({}, r, { content: redactText(r.content) }, typeof r.typed === 'string' ? { typed: redactText(r.typed) } : null));
     return Number(limit) > 0 ? all.slice(-Number(limit)) : all;
@@ -167,28 +180,23 @@ function makeRemoteHost(d) {
     const rows = d.transcript.view('display', null, { op: 'streams', limit: 500, previewChars: 140 }) || [];
     const stationHas = new Set(rows.filter(r => Number(r.turns) > 0).map(r => r.streamId));
     const workers = workerStreams();
-    const sessions = deskSessions(), candidates = [], seenKeys = new Set();
+    const sessions = deskSessions(), owners = new Map();
     for (const w of sessions) {
       if (o.agentId && String(w.agentId || 'agent') !== o.agentId) continue;
-      for (const row of (Array.isArray(w.history) ? w.history : []).filter(isProse)) {
-        if (row.idFrom === 'collision' || (row.streamId && row.streamId !== w.id) || !Number.isSafeInteger(row.rowId) || row.rowId <= 0) continue;
-        const key = JSON.stringify([w.id, row.rowId]);
-        if (!seenKeys.has(key)) {
-          seenKeys.add(key); candidates.push({ streamId: w.id, rowId: row.rowId });
-          if (candidates.length > 2000) throw new Error('Cached thread-list identity exceeds its proof capacity');
-        }
+      for (const row of Array.isArray(w.history) ? w.history : []) {
+        if (!isProse(row) || row.idFrom === 'collision' || (row.streamId && row.streamId !== w.id) || !Number.isSafeInteger(row.rowId) || row.rowId <= 0) continue;
+        // Ownership is global, including when the conflicting copies would land in different batches.
+        if (owners.has(row.rowId) && owners.get(row.rowId) !== w.id) throw new Error('Cached thread-list identity could not be proved');
+        owners.set(row.rowId, w.id);
       }
     }
-    let retracted = new Set();
-    if (candidates.length) {
-      const proof = typeof d.transcript.cacheRetractionsBatch === 'function' && d.transcript.cacheRetractionsBatch(candidates);
-      if (!proof || proof.state !== 'done') throw new Error('Cached thread-list identity could not be proved');
-      retracted = new Set(proof.retracted.map(row => JSON.stringify([row.streamId, row.rowId])));
-    }
+    const undone = cachedUndos([...owners.keys()], batch => typeof d.transcript.cacheRetractionsBatch === 'function' &&
+      d.transcript.cacheRetractionsBatch(batch.map(rowId => ({ streamId: owners.get(rowId), rowId }))), 'thread-list');
+    const retracted = new Map(undone.map(row => [row.rowId, row.streamId]));
     for (const w of sessions) {
       const agentId = String(w.agentId || 'agent');
       const hist = Array.isArray(w.history) ? w.history.filter(row => isProse(row) &&
-        ((row.streamId && row.streamId !== w.id) || !retracted.has(JSON.stringify([w.id, row.rowId])))) : [];
+        ((row.streamId && row.streamId !== w.id) || retracted.get(row.rowId) !== w.id)) : [];
       seen.add(w.id);
       if (o.agentId && agentId !== o.agentId) continue;
       // an untouched blank session (no title, or only the agent's own name as one, and nothing recorded anywhere) is
