@@ -1620,8 +1620,7 @@ const App = (() => {
   // what the station said when it last refused a roster push ({ degraded, stale, behind, error }), null when no answer came —
   // so a reverted control says what actually happened, never "try again once the station is reachable" when it answered
   let rosterRefusal = null;
-  // the rows of this page's last ACCEPTED roster push (agentId -> its JSON): a page behind the station sends which rows it
-  // changed since, so the station merges them row by row instead of refusing it (sidecar handleRoster, mergeRosterRows)
+  // Last accepted roster (agentId -> JSON) for row-by-row merging of pushes from a page behind the station.
   let rosterAccepted = new Map();
   // agents this page means to RAISE to full access on its next roster push although the station never saw them ask-first
   // (onboarding's FULL ACCESS pick: the first push has no accepted row to compare with). GHSA-2hpj #1: see pushRoster.
@@ -4256,7 +4255,8 @@ const App = (() => {
             : Harness.contextState(agent ? agent.id : 'agent');
         },
         activity: () => (World.getActivity ? World.getActivity() : 'idle'),
-        config: { apply: applyAgentConfig, setModel: setAgentModelPin, setPersona: setAgentPersona, setName: setAgentName, setWorkshop: setAgentWorkshop, setApproval: setAgentApproval, setExecutionProfile: setAgentExecutionProfile, setSkin: setAgentSkin, deleteAgent: deleteAgent, crewCount: () => agents.size },   // approval posture and execution profile are independent controls; both persist through the roster
+        config: { apply: applyAgentConfig, setModel: setAgentModelPin, setPersona: setAgentPersona, setName: setAgentName, setWorkshop: setAgentWorkshop, setApproval: setAgentApproval, setExecutionProfile: setAgentExecutionProfile, setSkin: setAgentSkin, deleteAgent: deleteAgent, crewCount: () => agents.size,
+          setCrewAccess: (crew, choice) => CrewAccess.applyCrew(crew, choice, { api: Harness.api, liveAgents, accepted: () => rosterAccepted, persist }) },
         comms: { openWorkstream: openWorkstream }   // the while-you're-away card's "review" jumps straight to a deliverable's session (2026-07-15)
       });
     }

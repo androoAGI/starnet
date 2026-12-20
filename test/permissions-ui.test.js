@@ -1,6 +1,6 @@
 'use strict';
 // permissions-ui.test.js — source-lock that the Permissions Panel is wired into the SETTINGS view (stationui.js):
-// the never→fully-autonomous level row, the standing-grant list, and the store hooks that drive them. A grep-style
+// the crew access slider, the standing-grant list, and the store hooks that drive them. A grep-style
 // guard (mirrors autonomy-ui / autojobs-ui) so the panel can't silently regress out of the build.
 const assert = require('assert');
 const fs = require('fs'); const path = require('path');
@@ -14,8 +14,7 @@ let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
 // Each block header is a real .ms-h (the shared divider-rule idiom), not body-weight .set-row prose —
 // that flatness is exactly what made the pane unreadable before the 08-05 spacing pass.
 ok(/<h4 class="ms-h">EACH CREW MEMBER/.test(src), 'the crew list is a real section header');
-// ONE QUESTION (2026-10-04, Andrew: "make it less confusing"): the unattended ladder lives in AUTONOMY only (a
-// posture still sets it), and the two sweep buttons that repeated the postures are gone.
+// The unattended ladder lives in AUTONOMY only. Crew Access never writes it.
 ok(!/ONE-STEP AUTONOMY/.test(src) && !/id="perm-level"/.test(src), 'no second copy of the AUTONOMY ladder on the permissions pane');
 ok(!/id="perm-full-all"/.test(src) && !/id="perm-ask-all"/.test(src), 'no whole-station sweep buttons repeating the postures');
 ok(/<h4 class="ms-h"[^>]*>STANDING APPROVALS/.test(src), 'standing-approvals header is a real section header');   // org P02: it carries an id + the consent-timeout data-tip
@@ -31,16 +30,14 @@ ok(/id="perm-postures"/.test(src) && /const paintPostures = \(\) =>/.test(src), 
 for (const p of ['CHECK WITH ME', 'LET IT WORK', 'FULL ACCESS']) ok(new RegExp("label: '" + p + "'").test(src), 'posture offered: ' + p);
 // TRUTH: a posture is a shortcut for SETTING values, never a badge claiming one. It lights only when
 // every component matches, the override outranks it, and applying counts what actually changed.
-ok(/const activePosture = \(\) => \{[\s\S]{0,700}present\.every\(a =>[\s\S]{0,300}snap\.level === P\.level\)/.test(src),
-  'a posture matches only when EVERY component matches the live state');
+ok(src.includes('STATION_POSTURES.find(P => present.every(a => agentPostureOf(a) === P))') && !src.includes('snap.level === P.level'),
+  'a posture matches only when every agent has both axes, independently of autonomy');
 ok(/if \(!snap\.loaded \|\| snap\.masterBypass \|\| snap\.envFullAccess\) return null;/.test(src),
   'the master override outranks every posture (no card may claim a bypassed station)');
 const slider = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'accessslider.js'), 'utf8');
 ok(/current: activePosture\(\)/.test(src) && slider.includes("live.lock || 'CUSTOM'"), 'a hand-tuned station reads CUSTOM');
-ok(/const done = res\.filter\(r => r\.ok\)\.length;/.test(src) && /r\.done \+ ' of ' \+ r\.of \+ ' crew set to '/.test(src),
-  'applying a posture reports the number that ACTUALLY changed');
-ok(src.includes('ok = await savePosture(a, P)') &&
-  /if \(complete\) \{[\s\S]{0,100}await PermissionsStore\.setLevel/.test(src), 'wait for the confirmed crew before changing autonomy');
+ok(src.includes('await access.config.setCrewAccess(present.slice(), P)') && appSrc.includes('CrewAccess.applyCrew(crew, choice,'),
+  'crew presets use one confirmed roster patch for the exact crew');
 ok(/STATION_POSTURES[\s\S]{0,900}profile: 'station-gear'[\s\S]{0,900}profile: 'trusted-project'[\s\S]{0,900}profile: 'this-computer'/.test(src),
   'postures only ever name LOCAL-runtime profiles (Docker/SSH need a probe and a saved target)');
 ok(/CrewAccess\.mount\(postureWrap, STATION_POSTURES, applyPosture, sfx\)/.test(src) && slider.includes('type="range"'),
@@ -203,15 +200,15 @@ ok(/Full Access is represented only by the canonical per-agent APPROVAL rows/.te
   'Full Access is not duplicated as an ephemeral standing-grant wildcard');
 
 // the store hooks
-ok(/PermissionsStore\.setLevel\(P\.level\)/.test(src), 'a station posture still sets the unattended level (one click, one truth)');
+ok(!/PermissionsStore\.setLevel\(/.test(src), 'crew access cannot switch on unattended work or grant cabinet writes');
 ok(/PermissionsStore\.grant\(/.test(src) && /PermissionsStore\.revoke\(/.test(src), 'grant + revoke wired to the store');
 ok(/PermissionsStore\.refresh\(/.test(src), 'panel refreshes grants from the sidecar on open');
 ok(/snap\.error/.test(src), 'panel surfaces permission load/mutation failures instead of painting fake empty authority');
 ok(!/load:\s*\(\)\s*=>[\s\S]{0,300}\{\s*grants:\s*\[\],\s*grantable:\s*\[\]\s*\}/.test(appSrc), 'permission load failures are not synthesized as an authoritative empty ledger');
 
-// bidirectional sync: the granular dial repaints the permissions level (syncPerm) and vice versa (repaintDial)
+// The dial can refresh permissions, but crew access must leave autonomy alone.
 ok(/syncPerm\s*=\s*repaintPerm/.test(src), 'the dial→permissions sync hook is wired');
-ok(/repaintDial\(\)/.test(src), 'a level change repaints the granular dial too');
+ok(!/repaintDial\(\)/.test(src), 'no dial writes from Crew Access');
 
 // guarded behind a typeof check so an older bundle without the store never throws
 ok(/typeof PermissionsStore !== 'undefined'/.test(src), 'permissions block is feature-guarded');
@@ -308,5 +305,47 @@ async function verifyPresetWrites() {
   removed.answer(true);
   ok(!await pending && removed.writes.length === 1, 'a removed agent cannot inherit a pending raise');
 }
-verifyPresetWrites().then(() => console.log('permissions-ui.test.js OK —', n, 'assertions'))
+async function verifyCrewWrites() {
+  const { applyCrew } = require('../frontend/app/accessslider.js');
+  const agents = Array.from({length: 22}, (_, i) => ({id: 'a' + i, name: 'Mate ' + i, approvalMode: 'ask', executionProfile: 'station-gear'}));
+  const before = JSON.stringify(agents);
+  const choice = {id: 'open', profile: 'this-computer', approval: 'full'};
+  const crewAccess = agents.map(a => ({agentId: a.id, approvalMode: 'full', executionProfile: 'this-computer'}));
+  const rosterAccepted = new Map(agents.map(a => [a.id, JSON.stringify({...a, role: 'tester'})]));
+  let persisted = 0, settle;
+  const calls = [];
+  const api = { post(route, body) {
+    calls.push([route, body]);
+    return new Promise(r => { settle = r; });
+  } };
+  const save = () => applyCrew(agents.slice(), choice, { api, liveAgents: () => agents, accepted: () => rosterAccepted, persist: () => { persisted++; } });
+  const decline = save();
+  ok(await save() && calls.length === 1 && calls[0][0] === '/api/roster', 'double submit sends only one crew request');
+  ok(calls[0][1].crewAccess.members.length === 22 && JSON.stringify(agents) === before, 'the whole crew is named and no optimistic authority appears');
+  settle({ok:false, code:'desk_confirm_required'});
+  ok(await decline && !persisted && JSON.stringify(agents) === before, 'declining does not change or retry any member');
+  const incomplete = save();
+  settle({ok:true, j:{ok:true, crewAccess: crewAccess.slice(1)}});
+  ok(await incomplete && !persisted && JSON.stringify(agents) === before, 'partial receipts never set Full Access');
+  const replaced = save();
+  const last = agents.pop();
+  agents.push({ ...last });
+  settle({ok:true, j:{ok:true, crewAccess}});
+  ok(await replaced && !persisted && JSON.stringify(agents) === before, 'a replacement agent cannot inherit a pending change, even with the same id');
+  const accept = save();
+  settle({ok:true, j:{ok:true, crewAccess}});
+  ok(!await accept && persisted === 1 && calls.length === 4 && agents.every(a => a.approvalMode === 'full' &&
+    a.executionProfile === 'this-computer' && JSON.parse(rosterAccepted.get(a.id)).role === 'tester'), 'one complete reply saves every row once');
+  let reads = 0;
+  api.get = async route => {
+    reads++; assert.equal(route, '/api/execution-profiles');
+    return { agents: agents.map(a => ({agentId:a.id, profile:{id:'station-gear',approvalMode:'ask'}})) };
+  };
+  const lost = applyCrew(agents.slice(), {id:'careful',profile:'station-gear',approval:'ask'},
+    {api, liveAgents: () => agents, accepted: () => rosterAccepted, persist: () => { persisted++; }});
+  settle(null);
+  ok(!await lost && reads === 1 && calls.length === 5 && persisted === 2 && agents.every(a => a.approvalMode === 'ask'),
+    'a lost response can recover the exact saved state by reading it, without another permission POST');
+}
+Promise.all([verifyPresetWrites(), verifyCrewWrites()]).then(() => console.log('permissions-ui.test.js OK —', n, 'assertions'))
   .catch(err => { console.error(err); process.exitCode = 1; });

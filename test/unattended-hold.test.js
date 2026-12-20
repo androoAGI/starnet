@@ -250,8 +250,8 @@ const sliceOr = (header, max) => { try { const b = A.fnBody(SRC, header); return
   const at = ui.indexOf('const STATION_POSTURES = [');
   const postures = at >= 0 ? ui.slice(at, ui.indexOf('];', at)) : '';
   const blurb = id => { const m = new RegExp("id: '" + id + "'[^\\n]*\\n\\s*blurb: '([^']*)'").exec(postures); return m ? m[1] : ''; };
-  A.ok(/Turns on unattended work/.test(blurb('balanced')) && /Turns on unattended work/.test(blurb('open')) && !/unattended/.test(blurb('careful')),
-    'LET IT WORK and FULL POWER say they turn on unattended work (CHECK WITH ME, which does not, says nothing of it)');
+  A.ok(['careful', 'balanced', 'open'].every(id => /Autonomy stays unchanged/.test(blurb(id))) && !ui.includes('PermissionsStore.setLevel('),
+    'every crew preset leaves Autonomy and halted schedules untouched and says so');
   A.ok(/m\.perJobText/.test(ui), 'the AUTONOMY panel carries tokens per beat on its existing job-limit line');
   const si = rt.indexOf('function spendLine(j)'), spend = si >= 0 ? rt.slice(si, rt.indexOf('\n    }', si)) : '';
   A.ok(/perFireLine\(j\)/.test(spend) && /' · last ' \+ lastResult\(j\) \+ spendLine\(j\)/.test(rt) && /j\.tokensPerFire/.test(rt), 'the routine row carries tokens per fire beside its spend');

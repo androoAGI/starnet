@@ -554,5 +554,34 @@ const rnd = n => { const b = Buffer.alloc(n); for (let i = 0; i < n; i++) b[i] =
     A.ok(/client\.onDeskNote\(\(text, kind\) => sayHere\('desk', \[text\]/.test(dash), 'the dashboard shows the codes its station sends');
   }
 
+  // A crew-wide permission is bound to the complete roster even when the
+  // desktop summary is compact. The actual writes must roll back as a unit.
+  {
+    const { applyCrewAccess } = require('../sidecar/crew-access.js');
+    const roster = new Map(Array.from({length: 55}, (_, i) => ['mate' + i,
+      { name: 'MATE', approvalMode: i ? 'ask' : 'full', executionProfile: i ? 'station-gear' : 'remote-ssh', system: 'role ' + i }]));
+    const original = JSON.stringify([...roster]);
+    const raw = new Map(roster), pending = new Set(['mate1']);
+    const body = {preset: 'open', members: [...roster].map(([agentId, a]) => ({agentId, ...a}))};
+    let writes = 0;
+    const asks = [];
+    const opts = {roster, raw, pending, fits: s => s.length <= 1200, json: (status, reply) => ({status, reply}),
+      confirm(scope, words) { asks.push({scope, words}); return false; },
+      save() { writes++; return false; }};
+    applyCrewAccess(body, opts);
+    A.ok(asks.length === 1 && asks[0].scope.length < D.CAPS.scope && /all 55 crew members/.test(asks[0].words.summary) &&
+      /Remote SSH/.test(asks[0].words.summary) && /MATE \(mate54\)/.test(asks[0].words.summary), 'desk approval covers each identity, the local shift and both axes');
+    roster.get('mate54').system = 'changed while confirming';
+    applyCrewAccess(body, {...opts, fits: () => false});
+    A.ok(asks[1].scope !== asks[0].scope && /all 55 crew members/.test(asks[1].words.summary) &&
+      /Autonomy and paused schedules/.test(asks[1].words.summary), 'a late change in a large crew invalidates the proof and limits never truncate the authority');
+    roster.get('mate54').system = 'role 54';
+    A.ok(!writes && JSON.stringify([...roster]) === original, 'neither pending nor cancelled consent changes a single agent');
+    const torn = applyCrewAccess(body, {...opts, confirm: () => true});
+    A.ok(torn.status === 500 && writes === 1 && JSON.stringify([...roster]) === original &&
+      JSON.stringify([...raw]) === original && pending.has('mate1'), 'a failed durable write restores every agent, raw record and upgrade marker');
+    const blocked = applyCrewAccess(body, {...opts, blocked: 'seal held'});
+    A.ok(blocked.status === 409 && writes === 1 && asks.length === 2, 'an unavailable authority store refuses before any dialog');
+  }
   A.report();
 })().catch(e => { console.error(e); process.exit(1); });

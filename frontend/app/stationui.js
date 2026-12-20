@@ -3045,18 +3045,17 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   ];
   const initiativeLabel = (id) => { const r = INITIATIVE_RUNGS.find(x => x.id === id); return r ? r.label : String(id || '').toUpperCase(); };
   const STATION_POSTURES = [
-    { id: 'careful', label: 'CHECK WITH ME', approval: 'ask', profile: 'station-gear', level: 'suggest',
-      blurb: 'Station tools only. Asks before risky steps. Suggests work while away.',
+    { id: 'careful', label: 'CHECK WITH ME', approval: 'ask', profile: 'station-gear',
+      blurb: 'Station tools only. Asks before risky steps. Autonomy stays unchanged.',
       agentBlurb: 'Station tools · asks first' },
-    { id: 'balanced', label: 'LET IT WORK', approval: 'ask', profile: 'trusted-project', level: 'draft',
-      blurb: 'Asks first in approved folders. Turns on unattended work for drafts.',
+    { id: 'balanced', label: 'LET IT WORK', approval: 'ask', profile: 'trusted-project',
+      blurb: 'Asks first in approved folders. Autonomy stays unchanged.',
       agentBlurb: 'Approved folders · asks first' },
-    { id: 'open', label: 'FULL ACCESS', approval: 'full', profile: 'this-computer', level: 'full',
-      blurb: 'Whole computer, no prompts. Turns on unattended work.',
+    { id: 'open', label: 'FULL ACCESS', approval: 'full', profile: 'this-computer',
+      blurb: 'Can run commands and change files on this computer without asking. Autonomy stays unchanged.',
       agentBlurb: 'Whole computer · no prompts' }
   ];
-  // the posture ONE agent matches (approval + reach profile), or null = its own custom mix. The station-wide
-  // unattended level is not part of a single agent's answer — only the whole-station cards set that.
+  // A preset describes reach and approval only. Autonomy has its own controls.
   const agentPostureOf = (a) => STATION_POSTURES.find(P =>
     (a && a.approvalMode === 'full' ? 'full' : 'ask') === P.approval && executionProfileId(a) === P.profile) || null;
   async function saveApproval(a, mode) {
@@ -9615,27 +9614,18 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         });
       };
       if (nsReportBtn) nsReportBtn.addEventListener('click', () => { renderLastReport(); sfx('click'); });
-      // An ON ITS OWN rung or a PERMISSIONS posture click LIFTS a durable E-STOP halt (handleAutonomyPosture → clearHalt;
+      // An ON ITS OWN rung can lift a durable E-STOP halt (handleAutonomyPosture → clearHalt;
       // REACH and PACE never do, org P06) and AutonomyStore says "Automation resumed" when the route reports haltLifted —
       // re-read the status shortly after so the ⛔ HALTED card clears (or appears) from the ROUTE's truth, never a guess.
       host.querySelectorAll('#auto-init [data-init], #auto-reach [data-reach], #auto-pace [data-pace]')
         .forEach(b => b.addEventListener('click', () => { setTimeout(refreshPanel, 600); }));
-      // Slider, key and stop presses all refresh the away status after the save settles.
-      const postureHost = host.querySelector('#perm-postures');
-      if (postureHost) postureHost.addEventListener('access-applied', () => setTimeout(refreshPanel, 600));
     }
-    // PERMISSIONS panel — the never→fully-autonomous LEVEL chooser + the OS-style standing-grant list
-    // (permissionsstore). Grants live server-side, so paint from cache now, refresh from the sidecar, repaint. A
-    // level click sets BOTH posture + the write grant (so it repaints the dial); the dial syncs back via syncPerm.
+    // PERMISSIONS changes the crew's reach and approvals. Only explicit grant controls change standing grants.
     if (typeof PermissionsStore !== 'undefined' && PermissionsStore.snapshot) {
-      // (the four-rung unattended ladder that used to sit here lives in AUTONOMY only; a posture still sets it)
       const grantsWrap = host.querySelector('#perm-grants'), permStatus = host.querySelector('#perm-status');
       paintConsentTip(host);
       const plabel = (k) => (typeof Permissions !== 'undefined' && Permissions.catalogLabel) ? Permissions.catalogLabel(k) : k;
       const pcurated = () => (typeof Permissions !== 'undefined' && Permissions.grantableKeys) ? Permissions.grantableKeys() : [];
-      const repaintDial = () => {
-        if (repaintAutonomyDial) repaintAutonomyDial();
-      };
       // the agent's LIVE placed caps (cabinet→files …) — so a granted-but-inert capability is shown honestly with a
       // "place a cabinet" nudge instead of a silent "writes files" lie (object=capability: the grant is consent, the
       // placed object is the capability). null = unknown → no false alarm.
@@ -9757,46 +9747,18 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (!present.length) return null;
         const snap = PermissionsStore.snapshot() || {};
         if (!snap.loaded || snap.masterBypass || snap.envFullAccess) return null;   // the override outranks every posture
-        return STATION_POSTURES.find(P =>
-          present.every(a => (a.approvalMode === 'full' ? 'full' : 'ask') === P.approval && executionProfileId(a) === P.profile) &&
-          snap.level === P.level) || null;
+        return STATION_POSTURES.find(P => present.every(a => agentPostureOf(a) === P)) || null;
       };
       const applyPosture = async P => {
-        const agents = present.slice();
-        if (!agents.length) return;
-        // Both writers post the entire roster. Serialize them so the next member
-        // cannot race a desk confirmation, and wait for any approval rollback.
-        const res = [];
-        for (const a of agents) {
-          let ok = false;
-          try {
-            ok = await savePosture(a, P);
-          } catch (_) { /* a refusal or disconnect leaves this member unconfirmed */ }
-          res.push({ ok });
-        }
-        const done = res.filter(r => r.ok).length;
-        const complete = done === agents.length && present.length === agents.length &&
-          present.every(a => agents.includes(a) && agentPostureOf(a) === P);
-        let levelFailed = !complete;
-        if (complete) {
-          try {
-            const saved = await PermissionsStore.setLevel(P.level);
-            levelFailed = !saved || !!saved.error || saved.level !== P.level;
-          } catch (_) { levelFailed = true; }
-        }
-        refreshExecutionProfiles(); repaintPerm(); repaintDial();
-        postureWrap.dispatchEvent(new Event('access-applied'));
-        const r = { done, of: agents.length };
-        if (done !== r.of || levelFailed) {
-          return !done ? 'Access change not confirmed. Try again.' : r.done + ' of ' + r.of + ' crew set to ' + P.label +
-            (levelFailed ? ' — autonomy not confirmed' : '');
-        }
+        if (!present.length) return 'No crew to update.';
+        try { return await access.config.setCrewAccess(present.slice(), P); }
+        finally { refreshExecutionProfiles(); repaintPerm(); }
       };
       const updateAccess = postureWrap && CrewAccess.mount(postureWrap, STATION_POSTURES, applyPosture, sfx);
       const paintPostures = () => {
         if (!updateAccess) return;
         const snap = PermissionsStore.snapshot() || {};
-        const can = !!(access.config && access.config.setApproval && access.config.setExecutionProfile);
+        const can = !!access.config?.setCrewAccess;
         const override = snap.loaded && (snap.masterBypass || snap.envFullAccess);
         const noPrompt = present.filter(a => a && a.approvalMode === 'full').length;
         const lock = !snap.loaded ? 'UNAVAILABLE' : override ? 'OVERRIDE ON' : !present.length ? 'NO CREW' : !can ? 'READ ONLY' : '';
@@ -9805,7 +9767,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           : !present.length ? 'Summon an agent to set access.' : !can ? 'Access controls unavailable.'
           : (present.length - noPrompt) + ' of ' + present.length + ' ' + (present.length - noPrompt === 1 ? 'asks' : 'ask') +
             ' before risky steps. A preset changes the whole crew.';
-        const key = JSON.stringify([lock, snap.envFullAccess, snap.level, present.map(a => [a.id, a.approvalMode, executionProfileId(a)])]);
+        const key = JSON.stringify([lock, snap.envFullAccess, present.map(a => [a.id, a.name, a.approvalMode, executionProfileId(a)])]);
         updateAccess({ key, lock, current: activePosture(), summary });
       };
       /* (`permCrewOpen` is module-scope — see its declaration up top. paintCrew replaces every row

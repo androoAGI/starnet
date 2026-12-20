@@ -2,6 +2,58 @@
    choice commits it, and Full Access always needs its own confirmation. */
 'use strict';
 const CrewAccess = (() => {
+  // Keep the live agents and the station save unchanged until the sidecar has
+  // acknowledged both axes for this exact crew. Ordinary roster pushes cannot
+  // replay a pending raise, even if a save fires with the desk dialog open.
+  let pending = false;
+  async function applyCrew(agents, choice, { api, liveAgents, accepted, persist }) {
+    if (pending) return 'A crew access change is already pending.';
+    pending = true;
+    try {
+      const members = agents.map(a => ({
+        agentId: a.id, name: a.name || a.id, approvalMode: a.approvalMode === 'full' ? 'full' : 'ask',
+        executionProfile: a.executionProfile || 'station-gear'
+      }));
+      const uncertain = 'Crew access was not confirmed. Check your crew before retrying.';
+      let result;
+      try { result = await api.post('/api/roster', { crewAccess: { members, preset: choice.id } }); }
+      catch (_) { result = null; } // A lost reply is not proof the write failed. Read back without replaying it.
+      let saved = result?.ok && result.j?.ok === true ? result.j.crewAccess : null;
+      if (!Array.isArray(saved)) {
+        if (result?.code === 'desk_confirm_required') return 'Crew access was not confirmed. Nothing changed.';
+        if (result?.j?.error) return result.j.error;
+        try {
+          const truth = await api.get('/api/execution-profiles');
+          saved = truth.agents.map(r => ({ agentId: r.agentId, approvalMode: r.profile.approvalMode, executionProfile: r.profile.id }));
+        } catch (_) { return uncertain; }
+      }
+      const current = new Set(liveAgents()), byId = new Map(saved.map(r => [r.agentId, r]));
+      const matches = saved.length === agents.length && byId.size === agents.length && current.size === agents.length &&
+        members.every((m, i) => {
+          const a = agents[i], row = byId.get(m.agentId);
+          return current.has(a) && a.id === m.agentId && m.name === (a.name || a.id) &&
+            m.approvalMode === (a.approvalMode === 'full' ? 'full' : 'ask') && m.executionProfile === (a.executionProfile || 'station-gear') &&
+            row && row.executionProfile === choice.profile && row.approvalMode === choice.approval;
+        });
+      if (!matches) return uncertain;
+      const rosterAccepted = accepted();
+      for (const a of agents) {
+        a.approvalMode = choice.approval;
+        a.executionProfile = choice.profile;
+        // Keep pushRoster's last accepted rows in sync without replacing unrelated fields.
+        const previous = rosterAccepted.get(a.id);
+        if (previous) {
+          const row = JSON.parse(previous);
+          row.approvalMode = a.approvalMode;
+          row.executionProfile = a.executionProfile;
+          rosterAccepted.set(a.id, JSON.stringify(row));
+        }
+      }
+      if (persist() === false) return 'Crew access was saved. Check the station save indicator before closing.';
+      return '';
+    } finally { pending = false; }
+  }
+
   function mount(host, choices, apply, sound, agentName) {
     const title = agentName ? agentName + ' · ACCESS' : 'CREW ACCESS';
     const noteId = agentName ? 'ag-access-note' : 'access-note';
@@ -48,7 +100,7 @@ const CrewAccess = (() => {
       state.textContent = saving ? 'SAVING…' : timer ? 'PENDING' : preview ? 'PREVIEW' : label;
       confirm.hidden = !timer;
       const copy = live.lock ? live.summary : shown ? explain(shown) : live.summary;
-      const text = (timer ? (agentName ? agentName + ' only. ' : 'All agents. ') : '') + copy + (keyboard ? ' Press Enter to select.' : '');
+      const text = (timer ? (agentName ? agentName + ' only. ' : 'Preview for all agents. ') : '') + copy + (keyboard ? ' Press Enter to select.' : '');
       if (note.textContent !== text) note.textContent = text;
     };
     const clear = () => {
@@ -136,6 +188,6 @@ const CrewAccess = (() => {
       paint();
     };
   }
-  return { mount };
+  return { mount, applyCrew };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = CrewAccess;

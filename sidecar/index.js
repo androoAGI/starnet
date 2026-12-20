@@ -17854,6 +17854,7 @@ const DESK_WHOLE_COMPUTER = '\n\nIts reach becomes THIS COMPUTER: every path on 
 // shows exactly this text in its dialog, and the station refuses an approval for any other text (deskProof.approve).
 function deskWords(action, d) {
   const o = d || {};
+  if (action === 'crew-access') return o;
   const who = o.agentName ? '"' + o.agentName + '"' : 'this agent';
   switch (action) {
     case 'bypass-on': return { title: 'StarNet — turn on FULL BYPASS', verb: 'Turn on FULL BYPASS',
@@ -20573,12 +20574,14 @@ async function handleRoster(req, res) {
   let body;
   try { body = JSON.parse(await readBody(req, 2 << 20, res)); }
   catch (e) { if (res.headersSent) return; return json(400, { error: 'bad json' }); }   // over-limit already answered 413
-  // STRICT VALIDATION (HOSTILE_QA P1-2): a malformed body must NEVER be coerced to [] and persisted —
-  // that silently wipes the user's whole crew roster (this route replaces the entire store each push).
-  // The only legitimate caller (frontend pushRoster()) ALWAYS sends a non-empty array whose first member
-  // is the hero — liveAgents() can never be empty (registerHero seeds it) — so an empty or missing/typeless
-  // `agents` is by definition malformed, not a "clear roster" intent. Reject rather than destroy.
+  // A preset edits only the permissions on the exact existing roster. A normal replacement must never clear it.
   if (!body || typeof body !== 'object' || Array.isArray(body)) return json(400, { error: 'agents must be an object body' });
+  if (Object.hasOwn(body, 'crewAccess')) return require('./crew-access.js').applyCrewAccess(body.crewAccess, {
+    roster: agentRoster, raw: agentRosterRaw, pending: agentRosterReachPending, save: saveAgentRoster, json, fits: deskWordsShownWhole,
+    blocked: authoritySeal.held || (workspaceDegraded || !stationLife.station() || agentRosterHeld ? 'The station cannot save crew access right now.' :
+      FULL_ACCESS || masterBypassOn() ? 'The station override is on.' : ''),
+    confirm: (scope, words) => deskGate(req, res, 'crew-access', scope, words)
+  });
   if (!Array.isArray(body.agents)) return json(400, { error: 'agents must be an array' });
   if (body.agents.length === 0) return json(400, { error: 'agents must not be empty' });   // no legit caller clears the roster; refuse the wipe
   for (const a of body.agents) {
@@ -20733,13 +20736,7 @@ async function handleRoster(req, res) {
       incomingRows = incomingRows.map(a => (a && keep.has(String(a.agentId || ''))) ? Object.assign({}, a, { approvalMode: 'ask' }) : a);
     }
   }
-  /* WHAT DRIVES A FULL ACCESS AGENT IS PART OF ITS FULL ACCESS (fix-sec2 review2 #6). Full Access was bound to the agent's
-     id alone, so a push could rewrite a Full Access agent's instructions, or point it at another model or provider, and it
-     kept running every tool with no card, on every surface, under words the Commander never saw. A push that changes
-     what drives an agent the station holds at Full Access (fullAccessDriveOf: its own instructions, model, provider,
-     skills) keeps Full Access only when it asks to (keepFull: [ids], sent by the page when the Commander edits the
-     agent) and the desk confirms, showing the new instructions; any other such push drops the agent to ask-first, named
-     in `clamped`. Under the desktop shell, the key GET / serves (CLIENT_TOKEN: the CLI, the bridges, any command an agent
+  /* Under the desktop shell, the key GET / serves (CLIENT_TOKEN: the CLI, the bridges, any command an agent
      runs) cannot change a Full Access agent's persona at all without dropping it.
      FULL ACCESS IS LOCKED ON (owner decision 2026-11-19, Andrew: "once the user sets it to Full Access it should be locked
      on full power"). That rule, as 0.15.2 and 0.15.3 shipped it, also asked the desk to "keep Full Access" whenever the

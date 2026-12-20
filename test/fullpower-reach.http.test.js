@@ -162,6 +162,43 @@ async function watchedWith(st, o, answer) {
       'after a restart: CARD keeps the fence it was given back, YOLO and PAGE keep the whole computer, GEAR keeps STATION GEAR');
     const again = await watchedRun(st, { agentId: 'yolo', key: 'YOLO_AFTER', decision: 'deny' });
     A.eq(again.prompts.length, 0, 'after the restart YOLO still reads outside its workspace with no card');
+    // Crew Access is a single sealed roster write. The server asks for both
+    // axes together and binds the proof to the current agents and the preset.
+    const crewBody = preset => ({ crewAccess: { preset, members: now().map(r =>
+      ({ agentId: r.id, name: r.name, approvalMode: r.approvalMode, executionProfile: r.executionProfile })) } });
+    const previous = stored();
+    const crewPost = (body, extra) => st.call(st.API, 'POST', '/api/roster', body, extra);
+    const careful = await crewPost(crewBody('careful'));
+    A.ok(careful.status === 200 && careful.body.crewAccess.length === CREW.length &&
+      now().every(r => r.approvalMode === 'ask' && r.executionProfile === 'station-gear'), 'one non-escalating crew change settles every member');
+    const saved = stored(), open = crewBody('open');
+    const outsider = await st.call(st.CLIENT, 'POST', '/api/roster', open);
+    A.ok(outsider.status === 403 && !outsider.body.deskConfirm, 'client tokens cannot request the crew-wide raise');
+    const missing = crewBody('open'); missing.crewAccess.members.pop();
+    const duplicate = crewBody('open'); duplicate.crewAccess.members[0] = duplicate.crewAccess.members[1];
+    for (const bad of [missing, duplicate]) A.ok((await crewPost(bad)).status === 409, 'a stale or repeated crew member stops the request');
+    const challenge = await crewPost(open), ch = challenge.body.deskConfirm || {};
+    A.ok(challenge.status === 403 && ch.action === 'crew-access' && /FULL ACCESS on THIS COMPUTER/.test(ch.summary) &&
+      CREW.every(a => ch.summary.includes(a.name)), 'one confirmation names the crew and both permissions');
+    A.eq(stored(), saved, 'no member changes before the native confirmation');
+    const yes = await st.call(st.IPC, 'POST', '/api/desk/approve', {id: ch.id, title: ch.title, summary: ch.summary, verb: ch.verb});
+    A.ok(yes.status === 200, 'the exact native desk confirmation succeeds');
+    const proof = { 'X-StarNet-Desk-Proof': ch.id };
+    A.ok((await crewPost(crewBody('balanced'), proof)).status === 403, 'a confirmed crew preset cannot authorize another preset');
+    A.ok((await crewPost(open, proof)).status === 403, 'a spent proof cannot be replayed');
+    A.eq(stored(), saved, 'refusals never grant partial authority');
+    const exact = await st.viaDesk('POST', '/api/roster', open);
+    A.ok(exact.status === 200 && exact.body.crewAccess.length === CREW.length &&
+      now().every(r => r.approvalMode === 'full' && r.executionProfile === 'this-computer'), 'one desk proof saves every row');
+    const accepted = stored();
+    A.eq(accepted.agents.map(a => a.system), previous.agents.map(a => a.system), 'crew access leaves instructions untouched');
+    A.ok((await crewPost(crewBody('open'))).status === 200, 'reselecting the current level needs no proof');
+    A.eq(stored(), accepted, 'no duplicate write on reselect');
+    await st.stop(); st = null;
+    st = await station(ws, Object.assign({ STARNET_AUTHORITY_SEALED: '1', SKYNET_AUTHORITY_SEALED: '1' }, env), 'desktop');
+    A.ok(now().every(r => r.approvalMode === 'full' && r.executionProfile === 'this-computer'), 'the sealed crew change survived a restart');
+    const recovered = await watchedRun(st, { agentId: 'card', key: 'CARD_FENCED', decision: 'deny' });
+    A.eq(recovered.prompts.length, 0, 'a previously fenced crew member reads the same outside file without a prompt after restart');
     void resultOf;
   } catch (e) {
     A.ok(false, 'threw: ' + (e && e.stack || e) + (st ? '\n' + st.child.out().slice(-2500) : ''));
