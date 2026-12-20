@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "4a8be4502b0f4557238fee54614234b78c11734a",
+    "sourceCommit": "96b8aece432aaac2690d390ec604fb2f6b092357",
     "pathSetSha256": "03ad55c20c6f2b5056029c3ac53ec4e3f646e868b7fa60193dbf0c1d8369f819",
     "files": [
       {
@@ -2005,8 +2005,8 @@
       },
       {
         "path": "RELEASE_NOTES.md",
-        "bytes": 5112,
-        "sha256": "23c6cf334436b60d2bdfe838b0211b36d82f86e10e019f61a8bf8a0dc6a5fa2a"
+        "bytes": 6117,
+        "sha256": "768056cc66e4702df3bc991093513bb1b992bd2c38e05aa55ce85aabca094bf5"
       },
       {
         "path": "TERMS.md",
@@ -2630,8 +2630,8 @@
       },
       {
         "path": "frontend/app/improvecommit.js",
-        "bytes": 12101,
-        "sha256": "980df74c69b621b99983b4a89e0741ef079dd84fbab482d4e4be7d2666889869"
+        "bytes": 12173,
+        "sha256": "1bcda509a873f45742b458ee909326cb70354c4856c7431423e7077987ecce63"
       },
       {
         "path": "frontend/app/industrialtextures.js",
@@ -3680,8 +3680,8 @@
       },
       {
         "path": "frontend/app/windows/workflows.js",
-        "bytes": 192863,
-        "sha256": "0cb1dc04d8da37b1c3ab5365f6848fc409061bd7fb918325e57c77e5a7e62c01"
+        "bytes": 191420,
+        "sha256": "6c8a241ca2abca909ed1e079b98f7104e8ef73d2962b9f870f4f65915d039e7b"
       },
       {
         "path": "frontend/app/workactivity.js",
@@ -3715,13 +3715,13 @@
       },
       {
         "path": "frontend/app/workflowrehearsal.js",
-        "bytes": 3129,
-        "sha256": "1b0af2381f4952836463cc45492fb112cafb9774f7673ed52e7c1b659c618b7a"
+        "bytes": 9564,
+        "sha256": "5d9819564bce7869966c6b32a4c9100932b1c0fcf6b0e47cfcd333a227f85707"
       },
       {
         "path": "frontend/app/workflowstrip.js",
-        "bytes": 87927,
-        "sha256": "197e058644907f30886f457e6c9a7a1355d5e74cd805a799e57d664eac40d648"
+        "bytes": 89372,
+        "sha256": "11eb6957612d47a85af7fcca4276cfb12d3ecbd7e89aaf47f10949ff528a4481"
       },
       {
         "path": "frontend/app/workflowtakeoverstore.js",
@@ -3750,8 +3750,8 @@
       },
       {
         "path": "frontend/app/workroutes.js",
-        "bytes": 12769,
-        "sha256": "9ca307016fd7123c73ab2d991c7faf2a0be8bc061fe8180358025cfcb4ffb244"
+        "bytes": 12810,
+        "sha256": "6d2d3a36f6b0d501e10cbbf08caed89b5a44b8764b4ad23e11b4ce9e7842b080"
       },
       {
         "path": "frontend/app/workshopstore.js",
@@ -4245,8 +4245,8 @@
       },
       {
         "path": "frontend/css/workflow-studio.css",
-        "bytes": 11369,
-        "sha256": "016a7af20e6ca1ffd7004a6e1d6fe2420940eed741a741446c552ce6289d3cbe"
+        "bytes": 11381,
+        "sha256": "23e15910e26786e4984a3bfb5d6c81ec62e4f4822bb86a05eeb52b29d2b5f819"
       },
       {
         "path": "frontend/css/workflows-window.css",
