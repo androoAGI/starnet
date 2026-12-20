@@ -56,7 +56,7 @@ const T0 = 1_800_000_000_000;
   const js = fs.readFileSync(path.join(ROOT, 'frontend/app/hudmode.js'), 'utf8');
   A.ok(!js.includes('No result was recorded') && js.includes("'Its reply isn’t shown here.'") && js.includes("'Its reply is in the conversation.'"),
     'a finished card with no reply on this page says where the reply is, never that there was none');
-  A.ok(js.includes("setText(v.clock, down ? 'NO LINK'") && js.includes("v.node.dataset.state = down ? 'fault' : tile.state;"), 'the widget stops its clocks and says NO LINK when the station stops answering');
+  A.ok(js.includes("setText(v.clock, down ? 'NO LINK'") && js.includes("v.node.dataset.state = down ? 'fault'"), 'the widget stops its clocks and says NO LINK when the station stops answering');
   A.ok(js.includes('if (S.followId === id && S.followKey === key && cameraOn(id)) return;'), 'a follow the world could not take (or dropped) is retried, never marked done');
   A.ok(js.includes("if (S.busy) { S.exitAfter = true;") && js.includes("invoke('starnet_hud_status').then(v => (v && v.active ? invoke('starnet_hud_set', { active: false }) : null))") && js.includes('else exit(); };'),
     'leaving is never dropped: during entry it runs right after, and a page that lost the HUD still hands the window back');
@@ -567,7 +567,7 @@ A.eq([H.fmtAgo(47 * 3_600_000), H.fmtAgo(50 * 3_600_000), H.fmtAgo(21 * 86_400_0
   const js = read('frontend/app/hudmode.js');
   A.ok(/World\.stop\(\)/.test(js) && /World\.start\(\)/.test(js), 'the world renderer stops in the HUD and resumes on exit');
   const has = (src, ...parts) => parts.every(p => src.includes(p));
-  A.ok(has(js, "fetch('/api/state/snapshot'"), 'live work is the authoritative run snapshot');
+  A.ok(has(js, "hudRead('/api/state/snapshot'"), 'live work is the authoritative run snapshot');
   A.ok(has(js, "get('/api/subagents')", "get('/api/runs?agent=*&limit=40')"), 'delegated and finished work are the worker ledger and the run history');
   A.ok(has(js, "'/api/subagents/steer'", "'/api/subagents/interrupt'", "'/api/run/steer'", "'/api/cancel'"),
     'every card can be steered and stopped through the routes the station already has');
@@ -724,4 +724,68 @@ A.eq([H.fmtAgo(47 * 3_600_000), H.fmtAgo(50 * 3_600_000), H.fmtAgo(21 * 86_400_0
   A.ok(!caps.permissions.some(p => /always-on-top|set-size|set-position/.test(String(p))), 'the renderer gets no new raw window powers; the shell owns HUD geometry');
 }
 
-A.report();
+// Drive the real polls and widget with a deterministic transport. Include a
+// request that never resolves, even when aborted, and a stalled JSON body.
+async function verifyLinkRecovery() {
+  const js = read('frontend/app/hudmode.js');
+  const node = () => ({
+    dataset: {}, style: { removeProperty() {} }, classList: { toggle() {} },
+    setAttribute(k,v) { this[k] = v; }, removeAttribute(k) { delete this[k]; },
+    append() {}, insertBefore() {}, remove() {}
+  });
+  const widget = { map: new Map(), rows: node(), more: node() };
+  const S = { active: true, feed: H.createFeed(), view: 'widget', widget, histOk: true };
+  let respond, signal, stamp = 30000;
+  const timers = new Set();
+  const ctx = {
+    S, AbortController, READ_MS: 7000, now: () => stamp, arr: v => Array.isArray(v) ? v : [],
+    root: { setTimeout: fn => { timers.add(fn); return fn; }, clearTimeout: fn => timers.delete(fn) },
+    fetch: (url, opts) => { signal = opts.signal; return respond(url); },
+    askWords: H.askWords, applySnapshot: H.applySnapshot, snapshotFailed: H.snapshotFailed,
+    widgetTiles: H.widgetTiles, fmtClock: H.fmtClock, roster: () => [], onLineId: () => 'a',
+    el: node, follow() {}, fitWidget() {}, setText: (n,t) => { n.textContent = t; },
+    render() { S.lastItems = H.workItems({feed: S.feed, now: stamp}); ctx.renderWidget(); }
+  };
+  const src = ['hudRead','poll','pollHistory','renderWidget'].map(k => A.fnBody(js, 'function ' + k + '(')).join('\n');
+  require('node:vm').runInNewContext(src, ctx);
+  const good = () => ({ ok:true, json: () => ({ runs: ['a','b','c','d'].map(id => ({agentId:id, runId:id, startedAt:5000})) }) });
+  const offline = () => {
+    A.ok([...widget.map.values()].every(v => v.clock.textContent === 'NO LINK' && v.node['aria-label'].includes('NO LINK') && !/running|quiet/i.test(v.node['aria-label'])),
+      'offline clocks and accessible labels agree');
+    A.ok(widget.more.hidden && !widget.more.textContent && !widget.more['aria-label'], 'no stale overflow count');
+  };
+  respond = good;
+  await ctx.poll();
+  A.eq([widget.map.size, widget.more.textContent], [3, '+1 MORE WORKING'], 'four live agents');
+  let resolveOld;
+  respond = () => new Promise(resolve => { resolveOld = resolve; });
+  const stuck = ctx.poll();
+  await Promise.resolve();
+  stamp += ctx.READ_MS;
+  timers.forEach(f => f());
+  await stuck;
+  A.ok(signal.aborted && !S.fetching, 'deadline aborts and frees the poll slot');
+  offline();
+  respond = () => ({ok:false, status:503});
+  await ctx.poll();
+  offline();
+  respond = good;
+  await ctx.poll();
+  resolveOld({ok:true, json: () => ({runs:[]})});
+  await new Promise(done => setImmediate(done));
+  A.ok(S.feed.snapOk && S.feed.runs.size === 4 && !widget.more.hidden && widget.more['aria-label'].includes('1 more'), 'recovery ignores late responses');
+  respond = () => ({ ok:true, json: () => new Promise(() => {}) });
+  const stalled = ctx.pollHistory();
+  await new Promise(done => setImmediate(done));
+  timers.forEach(f => f());
+  await stalled;
+  offline();
+  respond = () => ({ ok:true, json: () => ({records:[], runs:[], briefs:[]}) });
+  await ctx.pollHistory();
+  A.ok(!timers.size && !S.fetchingHist && S.histOk && !widget.more.hidden, 'history body timeout releases and recovers');
+}
+// A pending promise alone cannot hold Node open. Fail if a wedged poll
+// leaves this test waiting instead of making the deadline assertion.
+const watchdog = setTimeout(() => { throw new Error('HUD poll never released'); }, 5000);
+verifyLinkRecovery().finally(() => clearTimeout(watchdog))
+  .then(() => A.report(), err => { console.error(err); process.exitCode = 1; });

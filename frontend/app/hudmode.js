@@ -43,6 +43,7 @@
   const PREF_KEY = 'starnet.hud';          // { pinned, rect } — per machine, a convenience only
   const POLL_MS = 4000;                    // live cadence while the HUD is up (local sidecar, tiny JSON)
   const HISTORY_MS = 12000;                // finished-work cadence (run history + worker ledger)
+  const READ_MS = 7000;                    // bound both response and body, before the next two live polls
   const START_GRACE_MS = 8000;             // an event-only run the snapshot has not caught up with yet
   const SETTLED_KEEP_MS = 60000;           // an answered ask is remembered this long against a poll that left before the answer
   const RECENT_MAX = 12;                   // finishes this page saw (one per run)
@@ -968,7 +969,8 @@
     const watch = S.followPinned || (plan.tiles[0] && plan.tiles[0].agentId) || '';
     follow(watch);
     // the station stopped answering: what the rows last knew may be over, so no clock keeps counting it
-    const down = S.feed.snapOk === false;
+    const down = S.feed.snapOk === false || S.histOk === false;
+    const checking = !down && (S.feed.snapOk == null || S.histOk == null);
     const keep = new Set();
     let prev = null;
     for (const tile of plan.tiles) {
@@ -983,22 +985,25 @@
         w.map.set(tile.agentId, v);
       }
       v.node.setAttribute('data-agent', tile.agentId);
-      v.node.dataset.state = down ? 'fault' : tile.state;
+      v.node.dataset.state = down ? 'fault' : checking ? 'idle' : tile.state;
       v.node.classList.toggle('on', tile.agentId === watch);
-      v.dot.className = 'dot' + (tile.state === 'ask' ? ' alert' : '');
+      v.dot.className = 'dot' + (!down && !checking && tile.state === 'ask' ? ' alert' : '');
       setText(v.name, tile.name);
       if (tile.color) v.name.style.color = tile.color; else v.name.style.removeProperty('color');
-      setText(v.clock, down ? 'NO LINK' : tile.working ? fmtClock(t - tile.startedAt) : 'ALL QUIET');
-      setText(v.step, down ? 'The station is not answering' : tile.step);
-      v.node.setAttribute('aria-label', tile.name + (tile.working ? ' · ' + tile.step + ' · running ' + fmtClock(t - tile.startedAt) : ' · all quiet · ' + tile.step) + '. Watch');
+      setText(v.clock, down ? 'NO LINK' : checking ? '…' : tile.working ? fmtClock(t - tile.startedAt) : 'ALL QUIET');
+      setText(v.step, down ? 'Status unknown' : checking ? 'Checking activity' : tile.step);
+      const status = !down && !checking && tile.working ? 'running ' + v.clock.textContent : v.clock.textContent;
+      v.node.setAttribute('aria-label', tile.name + ' · ' + status + ' · ' + v.step.textContent + '. Watch');
       v.node.title = 'Watch ' + tile.name;
       const want = prev ? prev.nextSibling : w.rows.firstChild;
       if (want !== v.node) w.rows.insertBefore(v.node, want);
       prev = v.node;
     }
     for (const [id, v] of w.map) if (!keep.has(id)) { v.node.remove(); w.map.delete(id); }
-    w.more.hidden = !plan.more;
-    if (plan.more) { setText(w.more, '+' + plan.more + ' MORE WORKING'); w.more.setAttribute('aria-label', plan.more + ' more agents working. Open activity'); }
+    w.more.hidden = down || checking || !plan.more;
+    setText(w.more, w.more.hidden ? '' : '+' + plan.more + ' MORE WORKING');
+    if (w.more.hidden) w.more.removeAttribute('aria-label');
+    else w.more.setAttribute('aria-label', plan.more + ' more agents working. Open activity');
     fitWidget();
   }
 
@@ -1138,7 +1143,10 @@
       let card = S.cards.get(it.key);
       if (!card) { card = createCard(it.key); S.cards.set(it.key, card); }
       have.delete(it.key);
-      patchCard(card, it);
+      // A retained card still links to its conversation. Don't advance a
+      // stale clock or permission countdown while the station is unreachable.
+      const stale = it.running && (S.feed.snapOk === false || S.histOk === false);
+      patchCard(card, stale ? { ...it, state: 'fault', status: 'No link · status unknown', time: '', asked: null } : it);
       const want = prev ? prev.nextSibling : S.els.list.firstChild;
       if (want !== card.node) S.els.list.insertBefore(card.node, want);
       prev = card.node;
@@ -1150,28 +1158,42 @@
 
   /* ---------------- polling ---------------- */
 
+  function hudRead(url) {
+    // A transport can ignore abort, and a 200 can stall mid-body. Release the
+    // poll slot in either case and never let a late answer overwrite a retry.
+    const controller = new AbortController();
+    let timer;
+    const read = Promise.resolve().then(() => fetch(url, { cache: 'no-store', signal: controller.signal }))
+      .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+    const deadline = new Promise((_, reject) => {
+      timer = root.setTimeout(() => { reject(new Error('HUD read timed out')); controller.abort(); }, READ_MS);
+    });
+    return Promise.race([read, deadline]).finally(() => root.clearTimeout(timer));
+  }
+
   function poll() {
     if (!S.active || S.fetching || typeof fetch !== 'function') return;
-    S.fetching = true;
     const sent = now();
-    fetch('/api/state/snapshot', { cache: 'no-store' })
-      .then(r => (r.ok ? r.json() : null))
-      .then(snap => { if (!applySnapshot(S.feed, snap, now(), askWords, sent)) snapshotFailed(S.feed); })
-      .catch(() => snapshotFailed(S.feed))
-      .then(() => { S.fetching = false; render(); });
+    const read = S.fetching = hudRead('/api/state/snapshot');
+    return read.then(snap => {
+      if (S.fetching !== read) return;
+      if (!applySnapshot(S.feed, snap, now(), askWords, sent)) snapshotFailed(S.feed);
+    }).catch(() => { if (S.fetching === read) snapshotFailed(S.feed); })
+      .finally(() => { if (S.fetching === read) { S.fetching = false; render(); } });
   }
 
   function pollHistory() {
     if (!S.active || S.fetchingHist || typeof fetch !== 'function') return;
-    S.fetchingHist = true;
-    const get = url => fetch(url, { cache: 'no-store' }).then(r => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))));
+    const get = hudRead;
     // the questions still waiting on you, from the station's own record (questionOpen): a failed read claims none (null)
     // and never fails the history beside it
     const open = get('/api/task-briefs?status=clarifying&limit=100').then(j => arr(j && j.briefs), () => null);
-    Promise.all([get('/api/subagents'), get('/api/runs?agent=*&limit=40'), open])
-      .then(([w, h, b]) => { S.workers = arr(w && w.records); S.finished = arr(h && h.runs); S.briefs = b; S.histOk = true; })
-      .catch(() => { S.histOk = false; })
-      .then(() => { S.fetchingHist = false; render(); });
+    const read = S.fetchingHist = Promise.all([get('/api/subagents'), get('/api/runs?agent=*&limit=40'), open]);
+    return read.then(([w, h, b]) => {
+      if (S.fetchingHist !== read) return;
+      S.workers = arr(w && w.records); S.finished = arr(h && h.runs); S.briefs = b; S.histOk = true;
+    }).catch(() => { if (S.fetchingHist === read) S.histOk = false; })
+      .finally(() => { if (S.fetchingHist === read) { S.fetchingHist = false; render(); } });
   }
 
   // a run just ended: its history row lands a moment later, so look again soon rather than in 12s
@@ -1323,6 +1345,10 @@
       })
       .finally(() => {
         S.active = false;
+        // Invalidate in-flight reads from this session even if the user
+        // immediately opens the HUD again.
+        S.fetching = S.fetchingHist = false;
+        S.feed.snapOk = S.histOk = null;
         root.clearInterval(S.pollT); root.clearInterval(S.histT); root.clearInterval(S.tickT); root.clearTimeout(S.histSoon);
         S.pollT = S.histT = S.tickT = S.histSoon = 0;
         S.view = 'chat'; applyView();
