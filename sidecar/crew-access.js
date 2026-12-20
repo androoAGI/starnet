@@ -40,14 +40,14 @@ function question(full, targets, next, fits) {
   }
   const title = full ? 'StarNet — Full Access' : 'StarNet — approved project folders';
   const verb = full ? 'Give Full Access' : 'Use project folders';
-  const ask = full ? 'Give ' + all + ' FULL ACCESS within the limits below?' : 'Use approved folders for local work and ask before risky steps?';
+  const ask = full ? 'Give ' + all + ' FULL ACCESS?' : 'Use approved folders for local work and ask before risky steps?';
   const local = [...next.values()].some(r => !['remote-ssh','trusted-project'].includes(r.executionProfile));
   const effect = full
-    ? 'No approval prompts, including for existing unattended jobs. ' +
-      (local ? 'Local access includes protected files, apps and screen control. ' : '') +
-      'Available tools can change files and use connected accounts.'
+    ? 'Agents may edit files and use accounts without routine approval, even on existing unattended jobs. ' +
+      (local ? 'Local reach can include project .env and .git, apps and screen control. ' : '') +
+      'Credential protections and separate confirmations remain.'
     : 'Remote SSH and Safe Cell stay where they are.';
-  const detail = effect + ' Autonomy and paused schedules stay as they are.';
+  const detail = effect + ' Autonomy and paused schedules unchanged.';
   const render = compact => ask + '\n\n' + [...groups].map(([label, agents]) =>
     label + ' — ' + (compact ? agents.length + (agents.length === 1 ? ' agent' : ' agents') : agents.join(', '))).join('\n') + '\n\n' + detail;
   const summary = render(false);

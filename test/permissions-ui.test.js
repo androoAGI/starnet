@@ -80,11 +80,11 @@ ok(slider.includes("agentName ? p.agentBlurb : p.blurb") && slider.includes("age
 {
   const ap = /function approvalCard\(a\) \{[\s\S]*?\n  \}\n/.exec(src);
   ok(!!ap, 'the dossier asking pair is still its own card');
-  ok(ap && /chip\('ask', 'ASK FOR APPROVAL', 'stops to check with you before it writes, runs, or reaches out'/.test(ap[0]) && /chip\('full', 'FULL ACCESS', cell \? '[^']+' : remote \? '[^']+' : fenced \? 'never asks, inside your approved project folders only' : 'uses the whole local computer without approval prompts'/.test(ap[0]), 'the fold reads ASK FOR APPROVAL / FULL ACCESS, as the candidate had it (THE REACH FENCE 11-08: a TRUSTED PROJECT agent\'s tip names its folders)');
-  ok(ap && ap[0].includes('Full Access allows files, commands and screen control on this computer without asking.') &&
+  ok(ap && /chip\('ask', 'ASK FOR APPROVAL', 'stops to check with you before it writes, runs, or reaches out'/.test(ap[0]) && /chip\('full', 'FULL ACCESS', cell \? '[^']+' : remote \? '[^']+' : fenced \? 'skips routine approvals inside approved folders' : 'can use the whole local computer without routine approval'/.test(ap[0]), 'the fold reads ASK FOR APPROVAL / FULL ACCESS, as the candidate had it (THE REACH FENCE 11-08: a TRUSTED PROJECT agent\'s tip names its folders)');
+  ok(ap && ap[0].includes('Full Access can use files, commands and screen control on this computer without routine approval.') &&
     ap[0].includes('This changes Trusted Project to This Computer.'), 'the full local reach and profile promotion are explicit');
   ok(ap && ap[0].includes('const fenced = reachFencedId(executionProfileId(a)) && full;') &&
-    ap[0].includes('Full Access stays inside approved project folders. No prompts.'), 'an existing project fence is explicit');
+    ap[0].includes('Full Access skips routine approvals inside approved project folders.'), 'an existing project fence is explicit');
   ok(ap && ap[0].includes("const remote = executionProfileId(a) === 'remote-ssh'") &&
     ap[0].includes('on that machine only</b>. No local control.'), 'remote access stays on the remote machine');
   ok(ap && !/ASKS FIRST|NEVER ASKS|never-ask|CHECK WITH ME|LET IT WORK/.test(ap[0]), 'the fold carries no struck P08 name');
@@ -106,7 +106,7 @@ ok(/const paintGlance = \(\) =>/.test(src) && /present\.filter\(a => a && a\.app
 // bypass card — so ONE flip moves the card, every row, and the summary together.
 ok(/const paintCrew = \(\) => \{\s*if \(!crewList\) return;\s*paintGlance\(\);/.test(src),
   'the glance repaints with the crew (summary and rows can never disagree)');
-ok(src.includes('Full Access includes protected files, commands, apps and screen control, even unattended.'),
+ok(src.includes('Local Full Access can include .env and .git files, commands, apps and screen control, even unattended. Credential protections still apply.'),
   'the glance states the host-wide Full Power meaning in plain words');
 // ONE crew row per agent carrying BOTH axes — the two-tables-forty-rows-apart layout is the defect this
 // lane closed, so a future split has to break this lock deliberately.
@@ -153,7 +153,7 @@ ok(/btn\.disabled = true;/.test(src), 'a flip in flight disables its button (no 
 ok(/class="perm-m-err"/.test(src) && /bypassErr/.test(src), 'a refused flip reports AT the switch, not in another block');
 ok(/ArmConfirm\.wire\(onBtn/.test(src), 'turning station-wide Full Power ON keeps the two-press confirm');
 ok(/snap\.envFullAccess/.test(src), 'an env-forced bypass is explained (pinned switch), never a dead toggle');
-ok(src.includes('Includes protected files, arbitrary commands, visible apps and screen control. Project and SSH limits still apply.'), 'the bypass names its authority and exceptions');
+ok(src.includes('Can include project .env and .git files, commands, visible apps and screen control. Project, SSH and credential limits still apply.'), 'the bypass names its authority and exceptions');
 
 // ── 1 · per-agent APPROVAL chips ──
 ok(src.includes('await access.config.setCrewAccess([a], P, true)'), 'the dossier and per-agent controls use an exact single-agent mutation');
@@ -184,7 +184,7 @@ ok(/emptyApprovals|No standing approvals yet/.test(src), 'teaching empty state (
 ok(/\[data-perm-revoke\]'\)\.forEach\(b => ArmConfirm\.wire\(b/.test(src), 'REVOKE uses the two-step arm/confirm idiom (destructive-action guard)');
 ok(/held\.filter\(k => curated\.indexOf\(k\) < 0\)/.test(src), 'NON-curated standing grants are listed too (nothing hidden/irrevocable)');
 ok(/pre-approve a capability|pre-bless/i.test(src), 'the curated GRANT offer is kept separate from the active-approvals ledger');
-ok(/Full Access includes protected files, commands, apps and screen control, even unattended/.test(src),
+ok(/Local Full Access can include \.env and \.git files, commands, apps and screen control, even unattended/.test(src),
   'the permissions panel explicitly applies Full Power to unattended tasks too');
 ok(!/unattended runs[^.]*never inherit it/.test(src),
   'the panel never contradicts the persisted Full Access contract');

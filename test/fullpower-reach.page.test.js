@@ -167,9 +167,9 @@ function page(userSays) {
     });
     const before = render({ approvalMode: 'ask', executionProfile: 'trusted-project' });
     const after = render({ approvalMode: 'full', executionProfile: 'trusted-project' });
-    A.ok(before.includes('Full Access allows files, commands and screen control on this computer without asking.') &&
+    A.ok(before.includes('Full Access can use files, commands and screen control on this computer without routine approval.') &&
       before.includes('This changes Trusted Project to This Computer.'), 'the card explains the reach change before Full Access is picked');
-    A.ok(after.includes('Full Access stays inside approved project folders.') &&
+    A.ok(after.includes('Full Access skips routine approvals inside approved project folders.') &&
       !after.includes('changes Trusted Project'), 'a full agent kept to approved folders retains the fence wording');
   }
   A.report('fullpower-reach.page.test');

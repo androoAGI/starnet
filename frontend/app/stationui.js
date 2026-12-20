@@ -2536,7 +2536,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         body.querySelector('#ag-access-chips')?.showAccess?.(authority, overrideBy);
         const accessRow = body.querySelector('[data-goconfig="ag-approval-card"]');
         if (accessRow && accessRow.dataset) accessRow.dataset.tip = (authority.source
-          ? 'never asks first' + (overrideBy ? ', set by ' + overrideBy : '') : 'asks first; standing grants apply') + ' · change it in CONFIG › ACCESS';
+          ? 'skips routine approvals' + (overrideBy ? ', set by ' + overrideBy : '') : 'asks first; standing grants apply') + ' · change it in CONFIG › ACCESS';
         const SP = agentPostureOf(a);
         const groupSummary = body.querySelector('#cf-grp-behaves .cf-group-summary');
         if (overrideBy) {
@@ -3018,7 +3018,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     { id: 'remote-ssh', label: 'REMOTE SSH', plainLabel: 'ANOTHER MACHINE', reach: 1, plain: 'None of your files. Commands run on a different machine you point it at below.', short: 'works on another machine', backend: 'ssh', files: 'synced agent workspace', tools: 'remote terminal + files + connectors', desktop: 'never', desc: 'strict-known-host SSH; pushes the workspace before each command and pulls it back afterward' },
     { id: 'station-gear', label: 'STATION GEAR', plainLabel: 'WHAT I PLACED', reach: 2, plain: 'Only what you placed on the station floor, plus project folders you approved. The default.', short: 'uses only the gear you placed', backend: 'current', files: 'placed gear + approved project folders', tools: 'only tools granted by floor objects', desktop: 'live lease required', desc: 'compatibility profile; the station floor remains the capability authority' },
     { id: 'trusted-project', label: 'TRUSTED PROJECT', plainLabel: 'MY PROJECT FOLDERS', reach: 3, plain: 'Its own workspace plus the project folders you approved — nothing else on this computer.', short: 'reaches your approved project folders', backend: 'local', files: 'workspace + approved project folders', tools: 'terminal + files + connectors', desktop: 'live lease required', desc: 'local project work with the folders you approve' },
-    { id: 'this-computer', label: 'THIS COMPUTER', plainLabel: 'MY WHOLE COMPUTER', reach: 4, plain: 'The whole local computer. In Full Access this includes protected files, arbitrary host commands, visible apps, and screen/input control.', short: 'reaches the whole local computer', backend: 'local', files: 'all host paths in Full Access', tools: 'all available tools + host terminal', desktop: 'Full Access or live lease', desc: 'host-wide authority when paired with Full Access; ASK mode retains approval boundaries' }
+    { id: 'this-computer', label: 'THIS COMPUTER', plainLabel: 'MY WHOLE COMPUTER', reach: 4, plain: 'The whole local computer. Full Access can include project .env and .git files, commands, visible apps and screen control. Credential protections still apply.', short: 'reaches the whole local computer', backend: 'local', files: 'local paths with credential safeguards', tools: 'all available tools + host terminal', desktop: 'Full Access or live lease', desc: 'host-wide authority when paired with Full Access; ASK mode retains approval boundaries' }
   ];
   const EXECUTION_PROFILE_MAX_REACH = 4;
   /* ── STATION POSTURES — the beginner's front door (2026-08-07 round 2) ────────────────────────────
@@ -3054,8 +3054,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       blurb: 'Turn off Full Access first. Review project access for local work. Autonomy stays unchanged.',
       agentBlurb: 'Ask first · review project access' },
     { id: 'open', label: 'FULL ACCESS', approval: 'full',
-      blurb: 'Use available tools without asking. Review each agent’s reach. Autonomy stays unchanged.',
-      agentBlurb: 'No prompts · review reach' }
+      blurb: 'Skip routine approvals. Review each agent’s reach. Autonomy stays unchanged.',
+      agentBlurb: 'Skip routine approvals · review reach' }
   ];
   // A preset describes reach and approval only. Autonomy has its own controls.
   const agentPostureOf = (a) => a && STATION_POSTURES.find(P => P.id === (a.approvalMode === 'full'
@@ -3140,12 +3140,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<div class="cf-desc">' + (remote
         ? 'Full Access lifts the folder limit <b>on that machine only</b>. No local control.'
         : cell ? 'Safe Cell stays selected. Full Access blocks commands, but allows local files and screen control.'
-        : fenced ? 'Full Access stays inside approved project folders. No prompts.'
-        : 'Full Access allows files, commands and screen control on this computer without asking.' +
+        : fenced ? 'Full Access skips routine approvals inside approved project folders.'
+        : 'Full Access can use files, commands and screen control on this computer without routine approval.' +
           (lifts ? ' This changes Trusted Project to This Computer.' : '')) + '</div>' +
       '<div class="ov-vchips" id="ag-approval-chips">' +
         chip('ask', 'ASK FOR APPROVAL', 'stops to check with you before it writes, runs, or reaches out', !full) +
-        chip('full', 'FULL ACCESS', cell ? 'Safe Cell keeps commands blocked. Other local access applies.' : remote ? 'never asks; any command on its own machine, nothing on this computer' : fenced ? 'never asks, inside your approved project folders only' : 'uses the whole local computer without approval prompts', full) +
+        chip('full', 'FULL ACCESS', cell ? 'Safe Cell keeps commands blocked. Other local access applies.' : remote ? 'can run commands on the remote machine only' : fenced ? 'skips routine approvals inside approved folders' : 'can use the whole local computer without routine approval', full) +
       '</div>' +
       '<div id="ag-approval-msg" class="msg"></div>' +
     '</div>';
@@ -9737,7 +9737,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         const local = holders.length - remote - projects - cells;
         glanceWrap.classList.toggle('loud', bypassOn);
         glanceWrap.innerHTML =
-          (local ? '<p class="pg-floor">Full Access includes protected files, commands, apps and screen control, even unattended.</p>' : '') +
+          (local ? '<p class="pg-floor">Local Full Access can include .env and .git files, commands, apps and screen control, even unattended. Credential protections still apply.</p>' : '') +
           (remote ? '<p class="pg-floor">Remote SSH access stays on the remote machine.</p>' : '') +
           (cells ? '<p class="pg-floor">Safe Cell blocks commands under Full Access. Local files and screen control are still available.</p>' : '') +
           (projects ? '<p class="pg-floor">Trusted Project access stays inside approved folders.</p>' : '') +
@@ -9834,7 +9834,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             '<button class="ov-vchip' + (full ? ' sel' : '') + '" data-ap-flip="' + esc(String(a.id)) + '" data-ap-to="full" data-name="FULL ACCESS" aria-pressed="' + (full ? 'true' : 'false') + '">FULL ACCESS</button>';
           // the EFFECTIVE posture — what this agent will actually do on its next risky call
           const effFull = full || overridden;
-          // THE REACH FENCE (sidecar/execution-profiles.js fencesHost): under TRUSTED PROJECT, Full Access never asks but
+          // THE REACH FENCE (sidecar/execution-profiles.js fencesHost): under TRUSTED PROJECT, Full Access skips routine approvals but
           // still reaches only the approved project folders, so the stored reach DOES limit it and is named as the limit
           const fenced = effFull && reachFencedId(id);
           /* THE ROW COLLAPSES (2026-08-14, Andrew: "it will be annoying for people who have 10+ agents").
@@ -9885,7 +9885,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
               '<p class="pc-plain">' + (fenced ? esc(p.plain) + ' Full Access does not widen it.'
                 : effFull && id === 'safe-cell' ? 'Safe Cell stays selected. Turn Full Access off to run commands in it.'
                 : effFull ? (id === 'remote-ssh'
-                  ? 'Full Access keeps it on the other machine: there it never asks and is not held to its folder. It gets nothing on this computer.'
+                  ? 'Full Access lifts the folder limit on the remote machine only. It gets no local access.'
                   : 'Full Access currently overrides this stored reach profile; the profile applies again when Full Access is turned off.') : esc(p.plain)) + '</p>' +
               '<p class="mc-hint pc-truth">' + sandboxChip(row) + 'routes next command to <b>' + esc(routed) + '</b> · availability <b>' + esc(availability) + '</b> · files: ' + esc(p.files) + ' · tools: ' + esc(p.tools) + ' · desktop ' + esc(p.desktop) + '</p>' +
             '</div>' +
@@ -9893,18 +9893,18 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
               '<span class="pc-q">AUTHORITY' + (overridden ? ' <span class="pc-ovr">— OVERRIDDEN BY WHOLE-STATION FULL ACCESS</span>' : '') + '</span>' +
               (canAsk ? '<div class="ov-vchips pc-chips">' + askChips + '</div>' : '') +
               '<p class="pc-plain">' + (fenced
-                ? 'It never stops to ask' + (overridden ? ' (the whole-station Full Access switch is ON)' : '') + ', inside its approved project folders only. A path outside them asks you on a watched run and is refused on an unattended one; screen and mouse control need a live desktop lease.'
+                ? 'It skips routine approvals' + (overridden ? ' (the whole-station Full Access switch is ON)' : '') + ', inside its approved project folders only. A path outside them asks you on a watched run and is refused on an unattended one; screen and mouse control need a live desktop lease.'
                 : id === 'safe-cell' && effFull ? 'Commands are blocked while Full Access is on. Local files and screen control remain available.'
                 : id === 'remote-ssh' && (overridden || full)
                 // a REMOTE SSH agent's Full Access stays on its own machine (Andrew 2026-10-19, index.js remoteMachineNow)
-                ? (overridden ? 'The whole-station Full Access switch is ON. ' : '') + 'On its own remote machine it never asks and may run any command, outside its folder too. It has no authority over this computer: no host files, apps, screen or input.'
+                ? (overridden ? 'The whole-station Full Access switch is ON. ' : '') + 'On its remote machine it can run commands outside its folder without routine approval. It has no access to local files, apps, screen or input.'
                   + (overridden && !full ? ' Turn that switch off and it goes back to stopping for your yes, as selected here.' : '')
                 : overridden
                 ? 'The whole-station Full Access switch is ON, so this agent has host-wide authority right now. ' + (full
                   ? 'It is also set to retain Full Access on its own.'
                   : 'Turn that switch off and it goes back to stopping for your yes, as selected here.')
                 : full
-                  ? 'It may use the whole local computer without pausing: available tools, host files, arbitrary commands, visible apps, and screen/input control.'
+                  ? 'It may use the whole local computer without routine approval: available tools, host files, arbitrary commands, visible apps, and screen/input control.'
                   : 'Before it writes a file, runs a command, or reaches outside, it stops and waits for your yes.') + '</p>' +
             '</div>' +
             (cell || ssh ? '<div class="pc-more">' + cell + ssh + '</div>' : '') +
@@ -10089,7 +10089,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         // the card: title + live state chip · one description paragraph · the control on its OWN line ·
         // a hairline-separated floor note. The button never sits inside the prose (it read as part of
         // the sentence), and the state is a chip so ON/OFF is legible without reading the paragraph.
-        const floorNote = 'Includes protected files, arbitrary commands, visible apps and screen control. Project and SSH limits still apply.';
+        const floorNote = 'Can include project .env and .git files, commands, visible apps and screen control. Project, SSH and credential limits still apply.';
         const head = (chip, chipCls) => '<div class="perm-m-head"><span class="perm-m-title">FULL ACCESS OVERRIDE</span>' +
           '<span class="perm-m-chip' + (chipCls ? ' ' + chipCls : '') + '">' + chip + '</span></div>';
         const errLine = bypassErr ? '<p class="perm-m-err">⚠ ' + esc(bypassErr) + ' — the switch is unchanged.</p>' : '';
@@ -10101,7 +10101,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         }
         bypassWrap.innerHTML = snap.masterBypass
           ? (head('ON', 'on') +
-             '<p class="perm-m-desc">Skips approval prompts for all agents until turned off, even after restart.</p>' +
+             '<p class="perm-m-desc">Skips routine approvals for all agents until turned off, even after restart.</p>' +
              errLine +
              '<div class="perm-m-act"><button class="bb sm" id="perm-bypass-off">✕ TURN OFF</button></div>' +
              '<p class="perm-m-floor">' + floorNote + '</p>')

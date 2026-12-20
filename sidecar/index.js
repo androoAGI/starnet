@@ -5718,8 +5718,8 @@ function channelResolveConsent(runId, promptId, decision) {
   finish(d);
   return true;
 }
-// unconditional hardline floor: protected files no flag (not even Full Access) can write. The authoritative
-// resolved-abs-path floor belongs in dispatch AFTER resolveInside; this catches the reachable relative cases.
+// Host-wide Full Access can reach project .env/.git on an agent's own job. External entries keep the
+// protected-file floor. Credential checks still apply to the resolved path in pathtrust.js.
 // UNTRUSTED-CONTENT TAINT (2026-07-25) — the classifier lives in sidecar/taint.js (pure + unit-tested); see
 // that file's header for the threat model and the deliberate v1 boundaries. ONE definition, shared by the
 // dispatch gate and the consent-broker predicates so the two can never disagree about what a taint revokes.
@@ -17849,7 +17849,7 @@ const deskCodeStore = {
 const deskProof = deskProofMod.makeDeskProof({ desktop: DESK_SHELL_PROOF, ipcToken: IPC_TOKEN, now: () => Date.now(), store: deskCodeStore,
   announce: DESKTOP_SHELL ? null : announceDeskCode });
 // said in a Full Access confirmation that also moves the agent's reach from TRUSTED PROJECT to THIS COMPUTER (fullAccessReach)
-const DESK_WHOLE_COMPUTER = '\n\nIts reach becomes THIS COMPUTER: every path on this computer except the protected ones, no longer only its project folders. To keep it to its project folders, pick TRUSTED PROJECT in its dossier afterwards.';
+const DESK_WHOLE_COMPUTER = '\n\nIts reach becomes THIS COMPUTER, no longer only its project folders. This can include .env and .git files. Credential protections still apply. To limit it to approved folders again, choose TRUSTED PROJECT in its dossier.';
 // What the confirmation says, composed HERE from what the station holds (never from the request's own words): the shell
 // shows exactly this text in its dialog, and the station refuses an approval for any other text (deskProof.approve).
 function deskWords(action, d) {
@@ -17858,9 +17858,9 @@ function deskWords(action, d) {
   const who = o.agentName ? '"' + o.agentName + '"' : 'this agent';
   switch (action) {
     case 'bypass-on': return { title: 'StarNet — turn on FULL BYPASS', verb: 'Turn on FULL BYPASS',
-      summary: 'Turn on FULL BYPASS for every agent?\n\nEvery agent, on every surface (chat, Telegram, routines, the night shift), will run commands, change files and use your connected accounts without asking you first, until you turn it off in Settings › Permissions.' };
+      summary: 'Turn on FULL BYPASS for every agent?\n\nAgents can run commands, change files and use connected accounts without routine approvals, including on unattended jobs. Reach limits, credential protections and separate confirmations still apply. Turn it off in Settings › Permissions.' };
     case 'consent-full': return { title: 'StarNet — give Full Access', verb: 'Give Full Access',
-      summary: 'Give ' + who + ' FULL ACCESS?\n\nIt will run every tool, command and file change without asking you, in this task and every later one, until you set it back to ask first.' + (o.whole ? DESK_WHOLE_COMPUTER : '') + (o.tool ? '\n\nIt is asking to use: ' + o.tool : '') };
+      summary: 'Give ' + who + ' FULL ACCESS?\n\nIt can use available tools without routine approval in this and future tasks, including unattended work, until you set it back to ask first. Separate confirmations still apply.' + (o.whole ? DESK_WHOLE_COMPUTER : '') + (o.tool ? '\n\nIt is asking to use: ' + o.tool : '') };
     case 'consent-always': return { title: 'StarNet — always allow', verb: 'Always allow',
       summary: 'Always allow ' + who + ' to ' + (o.tool ? 'use "' + o.tool + '"' : 'do this') + (o.scope ? ' (' + o.scope + ')' : '') + ' without asking?\n\nThe permission stays until you remove it in Settings › Permissions.' };
     case 'servicekey-unattended': return { title: 'StarNet — let agents use a key unattended', verb: 'Allow unattended',
@@ -17898,10 +17898,10 @@ function deskWords(action, d) {
       summary: 'This backup pre-approves ' + o.count + ' permission' + (o.count === 1 ? '' : 's') + ' this station does not have yet:\n' + o.list + '\n\nRestore ' + (o.count === 1 ? 'it' : 'them') + '? Agents will use ' + (o.count === 1 ? 'it' : 'them') + ' without asking.' };
     // review2 #6: a Full Access agent whose instructions, model, provider or skills changed keeps Full Access only on a yes
     case 'approval-full': if (o.keep) return { title: 'StarNet — keep Full Access', verb: 'Keep Full Access',
-      summary: 'Keep FULL ACCESS for ' + o.names + ' with what now drives ' + (o.count === 1 ? 'it' : 'them') + '?\n\n' + (o.count === 1 ? 'It' : 'They') + ' will run every tool, command and file change without asking you. Model: ' + o.model + '.'
+      summary: 'Keep FULL ACCESS for ' + o.names + ' with what now drives ' + (o.count === 1 ? 'it' : 'them') + '?\n\n' + (o.count === 1 ? 'It' : 'They') + ' can use available tools without routine approval. Separate confirmations still apply. Model: ' + o.model + '.'
         + (o.excerpt ? '\n\nInstructions (start):\n' + o.excerpt : '') + '\n\nSay no and ' + (o.count === 1 ? 'it asks' : 'they ask') + ' first from now.' };
       return { title: 'StarNet — give Full Access', verb: 'Give Full Access',
-      summary: 'Give FULL ACCESS to ' + o.names + '?\n\n' + (o.count === 1 ? 'It' : 'They') + ' will run every tool, command and file change without asking you, until you set ' + (o.count === 1 ? 'it' : 'them') + ' back to ask first.' + (o.whole ? DESK_WHOLE_COMPUTER : '') };
+      summary: 'Give FULL ACCESS to ' + o.names + '?\n\n' + (o.count === 1 ? 'It' : 'They') + ' can use available tools without routine approval until you set ' + (o.count === 1 ? 'it' : 'them') + ' back to ask first. Separate confirmations still apply.' + (o.whole ? DESK_WHOLE_COMPUTER : '') };
     case 'remote-enable': return { title: 'StarNet — turn on Remote', verb: 'Turn on Remote',
       summary: 'Turn on StarNet Remote?\n\nThis station will connect out to ' + (o.relay || 'its relay') + ' so the phones you pair and approve here can reach it from anywhere.' };
     case 'remote-pair': return { title: 'StarNet — pair a phone', verb: 'Make a pairing code',
@@ -17941,7 +17941,7 @@ function deskWords(action, d) {
       summary: 'Keep ' + o.fence + ' to TRUSTED PROJECT?\n\nIt will reach only the project folders you approve, no longer the rest of this computer. You can give it THIS COMPUTER again in its dossier.' };
       return { title: 'StarNet — widen what an agent can reach', verb: 'Allow',
       // final review B5: a Full Access raise confirmed with the profile is asked as one plain question (o.question)
-      summary: (o.question ? String(o.question) : 'Let ' + o.names + '?') + '\n\nTHIS COMPUTER reaches every path on this computer except the protected ones, a trusted project reaches the project folders you approve, and Remote SSH runs on the machine you name.' };
+      summary: (o.question ? String(o.question) : 'Let ' + o.names + '?') + '\n\nTHIS COMPUTER allows local files beyond approved folders. Full Access can include .env and .git files. Credential protections still apply. Trusted Project limits files to approved folders. Remote SSH runs on the machine you name.' };
     default: return { title: 'StarNet — confirm', summary: 'Confirm this change?', verb: 'Confirm' };
   }
 }

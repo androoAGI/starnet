@@ -45,7 +45,7 @@ const CrewAccess = (() => {
     }
     const scope = [...counts].map(([label,n]) => (counts.size > 1 ? n + ' ' : '') + label).join(' · ');
     const action = full ? (changes ? 'Trusted Project moves to This Computer for agents turning Full Access on. ' : '') +
-      'No approval prompts. ' : off ? 'Ask first. Keep current reach. ' :
+      'Skips routine approvals. ' : off ? 'Ask first. Keep current reach. ' :
       changes ? 'Review local access to approved project folders. ' : 'Asks before risky steps. ';
     return action + scope + '.' + (agents.length > 1 ? ' Autonomy stays unchanged.' : '');
   }

@@ -597,6 +597,8 @@ const rnd = n => { const b = Buffer.alloc(n); for (let i = 0; i < n; i++) b[i] =
       A.ok(members().every(m=>m.approvalMode==='full') && sent.length===1 &&
         ['Remote SSH only','Safe Cell kept','commands blocked','Station Gear kept','Trusted Project kept','Trusted Project → THIS COMPUTER'].every(t => sent[0].includes(t)),
         'one mixed approval identifies every effective reach and the blocked command conflict');
+      A.ok(['existing unattended jobs','Credential protections and separate confirmations','project .env and .git'].every(t => sent[0].includes(t)) &&
+        !/No approval prompts|includes protected files/.test(sent[0]), 'Full Access warns about unattended work without overstating authority');
       applyCrewAccess({preset:off, members:members()}, hooks);
       A.eq(members().map(m=>m.executionProfile), expected, off+' never changes reach when switching Full Access off');
       A.ok(members().every(m=>m.approvalMode==='ask') && sent.length===1, 'turning Full Access off asks nothing');
@@ -604,7 +606,7 @@ const rnd = n => { const b = Buffer.alloc(n); for (let i = 0; i < n; i++) b[i] =
       A.eq(applyCrewAccess({...single,agentId:'a1'},hooks).status,409,'single-member proof must match the target');
       applyCrewAccess(single, hooks);
       A.ok(members().every((m,i) => m.approvalMode===(i?'ask':'full')) && sent.length===2 &&
-        sent[1].includes('Mate 0') && !sent[1].includes('Mate 1') && sent[1].includes('Remote SSH only'),
+        sent[1].includes('Mate 0') && !sent[1].includes('Mate 1') && sent[1].includes('Remote SSH only') && !sent[1].includes('.env'),
         'single-agent control cannot affect or authorize a peer');
     }
   }
