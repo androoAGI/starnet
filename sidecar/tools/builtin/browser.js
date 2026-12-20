@@ -2333,7 +2333,13 @@
               summary: 'verification wall'
             };
           }
-          return { content: fenceExternal(clamp(await session.getText(a.selector || ''), MAX_TEXT), 'page text from the controlled browser'), summary: 'text' };
+          const pageText = clamp(await session.getText(a.selector || ''), MAX_TEXT);
+          if (!pageText.trim()) return {
+            content: a.selector ? 'No visible text matched the selector. Check the page or try reading without a selector.' :
+              'The page returned no readable text. Check whether it is still loading.',
+            summary: 'no readable text', isError: true
+          };
+          return { content: fenceExternal(pageText, 'page text from the controlled browser'), summary: 'read ' + pageText.length + ' chars' };
         }),
       // ATTENDED LOGIN: requiresConsent stays false because the flow runs its OWN two-phase live consent
       // (open-window ask + done-wait) — the generic broker card would double-prompt. timeoutMs must outlive

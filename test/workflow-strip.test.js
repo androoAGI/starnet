@@ -352,7 +352,7 @@ async function exerciseStrip() {
     assert.match(html(),/data-pos="1" aria-pressed="true"/);
     assert.match(html(),/Summarize the news/);
     assert.match(html(),/Studio handoff/);
-    assert.match(html(),/data-strip="dish"/,'a Web dish is offered after the desk is placed');
+    assert.doesNotMatch(html(),/data-strip="dish"|Place Web dish/,'web workflow permissions do not depend on floor decorations');
     assert.equal(sends,0);
     click(work,place);
     assert.equal(model.props().length,before.props.length+1,'a repeated click cannot duplicate a desk');

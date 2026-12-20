@@ -815,7 +815,7 @@ const WorkflowsWindow = (() => {
       routes: typeof WorkRoutes!=='undefined' && WorkRoutes,
       alive, crew: roster, live: liveNow, loadJob, poll: pollStarts, refresh: loadJobs, starts: startsText,
       web: webRequest, evidence: runEvidence, plain: t => workOf(t).rest, focus: focusIn, pending, runningJob: key => key ? runningJob(key) : null, canDemo, building: () => !!B()?.isOpen?.(),
-      sync: syncSoon, stop, send, locate: l => RoomScope.showLine(l, true),
+      sync: syncSoon, planGate, stop, send, locate: l => RoomScope.showLine(l, true),
       locateRoute: l => RoomScope.showLine(l, false),
       layout: l => !!B()?.editLineLayout?.(l.intakeId),
       held: heldStrays,
@@ -1045,7 +1045,7 @@ const WorkflowsWindow = (() => {
     const note = S.msg ? '<p role="status" class="' + (S.msg.bad ? 'wfw-bad' : 'wfw-okline') + '">' + esc(S.msg.text) + '</p>' : '';
     return '<section class="wh wfw-inbox">' + bar + face + note
       + '<label for="wfw-job">What should this team work on?</label><textarea id="wfw-job" class="wfw-field" maxlength="2000">' + esc(text) + '</textarea>'
-      + '<div class="wf-row wfw-web" hidden><span></span><button type="button" class="bb sm" hidden>ADD WEB DISH</button></div>'
+      + '<div class="wf-row wfw-web" hidden><span></span></div>'
       + (S.when ? clockHTML(S.when) : '<div class="wf-row"><button class="bb refit-primary" data-act="send"' +
         (S.out || runningJob() || !text.trim() || (demoStation() && !canDemo(text)) ? ' disabled' : '') + '>' +
         (demoStation() ? 'RUN SAMPLE' : 'RUN TEAM') + '</button><button class="bb" data-act="when">SCHEDULE</button></div>')
@@ -1359,48 +1359,16 @@ const WorkflowsWindow = (() => {
   // Equipment follows the actual desk, which may be in a different room from
   // the conveyor. A suggestion never changes permissions or dispatches a job.
   const webRequest = text => /\b(news|latest|today['’]s|live data|search the web|browse|look up|online|current events|current prices|web search|headlines|internet)\b|https?:\/\//i.test(text);
-  function webFacts(st, step) {
-    if (!st?.agentRoomId || !step?.agentId) return null;
-    const id = st.agentRoomId(step.agentId, step.id), room = id && st.roomById(id);
-    if (!room) return null;
-    const placed = st.bayObjects(step.agentId, step.id).filter(x => typeof x === 'string');
-    return { id, room: room.name || 'this room', placed, hasDish: placed.includes('dish') };
-  }
+  // The host projects web access for workflow runs. A physical dish at an
+  // agent's desk is neither required nor evidence of effective permissions.
   function wireWeb(l, field, box) {
-    const st = stationOf(), step = l.steps[0], facts = webFacts(st, step);
-    if (!facts || demoStation()) return;
-    let access = null;
+    if (!l?.steps?.length || demoStation()) return;
     const update = () => {
-      const relevant = webRequest(field.value + ' ' + step.brief);
-      box.hidden = !relevant;
-      if (!relevant) return;
-      const note = box.querySelector('span'), btn = box.querySelector('button');
-      btn.hidden = true;
-      if (access === 'available') note.textContent = 'Web tools available to ' + NAME(step.agentId) + '.';
-      else if (access === 'off') note.textContent = 'Web tools are off for ' + NAME(step.agentId) + '. Check Abilities before running.';
-      else if (facts.hasDish) note.textContent = 'Web dish in ' + facts.room + (access ? '. Check Abilities for access.' : '.');
-      else {
-        note.textContent = 'No Web dish in ' + facts.room + '. Adding one gives everyone here web tools, subject to their settings.';
-        btn.hidden = false;
-        btn.disabled = !!S.when?.saving;
-      }
+      box.hidden = !webRequest(field.value + ' ' + l.steps[0].brief);
+      if (!box.hidden) box.querySelector('span').textContent = 'Web use follows each agent’s permissions.';
     };
     field.addEventListener('input', update);
     update();
-    if (typeof Harness !== 'undefined' && Harness.api?.get && typeof EquipmentHelp !== 'undefined') {
-      Harness.api.get('/api/toolsets?agent=' + encodeURIComponent(step.agentId) + '&placed=' + encodeURIComponent(facts.placed.join(',')))
-        .then(view => { if (box.isConnected) { access = EquipmentHelp.access('dish', view).state; update(); } }, () => {});
-    }
-    box.querySelector('button').onclick = () => {
-      const cur = lineOf(floor(), l.key), owner = cur?.steps[0];
-      if (S.when?.saving || st !== stationOf() || owner?.id !== step.id || owner.agentId !== step.agentId ||
-          webFacts(st, owner)?.id !== facts.id) return notify('The assignment changed. Reopen this Inbox.', 'warn');
-      const spec = RepeatSpace.webSpot(st, owner.agentId, owner.id);
-      if (!spec) return notify('No clear space for a Web dish. Use Build to place it in ' + facts.room + '.', 'warn');
-      const r = st.addProp(spec);
-      if (!r.ok) return notify(r.msg || 'Could not place a dish here.', 'warn');
-      syncSoon(); sfx('click'); paint();
-    };
   }
   // A reply reaching an Outbox is not proof of research. Only the exact
   // run's trace can say which tools succeeded. Never infer that from prose.
@@ -1418,6 +1386,8 @@ const WorkflowsWindow = (() => {
         if (!(name === 'web.search' ? /^[1-9]\d* result/i : /^[1-9]\d* chars/i).test(t.summary || '')) continue;
         web = true;
       }
+      // Navigation alone, including HTTP 200, is not a successful read.
+      if (name === 'browser.get.text' && /^read [1-9]\d* chars$/i.test(t.summary || '')) web = true;
       names.push(t.name);
     }
     if (row.toolsOk === 0 && !row.artifacts?.length && !good.length) return 'text';
@@ -1620,7 +1590,7 @@ const WorkflowsWindow = (() => {
       + (task ? '<details class="wfw-task"><summary>Saved instructions <span' + (text.trim() === task ? ' hidden' : '') + '>' + esc(task) + '</span></summary><div>' + esc(task) + '</div>'
         + (w ? '' : '<button type="button" class="wf-link" data-act="operator">Edit instructions</button>'
           + (!preset ? ' <button type="button" class="wf-link" data-act="use-task"' + (text ? ' disabled' : '') + '>Use as request</button>' : '')) + '</details>' : '')
-      + '<div class="wf-row wfw-web" hidden><span></span><button type="button" class="bb sm" hidden>ADD WEB DISH</button></div>'
+      + '<div class="wf-row wfw-web" hidden><span></span></div>'
       + (w ? clockHTML(w) : '<div class="wf-row wfw-send-keys"><button type="button" class="bb refit-primary" data-act="send"' + (busy || !text.trim() || (demoStation() && !canDemo(text)) ? ' disabled' : '') + '>' + (demoStation() ? '▶ RUN SAMPLE' : '▶ RUN NOW') + '</button>'
         + (canTime ? '<button type="button" class="bb" data-act="when">SCHEDULE</button>' : '')
         + (example ? '<button type="button" class="wf-link" data-act="sample"' + (text ? ' hidden' : '') + '>' + name + '</button>' : '') + '</div>')

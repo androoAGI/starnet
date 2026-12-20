@@ -138,6 +138,10 @@ function projectStation(agent, origin, role, facts) {
     }
     add(stationWithConnectors(station, agentId, connectorIds), 'full-power');
   }
+  // Host-validated work lines use agent permissions for web access. No
+  // floor edit or room grant. Disabled capabilities, toolsets, authority
+  // and approval checks still filter this run's projection below.
+  if (origin.workflowWeb === true && origin.isTask) add(stationWithObject(station, agentId, 'dish'), 'workflow');
   // EXECUTION PROFILE — actual capability projection: every named profile carries the objects it advertises.
   for (const objectType of (executionProfile.capabilityObjects || [])) add(stationWithObject(station, agentId, objectType), 'execution-profile');
   if (executionProfile.connectors) add(stationWithConnectors(station, agentId, connectorIds), 'execution-profile');

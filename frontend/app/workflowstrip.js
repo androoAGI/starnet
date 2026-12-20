@@ -346,8 +346,8 @@ const WorkflowStrip = (() => {
       if (r.state && r.state!=='done') return r.state;
       return (r.reason || r.outcome) && RunOutcome.ofRow(r).ok ? '✓ Done'+elapsed : r.reason || r.outcome || 'Recorded';
     }
-    async function readAttempt(r) {
-      const draft=d, job=d.job, stream=job?.streamId;
+    async function readAttempt(r, sample) {
+      const draft=d, job=sample?.job || d.job, stream=job?.streamId;
       if (!r?.runId || !r.agentId || !stream || r.state==='running') return;
       const id=r.runId, enc=encodeURIComponent;
       if (d.read[id]) return;
@@ -355,7 +355,7 @@ const WorkflowStrip = (() => {
       const q='agent='+enc(r.agentId)+'&runId='+enc(id);
       const [tx,runs] = await Promise.all([get('/api/transcript?stream='+enc(stream)+'&'+q+'&limit=500').catch(()=>null),
         get('/api/runs?'+q).catch(()=>null)]);
-      if (d!==draft || d.job?.id!==job.id) { delete draft.read[id]; return; }
+      if (d!==draft || (sample?.live ? !d.rehearsal?.includes(sample) : d.job?.id!==job.id)) { delete draft.read[id]; return; }
       const turns=(tx?.status===200 && tx.j?.turns || []).filter(m=>m.sourceRunId===id &&
         (!m.streamId || m.streamId===stream) && (!m.agentId || m.agentId===r.agentId) && typeof m.content==='string');
       const hits=(runs?.status===200 && runs.j?.runs || []).filter(a=>a.runId===id && a.agentId===r.agentId &&
@@ -562,6 +562,8 @@ const WorkflowStrip = (() => {
     function content() {
       const j=d.job, t=d.tasks[d.i];
       const sample=trials?.sample(d);
+      if(sample?.live) return {sample,r:sample.hop,data:d.read[sample.hop.runId],text:sample.out,
+        empty:'No text reply. Check the files and tool activity.'};
       if(sample)return {sample,text:sample.out};
       if(testing())return {empty:'Testing '+name(t.aid)+'…'};
       if(d.mode==='step' && d.showTest)return {empty:'This test has no reply. Try again or open the last run.'};
@@ -609,7 +611,8 @@ const WorkflowStrip = (() => {
     function received(v) {
       if(v.review||v.jobLevel||d.mode==='final')return '';
       const sample=v.sample || d.showTest && d.rehearsal?.[d.i];
-      const data=sample?{input:sample.body.received,original:d.i?sample.body.inbox:null}:v.data;
+      const data=sample?.live?{input:sample.hop.input,original:d.i?sample.inbox:null}:
+        sample?{input:sample.body.received,original:d.i?sample.body.inbox:null}:v.data;
       let text=data?.input;
       const same=!d.i&&text && text.trim()===d.tasks[0].text.trim();
       const detail=!text ? (data?.loading?'Reading the recorded input…':v.r?'No received text recorded.':
@@ -629,7 +632,7 @@ const WorkflowStrip = (() => {
       const limit=canCoach?previewLimit([d.tasks[d.i]]):'';
       return '<div class="ws-output"><div class="ws-actions">'+
         (d.mode==='final'?'<b>Outbox · '+(d.dirty?'Last run':'Final result')+'</b>':stepTabs())+
-        (v.sample?'<b>Text test</b>':'')+
+        (v.sample?.live?'<b>Live test · '+v.sample.hop.tools+' tool call'+(v.sample.hop.tools===1?'':'s')+'</b>':v.sample?'<b>Text preview</b>':'')+
         (d.mode!=='final'&&d.job && (d.showTest||d.rehearsal?.[d.i])?btn('source',d.showTest?'Show run':'Show test'):'')+
         (v.all?.length>1?'<select aria-label="Attempt" id="ws-attempt">'+v.all.map((a,i)=>'<option value="'+esc(a.runId)+'"'+(a===r?' selected':'')+'>Attempt '+(v.all.length-i)+'</option>').join('')+'</select>':'')+
         '<span class="ws-tools">'+(apps && v.finalResult && v.text && !running()?apps.result(d.job,waitingForApp(),d.dirty):'')+
@@ -642,7 +645,6 @@ const WorkflowStrip = (() => {
         (limit?'<div class="ws-limit">'+esc(limit)+'</div>':'')+
         (fs.length?'<div class="ws-output-files">'+fs.map((f,i)=>'<a href="#" data-file-index="'+i+'">'+esc(f.path || f.rel || f.name || 'File')+'</a>').join('')+'</div>':'')+'</div>';
     }
-    const dockFor=(t,i)=>auto()?(d.key || 'wf_'+'0'.repeat(24))+'_d'+i:t.id;
     function homeIssue(st) {
       if(!st?.homeWorkstation || typeof Workstation==='undefined' || !Workstation.homeChoice) return null;
       for(const [i,t] of d.tasks.entries()) {
@@ -707,22 +709,6 @@ const WorkflowStrip = (() => {
       if(!result.ok) return warn(result.msg || 'Choose a workstation again.');
       ui.sync();d.bad=false;d.homePick=null;d.note=name(issue.aid)+' can use this workstation for chats and workflows.';paint();
     }
-    function webBanner(i) {
-      const t=d.tasks[i],shared=floor().st.webSharingFor?.(t.aid,dockFor(t,i));
-      return '<div class="ws-need">Step '+(i+1)+' needs web access. '+
-        (shared?btn('share-web','Share room Web…'):'')+
-        btn('dish',d.key || auto()?'+ Place Web dish':'Save & place Web dish')+'</div>';
-    }
-    function needsWeb() {
-      const st=floor()?.st;
-      if (!st || !d) return -1;
-      return d.tasks.findIndex((t,i)=>{
-        if (!ui.web(t.text) || (demo() && ui.canDemo(d.tasks[0].text))) return false;
-        const dock=dockFor(t,i);
-        return dock ? !st.bayObjects(t.aid,dock).includes('dish') :
-          !st.props().some(p=>st.capForProp(p.t)==='dish' && st.roomAt(p.x,p.y)===d.room);
-      });
-    }
     function roomBox() {
       if (d.key) {
         const owner=roomName(line()?.roomId || d.room);
@@ -741,13 +727,13 @@ const WorkflowStrip = (() => {
       const flow=next?'Passes to '+name(next.aid):d.locked?'See route settings':'Passes to Outbox';
       const head='<div class="ws-current">'+face(t.aid,28)+'<b>'+esc((d.i+1)+' · '+who)+'</b><span>'+esc(flow)+'</span>'+
         (editable?btn('change-agent',d.pick?'Close picker':'Change agent'):'')+'</div>';
-      const v=content(),missing=needsWeb();
+      const v=content();
       const receive=received(v);
       const limit=previewLimit(d.tasks.slice(0,d.i+1));
       const test=trials && !d.locked && !demo() && !live && !running() ?
-        '<div class="ws-actions ws-test">'+(limit?esc(limit):d.testTo===d.i?
-          'From Inbox through '+esc(who)+' · '+(d.i+1)+' text call'+(d.i?'s':'')+'. No tools or delivery.'+
-          btn('skip-test','Cancel')+btn('go-test','Start test','ws-primary'):
+        '<div class="ws-actions ws-test">'+(d.testTo===d.i?
+          '<span>Inbox → '+esc(who)+' · '+(d.i+1)+' step'+(d.i?'s':'')+'. Live tools can change files or send messages and use credits. Stops here without Outbox delivery.</span>'+
+          btn('skip-test','Cancel')+(limit?'':btn('go-test','Text only · no tools'))+btn('go-live','Run with tools','ws-primary'):
           btn('test-here','Test to here','ws-primary'))+'</div>':'';
       if (d.mode==='step' && (result||v.sample||d.showTest||d.emptyOutput||d.follow))
         return head+choices+output()+(!v.text?test:resumeTest(v.sample))+receive;
@@ -756,7 +742,7 @@ const WorkflowStrip = (() => {
         '<label class="ws-flow" for="ws-purpose">What should '+esc(who)+' do each time?</label>'+
         '<textarea aria-label="Step purpose" id="ws-purpose" rows="2" maxlength="2000" placeholder="Give this agent instructions for every run."'+
         (editable?'':' readonly')+'>'+esc(t.text)+'</textarea>'+
-        (editable && !issue && !d.pendingId && missing>=0?webBanner(missing):'')+test+receive;
+        test+receive;
     }
     function resumeTest(sample){
       if(!sample?.pass || d.i!==d.rehearsal.length-1 || d.tasks.length<=d.i+1 || sample.body.plan.length!==d.tasks.length)return '';
@@ -884,7 +870,10 @@ const WorkflowStrip = (() => {
         reusable(l) && !l.ready.ready?'Assign each agent a computer or workstation in Build.':
         l?.route?.displaced?'Layout blocked. Using animated handoffs.':'';
       const deskNote=d.deskStatus && d.deskStatus.seq===f.st.getSeq() && d.deskStatus.message;
-      const testNote=!testing() && trials?.sample(d) && 'Text test only. Choose Improve to coach this reply.';
+      const tested=!testing() && trials?.sample(d);
+      const testNote=tested && (tested.live ? tested.hop.denied?.length?'Some tools were denied. Check this agent’s access.':
+        ui.web(t.text) && !d.read[tested.hop.runId]?.web ? d.read[tested.hop.runId]?.loading?'Checking web activity…':'Web activity unverified. Check the sources.':
+        'Live test · No Outbox delivery.' : 'Text only · No tools ran.');
       const note=d.bad?d.note:update?'Steps changed':ack?ack.message:plan?(checking.has(d.pendingId)?'Save unconfirmed. Return to Workflows to check again.':
         d.space?.rect?'Expand this room by '+d.space.n+' tile'+(d.space.n===1?'':'s')+' or pick another room above.':
         d.space?'A conveyor fits here.':'Choose another room above to place this workflow.'):
@@ -1057,6 +1046,26 @@ const WorkflowStrip = (() => {
       S.line=l.key; ui.sync(); ui.poll();
       return l;
     }
+    function testLive(input) {
+      const tasks=d.tasks.slice(0,d.i+1), st=floor().st;
+      const missing=tasks.findIndex(t=>!t.text.trim() || !ui.crew().some(a=>a.id===t.aid));
+      if(missing>=0)return warn('Check the agent and instructions for step '+(missing+1)+'.');
+      let l=line(),finish;
+      if(auto() && (d.dirty || !l)){
+        // A draft test must not publish edits to a scheduled workflow or
+        // require unfinished downstream steps. Give the prefix a one-off route.
+        const e=env(),key=R.key();
+        const unseated=tasks.find(t=>!R.desk(st,t.aid));
+        if(unseated)return warn('Choose a workstation for '+name(unseated.aid)+' first.');
+        const res=R.change(st,e,{name:d.name,title:M.description(tasks),room:d.room,tasks},'once',key);
+        if(!res.ok)return warn(res.msg||'Could not prepare the test.');
+        finish=()=>{R.finish(st,e.Pipeline,key);ui.sync();};
+        l=lineOf(floor(),key);
+        ui.sync();
+      } else if(d.dirty)return warn('Save the conveyor changes before running a live test.');
+      if(!l || !l.ready?.ready){finish?.();return warn('Check the step assignments before testing.');}
+      return trials.live(d,input,d.i,l,finish);
+    }
     function run(confirm=false) {
       if (d.key && !d.dirty && checking.has(d.key)) return;
       if (running() || manual(d.key)) return warn('This workflow is already running.');
@@ -1069,8 +1078,6 @@ const WorkflowStrip = (() => {
       const text=confirm?input.text:d.tasks[0].text.trim();
       if (!text) { warn('Give the first step a purpose.'); return; }
       if (demo() && !ui.canDemo(text)) return warn('Offline preview. Try “Draft a welcome email for Jo at Sunrise Bakery.”');
-      const web=needsWeb();
-      if (web>=0) { select(web); warn('Place a Web dish before running this task.'); return; }
       if (auto() && reusable(line()) && d.dirty) return warn('Save changes before running this workflow.');
       const l=save(false,false,true); if (!l) return;
       receipt=null;
@@ -1139,7 +1146,7 @@ const WorkflowStrip = (() => {
         if (d.job && !d.dirty && ui.web(d.job.text || '')) readAttempt(attempts(d.tasks[0])[0]);
         const v=content();
         const record=v.r;
-        if (record && !v.data) readAttempt(record);
+        if (record && !v.data) readAttempt(record,v.sample);
         if (record?.agentId && v.data?.verified && typeof Chat!=='undefined' && Chat.workspaceFileRefs) {
           const refs=Chat.workspaceFileRefs(record.agentId,'workflow:'+record.runId,v.data.root);
           const result=strip.querySelector('[data-ws-result]');
@@ -1156,7 +1163,10 @@ const WorkflowStrip = (() => {
         const b=ev.target.closest('button');
         if (!b || !strip.contains(b) || !valid() || S.when?.saving) return;
         if (testing()) {
-          if(b.dataset.strip==='stop-test'){trials.cancel();d.note='Test stopped. An in-flight call may still use quota.';paint();}
+          if(b.dataset.strip==='stop-test'){
+            if(trials.interrupt?.()){d.note='Stopping test…';paint();return;}
+            trials.cancel();d.note='Test stopped. An in-flight call may still use quota.';paint();
+          }
           return;
         }
         if (apps && b.dataset.workApp) return apps.click(b.dataset.workApp,view);
@@ -1268,12 +1278,13 @@ const WorkflowStrip = (() => {
           d.testTo='rest';return paint();
         }
         if(a==='skip-test'){d.testTo=null;return paint();}
-        if(a==='test-here'||a==='go-test'){
+        if(a==='test-here'||a==='go-test'||a==='go-live'){
           if(!trials||!canImprove(d)||d.locked||demo())return;
           const input=reviewedInput(inboxText());
           if(input.over||!input.text||(d.requireInput&&!inboxText().trim())){
             inbox();return warn(input.over?'Shorten the Inbox text.':'Add Inbox text, then select the step to test.');
           }
+          if(a==='go-live'&&d.testTo===d.i)return testLive(input.text);
           if(a==='go-test'&&d.testTo===d.i)return trials.run(d,input.text,d.i);
           d.testTo=d.i;d.pick=false;return paint();
         }
@@ -1297,7 +1308,7 @@ const WorkflowStrip = (() => {
           paint();return ui.focus('#ws-show-'+a);
         }
         if (a==='expand') { d.follow=false; d.pick=false; d.expanded=!d.expanded; return paint(); }
-        if (a==='copy-received') return WorkHome.copy((d.showTest&&d.rehearsal?.[d.i]?.body.received)||content().data?.input||'',b);
+        if (a==='copy-received') {const s=d.showTest&&d.rehearsal?.[d.i];return WorkHome.copy(s?.hop?.input||s?.body?.received||content().data?.input||'',b);}
         if (a==='retry') { const v=content(); if (v.r) { delete d.read[v.r.runId];readAttempt(v.r); } return; }
         if (a==='copy') return WorkHome.copy(content().text,b);
         if (running()) return;
@@ -1334,30 +1345,12 @@ const WorkflowStrip = (() => {
         if (a==='start-run') return run(true);
         if (a==='place-desk' || a==='build-desk') return placeDesk(b.dataset);
         if (a==='home-bay') return chooseHome(b);
-        if (a==='share-web') {
-          const i=needsWeb(); if(i<0) return paint();
-          const t=d.tasks[i];
-          if(typeof RoomScope!=='undefined' && RoomScope.reviewWebFor?.(t.aid,dockFor(t,i))) return;
-          paint();return;
-        }
-        if (a==='dish') {
-          const i=needsWeb(); if(i<0) return;
-          const l=auto()?null:save();
-          if (!l && !auto()) return;
-          if(l) ui.locate(l);
-          const st=floor().st,s=l?l.steps[i]:{agentId:d.tasks[i].aid,id:(d.key || R.key())+'_d'+i}, spot=RepeatSpace.webSpot(st,s.agentId,s.id);
-          if (!spot) return warn('No free space for a dish here. Check Build.');
-          const r=st.addProp(spot);
-          if (!r.ok) return warn(r.msg || 'Couldn’t place the Web dish.');
-          ui.sync(); d.note='Web dish placed. Agent permissions still apply.'; paint(); return;
-        }
         if (a==='manage') { page=''; paint(); return ui.manage('routines',ui.routine(line())?.id); }
         if (a==='time') {
           page='';
           const error=M.validate(d,env());
           if (error) return warn(error);
           if (homeIssue(floor().st)) return paint();
-          if (needsWeb()>=0) return warn('Place the Web dish before scheduling.');
           return ui.beginTime(d);
         }
         if (b.dataset.act==='save-time') {

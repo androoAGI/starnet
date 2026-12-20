@@ -70,6 +70,17 @@ const FANOUT = LineFire.lineStop('not_steppable', { barrier: 'fanout' });
 const JOINER = LineFire.lineStop('not_steppable', { barrier: 'join' });
 const ACTIVE = { running: true, paused: true };
 
+// A Work test is a bounded walk, never a request for a route invented by the
+// client. Check every expected dock against the live plan before spend, and
+// again before each run in case someone edited the line during a handoff.
+const changedTest = 'The workflow changed. Reopen it and check the steps before testing.';
+function matchesTest(plan, line, step) {
+  if (!step || typeof step.dockId !== 'string' || typeof step.agentId !== 'string' || typeof step.brief !== 'string') return false;
+  const bays = (plan?.dockBays || []).filter(b => b.propId === step.dockId);
+  return bays.length === 1 && bays[0].agentId === step.agentId && bays[0].lineId === line &&
+    (bays[0].brief || '').trim() === step.brief.trim();
+}
+
 const clone = v => JSON.parse(JSON.stringify(v));
 const num = v => (typeof v === 'number' && isFinite(v) && v > 0) ? v : 0;
 const round6 = v => Math.round(v * 1e6) / 1e6;
@@ -365,6 +376,14 @@ function makeStepTest(o) {
   async function walk(s) {
     for (let guard = 0; guard < 200; guard++) {
       const pend = s._pending, job = pend.job;   // captured: a later verb may install a new pending job
+      if (s._through) {
+        const step = s._through[s.hops.length];
+        if (!step || job.dockId !== step.dockId || job.agentId !== step.agentId || !matchesTest(call(plan.get), s.lineId, step)) {
+          s._pending = null;
+          finish(s, 'stopped', changedTest, LineFire.lineStop('refused', { why: changedTest }));
+          return;
+        }
+      }
       // THE LINE BUDGET, PRE-run, over the WHOLE session (re-runs + dropped hops included) — preHopRefusal's
       // $ and daily guards, the executor's own words.
       const lim = limitsNow(s);
@@ -442,11 +461,15 @@ function makeStepTest(o) {
 
       const nx = resolveNext(s, null, false);
       const afterHop = s.hops.length - 1;
-      if (s.single) {
+      if (s.single || s._through && s.hops.length === s._through.length) {
         // TRY THIS STEP: one dock, then done. The next dock is only PREVIEWED (additive `preview`, since `paused`
         // is null outside state 'paused'); its output is what the panel offers the next bay as a test input.
         s.preview = { afterHop, text: nx.text, next: nx.next };
         finish(s, 'done', null, null); return;
+      }
+      if (s._through && (nx.halt || nx.next.kind !== 'agent')) {
+        finish(s, 'stopped', nx.halt || changedTest, nx.stop || LineFire.lineStop('refused', { why: changedTest }));
+        return;
       }
       if (nx.halt || pausesOn(s.pause, edgeKey(job.agentId, nx.next), dockEdgeKey(job.dockId, nx.next))) {
         if (lineRunner) lineRunner.mark(lineJobs.get(s.id), 'paused');
@@ -482,11 +505,16 @@ function makeStepTest(o) {
     if (typeof b.text !== 'string' || !b.text.trim()) return refuse('give the test a job to carry (text).');
     if (b.text.length > TEXT_MAX) return refuse('the test job is too long (' + b.text.length + ' chars; the limit is ' + TEXT_MAX + ').');
     const text = b.text;
-    const pause = normPause(b.pause);
+    // Unknown pause values are refused by older engines. Never let an older
+    // sidecar silently interpret a bounded test as a full workflow run.
+    const pause = b.pause === 'through' && b.through !== undefined ? 'none' : normPause(b.pause);
     if (pause == null) return refuse('pause must be "every", "none", or a list of edges like "agentA>agentB" / "agentA>outbox".');
     const single = b.single === true;
     const p = call(plan.get);
     if (!p) return refuse('no work line is armed — draw a complete line (INBOX → belts → a crewed dock) and it arms itself.');
+    const through = b.through;
+    if (through !== undefined && (!Array.isArray(through) || through.length < 1 || through.length > 64 ||
+        b.startAt != null || single || b.pause !== 'through' || through.some(t => !matchesTest(p, line, t)))) return refuse(changedTest);
     if (!((Array.isArray(p.lines) ? p.lines : []).some(l => l && String(l.lineId) === line))) {
       return refuse('no armed work line is named "' + line + '" — the floor changed since this panel was drawn; re-open the line and try again.');
     }
@@ -510,6 +538,7 @@ function makeStepTest(o) {
       agentId = node ? node.agentId : null; dockId = node ? node.dockId : null;
       if (!agentId) return refuse('line "' + line + '" routes this job to no dock — crew a bay on that line (bind an agent to it) and try again.');
     }
+    if (through && (through[0].agentId !== agentId || through[0].dockId !== dockId)) return refuse(changedTest);
     const pre = call(preflight, agentId);
     if (pre) return refuse(String(pre));
     const id = String(newId());
@@ -525,6 +554,7 @@ function makeStepTest(o) {
       _spent: 0,
       _w: { cur: null, curDock: null, out: null, visited: { [dockId || agentId]: true }, iter: {}, looping: false, openLoops: {}, loopHops: 0, hop: entry ? 0 : 1, original, loopExhausted: false }
     };
+    if (through) s._through = through.map(({agentId, dockId, brief}) => ({agentId, dockId, brief}));
     limitsNow(s);
     sessions.push(s); trim();
     const job0 = { agentId, input: text, entry, from: upstream, hop: entry ? 0 : 1, edited: false, rerun: false };
