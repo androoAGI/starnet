@@ -136,6 +136,11 @@ A.ok(!/Date\.now|Math\.random|new Date\(/.test(src), 'wakemind.js is determinist
   A.eq(bl[0], { dim: 'identity', text: 'Runs a one-person pixel-art studio.' }, 'a valid belief line parses dim + text');
   A.ok(!bl.some(b => b.dim === 'nonsense'), 'an unknown dim is dropped, never mis-filed');
   A.eq(W.parseBeliefLines('BELIEF goals: NONE'), [], 'a NONE belief is honestly empty');
+  A.eq(W.parseBeliefLines('BELIEF goals: NONE   '), [], 'padded NONE stays empty');
+  A.eq(W.parseBeliefLines('BELIEF goals:\nASK: what next?'), [], 'an empty belief never consumes a question');
+  A.eq(W.parseDigReply('ACK: right.\r\nASK: \r\nBELIEF ambition: Learn Blender.').ask, '', 'blank ASK cannot expose an internal label');
+  A.eq(W.parseSynthesis('READ: a plan\nPURPOSE:\nSTACK: Uses Sheets'), null, 'a blank mission cannot consume the stack');
+  A.eq(W.parseSynthesis('READ: a plan\nPURPOSE: NONE'), null, 'a declined mission falls back to the real purpose question');
 }
 
 /* ---------- the dig (B3): ack required; chips/painChips/yearChips personalize later beats ---------- */
@@ -241,4 +246,39 @@ A.ok(!/Date\.now|Math\.random|new Date\(/.test(src), 'wakemind.js is determinist
   A.ok(/never restate them/.test(s), 'and is told the verbatim bench is already recorded');
 }
 
+{
+  const guide=W.buildDigReply({remaining:1,conversation:[{question:'where to begin?',helpRequested:true}]});
+  A.ok(!/answer was thin/.test(guide) && guide.includes('low-pressure'),'a request for guidance is not a refusal');
+  const response=W.parseDigReply('ACK: that saves time.\nASK: whose notes? when?\nHINT: A name is enough.');
+  A.eq(W.parseDigReply('ACK: okay.\nASK: どこから？いつ？').ask, 'どこから？', 'keep the first full-width question mark');
+  A.eq(W.parseDigReply('ACK: okay.\nASK: Say more').ask, 'Say more', 'keep a prompt without punctuation');
+  A.eq(response.ask,'whose notes?','only one question per turn');
+  A.eq(response.hint,'A name is enough.','a hint is separate from the question');
+  const guided=W.buildSynthesis({opening:'what do you want to make?',tuesday:'a game',offerDraft:true});
+  A.ok(guided.includes('what do you want to make?') && /^FIRST_TASK:/m.test(guided),'the first draft gets the answer in context');
+  A.ok(!/FIRST_TASK:/.test(W.buildSynthesis({thin:true,offerDraft:true})),'no draft requested without an answer');
+  const echo = W.parseSynthesis('READ: you asked: what should I do? Their answer: help me.\nPURPOSE: Help me outline a story.\nFIRST_TASK: visitor: open files');
+  A.ok(echo && !echo.read && !echo.firstTask && echo.purpose === 'Help me outline a story.', 'internal transcript labels stay off the review');
+  const header='READ: okay\nPURPOSE: Build a game.\nFIRST_TASK: ';
+  A.eq(W.parseSynthesis(header+'Outline a maze.').firstTask,'Outline a maze.','a proposed task stays separate from the mission');
+  A.ok(!W.parseSynthesis(header+'X'.repeat(260)).firstTask,'drop an overlong task rather than losing its conditions');
+}
+{
+  for(const value of ['I’m just checking this out honestly', 'I guess just less chaos? I don’t really know.', 'No clue. I’m open to anything.', 'anything', 'I don’t know what I want yet']) {
+    A.ok(W.openEnded(value), 'no project assumed for '+value);
+  }
+  for(const value of ['I don’t know how to promote my game.', 'I need help with my books', 'Not sure but my garden needs a plan.', 'Something to track my comics']) {
+    A.ok(!W.openEnded(value), 'concrete work is preserved for '+value);
+  }
+  const example={id:'story',source:'Fictional prompt',instruction:'Write a line.'};
+  const prompt=W.buildDiscovery('I have no idea',example);
+  A.ok(prompt.includes('Fictional prompt') && !/BELIEF <dim>/.test(prompt),'a trial cannot request a personal profile');
+  A.eq(W.parseDiscovery('RESULT: A tiny line.\nBELIEF style: artistic',example),
+    {example,result:'A tiny line.'},'only the selected demonstration can be displayed');
+  A.eq(W.parseDiscovery('A tiny line.',example),{example,result:'A tiny line.'},'a plain answer is a valid example');
+  A.eq(W.parseDiscovery('BELIEF style: likes art',example),null,'hidden fields are never a result');
+  A.eq(W.parseDiscovery('RESULT: NONE',example),null,'empty result is not presented');
+  A.eq(W.parseDigReply('EXPLORE: YES'),{explore:true},'the model can signal uncertainty');
+  A.eq(W.parseSynthesis('EXPLORE: YES\nPURPOSE: work'),{explore:true},'an exploration signal overrides a speculative mission');
+}
 A.report('wakemind.test');

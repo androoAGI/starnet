@@ -627,10 +627,14 @@ export function makeCdpInstalledDriver(options = {}) {
         return result && result.width > 0 && result.height > 0 ? result : null;
       }
 
-      async function clickAt(x, y) {
+      async function clickAt(x, y, holdMs = 0) {
         await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none' });
         await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
-        await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+        try {
+          if (holdMs) await sleepFn(holdMs);
+        } finally {
+          await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+        }
       }
 
       async function clickSelector(selector, text) {
@@ -676,11 +680,19 @@ export function makeCdpInstalledDriver(options = {}) {
           const caps = (() => { try { return (World.heroCaps('agent') || []).map(c => typeof c === 'string' ? c : String(c && c.id || '')); } catch (_) { return []; } })();
           const obs = window.__STARNET_W1_OBS__ || { starts: [], ends: [], deliverables: [], permissions: [], responses: [] };
           const option = Array.from(document.querySelectorAll('#chat-panel .fnv-opts button.fnv-opt')).find(b => visible(b) && !b.classList.contains('skip') && !b.classList.contains('custom'));
+          const arrival = document.querySelector('.arrival-controls');
+          const hold = document.querySelector('.arrival-controls button.arrival-hold');
+          let holdPoint = null;
+          if (visible(hold) && !hold.disabled && !hold.hidden && Number(getComputedStyle(hold).opacity) > 0 && Number(getComputedStyle(arrival).opacity) > 0) {
+            const r = hold.getBoundingClientRect();
+            const x = r.left + r.width / 2, y = r.top + r.height / 2;
+            if (hold.contains(document.elementFromPoint(x, y))) holdPoint = { x, y };
+          }
           const consent = Array.from(document.querySelectorAll('.cmsg.consent .consent-btn')).find(b => visible(b) && String(b.textContent || '').trim() === 'Approve once');
           const link = Array.from(document.querySelectorAll('.cmsg.deliverable .deliverable-link, .cmsg.recap .deliverable-link')).find(a => visible(a) && /(^|[\\/])hello\.txt$/i.test(String(a.title || a.textContent || '').trim()));
           return {
             screen: String((document.querySelector('.screen.active') || {}).id || ''),
-            dialogueOption: !!option, consent: !!consent, link: !!link,
+            arrival: visible(arrival), holdPoint, dialogueOption: !!option, consent: !!consent, link: !!link,
             buildOpen: !!(typeof Build !== 'undefined' && Build.isOpen && Build.isOpen()),
             caps, observer: JSON.parse(JSON.stringify(obs)), busy: !!(typeof Chat !== 'undefined' && Chat.isBusy && Chat.isBusy())
           };
@@ -822,6 +834,12 @@ export function makeCdpInstalledDriver(options = {}) {
           if (baseline.exists !== false) throw new JourneyFault('hello-file-preexisted', RESULTS.FAIL);
           while (Date.now() < deadline) {
             const state = await pageState();
+            // Stay off controls behind the film. Older builds play it automatically.
+            if (state.arrival) {
+              if (state.holdPoint) await clickAt(state.holdPoint.x, state.holdPoint.y, 1800);
+              else await sleepFn(300);
+              continue;
+            }
             const starts = state.observer && state.observer.starts || [];
             const ends = state.observer && state.observer.ends || [];
             const calls = state.observer && state.observer.calls || [];

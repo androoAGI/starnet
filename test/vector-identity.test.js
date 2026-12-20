@@ -1244,7 +1244,7 @@ const NOT_A_PANEL = {
   'kepler-review': 'dev tool', 'kepler-fit-audit': 'dev tool', 'projection-audit': 'dev tool', 'world-perf': 'dev tool', 'skin-study-preview': 'dev tool', 'world-lab': 'dev tool', 'crt-lab': 'dev tool', 'runtime-audit': 'dev tool',
   'tut-spot': 'the tutorial’s scrim: a dim, not a surface', 'tut-ring': 'the tutorial’s highlight ring around a real control',
   'quit-guard-backdrop': 'the close guard’s scrim: a dim behind its card (.quit-guard-card is the panel)',
-  'arrival-controls': 'the arrival film’s skip link: bare by design', 'arrival-identity': 'the arrival film’s title: bare by design',
+  'arrival-controls': 'hold and skip controls over the station canvas',
   // elements with no name to read, listed by file and variable
   'app/tutorial.js scaleProbe': 'an invisible probe that measures the TEXT SIZE scale', 'app/voice-live.js remoteAudio': 'the agent’s voice: a hidden <audio> element',
   'js/util.js ta': 'the copy fallback’s textarea: off-screen, removed at once', 'js/util.js anchor': 'a download link: clicked, removed at once',

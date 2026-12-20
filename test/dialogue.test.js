@@ -77,4 +77,68 @@ A.ok(/inkEl\.textContent = '» filed · ' \+ t;/.test(dlgSrc), 'the stamp is a l
 A.ok(/function closePanel\(\) \{[\s\S]{0,600}clearTimeout\(inkTimer\)/.test(dlgSrc),
   'closePanel clears the ink fade timer (no dangling timeout after teardown)');
 
+// Run the actual panel in a small COMMS column. Keyboard focus and the
+// submitted answer belong to this exchange until the next one is ready.
+{
+  const s = require('./helpers/comms-dom').station({globals:{performance:{now:()=>1000}}});
+  s.D.open({name:'VESPER', meeting:true});
+  s.D.node({leadIn:'six picks.', lines:'which game?', allowCustom:true, customFirst:true});
+  const input = s.find('fnv-custom-in')[0];
+  A.eq(s.find('fnv-lead')[0].textContent, 'six picks.', 'response stays with the question');
+  A.ok(s.doc.activeElement === input, 'a ceremony question can be answered immediately');
+  input.value = 'a puzzle'; input.dispatch('input');
+  A.ok(s.D.meetingPulse(1000) > s.D.meetingPulse(2500), 'the input pulse settles');
+  s.find('fnv-custom-send')[0].click();
+  A.eq(s.find('fnv-custom-in').length, 0, 'no editable stale input during a wait');
+  A.eq(s.find('fnv-detail')[0].textContent, 'a puzzle', 'submitted answer stays visible');
+  s.D.node({leadIn:'one per week.', mission:'Find six games.', lines:'keep it?', options:[{label:'yes'}]});
+  A.eq(s.find('fnv-mission')[0].textContent, 'Find six games.', 'exact mission visible with the choice');
+  s.D.close();
+  A.eq(s.D.meetingPulse(1001), null, 'no input effect after teardown');
+}
+{
+  const s = require('./helpers/comms-dom').station({globals:{performance:{now:()=>1000}}});
+  s.D.open({name:'VESPER', meeting:true});
+  const starters = [
+    {label:'Make',question:'what would you make?',hint:'a first version',sample:'sketch a game'},
+    {label:'Learn',question:'what are you curious about?',hint:'a topic',sample:'explain tides'}
+  ];
+  s.D.node({lines:'where to start?',allowCustom:true,customFirst:true,starters});
+  const input=s.find('fnv-custom-in')[0];
+  const tabs=s.find('fnv-starter');
+  tabs[0].click();
+  A.eq(input.value,'','looking at a sample never enters an answer');
+  A.eq(s.find('fnv-sample-text')[0].textContent,'sketch a game','the sample can be read before choosing it');
+  input.value='my own game'; input.dispatch('input');
+  tabs[1].click();
+  A.eq(input.value,'my own game','changing a question preserves the draft');
+  A.ok(s.find('fnv-sample')[0].hidden,'cannot pick a sample over a real draft');
+  A.eq(s.find('fnv-line')[0].textContent,starters[1].question,'one question changes in place');
+  s.find('fnv-custom-send')[0].click();
+  s.D.thinking('thinking it through');
+  A.eq(s.find('fnv-detail')[0].textContent,'my own game','the answer remains visible while waiting');
+  s.D.node({lines:'keep it?',mission:'Learn.',draft:'Try a maze.',previous:'my own game'});
+  A.eq(s.find('fnv-previous')[0].textContent,'my own game','last answer stays with its follow-up');
+  A.eq(s.find('fnv-draft')[0].textContent,'Try a maze.','exact starter displayed');
+  A.eq(s.find('fnv-thinking')[0].textContent,'','no stale waiting status');
+  s.D.node({lines:'pick',customFirst:true,allowCustom:true,presets:true,options:[{label:'Make',value:'Make a prototype.'}]});
+  s.find('fnv-opt')[0].click();
+  A.eq(s.find('fnv-detail')[0].textContent,'Make','a preset is a real one-tap choice');
+  A.eq(s.find('fnv-custom-in').length,0,'preset retires the answer field');
+  s.D.close();
+}
+{
+  const s = require('./helpers/comms-dom').station({globals:{performance:{now:()=>1000}}});
+  s.D.open({name:'VESPER',meeting:true});
+  s.D.node({lines:'a thought?',allowCustom:true,customFirst:true,options:[{label:'Another',value:'another'}],
+    demo:{example:{title:'Write a line',source:'A lighthouse'},result:'A signal.'}});
+  A.eq(s.find('fnv-demo-source')[0].textContent,'A lighthouse','fictional input separate from answer');
+  A.eq(s.find('fnv-demo-result')[0].textContent,'A signal.','a live worked example');
+  const input=s.find('fnv-custom-in')[0];
+  input.value='my turn'; input.dispatch('input');
+  A.ok(s.find('fnv-trials')[0].hidden,'a trial cannot overwrite a draft');
+  s.find('fnv-custom-send')[0].click();
+  A.eq(s.find('fnv-detail')[0].textContent,'my turn','their own answer is retained');
+  s.D.close();
+}
 A.report('dialogue.test');

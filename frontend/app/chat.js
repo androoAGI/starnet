@@ -3287,6 +3287,7 @@ const Chat = (() => {
   // legacy turn that carries no time — never fabricate the current clock).
   // brief: the agent that delegated this turn (a worker thread's directive) — named as the speaker, never COMMANDER
   function addUser(t, atts, stamp, brief) {
+    for (const choice of activeChoiceRows) if (choice.awaitingFork) choice.dismiss();
     const r = row('user', { stamp: stamp === undefined ? true : stamp, brief: brief ? briefLabel(brief) : '' });
     if (brief) r.d.classList.add('brief');
     if (t) r.body.textContent = t;
@@ -6641,11 +6642,8 @@ const Chat = (() => {
     autoscroll();
   }
 
-  // R1 MID-TASK FORK — the answer that IS work: render the agent's preference fork as one-tap chips. The
-  // pick does double duty — it banks as a Commander-authored STYLE belief (full confidence weight: given in
-  // context, about a real decision, immediately acted on; + the R4 receipt proves it stuck) AND continues
-  // the conversation as the Commander's next message so the task proceeds with it. "you decide" banks
-  // nothing and hands the choice back. One fork per reply by construction (parse reads the first marker).
+  // A preference choice continues the task. Only an explicit choice can supply a style.
+  // Keep the one-time trial flag through both button and typed answers.
   function offerFork(fk, runId) {
     clearNudge();   // same law as offerTaskQuestion: the fork claims the moment; a live nudge leaves WITH its chips
     const items = fk.options.map(o => ({ label: o, value: o }));
@@ -6654,7 +6652,7 @@ const Chat = (() => {
     q.body.textContent = '⌖ ' + fk.question;
     taskQuestionDoor(q.body, runId);   // the fork's chips replace this run's connect chip in the one slot — the card carries the door
     autoscroll();
-    choices(items, item => {
+    const answers = choices(items, item => {
       vanish(q.d);
       const ans = (item && !item.skip) ? String(item.value || '').trim() : '';
       if (ans) {
@@ -6669,19 +6667,18 @@ const Chat = (() => {
           }
         } catch (_) {}
       }
-      const msg = ans || 'either works — your call.';
-      if (!isBusy()) send(msg); else echoUser(msg);   // continue the task with the answer (busy = a rare race; the echo still records it)
+      const msg = ans || 'You decide. Pick one for this task and continue without asking me to choose again.';
+      if (!isBusy()) send(msg, { firstTrial: fk.firstTrial }); else echoUser(msg);
     });
+    if (answers) Object.assign(answers, { awaitingFork: true, firstTrial: fk.firstTrial });
   }
 
   // A task-specific decision resumes the sidecar-owned brief. It is deliberately NOT banked into the global dossier.
   let pendingTaskQuestion = null;
-  // Is an unanswered Task Brief question up on the DISPLAYED stream? The run itself stopped to ask it, so it
-  // OWNS the COMMS moment: no gentle beat (curiosity / suggestion / north-star / quest-attest nudge) may claim
-  // the slot while it waits — nudge()'s choices() would clearChoices() the question's own answer chips, leaving
-  // the question as dead text and forcing the Commander to re-ask the task (live-caught 2026-07-19). Cleared by
-  // the next send() on that stream (answering OR typing anything releases the moment).
+  // Background prompts replace choices. Protect both kinds of unanswered
+  // question until a reply or stream change retires the current buttons.
   function taskQuestionLive() {
+    for (const choice of activeChoiceRows) if (choice.awaitingFork) return true;
     return !!(pendingTaskQuestion && activeWs && pendingTaskQuestion.streamId === activeWs.id);
   }
   function offerTaskQuestion(tq) {
@@ -11790,6 +11787,8 @@ const Chat = (() => {
     // with this turn (the sidecar admits it; the workspace lease guards the one real collision). The peer stays
     // visible via the soft status row, and the per-STREAM gate below still holds.
     const pending = pendingTaskQuestion && pendingTaskQuestion.streamId === ws.id ? pendingTaskQuestion : null;
+    const firstTrial = !!(opts && opts.firstTrial) || (typeof activeChoiceRows !== 'undefined' &&
+      Array.from(activeChoiceRows).some(choice => choice.awaitingFork && choice.firstTrial && isActiveWs(ws)));
     const routedTaskReply = pending && typeof TaskIntent !== 'undefined' && TaskIntent.routeReply ? TaskIntent.routeReply(text) : null;
     const taskAction = (opts && opts.taskAction) || (routedTaskReply && routedTaskReply.action) || '';
     if (Channels.isBusy(ws.id)) return;   // one run per stream — but OTHER streams may be running concurrently
@@ -11913,9 +11912,9 @@ const Chat = (() => {
     if (isActiveWs(ws)) startPresence(ws);   // COMMS-PREMIUM: pin the live working-presence card at the transcript bottom
     updateControls();       // reveal the ⏹ Stop control for this run
     // for a task the agent works at the computer (lit screen) and the result streams to this panel;
-    // for talk it speaks the reply as a bubble in the room. The voice rule is appended LAST so it
-    // wins on format; it's never baked into the saved prompt.
+    // The temporary voice rule comes last so it wins on format.
     const sys = system
+      + (firstTrial ? ' This is a one-time trial. Stick to the request. Never infer a personal preference, audience or ongoing goal in your brief or reply. If asked to choose, make a choice just for this task and give the result.' : '')
       + (isTask ? ' If this needs real work — searching the web, reading or writing files, running a tool — do it and report the result clearly. If you can answer it directly from what you already know, just answer; don\'t reach for tools you don\'t need.' : '')
       // agents told users "this chat can't show my workspace images" and linked them instead (user reports 10-20): say how
       + (willSpeak ? '' : ' To show the Commander an image file (a PNG, JPG, GIF, WebP or SVG you saved), put ![short caption](path) in your reply, using the relative path you saved it under — this chat shows it as the picture.')
@@ -12029,6 +12028,7 @@ const Chat = (() => {
         // live voice layer already answers fast and hands to the agent's own model on purpose
         voiceTurn: (willSpeak && !liveVoiceCall()) || undefined,
         taskAction: taskAction || undefined,
+        firstTrial,
         postconditions: opts && opts.postconditions != null ? opts.postconditions : undefined,
         recovery: recoveryResume ? opts.recovery : undefined,
         retryUserRunId: retry ? ((opts && opts.retryUserRunId) || (retryDirectiveTurn && retryDirectiveTurn.sourceRunId)) : undefined,
@@ -12296,7 +12296,7 @@ const Chat = (() => {
         // style model's confidence is low — the directive isn't even in the prompt otherwise). Render the
         // one-tap chips at the run boundary; a malformed marker parses null and stays plain text.
         if (isActiveWs(ws) && forkAsked) {
-          const fk = forkAsked;   // parsed before the marker left the displayed text (above)
+          const fk = { ...forkAsked, firstTrial };
           offerFork(fk, thisRunId); if (!voiceQuestion && fk.question) voiceQuestion = fk.question;
         }
         // COMMS is a direct order. Line-triggered work runs through the sidecar's line runner.

@@ -35,6 +35,8 @@
     { key: 'schedule',        label: 'Schedule & cadence', lead: 'Schedule & cadence (timezone, work hours, when work should land)' }
   ];
   const DIM_KEYS = DIMS.map(d => d.key);
+  // A station needs a purpose even when the person hasn't chosen a goal.
+  const EXPLORING = 'Help me try small tasks and discover what is useful as we go.';
   // which onboarding doc seeds which dimension (the Commander already authored these at the awakening).
   const DOC_SEEDS = [
     { doc: 'context', dim: 'identity' },         // context.md = about the Commander & their world
@@ -192,6 +194,9 @@
     if (!dossier.seedText || typeof dossier.seedText !== 'object') dossier.seedText = {};
     for (const s of DOC_SEEDS) {
       const text = String(docs[s.doc] == null ? '' : docs[s.doc]).trim();
+      // Leave the slot open for a real mission. Copying this placeholder into
+      // goals would trigger a milestone proposal over the first task's answer.
+      if (s.doc === 'purpose' && text === EXPLORING) continue;
       if (dossier.seededFrom[s.doc]) {
         /* A DOC EDIT REACHES ITS SEED (memory-truth lane, 2026-10-11). The seed used to be copied ONCE: edit
            operating-manual.md later and every prompt carried BOTH "STANDING ORDERS: <new manual>" and the dossier's
@@ -353,5 +358,5 @@
     return d;
   }
 
-  return { fresh, hydrate, upsert, forget, setPinned, beliefs, seedFromDocs, composeBlock, provenance, purgeRuns, derived, runIdsOf, summary, weightOf, DIMS, DIM_KEYS, WEIGHTS, BLOCK_CHARS, TEXT_CHARS };
+  return { fresh, hydrate, upsert, forget, setPinned, beliefs, seedFromDocs, composeBlock, provenance, purgeRuns, derived, runIdsOf, summary, weightOf, EXPLORING, DIMS, DIM_KEYS, WEIGHTS, BLOCK_CHARS, TEXT_CHARS };
 });

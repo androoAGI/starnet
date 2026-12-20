@@ -206,10 +206,14 @@ async function postLoop(kind, opts) {
 
   // learning-eligibility's input: the base kind of a 'done' its own error outranked is failed
   const LEARN = slice('const _learn = LearningEligibility.passes(LearningEligibility.runOutcome(', '}));') + '}));';
-  const learnRun = new Function('LearningEligibility', 'loopResult', 'asked', '_leadOc', '_truncated',
+  const learnRun = new Function('LearningEligibility', 'loopResult', 'asked', '_leadOc', '_truncated', 'ForkMarkers',
     'const result = loopResult, taskQuestionAsked = asked, signal = { aborted: false }, o = { reflect: true }, isTask = true, internal = false, quotedLearning = false, _lineHop = false;\n' +
     'const refusedAction = () => false; const execution = { toolTraceList: () => [], taintedBy: () => null };\n' + LEARN + '\nreturn _learn;');
-  const learn = (result, o) => { const g = gates(result, o); return learnRun(LE, result, !!(o && o.asked), g.leadOc, g.truncated); };
+  const learn = (result, o) => { const g = gates(result, o); return learnRun(LE, result, !!(o && o.asked), g.leadOc, g.truncated, require('../frontend/app/fork.js')); };
+  const fork = learn({ reason: 'done', text: 'FORK: Which tone? || Mysterious | Playful' });
+  A.eq(fork.kind, 'unfinished', 'a preference question is still waiting for an answer');
+  A.ok(!fork.reflection && !fork.study && !fork.threadmine, 'the offered options cannot be learned as preferences');
+  A.eq(learn({ reason: 'done', text: 'Here are three titles.' }).reflection, true, 'a finished answer still permits reflection');
   A.eq(learn({ reason: 'done' }, { lateError: LATE }).kind, 'failed', 'learning eligibility / own late error: the base kind is failed, never done');
   A.eq(learn({ reason: 'done' }, { lateError: LATE }).reflection, false, 'learning eligibility / own late error: reflection never learns from it');
   A.eq(learn({ reason: 'done', finishReason: 'length' }).kind, 'unfinished', 'learning eligibility / cut: unfinished');
