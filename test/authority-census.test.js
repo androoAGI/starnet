@@ -508,7 +508,15 @@ const READERS = Object.keys(READER_CONSENT);
   // Physical desks can lack a dish. Work/Build must continue to honour
   // explicit capability, approval and routine restrictions in that case.
   {
-    const {projectTools}=require('../sidecar/capability/project-tools.js');
+    const {projectTools,workflowWebAllowed}=require('../sidecar/capability/project-tools.js');
+    for(const run of [{stepTest:true},{taskSource:'sample'},{runsLine:true},{lineJobId:'j',taskSource:'cron'}]){
+      A.ok(workflowWebAllowed(run,'line',true),'an admitted workflow may request browser tools');
+      for(const blocked of [{internal:true},{outputOnly:true},{delegatedBy:'other'}])
+        A.ok(!workflowWebAllowed({...run,...blocked},'line',true),'internal, delegated and output-only runs cannot inherit workflow access');
+      A.ok(!workflowWebAllowed(run,null,true)&&!workflowWebAllowed(run,'line',false),'a verified line and task are required');
+    }
+    for(const trigger of ['manual','schedule'])A.ok(workflowWebAllowed({lineJobId:'j'},'line',true,trigger),'a routine on this line is eligible');
+    for(const trigger of ['channel','trigger'])A.ok(!workflowWebAllowed({lineJobId:'j'},'line',true,trigger),'other entry types do not grant workflow access');
     const registry=require('./helpers/authority-census.js').catalogRegistry(require('node:path').resolve(__dirname,'..'));
     const station={agents:{a:{id:'a',room:'r'}},rooms:{r:{id:'r',objects:[{instanceId:'desk',objectType:'computer'}]}}};
     const project=(o={},f={})=>projectTools({id:'a'},{station,surface:'autonomous',isTask:true,workflowWeb:true,...o},{},

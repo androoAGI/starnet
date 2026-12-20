@@ -85,6 +85,14 @@ function fullPowerOf(facts) {
   return facts.fullPower === true || facts.unrestrictedHost === true;
 }
 
+// capLine has passed the roster check and excludes terminal (non-line)
+// routines. A channel, trigger or delegated task is not a Work/Build run.
+function workflowWebAllowed(o, capLine, isTask, trigger) {
+  return !!capLine && !!isTask && !o.internal && !o.outputOnly && !o.delegatedBy &&
+    (o.stepTest === true || o.taskSource === 'sample' || o.runsLine === true ||
+      (!!o.lineJobId && (isRoutineTrigger(trigger) || o.taskSource === 'cron')));
+}
+
 /* projectStation — the room this run resolves against: the composed office (or the bay's own room) plus every
    host-side augmentation, in runOnce's order. `sources` names, per room instanceId, the step that put that object
    there — the explanation half of "grant source"; it decides nothing. */
@@ -403,4 +411,4 @@ function limitOf(name, tool, impact, p, ctx) {
   return 'withheld';
 }
 
-module.exports = { projectTools, projectStation, rowsOf, directDomainWithheld, consentClassOf };
+module.exports = { projectTools, projectStation, workflowWebAllowed, rowsOf, directDomainWithheld, consentClassOf };

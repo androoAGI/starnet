@@ -24,8 +24,8 @@ const WorkflowsWindow = (() => {
   const sfx = k => { try { const h = H(); if (h && h.sfx) h.sfx(k); } catch (_) {} };
   const notify = (t, kind) => { try { const h = H(); if (h && h.notify) h.notify(t, kind || ''); } catch (_) {} };
   const api = p => ((typeof window !== 'undefined' && window.__STARNET_API__) ? window.__STARNET_API__ : '') + p;
-  const getJSON = (p,signal) => fetch(api(p), { cache: 'no-store',signal }).then(r => r.json().catch(() => null).then(j => ({ status: r.status, j })));
-  const postJSON = (p, b,signal) => fetch(api(p), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b || {}),signal })
+  const getJSON = p => fetch(api(p), { cache: 'no-store' }).then(r => r.json().catch(() => null).then(j => ({ status: r.status, j })));
+  const postJSON = (p, b) => fetch(api(p), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b || {}) })
     .then(r => r.json().catch(() => null).then(j => ({ status: r.status, j })));
   const stationOf = () => { try { return (typeof App !== 'undefined' && App.station) ? App.station() : null; } catch (_) { return null; } };
   const roster = () => { const h = H(); const a = h ? h.present : []; return (Array.isArray(a) ? a : []).filter(x => x && x.id); };
@@ -159,7 +159,9 @@ const WorkflowsWindow = (() => {
   const lineWord = e => { const st = stationOf(), w = e && e.line != null && st && st.lineName ? st.lineName(e.line) : null; return w || P().lineWord(e && e.name, 'another line'); };
   let paintFloor = null;   // paint() lends its floor here for the length of one render
   function loadJob(id,signal) {
-    return getJSON('/api/line-jobs/' + encodeURIComponent(id),signal).then(({ status, j }) => (status === 200 && j && j.ok && j.job) ? j.job : null, () => null);
+    const path = '/api/line-jobs/' + encodeURIComponent(id);
+    if (signal) return Harness.api.get(api(path), { signal }).then(j => j?.ok ? j.job : null);
+    return getJSON(path).then(({ status, j }) => (status === 200 && j && j.ok && j.job) ? j.job : null, () => null);
   }
   function showJob(id, accept, known) {
     return (known ? Promise.resolve(known) : loadJob(id)).then(job => {
@@ -197,12 +199,16 @@ const WorkflowsWindow = (() => {
       return null;
     }, () => ({ refuse: 'the job was not sent: the line could not be saved to the station' }));
   }
+  function canResend(job) {
+    return !!job && !job.from && job.entry !== 'sendto' && job.entry !== 'steptest';
+  }
   // A refused retry can be corrected in an empty inbox. Never replace a
   // different client's unfinished draft, even with an identical saved brief.
   function sendAgain(l) {
     if (pending(l?.key) || runningJob(l?.key) || (l && S.job && l.key !== S.job.line)) return;
     const key = l && 'job:' + l.key, restore = S.draft[key] == null;
-    if (!l || !S.job || S.job.from || S.job.entry==='steptest') return; S.draft[key] ??= S.job.text;
+    if (!l || !canResend(S.job)) return;
+    S.draft[key] ??= S.job.text;
     send(l, S.job.text, S.job.id, restore);
   }
   function send(line, text, retryOf, restored, receipt) {
@@ -818,6 +824,12 @@ const WorkflowsWindow = (() => {
       web: webRequest, evidence: runEvidence, plain: t => workOf(t).rest, focus: focusIn, pending, runningJob: key => key ? runningJob(key) : null, canDemo, building: () => !!B()?.isOpen?.(),
       sync: syncSoon, planGate, stop, send, locate: l => RoomScope.showLine(l, true),
       testAlert: text=>notify(text,'warn'),
+      // These requests acknowledge a command or report status. A normal
+      // sample or coaching POST can span the entire model run.
+      testControl: {
+        get: async (path, signal) => ({ j: await Harness.api.get(api(path), { signal }) }),
+        post: (path, body, signal) => Harness.api.post(api(path), body, { signal })
+      },
       locateRoute: l => RoomScope.showLine(l, false),
       layout: l => !!B()?.editLineLayout?.(l.intakeId),
       held: heldStrays,
@@ -1779,7 +1791,7 @@ const WorkflowsWindow = (() => {
       + (ok ? (kept ? '<button type="button" class="bb" data-act="unkeep" data-tip="The last step stops copying this result’s format, length and tone, and the crew forgets its style.">★ STYLE KEPT · PUT IT BACK</button>'
         : '<button type="button" class="bb" data-act="keep" data-tip="The step that wrote this result will match its format, length and tone every time, and the whole crew matches its style in similar work.">★ KEEP THIS STYLE</button>') : '')
       // a handed-on job is never re-sent from here: its input is what the sending line delivered, and only that line sends it on
-      + (webMiss || fault ? '' : (job.from || job.entry==='steptest' ? '' : '<button type="button" class="bb refit-primary" data-act="again"' + (runningJob() || held ? ' disabled' : '') + ' data-tip="Runs the same input again now. This can cost money.">↻ SEND IT AGAIN</button>'))
+      + (webMiss || fault ? '' : (!canResend(job) ? '' : '<button type="button" class="bb refit-primary" data-act="again"' + (runningJob() || held ? ' disabled' : '') + ' data-tip="Runs the same input again now. This can cost money.">↻ SEND IT AGAIN</button>'))
       + (waits ? '<div class="wfw-rate" data-rate-for="' + esc(waitRow.runId) + '"></div>' : '')
       + (fault ? '' : l.single ? '</div></details>' : '</div>')
       + (S.fix && S.fix.jobId === job.id && S.fix.open ? fixHTML(job, l) : '')
@@ -1939,7 +1951,7 @@ const WorkflowsWindow = (() => {
           + (x.hands != null ? '<div class="wfw-k">New hand-off</div><div class="wf-io edited">' + esc(x.hands) + '</div>' : '')
           + '<div class="wf-row">' + (inUse ? '<button type="button" class="bb sm" data-fix-back="' + i + '">PUT IT BACK</button>' : '<button type="button" class="bb sm refit-primary" data-fix-use="' + i + '">✓ USE THIS</button>') + '</div></div>';
       }).join('')
-        + '<div class="wf-row">' + (job.from || job.entry==='steptest' ? '' : '<button type="button" class="bb' + (fx.fixes.some(fixInUse) ? ' refit-primary' : '') + '" data-act="rerun"' + (runningJob() ? ' disabled' : '') + '>↻ SEND IT AGAIN</button>')
+        + '<div class="wf-row">' + (!canResend(job) ? '' : '<button type="button" class="bb' + (fx.fixes.some(fixInUse) ? ' refit-primary' : '') + '" data-act="rerun"' + (runningJob() ? ' disabled' : '') + '>↻ SEND IT AGAIN</button>')
         + '<span class="wfw-note">Suggested by ' + esc(fx.model || 'the station’s model') + (fx.usd ? ' · ' + usd(fx.usd) : '') + '.</span></div></div>';
     }
     return h + '</div>';

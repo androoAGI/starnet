@@ -20,6 +20,7 @@ const WorkflowRehearsal=(()=>{
       return '';
     }
     const endpoint='/api/routing/steptest';
+    const commands=ui.testControl||ui;
     // Step control replies are short. A stalled connection (even mid-body)
     // must not hold Stop or a status refresh hostage to the model's runtime.
     async function control(read,ms=8000){
@@ -36,7 +37,7 @@ const WorkflowRehearsal=(()=>{
       if(!op.id || op.ended)return;
       if(op.stopping)return op.stopping;
       op.stopping=(async()=>{
-        const r=await control(signal=>ui.post(endpoint+'/'+encodeURIComponent(op.id)+'/stop',{},signal));
+        const r=await control(signal=>commands.post(endpoint+'/'+encodeURIComponent(op.id)+'/stop',{},signal));
         if(r?.j?.ok && r.j.session?.id===op.id && r.j.session?.state==='stopped') op.ended=true;
         else if(request===op)warn('Stop unconfirmed. The test may still be running. Try Stop again.');
         else ui.testAlert?.('Stop unconfirmed. Check the current agent before retrying.');
@@ -73,12 +74,12 @@ const WorkflowRehearsal=(()=>{
         const requestId=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
         op.id='st_wf_'+requestId;
         const url=endpoint+'/'+op.id;
-        const res=await control(signal=>ui.post(endpoint,{line:line.key,pause:'through',text:inbox,through,requestId},signal));
+        const res=await control(signal=>commands.post(endpoint,{line:line.key,pause:'through',text:inbox,through,requestId},signal));
         let s=res?.j?.session;
         if(res?.j?.ok===false){op.ended=true;throw Error(res.j.error||'Test declined.');}
         for(let probe=0;!s&&current()&&!op.ended&&probe<3;probe++){
           if(probe)await new Promise(resolve=>setTimeout(resolve,500));
-          const check=await control(signal=>ui.get(url,signal));
+          const check=await control(signal=>commands.get(url,signal));
           if(check?.j?.ok)s=check.j.session;
         }
         if(op.ended)throw Error('Test stopped.');
@@ -116,7 +117,7 @@ const WorkflowRehearsal=(()=>{
           }
           await new Promise(resolve=>setTimeout(resolve,500));
           if(!current())return;
-          const next=await control(signal=>ui.get(url,signal));
+          const next=await control(signal=>commands.get(url,signal));
           if(!next?.j?.ok || next.j.session?.id!==op.id || next.j.session.lineId!==line.key){
             if(op.ended)throw Error('Test stopped.');
             if(++missed===4){warn('Connection lost. The test may still be running. Reconnecting…');await stop(op);}
