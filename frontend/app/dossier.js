@@ -207,9 +207,15 @@
         if (!opts.resync || !text) continue;
         const clipped = clip(text);
         const was = typeof dossier.seedText[s.doc] === 'string' ? dossier.seedText[s.doc] : undefined;
-        if (was === clipped) continue;
         const seed = untouchedSeed(dossier, s.dim, was);
-        if (seed && seed.text !== clipped) upsert(dossier, s.dim, { id: seed.id, text: clipped }, now);
+        // A resumed interview records the answer before updating purpose.md. Retire only
+        // the untouched mechanical copy, keeping the answer's identity, evidence and pin.
+        const answer = seed && s.doc === 'purpose' && dossier.dims[s.dim].find(b =>
+          b.source === 'onboarding' && (b.weight === 'stated' || b.weight === 'synth') && b.text === clipped);
+        if (answer) {
+          if (seed.pinned) setPinned(dossier, s.dim, answer.id, true, now);
+          forget(dossier, s.dim, seed.id, now);
+        } else if (seed && seed.text !== clipped) upsert(dossier, s.dim, { id: seed.id, text: clipped }, now);
         if (seed || was !== undefined) dossier.seedText[s.doc] = clipped;
         continue;
       }

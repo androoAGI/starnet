@@ -190,6 +190,20 @@ A.eq(new Set(fixed.dims.identity.map(b => b.id)).size, 4, 'a post-hydrate add ne
   A.eq(d3.dims.goals[0].weight, 'synth', 'the grounded belief survives; the seed adds nothing');
   A.ok(d3.seededFrom.purpose, 'the doc still counts as seeded (first-seed-wins holds)');
 
+  // Resuming the interview can replace a mission seeded on an earlier boot.
+  for (const first of ['Earlier mission', 'My weekly report']) {
+    const prior = D.fresh();
+    D.seedFromDocs(prior, {purpose:first}, 100);
+    D.setPinned(prior, 'goals', prior.dims.goals[0].id, true, 101);
+    D.upsert(prior, 'goals', {text:'My weekly report', source:'onboarding', weight:'stated'}, 102);
+    const answer = prior.dims.goals.at(-1).id;
+    D.seedFromDocs(prior, {purpose:'My weekly report'}, 103, {resync:true});
+    const next = D.hydrate(prior);
+    D.seedFromDocs(next, {purpose:'My weekly report'}, 104, {resync:true});
+    A.eq(next.dims.goals.map(g=>[g.id,g.text,g.weight,g.pinned]), [[answer,'My weekly report','stated',true]],
+      'resumed setup keeps the explicit goal and pin once, including after reload');
+  }
+
   // hydrate: a valid weight round-trips; a legacy record without one infers honestly.
   const h = D.hydrate({ dims: { goals: [{ id: 'cd_1', text: 'kept', weight: 'seed' }], pain: [{ id: 'cd_2', text: 'legacy typed' }], stack: [{ id: 'cd_3', text: 'legacy observed', source: 'study', observedAt: 5 }] } });
   A.eq(h.dims.goals[0].weight, 'seed', 'hydrate preserves a valid weight');
