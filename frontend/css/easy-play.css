@@ -106,6 +106,12 @@ html body.vx:not(.hud-mode):not(.vx-b) #toast-stack .toast-ts { position: static
   & .nf-list-needs .nf-sev { color: var(--warn); }
   & .sev-bad .nf-sev { color: var(--bad); }
   & .nf-copy { grid-area: 1 / 2; min-width: 0; overflow-wrap: anywhere; }
+  & .term-body .nf-open {
+    display: block; width: 100%; min-width: 0; min-height: 0; height: auto; text-align: left;
+    font: inherit; color: inherit; text-transform: none; letter-spacing: inherit;
+    white-space: normal; overflow-wrap: anywhere; cursor: pointer;
+    padding: 0; margin: 0; border: 0; background: none; box-shadow: none;
+  }
   & .nf-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; line-height: 1; margin-bottom: 5px; }
   & .nf-kind { text-transform: uppercase; font-size: 16px; letter-spacing: 1px; color: var(--ph); }
   & .nf-ts { margin-left: auto; color: var(--deck-muted,var(--ph)); font-size: 15px; letter-spacing: 0; opacity: 1; }

@@ -67,12 +67,18 @@ A.ok(/function isMinimized\(key\)[\s\S]{0,60}!!minimized\[key\]/.test(src), 'isM
 // The HUD shares the station's document. Its own chat can still open a
 // window, but pre-existing sheets must step aside and come back intact.
 {
-  const seen = [], draft = { style:{zIndex:'13'}, value:'still editing' };
+  const seen = [], input = { focus() { seen.push('focus draft'); } };
+  const draft = { style:{zIndex:'13'}, value:'still editing', contains: el => el === input };
   const ctx = {
+    document: { activeElement: input },
     open: { apps:draft, agents:{style:{zIndex:'7'}}, unopened:{}, notifs:{style:{zIndex:'8'}}, tasks:{_closing:true} },
     minimized: { unopened:true },
     minimizeTerm(k) { seen.push('hide ' + k); ctx.minimized[k] = true; },
-    restoreTerm(k) { seen.push('restore ' + k); delete ctx.minimized[k]; }
+    restoreTerm(k) {
+      A.eq(ctx.open[k]._hudParked, 'returning', 'unpark has a distinct restore mode');
+      seen.push('restore ' + k);
+      delete ctx.minimized[k];
+    }
   };
   require('node:vm').runInNewContext(A.fnBody(src, 'function parkForHud()'), ctx);
   const back = ctx.parkForHud();
@@ -82,5 +88,11 @@ A.ok(/function isMinimized\(key\)[\s\S]{0,60}!!minimized\[key\]/.test(src), 'isM
   back();
   A.eq(seen, ['restore agents','restore apps'], 'a new or replaced HUD window never gets resurrected');
   A.ok(ctx.open.apps === draft && !ctx.minimized.apps && ctx.minimized.unopened, 'preserves the draft and prior minimize state');
+  A.ok(/if \(returning\)\s*\{[^}]*return;\s*\}[\s\S]+?U\.zTop\(\)[\s\S]+?w\.focus\(\)/.test(resB), 'unpark keeps the new foreground window on top with keyboard focus');
+  delete ctx.open.settings;
+  const restore = ctx.parkForHud();
+  seen.length = 0;
+  restore();
+  A.eq(seen, ['restore agents','restore apps','focus draft'], 'without a HUD sheet the original input has focus again');
 }
 A.report('window-minimize');

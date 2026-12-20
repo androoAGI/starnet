@@ -956,14 +956,23 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   function parkForHud() {
     const parked = Object.entries(open).filter(([k,w]) => w && !w._closing && !minimized[k])
       .sort(([,a],[,b]) => (+a.style.zIndex || 0) - (+b.style.zIndex || 0));
+    const focus = document.activeElement;
     for (const [key,w] of parked) {
       w._hudParked = true;
       minimizeTerm(key);
     }
     return () => {
+      const foreground = Object.entries(open).some(([k,w]) => w && !w._closing && !minimized[k]);
+      let top;
       for (const [key,w] of parked) {
-        if (open[key] === w && w._hudParked && !w._closing && minimized[key]) restoreTerm(key);
+        if (open[key] !== w || !w._hudParked || w._closing || !minimized[key]) continue;
+        w._hudParked = 'returning';
+        restoreTerm(key);
+        top = w;
       }
+      // A window opened from HUD chat already owns the keyboard and the top
+      // of the stack. Otherwise give focus back to the original top sheet.
+      if (!foreground && top) (top.contains(focus) ? focus : top).focus({ preventScroll: true });
     };
   }
 
@@ -1012,6 +1021,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
 
   function restoreTerm(key) {
     const w = open[key]; if (!w || !minimized[key]) return;
+    const returning = w._hudParked === 'returning';
     delete minimized[key];
     removeChip(key);
     if (!w._hudParked) sfx('open');
@@ -1026,6 +1036,15 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const owedPaint = staleWins[key], owedFresh = !!staleFresh[key]; delete staleWins[key]; delete staleFresh[key];
     if (owedPaint && key !== 'agents') { try { paintStale(w, owedPaint, owedFresh); } catch (_) {} }
     if (key === 'agents') rerender('agents', false);
+    if (returning) {
+      // Unhide in place. Raising or animating would cover a window opened
+      // in HUD chat, and a fresh placement could move an untouched draft.
+      fitTermInViewport(w, key, true);
+      if (key === 'workflows') reseatToasts();
+      syncScrim();
+      syncBB();
+      return;
+    }
     // land it back at the remembered spot (or CSS-centre if never moved), lift to top, replay power-on.
     placeTerm(w, key);
     w.style.zIndex = U.zTop();
@@ -1251,8 +1270,14 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     }
     return true;
   }
+  function workDockKeys() {
+    // These destinations open independently from chat and notifications too.
+    // They belong to the Work key only while they have a path back to Work.
+    return ['workflows', ...['tasks','deliverables','automation'].filter(k =>
+      open[k]?.querySelector('.work-path[data-via-work] .work-back'))];
+  }
   function toggleWork() {
-    return toggleDockWindows(['workflows','tasks','deliverables','automation']);
+    return toggleDockWindows(workDockKeys());
   }
 
   // Reuse an existing family window, including a minimized or buried draft.
@@ -1558,10 +1583,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     w._isBuilding = () => building;   // the render contract: invalidate() owes a mid-build poke to this build's one follow-up
     const paint = (swap) => {
       const keep = swap === false ? captureForms() : null;   // background poke: preserve what the Commander typed
-      // If a tray action replaces its own button, keep Tab and Escape inside the tray.
-      if (key === 'notifs' && body.contains(document.activeElement)) w.focus({ preventScroll: true });
+      const trayFocus = key === 'notifs' && body.contains(document.activeElement);
       const outerScope = buildScope; buildScope = w._scope;   // scopeOf() inside this build (a console pane is built detached) is this window's
       try { builder(body); } finally { buildScope = outerScope; }
+      // Let the tray restore its focused disclosure first. If that action
+      // disappeared entirely, keep Tab and Escape inside the tray.
+      if (trayFocus && document.activeElement === document.body) w.focus({ preventScroll: true });
       if (keep && (keep.length || keep.reveal.length)) restoreForms(keep);
       // tab/section crossfade: fade the freshly-injected body in on RE-renders (tab swaps,
       // live refreshes) — not on the initial mount, which already plays the CRT power-on.
@@ -1703,7 +1730,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const bell = $('#tb-notifs');
     if (bell) bell.setAttribute('aria-expanded', String(!!open.notifs && !minimized.notifs));
     document.querySelectorAll('#bottombar [data-term]').forEach(b => b.classList.toggle('active', !!open[b.dataset.term] && !minimized[b.dataset.term]));
-    $('#bb-work')?.classList.toggle('active', ['workflows','tasks','deliverables','automation'].some(k => open[k] && !minimized[k]));
+    $('#bb-work')?.classList.toggle('active', workDockKeys().some(k => open[k] && !minimized[k]));
     document.querySelectorAll('.bb-grp[data-family]').forEach(b => b.classList.toggle('active', Object.keys(open).some(k => open[k] && !minimized[k] && familyOf(k) === b.dataset.family)));
   }
 
@@ -10582,13 +10609,16 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const scroll = body.querySelector('.nf-feed[data-view="' + notifView + '"]')?.scrollTop || 0;
     const detailKey = el => {
       const row = el.closest('.nf');
-      return row.dataset.nyKey || row.dataset.nid;
+      return row.dataset.nyKey ? 'live:' + row.dataset.nyKey : 'saved:' + row.dataset.nid;
     };
+    const active = body.querySelector('.nf-full summary:focus')?.parentElement;
+    const focused = active && detailKey(active);
     const expanded = new Map(Array.from(body.querySelectorAll('.nf-full[open]'), el => [detailKey(el), el.textContent]));
     body.innerHTML = EasyPlay.notifInbox({ view: notifView, live: NY ? live.map(liveRow) : waiting.map(row),
       rest: rest.length, unread, history: rows.map(row) });
     body.querySelectorAll('.nf-full').forEach(el => {
       if (expanded.get(detailKey(el)) === el.textContent) el.open = true;
+      if (focused === detailKey(el) && active.textContent === el.textContent) el.querySelector('summary').focus({ preventScroll: true });
       // Reading a proposal must not follow its door or mark it read.
       el.addEventListener('click', ev => ev.stopPropagation());
     });
@@ -10606,7 +10636,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // session cannot be had) only opens its window and keeps the focus there (as go.term does)
       const go = () => { sfx('click'); const did = NY && NY.openKey(el.dataset.nyKey); if (did && did.conversation && open.notifs) workConversation('notifs'); };
       el.addEventListener('click', go);
-      el.addEventListener('keydown', ev => { if (ev.target === el && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); go(); } });
     });
     body.querySelectorAll('[data-ny-dismiss]').forEach(b => b.addEventListener('click', ev => {
       ev.stopPropagation();
@@ -10615,7 +10644,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     body.querySelectorAll('.nf.nf-door:not(.nf-live)').forEach(el => {
       const go = () => { const n = store.notifs.find(x => x.id === el.dataset.nid); if (n) { sfx('click'); openNotif(n); } };
       el.addEventListener('click', go);
-      el.addEventListener('keydown', ev => { if (ev.target === el && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); go(); } });
     });
     body.querySelectorAll('.nf-x[data-nid]').forEach(b => b.addEventListener('click', ev => {
       ev.stopPropagation();
@@ -13251,6 +13279,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     }
     nav.replaceChildren();
     nav.hidden = workTrail.length < 2;
+    nav.toggleAttribute('data-via-work', workTrail.some(step => step.key === 'workflows'));
     if (workTrail.length > 1) {
       const previous = workTrail[workTrail.length - 2];
       const label = previous.key==='workflows' && workflowName ? 'Back to '+workflowName : WORK_LABELS[previous.key] || previous.key.toUpperCase();
@@ -13259,6 +13288,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       nav.appendChild(b);
     }
     if (workTrail[0]?.key !== 'workflows') { const label = mkEl('span', 'work-location', WORK_LABELS[to] || to.toUpperCase()); nav.appendChild(label); }
+    syncBB();
     const comms = $('#comms-workpath'); if (comms) comms.hidden = true;
     w.focus();
   }

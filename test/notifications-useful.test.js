@@ -41,6 +41,8 @@ for (const record of [{ id: 'handled' }, { key: 'live' }]) {
   const html = easy.notifRow({ ...record, text: plan, kind: 'needs', tag: 'Handled', door: true, dismiss: true }, 0);
   A.ok(html.includes('<span class="nf-txt">ULTRON requested 28 station changes.</span>'), 'concise Build summary for live and previous notices');
   A.ok(html.includes('<details') && html.includes(plan) && html.includes('OPEN ▸'), 'full proposal remains readable alongside its destination');
+  A.ok(!html.includes('role="button"') && /<button [^>]*class="nf-open"[^>]*>.*<\/button><details/.test(html),
+    'the details disclosure is outside the native open button');
 }
 const long = 'An important error occurred. ' + 'details '.repeat(50) + '<img src=x>';
 const longHTML = easy.notifRow({ id: 'alert', text: long, kind: 'alert', tag: 'Alert' }, 0);

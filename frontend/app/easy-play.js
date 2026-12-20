@@ -181,10 +181,11 @@ const EasyPlay = (() => {
     const detail = summary !== text
       ? '<details class="nf-full"><summary>View details</summary><div>' + esc(text) + '</div></details>' : '';
     return '<div class="nf ' + esc(cls) + ' sev-' + sev + ' nf-k-' + esc(kind) + (read ? ' read' : '') + (door ? ' nf-door' : '') +
-      (live ? ' nf-live' : '') + '" style="--ci:' + i + '" ' + target + (door ? ' role="button" tabindex="0" data-tip="Open where this happened"' : '') + '>' +
+      (live ? ' nf-live' : '') + '" style="--ci:' + i + '" ' + target + '>' +
       '<div class="nf-copy"><div class="nf-meta"><span class="nf-kind">' + esc(tag) + '</span>' +
       (!read && !live ? '<span class="nf-unread">New</span>' : '') + (stamp ? '<span class="nf-ts">' + stamp + '</span>' : '') +
-      '</div><span class="nf-txt">' + esc(summary) + '</span>' + (door ? '<span class="nf-go">OPEN ▸</span>' : '') + detail + '</div>' +
+      '</div>' + (door ? '<button type="button" class="nf-open" data-tip="Open where this happened">' : '') +
+      '<span class="nf-txt">' + esc(summary) + '</span>' + (door ? '<span class="nf-go">OPEN ▸</span></button>' : '') + detail + '</div>' +
       '<span class="nf-sev" aria-hidden="true">' + icon(mark) + '</span>' +
       (dismiss ? '<button type="button" class="nf-x" ' + remove + ' data-tip="' + tip + '" aria-label="Dismiss ' + esc(summary) + '">✕</button>' : '') + '</div>';
   }

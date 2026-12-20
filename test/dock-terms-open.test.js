@@ -55,17 +55,21 @@ A.ok(/function openTerm\(key, section\)[\s\S]{0,300}const def = BUILDERS\[key\]/
     minimizeTerm(k) { ctx.minimized[k] = true; events.push('hide ' + k); },
     restoreTerm(k) { delete ctx.minimized[k]; events.push('restore ' + k); }
   };
-  const src = [A.fnBody(sui, 'function toggleDockWindows('), A.fnBody(sui, 'function toggleWork()')].join('\n');
+  const src = [A.fnBody(sui, 'function toggleDockWindows('), A.fnBody(sui, 'function workDockKeys()'), A.fnBody(sui, 'function toggleWork()')].join('\n');
   require('node:vm').runInNewContext(src, ctx);
   A.ok(/StationUI\.toggleWork\(\)/.test(fs.readFileSync(require.resolve('../frontend/app/navdock.js'), 'utf8')),
     'the Work key handles an existing window before it considers opening Home');
   A.eq(ctx.toggleWork(), false, 'first press may open Home');
+  for (const key of ['tasks','automation','deliverables']) {
+    ctx.open[key] = { style:{ zIndex: '4' }, querySelector: () => null };
+    A.eq(ctx.toggleWork(), false, 'direct ' + key + ' does not steal Work');
+  }
   const draft = { style: { zIndex: '1' }, value: 'keep this draft' };
   ctx.open.workflows = draft;
   A.ok(ctx.toggleWork() && ctx.toggleWork(), 'repeat presses handled without rebuilding Home');
   A.eq(events.splice(0), ['hide workflows','restore workflows'], 'the same draft collapses and comes back');
   ctx.minimized.workflows = true;
-  ctx.open.tasks = { style: { zIndex: '2' } };
+  ctx.open.tasks = { style: { zIndex: '2' }, querySelector: sel => sel === '.work-path[data-via-work] .work-back' };
   ctx.open.apps = { style: { zIndex: '3' } };
   ctx.toggleWork();
   A.eq(ctx.open.tasks.style.zIndex, '2', 'a repeated Work press collapses even a buried child');
