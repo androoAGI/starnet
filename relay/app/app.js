@@ -31,7 +31,7 @@
 
   const S = {
     rec: null, client: null, linkState: 'connecting', lastOkAt: 0, latency: null,
-    status: null, approvals: [], threads: [], files: [], routines: [],
+    status: null, approvals: [], threads: [], threadsState: 'loading', files: [], routines: [],
     tab: 'station', page: null, thread: null, file: null, target: null, query: '',
     live: new Map(),            // runId -> { streamId, agentId, text, steps:[], ended }
     stepOf: new Map(),
@@ -341,7 +341,16 @@
     } catch (_) {}
   }
   async function refreshApprovals() { try { const r = await call('approvals'); if (r.ok) { S.approvals = r.data; for (const a of S.approvals) if (!S.arrivedAt.has(a.promptId)) S.arrivedAt.set(a.promptId, Date.now()); } } catch (_) {} }
-  async function refreshThreads() { try { const r = await call('threads', { limit: 300 }); if (r.ok) S.threads = r.data; } catch (_) {} }
+  async function refreshThreads() {
+    const client = S.client, read = S.threadsRead = {};
+    let reply;
+    try { reply = await call('threads', { limit: 300 }); } catch (_) { reply = null; }
+    if (S.client !== client || S.threadsRead !== read) return;
+    if (reply && reply.ok && Array.isArray(reply.data)) {
+      S.threads = reply.data;
+      S.threadsState = 'ready';
+    } else S.threadsState = 'failed';
+  }
   async function refreshRoutines() { try { const r = await call('routines'); if (r.ok) S.routines = r.data; } catch (_) {} }
   async function refreshAll() {
     refreshThread();
@@ -1105,6 +1114,16 @@
     return box;
   }
 
+  // Preserve the last good list on a failed refresh. Only a successful empty reply means no sessions.
+  function sessionsNote(section) {
+    if (S.linkState !== 'open') {
+      if (!S.threads.length) section.appendChild(el('div', 'empty', 'Waiting for the station…'));
+    } else if (S.threadsState === 'failed') {
+      section.appendChild(el('div', 'err-line', (S.threads.length ? 'Could not refresh sessions. Showing the last list.' : 'Could not load sessions.') + ' Tap Sessions to retry.'));
+    } else if (!S.threads.length) {
+      section.appendChild(el('div', 'empty', S.threadsState === 'ready' ? 'No sessions yet. Write a task below to start one.' : 'Loading sessions…'));
+    }
+  }
   function renderStation(v) {
     const kept = hero.root.parentNode === v, pre = document.createDocumentFragment();
     staleNote(pre);
@@ -1146,8 +1165,8 @@
     v.appendChild(cs);
     // the station shows only where you left off; every session lives on the SESSIONS tab
     const ss = section('Latest', false, S.threads.length > 1 ? { text: 'ALL ' + S.threads.length + ' ›', go: () => setTab('sessions') } : null);
-    if (!S.threads.length) ss.appendChild(el('div', 'empty', S.linkState === 'open' ? 'No sessions yet. Write a task below to start one.' : 'Waiting for the station…'));
-    else { const l = el('div', 'list'); l.appendChild(sessionRow(S.threads[0], lastRunByStream().get(S.threads[0].streamId))); ss.appendChild(l); }
+    sessionsNote(ss);
+    if (S.threads.length) { const l = el('div', 'list'); l.appendChild(sessionRow(S.threads[0], lastRunByStream().get(S.threads[0].streamId))); ss.appendChild(l); }
     v.appendChild(ss);
     if (S.push.on === false && pushSupport() !== 'no' && !nudgeDismissed()) v.appendChild(pushCard(true));
   }
@@ -1172,11 +1191,12 @@
       const needle = S.query.trim().toLowerCase();
       const rows = needle ? S.threads.filter(t => [t.title, t.preview, agentName(t.agentId)].join(' ').toLowerCase().indexOf(needle) >= 0) : S.threads;
       l.replaceChildren();
-      if (!rows.length) l.appendChild(el('div', 'empty', needle ? 'Nothing matches that.' : S.linkState === 'open' ? 'No sessions yet. Write a task below to start one.' : 'Waiting for the station…'));
+      if (!rows.length && needle && S.threads.length) l.appendChild(el('div', 'empty', 'Nothing matches that.'));
       for (const t of rows) l.appendChild(sessionRow(t, lr.get(t.streamId)));
     };
     q.addEventListener('input', () => { S.query = q.value; fill(); });
     const all = section('All sessions' + (S.threads.length ? ' · ' + S.threads.length : ''));
+    sessionsNote(all);
     if (S.threads.length > 6 || S.query) all.appendChild(q);
     fill();
     all.appendChild(l); v.appendChild(all);
