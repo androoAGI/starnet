@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "02a157805e2c8a98429cd7a0ee7cd8b9a9849e18",
+    "sourceCommit": "6acb0093bfda4d6d286765d59cf283c625414ca6",
     "pathSetSha256": "1273f321ca378dae77a5d5994fcab7bf29bc8ecaeff854f66de5e98a198fdc87",
     "files": [
       {
@@ -3676,7 +3676,7 @@
       {
         "path": "frontend/app/windows/workflows.js",
         "bytes": 192863,
-        "sha256": "65527fbc6a4a09f4db79a201e68110c3402383c5c699fa555febfbe69fd31e69"
+        "sha256": "0cb1dc04d8da37b1c3ab5365f6848fc409061bd7fb918325e57c77e5a7e62c01"
       },
       {
         "path": "frontend/app/workactivity.js",
