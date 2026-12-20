@@ -23841,7 +23841,7 @@ async function runOnceCore(o) {
   const leanRun = !!(localFit && localFit.lean);
   const projectionAgent = { id: agentId };
   const projectionOrigin = { surface, floorless: !!o.floorless, ownerTrusted, trigger, cronJobId: o.cronJobId, isTask, station: o.station,
-    workflowWeb: !!workflowLine && isTask && !o.internal && !o.outputOnly,
+    workflowWeb: !!capLine && isTask && !o.internal && !o.outputOnly,
     extraObjects: o.extraObjects, unattendedGrants, enabledToolsets: o.enabledToolsets, groupTools: Array.isArray(o.groupTools) ? o.groupTools : undefined };
   const projectionRole = { lead: !!o.lead, delegatedBy: o.delegatedBy || '' };
   const projectionFacts = {

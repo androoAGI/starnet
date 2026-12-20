@@ -640,7 +640,7 @@ const WorkflowStrip = (() => {
           (d.mode==='final'&&r&&!v.review&&d.tasks.some(t=>t.id===r.dockId&&t.aid===r.agentId)?btn('last-step','Open last step'):'')+
           (v.text?btn('copy','Copy'):'')+
           (d.expanded || v.text?btn('expand',d.expanded?'Back':'Open'):'')+
-          (!v.text && d.job && !running()&&!testing()?(r && v.data && !v.data.loading?btn('retry','Retry'):'')+btn('details','Job details ›'):'')+'</span></div>'+
+          (!v.text && (v.sample?.job || d.job) && !running()&&!testing()?(r && v.data && !v.data.loading?btn('retry','Retry'):'')+btn('details','Job details ›'):'')+'</span></div>'+
         '<div class="ws-value" tabindex="0"'+(v.text?' data-md'+(r?' data-ws-result':''):'')+'>'+esc(v.text || v.empty || '')+'</div>'+
         (limit?'<div class="ws-limit">'+esc(limit)+'</div>':'')+
         (fs.length?'<div class="ws-output-files">'+fs.map((f,i)=>'<a href="#" data-file-index="'+i+'">'+esc(f.path || f.rel || f.name || 'File')+'</a>').join('')+'</div>':'')+'</div>';
@@ -1302,14 +1302,14 @@ const WorkflowStrip = (() => {
           if (live?.id && (live.id===d.job?.id || live.id===d.activeId)) return ui.stop(key,live.id);
           return ui.refresh();
         }
-        if (a==='details' && d.job) return ui.details(d.job.id);
+        if (a==='details' && (content().sample?.job || d.job)) return ui.details((content().sample?.job || d.job).id);
         if (a==='step' || a==='instructions') {
           d.follow=d.pick=d.expanded=false; d.mode=a;d.emptyOutput=a==='step';d.testTo=null;
           paint();return ui.focus('#ws-show-'+a);
         }
         if (a==='expand') { d.follow=false; d.pick=false; d.expanded=!d.expanded; return paint(); }
         if (a==='copy-received') {const s=d.showTest&&d.rehearsal?.[d.i];return WorkHome.copy(s?.hop?.input||s?.body?.received||content().data?.input||'',b);}
-        if (a==='retry') { const v=content(); if (v.r) { delete d.read[v.r.runId];readAttempt(v.r); } return; }
+        if (a==='retry') { const v=content(); if (v.r) { delete d.read[v.r.runId];readAttempt(v.r,v.sample); } return; }
         if (a==='copy') return WorkHome.copy(content().text,b);
         if (running()) return;
         if (a==='discard') {

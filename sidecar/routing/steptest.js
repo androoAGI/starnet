@@ -584,6 +584,7 @@ function makeStepTest(o) {
 
   function cont(id, body) {
     const s = byId(id); if (!s) return get(id);
+    if (s._through) return refuse('Start a new test from the workflow to change the steps.');
     if (s.state !== 'paused' || !s.paused) return refuse('this test is ' + s.state + ', not paused — there is nothing waiting to continue.');
     const b = body && typeof body === 'object' ? body : {};
     let edited = null;
@@ -600,6 +601,7 @@ function makeStepTest(o) {
 
   function rerun(id) {
     const s = byId(id); if (!s) return get(id);
+    if (s._through) return refuse('Start a new test from the workflow to change the steps.');
     if (s.state === 'running') return refuse('this test is running — wait for the step to finish, then re-run it.');
     { const u = unwinding(s); if (u) return u; }
     const a = otherActive(s); if (a) return refuse(busy(a));
@@ -618,6 +620,7 @@ function makeStepTest(o) {
 
   function rewind(id, body) {
     const s = byId(id); if (!s) return get(id);
+    if (s._through) return refuse('Start a new test from the workflow to change the steps.');
     if (s.state === 'running') return refuse('this test is running — wait for the step to finish, then rewind.');
     { const u = unwinding(s); if (u) return u; }
     const a = otherActive(s); if (a) return refuse(busy(a));
@@ -649,6 +652,7 @@ function makeStepTest(o) {
 
   function setPause(id, body) {
     const s = byId(id); if (!s) return get(id);
+    if (s._through) return refuse('Start a new test from the workflow to change the steps.');
     if (!ACTIVE[s.state]) return refuse('this test already ended (' + s.state + ').');
     const rule = normPause(body && body.pause);
     if (rule == null || (body && body.pause == null)) return refuse('pause must be "every", "none", or a list of edges like "agentA>agentB" / "agentA>outbox".');
