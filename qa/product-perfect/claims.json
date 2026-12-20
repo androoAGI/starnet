@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "86dc922ae843c06548ce6c89ff7acd3c32e5b038",
+    "sourceCommit": "d115ee6bf02b1f03e4fcf7405f8f7960c6414f6e",
     "pathSetSha256": "03ad55c20c6f2b5056029c3ac53ec4e3f646e868b7fa60193dbf0c1d8369f819",
     "files": [
       {
@@ -2035,8 +2035,8 @@
       },
       {
         "path": "frontend/app/accessslider.js",
-        "bytes": 15581,
-        "sha256": "c046984f21e09b4b3dc0d696fd2012433129d3d42129c99448193d17a1a9071d"
+        "bytes": 15585,
+        "sha256": "6e9322cb8a207c6079b3cfadc9b6544cc60fddfc2c1362c9437e6081b81b10e4"
       },
       {
         "path": "frontend/app/agentid.js",
@@ -3415,8 +3415,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1037906,
-        "sha256": "39369d49bb0267044e3bc93b10b772180c03eccdb7bb3f0d2723669af4e3895b"
+        "bytes": 1037962,
+        "sha256": "a437263387f75bc58f00b9b048da97e68dea328b7b206e6c7b8bcec4ebc8b956"
       },
       {
         "path": "frontend/app/steadyview.js",
