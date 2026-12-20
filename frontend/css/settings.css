@@ -593,8 +593,8 @@
   & .prov-way .ez-ico { width: 34px; height: 34px; border: 0; background: none; box-shadow: none; padding: 0; }
   & .prov-way .ez-ico svg { width: 32px !important; height: 32px !important; }
   & .prov-way .prov-card { min-height: 72px; box-shadow: none !important; }
-  & .prov-way .prov-card:has(~ #credits-store:not(:empty)) [data-act="credits-store"],
-  & .prov-way #credits-store:has(#credits-link) > h4 { display: none !important; }
+  & .prov-way:has(#credits-store:not(:empty)) .prov-card [data-act="credits-store"],
+  & .prov-way #credits-store:has(#credits-link) > .ms-h { display: none !important; }
   & .prov-way #credits-store { margin: 0; }
   & .prov-way #credits-store:empty { display: none; }
   & .model-service-keys { margin-top: 8px; }
