@@ -634,8 +634,8 @@ const App = (() => {
     if (!a || EXECUTION_PROFILE_IDS.indexOf(id) < 0) return Promise.resolve(false);
     const before = executionProfileOf(a);
     a.executionProfile = id;
-    // a wider profile is a raise the station confirms at the desk (fix-sec2 review 7): this push asks for it by name
-    if (NARROW_EXECUTION_PROFILES.indexOf(id) < 0 && id !== before) pendingProfileRaise.add(a.id);
+    // Name every deliberate change. The station applies the actual Full Access and override rules.
+    if (id !== before) pendingProfileRaise.add(a.id);
     return Promise.resolve(pushRoster()).then(ok => {
       if (ok && executionProfileOf(a) !== id) return false;   // the station kept the profile it holds (profileClamped)
       if (!ok) { a.executionProfile = before; persist(); return false; }
@@ -1627,7 +1627,6 @@ const App = (() => {
   const pendingRaise = new Set();
   // fix-sec2 review 7: rows whose wider execution profile the next push asks the desk to confirm (setAgentExecutionProfile)
   const pendingProfileRaise = new Set();
-  const NARROW_EXECUTION_PROFILES = ['station-gear', 'safe-cell'];
   /* THE STATION KEPT THESE AGENTS ASK-FIRST (GHSA-2hpj #1): a raise it was never asked to confirm (a page booting from a save
      that says FULL ACCESS the station does not hold), or one the Commander did not confirm at the desk. This page's copy
      says so too, so the dossier never shows FULL ACCESS that the runs do not have. */
@@ -1755,7 +1754,7 @@ const App = (() => {
       const wasFull = id => { const row = rosterAccepted.get(id); try { return !!row && JSON.parse(row).approvalMode === 'full'; } catch (_) { return false; } };
       const raise = list.filter(r => r.approvalMode === 'full' && (pendingRaise.has(r.agentId) || (rosterAccepted.has(r.agentId) && !wasFull(r.agentId)))).map(r => r.agentId);
       pendingRaise.clear();
-      const raiseProfile = list.filter(r => NARROW_EXECUTION_PROFILES.indexOf(r.executionProfile) < 0 && pendingProfileRaise.has(r.agentId)).map(r => r.agentId);
+      const raiseProfile = list.filter(r => pendingProfileRaise.has(r.agentId)).map(r => r.agentId);
       pendingProfileRaise.clear();
       /* KEEPING FULL ACCESS THROUGH AN EDIT (fix-sec2 review2 #6): the station keeps a FULL ACCESS agent at Full Access through a
          change to what drives it (its instructions, model, provider, skills) only when the push asks and the Commander

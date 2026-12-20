@@ -3,6 +3,17 @@
 // replacement. No model, instructions, new member or unattended grant can ride it.
 const { createHash } = require('node:crypto');
 const { cleanWords } = require('./deskproof.js');
+const { reachesWholeHost } = require('./execution-profiles.js');
+
+// A normally narrow profile can give a Full agent local files and screen
+// control for the first time. Leaving Safe Cell can also unblock commands.
+function localGain(previous, target, full) {
+  if (!previous || !reachesWholeHost(target, full) || previous === target) return '';
+  if (!reachesWholeHost(previous, full)) return target === 'safe-cell'
+    ? 'Full Access to local files and screen control, commands blocked'
+    : 'Full Access to local files, screen control and commands';
+  return previous === 'safe-cell' && target !== 'safe-cell' ? 'Full Access can now run local commands' : '';
+}
 
 const presets = new Set(['careful', 'balanced', 'open']);
 
@@ -108,4 +119,4 @@ function applyCrewAccess(request, { roster, raw, pending, blocked, confirm, fits
   return json(200, { ok: true, crewAccess: [...next].map(([agentId, a]) => ({ agentId, ...a })) });
 }
 
-module.exports = { applyCrewAccess };
+module.exports = { applyCrewAccess, localGain };

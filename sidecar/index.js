@@ -20650,11 +20650,7 @@ async function handleRoster(req, res) {
     const id = String((a && a.agentId) || '');
     if (a && a.approvalMode === 'full' && !(previousRoster.get(id) && previousRoster.get(id).approvalMode === 'full')) raised.push(id);
   }
-  /* A WIDER EXECUTION PROFILE IS A RAISE TOO (fix-sec2 review 7). THIS COMPUTER reaches host paths, a trusted project the
-     approved folders, Remote SSH another machine; Station Gear and Safe Cell are the narrow ones. A push that asks for
-     it (raiseProfile: [ids], sent by the dossier's profile picker) is confirmed at the desk; any other push keeps the
-     profile the station holds (named in `profileClamped`). Narrowing is never refused. One confirmation covers a push
-     that asks for both raises. */
+  // Confirm an explicit widening at the desk. Under Full, even Station Gear and Safe Cell can expand local access.
   const rowOf = id => incomingRows.find(x => String((x && x.agentId) || '') === id) || {};
   const nameOf = id => '"' + deskProofMod.cutPoints(String(rowOf(id).name || id), 40) + '"';
   const profileOf = row => executionProfiles.normalizeId(row && row.executionProfile);
@@ -20680,13 +20676,15 @@ async function handleRoster(req, res) {
     });
     agentRosterReachPending = still;
   }
-  const widened = [];
+  const widened = [], gains = new Map(), bypass = FULL_ACCESS || masterBypassOn();
   for (const a of incomingRows) {
     const id = String((a && a.agentId) || ''), prev = previousRoster.get(id);
     // a NEW agent with the product's own default (TRUSTED PROJECT: every summon, onboarding's Overseer, CLI awaken) is
     // not a raise (fix-sec2 review2, breakage 1); widening an agent the station already holds still asks
     if (!prev && profileOf(a) === NEW_AGENT_EXECUTION_PROFILE) continue;
-    if (NARROW_EXECUTION_PROFILES.indexOf(profileOf(a)) < 0 && !(prev && prev.executionProfile === profileOf(a))) widened.push(id);
+    const gain = require('./crew-access.js').localGain(prev?.executionProfile, profileOf(a), !!bypass || a.approvalMode === 'full');
+    if (gain) gains.set(id, gain);
+    if (gain || (NARROW_EXECUTION_PROFILES.indexOf(profileOf(a)) < 0 && !(prev && prev.executionProfile === profileOf(a)))) widened.push(id);
   }
   /* WHICH QUESTION IS ASKED IS DECIDED BY THE BODY ALONE (review2, breakage 2). It used to be decided in part by whether a
      desk proof header was present, so the replay of a confirmed Full Access raise took the combined branch, its proof
@@ -20699,22 +20697,21 @@ async function handleRoster(req, res) {
     const askingRaise = raised.length > 0 && raised.some(id => askedRaise.has(id));
     if (widened.some(id => askedProfile.has(id) || askedRaise.has(id))) {
       // the profile is confirmed here; a Full Access raise in the same push is confirmed with it (one dialog, both named)
-      const profiles = widened.map(id => nameOf(id) + ' use the ' + executionProfiles.resolve(profileOf(rowOf(id)), {}).label + ' profile');
+      const label = id => executionProfiles.resolve(profileOf(rowOf(id)), {}).label;
+      const profiles = widened.map(id => nameOf(id) + ' use the ' + label(id) + ' profile');
       if (askingRaise) profiles.unshift('FULL ACCESS for ' + raised.map(nameOf).join(', '));
-      const scope = widened.map(id => id + '=' + profileOf(rowOf(id))).sort().join(',') + (askingRaise ? '|full:' + raised.slice().sort().join(',') : '');
+      const scope = crypto.createHash('sha256').update(JSON.stringify([bypass, widened.map(id => [previousRoster.get(id), rowOf(id)]), askingRaise ? raised : []])).digest('hex');
       // final review B5: 'Let FULL ACCESS for "Overseer", and "Overseer" use the ...' read garbled; ask it as one question
       let question = '';
       if (askingRaise) {
-        const label = id => executionProfiles.resolve(profileOf(rowOf(id)), {}).label;
         const both = widened.filter(id => raised.indexOf(id) >= 0);
         const parts = both.map(id => nameOf(id) + ' FULL ACCESS and the ' + label(id) + ' profile')
           .concat(raised.filter(id => both.indexOf(id) < 0).map(id => nameOf(id) + ' FULL ACCESS'))
           .concat(widened.filter(id => both.indexOf(id) < 0).map(id => nameOf(id) + ' the ' + label(id) + ' profile'));
         question = 'Give ' + parts.join(', and ') + '?';
       }
-      // THE WAY BACK TO THE FENCE (audit 11-22): THIS COMPUTER → TRUSTED PROJECT still asks the desk, but it is asked as what it is
-      // (keeping an agent to its project folders), never as "widen … Allow", so a Commander putting the fence back is not
-      // read a grant and does not decline it by mistake
+      if (gains.size) question = (question || 'Let ' + profiles.join(', and ') + '?') + '\n\n' + [...gains].map(([id, text]) => nameOf(id) + ' — ' + text).join('\n');
+      if (gains.size && !deskWordsShownWhole(deskWords('execution-profile', { question }).summary)) return json(409, { ok:false, error:'Review one profile change at a time.' });
       const fence = !askingRaise && widened.every(id => { const p = previousRoster.get(id); return !!p && p.executionProfile === 'this-computer' && profileOf(rowOf(id)) === 'trusted-project'; });
       if (!deskGate(req, res, 'execution-profile', scope, { names: profiles.join(', and '), question, fence: fence ? widened.map(nameOf).join(', ') : '' })) return;
       if (askingRaise) raised.length = 0;   // confirmed with the profile above

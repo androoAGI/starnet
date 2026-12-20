@@ -344,6 +344,17 @@ const rnd = n => { const b = Buffer.alloc(n); for (let i = 0; i < n; i++) b[i] =
   }
   {
     const roster = A.fnBody(IDX, 'async function handleRoster(');
+    const { localGain } = require('../sidecar/crew-access.js');
+    for (const from of ['remote-ssh','trusted-project']) {
+      A.ok(/screen control and commands/.test(localGain(from, 'station-gear', true)), from+' to Full Station Gear gains local control');
+      A.ok(/commands blocked/.test(localGain(from, 'safe-cell', true)), from+' to Full Safe Cell gains local files but no commands');
+      A.eq(localGain(from, 'station-gear', false), '', 'ordinary ASK keeps its existing profile policy');
+    }
+    A.ok(/run local commands/.test(localGain('safe-cell','station-gear',true)), 'leaving Full Safe Cell lifts the command block');
+    A.eq(localGain('station-gear','safe-cell',true), '', 'entering Safe Cell from Full Station Gear is a narrowing');
+    A.ok(roster.includes('bypass = FULL_ACCESS || masterBypassOn()') && roster.includes("!!bypass || a.approvalMode === 'full'") &&
+      roster.includes('if (gain ||') && roster.includes('if (gains.size) question') && roster.includes('widened.map(id => [previousRoster.get(id), rowOf(id)])'),
+      'actual gains ask under agent, station and launch authority, binding old and new profiles');
     A.ok(roster.indexOf("deskGate(req, res, 'execution-profile'") > 0 && roster.indexOf("deskGate(req, res, 'execution-profile'") < roster.indexOf('replaceAgentRoster(incomingRows)'), 'a wider execution profile asks first');
     A.ok(/profileClamped = widened;[\s\S]{0,300}executionProfile: \(previousRoster\.get\(String\(a\.agentId\)\) \|\| \{\}\)\.executionProfile \|\| 'station-gear'/.test(roster), 'a push that does not ask keeps the profile the station holds');
     // review2 #6 (behaviour in test/roster-raise.http.test.js): what drives a Full Access agent is part of its Full Access
