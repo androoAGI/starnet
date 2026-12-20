@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "bf469026b02cd7732362bfda0b0cf1ba5e183846",
+    "sourceCommit": "1101da4298d12760d2f56dcb6f16b1586f6c13ef",
     "pathSetSha256": "03ad55c20c6f2b5056029c3ac53ec4e3f646e868b7fa60193dbf0c1d8369f819",
     "files": [
       {
@@ -2005,8 +2005,8 @@
       },
       {
         "path": "RELEASE_NOTES.md",
-        "bytes": 3494,
-        "sha256": "d0d793e11591008fee495b756c6797d126d36d8e7732467798b1c284b326a3ce"
+        "bytes": 5112,
+        "sha256": "23c6cf334436b60d2bdfe838b0211b36d82f86e10e019f61a8bf8a0dc6a5fa2a"
       },
       {
         "path": "TERMS.md",
@@ -2060,8 +2060,8 @@
       },
       {
         "path": "frontend/app/app.js",
-        "bytes": 542026,
-        "sha256": "2b2123520a85b5250592df88700f367ebeef7a19fd3c0d9c7997901fd198b5e6"
+        "bytes": 540812,
+        "sha256": "1fcdfb67577db0b207aa2db9cb7ab3e61497ef7ebe228bbac5c62245c50ab513"
       },
       {
         "path": "frontend/app/approved-sheet-effects.js",
@@ -2455,13 +2455,13 @@
       },
       {
         "path": "frontend/app/dossier.js",
-        "bytes": 23796,
-        "sha256": "7e123f03b1dd58c10ea71e785ccf2a76b837ef8cbce98380ed970675021c1dd3"
+        "bytes": 24130,
+        "sha256": "a10e8bc4e6bdda11df007cdf199470bdf93e81de65864274eeeeaf2ad88ae650"
       },
       {
         "path": "frontend/app/dossierstore.js",
-        "bytes": 11253,
-        "sha256": "243ceb8edc0c0e28ad63ed8a4244f01945eb52410c9fc750be0c7a7e8471f570"
+        "bytes": 11468,
+        "sha256": "d11a6390d8949b97165049cb364724952a732a86f08fd1a35de597dfe2b0f1b4"
       },
       {
         "path": "frontend/app/easy-dossier.js",
@@ -2815,8 +2815,8 @@
       },
       {
         "path": "frontend/app/onboarding.js",
-        "bytes": 69091,
-        "sha256": "7656e39c13f53005710c0124a5197b8a2942090d90af89b27e76761545639b8a"
+        "bytes": 68956,
+        "sha256": "a73755f936c71af7fff0850847c48dcae30f5656673db9fb9fee0652c263db6a"
       },
       {
         "path": "frontend/app/outputbrowser.js",
@@ -3540,8 +3540,8 @@
       },
       {
         "path": "frontend/app/tutorial.js",
-        "bytes": 108259,
-        "sha256": "eead6fea7b090f44f3df9450603b412e169898be95cc69bc45b05e814e1ff36d"
+        "bytes": 109008,
+        "sha256": "ee8edd9ddf0148bf29236accf871f2908981fcc905035e737f686d439dedcc6e"
       },
       {
         "path": "frontend/app/typefloor.js",
