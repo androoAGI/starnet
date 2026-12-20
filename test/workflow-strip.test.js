@@ -385,6 +385,15 @@ async function exerciseStrip() {
   assert.doesNotMatch(view(),/Correct step|data-strip="input"|ws-description|ws-author/);
   assert.match(view(),/data-strip="final"/);
   assert.match(view(),/Change agent/);
+  // Use the rendered URLs. Neither a dev preview nor a literal-path scan catches a
+  // missing dynamic port image in the desktop build.
+  const {shouldStage}=await import('../scripts/stage-frontend-dist.mjs');
+  const ports=[...view().matchAll(/class="ws-tile ws-port"[^>]*><img[^>]+src="([^"]+)"/g)].map(m=>m[1]);
+  assert.equal(ports.length,2);
+  for(const url of ports) {
+    assert.ok(shouldStage(url) && shouldStage(url.slice(0,url.lastIndexOf('/')+1)),url+' missing from desktop staging');
+    assert.equal(fs.readFileSync(require('node:path').join(__dirname,'../frontend',url)).readUInt32BE(0),0x89504e47);
+  }
   assert.match(view(),/data-pos="1" aria-pressed="true" aria-expanded="false"/);
   // A test can be newer than the delivery. Opening its producer from the
   // Outbox must keep the delivered output selected for coaching.

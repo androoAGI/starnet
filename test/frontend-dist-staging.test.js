@@ -44,7 +44,10 @@ const rd = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   A.ok(!missingCrate.enabled && missingCrate.status.failed.includes('calibration/crate'), 'regression probe catches the original installer-wide fallback');
 
   // ---- 1. the rule: everything ships except industrial subfolders the runtime never loads from ----
-  A.eq(KEEP_INDUSTRIAL.slice().sort(), ['calibration', 'complete-sheet', 'projection-correction', 'remaster'], 'the kept industrial folders are exactly the runtime roots');
+  A.eq(KEEP_INDUSTRIAL.slice().sort(), ['calibration', 'complete-sheet', 'projection-correction', 'remaster'], 'industrial folders shipped in full');
+  for (const part of ['before/intake.png','sources/outbox.png','unused.png']) {
+    A.ok(!shouldStage('assets/industrial/dispatch-polish/'+part),'keep workflow design files out of the app');
+  }
   for (const p of ['index.html', 'app/chat.js', 'css/app.css', 'assets/sprites/manifest.json', 'assets/brand/starnet-logo.png', 'assets/fonts/vt323.woff2', 'assets/sfx/click.wav', 'prop-catalog-review.html']) {
     A.ok(shouldStage(p), 'ships verbatim: ' + p);
   }

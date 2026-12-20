@@ -71,6 +71,9 @@ export function shouldStage(rel) {
   if (!m) return true;                       // everything outside assets/industrial ships verbatim
   const first = m[1];
   if (!m[2]) return true;                     // a root-level file (shell.png, wall-*.png, *.md) ships
+  // Work and Build request these two endpoints dynamically. Keep the directory
+  // traversable without shipping the design sources or previous revisions.
+  if (first === 'dispatch-polish') return /^assets\/industrial\/dispatch-polish\/(?:(?:intake|outbox)\.png)?$/.test(p);
   return KEEP_INDUSTRIAL.includes(first);     // a subfolder ships only when the runtime loads from it
 }
 
