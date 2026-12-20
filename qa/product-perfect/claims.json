@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "6acb0093bfda4d6d286765d59cf283c625414ca6",
+    "sourceCommit": "1591e4ba068e3cfe5cf89041b96fb39fe316219e",
     "pathSetSha256": "1273f321ca378dae77a5d5994fcab7bf29bc8ecaeff854f66de5e98a198fdc87",
     "files": [
       {
@@ -3710,13 +3710,13 @@
       },
       {
         "path": "frontend/app/workflowrehearsal.js",
-        "bytes": 3227,
-        "sha256": "ce7fcf94171294f85f6d06c39b21da2cda410f6711346c13b2131cd8be39a379"
+        "bytes": 3129,
+        "sha256": "1b0af2381f4952836463cc45492fb112cafb9774f7673ed52e7c1b659c618b7a"
       },
       {
         "path": "frontend/app/workflowstrip.js",
-        "bytes": 87666,
-        "sha256": "ecc408d426d20154a6bdd82077ad427c2925e7ae161832fc831585f230978dcd"
+        "bytes": 87927,
+        "sha256": "197e058644907f30886f457e6c9a7a1355d5e74cd805a799e57d664eac40d648"
       },
       {
         "path": "frontend/app/workflowtakeoverstore.js",
