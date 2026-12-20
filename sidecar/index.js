@@ -26752,11 +26752,11 @@ async function runOnceCore(o) {
      below reads its verdict from the same predicate (learning-eligibility.js) instead of its own copy of the guards: a
      FINISHED run whose approval was refused (reflect.js refusedAction) teaches reflection, study and thread mining nothing
      (a failed one is still failure-reviewed, as before; failreview.js never banks routing around an approval), a line hand-off
-     reaches no pass at all, outside or quoted material withholds every transcript pass, and trusted capture (the
-     Commander's captured directive) still counts on a failed or refused run. _learn.kind rides the proposals a pass
-     raises, so MEMORY > Awaiting your decision can say "from a failed run". */
+     reaches no pass at all, outside or quoted material withholds every transcript pass, and trusted capture still
+     counts on a failed or refused run. Wait for the user's answer before learning from a preference question. */
   const _learn = LearningEligibility.passes(LearningEligibility.runOutcome({
-    reason: _leadOc.reason, outcome: _leadOc.outcome, aborted: signal.aborted, recovery: !!o.recovery, truncated: _truncated, clarifying: !!taskQuestionAsked,
+    reason: _leadOc.reason, outcome: _leadOc.outcome, aborted: signal.aborted, recovery: !!o.recovery, truncated: _truncated,
+    clarifying: !!taskQuestionAsked || !!(isTask && result && ForkMarkers.parse(result.text)),
     denied: refusedAction(execution.toolTraceList()), tainted: !!execution.taintedBy(), quoted: quotedLearning, lineHop: _lineHop,
     reflect: !!o.reflect, task: !!isTask, internal: !!internal }));
   if (_learn['trusted-capture']) {

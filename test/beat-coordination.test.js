@@ -11,7 +11,7 @@
 const A = require('./_assert.js');
 const fs = require('fs');
 const path = require('path');
-const { readFrontendFile } = require('./helpers/frontend-source.js');
+const { readFrontendFile, functionSourceIn } = require('./helpers/frontend-source.js');
 
 /* ---------- 1. source guard: ONE collection pass, ONE arbiter, ONE winner ----------
    The five old agent.run.end offer listeners plus the wireCuriosity if/return ladder are gone: every
@@ -157,6 +157,42 @@ const iGentle = chatSrc.indexOf('function nudge(');
 A.ok(iCurNudge > 0 && /clearNudge\(\);/.test(chatSrc.slice(iCurNudge, iCurNudge + 220)), 'curiosityNudge retires a prior nudge before creating a new one');
 A.ok(iGentle > 0 && /clearNudge\(\);/.test(chatSrc.slice(iGentle, chatSrc.indexOf("const r = row('agent')", iGentle))), 'the gentle nudge() retires an unprotected prior nudge before creating a new one');
 A.ok(/return\s*\{[^}]*\bclearNudge\b/.test(chatSrc), 'clearNudge is exported (so pitchstore can retire a live nudge before the First Pitch panel opens)');
+
+// A preference question on the first task must keep its answer buttons when a post-run prompt comes due.
+{
+  const sent = [], activeChoiceRows = new Set();
+  const element = () => ({
+    children: [], classList: { add() {} }, addEventListener() {},
+    appendChild(child) { this.children.push(child); child.parentNode = this; },
+    remove() { this.parentNode.children.splice(this.parentNode.children.indexOf(this), 1); this.parentNode = null; }
+  });
+  const log = element();
+  const ctx = {
+    log, activeChoiceRows, pendingTaskQuestion: null, document: { createElement: element },
+    row: () => ({ d: element(), body: element() }), clearEmptyState() {}, clearNudge() {},
+    autoscroll() {}, taskQuestionDoor() {}, vanish() {}, Fork: {}, send: text => sent.push(text),
+    liveVoiceCall: () => false, studyBlocked: () => false, isBusy: () => false
+  };
+  const names = ['choices', 'clearChoices', 'offerFork', 'taskQuestionLive', 'momentBlocked', 'addUser'];
+  require('node:vm').runInNewContext(names.map(name => functionSourceIn(chatSrc, name)).join('\n'), ctx);
+  const ask = () => ctx.offerFork({ question: 'Which tone?', options: ['Mysterious', 'Playful'] }, 'first');
+  ctx.choices([{ label: 'Unrelated' }], () => {});
+  A.ok(!ctx.momentBlocked(), 'ordinary choices do not block the post-run slot');
+  ask();
+  A.ok(ctx.taskQuestionLive() && ctx.momentBlocked(), 'an unanswered fork owns the slot');
+  log.children[0].children[0].onclick();
+  A.eq(sent, ['Mysterious'], 'a click continues the first task with the chosen preference');
+  A.ok(!ctx.momentBlocked(), 'answering releases the slot');
+  ask();
+  const stale = log.children[0].children[0];
+  ctx.addUser('Something else');
+  A.ok(!log.children.length && !ctx.momentBlocked(), 'a typed reply dismisses the buttons and releases the slot');
+  stale.onclick();
+  A.eq(sent, ['Mysterious'], 'dismissed buttons cannot continue a second time');
+  ask();
+  ctx.clearChoices();
+  A.ok(!ctx.momentBlocked(), 'switching streams releases the slot');
+}
 
 /* ---------- 2. behavioral: the real SuggestStore decision drives the mutual exclusion ---------- */
 global.Pitch = require('../frontend/app/pitch.js');

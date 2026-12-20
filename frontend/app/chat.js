@@ -3287,6 +3287,7 @@ const Chat = (() => {
   // legacy turn that carries no time — never fabricate the current clock).
   // brief: the agent that delegated this turn (a worker thread's directive) — named as the speaker, never COMMANDER
   function addUser(t, atts, stamp, brief) {
+    for (const choice of activeChoiceRows) if (choice.awaitingFork) choice.dismiss();
     const r = row('user', { stamp: stamp === undefined ? true : stamp, brief: brief ? briefLabel(brief) : '' });
     if (brief) r.d.classList.add('brief');
     if (t) r.body.textContent = t;
@@ -6654,7 +6655,7 @@ const Chat = (() => {
     q.body.textContent = '⌖ ' + fk.question;
     taskQuestionDoor(q.body, runId);   // the fork's chips replace this run's connect chip in the one slot — the card carries the door
     autoscroll();
-    choices(items, item => {
+    const answers = choices(items, item => {
       vanish(q.d);
       const ans = (item && !item.skip) ? String(item.value || '').trim() : '';
       if (ans) {
@@ -6672,16 +6673,15 @@ const Chat = (() => {
       const msg = ans || 'either works — your call.';
       if (!isBusy()) send(msg); else echoUser(msg);   // continue the task with the answer (busy = a rare race; the echo still records it)
     });
+    if (answers) answers.awaitingFork = true;
   }
 
   // A task-specific decision resumes the sidecar-owned brief. It is deliberately NOT banked into the global dossier.
   let pendingTaskQuestion = null;
-  // Is an unanswered Task Brief question up on the DISPLAYED stream? The run itself stopped to ask it, so it
-  // OWNS the COMMS moment: no gentle beat (curiosity / suggestion / north-star / quest-attest nudge) may claim
-  // the slot while it waits — nudge()'s choices() would clearChoices() the question's own answer chips, leaving
-  // the question as dead text and forcing the Commander to re-ask the task (live-caught 2026-07-19). Cleared by
-  // the next send() on that stream (answering OR typing anything releases the moment).
+  // Background prompts replace choices. Protect both kinds of unanswered
+  // question until a reply or stream change retires the current buttons.
   function taskQuestionLive() {
+    for (const choice of activeChoiceRows) if (choice.awaitingFork) return true;
     return !!(pendingTaskQuestion && activeWs && pendingTaskQuestion.streamId === activeWs.id);
   }
   function offerTaskQuestion(tq) {
