@@ -192,6 +192,9 @@ A.ok(/return\s*\{[^}]*\bclearNudge\b/.test(chatSrc), 'clearNudge is exported (so
   stale.onclick();
   A.eq(sent, ['Mysterious'], 'dismissed buttons cannot continue a second time');
   ask();
+  log.children[0].children[2].onclick();
+  A.ok(/^You decide\..*for this task and continue/.test(sent[1]) && trials[1], 'delegating the choice continues this trial without claiming a preference');
+  ask();
   ctx.clearChoices();
   A.ok(!ctx.momentBlocked(), 'switching streams releases the slot');
 }

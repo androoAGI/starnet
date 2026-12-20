@@ -6667,7 +6667,7 @@ const Chat = (() => {
           }
         } catch (_) {}
       }
-      const msg = ans || 'either works — your call.';
+      const msg = ans || 'You decide. Pick one for this task and continue without asking me to choose again.';
       if (!isBusy()) send(msg, { firstTrial: fk.firstTrial }); else echoUser(msg);
     });
     if (answers) Object.assign(answers, { awaitingFork: true, firstTrial: fk.firstTrial });
