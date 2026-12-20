@@ -1985,8 +1985,8 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "aa932b116f68276863fe4b0404dc74b8035f12f1",
-    "pathSetSha256": "5a7a091c5f8eff854e38c7a84265b121c2e6d038a4cacb32c9cf6866c3c55db7",
+    "sourceCommit": "8ca2bf5f28b76a47625aa91f51273281fd80593c",
+    "pathSetSha256": "45ed572ca0f14a7d310bf9e9a6d61bb08d64715faab01c2b775c11ef9e988faa",
     "files": [
       {
         "path": "INSTALL.md",
@@ -2060,8 +2060,8 @@
       },
       {
         "path": "frontend/app/app.js",
-        "bytes": 542289,
-        "sha256": "44fa4cfcccb07896c04eb2a62ed768317451cc8ee79c7150a4e1b69acf5c6806"
+        "bytes": 542026,
+        "sha256": "2b2123520a85b5250592df88700f367ebeef7a19fd3c0d9c7997901fd198b5e6"
       },
       {
         "path": "frontend/app/approved-sheet-effects.js",
@@ -2080,8 +2080,8 @@
       },
       {
         "path": "frontend/app/arrival.js",
-        "bytes": 7982,
-        "sha256": "15ca29c9fdeb646018d147e4a15ea4ba5dd2c4d1c355c4d3bb349772b6c9bed0"
+        "bytes": 20738,
+        "sha256": "545e02db91a709ed7a04019e8def064f69c8381011c984c886c105abbc4ce8a8"
       },
       {
         "path": "frontend/app/asciifx.js",
@@ -2255,8 +2255,8 @@
       },
       {
         "path": "frontend/app/chat.js",
-        "bytes": 988999,
-        "sha256": "2b45ac407bb8530eea3f7126700995e66980d5e48abba06593e8bdf1ba9e6228"
+        "bytes": 988836,
+        "sha256": "683cf29e7bfd95204d5c65767407d4b1b4e6ddcef5be9cc451f02f5998851fd2"
       },
       {
         "path": "frontend/app/chathandoff.js",
@@ -2435,8 +2435,8 @@
       },
       {
         "path": "frontend/app/dialogue.js",
-        "bytes": 36196,
-        "sha256": "ebfda289d491d33cb9a250d2c6c11507a1b488b781bd6bf43f45787fff0e6d65"
+        "bytes": 43189,
+        "sha256": "40fd58f8d2a2c3f842fd00f5d126c9547f4fc342a21471af6da27542f046a9e3"
       },
       {
         "path": "frontend/app/discoverystore.js",
@@ -2455,8 +2455,8 @@
       },
       {
         "path": "frontend/app/dossier.js",
-        "bytes": 23404,
-        "sha256": "33ae83b3fdebfc366ac560432306e1e700ef9c570da0d517e87d881127193097"
+        "bytes": 23796,
+        "sha256": "7e123f03b1dd58c10ea71e785ccf2a76b837ef8cbce98380ed970675021c1dd3"
       },
       {
         "path": "frontend/app/dossierstore.js",
@@ -2590,8 +2590,8 @@
       },
       {
         "path": "frontend/app/harness.js",
-        "bytes": 176041,
-        "sha256": "9173a278ed0b54dacd84295777033de4944d4e5f5f26aa77d738a0567efce588"
+        "bytes": 176124,
+        "sha256": "f1852442b7b46f522b6669b6a0d9a9964ddac0b3fadde9d5e2227fcc710cb57d"
       },
       {
         "path": "frontend/app/hint.js",
@@ -2650,8 +2650,8 @@
       },
       {
         "path": "frontend/app/interview.js",
-        "bytes": 10125,
-        "sha256": "5110003db5e78bf48fd112df3804f9f5128c2d1297d5ed2f96e54e4ccae06223"
+        "bytes": 10141,
+        "sha256": "c77f713ab02adbf762e310c7b229d98fc9c0cf0ee1df5c7809ce9a4e7e32f1fd"
       },
       {
         "path": "frontend/app/journey.js",
@@ -2815,8 +2815,8 @@
       },
       {
         "path": "frontend/app/onboarding.js",
-        "bytes": 77964,
-        "sha256": "f415cfa1b41abb647f97d42a7b0b59577ab5ca815f69a6add9939b96274b9556"
+        "bytes": 69091,
+        "sha256": "7656e39c13f53005710c0124a5197b8a2942090d90af89b27e76761545639b8a"
       },
       {
         "path": "frontend/app/outputbrowser.js",
@@ -2865,8 +2865,8 @@
       },
       {
         "path": "frontend/app/pitchstore.js",
-        "bytes": 31964,
-        "sha256": "647462a3559c8f01350952787fdad41f806c454c87d1697b434fb4f7c5324a60"
+        "bytes": 32242,
+        "sha256": "a7133c09ed14de8406bf87b2b405fb53b5259df5c32ce7c05221e46cdc6c2f81"
       },
       {
         "path": "frontend/app/placementadvice.js",
@@ -3615,8 +3615,13 @@
       },
       {
         "path": "frontend/app/wakemind.js",
-        "bytes": 33383,
-        "sha256": "e71bc8796c54a80d6b4955e5e6efb4b2ab642d110695d4f354a0e23b37f3c08c"
+        "bytes": 41063,
+        "sha256": "9180d1891f77b312faba1df429ec1717f9cf72354b9a687b66c49f435364b04e"
+      },
+      {
+        "path": "frontend/app/wakesound.js",
+        "bytes": 7548,
+        "sha256": "77522f1cd83462175e35ff82a3506604b51e1c7458df207876f13b315fd7889b"
       },
       {
         "path": "frontend/app/warroom.js",
@@ -3790,13 +3795,13 @@
       },
       {
         "path": "frontend/app/world-effects.js",
-        "bytes": 13911,
-        "sha256": "1b5edae193f7fc210e2dc64a7eb648481339c86395f6ae149e5f86ff5cb51e71"
+        "bytes": 5786,
+        "sha256": "367eda604c43461795a330356f84daf61a80744b496e13c64aff6936320a64ee"
       },
       {
         "path": "frontend/app/world.js",
-        "bytes": 994386,
-        "sha256": "454d807f5c29385e8df4276db6deaf1eb69a9b94a9f46aad6060b2b1c313a8a3"
+        "bytes": 989599,
+        "sha256": "684a1ebaa22f3ab06f096ac1d2fc016e5e70d7f3cc723679483c7e4d9259891d"
       },
       {
         "path": "frontend/app/worldlab.js",
@@ -4055,8 +4060,8 @@
       },
       {
         "path": "frontend/css/onboarding.css",
-        "bytes": 5146,
-        "sha256": "38baa42ed7091807d22ebe5e1913f164291665dd6a245d8a275b640eac8e1247"
+        "bytes": 19178,
+        "sha256": "011b000bc651e7f3bca44d0449a048ee900a8b54f12ccbceb34b82385d737f02"
       },
       {
         "path": "frontend/css/outputbrowser.css",
@@ -4295,8 +4300,8 @@
       },
       {
         "path": "frontend/index.html",
-        "bytes": 104568,
-        "sha256": "10af0523c3e3d0b543cac71316e917b0f8afb7b0058c14809bb45d7ae6dd156d"
+        "bytes": 104609,
+        "sha256": "c69dcac4ed6470b8143d9e15a76b5ab14f1b800eeb4e540d0329a46163ac2311"
       },
       {
         "path": "frontend/js/arcade.js",
@@ -4320,8 +4325,8 @@
       },
       {
         "path": "frontend/js/util.js",
-        "bytes": 43297,
-        "sha256": "ef2f4f68d8a26e1135ed4aa4357700d735785da4005f73e01dbfbd560969084d"
+        "bytes": 39825,
+        "sha256": "2f86f96a74780a5792f26405ed38419ee725b95258d58fffe306c9661f9109b5"
       },
       {
         "path": "frontend/plugin-kit/kit.css",

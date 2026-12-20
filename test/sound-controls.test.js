@@ -54,6 +54,46 @@ assert.equal(sources.at(-1).output.output, hum); wake.AU.stop();
 SFX.setAmbience(false, true); wake.AU.start();
 assert.equal(sources.length, 12, 'heartbeat alone schedules lub, harmonic and dub');
 assert.equal(sources.at(-1).output.output, heart); wake.AU.stop();
+// Real first-run sound, including early releases and future scheduled cues.
+const score = fs.readFileSync(require.resolve('../frontend/app/wakesound.js'), 'utf8');
+vm.runInContext(score + '\nthis.wakeSound = WakeSound;', ctx);
+const scoreNode = () => Object.assign(node(), {Q:param(),pan:param(),stop(t){ this.until=t; },disconnect(){}});
+SFX.ctx.createGain = SFX.ctx.createOscillator = SFX.ctx.createBufferSource =
+  SFX.ctx.createBiquadFilter = SFX.ctx.createStereoPanner = scoreNode;
+SFX._noise = {};
+const sound = ctx.wakeSound, silent = sources.length;
+SFX.setAmbience(false,true); sound.hold(true,0); sound.ignite(false);
+assert.equal(sources.length,silent,'hum mute silences charge, assembly and landing');
+SFX.setAmbience(true,false); sound.hold(true,0);
+assert(sources.length>silent);
+sound.hold(false,.4);
+assert(sources.slice(silent).every(s=>s.until<=1.18),'release retires all the charge sources');
+const charged = sources.length;
+sound.ignite(false);
+assert(sources.slice(charged).some(s=>s.until>9),'the turn reaches the first question');
+for(const source of sources.slice(charged)){
+  let out=source;
+  while (out && out!==hum) out=out.output;
+  assert.equal(out,hum,'every layer goes through the independently mutable hum bus');
+}
+sound.fade();
+assert(sources.slice(charged).every(s=>s.until<=1.18),'skip retires future cues too');
+const short = sources.length;
+sound.ignite(true);
+assert(sources.length>short && sources.length-short<short-charged,'the short cut omits the longer assembly sequence');
+sound.fade();
+const quiet = sources.length;
+SFX.on=false; sound.hold(true,0); sound.ignite(false); sound.reply('click');
+assert.equal(sources.length,quiet,'master mute includes interaction sounds');
+SFX.on=true; SFX.setAmbience(false,false); sound.reply('click');
+assert(sources.length>quiet,'interaction confirmation remains independent of ambience');
+ctx.World = {awakeningHeld:()=>true};
+SFX._samples.quest = {duration:1};
+const startBatch=sources.length;
+SFX.quest(); SFX.quest(); SFX.quest(); SFX.quest();
+assert.equal(sources.length-startBatch,2,'four simultaneous receipts produce a single pair of harmonics');
+ctx.World.awakeningHeld=()=>false; SFX.quest();
+assert.equal(sources.at(-1).buffer,SFX._samples.quest,'the ordinary station keeps its usual quest cue');
 // Backup uses the production collector, preserving each independent choice.
 const ui = fs.readFileSync(require.resolve('../frontend/app/stationui.js'), 'utf8');
 const collectStart = ui.indexOf('    const browserSections = () => {');

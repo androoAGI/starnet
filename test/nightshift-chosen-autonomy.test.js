@@ -263,9 +263,8 @@ for (const [label, weight] of [['confirmed synthesis', 'synth'], ['own words', '
 /* ===== 6. THE AWAKENING ITSELF labels what it writes by what the Commander gave (review of 41b2d015) =====
    Sections 1-2 hand-build the beliefs the conversation writes. Here the REAL onboarding.js runs the short conversation
    in a vm against a stubbed brain and writes into the REAL DossierStore; app.js then syncs the committed purpose.md
-   (syncDocs canonical) and the snapshot it POSTs is what the real host gates on. The brain's directive invites BELIEF
-   lines on every reply, including a thin run's read and the dig after "Help me figure that out" — so a model-written
-   goals line there must land as a SEED, or one invented aim makes the station hot and spends the leash unattended. */
+   (syncDocs canonical) and the snapshot it POSTs is what the real host gates on.
+   A skipped question or worked example must leave only a neutral purpose seed. */
 const onboardingSrc = fs.readFileSync(path.join(ROOT, 'frontend', 'app', 'onboarding.js'), 'utf8');
 const WakeMind = require('../frontend/app/wakemind.js');
 const DIG_ASK = 'what would you enjoy making first?';
@@ -281,13 +280,15 @@ async function awakeningRun(opening, followUp, brain, extra) {
     if (opts.some(o => o.value === 'loose')) return { value: extra.pace || 'loose', label: extra.pace || 'short' };   // the pace pick (short by default)
     if (first === FALLBACK_ASK && extra.fallback) return extra.fallback;                         // the fallback mission question
     if (/set up an agent/.test(first)) return opening;
-    if (first === DIG_ASK) return followUp ? { value: followUp, label: followUp, custom: true } : { value: '', skip: true };
-    if (opts.some(o => o.value === 'yes')) return { value: 'yes', label: 'that’s me' };            // "did i read that right?"
+    if (cfg.demo || first === DIG_ASK) return followUp ? { value: followUp, label: followUp, custom: true } : { value: '', skip: true };
+    const confirm = opts.find(o => o.value === 'yes');
+    if (confirm) return { value: confirm.value, label: confirm.label };
     const skip = opts.find(o => o.skip);
     return skip ? { value: '', skip: true } : (opts[0] || { value: '', skip: true });
   };
   const ctx = vm.createContext({
     console, Promise,
+    Dossier: require('../frontend/app/dossier.js'),
     Interview: require('../frontend/app/interview.js'),
     setTimeout: fn => { setImmediate(fn); return 0; }, clearTimeout() {},
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
@@ -311,6 +312,7 @@ async function awakeningRun(opening, followUp, brain, extra) {
 const THIN_READ = 'READ: i barely know you yet.\nPURPOSE: learn you fast through real work.\nSTACK: python scripts\nBELIEF goals: wants to learn what an agent can do for them through real work.';
 const thinBrain = d => /THE READ/.test(d) ? THIN_READ : 'ACK: got it.\nASK: NONE';
 const helpBrain = d => {
+  if (/SHOW AN EXAMPLE/.test(d)) return 'SKILL: story\nRESULT: The sea whispered back.\nBELIEF goals: wants to build their side project.';
   if (/THE READ/.test(d)) return /gave you almost nothing/.test(d) ? THIN_READ : 'READ: you want your level editor shipped.\nPURPOSE: Ship the level editor for your pixel-art game.\nSTACK: NONE';
   if (/"answer"/.test(d)) return 'ACK: a level editor — good, that is concrete.\nASK: NONE\nBELIEF goals: wants to ship the level editor for their pixel-art game.';
   return 'ACK: happy to help you find a start.\nASK: ' + DIG_ASK + '\nBELIEF goals: wants an agent to build their side project.';   // the help turn: they said nothing yet
@@ -328,23 +330,22 @@ function gateFor(snap, preset) {
   // 6a. a THIN run (the opening skipped, nothing typed): the read's invented goals BELIEF never grounds acting
   {
     const r = await awakeningRun({ value: '', skip: true }, null, thinBrain);
-    A.ok(r.directives.some(d => /THE READ/.test(d) && /gave you almost nothing/.test(d)), 'thin run: the synthesis was asked as a THIN read (the real directive, not a hand-built snapshot)');
-    A.ok(r.purpose.length > 0, 'thin run: purpose.md still commits');
-    A.ok(goalsWeights(r.snap).length >= 2, 'thin run: the read wrote its BELIEF goals line and its purpose (' + goalsWeights(r.snap).length + ' goals beliefs)');
-    A.eq(goalsWeights(r.snap).filter(w => w !== 'seed'), [], 'thin run: every goals belief the awakening wrote is a SEED (the model invented them)');
-    A.eq(((r.snap.beliefs.stack) || []).map(b => b.weight), ['seed'], 'thin run: the read’s STACK line is a seed too');
+    A.eq(r.directives, [], 'a skip does not ask the model to invent a profile');
+    A.ok(r.purpose.includes('discover what is useful'), 'a neutral purpose still commits');
+    A.eq(goalsWeights(r.snap), [], 'a neutral station purpose supplies no user goal');
+    A.eq(r.snap.beliefs.stack || [], [], 'no inferred tools');
     for (const preset of ['build', 'free']) {
       const g = gateFor(r.snap, preset);
-      A.eq([g.pre, g.tier], [{ ok: false, reason: 'readiness' }, 'warm'], preset + ' thin run: the chosen posture holds (warm, not hot)');
+      A.eq([g.pre, g.tier], [{ ok: false, reason: 'readiness' }, 'cold'], preset + ' thin run: a skip leaves no evidence for autonomous work');
       A.eq([g.tick.fired, g.tick.binding, g.beats], [false, 'readiness', 0], preset + ' thin run: the away tick declines before spending any leash');
     }
   }
   // 6b. "Help me figure that out", then nothing typed: the dig reply's invented goals BELIEF never grounds acting
   {
     const r = await awakeningRun({ help: true, label: 'Help me figure that out' }, null, helpBrain);
-    A.ok(r.directives.some(d => /THE TUESDAY/.test(d) && /helpRequested/.test(d)), 'help only: the dig reply ran on the help request');
-    A.ok(goalsWeights(r.snap).length >= 2, 'help only: the dig and the read wrote goals beliefs (' + goalsWeights(r.snap).length + ')');
-    A.eq(goalsWeights(r.snap).filter(w => w !== 'seed'), [], 'help only: every goals belief is a SEED (no words of the Commander’s yet)');
+    A.ok(r.directives.some(d => /SHOW AN EXAMPLE/.test(d)), 'the help request gets a worked example');
+    A.eq(goalsWeights(r.snap), [], 'neither a demonstration nor a placeholder is a goal');
+    A.ok(!JSON.stringify(r.snap).includes('side project'), 'even seed memory excludes hidden model guesses');
     const g = gateFor(r.snap, 'build');
     A.eq([g.pre, g.tick.fired, g.beats], [{ ok: false, reason: 'readiness' }, false, 0], 'help only: the chosen posture holds, nothing spent');
   }
@@ -352,8 +353,7 @@ function gateFor(snap, preset) {
   {
     const r = await awakeningRun({ help: true, label: 'Help me figure that out' }, 'I want to ship the level editor for my pixel-art game.', helpBrain);
     const goals = (r.snap.beliefs.goals || []);
-    const help = goals.find(b => /side project/.test(b.text)), said = goals.find(b => /level editor for their/.test(b.text));
-    A.eq([help && help.weight, said && said.weight], ['seed', 'synth'], 'help then words: the help turn’s line is a seed, the answered turn’s line is synth');
+    A.eq(goals.map(b=>[b.text,b.weight]), [['Ship the level editor for your pixel-art game.', 'synth']], 'only the approved mission grounds the chosen posture');
     for (const preset of ['build', 'free']) {
       const g = gateFor(r.snap, preset);
       A.eq([g.pre, g.tier, g.tick.fired, g.beats], [{ ok: true }, 'hot', true, 1], preset + ' help then words: the chosen posture acts with zero runs');
@@ -395,7 +395,7 @@ function gateFor(snap, preset) {
   // 6g. SHORT TALK whose synthesis cannot be parsed → the fallback mission question, answered in their own words → acts
   {
     const garbled = d => /THE READ/.test(d) ? 'no tags at all here' : 'ACK: got it.\nASK: NONE';
-    const r = await awakeningRun({ value: '', skip: true }, null, garbled, { fallback: { value: OWN, label: OWN, custom: true } });
+    const r = await awakeningRun({ value: OWN, custom: true }, null, garbled, { fallback: { value: OWN, label: OWN, custom: true } });
     A.ok(r.directives.some(d => /THE READ/.test(d)), 'unparseable synthesis: the read was asked');
     A.eq(r.purpose, OWN, 'unparseable synthesis: the fallback question committed their words');
     A.eq(goalsWeights(r.snap), ['stated'], 'unparseable synthesis: their typed mission is ONE stated goals belief');

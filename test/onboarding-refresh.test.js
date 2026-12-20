@@ -15,6 +15,8 @@ async function quickRun(answers, stopAt, wake = false, mind = null, receipts = [
     World: {},
     Chat: { typeLine(lines, cb) { cb(); }, beginInterview() {}, endInterview() {} },
     WakeMind: require('../frontend/app/wakemind.js'),
+    Dossier: require('../frontend/app/dossier.js'),
+    Interview: require('../frontend/app/interview.js'),
     Harness: { configured() { return !!mind; }, chat(request) { calls.push(request.messages[0].content); return Promise.resolve(mind(request.messages[0].content)); } },
     Dialogue: {
       open() {}, close() {}, isOpen() { return false; },
@@ -23,16 +25,21 @@ async function quickRun(answers, stopAt, wake = false, mind = null, receipts = [
       node(cfg) {
         prompts.push(cfg);
         if (prompts.length === stopAt) vm.runInContext('Onboarding.stop()', context);
-        return Promise.resolve(answers.shift() || { value: '', skip: true });
+        const answer=answers.shift();
+        return Promise.resolve(typeof answer==='function'?answer(cfg):answer || { value:'',skip:true });
       }
     },
     DossierStore: { upsert(...args) { beliefs.push(args); } },
     AutonomyStore: { async applyPreset(value) { postures.push(value); return receipts.shift() || { ok: true }; } },
-    opts: { name:'NOVA', wake, docs:{}, stations: extra.stations || null, commit(patch) { writes.push(patch); }, done() { done++; }, taught() { taught++; } },
+    opts: { name:'NOVA', wake, agy:!!extra.agy, docs:{}, stations: extra.stations || null, commit(patch) { writes.push(patch); }, done() { done++; }, taught() { taught++; } },
     ...extra
   });
   vm.runInContext(source, context);
-  vm.runInContext('Onboarding.start(opts)', context);
+  if (extra.deferred) {
+    storage.set('starnet.interview.deferred.v1', '1');
+    context.Chat.nudge = (text, options, accept) => accept({value:'go'});
+    assert(vm.runInContext('Onboarding.offerDeferred(opts)', context));
+  } else vm.runInContext('Onboarding.start(opts)', context);
   for (let turn=0; turn<180; turn++) {
     const pending = [...timers]; timers.clear();
     for (const [, fn] of pending) fn();
@@ -83,6 +90,26 @@ async function quickRun(answers, stopAt, wake = false, mind = null, receipts = [
   const fresh = await quickRun([{value:'quick'}, {value:'Help me build software.'}, {value:'wait'}], null, true);
   assert.equal(fresh.done, 1, 'fresh awakening reaches setup completion');
   assert.equal(fresh.taught, 1, 'fresh awakening hands off once');
+  for (const reduced of [false, true]) {
+    const document = {documentElement:{}, querySelector:()=>({})};
+    if (reduced) document.startViewTransition = () => assert.fail('reduced motion bypasses the dissolve');
+    const fallback = await quickRun([{value:'quick'}, {value:'Just exploring'}, {value:'wait'}],
+      null, true, null, [], {document, matchMedia:()=>({matches:reduced})});
+    assert.equal(fallback.taught, 1, 'older browsers and reduced motion both reach the first task');
+  }
+  let held = false;
+  const silent = await quickRun([{value:'quick'}, {value:'Build a prototype.'}, {value:'wait'}], null, true,
+    () => { throw Error('unrequested wake monologue'); }, [], {
+      World: { playArrival(open, ignite) { held = true; ignite(); open(); return true; } },
+      Chat: { beginInterview() {}, endInterview() {}, typeLine() { throw Error('speech before the first question'); } }
+    });
+  assert(held && silent.taught === 1 && !silent.calls.length, 'silent wake leads directly into setup with no generation');
+  const interrupted = await quickRun([{value:'deep'}, {value:'Make a puzzle.'}, {value:'Build a puzzle game.'}, {value:'wait'}], null, true,
+    () => ({error:'Connection lost'}));
+  assert.equal(interrupted.calls.length, 1, 'a dropped model connection does not queue more model requests');
+  assert(interrupted.storage.has('starnet.interview.deferred.v1'));
+  assert(interrupted.said.some(line => line.includes('SETTINGS › AI & MODELS')));
+  assert.equal(interrupted.taught, 1);
   const offline = await quickRun([{value:'deep'}, {value:'Help me write.'}, {value:'wait'}]);
   assert.equal(offline.prompts.length, 3, 'offline interview falls back to purpose and posture without pretending to learn');
   assert.equal(offline.taught, 1);
@@ -104,16 +131,30 @@ async function quickRun(answers, stopAt, wake = false, mind = null, receipts = [
   assert.equal(live.prompts[1].lines[0].text, 'what made you want to set up an agent?');
   assert.equal(live.prompts[1].customFirst, true, 'typing is available immediately');
   assert.equal(live.prompts[2].lines[0].text, 'which project would you like to make progress on?');
+  assert.equal(live.prompts[2].leadIn, 'let’s find a useful place to start.', 'the acknowledgement stays with the specific question');
+  assert(!live.beliefs.some(([dim]) => dim === 'identity'), 'a pace choice never becomes a personal fact');
+  const read = live.prompts.find(p => p.mission);
+  assert.equal(read.leadIn, 'you want help choosing the next feature.');
+  assert.equal(read.mission, live.writes.find(w => w.purpose).purpose, 'the mission on the confirmation is the exact saved text');
+  const correction = await quickRun([
+    {value:'loose'}, {value:'Make a small game.'}, {value:'adjust'}, {value:'Build a maze.'}, {value:'wait'}
+  ], null, false, d => d.includes('THE READ')
+    ? {text:'READ: a shooter.\nPURPOSE: Build a shooter.\nSTACK: Uses Unity\nBELIEF style: Likes shooters.'}
+    : {text:'ACK: a game.\nASK: NONE'});
+  assert.equal(correction.prompts.find(p => p.customValue).customValue, 'Build a shooter.');
+  assert.equal(correction.writes.find(w => w.purpose).purpose, 'Build a maze.');
+  assert(!correction.beliefs.some(([dim]) => dim === 'style' || dim === 'stack'), 'rejected read never files guesses');
   assert.equal(live.prompts.filter(p => p.lines[0].text === 'which project would you like to make progress on?').length, 1, 'short path enforces budget even if model keeps asking');
   assert(live.writes.some(w => w.context && w.context.includes('My station onboarding.')), 'exact follow-up survives in context');
   assert(live.calls.some(c => c.includes('My station onboarding.')), 'next model turn sees prior answers');
   assert(!live.beliefs.some(([dim]) => dim === 'pain'), 'reason for creating an agent is not filed as pain');
   assert.equal(live.taught, 1);
-  const explore = await quickRun([{value:'loose'}, {help:true}, {value:'I want to learn animation.'}, {value:'yes'}, {value:'wait'}], null, false, mind);
-  assert(explore.calls.some(c => c.includes('helpRequested')), 'help action reaches model as a request for guidance');
+  const explore = await quickRun([{value:'loose'}, {help:true}, {value:'I want to learn animation.', custom:true}, {value:'yes'}, {value:'wait'}], null, false,
+    d=>d.includes('SHOW AN EXAMPLE')?{text:'SKILL: story\nRESULT: A new light appeared.'}:mind(d));
+  assert(explore.calls.some(c => c.includes('SHOW AN EXAMPLE')), 'help action reaches model as a request for guidance');
   assert(!explore.writes.some(w => w.context === 'Help me figure that out'), 'help action is never saved as a personal fact');
-  const early = await quickRun([{value:'loose'}, {value:'Just curious.'}, {value:'yes'}, {value:'wait'}], null, false,
-    d => d.includes('THE TUESDAY') ? {text:'ACK: we can explore together.\nASK: NONE'} : mind(d));
+  const early = await quickRun([{value:'loose'}, {value:'Teach me animation.'}, {value:'yes'}, {value:'wait'}], null, false,
+    d => d.includes('THE TUESDAY') ? {text:'ACK: animation.\nASK: NONE'} : mind(d));
   assert.equal(early.prompts.length, 4, 'ASK NONE skips unnecessary follow-ups');
   const repeated = await quickRun([{value:'deep'}, {value:'Build a game.'}, {value:'A puzzle game.'}, {value:'yes'}, {value:'wait'}], null, false, mind);
   assert.equal(repeated.prompts.filter(p => p.lines[0].text === 'which project would you like to make progress on?').length, 1, 'repeated generated questions are suppressed');
@@ -177,8 +218,138 @@ async function quickRun(answers, stopAt, wake = false, mind = null, receipts = [
   const pathed = await pathRun({ value: 'confirm' }, true, null, QRS);
   assert.ok(!pathed.prompts.some(p => p.submitLabel === 'That’s my goal →') && !savedGoals.length, 'a confirmed path already is the goal: nothing more is asked');
   const later = await pathRun({ value: 'other', skip: true }, true, null, QRS, [{ value: '', skip: true }]);
+  const pass = await pathRun({ value: 'other', skip: true }, true, [{value:'adjust'}, {value:'no'}, {value:'skip'}, {value:'Finish my puzzle game.'}], QRS, [{value:'Skip!'}]);
+  assert.equal(pass.writes.find(w => w.purpose).purpose, 'Finish my puzzle game.');
+  const keep = await pathRun({value:'confirm'}, true, [{value:'adjust'}, {value:'keep',skip:true}]);
+  assert.equal(keep.writes.find(w => w.purpose).purpose, 'Help choose and build useful features.');
+  assert.deepEqual(savedGoals, [], 'a typed skip cannot start quest planning');
   assert.ok(!savedGoals.length && later.said.some(t => /set it any time in QUESTS/.test(t)), 'not now saves nothing and says where to set it');
   const noGoalStore = await quickRun([{value:'loose'}, {value:'I want help deciding what to build.'}, {value:'My station onboarding.'}, {value:'yes'}, {value:'wait'}], null, false, mind);
   assert.ok(!noGoalStore.prompts.some(p => p.customLabel === 'edit the steps'), 'without a goal store the meeting is unchanged');
+  // Help, uncertainty and a deliberate skip have different consequences.
+  const noIdea = [{value:'idk'},{value:'I don’t know yet.'},{value:"I’m not too sure yet"},{value:'No idea!'}];
+  for (const opening of noIdea) {
+    const unsure = await quickRun([{value:'loose'}, opening, {skip:true},{value:'wait'}],null,false,
+      d=>({text:d.includes('THE READ')?'READ: you run a store.\nPURPOSE: Run the store.\nFIRST_TASK: Order supplies.':'ACK: we can start small.\nASK: NONE'}));
+    assert(unsure.prompts[2].starters?.length,'standalone uncertainty offers concrete directions');
+    assert.equal(unsure.calls.length,0,'no model interpretation of a bare idk or a skip');
+    assert(!unsure.writes.some(p=>p.context),'uncertainty and skips never enter personal context');
+    assert(unsure.writes.some(p=>p.purpose?.includes('discover what is useful')));
+    assert(unsure.beliefs.every(([,b])=>b.weight==='seed'),'no evidence of intent from a request for help');
+    assert(!unsure.prompts.some(p=>p.draft));
+  }
+  const mixed='I don’t know how to get my game in front of players.';
+  const named=await quickRun([{value:'loose'},{value:mixed},{skip:true},{value:'yes'},{value:'wait'}],null,false,mind);
+  assert(named.writes.some(p=>p.context===mixed),'uncertainty within a substantive answer is preserved');
+  const justLooking=await quickRun([{value:'quick'},{value:'idk',custom:true},{value:'wait'}]);
+  assert.equal(justLooking.prompts.length,3);
+  assert(!justLooking.beliefs.length && justLooking.writes[0].purpose.includes('discover'));
+  const skip=await quickRun([{value:'loose'},{skip:true},{value:'yes'},{value:'wait'}],null,false,mind);
+  assert(!skip.calls.some(c=>c.includes('THE TUESDAY')),'a skip is not a request for help');
+  const moves=[];
+  const review={PitchStore:{armFirstMove:m=>moves.push(m)}};
+  const example=await quickRun([{value:'guide'},cfg=>({sample:cfg.starters[1]}),{value:'wait'}],null,false,mind,[],review);
+  assert.equal(example.calls.length,0,'samples require no model call');
+  assert.equal(example.beliefs.length,0);
+  assert(!example.writes.some(p=>p.context));
+  assert.deepEqual(moves,[example.prompts[1].starters[1].sample],'only the chosen example is prepared for review');
+  const proposal='Make a list of three screen readers to test with.';
+  const propose=d=>({text:d.includes('THE READ')
+    ? 'READ: you want an accessible menu.\nPURPOSE: Make an accessible game.\nFIRST_TASK: '+proposal
+    : 'ACK: that changes how we test.\nASK: which part is hardest to use?\nHINT: One screen is enough.\nBELIEF style: Likes dense menus.'});
+  const throughRead=[{value:'guide'},{value:'My game.',question:'what do you want to make?'},{value:'menus'}];
+  const withDraft=await quickRun([...throughRead,{value:'draft'},{value:'wait'}],null,false,propose,[],review);
+  assert.equal(withDraft.prompts[2].previous,'My game.');
+  assert.equal(withDraft.prompts[2].customPlaceholder,'One screen is enough.');
+  assert.equal(withDraft.calls.length,2,'no extra model round trip after the last answer');
+  assert(withDraft.calls[1].includes('what do you want to make?') && withDraft.calls[1].includes('menus'));
+  assert.equal(withDraft.prompts[3].draft,proposal);
+  assert.equal(moves[1],proposal);
+  const missionOnly=await quickRun([...throughRead,{value:'yes'},{value:'wait'}],null,false,propose,[],review);
+  assert.equal(missionOnly.writes.find(p=>p.purpose).purpose,'Make an accessible game.');
+  const change=await quickRun([...throughRead,{value:'adjust'},{value:'Use a simple menu.'},{value:'wait'}],null,false,propose,[],review);
+  assert(!change.beliefs.some(([dim])=>dim==='style'),'discard early guesses too when the user corrects the read');
+  assert.equal(moves.length,2,'neither editing nor accepting the mission alone chooses a task');
+  // Discovery is ephemeral even when a provider adds unsolicited facts or goals.
+  const trials = ['steps', 'memory', 'check'];
+  const unsafe = '\nBELIEF style: Hates planning.\nSTACK: Secret spreadsheets.\nFIRST_TASK: Read my files.';
+  const trialMind = d => {
+    if (d.includes('SHOW AN EXAMPLE')) {
+      return {text:'RESULT: One small example.' + unsafe};
+    }
+    return {text:'READ: I know your routine.\nPURPOSE: Plan all my days.' + unsafe};
+  };
+  const skipTrial = {skip:true,value:'later'}, wait = {value:'wait'};
+  const typed = value => ({value, custom:true});
+  const neutral = 'Help me try small tasks and discover what is useful as we go.';
+  const refuseGuess = {
+    PitchStore:{armFirstMove:()=>assert.fail('no draft without consent')},
+    ProfileStore:{seed:()=>assert.fail('no profile guess')},
+    Classify:{getTag:()=>assert.fail('no classifier on a neutral purpose')},
+    GoalStore:{proposeDecomposition:()=>assert.fail('no plan from an example')},
+    stations:{...stations,recommend:()=>assert.fail('no inferred station')}
+  };
+  const uncertain = await quickRun([{value:'deep'},typed('I don’t know'),typed('Maybe just feeling less scattered'),
+    typed('I keep forgetting little things I guess'),typed('I can’t really think of an example right now'),skipTrial,wait],null,false,trialMind,[],refuseGuess);
+  assert.deepEqual(uncertain.prompts.filter(p=>p.demo).map(p=>p.demo.example.id),trials);
+  assert.deepEqual(uncertain.writes.map(w=>w.purpose),[neutral]);
+  assert.equal(uncertain.beliefs.length,0);
+  assert(uncertain.calls.every(c=>c.includes('SHOW AN EXAMPLE')));
+  assert.deepEqual(uncertain.postures,['wait']);
+  assert.equal(uncertain.taught,1);
+  const open = [{value:'loose'},typed('Honestly I have no idea what I’d use this for.')];
+  const tryOne = await quickRun([...open,{value:'another'}, {value:'review'},wait],null,false,trialMind,[],review);
+  const selected = tryOne.prompts[3].demo.example;
+  assert.notEqual(selected.id,tryOne.prompts[2].demo.example.id);
+  assert.equal(moves.length,3);
+  assert(moves[2].includes(selected.source) && !/files|routine|One small example/.test(moves[2]));
+  assert(!tryOne.writes.some(w=>w.context));
+  assert.deepEqual(tryOne.beliefs,[]);
+  const cancel = await quickRun(open.slice(),3,false,trialMind,[],refuseGuess);
+  assert.equal(cancel.writes.length,0);
+  const fail = await quickRun([...open,skipTrial,wait],null,false,()=>({text:'BELIEF goals: open the files'}),[],refuseGuess);
+  assert.equal(fail.writes[0].purpose,neutral);
+  assert.equal(fail.calls.length,1);
+  const goal = 'Help me prepare a weekly podcast.';
+  const progress = await quickRun([...open,typed(goal),{value:'yes'},wait],null,false,
+    d=>d.includes('SHOW AN EXAMPLE') ? trialMind(d) : {text:'READ: weekly podcast.\nPURPOSE: '+goal+unsafe},[],review);
+  assert.deepEqual(progress.writes.map(w=>w.context || w.purpose),[goal,goal]);
+  assert.deepEqual(progress.beliefs.map(([key,b])=>[key,b.text]),[['goals',goal]]);
+  assert.equal(progress.calls.length,1,'an explicit request after a trial needs no generated interpretation');
+  assert.equal(progress.beliefs[0][1].weight,'stated');
+  assert.equal(progress.prompts[3].previous,goal);
+  const once = await quickRun([...open,typed(goal),{value:'once'},wait],null,false,trialMind,[],review);
+  assert.deepEqual(once.beliefs,[]);
+  assert.deepEqual(once.writes.map(w=>w.purpose),[neutral]);
+  assert.equal(moves.at(-1),goal,'a one-time request keeps their exact wording and no profile');
+  // Antigravity refuses internal chat. Only its isolated meeting can show a live example.
+  const meetings = [], pending = [];
+  const external = {
+    agy:true, PitchStore:{armFirstMove:m=>pending.push(m)},
+    AgyCard:{
+      takeIntro:()=>meetings.push('wake'),
+      talk:async d=>{ meetings.push('demo'); return trialMind(d); },
+      interview:async ({depth})=>meetings.push(depth)
+    },
+    Harness:{configured:()=>true, getProv:()=>'antigravity', chat:()=>assert.fail('unexpected internal call')}
+  };
+  const guided = await quickRun([{value:'guide'},open[1],typed(goal),{value:'once'},wait],null,true,null,[],external);
+  assert.deepEqual(meetings,['wake','demo']);
+  assert.deepEqual(pending,[goal]);
+  assert.deepEqual(guided.beliefs,[]);
+  assert.deepEqual(guided.writes.map(w=>w.purpose),[neutral]);
+  await quickRun([{value:'deep'}],null,false,null,[],{...external,agy:false,deferred:true});
+  assert.deepEqual(meetings,['wake','demo','deep'],'reconnect checks the current provider');
+  const rejectHidden = await quickRun([{value:'loose'},typed(goal),{value:'yes'},wait],null,false,
+    d=>d.includes('THE TUESDAY')?{text:'ACK: sure.\nASK: NONE'+unsafe}:trialMind(d));
+  assert.deepEqual(rejectHidden.beliefs.map(([k,b])=>[k,b.text]),[['goals','Plan all my days.']]);
+  const decline = await quickRun([{value:'loose'},typed(goal),skipTrial,wait],null,false,
+    d=>d.includes('THE TUESDAY')?{text:'ACK: podcast.\nASK: NONE'}:trialMind(d),[],refuseGuess);
+  assert.deepEqual(decline.writes.map(w=>w.purpose),[neutral]);
+  assert.deepEqual(decline.beliefs,[]);
+  const vague = await quickRun([{value:'loose'},typed('Looking to find my feet.'),skipTrial,wait],null,false,
+    d=>d.includes('THE TUESDAY')?{text:'EXPLORE: YES'}:trialMind(d),[],refuseGuess);
+  assert(vague.prompts[2].demo);
+  assert.deepEqual(vague.writes.map(w=>w.purpose),[neutral]);
   console.log('onboarding-refresh: OK (quick setup, exact answers, posture, deferred profile, cancellation, first path)');
 })().catch(error => { console.error(error); process.exitCode = 1; });

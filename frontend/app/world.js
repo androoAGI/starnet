@@ -114,6 +114,8 @@ const World = (() => {
   let drag = null, hoverAgent = null, onClick = null, onArcade = null, onOutbox = null, onMissionBoard = null, onTrophyCase = null, onPluginTerminal = null, onBayAssign = null, onIntakeFeed = null, onIntakeSample = null, onDesk = null, onGear = null, wakeAt = 0;
   let camLerp = null;   // {scale,panX,panY} target — a gentle one-on-one framing for voice conversations
   let arrivalScene = null;
+  let meetingStage = null;   // full-size stage through the newborn's interview only
+  let contactLight = null;   // owns particle response through the handoff, including a resumed interview
   let wakeDark = 0, wakeDarkTarget = 0, awakeFrozen = false;   // the AWAKENING: a darkness veil that lifts to first light, + a freeze so the newborn holds still during its first meeting
   let camAnim = null;                                          // {fromS,toS,fromX,toX,fromY,toY,t,dur,ease,onEnd} — a scripted awakening camera move
   /* FOLLOW-LOCK + IDLE CINECAM (the GTA-style idle camera). camLock is a CONTINUOUS follow of one body —
@@ -128,11 +130,9 @@ const World = (() => {
   let cineIdleMs = CINE_IDLE_MS;       // live threshold (setCinecamIdle lets DEV/verify shrink it — never shipped-UI-tunable)
   let cineHoldUntil = 0;               // director: when the current shot may be re-cast
   let cineWalkAt = 0;                  // last time the director's subject was actually WALKING (movement grace before a cut)
-  let sparkAt = 0, bornAt = 0, dawnAt = 0, truthPulseAt = 0;   // ignition spark / color-into-being / dawn-bloom / per-truth-flare timestamps
-  let floodAt = 0, floodEndAt = 0, floodStreams = null;        // THE FLOOD: screen-space data-cascade — start / collapse-trigger / seeded streams
+  let truthPulseAt = 0;   // starts one upward wave when the meeting advances
   let firstWakeDone = false;                                   // FIRST LIGHT: once-per-page-life latch — the wake ritual fires at most once (a re-bake/refit never resets it)
   let floorLiveAt = 0;                                         // when this page's world started running — the boot-quiet window the spawn WELCOME waits out (a roster replay spawns every body at once)
-  let kindleArmed = false, kindleP = 0, kindleHolding = false, kindlePeak = 0, kindleDone = null;   // THE KINDLING: the user HOLDS to wake the dormant mind; their attention fills kindleP (0..1) → ignition
   // THE VOID backdrop (dense parallax starfield + nebulas) lives in spacebg.js (SpaceBG.draw),
   // shared with BUILD MODE (build.js) so entering/exiting build mode never jumps the sky.
 
@@ -1685,7 +1685,7 @@ const World = (() => {
       camLerp = null; camLock = null; camUserAt = performance.now();   // the user is driving the camera — stop any focus ease, release any follow-lock, reset the cinecam idle clock
       cameraMoved();
     }, { passive: false });
-    cv.addEventListener('mousedown', ev => { if (kindleArmed) { kindleHolding = true; return; } camLerp = null; camLock = null; camUserAt = performance.now(); const c = toCanvas(ev); drag = { sx: c.x, sy: c.y, moved: false }; });
+    cv.addEventListener('mousedown', ev => { camLerp = null; camLock = null; camUserAt = performance.now(); const c = toCanvas(ev); drag = { sx: c.x, sy: c.y, moved: false }; });
     cv.addEventListener('mousemove', ev => {
       if (drag) {
         const c = toCanvas(ev);
@@ -1727,7 +1727,6 @@ const World = (() => {
       cv.style.cursor = (hit || (typeof FloorRoutes!=='undefined' && FloorRoutes.hit(wp)) || hoverOutbox || hoverCrate || hoverBay || arcadeAt(wp) || missionBoardAt(wp) || trophyCaseAt(wp) || pluginTerminalAt(wp) || (typeof DisplayProp !== 'undefined' && DisplayProp.hit(geo?.props,wp)) || unboundBayAt(wp) || intakeSampleAt(wp) || intakeFeedAt(wp) || hoverDesk || (onRoomClick && typeof RoomScope !== 'undefined' && RoomScope.signAt?.(wp)) || (onGear && hoverCap)) ? 'pointer' : 'default';   // arcade cabinets + a stacked OUTBOX + the MISSION BOARD + the TROPHY CASE + an unbound BAY + a complete-line INBOX + a starved INTAKE are clickable too
     });
     cv.addEventListener('mouseup', ev => {
-      if (kindleArmed) { kindleHolding = false; return; }   // releasing during the kindle lets the spark ebb
       const wasDrag = drag && drag.moved; drag = null; cv.style.cursor = 'default';
       if (wasDrag) return;
       const wp = toWorld(ev);
@@ -1780,7 +1779,7 @@ const World = (() => {
       if (inf && onIntakeFeed) { onIntakeFeed(inf.id); return; }
       if (onRoomClick && typeof RoomScope !== 'undefined' && RoomScope.pickFloorRoom) { if (RoomScope.editSignAt?.(wp)) return; const r = RoomScope.pickFloorRoom(station, RoomScope.signAt?.(wp) || roomOfLocalTile(Math.floor(wp.x / T), Math.floor(wp.y / T)), focusRoomId); if (r !== undefined) onRoomClick(r); }
     });
-    cv.addEventListener('mouseleave', () => { if (kindleArmed) kindleHolding = false; hoverAgent = null; hoverBeltTile = null; hoverOutbox = null; hoverCrate = null; hoverBay = null; hoverPlate = null; hoverDesk = hoverCap = null; if (!drag) cv.style.cursor = 'default'; });
+    cv.addEventListener('mouseleave', () => { hoverAgent = null; hoverBeltTile = null; hoverOutbox = null; hoverCrate = null; hoverBay = null; hoverPlate = null; hoverDesk = hoverCap = null; if (!drag) cv.style.cursor = 'default'; });
 
     /* TOUCH (a phone, 2026-11-26): the stage's pan and zoom answered only a mouse, so a finger drag did nothing and a
        pinch zoomed the whole PAGE, every panel with it. One finger pans as the mouse drag above does; two fingers zoom
@@ -1879,6 +1878,7 @@ const World = (() => {
   }
   function stop() { cancelArrival(); running = false; cancelScheduled(); }
   function setStageOccluded(v) {
+    if (v && (arrivalScene || meetingStage)) return;   // the grid cell may be narrow while the canvas fills the window
     if (v) { if (running) { occludedPaused = true; stop(); } }
     else if (occludedPaused) { occludedPaused = false; start(); }
   }
@@ -2141,8 +2141,8 @@ const World = (() => {
          sky    — a meteor or the bolide crossing, the belt's ember shower or fireball, a city's cars driving (review 10-21:
                   separate objects crossing the screen, never drift), the sky still baking (SpaceBG)
          fx     — a canvas overlay animating: desk and dock flashes, the pin flourish, the FIRST SHIP pulse, a SHIPPED
-                  pallet's newest crate popping in, the hero's wake ripple and level surge, the awakening, arrival, kindling
-                  and flood, the dawn veil easing, a truth flare, the CRT roll bar sweeping
+                  pallet's newest crate popping in, the hero's wake ripple and level surge, the awakening,
+                  the interview particles, the veil easing, the CRT roll bar sweeping
          (belt  — an ENERGIZED belt tile in frame, its rollers marching with no crate on them, was motion until 2026-11-23:
                   it is a LINE LOOP now, drawn at the still pace like the ghost projection; a real crate on it is crate)
        AMBIENT — never motion, redrawn whole at the still pace: a prop's own art loop (AMBIENT PROP ART, PropSprites.ambientNext:
@@ -2322,9 +2322,8 @@ const World = (() => {
     if (now - pinFlourishAt <= 900 || (firstShipPulse && now - firstShipPulse.at < 1500)) return 'fx';
     // a SHIPPED pallet's newest crate pops in for 900 ms when its line's count rises (drawPallet: the lift steps down, the glint fades)
     if (now - palletPopAt < 900) return 'fx';
-    if (camAnim || awakeFrozen || arrivalScene || kindleArmed || kindleP > 0 || floodAt || wakeDark !== wakeDarkTarget) return 'fx';
-    if ((dawnAt && now - dawnAt < 1300) || (sparkAt && now - sparkAt < 1200) || (bornAt && now - bornAt < 1000)
-      || (truthPulseAt && now - truthPulseAt < 360) || (wakeAt && now - wakeAt < 1500) || (levelUpAt && now - levelUpAt < 1200)) return 'fx';
+    if (camAnim || awakeFrozen || arrivalScene || contactLight || wakeDark !== wakeDarkTarget) return 'fx';
+    if ((truthPulseAt && now - truthPulseAt < 1160) || (wakeAt && now - wakeAt < 1500) || (levelUpAt && now - levelUpAt < 1200)) return 'fx';
     return '';
   }
   function stillVerdict(now) {
@@ -2390,10 +2389,8 @@ const World = (() => {
   function setOverlays(on) { overlaysOn = on !== false; }
   function wakeIn() { wakeAt = performance.now(); }
 
-  /* ---------- THE AWAKENING — a witnessed birth (cinematic camera + spark + dark->dawn) ----------
-     The room opens near-black with the newborn frozen and facing AWAY; a scripted camera pushes in as it
-     stirs, holds close through the four self-discovery beats, then pulls back to reveal its whole world at
-     dawn. All self-contained + gated to the awakening so it never fights the general camera path. */
+  /* The hold, assembly and first interview share one camera and one particle
+     field. The normal station camera takes over after the final answer. */
   const easeInOut = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
   const lerpv = (a, b, k) => a + (b - a) * k;
   function camTweenTo(toS, toX, toY, dur, ease, onEnd) {
@@ -2407,84 +2404,116 @@ const World = (() => {
     // once-per-life first-light latch here keeps "a refit never re-arms it" true while fixing NEW AGENT.
     cancelArrival();
     firstWakeDone = false;
-    sparkAt = bornAt = dawnAt = truthPulseAt = 0;
-    floodAt = floodEndAt = 0; floodStreams = null;
-    kindleArmed = false; kindleP = 0; kindleHolding = false; kindlePeak = 0;
+    contactLight={focus:0};
+    truthPulseAt = wakeAt = 0;
     awakeFrozen = true; wakeDark = 0.92; wakeDarkTarget = 0.92; camAnim = null; if (agent) agent.dir = 'north';   // newborn faces AWAY until the Turn
   }
   // setWakeProgress LIFTS the awakening veil — it must never CREATE darkness in a lit room. The deferred
   // interview replays the meeting beats (bumpTruth) during ordinary play, so outside the ceremony
   // (awakeFrozen false) this is a no-op — the veil only moves while a birth/re-wake actually owns the room.
   function setWakeProgress(p) { if (!awakeFrozen) return; p = p < 0 ? 0 : p > 1 ? 1 : p; wakeDarkTarget = Math.min(wakeDarkTarget, 0.92 * (1 - p)); }
-  function cancelArrival() {
-    if (!arrivalScene) return;
-    const scene=arrivalScene;arrivalScene=null;
-    if(scene.timer)clearTimeout(scene.timer);
-    if(scene.controls)scene.controls.remove();
-    if(scene.title)scene.title.remove();
-    camAnim=null;resize();
-  }
-  function playArrival(onDone) {
-    if(typeof Arrival==='undefined'||!agent||agent.unplaced||!cache||typeof SPRITES==='undefined'||!SPRITES.ready)return false;
-    cancelArrival();kindleArmed=false;kindleP=0;sparkAt=0;
-    const reduced=reduceMotion();
-    const stamp=document.createElement('canvas');stamp.width=128;stamp.height=128;
-    if(typeof SPRITES!=='undefined'&&SPRITES.ready)SPRITES.drawBody(stamp.getContext('2d'),Object.assign({},agent,{px:64,py:100,dir:'north',seated:false,sitting:false,working:false}),performance.now(),{reducedMotion:true,skipGroundShadow:true});
-    const controls=document.createElement('div');controls.className='arrival-controls';
-    const caption=document.createElement('span');caption.setAttribute('aria-live','off');
-    const skip=document.createElement('button');skip.className='bb';skip.textContent='Skip arrival →';
-    controls.append(caption,skip);document.body.appendChild(controls);
-    const title=document.createElement('div');title.className='arrival-identity';title.setAttribute('aria-hidden','true');
-    const name=document.createElement('strong');name.textContent=agent.name||'Your agent';
-    const greeting=document.createElement('span');greeting.textContent='FIRST CONTACT';title.append(greeting,name);title.style.opacity='0';document.body.appendChild(title);
-    const scene=arrivalScene={at:performance.now(),reduced,stamp,controls,caption,title,turned:false,phase:'',timer:null};
-    const finish=()=>{if(arrivalScene!==scene)return;cancelArrival();wakeDarkTarget=.16;if(agent)agent.dir='south';if(onDone)onDone();};
-    skip.onclick=finish;
-    scene.timer=setTimeout(finish,reduced?6000:24000);
+  function leaveMeetingStage() {
+    if (!meetingStage) return;
+    meetingStage.classList.remove('wake-meeting');
+    meetingStage.style.removeProperty('--wake-voice');
+    meetingStage=null;
     resize();
-    const [sc,cx,cy]=camCenterOn(agent.px,agent.py-15,3.4);
-    if(reduced){camAnim=null;scale=sc;panX=cx;panY=cy;}else camTweenTo(sc,cx,cy,8000);
+    if (agent) [scale,panX,panY]=camCenterOn(agent.px,agent.py-12,scale);
+  }
+  function cancelArrival(keepMeeting) {
+    if (!keepMeeting) { leaveMeetingStage(); contactLight=null; }
+    const a=arrivalScene;
+    if(!a)return;
+    arrivalScene=null;
+    clearTimeout(a.timer);
+    a.dispose();
+    cv.parentElement.parentElement.style.removeProperty('--wake-shade');
+    if (typeof WakeSound!=='undefined') WakeSound.fade();
+    camAnim=null;
+    if (!keepMeeting) resize();
+  }
+  function playArrival(onDone, onIgnite) {
+    if(typeof Arrival==='undefined'||!agent||agent.unplaced||!cv)return false;
+    cancelArrival();
+    contactLight={focus:0};
+    const reduced=reduceMotion();
+    arrivalScene=Arrival.mount({ reduced, getAgent:()=>agent, clock:performance, schedule:setTimeout, onIgnite,
+      onOpen() {
+        meetingStage=cv.parentElement.parentElement;
+        meetingStage.classList.add('wake-meeting');
+        if(onDone)onDone();
+      },
+      onFinish() {
+        cancelArrival(true);
+        meetingStage.style.removeProperty('--wake-voice');
+        wakeDark=wakeDarkTarget=.16;
+        if(!agent)return;
+        agent.dir='south';agent.glance=null;
+        const [x,y]=Arrival.framing(cv.width,cv.height);
+        scale=reduced?5.35:5.89;
+        panX=x*cv.width-agent.px*scale;panY=y*cv.height-(agent.py-12)*scale;
+      }
+    });
+    camLock=camLerp=camAnim=null;
+    resize();
     return true;
   }
-  function drawArrival(now) {
-    if(!arrivalScene||typeof Arrival==='undefined'||!agent)return;
-    const a=arrivalScene,f=Arrival.frame(now-a.at,a.reduced);
-    wakeDarkTarget=f.darkness;
-    a.title.style.opacity=String(f.land*(1-f.settle));
-    if(a.phase!==f.phase){a.phase=f.phase;a.caption.textContent=f.phase.toLowerCase().replaceAll('_',' ');
-      const tone={CONVERGENCE:48,EMBODIMENT:72,ARRIVAL:38}[f.phase];
-      if(tone&&typeof SFX!=='undefined'&&SFX.env)SFX.env(tone,{attack:.25,hold:.3,release:2,type:'sine',vol:.12});
+
+  // Move only the camera to leave room for the interview. Keep the canvas and suit scale.
+  function frameArrival(now) {
+    const a=arrivalScene;
+    a.tick(now);
+    const f=a.frame=Arrival.frame(a.at===null?0:now-a.at,a.reduced);
+    const k=a.reduced?(f.t>=8.95?1:0):f.reveal;
+    const [x,y]=Arrival.framing(cv.width,cv.height);
+    const cx=cv.width*(.5+(x-.5)*k),cy=cv.height*(.46+(y-.46)*k);
+    if(f.shade>0)cv.parentElement.parentElement.style.setProperty('--wake-shade',String(f.shade));
+    if(f.voice>0){
+      a.open();
+      meetingStage.style.setProperty('--wake-voice',String(f.voice));
     }
-    if(f.t>=18.5&&!a.turned){a.turned=true;awakenTurn();if(typeof SFX!=='undefined'&&SFX.env)SFX.env(110,{attack:.2,hold:.1,release:1.2,type:'sine',vol:.06});}
-    Arrival.draw(ctx,{width:cv.width,height:cv.height,x:agent.px*scale+panX,y:agent.py*scale+panY,scale,elapsed:now-a.at,reduced:a.reduced,sprite:a.stamp,color:agent.color});
+    wakeDarkTarget=f.darkness;
+    scale=a.reduced?5.35:3.55+.38*a.progress+1.96*f.gather;
+    panX=cx-agent.px*scale; panY=cy-(agent.py-12)*scale;
+    if(!a.ready && !f.body && a.stampBody()){
+      a.ready=true;
+      if(!a.reduced)a.suit=Arrival.sampleSuit(a.stamp);
+    }
+    if(f.t>=6.52 && !a.turned){
+      a.turned=true;
+      if(a.reduced)agent.dir='south';
+      else awakenTurn();
+    }
   }
-  function igniteSpark() { sparkAt = performance.now(); bornAt = performance.now(); wakeDark = 0.985; wakeDarkTarget = 0.985; kindleArmed = false; kindleP = 0; }   // the mind catches fire — snap to near-total dark so the spark is the ONLY light (and end any kindle)
-  /* THE KINDLING — the pre-ignition beat: one dim, almost-dead ember sits where the mind will be, and the
-     user must HOLD to bring it to life. Sustained attention fills kindleP; releasing lets it ebb. When it
-     fills, onDone() fires the ignition. A gentle push-in makes the ember intimate while you hold. */
-  function armKindle(onDone) {
-    kindleArmed = true; kindleP = 0; kindleHolding = false; kindlePeak = 0; kindleDone = onDone || null;
-    wakeDark = 0.985; wakeDarkTarget = 0.985;
-    if (cache && agent && !agent.unplaced) { const [s, x, y] = camCenterOn(agent.px, agent.py - 4, 2.4); camTweenTo(s, x, y, 1400); }
+  function drawArrival(now) {
+    const a=arrivalScene;
+    if(!a||!agent)return;
+    Arrival.draw(ctx,{width:cv.width,height:cv.height,x:agent.px*scale+panX,y:agent.py*scale+panY,scale,
+      elapsed:a.at===null?0:now-a.at,time:now,waiting:a.at===null,progress:a.progress,
+      reduced:a.reduced,sprite:a.ready?a.stamp:null,suit:a.suit,color:agent.color});
   }
-  function kindleHold(down) { if (kindleArmed) kindleHolding = !!down; }
   function camPushIn() { if (!cache || !agent || agent.unplaced) return; const [s, x, y] = camCenterOn(agent.px, agent.py - 4, 3.2); camTweenTo(s, x, y, 2600); }
-  function camCreep() { if (!cache || !agent || agent.unplaced || camAnim || !awakeFrozen) return; const [s, x, y] = camCenterOn(agent.px, agent.py - 4, scale * 1.035); camTweenTo(s, x, y, 600); }   // a hair closer with each truth — ceremony-only (the deferred interview must never steal the live camera)
-  function camPunch() { if (!agent || agent.unplaced || camAnim) return; const b = scale; const [s1, x1, y1] = camCenterOn(agent.px, agent.py - 4, b * 1.06); const [s0, x0, y0] = camCenterOn(agent.px, agent.py - 4, b); camTweenTo(s1, x1, y1, 150, t => t, () => camTweenTo(s0, x0, y0, 240)); }   // eyes finding yours
+  function camCreep() { if (!cache || !agent || agent.unplaced || camAnim || !awakeFrozen || reduceMotion()) return; const [s, x, y] = camCenterOn(agent.px, agent.py - 12, scale * 1.035); camTweenTo(s, x, y, 600); }   // preserve the same anchor as the arrival
   function camPullBack() { if (!cache) return; const W = cache.W, H = cache.H; const s = clampz(Math.min(cv.width / W, cv.height / H), MINZ, MAXZ); camTweenTo(s, (cv.width - W * s) / 2, (cv.height - H * s) / 2, 1700); }   // recompute fit at fire time -> no jump on release
   // the Turn: the newborn finds the Commander — head leads, then the body pivots north -> side -> south and holds your gaze
   function awakenTurn() {
     if (!agent) return;
     const side = (cache && agent.px > cache.W / 2) ? 'west' : 'east';
+    const subject=agent, scene=arrivalScene;
+    const current=()=>subject===agent && scene===arrivalScene && awakeFrozen;
     setGlance(side, 650, performance.now());
-    setTimeout(() => { if (agent) agent.dir = side; motionWake(); }, 240);   // STILL: each beat of the Turn lands on the next vsync
-    setTimeout(() => { if (agent) setGlance('south', 700, performance.now()); motionWake(); }, 760);
-    setTimeout(() => { if (agent) agent.dir = 'south'; motionWake(); }, 1000);
+    setTimeout(() => { if (current()) { agent.dir = side; motionWake(); } }, 240);
+    setTimeout(() => { if (current()) { setGlance('south', 700, performance.now()); motionWake(); } }, 760);
+    setTimeout(() => { if (current()) { agent.dir = 'south'; motionWake(); } }, 1000);
   }
   function truthPulse() { truthPulseAt = performance.now(); }
-  function endAwakening() { wakeDarkTarget = 0; dawnAt = performance.now(); wakeIn(); }   // DAWN: light floods + ripple fires (agent stays frozen/facing-you for the final line)
+  function endAwakening() {
+    leaveMeetingStage(); wakeDarkTarget = 0;
+    // The view transition carries the last particles out with the interview.
+    contactLight=null; wakeAt=truthPulseAt=0;
+  }
   function releaseAwakening() {
-    cancelArrival(); awakeFrozen = false; sparkAt = 0; floodAt = 0; floodEndAt = 0; floodStreams = null; kindleArmed = false; kindleP = 0; kindleHolding = false; armFirstWake();   // hand the newborn back to its own autonomous life — and let it have its FIRST LIGHT
+    cancelArrival(); awakeFrozen = false; armFirstWake();
     // first-run chrome that must not talk over the arrival (navdock's nav coach, org P31) waits for this beat
     if (typeof document !== 'undefined' && typeof CustomEvent === 'function') document.dispatchEvent(new CustomEvent('starnet:awakening-released'));
   }
@@ -2499,26 +2528,6 @@ const World = (() => {
     agent.sitting = false; agent.working = false; agent.stilling = false; agent.usingProp = null; agent.target = null; agent.pathPts = null;
     agent.studyUntil = performance.now() + U.irnd(900, 1400);   // BEAT 0: the held gaze before any motion or words
   }
-  /* THE FLOOD — the rush of waking into vast knowledge. A screen-space cascade of streaming phosphor
-     tokens (seeded with REAL forming-prompt + capability fragments passed in, padded with glyph noise —
-     never fake facts) builds to overwhelming density, then collapseFlood() pulls every glyph inward into
-     the newborn's mind. Deterministic per stream after seeding so the frame is stable. */
-  const FLOOD_GLYPHS = '01<>/\\{}[]()=+*#%&@|;:.01_-01アイウエオカキクケコ10サシスセソ01';
-  function beginFlood(words) {
-    floodAt = performance.now(); floodEndAt = 0;
-    const pool = (Array.isArray(words) ? words : []).map(s => String(s || '').trim()).filter(Boolean);
-    const N = 30, streams = [];
-    for (let i = 0; i < N; i++) {
-      const len = 9 + Math.floor(Math.random() * 12), toks = [];
-      for (let j = 0; j < len; j++) {
-        if (pool.length && Math.random() < 0.24) toks.push(pool[Math.floor(Math.random() * pool.length)]);
-        else { let s = ''; const gl = 1 + Math.floor(Math.random() * 2); for (let k = 0; k < gl; k++) s += FLOOD_GLYPHS[Math.floor(Math.random() * FLOOD_GLYPHS.length)]; toks.push(s); }
-      }
-      streams.push({ x: (i + 0.5) / N + (Math.random() - 0.5) * 0.012, speed: 70 + Math.random() * 150, size: 12 + Math.floor(Math.random() * 7), delay: Math.random() * 1100, toks, len });
-    }
-    floodStreams = streams;
-  }
-  function collapseFlood() { if (floodAt && !floodEndAt) floodEndAt = performance.now(); }   // pull the cascade inward into the mind
   function refit() { fitNeeded = true; }
   /* The bubble shows a line's first 160 characters, whitespace runs folded. chat.js says the WHOLE reply so far on every
      streamed token, so folding all of it was O(reply) per token — O(n²) per answer (perf p5, 2026-10-20). Only a head that
@@ -7553,12 +7562,6 @@ const World = (() => {
     linkStaleDim = linkDown(now);   // recompute the honest link state before any telemetry is drawn this frame
     if (now - lastTtlSweepAt >= 1000) { lastTtlSweepAt = now; try { sweepStaleStates(now); } catch (_) {} }   // E2: degrade any paired state whose end-event was lost
     if (wakeDark !== wakeDarkTarget) { wakeDark += (wakeDarkTarget - wakeDark) * Math.min(1, dt / 260); if (Math.abs(wakeDark - wakeDarkTarget) < 0.002) wakeDark = wakeDarkTarget; }
-    if (kindleArmed) {   // THE KINDLING: the user's hold fills the spark; release lets it ebb; full → ignite
-      kindleP = kindleHolding ? Math.min(1, kindleP + dt / 1500) : Math.max(0, kindleP - dt / 900);
-      if (kindleP > kindlePeak) kindlePeak = kindleP;
-      wakeDarkTarget = 0.985 - 0.05 * kindleP;   // the room hints awake as it kindles (still dark until ignition)
-      if (kindleP >= 1) { kindleArmed = false; kindleHolding = false; const cb = kindleDone; kindleDone = null; if (cb) cb(); }
-    }
     if (camAnim) {   // the scripted awakening camera owns {scale,panX,panY} while a move runs
       camAnim.t = Math.min(1, camAnim.t + dt / camAnim.dur);
       const k = camAnim.ease(camAnim.t);
@@ -7621,6 +7624,11 @@ const World = (() => {
        camLerp ran would leave every finite-distance layer a frame behind the station, which is
        exactly the "picture behind a picture" tell the parallax exists to kill. Still screen
        space, still under the identity transform, still first — nothing has drawn yet. */
+    if (arrivalScene && agent) frameArrival(now);
+    else if (meetingStage && agent && !agent.unplaced) {
+      const [x,y]=Arrival.framing(cv.width,cv.height);
+      panX=x*cv.width-agent.px*scale; panY=y*cv.height-(agent.py-12)*scale;
+    }
     drawScene(now, dt, slices);
     stillVerdict(now);   // STILL: did anything but ambient effects change? (sets the next frame's pace — see RENDER PACING)
   }
@@ -7881,7 +7889,7 @@ const World = (() => {
     if (sceneRenderer) sceneRenderer.prepareLight(propLights, { ambient: StationBake.LIGHT.ambient, emission: CRT.emit });
     drawPropShadows();
     for (const p of projected) if (propOnScreen(p)) PropSprites.drawShadow?.(p,null);
-    if (sceneRenderer && crewInScene) sceneRenderer.drawGrounding(ctx, [agent, ...crew].filter(b => b && !b.unplaced && !b.seated && !b.lying)
+    if (sceneRenderer && crewInScene) sceneRenderer.drawGrounding(ctx, [agent, ...crew].filter(b => b && !b.unplaced && !b.seated && !b.lying && (b!==agent || !arrivalScene || arrivalScene.frame.land>0))
       .map(b => ({ x: bodyPosX(b), y: bodyPosY(b), width: 7, height: 20, opacity: .16 })));
     reviewMark('shadows');
     const strainBodies = strained && !strainProbe && !stillPass && typeof SPRITES !== 'undefined' && SPRITES.setStrained;   // a still (phone, renderStill) always draws full detail
@@ -7936,10 +7944,9 @@ const World = (() => {
       } finally { ctx.restore(); }
     }
     reviewMark('lighting');
-    if (typeof RoomScope !== 'undefined' && RoomScope.drawRoomFocus) RoomScope.drawRoomFocus(ctx, station, geo, T, scale, focusRoomId, sceneRenderer?.night);
-    if (!(sceneRenderer && sceneRenderer.drawAtmosphere(ctx, { dust: CRT.dust }))) effects && WorldEffects.drawDust(now, ctx, cache, CRT, reduceMotion());
+    if (!arrivalScene && !meetingStage && typeof RoomScope !== 'undefined' && RoomScope.drawRoomFocus) RoomScope.drawRoomFocus(ctx, station, geo, T, scale, focusRoomId, sceneRenderer?.night);
+    if (!contactLight && !(sceneRenderer && sceneRenderer.drawAtmosphere(ctx, { dust: CRT.dust }))) effects && WorldEffects.drawDust(now, ctx, cache, CRT, reduceMotion());
     if (liveWork) drawDeskFlashes(now);   // G0.4/G0.8: red distress strobe over a desk whose run just died (additive, with the glows)
-    effects && WorldEffects.drawAwakenLight(now, ctx, agent, arrivalScene, awakeFrozen, dawnAt, sparkAt, wakeDark, truthPulseAt);   // the soul kindling: ignition spark + a growing halo + motes (world-space additive, awakening only)
     // the AWAKENING veil — now a SPOTLIGHT on the newborn (center light, corners dark) that warms cold->dawn,
     // drawn UNDER the speech bubble so its first words still glow while the room is dark.
     if (wakeDark > 0.002) {
@@ -7959,10 +7966,14 @@ const World = (() => {
       ctx.fillRect(0, 0, cv.width, cv.height);
       ctx.setTransform(scale, 0, 0, scale, panX, panY);
     }
-    if (kindleArmed || kindleP > 0) effects && WorldEffects.drawKindle(now, ctx, cv, agent, kindleArmed, kindleP, kindleHolding, kindlePeak, scale, panX, panY);   // THE KINDLING — dormant ember + hold prompt + awareness bar (pre-ignition)
     if (arrivalScene) drawArrival(now);
-    if (floodAt && effects && WorldEffects.drawFlood(now, ctx, cv, agent, floodAt, floodEndAt, floodStreams, scale, panX, panY)) { floodAt = 0; floodEndAt = 0; floodStreams = null; }   // THE FLOOD — the cascade of knowledge streaming in, over the dark room
-    if (dawnAt && now - dawnAt < 1300) effects && WorldEffects.drawDawnBloom(now, ctx, cv, dawnAt, scale, panX, panY);   // the room takes its first breath of light
+    if (contactLight && agent && !agent.unplaced && !reduceMotion() && typeof Arrival !== 'undefined') {
+      const opacity=arrivalScene ? arrivalScene.frame.body : 1;
+      const pulse=typeof Dialogue !== 'undefined' && Dialogue.meetingPulse ? Dialogue.meetingPulse(now) : null;
+      if(opacity && (arrivalScene || meetingStage || pulse!=null)){
+        Arrival.drawEcho(ctx,now,agent.px*scale+panX,agent.py*scale+panY,scale,agent.color,pulse||0,truthPulseAt,opacity,contactLight);
+      }
+    }
     if (liveWork && typeof FloorRoutes!=='undefined') FloorRoutes.overlay(ctx);
     if (overlaysOn) {
     drawRunClocks(now);   // G0.2: the honest elapsed-time tag at every desk with a live run (world-space, over the lightmap)
@@ -7974,7 +7985,7 @@ const World = (() => {
     reviewMark('overlays');
     drawBayLamps(now);    // LINE WATCH: every bound bay's status lamp, on its name plate
     drawLinePlates(now); if (typeof RoomScope !== 'undefined' && RoomScope.drawLocator) RoomScope.drawLocator(ctx, station, geo, T, scale);
-    if (onDesk && typeof RoomScope !== 'undefined') RoomScope.drawDeskSigns?.(ctx, geo, T, scale, focusRoomId, bodyForAgent, hoverDesk?.propId);
+    if (onDesk && !arrivalScene && !meetingStage && typeof RoomScope !== 'undefined') RoomScope.drawDeskSigns?.(ctx, geo, T, scale, focusRoomId, bodyForAgent, hoverDesk?.propId);
     if (typeof RoomDisplays !== 'undefined') RoomDisplays.draw(ctx,geo,T,scale);
     drawSendPlates();     // SEND TO: an OUTBOX that hands its line's work on says where (the compiled plan's sendTo)
     drawBayGlance(now);   // LINE WATCH: hover a bay → one tiny glance plate (never a window)
@@ -8020,7 +8031,7 @@ const World = (() => {
     if (!stillPass && station && geo !== undefined) {
       try { if (geoDirty) rederive(); if (bakeDirty || !cache) rebake(); } catch (e) { try { console.error('[world] still could not build the station:', e); } catch (_) {} }
     }
-    if (stillPass || !cache || !cv || !ctx || !geo || camAnim || kindleArmed || arrivalScene || wakeDark > 0.002) return null;
+    if (stillPass || !cache || !cv || !ctx || !geo || camAnim || arrivalScene || wakeDark > 0.002) return null;
     const W = cache.baseCv.width, H = cache.baseCv.height;
     if (!(W > 1 && H > 1)) return null;
     // opts.crop { x, y, w, h } in station pixels draws only that part (the lead builder's close look at a room); absent = the whole station
@@ -8509,10 +8520,7 @@ const World = (() => {
     if (who.seated) { who.px = who.seatPx; who.py = who.seatPy; }
     else if (pod) { who.px = pod.px; who.py = pod.py; who.seatLift = pod.lift; }
     try {
-      // color-into-being: the body fades up from a faint silhouette to full as the spark blooms (HERO only)
-      let bornA = 1;
-      if (who === agent && bornAt && now - bornAt < 1000) bornA = 0.16 + 0.84 * ((now - bornAt) / 1000);
-      if(who===agent&&arrivalScene&&typeof Arrival!=='undefined')bornA=Arrival.frame(now-arrivalScene.at,arrivalScene.reduced).body;
+      const bornA = who===agent && arrivalScene ? arrivalScene.frame.body : 1;
       const prevA = ctx.globalAlpha;
       if (bornA < 1) ctx.globalAlpha = prevA * bornA;
       let geom = null;
@@ -8531,7 +8539,7 @@ const World = (() => {
       ctx.globalAlpha = prevA;
       // the wake ripple — a triple-ringed sonar pulse of first breath, in the suit color (hero's awakening
       // uses the module wakeAt; a crew body uses its own per-body wakeAt set when it receives work)
-      const wa = (who === agent) ? wakeAt : (who.wakeAt || 0);
+      const wa = (who === agent) ? (awakeFrozen ? 0 : wakeAt) : (who.wakeAt || 0);
       if (wa && now - wa < 1500) {
         ctx.save(); ctx.strokeStyle = who.color;
         for (let k = 0; k < 3; k++) {
@@ -12711,8 +12719,8 @@ const World = (() => {
      new camera API left out. */
   const WAKE_API = new Set(['init', 'setStageOccluded', 'frameReviewRoom', 'loadStation', 'spawn', 'spawnAgent', 'despawnAgent', 'setSkin', 'relabel', 'setActivityFor', 'dropRun',
     'focusBody', 'lockBody', 'restoreCamera', 'setOverlays', 'setChatFocus', 'chatFocusPing', 'setActivity', 'wakeIn',
-    'beginAwakening', 'playArrival', 'cancelArrival', 'setWakeProgress', 'igniteSpark', 'armKindle', 'kindleHold', 'camPushIn',
-    'camCreep', 'camPunch', 'camPullBack', 'awakenTurn', 'truthPulse', 'beginFlood', 'collapseFlood', 'endAwakening',
+    'beginAwakening', 'playArrival', 'cancelArrival', 'setWakeProgress', 'camPushIn',
+    'camCreep', 'camPullBack', 'awakenTurn', 'truthPulse', 'endAwakening',
     'releaseAwakening', 'say', 'focusAgent', 'refit', 'resumeBridge', 'rebake', 'invalidatePropShadows', 'setXp', 'pulseLevelUp',
     'noteStepTest', 'setFocusRoom']);
   function wakeOnCall(api) {
@@ -12773,7 +12781,7 @@ const World = (() => {
        floor to the router. `station: false` = no floor loaded (nothing is known). */
     displayPoint: toWorld, planStatus: () => Object.assign({ station: !!station, pending: !!(station && (geoDirty || !geo)),
       errors: (routingPlan && routingPlan.errors ? routingPlan.errors : []).filter(e => !e.warn), hash: routingPlan ? routingPlan.hash : null }, planPoster.state()),
-    loadStation, spawn, spawnAgent, despawnAgent, setSkin, relabel, setActivityFor, agentRunsLive, dropRun: dropRunFromPage, focusBody, lockBody, cameraMode, cameraState, restoreCamera, setFrameCap, yieldToUi, setOverlays, setCinecamIdle, setCinecamRest, setIdleRenderer, idleRendererOn: () => idleRenderer, setChatFocus, chatFocusPing, start, stop, setActivity, wakeIn, beginAwakening, playArrival, cancelArrival, setWakeProgress, igniteSpark, armKindle, kindleHold, camPushIn, camCreep, camPunch, camPullBack, awakenTurn, truthPulse, beginFlood, collapseFlood, endAwakening, releaseAwakening, awakeningHeld, say, focusAgent, getActivity: () => activity, getUse: () => (agent ? agent.usingProp : null), setOnClick, setOnArcade, setOnOutbox, setOnMissionBoard, setOnTrophyCase, setOnPluginTerminal, setOnRoomClick, setFocusRoom, setOnDesk, setOnGear, setOnBayAssign, setOnIntakeFeed, setOnIntakeSample, refit, pauseBridge, resumeBridge, linkState, _dbgSeedRun, _dbgAgeRun, _dbgReconcile, _dbgSweep, _dbgSendTo, _dbgLinkState, _dbgDropBridge, _dbgCurveState, _dbgLoseCurveContext, _dbgLoseCanvases, _dbgCanvasLoss, _dbgKillStageContext, _dbgStageState, _dbgBeltLegibility, _dbgPropClientPoint, _dbgDeskClientPoint, _dbgSleep, _dbgUseProp, _dbgArrive, _dbgLeisure,
+    loadStation, spawn, spawnAgent, despawnAgent, setSkin, relabel, setActivityFor, agentRunsLive, dropRun: dropRunFromPage, focusBody, lockBody, cameraMode, cameraState, restoreCamera, setFrameCap, yieldToUi, setOverlays, setCinecamIdle, setCinecamRest, setIdleRenderer, idleRendererOn: () => idleRenderer, setChatFocus, chatFocusPing, start, stop, setActivity, wakeIn, beginAwakening, playArrival, cancelArrival, setWakeProgress, camPushIn, camCreep, camPullBack, awakenTurn, truthPulse, endAwakening, releaseAwakening, awakeningHeld, say, focusAgent, getActivity: () => activity, getUse: () => (agent ? agent.usingProp : null), setOnClick, setOnArcade, setOnOutbox, setOnMissionBoard, setOnTrophyCase, setOnPluginTerminal, setOnRoomClick, setFocusRoom, setOnDesk, setOnGear, setOnBayAssign, setOnIntakeFeed, setOnIntakeSample, refit, pauseBridge, resumeBridge, linkState, _dbgSeedRun, _dbgAgeRun, _dbgReconcile, _dbgSweep, _dbgSendTo, _dbgLinkState, _dbgDropBridge, _dbgCurveState, _dbgLoseCurveContext, _dbgLoseCanvases, _dbgCanvasLoss, _dbgKillStageContext, _dbgStageState, _dbgBeltLegibility, _dbgPropClientPoint, _dbgDeskClientPoint, _dbgSleep, _dbgUseProp, _dbgArrive, _dbgLeisure,
     // AGENT GROWTH: XpStore pushes pre-computed Xp.compute() snapshots here; pulseLevelUp fires
     // the addressed body's gold ring. The colony headline is the top-bar STATION chip.
     setXp: (agentId, a) => {

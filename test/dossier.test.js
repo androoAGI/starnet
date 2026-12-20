@@ -63,6 +63,15 @@ const ord = D.beliefs(po, 'style').map(b => b.text);
 A.eq(ord, ['third', 'first', 'second'], 'beliefs() sorts pinned-first, then oldest-first (deterministic)');
 
 /* ---------- seedFromDocs: once-per-doc, first-seed-wins ---------- */
+const exploring = D.fresh();
+D.seedFromDocs(exploring, { purpose: D.EXPLORING }, 1000);
+D.seedFromDocs(exploring, { purpose: D.EXPLORING }, 2000, { resync: true });
+A.eq(exploring.dims.goals, [], 'exploring never supplies a goal for the post-task planner, even after reload');
+A.ok(!exploring.seededFrom.purpose, 'a later mission can still seed the dossier');
+D.seedFromDocs(exploring, { purpose: 'Finish my short story.' }, 3000, { resync: true });
+A.eq(exploring.dims.goals.map(b => b.text), ['Finish my short story.'], 'the first real purpose lands once');
+D.seedFromDocs(exploring, { purpose: D.EXPLORING }, 4000, { resync: true });
+A.eq(exploring.dims.goals[0].text, 'Finish my short story.', 'the placeholder cannot overwrite a real mission');
 const s1 = D.fresh();
 D.seedFromDocs(s1, { context: 'Builds AI tooling', purpose: 'Make the harness great', manual: 'Be concise' }, 1000);
 A.eq(s1.dims.identity[0].text, 'Builds AI tooling', 'context.md seeds the identity dimension');

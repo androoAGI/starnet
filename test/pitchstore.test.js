@@ -276,6 +276,9 @@ A.eq(PitchStore._decide({ reason: 'done', agentId: 'agent' }), { go: true, reaso
       clearFakes(); PitchStore.reset(); PitchStore.init(deps);
       const nudges = [];
       global.Chat = { nudge: (text, chips, cb) => { nudges.push({ text, chips, cb }); }, isBusy: () => false, clearNudge() {} };
+      const withBoundary = 'Draft a report using ' + 'our event notes and interview transcripts, '.repeat(5) + 'but never send it.';
+      PitchStore.armFirstMove(withBoundary);
+      A.eq(PitchStore._state().firstMove, withBoundary, 'preserve a boundary beyond the first 200 characters');
       PitchStore.armFirstMove('  draft your sponsor-brief replies each morning  ');
       A.eq(PitchStore._state().firstMove, 'draft your sponsor-brief replies each morning', 'armFirstMove trims + persists the grabbed move');
       readyState = { ready: false, reasons: ['no-direction'] };   // the grab outranks the gate — the Commander chose it
@@ -323,6 +326,21 @@ A.eq(PitchStore._decide({ reason: 'done', agentId: 'agent' }), { go: true, reaso
       A.eq(sent.at(-1), pick.task, 'latest correction, not old proposal, goes to agent');
       A.eq(PitchStore.handoffPending(), false, 'dispatched task completes handoff');
       A.eq(await PitchStore.offerHandoff(), null, 'completed handoff does not repeat');
+      {
+        const previousDossier = global.Dossier;
+        global.Dossier = require('../frontend/app/dossier.js');
+        const flags = [];
+        const captureTrial = (text, options) => { flags.push(options.firstTrial); return true; };
+        for (const purpose of [global.Dossier.EXPLORING, 'A real mission']) {
+          PitchStore.reset();
+          PitchStore.init({ getPurpose: () => purpose, launchDirective: captureTrial });
+          PitchStore.armFirstMove('Name my story');
+          PitchStore.startHandoff('Name my story');
+        }
+        A.eq(flags, [true, false], 'only a one-time trial opts out of automatic memory');
+        if (previousDossier === undefined) delete global.Dossier;
+        else global.Dossier = previousDossier;
+      }
       PitchStore.reset(); PitchStore.init(hd);
       dlg.node = async cfg => {
         A.ok(cfg.lines[0].text.includes('Learn to build my own game.'), 'cold handoff references saved purpose');
