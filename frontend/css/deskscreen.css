@@ -29,7 +29,8 @@
 .ds-file-more { font-size: 14px; color: var(--ph-dim); }
 
 /* compact clickable step rail inside the screen header */
-.ds-rail { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; flex: none; padding: 3px 8px; border-bottom: 1px solid rgba(var(--ph-rgb), .12); background: rgba(0, 0, 0, .2); }
+.ds-rail { display: flex; position: relative; align-items: center; gap: 4px; overflow-x: auto; scrollbar-width: thin; flex: none; padding: 3px 8px; border-bottom: 1px solid rgba(var(--ph-rgb), .12); background: rgba(0, 0, 0, .2); }
+.ds-rail > * { flex: none; white-space: nowrap; }
 .ds-chip { font-size: 14px; padding: 1px 6px; min-height: 22px; line-height: 1.1; opacity: .78; }
 .ds-chip.is-cur { opacity: 1; border-color: var(--ph); background: rgba(var(--ph-rgb), .16); color: var(--ph-bright); }
 .ds-chip[data-s="bad"] { border-color: color-mix(in srgb, var(--bad, #ff4a3d) 65%, transparent); color: color-mix(in srgb, var(--bad, #ff4a3d) 78%, var(--text)); }
@@ -62,6 +63,9 @@
 .ds-app[data-s="held"] .ds-status { color: var(--ph-dim); }   /* a call the Task Brief held: not run yet, never red */
 .ds-partial { padding: 4px 10px; }
 .ds-view { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.ds-app[data-app="note"] .ds-view > .ds-page { font-size: 17px; padding: 12px; }
+.ds-detail summary { cursor: pointer; padding: 5px 12px; font-size: 16px; color: var(--ph); }
+.ds-detail summary:is(:hover,:focus-visible) { color: var(--ph-bright); }
 
 /* the apps' surfaces — all monospace station type, no syntax colour (a matte screen, not an IDE skin) */
 .ds-code { list-style: none; margin: 0; padding: 6px 0; counter-reset: ln; font-size: 15px; line-height: 1.3; }
