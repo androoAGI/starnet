@@ -4256,7 +4256,8 @@ const App = (() => {
         },
         activity: () => (World.getActivity ? World.getActivity() : 'idle'),
         config: { apply: applyAgentConfig, setModel: setAgentModelPin, setPersona: setAgentPersona, setName: setAgentName, setWorkshop: setAgentWorkshop, setApproval: setAgentApproval, setExecutionProfile: setAgentExecutionProfile, setSkin: setAgentSkin, deleteAgent: deleteAgent, crewCount: () => agents.size,
-          setCrewAccess: (crew, choice) => CrewAccess.applyCrew(crew, choice, { api: Harness.api, liveAgents, accepted: () => rosterAccepted, persist }) },
+          setCrewAccess: (crew, choice) => CrewAccess.applyCrew(crew, choice, { api: Harness.api, liveAgents, accepted: () => rosterAccepted, persist }),
+          readCrewAccess: (crew, valid) => CrewAccess.readCrew(crew, valid, { api: Harness.api, liveAgents, accepted: () => rosterAccepted, synced: () => lastRosterPush }) },
         comms: { openWorkstream: openWorkstream }   // the while-you're-away card's "review" jumps straight to a deliverable's session (2026-07-15)
       });
     }

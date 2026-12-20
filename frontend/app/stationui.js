@@ -8962,7 +8962,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // ONE WORD: AUTONOMY — the dial and what it did while you were away are one section (the old NIGHT SHIFT
       // section folded in; openTerm maps its id here so an old deep link still lands).
       { id: 'autonomy', label: 'AUTONOMY', glyph: '◈', desc: 'What can run while you’re away? These settings apply to the station.', build: frag(secAutonomy + secAwayActivity) },
-      { id: 'permissions', label: 'PERMISSIONS', glyph: '⊘', desc: 'When should agents ask first? This choice also changes the station’s autonomy.', build: frag(secPermissions) },
+      { id: 'permissions', label: 'PERMISSIONS', glyph: '⊘', desc: 'Choose what agents can reach and when they ask first. Autonomy stays unchanged.', build: frag(secPermissions) },
       { id: 'budget', label: 'USAGE', glyph: '$', desc: 'What your agents used, and the most they may spend.', build: frag(secBudget) },
       // build, not frag: the pane is created lazily when the section is opened, so wiring at MOUNT time
       // ran before this element existed and left the list stuck on its placeholder. Paint it when it is born.
@@ -9695,12 +9695,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
          setApproval — the same paths the dossier cards and /yolo use); what changed is only that they are
          rendered together, because they describe the SAME crew member. Split across two lists forty rows
          apart, setting up one agent meant scrolling between two tables and matching names by eye.
-         `lastTruth` caches the sidecar's /api/execution-profiles answer so an APPROVAL flip can repaint the
-         row without knocking its routing line back to "checking…" (the row would otherwise lie downward). */
+         Every row and the slider wait for the same /api/execution-profiles read after a change. */
       const crewList = host.querySelector('#perm-crew');
       const policyHost = host.querySelector('#perm-exec-policy');
       const glanceWrap = host.querySelector('#perm-glance');
-      let lastTruth = null;
+      let lastTruth = null, checking = true, readVersion = 0;
       /* IDLE SAFE CELLS — station-wide Docker housekeeping. It used to be the first row under the
          execution-profile header, ABOVE every agent; it is maintenance, so it now lives in the closed
          ADVANCED disclosure at the foot of the pane. */
@@ -9728,6 +9727,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // stay fenced even when the whole-station override is on.
       const paintGlance = () => {
         if (!glanceWrap) return;
+        if (!lastTruth) { glanceWrap.textContent = ''; return; }
         const snap = PermissionsStore.snapshot() || {};
         const bypassOn = !!(snap.loaded && (snap.masterBypass || snap.envFullAccess));
         const holders = present.filter(a => a && (bypassOn || a.approvalMode === 'full'));
@@ -9744,15 +9744,15 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       };
       const postureWrap = host.querySelector('#perm-postures');
       const activePosture = () => {
-        if (!present.length) return null;
+        if (!lastTruth || !present.length) return null;
         const snap = PermissionsStore.snapshot() || {};
         if (!snap.loaded || snap.masterBypass || snap.envFullAccess) return null;   // the override outranks every posture
         return STATION_POSTURES.find(P => present.every(a => agentPostureOf(a) === P)) || null;
       };
       const applyPosture = async P => {
-        if (!present.length) return 'No crew to update.';
+        if (!lastTruth || !present.length) return 'Check crew access before updating.';
         try { return await access.config.setCrewAccess(present.slice(), P); }
-        finally { refreshExecutionProfiles(); repaintPerm(); }
+        finally { await refreshExecutionProfiles(); repaintPerm(); }
       };
       const updateAccess = postureWrap && CrewAccess.mount(postureWrap, STATION_POSTURES, applyPosture, sfx);
       const paintPostures = () => {
@@ -9761,9 +9761,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         const can = !!access.config?.setCrewAccess;
         const override = snap.loaded && (snap.masterBypass || snap.envFullAccess);
         const noPrompt = present.filter(a => a && a.approvalMode === 'full').length;
-        const lock = !snap.loaded ? 'UNAVAILABLE' : override ? 'OVERRIDE ON' : !present.length ? 'NO CREW' : !can ? 'READ ONLY' : '';
+        const lock = !snap.loaded ? 'UNAVAILABLE' : override ? 'OVERRIDE ON' : !lastTruth ? (checking ? 'CHECKING…' : 'UNVERIFIED') : !present.length ? 'NO CREW' : !can ? 'READ ONLY' : '';
         const summary = !snap.loaded ? 'Waiting for the permissions service.' : override
           ? (snap.envFullAccess ? 'The environment forces Full Access. See Advanced.' : 'Station access overrides individual approvals.')
+          : !lastTruth ? (checking ? 'Checking crew access…' : 'Access could not be verified. Full Access may still be active.')
           : !present.length ? 'Summon an agent to set access.' : !can ? 'Access controls unavailable.'
           : (present.length - noPrompt) + ' of ' + present.length + ' ' + (present.length - noPrompt === 1 ? 'asks' : 'ask') +
             ' before risky steps. A preset changes the whole crew.';
@@ -9778,6 +9779,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (!crewList) return;
         paintGlance();
         paintPostures();
+        if (!lastTruth) {
+          crewList.innerHTML = checking ? '' : '<p class="set-about">Couldn’t verify this crew. If another window changed the roster, reload the station.</p><button class="bb sm" data-retry-crew>CHECK AGAIN</button>';
+          crewList.querySelector('[data-retry-crew]')?.addEventListener('click', refreshExecutionProfiles);
+          return;
+        }
         if (!present.length) { crewList.innerHTML = '<p class="set-about">No crew yet.</p>'; return; }
         const can = !!(access.config && access.config.setExecutionProfile);
         const canAsk = !!(access.config && access.config.setApproval);
@@ -10025,22 +10031,36 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             b.disabled = true;
             const a = present.find(x => String(x.id) === id);
             const ok = await saveApproval(a, to).catch(() => false);
-            paintCrew();
+            refreshExecutionProfiles();
             if (!ok) notify(a ? 'Approval change not confirmed.' : 'That agent is no longer on the roster.', 'warn');
           };
           if (to === 'full') ArmConfirm.wire(b, { armedLabel: 'SURE? GRANT FULL ACCESS', restLabel: 'FULL ACCESS', timeoutMs: 4000, onArm: () => sfx('bad'), onConfirm: () => { sfx('bad'); apply(); } });
           else b.addEventListener('click', () => { sfx('click'); apply(); });
         });
       };
-      const refreshExecutionProfiles = () => Harness.api.get('/api/execution-profiles')
-        .then(truth => { lastTruth = truth; paintCrew(); paintPolicy(truth); })
-        .catch(() => { paintCrew(); paintPolicy(lastTruth); });
-      paintCrew();
+      const refreshExecutionProfiles = async () => {
+        const version = ++readVersion;
+        const valid = () => readVersion === version && postureWrap?.isConnected !== false;
+        if (!valid()) return;
+        lastTruth = null; checking = true; paintCrew();
+        let truth;
+        try { truth = await access.config.readCrewAccess(present.slice(), valid); }
+        catch (_) { truth = null; }
+        if (!valid()) return;
+        lastTruth = truth; checking = false; paintCrew();
+        if (truth) paintPolicy(truth);
+      };
       paintPolicy(null);
       refreshExecutionProfiles();
-      // A SUMMON / DELETE while the panel sits open must refresh this list (a panel painted from the roster
-      // owes a repaint hook — otherwise the pane offers a reach flip for an agent that no longer exists).
-      repaintPermAgents = paintCrew;
+      repaintPermAgents = refreshExecutionProfiles;
+      // The console keeps panels mounted while hidden. Returning to Permissions
+      // must fetch a fresh snapshot even if the roster changed in another tab.
+      const pane = postureWrap?.closest('.con-sec');
+      if (pane && typeof MutationObserver !== 'undefined') {
+        new MutationObserver(() => {
+          if (!pane.classList.contains('con-sec-hidden')) refreshExecutionProfiles();
+        }).observe(pane, { attributes: true, attributeFilter: ['class'] });
+      }
       const wireGrants = () => {
         if (!grantsWrap) return;
         grantsWrap.querySelectorAll('[data-perm-grant]').forEach(b => b.addEventListener('click', () => { Promise.resolve(PermissionsStore.grant(b.getAttribute('data-perm-grant'))).then(repaintPerm); sfx('click'); }));

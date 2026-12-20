@@ -14842,7 +14842,7 @@ const ROUTES = [
     const backend = executionEnvironment.describe();
     const agents = [...agentRoster].map(([agentId, rec]) => {
       const environment = executionEnvironment.describeAgent(agentId);
-      return { agentId, environment, sshTarget: executionSettingsMod.targetFor(executionSettings, agentId), profile: executionProfiles.resolve(rec.executionProfile, {
+      return { agentId, name: rec.name, environment, sshTarget: executionSettingsMod.targetFor(executionSettings, agentId), profile: executionProfiles.resolve(rec.executionProfile, {
         approvalMode: rec.approvalMode,
         backendId: environment.effectiveBackend,
         physicalDesktopLease: false

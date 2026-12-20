@@ -306,7 +306,7 @@ async function verifyPresetWrites() {
   ok(!await pending && removed.writes.length === 1, 'a removed agent cannot inherit a pending raise');
 }
 async function verifyCrewWrites() {
-  const { applyCrew } = require('../frontend/app/accessslider.js');
+  const { applyCrew, readCrew } = require('../frontend/app/accessslider.js');
   const agents = Array.from({length: 22}, (_, i) => ({id: 'a' + i, name: 'Mate ' + i, approvalMode: 'ask', executionProfile: 'station-gear'}));
   const before = JSON.stringify(agents);
   const choice = {id: 'open', profile: 'this-computer', approval: 'full'};
@@ -339,13 +339,46 @@ async function verifyCrewWrites() {
   let reads = 0;
   api.get = async route => {
     reads++; assert.equal(route, '/api/execution-profiles');
-    return { agents: agents.map(a => ({agentId:a.id, profile:{id:'station-gear',approvalMode:'ask'}})) };
+    return { agents: agents.map(a => ({agentId:a.id, name:a.name, profile:{id:'station-gear',approvalMode:'ask'}})) };
   };
   const lost = applyCrew(agents.slice(), {id:'careful',profile:'station-gear',approval:'ask'},
     {api, liveAgents: () => agents, accepted: () => rosterAccepted, persist: () => { persisted++; }});
   settle(null);
   ok(!await lost && reads === 1 && calls.length === 5 && persisted === 2 && agents.every(a => a.approvalMode === 'ask'),
     'a lost response can recover the exact saved state by reading it, without another permission POST');
+  const fresh = { agents: agents.map(a => ({agentId:a.id, name:a.name, profile:{id:'this-computer',approvalMode:'full'}})).reverse() };
+  let revision = Promise.resolve(), events = 0;
+  const refresh = (load, valid = () => true) => readCrew(agents.slice(), valid, {
+    api:{get:load}, liveAgents: () => agents, accepted: () => rosterAccepted, synced: () => revision
+  });
+  const stale = save();
+  settle({ok:false, j:{error:'Roster changed'}});
+  ok(await stale && calls.length === 6, 'a changed roster never replays a permission request');
+  ok(!await refresh(() => ({agents: fresh.agents.slice(1)})) &&
+     !await refresh(() => ({agents: fresh.agents.map((a,i) => i ? a : {...a, name:'another agent'})})) &&
+     !await refresh(() => ({agents: fresh.agents.map((a,i) => i ? a : {...a, profile:{id:'unknown',approvalMode:'ask'}})})),
+    'partial, renamed or invalid authority readings cannot stand in for this crew');
+  let valid = true;
+  ok(!await refresh(() => {valid = false;return fresh;}, () => valid) &&
+     !await refresh(() => {revision = Promise.resolve();return fresh;}) &&
+     !await refresh(() => {agents[0] = {...agents[0]};return fresh;}) && JSON.stringify(agents) === before,
+     'superseded, racing and replacement-agent replies cannot update access');
+  const document = globalThis.document;
+  try {
+    globalThis.document = {getElementById: id => id === 'rt-list' ? {dispatchEvent(e) {
+      assert.equal(e.type, 'starnet:roster-saved'); events++;
+    }} : null};
+    ok(await refresh(() => fresh) && await refresh(() => fresh) && events === 1 && persisted === 2 &&
+       agents.every(a => a.approvalMode === 'full' && a.executionProfile === 'this-computer' &&
+         JSON.parse(rosterAccepted.get(a.id)).approvalMode === 'full'),
+      'a verified newer roster reveals Full Access, refreshes routine labels once, and never posts old station data');
+    const lower = applyCrew(agents.slice(), {id:'careful',profile:'station-gear',approval:'ask'},
+      {api, liveAgents: () => agents, accepted: () => rosterAccepted, persist: () => { persisted++; }});
+    const reopened = refresh(api.get.bind(api,'/api/execution-profiles'));
+    settle({ok:true, j:{ok:true, crewAccess:agents.map(a => ({agentId:a.id,executionProfile:'station-gear',approvalMode:'ask'}))}});
+    ok(!await lower && await reopened && events === 2 && persisted === 3 && JSON.stringify(agents) === before,
+      'reopening during a write waits for the mutation and the verified change refreshes schedules once');
+  } finally { if (document) globalThis.document = document; else delete globalThis.document; }
 }
 Promise.all([verifyPresetWrites(), verifyCrewWrites()]).then(() => console.log('permissions-ui.test.js OK —', n, 'assertions'))
   .catch(err => { console.error(err); process.exitCode = 1; });

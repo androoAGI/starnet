@@ -577,11 +577,18 @@ const rnd = n => { const b = Buffer.alloc(n); for (let i = 0; i < n; i++) b[i] =
       /Autonomy and paused schedules/.test(asks[1].words.summary), 'a late change in a large crew invalidates the proof and limits never truncate the authority');
     roster.get('mate54').system = 'role 54';
     A.ok(!writes && JSON.stringify([...roster]) === original, 'neither pending nor cancelled consent changes a single agent');
+    roster.get('mate1').executionProfile = 'safe-cell';
+    body.members[1].executionProfile = 'safe-cell';
+    applyCrewAccess({...body, preset:'careful'}, opts);
+    A.ok(!writes && asks.length === 3 && /STATION GEAR/.test(asks[2].words.summary) &&
+      /Remote SSH and Safe Cell/.test(asks[2].words.summary) && /may run commands locally/.test(asks[2].words.summary) &&
+      /ask before risky steps/.test(asks[2].words.summary), 'CHECK WITH ME confirms the move from isolated runtimes to the station default');
+    roster.get('mate1').executionProfile = body.members[1].executionProfile = 'station-gear';
     const torn = applyCrewAccess(body, {...opts, confirm: () => true});
     A.ok(torn.status === 500 && writes === 1 && JSON.stringify([...roster]) === original &&
       JSON.stringify([...raw]) === original && pending.has('mate1'), 'a failed durable write restores every agent, raw record and upgrade marker');
     const blocked = applyCrewAccess(body, {...opts, blocked: 'seal held'});
-    A.ok(blocked.status === 409 && writes === 1 && asks.length === 2, 'an unavailable authority store refuses before any dialog');
+    A.ok(blocked.status === 409 && writes === 1 && asks.length === 3, 'an unavailable authority store refuses before any dialog');
   }
   A.report();
 })().catch(e => { console.error(e); process.exit(1); });

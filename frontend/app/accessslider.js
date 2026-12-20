@@ -5,53 +5,94 @@ const CrewAccess = (() => {
   // Keep the live agents and the station save unchanged until the sidecar has
   // acknowledged both axes for this exact crew. Ordinary roster pushes cannot
   // replay a pending raise, even if a save fires with the desk dialog open.
-  let pending = false;
+  let pending = null;
+  const member = a => ({
+    agentId: a.id, name: String(a.name || a.id).slice(0, 40), approvalMode: a.approvalMode === 'full' ? 'full' : 'ask',
+    executionProfile: a.executionProfile || 'station-gear'
+  });
+  const profiles = ['station-gear', 'safe-cell', 'remote-ssh', 'trusted-project', 'this-computer'];
+  function snapshot(agents, liveAgents) {
+    const members = agents.map(member);
+    const current = () => {
+      const live = new Set(liveAgents());
+      return live.size === agents.length && agents.every((a, i) => {
+        const m = members[i], now = member(a);
+        return live.has(a) && m.agentId === now.agentId && m.name === now.name &&
+          m.approvalMode === now.approvalMode && m.executionProfile === now.executionProfile;
+      });
+    };
+    return { members, current };
+  }
+  // Read only the authority for the exact, named crew. A replacement, an
+  // incomplete snapshot or an older sidecar without names cannot be inferred.
+  function verified(truth, members) {
+    if (!Array.isArray(truth?.agents) || truth.agents.length !== members.length) return null;
+    const rows = new Map(truth.agents.map(r => [r?.agentId, r]));
+    if (rows.size !== members.length || !members.every(m => {
+      const r = rows.get(m.agentId);
+      return r?.name === m.name && profiles.includes(r.profile?.id) && ['ask', 'full'].includes(r.profile.approvalMode);
+    })) return null;
+    return members.map(m => {
+      const profile = rows.get(m.agentId).profile;
+      return {agentId: m.agentId, approvalMode: profile.approvalMode, executionProfile: profile.id};
+    });
+  }
+  function reflect(agents, rows, accepted) {
+    const changed = agents.some((a,i) => member(a).approvalMode !== rows[i].approvalMode ||
+      member(a).executionProfile !== rows[i].executionProfile);
+    if (!changed) return;
+    // Preserve the last accepted identity and other fields used by pushRoster.
+    // Never post the local station over a newer roster after a read-back.
+    const prior = rows.map(r => accepted.has(r.agentId) ? JSON.parse(accepted.get(r.agentId)) : null);
+    agents.forEach((a, i) => {
+      const { approvalMode, executionProfile } = rows[i];
+      Object.assign(a, { approvalMode, executionProfile });
+      if (prior[i]) accepted.set(a.id, JSON.stringify({ ...prior[i], approvalMode, executionProfile }));
+    });
+    globalThis.document?.getElementById?.('rt-list')?.dispatchEvent?.(new Event('starnet:roster-saved'));
+  }
+  async function readCrew(agents, valid, { api, liveAgents, accepted, synced }) {
+    // A reopened pane can race a native dialog or an individual profile push.
+    // Only the newest read, on the same live objects, may reconcile the view.
+    if (pending) await pending;
+    const sync = synced();
+    await sync;
+    const { members, current } = snapshot(agents, liveAgents);
+    if (!valid() || !current()) return null;
+    const truth = await api.get('/api/execution-profiles');
+    const rows = verified(truth, members);
+    if (!rows || pending || sync !== synced() || !valid() || !current()) return null;
+    reflect(agents, rows, accepted());
+    return truth;
+  }
   async function applyCrew(agents, choice, { api, liveAgents, accepted, persist }) {
     if (pending) return 'A crew access change is already pending.';
-    pending = true;
+    let done;
+    pending = new Promise(resolve => { done = resolve; });
     try {
-      const members = agents.map(a => ({
-        agentId: a.id, name: a.name || a.id, approvalMode: a.approvalMode === 'full' ? 'full' : 'ask',
-        executionProfile: a.executionProfile || 'station-gear'
-      }));
+      const { members, current } = snapshot(agents, liveAgents);
       const uncertain = 'Crew access was not confirmed. Check your crew before retrying.';
       let result;
       try { result = await api.post('/api/roster', { crewAccess: { members, preset: choice.id } }); }
       catch (_) { result = null; } // A lost reply is not proof the write failed. Read back without replaying it.
       let saved = result?.ok && result.j?.ok === true ? result.j.crewAccess : null;
       if (!Array.isArray(saved)) {
-        if (result?.code === 'desk_confirm_required') return 'Crew access was not confirmed. Nothing changed.';
+        if (result?.code === 'desk_confirm_required') return 'Crew access change cancelled.';
         if (result?.j?.error) return result.j.error;
         try {
           const truth = await api.get('/api/execution-profiles');
-          saved = truth.agents.map(r => ({ agentId: r.agentId, approvalMode: r.profile.approvalMode, executionProfile: r.profile.id }));
+          saved = verified(truth, members);
         } catch (_) { return uncertain; }
       }
-      const current = new Set(liveAgents()), byId = new Map(saved.map(r => [r.agentId, r]));
-      const matches = saved.length === agents.length && byId.size === agents.length && current.size === agents.length &&
-        members.every((m, i) => {
-          const a = agents[i], row = byId.get(m.agentId);
-          return current.has(a) && a.id === m.agentId && m.name === (a.name || a.id) &&
-            m.approvalMode === (a.approvalMode === 'full' ? 'full' : 'ask') && m.executionProfile === (a.executionProfile || 'station-gear') &&
-            row && row.executionProfile === choice.profile && row.approvalMode === choice.approval;
-        });
-      if (!matches) return uncertain;
-      const rosterAccepted = accepted();
-      for (const a of agents) {
-        a.approvalMode = choice.approval;
-        a.executionProfile = choice.profile;
-        // Keep pushRoster's last accepted rows in sync without replacing unrelated fields.
-        const previous = rosterAccepted.get(a.id);
-        if (previous) {
-          const row = JSON.parse(previous);
-          row.approvalMode = a.approvalMode;
-          row.executionProfile = a.executionProfile;
-          rosterAccepted.set(a.id, JSON.stringify(row));
-        }
-      }
+      if (!saved || saved.length !== members.length || !current()) return uncertain;
+      const byId = new Map(saved.map(r => [r?.agentId, r]));
+      const rows = members.map(m => byId.get(m.agentId));
+      if (byId.size !== members.length || rows.some(r => r?.executionProfile !== choice.profile ||
+          r.approvalMode !== choice.approval)) return uncertain;
+      reflect(agents, rows, accepted());
       if (persist() === false) return 'Crew access was saved. Check the station save indicator before closing.';
       return '';
-    } finally { pending = false; }
+    } finally { pending = null; done(); }
   }
 
   function mount(host, choices, apply, sound, agentName) {
@@ -188,6 +229,6 @@ const CrewAccess = (() => {
       paint();
     };
   }
-  return { mount, applyCrew };
+  return { mount, applyCrew, readCrew };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = CrewAccess;
