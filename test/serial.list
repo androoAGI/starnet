@@ -12,3 +12,4 @@ test/stationbake.connections.test.mjs
 test/stationbake.plate-parity.test.mjs
 test/stationbake.offcanvas.test.mjs
 test/shell-input-isolation.test.js
+test/session-reliability.e2e.test.js
