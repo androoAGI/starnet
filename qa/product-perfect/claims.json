@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "162eec128c6092e88eb98fdce2d5dd7f931401de",
+    "sourceCommit": "de12b069352143eb69b1d87cd5a5e71383428f80",
     "pathSetSha256": "03ad55c20c6f2b5056029c3ac53ec4e3f646e868b7fa60193dbf0c1d8369f819",
     "files": [
       {
@@ -3720,8 +3720,8 @@
       },
       {
         "path": "frontend/app/workflowstrip.js",
-        "bytes": 89372,
-        "sha256": "11eb6957612d47a85af7fcca4276cfb12d3ecbd7e89aaf47f10949ff528a4481"
+        "bytes": 89842,
+        "sha256": "90e6cd97bf65c30eeb6741a6e08db281d6e9be0ea12501a19528c4ee130c585f"
       },
       {
         "path": "frontend/app/workflowtakeoverstore.js",
