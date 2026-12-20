@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "f5304427abc36867ac3191d737939d9b1ab8df50",
+    "sourceCommit": "6831c6b40a8492afccbf1a3c779f9a84840b63c4",
     "pathSetSha256": "03ad55c20c6f2b5056029c3ac53ec4e3f646e868b7fa60193dbf0c1d8369f819",
     "files": [
       {
@@ -2475,8 +2475,8 @@
       },
       {
         "path": "frontend/app/easy-play.js",
-        "bytes": 32505,
-        "sha256": "1d18a038cdbc4ece725c418ebe0bddf7a6007d8e4106077e034fa63ec6d199b2"
+        "bytes": 33582,
+        "sha256": "d11da3e56d6a520f07dee7da00eb78440c691a9e3754439649c796f20777d2b4"
       },
       {
         "path": "frontend/app/easy-usage.js",
