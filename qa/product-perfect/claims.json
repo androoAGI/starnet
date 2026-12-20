@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "1101da4298d12760d2f56dcb6f16b1586f6c13ef",
+    "sourceCommit": "4a8be4502b0f4557238fee54614234b78c11734a",
     "pathSetSha256": "03ad55c20c6f2b5056029c3ac53ec4e3f646e868b7fa60193dbf0c1d8369f819",
     "files": [
       {
@@ -2455,13 +2455,13 @@
       },
       {
         "path": "frontend/app/dossier.js",
-        "bytes": 24130,
-        "sha256": "a10e8bc4e6bdda11df007cdf199470bdf93e81de65864274eeeeaf2ad88ae650"
+        "bytes": 24735,
+        "sha256": "006cd45d6a58228377d910a6a0f41a38576502ce25cb17b6cdc6d0b3913697b7"
       },
       {
         "path": "frontend/app/dossierstore.js",
-        "bytes": 11468,
-        "sha256": "d11a6390d8949b97165049cb364724952a732a86f08fd1a35de597dfe2b0f1b4"
+        "bytes": 11613,
+        "sha256": "80b3fde162af035e848df2def94992f6064710e3018689de78ba812f20aa0d09"
       },
       {
         "path": "frontend/app/easy-dossier.js",
