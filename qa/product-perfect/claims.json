@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "4a8be4502b0f4557238fee54614234b78c11734a",
+    "sourceCommit": "3eac9efb6b4cf2dbc85ff8de882c7e1afc2f3fb3",
     "pathSetSha256": "03ad55c20c6f2b5056029c3ac53ec4e3f646e868b7fa60193dbf0c1d8369f819",
     "files": [
       {
@@ -2490,8 +2490,8 @@
       },
       {
         "path": "frontend/app/easypanel.js",
-        "bytes": 13096,
-        "sha256": "f94be20b58be7cd497cb6b0a63880d16d0f1e5cf307bc08a71d32dd6aae3218d"
+        "bytes": 24398,
+        "sha256": "ab684a80591b9f5337ec124000b3b5c1e36d37719146bfb20f41b00dc99360d9"
       },
       {
         "path": "frontend/app/emergency-control.js",
@@ -3415,8 +3415,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1039852,
-        "sha256": "f9e5db21daba0a32b22226223d5753c164305b43c01167b45c60a19d0e503b8c"
+        "bytes": 1035521,
+        "sha256": "e008b4671165b42445ff9e68e7f1a65108f3690b6cb6eb15a5f07f79a0dee1e5"
       },
       {
         "path": "frontend/app/steadyview.js",
@@ -4160,8 +4160,8 @@
       },
       {
         "path": "frontend/css/settings.css",
-        "bytes": 42836,
-        "sha256": "d9f381248f10b7ce71cdb7633879deab7b7f20cf82ae96e289bd0568c5c58928"
+        "bytes": 54415,
+        "sha256": "3977881b44f06d04d4d3c59837bb2a743f1fe4f4b9d0f48b46247068d5737e3a"
       },
       {
         "path": "frontend/css/silver.css",
