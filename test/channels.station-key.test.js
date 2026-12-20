@@ -294,7 +294,7 @@ function station(opts) {
   {
     const SRC = require('./helpers/source.js').readSidecarSource();
     const from = SRC.indexOf('  // auto-start a previously-connected Telegram bot');
-    const to = SRC.indexOf('  // Restore EVERY saved connector into the manager');
+    const to = SRC.indexOf('  // cron (OPT-IN): the scheduler arms');
     A.ok(from > 0 && to > from && to - from < 8000, 'fixture: the boot auto-start block is sliced');
     const block = SRC.slice(from, to);
     const handed = [];
