@@ -55,8 +55,18 @@ const { makeEnvironmentManager } = require('../sidecar/environment.js');
   const env = makeEnvironmentManager({ spawn: dockerSpawn, fs, pathMod: path, root, clock: { now: () => 0 },
     config: { backend: 'docker', dockerBin: 'dockerx', dockerImage: 'starnet-node:test' } });
 
-  const timers = [];
+  const timers = [], states = new EventEmitter();
+  // The scheduler starts connect() without returning its promise. Observe its
+  // first terminal event, never another timer or a retry that could mask a failure.
+  const terminal = () => new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error('Safe Cell did not finish changing state')), 3000);
+    states.once('terminal', state => { clearTimeout(timeout); resolve(state); });
+  });
   const mgr = makeConnectorManager({
+    onEvent(e) {
+      if (e.type === 'connector.state' && e.connectorId === 'cellmcp' && (e.state === 'up' || e.state === 'error'))
+        states.emit('terminal', e.state);
+    },
     makeTransport: cfg => makeStdioTransport(Object.assign({}, cfg, { userControlIsolated: true, processEnv: {}, platform: 'linux',
       spawnImpl: (command, args, spawnOptions) => env.spawnStdio({ agentId: cfg.agentId, command, args, spawnOptions }) })),
     // the same hook index.js wires (pinned below): ready the Safe Cell before every connect, readiness swallowed
@@ -65,7 +75,6 @@ const { makeEnvironmentManager } = require('../sidecar/environment.js');
     clearTimeoutImpl: () => {},
     random: () => 0, reconnectBaseMs: 1000, reconnectMaxAttempts: 3, timeoutMs: 2000
   });
-  const drain = async () => { const t = timers.shift(); if (t) await t.fn(); await new Promise(r => setTimeout(r, 20)); return !!t; };
 
   try {
     await env.ensureReady('sc1');   // the cell is up before the first connect (configure used to do exactly this)
@@ -76,12 +85,16 @@ const { makeEnvironmentManager } = require('../sidecar/environment.js');
     // Docker Desktop restarts: the exec child dies, the cell comes back STOPPED (no restart policy)
     cell = 'stopped';
     const dying = servers[servers.length - 1];
+    const disconnected = terminal();
     dying.emit('exit', 137); dying.emit('close', 137);
-    await new Promise(r => setTimeout(r, 20));
+    A.eq(await disconnected, 'error', 'the disconnect emits an error state');
     A.eq(mgr.status('cellmcp').state, 'error', 'the connector honestly goes to error when its process dies');
     A.eq(timers.length, 1, 'and a reconnect is scheduled');
 
-    await drain();
+    const reconnected = terminal();
+    timers.shift().fn();
+    A.eq(await reconnected, 'up', 'the first reconnect attempt reaches up');
+    A.eq(timers.length, 0, 'a successful reconnect schedules no additional retry');
     A.eq(intoStopped, 0, 'the reconnect never execs into the stopped cell (' + intoStopped + ' execs refused as not running)');
     A.eq(cell, 'running', 'the reconnect started the cell again');
     A.eq(mgr.status('cellmcp').state, 'up', 'the connector is back up after one reconnect, not stuck until the attempt cap (' + (mgr.status('cellmcp').detail || '') + ')');
