@@ -135,6 +135,52 @@ html.hud-mode.hud-view-widget body #hud-widget {
 #hud-widget .hud-wrows { display: flex; flex-direction: column; }
 #hud-widget .hud-wmore[hidden] { display: none; }
 
+/* The shell can be dragged below the default picture size. Keep its status
+   rows reachable and reserve the remaining space for the camera. */
+@media (max-height: 320px) {
+  html.hud-mode.hud-view-widget body #screen-game.active {
+    grid-template-rows: minmax(0, 1fr) auto !important;
+  }
+  html.hud-mode.hud-view-widget body.vx:not(.vx-b) #screen-game.active #hud-widget {
+    min-height: 0; max-height: calc(60vh * var(--sn-unzoom, 1)); overflow: auto;
+    margin-block: 4px 2px; padding-block: 2px;
+  }
+}
+@media (max-width: 250px) {
+  html.hud-mode.hud-view-widget body.vx:not(.vx-b) #screen-game.active #hud-widget .hud-wrow {
+    grid-template-columns: 7px minmax(0,1fr) auto; padding-inline: 6px; column-gap: 4px;
+  }
+  html.hud-mode.hud-view-widget body.vx:not(.vx-b) #screen-game.active #hud-widget .hud-wrow[data-state] .hud-wclock {
+    grid-column: 3; letter-spacing: 0; font-size: 15px; white-space: nowrap;
+  }
+  html.hud-mode.hud-view-widget body.vx:not(.vx-b) #screen-game.active #hud-widget .hud-wstep {
+    grid-column: 2 / -1; grid-row: 2;
+  }
+  html.hud-mode.hud-view-widget body.vx:not(.vx-b) #screen-game.active #hud-widget .hud-wrow[data-state="idle"] .hud-wstep {
+    display: none;
+  }
+  html.hud-mode.hud-view-widget body.vx:not(.vx-b) #screen-game.active #hud-widget .hud-wrow[data-state="idle"] .hud-wclock {
+    grid-column: 2 / -1; grid-row: 2;
+  }
+}
+/* Keep the station and pin controls reachable even at maximum text size. */
+html.hud-mode body #screen-game.active #chat-panel > h3 { flex-shrink: 0; }
+@media (max-width: 360px) {
+  html.hud-mode body.vx:not(.vx-b) #screen-game.active #chat-panel > .hud-nav { margin: 5px 10px; gap: 2px; }
+  html.hud-mode body.vx:not(.vx-b) #screen-game.active #chat-panel > .hud-nav > .btn {
+    padding-inline: 3px; letter-spacing: .3px;
+  }
+  html.hud-mode body.vx:not(.vx-b) #screen-game.active #chat-panel > h3 .hud-ctl > .btn {
+    padding-inline: 5px; letter-spacing: .3px;
+  }
+  html.hud-mode body.vx:not(.vx-b) #screen-game.active #chat-panel .chat-tools { zoom: var(--sn-unzoom, 1); }
+}
+@media (max-height: 480px) {
+  html.hud-mode body.vx:not(.vx-b) #screen-game.active #chat-panel #comms-idbar {
+    zoom: var(--sn-unzoom, 1);
+  }
+}
+
 /* ==== THE SILVER DEVICE — the HUD's own surfaces in VECTOR's own recipes (Andrew 2026-11-28). The head, the
    transcript screen, the cards and the composer deck are VECTOR's already (the HUD is the station's COMMS);
    what VECTOR never drew is dressed here from its sections, word for word:

@@ -64,4 +64,23 @@ A.ok(/placeTerm\(w, key\)/.test(resB), 'restoreTerm re-applies the remembered ge
 A.ok(/function placeTerm\([\s\S]{0,400}const p = termPos\[key\]/.test(src), 'placeTerm reads termPos[key] to restore the exact rectangle');
 A.ok(/function isMinimized\(key\)[\s\S]{0,60}!!minimized\[key\]/.test(src), 'isMinimized reflects the collapsed state truthfully');
 
+// The HUD shares the station's document. Its own chat can still open a
+// window, but pre-existing sheets must step aside and come back intact.
+{
+  const seen = [], draft = { style:{zIndex:'13'}, value:'still editing' };
+  const ctx = {
+    open: { apps:draft, agents:{style:{zIndex:'7'}}, unopened:{}, notifs:{style:{zIndex:'8'}}, tasks:{_closing:true} },
+    minimized: { unopened:true },
+    minimizeTerm(k) { seen.push('hide ' + k); ctx.minimized[k] = true; },
+    restoreTerm(k) { seen.push('restore ' + k); delete ctx.minimized[k]; }
+  };
+  require('node:vm').runInNewContext(A.fnBody(src, 'function parkForHud()'), ctx);
+  const back = ctx.parkForHud();
+  A.eq(seen.splice(0), ['hide agents','hide notifs','hide apps'], 'the HUD parks only visible windows, in stack order');
+  ctx.open.notifs = {style:{zIndex:'17'}};
+  ctx.open.settings = {style:{zIndex:'18'}};
+  back();
+  A.eq(seen, ['restore agents','restore apps'], 'a new or replaced HUD window never gets resurrected');
+  A.ok(ctx.open.apps === draft && !ctx.minimized.apps && ctx.minimized.unopened, 'preserves the draft and prior minimize state');
+}
 A.report('window-minimize');

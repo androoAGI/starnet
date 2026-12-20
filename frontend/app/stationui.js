@@ -888,7 +888,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
 
   /* ---------- MINIMIZE-TO-STRIP: window→bottom-bar chip lifecycle ----------
      Minimizing keeps the window element alive (hidden via .term-min-hidden) and its logical `open`
-     slot, so the dock stays lit and NO _onClose teardown fires. A chip in #term-strip restores it. */
+     slot. NO _onClose teardown fires. A chip in #term-strip restores it. */
   const termStrip = () => document.getElementById('term-strip');
 
   // build the strip container once, docked in #bottombar just before .bb-right. Hidden while empty.
@@ -951,6 +951,22 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   }
   function isMinimized(key) { return !!minimized[key]; }
 
+  // Leave the window host available to links in HUD chat, but don't carry
+  // station sheets over the small HUD. Keep the original stack and drafts.
+  function parkForHud() {
+    const parked = Object.entries(open).filter(([k,w]) => w && !w._closing && !minimized[k])
+      .sort(([,a],[,b]) => (+a.style.zIndex || 0) - (+b.style.zIndex || 0));
+    for (const [key,w] of parked) {
+      w._hudParked = true;
+      minimizeTerm(key);
+    }
+    return () => {
+      for (const [key,w] of parked) {
+        if (open[key] === w && w._hudParked && !w._closing && minimized[key]) restoreTerm(key);
+      }
+    };
+  }
+
   function minimizeTerm(key) {
     const w = open[key]; if (!w || minimized[key] || w._closing) return;
     // remember where it sits so restore lands it back exactly (reuse the drag-position map).
@@ -960,7 +976,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       termPos[key] = { left: w.offsetLeft, top: w.offsetTop };
     }
     minimized[key] = true;
-    sfx('close');
+    if (!w._hudParked) sfx('close');
     // if focus is inside this window, hand it to the dock trigger (or blur) so the hidden window
     // never holds focus (which would keep the Esc handler live on an invisible element).
     const active = document.activeElement;
@@ -974,7 +990,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     };
     let hidden = false;
     const onEnd = () => { if (hidden) return; hidden = true; hide(); };
-    if (w._animateSheet) w._animateSheet('minimize', onEnd);
+    if (w._hudParked) onEnd();
+    else if (w._animateSheet) w._animateSheet('minimize', onEnd);
     else {
       w.addEventListener('animationend', onEnd, { once: true });
       setTimeout(onEnd, 240);   // fallback
@@ -988,7 +1005,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const target = key === 'notifs' ? $('#tb-notifs') : (grpBtn && grpBtn.offsetParent !== null) ? grpBtn : null;
       try { target ? target.focus() : (active.blur && active.blur()); } catch (_) {}
     }
-    if (key !== 'notifs') addChip(key);   // the bell itself restores its tray
+    if (key !== 'notifs' && !w._hudParked) addChip(key);   // the bell itself restores its tray
     syncScrim();   // all-minimized → scrim fades, and the dock light follows visibility
     syncBB();
   }
@@ -997,7 +1014,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const w = open[key]; if (!w || !minimized[key]) return;
     delete minimized[key];
     removeChip(key);
-    sfx('open');
+    if (!w._hudParked) sfx('open');
+    delete w._hudParked;
     w.classList.remove('term-min-hidden', 'term-minimizing');
     w.removeAttribute('aria-hidden');
     // The dossier displays live model and run counters. It stays mounted while minimized, so refresh that
@@ -13407,7 +13425,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // GROWTH Tier 3: repaint the Settings AUTONOMY panel's EARNED badge if it is open (no-op otherwise — the paint fn
   // queries its own (possibly detached) host nodes, so a closed panel costs nothing). Called after a trust accept.
   const repaintAutonomy = () => { try { if (repaintAutonomyDial) repaintAutonomyDial(); } catch (_) {} };
-  return { init, enter, setRoster, leave, clearRunning, runningCount: () => runningAgents.size, isAgentRunning: (id) => agentLive(id), notify, warnIfStationLacksKey, settleNotifs, waitingNotifKeys, seenSession, storedWaits, settleStoredWait, flashSave, refreshSave: () => refreshSaveDurability(), offerPreservedSaves, openAgent, filterCrew, refreshCrew: () => crewTick(), openArcade, toggleWork, toggleTerm, openTerm, focusProvider, showTerm, showAgent, notifsMarkRead, notifsClear, badges, openDesk, closeTerm, rerender, invalidate, refreshBoard: refreshBoardLive, pokeQuests, setTheme, getTheme, setLook, lookNow, lookOptions, repaintAutonomy, initiativeLabel, refreshSystems, toggleFamily, familyOf, registerWindow, h, motionRestState, reseatToasts };
+  return { init, enter, setRoster, leave, clearRunning, runningCount: () => runningAgents.size, isAgentRunning: (id) => agentLive(id), notify, warnIfStationLacksKey, settleNotifs, waitingNotifKeys, seenSession, storedWaits, settleStoredWait, flashSave, refreshSave: () => refreshSaveDurability(), offerPreservedSaves, openAgent, filterCrew, refreshCrew: () => crewTick(), openArcade, parkForHud, toggleWork, toggleTerm, openTerm, focusProvider, showTerm, showAgent, notifsMarkRead, notifsClear, badges, openDesk, closeTerm, rerender, invalidate, refreshBoard: refreshBoardLive, pokeQuests, setTheme, getTheme, setLook, lookNow, lookOptions, repaintAutonomy, initiativeLabel, refreshSystems, toggleFamily, familyOf, registerWindow, h, motionRestState, reseatToasts };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { visibleTerminalRect, clampTerminalSize };

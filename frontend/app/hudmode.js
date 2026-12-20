@@ -1285,6 +1285,7 @@
     S.desktop = !!tauriCore(root);
     S.active = true;
     bindBus();
+    S.restoreSheets = typeof StationUI !== 'undefined' && StationUI.parkForHud ? StationUI.parkForHud() : null;
     hudClass().add('hud-mode');
     applyView();
     // the COMMS header is the HUD's drag handle. The title is 'deep': since org P26 it holds the session name in a child
@@ -1334,6 +1335,9 @@
         unfollow();
         S.followId = S.followPinned = '';
         if (inGame()) worldStart(false);   // the full station always gets its world back, uncapped
+        const restoreSheets = S.restoreSheets;
+        S.restoreSheets = null;
+        if (inGame() && restoreSheets) restoreSheets();
         announceLayout();
         S.busy = false;
       });
