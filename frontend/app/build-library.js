@@ -200,6 +200,62 @@ const BuildLibrary = (() => {
     return () => { if (cancel) cancel(); };
   }
 
+  // Keep the whole scrollbar but mount only nearby rows of the long furniture
+  // shelf. Even undrawn cards cost layout, font measurement and canvas memory.
+  // Each group spans four rows of the same three-column grid. Keep its measured
+  // height when retiring it, since some names wrap to more than one line.
+  function pageShelf(host, grid, specs, mount) {
+    const pages = [], near = new Set(), live = new Map();
+    let focus = -1, stopped = false;
+    const size = 12;
+    function sync() {
+      if (stopped) return;
+      // Tab into either end and through either edge of a page, even when the
+      // focused card has scrolled out of view. Never discard a focused card.
+      const keep = new Set([0, pages.length - 1, ...near]);
+      if (focus >= 0) for (const i of [focus - 1, focus, focus + 1]) if (pages[i]) keep.add(i);
+      const retire = [];
+      for (const [i, {release}] of live) if (!keep.has(i)) retire.push({i, release, height:pages[i].offsetHeight});
+      for (const {i, release, height} of retire) {
+        if (height) pages[i].style.setProperty('--shelf-height', height + 'px');
+        release();
+        pages[i].replaceChildren();
+        live.delete(i);
+      }
+      for (const i of keep) if (!live.has(i)) live.set(i, mount(pages[i], specs.slice(i * size, (i + 1) * size)));
+      // Keyboard targets can be far off-screen. Wait for the shelf, not a focus
+      // change, to request their artwork and populate the animation list.
+      for (const i of near) {
+        const page = live.get(i);
+        if (page.draw) { page.draw(); page.draw = null; }
+      }
+    }
+    const observer = new IntersectionObserver(entries => {
+      if (stopped || !grid.isConnected) return;
+      for (const e of entries) {
+        const i = pages.indexOf(e.target);
+        if (e.isIntersecting) near.add(i); else near.delete(i);
+      }
+      sync();
+    }, { root:host, rootMargin:'240px 0px' });
+    for (let start = 0; start < specs.length; start += size) {
+      const page = document.createElement('div'), index = pages.length;
+      page.className = 'refit-shelf-page';
+      page.addEventListener('focusin', () => { focus = index; sync(); });
+      page.addEventListener('focusout', () => { focus = -1; });
+      grid.appendChild(page);
+      pages.push(page);
+      observer.observe(page);
+    }
+    sync();
+    return { disconnect() {
+      stopped = true;
+      observer.disconnect();
+      for (const {release} of live.values()) release();
+      live.clear();
+    } };
+  }
+
   // Draw each thumbnail once as it approaches the visible shelf. Animated
   // selections keep using Build's normal frame loop.
   function watchShelf(host, thumbs, draw) {
@@ -299,5 +355,5 @@ const BuildLibrary = (() => {
     return panel;
   }
 
-  return { searchRow, wireDrag, watchShelf, finder, decorate, heading, icon, card, savedProps };
+  return { searchRow, wireDrag, watchShelf, pageShelf, finder, decorate, heading, icon, card, savedProps };
 })();
