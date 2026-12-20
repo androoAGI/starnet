@@ -33,6 +33,29 @@ function harness(scripts) {
 }
 
 (async () => {
+  // A first list must see saved rows before transport work begins. The user can already edit them.
+  {
+    const warm = deferred(), h = harness([]), opts = { startAfter: warm.promise };
+    const cfg = { url: 'https://example.test/mcp' };
+    const kept = h.manager.configure('keep', cfg, opts);
+    const gone = h.manager.configure('remove', cfg, opts);
+    const changed = h.manager.configure('change', cfg, opts);
+    const refresh = h.manager.configure('refresh', cfg, opts);
+    await h.manager.configure('off', { ...cfg, enabled: false }, opts);
+    A.eq(h.manager.list().map(r => r.id).sort(), ['change', 'keep', 'off', 'refresh', 'remove'], 'all saved rows exist on the first read');
+    A.eq(h.manager.status('off').enabled, false, 'disabled row has no transport');
+    A.eq(h.made.length, 0, 'startup yields before connecting');
+    await h.manager.remove('remove');
+    await h.manager.configure('change', { ...cfg, enabled: false });
+    await h.manager.refresh('refresh');
+    warm.resolve();
+    A.eq((await kept).ok, true, 'the untouched connector warms');
+    A.eq((await gone).superseded, true, 'removal cancels pending warmup');
+    A.eq((await changed).superseded, true, 'replacement cancels pending warmup');
+    A.eq((await refresh).superseded, true, 'manual refresh wins over initial warmup');
+    A.eq(h.made.length, 2, 'only the manual refresh and untouched connector opened a transport');
+  }
+
   // A late failure from an older refresh cannot turn a newer successful refresh red.
   {
     const slow = deferred();

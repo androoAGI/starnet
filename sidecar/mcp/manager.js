@@ -409,6 +409,12 @@
       if (!c.enabled) { setState(c, 'down'); return { ok: true, state: 'down', toolCount: 0 }; }
       const issue = configIssue(c);
       if (issue) { setState(c, 'error', issue); return { ok: false, state: 'error', toolCount: 0, error: issue }; }
+      // Publish the row synchronously. A refresh, edit or removal before the boot yield wins.
+      if (options.startAfter) {
+        const epoch = c._epoch;
+        await options.startAfter;
+        if (conns.get(id) !== c || c._epoch !== epoch) return { ok: false, state: 'down', toolCount: 0, superseded: true };
+      }
       if (transportKind === 'stdio' && options.deferConnect === true) {
         const projected = loadCached(c);
         setState(c, projected ? 'cached' : 'down', projected ? 'schemas projected from verified disk cache; process stopped' : 'no current schema cache; reload to discover tools');

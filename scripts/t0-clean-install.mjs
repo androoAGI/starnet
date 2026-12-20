@@ -102,9 +102,10 @@ function detectCleanSurface() {
     windowsSandboxPaths,
     vmToolsAvailable: vmToolPaths.length > 0,
     vmToolPaths,
-    cleanSurfaceAvailable: windowsSandboxPaths.length > 0 || vmToolPaths.length > 0,
+    // Tools are inventory only. A matching imported clean-machine receipt proves the guest below.
+    cleanSurfaceAvailable: false,
     note: windowsSandboxPaths.length || vmToolPaths.length
-      ? 'A clean Windows surface tool is present; run the installer there and import the proof JSON.'
+      ? 'Windows virtualization tools were found. Verify a fresh guest, run the installer there and import its proof JSON.'
       : 'No Windows Sandbox or common local VM CLI was detected on this host.'
   };
 }
