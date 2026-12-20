@@ -99,6 +99,11 @@ module.exports = {
     doc.agents = CREW.slice(1).map((a, i) => ({
       id: a.agentId, name: a.name, color: i === 0 ? '#6fb3bf' : '#d99b52', model: a.model, provider: a.provider, role: a.role, approvalMode: a.approvalMode, executionProfile: a.executionProfile, createdAt: at - (i + 1) * 1000
     }));
+    // A worker chat was open when the prior version closed. Its speaker and founding date
+    // differ from the owner whose dock and profile must survive the upgrade.
+    doc.agent.createdAt = doc.agent.createdAt || at - 90000;
+    doc.agent.docs = { ...doc.agent.docs, purpose: 'Coordinate the station' };
+    doc.agents[0].docs = { purpose: 'Inspect the line' };
     doc.station = station;
     doc.workstreams = (doc.workstreams || []).filter(w => w.id !== STREAM).concat([{
       id: STREAM, title: 'Migration baseline thread', agentId: 'alpha', lane: 'active', kind: 'chat', createdAt: at - 60000, lastActiveAt: at,
@@ -190,6 +195,11 @@ module.exports = {
     // Live headless Chrome resume & window-open check
     const b = await openBrowser(ctx.sb);
     try {
+      const epoch = String(doc.agent.createdAt);
+      const savedProgress = {v:1, epoch, jobs:11, mode:'all', online:[], fresh:[], seenRuns:[]};
+      await b.cdp.send('Page.addScriptToEvaluateOnNewDocument', {
+        source: `localStorage.setItem('starnet.systems.v1', ${JSON.stringify(JSON.stringify(savedProgress))})`
+      });
       await b.goto(st.B + '/');
       const landed = await b.waitFor(`(() => { const a = ${ACTIVE}; return a === 'screen-game' || a === 'screen-connect' || a === 'screen-splash' || a === 'screen-lineage'; })()`, 90000);
       const screen = await b.eval(ACTIVE).catch(() => '?');
@@ -209,6 +219,18 @@ module.exports = {
         } catch (e) { return { ok: false, err: e.message }; }
       })()`).catch(e => ({ ok: false, err: e && e.message })) : { ok: false, err: 'screen=' + screen };
 
+      const owner = screen === 'screen-game' ? await b.eval(`(() => {
+        const progress = JSON.parse(localStorage.getItem('starnet.systems.v1'));
+        return {jobs:progress.jobs, epoch:progress.epoch, chat:Workstreams.active().id,
+          goals:DossierStore.serialize().dims.goals.map(g=>g.text), interview:Onboarding.isRunning()};
+      })()`).catch(() => null) : null;
+      out.push({
+        id: 'station-owner-with-crew-chat',
+        says: 'an open crew chat preserves the Overseer profile, completed setup and dock progress',
+        ok: !!owner && owner.chat === STREAM && !owner.interview && owner.epoch === epoch && owner.jobs === 11 &&
+          owner.goals.includes('Coordinate the station') && !owner.goals.includes('Inspect the line'),
+        detail: JSON.stringify(owner)
+      });
       await b.shot(path.join(ctx.evidence, ctx.phase + '-' + ctx.tree.ref + '.png'));
       out.push({
         id: 'browser-resumes-floor-clean',
