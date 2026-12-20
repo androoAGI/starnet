@@ -144,6 +144,7 @@ async function readStream(res, onEvent) {
     for (const text of ['Group feedback on ticket T21.', 'hi', brief]) {
       const sample = await fx.json('POST','/api/routing/sample',{line,text});
       A.eq(sample.status,200,'manual Run starts');
+      A.ok(sample.body.isTask && sample.body.workitemId,'manual Run reports the assignment on the floor even for a short Inbox');
       const detail = await fx.json('GET','/api/line-jobs/'+sample.body.jobId);
       const job = detail.body.job || detail.body;
       A.eq([job.status,job.text],['delivered',text],'the Inbox text stays intact');

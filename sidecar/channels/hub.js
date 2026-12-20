@@ -1967,6 +1967,10 @@
         await deliver(chatId, '⚠ StarNet did not run this message: ' + why + '.', '', 'error', agentId, undefined, '', answers);
       };
       try {
+      // A manual Antigravity assignment is work even if its Inbox contains only a greeting
+      // or a few IDs. The floor and runner must agree before onResolved places the crate.
+      const assignedEntry = lineJob && lineId && dockId && lineJob.line === lineId;
+      if (assignedEntry && provider === 'antigravity' && ownerSurface && channel === 'sample') isTask = true;
       const resolvedInfo = { chatId: chatId, agentId: agentId, text: msg.text, isTask: isTask, lineId: lineId };
       if (lineJob) resolvedInfo.jobId = lineJob.id;
       if (dockId) resolvedInfo.dockId = dockId;   // additive: the host lands the crate at THIS bay (multi-bay)
@@ -2170,10 +2174,8 @@
         interruptedNote = interruptedAttemptNote(rec.interruptedAttempt);
         try { store.saveChatRecord(chatId, { interruptedAttempt: null }); } catch (e) { failNote('channels.hub.interruptedAttempt.clear', e); }
       }
-      // A manual Run is an assignment even when the Inbox is just a greeting or a few IDs.
       // Keep the verified brief separate from the transcript and from private system context.
-      const entryBrief = lineJob && lineId && dockId && lineJob.line === lineId ? dockBrief : undefined;
-      if (entryBrief && provider === 'antigravity' && ownerSurface && channel === 'sample') isTask = true;
+      const entryBrief = assignedEntry ? dockBrief : undefined;
       const system = dockSystem(persona, dockBrief, isTask) + interruptedNote;
 
       // B5: if this agent runs at a bound BAY, its tools are that bay room's objects (resolveStation), not the
