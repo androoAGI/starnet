@@ -516,7 +516,7 @@ function expect(entry, sc, agentId, got, opts) {
   // then holds model ''. The boot auto-start (each channel's own condition, executed) and the owner-revoke restart must
   // bring it back while that live pair still runs — and still refuse one whose agent can no longer run.
   {
-    const boot = SRC.slice(SRC.indexOf('auto-start a previously-connected Telegram bot'), SRC.indexOf('Restore EVERY saved connector into the manager'));
+    const boot = SRC.slice(SRC.indexOf('auto-start a previously-connected Telegram bot'), SRC.indexOf('cron (OPT-IN): the scheduler arms'));
     const conds = [['telegram', /if \((t\.enabled && tgTok && .+?)\) \{ startTelegram\(/, 't', 'tgTok'], ['discord', /if \((d\.enabled && dcTok && .+?)\) \{ startDiscord\(/, 'd', 'dcTok'],
       ['generic', /if \((r\.enabled && authOk && .+?)\) \{\n/, 'r', 'authOk']];
     const revoke = sidecarTopLevelFunction('restartTelegramAfterOwnerRevoke');

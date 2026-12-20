@@ -45,6 +45,17 @@ try {
   fs.writeFileSync(installer, 'fake installer');
   const hash = crypto.createHash('sha256').update('fake installer').digest('hex');
   const bytes = fs.statSync(installer).size;
+  // Detecting a VM executable tells us nothing about the guest or its installation history.
+  const source = fs.readFileSync(script, 'utf8');
+  const detector = source.slice(source.indexOf('function windowsPath(p)'), source.indexOf('function parseEvidence('));
+  for (const name of ['qemu-system-x86_64.exe', 'VBoxManage.exe', 'vmrun.exe', 'WindowsSandbox.exe']) {
+    const surface = require('node:vm').runInNewContext(detector + '\ndetectCleanSurface()', {
+      process: { platform: 'win32', env: {} }, existsSync: p => path.win32.basename(p) === name
+    });
+    assert.ok(surface.vmToolsAvailable || surface.windowsSandboxAvailable, 'the tool remains discoverable');
+    assert.equal(surface.cleanSurfaceAvailable, false, name + ' alone cannot attest a clean guest');
+  }
+
   const surfaceNone = JSON.stringify({ platform: 'win32', windowsSandboxAvailable: false, vmToolsAvailable: false, cleanSurfaceAvailable: false, note: 'mock no clean surface' });
   const surfaceYes = JSON.stringify({ platform: 'win32', windowsSandboxAvailable: true, vmToolsAvailable: false, cleanSurfaceAvailable: true, note: 'mock sandbox' });
 
@@ -171,4 +182,4 @@ try {
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 
-console.log('t0-clean-install.test: OK (18 assertions)');
+console.log('t0-clean-install.test: OK');
