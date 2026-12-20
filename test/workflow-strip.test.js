@@ -386,6 +386,33 @@ async function exerciseStrip() {
   assert.match(view(),/data-strip="final"/);
   assert.match(view(),/Change agent/);
   assert.match(view(),/data-pos="1" aria-pressed="true" aria-expanded="false"/);
+  // A test can be newer than the delivery. Opening its producer from the
+  // Outbox must keep the delivered output selected for coaching.
+  {
+    const state={};
+    context.WorkflowRehearsal=vm.runInNewContext(fs.readFileSync(require.resolve('../frontend/app/workflowrehearsal'),'utf8')+'\nWorkflowRehearsal');
+    const app=context.module.exports.create({...ui,S:state,open:v=>Object.assign(state,v),building:()=>false,
+      post:async(_,body)=>({status:200,j:{ok:true,receipt:'receipt',pass:'pass',out:'Rehearsed step '+body.step}})});
+    const html=()=>app.html(floor());
+    app.loadLine(live,1,false,final.id);
+    await new Promise(setImmediate);
+    click(app,{strip:'instructions'});
+    click(app,{strip:'test-here'});
+    await click(app,{strip:'go-test'});
+    await new Promise(setImmediate);
+    assert.match(html(),/Rehearsed step 1/);
+    click(app,{strip:'final'});
+    assert.match(html(),/Open last step/);
+    assert.doesNotMatch(html(),/Text test only|Nothing delivered/,'a delivered job does not carry the test notice');
+    click(app,{strip:'last-step'});
+    assert.match(html(),/Verified result/,'Open last step must show the actual delivery');
+    assert.doesNotMatch(html(),/Rehearsed step 1/);
+    assert.match(html(),/Show test/);
+    click(app,{strip:'source'});
+    assert.match(html(),/Rehearsed step 1/,'the latest test stays available');
+    app.close();
+    delete context.WorkflowRehearsal;
+  }
   // The same relative filename can exist in multiple agents' workspaces.
   {
     const routed=[], files=[], state={};

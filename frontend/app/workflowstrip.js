@@ -884,10 +884,11 @@ const WorkflowStrip = (() => {
         reusable(l) && !l.ready.ready?'Assign each agent a computer or workstation in Build.':
         l?.route?.displaced?'Layout blocked. Using animated handoffs.':'';
       const deskNote=d.deskStatus && d.deskStatus.seq===f.st.getSeq() && d.deskStatus.message;
+      const testNote=!testing() && trials?.sample(d) && 'Text test only. Choose Improve to coach this reply.';
       const note=d.bad?d.note:update?'Steps changed':ack?ack.message:plan?(checking.has(d.pendingId)?'Save unconfirmed. Return to Workflows to check again.':
         d.space?.rect?'Expand this room by '+d.space.n+' tile'+(d.space.n===1?'':'s')+' or pick another room above.':
         d.space?'A conveyor fits here.':'Choose another room above to place this workflow.'):
-        S.msg?.text || d.note || deskNote || webNote || hint || (live ? ui.live(l).text : preview?'Offline demo · Running this task needs a connected model.':
+        S.msg?.text || d.note || testNote || deskNote || webNote || hint || (live ? ui.live(l).text : preview?'Offline demo · Running this task needs a connected model.':
         d.dirty && l && !once ? (routine ? 'Save to review these changes for future runs.' :
         'Saving changes affects future runs.') : !demo() && !timing && (!d.key || d.dirty)?'Runs may use model credits.':'');
       const floorAction=!timing && !d.bad && !issue && !(update && needsSave) && (!ack || update) && !d.pick && !d.expanded && (!d.job || update) &&
@@ -906,8 +907,11 @@ const WorkflowStrip = (() => {
     function changed() {
       receipt=null; d.deskStatus=null; d.dirty=true; d.bad=false; d.note=''; S.msg=null; trials?.reset(d); d.mode='instructions'; d.expanded=false; d.options=false;
     }
-    function select(i, pick=false) {
-      d.i=i; d.mode=pick||d.dirty&&!d.rehearsal?.[i]?'instructions':'step'; d.showTest=!!d.rehearsal?.[i]; d.received=d.emptyOutput=false; d.testTo=null; d.expanded=false; d.attempt=null; d.follow=false;
+    function select(i, pick=false, runId=null) {
+      // The Outbox links to a specific delivery even when this step has a newer test.
+      d.i=i; d.attempt=runId; d.showTest=!runId && !!d.rehearsal?.[i];
+      d.mode=pick||d.dirty&&!runId&&!d.showTest?'instructions':'step';
+      d.received=d.emptyOutput=false; d.testTo=null; d.expanded=false; d.follow=false;
       if (auto() && (d.dirty || !d.key)) projection()?.preview(floor().st,d);
       else if (line()?.route && !pick) projection()?.track(line(),i);
       d.pick=pick; paint();
@@ -1253,7 +1257,7 @@ const WorkflowStrip = (() => {
         if(a==='change-agent'){ d.pick=!d.pick; paint();return; }
         if(a==='last-step'){
           const r=content().r, i=r?d.tasks.findIndex(t=>t.id===r.dockId && t.aid===r.agentId):-1;
-          if(i>=0)select(i);
+          if(i>=0)select(i,false,r.runId);
           return;
         }
         if(a==='source'){d.showTest=!d.showTest;d.received=false;return paint();}

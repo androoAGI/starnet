@@ -47,7 +47,6 @@ const WorkflowRehearsal=(()=>{
           if(res?.status!==200 || !r?.ok || !r.receipt || !r.out)throw Error(r?.error||'No test reply. Try again.');
           d.rehearsal.push({out:r.out,pass:r.pass,body:{...body,output:r.out,receipt:r.receipt}});
         }
-        if(valid())d.note='Test complete. Nothing delivered. Choose Improve to coach this step.';
       }catch(e){if(valid())warn(e.message||'Couldn’t finish the test.');}
       finally{if(request===op){cancel();paint();}}
     }
