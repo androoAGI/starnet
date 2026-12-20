@@ -11912,9 +11912,9 @@ const Chat = (() => {
     if (isActiveWs(ws)) startPresence(ws);   // COMMS-PREMIUM: pin the live working-presence card at the transcript bottom
     updateControls();       // reveal the ⏹ Stop control for this run
     // for a task the agent works at the computer (lit screen) and the result streams to this panel;
-    // for talk it speaks the reply as a bubble in the room. The voice rule is appended LAST so it
-    // wins on format; it's never baked into the saved prompt.
+    // The temporary voice rule comes last so it wins on format.
     const sys = system
+      + (firstTrial ? ' This is a one-time trial. Stick to the request. Never infer a personal preference, audience or ongoing goal in your brief or reply. If asked to choose, make a choice just for this task and give the result.' : '')
       + (isTask ? ' If this needs real work — searching the web, reading or writing files, running a tool — do it and report the result clearly. If you can answer it directly from what you already know, just answer; don\'t reach for tools you don\'t need.' : '')
       // agents told users "this chat can't show my workspace images" and linked them instead (user reports 10-20): say how
       + (willSpeak ? '' : ' To show the Commander an image file (a PNG, JPG, GIF, WebP or SVG you saved), put ![short caption](path) in your reply, using the relative path you saved it under — this chat shows it as the picture.')
