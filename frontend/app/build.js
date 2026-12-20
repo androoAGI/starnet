@@ -1006,59 +1006,16 @@ const Build = (() => {
     const on = isSearching();
     const shelfKey = on ? 'search:'+propQuery.trim() : [propSection,propCat,propAbility].join(':');
     host.dataset.shelfKey = shelfKey;
-    const workspace = root.querySelector('.refit-propworkspace');
-    workspace.dataset.section = propSection; workspace.classList.toggle('is-searching', on);
-    const overview = workspace.querySelector('.refit-ability-overview');
-    if (overview) overview.hidden = propSection !== 'abilities' || on;
-    workspace.classList.toggle('is-core-view', !on && propSection === 'abilities' && !propAbility);
-    root.querySelectorAll('[data-prop-section]').forEach(b => {
-      const active = !on && b.dataset.propSection === propSection;
-      b.classList.toggle('active', active); b.setAttribute('aria-pressed', String(active));
-    });
-    root.querySelectorAll('.refit-propcat').forEach(b => {
-      const active = !on && b.dataset.cat === propCat;
-      b.classList.toggle('active', active); b.setAttribute('aria-pressed', String(active));
-    });
-    const clr = root.querySelector('.refit-searchclear');
-    const menu = root.querySelector('.refit-category-menu');
-    if (menu) {
-      if (on) menu.open = false;
-      menu.hidden = on || propSection === 'abilities' || propSection === 'saved';
-      menu.querySelector('.refit-category-current').textContent = propCat === 'all' ? 'ALL ' + SECTION_NAMES[propSection] : catLabelOf(propCat);
-    }
-    if (clr) clr.style.display = propQuery ? '' : 'none';
-
     shelfObserver?.disconnect(); shelfObserver = null;
     propThumbs.length = 0;   // the gallery is the only thumb source; free the outgoing tiles' canvases
     host.innerHTML = '';
     const list = propsForGrid();
-    if (menu && !menu.hidden) menu.querySelector('.refit-category-current').textContent += ' · ' + list.length;
-    if (!on && propSection === 'abilities') {
-      const intro = document.createElement('div'); intro.className = 'refit-ability-intro';
-      intro.innerHTML = '<b>' + esc(propAbility ? abilityName(propAbility) + ' · CHOOSE A DESIGN' : 'FIVE CORE ABILITIES') + '</b><span>' +
-        esc(propAbility ? 'Same ability, different appearance. One matching prop is enough in the relevant room.' : 'Real tools. Pick one design per ability you need.') + '</span>';
-      if (propAbility) {
-        const back = document.createElement('button'); back.type = 'button'; back.className = 'bb sm refit-ability-back'; back.textContent = '← ALL ABILITIES';
-        back.onclick = () => { propAbility = ''; renderPropGrid(); }; intro.prepend(back);
-      }
-      host.appendChild(intro);
-    }
-    {
-      const note = document.createElement('div');
-      note.className = 'refit-searchnote' + (list.length ? '' : ' none');
-      note.setAttribute('role', 'status');
-      note.textContent = list.length
-        ? (on ? 'SEARCH · ALL CATEGORIES' : propSection === 'abilities' ? 'ABILITY EQUIPMENT' : propCat === 'all' ? SECTION_NAMES[propSection] : catLabelOf(propCat)) + ' / ' + list.length + ' ITEMS'
-        : on ? 'No props match “' + propQuery.trim() + '”. Try a name or ability, such as web, files or desk.' : 'No equipment in this category.';
-      if (!on && (list.length || propSection === 'abilities')) note.hidden = true;
-      if (!on && !list.length && propSection === 'saved') note.textContent = 'Star a prop in the library to keep it here.';
-      if (on && list.length) note.textContent = list.length + (list.length === 1 ? ' match' : ' matches') + ' across all props';
-      host.appendChild(note);
-      if (!list.length && on) {
-        const reset = document.createElement('button'); reset.type = 'button'; reset.className = 'bb sm'; reset.textContent = 'CLEAR SEARCH';
-        reset.onclick = () => clearSearch(); host.appendChild(reset);
-      }
-    }
+    BuildLibrary.shelfHeader(root, host, {
+      section: propSection, category: propCat, query: propQuery, searching: on, count: list.length,
+      categoryLabel: propCat === 'all' ? SECTION_NAMES[propSection] : catLabelOf(propCat),
+      ability: propAbility ? abilityName(propAbility) : '', clearSearch,
+      allAbilities() { propAbility = ''; renderPropGrid(); }
+    });
     const grid = document.createElement('div'); grid.className = 'refit-propgrid';
     grid.setAttribute('aria-label', 'Props');
     const coreView = !on && propSection === 'abilities' && !propAbility;

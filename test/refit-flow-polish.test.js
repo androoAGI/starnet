@@ -161,6 +161,28 @@ for (const state of [{tool:'select',drag:{mode:'propmove'},dragPid:7},{tool:'bel
   state.lastBuildDrawAt = 1500;
   assert.equal(state.drawDue(1516), false, 'settles after last input');
 }
+// Shelf controls count the whole catalog, independent of mounted pages. Search
+// hides stale selection and always offers a way back from zero results.
+{
+  const code = fs.readFileSync(require.resolve('../frontend/app/build-library.js'), 'utf8');
+  const document = { createElement: () => ({ setAttribute() {} }) };
+  const lib = vm.runInNewContext(code + '\nBuildLibrary', { document });
+  const title = {}, menu = { open:true, querySelector:() => title };
+  const workspace = { dataset:{}, classList:{toggle() {}}, querySelector:() => null };
+  const root = { querySelectorAll:() => [], querySelector:s => ({
+    '.refit-propworkspace':workspace, '.refit-category-menu':menu
+  })[s] };
+  const nodes = [], host = { appendChild:n => nodes.push(n) };
+  const view = { section:'decoration', category:'all', categoryLabel:'DECORATION', count:465, query:'', searching:false };
+  lib.shelfHeader(root, host, view);
+  assert.equal(title.textContent, 'ALL DECORATION · 465');
+  let cleared = false;
+  lib.shelfHeader(root, host, { ...view, count:0, query:'x404', searching:true, clearSearch() { cleared = true; } });
+  assert.ok(menu.hidden && !menu.open);
+  assert.match(nodes.at(-2).textContent, /x404/);
+  nodes.at(-1).onclick();
+  assert.ok(cleared);
+}
 // A full furniture library keeps keyboard entry at both ends and releases distant
 // cards and thumbnail buffers. A callback from a retired shelf must be inert.
 {

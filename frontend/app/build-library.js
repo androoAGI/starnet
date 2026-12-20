@@ -104,6 +104,65 @@ const BuildLibrary = (() => {
     return item;
   }
 
+  // Keep category buttons, ability navigation and search feedback in step
+  // with the full result set, even when only part of the shelf is mounted.
+  function shelfHeader(root, host, { section, category, categoryLabel, query, searching, count, ability, clearSearch, allAbilities }) {
+    const workspace = root.querySelector('.refit-propworkspace');
+    workspace.dataset.section = section; workspace.classList.toggle('is-searching', searching);
+    const overview = workspace.querySelector('.refit-ability-overview');
+    if (overview) overview.hidden = section !== 'abilities' || searching;
+    workspace.classList.toggle('is-core-view', !searching && section === 'abilities' && !ability);
+    root.querySelectorAll('[data-prop-section]').forEach(b => {
+      const active = !searching && b.dataset.propSection === section;
+      b.classList.toggle('active', active); b.setAttribute('aria-pressed', String(active));
+    });
+    root.querySelectorAll('.refit-propcat').forEach(b => {
+      const active = !searching && b.dataset.cat === category;
+      b.classList.toggle('active', active); b.setAttribute('aria-pressed', String(active));
+    });
+    const clr = root.querySelector('.refit-searchclear');
+    const menu = root.querySelector('.refit-category-menu');
+    if (menu) {
+      if (searching) menu.open = false;
+      menu.hidden = searching || section === 'abilities' || section === 'saved';
+      menu.querySelector('.refit-category-current').textContent = (category === 'all' ? 'ALL ' : '') + categoryLabel + (menu.hidden ? '' : ' · ' + count);
+    }
+    if (clr) clr.style.display = query ? '' : 'none';
+
+    if (!searching && section === 'abilities') {
+      const intro = document.createElement('div'); intro.className = 'refit-ability-intro';
+      const title = document.createElement('b'), detail = document.createElement('span');
+      title.textContent = ability ? ability + ' · CHOOSE A DESIGN' : 'FIVE CORE ABILITIES';
+      detail.textContent = ability ? 'Same ability, different appearance. One matching prop is enough in the relevant room.' : 'Real tools. Pick one design per ability you need.';
+      if (ability) {
+        const back = document.createElement('button'); back.type = 'button'; back.className = 'bb sm refit-ability-back'; back.textContent = '← ALL ABILITIES';
+        back.onclick = allAbilities;
+        intro.appendChild(back);
+      }
+      intro.append(title, detail);
+      host.appendChild(intro);
+    }
+
+    const note = document.createElement('div');
+    note.className = 'refit-searchnote' + (count ? '' : ' none');
+    note.setAttribute('role', 'status');
+    if (searching) {
+      note.textContent = count
+        ? count + (count === 1 ? ' match' : ' matches') + ' across all props'
+        : 'No props match “' + query.trim() + '”. Try a name or ability, such as web, files or desk.';
+    } else {
+      note.hidden = !!count || section === 'abilities';
+      note.textContent = count
+        ? (section === 'abilities' ? 'ABILITY EQUIPMENT' : categoryLabel) + ' / ' + count + ' ITEMS'
+        : section === 'saved' ? 'Star a prop in the library to keep it here.' : 'No equipment in this category.';
+    }
+    host.appendChild(note);
+    if (!count && searching) {
+      const reset = document.createElement('button'); reset.type = 'button'; reset.className = 'bb sm'; reset.textContent = 'CLEAR SEARCH';
+      reset.onclick = () => clearSearch(); host.appendChild(reset);
+    }
+  }
+
   function searchRow({ query, count, search, clear }) {
     const row = document.createElement('div');
     row.className = 'refit-propsearch';
@@ -355,5 +414,5 @@ const BuildLibrary = (() => {
     return panel;
   }
 
-  return { searchRow, wireDrag, watchShelf, pageShelf, finder, decorate, heading, icon, card, savedProps };
+  return { searchRow, shelfHeader, wireDrag, watchShelf, pageShelf, finder, decorate, heading, icon, card, savedProps };
 })();
