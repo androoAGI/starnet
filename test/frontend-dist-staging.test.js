@@ -124,6 +124,20 @@ const rd = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
     fs.unlinkSync(path.join(staged, 'app', 'boot.js'));
     mod.stageEmbedded(staged, embed);
     A.ok(!fs.existsSync(path.join(embed, 'app', 'boot.js')), 'restaging cannot embed stale code');
+    const src = path.join(temp, 'src'), dist = path.join(temp, 'dist');
+    const media = ['assets/industrial/dispatch-polish/intake.png', 'assets/industrial/dispatch-polish/outbox.png', 'assets/fonts/vt323.woff2'];
+    for (const dir of KEEP_INDUSTRIAL) fs.mkdirSync(path.join(src, 'assets', 'industrial', dir), {recursive:true});
+    for (const rel of media) {
+      const dest = path.join(src, rel);
+      fs.mkdirSync(path.dirname(dest), {recursive:true});
+      fs.copyFileSync(path.join(ROOT, 'frontend', rel), dest);
+    }
+    fs.writeFileSync(path.join(src, 'assets/industrial/dispatch-polish/unused.png'), 'source only');
+    mod.stage({src, dest:dist, embed, log:()=>{}});
+    A.eq(JSON.parse(fs.readFileSync(path.join(embed, 'loose-assets.json'))), media.map(p => '/' + p).sort(), 'desktop can open both ports and the UI font by exact key');
+    for (const rel of media) A.ok(fs.readFileSync(path.join(dist, rel)).equals(fs.readFileSync(path.join(src, rel))), rel+' is intact in the staged desktop');
+    fs.unlinkSync(path.join(src, media[1]));
+    require('node:assert/strict').throws(()=>mod.plan(src), /outbox\.png/);
   } finally { fs.rmSync(temp, { recursive: true, force: true }); }
   A.ok(/^src-tauri\/frontend-embed\/$/m.test(rd('.gitignore')), 'embedded staging is generated and ignored');
   A.ok(/"frontend-embed",/.test(rd('src-tauri/build.rs')), 'embedded staging invalidates provenance');

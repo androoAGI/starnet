@@ -389,7 +389,7 @@ async function exerciseStrip() {
   // missing dynamic port image in the desktop build.
   const {shouldStage}=await import('../scripts/stage-frontend-dist.mjs');
   const ports=[...view().matchAll(/class="ws-tile ws-port"[^>]*><img[^>]+src="([^"]+)"/g)].map(m=>m[1]);
-  assert.equal(ports.length,2);
+  assert.deepEqual(ports,['assets/industrial/dispatch-polish/intake.png','assets/industrial/dispatch-polish/outbox.png']);
   for(const url of ports) {
     assert.ok(shouldStage(url) && shouldStage(url.slice(0,url.lastIndexOf('/')+1)),url+' missing from desktop staging');
     assert.equal(fs.readFileSync(require('node:path').join(__dirname,'../frontend',url)).readUInt32BE(0),0x89504e47);
