@@ -1449,12 +1449,15 @@ body.no-curve #stage-wrap::before { background: none; box-shadow: none; }
   box-shadow: 0 -6px 20px rgba(0,0,0,.6), 0 0 0 2px rgba(0,0,0,.5);
 }
 .chat-slash[hidden] { display: none; }
-.slash-head { padding: 4px 10px; color: var(--ph-dim); font-size: 11px; letter-spacing: 1.5px; border-bottom: 1px solid var(--ph-faint); position: sticky; top: 0; background: var(--panel); }
+.slash-head { padding: 4px 10px; color: var(--ph-bright); font-size: 11px; letter-spacing: 1.5px; border-bottom: 1px solid var(--ph-faint); position: sticky; top: 0; background: var(--panel); }
 .slash-item { display: flex; align-items: baseline; gap: 9px; padding: 5px 10px; cursor: pointer; }
 .slash-item .slash-name { color: var(--ph-bright); white-space: nowrap; flex: 0 0 auto; }
-.slash-item .slash-desc { color: var(--ph-dim); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.slash-item .slash-desc {
+  color: color-mix(in srgb, var(--ph) 34%, #e4d8cb); font-size: 13px; min-width: 0;
+  white-space: normal; overflow-wrap: anywhere; line-height: 1.28;
+}
 .slash-item.sel { background: var(--ph-faint); }
-.slash-item.sel .slash-desc { color: var(--ph); }
+.slash-item.sel .slash-desc { color: var(--ph-bright); }
 #chat-input { flex: 1; width: auto; min-width: 0; border: none; background: transparent; padding: 4px 2px; }
 #chat-input:focus { box-shadow: none; }
 
@@ -1617,8 +1620,8 @@ body.no-curve #stage-wrap::before { background: none; box-shadow: none; }
 }
 /* which model this picker changes (the focused agent's own) — one dim line under the head */
 .model-dock-scope {
-  grid-column: 1 / -1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  color: var(--ph-dim); font-size: 11px; letter-spacing: .6px;
+  grid-column: 1 / -1; min-width: 0; overflow-wrap: anywhere; white-space: normal; line-height: 1.28;
+  color: color-mix(in srgb, var(--ph) 34%, #e4d8cb); font-size: 11px; letter-spacing: .6px;
 }
 .model-dock-current-model {
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;

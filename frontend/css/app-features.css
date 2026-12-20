@@ -441,6 +441,101 @@ body:has(#terms > .term:not(.term-min-hidden)) #nav-coach { visibility: hidden; 
   .sk-prov { grid-template-columns: 1fr; gap: 2px; }
 }
 
+/* The market installs for the crew. Link imports have their own agent and review. */
+#screen-game #terms .term:not(.pw) .con-sec[data-section="market"] {
+  --market-ink: color-mix(in srgb, var(--ph-bright) 25%, #fff3e4);
+  --market-sub: color-mix(in srgb, var(--ph) 27%, #ddd4c9);
+  --market-edge: rgba(var(--ph-rgb),.27);
+  --market-pane: linear-gradient(115deg,rgba(var(--ph-rgb),.09),rgba(var(--ph-rgb),.015)),rgba(6,5,10,.4);
+  & .con-sec-body { container: skill-market / inline-size; overflow-wrap: anywhere; }
+  & .con-sec-desc {
+    color: var(--market-ink) !important; line-height: 1.25; margin: 0 0 12px !important; opacity: 1;
+    border: none !important; padding: 0 !important;
+  }
+  & .con-sec-desc::before, & .sk-link-scope::before {
+    content: ''; display: inline-block; width: 7px; height: 7px; margin: 0 9px 1px 2px;
+    background: var(--gold); transform: rotate(45deg); box-shadow: 0 0 0 2px rgba(var(--gold-rgb),.16);
+  }
+  & :is(#skm-filters,#skm-list,.sk-link-panel,.sk-more-ways,.sk-exchange-preview) {
+    min-width: 0; max-width: 100%; box-sizing: border-box;
+  }
+  & #skm-filters {
+    display: grid; grid-template-columns: .65fr 1.88fr 1.28fr 1.22fr 1fr;
+    gap: 4px; padding: 4px !important; width: 100%; margin: 0 0 12px;
+  }
+  & #skm-filters .cc-filter {
+    white-space: normal !important; min-height: 36px; height: auto !important;
+    padding: 7px 4px !important; line-height: 1.15 !important; letter-spacing: .4px !important; min-width: 0;
+  }
+  & #skm-list { gap: 12px; }
+  & :is(.loading,.sk-loading,.cc-blurb,.skm-shelf > .mc-hint,.mc-hint:not(.skm-warn,.skm-result),
+         .cc-chip,.skm-files,.skm-files .dim,.sk-link-scope,#sk-link-help,.sk-desc,.sk-prov code,.sk-prov a,.sk-badge.free) {
+    color: var(--market-sub); line-height: 1.3; opacity: 1;
+  }
+  & :is(.mc-notice,.skm-warn) { color: var(--gold); opacity: 1; }
+  & :is(.mc-notice,.skm-warn,.sk-exchange-note) { line-height: 1.35; overflow-wrap: anywhere; }
+  & .skm-shelf { gap: 6px; }
+  & .skm-shelf > .mc-hint { margin: 0 0 5px; }
+  & :is(.skm-shelf > .sec,#ab-exchange) .sec-l { color: var(--gold); letter-spacing: 1px; }
+  & :is(.sec,.cc-identity b,.cc-chip,.cc-badge,.sk-badge,.sk-name,.sk-package-file summary) {
+    min-width: 0; white-space: normal; height: auto; line-height: 1.2; overflow: visible;
+  }
+  & .cc-group > summary {
+    padding: 9px 12px; background: var(--market-pane); border: 1px solid var(--market-edge);
+    margin: 0; border-radius: 8px; gap: 7px;
+  }
+  & .cc-group > summary:is(:focus-visible,:hover) { border-color: var(--ph-bright); }
+  & .cc-group > summary::after, & .sec-tag { color: var(--market-sub); }
+  & .cc-grid { grid-template-columns: repeat(auto-fit,minmax(min(100%,260px),1fr)); gap: 8px; }
+  & .cc-card, & .cc-head, & .cc-identity, & .sk-card-main { min-width: 0; }
+  & .cc-card { min-height: 0; gap: 8px; padding: 12px; }
+  & .cc-card > .cc-head { min-height: 0; gap: 10px; }
+  & .cc-card > .cc-blurb { display: block; overflow: visible; }
+  & .cc-card > .cc-details { padding-top: 5px; }
+  & .cc-card > .cc-setup-hint { margin: 0; }
+  & .cc-card > .cc-acts { min-height: 0; }
+  & .cc-details-body { grid-template-columns: minmax(0,1fr); }
+  & .cc-acts, & .sk-name-row, & .sk-exchange-row { flex-wrap: wrap; gap: 7px; }
+  & :is(.sec-l,.cc-identity b,.cc-details summary,.sk-more-ways summary,.sk-name,.sk-package-file code) { color: var(--market-ink); }
+  & :is(.cc-acts button,.consent-btn,.sk-place,.sk-more-ways summary) {
+    min-width: 0; max-width: 100%; box-sizing: border-box; white-space: normal !important;
+    height: auto !important; line-height: 1.2 !important; overflow-wrap: anywhere;
+  }
+  & :is(button,input,summary):focus-visible { outline: 2px solid var(--ph-bright); outline-offset: -3px; }
+  & #ab-exchange { margin: 18px 0 8px; }
+  & .sk-link-panel {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; background: var(--market-pane);
+    border: 1px solid var(--market-edge); border-radius: 10px; padding: 13px; margin: 0 0 8px;
+  }
+  & .sk-link-panel label { color: var(--market-ink); margin: 0; letter-spacing: .75px; }
+  & .sk-link-scope { margin-left: auto; }
+  & .sk-link-scope::before { background: var(--ph-bright); }
+  & .sk-exchange-row { width: 100%; flex-direction: row; }
+  & .sk-exchange-row input { flex: 1 1 165px; min-width: 0; width: auto; }
+  & .sk-exchange-row input::placeholder { color: var(--market-sub); opacity: .94; }
+  & #sk-link-help { margin: 0; }
+  & .sk-more-ways { padding: 0 12px; border: 1px solid var(--market-edge); border-radius: 9px; }
+  & .sk-more-ways > summary { padding: 9px 0; }
+  & .sk-more-ways .consent-btn { flex: 1 1 auto; }
+  & .sk-more-ways input { flex-basis: calc(50% - 6px); }
+  & .sk-more-ways label.consent-btn { width: fit-content; }
+  @container skill-market (max-width: 545px) {
+    & #skm-filters { grid-template-columns: repeat(12,minmax(0,1fr)); }
+    & #skm-filters .cc-filter:first-child { grid-column: span 4; }
+    & #skm-filters .cc-filter:nth-child(2) { grid-column: span 8; }
+    & #skm-filters .cc-filter:nth-child(n+3) { grid-column: span 4; }
+    & .sk-link-scope { margin-left: 0; }
+    & .sk-prov { grid-template-columns: minmax(0,1fr); gap: 2px; }
+  }
+  @container skill-market (max-width: 360px) {
+    & #skm-filters .cc-filter:nth-child(n+3) { grid-column: span 6; }
+    & #skm-filters .cc-filter:last-child { grid-column: 1 / -1; }
+    & .sk-exchange-row { flex-direction: column; }
+    & .sk-exchange-row input { flex-basis: auto; width: 100%; }
+    & .sk-link-panel { padding: 10px; }
+  }
+}
+
 /* SKILLS redesign (legibility) — a real ON/OFF pill SWITCH (the user's choice) + a SEPARATE readiness chip (the
    floor's grant), so the two axes never collapse into one ambiguous string. State sections group the library by
    READY / NEEDS GEAR / OFF; the PLACE button deep-links a locked card's missing gear into the real REFIT surface. */
