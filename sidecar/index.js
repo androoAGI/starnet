@@ -22050,7 +22050,7 @@ async function handleRun(req, res) {
          per worker would pay N aux calls for one task and race N batches into one deck). The spend is still
          bounded exactly as before: AuxGovernor's per-run-end budget, the per-agent cooldown, and the salience gate
          all sit downstream of this flag. */
-      reflect: true,
+      reflect: !(body && body.firstTrial === true),  // A one-time trial must not teach preferences from its transcript.
       recovery,
       recurring,      // salience signal: did the mint detector see this task shape before? (decision 3)
       lead: true      // Stage 2: ONLY the browser-commanded run is a lead — it alone gets the orchestrator object

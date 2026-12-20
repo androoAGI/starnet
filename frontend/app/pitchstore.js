@@ -379,7 +379,9 @@ const PitchStore = (() => {
     if (!ready() || !String(task || '').trim()) return false;
     const sent = !(typeof Chat !== 'undefined' && Chat.isBusy && Chat.isBusy()) &&
       !(typeof Harness !== 'undefined' && Harness.configured && !Harness.configured()) &&
-      deps.launchDirective && deps.launchDirective(task);
+      deps.launchDirective && deps.launchDirective(task, {
+        firstTrial: !!(state.firstMove && typeof Dossier !== 'undefined' && deps.getPurpose && deps.getPurpose() === Dossier.EXPLORING)
+      });
     if (sent) {
       state.handoffPending = false; state.starterDone = true; delete state.firstMove; save();
       // the first task went out for the Commander, not from the composer: put it in the composer's ArrowUp recall like a

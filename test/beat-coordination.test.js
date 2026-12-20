@@ -160,7 +160,7 @@ A.ok(/return\s*\{[^}]*\bclearNudge\b/.test(chatSrc), 'clearNudge is exported (so
 
 // A preference question on the first task must keep its answer buttons when a post-run prompt comes due.
 {
-  const sent = [], activeChoiceRows = new Set();
+  const sent = [], trials = [], activeChoiceRows = new Set();
   const element = () => ({
     children: [], classList: { add() {} }, addEventListener() {},
     appendChild(child) { this.children.push(child); child.parentNode = this; },
@@ -170,18 +170,20 @@ A.ok(/return\s*\{[^}]*\bclearNudge\b/.test(chatSrc), 'clearNudge is exported (so
   const ctx = {
     log, activeChoiceRows, pendingTaskQuestion: null, document: { createElement: element },
     row: () => ({ d: element(), body: element() }), clearEmptyState() {}, clearNudge() {},
-    autoscroll() {}, taskQuestionDoor() {}, vanish() {}, Fork: {}, send: text => sent.push(text),
+    autoscroll() {}, taskQuestionDoor() {}, vanish() {}, Fork: {},
+    send: (text, opts) => { sent.push(text); trials.push(opts.firstTrial); },
     liveVoiceCall: () => false, studyBlocked: () => false, isBusy: () => false
   };
   const names = ['choices', 'clearChoices', 'offerFork', 'taskQuestionLive', 'momentBlocked', 'addUser'];
   require('node:vm').runInNewContext(names.map(name => functionSourceIn(chatSrc, name)).join('\n'), ctx);
-  const ask = () => ctx.offerFork({ question: 'Which tone?', options: ['Mysterious', 'Playful'] }, 'first');
+  const ask = () => ctx.offerFork({ question: 'Which tone?', options: ['Mysterious', 'Playful'], firstTrial: true }, 'first');
   ctx.choices([{ label: 'Unrelated' }], () => {});
   A.ok(!ctx.momentBlocked(), 'ordinary choices do not block the post-run slot');
   ask();
   A.ok(ctx.taskQuestionLive() && ctx.momentBlocked(), 'an unanswered fork owns the slot');
   log.children[0].children[0].onclick();
   A.eq(sent, ['Mysterious'], 'a click continues the first task with the chosen preference');
+  A.eq(trials, [true], 'a follow-up keeps the one-time trial out of automatic memory');
   A.ok(!ctx.momentBlocked(), 'answering releases the slot');
   ask();
   const stale = log.children[0].children[0];

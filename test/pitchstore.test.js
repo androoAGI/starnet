@@ -326,6 +326,21 @@ A.eq(PitchStore._decide({ reason: 'done', agentId: 'agent' }), { go: true, reaso
       A.eq(sent.at(-1), pick.task, 'latest correction, not old proposal, goes to agent');
       A.eq(PitchStore.handoffPending(), false, 'dispatched task completes handoff');
       A.eq(await PitchStore.offerHandoff(), null, 'completed handoff does not repeat');
+      {
+        const previousDossier = global.Dossier;
+        global.Dossier = require('../frontend/app/dossier.js');
+        const flags = [];
+        const captureTrial = (text, options) => { flags.push(options.firstTrial); return true; };
+        for (const purpose of [global.Dossier.EXPLORING, 'A real mission']) {
+          PitchStore.reset();
+          PitchStore.init({ getPurpose: () => purpose, launchDirective: captureTrial });
+          PitchStore.armFirstMove('Name my story');
+          PitchStore.startHandoff('Name my story');
+        }
+        A.eq(flags, [true, false], 'only a one-time trial opts out of automatic memory');
+        if (previousDossier === undefined) delete global.Dossier;
+        else global.Dossier = previousDossier;
+      }
       PitchStore.reset(); PitchStore.init(hd);
       dlg.node = async cfg => {
         A.ok(cfg.lines[0].text.includes('Learn to build my own game.'), 'cold handoff references saved purpose');
