@@ -4,71 +4,96 @@
 const { createHash } = require('node:crypto');
 const { cleanWords } = require('./deskproof.js');
 
-const presets = new Map([
-  ['careful', { approvalMode: 'ask', executionProfile: 'station-gear' }],
-  ['balanced', { approvalMode: 'ask', executionProfile: 'trusted-project' }],
-  ['open', { approvalMode: 'full', executionProfile: 'this-computer' }]
-]);
+const presets = new Set(['careful', 'balanced', 'open']);
 
-const isolated = a => a.executionProfile === 'remote-ssh' || a.executionProfile === 'safe-cell';
-function question(preset, roster, fits) {
-  const full = preset === 'open', gear = preset === 'careful';
-  const count = roster.size;
-  const all = count === 1 ? 'the only crew member' : 'all ' + count + ' crew members';
+function describe(a, next) {
+  if (next.approvalMode === 'ask') {
+    if (a.executionProfile === 'remote-ssh') return 'Keep Remote SSH';
+    if (a.executionProfile === 'safe-cell') return 'Keep Safe Cell';
+    if (a.executionProfile === 'trusted-project') return 'Keep Trusted Project';
+    return (a.executionProfile === 'station-gear' ? 'Station Gear' : 'This Computer') + ' → TRUSTED PROJECT';
+  }
+  switch (next.executionProfile) {
+    case 'remote-ssh': return 'Remote SSH only · no local access';
+    case 'safe-cell': return 'Safe Cell kept · commands blocked under Full Access, other local access applies';
+    case 'station-gear': return 'Station Gear kept · full local access';
+    case 'trusted-project': return 'Trusted Project kept · approved folders only';
+    case 'this-computer': return (a.executionProfile === 'trusted-project' ? 'Trusted Project → ' : '') + 'THIS COMPUTER · whole local computer';
+  }
+}
+
+function question(full, targets, next, fits) {
+  const count = targets.size;
+  const all = count === 1 ? 'this agent' : 'all ' + count + ' crew members';
   const names = new Map(), duplicates = new Set(), seen = new Set();
-  for (const [id, a] of roster) {
+  for (const [id, a] of targets) {
     const name = cleanWords(a.name, 40).replace(/\s+/g, ' ') || id;
     if (seen.has(name)) duplicates.add(name);
     seen.add(name);
     names.set(id, name);
   }
-  const list = [...names].map(([id, name]) => duplicates.has(name) ? name + ' (' + id + ')' : name);
-  const moved = [...roster.values()].filter(isolated);
-  const source = [...new Set(moved.map(a => a.executionProfile === 'remote-ssh' ? 'Remote SSH' : 'Safe Cell'))].join(' and ');
-  const title = full ? 'StarNet — Full Access for your crew' : gear ? 'StarNet — change where agents run' : 'StarNet — approved project folders';
-  const verb = full ? 'Give Full Access' : gear ? 'Use station gear' : 'Use project folders';
-  const ask = full ? 'Give ' + all + ' FULL ACCESS on THIS COMPUTER?' :
-    'Set ' + all + ' to ' + (gear ? 'STATION GEAR' : 'TRUSTED PROJECT') + ' and ask before risky steps?';
+  const groups = new Map();
+  for (const [id, name] of names) {
+    const label = describe(targets.get(id), next.get(id));
+    if (!groups.has(label)) groups.set(label, []);
+    groups.get(label).push(duplicates.has(name) || count === 1 ? name + ' (' + id + ')' : name);
+  }
+  const title = full ? 'StarNet — Full Access' : 'StarNet — approved project folders';
+  const verb = full ? 'Give Full Access' : 'Use project folders';
+  const ask = full ? 'Give ' + all + ' FULL ACCESS within the limits below?' : 'Use approved folders for local work and ask before risky steps?';
+  const local = [...next.values()].some(r => !['remote-ssh','trusted-project'].includes(r.executionProfile));
   const effect = full
-    ? 'They can run commands, change files and use connected accounts without asking, including on existing unattended jobs.'
-    : gear ? 'They use the station’s default environment, which may run commands locally.' : 'They can work in the project folders you approve.';
-  const detail = effect + (source ? ' This replaces ' + source + ' for ' + moved.length + (moved.length === 1 ? ' agent.' : ' agents.') : '') +
-    ' Autonomy and paused schedules stay as they are.';
-  const summary = ask + '\n\n' + list.join(', ') + '\n\n' + detail;
-  // For an unusually long roster, name the entire set by count. Never let
-  // the desktop truncate a partial list or the description of the authority.
-  return { title, verb, summary: fits(summary) ? summary : ask + '\n\n' + detail };
+    ? 'No approval prompts, including for existing unattended jobs. ' +
+      (local ? 'Local access includes protected files, apps and screen control. ' : '') +
+      'Available tools can change files and use connected accounts.'
+    : 'Remote SSH and Safe Cell stay where they are.';
+  const detail = effect + ' Autonomy and paused schedules stay as they are.';
+  const render = compact => ask + '\n\n' + [...groups].map(([label, agents]) =>
+    label + ' — ' + (compact ? agents.length + (agents.length === 1 ? ' agent' : ' agents') : agents.join(', '))).join('\n') + '\n\n' + detail;
+  const summary = render(false);
+  // Compact large rosters by reach. Never truncate the actual authority.
+  return { title, verb, summary: fits(summary) ? summary : render(true) };
 }
 
-function applyCrewAccess(request, { roster, raw, pending, blocked, confirm, fits, save, json }) {
-  const next = presets.get(request && request.preset);
-  const members = request && request.members;
-  if (!next || !Array.isArray(members) || !members.length) return json(400, { ok: false, error: 'Invalid crew access choice.' });
+function applyCrewAccess(request, { roster, raw, pending, blocked, confirm, fits, save, json, fullAccessReach }) {
+  const { preset, members, agentId } = request || {};
+  if (!presets.has(preset) || !Array.isArray(members) || !members.length) return json(400, { ok: false, error: 'Invalid crew access choice.' });
   if (blocked) return json(409, { ok: false, error: blocked });
-  const seen = new Set();
   const stale = () => json(409, { ok: false, error: 'The crew changed. Review the current access before trying again.' });
-  if (members.length !== roster.size) return stale();
+  if (agentId !== undefined && (!roster.has(agentId) || members.length !== 1 || members[0]?.agentId !== agentId)) return stale();
+  const targets = agentId === undefined ? roster : new Map([[agentId, roster.get(agentId)]]);
+  if (members.length !== targets.size) return stale();
+  const seen = new Set();
   for (const m of members) {
-    const a = m && roster.get(m.agentId);
+    const a = m && targets.get(m.agentId);
     if (!a || seen.has(m.agentId) || m.name !== a.name || m.approvalMode !== a.approvalMode || m.executionProfile !== a.executionProfile) return stale();
     seen.add(m.agentId);
   }
-  const changed = [...roster].filter(([, a]) => a.approvalMode !== next.approvalMode || a.executionProfile !== next.executionProfile);
-  // Even an ask-first preset can move execution off SSH or out of a container.
-  const raises = changed.some(([, a]) => isolated(a) || next.approvalMode === 'full' || (next.executionProfile === 'trusted-project' && a.executionProfile !== next.executionProfile));
-  if (raises) {
-    // The desk scope has a size cap. Bind the entire server-side roster (including
-    // the agent identities and their current permissions) and both target axes.
-    const scope = createHash('sha256').update(JSON.stringify([next, [...roster]])).digest('hex');
-    if (!confirm(scope, question(request.preset, roster, fits))) return;
+  // Turning Full Access off never changes a reach. Project setup is a
+  // separate choice for an already-asking crew and always names any move.
+  const full = preset === 'open';
+  const projects = preset === 'balanced' && !members.some(m => m.approvalMode === 'full');
+  const next = new Map();
+  const changed = [...targets].filter(([id, a]) => {
+    const executionProfile = full ? fullAccessReach(a)
+      : projects && ['station-gear', 'this-computer'].includes(a.executionProfile) ? 'trusted-project' : a.executionProfile;
+    const approvalMode = full ? 'full' : 'ask';
+    next.set(id, {approvalMode, executionProfile});
+    return approvalMode !== a.approvalMode || executionProfile !== a.executionProfile;
+  });
+  if (changed.length && (full || projects)) {
+    const scope = createHash('sha256').update(JSON.stringify([agentId, preset, [...targets], [...next]])).digest('hex');
+    if (!confirm(scope, question(full, targets, next, fits))) return;
   }
 
   // Synchronous through the sealed durable write. Either every permission is
   // recorded or all in-memory rows and pending upgrade markers are restored.
   if (changed.length) {
     const markers = [...pending];
-    for (const [id, a] of changed) roster.set(id, { ...a, ...next });
-    pending.clear();
+    for (const [id, a] of changed) {
+      roster.set(id, { ...a, ...next.get(id) });
+      pending.delete(id);
+    }
     let saved = false;
     try { saved = save(); }
     finally {
@@ -78,9 +103,9 @@ function applyCrewAccess(request, { roster, raw, pending, blocked, confirm, fits
       }
     }
     if (!saved) return json(500, { ok: false, error: 'Could not save crew access. Nothing changed.' });
-    for (const [id] of changed) raw.set(id, { ...raw.get(id), ...next });
+    for (const [id] of changed) raw.set(id, { ...raw.get(id), ...next.get(id) });
   }
-  return json(200, { ok: true, crewAccess: [...roster].map(([agentId, a]) => ({ agentId, approvalMode: a.approvalMode, executionProfile: a.executionProfile })) });
+  return json(200, { ok: true, crewAccess: [...next].map(([agentId, a]) => ({ agentId, ...a })) });
 }
 
 module.exports = { applyCrewAccess };

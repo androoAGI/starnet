@@ -2524,18 +2524,18 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (!view || !view.authority || !Array.isArray(view.toolsets)) throw Error('Access unavailable');
         const authority = view.authority;
         const summary = body.querySelector('[data-goconfig="ag-approval-card"] .ag-setup-val');
-        // ORG P21: the summary speaks the ONE ACCESS posture words. FULL ACCESS only when the live authority is unrestricted;
-        // otherwise the agent's saved posture if it is an asking one, else custom — never a posture the live answer contradicts.
+        // Full Access can be restricted to projects or a remote host. Approval
+        // comes from the live source, reach from the saved profile.
         const askingPosture = () => { const AP = agentPostureOf(a); return (AP && AP.approval === 'ask') ? AP.label : 'custom'; };
         // the value is the posture word alone (the tile is narrow); what it means rides the row's tip
-        if (summary) summary.textContent = authority.unrestricted ? 'FULL ACCESS' : askingPosture();
+        if (summary) summary.textContent = authority.source || authority.unrestricted ? 'FULL ACCESS' : askingPosture();
         // FULL ACCESS that comes from OUTSIDE this agent (the launch environment or the station-wide switch) beats its
         // saved answer: CONFIG › ACCESS says so instead of showing the saved posture as if it were in force.
         const overrideBy = !['environment', 'station'].includes(authority.source) ? ''
           : authority.source === 'environment' ? 'the SKYNET_FULL_ACCESS launch setting' : 'station override';
         body.querySelector('#ag-access-chips')?.showAccess?.(authority, overrideBy);
         const accessRow = body.querySelector('[data-goconfig="ag-approval-card"]');
-        if (accessRow && accessRow.dataset) accessRow.dataset.tip = (authority.unrestricted
+        if (accessRow && accessRow.dataset) accessRow.dataset.tip = (authority.source
           ? 'never asks first' + (overrideBy ? ', set by ' + overrideBy : '') : 'asks first; standing grants apply') + ' · change it in CONFIG › ACCESS';
         const SP = agentPostureOf(a);
         const groupSummary = body.querySelector('#cf-grp-behaves .cf-group-summary');
@@ -2551,7 +2551,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         }
         const reach = body.querySelector('#ag-execution-plain');
         const filesystem = authority.profile === 'this-computer' && !authority.unrestricted ? 'Local files' : authority.filesystemLabel;
-        if (reach) reach.textContent = filesystem + (authority.unrestricted ? '. Full Access overrides the saved profile below.' : '. The selected profile and standing grants apply.');
+        if (reach) reach.textContent = filesystem + (authority.source && authority.profile === 'safe-cell'
+          ? '. Safe Cell stays selected. Commands are blocked while Full Access is on.'
+          : authority.unrestricted ? '. Full Access overrides the saved profile below.' : '. The selected profile and standing grants apply.');
         const html = '<p><b>' + esc(authority.approvalLabel) + '</b><br>' + esc(filesystem) + ' · ' + esc(authority.profileLabel) + '</p>' +
           '<div class="perk-grid">' + view.toolsets.map(t => '<div class="perk' + (t.available ? ' on' : '') + '"><div class="perk-name">' + esc(t.label) + '</div><div class="perk-stat">' +
             (t.available ? (t.consentGated ? 'AVAILABLE · risky actions may ask' : 'AVAILABLE') : !t.enabled ? 'SWITCHED OFF' : 'NEEDS GEAR OR ACCESS') +
@@ -3001,7 +3003,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // Per-agent APPROVAL posture (dossier CONFIG card): the same ASK / FULL ACCESS choice as the create screen,
   // changeable any time — until now the ONLY post-create path was the /yolo slash command in COMMS, which most
   // Commanders never find (a creation-time picker with no live-app twin — the codex-sign-in escape class).
-  // Applies via access.config.setApproval → pushRoster, so the sidecar's per-run consent gate flips with it.
+  // The same sealed per-agent choice powers both the slider and the exact approval buttons.
   // Ordered SAFEST → BROADEST, and each rung carries the two things a first-time reader actually needs:
   // `reach` (1–4, drawn as a meter so the ladder is visible without reading five labels) and `plain` —
   // one ordinary sentence naming what of YOUR computer this profile can touch. The technical columns
@@ -3045,32 +3047,27 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   ];
   const initiativeLabel = (id) => { const r = INITIATIVE_RUNGS.find(x => x.id === id); return r ? r.label : String(id || '').toUpperCase(); };
   const STATION_POSTURES = [
-    { id: 'careful', label: 'CHECK WITH ME', approval: 'ask', profile: 'station-gear',
-      blurb: 'Station tools only. Asks before risky steps. Autonomy stays unchanged.',
-      agentBlurb: 'Station tools · asks first' },
-    { id: 'balanced', label: 'LET IT WORK', approval: 'ask', profile: 'trusted-project',
-      blurb: 'Asks first in approved folders. Autonomy stays unchanged.',
-      agentBlurb: 'Approved folders · asks first' },
-    { id: 'open', label: 'FULL ACCESS', approval: 'full', profile: 'this-computer',
-      blurb: 'Can run commands and change files on this computer without asking. Autonomy stays unchanged.',
-      agentBlurb: 'Whole computer · no prompts' }
+    { id: 'careful', label: 'CHECK WITH ME', approval: 'ask',
+      blurb: 'Ask before risky steps. Keep current reach. Autonomy stays unchanged.',
+      agentBlurb: 'Ask first · keep current reach' },
+    { id: 'balanced', label: 'LET IT WORK', approval: 'ask',
+      blurb: 'Turn off Full Access first. Review project access for local work. Autonomy stays unchanged.',
+      agentBlurb: 'Ask first · review project access' },
+    { id: 'open', label: 'FULL ACCESS', approval: 'full',
+      blurb: 'Use available tools without asking. Review each agent’s reach. Autonomy stays unchanged.',
+      agentBlurb: 'No prompts · review reach' }
   ];
   // A preset describes reach and approval only. Autonomy has its own controls.
-  const agentPostureOf = (a) => STATION_POSTURES.find(P =>
-    (a && a.approvalMode === 'full' ? 'full' : 'ask') === P.approval && executionProfileId(a) === P.profile) || null;
+  const agentPostureOf = (a) => a && STATION_POSTURES.find(P => P.id === (a.approvalMode === 'full'
+    ? 'open' : executionProfileId(a) === 'trusted-project' ? 'balanced' : 'careful'));
   async function saveApproval(a, mode) {
-    if (!a || !present.includes(a) || !access.config.setApproval(a.id, mode)) return false;
-    return await App.configSynced() === true && present.includes(a) && a.approvalMode === mode;
+    return savePosture(a, STATION_POSTURES[mode === 'full' ? 2 : 0]);
   }
-  // Changing a project or SSH fence while still full can expose the local computer.
-  // Confirm ASK first on a downgrade. On a raise, confirm reach before granting access.
+  // One agent uses the same sealed, reach-aware operation, scoped to its own identity.
   async function savePosture(a, P) {
     if (!a || !present.includes(a)) return false;
-    const lower = a.approvalMode === 'full' && P.approval === 'ask';
-    if (lower && !await saveApproval(a, P.approval)) return false;
-    if (!await access.config.setExecutionProfile(a.id, P.profile)) return false;
-    if (!lower && !await saveApproval(a, P.approval)) return false;
-    return present.includes(a) && agentPostureOf(a) === P;
+    const error = await access.config.setCrewAccess([a], P, true);
+    return !error && present.includes(a) && a.approvalMode === P.approval;
   }
   // the fallback is the DEFAULT profile by id, never EXECUTION_PROFILES[0] — the array is ordered by reach,
   // so an index-based fallback would silently relabel an unknown profile as the narrowest one.
@@ -3137,16 +3134,18 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const remote = executionProfileId(a) === 'remote-ssh';
     const chip = (id, label, desc, sel) =>
       '<button type="button" class="ov-vchip' + (sel ? ' sel' : '') + '" data-approval="' + id + '" data-name="' + esc(label) + '" data-tip="' + esc(desc) + '" aria-pressed="' + (sel ? 'true' : 'false') + '">' + esc(label) + '</button>';
+    const cell = executionProfileId(a) === 'safe-cell';
     return '<div class="cf-card" id="ag-approval-card">' +
       '<div class="cf-head"><span class="cf-file">approval prompts</span></div>' +
       '<div class="cf-desc">' + (remote
         ? 'Full Access lifts the folder limit <b>on that machine only</b>. No local control.'
+        : cell ? 'Safe Cell stays selected. Full Access blocks commands, but allows local files and screen control.'
         : fenced ? 'Full Access stays inside approved project folders. No prompts.'
         : 'Full Access allows files, commands and screen control on this computer without asking.' +
           (lifts ? ' This changes Trusted Project to This Computer.' : '')) + '</div>' +
       '<div class="ov-vchips" id="ag-approval-chips">' +
         chip('ask', 'ASK FOR APPROVAL', 'stops to check with you before it writes, runs, or reaches out', !full) +
-        chip('full', 'FULL ACCESS', remote ? 'never asks; any command on its own machine, nothing on this computer' : fenced ? 'never asks, inside your approved project folders only' : 'uses the whole local computer without approval prompts', full) +
+        chip('full', 'FULL ACCESS', cell ? 'Safe Cell keeps commands blocked. Other local access applies.' : remote ? 'never asks; any command on its own machine, nothing on this computer' : fenced ? 'never asks, inside your approved project folders only' : 'uses the whole local computer without approval prompts', full) +
       '</div>' +
       '<div id="ag-approval-msg" class="msg"></div>' +
     '</div>';
@@ -3407,14 +3406,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           return;
         }
         apDisarm();
-        if (!(access.config && access.config.setApproval)) { setApMsg('approval change unavailable', false); sfx('bad'); return; }
-        const ok = access.config.setApproval(a && a.id, id);
-        if (ok === false) { setApMsg('could not change approval', false); sfx('bad'); return; }
+        if (!access.config?.setCrewAccess) { setApMsg('approval change unavailable', false); sfx('bad'); return; }
         apWrap.inert = true;
-        const synced = await App.configSynced().catch(() => false);
+        const synced = await saveApproval(a, id).catch(() => false);
         apWrap.inert = false;
         if (!synced || a.approvalMode !== id) { setApMsg('Approval change not confirmed.', false); sfx('bad'); return; }
-        notify(id === 'full' ? ((a && a.name) || 'agent') + (executionProfileId(a) === 'remote-ssh' ? ' now has Full Access on its own remote machine' : ' now has Full Access over the local computer') : ((a && a.name) || 'agent') + ' will ask before risky moves again', id === 'full' ? 'warn' : 'good');
+        notify((a.name || a.id) + ' · ' + CrewAccess.describe(agentPostureOf(a).id, [a]), id === 'full' ? 'warn' : 'good');
         sfx('click'); rerender('agents');
       }));
     }
@@ -3429,18 +3426,21 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           ok = await savePosture(a, P);
         } finally {
           advanced.inert = false;
-          notify(ok ? name + ' set to ' + P.label : name + ' access change not confirmed', ok ? (P.id === 'open' ? 'warn' : 'good') : 'bad');
+          notify(ok ? name + ' · ' + CrewAccess.describe(agentPostureOf(a).id, [a]) : name + ' access change not confirmed', ok ? (P.id === 'open' ? 'warn' : 'good') : 'bad');
           if (accWrap.isConnected) rerender('agents');
         }
       };
       const update = CrewAccess.mount(accWrap, STATION_POSTURES, applyOne, sfx, name);
       accWrap.showAccess = (authority, override, failed) => {
-        const lock = failed ? 'UNAVAILABLE' : !authority ? 'CHECKING…' : override ? 'OVERRIDE ON' :
-          !(access.config?.setApproval && access.config?.setExecutionProfile) ? 'READ ONLY' : '';
         const saved = agentPostureOf(a);
-        const current = !lock && saved && (saved.id === 'open' ? authority.unrestricted : !authority.source) ? saved : null;
-        update({ key: [lock, override, a.approvalMode, executionProfileId(a)].join('|'), current, lock,
+        const stale = authority && !override && (authority.profile !== executionProfileId(a) ||
+          (saved.id === 'open') !== (authority.source === 'agent'));
+        const lock = failed ? 'UNAVAILABLE' : !authority ? 'CHECKING…' : override ? 'OVERRIDE ON' :
+          stale ? 'REVIEW ACCESS' : !access.config?.setCrewAccess ? 'READ ONLY' : '';
+        const current = !lock ? saved : null;
+        update({ key: [lock, override, a.approvalMode, executionProfileId(a), current?.id].join('|'), current, lock, agents: [a],
           summary: failed ? 'Reopen to check access.' : !authority ? 'Checking access…' : override ? 'Full Access for all agents. Change the override in Settings.'
+            : stale ? 'Access changed. Open Settings → Permissions to check the current limits.'
             : lock ? 'Access controls unavailable.' : 'Custom limits. See More options.' });
       };
       accWrap.showAccess(null);
@@ -8480,7 +8480,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         // rung names come from INITIATIVE_RUNGS (the ONE table trust offers and PERMISSIONS notices read too)
         INITIATIVE_RUNGS.map(r => '<button class="set-theme" data-init="' + r.id + '" data-tip="' + esc(r.tip) + '">' + esc(r.label) + '</button>').join('') +
       '</div>' +
-      '<p class="mc-hint">Permissions presets also set autonomy.</p>' +
+      '<p class="mc-hint">Changing crew access leaves Autonomy unchanged.</p>' +
       '<details class="cf-group set-fold" id="auto-direction-fold"><summary><h4 class="ms-h">FINE-TUNE <span class="dim">Reach, pace &amp; focus</span></h4></summary>' +
       '<div class="set-sub"><span class="set-sub-k">REACH</span><span class="set-sub-d">how far an unattended action may go</span></div>' +
       '<div class="set-themes" id="auto-reach">' +
@@ -9733,11 +9733,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         const holders = present.filter(a => a && (bypassOn || a.approvalMode === 'full'));
         const remote = holders.filter(a => executionProfileId(a) === 'remote-ssh').length;
         const projects = holders.filter(a => reachFencedId(executionProfileId(a))).length;
-        const local = holders.length - remote - projects;
+        const cells = holders.filter(a => executionProfileId(a) === 'safe-cell').length;
+        const local = holders.length - remote - projects - cells;
         glanceWrap.classList.toggle('loud', bypassOn);
         glanceWrap.innerHTML =
           (local ? '<p class="pg-floor">Full Access includes protected files, commands, apps and screen control, even unattended.</p>' : '') +
           (remote ? '<p class="pg-floor">Remote SSH access stays on the remote machine.</p>' : '') +
+          (cells ? '<p class="pg-floor">Safe Cell blocks commands under Full Access. Local files and screen control are still available.</p>' : '') +
           (projects ? '<p class="pg-floor">Trusted Project access stays inside approved folders.</p>' : '') +
           (bypassOn && !snap.envFullAccess ? '<p class="pg-floor">Turn the station override off in <b>Advanced</b>.</p>' : '') +
           (snap.loaded && snap.sealed === false ? '<p class="pg-floor pg-unsealed">Permissions unsealed. Programs running as you could change Full Access.</p>' : '');
@@ -9769,7 +9771,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           : (present.length - noPrompt) + ' of ' + present.length + ' ' + (present.length - noPrompt === 1 ? 'asks' : 'ask') +
             ' before risky steps. A preset changes the whole crew.';
         const key = JSON.stringify([lock, snap.envFullAccess, present.map(a => [a.id, a.name, a.approvalMode, executionProfileId(a)])]);
-        updateAccess({ key, lock, current: activePosture(), summary });
+        const label = noPrompt ? 'MIXED ACCESS' : 'ASK · MIXED REACH';
+        updateAccess({ key, lock, current: activePosture(), summary, agents: present, label });
       };
       /* (`permCrewOpen` is module-scope — see its declaration up top. paintCrew replaces every row
          wholesale, which is deliberate ("nothing survives to leak"), and it is also driven by the 1s
@@ -9786,7 +9789,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         }
         if (!present.length) { crewList.innerHTML = '<p class="set-about">No crew yet.</p>'; return; }
         const can = !!(access.config && access.config.setExecutionProfile);
-        const canAsk = !!(access.config && access.config.setApproval);
+        const canAsk = !!access.config?.setCrewAccess;
         const truth = lastTruth;
         /* The block-2 override outranks every per-agent ASKS FIRST setting. A row that keeps printing
            "ASKS" while the switch is ON is the app asserting a state the harness will not honour — the
@@ -9860,29 +9863,19 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           // and "whole-station override is ON · returns to FU…" cut off the one fact it is there for (the badge says FULL ACCESS)
           const stateLine = overridden
             ? (AP ? 'returns to ' + AP.label : 'returns to its custom mix') + ' when the override is off'
-            : (AP ? AP.agentBlurb : fenced ? 'full access · only my project folders' : full ? (id === 'remote-ssh' ? 'full access · on its own remote machine' : 'full access · the whole local computer') : 'asks first · ' + p.short);
+            : CrewAccess.reach(a, full) + (full ? '' : ' · asks first');
           const postureChips = STATION_POSTURES.map(P =>
             '<button class="ov-vchip pc-posture' + (AP && AP.id === P.id ? ' sel' : '') + (P.id === 'open' ? ' danger' : '') + '" data-agent-posture="' + P.id + '" data-agent="' + esc(String(a.id)) + '"' +
-              ' title="' + esc(P.agentBlurb) + '" aria-pressed="' + (AP && AP.id === P.id ? 'true' : 'false') + '"' + (can && canAsk ? '' : ' disabled') + '>' + esc(P.label) + '</button>').join('');
+              ' title="' + esc(CrewAccess.describe(P.id, [a])) + '" aria-pressed="' + (AP && AP.id === P.id ? 'true' : 'false') + '"' + (can && canAsk ? '' : ' disabled') + '>' + esc(P.label) + '</button>').join('');
           return '<details class="perm-agent perm-crew-row' + (effFull ? ' full' : '') + (overridden ? ' overridden' : '') + '" data-profile-agent="' + esc(String(a.id)) + '" data-ssh-configured="' + (sshConfigured ? '1' : '0') + '"' +
               (permCrewOpen.has(String(a.id)) ? ' open' : '') + '>' +
-            '<summary class="pc-head' + (AP && !overridden ? ' pc-preset' : '') + '">' + crewPortrait(a) +
+            '<summary class="pc-head">' + crewPortrait(a) +
               '<span class="pa-name" data-tip="' + esc(a.name || a.id) + '">' + esc(a.name || a.id) + '</span>' +
               '<span class="pa-mode">' + esc(badge) + '</span>' +
               '<span class="pa-state">' + esc(stateLine) + '</span>' +
               '<span class="pc-caret" aria-hidden="true">▸</span>' +
             '</summary>' +
             '<div class="ov-vchips pc-chips pc-posture-chips">' + postureChips + '</div>' +
-            (AP ? '' : '<p class="pc-plain">A custom mix — ' + (fenced
-              // TRUSTED PROJECT is the one reach Full Access keeps (execution-profiles.js reachesWholeHost)
-              ? 'it has <b>full access</b> inside <b>' + esc(p.plainLabel.toLowerCase()) + '</b> only: nothing else on this computer'
-              : full
-              // approvalMode 'full' with any other reach is the whole local computer (unrestrictedHostNow): the saved reach limits nothing
-              ? (id === 'remote-ssh'
-                // REMOTE SSH keeps its machine under Full Access (index.js remoteMachineNow): there the reach IS the limit
-                ? 'it has <b>full access on its own remote machine</b> and none over this computer'
-                : 'it has <b>full access</b> over the whole local computer; the saved reach below does not limit it')
-              : 'it reaches <b>' + esc(p.plainLabel.toLowerCase()) + '</b> and asks before risky steps') + '. Pick an answer above to reset it, or fine-tune below.</p>') +
             '<details class="mc-adv pc-exact"' + (permExactOpen.has(String(a.id)) || id === 'remote-ssh' ? ' open' : '') + ' data-exact-agent="' + esc(String(a.id)) + '"><summary>More options — exact reach, asking, sandbox</summary>' +
             '<div class="pc-axis">' +
               '<span class="pc-q">CAN REACH</span>' +
@@ -9890,6 +9883,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
               // must read as one). (CSS-only; the chips themselves are unchanged.)
               (can ? '<div class="ov-vchips pc-chips pc-reach-chips">' + reachChips + '</div>' : '<span class="pc-plain">' + esc(p.label) + '</span>') +
               '<p class="pc-plain">' + (fenced ? esc(p.plain) + ' Full Access does not widen it.'
+                : effFull && id === 'safe-cell' ? 'Safe Cell stays selected. Turn Full Access off to run commands in it.'
                 : effFull ? (id === 'remote-ssh'
                   ? 'Full Access keeps it on the other machine: there it never asks and is not held to its folder. It gets nothing on this computer.'
                   : 'Full Access currently overrides this stored reach profile; the profile applies again when Full Access is turned off.') : esc(p.plain)) + '</p>' +
@@ -9900,6 +9894,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
               (canAsk ? '<div class="ov-vchips pc-chips">' + askChips + '</div>' : '') +
               '<p class="pc-plain">' + (fenced
                 ? 'It never stops to ask' + (overridden ? ' (the whole-station Full Access switch is ON)' : '') + ', inside its approved project folders only. A path outside them asks you on a watched run and is refused on an unattended one; screen and mouse control need a live desktop lease.'
+                : id === 'safe-cell' && effFull ? 'Commands are blocked while Full Access is on. Local files and screen control remain available.'
                 : id === 'remote-ssh' && (overridden || full)
                 // a REMOTE SSH agent's Full Access stays on its own machine (Andrew 2026-10-19, index.js remoteMachineNow)
                 ? (overridden ? 'The whole-station Full Access switch is ON. ' : '') + 'On its own remote machine it never asks and may run any command, outside its folder too. It has no authority over this computer: no host files, apps, screen or input.'
@@ -9947,10 +9942,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             const a = present.find(x => String(x.id) === id);
             const name = a?.name || id;
             const ok = await savePosture(a, P).catch(() => false);
-            notify(ok ? name + ' set to ' + P.label : name + ' access change not confirmed', ok ? (P.id === 'open' ? 'warn' : 'good') : 'bad');
+            notify(ok ? name + ' · ' + CrewAccess.describe(agentPostureOf(a).id, [a]) : name + ' access change not confirmed', ok ? (P.id === 'open' ? 'warn' : 'good') : 'bad');
             refreshExecutionProfiles();
           };
-          if (P.id === 'open') ArmConfirm.wire(b, { armedLabel: 'SURE? WHOLE COMPUTER', restLabel: P.label, timeoutMs: 4000, onArm: () => sfx('bad'), onConfirm: () => { sfx('bad'); apply(); } });
+          if (P.id === 'open') ArmConfirm.wire(b, { armedLabel: 'SURE? FULL ACCESS', restLabel: P.label, timeoutMs: 4000, onArm: () => sfx('bad'), onConfirm: () => { sfx('bad'); apply(); } });
           else b.addEventListener('click', () => { sfx('click'); apply(); });
         });
         crewList.querySelectorAll('[data-ssh-save]').forEach(button => button.addEventListener('click', () => {

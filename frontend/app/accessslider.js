@@ -11,11 +11,49 @@ const CrewAccess = (() => {
     executionProfile: a.executionProfile || 'station-gear'
   });
   const profiles = ['station-gear', 'safe-cell', 'remote-ssh', 'trusted-project', 'this-computer'];
-  function snapshot(agents, liveAgents) {
+  // Mirror the server's per-agent rule for previews and receipt checks.
+  // The server derives its own plan, never a reach supplied by the page.
+  function plan(members, preset) {
+    const full = preset === 'open';
+    const projects = preset === 'balanced' && !members.some(m => m.approvalMode === 'full');
+    return members.map(m => ({
+      approvalMode: full ? 'full' : 'ask',
+      executionProfile: full && m.approvalMode !== 'full' && m.executionProfile === 'trusted-project' ? 'this-computer'
+        : projects && ['station-gear', 'this-computer'].includes(m.executionProfile) ? 'trusted-project' : m.executionProfile
+    }));
+  }
+  const labels = { 'remote-ssh':'Remote SSH', 'safe-cell':'Safe Cell', 'station-gear':'Station Gear',
+    'trusted-project':'Trusted Project', 'this-computer':'This Computer' };
+  function reach(a, full) {
+    if (!full) return labels[a.executionProfile] || 'Station Gear';
+    switch (a.executionProfile) {
+      case 'remote-ssh': return 'Remote SSH only';
+      case 'safe-cell': return 'Safe Cell · commands blocked';
+      case 'station-gear': return 'Station Gear · full local access';
+      case 'trusted-project': return 'Approved folders only';
+      default: return 'Whole local computer';
+    }
+  }
+  function describe(preset, agents) {
+    const members = agents.map(member), next = plan(members, preset), full = preset === 'open';
+    const changes = next.some((r,i) => r.executionProfile !== members[i].executionProfile);
+    const off = !full && members.some(m => m.approvalMode === 'full');
+    const counts = new Map();
+    for (const r of next) {
+      const label = reach(r, full);
+      counts.set(label, (counts.get(label) || 0) + 1);
+    }
+    const scope = [...counts].map(([label,n]) => (counts.size > 1 ? n + ' ' : '') + label).join(' · ');
+    const action = full ? (changes ? 'Trusted Project moves to This Computer for agents turning Full Access on. ' : '') +
+      'No approval prompts. ' : off ? 'Ask first. Keep current reach. ' :
+      changes ? 'Review local access to approved project folders. ' : 'Asks before risky steps. ';
+    return action + scope + '.' + (agents.length > 1 ? ' Autonomy stays unchanged.' : '');
+  }
+  function snapshot(agents, liveAgents, single = false) {
     const members = agents.map(member);
     const current = () => {
       const live = new Set(liveAgents());
-      return live.size === agents.length && agents.every((a, i) => {
+      return (single || live.size === agents.length) && agents.every((a, i) => {
         const m = members[i], now = member(a);
         return live.has(a) && m.agentId === now.agentId && m.name === now.name &&
           m.approvalMode === now.approvalMode && m.executionProfile === now.executionProfile;
@@ -65,15 +103,19 @@ const CrewAccess = (() => {
     reflect(agents, rows, accepted());
     return truth;
   }
-  async function applyCrew(agents, choice, { api, liveAgents, accepted, persist }) {
+  async function applyCrew(agents, choice, { api, liveAgents, accepted, persist, single = false }) {
     if (pending) return 'A crew access change is already pending.';
     let done;
     pending = new Promise(resolve => { done = resolve; });
     try {
-      const { members, current } = snapshot(agents, liveAgents);
+      const { members, current } = snapshot(agents, liveAgents, single);
       const uncertain = 'Crew access was not confirmed. Check your crew before retrying.';
+      if ((single && members.length !== 1) || !current()) return uncertain;
+      const expected = plan(members, choice.id);
+      const crewAccess = { members, preset: choice.id };
+      if (single) crewAccess.agentId = members[0].agentId;
       let result;
-      try { result = await api.post('/api/roster', { crewAccess: { members, preset: choice.id } }); }
+      try { result = await api.post('/api/roster', { crewAccess }); }
       catch (_) { result = null; } // A lost reply is not proof the write failed. Read back without replaying it.
       let saved = result?.ok && result.j?.ok === true ? result.j.crewAccess : null;
       if (!Array.isArray(saved)) {
@@ -81,14 +123,14 @@ const CrewAccess = (() => {
         if (result?.j?.error) return result.j.error;
         try {
           const truth = await api.get('/api/execution-profiles');
-          saved = verified(truth, members);
+          saved = verified(single ? {agents: truth.agents.filter(a => a.agentId === crewAccess.agentId)} : truth, members);
         } catch (_) { return uncertain; }
       }
       if (!saved || saved.length !== members.length || !current()) return uncertain;
       const byId = new Map(saved.map(r => [r?.agentId, r]));
       const rows = members.map(m => byId.get(m.agentId));
-      if (byId.size !== members.length || rows.some(r => r?.executionProfile !== choice.profile ||
-          r.approvalMode !== choice.approval)) return uncertain;
+      if (byId.size !== members.length || rows.some((r,i) => r?.executionProfile !== expected[i].executionProfile ||
+          r.approvalMode !== expected[i].approvalMode)) return uncertain;
       reflect(agents, rows, accepted());
       if (persist() === false) return 'Crew access was saved. Check the station save indicator before closing.';
       return '';
@@ -122,12 +164,12 @@ const CrewAccess = (() => {
     const confirm = host.querySelector('.access-confirm');
     const yes = host.querySelector('[data-access-confirm]');
     const no = host.querySelector('[data-access-cancel]');
-    let live, current, preview, saving, timer, keyboard = false, cancelled = false;
+    let live, current, preview, saving, timer, keyboard = false, cancelled = false, hint = '';
     const position = p => p ? choices.indexOf(p) * 50 : 25;
     const paint = (pos = position(preview || current)) => {
       const shown = preview || current;
       const disabled = !!saving || !!live.lock;
-      const label = shown ? shown.label : live.lock || 'CUSTOM';
+      const label = shown ? shown.label : live.lock || live.label || 'CUSTOM';
       host.style.setProperty('--access-pos', pos + '%');
       host.dataset.access = shown ? shown.id : 'custom';
       range.disabled = disabled;
@@ -140,8 +182,9 @@ const CrewAccess = (() => {
       });
       state.textContent = saving ? 'SAVING…' : timer ? 'PENDING' : preview ? 'PREVIEW' : label;
       confirm.hidden = !timer;
-      const copy = live.lock ? live.summary : shown ? explain(shown) : live.summary;
-      const text = (timer ? (agentName ? agentName + ' only. ' : 'Preview for all agents. ') : '') + copy + (keyboard ? ' Press Enter to select.' : '');
+      const copy = live.lock ? live.summary : shown ? (live.agents ? describe(shown.id, live.agents) : explain(shown)) : live.summary;
+      const text = (timer ? (agentName ? agentName + ' only. ' : 'Preview for all agents. ') : '') + copy +
+        (keyboard ? ' Press Enter to select.' : !preview && !live.lock && hint ? ' ' + hint : '');
       if (note.textContent !== text) note.textContent = text;
     };
     const clear = () => {
@@ -161,7 +204,13 @@ const CrewAccess = (() => {
       preview = saving = p;
       sound(p.id === 'open' ? 'bad' : 'click');
       paint();
-      try { error.textContent = await apply(p) || ''; }
+      const leavingFull = p.id === 'balanced' && live.agents?.some(a => a.approvalMode === 'full');
+      try {
+        error.textContent = await apply(p) || '';
+        if (leavingFull && !live.lock && !error.textContent && live.agents.some(a => ['station-gear', 'this-computer'].includes(a.executionProfile))) {
+          hint = 'Full Access off. Reach unchanged. Choose Let It Work again to review project access.';
+        }
+      }
       catch (_) { error.textContent = 'Access change not confirmed. Try again.'; }
       finally { saving = preview = null; paint(); }
     };
@@ -169,7 +218,13 @@ const CrewAccess = (() => {
       if (live.lock || saving) return;
       clear();
       error.textContent = '';
+      hint = '';
       if (p === current) return paint();
+      if (live.agents?.length && p.id !== 'open' && live.agents.every(a => a.approvalMode !== 'full') &&
+          (p.id === 'careful' || live.agents.every(a => !['station-gear', 'this-computer'].includes(a.executionProfile)))) {
+        hint = 'Already asks first. Change reach in More options.';
+        return paint();
+      }
       if (p.id !== 'open') return save(p);
       preview = p;
       sound('bad');
@@ -224,11 +279,12 @@ const CrewAccess = (() => {
     return next => {
       if (live && live.key === next.key) return;
       live = next;
+      hint = '';
       current = next.current;
       if (!saving) clear();
       paint();
     };
   }
-  return { mount, applyCrew, readCrew };
+  return { mount, applyCrew, readCrew, describe, reach, plan };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = CrewAccess;

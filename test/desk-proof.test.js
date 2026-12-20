@@ -558,6 +558,8 @@ const rnd = n => { const b = Buffer.alloc(n); for (let i = 0; i < n; i++) b[i] =
   // desktop summary is compact. The actual writes must roll back as a unit.
   {
     const { applyCrewAccess } = require('../sidecar/crew-access.js');
+    const fullAccessReach = new Function('executionProfiles', A.fnBody(IDX, 'function fullAccessReach(') +
+      '\nreturn fullAccessReach;')(require('../sidecar/execution-profiles.js'));
     const roster = new Map(Array.from({length: 55}, (_, i) => ['mate' + i,
       { name: 'MATE', approvalMode: i ? 'ask' : 'full', executionProfile: i ? 'station-gear' : 'remote-ssh', system: 'role ' + i }]));
     const original = JSON.stringify([...roster]);
@@ -565,30 +567,46 @@ const rnd = n => { const b = Buffer.alloc(n); for (let i = 0; i < n; i++) b[i] =
     const body = {preset: 'open', members: [...roster].map(([agentId, a]) => ({agentId, ...a}))};
     let writes = 0;
     const asks = [];
-    const opts = {roster, raw, pending, fits: s => s.length <= 1200, json: (status, reply) => ({status, reply}),
+    const opts = {roster, raw, pending, fullAccessReach, fits: s => s.length <= 1200, json: (status, reply) => ({status, reply}),
       confirm(scope, words) { asks.push({scope, words}); return false; },
       save() { writes++; return false; }};
     applyCrewAccess(body, opts);
     A.ok(asks.length === 1 && asks[0].scope.length < D.CAPS.scope && /all 55 crew members/.test(asks[0].words.summary) &&
-      /Remote SSH/.test(asks[0].words.summary) && /MATE \(mate54\)/.test(asks[0].words.summary), 'desk approval covers each identity, the local shift and both axes');
+      /Remote SSH only/.test(asks[0].words.summary) && /MATE \(mate54\)/.test(asks[0].words.summary), 'desk approval covers each identity and distinguishes local and remote reach');
     roster.get('mate54').system = 'changed while confirming';
     applyCrewAccess(body, {...opts, fits: () => false});
     A.ok(asks[1].scope !== asks[0].scope && /all 55 crew members/.test(asks[1].words.summary) &&
       /Autonomy and paused schedules/.test(asks[1].words.summary), 'a late change in a large crew invalidates the proof and limits never truncate the authority');
     roster.get('mate54').system = 'role 54';
     A.ok(!writes && JSON.stringify([...roster]) === original, 'neither pending nor cancelled consent changes a single agent');
-    roster.get('mate1').executionProfile = 'safe-cell';
-    body.members[1].executionProfile = 'safe-cell';
-    applyCrewAccess({...body, preset:'careful'}, opts);
-    A.ok(!writes && asks.length === 3 && /STATION GEAR/.test(asks[2].words.summary) &&
-      /Remote SSH and Safe Cell/.test(asks[2].words.summary) && /may run commands locally/.test(asks[2].words.summary) &&
-      /ask before risky steps/.test(asks[2].words.summary), 'CHECK WITH ME confirms the move from isolated runtimes to the station default');
-    roster.get('mate1').executionProfile = body.members[1].executionProfile = 'station-gear';
     const torn = applyCrewAccess(body, {...opts, confirm: () => true});
     A.ok(torn.status === 500 && writes === 1 && JSON.stringify([...roster]) === original &&
       JSON.stringify([...raw]) === original && pending.has('mate1'), 'a failed durable write restores every agent, raw record and upgrade marker');
     const blocked = applyCrewAccess(body, {...opts, blocked: 'seal held'});
-    A.ok(blocked.status === 409 && writes === 1 && asks.length === 3, 'an unavailable authority store refuses before any dialog');
+    A.ok(blocked.status === 409 && writes === 1 && asks.length === 2, 'an unavailable authority store refuses before any dialog');
+    const initial = ['remote-ssh','safe-cell','station-gear','trusted-project','this-computer','trusted-project'];
+    const expected = [...initial]; expected[3] = 'this-computer';
+    for (const off of ['careful','balanced']) {
+      const crew = new Map(initial.map((executionProfile,i) => ['a'+i, {name:'Mate '+i, executionProfile, approvalMode:i===5?'full':'ask'}]));
+      const members = () => [...crew].map(([agentId, a]) => ({ agentId, ...a }));
+      const sent = [];
+      const hooks = {...opts, roster: crew, raw: new Map(crew), pending:new Set(), save:()=>true,
+        confirm: (scope, words) => {sent.push(words.summary);return true;}};
+      applyCrewAccess({preset:'open', members:members()}, hooks);
+      A.eq(members().map(m=>m.executionProfile), expected, 'only an asking project moves to this computer');
+      A.ok(members().every(m=>m.approvalMode==='full') && sent.length===1 &&
+        ['Remote SSH only','Safe Cell kept','commands blocked','Station Gear kept','Trusted Project kept','Trusted Project → THIS COMPUTER'].every(t => sent[0].includes(t)),
+        'one mixed approval identifies every effective reach and the blocked command conflict');
+      applyCrewAccess({preset:off, members:members()}, hooks);
+      A.eq(members().map(m=>m.executionProfile), expected, off+' never changes reach when switching Full Access off');
+      A.ok(members().every(m=>m.approvalMode==='ask') && sent.length===1, 'turning Full Access off asks nothing');
+      const single = {preset:'open', agentId:'a0', members:[members()[0]]};
+      A.eq(applyCrewAccess({...single,agentId:'a1'},hooks).status,409,'single-member proof must match the target');
+      applyCrewAccess(single, hooks);
+      A.ok(members().every((m,i) => m.approvalMode===(i?'ask':'full')) && sent.length===2 &&
+        sent[1].includes('Mate 0') && !sent[1].includes('Mate 1') && sent[1].includes('Remote SSH only'),
+        'single-agent control cannot affect or authorize a peer');
+    }
   }
   A.report();
 })().catch(e => { console.error(e); process.exit(1); });

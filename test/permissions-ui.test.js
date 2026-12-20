@@ -24,22 +24,22 @@ ok(!/ms-h">\d · /.test(src) && !/block 2/i.test(src), 'no numbered blocks and n
 
 // ── THE POSTURE FRONT DOOR ──
 // Measured: the previous pass still cost 547 words + 16 controls to set up ONE agent. Three postures
-// compose reach + approval + unattended so a newcomer answers ONE question; the rest is behind a fold.
+// combine the reach and approval controls while leaving unattended settings alone.
 ok(/const STATION_POSTURES = \[/.test(src), 'the station postures table exists');
 ok(/id="perm-postures"/.test(src) && /const paintPostures = \(\) =>/.test(src), 'the posture front door is rendered');
 for (const p of ['CHECK WITH ME', 'LET IT WORK', 'FULL ACCESS']) ok(new RegExp("label: '" + p + "'").test(src), 'posture offered: ' + p);
 // TRUTH: a posture is a shortcut for SETTING values, never a badge claiming one. It lights only when
-// every component matches, the override outranks it, and applying counts what actually changed.
+// every member matches, the override outranks it, and each row keeps the actual reach visible.
 ok(src.includes('STATION_POSTURES.find(P => present.every(a => agentPostureOf(a) === P))') && !src.includes('snap.level === P.level'),
   'a posture matches only when every agent has both axes, independently of autonomy');
 ok(/if \(!snap\.loaded \|\| snap\.masterBypass \|\| snap\.envFullAccess\) return null;/.test(src),
   'the master override outranks every posture (no card may claim a bypassed station)');
 const slider = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'accessslider.js'), 'utf8');
-ok(/current: activePosture\(\)/.test(src) && slider.includes("live.lock || 'CUSTOM'"), 'a hand-tuned station reads CUSTOM');
+ok(/current: activePosture\(\)/.test(src) && slider.includes("live.lock || live.label || 'CUSTOM'"), 'a hand-tuned station reads CUSTOM');
 ok(src.includes('await access.config.setCrewAccess(present.slice(), P)') && appSrc.includes('CrewAccess.applyCrew(crew, choice,'),
   'crew presets use one confirmed roster patch for the exact crew');
-ok(/STATION_POSTURES[\s\S]{0,900}profile: 'station-gear'[\s\S]{0,900}profile: 'trusted-project'[\s\S]{0,900}profile: 'this-computer'/.test(src),
-  'postures only ever name LOCAL-runtime profiles (Docker/SSH need a probe and a saved target)');
+ok(!src.includes('Permissions presets also set autonomy.') && !slider.includes('choice.profile') &&
+  slider.includes('const expected = plan(members, choice.id)'), 'the client verifies the individual reaches, not a single hard-coded host profile');
 ok(/CrewAccess\.mount\(postureWrap, STATION_POSTURES, applyPosture, sfx\)/.test(src) && slider.includes('type="range"'),
   'the three settings drive one range control');
 // ADVANCED = the whole-station override + Safe Cell maintenance, ONE fold. The override's EFFECT is never hidden:
@@ -80,7 +80,7 @@ ok(slider.includes("agentName ? p.agentBlurb : p.blurb") && slider.includes("age
 {
   const ap = /function approvalCard\(a\) \{[\s\S]*?\n  \}\n/.exec(src);
   ok(!!ap, 'the dossier asking pair is still its own card');
-  ok(ap && /chip\('ask', 'ASK FOR APPROVAL', 'stops to check with you before it writes, runs, or reaches out'/.test(ap[0]) && /chip\('full', 'FULL ACCESS', remote \? '[^']+' : fenced \? 'never asks, inside your approved project folders only' : 'uses the whole local computer without approval prompts'/.test(ap[0]), 'the fold reads ASK FOR APPROVAL / FULL ACCESS, as the candidate had it (THE REACH FENCE 11-08: a TRUSTED PROJECT agent\'s tip names its folders)');
+  ok(ap && /chip\('ask', 'ASK FOR APPROVAL', 'stops to check with you before it writes, runs, or reaches out'/.test(ap[0]) && /chip\('full', 'FULL ACCESS', cell \? '[^']+' : remote \? '[^']+' : fenced \? 'never asks, inside your approved project folders only' : 'uses the whole local computer without approval prompts'/.test(ap[0]), 'the fold reads ASK FOR APPROVAL / FULL ACCESS, as the candidate had it (THE REACH FENCE 11-08: a TRUSTED PROJECT agent\'s tip names its folders)');
   ok(ap && ap[0].includes('Full Access allows files, commands and screen control on this computer without asking.') &&
     ap[0].includes('This changes Trusted Project to This Computer.'), 'the full local reach and profile promotion are explicit');
   ok(ap && ap[0].includes('const fenced = reachFencedId(executionProfileId(a)) && full;') &&
@@ -90,17 +90,9 @@ ok(slider.includes("agentName ? p.agentBlurb : p.blurb") && slider.includes("age
   ok(ap && !/ASKS FIRST|NEVER ASKS|never-ask|CHECK WITH ME|LET IT WORK/.test(ap[0]), 'the fold carries no struck P08 name');
   ok(ap && /data-tip="' \+ esc\(desc\)/.test(ap[0]) && !/title="/.test(ap[0]), 'the whole-computer warning is a station data-tip, never a native title');
   ok(/chip\.textContent = 'FULL ACCESS — SURE\?'/.test(src) && !/NEVER ASKS — SURE/.test(src), 'FULL ACCESS keeps its two-press confirm');
-  // a custom mix on approvalMode full: the saved reach limits nothing (unrestrictedHostNow), so the row never says
-  // "it reaches <reach> and never asks" — reach wording is kept for the asks-first case only
-  // THE REACH FENCE (11-08): the ONE reach Full Power keeps (TRUSTED PROJECT) is named as its limit, and only that one
-  // …except a REMOTE SSH agent (Andrew 2026-10-19): its Full Power stays on its own machine, and the row says so
-  ok(/AP \? AP\.agentBlurb : fenced \? 'full access · only my project folders' : full \? \(id === 'remote-ssh' \? 'full access · on its own remote machine' : 'full access · the whole local computer'\) : 'asks first · ' \+ p\.short/.test(src)
-    && /const fenced = effFull && reachFencedId\(id\)/.test(src)
-    && /\(fenced\s*\/\/[^\n]*\n\s*\? 'it has <b>full access<\/b> inside <b>' \+ esc\(p\.plainLabel\.toLowerCase\(\)\) \+ '<\/b> only: nothing else on this computer'/.test(src)
-    && /: 'it has <b>full access<\/b> over the whole local computer; the saved reach below does not limit it'\)\s*: 'it reaches <b>' \+ esc\(p\.plainLabel\.toLowerCase\(\)\) \+ '<\/b> and asks before risky steps'/.test(src)
-    && /'it has <b>full access on its own remote machine<\/b> and none over this computer'/.test(src)
-    && !/'never asks · '|\(full \? 'never asks' :/.test(src),
-    'a FULL ACCESS custom mix says full access over the whole local computer; only an asks-first mix names its reach');
+  ok(src.includes('CrewAccess.reach(a, full)') && src.includes('Safe Cell stays selected.') &&
+     src.includes('<summary class="pc-head">') && !src.includes('SURE? WHOLE COMPUTER'),
+    'each collapsed row exposes reach, including project fences and blocked Safe Cell commands');
   ok(!/postureRung|levelSet/.test(src) && !/accessPostures:/.test(src), 'no struck P08 posture-notice rung and no create-screen table export');
 }
 
@@ -164,15 +156,15 @@ ok(/snap\.envFullAccess/.test(src), 'an env-forced bypass is explained (pinned s
 ok(src.includes('Includes protected files, arbitrary commands, visible apps and screen control. Project and SSH limits still apply.'), 'the bypass names its authority and exceptions');
 
 // ── 1 · per-agent APPROVAL chips ──
-ok(/setApproval/.test(src), 'rows apply through access.config.setApproval (the dossier/-yolo path)');
+ok(src.includes('await access.config.setCrewAccess([a], P, true)'), 'the dossier and per-agent controls use an exact single-agent mutation');
 ok(/ArmConfirm\.wire\(b, \{ armedLabel: 'SURE\? GRANT FULL ACCESS'/.test(src),
   'escalating one agent to Full Access keeps the two-press confirm');
 // the SAME three answers per agent: both halves written through the card paths, counted, FULL POWER two-press
-ok(/const agentPostureOf = \(a\) => STATION_POSTURES\.find/.test(src), 'a crew row knows which of the three answers it holds');
+ok(/const agentPostureOf = \(a\) => a && STATION_POSTURES\.find/.test(src), 'a crew row knows which of the three answers it holds');
 ok(/data-agent-posture="/.test(src) && /class="ov-vchips pc-chips pc-posture-chips"/.test(src), 'each crew row offers the three answers');
 ok(src.includes('const ok = await savePosture(a, P).catch(') && src.includes('const ok = await saveApproval(a, to).catch('),
   'the individual row and exact approval controls wait for confirmed saves');
-ok(/if \(P\.id === 'open'\) ArmConfirm\.wire\(b, \{ armedLabel: 'SURE\? WHOLE COMPUTER'/.test(src), 'a per-agent FULL ACCESS keeps the two-press confirm');
+ok(/if \(P\.id === 'open'\) ArmConfirm\.wire\(b, \{ armedLabel: 'SURE\? FULL ACCESS'/.test(src), 'a per-agent FULL ACCESS keeps the two-press confirm');
 ok(/const badge = effFull \? 'FULL ACCESS' : \(AP \? AP\.label : 'CUSTOM'\)/.test(src), 'the row badge reports the EFFECTIVE answer (override first), else CUSTOM');
 ok(/<details class="mc-adv pc-exact"/.test(src) && /More options — exact reach, asking, sandbox/.test(src), 'the exact reach ladder / asking / sandbox fold under MORE OPTIONS');
 
@@ -263,54 +255,47 @@ ok(/grantEffective|objectHint/.test(src), 'panel flags a granted-but-inert capab
 // Drive the real preset writers with a deferred roster reply. A full SSH or project
 // agent must stay fenced until the station acknowledges ASK, even if saving fails.
 async function verifyPresetWrites() {
+  const access = require('../frontend/app/accessslider.js');
   const source = src.slice(src.indexOf('const STATION_POSTURES = ['), src.indexOf('  // the fallback is the DEFAULT profile by id'));
-  function fixture(mode, profile, profileOk = true) {
-    const a = { id: 'one', approvalMode: mode, executionProfile: profile };
-    const present = [a], writes = [];
-    let answer;
-    const synced = new Promise(resolve => { answer = resolve; });
-    const config = {
-      setApproval(id, next) { writes.push(next); a.approvalMode = next; return true; },
-      async setExecutionProfile(id, next) { writes.push(next); if (profileOk) a.executionProfile = next; return profileOk; }
-    };
-    const api = new Function('access', 'App', 'present', 'executionProfileId', source +
-      '\nreturn {savePosture, STATION_POSTURES};')({ config }, {configSynced: () => synced}, present, agent => agent.executionProfile);
-    return { a, present, answer, writes, choose: i => api.savePosture(a, api.STATION_POSTURES[i]) };
+  const initial = ['remote-ssh','safe-cell','station-gear','trusted-project','this-computer','trusted-project'];
+  const expected = [...initial]; expected[3]='this-computer';
+  const crew = initial.map((executionProfile,i) => ({id:'a'+i, name:'Member'+i, executionProfile, approvalMode:i===5?'full':'ask'}));
+  const sent = [];
+  let settle;
+  const config = { setCrewAccess(agents,choice,single) {
+    return access.applyCrew(agents,choice,{single, liveAgents:()=>crew, accepted:()=>new Map(), persist:()=>true,
+      api:{post(route,{crewAccess}) {sent.push(crewAccess);return new Promise(resolve=>{settle=resolve;});}}});
+  }};
+  const {savePosture,STATION_POSTURES,agentPostureOf} = new Function('access','present','executionProfileId',source +
+    '\nreturn {savePosture,STATION_POSTURES,agentPostureOf};')({config},crew,a=>a.executionProfile);
+  const answer=(agentId,approvalMode,executionProfile)=>settle({ok:true,j:{ok:true,crewAccess:[{agentId,approvalMode,executionProfile}]}});
+  for(const [i,a] of crew.entries()) {
+    const before = JSON.stringify(a);
+    const raise = savePosture(a,STATION_POSTURES[2]);
+    ok(sent.at(-1).agentId===a.id && sent.at(-1).members.length===1 && JSON.stringify(a)===before,
+      'one scoped request for '+initial[i]+' without optimistic permissions');
+    answer(a.id,'full',expected[i]);
+    ok(await raise && agentPostureOf(a).id==='open' && a.executionProfile===expected[i], 'verified Full Access preserves '+expected[i]);
+    const preview=access.describe('open',[a]);
+    ok(preview.includes(access.reach(a,true)), 'the Full Access slider names the actual reach');
+    const lower=savePosture(a,STATION_POSTURES[i%2]);
+    answer(a.id,'ask',expected[i]);
+    ok(await lower && a.executionProfile===expected[i] && a.approvalMode==='ask', 'downgrade keeps '+expected[i]);
   }
-  for (const profile of ['trusted-project', 'remote-ssh']) {
-    const f = fixture('full', profile);
-    const pending = f.choose(0);
-    await new Promise(resolve => setImmediate(resolve));
-    ok(f.writes.join() === 'ask' && f.a.executionProfile === profile, 'pending downgrade keeps ' + profile);
-    f.answer(false);
-    ok(!await pending && f.writes.join() === 'ask', 'refused downgrade never changes the fence');
-    const g = fixture('full', profile, false);
-    g.answer(true);
-    ok(!await g.choose(0) && g.a.approvalMode === 'ask' && g.a.executionProfile === profile, 'failed second save leaves ASK inside the existing fence');
-  }
-  const refused = fixture('ask', 'station-gear', false);
-  ok(!await refused.choose(2) && refused.writes.join() === 'this-computer', 'failed profile cannot trigger a raise');
-  for (const acknowledged of [false, true]) {
-    const f = fixture('ask', 'station-gear');
-    let settled = false;
-    const pending = f.choose(2).then(ok => { settled = true; return ok; });
-    await new Promise(resolve => setImmediate(resolve));
-    ok(!settled && f.writes.join() === 'this-computer,full', 'raise waits for the roster reply after reach');
-    f.answer(acknowledged);
-    ok(await pending === acknowledged, 'only an acknowledged raise succeeds');
-  }
-  const removed = fixture('ask', 'station-gear');
-  const pending = removed.choose(2);
-  removed.present.length = 0;
-  removed.answer(true);
-  ok(!await pending && removed.writes.length === 1, 'a removed agent cannot inherit a pending raise');
+  const pending = savePosture(crew[0],STATION_POSTURES[2]);
+  answer('a0','full','this-computer');
+  ok(!await pending && crew[0].executionProfile==='remote-ssh','wrong reach rejected even when approval matches');
+  const removed = savePosture(crew[1],STATION_POSTURES[2]);
+  crew[1] = {...crew[1]};
+  answer('a1','full','safe-cell');
+  ok(!await removed && crew[1].approvalMode==='ask', 'a replacement agent cannot inherit a pending raise');
 }
 async function verifyCrewWrites() {
   const { applyCrew, readCrew } = require('../frontend/app/accessslider.js');
   const agents = Array.from({length: 22}, (_, i) => ({id: 'a' + i, name: 'Mate ' + i, approvalMode: 'ask', executionProfile: 'station-gear'}));
   const before = JSON.stringify(agents);
-  const choice = {id: 'open', profile: 'this-computer', approval: 'full'};
-  const crewAccess = agents.map(a => ({agentId: a.id, approvalMode: 'full', executionProfile: 'this-computer'}));
+  const choice = {id: 'open', approval: 'full'};
+  const crewAccess = agents.map(a => ({agentId: a.id, approvalMode: 'full', executionProfile: 'station-gear'}));
   const rosterAccepted = new Map(agents.map(a => [a.id, JSON.stringify({...a, role: 'tester'})]));
   let persisted = 0, settle;
   const calls = [];
@@ -335,7 +320,7 @@ async function verifyCrewWrites() {
   const accept = save();
   settle({ok:true, j:{ok:true, crewAccess}});
   ok(!await accept && persisted === 1 && calls.length === 4 && agents.every(a => a.approvalMode === 'full' &&
-    a.executionProfile === 'this-computer' && JSON.parse(rosterAccepted.get(a.id)).role === 'tester'), 'one complete reply saves every row once');
+    a.executionProfile === 'station-gear' && JSON.parse(rosterAccepted.get(a.id)).role === 'tester'), 'one complete reply saves every row once');
   let reads = 0;
   api.get = async route => {
     reads++; assert.equal(route, '/api/execution-profiles');
@@ -346,7 +331,7 @@ async function verifyCrewWrites() {
   settle(null);
   ok(!await lost && reads === 1 && calls.length === 5 && persisted === 2 && agents.every(a => a.approvalMode === 'ask'),
     'a lost response can recover the exact saved state by reading it, without another permission POST');
-  const fresh = { agents: agents.map(a => ({agentId:a.id, name:a.name, profile:{id:'this-computer',approvalMode:'full'}})).reverse() };
+  const fresh = { agents: agents.map(a => ({agentId:a.id, name:a.name, profile:{id:'station-gear',approvalMode:'full'}})).reverse() };
   let revision = Promise.resolve(), events = 0;
   const refresh = (load, valid = () => true) => readCrew(agents.slice(), valid, {
     api:{get:load}, liveAgents: () => agents, accepted: () => rosterAccepted, synced: () => revision
@@ -369,7 +354,7 @@ async function verifyCrewWrites() {
       assert.equal(e.type, 'starnet:roster-saved'); events++;
     }} : null};
     ok(await refresh(() => fresh) && await refresh(() => fresh) && events === 1 && persisted === 2 &&
-       agents.every(a => a.approvalMode === 'full' && a.executionProfile === 'this-computer' &&
+       agents.every(a => a.approvalMode === 'full' && a.executionProfile === 'station-gear' &&
          JSON.parse(rosterAccepted.get(a.id)).approvalMode === 'full'),
       'a verified newer roster reveals Full Access, refreshes routine labels once, and never posts old station data');
     const lower = applyCrew(agents.slice(), {id:'careful',profile:'station-gear',approval:'ask'},
@@ -380,5 +365,5 @@ async function verifyCrewWrites() {
       'reopening during a write waits for the mutation and the verified change refreshes schedules once');
   } finally { if (document) globalThis.document = document; else delete globalThis.document; }
 }
-Promise.all([verifyPresetWrites(), verifyCrewWrites()]).then(() => console.log('permissions-ui.test.js OK —', n, 'assertions'))
+verifyPresetWrites().then(verifyCrewWrites).then(() => console.log('permissions-ui.test.js OK —', n, 'assertions'))
   .catch(err => { console.error(err); process.exitCode = 1; });

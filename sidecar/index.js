@@ -20577,7 +20577,7 @@ async function handleRoster(req, res) {
   // A preset edits only the permissions on the exact existing roster. A normal replacement must never clear it.
   if (!body || typeof body !== 'object' || Array.isArray(body)) return json(400, { error: 'agents must be an object body' });
   if (Object.hasOwn(body, 'crewAccess')) return require('./crew-access.js').applyCrewAccess(body.crewAccess, {
-    roster: agentRoster, raw: agentRosterRaw, pending: agentRosterReachPending, save: saveAgentRoster, json, fits: deskWordsShownWhole,
+    roster: agentRoster, raw: agentRosterRaw, pending: agentRosterReachPending, save: saveAgentRoster, json, fits: deskWordsShownWhole, fullAccessReach,
     blocked: authoritySeal.held || (workspaceDegraded || !stationLife.station() || agentRosterHeld ? 'The station cannot save crew access right now.' :
       FULL_ACCESS || masterBypassOn() ? 'The station override is on.' : ''),
     confirm: (scope, words) => deskGate(req, res, 'crew-access', scope, words)
