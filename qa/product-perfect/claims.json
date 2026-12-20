@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "4a8be4502b0f4557238fee54614234b78c11734a",
+    "sourceCommit": "294950de5ea9238493e454179cc90f06f30c6b93",
     "pathSetSha256": "03ad55c20c6f2b5056029c3ac53ec4e3f646e868b7fa60193dbf0c1d8369f819",
     "files": [
       {
@@ -2235,13 +2235,13 @@
       },
       {
         "path": "frontend/app/build-library.js",
-        "bytes": 13152,
-        "sha256": "2de35d0fd8fb5ba07ef726082e609d7386851275055ad5ddf210f54ad5ea707c"
+        "bytes": 15674,
+        "sha256": "7b8f5fe6a0a47d8286c27c05d4e2a9b25a82740518036ac4d7f4b009f03d046f"
       },
       {
         "path": "frontend/app/build.js",
-        "bytes": 752331,
-        "sha256": "80426a3b615d02067c18e59cafff9ee3e2eae1e3365200c139998f2634baf399"
+        "bytes": 753886,
+        "sha256": "bcba627933f71b0d268689c51a5aa3d8cb7bd198a632b14f650404011c513ab2"
       },
       {
         "path": "frontend/app/buildshare.js",
@@ -3910,8 +3910,8 @@
       },
       {
         "path": "frontend/css/build-workspace.css",
-        "bytes": 13419,
-        "sha256": "cd7e4d7228a623ff6c556de37b0139bd4210201d72ad8613f635d03b34ae1a5a"
+        "bytes": 13704,
+        "sha256": "561b0be9470bca080d21963ff976a2053991b447333d80667a7a979731854fc8"
       },
       {
         "path": "frontend/css/cabinet-clean.css",
