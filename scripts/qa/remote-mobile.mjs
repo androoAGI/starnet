@@ -26,6 +26,7 @@ function fixture() {
     client.connectRelay = () => ({
       onEvent() {}, onStatus(fn) { window.link = this.status = fn; }, async open() { this.status('open'); }, close() {},
       async call(verb, args) {
+        if (verb === 'threads' && window.listReply) return window.listReply;
         if (verb === 'thread' && window.pageEnd) {
           const end = args.beforeRowId ? args.beforeRowId - 1 : window.pageEnd;
           const turns = [end - 1, end].map(rowId => ({ streamId: args.streamId, rowId, role: 'assistant', content: 'Turn ' + rowId }));
@@ -227,6 +228,49 @@ try {
   await waitFor('byId("view").innerText.includes("Turn 5")');
   assert.deepEqual(await run('Array.from(document.querySelectorAll(".msg"), m => m.innerText.match(/Turn [0-9]/)?.[0])'),
     ['Turn 1', 'Turn 2', 'Turn 3', 'Turn 4', 'Turn 5'], 'reconnect preserves previously loaded pages without duplicating the overlap');
+  assert.deepEqual(await run('window.errors'), []);
+
+  // A working connection with a failed list must never claim the station has no sessions.
+  await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.listReply = {ok:false};' });
+  await cdp.send('Page.reload');
+  await waitFor('document.querySelector(".mate") && byId("view").innerText.includes("Could not load sessions")');
+  assert(await run('!byId("view").innerText.includes("No sessions yet")'), 'Latest distinguishes an error from an empty station');
+  const sessions = () => run('document.querySelector("[data-tab=sessions]").click()');
+  await sessions();
+  await waitFor('byId("view").innerText.includes("Could not load sessions")');
+  await run('window.listReply = {ok:true, data:[]}');
+  await sessions();
+  await waitFor('byId("view").innerText.includes("No sessions yet")');
+  await run('window.listReply = null');
+  await sessions();
+  await waitFor('document.querySelectorAll(".list .row").length === 3');
+  await run('window.listReply = {ok:false}');
+  await sessions();
+  await waitFor('byId("view").innerText.includes("Could not refresh sessions")');
+  assert.equal(await run('document.querySelectorAll(".list .row").length'), 3, 'failed refresh labels and retains the previous list');
+  await run('window.listReply = null');
+  await sessions();
+  await waitFor('!byId("view").innerText.includes("Could not refresh sessions") && document.querySelectorAll(".list .row").length === 3');
+  // A push can need the owner before the list has loaded. A second refresh must not
+  // redirect the reply to whichever agent was selected for a new task.
+  await agent(0);
+  await run('window.listReply = {ok:true, data:[]}');
+  await sessions();
+  await waitFor('byId("view").innerText.includes("No sessions yet")');
+  const notify = () => run('navigator.serviceWorker.dispatchEvent(new MessageEvent("message", {data:{type:"open", url:"#thread=s3"}}))');
+  await run('window.listReply = new Promise(resolve => { window.finishLookup = resolve; }); true');
+  await notify();
+  await run('window.listReply = new Promise(resolve => { window.finishRefresh = resolve; }); true');
+  await sessions();
+  await run('window.finishLookup({ok:true, data:[{streamId:"s3", agentId:"forge"}]})');
+  await waitFor('!byId("bar-sub").hidden');
+  assert.equal(await run('byId("bar-sub").textContent'), 'FORGE', 'push keeps the session owner across concurrent refreshes');
+  await run('window.finishRefresh({ok:true, data:[]})');
+  await back();
+  await run('window.listReply = {ok:false}');
+  await notify();
+  await waitFor('byId("view").innerText.includes("Could not load sessions")');
+  assert(await run('byId("bar-sub").hidden'), 'unknown session owner cannot fall back to the selected agent');
   assert.deepEqual(await run('window.errors'), []);
 } finally {
   // Let Chrome release its profile locks before cleaning up on Windows.
