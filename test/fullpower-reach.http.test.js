@@ -151,6 +151,28 @@ async function watchedWith(st, o, answer) {
     const fence = await st.viaDesk('POST', '/api/roster', { updatedAt: ++stamp, agents: fencedRows.map(rowOf), raiseProfile: ['card'] });
     A.ok(fence.status === 200, 'TRUSTED PROJECT picked for CARD in its dossier and confirmed at the desk is accepted: ' + JSON.stringify(fence.body));
     A.eq(disk('card'), ['full', 'trusted-project'], 'CARD is Full Access on TRUSTED PROJECT, by choice');
+    // The old fallback treated these two profiles as narrow under every posture.
+    // Neither a stale save nor a mismatched confirmation may unlock local access.
+    const tryProfile = (target, explicit = true) => ({
+      updatedAt: ++stamp, agents: now().map(r => rowOf(r.id === 'card' ? { ...r, executionProfile: target } : r)),
+      ...(explicit ? {raiseProfile:['card']} : {})
+    });
+    const background = await st.call(st.API, 'POST', '/api/roster', tryProfile('station-gear', false));
+    A.ok(background.status === 200 && background.body.profileClamped?.includes('card'), 'a silent fallback is clamped');
+    A.eq(disk('card'), ['full','trusted-project'], 'a stale copy cannot grant local authority');
+    for (const next of ['station-gear','safe-cell']) {
+      const raised = await st.call(st.API, 'POST', '/api/roster', tryProfile(next));
+      const text = raised.body?.deskConfirm?.summary || '';
+      A.ok(raised.status === 403 && text.includes('CARD') && text.includes('local files') &&
+        text.includes(next === 'safe-cell' ? 'commands blocked' : 'screen control and commands'), 'the desk sees the actual '+next+' change');
+      A.eq(disk('card'), ['full','trusted-project'], 'no local authority without approval');
+    }
+    const moved = await st.viaDesk('POST','/api/roster',tryProfile('safe-cell'));
+    A.eq([moved.status,disk('card')], [200,['full','safe-cell']], 'one reviewed move to Safe Cell');
+    const unblock = await st.call(st.API,'POST','/api/roster',tryProfile('station-gear'));
+    A.ok(unblock.status === 403 && /run local commands/.test(unblock.body.deskConfirm?.summary), 'leaving Safe Cell asks to lift the command block');
+    const back = await st.viaDesk('POST','/api/roster',tryProfile('trusted-project'));
+    A.eq([back.status,disk('card')], [200,['full','trusted-project']], 'one reviewed return to the original fence');
     const kept = await watchedRun(st, { agentId: 'card', key: 'CARD_FENCED', decision: 'deny' });
     note('CARD on TRUSTED PROJECT by choice, watched fs_read outside: cards=' + kept.prompts.length);
     A.ok(kept.prompts.length === 1 && !sawSecret('p_CARD_FENCED_0_0'), 'and the fence holds it: one folder card, the read fails on No');

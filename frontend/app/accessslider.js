@@ -11,6 +11,31 @@ const CrewAccess = (() => {
     executionProfile: a.executionProfile || 'station-gear'
   });
   const profiles = ['station-gear', 'safe-cell', 'remote-ssh', 'trusted-project', 'this-computer'];
+  // A minimized window keeps its selected pane mounted. HUD parking and the
+  // normal dock restore both remove aria-hidden from the enclosing terminal.
+  function watchSettings(pane, refresh) {
+    if (!pane || typeof MutationObserver === 'undefined') return;
+    const terminal = pane.closest('.term');
+    const observer = new MutationObserver(() => {
+      if (!pane.isConnected) return observer.disconnect();
+      if (!pane.classList.contains('con-sec-hidden') && !terminal?.hasAttribute('aria-hidden')) refresh();
+    });
+    observer.observe(pane, { attributes: true, attributeFilter: ['class'] });
+    if (terminal) observer.observe(terminal, { attributes: true, attributeFilter: ['aria-hidden'] });
+    refresh.disconnect = () => observer.disconnect();
+  }
+  // Re-read the station override with every roster read. A previously loaded
+  // cache can carry an error and its old value together after a failed GET.
+  async function readSettings(readCrew, permissions) {
+    const [crew, snap] = await Promise.all([readCrew(), permissions.refresh()]);
+    return snap?.loaded && !snap.error ? crew : null;
+  }
+  function sameAuthority(a, authority) {
+    const m = member(a);
+    return !!authority && authority.agentId === m.agentId && authority.name === m.name &&
+      authority.profile === m.executionProfile && profiles.includes(authority.profile) &&
+      (m.approvalMode === 'full' ? authority.source === 'agent' : authority.source === null);
+  }
   // Mirror the server's per-agent rule for previews and receipt checks.
   // The server derives its own plan, never a reach supplied by the page.
   function plan(members, preset) {
@@ -285,6 +310,6 @@ const CrewAccess = (() => {
       paint();
     };
   }
-  return { mount, applyCrew, readCrew, describe, reach, plan };
+  return { mount, applyCrew, readCrew, describe, reach, plan, watchSettings, readSettings, sameAuthority };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = CrewAccess;

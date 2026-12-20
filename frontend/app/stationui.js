@@ -91,7 +91,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   /* CLOSED MEANS NULL (night-leak, 2026-10-15). Both hooks are closures over the render that armed them (host .con-pane,
      the dial and crew wraps …), so a hook left armed after SETTINGS closed kept that whole closed window alive — 3,509
      elements found detached after a dock sweep, retained only by these two module variables. Closing SETTINGS drops them. */
-  function dropSettingsRepaints() { repaintAutonomyDial = null; repaintPermAgents = null; }
+  function dropSettingsRepaints() { repaintAutonomyDial = null; repaintPermAgents?.disconnect?.(); repaintPermAgents = null; }
   /* Which PERMISSIONS crew rows the Commander has expanded, by agent id. MODULE scope, deliberately:
      the rows are <details> that paintCrew replaces wholesale, and the settings builder itself re-runs on
      every `rerender('settings')` (a tab swap, a live refresh) — so a Set declared inside that builder is
@@ -2512,10 +2512,14 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     return '<div class="ag-effective" data-access-agent="' + esc(agentId || 'agent') + '" data-access-compact role="status">Checking effective access…</div>';
   }
 
-  function loadEffectiveAccess(body, a) {
+  function loadEffectiveAccess(body, a, fromSettings = false) {
     const targets = body.querySelectorAll('[data-access-agent]');
     if (!targets.length || !a) return;
     const request = body._accessRequest = (body._accessRequest || 0) + 1;
+    const accessChips = body.querySelector('#ag-access-chips');
+    const profileTile = body.querySelector('[data-goconfig="ag-execution-card"] .ag-setup-val');
+    const groupSummary = body.querySelector('#cf-grp-behaves .cf-group-summary');
+    accessChips?.showAccess?.(null);
     let placed = [];
     try { placed = World.heroCaps(a.id).map(c => c.objectType); } catch (_) {}
     Harness.api.get('/api/toolsets?agent=' + encodeURIComponent(a.id) + '&placed=' + encodeURIComponent(placed.join(',')))
@@ -2523,32 +2527,25 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (!body.isConnected || body._accessRequest !== request) return;
         if (!view || !view.authority || !Array.isArray(view.toolsets)) throw Error('Access unavailable');
         const authority = view.authority;
+        if (authority.agentId !== a.id || authority.name !== String(a.name || a.id).slice(0,40) || !authority.profile ||
+            ![null,'agent','station','environment'].includes(authority.source)) throw Error('Access changed');
         const summary = body.querySelector('[data-goconfig="ag-approval-card"] .ag-setup-val');
-        // Full Access can be restricted to projects or a remote host. Approval
-        // comes from the live source, reach from the saved profile.
-        const askingPosture = () => { const AP = agentPostureOf(a); return (AP && AP.approval === 'ask') ? AP.label : 'custom'; };
-        // the value is the posture word alone (the tile is narrow); what it means rides the row's tip
-        if (summary) summary.textContent = authority.source || authority.unrestricted ? 'FULL ACCESS' : askingPosture();
+        const askingPosture = () => { const AP = agentPostureOf({ approvalMode: 'ask', executionProfile: authority.profile }); return (AP && AP.approval === 'ask') ? AP.label : 'custom'; };
+        const postureWord = authority.source || authority.unrestricted ? 'FULL ACCESS' : askingPosture();
+        if (summary) summary.textContent = postureWord;
+        if (profileTile) profileTile.textContent = authority.profileLabel.toLowerCase();
         // FULL ACCESS that comes from OUTSIDE this agent (the launch environment or the station-wide switch) beats its
         // saved answer: CONFIG › ACCESS says so instead of showing the saved posture as if it were in force.
         const overrideBy = !['environment', 'station'].includes(authority.source) ? ''
           : authority.source === 'environment' ? 'the SKYNET_FULL_ACCESS launch setting' : 'station override';
-        body.querySelector('#ag-access-chips')?.showAccess?.(authority, overrideBy);
+        if (accessChips?.showAccess?.(authority, overrideBy) && !fromSettings) repaintPermAgents?.();
         const accessRow = body.querySelector('[data-goconfig="ag-approval-card"]');
         if (accessRow && accessRow.dataset) accessRow.dataset.tip = (authority.source
           ? 'skips routine approvals' + (overrideBy ? ', set by ' + overrideBy : '') : 'asks first; standing grants apply') + ' · change it in CONFIG › ACCESS';
-        const SP = agentPostureOf(a);
-        const groupSummary = body.querySelector('#cf-grp-behaves .cf-group-summary');
-        if (overrideBy) {
-          const said = 'FULL ACCESS · ' + overrideBy + ' · Saved ' + (SP ? SP.label : 'custom');
-          if (groupSummary) groupSummary.textContent = said;
-          const plain = body.querySelector('#ag-access-plain');
-          if (plain) plain.textContent = said;
-        } else {
-          if (groupSummary) groupSummary.textContent = SP ? SP.label : 'Custom mix';
-          const plain = body.querySelector('#ag-access-plain');
-          if (plain) plain.textContent = '';
-        }
+        const said = overrideBy ? 'FULL ACCESS · ' + overrideBy : postureWord;
+        if (groupSummary) groupSummary.textContent = said;
+        const plain = body.querySelector('#ag-access-plain');
+        if (plain) plain.textContent = overrideBy ? said : '';
         const reach = body.querySelector('#ag-execution-plain');
         const filesystem = authority.profile === 'this-computer' && !authority.unrestricted ? 'Local files' : authority.filesystemLabel;
         if (reach) reach.textContent = filesystem + (authority.source && authority.profile === 'safe-cell'
@@ -2564,7 +2561,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         const ready = view.toolsets.filter(x => x.available);
         // in the words TOOLS and the ACCESS tile use (UX night 10-26): "7 of 8 tools ready · CHECK WITH ME", never the
         // sidecar's "ASK — standing grants apply"
-        const postureWord = authority.unrestricted ? 'FULL ACCESS' : (askingPosture() === 'custom' ? 'custom access' : askingPosture());
         const compactHtml = '<p class="ag-can-do"><b>' + ready.length + ' of ' + view.toolsets.length + ' tools ready</b>'
           + (ready.length ? ' · ' + ready.slice(0, 6).map(x => esc(x.label)).join(', ') + (ready.length > 6 ? ' +' + (ready.length - 6) : '') : '')
           + ' · ' + esc(postureWord) + '</p><button class="bb sm" data-access-full>VIEW ACCESS</button>';
@@ -2583,7 +2579,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         });
       }).catch(() => {
         if (!body.isConnected || body._accessRequest !== request) return;
-        body.querySelector('#ag-access-chips')?.showAccess?.(null, '', true);
+        accessChips?.showAccess?.(null, '', true);
+        if (profileTile) profileTile.textContent = 'unavailable';
+        if (groupSummary) groupSummary.textContent = 'unavailable';
+        body.querySelector('#ag-access-plain')?.replaceChildren();
         body.querySelector('.ag-tool-count')?.replaceChildren(' · Tools unavailable');
         targets.forEach(t => { t.textContent = 'Effective access could not be checked. Reopen this panel after reconnecting.'; });
         const summary = body.querySelector('[data-goconfig="ag-approval-card"] .ag-setup-val');
@@ -3372,12 +3371,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         const id = chip.dataset.executionProfile;
         if (!id || id === currentId) { epDisarm(); return; }
         if (id === 'this-computer' && epArmed !== chip) {
-          epDisarm(); epArmed = chip; chip.classList.add('arm'); chip.textContent = 'SURE? IT COULD READ ANY FILE HERE'; sfx('click'); return;
+          epDisarm(); epArmed = chip; chip.classList.add('arm'); chip.textContent = 'SURE? ALLOW FILES BEYOND PROJECTS'; sfx('click'); return;
         }
         epDisarm();
         if (!(access.config && access.config.setExecutionProfile)) { notify('execution profile change unavailable', 'bad'); sfx('bad'); return; }
         chip.disabled = true;
-        Promise.resolve(access.config.setExecutionProfile(a && a.id, id)).then(ok => {
+        Promise.resolve(access.config.setExecutionProfile(a && a.id, id)).finally(() => repaintPermAgents?.()).then(ok => {
           if (!ok) { notify('could not change execution profile — the station kept the prior profile', 'bad'); sfx('bad'); rerender('agents'); return; }
           notify(((a && a.name) || 'agent') + ' execution profile → ' + (chip.dataset.name || id), id === 'this-computer' ? 'warn' : 'good');
           sfx('click'); rerender('agents');
@@ -3409,7 +3408,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (!access.config?.setCrewAccess) { setApMsg('approval change unavailable', false); sfx('bad'); return; }
         apWrap.inert = true;
         const synced = await saveApproval(a, id).catch(() => false);
-        apWrap.inert = false;
+        apWrap.inert = false; repaintPermAgents?.();
+        if (!synced && apWrap.isConnected) loadEffectiveAccess(body, a);
         if (!synced || a.approvalMode !== id) { setApMsg('Approval change not confirmed.', false); sfx('bad'); return; }
         notify((a.name || a.id) + ' · ' + CrewAccess.describe(agentPostureOf(a).id, [a]), id === 'full' ? 'warn' : 'good');
         sfx('click'); rerender('agents');
@@ -3425,23 +3425,29 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         try {
           ok = await savePosture(a, P);
         } finally {
-          advanced.inert = false;
+          advanced.inert = false; repaintPermAgents?.();
           notify(ok ? name + ' · ' + CrewAccess.describe(agentPostureOf(a).id, [a]) : name + ' access change not confirmed', ok ? (P.id === 'open' ? 'warn' : 'good') : 'bad');
           if (accWrap.isConnected) rerender('agents');
         }
       };
       const update = CrewAccess.mount(accWrap, STATION_POSTURES, applyOne, sfx, name);
+      const rendered = { id:a.id, name:a.name, approvalMode:a.approvalMode, executionProfile:a.executionProfile };
+      accWrap.refreshAccess = (fromSettings = false) => {
+        if (rendered.executionProfile !== a.executionProfile || rendered.approvalMode !== a.approvalMode) rerender('agents', false);
+        else loadEffectiveAccess(body, a, fromSettings);
+      };
       accWrap.showAccess = (authority, override, failed) => {
         const saved = agentPostureOf(a);
-        const stale = authority && !override && (authority.profile !== executionProfileId(a) ||
-          (saved.id === 'open') !== (authority.source === 'agent'));
+        const stale = authority && !override && (!CrewAccess.sameAuthority(a, authority) || !CrewAccess.sameAuthority(rendered, authority));
         const lock = failed ? 'UNAVAILABLE' : !authority ? 'CHECKING…' : override ? 'OVERRIDE ON' :
           stale ? 'REVIEW ACCESS' : !access.config?.setCrewAccess ? 'READ ONLY' : '';
         const current = !lock ? saved : null;
+        for (const card of body.querySelectorAll('#ag-execution-card,#ag-approval-card')) { card.hidden = !!lock; card.inert = !!lock; }
         update({ key: [lock, override, a.approvalMode, executionProfileId(a), current?.id].join('|'), current, lock, agents: [a],
           summary: failed ? 'Reopen to check access.' : !authority ? 'Checking access…' : override ? 'Full Access for all agents. Change the override in Settings.'
             : stale ? 'Access changed. Open Settings → Permissions to check the current limits.'
             : lock ? 'Access controls unavailable.' : 'Custom limits. See More options.' });
+        return stale;
       };
       accWrap.showAccess(null);
     }
@@ -9255,7 +9261,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // changes so the posture cards stay in sync with the dial. No-op until that block wires it.
     let syncPerm = function () {};
     repaintAutonomyDial = null;   // GROWTH Tier 3: re-armed per settings render (the closure below owns the live DOM)
-    repaintPermAgents = null;     // same contract: the PERMISSIONS block below re-arms it against THIS render's DOM
+    repaintPermAgents?.disconnect?.(); repaintPermAgents = null;
     // AUTONOMY dial — retune Initiative / Reach in place (AutonomyStore persists; no rerender so it won't wipe an
     // open key editor). The describe() line repaints live so the posture is always honestly spelled out.
     if (typeof AutonomyStore !== 'undefined' && AutonomyStore.summary) {
@@ -9754,14 +9760,14 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const applyPosture = async P => {
         if (!lastTruth || !present.length) return 'Check crew access before updating.';
         try { return await access.config.setCrewAccess(present.slice(), P); }
-        finally { await refreshExecutionProfiles(); repaintPerm(); }
+        finally { await refreshExecutionProfiles(); }
       };
       const updateAccess = postureWrap && CrewAccess.mount(postureWrap, STATION_POSTURES, applyPosture, sfx);
       const paintPostures = () => {
         if (!updateAccess) return;
         const snap = PermissionsStore.snapshot() || {};
         const can = !!access.config?.setCrewAccess;
-        const override = snap.loaded && (snap.masterBypass || snap.envFullAccess);
+        const override = lastTruth && snap.loaded && (snap.masterBypass || snap.envFullAccess);
         const noPrompt = present.filter(a => a && a.approvalMode === 'full').length;
         const lock = !snap.loaded ? 'UNAVAILABLE' : override ? 'OVERRIDE ON' : !lastTruth ? (checking ? 'CHECKING…' : 'UNVERIFIED') : !present.length ? 'NO CREW' : !can ? 'READ ONLY' : '';
         const summary = !snap.loaded ? 'Waiting for the permissions service.' : override
@@ -9789,7 +9795,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         }
         if (!present.length) { crewList.innerHTML = '<p class="set-about">No crew yet.</p>'; return; }
         const can = !!(access.config && access.config.setExecutionProfile);
-        const canAsk = !!access.config?.setCrewAccess;
         const truth = lastTruth;
         /* The block-2 override outranks every per-agent ASKS FIRST setting. A row that keeps printing
            "ASKS" while the switch is ON is the app asserting a state the harness will not honour — the
@@ -9799,6 +9804,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
            the chips lie in the other direction. */
         const snap = PermissionsStore.snapshot() || {};
         const overridden = !!(snap.loaded && (snap.masterBypass || snap.envFullAccess));
+        const canAsk = !!access.config?.setCrewAccess && !overridden;
         crewList.innerHTML = present.map(a => {
           const id = executionProfileId(a);
           const p = executionProfileOf(id);
@@ -9859,8 +9865,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
              under the whole-station override every row reads FULL ACCESS, and the stored answer stays visible. */
           const AP = agentPostureOf(a);
           const badge = effFull ? 'FULL ACCESS' : (AP ? AP.label : 'CUSTOM');
-          // under the override the clause leads with what the agent returns to: the collapsed row ellipses it at ~40 characters,
-          // and "whole-station override is ON · returns to FU…" cut off the one fact it is there for (the badge says FULL ACCESS)
+          // State what the stored mode will do again once the override is off.
           const stateLine = overridden
             ? (AP ? 'returns to ' + AP.label : 'returns to its custom mix') + ' when the override is off'
             : CrewAccess.reach(a, full) + (full ? '' : ' · asks first');
@@ -10011,7 +10016,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             if (!arms) { epDisarm(); sfx('click'); apply(); return; }
             if (epArmed === b) { epDisarm(); sfx('bad'); apply(); return; }
             epDisarm(); epArmed = b; b.classList.add('armed'); b.dataset.armed = '1';
-            b.textContent = 'SURE? IT COULD READ ANY FILE HERE'; sfx('bad');
+            b.textContent = 'SURE? ALLOW FILES BEYOND PROJECTS'; sfx('bad');
             setTimeout(() => { if (epArmed === b) epDisarm(); }, 4000);
           });
         });
@@ -10036,26 +10041,19 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const refreshExecutionProfiles = async () => {
         const version = ++readVersion;
         const valid = () => readVersion === version && postureWrap?.isConnected !== false;
-        if (!valid()) return;
-        lastTruth = null; checking = true; paintCrew();
+        if (!valid() || flipping) return;
+        lastTruth = null; checking = true; repaintPerm();
         let truth;
-        try { truth = await access.config.readCrewAccess(present.slice(), valid); }
+        try { truth = await CrewAccess.readSettings(() => access.config.readCrewAccess(present.slice(), valid), PermissionsStore); }
         catch (_) { truth = null; }
         if (!valid()) return;
-        lastTruth = truth; checking = false; paintCrew();
+        lastTruth = truth; checking = false; repaintPerm();
+        document.getElementById('ag-access-chips')?.refreshAccess?.(true);
         if (truth) paintPolicy(truth);
       };
       paintPolicy(null);
-      refreshExecutionProfiles();
       repaintPermAgents = refreshExecutionProfiles;
-      // The console keeps panels mounted while hidden. Returning to Permissions
-      // must fetch a fresh snapshot even if the roster changed in another tab.
-      const pane = postureWrap?.closest('.con-sec');
-      if (pane && typeof MutationObserver !== 'undefined') {
-        new MutationObserver(() => {
-          if (!pane.classList.contains('con-sec-hidden')) refreshExecutionProfiles();
-        }).observe(pane, { attributes: true, attributeFilter: ['class'] });
-      }
+      CrewAccess.watchSettings(postureWrap?.closest('.con-sec'), refreshExecutionProfiles);
       const wireGrants = () => {
         if (!grantsWrap) return;
         grantsWrap.querySelectorAll('[data-perm-grant]').forEach(b => b.addEventListener('click', () => { Promise.resolve(PermissionsStore.grant(b.getAttribute('data-perm-grant'))).then(repaintPerm); sfx('click'); }));
@@ -10077,7 +10075,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
          write printed its reason two blocks away from the button that caused it, while the card itself
          silently repainted to the unchanged state. This holds the last bypass-flip failure and renders
          it inside the card; it clears on the next successful flip. */
-      let bypassErr = '';
+      let bypassErr = '', flipping = false;
       const paintBypass = (snap) => {
         if (!bypassWrap) return;
         bypassWrap.classList.toggle('on', !!(snap.loaded && (snap.masterBypass || snap.envFullAccess)));
@@ -10085,14 +10083,14 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         // so the switch that is outranking every crew row is on screen next to the rows it outranks.
         const advFold = bypassWrap.closest('details');
         if (advFold && snap.loaded && (snap.masterBypass || snap.envFullAccess)) advFold.open = true;
-        if (!snap.loaded) { bypassWrap.innerHTML = '<p class="perm-m-desc">The bypass switch is unavailable until the local permission service confirms it.</p>'; return; }
+        if (!snap.loaded || (!lastTruth && snap.error) || checking || flipping) { bypassWrap.innerHTML = '<p class="perm-m-desc">' + (checking || flipping ? 'Checking the station override…' : 'The station override could not be verified.') + '</p>'; return; }
         // the card: title + live state chip · one description paragraph · the control on its OWN line ·
         // a hairline-separated floor note. The button never sits inside the prose (it read as part of
         // the sentence), and the state is a chip so ON/OFF is legible without reading the paragraph.
         const floorNote = 'Can include project .env and .git files, commands, visible apps and screen control. Project, SSH and credential limits still apply.';
         const head = (chip, chipCls) => '<div class="perm-m-head"><span class="perm-m-title">FULL ACCESS OVERRIDE</span>' +
           '<span class="perm-m-chip' + (chipCls ? ' ' + chipCls : '') + '">' + chip + '</span></div>';
-        const errLine = bypassErr ? '<p class="perm-m-err">⚠ ' + esc(bypassErr) + ' — the switch is unchanged.</p>' : '';
+        const errLine = bypassErr ? '<p class="perm-m-err">⚠ ' + esc(bypassErr) + '</p>' : '';
         if (snap.envFullAccess) {
           bypassWrap.innerHTML = head('ON — FORCED BY ENVIRONMENT', 'on') +
             '<p class="perm-m-desc">Forced ON by the <code>SKYNET_FULL_ACCESS</code> environment variable. Remove it and restart the station to hand control back to this switch.</p>' +
@@ -10106,7 +10104,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
              '<div class="perm-m-act"><button class="bb sm" id="perm-bypass-off">✕ TURN OFF</button></div>' +
              '<p class="perm-m-floor">' + floorNote + '</p>')
           : (head('OFF', '') +
-             '<p class="perm-m-desc">Skip approval prompts for all agents, even after restart.</p>' +
+             '<p class="perm-m-desc">Skip routine approvals for all agents, even after restart.</p>' +
              errLine +
              '<div class="perm-m-act"><button class="bb sm danger" id="perm-bypass-on">TURN ON</button></div>' +
              '<p class="perm-m-floor">' + floorNote + '</p>');
@@ -10114,19 +10112,18 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         // twice, and record the outcome AT the card. setBypass never throws (the store catches), but a
         // rejected promise must still release the button rather than freeze the control.
         const flip = (btn, want, okMsg, okCls) => {
-          btn.disabled = true;
+          if (flipping) return;
+          btn.disabled = true; flipping = true; ++readVersion; lastTruth = null; checking = true; paintCrew();
           Promise.resolve(PermissionsStore.setBypass(want)).then(s => {
             bypassErr = (s && s.error) ? String(s.error) : '';
-            repaintPerm();
             if (!bypassErr) notify(okMsg, okCls);
           }).catch(e => {
             bypassErr = String((e && e.message) || 'the bypass switch could not be reached');
-            repaintPerm();
-          });
+          }).finally(() => { flipping = false; refreshExecutionProfiles(); });
         };
         const onBtn = bypassWrap.querySelector('#perm-bypass-on'), offBtn = bypassWrap.querySelector('#perm-bypass-off');
         if (onBtn) ArmConfirm.wire(onBtn, {
-          armedLabel: 'SURE? EVERYTHING, EVERYWHERE, NO PROMPTS', restLabel: 'TURN ON', timeoutMs: 4000,
+          armedLabel: 'SURE? SKIP ROUTINE APPROVALS', restLabel: 'TURN ON', timeoutMs: 4000,
           onArm: () => sfx('bad'),
           onConfirm: () => { sfx('bad'); flip(onBtn, true, 'FULL ACCESS override on', 'warn'); }
         });
@@ -10151,8 +10148,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         }
       };
       syncPerm = repaintPerm;
-      repaintPerm();
-      if (PermissionsStore.refresh) Promise.resolve(PermissionsStore.refresh()).then(repaintPerm).catch(() => {});
+      refreshExecutionProfiles();
     }
     if (typeof Updates !== 'undefined' && Updates.wireSettings) Updates.wireSettings(host);
   }

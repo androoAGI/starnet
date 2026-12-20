@@ -194,7 +194,7 @@ ok(/Full Access is represented only by the canonical per-agent APPROVAL rows/.te
 // the store hooks
 ok(!/PermissionsStore\.setLevel\(/.test(src), 'crew access cannot switch on unattended work or grant cabinet writes');
 ok(/PermissionsStore\.grant\(/.test(src) && /PermissionsStore\.revoke\(/.test(src), 'grant + revoke wired to the store');
-ok(/PermissionsStore\.refresh\(/.test(src), 'panel refreshes grants from the sidecar on open');
+ok(src.includes('CrewAccess.readSettings(') && slider.includes('permissions.refresh()'), 'panel refreshes grants with the roster on open');
 ok(/snap\.error/.test(src), 'panel surfaces permission load/mutation failures instead of painting fake empty authority');
 ok(!/load:\s*\(\)\s*=>[\s\S]{0,300}\{\s*grants:\s*\[\],\s*grantable:\s*\[\]\s*\}/.test(appSrc), 'permission load failures are not synthesized as an authoritative empty ledger');
 
@@ -254,6 +254,37 @@ ok(/grantEffective|objectHint/.test(src), 'panel flags a granted-but-inert capab
 
 // Drive the real preset writers with a deferred roster reply. A full SSH or project
 // agent must stay fenced until the station acknowledges ASK, even if saving fails.
+async function verifyProfileRefresh() {
+  const access = require('../frontend/app/accessslider.js');
+  const agent = {id:'ada', name:'Ada', approvalMode:'full', executionProfile:'remote-ssh'};
+  const live = {agentId:'ada', name:'Ada', source:'agent', profile:'remote-ssh'};
+  ok(access.sameAuthority(agent,live) && !access.sameAuthority(agent,null), 'the same remote Full agent alone can use advanced controls');
+  for (const changed of [{name:'new'}, {agentId:'other'}, {source:null}, {source:'station'}, {profile:'safe-cell'}])
+    ok(!access.sameAuthority(agent,{ ...live, ...changed }), 'stale or overridden advanced access is locked');
+  ok(src.includes('card.hidden = !!lock; card.inert = !!lock') && src.includes('!CrewAccess.sameAuthority(rendered, authority)'),
+    'old advanced controls cannot be reused after the active agent changes');
+  const initial = {agents:[]};
+  let reads=0, settle;
+  const refresh = () => access.readSettings(() => initial, { refresh: () => new Promise(resolve => { reads++; settle = resolve; }) });
+  const stale = refresh(); settle({loaded:true, error:'network failure'});
+  ok(!await stale, 'a failed override read cannot imply a previously loaded station is still asking');
+  const fresh = refresh(); settle({loaded:true, masterBypass:true});
+  ok(await fresh===initial && reads===2, 'fresh profile and override needed on every return');
+  let notify, hidden=true, folded=false, stopped=false, count=0;
+  const observed = [];
+  const sandbox = { module:{exports:{}}, MutationObserver:class {
+    constructor(fn){ notify=fn; }
+    observe(el,opts){ observed.push(opts.attributeFilter[0]); }
+    disconnect(){ stopped=true; }
+  }};
+  require('vm').runInNewContext(slider,sandbox);
+  const check = () => count++;
+  const pane = {isConnected:true, classList:{contains:()=>folded}, closest:()=>({hasAttribute:()=>hidden})};
+  sandbox.module.exports.watchSettings(pane,check);
+  notify(); hidden=false; notify(); folded=true; notify(); folded=false; notify(); check.disconnect();
+  ok(count===2 && observed.join(',')==='class,aria-hidden' && stopped,'pane and HUD restore refresh mounted Settings and release the observer on close');
+}
+
 async function verifyPresetWrites() {
   const access = require('../frontend/app/accessslider.js');
   const source = src.slice(src.indexOf('const STATION_POSTURES = ['), src.indexOf('  // the fallback is the DEFAULT profile by id'));
@@ -365,5 +396,5 @@ async function verifyCrewWrites() {
       'reopening during a write waits for the mutation and the verified change refreshes schedules once');
   } finally { if (document) globalThis.document = document; else delete globalThis.document; }
 }
-verifyPresetWrites().then(verifyCrewWrites).then(() => console.log('permissions-ui.test.js OK —', n, 'assertions'))
+verifyProfileRefresh().then(verifyPresetWrites).then(verifyCrewWrites).then(() => console.log('permissions-ui.test.js OK —', n, 'assertions'))
   .catch(err => { console.error(err); process.exitCode = 1; });
