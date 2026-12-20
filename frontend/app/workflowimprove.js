@@ -2,28 +2,28 @@
  * the ordinary chat, conveyor, memory, schedule or app delivery machinery. */
 const WorkflowImprove=(()=>{
   'use strict';
-  function create({ui,btn,active,commit,content,warn,canContinue}) {
+  function create({ui,btn,active,commit,content,warn,previewLimit=()=>'',canContinue,editDraft}) {
     const {paint,esc}=ui, threads=new Map();
     let session=null,epoch=0;
     const chat=()=>typeof ImproveChat==='undefined'?null:ImproveChat;
     const live=s=>session===s && active(s.view) && s.job===s.view.job?.id &&
       s.dock===s.view.tasks[s.index]?.id && s.aid===s.view.tasks[s.index]?.aid &&
-      s.view.i===s.index && s.run===content().r?.runId;
+      s.view.i===s.index && s.run===content().r?.runId && s.sample===content().sample;
     function hide(){
       epoch++;
       if(session?.chat) chat()?.close();
       session=null;
     }
     const repaint=s=>{if(live(s)){paint();if(s.chat && live(s))panel(s);}};
-    const keyOf=(d,t)=>JSON.stringify([d.key,t.id,t.aid]);
+    const keyOf=(d,t)=>JSON.stringify([d.key||d.slot,t.id||d.i,t.aid,d.showTest?'test':'run']);
     function forget(d,i){
-      if(d.tasks[i]) threads.delete(keyOf(d,d.tasks[i]));
+      if(d.tasks[i])for(const showTest of [true,false]) threads.delete(keyOf({...d,showTest},d.tasks[i]));
       hide();
     }
     function panel(s){
       const t=s.thread;
-      chat()?.open({key:s.key,workflow:s.title,step:s.index+1,agent:s.name,
-        instruction:s.current,received:s.ctx.received,produced:s.ctx.produced,files:s.ctx.files,
+      chat()?.open({panel:ui.coachMount?.(),key:s.key,workflow:s.title,step:s.index+1,agent:s.name,
+        instruction:s.instruction,received:s.ctx.received,produced:s.tests[0]?.out||s.ctx.produced,files:s.ctx.files,
         messages:t.messages,draft:t.draft,busy:!!t.busy,error:s.error,
         onDraft:text=>{if(live(s))t.draft=text;},
         onSend:text=>coach(s,text),onUse:()=>propose(s),
@@ -36,13 +36,13 @@ const WorkflowImprove=(()=>{
     }
     async function open(d,coaching){
       if(!active(d)||session)return;
-      const step=d.tasks[d.i],v=content(),draft=!d.job;
-      if(!draft && (!v?.r?.runId||!v.text||d.mode!=='step'))return warn('Select a recorded step output.');
+      const step=d.tasks[d.i],v=content(),sample=v.sample,draft=!d.job&&!sample;
+      if(!draft && !sample && (!v?.r?.runId||!v.text||d.mode!=='step'))return warn('Select a recorded step output.');
       const key=keyOf(d,step);
-      const s=session={key,view:d,index:d.i,aid:step.aid,name:ui.name(step.aid),dock:step.id,
+      const s=session={key,sample,view:d,index:d.i,aid:step.aid,name:ui.name(step.aid),dock:step.id,
         job:d.job?.id,run:v.r?.runId,title:d.name||d.job?.name||'Workflow',
         current:step.text,instruction:step.text,original:v.text||'',tab:'output',
-        body:draft?{agentId:step.aid}:{agentId:step.aid,jobId:d.job.id,runId:v.r.runId,dockId:step.id,line:d.key},
+        body:sample?sample.body:draft?{agentId:step.aid}:{agentId:step.aid,jobId:d.job.id,runId:v.r.runId,dockId:step.id,line:d.key},
         draft,loading:true,chat:false,error:'',tests:[]};
       const id=++epoch;
       d.follow=false; d.options=false; d.expanded=false;
@@ -55,9 +55,11 @@ const WorkflowImprove=(()=>{
           s.original=ctx.produced;
           s.target=commit?.capture(d,s.index);
           const previous=threads.get(key);
-          const t=s.thread=previous?.token===ctx.token?previous:{token:ctx.token,messages:[],draft:''};
+          const t=s.thread=previous?.token===ctx.token?previous:{token:ctx.token,messages:[],draft:'',versions:[]};
           threads.set(key,t);
+          if(threads.size>24)threads.delete(threads.keys().next().value);
           if(t.proposed && t.based===s.current){s.instruction=t.proposed;s.proposed=true;s.tab='instruction';}
+          if(t.selected && t.based===s.current) restore(s,t.selected);
           s.chat=!!coaching;
         }else {s.thread={messages:[],draft:''};s.tab='instruction';}
         s.loading=false;
@@ -78,8 +80,11 @@ const WorkflowImprove=(()=>{
       t.draft='';t.messages=messages;
       return work(s,'Replying…',async()=>{
         try{
-          const reply=await post({...s.body,op:'coach',instruction:s.current,messages});
-          t.proposed=null;
+          const reply=await post({...s.body,op:'coach',instruction:t.basis||s.instruction,
+            ...((s.tests[0]||t.tested)?{tested:s.tests[0]?.out||t.tested}:{}),messages});
+          t.proposed=null; t.selected=null;
+          if(s.tests[0])t.tested=s.tests[0].out;
+          t.basis ||= s.instruction;
           t.messages=messages.concat({role:'assistant',text:reply.out});
           const current=session;
           if(current?.thread===t) Object.assign(current,{proposed:false,instruction:current.current,tests:[],reviewTail:false,tab:'output'});
@@ -89,8 +94,8 @@ const WorkflowImprove=(()=>{
     function propose(s){
       if(!live(s)||s.thread.messages.at(-1)?.role!=='assistant')return;
       return work(s,'Preparing instructions…',async()=>{
-        const res=await post({...s.body,op:'propose',instruction:s.current,messages:s.thread.messages});
-        s.thread.proposed=res.out;
+        const res=await post({...s.body,op:'propose',instruction:s.thread.basis||s.instruction,messages:s.thread.messages});
+        s.thread.proposed=res.out; s.thread.selected=null; s.thread.basis=res.out; s.thread.tested=null;
         s.thread.based=s.current;
         const current=session;
         if(current?.thread!==s.thread || current.current!==s.current || !live(current))return;
@@ -98,16 +103,30 @@ const WorkflowImprove=(()=>{
         chat()?.close();
       });
     }
+    function restore(s,v){
+      s.thread.selected=v; s.thread.basis=v.instruction; s.thread.tested=v.tests[0].out;
+      Object.assign(s,{instruction:v.instruction,proposed:v.proposed,tests:v.tests,tab:'output',reviewTail:false});
+    }
     function test(s){
       if(!s.instruction.trim())return;
       return work(s,'Testing '+s.name+'…',async()=>{
         const r=await post({...s.body,op:s.proposed?'cold':'try',instruction:s.instruction});
         if(!live(s))return;
         s.tests=[r];s.tab='output';s.reviewTail=false;
+        if(!s.draft){
+          const v={tests:s.tests,instruction:s.instruction,proposed:s.proposed};
+          s.thread.based=s.current;
+          s.thread.versions.push(v);
+          if(s.thread.versions.length>8)s.thread.versions.shift();
+          s.thread.selected=v; s.thread.basis=v.instruction; s.thread.tested=r.out;
+        }
       });
     }
+    const tailLimit=s=>previewLimit(s.ctx.tail.slice(s.tests.length-1));
     function next(s){
       if(!s.reviewTail||!s.tests.length||!s.ctx?.tail.length||!canContinue(s.view))return;
+      const issue=tailLimit(s);
+      if(issue){s.reviewTail=false;s.error=issue;return repaint(s);}
       return work(s,'Continuing…',async()=>{
         while(live(s) && s.tests.length<=s.ctx.tail.length){
           const index=s.tests.length,prev=s.tests[index-1];
@@ -118,6 +137,16 @@ const WorkflowImprove=(()=>{
         }
         s.reviewTail=false;s.tab='downstream';
       });
+    }
+    function edit(text) {
+      const s=session;
+      if(!s||!live(s)||!s.proposed||s.tab!=='instruction'||s.thread.busy||s.chat)return;
+      const before=s.target?.before??s.current;
+      const refresh=!!s.tests.length || !!text.trim()!==!!s.instruction.trim() ||
+        (text.trim()===before)!==(s.instruction.trim()===before);
+      Object.assign(s,{instruction:text,tests:[],reviewTail:false});
+      Object.assign(s.thread,{selected:null,proposed:text,basis:text,tested:null});
+      if(refresh)paint();
     }
     function click(a,d){
       if(a==='improve'||a==='step-try'){open(d,a==='improve');return true;}
@@ -130,10 +159,17 @@ const WorkflowImprove=(()=>{
       }
       if(!live(s)||s.loading||s.thread.busy)return true;
       if(a==='ref-chat'){s.chat=true;repaint(s);}
+      if(a?.startsWith('ref-version-')){
+        const v=s.thread.versions[Number(a.slice(12))];
+        if(v){if(s.chat){chat()?.close();s.chat=false;}restore(s,v);repaint(s);}
+      }
+      if(a==='ref-draft'&&editDraft&&s.sample&&s.target?.error&&s.instruction.trim()){
+        hide();editDraft(d,s.instruction);return true;
+      }
       if(a==='ref-try')test(s);
-      if(a==='ref-tail'){s.reviewTail=true;repaint(s);}
+      if(a==='ref-tail'){s.reviewTail=true;s.chat=false;chat()?.close();repaint(s);}
       if(a==='ref-next')next(s);
-      if(a==='ref-save'&&s.target&&!s.target.error&&!s.draft){
+      if(a==='ref-save'&&s.instruction.trim()&&s.target&&!s.target.error&&!s.draft){
         const instruction=s.instruction,target=s.target;
         hide();commit.apply(target,instruction);
       }
@@ -146,7 +182,7 @@ const WorkflowImprove=(()=>{
       if(!live(s)){hide();return '';}
       const busy=s.thread?.busy;
       const title='Step '+(s.index+1)+' · '+s.name;
-      const head='<section class="ws-strip wi-review"><div class="ws-toolbar">'+
+      const head='<section class="ws-strip wi-review'+(s.chat?' wi-coaching':'')+'"><div class="ws-toolbar">'+
         btn('ref-back',s.reviewTail?'‹ Back':'‹ Steps')+'<strong>'+esc(title)+'</strong>'+
         '<span class="wi-tag">Preview only</span></div>';
       if(s.loading)return head+'<p role="status">Reading the recorded attempt…</p></section>';
@@ -155,36 +191,45 @@ const WorkflowImprove=(()=>{
       if(s.reviewTail){
         const rest=s.ctx.tail.slice(s.tests.length-1);
         return head+'<div class="wi-tail"><b>'+esc([s.tests.at(-1).name,...rest.map(r=>r.name)].join(' → '))+'</b>'+
-          '<p>Pass this preview to the remaining steps? Each agent gets the previous answer and its saved instruction. Nothing will be sent or published.</p>'+
+          '<p>Test the remaining steps? Each agent gets the original request, the previous answer and its instructions. No tools or delivery.</p>'+
           '<div class="ws-value" tabindex="0">'+esc(s.tests.at(-1).out)+'</div></div>'+alert+
           '<div class="ws-actions">'+(meter||btn('ref-next','Continue · '+rest.length+' model call'+(rest.length===1?'':'s'),'ws-primary'))+'</div></section>';
       }
-      const first=s.tests[0],saved=s.target?.before??s.ctx?.instruction??'';
-      const different=s.instruction.trim()!==saved.trim();
+      const draftOnly=!!(s.sample&&s.target?.error&&editDraft);
+      const first=s.tests[0],saved=draftOnly?s.current:s.target?.before??s.ctx?.instruction??'';
+      const different=!!s.instruction.trim() && s.instruction.trim()!==saved.trim();
       const tab=(a,label)=>'<button type="button" data-strip="ref-'+a+'" aria-pressed="'+(s.tab===a)+'">'+label+'</button>';
-      const block=(tag,text)=>'<div class="wi-sample"><b>'+esc(tag)+'</b><div tabindex="0" class="ws-value">'+esc(text)+'</div></div>';
-      const body=s.tab==='instruction'? (s.draft?'':block('Before · saved',saved||'No instruction'))+
-          block(s.draft?'Instruction':'After · proposed',s.instruction):
+      const block=(tag,text,recorded=false)=>'<div class="wi-sample"><b>'+esc(tag)+'</b><div tabindex="0" '+(s.tab==='instruction'?'':recorded?'data-md data-ws-result ':'data-md ')+'class="ws-value">'+esc(text)+'</div></div>';
+      const body=s.tab==='instruction'? (s.draft?'':block(draftOnly?'Current draft':'Before · saved',saved||'No instruction'))+
+          (s.proposed&&!s.chat?'<label class="wi-sample"><b>Proposed instructions · edit before testing</b>'+
+            '<textarea class="ws-value" maxlength="2000" id="wi-instruction"'+(busy?' readonly':'')+'>'+esc(s.instruction)+'</textarea></label>':
+            block(s.draft?'Instruction':'After · proposed',s.instruction)):
         s.tab==='downstream'?s.tests.slice(1).map(t=>block(t.name,t.out)).join(''):
-          (s.original?block(first?'Before':'Last output',s.original):'')+
+          (s.original?block(first?'Before':'Last output',s.original,!!s.run && !s.sample):'')+
           (first?block((s.original?'After':'Preview')+' · '+(s.proposed?'cold test':'step test'),first.out):'');
       const nextStep=first && !s.draft && s.ctx.tail.length>=s.tests.length && canContinue(d);
+      const limit=nextStep?tailLimit(s):'';
+      const draftEdit=draftOnly && different;
       const apply=!s.draft && different && s.target && !s.target.error;
-      const note=s.chat?'Try again uses the current instruction without coaching. One model call.':
+      const note=s.chat&&s.ctx.files?.length?'Coach sees the reply and file names only. Describe what to change, then choose Draft instructions.':s.chat?'Tell '+s.name+' what to fix. When the reply looks right, choose Draft instructions.':
         s.proposed?'Test cold uses the original input without coaching or tools. One model call.':
         'One model call per test. Text only, no tools or publishing.';
-      return head+'<div class="ws-actions wi-tabs">'+
+      const versions=s.thread.versions||[];
+      const history=versions.length>1 || versions.length && !first?
+        '<div class="wi-history">Tests '+versions.map((v,i)=>btn('ref-version-'+i,String(i+1),v===s.thread.selected?'ws-on':'',!!busy)).join('')+'</div>':'';
+      return head+'<div class="wi-stage"><div class="wi-inspect"><div class="ws-actions wi-tabs">'+
         ((different||s.proposed||s.draft||s.tests.length>1)&&(s.original||first)?tab('output',first&&s.original?'Compare outputs':'Output'):'')+
         ((different||s.proposed||s.draft)&&(s.original||first)?tab('instruction','Instructions'):'')+
         (s.tests.length>1?tab('downstream','Next steps'):'')+
-        (!s.draft&&!s.chat?btn('ref-chat','Coach in COMMS','',!!busy):'')+
-        '</div><div class="wi-pair">'+body+'</div>'+alert+(s.target?.error?'<div class="ws-warn">'+esc(s.target.error)+'</div>':'')+
+        (!s.draft&&!s.chat?btn('ref-chat','Coach again','',!!busy):'')+
+        '</div>'+history+'<div class="wi-pair">'+body+'</div>'+(s.chat?'':alert)+(s.target?.error&&!draftOnly?'<div class="ws-warn">'+esc(s.target.error)+'</div>':'')+
         '<div class="wi-note">'+esc(note)+'</div><div class="ws-actions wi-tools">'+(meter||
         btn('ref-try',s.proposed?'Test cold':s.draft?'Try step':'Try again',apply?'':'ws-primary',!s.instruction.trim())+
-        (nextStep?btn('ref-tail','Continue workflow'):'')+
-        (apply?btn('ref-save','Save for future runs','ws-primary'):''))+'</div></section>';
+        (limit?'<span class="ws-limit">'+esc(limit)+'</span>':nextStep?btn('ref-tail','Continue workflow'):'')+
+        (draftEdit?btn('ref-draft','Use in draft','ws-primary'):apply?btn('ref-save','Save for future runs','ws-primary'):''))+'</div></div>'+
+        (s.chat?'<aside class="wi-host"></aside>':'')+'</div></section>';
     }
-    return {html,click,hide,forget,open,isActive:()=>!!session};
+    return {html,click,edit,hide,forget,open,isActive:()=>!!session};
   }
   return {create};
 })();

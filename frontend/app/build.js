@@ -504,7 +504,7 @@ const Build = (() => {
       };
       tabs.appendChild(b);
     }
-    BuildLibrary.decorate(root);
+    BuildLibrary.decorate(root,()=>openStudio(wfHighlightId||selectedPropId));
     tools.setAttribute('role', 'toolbar'); tools.setAttribute('aria-label', 'Build tools');
     for (const [id,name,ids] of BUILD_GROUPS) {
       const group = document.createElement('section'); group.className = 'refit-toolset'; group.dataset.group = id; group.setAttribute('aria-label',name);
@@ -1478,20 +1478,8 @@ const Build = (() => {
       note.innerHTML = '<b>Connect machines</b><span>Click where work starts, then where it goes next.</span>';
       pal.appendChild(note);
     } else if (tool === 'line' || ((tool === 'select' || tool === 'prop') && buildGroup === 'workflow')) {
-      /* THE LINE LIBRARY (v3, 2026-08-30) — one-click whole layouts, now a browsable library.
-         Cards keep the v2 anatomy (schematic MINIATURE in the floor's own colour economy, NAME +
-         footprint/dock chip, one-line purpose); with 15 systems on the shelf they group into
-         SECTIONS by what the line is FOR (chains ▸ sorters ▸ crews ▸ gates ▸ flagships), simplest
-         family first, so the shelf reads as a curriculum — each section teaches one idea and the
-         flagships assemble them. Grouping comes from the catalog's own `grp` field (worldmodel),
-         never hand-kept here; an ungrouped blueprint falls into the last section rather than
-         vanishing (a card the catalog ships must always be stampable). */
+      // The library groups whole layouts by purpose, with each footprint visible.
       paletteLabel = 'THE LINE LIBRARY';
-      /* THE CONVEYORS TAB IN THE LIBRARY'S OWN LOOK (2026-09-30 — Andrew: "the long sentences underneath each machine … I hate it
-         … stop resorting back to the old ugly UI"). Laid out like the Props tab beside it: two section keys (the FURNITURE ·
-         EQUIPMENT · ABILITIES row's look), then a grid of big glass tiles — a line's miniature or a machine's own art, its name,
-         one small line. Every sentence that used to sit under a tile is now its hover tip and its accessible description
-         (simplify = organization: nothing a tile said is gone). */
       if (tool === 'line') convSection = 'lines';   // an armed line always shows its card and its SET UP row
       else if (tool === 'prop' && workflowMachines().some(c => c.id === propType)) convSection = 'machines';   // …and an armed machine its tile
       pal.appendChild(hotbarEl());   // THE HAND: the pieces you build a line from, always first, keys 1–8 (+ the touch keys)
@@ -2358,14 +2346,11 @@ const Build = (() => {
       if (!st || typeof Pipeline === 'undefined' || !Pipeline.lineComponents) return null;
       const c = Pipeline.lineComponents(st.projectGeometry()).find(x => x.props.indexOf(propId) >= 0);
       if (!c) return null;
-      let text = '';
-      try { const o = JSON.parse(localStorage.getItem('starnet.refit.wftests.' + stationKeyOf(st)) || '{}'); const j = o && o.__jobs && o.__jobs[c.key]; if (typeof j === 'string') text = j.trim().slice(0, 2000); } catch (e) {}
+      const text=typeof WorkflowPanel==='undefined'?'':WorkflowPanel.inboxFor(stationKeyOf(st),c.key).trim().slice(0,2000);
       return { line: c.key, text };
     } catch (e) { return null; }
   }
-  /* the line for the Commander's GOAL: their own dossier words (goals, then ambitions, then pain points — what onboarding
-     asked), read by WorkflowLine.suggestLineFor for the shape of the work. The first belief that names a shape wins; none
-     does → no card (never a guess). */
+  // Suggest a blueprint only for a stated goal.
   function goalLine() {
     if (typeof DossierStore === 'undefined' || typeof WorkflowLine === 'undefined' || !WorkflowLine.suggestLineFor) return null;
     let texts = [];
@@ -3467,7 +3452,7 @@ const Build = (() => {
     if (wfHostMemo) return wfHostMemo;
     wfHostMemo = {
       root: () => root, station: () => station, plan: () => valPlan, comps: () => valComps || [], geo: () => cacheGeo,
-      lineOfProp, lineNameOf, stampName: id => stampNameOf[id] || null, stationKey: () => stationKeyOf(station),
+      openStudio, lineOfProp, lineNameOf, stampName: id => stampNameOf[id] || null, stationKey: () => stationKeyOf(station),
       agents: () => (opts && typeof opts.agents === 'function' && opts.agents()) || [],
       agentLabel: agentLabelFor, esc, sfx, flashTip: (msg, ok) => flashTip(null, msg, ok), valLabel: valWhy,
       roleInfo: r => (typeof WorldModel !== 'undefined' && WorldModel.bayRoleInfo) ? WorldModel.bayRoleInfo(r) : null,
@@ -9917,6 +9902,18 @@ const Build = (() => {
   }
 
   // Build opens the preset guide for unstaffed lines, otherwise the first line or the conveyor library.
+  function openStudio(prop,text,jobId,step,runId) {
+    if(!running || typeof WorkflowsWindow==='undefined')return;
+    const group=buildGroup, st=station, camera=[zoom,panX,panY], selection=groupIds.length?[...groupIds]:selectedPropId?[selectedPropId]:[];
+    text ??= prop && WorkflowPanel.inboxFor(stationKeyOf(st),lineOfProp(prop)?.key);
+    close(); // Save the selected bay before reading its workflow.
+    const resume=()=>{
+      if(running || App.station()!==st)return;
+      pendingGroup=group;open();
+      if(running){setSelection(selection);[zoom,panX,panY]=camera;}
+    };
+    if(!WorkflowsWindow.openFromBuild({prop,text,jobId,step,runId,resume}))resume();
+  }
   function openWorkflows() {
     if (!enterConveyors()) return;
     const ex = currentPresetExample();

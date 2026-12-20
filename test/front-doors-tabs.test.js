@@ -38,8 +38,19 @@ A.ok(!/if \(w && windowDirty\(w\)\) \{ requestCloseTerm\(fromKey\); return; \}/.
   A.eq(calls, ['armed settings', 'swap settings', 'open manual'], 'the confirmed press opens the requested tab exactly once');
 }
 // requestCloseTerm arms (never closes) a dirty, un-armed window: the guard's first click is safe
-const rc = ui.slice(ui.indexOf('function requestCloseTerm('), ui.indexOf('function requestCloseTerm(') + 400);
-A.ok(/if \(w\._closeArmed \|\| !windowDirty\(w\)\) \{ closeTerm\(key\); return; \}/.test(rc), 'requestCloseTerm closes only an armed or clean window');
+{
+  const calls = [], w = { querySelector: () => ({}) };
+  const ctx = { open:{workflows:w}, windowDirty:()=>true, clearTimeout(){}, setTimeout:()=>1, sfx(){},
+    closeTerm:key=>calls.push([key,w._userClosed]) };
+  require('vm').runInNewContext(A.fnBody(ui,'function requestCloseTerm(key)'),ctx);
+  ctx.requestCloseTerm('workflows');
+  A.ok(w._closeArmed && !w._userClosed && !calls.length,'first close only arms a dirty window and cannot return to Build');
+  ctx.requestCloseTerm('workflows');
+  A.eq(calls,[['workflows',true]],'a confirmed close marks the return to Build before closing');
+  w._closeArmed=false; w._userClosed=false; ctx.windowDirty=()=>false;
+  ctx.requestCloseTerm('workflows');
+  A.eq(calls,[['workflows',true],['workflows',true]],'a clean window closes in one click');
+}
 
 // QA 2026-10-02: a typed one-line draft (TASKS' composer) is unsaved work too — run the REAL windowDirty on fake windows
 {

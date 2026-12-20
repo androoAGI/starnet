@@ -35,14 +35,14 @@ window.ImproveChat = (() => {
   function mount(panel, view) {
     const game = document.getElementById('screen-game');
     const state = { panel, game, view, trigger: document.activeElement, hidden: panel.hidden,
-      expanded: game?.classList.contains('comms-expanded') };
+      expanded: !view.panel && game?.classList.contains('comms-expanded') };
     if (state.expanded) game.classList.remove('comms-expanded');
     panel.hidden = false;
     panel.classList.add('improve-active');
     for (const type of dragEvents) panel.addEventListener(type, shield, true);
 
     // Use the native metal COMMS nameplate, without rebinding its session.
-    const head = state.head = add(panel, 'h3', 'improve-head', 'COMMS');
+    const head = state.head = add(panel, 'h3', 'improve-head', view.panel ? 'COACH' : 'COMMS');
     add(head, 'span', 'comms-session', view.agent).dataset.tip = view.agent;
     const back = add(head, 'button', 'improve-back', 'CLOSE');
     back.setAttribute('aria-label', 'Close coaching and return to COMMS');
@@ -54,7 +54,7 @@ window.ImproveChat = (() => {
     add(tag, 'span', 'ic-step', ' (Step ' + view.step + ')');
     const scroll = state.scroll = add(body, 'div', 'ic-scroll scrolly');
     const context = add(scroll, 'details', 'ic-context');
-    context.open = !view.messages?.length;
+    context.open = !view.panel && !view.messages?.length;
     add(context, 'summary', 'ic-summary', 'Step context');
     const fields = add(context, 'dl', 'ic-fields');
     function field(name, value) {
@@ -66,19 +66,21 @@ window.ImproveChat = (() => {
     field('Produced', view.produced);
     field('Files', view.files?.join('\n'));
 
+    if(view.panel) state.help=add(scroll,'div','ic-help','Try “What did you miss?” or “Show me a version with exact quotes.”');
     const log = state.log = add(scroll, 'div', 'ic-log');
     log.setAttribute('role', 'log');
     log.setAttribute('aria-label', 'Coaching with ' + view.agent);
     state.status = add(scroll, 'div', 'ic-status');
     state.status.setAttribute('role', 'status');
     const actions = add(body, 'div', 'ic-actions');
-    const use = state.use = add(actions, 'button', 'ic-use', 'Use for future runs');
+    const use = state.use = add(actions, 'button', 'ic-use', view.panel ? 'Draft instructions' : 'Use for future runs');
     state.cost = add(actions, 'span', 'ic-cost');
     const composer = add(body, 'div', 'ic-composer');
     const input = state.input = add(composer, 'textarea', 'ic-input');
     input.rows = 2;
     input.maxLength = 2000;
-    input.placeholder = 'What to change?';
+    input.id = 'wi-feedback';
+    input.placeholder = 'What went wrong? Ask for a revision…';
     input.setAttribute('aria-label', 'Coach ' + view.agent + ' on step ' + view.step);
     input.setAttribute('aria-description', 'Up to 2,000 characters. Enter sends. Shift+Enter adds a line.');
     const send = state.send = add(composer, 'button', 'ic-send', 'SEND');
@@ -129,9 +131,9 @@ window.ImproveChat = (() => {
   }
 
   function open(view) {
-    const panel = document.getElementById('chat-panel');
+    const panel = view.panel || document.getElementById('chat-panel');
     if (!panel) return false;
-    const fresh = !current || current.view.key !== view.key;
+    const fresh = !current || current.panel !== panel || current.view.key !== view.key;
     if (fresh) {
       close();
       current = mount(panel, view);
@@ -143,12 +145,14 @@ window.ImproveChat = (() => {
     const changed = turns !== current.turns;
     if (changed) {
       current.turns = turns;
+      if(current.help)current.help.hidden=!!messages.length;
       log.textContent = '';
       for (const msg of messages) {
         const user = msg.role === 'user';
         const row = add(log, 'div', user ? 'ic-user' : 'ic-agent');
         add(row, 'div', 'ic-speaker', user ? 'COMMANDER' : view.agent);
-        add(row, 'div', 'ic-text', msg.text);
+        const text=add(row, 'div', 'ic-text', msg.text);
+        if (!user && view.panel && typeof Chat!=='undefined' && Chat.renderProse) Chat.renderProse(text,msg.text,{files:false});
       }
       use.hidden = !messages.some(m => m.role === 'user') || !messages.some(m => m.role === 'assistant');
       cost.textContent = use.hidden ? 'Each message uses model quota.' : 'Model quota · 1 call per message or proposal.';

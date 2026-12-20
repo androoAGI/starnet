@@ -213,5 +213,74 @@ function rig() {
     assert.deepEqual(r.saves, [[1, 'Keep just the first item']]);
   }
 
+  // Editing an instruction must retire the active comparison, preserve older
+  // tests and pin follow-up feedback to the selected version.
+  {
+    const r=rig();
+    await r.open();
+    r.send('Group by ticket');
+    await r.answer('coach',{out:'By ticket.'});
+    r.one('ic-use').click();
+    await r.answer('propose',{out:'Keep every ticket.'});
+    r.controller.edit('Keep IDs verbatim.');
+    r.click('ref-try');
+    assert.equal((await r.answer('cold',{out:'T15',approval:'first'})).instruction,'Keep IDs verbatim.');
+    r.click('ref-instruction');
+    r.controller.edit('List ticket numbers.');
+    assert.doesNotMatch(r.html(),/ref-tail/);
+    r.click('ref-try');
+    await r.answer('cold',{out:'15',approval:'second'});
+    r.click('ref-version-0');
+    assert.match(r.html(),/T15/);
+    r.click('ref-chat');
+    for(const msg of ['Why this format?', 'Keep it.']){
+      r.send(msg);
+      const b=await r.answer('coach',{out:'Preserved'});
+      assert.equal(b.tested,'T15');
+      assert.equal(b.instruction,'Keep IDs verbatim.');
+    }
+    assert.equal(r.saves.length,0);
+  }
+  // Stop after the first call was dispatched. Late completion cannot start a
+  // second paid call, populate the draft or produce a job.
+  {
+    const dom=station({sources:['frontend/app/workflowrehearsal.js']});
+    const factory=vm.runInContext('WorkflowRehearsal',dom.ctx);
+    const roster=[{id:'agent',provider:'antigravity',model:'external'},{id:'writer',provider:'custom',model:'text'},{id:'helper'}];
+    dom.ctx.SK={providers:{registry:require('../frontend/app/provider-registry')}};
+    const refusals=[], charged=[];
+    const mixed=factory.create({ui:{crew:()=>roster,post:(_,b)=>charged.push(b)},
+      active:()=>true,paint(){},warn:msg=>refusals.push(msg)});
+    const steps=[{aid:'writer',text:'First'},{aid:'helper',text:'Second'}];
+    await mixed.run({tasks:steps},'Inbox',1);
+    assert.equal(charged.length,0,'preflight the entire requested range before spending on the first step');
+    assert.match(refusals[0],/Antigravity/);
+    assert.equal(mixed.limit(steps.slice(0,1)),'','a later external agent does not block a shorter test');
+    assert.match(mixed.limit([{agentId:'agent'}]),/Antigravity/,'a recorded downstream route has the same limit');
+    roster[2].model='text';roster[2].provider='custom';
+    assert.equal(mixed.limit(steps),'','read the live roster again after a provider change');
+    const sent=[];
+    const engine=factory.create({ui:{post:(_,b)=>new Promise(resolve=>sent.push({b,resolve}))},
+      active:()=>true,paint(){},warn:assert.fail});
+    const d={tasks:[{aid:'a',text:'First'},{aid:'b',text:'Second'},{aid:'',text:''}]};
+    const pending=engine.run(d,'Inbox',1);
+    assert.equal(sent[0].b.plan.length,2);
+    engine.cancel();
+    sent[0].resolve({status:200,j:{ok:true,out:'Old answer',receipt:'r'}});
+    await pending;
+    assert.equal(sent.length,1);
+    assert.equal(engine.sample(d),undefined);
+    const current=engine.run(d,'New Inbox',1);
+    sent[1].resolve({status:200,j:{ok:true,out:'Reply',receipt:'r',pass:'proof'}});
+    await settle();
+    assert.equal(sent[2].b.received,'Reply');
+    assert.equal(sent[2].b.pass,'proof');
+    sent[2].resolve({status:200,j:{ok:true,out:'Last',receipt:'x'}});
+    await current;
+    assert.equal(engine.sample(d).body.inbox,'New Inbox');
+    assert.equal(d.job,undefined);
+    engine.reset(d);
+    assert.equal(engine.sample(d),undefined);
+  }
   console.log('workflow-improve.test: OK');
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -1,0 +1,179 @@
+/* The editor and coach use the same native Work window. Respect manual sizing,
+   but give a newly opened workflow space for its cards and a full reply. */
+html body #screen-game #terms .term.wfw-win.ws-docked:not(.term-min-hidden,.gd-sized):is(.gd-docked,:not(.gd-sheet)):has(.ws-studio,.wi-review) {
+  --studio-width:min(calc(100% - 26px),1070px);
+  left:calc((100% - var(--studio-width)) / 2) !important;
+  width:var(--studio-width) !important; max-width:var(--studio-width) !important;
+  height:min(696px,calc(var(--term-band) - 18px)) !important;
+  max-height:calc(var(--term-band) - 18px) !important;
+}
+html body #terms .term.wfw-win.ws-docked .ws-strip:is(.ws-studio,.wi-review) {
+  --ws-gap:8px;
+  padding:6px 9px 9px;
+  overflow-y:auto; overflow-x:hidden; scrollbar-width:thin;
+  & :is(.ws-toolbar,.ws-actions,footer) { flex-wrap:wrap; flex:none; row-gap:5px; }
+  & .ws-toolbar { padding:5px; }
+  & .ws-toolbar #ws-name { min-width:100px; font-size:22px; flex:1 1 170px; }
+  & .ws-toolbar :is(select,.ws-room) {max-width:145px; text-overflow:ellipsis; overflow:hidden;}
+  & .ws-workbench { display:flex; flex-direction:column; flex:1 1 auto; min-height:302px; gap:11px; }
+  & .ws-path { display:flex; align-items:center; gap:5px; flex:none; min-width:0; }
+  & .ws-path .ws-track {
+    position:relative; display:flex; flex:1 1 0; align-items:stretch; gap:4px; padding:5px; min-width:0;
+    overflow-x:auto; overflow-y:hidden; scroll-padding:5px; scrollbar-width:thin;
+    & .ws-link { align-self:center; font:15px system-ui; opacity:.8; flex:none; }
+    & button.ws-tile {
+      display:flex; flex:1 0 69px; align-items:center; justify-content:center; flex-direction:column;
+      position:relative; padding:5px 3px; min-width:0; max-width:none; height:79px; gap:3px;
+      & .ws-number { position:absolute; inset:6px auto auto 6px; font-size:15px; opacity:.9; }
+      & > img { display:block; width:37px; height:37px; object-fit:contain; image-rendering:pixelated; }
+      & .ws-porthole { width:36px; height:36px; flex:none; }
+      & b { font-size:17px; line-height:1.12; max-width:100%; min-width:0; text-transform:uppercase; color:inherit; }
+      & small { position:absolute; right:5px; top:4px; font-size:14px; line-height:1; max-width:calc(100% - 19px);
+        overflow:hidden; text-overflow:ellipsis; border-radius:4px; background:var(--vx-lcd,var(--ink)); padding:1px 3px;
+        color:var(--ph-bright); }
+      &[aria-pressed=true] { outline:1px solid var(--ws-accent); outline-offset:1px; }
+    }
+  }
+  & .ws-path .ws-add { flex:none; padding:6px; font-size:21px; }
+  & .ws-add span { font-size:16px; }
+  & .ws-page .ws-current > .ws-porthole, & .ws-path .ws-track button.ws-tile .ws-porthole { width:31px !important; height:31px !important; }
+  & .ws-page,.ws-run-review,.wi-inspect { display:flex; flex-direction:column; min-width:0; min-height:0; flex:1 1 auto;
+    gap:9px; padding:5px 14px; overflow:auto; scrollbar-width:thin; }
+  & .ws-page { background:var(--vx-lcd,var(--wf-well)); border-radius:10px; padding:13px 21px; box-shadow:var(--vx-lcd-shadow); }
+  & .ws-page > :not(.ws-output,#ws-purpose,.ws-run-review), & .ws-run-review > :not(textarea){ flex-shrink:0; }
+  & .ws-output-files { flex:none; max-height:6em; overflow:auto; scrollbar-width:thin; }
+  & .ws-output-files a { min-width:0; }
+  & .ws-current { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  & .ws-current b, & .ws-run-review .ws-actions b { color:var(--ws-accent); font-size:23px; overflow-wrap:anywhere; }
+  & .ws-current button, & .ws-run-review .ws-actions button:first-of-type, & .ws-test button:last-child { margin-left:auto; }
+  & .ws-current > span:not(.ws-porthole), & .ws-guide, & #ws-run-help, & .ws-flow { line-height:1.2; overflow-wrap:anywhere; }
+  & .ws-flow, & .ws-run-review label { color:var(--ph-bright); }
+  & .ws-run-review { overflow:visible; }
+  & .ws-run-review .ws-required {align-items:center; gap:6px; cursor:pointer; justify-content:start;}
+  & .ws-required input { width:17px; height:17px; padding:0; margin:0; accent-color:var(--ws-accent); cursor:pointer; }
+  & #ws-purpose, & #ws-run-input, & .ws-value, & .ic-text, & .ic-value, & .ic-input {
+    font:15px/1.45 system-ui,sans-serif; text-transform:none; letter-spacing:normal; white-space:pre-wrap;
+    overflow-wrap:anywhere; user-select:text; max-width:100%; min-width:0;
+  }
+  & #ws-purpose, & #ws-run-input, & .ws-output > .ws-value, & .wi-sample .ws-value {
+    flex:1 1 0; width:100%; min-height:93px; max-height:none; padding:12px 15px; overflow:auto; resize:none;
+    background:var(--wf-well); border:1px solid var(--wf-edge); border-radius:8px; color:var(--ph-bright);
+  }
+  & :is(textarea,button,summary,select):focus-visible { outline:2px solid var(--ws-accent); outline-offset:-2px; }
+  & .ws-page .ws-output { display:flex; flex-direction:column; flex:1 1 auto; gap:8px; min-height:154px; overflow:visible; }
+  & .ws-output .ws-actions { border:none; padding:0; }
+  & .ws-actions button { white-space:normal; overflow-wrap:anywhere; max-width:100%; }
+  & .ws-actions button[data-strip=improve] { min-height:36px; }
+  & .ws-tools { display:flex; flex-wrap:wrap; min-width:0; }
+  & .ws-pick { flex-wrap:wrap; overflow:auto; max-height:120px; }
+  & .ws-received { border-top:1px solid var(--wf-edge); padding-top:7px; }
+  & summary { cursor:pointer; padding-block:4px; color:var(--ph-bright); }
+  & .ws-received .ws-value { max-height:162px; overflow:auto; padding-block:7px; }
+  & .ws-test { justify-content:flex-end; }
+  & .ws-test button:last-child:not(:only-child) {margin-left:0;}
+  & footer { min-height:32px; }
+  & footer > span { flex:1 1 160px; min-width:0; overflow-wrap:anywhere; }
+  & .wi-stage {display:flex; flex:1; gap:12px; min-height:290px; min-width:0;}
+  & .wi-inspect {padding:5px; flex:1 1 50%;}
+  & .wi-host {display:flex; flex:1 1 50%; min-width:0; min-height:0;}
+  & .wi-comms {flex:1; display:flex; flex-direction:column; min-width:0; min-height:0; gap:5px;}
+  & .wi-comms .improve-head {display:flex;align-items:center;gap:9px; margin:0; font:19px 'VT323',monospace;}
+  & .improve-back {margin-left:auto;}
+  & .wi-comms .improve-chat {position:static;flex:1;min-height:0;}
+  & .wi-comms .ic-label {display:none;}
+  & .wi-comms .ic-input {resize:none;}
+  & .wi-history {display:flex;gap:6px;align-items:center;flex-wrap:wrap;}
+  & .wi-pair {min-height:130px;}
+  & .wi-sample {min-height:100px;}
+  & .wi-note {line-height:1.18;}
+  & .wi-tools {display:flex;gap:7px;flex-wrap:wrap;}
+}
+@container workstrip (min-width:620px) {
+  html body #terms .term.wfw-win.ws-docked.ws-build .ws-strip.ws-studio {
+    & .ws-workbench {flex-direction:row;}
+    & .ws-page {flex:1 1 0;}
+    & .ws-path {flex:0 0 clamp(150px,22cqw,218px);flex-direction:column;align-items:stretch;min-height:0;}
+    & .ws-path .ws-track {flex-direction:column; overflow-x:hidden;overflow-y:auto;gap:5px;}
+    & .ws-path .ws-track .ws-link {display:none;}
+    & .ws-path .ws-track button.ws-tile {
+      flex:1 0 44px; height:auto; max-height:65px;flex-direction:row; justify-content:flex-start; gap:9px;padding:4px 9px;
+      & .ws-number {position:static;}
+      & > img, & .ws-porthole {width:32px;height:32px;}
+      & small {position:static;margin-left:auto;max-width:52px;flex:none;}
+    }
+  }
+}
+@container workstrip (max-width:860px) {
+  #terms .ws-studio .ws-path .ws-add span {display:none;}
+  #terms .ws-studio .ws-path .ws-track .ws-link {display:none;}
+}
+@container workstrip (max-width:690px) {
+  html body #terms .term.wfw-win.ws-docked .ws-strip:is(.ws-studio,.wi-review) {
+    padding-inline:2px;
+    & .ws-page { padding:8px; }
+    & .ws-path .ws-track button.ws-tile {flex-basis:68px;height:63px;}
+    & .ws-path .ws-track button.ws-tile .ws-porthole,& .ws-path .ws-track button.ws-tile > img {height:28px;width:28px;}
+    & .ws-workbench {min-height:365px;}
+    & .wi-stage:has(.wi-host) {flex-direction:column-reverse;min-height:535px;}
+    & .wi-host {flex-basis:300px;}
+    & .wi-inspect {flex-basis:205px;}
+  }
+}
+#wf-head .wf-head-row {flex-wrap:wrap;}
+@media(max-width:700px) {
+  body .refit-overlay .refit-top #refit-studio {grid-column:5/-1;grid-row:1;}
+  body .refit-overlay .refit-top:has(#refit-studio) .refit-title {grid-column:1/5;}
+}
+/* Keep the action row in reach on shorter screens. Handoff notes expand
+   inside the page, without pushing the navigation away. */
+#terms .ws-strip .wi-host .ic-help { padding:14px 5px; line-height:1.28; }
+#terms .ws-strip .wi-sample textarea { resize:none; }
+#terms .ws-strip .wi-sample textarea:focus-visible { outline:2px solid var(--ws-accent); }
+#terms .ws-strip .ws-value.wf-md :is(p,ul,ol,h1,h2,h3,h4) { margin:0 0 .6em; font:inherit; white-space:normal; }
+#terms .ws-strip .ws-value.wf-md :is(h1,h2,h3,h4) {font-weight:650;}
+#terms .ws-strip :is(.ws-value,.ic-text) pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+#terms .ws-strip .ws-value.wf-md { white-space:normal; }
+#terms .ws-strip .wi-history button { min-width:33px; }
+#terms .ws-strip .ws-page:has(.ws-received[open]) .ws-value {min-height:70px;}
+#terms .ws-strip .ws-page:has(.ws-received[open]) .ws-output {min-height:118px;}
+#terms .ws-strip .ws-page .ws-received .ws-value {max-height:115px;}
+@media(max-height:710px), (max-width:700px) {
+  html body #screen-game #terms .term.wfw-win.ws-docked .ws-strip:is(.ws-studio,.wi-review) {
+    --ws-gap:5px; padding-block:3px;
+    & .ws-toolbar {padding:3px;}
+    & .ws-page {padding:5px 9px;gap:5px;}
+    & .ws-path .ws-track button.ws-tile {height:64px;min-height:38px;padding:3px;gap:2px;}
+    & .ws-workbench {min-height:277px;gap:4px;}
+    & .ws-run-review {gap:5px; padding:2px;}
+    & .ws-run-review #ws-run-input, & #ws-purpose {min-height:60px; padding:6px 9px;}
+    & .ws-run-review .ws-actions {flex-wrap:wrap;}
+    & .ws-run-review .ws-actions button {min-height:28px; padding:4px 6px;}
+    & .ws-run-review .ws-actions b {font-size:19px;}
+    & .ws-guide summary, & #ws-run-help {font-size:16px; padding-block:1px;}
+    & .ws-actions .ws-required {font-size:16px;}
+    & .wi-stage:has(.wi-host) {min-height:302px;}
+    & .wi-comms .ic-scroll {min-height:64px;}
+    & .wi-comms .improve-head {margin:0;}
+  }
+}
+@container workstrip (max-width:690px){
+  html body #screen-game #terms .term.wfw-win.ws-docked .ws-strip.wi-review.wi-coaching {
+    & .wi-inspect { display:none; }
+    & .wi-stage,.wi-host { flex:1 1 auto; min-height:250px; }
+    & .wi-comms .ic-context summary::after {content:" · instructions and reply";}
+  }
+  html body #screen-game #terms .term.wfw-win.ws-docked .ws-strip.ws-studio {
+    & .ws-path .ws-track button.ws-tile{flex-basis:57px;}
+    & .ws-path .ws-track button.ws-tile b{font-size:15px;}
+    & .ws-path .ws-track .ws-number {left:3px;top:3px;}
+    & .ws-path .ws-track button.ws-tile small {right:1px;top:1px;}
+    & .ws-views,.ws-output .ws-actions{gap:4px;}
+    & .ws-tools {margin-left:0;}
+    & .ws-actions button {font-size:16px; padding:4px 6px;}
+    & .ws-current span:not(.ws-porthole){font-size:16px;}
+  }
+}
+@media (min-width:550px) and (max-width:700px) and (max-height:500px) {
+  body .refit-overlay .refit-top:has(#refit-studio) {grid-template-columns:auto repeat(3,minmax(0,1fr)) 1.65fr 1fr 1fr 1.6fr;}
+  body .refit-overlay .refit-top:has(#refit-studio) :is(.refit-title,#refit-studio){grid-column:auto;grid-row:auto;}
+}

@@ -14,7 +14,7 @@
 
 /* Keep the live transcript laid out while coaching, including its scroll
    position, input selection and any group or project controls. */
-html body #screen-game #chat-panel.improve-active {
+html body #screen-game :is(#chat-panel,.wi-comms).improve-active {
   position: relative;
   & > :not(.silver-rim, #comms-resizer, .improve-head, .improve-chat) { visibility: hidden !important; }
   & > h3.improve-head {

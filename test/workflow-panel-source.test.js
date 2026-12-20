@@ -25,7 +25,7 @@ A.ok(/return m === 'step' && stepTestUnavailable\(\) \? 'real' : m;/.test(panel)
 A.ok(/if \(!c \|\| !p\.agentId \|\| S\.seam !== true\) return none;/.test(panel), 'Try this step is hidden unless the route answered');
 
 // the contract
-A.ok(/api\('\/api\/routing\/steptest', 'POST', \{ line: c\.key, text, startAt: pid, single: true \}\)/.test(panel), 'Try this step = POST {line, text, startAt: <this BAY>, single:true} (multi-bay: the dock, not the agent)');
+A.ok(/api\('\/api\/routing\/steptest', 'POST', \{ line: c\.key, text, startAt: pid, single: true, original \}\)/.test(panel), 'Try this step = POST {line, text, startAt: <this BAY>, single:true} (multi-bay: the dock, not the agent)');
 A.ok(/api\('\/api\/routing\/steptest', 'POST', \{ line: c\.key, text, pause \}\)/.test(panel), 'the full step test posts the pause rule');
 for (const v of ['continue', 'rerun', 'rewind', 'stop', 'pause']) A.ok(new RegExp("sessionCall\\('" + v + "'").test(panel), 'the pause UI drives /' + v);
 A.ok(/, 700\);/.test(panel), 'running sessions are polled every ~700 ms');

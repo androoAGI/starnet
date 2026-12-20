@@ -197,6 +197,7 @@ const WorkRoutes = (() => {
       return {ok:false,msg:'This workflow changed. Reopen it in Work.'};
     const row={id,room:d.room,name:d.name.trim() || d.title,mode,
       tasks:d.tasks.map(t=>({aid:t.aid,text:t.text.trim()}))};
+    if (d.requireInput ?? prior?.requireInput) row.requireInput=true;
     if (!setTarget(row,d)) return {ok:false,msg:'Choose the app again.'};
     if(!P.workflowRows([row]).length) return {ok:false,msg:'Check the name, agents and instructions.'};
     let grow=null;

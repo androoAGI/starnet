@@ -196,7 +196,7 @@ async function exerciseStrip() {
   assert.ok(strip.machine(live.steps[1].id));
   await new Promise(setImmediate);
   assert.match(view(),/Step 2 · SAGE/);
-  const node={querySelector:()=>null,isConnected:true,contains:()=>true};
+  const node={querySelector:()=>null,querySelectorAll:()=>[],isConnected:true,contains:()=>true};
   const click=(controller,attrs)=>{
     controller.wire({querySelector:()=>node});
     const button={dataset:attrs,hasAttribute:a=>Object.hasOwn(attrs,a.slice(5).replace(/-([a-z])/g,(_,c)=>c.toUpperCase()))};
@@ -382,13 +382,72 @@ async function exerciseStrip() {
   strip.wire({querySelector:()=>node});
   await new Promise(setImmediate);
   assert.match(view(),/Verified result/);
-  assert.doesNotMatch(view(),/Correct step|data-strip="final"|ws-description|ws-author|>Change agent</);
+  assert.doesNotMatch(view(),/Correct step|data-strip="input"|ws-description|ws-author/);
+  assert.match(view(),/data-strip="final"/);
+  assert.match(view(),/Change agent/);
   assert.match(view(),/data-pos="1" aria-pressed="true" aria-expanded="false"/);
+  // A test can be newer than the delivery. Opening its producer from the
+  // Outbox must keep the delivered output selected for coaching.
+  {
+    const state={};
+    context.WorkflowRehearsal=vm.runInNewContext(fs.readFileSync(require.resolve('../frontend/app/workflowrehearsal'),'utf8')+'\nWorkflowRehearsal');
+    const app=context.module.exports.create({...ui,S:state,open:v=>Object.assign(state,v),building:()=>false,
+      post:async(_,body)=>({status:200,j:{ok:true,receipt:'receipt',pass:'pass',out:'Rehearsed step '+body.step}})});
+    const html=()=>app.html(floor());
+    app.loadLine(live,1,false,final.id);
+    await new Promise(setImmediate);
+    click(app,{strip:'instructions'});
+    click(app,{strip:'test-here'});
+    await click(app,{strip:'go-test'});
+    await new Promise(setImmediate);
+    assert.match(html(),/Rehearsed step 1/);
+    click(app,{strip:'final'});
+    assert.match(html(),/Open last step/);
+    assert.doesNotMatch(html(),/Text test only|Nothing delivered/,'a delivered job does not carry the test notice');
+    click(app,{strip:'last-step'});
+    assert.match(html(),/Verified result/,'Open last step must show the actual delivery');
+    assert.doesNotMatch(html(),/Rehearsed step 1/);
+    assert.match(html(),/Show test/);
+    click(app,{strip:'source'});
+    assert.match(html(),/Rehearsed step 1/,'the latest test stays available');
+    app.close();
+    delete context.WorkflowRehearsal;
+  }
+  // The same relative filename can exist in multiple agents' workspaces.
+  {
+    const routed=[], files=[], state={};
+    const records={...final,runs:final.runs.map(a=>({...a}))};
+    const app=context.module.exports.create({...ui,S:state,open:v=>Object.assign(state,v),
+      loadJob:async()=>records,get:async url=>url.startsWith('/api/runs?')?{status:200,j:{runs:[
+        {...final.runs[1],streamId:'thread',lineId:live.key,projectRoot:'C:/project',
+          artifacts:[{kind:'message',target:'mail'},{kind:'image',path:'chart.svg'}]}
+      ]}}:ui.get(url)});
+    context.Chat={workspaceFileRefs:(...values)=>{routed.push(values);return {wire:(_,p)=>files.push(p)};}};
+    const prose={}, root={...node,querySelector:q=>q==='[data-ws-result]'?prose:null,
+      querySelectorAll:q=>q==='[data-file-index]'?[{dataset:{fileIndex:'0'},removeAttribute(){}}]:[]};
+    app.loadLine(live,0,false,final.id);
+    await new Promise(setImmediate);
+    click(app,{strip:'step'});
+    await new Promise(setImmediate);
+    app.wire({querySelector:()=>root});
+    assert.match(app.html(floor()),/data-ws-result/);
+    assert.match(app.html(floor()),/chart\.svg/);
+    assert.doesNotMatch(app.html(floor()),/>File<\/a>/);
+    assert.equal(typeof prose.__workflowFiles?.wire,'function');
+    assert.deepEqual(routed,[['orion','workflow:step-one','C:/project']]);
+    assert.deepEqual(files,['chart.svg']);
+    records.runs.reverse();
+    click(app,{strip:'final'});
+    await new Promise(setImmediate);
+    assert.match(app.html(floor()),/Verified result/);
+    assert.match(app.html(floor()),/chart\.svg/,'Outbox follows the recorded producer, even if the last tile is different');
+    delete context.Chat;
+    app.close();
+  }
   const copies=[];
   context.WorkHome={...m('workhome'),copy:t=>copies.push(t)};
-  click(strip,{strip:'input'});
-  assert.match(view(),/Handed over/);
-  click(strip,{strip:'copy'});
+  assert.match(view(),/View received data[\s\S]*Handed over/);
+  click(strip,{strip:'copy-received'});
   click(strip,{pos:'1'});
   assert.match(view(),/data-assign-strip="sage"/);
   click(strip,{assignStrip:'sage'});
@@ -406,6 +465,11 @@ async function exerciseStrip() {
   assert.match(view(),/data-pos="1" aria-pressed="true"/);
   click(strip,{pos:'1'});
   click(strip,{assignStrip:'luna'});
+  assert.doesNotMatch(view(),/Verified result/);
+  click(strip,{strip:'step'});
+  assert.match(view(),/No recorded reply for this step/);
+  click(strip,{strip:'final'});
+  assert.match(view(),/Save and run the edited workflow/);
   assert.doesNotMatch(view(),/Verified result/);
   click(strip,{strip:'options'});
   click(strip,{strip:'discard'});
@@ -473,7 +537,7 @@ async function exerciseStrip() {
   const offline=context.module.exports.create(ui);
   offline.fresh({room});
   const draftView=offline.html(floor());
-  assert.doesNotMatch(draftView,/data-assign-strip=|>Draft<|>Change agent</);
+  assert.doesNotMatch(draftView,/data-assign-strip=|>Draft</);
   assert.match(draftView,/aria-expanded="false"/);
   assert.match(draftView,/ws-writing/);
   assert.match(draftView,/ws-porthole/);
@@ -495,7 +559,7 @@ async function exerciseStrip() {
   assert.match(offline.html(floor()),/data-strip="save"/);
   assert.match(offline.html(floor()),/needs a connected model/);
   offline.fresh({aid:'luna',room,text:'Design a reusable visual direction.',example:'Coffee shop reference'});
-  assert.doesNotMatch(offline.html(floor()),/Coffee shop reference|>Draft<|>Change agent</);
+  assert.doesNotMatch(offline.html(floor()),/Coffee shop reference|>Draft</);
   click(offline,{strip:'options'});
   assert.match(offline.html(floor()),/Coffee shop reference/);
   click(offline,{strip:'discard'});

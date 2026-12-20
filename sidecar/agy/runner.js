@@ -1,8 +1,8 @@
 /* sidecar/agy/runner.js — one Antigravity crew member's run: hand the Commander's message to the user's own `agy acp`
    and show what agy does with it.
 
-   THE SHAPE (Antigravity terms §6, Andrew 12-09). Each run is ONE ACP prompt to agy's own agent loop, carrying only the
-   newest user message. agy decides, calls its OWN tools (read, edit, terminal…) and answers; StarNet never strips agy's
+   THE SHAPE (Antigravity terms §6, Andrew 12-09). Each run is ONE ACP prompt with the newest message and, for
+   a workflow entry, that step's instructions. agy decides, calls its OWN tools and answers. StarNet never strips agy's
    tools, never sends it a system prompt, a tool result or a replay of StarNet's transcript. Its only StarNet tools are the
    crew link's four (o.mcpServers: crew-mcp.js, phase 3), which the station runs under this run's own gates. One warm
    agy process and ACP session per conversation (sessionKey), so agy keeps its own context between messages.
@@ -182,7 +182,7 @@ function makeAgyRunner(opts) {
       emit('agent.tool_result', { agentId, runId, callId, ok, ms: Math.max(0, now() - started), summary: String(summary || '').slice(0, 300), isError: !ok });
     };
     const reasoning = on => { if (reasoningOn !== on) { reasoningOn = on; emit('agent.reasoning', { agentId, runId, on }); } };
-    const prompt = lastUserText(o.messages);
+    const inbox = lastUserText(o.messages);
     let s = null;
     let onAbort = null, cancelTimer = null, disarm = null, detach = null;
     const crew = !!(link && typeof o.crewTool === 'function');
@@ -192,7 +192,10 @@ function makeAgyRunner(opts) {
       if (latest && Array.isArray(latest.content) && latest.content.some(p => p && p.type !== 'text')) {
         throw Object.assign(new Error('Antigravity accepts text here. Paste the relevant text or choose a model that accepts this attachment.'), { code: 'agy_attachment' });
       }
-      if (!prompt.trim()) throw Object.assign(new Error('There is no message for Antigravity to work on'), { code: 'agy_empty_prompt' });
+      if (!inbox.trim()) throw Object.assign(new Error('There is no message for Antigravity to work on'), { code: 'agy_empty_prompt' });
+      // One complete assignment. Never extract a persona, system messages or previous turns.
+      const brief = typeof o.entryBrief === 'string' ? o.entryBrief.slice(0, 2000).trim() : '';
+      const prompt = brief && brief !== inbox.trim() ? 'Step instructions:\n' + brief + '\n\nInbox data:\n' + inbox : inbox;
       onAbort = () => {
         if (!s || !s.handlers) { end(key); return; }   // Stop while initializing or switching models
         try { s.client.notify('session/cancel', { sessionId: s.sessionId }); } catch (e) { failNote('agy.cancel', e); }

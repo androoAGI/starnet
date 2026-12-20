@@ -459,10 +459,11 @@ function makeLineRunner(deps) {
           if (typeof history.append === 'function') await history.append(h, 'user', h.text);
         }
         const own = typeof p.options === 'function' ? (p.options(h, cfg) || {}) : {};
+        const entryBrief = h.entry && p.entryBrief ? p.entryBrief(h) : undefined;
         ret = await runOnce(Object.assign({}, own, {
           key: cfg.key, model: cfg.model, provider: cfg.provider, wireSource: cfg.wireSource || undefined,
           baseUrl: cfg.baseUrl || cfg.base_url || '', reasoningEffort: cfg.reasoningEffort || cfg.reasoning_effort,
-          system: typeof p.system === 'function' ? p.system(h, cfg) : undefined,
+          entryBrief, system: typeof p.system === 'function' ? p.system(h, cfg, entryBrief) : undefined,
           messages: TurnView.concat(hist, [{ role: 'user', content: h.text }]),
           agentId: h.agentId, isTask: true, emit: sink, signal: h.signal, runId, trigger: p.trigger || 'event',
           streamId: (typeof p.streamId === 'function' ? p.streamId(h) : undefined) || undefined, parallelBranch: !!h.parallel,
@@ -704,13 +705,15 @@ function steptest(o) {
       if (cfg && cfg.ok !== false && (!cfg.model || (!cfg.configured && !cfg.key))) return { ok: false, error: 'no provider/model is configured for ' + h.agentId + ' — connect a provider and set a model first' };
       return cfg;
     },
-    system: (h, cfg) => {
-      const persona = (cfg && cfg.system) || o.persona;
-      if (!h.entry) return persona;
-      let brief = null;
-      // a hold is not "no brief": it goes up to the hop, which then fails in the hold's words, as the hub refuses a message whose dock brief it cannot read
+    entryBrief: h => {
+      // A hold still refuses the hop. Both provider paths consume the same dock snapshot.
+      let brief;
       try { brief = o.brief(h.agentId, h.dockId); } catch (e) { if (holdOf(e)) throw e; failNote('steptest.brief', e); brief = null; }
-      return o.dockSystem(persona, brief, true);
+      return brief;
+    },
+    system: (h, cfg, brief) => {
+      const persona = (cfg && cfg.system) || o.persona;
+      return h.entry ? o.dockSystem(persona, brief, true) : persona;
     },
     /* NO swallow on the room, like every other profile: a null room is the WHOLE default office (the 2026-08-10 audit #1 class), so a read that
        fails (a hold above all) fails the hop, and runOnce is never called. */

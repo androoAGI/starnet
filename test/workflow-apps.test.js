@@ -120,6 +120,8 @@ async function main() {
   strip.wire({querySelector:()=>({querySelector:q=>q==='#ws-purpose'?input:null})});
   input.oninput();
   assert.ok(strip.editing(id));
+  assert.match(html(),/Last output/);
+  await hit({strip:'step'});
   assert.match(html(),/Verified output/);
   assert.doesNotMatch(html(),/data-work-app="single"/);
   job.appDelivery={...target,state:'failed'};

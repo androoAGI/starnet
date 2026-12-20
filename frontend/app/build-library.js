@@ -28,7 +28,14 @@ const BuildLibrary = (() => {
     svg.append(path);
     return svg;
   }
-  function decorate(root) {
+  function decorate(root,studio) {
+    if(studio){
+      const button=document.createElement('button');
+      button.id='refit-studio';button.type='button';button.className='bb sm';
+      button.textContent='WORKFLOWS';button.title='Edit, test and coach your agents';
+      button.onclick=studio;
+      root.querySelector('#refit-test').before(button);
+    }
     const bar = root.querySelector('.refit-library-tabs');
     for (const b of bar.children) b.prepend(icon(b.dataset.buildGroup));
     root.querySelector('.refit-title').prepend(icon('build'));

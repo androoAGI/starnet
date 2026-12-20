@@ -154,7 +154,14 @@ const argvLog = path.join(tmp, 'argv.log');
     A.eq([unknown.res.reason, unknown.names.includes('agent.run.error')], ['error', true], 'unknown terminal state never implies success');
     const empty = await go('end with no answer');
     A.eq([empty.res.reason, empty.res.failureCode, empty.names.includes('agent.run.error')], ['error', 'agy_empty_reply', true], 'an empty turn is an explicit error');
-    const image = await go('', { messages: [{ role: 'user', content: [{ type: 'text', text: 'describe' }, { type: 'image_url' }] }] });
+    const assigned = await go('', { entryBrief: 'Sort by urgency.', messages: [
+      { role:'system', content:'private persona' }, { role:'user', content:'past request' },
+      { role:'user', content:'Two tickets' }] });
+    A.ok(assigned.res.text.includes('Sort by urgency.') && assigned.res.text.includes('Two tickets') &&
+      !/private persona|past request/.test(assigned.res.text), 'one assignment includes only the saved instruction and current Inbox');
+    const same = await go('Sort by urgency.', { entryBrief:'Sort by urgency.' });
+    A.eq(same.res.text.split('Sort by urgency.').length, 2, 'an Inbox defaulting to the instruction sends it once');
+    const image = await go('', { entryBrief: 'Describe this', messages: [{ role: 'user', content: [{ type: 'text', text: 'describe' }, { type: 'image_url' }] }] });
     A.eq([image.res.reason, image.res.failureCode], ['error', 'agy_attachment'], 'never silently drop an attachment');
     const r = await go('second message', { model: 'gemini-4-carbon-high' });
     A.ok(/model gemini-4-carbon-high/.test(r.res.text), 'the picked model is set on the session: ' + r.res.text);
