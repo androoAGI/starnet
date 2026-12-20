@@ -156,6 +156,19 @@ const EasyPlay = (() => {
     if (!Number.isFinite(date.getTime())) return '';
     return (date.toDateString() === new Date().toDateString() ? '' : shortDate.format(date) + ' ') + clock(t);
   }
+  // Old station saves include the entire ordered edit plan in each alert.
+  // Only the glance line changes. The approval and its history keep every edit.
+  function notifSummary(text) {
+    const line = String(text || '').replace(/\s+/g, ' ').trim();
+    const plan = /^(.{1,80}?) wants to build this on your station: BUILD MODE, (\d+) edits?, in order:/i.exec(line);
+    if (plan) return plan[1] + ' requested ' + plan[2] + ' station change' + (plan[2] === '1' ? '' : 's') + '.';
+    if (line.length <= 140) return line;
+    const head = line.slice(0, 140);
+    const sentence = /^(.{16,}?[.!?])\s/.exec(head);
+    if (sentence) return sentence[1];
+    const space = head.lastIndexOf(' ');
+    return (space > 85 ? head.slice(0, space) : Array.from(line).slice(0, 139).join('')) + '…';
+  }
   // Both sources use the same row. The live list decides where an item goes
   // and whether it can be dismissed. Only history carries an unread flag.
   function notifRow({ key, id, kind, tag, text, stamp, sev, cls, read, door, dismiss }, i) {
@@ -164,13 +177,16 @@ const EasyPlay = (() => {
     const target = live ? 'data-ny-key="' + esc(key) + '"' : 'data-nid="' + esc(id) + '"';
     const remove = live ? 'data-ny-dismiss="' + esc(key) + '"' : target;
     const tip = live ? 'Dismiss from Notifications and Needs You' : 'Dismiss notification';
+    const summary = notifSummary(text);
+    const detail = summary !== text
+      ? '<details class="nf-full"><summary>View details</summary><div>' + esc(text) + '</div></details>' : '';
     return '<div class="nf ' + esc(cls) + ' sev-' + sev + ' nf-k-' + esc(kind) + (read ? ' read' : '') + (door ? ' nf-door' : '') +
       (live ? ' nf-live' : '') + '" style="--ci:' + i + '" ' + target + (door ? ' role="button" tabindex="0" data-tip="Open where this happened"' : '') + '>' +
       '<div class="nf-copy"><div class="nf-meta"><span class="nf-kind">' + esc(tag) + '</span>' +
       (!read && !live ? '<span class="nf-unread">New</span>' : '') + (stamp ? '<span class="nf-ts">' + stamp + '</span>' : '') +
-      '</div><span class="nf-txt">' + esc(text) + '</span>' + (door ? '<span class="nf-go">OPEN ▸</span>' : '') + '</div>' +
+      '</div><span class="nf-txt">' + esc(summary) + '</span>' + (door ? '<span class="nf-go">OPEN ▸</span>' : '') + detail + '</div>' +
       '<span class="nf-sev" aria-hidden="true">' + icon(mark) + '</span>' +
-      (dismiss ? '<button type="button" class="nf-x" ' + remove + ' data-tip="' + tip + '" aria-label="Dismiss ' + esc(text) + '">✕</button>' : '') + '</div>';
+      (dismiss ? '<button type="button" class="nf-x" ' + remove + ' data-tip="' + tip + '" aria-label="Dismiss ' + esc(summary) + '">✕</button>' : '') + '</div>';
   }
   function notifEmpty(view) {
     const fresh = view === 'unread';
@@ -266,6 +282,6 @@ const EasyPlay = (() => {
     });
   }
 
-  return { manualHome, wireManual, notifInbox, notifRow, notifStamp, quests, go, MANUAL, _flatten: flatten, _card: card };
+  return { manualHome, wireManual, notifInbox, notifRow, notifStamp, notifSummary, quests, go, MANUAL, _flatten: flatten, _card: card };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = EasyPlay;

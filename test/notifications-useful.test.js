@@ -33,6 +33,22 @@ const ctx = {
 };
 vm.runInNewContext(ui.slice(from, to) + '\nthis.api = { notify, settleNotifs, seenSession, openNotif };', ctx);
 const N = ctx.api;
+const easy = require('../frontend/app/easy-play.js');
+ctx.EasyPlay = easy;
+const plan = 'ULTRON wants to build this on your station: BUILD MODE, 28 edits, in order: ' +
+  Array.from({ length: 28 }, (_, i) => (i + 1) + '. the hallway CORRIDOR-' + (1316+i) + ' at (1, ' + i + '), taken up').join('; ');
+for (const record of [{ id: 'handled' }, { key: 'live' }]) {
+  const html = easy.notifRow({ ...record, text: plan, kind: 'needs', tag: 'Handled', door: true, dismiss: true }, 0);
+  A.ok(html.includes('<span class="nf-txt">ULTRON requested 28 station changes.</span>'), 'concise Build summary for live and previous notices');
+  A.ok(html.includes('<details') && html.includes(plan) && html.includes('OPEN ▸'), 'full proposal remains readable alongside its destination');
+}
+const long = 'An important error occurred. ' + 'details '.repeat(50) + '<img src=x>';
+const longHTML = easy.notifRow({ id: 'alert', text: long, kind: 'alert', tag: 'Alert' }, 0);
+A.ok(longHTML.includes('An important error occurred.') && longHTML.includes('&lt;img src=x&gt;') && !longHTML.includes('<img'), 'no-door alerts retain all original details as escaped text');
+A.ok(!easy.notifRow({ id: 'x', text: 'Short answer' }, 0).includes('<details'), 'short alerts need no extra disclosure');
+N.notify(plan, 'warn', 'needsApproval', { kind: 'needs', go: { ws: 'plan' } });
+A.eq(toasts.pop().txt, 'ULTRON requested 28 station changes.', 'the actionable toast shares the compact summary');
+A.eq(ctx.store.notifs.pop().txt, plan, 'the store always retains the full original notice');
 
 N.notify('✓ routine saved', 'good');
 N.notify('pick a schedule first', 'warn');

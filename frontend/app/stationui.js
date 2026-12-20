@@ -10280,7 +10280,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     let tOpts = opts;
     if (go && !(opts && opts.onClick)) tOpts = Object.assign({}, opts, { onClick: () => openNotif(rec, go) });
     // opts.silent: a receipt for a press the user JUST made (a model/effort pick) — the press already sounded, a bell on top is noise
-    toast(String(text || ''), cls || '', (opts && opts.silent) ? false : pref.sound, tOpts);
+    const glance = rec && go && typeof EasyPlay !== 'undefined' ? EasyPlay.notifSummary(text) : String(text || '');
+    toast(glance, cls || '', (opts && opts.silent) ? false : pref.sound, tOpts);
   }
   function goToNotif(go) {
     if (!go) return false;
@@ -10559,8 +10560,18 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     };
     // Keep your place during a live update. Switching filters starts at the top.
     const scroll = body.querySelector('.nf-feed[data-view="' + notifView + '"]')?.scrollTop || 0;
+    const detailKey = el => {
+      const row = el.closest('.nf');
+      return row.dataset.nyKey || row.dataset.nid;
+    };
+    const expanded = new Map(Array.from(body.querySelectorAll('.nf-full[open]'), el => [detailKey(el), el.textContent]));
     body.innerHTML = EasyPlay.notifInbox({ view: notifView, live: NY ? live.map(liveRow) : waiting.map(row),
       rest: rest.length, unread, history: rows.map(row) });
+    body.querySelectorAll('.nf-full').forEach(el => {
+      if (expanded.get(detailKey(el)) === el.textContent) el.open = true;
+      // Reading a proposal must not follow its door or mark it read.
+      el.addEventListener('click', ev => ev.stopPropagation());
+    });
     if (scroll) body.querySelector('.nf-feed').scrollTop = scroll;
     body.querySelectorAll('[data-nf-view]').forEach(b => b.addEventListener('click', () => {
       notifView = b.dataset.nfView; buildNotifs(body);
