@@ -1138,18 +1138,17 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 }
 .mkt-recruit .mkt-dos-name { color: var(--mkt-label); }
 
-/* Keep ten categories in two even rows, with the two authoring actions beside them. */
+/* At most five filters per row. Leave room for the longer labels, and wrap sooner at large type. */
+.mkt-bar:not(:has(.mkt-tabs)) .mkt-cats .mkt-lane { flex: 1 0 17%; min-width: max-content; }
 @container (min-width: 700px) {
   .mkt .mkt-bar:has(.mkt-cats):not(:has(.mkt-tabs)) {
     display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 14px;
   }
   .mkt-bar:not(:has(.mkt-tabs)) .mkt-cats { grid-row: 1 / 3; align-self: stretch; align-items: stretch; }
-  .mkt-bar:not(:has(.mkt-tabs)) .mkt-cats .mkt-lane { flex: 1 0 calc(20% - 4px); min-width: max-content; }
   .mkt-bar:has(.mkt-cats):not(:has(.mkt-tabs)) :is(.mkt-from-notes, .mkt-import) { margin: 0; grid-column: 2; }
 }
 @container (max-width: 699px) {
   .mkt .mkt-cats { flex-basis: 100%; }
-  .mkt .mkt-cats .mkt-lane { flex: 1 0 auto; }
   .mkt .mkt-bar:has(.mkt-import-agent) .mkt-lanes { display: contents; }
   .mkt .mkt-bar:has(.mkt-import-agent) :is(.mkt-lane, .mkt-import-agent) { flex: 1 0 auto; margin: 0; }
 }

@@ -12271,7 +12271,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const commanderJourney = typeof JourneyStore !== 'undefined' && JourneyStore.status ? JourneyStore.status() : null;
     const commanderLevel = commanderJourney && commanderJourney.progression && commanderJourney.progression.level;
     const journalCount = Number.isFinite(commanderLevel)
-      ? '<div class="q-journal-count"><strong>' + commanderLevel + '</strong><span>Commander<br>level</span></div>'
+      ? '<div class="q-journal-count"><strong>' + commanderLevel + '</strong><span>Commander level</span></div>'
       : '<div class="q-journal-count"><strong>' + open.length + '</strong><span>available quests</span></div>';
     const filtersHtml = '<nav class="q-filters" aria-label="Quest lists">' + categories.map(c =>
       '<button class="q-filter" data-category="' + c[0] + '" aria-pressed="' + (c === category) + '">' + c[1]
