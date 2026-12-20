@@ -243,6 +243,9 @@
   & #rt-add { width: auto; min-height: 43px; padding: 9px 18px; }
   & #rt-msg { flex-basis: 100%; margin: 0; overflow-wrap: anywhere; }
   & #rt-msg:empty { display: none; }
+  /* A multi-line error or an open permission editor must never cover the focused switch. */
+  & .rt-save-strip:has(#rt-msg:not(:empty)),
+  & .rt-simple-create:has(.sn-menu-options[open]) .rt-save-strip { position: static; }
   @media (max-height: 850px) {
     & .rt-save-strip { position: static; }
     & .rt-simple-create :is(input, select, textarea, button, summary) { scroll-margin-block: 8px; }
