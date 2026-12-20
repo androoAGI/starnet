@@ -471,6 +471,9 @@
       modelsRequireAuth: true,
       baseUrl: 'https://api.perplexity.ai',
       baseUrlEnv: ['PERPLEXITY_BASE_URL'],
+      extraHeaders: {
+        'X-Pplx-Integration': 'starnet',
+      },
       modelsPath: '/models',
       defaultReasoningEffort: 'medium',
       unmetered: false,
