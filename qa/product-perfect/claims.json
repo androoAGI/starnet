@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "91fadaf22a6742836fd6a7dc54c9f305c580b3e1",
+    "sourceCommit": "86dc922ae843c06548ce6c89ff7acd3c32e5b038",
     "pathSetSha256": "03ad55c20c6f2b5056029c3ac53ec4e3f646e868b7fa60193dbf0c1d8369f819",
     "files": [
       {
@@ -2035,8 +2035,8 @@
       },
       {
         "path": "frontend/app/accessslider.js",
-        "bytes": 12113,
-        "sha256": "1f8f9cb68a4365b9e954f6724c5a74348d4f1006f25d976df224e03c4d34ded3"
+        "bytes": 15581,
+        "sha256": "c046984f21e09b4b3dc0d696fd2012433129d3d42129c99448193d17a1a9071d"
       },
       {
         "path": "frontend/app/agentid.js",
@@ -2060,8 +2060,8 @@
       },
       {
         "path": "frontend/app/app.js",
-        "bytes": 540901,
-        "sha256": "ace502efef7531324ae131ae61d7e4a83948e5f5d11cb4f57c1f6f906fcbe1db"
+        "bytes": 540917,
+        "sha256": "2aace3fea77301a114fa00f32eeb251925460222b4feceaeab19dfaff18083d6"
       },
       {
         "path": "frontend/app/approved-sheet-effects.js",
@@ -3415,8 +3415,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1038759,
-        "sha256": "ca07b82917ed4cef5de2733b7aad2d2583c6b8037861adf593d65a1456ab24fa"
+        "bytes": 1037906,
+        "sha256": "39369d49bb0267044e3bc93b10b772180c03eccdb7bb3f0d2723669af4e3895b"
       },
       {
         "path": "frontend/app/steadyview.js",
