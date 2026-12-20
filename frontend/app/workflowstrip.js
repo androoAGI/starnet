@@ -578,7 +578,7 @@ const WorkflowStrip = (() => {
         empty:'No text reply. Check the files and tool activity.'};
       if(sample)return {sample,text:sample.out};
       if(testing())return {empty:'Testing '+name(t.aid)+'…'};
-      if(d.mode==='step' && d.showTest)return {empty:'This test has no reply. Try again or open the last run.'};
+      if(d.mode==='step' && d.showTest)return {empty:'No confirmed reply for this step.'};
       if (!j&&d.follow)return {empty:'Waiting for the first reply…'};
       if (!j) return {empty:d.mode==='final'?'Run the workflow to deliver a result here. Tests stay on each step.':'Test this step or run the workflow to see a reply.'};
       // An edited instruction can still be compared to its prior output.
@@ -886,13 +886,13 @@ const WorkflowStrip = (() => {
       const testNote=tested && (tested.live ? tested.hop.denied?.length?'Some tools were denied. Check this agent’s access.':
         ui.web(t.text+' '+(d.i?'':tested.inbox)) && !d.read[tested.hop.runId]?.web ? !d.read[tested.hop.runId]||d.read[tested.hop.runId].loading?'Checking web activity…':'Web activity unverified. Check the sources.':
         'Live test · No Outbox delivery.' : 'Text only · No tools ran.');
-      const note=d.bad?d.note:tested?testNote:webNote&&!proof?.web?webNote:update?'Steps changed':ack?ack.message:plan?(checking.has(d.pendingId)?'Save unconfirmed. Return to Workflows to check again.':
+      const note=d.bad?d.note:testing()?d.note||'Wait for the test to finish or stop it to make changes.':tested?testNote:webNote&&!proof?.web?webNote:update?'Steps changed':ack?ack.message:plan?(checking.has(d.pendingId)?'Save unconfirmed. Return to Workflows to check again.':
         d.space?.rect?'Expand this room by '+d.space.n+' tile'+(d.space.n===1?'':'s')+' or pick another room above.':
         d.space?'A conveyor fits here.':'Choose another room above to place this workflow.'):
         S.msg?.text || d.note || testNote || deskNote || webNote || hint || (live ? ui.live(l).text : preview?'Offline demo · Running this task needs a connected model.':
         d.dirty && l && !once ? (routine ? 'Save to review these changes for future runs.' :
         'Saving changes affects future runs.') : !demo() && !timing && (!d.key || d.dirty)?'Runs may use model credits.':'');
-      const floorAction=!timing && !d.bad && !issue && !(update && needsSave) && (!ack || update) && !d.pick && !d.expanded && (!d.job || update) &&
+      const floorAction=!timing && !testing() && !d.bad && !issue && !(update && needsSave) && (!ack || update) && !d.pick && !d.expanded && (!d.job || update) &&
         d.tasks.every(t=>t.text.trim()) ? floorButton(l):'';
       if (d.options && !live && !timing) return '<section class="ws-strip">'+options(l)+'</section>';
       const destination=apps && change && auto() && !(d.dirty && l && ui.routine(l)) ? apps.target(d) : '';
@@ -1116,7 +1116,14 @@ const WorkflowStrip = (() => {
     function wire(body) {
       const strip=body.querySelector('.ws-strip');
       if (!strip) return;
-      const on=(q,fn)=>{const n=strip.querySelector(q); if(n)n.oninput=()=>fn(n);};
+      // The in-flight handler only accepts Stop. Match that in the rendered
+      // controls, including keyboard edits that could cancel a draft test.
+      if (testing()) {
+        for (const el of strip.querySelectorAll('button, select, input:not([readonly]), textarea:not([readonly])')) {
+          if (el.dataset.strip!=='stop-test') el.disabled=true;
+        }
+      }
+      const on=(q,fn)=>{const n=strip.querySelector(q); if(n)n.oninput=()=>{if(valid()&&!testing())fn(n);};};
       const view=d;
       const valid=()=>current() && d===view && strip.isConnected;
       if (d) {

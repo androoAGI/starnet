@@ -448,14 +448,25 @@ async function exerciseStrip() {
   {
     const state={};
     context.WorkflowRehearsal=vm.runInNewContext(fs.readFileSync(require.resolve('../frontend/app/workflowrehearsal'),'utf8')+'\nWorkflowRehearsal');
+    let reply;
+    const hold=new Promise(resolve=>{reply=resolve;});
     const app=context.module.exports.create({...ui,S:state,open:v=>Object.assign(state,v),building:()=>false,
-      post:async(_,body)=>({status:200,j:{ok:true,receipt:'receipt',pass:'pass',out:'Rehearsed step '+body.step}})});
+      post:async(_,body)=>{await hold;return {status:200,j:{ok:true,receipt:'receipt',pass:'pass',out:'Rehearsed step '+body.step}};}});
     const html=()=>app.html(floor());
     app.loadLine(live,1,false,final.id);
     await new Promise(setImmediate);
     click(app,{strip:'instructions'});
     click(app,{strip:'test-here'});
-    await click(app,{strip:'go-test'});
+    const pending=click(app,{strip:'go-test'});
+    const room={dataset:{},disabled:false,value:'elsewhere'}, stop={dataset:{strip:'stop-test'},disabled:false};
+    const back={dataset:{strip:'build-return'},disabled:false};
+    app.wire({querySelector:()=>({...node,querySelector:q=>q==='#ws-room'?room:null,
+      querySelectorAll:q=>q.includes('button')&&q.includes('select')?[room,stop,back]:[]})});
+    assert.ok(room.disabled && back.disabled && !stop.disabled,'only Stop stays actionable while the test is running');
+    room.oninput();
+    assert.match(html(),/Stop test/,'a late room edit cannot interrupt the test');
+    reply();
+    await pending;
     await new Promise(setImmediate);
     assert.match(html(),/Rehearsed step 1/);
     click(app,{strip:'final'});
