@@ -62,8 +62,24 @@ for (const record of [{ id: 'saved' }, { key: 'live' }]) {
 A.eq(easy.notifSummary(partial + decision), problem + ' ' + decision, 'a later required action remains beside the failure');
 A.eq(easy.notifSummary('Saved. ' + 'Context. '.repeat(40) + decision), decision, 'an action beyond the first 140 characters is visible');
 A.eq(easy.notifSummary(partial + 'A later attempt succeeded.'), problem + ' A later attempt succeeded.', 'a later recovery is not hidden');
-A.eq(easy.notifSummary(partial + problem.repeat(3)), 'See the full update for the outcome and next steps.', 'ambiguous long outcomes use neutral wording');
-A.ok(!easy.notifSummary('The task was a success. ' + 'Context. '.repeat(40)).includes('success'), 'unrecognized updates do not claim success from the prefix');
+A.eq(easy.notifSummary(partial + problem.repeat(3)), problem, 'an overlong repeated explanation leaves the clear failure visible');
+const saveFailure = 'The station could not save your report.';
+const reason = 'The output folder is unavailable.';
+const repeated = saveFailure + ' ' + (reason + ' ').repeat(12);
+const saved = 'NOVA finished your report.';
+const completed = saved + ' ' + 'The output folder contains a copy. '.repeat(12);
+A.eq(easy.notifSummary(repeated), saveFailure + ' ' + reason, 'a repeated cause appears once alongside the problem');
+A.eq(easy.notifSummary(completed), saved, 'an unambiguous success keeps its subject and outcome');
+A.eq(easy.notifSummary('The task was a success. ' + 'Context. '.repeat(40)), 'The task was a success.', 'a clear completion is meaningful');
+A.eq(easy.notifSummary('Context. '.repeat(40)), 'See the full update for the outcome and next steps.', 'unknown outcomes stay neutral');
+A.eq(easy.notifSummary(completed + repeated + decision).includes(saved), false, 'a late failure supersedes a successful earlier step');
+A.ok(easy.notifSummary(repeated + decision).startsWith(saveFailure + ' ' + decision), 'the action takes priority over the repeated cause');
+A.eq(easy.notifSummary('NOVA saved the report: ' + 'file.csv, '.repeat(24)), 'NOVA saved the report…', 'a long file listing retains its status heading');
+for (const [text, outcome] of [[repeated, saveFailure], [completed, saved]]) {
+  const html = easy.notifRow({ id: 'result', text, kind: 'result', tag: 'Result', door: true }, 0);
+  A.ok(html.includes('<span class="nf-txt">' + outcome) && html.includes('<div>' + text + '</div>'),
+    'concise outcome and complete unedited detail are both available');
+}
 N.notify(partial, 'warn', 'runComplete', { go: { term: 'tasks' } });
 A.eq(toasts.pop().txt, problem, 'actionable toast shows the failure too');
 A.eq(ctx.store.notifs.pop().txt, partial, 'the full failure record is untouched');

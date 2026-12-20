@@ -162,23 +162,43 @@ const EasyPlay = (() => {
     const line = String(text || '').replace(/\s+/g, ' ').trim();
     const plan = /^(.{1,80}?) wants to build this on your station: BUILD MODE, (\d+) edits?, in order:/i.exec(line);
     if (line.length <= 140 && !plan) return line;
-    // An earlier step can succeed even when the job failed. Quote whole
-    // sentences about problems or decisions, including a later resolution.
-    // When these don't fit together, don't imply an outcome from a prefix.
-    const attention = /\b(?:fail(?:ed|ure|ures|ing)?|errors?|denied|blocked|cancelled|canceled|stopped|interrupted|unavailable|missing|incomplete|timed out|could not|cannot|did not|(?:could|did|was|is|ca)n['’]t|approval|action required|needs? (?:your|attention)|please|must|requires?|confirm|retry|try again|sign in)\b|\?$/i;
-    const resolution = /\b(?:resolved|succeeded|successful(?:ly)?|recovered|fixed|completed|finished|works now)\b/i;
+    // Keep the outcome and next action ahead of repeated explanations. A
+    // successful early step must never stand in for a failed later one.
+    const problem = /\b(?:fail(?:ed|ure|ures|ing)?|errors?|denied|blocked|refused|cancelled|canceled|stopped|interrupted|unavailable|unable|unsuccessful|missing|incomplete|timed out|could not|cannot|did not|not (?:saved|ready|completed)|(?:could|did|was|is|ca)n['’]t)\b/i;
+    const action = /\b(?:approval|action required|needs? (?:your|attention)|please|must|requires?|confirm|retry|try again|sign in)\b|\?$/i;
+    const outcome = /\b(?:resolved|succeeded|success(?:ful(?:ly)?)?|recovered|fixed|completed|finished|works now|saved|published|created|delivered|ready|done)\b/i;
     const neutral = 'See the full update for the outcome and next steps.';
-    let summary = '', start = 0;
+    let firstProblem = '', lastProblem = '', next = '', result = '', start = 0;
     for (const end of line.matchAll(/[.!?](?=\s|$)|$/g)) {
       const sentence = line.slice(start, end.index + 1).trim();
       start = end.index + 1;
-      if (!attention.test(sentence) && !(summary && resolution.test(sentence))) continue;
-      summary = summary ? summary + ' ' + sentence : sentence;
-      if (summary.length > 140) return neutral;
+      const failed = problem.test(sentence);
+      const needed = action.test(sentence);
+      if (failed) {
+        firstProblem ||= sentence;
+        lastProblem = sentence;
+      }
+      if (needed) next = sentence;
+      if (failed || needed) result = '';
+      else if (outcome.test(sentence)) result ||= sentence;
     }
-    if (summary) return summary;
-    if (plan) return plan[1] + ' requested ' + plan[2] + ' station change' + (plan[2] === '1' ? '' : 's') + '.';
-    return neutral;
+    if (plan && !firstProblem && !next) {
+      return plan[1] + ' requested ' + plan[2] + ' station change' + (plan[2] === '1' ? '' : 's') + '.';
+    }
+    // Quote complete sentences. Don't repeat an error or hide the whole
+    // outcome just because its explanation is longer than the preview.
+    const chosen = [];
+    for (const sentence of new Set([firstProblem, next, result || lastProblem])) {
+      if (!sentence) continue;
+      // A long list after a status heading can stay in the disclosure.
+      const quote = sentence.length > 140 ? sentence.split(/:\s|\s[—–]\s/, 1)[0] + '…' : sentence;
+      if ([...chosen, quote].join(' ').length > 140) continue;
+      if (sentence.length > 140 && !(problem.test(quote) || action.test(quote) || outcome.test(quote))) continue;
+      chosen.push(quote);
+    }
+    if (firstProblem && !chosen.some(s => problem.test(s))) return neutral;
+    if (next && !firstProblem && !chosen.some(s => action.test(s))) return neutral;
+    return chosen.join(' ') || neutral;
   }
   // Both sources use the same row. The live list decides where an item goes
   // and whether it can be dismissed. Only history carries an unread flag.
