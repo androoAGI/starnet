@@ -989,7 +989,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       try { target ? target.focus() : (active.blur && active.blur()); } catch (_) {}
     }
     if (key !== 'notifs') addChip(key);   // the bell itself restores its tray
-    syncScrim();   // all-minimized → scrim fades; dock .active stays (open slot kept)
+    syncScrim();   // all-minimized → scrim fades, and the dock light follows visibility
     syncBB();
   }
 
@@ -1220,32 +1220,34 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       if (typeof open[k]._reseatDock === 'function') open[k]._reseatDock();
     } finally { document.body.removeAttribute('data-fam-switch'); }
   }
-  // Only a fresh Work press goes to Home. Another press collapses the current
-  // sheet without discarding the editor, coaching history or run in progress.
-  function toggleWork() {
-    const z = k => parseInt(open[k].style.zIndex, 10) || 0;
-    const keys = Object.keys(open).filter(k => open[k] && !open[k]._closing).sort((a,b) => z(b) - z(a));
-    const work = keys.filter(k => ['workflows','tasks','deliverables','automation'].includes(k));
-    if (!work.length) return false;
-    const key = work.find(k => !minimized[k]);
-    if (!key) restoreTerm(work[0]);
-    else if (key !== keys.find(k => !minimized[k])) { open[key].style.zIndex = U.zTop(); sfx('open'); }
-    else minimizeTerm(key);
+  // Bottom keys collapse their own visible sheets even behind another panel.
+  // Restore the last front sheet without repainting Home or discarding drafts.
+  function toggleDockWindows(keys) {
+    const mounted = keys.filter(k => open[k] && !open[k]._closing);
+    if (!mounted.length) return false;
+    const visible = mounted.filter(k => !minimized[k]);
+    if (visible.length) visible.forEach(minimizeTerm);
+    else {
+      const z = k => parseInt(open[k].style.zIndex, 10) || 0;
+      restoreTerm(mounted.reduce((a,b) => z(a) >= z(b) ? a : b));
+    }
     return true;
+  }
+  function toggleWork() {
+    return toggleDockWindows(['workflows','tasks','deliverables','automation']);
   }
 
   // Reuse an existing family window, including a minimized or buried draft.
   function toggleFamily(famId) {
     const fam = FAMILIES[famId]; if (!fam) return;
+    if (famId !== 'system' && toggleDockWindows(Object.keys(open).filter(k => familyOf(k) === famId))) return;
     const showing = Object.keys(open).filter(k => open[k] && !minimized[k] && familyOf(k) === famId);
     if (showing.length) {
       const z = e => (parseInt(e.style.zIndex, 10) || 0);
       const k = showing.reduce((a,b) => z(open[a]) >= z(open[b]) ? a : b);
       const maxZ = Object.keys(open).filter(x => !minimized[x]).reduce((m, x) => Math.max(m, z(open[x])), 0);
       if (z(open[k]) < maxZ) { open[k].style.zIndex = U.zTop(); sfx('open'); return; }
-      if (famId !== 'system' && windowDirty(open[k])) minimizeTerm(k);
-      else requestCloseTerm(k);
-      return;
+      requestCloseTerm(k); return;
     }
     const min = Object.keys(open).find(k => open[k] && minimized[k] && familyOf(k) === famId);
     if (min) { restoreTerm(min); return; }
@@ -1261,6 +1263,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   }
 
   function toggleTerm(key, title, builder, opts) {
+    if (key === 'apps' && toggleDockWindows([key])) return;
     // Recruit also opens via quests and class links. Recipes shares its window key but has no Crew tabs.
     if (key === 'marketplace' && familyOf(key) === 'crew') {
       const sibling = Object.keys(open).find(k => k !== key && familyOf(k) === 'crew' && !minimized[k]);
@@ -1284,8 +1287,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         try { (termFocusables(w)[0] || w).focus(); } catch (_) {}
         return;
       }
-      if (key === 'apps' && windowDirty(w)) minimizeTerm(key);
-      else requestCloseTerm(key);
+      requestCloseTerm(key);
       return;
     }
     // Mode-exclusivity: a dock panel and full-screen BUILD MODE must never be mounted at once.

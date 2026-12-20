@@ -55,7 +55,7 @@ A.ok(/function openTerm\(key, section\)[\s\S]{0,300}const def = BUILDERS\[key\]/
     minimizeTerm(k) { ctx.minimized[k] = true; events.push('hide ' + k); },
     restoreTerm(k) { delete ctx.minimized[k]; events.push('restore ' + k); }
   };
-  const src = A.fnBody(sui, 'function toggleWork()');
+  const src = [A.fnBody(sui, 'function toggleDockWindows('), A.fnBody(sui, 'function toggleWork()')].join('\n');
   require('node:vm').runInNewContext(src, ctx);
   A.ok(/StationUI\.toggleWork\(\)/.test(fs.readFileSync(require.resolve('../frontend/app/navdock.js'), 'utf8')),
     'the Work key handles an existing window before it considers opening Home');
@@ -68,9 +68,16 @@ A.ok(/function openTerm\(key, section\)[\s\S]{0,300}const def = BUILDERS\[key\]/
   ctx.open.tasks = { style: { zIndex: '2' } };
   ctx.open.apps = { style: { zIndex: '3' } };
   ctx.toggleWork();
-  A.eq(ctx.open.tasks.style.zIndex, 9, 'a buried Work child comes to the front first');
-  ctx.toggleWork(); ctx.toggleWork();
+  A.eq(ctx.open.tasks.style.zIndex, '2', 'a repeated Work press collapses even a buried child');
+  ctx.toggleWork();
   A.eq(events, ['hide tasks', 'restore tasks'], 'nested Work sheet is the one toggled');
   A.ok(ctx.open.workflows === draft && ctx.minimized.workflows, 'hidden editor was left intact');
+  events.length = 0;
+  for (const other of ['agents','connectors','apps']) {
+    ctx.open[other] = { style: { zIndex: '1' } };
+    ctx.toggleDockWindows([other]);
+    ctx.toggleDockWindows([other]);
+    A.eq(events.splice(0), ['hide ' + other, 'restore ' + other], 'buried ' + other + ' collapses, then restores');
+  }
 }
 A.report('dock-terms-open.test');
