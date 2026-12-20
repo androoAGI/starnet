@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "f102b418e83c10425944baf2fb1fa705a63a04a0",
+    "sourceCommit": "f5304427abc36867ac3191d737939d9b1ab8df50",
     "pathSetSha256": "03ad55c20c6f2b5056029c3ac53ec4e3f646e868b7fa60193dbf0c1d8369f819",
     "files": [
       {
@@ -2475,8 +2475,8 @@
       },
       {
         "path": "frontend/app/easy-play.js",
-        "bytes": 31575,
-        "sha256": "886d5f82f179f8a33e3dfa82ad2880f0b8f17831443848e00f07e2841dc454b7"
+        "bytes": 32505,
+        "sha256": "1d18a038cdbc4ece725c418ebe0bddf7a6007d8e4106077e034fa63ec6d199b2"
       },
       {
         "path": "frontend/app/easy-usage.js",
@@ -2610,8 +2610,8 @@
       },
       {
         "path": "frontend/app/hudmode.js",
-        "bytes": 85860,
-        "sha256": "d53b66b57f0661bc49f7e7323af4619d539cfc3dbf29c37b2ce7ccf570e98459"
+        "bytes": 86572,
+        "sha256": "58d7c9abc4f7498e46222d638c95a6f31b00d768aa2560beac286bd9062cbc83"
       },
       {
         "path": "frontend/app/hullfittings.js",
@@ -4020,8 +4020,8 @@
       },
       {
         "path": "frontend/css/hudmode.css",
-        "bytes": 38392,
-        "sha256": "df46966e3db491211f1e39bb8a38696f381dfc658c3659a78c957d660afb9055"
+        "bytes": 40177,
+        "sha256": "bd4a6ce20e45af5f30aa383795ac4cdd9ca5b862db38cc62b814598895b5e224"
       },
       {
         "path": "frontend/css/improve-chat.css",
