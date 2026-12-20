@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "8689b4be7e038382fb6bd165e66aaacba526ef84",
+    "sourceCommit": "2f7c2dc2f15287685a72689ad9d91f9b09fe1c58",
     "pathSetSha256": "03ad55c20c6f2b5056029c3ac53ec4e3f646e868b7fa60193dbf0c1d8369f819",
     "files": [
       {
@@ -3415,8 +3415,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1034430,
-        "sha256": "512b2e855b1aa111f8b8d3c8e7d971a686c0a72a1c3555f1b86c66ca4621490c"
+        "bytes": 1034427,
+        "sha256": "9500e7cf35a4e432e8d76d495077fceda1bbf64cb2ffde9ff24ba27b02fc499f"
       },
       {
         "path": "frontend/app/steadyview.js",
@@ -4050,8 +4050,8 @@
       },
       {
         "path": "frontend/css/marketplace.css",
-        "bytes": 100489,
-        "sha256": "c39fa4ffdf057c399108727bbd55ba93ec1e63ea0eb4c547c2396200861b7520"
+        "bytes": 100441,
+        "sha256": "1b6db391e93a34895ccdf8a5910937d91c8b7c4139c25b9a96c9aa90d56b816c"
       },
       {
         "path": "frontend/css/menu-glass.css",
