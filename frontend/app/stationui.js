@@ -6128,22 +6128,18 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     provider = provider || activeProv();
     return !isOAuthProvider(provider) && provider !== 'ollama' && provider !== 'claude-cli' && provider !== 'antigravity' && provider !== 'starnet';
   }
-  /* The selected provider's "not set up yet" line under API KEYS (org P04) names what ITS card is missing: a key for a key
-     provider, the ENDPOINT for CUSTOM (its key is optional; the card reads ○ NO ENDPOINT), the LINK for STARNET MANAGED (the
-     card reads ○ NOT LINKED and offers ↗ LINK STATION). A saved or live StarNet link owes no line — the card says its state. */
+  // The selection itself opens the missing setup step. A custom endpoint may run without a key.
   function selectedSetupLineHtml(pid, name, creditsState) {
-    const what = pid === 'starnet' ? (creditsState === 'linked' || creditsState === 'saved' ? '' : ' isn’t linked yet.')
-      : pid === 'custom' ? ', has no endpoint yet.' : ', has no key yet.';
-    if (!what) return '';
-    const verb = pid === 'starnet' ? 'LINK IT' : pid === 'custom' ? 'SET IT' : 'ADD IT';
-    return '<div class="key-empty key-goto"><p>The selected provider, ' + esc(name) + (pid === 'starnet' ? ',' : '') + what + '</p>'
-      + '<div class="mc-acts"><button type="button" class="bb sm" data-act="to-prov-card" data-provider="' + esc(pid) + '">▸ ' + verb + ' ON THE ' + esc(name) + ' CARD</button></div></div>';
+    if (pid === 'starnet' && (creditsState === 'linked' || creditsState === 'saved')) return '';
+    const action = pid === 'starnet' ? 'Link station' : pid === 'custom' ? 'Set endpoint' : 'Add key';
+    return '<button type="button" class="set-current" data-act="to-prov-card" data-provider="' + esc(pid) +
+      '" aria-label="Selected provider: ' + esc(name) + ' · ' + action + '">' + esc(name) + ' · ' + action + ' ›</button>';
   }
   /* A CUSTOM ENDPOINT NEEDS ITS ADDRESS (GitHub #113, confirmed live 2026-10-13): the CUSTOM card promised "any /v1 base
      URL", but every add form offered only "paste CUSTOM key…" — the endpoint could be set only during onboarding. The
      add forms now take the endpoint (required) with the key optional; the copy no longer claims a ChatGPT sign-in. */
   function customEndpointInputHtml(id) {
-    return '<input type="url" class="key-input base-input" id="' + id + '" placeholder="endpoint URL, e.g. http://localhost:1234/v1" autocomplete="off" spellcheck="false" aria-label="Custom endpoint URL">';
+    return '<input type="url" class="key-input base-input" id="' + id + '" placeholder="Endpoint URL" data-tip="Example: http://localhost:1234/v1" autocomplete="off" spellcheck="false" aria-label="Custom endpoint URL">';
   }
   // the URL the CUSTOM endpoint is stored as: a bare host gets a scheme (http:// for this machine or the LAN, https:// otherwise)
   function normEndpoint(raw) {
@@ -6182,20 +6178,19 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
      "Add a <provider> key" box under API KEYS left users unsure which one counted. This list-side form survives only for a
      provider with no such card key (cardOffersAdd false), and CUSTOM never gets one: its card's ＋ ADD KEY takes the
      endpoint URL (#113). */
-  const ADD_ON_CARD = 'Add a key on a provider card above.';
   function cardOffersAdd(provider) {
     const p = PROVIDERS.find(x => x.id === provider);
     return !!(p && p.live && (providerAcceptsKey(provider) || isOAuthProvider(provider)));
   }
   function addKeyHtml(provider, empty) {
     provider = provider || 'openrouter';
-    if (provider === 'custom') return '<div class="key-empty"><p>' + ADD_ON_CARD + '</p></div>';
+    if (provider === 'custom') return '';
     return '<div class="key-empty">' +
       '<p>' + (empty
           ? 'No API keys connected. Paste a key here to reconnect - it stays on this machine.'
           : 'Add a ' + esc(provName(provider)) + ' key — it stays on this machine.') + '</p>' +
       '<div class="key-edit">' +
-      '<input type="password" class="key-input" id="key-in-new" placeholder="paste ' + esc(provName(provider)) + ' key..." autocomplete="off" spellcheck="false">' +
+      '<input type="password" class="key-input" id="key-in-new" placeholder="API key" aria-label="' + esc(provName(provider)) + ' API key" autocomplete="off" spellcheck="false">' +
       '<button class="bb sm" data-act="add" data-provider="' + esc(provider) + '">SAVE</button>' +
       '</div></div>';
   }
@@ -6211,10 +6206,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
      can answer: do you have StarNet credits, a subscription, an API key, or your own model server? A card leads with
      what you need; its address rides the tip. The group with no id list takes every provider the others do not name. */
   const PROVIDER_GROUPS = [
-    { id: 'credits', label: 'STARNET CREDITS', note: 'link this station once, nothing to paste', ids: ['starnet'] },
-    { id: 'subscription', label: 'A SUBSCRIPTION YOU HAVE', note: 'sign in, no API key', ids: ['codex', 'grok', 'kimi', 'claude-cli', 'antigravity'] },
-    { id: 'key', label: 'AN API KEY', note: 'paste a key from the service’s website' },
-    { id: 'own', label: 'YOUR OWN MODELS', note: 'on this computer, or a server you run', ids: ['ollama', 'custom'] }
+    { id: 'credits', label: 'STARNET CREDITS', note: 'Link station', ids: ['starnet'] },
+    { id: 'subscription', label: 'SUBSCRIPTIONS', note: 'Sign in', ids: ['codex', 'grok', 'kimi', 'claude-cli', 'antigravity'] },
+    { id: 'key', label: 'API KEYS', note: 'Add key' },
+    { id: 'own', label: 'LOCAL & CUSTOM', note: 'Set up', ids: ['ollama', 'custom'] }
   ];
   const providerGroupOf = id => PROVIDER_GROUPS.find(g => g.ids && g.ids.indexOf(id) >= 0) || PROVIDER_GROUPS.find(g => !g.ids);
   function groupedProviders() {
@@ -6223,28 +6218,37 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   }
   // what the card says under its name: the subscription for a sign-in provider ("ChatGPT subscription"), else the blurb
   const providerNeed = p => /^OAuth · /.test(p.endpoint) ? p.endpoint.slice('OAuth · '.length) : p.blurb;
-  /* FOUR WAYS IN, FOUR CARDS (2026-12-07, Andrew: "the ai and models drop downs are confusing and ugly ... not direct, not easy
-     to navigate"). The page was a column of every provider card with a strip of leftover names per group. Now each of the
-     four ways in is ONE card: its name and one plain line, or the names of what is set up in it. A click opens it in place
-     and every provider card of that group is inside, the set-up ones first; nothing about a provider card changes and every
-     card is still drawn (the visibleProviders law). A group opens by itself only when a card in it needs you (a sign-in
-     under way or expired, a status the station has not confirmed); provFoldOpen remembers the ones the Commander opened. */
+  // Group every visible provider by sign-in method, with saved accounts first.
+  // An explicit open/close wins over automatic expansion for sign-in prompts.
   const provFoldOpen = new Map();
-  const PROVIDER_WAY_ICON = { credits: 'coin', subscription: 'person', key: 'key', own: 'monitor' };
+  function providerHeading() {
+    const h = H(), id = h && h.getProv && h.getProv();
+    const setup = id && (id === 'starnet' || (providerAcceptsKey(id) && cardOffersAdd(id))) && !keysFor(id).length
+      ? selectedSetupLineHtml(id, provName(id), creditsProv.state) : '';
+    return '<div class="set-choice-head"><span>AI PROVIDER</span>' + (setup ||
+      (id ? '<span class="set-current" data-tip="Selected provider" aria-label="Selected provider: ' + esc(provName(id)) + '">' + esc(provName(id)) + '</span>' : '')) + '</div>';
+  }
   function providersHtml() {
     const active = activeProv();
     const cards = groupedProviders();
-    const setUp = {}, unsure = {}, needsYou = {};
+    const setUp = {}, unsure = {}, needsYou = {}, refused = {};
     const html = cards.map((p, pi) => providerCardHtml(p, pi));
     return PROVIDER_GROUPS.map(g => {
       const mine = cards.map((p, pi) => pi).filter(pi => providerGroupOf(cards[pi].id) === g);
       if (!mine.length) return '';
       const have = mine.filter(pi => setUp[cards[pi].id]), rest = mine.filter(pi => !setUp[cards[pi].id]);
-      const open = provFoldOpen.has(g.id) ? provFoldOpen.get(g.id) : mine.some(pi => unsure[cards[pi].id] || needsYou[cards[pi].id]);
+      // A background probe must never expand a whole list. Keep sign-in prompts visible.
+      const attention = mine.some(pi => needsYou[cards[pi].id]);
+      const open = provFoldOpen.has(g.id) ? provFoldOpen.get(g.id) : attention;
+      const stat = attention ? 'Sign-in' : mine.some(pi => refused[cards[pi].id]) ? 'Check key' : g.id === 'credits' && creditsProv.state === 'linked' ?
+        (creditsProv.balanceUsd == null ? 'Linked' : fmtUsd(creditsProv.balanceUsd)) :
+        g.id === 'credits' && creditsProv.state === 'saved' ? 'Check link' :
+        have.length > 1 ? have.length + ' providers' : have.length ? cards[have[0]].name :
+        mine.some(pi => unsure[cards[pi].id]) ? 'Check status' : g.note;
       return '<details class="prov-fold prov-way" data-group="' + esc(g.id) + '"' + (open ? ' open' : '') + '>' +
-        '<summary><span class="ez-ico" aria-hidden="true">' + ((typeof RailIcons !== 'undefined' && RailIcons.svg(PROVIDER_WAY_ICON[g.id])) || '') + '</span>' +
+        '<summary><span class="ez-ico" aria-hidden="true">' + EasyPanel.settingIcon(g.id) + '</span>' +
         '<span class="prov-fold-txt"><span class="prov-fold-names">' + esc(g.label) + '</span>' +
-        '<span class="prov-fold-stat">' + (have.length ? 'SET UP · ' + have.map(pi => esc(cards[pi].name)).join(', ') : esc(g.note)) + '</span></span>' +
+        '<span class="prov-fold-stat">' + esc(stat) + '</span></span>' +
         '<span class="ez-chev" aria-hidden="true"></span></summary>' +
         '<div class="prov-fold-body">' + have.concat(rest).map(pi => html[pi]).join('') + '</div></details>';
     }).join('');
@@ -6318,16 +6322,18 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // what keeps this card out of its group's strip (providersHtml): something saved, ready, expired or under way
       setUp[p.id] = !!(credentialSaved || configured || codexDead || cardFlow || claudeBox);
       unsure[p.id] = readiness.credential.status === 'unknown' || readiness.credential.status === 'unavailable';
+      refused[p.id] = readiness.credential.status === 'rejected';
       needsYou[p.id] = !!(codexDead || cardFlow);
+      const plain = (wantsInline && stat === '○ NO KEY') || (wantsOAuthSignin && stat === '○ NOT SIGNED IN');
       return '<div class="prov-card ' + cls + '" data-provider="' + esc(p.id) + '" data-configured="' + (configured ? '1' : '0') + '" role="group" aria-label="' + esc(p.name) + ' provider" style="--ci:' + pi + '">' +
-        '<button class="prov-select" data-act="prov-select" aria-label="Select ' + esc(p.name) + ' provider">' +
+        '<button class="prov-select" data-act="prov-select" aria-label="Select ' + esc(p.name) + ' provider" data-tip="' + esc(providerNeed(p)) + '">' +
           providerLogoHtml(p.id) +
           '<span class="prov-main">' +
             '<span class="prov-name">' + esc(p.name) + (runnable ? '<span class="prov-badge">ACTIVE</span>' : '') + '</span>' +
             '<span class="prov-ep" data-tip="' + esc(p.endpoint + ' · ' + p.blurb) + '">' + esc(providerNeed(p)) + '</span>' +
           '</span>' +
         '</button>' +
-          '<span class="prov-stat"><span class="prov-stat-t">' + stat + statWhy + (credentialSaved && !isOAuthProvider(p.id) && p.id !== 'antigravity' ? '<i>' + n + (n === 1 ? ' key' : ' keys') + '</i>' : '') + '</span></span>' +   // org P03: the reason sits right under the verdict it explains, above the key count
+          '<span class="prov-stat"' + (plain ? ' hidden' : '') + '><span class="prov-stat-t">' + stat + statWhy + (credentialSaved && !isOAuthProvider(p.id) && p.id !== 'antigravity' ? '<i>' + n + (n === 1 ? ' key' : ' keys') + '</i>' : '') + '</span></span>' +   // org P03: the reason sits right under the verdict it explains, above the key count
         (wantsInline ? '<button class="bb sm prov-addkey" data-act="prov-add-toggle" data-provider="' + esc(p.id) + '" aria-label="Add a ' + esc(p.name) + ' key" title="paste a ' + esc(p.name) + ' key without leaving this card">＋ ADD KEY</button>' : '') +
         (wantsClaudeSignin && !claudeFlowing && !(typeof ClaudeCliSignIn !== 'undefined' && ClaudeCliSignIn.active()) ? '<button class="bb sm prov-addkey" data-act="prov-claude-signin" aria-label="Sign in with Claude" title="opens Claude in your browser — Claude Code keeps the sign-in, StarNet never sees it">' + (claudeCard.failed ? '⏼ TRY AGAIN' : '⏼ SIGN IN') + '</button>' : '') +
         (p.id === 'antigravity' && typeof AgyCard !== 'undefined' ? AgyCard.html() : '') + (wantsClaudeInstall ? '<button class="bb sm prov-addkey" data-act="prov-claude-install" aria-label="Get Claude Code" title="Claude Code needs a Pro, Max, Team or Enterprise plan">↗ GET CLAUDE CODE</button>' : '') +
@@ -6335,7 +6341,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         (wantsInline
           ? '<div class="key-edit prov-key-edit" id="prov-key-edit-' + esc(p.id) + '" hidden>' +
             (p.id === 'custom' ? customEndpointInputHtml('prov-base-in-custom') : '') +
-            '<input type="password" class="key-input" id="prov-key-in-' + esc(p.id) + '" placeholder="paste ' + esc(p.name) + ' key' + (p.id === 'custom' ? ' (optional)' : '') + '…" autocomplete="off" spellcheck="false">' +
+            '<input type="password" class="key-input" id="prov-key-in-' + esc(p.id) + '" aria-label="' + esc(p.name) + ' API key" placeholder="' + (p.id === 'custom' ? 'Optional key' : 'API key') + '" autocomplete="off" spellcheck="false">' +
             '<button class="bb sm" data-act="prov-add-save" data-provider="' + esc(p.id) + '">SAVE</button>' +
             '</div>'
           : '') +
@@ -6427,7 +6433,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const keys = connectedKeys(), active = activeProv();
     const addProvider = active === 'codex' ? 'openrouter' : active;
     const hasAddProvider = keys.some(k => k.provider === addProvider);
-    if (!keys.length) return (cardOffersAdd(addProvider) || !providerAcceptsKey(addProvider)) ? '<div class="key-empty"><p>' + ADD_ON_CARD + '</p></div>' : addKeyHtml(addProvider, true);
+    if (!keys.length) return (cardOffersAdd(addProvider) || !providerAcceptsKey(addProvider)) ? '' : addKeyHtml(addProvider, true);
     const rows = keys.map((k, i) => {
       // The credential row follows the same truth contract as the provider card above. Selection is useful context,
       // but ACTIVE is reserved for a selected model whose endpoint/credential probe proved it can run.
@@ -6499,7 +6505,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         : '';
       const baseBlock = isCustomEp
         ? '<div class="key-edit" id="base-edit-' + i + '" hidden>' +
-            '<input type="url" class="key-input base-input" id="base-in-' + i + '" placeholder="https://your-endpoint/v1" value="' + esc(k.baseUrl || '') + '" autocomplete="off" spellcheck="false">' +
+            '<input type="url" class="key-input base-input" id="base-in-' + i + '" placeholder="Endpoint URL" aria-label="Endpoint URL" value="' + esc(k.baseUrl || '') + '" autocomplete="off" spellcheck="false">' +
             '<button class="bb sm" data-act="baseurl-apply" data-i="' + i + '">APPLY</button>' +
             '<span class="msg" id="base-msg-' + i + '"></span>' +
           '</div>'
@@ -6519,27 +6525,21 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         '<button class="bb sm danger" data-act="rm" data-i="' + i + '">✕ REMOVE</button>' +
         '</div></div>' +
         '<div class="key-edit" id="key-edit-' + i + '" hidden>' +
-        '<input type="password" class="key-input" id="key-in-' + i + '" placeholder="paste new ' + esc(provName(k.provider)) + ' key…" autocomplete="off" spellcheck="false">' +
+        '<input type="password" class="key-input" id="key-in-' + i + '" placeholder="New key" aria-label="New ' + esc(provName(k.provider)) + ' key" autocomplete="off" spellcheck="false">' +
         '<button class="bb sm" data-act="save" data-i="' + i + '">SAVE</button>' +
         '</div>' +
         '<div class="key-edit" id="pool-edit-' + i + '" hidden>' +
-        '<input type="password" class="key-input" id="pool-in-' + i + '" placeholder="paste spare keys, separated by commas…" autocomplete="off" spellcheck="false">' +
+        '<input type="password" class="key-input" id="pool-in-' + i + '" placeholder="Spare keys" aria-label="Spare keys, separated by commas" autocomplete="off" spellcheck="false">' +
         // org P04: the save/clear pair is one unit — side by side at equal widths, or stacked full width when the pane is narrow
         '<div class="key-edit-pair">' +
         '<button class="bb sm" data-act="pool-save" data-i="' + i + '">SAVE SPARE KEYS</button>' +
         '<button class="bb sm danger" data-act="pool-clear" data-i="' + i + '">CLEAR SPARE KEYS</button>' +
         '</div>' +
-        '<span class="dim">up to 8 · scoped only to ' + esc(provName(k.provider)) + ' · a failed save keeps your previous spare keys or reports an incomplete rollback</span>' +
+        '<span class="dim" data-tip="A failed save keeps your previous spare keys or reports an incomplete rollback.">Up to 8 keys for ' + esc(provName(k.provider)) + '. Separate with commas.</span>' +
         '</div>' +
         baseBlock;
     }).map((html, i) => '<div class="provider-account" data-key-owner="' + esc(keys[i].provider) + '">' + html + '</div>');
     if (providerAcceptsKey(addProvider) && !hasAddProvider && !cardOffersAdd(addProvider)) rows.push(addKeyHtml(addProvider, false));
-    // org P04: the selected provider's card holds its ＋ ADD KEY, but API KEYS still says the selected provider has no key yet
-    // (only when addProvider IS the selection: under CHATGPT it is the openrouter stand-in, which is not selected).
-    // (g4 final round) "its card above" pointed at whatever card sat above (CLAUDE CODE, OPENROUTER): the line is a real DOOR —
-    // its key lands ON that provider's card (focusProvider: scrolls to it and marks it), in reading-size words
-    // (wiring) the line names what that card is missing — a key, CUSTOM's endpoint, STARNET MANAGED's link (selectedSetupLineHtml)
-    else if (addProvider === active && (providerAcceptsKey(addProvider) || addProvider === 'starnet') && !hasAddProvider) rows.push(selectedSetupLineHtml(addProvider, provName(addProvider), creditsProv.state));
     return rows.join('');
   }
   // edit-in-place / guarded remove for a stored key. Mirrors the CLEAR arm/confirm pattern
@@ -6708,11 +6708,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         }
       });
     });
-    // Enter submits the SAVE/ADD button inside the SAME .key-edit (per-row; also covers the empty-state reconnect input).
-    body.querySelectorAll('.key-input').forEach(inp => inp.addEventListener('keydown', ev => {
-      if (ev.key !== 'Enter') return;
-      ev.preventDefault();
-      const btn = inp.closest('.key-edit').querySelector('button');
+    // Each field submits its own row once, including both custom endpoint inputs.
+    body.querySelectorAll('.key-edit .key-input, .ns-steer .key-input').forEach(inp => inp.addEventListener('keydown', ev => {
+      if (ev.key !== 'Enter' || ev.isComposing || ev.repeat) return;
+      ev.preventDefault(); ev.stopPropagation();
+      const btn = inp.closest('.key-edit, .ns-steer')?.querySelector('button');
       if (btn) btn.click();
     }));
   }
@@ -6745,7 +6745,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     };
     const toServiceKeys = body.querySelector('[data-act="to-service-keys"]');
     if (toServiceKeys) toServiceKeys.addEventListener('click', () => { sfx('click'); openTerm('connectors', 'keys'); });
-    // org P04 (g4 final round): API KEYS' no-key line lands ON the selected provider's card — the error doors' own landing
+    // The setup button opens the selected provider directly.
     body.querySelectorAll('[data-act="to-prov-card"][data-provider]').forEach(b => b.addEventListener('click', () => { sfx('click'); focusProvider(b.dataset.provider); }));
     // a strip the Commander opened stays open through the page's repaints; one the search opened is the search's to close
     body.querySelectorAll('details.prov-fold').forEach(d => d.addEventListener('toggle', () => { if (d.isConnected && !d.dataset.searchOpened) provFoldOpen.set(d.dataset.group, d.open); }));
@@ -7000,7 +7000,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       });
       if (inlineInput) {
         inlineInput.addEventListener('click', ev => ev.stopPropagation());   // don't select the provider when focusing the field
-        inlineInput.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); ev.stopPropagation(); saveInline(card.dataset.provider); } });
       }
       // Provider selection is its own native button. Card-local key and OAuth actions are siblings, never
       // interactive descendants of a role=button card (invalid accessibility tree / conflicting activation).
@@ -7176,25 +7175,32 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       scheduleSettingsRepaint();
     });
   }
+  // Provider probes preserve the live store. Re-read it when its own watch
+  // finishes, without touching any new pairing session in the same window.
+  function finishTopupWatch() {
+    stopTopupWatch();
+    const win = open.settings;
+    if (win && win.querySelector('#credits-store .credits-watch')) { forgetCreditsReads(); wireCredits(win); }
+    return creditsChanged();
+  }
   function startTopupWatch(fromUsd) {
     stopTopupWatch();
     const watch = _topupWatch = { from: (typeof fromUsd === 'number' && isFinite(fromUsd)) ? fromUsd : null, until: Date.now() + TOPUP_WATCH_FOR_MS, timer: null, busy: false };
     const tick = () => {
       if (_topupWatch !== watch) return;
-      if (Date.now() > watch.until) { stopTopupWatch(); scheduleSettingsRepaint(); return; }
+      if (Date.now() > watch.until) return finishTopupWatch();
       watch.busy = true;
       Harness.api.get('/api/credits?history=0', { timeoutMs: 20000 }).then(j => {
         if (_topupWatch !== watch) return;
         const now = (j && j.configured && typeof j.balanceUsd === 'number' && isFinite(j.balanceUsd)) ? j.balanceUsd : null;
-        if (j && j.configured === false) { stopTopupWatch(); return; }   // unlinked or revoked meanwhile: nothing to watch
+        if (j && j.configured === false) return finishTopupWatch();   // unlinked or revoked meanwhile: nothing to watch
         if (now == null) return;                                         // the cloud did not answer this time: keep watching
         if (watch.from == null) { watch.from = now; return; }            // the first balance this watch could read
         if (Math.abs(now - watch.from) < 0.000001) return;
-        stopTopupWatch();
         if (typeof notify === 'function') notify(now > watch.from
           ? '✓ credits added — your balance is now ' + fmtUsd(now)
           : 'your StarNet balance is now ' + fmtUsd(now), 'good');
-        return creditsChanged();
+        return finishTopupWatch();
       }).catch(() => {}).then(() => {   // a read that failed is not an answer: the next tick asks again
         watch.busy = false;
         if (_topupWatch === watch) watch.timer = setTimeout(tick, TOPUP_WATCH_EVERY_MS);
@@ -7458,10 +7464,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     host.innerHTML =
       '<h4 class="ms-h">STORE <span class="dim">— managed credits</span></h4>' +
       creditsUnlinkErrorMarkup() +
-      '<p class="set-about">Link this station to your <b>StarNet account</b> to run agents on managed credits — no provider key needed. You will confirm a short code in your browser.</p>' +
+      '<p class="set-about">Confirm a code in your browser to use StarNet credits.</p>' +
       (note ? '<div class="set-row" style="color:var(--gold,#e8c15a)">' + esc(note) + '</div>' : '') +
       '<div class="mc-acts"><button class="bb sm" id="credits-link">LINK STATION</button></div>' +
-      '<div class="mc-hint">Linking opens your browser to confirm — StarNet never handles your payment details.</div>' +
       '<div id="credits-link-state"></div>';
     const btn = host.querySelector('#credits-link');
     if (btn) btn.addEventListener('click', () => { sfx('click'); startCreditsLink(body, host); });
@@ -7957,7 +7962,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       if (resetBtn) resetBtn.style.display = savedFlag ? '' : 'none';
       if (!listEl) return;
       if (!chain.length) {
-        listEl.innerHTML = '<div class="fbc-row dim">— no fallback: if the model fails, the run fails —</div>';
+        listEl.innerHTML = '<div class="fbc-row dim">No fallback models.</div>';
       } else {
         listEl.innerHTML = chain.map((id, i) =>
           '<div class="fbc-row" data-i="' + i + '">' +
@@ -8457,90 +8462,60 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // settings test source-locks them). mountConsole builds these panes once and returns a content host
     // that spans them all, so the wireX calls below reach every control with no per-section rewire.
     const secProviders = () =>
-      // NB: no inner "PROVIDERS" heading — the console section head already prints PROVIDERS above the pane
-      // (a second identical h4 read as a duplicated title in sys-settings.png).
+      providerHeading() +
       '<div class="prov-list">' + providersHtml() + '</div>' +
       '<h4 class="ms-h">API KEYS</h4>' +
       '<div class="key-list">' + keysHtml() + '</div>' +
-      '<p class="set-about">Keys stay masked on this computer. The desktop app uses your keychain when available.</p>' +
-      // Service keys and sign-ins live in Connect, outside the model provider list.
-      '<p class="set-about">A key for any other service goes in CONNECT › ABILITIES › CONNECTED › API KEYS; Gmail, Notion and other sign-in services connect from SERVICES beside it.</p>' +
-      '<div class="mc-acts"><button type="button" class="bb sm" data-act="to-service-keys">▸ CONNECT › API KEYS</button></div>' +
-      // STORE / MANAGED CREDITS — rendered ONLY when the sidecar reports a configured credits backend (/api/credits).
-      // When credits aren't wired this stays an empty node (no dead card, no fake balance — the honesty law). wireCredits
-      // fetches the real balance + history and the external purchase link; buying opens a browser tab, never an in-app form.
+      '<div class="model-service-keys mc-acts set-row" data-search="service API keys Gmail Notion"><button type="button" class="bb sm" data-act="to-service-keys" data-tip="Connect › Abilities › Connected › API keys. For Gmail or Notion, open Services.">Other service keys ↗</button></div>' +
       '<div id="credits-store"></div>';
+    // Keep the actual dial in view. Direction and away telemetry are independent
+    // disclosures so a status refresh can never push the controls off screen.
     const secAutonomy =
-      // AUTONOMY — the "alive between sessions" dial: two independent axes (autonomy.js). Reuses the theme-picker
-      // button idiom (.set-themes/.set-theme) so it needs no new CSS. The live describe() line keeps it honest.
-      // NO inner "AUTONOMY" h4 — the console section head already prints the title AND its desc line directly
-      // above this pane, so the h4 was a second copy of both (the PROVIDERS rule; ONE label per anchor).
-      '<p class="set-about" id="auto-desc">' + esc((typeof AutonomyStore !== 'undefined' && AutonomyStore.describe) ? AutonomyStore.describe() : '') + '</p>' +
-      '<div class="set-sub"><span class="set-sub-k">ON ITS OWN</span></div>' +
-      '<div class="set-themes" id="auto-init">' +
-        // rung names come from INITIATIVE_RUNGS (the ONE table trust offers and PERMISSIONS notices read too)
-        INITIATIVE_RUNGS.map(r => '<button class="set-theme" data-init="' + r.id + '" data-tip="' + esc(r.tip) + '">' + esc(r.label) + '</button>').join('') +
+      '<div class="set-autonomy">' +
+      '<div class="set-choice-head" id="auto-mode-label">ON ITS OWN</div>' +
+      '<div class="set-themes" id="auto-init" role="group" aria-labelledby="auto-mode-label">' +
+        INITIATIVE_RUNGS.map(r => '<button type="button" class="set-theme" data-init="' + r.id + '" data-tip="' + esc(r.tip) + '" aria-description="' + esc(r.tip) + '">' + EasyPanel.settingIcon(r.id) + '<span>' + esc(r.label) + '</span></button>').join('') +
       '</div>' +
-      '<p class="mc-hint">Permissions presets also set autonomy.</p>' +
-      '<details class="cf-group set-fold" id="auto-direction-fold"><summary><h4 class="ms-h">FINE-TUNE <span class="dim">Reach, pace &amp; focus</span></h4></summary>' +
-      '<div class="set-sub"><span class="set-sub-k">REACH</span><span class="set-sub-d">how far an unattended action may go</span></div>' +
-      '<div class="set-themes" id="auto-reach">' +
+      '<p class="set-about" role="status" id="auto-desc" data-search="autonomy on its own initiative wait suggest small jobs free">Checking settings…</p>' +
+      '</div>' +
+      EasyPanel.settingFold('auto-direction-fold', 'sliders', 'Limits', 'fine-tune reach pace daily limit jobs per day observe local only send &amp; publish', 'auto-limits-value') +
+      '<div class="set-option-body"><div class="set-sub"><span class="set-sub-k">REACH</span></div>' +
+      '<div class="set-themes" id="auto-reach" role="group" aria-label="Reach">' +
         '<button class="set-theme" data-reach="observe" data-tip="read / research only — writes nothing">OBSERVE</button>' +
         // LOCAL ONLY (org pass 10-14): "sandbox" read as a restriction, not as "stays on this machine"; the stored value is unchanged
         '<button class="set-theme" data-reach="sandbox" data-tip="build &amp; write locally — nothing leaves the machine">LOCAL ONLY</button>' +
         '<button class="set-theme" data-reach="reach" data-tip="the highest rung: unattended actions may leave the machine — send, publish, or contact external services">SEND &amp; PUBLISH</button>' +
       '</div>' +
-      '<div class="set-sub"><span class="set-sub-k">PACE</span><span class="set-sub-d">how many unattended jobs per day</span></div>' +
-      '<div class="set-themes" id="auto-pace">' +
-        '<button class="set-theme" data-pace="1" title="one small job a day">LIGHT</button>' +
-        '<button class="set-theme" data-pace="3" title="a few small jobs a day — the default">STANDARD</button>' +
-        '<button class="set-theme" data-pace="6" title="a busier station — up to 6 jobs a day">BUSY</button>' +
-        '<button class="set-theme" data-pace="12" title="as much as it&#39;s allowed — up to 12 jobs a day">MAX</button>' +
+      '<div class="set-sub"><span class="set-sub-k">JOBS PER DAY</span></div>' +
+      '<div class="set-themes" id="auto-pace" role="group" aria-label="Daily job limit">' +
+        '<button class="set-theme" data-pace="1">1</button>' +
+        '<button class="set-theme" data-pace="3">3</button>' +
+        '<button class="set-theme" data-pace="6">6</button>' +
+        '<button class="set-theme" data-pace="12">12</button>' +
       '</div>' +
-      // DIRECTION (autonomy-tuning 2026-07-17) — the dial says HOW MUCH it may run on its own; this block says
-      // WHERE that work should go. Same server truth the away status below reads (GET/POST/DELETE
-      // /api/nightshift/focus + POST/DELETE /api/nightshift/avoid) — one directive, surfaced where the user tunes
-      // autonomy, so "tune it" and "aim it" live together. Every line maps to a route field; the cold states are
-      // honest, never an invented priority or a fake learned profile.
-      // QUIETER (front doors, 2026-10-01): DIRECTION is set once and rarely revisited — it folds closed under its own
-      // heading. Every control and id is unchanged; settings search opens the fold when a match is inside.
-      '<div class="set-sub"><span class="set-sub-k">DIRECTION</span><span class="set-sub-d">where its unattended work should go</span></div>' +
-      '<div class="set-sub"><span class="set-sub-k">FOCUS</span><span class="set-sub-d" id="auto-focus">…</span></div>' +
-      '<div class="set-row ns-steer"><input id="auto-steer" class="key-input" type="text" autocomplete="off" placeholder="Project folder, thread:&lt;id&gt;, or goal"><button class="bb xs" id="auto-steer-set">SET FOCUS</button><button class="bb xs" id="auto-steer-clear" style="display:none">CLEAR</button></div>' +
-      '<div class="mc-hint">Lasts about 7 days or until cleared. Access stays the same.</div>' +
-      '<div class="set-sub"><span class="set-sub-k">OFF-LIMITS</span><span class="set-sub-d">it will never pick these on its own</span></div>' +
+      '<p class="mc-hint">Changing Permissions can also change autonomy.</p>' +
+      '</div></details>' +
+      EasyPanel.settingFold('auto-focus-fold', 'target', 'Focus', 'direction interests exclusions off-limits avoid', 'auto-focus-value') +
+      '<div class="set-option-body">' +
+      '<div class="set-sub"><span class="set-sub-k">CURRENT FOCUS</span><span class="set-sub-d" id="auto-focus">…</span></div>' +
+      '<div class="set-row ns-steer"><input id="auto-steer" class="key-input" type="text" autocomplete="off" aria-label="Focus on a project folder, thread or goal" placeholder="Folder or goal"><button class="bb xs" id="auto-steer-set">SET FOCUS</button><button class="bb xs" id="auto-steer-clear" style="display:none">CLEAR</button></div>' +
+      '<div class="mc-hint">Focus clears after 7 days. For a thread, use thread:&lt;id&gt;.</div>' +
+      '<div class="set-sub"><span class="set-sub-k">OFF-LIMITS</span></div>' +
       '<div class="key-list" id="auto-avoid"><p class="set-about">reading directives…</p></div>' +
-      '<div class="set-row ns-steer"><input id="auto-avoid-ref" class="key-input" type="text" autocomplete="off" placeholder="a project folder, thread:&lt;id&gt;, or goal to rule out"><button class="bb xs" id="auto-avoid-add">ADD EXCLUSION</button></div>' +
+      '<div class="set-row ns-steer" data-search="avoid off-limits exclusions"><input id="auto-avoid-ref" class="key-input" type="text" autocomplete="off" aria-label="Exclude a project folder, thread or goal" placeholder="Folder or goal"><button class="bb xs" id="auto-avoid-add">ADD EXCLUSION</button></div>' +
       '<div class="mc-hint">Applies to unattended work until you remove it.</div>' +
-      '<div class="set-sub"><span class="set-sub-k">LEARNED INTERESTS</span><span class="set-sub-d">what it thinks you keep coming back to</span></div>' +
+      '<div class="set-sub"><span class="set-sub-k">INTERESTS</span></div>' +
       '<div class="key-list" id="auto-interests"><p class="set-about">reading interests…</p></div>' +
-      '</details>' +
+      '</div></details>' +
       // LIVE HELPERS — the real background sub-agents (team.spawn) running RIGHT NOW, from GET /api/subagents
       // (server truth; the floor's ghost sprites are the same ledger). STOP rides POST /api/subagents/interrupt —
       // before this row a runaway helper could not be stopped from anywhere in the UI.
       // shown only while helpers are actually running (paintHelpers toggles it) — an empty "no helpers" row was noise
       '<div class="set-sub" id="auto-helpers-sub" hidden><span class="set-sub-k">LIVE HELPERS</span><span class="set-sub-d">background sub-agents running now</span></div>' +
       '<div class="key-list" id="auto-helpers" hidden></div>';
-    /* ONE WORD: AUTONOMY (2026-09-29, Andrew: "should simply be autonomy"). What the Commander saw as two things —
-       the AUTONOMY dial and a separate NIGHT SHIFT section — is one thing: the dial, and what it did while they were
-       away. This block (status, decision trail, last report) now renders INSIDE the AUTONOMY section, under the dial
-       it reports on. "Night shift" stays only as the internal name of the server-side driver (routes, ids, files). */
     const secAwayActivity =
-      '<h4 class="ms-h">WHILE YOU’RE AWAY</h4>' +
-      // NIGHT SHIFT — the honest live status of the server-owned night shift (NS-4). Every line maps to a field of
-      // GET /api/nightshift/status + /api/autonomy/ledger; painted live from the routes (never invented). The
-      // decision trail is the scrollable recent act/decline log. Loading/error states are honest, never fake-zero.
-      /* NO inner "NIGHT SHIFT" h4 — the console section head already prints the title AND its desc line
-         (the PROVIDERS rule; ONE label per anchor).
-         LAYOUT (2026-08-13): the six live readouts used to be six bare `.set-row` blocks — `display:block`
-         with a 5px margin — so STATE / MODE / FOCUS / DAILY LIMIT / LAST JOB / NEXT JOB rendered as one
-         undifferentiated run of prose interleaved with their own explanation paragraphs, and the pane read
-         as a wall of text. They are FACTS about one machine, so they are now a real key/value STATUS GRID
-         (.ns-grid), and the two explanation paragraphs sit under the fact they explain instead of splitting
-         the run. Every id is unchanged — paintPanel still writes textContent + toggles .ns-halt exactly as
-         before, so the honesty wiring (unreachable → em-dashes, never a fake zero) is untouched. */
-      // THE AWAY RULE, up front (clarity fix 2026-07-15): "away" read as "app closed" and the panel made no sense.
-      // Painted from panelModel.awayRuleText (the sidecar's REAL idle threshold — never a hardcoded number).
+      EasyPanel.settingFold('auto-activity', 'clock', 'Away jobs', 'activity away report recent decisions status history', 'auto-activity-value') +
+      '<div class="set-option-body">' +
       '<p class="set-about ns-away" id="ns-awayrule"></p>' +
       '<div class="ns-grid">' +
         '<div class="ns-cell"><span class="ns-k">STATE</span><span id="ns-state" class="ns-v">…</span></div>' +
@@ -8558,13 +8533,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // FOCUS lives ONCE, in DIRECTION above (same GET/POST/DELETE /api/nightshift/focus route, same status.focus
       // truth) — the second SET FOCUS box this section used to carry was the same control twice. The ns-focus /
       // ns-steer wiring below is null-guarded, so it simply finds nothing to paint.
-      '<div class="set-sub"><span class="set-sub-k">RECENT DECISIONS</span><span class="set-sub-d">each time it acted or held back</span></div>' +
+      '<div class="set-sub"><span class="set-sub-k">RECENT DECISIONS</span></div>' +
       '<div class="key-list" id="ns-trail"><p class="set-about">reading the decision trail…</p></div>' +
       // LAST REPORT (NS visibility 2026-07-13) — the morning-report beat is one-shot (fired=true spends it even on
       // dismiss, and vanish() loses the digest). This re-composes the most recent night's digest ON DEMAND from the
       // SAME routes (status + ledger + drafts) via the pure engine — server truth, never a cached frontend copy.
       '<div class="set-row"><button class="bb sm" id="ns-report-btn">▤ LAST REPORT</button></div>' +
-      '<div id="ns-report"></div>';
+      '<div id="ns-report"></div></div></details>';
     const secPermissions =
       '<div class="perm-postures" id="perm-postures" data-search="crew access full power autonomy approval permissions"><p class="set-about">Reading access…</p></div>' +
       '<div id="perm-glance" class="perm-glance"></div>' +
@@ -8626,11 +8601,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // plain first (UX night 10-26): what it is for, then the one rule; which connection runs a fallback model stays said;
       // the four real trigger classes stay named (errorClass: availability, authentication, billing, rate limits), and the word
       // is FALLBACK, never "backup" (org P04: STATION BACKUP is a different thing)
-      '<p class="set-about">If your model fails mid-run because it is unavailable, its key or sign-in is refused, it is out of credit, or it hits rate limits, StarNet tries these models, top to bottom. You pick your main model in COMMS. <b>An empty list means no fallback.</b> Fallback models run on your OpenRouter key, or on StarNet credits when StarNet is your provider; COMMS and the logbook say when one takes over.</p>' +
+      '<p class="set-about">If your model fails mid-run, try these in order.</p>' +
+      '<div class="mc-hint">Uses OpenRouter or StarNet credits for outages, sign-in errors, low credit and rate limits.</div>' +
       '<div class="mc-form" id="fbc-form">' +
         '<div id="fbc-list" class="mc-list-fb"><div class="dim">reading chain…</div></div>' +
-        '<div class="set-row"><select id="fbc-add" class="fbc-sel"><option value="">＋ add a model from the catalog…</option></select></div>' +
-        '<div class="mc-hint">Up to <span id="fbc-max">8</span> models. A model id the catalog does not know still saves, marked unknown.</div>' +
+        '<div class="set-row"><select id="fbc-add" class="fbc-sel"><option value="">＋ Add a model…</option></select></div>' +
+        '<div class="mc-hint">Up to <span id="fbc-max">8</span> models.</div>' +
         '<div class="mc-acts">' +
           '<button class="bb sm" id="fbc-save">SAVE CHAIN</button>' +
           '<button class="bb xs" id="fbc-reset" title="clear the saved chain so it follows the environment default again" style="display:none">RESET TO DEFAULT</button>' +
@@ -8642,7 +8618,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // at "(station default)" a tier inherits the model dock's primary, so this is purely opt-in. Saved per-machine
       // (localStorage) and read live by the summon path (app.resolveTierModel) — no rerun/rebuild needed.
       '<h4 class="ms-h">New agent defaults <span class="dim">— model choice by class tier</span></h4>' +
-      '<p class="set-about">The model a NEW agent starts with, by its class tier. <b>(station default)</b> uses your main model from COMMS. Agents you already have keep theirs; change one in its dossier.</p>' +
+      '<p class="set-about">New agents use your COMMS model unless you choose one here.</p>' +
       '<div class="mc-form" id="tm-form">' +
         '<div class="set-row"><label for="tm-reasoning">◆◆◆ DEEP</label><select id="tm-reasoning" class="fbc-sel" data-tier="reasoning"><option value="">(station default)</option></select></div>' +
         '<div class="set-row"><label for="tm-balanced">◆◆ BALANCED</label><select id="tm-balanced" class="fbc-sel" data-tier="balanced"><option value="">(station default)</option></select></div>' +
@@ -8653,7 +8629,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // VOICE CHAT MODEL (Hermes parity auxiliary.voice_chat) — the model a SPOKEN reply runs on. Server-persisted
       // (/api/voice/chat-model) and read by the sidecar per voice turn; only that turn moves (sidecar/voice-chat-route.js).
       '<h4 class="ms-h">Voice chat model <span class="dim">— answers spoken replies</span></h4>' +
-      '<p class="set-about">A faster model just for spoken replies (with the speaker on, or to a Telegram voice note). Typed chat keeps the agent’s own model, and so does any spoken reply this model can’t give.</p>' +
+      '<p class="set-about">For spoken replies only. Typed chat keeps its model.</p>' +
       '<div class="mc-form" id="vcm-form">' +
         '<div class="set-row"><label for="vcm-model">MODEL</label><select id="vcm-model" class="fbc-sel"><option value="">(same as the agent)</option></select></div>' +
         '<div class="set-row"><label for="vcm-effort">REASONING</label><select id="vcm-effort" class="fbc-sel">' +
@@ -8865,15 +8841,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         label.classList.add('settings-toggle-row');
         input.setAttribute('role', 'switch');
       });
-      // Show the daily limits beside the pace choices.
-      el.querySelectorAll('#auto-init button, #auto-reach button, #auto-pace button').forEach(btn => {
-        const help = btn.getAttribute('title');
-        if (!help) return;
-        const hint = document.createElement('span');
-        hint.className = 'settings-choice-help';
-        hint.textContent = help;
-        btn.appendChild(hint);
-      });
     }
     const frag = html => (el => { el.innerHTML = html; arrangeSettingsPane(el); });  // curried: fill a pane element with a fragment
     // Use the existing menu row for live values. Read from the same saved
@@ -8991,13 +8958,20 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (settingsWindow) settingsWindow._refreshProviderStatus = () => {
       const pane = host.querySelector('.con-sec[data-section="providers"] .con-sec-body');
       if (!pane || !pane.isConnected) return;
-      frag(secProviders() + secModels)(pane);
-      wireProviderActions(pane);
-      wireKeyActions(pane);
-      wireCredits(pane);
-      wireFallbackChain(pane);
-      wireTierModels(pane);
-      wireVoiceChatModel(pane);
+      // Only the provider menu changes on a probe. Keep the live store (including
+      // pairing) and the fallback / voice editors with their unsaved values intact.
+      const group = pane.querySelector('.prov-list')?.parentElement;
+      if (!group) return;
+      const storeView = group.querySelector('#credits-store');
+      const resume = EasyPanel.providerInputs(group);
+      group.innerHTML = secProviders();
+      if (storeView) group.querySelector('#credits-store').replaceWith(storeView);
+      EasyPanel.groupProviderAccounts(group, provName);
+      wireProviderActions(group);
+      wireKeyActions(group);
+      resume();
+      const search = settingsWindow.querySelector('.con-search-in');
+      if (search && search.value.trim()) search.dispatchEvent(new Event('input', { bubbles: true }));
     };
 
     wireProviderActions(host);
@@ -9294,8 +9268,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (initWrap) initWrap.querySelectorAll('[data-init]').forEach(x => x.classList.toggle('sel', sync.loaded && x.dataset.init === a.initiative));
         if (reachWrap) reachWrap.querySelectorAll('[data-reach]').forEach(x => x.classList.toggle('sel', sync.loaded && x.dataset.reach === a.reach));
         if (paceWrap) paceWrap.querySelectorAll('[data-pace]').forEach(x => x.classList.toggle('sel', sync.loaded && Number(x.dataset.pace) === a.leashPerDay));
-        for (const wrap of [initWrap, reachWrap, paceWrap]) if (wrap) wrap.querySelectorAll('button').forEach(x => { x.disabled = sync.pending; });
-        if (autoDesc) { autoDesc.setAttribute('role', 'status'); autoDesc.textContent = sync.pending ? 'Confirming autonomy settings…' : (sync.error ? sync.error.replace(/([^.!?…])s*$/, '$1.') + (sync.loaded ? ' Current setting: ' + AutonomyStore.describe() : ' Reopen this panel to retry.') : sync.loaded ? AutonomyStore.describe() : 'Autonomy settings have not been confirmed.'); }
+        for (const wrap of [initWrap, reachWrap, paceWrap]) if (wrap) wrap.querySelectorAll('button').forEach(x => {
+          x.disabled = sync.pending;
+          x.setAttribute('aria-pressed', String(x.classList.contains('sel')));
+        });
+        EasyPanel.autonomySummary(autoDesc, host.querySelector('#auto-limits-value'), a, sync, AutonomyStore.describe());
         try { paintEarned(a); } catch (_) {}   // GROWTH Tier 3: the EARNED badge on an earned rung
         try { syncPerm(); } catch (_) {}   // keep the permissions level highlight + blurb in step with the dial
       };
@@ -9326,7 +9303,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const paintAvoid = (list) => {
         if (!dAvoid) return;
         if (!Array.isArray(list)) { dAvoid.innerHTML = '<p class="set-about">directives unreachable right now.</p>'; return; }
-        if (!list.length) { dAvoid.innerHTML = '<p class="set-about">nothing ruled out — it may pick any trusted project, open thread, or your goal.</p>'; return; }
+        if (!list.length) { dAvoid.innerHTML = '<p class="set-about">No exclusions.</p>'; return; }
         dAvoid.textContent = '';
         for (const e of list) {
           const row = document.createElement('div');
@@ -9353,6 +9330,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         }
       };
       const paintDirection = (j) => {
+        const focusValue = host.querySelector('#auto-focus-value');
+        if (focusValue) focusValue.textContent = !j || j.ok === false ? 'Unavailable' : (j.steer?.ref || j.focus?.source === 'steer') ? 'Custom' : 'Automatic';
         if (!j || j.ok === false) { dMsg('directives unreachable right now'); paintAvoid(null); return; }
         const f = j.focus;
         const liveSteer = !!(j.steer && j.steer.ref);
@@ -9361,7 +9340,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             const why = Array.isArray(f.why) ? f.why.filter(Boolean).join('; ') : '';
             dFocus.textContent = String(f.label || f.ref) + (liveSteer ? ' · you steered this' : '') + (why ? ' — ' + why : '');
           } else {
-            dFocus.textContent = 'none declared — it improvises from evidence';
+            dFocus.textContent = 'Automatic';
           }
         }
         if (dSteerClear) dSteerClear.style.display = liveSteer ? '' : 'none';
@@ -9410,7 +9389,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const paintInterests = (rows) => {
         if (!dInterests) return;
         if (!Array.isArray(rows)) { dInterests.innerHTML = '<p class="set-about">interests unreachable right now.</p>'; return; }
-        if (!rows.length) { dInterests.innerHTML = '<p class="set-about">nothing learned yet — it only counts what you actually work on.</p>'; return; }
+        if (!rows.length) { dInterests.innerHTML = '<p class="set-about">None yet.</p>'; return; }
         dInterests.textContent = '';
         for (const r of rows.slice(0, 8)) {
           const row = document.createElement('div');
@@ -9522,6 +9501,17 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const setDim = (el, txt) => { if (el) el.textContent = txt; };
       const paintPanel = (status) => {
         const m = NightReport.panelModel({ status: status, tzOffsetMin: tz(), nowMs: Date.now() });
+        const activity = host.querySelector('#auto-activity-value');
+        const manual = m.reachable && !m.halted && status.binding === 'posture';
+        if (activity) {
+          activity.textContent = !m.reachable ? 'Unavailable' : m.halted ? 'Halted' : m.stateText === 'OFF' ? 'Off' :
+            m.modeWarn ? 'Drafts only' : m.stateText;
+          activity.classList.toggle('needs-attention', !!(m.halted || m.modeWarn || !m.reachable));
+          const report = activity.closest('details');
+          report.classList.toggle('manual-only', !!manual);
+          if (m.halted && !report.classList.contains('is-halted')) report.open = true;
+          report.classList.toggle('is-halted', !!m.halted);
+        }
         // EL-11 FIX 1: the durable E-STOP halt must be VISIBLE, not a dim status line — reuse the .up-error card
         // language so the panel reads as an engaged stop, and the why names the lift (re-set the dial above).
         if (nsWhy) nsWhy.classList.toggle('ns-halt', !!m.halted);
@@ -9532,17 +9522,19 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           setDim(nsMode, '—'); setDim(nsReadiness, '');
           return;
         }
-        setDim(nsAwayRule, m.awayRuleText || '');
+        const mins = Math.round(Number(status.awayAfterMs) / 60000);
+        setDim(nsAwayRule, manual ? 'Choose Small Jobs or Free to run jobs while away.' :
+          mins > 0 ? 'Keep StarNet open. Away starts after ' + mins + ' min idle.' : m.awayRuleText || '');
         setDim(nsState, m.stateText);
-        setDim(nsWhy, m.why || '');
+        setDim(nsWhy, manual ? '' : m.why || '');
         // MODE + READINESS honesty: modeText '' (older sidecar / halted model) renders as an em-dash, never a guess;
         // ns-halt highlights the no-grant degrade (the dial promises building the harness can't deliver).
         setDim(nsMode, m.modeText || '—');
         if (nsMode) nsMode.classList.toggle('ns-halt', !!m.modeWarn);
-        setDim(nsReadiness, m.readinessText || '');
-        setDim(nsLeash, m.leashText + (m.perJobText ? ' · ' + m.perJobText : '') + ' · ' + m.presence);   // W3.1: what one job spends, once one is recorded
+        setDim(nsReadiness, manual ? '' : m.readinessText || '');
+        setDim(nsLeash, m.leashText + (m.perJobText ? ' · ' + m.perJobText : '') + (manual ? '' : ' · ' + m.presence));   // W3.1: what one job spends, once one is recorded
         setDim(nsLast, m.lastBeatText);
-        setDim(nsNext, m.nextEligibleText);
+        setDim(nsNext, manual ? 'None scheduled' : m.nextEligibleText);
       };
       const paintTrail = (entries) => {
         if (!nsTrail) return;
@@ -9550,7 +9542,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         // twelve identical "declined · you were here" lines — pure noise. trailLines groups consecutive same-reason
         // rows into "4:26–4:37 PM · declined ×12 · …" (every row still derives from real ledger entries).
         const lines = NightReport.trailLines(Array.isArray(entries) ? entries : [], tz()).slice(0, 12);
-        if (!lines.length) { nsTrail.innerHTML = '<p class="set-about">no autonomy decisions yet — nothing has run unattended.</p>'; return; }
+        if (!lines.length) { nsTrail.innerHTML = '<p class="set-about">No decisions yet.</p>'; return; }
         nsTrail.innerHTML = lines.map(t => '<div class="set-row"><span class="dim">' + esc(t) + '</span></div>').join('');
       };
       // paint honest "reading…" first, then replace with the live truth (or an honest unreachable/error state).

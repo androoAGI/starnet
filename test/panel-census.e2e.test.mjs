@@ -73,6 +73,52 @@ async function responsiveChecks(cdp, inPage) {
     StationUI.openTerm('settings', 'providers');
     await wait(() => get('.settings-console .prov-fold-stat')?.offsetWidth);
     fit('.settings-console .con-pane');
+    const menu = get('.settings-console');
+    const editors = ['#fbc-form', '#tm-form', '#vcm-form'].map(get);
+    const linkView = get('.prov-way[data-group="credits"] #credits-store');
+    const keyDoor = get('.prov-way[data-group="key"] .model-service-keys button');
+    const heads = '.con-sec[data-section="providers"] .ez-head';
+    if (!linkView || !keyDoor || editors.some(e => !e) || menu.querySelectorAll(heads).length !== 3)
+      throw Error('Provider actions or model editors missing from their menus');
+    const fallback = editors[0].closest('.ez-card').querySelector('.ez-head');
+    if (fallback.getAttribute('aria-expanded') !== 'true') fallback.click();
+    menu._refreshProviderStatus();
+    menu._refreshProviderStatus();
+    if (linkView !== get('#credits-store') || editors.some(e => e !== get('#' + e.id)) ||
+        fallback.getAttribute('aria-expanded') !== 'true' || menu.querySelectorAll(heads).length !== 3)
+      throw Error('Status refresh replaced a live editor, pairing view or disclosure');
+    fallback.click();
+    fit('.settings-console .prov-way > summary, .settings-console .prov-fold-txt');
+    const searchSettings = value => {
+      const field = menu.querySelector('.con-search-in');
+      field.value = value;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    searchSettings('subscriptions');
+    if (!get('.prov-way[data-group="subscription"] .prov-card.con-hit')?.offsetWidth)
+      throw Error('Subscription group cannot be found by its name');
+    searchSettings('');
+    StationUI.openTerm('settings', 'autonomy');
+    await wait(() => get('#auto-init [aria-pressed="true"]')?.offsetWidth);
+    if (menu.querySelectorAll('#auto-init button svg.set-pixel').length !== 4 ||
+        menu.querySelectorAll('#auto-init [aria-pressed="true"]').length !== 1 ||
+        menu.querySelectorAll('.set-option').length !== 3 || menu.querySelector('.set-option[open]:not(.is-halted)'))
+      throw Error('Autonomy should show one selected mode and compact settings until opened');
+    fit('#auto-init button, #auto-desc, .settings-console .set-option > summary');
+    for (const [fold, controls] of [['#auto-direction-fold', '#auto-pace button, #auto-reach button'],
+      ['#auto-focus-fold', '#auto-steer, #auto-avoid-ref'], ['#auto-activity', '#ns-report-btn']]) {
+      const d = get(fold);
+      if (!d.open) d.querySelector('summary').click();
+      fit(controls);
+      fit('.settings-console .con-pane');
+      d.querySelector('summary').click();
+    }
+    searchSettings('jobs per day');
+    fit('#auto-pace button');
+    searchSettings('focus');
+    if (get('#auto-pace').checkVisibility() || !get('#auto-steer').checkVisibility())
+      throw Error('Stale autonomy search results');
+    searchSettings('');
     StationUI.openTerm('settings', 'budget');
     await wait(() => get('#usage-board .uh-scores .bg-stat b')?.offsetWidth);
     fit('#usage-board .uh-scores .bg-stat b, #usage-board .uh-scores .dim');
