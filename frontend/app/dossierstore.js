@@ -119,11 +119,14 @@ const DossierStore = (() => {
   // upsert = the Commander answered/provided this dimension (via the curiosity nudge, the full interview, onboarding,
   // OR the manual +add). Clearing the curiosity ignored-ask tally HERE — the single chokepoint every answer flows
   // through — keeps the stop-forever counter reflecting IGNORES only, not a dimension the user actually engaged with.
-  function upsert(dim, belief) {
+  function upsert(dim, belief, opts) {
     if (!ready()) return;
-    Dossier.upsert(dossier, dim, belief, now()); commit();
+    const seedId = opts?.purposeAnswer && dim === 'goals' && belief?.source === 'onboarding' && !belief.id
+      ? Dossier.purposeSeedId(dossier) : null;
+    Dossier.upsert(dossier, dim, seedId ? { ...belief, id:seedId } : belief, now()); commit();
     if (dim === 'goals') { try { if (typeof StationUI !== 'undefined' && StationUI.invalidate) StationUI.invalidate('quests'); } catch (_) {} }
     if (typeof CuriosityStore !== 'undefined' && CuriosityStore.markAnswered) { try { CuriosityStore.markAnswered(dim); } catch (_) {} }
+    return seedId;
   }
   function forget(dim, id) {
     if (!ready()) return;
