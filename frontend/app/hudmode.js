@@ -626,6 +626,24 @@
     return { text: parts.join(' · '), tone: ask ? 'ask' : 'live' };
   }
 
+  // Cards stay mounted while the HUD is closed so a typed direction survives.
+  // On return, neither an old ask nor an old run clock is proof of current work.
+  // The title, navigation key and accessible card names all use this same view.
+  function activityView(items, feed, histOk) {
+    if (feed.snapOk === true && histOk === true) return { items, summary: feedSummary(items, feed, histOk) };
+    const down = feed.snapOk === false || histOk === false;
+    return {
+      summary: down ? { text: 'NO LINK', tone: 'bad' } : { text: '…', tone: 'dim' },
+      items: items.map(it => {
+        if (!it.running && it.state !== 'ask') return it;
+        return {
+          ...it, state: down ? 'fault' : 'checking', status: down ? 'No link · status unknown' : 'Checking activity',
+          task: it.task === 'Working on a task' ? 'Last activity' : it.task, time: '', asked: null
+        };
+      })
+    };
+  }
+
   /* ---------------- preferences (localStorage is a convenience; failures read as defaults) ---------------- */
 
   function readPrefs(store) {
@@ -963,7 +981,7 @@
     const w = S.widget; if (!w || S.view !== 'widget') return;
     const t = now();
     const agents = roster();
-    const plan = widgetTiles(S.lastItems || [], onLineId(), agents);
+    const plan = widgetTiles(S.widgetItems || [], onLineId(), agents);
     // whom the camera watches: the Commander's pick while that agent is still listed, else the top row
     if (S.followPinned && !plan.tiles.some(x => x.agentId === S.followPinned)) S.followPinned = '';
     const watch = S.followPinned || (plan.tiles[0] && plan.tiles[0].agentId) || '';
@@ -1130,23 +1148,21 @@
   function render() {
     if (!S.els || !S.active) return;
     const t = now();
-    const items = workItems({ feed: S.feed, workers: S.workers, finished: S.finished, briefs: S.briefs, agents: roster(), streams: streams(), now: t });
+    S.widgetItems = workItems({ feed: S.feed, workers: S.workers, finished: S.finished, briefs: S.briefs, agents: roster(), streams: streams(), now: t });
+    const { items, summary: sum } = activityView(S.widgetItems, S.feed, S.histOk);
     S.lastItems = items;
-    const sum = feedSummary(items, S.feed, S.histOk);
     hudClass().toggle('hud-asking', sum.tone === 'ask');
     if (S.view === 'activity') paintActivityTitle(sum);
-    setText(S.els.notice, sum.text === 'NO LINK' ? 'The station is not answering. What is shown may be out of date.' : '');
-    S.els.empty.hidden = items.length > 0 || S.feed.snapOk == null;
+    setText(S.els.notice, sum.text === 'NO LINK' ? 'The station is not answering. What is shown may be out of date.'
+      : sum.text === '…' ? 'Checking current activity…' : '');
+    S.els.empty.hidden = items.length > 0 || S.feed.snapOk !== true || S.histOk !== true;
     const have = new Map(S.cards);
     let prev = null;
     for (const it of items) {
       let card = S.cards.get(it.key);
       if (!card) { card = createCard(it.key); S.cards.set(it.key, card); }
       have.delete(it.key);
-      // A retained card still links to its conversation. Don't advance a
-      // stale clock or permission countdown while the station is unreachable.
-      const stale = it.running && (S.feed.snapOk === false || S.histOk === false);
-      patchCard(card, stale ? { ...it, state: 'fault', status: 'No link · status unknown', time: '', asked: null } : it);
+      patchCard(card, it);
       const want = prev ? prev.nextSibling : S.els.list.firstChild;
       if (want !== card.node) S.els.list.insertBefore(card.node, want);
       prev = card.node;
@@ -1426,7 +1442,7 @@
     active: () => S.active, currentView: () => S.view, pinned: () => S.pinned,
     // pure model — exported for tests
     createFeed, onRunStart, onToolCall, onToolResult, onToken, onRunEnd, onRunError, applySnapshot, snapshotFailed, onAskSettled, askGlance, askWords,
-    view: view, workItems, feedSummary, taskOfRun, replyOfRun, commandReceipt, widgetTiles, fmtClock, oneLine, toolLabel, fmtElapsed, fmtAgo, readPrefs, writePrefs,
+    view: view, workItems, feedSummary, activityView, taskOfRun, replyOfRun, commandReceipt, widgetTiles, fmtClock, oneLine, toolLabel, fmtElapsed, fmtAgo, readPrefs, writePrefs,
     _feed: () => S.feed, _render: render, _poll: poll, _pollHistory: pollHistory
   };
 });

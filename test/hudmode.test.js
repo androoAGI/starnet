@@ -620,7 +620,10 @@ A.eq([H.fmtAgo(47 * 3_600_000), H.fmtAgo(50 * 3_600_000), H.fmtAgo(21 * 86_400_0
     'World.setOverlays gates the in-world readout block (default on: the station frame is unchanged)');
   A.ok(has(read('src-tauri/src/hud_mode.rs'), 'width: Option<f64>', 'fn folded_width', 'keep_right'), 'the desktop window hugs the widget in width too, keeping its corner');
   A.ok(has(js, "el('section', 'project-home hud-activity')", "el('details', 'ph-card')"), 'ACTIVITY is the project activity feed markup (so it wears the project feed\'s glass)');
-  A.ok(!css.includes('#chat-panel > h3 { display: none') && !css.includes('#chat-input {'), 'COMMS keeps its designed header and composer inside the HUD');
+  const chatRules = [...css.matchAll(/#chat-input\s*\{([^}]*)\}/g)];
+  A.ok(!css.includes('#chat-panel > h3 { display: none') && chatRules.length === 1 &&
+    chatRules[0][1].split(';').every(rule => !rule.trim() || /^\s*(padding-block|line-height|max-height):/.test(rule)),
+    'COMMS keeps its header and composer styling, allowing only compact input geometry in the HUD');
   A.ok(!/background: var\(--ph\)\s*;/.test(css) && !css.includes('0 0 0 2px var(--ph-dim)'), 'no retired CRT chrome: no solid phosphor bar, no phosphor ring');
   {
     // Andrew 11-28: the HUD wears the station's own look. COMMS is VECTOR's already (the classes on <html>); the HUD's own
@@ -744,7 +747,7 @@ async function verifyLinkRecovery() {
     askWords: H.askWords, applySnapshot: H.applySnapshot, snapshotFailed: H.snapshotFailed,
     widgetTiles: H.widgetTiles, fmtClock: H.fmtClock, roster: () => [], onLineId: () => 'a',
     el: node, follow() {}, fitWidget() {}, setText: (n,t) => { n.textContent = t; },
-    render() { S.lastItems = H.workItems({feed: S.feed, now: stamp}); ctx.renderWidget(); }
+    render() { S.widgetItems = H.workItems({feed: S.feed, now: stamp}); ctx.renderWidget(); }
   };
   const src = ['hudRead','poll','pollHistory','renderWidget'].map(k => A.fnBody(js, 'function ' + k + '(')).join('\n');
   require('node:vm').runInNewContext(src, ctx);
@@ -757,6 +760,17 @@ async function verifyLinkRecovery() {
   respond = good;
   await ctx.poll();
   A.eq([widget.map.size, widget.more.textContent], [3, '+1 MORE WORKING'], 'four live agents');
+  const retained = [...S.widgetItems, { state:'ask', running:false, status:'Needs you', asked:{text:'Old countdown'} }];
+  for (const [snapshot, history] of [[null,null],[true,null],[null,true],[false,true],[true,false]]) {
+    const view = H.activityView(retained, {snapOk:snapshot}, history);
+    const failed = snapshot === false || history === false;
+    A.eq(view.summary.text, failed ? 'NO LINK' : '…', 'no Activity title count before both reads are verified');
+    A.ok(view.items.every(row => !['ask','live'].includes(row.state) && !row.time && !row.asked &&
+      !/working|needs you/i.test(row.status + ' ' + row.task)), 'no retained clocks, live count or approval claim on re-entry');
+  }
+  const current = H.activityView(retained, S.feed, true);
+  A.eq(current.summary.text, '1 NEEDS YOU · 4 WORKING', 'counts resume only when both reads are fresh');
+  A.ok(current.items === retained, 'the pending display leaves the original items intact');
   let resolveOld;
   respond = () => new Promise(resolve => { resolveOld = resolve; });
   const stuck = ctx.poll();
@@ -784,6 +798,16 @@ async function verifyLinkRecovery() {
   await ctx.pollHistory();
   A.ok(!timers.size && !S.fetchingHist && S.histOk && !widget.more.hidden, 'history body timeout releases and recovers');
 }
+{
+  const css = read('frontend/css/hudmode.css');
+  const compact = css.slice(css.indexOf('@media (max-height: 520px)'), css.indexOf('/* ==== THE SILVER DEVICE'));
+  A.ok(compact.includes('html.hud-mode:not(.hud-folded)') && /#chat-log\s*\{[^}]*min-height:\s*80px/.test(compact) &&
+    /\.model-dock-toggle\s*\{[^}]*flex:\s*1 1 62px/.test(compact) && /#chat-input\s*\{[^}]*max-height:\s*60px/.test(compact),
+    'short HUD reserves a readable transcript, a compact toolbar and a scrollable composer');
+  A.ok(/@media \(max-height: 410px\)[\s\S]*?#screen-game\.active\s*\{[^}]*overflow-y: auto !important/.test(compact),
+    'a shorter chat window scrolls the frame so the last controls stay reachable');
+}
+
 // A pending promise alone cannot hold Node open. Fail if a wedged poll
 // leaves this test waiting instead of making the deadline assertion.
 const watchdog = setTimeout(() => { throw new Error('HUD poll never released'); }, 5000);
