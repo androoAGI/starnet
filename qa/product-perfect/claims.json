@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "294950de5ea9238493e454179cc90f06f30c6b93",
+    "sourceCommit": "29f77efe47921e1e58c8711f71a29ffd3cc489c5",
     "pathSetSha256": "03ad55c20c6f2b5056029c3ac53ec4e3f646e868b7fa60193dbf0c1d8369f819",
     "files": [
       {
@@ -2235,13 +2235,13 @@
       },
       {
         "path": "frontend/app/build-library.js",
-        "bytes": 15674,
-        "sha256": "7b8f5fe6a0a47d8286c27c05d4e2a9b25a82740518036ac4d7f4b009f03d046f"
+        "bytes": 19140,
+        "sha256": "a42140de76c2693d4c5d60cd2034915ad8a7a032f6eeafc92136ca99add262a3"
       },
       {
         "path": "frontend/app/build.js",
-        "bytes": 753886,
-        "sha256": "bcba627933f71b0d268689c51a5aa3d8cb7bd198a632b14f650404011c513ab2"
+        "bytes": 750872,
+        "sha256": "0d9e66b708eaf240a6b72242be71b0803c7125c3557af3184ea3e31dea479a75"
       },
       {
         "path": "frontend/app/buildshare.js",
