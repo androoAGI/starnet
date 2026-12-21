@@ -2998,10 +2998,10 @@
         retrySent = false;
         const attempt = callAbortFor();   // a runaway tool call (below) stops this call alone
         const argsStream = new Map();           // tool index -> { name, chars, startedAt, noted } while its arguments stream
-        let runaway = null, adapterWait = null;
+        let runaway = null, adapterWait = null, reasoningOn = false;
+        const reasoning = on => { if (reasoningOn !== on) { reasoningOn = on; emit('agent.reasoning', { agentId, runId, on }); } };
         try {
-          // NATIVE DEFERRAL: non-null when this request declares the run's deferred tools up front. It then stands for
-          // the tools array in the view below: a reveal leaves that array as it was, so it is not an edit.
+          // A native deferral key stands for the tool array in the view. A reveal is not a history edit.
           const outgoing = wireMessages();
           const deferKey = nativeDeferKey(outgoing);
           // stale screen captures -> placeholders; then the thinking any history edit invalidated is stripped (binding models)
@@ -3039,13 +3039,12 @@
             if (ev.type === 'waiting') { if (ev.phase === 'streaming') adapterWait = ev; waiting.note(ev.phase, ev.note, ev); continue; }
             if (ev.type === 'billing') { if (ev.perCall === false) billedPerCall = false; continue; }   // the adapter's billing fact for this call, not stream output (80de2a75)
             if (!sawStreamEvent) { sawStreamEvent = true; waiting.phase('streaming'); }
+            // Group activity forwards transitions only. Signed blocks can arrive after the answer for replay.
+            if (o.groupActivity && ev.type === 'reasoning' && !ev.block) reasoning(true);
+            if (reasoningOn && (ev.type === 'tool_start' || (ev.type === 'text' && ev.delta))) reasoning(false);
             if (ev.type === 'text') {
               const delta = String(ev.delta == null ? '' : ev.delta);
-              // the wait is over the moment the Commander SEES output. Reasoning, usage and streaming tool arguments
-              // show nothing (agent.tool_call fires only after the stream), and a retry's deduped re-stream is
-              // buffered — the heartbeat keeps beating 'streaming' through all of those. PAUSED, not stopped: a tool
-              // call streaming after the text re-arms it (below), or a worker writing a long file after one sentence
-              // went silent for minutes and the liveness sweep (subagents.checkStalls) marked it stale.
+              // Pause only for visible output. Streaming tool arguments re-arm the heartbeat to avoid false stalls.
               if (delta && dedupeAgainst == null) waiting.pause();
               acc.text += delta;
               if (dedupeAgainst == null && quietRepair) quietBuf += delta;   // held until this turn's calls are known
@@ -3092,7 +3091,7 @@
           streamClosed = !signal.aborted;
           if (sending && streamClosed && sawStreamEvent) lastSent = sending;   // the provider answered it: its prefix is what the cache holds
         } catch (e) { streamErr = e; }
-        finally { waiting.stop(); }
+        finally { waiting.stop(); if (reasoningOn) reasoning(false); }
         /* THE BACKSTOP (history-edit view.unbound): a prefix change the view did not make still reached the API, which
            dropped the first stale block and every later one, for this request only: kept, they would be dropped again on
            every request. They go now, from the first dropped block's turn, with this response's own. */
