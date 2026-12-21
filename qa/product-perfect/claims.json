@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "39fa2a3d43f85690e508e6bd1c49fdfa1b5c5cb9",
+    "sourceCommit": "b1ee4fef238892a66f6208c8be5183cfc4baa82c",
     "pathSetSha256": "03ad55c20c6f2b5056029c3ac53ec4e3f646e868b7fa60193dbf0c1d8369f819",
     "files": [
       {
@@ -2060,8 +2060,8 @@
       },
       {
         "path": "frontend/app/app.js",
-        "bytes": 540726,
-        "sha256": "81b1390e4e2ded2dc106f2fae1ebb31bf5e1d12a9fbcee1d0f7062be71b1a994"
+        "bytes": 542060,
+        "sha256": "464f3323ece03c48df32ad34f39cd77f11e96f47cf706676f072fbde0f70e7e1"
       },
       {
         "path": "frontend/app/approved-sheet-effects.js",
@@ -2370,8 +2370,8 @@
       },
       {
         "path": "frontend/app/crewrail.js",
-        "bytes": 37461,
-        "sha256": "90e9f693abfe52cde7ea0de10089f15d43833099d6795a53ecee9c5f96ac5e4e"
+        "bytes": 37757,
+        "sha256": "4556da81cbf0d3203033a9ce356a5158595fea3fa7f6d7ed98682195c2fc8a8c"
       },
       {
         "path": "frontend/app/cronhuman.js",
@@ -2610,8 +2610,8 @@
       },
       {
         "path": "frontend/app/hudmode.js",
-        "bytes": 86630,
-        "sha256": "eddb80e7c3234a7c1ffd39e9a83c2a2d9f54faa4e85f5fd1aef8d893e9a14c9b"
+        "bytes": 86731,
+        "sha256": "e012fdc02b979093b045a38c4dfd9cfab05b8316fb5914ac509f059931424ac1"
       },
       {
         "path": "frontend/app/hullfittings.js",
@@ -2915,8 +2915,8 @@
       },
       {
         "path": "frontend/app/project-home.js",
-        "bytes": 15144,
-        "sha256": "4bc515f9c81691802867924a55c96e60fbe9f33c44ee624ed01d028aa8ab0074"
+        "bytes": 17068,
+        "sha256": "1f0d94618ca98513b6e785cb3dcc1190c05a871553fb6134254b1228054cec24"
       },
       {
         "path": "frontend/app/projection-audit-panel.js",
@@ -2930,8 +2930,8 @@
       },
       {
         "path": "frontend/app/projects.js",
-        "bytes": 5719,
-        "sha256": "489e07273a3477129708d59d827fd94cdd988a5a84af0b0bcfc026c273703973"
+        "bytes": 6302,
+        "sha256": "ead6588640715b107336248cd1f73b399e16d4253bf938ece58ffbc1178dfa60"
       },
       {
         "path": "frontend/app/prop-atlas.js",
@@ -4100,8 +4100,8 @@
       },
       {
         "path": "frontend/css/project-home.css",
-        "bytes": 9062,
-        "sha256": "c8842835c7685bf4f33fa4925242ded8ac7d8435215f1fb889dc35eaa2857543"
+        "bytes": 19665,
+        "sha256": "3a0d7f169039c7738cc11ae491db188d6cc201608f0377cf74a0f50465646793"
       },
       {
         "path": "frontend/css/quests.css",
