@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "4f7420ea90764921182de7a978c6b41823007d0d",
+    "sourceCommit": "b0525bea55b911056a8e48516ea477f47a24ce0f",
     "pathSetSha256": "03ad55c20c6f2b5056029c3ac53ec4e3f646e868b7fa60193dbf0c1d8369f819",
     "files": [
       {
@@ -2570,8 +2570,8 @@
       },
       {
         "path": "frontend/app/goalloop.js",
-        "bytes": 19734,
-        "sha256": "b4ab4776be4149697f142921f8001d90857c38282ee2c813815177d828aad5a8"
+        "bytes": 18887,
+        "sha256": "dcbb3fad02317851b893bedc77431d1f22406d9302134377dba1e1a4b95130cf"
       },
       {
         "path": "frontend/app/goals.js",
