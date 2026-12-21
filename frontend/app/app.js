@@ -3733,6 +3733,8 @@ const App = (() => {
       // — read that first, or every up-front refusal (billing, sign-in, concurrency) collapses to the
       // useless "the provider returned an error" and the real reason never reaches the screen.
       const reason = (typeof res.error === 'string' && res.error.trim()) ? res.error : String(res.text || '');
+      const creditLine = res.error && typeof Friendly !== 'undefined' && Friendly.wakeCreditLine && Friendly.wakeCreditLine(reason, 'WAKE again');
+      if (creditLine) return { ok: false, why: creditLine, credit: true };
       // review 7.2: only a reply whose run SUCCEEDED proves the wire. Harness.chat hands back a reply the provider cut, a limit or a
       // STOP ended, or a filter refused as { text, outcome } with no error, so a cut or stopped "OK" passed and the awakening began
       // on it; the terminal's wire test (bin/lib/awaken.js over stationIO.chat) already refused it, in the same words
@@ -3743,7 +3745,6 @@ const App = (() => {
       return { ok: true };
     } catch (e) { return { ok: false, why: String((e && e.message) || e).slice(0, 140) }; }
   }
-
 
   /* #181 (Mac, 0.15.0: Claude sign-in -> WAKE -> "testing the wire..." -> back to PRESS ANY KEY). macOS stopped the page's web
      content process during the wire test and the desktop host reloaded the page; a first run has no save yet, so the reload
@@ -3973,6 +3974,7 @@ const App = (() => {
     if (!wire.ok) {
       wakeBtnBusy(false);
       msg.className = 'msg bad';
+      if (wire.credit) { msg.textContent = wire.why; refreshStarnetGenesisStatus(); return false; }
       // a BILLING refusal is not a model failure: managed admission refused the run before any model was
       // reached. Name the real cause and the real fix; "your model didn't answer" sends people model-hopping.
       if (/managed credit|Managed credits/i.test(wire.why)) {

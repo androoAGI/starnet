@@ -7316,7 +7316,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // DEVICE (not operator env), also surface a small UNLINK affordance + the account id.
   function renderCreditsConfigured(body, host, j) {
     const bal = (j.balanceUsd == null) ? '—' : fmtUsd(j.balanceUsd);
-    const reach = j.reachable === false;
+    const reach = j.reachable === false && j.balanceUsd == null;
+    const activityMissing = j.historyIncluded === false || !Array.isArray(j.history) || (j.historyIncluded !== true && j.reachable === false);
     const hist = Array.isArray(j.history) ? j.history : [];
     const rows = hist.length ? hist.slice(0, 12).map(e => {
       const when = e && e.ts ? new Date(e.ts).toLocaleString() : '';
@@ -7326,7 +7327,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const amt = (e && e.usd != null) ? fmtUsd(e.usd) : '';
       return '<div class="mc-row"><div class="mc-top"><b>' + kind + '</b> <span class="dim">' + esc(when) + '</span></div>' +
         '<div class="mc-url dim">' + esc(amt) + (e && e.runId ? ' · ' + esc(creditRunTag(e.runId)) : '') + '</div></div>';
-    }).join('') : '<div class="fb-empty">No credit activity yet.</div>';
+    }).join('') : '<div class="fb-empty">' + (activityMissing ? 'Could not load credit activity. Press REFRESH to try again.' : 'No credit activity yet.') + '</div>';
     // A LINKED station is somebody's own subscription; an env-configured one is an operator's prepaid pool.
     // Same balance, completely different sentence — describing a subscriber's own account as something "the
     // operator tops up" is just wrong on the surface that is supposed to be the truthful one.

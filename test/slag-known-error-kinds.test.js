@@ -60,6 +60,7 @@ const BUCKET = {
   loop_stuck: 'GENERIC', unknown_tools: 'GENERIC', tool_keeps_failing: 'GENERIC', no_progress: 'GENERIC', incomplete_work: 'GENERIC',
   memory_unverified: 'GENERIC', checkpoint_failed: 'GENERIC',
   managed_credit_unavailable: 'RETRY', managed_credit_held: 'RETRY', provider_server_error: 'RETRY', provider_unreachable: 'RETRY', rate_limit: 'RETRY', agent_busy: 'RETRY',
+  managed_credit_pending: 'RETRY', managed_credit_funded: 'RETRY',
   unknown: 'GENERIC', server_error: 'GENERIC', network: 'GENERIC', timeout: 'GENERIC',
   user_abort: 'NOT_A_FAILURE'
 };
