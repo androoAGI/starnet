@@ -787,7 +787,7 @@ async function verifyLinkRecovery() {
   await ctx.poll();
   resolveOld({ok:true, json: () => ({runs:[]})});
   await new Promise(done => setImmediate(done));
-  A.ok(S.feed.snapOk && S.feed.runs.size === 4 && !widget.more.hidden && widget.more['aria-label'].includes('1 more'), 'recovery ignores late responses');
+  A.ok(S.feed.snapOk && S.feed.runs.size === 4 && !widget.more.hidden && widget.more['aria-label'] === '1 more agent working. Open activity', 'recovery ignores late responses and announces one additional agent');
   respond = () => ({ ok:true, json: () => new Promise(() => {}) });
   const stalled = ctx.pollHistory();
   await new Promise(done => setImmediate(done));

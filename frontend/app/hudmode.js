@@ -1021,7 +1021,7 @@
     w.more.hidden = down || checking || !plan.more;
     setText(w.more, w.more.hidden ? '' : '+' + plan.more + ' MORE WORKING');
     if (w.more.hidden) w.more.removeAttribute('aria-label');
-    else w.more.setAttribute('aria-label', plan.more + ' more agents working. Open activity');
+    else w.more.setAttribute('aria-label', plan.more + ' more ' + (plan.more === 1 ? 'agent' : 'agents') + ' working. Open activity');
     fitWidget();
   }
 
