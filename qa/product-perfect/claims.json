@@ -453,7 +453,7 @@
     {
       "id": "one-click-mutation-approval",
       "domain": "security",
-      "claim": "Approval behavior follows effective access: ASK respects standing grants; Full Access has no StarNet approval prompts.",
+      "claim": "ASK respects standing grants. Full Access skips routine approvals within each agent’s effective reach.",
       "surfaceLocators": [
         {
           "path": "frontend/app/stationui.js",
@@ -461,7 +461,7 @@
         },
         {
           "path": "frontend/app/stationui.js",
-          "needle": "Full Access allows files, commands and screen control on this computer without asking."
+          "needle": "Full Access can use files, commands and screen control on this computer without routine approval."
         }
       ],
       "authorityChecks": [
@@ -479,7 +479,7 @@
       "verdict": "PARTIAL",
       "disposition": "NARROW",
       "ownerWave": "W2",
-      "qualification": "The UI now qualifies approval by effective authority and labels unattended grants separately. Full-access and unattended modes bypass interactive prompting by design; comprehensive security lifecycle proof remains pending.",
+      "qualification": "Full Access can apply to existing unattended jobs. Reach limits, credential protections and separate confirmations still apply. Comprehensive security lifecycle proof remains pending.",
       "liveProofRequired": true,
       "liveProof": "PENDING",
       "refsChecked": [
@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "1ad1e1d628e3e88e20ad18f089572259ddd09d51",
+    "sourceCommit": "2f7c2dc2f15287685a72689ad9d91f9b09fe1c58",
     "pathSetSha256": "03ad55c20c6f2b5056029c3ac53ec4e3f646e868b7fa60193dbf0c1d8369f819",
     "files": [
       {
@@ -2060,8 +2060,8 @@
       },
       {
         "path": "frontend/app/app.js",
-        "bytes": 541133,
-        "sha256": "5120072bfed502dd7475451c4b152c904584f86df5e15e94dce5c469b9ec3141"
+        "bytes": 540812,
+        "sha256": "1fcdfb67577db0b207aa2db9cb7ab3e61497ef7ebe228bbac5c62245c50ab513"
       },
       {
         "path": "frontend/app/approved-sheet-effects.js",
@@ -2535,8 +2535,8 @@
       },
       {
         "path": "frontend/app/friendlyerror.js",
-        "bytes": 130442,
-        "sha256": "a2ccccedc892fdfd509f0fa2509ffec78a9cb317188288f48c1acefb5f295484"
+        "bytes": 129062,
+        "sha256": "07b66fc1f6192c1c459213bc9a837e8efc1ba71d97b59aee4c59e7b1167c5ae8"
       },
       {
         "path": "frontend/app/fullscreen.js",
@@ -3330,8 +3330,8 @@
       },
       {
         "path": "frontend/app/slaglog.js",
-        "bytes": 13388,
-        "sha256": "9ba8a6086f7fa4274ea4bc1a776810545c004e273f23ba2dc2c8993d749705d5"
+        "bytes": 13331,
+        "sha256": "1bca30032e92361e8cbbd03960330869065faf8ed8c810c2b2e94aa4702f162e"
       },
       {
         "path": "frontend/app/spacebg.js",
@@ -3415,8 +3415,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1034688,
-        "sha256": "46d76d821ac160a1aa5b5df3189e3bbb83a82491aa95a86278abd69c3edb342e"
+        "bytes": 1034427,
+        "sha256": "9500e7cf35a4e432e8d76d495077fceda1bbf64cb2ffde9ff24ba27b02fc499f"
       },
       {
         "path": "frontend/app/steadyview.js",

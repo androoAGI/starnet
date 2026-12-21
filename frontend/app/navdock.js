@@ -181,7 +181,9 @@
       ev.stopPropagation();
       closeAll(null);
       dismissCoach();
-      if (g.dataset.group === 'work' && typeof WorkflowsWindow !== 'undefined') WorkflowsWindow.openHome();
+      if (g.dataset.group === 'work' && typeof WorkflowsWindow !== 'undefined') {
+        if (typeof StationUI === 'undefined' || !StationUI.toggleWork()) WorkflowsWindow.openHome();
+      }
       if (ev.detail) primary.blur();
     });
     // ev.detail === 0 ⇒ the click was synthesized by Enter/Space on the trigger (keyboard); > 0 ⇒ real mouse.

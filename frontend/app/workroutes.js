@@ -239,7 +239,7 @@ const WorkRoutes = (() => {
     const w=doc?.meta?.workflows?.find(w=>w.id===row.id);
     return !!w && w.name===row.name && w.room===row.room && w.mode===row.mode &&
       JSON.stringify(w.layout || null)===JSON.stringify(row.layout || null) &&
-      w.appId===row.appId && w.appCreatedAt===row.appCreatedAt &&
+      !!w.requireInput===!!row.requireInput && w.appId===row.appId && w.appCreatedAt===row.appCreatedAt &&
       w.tasks?.length===row.tasks.length && w.tasks.every((t,i)=>t.aid===row.tasks[i].aid && t.text===row.tasks[i].text);
   }
   const key=()=> 'wf_'+Array.from(crypto.getRandomValues(new Uint8Array(12)),n=>n.toString(16).padStart(2,'0')).join('');

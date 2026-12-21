@@ -73,8 +73,10 @@ for (const backdrop of ['void', 'galaxy', 'belt', 'moon']) {
 // ---- P1-8 notification preferences ----
 ok(/function notifyDefaults\(/.test(ui), 'P1-8: notifyDefaults defines the per-category prefs');
 ok(/runComplete[\s\S]{0,80}needsApproval[\s\S]{0,80}cronDigest/.test(ui) || /needsApproval/.test(ui), 'P1-8: the named categories exist');
-ok(/id="ntp-runComplete"/.test(ui) && /id="ntp-needsApproval"/.test(ui) && /id="ntp-cronDigest"/.test(ui) && /id="ntp-sound"/.test(ui), 'P1-8: a toggle per category + sound is rendered');
-ok(/function wireNotifyPrefs\(/.test(ui), 'P1-8: the toggles are wired to persist');
+const tray = app('easy-play.js');
+ok(ui.includes('EasyPlay.mountAlertPrefs(body') && /id="ntp-runComplete"/.test(tray) && /id="ntp-needsApproval"/.test(tray) && /id="ntp-cronDigest"/.test(tray) && /id="ntp-sound"/.test(tray), 'P1-8: a toggle per category + sound is rendered');
+ok(/function wireNotifyPrefs\(/.test(tray) && /onPreference\(key, ev.target.checked\)/.test(tray) &&
+  /settings.notifyPrefs\[key\] = enabled;\s*save\(\)/.test(ui), 'P1-8: the toggles are wired to persist');
 // GATED AT EMIT TIME (not decorative): notify() consults the pref before pushing/toasting.
 ok(/function notify\(text, cls, category(, opts)?\)/.test(ui), 'P1-8: notify() takes a category (EL-11 added the additive opts arg)');
 ok(/if \(!pref\.show\) return/.test(ui), 'P1-8: a muted category is DROPPED at the emit point (honored, not decorative)');

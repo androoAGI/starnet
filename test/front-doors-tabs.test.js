@@ -77,7 +77,7 @@ A.ok(/^\.thumb-down \.thumb-px \{ transform: rotate\(180deg\); \}/m.test(appCss)
 {
   const vm = require('vm');
   const fam = ui.slice(ui.indexOf('const FAMILIES = {'), ui.indexOf('function familyActiveTab('));
-  const functions = ['function showTerm(key, section)', 'function windowDirty(w)', 'function toggleFamily(famId)', 'function openFamilyTab(famId, tab)', 'function rememberFamilyTab(famId, tabId)'];
+  const functions = ['function showTerm(key, section)', 'function windowDirty(w)', 'function toggleDockWindows(keys)', 'function toggleFamily(famId)', 'function openFamilyTab(famId, tab)', 'function rememberFamilyTab(famId, tabId)'];
   const calls = [];
   let intent = 'recipes';
   const ctx = {

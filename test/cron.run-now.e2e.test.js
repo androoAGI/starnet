@@ -241,14 +241,18 @@ async function readNdjson(res) {
     const stage1 = mock.requests.slice(callsBefore).find(r =>
       (r.messages || []).some(m => m.role === 'user' && String(m.content || '').indexOf('gather relevant AI news') >= 0));
     A.ok(stage1, "found stage one's recorded provider request");
-    /* RUN NOW GETS THE SCHEDULED FIRE'S TOOLS (B5). Stage one passed no `station`, so runOnce fell back to the broad
-       autonomous office and Run Now had a dish (web_fetch/web_request) the routine's computer-only bay does not —
-       "test it now" proved tools the scheduled fire lacks. Recorded off the REAL provider requests: the floorless
-       fire runs in the default office (dish included), the bay-bound fire only in its bay room. */
+    /* A workflow can research without a dish. Falling back to the floorless office
+       would also offer keyed requests or messaging in this computer-only bay. */
     const toolNamesOf = req => (req.tools || []).map(t => String((t.function && t.function.name) || t.name || ''));
     A.ok(preFloor.some(r => toolNamesOf(r).indexOf('web_fetch') >= 0), 'before a floor is posted, Run Now runs in the default office (web_fetch offered)');
-    A.ok(stage1 && toolNamesOf(stage1).indexOf('web_fetch') < 0 && toolNamesOf(stage1).indexOf('web_request') < 0,
-      "a bay-bound Run Now runs in its computer-only bay room like the scheduled fire: no dish, no web tools");
+    const researchOnly = stage => {
+      const offered = stage ? toolNamesOf(stage) : [];
+      A.ok(offered.includes('web_fetch') && offered.some(t => /^browser[._]+navigate$/.test(t)) && offered.some(t => /^browser[._]+get_text$/.test(t)),
+        'a workflow Run Now offers research in its computer-only bay: '+offered.join(', '));
+      A.ok(!offered.some(t => /^(?:web_request|channel[._]|keys[._]|connectors[._]|browser[._]+(?:type|eval|attach|upload))/.test(t)),
+        'research alone grants no keyed requests, connectors, browser writes or messaging');
+    };
+    researchOnly(stage1);
     A.ok(sysOf(stage1).indexOf('YOUR STANDING BRIEF FOR THIS STATION:\nDig three primary sources and cite them.') >= 0,
       "stage one's system carries the dock's standing brief under the hub's exact section header");
     /* A HOP IS NOT A RESUME (token-burn audit 2026-10-17). The downstream stage arrives as ONE handoff turn on the fire's
@@ -258,6 +262,7 @@ async function readNdjson(res) {
     const stage2 = mock.requests.slice(callsBefore).find(r =>
       (r.messages || []).some(m => m.role === 'user' && /^PIPELINE HANDOFF — you are stage 2\b/.test(String(m.content || '').replace(/^[\s\S]*?(?=PIPELINE HANDOFF)/, ''))));
     A.ok(stage2, "found the writer stage's recorded provider request");
+    researchOnly(stage2);
     const replayed = stage2 ? (stage2.messages || []).filter(m => m.role === 'assistant' || m.role === 'tool') : [];
     A.eq(replayed.length, 0, 'the writer stage is NOT seeded with stage one\'s turns (its handoff already carries the upstream output)');
     A.ok(stage2 && (stage2.messages || []).filter(m => m.role === 'user').length === 1, 'the writer stage carries exactly its one handoff turn');
@@ -291,6 +296,8 @@ async function readNdjson(res) {
       const ran = ev.filter(e => e.name === 'agent.run.start').map(e => e.payload.agentId);
       A.eq(ran, ['research-agent'], 'ONLY the routine\'s own dock ran — the drawn stages downstream did not fire');
       A.eq(mock.requests.length - before, 1, 'PROVIDER CALLS: exactly ONE — a pre-existing routine never buys a whole line');
+      A.ok(!toolNamesOf(mock.requests[before]).some(t => /^(?:web_|browser[._])/.test(t)),
+        'a legacy terminal job in the same bay does not inherit workflow research');
     }
 
     /* A SESSION IS NAMED AFTER THE RUN IT IS NAMED AFTER. Hops share the routine's 'cron-<runId>' stream so the

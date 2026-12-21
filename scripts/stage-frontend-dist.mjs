@@ -71,6 +71,9 @@ export function shouldStage(rel) {
   if (!m) return true;                       // everything outside assets/industrial ships verbatim
   const first = m[1];
   if (!m[2]) return true;                     // a root-level file (shell.png, wall-*.png, *.md) ships
+  // Work and Build request these two endpoints dynamically. Keep the directory
+  // traversable without shipping the design sources or previous revisions.
+  if (first === 'dispatch-polish') return /^assets\/industrial\/dispatch-polish\/(?:(?:intake|outbox)\.png)?$/.test(p);
   return KEEP_INDUSTRIAL.includes(first);     // a subfolder ships only when the runtime loads from it
 }
 
@@ -86,14 +89,19 @@ function walk(dir, rel, onFile) {
 export function plan(src = SRC, shared = join(ROOT, 'shared')) {
   const catalog = join(shared, 'specialties.js');
   if (!existsSync(catalog) || !statSync(catalog).isFile()) throw new Error('shared specialty catalog missing: ' + catalog);
+  // Workflow ports are assembled dynamically, so a static URL check won't find
+  // them. Match exact case and require the shipped media, even on Windows.
+  const required = new Set(['assets/industrial/dispatch-polish/intake.png',
+    'assets/industrial/dispatch-polish/outbox.png', 'assets/fonts/vt323.woff2']);
   const kept = { files: 0, bytes: 0 }, dropped = { files: 0, bytes: 0, dirs: new Map() };
   walk(src, '', (rel, size) => {
     if (rel === 'shared/specialties.js') return; // staging replaces any stale copy with the authority
-    if (shouldStage(rel)) { kept.files++; kept.bytes += size; return; }
+    if (shouldStage(rel)) { if (size) required.delete(rel); kept.files++; kept.bytes += size; return; }
     dropped.files++; dropped.bytes += size;
     const dir = rel.split('/').slice(0, 3).join('/');
     dropped.dirs.set(dir, (dropped.dirs.get(dir) || 0) + size);
   });
+  if (required.size) throw new Error('Missing required desktop media: ' + [...required].join(', '));
   kept.files++; kept.bytes += statSync(catalog).size;
   return { kept, dropped };
 }

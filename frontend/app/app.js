@@ -634,8 +634,8 @@ const App = (() => {
     if (!a || EXECUTION_PROFILE_IDS.indexOf(id) < 0) return Promise.resolve(false);
     const before = executionProfileOf(a);
     a.executionProfile = id;
-    // a wider profile is a raise the station confirms at the desk (fix-sec2 review 7): this push asks for it by name
-    if (NARROW_EXECUTION_PROFILES.indexOf(id) < 0 && id !== before) pendingProfileRaise.add(a.id);
+    // Name every deliberate change. The station applies the actual Full Access and override rules.
+    if (id !== before) pendingProfileRaise.add(a.id);
     return Promise.resolve(pushRoster()).then(ok => {
       if (ok && executionProfileOf(a) !== id) return false;   // the station kept the profile it holds (profileClamped)
       if (!ok) { a.executionProfile = before; persist(); return false; }
@@ -1620,15 +1620,13 @@ const App = (() => {
   // what the station said when it last refused a roster push ({ degraded, stale, behind, error }), null when no answer came —
   // so a reverted control says what actually happened, never "try again once the station is reachable" when it answered
   let rosterRefusal = null;
-  // the rows of this page's last ACCEPTED roster push (agentId -> its JSON): a page behind the station sends which rows it
-  // changed since, so the station merges them row by row instead of refusing it (sidecar handleRoster, mergeRosterRows)
+  // Last accepted roster (agentId -> JSON) for row-by-row merging of pushes from a page behind the station.
   let rosterAccepted = new Map();
   // agents this page means to RAISE to full access on its next roster push although the station never saw them ask-first
   // (onboarding's FULL ACCESS pick: the first push has no accepted row to compare with). GHSA-2hpj #1: see pushRoster.
   const pendingRaise = new Set();
   // fix-sec2 review 7: rows whose wider execution profile the next push asks the desk to confirm (setAgentExecutionProfile)
   const pendingProfileRaise = new Set();
-  const NARROW_EXECUTION_PROFILES = ['station-gear', 'safe-cell'];
   /* THE STATION KEPT THESE AGENTS ASK-FIRST (GHSA-2hpj #1): a raise it was never asked to confirm (a page booting from a save
      that says FULL ACCESS the station does not hold), or one the Commander did not confirm at the desk. This page's copy
      says so too, so the dossier never shows FULL ACCESS that the runs do not have. */
@@ -1756,7 +1754,7 @@ const App = (() => {
       const wasFull = id => { const row = rosterAccepted.get(id); try { return !!row && JSON.parse(row).approvalMode === 'full'; } catch (_) { return false; } };
       const raise = list.filter(r => r.approvalMode === 'full' && (pendingRaise.has(r.agentId) || (rosterAccepted.has(r.agentId) && !wasFull(r.agentId)))).map(r => r.agentId);
       pendingRaise.clear();
-      const raiseProfile = list.filter(r => NARROW_EXECUTION_PROFILES.indexOf(r.executionProfile) < 0 && pendingProfileRaise.has(r.agentId)).map(r => r.agentId);
+      const raiseProfile = list.filter(r => pendingProfileRaise.has(r.agentId)).map(r => r.agentId);
       pendingProfileRaise.clear();
       /* KEEPING FULL ACCESS THROUGH AN EDIT (fix-sec2 review2 #6): the station keeps a FULL ACCESS agent at Full Access through a
          change to what drives it (its instructions, model, provider, skills) only when the push asks and the Commander
@@ -4258,7 +4256,9 @@ const App = (() => {
             : Harness.contextState(agent ? agent.id : 'agent');
         },
         activity: () => (World.getActivity ? World.getActivity() : 'idle'),
-        config: { apply: applyAgentConfig, setModel: setAgentModelPin, setPersona: setAgentPersona, setName: setAgentName, setWorkshop: setAgentWorkshop, setApproval: setAgentApproval, setExecutionProfile: setAgentExecutionProfile, setSkin: setAgentSkin, deleteAgent: deleteAgent, crewCount: () => agents.size },   // approval posture and execution profile are independent controls; both persist through the roster
+        config: { apply: applyAgentConfig, setModel: setAgentModelPin, setPersona: setAgentPersona, setName: setAgentName, setWorkshop: setAgentWorkshop, setApproval: setAgentApproval, setExecutionProfile: setAgentExecutionProfile, setSkin: setAgentSkin, deleteAgent: deleteAgent, crewCount: () => agents.size,
+          setCrewAccess: (crew, choice, single) => CrewAccess.applyCrew(crew, choice, { api: Harness.api, liveAgents, accepted: () => rosterAccepted, persist, single }),
+          readCrewAccess: (crew, valid) => CrewAccess.readCrew(crew, valid, { api: Harness.api, liveAgents, accepted: () => rosterAccepted, synced: () => lastRosterPush }) },
         comms: { openWorkstream: openWorkstream }   // the while-you're-away card's "review" jumps straight to a deliverable's session (2026-07-15)
       });
     }

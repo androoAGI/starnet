@@ -315,9 +315,7 @@ const Build = (() => {
     probeSampleSeam();
     buildDOM();
     if (opts.world && opts.world.stop) opts.world.stop();       // freeze the live sim
-    document.body.classList.add('refit-on');
     document.getElementById('bb-build')?.classList.add('active');
-    updateSafetyClearance();
     unsub = station.onChange(p => {
       projectionDirty = true;
       planDirty = true;   // every edit refreshes navigation, routing and sprite state
@@ -355,7 +353,7 @@ const Build = (() => {
     ghost = (typeof GhostLine !== 'undefined') ? GhostLine.create() : null;   // Phase 3: fresh projection per session
     testNotes.length = 0;   // never carry a prior session's ride captions into a fresh BUILD MODE
     statSig = zoomSig = '';   // the top readout re-derives from THIS session's station, never a stale signature
-    lastFrameTs = 0;
+    lastFrameTs = 0; lastBuildDrawAt = 0; wakeFloor();
     resize();
     fitCamera();
     updateUndoRedo();
@@ -392,6 +390,7 @@ const Build = (() => {
     root = cv = ctx = tip = hintEl = undoBtn = redoBtn = null;
     window.removeEventListener('resize', resize);
     window.removeEventListener('keydown', onKey);
+    window.removeEventListener('keydown', wakeFloor);
     window.removeEventListener('keyup', onKeyUp);
     window.removeEventListener('blur', onBlur);
     if (typeof SFX !== 'undefined') SFX.close();
@@ -456,6 +455,9 @@ const Build = (() => {
       </div>
       <div class="refit-tip" id="refit-tip"></div>
       <div class="refit-propcard" id="refit-propcard" role="tooltip"></div>`;
+    // Lay out the library at its real dimensions from the first style read.
+    // Applying refit-on afterwards resized the whole shelf twice on every open.
+    document.body.classList.add('refit-on');
     document.body.appendChild(root);
     cv = root.querySelector('.refit-canvas');
     ctx = cv.getContext('2d');
@@ -549,6 +551,9 @@ const Build = (() => {
     redoBtn.onclick = () => { dropPickOff(); const r = station.redo(); sfx(r.ok ? 'click' : 'bad'); floatHistory(r, 'REDID'); };
 
     cv.addEventListener('pointerdown', onDown);
+    cv.addEventListener('pointermove', wakeFloor);
+    cv.addEventListener('wheel', wakeFloor, { passive:true });
+    root.addEventListener('pointerdown', wakeFloor, true);
     cv.addEventListener('pointermove', onMove);
     cv.addEventListener('pointerup', onUp);
     cv.addEventListener('dblclick', onDblClick);   // THE HAND part 2: a double-click on a conveyor piece takes its whole line
@@ -558,6 +563,7 @@ const Build = (() => {
     cv.addEventListener('contextmenu', e => e.preventDefault());
     window.addEventListener('resize', resize);
     window.addEventListener('keydown', onKey);
+    window.addEventListener('keydown', wakeFloor);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', onBlur);
     try { ro = new ResizeObserver(() => { resize(); }); ro.observe(cv); } catch (e) {}
@@ -1000,64 +1006,23 @@ const Build = (() => {
     const on = isSearching();
     const shelfKey = on ? 'search:'+propQuery.trim() : [propSection,propCat,propAbility].join(':');
     host.dataset.shelfKey = shelfKey;
-    const workspace = root.querySelector('.refit-propworkspace');
-    workspace.dataset.section = propSection; workspace.classList.toggle('is-searching', on);
-    const overview = workspace.querySelector('.refit-ability-overview');
-    if (overview) overview.hidden = propSection !== 'abilities' || on;
-    workspace.classList.toggle('is-core-view', !on && propSection === 'abilities' && !propAbility);
-    root.querySelectorAll('[data-prop-section]').forEach(b => {
-      const active = !on && b.dataset.propSection === propSection;
-      b.classList.toggle('active', active); b.setAttribute('aria-pressed', String(active));
-    });
-    root.querySelectorAll('.refit-propcat').forEach(b => {
-      const active = !on && b.dataset.cat === propCat;
-      b.classList.toggle('active', active); b.setAttribute('aria-pressed', String(active));
-    });
-    const clr = root.querySelector('.refit-searchclear');
-    const menu = root.querySelector('.refit-category-menu');
-    if (menu) {
-      if (on) menu.open = false;
-      menu.hidden = on || propSection === 'abilities' || propSection === 'saved';
-      menu.querySelector('.refit-category-current').textContent = propCat === 'all' ? 'ALL ' + SECTION_NAMES[propSection] : catLabelOf(propCat);
-    }
-    if (clr) clr.style.display = propQuery ? '' : 'none';
-
+    shelfObserver?.disconnect(); shelfObserver = null;
     propThumbs.length = 0;   // the gallery is the only thumb source; free the outgoing tiles' canvases
     host.innerHTML = '';
     const list = propsForGrid();
-    if (menu && !menu.hidden) menu.querySelector('.refit-category-current').textContent += ' · ' + list.length;
-    if (!on && propSection === 'abilities') {
-      const intro = document.createElement('div'); intro.className = 'refit-ability-intro';
-      intro.innerHTML = '<b>' + esc(propAbility ? abilityName(propAbility) + ' · CHOOSE A DESIGN' : 'FIVE CORE ABILITIES') + '</b><span>' +
-        esc(propAbility ? 'Same ability, different appearance. One matching prop is enough in the relevant room.' : 'Real tools. Pick one design per ability you need.') + '</span>';
-      if (propAbility) {
-        const back = document.createElement('button'); back.type = 'button'; back.className = 'bb sm refit-ability-back'; back.textContent = '← ALL ABILITIES';
-        back.onclick = () => { propAbility = ''; renderPropGrid(); }; intro.prepend(back);
-      }
-      host.appendChild(intro);
-    }
-    {
-      const note = document.createElement('div');
-      note.className = 'refit-searchnote' + (list.length ? '' : ' none');
-      note.setAttribute('role', 'status');
-      note.textContent = list.length
-        ? (on ? 'SEARCH · ALL CATEGORIES' : propSection === 'abilities' ? 'ABILITY EQUIPMENT' : propCat === 'all' ? SECTION_NAMES[propSection] : catLabelOf(propCat)) + ' / ' + list.length + ' ITEMS'
-        : on ? 'No props match “' + propQuery.trim() + '”. Try a name or ability, such as web, files or desk.' : 'No equipment in this category.';
-      if (!on && (list.length || propSection === 'abilities')) note.hidden = true;
-      if (!on && !list.length && propSection === 'saved') note.textContent = 'Star a prop in the library to keep it here.';
-      if (on && list.length) note.textContent = list.length + (list.length === 1 ? ' match' : ' matches') + ' across all props';
-      host.appendChild(note);
-      if (!list.length && on) {
-        const reset = document.createElement('button'); reset.type = 'button'; reset.className = 'bb sm'; reset.textContent = 'CLEAR SEARCH';
-        reset.onclick = () => clearSearch(); host.appendChild(reset);
-      }
-    }
+    BuildLibrary.shelfHeader(root, host, {
+      section: propSection, category: propCat, query: propQuery, searching: on, count: list.length,
+      categoryLabel: propCat === 'all' ? SECTION_NAMES[propSection] : catLabelOf(propCat),
+      ability: propAbility ? abilityName(propAbility) : '', clearSearch,
+      allAbilities() { propAbility = ''; renderPropGrid(); }
+    });
     const grid = document.createElement('div'); grid.className = 'refit-propgrid';
     grid.setAttribute('aria-label', 'Props');
     const coreView = !on && propSection === 'abilities' && !propAbility;
     if (coreView) grid.classList.add('refit-core-grid');
     const unstar = !on && propSection === 'saved' ? () => { setLibraryPlacement(false); renderPropGrid(); } : null;
-    list.forEach(c => grid.appendChild(coreView ? propTile(c, true) : BuildLibrary.card(propTile(c), c, unstar)));
+    const page = !coreView && !unstar && list.length > 60 && typeof IntersectionObserver !== 'undefined';
+    if (!page) list.forEach(c => grid.appendChild(coreView ? propTile(c, true) : BuildLibrary.card(propTile(c), c, unstar)));
     host.appendChild(grid);
     if (coreView) {
       const coreCaps = new Set(list.map(capOf));
@@ -1069,14 +1034,24 @@ const Build = (() => {
         extras.forEach(c => extraGrid.appendChild(BuildLibrary.card(propTile(c), c))); host.appendChild(extraGrid);
       }
     }
+    const draw = batch => {
+      try { paintThumbs(performance.now(), true, batch); }
+      finally { if (ctx) PropSprites.setCtx(ctx); }
+    };
+    if (page) {
+      shelfObserver = BuildLibrary.pageShelf(host, grid, list, (group, specs) => {
+        const batch = [];
+        const cards = specs.map(c => BuildLibrary.card(propTile(c, false, batch), c));
+        group.append(...cards);
+        return {
+          draw() { propThumbs.push(...batch); draw(batch); },
+          release() { propThumbs = propThumbs.filter(t => !batch.includes(t)); }
+        };
+      });
+    } else shelfObserver = BuildLibrary.watchShelf(host, propThumbs, draw);
     renderPropPreview();
     renderEquipmentInfo();
     host.scrollTop = propShelfScroll.get(shelfKey) || 0;
-    shelfObserver?.disconnect();
-    shelfObserver = BuildLibrary.watchShelf(host, propThumbs, batch => {
-      try { paintThumbs(performance.now(), true, batch); }
-      finally { if (ctx) PropSprites.setCtx(ctx); }
-    });
   }
 
   // The selected prop's existing palette explains purpose, scope and effective access.
@@ -1534,7 +1509,7 @@ const Build = (() => {
         : esc(paletteLabel || 'OPTIONS');
     }
     if (section) section.classList.toggle('is-empty', !pal.children.length && tool === 'select');
-    updateSafetyClearance();
+    if (running) updateSafetyClearance();   // on initial open resize() does this once
   }
 
   function updateSafetyClearance() {
@@ -1823,7 +1798,7 @@ const Build = (() => {
     const lit = { remove: touchArm === 'remove', pipette: touchArm === 'pipette', corner: flipPref, alt: altLatched };
     root.querySelectorAll('.refit-handkey').forEach(b => { const on = !!lit[b.dataset.handkey]; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); });
   }
-  function propTile(c, core = false) {
+  function propTile(c, core = false, thumbs = propThumbs) {
     const b = document.createElement('button');
     b.type = 'button';
     const selected = tool === 'prop' && (c.id === propType || (core && capOf(c) === WorldModel.capForProp(propType)));
@@ -1874,14 +1849,12 @@ const Build = (() => {
     const lbl = document.createElement('span'); lbl.className = 'refit-proptile-lbl'; lbl.textContent = core ? 'ABILITY · ' + abilityName(capOf(c)) : c.label;
     b.appendChild(cvEl); b.appendChild(lbl);
     const size = document.createElement('span'); size.className = 'refit-proptile-size'; size.textContent = core ? c.label : c.w + '×' + c.h; b.appendChild(size);
-    const badge = document.createElement('span'); badge.className = 'refit-proptile-grant';
-    const icon = document.createElement('canvas'); icon.width = icon.height = 24; icon.className = 'refit-purpose-icon'; icon.setAttribute('aria-hidden', 'true');
-    badge.appendChild(icon); badge.append(document.createTextNode(core ? 'ABILITY' : EquipmentHelp.label(c, capOf(c)))); b.appendChild(badge);
-    paintIcon(icon, sectionOf(c) === 'abilities' ? 'prop' : sectionOf(c) === 'equipment' ? 'line' : 'paint', iconColour(root.querySelector('[data-tool="prop"]')));
+    // Purpose lives in the tooltip and accessible description. The old hidden
+    // badge cost a computed style read and a separate canvas on every item.
     if (core) { const status = document.createElement('span'); status.className = 'refit-core-status'; status.textContent = 'CHECKING ACCESS'; b.appendChild(status); }
     // (the old '○' walkable marker is gone — playtesting showed it read as an unexplained mystery badge;
     //  the hover card already states "N×M · walkable", which is where that fact is actually legible)
-    propThumbs.push({ id: c.id, w: c.w, h: c.h, off, octx: off.getContext('2d'), dctx: cvEl.getContext('2d'),
+    thumbs.push({ id: c.id, w: c.w, h: c.h, off, octx: off.getContext('2d'), dctx: cvEl.getContext('2d'),
                       nativeW, nativeH, density, bw: cvEl.width, bh: cvEl.height, padY });
     return b;
   }
@@ -5065,8 +5038,12 @@ const Build = (() => {
     // TEXT SIZE zoom parity with world.js resize(): body.style.zoom shrinks layout px, so bake the
     // factor back in or the BUILD MODE floor upscales soft. Picking stays rect-ratio-based (canvasPoint).
     const uiz = (() => { const z = parseFloat(document.body && document.body.style ? document.body.style.zoom : ''); return z > 0 ? z : 1; })();
-    cv.width = Math.max(1, Math.round(cv.clientWidth * dpr * uiz));
-    cv.height = Math.max(1, Math.round(cv.clientHeight * dpr * uiz));
+    const width = Math.max(1, Math.round(cv.clientWidth * dpr * uiz));
+    const height = Math.max(1, Math.round(cv.clientHeight * dpr * uiz));
+    // A ResizeObserver always sends an initial notification. Reassigning even
+    // identical dimensions clears the first painted floor and its backing store.
+    if (cv.width !== width) cv.width = width;
+    if (cv.height !== height) cv.height = height;
     updateSafetyClearance();
     if (running && (cv.width !== previousWidth || cv.height !== previousHeight)) fitCamera();
   }
@@ -7713,9 +7690,20 @@ const Build = (() => {
     if (perfAcc) perfAdd(name, performance.now() - pt0);
   }
 
+  // Like the live world's still cadence, leave time for the UI between draws
+  // when only the scenery moves. Keep listening on every rAF. A drag, gesture
+  // or conveyor preview gets the interactive cadence back immediately.
+  let activeUntil = 0;
+  function wakeFloor() { activeUntil = performance.now() + 250; }
+  function drawDue(now) {
+    if (bakeDirty || planDirty || !cache) return true;
+    const active = now < activeUntil || drag || touchPts.size || flashes.length || floaters.length ||
+      vanishing.length || testNotes.length || (convey && convey.boxCount());
+    return now - lastBuildDrawAt >= (active ? 15.5 : 32);
+  }
   function frame(now) {
     if (!running) return;
-    if (!bakeDirty && !planDirty && cache && now - lastBuildDrawAt < 15.5) { scheduleFrame(false); return; }
+    if (!drawDue(now)) { scheduleFrame(false); return; }
     lastBuildDrawAt = now; let failed = false; const fT0 = perfAcc ? performance.now() : 0; insMemo = null;
     try {
     const visibleRect = cacheGeo ? visibleBakeRect(cacheGeo) : null;

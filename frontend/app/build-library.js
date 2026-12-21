@@ -104,6 +104,65 @@ const BuildLibrary = (() => {
     return item;
   }
 
+  // Keep category buttons, ability navigation and search feedback in step
+  // with the full result set, even when only part of the shelf is mounted.
+  function shelfHeader(root, host, { section, category, categoryLabel, query, searching, count, ability, clearSearch, allAbilities }) {
+    const workspace = root.querySelector('.refit-propworkspace');
+    workspace.dataset.section = section; workspace.classList.toggle('is-searching', searching);
+    const overview = workspace.querySelector('.refit-ability-overview');
+    if (overview) overview.hidden = section !== 'abilities' || searching;
+    workspace.classList.toggle('is-core-view', !searching && section === 'abilities' && !ability);
+    root.querySelectorAll('[data-prop-section]').forEach(b => {
+      const active = !searching && b.dataset.propSection === section;
+      b.classList.toggle('active', active); b.setAttribute('aria-pressed', String(active));
+    });
+    root.querySelectorAll('.refit-propcat').forEach(b => {
+      const active = !searching && b.dataset.cat === category;
+      b.classList.toggle('active', active); b.setAttribute('aria-pressed', String(active));
+    });
+    const clr = root.querySelector('.refit-searchclear');
+    const menu = root.querySelector('.refit-category-menu');
+    if (menu) {
+      if (searching) menu.open = false;
+      menu.hidden = searching || section === 'abilities' || section === 'saved';
+      menu.querySelector('.refit-category-current').textContent = (category === 'all' ? 'ALL ' : '') + categoryLabel + (menu.hidden ? '' : ' · ' + count);
+    }
+    if (clr) clr.style.display = query ? '' : 'none';
+
+    if (!searching && section === 'abilities') {
+      const intro = document.createElement('div'); intro.className = 'refit-ability-intro';
+      const title = document.createElement('b'), detail = document.createElement('span');
+      title.textContent = ability ? ability + ' · CHOOSE A DESIGN' : 'FIVE CORE ABILITIES';
+      detail.textContent = ability ? 'Same ability, different appearance. One matching prop is enough in the relevant room.' : 'Real tools. Pick one design per ability you need.';
+      if (ability) {
+        const back = document.createElement('button'); back.type = 'button'; back.className = 'bb sm refit-ability-back'; back.textContent = '← ALL ABILITIES';
+        back.onclick = allAbilities;
+        intro.appendChild(back);
+      }
+      intro.append(title, detail);
+      host.appendChild(intro);
+    }
+
+    const note = document.createElement('div');
+    note.className = 'refit-searchnote' + (count ? '' : ' none');
+    note.setAttribute('role', 'status');
+    if (searching) {
+      note.textContent = count
+        ? count + (count === 1 ? ' match' : ' matches') + ' across all props'
+        : 'No props match “' + query.trim() + '”. Try a name or ability, such as web, files or desk.';
+    } else {
+      note.hidden = !!count || section === 'abilities';
+      note.textContent = count
+        ? (section === 'abilities' ? 'ABILITY EQUIPMENT' : categoryLabel) + ' / ' + count + ' ITEMS'
+        : section === 'saved' ? 'Star a prop in the library to keep it here.' : 'No equipment in this category.';
+    }
+    host.appendChild(note);
+    if (!count && searching) {
+      const reset = document.createElement('button'); reset.type = 'button'; reset.className = 'bb sm'; reset.textContent = 'CLEAR SEARCH';
+      reset.onclick = () => clearSearch(); host.appendChild(reset);
+    }
+  }
+
   function searchRow({ query, count, search, clear }) {
     const row = document.createElement('div');
     row.className = 'refit-propsearch';
@@ -198,6 +257,67 @@ const BuildLibrary = (() => {
       }, options);
     });
     return () => { if (cancel) cancel(); };
+  }
+
+  // Keep the whole scrollbar but mount only nearby rows of the long furniture
+  // shelf. Even undrawn cards cost layout, font measurement and canvas memory.
+  // Each group spans four rows of the same three-column grid. Keep its measured
+  // height when retiring it, since some names wrap to more than one line.
+  function pageShelf(host, grid, specs, mount) {
+    const pages = [], near = new Set(), live = new Map();
+    let focus = -1, stopped = false;
+    const size = 12;
+    function sync() {
+      if (stopped) return;
+      // Tab into either end and through either edge of a page, even when the
+      // focused card has scrolled out of view. Never discard a focused card.
+      const keep = new Set([0, pages.length - 1, ...near]);
+      if (focus >= 0) for (const i of [focus - 1, focus, focus + 1]) if (pages[i]) keep.add(i);
+      const retire = [];
+      for (const [i, {release}] of live) if (!keep.has(i)) retire.push({i, release, height:pages[i].offsetHeight});
+      for (const {i, release, height} of retire) {
+        if (height) pages[i].style.setProperty('--shelf-height', height + 'px');
+        release();
+        pages[i].replaceChildren();
+        live.delete(i);
+      }
+      for (const i of keep) if (!live.has(i)) live.set(i, mount(pages[i], specs.slice(i * size, (i + 1) * size)));
+      // Keyboard targets can be far off-screen. Wait for the shelf, not a focus
+      // change, to request their artwork and populate the animation list.
+      for (const i of near) {
+        const page = live.get(i);
+        if (page.draw) { page.draw(); page.draw = null; }
+      }
+    }
+    const observer = new IntersectionObserver(entries => {
+      if (stopped || !grid.isConnected) return;
+      for (const e of entries) {
+        const i = pages.indexOf(e.target);
+        if (e.isIntersecting) near.add(i); else near.delete(i);
+      }
+      // A wheel jump can reach the old bottom just before a wrapped label
+      // expands the rows above it. Allow for fractional zoom rounding.
+      const atEnd = near.has(pages.length - 1) && host.scrollTop > 0 &&
+        host.scrollHeight - host.clientHeight - host.scrollTop <= 2;
+      sync();
+      if (atEnd) host.scrollTop = host.scrollHeight;
+    }, { root:host, rootMargin:'240px 0px' });
+    for (let start = 0; start < specs.length; start += size) {
+      const page = document.createElement('div'), index = pages.length;
+      page.className = 'refit-shelf-page';
+      page.addEventListener('focusin', () => { focus = index; sync(); });
+      page.addEventListener('focusout', () => { focus = -1; });
+      grid.appendChild(page);
+      pages.push(page);
+      observer.observe(page);
+    }
+    sync();
+    return { disconnect() {
+      stopped = true;
+      observer.disconnect();
+      for (const {release} of live.values()) release();
+      live.clear();
+    } };
   }
 
   // Draw each thumbnail once as it approaches the visible shelf. Animated
@@ -299,5 +419,5 @@ const BuildLibrary = (() => {
     return panel;
   }
 
-  return { searchRow, wireDrag, watchShelf, finder, decorate, heading, icon, card, savedProps };
+  return { searchRow, shelfHeader, wireDrag, watchShelf, pageShelf, finder, decorate, heading, icon, card, savedProps };
 })();

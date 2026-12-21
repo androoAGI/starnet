@@ -114,7 +114,12 @@ if (process.argv[2] === '--signs-in-then-dies') {
       });
       const rig = (id, extra) => Object.assign({ forceHeadless: true, syntheticInputOnly: true, cdpPort: 0, networkProxy: false, lookup: null, timeoutMs: 20000,
         profileDir: path.join(root, 'temp-' + id), cleanupProfile: true, persistentProfile: lease(id) }, extra || {});
-      const station = makeBrowserTools(rig('station'));
+      let first;
+      const station = makeBrowserTools(rig('station', { makeDriver: opts => {
+        const driver = Browser.makeCdpDriver(opts);
+        if (!first) first = driver;
+        return driver;
+      } }));
       await station.session.navigate(s.url('/login'), { local: true });
 
       const run = makeBrowserTools(rig('run'));
@@ -130,8 +135,11 @@ if (process.argv[2] === '--signs-in-then-dies') {
       // the Commander closes the window: Chrome exits by itself. The lease stays with the station session.
       const browsers = Orphans.profileProcesses(await Orphans.makeProcessLister({})(), dir).filter(p => p.browser);
       A.eq(browsers.length, 1, 'the station browser is one Chrome on the durable profile');
-      A.eq(await Orphans.closeGently(browsers), 1, 'and it closes when asked, as a closed window does');
-      await sleep(500);
+      const pid = first.ownedPid();
+      A.ok(!!pid && browsers[0]?.pid === pid, 'the listed browser is this session’s actual child');
+      if (!pid || browsers.length !== 1 || browsers[0].pid !== pid) throw Error('cannot identify the test browser');
+      A.eq(await Orphans.closeGently(browsers, {alive: id => first.ownedPid() === id}), 1, 'and it closes when asked, as a closed window does');
+      A.eq(first.ownedPid(), null, 'the original child exited before testing cookie continuity');
       const late = makeBrowserTools(rig('late'));
       await late.session.navigate(s.url('/me'), { local: true });
       A.eq(String(await late.session.getText()).trim(), 'cookies: ' + SIGNED_IN, 'with the window closed the next run is still signed in');

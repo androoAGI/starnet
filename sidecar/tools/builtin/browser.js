@@ -271,7 +271,28 @@
        simply rendered nothing were indistinguishable to the agent — it would "read" an error page and
        report its contents as the answer. The Network domain gives the main document's real status, and
        an in-flight request count that makes auto-wait aware of XHR that has not landed yet. */
-    let mainFrameId = null, lastResponse = null;
+    let mainFrameId = null;
+    const responses = new Map(), mainRequests = new Map();
+    const pageKey = sid => sid || openerSession || '__root__';
+    const responseKey = () => pageKey(activeSession);
+    // A fragment jump and a back/forward-cache restore can reuse a document
+    // without another network response. Remember only observed loader IDs.
+    const documents = new Map();
+    function documentResponse() {
+      const key = responseKey();
+      const loader = mainLoaders.get(activeSession || openerSession || '');
+      return responses.get(key) || (loader && documents.get(loader)) || null;
+    }
+    function rememberResponse(key, loader, response) {
+      responses.set(key, response);
+      if (!loader) return;
+      documents.set(loader, response);
+      if (documents.size > 64) documents.delete(documents.keys().next().value);
+    }
+    function mainDocument(p, sid) {
+      const frame = !sid || sid === openerSession ? mainFrameId : pageSessions.get(sid);
+      return p.type === 'Document' && (!frame || !p.frameId || p.frameId === frame);
+    }
     const inflight = new Set();
     const runtimeConsoleSessions = new Set();
     /* REQUEST LOG. `browser.console` already lets the agent see what the page SAID; this is what the
@@ -338,14 +359,20 @@
       return true;
     }
     function prepareAdoptedPage(sessionId, targetId, allowPopups) {
+      // The preload needs the Page domain on this target too. Queue it
+      // before the shim and resume, without waiting on a paused renderer.
+      cdp.send('Page.enable', {}, sessionId).catch(e => failNote('browser.tab-page', e));
       installStationIdentity(sessionId).catch(() => {});
       installStationMetrics(sessionId).catch(() => {});
       cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: syntheticInputSource(allowPopups, inputMarker) }, sessionId).catch(() => {});
       cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: settleBootstrap }, sessionId).catch(() => {});
       pageSessions.set(sessionId, targetId);
+      cdp.send('Network.enable', {}, sessionId).catch(e => failNote('browser.tab-network', e));
       wakeTabWaiters();
       cdp.send('Runtime.runIfWaitingForDebugger', {}, sessionId).catch(() => {
         pageSessions.delete(sessionId);
+        mainRequests.delete(sessionId);
+        responses.delete(sessionId);
         wakeTabWaiters();
         if (cdp && targetId) cdp.send('Target.closeTarget', { targetId }).catch(() => {});
       });
@@ -700,6 +727,7 @@
             });
             cdp = new CdpClient(ws, timeoutMs);
             mainLoaders.clear();   // a new connection: no document of the last one is known to be shown
+            mainRequests.clear(); responses.clear(); documents.clear();
             attachedPort = port;
             // Browser.* download events are emitted on the root connection, not a page session. Register
             // before enabling downloads so a fast local/file response cannot finish between setup steps.
@@ -812,6 +840,8 @@
               frameSessions.delete(p.sessionId);
               pageSessions.delete(p.sessionId);
               mainLoaders.delete(p.sessionId);
+              mainRequests.delete(p.sessionId);
+              responses.delete(p.sessionId);
               wakeTabWaiters();
               // A closed tab must never leave the driver pointed at a dead session - nor its refs aimed at tab 0.
               if (activeSession === p.sessionId) { activeSession = null; tabEpoch++; }
@@ -914,31 +944,41 @@
               if (!p || !p.requestId) return;
               Promise.resolve(cdp.send('Fetch.failRequest', { requestId: p.requestId, errorReason: 'BlockedByClient' }, sid)).catch(() => {});
             });
-            cdp.on('Network.requestWillBeSent', p => {
+            cdp.on('Network.requestWillBeSent', (p, sid) => {
               if (!p || !p.requestId) return;
+              if (mainDocument(p, sid)) mainRequests.set(pageKey(sid), { id: p.requestId, loader: p.loaderId });
+              // Keep document status per tab. Background traffic must not fill
+              // the active page's request log or keep its auto-wait busy.
+              if (pageKey(sid) !== responseKey()) return;
               requestsStarted++;
               inflight.add(p.requestId);
               const req = p.request || {};
               netRecord(p.requestId, { method: req.method || 'GET', url: req.url || '', type: p.type || '' });
             });
-            cdp.on('Network.loadingFinished', p => {
+            cdp.on('Network.loadingFinished', (p, sid) => {
               if (!p || !p.requestId) return;
               inflight.delete(p.requestId);
+              if (pageKey(sid) !== responseKey()) return;
               netRecord(p.requestId, { bytes: Math.max(0, Math.round(Number(p.encodedDataLength) || 0)), done: true });
             });
-            cdp.on('Network.responseReceived', p => {
+            cdp.on('Network.responseReceived', (p, sid) => {
               if (!p) return;
               const r = p.response || {};
-              if (p.requestId) netRecord(p.requestId, { status: Number(r.status) || 0, url: r.url || '', type: p.type || '' });
-              if (p.type !== 'Document') return;
-              if (mainFrameId && p.frameId && p.frameId !== mainFrameId) return;
-              lastResponse = { status: Number(r.status) || 0, statusText: r.statusText || '', url: r.url || '', mimeType: r.mimeType || '', failure: null };
+              const key = pageKey(sid);
+              if (p.requestId && key === responseKey()) netRecord(p.requestId, { status: Number(r.status) || 0, url: r.url || '', type: p.type || '' });
+              if (!mainDocument(p, sid)) return;
+              if (p.requestId && mainRequests.has(key) && mainRequests.get(key).id !== p.requestId) return;
+              rememberResponse(key, p.loaderId, { status: Number(r.status) || 0, statusText: r.statusText || '', url: r.url || '', mimeType: r.mimeType || '', failure: null });
             });
-            cdp.on('Network.loadingFailed', p => {
+            cdp.on('Network.loadingFailed', (p, sid) => {
               if (!p) return;
-              if (p.requestId) { inflight.delete(p.requestId); netRecord(p.requestId, { failure: p.errorText || 'request failed', done: true }); }
+              const key = pageKey(sid);
+              if (p.requestId) inflight.delete(p.requestId);
+              if (p.requestId && key === responseKey()) netRecord(p.requestId, { failure: p.errorText || 'request failed', done: true });
               // A transport-level failure (DNS, refused, cert) never produces a response at all.
-              if (p.type === 'Document') lastResponse = { status: 0, statusText: '', url: '', mimeType: '', failure: p.errorText || 'request failed' };
+              const request = mainRequests.get(key);
+              if (mainDocument(p, sid) && (!request || request.id === p.requestId))
+                rememberResponse(key, request?.loader, { status: 0, statusText: '', url: '', mimeType: '', failure: p.errorText || 'request failed' });
             });
             cdp.on('Runtime.consoleAPICalled', p => {
               const text = (p.args || []).map(a => a.value != null ? a.value : (a.description || a.type || '')).join(' ');
@@ -957,6 +997,12 @@
               const f = p && p.frame;
               if (!f || f.parentId || !f.loaderId || (sid && frameSessions.has(sid))) return;   // a main frame of a page, never an iframe's
               mainLoaders.set(sid || '', String(f.loaderId));
+              const key = pageKey(sid);
+              if (p.type === 'BackForwardCacheRestore') {
+                mainRequests.delete(key);
+                responses.delete(key);
+              } else if (documents.has(f.loaderId)) responses.set(key, documents.get(f.loaderId));
+              else responses.delete(key);   // a new document cannot inherit the previous page's status
             });
             return cdp;
           }
@@ -1051,6 +1097,7 @@
     }
     const isolationCheckExpr = `(() => {
       const s=${inputStateExpr};
+       if(!s)return {ready:false,error:'missing synthetic input state'};
        const rd=Object.getOwnPropertyDescriptor(Element.prototype,'requestPointerLock');
        const ed=Object.getOwnPropertyDescriptor(Document.prototype,'exitPointerLock');
        const fd=Object.getOwnPropertyDescriptor(Element.prototype,'requestFullscreen');
@@ -1080,7 +1127,7 @@
       getDownloadDir: () => downloadDir,
       getDownloads: () => downloads,
       getStationIdentity: () => stationIdentity,
-      clearNavTelemetry: () => { lastResponse = null; netLog = []; netById.clear(); },
+      clearNavTelemetry: () => { responses.delete(responseKey()); mainRequests.delete(responseKey()); netLog = []; netById.clear(); },
       inflight, runtimeConsoleSessions,
       getConsoleLog: () => consoleLog.slice(),
       getDialog: () => dialog,
@@ -1200,7 +1247,7 @@
     // actually on the user's screen. Headless mode, or a headless-only binary fallback in
     // a headed request, both read as not visible.
     function visible() { return headed; }
-    return Object.assign({}, actions, stream, { chooserEventCount: () => chooserEvents, usingPersistentProfile: onPersistent, holdsSavedSignIns, exportCookies, profileFallback: () => heldFallback, setDownloadDir, alive, ownedPid, close, consoleLog: actions.readConsoleLog, networkLog: () => netLog.map(r => Object.assign({}, r)), lastDialog: () => dialog, lastResponse: () => lastResponse, tabEpoch: () => tabEpoch, visible, headed, headlessFallback: wantHeaded && binIsHeadlessOnly, attachedPort: () => attachedPort, allowLocal, profileDir, lastOrphanSweep: () => lastOrphanSweep });
+    return Object.assign({}, actions, stream, { chooserEventCount: () => chooserEvents, usingPersistentProfile: onPersistent, holdsSavedSignIns, exportCookies, profileFallback: () => heldFallback, setDownloadDir, alive, ownedPid, close, consoleLog: actions.readConsoleLog, networkLog: () => netLog.map(r => Object.assign({}, r)), lastDialog: () => dialog, lastResponse: documentResponse, tabEpoch: () => tabEpoch, visible, headed, headlessFallback: wantHeaded && binIsHeadlessOnly, attachedPort: () => attachedPort, allowLocal, profileDir, lastOrphanSweep: () => lastOrphanSweep });
   }
 
   function makeBrowserSession(deps) {
@@ -2011,6 +2058,14 @@
   function makeBrowserTools(deps) {
     deps = deps || {};
     const session = deps.session || makeBrowserSession(deps);
+    // Keep the HTTP diagnostic for the agent. A failed page's text is never source evidence.
+    const pageResponse = () => {
+      const r = session.lastResponse && session.lastResponse();
+      const status = Number(r && r.status) || 0;
+      if (status === 304 && !r.failure) return { status, failed: false, text: ' (HTTP 304, cached document)', summary: ' 304' };
+      if (status === 204 || status === 205) return { status, failed: true, text: ' (HTTP ' + status + ', no page content)', summary: ' ' + status };
+      return { ...describeResponse(r), status, failed: !!r?.failure || (status > 0 && (status < 200 || status >= 300) && status !== 304) };
+    };
     const allowVisible = deps.allowVisible === true;
     // gh#128 family: a description goes to every model on this machine, so a platform it names is this machine's
     const hostFacts = RuntimeInfo.hostFacts(String(deps.platform || process.platform));
@@ -2102,7 +2157,7 @@
             const http = describeResponse(session.lastResponse && session.lastResponse());
             return {
               content: 'Browser reached a human-verification wall at ' + host + http.text + '. This is not page content. If the Commander is available, use browser.attach for their own Chrome or browser.login when sign-in is required; otherwise report the wall plainly.' + stepInHint('captcha'),
-              summary: 'verification wall' + http.summary
+              summary: 'verification wall' + http.summary, isError: true
             };
           }
           let vis = true;
@@ -2114,7 +2169,8 @@
               : ' (headless — not visible to the user)');
           // HONEST STATUS. Without this the agent cannot tell a 403/404 from a page that simply
           // rendered nothing, and will happily read an error page back as the answer.
-          const http = describeResponse(session.lastResponse && session.lastResponse());
+          const http = pageResponse();
+          if (http.failed) return { content: 'Browser could not load ' + url + http.text, summary: 'navigation failed' + http.summary, isError: true };
           const held = session.profileNote ? session.profileNote() : '';
           return { content: 'Browser navigated to ' + url + http.text + suffix + authHint(challenge) + (held ? ' ' + held : ''), summary: 'navigated' + http.summary };
         }), { timeoutMs: NAV_TOOL_TIMEOUT_MS }),
@@ -2330,10 +2386,25 @@
           if (challenge && challenge.challenged) {
             return {
               content: 'The current page is a human-verification wall, not readable page content. Use browser.attach for the Commander\'s own Chrome or browser.login when sign-in is required; otherwise report the wall plainly.' + stepInHint('captcha'),
-              summary: 'verification wall'
+              summary: 'verification wall', isError: true
             };
           }
-          return { content: fenceExternal(clamp(await session.getText(a.selector || ''), MAX_TEXT), 'page text from the controlled browser'), summary: 'text' };
+          const failedRead = http => ({ content: 'Cannot read this page' + http.text + '. Try another source.', summary: 'read failed' + http.summary, isError: true });
+          const before = pageResponse();
+          if (before.failed) return failedRead(before);
+          const pageText = clamp(await session.getText(a.selector || ''), MAX_TEXT);
+          const after = pageResponse();
+          if (after.failed) return failedRead(after);
+          if (!pageText.trim()) return {
+            content: a.selector ? 'No visible text matched the selector. Check the page or try reading without a selector.' :
+              'The page returned no readable text. Check whether it is still loading.',
+            summary: 'no readable text', isError: true
+          };
+          // The trace outlives this tab. A later read must prove recovery
+          // independently of a previous failed navigation on another tab.
+          const verified = before.status >= 200 && before.status < 300 && before.status === after.status;
+          const stamp = verified ? ' (HTTP ' + after.status + ')' : ' (status unknown)';
+          return { content: fenceExternal(pageText, 'page text from the controlled browser'), summary: 'read ' + pageText.length + ' chars' + stamp };
         }),
       // ATTENDED LOGIN: requiresConsent stays false because the flow runs its OWN two-phase live consent
       // (open-window ask + done-wait) — the generic broker card would double-prompt. timeoutMs must outlive

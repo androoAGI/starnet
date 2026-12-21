@@ -268,11 +268,14 @@ async function publisherRun(script) {
 
     const win = rd('frontend/app/windows/workflows.js');
     const st = { propById: () => null };
-    const wf = load(win, ['function resultHTML(l, job)', 'function workOf(text)'], {
+    const wf = load(win, ['function resultHTML(l, job)', 'function workOf(text)', 'function canResend(job)'], {
       stationOf: () => st, S: { stepOut: {}, prev: {}, fix: null }, ReturnStore: undefined, secs: () => '1s', usd: () => '$0.01', NAME: a => a.toUpperCase(),
       lineWord: () => 'LINE A', ago: () => 'now', styleKept: () => false, runningJob: () => null, fixHTML: () => '', P: () => null, Pipeline: undefined
     }, LOOP);
     const job = o => Object.assign({ id: 'job-aaaa1111', status: 'delivered', text: 'job', output: 'published', usd: 0.01, runs: [{ runId: 'r1', agentId: 'pub', reason: 'done', usd: 0.01 }], notes: [] }, o);
+    const canRetry = extra => wf.resultHTML({ key: 'L', steps: [] }, job(extra)).includes('data-act="again"');
+    A.ok(canRetry({entry:'sample'}) && !canRetry({from:{line:'a'}}) && !canRetry({entry:'sendto'}) && !canRetry({entry:'steptest'}),
+      'ordinary results may retry, handoffs and partial tests may not');
     const wun = strip(wf.resultHTML({ key: 'L', steps: [] }, job({ unapproved: why })));
     A.ok(/✓ DELIVERED/.test(wun) && wun.indexOf('⚠ The review loop used all 2 passes without VERDICT: approved, so the work went on unapproved.') >= 0, 'WORKFLOWS / the OUTBOX: the job record says it went on unapproved');
     A.ok(!/unapproved/i.test(strip(wf.resultHTML({ key: 'L', steps: [] }, job({})))), '…and a clean record says nothing of it');
