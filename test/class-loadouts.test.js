@@ -633,9 +633,9 @@ A.ok(/CLASS TIER MODELS/.test(sui), 'SETTINGS surfaces a CLASS TIER MODELS mappi
 A.ok(/TIER_MODELS_KEY = 'starnet\.tierModels\.v1'/.test(sui), 'the settings writer uses the SAME key app.js reads (no new plumbing)');
 A.ok(/function wireTierModels\(body\)/.test(sui) && /wireTierModels\(host\)/.test(sui), 'the tier-model picker is wired into buildSettings');
 // 12-08 (Andrew): tier choices list EVERY connected provider (the bay/dossier catalog), not only the active one.
-A.ok(/MD\.catalog\(/.test(sui.slice(sui.indexOf('function wireTierModels'), sui.indexOf('  // P1-8 NOTIFICATION'))), 'the tier-model selects use the all-provider ModelDock catalog');
+const tmSeg = A.fnBody(sui, 'function wireTierModels(body)');
+A.ok(tmSeg && tmSeg.length < 5000 && /MD\.catalog\(/.test(tmSeg), 'the tier-model selects use the all-provider ModelDock catalog');
 A.ok(/function openRouterCatalog\(\)[\s\S]{0,400}models\/openrouter/.test(sui), 'and that shared accessor is the live /api/models/openrouter catalog');
-const tmSeg = sui.slice(sui.indexOf('function wireTierModels'), sui.indexOf('  // P1-8 NOTIFICATION'));
 A.ok(/writeTierModels\(map\)/.test(tmSeg), 'a tier-model pick persists to the store on change');
 
 // Rebuilding search results reuses the stage. Arrow keys must still move exactly one

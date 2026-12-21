@@ -425,7 +425,7 @@ const T0 = 1_800_000_000_000;
     && /#hud-activity \.ph-card\[data-state="asked"\] \.ph-agent::before \{\s*background: radial-gradient\([^;]*var\(--gold, #e9c46a\) 48%[^;]*;\s*\}/.test(css)
     && !/\[data-state="asked"\] \{/.test(css),
     'an answered question keeps the question\'s gold word and lamp (a question never wears a stop\'s look), unlit, without the gold edge of work that waits on you');
-  A.ok(js.includes("const open = get('/api/task-briefs?status=clarifying&limit=100').then(j => arr(j && j.briefs), () => null);")
+  A.ok(js.includes("const open = get('/api/task-briefs?status=clarifying&limit=100')")
     && js.includes('S.briefs = b; S.histOk = true;') && js.includes('briefs: S.briefs, agents: roster()')
     && js.includes("U.bus.on('agent.run.start', p => { onRunStart(S.feed, p, now()); if (S.active) { render(); historySoon(); } });"),
     'the history poll reads the record beside it (a failed read claims none and fails nothing), and a new turn reads it again soon');
@@ -738,20 +738,26 @@ async function verifyLinkRecovery() {
   });
   const widget = { map: new Map(), rows: node(), more: node() };
   const S = { active: true, feed: H.createFeed(), view: 'widget', widget, histOk: true };
-  let respond, signal, stamp = 30000;
+  let respond, signal, stamp = 30000, confirming = false;
   const timers = new Set();
   const ctx = {
     S, AbortController, READ_MS: 7000, now: () => stamp, arr: v => Array.isArray(v) ? v : [],
-    root: { setTimeout: fn => { timers.add(fn); return fn; }, clearTimeout: fn => timers.delete(fn) },
-    fetch: (url, opts) => { signal = opts.signal; return respond(url); },
+    root: { setTimeout: (fn, ms) => { A.ok(ms === 7000 || (confirming && ms === 1000), 'bounded HUD request'); timers.add(fn); return fn; }, clearTimeout: fn => timers.delete(fn) },
+    deskConfirm: { deskTime: () => ({open:confirming ? 1 : 0, spentMs:0}) },
+    fetch: async (url, opts) => { signal = opts.signal; return respond(url); },
     askWords: H.askWords, applySnapshot: H.applySnapshot, snapshotFailed: H.snapshotFailed,
     widgetTiles: H.widgetTiles, fmtClock: H.fmtClock, roster: () => [], onLineId: () => 'a',
     el: node, follow() {}, fitWidget() {}, setText: (n,t) => { n.textContent = t; },
     render() { S.widgetItems = H.workItems({feed: S.feed, now: stamp}); ctx.renderWidget(); }
   };
   const src = ['hudRead','poll','pollHistory','renderWidget'].map(k => A.fnBody(js, 'function ' + k + '(')).join('\n');
-  require('node:vm').runInNewContext(src, ctx);
-  const good = () => ({ ok:true, json: () => ({ runs: ['a','b','c','d'].map(id => ({agentId:id, runId:id, startedAt:5000})) }) });
+  const client = read('frontend/app/harness.js');
+  const start = client.indexOf('  async function requestJson('), end = client.indexOf('\n  // ONE fold point', start);
+  A.ok(start > 0 && end > start && !/\bfetch\s*\(/.test(js), 'HUD requests use the station JSON client');
+  Object.assign(ctx, ctx.root);
+  require('node:vm').runInNewContext(client.slice(start, end) + '\nconst Harness={api};\n' + src, ctx);
+  const good = () => ({ ok:true, status:200, json: () => ({ runs: ['a','b','c','d'].map(id => ({agentId:id, runId:id, startedAt:5000})) }) });
+  const expire = () => { for (const f of [...timers]) { timers.delete(f); f(); } };
   const offline = () => {
     A.ok([...widget.map.values()].every(v => v.clock.textContent === 'NO LINK' && v.node['aria-label'].includes('NO LINK') && !/running|quiet/i.test(v.node['aria-label'])),
       'offline clocks and accessible labels agree');
@@ -773,28 +779,46 @@ async function verifyLinkRecovery() {
   A.ok(current.items === retained, 'the pending display leaves the original items intact');
   let resolveOld;
   respond = () => new Promise(resolve => { resolveOld = resolve; });
+  confirming = true;
   const stuck = ctx.poll();
   await Promise.resolve();
   stamp += ctx.READ_MS;
-  timers.forEach(f => f());
+  expire();
   await stuck;
-  A.ok(signal.aborted && !S.fetching, 'deadline aborts and frees the poll slot');
+  A.ok(signal.aborted && !S.fetching, 'deadline frees the poll slot even while a desk confirmation is open');
+  confirming = false;
+  expire();
   offline();
-  respond = () => ({ok:false, status:503});
+  respond = () => ({ok:false, status:503, json:()=>({runs:[]})});
+  await ctx.poll();
+  offline();
+  respond = () => ({ok:true, status:200, json:()=>({ok:false, runs:[]})});
   await ctx.poll();
   offline();
   respond = good;
   await ctx.poll();
-  resolveOld({ok:true, json: () => ({runs:[]})});
+  resolveOld({ok:true, status:200, json: () => ({runs:[]})});
   await new Promise(done => setImmediate(done));
   A.ok(S.feed.snapOk && S.feed.runs.size === 4 && !widget.more.hidden && widget.more['aria-label'] === '1 more agent working. Open activity', 'recovery ignores late responses and announces one additional agent');
-  respond = () => ({ ok:true, json: () => new Promise(() => {}) });
+  respond = () => ({ ok:true, status:200, json: () => new Promise(() => {}) });
   const stalled = ctx.pollHistory();
   await new Promise(done => setImmediate(done));
-  timers.forEach(f => f());
+  expire();
   await stalled;
   offline();
-  respond = () => ({ ok:true, json: () => ({records:[], runs:[], briefs:[]}) });
+  for (const bad of [{records:[]}, {records:{}, runs:[]}, {ok:false, records:[], runs:[]}]) {
+    respond = () => ({ok:true, status:200, json:()=>bad});
+    await ctx.pollHistory();
+    A.ok(S.histOk === false, 'incomplete history is never shown as current');
+    offline();
+  }
+  respond = url => ({ ok:true, status:200, json: () => url.includes('briefs') ? {} : {records:[], runs:[]} });
+  await ctx.pollHistory();
+  A.ok(S.histOk && S.briefs === null, 'missing optional briefs do not claim an empty list or fail history');
+  respond = url => url.includes('briefs') ? Promise.reject(new Error('offline')) : {status:200, json:()=>({records:[], runs:[]})};
+  await ctx.pollHistory();
+  A.ok(S.histOk && S.briefs === null, 'failed optional read leaves history available and questions unknown');
+  respond = () => ({ ok:true, status:200, json: () => ({records:[], runs:[], briefs:[]}) });
   await ctx.pollHistory();
   A.ok(!timers.size && !S.fetchingHist && S.histOk && !widget.more.hidden, 'history body timeout releases and recovers');
 }

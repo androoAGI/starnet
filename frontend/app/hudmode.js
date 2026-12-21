@@ -739,10 +739,9 @@
   }
 
   async function post(url, body) {
-    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    let j = null; try { j = await r.json(); } catch (_) {}
-    if (!r.ok || (j && j.ok === false)) throw new Error((j && (j.error || j.reason)) || ('HTTP ' + r.status));
-    return j;
+    const r = await Harness.api.post(url, body);
+    if (!r.ok) throw new Error((r.j && (r.j.error || r.j.reason)) || Harness.api.why(r) || ('HTTP ' + r.status));
+    return r.j;
   }
 
   // One card, built once and patched in place, so an open card keeps its place and a half-typed direction
@@ -1179,8 +1178,11 @@
     // poll slot in either case and never let a late answer overwrite a retry.
     const controller = new AbortController();
     let timer;
-    const read = Promise.resolve().then(() => fetch(url, { cache: 'no-store', signal: controller.signal }))
-      .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+    // Desk confirmations can extend the client's timeout. They must not extend a live status claim.
+    const read = Harness.api.get(url, { signal: controller.signal, timeoutMs: READ_MS }).then(j => {
+      if (!j || j.ok === false) throw new Error('HUD read declined');
+      return j;
+    });
     const deadline = new Promise((_, reject) => {
       timer = root.setTimeout(() => { reject(new Error('HUD read timed out')); controller.abort(); }, READ_MS);
     });
@@ -1188,7 +1190,7 @@
   }
 
   function poll() {
-    if (!S.active || S.fetching || typeof fetch !== 'function') return;
+    if (!S.active || S.fetching) return;
     const sent = now();
     const read = S.fetching = hudRead('/api/state/snapshot');
     return read.then(snap => {
@@ -1199,15 +1201,16 @@
   }
 
   function pollHistory() {
-    if (!S.active || S.fetchingHist || typeof fetch !== 'function') return;
+    if (!S.active || S.fetchingHist) return;
     const get = hudRead;
     // the questions still waiting on you, from the station's own record (questionOpen): a failed read claims none (null)
     // and never fails the history beside it
-    const open = get('/api/task-briefs?status=clarifying&limit=100').then(j => arr(j && j.briefs), () => null);
+    const open = get('/api/task-briefs?status=clarifying&limit=100').then(j => Array.isArray(j.briefs) ? j.briefs : null, () => null);
     const read = S.fetchingHist = Promise.all([get('/api/subagents'), get('/api/runs?agent=*&limit=40'), open]);
     return read.then(([w, h, b]) => {
       if (S.fetchingHist !== read) return;
-      S.workers = arr(w && w.records); S.finished = arr(h && h.runs); S.briefs = b; S.histOk = true;
+      if (!Array.isArray(w.records) || !Array.isArray(h.runs)) throw new Error('Incomplete activity history');
+      S.workers = w.records; S.finished = h.runs; S.briefs = b; S.histOk = true;
     }).catch(() => { if (S.fetchingHist === read) S.histOk = false; })
       .finally(() => { if (S.fetchingHist === read) { S.fetchingHist = false; render(); } });
   }

@@ -5,7 +5,11 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const source = fs.readFileSync(require.resolve('../frontend/app/stationui.js'), 'utf8');
 const picker = fs.readFileSync(require.resolve('../frontend/app/modelpicker.js'), 'utf8');
-const section = source.slice(source.indexOf("  const TIER_MODELS_KEY ="), source.indexOf('  // P1-8 NOTIFICATION'));
+const { fnBody } = require('./_fnbody');
+const start = source.indexOf('  const TIER_MODELS_KEY =');
+const wire = fnBody(source, 'function wireTierModels(body)');
+assert.ok(start >= 0 && wire && source.indexOf(wire) > start && wire.length < 5000);
+const section = source.slice(start, source.indexOf(wire) + wire.length);
 
 // a tiny DOM: enough for ModelPicker.fillOptions (options, optgroups) and the tier selects
 function el(tag) {
