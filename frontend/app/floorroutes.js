@@ -5,7 +5,7 @@ const FloorRoutes = (() => {
   let chosen='', step=0, moving=false, engine, scene, frame, draft=null, highlightOnly=false, review=null;
   const pulses=new Map(), owns=id=>/^wf_[a-f0-9]{24}_d[0-5]$/.test(id);
   let watcher, resizeTimer;
-  const panel=()=>typeof document!=='undefined' && document.querySelector('#terms .ws-docked.gd-docked:not(.term-min-hidden)');
+  const panel=()=>typeof document!=='undefined' && document.querySelector('#terms .ws-docked.gd-docked:not(.term-suspended)');
   function reviewShare(cv) {
     const sheet=moving && panel();
     if(!sheet || !cv.clientHeight || !sheet.offsetHeight) return null;

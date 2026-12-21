@@ -683,7 +683,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
     }
     /* Work occupies the chat area on phones. Keep the two-step route and
        output in view without moving the dock or shrinking the keys. */
-    & #terms .term.wfw-win.ws-docked:not(.term-min-hidden) {
+    & #terms .term.wfw-win.ws-docked:not(.term-suspended) {
       &:not(.gd-sized,:has(.ws-studio,.wi-review)):is(.gd-docked,:not(.gd-sheet)) {
         height: min(calc(58vh * var(--sn-unzoom,1)),420px) !important;
         max-height: calc(var(--term-band) - 20px) !important;

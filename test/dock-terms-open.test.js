@@ -48,40 +48,57 @@ for (const t of TERMS) {
 A.ok(/function openTerm\(key, section\)[\s\S]{0,300}const def = BUILDERS\[key\]/.test(sui),
   'openTerm(key) resolves the SAME BUILDERS map (dock button + projection deep-links share one open path)');
 
-// A press can arrive while a Work child or a different window is covering the editor.
+// Use the real toggle, including the guard, without building an entire station.
 {
   const events = [], ctx = {
-    open: {}, minimized: {}, U: { zTop: () => 9 }, sfx() {},
-    minimizeTerm(k) { ctx.minimized[k] = true; events.push('hide ' + k); },
-    restoreTerm(k) { delete ctx.minimized[k]; events.push('restore ' + k); }
+    open: {}, suspended: {}, U: { zTop: () => 20 }, sfx() {},
+    termFocusables: () => [], windowDirty: w => !!w.dirty,
+    setTimeout: () => 1, clearTimeout() {},
+    closeTerm(k) { events.push('close ' + k); delete ctx.open[k]; },
+    resumeTerm(k) { delete ctx.suspended[k]; events.push('resume ' + k); }
   };
-  const src = [A.fnBody(sui, 'function toggleDockWindows('), A.fnBody(sui, 'function workDockKeys()'), A.fnBody(sui, 'function toggleWork()')].join('\n');
+  const src = ['toggleDockWindows', 'toggleTerm', 'requestCloseTerm', 'workDockKeys', 'toggleWork']
+    .map(name => A.fnBody(sui, 'function ' + name + '(')).join('\n');
   require('node:vm').runInNewContext(src, ctx);
+  const mount = (key, zIndex, viaWork = false) => ctx.open[key] = {
+    style: { zIndex }, focus: () => events.push('focus ' + key),
+    querySelector: sel => sel === '.work-path[data-via-work] .work-back' && viaWork
+  };
   A.ok(/StationUI\.toggleWork\(\)/.test(fs.readFileSync(require.resolve('../frontend/app/navdock.js'), 'utf8')),
-    'the Work key handles an existing window before it considers opening Home');
+    'Work checks for a mounted destination before opening Home');
   A.eq(ctx.toggleWork(), false, 'first press may open Home');
   for (const key of ['tasks','automation','deliverables']) {
-    ctx.open[key] = { style:{ zIndex: '4' }, querySelector: () => null };
+    mount(key, 4);
     A.eq(ctx.toggleWork(), false, 'direct ' + key + ' does not steal Work');
   }
-  const draft = { style: { zIndex: '1' }, value: 'keep this draft' };
-  ctx.open.workflows = draft;
-  A.ok(ctx.toggleWork() && ctx.toggleWork(), 'repeat presses handled without rebuilding Home');
-  A.eq(events.splice(0), ['hide workflows','restore workflows'], 'the same draft collapses and comes back');
-  ctx.minimized.workflows = true;
-  ctx.open.tasks = { style: { zIndex: '2' }, querySelector: sel => sel === '.work-path[data-via-work] .work-back' };
-  ctx.open.apps = { style: { zIndex: '3' } };
+  mount('workflows', 9);
+  A.ok(ctx.toggleWork(), 'second press handles Work');
+  A.eq(events.splice(0), ['close workflows'], 'the Work key closes its frontmost panel');
+  A.eq(ctx.toggleWork(), false, 'next press may open Home again');
+
+  const draft = mount('workflows', 10);
+  ctx.suspended.workflows = true;
+  mount('tasks', 2, true);
+  mount('apps', 6);
   ctx.toggleWork();
-  A.eq(ctx.open.tasks.style.zIndex, '2', 'a repeated Work press collapses even a buried child');
   ctx.toggleWork();
-  A.eq(events, ['hide tasks', 'restore tasks'], 'nested Work sheet is the one toggled');
-  A.ok(ctx.open.workflows === draft && ctx.minimized.workflows, 'hidden editor was left intact');
-  events.length = 0;
-  for (const other of ['agents','connectors','apps']) {
-    ctx.open[other] = { style: { zIndex: '1' } };
-    ctx.toggleDockWindows([other]);
-    ctx.toggleDockWindows([other]);
-    A.eq(events.splice(0), ['hide ' + other, 'restore ' + other], 'buried ' + other + ' collapses, then restores');
+  A.eq(events.splice(0), ['focus tasks', 'close tasks'], 'raise a buried Work detail, then close it');
+  A.ok(ctx.open.workflows === draft && ctx.suspended.workflows, 'the parent kept for Back stays intact');
+  ctx.toggleWork();
+  A.eq(events.splice(0), ['resume workflows'], 'the Work key can return to the draft');
+  delete ctx.open.workflows;
+  for (const key of ['agents','connectors','apps']) {
+    const w = mount(key, 1);
+    const warning = { hidden: true };
+    w.dirty = true;
+    w.querySelector = () => warning;
+    ctx.toggleDockWindows([key]);
+    A.eq(events.splice(0), ['focus ' + key], 'raise a covered ' + key + ' without arming discard');
+    ctx.toggleDockWindows([key]);
+    A.ok(ctx.open[key] === w && !warning.hidden && w._closeArmed, key + ' warns before closing an edited panel');
+    ctx.toggleDockWindows([key]);
+    A.eq(events.splice(0), ['close ' + key], 'a confirmed press closes ' + key + ' once');
+    A.ok(w._userClosed, 'a dock close has the same semantics as X');
   }
 }
 A.report('dock-terms-open.test');

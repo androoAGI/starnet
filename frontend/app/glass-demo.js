@@ -19,7 +19,6 @@
   const windowPaths = {
     maximize:'M3 3h10v10H3zM3 5h10',
     restore:'M6 3h7v7M3 6h7v7H3z',
-    minimize:'M3 11h10',
     close:'M4 4l8 8M12 4l-8 8'
   };
   const svgIcon = path => '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="'+path+'"/></svg>';
@@ -112,7 +111,7 @@
     return { center, x:x/z, width:(end-x)/z, top:((top ? top.bottom : 0)+10)/z, bottom:((bottom ? bottom.top : innerHeight)-10)/z };
   }
   function seat(w, s, animate = false, measuredBand) {
-    if (!w.isConnected || w._closing || s.exiting || w.classList.contains('term-min-hidden') || !s.docked) return;
+    if (!w.isConnected || w._closing || s.exiting || w.classList.contains('term-suspended') || !s.docked) return;
     const b = measuredBand || band(), available = Math.max(160,b.bottom-b.top);
     // Catalogs need room below their search/category controls on first open.
     // An explicit drag/keyboard height still wins, exactly as for every other sheet.
@@ -176,7 +175,7 @@
       s.docked = true; s.expanded = d.expanded === true; s.height = Number.isFinite(d.height) && d.height > 0 ? d.height : null;
       seat(w,s);
     };
-    w._animateSheet = (phase, done) => moveSheet(w,s,phase === 'restore',done);
+    w._closeSheet = done => moveSheet(w,s,false,done);
     const controls = document.createElement('span'); controls.className = 'gd-controls';
     const button = (label, action) => {
       const b = document.createElement('button'); b.type='button'; b.textContent=label;
@@ -185,7 +184,6 @@
       b.addEventListener('click',e=>{e.stopPropagation();action();}); controls.append(b); return b;
     };
     s.dock = button('DOCK',()=>{s.docked=true;s.expanded=false;seat(w,s,true);remember();});
-    paintWindowButton(button('MINIMIZE',()=>w._minimize()),'minimize','Minimize window');
     s.expand = button('EXPAND',()=>{
       if (!s.docked) s.docked=true;
       s.expanded=!s.expanded;seat(w,s);remember();
@@ -196,10 +194,6 @@
       close.addEventListener('mousedown',e=>e.stopPropagation());
       close.addEventListener('dblclick',e=>e.stopPropagation());
     }
-    head.addEventListener('dblclick',e=>{
-      if(e.target.closest('button'))return;
-      e.preventDefault();e.stopImmediatePropagation();w._minimize();
-    },true);
     head.insertBefore(controls,head.querySelector('.term-x'));
     const pull = document.createElement('button'); pull.className='gd-pull'; pull.type='button';
     pull.setAttribute('aria-label','Resize panel height. Drag or use arrow keys.');
@@ -253,7 +247,7 @@
       window.addEventListener('mousemove',move);
       window.addEventListener('mouseup',()=>{
         window.removeEventListener('mousemove',move);
-        if(!moved){w._lastDragMoved=false;seat(w,s);}
+        if(!moved)seat(w,s);
       },{once:true});
     },true);
     // Mutation delivery happens before paint: no centered CRT frame before docking.

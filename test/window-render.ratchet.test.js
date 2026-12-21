@@ -8,7 +8,7 @@
         they mark it stale through StationUI.invalidate. (Six quest stores each called rerender('quests', false) on every
         sync, so one tick rebuilt the QUEST LOG up to six times, and each rebuild ran their syncs again.)
      2. ONE PAINT PER FRAME — the real invalidate/flushStale/paintStale, executed: any number of pokes in a frame is one
-        paint; a closed window costs nothing; a minimized one is owed its paint until it is restored; a poke during the
+        paint; a closed window costs nothing; a suspended one is owed its paint until it is restored; a poke during the
         window's own build is owed to that build; a named section repaints only itself; a window's own background repaint
         ('*', SETTINGS) is used for whole-window pokes.
      3. WINDOW SCOPE — the real makeWindowScope, executed: dispose stops every timer, listener, bus subscription and owned
@@ -66,18 +66,18 @@ const slice = header => { const b = A.fnBody(sui, header); A.ok(b.length > 40 &&
 const contract = slice('  function invalidate(') + '\n' + slice('  function paintStale(') + '\n' + slice('  function flushStale(');
 function rig() {
   const frames = [];
-  const run = new Function('open', 'minimized', 'nextFrame', `
+  const run = new Function('open', 'suspended', 'nextFrame', `
     const staleWins = {}, staleFresh = {}; let staleFrame = 0;
     ${contract}
     return { invalidate, flushStale, staleWins };`);
-  const open = {}, minimized = {};
-  const api = run(open, minimized, fn => { frames.push(fn); return frames.length; });
+  const open = {}, suspended = {};
+  const api = run(open, suspended, fn => { frames.push(fn); return frames.length; });
   const win = () => {
     const w = { paints: 0, building: false, _render(swap) { this.paints++; this.lastSwap = swap; }, _isBuilding() { return this.building; } };
     return w;
   };
   const frame = () => { const fs2 = frames.splice(0); fs2.forEach(f => f()); return fs2.length; };
-  return Object.assign(api, { open, minimized, frames, frame, win });
+  return Object.assign(api, { open, suspended, frames, frame, win });
 }
 {
   const r = rig(), w = r.win(); r.open.quests = w;
@@ -93,11 +93,11 @@ function rig() {
   A.eq(r.invalidate('settings'), false, 'a closed window: invalidate says so');
   A.eq(r.frames.length, 0, '...and costs no frame');
 
-  const m = r.win(); r.open.notifs = m; r.minimized.notifs = true;
+  const m = r.win(); r.open.notifs = m; r.suspended.notifs = true;
   r.invalidate('notifs'); r.frame();
-  A.eq(m.paints, 0, 'a minimized window is not painted while nobody can see it');
-  A.ok(r.staleWins.notifs === true, '...its paint stays owed for restoreTerm');
-  A.ok(/const owedPaint = staleWins\[key\], owedFresh = !!staleFresh\[key\]; delete staleWins\[key\]; delete staleFresh\[key\];\s*if \(owedPaint && key !== 'agents'\) \{ try \{ paintStale\(w, owedPaint, owedFresh\); \} catch \(_\) \{\} \}/.test(A.fnBody(sui, '  function restoreTerm(')), 'restoreTerm pays the owed paint once, when the window is seen again');
+  A.eq(m.paints, 0, 'a suspended window is not painted while nobody can see it');
+  A.ok(r.staleWins.notifs === true, '...its paint stays owed for resumeTerm');
+  A.ok(/const owedPaint = staleWins\[key\], owedFresh = !!staleFresh\[key\]; delete staleWins\[key\]; delete staleFresh\[key\];\s*if \(owedPaint && key !== 'agents'\) \{ try \{ paintStale\(w, owedPaint, owedFresh\); \} catch \(_\) \{\} \}/.test(A.fnBody(sui, '  function resumeTerm(')), 'resumeTerm pays the owed paint once, when the window is seen again');
 
   const b = r.win(); r.open.tasks = b; b.building = true;
   r.invalidate('tasks');
@@ -170,8 +170,8 @@ function rig() {
 {
   const closeTerm = slice('  function closeTerm(');
   const run = new Function('closeTermSrc', `
-    const open = {}, minimized = {}, staleWins = { quests: true };
-    const removeChip = () => {}, sfx = () => {}, syncBB = () => {}, syncScrim = () => {};
+    const open = {}, suspended = {}, staleWins = { quests: true };
+    const sfx = () => {}, syncBB = () => {}, syncScrim = () => {};
     const document = { getElementById: () => null };
     eval(closeTermSrc);
     let disposed = 0;

@@ -66,7 +66,7 @@
   html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #crew-show { min-width: 30px; min-height: 92px; padding: 10px 6px; font-size: 14px; letter-spacing: 2px; }
 
   /* ---- THE DOCK: the desk's transport bar, one row of equal keys. Pinned widgets and the context gauge are desk
-     instruments; a minimized window's chip takes its own row above the keys. The groups butt together so their black
+     instruments. The groups butt together so their black
      bays read as ONE bar (vector.css 19), and each key's own 2px margins cut the channels between the keys, as on the
      desk. (A gap between the groups broke the bar into four trays with chrome showing between them.) ---- */
   html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #bottombar {
@@ -74,10 +74,7 @@
     padding: calc(5px * var(--cz)) calc(6px * var(--cz)) !important;
     min-height: calc(50px * var(--cz));
   }
-  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #bottombar:has(#term-strip > *) { flex-wrap: wrap; }
   html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #bottombar > :is(#wr-bot, .bb-right) { display: none; }
-  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #bottombar > #term-strip { order: -1; flex: 0 0 100%; max-width: 100%; overflow-x: auto; }
-  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #bottombar > #term-strip:empty { display: none; }
   html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #bottombar > .bb-group:not([hidden]) { flex: 1 1 0; min-width: 0; margin: 0 !important; }
   /* a phone's tab bar: the glyph over the name, centred as one block, so five docks fit as well as four. VT323 seats its
      capitals low in the line, so the glyph tucks 3px into the name's line: the gaps above, between and below read even.

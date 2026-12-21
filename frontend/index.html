@@ -790,8 +790,7 @@
       <span id="si-badge" style="display:none"></span>
       <span id="up-badge" style="display:none"></span>
     </div>
-    <!-- WIDGET RAIL (widgets.js) — the bottom bar's dead middle; #term-strip (stationui.js) docks
-         AFTER this, just before .bb-right, so minimized-window chips keep their own room -->
+    <!-- Bottom widget rail between the dock keys and the context gauge. -->
     <div id="wr-bot" class="widget-rail" data-rail="bot" role="group" aria-label="Pinned widgets (bottom rail)"></div>
     <div class="bb-right">
       <!-- CONTEXT-WINDOW gauge, engraved into the bar (replaces the per-desk memory core).
@@ -805,7 +804,7 @@
       </span>
       <!-- UPLINK / ONLINE / save-dot moved UP into the #topbar instrument cluster (topbar.js);
            ids preserved there so their writers (main.js, stationui.js) are untouched. Context stays
-           here — it's session-local and belongs near the model dock; the term-strip gains this room. -->
+           here — it's session-local and belongs near the model dock. -->
     </div>
   </footer>
 

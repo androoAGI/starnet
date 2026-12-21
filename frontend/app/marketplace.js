@@ -314,8 +314,8 @@ const Marketplace = (() => {
         '<div class="mkt-bar" id="mkt-bar"></div>' +
         '<div class="mkt-stage" id="mkt-stage"></div>' +
       '</div>';
-    // The normal window manager owns the frame, focus, drag, resize, minimize and saved geometry.
-    // Keep this mounted host intact when it is minimized so recipe/summon drafts survive restore.
+    // The normal window manager owns the frame, focus, drag, resize and saved geometry.
+    // Keep this mounted host intact during HUD mode so recipe/summon drafts survive.
     const mounted = root;
     StationUI.toggleTerm('marketplace', plainTitle(), body => {
       body.classList.add('mkt-window-body');

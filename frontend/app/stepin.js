@@ -14,8 +14,8 @@
    SECRECY. Keys and pastes go page → sidecar → Chrome and nowhere else: nothing typed here is stored, logged or
    shown to the agent, and the agent is frozen (its browser tools are refused) until the handoff settles.
 
-   SHAPE. A registered station window ('stepin'): it rises from the bottom dock between CREW and COMMS, resizes and
-   minimizes like every other window. The view itself is StepIn.mount(host) → unmount(), so it can later live inside
+   SHAPE. A registered station window ('stepin'): it rises from the bottom dock between CREW and COMMS, and
+   resizes like every other window. The view itself is StepIn.mount(host) → unmount(), so it can later live inside
    another window (the OUTPUT browser lane) without a rewrite. Glass recipes only; matte, no glow. */
 'use strict';
 
