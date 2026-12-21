@@ -1389,23 +1389,38 @@ const WorkflowsWindow = (() => {
   const saveInterrupted = job => job.status === 'stopped' && job.stop?.code === 'station_fault' &&
     /\b(?:EPERM|EBUSY|EACCES)\b.*rename.*line-jobs\.json/i.test(job.stop.why || job.error || '');
   function runEvidence(row) {
-    const good = (row.toolTrace || []).filter(t => t.ok === true && !t.isError);
+    const trace = row.toolTrace || [];
     // web_fetch can finish successfully with a refusal, and web_search with no hits.
     // Count only returned results and pages. Never turn a site refusal into a source.
     const names = [], canon = name => String(name || '').replace(/_/g, '.');
-    let web = false;
-    for (const t of good) {
+    // Older builds recorded error pages as successful reads. A new read
+    // with its own 2xx receipt can also prove recovery on a different tab.
+    let web = false, attempted = false, blocked = false;
+    for (const t of trace) {
       const name = canon(t.name);
+      const ok = t.ok === true && !t.isError;
+      if (['web.search','web.fetch','browser.navigate','browser.get.text'].includes(name)) attempted = true;
+      if (name === 'browser.navigate') {
+        if (!ok || /verification wall|failed|\b(?:[1345]\d\d|20[45])\b/i.test(t.summary || '')) blocked = true;
+        else if (/^navigated 2\d\d$/i.test(t.summary || '')) blocked = false;
+        if (blocked) continue;
+      }
+      if (!ok) continue;
       if (name === 'web.search' || name === 'web.fetch') {
         if (!(name === 'web.search' ? /^[1-9]\d* result/i : /^[1-9]\d* chars/i).test(t.summary || '')) continue;
         web = true;
       }
       // Navigation alone, including HTTP 200, is not a successful read.
-      if (name === 'browser.get.text' && /^read [1-9]\d* chars$/i.test(t.summary || '')) web = true;
+      if (name === 'browser.get.text') {
+        const receipt = /^read [1-9]\d* chars( \(HTTP 2\d\d\))?$/i.exec(t.summary || '');
+        if (!receipt || (blocked && !receipt[1])) continue;
+        web = true;
+      }
       names.push(t.name);
     }
-    if (row.toolsOk === 0 && !row.artifacts?.length && !good.length) return 'text';
-    return { web, label: names.length ? (typeof ToolWords !== 'undefined' ? ToolWords.tally(names) : names.join(', ')) : '' };
+    if (!attempted && row.toolsOk === 0 && !row.artifacts?.length && !names.length) return 'text';
+    const otherWork = !!row.artifacts?.length || names.some(n => !/^(?:web|browser|tool)[_.]/.test(n));
+    return { web, attempted, otherWork, label: names.length ? (typeof ToolWords !== 'undefined' ? ToolWords.tally(names) : names.join(', ')) : '' };
   }
   function readEvidence(job) {
     if ((job.status !== 'delivered' && !saveInterrupted(job)) || job.runs?.length !== 1 || demoStation()) return;
@@ -1705,8 +1720,11 @@ const WorkflowsWindow = (() => {
     const fault = typeof saveInterrupted === 'function' && saveInterrupted(job);
     const evidence = (ok || fault) && l.single && S.proof?.[job.id], plain = evidence === 'text';
     const proof = plain ? 'text' : evidence?.label;
-    const webMiss = ok && l.single && typeof webRequest === 'function' && webRequest(job.text) && !evidence?.web;
     const delivered = ok && (job.runs || [])[0];
+    const step = l.single && l.steps?.[0];
+    const sameStep = step && step.id === delivered?.dockId && step.agentId === delivered?.agentId;
+    const wantsWeb = typeof webRequest === 'function' && (webRequest(job.text) || (sameStep && webRequest(step.brief)));
+    const webMiss = ok && l.single && !evidence?.web && (wantsWeb || (evidence?.attempted && !evidence.otherWork));
     // the TO REVIEW row this delivered run still waits on (ReturnStore's ledger) — none once it was rated, or if it was never folded
     const waitRow = delivered && delivered.runId && typeof ReturnStore !== 'undefined' && ReturnStore.pendingRows ? (ReturnStore.pendingRows().find(r => r && r.runId === delivered.runId) || null) : null, waits = !!waitRow;
     // (a refusal counted on one record spans the refusals, not a run: no "took")
@@ -1769,6 +1787,7 @@ const WorkflowsWindow = (() => {
     let h = '<section class="wfw-sec wfw-result"><div class="wfw-rhead">' + head + '<span class="wfw-rmeta">' + esc(meta) + '</span></div>'
       + prov
       + (proof ? '<div class="wfw-note">' + (plain ? 'No successful tool calls or saved files recorded.' : esc(proof)) + '</div>' : '')
+      + (ok && !webMiss && evidence?.attempted && !evidence.web ? '<p class="wfw-note">No web results verified.</p>' : '')
       + ((webMiss || fault) && !job.from ? '<button type="button" class="bb" data-act="check-web">' + (fault ? 'REVIEW IN INBOX' : 'CHECK WEB ACCESS IN INBOX') + '</button>' : '')
       + (why ? '<p class="wfw-why">' + esc(why) + '</p>' : '')
       + (held ? heldHTML(job) : job.continuation ? unstartedHTML(job) + runningStopHTML(job) : '')
