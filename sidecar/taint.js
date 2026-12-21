@@ -79,6 +79,8 @@
   function isUntrustedSource(tool, call) {
     const cap = String((tool && tool.capability) || '');
     if (cap === 'web' || CONNECTOR_CAP.test(cap) || PLUGIN_CAP.test(cap)) return true;
+    // An immutable group snapshot still contains content from a user or another agent.
+    if (tool && tool.name === 'group.read') return true;
     // Attachments are parked inside the ordinary workspace jail so the existing fs tools can read them. The
     // jail proves WHERE the bytes live, not WHO authored them. Treat a read from that provenance-stamped folder
     // like the upload that created it; otherwise a poisoned document can bypass the web/MCP taint boundary.

@@ -22,6 +22,12 @@ StarNet 0.17.0 brings a new first meeting with your Overseer, redesigned station
 - Tap the open Work, Crew, Connect or Apps button again to collapse it. Reopen it to return to your draft. Long notifications and tool records on an agent’s desk put the details behind a short summary.
 - Voice input handles a quick release or a cancelled hold while the microphone is getting ready. Cancelling a take preserves what you typed. Voice features depend on microphone permission and your configured speech service.
 
+### Talk to your crew
+
+- In a group, **Lead** keeps one agent in charge of replies. Choose **Discussion** to hear everyone in order, or **Independent** to get separate answers followed by a comparison from the lead. These modes use one turn per member, plus a turn for the comparison in Independent mode. Type **@name** to ask just one member.
+- Choose **Make lead** in the agent list. Follow each agent’s progress, jump to new replies and retry a failed answer even when someone else finishes later.
+- Group chats can use their approved project folder. Each agent keeps its own permissions. Share files up to 8 MiB each, including screenshots for models that support images.
+
 ### Build and run work
 
 - Place computers and displays in rooms, assign an agent to a Duty Console and follow a job across its workflow steps. Existing conveyor workstations and saved schedules carry forward.

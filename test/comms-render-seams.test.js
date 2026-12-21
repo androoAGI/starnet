@@ -273,7 +273,8 @@ const { makeStationControlTools } = require('../sidecar/tools/builtin/station-co
   A.ok(/function renderFlow\(body, text, steps, files, clean, live\)/.test(gc), 'the group transcript draws a reply flow');
   A.ok(/body\.append\(Chat\.toolRailOf\(batch\)\)/.test(gc), 'with the one-on-one chips (Chat.toolRailOf)');
   A.ok(/m\.flow && Array\.isArray\(m\.flow\.steps\) && m\.flow\.steps\.length[\s\S]{0,120}renderFlow\(body, m\.flow\.text, m\.flow\.steps/.test(gc), 'a finished reply with calls renders its flow');
-  A.ok(/renderFlow\(n\._gcBody, t\.draft \|\| '', t\.draftSteps \|\| \[\]/.test(gc) && !/n\._gcBody\.textContent = t\.draft/.test(gc), 'a streaming draft renders its flow (markdown + chips), never raw textContent');
+  A.ok(/const steps = t\.approval \? \(t\.draftSteps \|\| \[\]\)\.filter\(step => step\.done\) : t\.draftSteps \|\| \[\]/.test(gc), 'while awaiting approval the draft shows only finished tool calls');
+  A.ok(/renderFlow\(n\._gcBody, t\.draft \|\| '', steps, fileRefs\(/.test(gc) && !/n\._gcBody\.textContent = t\.draft/.test(gc), 'a streaming draft renders its flow (markdown + chips), never raw textContent');
   A.ok(/Fork\.liveText\(s\)/.test(gc), 'a draft never shows a choice marker being typed');
   const chat = read('frontend/app/chat.js');
   A.ok(/function toolRailOf\(steps\)[\s\S]{0,700}chipNode\([\s\S]{0,300}foldChipResult\(chip/.test(chat), 'toolRailOf builds the same chip DOM and folds the same result (held stays neutral)');

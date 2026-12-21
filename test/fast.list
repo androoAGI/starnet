@@ -4,6 +4,8 @@ test/overseer.test.js
 test/overseer-recall.test.js
 test/chat-file-drop.test.js
 test/group-sessions.test.js
+test/group-rounds.test.js
+test/group-run-files.test.js
 test/group-message-attachments.test.js
 test/bay-name-legibility.test.js
 test/group-sessions.edge.test.js
