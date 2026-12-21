@@ -2706,7 +2706,7 @@ const Chat = (() => {
     if (!ws || !ws.id) return;
     const id = String(ws.id), key = 'stream:' + id;
     try {
-      const r = await fetch('/api/task-briefs?key=' + encodeURIComponent(key) + '&status=clarifying&limit=1', { cache: 'no-store', signal: AbortSignal.timeout?.(15000) });
+      const r = await fetch('/api/task-briefs?key=' + encodeURIComponent(key) + '&status=clarifying&limit=1', { cache: 'no-store', signal: U.timeoutSignal(15000) });
       if (!r.ok) return;
       const j = await r.json();
       if (!activeWs || activeWs.id !== id || isBusy()) return;
@@ -8966,6 +8966,7 @@ const Chat = (() => {
       lastReal = m;
     }
     flushDeliverablesBefore(null);   // files newer than the last stored turn (or from turns without a stamp)
+    if (!onlyTurns && activeWs && activeWs.goalLoop) replayGoalNotice(activeWs);
     } finally { renderingHistory = false; }   flushHistoryScroll();   // future LIVE rows animate again; the replay's rows owed one follow, paid now
     // STRANDED-USER LAW: a reload/switch onto a stream whose LAST turn failed (error:true) must not leave the
     // Commander with a dead thread and no way out — load() wiped the live recovery chips. Re-offer a plain retry
@@ -8973,13 +8974,6 @@ const Chat = (() => {
     if (!onlyTurns && lastReal && lastReal.role === 'assistant' && (lastReal.error || lastReal.stopped) && !isBusy()) {
       if (lastReal.stopped) offerTryAgain();
       else offerRetry(null);
-    }
-    // History reconciliation can replace the initial DOM after the question read.
-    if (!onlyTurns && activeWs && activeWs.goalLoop && typeof GoalLoop !== 'undefined') {
-      const s = goalOf(activeWs);
-      if (s && s.status === 'paused' && s.pausedReason === GoalLoop.INTERRUPTED) {
-        localLine('⏸ session goal paused. ' + s.pausedReason + ' Use /goal resume when ready.');
-      }
     }
   }
 
@@ -10335,6 +10329,12 @@ const Chat = (() => {
     return ws.goalLoop || null;
   }
   function persistGoal() { if (onTurn) onTurn(); }   // the loop state is part of the ws record → App.persist writes it
+  function replayGoalNotice(ws) {
+    const s = goalOf(ws);
+    if (s && s.status === 'paused' && s.pausedReason === GoalLoop.INTERRUPTED) {
+      localLine('⏸ session goal paused. ' + s.pausedReason + ' Use /goal resume when ready.');
+    }
+  }
   const FALLBACK_SLASH_COMMANDS = Object.freeze([
     Object.freeze({ name: 'retry', desc: 're-run the last turn', action: 'retry' }),
     Object.freeze({ name: 'stop', desc: 'interrupt the running turn', action: 'stop' }),
@@ -11801,11 +11801,11 @@ const Chat = (() => {
     const routedTaskReply = pending && typeof TaskIntent !== 'undefined' && TaskIntent.routeReply ? TaskIntent.routeReply(text) : null;
     const taskAction = (opts && opts.taskAction) || (routedTaskReply && routedTaskReply.action) || '';
     if (Channels.isBusy(ws.id)) return;   // one run per stream — but OTHER streams may be running concurrently
-    const stepGoal = typeof GoalLoop !== 'undefined' && goalOf(ws), stepRevision = stepGoal && stepGoal.revision;
-    if (!goalContinuation && stepGoal && GoalLoop.isActive(stepGoal)) judgeGoalTurn(ws, null, false);
     // a hand-off PREPARED while COMMS was busy (prefill's handedAsk), sent now from ITS session and still holding the prepared ask: this run is the quest's
     if (!questId && !retry && !goalContinuation && ws.handedAsk && String(text == null ? '' : text).indexOf(ws.handedAsk.ask) >= 0) questId = ws.handedAsk.questId;
     if (questId && ws.handedAsk) ws.handedAsk = null;   // taken (or the quest was handed over directly): no later message of this session inherits it
+    const stepGoal = typeof GoalLoop !== 'undefined' && goalOf(ws), stepRevision = stepGoal && stepGoal.revision;
+    if (!goalContinuation && stepGoal && GoalLoop.isActive(stepGoal)) judgeGoalTurn(ws, null, false);
     const starterId = !retry && !goalContinuation && typeof StarterStore !== 'undefined' ? StarterStore.claimDraft(ws.id, text) : null;
     if (typeof Workstreams !== 'undefined' && Workstreams.connectorHandoff(ws.id)) Workstreams.setConnectorHandoff(ws.id, null);
     warmChat();   // D1 WARMTH: sending to the focused stream is real engagement — keep the chat-stare alive
