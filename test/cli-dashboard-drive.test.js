@@ -48,7 +48,7 @@ function fakeStation(opts) {
     const u = new URL(req.url, 'http://x');
     let body = '';
     req.on('data', d => { body += d; });
-    req.on('end', () => {
+    req.on('end', async () => {
       const p = u.pathname;
       let b = null; try { b = body ? JSON.parse(body) : null; } catch (_) {}
       hits.push({ method: req.method, path: p + u.search, body: b });
@@ -86,6 +86,8 @@ function fakeStation(opts) {
         const rec = { runId, body: b, res, at: Date.now() };
         runs.push(rec);
         if (b.internal) {   // the goal judge: answered on its own stream, never the feed (as the real observer does)
+          if (o.judgeError) return json(res, 503, { error: 'judge offline' });
+          if (o.holdJudge) await o.holdJudge;
           res.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
           res.write(JSON.stringify({ name: 'agent.run.start', payload: { runId, agentId: b.agentId } }) + '\n');
           res.write(JSON.stringify({ name: 'agent.token', payload: { runId, delta: '{"verdict":"continue","reason":"more to do"}' } }) + '\n');
@@ -164,6 +166,7 @@ const UP = '\x1b[A', DOWN = '\x1b[B', ESC = '\x1b';
     await d.keys('/goal ship the thing\r', 500);
     const s1 = d.userRuns()[0];
     A.ok(!!s1 && /session goal/i.test(s1.body.messages[0].content), 'control: /goal sends its first step');
+    A.eq(s1.body.goalContinuation, true, 'a terminal goal step retains its automated origin');
     d.st.end(s1.runId, 'I did part of it.');
     await sleep(1200);
     A.eq([d.judges().length, d.userRuns().length], [1, 2], 'control: the judge ran once and step 2 went out');
@@ -171,6 +174,31 @@ const UP = '\x1b[A', DOWN = '\x1b[B', ESC = '\x1b';
     await d.done();
   }
 
+  {
+    const d = await boot({ judgeError: true });
+    await d.keys('/goal review my notes\r', 400);
+    d.st.end(d.userRuns()[0].runId, 'Here are the notes');
+    await sleep(650);
+    A.eq([d.judges().length, d.userRuns().length], [1, 1], 'judge outage triggers no additional work');
+    A.ok(d.screen().includes('goal check was unavailable'), 'a failed judge gives an explicit recovery path');
+    await d.done();
+  }
+  {
+    let release;
+    const d = await boot({ holdJudge: new Promise(resolve => { release = resolve; }) });
+    await d.keys('/goal check the draft\r', 400);
+    d.st.end(d.userRuns()[0].runId, 'Ready for review');
+    await sleep(500);
+    A.eq(d.judges().length, 1, 'first goal is awaiting a judgment');
+    await d.keys('/goal write the new brief\r', 400);
+    release();
+    await sleep(400);
+    const mark = d.mark();
+    await d.keys('/goal status\r');
+    A.ok(/0\/20 turns.*write the new brief/.test(d.since(mark)), 'old verdict did not spend the new goal budget');
+    A.eq(d.userRuns().length, 2, 'exactly one step for each requested goal');
+    await d.done();
+  }
   /* 1. /goal pause during a step, the step ends, /goal resume: the next step goes (it wedged for good) */
   {
     const d = await boot();

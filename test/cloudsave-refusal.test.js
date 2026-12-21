@@ -146,5 +146,31 @@ const doc = (updatedAt) => ({ schema: 'starnet.save', version: 3, updatedAt, age
   await newFlush;
   A.eq((await raceDrain).ok, true, 'update drain succeeds after every overlapping flush is durable');
 
+  const reserve = step => CloudSave.push({ ...doc(90), workstreams: [{ id: 'a', goalLoop: { status: 'active', pendingStep: step } }] });
+  let answer;
+  global.fetch = () => new Promise(resolve => { answer = body => resolve({ ok: true, status: 200, json: async () => body }); });
+  reserve('one');
+  A.eq(await CloudSave.confirmGoalStep('b', 'one'), false, 'another conversation cannot claim the step');
+  const missing = CloudSave.confirmGoalStep('a', 'one');
+  answer({ ok: true });
+  A.eq(await missing, false, 'a response without a station revision cannot launch a step');
+  for (const body of [{ ok: 'false', revision: 12 }, { ok: true, revision: -1 }]) {
+    reserve('invalid');
+    const invalid = CloudSave.confirmGoalStep('a', 'invalid');
+    answer(body);
+    A.eq(await invalid, false, 'a malformed acknowledgement cannot authorize work or advance the saved revision');
+  }
+  reserve('two');
+  const pending = CloudSave.confirmGoalStep('a', 'two');
+  reserve('two'); // a later unrelated station edit carries the same pending marker
+  answer({ ok: true, revision: 11 });
+  A.eq(await pending, true, 'a confirmed step can launch while an unrelated save is still pending');
+  const stale = CloudSave.confirmGoalStep('a', 'two');
+  reserve('three');
+  answer({ ok: true, revision: 12 });
+  A.eq(await stale, false, 'a replaced goal cannot use a late acknowledgement');
+  const refused = CloudSave.confirmGoalStep('a', 'three');
+  answer({ ok: false });
+  A.eq(await refused, false, 'a refused save never authorizes a new work step');
   A.report('cloudsave-refusal');
 })().catch(e => { console.log('FAIL: unhandled — ' + (e && e.stack || e)); process.exit(1); });

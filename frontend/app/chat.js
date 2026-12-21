@@ -2531,7 +2531,8 @@ const Chat = (() => {
     if (log) log.innerHTML = '';
     stick = true; hideNewPill();   // a freshly-loaded / switched-to stream starts pinned to its latest line
     renderHistory();
-    restoreTaskQuestion(activeWs);   // restart/switch continuity: re-present a real still-unanswered durable brief
+    const restoredQuestion = restoreTaskQuestion(activeWs);
+    if (activeWs) goalRestoring.set(activeWs, restoredQuestion);
     if (activeWs && !taskQuestionLive() && typeof Workstreams !== 'undefined' && Workstreams.connectorHandoff(activeWs.id)) {
       const h = Workstreams.connectorHandoff(activeWs.id);
       const door = Friendly.connectorDoor(h);
@@ -2545,9 +2546,17 @@ const Chat = (() => {
     // that held them) are asked about: shown as read, or back in this message box (reconcileSentNow)
     { const w = activeWs; Promise.resolve(loadServerHistory(activeWs, historyPin)).catch(() => false).then(() => { if (w) reconcileSentNow(w); }); }
     if (activeWs) { returnHeld(activeWs.id); flushQueued(activeWs.id); }   // returned: what its confirmed STOP held goes back in the box; an idle stream's queued follow-up sends now
-    // GOAL LOOP: returned to an idle stream with an ACTIVE standing goal (its moment was blocked / it was
-    // backgrounded mid-loop) → continue it. kickGoal no-ops when busy/blocked/paused, so this is always safe.
-    if (activeWs && typeof GoalLoop !== 'undefined' && goalOf(activeWs)) { const w = activeWs; setTimeout(() => { if (isActiveWs(w)) kickGoal(w); }, 0); }
+    // An automatic step must never answer a stored question while its read is in flight.
+    const returning = activeWs;
+    if (returning) restoredQuestion.then(ok => {
+      if (goalRestoring.get(returning) !== restoredQuestion) return;
+      goalRestoring.delete(returning);
+      const s = goalOf(returning);
+      if (!isActiveWs(returning) || !s || !GoalLoop.isActive(s) || isBusy()) return;
+      if (ok) return kickGoal(returning);
+      GoalLoop.pause(s, 'could not check for unanswered questions'); persistGoal();
+      localLine('⏸ session goal paused. Check for unanswered questions, then use /goal resume.');
+    });
     // TIER D · D1 ATTENTIVE AUDIENCE: announce which agent the Commander now has COMMS focus on. load(ws) is the
     // sole conversation-rebind boundary (open + every switch), and the persistent COMMS panel has no separate
     // close — so this one hook covers focus on/switch, and null when there's no active stream. world.js owns all
@@ -2697,14 +2706,15 @@ const Chat = (() => {
     if (!ws || !ws.id) return;
     const id = String(ws.id), key = 'stream:' + id;
     try {
-      const r = await fetch('/api/task-briefs?key=' + encodeURIComponent(key) + '&status=clarifying&limit=1', { cache: 'no-store' });
+      const r = await fetch('/api/task-briefs?key=' + encodeURIComponent(key) + '&status=clarifying&limit=1', { cache: 'no-store', signal: U.timeoutSignal(15000) });
       if (!r.ok) return;
       const j = await r.json();
       if (!activeWs || activeWs.id !== id || isBusy()) return;
       const b = j && Array.isArray(j.briefs) && j.briefs[0];
       const q = b && Array.isArray(b.questions) && b.questions[b.questions.length - 1];
       if (q && !q.answer && Array.isArray(q.options) && (q.options.length >= 2 || q.mode==='conversation')) offerTaskQuestion({ question: q.text, options: q.options, mode:q.mode, sample:q.sample, context:b.context, recommended: q.recommended || '', reason: q.reason || '', grounded: (j && j.grounded) || null });
-    } catch (_) { /* a missing/offline sidecar leaves history readable; the next load retries */ }
+      return !!(j && Array.isArray(j.briefs));
+    } catch (_) { return false; }
   }
 
   function setSystem(s) { system = s; }
@@ -8955,6 +8965,7 @@ const Chat = (() => {
       lastReal = m;
     }
     flushDeliverablesBefore(null);   // files newer than the last stored turn (or from turns without a stamp)
+    if (!onlyTurns && activeWs && activeWs.goalLoop) replayGoalNotice(activeWs);
     } finally { renderingHistory = false; }   flushHistoryScroll();   // future LIVE rows animate again; the replay's rows owed one follow, paid now
     // STRANDED-USER LAW: a reload/switch onto a stream whose LAST turn failed (error:true) must not leave the
     // Commander with a dead thread and no way out — load() wiped the live recovery chips. Re-offer a plain retry
@@ -9164,10 +9175,12 @@ const Chat = (() => {
     // reach for Stop, and an idle-but-armed loop must still be stoppable. Worded "you stopped it" rather than
     // "you stopped the run", because there may well be no run in flight to stop.
     const endedLoop = activeWs ? loopStop(activeWs.id, 'you stopped it') : false;
+    const goal = typeof GoalLoop !== 'undefined' && goalOf(activeWs);
+    const stoppedGoal = goal && GoalLoop.isActive(goal);
+    if (stoppedGoal) { GoalLoop.pause(goal, 'you stopped it'); persistGoal(); }
     if (!activeWs || !isBusy()) {
-      // Nothing was running and no loop was armed: Stop did nothing, so SAY nothing-happened rather than
-      // returning in silence, which reads as a dead button / broken command.
-      if (!endedLoop) localLine('Nothing is running to stop.');
+      if (stoppedGoal) localLine('⏸ session goal paused. /goal resume to continue.');
+      else if (!endedLoop) localLine('Nothing is running to stop.');
       return;
     }
     const id = activeWs.id;
@@ -9175,9 +9188,6 @@ const Chat = (() => {
     // how: 'esc' from the composer key; the STOP button passes its click event, voice barge-in passes nothing — all YOU
     stopSource.set(id, how === 'esc' ? 'esc' : 'you');
     restoreQueued(id);
-    // GOAL LOOP: a deliberate Stop means "I'm taking over" — pause any active loop so the teardown's judge doesn't
-    // fire the next continuation. (The user resumes it explicitly with /goal resume.)
-    if (typeof GoalLoop !== 'undefined') { const g = goalOf(activeWs); if (g && GoalLoop.isActive(g)) { GoalLoop.pause(g, 'you stopped the run'); persistGoal(); } }
     // what this run itself is paused on, read before the bulk clear (a background worker's ask outlives the run: not one of them)
     const ownAsks = (typeof Channels !== 'undefined' && Channels.pendingAllOf) ? Channels.pendingAllOf(id).filter(p => p && p.promptId && p.background !== true) : [];
     if (typeof Channels !== 'undefined' && Channels.clearPending) Channels.clearPending(id, Date.now());   // a pending approval is moot once stopped
@@ -10306,20 +10316,24 @@ const Chat = (() => {
      runs immediately. ↑/↓ move, Enter/Tab run, Esc closes. */
   let slashItems = [], slashSel = 0;
   let slashServerCommands = null, slashCatalogLoading = null, slashCatalogLoaded = null;
-  /* ---------- /goal AUTONOMOUS LOOP (StarNet's "Ralph loop") ----------
-     The loop STATE (goal / status / turnsUsed / subgoals / …) rides on the workstream record as ws.goalLoop, so a
-     standing goal survives a reload/switch exactly like the thread history (workstreams.js carries the field through
-     serialize()). GoalLoop (goalloop.js) owns the PURE parse + state machine; here we own the aux JUDGE model call
-     (the same internal:true Harness.chat path goalstore/pitchstore use), queueing the continuation into the existing
-     type-ahead queue, and honoring the one-beat discipline. `goalJudging` guards against a second judge round-trip
-     racing the first for one stream. */
-  const goalJudging = new Set();       // wsIds with a judge round-trip in flight (one at a time per stream)
-  function goalOf(ws) {                 // the live loop state for a stream (re-normalized from its persisted row)
-    if (!ws) return null;
-    if (ws.goalLoop && typeof GoalLoop !== 'undefined') { const n = GoalLoop.normalize(ws.goalLoop); ws.goalLoop = n || undefined; return ws.goalLoop || null; }
-    return null;
+  // /goal lives on the workstream. In-flight decisions and question reads are local to this page.
+  const goalRestoring = new WeakMap();
+  const goalJudging = new WeakSet(), liveGoals = new WeakSet();
+  function goalOf(ws) { // normalize each loaded row once, retaining the identity of a step's owner
+    if (!ws || !ws.goalLoop || typeof GoalLoop === 'undefined') return null;
+    if (!liveGoals.has(ws.goalLoop)) {
+      ws.goalLoop = GoalLoop.normalize(ws.goalLoop) || undefined;
+      if (ws.goalLoop) liveGoals.add(ws.goalLoop);
+    }
+    return ws.goalLoop || null;
   }
   function persistGoal() { if (onTurn) onTurn(); }   // the loop state is part of the ws record → App.persist writes it
+  function replayGoalNotice(ws) {
+    const s = goalOf(ws);
+    if (s && s.status === 'paused' && s.pausedReason === GoalLoop.INTERRUPTED) {
+      localLine('⏸ session goal paused. ' + s.pausedReason + ' Use /goal resume when ready.');
+    }
+  }
   const FALLBACK_SLASH_COMMANDS = Object.freeze([
     Object.freeze({ name: 'retry', desc: 're-run the last turn', action: 'retry' }),
     Object.freeze({ name: 'stop', desc: 'interrupt the running turn', action: 'stop' }),
@@ -10479,7 +10493,7 @@ const Chat = (() => {
     const cur = goalOf(activeWs);
     if (!raw || low === 'status') return localLine(GoalLoop.statusLine(cur));
     if (low === 'pause') {
-      if (!cur || cur.status === 'cleared') return localLine('No session goal to pause.');
+      if (!cur || cur.status === 'cleared' || cur.status === 'done') return localLine('No session goal to pause.');
       GoalLoop.pause(cur, 'you paused it'); persistGoal();
       return localLine((typeof isBusy === 'function' && isBusy())
         ? '⏸ session goal paused — the step already running finishes, and no next step starts. /goal resume to continue.'
@@ -10498,12 +10512,9 @@ const Chat = (() => {
     }
     // /goal <text> — set (or replace) the standing goal and start working toward it
     const s = GoalLoop.create(raw, { now: Date.now() });
-    if (!s) return localLine('Usage: /goal <what you want done>');
+    if (!s) return localLine(GoalLoop.inputError('goal', raw) || 'Usage: /goal <what you want done>');
     activeWs.goalLoop = s; persistGoal();
-    /* ONE MEANING FOR 'GOAL LOOP' (org pass 10-14, P29): /goal is a loop on THIS session only — not an AUTOMATE › GOAL LOOPS
-       entry. Say so, and hand over a real door key (never a menu path) to where lasting goal loops live. A reload does not end
-       the session, so the line says the goal stays WITH this session through one (P29 polish 2: 'session only … a reload keeps it'
-       read as a contradiction). */
+    // This session survives a reload. The door opens the separate, scheduled loops.
     const set = localLine('⊙ goal set for this session only: ' + s.goal + ' (budget ' + s.maxTurns + ' turns). It works while StarNet is open and stays with this session through a reload. Working toward it…');
     if (set && typeof StationUI !== 'undefined' && StationUI.openTerm) {
       systemDoor(set, '▸ UNTIL COMPLETE', () => StationUI.openTerm('automation', 'loops'), { cls: 'goal-loops-door', lead: 'Lasting goal loops:', dest: 'automation:loops' });
@@ -10516,39 +10527,16 @@ const Chat = (() => {
     }
     kickGoal(activeWs);
   }
-  // /subgoal <text>          — append a criterion the loop must ALSO satisfy before it's done
-  // /subgoal (bare)          — list the criteria; /subgoal clear wipes them
   function subgoalCommand(args) {
-    const raw = String(args || '').trim();
-    const low = raw.toLowerCase();
     if (typeof GoalLoop === 'undefined') return localLine('Session goals are not available in this build.');
-    const cur = activeWs && goalOf(activeWs);
-    if (!raw) {
-      const subs = (cur && cur.subgoals) || [];
-      return localLine(subs.length ? ('Subgoals: ' + subs.map((t, i) => (i + 1) + '. ' + t).join(' | ')) : 'No subgoals set. Use /subgoal <text> once a session goal is set.');
-    }
-    if (!cur || !GoalLoop.hasGoal(cur)) return localLine('Set a goal first with /goal <text>, then add criteria with /subgoal.');
-    if (low === 'clear') { cur.subgoals = []; persistGoal(); return localLine('Cleared subgoals.'); }
-    const rm = /^remove\s+(\d+)$/i.exec(raw);
-    if (rm) {
-      const i = Number(rm[1]) - 1;
-      if (i >= 0 && i < cur.subgoals.length) { const old = cur.subgoals.splice(i, 1)[0]; persistGoal(); return localLine('Removed subgoal: ' + old); }
-      return localLine('No subgoal #' + rm[1] + '.');
-    }
-    const added = GoalLoop.addSubgoal(cur, raw); persistGoal();
-    localLine(added ? ('Added subgoal #' + cur.subgoals.length + '. The loop will now require: ' + added) : 'Could not add that subgoal.');
+    const result = GoalLoop.editSubgoals(goalOf(activeWs), args);
+    if (result.changed) persistGoal();
+    return localLine(result.message);
   }
 
-  /* THE GOAL LOOP ENGINE.
-     goalBlocked() — never drive a continuation while a beat / consent card is pending approval (the one-beat
-     discipline) or while an interview owns the input; the continuation waits for a free moment (it re-fires from
-     the next send() teardown, or from /goal resume). A pending permission approval on THIS stream also blocks —
-     the human must decide the tool call before we pile on the next turn.
-     A GENTLE NUDGE IS NOT A DECISION (live walk 10-14): an optional curiosity/suggestion aside ('✦ one curious thing … SURE /
-     NOT NOW') owes no answer and never takes typed text, so it no longer holds the loop — /goal said 'Working toward it…' and
-     then sat silent for as long as the aside stayed up. Only a nudge that must be decided (keepUntilDecision) still waits.
-     goalWaitReason() names what the loop waits for, so a wait is SAID (kickGoal), never a silent stall. */
+  // Name every blocking decision. An optional suggestion never holds a goal.
   function goalWaitReason(ws) {
+    if (ws && crewJoining.has(ws.id)) return 'your crew to join';
     if (interview) return 'the interview to finish';
     if (activeTurnin) return 'your decision on the memory card above';
     if (activeNudge && activeNudge.keepUntilDecision) return 'your choice on the card above';
@@ -10559,16 +10547,18 @@ const Chat = (() => {
     return '';
   }
   function goalBlocked(ws) { return !!goalWaitReason(ws); }
-  // kick the loop forward on `ws`: if the stream is free + unblocked and the loop is active, send the next
-  // continuation as a real turn (routed through send(), so it walks the desk / bills / streams like any turn).
-  // Called after a set/resume and after each judged turn. Idempotent + safe when there's no active loop.
+  // A continuation is a real, potentially billable turn. Only one kick may own a step.
   const goalRetry = new Set();   // wsIds with a blocked-moment retry armed (one pending re-check per stream, never stacked)
   const goalWaitSaid = new WeakMap();   // goal object → the wait reasons already said for it (each said once per goal, never repeated)
-  function kickGoal(ws) {
+  async function kickGoal(ws) {
     const s = goalOf(ws);
-    if (!s || !GoalLoop.isActive(s)) return;
+    if (!s || !GoalLoop.isActive(s) || s.pendingStep) return;
     if (!isActiveWs(ws)) return;                 // the continuation drives the DISPLAYED stream (send()'s DOM writes)
-    if (isBusy()) return;                        // a run is already in flight — the teardown judge re-drives the loop
+    if (isBusy() || goalJudging.has(s) || goalRestoring.has(ws)) return;
+    if (ws.conversationMode === 'group') {
+      GoalLoop.pause(s, 'this chat now has multiple agents'); persistGoal();
+      return localLine('⏸ session goal paused. Continue in a single-agent chat.');
+    }
     const wait = goalWaitReason(ws);
     if (wait) {
       // a beat/consent card owns the moment — "deferred" must not become "stalled": re-check on a slow cadence
@@ -10580,41 +10570,54 @@ const Chat = (() => {
     }
     const prompt = GoalLoop.continuationPrompt(s);
     if (!prompt) return;
+    // Reserve this step through the worker AND the judge. A cache write alone can
+    // be lost on restart. Require the station file to confirm the pending save.
+    const step = s.pendingStep = TurnMerge.newTurnId(turnRng);
+    let saved = false;
+    try {
+      persistGoal();
+      saved = await CloudSave.confirmGoalStep(ws.id, step);
+    } catch (_) { /* no proof the station recorded this step */ }
+    if (goalOf(ws) !== s || s.pendingStep !== step || !GoalLoop.isActive(s)) return;
+    if (!saved) {
+      GoalLoop.pause(s, 'The station could not confirm the save. No goal step was sent.');
+      persistGoal();
+      const merging = typeof CloudSave !== 'undefined' && CloudSave.isMerging && CloudSave.isMerging();
+      const next = merging ? 'Check that your changes are saved, then reopen the station and review this chat before using /goal resume.'
+        : 'Check the save, then use /goal resume.';
+      if (isActiveWs(ws)) localLine('⏸ session goal paused. ' + s.pausedReason + ' ' + next);
+      return;
+    }
+    // The page can switch chats, gain a question or receive new criteria during the save.
+    if (!isActiveWs(ws) || isBusy() || goalRestoring.has(ws) || goalBlocked(ws) ||
+        ws.conversationMode === 'group' || prompt !== GoalLoop.continuationPrompt(s)) {
+      delete s.pendingStep;
+      persistGoal();
+      return kickGoal(ws);
+    }
     send(prompt, { goalContinuation: true });    // flag it so send() knows this turn IS the loop (not a user preempt)
   }
-  // after a turn on `ws` completes, judge it against the standing goal and decide whether to fire another turn.
-  // `wasContinuation` = this turn WAS a loop-driven continuation (vs a real user message). A real user message
-  // PREEMPTS: it pauses the loop for this turn (their message wins) — we don't judge, we don't queue. reply is the
-  // agent's last assistant text (what the judge evaluates).
+  // Only a clean reply to the goal's own step is eligible for judgment.
   async function judgeGoalTurn(ws, reply, wasContinuation, stall) {
     const s = goalOf(ws);
     if (!s || !GoalLoop.isActive(s)) return;
-    // a REAL user message mid-loop preempts: pause, judge nothing, queue nothing (they took over). Checked BEFORE
-    // the goalJudging guard: even while a judge round-trip is in flight the pause must land — the in-flight judge
-    // re-reads the state after its await and sees the loop inactive, so it can never fire over the human's head.
+    // Pause immediately on user takeover, even during a judgment.
     if (!wasContinuation) {
       const d = GoalLoop.evaluate(s, null, { preempt: true }); persistGoal();
       if (d.message && isActiveWs(ws)) localLine(d.message);
       return;
     }
-    if (goalJudging.has(ws.id)) return;          // a judge is already deciding this stream — don't double-fire
-    // a continuation turn that produced NO clean reply (errored / stopped mid-thought) is not judgeable — leave the
-    // loop as-is (it advances no turn); a later free moment or /goal resume continues it. Don't claim done on nothing.
+    if (goalJudging.has(s)) return;
     if (!reply || !String(reply).trim()) {
-      /* NO SILENT STALL (2026-10-11). This step stopped, failed, was cut short or asked a question, so there is nothing
-         to judge — and the loop used to stay "active" with nothing ever firing the next step. Pause it and SAY why;
-         /goal resume (the existing control) picks it up once the cause is handled. */
       const why = String(stall || 'the last step ended without a reply').trim();
       GoalLoop.pause(s, why); persistGoal();
       if (isActiveWs(ws)) localLine('⏸ session goal paused: ' + why + ' — /goal resume to continue.');
       return;
     }
-    goalJudging.add(ws.id);
+    goalJudging.add(s);
+    const revision = s.revision, criteria = JSON.stringify(s.subgoals);
     let judged;
     try {
-      // the aux JUDGE call — reason-only, internal (no floor/telemetry/tool reach), same path pitchstore/goalstore
-      // use. Fail-open: any error → a CONTINUE parse-failure verdict (the state machine's budget + parse-fail guard
-      // are the backstops; a broken judge must never wedge or falsely claim done).
       let raw = '';
       try {
         const sys = GoalLoop.judgeSystem();
@@ -10623,13 +10626,14 @@ const Chat = (() => {
         const res = await Harness.chat({ system: sys, messages: [{ role: 'user', content: usr }], agentId: ws.agentId || 'agent', isTask: false, placed: [], quotesStream: ws.id, internal: true, keepEffort: true });   // the verdict is composed from this session's reply: the station stamps it as a quote of the session
         raw = (res && !res.error && (!res.outcome || res.outcome === 'succeeded')) ? (res.text || '') : '';   // a succeeded verdict only (review r7)
       } catch (_) { raw = ''; }
-      judged = GoalLoop.parseVerdict(raw);
+      judged = GoalLoop.review(raw, reply);
     } finally {
-      goalJudging.delete(ws.id);
+      goalJudging.delete(s);
     }
-    // re-read state: a /goal pause|clear or a user message may have landed during the async judge round-trip.
     const s2 = goalOf(ws);
-    if (!s2 || !GoalLoop.isActive(s2)) return;
+    if (s2 !== s || !GoalLoop.isActive(s2)) return;
+    if (s2.revision !== revision) return kickGoal(ws);
+    if (criteria !== JSON.stringify(s2.subgoals)) judged = { verdict: 'blocked', reason: 'Your criteria changed during the goal check.' };
     const d = GoalLoop.evaluate(s2, judged, { now: Date.now() });
     persistGoal();
     if (d.message && isActiveWs(ws)) localLine(d.message);
@@ -11722,6 +11726,15 @@ const Chat = (() => {
   async function runSlash(item) {
     if (!item) { closeSlash(); return; }
     const rawInput = input ? input.value : '';
+    // These local commands belong to the current chat. Validate before consuming its draft.
+    if ((item.action === 'goal' || item.action === 'subgoal') && item.source !== 'skill' && typeof GoalLoop !== 'undefined') {
+      const text = rawInput.trim().replace(/^\/\S+\s*/, '');
+      const error = GoalLoop.inputError(item.action, text);
+      closeSlash();
+      if (error) { input.focus(); return localLine(error); }
+      input.value = ''; autoGrowInput();
+      return item.run(text);
+    }
     input.value = ''; closeSlash(); autoGrowInput();   // consume the "/query"; a recipe's run() then refills the input
     if (typeof SFX !== 'undefined' && SFX.press) SFX.press();
     // Try the sidecar for anything server-backed OR anything with no local action at all. The second half
@@ -11771,10 +11784,6 @@ const Chat = (() => {
     // message mid-loop PREEMPTS the loop; a continuation is judged and may fire the next one. Captured here so the
     // teardown routes correctly even if the active loop is paused/cleared mid-run.
     const goalContinuation = !!(opts && opts.goalContinuation);
-    // capture whether an active loop already existed WHEN this turn began: only THEN does a real (non-continuation)
-    // user message count as a mid-loop preemption. A /goal set DURING this turn must not be preempt-paused by its
-    // own triggering turn — that loop simply wasn't running yet when the turn started.
-    const goalActiveAtStart = !goalContinuation && typeof GoalLoop !== 'undefined' && (() => { const g = goalOf(activeWs); return !!(g && GoalLoop.isActive(g)); })();
     if (interview) { clearChoices(); interview(text); return; }   // THE AWAKENING owns the input: typed answers retire any stale chip row
     // STATION SYSTEMS: asking for something on a schedule, or to be reached on a phone/chat app, is the moment
     // AUTOMATION / CHANNELS join a growing dock (a real user turn only — never a retry or a loop continuation)
@@ -11794,6 +11803,8 @@ const Chat = (() => {
     // a hand-off PREPARED while COMMS was busy (prefill's handedAsk), sent now from ITS session and still holding the prepared ask: this run is the quest's
     if (!questId && !retry && !goalContinuation && ws.handedAsk && String(text == null ? '' : text).indexOf(ws.handedAsk.ask) >= 0) questId = ws.handedAsk.questId;
     if (questId && ws.handedAsk) ws.handedAsk = null;   // taken (or the quest was handed over directly): no later message of this session inherits it
+    const stepGoal = typeof GoalLoop !== 'undefined' && goalOf(ws), stepRevision = stepGoal && stepGoal.revision;
+    if (!goalContinuation && stepGoal && GoalLoop.isActive(stepGoal)) judgeGoalTurn(ws, null, false);
     const starterId = !retry && !goalContinuation && typeof StarterStore !== 'undefined' ? StarterStore.claimDraft(ws.id, text) : null;
     if (typeof Workstreams !== 'undefined' && Workstreams.connectorHandoff(ws.id)) Workstreams.setConnectorHandoff(ws.id, null);
     warmChat();   // D1 WARMTH: sending to the focused stream is real engagement — keep the chat-stare alive
@@ -12198,10 +12209,8 @@ const Chat = (() => {
         // non-clean stop for the delivery decision (but keep the partial text above — it's real, just incomplete).
         const cutShort = finishReason === 'length' || finishReason === 'content_filter';
         const postconditionUnmet = !!(opts && opts.postconditions != null && completionVerdict !== 'completed_verified');
-        // GOAL LOOP: a clean turn (done / no endReason) with a real reply is judgeable. A max_iters/budget/refusal
-        // stop — or a provider-truncated reply — is NOT — the agent didn't get to finish its thought, so re-judging
-        // would be premature. The judge runs in the finally (after teardown) so it never delays this turn's unwind.
-        if (!taskQuestion && (!endReason || endReason === 'done') && !cutShort && !postconditionUnmet && replyText.trim() && typeof GoalLoop !== 'undefined' && goalOf(ws)) goalJudgeReply = replyText;
+        if (chipOc === 'asked' || endReason === 'clarifying') goalStall = 'it asked you a question — answer it first';
+        if (!taskQuestion && chipOc === 'succeeded' && !cutShort && !postconditionUnmet && replyText.trim() && goalContinuation) goalJudgeReply = replyText;
         // the stop-reason is part of the WORK log → close the live paragraph, then drop it in chronologically.
         if (endReason && endReason !== 'done' && endReason !== 'clarifying' && !taskQuestion) {
           // NO ECHO OF THE HEADLINE (2026-07-27): resolvePresence already prints "■ RUN STOPPED" for every one
@@ -12466,22 +12475,13 @@ const Chat = (() => {
       // TYPE-AHEAD: the stream just freed — send its next queued follow-up (after this call fully unwinds).
       if (joining) crewJoining.add(ws.id);
       setTimeout(() => { Promise.resolve(joining).catch(() => null).then(() => { crewJoining.delete(ws.id); flushQueued(ws.id); }); }, 0);
-      // GOAL LOOP: after the teardown, judge this turn against the standing goal and maybe fire the next continuation.
-      // A QUEUED user follow-up wins first — it's the human steering, so let it drain (it will preempt/pause the loop
-      // when IT is judged as a non-continuation). Only judge when nothing is queued. Deferred (setTimeout) so it runs
-      // after this call fully unwinds and after flushQueued, and re-checks busy/blocked inside judgeGoalTurn/kickGoal.
+      // Queued follow-ups take precedence. Only judge a step against the goal that sent it.
       const hasQueued = (queued.get(ws.id) || []).length > 0;
-      if (typeof GoalLoop !== 'undefined' && goalOf(ws) && !hasQueued) {
-        const reply = goalJudgeReply, wasCont = goalContinuation;
-        if (wasCont || goalActiveAtStart) {
-          // a continuation turn → judge it; a REAL user turn that ran while the loop was already active → preempt.
-          const stall = goalStall;
-          setTimeout(() => { judgeGoalTurn(ws, reply, wasCont, stall); }, 0);
-        } else {
-          // the loop was SET during this very turn (/goal <text> while the stream was busy): this turn isn't a
-          // preemption — it's the turn that triggered the loop. Kick the first continuation now the stream freed.
-          setTimeout(() => { kickGoal(ws); }, 0);
-        }
+      const currentGoal = typeof GoalLoop !== 'undefined' && goalOf(ws);
+      if (currentGoal && GoalLoop.isActive(currentGoal)) {
+        const ownStep = goalContinuation && currentGoal === stepGoal && currentGoal.revision === stepRevision;
+        if (ownStep) judgeGoalTurn(ws, goalJudgeReply, !hasQueued, goalStall);
+        else if (!hasQueued) setTimeout(() => { kickGoal(ws); }, 0);
       }
     }
   }
