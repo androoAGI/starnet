@@ -1,5 +1,4 @@
-/* STARNET — learningreceipts.js : Matte COMMS receipts when natural feedback teaches an agent
-   (`✦ NOVA LEARNED: "..." [UNDO]`) and when a later run is briefed with those learned rules (`◈ BRIEFED WITH YOUR FEEDBACK`).
+/* STARNET — Comms shows newly saved feedback with Undo. Recalling it on later runs stays quiet.
 
    Pure + UMD-exported for Node unit tests. Uses canonical U.esc for all HTML escaping, ZERO MutationObservers,
    ZERO U.bus.emit calls, ZERO raw fetch() calls (all mutations route through Harness.memoryVeto). */
@@ -80,30 +79,6 @@
     return '<div class="lr-box lr-box-learned" role="status">' + rows + '</div>';
   }
 
-  /* Pure HTML builder for 1-line `◈ BRIEFED WITH YOUR FEEDBACK` receipt on later runs. */
-  function renderAppliedHtml(agentName, applied) {
-    const list = (Array.isArray(applied) ? applied : []).filter(a => a && (a.text || formatRule(a.content).text));
-    if (!list.length) return '';
-    const first = list[0];
-    const firstText = String(first.text || formatRule(first.content).text);
-    const extra = list.length - 1;
-    const summary = '<summary class="lr-applied-head">'
-      + '<span class="lr-applied-mark" aria-hidden="true">&#9672;</span>'
-      + '<strong class="lr-applied-label">BRIEFED WITH YOUR FEEDBACK</strong>'
-      + '<span class="lr-applied-preview">&ldquo;' + esc(clip(firstText, 88)) + '&rdquo;</span>'
-      + (extra > 0 ? '<span class="lr-applied-more">+' + extra + ' more</span>' : '')
-      + '<span class="lr-applied-caret" aria-hidden="true">&rsaquo;</span>'
-      + '</summary>';
-    const rows = list.map((a, idx) => {
-      const txt = String(a.text || formatRule(a.content).text);
-      return '<div class="lr-applied-row" data-lr-idx="' + idx + '">'
-        + '<span class="lr-text">&ldquo;' + esc(txt) + '&rdquo;</span>'
-        + (a.id ? '<button type="button" class="lr-undo" data-lr-idx="' + idx + '" data-tip="Forget this rule: later runs stop applying it" aria-label="Forget this rule">FORGET</button>' : '')
-        + '</div>';
-    }).join('');
-    return '<details class="lr-box lr-box-applied">' + summary + '<div class="lr-applied-list">' + rows + '</div></details>';
-  }
-
   /* Mount & wire [UNDO] buttons inside a COMMS row body for learned items. */
   function mountLearned(body, opts) {
     opts = opts || {};
@@ -168,97 +143,12 @@
     return split.routine;
   }
 
-  /* Mount & wire [FORGET] buttons inside a COMMS row body for applied feedback on a later run. */
-  function mountApplied(body, opts) {
-    opts = opts || {};
-    const applied = (Array.isArray(opts.applied) ? opts.applied : []).filter(a => a && (a.text || formatRule(a.content).text));
-    if (!body || !applied.length) return false;
-    const html = renderAppliedHtml(opts.agentName, applied);
-    if (!html) return false;
-    body.innerHTML = html;
-    const vetoFn = typeof opts.onForget === 'function'
-      ? opts.onForget
-      : (a => (typeof Harness !== 'undefined' && Harness.memoryVeto)
-          ? Harness.memoryVeto({ agentId: opts.agentId || 'agent', id: a.id, kind: a.kind || 'profile', content: a.content || a.text })
-          : Promise.resolve({ ok: false }));
-    body.querySelectorAll('.lr-undo').forEach(btn => {
-      let busy = false;
-      btn.addEventListener('click', async ev => {
-        ev.stopPropagation();
-        if (busy) return;
-        const idx = Number(btn.dataset.lrIdx);
-        const item = applied[idx];
-        if (!item) return;
-        busy = true; btn.disabled = true; btn.textContent = '…';
-        let r = null;
-        try { r = await vetoFn(item); } catch (_) { r = { ok: false }; }
-        if (r && r.ok) {
-          const row = btn.closest('.lr-applied-row');
-          btn.remove();
-          if (row) {
-            row.classList.add('is-undone');
-            const t = row.querySelector('.lr-text');
-            if (t) t.textContent = '✕ Forgotten — future runs will not apply this';
-          }
-        } else {
-          busy = false; btn.disabled = false; btn.textContent = 'FORGET';
-          if (typeof opts.notify === 'function') opts.notify('could not forget that rule — try again', 'warn');
-        }
-      });
-    });
-    return true;
-  }
-
-  /* Subscribe read-only to U.bus 'memory.recall' so any run that surfaces real Commander feedback
-     renders its `◈ BRIEFED WITH YOUR FEEDBACK` receipt inside the active origin stream. */
-  function wireRecall(deps) {
-    deps = deps || {};
-    if (typeof U === 'undefined' || !U.bus || typeof U.bus.on !== 'function') return false;
-    const shown = new Set();
-    U.bus.on('memory.recall', p => {
-      const runId = p && p.runId, agentId = (p && p.agentId) || 'agent';
-      if (!runId || shown.has(runId)) return;
-      if (typeof Harness === 'undefined' || !Harness.memoryApplied) return;
-      shown.add(runId);
-      if (shown.size > 120) shown.delete(shown.keys().next().value);
-      Harness.memoryApplied(runId, agentId).then(applied => {
-        if (!applied || !applied.length) return;
-        const activeWs = typeof deps.getActiveWs === 'function' ? deps.getActiveWs() : null;
-        if (!activeWs) return;
-        let originWs = null;
-        try {
-          if (typeof Workstreams !== 'undefined' && Workstreams.all) {
-            originWs = Workstreams.all().find(w => (w.runIds || []).indexOf(runId) >= 0) || null;
-          }
-        } catch (_) {}
-        const onActive = originWs ? (activeWs.id === originWs.id) : ((activeWs.agentId || 'agent') === agentId);
-        if (!onActive || typeof deps.makeRow !== 'function') return;
-        const r = deps.makeRow();
-        if (!r || !r.d || !r.body) return;
-        r.d.classList.add('tool', 'turnin', 'lr-applied');
-        const who = (typeof deps.agentName === 'function' ? deps.agentName(agentId) : '') || 'AGENT';
-        const ok = mountApplied(r.body, {
-          agentId,
-          agentName: who,
-          applied,
-          notify: deps.notify
-        });
-        if (ok) { if (typeof deps.autoscroll === 'function') deps.autoscroll(); }
-        else if (typeof r.d.remove === 'function') r.d.remove();
-      }).catch(() => {});
-    });
-    return true;
-  }
-
   return {
     isLearnedItem,
     splitProposals,
     formatRule,
     renderLearnedHtml,
-    renderAppliedHtml,
     mountLearned,
-    consumeLearned,
-    mountApplied,
-    wireRecall
+    consumeLearned
   };
 });
