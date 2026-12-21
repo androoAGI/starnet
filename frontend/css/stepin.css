@@ -67,3 +67,15 @@
 .si-saved .si-forget { margin-top: 6px; }
 .si-saved .si-forget.armed { color: var(--bad, #ff4a3d); border-color: var(--bad, #ff4a3d); }
 .si-saved .si-forget:disabled { opacity: .45; cursor: default; }
+
+/* Step-In stays quiet between requests. Keep the live browser viewport unobstructed. */
+.si-key, .si-root[data-state="idle"] :is(.si-strip, .si-head) { display: none; }
+.si-root[data-state="idle"] .si-key { display: block; width: 60px; height: 48px; flex: none; margin-bottom: 6px; color: var(--ph); filter: drop-shadow(0 3px rgba(var(--ph-rgb),.25)); }
+.si-root[data-state="idle"] .si-screen { min-height: 180px; border-radius: 10px; background: radial-gradient(ellipse at 50% 45%, rgba(var(--ph-rgb),.08), transparent 66%); }
+.si-root .si-off { gap: 10px; overflow-y: auto; justify-content: safe center; overflow-wrap: anywhere; }
+.si-root[data-state="idle"] .si-off-h { color: var(--ph-bright); font-size: 23px; letter-spacing: .85px; }
+.si-root :is(.si-off-s,.si-dim,.si-list small) { color: color-mix(in srgb, var(--ph) 32%, #ded7cd); line-height: 1.35; font-size: 16px; text-wrap: pretty; overflow-wrap: anywhere; }
+.si-root .si-more > summary { padding: 10px 12px; border-radius: 7px; background: rgba(var(--ph-rgb),.06); color: var(--ph-bright); font-size: 17px; letter-spacing: .4px; }
+.si-root .si-more { min-width: 0; overflow-wrap: anywhere; }
+.si-root[data-state="idle"]:has(.si-more[open]) .si-screen { display: none; }
+.si-root[data-state="idle"] .si-more[open] { flex: 1 1 auto; min-height: 0; overflow-y: auto; }

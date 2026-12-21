@@ -157,18 +157,17 @@ for (const o of [undefined, { cancelSource: 'estop_by_run' }]) {
   A.ok(!/SAVED API CONNECTIONS|CONNECTED SERVICES|BUILT-IN ABILITIES|label: 'CATALOG'/.test(con.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '')), 'ABILITIES copy names none of the pre-flat-list tabs (SAVED API CONNECTIONS, CONNECTED SERVICES, BUILT-IN ABILITIES, CATALOG)');
   A.ok(/Not listed\? Add it yourself in <b>CONNECTED<\/b>: a service by its address, or any platform’s API key\./.test(con), 'the SERVICES footer sends an unlisted platform to CONNECTED (a service by its address, or an API key)');
   A.ok(/\{ id: 'catalog', label: 'SERVICES'/.test(con) && /\{ id: 'mcp', label: 'CONNECTED'/.test(con) && /\{ id: 'toolsets', label: 'TOOLS'/.test(con) && /id="ab-keys"><span class="sec-l">API KEYS</.test(con), 'the names it uses are the real rail labels, and API KEYS is a real block of CONNECTED');
-  // (live walk 10-14) the service-key door lands ON the API KEYS block — the place its sentence names — and the sign-in
-  // services are named at SERVICES, the neighbouring section of that same window
-  A.ok(/A key for any other service goes in CONNECT › ABILITIES › CONNECTED › API KEYS; Gmail, Notion and other sign-in services connect from SERVICES beside it\.<\/p>' \+\s*'<div class="mc-acts"><button type="button" class="bb sm" data-act="to-service-keys">▸ CONNECT › API KEYS<\/button><\/div>/.test(ui), 'API KEYS: one full-strength glass key to CONNECTED › API KEYS, outside the dimmed prose; Gmail/Notion named at SERVICES');
+  const menus = rd('frontend/app/easypanel.js');
+  A.ok(ui.includes('data-act="to-service-keys" data-tip="Connect › Abilities › Connected › API keys. For Gmail or Notion, open Services.">Other service keys ↗</button>') &&
+    menus.includes("intoGroup('key', '.model-service-keys')"), 'API keys keeps a direct door for other services, with the separate sign-in route on its tip');
   A.ok(!/data-act="to-service-catalog"|↗ CATALOG<\/button>/.test(ui), 'the old door to CATALOG (which the sentence never named as the key place) is gone');
   A.ok(!/Keys for Gmail, Notion and other services live in CONNECT › ABILITIES › (?:SAVED API CONNECTIONS|CONNECTED › API KEYS)/.test(ui), 'never the old wrong claim: an API key cannot connect Gmail or Notion');
   A.ok(/toServiceKeys\.addEventListener\('click', \(\) => \{ sfx\('click'\); openTerm\('connectors', 'keys'\); \}\)/.test(ui), 'the key opens the connectors keys section');
   A.ok(/connectors: \{ keys: \['mcp', '#ab-keys'\]/.test(ui), 'and the keys section lands on CONNECTED, scrolled to its API KEYS block');
   A.ok(/P\('api-connections', 'CONNECT › ABILITIES › CONNECTED › API KEYS', [^\n]*\{ term: 'connectors', section: 'keys' \}\)/.test(places), 'which is the places.js api-connections target');
   A.ok(/P\('find-a-service', 'CONNECT › ABILITIES › SERVICES', [^\n]*\{ term: 'connectors', section: 'catalog' \}\)/.test(places) && /\{ id: 'catalog', label: 'SERVICES'/.test(con), 'SERVICES, named for the sign-in services, is a real section of that window');
-  // (live walk 10-14) the STORE under the key keeps the section's spacing, never flush against the key
-  const setCss = rd('frontend/css/settings.css');
-  A.ok(/\.settings-console \.mc-acts \+ #credits-store:not\(:empty\) \{ margin-top: 18px; \}/.test(setCss) && /'<div id="credits-store"><\/div>';/.test(ui), 'the STORE sits 18px below the API KEYS key row');
+  A.ok(menus.includes("intoGroup('credits', '#credits-store')") && ui.includes('<div id="credits-store"></div>'),
+    'Linking and purchases belong with StarNet credits, separate from service keys');
   // the named examples really are SIGN IN catalog connectors (the reason the door is SERVICES, not API KEYS)
   const cat = rd('sidecar/mcp/catalog.js');
   for (const id of ['gmail', 'notion']) A.ok(new RegExp("\\{ id: '" + id + "', [^\\n]*authType: 'oauth'").test(cat), id + ' is an oauth CATALOG connector');

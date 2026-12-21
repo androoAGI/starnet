@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "0c2f5a8a621a4e795d47500fc0bec1eed32c6f7e",
+    "sourceCommit": "4a8be4502b0f4557238fee54614234b78c11734a",
     "pathSetSha256": "03ad55c20c6f2b5056029c3ac53ec4e3f646e868b7fa60193dbf0c1d8369f819",
     "files": [
       {
@@ -2060,8 +2060,8 @@
       },
       {
         "path": "frontend/app/app.js",
-        "bytes": 541133,
-        "sha256": "5120072bfed502dd7475451c4b152c904584f86df5e15e94dce5c469b9ec3141"
+        "bytes": 540812,
+        "sha256": "1fcdfb67577db0b207aa2db9cb7ab3e61497ef7ebe228bbac5c62245c50ab513"
       },
       {
         "path": "frontend/app/approved-sheet-effects.js",
@@ -2535,8 +2535,8 @@
       },
       {
         "path": "frontend/app/friendlyerror.js",
-        "bytes": 130442,
-        "sha256": "a2ccccedc892fdfd509f0fa2509ffec78a9cb317188288f48c1acefb5f295484"
+        "bytes": 129062,
+        "sha256": "07b66fc1f6192c1c459213bc9a837e8efc1ba71d97b59aee4c59e7b1167c5ae8"
       },
       {
         "path": "frontend/app/fullscreen.js",
@@ -3330,8 +3330,8 @@
       },
       {
         "path": "frontend/app/slaglog.js",
-        "bytes": 13388,
-        "sha256": "9ba8a6086f7fa4274ea4bc1a776810545c004e273f23ba2dc2c8993d749705d5"
+        "bytes": 13331,
+        "sha256": "1bca30032e92361e8cbbd03960330869065faf8ed8c810c2b2e94aa4702f162e"
       },
       {
         "path": "frontend/app/spacebg.js",
@@ -3415,8 +3415,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1040113,
-        "sha256": "4e191e9ef5d1934cd70452d38e86a7adea28e63664abbcb7eb6b3aef65e776ef"
+        "bytes": 1039852,
+        "sha256": "f9e5db21daba0a32b22226223d5753c164305b43c01167b45c60a19d0e503b8c"
       },
       {
         "path": "frontend/app/steadyview.js",
