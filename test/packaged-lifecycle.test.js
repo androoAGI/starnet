@@ -23,7 +23,7 @@
        closeToTray=true (the 0.14.2 candidate's T0 run 41134994592 judged cli-app-closed on the tray case's leftover
        closeToTray=true); a mac-shaped driver, whose writePrefs throws, still runs cli-app-closed and its receipt says
        no record was written.
-     - macOS runs only the process-level cases, with the mac process names. */
+     - On macOS a healthy service is insufficient. The same launch must pass page boot and reach the expected screen. */
 'use strict';
 const A = require('./_assert.js');
 
@@ -197,6 +197,38 @@ const A = require('./_assert.js');
     A.ok(!neverRan.pass && neverRan.reasons.some((r) => /never run here/.test(r)), 'the case refuses to call a fresh profile proof of the app-closed path');
   }
 
+  {
+    const { drivers } = fakeWorld();
+    drivers.requireMacPage = true;
+    const receipt = await M.runMatrix(drivers, { exe: EXE, installDir: INSTALL, cases: ['kill-relaunch'], waits: { windowMs: 1 } });
+    A.eq(receipt.verdict, 'FAIL', 'a responsive Mac service with a silent window cannot pass');
+  }
+  // The UI can initialize before the sidecar reports listening. Both reports are required on this launch.
+  {
+    const marker = 'startup exe=Ok("/Applications/StarNet.app/Contents/MacOS/StarNet") resource_dir=Ok("x") root=x workspaces=y migrated_from=None port=59000 start_minimized=false close_to_tray=false';
+    const boot = 'page-boot: passed · 283 of 283 station scripts ran · 0 not run';
+    const start = 'page-start: passed · on screen-splash after 4.2 s';
+    const spawn = 'spawn_sidecar pid=111 port=59000 listening=true';
+    const launch = { exe: '/Applications/StarNet.app/Contents/MacOS/StarNet', port: 59000, sidecarPid: 111, screen: 'screen-splash' };
+    const log = [marker, boot, spawn, start, ''].join('\n');
+    const check = (current, opts = {}) => M.macPageReport(log + current, log, { ...launch, ...opts });
+    A.eq(check(log), { screen: 'screen-splash', scripts: 283, seconds: 4.2 }, 'page proof identifies the fresh launch and its screen');
+    A.eq(check(log.replace('screen-splash', 'screen-connect'), { screen: 'screen-connect' }).screen, 'screen-connect', 'a returning keyless station reaches RESUME');
+    for (const [why, current] of [
+      ['an earlier launch alone', ''], ['an unterminated line', log.trimEnd()],
+      ['no shell stamp', log.replace(marker, '')], ['wrong executable', log.replace('MacOS/StarNet', 'MacOS/Other')],
+      ['unrelated spawn', log.replace('pid=111', 'pid=222')], ['different port', log.replace('59000', '59001')],
+      ['no listener', log.replace('listening=true', 'listening=false')],
+      ['no script accounting', log.replace(boot, '')], ['partial script accounting', log.replace('283 of', '282 of')],
+      ['a missing screen report after healthy scripts', log.replace(start, '')], ['unexpected connection screen on first launch', log.replace('screen-splash', 'screen-connect')],
+      ['the boot veil', log.replace('screen-splash', 'screen-boot')], ['blocked recovery', log.replace('screen-splash', 'screen-recovery')],
+      ['a startup failure without a source location', log.replace(start, 'page-start: FAILED · TypeError during step "save"')],
+      ['a stuck startup that later recovered', log.replace(start, start + ' · 1 step was stuck first')],
+      ['a reset', log + boot + '\n'], ['a second launch', log + log],
+      ['a stuck page', log + 'page-start: STUCK · step "save" has not finished after 45.0 s\n'],
+    ]) A.ok(check(current).reason, 'reject ' + why);
+    A.ok(M.macPageReport(log, 'different previous log\n', launch).reason, 'log replacement cannot reuse a previous launch');
+  }
   // ---- the orchestrator against a scripted fake world
   // `world` models the installed app: launch spawns a shell (+ sidecar after a delay, + a window)
   // that reads the prefs record ONCE, at startup, as the real one does; WM_CLOSE (and a terminal-
@@ -227,6 +259,11 @@ const A = require('./_assert.js');
       windows.push({ hwnd: pid * 10 + 1, pid, visible: true, title: 'ai.skynet.harness-siw' });
       const sp = nextPid++;
       procs.push({ pid: sp, name: 'node.exe', path: NODE, ppid: pid });
+      if (drivers.requireMacPage && drivers.reportScreen) {
+        log += 'startup exe=Ok(' + JSON.stringify(EXE) + ') port=' + (40000 + pid) + ' start_minimized=false close_to_tray=false\n';
+        log += 'page-boot: passed · 283 of 283 station scripts ran · 0 not run\n';
+        log += 'page-start: passed · on ' + drivers.reportScreen(launches.length) + ' after 3.1 s\n';
+      }
       log += `spawn_sidecar pid=${sp} port=${40000 + pid} listening=true\n`;
       return pid;
     };
@@ -405,6 +442,7 @@ const A = require('./_assert.js');
     const mac = M.makeMacDrivers({ appDataDir: '/Users/r/Library/Application Support/ai.skynet.harness', installDir: '/Applications/StarNet.app/Contents/MacOS', exeName: 'StarNet' });
     A.eq(mac.names, { shell: ['starnet'], sidecar: ['node'] }, 'the mac process names (no .exe)');
     A.eq(mac.canSeeWindows, false, 'and it says it cannot see windows');
+    A.eq(mac.requireMacPage, true, 'the real Mac driver requires both page reports');
     const c = M.classifyProcesses([
       { pid: 1, name: 'StarNet', path: '/Applications/StarNet.app/Contents/MacOS/StarNet', ppid: 1 },
       { pid: 2, name: 'node', path: '/Applications/StarNet.app/Contents/MacOS/node', ppid: 1 },
@@ -444,6 +482,22 @@ const A = require('./_assert.js');
     A.eq([r.exe, r.cases, r['feed-must-match'], r.tag], ['C:\\x.exe', 'idle-close,updater-smoke', true, 'v0.10.7'], 'parseArgs');
   }
 
+  {
+    const files = M.macReturnFixture(100000);
+    const doc = files['agent.save.json'].doc;
+    A.eq([doc.agent, ...doc.agents].map(a => a.id), files['agent.roster.json'].agents.map(a => a.agentId), 'roster and saved station agree');
+    A.eq(new Set(doc.workstreams.map(w => w.agentId)).size, 33, 'the keyless return opens a station with chats for all 33 agents');
+    for (const screen of ['screen-connect', 'screen-splash', 'screen-boot']) {
+      const { drivers, state } = fakeWorld({ freshProfile: true, noStation: true });
+      let seeded = false;
+      drivers.requireMacPage = true;
+      drivers.seedReturnStation = () => { A.eq(state.procs.length, 0, 'seed only after every process exits'); seeded = true; return 33; };
+      drivers.reportScreen = n => n === 1 ? 'screen-splash' : seeded ? screen : 'screen-boot';
+      const receipt = await M.runMatrix(drivers, ctx({ cases: ['kill-relaunch'], waits: { windowMs: 1 } }));
+      A.eq(receipt.verdict, screen === 'screen-connect' ? 'PASS' : 'FAIL', 'Mac returning to ' + screen);
+      A.eq(receipt.cases[0].pages.first.screen, 'screen-splash', 'first-launch receipt is distinct from the return');
+    }
+  }
   // ---- the hosted workflow + package script + runbook are wired (string lock; no YAML parser in the repo)
   {
     const fs = require('node:fs');
@@ -457,6 +511,7 @@ const A = require('./_assert.js');
     const macJob = yml.slice(yml.indexOf('lifecycle-macos:'));
     A.ok(/gh release download[^\n]*--pattern '\*\.dmg'/.test(macJob) && /hdiutil attach/.test(macJob), 'the mac job installs the tag\'s own .dmg');
     A.ok(/scripts\/qa\/packaged-lifecycle\.mjs/.test(macJob) && /--cases="\$mac_cases"/.test(macJob), 'the mac job runs the process-level cases through the same runner');
+    A.ok(/--mac-return\b/.test(macJob) && /the tag has no Apple Silicon DMG/.test(macJob), 'the hosted Mac tests a return, requiring Apple Silicon');
     A.ok(/if: contains\(inputs\.cases, 'kill-relaunch'\) \|\| contains\(inputs\.cases, 'cli-app-closed'\)/.test(macJob), 'the mac job runs only when a process-level case was asked for');
     A.ok(/grep -xE 'kill-relaunch\|cli-app-closed'/.test(macJob) && /CASES: \$\{\{ inputs\.cases \}\}/.test(macJob), 'and only the requested ones (the input reaches bash through the environment)');
     // the release token only where `gh` runs: never in a job env the app, the sidecar or an agent run inherits
