@@ -451,7 +451,7 @@ const CloudSave = (() => {
             markFail('conflict');
             conflict = body; return false;
           }
-          if (body.ok && Number.isInteger(body.revision)) {
+          if (body.ok === true && Number.isSafeInteger(body.revision) && body.revision >= 0) {
             notePacked(body);
             revision = body.revision;
             base = doc; settled();   // the station holds exactly this save now: the base of any later merge
@@ -551,6 +551,17 @@ const CloudSave = (() => {
     for (const fn of mergeListeners.slice()) { try { fn(note); } catch (_) {} }
   }
   function onMerged(fn) { if (typeof fn === 'function') mergeListeners.push(fn); }
+
+  // A goal needs proof of its own reservation, even when unrelated updates are
+  // still arriving. A merge acknowledgement alone cannot prove which row won.
+  async function confirmGoalStep(streamId, step) {
+    const holds = doc => !!(doc && Array.isArray(doc.workstreams) && doc.workstreams.some(w =>
+      w && w.id === streamId && w.goalLoop && w.goalLoop.status === 'active' && w.goalLoop.pendingStep === step));
+    if (!step || !holds(latestLocal) || retired || merging || conflict) return false;
+    const seq = pushSeq;
+    await flush({ force: true });
+    return !retired && !merging && !conflict && landedSeq >= seq && holds(base) && holds(latestLocal);
+  }
 
   // flush() returns false both when there was nothing pending (safe) and when a real pending write failed
   // (unsafe). Update installation needs that distinction so it can fail closed on an unproved newest save.
@@ -1222,6 +1233,7 @@ const CloudSave = (() => {
     return j;
   }
   return { savePressure: () => pressureOf(healthNow()), pressureOf, tooLargeAlert, openJournal, journalKey: () => cacheKey(), localSnapshot: () => latestLocal, writerId, mergeNotice: () => lastMerge, onMerged, isMerging: () => merging, memorySave, reloadCurrent, conflicts, restoreConflict, revision: () => revision, push, pull, reconcile, flush, flushForUpdate, installUnloadFlush, health: healthNow, isFutureSentinel, isUnknownSentinel, markDegraded, recoveryNotice, lineage, ackRecovery, pullOutcome: () => lastPullOutcome, _isSave: isSave, _isFutureSave: isFutureSave,
+    confirmGoalStep,
     _lateMoves: () => lateMoves, _mergeState: () => ({ merging, base: !!base, mergeRefused }) };   // tests: whether a merge could run (test/save-interleave.seeded.test.js I5)
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = CloudSave;

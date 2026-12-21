@@ -187,4 +187,33 @@ for (const raw of ['', '{"verdict":"done","reason":"waiting for your answer"}', 
 const report = 'intro '.repeat(900) + 'The outline was saved.';
 A.ok(L.judgeUser(kept, report).includes('The outline was saved.'), 'a long response keeps its conclusion');
 A.eq(L.review('{"verdict":"done","evidence":"outline was saved"}', report).verdict, 'done', 'accept a supported result');
+{
+  const goal = L.create('Prepare the brief');
+  L.addSubgoal(goal, 'Include costs');
+  A.eq(L.normalize(goal).status, 'active', 'an unstarted goal survives a reload');
+  goal.pendingStep = 'first';
+  const interrupted = L.normalize(JSON.parse(JSON.stringify(goal)));
+  A.eq([interrupted.status, interrupted.pausedReason, L.continuationPrompt(interrupted)],
+    ['paused', L.INTERRUPTED, null], 'a crash during work or judgment cannot replay that step');
+  A.eq(interrupted.subgoals, ['Include costs'], 'recovery keeps criteria');
+  L.resume(interrupted);
+  A.ok(L.continuationPrompt(interrupted).includes('Include costs') && !interrupted.pendingStep, 'only deliberate resume re-arms the goal');
+  L.evaluate(goal, { verdict: 'continue', reason: 'one step left' });
+  A.ok(!goal.pendingStep && L.normalize(goal).status === 'active', 'a matching verdict settles the pending step');
+  goal.pendingStep = 'second';
+  L.pause(goal, 'stopped');
+  A.ok(!goal.pendingStep && L.normalize(goal).pausedReason === 'stopped', 'a deliberate stop keeps its own reason');
+}
+{
+  const goal = L.create('Brief');
+  A.ok(L.editSubgoals(null, 'first').refused, 'a criterion requires a goal');
+  A.ok(L.editSubgoals(goal, 'first').changed, 'append a criterion');
+  A.ok(L.editSubgoals(goal, 'second').changed, 'append a second criterion');
+  A.eq(L.editSubgoals(goal, '').message, 'Subgoals: 1. first | 2. second', 'both command surfaces list the same criteria');
+  A.ok(L.editSubgoals(goal, 'x'.repeat(401)).keepDraft, 'a long criterion stays editable');
+  A.ok(L.editSubgoals(goal, 'remove 0').refused, 'an invalid index cannot remove another criterion');
+  A.ok(L.editSubgoals(goal, 'REMOVE 1').changed, 'remove by one-based index');
+  A.eq(goal.subgoals, ['second'], 'keep the other criterion');
+  A.ok(L.editSubgoals(goal, 'clear').changed && !goal.subgoals.length, 'clear criteria');
+}
 A.report('goalloop');

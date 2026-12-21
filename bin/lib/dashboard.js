@@ -1588,22 +1588,11 @@ function runDashboard(station, opts) {
     kickGoal(sid);
   }
   function subgoalCommand(args) {
-    if (!goalLib()) return sayHere('/subgoal', ['Session goals could not load (the app\'s goalloop.js is not beside this starnet).'], false);
-    const g = goals.get(streamOf(ui.focus)), cur = g && g.s;
-    const raw = String(args || '').trim(), low = raw.toLowerCase();
-    const error = GoalLoop.inputError('subgoal', raw);
-    if (error) { ui.input = '/subgoal ' + raw; return sayHere('/subgoal', [error], false); }
-    if (!raw) { const subs = (cur && cur.subgoals) || []; return sayHere('/subgoal', [subs.length ? 'Subgoals: ' + subs.map((t, i) => (i + 1) + '. ' + t).join(' | ') : 'No subgoals set. Use /subgoal <text> once a session goal is set.']); }
-    if (!cur || !GoalLoop.hasGoal(cur)) return sayHere('/subgoal', ['Set a goal first with /goal <text>, then add criteria with /subgoal.'], false);
-    if (low === 'clear') { cur.subgoals = []; return sayHere('/subgoal', ['Cleared subgoals.']); }
-    const rm = /^remove\s+(\d+)$/i.exec(raw);
-    if (rm) {
-      const i = Number(rm[1]) - 1;
-      if (i >= 0 && i < cur.subgoals.length) return sayHere('/subgoal', ['Removed subgoal: ' + cur.subgoals.splice(i, 1)[0]]);
-      return sayHere('/subgoal', ['No subgoal #' + rm[1] + '.'], false);
-    }
-    const added = GoalLoop.addSubgoal(cur, raw);
-    sayHere('/subgoal', [added ? 'Added subgoal #' + cur.subgoals.length + '. The loop will now require: ' + added : 'Could not add that subgoal.'], !!added);
+    if (!goalLib()) return sayHere('/subgoal', ["Session goals could not load (the app's goalloop.js is not beside this starnet)."], false);
+    const g = goals.get(streamOf(ui.focus));
+    const result = GoalLoop.editSubgoals(g && g.s, args);
+    if (result.keepDraft) ui.input = '/subgoal ' + String(args || '').trim();
+    return sayHere('/subgoal', [result.message], !result.refused);
   }
 
   /* /yolo, /personality: the agent's approval mode and personality, on the station's own routes (POST /api/agent/approval,

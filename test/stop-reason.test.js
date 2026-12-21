@@ -232,17 +232,19 @@ A.ok(/function noteStopReason\(/.test(chat) && /last\.stopWord = word/.test(chat
 }
 // (live walk 10-14) /goal said 'Working toward it…' then sat silent while an optional curiosity nudge was up: a gentle nudge no
 // longer holds the loop, and any real wait is SAID once
+(async () => {
 {
   const body = A.fnBody(chat, 'function goalWaitReason(') + '\n' + A.fnBody(chat, 'function goalBlocked(') + '\n'
-    + 'const goalRetry = new Set(), goalJudging = new WeakSet(), goalRestoring = new WeakMap(), crewJoining = new Set();\nconst goalWaitSaid = new WeakMap();\n' + A.fnBody(chat, 'function kickGoal(') + '\nreturn { kickGoal, goalBlocked, goalRestoring, crewJoining };';
+    + 'const goalRetry = new Set(), goalJudging = new WeakSet(), goalRestoring = new WeakMap(), crewJoining = new Set();\nconst goalWaitSaid = new WeakMap();\n' + A.fnBody(chat, 'async function kickGoal(') + '\nreturn { kickGoal, goalBlocked, goalRestoring, crewJoining };';
   const mk = (st) => {
     const lines = [], sent = [], timers = [];
-    const g = { status: 'active' };
-    const f = new Function('S', 'goalOf', 'GoalLoop', 'isActiveWs', 'isBusy', 'studyBusy', 'threadBusy', 'taskQuestionLive', 'localLine', 'send', 'setTimeout',
-      'let interview = S.interview, activeTurnin = S.turnin, activeNudge = S.nudge;\n' + body)(
-      st, () => g, { isActive: x => x.status === 'active', continuationPrompt: () => 'NEXT STEP' }, () => true, () => false, () => false, () => false,
-      () => !!st.question, t => lines.push(t), (p, o) => sent.push([p, o]), (fn) => timers.push(fn));
-    return { f, lines, sent, timers };
+    const loop = require('../frontend/app/goalloop.js'), g = loop.create('Prepare the brief'), snapshots = [];
+    const f = new Function('S', 'goalOf', 'GoalLoop', 'isActiveWs', 'isBusy', 'studyBusy', 'threadBusy', 'taskQuestionLive', 'localLine', 'send', 'setTimeout', 'persistGoal', 'CloudSave',
+      'let interview = S.interview, activeTurnin = S.turnin, activeNudge = S.nudge;\nconst TurnMerge = { newTurnId: () => "step" }, turnRng = null;\n' + body)(
+      st, () => g, { ...loop, continuationPrompt: () => 'NEXT STEP' }, () => true, () => false, () => false, () => false,
+      () => !!st.question, t => lines.push(t), (p, o) => sent.push([p, o]), (fn) => timers.push(fn),
+      () => snapshots.push(JSON.parse(JSON.stringify(g))), { confirmGoalStep: st.flush || (() => true), isMerging: () => !!st.merging });
+    return { f, lines, sent, timers, g, snapshots };
   };
   const gentle = mk({ nudge: { row: {}, choiceRow: {}, dim: 'tone', beat: null } });
   const receiving = mk({}), receivingWs = { id: 'incoming' };
@@ -254,12 +256,35 @@ A.ok(/function noteStopReason\(/.test(chat) && /last\.stopWord = word/.test(chat
   receiving.f.kickGoal(receivingWs);
   A.eq(receiving.sent, [], 'a joining agent holds the next goal step');
   receiving.f.crewJoining.clear();
-  receiving.timers.shift()();
+  await receiving.timers.shift()();
   A.eq(receiving.sent.length, 1, 'clear solo chat after handoff can advance once');
-  gentle.f.kickGoal({ id: 'w' });
+  await gentle.f.kickGoal({ id: 'w' });
   A.eq(gentle.sent, [['NEXT STEP', { goalContinuation: true }]], 'an unanswered curiosity nudge does not hold the goal loop: the step is sent');
   A.eq(gentle.lines, [], '…and nothing claims a wait');
+  const loop = require('../frontend/app/goalloop.js');
+  let confirm;
+  const stream = { id: 'waiting' }, slow = mk({ flush: () => new Promise(resolve => { confirm = resolve; }) });
+  const sending = slow.f.kickGoal(stream);
+  A.eq(slow.sent, [], 'no dispatch until the station confirms the save');
+  A.eq(loop.normalize(slow.snapshots[0]).status, 'paused', 'the saved record already protects against automatic replay');
+  await slow.f.kickGoal(stream);
+  confirm(true); await sending;
+  await slow.f.kickGoal(stream);
+  A.eq(slow.sent.length, 1, 'duplicate kicks during save, work or judgment send once');
+  const stopped = mk({ flush: () => new Promise(resolve => { confirm = resolve; }) });
+  const cancelled = stopped.f.kickGoal(stream);
+  loop.pause(stopped.g, 'stopped'); loop.resume(stopped.g);
+  confirm(true); await cancelled;
+  A.eq(stopped.sent, [], 'a late save cannot launch the old step after pause and resume');
+  for (const flush of [() => false, () => undefined, () => Promise.reject(Error('offline'))]) {
+    const failed = mk({ flush });
+    await failed.f.kickGoal(stream);
+    A.ok(failed.sent.length === 0 && failed.g.status === 'paused' && failed.lines[0].includes('/goal resume'), 'no proof of save means pause and explain');
+  }
   const held = mk({ nudge: { keepUntilDecision: true } });
+  const merged = mk({ flush: () => false, merging: true });
+  await merged.f.kickGoal(stream);
+  A.ok(!merged.sent.length && merged.lines[0].includes('reopen the station'), 'merge-only window explains how to recover');
   held.f.kickGoal({ id: 'w' }); held.timers.shift()(); held.f.kickGoal({ id: 'w' });
   A.eq(held.sent, [], 'a nudge that must be decided still holds the loop');
   A.eq(held.lines, ['⏸ session goal waiting for your choice on the card above — the next step starts once that is settled.'], 'the wait is said ONCE, naming what it waits for: ' + held.lines.join(' | '));
@@ -277,11 +302,10 @@ A.ok(/function noteStopReason\(/.test(chat) && /last\.stopWord = word/.test(chat
   const GoalLoop = { isActive: x => x.status === 'active', pause: (x, why) => { x.status = 'paused'; paused = why; } };
   const judge = new Function('goalOf', 'GoalLoop', 'persistGoal', 'isActiveWs', 'localLine', 'goalJudging', src + '\nreturn judgeGoalTurn;')(
     () => s, GoalLoop, () => {}, () => true, (t) => lines.push(t), new Set());
-  (async () => {
     await judge({ id: 'w' }, null, true, 'the model sent back an empty reply, so nothing was done');
     A.eq(s.status, 'paused', 'a stopped continuation pauses the goal loop (no silent stall)');
     A.eq(paused, 'the model sent back an empty reply, so nothing was done', 'with the real reason');
     A.ok(/⏸ session goal paused: the model sent back an empty reply/.test(lines[0]) && /\/goal resume/.test(lines[0]), 'and says so with the existing resume control: ' + lines[0]);
     A.report('stop-reason.test');
-  })().catch(e => { console.error(e); process.exit(1); });
 }
+})().catch(e => { console.error(e); process.exit(1); });

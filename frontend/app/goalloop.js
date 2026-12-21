@@ -15,7 +15,7 @@
 
    The state object (serializable; lives at ws.goalLoop):
      { goal, status, turnsUsed, maxTurns, subgoals:[…], lastVerdict, lastReason,
-       pausedReason, parseFails, createdAt, lastTurnAt }
+       pausedReason, parseFails, createdAt, lastTurnAt, pendingStep? }
    status: 'active' | 'paused' | 'done' | 'cleared'
 
    Unreadable checks pause immediately. Only an explicit continuation can start another step. */
@@ -29,6 +29,7 @@
 
   const DEFAULT_MAX_TURNS = 20;                 // the continuation budget: a hard backstop against a runaway loop
   const MAX_PARSE_FAILS = 1;                   // no additional work on an unreadable verdict
+  const INTERRUPTED = 'The last goal step may have run. Check the result before resuming.';
   const GOAL_CHARS = 2000, SUB_CHARS = 400, REASON_CHARS = 300;   // caps on stored/echoed strings (bound the prompt)
   const RESP_SNIPPET = 4000;                     // how much of the last reply we hand the judge
 
@@ -103,12 +104,14 @@
     const st = ['active', 'paused', 'done', 'cleared'].indexOf(raw.status) >= 0 ? raw.status : 'active';
     let mt = parseInt(raw.maxTurns, 10); if (!(mt > 0)) mt = DEFAULT_MAX_TURNS;
     const subs = Array.isArray(raw.subgoals) ? raw.subgoals.map(s => clamp(s, SUB_CHARS)).filter(Boolean).slice(0, 20) : [];
-    return {
+    const restored = {
       goal: g, status: st, turnsUsed: Math.max(0, parseInt(raw.turnsUsed, 10) || 0), maxTurns: mt,
       subgoals: subs, lastVerdict: raw.lastVerdict || null, lastReason: raw.lastReason || null,
       pausedReason: raw.pausedReason || null, parseFails: Math.max(0, parseInt(raw.parseFails, 10) || 0),
       createdAt: +raw.createdAt || 0, lastTurnAt: +raw.lastTurnAt || 0
     };
+    // A new page has no live worker or judge to establish the outcome of this step.
+    return st === 'active' && raw.pendingStep ? pause(restored, INTERRUPTED) : restored;
   }
 
   const isActive = s => !!(s && s.status === 'active');
@@ -124,8 +127,34 @@
     s.subgoals.push(t);
     return t;
   }
+  // Both command surfaces use the same controls, draft limits and messages.
+  function editSubgoals(s, args) {
+    const text = String(args || '').trim();
+    const error = inputError('subgoal', text);
+    if (error) return { message: error, refused: true, keepDraft: true };
+    if (!text) {
+      const subs = (s && s.subgoals) || [];
+      return { message: subs.length ? 'Subgoals: ' + subs.map((t, i) => (i + 1) + '. ' + t).join(' | ')
+        : 'No subgoals set. Use /subgoal <text> once a session goal is set.' };
+    }
+    if (!hasGoal(s)) return { message: 'Set a goal first with /goal <text>, then add criteria with /subgoal.', refused: true };
+    if (text.toLowerCase() === 'clear') {
+      s.subgoals = [];
+      return { message: 'Cleared subgoals.', changed: true };
+    }
+    const rm = /^remove\s+(\d+)$/i.exec(text);
+    if (rm) {
+      const i = Number(rm[1]) - 1;
+      if (i < 0 || i >= s.subgoals.length) return { message: 'No subgoal #' + rm[1] + '.', refused: true };
+      return { message: 'Removed subgoal: ' + s.subgoals.splice(i, 1)[0], changed: true };
+    }
+    const added = addSubgoal(s, text);
+    return added ? { message: 'Added subgoal #' + s.subgoals.length + '. The loop will now require: ' + added, changed: true }
+      : { message: 'Could not add that subgoal.', refused: true };
+  }
   function pause(s, reason) {
     if (!s || s.status === 'cleared' || s.status === 'done') return s;
+    delete s.pendingStep;
     s.status = 'paused'; s.pausedReason = clamp(reason, REASON_CHARS) || 'paused';
     return s;
   }
@@ -261,6 +290,7 @@
         message: '⏸ session goal paused — you took over. /goal resume to continue.' };
     }
     const j = judged || { verdict: 'continue', reason: 'no verdict', parseFailed: true };
+    delete s.pendingStep;
     s.turnsUsed += 1;
     s.lastTurnAt = +opts.now || s.lastTurnAt;
     s.lastVerdict = j.verdict;
@@ -306,9 +336,9 @@
   }
 
   return {
-    DEFAULT_MAX_TURNS, MAX_PARSE_FAILS, inputError, review,
+    DEFAULT_MAX_TURNS, MAX_PARSE_FAILS, INTERRUPTED, inputError, review,
     parseVerdict, create, normalize, isActive, hasGoal,
-    addSubgoal, pause, resume, clear,
+    addSubgoal, editSubgoals, pause, resume, clear,
     continuationPrompt, continuationGoal, stepOfTurn, judgeSystem: () => JUDGE_SYSTEM, judgeUser, evaluate, statusLine
   };
 });
