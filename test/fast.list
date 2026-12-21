@@ -909,6 +909,7 @@ test/settings-p1-ui.test.js
 test/dossier-persona-ui.test.js
 test/dossier-persona-toggle-skin.test.js
 test/skinstage-idle-loop.test.js
+test/custom-skins.test.js
 test/settings-codex-row.test.js
 test/settings-oauth-rows.test.js
 test/genesis-oauth-providers.test.js

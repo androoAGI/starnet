@@ -24,8 +24,9 @@ const SkinStage = (() => {
     const m = manifest && manifest.sprites;
     const walk = m && m[set + '.walk.south'];
     const rot  = m && m[set + '.rot.south'];
-    const list = (walk && walk.length) ? walk : ((rot && rot.length) ? rot : [set + '/rot_south.png']);
-    return list.map(p => 'assets/sprites/' + p);
+    const sk = (typeof DATA !== 'undefined' && DATA.SKINS) ? Object.values(DATA.SKINS).find(s => s.set === set) : null;
+    const list = (walk && walk.length) ? walk : ((rot && rot.length) ? rot : [(sk && sk.thumb) || (set + '/rot_south.png')]);
+    return list.map(p => /^(data:|blob:)/.test(p) ? p : 'assets/sprites/' + p);
   }
 
   // put a skin on ONE stage: preload its frames, reset the cycle, update the name label
@@ -85,7 +86,7 @@ const SkinStage = (() => {
     };
     if (manifest) start();
     else fetch('assets/sprites/manifest.json', { cache: 'no-store' })
-      .then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }).then(j => { manifest = j; start(); })
+      .then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }).then(j => { manifest = (typeof CustomSkins !== 'undefined') ? CustomSkins.install(j) : j; start(); })
       .catch(() => { manifest = { sprites: {} }; start(); });
     return { show: (nextId) => showOn(st, nextId) };
   }
