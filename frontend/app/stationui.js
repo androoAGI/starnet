@@ -8125,7 +8125,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const want = pin ? valueOf(pin) : '';
       if (want && !Array.from(sel.options).some(o => o.value === want)) {
         const o = document.createElement('option'); o.value = want;
-        o.textContent = pin.model + '  ·  ' + pin.provider + (confirmed ? '  ·  (not in catalog)' : '  ·  (catalog unverified)');
+        o.textContent = pin.model + '  ·  ' + pin.provider + (confirmed && MD?.catalogConfirmed?.(pin.provider) ? '  ·  (not in catalog)' : '  ·  (catalog unverified)');
         sel.insertBefore(o, sel.firstChild ? sel.firstChild.nextSibling : null);   // right under the inherit row
       }
       sel.value = want;
@@ -8135,7 +8135,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     else MD.catalog({}).then(list => {
       if (!Array.isArray(list)) throw new Error('catalog unavailable');
       paint(list, true);
-      if (!list.length) setMsg('No models yet: connect a provider in AI & MODELS.');
+      if (!list.length) setMsg('No models available. Check AI & MODELS or try again.');
     }).catch(() => { paint(); setMsg('Model catalog unavailable — saved choices are preserved.'); });
     TM_TIERS.forEach(tier => {
       const sel = selOf(tier); if (!sel) return;

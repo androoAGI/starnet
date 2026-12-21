@@ -1099,6 +1099,11 @@ const ModelDock = (() => {
     normalizeEffort,
     // reuse surface for per-target pickers (bay / dossier) — pure data + label/effort helpers, no side effects
     catalog: (o) => computeCatalog(!!(o && o.force), o && o.ensure),
+    // A successful combined list may still include offline providers and seed rows.
+    catalogConfirmed: p => {
+      const k = normalizeProvider(p);
+      return providerEnabled(k) && cacheRevisions[k] === selectionRevision() && catalogState[k]?.confirmed === true;
+    },
     // the model ids provider `p`'s catalog last listed (its endpoint's, or the station's registry for it), synchronously from
     // the cache; null before a fetch, or when the list is this page's own offline seed (LEANER CREW DEFAULTS, W3.4: a summon's
     // tier pick is only ever a model the provider's catalog named)
