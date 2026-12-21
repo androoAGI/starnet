@@ -316,6 +316,12 @@
     // THE QUEST THIS SESSION WAS OPENED FOR (the quest log's hand-off, stationui.js questOpenSession): a stored id, never a
     // title match. Present only on a quest's own session, so every other record is saved exactly as before.
     if (opts.questId) w.questId = clamp(opts.questId, 80);
+    // Only the label is compact. First Start must use the full text, including newlines.
+    // Preserve old cards as-is. A legacy 80-character title may have lost its ending.
+    if (w.kind === 'task') {
+      if (typeof opts.taskText === 'string') w.taskText = opts.taskText;
+      else if (opts.title && String(opts.title).length !== 80) setTaskText(w, String(opts.title));
+    }
     if (packed) setPacked(w, opts.history.slice());   // the saved history, verbatim: w.history above holds only its inline rows
     return w;
   }
@@ -423,12 +429,27 @@
   }
 
   // ---------- create / mutate ----------
-  // start a new (untitled) workstream and make it active; it auto-titles on its first message.
+  // Match the chat transport limit. A short chat label is never used to rebuild a new task.
+  const TASK_MAX = 100000;
+  function setTaskText(w, text) {
+    w.taskText = text;
+    const label = text.replace(/\s+/g, ' ').trim();
+    w.title = label.length > 80 ? label.slice(0, 79).replace(/[\ud800-\udbff]$/, '') + '…' : label;
+  }
+  function editTask(id, value) {
+    const w = find(id), text = String(value || '').trim();
+    if (!w || w.kind !== 'task' || !text || text.length > TASK_MAX || hasUserTurn(w)) return false;
+    setTaskText(w, text);
+    w.titleAuto = false;
+    return true;
+  }
   function create(title, opts) {
     opts = opts || {};
+    if (opts.kind === 'task' && String(title || '').length > TASK_MAX) return null;
     // create() always mints a 'todo' record, so make()'s lane-inference would read it as a task — pass an
     // EXPLICIT kind so a freshly-created stream is 'chat' UNLESS the caller is a board directive (kind:'task').
     const w = make({ title: title || null, lane: 'todo', agentId: opts.agentId, roomId: opts.roomId, kind: opts.kind === 'task' ? 'task' : 'chat', projectRoot: opts.projectRoot, questId: opts.questId });   // summon binds a stream to its NEW agent
+    if (w.kind === 'task' && title) setTaskText(w, String(title));   // only create() can vouch for a new 80-character instruction
     if (w.projectRoot) w.projectRootAt = w.createdAt;   // born in the project: every turn of it ran with the root
     ws.push(w);
     if (opts.activate !== false) activeId = w.id;   // board "add" passes {activate:false} so it won't hijack the active chat
@@ -509,7 +530,14 @@
   function isDeleted(id) { return !!id && tombs.indexOf(String(id)) >= 0; }
 
   // a MANUAL rename: locks the title (titleAuto=false) so the auto-summary upgrade never overwrites it.
-  function rename(id, title) { const w = find(id); if (!w) return false; w.title = title ? clamp(title, 80) : null; w.titleAuto = false; return true; }
+  function rename(id, title) {
+    const w = find(id);
+    if (!w) return false;
+    if (w.kind === 'task' && !w.taskText && w.title && !hasUserTurn(w)) return false;
+    w.title = title ? clamp(title, 80) : null;
+    w.titleAuto = false;
+    return true;
+  }
   // bind this stream to an agent (the multi-agent summon seam). The id must match the backend's agentId
   // grammar (^[A-Za-z0-9_-]{1,40}$) — an invalid id is rejected so a stream can never route to a bad path.
   function setAgent(id, agentId) {
@@ -1241,7 +1269,7 @@
     init, reset, serialize, all, list, search, searchIncomplete, setConnectorHandoff, connectorHandoff, automationOf, railGroups,
     exportConversation, clearConversation, attachmentRefs, attachmentInUse, runIdsOf,
     previewArchive, archivePreview, canUndo, undoLast,
-    create, startSession, isUntouched, adopt, get, active, activeId: getActiveId, generalId: getGeneralId, isHidden, homeOf, titleOf,
+    create, editTask, TASK_MAX, startSession, isUntouched, adopt, get, active, activeId: getActiveId, generalId: getGeneralId, isHidden, homeOf, titleOf,
     switch: switchTo, rename, setAgent, setLane, setProjectRoot, pin, archive, del, drop, removeByAgent, isDeleted, touch, markUnread, markRead, unread: isUnread,
     pruneRoutineSessions, isRoutineReceipt, awaitsCommander, ROUTINE_KEEP,
     autoTitle, retitle, deriveTitle, needsModelTitle, isLowSignal, titleBasis,

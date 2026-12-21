@@ -5293,31 +5293,23 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     cancel.onclick = () => loadAgentSkills(agentId);
     ta.focus();
   }
-  /* ============== TASKS — the project-board view of WORKSTREAMS (card ≡ workstream) ==============
-     One record, two views: every card here IS a workstream (the same thing you read/switch in the
-     COMMS rail). The lane IS the workstream's lifecycle. HYBRID-HONEST lanes: a card auto-advances
-     TO DO -> IN PROGRESS the instant a real run fires (Workstreams.appendRun); SHIPPED is only ever a
-     deliberate human turn-in (the ✓ SHIP button). The General chat home isn't a project, so it shows
-     in the rail but never on this board. App owns persistence + the rail; we drive both via sync(). */
+  // TASKS shares records with COMMS. A real run advances a task, only the user marks it complete.
   const COLS = [['todo', 'TO DO'], ['active', 'IN PROGRESS'], ['shipped', 'COMPLETED']];
   const WS = () => (typeof Workstreams === 'object' && Workstreams) ? Workstreams : null;
   function boardStreams() {
     const w = WS(); if (!w) return [];
     const gid = w.generalId();
-    // TASK-BOARD TRUTH: the board is for TASKS, not sessions. Only kind:'task' streams render here (deliberate
-    // board directives / recipe missions / goal milestones / /background). Plain chat, summoned-agent home
-    // streams, and cron autosessions are kind:'chat' — they live in the COMMS rail, never on the board.
+    // Only deliberate tasks belong on this board.
     return w.list().filter(x => x.id !== gid && x.kind === 'task');   // list() already drops archived; board also drops General + all chats
   }
   function persistWS() { if (typeof App !== 'undefined' && App.persist) App.persist(); }
-  // a board mutation must refresh BOTH views — App.refreshRail re-renders the rail AND calls back into
-    // refreshBoard() here, so one call keeps the rail and the board in lockstep.
+  // refreshRail also repaints the task board.
   function sync() { if (typeof App !== 'undefined' && App.refreshRail) App.refreshRail(); else rerender('tasks'); }
 
   function addTask(title) {
     const w = WS(); if (!w) return;
     title = String(title || '').trim(); if (!title) return;
-    w.create(title.slice(0, 80), { activate: false, kind: 'task' });   // a new TO DO task card; don't hijack the active chat (clamp matches Workstreams.make's 80)
+    w.create(title, { activate: false, kind: 'task' });
     persistWS(); sync();
   }
   // open a card's conversation in COMMS (switch the active workstream) — safe mid-run now (per-stream channels)
@@ -5350,47 +5342,49 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const s = w.get(id); if (!s) return;
     w.pin(id, !s.pinned); persistWS(); sync();
   }
-  // inline rename ON the card (no native prompt — station law). Enter commits through
-  // Workstreams.rename (which locks titleAuto so no auto-title ever stomps it), Esc/blur cancels.
-  // While the editor is open, kbRenaming holds the id and refreshBoardLive stands down — a background
-  // data poke must not rebuild the DOM out from under a half-typed title.
+  // Keep live updates from rebuilding the card while the user edits it.
   let kbRenaming = null;
   function beginCardRename(cardEl, id) {
     const w = WS(); const s = w && w.get(id); if (!s) return;
     const titleEl = cardEl.querySelector('.kb-title');
-    if (!titleEl || titleEl.querySelector('input')) return;
-    const inp = document.createElement('input');
-    inp.className = 'kb-rename'; inp.maxLength = 80; inp.value = s.title || '';
+    if (!titleEl || titleEl.querySelector('textarea')) return;
+    const editing = !w.hasUserTurn(s), inp = document.createElement('textarea');
+    inp.className = 'kb-rename'; inp.rows = editing ? 4 : 2; inp.value = (editing && s.taskText) || s.title || '';
     titleEl.textContent = ''; titleEl.appendChild(inp);
-    kbRenaming = id;
+    kbRenaming = id; inp.setAttribute('aria-label', editing ? 'Task instructions' : 'Task name');
+    const tip = document.createElement('small'); titleEl.appendChild(tip); tip.setAttribute('role', 'status');
+    const review = editing && !s.taskText && s.title?.length === 80;
+    tip.textContent = (review ? 'Check the ending. Older tasks could be cut off. ' : '') + 'Enter saves · Esc cancels';
     let settled = false;
     const done = commit => {
-      if (settled) return; settled = true;
-      kbRenaming = null;
-      if (commit) {
-        const t = inp.value.trim();
-        if (t && t !== s.title) { w.rename(id, t); persistWS(); }
-      }
+      if (settled) return;
+      const t = inp.value.trim(), limit = editing ? w.TASK_MAX : 80;
+      if (commit && (!t || t.length > limit)) { tip.textContent = 'Enter 1 to ' + limit + ' characters. Nothing changed.'; return; }
+      settled = true; kbRenaming = null;
+      if (commit && (editing ? w.editTask(id, t) : w.rename(id, t))) persistWS();
       sync();   // re-render restores the title row either way
     };
     inp.addEventListener('keydown', ev => {
       ev.stopPropagation();   // the card's own Enter/Space open handler must not fire
-      if (ev.key === 'Enter') { ev.preventDefault(); done(true); }
+      if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); done(true); }
       else if (ev.key === 'Escape') { ev.preventDefault(); done(false); }
     });
     inp.addEventListener('blur', () => done(false));
     inp.addEventListener('click', ev => ev.stopPropagation());
-    inp.focus(); inp.select();
+    inp.focus(); if (review) inp.setSelectionRange(inp.value.length, inp.value.length); else inp.select();
   }
-  // a card IS a directive: open its conversation and, if it hasn't started yet, hand the agent its title
-  function assignTask(id) {
+  // Old cards exactly at the previous cutoff need review before the first send.
+  function assignTask(id, cardEl) {
     const w = WS(); if (!w) return;
     const s = w.get(id); if (!s) return;
+    if (!w.hasUserTurn(s) && ((!s.taskText && s.title?.length === 80) || s.taskText?.length > w.TASK_MAX)) {
+      beginCardRename(cardEl, id); return;
+    }
     if (typeof App !== 'undefined' && App.openWorkstream) App.openWorkstream(id);
     else { w.switch(id); if (typeof Chat === 'object' && Chat.load) Chat.load(s); sync(); }
     const started = w.hasUserTurn ? w.hasUserTurn(s) : s.history.some(m => m.role === 'user');   // a packed history holds the Commander's turns: never send the title as a first message over it
     workConversation('tasks');
-    if (!started && s.title && typeof Chat === 'object' && Chat.send) Chat.send(s.title);
+    if (!started && (s.taskText || s.title) && typeof Chat === 'object' && Chat.send) Chat.send(s.taskText || s.title);
     // name the stream's OWN bound agent (s.agentId), resolved against the roster — never present[0], which is
     // whoever happens to be first, not who this workstream actually runs as.
     const bound = (Array.isArray(present) ? present.find(a => a && a.id === s.agentId) : null);
@@ -5483,7 +5477,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // One .kb-meta-keys unit so the housekeeping cluster right-aligns AND wraps as a whole — never
     // a stranded ⌫ on its own row (the raggedness the keycap restyle made visible).
     const tail = '<details class="kb-more"><summary>More</summary><span class="kb-meta-keys">' +
-      '<button data-act="rename">Rename</button>' +
+      '<button data-act="rename">' + (s.kind === 'task' && !Workstreams.hasUserTurn(s) ? 'Edit task' : 'Rename') + '</button>' +
       '<button data-act="pin">' + (s.pinned ? 'Unpin' : 'Pin to top') + '</button>' +
       (s.lane === 'active' ? '<button data-act="queue">Back to To do</button>' : '') +
       (s.lane === 'shipped' ? '<button data-act="repeat" title="Review a schedule; nothing runs until you save and enable it">Repeat on a schedule</button>' : '') +
@@ -5499,7 +5493,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       : (s.history || []).filter(m => (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim()).slice(-1)[0];
     const preview = last ? last.content.replace(/\s+/g, ' ').trim() : '';
     return '<div class="kb-card' + (s.pinned ? ' pinned' : '') + '" draggable="true" data-id="' + s.id + '" role="button" tabindex="0" aria-label="' + esc(s.title || 'untitled') + ' — open conversation" style="--ci:' + (i || 0) + '">' +
-      '<div class="kb-title">' + esc(s.title || 'untitled') + '</div>' +
+      '<div class="kb-title">' + esc((!started && s.taskText) || s.title || 'untitled') + '</div>' +
       '<div class="kb-meta">' + agentChip(s) + '<span class="kb-time" data-t="' + (s.lastActiveAt || s.createdAt) + '">' + clock(s.lastActiveAt || s.createdAt) + '</span>' +
       (runs ? '<span>' + runs + '</span>' : '') +
       (dv ? '<span class="kb-deliv">' + dv + ' deliverable' + (dv === 1 ? '' : 's') + '</span>' : '') + '</div>' +
@@ -5540,7 +5534,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const openMenus = live ? Array.from(body.querySelectorAll('.kb-more[open]')).map(d => d.closest('.kb-card').dataset.id) : [];
     body.innerHTML =
       '<div class="kb-heading"><header class="kb-header"><p>Write a job down now. Start it when you are ready.</p></header></div>' +   // OUTBOX / DELIVERABLES are this window's MY WORK tabs now (FAMILIES) — no second pair of doors here
-      '<div class="kb-add"><input id="kb-in" data-draft aria-label="New task" maxlength="80" placeholder="What would you like to get done?" autocomplete="off">' +
+      '<div class="kb-add"><textarea id="kb-in" data-draft aria-label="New task" rows="2" placeholder="What would you like to get done?" autocomplete="off"></textarea>' +
       '<button class="bb sm" id="kb-add">ADD TASK</button></div>' +
       '<div class="kb-cols">' +
       COLS.map(([lane, label]) => {
@@ -5563,9 +5557,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const inp = body.querySelector('#kb-in');
     // capture-then-clear BEFORE addTask: its sync() triggers a live rebuild which would otherwise
     // capture (and faithfully restore) the just-submitted text back into the input.
-    const submit = () => { const t = inp.value; inp.value = ''; addTask(t); };
+    const submit = () => {
+      const t = inp.value.trim();
+      if (t.length > Workstreams.TASK_MAX) { notify('Shorten this task to 100,000 characters. Nothing was added.', 'warn'); inp.focus(); return; }
+      inp.value = ''; addTask(t);
+    };
     body.querySelector('#kb-add').addEventListener('click', () => { sfx('click'); submit(); });
-    inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); submit(); } });
+    inp.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); submit(); } });
     // empty-state CTA (TO DO column): focus the add-a-task input — no new behaviour, just focus.
     body.querySelectorAll('.kb-empty-col .es-cta').forEach(b =>
       b.addEventListener('click', () => { sfx('click'); inp.focus(); }));
@@ -5598,7 +5596,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       c.querySelectorAll('.kb-acts button').forEach(b => b.addEventListener('click', ev => {
         ev.stopPropagation();   // a button click is not a card-body (open) click
         const act = b.dataset.act; sfx('click');
-        if (act === 'assign') assignTask(id);
+        if (act === 'assign') assignTask(id, c);
         else if (act === 'open') openStream(id);
         else if (act === 'ship') shipTask(id);
         else if (act === 'reopen') reopenTask(id);
