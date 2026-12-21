@@ -6541,7 +6541,6 @@ const Chat = (() => {
       // the saves not yet shown for the run render (unshownReceipts) — a later save is never swallowed.
       setTimeout(() => { receiptFetching.delete(runId); routeProposalBatch(runId, agentId, false); }, 350);
     });
-    if (typeof LearningReceipts !== 'undefined' && LearningReceipts.wireRecall) LearningReceipts.wireRecall({ getActiveWs: () => activeWs, makeRow: () => row('agent'), autoscroll, agentName: id => (typeof App !== 'undefined' && App.agentName && App.agentName(id)) || name, notify: (m, t) => { if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify(m, t); } });
   }
 
   // fetch the run's batch and route it: SAVED items (saved:true) render passive receipts; PENDING items (the
