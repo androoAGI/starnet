@@ -28,6 +28,7 @@
 const { randomUUID } = require('node:crypto');
 const appModules = require('./app-modules.js');
 const Agy = require('../../frontend/app/agycard.js');
+const Friendly = require('../../frontend/app/friendlyerror.js');
 
 const seg = (text, cps, holdAfter) => ({ text: String(text), cps: cps || 44, hold: holdAfter || 0 });
 
@@ -313,7 +314,7 @@ function makeAwakening(deps) {
       const wire = await st.chat({ system: '', directive: 'Reply with exactly: OK', model, provider: id, ms: 30000 }).catch(e => ({ error: String((e && e.message) || e) }));
       io.note('', 'dim');
       if (wire && !wire.error && String(wire.text || '').trim()) return { provider: id, model };
-      const why = String((wire && (wire.error || wire.text)) || 'no reply within 30 seconds (network or provider stall)').replace(/\s+/g, ' ').slice(0, 160);
+      const why = String((wire && (wire.error || wire.text)) || 'no reply within 30 seconds (network or provider stall)').replace(/\s+/g, ' ');
       await io.say([seg(wireTestLine(why, wire && wire.outcome), 44, 300)], { who: 'STARNET' });
       // a local model's first call also LOADS it into memory, which can outlast the test: the next try finds it warm
       if (id === 'ollama' && /no reply within/.test(why)) await io.say([seg('Ollama may still be loading ' + model + ' into memory — the first call can take a minute. pick it again in a moment.', 44, 300)], { who: 'STARNET' });
@@ -325,6 +326,9 @@ function makeAwakening(deps) {
   function wireTestLine(why, outcome) {
     if (outcome === 'stopped') return 'the wire test was stopped before it finished — nothing is wrong with your model. try again when you’re ready.';
     if (outcome === 'out_of_budget') return 'the wire test hit a spending limit — your model is not the problem. raise the spending limit (or wait for it to reset), then try again.';
+    const creditLine = typeof Friendly !== 'undefined' && Friendly.wakeCreditLine(why, 'try again');
+    if (creditLine) return creditLine;
+    why = why.slice(0, 160);
     if (outcome && outcome !== 'failed' && outcome !== 'empty') return 'the wire test did not finish — ' + why + '. fix it here, then try again; the awakening won’t start on an unproven wire.';
     return 'your model didn’t answer — ' + why + '. fix it here, then try again; the awakening won’t start on a dead wire.';
   }

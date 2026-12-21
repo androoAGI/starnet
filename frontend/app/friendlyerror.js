@@ -114,6 +114,8 @@
     // The balance check FAILED (the account service was slow, erroring or unreachable) — the balance is unknown, NOT
     // $0. Reading this as managed_credit told a customer holding $79.24 to top up (2026-10-06). Retry is the door.
     managed_credit_unavailable: { retryable: true, action: null, msg: "StarNet couldn't check your credit balance just now — your credits are safe and nothing was charged. Try again in a moment." },
+    managed_credit_pending: { retryable: true, action: 'store', msg: "Another run just reserved the remaining StarNet credits on this station. Try again in a moment." },
+    managed_credit_funded: { retryable: true, action: 'store', msg: "This run started with a positive StarNet balance, but no credits were available for this call. Other calls may still be using them. Refresh your balance under SETTINGS → AI & MODELS before retrying." },
     // The service reported $0 because THIS station's running StarNet runs hold the balance (each reserves up to its PER
     // RUN limit and refunds what it doesn't spend; budgetcaps.managedRefusalMessage). Waiting is the first fix (retry),
     // then lowering PER RUN so runs can share the balance (the USAGE door); topping up stays the last
@@ -262,7 +264,7 @@
     agent_deleting: 'agent_deleting', concurrency_limit: 'concurrency_limit', model_unsuitable: 'model_unsuitable', model_no_tools: 'model_unsuitable',
     image_route_blocked: 'image_blocked', image_not_produced: 'image_not_produced',
     managed_credit: 'managed_credit', managed_credit_held: 'managed_credit_held', managed_credit_link: 'managed_credit_link',
-    managed_credit_unavailable: 'managed_credit_unavailable'
+    managed_credit_unavailable: 'managed_credit_unavailable', managed_credit_pending: 'managed_credit_pending'
   });
   /* THE STATION'S OWN REFUSAL CODES (truthful acks, 2026-11-03): every failure the station answers names itself in X-StarNet-Code
      (sidecar/respond.js CODES — one row here per code there), and Harness.chat's pre-stream throw carries it as err.stationCode.
@@ -939,6 +941,10 @@
       kind = /refused this station'?s link|relink/.test(raw.toLowerCase()) ? 'managed_credit_link' : 'managed_credit_unavailable';
     } else if (/managed credits? (?:are |is )?held|balance is held by \d+ running starnet run/.test(raw.toLowerCase())) {
       kind = 'managed_credit_held';   // the balance sits in this station's own running runs' holds — never "out of credit"
+    } else if (/another run just reserved the remaining starnet credits/i.test(raw)) {
+      kind = 'managed_credit_pending';
+    } else if (/insufficient starnet credits\. this run started with a positive starnet balance/i.test(raw)) {
+      kind = 'managed_credit_funded';
     } else if (/insufficient starnet credits/.test(raw.toLowerCase())) {
       // #182: the relay's own refusal — StarNet credit, never a provider's billing. "this call holds up to $X" is the refusal
       // that may be credit held by open calls (wait, or top up a low balance); the bare sentence is nothing free (top up first)
@@ -1210,6 +1216,15 @@
     return { userMessage: k.msg, kind: kind, retryable: k.retryable, action: k.action, raw: raw };
   }
 
+  // The wire test runs before SETTINGS is available. Classify the whole refusal before
+  // the desktop and terminal shorten provider diagnostics to 160 characters.
+  function wakeCreditLine(raw, retry) {
+    const kind = friendlyError(raw).kind;
+    if (kind === 'managed_credit_pending') return 'Another run just reserved the remaining StarNet credits on this station. Wait a moment, then ' + retry + '.';
+    if (kind === 'managed_credit_funded') return 'StarNet could not cover this call. Check your balance and wait for any other calls to finish, then ' + retry + '.';
+    return '';
+  }
+
   /* ---- Why a STARNET account-link start failed, from facts only (link-down 2026-10-07). Every failure used to read
      "could not reach the link service", which blamed the cloud for a dead LOCAL engine and gave support nothing.
      `info` is what the caller saw: { local:true } when the station's own POST never answered (a network failure or
@@ -1400,7 +1415,7 @@
     return w ? ' (' + w + ')' : '';   // short so the 56-char toast (chat.js brief) keeps it whole
   }
 
-  return { friendlyError, actionButton, connectorDoor, connectorChipLabel, routeConsoleSearch, linkStartFailure, explainStop, stopLine, STOP_EXPLAINERS, KINDS, CAP_INFO,
+  return { friendlyError, actionButton, connectorDoor, connectorChipLabel, routeConsoleSearch, linkStartFailure, wakeCreditLine, explainStop, stopLine, STOP_EXPLAINERS, KINDS, CAP_INFO,
     CODE_TO_KIND, codeKind, STATION_CODE_TO_KIND, payerWords, payerClause,
     _internals: { providerFromRaw, kindFromRaw, isTransportLoss, isTransportThrow, isUpstreamFetchFailure, isUserAbort, REASON_TO_KIND, capFromRaw, capdeniedMessage, codexConnected, transportMessage, stationSentence } };
 });

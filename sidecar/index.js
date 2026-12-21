@@ -16800,7 +16800,7 @@ async function handleCredits(req, res) {
   // History is display-only. Start it beside the authoritative balance read so a slow activity endpoint cannot
   // double the STORE wait; the creator/WAKE summary path skips it entirely.
   const adapter = credits;
-  const historyPromise = summaryOnly ? Promise.resolve({ entries: [] }) : adapter.history(null, 20).catch(() => ({ entries: [] }));
+  const historyPromise = summaryOnly ? Promise.resolve({ entries: [] }) : adapter.history(null, 20).catch(() => ({ entries: [], error: 'unreachable' }));
   // A heal that just ran already read /v1/balance on this exact adapter (rebuildCredits). A second sequential
   // 8s read after the 8s /v1/whoami pushed the WAKE read past its client wait ("couldn't confirm your balance").
   if (!(heal && heal.healed)) await adapter.refresh().catch(swallow('credits.refresh'));   // adapter owns the active bearer+account identity
@@ -16867,7 +16867,7 @@ async function handleCredits(req, res) {
     tokenAtRest: !CREDITS_URL ? creditsLink.tokenAtRest() : 'env',
     keychainAvailable: DESKTOP_SHELL,
     history: Array.isArray(hist.entries) ? hist.entries : [],
-    historyIncluded: !summaryOnly,
+    historyIncluded: !summaryOnly && !hist.error,
     reachable: snap.authStatus === 'valid' && !hist.error
   }));
 }
@@ -22818,7 +22818,7 @@ async function runOnceCore(o) {
   // did admission reserve managed credit? Declared OUTSIDE the try so it is in scope in the outer `finally`
   // leak-guard below — a `let` declared INSIDE a try block is NOT visible in that try's finally (referencing it
   // there throws a ReferenceError, which would swallow the return and skip concurrencyGate.leave → a hung run).
-  let billed = false;
+  let billed = false, fundedAtAdmission = false;
   // Per-run headless CDP session. Kept outside the try so the outer finally always closes it,
   // including provider refusal, abort, timeout, and thrown-tool paths.
   let runBrowser = null;
@@ -22922,6 +22922,7 @@ async function runOnceCore(o) {
       return;   // the outer finally releases the concurrency slot; nothing was reserved (billed stays false)
     }
     billed = adm.managed === true;
+    fundedAtAdmission = billed && snap.observedBalanceUsd > 0;
   }
   /* THE RUN'S CAP IS ITS CREW'S CAP (bug d3a76db3: a $0.05 PER RUN cap ran $0.24 through four team.spawn workers).
      A run starts a spend pool at its own per-run cap; a worker it delegates to arrives with that pool in
@@ -26111,6 +26112,7 @@ async function runOnceCore(o) {
     // SPEND POOL (bug d3a76db3): each reconciled cost lands in the shared pool as it is booked, so a worker that starts
     // while this run is mid-turn sees its latest call; the first tool call after a model call means that call is over
     if (payload && payload.runId === runId) {
+      if (name === 'agent.run.error' && fundedAtAdmission && activeProviderId === 'starnet') payload = budgetCaps.fundedRelayError(payload);
       if (name === 'agent.cost' && !providerUnmetered) spendPool.booked(runId, Number(payload.usd) || 0);
       else if (name === 'agent.tool_call') {
         spendPool.idle(runId);
