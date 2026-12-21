@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "b0525bea55b911056a8e48516ea477f47a24ce0f",
+    "sourceCommit": "cac07cf2d1c49efb9d8a5b3652a298af07b85c71",
     "pathSetSha256": "03ad55c20c6f2b5056029c3ac53ec4e3f646e868b7fa60193dbf0c1d8369f819",
     "files": [
       {
@@ -2255,8 +2255,8 @@
       },
       {
         "path": "frontend/app/chat.js",
-        "bytes": 986013,
-        "sha256": "c50c3cd9b669c095d3e4acee106534776cbd42ccb58a5ce455ef25c8cd1ab1e0"
+        "bytes": 985520,
+        "sha256": "c4a2d90c443f43c09027c88a2f83f1171087a1f6cf3dd4ca81fe841848cba4bf"
       },
       {
         "path": "frontend/app/chathandoff.js",
@@ -2280,8 +2280,8 @@
       },
       {
         "path": "frontend/app/cloudsave.js",
-        "bytes": 96114,
-        "sha256": "4156d22e8230bde9ba07d4acf8fda93617cf1d6e6ff4e23509925cec04d225b3"
+        "bytes": 96843,
+        "sha256": "11143b61090a0650973b684b94388fdc811fd5b448ce908e66791e168da1c8bd"
       },
       {
         "path": "frontend/app/cloudsavecore.js",
@@ -2570,8 +2570,8 @@
       },
       {
         "path": "frontend/app/goalloop.js",
-        "bytes": 18887,
-        "sha256": "dcbb3fad02317851b893bedc77431d1f22406d9302134377dba1e1a4b95130cf"
+        "bytes": 20583,
+        "sha256": "b938810f5e34202105a97beb5d786672223dcbd8f2a92b35f2642802faffddca"
       },
       {
         "path": "frontend/app/goals.js",
