@@ -2,12 +2,12 @@
 
    StarNet's "Ralph loop": set a standing goal, judge after each turn, auto-queue a continuation until the judge
    says done / the budget is spent / a user message preempts / the Commander pauses. Deterministic (injected
-   clock), fail-open on a garbage judge reply. Mirrors goals.test.js: pure, node-loaded, value floors + caps. */
+   clock). An unclear answer pauses without another work step. */
 'use strict';
 const A = require('./_assert.js');
 const L = require('../frontend/app/goalloop.js');
 
-/* ============================ 1. VERDICT PARSE (fail-open) ============================ */
+/* 1. Verdict parsing */
 
 let v = L.parseVerdict('{"verdict":"done","reason":"the file was written"}');
 A.eq(v.verdict, 'done', 'clean done verdict parses');
@@ -22,14 +22,10 @@ A.eq(L.parseVerdict('{"done":"yes","reason":"x"}').verdict, 'done', 'legacy stri
 // a code fence + prose around the object
 A.eq(L.parseVerdict('```json\n{"verdict":"done","reason":"y"}\n```').verdict, 'done', 'a fenced verdict parses');
 A.eq(L.parseVerdict('Sure! {"verdict":"continue","reason":"z"} hope that helps').verdict, 'continue', 'a verdict embedded in prose parses');
-// an unknown verdict falls open to continue (never wedge)
-A.eq(L.parseVerdict('{"verdict":"maybe","reason":"?"}').verdict, 'continue', 'an unknown verdict falls open to continue');
-A.eq(L.parseVerdict('{"verdict":"maybe","reason":"?"}').parseFailed, false, 'a well-formed unknown verdict is NOT a parse failure');
-// FAIL-OPEN: empty / prose / malformed → continue + parseFailed
-A.eq(L.parseVerdict('').verdict, 'continue', 'empty reply → continue');
+A.eq(L.parseVerdict('{"verdict":"maybe","reason":"?"}').parseFailed, true, 'unknown status is ambiguous');
 A.eq(L.parseVerdict('').parseFailed, true, 'empty reply is a parse failure');
 A.eq(L.parseVerdict('the goal is definitely complete now').parseFailed, true, 'prose (no JSON) is a parse failure');
-A.eq(L.parseVerdict('the goal is definitely complete now').verdict, 'continue', 'prose fails OPEN to continue (never claims done)');
+A.eq(L.parseVerdict('the goal is definitely complete now').parseFailed, true, 'prose has no decision');
 A.eq(L.parseVerdict('{broken json').parseFailed, true, 'malformed JSON is a parse failure');
 A.eq(L.parseVerdict(null).parseFailed, true, 'null reply is a parse failure');
 A.eq(L.parseVerdict('[1,2,3]').parseFailed, true, 'a JSON array (not an object) is a parse failure');
@@ -92,24 +88,16 @@ A.eq(d.shouldContinue, false, 'no continuation once the budget is spent');
 A.ok(s.pausedReason.indexOf('budget') >= 0, 'the pause reason names the budget');
 A.eq(s.turnsUsed, 3, 'exactly maxTurns turns were counted');
 
-// PARSE-FAILURE auto-pause: 3 consecutive unparseable replies → pause BEFORE the budget runs out
-s = L.create('with a weak judge', { maxTurns: 20 });
-L.evaluate(s, { verdict: 'continue', reason: 'x', parseFailed: true });
-L.evaluate(s, { verdict: 'continue', reason: 'x', parseFailed: true });
-d = L.evaluate(s, { verdict: 'continue', reason: 'x', parseFailed: true });
-A.eq(s.status, 'paused', '3 consecutive parse failures auto-pause');
-A.ok(s.pausedReason.indexOf('unparseable') >= 0, 'the pause reason names the unparseable judge');
-A.ok(d.message.indexOf('stronger model') >= 0 || d.message.indexOf('JSON') >= 0, 'the message points at the judge model');
-
-// a single usable reply RESETS the parse-fail streak (a flaky judge doesn't trip the guard)
-s = L.create('flaky judge', { maxTurns: 20 });
-L.evaluate(s, { verdict: 'continue', reason: 'x', parseFailed: true });
-L.evaluate(s, { verdict: 'continue', reason: 'x', parseFailed: true });
-L.evaluate(s, { verdict: 'continue', reason: 'real', parseFailed: false });   // resets
-A.eq(s.parseFails, 0, 'a usable reply resets the parse-fail streak');
-L.evaluate(s, { verdict: 'continue', reason: 'x', parseFailed: true });
-L.evaluate(s, { verdict: 'continue', reason: 'x', parseFailed: true });
-A.eq(s.status, 'active', 'a reset streak means 2 more fails does not yet pause');
+// A malformed or missing check pauses after the first step, even with budget left.
+for (const raw of [' ', '{}', 'null', '{"verdict":null}', '{"verdict":"maybe"}', 'unreadable']) {
+  const loop = L.create('Write my report');
+  const result = L.evaluate(loop, L.review(raw, 'first draft'));
+  A.eq([loop.status, loop.turnsUsed, result.shouldContinue, result.continuation], ['paused', 1, false, null], 'no further paid work after ' + raw);
+  A.ok(result.message.includes('/goal resume'), 'show the recovery command');
+  L.resume(loop);
+  A.eq(loop.parseFails, 0, 'explicit resume clears the failed check');
+  A.ok(L.evaluate(loop, L.review('{"verdict":"continue","reason":"finish the draft"}', 'draft')).shouldContinue, 'a valid check can continue');
+}
 
 /* ============================ 5. PREEMPTION + PAUSE/RESUME/CLEAR ============================ */
 

@@ -18,9 +18,7 @@
        pausedReason, parseFails, createdAt, lastTurnAt }
    status: 'active' | 'paused' | 'done' | 'cleared'
 
-   Fail-open by construction: an unparseable judge reply → CONTINUE (a broken judge must never wedge progress;
-   the turn budget + the consecutive-parse-failure auto-pause are the backstops). A station with no goalloop.js
-   loaded is byte-identical to before (additive-only). */
+   Unreadable checks pause immediately. Only an explicit continuation can start another step. */
 'use strict';
 (function (root, factory) {
   const api = factory();
@@ -30,17 +28,13 @@
   'use strict';
 
   const DEFAULT_MAX_TURNS = 20;                 // the continuation budget: a hard backstop against a runaway loop
-  const MAX_PARSE_FAILS = 3;                     // N consecutive unparseable judge replies → auto-pause (weak judge model)
+  const MAX_PARSE_FAILS = 1;                   // no additional work on an unreadable verdict
   const GOAL_CHARS = 2000, SUB_CHARS = 400, REASON_CHARS = 300;   // caps on stored/echoed strings (bound the prompt)
   const RESP_SNIPPET = 4000;                     // how much of the last reply we hand the judge
 
   const clamp = (s, n) => { s = String(s == null ? '' : s).trim(); return (s.length > n ? s.slice(0, n) : s).replace(/[\uD800-\uDBFF]$/, ''); };   // never half an emoji
 
-  /* ============================ VERDICT PARSE (pure, fail-open) ============================
-     Read the judge's reply into { verdict:'done'|'continue'|'blocked', reason, parseFailed }. parseFailed is true ONLY
-     when the call returned a body we could not interpret as the JSON contract (empty / prose / malformed) — the
-     caller counts those toward the auto-pause. Accepts the {done:<bool>} shape AND a {verdict:'done'|'continue'}
-     shape, tolerates a ```json fence and prose around the object, and always fails open to CONTINUE. */
+  // Keep the legacy boolean answers and JSON fences. Ambiguous verdicts cannot authorize more work.
   const JSON_OBJ = /\{[\s\S]*?\}/;
   function parseVerdict(raw) {
     if (raw == null || !String(raw).trim()) return { verdict: 'continue', reason: 'judge returned empty response', parseFailed: true };
@@ -63,7 +57,7 @@
       if (typeof data.verdict !== 'string' || !data.verdict.trim()) return malformed;
       verdict = data.verdict.trim().toLowerCase();
       if (['ask', 'waiting', 'blocked', 'paused', 'needs_input', 'needs_user_input', 'unanswered'].includes(verdict)) verdict = 'blocked';
-      else if (verdict !== 'done') verdict = 'continue';
+      else if (verdict !== 'done' && verdict !== 'continue') return malformed;
     } else {
       const dv = data.done;
       const value = typeof dv === 'string' ? dv.trim().toLowerCase() : dv;
@@ -283,12 +277,10 @@
       return { shouldContinue: false, continuation: null, verdict: 'done', reason: j.reason,
         message: '✓ session goal: judge says done — ' + j.reason };
     }
-    // weak-judge guard: N unparseable replies in a row → auto-pause (don't burn the budget on garbage).
-    if (s.parseFails >= MAX_PARSE_FAILS) {
-      s.status = 'paused';
-      s.pausedReason = 'the judge model returned unparseable output ' + s.parseFails + ' turns in a row';
+    if (s.parseFails >= MAX_PARSE_FAILS || j.verdict !== 'continue') {
+      pause(s, 'The goal check was unclear. Review the last reply.');
       return { shouldContinue: false, continuation: null, verdict: 'paused', reason: s.pausedReason,
-        message: '⏸ session goal paused — the judge isn\'t returning a JSON verdict (' + s.parseFails + ' turns). Try a stronger model, then /goal resume.' };
+        message: '⏸ session goal paused — ' + s.pausedReason + ' Use /goal resume when ready.' };
     }
     // budget backstop: spent the continuation budget → auto-pause (resumable).
     if (s.turnsUsed >= s.maxTurns) {
