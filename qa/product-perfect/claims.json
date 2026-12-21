@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "3cad1fcea9a1321f1029ec8c28b709113b457a2f",
+    "sourceCommit": "057ed60d1838ce2b634c5457c302f2fce3606ff3",
     "pathSetSha256": "03ad55c20c6f2b5056029c3ac53ec4e3f646e868b7fa60193dbf0c1d8369f819",
     "files": [
       {
@@ -2005,8 +2005,8 @@
       },
       {
         "path": "RELEASE_NOTES.md",
-        "bytes": 6986,
-        "sha256": "75acf9ecbbfbd6249b2b02929ee12254166dafa677cadbe364aa09e6a9c222ee"
+        "bytes": 6307,
+        "sha256": "153efba48f403bae67660869431c5221e69f4783da87ff40f6a863a80d460fdf"
       },
       {
         "path": "TERMS.md",
@@ -2585,8 +2585,8 @@
       },
       {
         "path": "frontend/app/group-chat.js",
-        "bytes": 141182,
-        "sha256": "77c970a694cf61898e3a28fab7a1305e87567477fe74e4a63ad0f52d5a6807cc"
+        "bytes": 127008,
+        "sha256": "3d540d80d2f7c25de98ab68333541912ec31f1206e7cda87a1030b77a97515c3"
       },
       {
         "path": "frontend/app/harness.js",

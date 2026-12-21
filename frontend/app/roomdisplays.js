@@ -255,7 +255,6 @@ const RoomDisplays = (() => {
     const dl=node(document.body,'dialog','','rd-placement');
     dl.setAttribute('aria-label','Place '+app.name+' in a room');
     const p=placing={st,app,camera:World.cameraState(),room,size,spot:null};
-    const source=document.activeElement?.closest?.('.term.plugin-app-win, .term.apps-win');
     const panel=node(dl,'div','','rd-dock rd-panel');
     const heading=node(panel,'div','','rd-heading');
     node(heading,'strong',app.name);
@@ -319,8 +318,7 @@ const RoomDisplays = (() => {
         World.setFocusRoom(RoomScope.activeRoomId(),{pan:false});
         World.restoreCamera(p.camera);
       } else {
-        // Do not disturb unrelated apps or their unsaved changes.
-        source?._minimize?.();
+        // Placement can start from a live app. Leave its editor and unsaved work intact.
         // Changing rooms resets Work. Keep the user's draft and view intact.
         const active=RoomScope.activeRoomId();
         const inWork=typeof WorkflowsWindow!=='undefined' && WorkflowsWindow.stripOpen?.();

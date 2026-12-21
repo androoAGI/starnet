@@ -112,7 +112,7 @@ const CrewBench = (() => {
     return {sig,node,file,ask:m.attn};
   }
   function refresh(needs) {
-    if (!host || !host.isConnected || host.closest('.term-min-hidden')) return;
+    if (!host || !host.isConnected || host.closest('.term-suspended')) return;
     needs=needs || NeedsYou.items();
     const agents=App.agents(), all=Workstreams.list({includeArchived:true});
     const has=(w,id)=>!id || App.railHasAgent(w,id);

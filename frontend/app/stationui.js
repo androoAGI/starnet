@@ -103,8 +103,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   let access = {};           // { totals(), activity() } injected by app.js
   let sel = 0;               // selected agent index (dossier / crew)
   let tickTimer = 0;
-  const open = {};           // key -> open terminal-window element (stays populated while minimized)
-  const minimized = {};      // key -> true while the window is minimized to the strip (element kept alive, hidden)
+  const open = {};           // key -> mounted window
+  const suspended = {};      // Retain drafts during HUD mode and navigation.
   let started = false;
 
   /* ---------- persistence (user-owned UI state) ---------- */
@@ -490,7 +490,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       requestAnimationFrame(() => {
         // the band is published in zoomed-space px, so a zoom flip invalidates it outright
         try { syncTermBand(); } catch (_) {}
-        try { Object.keys(open).forEach(k => { if (!minimized[k]) fitTermInViewport(open[k], k, false); }); } catch (_) {}
+        try { Object.keys(open).forEach(k => { if (!suspended[k]) fitTermInViewport(open[k], k, false); }); } catch (_) {}
         // re-announce the layout change (fullscreen.js sn-fs idiom): a zoom flip moves every
         // rect without firing a window resize, so fixed-position trackers (#logo via
         // positionLogo) and the canvas re-derive path hold stale pre-zoom coordinates.
@@ -607,7 +607,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
          included) can out-stack the bar: it paints over whatever it covers and swallows the
          window's title chip and its ✕ whole. titlebar.css already moves .refit-overlay clear of
          it for exactly this reason; windows were the surface that never got the same treatment.
-     #bottombar owns the other end (the dock + the minimized-window strip).
+     #bottombar owns the other end (the dock).
      Centring on the raw viewport put a window's own titlebar under them the moment it grew tall,
      which is what the largest TEXT SIZE does to every console (2026-08-06 report).
 
@@ -716,7 +716,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   }
   window.addEventListener('mousemove', ev => {
     if (termDrag) {
-      termDrag.moved = true;   // real drag movement — a dblclick-to-minimize must not fire after a drag
+      termDrag.moved = true;
       const w = termDrag.w;
       // Shared clamp keeps the titlebar and its right-side close control reachable.
       // Its cached size keeps this mousemove path free of layout reads.
@@ -737,7 +737,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (termDrag) {
       const w = termDrag.w, k = Object.keys(open).find(key => open[key] === w);
       if (k && termDrag.moved) fitTermInViewport(w, k, true);
-      w._lastDragMoved = !!termDrag.moved;   // let dblclick-to-minimize know if this grab was actually a drag
     }
     termDrag = null;
   });
@@ -759,7 +758,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   }
   window.addEventListener('pointerup', finishTermResize);
   window.addEventListener('pointercancel', finishTermResize);
-  // P2: re-clamp every open (non-minimized) window back inside the viewport on a browser resize, so a panel
+  // P2: re-clamp every visible window back inside the viewport on a browser resize, so a panel
   // dragged to a corner can't be stranded off-screen when the window shrinks. CSS-centered consoles are skipped
   // by fitTermInViewport (they stay centered); only explicitly-moved windows are pulled back into view.
   /* TEXT SIZE from the keyboard (2026-10-11 user report: "I wish I could change the text"): Ctrl/Cmd with = + - 0
@@ -791,8 +790,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     clearTimeout(resizeClampTimer);
     // the bars move with the frame (and F11 removes the desktop one outright) — re-measure the
     // band BEFORE anything clamps against it, then again once the reflow has settled.
-    requestAnimationFrame(() => { syncTermBand(); reseatToasts(); Object.keys(open).forEach(k => { if (!minimized[k]) fitTermInViewport(open[k], k, true); }); });
-    resizeClampTimer = setTimeout(() => { syncTermBand(); reseatToasts(); Object.keys(open).forEach(k => { if (!minimized[k]) fitTermInViewport(open[k], k, true); }); }, 120);
+    requestAnimationFrame(() => { syncTermBand(); reseatToasts(); Object.keys(open).forEach(k => { if (!suspended[k]) fitTermInViewport(open[k], k, true); }); });
+    resizeClampTimer = setTimeout(() => { syncTermBand(); reseatToasts(); Object.keys(open).forEach(k => { if (!suspended[k]) fitTermInViewport(open[k], k, true); }); }, 120);
   });
 
   // Land a freshly-opened window in a tidy left-anchored column, CASCADING each so stacked panels
@@ -811,7 +810,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       requestAnimationFrame(() => fitTermInViewport(w, key, true));
       return;
     }
-    const candidates = Object.keys(open).filter(k => k !== key && !minimized[k] && open[k]).map(k => ({
+    const candidates = Object.keys(open).filter(k => k !== key && !suspended[k] && open[k]).map(k => ({
       el: open[k], rect: open[k].getBoundingClientRect()
     }));
     let anchor = candidates[candidates.length - 1];
@@ -844,9 +843,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   function fitTermInViewport(w, key, persist) {
     if (!w) return;
     const resolvedKey = key || Object.keys(open).find(k => open[k] === w);
-    // A minimized (display:none) window reads 0 for every offset — the repair would compute 8,8 and
+    // A suspended (display:none) window reads 0 for every offset — the repair would compute 8,8 and
     // PERSIST it. Refuse at the primitive (marker-keyed; headless DOMs read 0 for visible nodes too).
-    if (minimized[resolvedKey] || (w.classList && w.classList.contains('term-min-hidden'))) return;
+    if (suspended[resolvedKey] || (w.classList && w.classList.contains('term-suspended'))) return;
     if (w._fitDockedSheet && w._fitDockedSheet()) return; // Docked presentation owns its measured band.
     const savedSize = termSize[resolvedKey];
     if (savedSize) resizeTermTo(w, resolvedKey, savedSize.width, savedSize.height, persist);
@@ -871,12 +870,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (persist !== false) rememberTermPosition(resolvedKey, repaired.left, repaired.top);
   }
 
-  // how many windows are actually VISIBLE (open but not minimized to the strip). Drives the scrim.
-  function visibleCount() { return Object.keys(open).filter(k => !minimized[k]).length; }
+  // Only visible windows need the scrim.
+  function visibleCount() { return Object.keys(open).filter(k => !suspended[k]).length; }
 
   /* focus scrim: one dim layer mounted under the lowest open window so an
      open dossier/settings panel owns the eye. Purely visual (pointer-events
-     none); torn down once the last VISIBLE window closes (all-minimized → no scrim). */
+     none); torn down once the last VISIBLE window closes. */
   function syncScrim() {
     const host = $('#terms'); if (!host) return;
     let s = document.getElementById('term-scrim');
@@ -886,88 +885,23 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     else if (!any && s) { s.remove(); }
   }
 
-  /* ---------- MINIMIZE-TO-STRIP: window→bottom-bar chip lifecycle ----------
-     Minimizing keeps the window element alive (hidden via .term-min-hidden) and its logical `open`
-     slot. NO _onClose teardown fires. A chip in #term-strip restores it. */
-  const termStrip = () => document.getElementById('term-strip');
-
-  // build the strip container once, docked in #bottombar just before .bb-right. Hidden while empty.
-  function ensureStrip() {
-    let strip = termStrip();
-    if (strip) return strip;
-    const bar = document.getElementById('bottombar'); if (!bar) return null;
-    strip = mkEl('div', 'term-strip'); strip.id = 'term-strip';
-    strip.setAttribute('role', 'group');
-    strip.setAttribute('aria-label', 'Minimized windows');
-    const right = bar.querySelector('.bb-right');
-    if (right) bar.insertBefore(strip, right); else bar.appendChild(strip);
-    return strip;
-  }
-  function syncStripVisibility() {
-    const strip = termStrip(); if (!strip) return;
-    strip.classList.toggle('has-chips', strip.querySelector('.term-chip') != null);
-  }
-  function chipTitle(key) {
-    const w = open[key];
-    // Use the destination the button restores. The window title only names its menu.
-    const tab = w?.querySelector('.fam-tabs [aria-selected="true"]');
-    if (tab?.firstChild?.nodeValue?.trim()) return tab.firstChild.nodeValue.trim();
-    const t = w && w.querySelector('.term-title');
-    return (t && t.textContent.trim()) || String(key).toUpperCase();
-  }
-  function addChip(key) {
-    const strip = ensureStrip(); if (!strip) return;
-    const previous = strip.querySelector('.term-chip[data-key="' + CSS.escape(key) + '"]');
-    if (previous && !previous.classList.contains('out')) return;   // no duplicate live chip
-    // A rapid restore → minimize must replace the departing, disabled chip. Its old callback owns only that node.
-    if (previous) previous.remove();
-    const title = chipTitle(key);
-    const chip = mkEl('button', 'term-chip');
-    chip.dataset.key = key;
-    chip.type = 'button';
-    chip.setAttribute('aria-label', 'Restore ' + title);
-    chip.title = 'Restore ' + title;
-    chip.innerHTML = '<span class="term-chip-led" aria-hidden="true"></span>' +
-      '<span class="term-chip-t">' + esc(title) + '</span>';
-    chip.addEventListener('click', () => { sfx('click'); restoreTerm(key); });
-    // middle-click a chip to CLOSE the minimized window outright (no need to restore-then-✕).
-    chip.addEventListener('auxclick', ev => { if (ev.button === 1) { ev.preventDefault(); sfx('close'); closeTerm(key); } });
-    chip.addEventListener('mousedown', ev => { if (ev.button === 1) ev.preventDefault(); });   // suppress the middle-click autoscroll cursor
-    strip.appendChild(chip);
-    // entrance: force a reflow then flip .in so the transform/opacity transition runs
-    void chip.offsetWidth; chip.classList.add('in');
-    syncStripVisibility();
-  }
-  function removeChip(key) {
-    const strip = termStrip(); if (!strip) return;
-    const chip = strip.querySelector('.term-chip[data-key="' + CSS.escape(key) + '"]');
-    if (!chip) return;
-    chip.classList.add('out'); chip.classList.remove('in');
-    chip.disabled = true;
-    let gone = false;
-    const done = () => { if (gone) return; gone = true; if (chip.isConnected) chip.remove(); syncStripVisibility(); };
-    chip.addEventListener('transitionend', done, { once: true });
-    setTimeout(done, 260);   // fallback (reduced-motion / detached)
-  }
-  function isMinimized(key) { return !!minimized[key]; }
-
   // Leave the window host available to links in HUD chat, but don't carry
   // station sheets over the small HUD. Keep the original stack and drafts.
   function parkForHud() {
-    const parked = Object.entries(open).filter(([k,w]) => w && !w._closing && !minimized[k])
+    const parked = Object.entries(open).filter(([k,w]) => w && !w._closing && !suspended[k])
       .sort(([,a],[,b]) => (+a.style.zIndex || 0) - (+b.style.zIndex || 0));
     const focus = document.activeElement;
     for (const [key,w] of parked) {
       w._hudParked = true;
-      minimizeTerm(key);
+      suspendTerm(key);
     }
     return () => {
-      const foreground = Object.entries(open).some(([k,w]) => w && !w._closing && !minimized[k]);
+      const foreground = Object.entries(open).some(([k,w]) => w && !w._closing && !suspended[k]);
       let top;
       for (const [key,w] of parked) {
-        if (open[key] !== w || !w._hudParked || w._closing || !minimized[key]) continue;
+        if (open[key] !== w || !w._hudParked || w._closing || !suspended[key]) continue;
         w._hudParked = 'returning';
-        restoreTerm(key);
+        resumeTerm(key);
         top = w;
       }
       // A window opened from HUD chat already owns the keyboard and the top
@@ -976,35 +910,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     };
   }
 
-  function minimizeTerm(key) {
-    const w = open[key]; if (!w || minimized[key] || w._closing) return;
-    // remember where it sits so restore lands it back exactly (reuse the drag-position map).
-    // Only capture if it was ever positioned explicitly; a never-dragged single window keeps its
-    // CSS centering (termPos stays unset → placeTerm re-centres on restore, which is fine).
-    if (w.classList.contains('term-moved')) {
-      termPos[key] = { left: w.offsetLeft, top: w.offsetTop };
-    }
-    minimized[key] = true;
-    if (!w._hudParked) sfx('close');
-    // if focus is inside this window, hand it to the dock trigger (or blur) so the hidden window
-    // never holds focus (which would keep the Esc handler live on an invisible element).
+  function suspendTerm(key) {
+    const w = open[key]; if (!w || suspended[key] || w._closing) return;
     const active = document.activeElement;
-    // quick collapse: a compressed power-off toward the strip (transform/opacity only), then hide.
-    w.classList.add('term-minimizing');
-    const hide = () => {
-      if (!minimized[key] || w._closing) return; // a quick Back may already have restored this window
-      w.classList.remove('term-minimizing');
-      w.classList.add('term-min-hidden');
-      w.setAttribute('aria-hidden', 'true');
-    };
-    let hidden = false;
-    const onEnd = () => { if (hidden) return; hidden = true; hide(); };
-    if (w._hudParked) onEnd();
-    else if (w._animateSheet) w._animateSheet('minimize', onEnd);
-    else {
-      w.addEventListener('animationend', onEnd, { once: true });
-      setTimeout(onEnd, 240);   // fallback
-    }
+    suspended[key] = true;
+    w.classList.add('term-suspended');
+    w.setAttribute('aria-hidden', 'true');
     if (w.contains(active)) {
       // hand focus to the dock GROUP trigger (always visible), NOT the in-menu item (it lives in a
       // display:none popover when the dock is closed — focusing a hidden node silently drops to <body>).
@@ -1014,53 +925,28 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const target = key === 'notifs' ? $('#tb-notifs') : (grpBtn && grpBtn.offsetParent !== null) ? grpBtn : null;
       try { target ? target.focus() : (active.blur && active.blur()); } catch (_) {}
     }
-    if (key !== 'notifs' && !w._hudParked) addChip(key);   // the bell itself restores its tray
-    syncScrim();   // all-minimized → scrim fades, and the dock light follows visibility
+    syncScrim();
     syncBB();
   }
 
-  function restoreTerm(key) {
-    const w = open[key]; if (!w || !minimized[key]) return;
+  function resumeTerm(key) {
+    const w = open[key]; if (!w || !suspended[key]) return;
     const returning = w._hudParked === 'returning';
-    delete minimized[key];
-    removeChip(key);
-    if (!w._hudParked) sfx('open');
+    delete suspended[key];
     delete w._hudParked;
-    w.classList.remove('term-min-hidden', 'term-minimizing');
+    w.classList.remove('term-suspended');
     w.removeAttribute('aria-hidden');
-    // The dossier displays live model and run counters. It stays mounted while minimized, so refresh that
-    // readout before revealing it again. swap:false engages _render's form-state preservation, so a dirty
-    // CONFIG draft (textarea value + data-dirty + caret) survives the rebuild instead of being reverted to
-    // the persisted doc — fresh counters AND the draft, not a choice between them.
-    // the render contract: a window that went stale while minimized is painted now, once (the dossier is always repainted below)
+    // Paint deferred updates once. The dossier always refreshes its counters while preserving edited fields.
     const owedPaint = staleWins[key], owedFresh = !!staleFresh[key]; delete staleWins[key]; delete staleFresh[key];
     if (owedPaint && key !== 'agents') { try { paintStale(w, owedPaint, owedFresh); } catch (_) {} }
     if (key === 'agents') rerender('agents', false);
-    if (returning) {
-      // Unhide in place. Raising or animating would cover a window opened
-      // in HUD chat, and a fresh placement could move an untouched draft.
-      fitTermInViewport(w, key, true);
-      if (key === 'workflows') reseatToasts();
-      syncScrim();
-      syncBB();
-      return;
+    // Keep the stack intact on HUD return. A Back action brings its destination to the front.
+    if (!returning) {
+      w.style.zIndex = U.zTop();
+      try { w.focus(); } catch (_) {}
     }
-    // land it back at the remembered spot (or CSS-centre if never moved), lift to top, replay power-on.
-    placeTerm(w, key);
-    w.style.zIndex = U.zTop();
-    if (w._animateSheet) w._animateSheet('restore', () => fitTermInViewport(w, key, true));
-    else {
-      // The ordinary window shell retains its CRT power-on.
-      w.style.animation = '';
-      void w.offsetWidth;
-      w.classList.add('term-restoring');
-      const clearRestore = () => { w.classList.remove('term-restoring'); w.style.animation = 'none'; fitTermInViewport(w, key, true); };
-      w.addEventListener('animationend', clearRestore, { once: true });
-      setTimeout(clearRestore, 460);
-    }
-    if (key === 'workflows') reseatToasts();   // a mounted sheet can return without another paint
-    // focus back onto the restored dialog itself (not its first control)
-    try { w.focus(); } catch (_) {}
+    fitTermInViewport(w, key, true);
+    if (key === 'workflows') reseatToasts();
     syncScrim();
     syncBB();
   }
@@ -1070,17 +956,15 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       if (w._closing) return;   // guard the Esc + ✕ + toggle double-close race
       w._closing = true;
       if (w._closeArmTimer) { clearTimeout(w._closeArmTimer); w._closeArmTimer = 0; }   // teardown any pending unsaved-close arm
-      // a window closed while minimized (or minimized-then-restored, then torn down) must leave no orphan chip.
-      const wasMin = !!minimized[key];
-      if (wasMin) { delete minimized[key]; removeChip(key); }
+      const wasSuspended = !!suspended[key];
+      delete suspended[key];
       if (w._onClose) { try { w._onClose(w); } catch (_) {} }   // e.g. tear down the live arcade canvas (gets the closing window)
       if (w._scope) w._scope.dispose();   // the render contract: its timers and outside listeners stop now, not at the next GC
       delete staleWins[key];
       const opener = w._opener;   // a11y: the control that opened this window, to restore focus to
       // free the slot NOW so a re-open (toggle) mounts a fresh window while this one animates out.
       delete open[key]; sfx('close');
-      // a still-minimized (hidden) window has no visible chrome to power-off — just drop it.
-      if (wasMin) {
+      if (wasSuspended) {
         try { if (opener && opener.isConnected && opener.focus) opener.focus(); } catch (_) {}
         if (w.isConnected) w.remove();
         syncBB(); syncScrim();
@@ -1094,12 +978,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const done = () => { if (w.isConnected) w.remove(); };
       let removed = false;
       const onEnd = () => { if (removed) return; removed = true; done(); };
-      if (w._animateSheet) w._animateSheet('close', onEnd);
+      if (w._closeSheet) w._closeSheet(onEnd);
       else {
         w.addEventListener('animationend', onEnd, { once: true });
         setTimeout(onEnd, 320);   // fallback if animationend never fires (reduced-motion / detached)
       }
-      // fade the scrim out in step when this was the last VISIBLE window (any still-minimized don't count)
+      // Fade the scrim with the last visible window.
       const s = document.getElementById('term-scrim');
       if (s && visibleCount() === 0) {
         s.classList.add('term-closing');
@@ -1257,17 +1141,14 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       if (typeof open[k]._reseatDock === 'function') open[k]._reseatDock();
     } finally { document.body.removeAttribute('data-fam-switch'); }
   }
-  // Bottom keys collapse their own visible sheets even behind another panel.
-  // Restore the last front sheet without repainting Home or discarding drafts.
+  // A dock key targets the frontmost member of its group. Prefer the current
+  // Work detail over the parent kept for Back, even after the parent had focus.
   function toggleDockWindows(keys) {
     const mounted = keys.filter(k => open[k] && !open[k]._closing);
     if (!mounted.length) return false;
-    const visible = mounted.filter(k => !minimized[k]);
-    if (visible.length) visible.forEach(minimizeTerm);
-    else {
-      const z = k => parseInt(open[k].style.zIndex, 10) || 0;
-      restoreTerm(mounted.reduce((a,b) => z(a) >= z(b) ? a : b));
-    }
+    const visible = mounted.filter(k => !suspended[k]);
+    const z = k => parseInt(open[k].style.zIndex, 10) || 0;
+    toggleTerm((visible.length ? visible : mounted).reduce((a,b) => z(a) >= z(b) ? a : b));
     return true;
   }
   function workDockKeys() {
@@ -1280,20 +1161,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     return toggleDockWindows(workDockKeys());
   }
 
-  // Reuse an existing family window, including a minimized or buried draft.
   function toggleFamily(famId) {
     const fam = FAMILIES[famId]; if (!fam) return;
-    if (famId !== 'system' && toggleDockWindows(Object.keys(open).filter(k => familyOf(k) === famId))) return;
-    const showing = Object.keys(open).filter(k => open[k] && !minimized[k] && familyOf(k) === famId);
-    if (showing.length) {
-      const z = e => (parseInt(e.style.zIndex, 10) || 0);
-      const k = showing.reduce((a,b) => z(open[a]) >= z(open[b]) ? a : b);
-      const maxZ = Object.keys(open).filter(x => !minimized[x]).reduce((m, x) => Math.max(m, z(open[x])), 0);
-      if (z(open[k]) < maxZ) { open[k].style.zIndex = U.zTop(); sfx('open'); return; }
-      requestCloseTerm(k); return;
-    }
-    const min = Object.keys(open).find(k => open[k] && minimized[k] && familyOf(k) === famId);
-    if (min) { restoreTerm(min); return; }
+    if (toggleDockWindows(Object.keys(open).filter(k => familyOf(k) === famId))) return;
     if (famId === 'crew') {
       if (!present.length && typeof App !== 'undefined' && App.currentAgent?.()) { App.openSummonBay(); return; }
       const focus = typeof App !== 'undefined' && (App.railAgentFilter?.() || App.currentAgent?.()?.id);
@@ -1306,23 +1176,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   }
 
   function toggleTerm(key, title, builder, opts) {
-    if (key === 'apps' && toggleDockWindows([key])) return;
-    // Recruit also opens via quests and class links. Recipes shares its window key but has no Crew tabs.
-    if (key === 'marketplace' && familyOf(key) === 'crew') {
-      const sibling = Object.keys(open).find(k => k !== key && familyOf(k) === 'crew' && !minimized[k]);
-      if (sibling && !windowDirty(open[sibling])) {
-        swapInPlace(sibling, () => toggleTerm(key, title, builder, opts), key);
-        return;
-      }
-    }
-    // a minimized window's dock button RESTORES it; a BURIED visible window is RAISED (not closed); only the
-    // topmost visible window toggles closed (through the unsaved-draft guard). This kills the "clicked the dock to
-    // reach my panel and it vanished" trap when several windows are stacked.
+    // Raise a covered panel in one click. A second press on the front panel follows the same draft guard as X.
     if (open[key]) {
-      if (minimized[key]) { restoreTerm(key); return; }
+      if (suspended[key]) { resumeTerm(key); return; }
       const w = open[key];
       const z = e => (parseInt(e.style.zIndex, 10) || 0);
-      const vis = Object.keys(open).filter(k => !minimized[k]).map(k => open[k]);
+      const vis = Object.keys(open).filter(k => !suspended[k]).map(k => open[k]);
       const maxZ = vis.reduce((m, e) => Math.max(m, z(e)), 0);
       if (vis.length > 1 && z(w) < maxZ) {   // buried → raise + focus rather than close
         w.style.zIndex = U.zTop();
@@ -1332,6 +1191,14 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       }
       requestCloseTerm(key);
       return;
+    }
+    // Recruit also opens via quests and class links. Recipes shares its window key but has no Crew tabs.
+    if (key === 'marketplace' && familyOf(key) === 'crew') {
+      const sibling = Object.keys(open).find(k => k !== key && familyOf(k) === 'crew' && !suspended[k]);
+      if (sibling && !windowDirty(open[sibling])) {
+        swapInPlace(sibling, () => toggleTerm(key, title, builder, opts), key);
+        return;
+      }
     }
     // Mode-exclusivity: a dock panel and full-screen BUILD MODE must never be mounted at once.
     // Opening a panel exits refit first so two features can't stack (see COHERENCE_MATRIX dim T).
@@ -1370,7 +1237,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       store.termDock[key] = { height: Number.isFinite(state.height) && state.height > 0 ? state.height : null, expanded: state.expanded === true };
       save();
     };
-    w._minimize = () => minimizeTerm(key); // Shared window action used by the glass controller.
     w._scope = makeWindowScope();   // the render contract: what this window arms outside its DOM goes when it closes
     w._onClose = opts && opts.onClose;
     w._opener = opener;
@@ -1386,8 +1252,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const head = mkEl('div', 'term-head',
       '<span class="term-led" aria-hidden="true"></span>' +
       '<span class="term-title" id="' + titleId + '">' + title + '</span>');
-    // no dedicated minimize button — it read as a duplicate ✕. Minimize-to-strip stays reachable
-    // via header double-click and the dock button (restoreTerm handles the chip lifecycle).
     const x = mkEl('button', 'term-x', '✕');
     x.setAttribute('aria-label', 'Close ' + title);
     x.addEventListener('click', () => requestCloseTerm(key));   // unsaved-draft guard sits on this path
@@ -1467,14 +1331,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // dx/dy and ww/wh are LOCAL (zoomed-space) px, matching the mousemove handler's clientX/z reads.
       termDrag = { w, dx: (ev.clientX - r.left) / z, dy: (ev.clientY - r.top) / z, ww: r.width / z, wh: r.height / z };
       ev.preventDefault();
-    });
-    // double-click the header (not its buttons) minimizes — cheap muscle-memory. Skip if the last grab was
-    // an actual drag (a drag-release-quick-click can otherwise register as a dblclick).
-    head.addEventListener('dblclick', ev => {
-      if (ev.target === x) return;
-      if (w._lastDragMoved) return;
-      ev.preventDefault();
-      minimizeTerm(key);
     });
     // a11y: Esc closes; Tab is trapped within the window (focus can't leak to the page behind).
     w.addEventListener('keydown', ev => {
@@ -1597,11 +1453,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         void body.offsetWidth;   // restart the animation if it was mid-flight
         body.classList.add('swap-in');
       }
-      // NEVER measure a minimized window: .term-min-hidden is display:none, so every offset reads 0 and
-      // fitTermInViewport "repaired" a dragged window to 8,8 — and PERSISTED it (a background store poke
-      // on a minimized QUEST LOG/OUTBOX moved it to the top-left corner across reloads). restoreTerm's
-      // own clearRestore re-fits with real geometry once the window is visible again.
-      requestAnimationFrame(() => { if (!minimized[key]) fitTermInViewport(w, key, true); });
+      // Hidden windows have zero offsets. Refit when they are visible again.
+      requestAnimationFrame(() => { if (!suspended[key]) fitTermInViewport(w, key, true); });
     };
     w._render();
     // a11y: land focus on the dialog itself (role=dialog, tabIndex -1) — NOT the first control, which
@@ -1625,7 +1478,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
      invalidate(key, section) is that background door. It marks the window (or one named section of it) stale and paints
      it ONCE on the next animation frame, however many pokes arrive in between:
        · a closed window costs nothing (nothing is marked);
-       · a minimized window is painted when it is restored, not while nobody can see it;
+       · a suspended window is painted on return, not while nobody can see it;
        · a poke that lands while the window is building is owed to that build's single follow-up paint (the reentrancy law
          in w._render), so a store that pokes from inside its own sync can never loop the window frame after frame;
        · a section the window registered (w._sections[id], see sectionsOf) repaints only that section; an unknown section,
@@ -1672,7 +1525,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     for (const key of Object.keys(staleWins)) {
       const w = open[key];
       if (!w || w._closing) { delete staleWins[key]; continue; }
-      if (minimized[key]) continue;   // painted by restoreTerm, when it can be seen again
+      if (suspended[key]) continue;   // painted by resumeTerm, when it can be seen again
       const what = staleWins[key], fresh = !!staleFresh[key]; delete staleWins[key]; delete staleFresh[key];
       if (!what) continue;   // a paint earlier in this loop already settled it (a restore, a close and re-open)
       try { paintStale(w, what, fresh); } catch (_) { /* one window's throwing builder must not cost the others their frame */ }
@@ -1728,10 +1581,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   }
   function syncBB() {
     const bell = $('#tb-notifs');
-    if (bell) bell.setAttribute('aria-expanded', String(!!open.notifs && !minimized.notifs));
-    document.querySelectorAll('#bottombar [data-term]').forEach(b => b.classList.toggle('active', !!open[b.dataset.term] && !minimized[b.dataset.term]));
-    $('#bb-work')?.classList.toggle('active', workDockKeys().some(k => open[k] && !minimized[k]));
-    document.querySelectorAll('.bb-grp[data-family]').forEach(b => b.classList.toggle('active', Object.keys(open).some(k => open[k] && !minimized[k] && familyOf(k) === b.dataset.family)));
+    if (bell) bell.setAttribute('aria-expanded', String(!!open.notifs && !suspended.notifs));
+    document.querySelectorAll('#bottombar [data-term]').forEach(b => b.classList.toggle('active', !!open[b.dataset.term] && !suspended[b.dataset.term]));
+    $('#bb-work')?.classList.toggle('active', workDockKeys().some(k => open[k] && !suspended[k]));
+    document.querySelectorAll('.bb-grp[data-family]').forEach(b => b.classList.toggle('active', Object.keys(open).some(k => open[k] && !suspended[k] && familyOf(k) === b.dataset.family)));
   }
 
   /* ============== CONSOLE MODE — the large two-pane window framework ==============
@@ -4067,7 +3920,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
        opening REX's desk with NOVA's dossier open made the dossier's next rerender (an EDIT, a skin pick, a rename)
        show REX — and its SAVE wrote to REX. */
     deskAgentId = String(agentId);
-    if (open.desk) { if (minimized.desk) restoreTerm('desk'); rerender('desk'); } else openTerm('desk');
+    if (open.desk) { if (suspended.desk) resumeTerm('desk'); rerender('desk'); } else openTerm('desk');
     return true;
   }
   function openAgent(i, section) {
@@ -4081,15 +3934,15 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   }
 
   /* SHOW A PLACE (station.show, 2026-10-04 — the agent puts a window in front of the Commander). Opens through the
-     window's own door (openTerm: aliases, the ONE MENU tab swap, a minimized window restored), then RAISES it when
+     window's own door (openTerm: aliases, the ONE MENU tab swap, a suspended window resumed), then RAISES it when
      another window buries it — openTerm leaves an already-open window where it sits. Returns what is really on screen,
      so the agent's "it's open" is a read-back, never a hope. */
   function shown(key) {
     const w = open[key];
     if (!w || w._closing) return { open: false, key };
-    if (minimized[key]) restoreTerm(key);
+    if (suspended[key]) resumeTerm(key);
     w.style.zIndex = U.zTop();
-    return { open: !minimized[key] && w.isConnected, key, title: (BUILDERS[key] || [])[0] || key, section: consoleSection[key] || null };
+    return { open: !suspended[key] && w.isConnected, key, title: (BUILDERS[key] || [])[0] || key, section: consoleSection[key] || null };
   }
   function showTerm(key, section) {
     if (key === 'settings' && section === 'notifs') return showTerm('notifs', 'alerts');
@@ -4519,7 +4372,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     studio:   { prop: 'studio',    cat: 'capability' },
     notebook: { prop: 'core',      cat: 'capability' }
   };
-  // Deep-link a locked skill's missing gear into the REAL placement surface: minimize SKILLS, open BUILD MODE, drive its
+  // Deep-link a locked skill's missing gear into the REAL placement surface: open BUILD MODE, drive its
   // palette to the PROP tool → FUNCTIONAL tier → the missing cap's category tab → its prop tile (so the very next
   // floor-click drops it). Mirrors app.js openDeskPlacement() — the honest path, never a fake auto-place. `objType`
   // is a capability objectType (cabinet/dish/workbench/…); `agentName` is only for the guidance toast.
@@ -4531,8 +4384,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     }
     // the caller may sit in the ABILITIES console (skill library PLACE) or the dossier's SKILLS tab
     // (locked capability card) — clear whichever is open so BUILD MODE isn't buried under it.
-    try { if (open.connectors) minimizeTerm('connectors'); } catch (_) {}
-    try { if (open.agents) minimizeTerm('agents'); } catch (_) {}
+    for (const key of ['connectors', 'agents']) {
+      if (!open[key] || suspended[key]) continue;
+      if (windowDirty(open[key])) suspendTerm(key);
+      else closeTerm(key);
+    }
     try {
       if (Build.isOpen && Build.isOpen()) { /* already in BUILD MODE */ }
       else if (Build.open) Build.open();
@@ -10374,7 +10230,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (cr && cr.height > 0) floor = Math.max(floor, window.innerHeight - cr.top + 6);
     // Keep the Work directory's Tasks and Automations buttons usable while a card is up.
     const rackW = Math.min(356, cap > 0 ? cap : 356) * z;
-    const links = document.querySelector('#terms .term:not(.term-min-hidden) .ws-links');
+    const links = document.querySelector('#terms .term:not(.term-suspended) .ws-links');
     const lr = links?.getBoundingClientRect();
     if (lr?.height && lr.left < x + rackW && lr.right > x) {
       // The sheet slides up on entry. Reserve its resting position on the first frame.
@@ -12775,7 +12631,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       if (m) { sfx('click'); rerender('quests', false); }
     }));
     // §C — GO: open the existing surface where this quest's next move happens (never a new window). openTerm is
-    // idempotent (restores a minimized panel, no-ops if already open); a floor gap opens BUILD MODE via Build.open.
+    // idempotent (resumes a suspended panel, no-ops if already open); a floor gap opens BUILD MODE via Build.open.
     body.querySelectorAll('.q-go').forEach(b => b.addEventListener('click', ev => {
       ev.stopPropagation();
       const d = b.dataset.dest;
@@ -12948,7 +12804,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     esc, mkEl, sfx, clock, ts, fmtRel,
     // hud + window plumbing
     notify, settleNotifs, waitingNotifKeys, seenSession, toast, mountConsole, rerender, invalidate, scopeOf, sectionsOf, openTerm, openSignIn, navigateWork, workConversation,
-    // deep-link a missing capability object into the REAL placement surface (minimize this console,
+    // deep-link a missing capability object into the REAL placement surface (clear this console,
     // open BUILD MODE, arm its palette on the exact prop). The TOOLSETS pane's inert rows use it, so a row
     // that diagnoses "no dish on station" can also cure it. Shared, never re-implemented: an auto-place
     // that skipped BUILD MODE would be a fake placement, and the honest path already exists.
@@ -12983,7 +12839,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // An outside press dismisses the bell without consuming the next action.
       document.addEventListener('pointerdown', ev => {
         const tray = open.notifs;
-        if (tray && !minimized.notifs && tray.classList.contains('gd-docked') &&
+        if (tray && !suspended.notifs && tray.classList.contains('gd-docked') &&
             !bell.contains(ev.target) && !tray.contains(ev.target)) closeTerm('notifs');
       }, true);
     }
@@ -13063,12 +12919,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // optional section arg (Lane A error-door routing): land the console rail on a specific section — same
     // mechanism as the dossier's "jump to CONFIG" (consoleSection is what mountConsole reads at render).
     if (section) consoleSection[key] = section;
-    // minimized → restore, not duplicate. A door that moves an open menu window to another section (AWAY WORK while
+    // Resume a suspended window in place. A door that moves an open menu window to another section (AWAY WORK while
     // SCHEDULES shows) lights that section's tab too — the strip otherwise only followed clicks inside the window
-    if (open[key]) { if (minimized[key]) restoreTerm(key); if (section) { rerender(key); syncFamilyTabs(open[key], key); } return; }
+    if (open[key]) { if (suspended[key]) resumeTerm(key); if (section) { rerender(key); syncFamilyTabs(open[key], key); } return; }
     // Swap a clean sibling in place. Leave a dirty one available for the user to finish.
     const fam = familyOf(key);
-    const sib = fam && Object.keys(open).find(k => k !== key && open[k] && !minimized[k] && !open[k]._closing && familyOf(k) === fam);
+    const sib = fam && Object.keys(open).find(k => k !== key && open[k] && !suspended[k] && !open[k]._closing && familyOf(k) === fam);
     if (sib && !windowDirty(open[sib])) { swapInPlace(sib, () => toggleTerm(key, def[0], def[1], def[2]), key); return; }
     toggleTerm(key, def[0], def[1], def[2]);
   }
@@ -13162,11 +13018,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       if (prior >= 0) workTrail = workTrail.slice(0, prior + 1);
       else workTrail.push({ key: to, section });
     }
-    // Back from a clean work detail closes it. Keep an edited form available
-    // in the tray, including the agent's review notes and budget choices.
+    // Back closes a clean detail. Keep a draft mounted for its next visit.
     if (from !== to) {
       if (back && to==='workflows' && ['tasks','automation','deliverables'].includes(from) && !windowDirty(open[from])) closeTerm(from);
-      else minimizeTerm(from);
+      else suspendTerm(from);
     }
     openTerm(to, section);
     const w = open[to]; if (!w) return;
@@ -13193,7 +13048,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   }
   function workConversation(from) {
     if (!open[from]) return;
-    minimizeTerm(from);
+    suspendTerm(from);
     const nav = $('#comms-workpath'); if (!nav) return;
     nav.replaceChildren(); nav.hidden = false;
     const b = mkEl('button', 'work-back', '‹ BACK TO ' + (WORK_LABELS[from] || from.toUpperCase())); b.type = 'button';

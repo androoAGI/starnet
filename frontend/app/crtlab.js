@@ -377,11 +377,8 @@
     }
     @media (min-width: 861px) and (min-height: 501px), (min-width: 1001px) {
       html body.vx:not(.hud-mode) #screen-game #bottombar[data-dock-side=center] {
-        grid-template-columns: repeat(2, minmax(0, 1fr)) repeat(var(--dock-count), var(--dock-key)) minmax(0, 2fr);
-        & > #wr-bot { grid-column: 1 / 3; margin-inline: 3px 10px; }
-        &:has(> #term-strip.has-chips) > #wr-bot { grid-column-end: 2; }
-        & > #term-strip.has-chips { grid-column: 2 / 3; }
-        & > #wr-bot[data-empty="1"] + #term-strip.has-chips { grid-column: 1 / 3; margin-left: 50px; }
+        grid-template-columns: minmax(0, 1fr) repeat(var(--dock-count), var(--dock-key)) minmax(0, 1fr);
+        & > #wr-bot { grid-column: 1; margin-inline: 3px 10px; }
       }
     }
     html body.vx:not(.hud-mode) #screen-game #bottombar#bottombar[data-preview] > .bb-group[data-group] {

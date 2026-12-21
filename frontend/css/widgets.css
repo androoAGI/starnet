@@ -27,9 +27,6 @@
 .widget-rail::-webkit-scrollbar-track { background: transparent; }
 .widget-rail::-webkit-scrollbar-thumb { background: var(--ph-faint); border-radius: 3px; }
 
-/* the bottom rail shares its bar with #term-strip: cap it so minimized-window chips keep room */
-#wr-bot { max-width: 42vw; }
-
 /* a drag is live: both rails reveal themselves as targets; the hovered one blooms */
 .widget-rail.wg-armed { border-color: var(--ph-faint); }
 .widget-rail.wg-hot { border-color: var(--ph); background: rgba(0,0,0,0.35);

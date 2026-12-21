@@ -2,7 +2,7 @@
 
    Two rails of compact instruments live in the chrome's DEAD SPACE — the empty middle of
    #topbar (between the logo anchor and the instrument cluster) and of #bottombar (between
-   the dock groups and #term-strip/.bb-right). The world canvas is NEVER a widget surface:
+   the dock groups and .bb-right). The world canvas is NEVER a widget surface:
    widgets belong to the chrome, like the STATION/SPEND wells they sit beside.
 
    TRUTHFUL TELEMETRY — every widget in the Phase-1 catalog is a read-only projection of
