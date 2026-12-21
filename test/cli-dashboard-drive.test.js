@@ -521,7 +521,7 @@ const UP = '\x1b[A', DOWN = '\x1b[B', ESC = '\x1b';
     await d.keys('/connect\r', 900);
     let said = d.since(at).replace(/\s+/g, ' ');
     A.ok(/CONNECT · AI & MODELS/.test(said), 'connect: /connect opens the list');
-    A.ok(['A SUBSCRIPTION YOU HAVE', 'AN API KEY', 'YOUR OWN MODELS'].every(g => said.includes(g)) && !said.includes('STARNET MANAGED'), 'connect: the app\'s groups; STARNET MANAGED only where a StarNet account can link');
+    A.ok(['SUBSCRIPTIONS', 'API KEYS', 'LOCAL & CUSTOM'].every(g => said.includes(g)) && !said.includes('STARNET MANAGED'), 'connect: the app\'s groups; STARNET MANAGED only where a StarNet account can link');
     A.ok(['OPENROUTER', 'CHATGPT (CODEX)', 'GROK (XAI)', 'KIMI FOR CODING', 'CLAUDE CODE', 'ANTHROPIC', 'GEMINI', 'CEREBRAS', 'OLLAMA', 'CUSTOM'].every(n => said.includes(n)), 'connect: every provider the app lists, by the app\'s name');
     A.ok(/OPENROUTER\s+one key · 300\+ models\s+● KEY SAVED/.test(said) && /CHATGPT \(CODEX\)\s+ChatGPT subscription\s+● SIGNED IN/.test(said) && /ANTHROPIC\s+Claude native API\s+○ NO KEY/.test(said) && /CLAUDE CODE\s+your Claude subscription\s+○ NOT SIGNED IN/.test(said),
       'connect: each row says what it needs and what the station proves: ' + (said.match(/OPENROUTER.{0,80}/) || [''])[0]);

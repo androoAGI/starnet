@@ -17,9 +17,6 @@
 .settings-console :is(.set-about,.mc-hint,.pc-plain,.perm-m-desc,.perm-m-floor,.ns-note) { font-size: 14px; line-height: 1.55; letter-spacing: 0; overflow-wrap: anywhere; }
 .settings-console .set-about { margin: 0 0 16px; }
 .settings-console .key-list + .set-about { margin-top: 16px; }   /* org P04: the note under API KEYS keeps its gap from the last key card (the dropped add box used to give it) */
-/* org P04 (g4 final round): the selected provider's no-key line is the one action in API KEYS — read at the size of the
-   paragraphs under it (the .term reading floor, 16px), never the dim 12px empty-state voice */
-.settings-console .key-empty.key-goto p { font-size: 16px; line-height: 1.5; letter-spacing: .2px; color: var(--text); opacity: 1; }
 .settings-console .mc-hint { margin: 7px 0 18px; }
 .settings-console .set-sub { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 22px 0 10px; border: 0; }
 .settings-console .set-sub-k { font-size: 14px; color: var(--ph-bright); }
@@ -61,9 +58,6 @@
 .settings-console :is(.bb,.set-theme,.ov-vchip) { border-radius: 7px; box-shadow: none; text-shadow: none; }
 .settings-console .bb { padding: 9px 12px; font-size: 13px; line-height: 1.3; }
 .settings-console :is(.mc-acts,.set-save) { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 18px 0 0; }
-/* live walk 10-14: the STORE (or its status line) under API KEYS' door key sat flush against the key — the .ms-h/.set-about inside
-   it carry no top margin, so the store keeps the same 18px the key row keeps above itself */
-.settings-console .mc-acts + #credits-store:not(:empty) { margin-top: 18px; }
 .settings-console .set-themes { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 18px; padding: 0; }
 .settings-console .set-theme { padding: 10px 13px; border: 1px solid rgba(var(--ph-rgb), .2); background: rgba(var(--ph-rgb), .035); color: var(--ph-dim); font-size: 14px; line-height: 1.35; }
 .settings-console .set-theme.sel, .settings-console .set-theme[aria-pressed="true"] { background: var(--menu-glass); border-color: rgba(var(--ph-rgb), .55); color: var(--ph-bright); box-shadow: inset 0 1px 0 rgba(var(--ph-bright-rgb), .12); }
@@ -520,4 +514,191 @@
     & .ov-vchip { padding: 8px; line-height: 1.2; }
     & .ag-effective .bb { padding-inline: 5px; }
   }
+}
+
+/* AI & Models and Autonomy share the same choice panel. The artwork is
+   drawn in whole pixels and follows the station color and brightness. */
+#screen-game #terms .term.settings-console:not(.pw) .con-sec:is([data-section="autonomy"],[data-section="providers"]) {
+  --choice-ink: color-mix(in srgb, var(--ph-bright) 25%, #fff3e4);
+  --choice-sub: color-mix(in srgb, var(--ph) 33%, #ddd4c9);
+  --choice-edge: rgba(var(--ph-rgb),.28);
+  --choice-face: linear-gradient(to bottom,rgba(var(--ph-rgb),.055),rgba(var(--ph-rgb),.012)), rgba(7,6,10,.5);
+  & .settings-pane > .settings-group:has(> :is(.set-autonomy,.prov-list)) {
+    background: none !important; border: none !important; padding: 0 !important; box-shadow: none !important;
+  }
+  & .set-choice-head {
+    font-size: 22px; letter-spacing: 1.4px; line-height: 1.15; color: var(--choice-ink);
+    display: flex; align-items: center; justify-content: space-between; gap: 6px 14px; flex-wrap: wrap;
+    margin: 0 0 13px;
+  }
+  & .set-current {
+    font-size: 17px; letter-spacing: .7px; text-transform: uppercase; color: var(--choice-sub);
+    overflow-wrap: anywhere; min-width: 0;
+  }
+  & button.set-current {
+    font-family: inherit; white-space: normal; text-align: start; line-height: 1.25; cursor: pointer;
+    border-radius: 6px; border: 1px solid var(--choice-edge); background: rgba(var(--ph-rgb),.09); padding: 6px 10px;
+  }
+  & button.set-current:is(:hover,:focus-visible) { border-color: var(--ph-bright); color: var(--choice-ink); }
+  & .set-current::before {
+    content: ''; display: inline-block; width: 7px; height: 7px; margin: 0 10px 2px 2px;
+    transform: rotate(45deg); background: var(--ph-bright); box-shadow: 0 0 0 2px rgba(var(--ph-rgb),.38);
+  }
+  & .set-pixel { display: block; width: 32px; height: 32px; margin: 0; flex: none; overflow: visible; }
+  & .set-pixel .px-0 { fill: color-mix(in srgb,var(--ph) 46%,#1c1114); }
+  & .set-pixel .px-1 { fill: rgba(var(--ph-rgb),.22); }
+  & .set-pixel .px-2 { fill: var(--ph); }
+  & .set-pixel .px-3 { fill: var(--choice-ink); }
+  & .prov-list { gap: 7px; margin-bottom: 13px; }
+  & .prov-way, & .set-option {
+    margin: 0; min-width: 0; padding: 0; background: var(--choice-face) !important;
+    border: 1px solid var(--choice-edge) !important; border-radius: 10px !important;
+    box-shadow: inset 0 1px rgba(255,255,255,.055) !important;
+  }
+  & .prov-way:hover, & .set-option:hover { border-color: rgba(var(--ph-rgb),.58) !important; }
+  & .set-option { margin: 0 0 8px; }
+  & :is(.prov-way,.set-option) > summary {
+    cursor: pointer; display: grid !important; align-items: center;
+    padding: 11px 15px !important; min-height: 60px; gap: 14px;
+    grid-template-columns: 35px minmax(0,1fr) 10px !important;
+    list-style: none; border: 0 !important; border-radius: 9px !important;
+    background: transparent !important; box-shadow: none !important;
+  }
+  & :is(.prov-way,.set-option) > summary::before,
+  & :is(.prov-way,.set-option) > summary::after,
+  & .set-option .ms-h::before, & .set-option .ms-h::after { display: none !important; }
+  & :is(.prov-way,.set-option) > summary:is(:hover,:focus-visible),
+  & :is(.prov-way,.set-option)[open] > summary {
+    background: rgba(var(--ph-rgb),.09) !important;
+  }
+  & :is(.prov-way,.set-option) > summary:focus-visible,
+  & :is(#auto-init,#auto-pace,#auto-reach) > button:focus-visible {
+    outline: 2px solid var(--ph-bright) !important; outline-offset: 2px;
+  }
+  & .set-option > summary { grid-template-columns: 26px auto minmax(0,1fr) 10px !important; min-height: 54px; }
+  & .set-option[open] .ez-chev { transform: rotate(45deg); }
+  & .set-option .ms-h, & .prov-way .prov-fold-names {
+    padding: 0 !important; margin: 0 !important; background: transparent !important; border: 0 !important;
+    box-shadow: none !important; font-size: 19px !important; color: var(--choice-ink) !important;
+    text-transform: uppercase; line-height: 1.15; letter-spacing: 1px;
+  }
+  & .prov-way .prov-fold-txt { flex-flow: row wrap; gap: 4px 12px; justify-content: space-between; }
+  & .prov-way .prov-fold-stat, & .set-summary {
+    font-size: 17px; line-height: 1.2; letter-spacing: .2px; text-transform: none;
+    color: var(--choice-sub); min-width: 0; overflow-wrap: anywhere;
+  }
+  & .set-summary { justify-self: end; text-align: right; }
+  & .set-summary.needs-attention { color: var(--gold); }
+  & .set-option-body, & .prov-way .prov-fold-body { padding: 8px 12px 13px !important; margin: 0 !important; }
+  & .prov-way .ez-ico { width: 34px; height: 34px; border: 0; background: none; box-shadow: none; padding: 0; }
+  & .prov-way .ez-ico svg { width: 32px !important; height: 32px !important; }
+  & .prov-way .prov-card { min-height: 72px; box-shadow: none !important; }
+  & .prov-way:has(#credits-store:not(:empty)) .prov-card [data-act="credits-store"],
+  & .prov-way #credits-store:has(#credits-link) > .ms-h { display: none !important; }
+  & .prov-way #credits-store { margin: 0; }
+  & .prov-way #credits-store:empty { display: none; }
+  & .model-service-keys { margin-top: 8px; }
+  & .ez-head { min-height: 46px !important; }
+  & .ez-head .ez-name { color: var(--choice-sub); font-size: 17px; }
+  & .ez-head .ez-line { display: none; }
+  & .settings-group .ez-body .set-about, & .settings-group .mc-hint { color: var(--choice-sub); }
+  & .set-autonomy {
+    margin: 0 0 18px; padding: 18px; border-radius: 12px;
+    border: 1px solid var(--choice-edge); background: var(--set-face);
+    box-shadow: inset 0 1px rgba(255,255,255,.075);
+  }
+  & #auto-init { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 8px; margin: 0; }
+  & #auto-init button.set-theme {
+    display: flex !important; align-items: center; justify-content: center; flex-flow: column;
+    gap: 12px; padding: 14px 3px !important; min-width: 0; min-height: 100px; height: auto !important;
+    font-size: 17px !important; line-height: 1.05; white-space: normal; letter-spacing: .65px;
+    color: var(--choice-sub) !important; text-shadow: none !important; border-radius: 8px !important;
+    background: var(--choice-face) !important; border: 1px solid var(--choice-edge) !important;
+    box-shadow: inset 0 2px rgba(255,255,255,.035),inset 0 -3px rgba(0,0,0,.34) !important;
+  }
+  & #auto-init button.set-theme::after, & #auto-init button.set-theme::before { display: none !important; }
+  & #auto-init button.set-theme:hover { border-color: var(--ph) !important; color: var(--choice-ink) !important; }
+  & #auto-init button.set-theme.sel {
+    color: var(--choice-ink) !important; border-color: var(--ph-bright) !important;
+    background: linear-gradient(to bottom, rgba(var(--ph-rgb),.10),rgba(var(--ph-rgb),.29)) !important;
+    box-shadow: inset 0 -4px var(--ph), inset 0 0 0 2px rgba(var(--ph-rgb),.25) !important;
+  }
+  & #auto-init button.set-theme:not(.sel):not(:hover) .set-pixel { opacity: .72; }
+  & #auto-desc { margin: 14px 0 0 !important; color: var(--choice-ink); font-size: 18px; line-height: 1.2; }
+  & .set-option-body .set-sub { flex-wrap: wrap; margin-top: 14px; }
+  & .set-option-body .set-sub:first-child { margin-top: 4px; }
+  & .set-option-body :is(.set-sub-d,.set-about,.mc-hint,.ns-v) { color: var(--choice-sub); overflow-wrap: anywhere; }
+  & #auto-pace { grid-template-columns: repeat(4,minmax(0,1fr)); }
+  & #auto-pace button { font-size: 20px; }
+  & .set-option-body .ns-halt { color: var(--bad); }
+  & .ns-steer > * { min-width: 0; max-width: 100%; }
+
+  & #auto-activity.manual-only .ns-cell:has(#ns-mode:not(.ns-halt)),
+  & #auto-activity.manual-only .ns-cell:has(#ns-next),
+  & .set-option-body .ns-note:empty { display: none !important; }
+  & #auto-activity.manual-only .ns-grid { grid-template-columns: repeat(auto-fit,minmax(min(132px,100%),1fr)); }
+  & .ns-k { color: var(--choice-sub) !important; }
+  & .ns-v { color: var(--choice-ink); }
+  & .set-option-body :is(#auto-pace,#auto-reach) .set-theme:not(.sel) { color: var(--choice-sub) !important; }
+  & .set-option-body :is(#auto-pace,#auto-reach) .set-theme.sel {
+    background: rgba(var(--ph-rgb),.17) !important; color: var(--choice-ink) !important;
+    box-shadow: inset 0 -3px var(--ph) !important; border: 1px solid var(--ph-bright) !important;
+  }
+  & .set-option-body .ns-steer input::placeholder, & .prov-way .key-edit input::placeholder { color: var(--choice-sub) !important; }
+  & .prov-way .prov-card:not([data-provider="starnet"]) .prov-ep, & .prov-way .prov-stat[hidden] { display: none !important; }
+  & .prov-way :is(.key-meta,.key-meta b,.key-prov,.key-stat:not(.on),.prov-stat-t i) { color: var(--choice-sub) !important; }
+  & .prov-way .key-edit input { max-width: 100%; min-width: 0; }
+  & .prov-way .key-edit .dim { line-height: 1.25; }
+  & .prov-way .prov-card:has(.prov-stat[hidden]) { grid-template-rows: auto; gap: 5px 10px !important; }
+  & .prov-way .prov-card:has(.prov-stat[hidden]) .prov-select { grid-row: 1; }
+  & .prov-way .prov-card:has(.prov-stat[hidden]) .prov-addkey { align-self: center; }
+  & .prov-way :is(.prov-stat-why, .dim, #credits-store .set-about) { color: var(--choice-sub) !important; }
+  & .prov-way .prov-card { background: rgba(0,0,0,.24) !important; padding: 10px 12px !important; }
+  & .prov-way .prov-select { min-height: 34px; align-self: center; }
+  & .prov-way .prov-name { font-size: 17px !important; color: var(--choice-ink); line-height: 1.15; }
+  & .prov-way .prov-stat-t { letter-spacing: .25px; overflow-wrap: anywhere; }
+  & .set-option .bb, & .prov-way .bb:not(.active), & .ez-body .bb {
+    border: 1px solid var(--choice-edge) !important;
+    color: var(--choice-ink) !important; background: rgba(var(--ph-rgb),.08) !important;
+    border-radius: 7px !important; box-shadow: inset 0 1px rgba(255,255,255,.06) !important;
+    white-space: normal; min-height: 36px; overflow-wrap: anywhere;
+  }
+  & :is(.set-option,.prov-way,.ez-body) .bb:not(:disabled):is(:hover,:focus-visible) {
+    border-color: var(--ph-bright) !important; background: rgba(var(--ph-rgb),.18) !important;
+  }
+  & .prov-way .prov-card:has(:is(.prov-select:hover,.prov-select:focus-visible)) {
+    background: rgba(var(--ph-rgb),.06) !important;
+  }
+  & .prov-way .prov-select:focus-visible { outline: 1px solid var(--ph-bright); outline-offset: 2px; }
+  & .set-option > summary .ms-h { display: block !important; min-width: 0; }
+  & .prov-way #credits-store .mc-acts { margin-block: 8px 0; }
+  & .set-option[open] > summary .set-summary:not(.needs-attention) { opacity: .8; }
+  @container settings-pane (max-width: 460px) {
+    & .prov-way .key-edit-pair > .bb { flex: 1 1 100%; }
+    & .set-autonomy { padding: 12px; margin-bottom: 10px; }
+    & #auto-init { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
+    & #auto-init button.set-theme { min-height: 74px; gap: 6px; padding: 8px 3px !important; }
+    & :is(.prov-way,.set-option) > summary { padding: 8px 10px !important; gap: 8px; min-height: 48px; }
+    & .ez-head { min-height: 42px !important; }
+    & .set-option-body, & .prov-way .prov-fold-body { padding: 8px !important; }
+    & .prov-list { gap: 6px; }
+    & .prov-way .prov-fold-txt { gap: 2px 8px; }
+    & .ns-grid { grid-template-columns: minmax(0,1fr); }
+    & .set-choice-head { margin-bottom: 10px; }
+    & #auto-desc { margin-top: 10px !important; }
+  }
+  @container settings-pane (max-width: 330px) {
+    & .prov-way .prov-fold-txt { flex-direction: column; align-items: start; }
+    & .set-option > summary { grid-template-columns: 23px minmax(0,1fr) 10px !important; row-gap: 2px; }
+    & .set-option > summary .ez-ico, & .set-option > summary .ez-chev { grid-row: 1 / 3; }
+    & .set-option > summary .ez-chev { grid-column: 3; }
+    & .set-option > summary .set-summary { grid-column: 2; justify-self: start; text-align: left; }
+  }
+}
+/* A new search may leave a disclosure open from the previous query. Only
+   show matching controls, without changing what the player opened manually. */
+#screen-game #terms .term.settings-console:not(.pw) .con-sec.con-sec-searchshow {
+  &[data-section="providers"] .prov-way > summary,
+  &[data-section="providers"] .set-choice-head,
+  &[data-section="autonomy"] :is(.set-option,.set-autonomy):not(:has(.con-hit)):not(.is-halted) { display: none !important; }
 }

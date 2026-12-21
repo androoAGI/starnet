@@ -131,7 +131,7 @@ const StepIn = (() => {
       + '<p class="si-note" role="status"></p>'
       + '<div class="si-screen" data-mode="none">'
       +   '<div class="si-view" tabindex="0" aria-label="The agent\'s browser. Click to drive it; your keys go to the page." hidden><img class="si-img" alt="Live view of the agent\'s browser" draggable="false"></div>'
-      +   '<div class="si-off"><span class="si-off-h"></span><small class="si-off-s"></small></div>'
+      +   '<div class="si-off"><svg class="si-key" viewBox="0 0 20 16" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M2 3h6v1h1v1h1v1h9v4h-2v2h-2v-2h-2v2h-2V9h-1v1H9v1H8v1H2v-1H1v-1H0V5h1V4h1zM3 6v3h3V6z"/><path fill="var(--ph-bright)" d="M2 3h6v1H2zM1 4h1v2H1zM10 6h9v1h-9z"/></svg><span class="si-off-h"></span><small class="si-off-s"></small></div>'
       + '</div>'
       + '<p class="si-keep"></p>'
       + '<details class="si-more"><summary>SAVED SIGN-INS &amp; HISTORY</summary><div class="si-hist"></div><div class="si-saved"></div></details>'
@@ -199,17 +199,17 @@ const StepIn = (() => {
       const last = recent[0];
       root.setAttribute('data-state', last ? 'ended' : 'idle');
       q('.si-name').textContent = last ? agentName(last.agentId) : 'STEP-IN';
-      q('.si-st').textContent = last ? (ENDED[last.state] || last.state.toUpperCase()) : 'NO AGENT NEEDS YOU';
+      q('.si-st').textContent = last ? (ENDED[last.state] || last.state.toUpperCase()) : 'STANDBY';
       q('.si-ask').textContent = last && last.note ? '“' + last.note + '”' : '';
       q('.si-screen').setAttribute('data-mode', 'off');
       view.vp.hidden = true;
-      q('.si-off-h').textContent = last ? (ENDED[last.state] || 'ENDED') : 'NOTHING TO TAKE';
+      q('.si-off-h').textContent = last ? (ENDED[last.state] || 'ENDED') : 'No requests';
       q('.si-off-s').textContent = last
         ? (last.state === 'returned' ? 'You handed the browser back' + (last.where ? ' at ' + last.where : '') + '. The agent carried on from there.'
           : last.state === 'expired' ? 'Nobody took the browser within 30 minutes, so the agent was told nobody came.'
           : last.state === 'cancelled' ? 'You said you couldn\'t do it, so the agent was told to take another route.'
           : 'The run stopped while it was waiting, so there is nothing to hand back.')
-        : 'When an agent hits a sign-in, a 2FA code or a human check, it asks for you here. You drive its own browser, then hand it back.';
+        : 'Sign-in and verification requests appear here.';
       take.hidden = back.hidden = cancel.hidden = true;
       q('.si-keep').textContent = '';
       stopStream();
@@ -254,7 +254,7 @@ const StepIn = (() => {
       + (sites.length
         ? '<ul class="si-list">' + sites.map(s => '<li><b>' + esc(s.host) + '</b> <small>signed in for ' + esc(agentName(s.agentId)) + ' · ' + esc(rel(s.at)) + '</small></li>').join('') + '</ul>'
           + '<p class="si-dim">Sites you signed in to through STEP-IN. A site can still sign the browser out on its own.</p>'
-        : '<p class="si-dim">' + (signins.profile ? 'The station browser has a saved profile, but no STEP-IN sign-ins are recorded in it.' : 'No saved sign-ins. The station browser profile is empty.') + '</p>')
+        : '<p class="si-dim">' + (signins.profile ? 'Browser profile saved. No Step-In sign-ins yet.' : 'No saved sign-ins.') + '</p>')
       + (signins.profile ? '<button type="button" class="bb sm si-forget"' + (signins.inUse ? ' disabled' : '') + '>FORGET ALL SIGN-INS</button>'
         + (signins.inUse ? '<p class="si-dim">A run is using the station browser right now. Forget works once it finishes.</p>' : '') : '');
     const f = saved.querySelector('.si-forget');
@@ -402,7 +402,7 @@ const StepIn = (() => {
   function init() {
     if (typeof U !== 'undefined' && U.bus && U.bus.on) U.bus.on('browser.handoff', onEvent);
     if (typeof StationUI !== 'undefined' && StationUI.registerWindow) {
-      StationUI.registerWindow('stepin', 'STEP-IN — TAKE THE AGENT\'S BROWSER', body => mount(body), { className: 'stepin-win', onClose: () => {
+      StationUI.registerWindow('stepin', 'STEP-IN', body => mount(body), { className: 'stepin-win', onClose: () => {
         // Closing the window while you hold the wheel is a hand back (the plan's rule): the agent must never sit
         // frozen behind a window nobody can see.
         const h = focused();

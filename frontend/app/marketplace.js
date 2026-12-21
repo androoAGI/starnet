@@ -308,7 +308,7 @@ const Marketplace = (() => {
     root.innerHTML =
       '<div class="mkt" tabindex="-1">' +
         '<div class="mkt-head">' +
-          '<div class="mkt-nameplate"><span class="mkt-sub" id="mkt-sub">' + esc(subtitle()) + '</span></div>' +
+          '<div class="mkt-nameplate"><span class="mkt-sub" id="mkt-sub">' + subtitleHTML() + '</span></div>' +
           '<div class="mkt-search"><input id="mkt-q" type="text" autocomplete="off" spellcheck="false" placeholder="Find a class…" aria-label="Search classes"></div>' +
         '</div>' +
         '<div class="mkt-bar" id="mkt-bar"></div>' +
@@ -471,13 +471,13 @@ const Marketplace = (() => {
   }
   function title() { return '▮ ' + plainTitle(); }
 
-  function subtitle() {
+  function subtitleHTML() {
     // ORG P22 — ONE LANGUAGE: a new agent is RECRUITED from a CLASS; rewriting an existing agent is a RE-SPEC.
     if (ctx && ctx.mode === 'pick') return ctx.summon
-      ? (ctx.concurrentCap > 0 ? 'Each recruit gets a new chat · up to ' + ctx.concurrentCap + ' run at once'
-         : 'Recruit a new agent onto your crew — it gets its own chat')
+      ? 'Each recruit gets its own <span data-hint="workstream">session</span>' +
+        (ctx.concurrentCap > 0 ? ' · up to ' + esc(ctx.concurrentCap) + ' run at once' : '')
       : 'Choose a class for your agent';
-    const who = (ctx && ctx.agentName) || 'your agent';
+    const who = esc((ctx && ctx.agentName) || 'your agent');
     return tab === 'recipes'
       ? 'Ready-made jobs. Pick one and ' + who + ' starts it in a new session.'
       : 'Re-spec ' + who + ' as a class — or save this one as a template';
@@ -507,15 +507,19 @@ const Marketplace = (() => {
       const counts = { all: all.length, mine: customs.length };
       railBuckets().forEach(b => counts[b] = 0);
       all.forEach(r => { const rb = railBucket(r); counts[rb] = (counts[rb] || 0) + 1; });
-      const cat = (id, label) => '<button class="mkt-lane' + (catFilter === id ? ' on' : '') + '" aria-pressed="' + (catFilter === id) + '" data-cat="' + id + '">' +
-        label + '<span class="ct">' + (counts[id] || 0) + '</span></button>';
+      // Short keys leave space for live counts. Keep the full category in the tip and accessible name.
+      const short = { general: 'LIFE', research: 'RESEARCH', creator: 'WRITING', ops: 'WORK' };
+      const cat = (id, label) => {
+        const count = counts[id] || 0;
+        return '<button class="mkt-lane' + (catFilter === id ? ' on' : '') + '" aria-pressed="' + (catFilter === id) + '" data-cat="' + esc(id) + '"' +
+          ' aria-label="' + esc(label) + ' (' + count + ')"' + (short[id] ? ' data-tip="' + esc(label) + '"' : '') + '>' +
+          esc(short[id] || label) + '<span class="ct">' + count + '</span></button>';
+      };
       let rail = cat('all', 'ALL');
       railBuckets().forEach(b => { if (counts[b] > 0 || b === 'general') rail += cat(b, CAT_LABEL[b] || b); });
       rail += cat('mine', 'MINE');
-      // `mkt-cats` names THIS rail (ten categories, where the class tab's rail holds four or five): the sheet that
-      // paints keys seats them close enough to share one line at a normal window width. They still wrap, never cut.
       html += '<span class="mkt-lanes-lbl">BROWSE</span><div class="mkt-lanes mkt-cats">' + rail + '</div>' +
-        '<button class="mkt-from-notes bb sm" title="turn notes or a sample into a useful draft">DRAFT FROM YOUR NOTES</button>' +
+        '<button class="mkt-from-notes bb sm" title="turn notes or a sample into a useful draft">DRAFT FROM NOTES</button>' +
         '<button class="mkt-import bb sm" title="import a recipe from a JSON file">⇪ IMPORT</button>' +
         '<input type="file" id="mkt-import-file" accept="application/json,.json" hidden>';
     } else {
@@ -525,7 +529,7 @@ const Marketplace = (() => {
       const pool = Specialties.builtins().concat(customs);
       const counts = { all: pool.length, code: 0, research: 0, general: 0, mine: customs.length };
       pool.forEach(it => { counts[laneOf(it)] = (counts[laneOf(it)] || 0) + 1; });
-      const lane = (id, label) => '<button class="mkt-lane' + (laneFilter === id ? ' on' : '') + '" data-lane="' + id + '">' +
+      const lane = (id, label) => '<button class="mkt-lane' + (laneFilter === id ? ' on' : '') + '" aria-pressed="' + (laneFilter === id) + '" data-lane="' + id + '">' +
         label + '<span class="ct">' + (counts[id] || 0) + '</span></button>';
       let rail = lane('all', 'ALL') + lane('code', 'CODE') + lane('research', 'RESEARCH') + lane('general', 'OPS');
       if (customs.length) rail += lane('mine', 'MINE');
@@ -573,7 +577,7 @@ const Marketplace = (() => {
     win.querySelector('.term-x').setAttribute('aria-label', 'Close ' + plainTitle());
     win.querySelector('.term-foot-k').textContent = plainTitle();
   }
-  function syncSub() { const s = root && root.querySelector('#mkt-sub'); if (s) s.textContent = subtitle(); }
+  function syncSub() { const s = root && root.querySelector('#mkt-sub'); if (s) s.innerHTML = subtitleHTML(); }
   // the footer legend explains the CARD glyphs of the CURRENT tab — clearance pips on AGENTS, setup marks on
   // RECIPES (the pips legend was plain wrong on the recipes grid). Swapped on every tab change (audit item 8).
   function footLegendHTML() {
@@ -588,7 +592,7 @@ const Marketplace = (() => {
     const stage = root && root.querySelector('#mkt-stage'); if (!stage) return;
     root.classList.toggle('mkt-firstvalue', view === 'firstvalue');
     const draftButton = root.querySelector('.mkt-from-notes');
-    if (draftButton) draftButton.textContent = view === 'firstvalue' ? '← ALL RECIPES' : 'DRAFT FROM YOUR NOTES';
+    if (draftButton) draftButton.textContent = view === 'firstvalue' ? '← ALL RECIPES' : 'DRAFT FROM NOTES';
     if (firstValueForm) { firstValueForm.destroy(); firstValueForm = null; }
     if (view === 'firstvalue') {
       stage.className = 'mkt-stage form';
@@ -712,7 +716,7 @@ const Marketplace = (() => {
     // THE PLUS IS AT THE TOP (Andrew 12-07: "on the top of the classes their should honestly be the plus button up there so the
     // user can create one without scrolling so far"): the tile is the first one drawn, in every view, and drawn once.
     const buildTile = '<button class="mkt-build" type="button" aria-label="build a custom class">' +
-      '<span class="mkt-build-plus" aria-hidden="true">＋</span><span class="mkt-build-lbl">BUILD A CUSTOM CLASS</span></button>';
+      '<span class="mkt-build-plus" aria-hidden="true">＋</span><span class="mkt-build-lbl">CUSTOM CLASS</span></button>';
     const allBuiltins = Specialties.builtins();
     const builtins = filt(allBuiltins);
     const customs = filt(Specialties.customs());
@@ -783,23 +787,23 @@ const Marketplace = (() => {
       '<p class="mkt-hint">niche classes held off the main roster — fully specified, recruit any time. When your real work points at one, the station drafts it onto the shelf above for you.</p>' +
       '<div class="mkt-grid mkt-rows">' + archs.map(cardHTML).join('') + '</div>';
   }
-  /* Name and the live character preview lead. Skin choices stay visible; model controls expand
-     in place. Choices and model drawer state survive class changes within this session. */
-  function agentReferenceHTML(s) {
+  // The selected class gets one short line above the portrait. Keep its full brief in Role.
+  function agentReferenceHTML(s, lead) {
+    const details = [s.blurb, s.purpose].map(text => String(text || '').trim()).filter(text => text && text !== lead);
+    const brief = details[0];
+    const instructions = [details[1], s.manual].filter(text => text && text !== brief).join('\n\n');
     return '<div class="mkt-agent-reference">' +
-      (s.purpose ? '<p class="mkt-agent-purpose">' + esc(s.purpose) + '</p>' : '') +
+      (brief ? '<p class="mkt-agent-purpose">' + esc(brief) + '</p>' : '') +
       (s.starters && s.starters.length ? '<div class="bh">EXAMPLE REQUESTS</div><ul class="mkt-agent-examples">' +
         s.starters.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
-      (s.manual ? '<details class="mkt-recipe-instructions"><summary>Standing instructions</summary><pre>' + esc(s.manual) + '</pre></details>' : '') + '</div>';
+      (instructions ? '<details class="mkt-recipe-instructions"><summary>Standing instructions</summary><pre>' + esc(instructions) + '</pre></details>' : '') + '</div>';
   }
-  function summonConfigPanelHTML(s) {
+  function summonConfigPanelHTML(s, lead) {
     if (!(ctx && ctx.mode === 'pick' && ctx.summon)) return '';
     const panels = [
-      '<section class="mkt-appearance" aria-label="Choose a skin"><div class="mkt-appearance-heading">APPEARANCE <span class="mkt-appearance-choice">' +
-        esc((typeof DATA !== 'undefined' && DATA.SKINS && DATA.SKINS[pickedSummonSkin || DATA.DEFAULT_SKIN] || {}).name || 'Choose a character') +
-        '</span></div>' + summonSkinBarHTML() + '</section>',
-      '<p class="mkt-detail-note">Keep the first choice below, or choose a model for this agent.</p>' + summonModelBarHTML(s),
-      agentReferenceHTML(s)
+      summonSkinBarHTML(),
+      summonModelBarHTML(s),
+      agentReferenceHTML(s, lead)
     ];
     return '<section class="mkt-config" aria-label="configure this agent">' +
       '<div class="mkt-recruit-identity">' + summonSkinStageHTML() + '<div class="mkt-recruit-fields">' + summonNameBarHTML() + '</div></div>' +
@@ -832,8 +836,8 @@ const Marketplace = (() => {
       (pin && pin.effort ? ', at <b>' + esc(String(pin.effort).toUpperCase()) + '</b> effort' : '') + '.';
     if (pin && pin.effort) return 'copies the model of the agent on the line now, at <b>' + esc(String(pin.effort).toUpperCase()) + '</b> effort.';
     // `effort: auto` is what applies the class's own effort (app.js summonAgent), so the line says so in the select's word
-    return 'Copies the model of the agent on the line now; tuned for ' + tier +
-      (s && s.reasoningEffort ? '. Effort auto gives it this class’s <b>' + esc(String(s.reasoningEffort).toLowerCase()) + '</b> effort' : '') + '.';
+    return 'Copies the model of the agent on the line now. Class tuned for ' + tier +
+      (s && s.reasoningEffort ? '. Auto uses <b>' + esc(String(s.reasoningEffort).toLowerCase()) + '</b> effort' : '') + '.';
   }
   // the SETTINGS tier pin summon will apply to this class (App.tierModelFor — the same reader applyLoadout uses), or null
   function tierModelOf(s) {
@@ -902,18 +906,21 @@ const Marketplace = (() => {
       'Pause or wipe it anytime in STATION FAMILIARITY below. <button class="bb sm mkt-fam-ack">GOT IT</button></div>';
   }
 
-  // Keep the raw value visible so a 19-character paste can be explained, never silently clipped.
+  // Keep invalid text in the field, never duplicate a long paste in the pinned recruit button.
+  function summonButtonName(s) { return summonNameIssue() ? '' : summonCandidateName(s); }
+  function summonNameHelp(issue, dup) {
+    if (issue === 'too-long') return 'Name too long. Shorten it before recruiting.';
+    return dup ? 'Duplicate name. Confirm to reuse it.' : '';
+  }
   function summonNameBarHTML() {
     if (!(ctx && ctx.mode === 'pick' && ctx.summon)) return '';
     const used = ((typeof AgentId !== 'undefined' && AgentId.normalizeName) ? AgentId.normalizeName(pickedSummonName) : String(pickedSummonName || '')).length;
     const max = (ctx && ctx.displayNameLimit) || (typeof AgentId !== 'undefined' && AgentId.NAME_MAX) || 18;
     const issue = summonNameIssue(), dup = summonNameConflict();
-    const helper = issue === 'too-long' ? 'too long — shorten this name before recruiting'
-      : dup ? 'duplicate name — recruiting needs a second confirmation; the agent id will remain unique'
-      : 'blank uses the proposed default: ' + summonCandidateName((focusAgent && Specialties.get(focusAgent)) || null);
+    const helper = summonNameHelp(issue, dup);
     return '<div class="mkt-skinbar mkt-namebar"><label class="mkt-skinlabel" for="mkt-summon-name">NAME</label>' +
       '<input class="mkt-in" id="mkt-summon-name" data-draft type="text" autocomplete="off" spellcheck="false" aria-invalid="' + (issue ? 'true' : 'false') + '" placeholder="' + esc(summonCandidateName((focusAgent && Specialties.get(focusAgent)) || null)) + '" value="' + esc(pickedSummonName) + '">' +
-      '<div class="mkt-name-meta"><span class="mkt-name-help' + (issue || dup ? ' warn' : '') + '">' + esc(helper) + '</span><span class="mkt-name-count' + (used > max ? ' over' : '') + '">' + used + ' / ' + max + '</span></div></div>';
+      '<div class="mkt-name-meta"><span role="status" class="mkt-name-help' + (issue || dup ? ' warn' : '') + '">' + esc(helper) + '</span><span class="mkt-name-count' + (used > max ? ' over' : '') + '">' + used + ' / ' + max + '</span></div></div>';
   }
 
   // SUMMON-only: pick the new agent's APPEARANCE (its own choice — independent of class). A LIVE preview
@@ -929,17 +936,20 @@ const Marketplace = (() => {
         '" data-skin="' + esc(id) + '" aria-pressed="' + (id === pickedSummonSkin) + '" title="' + esc(sk.name || id) + '">' +
         '<img src="assets/sprites/' + esc(sk.set) + '/rot_south.png" alt="' + esc(sk.name || id) + '" draggable="false"></button>';
     }).join('');
-    return '<div class="mkt-skinbar"><div class="mkt-skinlabel">Choose any character for this class</div>' +
+    return '<div class="mkt-skinbar" role="group" aria-label="Choose a skin">' +
       '<div class="mkt-skin-section">' +
         '<div class="skin-picker" id="mkt-skin-picker">' + thumbs + '</div>' +
       '</div></div>';
   }
 
-  // Keep the chosen character visible next to the name while browsing the skin grid below.
+  // The manifest and walk frames can load later than the dossier. Start with the same
+  // south-facing still as the selected button, then let SkinStage take over in place.
   function summonSkinStageHTML() {
+    const skin = typeof DATA !== 'undefined' && DATA.SKINS && DATA.SKINS[pickedSummonSkin || DATA.DEFAULT_SKIN];
+    if (!skin || !skin.set) return '';
     return '<figure class="mkt-skin-stage">' +
-      '<div class="mkt-skin-stage-frame"><img id="mkt-skin-stage-img" alt="Recruit appearance preview" draggable="false"></div>' +
-      '<figcaption class="mkt-skin-stage-name"><span id="mkt-skin-stage-name"></span></figcaption>' +
+      '<div class="mkt-skin-stage-frame"><img id="mkt-skin-stage-img" src="assets/sprites/' + esc(skin.set) + '/rot_south.png" alt="" draggable="false"></div>' +
+      '<figcaption class="mkt-skin-stage-name"><span id="mkt-skin-stage-name">' + esc(skin.name || pickedSummonSkin || DATA.DEFAULT_SKIN) + '</span></figcaption>' +
     '</figure>';
   }
 
@@ -962,8 +972,8 @@ const Marketplace = (() => {
     // pick mode too, so the card the current agent already runs as stays honestly marked.
     const here = !!(ctx && ctx.currentSpecialtyId && ctx.currentSpecialtyId === s.id);
     const sel = (focusAgent === s.id);
-    // settings-console row shape: [typed mark socket] [name + tagline] ……… [lane · pips · tier / code]
-    // — the right cluster is its own column so it right-aligns like the provider rows' status column.
+    // Keep the same short description available before selection as on the recipe rows.
+    const tip = s.tagline ? ' data-tip="' + esc(s.tagline) + '" aria-description="' + esc(s.tagline) + '"' : '';
     /* NO `--accent` (2026-08-13). Every row used to inject its spec's raw accent hex here, so the class
        roster rendered its seals in cold blue / steel / green / pink INSIDE an amber phosphor tube —
        thirty-five rows, no two the same, and none of them the station's colour. A CRT emits ONE
@@ -973,13 +983,12 @@ const Marketplace = (() => {
        var is the whole fix: every rule in marketplace.css already reads `var(--accent, var(--ph))`.
        Class identity is carried where classicons.js always intended it — the emblem SHAPE and the
        3-letter code stamp, never the colour. */
-    return '<button class="mkt-card' + (sel ? ' sel' : '') + '" type="button" aria-pressed="' + sel + '" data-id="' + esc(s.id) + '" style="--ci:' + (i || 0) + '">' +
+    return '<button class="mkt-card' + (sel ? ' sel' : '') + '" type="button" aria-pressed="' + sel + '" data-id="' + esc(s.id) + '"' + tip + ' style="--ci:' + (i || 0) + '">' +
       sealHTML(s, false) +
       '<div class="mkt-card-id">' +
         '<div class="mkt-name">' + esc(s.name) +
           (here ? ' <span class="mkt-badge mkt-here">DEPLOYED</span>' : '') +
           (s.custom ? ' <span class="mkt-badge">CUSTOM</span>' : '') + '</div>' +
-        '<div class="mkt-tag">' + esc(s.tagline) + '</div>' +
       '</div>' +
       '<div class="mkt-card-side">' +
         '<div class="mkt-meta"><span class="mkt-chip lane">' + esc(laneLabelOf(s)) + '</span>' +
@@ -1208,37 +1217,27 @@ const Marketplace = (() => {
          control's helper (modelHelpHTML); lane + voice are chips under the hero.
        • the commit summary — it restated NAME / SKIN / MODEL / CLASS because the controls were a pane away.
          With CONFIGURE sitting directly above the button, it was echoing the three fields you just filled in.
-     What was ADDED: the description. s.blurb — a written-for-humans paragraph that already shipped on every
-     class — was being used only for SEARCH, never displayed here, so the dossier's whole account of a class was
-     a 4-word tagline plus a system prompt that opened "You are the station's…". */
+     The full written description stays in Role when the tagline leads the recruitment view. */
   function agentDossierHTML() {
     const s = (focusAgent && Specialties.get(focusAgent)) || Specialties.builtins()[0];
     if (!s) return '<div class="mkt-dos-empty">no class selected.</div>';
     const deploy = !ctx || ctx.mode !== 'pick';
+    const recruiting = !deploy && ctx.summon;
     const here = !!(ctx && ctx.currentSpecialtyId && ctx.currentSpecialtyId === s.id);
     const badges = (here ? ' <span class="mkt-badge mkt-here">DEPLOYED</span>' : '') + (s.custom ? ' <span class="mkt-badge">CUSTOM</span>' : '');
     const ctaLabel = deploy ? ('⏼ RE-SPEC ' + esc(((ctx && ctx.agentName) || 'AGENT')).toUpperCase())
-      : ('⏼ RECRUIT <span class="mkt-candidate-name">' + esc(summonCandidateName(s)) + '</span>');
-    const ctaSub = deploy
-      ? 'replaces ' + esc((ctx && ctx.agentName) || 'your agent') + '’s purpose &amp; standing orders — no new agent'
-      : 'joins your crew with its own <span data-hint="workstream">session</span>, pre-filled from this class';
+      : ('⏼ RECRUIT <span class="mkt-candidate-name">' + esc(summonButtonName(s)) + '</span>');
+    const recruitDescription = 'Recruit a new agent onto your crew — it gets its own chat';
     const custActs = s.custom
       ? '<div class="mkt-cta-row"><button class="bb sm mkt-edit" data-id="' + esc(s.id) + '">✎ EDIT</button>' +
         '<button class="bb sm danger mkt-del" data-id="' + esc(s.id) + '">⌫ DELETE</button></div>' : '';
-    // the description: the human blurb leads (what it does FOR you), the purpose follows (how it works, the brief
-    // it actually carries into every thread). A custom class may have no blurb — then the purpose leads alone.
-    const lead = String(s.blurb || '').trim();
-    const brief = String(s.purpose || '').trim();
-    const aboutBlock = (lead || brief)
-      ? '<div class="mkt-block mkt-about"><div class="bh">WHAT IT DOES</div>' +
-          (lead ? '<p class="bp lead">' + esc(lead) + '</p>' : '') +
-          (!lead && brief ? '<p class="bp lead">' + esc(brief) + '</p>' : '') +
-        '</div>'
+    const lead = (recruiting && String(s.tagline || '').trim()) || String(s.blurb || '').trim() || String(s.purpose || '').trim();
+    const aboutBlock = lead
+      ? '<div class="mkt-block mkt-about"><p class="bp lead">' + esc(lead) + '</p></div>'
       : '';
     return '<div class="mkt-dos-scroll mkt-agent-simple">' +
       '<div class="mkt-dos-hero"><div class="mkt-dos-hi"><div class="mkt-dos-name">' + esc(s.name) + badges + '</div></div></div>' +
-      aboutBlock + summonConfigPanelHTML(s) +
-      (!(ctx && ctx.mode === 'pick' && ctx.summon) ? agentReferenceHTML(s) : '') +
+      aboutBlock + (recruiting ? summonConfigPanelHTML(s, lead) : agentReferenceHTML(s, lead)) +
       // the merged recruit door's SECOND verb: in summon mode, a deploy context (onDeploy + agentName) also offers
       // re-speccing the CURRENT agent as this class — the old ROSTER door's action, now living on the card instead
       // of a separate dock button. It rides in NORMAL FLOW, outside the sticky block: pinning it too made the
@@ -1250,8 +1249,10 @@ const Marketplace = (() => {
       '</div><div class="mkt-dos-cta">' + custActs +
         // adopt-voice sits BESIDE the DEPLOY CTA it modifies (audit item 8), not orphaned up in the toolbar.
         (deploy ? '<label class="mkt-adopt mkt-adopt-cta"><input type="checkbox" class="mkt-adopt-cb"> adopt its voice too</label>' : '') +
-        '<button class="mkt-cta-main mkt-deploy" data-id="' + esc(s.id) + '">' + ctaLabel + '</button>' +
-        '<div class="mkt-cta-sub">' + ctaSub + '</div>' +
+        '<button class="mkt-cta-main mkt-deploy"' + (recruiting ? ' aria-description="' + esc(recruitDescription) + '"' : '') +
+          ' data-id="' + esc(s.id) + '">' + ctaLabel + '</button>' +
+        (deploy ? '<div class="mkt-cta-sub">replaces ' + esc((ctx && ctx.agentName) || 'your agent') +
+          '’s purpose &amp; standing orders — no new agent</div>' : '') +
       '</div>';
   }
   // GEAR the recipe draws on — one advisory row per objectType: prop label + what it grants + a present/WANT
@@ -1347,19 +1348,17 @@ const Marketplace = (() => {
     const panel = (i, html) => '<div class="mkt-recipe-detail-panel" role="tabpanel" id="recipe-detail-panel-' + i +
       '" aria-labelledby="recipe-detail-tab-' + i + '"' + (i ? ' hidden' : '') + '>' + html + '</div>';
     const options = optionalFields || intakeRows
-      ? '<p class="mkt-detail-note">Adjust what matters. You can leave the rest as it is.</p>' + optionalFields + intakeRows
-      : '<p class="mkt-detail-note">No extra options for this recipe. It is ready with the details above.</p>';
+      ? optionalFields + intakeRows : '<p class="mkt-detail-note">No extra options.</p>';
     const workflow = steps + accept +
       '<details class="mkt-recipe-instructions"><summary>View full instructions</summary><pre id="mkt-l-preview"></pre></details>';
-    const reuse = '<p class="mkt-detail-note">Make a version of your own, or run this recipe on a schedule.</p>' +
-      '<div class="mkt-reuse-actions">' + custActs +
+    const reuse = '<div class="mkt-reuse-actions">' + custActs +
       '<button class="bb sm mkt-launch-options" data-id="' + esc(r.id) + '">SET UP A SCHEDULE</button></div>' +
       liveRoutineBadgeHTML(r) + forkLine + savedLine;
     return '<div class="mkt-dos-scroll mkt-recipe-simple"><div class="mkt-dos-hero">' +
       '<div class="mkt-dos-hi"><div class="mkt-dos-name">' + esc(r.name) + '</div>' +
       '<div class="mkt-dos-tag">' + esc(r.tagline) + '</div>' + ownActs + '</div></div>' +
       '<div class="mkt-inline-launch">' + requiredFields +
-      '<details class="mkt-brief mkt-recipe-details"><summary>Options &amp; recipe details</summary>' +
+      '<details class="mkt-brief mkt-recipe-details"><summary>Options &amp; details</summary>' +
       '<div class="mkt-recipe-detail-tabs" role="tablist" aria-label="Recipe details">' + tabs + '</div>' +
       panel(0, options) + panel(1, workflow) + panel(2, reuse) + '</details>' +
       '<button class="mkt-cta-main mkt-do-launch">START SESSION</button>' +
@@ -2257,16 +2256,15 @@ const Marketplace = (() => {
     if (nameIn) nameIn.addEventListener('input', () => {
       pickedSummonName = nameIn.value;
       const s = (focusAgent && Specialties.get(focusAgent)) || null;
-      root.querySelectorAll('.mkt-candidate-name').forEach(e => { e.textContent = summonCandidateName(s); });
+      if (!pickedSummonName.trim()) nameIn.placeholder = summonCandidateName(s);
+      root.querySelectorAll('.mkt-candidate-name').forEach(e => { e.textContent = summonButtonName(s); });
       const used = ((typeof AgentId !== 'undefined' && AgentId.normalizeName) ? AgentId.normalizeName(pickedSummonName) : String(pickedSummonName || '')).length;
       const max = (ctx && ctx.displayNameLimit) || (typeof AgentId !== 'undefined' && AgentId.NAME_MAX) || 18;
       const count = root.querySelector('.mkt-name-count'); if (count) { count.textContent = used + ' / ' + max; count.classList.toggle('over', used > max); }
       const issue = summonNameIssue(), dup = summonNameConflict();
       const help = root.querySelector('.mkt-name-help');
       if (help) {
-        help.textContent = issue === 'too-long' ? 'too long — shorten this name before recruiting'
-          : dup ? 'duplicate name — recruiting needs a second confirmation; the agent id will remain unique'
-          : 'blank uses the proposed default: ' + summonCandidateName(s);
+        help.textContent = summonNameHelp(issue, dup);
         help.classList.toggle('warn', !!(issue || dup));
       }
       nameIn.setAttribute('aria-invalid', issue ? 'true' : 'false');
@@ -2283,8 +2281,6 @@ const Marketplace = (() => {
           skinWrap.querySelectorAll('.skin-thumb').forEach(x => { x.classList.remove('sel'); x.setAttribute('aria-pressed', 'false'); });
           b.classList.add('sel'); sfx('click');
           b.setAttribute('aria-pressed', 'true');
-          const choice = sc.querySelector('.mkt-appearance-choice');
-          if (choice) choice.textContent = DATA.SKINS[pickedSummonSkin].name || pickedSummonSkin;
           if (skinStage) skinStage.show(pickedSummonSkin);
         });
         // hover scrubs the live stage so you can compare without committing; leaving snaps back to the pick
@@ -2300,9 +2296,21 @@ const Marketplace = (() => {
     // SUMMON model picker: fill the catalog async, then track the choice ('' model → inherit the orchestrator's).
     const modelWrap = sc.querySelector('#mkt-model-pick');
     if (modelWrap && typeof ModelPicker !== 'undefined') {
+      // A native select cannot wrap a long option. Keep the complete explanation below
+      // the control and give the closed picker a short label, including after catalog load.
+      const labelDefault = s => {
+        const option = modelWrap.querySelector('.mp-model option[value=""]');
+        if (!option) return;
+        const tier = tierModelOf(s) || leanModelOf(s);
+        option.label = tier ? shortModel(tier) : 'Copy active model';
+        option.title = inheritLabelOf(s);
+        modelWrap.querySelector('.mp-model').setAttribute('aria-describedby', 'mkt-model-help');
+      };
+      labelDefault(focusAgent && Specialties.get(focusAgent));
       ModelPicker.populate(modelWrap, { current: pickedSummonModel || {} }).then(() => {
         // W3.4: a lean tier pick reads the catalog this populate just loaded, so the card names it once it is there
         const s = (focusAgent && Specialties.get(focusAgent)) || null;
+        labelDefault(s);
         if (!leanModelOf(s)) return;
         const inherit = modelWrap.querySelector('.mp-model option[value=""]'); if (inherit) inherit.textContent = inheritLabelOf(s);
         const help = sc.querySelector('#mkt-model-help'); if (help) help.innerHTML = modelHelpHTML(s);
@@ -2330,6 +2338,19 @@ const Marketplace = (() => {
     const selectDetailTab = btn => {
       detailTabs.forEach(t => { const active = t === btn; t.setAttribute('aria-selected', String(active)); t.tabIndex = active ? 0 : -1; });
       sc.querySelectorAll('.mkt-recipe-detail-panel').forEach(p => { p.hidden = p.id !== btn.getAttribute('aria-controls'); });
+      // In a short bay the pinned recruit button can leave no room below the tabs.
+      // Reveal the controls without moving the outer window. The glass frame may be scaled,
+      // so convert the bounds in screen pixels back to the pane's scroll units.
+      const pane = btn.closest('.mkt-dos-scroll');
+      const panel = sc.querySelector('.mkt-recipe-detail-panel:not([hidden])');
+      if (pane && panel) {
+        const area = pane.getBoundingClientRect();
+        const below = panel.getBoundingClientRect().bottom - area.bottom;
+        const above = btn.getBoundingClientRect().top - area.top;
+        const scale = pane.offsetHeight ? area.height / pane.offsetHeight : 1;
+        if (panel.id === 'recruit-panel-0' && below + pane.scrollTop * scale <= 0) pane.scrollTop = 0;
+        else if (below > 0 && above > 8 && scale) pane.scrollTop += (above - 8) / scale;
+      }
     };
     detailTabs.forEach((btn, i) => {
       btn.addEventListener('click', () => selectDetailTab(btn));

@@ -73,6 +73,52 @@ async function responsiveChecks(cdp, inPage) {
     StationUI.openTerm('settings', 'providers');
     await wait(() => get('.settings-console .prov-fold-stat')?.offsetWidth);
     fit('.settings-console .con-pane');
+    const menu = get('.settings-console');
+    const editors = ['#fbc-form', '#tm-form', '#vcm-form'].map(get);
+    const linkView = get('.prov-way[data-group="credits"] #credits-store');
+    const keyDoor = get('.prov-way[data-group="key"] .model-service-keys button');
+    const heads = '.con-sec[data-section="providers"] .ez-head';
+    if (!linkView || !keyDoor || editors.some(e => !e) || menu.querySelectorAll(heads).length !== 3)
+      throw Error('Provider actions or model editors missing from their menus');
+    const fallback = editors[0].closest('.ez-card').querySelector('.ez-head');
+    if (fallback.getAttribute('aria-expanded') !== 'true') fallback.click();
+    menu._refreshProviderStatus();
+    menu._refreshProviderStatus();
+    if (linkView !== get('#credits-store') || editors.some(e => e !== get('#' + e.id)) ||
+        fallback.getAttribute('aria-expanded') !== 'true' || menu.querySelectorAll(heads).length !== 3)
+      throw Error('Status refresh replaced a live editor, pairing view or disclosure');
+    fallback.click();
+    fit('.settings-console .prov-way > summary, .settings-console .prov-fold-txt');
+    const searchSettings = value => {
+      const field = menu.querySelector('.con-search-in');
+      field.value = value;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    searchSettings('subscriptions');
+    if (!get('.prov-way[data-group="subscription"] .prov-card.con-hit')?.offsetWidth)
+      throw Error('Subscription group cannot be found by its name');
+    searchSettings('');
+    StationUI.openTerm('settings', 'autonomy');
+    await wait(() => get('#auto-init [aria-pressed="true"]')?.offsetWidth);
+    if (menu.querySelectorAll('#auto-init button svg.set-pixel').length !== 4 ||
+        menu.querySelectorAll('#auto-init [aria-pressed="true"]').length !== 1 ||
+        menu.querySelectorAll('.set-option').length !== 3 || menu.querySelector('.set-option[open]:not(.is-halted)'))
+      throw Error('Autonomy should show one selected mode and compact settings until opened');
+    fit('#auto-init button, #auto-desc, .settings-console .set-option > summary');
+    for (const [fold, controls] of [['#auto-direction-fold', '#auto-pace button, #auto-reach button'],
+      ['#auto-focus-fold', '#auto-steer, #auto-avoid-ref'], ['#auto-activity', '#ns-report-btn']]) {
+      const d = get(fold);
+      if (!d.open) d.querySelector('summary').click();
+      fit(controls);
+      fit('.settings-console .con-pane');
+      d.querySelector('summary').click();
+    }
+    searchSettings('jobs per day');
+    fit('#auto-pace button');
+    searchSettings('focus');
+    if (get('#auto-pace').checkVisibility() || !get('#auto-steer').checkVisibility())
+      throw Error('Stale autonomy search results');
+    searchSettings('');
     StationUI.openTerm('settings', 'budget');
     await wait(() => get('#usage-board .uh-scores .bg-stat b')?.offsetWidth);
     fit('#usage-board .uh-scores .bg-stat b, #usage-board .uh-scores .dim');
@@ -103,7 +149,73 @@ async function responsiveChecks(cdp, inPage) {
     if (hits.length !== 1 || !hits[0].classList.contains('con-hit') || !get('.ts-bar label').offsetWidth)
       throw Error('Refreshing tools lost the filter or picker caption');
     StationUI.closeTerm('connectors');
+
+    StationUI.openTerm('commander', 'profile');
+    await wait(() => get('.you-topics .ez-head')?.offsetWidth);
+    const topics = '.you-topics > .ez-card';
+    const list = () => [...document.querySelectorAll(topics)];
+    const nine = list();
+    if (nine.length !== 9 || new Set(nine.map(t => t.dataset.dim)).size !== nine.length ||
+        nine.some(t => !t.querySelector('.ez-head svg.you-pixel') || !t.querySelector('.ez-head').getAttribute('aria-label')))
+      throw Error('Missing profile topic, pixel icon or accessible label');
+    const checkMeter = () => {
+      if (Number(get('.cd-fam').getAttribute('aria-valuenow')) !== DossierStore.summary().known.length ||
+          document.querySelectorAll('.cd-fam .filled').length !== DossierStore.summary().known.length)
+        throw Error('Topic count and saved details disagree');
+    };
+    const back = () => get(topics + '.ez-open .ez-head')?.click();
+    back();
+    checkMeter();
+    fit('.you-topics .ez-head, .you-topics .ez-name, .cd-overview');
+    for (const topic of nine) {
+      topic.querySelector('.ez-head').click();
+      if (list().filter(t => t.offsetWidth).length !== 1 || !topic.querySelector('.cd-addbtn')?.offsetWidth ||
+          topic.querySelector('.ez-head').getAttribute('aria-expanded') !== 'true')
+        throw Error('Topic did not open alone: ' + topic.dataset.dim);
+      fit('.commander-console .con-pane, .cd-rec, .cd-addbtn, .cd-acts');
+      back();
+      if (list().some(t => !t.offsetWidth)) throw Error('Closing a topic did not restore the profile');
+    }
+    StationUI.closeTerm('commander');
+    StationUI.openTerm('quests', 'available');
+    await wait(() => get('.q-filter[data-category="commander"]')?.offsetWidth);
+    get('.q-filter[data-category="commander"]').click();
+    const stackQuest = '.q-mission[data-quest-select="dim:stack"]';
+    await wait(() => get(stackQuest)?.offsetWidth);
+    get(stackQuest).click();
+    const door = '.q-go[data-qid="dim:stack"]';
+    await wait(() => get(door)?.offsetWidth);
+    get(door).click();
+    await wait(() => get(topics + '.ez-open')?.offsetWidth);
+    if (get(topics + '.ez-open')?.dataset.dim !== 'stack') throw Error('Quest did not reach Tools');
+    StationUI.closeTerm('quests');
+    get(topics + '.ez-open .cd-addbtn').click();
+    const input = get('.you-topics .cd-edit');
+    if (!input || input.maxLength !== Dossier.TEXT_CHARS || !get('.cd-acts .cd-count')) throw Error('Missing detail editor or count');
+    fit('.cd-edit, .cd-acts');
+    get('.cd-add .cd-acts button:nth-child(2)').click();
+    await wait(() => !get('.you-topics .cd-edit'));
+    checkMeter();
+    StationUI.openTerm('commander', 'briefing');
+    await wait(() => get('.cd-brief')?.offsetWidth);
+    if ((get('.cd-brief-text')?.textContent || '') !== (DossierStore.composeBlock() || ''))
+      throw Error('Displayed briefing differs from the actual model input');
+    get('.cd-flows summary').click();
+    fit('.cd-brief, .cd-flow, .cd-brief-head, .commander-console .con-pane');
+    StationUI.openTerm('commander', 'sources');
+    await wait(() => get('.wh-source-settings [data-projects]')?.offsetWidth);
+    if (!get('.wh-source-settings [data-sample]')?.offsetWidth || !get('.wh-boundary')?.offsetWidth)
+      throw Error('Missing sample action or privacy notice');
+    fit('.wh-doors button, .wh-source-settings, .commander-console .con-pane');
+    StationUI.openTerm('commander', 'record');
+    await wait(() => get('.cd-record-grid .cd-stat')?.offsetWidth);
+    const stats = [...document.querySelectorAll('.cd-record-grid .cd-stat')].map(e => e.getBoundingClientRect());
+    if (stats.length !== 4 || stats[0].top !== stats[1].top || stats[2].top !== stats[3].top || stats[0].bottom > stats[2].top)
+      throw Error('Station Record needs two balanced rows');
+    fit('.cd-stat, .cd-stat-l, .commander-console .con-pane');
+    StationUI.closeTerm('commander');
   });
+  check('profile tiles, editors, exact briefing, sources and lifetime stats work at 145%', true);
   check('large type fits provider summaries, usage values, access controls and tool rows', true);
   check('refreshing abilities keeps filtered tools and the agent label together', true);
 

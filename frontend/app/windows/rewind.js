@@ -18,17 +18,21 @@
     const agentId = a.id || 'agent';
     const nm = a.name || agentId;   // display NAME, never the raw id
     const secRestore =
-      '<p class="set-about">A snapshot of the exact workspace or authorized project <b>' + esc(nm) + '</b> is changing is auto-saved <b>before every command it runs</b> ' +
-      '(and before file edits when checkpoints are on). Restoring rolls that named root back and removes anything ' +
-      'created since. <span class="dim">Use it to undo a bad change.</span></p>' +
-      // 9px of top margin: the paragraph above ends on a dim trailing clause and the button sat hard against it,
-      // which read as the two being one wrapped line rather than prose followed by a control.
-      '<div class="mc-acts" style="margin:9px 0 8px"><button class="bb xs" id="rw-refresh" title="re-read this agent\'s restore points">↻ REFRESH</button></div>' +
+      '<div class="rec-restore-controls"><span class="rec-scope">' + esc(nm) + '</span>' +
+      '<button type="button" class="bb xs" id="rw-refresh" title="Refresh restore points">↻ REFRESH</button></div>' +
       '<div id="rw-list" class="mc-list"><span class="loading pulse">loading…</span></div>' +
-      '<div id="rw-msg" class="msg"></div>';
+      '<div id="rw-msg" class="msg" role="status"></div>';
     const sections = [
       { id: 'restore', label: 'RESTORE', glyph: '↶', desc: 'Workspace restore points for ' + nm + ' — roll back to before a bad change.',
-        build: (el => { el.innerHTML = secRestore; }) }
+        build: el => {
+          el.innerHTML = secRestore;
+          // In RECORD the shared jump heading already names this block.
+          const head = el.previousElementSibling;
+          if (head && head.matches('.sec')) {
+            if (typeof RailIcons !== 'undefined') head.insertAdjacentHTML('afterbegin', RailIcons.svg('loop'));
+            head.appendChild(el.querySelector('.rec-restore-controls'));
+          }
+        } }
     ];
     function wire() {
     const listEl = body.querySelector('#rw-list'), msgEl = body.querySelector('#rw-msg');
@@ -46,7 +50,7 @@
           : '<span class="dim">PROJECT ACCESS REVOKED · REAUTHORIZE THIS ROOT TO RESTORE</span>') + '</div>' +
         '</div>';
     }
-    // TRUTHFUL NET STATE: the paragraph above promises a point before every command, but a snapshot is fail-open —
+    // TRUTHFUL NET STATE: automatic snapshots are fail-open —
     // when one cannot be saved (a killed Git command's lock, a timeout on a huge workspace, a project file an IDE
     // holds) the run goes on with no undo point. The server's health record (GET /api/checkpoint .health: the LAST
     // automatic attempt of each root this boot) says so here, naming the root, instead of the list silently looking
@@ -89,10 +93,11 @@
         const snaps = ((j && j.snapshots) || []).slice().reverse();   // newest first
         // honest empty-state: file-edit snapshots are opt-in (SKYNET_CHECKPOINTS); shell commands ALWAYS snapshot.
         // Tell the user what actually triggers a restore point under their current config, not an aspirational promise.
-        const empty = (j && j.enabled)
-          ? 'NO RESTORE POINTS YET.<br><span>They appear once this agent runs a command or edits a file at a WORKBENCH.</span>'
-          : 'NO RESTORE POINTS YET.<br><span>They appear once this agent runs a <b>shell command</b>. File-edit snapshots aren\'t enabled on this station.</span>';
-        listEl.innerHTML = healthNote(j && j.health, snaps) +(snaps.length ? snaps.map(row).join('') : '<div class="fb-empty">' + empty + '</div>');
+        const triggers = (j && j.enabled) ? 'Saved before commands and file edits.' : 'Saved before shell commands only.';
+        const content = snaps.length
+          ? '<div class="mc-detail rec-warning">' + triggers + ' Restoring undoes all later changes and removes new files in the listed location.</div>' + snaps.map(row).join('')
+          : '<div class="fb-empty">NO RESTORE POINTS YET. <span>' + triggers + '</span></div>';
+        listEl.innerHTML = healthNote(j && j.health, snaps) + content;
       } catch (_) { listEl.innerHTML = '<div class="mc-detail">sidecar offline — start it to manage restore points.</div>'; }
     }
     let armTimer = 0;
