@@ -5697,12 +5697,14 @@ const App = (() => {
     const b = el('ws-addproject'); if (!b) return;
     if (projScope && typeof ProjectHome === 'undefined') {
       b.textContent = '+ NEW';
+      b.setAttribute('aria-label', 'New project session');
       b.disabled = !projScopeBlessed;
       b.title = projScopeBlessed ? 'start a new session in this project' : 're-add this project before starting new work';
     } else {
       b.textContent = '+ ADD';
       b.disabled = false;
-      b.title = 'bless a folder as a trusted project';
+      b.title = 'Add a project folder';
+      b.setAttribute('aria-label', 'Add a project folder');
     }
   }
   function setRailView(view, opts) {
@@ -5734,11 +5736,19 @@ const App = (() => {
     if (view === 'projects') { updateProjHeadAction(); renderProjects(); }
     else { if (typeof ProjectHome !== 'undefined') ProjectHome.close(); updateArchivedToggle(); }   // sessions view: ARCHIVED button re-asserts its own "≥1 archived" gate
   }
-  function enterProject(root, blessed) { setProjScope(root, blessed); SFX.click(); renderProjects(); if (typeof ProjectHome !== 'undefined') ProjectHome.open(root); }
+  function enterProject(root, blessed) {
+    setProjScope(root, blessed); SFX.click();
+    if (typeof ProjectHome !== 'undefined') ProjectHome.open(root).then(() => {
+      if (railView === 'projects' && projScope === root && !ProjectHome.owns()) renderProjects();
+    });
+    renderProjects();
+  }
   function exitProjectScope() { if (typeof ProjectHome !== 'undefined') ProjectHome.close(); setProjScope(null, false); SFX.click(); renderProjects(); }
   // the live dot class + git badge for one project row (pure read of the shaped row)
   function projDot(r) { return 'ws-dot ' + (!r.blessed ? 'proj-plain' : (r.isGitRepo ? 'proj-git' : 'proj-plain')); }
   function renderProjectRows(ul, rows) {
+    // A remembered folder is not an open conversation after Back, a failed open, or a session switch.
+    if (projScope && typeof ProjectHome !== 'undefined' && !ProjectHome.owns()) setProjScope(null);
     if (projScope) {
       // entered scope: the project may have been forgotten/renamed under us — fall back to the overview
       // honestly instead of rendering a ghost. This runs only against a confirmed server snapshot.
@@ -5770,17 +5780,28 @@ const App = (() => {
   }
   function renderProjects() {
     const ul = el('projects'); if (!ul) return;
-    ul.innerHTML = '<li class="proj-empty">loading projects…</li>';
+    // Keep the current rows (and any unfinished Add form) on screen during a background refresh.
+    const refresh = ul.projectRefresh = {};
+    if (!lastConfirmedProjects && !ul.querySelector?.('.proj-add')) ul.innerHTML = '<li class="proj-empty">Loading projects…</li>';
+    const paint = draw => {
+      const add = ul.querySelector?.('.proj-add');
+      const active = document.activeElement;
+      const focusedRoot = active?.closest?.('#projects > .proj-row')?.dataset.root;
+      draw();
+      if (add) ul.insertBefore(add, ul.firstChild);
+      if (add?.contains(active)) active.focus({ preventScroll: true });
+      if (focusedRoot) Array.from(ul.querySelectorAll('.proj-row')).find(li => li.dataset.root === focusedRoot)?.focus({ preventScroll: true });
+    };
     fetch('/api/projects', { cache: 'no-store' })
       .then(r => { if (!r.ok) throw new Error('projects unavailable'); return r.json(); })
       .then(j => {
-        if (railView !== 'projects') return;   // toggled away while the fetch was in flight
+        if (railView !== 'projects' || ul.projectRefresh !== refresh) return;
         if (!j || !Array.isArray(j.projects)) throw new Error('invalid projects response');
         const rows = (typeof Projects !== 'undefined') ? Projects.toRows(j.projects, Date.now()) : [];
-        renderProjectRows(ul, rows);
+        paint(() => renderProjectRows(ul, rows));
         lastConfirmedProjects = rows;
       })
-      .catch(() => { if (railView === 'projects') renderProjectsUnavailable(ul); });
+      .catch(() => { if (railView === 'projects' && ul.projectRefresh === refresh) paint(() => renderProjectsUnavailable(ul)); });
   }
   // sessions attached to one project — the REAL stored w.projectRoot link, never a title guess.
   function projSessionsOf(root) {
@@ -5797,20 +5818,20 @@ const App = (() => {
     }
     const activeId = Workstreams.activeId();
     ul.innerHTML = rows.map(r => {
-      const tip = (r.blessed ? '' : 'REVOKED (trust withdrawn) — ') + 'click to open this project · right-click for actions';
+      const tip = (r.blessed ? '' : 'Access revoked · ') + r.path + ' · Right-click for actions';
       const sess = typeof ProjectHome !== 'undefined' ? [] : projSessionsOf(r.root);
       const extra = Math.max(0, sess.length - 3);
-      return '<li class="ws-row proj-row' + (r.blessed ? '' : ' proj-revoked') + (projScope === r.root ? ' project-selected' : '') + '" data-root="' + U.esc(r.root) + '" tabindex="0" role="button" aria-label="' + U.esc(r.name + ' project' + (r.blessed ? '' : ', access revoked') + '; Enter to open; Shift+F10 for actions') + '" aria-keyshortcuts="Shift+F10" title="' + U.esc(tip) + '">' +
-        '<span class="' + projDot(r) + '"></span>' +
+      return '<li class="ws-row proj-row' + (r.blessed ? '' : ' proj-revoked') + (projScope === r.root ? ' project-selected' : '') + '" data-root="' + U.esc(r.root) + '" tabindex="0" role="button" aria-label="' + U.esc(r.name + ' project' + (r.blessed ? '' : ', access revoked') + '; Enter to open; Shift+F10 for actions') + '" aria-description="' + U.esc(r.path) + '" aria-keyshortcuts="Shift+F10" data-tip="' + U.esc(tip) + '">' +
+        (typeof RailIcons !== 'undefined' ? '<span class="proj-folder">' + RailIcons.svg('folder') + '</span>' : '<span class="' + projDot(r) + '"></span>') +
         '<span class="proj-main">' +
           '<span class="proj-line">' +
             '<span class="ws-title">' + U.esc(r.name) + '</span>' +
-            (r.blessed && r.isGitRepo ? '<span class="proj-git-badge" aria-hidden="true">git</span>' : '') +
-            (r.blessed ? '<span class="ws-meta">' + U.esc(r.rel) + '</span>' : '<span class="proj-tag">REVOKED</span>') +
+            (r.blessed ? '<span class="ws-meta">' + U.esc(r.rel) + '</span>' : '') +
             '<button class="ws-kebab" tabindex="-1" aria-label="project actions" title="project actions">⋯</button>' +
           '</span>' +
           '<span class="proj-line">' +
-            '<span class="proj-path">' + U.esc(r.path) + '</span>' +
+            '<span class="proj-path"><bdi>' + U.esc(r.location || r.path) + '</bdi></span>' +
+            (!r.blessed ? '<span class="proj-tag">REVOKED</span>' : r.isGitRepo ? '<span class="proj-git-badge">Git</span>' : '') +
             (sess.length ? '<span class="proj-sess-n">' + sess.length + ' session' + (sess.length === 1 ? '' : 's') + '</span>' : '') +
           '</span>' +
         '</span>' +
@@ -6057,11 +6078,11 @@ const App = (() => {
     const submit = () => {
       const p = String(input.value || '').trim();
       if (!p) { showHint('enter a folder path', true); input.focus(); return; }
-      showHint('blessing…', false);
+      showHint('Adding folder…', false);
       fetch('/api/projects/bless', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: p }) })
         .then(res => res.json().then(j => ({ ok: res.ok, j })).catch(() => ({ ok: false, j: null })))
         .then(({ ok, j }) => {
-          if (ok && j && j.ok) { SFX.open(); if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify('added “' + (j.root || p) + '”', '', undefined, { transient: true }); renderProjects(); }
+          if (ok && j && j.ok) { cancel(); SFX.open(); if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify('added “' + (j.root || p) + '”', '', undefined, { transient: true }); renderProjects(); }
           else { showHint((j && j.reason) || 'could not add that folder', true); SFX.bad(); }
         })
         .catch(() => { showHint('could not reach the station', true); SFX.bad(); });
