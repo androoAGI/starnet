@@ -22,6 +22,7 @@ const os = require('node:os');
 const http = require('node:http');
 const readline = require('node:readline');
 const core = require('./cli-core.js');
+const { TaskIntent } = require('../../frontend/app/fork.js');
 const RunOutcome = require('../../frontend/app/runoutcome.js');   // TYPED OUTCOMES: a goal step is judged only when it SUCCEEDED
 const providerRegistry = require('../../sidecar/providers/registry.js');   // effortDialReachesRuns: the one answer COMMS reads too
 const { makeStation, costText, ONCE_ONLY_TOOLS } = require('./station-model.js');
@@ -425,12 +426,22 @@ function runDashboard(station, opts) {
       flash('trusted · the crew works in ' + folderLib.shortPath(r.json.root, 60) + ' (it is under PROJECTS in the app too)', 'ok', 6000);
     } else flash('the folder was not trusted: ' + ((r.json && r.json.reason) || r.error || 'HTTP ' + r.status), 'bad', 9000);
   }
-  async function answerQuestion(text) {
+  let answerDraft = null;
+  const sameQuestion = (q, current) => current?.question && q.promptId === current.promptId && q.runId === current.runId;
+  async function answerQuestion(text, raw) {
     const q = model.front();
     if (!q || !q.question) return;
-    const r = await client.request('POST', '/api/consent/answer', { runId: q.runId, promptId: q.promptId, answer: text, receipt: true, via: 'terminal' });
-    if (r.ok && r.json && r.json.ok) model.apply('permission.response', { promptId: q.promptId, decision: 'once', via: 'terminal' }, now());
-    else flash('that question is no longer waiting');
+    const issue = TaskIntent.answerIssue(text);
+    if (issue) {
+      if (raw) { ui.input = raw; answerDraft = q; }
+      return flash(issue);
+    }
+    const r = await client.request('POST', '/api/consent/answer', { runId: q.runId, promptId: q.promptId, answer: text, receipt: true, via: 'terminal' }).catch(() => null);
+    if (r?.ok && r.json?.ok) model.apply('permission.response', { promptId: q.promptId, decision: 'once', via: 'terminal' }, now());
+    else {
+      if (raw && !ui.input && !ui.wake && !inputOverflow && sameQuestion(q, model.front())) { ui.input = raw; answerDraft = q; }
+      flash(r?.json?.error || 'The station did not confirm that answer.');
+    }
     paint();
   }
   async function stopAgent(agentId) {
@@ -956,7 +967,17 @@ function runDashboard(station, opts) {
   const mouseReader = mouse.makeReader(onMouse, () => onKey('\x1b', { name: 'escape', sequence: '\x1b' }));
 
   // ---- input ------------------------------------------------------------------------------------------------
+  const INPUT_LIMIT = 20000;
+  const overflowMessage = 'Message too long. Press Esc to clear the line and enter up to 20,000 characters. Nothing was sent.';
+  let inputOverflow = false;
+  function appendInput(ch) {
+    if (ui.input.length + ch.length <= INPUT_LIMIT) { ui.input += ch; return; }
+    // A bounded buffer cannot recover dropped characters. Lock the prefix until cleared.
+    inputOverflow = true;
+    if (!ui.pasting) flash(overflowMessage);
+  }
   function historyStep(d) {
+    if (answerDraft) return flash('Finish the answer or press Esc to clear it first.');
     const h = ui.history;
     if (!h.length) return;
     if (ui.histAt == null) { if (d > 0) return; ui.histDraft = ui.input; ui.histAt = h.length; }
@@ -968,14 +989,25 @@ function runDashboard(station, opts) {
   }
   function submit(raw) {
     const text = String(raw || '').trim();
+    if (inputOverflow || String(raw || '').length > INPUT_LIMIT) {
+      ui.input = raw;
+      return flash(overflowMessage);
+    }
     ui.overlay = null;
     if (text) ui.page = '';   // what you send is answered in COMMS: the page gives way to it
     ui.histAt = null; ui.histDraft = ''; ui.histEdited = false;
     slashReset();
-    if (!text) return;
-    if (ui.history[ui.history.length - 1] !== text) { ui.history.push(text); if (ui.history.length > 200) ui.history.shift(); }
+    if (!text) { answerDraft = null; return; }
     const q = model.front();
-    if (q && q.question && text[0] !== '@' && text[0] !== '/') return answerQuestion(text);
+    if (answerDraft && !sameQuestion(answerDraft, q)) {
+      ui.input = raw;
+      return flash('That question changed. Press Esc to clear the old answer. Nothing was sent.');
+    }
+    if (answerDraft || (q && q.question && text[0] !== '@' && text[0] !== '/')) {
+      answerDraft = null;
+      return answerQuestion(text, raw);
+    }
+    if (ui.history[ui.history.length - 1] !== text) { ui.history.push(text); if (ui.history.length > 200) ui.history.shift(); }
     if (text[0] === '/') return command(text);
     let target = ui.focus, body = text;
     const m = /^@(\S+)\s*([\s\S]*)$/.exec(text);
@@ -1168,7 +1200,10 @@ function runDashboard(station, opts) {
     const r = await client.request('POST', '/api/slash/dispatch', { input: '/' + c.name, agentId: ui.focus || 'agent', client: 'terminal' }, { timeoutMs: 20000 });
     const d = r.ok && r.status === 200 && r.json && r.json.ok && r.json.directive;
     if (!(d && d.type === 'insert' && d.text)) return sayHere('/blueprint', ['The station did not hand back /' + c.name + '\'s text (' + ((r.json && r.json.error) || r.error || 'HTTP ' + r.status) + ').'], false);
-    ui.input = String(d.text).slice(0, 4000);
+    const blueprint = String(d.text);
+    if (blueprint.length > INPUT_LIMIT) return flash('Blueprint exceeds 20,000 characters. Nothing was loaded.');
+    if (ui.input || inputOverflow) return flash('The prompt changed. Clear it before loading a blueprint.');
+    ui.input = blueprint;
     slashReset();
     flash('loaded blueprint /' + c.name + ' into the prompt — fill in its blanks, then press enter', 'ok', 8000);
   }
@@ -1907,6 +1942,17 @@ function runDashboard(station, opts) {
     if (k.ctrl && k.name === 'c') return quit(false);
     if (k.ctrl && k.name === 'l') { redrawAll(); return; }
     ui.quitArmed = 0;
+    if (inputOverflow) {
+      if (k.name === 'paste-start') ui.pasting = true;
+      if (k.name === 'paste-end') ui.pasting = false;
+      if (ui.pasting) return;
+      if (k.name !== 'escape') {
+        if (['paste-end', 'return', 'enter', 'backspace'].includes(k.name)) flash(overflowMessage);
+        return;
+      }
+      inputOverflow = false; answerDraft = null; ui.input = ''; slashReset(); ui.flash = null;
+      return paint();
+    }
     if (F_PAGES[k.name] && !ui.pasting) return openPage(F_PAGES[k.name]);
     if (ui.picker) return pickerKey(str, k);
     // the agent menu: its letters act on it (with nothing typed), esc closes it, any other key closes it and goes on
@@ -1921,14 +1967,14 @@ function runDashboard(station, opts) {
     if (k.name === 'escape' && ui.wake && ui.wake.connect) { wakeKey(str, k); return paint(); }
     if (k.name === 'escape') {
       if (tui.slashMenu(ui)) { ui.slashHidden = ui.input; slashReset(); return paint(); }   // esc hides the "/" menu first (what you typed stays)
-      ui.input = ''; slashReset(); ui.overlay = null; ui.scroll = 0; ui.page = ''; return paint();
+      answerDraft = null; ui.input = ''; slashReset(); ui.overlay = null; ui.scroll = 0; ui.page = ''; return paint();
     }
     // a PASTE is text (bracketed paste, ESC[?2004h): its newlines stay in the message — nothing is sent or answered mid-paste
     if (k.name === 'paste-start') { ui.pasting = true; return; }
     if (k.name === 'paste-end') { ui.pasting = false; return paint(); }
     if (ui.pasting) {
-      if (k.name === 'return' || k.name === 'enter') { if (ui.input.length < 20000) ui.input += '\n'; return schedulePaint(); }
-      if (typeof str === 'string' && str) { const ch = str.replace(/[\x00-\x09\x0b-\x1f\x7f]/g, ''); if (ch && ui.input.length < 20000) ui.input += ch; }
+      if (k.name === 'return' || k.name === 'enter') { appendInput('\n'); return schedulePaint(); }
+      if (typeof str === 'string' && str) appendInput(str.replace(/[\x00-\x09\x0b-\x1f\x7f]/g, ''));
       return schedulePaint();
     }
     if (ui.wake && wakeKey(str, k)) return paint();
@@ -1970,7 +2016,7 @@ function runDashboard(station, opts) {
       return paint();
     }
     if (k.name === 'return' || k.name === 'enter') { const t = ui.input; ui.input = ''; submit(t); return paint(); }
-    if (k.name === 'backspace') { ui.input = ui.input.slice(0, -1); slashReset(); if (ui.histAt != null) ui.histEdited = true; return paint(); }
+    if (k.name === 'backspace') { ui.input = ui.input.slice(0, -1); if (!ui.input) answerDraft = null; slashReset(); if (ui.histAt != null) ui.histEdited = true; return paint(); }
     if (k.sequence && /^\x1b\[[?\d;]*[ct]$/.test(k.sequence)) return;   // a late reply to the startup probe
     if (typeof str !== 'string' || !str || k.ctrl || k.meta || str.charCodeAt(0) === 27) return;
     const ch = str.replace(/[\x00-\x1f\x7f]/g, '');
@@ -1988,7 +2034,7 @@ function runDashboard(station, opts) {
     if (!ui.input && q && !settled && (/^[ynva]$/i.test(ch) || (q.question && /^[1-6]$/.test(ch)))) flash((typing ? 'mid-word' : q.question ? 'a question just came in' : 'an ask just came in') + ' — your key was typed, not taken as the answer: empty the line, then ' + (q.question ? 'pick a number' : 'press y / n'), 'am', 5000);
     if (answerable && /^[ynva]$/i.test(ch) && answerKey(ch.toLowerCase())) return;
     if (answerable && q && q.question && /^[1-6]$/.test(ch) && q.question.options[Number(ch) - 1]) { answerQuestion(q.question.options[Number(ch) - 1]); return; }
-    if (ui.input.length < 4000) ui.input += ch;
+    appendInput(ch);
     slashReset();
     if (ui.histAt != null) ui.histEdited = true;
     // a "/" for an agent whose commands are not read yet (its skills are its own): read them now
