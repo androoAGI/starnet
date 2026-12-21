@@ -137,4 +137,93 @@ for (const state of [{tool:'select',drag:{mode:'propmove'},dragPid:7},{tool:'bel
   localStorage.getItem=()=>'{invalid';
   assert.equal(load().savedProps([plant]).length,0);
 }
-console.log('refit-flow-polish: placement ownership, single Escape cancellation, pointer release, safe search and quiet progress PASS');
+// Still scenery draws less often, but real edits, input and previews stay live.
+{
+  const state = vm.createContext({ lastBuildDrawAt:1000, cache:{}, bakeDirty:false, planDirty:false,
+    drag:null, touchPts:new Set(), flashes:[], floaters:[], vanishing:[], testNotes:[], convey:null,
+    performance:{ now:() => 1016 } });
+  vm.runInContext(between('let activeUntil = 0;', 'function frame(now)'), state);
+  assert.equal(state.drawDue(1016), false, 'still floor leaves this frame for UI work');
+  assert.equal(state.drawDue(1033), true, 'idle animations continue');
+  for (const [key, value] of [['planDirty',true],['bakeDirty',true],['cache',null]]) {
+    const old = state[key]; state[key] = value;
+    assert.equal(state.drawDue(1005), true, 'changes never wait for a pacing interval');
+    state[key] = old;
+  }
+  state.drag = {mode:'pan'};
+  assert.equal(state.drawDue(1016), true, 'drag responds even when the pointer paused');
+  state.drag = null;
+  state.convey = { boxCount:() => 1 };
+  assert.equal(state.drawDue(1016), true, 'test ride stays smooth');
+  state.convey = null;
+  state.wakeFloor();
+  assert.equal(state.drawDue(1016), true, 'hand on the floor wakes immediately');
+  state.lastBuildDrawAt = 1500;
+  assert.equal(state.drawDue(1516), false, 'settles after last input');
+}
+// Shelf controls count the whole catalog, independent of mounted pages. Search
+// hides stale selection and always offers a way back from zero results.
+{
+  const code = fs.readFileSync(require.resolve('../frontend/app/build-library.js'), 'utf8');
+  const document = { createElement: () => ({ setAttribute() {} }) };
+  const lib = vm.runInNewContext(code + '\nBuildLibrary', { document });
+  const title = {}, menu = { open:true, querySelector:() => title };
+  const workspace = { dataset:{}, classList:{toggle() {}}, querySelector:() => null };
+  const root = { querySelectorAll:() => [], querySelector:s => ({
+    '.refit-propworkspace':workspace, '.refit-category-menu':menu
+  })[s] };
+  const nodes = [], host = { appendChild:n => nodes.push(n) };
+  const view = { section:'decoration', category:'all', categoryLabel:'DECORATION', count:465, query:'', searching:false };
+  lib.shelfHeader(root, host, view);
+  assert.equal(title.textContent, 'ALL DECORATION · 465');
+  let cleared = false;
+  lib.shelfHeader(root, host, { ...view, count:0, query:'x404', searching:true, clearSearch() { cleared = true; } });
+  assert.ok(menu.hidden && !menu.open);
+  assert.match(nodes.at(-2).textContent, /x404/);
+  nodes.at(-1).onclick();
+  assert.ok(cleared);
+}
+// A full furniture library keeps keyboard entry at both ends and releases distant
+// cards and thumbnail buffers. A callback from a retired shelf must be inert.
+{
+  const code = fs.readFileSync(require.resolve('../frontend/app/build-library.js'), 'utf8');
+  let update, stopped = false;
+  class IntersectionObserver {
+    constructor(fn) { update = fn; }
+    observe() {}
+    disconnect() { stopped = true; }
+  }
+  const document = { createElement: () => ({
+    children: [], style:{setProperty(){}}, offsetHeight:500,
+    addEventListener(type, fn) { this['on'+type] = fn; },
+    replaceChildren() { this.children = []; }
+  }) };
+  const lib = vm.runInNewContext(code + '\nBuildLibrary', { document, IntersectionObserver });
+  const grid = { isConnected:true, children:[], appendChild(page) { this.children.push(page); } };
+  const active = new Set(), drawn = [];
+  const watch = lib.pageShelf({}, grid, Array.from({length:465}, (_,i) => i), (page, specs) => {
+    page.children.push(...specs);
+    specs.forEach(id => active.add(id));
+    return { draw: () => drawn.push(specs[0]), release: () => specs.forEach(id => active.delete(id)) };
+  });
+  const pages = grid.children, at = (index, isIntersecting) => ({target:pages[index], isIntersecting});
+  assert.ok(active.has(0) && active.has(464) && active.size <= 24, 'keyboard entry without creating every card');
+  assert.deepEqual(drawn, [], 'offscreen keyboard targets do not load artwork');
+  update([at(10,true), at(11,true)]);
+  assert.ok(active.has(120) && active.has(143), 'cards load near the viewport');
+  pages[10].onfocusin();
+  assert.deepEqual(drawn, [120,132], 'only near pages painted exactly once');
+  update([at(10,false), at(11,false)]);
+  assert.ok(active.has(119) && active.has(120) && active.has(132), 'focus keeps both tab directions available');
+  pages[10].onfocusout();
+  update([at(23,true)]);
+  assert.ok(!active.has(120) && !active.has(132) && active.has(276) && !pages[10].children.length, 'distant pages released');
+  for (let i = 1; i < pages.length; i++) {
+    update([at(i-1,false),at(i,true),at(23,false)]);
+    assert.ok(active.size <= 48, 'bounded while scrolling');
+  }
+  watch.disconnect();
+  update([at(12,true)]);
+  assert.ok(stopped && !active.size, 'retired observer cannot repopulate the new shelf');
+}
+console.log('refit-flow-polish: placement ownership, single Escape cancellation, pointer release, safe search, bounded library and quiet progress PASS');
