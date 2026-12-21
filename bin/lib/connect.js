@@ -35,10 +35,10 @@ const PROVIDERS = [
   { id: 'custom', name: 'CUSTOM', endpoint: 'any /v1 base URL', blurb: 'bring your endpoint' }
 ];
 const GROUPS = [
-  { id: 'credits', label: 'STARNET CREDITS', note: 'link this station once, nothing to paste', short: 'CREDITS', ids: ['starnet'] },
-  { id: 'subscription', label: 'A SUBSCRIPTION YOU HAVE', note: 'sign in, no API key', short: 'SUBSCRIPTION', ids: ['codex', 'grok', 'kimi', 'claude-cli', 'antigravity'] },
-  { id: 'key', label: 'AN API KEY', note: 'paste a key from the service’s website', short: 'API KEY' },
-  { id: 'own', label: 'YOUR OWN MODELS', note: 'on this computer, or a server you run', short: 'YOUR OWN', ids: ['ollama', 'custom'] }
+  { id: 'credits', label: 'STARNET CREDITS', note: 'Link station', short: 'CREDITS', ids: ['starnet'] },
+  { id: 'subscription', label: 'SUBSCRIPTIONS', note: 'Sign in', short: 'SUBSCRIPTION', ids: ['codex', 'grok', 'kimi', 'claude-cli', 'antigravity'] },
+  { id: 'key', label: 'API KEYS', note: 'Add key', short: 'API KEY' },
+  { id: 'own', label: 'LOCAL & CUSTOM', note: 'Set up', short: 'YOUR OWN', ids: ['ollama', 'custom'] }
 ];
 const DEVICE = { codex: 'ChatGPT', grok: 'Grok', kimi: 'Kimi' };
 
