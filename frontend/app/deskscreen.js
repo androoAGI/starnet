@@ -246,7 +246,7 @@ const DeskScreen = (() => {
     [/^fs[._](write|append)$/, 'EDITOR'], [/^fs[._](edit|patch)$/, 'EDITOR'], [/^fs[._]read$/, 'EDITOR'],
     [/^fs[._](list|search)$/, 'FILES'], [/^(shell[._]|code[._]run)/, 'TERMINAL'],
     [/^web[._]search$/, 'WEB'], [/^web[._](fetch|request)$/, 'WEB'], [/^browser[._]/, 'BROWSER'],
-    [/^(skill|brief|memory)[._]/, 'NOTES']
+    [/^(skill|brief|memory)[._]/, 'NOTES'], [/^deliverable[._]note$/, 'NOTE']
   ];
   const appOf = name => { const n = String(name || ''); for (const [re, app] of APPS) if (re.test(n)) return app; return 'APP'; };
   const argsObj = a => { if (a && typeof a === 'object') return a; try { const j = JSON.parse(String(a || '')); return j && typeof j === 'object' ? j : {}; } catch (_) { return {}; } };
@@ -290,6 +290,14 @@ const DeskScreen = (() => {
     const a = s.args || {}, app = appOf(s.name), n = String(s.name || '').replace(/_/g, '.');
     const res = s.result == null ? '' : String(s.result);
     const waiting = !s.done ? 'working…' : '';
+    if (n === 'deliverable.note' && (a.title || a.summary)) {
+      // A model-supplied path isn't evidence. Real file jumps still come
+      // exclusively from filesTouchedOf, and errors take priority.
+      const summary = [pick(a,['title']), pick(a,['summary'])].filter(Boolean).join('\n\n');
+      return { app, target: 'Agent description', kind: 'text', note: waiting,
+        body: capText(s.isError ? res || 'The description could not be saved.' : summary),
+        detail: capText(JSON.stringify(a, null, 2) + (res && !s.isError ? '\n\n' + res : '')) };
+    }
     if (/^fs\.(write|append)$/.test(n)) return { app, target: pick(a, ['path', 'file', 'filename']), kind: 'code', body: capText(pick(a, ['content', 'text', 'data'])), note: n === 'fs.append' ? 'appending' + (waiting ? ' · ' + waiting : '') : (waiting ? 'writing…' : (s.isError ? 'not written: ' + clip(res, 160) : clip(res, 160))) };
     if (n === 'fs.edit') return { app, target: pick(a, ['path', 'file']), kind: 'diff', body: capText(String(a.find || '').split('\n').map(l => '- ' + l).join('\n') + '\n' + String(a.replace || '').split('\n').map(l => '+ ' + l).join('\n')), note: waiting || clip(res, 160) };
     if (n === 'fs.patch') return { app, target: 'patch', kind: 'diff', body: capText(pick(a, ['patch'])), note: waiting || clip(res, 160) };
@@ -394,7 +402,7 @@ const DeskScreen = (() => {
   function stepRailHtml(list, idx) {
     if (!Array.isArray(list) || list.length < 2) return '';
     // cap rendered chips on long runs to the window around idx so the rail stays scannable at a glance
-    const cap = 10, start = Math.max(0, Math.min(list.length - cap, idx - Math.floor(cap / 2))), end = Math.min(list.length, start + cap);
+    const cap = 8, start = Math.max(0, Math.min(list.length - cap, idx - Math.floor(cap / 2))), end = Math.min(list.length, start + cap);
     let h = '<div class="ds-rail" role="tablist" aria-label="Run steps">';
     if (start > 0) h += '<span class="ds-rail-more">+' + start + '</span>';
     for (let i = start; i < end; i++) {
@@ -423,7 +431,9 @@ const DeskScreen = (() => {
       + '<button type="button" class="bb xs" data-a="next"' + (idx >= total - 1 ? ' disabled' : '') + ' aria-label="Next screen">›</button></span></div>'
       + stepRailHtml(list, idx)
       + (sc.note ? '<div class="ds-status">' + esc(sc.note) + '</div>' : '')
-      + partial + '<div class="ds-view">' + body + '</div></div>';
+      + partial + '<div class="ds-view">' + body
+      + (sc.detail ? '<details class="ds-detail"><summary>Step details</summary><pre class="ds-page">' + esc(sc.detail) + '</pre></details>' : '')
+      + '</div></div>';
   }
 
   // CONNECTED WINDOWS (feature-detected, so this file stands alone): the BROWSER window renders a page the agent
@@ -461,7 +471,7 @@ const DeskScreen = (() => {
       + '</div>';
     if (brief.text) {
       const prefix = brief.source === 'brief' ? 'BRIEF' : brief.source === 'last' ? 'LAST JOB' : 'TASK';
-      h += '<div class="ds-brief"><span class="ds-brief-k">' + prefix + '</span><span class="ds-brief-v">' + esc(clip(brief.text, 160)) + '</span></div>';
+      h += '<div class="ds-brief"><span class="ds-brief-k">' + prefix + '</span><span class="ds-brief-v" data-tip="' + esc(brief.text) + '">' + esc(clip(brief.text, 160)) + '</span></div>';
     }
     if (files.length) {
       const cap = 6, shown = files.slice(0, cap), extra = files.length - shown.length;
@@ -543,11 +553,14 @@ const DeskScreen = (() => {
       // moves from first use to live work, then to a finished job.
       const choices = body.querySelector('.ds-choices');
       main.innerHTML = html; main.__html = html; main.__screen = idx + ':' + (v.src && v.src.runId);
+      const rail = main.querySelector('.ds-rail'), step = rail?.querySelector('.is-cur');
+      if (step && rail.scrollWidth > rail.clientWidth) rail.scrollLeft = step.offsetLeft - (rail.clientWidth - step.offsetWidth) / 2;
       const ready = main.querySelector('.ds-ready');
       if (ready) ready.appendChild(choices);
       else if (!choices.isConnected) body.querySelector('[data-a="who"]').before(choices);
       const nv = main.querySelector('.ds-view, .ds-page');
-      if (nv) nv.scrollTop = sameScreen ? (atEnd && v.live ? nv.scrollHeight : top) : (v.live && pos < 0 ? nv.scrollHeight : 0);
+      if (nv) nv.scrollTop = nv.querySelector('.ds-detail') ? (sameScreen ? top : 0)
+        : sameScreen ? (atEnd && v.live ? nv.scrollHeight : top) : (v.live && pos < 0 ? nv.scrollHeight : 0);
     }
     const liveRid = v.live && v.live.runId;
     body.querySelector('.ds-steer').hidden = !liveRid;

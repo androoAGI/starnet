@@ -33,6 +33,56 @@ const ctx = {
 };
 vm.runInNewContext(ui.slice(from, to) + '\nthis.api = { notify, settleNotifs, seenSession, openNotif };', ctx);
 const N = ctx.api;
+const easy = require('../frontend/app/easy-play.js');
+ctx.EasyPlay = easy;
+const plan = 'ULTRON wants to build this on your station: BUILD MODE, 28 edits, in order: ' +
+  Array.from({ length: 28 }, (_, i) => (i + 1) + '. the hallway CORRIDOR-' + (1316+i) + ' at (1, ' + i + '), taken up').join('; ');
+for (const record of [{ id: 'handled' }, { key: 'live' }]) {
+  const html = easy.notifRow({ ...record, text: plan, kind: 'needs', tag: 'Handled', door: true, dismiss: true }, 0);
+  A.ok(html.includes('<span class="nf-txt">ULTRON requested 28 station changes.</span>'), 'concise Build summary for live and previous notices');
+  A.ok(html.includes('<details') && html.includes(plan) && html.includes('OPEN ▸'), 'full proposal remains readable alongside its destination');
+  A.ok(!html.includes('role="button"') && /<button [^>]*class="nf-open"[^>]*>.*<\/button><details/.test(html),
+    'the details disclosure is outside the native open button');
+}
+const long = 'An important error occurred. ' + 'details '.repeat(50) + '<img src=x>';
+const longHTML = easy.notifRow({ id: 'alert', text: long, kind: 'alert', tag: 'Alert' }, 0);
+A.ok(longHTML.includes('An important error occurred.') && longHTML.includes('&lt;img src=x&gt;') && !longHTML.includes('<img'), 'no-door alerts retain all original details as escaped text');
+A.ok(!easy.notifRow({ id: 'x', text: 'Short answer' }, 0).includes('<details'), 'short alerts need no extra disclosure');
+N.notify(plan, 'warn', 'needsApproval', { kind: 'needs', go: { ws: 'plan' } });
+A.eq(toasts.pop().txt, 'ULTRON requested 28 station changes.', 'the actionable toast shares the compact summary');
+A.eq(ctx.store.notifs.pop().txt, plan, 'the store always retains the full original notice');
+const problem = 'Publishing the report failed because the destination was unavailable.';
+const partial = 'The workflow finished preparing its draft. ' + problem + ' ' + 'The original draft is still here. '.repeat(6);
+const decision = 'Please approve the destination before retrying.';
+for (const record of [{ id: 'saved' }, { key: 'live' }]) {
+  const html = easy.notifRow({ ...record, text: partial, kind: 'result', tag: 'Result', door: true }, 0);
+  A.ok(html.includes('<span class="nf-txt">' + problem + '</span>') && html.includes(partial),
+    'the actual failure is visible and the full draft history remains in details');
+}
+A.eq(easy.notifSummary(partial + decision), problem + ' ' + decision, 'a later required action remains beside the failure');
+A.eq(easy.notifSummary('Saved. ' + 'Context. '.repeat(40) + decision), decision, 'an action beyond the first 140 characters is visible');
+A.eq(easy.notifSummary(partial + 'A later attempt succeeded.'), problem + ' A later attempt succeeded.', 'a later recovery is not hidden');
+A.eq(easy.notifSummary(partial + problem.repeat(3)), problem, 'an overlong repeated explanation leaves the clear failure visible');
+const saveFailure = 'The station could not save your report.';
+const reason = 'The output folder is unavailable.';
+const repeated = saveFailure + ' ' + (reason + ' ').repeat(12);
+const saved = 'NOVA finished your report.';
+const completed = saved + ' ' + 'The output folder contains a copy. '.repeat(12);
+A.eq(easy.notifSummary(repeated), saveFailure + ' ' + reason, 'a repeated cause appears once alongside the problem');
+A.eq(easy.notifSummary(completed), saved, 'an unambiguous success keeps its subject and outcome');
+A.eq(easy.notifSummary('The task was a success. ' + 'Context. '.repeat(40)), 'The task was a success.', 'a clear completion is meaningful');
+A.eq(easy.notifSummary('Context. '.repeat(40)), 'See the full update for the outcome and next steps.', 'unknown outcomes stay neutral');
+A.eq(easy.notifSummary(completed + repeated + decision).includes(saved), false, 'a late failure supersedes a successful earlier step');
+A.ok(easy.notifSummary(repeated + decision).startsWith(saveFailure + ' ' + decision), 'the action takes priority over the repeated cause');
+A.eq(easy.notifSummary('NOVA saved the report: ' + 'file.csv, '.repeat(24)), 'NOVA saved the report…', 'a long file listing retains its status heading');
+for (const [text, outcome] of [[repeated, saveFailure], [completed, saved]]) {
+  const html = easy.notifRow({ id: 'result', text, kind: 'result', tag: 'Result', door: true }, 0);
+  A.ok(html.includes('<span class="nf-txt">' + outcome) && html.includes('<div>' + text + '</div>'),
+    'concise outcome and complete unedited detail are both available');
+}
+N.notify(partial, 'warn', 'runComplete', { go: { term: 'tasks' } });
+A.eq(toasts.pop().txt, problem, 'actionable toast shows the failure too');
+A.eq(ctx.store.notifs.pop().txt, partial, 'the full failure record is untouched');
 
 N.notify('✓ routine saved', 'good');
 N.notify('pick a schedule first', 'warn');
@@ -71,8 +121,8 @@ A.ok(ctx.store.notifs.length === before && toasts.length === tBefore, 'a muted c
 
 /* ---- the window: NEEDS YOU first, every entry a door, legacy noise gone, badge = what's worth a look ---- */
 const win = ui.slice(ui.indexOf('  function buildNotifs(body) {'), ui.indexOf('  /* ============== periodic + save dot'));
-A.ok(/NEEDS YOU/.test(win) && /isWaiting/.test(win), 'the window leads with NEEDS YOU');
-A.ok(/nf-door/.test(win) && /openNotif\(n\)/.test(win), 'an entry with a destination is clickable and goes there');
+A.ok(/EasyPlay\.mountNotifInbox/.test(win) && /NEEDS YOU/.test(easy.mountNotifInbox) && /isWaiting/.test(win), 'the window leads with NEEDS YOU');
+A.ok(/nf-door/.test(easy.mountNotifInbox) && /openSaved\(el.dataset.nid\)/.test(easy.mountNotifInbox) && /openNotif\(n\)/.test(win), 'an entry with a destination is clickable and goes there');
 A.ok(/pruneLegacyNotifs\(\)/.test(win), 'pre-10-02 toast-shaped history is cleared out');
 A.ok(/function badges\(\)[\s\S]{0,200}isWaiting\(x\) \|\| !x\.read/.test(win), 'the badge counts everyone waiting on you + anything new');
 

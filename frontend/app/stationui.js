@@ -888,7 +888,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
 
   /* ---------- MINIMIZE-TO-STRIP: window→bottom-bar chip lifecycle ----------
      Minimizing keeps the window element alive (hidden via .term-min-hidden) and its logical `open`
-     slot, so the dock stays lit and NO _onClose teardown fires. A chip in #term-strip restores it. */
+     slot. NO _onClose teardown fires. A chip in #term-strip restores it. */
   const termStrip = () => document.getElementById('term-strip');
 
   // build the strip container once, docked in #bottombar just before .bb-right. Hidden while empty.
@@ -951,6 +951,31 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   }
   function isMinimized(key) { return !!minimized[key]; }
 
+  // Leave the window host available to links in HUD chat, but don't carry
+  // station sheets over the small HUD. Keep the original stack and drafts.
+  function parkForHud() {
+    const parked = Object.entries(open).filter(([k,w]) => w && !w._closing && !minimized[k])
+      .sort(([,a],[,b]) => (+a.style.zIndex || 0) - (+b.style.zIndex || 0));
+    const focus = document.activeElement;
+    for (const [key,w] of parked) {
+      w._hudParked = true;
+      minimizeTerm(key);
+    }
+    return () => {
+      const foreground = Object.entries(open).some(([k,w]) => w && !w._closing && !minimized[k]);
+      let top;
+      for (const [key,w] of parked) {
+        if (open[key] !== w || !w._hudParked || w._closing || !minimized[key]) continue;
+        w._hudParked = 'returning';
+        restoreTerm(key);
+        top = w;
+      }
+      // A window opened from HUD chat already owns the keyboard and the top
+      // of the stack. Otherwise give focus back to the original top sheet.
+      if (!foreground && top) (top.contains(focus) ? focus : top).focus({ preventScroll: true });
+    };
+  }
+
   function minimizeTerm(key) {
     const w = open[key]; if (!w || minimized[key] || w._closing) return;
     // remember where it sits so restore lands it back exactly (reuse the drag-position map).
@@ -960,7 +985,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       termPos[key] = { left: w.offsetLeft, top: w.offsetTop };
     }
     minimized[key] = true;
-    sfx('close');
+    if (!w._hudParked) sfx('close');
     // if focus is inside this window, hand it to the dock trigger (or blur) so the hidden window
     // never holds focus (which would keep the Esc handler live on an invisible element).
     const active = document.activeElement;
@@ -974,7 +999,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     };
     let hidden = false;
     const onEnd = () => { if (hidden) return; hidden = true; hide(); };
-    if (w._animateSheet) w._animateSheet('minimize', onEnd);
+    if (w._hudParked) onEnd();
+    else if (w._animateSheet) w._animateSheet('minimize', onEnd);
     else {
       w.addEventListener('animationend', onEnd, { once: true });
       setTimeout(onEnd, 240);   // fallback
@@ -988,16 +1014,18 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const target = key === 'notifs' ? $('#tb-notifs') : (grpBtn && grpBtn.offsetParent !== null) ? grpBtn : null;
       try { target ? target.focus() : (active.blur && active.blur()); } catch (_) {}
     }
-    if (key !== 'notifs') addChip(key);   // the bell itself restores its tray
-    syncScrim();   // all-minimized → scrim fades; dock .active stays (open slot kept)
+    if (key !== 'notifs' && !w._hudParked) addChip(key);   // the bell itself restores its tray
+    syncScrim();   // all-minimized → scrim fades, and the dock light follows visibility
     syncBB();
   }
 
   function restoreTerm(key) {
     const w = open[key]; if (!w || !minimized[key]) return;
+    const returning = w._hudParked === 'returning';
     delete minimized[key];
     removeChip(key);
-    sfx('open');
+    if (!w._hudParked) sfx('open');
+    delete w._hudParked;
     w.classList.remove('term-min-hidden', 'term-minimizing');
     w.removeAttribute('aria-hidden');
     // The dossier displays live model and run counters. It stays mounted while minimized, so refresh that
@@ -1008,6 +1036,15 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const owedPaint = staleWins[key], owedFresh = !!staleFresh[key]; delete staleWins[key]; delete staleFresh[key];
     if (owedPaint && key !== 'agents') { try { paintStale(w, owedPaint, owedFresh); } catch (_) {} }
     if (key === 'agents') rerender('agents', false);
+    if (returning) {
+      // Unhide in place. Raising or animating would cover a window opened
+      // in HUD chat, and a fresh placement could move an untouched draft.
+      fitTermInViewport(w, key, true);
+      if (key === 'workflows') reseatToasts();
+      syncScrim();
+      syncBB();
+      return;
+    }
     // land it back at the remembered spot (or CSS-centre if never moved), lift to top, replay power-on.
     placeTerm(w, key);
     w.style.zIndex = U.zTop();
@@ -1220,12 +1257,37 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       if (typeof open[k]._reseatDock === 'function') open[k]._reseatDock();
     } finally { document.body.removeAttribute('data-fam-switch'); }
   }
+  // Bottom keys collapse their own visible sheets even behind another panel.
+  // Restore the last front sheet without repainting Home or discarding drafts.
+  function toggleDockWindows(keys) {
+    const mounted = keys.filter(k => open[k] && !open[k]._closing);
+    if (!mounted.length) return false;
+    const visible = mounted.filter(k => !minimized[k]);
+    if (visible.length) visible.forEach(minimizeTerm);
+    else {
+      const z = k => parseInt(open[k].style.zIndex, 10) || 0;
+      restoreTerm(mounted.reduce((a,b) => z(a) >= z(b) ? a : b));
+    }
+    return true;
+  }
+  function workDockKeys() {
+    // These destinations open independently from chat and notifications too.
+    // They belong to the Work key only while they have a path back to Work.
+    return ['workflows', ...['tasks','deliverables','automation'].filter(k =>
+      open[k]?.querySelector('.work-path[data-via-work] .work-back'))];
+  }
+  function toggleWork() {
+    return toggleDockWindows(workDockKeys());
+  }
+
   // Reuse an existing family window, including a minimized or buried draft.
   function toggleFamily(famId) {
     const fam = FAMILIES[famId]; if (!fam) return;
+    if (famId !== 'system' && toggleDockWindows(Object.keys(open).filter(k => familyOf(k) === famId))) return;
     const showing = Object.keys(open).filter(k => open[k] && !minimized[k] && familyOf(k) === famId);
     if (showing.length) {
-      const k = showing[0], z = e => (parseInt(e.style.zIndex, 10) || 0);
+      const z = e => (parseInt(e.style.zIndex, 10) || 0);
+      const k = showing.reduce((a,b) => z(open[a]) >= z(open[b]) ? a : b);
       const maxZ = Object.keys(open).filter(x => !minimized[x]).reduce((m, x) => Math.max(m, z(open[x])), 0);
       if (z(open[k]) < maxZ) { open[k].style.zIndex = U.zTop(); sfx('open'); return; }
       requestCloseTerm(k); return;
@@ -1244,6 +1306,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   }
 
   function toggleTerm(key, title, builder, opts) {
+    if (key === 'apps' && toggleDockWindows([key])) return;
     // Recruit also opens via quests and class links. Recipes shares its window key but has no Crew tabs.
     if (key === 'marketplace' && familyOf(key) === 'crew') {
       const sibling = Object.keys(open).find(k => k !== key && familyOf(k) === 'crew' && !minimized[k]);
@@ -1520,10 +1583,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     w._isBuilding = () => building;   // the render contract: invalidate() owes a mid-build poke to this build's one follow-up
     const paint = (swap) => {
       const keep = swap === false ? captureForms() : null;   // background poke: preserve what the Commander typed
-      // If a tray action replaces its own button, keep Tab and Escape inside the tray.
-      if (key === 'notifs' && body.contains(document.activeElement)) w.focus({ preventScroll: true });
+      const trayFocus = key === 'notifs' && body.contains(document.activeElement);
       const outerScope = buildScope; buildScope = w._scope;   // scopeOf() inside this build (a console pane is built detached) is this window's
       try { builder(body); } finally { buildScope = outerScope; }
+      // Let the tray restore its focused disclosure first. If that action
+      // disappeared entirely, keep Tab and Escape inside the tray.
+      if (trayFocus && document.activeElement === document.body) w.focus({ preventScroll: true });
       if (keep && (keep.length || keep.reveal.length)) restoreForms(keep);
       // tab/section crossfade: fade the freshly-injected body in on RE-renders (tab swaps,
       // live refreshes) — not on the initial mount, which already plays the CRT power-on.
@@ -1664,9 +1729,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   function syncBB() {
     const bell = $('#tb-notifs');
     if (bell) bell.setAttribute('aria-expanded', String(!!open.notifs && !minimized.notifs));
-    document.querySelectorAll('#bottombar [data-term]').forEach(b => b.classList.toggle('active', !!open[b.dataset.term]));
-    $('#bb-work')?.classList.toggle('active', ['workflows','tasks','deliverables','automation'].some(k => open[k] && !minimized[k]));
-    document.querySelectorAll('.bb-grp[data-family]').forEach(b => b.classList.toggle('active', Object.keys(open).some(k => open[k] && familyOf(k) === b.dataset.family)));
+    document.querySelectorAll('#bottombar [data-term]').forEach(b => b.classList.toggle('active', !!open[b.dataset.term] && !minimized[b.dataset.term]));
+    $('#bb-work')?.classList.toggle('active', workDockKeys().some(k => open[k] && !minimized[k]));
+    document.querySelectorAll('.bb-grp[data-family]').forEach(b => b.classList.toggle('active', Object.keys(open).some(k => open[k] && !minimized[k] && familyOf(k) === b.dataset.family)));
   }
 
   /* ============== CONSOLE MODE — the large two-pane window framework ==============
@@ -8155,20 +8220,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (effortSel) effortSel.addEventListener('change', post);
   }
 
-  // P1-8 NOTIFICATION PREFS — persist per-category on/off + sound to store.settings.notifyPrefs (localStorage);
-  // notify() reads it live at emit time, so a toggle takes effect on the very next notification with no rerender.
-  function wireNotifyPrefs(body) {
-    const s = store.settings;
-    if (!s.notifyPrefs) s.notifyPrefs = notifyDefaults();
-    const bind = (id, key) => { const el = body.querySelector(id); if (el) el.addEventListener('change', ev => { s.notifyPrefs[key] = !!ev.target.checked; save(); sfx('click'); flashSaved(body.querySelector('#notifs-msg')); }); };
-    bind('#ntp-runComplete', 'runComplete');
-    bind('#ntp-needsApproval', 'needsApproval');
-    bind('#ntp-cronDigest', 'cronDigest');
-    bind('#ntp-sound', 'sound');
-    const test = body.querySelector('#ntp-test');
-    if (test) test.addEventListener('click', () => notify('Test notification', 'good', undefined, { transient: true }));
-  }
-
   // P1-9 ADVANCED runtime knobs — fetch the server's current + effective values, render an editable form, POST
   // saved overrides. Precedence (env > saved > default) is enforced + reported by the sidecar; the UI just shows
   // whether a field is env-locked (read-only + a note) or a saved override.
@@ -10262,7 +10313,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     let tOpts = opts;
     if (go && !(opts && opts.onClick)) tOpts = Object.assign({}, opts, { onClick: () => openNotif(rec, go) });
     // opts.silent: a receipt for a press the user JUST made (a model/effort pick) — the press already sounded, a bell on top is noise
-    toast(String(text || ''), cls || '', (opts && opts.silent) ? false : pref.sound, tOpts);
+    const glance = rec && go && typeof EasyPlay !== 'undefined' ? EasyPlay.notifSummary(text) : String(text || '');
+    toast(glance, cls || '', (opts && opts.silent) ? false : pref.sound, tOpts);
   }
   function goToNotif(go) {
     if (!go) return false;
@@ -10478,31 +10530,18 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     return true;
   }
   function buildAlertPrefs(body) {
-    const prefs = store.settings.notifyPrefs || notifyDefaults();
-    const checked = key => prefs[key] !== false ? ' checked' : '';
-    const canClear = store.notifs.some(shownInHistory);
-    body.innerHTML = '<section class="nf-prefs">' +
-      '<div class="nf-toolbar"><button type="button" class="bb sm" id="nf-back">‹ Inbox</button><h4 class="ms-h">ALERT SETTINGS</h4></div>' +
-      '<label class="set-row nf-setting"><input type="checkbox" id="ntp-runComplete"' + checked('runComplete') + '><span>Work finished<small>An agent saved or made something</small></span></label>' +
-      '<label class="set-row nf-setting"><input type="checkbox" id="ntp-needsApproval"' + checked('needsApproval') + '><span>Approval requests<small>An agent needs your decision</small></span></label>' +
-      '<label class="set-row nf-setting"><input type="checkbox" id="ntp-cronDigest"' + checked('cronDigest') + '><span>Away report<small>What your agents did while you were away</small></span></label>' +
-      '<label class="set-row nf-setting"><input type="checkbox" id="ntp-sound"' + checked('sound') + '><span>Chime<small>Requires terminal audio in Look & Sound</small></span></label>' +
-      '<div class="nf-actions"><button type="button" class="bb sm" id="ntp-test">Test alert</button>' +
-      '<button type="button" class="bb sm danger" id="nf-history"' + (canClear ? '' : ' disabled') + '>CLEAR HISTORY</button></div>' +
-      '<small>Clearing history keeps pending requests.</small><span class="msg" id="notifs-msg" aria-live="polite"></span></section>';
-    body.querySelector('#nf-back').addEventListener('click', () => {
-      showTerm('notifs');
-      body.querySelector('[data-ez-go="settings-alerts"]')?.focus();
-    });
-    wireNotifyPrefs(body);
-    const clr = body.querySelector('#nf-history');
-    if (canClear) ArmConfirm.wire(clr, {
-      armedLabel: 'CONFIRM CLEAR', restLabel: 'CLEAR HISTORY', timeoutMs: 4000,
-      onArm: () => sfx('bad'),
-      onConfirm: () => {
-        const result = notifsClear();
-        flashSaved(body.querySelector('#notifs-msg'), 'Cleared ' + result.cleared + ' from history');
-      }
+    const settings = store.settings;
+    if (!settings.notifyPrefs) settings.notifyPrefs = notifyDefaults();
+    EasyPlay.mountAlertPrefs(body, {
+      prefs: settings.notifyPrefs,
+      canClear: store.notifs.some(shownInHistory),
+      back: () => showTerm('notifs'),
+      onPreference(key, enabled) {
+        settings.notifyPrefs[key] = enabled;
+        save();
+      },
+      onTest: () => notify('Test notification', 'good', undefined, { transient: true }),
+      ArmConfirm, sfx, notifsClear, flashSaved
     });
   }
   function buildNotifs(body) {
@@ -10512,67 +10551,24 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     let backfilled = false;
     store.notifs.forEach(n => { if (!n.id) { n.id = uid('n'); backfilled = true; } });
     if (backfilled) save();
-    // NEEDS YOU stays first until answered. Every entry with a destination is a door.
     const NY = liveNeeds();
-    const live = NY ? NY.items() : [];
-    const waiting = NY ? [] : store.notifs.filter(isWaiting).reverse();   // (no live list on this page: the stored entries)
-    const rest = store.notifs.filter(shownInHistory);
-    const unread = rest.filter(n => !n.read).length;
-    const rows = rest.slice().reverse().filter(n => notifView !== 'unread' || !n.read);
-    const row = (n, i) => {
-      const sev = severityOf(n.cls);
-      const door = !!(n.go && (n.go.ws || n.go.term));
-      /* a stored wait under the NEEDS YOU heading (no live list on this page) is tagged NEEDS YOU. In the history every wait
-         is over: answered / its run ended (Handled), or a question you went and read without answering — its conversation
-         opened, or dismissed with no conversation left — which says what it was: the agent asked you */
-      const tag = n.kind === 'needs' ? (!n.done ? 'NEEDS YOU' : n.opened ? 'Asked you' : 'Handled') : (n.kind === 'result' ? 'Finished' : 'Alert');
-      return EasyPlay.notifRow({ id: n.id, kind: n.kind, cls: n.cls || '', sev, tag, text: n.txt,
-        stamp: notifStamp(n.t), read: n.read, door, dismiss: true }, i);
-    };
-    const LIVE_SEV = { stepin: 'gold', build: 'gold', attest: 'good', loop: 'good', failed: 'bad', routine: 'bad' };
-    const liveRow = (it, i) => {
-      // (a stored wait whose conversation is gone has no door: no OPEN, only its Dismiss)
-      // (review 8.1: failed work and a routine row are ✗ for a FAILED end alone — one that asked or did not finish ⚠, a stop ▸)
-      const endSev = (it.kind === 'failed' || it.kind === 'routine') && it.oc && it.oc !== 'failed' ? (it.oc === 'stopped' ? 'info' : 'warn') : '';
-      const dis = NY.canDismiss(it), sev = endSev || LIVE_SEV[it.kind] || 'warn', door = !it.noDoor;
-      const line = (it.who ? it.who + ' ' : '') + NY.lineOf(it);
-      return EasyPlay.notifRow({ key: it.key, kind: 'needs', cls: sev, sev, tag: 'in ' + it.where, text: line,
-        stamp: it.since ? notifStamp(it.since) : '', door, dismiss: dis }, i);
-    };
-    // Keep your place during a live update. Switching filters starts at the top.
-    const scroll = body.querySelector('.nf-feed[data-view="' + notifView + '"]')?.scrollTop || 0;
-    body.innerHTML = EasyPlay.notifInbox({ view: notifView, live: NY ? live.map(liveRow) : waiting.map(row),
-      rest: rest.length, unread, history: rows.map(row) });
-    if (scroll) body.querySelector('.nf-feed').scrollTop = scroll;
-    body.querySelectorAll('[data-nf-view]').forEach(b => b.addEventListener('click', () => {
-      notifView = b.dataset.nfView; buildNotifs(body);
-      const selected = body.querySelector('[data-nf-view="' + notifView + '"]'); if (selected) selected.focus();
-    }));
-    body.querySelector('#nf-clear')?.addEventListener('click', () => {
-      notifsMarkRead(); sfx('click');
+    EasyPlay.mountNotifInbox(body, {
+      view: notifView, NY, severityOf, stamp: notifStamp, sfx, notifsMarkRead,
+      live: NY ? NY.items() : [],
+      waiting: NY ? [] : store.notifs.filter(isWaiting).reverse(),
+      history: store.notifs.filter(shownInHistory),
+      selectView(view) { notifView = view; buildNotifs(body); },
+      onConversation() { if (open.notifs) workConversation('notifs'); },
+      openSaved(id) {
+        const n = store.notifs.find(x => x.id === id);
+        if (n) { sfx('click'); openNotif(n); }
+      },
+      dismissSaved(id) {
+        store.notifs = store.notifs.filter(x => x.id !== id);
+        save();
+      },
+      onDismiss() { badges(); rerender('notifs'); sfx('click'); }
     });
-    body.querySelectorAll('.nf.nf-live.nf-door').forEach(el => {
-      // a session door (a conversation, or a build's own keep/discard session) steps NOTIFICATIONS aside with a way back (as a
-      // stored entry's go.ws does); a window door (STEP-IN, EXTENSIONS, QUESTS, GOAL LOOPS, and DELIVERABLES for a build whose
-      // session cannot be had) only opens its window and keeps the focus there (as go.term does)
-      const go = () => { sfx('click'); const did = NY && NY.openKey(el.dataset.nyKey); if (did && did.conversation && open.notifs) workConversation('notifs'); };
-      el.addEventListener('click', go);
-      el.addEventListener('keydown', ev => { if (ev.target === el && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); go(); } });
-    });
-    body.querySelectorAll('[data-ny-dismiss]').forEach(b => b.addEventListener('click', ev => {
-      ev.stopPropagation();
-      if (NY && NY.dismissKey(b.dataset.nyDismiss)) { badges(); rerender('notifs'); sfx('click'); }
-    }));
-    body.querySelectorAll('.nf.nf-door:not(.nf-live)').forEach(el => {
-      const go = () => { const n = store.notifs.find(x => x.id === el.dataset.nid); if (n) { sfx('click'); openNotif(n); } };
-      el.addEventListener('click', go);
-      el.addEventListener('keydown', ev => { if (ev.target === el && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); go(); } });
-    });
-    body.querySelectorAll('.nf-x[data-nid]').forEach(b => b.addEventListener('click', ev => {
-      ev.stopPropagation();
-      store.notifs = store.notifs.filter(x => x.id !== b.dataset.nid);
-      save(); badges(); rerender('notifs'); sfx('click');
-    }));
   }
   // The bell counts what's worth looking at: everyone still waiting on you + anything new that finished or broke.
   /* NOTIFICATIONS FROM CHAT (station.control notifications.read / notifications.clear, 2026-10-05): the MARK ALL READ and
@@ -13202,6 +13198,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     }
     nav.replaceChildren();
     nav.hidden = workTrail.length < 2;
+    nav.toggleAttribute('data-via-work', workTrail.some(step => step.key === 'workflows'));
     if (workTrail.length > 1) {
       const previous = workTrail[workTrail.length - 2];
       const label = previous.key==='workflows' && workflowName ? 'Back to '+workflowName : WORK_LABELS[previous.key] || previous.key.toUpperCase();
@@ -13210,6 +13207,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       nav.appendChild(b);
     }
     if (workTrail[0]?.key !== 'workflows') { const label = mkEl('span', 'work-location', WORK_LABELS[to] || to.toUpperCase()); nav.appendChild(label); }
+    syncBB();
     const comms = $('#comms-workpath'); if (comms) comms.hidden = true;
     w.focus();
   }
@@ -13376,7 +13374,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // GROWTH Tier 3: repaint the Settings AUTONOMY panel's EARNED badge if it is open (no-op otherwise — the paint fn
   // queries its own (possibly detached) host nodes, so a closed panel costs nothing). Called after a trust accept.
   const repaintAutonomy = () => { try { if (repaintAutonomyDial) repaintAutonomyDial(); } catch (_) {} };
-  return { init, enter, setRoster, leave, clearRunning, runningCount: () => runningAgents.size, isAgentRunning: (id) => agentLive(id), notify, warnIfStationLacksKey, settleNotifs, waitingNotifKeys, seenSession, storedWaits, settleStoredWait, flashSave, refreshSave: () => refreshSaveDurability(), offerPreservedSaves, openAgent, filterCrew, refreshCrew: () => crewTick(), openArcade, toggleTerm, openTerm, focusProvider, showTerm, showAgent, notifsMarkRead, notifsClear, badges, openDesk, closeTerm, rerender, invalidate, refreshBoard: refreshBoardLive, pokeQuests, setTheme, getTheme, setLook, lookNow, lookOptions, repaintAutonomy, initiativeLabel, refreshSystems, toggleFamily, familyOf, registerWindow, h, motionRestState, reseatToasts };
+  return { init, enter, setRoster, leave, clearRunning, runningCount: () => runningAgents.size, isAgentRunning: (id) => agentLive(id), notify, warnIfStationLacksKey, settleNotifs, waitingNotifKeys, seenSession, storedWaits, settleStoredWait, flashSave, refreshSave: () => refreshSaveDurability(), offerPreservedSaves, openAgent, filterCrew, refreshCrew: () => crewTick(), openArcade, parkForHud, toggleWork, toggleTerm, openTerm, focusProvider, showTerm, showAgent, notifsMarkRead, notifsClear, badges, openDesk, closeTerm, rerender, invalidate, refreshBoard: refreshBoardLive, pokeQuests, setTheme, getTheme, setLook, lookNow, lookOptions, repaintAutonomy, initiativeLabel, refreshSystems, toggleFamily, familyOf, registerWindow, h, motionRestState, reseatToasts };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { visibleTerminalRect, clampTerminalSize };
