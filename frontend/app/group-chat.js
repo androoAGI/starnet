@@ -593,7 +593,7 @@ const GroupChat = (() => {
     const waiting = group && group.id === active.id ? (group.questions || []).find(q => q.state === 'pending') : null;
     box.placeholder = waiting ? 'Answer ' + name(waiting.agentId) + ' · @name messages someone else'
       : selected.length ? 'Reply to ' + selected.map(name).join(', ')
-      : mode === 'lead' ? 'Message the lead · @ picks one agent' : 'Ask everyone · @ picks one agent';
+      : mode === 'lead' ? 'Ask the lead or @name' : 'Ask everyone or @name';
   }
   // the strip never ends on a half-drawn line: while more is below, its last rows fade out
   function trayEdge(sc) { if (sc && sc.classList) sc.classList.toggle('more-below', sc.scrollTop + sc.clientHeight < sc.scrollHeight - 2); }
