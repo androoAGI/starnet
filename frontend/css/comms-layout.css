@@ -443,7 +443,7 @@ html:not(.hud-mode) body.vx.glass-demo:not(.hud-mode):not(.vx-b) #screen-game.ac
       }
       & :is(.turnin-slot,.turnin-rate,.consent-btns,.consent-payload,.ws-files,.ws-try,.ws-line) { min-width: 0; max-width: 100%; }
       & :is(.consent-btns,.turnin-rate,.tc-actions) { margin: 6px 0 0; gap: 4px 14px; flex-wrap: wrap; }
-      & :is(.ws-pane,.ws-vcmd,.lr-row,.lr-applied-row,.tc-understanding,.tc-sample) { border-top: 1px solid var(--focus-rule); padding-block: 6px; }
+      & :is(.ws-pane,.ws-vcmd,.lr-row,.tc-understanding,.tc-sample) { border-top: 1px solid var(--focus-rule); padding-block: 6px; }
       & :is(.consent-payload pre,.ws-fview,.dg-inspect pre) {
         margin: 6px 0; padding: 8px 10px; border: 0; border-radius: 2px; box-shadow: none;
         background: rgba(var(--ph-rgb), .055); white-space: pre-wrap; overflow-wrap: anywhere;
