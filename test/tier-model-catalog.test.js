@@ -5,7 +5,11 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const source = fs.readFileSync(require.resolve('../frontend/app/stationui.js'), 'utf8');
 const picker = fs.readFileSync(require.resolve('../frontend/app/modelpicker.js'), 'utf8');
-const section = source.slice(source.indexOf("  const TIER_MODELS_KEY ="), source.indexOf('  // P1-8 NOTIFICATION'));
+const { fnBody } = require('./_fnbody');
+const start = source.indexOf('  const TIER_MODELS_KEY =');
+const wire = fnBody(source, 'function wireTierModels(body)');
+assert.ok(start >= 0 && wire && source.indexOf(wire) > start && wire.length < 5000);
+const section = source.slice(start, source.indexOf(wire) + wire.length);
 
 // a tiny DOM: enough for ModelPicker.fillOptions (options, optgroups) and the tier selects
 function el(tag) {
@@ -23,7 +27,7 @@ function el(tag) {
   return node;
 }
 
-function rig(saved, catalog, active) {
+function rig(saved, catalog, active, catalogConfirmed = () => true) {
   const values = new Map([['starnet.tierModels.v1', JSON.stringify(saved)]]);
   const nodes = new Map();
   for (const tier of ['reasoning', 'balanced', 'fast']) nodes.set('#tm-' + tier, el('select'));
@@ -31,6 +35,7 @@ function rig(saved, catalog, active) {
   const calls = [];
   const norm = p => String(p || '').trim().toLowerCase();
   const ModelDock = {
+    catalogConfirmed,
     catalog: o => { calls.push(o); return catalog; },
     labels: { normProvider: norm, orGroup: () => 'MORE', provider: p => norm(p).toUpperCase(), model: m => m.name || m.id },
     efforts: { optionsFor: () => [], label: e => e }, normalizeEffort: e => e
@@ -93,6 +98,16 @@ test('saved pins (with a provider, older bare strings, stale providers, dev obje
   const dev = rig({ fast: { model: 'gpt-6', provider: 'openai' } }, Promise.resolve(CATALOG), 'claude-cli');
   dev.open(); await tick();
   assert.equal(dev.nodes.get('#tm-fast').value, 'openai|gpt-6', 'a { model, provider } pin from a 12-08 dev build still reads');
+});
+
+test('a different provider responding cannot disprove the saved model on an offline provider', async () => {
+  const stored = { fast:'saved-model', via:{fast:{model:'saved-model', provider:'openai'}} };
+  const r = rig(stored, Promise.resolve([CATALOG[0], {...CATALOG[2], fallback:true}]), 'claude-cli', p => p === 'claude-cli');
+  r.open(); await tick();
+  const sel = r.nodes.get('#tm-fast');
+  assert.equal(sel.value, 'openai|saved-model');
+  assert.match(sel.options[1].textContent, /unverified/);
+  assert.deepEqual(JSON.parse(r.values.get('starnet.tierModels.v1')), stored);
 });
 
 test('catalog failure preserves saved pins without claiming absence; successful absence is labeled', async () => {

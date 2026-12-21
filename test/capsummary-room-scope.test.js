@@ -260,7 +260,8 @@ const BEFORE_I = '\n<capabilities_ground_truth>\nThese are your REAL powers this
     && /projectionOrigin = \{[^}]*enabledToolsets: o\.enabledToolsets/.test(idx) && /unrestrictedHost: unrestrictedHostNow\(\)/.test(idx),
     '...and that toolset list is the very one enforceEnabledToolsets narrowed this run with');
   // ...and those two facts are the very ones the run's grants and its unavailable set were built from
-  A.ok(pt.indexOf('resolveTools(agentId, station, undefined, { disabledCaps: unrestricted ? new Set() : facts.disabledCaps })') > 0 && /disabledCaps: disabledCapsSet\(\), unrestrictedHost: unrestrictedHostNow\(\)/.test(idx) &&
+  A.ok(/resolveTools\(agentId, researchRoom, researchOnly \? RESEARCH_REGISTRY : undefined,\s*\{ disabledCaps: unrestricted \? new Set\(\) : facts\.disabledCaps \}\)/.test(pt) &&
+    /disabledCaps: disabledCapsSet\(\), unrestrictedHost: unrestrictedHostNow\(\)/.test(idx) &&
     idx.indexOf('mediaRoute: !!(studioRoute && studioRoute.ok),             // the SAME route makeImageTools was built from') > 0,
     'resolveTools and unavailableTools read the same disabledCaps and image route');
   A.ok(pt.indexOf('let station = origin.station ||') > 0 && pt.indexOf('composeOffice({ surface: officeSurface, lead: officeLead, connectorIds, extraObjects: origin.extraObjects })') > 0

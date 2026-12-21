@@ -127,6 +127,8 @@ async function responsiveChecks(cdp, inPage) {
     await wait(() => get('#cf-grp-behaves') && get('#ag-access-card .perk'));
     get('#cf-grp-behaves').open = true;
     get('.cf-access-more').open = true;
+    await wait(() => ['#ag-execution-card','#ag-approval-card'].every(s =>
+      get(s)?.checkVisibility() && !get(s).inert) && get('#ag-access-chips input[type=range]')?.disabled === false);
     fit('#ag-execution-chips button');
     fit('#ag-approval-chips button');
     fit('#ag-access-chips .access-stops button');

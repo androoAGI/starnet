@@ -293,7 +293,16 @@ const lineOf = (pl, id) => pl.lineOfProp[id];
   A.eq(chooseSample(background), null, 'other live entries and paused jobs do not occupy the manual sample slot');
   A.eq(chooseSample(background.concat([{ id: 'sample', entry: 'sample', status: 'running' }])).id, 'sample', 'the actual running sample owns that slot');
   A.eq(chooseSample([{ id: 'legacy', status: 'running' }]).id, 'legacy', 'an older sample record without entry metadata still owns the slot');
-  A.ok(/\(job\.from \? '' : '<button type="button" class="bb refit-primary" data-act="again"/.test(wfw) && /if \(!l \|\| !S\.job \|\| S\.job\.from\) return; S\.draft/.test(wfw), 'a handed-on job is never re-sent as a plain sample (its input is what the sending line delivered)');
+  const retry = require('../sidecar/routing/linejobs.js').sampleRetryError;
+  const canResend = require('node:vm').runInNewContext('(' + wfw.match(/function canResend\(job\) \{[^}]+\}/)[0] + ')');
+  for (const job of [{from:{line:'a'}}, {entry:'sendto'}, {entry:'steptest'}]) {
+    A.ok(!canResend(job), 'the UI excludes handoffs and step tests from full delivery');
+    A.ok(retry({line:'b',...job},'b'), 'a direct retry cannot turn a handoff or step test into a full delivery');
+  }
+  A.ok(canResend({entry:'sample'}) && !retry({line:'b',entry:'sample'},'b'), 'a sample can be run again');
+  A.ok(retry(null,'b') && retry({line:'a'},'b'), 'a retry needs a known record for this line');
+  A.ok((wfw.match(/!canResend\(job\) \? '' : '<button/g)||[]).length===2 &&
+    /if \(!l \|\| !canResend\(S\.job\)\) return;\s*S\.draft/.test(wfw), 'both retry buttons and the click handler enforce the same rule');
 }
 
 A.report('line-sendto.test');

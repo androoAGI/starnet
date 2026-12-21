@@ -305,6 +305,41 @@ const tick = () => new Promise(r => setTimeout(r, 15));
       A.ok(noSearch.includes('NO WEB RESULTS VERIFIED') && !noSearch.includes('✓ DELIVERED') && !noSearch.includes('SCHEDULE THIS JOB'),
         'a tool-free news reply is not presented as successful research');
       const call = (name, summary) => ({ name, summary, ok: true, isError: false });
+      const page = (s) => [call('browser.navigate', s),call('browser.get_text','read 14 chars')];
+      for (const s of ['navigated 302','navigated 401','navigated 404','navigated 503','navigated (failed)','verification wall 200']) {
+        const bad = page(s), valid = page('navigated 200');
+        const proofFor = toolTrace => win._runEvidence({toolTrace,toolsOk:toolTrace.length});
+        A.ok(!proofFor([...bad,...page('navigated')]).web, 'a legacy fragment jump cannot clear a failed status');
+        A.ok(!proofFor([...bad,call('tool.search','1 result')]).otherWork, 'tool discovery alone is not independent work');
+        A.ok(!proofFor(bad).web && proofFor([...bad,...valid]).web && proofFor([...valid,...bad]).web,
+          'failed pages never establish or erase research: '+s);
+        for (const action of ['browser_tab_select','browser_back']) {
+          const moved = [...bad,call(action,'tab 0')];
+          A.ok(!proofFor([...moved,call('browser_get_text','read 20 chars')]).web &&
+            proofFor([...moved,call('browser_get_text','read 20 chars (HTTP 200)')]).web,
+            'only an independently proven read on the restored page counts: '+action);
+        }
+        for (const t of [bad, bad.map(r=>({...r,isError:true,ok:false}))]) {
+          win._state.proof.news = proofFor(t);
+          const html = win._resultHTML(linked, {...rec,text:'Research this'});
+          A.ok(html.includes('NO WEB RESULTS VERIFIED') && !html.includes('✓ DELIVERED') && !html.includes('SCHEDULE THIS JOB'),
+            'browser failure stays visible when only step instructions requested the web');
+        }
+      }
+      const withBrief = brief => ({...linked,steps:[{...linked.steps[0],brief}]});
+      const notes = {...rec,text:'Sort these notes'};
+      win._state.proof.news = win._runEvidence({toolTrace:[...page('navigated 404'),call('fs.write','saved')],artifacts:['notes.md']});
+      const saved = win._resultHTML(withBrief('Organize notes into notes.md'), notes);
+      A.ok(saved.includes('✓ DELIVERED') && saved.includes('No web results verified.') && saved.includes('SCHEDULE THIS JOB') &&
+        saved.includes('SEND IT AGAIN'), 'an incidental failed lookup keeps a completed local job and its actions');
+      for (const p of [undefined, 'text', win._state.proof.news]) {
+        win._state.proof.news = p;
+        const news = win._resultHTML(withBrief('Find the latest news'), notes);
+        A.ok(news.includes('NO WEB RESULTS VERIFIED') && !news.includes('SCHEDULE THIS JOB'),
+          'the same operator’s saved web instructions count even when the Inbox is generic or the proof is pending');
+      }
+      A.ok(!win._runEvidence({ toolTrace: [call('browser.get_text','read 10 chars (status unknown)')] }).web,
+        'visible text with no observed HTTP status is not verified research');
       const trace = [call('web_fetch', 'site declined (403)'), call('web_search', 'no results'), call('fs_read', '1 page')];
       win._state.proof.news = win._runEvidence({ toolTrace: trace, toolsOk: 3 });
       A.ok(win._resultHTML(linked, rec).includes('NO WEB RESULTS VERIFIED'), 'empty searches, denied pages and unrelated tools are not research');
@@ -394,6 +429,10 @@ const tick = () => new Promise(r => setTimeout(r, 15));
   S.job = { ...job, from: { line: 'another' } };
   WW._sendAgain(WW._floor().lines[0]);
   A.ok(!S.out && !S.draft[jobKey], 'a handed-on job never enters the retry box');
+  S.job = { ...job, entry: 'steptest' };
+  WW._sendAgain(WW._floor().lines[0]);
+  A.ok(!S.out && !S.draft[jobKey], 'a step test cannot launch a full delivery through retry');
+  A.ok(!WW._resultHTML(WW._floor().lines[0],S.job).includes('SEND IT AGAIN'),'no full run shortcut on a step test');
   S.job = job;
   WW._sendAgain(WW._floor().lines[0]);
   A.eq(S.draft[jobKey], job.text, 'empty inbox retains the retry until delivery');

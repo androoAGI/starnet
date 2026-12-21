@@ -83,6 +83,12 @@ async function main() {
   {
     const {state,c,d,apply}=fixture();
     const t=c.capture(d,0);
+    d.requireInput=true;
+    assert.match(c.capture(d,0).error,/other changes/);
+    assert.equal(routes.recorded(state.doc,{...JSON.parse(d.routeVersion),requireInput:true}),false);
+    await c.apply(t,'Do not overwrite the changed inbox requirement');
+    assert.equal(state.writes,0);
+    d.requireInput=false;
     d.tasks[1].text='Unrelated draft';d.dirty=true;
     assert.match(c.capture(d,0).error,/other changes/);
     await c.apply(t,'Obsolete');

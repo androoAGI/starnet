@@ -242,6 +242,10 @@ function twoStageFloor(hopBrief) {
     A.eq(s.final, s.hops[1].output, 'final is what reached the OUTBOX');
     A.eq(s.hops[1].edited, false);
     A.eq((await call('POST', '/api/routing/steptest/' + id + '/continue', {})).status, 409, 'continue on a finished test -> 409');
+    A.ok(s.jobId, 'the completed step test has a persistent job');
+    const retry = await call('POST', '/api/routing/sample', {line:lineId, text:'STEPTEST JOB: retry', retryOf:s.jobId});
+    A.eq(retry.status, 409, 'a direct retry cannot turn a step test into a full delivery');
+    A.ok(/Test to here/.test(retry.j.error), 'the refusal points to the safe way to retest');
     A.ok(typeof s.totalUsd === 'number' && s.limits && s.limits.maxUsdPerMessage > 0, 'the session reports its spend against the line budget');
   } finally {
     await stopChild(child);

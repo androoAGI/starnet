@@ -5718,8 +5718,8 @@ function channelResolveConsent(runId, promptId, decision) {
   finish(d);
   return true;
 }
-// unconditional hardline floor: protected files no flag (not even Full Access) can write. The authoritative
-// resolved-abs-path floor belongs in dispatch AFTER resolveInside; this catches the reachable relative cases.
+// Host-wide Full Access can reach project .env/.git on an agent's own job. External entries keep the
+// protected-file floor. Credential checks still apply to the resolved path in pathtrust.js.
 // UNTRUSTED-CONTENT TAINT (2026-07-25) — the classifier lives in sidecar/taint.js (pure + unit-tested); see
 // that file's header for the threat model and the deliberate v1 boundaries. ONE definition, shared by the
 // dispatch gate and the consent-broker predicates so the two can never disagree about what a taint revokes.
@@ -14842,7 +14842,7 @@ const ROUTES = [
     const backend = executionEnvironment.describe();
     const agents = [...agentRoster].map(([agentId, rec]) => {
       const environment = executionEnvironment.describeAgent(agentId);
-      return { agentId, environment, sshTarget: executionSettingsMod.targetFor(executionSettings, agentId), profile: executionProfiles.resolve(rec.executionProfile, {
+      return { agentId, name: rec.name, environment, sshTarget: executionSettingsMod.targetFor(executionSettings, agentId), profile: executionProfiles.resolve(rec.executionProfile, {
         approvalMode: rec.approvalMode,
         backendId: environment.effectiveBackend,
         physicalDesktopLease: false
@@ -15781,6 +15781,8 @@ async function runSampleJob(readArgs) {
     // WORKFLOWS (2026-09-30): what the job's record is kept under — the line's name as the window shows it, and the job it re-runs
     const jobName = String(body.name == null ? '' : body.name).replace(/\s+/g, ' ').trim().slice(0, 60);
     const retryOf = LineJobs.isId(body.retryOf) ? String(body.retryOf) : null;
+    const retryError = retryOf && LineJobs.sampleRetryError(lineJobsRead(retryOf), line);
+    if (retryError) return json(409, { ok: false, error: retryError });
     // the armed plan is the precondition — a sample with no line to ride is a lie, not a fallback run.
     let plan = null;
     try { plan = admit.getPlan(); }
@@ -17849,17 +17851,18 @@ const deskCodeStore = {
 const deskProof = deskProofMod.makeDeskProof({ desktop: DESK_SHELL_PROOF, ipcToken: IPC_TOKEN, now: () => Date.now(), store: deskCodeStore,
   announce: DESKTOP_SHELL ? null : announceDeskCode });
 // said in a Full Access confirmation that also moves the agent's reach from TRUSTED PROJECT to THIS COMPUTER (fullAccessReach)
-const DESK_WHOLE_COMPUTER = '\n\nIts reach becomes THIS COMPUTER: every path on this computer except the protected ones, no longer only its project folders. To keep it to its project folders, pick TRUSTED PROJECT in its dossier afterwards.';
+const DESK_WHOLE_COMPUTER = '\n\nIts reach becomes THIS COMPUTER, no longer only its project folders. This can include .env and .git files. Credential protections still apply. To limit it to approved folders again, choose TRUSTED PROJECT in its dossier.';
 // What the confirmation says, composed HERE from what the station holds (never from the request's own words): the shell
 // shows exactly this text in its dialog, and the station refuses an approval for any other text (deskProof.approve).
 function deskWords(action, d) {
   const o = d || {};
+  if (action === 'crew-access') return o;
   const who = o.agentName ? '"' + o.agentName + '"' : 'this agent';
   switch (action) {
     case 'bypass-on': return { title: 'StarNet — turn on FULL BYPASS', verb: 'Turn on FULL BYPASS',
-      summary: 'Turn on FULL BYPASS for every agent?\n\nEvery agent, on every surface (chat, Telegram, routines, the night shift), will run commands, change files and use your connected accounts without asking you first, until you turn it off in Settings › Permissions.' };
+      summary: 'Turn on FULL BYPASS for every agent?\n\nAgents can run commands, change files and use connected accounts without routine approvals, including on unattended jobs. Reach limits, credential protections and separate confirmations still apply. Turn it off in Settings › Permissions.' };
     case 'consent-full': return { title: 'StarNet — give Full Access', verb: 'Give Full Access',
-      summary: 'Give ' + who + ' FULL ACCESS?\n\nIt will run every tool, command and file change without asking you, in this task and every later one, until you set it back to ask first.' + (o.whole ? DESK_WHOLE_COMPUTER : '') + (o.tool ? '\n\nIt is asking to use: ' + o.tool : '') };
+      summary: 'Give ' + who + ' FULL ACCESS?\n\nIt can use available tools without routine approval in this and future tasks, including unattended work, until you set it back to ask first. Separate confirmations still apply.' + (o.whole ? DESK_WHOLE_COMPUTER : '') + (o.tool ? '\n\nIt is asking to use: ' + o.tool : '') };
     case 'consent-always': return { title: 'StarNet — always allow', verb: 'Always allow',
       summary: 'Always allow ' + who + ' to ' + (o.tool ? 'use "' + o.tool + '"' : 'do this') + (o.scope ? ' (' + o.scope + ')' : '') + ' without asking?\n\nThe permission stays until you remove it in Settings › Permissions.' };
     case 'servicekey-unattended': return { title: 'StarNet — let agents use a key unattended', verb: 'Allow unattended',
@@ -17897,10 +17900,10 @@ function deskWords(action, d) {
       summary: 'This backup pre-approves ' + o.count + ' permission' + (o.count === 1 ? '' : 's') + ' this station does not have yet:\n' + o.list + '\n\nRestore ' + (o.count === 1 ? 'it' : 'them') + '? Agents will use ' + (o.count === 1 ? 'it' : 'them') + ' without asking.' };
     // review2 #6: a Full Access agent whose instructions, model, provider or skills changed keeps Full Access only on a yes
     case 'approval-full': if (o.keep) return { title: 'StarNet — keep Full Access', verb: 'Keep Full Access',
-      summary: 'Keep FULL ACCESS for ' + o.names + ' with what now drives ' + (o.count === 1 ? 'it' : 'them') + '?\n\n' + (o.count === 1 ? 'It' : 'They') + ' will run every tool, command and file change without asking you. Model: ' + o.model + '.'
+      summary: 'Keep FULL ACCESS for ' + o.names + ' with what now drives ' + (o.count === 1 ? 'it' : 'them') + '?\n\n' + (o.count === 1 ? 'It' : 'They') + ' can use available tools without routine approval. Separate confirmations still apply. Model: ' + o.model + '.'
         + (o.excerpt ? '\n\nInstructions (start):\n' + o.excerpt : '') + '\n\nSay no and ' + (o.count === 1 ? 'it asks' : 'they ask') + ' first from now.' };
       return { title: 'StarNet — give Full Access', verb: 'Give Full Access',
-      summary: 'Give FULL ACCESS to ' + o.names + '?\n\n' + (o.count === 1 ? 'It' : 'They') + ' will run every tool, command and file change without asking you, until you set ' + (o.count === 1 ? 'it' : 'them') + ' back to ask first.' + (o.whole ? DESK_WHOLE_COMPUTER : '') };
+      summary: 'Give FULL ACCESS to ' + o.names + '?\n\n' + (o.count === 1 ? 'It' : 'They') + ' can use available tools without routine approval until you set ' + (o.count === 1 ? 'it' : 'them') + ' back to ask first. Separate confirmations still apply.' + (o.whole ? DESK_WHOLE_COMPUTER : '') };
     case 'remote-enable': return { title: 'StarNet — turn on Remote', verb: 'Turn on Remote',
       summary: 'Turn on StarNet Remote?\n\nThis station will connect out to ' + (o.relay || 'its relay') + ' so the phones you pair and approve here can reach it from anywhere.' };
     case 'remote-pair': return { title: 'StarNet — pair a phone', verb: 'Make a pairing code',
@@ -17940,7 +17943,7 @@ function deskWords(action, d) {
       summary: 'Keep ' + o.fence + ' to TRUSTED PROJECT?\n\nIt will reach only the project folders you approve, no longer the rest of this computer. You can give it THIS COMPUTER again in its dossier.' };
       return { title: 'StarNet — widen what an agent can reach', verb: 'Allow',
       // final review B5: a Full Access raise confirmed with the profile is asked as one plain question (o.question)
-      summary: (o.question ? String(o.question) : 'Let ' + o.names + '?') + '\n\nTHIS COMPUTER reaches every path on this computer except the protected ones, a trusted project reaches the project folders you approve, and Remote SSH runs on the machine you name.' };
+      summary: (o.question ? String(o.question) : 'Let ' + o.names + '?') + '\n\nTHIS COMPUTER allows local files beyond approved folders. Full Access can include .env and .git files. Credential protections still apply. Trusted Project limits files to approved folders. Remote SSH runs on the machine you name.' };
     default: return { title: 'StarNet — confirm', summary: 'Confirm this change?', verb: 'Confirm' };
   }
 }
@@ -20573,12 +20576,14 @@ async function handleRoster(req, res) {
   let body;
   try { body = JSON.parse(await readBody(req, 2 << 20, res)); }
   catch (e) { if (res.headersSent) return; return json(400, { error: 'bad json' }); }   // over-limit already answered 413
-  // STRICT VALIDATION (HOSTILE_QA P1-2): a malformed body must NEVER be coerced to [] and persisted —
-  // that silently wipes the user's whole crew roster (this route replaces the entire store each push).
-  // The only legitimate caller (frontend pushRoster()) ALWAYS sends a non-empty array whose first member
-  // is the hero — liveAgents() can never be empty (registerHero seeds it) — so an empty or missing/typeless
-  // `agents` is by definition malformed, not a "clear roster" intent. Reject rather than destroy.
+  // A preset edits only the permissions on the exact existing roster. A normal replacement must never clear it.
   if (!body || typeof body !== 'object' || Array.isArray(body)) return json(400, { error: 'agents must be an object body' });
+  if (Object.hasOwn(body, 'crewAccess')) return require('./crew-access.js').applyCrewAccess(body.crewAccess, {
+    roster: agentRoster, raw: agentRosterRaw, pending: agentRosterReachPending, save: saveAgentRoster, json, fits: deskWordsShownWhole, fullAccessReach,
+    blocked: authoritySeal.held || (workspaceDegraded || !stationLife.station() || agentRosterHeld ? 'The station cannot save crew access right now.' :
+      FULL_ACCESS || masterBypassOn() ? 'The station override is on.' : ''),
+    confirm: (scope, words) => deskGate(req, res, 'crew-access', scope, words)
+  });
   if (!Array.isArray(body.agents)) return json(400, { error: 'agents must be an array' });
   if (body.agents.length === 0) return json(400, { error: 'agents must not be empty' });   // no legit caller clears the roster; refuse the wipe
   for (const a of body.agents) {
@@ -20647,11 +20652,7 @@ async function handleRoster(req, res) {
     const id = String((a && a.agentId) || '');
     if (a && a.approvalMode === 'full' && !(previousRoster.get(id) && previousRoster.get(id).approvalMode === 'full')) raised.push(id);
   }
-  /* A WIDER EXECUTION PROFILE IS A RAISE TOO (fix-sec2 review 7). THIS COMPUTER reaches host paths, a trusted project the
-     approved folders, Remote SSH another machine; Station Gear and Safe Cell are the narrow ones. A push that asks for
-     it (raiseProfile: [ids], sent by the dossier's profile picker) is confirmed at the desk; any other push keeps the
-     profile the station holds (named in `profileClamped`). Narrowing is never refused. One confirmation covers a push
-     that asks for both raises. */
+  // Confirm an explicit widening at the desk. Under Full, even Station Gear and Safe Cell can expand local access.
   const rowOf = id => incomingRows.find(x => String((x && x.agentId) || '') === id) || {};
   const nameOf = id => '"' + deskProofMod.cutPoints(String(rowOf(id).name || id), 40) + '"';
   const profileOf = row => executionProfiles.normalizeId(row && row.executionProfile);
@@ -20677,13 +20678,15 @@ async function handleRoster(req, res) {
     });
     agentRosterReachPending = still;
   }
-  const widened = [];
+  const widened = [], gains = new Map(), bypass = FULL_ACCESS || masterBypassOn();
   for (const a of incomingRows) {
     const id = String((a && a.agentId) || ''), prev = previousRoster.get(id);
     // a NEW agent with the product's own default (TRUSTED PROJECT: every summon, onboarding's Overseer, CLI awaken) is
     // not a raise (fix-sec2 review2, breakage 1); widening an agent the station already holds still asks
     if (!prev && profileOf(a) === NEW_AGENT_EXECUTION_PROFILE) continue;
-    if (NARROW_EXECUTION_PROFILES.indexOf(profileOf(a)) < 0 && !(prev && prev.executionProfile === profileOf(a))) widened.push(id);
+    const gain = require('./crew-access.js').localGain(prev?.executionProfile, profileOf(a), !!bypass || a.approvalMode === 'full');
+    if (gain) gains.set(id, gain);
+    if (gain || (NARROW_EXECUTION_PROFILES.indexOf(profileOf(a)) < 0 && !(prev && prev.executionProfile === profileOf(a)))) widened.push(id);
   }
   /* WHICH QUESTION IS ASKED IS DECIDED BY THE BODY ALONE (review2, breakage 2). It used to be decided in part by whether a
      desk proof header was present, so the replay of a confirmed Full Access raise took the combined branch, its proof
@@ -20696,22 +20699,21 @@ async function handleRoster(req, res) {
     const askingRaise = raised.length > 0 && raised.some(id => askedRaise.has(id));
     if (widened.some(id => askedProfile.has(id) || askedRaise.has(id))) {
       // the profile is confirmed here; a Full Access raise in the same push is confirmed with it (one dialog, both named)
-      const profiles = widened.map(id => nameOf(id) + ' use the ' + executionProfiles.resolve(profileOf(rowOf(id)), {}).label + ' profile');
+      const label = id => executionProfiles.resolve(profileOf(rowOf(id)), {}).label;
+      const profiles = widened.map(id => nameOf(id) + ' use the ' + label(id) + ' profile');
       if (askingRaise) profiles.unshift('FULL ACCESS for ' + raised.map(nameOf).join(', '));
-      const scope = widened.map(id => id + '=' + profileOf(rowOf(id))).sort().join(',') + (askingRaise ? '|full:' + raised.slice().sort().join(',') : '');
+      const scope = crypto.createHash('sha256').update(JSON.stringify([bypass, widened.map(id => [previousRoster.get(id), rowOf(id)]), askingRaise ? raised : []])).digest('hex');
       // final review B5: 'Let FULL ACCESS for "Overseer", and "Overseer" use the ...' read garbled; ask it as one question
       let question = '';
       if (askingRaise) {
-        const label = id => executionProfiles.resolve(profileOf(rowOf(id)), {}).label;
         const both = widened.filter(id => raised.indexOf(id) >= 0);
         const parts = both.map(id => nameOf(id) + ' FULL ACCESS and the ' + label(id) + ' profile')
           .concat(raised.filter(id => both.indexOf(id) < 0).map(id => nameOf(id) + ' FULL ACCESS'))
           .concat(widened.filter(id => both.indexOf(id) < 0).map(id => nameOf(id) + ' the ' + label(id) + ' profile'));
         question = 'Give ' + parts.join(', and ') + '?';
       }
-      // THE WAY BACK TO THE FENCE (audit 11-22): THIS COMPUTER → TRUSTED PROJECT still asks the desk, but it is asked as what it is
-      // (keeping an agent to its project folders), never as "widen … Allow", so a Commander putting the fence back is not
-      // read a grant and does not decline it by mistake
+      if (gains.size) question = (question || 'Let ' + profiles.join(', and ') + '?') + '\n\n' + [...gains].map(([id, text]) => nameOf(id) + ' — ' + text).join('\n');
+      if (gains.size && !deskWordsShownWhole(deskWords('execution-profile', { question }).summary)) return json(409, { ok:false, error:'Review one profile change at a time.' });
       const fence = !askingRaise && widened.every(id => { const p = previousRoster.get(id); return !!p && p.executionProfile === 'this-computer' && profileOf(rowOf(id)) === 'trusted-project'; });
       if (!deskGate(req, res, 'execution-profile', scope, { names: profiles.join(', and '), question, fence: fence ? widened.map(nameOf).join(', ') : '' })) return;
       if (askingRaise) raised.length = 0;   // confirmed with the profile above
@@ -20733,13 +20735,7 @@ async function handleRoster(req, res) {
       incomingRows = incomingRows.map(a => (a && keep.has(String(a.agentId || ''))) ? Object.assign({}, a, { approvalMode: 'ask' }) : a);
     }
   }
-  /* WHAT DRIVES A FULL ACCESS AGENT IS PART OF ITS FULL ACCESS (fix-sec2 review2 #6). Full Access was bound to the agent's
-     id alone, so a push could rewrite a Full Access agent's instructions, or point it at another model or provider, and it
-     kept running every tool with no card, on every surface, under words the Commander never saw. A push that changes
-     what drives an agent the station holds at Full Access (fullAccessDriveOf: its own instructions, model, provider,
-     skills) keeps Full Access only when it asks to (keepFull: [ids], sent by the page when the Commander edits the
-     agent) and the desk confirms, showing the new instructions; any other such push drops the agent to ask-first, named
-     in `clamped`. Under the desktop shell, the key GET / serves (CLIENT_TOKEN: the CLI, the bridges, any command an agent
+  /* Under the desktop shell, the key GET / serves (CLIENT_TOKEN: the CLI, the bridges, any command an agent
      runs) cannot change a Full Access agent's persona at all without dropping it.
      FULL ACCESS IS LOCKED ON (owner decision 2026-11-19, Andrew: "once the user sets it to Full Access it should be locked
      on full power"). That rule, as 0.15.2 and 0.15.3 shipped it, also asked the desk to "keep Full Access" whenever the
@@ -23232,10 +23228,10 @@ async function runOnceCore(o) {
       return backgroundOwnsLocalUrl(st, url, loopbackListenerProbe);
     }
   };
-  runStationBrowser = await browserViews.sessionForRun({ agentId, runId, interactive: surface === 'interactive' && o.stationBrowser === true, loginPrompt: o.loginPrompt,
+  runStationBrowser = await browserViews.sessionForRun({ agentId, runId, interactive: surface === 'interactive' && o.stationBrowser === true && !ProjectTools.workflowWebAllowed(o, capLine, isTask, trigger), loginPrompt: o.loginPrompt,
     // the station browser is busy with another run: this run browses in a private browser built exactly as below
     makePrivate: () => browserInternals.makeBrowserSession(runBrowserDeps) });
-  runBrowser = makeBrowserTools(Object.assign({ session: runStationBrowser || undefined }, runBrowserDeps));
+  runBrowser = makeBrowserTools(Object.assign(runBrowserDeps, { session: runStationBrowser || undefined }));
   runBrowser.register(registry);   // browser.* + isolated browser.test_* automation
   if (!runStationBrowser) browserViews.registerRun({ agentId, runId, session: runBrowser.session });   // a private browser: the Commander may still watch it
   makeDesktopTools({ allowRemoteDesktop: DESKTOP_SHELL }).register(registry);
@@ -23841,6 +23837,7 @@ async function runOnceCore(o) {
   const leanRun = !!(localFit && localFit.lean);
   const projectionAgent = { id: agentId };
   const projectionOrigin = { surface, floorless: !!o.floorless, ownerTrusted, trigger, cronJobId: o.cronJobId, isTask, station: o.station,
+    workflowWeb: ProjectTools.workflowWebAllowed(o, capLine, isTask, trigger),
     extraObjects: o.extraObjects, unattendedGrants, enabledToolsets: o.enabledToolsets, groupTools: Array.isArray(o.groupTools) ? o.groupTools : undefined };
   const projectionRole = { lead: !!o.lead, delegatedBy: o.delegatedBy || '' };
   const projectionFacts = {
@@ -23873,6 +23870,8 @@ async function runOnceCore(o) {
     projectionFacts.availability = Object.assign({}, availability, { spotifyConnected });
     projection = ProjectTools.projectTools(projectionAgent, projectionOrigin, projectionRole, projectionFacts);
   }
+  // No implied access to station sign-ins. Both private session paths retain the same options until first use.
+  if (projection.researchOnly) runBrowserDeps.persistentProfile = null;
   const station = projection.station;
   let resolved = projection.resolved;
   const preAuthorityTools = projection.preAuthorityTools;

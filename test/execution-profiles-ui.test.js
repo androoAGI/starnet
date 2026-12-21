@@ -16,7 +16,7 @@ A.ok(/routes next command to/.test(ui) && /availability/.test(ui), 'Settings sho
 A.ok(!/backend change requires a station restart/.test(ui), 'profile selection is not falsely described as a boot-only setting');
 A.ok(/never grants real mouse, keyboard, or screen control/.test(ui), 'profile card names the separate desktop lease');
 A.ok(/FULL ACCESS/.test(ui) && /whole local computer/.test(ui), 'approval copy names the host-wide authority honestly');
-A.ok(/protected files, arbitrary commands, visible apps/.test(ui), 'Settings states the concrete Full Power reach');
+A.ok(/project \.env and \.git files, commands, visible apps/.test(ui) && ui.includes("credential limits still apply"), 'Settings states the concrete Full Power reach');
 A.ok(/executionProfile: executionProfileOf\(a\)/.test(app), 'profile persists in the browser save and roster push');
 A.ok(/setAgentExecutionProfile/.test(app), 'profile has an independent app setter');
 A.ok(/approvalMode: .*executionProfile:/.test(app), 'approval and profile ride the roster as separate fields');
