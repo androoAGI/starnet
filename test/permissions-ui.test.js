@@ -38,7 +38,8 @@ const slider = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'ac
 ok(/current: activePosture\(\)/.test(src) && slider.includes("live.lock || live.label || 'CUSTOM'"), 'a hand-tuned station reads CUSTOM');
 ok(src.includes('await access.config.setCrewAccess(present.slice(), P)') && appSrc.includes('CrewAccess.applyCrew(crew, choice,'),
   'crew presets use one confirmed roster patch for the exact crew');
-ok(!src.includes('Permissions presets also set autonomy.') && !slider.includes('choice.profile') &&
+ok(!/Permissions presets also set autonomy|Changing Permissions can also change autonomy|This choice also changes the station.s autonomy/i.test(src) &&
+  src.includes('Changing crew access leaves Autonomy unchanged.') && src.includes('Autonomy stays unchanged.') && !slider.includes('choice.profile') &&
   slider.includes('const expected = plan(members, choice.id)'), 'the client verifies the individual reaches, not a single hard-coded host profile');
 ok(/CrewAccess\.mount\(postureWrap, STATION_POSTURES, applyPosture, sfx\)/.test(src) && slider.includes('type="range"'),
   'the three settings drive one range control');

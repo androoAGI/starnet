@@ -81,9 +81,9 @@ ok(!/connected\s*\?\s*connLabel[\s\S]{0,160}p\.id\s*===\s*'ollama'\s*\?\s*'[^']*
 // offers no ＋ ADD KEY / ⏼ SIGN IN of its own.
 ok(/customEndpointInputHtml\('prov-base-in-custom'\)/.test(station) && !/customEndpointInputHtml\('base-in-new'\)/.test(station), 'the CUSTOM card is the one CUSTOM add form, and it takes the endpoint URL');
 ok(/if \(provider === 'custom'\) return saveCustomEndpoint\(/.test(station), 'the CUSTOM save stores the endpoint before any key');
-ok(/if \(provider === 'custom'\) return '<div class="key-empty"><p>' \+ ADD_ON_CARD/.test(station), 'API KEYS never renders a second CUSTOM add form');
+ok(station.includes("if (provider === 'custom') return '';"), 'API KEYS never renders a second CUSTOM add form');
 ok(/!hasAddProvider && !cardOffersAdd\(addProvider\)\) rows\.push\(addKeyHtml/.test(station), 'the API KEYS add row is dropped when the provider card offers ＋ ADD KEY / ⏼ SIGN IN');
-ok(/const ADD_ON_CARD = 'Add a key on a provider card above\.'/.test(station) && /if \(!keys\.length\) return \(cardOffersAdd\(addProvider\)/.test(station), 'the empty API KEYS state is one line pointing at the cards');
+ok(station.includes("if (!keys.length) return (cardOffersAdd(addProvider) || !providerAcceptsKey(addProvider)) ? '' : addKeyHtml(addProvider, true);"), 'empty accounts leave no generic instructions; a provider without a card still gets a form');
 ok(/>✎ ENDPOINT URL<\/button>/.test(station) && !/✎ STATION LINK/.test(station), 'the saved CUSTOM row edits its address under ✎ ENDPOINT URL');
 ok(/↻ SPARE KEYS/.test(station) && !/↻ BACKUPS/.test(station), 'the key pool reads ↻ SPARE KEYS, not BACKUPS (STATION BACKUP is a different thing)');
 ok(/retry ✎ ENDPOINT URL before running/.test(harness), 'the desktop endpoint error names the ✎ ENDPOINT URL key');
@@ -91,10 +91,8 @@ ok(/data-act="baseurl-edit" data-i="' \+ i \+ '" data-tip="[^"]+">✎ ENDPOINT U
 ok(/a spare key was rejected/.test(harness) && /your previous spare keys are unchanged/.test(harness) && !/backup key|backup pool is/.test(harness), 'a rejected ↻ SPARE KEYS save names spare keys, never a backup pool');
 ok(/set your fallback models to/.test(fs.readFileSync(path.join(__dirname, '..', 'sidecar', 'tools', 'builtin', 'station-control.js'), 'utf8')), 'the fallback.set approval card names FALLBACK MODELS, the heading AI & MODELS shows');
 ok(!/while keeping your ChatGPT sign-in connected/.test(station), 'the add-key copy never claims a ChatGPT sign-in');
-// org P04 (g4 final round): "Add it on its card above" pointed at whatever card sat above it — the no-key line is a real door
-// that lands ON the selected provider's card (focusProvider: the error doors' scroll + mark), in reading-size words
-ok(/else if \(addProvider === active && \(providerAcceptsKey\(addProvider\) \|\| addProvider === 'starnet'\) && !hasAddProvider\) rows\.push\(selectedSetupLineHtml\(addProvider, provName\(addProvider\), creditsProv\.state\)\);/.test(station)
-  && !/Add it on its card above/.test(station), 'the selected provider\'s no-key line names its card as a door, never "its card above"');
+ok(station.includes("id === 'starnet' || (providerAcceptsKey(id) && cardOffersAdd(id))) && !keysFor(id).length") &&
+  station.includes("selectedSetupLineHtml(id, provName(id), creditsProv.state)"), 'a missing credential gives the selection one direct setup action');
 // (wiring) the line names what THAT card is missing: STARNET MANAGED takes no key (its card offers ↗ LINK STATION), CUSTOM's
 // key is optional and its card reads ○ NO ENDPOINT — "has no key yet" + "ADD IT" sent both to a card with no such field
 ok(/return !isOAuthProvider\(provider\) && provider !== 'ollama' && provider !== 'claude-cli' && provider !== 'antigravity' && provider !== 'starnet';/.test(station), 'STARNET MANAGED (and ANTIGRAVITY, agy’s own sign-in) never counts as a key provider (agrees with harness providerNeedsKey)');
@@ -103,32 +101,48 @@ ok(/return !isOAuthProvider\(provider\) && provider !== 'ollama' && provider !==
   const src = station.slice(at, station.indexOf('\n  }\n', at) + 4);
   const line = new Function('esc', src + '\nreturn selectedSetupLineHtml;')(s => String(s));
   const sn = line('starnet', 'STARNET MANAGED', 'linkable');
-  ok(/The selected provider, STARNET MANAGED, isn’t linked yet\./.test(sn) && /▸ LINK IT ON THE STARNET MANAGED CARD/.test(sn) && !/no key|ADD IT/.test(sn), 'unlinked STARNET MANAGED: "isn’t linked yet" + LINK IT, never a key');
+  ok(sn.includes('data-provider="starnet"') && sn.includes('>STARNET MANAGED · Link station ›') && !/key/i.test(sn), 'unlinked credits offer linking without a key');
   ok(line('starnet', 'STARNET MANAGED', 'linked') === '' && line('starnet', 'STARNET MANAGED', 'saved') === '', 'a linked or saved StarNet link owes no line');
   const cu = line('custom', 'CUSTOM', 'absent');
-  ok(/The selected provider, CUSTOM, has no endpoint yet\./.test(cu) && /▸ SET IT ON THE CUSTOM CARD/.test(cu) && !/no key/.test(cu), 'CUSTOM without an endpoint: "has no endpoint yet"');
+  ok(cu.includes('data-provider="custom"') && cu.includes('>CUSTOM · Set endpoint ›') && !/key/i.test(cu), 'custom needs an endpoint, not necessarily a key');
   const or = line('openrouter', 'OPENROUTER', 'absent');
-  ok(/The selected provider, OPENROUTER, has no key yet\./.test(or) && /data-act="to-prov-card" data-provider="openrouter">▸ ADD IT ON THE OPENROUTER CARD</.test(or), 'a key provider keeps "has no key yet" + ADD IT, landing on its card');
+  ok(or.includes('data-act="to-prov-card" data-provider="openrouter"') && or.includes('>OPENROUTER · Add key ›'), 'a missing provider key gets a direct action');
 }
 ok(/body\.querySelectorAll\('\[data-act="to-prov-card"\]\[data-provider\]'\)\.forEach\(b => b\.addEventListener\('click', \(\) => \{ sfx\('click'\); focusProvider\(b\.dataset\.provider\); \}\)\);/.test(station), 'that door lands on the provider\'s card through focusProvider');
-// FOUR WAYS IN, FOUR CARDS (2026-12-07, Andrew: "the ai and models drop downs are confusing and ugly ... not direct, not easy to
-// navigate"; it replaces the 11-11 strip of leftover names). Organization only: every provider card is still drawn, inside
-// the card of its group; a group's head claims no connection state of its own (SET UP is the cards' own bookkeeping).
+// Render the group summaries with controlled provider states, without credentials or network access.
 {
   const css = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'css', 'settings.css'), 'utf8');
   const appCss = readAppCss();
   const at = station.indexOf('  const provFoldOpen = new Map();');
   const fn = station.slice(at, station.indexOf('    function providerCardHtml(p, pi) {', at));
-  ok(at > 0 && fn.length > 400 && fn.length < 2600, 'sliced providersHtml\'s grouping (' + fn.length + ' chars)');
+  ok(at > 0 && fn.length > 400 && fn.includes("function providersHtml()"), 'sliced providersHtml\'s grouping (' + fn.length + ' chars)');
   ok(/const html = cards\.map\(\(p, pi\) => providerCardHtml\(p, pi\)\);/.test(fn), 'every provider card is drawn, whichever group card is open');
   ok(/return PROVIDER_GROUPS\.map\(g => \{/.test(fn) && /if \(!mine\.length\) return '';/.test(fn), 'one card per way in that has a provider');
   ok(/const have = mine\.filter\(pi => setUp\[cards\[pi\]\.id\]\), rest = mine\.filter\(pi => !setUp\[cards\[pi\]\.id\]\);/.test(fn) && /have\.concat\(rest\)\.map\(pi => html\[pi\]\)\.join\(''\)/.test(fn),
     'inside a group the set-up cards come first, and none is left out');
-  ok(/const open = provFoldOpen\.has\(g\.id\) \? provFoldOpen\.get\(g\.id\) : mine\.some\(pi => unsure\[cards\[pi\]\.id\] \|\| needsYou\[cards\[pi\]\.id\]\);/.test(fn),
-    'a group opens by itself only when a card in it needs the Commander; one the Commander opened or closed stays that way');
-  ok(/'<details class="prov-fold prov-way" data-group="' \+ esc\(g\.id\) \+ '"' \+ \(open \? ' open' : ''\) \+ '>'/.test(fn), 'the group card is a fold');
-  ok(/<span class="prov-fold-names">' \+ esc\(g\.label\) \+ '<\/span>/.test(fn) && /\(have\.length \? 'SET UP · ' \+ have\.map\(pi => esc\(cards\[pi\]\.name\)\)\.join\(', '\) : esc\(g\.note\)\)/.test(fn),
-    'the head names the way in, then what is set up in it or the one plain line');
+  const group = { id: 'key', label: 'API keys', note: 'Add key' };
+  const cards = [{ id: 'a', name: 'First' }, { id: 'b', name: 'Second' }];
+  const { draw, folds } = new Function('groupedProviders', 'PROVIDER_GROUPS', 'providerGroupOf', 'activeProv', 'EasyPanel', 'esc',
+    fn + '    function providerCardHtml(p) { setUp[p.id] = p.saved; unsure[p.id] = p.unknown; needsYou[p.id] = p.pending; refused[p.id] = p.rejected; return "<b>" + p.id + "</b>"; }\n  }\nreturn {draw: providersHtml, folds: provFoldOpen};'
+  )(() => cards, [group], () => group, () => 'a', { settingIcon: () => '' }, String);
+  const expanded = () => draw().includes('data-group="key" open>');
+  const summary = () => draw().split('</summary>')[0];
+  ok(draw().startsWith('<details class="prov-fold prov-way" data-group="key">') && summary().includes('>API keys<') && summary().includes('>Add key<'), 'an empty group offers one action');
+  cards[1].unknown = true;
+  ok(!expanded() && summary().includes('>Check status<'), 'a background check does not unfold the card list');
+  cards[1].saved = true;
+  ok(summary().includes('>Second<') && draw().includes('<b>b</b><b>a</b>'), 'a single saved provider is named and drawn first');
+  cards[0].saved = true;
+  ok(summary().includes('>2 providers<') && !/First|Second/.test(summary()), 'multiple providers use a count instead of wrapping names');
+  cards[1].rejected = true;
+  ok(summary().includes('>Check key<'), 'a rejected key stays visible in the collapsed group');
+  cards[0].pending = true;
+  ok(expanded() && summary().includes('>Sign-in<'), 'a sign-in requiring action is visible immediately');
+  folds.set('key', false);
+  ok(!expanded(), 'manually closing a sign-in survives repaint');
+  cards[0].pending = false;
+  folds.set('key', true);
+  ok(expanded(), 'manually opening a quiet group survives repaint');
   ok(!/CONNECTED|READY|VERIFIED/.test(fn.replace(/\/\*[\s\S]*?\*\//g, '')), 'the head claims no connection state of its own');
   ok(/'<div class="prov-fold-body">' \+ have\.concat\(rest\)\.map\(pi => html\[pi\]\)\.join\(''\) \+ '<\/div><\/details>'/.test(fn), 'the cards inside are the same cards');
   ok(/setUp\[p\.id\] = !!\(credentialSaved \|\| configured \|\| codexDead \|\| cardFlow \|\| claudeBox\);/.test(station)
@@ -171,7 +185,7 @@ ok(/const TAKE_OVER = \['pointerdown', 'wheel', 'keydown'\];/.test(station) && /
 // (wiring) one key box per provider card: the STARNET credits notice sends "your own key" to the cards (add, then select),
 // never to API KEYS, which has no add box for another provider and no switch
 ok(!/switch to your own key under API KEYS above/.test(station) && (station.match(/You can always switch to your own key: add it on a provider card above, then select that card\./g) || []).length === 2, 'both credits notices point your own key at a provider card');
-ok(/\.settings-console \.key-empty\.key-goto p \{ font-size: 16px;[^}]*opacity: 1; \}/.test(fs.readFileSync(path.join(__dirname, '..', 'frontend', 'css', 'settings.css'), 'utf8')), 'the no-key line reads at the paragraphs\' size, not the dim 12px empty-state voice');
+ok(/& \.set-current \{[^}]*font-size: 17px;[^}]*overflow-wrap: anywhere;/.test(fs.readFileSync(path.join(__dirname, '..', 'frontend', 'css', 'settings.css'), 'utf8')), 'the setup action wraps at reading size');
 {
   const src = station.slice(station.indexOf('  function normEndpoint(raw) {'), station.indexOf('  function addKeyHtml('));
   const norm = new Function(src.slice(0, src.indexOf('\n  }\n') + 4) + '\nreturn normEndpoint;')();

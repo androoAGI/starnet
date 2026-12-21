@@ -119,7 +119,7 @@ body.refit-on .refit-overlay {
     & .refit-top .bb { min-height: 32px; }
     & .refit-top #refit-done { padding-inline: 16px; }
     & .refit-dock:not(.is-collapsed) {
-      --rail-size: calc(87px * var(--sn-unzoom, 1));
+      --rail-size: max(94px, calc(87px * var(--sn-unzoom, 1)));
       width: min(calc(486px * var(--sn-unzoom, 1)), 47%); box-sizing: border-box;
       padding-left: var(--rail-size);
       & nav.refit-library-tabs[aria-label] {
@@ -220,16 +220,21 @@ body.refit-on .refit-overlay {
   }
 }
 
+body.refit-on .refit-overlay .refit-dock .bb.refit-painttarget {
+  letter-spacing: 0; padding-inline: 2px; min-width: 0;
+}
+
 /* Balance a long census on two lines within the existing header. */
 body.refit-on .refit-overlay {
   @media (min-width: 1001px) {
     & .refit-top .refit-sub {
-      white-space: normal; text-wrap: balance; line-height: 1.2; max-height: 48px;
+      white-space: normal; text-wrap: balance; line-height: 1.18; letter-spacing: .5px; max-height: 48px;
     }
   }
   @media (min-width: 1260px) and (max-width: 1366px) {
     & .refit-top { gap: 5px; }
-    & .refit-top .bb { padding-inline: 8px; }
+    & .refit-top .bb { padding-inline: 6px; }
+    & .refit-top .refit-title .refit-symbol { display: none; }
   }
   @media (min-width: 1001px) and (max-width: 1259px) {
     & .refit-top { padding-inline: 6px; gap: 3px; }
@@ -237,5 +242,10 @@ body.refit-on .refit-overlay {
     & .refit-top .refit-title { padding-inline: 5px; font-size: 18px; }
     & .refit-top .refit-title .refit-symbol { display: none; }
     & .refit-top .refit-zoomlvl { min-width: 41px; }
+  }
+  @media (min-width: 1001px) and (max-width: 1160px) {
+    /* The open tool shelf already identifies Build. Reserve the row for the station and its actions. */
+    & .refit-top .refit-title { display: none; }
+    & .refit-top .refit-sub { font-size: 14px !important; letter-spacing: 0; }
   }
 }

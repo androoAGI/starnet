@@ -22,14 +22,16 @@
     // ONE dossier section, three stacked blocks (RUNS · SLAG · INSIGHTS) under the sub-header
     // vocabulary the SKILL LIBRARY uses. Each block keeps its OWN host (#lb-list / #lb-slag /
     // #lb-insights) so a mid-fetch agent switch can't write into a sibling's list.
+    // Keep .sec-l just the jump label. The issue log is station-wide, unlike runs and insights.
+    const heading = (icon, label, scope) => '<div class="sec">' +
+      (typeof RailIcons !== 'undefined' ? RailIcons.svg(icon) : '') +
+      '<span class="sec-l">' + label + '</span><span class="sec-r"></span><span class="rec-scope">' + esc(scope) + '</span></div>';
     const secLogbook =
-      '<div class="sec"><span class="sec-l">RUNS</span><span class="sec-r"></span><span class="sec-nd"></span></div>' +
-      '<p class="sk-note">Real work by <b>' + esc(nm) + '</b>, newest first — runs that used tools, produced files, were delegated by another agent, or failed. Chat-only replies are folded at the bottom.</p>' +
+      heading('clock', 'RUNS', nm) +
       '<div id="lb-list" class="mc-list"><span class="loading pulse">loading…</span></div>' +
-      '<div class="sec"><span class="sec-l">RUN ISSUES</span><span class="sec-r"></span><span class="sec-nd"></span></div>' +
-      '<p class="sk-note">Review why a run ended without a result and what to try next.</p>' +
+      heading('flag', 'RUN ISSUES', 'Station') +
       '<div id="lb-slag" class="mc-list"><span class="loading pulse">loading…</span></div>' +
-      '<div class="sec"><span class="sec-l">INSIGHTS</span><span class="sec-r"></span><span class="sec-nd"></span></div>' +
+      heading('grid', 'INSIGHTS', nm) +
       '<div id="lb-insights" class="mc-list"><span class="loading pulse">loading…</span></div>';
     const sections = [
       { id: 'logbook', label: 'LOGBOOK', glyph: '▦', desc: 'Run history for ' + nm + ' — real work, dead-run post-mortems, and outcome insights.',
@@ -59,7 +61,7 @@
     }
     function insightsHtml(j) {
       j = j || {};
-      if (!j.totalRuns) return '<div class="fb-empty">NO DATA YET.<br><span>Insights appear once this agent finishes some runs.</span></div>';
+      if (!j.totalRuns) return '<div class="fb-empty">Finish a run to see results.</div>';
       const ov = '<div class="mc-row"><div class="mc-top"><b>' + j.totalRuns + ' run' + (j.totalRuns === 1 ? '' : 's') + '</b></div>' +
         '<div class="mc-url dim">' + (j.successPct == null ? '—' : j.successPct + '% success') + '</div></div>';
       const models = (j.byModel || []).slice(0, 8).map(m =>
@@ -99,15 +101,15 @@
         const isChat = r => (typeof RunOutcome !== 'undefined' ? RunOutcome.ofRow(r).ok : r.reason === 'done') && !r.delegatedBy && !(r.toolsOk > 0) && !(r.artifacts && r.artifacts.length);
         const work = runs.filter(r => !isChat(r));
         const chatter = runs.filter(isChat);
-        const foldLabel = open => (open ? '▾ ' : '▸ ') + chatter.length + ' CHAT-ONLY ' + (chatter.length === 1 ? 'REPLY' : 'REPLIES') + ' — no tools, no files';
+        const foldLabel = open => (open ? '▾ ' : '▸ ') + chatter.length + ' CHAT-ONLY ' + (chatter.length === 1 ? 'REPLY' : 'REPLIES');
         h.innerHTML = runs.length
           ? (work.length ? work.map(runRow).join('')
-              : '<div class="fb-empty">NO TASK RUNS YET.<br><span>Runs that use tools, write files, or fail land here.</span></div>')
+              : '<div class="fb-empty">No task runs yet.</div>')
             + (chatter.length
-              ? '<button type="button" class="bb sm" id="lb-chat-fold" aria-expanded="false" style="margin-top:8px">' + foldLabel(false) + '</button>'
+              ? '<button type="button" class="bb sm" id="lb-chat-fold" aria-controls="lb-chat-rows" aria-expanded="false" title="Replies with no tools or files">' + foldLabel(false) + '</button>'
                 + '<div id="lb-chat-rows" hidden>' + chatter.map(runRow).join('') + '</div>'
               : '')
-          : '<div class="fb-empty">NO RUNS YET.<br><span>Finished runs appear here once this agent does real work.</span></div>';
+          : '<div class="fb-empty">No runs yet.</div>';
         const fold = h.querySelector('#lb-chat-fold');
         if (fold) fold.addEventListener('click', () => {
           const rowsEl = h.querySelector('#lb-chat-rows'); if (!rowsEl) return;
@@ -148,7 +150,7 @@
       const host = body.querySelector('#lb-slag'); if (!host) return;
       let slag = [];
       try { if (typeof World !== 'undefined' && World.slagLog) slag = World.slagLog().slice().reverse(); } catch (_) {}
-      host.innerHTML = slag.length ? slag.map(slagRow).join('') : '<div class="fb-empty">NO RUN ISSUES RECORDED.<br><span>A post-mortem appears here when a run ends without producing a result.</span></div>';
+      host.innerHTML = slag.length ? slag.map(slagRow).join('') : '<div class="fb-empty">No issues reported.</div>';
     }
     // INSIGHTS: aggregate outcomes folded from the run history (GET /api/insights). H3.3.
     async function loadInsights() {
