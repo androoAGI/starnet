@@ -1,7 +1,8 @@
-/* node test/learning-receipts.test.js — Live learning receipts (`✦ LEARNED [UNDO]` + `◈ BRIEFED WITH YOUR FEEDBACK`). */
+/* node test/learning-receipts.test.js — Show new learning with Undo. Keep later recall out of Comms. */
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 const A = require('./_assert.js');
 const SidecarLR = require('../sidecar/learning-receipts.js');
 const FrontLR = require('../frontend/app/learningreceipts.js');
@@ -61,20 +62,30 @@ const FrontLR = require('../frontend/app/learningreceipts.js');
   A.ok(learnedHtml.includes('keep replies under &lt;3&gt; bullets') && !learnedHtml.includes('<3>'), 'escapes learned text via canonical U.esc');
   A.ok(learnedHtml.includes('UNDO'), 'includes one-click UNDO button');
   A.ok(learnedHtml.includes('data-tip=') && !/\btitle=/.test(learnedHtml), 'uses data-tip instead of native title=');
-
-  const appliedHtml = FrontLR.renderAppliedHtml('Nova', [
-    { id: 'f1', text: 'keep replies under <3> bullets' },
-    { id: 'c1', text: 'Use TypeScript strict mode' }
-  ]);
-  A.ok(appliedHtml.includes('BRIEFED WITH YOUR FEEDBACK'), 'renders BRIEFED WITH YOUR FEEDBACK header');
-  // release prep 12-07 (truthful telemetry): the harness proves only that the saved rule reached the run's prompt,
-  // never that the model followed it, so the receipt must not say the feedback was USED
-  A.ok(!/USED YOUR FEEDBACK/.test(appliedHtml), 'never claims the model used the feedback');
-  A.ok(appliedHtml.includes('keep replies under &lt;3&gt; bullets') && !appliedHtml.includes('<3>'), 'escapes applied feedback via U.esc');
-  A.ok(appliedHtml.includes('+1 more') && appliedHtml.includes('FORGET'), 'shows overflow count and per-rule FORGET button');
 }
 
-/* 3. Architecture locks (zero overlays, zero bus emits, zero raw fetches) */
+/* 3. The same rule can be recalled on every run, including background work by the same agent.
+   Exercise the actual chat registration, not just the HTML helpers. */
+{
+  const app = name => fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', name), 'utf8');
+  const bus = A.makeBus(), calls = [];
+  const context = vm.createContext({
+    U: { bus, esc: s => String(s) },
+    Harness: { memoryApplied: async id => { calls.push(id); return [{ id: 'n1', text: 'A saved preference' }]; } },
+    proposalsWired: false,
+    row: () => calls.push('row'),
+    autoscroll: () => calls.push('scroll')
+  });
+  vm.runInContext(app('learningreceipts.js'), context);
+  vm.runInContext(A.fnBody(app('chat.js'), 'function wireProposals(') + '\nwireProposals(); wireProposals();', context);
+  A.eq(bus._h['memory.write'].length, 1, 'new saves still reach the receipt handler once');
+  A.eq(bus._h['memory.proposed'].length, 1, 'pending proposals still reach the consent handler once');
+  for (let i = 0; i < 12; i++) bus.emit('memory.recall', { agentId: 'agent', runId: 'run_' + i, count: 1 });
+  A.eq(calls, [], 'repeated recall causes no receipt fetches, rows or autoscroll');
+  A.eq((bus._h['memory.recall'] || []).length, 0, 'Comms has no recall listener');
+}
+
+/* 4. Architecture locks (zero overlays, zero bus emits, zero raw fetches) */
 {
   const raw = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'learningreceipts.js'), 'utf8');
   const src = raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
