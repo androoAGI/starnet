@@ -238,16 +238,45 @@ async function exerciseStrip() {
     const id='wf_'+'e'.repeat(24);
     assert.ok(routes.change(model,env,plan,'saved',id).ok);
     const view=()=>({st:model,lines:routes.lines(model,env.Pipeline)}), state={}, moves=[];
+    let activeRoom, moving=false, refreshes=0, fromBuild=false;
     const work=context.module.exports.create({...ui,S:state,routes,floor:view,building:()=>false,
+      schedule:()=>refreshes++,fromBuild:()=>fromBuild,
       open:v=>Object.assign(state,v),get:async()=>({status:200,j:{jobs:[]}})});
-    context.FloorRoutes={track(){},preview(){},clear(){},focus(l,i){moves.push([l.key,i]);}};
     const saved=view().lines.find(l=>l.key===id);
-    assert.notEqual(saved.route.rooms[1],room);
+    const [first,second]=saved.route.rooms.map(id=>({id,name:model.roomById(id).name,crewIds:[]}));
+    assert.equal(new Set([room,first.id,second.id]).size,3);
+    const all=[roomObj,first,second];
+    activeRoom=first;
+    context.RoomScope={rooms:()=>all,activeRoomObj:()=>activeRoom,activeRoomId:()=>activeRoom.id};
+    context.FloorRoutes={track(){},preview(){},clear(){},moving:()=>moving,focus(l,i){
+      moves.push([l.key,i]); moving=true;
+      activeRoom=all.find(r=>r.id===l.route.rooms[i]);
+      work.roomChanged(); moving=false;
+    }};
+    // Strip attributes so a tooltip alone cannot pass as a visible label.
+    const visible=()=>work.html(view()).replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');
+    const owner='Workflow room · '+roomObj.name;
+    work.home();
+    assert.ok(visible().includes(owner),'a participating room lists the workflow owner');
     work.loadLine(saved,0); click(work,{pos:'1'});
-    assert.ok(work.html(view()).includes('Workflow room · '+roomObj.name));
+    assert.ok(visible().includes(owner) && visible().includes('Selected room · '+first.name));
     assert.deepEqual(moves,[]);
+    click(work,{strip:'options'});
+    assert.ok(visible().includes(owner) && visible().includes('Show step 2 in '+second.name));
+    assert.ok(visible().includes('Step rooms · '+first.name+' → '+second.name));
     click(work,{strip:'locate'});
     assert.deepEqual(moves,[[id,1]]);
+    assert.ok(visible().includes(owner) && visible().includes('Selected room · '+second.name));
+    assert.equal(view().lines.find(l=>l.key===id).roomId,room);
+    const before=refreshes;
+    activeRoom=roomObj; work.roomChanged();
+    assert.ok(refreshes>before,'returning to the workflow room refreshes the scope label');
+    assert.ok(visible().includes(owner) && !visible().includes('Selected room ·'));
+    fromBuild=true; activeRoom=first;
+    assert.ok(work.machine(saved.steps[1].id));
+    assert.ok(visible().includes(owner) && visible().includes('Selected room · '+first.name));
+    assert.deepEqual(moves,[[id,1]],'opening from Build leaves the camera in place');
+    context.RoomScope=scope;
     work.fresh({room,tasks:[{aid:'orion',text:'One'},{aid:'luna',text:'Two'},{aid:'sage',text:'Three'}]});
     click(work,{strip:'add'});
     assert.match(work.html(view()),/data-assign-strip="orion" aria-pressed="true"/,

@@ -200,7 +200,8 @@ const WorkflowsWindow = (() => {
     }, () => ({ refuse: 'the job was not sent: the line could not be saved to the station' }));
   }
   function canResend(job) {
-    return !!job && !job.from && job.entry !== 'sendto' && job.entry !== 'steptest';
+    return !!job && !job.from && job.entry !== 'sendto' && job.entry !== 'steptest'
+      && job.inputStatus !== 'preview' && job.inputStatus !== 'review';
   }
   // A refused retry can be corrected in an empty inbox. Never replace a
   // different client's unfinished draft, even with an identical saved brief.
@@ -213,6 +214,7 @@ const WorkflowsWindow = (() => {
   }
   function send(line, text, retryOf, restored, receipt) {
     if (pending(line.key) || runningJob(line.key)) return;
+    if (text?.length > 2000) return notify('Shorten the job to 2,000 characters or fewer. Nothing was sent.', 'warn');
     if (line.route && !line.ready.ready) { S.msg={bad:true,text:'Assign a computer to each agent first.'}; paint(); return; }
     if (demoStation() && !canDemo(text)) {
       S.msg = { bad: true, text: 'This offline station can run the Etsy, welcome email and waitlist examples. Other tasks need a connected model.' };
@@ -1171,6 +1173,7 @@ const WorkflowsWindow = (() => {
       + '<h2 class="wfw-title">' + esc(job.name || 'Saved job') + '</h2></header>'
       + '<section class="wfw-sec wfw-result"><div class="wfw-note">' + esc(why) + ' Showing the recorded job.</div>'
       + '<h3>' + esc(jobOutcome(job).replace(/_/g, ' ').toUpperCase()) + '</h3>'
+      + (job.inputStatus === 'preview' ? '<p class="wfw-note">Only a preview of the input was saved.</p>' : job.inputStatus === 'review' ? '<p class="wfw-note">The saved input may be incomplete.</p>' : '')
       + '<div class="wfw-quote">' + esc(job.text || '') + '</div>'
       + work.notes.map(t => '<p class="wfw-why">' + esc(t) + '</p>').join('')
       + '<div class="wf-io out wfw-out" data-md data-md-src="' + esc(work.rest || job.error || 'No recorded output.') + '"></div></section>';
@@ -1710,7 +1713,7 @@ const WorkflowsWindow = (() => {
   }
   function scheduleSource(l, job) {
     if (!l || !l.single || !l.ready?.ready || l.steps.length !== 1 || l.sends?.length || !job || demoResult(job) || job.line !== l.key ||
-        job.status !== 'delivered' || job.from || job.unapproved || !job.text?.trim() || job.text.length > 2000) return null;
+        job.status !== 'delivered' || !canResend(job) || job.unapproved || !job.text?.trim() || job.text.length > 2000) return null;
     const step = l.steps[0];
     if (!step.agentId || !job.runs?.some(r => r.dockId === step.id && r.agentId === step.agentId)) return null;
     return { key: l.key, intake: l.intakeId, dock: step.id, agent: step.agentId, text: job.text };
@@ -1788,7 +1791,9 @@ const WorkflowsWindow = (() => {
       + prov
       + (proof ? '<div class="wfw-note">' + (plain ? 'No successful tool calls or saved files recorded.' : esc(proof)) + '</div>' : '')
       + (ok && !webMiss && evidence?.attempted && !evidence.web ? '<p class="wfw-note">No web results verified.</p>' : '')
-      + ((webMiss || fault) && !job.from ? '<button type="button" class="bb" data-act="check-web">' + (fault ? 'REVIEW IN INBOX' : 'CHECK WEB ACCESS IN INBOX') + '</button>' : '')
+      + (job.inputStatus === 'preview' ? '<p class="wfw-note">Only an input preview was saved. To repeat the whole job, use the original workflow.</p>'
+        : job.inputStatus === 'review' && !job.from ? '<p class="wfw-note">This older job may be missing instructions after character 2,000. Check the original before sending.</p><button type="button" class="bb" data-act="check-web">REVIEW IN INBOX</button>'
+        : (webMiss || fault) && canResend(job) ? '<button type="button" class="bb" data-act="check-web">' + (fault ? 'REVIEW IN INBOX' : 'CHECK WEB ACCESS IN INBOX') + '</button>' : '')
       + (why ? '<p class="wfw-why">' + esc(why) + '</p>' : '')
       + (held ? heldHTML(job) : job.continuation ? unstartedHTML(job) + runningStopHTML(job) : '')
       + work.notes.map(t => '<p class="wfw-why">⚠ ' + esc(t) + '</p>').join('')
@@ -1931,7 +1936,9 @@ const WorkflowsWindow = (() => {
   function decide(job, action, stored) {
     if (!job || !job.id || !job.continuation || S.deciding) return;
     const c = job.continuation;
-    const d = stored || { action, token: tokenFor(job, action), revision: c.revision, note: action === 'send_back' ? String(S.draft['decide:' + job.id] || '').trim().slice(0, 2000) : '' };
+    const note = action === 'send_back' ? String(S.draft['decide:' + job.id] || '').trim() : '';
+    if (!stored && note.length > 2000) return notify('Shorten the note to 2,000 characters or fewer. Nothing was sent.', 'warn');
+    const d = stored || { action, token: tokenFor(job, action), revision: c.revision, note };
     S.deciding = { jobId: job.id, action: d.action }; S.heldMsg = null; sfx('click'); schedule();
     return postJSON('/api/line-jobs/' + encodeURIComponent(job.id) + '/decision', { action: d.action, token: d.token, revision: d.revision, note: d.note || '' }).then(({ status, j }) => {
       S.deciding = null;
@@ -2102,9 +2109,12 @@ const WorkflowsWindow = (() => {
     const web = body.querySelector('.wfw-web');
     if (web && job) wireWeb(line(), job, web);
     on('[data-act="check-web"]', () => {
-      const l = line(); if (!l || !S.job) return;
-      S.draft['job:' + l.key] ??= S.job.text;
-      openBrief(l);
+      const l = line(), job = S.job;
+      if (!l || !job || l.key !== job.line || job.from || job.entry === 'sendto' || job.entry === 'steptest' || job.inputStatus === 'preview') return;
+      const key = 'job:' + l.key;
+      if (S.draft[key] && S.draft[key] !== job.text) return notify('You have another Inbox draft. Finish or clear it first.', 'warn');
+      S.draft[key] = job.text;
+      openBrief(l, job.inputStatus === 'review' ? { bad: true, text: 'This saved input may be incomplete. Review the full request before sending it as a new job.' } : null);
     });
     on('[data-act="when"]', () => beginSchedule(line(), false));
     on('[data-act="cancel-time"]', () => {
@@ -2161,6 +2171,7 @@ const WorkflowsWindow = (() => {
       const l = line(), n = body.querySelector('#wfw-job'); if (!l || !n) return;
       const t = n.value.trim();
       if (!t) { sfx('bad'); notify('write the job first — what should this workflow work on?', 'warn'); n.focus(); return; }
+      if (t.length > 2000) { notify('Shorten the job to 2,000 characters or fewer. Nothing was sent.', 'warn'); n.focus(); return; }
       n.blur(); S.draft['job:' + l.key] = n.value; send(l, t, null);
     });
     on('[data-act="copy-result"]', async n => {
@@ -2316,9 +2327,9 @@ const WorkflowsWindow = (() => {
     open();
     return true;
   }
-  function openBrief(line) {
+  function openBrief(line, msg = null) {
     if (keepDraft()) return true;
-    open({ view: 'line', line: line.key, port: line.single || simpleTeam(line) ? line.key : null, team: simpleTeam(line) ? line.key : null, job: null, step: null, fix: null, msg: null, scrollTo: '.wfw-inbox, .wfw-mapwrap' });
+    open({ view: 'line', line: line.key, port: line.single || simpleTeam(line) ? line.key : null, team: simpleTeam(line) ? line.key : null, job: null, step: null, fix: null, msg, scrollTo: '.wfw-inbox, .wfw-mapwrap' });
     if (line.ready.ready) focusIn('#wfw-job');
     return true;
   }

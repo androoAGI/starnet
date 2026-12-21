@@ -2319,7 +2319,7 @@ const Build = (() => {
       if (!st || typeof Pipeline === 'undefined' || !Pipeline.lineComponents) return null;
       const c = Pipeline.lineComponents(st.projectGeometry()).find(x => x.props.indexOf(propId) >= 0);
       if (!c) return null;
-      const text=typeof WorkflowPanel==='undefined'?'':WorkflowPanel.inboxFor(stationKeyOf(st),c.key).trim().slice(0,2000);
+      const text=typeof WorkflowPanel==='undefined'?'':WorkflowPanel.inboxFor(stationKeyOf(st),c.key).trim();
       return { line: c.key, text };
     } catch (e) { return null; }
   }

@@ -198,7 +198,12 @@ const WorkflowStrip = (() => {
     function roomChanged() {
       if (!current() || S.when?.saving || oldRoom === scope()) return;
       receipt=null;
-      if (d && (display(d.room) === scope() || projection()?.moving())) { oldRoom=scope(); return; }
+      const moving=d && projection()?.moving?.();
+      if (d && (display(d.room) === scope() || moving)) {
+        oldRoom=scope();
+        if (!moving) schedule();
+        return;
+      }
       home();
     }
     async function latest() {
@@ -393,6 +398,7 @@ const WorkflowStrip = (() => {
       present(draft);
     }
     const roomName = id => rooms().find(r=>r.id===display(id))?.name || 'Choose room';
+    const workflowRoom = id => id ? rooms().find(r=>r.id===display(id))?.name || 'Unavailable' : 'Multiple rooms';
     function directory(f) {
       const roomId=allRooms?'':scope();
       const rows=[];
@@ -405,7 +411,7 @@ const WorkflowStrip = (() => {
         const flag=checking.has(key) ? (checking.get(key).state==='saving'?'Saving…':'Check save') : status;
         rows.push({recent, html:'<button type="button" '+action+'="'+esc(key)+'"'+(recent?' class="ws-recent"':'')+'>'+
           face(tasks[0]?.aid)+'<span><b>'+esc(title)+'</b><small class="ws-chain">'+route+'</small></span>'+
-          '<span>'+esc(r?roomName(r):'Multiple rooms')+(timing?'<small>'+esc(timing)+'</small>':'')+'</span>'+
+          '<span>Workflow room · '+esc(workflowRoom(r))+(timing?'<small>'+esc(timing)+'</small>':'')+'</span>'+
           '<span>'+esc(flag)+' ›</span></button>'});
       };
       for (const [slot,v] of drafts) {
@@ -528,17 +534,19 @@ const WorkflowStrip = (() => {
     }
     function options(l) {
       const edit=d.dirty || !l;
+      const stepRoom=l?.route?.rooms?.[d.i];
+      const locate=stepRoom?'Show step '+(d.i+1)+' in '+esc(workflowRoom(stepRoom)):l?.route?'Show workflow room':'Show Inbox';
       const top='<div class="ws-actions">'+btn('options','‹ Steps')+
         (edit?btn('discard',d.pendingId || l?'Undo changes':'Discard draft'):
-          btn('locate','Show in room')+(l.route ? (reusable(l)?btn('archive','Archive workflow'):'') : btn('layout','Edit conveyor in Build')))+
-        floorButton(l)+(d.job && !edit?btn('details','Job details ›'):'')+'</div>';
+          btn('locate',locate)+(l.route ? (reusable(l)?btn('archive','Archive workflow'):'') : btn('layout','Edit conveyor in Build')))+
+        floorButton(l)+(d.job && !edit?btn('details','Job details ›'):'')+'</div>'+roomBox(l,true);
       if (edit) return '<div class="ws-options">'+top+
         (!l && !d.pendingId && d.tasks.length===1?btn('templates','Templates'):'')+
         (d.example?'<div class="ws-reference"><b>Original reply · for reference only</b>\n'+esc(d.example)+'</div>':'')+'</div>';
       const history=(S.jobs||[]).filter(j=>j.line===l.key);
-      const roomsUsed=[...new Set((l.route?.rooms || [l.roomId]).map(display))];
+      const steps=l.route?.rooms?.map(id=>id?workflowRoom(id):'Unavailable');
       return '<div class="ws-options">'+top+
-        '<b>'+esc(roomsUsed.map(roomName).join(' → '))+'</b>'+
+        (steps?.length?'<b>Step rooms · '+esc(steps.join(' → '))+'</b>':'')+
         (l.route?'<div>'+esc(reusable(l)?l.route.physical?'Dedicated conveyor. Personal desks stay separate.':'Animated handoffs use existing computers.':'One-time runs leave the floor unchanged.')+'</div>':'')+
         '<b>Run history</b><div class="ws-history">'+history.map(j=>{
           const date=j.startedAt?new Date(j.startedAt).toLocaleString():'';
@@ -721,13 +729,18 @@ const WorkflowStrip = (() => {
       if(!result.ok) return warn(result.msg || 'Choose a workstation again.');
       ui.sync();d.bad=false;d.homePick=null;d.note=name(issue.aid)+' can use this workstation for chats and workflows.';paint();
     }
-    function roomBox() {
-      if (d.key) {
-        const owner=roomName(line()?.roomId || d.room);
-        return '<span class="ws-room" title="Workflow room · '+esc(owner)+'">'+esc(owner)+'</span>';
+    function roomBox(l,readOnly=false) {
+      // The workflow, the selected station room and the current step can all differ.
+      const id=l ? l.displayRoom || l.roomId : d.room;
+      const selected=display(id), active=room();
+      const other=active && active.id!==selected?'<span>Selected room · '+esc(active.name)+'</span>':'';
+      let field='<span>Workflow room · '+esc(workflowRoom(id))+'</span>';
+      if (!d.key && !readOnly) {
+        const list=rooms(), missing=!list.some(r=>r.id===selected);
+        field='<label>Workflow room <select aria-label="Workflow room" id="ws-room">'+(missing?'<option value="">Choose room</option>':'')+
+          list.map(r=>'<option value="'+esc(r.id===selected?d.room:r.id)+'"'+(r.id===selected?' selected':'')+'>'+esc(r.name)+'</option>').join('')+'</select></label>';
       }
-      const selected=display(d.room), missing=!rooms().some(r=>r.id===selected);
-      return '<select aria-label="Workflow room" id="ws-room">'+(missing?'<option value="">Choose room</option>':'')+rooms().map(r=>'<option value="'+esc(r.id===selected?d.room:r.id)+'"'+(r.id===selected?' selected':'')+'>'+esc(r.name)+'</option>').join('')+'</select>';
+      return '<div class="ws-room-context">'+field+other+'</div>';
     }
     function editor(t, live, issue) {
       const editable=!live && !d.locked, result=d.job && (!d.dirty || attempts(t).length);
@@ -777,7 +790,7 @@ const WorkflowStrip = (() => {
     function reviewedInput(value) {
       const text=value.trim() || d.tasks[0].text.trim();
       const heading=text.startsWith('/')?'Run input\n':'';
-      const length=Math.max(value.length,heading?text.length+heading.length:0);
+      const length=Math.max(value.length,text.length+heading.length);
       const over=length>inputLimit;
       const count=(heading?'Adds “Run input” heading · ':'')+
         (over?'Over limit by '+(length-inputLimit):length+' / '+inputLimit);
@@ -787,7 +800,7 @@ const WorkflowStrip = (() => {
       const j=d.job;
       return j?.line===d.key && j.status==='delivered' && !j.continuation && !j.unapproved &&
         !j.from?.unapproved && !j.entryIssue && !j.continuationIssue && typeof j.text==='string' && j.text.trim() &&
-        j.text!==d.tasks[0]?.text && j.text.length<=inputLimit ? j.text:'';
+        j.inputStatus!=='preview' && j.inputStatus!=='review' && j.text!==d.tasks[0]?.text && j.text.length<=inputLimit ? j.text:'';
     }
     function inboxText(){return runReview?.text||'';}
     function inbox(){
@@ -867,7 +880,7 @@ const WorkflowStrip = (() => {
       const outgoing=pending(d.key), resumed=live && manual(d.key);
       const stoppable=resumed?.id && (d.job?.id===resumed.id || d.activeId===resumed.id);
       const header='<div class="ws-toolbar">'+btn('home',ui.fromBuild?.()?'‹ Workflows':'‹ Work','',!!S.when?.saving)+
-        '<input id="ws-name" aria-label="Workflow name" maxlength="48" placeholder="'+(l?'Workflow name':'New workflow')+'" value="'+esc(d.name)+'"'+(change?'':' readonly')+'>'+roomBox()+
+        '<input id="ws-name" aria-label="Workflow name" maxlength="48" placeholder="'+(l?'Workflow name':'New workflow')+'" value="'+esc(d.name)+'"'+(change?'':' readonly')+'>'+roomBox(l)+
         (timing?'':testing()?btn('stop-test','Stop test'):live?(outgoing?btn('stop',outgoing.stopping?'Stopping…':'Stop','',outgoing.phase!=='run'||outgoing.stopping):
           stoppable?btn('stop','Stop'):'<span>In progress</span>'):
           d.locked ? btn('advanced','Route settings ›')+more : plan? (d.space?btn('place',d.space.rect?'Expand & place':'Place conveyor','ws-primary'):'') :
