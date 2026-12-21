@@ -65,8 +65,8 @@ function fixture(o = {}) {
   };
   class FakeDate extends Date { static now() { return t; } }
   const state = { status: o.status || { configured: true, linkSaved: true, linked: true, accountId: 'acct', balanceUsd: 1, purchaseUrl: 'https://account.test/account', history: [] } };
-  const body = { querySelector: selector => selector === '#credits-store' ? host : null };
-  const context = vm.createContext({ console, Promise, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, setInterval, clearInterval, Date: FakeDate, Math, isFinite,
+  const body = { querySelector: selector => selector === '#credits-store' || (selector === '#credits-store .credits-watch' && host.html.includes('credits-watch')) ? host : null };
+  const context = vm.createContext({ open: { settings: body }, console, Promise, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, setInterval, clearInterval, Date: FakeDate, Math, isFinite,
     ArmConfirm, esc: s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'), fmtUsd: n => '$' + Number(n).toFixed(2),
     sfx() {}, openExternal: url => { opened.push(url); }, scheduleSettingsRepaint: () => { told.repaint++; },
     notify: (text, tone) => { said.push([text, tone]); },
@@ -116,8 +116,7 @@ const row = (html, label) => { const m = new RegExp('<span class="dim">' + label
     assert.deepEqual(s.said, [['✓ credits added — your balance is now $21.00', 'good']], 'the new balance is announced, once');
     assert.equal(s.watching(), false, 'the watch ends when the balance has changed');
     assert.ok(s.told.provider >= 1 && s.told.dock >= 1 && s.told.cta >= 1 && s.told.repaint >= 1, 'the provider card, the model dock, the key prompt and SETTINGS are all told: ' + JSON.stringify(s.told));
-    await s.fresh();
-    assert.equal(row(s.host.html, 'BALANCE'), '$21.00', 'and the STORE shows it');
+    assert.equal(row(s.host.html, 'BALANCE'), '$21.00', 'the displayed STORE updates without a manual refresh');
     assert.doesNotMatch(s.host.html, /watching your balance/);
     const settled = s.reads();
     await s.clock.advance(60000);
@@ -157,6 +156,7 @@ const row = (html, label) => { const m = new RegExp('<span class="dim">' + label
     await s.paint(); await s.click('#credits-buy');
     await s.clock.advance(15 * 60 * 1000 + 6000);
     assert.equal(s.watching(), false, 'the watch runs out after 15 minutes');
+    assert.doesNotMatch(s.host.html, /watching your balance/, 'the watch message clears when it expires');
     const done = s.reads();
     await s.clock.advance(60000);
     assert.equal(s.reads(), done, 'and reads nothing afterwards');

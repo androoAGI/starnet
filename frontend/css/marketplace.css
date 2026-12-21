@@ -926,14 +926,10 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 .mkt-recruit .mkt-field-help { font-size: 12px; line-height: 1.25; margin-top: 6px; }
 .mkt-brief summary { cursor: pointer; list-style: none; color: var(--ph);
   display: flex; align-items: center; gap: 8px; }
-.mkt-appearance { padding-top: 12px; }
-.mkt-appearance-heading { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
-  color: var(--ph-bright); font-size: 12px; letter-spacing: .5px; }
 .mkt-brief summary::before { content: '▸'; color: var(--ph-dim); }
 .mkt-brief[open] > summary::before { content: '▾'; }
 .mkt-recruit :is(.mkt-model-settings, .mkt-brief) > summary:hover { color: var(--ph-bright); }
 .mkt-recruit :is(.mkt-model-settings, .mkt-brief) > summary::-webkit-details-marker { display: none; }
-.mkt-appearance-choice { margin-left: auto; color: var(--text); font-size: 13px; letter-spacing: 0; }
 .mkt-brief summary:focus-visible { outline: 2px solid var(--ph); outline-offset: 2px; }
 .mkt-recruit .mkt-config .mkt-skin-stage { margin: 0; width: 86px; gap: 0; align-self: start; }
 .mkt-recruit .mkt-skin-stage-frame { width: 86px; height: 96px; min-height: 0;
@@ -943,7 +939,6 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 .mkt-recruit .mkt-skin-stage-frame img { width: 76px; height: 90px; object-fit: contain;
   transform: scale(1.6); transform-origin: 50% 70%; }
 .mkt-recruit .mkt-skin-stage-name { font-size: 11px; letter-spacing: .5px; margin-top: 7px; }
-.mkt-recruit .mkt-config .mkt-appearance .mkt-skinbar { padding-top: 10px; }
 .mkt-recruit .mkt-config .mkt-skin-section .skin-picker { grid-template-columns: repeat(auto-fill, minmax(48px,1fr)); max-height: 132px; gap: 4px; }
 .mkt-recruit .skin-thumb { min-width: 0; min-height: 0; height: 62px; aspect-ratio: auto; padding: 2px;
   overflow: hidden; align-items: center; border-color: var(--ph-faint); border-radius: 3px; }
@@ -1121,9 +1116,62 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 .mkt-recipe-detail-panel .mkt-sop-steps li { background: none; border: 0; box-shadow: none; }
 .mkt-recipe-detail-panel .mkt-sop-steps li::before { content: none; }
 
+/* Both catalogs share a scrollable roster, short labels and full-width details. */
+.mkt {
+  --mkt-label: color-mix(in srgb, var(--ph-bright) 30%, #fff6e9);
+  --mkt-note: color-mix(in srgb, var(--ph) 22%, #e1d9ce);
+}
+.mkt .mkt-sub { overflow-wrap: anywhere; color: var(--mkt-note); }
+.mkt :is(#mkt-q, #mkt-summon-name, .mkt-inline-launch .mkt-in)::placeholder { color: var(--mkt-note) !important; opacity: 1; }
+.mkt .mkt-lane .ct { opacity: .86; }
+.mkt-recruit { grid-template-rows: minmax(0, 1fr); }
+.mkt-recruit > :is(.mkt-roster, .mkt-dossier) { min-width: 0; min-height: 0; }
+.mkt-recruit .mkt-roster { -webkit-mask-image: none; mask-image: none; padding-bottom: 12px; }
+.mkt-recruit :is(.mkt-roster, .mkt-dos-scroll, .skin-picker) {
+  scrollbar-gutter: stable; scrollbar-color: var(--ph) var(--ph-faint); scroll-padding-block: 8px;
+}
+.mkt-recruit .mkt-sect-h { margin: 12px 5px 8px; color: var(--mkt-note); }
+.mkt-recruit button.mkt-archive-head { margin-inline: 0; box-sizing: border-box; }
+.mkt-recruit .mkt-dos-back { color: var(--mkt-label); }
+.mkt-recruit .mkt-rows .mkt-card .mkt-name {
+  flex-wrap: wrap; white-space: normal; overflow-wrap: anywhere; color: var(--mkt-label);
+}
+.mkt-recruit .mkt-dos-name { color: var(--mkt-label); }
+
+/* At most five filters per row. Leave room for the longer labels, and wrap sooner at large type. */
+.mkt-bar:not(:has(.mkt-tabs)) .mkt-cats .mkt-lane { flex: 1 0 17%; min-width: max-content; }
+@container (min-width: 700px) {
+  .mkt .mkt-bar:has(.mkt-cats):not(:has(.mkt-tabs)) {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 14px;
+  }
+  .mkt-bar:not(:has(.mkt-tabs)) .mkt-cats { grid-row: 1 / 3; align-self: stretch; align-items: stretch; }
+  .mkt-bar:has(.mkt-cats):not(:has(.mkt-tabs)) :is(.mkt-from-notes, .mkt-import) { margin: 0; grid-column: 2; }
+}
+@container (max-width: 699px) {
+  .mkt .mkt-cats { flex-basis: 100%; }
+  .mkt .mkt-bar:has(.mkt-import-agent) .mkt-lanes { display: contents; }
+  .mkt .mkt-bar:has(.mkt-import-agent) :is(.mkt-lane, .mkt-import-agent) { flex: 1 0 auto; margin: 0; }
+}
+@container (max-width: 660px) {
+  .mkt .mkt-search { flex: 1 1 100%; }
+  .mkt.show-dossier .mkt-head { display: none; }
+  .mkt.show-dossier .mkt-agents .mkt-agent-simple { padding-top: 4px; }
+}
+.mkt-recipes .mkt-recipe-simple { padding-top: 14px; overflow-wrap: anywhere; }
+.mkt-recipes .mkt-recipe-simple .mkt-dos-tag { margin-top: 6px; color: var(--mkt-note); }
+.mkt-recipes .mkt-inline-launch :is(.mkt-p-lbl-t, .mkt-brief summary) { color: var(--mkt-label); }
+/* On narrow layouts the header is hidden, so keep the agent's name by the action. */
+@media (min-width: 821px) {
+  @container (min-width: 661px) {
+    .mkt-recipes .mkt-inline-launch > .mkt-cta-sub { display: none; }
+  }
+}
+
 /* Recruitment uses the same glass selection language as Recipes. */
+.mkt-agents .mkt-rows .mkt-build { min-height: 42px; color: var(--mkt-label); }
 .mkt-agents .mkt-rows .mkt-card {
-  grid-template-columns: 42px minmax(0, 1fr); gap: 12px; padding: 14px 12px;
+  grid-template-columns: 36px minmax(0, 1fr); gap: 12px; padding: 7px 12px;
+  min-width: 0; min-height: 52px; box-sizing: border-box;
   border: 1px solid transparent; border-radius: 8px;
   background: linear-gradient(135deg, rgba(var(--ph-rgb), .06), rgba(var(--ph-rgb), .015));
   box-shadow: inset 0 1px 0 rgba(var(--ph-bright-rgb), .04);
@@ -1135,22 +1183,50 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
   box-shadow: inset 0 1px 0 rgba(var(--ph-bright-rgb), .2), inset 0 -1px 0 rgba(var(--ph-rgb), .08), 0 5px 18px rgba(0,0,0,.12);
   backdrop-filter: blur(12px);
 }
-.mkt-agents .mkt-rows .mkt-card .mkt-coin { --coin: 42px; }
+.mkt-agents .mkt-rows .mkt-card .mkt-coin { --coin: 36px; }
 .mkt-agents .mkt-card-side { display: none; }
-.mkt-agents .mkt-rows .mkt-card .mkt-tag { line-height: 1.4; }
 
-.mkt-agents .mkt-agent-simple { padding-top: 24px; }
+.mkt-agents .mkt-agent-simple { padding-block: 14px 36px; overflow-wrap: anywhere; }
 .mkt-agents .mkt-dos-hero { border: 0; margin: 0; padding: 0; }
-.mkt-agents .mkt-about { margin: 12px 0 20px; }
+.mkt-agents .mkt-about { margin: 4px 0 14px; }
+.mkt-agents .mkt-about .bp.lead { margin: 0; color: var(--mkt-note); }
 .mkt-agents .mkt-config { border: 0; background: none; box-shadow: none; margin: 0; overflow: visible; }
-.mkt-agents .mkt-recruit-identity { padding: 0 0 16px; align-items: center; }
+.mkt-agents .mkt-recruit-identity { padding: 0; align-items: center; row-gap: 0; }
+.mkt-agents .mkt-config .mkt-skin-stage { display: contents; }
+.mkt-agents .mkt-recruit-fields { grid-column: 2; grid-row: 1; }
+.mkt-agents .mkt-recruit-fields:only-child { grid-column: 1 / -1; }
+.mkt-agents .mkt-config .mkt-skinlabel,
+.mkt-agents .mkt-name-count:not(.over), .mkt-agents .mkt-field-help { color: var(--mkt-note); }
+.mkt-agents .mkt-name-meta { flex-wrap: wrap; }
+.mkt-agents .mkt-skin-stage-name {
+  grid-column: 1 / -1; grid-row: 2; justify-self: start; min-width: 86px;
+  max-width: 100%; margin-top: 4px; color: var(--mkt-label);
+}
+.mkt-agents .mkt-modelpick :is(.mp-model, .mp-effort) { color: var(--mkt-label); }
+.mkt-agents .mkt-modelpick .mp-wrap { grid-template-columns: minmax(0, 1fr) max-content; }
+.mkt-agents .mkt-modelpick .mp-effort { width: auto; }
+.mkt-agents .mkt-modelpick :is(.mp-credits, .mp-none) { grid-column: 1 / -1; }
+.mkt-agents .mkt-recipe-detail-tabs { margin-top: 12px; }
+.mkt-agents .mkt-recipe-detail-tabs button { min-width: 0; white-space: normal; }
+.mkt-agents .mkt-recipe-detail-panel { padding: 10px 0 0; }
+.mkt-agents .mkt-cta-row { flex-wrap: wrap; }
+.mkt-agents :is(.mkt-cta-main, .mkt-cta-alt, .mkt-candidate-name) {
+  min-width: 0; white-space: normal; overflow-wrap: anywhere;
+}
 .mkt-agents .mkt-config .mkt-modelbar { border: 0; padding: 0; }
 .mkt-agents .mkt-config .mkt-skinbar { padding: 0; }
+@container (max-width: 420px) or ((min-width: 661px) and (max-width: 850px)) {
+  .mkt-agents .mkt-modelpick .mp-wrap { grid-template-columns: minmax(0, 1fr); }
+  .mkt-agents .mkt-modelpick .mp-effort { width: 100%; }
+}
+@container (max-width: 420px) {
+  .mkt-agents .mkt-recipe-detail-tabs button:first-child { flex-grow: 1.6; }
+}
 .mkt-agent-reference { font-size: 14px; line-height: 1.6; color: var(--text); }
-.mkt-agent-purpose { margin: 0 0 18px; }
-.mkt-agent-reference .bh { color: var(--ph-dim); font-size: 11px; letter-spacing: 1px; }
-.mkt-agent-examples { list-style: none; margin: 8px 0 20px; padding: 0; }
-.mkt-agent-examples li { padding: 10px 0; border-bottom: 1px solid var(--ph-faint); }
+.mkt-agent-purpose { margin: 0 0 10px; }
+.mkt-agent-reference .bh { color: var(--mkt-note); font-size: 11px; letter-spacing: 1px; }
+.mkt-agent-examples { list-style: none; margin: 8px 0 10px; padding: 0; }
+.mkt-agent-examples li { padding: 6px 0; border-bottom: 1px solid var(--ph-faint); }
 .mkt-agents .mkt-cta-second { margin-top: 20px; border-top: 1px solid var(--ph-faint); padding-top: 14px; }
 .mkt-stage.form .mkt-class-editor { max-width: 720px; }
 /* one column: seal + name header, the job, then compact icon + colour rows (no tabs, no side panel). */

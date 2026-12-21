@@ -70,6 +70,8 @@ const EasyDossier = (() => {
     if (trophies && meters) g.insertBefore(trophies, meters);
     const next = g.querySelector(':scope > .ag-next-challenge');
     if (next && !next.querySelector('.ez-ico')) next.insertBefore(span('ez-ico', icon('target')), next.firstChild);
+    const star = icon('star');
+    if (trophies && star) trophies.querySelectorAll('.gx-tro .gl').forEach(mark => { mark.innerHTML = star; });
     return true;
   }
 

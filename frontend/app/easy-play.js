@@ -236,7 +236,7 @@ const EasyPlay = (() => {
     try { step = hasBar && Goals.nextMilestone ? Goals.nextMilestone(goal) : null; } catch (_) { step = null; }
     const title = hasBar ? (step ? step.text : goal.text) : quest ? quest.title : goal ? goal.text : 'No quest yet';
     const up = s => { s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); };
-    const line = hasBar ? (step ? 'Goal: ' + goal.text : 'Every planned step is done. Say how it turned out.') : quest ? up(quest.whyNow || (quest.desc || '').split('\n')[0]) : goal ? 'Plan it in steps and your first quest lands here.' : 'Set a goal and your first quest lands here.';
+    const line = hasBar ? (step ? 'Goal: ' + goal.text : 'Every planned step is done. Say how it turned out.') : quest ? up(quest.whyNow) : goal ? 'Plan it in steps and your first quest lands here.' : 'Set a goal and your first quest lands here.';
     const act = hasBar ? (step ? ['step', 'OPEN QUEST'] : ['plan', 'REVIEW MY OUTCOME']) : quest ? ['quest', 'OPEN QUEST'] : goal ? ['plan', 'PLAN IT IN STEPS'] : ['goal', 'SET A GOAL'];
     const hero = document.createElement('div');
     hero.className = 'ezq-hero';
