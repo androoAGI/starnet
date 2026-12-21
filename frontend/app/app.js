@@ -5818,30 +5818,9 @@ const App = (() => {
     }
     const activeId = Workstreams.activeId();
     ul.innerHTML = rows.map(r => {
-      const tip = (r.blessed ? '' : 'Access revoked · ') + r.path + ' · Right-click for actions';
       const sess = typeof ProjectHome !== 'undefined' ? [] : projSessionsOf(r.root);
-      const extra = Math.max(0, sess.length - 3);
-      return '<li class="ws-row proj-row' + (r.blessed ? '' : ' proj-revoked') + (projScope === r.root ? ' project-selected' : '') + '" data-root="' + U.esc(r.root) + '" tabindex="0" role="button" aria-label="' + U.esc(r.name + ' project' + (r.blessed ? '' : ', access revoked') + '; Enter to open; Shift+F10 for actions') + '" aria-description="' + U.esc(r.path) + '" aria-keyshortcuts="Shift+F10" data-tip="' + U.esc(tip) + '">' +
-        (typeof RailIcons !== 'undefined' ? '<span class="proj-folder">' + RailIcons.svg('folder') + '</span>' : '<span class="' + projDot(r) + '"></span>') +
-        '<span class="proj-main">' +
-          '<span class="proj-line">' +
-            '<span class="ws-title">' + U.esc(r.name) + '</span>' +
-            (r.blessed ? '<span class="ws-meta">' + U.esc(r.rel) + '</span>' : '') +
-            '<button class="ws-kebab" tabindex="-1" aria-label="project actions" title="project actions">⋯</button>' +
-          '</span>' +
-          '<span class="proj-line">' +
-            '<span class="proj-path"><bdi>' + U.esc(r.location || r.path) + '</bdi></span>' +
-            (!r.blessed ? '<span class="proj-tag">REVOKED</span>' : r.isGitRepo ? '<span class="proj-git-badge">Git</span>' : '') +
-            (sess.length ? '<span class="proj-sess-n">' + sess.length + ' session' + (sess.length === 1 ? '' : 's') + '</span>' : '') +
-          '</span>' +
-        '</span>' +
-        '</li>' +
-        sess.slice(0, 3).map(s =>
-          '<li class="proj-sess' + (s.id === activeId ? ' on' : '') + '" data-ws="' + U.esc(s.id) + '" data-root="' + U.esc(r.root) + '" tabindex="0" role="button" aria-label="' + U.esc(s.title + ' session; Enter to open') + '"' + (s.id === activeId ? ' aria-current="true"' : '') + ' title="open this session">' +
-            '<span class="ws-title">' + U.esc(s.title) + '</span>' +
-            '<span class="ws-meta">' + U.esc(s.rel) + '</span>' +
-          '</li>').join('') +
-        (extra ? '<li class="proj-sess proj-more" data-root="' + U.esc(r.root) + '" tabindex="0" role="button" aria-label="Open ' + extra + ' more session' + (extra === 1 ? '' : 's') + ' in ' + U.esc(r.name) + '" title="open this project">▸ ' + extra + ' more session' + (extra === 1 ? '' : 's') + '</li>' : '');
+      const icon = typeof RailIcons !== 'undefined' ? '<span class="proj-folder">' + RailIcons.svg('folder') + '</span>' : '<span class="' + projDot(r) + '"></span>';
+      return Projects.overviewRow(r, { selected: projScope === r.root, sess, activeId, icon, esc: U.esc });
     }).join('');
     // preview sub-row click: open the session AND follow it into its project scope — the rail stays in PROJECTS.
     // The overflow "▸ N more" row just enters the project (where every session renders as a full row).

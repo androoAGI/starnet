@@ -115,5 +115,33 @@
     };
   }
 
-  return { basename, relTime, toRows, sameRoot, sessionsFor, panels };
+  // A project and, for the legacy sessions view, at most three conversation previews.
+  // The caller supplies the station icon and text escaper. Folder and session data are always escaped.
+  function overviewRow(r, { selected, sess, activeId, icon, esc }) {
+    const tip = (r.blessed ? '' : 'Access revoked · ') + r.path + ' · Right-click for actions';
+    const extra = Math.max(0, sess.length - 3);
+    return '<li class="ws-row proj-row' + (r.blessed ? '' : ' proj-revoked') + (selected ? ' project-selected' : '') + '" data-root="' + esc(r.root) + '" tabindex="0" role="button" aria-label="' + esc(r.name + ' project' + (r.blessed ? '' : ', access revoked') + '; Enter to open; Shift+F10 for actions') + '" aria-description="' + esc(r.path) + '" aria-keyshortcuts="Shift+F10" data-tip="' + esc(tip) + '">' +
+      icon +
+      '<span class="proj-main">' +
+        '<span class="proj-line">' +
+          '<span class="ws-title">' + esc(r.name) + '</span>' +
+          (r.blessed ? '<span class="ws-meta">' + esc(r.rel) + '</span>' : '') +
+          '<button class="ws-kebab" tabindex="-1" aria-label="project actions" title="project actions">⋯</button>' +
+        '</span>' +
+        '<span class="proj-line">' +
+          '<span class="proj-path"><bdi>' + esc(r.location || r.path) + '</bdi></span>' +
+          (!r.blessed ? '<span class="proj-tag">REVOKED</span>' : r.isGitRepo ? '<span class="proj-git-badge">Git</span>' : '') +
+          (sess.length ? '<span class="proj-sess-n">' + sess.length + ' session' + (sess.length === 1 ? '' : 's') + '</span>' : '') +
+        '</span>' +
+      '</span>' +
+      '</li>' +
+      sess.slice(0, 3).map(s =>
+        '<li class="proj-sess' + (s.id === activeId ? ' on' : '') + '" data-ws="' + esc(s.id) + '" data-root="' + esc(r.root) + '" tabindex="0" role="button" aria-label="' + esc(s.title + ' session; Enter to open') + '"' + (s.id === activeId ? ' aria-current="true"' : '') + ' title="open this session">' +
+          '<span class="ws-title">' + esc(s.title) + '</span>' +
+          '<span class="ws-meta">' + esc(s.rel) + '</span>' +
+        '</li>').join('') +
+      (extra ? '<li class="proj-sess proj-more" data-root="' + esc(r.root) + '" tabindex="0" role="button" aria-label="Open ' + extra + ' more session' + (extra === 1 ? '' : 's') + ' in ' + esc(r.name) + '" title="open this project">▸ ' + extra + ' more session' + (extra === 1 ? '' : 's') + '</li>' : '');
+  }
+
+  return { basename, relTime, toRows, sameRoot, sessionsFor, panels, overviewRow };
 });

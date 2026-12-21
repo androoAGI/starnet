@@ -143,10 +143,14 @@ A.ok(/filter\(x => x && x\.root && !x\.blessed\)/.test(addProject),
   'discovery suggestions omit already-granted roots');
 
 /* ---------- project rail accessibility: every clickable row is keyboard + AT reachable ---------- */
-A.ok(/class="ws-row proj-row[\s\S]{0,300}tabindex="0" role="button" aria-label=/.test(appSrc),
+const overview = P.overviewRow(rows[0], { selected: true, activeId: 'chat', icon: '', esc: String,
+  sess: ['chat', 'two', 'three', 'four'].map(id => ({ id, title: id, rel: '1m' })) });
+A.ok(/class="ws-row proj-row[\s\S]{0,300}tabindex="0" role="button" aria-label=/.test(overview),
   'project overview rows are named keyboard buttons');
-A.ok(/class="proj-sess[\s\S]{0,300}tabindex="0" role="button" aria-label=/.test(appSrc),
+A.ok(/class="proj-sess[\s\S]{0,300}tabindex="0" role="button" aria-label=/.test(overview),
   'project preview sessions and overflow rows are named keyboard buttons');
+A.ok(overview.includes('project-selected') && overview.includes('proj-sess on') && overview.includes('proj-more'),
+  'the selected project, active conversation and overflow remain distinguishable');
 A.ok(/proj-sess-full[\s\S]{0,260}tabindex="0" role="button" aria-label=/.test(appSrc),
   'entered-project session rows are named keyboard buttons');
 A.ok(/li\.onkeydown[\s\S]{0,240}e\.key === 'Enter'[\s\S]{0,160}li\.click\(\)/.test(appSrc),
