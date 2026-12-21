@@ -312,6 +312,7 @@ async function runOnceMatrix(root, scenario, opts) {
   const ctx = {
     o, agentId: AGENT, surface: o.surface === 'interactive' ? 'interactive' : 'autonomous', isTask: !!o.isTask,
     capLine: o.cronJobId && o.runsLine !== true ? null : o.lineId,
+    runBrowserDeps: {persistentProfile:{dir:'synthetic'}},
     authoritySeal: { held: '' },   // the authority seal holds nothing in the census (fix-sec2 review 4a: a held seal withholds every grant)
     console: { log: noop, warn: noop, error: noop }, JSON, Object, Array, Set, Map, String, Number, Boolean, Promise, RegExp, Error,
     process: { env: h.deferralOff ? { SKYNET_TOOL_SEARCH: '0' } : {} },
@@ -375,7 +376,7 @@ async function runOnceMatrix(root, scenario, opts) {
   const body = '(async () => {\n' + cut + '\nreturn { station, resolved, preAuthorityTools, coreNames, deferredNames: Array.from(deferredNames), userControlAuthority, widgetScope, keySaveOffered, crewless, connectorDeferral, realDesktopAuthority, '
     + 'projection: typeof projection === "undefined" ? null : projection };\n})()';
   const out = await new vm.Script(body, { filename: 'census-cut.js' }).runInContext(ctx);
-  return { out, sources, registry, h, o, failNotes };
+  return { out, sources, registry, h, o, failNotes, browserProfile:ctx.runBrowserDeps.persistentProfile };
 }
 
 /* ---- a channel's /tools readout --------------------------------------------------------------------------- */

@@ -56,7 +56,9 @@ A.ok(!/fn sidecar_command[\s\S]*?\.env\("STARNET_BROWSER_HEADLESS", "1"\)/.test(
 // falls back to when the shared station browser is busy (2026-10-01) — so neither path can drop the headless rules.
 A.ok(/const runBrowserDeps = \{[\s\S]*?forceHeadless:\s*true[\s\S]*?syntheticInputOnly:\s*true[\s\S]*?attendedLogin:[\s\S]*?\n  \};/.test(indexJs), 'ordinary desktop research stays headless and input-isolated while the watched login channel is wired separately');
 A.ok(/makePrivate: \(\) => browserInternals\.makeBrowserSession\(runBrowserDeps\)/.test(indexJs), 'the private fallback browser is built from those same options');
-A.ok(/runBrowser = makeBrowserTools\(Object\.assign\(\{ session: runStationBrowser \|\| undefined \}, runBrowserDeps\)\)/.test(indexJs), 'and so are the run\'s own browser tools');
+A.ok(/runBrowser = makeBrowserTools\(Object\.assign\(runBrowserDeps, \{ session: runStationBrowser \|\| undefined \}\)\)/.test(indexJs), 'the run retains the same private options through tool projection');
+A.ok(indexJs.includes("o.stationBrowser === true && !ProjectTools.workflowWebAllowed(o, capLine, isTask, trigger)") &&
+  indexJs.includes('if (projection.researchOnly) runBrowserDeps.persistentProfile = null;'), 'dishless research can neither use the station browser nor lease its sign-ins');
 A.ok(/relaunch\(\{ headed: true, forceHeadless: false, headless: false, syntheticInputOnly: false \}\)/.test(browserJs), 'browser.login is the narrow human-consented exception that may open a real visible Chrome window');
 A.ok(/fn sidecar_command[\s\S]*?\.env\("STARNET_USER_CONTROL_MODE", "preserve"\)/.test(mainRs), 'every desktop sidecar launch pins user-control preservation');
 A.ok(/fn sidecar_command[\s\S]*?\.env\("STARNET_MCP_STDIO", "0"\)/.test(mainRs), 'installed desktop refuses unsandboxed local MCP children');

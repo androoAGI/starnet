@@ -23228,10 +23228,10 @@ async function runOnceCore(o) {
       return backgroundOwnsLocalUrl(st, url, loopbackListenerProbe);
     }
   };
-  runStationBrowser = await browserViews.sessionForRun({ agentId, runId, interactive: surface === 'interactive' && o.stationBrowser === true, loginPrompt: o.loginPrompt,
+  runStationBrowser = await browserViews.sessionForRun({ agentId, runId, interactive: surface === 'interactive' && o.stationBrowser === true && !ProjectTools.workflowWebAllowed(o, capLine, isTask, trigger), loginPrompt: o.loginPrompt,
     // the station browser is busy with another run: this run browses in a private browser built exactly as below
     makePrivate: () => browserInternals.makeBrowserSession(runBrowserDeps) });
-  runBrowser = makeBrowserTools(Object.assign({ session: runStationBrowser || undefined }, runBrowserDeps));
+  runBrowser = makeBrowserTools(Object.assign(runBrowserDeps, { session: runStationBrowser || undefined }));
   runBrowser.register(registry);   // browser.* + isolated browser.test_* automation
   if (!runStationBrowser) browserViews.registerRun({ agentId, runId, session: runBrowser.session });   // a private browser: the Commander may still watch it
   makeDesktopTools({ allowRemoteDesktop: DESKTOP_SHELL }).register(registry);
@@ -23870,6 +23870,8 @@ async function runOnceCore(o) {
     projectionFacts.availability = Object.assign({}, availability, { spotifyConnected });
     projection = ProjectTools.projectTools(projectionAgent, projectionOrigin, projectionRole, projectionFacts);
   }
+  // No implied access to station sign-ins. Both private session paths retain the same options until first use.
+  if (projection.researchOnly) runBrowserDeps.persistentProfile = null;
   const station = projection.station;
   let resolved = projection.resolved;
   const preAuthorityTools = projection.preAuthorityTools;
