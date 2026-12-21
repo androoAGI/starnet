@@ -410,14 +410,12 @@ body #chat-panel :is(#chat-log, #gc-log) > .cmsg.recap .recap-foot {
   margin-top: 4px; padding-top: 4px; border-top: 1px solid rgba(var(--ph-rgb), .14);
   font-size: var(--sn-type-meta, 14px); color: var(--ph-dim); opacity: .72;
 }
-/* ---- LIVE LEARNING RECEIPTS: "NOVA LEARNED ... [UNDO]" and "BRIEFED WITH YOUR FEEDBACK". COMMS vocabulary: a 4px card with
-   1px lines and a 2px rail (gold = just learned, phosphor = used again), a 14px label over 16px words, one key shape. ---- */
-body #chat-panel :is(#chat-log, #gc-log) > .cmsg.lr-learned,
-body #chat-panel :is(#chat-log, #gc-log) > .cmsg.lr-applied {
+/* Newly saved feedback has a single Undo action per rule. */
+body #chat-panel :is(#chat-log, #gc-log) > .cmsg.lr-learned {
   margin: 6px 0 4px; padding: 0; border: 0; background: none; box-shadow: none;
 }
-body #chat-panel :is(#chat-log, #gc-log) > .cmsg:is(.lr-learned, .lr-applied) > .who { display: none; }
-body #chat-panel :is(#chat-log, #gc-log) > .cmsg:is(.lr-learned, .lr-applied) > .body {
+body #chat-panel :is(#chat-log, #gc-log) > .cmsg.lr-learned > .who { display: none; }
+body #chat-panel :is(#chat-log, #gc-log) > .cmsg.lr-learned > .body {
   padding: 0; border: 0; background: none;
 }
 body #chat-panel :is(#chat-log, #gc-log) .lr-box-learned {
@@ -442,38 +440,6 @@ body #chat-panel :is(#chat-log, #gc-log) .lr-undo {
 body #chat-panel :is(#chat-log, #gc-log) .lr-undo:is(:hover, :focus-visible) {
   color: var(--bad); border-color: var(--bad); outline: none;
 }
-body #chat-panel :is(#chat-log, #gc-log) .lr-box-applied {
-  padding: 0; border-radius: 4px;
-  border: 1px solid rgba(var(--ph-rgb), .22); border-left: 2px solid var(--ph-dim);
-  background: rgba(var(--ph-rgb), .03);
-}
-body #chat-panel :is(#chat-log, #gc-log) .lr-applied-head {
-  display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px 0 12px; cursor: pointer; list-style: none;
-  font-size: 15px; line-height: 1.2; color: var(--ph);
-}
-body #chat-panel :is(#chat-log, #gc-log) .lr-applied-head::-webkit-details-marker { display: none; }
-body #chat-panel :is(#chat-log, #gc-log) .lr-applied-head:focus-visible { outline: 1px solid var(--ph); outline-offset: -1px; }
-body #chat-panel :is(#chat-log, #gc-log) .lr-applied-mark { flex: 0 0 auto; width: 14px; text-align: center; font-size: 14px; color: var(--ph); }
-body #chat-panel :is(#chat-log, #gc-log) .lr-applied-label {
-  flex: 0 0 auto; font-size: 14px; letter-spacing: 1.6px; color: var(--ph); font-weight: normal; white-space: nowrap;
-}
-body #chat-panel :is(#chat-log, #gc-log) .lr-applied-preview {
-  flex: 1 1 0; min-width: 0; color: var(--ph-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-body #chat-panel :is(#chat-log, #gc-log) .lr-applied-more { flex: 0 0 auto; color: var(--ph-dim); font-size: 14px; white-space: nowrap; }
-body #chat-panel :is(#chat-log, #gc-log) .lr-applied-caret { flex: 0 0 auto; width: 12px; text-align: center; font-size: 18px; line-height: 1; color: var(--ph-dim); }
-body #chat-panel :is(#chat-log, #gc-log) .lr-box-applied[open] .lr-applied-caret { transform: rotate(90deg); }
-body #chat-panel :is(#chat-log, #gc-log) .lr-box-applied[open] .lr-applied-preview { visibility: hidden; }
-body #chat-panel :is(#chat-log, #gc-log) .lr-applied-list {
-  margin: 0; padding: 8px 10px 9px 12px; border-top: 1px solid rgba(var(--ph-rgb), .16);
-  display: flex; flex-direction: column; gap: 6px;
-}
-body #chat-panel :is(#chat-log, #gc-log) .lr-applied-row {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  font-size: 16px; line-height: 1.35; color: var(--ph-bright);
-}
-body #chat-panel :is(#chat-log, #gc-log) .lr-applied-row .lr-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
-body #chat-panel :is(#chat-log, #gc-log) .lr-applied-row.is-undone { opacity: .6; color: var(--ph-dim); }
 @media (prefers-reduced-motion: reduce) {
   body #chat-panel :is(#chat-log, #gc-log) > .cmsg.system .sys-door { transition: none; }
   body.glass-demo #chat-panel .queued-pill .queued-now { transition: none; }

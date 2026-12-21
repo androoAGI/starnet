@@ -68,9 +68,8 @@ after any edit; it must stay at or under 520, heading and blank line included.
 - A new COMMS session opens on your ACTIVE QUEST and its next step: ▶ PLAY starts it, ✓ COMPLETE checks it off,
   NEXT shows another. When a run looks like it finished a quest, COMMS asks you to confirm, and the crew card and
   the floor show the payoff.
-- **Learning receipts:** when you correct or rate a reply, COMMS shows what the agent learned (✦ <AGENT> LEARNED,
-  with UNDO), and a later run that is briefed with that feedback says **BRIEFED WITH YOUR FEEDBACK**, with FORGET
-  on each rule.
+- When a correction or rating saves a preference, Comms shows what the agent learned with an Undo button.
+  Recalling that preference on later runs no longer adds a message to the conversation.
 - COMMS recaps fold away browser screenshots when a run made real files, and tool steps read as words instead of
   raw code.
 - BUILD MODE's QUICK EXPAND adds a lab, bridge, foundry or quarters room in one click.
