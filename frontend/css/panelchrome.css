@@ -28,6 +28,12 @@
 .crew-status { font-size: 14px; opacity: .88; line-height: 1.25; }
 .crew-room { font-size: 12px; letter-spacing: .4px; }
 .refit-matname { font-size: 12px; line-height: 1.2; }
+.refit-matgrid:not(.refit-wallgrid) { grid-template-columns: repeat(auto-fill, minmax(min(100%, 80px), 1fr)); }
+.refit-mattile .refit-matname {
+  white-space: normal; overflow: visible; overflow-wrap: anywhere;
+  color: color-mix(in srgb, var(--ph) 34%, #e6dacc); letter-spacing: 0;
+}
+.refit-mattile:is(:hover,.active) .refit-matname { color: var(--ph-bright); }
 .refit-propcat { font-size: 13px; }
 .refit-selectnote, .refit-searchnote { font-size: 14px; letter-spacing: .4px; line-height: 1.4; }
 #crew-sum { font-size: 13px; }

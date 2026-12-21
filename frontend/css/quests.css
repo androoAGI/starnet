@@ -497,3 +497,226 @@ body #screen-game #chat-panel :is(#chat-log, #gc-log) .qd-comms-next button:disa
     & .tro-latest .tro-medal { width: 74px; height: 80px; }
   }
 }
+
+/* The quest journal has a second row of navigation below the Crew tabs.
+   Keep its controls distinct and size the contents against the panel. */
+#screen-game #terms .term.quests-win:not(.pw) .quests-content {
+  --quest-ink: color-mix(in srgb, var(--ph-bright) 25%, #fff3e4);
+  --quest-sub: color-mix(in srgb, var(--ph) 30%, #ddd4c9);
+  --quest-edge: rgba(var(--ph-rgb),.26);
+  --quest-glass: linear-gradient(120deg,rgba(var(--ph-rgb),.08),rgba(var(--ph-rgb),.015)),rgba(7,6,10,.46);
+  container: journal / inline-size;
+  & .gx-quests { color: var(--quest-ink); overflow-wrap: anywhere; }
+  & :is(.ezq-line,.ezq-bar-n,.q-journal-count span,.q-section-note:not(.q-paused-note),.q-card-state,
+         .q-mission-kind,.q-field-label,.q-journey-title,.q-star-empty,.q-star small,.q-ns-eyebrow,.q-kind,
+         .q-journal-empty p,.q-plan-feedback,.sub:not(.warn,.bad,.good),.q-view-description) {
+    color: var(--quest-sub); opacity: 1; line-height: 1.25;
+  }
+  & :is(.ezq-title,.q-return-card h3,.q-journal-empty h3,.q-mission-title,.q-hd .nm,.gx-title) {
+    color: var(--quest-ink); text-shadow: none; letter-spacing: .35px;
+  }
+  & :is(input,textarea)::placeholder { color: var(--quest-sub); opacity: .95; }
+  & :is(button,input,textarea,select,summary) { min-width: 0; max-width: 100%; }
+  & :is(.consent-btn,.q-go,.q-filter,.bb,.gx-tag,.q-section-note) {
+    white-space: normal; height: auto; line-height: 1.18; overflow-wrap: anywhere;
+  }
+  & :is(button,summary,input,textarea,select):focus-visible {
+    outline: 2px solid var(--ph-bright); outline-offset: -3px;
+  }
+
+  /* One current-quest card contains the level and its primary action. */
+  & .q-journal-header.ezq-header {
+    gap: 14px; padding: 13px 16px; margin: 0 0 12px; border-radius: 11px;
+    border: 1px solid var(--quest-edge); background: var(--quest-glass);
+  }
+  & .ezq-hero {
+    display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 2px 16px; align-items: center; align-content: center;
+    margin: 0; padding: 0; border: 0 !important; background: none !important; box-shadow: none !important;
+  }
+  & .ezq-hero::before { content: none; }
+  & .ezq-eyebrow { grid-column: 1; color: var(--gold); line-height: 1.1; letter-spacing: 1px; }
+  & .ezq-eyebrow::before {
+    content: ''; display: inline-block; width: 7px; height: 7px; margin: 0 8px 1px 2px;
+    transform: rotate(45deg); background: currentColor; box-shadow: 0 0 0 2px rgba(var(--gold-rgb),.18);
+  }
+  & .ezq-title { grid-column: 1; display: block; font-size: 23px; overflow: visible; overflow-wrap: anywhere; }
+  & .ezq-line { grid-column: 1; margin: 0; max-height: none; overflow: visible; }
+  & .ezq-go { grid-column: 2; grid-row: 1 / 4; justify-self: start; min-height: 38px; }
+  & .ezq-bar { grid-column: 1 / -1; margin: 5px 0 0; }
+  & .q-journal-count {
+    min-width: 0; flex-direction: column; justify-content: center; gap: 4px; padding: 0 0 0 14px;
+    border: 0 !important; border-left: 1px solid var(--quest-edge) !important; border-radius: 0 !important;
+    background: none !important; box-shadow: none !important; text-align: center;
+  }
+  & .q-journal-count strong { color: var(--gold); font-size: 27px; }
+  & .q-journal-count span { line-height: 1; }
+  & .q-view-tabs {
+    display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 4px; padding: 4px !important;
+    border-radius: 10px !important; background: var(--panel) !important; box-shadow: none !important;
+  }
+  & .q-view-tabs::after { border-color: var(--quest-edge); }
+  &[data-quest-view="available"] .q-view-tabs { margin-bottom: 10px; }
+  & :is(.q-view-tabs > button,.q-filter,.ezq-go) {
+    background: rgba(var(--ph-rgb),.045) !important; color: var(--quest-sub) !important;
+    border: 1px solid transparent !important; box-shadow: none !important; border-radius: 7px !important;
+    white-space: normal !important; padding: 8px 5px !important; min-height: 36px; height: auto !important;
+    font-size: 17px !important; line-height: 1.1 !important; letter-spacing: .5px !important; text-shadow: none !important;
+    text-overflow: clip; overflow: visible;
+  }
+  & .ezq-go, & .q-filter { padding-inline: 12px !important; border-color: var(--quest-edge) !important; }
+  & .q-filter span { color: inherit; }
+  & :is(.q-view-tabs > button,.q-filter,.ezq-go):is(:hover,:focus-visible) {
+    color: var(--quest-ink) !important; border-color: var(--ph-bright) !important;
+  }
+  & :is(.q-view-tabs > button[aria-selected="true"],.q-filter[aria-pressed="true"]) {
+    background: linear-gradient(rgba(var(--ph-rgb),.13),rgba(var(--ph-rgb),.24)) !important;
+    color: var(--quest-ink) !important; border-color: var(--ph-bright) !important;
+    box-shadow: inset 0 -3px var(--ph) !important;
+  }
+  & .q-view-description { margin: 10px 0 12px; }
+
+  /* The pass always contains ten tiers. Whole rows keep the ends of the
+     track, the next reward and any unclaimed tiers in the same reading order. */
+  & .bp { color: var(--quest-sub); }
+  & .bp-rule-label { white-space: normal; line-height: 1.1; overflow: visible; }
+  & .bp-hero {
+    background: var(--quest-glass); border: 1px solid var(--quest-edge); border-radius: 11px;
+    gap: 16px; padding: 14px; grid-template-columns: auto minmax(0,1fr) minmax(230px,37%);
+  }
+  & .bp-tier { min-width: 65px; padding: 8px; color: var(--gold); border-color: rgba(var(--gold-rgb),.46); }
+  & :is(.bp-tier span,.bp-eyebrow,.bp-chal-meter,.bp-day,.bp-need,.bp-got) { color: var(--quest-sub); }
+  & .bp-eyebrow { line-height: 1.25; }
+  & .bp-rank { line-height: 1.18; letter-spacing: 1.5px; text-shadow: none; }
+  & .bp-xp { margin: 6px 0; }
+  & .bp-streak {
+    gap: 4px 10px; grid-template-columns: auto minmax(0,1fr); padding: 0 0 0 14px;
+    background: none !important; border: 0 !important; border-left: 1px solid var(--quest-edge) !important;
+    border-radius: 0 !important; box-shadow: none !important;
+  }
+  & .bp-week { justify-content: space-between; gap: 3px; margin: 2px 0 0; }
+  & .bp-day.on { color: var(--gold); }
+  & .bp-day.future { opacity: .8; }
+  & .bp-track {
+    display: grid; grid-template-columns: repeat(4,minmax(0,1fr) 8px) minmax(0,1fr);
+    gap: 7px 0; padding: 0; align-items: stretch;
+  }
+  & .bp-link { margin-top: 19px; }
+  & .bp-node {
+    min-width: 0; gap: 4px; padding: 9px 4px; line-height: 1.05; opacity: 1;
+    border-radius: 8px; border: 1px solid var(--quest-edge); background: rgba(var(--ph-rgb),.04);
+  }
+  & .bp-box {
+    min-width: 0; height: auto; padding: 0; border: none; background: none; letter-spacing: 1px;
+    color: var(--quest-sub); text-shadow: none; font-size: 18px;
+  }
+  & :is(.bp-node-title,.bp-node-frame,.bp-here,.bp-need,.bp-got,.bp-claim) {
+    max-width: 100%; letter-spacing: .25px; white-space: normal; line-height: 1.05;
+  }
+  & .bp-node-title { color: var(--quest-ink); }
+  & :is(.bp-now,.bp-claimable) { background: rgba(var(--gold-rgb),.1); border-color: var(--gold); box-shadow: inset 0 -3px var(--gold); }
+  & :is(.bp-now,.bp-claimable) .bp-box, & .bp-node-frame { color: var(--gold); }
+  & .bp-here { animation: none; color: var(--gold); }
+  & .bp-claimbar, & .bp-chal-meter { overflow: visible; flex-wrap: wrap; white-space: normal; }
+  & .bp-chal-meter { gap: 3px 5px; }
+  & .bp-pts { margin-left: 0; }
+
+  /* The empty trophies message belongs to the whole collection. */
+  & .q-done > .q-journal-empty:only-child { grid-column: 1 / -1; }
+  & .q-journal-empty { margin-bottom: 10px; padding: 18px 14px; }
+  & .q-journal-empty h3 { margin: 0; }
+  & .q-journal-empty p { margin: 6px 0 0; }
+  & .q-star-map { gap: 9px; padding: 12px; }
+  & .q-star-empty { padding: 4px 10px; }
+  & .q-star-empty p { margin: 6px 0; }
+  & .ezq-flat-h { color: var(--quest-ink); letter-spacing: .8px; opacity: 1; }
+  & .q-plan-feedback:empty { min-height: 0; }
+  & .q-card .q-cw { display: block; }
+  & .q-card .q-cw .q-objective-mark { display: inline; color: var(--gold); }
+  & .gx-station :is(.agents,.gx-lbl,.gx-mono,.gx-dim) { color: var(--quest-sub) !important; }
+  & .gx-station .gx-mono > span { color: var(--quest-ink) !important; }
+  & .gx-station :is(.gx-row,.hd) { flex-wrap: wrap; gap: 4px 8px; line-height: 1.2; }
+  & :is(.q-track,.q-life-manage,.q-refresh-options,.q-progress-section,.q-deferred,.q-other-goals,.q-setup-done) {
+    padding: 12px 14px; margin-bottom: 10px; min-width: 0;
+  }
+  & :is(.q-journey-card,.q-card,.q-mission,.q-progress-overview,.q-track,.q-return-card,.q-life-manage) > * { min-width: 0; }
+  & .q-mission { min-height: 58px; padding: 9px 12px; border-radius: 8px; }
+  & .q-mission.selected { border-color: var(--ph-bright); box-shadow: inset 3px 0 var(--ph); }
+  & .gx-sec { flex-wrap: wrap; gap: 6px; min-height: 0; height: auto; }
+  & .gx-sec .gx-tag { color: var(--quest-sub); line-height: 1.15; padding: 4px 6px; }
+  & :is(.q-track-empty,.q-progress-section > summary,.q-refresh-options > summary) { flex-wrap: wrap; gap: 6px 10px; }
+  & .q-track-empty .sub { flex: 1 1 220px; }
+  & .q-track-empty .q-go { flex-shrink: 1; }
+  & .q-track-acts { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 8px 14px; align-items: center; }
+  & .q-track-acts > .sub { margin: 0; }
+  & .q-track-acts > details { grid-column: 1 / -1; margin: 0; }
+  & .q-track-payoff .dim, & .q-metric-create label { color: var(--quest-sub); opacity: 1; }
+  & .q-node-label { font-size: 16px; line-height: 1.2; color: var(--quest-sub); opacity: 1; }
+  & .q-node-now .q-node-label { color: var(--gold); }
+  & .q-node-tag { white-space: normal; letter-spacing: .5px; max-width: 100%; font-size: 14px; line-height: 1.15; }
+  & .q-node-ahead .q-node-dot { color: var(--quest-sub); opacity: 1; }
+
+  @container bpass (min-width: 1190px) {
+    & .bp-track { grid-template-columns: repeat(9,minmax(0,1fr) 8px) minmax(0,1fr); }
+  }
+  @container bpass (min-width: 590px) and (max-width: 1189.99px) {
+    & .bp-link:nth-child(10n) { display: none; }
+  }
+  @container bpass (max-width: 640px) {
+    & .bp-hero { grid-template-columns: auto minmax(0,1fr); padding: 12px; gap: 10px; }
+    & .bp-streak { grid-column: 1 / -1; border: 0 !important; border-top: 1px solid var(--quest-edge) !important; padding: 8px 0 0; }
+    & .bp-week { max-width: 240px; }
+    & .bp-rank { font-size: 26px; }
+  }
+  @container bpass (max-width: 589.99px) {
+    & .bp-track { grid-template-columns: minmax(0,1fr) 8px minmax(0,1fr); }
+    & .bp-link:nth-child(4n) { display: none; }
+  }
+  @container bpass (max-width: 534px) {
+    & .bp-chal { grid-template-columns: auto minmax(0,1fr); gap: 8px; }
+    & .bp-chal > :last-child { grid-column: 2; justify-self: start; }
+    & .bp-xp { flex-wrap: wrap; gap: 4px; }
+  }
+  @container journal (max-width: 640px) {
+    & .q-journal, & .q-progress-overview, & .q-metric-create { grid-template-columns: minmax(0,1fr); }
+    & .q-mission-list { max-height: 180px; }
+    & .q-view-tabs { grid-template-columns: .8fr 1.28fr .85fr 1.1fr 1.1fr; }
+    & .q-view-tabs > button { padding-inline: 2px !important; letter-spacing: 0 !important; }
+    & .gx-sec .gx-tag { margin-left: 0; }
+    &:not([data-quest-view="available"]) .q-journal-header.ezq-header {
+      display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px 9px; padding: 9px 12px;
+    }
+    & .ezq-hero { display: contents; }
+    & .ezq-eyebrow { align-self: center; }
+    & .ezq-line, & .ezq-bar { grid-column: 1 / -1; }
+    & .ezq-title { align-self: center; }
+    & .ezq-go { grid-row: 2; grid-column: 2; justify-self: end; }
+    & .q-journal-count { grid-area: 1 / 2; flex-direction: row-reverse; justify-self: end; gap: 6px; padding: 0; border: 0 !important; }
+    & .q-journal-count span { max-width: none; }
+    & .q-journal-count strong { font-size: 23px; }
+    & .q-nodes { flex-direction: column; align-items: stretch; }
+    & .q-node {
+      display: grid; flex: none; grid-template-columns: 21px minmax(0,1fr);
+      gap: 4px 10px; padding: 0 0 13px; text-align: left; align-items: start;
+    }
+    & .q-node::after { left: 10px; width: 2px; height: 100%; }
+    & .q-node-label { margin: 2px 0 0; }
+    & .q-node-tag { grid-column: 2; justify-self: start; margin: 0; }
+    & .q-track-acts { grid-template-columns: minmax(0,1fr); }
+    & .q-track-acts .q-track-accept { justify-self: start; }
+  }
+  @container journal (max-width: 440px) {
+    & .q-view-tabs { grid-template-columns: repeat(6,minmax(0,1fr)); }
+    & .q-view-tabs > button { grid-column: span 2; min-height: 32px; padding-block: 6px !important; }
+    & .q-view-tabs > button:nth-child(n+4) { grid-column: span 3; }
+    & .ezq-title { grid-column: 1 / -1; }
+    & .ezq-go { grid-row: auto; grid-column: 1 / -1; justify-self: start; }
+    & .q-journal-count span { max-width: 105px; text-align: right; }
+    & .q-filters { display: grid; grid-template-columns: minmax(0,1fr); }
+    & .q-filter { text-align: left; }
+    & .q-filter span { float: right; }
+    & .q-star-map { grid-template-columns: minmax(0,1fr); }
+    & .gx-station .body { display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; }
+    & .gx-station .lv { display: flex; align-items: center; gap: 6px; border-right: none; padding-right: 0; }
+    & .gx-station .lv .n { order: 1; line-height: 1; }
+  }
+}

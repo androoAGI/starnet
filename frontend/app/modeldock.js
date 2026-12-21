@@ -905,8 +905,9 @@ const ModelDock = (() => {
       let who = '', id = '';
       try { who = String((opts.agentName && opts.agentName()) || '').trim(); id = String((opts.identity && opts.identity()) || ''); } catch (_) {}
       scope.textContent = id === 'agent'
-        ? 'STATION DEFAULT · agents without their own model follow it'
-        : 'MODEL FOR ' + (who ? who.toUpperCase() : 'THIS AGENT') + ' ONLY · same as its AGENTS › CONFIG';
+        ? 'STATION DEFAULT'
+        : 'MODEL FOR ' + (who ? who.toUpperCase() : 'THIS AGENT') + ' ONLY';
+      scope.title = id === 'agent' ? 'Applies to agents without their own model.' : 'Also set in Agents › Config.';
     }
     const effort = ensureCurrentEffort();
     const item = currentModelItem();
