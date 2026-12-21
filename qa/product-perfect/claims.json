@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "ca91ea9452888e7d827366cc79521bd7ea59a6d4",
+    "sourceCommit": "287d87096d678d3081926157214cd27bfffb2df7",
     "pathSetSha256": "03ad55c20c6f2b5056029c3ac53ec4e3f646e868b7fa60193dbf0c1d8369f819",
     "files": [
       {
@@ -2610,8 +2610,8 @@
       },
       {
         "path": "frontend/app/hudmode.js",
-        "bytes": 86572,
-        "sha256": "58d7c9abc4f7498e46222d638c95a6f31b00d768aa2560beac286bd9062cbc83"
+        "bytes": 86612,
+        "sha256": "484f878adb9fb11a979ae992aed663fb57593e8bc58256f2e4693de66687081f"
       },
       {
         "path": "frontend/app/hullfittings.js",
