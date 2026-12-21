@@ -50,17 +50,30 @@ const full = { checked: true, verdict: 'passed', listed: true, total: 3, ran: 3,
 const threw = Object.assign({}, full, { verdict: 'DEGRADED', ran: 2, notRun: [{ file: 'app/workflowline.js', why: 'threw', kind: 'TypeError', line: 1 }] });
 exports.webkit = { async launch(opts) {
   log({ launch: opts });
-  return { version: () => '0.0-fake', async close() {}, async newContext() {
+  const draft = { name: 'starnet.wakeDraft.v1', value: 'captured-at-interruption' };
+  return { version: () => '0.0-fake', async close() {}, async newContext({ storageState }) {
     const init = [];
-    return { async close() {}, async addInitScript(s) { init.push(s && s.content); log({ init: s && s.content }); }, async newPage() {
+    let current = '';
+    const restored = storageState?.origins[0]?.localStorage[0]?.value === draft.value;
+    if (restored) log({ restored });
+    return { async close() {}, async storageState() {
+      return { origins: [{ origin: new URL(current).origin, localStorage: MODE === 'noDraft' ? [] : [draft] }] };
+    }, async addInitScript(s) { init.push(s && s.content); log({ init: s && s.content }); }, async newPage() {
       const on = {};
-      let reload = false, statusRoute;
+      let statusRoute;
+      const context = this;
       return {
+        context: () => context,
+        url: () => current,
         on(evt, fn) { (on[evt] = on[evt] || []).push(fn); },
-        async goto(url) { log({ goto: url }); const r = await fetch(url); return { status: () => r.status }; },
+        async goto(url) {
+          current = url; log({ goto: url });
+          if (restored && MODE === 'recoveryError') on.pageerror.forEach(fn => fn(new Error('second boot failed')));
+          const r = await fetch(url); return { status: () => r.status };
+        },
         async waitForFunction() {}, async waitForTimeout() {},
         async route(pattern, cb) { if (pattern.test('/api/auth/claude-cli/status')) statusRoute = cb; },
-        async reload() { reload = true; log({ reload }); },
+        async reload() { throw new Error('a graceful reload can clear the pending draft'); },
         locator(selector) {
           return {
             async click(o) { log({ click: selector, trial: !!o.trial }); if (selector === '#btn-wake' && !o.trial) statusRoute({}); },
@@ -68,8 +81,8 @@ exports.webkit = { async launch(opts) {
           };
         },
         async evaluate(fn) {
-          if (String(fn).includes('window.BootGuard.startup()')) return { armed: true, settled: true, screen: reload ? 'screen-connect' : 'screen-splash' };
-          if (reload) return MODE !== 'lost';
+          if (String(fn).includes('window.BootGuard.startup()')) return { armed: true, settled: true, screen: restored ? 'screen-connect' : 'screen-splash' };
+          if (restored) return MODE !== 'lost';
           return { accounting: MODE === 'older' ? null : MODE === 'threw' ? threw : full, banner: false, shim: init.length ? { floor: '15.4', removed: ['array-to-sorted'], absent: [], kept: [] } : null };
         },
         async screenshot(o) { fs.writeFileSync(o.path, 'png'); }
@@ -169,13 +182,17 @@ exports.webkit = { async launch(opts) {
     A.eq(green.code, 0, 'W3: a full accounting on the station page exits 0 (' + green.out.trim().slice(0, 300) + ')');
     const events = readLog(log), gotos = events.filter(e => e.goto).map(e => e.goto), inits = events.filter(e => 'init' in e).map(e => e.init);
     A.ok(events.some(e => e.launch && e.launch.headless === true), 'W3: WebKit is launched headless');
-    A.eq(gotos.map(u => u.replace(/^http:\/\/127\.0\.0\.1:\d+/, '')), ['/'], 'W3: the station page of the booted sidecar is opened: ' + gotos.join(' '));
+    A.eq(gotos.map(u => u.replace(/^http:\/\/127\.0\.0\.1:\d+/, '')), ['/', '/#webview-recovered'], 'W3: the second launch uses the host recovery marker: ' + gotos.join(' '));
     const port = Number((/^http:\/\/127\.0\.0\.1:(\d+)\//.exec(gotos[0]) || [])[1]);
     A.ok(port > 0, 'W3: on the port the OS handed out (' + port + ')');
-    A.ok(inits.length === 1 && inits.every(s => s === floor.shimSource(table)), 'W3: every page gets the table\'s floor shim before any script');
+    A.ok(inits.length === 2 && inits.every(s => s === floor.shimSource(table)), 'W3: every page gets the table\'s floor shim before any script');
     const receipt = JSON.parse(fs.readFileSync(path.join(out, 'receipt.json'), 'utf8'));
-    A.ok(receipt.pages[0].wakeRecovery?.wakeActionable && events.some(e => e.reload) && events.some(e => e.click === '#btn-wake' && e.trial),
-      'W3: floor check reloads a real draft and checks the recovered WAKE without sending another request');
+    A.ok(receipt.pages[0].wakeRecovery?.wakeActionable && events.some(e => e.restored) && events.some(e => e.click === '#btn-wake' && e.trial),
+      'W3: a fresh context receives the captured draft and checks the recovered WAKE without sending another request');
+    for (const [mode, reason] of [['noDraft', 'did not persist'], ['recoveryError', 'second boot failed']]) {
+      const check = await run(['--floor', '--sidecar', stub, '--out', path.join(tmp, mode)], fakeEnv(mode, path.join(tmp, mode + '.log')));
+      A.ok(check.code === 1 && check.verdict.pages[0].why.some(w => w.includes(reason)), 'W3: refuse ' + mode);
+    }
     const lost = await run(['--floor', '--sidecar', stub, '--out', path.join(tmp, 'out-lost')], fakeEnv('lost', path.join(tmp, 'lost.log')));
     A.ok(lost.code === 1 && lost.verdict.pages[0].why.some(w => w.includes('interrupted WAKE lost')), 'W3: a lost setup after a clean boot fails');
     A.ok(receipt.ok === true && receipt.pages.length === 1 && receipt.pages.every(p => p.ok && p.status === 200 && fs.existsSync(p.screenshot)) && receipt.floor.safari === table.safari && receipt.playwright === '0.0.0-fake',

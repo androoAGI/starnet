@@ -15,7 +15,7 @@
  *   - no page error while the page boots, and no station script that answered an HTTP error or never arrived;
  *   - no fatal boot banner, no missing critical module, and the engine not below the floor (the guard's floor probes);
  *   - with --floor, the shim ran and kept nothing it was told to delete. On the harness's own fresh
- *     station, interrupt a keyless WAKE and verify a reload restores an actionable setup (#181).
+ *     station, interrupt a keyless WAKE and reopen from captured storage to verify an actionable setup (#181).
  * It writes <out>/receipt.json and one screenshot per page.
  *
  * HONEST LIMIT. Playwright's WebKit is today's WebKit minus the removed APIs, not a real Safari 15.4: syntax is gated
@@ -125,9 +125,9 @@ function errorLine(err, base) {
 }
 
 // A real draft from the app, no login or model call. Interrupt the first WAKE wait by
-// holding Claude status, then reload with the same marker as the macOS host (#181).
+// holding Claude status, then reopen with the same marker as the macOS host (#181).
 // This exercises the recovery UI, not a native WebKit process termination.
-export async function checkWakeRecovery(page, timeout) {
+export async function checkWakeRecovery(page, timeout, reopen) {
   const click = selector => page.locator(selector).click({ timeout });
   const ready = async screen => {
     await page.waitForFunction(() => window.BootGuard?.startup?.().settled, null, { timeout });
@@ -139,12 +139,14 @@ export async function checkWakeRecovery(page, timeout) {
   await ready('screen-splash');
   let interrupt = false, markHeld;
   const held = new Promise(resolve => { markHeld = resolve; });
-  await page.route(/\/api\/auth\/claude-cli\/status(?:\?|$)/, route => {
-    if (!interrupt) return route.fulfill({ json: { installed: true, loggedIn: false } });
-    // Leave the request pending until reload discards this document.
-    markHeld();
-  });
-  await page.route(/\/api\/models\//, route => route.fulfill({ json: { models: [] } }));
+  const stubProvider = async () => {
+    await page.route(/\/api\/auth\/claude-cli\/status(?:\?|$)/, route => {
+      if (!interrupt) return route.fulfill({ json: { installed: true, loggedIn: false } });
+      markHeld(); // leave the call pending until we discard this document
+    });
+    await page.route(/\/api\/models\//, route => route.fulfill({ json: { models: [] } }));
+  };
+  await stubProvider();
   await click('#screen-splash.active');
   await page.locator('#in-name').fill('Pioneer', { timeout });
   await click('#btn-setup-next');
@@ -161,14 +163,27 @@ export async function checkWakeRecovery(page, timeout) {
     })]);
   } finally { clearTimeout(timer); }
   await page.waitForFunction(() => !!localStorage.getItem('starnet.wakeDraft.v1'), null, { timeout });
-  await page.evaluate(() => history.replaceState(null, '', '#webview-recovered'));
+  // A graceful WebKit reload rejects the pending request before pagehide. onWake then
+  // clears a failed attempt's draft. A stopped process cannot run that cleanup. Reopen
+  // from the isolated origin's actual storage at interruption, without modifying the draft.
+  const url = new URL(page.url());
+  const { origins } = await page.context().storageState();
+  const origin = origins.find(o => o.origin === url.origin);
+  if (!origin?.localStorage.some(row => row.name === 'starnet.wakeDraft.v1' && row.value)) {
+    throw new Error('WAKE did not persist its draft before interruption');
+  }
+  page = await reopen({ cookies: [], origins: [origin] });
   interrupt = false;
-  await page.reload({ waitUntil: 'load', timeout });
+  await stubProvider();
+  url.hash = 'webview-recovered';
+  const response = await page.goto(url.href, { waitUntil: 'load', timeout });
+  if (!response || response.status() !== 200) throw new Error('the recovery page failed to load');
   await ready('screen-connect');
   const restored = await page.evaluate(() => {
     const el = id => document.getElementById(id);
     const guard = window.BootGuard.verdict();
-    return guard.verdict === 'passed' && guard.total > 0 && guard.ran === guard.total && !el('bootguard-fatal')
+    return guard.verdict === 'passed' && guard.total > 0 && guard.ran === guard.total && guard.seen === guard.total && !el('bootguard-fatal')
+      && window.__STARNET_FLOOR_SHIM__?.kept?.length === 0
       && el('screen-connect').classList.contains('active') && !el('screen-connect').classList.contains('recovery')
       && el('in-name').value === 'Pioneer' && el('in-model').value === 'claude-opus-5-5'
       && !!document.querySelector('.provider-row .prov.sel[data-prov="claude-cli"]')
@@ -179,23 +194,29 @@ export async function checkWakeRecovery(page, timeout) {
   await click('#ov-model-open');
   await click('#ov-model-cancel');
   await page.locator('#btn-wake').click({ trial: true, timeout });
-  return { interrupted: 'claude-cli status', screen: 'screen-connect', modelPicker: true, wakeActionable: true };
+  return { interrupted: 'claude-cli status', freshContext: true, screen: 'screen-connect', modelPicker: true, wakeActionable: true };
 }
 
 async function openPage(browser, base, path, o, shim) {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  if (shim) await context.addInitScript({ content: shim });
-  const page = await context.newPage();
   const r = { path, loaded: false, status: 0, error: '', accounting: null, banner: false, shim: null, pageErrors: [], failedScripts: [], screenshot: '' };
   let booting = true;
   const sameOrigin = u => String(u || '').indexOf(base + '/') === 0;
-  page.on('pageerror', err => { if (booting && r.pageErrors.length < 40) r.pageErrors.push(errorLine(err, base)); });
-  page.on('response', res => {
-    try { if (booting && res.request().resourceType() === 'script' && sameOrigin(res.url()) && res.status() >= 400) r.failedScripts.push(shortUrl(res.url(), base) + ' (HTTP ' + res.status() + ')'); } catch (_) { /* a response we cannot read */ }
-  });
-  page.on('requestfailed', req => {
-    try { if (booting && req.resourceType() === 'script' && sameOrigin(req.url())) r.failedScripts.push(shortUrl(req.url(), base) + ' (' + ((req.failure() && req.failure().errorText) || 'failed') + ')'); } catch (_) { /* a request we cannot read */ }
-  });
+  let context, page;
+  async function freshPage(storageState) {
+    if (context) await context.close();
+    context = await browser.newContext({ viewport: { width: 1440, height: 900 }, storageState });
+    if (shim) await context.addInitScript({ content: shim });
+    page = await context.newPage();
+    page.on('pageerror', err => { if (booting && r.pageErrors.length < 40) r.pageErrors.push(errorLine(err, base)); });
+    page.on('response', res => {
+      try { if (booting && res.request().resourceType() === 'script' && sameOrigin(res.url()) && res.status() >= 400) r.failedScripts.push(shortUrl(res.url(), base) + ' (HTTP ' + res.status() + ')'); } catch (_) { /* a response we cannot read */ }
+    });
+    page.on('requestfailed', req => {
+      try { if (booting && req.resourceType() === 'script' && sameOrigin(req.url())) r.failedScripts.push(shortUrl(req.url(), base) + ' (' + ((req.failure() && req.failure().errorText) || 'failed') + ')'); } catch (_) { /* a request we cannot read */ }
+    });
+    return page;
+  }
+  await freshPage();
   try {
     const res = await page.goto(base + path, { waitUntil: 'load', timeout: o.timeoutMs });
     r.status = res ? res.status() : 0;
@@ -225,7 +246,7 @@ async function openPage(browser, base, path, o, shim) {
   // Never interact with an externally supplied station. Only exercise the isolated keyless profile.
   if (shim && !o.url && path === '/' && judgePage(r).ok) {
     try {
-      r.wakeRecovery = await checkWakeRecovery(page, o.timeoutMs);
+      r.wakeRecovery = await checkWakeRecovery(page, o.timeoutMs, freshPage);
     } catch (e) {
       r.error = 'WAKE recovery: ' + errorLine(e, base);
     }
