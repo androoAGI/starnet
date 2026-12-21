@@ -24,7 +24,8 @@
  *   kill-relaunch  launch → HARD-kill the shell alone (TerminateProcess / SIGKILL: no stop code runs)
  *                  → its sidecar must be gone with it, BEFORE any relaunch (Windows: the station's
  *                  kill-on-close job; macOS: the sidecar's own parent watch) → relaunch → exactly ONE
- *                  shell and ONE station sidecar, healthy. The #31 shape: orphans piling up per launch.
+ *                  shell and ONE station sidecar, healthy. On macOS require a fresh page verdict for
+ *                  both launches. --mac-return seeds 33 keyless agents between them on a fresh hosted Mac.
  *   cli-app-closed the app has run here and is closed → the INSTALLED `starnet` (bin/starnet.cmd /
  *                  bin/starnet on the bundled node) runs a task → it starts the app in the background
  *                  (startup.log: "started by starnet (--background, terminal pid N)") instead of
@@ -363,7 +364,35 @@ async function writeDefaultPrefs(drivers) {
   return Object.assign({}, DEFAULT_PREFS);
 }
 
-// boot = the sidecar this launch spawned answers /api/health (no window needed: the macOS runner cannot see windows)
+// #203 had a responsive sidecar and every script loaded, yet the window never left the boot veil.
+// Rust logs one startup stamp per process. It can start the WebView before logging the listener,
+// so match both kinds of page report anywhere after that stamp, only on completed new lines.
+// This proves where init() landed, not the accessibility of the window or a real provider sign-in.
+export function macPageReport(log, before, { exe, port, sidecarPid, screen }) {
+  const fail = reason => ({ reason });
+  if (!log.startsWith(before)) return fail('startup.log was replaced');
+  const lines = log.split(/\r?\n/).slice(logMark(before), -1);
+  const stamps = lines.filter(s => s.startsWith('startup exe='));
+  const stamp = stamps[0] || '';
+  if (stamps.length !== 1 || !stamp.startsWith('startup exe=Ok(' + JSON.stringify(exe) + ') ') ||
+      !stamp.includes(' port=' + port + ' start_minimized=false ')) return fail('missing or ambiguous launch stamp');
+  const launch = lines.slice(lines.indexOf(stamp) + 1);
+  const spawn = launch.filter(s => /^spawn_sidecar pid=\d+ port=/.test(s));
+  if (spawn.length !== 1 || spawn[0] !== 'spawn_sidecar pid=' + sidecarPid + ' port=' + port + ' listening=true') {
+    return fail('missing or mismatched station process');
+  }
+  if (launch.some(s => s.startsWith('webview-recovery:'))) return fail('WebView stopped during launch');
+  const boots = launch.filter(s => s.startsWith('page-boot:'));
+  const count = /^page-boot: passed · ([1-9]\d*) of \1 station scripts ran · 0 not run$/.exec(boots[0]);
+  if (!count || boots.length !== 1) return fail('expected one complete page-boot report');
+  const starts = launch.filter(s => s.startsWith('page-start:'));
+  const started = /^page-start: passed · on (screen-[a-z-]+) after (\d+\.\d) s$/.exec(starts[0]);
+  if (!started || starts.length !== 1) return fail('missing, stalled, failed or repeated page-start report');
+  if (started[1] !== screen) return fail('expected ' + screen + ', observed ' + started[1]);
+  return { screen, scripts: Number(count[1]), seconds: Number(started[2]) };
+}
+
+// Service health only. On Mac the kill-relaunch case also checks both startup reports.
 async function waitForHealth(drivers, installDir, mark, waits) {
   const hp = await pollUntil(async () => {
     const log = parseStartupLog(await drivers.readStartupLog(), mark);
@@ -375,16 +404,37 @@ async function waitForHealth(drivers, installDir, mark, waits) {
   return { healthOk: hp.ok, healthMs: hp.elapsedMs, port: hp.value && hp.value.port || null };
 }
 
+async function waitForMacPage(drivers, ctx, before, pid, port, screen) {
+  const { waits, installDir, exe } = ctx;
+  const page = await pollUntil(async () => {
+    const snap = await snapshot(drivers, installDir, port);
+    if (!snap.health || snap.shell.length !== 1 || snap.shell[0].pid !== pid ||
+        snap.sidecar.length !== 1 || snap.sidecar[0].ppid !== pid) {
+      return { ok: false, value: { reason: 'expected this launch and its own healthy sidecar' } };
+    }
+    const sidecarPid = snap.sidecar[0].pid;
+    const report = macPageReport(await drivers.readStartupLog(), before, { exe, port, sidecarPid, screen });
+    return { ok: !report.reason, value: { ...report, pid, sidecarPid, port } };
+  }, { timeoutMs: waits.windowMs, intervalMs: waits.pollMs, sleep: drivers.sleep, now: drivers.now });
+  return page.value;
+}
+
 /** Precondition: nothing running. Leaves the relaunched app running — the caller cleans up. */
 export async function runCaseKillRelaunch(drivers, ctx) {
   const { installDir, exe, waits } = ctx;
   const t0 = drivers.now();
-  const mark = logMark(await drivers.readStartupLog());
-  await drivers.launch(exe);
+  const firstLog = await drivers.readStartupLog();
+  const mark = logMark(firstLog);
+  const launchedPid = await drivers.launch(exe);
   const boot = await waitForHealth(drivers, installDir, mark, waits);
   const up = await snapshot(drivers, installDir, boot.port);
   if (!boot.healthOk || up.shell.length !== 1) {
     return { name: 'kill-relaunch', result: 'FAIL', reasons: [`initial boot: health=${boot.healthOk} shells=${up.shell.length}`], timings: boot };
+  }
+  const pages = {};
+  if (drivers.requireMacPage) {
+    pages.first = await waitForMacPage(drivers, ctx, firstLog, launchedPid, boot.port, 'screen-splash');
+    if (pages.first.reason) return { name: 'kill-relaunch', result: 'FAIL', reasons: ['initial boot: ' + pages.first.reason], pages };
   }
   const killedPid = up.shell[0].pid;
   const stationBefore = stationSidecars(up).map((p) => p.pid);
@@ -393,13 +443,24 @@ export async function runCaseKillRelaunch(drivers, ctx) {
     const s = await snapshot(drivers, installDir, null);
     return { ok: !s.shell.some((p) => p.pid === killedPid) && s.sidecar.length === 0, value: s };
   }, { timeoutMs: waits.goneMs, intervalMs: waits.pollMs, sleep: drivers.sleep, now: drivers.now });
-  const mark2 = logMark(await drivers.readStartupLog());
+  if (drivers.requireMacPage && drivers.seedReturnStation) {
+    if (!gone.ok || gone.value.shell.length) return { name: 'kill-relaunch', result: 'FAIL', reasons: ['app or sidecar still running before the return fixture'], pages };
+    pages.seededAgents = await drivers.seedReturnStation();
+    if (pages.seededAgents !== 33) return { name: 'kill-relaunch', result: 'FAIL', reasons: ['expected a 33-agent fixture'], pages };
+  }
+  const secondLog = await drivers.readStartupLog();
+  const mark2 = logMark(secondLog);
   const relaunchedPid = await drivers.launch(exe);
   const boot2 = await waitForHealth(drivers, installDir, mark2, waits);
   const relaunch = await snapshot(drivers, installDir, boot2.port);
   const verdict = judgeKillRelaunch({ killedPid, afterKill: gone.value, relaunch });
+  if (drivers.requireMacPage && verdict.pass) {
+    pages.relaunch = await waitForMacPage(drivers, ctx, secondLog, relaunchedPid, boot2.port, drivers.seedReturnStation ? 'screen-connect' : 'screen-splash');
+    if (pages.relaunch.reason) verdict.reasons.push('relaunch: ' + pages.relaunch.reason);
+  }
   return {
-    name: 'kill-relaunch', result: verdict.pass ? 'PASS' : 'FAIL', reasons: verdict.reasons,
+    name: 'kill-relaunch', result: verdict.reasons.length ? 'FAIL' : 'PASS', reasons: verdict.reasons,
+    ...(drivers.requireMacPage ? { pages } : {}),
     killedPid, stationBefore, relaunchedPid,
     timings: { bootMs: boot.healthMs, orphanGoneMs: gone.ok ? gone.elapsedMs : null, relaunchHealthMs: boot2.healthMs, totalMs: drivers.now() - t0 },
     snapshots: { afterKill: gone.value, afterRelaunch: relaunch },
@@ -700,6 +761,43 @@ export function makeWindowsDrivers({ appDataDir, installDir }) {
 
 /* The files whose presence makes a workspace a station for the CLI (bin/starnet.js hasStation). */
 const STATION_FILES = ['agent.save.json', 'agent.roster.json'];
+// #203: reopen a saved 33-agent station without credentials. Use only the disposable hosted Mac,
+// and only AFTER its pristine first launch reached setup and both processes exited. No key, no model.
+export function macReturnFixture(now) {
+  const agents = Array.from({ length: 33 }, (_, i) => ({
+    id: i ? 'crew-' + i : 'agent', name: i ? 'Crew ' + i : 'Pioneer', provider: 'openrouter',
+    role: i ? 'specialist' : 'orchestrator', approvalMode: 'ask', onboarded: true, createdAt: now - 1000,
+  }));
+  const workstreams = agents.map(({ id, name }, i) => ({
+    id: i ? 'chat-' + i : 'general', title: name, agentId: id, kind: 'chat', lane: 'active',
+    createdAt: now - 1000, lastActiveAt: now, history: [{ role: 'user', content: 'Status for ' + name }],
+  }));
+  const doc = {
+    schema: 'starnet.save', version: 7, updatedAt: now, _saveRevision: 22, prov: 'openrouter',
+    agent: agents[0], agents: agents.slice(1), workstreams, activeId: 'general', generalId: 'general',
+  };
+  return {
+    'agent.roster.json': { updatedAt: now, agents: agents.map(({ id, ...item }) => ({ agentId: id, ...item })) },
+    'agent.save.json': { version: 1, savedAt: now, revision: 22, doc },
+  };
+}
+
+function hostedMacSeed(appDataDir) {
+  if (process.platform !== 'darwin' || process.arch !== 'arm64' || process.env.GITHUB_ACTIONS !== 'true' ||
+      process.env.RUNNER_ENVIRONMENT !== 'github-hosted' ||
+      appDataDir !== path.join(os.homedir(), 'Library', 'Application Support', APP_IDENTIFIER) || fs.existsSync(appDataDir)) {
+    throw new Error('the 33-agent fixture requires a pristine GitHub-hosted Apple Silicon runner');
+  }
+  return () => {
+    const ws = path.join(appDataDir, 'workspaces');
+    if (!fs.lstatSync(appDataDir).isDirectory() || !fs.lstatSync(ws).isDirectory() ||
+        STATION_FILES.some(f => fs.existsSync(path.join(ws, f)))) throw new Error('expected a new workspace without a station');
+    for (const [file, data] of Object.entries(macReturnFixture(Date.now()))) {
+      fs.writeFileSync(path.join(ws, file), JSON.stringify(data), { flag: 'wx' });
+    }
+    return JSON.parse(fs.readFileSync(path.join(ws, 'agent.roster.json'), 'utf8')).agents.length;
+  };
+}
 /** A minimal one-agent station (what bin/starnet.js bootstrapWorkspace writes), only where none exists — never over one. */
 function seedMinimalStation(ws) {
   if (STATION_FILES.some((f) => fs.existsSync(path.join(ws, f)))) return;
@@ -745,6 +843,7 @@ export function makeMacDrivers({ appDataDir, installDir, exeName }) {
   return {
     installDir,
     canSeeWindows: false,
+    requireMacPage: true,
     canWritePrefs: false, // writePrefs below throws: cli-app-closed runs on the fresh runner's own (no record = the default)
     names: { shell: [shellName], sidecar: ['node'] },
     listProcesses() {
@@ -808,6 +907,7 @@ async function main() {
     if (unsupported.length) { console.error('packaged-lifecycle: macOS runs only ' + MAC_CASES.join(', ') + ' (asked for ' + unsupported.join(', ') + ')'); process.exit(2); }
   }
   const drivers = mac ? makeMacDrivers({ appDataDir, installDir, exeName: path.basename(exe) }) : makeWindowsDrivers({ appDataDir, installDir });
+  if (mac && a['mac-return'] && cases.includes('kill-relaunch')) drivers.seedReturnStation = hostedMacSeed(appDataDir);
   const receipt = await runMatrix(drivers, {
     exe, installDir, cases, expectedVersion,
     tagFeedUrl: a['tag-feed-url'] || '',
