@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "4a8be4502b0f4557238fee54614234b78c11734a",
+    "sourceCommit": "4f7420ea90764921182de7a978c6b41823007d0d",
     "pathSetSha256": "03ad55c20c6f2b5056029c3ac53ec4e3f646e868b7fa60193dbf0c1d8369f819",
     "files": [
       {
@@ -2255,8 +2255,8 @@
       },
       {
         "path": "frontend/app/chat.js",
-        "bytes": 988727,
-        "sha256": "4e8852d2b4fca3377854f1c1215299036a8efcaf56027f54a21efcc93c5248d5"
+        "bytes": 986013,
+        "sha256": "c50c3cd9b669c095d3e4acee106534776cbd42ccb58a5ce455ef25c8cd1ab1e0"
       },
       {
         "path": "frontend/app/chathandoff.js",
@@ -2570,8 +2570,8 @@
       },
       {
         "path": "frontend/app/goalloop.js",
-        "bytes": 17401,
-        "sha256": "ebbe928fb0d276eee50c33b276afea998ea3b0756818489d417fa38abb762a6f"
+        "bytes": 19734,
+        "sha256": "b4ab4776be4149697f142921f8001d90857c38282ee2c813815177d828aad5a8"
       },
       {
         "path": "frontend/app/goals.js",
