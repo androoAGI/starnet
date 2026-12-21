@@ -234,7 +234,7 @@ A.ok(/function noteStopReason\(/.test(chat) && /last\.stopWord = word/.test(chat
 // longer holds the loop, and any real wait is SAID once
 {
   const body = A.fnBody(chat, 'function goalWaitReason(') + '\n' + A.fnBody(chat, 'function goalBlocked(') + '\n'
-    + 'const goalRetry = new Set();\nconst goalWaitSaid = new WeakMap();\n' + A.fnBody(chat, 'function kickGoal(') + '\nreturn { kickGoal, goalBlocked };';
+    + 'const goalRetry = new Set(), goalJudging = new WeakSet(), goalRestoring = new WeakMap(), crewJoining = new Set();\nconst goalWaitSaid = new WeakMap();\n' + A.fnBody(chat, 'function kickGoal(') + '\nreturn { kickGoal, goalBlocked, goalRestoring, crewJoining };';
   const mk = (st) => {
     const lines = [], sent = [], timers = [];
     const g = { status: 'active' };
@@ -245,6 +245,17 @@ A.ok(/function noteStopReason\(/.test(chat) && /last\.stopWord = word/.test(chat
     return { f, lines, sent, timers };
   };
   const gentle = mk({ nudge: { row: {}, choiceRow: {}, dim: 'tone', beat: null } });
+  const receiving = mk({}), receivingWs = { id: 'incoming' };
+  receiving.f.goalRestoring.set(receivingWs, Promise.resolve());
+  receiving.f.kickGoal(receivingWs);
+  A.eq(receiving.sent, [], 'a reload waits for outstanding questions before a goal step');
+  receiving.f.goalRestoring.delete(receivingWs);
+  receiving.f.crewJoining.add(receivingWs.id);
+  receiving.f.kickGoal(receivingWs);
+  A.eq(receiving.sent, [], 'a joining agent holds the next goal step');
+  receiving.f.crewJoining.clear();
+  receiving.timers.shift()();
+  A.eq(receiving.sent.length, 1, 'clear solo chat after handoff can advance once');
   gentle.f.kickGoal({ id: 'w' });
   A.eq(gentle.sent, [['NEXT STEP', { goalContinuation: true }]], 'an unanswered curiosity nudge does not hold the goal loop: the step is sent');
   A.eq(gentle.lines, [], '…and nothing claims a wait');

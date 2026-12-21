@@ -307,6 +307,7 @@ function runDashboard(station, opts) {
     // tools only for a task, decided the way the page decides it (the agent's last reply lets a bare "yes" to its offer count)
     const prior = [...model.logOf(agentId)].reverse().find(e => e.k === 'agent');
     const body = { model: a.model, provider: a.provider || undefined, agentId, streamId, rosterSystem: true, client: 'terminal', isTask: core.isTaskText(text, prior && prior.text), messages: [{ role: 'user', content: text }] };
+    if (so.goalContinuation) body.goalContinuation = true;
     if (ui.project) body.projectRoot = ui.project.root;   // the trusted project this terminal was started in
     // the agent's own effort dial (its save; /reasoning sets it): without it every run here ran at the provider's default
     if (a.reasoningEffort) body.reasoningEffort = a.reasoningEffort;
@@ -1466,7 +1467,8 @@ function runDashboard(station, opts) {
     const prompt = GoalLoop.continuationPrompt(g.s);
     if (!prompt) return;
     g.expectCont = true;
-    send(g.agentId, prompt, '/goal · step ' + (g.s.turnsUsed + 1) + ' of ' + g.s.maxTurns, sid, { onFail: why => goalStepRefused(sid, g, why) });
+    g.stepRevision = g.s.revision;
+    send(g.agentId, prompt, '/goal · step ' + (g.s.turnsUsed + 1) + ' of ' + g.s.maxTurns, sid, { goalContinuation: true, onFail: why => goalStepRefused(sid, g, why) });
   }
   // the station never started a step (no model, a refusal such as a spend cap, the connection lost): the goal pauses and
   // says why — the app's goalStall — never "active" with nothing coming
@@ -1477,25 +1479,30 @@ function runDashboard(station, opts) {
     GoalLoop.pause(g.s, 'the last step was refused: ' + why);
     sayGoal(g.agentId, '⏸ session goal paused: the last step was refused (' + why + ') — /goal resume to try again.', false);
   }
-  async function judgeGoalTurn(sid, reply) {
-    const g = goals.get(sid);
-    if (!g || !GoalLoop.isActive(g.s)) return;
+  async function judgeGoalTurn(sid, g, reply) {
+    if (goals.get(sid) !== g || !GoalLoop.isActive(g.s)) return;
+    if (g.stepRevision !== g.s.revision) return kickGoal(sid);
     if (!String(reply || '').trim()) {
       GoalLoop.pause(g.s, 'the last step ended without a reply');
       return sayGoal(g.agentId, '⏸ session goal paused: the last step ended without a reply — /goal resume to continue.', false);
     }
     g.judging = true;
+    const revision = g.s.revision, criteria = JSON.stringify(g.s.subgoals);
     let raw = '';
     try {
       const a = model.state.agents.get(g.agentId) || {};
       stationIO = stationIO || require('./station-io.js').makeStationIO(client);
       const res = await stationIO.chat({ agentId: g.agentId, model: a.model, provider: a.provider, effort: a.reasoningEffort, keepEffort: true, system: GoalLoop.judgeSystem(), directive: GoalLoop.judgeUser(g.s, reply, { now: new Date().toISOString() }), ms: 120000 });
       raw = res && !res.error ? String(res.text || '') : '';
-    } finally { g.judging = false; }
+    } catch (_) { raw = ''; }
+    finally { g.judging = false; }
     // re-read: a /goal pause or clear, or a message of yours, may have landed while the judge thought
     const g2 = goals.get(sid);
-    if (!g2 || !GoalLoop.isActive(g2.s)) return;
-    const d = GoalLoop.evaluate(g2.s, GoalLoop.parseVerdict(raw), { now: now() });
+    if (g2 !== g || !GoalLoop.isActive(g2.s)) return;
+    if (g.s.revision !== revision) return kickGoal(sid);
+    const decision = criteria === JSON.stringify(g.s.subgoals) ? GoalLoop.review(raw, reply)
+      : { verdict: 'blocked', reason: 'Your criteria changed during the goal check.' };
+    const d = GoalLoop.evaluate(g2.s, decision, { now: now() });
     const away = d.shouldContinue && streamOf(g2.agentId) !== sid;   // judged while another conversation is shown
     if (d.message) sayGoal(g2.agentId, d.message + (away ? ' (an earlier conversation\'s goal: its next step waits until that conversation is shown again — /resume opens it)' : ''), d.verdict !== 'paused');
     if (d.shouldContinue) kickGoal(sid);
@@ -1531,7 +1538,7 @@ function runDashboard(station, opts) {
           return sayGoal(g.agentId, '⏸ session goal paused: ' + stall + ' — /goal resume to continue.', false);
         }
         const reply = model.logOf(g.agentId).filter(e => e.k === 'agent' && e.runId === String(p.runId)).map(e => e.text).join('\n');
-        setTimeout(() => { judgeGoalTurn(sid, reply).catch(() => {}); }, 0);
+        judgeGoalTurn(sid, g, reply).catch(() => goalStepRefused(sid, g, 'the goal check failed'));
       } else if (!g.expectCont && !g.judging) setTimeout(() => kickGoal(sid), 0);   // the turn that was running when the goal was set: now the loop starts
     }
   }
@@ -1554,7 +1561,7 @@ function runDashboard(station, opts) {
     const elsewhere = waiting ? ' (' + (waiting === 1 ? 'A session goal set in an earlier conversation waits' : waiting + ' session goals set in earlier conversations wait') + ' — no step goes until that conversation is shown again; /resume opens it.)' : '';
     if (!raw || low === 'status') return sayHere('/goal', [GoalLoop.statusLine(cur) + (cur ? '' : elsewhere)]);
     if (low === 'pause') {
-      if (!cur || cur.status === 'cleared') return sayHere('/goal', ['No session goal to pause in this conversation.' + elsewhere]);
+      if (!GoalLoop.hasGoal(cur)) return sayHere('/goal', ['No session goal to pause in this conversation.' + elsewhere]);
       GoalLoop.pause(cur, 'you paused it');
       return sayHere('/goal', [busyOn(id, sid) ? '⏸ session goal paused — the step already running finishes, and no next step starts. /goal resume to continue.' : '⏸ session goal paused. /goal resume to continue.']);
     }
@@ -1571,6 +1578,8 @@ function runDashboard(station, opts) {
       GoalLoop.clear(cur); if (g.retry) clearTimeout(g.retry); goals.delete(sid);
       return sayHere('/goal', ['Cleared the session goal.']);
     }
+    const error = GoalLoop.inputError('goal', raw);
+    if (error) { ui.input = '/goal ' + raw; return sayHere('/goal', [error], false); }
     const s = GoalLoop.create(raw, { now: now() });
     if (!s) return sayHere('/goal', ['Usage: /goal <what you want done> · /goal status · pause · resume · clear'], false);
     if (g && g.retry) clearTimeout(g.retry);
@@ -1582,6 +1591,8 @@ function runDashboard(station, opts) {
     if (!goalLib()) return sayHere('/subgoal', ['Session goals could not load (the app\'s goalloop.js is not beside this starnet).'], false);
     const g = goals.get(streamOf(ui.focus)), cur = g && g.s;
     const raw = String(args || '').trim(), low = raw.toLowerCase();
+    const error = GoalLoop.inputError('subgoal', raw);
+    if (error) { ui.input = '/subgoal ' + raw; return sayHere('/subgoal', [error], false); }
     if (!raw) { const subs = (cur && cur.subgoals) || []; return sayHere('/subgoal', [subs.length ? 'Subgoals: ' + subs.map((t, i) => (i + 1) + '. ' + t).join(' | ') : 'No subgoals set. Use /subgoal <text> once a session goal is set.']); }
     if (!cur || !GoalLoop.hasGoal(cur)) return sayHere('/subgoal', ['Set a goal first with /goal <text>, then add criteria with /subgoal.'], false);
     if (low === 'clear') { cur.subgoals = []; return sayHere('/subgoal', ['Cleared subgoals.']); }

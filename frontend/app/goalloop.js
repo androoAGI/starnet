@@ -2,7 +2,7 @@
 
    The autonomous engine behind /goal: the Commander sets a standing goal on a workstream; after each turn
    lands, an auxiliary JUDGE model is asked "is this goal satisfied by the agent's last response?" and returns
-   a one-line JSON verdict {done, reason}. If not done, a CONTINUATION prompt (goal + subgoals + judge reason)
+   a one-line JSON verdict {verdict, reason}. If there is another step, a CONTINUATION prompt (goal + subgoals)
    is auto-queued as the next turn. The loop ends when the judge says done, the continuation budget is spent,
    a real user message preempts it, or the Commander pauses/clears it. Mirrors the reference CLI's goal loop, minus
    the wait-barrier (StarNet's /goal has no async-process registry to park on).
@@ -37,7 +37,7 @@
   const clamp = (s, n) => { s = String(s == null ? '' : s).trim(); return (s.length > n ? s.slice(0, n) : s).replace(/[\uD800-\uDBFF]$/, ''); };   // never half an emoji
 
   /* ============================ VERDICT PARSE (pure, fail-open) ============================
-     Read the judge's reply into { verdict:'done'|'continue', reason, parseFailed }. parseFailed is true ONLY
+     Read the judge's reply into { verdict:'done'|'continue'|'blocked', reason, parseFailed }. parseFailed is true ONLY
      when the call returned a body we could not interpret as the JSON contract (empty / prose / malformed) — the
      caller counts those toward the auto-pause. Accepts the {done:<bool>} shape AND a {verdict:'done'|'continue'}
      shape, tolerates a ```json fence and prose around the object, and always fails open to CONTINUE. */
@@ -58,21 +58,37 @@
     }
     const reason = clamp(data.reason, REASON_CHARS) || 'no reason given';
     let verdict;
-    if (typeof data.verdict === 'string') {
+    const malformed = { verdict: 'continue', reason: 'judge returned no usable verdict', parseFailed: true };
+    if ('verdict' in data) {
+      if (typeof data.verdict !== 'string' || !data.verdict.trim()) return malformed;
       verdict = data.verdict.trim().toLowerCase();
+      if (['ask', 'waiting', 'blocked', 'paused', 'needs_input', 'needs_user_input', 'unanswered'].includes(verdict)) verdict = 'blocked';
+      else if (verdict !== 'done') verdict = 'continue';
     } else {
       const dv = data.done;
-      const done = (typeof dv === 'string') ? (['true', 'yes', '1', 'done'].indexOf(dv.trim().toLowerCase()) >= 0) : !!dv;
-      verdict = done ? 'done' : 'continue';
+      const value = typeof dv === 'string' ? dv.trim().toLowerCase() : dv;
+      if ([true, 1, 'true', 'yes', '1', 'done'].includes(value)) verdict = 'done';
+      else if ([false, 0, 'false', 'no', '0', 'continue'].includes(value)) verdict = 'continue';
+      else return malformed;
     }
-    if (verdict !== 'done' && verdict !== 'continue') verdict = 'continue';   // any unknown verdict → keep going
-    return { verdict: verdict, reason: reason, parseFailed: false };
+    const parsed = { verdict: verdict, reason: reason, parseFailed: false };
+    if (verdict === 'done' && typeof data.evidence === 'string') parsed.evidence = data.evidence.trim();
+    return parsed;
   }
 
   /* ============================ STATE FACTORY + NORMALIZE ============================ */
 
+  // Guard both entry points before the caller clears its editor. Never replace a goal with a prefix.
+  function inputError(command, text) {
+    const limit = command === 'subgoal' ? SUB_CHARS : GOAL_CHARS;
+    const length = String(text == null ? '' : text).trim().length;
+    if (length <= limit) return '';
+    return '/' + command + ' unchanged. Your text is ' + length + ' characters. Shorten it to ' + limit + ' or fewer and try again.';
+  }
+
   function create(goal, opts) {
     opts = opts || {};
+    if (inputError('goal', goal)) return null;
     const g = clamp(goal, GOAL_CHARS);
     if (!g) return null;                                   // an empty goal is not a loop
     const t = +opts.now || 0;
@@ -107,7 +123,7 @@
   /* ============================ MUTATIONS (all return the state for chaining) ============================ */
 
   function addSubgoal(s, text) {
-    if (!hasGoal(s)) return null;
+    if (!hasGoal(s) || inputError('subgoal', text)) return null;
     const t = clamp(text, SUB_CHARS);
     if (!t) return null;
     if (s.subgoals.length >= 20) return null;              // a sane ceiling on criteria
@@ -122,6 +138,7 @@
   function resume(s, opts) {
     opts = opts || {};
     if (!s || (s.status !== 'paused')) return s;
+    s.revision = (s.revision || 0) + 1; // a resumed run must ignore the prior step's verdict
     s.status = 'active'; s.pausedReason = null;
     if (opts.resetBudget !== false) { s.turnsUsed = 0; s.parseFails = 0; }   // a fresh window on resume (reference-harness parity)
     return s;
@@ -184,17 +201,30 @@
   const JUDGE_SYSTEM =
     'You are a strict judge deciding whether an autonomous agent has achieved a user\'s stated goal. '
     + 'You receive the goal text and the agent\'s most recent response. Decide one verdict.\n\n'
-    + 'DONE — the goal is fully satisfied: the response confirms completion, shows the final deliverable was '
-    + 'produced, OR explains the goal is unachievable / blocked / needs user input (treat a genuine block as DONE '
-    + 'with a reason describing it).\n'
+    + 'DONE — the response provides concrete evidence that the goal and ALL criteria are fully satisfied.\n'
+    + 'BLOCKED — work needs user input, a decision, permission or something unavailable. State what is missing. '
+    + 'A genuine block is never done. An optional follow-up after completed work is not a block.\n'
     + 'CONTINUE — not done, and there is a concrete next step the agent can take right now. This is the default '
     + 'when in doubt.\n\n'
     + 'Reply ONLY with a single JSON object on one line, no prose, no code fence:\n'
-    + '{"verdict": "done", "reason": "<one sentence>"}  or  {"verdict": "continue", "reason": "<one sentence>"}';
+    + 'Use {"verdict":"blocked","reason":"<one sentence>"} with verdict "done", "blocked" or "continue". '
+    + 'For done, include "evidence" with a short exact quote from the response showing the result.';
+
+  // Bind live completion to the reviewed response. Missing proof must not trigger another paid step.
+  function review(raw, reply) {
+    if (!raw) return { verdict: 'blocked', reason: 'The goal check was unavailable. Review the last reply.' };
+    const parsed = parseVerdict(raw);
+    if (parsed.verdict === 'done' && (!parsed.evidence || !String(reply).includes(parsed.evidence))) {
+      return { verdict: 'blocked', reason: 'The goal check could not confirm completion. Review the last reply.' };
+    }
+    return parsed;
+  }
 
   function judgeUser(s, lastResponse, opts) {
     opts = opts || {};
-    const resp = clamp(lastResponse, RESP_SNIPPET);
+    const full = String(lastResponse || '').trim();
+    const resp = full.length <= RESP_SNIPPET ? full
+      : clamp(full, RESP_SNIPPET / 2) + '\n[…]\n' + full.slice(-RESP_SNIPPET / 2).replace(/^[\uDC00-\uDFFF]/, '');
     let u = 'Goal:\n' + s.goal + '\n\n';
     if (s.subgoals.length) {
       u += 'Additional criteria the user added (ALL must also be satisfied for DONE):\n'
@@ -204,9 +234,9 @@
     if (opts.now) u += 'Current time: ' + opts.now + '\n\n';
     if (s.subgoals.length) {
       u += 'For EACH criterion, require concrete evidence in the response — do not accept generic phrases like '
-        + '"all requirements met". If ANY criterion lacks specific evidence, the goal is NOT done → continue.\n\n';
+        + '"all requirements met". If ANY criterion lacks evidence, choose blocked or continue.\n\n';
     }
-    u += 'Is the goal satisfied — done or continue?';
+    u += 'Is the goal satisfied, blocked, or can work continue?';
     return u;
   }
 
@@ -243,7 +273,12 @@
     s.lastReason = j.reason;
     if (j.parseFailed) s.parseFails += 1; else s.parseFails = 0;   // any usable reply resets the streak
 
-    if (j.verdict === 'done') {
+    if (j.verdict === 'blocked') {
+      pause(s, j.reason || 'the next step needs your input');
+      return { shouldContinue: false, continuation: null, verdict: 'paused', reason: s.pausedReason,
+        message: '⏸ session goal paused — ' + s.pausedReason + ' Use /goal resume when ready.' };
+    }
+    if (!j.parseFailed && j.verdict === 'done') {
       s.status = 'done';
       return { shouldContinue: false, continuation: null, verdict: 'done', reason: j.reason,
         message: '✓ session goal: judge says done — ' + j.reason };
@@ -279,7 +314,7 @@
   }
 
   return {
-    DEFAULT_MAX_TURNS, MAX_PARSE_FAILS,
+    DEFAULT_MAX_TURNS, MAX_PARSE_FAILS, inputError, review,
     parseVerdict, create, normalize, isActive, hasGoal,
     addSubgoal, pause, resume, clear,
     continuationPrompt, continuationGoal, stepOfTurn, judgeSystem: () => JUDGE_SYSTEM, judgeUser, evaluate, statusLine

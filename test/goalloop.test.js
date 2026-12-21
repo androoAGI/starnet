@@ -157,4 +157,46 @@ A.ok(L.statusLine(L.create('sl', { maxTurns: 9 })).indexOf('active') >= 0, 'acti
   A.ok(seen.every(x => /session goal/.test(x) && !/goal loop/i.test(x)), 'every GoalLoop user line says session goal: ' + JSON.stringify(seen));
 }
 
+// A rejected instruction must never turn into a shorter, executable instruction.
+for (const length of [1999, 2000]) {
+  const text = 'r'.repeat(length - 2) + '🚀';
+  const loop = L.create('  ' + text + '  ');
+  A.eq(loop && loop.goal, text, 'preserve all ' + length + ' units including the emoji');
+  A.ok(L.continuationPrompt(loop).includes(text), 'last character reaches the worker');
+}
+A.eq(L.create('g'.repeat(2001)), null, 'refuse a goal one unit too long');
+A.eq(L.create('g'.repeat(1999) + '🚀'), null, 'refuse rather than drop a split emoji');
+const kept = L.create('Keep the current brief');
+for (const length of [399, 400]) {
+  const text = 't'.repeat(length - 2) + '🚀';
+  A.eq(L.addSubgoal(kept, text), text, 'accept the entire criterion at ' + length);
+  A.ok(L.judgeUser(kept, 'reply').includes(text), 'criterion reaches the judge intact');
+}
+const before = JSON.stringify(kept);
+A.eq(L.addSubgoal(kept, 't'.repeat(401)), null, 'refuse oversize subgoal');
+A.eq(JSON.stringify(kept), before, 'no change to the prior goal or criteria on refusal');
+for (const bad of [{}, {done: []}, {done: {}}, {done: 12}, {verdict: null, done: true}]) {
+  const parsed = L.parseVerdict(JSON.stringify(bad));
+  A.ok(parsed.parseFailed && parsed.verdict !== 'done', 'unusable verdict cannot complete work or reset the failure guard');
+}
+for (const verdict of ['blocked', 'ask', 'waiting', 'paused', 'needs_input', 'needs_user_input', 'unanswered']) {
+  const awaiting = L.create('Prepare the brief');
+  const decision = L.evaluate(awaiting, L.parseVerdict(JSON.stringify({ verdict, reason: 'Which folder?' })));
+  A.eq([awaiting.status, decision.shouldContinue, L.continuationPrompt(awaiting)], ['paused', false, null], 'input needed is resumable without an extra turn');
+  A.ok(decision.message.includes('Which folder?') && decision.message.includes('/goal resume'), 'preserve the question and show the way back');
+  const restored = L.normalize(JSON.parse(JSON.stringify(awaiting)));
+  A.eq(restored.status, 'paused', 'reload does not restart a blocked goal');
+  L.resume(restored);
+  A.ok(L.continuationPrompt(restored).includes('Prepare the brief'), 'explicit resume works on the original goal');
+}
+A.ok(L.judgeSystem().includes('blocked') && !L.judgeSystem().includes('block as DONE'), 'a genuine block never counts as success');
+A.ok(L.judgeUser(kept, 'reply').includes('blocked'), 'criterion prompt allows blocked as well as done and continue');
+for (const raw of ['', '{"verdict":"done","reason":"waiting for your answer"}', '{"verdict":"done","evidence":"wrong reply"}']) {
+  const goal = L.create('Write an outline');
+  const d = L.evaluate(goal, L.review(raw, 'Which folder?'));
+  A.eq([goal.status, d.shouldContinue], ['paused', false], 'no unverified completion or paid retry');
+}
+const report = 'intro '.repeat(900) + 'The outline was saved.';
+A.ok(L.judgeUser(kept, report).includes('The outline was saved.'), 'a long response keeps its conclusion');
+A.eq(L.review('{"verdict":"done","evidence":"outline was saved"}', report).verdict, 'done', 'accept a supported result');
 A.report('goalloop');
