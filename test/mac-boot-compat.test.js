@@ -80,19 +80,25 @@ assert.equal(ctx.U.timeoutSignal(17), sentinel, 'native implementation remains a
     const src = path.join(dir, 'frontend'), dest = path.join(dir, 'bundle');
     for (const name of KEEP_INDUSTRIAL) fs.mkdirSync(path.join(src, 'assets/industrial', name), { recursive: true });
     fs.copyFileSync('frontend/index.html', path.join(src, 'index.html'));
+    const media = ['assets/industrial/dispatch-polish/intake.png', 'assets/industrial/dispatch-polish/outbox.png', 'assets/fonts/vt323.woff2'];
+    for (const file of media) {
+      fs.mkdirSync(path.dirname(path.join(src, file)), { recursive: true });
+      fs.copyFileSync(path.join('frontend', file), path.join(src, file));
+    }
     fs.mkdirSync(path.join(src, 'shared'));
     fs.writeFileSync(path.join(src, 'shared/specialties.js'), 'stale catalog must never ship');
     const predicted = plan(src);
     const staged = stage({ src, dest, log() {} });
     assert.deepEqual(staged.kept, predicted.kept, 'dry run describes the real staged catalog');
-    assert.equal(staged.kept.files, 2, 'catalog is counted exactly once, replacing a stale copy');
+    assert.equal(staged.kept.files, 2 + media.length, 'catalog is counted exactly once, replacing a stale copy');
     const html = fs.readFileSync(path.join(dest, 'index.html'), 'utf8');
     assert.match(html, /<script src="\/shared\/specialties.js"><\/script>/);
     assert.ok(html.indexOf('src="/shared/specialties.js"') < html.indexOf('src="app/specialties.js"'));
     assert.ok(!html.includes("document.write('<script src="), 'boot data must not depend on the loopback API origin');
     const catalog = fs.readFileSync(path.join(dest, 'shared/specialties.js'), 'utf8');
     assert.equal(catalog, fs.readFileSync('shared/specialties.js', 'utf8'));
-    assert.equal(staged.kept.bytes, Buffer.byteLength(html) + Buffer.byteLength(catalog));
+    assert.equal(staged.kept.bytes, Buffer.byteLength(html) + Buffer.byteLength(catalog) +
+      media.reduce((n, file) => n + fs.statSync(path.join(src, file)).size, 0));
     const catalogContext = vm.createContext({});
     vm.runInContext(catalog, catalogContext);
     assert.ok(vm.runInContext('typeof SharedSpecialties !== "undefined"', catalogContext));

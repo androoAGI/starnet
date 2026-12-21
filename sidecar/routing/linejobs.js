@@ -559,6 +559,15 @@ function list(state, o) {
 function get(state, id) { const i = idx(state, id); return i < 0 ? null : state.jobs[i]; }
 const isId = id => ID_RE.test(String(id || ''));
 
+// Retry is a new full run. Only offer it for a known job on this line
+// whose input can be supplied by the person at the Inbox.
+function sampleRetryError(job, line) {
+  if (!job || !line || job.line !== line) return 'Could not verify the original job on this workflow. Reopen it in Work.';
+  if (job.entry === 'steptest') return 'Reopen the workflow and use Test to here. A step test cannot be retried as a full run.';
+  if (job.from || job.entry === 'sendto') return 'Run the sending workflow again to supply this step’s input.';
+  return '';
+}
+
 /* Pure mutations only. No host route calls these yet; the next slice must persist and
    read back before publishing their state or using an accepted decision. */
 function checkpoint(state, id, expectedRevision, next) {
@@ -721,6 +730,6 @@ function recordAppDelivery(state, id, attempt) {
   jobs[i] = job;
   return { state: withJobs(state, jobs), job };
 }
-module.exports = { appDestination, canDeliverToApp, recordAppDelivery, start, finish, stage, mark, note, link, again, latest, byStream, boot, list, get, isId, normalizeAll, normJob, summary, retain, checkpoint, claimDecision, refuseDecision, assertWritable: writable, forgetUnfinished, forgetVia,
+module.exports = { appDestination, canDeliverToApp, recordAppDelivery, start, finish, stage, mark, note, link, again, latest, byStream, boot, list, get, isId, sampleRetryError, normalizeAll, normJob, summary, retain, checkpoint, claimDecision, refuseDecision, assertWritable: writable, forgetUnfinished, forgetVia,
   accounting, observeAccounting, enrollAccounting, decodeEnvelope, encodeEnvelope, prepareEntry, checkpointEntry, entryBootPending, adoptEntry,
   MAX_JOBS, MAX_HELD, MAX_OUTPUT, MAX_TEXT, MAX_NOTES, ENTRIES: Object.keys(ENTRIES) };

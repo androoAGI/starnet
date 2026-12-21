@@ -200,6 +200,28 @@ const READERS = Object.keys(READER_CONSENT);
   A.eq(d1.length, 0, 'projectTools reproduces the captured matrix: an EMPTY diff (' + d1.slice(0, 6).join(' | ') + ')');
   const d2 = C.diffMatrix(snapshot, viaRunOnce);
   A.eq(d2.length, 0, 'runOnceCore (which now calls projectTools) reproduces it too: an EMPTY diff (' + d2.slice(0, 6).join(' | ') + ')');
+  // Only a real line run confers the workflow browser. A generic scheduled
+  // agent with a line hint keeps exactly the original capability matrix.
+  {
+    const base=C.scenarios().find(s=>s.id==='routine.line.hop@ask');
+    for(const [patch,web] of [[{lineJobId:'job1'},true],[{trigger:'event',taskSource:'sample'},true],
+      [{trigger:'event',stepTest:true},true],[{trigger:'event',taskSource:'trigger',lineJobId:'job1'},false],
+      [{trigger:'schedule',cronJobId:'terminal',lineJobId:'job1'},false],
+      [{trigger:'event',taskSource:'sample',delegatedBy:'agent'},false]]){
+      const scenario={...base,origin:{...base.origin,o:{...base.origin.o,...patch}}};
+      const cap=await C.runOnceMatrix(ROOT,scenario);
+      A.eq(cap.out.projection.resolved.tools.includes('browser.navigate'),web,'real workflow projection for '+JSON.stringify(patch));
+      A.eq(cap.browserProfile === null,web,'new workflow research uses a temporary signed-out browser');
+      if (web) {
+        const normal = await C.runOnceMatrix(ROOT,base);
+        const added = cap.out.projection.resolved.tools.filter(t => !normal.out.projection.resolved.tools.includes(t));
+        A.ok(added.includes('browser.get_text') && added.every(t => /^(?:web_search|web_fetch|browser\.(?:navigate|snapshot|get_text|wait|find|scroll|back|forward))$/.test(t)),
+          'only research can be new on a real workflow: '+added);
+        const off = await C.runOnceMatrix(ROOT,{...scenario,facts:{...scenario.facts,disabledCaps:{web:true}}});
+        A.ok(added.every(t => !off.out.projection.resolved.tools.includes(t)), 'disabled web cannot add any research tools');
+      }
+    }
+  }
 
   // ---- THE RECORDED MOVE: the history plus the header's list IS the snapshot, so nothing else can ride a re-capture ----
   {
@@ -492,5 +514,58 @@ const READERS = Object.keys(READER_CONSENT);
     A.ok(!/composeOffice\(|stationWithObject\(|enforceRunAuthority\(|withheldCommandTools\(/.test(idx), 'index.js keeps no second copy of the office, augmentation, authority or withheld assembly');
   }
 
+  // Physical desks can lack a dish. Work/Build must continue to honour
+  // explicit capability, approval and routine restrictions in that case.
+  {
+    const {projectTools,workflowWebAllowed}=require('../sidecar/capability/project-tools.js');
+    for(const run of [{stepTest:true},{taskSource:'sample'}]){
+      A.ok(workflowWebAllowed(run,'line',true),'an admitted workflow may request browser tools');
+      for(const blocked of [{internal:true},{outputOnly:true},{delegatedBy:'other'}])
+        A.ok(!workflowWebAllowed({...run,...blocked},'line',true),'internal, delegated and output-only runs cannot inherit workflow access');
+      A.ok(!workflowWebAllowed(run,null,true)&&!workflowWebAllowed(run,'line',false),'a verified line and task are required');
+    }
+    for (const run of [{runsLine:true},{lineJobId:'j',taskSource:'cron'}]) {
+      for(const trigger of ['manual','schedule'])A.ok(workflowWebAllowed(run,'line',true,trigger),'a routine on this line is eligible');
+      for(const trigger of ['channel','trigger','event'])A.ok(!workflowWebAllowed(run,'line',true,trigger),'other entry types do not grant workflow access');
+    }
+    const registry=require('./helpers/authority-census.js').catalogRegistry(require('node:path').resolve(__dirname,'..'));
+    const station={agents:{a:{id:'a',room:'r'}},rooms:{r:{id:'r',objects:[{instanceId:'desk',objectType:'computer'}]}}};
+    const project=(o={},f={})=>projectTools({id:'a'},{station,surface:'autonomous',isTask:true,workflowWeb:true,...o},{},
+      {registry,connectorIds:[],authority:{project:()=>true},disabledCaps:new Set(),deferralOff:true,...f}).resolved;
+    const live=project();
+    A.ok(live.tools.includes('browser.navigate')&&live.tools.includes('browser.get_text'),'workflows expose browser reads without a prop');
+    const ordinary = project({workflowWeb:false});
+    const additions = live.tools.filter(t=>!ordinary.tools.includes(t)).sort();
+    A.eq(additions,['web_search','web_fetch','browser.navigate','browser.snapshot','browser.get_text','browser.wait',
+      'browser.find','browser.scroll','browser.back','browser.forward'].sort(),'workflow grants research only, even with permissive authority');
+    for (const t of ['channel.targets','channel.send','web_request','connectors.list','keys.save','browser.eval','browser.attach','browser.upload','browser.type']) {
+      A.ok(!live.tools.includes(t) && !live.approvalRules[t] && !live.grants.some(g=>g.tool===t),'no new workflow authority for '+t);
+    }
+    A.eq(project({},{disabledCaps:new Set(['web'])}).tools,ordinary.tools,'switching web off leaves exactly the ordinary tools');
+    const equipped = { ...station, rooms:{r:{id:'r',objects:[...station.rooms.r.objects,{instanceId:'dish',objectType:'dish'}]}} };
+    const neighbours = {
+      agents:{...station.agents,b:{id:'b',room:'other'}},
+      rooms:{...station.rooms,other:{id:'other',objects:[...equipped.rooms.r.objects,{instanceId:'bench',objectType:'workbench'}]}}
+    };
+    A.eq(project({station:neighbours}).tools,live.tools,'a neighbouring dish and workbench never extend the workflow');
+    A.eq(project({station:neighbours,workflowWeb:false}).tools,ordinary.tools,'a non-workflow still only sees its own room');
+    for (const agentId of ['a','b']) {
+      const resolve = (off,allow) => projectTools({id:agentId},{station:neighbours,surface:'autonomous',isTask:true,workflowWeb:true},{},
+        {registry,connectorIds:[],authority:{project:()=>allow},disabledCaps:off,deferralOff:true}).resolved.tools;
+      A.ok(resolve(new Set(),true).includes('browser.navigate'),agentId+' has an eligible research path');
+      A.ok(!resolve(new Set(['web']),true).includes('browser.navigate'),agentId+' respects the same disabled capability');
+      A.ok(!resolve(new Set(),false).includes('browser.navigate'),agentId+' respects denied host authority');
+    }
+    for(const [origin,facts] of [[{station:equipped},{}],[{},{executionProfile:{capabilityObjects:['dish']}}],[{},{fullPower:true}]]) {
+      const previous = project({...origin,workflowWeb:false},facts), current = project(origin,facts);
+      A.eq(current.tools,previous.tools,'an existing grant is unchanged');
+      A.ok(current.approvalRules.web_request.requiresConsent && current.approvalRules['channel.send'].requiresConsent,
+        'existing dish keeps its normal approval rules');
+    }
+    A.eq(station.rooms.r.objects.length,1,'a workflow cannot install a dish for the agent or neighbours');
+    for (const p of [project({workflowWeb:false}),project({isTask:false}),project({},{disabledCaps:new Set(['web'])}),
+      project({enabledToolsets:['compute']}),project({},{authority:{project:()=>false}})])
+      A.ok(!p.tools.includes('browser.navigate'),'no projection past a missing or denied workflow grant');
+  }
   A.report('authority-census.test');
 })().catch(e => { console.error('FAIL: authority-census.test threw — ' + (e && e.stack || e)); process.exit(1); });

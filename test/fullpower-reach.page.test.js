@@ -142,6 +142,11 @@ function page(userSays) {
     A.eq([done, p.have('b'), p.station.held.b], [true, ['full', 'trusted-project'], ['full', 'trusted-project']], 'TRUSTED PROJECT picked for BOB after Full Power keeps him Full Power, inside his project folders');
     p.api.setAgentApproval('b', 'ask'); await tick();
     A.eq(p.have('b'), ['ask', 'trusted-project'], 'turning Full Power off moves no reach');
+    for (const id of ['safe-cell', 'station-gear']) {
+      const at = p.posts.length;
+      await p.api.setAgentExecutionProfile('k', id);
+      A.eq(p.posts[at].body.raiseProfile, ['k'], 'the page names a deliberate Full ' + id + ' change for station review');
+    }
   }
 
   // ---- 5. /yolo goes through applyAgentConfig: the same rule, written where the patch is read ----
@@ -167,9 +172,9 @@ function page(userSays) {
     });
     const before = render({ approvalMode: 'ask', executionProfile: 'trusted-project' });
     const after = render({ approvalMode: 'full', executionProfile: 'trusted-project' });
-    A.ok(before.includes('Full Access allows files, commands and screen control on this computer without asking.') &&
+    A.ok(before.includes('Full Access can use files, commands and screen control on this computer without routine approval.') &&
       before.includes('This changes Trusted Project to This Computer.'), 'the card explains the reach change before Full Access is picked');
-    A.ok(after.includes('Full Access stays inside approved project folders.') &&
+    A.ok(after.includes('Full Access skips routine approvals inside approved project folders.') &&
       !after.includes('changes Trusted Project'), 'a full agent kept to approved folders retains the fence wording');
   }
   A.report('fullpower-reach.page.test');

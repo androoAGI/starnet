@@ -135,7 +135,7 @@ const WorkflowsWindow = (() => {
       watchRunning(); schedule();
     }, () => { if (ticket >= received) { S.jobsErr = true; schedule(); } });
   }
-  const jobsOf = key => (S.jobs || []).filter(j => j.line === key);
+  const jobsOf = key => (S.jobs || []).filter(j => j.entry!=='steptest' && j.line === key);
   const isHeld = j => !!j && j.status === 'held';   // waiting for a person (line-hold lane): the one record nobody else finds
   /* the holds of a workflow that is no longer on the floor (line-hold lane): the station keeps them until somebody decides, and the floor
      can no longer vouch for the walk, so a person can only STOP them — they are listed under the workflows, never lost with the line */
@@ -158,8 +158,10 @@ const WorkflowsWindow = (() => {
      it never carried a lineId, so every unnamed line read 'another line' here while its plate said LINE N (repair). */
   const lineWord = e => { const st = stationOf(), w = e && e.line != null && st && st.lineName ? st.lineName(e.line) : null; return w || P().lineWord(e && e.name, 'another line'); };
   let paintFloor = null;   // paint() lends its floor here for the length of one render
-  function loadJob(id) {
-    return getJSON('/api/line-jobs/' + encodeURIComponent(id)).then(({ status, j }) => (status === 200 && j && j.ok && j.job) ? j.job : null, () => null);
+  function loadJob(id,signal) {
+    const path = '/api/line-jobs/' + encodeURIComponent(id);
+    if (signal) return Harness.api.get(api(path), { signal }).then(j => j?.ok ? j.job : null);
+    return getJSON(path).then(({ status, j }) => (status === 200 && j && j.ok && j.job) ? j.job : null, () => null);
   }
   function showJob(id, accept, known) {
     return (known ? Promise.resolve(known) : loadJob(id)).then(job => {
@@ -197,12 +199,16 @@ const WorkflowsWindow = (() => {
       return null;
     }, () => ({ refuse: 'the job was not sent: the line could not be saved to the station' }));
   }
+  function canResend(job) {
+    return !!job && !job.from && job.entry !== 'sendto' && job.entry !== 'steptest';
+  }
   // A refused retry can be corrected in an empty inbox. Never replace a
   // different client's unfinished draft, even with an identical saved brief.
   function sendAgain(l) {
     if (pending(l?.key) || runningJob(l?.key) || (l && S.job && l.key !== S.job.line)) return;
     const key = l && 'job:' + l.key, restore = S.draft[key] == null;
-    if (!l || !S.job || S.job.from) return; S.draft[key] ??= S.job.text;
+    if (!l || !canResend(S.job)) return;
+    S.draft[key] ??= S.job.text;
     send(l, S.job.text, S.job.id, restore);
   }
   function send(line, text, retryOf, restored, receipt) {
@@ -240,6 +246,7 @@ const WorkflowsWindow = (() => {
       postJSON('/api/routing/sample', Object.assign({ line: line.key, text, name: line.name, requestId }, row ? { expectedApp, expectedSteps } : {}, retryOf ? { retryOf } : {}))
         .then(({ status, j }) => settleHere(j, status), () => settleHere(null, 0));
     });
+    return requestId;
   }
   function settle(line, request, j, status) {
     if (pending(line.key) !== request) return;
@@ -253,7 +260,7 @@ const WorkflowsWindow = (() => {
       try { if (!demoStation() && typeof ReturnStore !== 'undefined' && ReturnStore.foldRow) ReturnStore.foldRow(j.delivered); } catch (_) {}
     }
     if (j?.jobId || !line.route || (status && status<500)) strip?.finish(line.key, j?.jobId);
-    else strip?.lost?.(line.key,request.jobId);
+    else strip?.lost?.(line.key,request.jobId,request.requestId);
     if (j && j.jobId) {
       if (receipt) receipt.finish(j.jobId);
       if (j.shipped === false && j.shippedWhy === 'no-proven-work') S.proof[j.jobId] = 'text';
@@ -815,7 +822,14 @@ const WorkflowsWindow = (() => {
       routes: typeof WorkRoutes!=='undefined' && WorkRoutes,
       alive, crew: roster, live: liveNow, loadJob, poll: pollStarts, refresh: loadJobs, starts: startsText,
       web: webRequest, evidence: runEvidence, plain: t => workOf(t).rest, focus: focusIn, pending, runningJob: key => key ? runningJob(key) : null, canDemo, building: () => !!B()?.isOpen?.(),
-      sync: syncSoon, stop, send, locate: l => RoomScope.showLine(l, true),
+      sync: syncSoon, planGate, stop, send, locate: l => RoomScope.showLine(l, true),
+      testAlert: text=>notify(text,'warn'),
+      // These requests acknowledge a command or report status. A normal
+      // sample or coaching POST can span the entire model run.
+      testControl: {
+        get: async (path, signal) => ({ j: await Harness.api.get(api(path), { signal }) }),
+        post: (path, body, signal) => Harness.api.post(api(path), body, { signal })
+      },
       locateRoute: l => RoomScope.showLine(l, false),
       layout: l => !!B()?.editLineLayout?.(l.intakeId),
       held: heldStrays,
@@ -888,7 +902,7 @@ const WorkflowsWindow = (() => {
       esc, name: NAME, thumb, ago, getJSON, paint, active: onHome, demo: demoStation(), sample: demoExample, roster, notify,
       top: () => { (body.closest('.term-body') || body).scrollTop = 0; },
       starts: startsText, plain: text => workOf(text).rest, refresh: refreshHome,
-      jobs: () => S.jobs, jobsError: () => S.jobsErr,
+      jobs: () => S.jobs?.filter(j=>j.entry!=='steptest'), jobsError: () => S.jobsErr,
       attempt: id => openJob(id),
       result(r) {
         if (!r?.jobId || !dock()) return false;
@@ -1045,7 +1059,7 @@ const WorkflowsWindow = (() => {
     const note = S.msg ? '<p role="status" class="' + (S.msg.bad ? 'wfw-bad' : 'wfw-okline') + '">' + esc(S.msg.text) + '</p>' : '';
     return '<section class="wh wfw-inbox">' + bar + face + note
       + '<label for="wfw-job">What should this team work on?</label><textarea id="wfw-job" class="wfw-field" maxlength="2000">' + esc(text) + '</textarea>'
-      + '<div class="wf-row wfw-web" hidden><span></span><button type="button" class="bb sm" hidden>ADD WEB DISH</button></div>'
+      + '<div class="wf-row wfw-web" hidden><span></span></div>'
       + (S.when ? clockHTML(S.when) : '<div class="wf-row"><button class="bb refit-primary" data-act="send"' +
         (S.out || runningJob() || !text.trim() || (demoStation() && !canDemo(text)) ? ' disabled' : '') + '>' +
         (demoStation() ? 'RUN SAMPLE' : 'RUN TEAM') + '</button><button class="bb" data-act="when">SCHEDULE</button></div>')
@@ -1358,70 +1372,55 @@ const WorkflowsWindow = (() => {
   const demoResult = j => demoStation() && j?.status === 'delivered';
   // Equipment follows the actual desk, which may be in a different room from
   // the conveyor. A suggestion never changes permissions or dispatches a job.
-  const webRequest = text => /\b(news|latest|today['’]s|live data|search the web|browse|look up|online|current events|current prices|web search|headlines|internet)\b|https?:\/\//i.test(text);
-  function webFacts(st, step) {
-    if (!st?.agentRoomId || !step?.agentId) return null;
-    const id = st.agentRoomId(step.agentId, step.id), room = id && st.roomById(id);
-    if (!room) return null;
-    const placed = st.bayObjects(step.agentId, step.id).filter(x => typeof x === 'string');
-    return { id, room: room.name || 'this room', placed, hasDish: placed.includes('dish') };
-  }
+  const webRequest = text => /\b(news|latest|today['’]s|live data|search the web|brows(?:e|er|ing)|look up|online|current events|current prices|web search|headlines|internet)\b|https?:\/\//i.test(text);
+  // The host projects web access for workflow runs. A physical dish at an
+  // agent's desk is neither required nor evidence of effective permissions.
   function wireWeb(l, field, box) {
-    const st = stationOf(), step = l.steps[0], facts = webFacts(st, step);
-    if (!facts || demoStation()) return;
-    let access = null;
+    if (!l?.steps?.length || demoStation()) return;
     const update = () => {
-      const relevant = webRequest(field.value + ' ' + step.brief);
-      box.hidden = !relevant;
-      if (!relevant) return;
-      const note = box.querySelector('span'), btn = box.querySelector('button');
-      btn.hidden = true;
-      if (access === 'available') note.textContent = 'Web tools available to ' + NAME(step.agentId) + '.';
-      else if (access === 'off') note.textContent = 'Web tools are off for ' + NAME(step.agentId) + '. Check Abilities before running.';
-      else if (facts.hasDish) note.textContent = 'Web dish in ' + facts.room + (access ? '. Check Abilities for access.' : '.');
-      else {
-        note.textContent = 'No Web dish in ' + facts.room + '. Adding one gives everyone here web tools, subject to their settings.';
-        btn.hidden = false;
-        btn.disabled = !!S.when?.saving;
-      }
+      box.hidden = !webRequest(field.value + ' ' + l.steps[0].brief);
+      if (!box.hidden) box.querySelector('span').textContent = 'Web use follows each agent’s permissions.';
     };
     field.addEventListener('input', update);
     update();
-    if (typeof Harness !== 'undefined' && Harness.api?.get && typeof EquipmentHelp !== 'undefined') {
-      Harness.api.get('/api/toolsets?agent=' + encodeURIComponent(step.agentId) + '&placed=' + encodeURIComponent(facts.placed.join(',')))
-        .then(view => { if (box.isConnected) { access = EquipmentHelp.access('dish', view).state; update(); } }, () => {});
-    }
-    box.querySelector('button').onclick = () => {
-      const cur = lineOf(floor(), l.key), owner = cur?.steps[0];
-      if (S.when?.saving || st !== stationOf() || owner?.id !== step.id || owner.agentId !== step.agentId ||
-          webFacts(st, owner)?.id !== facts.id) return notify('The assignment changed. Reopen this Inbox.', 'warn');
-      const spec = RepeatSpace.webSpot(st, owner.agentId, owner.id);
-      if (!spec) return notify('No clear space for a Web dish. Use Build to place it in ' + facts.room + '.', 'warn');
-      const r = st.addProp(spec);
-      if (!r.ok) return notify(r.msg || 'Could not place a dish here.', 'warn');
-      syncSoon(); sfx('click'); paint();
-    };
   }
   // A reply reaching an Outbox is not proof of research. Only the exact
   // run's trace can say which tools succeeded. Never infer that from prose.
   const saveInterrupted = job => job.status === 'stopped' && job.stop?.code === 'station_fault' &&
     /\b(?:EPERM|EBUSY|EACCES)\b.*rename.*line-jobs\.json/i.test(job.stop.why || job.error || '');
   function runEvidence(row) {
-    const good = (row.toolTrace || []).filter(t => t.ok === true && !t.isError);
+    const trace = row.toolTrace || [];
     // web_fetch can finish successfully with a refusal, and web_search with no hits.
     // Count only returned results and pages. Never turn a site refusal into a source.
     const names = [], canon = name => String(name || '').replace(/_/g, '.');
-    let web = false;
-    for (const t of good) {
+    // Older builds recorded error pages as successful reads. A new read
+    // with its own 2xx receipt can also prove recovery on a different tab.
+    let web = false, attempted = false, blocked = false;
+    for (const t of trace) {
       const name = canon(t.name);
+      const ok = t.ok === true && !t.isError;
+      if (['web.search','web.fetch','browser.navigate','browser.get.text'].includes(name)) attempted = true;
+      if (name === 'browser.navigate') {
+        if (!ok || /verification wall|failed|\b(?:[1345]\d\d|20[45])\b/i.test(t.summary || '')) blocked = true;
+        else if (/^navigated 2\d\d$/i.test(t.summary || '')) blocked = false;
+        if (blocked) continue;
+      }
+      if (!ok) continue;
       if (name === 'web.search' || name === 'web.fetch') {
         if (!(name === 'web.search' ? /^[1-9]\d* result/i : /^[1-9]\d* chars/i).test(t.summary || '')) continue;
         web = true;
       }
+      // Navigation alone, including HTTP 200, is not a successful read.
+      if (name === 'browser.get.text') {
+        const receipt = /^read [1-9]\d* chars( \(HTTP 2\d\d\))?$/i.exec(t.summary || '');
+        if (!receipt || (blocked && !receipt[1])) continue;
+        web = true;
+      }
       names.push(t.name);
     }
-    if (row.toolsOk === 0 && !row.artifacts?.length && !good.length) return 'text';
-    return { web, label: names.length ? (typeof ToolWords !== 'undefined' ? ToolWords.tally(names) : names.join(', ')) : '' };
+    if (!attempted && row.toolsOk === 0 && !row.artifacts?.length && !names.length) return 'text';
+    const otherWork = !!row.artifacts?.length || names.some(n => !/^(?:web|browser|tool)[_.]/.test(n));
+    return { web, attempted, otherWork, label: names.length ? (typeof ToolWords !== 'undefined' ? ToolWords.tally(names) : names.join(', ')) : '' };
   }
   function readEvidence(job) {
     if ((job.status !== 'delivered' && !saveInterrupted(job)) || job.runs?.length !== 1 || demoStation()) return;
@@ -1620,7 +1619,7 @@ const WorkflowsWindow = (() => {
       + (task ? '<details class="wfw-task"><summary>Saved instructions <span' + (text.trim() === task ? ' hidden' : '') + '>' + esc(task) + '</span></summary><div>' + esc(task) + '</div>'
         + (w ? '' : '<button type="button" class="wf-link" data-act="operator">Edit instructions</button>'
           + (!preset ? ' <button type="button" class="wf-link" data-act="use-task"' + (text ? ' disabled' : '') + '>Use as request</button>' : '')) + '</details>' : '')
-      + '<div class="wf-row wfw-web" hidden><span></span><button type="button" class="bb sm" hidden>ADD WEB DISH</button></div>'
+      + '<div class="wf-row wfw-web" hidden><span></span></div>'
       + (w ? clockHTML(w) : '<div class="wf-row wfw-send-keys"><button type="button" class="bb refit-primary" data-act="send"' + (busy || !text.trim() || (demoStation() && !canDemo(text)) ? ' disabled' : '') + '>' + (demoStation() ? '▶ RUN SAMPLE' : '▶ RUN NOW') + '</button>'
         + (canTime ? '<button type="button" class="bb" data-act="when">SCHEDULE</button>' : '')
         + (example ? '<button type="button" class="wf-link" data-act="sample"' + (text ? ' hidden' : '') + '>' + name + '</button>' : '') + '</div>')
@@ -1721,8 +1720,11 @@ const WorkflowsWindow = (() => {
     const fault = typeof saveInterrupted === 'function' && saveInterrupted(job);
     const evidence = (ok || fault) && l.single && S.proof?.[job.id], plain = evidence === 'text';
     const proof = plain ? 'text' : evidence?.label;
-    const webMiss = ok && l.single && typeof webRequest === 'function' && webRequest(job.text) && !evidence?.web;
     const delivered = ok && (job.runs || [])[0];
+    const step = l.single && l.steps?.[0];
+    const sameStep = step && step.id === delivered?.dockId && step.agentId === delivered?.agentId;
+    const wantsWeb = typeof webRequest === 'function' && (webRequest(job.text) || (sameStep && webRequest(step.brief)));
+    const webMiss = ok && l.single && !evidence?.web && (wantsWeb || (evidence?.attempted && !evidence.otherWork));
     // the TO REVIEW row this delivered run still waits on (ReturnStore's ledger) — none once it was rated, or if it was never folded
     const waitRow = delivered && delivered.runId && typeof ReturnStore !== 'undefined' && ReturnStore.pendingRows ? (ReturnStore.pendingRows().find(r => r && r.runId === delivered.runId) || null) : null, waits = !!waitRow;
     // (a refusal counted on one record spans the refusals, not a run: no "took")
@@ -1742,12 +1744,14 @@ const WorkflowsWindow = (() => {
     // (typed-outcomes) a step's end in words: a 'done' row that did not SUCCEED names its outcome ("ended: the reply was cut short")
     const endOf = r => (r.reason !== 'done' ? (END[r.reason] || String(r.reason || 'did not finish').replace(/_/g, ' ')) : (typeof RunOutcome !== 'undefined' ? 'ended: ' + RunOutcome.line(RunOutcome.ofRow(r)) : 'did not finish'));
     const held = job.status === 'held' && job.continuation && job.continuation.phase === 'held' && job.continuation.hold;   // waiting for a person (line-hold lane)
-    const head = fault ? '<b class="warn">DELIVERY INTERRUPTED</b>' : held ? '<b class="warn">⏸ WAITING FOR YOU</b>' : outcome === 'paused' ? '<b>PAUSED</b>' : outcome === 'running' ? '<b>RUNNING</b>' : outcome === 'blocked' ? '<b class="warn">BLOCKED</b>'
+    const bounded=job.entry==='steptest' && job.outcome==='stopped_short' && job.stop?.code==='no_outbox' &&
+      runs.length>0 && runs.every(r=>r.outcome==='succeeded' && !stepWarn(r));
+    const head = bounded && !fault ? '<b>STEP TEST · NO OUTBOX DELIVERY</b>' : fault ? '<b class="warn">DELIVERY INTERRUPTED</b>' : held ? '<b class="warn">⏸ WAITING FOR YOU</b>' : outcome === 'paused' ? '<b>PAUSED</b>' : outcome === 'running' ? '<b>RUNNING</b>' : outcome === 'blocked' ? '<b class="warn">BLOCKED</b>'
       : outcome === 'demo' ? '<b class="warn">OFFLINE EXAMPLE</b>' : webMiss ? '<b class="warn">NO WEB RESULTS VERIFIED</b>' : plain ? '<b>REPLY RECEIVED</b>' : ok && l.single && !proof ? '<b>REPLY RECEIVED</b>' : ok ? '<b class="ok">✓ DELIVERED</b>' : outcome === 'stopped' ? '<b>■ STOPPED</b>' : outcome === 'interrupted' ? '<b class="warn">⚠ INTERRUPTED</b>' : outcome === 'failed' ? '<b class="warn">✕ IT DIDN’T RUN</b>' : '<b class="warn">⚠ FINISHED WITH A PROBLEM</b>';
     const meta = [runs.length + ' step' + (runs.length === 1 ? '' : 's'), usd(job.usd), took].filter(Boolean).join(' · ');
     // a step goes by its NAME first, then its role — the map's word for it (conveyor-ui-15)
     const why = fault ? 'StarNet couldn’t finish saving the job.' + (work.rest ? ' You can still read the reply below.' : '') + ' Running it again may cost money.'
-      : ok || held || outcome === 'demo' ? '' : outcome === 'paused' ? 'The step-through test is waiting for you to continue.' : outcome === 'running' ? 'This job is still running.'
+      : bounded || ok || held || outcome === 'demo' ? '' : outcome === 'paused' ? 'The step-through test is waiting for you to continue.' : outcome === 'running' ? 'This job is still running.'
       : job.stop && job.stop.why ? sentence(job.stop.why, '') : job.status === 'problem' && bad ? (() => { const p = bad.dockId && st ? st.propById(bad.dockId) : null, nm = p && (p.label || p.role); return 'The ' + (nm ? nm + ' step' : 'step') + ' (' + NAME(bad.agentId) + ') ' + endOf(bad) + ', so this job did not finish cleanly. Sending it again often works.'; })()
       // (a stopped record says WHO stopped it — "you stopped this job", E-STOP, or the station's own fault — never "You stopped" for all)
       : job.status === 'stopped' ? sentence(job.error, 'You stopped this job.') + ' What already ran is counted.' : job.status === 'interrupted' ? 'The station stopped while this job was out. Send it again.'
@@ -1783,6 +1787,7 @@ const WorkflowsWindow = (() => {
     let h = '<section class="wfw-sec wfw-result"><div class="wfw-rhead">' + head + '<span class="wfw-rmeta">' + esc(meta) + '</span></div>'
       + prov
       + (proof ? '<div class="wfw-note">' + (plain ? 'No successful tool calls or saved files recorded.' : esc(proof)) + '</div>' : '')
+      + (ok && !webMiss && evidence?.attempted && !evidence.web ? '<p class="wfw-note">No web results verified.</p>' : '')
       + ((webMiss || fault) && !job.from ? '<button type="button" class="bb" data-act="check-web">' + (fault ? 'REVIEW IN INBOX' : 'CHECK WEB ACCESS IN INBOX') + '</button>' : '')
       + (why ? '<p class="wfw-why">' + esc(why) + '</p>' : '')
       + (held ? heldHTML(job) : job.continuation ? unstartedHTML(job) + runningStopHTML(job) : '')
@@ -1805,7 +1810,7 @@ const WorkflowsWindow = (() => {
       + (ok ? (kept ? '<button type="button" class="bb" data-act="unkeep" data-tip="The last step stops copying this result’s format, length and tone, and the crew forgets its style.">★ STYLE KEPT · PUT IT BACK</button>'
         : '<button type="button" class="bb" data-act="keep" data-tip="The step that wrote this result will match its format, length and tone every time, and the whole crew matches its style in similar work.">★ KEEP THIS STYLE</button>') : '')
       // a handed-on job is never re-sent from here: its input is what the sending line delivered, and only that line sends it on
-      + (webMiss || fault ? '' : (job.from ? '' : '<button type="button" class="bb refit-primary" data-act="again"' + (runningJob() || held ? ' disabled' : '') + ' data-tip="Runs the same input again now. This can cost money.">↻ SEND IT AGAIN</button>'))
+      + (webMiss || fault ? '' : (!canResend(job) ? '' : '<button type="button" class="bb refit-primary" data-act="again"' + (runningJob() || held ? ' disabled' : '') + ' data-tip="Runs the same input again now. This can cost money.">↻ SEND IT AGAIN</button>'))
       + (waits ? '<div class="wfw-rate" data-rate-for="' + esc(waitRow.runId) + '"></div>' : '')
       + (fault ? '' : l.single ? '</div></details>' : '</div>')
       + (S.fix && S.fix.jobId === job.id && S.fix.open ? fixHTML(job, l) : '')
@@ -1965,7 +1970,7 @@ const WorkflowsWindow = (() => {
           + (x.hands != null ? '<div class="wfw-k">New hand-off</div><div class="wf-io edited">' + esc(x.hands) + '</div>' : '')
           + '<div class="wf-row">' + (inUse ? '<button type="button" class="bb sm" data-fix-back="' + i + '">PUT IT BACK</button>' : '<button type="button" class="bb sm refit-primary" data-fix-use="' + i + '">✓ USE THIS</button>') + '</div></div>';
       }).join('')
-        + '<div class="wf-row">' + (job.from ? '' : '<button type="button" class="bb' + (fx.fixes.some(fixInUse) ? ' refit-primary' : '') + '" data-act="rerun"' + (runningJob() ? ' disabled' : '') + '>↻ SEND IT AGAIN</button>')
+        + '<div class="wf-row">' + (!canResend(job) ? '' : '<button type="button" class="bb' + (fx.fixes.some(fixInUse) ? ' refit-primary' : '') + '" data-act="rerun"' + (runningJob() ? ' disabled' : '') + '>↻ SEND IT AGAIN</button>')
         + '<span class="wfw-note">Suggested by ' + esc(fx.model || 'the station’s model') + (fx.usd ? ' · ' + usd(fx.usd) : '') + '.</span></div></div>';
     }
     return h + '</div>';

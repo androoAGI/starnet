@@ -117,7 +117,11 @@ async function main() {
   await load({runs:[{runId:'r',dockId:id+'_d0'}]});
   assert.match(html(),/Save to app/);
   const input={value:'Revise the design review.'};
-  strip.wire({querySelector:()=>({querySelector:q=>q==='#ws-purpose'?input:null})});
+  const editor={isConnected:false,querySelector:q=>q==='#ws-purpose'?input:null};
+  strip.wire({querySelector:()=>editor});
+  input.oninput();
+  assert.ok(!strip.editing(id),'detached controls cannot dirty the workflow');
+  editor.isConnected=true;
   input.oninput();
   assert.ok(strip.editing(id));
   assert.match(html(),/Last output/);
