@@ -14,7 +14,8 @@
  *   - the boot guard's own per-script accounting (BootGuard.verdict()): every station script counted, seen, and RAN;
  *   - no page error while the page boots, and no station script that answered an HTTP error or never arrived;
  *   - no fatal boot banner, no missing critical module, and the engine not below the floor (the guard's floor probes);
- *   - with --floor, the shim ran and kept nothing it was told to delete.
+ *   - with --floor, the shim ran and kept nothing it was told to delete. On the harness's own fresh
+ *     station, interrupt a keyless WAKE and verify a reload restores an actionable setup (#181).
  * It writes <out>/receipt.json and one screenshot per page.
  *
  * HONEST LIMIT. Playwright's WebKit is today's WebKit minus the removed APIs, not a real Safari 15.4: syntax is gated
@@ -106,6 +107,7 @@ export function judgePage(r, { floor = true } = {}) {
     if (why.length === before && a.verdict !== 'passed') why.push('the boot check reads ' + a.verdict);
   }
   if (r.banner) why.push('the fatal boot banner is showing');
+  if (r.error) why.push('page check failed: ' + r.error);
   for (const e of r.pageErrors || []) why.push('page error while booting: ' + e);
   for (const s of r.failedScripts || []) why.push('a script did not arrive: ' + s);
   if (floor) {
@@ -120,6 +122,64 @@ function errorLine(err, base) {
   const msg = String((err && err.message) || err || 'error').split('\n')[0];
   const at = /(?:@|at |\()((?:https?|tauri):\/\/[^\s)]+:\d+(?::\d+)?)/.exec(String((err && err.stack) || ''));
   return (msg + (at ? ' @ ' + shortUrl(at[1], base) : '')).replace(base, '').slice(0, 300);
+}
+
+// A real draft from the app, no login or model call. Interrupt the first WAKE wait by
+// holding Claude status, then reload with the same marker as the macOS host (#181).
+// This exercises the recovery UI, not a native WebKit process termination.
+export async function checkWakeRecovery(page, timeout) {
+  const click = selector => page.locator(selector).click({ timeout });
+  const ready = async screen => {
+    await page.waitForFunction(() => window.BootGuard?.startup?.().settled, null, { timeout });
+    const state = await page.evaluate(() => window.BootGuard.startup());
+    if (!state.armed || !state.settled || state.stalls || state.failure || state.card || state.screen !== screen) {
+      throw new Error('expected ' + screen + ' after startup, got ' + JSON.stringify(state));
+    }
+  };
+  await ready('screen-splash');
+  let interrupt = false, markHeld;
+  const held = new Promise(resolve => { markHeld = resolve; });
+  await page.route(/\/api\/auth\/claude-cli\/status(?:\?|$)/, route => {
+    if (!interrupt) return route.fulfill({ json: { installed: true, loggedIn: false } });
+    // Leave the request pending until reload discards this document.
+    markHeld();
+  });
+  await page.route(/\/api\/models\//, route => route.fulfill({ json: { models: [] } }));
+  await click('#screen-splash.active');
+  await page.locator('#in-name').fill('Pioneer', { timeout });
+  await click('#btn-setup-next');
+  await click('.provider-row .prov[data-prov="claude-cli"]');
+  await click('#ov-model-open');
+  await page.locator('#in-model').fill('claude-opus-5-5', { timeout });
+  await click('#ov-model-custom');
+  interrupt = true;
+  await click('#btn-wake');
+  let timer;
+  try {
+    await Promise.race([held, new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('WAKE never checked Claude status')), timeout);
+    })]);
+  } finally { clearTimeout(timer); }
+  await page.waitForFunction(() => !!localStorage.getItem('starnet.wakeDraft.v1'), null, { timeout });
+  await page.evaluate(() => history.replaceState(null, '', '#webview-recovered'));
+  interrupt = false;
+  await page.reload({ waitUntil: 'load', timeout });
+  await ready('screen-connect');
+  const restored = await page.evaluate(() => {
+    const el = id => document.getElementById(id);
+    const guard = window.BootGuard.verdict();
+    return guard.verdict === 'passed' && guard.total > 0 && guard.ran === guard.total && !el('bootguard-fatal')
+      && el('screen-connect').classList.contains('active') && !el('screen-connect').classList.contains('recovery')
+      && el('in-name').value === 'Pioneer' && el('in-model').value === 'claude-opus-5-5'
+      && !!document.querySelector('.provider-row .prov.sel[data-prov="claude-cli"]')
+      && el('connect-msg').textContent.includes('macOS') && !localStorage.getItem('starnet.wakeDraft.v1');
+  });
+  if (!restored) throw new Error('interrupted WAKE lost the setup, model, or recovery explanation');
+  await page.locator('#connect-msg').waitFor({ state: 'visible', timeout });
+  await click('#ov-model-open');
+  await click('#ov-model-cancel');
+  await page.locator('#btn-wake').click({ trial: true, timeout });
+  return { interrupted: 'claude-cli status', screen: 'screen-connect', modelPicker: true, wakeActionable: true };
 }
 
 async function openPage(browser, base, path, o, shim) {
@@ -155,7 +215,6 @@ async function openPage(browser, base, path, o, shim) {
   } catch (e) {
     r.error = String((e && e.message) || e).split('\n')[0].slice(0, 300);
   }
-  booting = false;
   if (o.out) {
     try {
       const file = join(o.out, (path.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'index') + '.png');
@@ -163,6 +222,16 @@ async function openPage(browser, base, path, o, shim) {
       r.screenshot = file;
     } catch (_) { /* a page that cannot be drawn is already red above */ }
   }
+  // Never interact with an externally supplied station. Only exercise the isolated keyless profile.
+  if (shim && !o.url && path === '/' && judgePage(r).ok) {
+    try {
+      r.wakeRecovery = await checkWakeRecovery(page, o.timeoutMs);
+    } catch (e) {
+      r.error = 'WAKE recovery: ' + errorLine(e, base);
+    }
+    if (o.out) await page.screenshot({ path: join(o.out, 'wake-recovery.png') }).catch(() => {});
+  }
+  booting = false;
   await context.close().catch(() => {});
   return Object.assign(r, judgePage(r, { floor: !!shim }));
 }

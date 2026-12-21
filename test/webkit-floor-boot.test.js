@@ -54,11 +54,24 @@ exports.webkit = { async launch(opts) {
     const init = [];
     return { async close() {}, async addInitScript(s) { init.push(s && s.content); log({ init: s && s.content }); }, async newPage() {
       const on = {};
+      let reload = false, statusRoute;
       return {
         on(evt, fn) { (on[evt] = on[evt] || []).push(fn); },
         async goto(url) { log({ goto: url }); const r = await fetch(url); return { status: () => r.status }; },
         async waitForFunction() {}, async waitForTimeout() {},
-        async evaluate() { return { accounting: MODE === 'older' ? null : MODE === 'threw' ? threw : full, banner: false, shim: init.length ? { floor: '15.4', removed: ['array-to-sorted'], absent: [], kept: [] } : null }; },
+        async route(pattern, cb) { if (pattern.test('/api/auth/claude-cli/status')) statusRoute = cb; },
+        async reload() { reload = true; log({ reload }); },
+        locator(selector) {
+          return {
+            async click(o) { log({ click: selector, trial: !!o.trial }); if (selector === '#btn-wake' && !o.trial) statusRoute({}); },
+            async fill() {}, async waitFor() {}
+          };
+        },
+        async evaluate(fn) {
+          if (String(fn).includes('window.BootGuard.startup()')) return { armed: true, settled: true, screen: reload ? 'screen-connect' : 'screen-splash' };
+          if (reload) return MODE !== 'lost';
+          return { accounting: MODE === 'older' ? null : MODE === 'threw' ? threw : full, banner: false, shim: init.length ? { floor: '15.4', removed: ['array-to-sorted'], absent: [], kept: [] } : null };
+        },
         async screenshot(o) { fs.writeFileSync(o.path, 'png'); }
       };
     } };
@@ -109,6 +122,7 @@ exports.webkit = { async launch(opts) {
       ['no accounting (an older boot guard)', { accounting: null }, 'no per-script accounting'],
       ['the fatal banner', { banner: true }, 'fatal boot banner'],
       ['a page error while booting', { pageErrors: ['TypeError: x is not a function @ /app/chat.js:12'] }, 'page error while booting: TypeError'],
+      ['a failed interaction after every script loaded', { error: 'WAKE recovery: Timeout' }, 'page check failed: WAKE recovery'],
       ['a script that did not arrive', { failedScripts: ['/app/recipes.js (HTTP 404)'] }, 'a script did not arrive: /app/recipes.js (HTTP 404)'],
       ['a shim that kept an API', { shim: { removed: [], kept: ['array-with'], absent: [] } }, 'could not remove: array-with'],
       ['no shim', { shim: null }, 'the floor shim did not run'],
@@ -160,6 +174,10 @@ exports.webkit = { async launch(opts) {
     A.ok(port > 0, 'W3: on the port the OS handed out (' + port + ')');
     A.ok(inits.length === 1 && inits.every(s => s === floor.shimSource(table)), 'W3: every page gets the table\'s floor shim before any script');
     const receipt = JSON.parse(fs.readFileSync(path.join(out, 'receipt.json'), 'utf8'));
+    A.ok(receipt.pages[0].wakeRecovery?.wakeActionable && events.some(e => e.reload) && events.some(e => e.click === '#btn-wake' && e.trial),
+      'W3: floor check reloads a real draft and checks the recovered WAKE without sending another request');
+    const lost = await run(['--floor', '--sidecar', stub, '--out', path.join(tmp, 'out-lost')], fakeEnv('lost', path.join(tmp, 'lost.log')));
+    A.ok(lost.code === 1 && lost.verdict.pages[0].why.some(w => w.includes('interrupted WAKE lost')), 'W3: a lost setup after a clean boot fails');
     A.ok(receipt.ok === true && receipt.pages.length === 1 && receipt.pages.every(p => p.ok && p.status === 200 && fs.existsSync(p.screenshot)) && receipt.floor.safari === table.safari && receipt.playwright === '0.0.0-fake',
       'W3: the receipt names the floor, Playwright, each page (HTTP 200 from the keyless stub, no key leaked into it) and its screenshot');
 
@@ -175,7 +193,7 @@ exports.webkit = { async launch(opts) {
 
     const plainLog = path.join(tmp, 'plain.log');
     const plain = await run(['--sidecar', stub, '--out', path.join(tmp, 'out-plain')], fakeEnv('green', plainLog));
-    A.ok(plain.code === 0 && readLog(plainLog).every(e => !('init' in e)), 'W3: without --floor the browser gets no shim');
+    A.ok(plain.code === 0 && readLog(plainLog).every(e => !('init' in e) && !e.click), 'W3: without --floor the browser gets no shim or interactions');
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 
   /* ---- W4 the wiring ---- */
