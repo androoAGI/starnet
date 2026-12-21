@@ -84,7 +84,7 @@ A.eq(row(ask, 'orchestrator').available, false, 'worker view never invents lead 
   const remoteFull = effectiveToolsets({ ...base, agent: { ...(base.agent || {}), executionProfile: 'remote-ssh', approvalMode: 'full' } });
   A.ok(remoteFull.authority.unrestricted === false && remoteFull.authority.remoteMachine === true, 'remote Full Access is not host-wide authority');
   A.ok(!/Whole local computer/.test(remoteFull.authority.filesystemLabel) && /remote machine/.test(remoteFull.authority.filesystemLabel), 'its scope reads as its own remote machine');
-  A.eq(remoteFull.authority.approvalLabel, 'FULL ACCESS — no StarNet approval prompts', 'it still never asks');
+  A.eq(remoteFull.authority.approvalLabel, 'FULL ACCESS — skips routine approvals', 'full access skips routine approvals within the stated limits');
   A.ok(remoteFull.toolsets.every(r => r.grantSource !== 'Full Access'), 'no toolset is granted by Full Access alone');
 }
 A.report('effective-toolsets');

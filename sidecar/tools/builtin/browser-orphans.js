@@ -260,12 +260,19 @@ async function sweep(o) {
   const gentle = o.closeGently || (o.listProcesses ? null : closeGently);
   let toKill = roots;
   if (gentle && roots.some(p => p.browser)) {
+    try { await gentle(roots.filter(p => p.browser), { sleep: wait }); }
+    catch (e) { failNote('browser.orphans.close', e); }
+    // Even an unanswered close can finish late. Never act on a stale PID,
+    // a new arrival or a browser now owned by this process.
     try {
-      if (await gentle(roots.filter(p => p.browser), { sleep: wait })) {
-        const left = new Set(classify(await list(), profileDir, { selfPid, platform }).orphans.map(p => p.pid));
-        toKill = roots.filter(p => left.has(p.pid));
-      }
-    } catch (e) { failNote('browser.orphans.close', e); }
+      const rows = await list();
+      if (!Array.isArray(rows)) throw new Error('no process table');
+      const left = new Map(classify(rows, profileDir, { selfPid, platform }).orphans.map(p => [p.pid, p]));
+      toKill = roots.filter(p => left.get(p.pid)?.cmd === p.cmd);
+    } catch (e) {
+      receipt.error = 'could not recheck browser ownership: ' + String((e && e.message) || e);
+      return receipt;
+    }
   }
   for (const p of toKill) {
     try { await kill(p.pid); } catch (e) { failNote('browser.orphans.kill', e); /* confirmed below */ }

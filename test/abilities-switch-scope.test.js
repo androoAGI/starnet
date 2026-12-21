@@ -32,7 +32,7 @@ const toggleCode = toggle.replace(/^\s*\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\/
 A.ok(toggle.length > 0 && !/agent/i.test(toggleCode), 'the toggle handler never reads an agent');
 A.ok(/if \(body\.enabled\) delete toolsetDisabled\[id\]; else toolsetDisabled\[id\] = false;/.test(toggle), 'it writes the one station-wide toolsetDisabled map, keyed by ability only');
 // (authority-census: runOnceCore hands the map to the one projection, capability/project-tools.js, which resolves with it)
-A.ok(/resolveTools\(agentId, station, undefined, \{ disabledCaps: unrestricted \? new Set\(\) : facts\.disabledCaps \}\)/.test(SC)
+A.ok(/resolveTools\(agentId, researchRoom, researchOnly \? RESEARCH_REGISTRY : undefined,\s*\{ disabledCaps: unrestricted \? new Set\(\) : facts\.disabledCaps \}\)/.test(SC)
   && /disabledCaps: disabledCapsSet\(\), unrestrictedHost: unrestrictedHostNow\(\)/.test(SC), 'and the run path applies that same map to whichever agent runs');
 
 A.report('abilities-switch-scope.test');

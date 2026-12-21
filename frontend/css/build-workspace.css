@@ -77,6 +77,8 @@ body.refit-on .refit-overlay {
   & #refit-propgrid-host .refit-propgrid:not(.refit-core-grid) {
     grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; padding: 2px 1px 6px;
   }
+  & .refit-shelf-page { display: grid; grid-column: 1 / -1; grid-template-columns: inherit; gap: inherit; }
+  & .refit-shelf-page:empty { height: var(--shelf-height, calc(4 * 119px + 3 * 8px)); }
   & .refit-item { position: relative; display: grid; min-width: 0; }
   & .refit-save-prop {
     position: absolute; top: 0; right: 0; z-index: 1; cursor: pointer;
@@ -161,6 +163,7 @@ body.refit-on .refit-overlay {
     & .refit-dock .refit-propbrowser .refit-prop-section.bb { font-size: 14px !important; letter-spacing: 0; }
     & .refit-propbrowser .refit-propsearch #refit-propsearch-input { min-height: 30px; }
     & #refit-propgrid-host .refit-propgrid:not(.refit-core-grid) { gap: 5px; }
+    & .refit-shelf-page:empty { height: var(--shelf-height, calc(4 * 88px + 3 * 5px)); }
     & #refit-propgrid-host .refit-item .refit-proptile {
       min-height: 88px; grid-template-rows: 44px 1fr; padding: 14px 2px 6px;
       & .refit-proptile-cv { height: 44px !important; }

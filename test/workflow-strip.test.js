@@ -155,11 +155,11 @@ async function exerciseStrip() {
   let jobs=0, sends=0;
   const ui={S, floor, env:()=>env, lineOf:(f,key)=>f.lines.find(l=>l.key===key), alive:()=>true,
     crew:()=>env.crew, starts:()=>'by hand only', name:id=>id.toUpperCase(), esc:t=>String(t), thumb:()=>'', demo:()=>false,
-    paint(){},schedule(){},refresh(){},poll(){},focus(){},locate(){},open:v=>Object.assign(S,v),web:()=>false,plain:t=>t,
+    paint(){},schedule(){},refresh(){},poll(){},sync(){},focus(){},locate(){},open:v=>Object.assign(S,v),web:()=>false,plain:t=>t,
     runningJob:()=>false, routine:()=>false,evidence:()=>({}),send(){sends++;},
     loadJob:id=>id==='old'?old:Promise.resolve(final),
     get:async url=>{
-      if (url.includes('line-jobs')) {jobs++;return {status:200,j:{jobs:[final]}};}
+      if (url.includes('line-jobs')) {jobs++;return {status:200,j:{jobs:[{entry:'steptest',line:final.line,id:'test'},final]}};}
       if (url.includes('transcript')) return {status:200,j:{turns:[
         {role:'user',sourceRunId:'step-two',agentId:'sage',streamId:'thread',content:'Handed over'},
         {role:'assistant',sourceRunId:'other',content:'Wrong job'},
@@ -263,7 +263,7 @@ async function exerciseStrip() {
     assert.ok(routes.change(model,env,plan,'saved',id).ok);
     const view=()=>({st:model,lines:routes.lines(model,env.Pipeline)});
     const work=context.module.exports.create({...ui,S:state,routes,floor:view,building:()=>false,
-      open:v=>Object.assign(state,v),get:async()=>({status:200,j:{jobs:[]}}),send:(l,text)=>sent.push([l.key,text])});
+      open:v=>Object.assign(state,v),get:async()=>({status:200,j:{jobs:[]}}),send:(l,text)=>{sent.push([l.key,text]);return 'request-'+sent.length;}});
     const line=()=>view().lines.find(l=>l.key===id), before=JSON.stringify(line().route.row);
     const hit=strip=>click(work,{strip}), html=()=>work.html(view());
     const type=value=>{
@@ -303,6 +303,22 @@ async function exerciseStrip() {
     assert.ok(html().includes(literal.count.textContent));
     hit('start-run');
     assert.deepEqual(sent.at(-1),[id,'Run input\n/stop\nSynthetic feedback']);
+    work.lost(id,null,'earlier');
+    assert.doesNotMatch(html(),/id="ws-run-input"/,'ignore stale network events');
+    work.lost(id,null,'request-'+sent.length);
+    assert.match(html(),/id="ws-run-input"/,'unconfirmed submission is editable, never automatically resent');
+    type('updated after lost reply'); hit('start-run');
+    assert.equal(sent.at(-1)[1],'updated after lost reply');
+    work.close();
+    work.fresh({room,name:'Temporary',tasks:plan.tasks});
+    hit('inbox');type('First attempt');hit('start-run');
+    const once=sent.at(-1)[0];
+    assert.notEqual(once,id);
+    work.finish(once,null);
+    assert.match(html(),/First attempt/);
+    type('Corrected input');hit('start-run');
+    assert.notEqual(sent.at(-1)[0],once);
+    assert.equal(sent.at(-1)[1],'Corrected input');
     work.close();
     const job={id:'stop',line:id,status:'cancelled',runs:[
       {agentId:'luna',dockId:line().steps[1].id,runId:'stop-two',state:'done',reason:'cancelled'}]};
@@ -352,7 +368,7 @@ async function exerciseStrip() {
     assert.match(html(),/data-pos="1" aria-pressed="true"/);
     assert.match(html(),/Summarize the news/);
     assert.match(html(),/Studio handoff/);
-    assert.match(html(),/data-strip="dish"/,'a Web dish is offered after the desk is placed');
+    assert.doesNotMatch(html(),/data-strip="dish"|Place Web dish/,'web workflow permissions do not depend on floor decorations');
     assert.equal(sends,0);
     click(work,place);
     assert.equal(model.props().length,before.props.length+1,'a repeated click cannot duplicate a desk');
@@ -385,20 +401,72 @@ async function exerciseStrip() {
   assert.doesNotMatch(view(),/Correct step|data-strip="input"|ws-description|ws-author/);
   assert.match(view(),/data-strip="final"/);
   assert.match(view(),/Change agent/);
+  // Use the rendered URLs. Neither a dev preview nor a literal-path scan catches a
+  // missing dynamic port image in the desktop build.
+  const {shouldStage}=await import('../scripts/stage-frontend-dist.mjs');
+  const ports=[...view().matchAll(/class="ws-tile ws-port"[^>]*><img[^>]+src="([^"]+)"/g)].map(m=>m[1]);
+  assert.deepEqual(ports,['assets/industrial/dispatch-polish/intake.png','assets/industrial/dispatch-polish/outbox.png']);
+  for(const url of ports) {
+    assert.ok(shouldStage(url) && shouldStage(url.slice(0,url.lastIndexOf('/')+1)),url+' missing from desktop staging');
+    assert.equal(fs.readFileSync(require('node:path').join(__dirname,'../frontend',url)).readUInt32BE(0),0x89504e47);
+  }
   assert.match(view(),/data-pos="1" aria-pressed="true" aria-expanded="false"/);
+  {
+    // A lost start acknowledgement must never duplicate the live tools or
+    // borrow a session (or just its final reply) from a different test.
+    const real=vm.runInNewContext(fs.readFileSync(require.resolve('../frontend/app/workflowrehearsal'),'utf8')+'\nWorkflowRehearsal',
+      {crypto:require('node:crypto').webcrypto,setTimeout,clearTimeout,AbortController,RunOutcome:context.RunOutcome});
+    const tasks=[{aid:'orion',text:'Research'},{aid:'luna',text:'Edit'},{aid:'sage',text:'Publish'}];
+    const line={key:'saved',steps:tasks.map((t,i)=>({id:'d'+i,agentId:t.aid,brief:t.text}))};
+    for(const kind of ['good','other','failed','missing','stall']){
+      const d={tasks}, posts=[], warnings=[];
+      let session,cleaned=0,reads=0;
+      const client={planGate:async()=>({}),post:async(url,b)=>{
+        if(url.endsWith('/stop'))return {j:{ok:true,session:{...session,state:'stopped'}}};
+        posts.push(b);
+        session={id:'st_wf_'+b.requestId,lineId:line.key,jobId:'j1',streamId:'s',outcome:'stopped_short',state:'done',
+          hops:b.through.map((h,i)=>({...h,output:'reply'+i,runId:'r'+i}))};
+        throw Error('lost reply');
+      },get:async url=>{
+        assert.ok(url.endsWith(session.id));
+        if(++reads===1 && kind==='stall')throw Error('first read also lost');
+        return {j:{ok:true,session:kind==='other'?{...session,id:'other'}:session}};
+      },loadJob:async()=>({entry:'steptest',line:line.key,id:'j1',streamId:'s',status:'problem',outcome:'stopped_short',
+        stop:{code:'no_outbox',dockId:'d1',agentId:'luna'},runs:session.hops.map((h,i)=>({...h,reason:'done',
+          outcome:!i&&kind==='failed'?'failed':'succeeded'})).reverse().slice(0,kind==='missing'?1:2)})};
+      const test=real.create({ui:client,active:()=>true,paint(){},warn:s=>warnings.push(s)});
+      await test.live(d,'Weekly input',1,line,()=>cleaned++);
+      assert.equal(posts.length,1);assert.equal(posts[0].through.length,2);assert.equal(posts[0].text,'Weekly input');
+      assert.ok(!test.busy(d));assert.equal(cleaned,1);
+      if(kind==='good'||kind==='stall'){
+        assert.equal(d.rehearsal.length,2);assert.equal(d.rehearsal[1].body.runId,'r1');assert.equal(warnings.length,0);
+      }else{assert.equal(d.rehearsal.length,0);assert.ok(warnings.length);}
+    }
+  }
   // A test can be newer than the delivery. Opening its producer from the
   // Outbox must keep the delivered output selected for coaching.
   {
     const state={};
     context.WorkflowRehearsal=vm.runInNewContext(fs.readFileSync(require.resolve('../frontend/app/workflowrehearsal'),'utf8')+'\nWorkflowRehearsal');
+    let reply;
+    const hold=new Promise(resolve=>{reply=resolve;});
     const app=context.module.exports.create({...ui,S:state,open:v=>Object.assign(state,v),building:()=>false,
-      post:async(_,body)=>({status:200,j:{ok:true,receipt:'receipt',pass:'pass',out:'Rehearsed step '+body.step}})});
+      post:async(_,body)=>{await hold;return {status:200,j:{ok:true,receipt:'receipt',pass:'pass',out:'Rehearsed step '+body.step}};}});
     const html=()=>app.html(floor());
     app.loadLine(live,1,false,final.id);
     await new Promise(setImmediate);
     click(app,{strip:'instructions'});
     click(app,{strip:'test-here'});
-    await click(app,{strip:'go-test'});
+    const pending=click(app,{strip:'go-test'});
+    const room={dataset:{},disabled:false,value:'elsewhere'}, stop={dataset:{strip:'stop-test'},disabled:false};
+    const back={dataset:{strip:'build-return'},disabled:false};
+    app.wire({querySelector:()=>({...node,querySelector:q=>q==='#ws-room'?room:null,
+      querySelectorAll:q=>q.includes('button')&&q.includes('select')?[room,stop,back]:[]})});
+    assert.ok(room.disabled && back.disabled && !stop.disabled,'only Stop stays actionable while the test is running');
+    room.oninput();
+    assert.match(html(),/Stop test/,'a late room edit cannot interrupt the test');
+    reply();
+    await pending;
     await new Promise(setImmediate);
     assert.match(html(),/Rehearsed step 1/);
     click(app,{strip:'final'});

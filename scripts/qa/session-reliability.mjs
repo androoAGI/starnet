@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import assert from 'node:assert/strict';
 import { SidecarFixture } from '../../test/helpers/sidecar-fixture.js';
 import { allocatePorts } from '../../test/helpers/ports.js';
-import { launchChrome, connectCDP, evalJS, sleep } from '../lib/cdp.mjs';
+import { launchChrome, connectCDP, evalJS, sleep, collectDiagnostics } from '../lib/cdp.mjs';
 import { waitDevReady } from '../lib/seed.mjs';
 import { createScratch } from '../lib/scratch.mjs';
 
@@ -19,7 +19,7 @@ const seedWorkspace = scratch.dir('workspace');
 // both ports at once (test/helpers/ports.js allocatePorts): two allocatePort() calls in a row can return the same port
 const [port, cdpPort] = await allocatePorts(2);
 const url = `http://127.0.0.1:${port}/`;
-let app, browser, cdp, log = '';
+let app, browser, cdp, diagnostics, log = '';
 const installedRoot = process.env.STARNET_SESSION_INSTALLED_ROOT;
 const installed = installedRoot ? SidecarFixture.create({entry:resolve(installedRoot,'sidecar/index.js'),portAllocator:async()=>port,
   env:{SKYNET_DEV:'1',SKYNET_FULL_ACCESS:'1',SKYNET_DEFAULT_MODEL:'test/model',SKYNET_OPENROUTER_KEY:'sk-or-session-fixture'}}) : null;
@@ -54,14 +54,30 @@ async function stop() {
   await Promise.race([exited, sleep(3000)]);
 }
 async function page() {
+  const observations = [];
+  const started = Date.now();
   await cdp.send('Page.navigate', { url });
   await sleep(500);
-  assert.ok(await waitDevReady(cdp, evalJS, { url }), 'station becomes usable');
+  const ready = await waitDevReady(cdp, async (conn, expr) => {
+    // Observe the same predicate in the same evaluation, including the
+    // screen before a cold-start retry. Never log chat or page content.
+    const state = await evalJS(conn, `({ready:${expr}, dev:!!window.__STARNET_DEV__,
+      document:document.readyState, screen:document.querySelector('[id^="screen-"].active')?.id || null})`)
+      .catch(() => ({ready:false, unavailable:true}));
+    observations.push({ms:Date.now()-started,...state});
+    return state.ready;
+  }, { url });
+  if (!ready) {
+    const detail = JSON.stringify({observations, exceptions:diagnostics.exceptions.slice(-3)});
+    log += '\nStation startup ' + detail + '\n';
+    assert.fail('station becomes usable ' + detail);
+  }
 }
 try {
   await boot();
   browser = launchChrome({ cdpPort, profileDir: scratch.dir('profile') }).proc;
   cdp = await connectCDP(cdpPort);
+  diagnostics = collectDiagnostics(cdp);
   await cdp.send('Runtime.enable'); await cdp.send('Page.enable');
   await page();
   const result = await evalJS(cdp, `(${async function campaign() {

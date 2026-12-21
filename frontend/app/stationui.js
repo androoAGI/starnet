@@ -91,7 +91,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   /* CLOSED MEANS NULL (night-leak, 2026-10-15). Both hooks are closures over the render that armed them (host .con-pane,
      the dial and crew wraps …), so a hook left armed after SETTINGS closed kept that whole closed window alive — 3,509
      elements found detached after a dock sweep, retained only by these two module variables. Closing SETTINGS drops them. */
-  function dropSettingsRepaints() { repaintAutonomyDial = null; repaintPermAgents = null; }
+  function dropSettingsRepaints() { repaintAutonomyDial = null; repaintPermAgents?.disconnect?.(); repaintPermAgents = null; }
   /* Which PERMISSIONS crew rows the Commander has expanded, by agent id. MODULE scope, deliberately:
      the rows are <details> that paintCrew replaces wholesale, and the settings builder itself re-runs on
      every `rerender('settings')` (a tab swap, a live refresh) — so a Set declared inside that builder is
@@ -888,7 +888,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
 
   /* ---------- MINIMIZE-TO-STRIP: window→bottom-bar chip lifecycle ----------
      Minimizing keeps the window element alive (hidden via .term-min-hidden) and its logical `open`
-     slot, so the dock stays lit and NO _onClose teardown fires. A chip in #term-strip restores it. */
+     slot. NO _onClose teardown fires. A chip in #term-strip restores it. */
   const termStrip = () => document.getElementById('term-strip');
 
   // build the strip container once, docked in #bottombar just before .bb-right. Hidden while empty.
@@ -951,6 +951,31 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   }
   function isMinimized(key) { return !!minimized[key]; }
 
+  // Leave the window host available to links in HUD chat, but don't carry
+  // station sheets over the small HUD. Keep the original stack and drafts.
+  function parkForHud() {
+    const parked = Object.entries(open).filter(([k,w]) => w && !w._closing && !minimized[k])
+      .sort(([,a],[,b]) => (+a.style.zIndex || 0) - (+b.style.zIndex || 0));
+    const focus = document.activeElement;
+    for (const [key,w] of parked) {
+      w._hudParked = true;
+      minimizeTerm(key);
+    }
+    return () => {
+      const foreground = Object.entries(open).some(([k,w]) => w && !w._closing && !minimized[k]);
+      let top;
+      for (const [key,w] of parked) {
+        if (open[key] !== w || !w._hudParked || w._closing || !minimized[key]) continue;
+        w._hudParked = 'returning';
+        restoreTerm(key);
+        top = w;
+      }
+      // A window opened from HUD chat already owns the keyboard and the top
+      // of the stack. Otherwise give focus back to the original top sheet.
+      if (!foreground && top) (top.contains(focus) ? focus : top).focus({ preventScroll: true });
+    };
+  }
+
   function minimizeTerm(key) {
     const w = open[key]; if (!w || minimized[key] || w._closing) return;
     // remember where it sits so restore lands it back exactly (reuse the drag-position map).
@@ -960,7 +985,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       termPos[key] = { left: w.offsetLeft, top: w.offsetTop };
     }
     minimized[key] = true;
-    sfx('close');
+    if (!w._hudParked) sfx('close');
     // if focus is inside this window, hand it to the dock trigger (or blur) so the hidden window
     // never holds focus (which would keep the Esc handler live on an invisible element).
     const active = document.activeElement;
@@ -974,7 +999,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     };
     let hidden = false;
     const onEnd = () => { if (hidden) return; hidden = true; hide(); };
-    if (w._animateSheet) w._animateSheet('minimize', onEnd);
+    if (w._hudParked) onEnd();
+    else if (w._animateSheet) w._animateSheet('minimize', onEnd);
     else {
       w.addEventListener('animationend', onEnd, { once: true });
       setTimeout(onEnd, 240);   // fallback
@@ -988,16 +1014,18 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const target = key === 'notifs' ? $('#tb-notifs') : (grpBtn && grpBtn.offsetParent !== null) ? grpBtn : null;
       try { target ? target.focus() : (active.blur && active.blur()); } catch (_) {}
     }
-    if (key !== 'notifs') addChip(key);   // the bell itself restores its tray
-    syncScrim();   // all-minimized → scrim fades; dock .active stays (open slot kept)
+    if (key !== 'notifs' && !w._hudParked) addChip(key);   // the bell itself restores its tray
+    syncScrim();   // all-minimized → scrim fades, and the dock light follows visibility
     syncBB();
   }
 
   function restoreTerm(key) {
     const w = open[key]; if (!w || !minimized[key]) return;
+    const returning = w._hudParked === 'returning';
     delete minimized[key];
     removeChip(key);
-    sfx('open');
+    if (!w._hudParked) sfx('open');
+    delete w._hudParked;
     w.classList.remove('term-min-hidden', 'term-minimizing');
     w.removeAttribute('aria-hidden');
     // The dossier displays live model and run counters. It stays mounted while minimized, so refresh that
@@ -1008,6 +1036,15 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const owedPaint = staleWins[key], owedFresh = !!staleFresh[key]; delete staleWins[key]; delete staleFresh[key];
     if (owedPaint && key !== 'agents') { try { paintStale(w, owedPaint, owedFresh); } catch (_) {} }
     if (key === 'agents') rerender('agents', false);
+    if (returning) {
+      // Unhide in place. Raising or animating would cover a window opened
+      // in HUD chat, and a fresh placement could move an untouched draft.
+      fitTermInViewport(w, key, true);
+      if (key === 'workflows') reseatToasts();
+      syncScrim();
+      syncBB();
+      return;
+    }
     // land it back at the remembered spot (or CSS-centre if never moved), lift to top, replay power-on.
     placeTerm(w, key);
     w.style.zIndex = U.zTop();
@@ -1220,12 +1257,37 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       if (typeof open[k]._reseatDock === 'function') open[k]._reseatDock();
     } finally { document.body.removeAttribute('data-fam-switch'); }
   }
+  // Bottom keys collapse their own visible sheets even behind another panel.
+  // Restore the last front sheet without repainting Home or discarding drafts.
+  function toggleDockWindows(keys) {
+    const mounted = keys.filter(k => open[k] && !open[k]._closing);
+    if (!mounted.length) return false;
+    const visible = mounted.filter(k => !minimized[k]);
+    if (visible.length) visible.forEach(minimizeTerm);
+    else {
+      const z = k => parseInt(open[k].style.zIndex, 10) || 0;
+      restoreTerm(mounted.reduce((a,b) => z(a) >= z(b) ? a : b));
+    }
+    return true;
+  }
+  function workDockKeys() {
+    // These destinations open independently from chat and notifications too.
+    // They belong to the Work key only while they have a path back to Work.
+    return ['workflows', ...['tasks','deliverables','automation'].filter(k =>
+      open[k]?.querySelector('.work-path[data-via-work] .work-back'))];
+  }
+  function toggleWork() {
+    return toggleDockWindows(workDockKeys());
+  }
+
   // Reuse an existing family window, including a minimized or buried draft.
   function toggleFamily(famId) {
     const fam = FAMILIES[famId]; if (!fam) return;
+    if (famId !== 'system' && toggleDockWindows(Object.keys(open).filter(k => familyOf(k) === famId))) return;
     const showing = Object.keys(open).filter(k => open[k] && !minimized[k] && familyOf(k) === famId);
     if (showing.length) {
-      const k = showing[0], z = e => (parseInt(e.style.zIndex, 10) || 0);
+      const z = e => (parseInt(e.style.zIndex, 10) || 0);
+      const k = showing.reduce((a,b) => z(open[a]) >= z(open[b]) ? a : b);
       const maxZ = Object.keys(open).filter(x => !minimized[x]).reduce((m, x) => Math.max(m, z(open[x])), 0);
       if (z(open[k]) < maxZ) { open[k].style.zIndex = U.zTop(); sfx('open'); return; }
       requestCloseTerm(k); return;
@@ -1244,6 +1306,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   }
 
   function toggleTerm(key, title, builder, opts) {
+    if (key === 'apps' && toggleDockWindows([key])) return;
     // Recruit also opens via quests and class links. Recipes shares its window key but has no Crew tabs.
     if (key === 'marketplace' && familyOf(key) === 'crew') {
       const sibling = Object.keys(open).find(k => k !== key && familyOf(k) === 'crew' && !minimized[k]);
@@ -1520,10 +1583,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     w._isBuilding = () => building;   // the render contract: invalidate() owes a mid-build poke to this build's one follow-up
     const paint = (swap) => {
       const keep = swap === false ? captureForms() : null;   // background poke: preserve what the Commander typed
-      // If a tray action replaces its own button, keep Tab and Escape inside the tray.
-      if (key === 'notifs' && body.contains(document.activeElement)) w.focus({ preventScroll: true });
+      const trayFocus = key === 'notifs' && body.contains(document.activeElement);
       const outerScope = buildScope; buildScope = w._scope;   // scopeOf() inside this build (a console pane is built detached) is this window's
       try { builder(body); } finally { buildScope = outerScope; }
+      // Let the tray restore its focused disclosure first. If that action
+      // disappeared entirely, keep Tab and Escape inside the tray.
+      if (trayFocus && document.activeElement === document.body) w.focus({ preventScroll: true });
       if (keep && (keep.length || keep.reveal.length)) restoreForms(keep);
       // tab/section crossfade: fade the freshly-injected body in on RE-renders (tab swaps,
       // live refreshes) — not on the initial mount, which already plays the CRT power-on.
@@ -1664,9 +1729,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   function syncBB() {
     const bell = $('#tb-notifs');
     if (bell) bell.setAttribute('aria-expanded', String(!!open.notifs && !minimized.notifs));
-    document.querySelectorAll('#bottombar [data-term]').forEach(b => b.classList.toggle('active', !!open[b.dataset.term]));
-    $('#bb-work')?.classList.toggle('active', ['workflows','tasks','deliverables','automation'].some(k => open[k] && !minimized[k]));
-    document.querySelectorAll('.bb-grp[data-family]').forEach(b => b.classList.toggle('active', Object.keys(open).some(k => open[k] && familyOf(k) === b.dataset.family)));
+    document.querySelectorAll('#bottombar [data-term]').forEach(b => b.classList.toggle('active', !!open[b.dataset.term] && !minimized[b.dataset.term]));
+    $('#bb-work')?.classList.toggle('active', workDockKeys().some(k => open[k] && !minimized[k]));
+    document.querySelectorAll('.bb-grp[data-family]').forEach(b => b.classList.toggle('active', Object.keys(open).some(k => open[k] && !minimized[k] && familyOf(k) === b.dataset.family)));
   }
 
   /* ============== CONSOLE MODE — the large two-pane window framework ==============
@@ -2512,10 +2577,14 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     return '<div class="ag-effective" data-access-agent="' + esc(agentId || 'agent') + '" data-access-compact role="status">Checking effective access…</div>';
   }
 
-  function loadEffectiveAccess(body, a) {
+  function loadEffectiveAccess(body, a, fromSettings = false) {
     const targets = body.querySelectorAll('[data-access-agent]');
     if (!targets.length || !a) return;
     const request = body._accessRequest = (body._accessRequest || 0) + 1;
+    const accessChips = body.querySelector('#ag-access-chips');
+    const profileTile = body.querySelector('[data-goconfig="ag-execution-card"] .ag-setup-val');
+    const groupSummary = body.querySelector('#cf-grp-behaves .cf-group-summary');
+    accessChips?.showAccess?.(null);
     let placed = [];
     try { placed = World.heroCaps(a.id).map(c => c.objectType); } catch (_) {}
     Harness.api.get('/api/toolsets?agent=' + encodeURIComponent(a.id) + '&placed=' + encodeURIComponent(placed.join(',')))
@@ -2523,35 +2592,30 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (!body.isConnected || body._accessRequest !== request) return;
         if (!view || !view.authority || !Array.isArray(view.toolsets)) throw Error('Access unavailable');
         const authority = view.authority;
+        if (authority.agentId !== a.id || authority.name !== String(a.name || a.id).slice(0,40) || !authority.profile ||
+            ![null,'agent','station','environment'].includes(authority.source)) throw Error('Access changed');
         const summary = body.querySelector('[data-goconfig="ag-approval-card"] .ag-setup-val');
-        // ORG P21: the summary speaks the ONE ACCESS posture words. FULL ACCESS only when the live authority is unrestricted;
-        // otherwise the agent's saved posture if it is an asking one, else custom — never a posture the live answer contradicts.
-        const askingPosture = () => { const AP = agentPostureOf(a); return (AP && AP.approval === 'ask') ? AP.label : 'custom'; };
-        // the value is the posture word alone (the tile is narrow); what it means rides the row's tip
-        if (summary) summary.textContent = authority.unrestricted ? 'FULL ACCESS' : askingPosture();
+        const askingPosture = () => { const AP = agentPostureOf({ approvalMode: 'ask', executionProfile: authority.profile }); return (AP && AP.approval === 'ask') ? AP.label : 'custom'; };
+        const postureWord = authority.source || authority.unrestricted ? 'FULL ACCESS' : askingPosture();
+        if (summary) summary.textContent = postureWord;
+        if (profileTile) profileTile.textContent = authority.profileLabel.toLowerCase();
         // FULL ACCESS that comes from OUTSIDE this agent (the launch environment or the station-wide switch) beats its
         // saved answer: CONFIG › ACCESS says so instead of showing the saved posture as if it were in force.
         const overrideBy = !['environment', 'station'].includes(authority.source) ? ''
           : authority.source === 'environment' ? 'the SKYNET_FULL_ACCESS launch setting' : 'station override';
-        body.querySelector('#ag-access-chips')?.showAccess?.(authority, overrideBy);
+        if (accessChips?.showAccess?.(authority, overrideBy) && !fromSettings) repaintPermAgents?.();
         const accessRow = body.querySelector('[data-goconfig="ag-approval-card"]');
-        if (accessRow && accessRow.dataset) accessRow.dataset.tip = (authority.unrestricted
-          ? 'never asks first' + (overrideBy ? ', set by ' + overrideBy : '') : 'asks first; standing grants apply') + ' · change it in CONFIG › ACCESS';
-        const SP = agentPostureOf(a);
-        const groupSummary = body.querySelector('#cf-grp-behaves .cf-group-summary');
-        if (overrideBy) {
-          const said = 'FULL ACCESS · ' + overrideBy + ' · Saved ' + (SP ? SP.label : 'custom');
-          if (groupSummary) groupSummary.textContent = said;
-          const plain = body.querySelector('#ag-access-plain');
-          if (plain) plain.textContent = said;
-        } else {
-          if (groupSummary) groupSummary.textContent = SP ? SP.label : 'Custom mix';
-          const plain = body.querySelector('#ag-access-plain');
-          if (plain) plain.textContent = '';
-        }
+        if (accessRow && accessRow.dataset) accessRow.dataset.tip = (authority.source
+          ? 'skips routine approvals' + (overrideBy ? ', set by ' + overrideBy : '') : 'asks first; standing grants apply') + ' · change it in CONFIG › ACCESS';
+        const said = overrideBy ? 'FULL ACCESS · ' + overrideBy : postureWord;
+        if (groupSummary) groupSummary.textContent = said;
+        const plain = body.querySelector('#ag-access-plain');
+        if (plain) plain.textContent = overrideBy ? said : '';
         const reach = body.querySelector('#ag-execution-plain');
         const filesystem = authority.profile === 'this-computer' && !authority.unrestricted ? 'Local files' : authority.filesystemLabel;
-        if (reach) reach.textContent = filesystem + (authority.unrestricted ? '. Full Access overrides the saved profile below.' : '. The selected profile and standing grants apply.');
+        if (reach) reach.textContent = filesystem + (authority.source && authority.profile === 'safe-cell'
+          ? '. Safe Cell stays selected. Commands are blocked while Full Access is on.'
+          : authority.unrestricted ? '. Full Access overrides the saved profile below.' : '. The selected profile and standing grants apply.');
         const html = '<p><b>' + esc(authority.approvalLabel) + '</b><br>' + esc(filesystem) + ' · ' + esc(authority.profileLabel) + '</p>' +
           '<div class="perk-grid">' + view.toolsets.map(t => '<div class="perk' + (t.available ? ' on' : '') + '"><div class="perk-name">' + esc(t.label) + '</div><div class="perk-stat">' +
             (t.available ? (t.consentGated ? 'AVAILABLE · risky actions may ask' : 'AVAILABLE') : !t.enabled ? 'SWITCHED OFF' : 'NEEDS GEAR OR ACCESS') +
@@ -2562,7 +2626,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         const ready = view.toolsets.filter(x => x.available);
         // in the words TOOLS and the ACCESS tile use (UX night 10-26): "7 of 8 tools ready · CHECK WITH ME", never the
         // sidecar's "ASK — standing grants apply"
-        const postureWord = authority.unrestricted ? 'FULL ACCESS' : (askingPosture() === 'custom' ? 'custom access' : askingPosture());
         const compactHtml = '<p class="ag-can-do"><b>' + ready.length + ' of ' + view.toolsets.length + ' tools ready</b>'
           + (ready.length ? ' · ' + ready.slice(0, 6).map(x => esc(x.label)).join(', ') + (ready.length > 6 ? ' +' + (ready.length - 6) : '') : '')
           + ' · ' + esc(postureWord) + '</p><button class="bb sm" data-access-full>VIEW ACCESS</button>';
@@ -2581,7 +2644,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         });
       }).catch(() => {
         if (!body.isConnected || body._accessRequest !== request) return;
-        body.querySelector('#ag-access-chips')?.showAccess?.(null, '', true);
+        accessChips?.showAccess?.(null, '', true);
+        if (profileTile) profileTile.textContent = 'unavailable';
+        if (groupSummary) groupSummary.textContent = 'unavailable';
+        body.querySelector('#ag-access-plain')?.replaceChildren();
         body.querySelector('.ag-tool-count')?.replaceChildren(' · Tools unavailable');
         targets.forEach(t => { t.textContent = 'Effective access could not be checked. Reopen this panel after reconnecting.'; });
         const summary = body.querySelector('[data-goconfig="ag-approval-card"] .ag-setup-val');
@@ -3001,7 +3067,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // Per-agent APPROVAL posture (dossier CONFIG card): the same ASK / FULL ACCESS choice as the create screen,
   // changeable any time — until now the ONLY post-create path was the /yolo slash command in COMMS, which most
   // Commanders never find (a creation-time picker with no live-app twin — the codex-sign-in escape class).
-  // Applies via access.config.setApproval → pushRoster, so the sidecar's per-run consent gate flips with it.
+  // The same sealed per-agent choice powers both the slider and the exact approval buttons.
   // Ordered SAFEST → BROADEST, and each rung carries the two things a first-time reader actually needs:
   // `reach` (1–4, drawn as a meter so the ladder is visible without reading five labels) and `plain` —
   // one ordinary sentence naming what of YOUR computer this profile can touch. The technical columns
@@ -3016,7 +3082,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     { id: 'remote-ssh', label: 'REMOTE SSH', plainLabel: 'ANOTHER MACHINE', reach: 1, plain: 'None of your files. Commands run on a different machine you point it at below.', short: 'works on another machine', backend: 'ssh', files: 'synced agent workspace', tools: 'remote terminal + files + connectors', desktop: 'never', desc: 'strict-known-host SSH; pushes the workspace before each command and pulls it back afterward' },
     { id: 'station-gear', label: 'STATION GEAR', plainLabel: 'WHAT I PLACED', reach: 2, plain: 'Only what you placed on the station floor, plus project folders you approved. The default.', short: 'uses only the gear you placed', backend: 'current', files: 'placed gear + approved project folders', tools: 'only tools granted by floor objects', desktop: 'live lease required', desc: 'compatibility profile; the station floor remains the capability authority' },
     { id: 'trusted-project', label: 'TRUSTED PROJECT', plainLabel: 'MY PROJECT FOLDERS', reach: 3, plain: 'Its own workspace plus the project folders you approved — nothing else on this computer.', short: 'reaches your approved project folders', backend: 'local', files: 'workspace + approved project folders', tools: 'terminal + files + connectors', desktop: 'live lease required', desc: 'local project work with the folders you approve' },
-    { id: 'this-computer', label: 'THIS COMPUTER', plainLabel: 'MY WHOLE COMPUTER', reach: 4, plain: 'The whole local computer. In Full Access this includes protected files, arbitrary host commands, visible apps, and screen/input control.', short: 'reaches the whole local computer', backend: 'local', files: 'all host paths in Full Access', tools: 'all available tools + host terminal', desktop: 'Full Access or live lease', desc: 'host-wide authority when paired with Full Access; ASK mode retains approval boundaries' }
+    { id: 'this-computer', label: 'THIS COMPUTER', plainLabel: 'MY WHOLE COMPUTER', reach: 4, plain: 'The whole local computer. Full Access can include project .env and .git files, commands, visible apps and screen control. Credential protections still apply.', short: 'reaches the whole local computer', backend: 'local', files: 'local paths with credential safeguards', tools: 'all available tools + host terminal', desktop: 'Full Access or live lease', desc: 'host-wide authority when paired with Full Access; ASK mode retains approval boundaries' }
   ];
   const EXECUTION_PROFILE_MAX_REACH = 4;
   /* ── STATION POSTURES — the beginner's front door (2026-08-07 round 2) ────────────────────────────
@@ -3045,33 +3111,27 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   ];
   const initiativeLabel = (id) => { const r = INITIATIVE_RUNGS.find(x => x.id === id); return r ? r.label : String(id || '').toUpperCase(); };
   const STATION_POSTURES = [
-    { id: 'careful', label: 'CHECK WITH ME', approval: 'ask', profile: 'station-gear', level: 'suggest',
-      blurb: 'Station tools only. Asks before risky steps. Suggests work while away.',
-      agentBlurb: 'Station tools · asks first' },
-    { id: 'balanced', label: 'LET IT WORK', approval: 'ask', profile: 'trusted-project', level: 'draft',
-      blurb: 'Asks first in approved folders. Turns on unattended work for drafts.',
-      agentBlurb: 'Approved folders · asks first' },
-    { id: 'open', label: 'FULL ACCESS', approval: 'full', profile: 'this-computer', level: 'full',
-      blurb: 'Whole computer, no prompts. Turns on unattended work.',
-      agentBlurb: 'Whole computer · no prompts' }
+    { id: 'careful', label: 'CHECK WITH ME', approval: 'ask',
+      blurb: 'Ask before risky steps. Keep current reach. Autonomy stays unchanged.',
+      agentBlurb: 'Ask first · keep current reach' },
+    { id: 'balanced', label: 'LET IT WORK', approval: 'ask',
+      blurb: 'Turn off Full Access first. Review project access for local work. Autonomy stays unchanged.',
+      agentBlurb: 'Ask first · review project access' },
+    { id: 'open', label: 'FULL ACCESS', approval: 'full',
+      blurb: 'Skip routine approvals. Review each agent’s reach. Autonomy stays unchanged.',
+      agentBlurb: 'Skip routine approvals · review reach' }
   ];
-  // the posture ONE agent matches (approval + reach profile), or null = its own custom mix. The station-wide
-  // unattended level is not part of a single agent's answer — only the whole-station cards set that.
-  const agentPostureOf = (a) => STATION_POSTURES.find(P =>
-    (a && a.approvalMode === 'full' ? 'full' : 'ask') === P.approval && executionProfileId(a) === P.profile) || null;
+  // A preset describes reach and approval only. Autonomy has its own controls.
+  const agentPostureOf = (a) => a && STATION_POSTURES.find(P => P.id === (a.approvalMode === 'full'
+    ? 'open' : executionProfileId(a) === 'trusted-project' ? 'balanced' : 'careful'));
   async function saveApproval(a, mode) {
-    if (!a || !present.includes(a) || !access.config.setApproval(a.id, mode)) return false;
-    return await App.configSynced() === true && present.includes(a) && a.approvalMode === mode;
+    return savePosture(a, STATION_POSTURES[mode === 'full' ? 2 : 0]);
   }
-  // Changing a project or SSH fence while still full can expose the local computer.
-  // Confirm ASK first on a downgrade. On a raise, confirm reach before granting access.
+  // One agent uses the same sealed, reach-aware operation, scoped to its own identity.
   async function savePosture(a, P) {
     if (!a || !present.includes(a)) return false;
-    const lower = a.approvalMode === 'full' && P.approval === 'ask';
-    if (lower && !await saveApproval(a, P.approval)) return false;
-    if (!await access.config.setExecutionProfile(a.id, P.profile)) return false;
-    if (!lower && !await saveApproval(a, P.approval)) return false;
-    return present.includes(a) && agentPostureOf(a) === P;
+    const error = await access.config.setCrewAccess([a], P, true);
+    return !error && present.includes(a) && a.approvalMode === P.approval;
   }
   // the fallback is the DEFAULT profile by id, never EXECUTION_PROFILES[0] — the array is ordered by reach,
   // so an index-based fallback would silently relabel an unknown profile as the narrowest one.
@@ -3138,16 +3198,18 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const remote = executionProfileId(a) === 'remote-ssh';
     const chip = (id, label, desc, sel) =>
       '<button type="button" class="ov-vchip' + (sel ? ' sel' : '') + '" data-approval="' + id + '" data-name="' + esc(label) + '" data-tip="' + esc(desc) + '" aria-pressed="' + (sel ? 'true' : 'false') + '">' + esc(label) + '</button>';
+    const cell = executionProfileId(a) === 'safe-cell';
     return '<div class="cf-card" id="ag-approval-card">' +
       '<div class="cf-head"><span class="cf-file">approval prompts</span></div>' +
       '<div class="cf-desc">' + (remote
         ? 'Full Access lifts the folder limit <b>on that machine only</b>. No local control.'
-        : fenced ? 'Full Access stays inside approved project folders. No prompts.'
-        : 'Full Access allows files, commands and screen control on this computer without asking.' +
+        : cell ? 'Safe Cell stays selected. Full Access blocks commands, but allows local files and screen control.'
+        : fenced ? 'Full Access skips routine approvals inside approved project folders.'
+        : 'Full Access can use files, commands and screen control on this computer without routine approval.' +
           (lifts ? ' This changes Trusted Project to This Computer.' : '')) + '</div>' +
       '<div class="ov-vchips" id="ag-approval-chips">' +
         chip('ask', 'ASK FOR APPROVAL', 'stops to check with you before it writes, runs, or reaches out', !full) +
-        chip('full', 'FULL ACCESS', remote ? 'never asks; any command on its own machine, nothing on this computer' : fenced ? 'never asks, inside your approved project folders only' : 'uses the whole local computer without approval prompts', full) +
+        chip('full', 'FULL ACCESS', cell ? 'Safe Cell keeps commands blocked. Other local access applies.' : remote ? 'can run commands on the remote machine only' : fenced ? 'skips routine approvals inside approved folders' : 'can use the whole local computer without routine approval', full) +
       '</div>' +
       '<div id="ag-approval-msg" class="msg"></div>' +
     '</div>';
@@ -3374,12 +3436,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         const id = chip.dataset.executionProfile;
         if (!id || id === currentId) { epDisarm(); return; }
         if (id === 'this-computer' && epArmed !== chip) {
-          epDisarm(); epArmed = chip; chip.classList.add('arm'); chip.textContent = 'SURE? IT COULD READ ANY FILE HERE'; sfx('click'); return;
+          epDisarm(); epArmed = chip; chip.classList.add('arm'); chip.textContent = 'SURE? ALLOW FILES BEYOND PROJECTS'; sfx('click'); return;
         }
         epDisarm();
         if (!(access.config && access.config.setExecutionProfile)) { notify('execution profile change unavailable', 'bad'); sfx('bad'); return; }
         chip.disabled = true;
-        Promise.resolve(access.config.setExecutionProfile(a && a.id, id)).then(ok => {
+        Promise.resolve(access.config.setExecutionProfile(a && a.id, id)).finally(() => repaintPermAgents?.()).then(ok => {
           if (!ok) { notify('could not change execution profile — the station kept the prior profile', 'bad'); sfx('bad'); rerender('agents'); return; }
           notify(((a && a.name) || 'agent') + ' execution profile → ' + (chip.dataset.name || id), id === 'this-computer' ? 'warn' : 'good');
           sfx('click'); rerender('agents');
@@ -3408,14 +3470,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           return;
         }
         apDisarm();
-        if (!(access.config && access.config.setApproval)) { setApMsg('approval change unavailable', false); sfx('bad'); return; }
-        const ok = access.config.setApproval(a && a.id, id);
-        if (ok === false) { setApMsg('could not change approval', false); sfx('bad'); return; }
+        if (!access.config?.setCrewAccess) { setApMsg('approval change unavailable', false); sfx('bad'); return; }
         apWrap.inert = true;
-        const synced = await App.configSynced().catch(() => false);
-        apWrap.inert = false;
+        const synced = await saveApproval(a, id).catch(() => false);
+        apWrap.inert = false; repaintPermAgents?.();
+        if (!synced && apWrap.isConnected) loadEffectiveAccess(body, a);
         if (!synced || a.approvalMode !== id) { setApMsg('Approval change not confirmed.', false); sfx('bad'); return; }
-        notify(id === 'full' ? ((a && a.name) || 'agent') + (executionProfileId(a) === 'remote-ssh' ? ' now has Full Access on its own remote machine' : ' now has Full Access over the local computer') : ((a && a.name) || 'agent') + ' will ask before risky moves again', id === 'full' ? 'warn' : 'good');
+        notify((a.name || a.id) + ' · ' + CrewAccess.describe(agentPostureOf(a).id, [a]), id === 'full' ? 'warn' : 'good');
         sfx('click'); rerender('agents');
       }));
     }
@@ -3429,20 +3490,29 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         try {
           ok = await savePosture(a, P);
         } finally {
-          advanced.inert = false;
-          notify(ok ? name + ' set to ' + P.label : name + ' access change not confirmed', ok ? (P.id === 'open' ? 'warn' : 'good') : 'bad');
+          advanced.inert = false; repaintPermAgents?.();
+          notify(ok ? name + ' · ' + CrewAccess.describe(agentPostureOf(a).id, [a]) : name + ' access change not confirmed', ok ? (P.id === 'open' ? 'warn' : 'good') : 'bad');
           if (accWrap.isConnected) rerender('agents');
         }
       };
       const update = CrewAccess.mount(accWrap, STATION_POSTURES, applyOne, sfx, name);
+      const rendered = { id:a.id, name:a.name, approvalMode:a.approvalMode, executionProfile:a.executionProfile };
+      accWrap.refreshAccess = (fromSettings = false) => {
+        if (rendered.executionProfile !== a.executionProfile || rendered.approvalMode !== a.approvalMode) rerender('agents', false);
+        else loadEffectiveAccess(body, a, fromSettings);
+      };
       accWrap.showAccess = (authority, override, failed) => {
-        const lock = failed ? 'UNAVAILABLE' : !authority ? 'CHECKING…' : override ? 'OVERRIDE ON' :
-          !(access.config?.setApproval && access.config?.setExecutionProfile) ? 'READ ONLY' : '';
         const saved = agentPostureOf(a);
-        const current = !lock && saved && (saved.id === 'open' ? authority.unrestricted : !authority.source) ? saved : null;
-        update({ key: [lock, override, a.approvalMode, executionProfileId(a)].join('|'), current, lock,
+        const stale = authority && !override && (!CrewAccess.sameAuthority(a, authority) || !CrewAccess.sameAuthority(rendered, authority));
+        const lock = failed ? 'UNAVAILABLE' : !authority ? 'CHECKING…' : override ? 'OVERRIDE ON' :
+          stale ? 'REVIEW ACCESS' : !access.config?.setCrewAccess ? 'READ ONLY' : '';
+        const current = !lock ? saved : null;
+        for (const card of body.querySelectorAll('#ag-execution-card,#ag-approval-card')) { card.hidden = !!lock; card.inert = !!lock; }
+        update({ key: [lock, override, a.approvalMode, executionProfileId(a), current?.id].join('|'), current, lock, agents: [a],
           summary: failed ? 'Reopen to check access.' : !authority ? 'Checking access…' : override ? 'Full Access for all agents. Change the override in Settings.'
+            : stale ? 'Access changed. Open Settings → Permissions to check the current limits.'
             : lock ? 'Access controls unavailable.' : 'Custom limits. See More options.' });
+        return stale;
       };
       accWrap.showAccess(null);
     }
@@ -8064,7 +8134,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const want = pin ? valueOf(pin) : '';
       if (want && !Array.from(sel.options).some(o => o.value === want)) {
         const o = document.createElement('option'); o.value = want;
-        o.textContent = pin.model + '  ·  ' + pin.provider + (confirmed ? '  ·  (not in catalog)' : '  ·  (catalog unverified)');
+        o.textContent = pin.model + '  ·  ' + pin.provider + (confirmed && MD?.catalogConfirmed?.(pin.provider) ? '  ·  (not in catalog)' : '  ·  (catalog unverified)');
         sel.insertBefore(o, sel.firstChild ? sel.firstChild.nextSibling : null);   // right under the inherit row
       }
       sel.value = want;
@@ -8074,7 +8144,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     else MD.catalog({}).then(list => {
       if (!Array.isArray(list)) throw new Error('catalog unavailable');
       paint(list, true);
-      if (!list.length) setMsg('No models yet: connect a provider in AI & MODELS.');
+      if (!list.length) setMsg('No models available. Check AI & MODELS or try again.');
     }).catch(() => { paint(); setMsg('Model catalog unavailable — saved choices are preserved.'); });
     TM_TIERS.forEach(tier => {
       const sel = selOf(tier); if (!sel) return;
@@ -8162,20 +8232,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     };
     if (modelSel) modelSel.addEventListener('change', post);
     if (effortSel) effortSel.addEventListener('change', post);
-  }
-
-  // P1-8 NOTIFICATION PREFS — persist per-category on/off + sound to store.settings.notifyPrefs (localStorage);
-  // notify() reads it live at emit time, so a toggle takes effect on the very next notification with no rerender.
-  function wireNotifyPrefs(body) {
-    const s = store.settings;
-    if (!s.notifyPrefs) s.notifyPrefs = notifyDefaults();
-    const bind = (id, key) => { const el = body.querySelector(id); if (el) el.addEventListener('change', ev => { s.notifyPrefs[key] = !!ev.target.checked; save(); sfx('click'); flashSaved(body.querySelector('#notifs-msg')); }); };
-    bind('#ntp-runComplete', 'runComplete');
-    bind('#ntp-needsApproval', 'needsApproval');
-    bind('#ntp-cronDigest', 'cronDigest');
-    bind('#ntp-sound', 'sound');
-    const test = body.querySelector('#ntp-test');
-    if (test) test.addEventListener('click', () => notify('Test notification', 'good', undefined, { transient: true }));
   }
 
   // P1-9 ADVANCED runtime knobs — fetch the server's current + effective values, render an editable form, POST
@@ -8497,7 +8553,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         '<button class="set-theme" data-pace="6">6</button>' +
         '<button class="set-theme" data-pace="12">12</button>' +
       '</div>' +
-      '<p class="mc-hint">Changing Permissions can also change autonomy.</p>' +
+      '<p class="mc-hint">Changing crew access leaves Autonomy unchanged.</p>' +
       '</div></details>' +
       EasyPanel.settingFold('auto-focus-fold', 'target', 'Focus', 'direction interests exclusions off-limits avoid', 'auto-focus-value') +
       '<div class="set-option-body">' +
@@ -8934,7 +8990,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // ONE WORD: AUTONOMY — the dial and what it did while you were away are one section (the old NIGHT SHIFT
       // section folded in; openTerm maps its id here so an old deep link still lands).
       { id: 'autonomy', label: 'AUTONOMY', glyph: '◈', desc: 'What can run while you’re away? These settings apply to the station.', build: frag(secAutonomy + secAwayActivity) },
-      { id: 'permissions', label: 'PERMISSIONS', glyph: '⊘', desc: 'When should agents ask first? This choice also changes the station’s autonomy.', build: frag(secPermissions) },
+      { id: 'permissions', label: 'PERMISSIONS', glyph: '⊘', desc: 'Choose what agents can reach and when they ask first. Autonomy stays unchanged.', build: frag(secPermissions) },
       { id: 'budget', label: 'USAGE', glyph: '$', desc: 'What your agents used, and the most they may spend.', build: frag(secBudget) },
       // build, not frag: the pane is created lazily when the section is opened, so wiring at MOUNT time
       // ran before this element existed and left the list stuck on its placeholder. Paint it when it is born.
@@ -9234,7 +9290,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // changes so the posture cards stay in sync with the dial. No-op until that block wires it.
     let syncPerm = function () {};
     repaintAutonomyDial = null;   // GROWTH Tier 3: re-armed per settings render (the closure below owns the live DOM)
-    repaintPermAgents = null;     // same contract: the PERMISSIONS block below re-arms it against THIS render's DOM
+    repaintPermAgents?.disconnect?.(); repaintPermAgents = null;
     // AUTONOMY dial — retune Initiative / Reach in place (AutonomyStore persists; no rerender so it won't wipe an
     // open key editor). The describe() line repaints live so the posture is always honestly spelled out.
     if (typeof AutonomyStore !== 'undefined' && AutonomyStore.summary) {
@@ -9611,27 +9667,18 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         });
       };
       if (nsReportBtn) nsReportBtn.addEventListener('click', () => { renderLastReport(); sfx('click'); });
-      // An ON ITS OWN rung or a PERMISSIONS posture click LIFTS a durable E-STOP halt (handleAutonomyPosture → clearHalt;
+      // An ON ITS OWN rung can lift a durable E-STOP halt (handleAutonomyPosture → clearHalt;
       // REACH and PACE never do, org P06) and AutonomyStore says "Automation resumed" when the route reports haltLifted —
       // re-read the status shortly after so the ⛔ HALTED card clears (or appears) from the ROUTE's truth, never a guess.
       host.querySelectorAll('#auto-init [data-init], #auto-reach [data-reach], #auto-pace [data-pace]')
         .forEach(b => b.addEventListener('click', () => { setTimeout(refreshPanel, 600); }));
-      // Slider, key and stop presses all refresh the away status after the save settles.
-      const postureHost = host.querySelector('#perm-postures');
-      if (postureHost) postureHost.addEventListener('access-applied', () => setTimeout(refreshPanel, 600));
     }
-    // PERMISSIONS panel — the never→fully-autonomous LEVEL chooser + the OS-style standing-grant list
-    // (permissionsstore). Grants live server-side, so paint from cache now, refresh from the sidecar, repaint. A
-    // level click sets BOTH posture + the write grant (so it repaints the dial); the dial syncs back via syncPerm.
+    // PERMISSIONS changes the crew's reach and approvals. Only explicit grant controls change standing grants.
     if (typeof PermissionsStore !== 'undefined' && PermissionsStore.snapshot) {
-      // (the four-rung unattended ladder that used to sit here lives in AUTONOMY only; a posture still sets it)
       const grantsWrap = host.querySelector('#perm-grants'), permStatus = host.querySelector('#perm-status');
       paintConsentTip(host);
       const plabel = (k) => (typeof Permissions !== 'undefined' && Permissions.catalogLabel) ? Permissions.catalogLabel(k) : k;
       const pcurated = () => (typeof Permissions !== 'undefined' && Permissions.grantableKeys) ? Permissions.grantableKeys() : [];
-      const repaintDial = () => {
-        if (repaintAutonomyDial) repaintAutonomyDial();
-      };
       // the agent's LIVE placed caps (cabinet→files …) — so a granted-but-inert capability is shown honestly with a
       // "place a cabinet" nudge instead of a silent "writes files" lie (object=capability: the grant is consent, the
       // placed object is the capability). null = unknown → no false alarm.
@@ -9701,12 +9748,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
          setApproval — the same paths the dossier cards and /yolo use); what changed is only that they are
          rendered together, because they describe the SAME crew member. Split across two lists forty rows
          apart, setting up one agent meant scrolling between two tables and matching names by eye.
-         `lastTruth` caches the sidecar's /api/execution-profiles answer so an APPROVAL flip can repaint the
-         row without knocking its routing line back to "checking…" (the row would otherwise lie downward). */
+         Every row and the slider wait for the same /api/execution-profiles read after a change. */
       const crewList = host.querySelector('#perm-crew');
       const policyHost = host.querySelector('#perm-exec-policy');
       const glanceWrap = host.querySelector('#perm-glance');
-      let lastTruth = null;
+      let lastTruth = null, checking = true, readVersion = 0;
       /* IDLE SAFE CELLS — station-wide Docker housekeeping. It used to be the first row under the
          execution-profile header, ABOVE every agent; it is maintenance, so it now lives in the closed
          ADVANCED disclosure at the foot of the pane. */
@@ -9734,75 +9780,52 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // stay fenced even when the whole-station override is on.
       const paintGlance = () => {
         if (!glanceWrap) return;
+        if (!lastTruth) { glanceWrap.textContent = ''; return; }
         const snap = PermissionsStore.snapshot() || {};
         const bypassOn = !!(snap.loaded && (snap.masterBypass || snap.envFullAccess));
         const holders = present.filter(a => a && (bypassOn || a.approvalMode === 'full'));
         const remote = holders.filter(a => executionProfileId(a) === 'remote-ssh').length;
         const projects = holders.filter(a => reachFencedId(executionProfileId(a))).length;
-        const local = holders.length - remote - projects;
+        const cells = holders.filter(a => executionProfileId(a) === 'safe-cell').length;
+        const local = holders.length - remote - projects - cells;
         glanceWrap.classList.toggle('loud', bypassOn);
         glanceWrap.innerHTML =
-          (local ? '<p class="pg-floor">Full Access includes protected files, commands, apps and screen control, even unattended.</p>' : '') +
+          (local ? '<p class="pg-floor">Local Full Access can include .env and .git files, commands, apps and screen control, even unattended. Credential protections still apply.</p>' : '') +
           (remote ? '<p class="pg-floor">Remote SSH access stays on the remote machine.</p>' : '') +
+          (cells ? '<p class="pg-floor">Safe Cell blocks commands under Full Access. Local files and screen control are still available.</p>' : '') +
           (projects ? '<p class="pg-floor">Trusted Project access stays inside approved folders.</p>' : '') +
           (bypassOn && !snap.envFullAccess ? '<p class="pg-floor">Turn the station override off in <b>Advanced</b>.</p>' : '') +
           (snap.loaded && snap.sealed === false ? '<p class="pg-floor pg-unsealed">Permissions unsealed. Programs running as you could change Full Access.</p>' : '');
       };
       const postureWrap = host.querySelector('#perm-postures');
       const activePosture = () => {
-        if (!present.length) return null;
+        if (!lastTruth || !present.length) return null;
         const snap = PermissionsStore.snapshot() || {};
         if (!snap.loaded || snap.masterBypass || snap.envFullAccess) return null;   // the override outranks every posture
-        return STATION_POSTURES.find(P =>
-          present.every(a => (a.approvalMode === 'full' ? 'full' : 'ask') === P.approval && executionProfileId(a) === P.profile) &&
-          snap.level === P.level) || null;
+        return STATION_POSTURES.find(P => present.every(a => agentPostureOf(a) === P)) || null;
       };
       const applyPosture = async P => {
-        const agents = present.slice();
-        if (!agents.length) return;
-        // Both writers post the entire roster. Serialize them so the next member
-        // cannot race a desk confirmation, and wait for any approval rollback.
-        const res = [];
-        for (const a of agents) {
-          let ok = false;
-          try {
-            ok = await savePosture(a, P);
-          } catch (_) { /* a refusal or disconnect leaves this member unconfirmed */ }
-          res.push({ ok });
-        }
-        const done = res.filter(r => r.ok).length;
-        const complete = done === agents.length && present.length === agents.length &&
-          present.every(a => agents.includes(a) && agentPostureOf(a) === P);
-        let levelFailed = !complete;
-        if (complete) {
-          try {
-            const saved = await PermissionsStore.setLevel(P.level);
-            levelFailed = !saved || !!saved.error || saved.level !== P.level;
-          } catch (_) { levelFailed = true; }
-        }
-        refreshExecutionProfiles(); repaintPerm(); repaintDial();
-        postureWrap.dispatchEvent(new Event('access-applied'));
-        const r = { done, of: agents.length };
-        if (done !== r.of || levelFailed) {
-          return !done ? 'Access change not confirmed. Try again.' : r.done + ' of ' + r.of + ' crew set to ' + P.label +
-            (levelFailed ? ' — autonomy not confirmed' : '');
-        }
+        if (!lastTruth || !present.length) return 'Check crew access before updating.';
+        try { return await access.config.setCrewAccess(present.slice(), P); }
+        finally { await refreshExecutionProfiles(); }
       };
       const updateAccess = postureWrap && CrewAccess.mount(postureWrap, STATION_POSTURES, applyPosture, sfx);
       const paintPostures = () => {
         if (!updateAccess) return;
         const snap = PermissionsStore.snapshot() || {};
-        const can = !!(access.config && access.config.setApproval && access.config.setExecutionProfile);
-        const override = snap.loaded && (snap.masterBypass || snap.envFullAccess);
+        const can = !!access.config?.setCrewAccess;
+        const override = lastTruth && snap.loaded && (snap.masterBypass || snap.envFullAccess);
         const noPrompt = present.filter(a => a && a.approvalMode === 'full').length;
-        const lock = !snap.loaded ? 'UNAVAILABLE' : override ? 'OVERRIDE ON' : !present.length ? 'NO CREW' : !can ? 'READ ONLY' : '';
+        const lock = !snap.loaded ? 'UNAVAILABLE' : override ? 'OVERRIDE ON' : !lastTruth ? (checking ? 'CHECKING…' : 'UNVERIFIED') : !present.length ? 'NO CREW' : !can ? 'READ ONLY' : '';
         const summary = !snap.loaded ? 'Waiting for the permissions service.' : override
           ? (snap.envFullAccess ? 'The environment forces Full Access. See Advanced.' : 'Station access overrides individual approvals.')
+          : !lastTruth ? (checking ? 'Checking crew access…' : 'Access could not be verified. Full Access may still be active.')
           : !present.length ? 'Summon an agent to set access.' : !can ? 'Access controls unavailable.'
           : (present.length - noPrompt) + ' of ' + present.length + ' ' + (present.length - noPrompt === 1 ? 'asks' : 'ask') +
             ' before risky steps. A preset changes the whole crew.';
-        const key = JSON.stringify([lock, snap.envFullAccess, snap.level, present.map(a => [a.id, a.approvalMode, executionProfileId(a)])]);
-        updateAccess({ key, lock, current: activePosture(), summary });
+        const key = JSON.stringify([lock, snap.envFullAccess, present.map(a => [a.id, a.name, a.approvalMode, executionProfileId(a)])]);
+        const label = noPrompt ? 'MIXED ACCESS' : 'ASK · MIXED REACH';
+        updateAccess({ key, lock, current: activePosture(), summary, agents: present, label });
       };
       /* (`permCrewOpen` is module-scope — see its declaration up top. paintCrew replaces every row
          wholesale, which is deliberate ("nothing survives to leak"), and it is also driven by the 1s
@@ -9812,9 +9835,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (!crewList) return;
         paintGlance();
         paintPostures();
+        if (!lastTruth) {
+          crewList.innerHTML = checking ? '' : '<p class="set-about">Couldn’t verify this crew. If another window changed the roster, reload the station.</p><button class="bb sm" data-retry-crew>CHECK AGAIN</button>';
+          crewList.querySelector('[data-retry-crew]')?.addEventListener('click', refreshExecutionProfiles);
+          return;
+        }
         if (!present.length) { crewList.innerHTML = '<p class="set-about">No crew yet.</p>'; return; }
         const can = !!(access.config && access.config.setExecutionProfile);
-        const canAsk = !!(access.config && access.config.setApproval);
         const truth = lastTruth;
         /* The block-2 override outranks every per-agent ASKS FIRST setting. A row that keeps printing
            "ASKS" while the switch is ON is the app asserting a state the harness will not honour — the
@@ -9824,6 +9851,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
            the chips lie in the other direction. */
         const snap = PermissionsStore.snapshot() || {};
         const overridden = !!(snap.loaded && (snap.masterBypass || snap.envFullAccess));
+        const canAsk = !!access.config?.setCrewAccess && !overridden;
         crewList.innerHTML = present.map(a => {
           const id = executionProfileId(a);
           const p = executionProfileOf(id);
@@ -9859,7 +9887,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             '<button class="ov-vchip' + (full ? ' sel' : '') + '" data-ap-flip="' + esc(String(a.id)) + '" data-ap-to="full" data-name="FULL ACCESS" aria-pressed="' + (full ? 'true' : 'false') + '">FULL ACCESS</button>';
           // the EFFECTIVE posture — what this agent will actually do on its next risky call
           const effFull = full || overridden;
-          // THE REACH FENCE (sidecar/execution-profiles.js fencesHost): under TRUSTED PROJECT, Full Access never asks but
+          // THE REACH FENCE (sidecar/execution-profiles.js fencesHost): under TRUSTED PROJECT, Full Access skips routine approvals but
           // still reaches only the approved project folders, so the stored reach DOES limit it and is named as the limit
           const fenced = effFull && reachFencedId(id);
           /* THE ROW COLLAPSES (2026-08-14, Andrew: "it will be annoying for people who have 10+ agents").
@@ -9884,33 +9912,22 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
              under the whole-station override every row reads FULL ACCESS, and the stored answer stays visible. */
           const AP = agentPostureOf(a);
           const badge = effFull ? 'FULL ACCESS' : (AP ? AP.label : 'CUSTOM');
-          // under the override the clause leads with what the agent returns to: the collapsed row ellipses it at ~40 characters,
-          // and "whole-station override is ON · returns to FU…" cut off the one fact it is there for (the badge says FULL ACCESS)
+          // State what the stored mode will do again once the override is off.
           const stateLine = overridden
             ? (AP ? 'returns to ' + AP.label : 'returns to its custom mix') + ' when the override is off'
-            : (AP ? AP.agentBlurb : fenced ? 'full access · only my project folders' : full ? (id === 'remote-ssh' ? 'full access · on its own remote machine' : 'full access · the whole local computer') : 'asks first · ' + p.short);
+            : CrewAccess.reach(a, full) + (full ? '' : ' · asks first');
           const postureChips = STATION_POSTURES.map(P =>
             '<button class="ov-vchip pc-posture' + (AP && AP.id === P.id ? ' sel' : '') + (P.id === 'open' ? ' danger' : '') + '" data-agent-posture="' + P.id + '" data-agent="' + esc(String(a.id)) + '"' +
-              ' title="' + esc(P.agentBlurb) + '" aria-pressed="' + (AP && AP.id === P.id ? 'true' : 'false') + '"' + (can && canAsk ? '' : ' disabled') + '>' + esc(P.label) + '</button>').join('');
+              ' title="' + esc(CrewAccess.describe(P.id, [a])) + '" aria-pressed="' + (AP && AP.id === P.id ? 'true' : 'false') + '"' + (can && canAsk ? '' : ' disabled') + '>' + esc(P.label) + '</button>').join('');
           return '<details class="perm-agent perm-crew-row' + (effFull ? ' full' : '') + (overridden ? ' overridden' : '') + '" data-profile-agent="' + esc(String(a.id)) + '" data-ssh-configured="' + (sshConfigured ? '1' : '0') + '"' +
               (permCrewOpen.has(String(a.id)) ? ' open' : '') + '>' +
-            '<summary class="pc-head' + (AP && !overridden ? ' pc-preset' : '') + '">' + crewPortrait(a) +
+            '<summary class="pc-head">' + crewPortrait(a) +
               '<span class="pa-name" data-tip="' + esc(a.name || a.id) + '">' + esc(a.name || a.id) + '</span>' +
               '<span class="pa-mode">' + esc(badge) + '</span>' +
               '<span class="pa-state">' + esc(stateLine) + '</span>' +
               '<span class="pc-caret" aria-hidden="true">▸</span>' +
             '</summary>' +
             '<div class="ov-vchips pc-chips pc-posture-chips">' + postureChips + '</div>' +
-            (AP ? '' : '<p class="pc-plain">A custom mix — ' + (fenced
-              // TRUSTED PROJECT is the one reach Full Access keeps (execution-profiles.js reachesWholeHost)
-              ? 'it has <b>full access</b> inside <b>' + esc(p.plainLabel.toLowerCase()) + '</b> only: nothing else on this computer'
-              : full
-              // approvalMode 'full' with any other reach is the whole local computer (unrestrictedHostNow): the saved reach limits nothing
-              ? (id === 'remote-ssh'
-                // REMOTE SSH keeps its machine under Full Access (index.js remoteMachineNow): there the reach IS the limit
-                ? 'it has <b>full access on its own remote machine</b> and none over this computer'
-                : 'it has <b>full access</b> over the whole local computer; the saved reach below does not limit it')
-              : 'it reaches <b>' + esc(p.plainLabel.toLowerCase()) + '</b> and asks before risky steps') + '. Pick an answer above to reset it, or fine-tune below.</p>') +
             '<details class="mc-adv pc-exact"' + (permExactOpen.has(String(a.id)) || id === 'remote-ssh' ? ' open' : '') + ' data-exact-agent="' + esc(String(a.id)) + '"><summary>More options — exact reach, asking, sandbox</summary>' +
             '<div class="pc-axis">' +
               '<span class="pc-q">CAN REACH</span>' +
@@ -9918,8 +9935,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
               // must read as one). (CSS-only; the chips themselves are unchanged.)
               (can ? '<div class="ov-vchips pc-chips pc-reach-chips">' + reachChips + '</div>' : '<span class="pc-plain">' + esc(p.label) + '</span>') +
               '<p class="pc-plain">' + (fenced ? esc(p.plain) + ' Full Access does not widen it.'
+                : effFull && id === 'safe-cell' ? 'Safe Cell stays selected. Turn Full Access off to run commands in it.'
                 : effFull ? (id === 'remote-ssh'
-                  ? 'Full Access keeps it on the other machine: there it never asks and is not held to its folder. It gets nothing on this computer.'
+                  ? 'Full Access lifts the folder limit on the remote machine only. It gets no local access.'
                   : 'Full Access currently overrides this stored reach profile; the profile applies again when Full Access is turned off.') : esc(p.plain)) + '</p>' +
               '<p class="mc-hint pc-truth">' + sandboxChip(row) + 'routes next command to <b>' + esc(routed) + '</b> · availability <b>' + esc(availability) + '</b> · files: ' + esc(p.files) + ' · tools: ' + esc(p.tools) + ' · desktop ' + esc(p.desktop) + '</p>' +
             '</div>' +
@@ -9927,17 +9945,18 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
               '<span class="pc-q">AUTHORITY' + (overridden ? ' <span class="pc-ovr">— OVERRIDDEN BY WHOLE-STATION FULL ACCESS</span>' : '') + '</span>' +
               (canAsk ? '<div class="ov-vchips pc-chips">' + askChips + '</div>' : '') +
               '<p class="pc-plain">' + (fenced
-                ? 'It never stops to ask' + (overridden ? ' (the whole-station Full Access switch is ON)' : '') + ', inside its approved project folders only. A path outside them asks you on a watched run and is refused on an unattended one; screen and mouse control need a live desktop lease.'
+                ? 'It skips routine approvals' + (overridden ? ' (the whole-station Full Access switch is ON)' : '') + ', inside its approved project folders only. A path outside them asks you on a watched run and is refused on an unattended one; screen and mouse control need a live desktop lease.'
+                : id === 'safe-cell' && effFull ? 'Commands are blocked while Full Access is on. Local files and screen control remain available.'
                 : id === 'remote-ssh' && (overridden || full)
                 // a REMOTE SSH agent's Full Access stays on its own machine (Andrew 2026-10-19, index.js remoteMachineNow)
-                ? (overridden ? 'The whole-station Full Access switch is ON. ' : '') + 'On its own remote machine it never asks and may run any command, outside its folder too. It has no authority over this computer: no host files, apps, screen or input.'
+                ? (overridden ? 'The whole-station Full Access switch is ON. ' : '') + 'On its remote machine it can run commands outside its folder without routine approval. It has no access to local files, apps, screen or input.'
                   + (overridden && !full ? ' Turn that switch off and it goes back to stopping for your yes, as selected here.' : '')
                 : overridden
                 ? 'The whole-station Full Access switch is ON, so this agent has host-wide authority right now. ' + (full
                   ? 'It is also set to retain Full Access on its own.'
                   : 'Turn that switch off and it goes back to stopping for your yes, as selected here.')
                 : full
-                  ? 'It may use the whole local computer without pausing: available tools, host files, arbitrary commands, visible apps, and screen/input control.'
+                  ? 'It may use the whole local computer without routine approval: available tools, host files, arbitrary commands, visible apps, and screen/input control.'
                   : 'Before it writes a file, runs a command, or reaches outside, it stops and waits for your yes.') + '</p>' +
             '</div>' +
             (cell || ssh ? '<div class="pc-more">' + cell + ssh + '</div>' : '') +
@@ -9975,10 +9994,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             const a = present.find(x => String(x.id) === id);
             const name = a?.name || id;
             const ok = await savePosture(a, P).catch(() => false);
-            notify(ok ? name + ' set to ' + P.label : name + ' access change not confirmed', ok ? (P.id === 'open' ? 'warn' : 'good') : 'bad');
+            notify(ok ? name + ' · ' + CrewAccess.describe(agentPostureOf(a).id, [a]) : name + ' access change not confirmed', ok ? (P.id === 'open' ? 'warn' : 'good') : 'bad');
             refreshExecutionProfiles();
           };
-          if (P.id === 'open') ArmConfirm.wire(b, { armedLabel: 'SURE? WHOLE COMPUTER', restLabel: P.label, timeoutMs: 4000, onArm: () => sfx('bad'), onConfirm: () => { sfx('bad'); apply(); } });
+          if (P.id === 'open') ArmConfirm.wire(b, { armedLabel: 'SURE? FULL ACCESS', restLabel: P.label, timeoutMs: 4000, onArm: () => sfx('bad'), onConfirm: () => { sfx('bad'); apply(); } });
           else b.addEventListener('click', () => { sfx('click'); apply(); });
         });
         crewList.querySelectorAll('[data-ssh-save]').forEach(button => button.addEventListener('click', () => {
@@ -10044,7 +10063,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             if (!arms) { epDisarm(); sfx('click'); apply(); return; }
             if (epArmed === b) { epDisarm(); sfx('bad'); apply(); return; }
             epDisarm(); epArmed = b; b.classList.add('armed'); b.dataset.armed = '1';
-            b.textContent = 'SURE? IT COULD READ ANY FILE HERE'; sfx('bad');
+            b.textContent = 'SURE? ALLOW FILES BEYOND PROJECTS'; sfx('bad');
             setTimeout(() => { if (epArmed === b) epDisarm(); }, 4000);
           });
         });
@@ -10059,22 +10078,29 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             b.disabled = true;
             const a = present.find(x => String(x.id) === id);
             const ok = await saveApproval(a, to).catch(() => false);
-            paintCrew();
+            refreshExecutionProfiles();
             if (!ok) notify(a ? 'Approval change not confirmed.' : 'That agent is no longer on the roster.', 'warn');
           };
           if (to === 'full') ArmConfirm.wire(b, { armedLabel: 'SURE? GRANT FULL ACCESS', restLabel: 'FULL ACCESS', timeoutMs: 4000, onArm: () => sfx('bad'), onConfirm: () => { sfx('bad'); apply(); } });
           else b.addEventListener('click', () => { sfx('click'); apply(); });
         });
       };
-      const refreshExecutionProfiles = () => Harness.api.get('/api/execution-profiles')
-        .then(truth => { lastTruth = truth; paintCrew(); paintPolicy(truth); })
-        .catch(() => { paintCrew(); paintPolicy(lastTruth); });
-      paintCrew();
+      const refreshExecutionProfiles = async () => {
+        const version = ++readVersion;
+        const valid = () => readVersion === version && postureWrap?.isConnected !== false;
+        if (!valid() || flipping) return;
+        lastTruth = null; checking = true; repaintPerm();
+        let truth;
+        try { truth = await CrewAccess.readSettings(() => access.config.readCrewAccess(present.slice(), valid), PermissionsStore); }
+        catch (_) { truth = null; }
+        if (!valid()) return;
+        lastTruth = truth; checking = false; repaintPerm();
+        document.getElementById('ag-access-chips')?.refreshAccess?.(true);
+        if (truth) paintPolicy(truth);
+      };
       paintPolicy(null);
-      refreshExecutionProfiles();
-      // A SUMMON / DELETE while the panel sits open must refresh this list (a panel painted from the roster
-      // owes a repaint hook — otherwise the pane offers a reach flip for an agent that no longer exists).
-      repaintPermAgents = paintCrew;
+      repaintPermAgents = refreshExecutionProfiles;
+      CrewAccess.watchSettings(postureWrap?.closest('.con-sec'), refreshExecutionProfiles);
       const wireGrants = () => {
         if (!grantsWrap) return;
         grantsWrap.querySelectorAll('[data-perm-grant]').forEach(b => b.addEventListener('click', () => { Promise.resolve(PermissionsStore.grant(b.getAttribute('data-perm-grant'))).then(repaintPerm); sfx('click'); }));
@@ -10096,22 +10122,23 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
          write printed its reason two blocks away from the button that caused it, while the card itself
          silently repainted to the unchanged state. This holds the last bypass-flip failure and renders
          it inside the card; it clears on the next successful flip. */
-      let bypassErr = '';
+      let bypassErr = '', flipping = false;
       const paintBypass = (snap) => {
         if (!bypassWrap) return;
+        CrewAccess.reconcileOverrideNotices(document.getElementById('toast-stack'), snap);
         bypassWrap.classList.toggle('on', !!(snap.loaded && (snap.masterBypass || snap.envFullAccess)));
         // the override lives in the ADVANCED fold, but an ON override is never tucked away: the fold opens itself
         // so the switch that is outranking every crew row is on screen next to the rows it outranks.
         const advFold = bypassWrap.closest('details');
         if (advFold && snap.loaded && (snap.masterBypass || snap.envFullAccess)) advFold.open = true;
-        if (!snap.loaded) { bypassWrap.innerHTML = '<p class="perm-m-desc">The bypass switch is unavailable until the local permission service confirms it.</p>'; return; }
+        if (!snap.loaded || (!lastTruth && snap.error) || checking || flipping) { bypassWrap.innerHTML = '<p class="perm-m-desc">' + (checking || flipping ? 'Checking the station override…' : 'The station override could not be verified.') + '</p>'; return; }
         // the card: title + live state chip · one description paragraph · the control on its OWN line ·
         // a hairline-separated floor note. The button never sits inside the prose (it read as part of
         // the sentence), and the state is a chip so ON/OFF is legible without reading the paragraph.
-        const floorNote = 'Includes protected files, arbitrary commands, visible apps and screen control. Project and SSH limits still apply.';
+        const floorNote = 'Can include project .env and .git files, commands, visible apps and screen control. Project, SSH and credential limits still apply.';
         const head = (chip, chipCls) => '<div class="perm-m-head"><span class="perm-m-title">FULL ACCESS OVERRIDE</span>' +
           '<span class="perm-m-chip' + (chipCls ? ' ' + chipCls : '') + '">' + chip + '</span></div>';
-        const errLine = bypassErr ? '<p class="perm-m-err">⚠ ' + esc(bypassErr) + ' — the switch is unchanged.</p>' : '';
+        const errLine = bypassErr ? '<p class="perm-m-err">⚠ ' + esc(bypassErr) + '</p>' : '';
         if (snap.envFullAccess) {
           bypassWrap.innerHTML = head('ON — FORCED BY ENVIRONMENT', 'on') +
             '<p class="perm-m-desc">Forced ON by the <code>SKYNET_FULL_ACCESS</code> environment variable. Remove it and restart the station to hand control back to this switch.</p>' +
@@ -10120,12 +10147,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         }
         bypassWrap.innerHTML = snap.masterBypass
           ? (head('ON', 'on') +
-             '<p class="perm-m-desc">Skips approval prompts for all agents until turned off, even after restart.</p>' +
+             '<p class="perm-m-desc">Skips routine approvals for all agents until turned off, even after restart.</p>' +
              errLine +
              '<div class="perm-m-act"><button class="bb sm" id="perm-bypass-off">✕ TURN OFF</button></div>' +
              '<p class="perm-m-floor">' + floorNote + '</p>')
           : (head('OFF', '') +
-             '<p class="perm-m-desc">Skip approval prompts for all agents, even after restart.</p>' +
+             '<p class="perm-m-desc">Skip routine approvals for all agents, even after restart.</p>' +
              errLine +
              '<div class="perm-m-act"><button class="bb sm danger" id="perm-bypass-on">TURN ON</button></div>' +
              '<p class="perm-m-floor">' + floorNote + '</p>');
@@ -10133,23 +10160,25 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         // twice, and record the outcome AT the card. setBypass never throws (the store catches), but a
         // rejected promise must still release the button rather than freeze the control.
         const flip = (btn, want, okMsg, okCls) => {
-          btn.disabled = true;
+          if (flipping) return;
+          btn.disabled = true; flipping = true; ++readVersion; lastTruth = null; checking = true; paintCrew();
           Promise.resolve(PermissionsStore.setBypass(want)).then(s => {
             bypassErr = (s && s.error) ? String(s.error) : '';
-            repaintPerm();
-            if (!bypassErr) notify(okMsg, okCls);
+            if (!bypassErr && s?.loaded && !!(s.masterBypass || s.envFullAccess) === want) {
+              CrewAccess.reconcileOverrideNotices(document.getElementById('toast-stack'), s);
+              notify(okMsg, okCls, '', { key: 'station-override-' + want });
+            }
           }).catch(e => {
             bypassErr = String((e && e.message) || 'the bypass switch could not be reached');
-            repaintPerm();
-          });
+          }).finally(() => { flipping = false; refreshExecutionProfiles(); });
         };
         const onBtn = bypassWrap.querySelector('#perm-bypass-on'), offBtn = bypassWrap.querySelector('#perm-bypass-off');
         if (onBtn) ArmConfirm.wire(onBtn, {
-          armedLabel: 'SURE? EVERYTHING, EVERYWHERE, NO PROMPTS', restLabel: 'TURN ON', timeoutMs: 4000,
+          armedLabel: 'SURE? SKIP ROUTINE APPROVALS', restLabel: 'TURN ON', timeoutMs: 4000,
           onArm: () => sfx('bad'),
           onConfirm: () => { sfx('bad'); flip(onBtn, true, 'FULL ACCESS override on', 'warn'); }
         });
-        if (offBtn) offBtn.addEventListener('click', () => { sfx('click'); flip(offBtn, false, 'FULL ACCESS off — approvals and reach profiles apply again', 'good'); });
+        if (offBtn) offBtn.addEventListener('click', () => { sfx('click'); flip(offBtn, false, 'FULL ACCESS override off. Each agent’s own access applies.', 'good'); });
       };
       const repaintPerm = () => {
         const snap = PermissionsStore.snapshot();
@@ -10170,8 +10199,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         }
       };
       syncPerm = repaintPerm;
-      repaintPerm();
-      if (PermissionsStore.refresh) Promise.resolve(PermissionsStore.refresh()).then(repaintPerm).catch(() => {});
+      refreshExecutionProfiles();
     }
     if (typeof Updates !== 'undefined' && Updates.wireSettings) Updates.wireSettings(host);
   }
@@ -10258,7 +10286,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     let tOpts = opts;
     if (go && !(opts && opts.onClick)) tOpts = Object.assign({}, opts, { onClick: () => openNotif(rec, go) });
     // opts.silent: a receipt for a press the user JUST made (a model/effort pick) — the press already sounded, a bell on top is noise
-    toast(String(text || ''), cls || '', (opts && opts.silent) ? false : pref.sound, tOpts);
+    const glance = rec && go && typeof EasyPlay !== 'undefined' ? EasyPlay.notifSummary(text) : String(text || '');
+    toast(glance, cls || '', (opts && opts.silent) ? false : pref.sound, tOpts);
   }
   function goToNotif(go) {
     if (!go) return false;
@@ -10474,31 +10503,18 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     return true;
   }
   function buildAlertPrefs(body) {
-    const prefs = store.settings.notifyPrefs || notifyDefaults();
-    const checked = key => prefs[key] !== false ? ' checked' : '';
-    const canClear = store.notifs.some(shownInHistory);
-    body.innerHTML = '<section class="nf-prefs">' +
-      '<div class="nf-toolbar"><button type="button" class="bb sm" id="nf-back">‹ Inbox</button><h4 class="ms-h">ALERT SETTINGS</h4></div>' +
-      '<label class="set-row nf-setting"><input type="checkbox" id="ntp-runComplete"' + checked('runComplete') + '><span>Work finished<small>An agent saved or made something</small></span></label>' +
-      '<label class="set-row nf-setting"><input type="checkbox" id="ntp-needsApproval"' + checked('needsApproval') + '><span>Approval requests<small>An agent needs your decision</small></span></label>' +
-      '<label class="set-row nf-setting"><input type="checkbox" id="ntp-cronDigest"' + checked('cronDigest') + '><span>Away report<small>What your agents did while you were away</small></span></label>' +
-      '<label class="set-row nf-setting"><input type="checkbox" id="ntp-sound"' + checked('sound') + '><span>Chime<small>Requires terminal audio in Look & Sound</small></span></label>' +
-      '<div class="nf-actions"><button type="button" class="bb sm" id="ntp-test">Test alert</button>' +
-      '<button type="button" class="bb sm danger" id="nf-history"' + (canClear ? '' : ' disabled') + '>CLEAR HISTORY</button></div>' +
-      '<small>Clearing history keeps pending requests.</small><span class="msg" id="notifs-msg" aria-live="polite"></span></section>';
-    body.querySelector('#nf-back').addEventListener('click', () => {
-      showTerm('notifs');
-      body.querySelector('[data-ez-go="settings-alerts"]')?.focus();
-    });
-    wireNotifyPrefs(body);
-    const clr = body.querySelector('#nf-history');
-    if (canClear) ArmConfirm.wire(clr, {
-      armedLabel: 'CONFIRM CLEAR', restLabel: 'CLEAR HISTORY', timeoutMs: 4000,
-      onArm: () => sfx('bad'),
-      onConfirm: () => {
-        const result = notifsClear();
-        flashSaved(body.querySelector('#notifs-msg'), 'Cleared ' + result.cleared + ' from history');
-      }
+    const settings = store.settings;
+    if (!settings.notifyPrefs) settings.notifyPrefs = notifyDefaults();
+    EasyPlay.mountAlertPrefs(body, {
+      prefs: settings.notifyPrefs,
+      canClear: store.notifs.some(shownInHistory),
+      back: () => showTerm('notifs'),
+      onPreference(key, enabled) {
+        settings.notifyPrefs[key] = enabled;
+        save();
+      },
+      onTest: () => notify('Test notification', 'good', undefined, { transient: true }),
+      ArmConfirm, sfx, notifsClear, flashSaved
     });
   }
   function buildNotifs(body) {
@@ -10508,67 +10524,24 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     let backfilled = false;
     store.notifs.forEach(n => { if (!n.id) { n.id = uid('n'); backfilled = true; } });
     if (backfilled) save();
-    // NEEDS YOU stays first until answered. Every entry with a destination is a door.
     const NY = liveNeeds();
-    const live = NY ? NY.items() : [];
-    const waiting = NY ? [] : store.notifs.filter(isWaiting).reverse();   // (no live list on this page: the stored entries)
-    const rest = store.notifs.filter(shownInHistory);
-    const unread = rest.filter(n => !n.read).length;
-    const rows = rest.slice().reverse().filter(n => notifView !== 'unread' || !n.read);
-    const row = (n, i) => {
-      const sev = severityOf(n.cls);
-      const door = !!(n.go && (n.go.ws || n.go.term));
-      /* a stored wait under the NEEDS YOU heading (no live list on this page) is tagged NEEDS YOU. In the history every wait
-         is over: answered / its run ended (Handled), or a question you went and read without answering — its conversation
-         opened, or dismissed with no conversation left — which says what it was: the agent asked you */
-      const tag = n.kind === 'needs' ? (!n.done ? 'NEEDS YOU' : n.opened ? 'Asked you' : 'Handled') : (n.kind === 'result' ? 'Finished' : 'Alert');
-      return EasyPlay.notifRow({ id: n.id, kind: n.kind, cls: n.cls || '', sev, tag, text: n.txt,
-        stamp: notifStamp(n.t), read: n.read, door, dismiss: true }, i);
-    };
-    const LIVE_SEV = { stepin: 'gold', build: 'gold', attest: 'good', loop: 'good', failed: 'bad', routine: 'bad' };
-    const liveRow = (it, i) => {
-      // (a stored wait whose conversation is gone has no door: no OPEN, only its Dismiss)
-      // (review 8.1: failed work and a routine row are ✗ for a FAILED end alone — one that asked or did not finish ⚠, a stop ▸)
-      const endSev = (it.kind === 'failed' || it.kind === 'routine') && it.oc && it.oc !== 'failed' ? (it.oc === 'stopped' ? 'info' : 'warn') : '';
-      const dis = NY.canDismiss(it), sev = endSev || LIVE_SEV[it.kind] || 'warn', door = !it.noDoor;
-      const line = (it.who ? it.who + ' ' : '') + NY.lineOf(it);
-      return EasyPlay.notifRow({ key: it.key, kind: 'needs', cls: sev, sev, tag: 'in ' + it.where, text: line,
-        stamp: it.since ? notifStamp(it.since) : '', door, dismiss: dis }, i);
-    };
-    // Keep your place during a live update. Switching filters starts at the top.
-    const scroll = body.querySelector('.nf-feed[data-view="' + notifView + '"]')?.scrollTop || 0;
-    body.innerHTML = EasyPlay.notifInbox({ view: notifView, live: NY ? live.map(liveRow) : waiting.map(row),
-      rest: rest.length, unread, history: rows.map(row) });
-    if (scroll) body.querySelector('.nf-feed').scrollTop = scroll;
-    body.querySelectorAll('[data-nf-view]').forEach(b => b.addEventListener('click', () => {
-      notifView = b.dataset.nfView; buildNotifs(body);
-      const selected = body.querySelector('[data-nf-view="' + notifView + '"]'); if (selected) selected.focus();
-    }));
-    body.querySelector('#nf-clear')?.addEventListener('click', () => {
-      notifsMarkRead(); sfx('click');
+    EasyPlay.mountNotifInbox(body, {
+      view: notifView, NY, severityOf, stamp: notifStamp, sfx, notifsMarkRead,
+      live: NY ? NY.items() : [],
+      waiting: NY ? [] : store.notifs.filter(isWaiting).reverse(),
+      history: store.notifs.filter(shownInHistory),
+      selectView(view) { notifView = view; buildNotifs(body); },
+      onConversation() { if (open.notifs) workConversation('notifs'); },
+      openSaved(id) {
+        const n = store.notifs.find(x => x.id === id);
+        if (n) { sfx('click'); openNotif(n); }
+      },
+      dismissSaved(id) {
+        store.notifs = store.notifs.filter(x => x.id !== id);
+        save();
+      },
+      onDismiss() { badges(); rerender('notifs'); sfx('click'); }
     });
-    body.querySelectorAll('.nf.nf-live.nf-door').forEach(el => {
-      // a session door (a conversation, or a build's own keep/discard session) steps NOTIFICATIONS aside with a way back (as a
-      // stored entry's go.ws does); a window door (STEP-IN, EXTENSIONS, QUESTS, GOAL LOOPS, and DELIVERABLES for a build whose
-      // session cannot be had) only opens its window and keeps the focus there (as go.term does)
-      const go = () => { sfx('click'); const did = NY && NY.openKey(el.dataset.nyKey); if (did && did.conversation && open.notifs) workConversation('notifs'); };
-      el.addEventListener('click', go);
-      el.addEventListener('keydown', ev => { if (ev.target === el && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); go(); } });
-    });
-    body.querySelectorAll('[data-ny-dismiss]').forEach(b => b.addEventListener('click', ev => {
-      ev.stopPropagation();
-      if (NY && NY.dismissKey(b.dataset.nyDismiss)) { badges(); rerender('notifs'); sfx('click'); }
-    }));
-    body.querySelectorAll('.nf.nf-door:not(.nf-live)').forEach(el => {
-      const go = () => { const n = store.notifs.find(x => x.id === el.dataset.nid); if (n) { sfx('click'); openNotif(n); } };
-      el.addEventListener('click', go);
-      el.addEventListener('keydown', ev => { if (ev.target === el && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); go(); } });
-    });
-    body.querySelectorAll('.nf-x[data-nid]').forEach(b => b.addEventListener('click', ev => {
-      ev.stopPropagation();
-      store.notifs = store.notifs.filter(x => x.id !== b.dataset.nid);
-      save(); badges(); rerender('notifs'); sfx('click');
-    }));
   }
   // The bell counts what's worth looking at: everyone still waiting on you + anything new that finished or broke.
   /* NOTIFICATIONS FROM CHAT (station.control notifications.read / notifications.clear, 2026-10-05): the MARK ALL READ and
@@ -13205,6 +13178,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     }
     nav.replaceChildren();
     nav.hidden = workTrail.length < 2;
+    nav.toggleAttribute('data-via-work', workTrail.some(step => step.key === 'workflows'));
     if (workTrail.length > 1) {
       const previous = workTrail[workTrail.length - 2];
       const label = previous.key==='workflows' && workflowName ? 'Back to '+workflowName : WORK_LABELS[previous.key] || previous.key.toUpperCase();
@@ -13213,6 +13187,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       nav.appendChild(b);
     }
     if (workTrail[0]?.key !== 'workflows') { const label = mkEl('span', 'work-location', WORK_LABELS[to] || to.toUpperCase()); nav.appendChild(label); }
+    syncBB();
     const comms = $('#comms-workpath'); if (comms) comms.hidden = true;
     w.focus();
   }
@@ -13379,7 +13354,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // GROWTH Tier 3: repaint the Settings AUTONOMY panel's EARNED badge if it is open (no-op otherwise — the paint fn
   // queries its own (possibly detached) host nodes, so a closed panel costs nothing). Called after a trust accept.
   const repaintAutonomy = () => { try { if (repaintAutonomyDial) repaintAutonomyDial(); } catch (_) {} };
-  return { init, enter, setRoster, leave, clearRunning, runningCount: () => runningAgents.size, isAgentRunning: (id) => agentLive(id), notify, warnIfStationLacksKey, settleNotifs, waitingNotifKeys, seenSession, storedWaits, settleStoredWait, flashSave, refreshSave: () => refreshSaveDurability(), offerPreservedSaves, openAgent, filterCrew, refreshCrew: () => crewTick(), openArcade, toggleTerm, openTerm, focusProvider, showTerm, showAgent, notifsMarkRead, notifsClear, badges, openDesk, closeTerm, rerender, invalidate, refreshBoard: refreshBoardLive, pokeQuests, setTheme, getTheme, setLook, lookNow, lookOptions, repaintAutonomy, initiativeLabel, refreshSystems, toggleFamily, familyOf, registerWindow, h, motionRestState, reseatToasts };
+  return { init, enter, setRoster, leave, clearRunning, runningCount: () => runningAgents.size, isAgentRunning: (id) => agentLive(id), notify, warnIfStationLacksKey, settleNotifs, waitingNotifKeys, seenSession, storedWaits, settleStoredWait, flashSave, refreshSave: () => refreshSaveDurability(), offerPreservedSaves, openAgent, filterCrew, refreshCrew: () => crewTick(), openArcade, parkForHud, toggleWork, toggleTerm, openTerm, focusProvider, showTerm, showAgent, notifsMarkRead, notifsClear, badges, openDesk, closeTerm, rerender, invalidate, refreshBoard: refreshBoardLive, pokeQuests, setTheme, getTheme, setLook, lookNow, lookOptions, repaintAutonomy, initiativeLabel, refreshSystems, toggleFamily, familyOf, registerWindow, h, motionRestState, reseatToasts };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { visibleTerminalRect, clampTerminalSize };

@@ -107,6 +107,18 @@ A.eq(D._parseScreens([{ role: 'tool', toolCallId: 'zz', content: 'orphan' }]).le
 A.eq(D._screenOf({ name: 'web_search', args: { query: 'otters' }, result: '1. Otters', done: true }).target, 'otters', 'web search → the query + its results');
 
 // ---- STEP-IN: a handoff is per agent and live only while waiting / taken ----
+{
+  const args = { title: 'Daily AI news', summary: 'Five research papers and two policy updates.', main: 'unverified.md', kind: 'doc' };
+  const result = 'Recorded for the Deliverables library: "Daily AI news" (doc).';
+  const note = D._screenOf({ name: 'deliverable_note', args, result, done:true });
+  A.eq([note.app, note.target, note.body], ['NOTE', 'Agent description', args.title + '\n\n' + args.summary], 'show the name and summary without the duplicated tool payload');
+  A.ok(note.detail.includes(args.main) && note.detail.includes(result), 'the original arguments and receipt remain available for inspection');
+  const bad = D._screenOf({ name: 'deliverable.note', args, done:true, isError:true, result:'Invalid title' });
+  A.eq(bad.body, 'Invalid title', 'a description cannot hide an error');
+  const pending = D._screenOf({ name:'deliverable_note', args, done:false });
+  A.eq(pending.note,'working…','a pending note never proves a file was created');
+  A.eq(D._filesTouchedOf([{name:'deliverable_note', args, done:true}]), [], 'names in agent notes do not count as touched files');
+}
 D._fold('browser.handoff', { id: 'ho_1', agentId: 'mira', runId: 'm1', state: 'waiting', reason: 'login', note: 'sign in to the bank' }, 7000);
 A.eq(D._handoffOf('mira') && D._handoffOf('mira').state, 'waiting', 'a waiting handoff shows on that agent\'s screen');
 A.eq(D._handoffOf('nova'), null, '…and never on another agent\'s');

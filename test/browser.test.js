@@ -198,6 +198,10 @@ function fakeDriver() {
     A.ok(/careful/.test(con.content), 'console returns recent messages');
     A.ok(/confirm/.test(dlg.content), 'dialog action routes to driver');
     A.ok(/hello/.test(txt.content), 'get_text returns page text');
+    A.ok(/^read [1-9]\d* chars$/.test(txt.summary), 'the receipt proves a nonempty browser read');
+    const empty = makeBrowserTools({ driver: { ...fakeDriver(), getText: async () => '   ' } });
+    const blank = await empty.tools.find(t => t.name === 'browser.get_text').run({selector:'h1'}, {});
+    A.ok(blank.isError && /selector/.test(blank.content) && !/^read /.test(blank.summary), 'a missing element is not evidence of a read');
     A.ok(/vision answer/.test(vis.content), 'vision hook is available');
   }
 

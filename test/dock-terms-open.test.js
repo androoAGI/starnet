@@ -48,4 +48,40 @@ for (const t of TERMS) {
 A.ok(/function openTerm\(key, section\)[\s\S]{0,300}const def = BUILDERS\[key\]/.test(sui),
   'openTerm(key) resolves the SAME BUILDERS map (dock button + projection deep-links share one open path)');
 
+// A press can arrive while a Work child or a different window is covering the editor.
+{
+  const events = [], ctx = {
+    open: {}, minimized: {}, U: { zTop: () => 9 }, sfx() {},
+    minimizeTerm(k) { ctx.minimized[k] = true; events.push('hide ' + k); },
+    restoreTerm(k) { delete ctx.minimized[k]; events.push('restore ' + k); }
+  };
+  const src = [A.fnBody(sui, 'function toggleDockWindows('), A.fnBody(sui, 'function workDockKeys()'), A.fnBody(sui, 'function toggleWork()')].join('\n');
+  require('node:vm').runInNewContext(src, ctx);
+  A.ok(/StationUI\.toggleWork\(\)/.test(fs.readFileSync(require.resolve('../frontend/app/navdock.js'), 'utf8')),
+    'the Work key handles an existing window before it considers opening Home');
+  A.eq(ctx.toggleWork(), false, 'first press may open Home');
+  for (const key of ['tasks','automation','deliverables']) {
+    ctx.open[key] = { style:{ zIndex: '4' }, querySelector: () => null };
+    A.eq(ctx.toggleWork(), false, 'direct ' + key + ' does not steal Work');
+  }
+  const draft = { style: { zIndex: '1' }, value: 'keep this draft' };
+  ctx.open.workflows = draft;
+  A.ok(ctx.toggleWork() && ctx.toggleWork(), 'repeat presses handled without rebuilding Home');
+  A.eq(events.splice(0), ['hide workflows','restore workflows'], 'the same draft collapses and comes back');
+  ctx.minimized.workflows = true;
+  ctx.open.tasks = { style: { zIndex: '2' }, querySelector: sel => sel === '.work-path[data-via-work] .work-back' };
+  ctx.open.apps = { style: { zIndex: '3' } };
+  ctx.toggleWork();
+  A.eq(ctx.open.tasks.style.zIndex, '2', 'a repeated Work press collapses even a buried child');
+  ctx.toggleWork();
+  A.eq(events, ['hide tasks', 'restore tasks'], 'nested Work sheet is the one toggled');
+  A.ok(ctx.open.workflows === draft && ctx.minimized.workflows, 'hidden editor was left intact');
+  events.length = 0;
+  for (const other of ['agents','connectors','apps']) {
+    ctx.open[other] = { style: { zIndex: '1' } };
+    ctx.toggleDockWindows([other]);
+    ctx.toggleDockWindows([other]);
+    A.eq(events.splice(0), ['hide ' + other, 'restore ' + other], 'buried ' + other + ' collapses, then restores');
+  }
+}
 A.report('dock-terms-open.test');

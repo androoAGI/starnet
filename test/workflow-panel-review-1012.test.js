@@ -236,7 +236,7 @@ const body = () => ({ innerHTML: '', querySelector: () => null, querySelectorAll
     }
     {
       const st = { propById: id => ({ b1: { id: 'b1', t: 'bay', label: 'Fact checker', role: 'REVIEWER' } })[id] || null };
-      const fns = load(windowSrc, ['function resultHTML(l, job)', 'function workOf(text)'], {
+      const fns = load(windowSrc, ['function resultHTML(l, job)', 'function workOf(text)', 'function canResend(job)'], {
         stationOf: () => st, S: { stepOut: {}, prev: {}, fix: null }, ReturnStore: undefined, secs: () => '1s', usd: () => '$0.01', NAME: a => a.toUpperCase(),
         lineWord: () => 'LINE A', ago: () => 'now', styleKept: () => false, runningJob: () => null, fixHTML: () => '', P: () => null, Pipeline: undefined
       }, "const LOOP_NOTE = /^\\[LOOP — (exhausted|escalated): (\\d+) pass(?:es)? round the gate[^\\n]*\\]\\s*/gm;");

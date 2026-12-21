@@ -129,7 +129,20 @@ const NY = require('../frontend/app/needsyou.js');
   A.eq(NY.openKey('approval:nope'), false, 'an unknown key opens nothing');
   {
     const su0 = read('frontend/app/stationui.js');
-    A.ok(/const did = NY && NY\.openKey\(el\.dataset\.nyKey\); if \(did && did\.conversation && open\.notifs\) workConversation\('notifs'\);/.test(su0),
+    const tray = require('../frontend/app/easy-play.js');
+    let click, stepsAside = 0;
+    const link = { dataset: { nyKey: 'extensions' }, addEventListener(name, fn) { if (name === 'click') click = fn; } };
+    const body = { querySelector: () => null, querySelectorAll: sel => sel === '.nf.nf-live.nf-door' ? [link] : [] };
+    tray.mountNotifInbox(body, {
+      view: 'all', live: [], history: [], sfx() {},
+      NY: { openKey: key => ({ conversation: key === 'session' }) },
+      onConversation() { stepsAside++; }
+    });
+    click();
+    A.eq(stepsAside, 0, 'a live window door stays open');
+    link.dataset.nyKey = 'session';
+    click();
+    A.ok(stepsAside === 1 && /onConversation\(\) \{ if \(open\.notifs\) workConversation\('notifs'\);/.test(su0),
       'NOTIFICATIONS › NEEDS YOU steps aside only when the row opened a conversation (a STEP-IN / EXTENSIONS / DELIVERABLES / QUESTS / GOAL LOOPS window keeps the focus)');
   }
   A.ok(!NY.dismissKey('stepin:h1') && !NY.dismissKey(att.key), 'a wait is never dismissed away — only failed work has Dismiss (as on the rail)');
