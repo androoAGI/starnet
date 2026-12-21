@@ -3279,7 +3279,7 @@ const App = (() => {
       b.className = 'skin-thumb' + (id === pickedSkin ? ' sel' : '');
       b.title = sk.name || id; b.setAttribute('aria-pressed', String(id === pickedSkin));
       const img = document.createElement('img');
-      img.src = 'assets/sprites/' + sk.set + '/rot_south.png';
+      img.src = sk.thumb || ('assets/sprites/' + sk.set + '/rot_south.png');
       img.alt = sk.name || id; img.draggable = false;
       b.appendChild(img);
       b.onclick = () => {
@@ -3292,6 +3292,23 @@ const App = (() => {
       b.onmouseenter = () => { if (stage) stage.show(id); };
       wrap.appendChild(b);
     });
+    if (typeof CustomSkins !== 'undefined') {
+      const add = document.createElement('button');
+      add.type = 'button'; add.className = 'skin-thumb skin-thumb-add';
+      add.title = 'Load your own skin (PNG/WebP/GIF or JSON pack)';
+      add.textContent = '+';
+      add.onclick = () => {
+        const input = document.createElement('input');
+        input.type = 'file'; input.accept = 'image/png,image/webp,image/gif,application/json,.json';
+        input.onchange = () => {
+          const file = input.files && input.files[0]; if (!file) return;
+          CustomSkins.importFile(file).then(pack => { pickedSkin = pack.id; buildSkins(); })
+            .catch(err => { if (typeof toast === 'function') toast(String(err && err.message || err)); });
+        };
+        input.click();
+      };
+      wrap.appendChild(add);
+    }
     wrap.onmouseleave = () => { if (stage) stage.show(pickedSkin); };
     if (typeof SkinStage !== 'undefined') stage = SkinStage.mount(el('skin-stage-img'), el('skin-stage-name'), pickedSkin);
   }
