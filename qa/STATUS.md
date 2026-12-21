@@ -1,3 +1,5 @@
+2026-12-21 - Merged direct-windows-1221 locally at c13016851. The tree matched 241a49a21 with 2,036 fast checks and 37 claims passing. Verified dock open, raise, guarded close, HUD drafts, Work navigation and resizing in the live station. All 14 follow-up checks passed on the merge, including Comms feedback.
+
 2026-12-21 - Merged quiet-feedback-1220 locally at fb3fa2828. The tree matched eb3e84fc8 with 2,036 fast checks and 37 claims green. In isolated Comms, 12 follow-up runs received saved feedback with zero repeat banners and zero extra lookups. Verified new saves, Undo, three chat messages and reopening the conversation. Learning receipts and feedback memory passed 63 assertions on the merge.
 
 2026-12-21 - Merged agent/web-proof-1221 at e1e7a368a. Identical tree to d638f4a35 with 2,036 fast and 454 HTTP checks passed. Chromium rejected error documents as research and recovered across Back and popup switches. Earlier 0f5c42fd3 Guardian failed HTTP steps 148 and 329. Both passed three reruns per revision and the combined gate. Installed proof and public release remain on hold.
