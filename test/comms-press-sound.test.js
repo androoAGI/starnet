@@ -129,7 +129,7 @@ function loadSfx(now) {
   const fn = voice.slice(voice.indexOf('  function toggleSpeakReplies() {'), voice.indexOf('  function setSpeakReplies('));
   A.ok(fn.length > 0 && /\(SFX\.press \|\| SFX\.click\)\(\)/.test(fn) && !/SFX\.click\(\)/.test(fn), 'the COMMS speaker key plays press(), not the Click_02 tick');
   const ob = read('frontend/app/outputbrowser.js');
-  const quiet = ob.slice(ob.indexOf('  function quietDoorEcho() {'), ob.indexOf('  function restoreIfMinimized()'));
+  const quiet = ob.slice(ob.indexOf('  function quietDoorEcho() {'), ob.indexOf('  function resumeIfSuspended()'));
   A.ok(quiet.length > 0, 'outputbrowser has the door-echo guard');
   // execute the guard: a rise within a second of a press that really sounded open() is re-gated; otherwise untouched
   if (quiet.length > 0) {

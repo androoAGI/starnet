@@ -2,7 +2,7 @@
    glass, ink, focus and phosphor tokens as the rest of the station. */
 /* Only a docked sheet follows the center column. Once sized, the same
    geometry as the other glass windows owns its height, including Restore. */
-.term.wfw-win.ws-docked:not(.term-min-hidden):is(.gd-docked,:not(.gd-sheet)) {
+.term.wfw-win.ws-docked:not(.term-suspended):is(.gd-docked,:not(.gd-sheet)) {
   top: auto !important;
   bottom: calc(100% - var(--term-top) - var(--term-band) + 8px) !important;
   left: var(--strip-left, 10px) !important;
@@ -29,7 +29,7 @@
   background: repeating-linear-gradient(0deg,var(--ph) 0 2px,#392614 2px 3px);
   box-shadow: 0 0 9px var(--ph-glow2);
 }
-#terms:has(> .term.ws-docked:not(.term-min-hidden)):not(:has(> .term:not(.ws-docked,.term-min-hidden))) #term-scrim {
+#terms:has(> .term.ws-docked:not(.term-suspended)):not(:has(> .term:not(.ws-docked,.term-suspended))) #term-scrim {
   background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none;
 }
 .term.ws-docked .term-body { padding: 0 8px 4px; overflow: auto; }
@@ -407,7 +407,7 @@ html body.vx:not(.hud-mode) #terms .ws-strip select:not(.comms-agent-select) {
 .ws-strip .ws-floor-action { flex:none; margin-left:auto; }
 /* Show the instructions being approved while the conveyor stays visible.
    Keep user-sized windows intact and let longer lists scroll independently. */
-.term.wfw-win.ws-docked:not(.term-min-hidden,.gd-sized):is(.gd-docked,:not(.gd-sheet)):has(.ws-floor-review .ws-scheduled-steps) {
+.term.wfw-win.ws-docked:not(.term-suspended,.gd-sized):is(.gd-docked,:not(.gd-sheet)):has(.ws-floor-review .ws-scheduled-steps) {
   height:clamp(292px,calc(42vh * var(--sn-unzoom,1)),386px) !important;
 }
 #terms .ws-floor-review:has(.ws-scheduled-steps) { gap:6px; }
@@ -428,7 +428,7 @@ html body.vx:not(.hud-mode) #terms .ws-strip select:not(.comms-agent-select) {
 .ws-floor-review .ws-floor-summary { color:var(--text); line-height:1.25; overflow-wrap:anywhere; }
 .ws-strip.ws-floor-review .ws-track { flex-shrink:0; }
 /* A read-only floor preview leaves the stage in view. User sizing wins. */
-.term.wfw-win.ws-docked:not(.term-min-hidden,.gd-sized):is(.gd-docked,:not(.gd-sheet)):has(.ws-floor-review) {
+.term.wfw-win.ws-docked:not(.term-suspended,.gd-sized):is(.gd-docked,:not(.gd-sheet)):has(.ws-floor-review) {
   height: clamp(256px, calc(30vh * var(--sn-unzoom,1)), 308px) !important;
 }
 #terms .ws-floor-review .ws-toolbar strong { padding-left: 8px; }

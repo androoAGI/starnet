@@ -660,7 +660,7 @@ const WorkflowsWindow = (() => {
     else if (f && S.view === 'repeat' && S.repeat) repeatWire(); else wire(f);
     if (doors) EasyWork.wireDoors(body);
     // A visible result counts as read. Opening a directory, step input or hidden window never does.
-    if (typeof CrewJobs!=='undefined' && !document.hidden && !body.closest('.term-min-hidden')) {
+    if (typeof CrewJobs!=='undefined' && !document.hidden && !body.closest('.term-suspended')) {
       if (S.view==='strip' && body.querySelector('.ws-output .ws-value')) CrewJobs.seen(strip.resultOnScreen());
       else if (S.view==='line' && S.job && body.querySelector('.wfw-result')) CrewJobs.seen(S.job);
     }
@@ -2133,9 +2133,8 @@ const WorkflowsWindow = (() => {
     };
     on('[data-act="simple"]', oneAgent);
     on('[data-act="locate"]', el => {
-      const win = body.closest('.term');
       if (typeof RoomScope === 'undefined' || !RoomScope.showLine(line(), el?.dataset?.watching === 'true')) return notify('Could not locate this workflow on the floor.', 'warn');
-      if (win && win._minimize) win._minimize();
+      UI()?.closeTerm('workflows');
     });
     on('[data-act="team-details"]', () => { if (S.when?.saving) return; S.when = null; S.team = S.port = null; paint(); });
     on('[data-act="home"]', openHome);
@@ -2274,7 +2273,7 @@ const WorkflowsWindow = (() => {
     return alive() && S.job?.id===job.id && S.view==='line' && !!body.querySelector('.wfw-result');
   }
   function viewingCrewJob(id,run) {
-    if (!alive() || document.hidden || body.closest('.term-min-hidden')) return false;
+    if (!alive() || document.hidden || body.closest('.term-suspended')) return false;
     if (S.view==='strip') return strip.showing(id,run) && !!body.querySelector('.ws-output');
     return S.view==='line' && S.job?.id===id && !!body.querySelector('.wfw-result') &&
       (!run || S.job.runs?.some(r=>r.runId===run) || S.job.stages?.some(r=>r.runId===run));
@@ -2434,7 +2433,7 @@ const WorkflowsWindow = (() => {
   }
   // ReturnStore's nudge when a crate this window may be showing a rate control for is rated elsewhere (no-op while closed). Given the
   // rated run ids it repaints ONLY when the delivered result shows the rate control for one of them (org P14 review): paint() rebuilds
-  // the body, which shuts every open <details> drawer, and alive() stays true while the window is minimized.
+  // the body, which shuts every open <details> drawer, and alive() stays true while the window is suspended.
   const refresh = runIds => {
     if (!alive()) return;
     if (runIds != null) {

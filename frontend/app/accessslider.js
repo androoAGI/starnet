@@ -11,8 +11,8 @@ const CrewAccess = (() => {
     executionProfile: a.executionProfile || 'station-gear'
   });
   const profiles = ['station-gear', 'safe-cell', 'remote-ssh', 'trusted-project', 'this-computer'];
-  // A minimized window keeps its selected pane mounted. HUD parking and the
-  // normal dock restore both remove aria-hidden from the enclosing terminal.
+  // A suspended window keeps its selected pane mounted. HUD parking and the
+  // Back action both remove aria-hidden from the enclosing terminal.
   function watchSettings(pane, refresh) {
     if (!pane || typeof MutationObserver === 'undefined') return;
     const terminal = pane.closest('.term');

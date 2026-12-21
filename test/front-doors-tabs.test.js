@@ -72,21 +72,21 @@ A.ok(/if \(key === 'settings' && \(activeId === 'models' \|\| activeId === 'live
 // not only inside the glass skin, or both thumbs point up and the right-hand one files a miss (sweep 10-02)
 const appCss = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'css', 'app.css'), 'utf8');
 A.ok(/^\.thumb-down \.thumb-px \{ transform: rotate\(180deg\); \}/m.test(appCss), 'app.css flips the down-thumb unscoped');
-// Exercise the actual cold entry, tab routing and minimized-window path. A remembered
+// Exercise the actual cold entry, tab routing and suspended draft path. A remembered
 // secondary tab must not divert a fresh open, or overwrite an existing draft.
 {
   const vm = require('vm');
   const fam = ui.slice(ui.indexOf('const FAMILIES = {'), ui.indexOf('function familyActiveTab('));
-  const functions = ['function showTerm(key, section)', 'function windowDirty(w)', 'function toggleDockWindows(keys)', 'function toggleFamily(famId)', 'function openFamilyTab(famId, tab)', 'function rememberFamilyTab(famId, tabId)'];
+  const functions = ['function showTerm(key, section)', 'function windowDirty(w)', 'function toggleDockWindows(keys)', 'function toggleTerm(key, title, builder, opts)', 'function toggleFamily(famId)', 'function openFamilyTab(famId, tab)', 'function rememberFamilyTab(famId, tabId)'];
   const calls = [];
   let intent = 'recipes';
   const ctx = {
-    open: {}, minimized: {}, store: { famLast: { crew: 'commander', connect: 'channels', system: 'manual' } },
+    open: {}, suspended: {}, store: { famLast: { crew: 'commander', connect: 'channels', system: 'manual' } },
     present: [{ id: 'nova' }, { id: 'mina' }], sel: 0, consoleSection: { agents: 'memory', settings: 'budget' },
     Marketplace: { currentIntent: () => intent },
     App: { currentAgent: () => ({ id: 'nova' }), railAgentFilter: () => 'mina', openSummonBay: () => calls.push('recruit') },
     TERM_ALIAS: {}, shown: key => ({ key, open: true }),
-    save() {}, openTerm: (key, section) => calls.push([key, section]), restoreTerm: key => calls.push(['restore', key])
+    save() {}, openTerm: (key, section) => calls.push([key, section]), resumeTerm: key => calls.push(['resume', key])
   };
   vm.runInNewContext([fam, ...functions.map(name => A.fnBody(ui, name)), 'this.families = FAMILIES;'].join('\n'), ctx);
   const tabs = id => ctx.families[id].tabs.map(t => [t.id, t.k]);
@@ -116,13 +116,13 @@ A.ok(/^\.thumb-down \.thumb-px \{ transform: rotate\(180deg\); \}/m.test(appCss)
   ctx.openFamilyTab('system', ctx.families.system.tabs.find(t => t.id === 'updates'));
   ctx.openFamilyTab('crew', ctx.families.crew.tabs.find(t => t.id === 'commander'));
   A.eq(calls.splice(0), [['updates', undefined], ['commander', undefined]], 'Updates and You open their panels via the same tab handler');
-  ctx.open.messaging = {};
-  ctx.minimized.messaging = true;
+  ctx.open.messaging = { style: { zIndex: 1 } };
+  ctx.suspended.messaging = true;
   ctx.toggleFamily('connect');
-  A.eq(calls, [['restore', 'messaging']], 'a minimized Channels draft wins over the Services default');
+  A.eq(calls, [['resume', 'messaging']], 'a suspended Channels draft wins over the Services default');
 }
 // org D9 (10-14): a door that moves an OPEN menu window to another section (AWAY WORK while SCHEDULES shows) lights that tab too
-A.ok(/if \(open\[key\]\) \{ if \(minimized\[key\]\) restoreTerm\(key\); if \(section\) \{ rerender\(key\); syncFamilyTabs\(open\[key\], key\); \} return; \}/.test(ui),
+A.ok(/if \(open\[key\]\) \{ if \(suspended\[key\]\) resumeTerm\(key\); if \(section\) \{ rerender\(key\); syncFamilyTabs\(open\[key\], key\); \} return; \}/.test(ui),
   'openTerm on an open window re-syncs the menu tab strip after it re-renders the section');
 
 /* 0.14.1 review (window-open lag lane): a sheet is seated the moment its frame mounts (SEAT BEFORE BUILD), reading its OWN

@@ -1,7 +1,7 @@
 /* frontend/app/pluginhost.js — PLUGIN WINDOWS (plugin extensions phase 1, 2026-09-29).
 
    An approved plugin's `screens` (plugin.json) become real StarNet windows. Each one is registered through the
-   ordinary window registry (StationUI.registerWindow), so it opens, drags, docks, minimizes and rises in as a glass
+   ordinary window registry (StationUI.registerWindow), so it opens, drags, docks and rises in as a glass
    sheet exactly like CONNECTORS or the TASK BOARD — the station's chrome, the plugin's content.
 
    The content is a SANDBOXED FRAME served by the sidecar's /plugin-ui/ route with an opaque origin: it cannot read
@@ -374,7 +374,7 @@
     const key = keyOf(id, want.id, true);
     // every open window of this draft moves to the new code (rerender swaps frames whose digest changed)
     for (const f of Array.from(frames)) if (f.draft && f.plugin.id === id && ui.rerender) ui.rerender(f.key);
-    ui.openTerm(key);   // opens it, or restores it when minimized
+    ui.openTerm(key);   // opens it, or resumes it when suspended
     const opened = Array.from(frames).some((f) => f.key === key);
     if (!opened) throw new Error('the preview window did not open');
     return { title: plainTitle(want.title || want.id) };
