@@ -2,6 +2,166 @@
    choice commits it, and Full Access always needs its own confirmation. */
 'use strict';
 const CrewAccess = (() => {
+  // Keep the live agents and the station save unchanged until the sidecar has
+  // acknowledged both axes for this exact crew. Ordinary roster pushes cannot
+  // replay a pending raise, even if a save fires with the desk dialog open.
+  let pending = null;
+  const member = a => ({
+    agentId: a.id, name: String(a.name || a.id).slice(0, 40), approvalMode: a.approvalMode === 'full' ? 'full' : 'ask',
+    executionProfile: a.executionProfile || 'station-gear'
+  });
+  const profiles = ['station-gear', 'safe-cell', 'remote-ssh', 'trusted-project', 'this-computer'];
+  // A minimized window keeps its selected pane mounted. HUD parking and the
+  // normal dock restore both remove aria-hidden from the enclosing terminal.
+  function watchSettings(pane, refresh) {
+    if (!pane || typeof MutationObserver === 'undefined') return;
+    const terminal = pane.closest('.term');
+    const observer = new MutationObserver(() => {
+      if (!pane.isConnected) return observer.disconnect();
+      if (!pane.classList.contains('con-sec-hidden') && !terminal?.hasAttribute('aria-hidden')) refresh();
+    });
+    observer.observe(pane, { attributes: true, attributeFilter: ['class'] });
+    if (terminal) observer.observe(terminal, { attributes: true, attributeFilter: ['aria-hidden'] });
+    refresh.disconnect = () => observer.disconnect();
+  }
+  // Re-read the station override with every roster read. A previously loaded
+  // cache can carry an error and its old value together after a failed GET.
+  async function readSettings(readCrew, permissions) {
+    const [crew, snap] = await Promise.all([readCrew(), permissions.refresh()]);
+    return snap?.loaded && !snap.error ? crew : null;
+  }
+  function sameAuthority(a, authority) {
+    const m = member(a);
+    return !!authority && authority.agentId === m.agentId && authority.name === m.name &&
+      authority.profile === m.executionProfile && profiles.includes(authority.profile) &&
+      (m.approvalMode === 'full' ? authority.source === 'agent' : authority.source === null);
+  }
+  // Mirror the server's per-agent rule for previews and receipt checks.
+  // The server derives its own plan, never a reach supplied by the page.
+  function plan(members, preset) {
+    const full = preset === 'open';
+    const projects = preset === 'balanced' && !members.some(m => m.approvalMode === 'full');
+    return members.map(m => ({
+      approvalMode: full ? 'full' : 'ask',
+      executionProfile: full && m.approvalMode !== 'full' && m.executionProfile === 'trusted-project' ? 'this-computer'
+        : projects && ['station-gear', 'this-computer'].includes(m.executionProfile) ? 'trusted-project' : m.executionProfile
+    }));
+  }
+  const labels = { 'remote-ssh':'Remote SSH', 'safe-cell':'Safe Cell', 'station-gear':'Station Gear',
+    'trusted-project':'Trusted Project', 'this-computer':'This Computer' };
+  function reach(a, full) {
+    if (!full) return labels[a.executionProfile] || 'Station Gear';
+    switch (a.executionProfile) {
+      case 'remote-ssh': return 'Remote SSH only';
+      case 'safe-cell': return 'Safe Cell · commands blocked';
+      case 'station-gear': return 'Station Gear · full local access';
+      case 'trusted-project': return 'Approved folders only';
+      default: return 'Whole local computer';
+    }
+  }
+  function describe(preset, agents) {
+    const members = agents.map(member), next = plan(members, preset), full = preset === 'open';
+    const changes = next.some((r,i) => r.executionProfile !== members[i].executionProfile);
+    const off = !full && members.some(m => m.approvalMode === 'full');
+    const counts = new Map();
+    for (const r of next) {
+      const label = reach(r, full);
+      counts.set(label, (counts.get(label) || 0) + 1);
+    }
+    const scope = [...counts].map(([label,n]) => (counts.size > 1 ? n + ' ' : '') + label).join(' · ');
+    const action = full ? (changes ? 'Trusted Project moves to This Computer for agents turning Full Access on. ' : '') +
+      'Skips routine approvals. ' : off ? 'Ask first. Keep current reach. ' :
+      changes ? 'Review local access to approved project folders. ' : 'Asks before risky steps. ';
+    return action + scope + '.' + (agents.length > 1 ? ' Autonomy stays unchanged.' : '');
+  }
+  function snapshot(agents, liveAgents, single = false) {
+    const members = agents.map(member);
+    const current = () => {
+      const live = new Set(liveAgents());
+      return (single || live.size === agents.length) && agents.every((a, i) => {
+        const m = members[i], now = member(a);
+        return live.has(a) && m.agentId === now.agentId && m.name === now.name &&
+          m.approvalMode === now.approvalMode && m.executionProfile === now.executionProfile;
+      });
+    };
+    return { members, current };
+  }
+  // Read only the authority for the exact, named crew. A replacement, an
+  // incomplete snapshot or an older sidecar without names cannot be inferred.
+  function verified(truth, members) {
+    if (!Array.isArray(truth?.agents) || truth.agents.length !== members.length) return null;
+    const rows = new Map(truth.agents.map(r => [r?.agentId, r]));
+    if (rows.size !== members.length || !members.every(m => {
+      const r = rows.get(m.agentId);
+      return r?.name === m.name && profiles.includes(r.profile?.id) && ['ask', 'full'].includes(r.profile.approvalMode);
+    })) return null;
+    return members.map(m => {
+      const profile = rows.get(m.agentId).profile;
+      return {agentId: m.agentId, approvalMode: profile.approvalMode, executionProfile: profile.id};
+    });
+  }
+  function reflect(agents, rows, accepted) {
+    const changed = agents.some((a,i) => member(a).approvalMode !== rows[i].approvalMode ||
+      member(a).executionProfile !== rows[i].executionProfile);
+    if (!changed) return;
+    // Preserve the last accepted identity and other fields used by pushRoster.
+    // Never post the local station over a newer roster after a read-back.
+    const prior = rows.map(r => accepted.has(r.agentId) ? JSON.parse(accepted.get(r.agentId)) : null);
+    agents.forEach((a, i) => {
+      const { approvalMode, executionProfile } = rows[i];
+      Object.assign(a, { approvalMode, executionProfile });
+      if (prior[i]) accepted.set(a.id, JSON.stringify({ ...prior[i], approvalMode, executionProfile }));
+    });
+    globalThis.document?.getElementById?.('rt-list')?.dispatchEvent?.(new Event('starnet:roster-saved'));
+  }
+  async function readCrew(agents, valid, { api, liveAgents, accepted, synced }) {
+    // A reopened pane can race a native dialog or an individual profile push.
+    // Only the newest read, on the same live objects, may reconcile the view.
+    if (pending) await pending;
+    const sync = synced();
+    await sync;
+    const { members, current } = snapshot(agents, liveAgents);
+    if (!valid() || !current()) return null;
+    const truth = await api.get('/api/execution-profiles');
+    const rows = verified(truth, members);
+    if (!rows || pending || sync !== synced() || !valid() || !current()) return null;
+    reflect(agents, rows, accepted());
+    return truth;
+  }
+  async function applyCrew(agents, choice, { api, liveAgents, accepted, persist, single = false }) {
+    if (pending) return 'A crew access change is already pending.';
+    let done;
+    pending = new Promise(resolve => { done = resolve; });
+    try {
+      const { members, current } = snapshot(agents, liveAgents, single);
+      const uncertain = 'Crew access was not confirmed. Check your crew before retrying.';
+      if ((single && members.length !== 1) || !current()) return uncertain;
+      const expected = plan(members, choice.id);
+      const crewAccess = { members, preset: choice.id };
+      if (single) crewAccess.agentId = members[0].agentId;
+      let result;
+      try { result = await api.post('/api/roster', { crewAccess }); }
+      catch (_) { result = null; } // A lost reply is not proof the write failed. Read back without replaying it.
+      let saved = result?.ok && result.j?.ok === true ? result.j.crewAccess : null;
+      if (!Array.isArray(saved)) {
+        if (result?.code === 'desk_confirm_required') return 'Crew access change cancelled.';
+        if (result?.j?.error) return result.j.error;
+        try {
+          const truth = await api.get('/api/execution-profiles');
+          saved = verified(single ? {agents: truth.agents.filter(a => a.agentId === crewAccess.agentId)} : truth, members);
+        } catch (_) { return uncertain; }
+      }
+      if (!saved || saved.length !== members.length || !current()) return uncertain;
+      const byId = new Map(saved.map(r => [r?.agentId, r]));
+      const rows = members.map(m => byId.get(m.agentId));
+      if (byId.size !== members.length || rows.some((r,i) => r?.executionProfile !== expected[i].executionProfile ||
+          r.approvalMode !== expected[i].approvalMode)) return uncertain;
+      reflect(agents, rows, accepted());
+      if (persist() === false) return 'Crew access was saved. Check the station save indicator before closing.';
+      return '';
+    } finally { pending = null; done(); }
+  }
+
   function mount(host, choices, apply, sound, agentName) {
     const title = agentName ? agentName + ' · ACCESS' : 'CREW ACCESS';
     const noteId = agentName ? 'ag-access-note' : 'access-note';
@@ -29,12 +189,12 @@ const CrewAccess = (() => {
     const confirm = host.querySelector('.access-confirm');
     const yes = host.querySelector('[data-access-confirm]');
     const no = host.querySelector('[data-access-cancel]');
-    let live, current, preview, saving, timer, keyboard = false, cancelled = false;
+    let live, current, preview, saving, timer, keyboard = false, cancelled = false, hint = '';
     const position = p => p ? choices.indexOf(p) * 50 : 25;
     const paint = (pos = position(preview || current)) => {
       const shown = preview || current;
       const disabled = !!saving || !!live.lock;
-      const label = shown ? shown.label : live.lock || 'CUSTOM';
+      const label = shown ? shown.label : live.lock || live.label || 'CUSTOM';
       host.style.setProperty('--access-pos', pos + '%');
       host.dataset.access = shown ? shown.id : 'custom';
       range.disabled = disabled;
@@ -47,8 +207,9 @@ const CrewAccess = (() => {
       });
       state.textContent = saving ? 'SAVING…' : timer ? 'PENDING' : preview ? 'PREVIEW' : label;
       confirm.hidden = !timer;
-      const copy = live.lock ? live.summary : shown ? explain(shown) : live.summary;
-      const text = (timer ? (agentName ? agentName + ' only. ' : 'All agents. ') : '') + copy + (keyboard ? ' Press Enter to select.' : '');
+      const copy = live.lock ? live.summary : shown ? (live.agents ? describe(shown.id, live.agents) : explain(shown)) : live.summary;
+      const text = (timer ? (agentName ? agentName + ' only. ' : 'Preview for all agents. ') : '') + copy +
+        (keyboard ? ' Press Enter to select.' : !preview && !live.lock && hint ? ' ' + hint : '');
       if (note.textContent !== text) note.textContent = text;
     };
     const clear = () => {
@@ -68,7 +229,13 @@ const CrewAccess = (() => {
       preview = saving = p;
       sound(p.id === 'open' ? 'bad' : 'click');
       paint();
-      try { error.textContent = await apply(p) || ''; }
+      const leavingFull = p.id === 'balanced' && live.agents?.some(a => a.approvalMode === 'full');
+      try {
+        error.textContent = await apply(p) || '';
+        if (leavingFull && !live.lock && !error.textContent && live.agents.some(a => ['station-gear', 'this-computer'].includes(a.executionProfile))) {
+          hint = 'Full Access off. Reach unchanged. Choose Let It Work again to review project access.';
+        }
+      }
       catch (_) { error.textContent = 'Access change not confirmed. Try again.'; }
       finally { saving = preview = null; paint(); }
     };
@@ -76,7 +243,13 @@ const CrewAccess = (() => {
       if (live.lock || saving) return;
       clear();
       error.textContent = '';
+      hint = '';
       if (p === current) return paint();
+      if (live.agents?.length && p.id !== 'open' && live.agents.every(a => a.approvalMode !== 'full') &&
+          (p.id === 'careful' || live.agents.every(a => !['station-gear', 'this-computer'].includes(a.executionProfile)))) {
+        hint = 'Already asks first. Change reach in More options.';
+        return paint();
+      }
       if (p.id !== 'open') return save(p);
       preview = p;
       sound('bad');
@@ -131,11 +304,12 @@ const CrewAccess = (() => {
     return next => {
       if (live && live.key === next.key) return;
       live = next;
+      hint = '';
       current = next.current;
       if (!saving) clear();
       paint();
     };
   }
-  return { mount };
+  return { mount, applyCrew, readCrew, describe, reach, plan, watchSettings, readSettings, sameAuthority };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = CrewAccess;

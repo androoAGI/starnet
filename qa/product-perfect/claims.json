@@ -453,7 +453,7 @@
     {
       "id": "one-click-mutation-approval",
       "domain": "security",
-      "claim": "Approval behavior follows effective access: ASK respects standing grants; Full Access has no StarNet approval prompts.",
+      "claim": "ASK respects standing grants. Full Access skips routine approvals within each agent’s effective reach.",
       "surfaceLocators": [
         {
           "path": "frontend/app/stationui.js",
@@ -461,7 +461,7 @@
         },
         {
           "path": "frontend/app/stationui.js",
-          "needle": "Full Access allows files, commands and screen control on this computer without asking."
+          "needle": "Full Access can use files, commands and screen control on this computer without routine approval."
         }
       ],
       "authorityChecks": [
@@ -479,7 +479,7 @@
       "verdict": "PARTIAL",
       "disposition": "NARROW",
       "ownerWave": "W2",
-      "qualification": "The UI now qualifies approval by effective authority and labels unattended grants separately. Full-access and unattended modes bypass interactive prompting by design; comprehensive security lifecycle proof remains pending.",
+      "qualification": "Full Access can apply to existing unattended jobs. Reach limits, credential protections and separate confirmations still apply. Comprehensive security lifecycle proof remains pending.",
       "liveProofRequired": true,
       "liveProof": "PENDING",
       "refsChecked": [
