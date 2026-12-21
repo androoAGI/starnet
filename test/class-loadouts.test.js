@@ -445,7 +445,9 @@ A.ok(/o\.stationObjects[\s\S]{0,120}roomTypes\.concat\(o\.stationObjects\)/.test
   'skill availability unions the room objects with the STATION-WIDE gear (a desk-only specialist still gets its class skills)');
 A.ok(/placedTypes: skillPlacedTypes/.test(composeSeg), 'skillsCatalog.compose gates on the shared-gear placedTypes');
 // and TOOL reach is still resolved from the room only (NOT widened by stationObjects) — the guard the task requires.
-A.ok(/let resolved = enforceSyntheticOnly\(resolveTools\(agentId, station,/.test(idx)
+A.ok(idx.includes("const researchRoom = origin.workflowWeb === true && isTask ? stationWithObject(station, agentId, 'dish') : station;")
+  && idx.includes('const researchOnly = researchRoom !== station;')
+  && /let resolved = enforceSyntheticOnly\(resolveTools\(agentId, researchRoom, researchOnly \? RESEARCH_REGISTRY : undefined,/.test(idx)
   && /resolved = enforceRunAuthority\(resolved, registry, facts\.authority\)/.test(idx) && /authority: userControlAuthority,/.test(idx)
   && !/projectionOrigin = \{[^}]*stationObjects/.test(idx),
   'room-scoped tool projection is preserved, then the host removes unauthorized user-control effects');

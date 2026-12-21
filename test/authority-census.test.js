@@ -543,6 +543,19 @@ const READERS = Object.keys(READER_CONSENT);
     }
     A.eq(project({},{disabledCaps:new Set(['web'])}).tools,ordinary.tools,'switching web off leaves exactly the ordinary tools');
     const equipped = { ...station, rooms:{r:{id:'r',objects:[...station.rooms.r.objects,{instanceId:'dish',objectType:'dish'}]}} };
+    const neighbours = {
+      agents:{...station.agents,b:{id:'b',room:'other'}},
+      rooms:{...station.rooms,other:{id:'other',objects:[...equipped.rooms.r.objects,{instanceId:'bench',objectType:'workbench'}]}}
+    };
+    A.eq(project({station:neighbours}).tools,live.tools,'a neighbouring dish and workbench never extend the workflow');
+    A.eq(project({station:neighbours,workflowWeb:false}).tools,ordinary.tools,'a non-workflow still only sees its own room');
+    for (const agentId of ['a','b']) {
+      const resolve = (off,allow) => projectTools({id:agentId},{station:neighbours,surface:'autonomous',isTask:true,workflowWeb:true},{},
+        {registry,connectorIds:[],authority:{project:()=>allow},disabledCaps:off,deferralOff:true}).resolved.tools;
+      A.ok(resolve(new Set(),true).includes('browser.navigate'),agentId+' has an eligible research path');
+      A.ok(!resolve(new Set(['web']),true).includes('browser.navigate'),agentId+' respects the same disabled capability');
+      A.ok(!resolve(new Set(),false).includes('browser.navigate'),agentId+' respects denied host authority');
+    }
     for(const [origin,facts] of [[{station:equipped},{}],[{},{executionProfile:{capabilityObjects:['dish']}}],[{},{fullPower:true}]]) {
       const previous = project({...origin,workflowWeb:false},facts), current = project(origin,facts);
       A.eq(current.tools,previous.tools,'an existing grant is unchanged');
