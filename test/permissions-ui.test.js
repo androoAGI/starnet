@@ -256,6 +256,19 @@ ok(/grantEffective|objectHint/.test(src), 'panel flags a granted-but-inert capab
 // agent must stay fenced until the station acknowledges ASK, even if saving fails.
 async function verifyProfileRefresh() {
   const access = require('../frontend/app/accessslider.js');
+  const messages = ['station-override-true', 'station-override-false', 'task', undefined];
+  for (const [snapshot, keep] of [
+    [{loaded:true, masterBypass:true}, 'station-override-true'],
+    [{loaded:true, envFullAccess:true}, 'station-override-true'],
+    [{loaded:true, masterBypass:false}, 'station-override-false'],
+    [{loaded:false}, null], [{loaded:true, error:'offline'}, null]
+  ]) {
+    const stack = {children: messages.map(toastKey => ({dataset:{toastKey}, remove(){this.removed=true;}}))};
+    access.reconcileOverrideNotices(stack,snapshot);
+    ok(stack.children.every((m,i)=>i>1 ? !m.removed : !!m.removed === (messages[i] !== keep)),
+      'only verified override messages remain and unrelated notices survive');
+  }
+  ok(src.includes('CrewAccess.reconcileOverrideNotices(') && src.includes("key: 'station-override-' + want"),'override changes and restored Settings use the same notice keys');
   const agent = {id:'ada', name:'Ada', approvalMode:'full', executionProfile:'remote-ssh'};
   const live = {agentId:'ada', name:'Ada', source:'agent', profile:'remote-ssh'};
   ok(access.sameAuthority(agent,live) && !access.sameAuthority(agent,null), 'the same remote Full agent alone can use advanced controls');

@@ -30,6 +30,19 @@ const CrewAccess = (() => {
     const [crew, snap] = await Promise.all([readCrew(), permissions.refresh()]);
     return snap?.loaded && !snap.error ? crew : null;
   }
+  // A change in another window has no local click. Reconcile old notices
+  // on every authoritative read, including when returning from HUD.
+  function reconcileOverrideNotices(stack, snap) {
+    if (!stack) return;
+    const current = snap?.loaded && !snap.error ? 'station-override-' + !!(snap.masterBypass || snap.envFullAccess) : null;
+    for (const card of Array.from(stack.children)) {
+      const key = card.dataset?.toastKey;
+      if ((key === 'station-override-true' || key === 'station-override-false') && key !== current) {
+        card._killed = true;
+        card.remove();
+      }
+    }
+  }
   function sameAuthority(a, authority) {
     const m = member(a);
     return !!authority && authority.agentId === m.agentId && authority.name === m.name &&
@@ -310,6 +323,6 @@ const CrewAccess = (() => {
       paint();
     };
   }
-  return { mount, applyCrew, readCrew, describe, reach, plan, watchSettings, readSettings, sameAuthority };
+  return { mount, applyCrew, readCrew, describe, reach, plan, watchSettings, readSettings, sameAuthority, reconcileOverrideNotices };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = CrewAccess;

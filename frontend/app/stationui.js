@@ -10129,6 +10129,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       let bypassErr = '', flipping = false;
       const paintBypass = (snap) => {
         if (!bypassWrap) return;
+        CrewAccess.reconcileOverrideNotices(document.getElementById('toast-stack'), snap);
         bypassWrap.classList.toggle('on', !!(snap.loaded && (snap.masterBypass || snap.envFullAccess)));
         // the override lives in the ADVANCED fold, but an ON override is never tucked away: the fold opens itself
         // so the switch that is outranking every crew row is on screen next to the rows it outranks.
@@ -10167,7 +10168,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           btn.disabled = true; flipping = true; ++readVersion; lastTruth = null; checking = true; paintCrew();
           Promise.resolve(PermissionsStore.setBypass(want)).then(s => {
             bypassErr = (s && s.error) ? String(s.error) : '';
-            if (!bypassErr) notify(okMsg, okCls);
+            if (!bypassErr && s?.loaded && !!(s.masterBypass || s.envFullAccess) === want) {
+              CrewAccess.reconcileOverrideNotices(document.getElementById('toast-stack'), s);
+              notify(okMsg, okCls, '', { key: 'station-override-' + want });
+            }
           }).catch(e => {
             bypassErr = String((e && e.message) || 'the bypass switch could not be reached');
           }).finally(() => { flipping = false; refreshExecutionProfiles(); });
@@ -10178,7 +10182,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           onArm: () => sfx('bad'),
           onConfirm: () => { sfx('bad'); flip(onBtn, true, 'FULL ACCESS override on', 'warn'); }
         });
-        if (offBtn) offBtn.addEventListener('click', () => { sfx('click'); flip(offBtn, false, 'FULL ACCESS off — approvals and reach profiles apply again', 'good'); });
+        if (offBtn) offBtn.addEventListener('click', () => { sfx('click'); flip(offBtn, false, 'FULL ACCESS override off. Each agent’s own access applies.', 'good'); });
       };
       const repaintPerm = () => {
         const snap = PermissionsStore.snapshot();
