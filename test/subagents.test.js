@@ -86,6 +86,11 @@ function tick() { return new Promise(resolve => setImmediate(resolve)); }
     A.ok(mgr.steer(steered.id, 'lead', steered.generation, 'use the newer constraint').ok, 'the exact live generation accepts steering');
     A.eq(steeredHandle.steer(), ['use the newer constraint'], 'the worker drains its durable steering instruction once');
     A.eq(steeredHandle.steer(), [], 'an applied steering instruction cannot replay');
+    A.ok(!mgr.steer(steered.id, 'lead', steered.generation, 'a'.repeat(4001)).ok, 'never deliver a partial worker direction');
+    const fullQueue = Array.from({length:40}, (_, i) => String(i).padStart(4000, 'x'));
+    for (const text of fullQueue) A.ok(mgr.steer(steered.id, 'lead', steered.generation, text).ok, 'a complete pending direction is admitted');
+    A.ok(!mgr.steer(steered.id, 'lead', steered.generation, 'overflow').ok, 'reject overflow without evicting any pending direction');
+    A.eq(steeredHandle.steer(), fullQueue, 'all accepted directions reach the worker in order');
     finishSteered(); await tick(); await tick();
     const steeredFinal = mgr.get(steered.id);
     A.eq(steeredFinal.steerHistory[0].status, 'applied', 'steering history records durable application');

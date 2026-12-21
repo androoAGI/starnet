@@ -2309,6 +2309,7 @@ const WorkflowPanel = (() => {
       const job = $('#wf-send-in'), cc = comp(); if (!cc || !job) return;
       const t = job.value.trim();
       if (!t) { refuse('write the job first: what should the line work on?', send); job.focus(); return; }
+      if (t.length > 2000) { refuse('Shorten the job to 2,000 characters or fewer. Nothing was sent.', send); job.focus(); return; }
       job.blur();   // the cursor leaves the box: the card follows the job from here
       S.testJob[S.lineKey] = job.value; saveTests(); S.prevJob = null; liveSeen = false;   // a new job: nothing to compare it with, nothing seen working yet
       H.runSample(cc, { text: t, onUpdate: jobUpdate }); startLive();
@@ -2634,6 +2635,7 @@ const WorkflowPanel = (() => {
       const c = comp(); if (!c) return;
       const t=(S.testJob[S.lineKey]||'').trim();
       if(!t){refuse('Add the job in the Inbox first.',real);return;}
+      if(t.length>2000){refuse('Shorten the Inbox job to 2,000 characters or fewer. Nothing was sent.',real);return;}
       H.runSample(c, { text: t || undefined, onUpdate: jobUpdate }); startLive();
     };
     const realStop = $('#wf-real-stop'); if (realStop) realStop.onclick = () => {

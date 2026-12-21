@@ -156,6 +156,7 @@ async function boot(opts) {
   return { st, keys, key, userRuns, judges, screen, mark, since, done, raw: () => raw };
 }
 const UP = '\x1b[A', DOWN = '\x1b[B', ESC = '\x1b';
+const paste = text => '\x1b[200~' + text + '\x1b[201~';
 
 (async () => {
   process.chdir(os.homedir());   // a home folder: no TRUST THIS FOLDER card in the way
@@ -682,6 +683,59 @@ const UP = '\x1b[A', DOWN = '\x1b[B', ESC = '\x1b';
     await d.key('\x7f', 20);
     await d.key('n', 300);
     A.eq(consents().length, 1, 'ask guard: n right after another key (part of a word) answers nothing');
+    await d.done();
+  }
+
+  // A discarded tail must never turn into an executable prefix through Backspace.
+  {
+    const exact = 'x'.repeat(19997) + 'END';
+    const d = await boot();
+    for (const value of [paste(exact + '\rno'), paste(exact) + 'no']) {
+      const at = d.mark();
+      await d.key(value + '\x7f\r');
+      A.ok(!d.userRuns().length && /Message too long/.test(d.since(at)), 'oversized paste or typing stays blocked after Backspace and Enter');
+      await d.key(ESC, 650);
+    }
+    await d.key(paste(exact) + '\r', 400);
+    A.ok(d.userRuns().length === 1 && d.userRuns()[0].body.messages[0].content === exact, 'Esc clears overflow and an exact-limit paste reaches the run intact');
+    await d.done();
+  }
+  {
+    let text = 'x'.repeat(20001);
+    const d = await boot({ routes: {
+      '/api/slash/catalog': () => ({ body: { commands: [{ name: 'report', source: 'recipe' }] } }),
+      '/api/slash/dispatch': () => ({ body: { ok: true, directive: { type: 'insert', text } } })
+    } });
+    await d.key('/blueprint report\r', 300);
+    await d.key('\r');
+    A.ok(!d.userRuns().length && /Blueprint exceeds/.test(d.screen()), 'a blueprint over the input limit is refused without loading a prefix');
+    text = 'x'.repeat(4000) + 'END';
+    await d.key('/blueprint report\r', 300);
+    await d.key('\r', 400);
+    A.ok(d.userRuns().length === 1 && d.userRuns()[0].body.messages[0].content === text, 'blueprints longer than 4,000 characters keep the final instruction');
+    await d.done();
+  }
+  {
+    let refuse = true;
+    const d = await boot({ routes: { '/api/consent/answer': () => refuse
+      ? { status: 400, body: { ok: false, error: 'Please revise the answer' } } : { body: { ok: true } } } });
+    const answers = () => d.st.hits.filter(h => h.path === '/api/consent/answer');
+    const ask = promptId => d.st.emit('permission.prompt', { promptId, runId: 'r1', agentId: 'agent', tool: 'brief.ask', argsSummary: '{"question":"Which day?"}' });
+    ask('old'); await sleep(100);
+    await d.key(paste('x'.repeat(4001)) + '\r');
+    A.ok(!answers().length && /Answer too long/.test(d.screen()), 'a rejected answer stays local');
+    d.st.emit('permission.response', { promptId: 'old', decision: 'deny', expired: true });
+    await sleep(100);
+    await d.key('\x7f\r');
+    ask('new'); await sleep(100);
+    await d.key('\r');
+    A.ok(!answers().length && !d.userRuns().length && /question changed/.test(d.screen()), 'a corrected answer cannot become chat or answer a replacement question');
+    await d.key(ESC, 650);
+    await d.key('Monday\r', 300);
+    A.ok(/Please revise the answer/.test(d.screen()) && !/no longer waiting/.test(d.screen()), 'a refusal reports the actual error');
+    refuse = false;
+    await d.key(' morning\r', 300);
+    A.eq(answers().map(h => h.body.answer), ['Monday', 'Monday morning'], 'a refused draft can be corrected for the same question');
     await d.done();
   }
 

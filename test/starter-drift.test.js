@@ -23,6 +23,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const A = require('./_assert.js');
+const W = require('../frontend/app/workstreams.js');
 const code = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'chat.js'), 'utf8');
 
 function harness(o) {
@@ -32,9 +33,9 @@ function harness(o) {
   const scope = vm.createContext({
     Date, JSON, Promise,
     log: { querySelector: sel => (sel === '.cmsg-empty' ? d : null) },
-    activeWs: { id: 'blank', history: [] }, interview: null, input: { value: '' },
+    activeWs: W.create(null), Workstreams: W, starterHost: d, pendingAtts: [], historyLoads: { get: () => ({ ready: true }) }, interview: null, input: { value: '' },
     document: { activeElement: null },
-    isBusy: () => false,
+    isBusy: () => false, busyPeerFor: () => false,
     starterContext: () => ({ k: ctxKey, enabled, agentId }), starterOptions: () => ({ system: 's', modelKey: 'm' }),
     clearEmptyState: () => { calls.clear++; }, maybeEmptyState: () => { calls.maybe++; },
     renderStarterIdeas: (dd, hint, result) => { calls.render.push(result.status); },
@@ -42,6 +43,8 @@ function harness(o) {
     StarterStore: { request: async () => { calls.request++; if (o.duringGeneration) o.duringGeneration(); return o.result || { status: 'ready', ideas: [] }; } },
     requestStarterIdeas: null
   });
+  vm.runInContext(A.fnBody(code, 'function starterChannelBusy('), scope);
+  vm.runInContext(A.fnBody(code, 'function starterBlank('), scope);
   vm.runInContext(A.fnBody(code, 'function starterOwner('), scope);
   vm.runInContext(A.fnBody(code, 'function refreshStarters('), scope);
   vm.runInContext('async ' + A.fnBody(code, 'function requestStarterIdeas('), scope);
@@ -121,6 +124,79 @@ const KEPT = 'on:agent';   // a shown READY generation of personalized ideas for
     const p = vm.runInContext('requestStarterIdeas(d0, {}, {}, {}, false)', Object.assign(h.scope, { d0: h.d }));
     await p; await new Promise(r => setTimeout(r, 0));
     A.eq(h.calls.maybe, 1, 'an error after a drift re-evaluates against the new context');
+  }
+
+  // Drive the real idle timer and request through deferred history, feedback and provider replies.
+  const deferred = () => { let release; const promise = new Promise(r => { release = r; }); return { promise, release }; };
+  const tick = () => new Promise(r => setImmediate(r));
+  function openBlank(opts = {}) {
+    const h = harness(opts), c = h.scope, calls = h.calls, times = [];
+    const read = { ready: !opts.history, promise: opts.history?.promise || Promise.resolve(true) };
+    const el = () => ({ isConnected: true, children: [], appendChild(child) { this.children.push(child); },
+      querySelector(sel) { return this.children.find(child => '.' + child.className === sel) || null; }, contains: () => false });
+    Object.assign(c, {
+      log: el(), starterHost: null, document: { createElement: el }, busyPeerFor: () => false, el: () => null,
+      setTimeout(fn, ms) { times.push({ fn, ms }); }, historyLoads: { get: () => read },
+      RecLedger: { refresh: () => opts.ledger?.promise || Promise.resolve() }
+    });
+    Object.assign(c.StarterStore, { TTL: 60000, cancel() { calls.cancelled = true; },
+      peek() { calls.peek = true; return opts.cached || { status: 'empty' }; },
+      async request(ctx, options) { calls.request++; calls.force = options.force; return opts.provider?.promise || { status: 'ready', ideas: [{ id: 'paid' }] }; }
+    });
+    for (const fn of ['maybeEmptyState', 'retireStarters', 'updateCharCount']) vm.runInContext(A.fnBody(code, 'function ' + fn + '('), c);
+    c.maybeEmptyState();
+    const d = c.starterHost, runTimer = async () => { await times[0].fn(); await tick(); };
+    return { c, calls, times, d, read, runTimer };
+  }
+  {
+    const history = deferred(), h = openBlank({ history, cached: { status: 'ready', ideas: [{ id: 'paid' }] } });
+    A.ok(h.times[0].ms > 0 && !h.calls.peek, 'A brief visit to a blank chat cannot show cached ideas');
+    const done = h.runTimer(); await tick();
+    A.ok(!h.calls.peek && !h.calls.render.length, 'No cache read or flash while the station checks history');
+    h.read.ready = true; history.release(true); await done;
+    A.eq(h.calls.render, ['ready'], 'A settled blank chat keeps the paid suggestions');
+    A.eq(h.calls.request, 0, 'The cache hit does not regenerate');
+    await h.c.requestStarterIdeas(h.d, {}, h.c.starterContext(), h.c.starterOptions(), true);
+    A.ok(h.calls.force && h.calls.request === 1, 'Manual refresh asks immediately on the settled blank');
+  }
+  for (const [reason, change] of Object.entries({
+    'board task': c => Object.assign(c.activeWs, { kind: 'task', title: 'Check the calculations' }),
+    'pinned chat': c => { c.activeWs.pinned = true; },
+    'packed transcript': c => { c.activeWs.historyRef = {}; },
+    'restored messages': c => { c.activeWs.history.push({ role: 'user', content: 'Quick question' }); },
+    'draft': c => { c.input.value = 'Check my arithmetic'; },
+    'attachment': c => c.pendingAtts.push({}),
+    'busy stream': c => { c.isBusy = () => true; },
+    'peer started during delay': c => { c.busyPeerFor = () => ({ id: 'peer' }); },
+    'approval arrived during delay': c => { c.Channels = { snapshot: () => ({ pending: { id: 'ask' } }) }; },
+    'changed chat': c => { c.activeWs = W.create(null); },
+    'unconfirmed history': c => { c.historyLoads.get(c.activeWs).ready = false; }
+  })) {
+    const h = openBlank(); change(h.c); await h.runTimer();
+    A.ok(!h.calls.peek && !h.calls.render.length && !h.calls.request, reason + ' never displays or generates starters');
+  }
+  {
+    const ledger = deferred(), h = openBlank({ ledger });
+    await h.runTimer(); h.c.input.value = 'Use this draft'; h.c.updateCharCount();
+    h.c.input.value = ''; ledger.release(); await tick();
+    A.ok(h.calls.cancelled && !h.calls.request, 'Even a brief draft during hydration retires the pending generation');
+  }
+  {
+    const ledger = deferred(), h = openBlank({ ledger });
+    await h.runTimer(); h.c.Channels = { snapshot: () => ({ toolEvents: [{}] }) }; ledger.release(); await tick();
+    A.eq(h.calls.request, 0, 'Activity during ledger hydration also cancels inference');
+  }
+  {
+    const provider = deferred(), h = openBlank({ provider });
+    await h.runTimer(); h.c.busyPeerFor = () => ({ id: 'peer' });
+    provider.release({ status: 'ready', ideas: [{ id: 'late' }] }); await tick();
+    A.eq(h.calls.render, ['loading'], 'An active peer also blocks late provider impressions');
+  }
+  {
+    const provider = deferred(), h = openBlank({ provider });
+    await h.runTimer(); h.c.input.value = 'New draft'; h.c.updateCharCount();
+    provider.release({ status: 'ready', ideas: [{ id: 'stale' }] }); await tick();
+    A.eq(h.calls.render, ['loading'], 'A provider ignoring cancellation cannot paint over the draft');
   }
   // ---- the render records what it showed (the state the refresh tick reads) ----
   const render = A.fnBody(code, 'function renderStarterIdeas(');

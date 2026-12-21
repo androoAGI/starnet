@@ -4,8 +4,12 @@
 .tasks-win .kb-header p { color: var(--ph-dim); font-size: 15px; line-height: 1.4; margin: 0 0 12px; }
 .tasks-win .work-entry { gap: 8px; border: 0; padding: 0; margin: 0 0 16px; background: none; box-shadow: none; }
 .tasks-win .work-entry .ui-overline { margin-right: auto; }
-.tasks-win .kb-add { margin: 0; gap: 8px; }
-.tasks-win :is(.kb-add input,.kb-rename) { min-width: 0; border: 1px solid rgba(var(--ph-rgb),.25); border-radius: 8px; background: rgba(0,0,0,.18); color: var(--ph-bright); padding: 10px 12px; font: 17px 'VT323',monospace; box-shadow: inset 0 1px 4px rgba(0,0,0,.15); }
+.tasks-win .kb-add { margin: 0 0 10px; gap: 8px; align-items: center; }
+.tasks-win .kb-title small { display: block; color: var(--gold); font-size: 16px; white-space: normal; }
+.tasks-win #kb-in { flex: 1; resize: vertical; }
+.tasks-win .kb-title { white-space: pre-wrap; max-height: 8em; overflow: auto; }
+.tasks-win .kb-title:has(.kb-rename) { max-height: none; }
+.tasks-win :is(.kb-add textarea,.kb-rename) { min-width: 0; border: 1px solid rgba(var(--ph-rgb),.25); border-radius: 8px; background: rgba(0,0,0,.18); color: var(--ph-bright); padding: 10px 12px; font: 17px 'VT323',monospace; box-shadow: inset 0 1px 4px rgba(0,0,0,.15); }
 .tasks-win .kb-add-note { font-size: 13px; color: var(--ph-dim); margin: 8px 0 18px; }
 .tasks-win :is(.bb,.kb-acts button) { border: 1px solid rgba(var(--ph-rgb),.22); border-radius: 7px; background: linear-gradient(135deg,rgba(var(--ph-rgb),.09),rgba(var(--ph-rgb),.02)); color: var(--ph); box-shadow: none; min-height: 30px; padding: 7px 10px; letter-spacing: .3px; font-size: 13px; }
 .tasks-win :is(.bb,.kb-acts button):hover { border-color: var(--ph); background: rgba(var(--ph-rgb),.12); }

@@ -455,11 +455,18 @@
       if (expected !== rec.generation) return { ok: false, error: 'subagent generation changed', currentGeneration: rec.generation };
       const control = controllers.get(id);
       if (!control || control.generation !== rec.generation || rec.status !== 'running') return { ok: false, error: 'subagent generation is not running', currentGeneration: rec.generation };
-      const note = String(text == null ? '' : text).trim().slice(0, 4000);
+      const note = String(text == null ? '' : text).trim();
+      if (note.length > 4000) return { ok: false, error: 'Direction exceeds 4,000 characters. Shorten it and try again.' };
       if (!note) return { ok: false, error: 'steering text is required' };
       const at = now();
       const row = { generation: rec.generation, text: note, queuedAt: at, status: 'pending', origin: origin === 'commander' ? 'commander' : 'lead' };
-      const history = (Array.isArray(rec.steerHistory) ? rec.steerHistory : []).concat([row]).slice(-40);
+      const history = (rec.steerHistory || []).slice();
+      if (history.length >= 40) {
+        const old = history.findIndex(x => x.status !== 'pending' || x.generation !== rec.generation);
+        if (old < 0) return { ok: false, error: 'All 40 directions are still pending. Wait for the next step.' };
+        history.splice(old, 1);
+      }
+      history.push(row);
       patch(id, { steerHistory: history }, true);
       return { ok: true, id: id, generation: rec.generation, queuedAt: at };
     }

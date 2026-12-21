@@ -27,6 +27,10 @@ const A = require('./_assert.js'), S = require('../frontend/app/starters.js'), {
   Store.prepare(second, 's', 'original draft'); A.eq(Store.claimDraft('s', 'changed unrelated message'), null, 'Edited unrelated draft not credited');
   Store.reset(); Store.init({ ...deps, generate: () => { calls++; return new Promise(r => { release = r; }); } });
   const before = calls, a = Store.request(ctx), b = Store.request(ctx); release(result); await Promise.all([a, b]); A.eq(calls, before + 1, 'Concurrent requests share generation');
+  time += Store.GAP; const abandoned = Store.request(ctx, { force: true });
+  Store.cancel(); release(result);
+  A.eq((await abandoned).status, 'cancelled', 'Leaving the blank chat discards a late reply even with personalization enabled');
+  A.eq(Store.peek(ctx).ideas.length, 1, 'Cancelling a refresh preserves the previous paid generation');
   time += Store.GAP; const pending = Store.request({ ...ctx, projectRoot: '/different' }); enabled = false; Store.cancel(); release(result);
   A.eq((await pending).status, 'cancelled', 'Pause invalidates in-flight result'); A.eq(Store.peek(ctx).status, 'paused', 'Pause hides cache');
   enabled = true; time += Store.GAP; const forgetting = Store.request({ ...ctx, projectRoot: '/third' }); Store.reset(); release(result);
@@ -37,11 +41,12 @@ const A = require('./_assert.js'), S = require('../frontend/app/starters.js'), {
   // Production UI waits for durable feedback before asking the model (boot initially reads zero weights).
   const fs = require('node:fs'), vm = require('node:vm'); let hydrate, generated = null;
   const fresh = { ...ctx, preferences: { continue: -0.5 } }, options = { system: 'NOVA', modelKey: 'test' };
-  const scope = vm.createContext({ d: { isConnected: true }, hint: {}, activeWs: { id: 'blank', history: [] },
+  const d = { isConnected: true }, scope = vm.createContext({ d, starterHost: d, starterBlank: () => true, hint: {}, activeWs: { id: 'blank', history: [] },
     renderStarterIdeas() {}, RecLedger: { refresh: () => new Promise(r => { hydrate = r; }) },
     starterContext: () => fresh, starterOptions: () => options, isBusy: () => false,
     StarterStore: { request: async c => { generated = c; return { status: 'ready', ideas: [] }; } } });
   const code = fs.readFileSync(require('node:path').join(__dirname, '../frontend/app/chat.js'), 'utf8');
+  vm.runInContext(A.fnBody(code, 'function starterOwner('), scope);
   vm.runInContext('async ' + A.fnBody(code, 'function requestStarterIdeas('), scope);
   const waiting = vm.runInContext('requestStarterIdeas(d, hint, {}, {}, false)', scope);
   A.eq(generated, null, 'No inference before feedback hydration'); hydrate(); await waiting;

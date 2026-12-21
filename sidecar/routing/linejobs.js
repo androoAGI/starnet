@@ -48,7 +48,7 @@ const owns = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const PRESERVED_SOURCE = Symbol('line-jobs original non-rewriteable rows');
 
 const MAX_JOBS = 120;       // newest kept; an older record drops off (its runs and transcripts stay in the logbook)
-const MAX_TEXT = 2000;       // the job as sent (the route reads at most 2000 characters)
+const MAX_TEXT = 2000;       // sample input and saved history. Schedules may execute longer prompts.
 const MAX_OUTPUT = 12000;    // what the line delivered
 const MAX_RUNS = 40;
 const MAX_HELD = 40;        // jobs waiting for a person at once: a held job carries its whole saved walk and is never trimmed, so the count is bounded
@@ -179,6 +179,13 @@ function normJob(j) {
   if (rep > 1) job.repeats = Math.min(rep, 1e6);
   // (additive, line-job-runner) the door it came in by, how it ended and where its walk stopped (header)
   if (ENTRIES[j.entry]) job.entry = j.entry;
+  // Preserve provenance across every mutation and restart. A legacy scheduled
+  // job exactly at the storage limit might have lost its tail, unlike a new
+  // run where we can check the original length before keeping a preview.
+  if (j.inputStatus === 'preview' || String(j.text ?? '').length > MAX_TEXT) job.inputStatus = 'preview';
+  else if (job.text.length === MAX_TEXT && ['schedule', 'manual', 'channel', 'trigger'].includes(job.entry)) {
+    job.inputStatus = j.inputStatus === 'full' ? 'full' : 'review';
+  }
   if (RunOutcome.LINE_OUTCOMES.indexOf(j.outcome) >= 0) job.outcome = j.outcome;
   const stop = normStop(j.stop);
   if (stop) job.stop = stop;
@@ -335,7 +342,7 @@ function start(state, o) {
   writable(state);
   const existing = get(state, o.id);
   if (existing && (owns(existing, 'continuation') || owns(existing, 'entryAdmission'))) throw new Error('line job paid-work authority cannot be replaced by a new admission');
-  const job = normJob({ id: o.id, line: o.line, name: o.name, text: o.text, streamId: o.streamId, status: 'running', outcome: 'running', startedAt: o.at, retryOf: o.retryOf, from: o.from, handedIn: o.handedIn, entry: o.entry, delivery: o.delivery, intakeId: o.intakeId, appDelivery: o.appDelivery });
+  const job = normJob({ id: o.id, line: o.line, name: o.name, text: o.text, inputStatus: 'full', streamId: o.streamId, status: 'running', outcome: 'running', startedAt: o.at, retryOf: o.retryOf, from: o.from, handedIn: o.handedIn, entry: o.entry, delivery: o.delivery, intakeId: o.intakeId, appDelivery: o.appDelivery });
   if (!job) return { state, job: null };
   const jobs = (state && Array.isArray(state.jobs) ? state.jobs : []).filter(j => j.id !== job.id).concat([job]);
   return { state: withJobs(state, retain(jobs)), job };
@@ -508,6 +515,7 @@ function summary(j) {
   const s = { id: j.id, line: j.line, name: j.name, text: j.text.slice(0, 240), status: j.status, startedAt: j.startedAt, endedAt: j.endedAt,
     usd: j.usd, steps: j.runs.length, preview: j.output.replace(/\s+/g, ' ').trim().slice(0, 240), error: j.error, retryOf: j.retryOf,
     streamId: j.streamId, notes: j.notes.length, from: j.from || null, sentTo: j.sentTo || null };
+  if (s.text.length < j.text.length || j.inputStatus === 'preview') s.inputStatus = 'preview';
   if (j.repeats > 1) s.repeats = j.repeats;
   if (j.unapproved) s.unapproved = j.unapproved;
   if (j.appDelivery) s.appDelivery = j.appDelivery;
@@ -561,10 +569,13 @@ const isId = id => ID_RE.test(String(id || ''));
 
 // Retry is a new full run. Only offer it for a known job on this line
 // whose input can be supplied by the person at the Inbox.
-function sampleRetryError(job, line) {
+function sampleRetryError(job, line, text) {
   if (!job || !line || job.line !== line) return 'Could not verify the original job on this workflow. Reopen it in Work.';
   if (job.entry === 'steptest') return 'Reopen the workflow and use Test to here. A step test cannot be retried as a full run.';
   if (job.from || job.entry === 'sendto') return 'Run the sending workflow again to supply this step’s input.';
+  if (job.inputStatus === 'preview') return 'Only a preview was saved. Run the original workflow or supply a new job in the Inbox.';
+  if (job.inputStatus === 'review') return 'This older job may be incomplete. Review the saved text in the Inbox and send it as a new job.';
+  if (text !== undefined && text !== String(job.text ?? '').trim()) return 'The input differs from the original job. Send edited text as a new job.';
   return '';
 }
 

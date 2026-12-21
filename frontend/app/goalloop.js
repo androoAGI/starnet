@@ -336,7 +336,7 @@
   }
 
   return {
-    DEFAULT_MAX_TURNS, MAX_PARSE_FAILS, INTERRUPTED, inputError, review,
+    DEFAULT_MAX_TURNS, MAX_PARSE_FAILS, GOAL_CHARS, SUB_CHARS, INTERRUPTED, inputError, review,
     parseVerdict, create, normalize, isActive, hasGoal,
     addSubgoal, editSubgoals, pause, resume, clear,
     continuationPrompt, continuationGoal, stepOfTurn, judgeSystem: () => JUDGE_SYSTEM, judgeUser, evaluate, statusLine

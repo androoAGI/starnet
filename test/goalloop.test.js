@@ -33,6 +33,14 @@ A.eq(L.parseVerdict('[1,2,3]').parseFailed, true, 'a JSON array (not an object) 
 /* ============================ 2. CREATE + NORMALIZE ============================ */
 
 A.eq(L.create('   '), null, 'an empty/whitespace goal makes no loop');
+{
+  const exact = L.create('x'.repeat(2000));
+  A.eq(exact.goal.length, 2000, 'goal fits at the boundary');
+  A.eq(L.create(exact.goal + 'y'), null, 'no silently shortened goal');
+  A.eq(L.addSubgoal(exact, 's'.repeat(401)), null, 'no silently shortened criterion');
+  A.eq(L.addSubgoal(exact, 's'.repeat(400)), 's'.repeat(400), 'criterion fits at the boundary');
+  A.eq(exact.subgoals.length, 1, 'only the complete criterion was saved');
+}
 let s = L.create('ship the release', { now: 1000 });
 A.eq(s.status, 'active', 'a new loop is active');
 A.eq(s.turnsUsed, 0, 'starts at 0 turns');
