@@ -147,7 +147,13 @@ async function deskRun(fixture, model, o) {
       events.push(ev);
       if (ev.name === 'agent.run.start') runId = ev.payload.runId;
       if (ev.name === 'permission.prompt' && ev.payload && ev.payload.tool === 'brief.ask') {
-        if (o.live) await fixture.json('POST', '/api/consent/answer', { runId, promptId: ev.payload.promptId, answer: o.live });
+        if (o.live) {
+          const ask = { runId, promptId: ev.payload.promptId, receipt: true };
+          const refused = await fixture.json('POST', '/api/consent/answer', { ...ask, answer: 'a'.repeat(4000) + '!' });
+          A.ok(refused.status === 400 && !refused.body.ok && /4,000/.test(refused.body.error), 'the host names the limit and refuses the whole answer');
+          const accepted = await fixture.json('POST', '/api/consent/answer', { ...ask, answer: o.live });
+          A.ok(accepted.status === 200 && accepted.body.ok, 'the same live question accepts a corrected answer');
+        }
         else await fixture.json('POST', '/api/consent', { runId, promptId: ev.payload.promptId, decision: 'deny' });
       }
     }

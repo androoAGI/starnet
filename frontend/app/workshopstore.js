@@ -220,7 +220,8 @@ const WorkshopStore = (() => {
     const body = { agentId: agentId || 'agent', runId: String(runId) };
     // what the Commander typed on the card — WHICH part of the plan to build. Rides into the build prompt, not
     // the chat stream (see chat.js: on a buildable card the box is a build steer, not a message).
-    if (note != null && String(note).trim()) body.note = String(note).trim().slice(0, 2000);
+    if (String(note || '').trim().length > 2000) return { fired: false, reason: 'instruction-too-long' };
+    if (note != null && String(note).trim()) body.note = String(note).trim();
     if (typeof Harness === 'undefined' || !Harness.streamPost) return { fired: false, reason: 'unreachable' };
     let result = null;
     const r = await Harness.streamPost('/api/workshop/implement', body, { onEvent: (name, payload) => {

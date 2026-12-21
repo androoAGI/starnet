@@ -1623,10 +1623,7 @@ const Chat = (() => {
     const t = input.value.trim();
     const hasStaged = pendingAtts.length > 0;   // ANY staged file (uploading or ready) makes this a valid send
     if (!t && !hasStaged) return;
-    // SLASH: a "/name …" line dispatches as a command, never chat. A recognised command runs; an UNKNOWN one
-    // (a typo like "/hlep") gets a local "unknown command" line — NOT sent to the agent as a paid model turn.
-    // Gate on a command-SHAPED first token (letters/digits/hyphen) so a real message that starts with a path
-    // ("/etc/hosts is broken") still goes to the agent instead of tripping the unknown-command line.
+    // A command-shaped first token dispatches locally. A path like /etc/hosts remains chat.
     if (t && /^\/[a-z][\w-]*(?:\s|$)/i.test(t)) {
       recordSent(t);   // history records commands too, like a shell
       const cmd = commandFromLine(t);
@@ -1679,20 +1676,19 @@ const Chat = (() => {
       if (sent && activeWs?.id === ws.id) { takeAttachments(); if (input.value.trim() === t) input.value = ''; closeSlash(); autoGrowInput(); }
       return;
     }
-    // ANSWER, NOT QUEUE: the run is waiting on one question of its lead's in this conversation — this text is the
-    // answer (askAnswerers). A message with files is not taken as the answer: it queues below. A failed answer keeps the words in the box.
-    if (isBusy() && t && !hasStaged && pendingAskFor(activeWs)) {
+    // An idle restored question uses the same answer limit. Keep the draft and staged files on refusal.
+    const busy = isBusy(), liveAnswer = busy && t && !hasStaged && pendingAskFor(activeWs);
+    if (liveAnswer || (!busy && activeWs && typeof pendingTaskQuestion !== 'undefined' && pendingTaskQuestion?.streamId === activeWs.id)) {
+      const issue = TaskIntent.answerIssue(t);
+      if (issue) return localLine(issue);
+    }
+    if (liveAnswer) {
       const ws = activeWs;
       input.value = ''; closeSlash(); autoGrowInput();
       if (!(await answerPendingAsk(ws, t)) && activeWs === ws && !input.value.trim()) { input.value = t; autoGrowInput(); }
       return;
     }
-    // A MESSAGE OWNS ITS WORDS AND FILES FROM ENTER (review 11-01: while they sat in the shared box and strip, a second message,
-    // a Stop or a chat switch during the upload could take them or lose them). Nothing here waits, so every Enter decides on how
-    // things stand now. Files still uploading: it stands in this chat's queue, holding them, and goes when they are ready.
-    // BUSY: type-ahead queues the message WITH its staged files (Andrew 10-31: photos used to wait in the strip and go out on
-    // their own after the queue drained). IDLE WITH A QUEUE: it stands behind what is already waiting. A typed task queued here is
-    // the Commander's all the same: it completes a pending first-task hand-off now (the queue later sends it with no composer mark).
+    // At Enter this chat owns the words and files together, even if an upload or an earlier queued message is pending.
     if (pendingAtts.some(e => e && e.status === 'uploading')) {
       const files = pendingAtts;
       pendingAtts = [];
@@ -1909,6 +1905,7 @@ const Chat = (() => {
   }
   // render the composer preview strip from pendingAtts (thumbnails for images, a glyph + name for files).
   function renderAttachStrip() {
+    if (pendingAtts.length) retireStarters();
     if (pendingAtts.length && typeof RepeatIntent !== 'undefined') RepeatIntent.clear();
     if (!attachStrip) return;
     attachStrip.textContent = '';
@@ -2025,6 +2022,7 @@ const Chat = (() => {
   // cap (so it never nags a normal message) and turns --warn at the very edge. Truthful: it reads the real length.
   const COMPOSER_MAX = 100000, COMPOSER_WARN_AT = 90000, COMPOSER_WARN_CHARS = 1000;
   function updateCharCount() {
+    if (input?.value) retireStarters();
     const cc = el('chat-charcount'); if (!cc) return;
     const n = input ? input.value.length : 0;
     if (n < COMPOSER_WARN_AT) { if (!cc.hidden) { cc.hidden = true; cc.textContent = ''; cc.classList.remove('warn'); } return; }
@@ -2506,7 +2504,7 @@ const Chat = (() => {
     revealKey = '';   // a reveal into this conversation runs after load(); this only drops a stale one
     const nextWs = ws || (typeof Workstreams !== 'undefined' ? Workstreams.active() : null);
     const prevWs = activeWs;
-    if (activeWs?.id !== nextWs?.id) { focusVersion++; if (typeof RepeatIntent !== 'undefined') RepeatIntent.clear(); }
+    if (activeWs?.id !== nextWs?.id) { focusVersion++; retireStarters(); if (typeof RepeatIntent !== 'undefined') RepeatIntent.clear(); }
     activeWs = nextWs;
     paintTitle();
     if (prevWs && nextWs && prevWs.id !== nextWs.id && typeof sealLeft === 'function') sealLeft(prevWs);   // it just left the screen: if a run's rows are unread, the seal pass reads them now
@@ -2935,15 +2933,14 @@ const Chat = (() => {
     if (isBusy()) ensureElapsedTimer(); else stopElapsedTimer();
     updateControls();   // Stop button visibility + queued pills follow the displayed stream too
   }
-  function clearEmptyState() { if (!log) return; const f = log.firstElementChild; if (f && f.classList && f.classList.contains('cmsg-empty')) { f.remove(); return; } if (f && f.classList && f.classList.contains('cmsg')) return; const e = log.querySelector('.cmsg-empty'); if (e) e.remove(); }
+  function clearEmptyState() { retireStarters(); if (!log) return; const f = log.firstElementChild; if (f && f.classList && f.classList.contains('cmsg-empty')) { f.remove(); return; } if (f && f.classList && f.classList.contains('cmsg')) return; const e = log.querySelector('.cmsg-empty'); if (e) e.remove(); }
   function starterContext() {
     const agentId = (activeWs && activeWs.agentId) || 'agent', beliefs = {}, preferences = {};
     for (const dim of ['goals', 'pain', 'ambition', 'standing_orders', 'style', 'stack', 'people', 'schedule', 'identity']) {
       beliefs[dim] = typeof DossierStore !== 'undefined' ? DossierStore.beliefs(dim) : [];
     }
     for (const kind of ['build', 'research', 'analyze', 'automate', 'continue']) {
-      // An impression changes the ledger's weight denominator, not the user's direction.
-      // Cache on direction so merely showing an idea cannot trigger another paid generation.
+      // Only the direction matters. An impression alone must never trigger a paid generation.
       preferences[kind] = typeof RecLedger !== 'undefined' ? Math.sign(RecLedger.preferenceOf(kind, [kind])) : 0;
     }
     return Starters.context({ now: Date.now(), agentId, projectRoot: activeWs && activeWs.projectRoot,
@@ -2952,28 +2949,41 @@ const Chat = (() => {
       capabilities: typeof World !== 'undefined' && World.heroCaps ? World.heroCaps(agentId) : [],
       enabled: typeof ProfileStore === 'undefined' || ProfileStore.enabled() });
   }
-  function starterOptions() {
-    return { system, modelKey: typeof Harness !== 'undefined' ? Harness.getProv() + ':' + Harness.getModel() : '' };
+  function starterOptions() { return { system, modelKey: typeof Harness !== 'undefined' ? Harness.getProv() + ':' + Harness.getModel() : '' }; }
+  // An open chat can be blank locally while its real transcript is still loading.
+  let starterHost = null;
+  function starterChannelBusy(w) {
+    const s = typeof Channels !== 'undefined' && w && Channels.snapshot(w.id);
+    return !!(s && (s.toolEvents?.length || s.tools?.length || s.acc || s.pending));
   }
-  // Whose ideas a shown generation is: personalization on or paused, and the agent. Drift keeps them; a change here rebuilds.
-  function starterOwner(ctx) { return (ctx && ctx.enabled === false ? 'paused' : 'on') + ':' + String((ctx && ctx.agentId) || 'agent'); }
+  function starterBlank(checkActivity) {
+    const w = activeWs;
+    return Workstreams.isUntouched(w) && !w.worker && !w.parentStreamId && !w.automation && historyLoads.get(w)?.ready === true
+      && !interview && !isBusy() && !input?.value && !pendingAtts.length
+      && (!checkActivity || (!busyPeerFor(w) && !starterChannelBusy(w)));
+  }
+  function retireStarters() {
+    if (!starterHost) return;
+    const d = starterHost; starterHost = null; StarterStore.cancel();
+    if (!d.isConnected) return;
+    d.keptOwner = d.starterKey = d.pendingOwner = '';
+    d.querySelector('.cmsg-empty-chips')?.remove(); d.querySelector('.cmsg-empty-hint').textContent = '';
+  }
+  function starterOwner(ctx) { return (ctx.enabled === false ? 'paused:' : 'on:') + (ctx.agentId || 'agent') + (ctx.projectRoot ? ':' + ctx.projectRoot : ''); }
   function refreshStarters() {
-    if (!log || !activeWs || activeWs.history.length || activeWs.historyRef || isBusy() || interview || (input && input.value.trim())) return;   // (a packed history is rows the page has not read back, not an empty one)
+    if (starterHost && !starterHost.starterKey) return;   // still waiting for history and a settled chat
+    if (!log || !starterBlank()) { retireStarters(); return; }
     const d = log.querySelector('.cmsg-empty');
     if (!d) { maybeEmptyState(); return; }
     if (typeof QuestDirectorUI !== 'undefined' && QuestDirectorUI.mountBlankSessionCard) QuestDirectorUI.mountBlankSessionCard(d, { prefill, send, isBusy, clearEmptyState });
-    const ctxNow = starterContext();
-    const key = JSON.stringify([ctxNow, starterOptions()]);
+    const ctxNow = starterContext(), key = JSON.stringify([ctxNow, starterOptions()]);
+    if (d.pendingOwner === starterOwner(ctxNow)) return;
     if (d.starterKey === key && !(d.retryAt && Date.now() >= d.retryAt) && Date.now() < d.expiresAt) return;
-    // Keep focus stable during keyboard selection. The next idle tick can refresh it.
     if (d.contains(document.activeElement)) return;
     if (d.starterKey === key && d.retryAt && Date.now() >= d.retryAt && d.forcePending) {
       requestStarterIdeas(d, d.querySelector('.cmsg-empty-hint'), starterContext(), starterOptions(), true); return;
     }
-    // PERSONALIZED ideas from a finished generation stay up while the context drifts (a crew run elsewhere, a busy flag
-    // flipping): every click re-validates its evidence and destination (openStarter), and REFRESH SUGGESTIONS asks again.
-    // Rebuilding on each drift asked the model once a minute while an empty session sat open. Pausing personalization or
-    // another agent is not drift: the owner changed, so it rebuilds (test/starter-drift.test.js).
+    // Keep paid ideas through unrelated drift. Revalidate evidence on click, rebuild for a changed owner.
     if (d.keptOwner && d.keptOwner === starterOwner(ctxNow) && Date.now() < d.expiresAt) return;
     clearEmptyState(); maybeEmptyState();
   }
@@ -2990,10 +3000,7 @@ const Chat = (() => {
       if (!target || target.archived || Channels.isBusy(target.id)) return;
       ws = Workstreams.switch(target.id);
     } else {
-      // ORG P25: a starter picked on a BLANK open session fills THAT session instead of minting another empty row
-      // beside it. Blank = Workstreams.isUntouched (the same test +NEW uses: a plain untitled chat with no messages,
-      // runs, deliverables or spend, not pinned / a task card / a room / a goal loop), not a worker, not busy, same
-      // agent and project. A titled TO DO card or a pinned empty session keeps today's create.
+      // Reuse only an untouched chat in the same scope. A task card or pin is never taken over.
       const cur = Workstreams.active ? Workstreams.active() : null;
       const blank = !!cur && Workstreams.isUntouched(cur) && cur.worker !== true && !Channels.isBusy(cur.id)
         && (cur.agentId || 'agent') === (ctx.agentId || 'agent') && (cur.projectRoot || '') === (ctx.projectRoot || '');
@@ -3002,26 +3009,15 @@ const Chat = (() => {
     if (!ws) return;
     load(ws);
     prefill(Starters.launchPrompt(st));
-    // a starter's prompt is longer than the composer's max height: show where it STARTS (the caret stays at its end,
-    // so typing still adds to it) instead of leaving the box scrolled to its last lines
     input.scrollTop = 0; if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => { input.scrollTop = 0; });
     if (!st.general) StarterStore.prepare(st, ws.id, input.value);
     clearEmptyState(); refreshWorkflowViews();
   }
-  // ctx: the context `result` was generated for (absent = the loading or generic state, never kept through drift)
   function renderStarterIdeas(d, hint, result, ctx) {
     const old = d.querySelector('.cmsg-empty-chips'); if (old) old.remove();
     const chips = document.createElement('div'); chips.className = 'cmsg-empty-chips';
     const personalized = result.ideas || [], ideas = personalized.length ? personalized : Starters.defaults();
-    const messages = {
-      cold: 'Three ways to put ' + name + ' to work. Suggestions will become specific as we work together.',
-      paused: 'Personalization is paused. These starting points are available to everyone.',
-      loading: 'Finding ideas from your work. These starting points are available meanwhile.',
-      cooldown: 'Updating ideas from your latest context. Or start with one of these.',
-      error: 'Personalized ideas are unavailable right now. Try one of these starting points.',
-      ready: personalized.length ? 'Based on your work and goals. Choose a session to review its brief.' : 'Three substantial starting points. Your own requests will shape future suggestions.'
-    };
-    hint.textContent = messages[result.status] || messages.ready;
+    hint.textContent = Starters.hint(result.status, name, personalized.length);
     d.keptOwner = (result.status === 'ready' && personalized.length && ctx) ? starterOwner(ctx) : '';   // the refresh tick keeps these through drift
     d.retryAt = result.status === 'cooldown' ? result.retryAt : 0;
     for (const st of ideas) {
@@ -3034,7 +3030,7 @@ const Chat = (() => {
       const arrow = document.createElement('span'); arrow.className = 'cmsg-starter-arrow'; arrow.textContent = '›'; arrow.setAttribute('aria-hidden', 'true');
       b.append(title, detail); if (!st.general) b.appendChild(output); b.appendChild(arrow);
       b.title = st.description + (st.general ? '' : ' Result: ' + st.deliverable);   // cabinet-clean.css shows the title only; the detail is the tip
-      b.addEventListener('click', () => openStarter(st, hint));
+      b.addEventListener('click', () => { if (b.isConnected && starterBlank() && (!ctx || starterOwner(ctx) === starterOwner(starterContext()))) openStarter(st, hint); });
       const dismiss = document.createElement('button'); dismiss.type = 'button'; dismiss.className = 'choice cmsg-starter-dismiss';
       dismiss.textContent = 'Not relevant'; dismiss.setAttribute('aria-label', 'Not relevant: ' + st.label);
       dismiss.addEventListener('click', () => { StarterStore.dismiss(st); row.remove(); if (!chips.querySelector('.cmsg-starter-row')) renderStarterIdeas(d, hint, { status: 'ready', ideas: [] }); });
@@ -3047,41 +3043,45 @@ const Chat = (() => {
     d.appendChild(chips);
   }
   async function requestStarterIdeas(d, hint, ctx, options, force) {
-    d.forcePending = !!force;
+    const w = activeWs, current = () => starterHost === d && d.isConnected && activeWs === w && starterBlank(true);
+    if (!current()) return;
+    d.forcePending = !!force; d.pendingOwner = starterOwner(ctx);
     renderStarterIdeas(d, hint, { status: 'loading', ideas: [] });
-    // Hydrate durable feedback before spending a generation on boot's temporary zero weights.
     try { if (typeof RecLedger !== 'undefined') await RecLedger.refresh(); } catch (_) {}
-    if (!d.isConnected) return;
+    if (!current()) { if (starterHost === d) retireStarters(); return; }
     ctx = starterContext(); options = starterOptions();
+    if (starterOwner(ctx) !== d.pendingOwner) { clearEmptyState(); maybeEmptyState(); return; }
     d.starterKey = JSON.stringify([ctx, options]);
-    const origin = activeWs && activeWs.id, key = JSON.stringify([ctx, options]);
-    StarterStore.request(ctx, { ...options, force: !!force }).then(result => {
-      if (!d.isConnected || !activeWs || activeWs.id !== origin || activeWs.history.length || activeWs.historyRef || isBusy()) return;
-      // a paid generation of personalized ideas that finished after the context drifted is still shown, for the same owner
-      // (its ideas re-validate on click); anything else re-evaluates against the new context, as before
-      const now = starterContext();
-      const keep = result.status === 'ready' && (result.ideas || []).length && starterOwner(now) === starterOwner(ctx);
-      if (!keep && JSON.stringify([now, starterOptions()]) !== key) { clearEmptyState(); maybeEmptyState(); return; }
-      if (result.status !== 'cancelled') renderStarterIdeas(d, hint, result, ctx);
-    });
+    const result = await StarterStore.request(ctx, { ...options, force: !!force });
+    d.pendingOwner = '';
+    if (!current()) { if (starterHost === d) retireStarters(); return; }
+    const now = starterContext();
+    const keep = result.status === 'ready' && (result.ideas || []).length && starterOwner(now) === starterOwner(ctx);
+    if (!keep && JSON.stringify([now, starterOptions()]) !== d.starterKey) { clearEmptyState(); maybeEmptyState(); return; }
+    if (result.status !== 'cancelled') renderStarterIdeas(d, hint, result, ctx);
   }
   function maybeEmptyState() {
     if (!log || interview || log.querySelector('.cmsg-empty')) return;
     if (activeWs && ((activeWs.history && activeWs.history.length) || activeWs.historyRef)) return;   // a conversation whose rows are packed is not empty
     if (busyPeerFor(activeWs)) return;   // the ALSO RUNNING IN row owns an empty busy-peer session — starter chips would fight it for attention
-    if (isBusy() || log.querySelector('.cmsg')) return;
-    const s = (typeof Channels !== 'undefined' && activeWs) ? Channels.snapshot(activeWs.id) : null;
-    if (s && ((s.toolEvents && s.toolEvents.length) || s.tools.length || s.acc || s.pending)) return;
-    const d = document.createElement('div'); d.className = 'cmsg-empty';
-    const line = document.createElement('div'); line.className = 'cmsg-empty-line';
-    line.textContent = 'What would you like to work on?';
-    d.appendChild(line);
+    if (isBusy() || log.querySelector('.cmsg') || starterChannelBusy(activeWs)) return;
+    const d = document.createElement('div'), line = document.createElement('div');
+    d.className = 'cmsg-empty'; line.className = 'cmsg-empty-line';
+    line.textContent = 'What would you like to work on?'; d.appendChild(line);
     const hint = document.createElement('div'); hint.className = 'cmsg-empty-hint';
     d.appendChild(hint); log.appendChild(d);
-    const ctx = starterContext(), options = starterOptions(), result = StarterStore.peek(ctx, options);
-    d.starterKey = JSON.stringify([ctx, options]); d.expiresAt = Date.now() + StarterStore.TTL;
-    if (result.status === 'empty' || result.status === 'loading') requestStarterIdeas(d, hint, ctx, options);
-    else renderStarterIdeas(d, hint, result, ctx);
+    // A switch, handoff or prefill can visit an empty chat briefly. Wait for a settled, confirmed blank before even showing cached ideas.
+    const w = activeWs; starterHost = d;
+    setTimeout(async () => {
+      if (!d.isConnected || starterHost !== d || activeWs !== w) return;
+      await historyLoads.get(w)?.promise?.catch(() => false);
+      if (!d.isConnected || starterHost !== d || activeWs !== w) return;
+      if (!starterBlank(true)) { retireStarters(); return; }
+      const ctx = starterContext(), options = starterOptions(), result = StarterStore.peek(ctx, options);
+      d.starterKey = JSON.stringify([ctx, options]); d.expiresAt = Date.now() + StarterStore.TTL;
+      if (result.status === 'empty' || result.status === 'loading') requestStarterIdeas(d, hint, ctx, options);
+      else renderStarterIdeas(d, hint, result, ctx);
+    }, 1200);
     if (typeof QuestDirectorUI !== 'undefined' && QuestDirectorUI.mountBlankSessionCard) QuestDirectorUI.mountBlankSessionCard(d, { prefill, send, isBusy, clearEmptyState });
   }
 
@@ -4635,10 +4635,7 @@ const Chat = (() => {
      timer falls back to today's durable end-run question. Joins the consent card's lifecycle contract:
      decided chips vanish into a verdict tag, pending-span bookkeeping excludes the wait from run time, and
      focus is never stolen from a mid-typing Commander. */
-  /* THE COMPOSER ANSWERS THE QUESTION (live walkthrough 2026-10-13). NOVA asked "what are you launching?"; the
-     Commander typed the answer in the COMMS box like any chat — and it became a queued chip, the run sat on
-     "awaiting your answer", and ~15 min later the chip fired as a NEW message that restarted the whole job. While the
-     open conversation waits on exactly ONE of its lead's questions, a composer send is that question's answer.
+  /* While the open conversation waits on exactly ONE question from its lead, a composer send answers it.
      promptId -> { wsId, answer(text) -> Promise<bool> } — registered by clarifyRow, removed once answered. */
   const askAnswerers = new Map();
   function pendingAskFor(ws) {
@@ -6147,8 +6144,6 @@ const Chat = (() => {
        Why not both (2026-08-14): sending it as a chat turn AND starting a build fires TWO model runs at once — the
        agent answers in COMMS while the build that needed the instruction never hears it. The steer path wins. */
     const msgInput = document.createElement('input'); msgInput.className = 'turnin-edit ws-msg'; msgInput.type = 'text';
-    // the placeholder must FIT: at the card's own type scale the long form clipped mid-word in a
-    // COMMS column, which reads as a broken field rather than an optional one.
     msgInput.placeholder = buildable ? ('what should ' + who + ' build first? (optional)') : ('message ' + who + ' (optional)');
     msgInput.setAttribute('aria-label', buildable
       ? 'Optional instruction telling the agent which part of this plan to build'
@@ -6279,6 +6274,7 @@ const Chat = (() => {
     };
     implBtn.onclick = async () => {
       if (implBtn.disabled) return;
+      if (buildable && msgInput.value.trim().length > 2000) { decideNote('Shorten your instruction to 2,000 characters. The build has not started.'); msgInput.focus(); return; }
       implBtn.disabled = true; implBtn.textContent = buildable ? 'building…' : patchSaveOnly ? 'saving…' : applies ? 'applying…' : 'implementing…';
 
       /* IMPLEMENT-AS-BUILD — a plan is NOT the deliverable, so this path never keeps: no file copy, and NO
@@ -6869,11 +6865,12 @@ const Chat = (() => {
     const send = () => {
       const text = input.value.trim(); if (!text) return;
       const rid = (typeof Channels !== 'undefined' && Channels.runIdOf) ? Channels.runIdOf(ws.id) : null;
-      if (!rid) { input.value = ''; input.placeholder = 'run already finished — say it in chat instead'; retire(); return; }
+      if (text.length > 2000 || !rid) { input.setCustomValidity(!rid ? 'This run finished. Send your correction in chat.' : 'Shorten the correction to 2,000 characters.'); input.reportValidity(); return; }
       fetch('/api/run/steer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ runId: rid, text: text }) })
         .then(res => res.ok ? res.json() : null)
         .then(d => {
           const ok = d && d.ok === true;
+          if (!ok) { input.setCustomValidity('Correction not sent. Try again or send it in chat.'); input.reportValidity(); return; }
           line.innerHTML = '';
           const tag = document.createElement('span'); tag.className = 'tb-read-ack' + (ok ? '' : ' err');
           tag.textContent = ok ? '✔ folded into the run — ' + text : '✕ the run already ended — say it in chat instead';
@@ -9337,7 +9334,12 @@ const Chat = (() => {
       send(value);
       return { ok: true, state: 'started', workstreamId: activeWs.id };
     }
-    if (isBusy() && pendingAskFor(activeWs)) {
+    const busy = isBusy(), liveAnswer = busy && pendingAskFor(activeWs);
+    if (liveAnswer || (!busy && activeWs && typeof pendingTaskQuestion !== 'undefined' && pendingTaskQuestion?.streamId === activeWs.id)) {
+      const issue = TaskIntent.answerIssue(value);
+      if (issue) return { ok: false, state: 'answerTooLong', error: issue };
+    }
+    if (liveAnswer) {
       const ws = activeWs;
       answerPendingAsk(ws, value).then(ok => { if (!ok) enqueue(value); });
       return { ok: true, state: 'answered', workstreamId: ws.id };
@@ -10002,9 +10004,9 @@ const Chat = (() => {
       for (const k of swappedKeys(raw[i], t)) if (!keys.some(x => x.value === k.value)) keys.push(k);
     });
     if (!keys.length) return 0;
-    // the run's directive also rides RUN_META (the rate card's reference line) and may have titled the thread
     for (const meta of RUN_META.values()) { if (meta && typeof meta.directive === 'string') meta.directive = nameKeys(meta.directive, keys); }
     if (typeof ws.title === 'string') ws.title = nameKeys(ws.title, keys);
+    if (typeof ws.taskText === 'string') ws.taskText = nameKeys(ws.taskText, keys);
     try { App.persist(); } catch (_) {}
     if (log && isActiveWs(ws)) {
       const walker = document.createTreeWalker(log, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
@@ -10496,7 +10498,7 @@ const Chat = (() => {
       GoalLoop.clear(cur); activeWs.goalLoop = undefined; persistGoal();
       return localLine('Cleared the session goal.');
     }
-    // /goal <text> — set (or replace) the standing goal and start working toward it
+    if (raw.length > GoalLoop.GOAL_CHARS) return localLine('The goal was not set. Shorten it to 2,000 characters.');
     const s = GoalLoop.create(raw, { now: Date.now() });
     if (!s) return localLine('Usage: /goal <what you want done>');
     activeWs.goalLoop = s; persistGoal();
@@ -10535,6 +10537,7 @@ const Chat = (() => {
       if (i >= 0 && i < cur.subgoals.length) { const old = cur.subgoals.splice(i, 1)[0]; persistGoal(); return localLine('Removed subgoal: ' + old); }
       return localLine('No subgoal #' + rm[1] + '.');
     }
+    if (raw.length > GoalLoop.SUB_CHARS) return localLine('Shorten this subgoal to 400 characters. Nothing changed.');
     const added = GoalLoop.addSubgoal(cur, raw); persistGoal();
     localLine(added ? ('Added subgoal #' + cur.subgoals.length + '. The loop will now require: ' + added) : 'Could not add that subgoal.');
   }
@@ -10809,12 +10812,10 @@ const Chat = (() => {
     if (!activeWs) return localLine('No active workstream.');
     const text = String(args || '').trim();
     if (!text) return localLine('Usage: /steer <guidance>');
+    if (text.length > 2000) return localLine('Direction not sent. Shorten it to 2,000 characters.');
     const note = 'Steering note for the current task: ' + text;
     if (isBusy()) {
-      // LIVE MID-RUN STEERING: if the running turn has a known runId, POST it to the sidecar's per-run steer
-      // buffer; the loop folds it in before its NEXT model call (after the current tool result). Fall back to the
-      // queue only when there is no live runId (e.g. a run whose id we never captured) or the POST fails — so a
-      // steer is NEVER silently dropped and NEVER injected into a run we can't address.
+      // Address the live run by ID. If unavailable, keep the full instruction in the queue.
       const rid = (typeof Channels !== 'undefined' && Channels.runIdOf) ? Channels.runIdOf(activeWs.id) : null;
       if (rid && typeof fetch !== 'undefined') {
         fetch('/api/run/steer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ runId: rid, text: text }) })
@@ -11722,12 +11723,11 @@ const Chat = (() => {
   async function runSlash(item) {
     if (!item) { closeSlash(); return; }
     const rawInput = input ? input.value : '';
+    const limit = {goal:2000, subgoal:400, steer:2000}[item.name];
+    if (limit && rawInput.trim().replace(/^\/\S+\s*/, '').length > limit) { closeSlash(); localLine('Shorten /' + item.name + ' to ' + limit + ' characters. Your text is still here.'); return; }
     input.value = ''; closeSlash(); autoGrowInput();   // consume the "/query"; a recipe's run() then refills the input
     if (typeof SFX !== 'undefined' && SFX.press) SFX.press();
-    // Try the sidecar for anything server-backed OR anything with no local action at all. The second half
-    // matters on a cold start: before the catalog fetch lands, /away and /routine are only known from the
-    // FALLBACK list (serverBacked === false) and have no handler — without this they would refuse without ever
-    // having asked the station, which is a claim the browser cannot make honestly.
+    // Even before the catalog loads, give fallback commands without a local handler to the sidecar.
     const needsServer = item.serverBacked || typeof item.run !== 'function';
     if (needsServer && await dispatchSlash(item, rawInput)) return;
     if (needsServer && slashDispatchRefusal && item.source === 'skill') {

@@ -15773,15 +15773,15 @@ async function runSampleJob(readArgs) {
     let body = {};
     try { body = (await readArgs()) || {}; }
     catch (_) { return json(400, { ok: false, error: 'bad json' }); }
-    const text = String(body.text == null ? '' : body.text).trim().slice(0, 2000) || SAMPLE_TEXT;
-    /* the line this proof is FOR (additive, 2026-08-10): the FINISH card posts { line: c.key } — the same
-       lineId namespace the compiled plan carries (lineComponents key === plan lineId). Absent -> exactly
-       the old station-wide behaviour, so older cards and bare curl keep working byte-for-byte. */
+    const text = String(body.text == null ? '' : body.text).trim() || SAMPLE_TEXT;
+    if (text.length > LineJobs.MAX_TEXT) return json(400, { ok: false, error: 'Shorten the job to ' + LineJobs.MAX_TEXT + ' characters or fewer. Nothing was sent.' });
+    // FINISH sends the compiled plan's lineId. A missing key still means station-wide.
     const line = String(body.line == null ? '' : body.line).trim().slice(0, 200);
     // WORKFLOWS (2026-09-30): what the job's record is kept under — the line's name as the window shows it, and the job it re-runs
     const jobName = String(body.name == null ? '' : body.name).replace(/\s+/g, ' ').trim().slice(0, 60);
     const retryOf = LineJobs.isId(body.retryOf) ? String(body.retryOf) : null;
-    const retryError = retryOf && LineJobs.sampleRetryError(lineJobsRead(retryOf), line);
+    if (body.retryOf != null && !retryOf) return json(400, { ok: false, error: 'Invalid original job ID. Reopen the job in Work.' });
+    const retryError = retryOf && LineJobs.sampleRetryError(lineJobsRead(retryOf), line, text);
     if (retryError) return json(409, { ok: false, error: retryError });
     // the armed plan is the precondition — a sample with no line to ride is a lie, not a fallback run.
     let plan = null;
@@ -19856,7 +19856,7 @@ function implementPrompt(runId, source, ctx) {
   // things; this is the only place they get to say WHICH, so it leads the rules and outranks the default
   // "build the first one". It is build guidance ONLY: never a path, a grant, or a target (those resolve from
   // blessed roots server-side), so an instruction typed here can widen no permission.
-  const steer = String(c.note || '').trim().slice(0, 2000);
+  const steer = String(c.note || '').trim(); if (steer.length > 2000) throw new Error('Shorten the build instruction to 2,000 characters.');
   return IMPLEMENT_MARK + '\n'
     + 'The Commander pressed IMPLEMENT on a plan you delivered. They are not asking for another plan — they are\n'
     + 'asking you to BUILD the thing it describes, now.\n\n'
@@ -19955,7 +19955,7 @@ async function runImplementBuild(agentId, sourceRunId, opts) {
      The source runId tag makes the item as unique as the plan it came from. (The delivery card shows the MODEL's
      manifest title, never this one — this string is only the backlog/work-item label.) */
   const title = ('Implement: ' + String(source.title || 'plan') + ' · ' + String(sourceRunId).slice(0, 6)).slice(0, 200);
-  const note = String(o.note || '').trim().slice(0, 2000);
+  const note = String(o.note || '').trim(); if (note.length > 2000) return { fired: false, reason: 'instruction-too-long' };
   // register a synthetic backlog item so the result lands in /pending + /decide exactly like any other build
   // (the return card and ship gate are keyed on a backlog item carrying builtRunId). The Commander's steer rides
   // GROUNDS so the delivery card's why-this line quotes what they actually asked for, in their own words.
@@ -27058,18 +27058,16 @@ async function handleConsent(req, res) {
   res.end(JSON.stringify(Object.assign({ ok: !!finish && persisted, decision, agentId: agentId || null, approvalMode: persisted && decision === 'full' ? 'full' : null }, gone ? { gone: true } : {}, tooLong ? { tooLongForSession: true } : {})));
 }
 
-/* POST /api/consent/answer { runId, promptId, answer } — the in-turn clarify reply (2026-07-31). A SIBLING
-   of handleConsent rather than a widened decision whitelist on purpose: consent decisions are a closed enum
-   with grant semantics, an ANSWER is free text — folding answers into that channel would let arbitrary text
-   masquerade as a permission decision. Resolves the same fail-closed waiter with a shape the clarify caller
-   recognizes ({__clarify, text}); a consent-shaped prompt that somehow receives an answer resolves to a
-   non-enum value and fails closed to deny downstream. Stale ids are a harmless no-op, like handleConsent. */
+/* POST /api/consent/answer — free text stays separate from the consent grant enum. Only a clarify
+   caller recognizes {__clarify, text}. A stale id is a no-op. Invalid answers leave the waiter open. */
 async function handleConsentAnswer(req, res) {
   let body;
   try { body = JSON.parse(await readBody(req, 32768)) || {}; } catch (e) { res.writeHead(400); return res.end('bad json'); }
-  const text = String(body.answer == null ? '' : body.answer).trim().slice(0, 4000);
+  const text = String(body.answer == null ? '' : body.answer).trim();
   const pend = pendingByRun.get(body.runId);
   const finish = pend && pend.get(body.promptId);
+  const issue = finish && TaskIntent.answerIssue(text);
+  if (issue) return respondJson(res, 400, { ok: false, error: issue });
   if (finish && text) finish({ __clarify: true, text });
   if (finish && text && body.via === 'terminal' && typeof finish.announce === 'function') finish.announce('once');   // the desk's question card lets go
   if(body.receipt === true) return respondJson(res,200,{ok:!!(finish && text)});

@@ -31,6 +31,20 @@ const material = () => ({
 });
 
 (async () => {
+  // Live free text can answer either kind of question. Never consume an oversized answer.
+  for (const mode of ['conversation', 'choice']) {
+    const deps = { fs: fakeDisk(), path, workspaces: '/ws', writeDurable };
+    const store = makeTaskBriefStore(deps);
+    const brief = await store.prepare({ id: 'tb_limit', key: 'stream:limit', text: 'Draft a report' }, 100);
+    const tail = '\nNever publish without review.';
+    const full = 'x'.repeat(4000 - tail.length) + tail;
+    await store.ask(brief.id, { ...material(), mode }, 101);
+    A.eq(await store.answerInTurn(brief.id, full + '!', 102), null, mode + ': reject overlong answer');
+    const pending = makeTaskBriefStore(deps).active(brief.key);
+    A.ok(pending.status === 'clarifying' && !pending.questions[0].answer, mode + ': still waiting after refusal');
+    await store.answerInTurn(brief.id, full, 103);
+    A.eq(makeTaskBriefStore(deps).active(brief.key).questions[0].answer, full, mode + ': accepted answer survives reload in full');
+  }
   // ---- A. an answered live question resumes the SAME turn: answer in content, NO final control ----
   {
     const store = makeStore();

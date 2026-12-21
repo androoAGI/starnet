@@ -305,7 +305,14 @@
     const m = /^\s*(?:new\s+task\s*:|instead\s*,?|forget\s+that\s*[,;:]?|change\s+of\s+plan\s*[:,]?)\s*(.+)$/i.exec(raw);
     return m && taskClean(m[1], 4000) ? { action: 'replace', text: taskClean(m[1], 4000) } : { action: 'answer', text: raw };
   }
+  // A live brief.ask answer is one decision, including any conditions at the end.
+  const MAX_ANSWER = 4000;
+  function answerIssue(text) {
+    return String(text == null ? '' : text).trim().length > MAX_ANSWER
+      ? 'Answer too long. Shorten it to 4,000 characters or fewer. Nothing was sent.' : '';
+  }
   const TaskIntent = {
+    MAX_ANSWER, answerIssue,
     parse: taskParse, strip: taskStrip, directive: taskDirective, answerMessage: taskAnswerMessage, routeReply: taskRouteReply,
     loosen: taskLoosen, dedupeOptions: taskDedupeOptions, sameOption: taskSameOption,
     MAX_QUESTION: TASK_Q_CHARS, MAX_OPTION: TASK_OPT_CHARS, MAX_OPTIONS: TASK_MAX_OPTS, MAX_OPTIONS_MULTI: TASK_MAX_OPTS_MULTI,

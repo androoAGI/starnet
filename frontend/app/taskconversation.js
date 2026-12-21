@@ -28,7 +28,7 @@ const TaskConversation = (() => {
         if(at>=0){lines.splice(at,1);input.value=lines.join('\n').replace(/^\n+|\n+$/g,'');}
         else {
           const next=input.value.trim() ? input.value.trim()+'\n'+option : option;
-          if(next.length>input.maxLength){feedback.textContent='Your answer is full. Edit it before adding another starting point.';return;}
+          if(TaskIntent.answerIssue(next)){feedback.textContent='Your answer is full. Edit it before adding another starting point.';return;}
           input.value=next;
         }
         refresh();input.focus();
@@ -39,7 +39,7 @@ const TaskConversation = (() => {
     const hint=el('div','tc-hint','Tap one to add it to your answer below, then edit and send.');
     if(options.children.length) {card.appendChild(options);card.appendChild(hint);}
     const label=el('label','tc-answer-label','Your answer');
-    const input=el('textarea','tc-answer');input.rows=3;input.maxLength=3800;
+    const input=el('textarea','tc-answer');input.rows=3; // maxlength would delete the end of a paste before we could explain.
     input.setAttribute('aria-label','Your answer');input.placeholder='Describe it in your own words. Rough notes are fine. Enter sends · Shift + Enter adds a line.';
     label.appendChild(input);card.appendChild(label);
     const actions=el('div','tc-actions'), submit=el('button','consent-btn primary','Send answer'), skip=el('button','consent-btn tc-skip','Use your judgment');
@@ -76,6 +76,8 @@ const TaskConversation = (() => {
       const typed=input.value.trim();
       const text=delegated ? (typed ? typed+'\nUse your judgment for the remaining choices.' : 'use your judgment') : typed;
       if(!text)return false;
+      const issue=TaskIntent.answerIssue(text);
+      if(issue){feedback.textContent=issue;return false;}
       busy=true;feedback.textContent='Sending your answer…';refresh();
       try {
         const accepted=await send(text);
@@ -90,7 +92,7 @@ const TaskConversation = (() => {
       }catch(e){if(!done)feedback.textContent=e.message||'Could not send. Your text is kept here; try again.';return false;}
       finally{busy=false;refresh();}
     }
-    input.addEventListener('input',refresh);
+    input.addEventListener('input',()=>{feedback.textContent=TaskIntent.answerIssue(input.value);refresh();});
     input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();answer(false);}});
     submit.onclick=()=>answer(false);skip.onclick=()=>answer(true);
     // submit(text): the COMMS composer answers this card when the Commander types the reply there (chat.js askAnswerers)

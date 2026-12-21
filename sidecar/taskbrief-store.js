@@ -7,6 +7,7 @@
 
 const { makeDurableJsonStore } = require('./durable-store.js');
 const Policy = require('./taskbrief-policy.js');
+const { TaskIntent } = require('../frontend/app/fork.js');
 const Context = require('./taskbrief-context.js');
 
 const STORE_KEY = 'task-briefs';
@@ -42,7 +43,7 @@ function normalizeQuestion(q) {
     recommended: bounded(q.recommended, 72), reason: bounded(q.reason, 240), newBlocker: q.newBlocker === true,
     multiSelect,
     mode:q.mode === 'conversation' ? 'conversation' : 'choice', sample:bounded(q.sample,2400),
-    answer: bounded(q.answer, q.mode === 'conversation' ? 4000 : 500), askedAt: Number(q.askedAt) || 0, answeredAt: Number(q.answeredAt) || 0
+    answer: bounded(q.answer, TaskIntent.MAX_ANSWER), askedAt: Number(q.askedAt) || 0, answeredAt: Number(q.answeredAt) || 0
   };
 }
 function normalizeBrief(b) {
@@ -216,8 +217,8 @@ function makeTaskBriefStore(deps) {
      fallback that reads the durable 'clarifying' record keeps working untouched. Refuses anything but
      the open-question state (a second answer, a settled brief) so a stale POST can't rewrite history. */
   function answerInTurn(id, text, now, questionId) {
-    const key = String(id || ''); const ans = bounded(text, 4000); let out = null;
-    if (!key || !ans) return Promise.resolve(null);
+    const key = String(id || ''); const ans = String(text == null ? '' : text).trim(); let out = null;
+    if (!key || !ans || TaskIntent.answerIssue(ans)) return Promise.resolve(null);
     return durable.update(STORE_KEY, cur => {
       const rec = normalize(cur); const b = rec.briefs.find(x => x.id === key); if (!b) return undefined;
       if (b.status !== 'clarifying') return undefined;

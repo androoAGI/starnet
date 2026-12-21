@@ -73,6 +73,7 @@ function makeSteerBuffers(opts) {
     if (structured && cleanId(noteId)) structured.id = cleanId(noteId);
     text = structured ? SteeringMessage.encode(structured) : String(text == null ? '' : text).trim();
     if (!text) return { status: 400, body: { error: 'empty steering note' } };
+    if (!structured && text.length > maxNoteChars) return { status: 400, body: { error: 'Direction exceeds ' + maxNoteChars + ' characters. Shorten it and try again.' } };
     const priorId = cleanId(noteId);
     const prior = priorId && ledger.get(runId);
     // A retried full message may arrive after the run closed. Its applied receipt still wins.
@@ -86,7 +87,7 @@ function makeSteerBuffers(opts) {
     // the same tracked note again (a page retrying its POST): it is already the run's — never buffered or folded twice
     if (id && ledger.has(runId) && ledger.get(runId).notes.has(id)) return { status: 200, body: { ok: true, pending: buf.length, noteId: id, duplicate: true } };
     if (buf.length >= maxPending) return { status: 429, body: { error: 'steer buffer full', pending: buf.length } };
-    buf.push({ text: structured ? { ...structured, wire: text } : text.slice(0, maxNoteChars), id: id });   // clamp a single note so one steer can't blow up the prompt
+    buf.push({ text: structured ? { ...structured, wire: text } : text, id: id });
     buffers.set(runId, buf);
     if (id) track(runId, id);
     return { status: 200, body: id ? { ok: true, pending: buf.length, noteId: id } : { ok: true, pending: buf.length } };

@@ -73,6 +73,7 @@
 
   function create(goal, opts) {
     opts = opts || {};
+    if (String(goal || '').trim().length > GOAL_CHARS) return null;
     const g = clamp(goal, GOAL_CHARS);
     if (!g) return null;                                   // an empty goal is not a loop
     const t = +opts.now || 0;
@@ -108,6 +109,7 @@
 
   function addSubgoal(s, text) {
     if (!hasGoal(s)) return null;
+    if (String(text || '').trim().length > SUB_CHARS) return null;
     const t = clamp(text, SUB_CHARS);
     if (!t) return null;
     if (s.subgoals.length >= 20) return null;              // a sane ceiling on criteria
@@ -279,7 +281,7 @@
   }
 
   return {
-    DEFAULT_MAX_TURNS, MAX_PARSE_FAILS,
+    DEFAULT_MAX_TURNS, MAX_PARSE_FAILS, GOAL_CHARS, SUB_CHARS,
     parseVerdict, create, normalize, isActive, hasGoal,
     addSubgoal, pause, resume, clear,
     continuationPrompt, continuationGoal, stepOfTurn, judgeSystem: () => JUDGE_SYSTEM, judgeUser, evaluate, statusLine

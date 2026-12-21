@@ -412,7 +412,8 @@ function makeWorkshopDeliverablesRoutes(deps) {
   }
 
   async function handleWorkshopImplement(req, res) {
-    let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (e) { res.writeHead(400); return res.end('bad json'); }
+    let body; try { body = JSON.parse(await readBody(req, 16384)) || {}; } catch (e) { res.writeHead(400); return res.end('bad json'); }
+    if (String(body.note || '').trim().length > 2000) { res.writeHead(400, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ error:'Shorten the build instruction to 2,000 characters.' })); }
     const agentId = String(body.agentId || '');
     const runId = String(body.runId || '');
     if (refuseBadAgentId(res, agentId)) return;

@@ -728,6 +728,7 @@ const VoiceLive = (() => {
       return true;
     }
     const result = Chat.sendOrQueue(value);
+    if (result && result.state === 'answerTooLong') { setError(result.error); return true; }
     // a turn that STARTS a run replaces what the agent was about to say; a queued or answered turn leaves it alone
     if (result && result.state === 'started') prior.forEach(reply => Voice.cancelReply(reply, 'superseded'));
     caption('agent', result && result.state === 'queued' ? 'Queued behind the current task.' : 'Working on it.');

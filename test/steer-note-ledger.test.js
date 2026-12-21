@@ -39,6 +39,9 @@ function setup() {
     const b = SB.makeSteerBuffers({ maxPending: 8, maxNoteChars: 2000 });
     A.eq(typeof b.status, 'function', 'the buffer answers which notes a run read (status)');
     A.eq(typeof b.ledgerOf, 'function', 'and hands the run record its ledger (ledgerOf)');
+    A.eq(b.post('edge', 'a'.repeat(2001), true).status, 400, 'oversized notes are refused before queuing');
+    A.eq(b.pending('edge'), 0, 'no shortened prefix was accepted');
+    A.eq(b.post('edge', 'a'.repeat(2000), true).status, 200, 'notes at the limit still work');
     const p1 = b.post('r1', 'use the blue folder', true, 'sn1');
     A.eq([p1.status, p1.body], [200, { ok: true, pending: 1, noteId: 'sn1' }], 'a note with an id is accepted and named back');
     const p2 = b.post('r1', 'from /steer', true);
