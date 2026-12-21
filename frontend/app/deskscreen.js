@@ -16,7 +16,7 @@
    channel run's tool arguments are not carried by the station's event bridge, so only the tool name shows.
 
    The fold (every agent, from boot) is always on and bounded. The view is a registered station WINDOW ('desk'): it
-   rises from the bottom dock between CREW and COMMS, resizes and minimizes like every other window, and switches
+   rises from the bottom dock between CREW and COMMS, resizes like every other window, and switches
    agents by clicking another agent's desk (no roster selector — Andrew 2026-09-30). Never a popover beside the desk. */
 'use strict';
 
@@ -310,8 +310,8 @@ const DeskScreen = (() => {
   }
 
   /* ---------------- the window ----------------
-     A registered station window ('desk'): it rises from the bottom dock between CREW and COMMS, resizes and
-     minimizes like every other window; another agent's desk re-targets it (no roster selector). The activity feed is
+     A registered station window ('desk'): it rises from the bottom dock between CREW and COMMS, and
+     resizes like every other window; another agent's desk re-targets it (no roster selector). The activity feed is
      COMMS; this window is only the agent's screen. Built once per agent, repainted in place each second (the note
      field is never rebuilt under the Commander's cursor). */
   let doors = {};                                              // openChat (app.js)
@@ -587,15 +587,13 @@ const DeskScreen = (() => {
   }
 
   // the window is titled by whose desk it is — "NOVA'S DESK" — on open and every time another desk re-targets it.
-  // The term chrome drew the registered title once; the head, the footer label, the close label and the dock chip follow here.
+  // The term chrome drew the registered title once; the head, the footer label, and the close label follow here.
   const deskTitle = name => String(name || 'AGENT').toUpperCase() + '\'S DESK';
   function setTitle(body, title) {
     const term = body && body.closest ? body.closest('.term') : null;
     const t = term && term.querySelector('.term-title'); if (t && t.textContent !== title) t.textContent = title;
     const x = term && term.querySelector('.term-x'); if (x) x.setAttribute('aria-label', 'Close ' + title);
     const foot = term && term.querySelector('.term-foot-k'); if (foot && foot.textContent !== title) foot.textContent = title;   // the window's footer label
-    const chip = typeof document !== 'undefined' ? document.querySelector('.term-chip[data-key="desk"]') : null;
-    if (chip) { const ct = chip.querySelector('.term-chip-t'); if (ct) ct.textContent = title; chip.setAttribute('aria-label', 'Restore ' + title); }
   }
 
   // the window builder (StationUI calls it on open, and again when another desk re-targets it)

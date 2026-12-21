@@ -1306,9 +1306,9 @@ const GroupChat = (() => {
      The lists share the window's height and scroll on their own; the footer (status + DONE) never leaves view. */
   async function picker() {
     const open = $('gc-picker');
-    if (open) {   // already open: a minimized window comes back up; otherwise one is enough
+    if (open) {   // already open: a suspended window comes back up; otherwise one is enough
       const w = open.closest ? open.closest('.term') : null;
-      if (w && w.classList.contains('term-min-hidden')) StationUI.toggleTerm('group-agents');
+      if (w && w.classList.contains('term-suspended')) StationUI.toggleTerm('group-agents');
       return;
     }
     const origin = active;

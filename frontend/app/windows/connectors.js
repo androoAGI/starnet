@@ -406,7 +406,7 @@
         if (tab) { tab.click(); host.scrollTop = 0; }
         return;
       }
-      // cross-window jump: openTerm is idempotent (restores a minimized window rather than duplicating).
+      // cross-window jump: openTerm is idempotent (resumes a suspended window in place).
       const term = btn.dataset.abTerm;
       if (term && typeof H.openTerm === 'function') H.openTerm(term, btn.dataset.abSection || undefined);
     });
@@ -922,7 +922,7 @@
       const place = ev.target.closest('button[data-ts-place]');
       if (place) {
         sfx('click');
-        // H.placeGearForSkill minimizes this console, opens BUILD MODE and arms the palette on the prop.
+        // H.placeGearForSkill clears this console, opens BUILD MODE and arms the palette on the prop.
         // No mapping for this objectType still opens BUILD MODE + names the gear in a toast, which is the
         // floor of acceptable — never a silent no-op.
         if (typeof H.placeGearForSkill === 'function') H.placeGearForSkill(place.dataset.tsPlace);

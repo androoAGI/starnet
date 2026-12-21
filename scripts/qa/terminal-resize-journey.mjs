@@ -1,20 +1,23 @@
-// Live Wave 4B journey: keyboard + trusted pointer resize, minimize/restore, persistence, phone clamp.
+// Live Wave 4B journey: keyboard + trusted pointer resize, close/reopen, persistence, phone clamp.
 // Uses the repository's sanctioned CDP harness against the real seeded station.
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { launchChrome, connectCDP, evalJS, sleep } from '../lib/cdp.mjs';
 
-const url = process.env.STARNET_URL || 'http://127.0.0.1:9084';
+// The two-axis corner grip belongs to the floating shell. Docked glass has a height grip instead.
+const station = new URL(process.env.STARNET_URL || 'http://127.0.0.1:9084');
+station.searchParams.set('glass', '0');
+const url = station.href;
 const cdpPort = Number(process.env.STARNET_CDP_PORT || 9484);
 const profileDir = mkdtempSync(join(tmpdir(), 'starnet-terminal-resize-'));
 const { proc } = launchChrome({ cdpPort, win: '1440,900', profileDir });
 let cdp;
 
 const CASES = [
-  { key: 'settings', title: 'SETTINGS', family: 'console' },
-  { key: 'skills', title: 'SKILLS & CAPABILITIES', family: 'console' },
-  { key: 'agents', title: 'AGENT DOSSIER', family: 'dossier' },
+  { key: 'settings', title: 'SYSTEM', family: 'console' },
+  { key: 'connectors', title: 'CONNECT', family: 'console' },
+  { key: 'agents', title: 'CREW', family: 'dossier' },
   { key: 'notifs', title: 'NOTIFICATIONS', family: 'small' },
 ];
 
@@ -127,15 +130,12 @@ try {
     receipts.push(await probe(item, 'desktop keyboard + pointer'));
 
     if (item.key === 'settings') {
-      await evalJS(cdp, `document.querySelector(${JSON.stringify(sel + ' .term-min')}).click()`);
-      await waitFor(`document.querySelector(${JSON.stringify(sel)})?.classList.contains('term-min-hidden')`, 'Settings minimize');
-      await evalJS(cdp, "StationUI.openTerm('settings')");
-      await waitFor(`!document.querySelector(${JSON.stringify(sel)})?.classList.contains('term-min-hidden')`, 'Settings restore');
-      await sleep(500);
+      await closeTerm(item);
+      await openTerm(item);
       const restored = await rect(sel);
       if (Math.abs(restored.width - pointer.width) > 1 || Math.abs(restored.height - pointer.height) > 1)
-        throw new Error('Settings minimize/restore changed dimensions: ' + JSON.stringify({ pointer, restored }));
-      receipts.push(await probe(item, 'minimize + restore'));
+        throw new Error('Settings close/reopen changed dimensions: ' + JSON.stringify({ pointer, restored }));
+      receipts.push(await probe(item, 'close + reopen'));
     }
     await closeTerm(item);
   }

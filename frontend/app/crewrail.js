@@ -178,7 +178,7 @@ const CrewRail = (() => {
     document.addEventListener('keydown',event=>{
       if(event.key!=='Escape'||event.defaultPrevented||!left.classList.contains('cf-on') ||
         (!mode && !waiting && rooms.hidden) || !$('screen-game').classList.contains('active') ||
-        document.querySelector('#terms .term:not(.term-min-hidden)') || (event.target.closest('input,textarea,[contenteditable]') && !menu.contains(event.target) && event.target!==$('ws-search'))) return;
+        document.querySelector('#terms .term:not(.term-suspended)') || (event.target.closest('input,textarea,[contenteditable]') && !menu.contains(event.target) && event.target!==$('ws-search'))) return;
       if(event.target===search && !mode && search.value) return;
       event.preventDefault();event.stopPropagation();
       if(mode) back();

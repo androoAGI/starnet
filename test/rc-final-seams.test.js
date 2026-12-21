@@ -192,8 +192,8 @@ function load(src, headers, globals, extra) {
     (900 - 240 + 6) / 1.25, 'reserve the settled position while the Work window opens at larger text size');
   A.ok(/portChrome\(\);\s*if \(S.view === 'strip'\) UI\(\)\?\.reseatToasts/.test(rd('frontend/app/windows/workflows.js')),
     'opening Work also moves an existing notification');
-  A.ok(/if \(key === 'workflows'\) reseatToasts\(\)/.test(A.fnBody(ui, 'function restoreTerm(key)')),
-    'restoring Work after a notification arrived while minimized also reserves its footer');
+  A.ok(/if \(key === 'workflows'\) reseatToasts\(\)/.test(A.fnBody(ui, 'function resumeTerm(key)')),
+    'restoring Work after a notification arrived while suspended also reserves its footer');
   A.ok(/registerWindow, h, motionRestState, reseatToasts \}/.test(ui), 'StationUI exposes reseatToasts');
   const toggle = A.fnBody(nav, 'function toggle(g, viaKeyboard)'), closeAll = A.fnBody(nav, 'function closeAll(except)');
   A.ok(/requestAnimationFrame\(reseatToasts\)/.test(toggle) && /else reseatToasts\(\)/.test(toggle), 'a dock menu opening or closing re-seats a toast already up');

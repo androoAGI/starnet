@@ -5,8 +5,8 @@
    sits at did nothing, an empty workflow bay threw the Commander into BUILD MODE, and a machine that grants a power
    (INTEL CAB, DISH, WORKBENCH, STUDIO ...) showed its name on hover and nothing more (GH #86, #192).
 
-   One window answers all three, and it is a normal station WINDOW ('gear'): it rises from the bottom dock, resizes and
-   minimizes like every other, never a card beside the prop.
+   One window answers all three, and it is a normal station WINDOW ('gear'): it rises from the bottom dock, and
+   resizes like every other, never a card beside the prop.
      a DESK   who sits here: the crew, one click each (the station's own one-desk-per-agent rule, worldmodel assignDesk)
      a BAY    who works this step: the crew, one click each (assignPropAgent; an agent may staff many bays)
      GEAR     what it lets agents do, and for each agent whether it can use it and, when it cannot, why
@@ -185,7 +185,7 @@ const FloorGear = (() => {
       const t = setInterval(() => {
         if (!body.isConnected) { clearInterval(t); return; }   // the window was closed: stop asking
         if (typeof document !== 'undefined' && document.hidden) return;
-        // a minimized window stays in the page but is not drawn: nobody is reading it, so it asks nothing (it asks again
+        // a suspended window stays in the page but is not drawn: nobody is reading it, so it asks nothing (it asks again
         // the moment it is restored: the pointer or the keyboard coming back runs lookAgain, and so does the next tick)
         if (body.getClientRects && !body.getClientRects().length) return;
         lookAgain();

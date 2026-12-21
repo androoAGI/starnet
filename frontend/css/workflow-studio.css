@@ -1,6 +1,6 @@
 /* The editor and coach use the same native Work window. Respect manual sizing,
    but give a newly opened workflow space for its cards and a full reply. */
-html body #screen-game #terms .term.wfw-win.ws-docked:not(.term-min-hidden,.gd-sized):is(.gd-docked,:not(.gd-sheet)):has(.ws-studio,.wi-review) {
+html body #screen-game #terms .term.wfw-win.ws-docked:not(.term-suspended,.gd-sized):is(.gd-docked,:not(.gd-sheet)):has(.ws-studio,.wi-review) {
   --studio-width:min(calc(100% - 26px),1070px);
   left:calc((100% - var(--studio-width)) / 2) !important;
   width:var(--studio-width) !important; max-width:var(--studio-width) !important;

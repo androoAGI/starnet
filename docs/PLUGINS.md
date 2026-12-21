@@ -52,7 +52,7 @@ Up to 8 screens per plugin, 32 plugins, 512 files / 16 MB per plugin folder.
 - It **cannot** read the station page, the station's API token, or call the station's `/api` directly. Everything
   it asks of the station goes through the `starnet` bridge below. The station answers only for the plugin that owns
   the frame, and a page can't name another plugin.
-- The station draws the title bar, the **PLUGIN** plate, the dock/minimize/expand/close controls and the glass sheet.
+- The station draws the title bar, the **PLUGIN** plate, the dock/expand/close controls and the glass sheet.
   Your page is everything inside. Text size follows the station's TEXT SIZE setting automatically.
 
 ## The kit (the station look, free)

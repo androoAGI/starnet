@@ -125,7 +125,7 @@ export async function runShoot({ port, cdpPort, outDir, win = '1440,900', only =
             let prior = '', quiet = 0;
             while (performance.now() < deadline) {
               await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-              const w = document.querySelector('#terms .term:not(.term-min-hidden)');
+              const w = document.querySelector('#terms .term:not(.term-suspended)');
               if (!w) return 'no-open-window';
               const loading = Array.from(w.querySelectorAll('.loading')).some(el => {
                 const cs = getComputedStyle(el);
