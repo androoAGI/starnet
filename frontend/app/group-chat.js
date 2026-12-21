@@ -203,11 +203,12 @@ const GroupChat = (() => {
       // after a reload. Deferred so the record below is updated first; unchanged members never repaint.
       if (before && before.join('\n') !== next.join('\n') && typeof App !== 'undefined' && App.refreshRail) queueMicrotask(() => App.refreshRail());
     }
-    let ws = Workstreams.get(g.id) || Workstreams.adopt({ id: g.id, title: g.title, agentId: g.leadId, kind: 'chat', conversationMode: 'group', lane: 'active' });
+    let ws = Workstreams.get(g.id) || Workstreams.adopt({ id: g.id, title: g.title, agentId: g.leadId, kind: 'chat', conversationMode: 'group', lane: 'active', projectRoot: g.projectRoot || null });
     if (ws) {
       ws.conversationMode = 'group'; ws.agentId = g.leadId; ws.title = g.title;
+      if (g.projectRoot && ws.projectRoot !== g.projectRoot && Workstreams.setProjectRoot) Workstreams.setProjectRoot(g.id, g.projectRoot);
       if (g.messages) {
-        const rows = g.messages.map(m => ({ role: m.author === 'user' ? 'user' : 'assistant', agentId: m.author === 'user' ? undefined : m.author, content: m.content, ts: m.at, ...(m.artifactIds?.length ? { artifactIds: m.artifactIds.slice() } : {}) }));
+        const rows = g.messages.map(m => ({ role: m.author === 'user' ? 'user' : 'assistant', agentId: m.author === 'user' ? undefined : m.author, content: m.content, ts: m.at, ...(m.projectRoot ? { projectRoot: m.projectRoot } : {}), ...(m.artifactIds?.length ? { artifactIds: m.artifactIds.slice() } : {}) }));
         if (Workstreams.setHistory) Workstreams.setHistory(ws, rows); else ws.history = rows;   // the backend's copy IS this chat's history: rows a saved history named are replaced with it, never kept beside it
         ws.runIds = g.turns.filter(t => t.runId).map(t => t.runId);
         ws.lastActiveAt = g.updatedAt;
@@ -259,6 +260,119 @@ const GroupChat = (() => {
     const spec = a.specialtyId && typeof Specialties !== 'undefined' && Specialties.get ? Specialties.get(a.specialtyId) : null;
     return spec?.tagline || (a.role === 'overseer' || id === 'agent' ? 'the overseer' : a.role || '');
   }
+  // The choice belongs to this conversation. Opening an old group never opts it into extra runs.
+  const replyModes = [
+    ['lead', 'Lead', 'Only the lead answers unless you mention someone.'],
+    ['discussion', 'Discussion', 'Everyone answers in turn and sees the replies before theirs.'],
+    ['independent', 'Independent', 'Everyone answers separately, then the lead compares the replies in one extra turn.']
+  ];
+  let mode = 'lead';
+  const modeKey = id => 'starnet.gc.mode.' + id;
+  function restoreMode(id) {
+    let saved;
+    try { saved = localStorage.getItem(modeKey(id)); } catch (_) {}
+    mode = replyModes.some(([key]) => key === saved) ? saved : 'lead';
+    showMode();
+  }
+  function showMode() {
+    for (const [key] of replyModes) $('gc-mode-' + key).setAttribute('aria-pressed', String(mode === key));
+    const info = $('gc-mode-info'), g = group?.id === active?.id ? group : null;
+    const pending = g?.questions?.find(q => q.state === 'pending');
+    const { addressed, everyone } = addresses($('chat-input')?.value);
+    const hint = mode === 'independent' ? (g?.members.length > 1 ? 'Replies + comparison' : 'One participant')
+      : mode === 'discussion' || everyone ? 'Replies in order' : '';
+    const line = pending || selected.length || !g ? '' : addressed && !everyone ? 'Mentioned agents only' : hint;
+    if (info.textContent !== line) info.textContent = line;
+    info.hidden = !line;
+    setGroupPlaceholder();
+  }
+  // Keep the hint and dispatch in agreement. Quoted examples and code are not addresses.
+  function addresses(value) {
+    const plain = String(value || '').replace(/```[\s\S]*?```|`[^`]*`/g, '').replace(/^>.*$/gm, '');
+    return { addressed: /(?:^|\s)@(?=[\w-])/.test(plain), everyone: /(?:^|\s)@all(?![\w-])/i.test(plain) };
+  }
+  function modeBar() {
+    const bar = h('div', { id: 'gc-modes', role: 'group', 'aria-label': 'Who replies to your next message' });
+    for (const [key, label, hint] of replyModes) {
+      const choose = h('button', { type: 'button', id: 'gc-mode-' + key, 'aria-pressed': String(key === mode),
+        'aria-description': hint, 'data-tip': hint, onclick: () => {
+          if (active?.conversationMode !== 'group' || mode === key) return;
+          mode = key; draftKey = null; selected = []; replyTo = null;
+          try { localStorage.setItem(modeKey(active.id), key); } catch (_) {}
+          recipientLabel();
+        } }, label);
+      bar.append(choose);
+    }
+    return bar;
+  }
+
+  // Track the reader rather than measuring the bottom again after a draft or a preview changes height.
+  let following = true, unseen = false, lastTail = '', tailObserver;
+  function syncLatest(log) {
+    const jump = $('gc-latest'); if (!jump) return;
+    jump.hidden = following || log.scrollHeight <= log.clientHeight + 2;
+    const label = unseen ? 'New messages ↓' : 'Latest ↓';
+    if (jump.textContent !== label) jump.textContent = label;
+    jump.setAttribute('aria-label', unseen ? 'Jump to newest messages' : 'Scroll to latest');
+  }
+  function goLatest(log) {
+    following = true; unseen = false; log.scrollTop = log.scrollHeight;
+    syncLatest(log);
+  }
+  function bindScroll(log) {
+    log.addEventListener('scroll', () => {
+      if (!log.clientHeight || root.hidden) return;
+      following = log.scrollHeight - log.scrollTop - log.clientHeight <= 3;
+      if (following) unseen = false;
+      syncLatest(log);
+    }, { passive: true });
+    const resize = () => {
+      if (!root.hidden && log.clientHeight && following) log.scrollTop = log.scrollHeight;
+      syncLatest(log);
+    };
+    log.addEventListener('load', resize, true);
+    if (typeof ResizeObserver !== 'undefined') {
+      new ResizeObserver(resize).observe(log);
+      tailObserver = new ResizeObserver(resize);
+    }
+    const nav = h('div', { class: 'gc-nav' });
+    nav.append(h('button', { type: 'button', id: 'gc-latest', hidden: '', onclick: () => goLatest(log) }, 'Latest ↓'));
+    log._resetView = id => {
+      following = true; unseen = false; lastTail = '';
+      if (tailObserver) { tailObserver.disconnect(); tailObserver.target = null; }
+      $('gc-latest').hidden = true;
+      if (id) restoreMode(id);
+    };
+    return nav;
+  }
+  function readerPosition(log) {
+    if (following || !log.clientHeight || !log.getBoundingClientRect) return null;
+    const top = log.getBoundingClientRect().top;
+    for (const node of log.children) {
+      const box = node.getBoundingClientRect();
+      if (box.bottom > top + 1) return { node, top: box.top - top, scroll: log.scrollTop };
+    }
+    return null;
+  }
+  function settleTranscript(log, anchor, tail) {
+    if (tailObserver && tailObserver.target !== log.lastElementChild) {
+      tailObserver.disconnect();
+      tailObserver.target = log.lastElementChild;
+      if (tailObserver.target) tailObserver.observe(tailObserver.target);
+    }
+    if (following) goLatest(log);
+    else {
+      if (lastTail && tail !== lastTail) unseen = true;
+      if (anchor) {
+        if (anchor.node.isConnected) {
+          const drift = anchor.node.getBoundingClientRect().top - log.getBoundingClientRect().top - anchor.top;
+          if (Math.abs(drift) > .5) log.scrollTop += drift / layoutScale(log);
+        } else log.scrollTop = anchor.scroll;
+      }
+      syncLatest(log);
+    }
+    lastTail = tail;
+  }
   function init() {
     if (root) return;
     const bar = $('comms-idbar'); if (!bar) return;
@@ -284,12 +398,14 @@ const GroupChat = (() => {
     // the @ menu is the COMPOSER's, not the group's: it sits over the message box in a direct chat too, so
     // "@finn" works from any chat (a direct chat becomes a group the moment a second agent is picked)
     const mentions = h('div', { id: 'gc-mentions', role: 'listbox', 'aria-label': 'Mention an agent' });
-    $('chat-input').addEventListener('input', () => { draftKey = null; autocomplete(); for (const c of questionCards.values()) syncPicks(c); });
+    $('chat-input').addEventListener('input', () => { draftKey = null; autocomplete(); if (active?.conversationMode === 'group') showMode(); for (const c of questionCards.values()) syncPicks(c); });
     $('chat-input').addEventListener('blur', () => setTimeout(() => { if (!mentionBusy && document.activeElement !== $('chat-input') && !$('gc-mentions')?.contains?.(document.activeElement)) closeMentions(); }, 150));
     const tray = h('div', { id: 'gc-tray', class: 'gc-tray' }), trayScroll = h('div', { class: 'gc-tray-scroll scrolly' });
     trayScroll.append(questions, states, preview); tray.append(trayScroll, files);
     trayScroll.addEventListener('scroll', () => trayEdge(trayScroll), { passive: true });
+    root.append(modeBar(), h('div', { id: 'gc-mode-info', hidden: '' }));
     root.append(transcript, tray, recipient, h('div', { id: 'gc-notice', role: 'status' }));
+    tray.before(bindScroll(transcript));
     $('chat-log').before(root);
     const row = $('chat-inputrow'); if (row) row.before(mentions); else root.append(mentions);
     if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => fitPeople($('gc-header')?.querySelector?.('.gc-people'))).observe(header);
@@ -303,6 +419,40 @@ const GroupChat = (() => {
       /* a group has no one face: every skin's idbar rule (VECTOR's portrait well sets display:grid at 2 ids + 3 classes) must lose to this */
       #chat-panel #comms-idbar.gc-group>:is(.comms-agent-wrap,#comms-agent-model,.comms-identity,.comms-portrait){display:none!important}
       #gc-header{display:flex;align-items:center;gap:10px;flex:1;min-width:0;color:var(--ph)}
+      #gc-modes{margin:5px 10px 6px;display:grid;grid-template-columns: .64fr 1fr 1.15fr;gap:2px;flex:none;background:rgba(0,0,0,.26);padding:3px;border-radius:5px;box-shadow:inset 0 0 0 1px rgba(var(--ph-rgb),.18)}
+      #chat-panel #gc-modes button,#chat-panel #gc-latest{appearance:none;display:block;min-width:0;min-height:29px;padding:3px 2px;cursor:pointer;font-family:inherit;font-size:var(--sn-type-meta,15px);letter-spacing:.4px;color:var(--text);background:transparent;border:1px solid transparent;border-radius:3px;text-shadow:none;box-shadow:none}
+      #chat-panel #gc-modes button:is(:hover,:focus-visible){color:var(--ph-bright);background:var(--ph-faint);border-color:var(--ph-dim)}
+      #chat-panel #gc-modes [aria-pressed=true]{color:var(--ph-bright);border-color:color-mix(in srgb,var(--ph) 60%,transparent);background:rgba(var(--ph-rgb),.16);box-shadow:inset 0 -2px var(--ph)}
+      #gc-mode-info{color:var(--ph);font-size:var(--sn-type-meta,14px);text-align:center;line-height:1.15;padding:0 10px 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:none}
+      #group-chat .gc-nav{position:relative;height:0;flex:none;z-index:2}
+      #chat-panel #gc-latest{position:absolute;bottom:6px;right:16px;padding:3px 12px;border-color:var(--ph-dim);color:var(--ph-bright);background:var(--panel);box-shadow:0 3px 9px #0007}
+      #chat-panel #gc-latest:hover{border-color:var(--ph)}
+      @media(max-height:680px){
+        #gc-modes{order:-2}
+        #group-chat:has(#gc-latest:not([hidden])) #gc-mode-info{display:none}
+        #group-chat .gc-nav:has(#gc-latest:not([hidden])){order:-1;height:25px;display:flex;justify-content:center}
+        #chat-panel #gc-latest{position:static;min-height:0;padding:1px 12px}
+      }
+      @media(max-width:600px) and (max-height:600px){
+        #screen-game #chat-panel #group-chat #gc-log{padding-block:3px!important}
+        #gc-modes{margin-block:0;padding-block:1px}
+        html body:not(.hud-mode) #screen-game #chat-panel #comms-idbar.gc-group{padding-block:0!important;margin-bottom:0!important}
+      }
+      #chat-panel #group-chat :is(#gc-latest,#gc-mode-info)[hidden]{display:none!important}
+      #gc-log>.gc-past-failure{flex:none;display:flex;align-items:center;justify-content:space-between;gap:6px;overflow-wrap:anywhere;padding:6px 10px;color:var(--bad);border-left:2px solid currentColor;background:rgba(0,0,0,.15)}
+      #gc-log>.gc-past-failure .bb{flex:none}
+      #gc-states .gc-expiry{color:var(--gold);font-size:var(--sn-type-meta,14px)}
+      #gc-project{max-width:100%;overflow-wrap:anywhere}
+      #gc-log>.gc-comparison{flex:none;display:flex;align-items:center;gap:8px;color:var(--gold);font-size:var(--sn-type-meta,14px);letter-spacing:1.1px;text-transform:uppercase;margin-top:10px}
+      #gc-log>.gc-comparison::after{content:'';height:1px;background:rgba(var(--gold-rgb),.32);flex:1}
+      #gc-picker .gc-row.in .gc-set-lead{color:var(--ph);border-color:var(--ph-dim)}
+      #gc-picker .gc-row.in .gc-set-lead:is(:hover,:focus-visible){background:var(--ph-faint);border-color:var(--ph);color:var(--ph-bright)}
+      #gc-picker .gc-row.in:has(.gc-set-lead){gap:6px}
+      #gc-picker .gc-row.in:has(.gc-set-lead) .bb{padding-inline:6px;min-width:0}
+      #gc-picker{container-type:inline-size}
+      @container (max-width:350px){#gc-picker .gc-row.in:has(.gc-set-lead) :is(.gc-led,.gc-pic){display:none}}
+      #group-chat{container-type:inline-size}
+      @container (max-width:320px){#chat-panel #gc-modes{margin-inline:4px}#chat-panel #gc-modes button{letter-spacing:0;padding-inline:0;font-size:14px}}
       .gc-count{order:2;flex:0 0 auto;font-size:12px;letter-spacing:1px;text-transform:uppercase;color:var(--ph-dim);white-space:nowrap}
       #gc-add-agents{flex:0 0 auto;white-space:nowrap}
       .gc-people{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:0;row-gap:2px;flex:1 1 0;min-width:0;max-height:18px;overflow:hidden;margin:0;padding:0;border:0;background:none;font:inherit;text-align:left;cursor:pointer;color:var(--ph)}
@@ -441,7 +591,9 @@ const GroupChat = (() => {
   function setGroupPlaceholder() {
     const box = $('chat-input'); if (!box || active?.conversationMode !== 'group') return;
     const waiting = group && group.id === active.id ? (group.questions || []).find(q => q.state === 'pending') : null;
-    box.placeholder = waiting ? 'Answer ' + name(waiting.agentId) + ' · @name messages someone else' : 'Message the group · @ picks one agent';
+    box.placeholder = waiting ? 'Answer ' + name(waiting.agentId) + ' · @name messages someone else'
+      : selected.length ? 'Reply to ' + selected.map(name).join(', ')
+      : mode === 'lead' ? 'Message the lead · @ picks one agent' : 'Ask everyone · @ picks one agent';
   }
   // the strip never ends on a half-drawn line: while more is below, its last rows fade out
   function trayEdge(sc) { if (sc && sc.classList) sc.classList.toggle('more-below', sc.scrollTop + sc.clientHeight < sc.scrollHeight - 2); }
@@ -471,6 +623,7 @@ const GroupChat = (() => {
     if (active) composerDrafts.set(active.id, input.value);
     active = ws; group = null; replyTo = null; selected = []; lastPaint = ''; generation++;
     clearTimeout(timer); $('gc-log').replaceChildren(); $('gc-states').replaceChildren(); $('gc-questions').replaceChildren(); input.value = composerDrafts.get(ws?.id) || ''; draftKey = null; notice = ''; $('gc-notice').textContent = ''; closeMentions(); recipientLabel();
+    $('gc-log')._resetView?.(enabled ? ws.id : null);
     if (enabled) poll(generation);
   }
   /* THE OPEN GROUP'S POLL ASKS "SINCE", AND SLOWS ONLY WHILE NOBODY IS LOOKING (idle CPU piece 3, 2026-10-20). It
@@ -502,7 +655,7 @@ const GroupChat = (() => {
       const id = active.id, since = group && group.id === id && typeof group.stamp === 'string' ? group.stamp : '';
       const result = await api(null, '?id=' + encodeURIComponent(id) + (since ? '&since=' + encodeURIComponent(since) : ''), { deadlineMs: OPEN_READ_MS });
       if (gen !== generation) return;
-      if (!(result && result.unchanged === true)) { group = result; paint(); }   // unchanged: the group on screen is current
+      if (!result?.unchanged && !(group && result.revision < group.revision)) { group = result; paint(); }   // unchanged: the group on screen is current
     } catch (e) {
       if (e && e.name === 'TimeoutError') { /* past its deadline: asked again on the next beat, below; nothing on screen */ }
       else if (gen === generation) showError(/not found/i.test(e.message || '') ? new Error('This group no longer exists on this station. Delete it from the session list.') : e);
@@ -572,7 +725,10 @@ const GroupChat = (() => {
       if (i) who.append(' · ');
       const em = h('span', { class: 'bc-name' }, name(id)); const c = colorOf(id); if (c) em.style.color = c; who.append(em);
     });
-    stack.append(who, h('span', { class: 'bc-line gc-how' }, '@name talks to one agent · without an @, ' + name(g.leadId) + ' answers'));
+    stack.append(who, h('span', { class: 'bc-line gc-how' }, name(g.leadId) + ' leads · @name targets one agent'));
+    const folder = g.projectRoot || active?.projectRoot;
+    if (folder) stack.append(h('span', { id: 'gc-project', class: 'bc-line', 'data-tip': folder },
+      'Project · ' + (folder.split(/[\\/]/).filter(Boolean).pop() || folder) + (g.projectRoot ? '' : ' · applies on next send')));
     d.append(stack);
     return d;
   }
@@ -589,13 +745,13 @@ const GroupChat = (() => {
     if (priorRevision !== group.revision) { active.groupRevision = group.revision; save(); }
     participantsHeader($('gc-header'), group.members, !!group.paused, group.leadId);
     if (pickerFor === group.id && pickerRepaint) pickerRepaint(group);
-    const log = $('gc-log'), bottom = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+    const log = $('gc-log'), anchor = readerPosition(log);
     /* RECONCILE, never rebuild. Every node is keyed and kept while its content is unchanged, so text you selected in an
        older message survives the 900 ms poll while an agent streams (replaceChildren used to wipe it every tick). */
     const previous = new Map([...log.children].filter(n => n._gcKey).map(n => [n._gcKey, n]));
     const nodes = [];
     const keep = (key, sig, build) => { let n = previous.get(key); if (!n || n._gcSig !== sig) { n = build(); n._gcKey = key; n._gcSig = sig; } nodes.push(n); return n; };
-    keep('masthead', JSON.stringify([group.members, group.leadId, group.members.map(name), group.members.map(colorOf)]), () => masthead(group));
+    keep('masthead', JSON.stringify([group.projectRoot, active.projectRoot, group.members, group.leadId, group.members.map(name), group.members.map(colorOf)]), () => masthead(group));
     /* Speaker on every reply. An agent's name is the reply affordance: click it and the next
        message goes to that agent (no button under every bubble). The agent's roster colour
        carries the rail and the name, so who-said-what reads at a glance across N speakers. */
@@ -622,6 +778,34 @@ const GroupChat = (() => {
       const at = shown.find(m => m.turnId === t.id) || shown.filter(m => !t.endedAt || (Number(m.at) || 0) <= t.endedAt).at(-1) || shown.find(m => m.id === t.origin);
       if (at) retiredAt.set(at.id, (retiredAt.get(at.id) || []).concat(t));
     }
+    const VERB = { queued: 'queued', held: 'ready', connecting: 'connecting…', running: 'working', 'waiting for answer': 'waiting for your answer', 'waiting for approval': 'needs approval', stopping: 'stopping', failed: 'failed', unfinished: 'did not finish', interrupted: 'interrupted', stopped: 'stopped' };
+    /* A TURN THAT ENDED BADLY SAYS WHY (support report 2026-11-20: every group turn read "LARRY failed · RETRY" and nothing
+       else, while the turn carried its reason — the provider's own refusal — the whole time). A failed or interrupted turn's
+       reason goes through the same classifier the one-on-one chat uses (Friendly.friendlyError: "ChatGPT won't run X on
+       your account — pick a different model…"); a reason it does not recognise is shown as the station recorded it, never
+       swapped for a generic "try again". An unfinished turn's reason is already RunOutcome's sentence. */
+    /* A reason the classifier does not know is still shown as recorded, but readable and safe (audit 11-22): a provider's
+       JSON body says its own "message", not the braces around it; a key-shaped token is hidden; a path on this computer is
+       cut to its file name (the row is on screen, and in screenshots people send us). */
+    const plainReason = raw => {
+      let s = raw;
+      const m = /"message"\s*:\s*"((?:[^"\\]|\\.){4,}?)"/.exec(s), brace = s.indexOf('{');
+      if (m && brace >= 0) s = s.slice(0, brace).replace(/[\s:—-]+$/, '') + (brace > 0 ? ' — ' : '') + m[1].replace(/\\(.)/g, '$1');
+      return s
+        .replace(/\b(?:sk|pk|rk|ghp|gho|xox[abp])[-_][A-Za-z0-9_-]{12,}/gi, '[key hidden]')
+        .replace(/\b[A-Za-z0-9_-]{32,}\b/g, '[hidden]')
+        .replace(/(?:[A-Za-z]:\\|\\\\|\/(?:Users|home|root|var|tmp|private|mnt|opt)\/)[^\s'"]*?([^\\/\s'"]+)(?=['"\s,;)]|$)/g, '…$1');
+    };
+    const endedWhy = t => {
+      const raw = String(t.reason || '').trim();
+      if (!raw || !['failed', 'interrupted', 'unfinished'].includes(t.state)) return '';
+      if (t.state === 'unfinished') return raw.slice(0, 300);
+      if (typeof Friendly === 'undefined' || !Friendly.friendlyError) return plainReason(raw).slice(0, 300);
+      const v = Friendly.friendlyError(new Error(raw), null, { engineAlive: true });
+      // a timeout is not the Commander's STOP: the one-on-one classifier reads "aborted due to timeout" as a user abort
+      if (v && v.kind === 'user_abort' && /time(?:d)?[\s-]?out/i.test(raw)) return 'the model took too long to answer (timed out)';
+      return (v && v.kind !== 'unknown' && v.userMessage ? v.userMessage : plainReason(raw)).slice(0, 300);
+    };
     /* ONE PASS OVER THE TURNS, NOT ONE PER MESSAGE (perf p5, 2026-10-20). The loop below asked every turn about every message
        (its follow-ups, the replies a pause stopped, its own turn), and every question and shared file too: O(messages × turns)
        on each paint — every 0.9 s while an agent streams. The same lookups, indexed once per paint, in the group's order. */
@@ -629,6 +813,19 @@ const GroupChat = (() => {
     const firstOf = (index, k) => { const had = index.get(k); return had ? had[0] : undefined; };
     const turnsById = indexBy(group.turns, 'id'), turnsByOrigin = indexBy(group.turns, 'origin'), turnsByParent = indexBy(group.turns, 'parent');
     const retriedIds = new Set(group.turns.map(t => t.retryOf));
+    const latestOrigin = group.turns.at(-1)?.origin;
+    const needsRetry = t => ['failed', 'unfinished', 'interrupted'].includes(t.state) && !retriedIds.has(t.id);
+    // Older rounds keep their own recovery key with the request. The tray is only for active work
+    // and the latest round. All participants in one round share an origin regardless of completion order.
+    const retryKey = t => {
+      const id = group.id, key = button('RETRY', async () => {
+        if (key.disabled || active?.id !== id) return;
+        key.disabled = true;
+        try { await action('retry', { turnId: t.id }); } finally { key.disabled = false; }
+      });
+      key.setAttribute('aria-label', 'Retry ' + (t.summary ? 'comparison by ' : 'reply from ') + name(t.agentId));
+      return key;
+    };
     const groupQs = group.questions || [], askingTurnIds = new Set(groupQs.map(q => q.turnId)), questionsById = indexBy(groupQs, 'id');
     const filesById = indexBy(group.artifacts || [], 'id');
     const turnOf = id => (id ? firstOf(turnsById, id) : null);
@@ -650,6 +847,10 @@ const GroupChat = (() => {
         prevAt = at.getTime();
       }
       const askedQ = m.questionId ? firstOf(questionsById, m.questionId) : null;
+      if (turnOf(m.turnId)?.summary) {
+        keep('comparison:' + m.id, 'summary', () => h('div', { class: 'gc-comparison', role: 'heading', 'aria-level': '3' }, 'Lead comparison'));
+        prevAuthor = null;
+      }
       // a reply the Commander STOPPED says so; any other unfinished one stays "partial" (failed, cut off)
       const endedTurn = m.partial ? turnOf(m.turnId) : null;
       const unfinished = endedTurn && endedTurn.state === 'stopped' && /^stopped by you$/i.test(String(endedTurn.reason || '')) ? 'stopped by you · work did not complete' : 'partial · work did not complete';
@@ -658,8 +859,8 @@ const GroupChat = (() => {
         const row = h('article', { class: 'gc-message cmsg' + (m.author === 'user' ? ' user' : ' agent'), 'data-message-id': m.id });
         const body = h('div', { class: 'body' });
         if (m.author !== 'user' && m.flow && Array.isArray(m.flow.steps) && m.flow.steps.length && typeof Chat !== 'undefined' && Chat.toolRailOf)
-          renderFlow(body, m.flow.text, m.flow.steps, fileRefs(group.id, m.author, m.id), s => (typeof Fork === 'undefined' ? s : asks ? Fork.stripMarkers(s) : Fork.readable(s)), false);
-        else if (typeof Chat !== 'undefined' && Chat.renderProse) Chat.renderProse(body, content, { files: fileRefs(group.id, m.author, m.id) }); else body.textContent = content;
+          renderFlow(body, m.flow.text, m.flow.steps, fileRefs(group.id, m.author, m.id, m.projectRoot), s => (typeof Fork === 'undefined' ? s : asks ? Fork.stripMarkers(s) : Fork.readable(s)), false);
+        else if (typeof Chat !== 'undefined' && Chat.renderProse) Chat.renderProse(body, content, { files: fileRefs(group.id, m.author, m.id, m.projectRoot) }); else body.textContent = content;
         const color = colorOf(m.author); if (color) { row.style.setProperty('--gc-c', color); body.style.setProperty('--rail', color); }
         const who = group.members.includes(m.author) ? speaker(m.author, m.id) : h('span', { class: 'who' }, name(m.author).toUpperCase());
         // the answer to a question keeps its question (the card leaves the strip once answered)
@@ -679,6 +880,17 @@ const GroupChat = (() => {
       // above may be someone else, so only a true same-speaker follow-up continues it
       row.classList.toggle('gc-cont', prevAuthor === m.author);
       prevAuthor = m.author; prevClock = clock;
+      if (m.author === 'user' && m.id !== latestOrigin) {
+        for (const t of turnsByOrigin.get(m.id) || []) if (needsRetry(t)) {
+          const reason = endedWhy(t), label = name(t.agentId) + (t.summary ? ' · comparison ' : ' ') + VERB[t.state] + (reason ? ' — ' + reason : '');
+          keep('failure:' + t.id, label, () => {
+            const line = h('div', { class: 'gc-failed-turn gc-past-failure', 'data-turn-id': t.id });
+            line.append(h('span', {}, label), retryKey(t));
+            return line;
+          });
+          prevAuthor = null;
+        }
+      }
       for (const t of retiredAt.get(m.id) || []) {
         const ask = t.unansweredApproval;
         const phrase = typeof Chat !== 'undefined' && Chat.consentPhrase ? String(Chat.consentPhrase(ask) || '').trim() : '';
@@ -706,14 +918,17 @@ const GroupChat = (() => {
       }
     }
     for (const t of group.turns) if (t.draft || (t.draftSteps && t.draftSteps.length)) {
+      // While permission is pending only the approval card can speak for the requested action.
+      const steps = t.approval ? (t.draftSteps || []).filter(step => step.done) : t.draftSteps || [];
+      if (!t.draft && !steps.length) continue;
       // a streaming reply keeps its row; only its flow moves (prose + the calls it made so far, like the one-on-one chat)
       const n = keep('dr:' + t.id, name(t.agentId) + colorOf(t.agentId), () => {
         const row = h('article', { class: 'gc-message cmsg agent draft' }), body = h('div', { class: 'body' }); const color = colorOf(t.agentId);
         if (color) { row.style.setProperty('--gc-c', color); body.style.setProperty('--rail', color); }
         row.append(h('span', { class: 'who' }, name(t.agentId).toUpperCase()), body); row._gcBody = body; return row;
       });
-      const draftSig = JSON.stringify([t.draft || '', t.draftSteps || []]);
-      if (n._gcBody && n._gcDraftSig !== draftSig) { n._gcDraftSig = draftSig; renderFlow(n._gcBody, t.draft || '', t.draftSteps || [], fileRefs(group.id, t.agentId, 'draft:' + t.id), null, true); }
+      const draftSig = JSON.stringify([t.draft || '', steps]);
+      if (n._gcBody && n._gcDraftSig !== draftSig) { n._gcDraftSig = draftSig; renderFlow(n._gcBody, t.draft || '', steps, fileRefs(group.id, t.agentId, 'draft:' + t.id, group.projectRoot), null, true); }
     }
     for (let i = 0; i < nodes.length; i++) { const cur = log.children[i]; if (cur !== nodes[i]) log.insertBefore(nodes[i], cur || null); }
     while (log.children.length > nodes.length) log.lastElementChild.remove();
@@ -746,65 +961,37 @@ const GroupChat = (() => {
       if (arrived && sc && arrived.getBoundingClientRect) sc.scrollTop += (arrived.getBoundingClientRect().top - sc.getBoundingClientRect().top) / layoutScale(sc) - 4;
       trayEdge(sc);
     });
-    setGroupPlaceholder();
     const states = $('gc-states'), stateNodes = [];
-    const VERB = { queued: 'queued', held: 'ready', connecting: 'connecting…', running: 'working', 'waiting for answer': 'waiting for your answer', 'waiting for approval': 'needs approval', stopping: 'stopping', failed: 'failed', unfinished: 'did not finish', interrupted: 'interrupted', stopped: 'stopped' };
-    /* A TURN THAT ENDED BADLY SAYS WHY (support report 2026-11-20: every group turn read "LARRY failed · RETRY" and nothing
-       else, while the turn carried its reason — the provider's own refusal — the whole time). A failed or interrupted turn's
-       reason goes through the same classifier the one-on-one chat uses (Friendly.friendlyError: "ChatGPT won't run X on
-       your account — pick a different model…"); a reason it does not recognise is shown as the station recorded it, never
-       swapped for a generic "try again". An unfinished turn's reason is already RunOutcome's sentence. */
-    /* A reason the classifier does not know is still shown as recorded, but readable and safe (audit 11-22): a provider's
-       JSON body says its own "message", not the braces around it; a key-shaped token is hidden; a path on this computer is
-       cut to its file name (the row is on screen, and in screenshots people send us). */
-    const plainReason = raw => {
-      let s = raw;
-      const m = /"message"\s*:\s*"((?:[^"\\]|\\.){4,}?)"/.exec(s), brace = s.indexOf('{');
-      if (m && brace >= 0) s = s.slice(0, brace).replace(/[\s:—-]+$/, '') + (brace > 0 ? ' — ' : '') + m[1].replace(/\\(.)/g, '$1');
-      return s
-        .replace(/\b(?:sk|pk|rk|ghp|gho|xox[abp])[-_][A-Za-z0-9_-]{12,}/gi, '[key hidden]')
-        .replace(/\b[A-Za-z0-9_-]{32,}\b/g, '[hidden]')
-        .replace(/(?:[A-Za-z]:\\|\\\\|\/(?:Users|home|root|var|tmp|private|mnt|opt)\/)[^\s'"]*?([^\\/\s'"]+)(?=['"\s,;)]|$)/g, '…$1');
-    };
-    const endedWhy = t => {
-      const raw = String(t.reason || '').trim();
-      if (!raw || !['failed', 'interrupted', 'unfinished'].includes(t.state)) return '';
-      if (t.state === 'unfinished') return raw.slice(0, 300);
-      if (typeof Friendly === 'undefined' || !Friendly.friendlyError) return plainReason(raw).slice(0, 300);
-      const v = Friendly.friendlyError(new Error(raw), null, { engineAlive: true });
-      // a timeout is not the Commander's STOP: the one-on-one classifier reads "aborted due to timeout" as a user abort
-      if (v && v.kind === 'user_abort' && /time(?:d)?[\s-]?out/i.test(raw)) return 'the model took too long to answer (timed out)';
-      return (v && v.kind !== 'unknown' && v.userMessage ? v.userMessage : plainReason(raw)).slice(0, 300);
-    };
     const pendingQ = (group.questions || []).find(q => q.state === 'pending');
     const needsYou = t => t.state === 'waiting for approval' || t.state === 'held' || (t.state === 'queued' && group.paused);
     let continueShown = false;
-    for (const t of group.turns.slice(-15).sort((a, b) => needsYou(b) - needsYou(a))) {
+    const visible = group.turns.filter(t => ['queued', 'held', 'connecting', 'running', 'waiting for approval', 'waiting for answer', 'stopping'].includes(t.state)
+      || (needsRetry(t) && t.origin === latestOrigin));
+    for (const t of visible.sort((a, b) => needsYou(b) - needsYou(a))) {
       if (t.state === 'waiting for answer' && (group.questions || []).some(q => q.turnId === t.id && q.state === 'pending')) continue;
-      const needsAttention = ['queued', 'held', 'queued', 'held', 'connecting', 'running', 'waiting for approval', 'waiting for answer', 'stopping'].includes(t.state) ||
-        (t === group.turns.at(-1) && ['failed', 'unfinished', 'interrupted'].includes(t.state));
-      if (!needsAttention) continue;
       // review r8: a turn that did not finish (cut short, a limit, an empty reply, a refusal) is held in the hold tone, never the failure red
       const tone = ['failed', 'interrupted'].includes(t.state) ? ' bad' : ['held', 'waiting for approval', 'queued', 'stopped', 'unfinished'].includes(t.state) ? ' hold' : '';
       const showContinue = t.state === 'queued' && group.paused && !continueShown; if (showContinue) continueShown = true;
-      const rowSig = JSON.stringify([t.state, t.reason, t.quiet, t.agentId, t.approval, tone, group.paused, showContinue, pendingQ && pendingQ.agentId, name(t.agentId), colorOf(t.agentId)]);
+      const activity = t.state !== 'running' ? '' : t.reasoning ? 'thinking'
+        : t.draftSteps?.some(step => !step.done) ? 'using a tool' : t.draft ? 'responding' : 'working';
+      const rowSig = JSON.stringify([activity, t.summary, t.state, t.reason, t.quiet, t.agentId, t.approval, tone, group.paused, showContinue, pendingQ && pendingQ.agentId, name(t.agentId), colorOf(t.agentId)]);
       const kept = stateRows.get(t.id);
       if (kept && kept._gcSig === rowSig) { stateNodes.push(kept); continue; }
-      const row = h('div', { class: 'gc-state' + tone, 'data-turn-id': t.id });
+      const row = h('div', { class: 'gc-state' + tone + (needsRetry(t) ? ' gc-failed-turn' : ''), 'data-turn-id': t.id });
       row._gcSig = rowSig; stateRows.set(t.id, row); stateNodes.push(row);
       // a queued turn says WHY it waits: the pause, or a question someone else owes an answer to
       const what = t.quiet && ['connecting', 'running'].includes(t.state) ? 'no recent activity; still running'
         : t.state === 'queued' && group.paused ? 'paused — CONTINUE runs it, or send a new message'
         : t.state === 'queued' && pendingQ && pendingQ.agentId !== t.agentId ? 'waits for your answer to ' + name(pendingQ.agentId)
         : t.reason && t.state === 'queued' ? t.reason
-        : endedWhy(t) ? VERB[t.state] + ' — ' + endedWhy(t) : VERB[t.state] || t.state;
+        : activity || (endedWhy(t) ? VERB[t.state] + ' — ' + endedWhy(t) : VERB[t.state] || t.state);
       const phrase = t.approval && typeof Chat !== 'undefined' && Chat.consentPhrase ? String(Chat.consentPhrase(t.approval) || '').trim() : '';
       const said = t.approval ? (phrase ? 'wants to ' + phrase : 'needs approval: ' + String(t.approval.tool || 'an action')) : what;
-      row.append(h('span', { class: 'gc-dot', 'aria-hidden': 'true' }, '●'), h('span', { class: 'gc-verb', style: colorOf(t.agentId) && (!tone || t.approval) ? 'color:' + colorOf(t.agentId) : '' }, name(t.agentId)), h('span', { class: t.approval ? 'gc-what gc-asks' : 'gc-what' }, said));
+      row.append(h('span', { class: 'gc-dot', 'aria-hidden': 'true' }, '●'), h('span', { class: 'gc-verb', style: colorOf(t.agentId) && (!tone || t.approval) ? 'color:' + colorOf(t.agentId) : '' }, name(t.agentId) + (t.summary ? ' · comparison' : '')), h('span', { class: t.approval ? 'gc-what gc-asks' : 'gc-what' }, said));
       if (showContinue) row.append(button('CONTINUE', () => action('resume')));
       if (t.state === 'held' && t.reason) row.append(h('span', { class: 'gc-what' }, t.reason));
       if (t.state === 'held') row.append(button('CONTINUE', () => action('continue')));
-      if (['failed', 'unfinished', 'interrupted', 'stopped'].includes(t.state)) row.append(button('RETRY', () => action('retry', { turnId: t.id })));
+      if (needsRetry(t)) row.append(retryKey(t));
       if (t.approval) {
         // the keys first (line one), the argument text under them: a short window clips text, never the decision
         const keys = [], gid = group.id, pid0 = t.approval.promptId, tool0 = String(t.approval.tool || '');
@@ -820,6 +1007,10 @@ const GroupChat = (() => {
           keys.push(k);
         });
         const keyRow = h('div', { class: 'gc-ok-row' }); keyRow.append(...keys); row.append(keyRow);
+        if (Number.isFinite(t.approval.expiresAt)) {
+          const at = new Date(t.approval.expiresAt);
+          row.append(h('time', { class: 'gc-expiry', datetime: at.toISOString() }, 'Answer by ' + at.toLocaleTimeString()));
+        }
         // every character of the request is one click away under the keys — exactly where the desk card offers it
         // (Chat.consentInspect: a file change as a file, a command as a command; none for a login or a station sentence)
         const ins = typeof Chat !== 'undefined' && Chat.consentInspect ? Chat.consentInspect(t.approval) : null;
@@ -858,7 +1049,8 @@ const GroupChat = (() => {
     if (Chat.refreshGroupControls) Chat.refreshGroupControls();
     // follow the newest message LAST: the turn-state, question and file strips below the log were just rebuilt, and
     // they take height from it — scrolling before they grew left the newest reply hidden under them
-    if (bottom) log.scrollTop = log.scrollHeight;
+    const newest = group.messages.at(-1), draft = group.turns.find(t => t.draft || t.draftSteps?.length);
+    settleTranscript(log, anchor, [newest?.id, draft?.id, draft?.draft?.length, draft?.draftSteps?.length, visible.filter(needsRetry).map(t => t.id)].join('|'));
   }
   function renderMessageAttachments(row, id, files) {
     const view = h('div', { class: 'chat-attach-view gc-attachments', 'aria-label': 'Message attachments' });
@@ -882,6 +1074,7 @@ const GroupChat = (() => {
   }
   function recipientLabel() {
     const e = $('gc-recipients'); e.replaceChildren();
+    showMode();
     if (!selected.length) return;
     e.append(document.createTextNode('to'), h('span', { class: 'gc-to' }, selected.map(name).join(', ')));
     e.append(button('✕', () => { selected = []; replyTo = null; recipientLabel(); }));
@@ -914,8 +1107,8 @@ const GroupChat = (() => {
     // The ledger appends immutable versions in publication order (including equal timestamps).
     return versions[versions.length - 1];
   }
-  function fileRefs(groupId, agentId, messageId) {
-    const own = (typeof Chat !== 'undefined' && Chat.workspaceFileRefs) ? Chat.workspaceFileRefs(agentId, 'group:' + groupId + ':' + messageId) : null;
+  function fileRefs(groupId, agentId, messageId, projectRoot) {
+    const own = (typeof Chat !== 'undefined' && Chat.workspaceFileRefs) ? Chat.workspaceFileRefs(agentId, 'group:' + groupId + ':' + messageId, projectRoot || null) : null;
     return {
       // Resolve against the latest ledger at click time, while retaining this message's author/version.
       // Capture runs before the workspace opener, so a published immutable copy takes precedence.
@@ -1010,7 +1203,7 @@ const GroupChat = (() => {
     const g = await api(general ? { op: 'create', id, members, leadId: lead, title, ...(ask ? { history: [{ role: 'user', content: ask.content, ts: ask.ts }], originalAgentId: lead } : {}), ...kick }
       // only the dialogue: the local markers (a run-failed / stopped line, a history-cap marker, a status line) are this
       // page's records, not anyone's words — imported, every member would read them as the lead's (chat.js historyWindowFrom)
-      : { op: 'create', id, conversionKey: origin.id, history: (origin.history || []).filter(m => !(m && (m.truncated || m.sys || m.error))), originalAgentId: lead, members, leadId: lead, title, ...kick });
+      : { op: 'create', id, conversionKey: origin.id, ...(origin.projectRoot ? { projectRoot: origin.projectRoot } : {}), history: (origin.history || []).filter(m => !(m && (m.truncated || m.sys || m.error))), originalAgentId: lead, members, leadId: lead, title, ...kick });
     adopt(g); save();
     const still = !active || active.id === origin.id;
     // the words in the message box travel with the conversation — what is in it NOW if you stayed (you may have kept
@@ -1258,6 +1451,10 @@ const GroupChat = (() => {
     if (busy || !active || active.conversationMode !== 'group' || (!String(value || '').trim() && !options.attachments?.length)) return false;
     const id = active.id, agentId = options.attachmentAgent || active.agentId, paused = group?.paused;
     const reply = replyTo, recipients = [...selected], key = draftKey || (draftKey = uid()); busy = true;
+    const projectRoot = active.projectRoot || group?.projectRoot;
+    const { addressed, everyone } = addresses(value);
+    const round = !addressed && !reply && !recipients.length && mode !== 'lead';
+    const independent = mode === 'independent' && (round || everyone);
     try {
       const question = (group?.questions || []).find(q => q.state === 'pending');
       // a plain reply — or one aimed at the asker (their name clicked) — answers the waiting question
@@ -1271,7 +1468,7 @@ const GroupChat = (() => {
         const response = await fetch('/api/file?agent=' + encodeURIComponent(agentId) + '&path=' + encodeURIComponent(file.path));
         if (!response.ok) throw new Error('Could not share ' + file.name);
         const bytes = new Uint8Array(await response.arrayBuffer());
-        if (bytes.length > 1024 * 1024) throw new Error('Group files currently support up to 1 MiB; ' + file.name + ' is still attached.');
+        if (bytes.length > 8 * 1024 * 1024) throw new Error('Group files can be up to 8 MiB each. ' + file.name + ' is still attached.');
         let binary = ''; for (const byte of bytes) binary += String.fromCharCode(byte);
         const uploaded = await api({ op: 'attach', id, key: file.id, name: file.name, content: btoa(binary) });
         const artifact = uploaded.artifacts.find(a => a.attachmentKey === file.id && a.agentId === 'user');
@@ -1280,7 +1477,9 @@ const GroupChat = (() => {
       }
       // a paused group (E-STOP, a restart, PAUSE) resumes INSIDE the send, only once the message is valid
       const result = await api({ op: 'send', id, key, text: String(value || '').trim() || 'Please review the attached files.', replyTo: reply,
-        recipients: /(?:^|\s)@/.test(value) ? [] : recipients, artifactIds, ...(paused ? { resume: true } : {}) });
+        recipients: addressed ? [] : recipients, artifactIds, ...(paused ? { resume: true } : {}),
+        ...(projectRoot ? { projectRoot } : {}), ...(round ? { all: true } : {}),
+        ...(independent ? { independent: true, summarize: true } : {}) });
       for (const file of options.attachments || []) sharedAttachments.delete(id + ':' + file.id);
       composerDrafts.delete(id);
       if (active?.id === id) { group = result; closeMentions(); selected = []; replyTo = null; draftKey = null; notice = ''; $('gc-notice').textContent = ''; paint(); }
@@ -1341,6 +1540,18 @@ const GroupChat = (() => {
       const footer = h('div', { class: 'gc-picker-footer' }), delta = h('span', { class: 'gc-delta', 'aria-live': 'polite' });
       const done = button('DONE', close); done.classList.add('primary');
       footer.append(delta, done); dialog.append(footer);
+      async function setLead(agentId) {
+        if (saving || !current || !current.members.includes(agentId) || current.leadId === agentId) return;
+        saving = agentId; status = 'Changing lead…'; statusOk = false; errors.textContent = ''; render();
+        try {
+          const result = await api({ op: 'configure', id: current.id, revision: current.revision, leadId: agentId });
+          if (result.leadId !== agentId) throw new Error('Lead change was not confirmed. Reopen the group and try again.');
+          current = result; adopt(current); save();
+          if (active?.id === current.id) { group = current; lastPaint = ''; paint(); }
+          status = name(agentId) + ' leads · saved'; statusOk = true;
+        } catch (e) { errors.textContent = e.message || String(e); status = ''; }
+        finally { saving = null; if (dialog.isConnected) render(); }
+      }
       async function change(agentId, add) {
         if (saving) return;
         saving = agentId; errors.textContent = ''; status = (add ? 'adding ' : 'removing ') + name(agentId) + '…'; statusOk = false; render();
@@ -1365,7 +1576,15 @@ const GroupChat = (() => {
         if (typeof AgentPortraits !== 'undefined' && AgentPortraits.thumbHTML) pic.innerHTML = AgentPortraits.thumbHTML(App.agents?.().find(x => x.id === a.id) || a, 32, 38, 'gc-av');
         const idc = h('div', { class: 'gc-id' }); idc.append(h('span', { class: 'gc-nm' }, label(a.id)));
         r.append(led, pic, idc);
-        if (inChat && a.id === leadNow()) { r.append(h('span', { class: 'gc-lead', title: 'Answers when you do not @ anyone' }, 'lead')); return r; }
+        if (inChat && a.id === leadNow()) { r.append(h('span', { class: 'gc-lead', 'data-tip': 'Handles lead replies and comparisons' }, 'lead')); return r; }
+        if (inChat && current) {
+          const promote = button('MAKE LEAD', () => setLead(a.id));
+          promote.classList.add('gc-set-lead');
+          promote.setAttribute('aria-label', 'Make ' + label(a.id) + ' the lead');
+          promote.setAttribute('data-tip', 'Handles lead replies, comparisons and station tools for this chat');
+          if (saving) promote.setAttribute('disabled', '');
+          r.append(promote);
+        }
         const b = inChat ? button(saving === a.id ? 'REMOVING…' : '✕ REMOVE', () => change(a.id, false)) : button(saving === a.id ? 'ADDING…' : '+ ADD', () => change(a.id, true));
         b.setAttribute('aria-label', (inChat ? 'Remove ' : 'Add ') + label(a.id) + (inChat ? ' from this chat' : ' to this chat'));
         if (saving) b.setAttribute('disabled', '');
@@ -1380,7 +1599,8 @@ const GroupChat = (() => {
         for (const r of [...inList.children, ...outList.children]) r.hidden = !!q && !r.dataset.agentName.includes(q);
         outEmpty.replaceChildren();
         if (!outs.length) { outEmpty.append('Your whole crew is already in this chat. Recruit more under CREW.'); }
-        hint.replaceChildren('Talk to one agent with ', h('b', {}, '@name'), '. Without an @, ', h('b', {}, name(leadNow())), ' answers. Everyone here sees the whole conversation and its shared files.');
+        hint.replaceChildren('Talk to one agent with ', h('b', {}, '@name'), '. ', h('b', {}, name(leadNow())), ' leads. Members see conversation history and shared files.');
+        if (current?.projectRoot || (!isGeneral(origin) && origin?.projectRoot)) hint.append(' Project folder access follows each agent’s permissions.');
         if (current) shown = current.members.join('\n') + '|' + current.leadId;
         delta.textContent = status || (current ? ins.length + (ins.length === 1 ? ' agent' : ' agents') + ' in this chat' : '+ ADD starts a group chat');
         delta.classList.toggle('ok', statusOk);

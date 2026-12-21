@@ -111,7 +111,37 @@ const group = (members, extra = {}) => ({ id: 'direct', title: 'Direct', members
   assert.deepEqual([...app.sent.filter(s => s.body && s.body.op === 'configure').at(-1).body.members], ['agent', 'third'], '✕ REMOVE saves at once');
   assert.match(text(app.find('gc-picker')), /Peer left · saved/);
   assert.ok(!app.button('Remove Lead from this chat'), 'the lead cannot be removed');
+  // Real mode controls, dispatch and server-confirmed lead changes share the same open conversation.
+  let owner = 'agent';
+  app.request((url, b) => {
+    if (b?.op === 'configure') { assert.equal(b.revision, rev); owner = b.leadId; rev++; }
+    return Promise.resolve(ok(group(members, { revision: rev, leadId: owner })));
+  });
+  await app.click('Make Third the lead');
+  assert.equal(owner, 'third');
+  assert.equal(app.workstreams.get('direct').agentId, 'third');
+  assert.ok(!app.button('Remove Third from this chat') && app.button('Remove Lead from this chat'));
   await app.click('DONE');
+  const send = async text => {
+    await app.type(text);
+    assert.ok(await app.ctx.GroupChat.sendText(text));
+    const sent = app.sent.at(-1).body;
+    assert.equal(sent.op, 'send');
+    return sent;
+  };
+  assert.equal((await send('Hi lead')).all, undefined, 'older conversations default to the lead');
+  await app.click('Discussion');
+  const discussion = await send('One round');
+  assert.equal(discussion.all, true); assert.equal(discussion.independent, undefined);
+  await app.click('Independent');
+  const round = await send('Separate opinions');
+  assert.ok(round.all && round.independent && round.summarize);
+  const single = await send('@Third just you');
+  assert.ok(!single.all && !single.independent && !single.summarize);
+  assert.ok((await send('@all everyone')).summarize);
+  assert.ok((await send('Example `@Third`')).all);
+  await app.click('Lead');
+  assert.ok(!(await send('Back to lead')).all);
 
   // ---- the General home stream is never converted: a fresh group opens beside it ----
   const home = await boot({ general: true });
