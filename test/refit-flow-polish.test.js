@@ -201,7 +201,10 @@ for (const state of [{tool:'select',drag:{mode:'propmove'},dragPid:7},{tool:'bel
   const lib = vm.runInNewContext(code + '\nBuildLibrary', { document, IntersectionObserver });
   const grid = { isConnected:true, children:[], appendChild(page) { this.children.push(page); } };
   const active = new Set(), drawn = [];
-  const watch = lib.pageShelf({}, grid, Array.from({length:465}, (_,i) => i), (page, specs) => {
+  const host = { clientHeight:400, scrollHeight:19455, top:0, get scrollTop(){return this.top;},
+    set scrollTop(y){this.top=Math.min(y,this.scrollHeight-this.clientHeight);} };
+  const watch = lib.pageShelf(host, grid, Array.from({length:465}, (_,i) => i), (page, specs) => {
+    if (specs[0]===444) host.scrollHeight+=13; // a label wraps on the penultimate page
     page.children.push(...specs);
     specs.forEach(id => active.add(id));
     return { draw: () => drawn.push(specs[0]), release: () => specs.forEach(id => active.delete(id)) };
@@ -218,6 +221,16 @@ for (const state of [{tool:'select',drag:{mode:'propmove'},dragPid:7},{tool:'bel
   pages[10].onfocusout();
   update([at(23,true)]);
   assert.ok(!active.has(120) && !active.has(132) && active.has(276) && !pages[10].children.length, 'distant pages released');
+  host.scrollTop=19054;
+  update([at(23,false),at(37,true),at(38,true)]);
+  assert.equal(host.scrollTop,19068,'one wheel movement to the end still reaches the last card when rows expand');
+  update([at(37,false),at(38,false)]);
+  host.scrollTop=19058;
+  update([at(37,true),at(38,true)]);
+  assert.equal(host.scrollTop,19058,'do not pull a user near the end down to the last row');
+  host.scrollTop=0;
+  update([at(37,false),at(38,false)]);
+  assert.equal(host.scrollTop,0,'scrolling up is never cancelled');
   for (let i = 1; i < pages.length; i++) {
     update([at(i-1,false),at(i,true),at(23,false)]);
     assert.ok(active.size <= 48, 'bounded while scrolling');

@@ -295,7 +295,12 @@ const BuildLibrary = (() => {
         const i = pages.indexOf(e.target);
         if (e.isIntersecting) near.add(i); else near.delete(i);
       }
+      // A wheel jump can reach the old bottom just before a wrapped label
+      // expands the rows above it. Allow for fractional zoom rounding.
+      const atEnd = near.has(pages.length - 1) && host.scrollTop > 0 &&
+        host.scrollHeight - host.clientHeight - host.scrollTop <= 2;
       sync();
+      if (atEnd) host.scrollTop = host.scrollHeight;
     }, { root:host, rootMargin:'240px 0px' });
     for (let start = 0; start < specs.length; start += size) {
       const page = document.createElement('div'), index = pages.length;
