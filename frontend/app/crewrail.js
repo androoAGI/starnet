@@ -81,7 +81,7 @@ const CrewRail = (() => {
     menu=document.createElement('nav');
     menu.id='cf-menu'; menu.setAttribute('aria-label','Rooms and conversations');
     menu.innerHTML='<div id="cf-rooms"></div>'+
-      button('back','‹ Back to crew');
+      '<button type="button" data-cf="back" aria-label="Back to crew">‹<span> Back to crew</span></button>';
     left.querySelector('h3').after(menu);
     access=document.createElement('div');
     access.className='cf-access';
@@ -118,6 +118,8 @@ const CrewRail = (() => {
     stack.id='cf-stack';
     $('crew').before(stack);
     stack.append($('crew'),$('ws-wrap'));
+    // Keep the project heading and its real Add key beside Back, outside the scrolling folders.
+    menu.append($('ws-wrap').querySelector('.ws-head'));
     tools=document.createElement('div');
     tools.id='cf-tools';
     // Same body-level menu and keyboard behavior as session actions.
@@ -180,6 +182,7 @@ const CrewRail = (() => {
         (!mode && !waiting && rooms.hidden) || !$('screen-game').classList.contains('active') ||
         document.querySelector('#terms .term:not(.term-suspended)') || (event.target.closest('input,textarea,[contenteditable]') && !menu.contains(event.target) && event.target!==$('ws-search'))) return;
       if(event.target===search && !mode && search.value) return;
+      if(mode==='projects' && event.target.closest('.ws-menu')) return;
       event.preventDefault();event.stopPropagation();
       if(mode) back();
       else if(waiting) {waiting=false;sync();}

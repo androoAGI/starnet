@@ -34,6 +34,13 @@ const rows = P.toRows(apiProjects, NOW);
 A.eq(rows.length, 3, 'every API row is rendered (a revoked row is NOT hidden)');
 
 A.eq(rows[0].name, 'repo', 'row name is the basename');
+A.eq(rows[0].location, '/home/me', 'location omits the project already named on the row');
+A.eq(rows[2].location, 'C:\\proj', 'drive and parent survive on short paths');
+const location = displayPath => P.toRows([{ displayPath }])[0].location;
+A.eq(location('C:\\folder\\'), 'C:\\', 'a root-level project keeps the drive separator');
+A.eq(location('/repo/'), '/', 'a root-level POSIX project keeps the slash');
+A.eq(location('C:\\Users\\operator\\Studio\\Design\\Atlas'), '...\\Studio\\Design', 'long paths keep the nearest two whole folders');
+A.eq(location('/home/user/work/Design/Atlas'), '.../work/Design', 'POSIX tail keeps the original separator');
 A.eq(rows[0].blessed, true, 'blessed row stays blessed');
 A.eq(rows[0].state, 'blessed', 'blessed state');
 A.eq(rows[0].isGitRepo, true, 'git flag carried');
@@ -136,10 +143,14 @@ A.ok(/filter\(x => x && x\.root && !x\.blessed\)/.test(addProject),
   'discovery suggestions omit already-granted roots');
 
 /* ---------- project rail accessibility: every clickable row is keyboard + AT reachable ---------- */
-A.ok(/class="ws-row proj-row[\s\S]{0,300}tabindex="0" role="button" aria-label=/.test(appSrc),
+const overview = P.overviewRow(rows[0], { selected: true, activeId: 'chat', icon: '', esc: String,
+  sess: ['chat', 'two', 'three', 'four'].map(id => ({ id, title: id, rel: '1m' })) });
+A.ok(/class="ws-row proj-row[\s\S]{0,300}tabindex="0" role="button" aria-label=/.test(overview),
   'project overview rows are named keyboard buttons');
-A.ok(/class="proj-sess[\s\S]{0,300}tabindex="0" role="button" aria-label=/.test(appSrc),
+A.ok(/class="proj-sess[\s\S]{0,300}tabindex="0" role="button" aria-label=/.test(overview),
   'project preview sessions and overflow rows are named keyboard buttons');
+A.ok(overview.includes('project-selected') && overview.includes('proj-sess on') && overview.includes('proj-more'),
+  'the selected project, active conversation and overflow remain distinguishable');
 A.ok(/proj-sess-full[\s\S]{0,260}tabindex="0" role="button" aria-label=/.test(appSrc),
   'entered-project session rows are named keyboard buttons');
 A.ok(/li\.onkeydown[\s\S]{0,240}e\.key === 'Enter'[\s\S]{0,160}li\.click\(\)/.test(appSrc),
@@ -194,6 +205,16 @@ async function renderingRegression() {
   A.ok(list.innerHTML.includes('repo project') && list.innerHTML.includes('plain project, access revoked'), 'nonempty trusted and revoked overview renders actual accessible rows');
   A.ok(!list.innerHTML.includes('loading projects'), 'successful nonempty response ends loading');
   A.eq(ctx.lastConfirmedProjects.length, 3, 'success retains rendered rows for stale fallback');
+  A.ok(list.innerHTML.includes('aria-description="/home/me/repo"'), 'the full folder path remains available to assistive technology');
+  let late;
+  ctx.fetch = () => new Promise(resolve => { late = resolve; });
+  await refresh();
+  A.ok(list.innerHTML.includes('repo project'), 'refresh does not blink the existing list away');
+  ctx.fetch = async () => ({ ok: true, json: async () => ({ projects: apiProjects }) });
+  await refresh();
+  late({ ok: true, json: async () => ({ projects: [] }) });
+  await new Promise(resolve => setImmediate(resolve));
+  A.eq(ctx.lastConfirmedProjects.length, 3, 'a late read cannot undo a newer project list');
   ctx.fetch = async () => { throw Error('offline'); };
   await refresh();
   A.ok(list.innerHTML.includes('showing the last confirmed list') && list.innerHTML.includes('repo project'), 'offline refresh preserves real project rows with stale warning');

@@ -31,16 +31,21 @@ const ProjectHome = (() => {
   function setup() {
     if (panel) return;
     panel = el('section', 'project-home'); panel.hidden = true; panel.setAttribute('aria-label', 'Project controls');
-    panel.innerHTML = '<div class="ph-view-head"><button class="btn ph-back">‹ Back to chat</button><span class="ph-view-title"></span></div>' +
-      '<p class="ph-notice" role="status"></p><section class="ph-crew"><p>Preferred crew <span class="ph-crew-count"></span></p><p class="ph-help">The orchestrator can also bring in other station agents.</p><div class="ph-crew-list"></div><button class="btn ph-save">SAVE CREW</button><span class="ph-crew-note" role="status"></span></section>' +
-      '<section class="ph-history"><p class="ph-empty">No delegated work yet.</p><div class="ph-activity"></div></section>';
-    document.getElementById('chat-panel').insertBefore(panel, document.getElementById('chat-log'));
+    panel.innerHTML = '<p class="ph-notice" role="status"></p>' +
+      '<section class="ph-crew"><div class="ph-heading">Preferred crew <span class="ph-crew-count"></span></div>' +
+      '<p class="ph-help">The orchestrator can still bring in other agents.</p><div class="ph-crew-list"></div>' +
+      '<div class="ph-save-row"><span class="ph-crew-note" role="status"></span><button class="btn ph-save">SAVE CREW</button></div></section>' +
+      '<section class="ph-history"><div class="ph-heading">Delegated work</div><p class="ph-empty">No delegated work yet.</p><div class="ph-activity"></div></section>';
+    // Keep the identity line intact, and keep the conversation context next to its transcript.
+    const comms = document.getElementById('chat-panel');
+    comms.insertBefore(panel, document.getElementById('cf-context') || document.getElementById('chat-log'));
     updates = el('div', 'ph-updates'); updates.setAttribute('aria-label', 'Agent updates');
-    actions = el('div', 'ph-actions'); actions.hidden = true;
+    actions = el('nav', 'ph-actions ph-nav'); actions.hidden = true; actions.setAttribute('aria-label', 'Project views');
+    const chat = el('button', 'btn ph-back', 'CHAT');
     const crew = el('button', 'btn ph-crew-toggle', 'CREW'), activity = el('button', 'btn ph-history-toggle', 'ACTIVITY');
+    chat.onclick = () => showView('');
     crew.onclick = () => showView('crew'); activity.onclick = () => showView('activity');
-    actions.append(crew, activity); document.getElementById('comms-idbar').appendChild(actions);
-    panel.querySelector('.ph-back').onclick = () => { showView(''); activity.focus(); };
+    actions.append(chat, crew, activity); comms.insertBefore(actions, panel);
     panel.querySelector('.ph-save').onclick = saveCrew;
   }
   function showView(next) {
@@ -48,7 +53,8 @@ const ProjectHome = (() => {
     document.getElementById('chat-log').hidden = !!next;
     panel.querySelector('.ph-crew').hidden = next !== 'crew';
     panel.querySelector('.ph-history').hidden = next !== 'activity';
-    panel.querySelector('.ph-view-title').textContent = next === 'crew' ? 'Project crew' : 'Activity';
+    panel.scrollTop = 0;
+    actions.querySelector('.ph-back').setAttribute('aria-pressed', String(!next));
     actions.querySelector('.ph-crew-toggle').setAttribute('aria-pressed', String(next === 'crew'));
     actions.querySelector('.ph-history-toggle').setAttribute('aria-pressed', String(next === 'activity'));
   }
@@ -63,6 +69,7 @@ const ProjectHome = (() => {
     if (panel) { showView(''); actions.hidden = true; updates.remove(); }
     // ORG P26: the project home hands the title back — the open session's name, never a bare 'COMMS'
     const title = document.getElementById('comms-title'); title.removeAttribute('data-session');
+    delete title.dataset.project;
     if (typeof Chat !== 'undefined' && Chat.paintTitle) Chat.paintTitle(); else title.textContent = 'COMMS';
     document.getElementById('comms-idbar').classList.remove('ph-project');
   }
@@ -85,32 +92,53 @@ const ProjectHome = (() => {
         if (!Workstreams.get(homeId)) Workstreams.adopt({ ...data.session, revive: true });
         App.persist(); App.openWorkstream(homeId);
       }
-      actions.hidden = false; render(data); poll(token);
-    } catch (error) { if (token === epoch) notice('Could not open project. ' + error.message + ' Select the project to retry.'); }
+      render(data); actions.hidden = false; poll(token);
+    } catch (error) {
+      if (token !== epoch) return;
+      root = homeId = '';
+      document.getElementById('comms-idbar').classList.remove('ph-project');
+      notice('Could not open project. ' + error.message + ' Select the project to retry.');
+    }
+  }
+  function countCrew() {
+    const n = panel.querySelectorAll('.ph-crew-list input:checked').length;
+    panel.querySelector('.ph-crew-count').textContent = n ? n + ' selected' : 'Any station agent';
   }
   function render(data) {
     const log = document.getElementById('chat-log');
     if (updates.parentNode !== log) log.appendChild(updates);
     notice(data.project.blessed ? '' : 'Folder access is revoked. Re-add this folder before starting new work.');
-    const title = document.getElementById('comms-title'); title.removeAttribute('data-session'); title.removeAttribute('data-tip');
-    title.textContent = data.project.name || root.split(/[\\/]/).pop();
+    paintTitle(data.project.displayPath || root);
     const crewList = panel.querySelector('.ph-crew-list');
-    const signature = JSON.stringify(data.crew.map(a => [a.id, a.name]));
-    if (!crewDirty && crewList.dataset.signature !== signature + JSON.stringify(data.project.preferredAgents)) {
-      crewList.replaceChildren(); crewList.dataset.signature = signature + JSON.stringify(data.project.preferredAgents);
+    const signature = JSON.stringify([data.crew, data.project.preferredAgents, data.project.blessed]);
+    if ((!crewDirty || !data.project.blessed) && crewList.dataset.signature !== signature) {
+      if (!data.project.blessed) { crewDirty = false; panel.querySelector('.ph-crew-note').textContent = ''; }
+      crewList.replaceChildren(); crewList.dataset.signature = signature;
+      const roster = new Map((App.agents?.() || []).map(a => [a.id, a]));
       for (const agent of data.crew.filter(a => a.id !== 'agent')) {
         const label = el('label', 'ph-crew-choice'), input = el('input'); input.type = 'checkbox'; input.value = agent.id;
         input.checked = (data.project.preferredAgents || []).includes(agent.id); input.disabled = !data.project.blessed;
-        input.onchange = () => { crewDirty = true; panel.querySelector('.ph-crew-note').textContent = 'Unsaved changes'; };
-        label.append(input, el('span', '', agent.name)); crewList.appendChild(label);
+        input.onchange = () => { crewDirty = true; countCrew(); panel.querySelector('.ph-crew-note').textContent = 'Unsaved changes'; };
+        const member = roster.get(agent.id);
+        const identity = el('span', 'ph-member'), name = el('span', 'ph-member-name', agent.name);
+        identity.appendChild(name);
+        if (member && typeof AgentPortraits !== 'undefined') {
+          const portrait = el('img', 'ph-portrait'); portrait.alt = '';
+          AgentPortraits.paint(portrait, member); label.appendChild(portrait);
+        }
+        const spec = member?.specialtyId && typeof Specialties !== 'undefined' && Specialties.get(member.specialtyId);
+        if (spec?.name && spec.name.toUpperCase() !== agent.name.toUpperCase()) identity.appendChild(el('span', 'ph-role', spec.name));
+        label.append(identity, input); crewList.appendChild(label);
       }
-      if (!crewList.children.length) crewList.appendChild(el('p', '', 'Recruit agents on the station to choose your preferred crew.'));
+      if (!crewList.children.length) crewList.appendChild(el('p', 'ph-empty', 'Recruit agents on the station to choose your preferred crew.'));
+      countCrew();
     }
-    panel.querySelector('.ph-save').disabled = !data.project.blessed;
-    panel.querySelector('.ph-crew-count').textContent = (data.project.preferredAgents || []).length ? '· ' + data.project.preferredAgents.length + ' selected' : '· Any station agent';
+    panel.querySelector('.ph-save').disabled = !data.project.blessed || !crewList.querySelector('input');
     const activity = data.activity || [], running = activity.filter(w => w.status === 'running').length;
-    actions.querySelector('.ph-history-toggle').textContent = running ? 'ACTIVITY · ' + running : 'ACTIVITY';
-    panel.querySelector('.ph-empty').hidden = activity.length > 0;
+    const activityKey = actions.querySelector('.ph-history-toggle');
+    const label = running ? 'ACTIVITY · ' + running : 'ACTIVITY';
+    if (activityKey.textContent !== label) activityKey.textContent = label;
+    panel.querySelector('.ph-history .ph-empty').hidden = activity.length > 0;
     const live = new Set(activity.map(w => w.id));
     for (const [id, card] of cards) if (!live.has(id)) { card.node.remove(); card.update.remove(); cards.delete(id); }
     for (const [index, worker] of activity.entries()) {
@@ -144,7 +172,7 @@ const ProjectHome = (() => {
     const node = el('details', 'ph-card'), summary = el('summary'), title = el('span', 'ph-task'), agent = el('span', 'ph-agent'), status = el('span', 'ph-status');
     const body = el('div', 'ph-card-body'), prompt = el('p'), result = el('pre', 'ph-result'), tools = el('p', 'ph-tools'), artifacts = el('p', 'ph-tools'), directions = el('pre', 'ph-directions'), controls = el('div', 'ph-controls');
     const input = el('textarea'); input.rows = 2; input.placeholder = 'Give this agent a direction…'; input.setAttribute('aria-label', 'Direction for this work');
-    const send = el('button', 'btn', 'SEND DIRECTION'), stop = el('button', 'btn', 'STOP WORK'), receipt = el('p', 'ph-receipt'); receipt.setAttribute('role', 'status');
+    const send = el('button', 'btn ph-send', 'SEND DIRECTION'), stop = el('button', 'btn ph-stop', 'STOP WORK'), receipt = el('p', 'ph-receipt'); receipt.setAttribute('role', 'status');
     summary.append(agent, status, title); controls.append(input, send, stop); body.append(prompt, result, tools, artifacts, directions, controls, receipt); node.append(summary, body);
     const update = el('button', 'ph-inline');
     update.onclick = () => { showView('activity'); node.open = true; node.scrollIntoView({ block: 'nearest' }); summary.focus(); };
@@ -183,6 +211,18 @@ const ProjectHome = (() => {
       if (token === epoch) poll(token);
     }, 2500);
   }
+  // Reuse the session readout. Replacing the header every poll also removed the first-request key.
+  function paintTitle(path) {
+    const title = document.getElementById('comms-title');
+    path = path || title.dataset.project || root;
+    if (!path || document.documentElement?.classList.contains('hud-view-activity')) return;
+    if (title.dataset.project === path && title.querySelector('.comms-session')) return;
+    title.removeAttribute('data-session');
+    title.dataset.project = path;
+    title.textContent = 'COMMS';
+    title.appendChild(el('span', 'comms-session', ' · ' + (path.split(/[\\/]/).filter(Boolean).pop() || path)));
+    title.setAttribute('data-tip', path);
+  }
   // owns(): the project home names the COMMS title while it is shown (Chat.paintTitle steps aside)
-  return { open, close, owns: () => !!root, onSession: id => { if (root && id !== homeId) close(); } };
+  return { open, close, paintTitle, owns: () => !!root, onSession: id => { if (root && id !== homeId) close(); } };
 })();
