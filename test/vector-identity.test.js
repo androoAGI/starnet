@@ -1031,7 +1031,7 @@ A.eq(ruleX('.prov-card:not([data-provider="starnet"]) > .prov-select::before'), 
 A.eq(ruleX('.prov-card:not([data-provider="starnet"]) > .prov-select > .prov-logo'), 'grid-column: 1; grid-row: 1; place-self: center;', 'the mark is centred in its seat');
 A.eq(ruleX('.prov-card:not([data-provider="starnet"]) > .prov-select > .prov-main'), 'grid-column: 2; grid-row: 1;', 'and the name keeps the second column');
 A.eq(ruleX('.prov-logo-starnet'), 'color: var(--ph);', 'the STARNET wordmark on its card is the theme colour, as the mark in the top bar is');
-A.eq(ruleX('.prov-card > .prov-accounts'), 'margin-top: 6px; padding-top: 12px; border-top: 1px solid var(--vx-hair); border-radius: 0;', 'a card’s accounts sit under one straight hairline');
+A.eq(ruleX('.prov-card > .prov-accounts'), 'background: var(--vx-well); box-shadow: var(--vx-read-shadow); border-radius: 8px;', 'a card’s accounts are rows in one dark tray, never a stack of boxes');
 A.eq(ruleX('.settings-pane .key-list > .key-row'), 'flex-wrap: wrap;', 'a saved key’s row may wrap');
 A.eq(ruleX('.settings-pane .key-list > .key-row > .key-main'), 'flex: 1 1 200px;', 'its name keeps 200px before the keys drop under it');
 A.eq(ruleX('.settings-pane .key-list > .key-row > .key-acts'), 'flex-direction: row; justify-content: flex-end; margin-left: auto;', 'and its actions are one row of keys at the far end, never a stack');

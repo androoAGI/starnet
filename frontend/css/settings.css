@@ -88,12 +88,7 @@
 .settings-console .prov-stat-why.soft { color: inherit; }   /* org P03: a neutral reason wears its NOT VERIFIED line's amber, not the alarm red */
 .settings-console .prov-key-edit, .settings-console .prov-oauth-inline { grid-column: 1 / -1; }
 /* subscription stacking: the CLAUDE CODE card's connected sign-ins + ＋ ADD ACCOUNT, full width under the card head */
-.settings-console .prov-accounts { grid-column: 1 / -1; display: grid; gap: 8px; margin-top: 4px; }
-.settings-console .prov-accounts .key-row { padding: 10px 12px; background: rgba(0,0,0,.12); flex-wrap: wrap; }
-.settings-console .prov-accounts .key-main { flex: 1 1 160px; }
-.settings-console .prov-accounts .key-mask { max-width: 100%; overflow-wrap: anywhere; }
-.settings-console .prov-accounts .key-acts { flex-direction: row; margin-left: auto; }
-.settings-console .prov-accounts .key-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.settings-console .prov-accounts { grid-column: 1 / -1; display: grid; }
 /* KIMI ACCOUNT REGION (#70): GLOBAL · kimi.ai / CHINA · kimi.com, full width under the card head */
 .settings-console .prov-region { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; font-size: 13px; line-height: 1.4; }
 .settings-console .prov-region .bb.sm.active[aria-pressed="true"] {   /* outranks the glass skin's .term :is(.bb.sm) paint */ border-color: var(--ph); background: rgba(var(--ph-rgb), .13); color: var(--ph-bright); }
@@ -190,9 +185,6 @@
   .settings-console .prov-select { grid-column:1; grid-row:1; }
   .settings-console .prov-addkey { grid-column:1; grid-row:2; justify-self:start; margin-left:calc(var(--prov-mark,30px) + 12px); }
   .settings-console .prov-stat,.settings-console .prov-card:not(:has(.prov-addkey)) .prov-stat { grid-column:1; grid-row:3; justify-content:flex-start; text-align:left; padding-left:calc(var(--prov-mark,30px) + 12px); }
-  .settings-console .prov-accounts { grid-row:4; }   /* the card's own status line stays above its accounts */
-  .settings-console .prov-region { grid-row:4; }
-  .settings-console .prov-card:has(.prov-region) .prov-accounts { grid-row:5; }
   /* the StarNet card has no 42px name indent to line up with; the key keeps its own padding (zeroing it pushed ↗ LINK
      STATION against its left edge) */
   .settings-console [data-provider="starnet"] .prov-addkey { margin-left:0; }
@@ -649,9 +641,6 @@
   & .prov-way :is(.key-meta,.key-meta b,.key-prov,.key-stat:not(.on),.prov-stat-t i) { color: var(--choice-sub) !important; }
   & .prov-way .key-edit input { max-width: 100%; min-width: 0; }
   & .prov-way .key-edit .dim { line-height: 1.25; }
-  & .prov-way .prov-card:has(.prov-stat[hidden]) { grid-template-rows: auto; gap: 5px 10px !important; }
-  & .prov-way .prov-card:has(.prov-stat[hidden]) .prov-select { grid-row: 1; }
-  & .prov-way .prov-card:has(.prov-stat[hidden]) .prov-addkey { align-self: center; }
   & .prov-way :is(.prov-stat-why, .dim, #credits-store .set-about) { color: var(--choice-sub) !important; }
   & .prov-way .prov-card { background: rgba(0,0,0,.24) !important; padding: 10px 12px !important; }
   & .prov-way .prov-select { min-height: 34px; align-self: center; }
@@ -671,10 +660,112 @@
   }
   & .prov-way .prov-select:focus-visible { outline: 1px solid var(--ph-bright); outline-offset: 2px; }
   & .set-option > summary .ms-h { display: block !important; min-width: 0; }
+
+  /* THE PROVIDER CARD (Andrew 12-22: "horrendously ugly and unacceptable to look at"). Its head is one line: mark, name,
+     keys, with at most the model it runs and one status under the name. Its accounts are rows in one tray, each on the
+     same three columns: lamp, who, state. A fact is said once, in plain type; colour is only for what needs the player.
+     No chip, no box in a box. (The STARNET card keeps its own dress.) */
+  & .prov-way .prov-card:not([data-provider="starnet"]) {
+    grid-template-columns: minmax(0,1fr) auto; grid-template-rows: auto; gap: 0 12px;
+    min-height: 0; padding: 12px !important; opacity: 1;
+    & > * { grid-column: 1 / -1; margin-top: 12px; }
+    & > .prov-select { grid-area: 1 / 1; margin: 0; align-self: center; }
+    & > :is(.prov-keys,.prov-addkey) { grid-area: 1 / 2; margin: 0; align-self: center; }
+    & > .prov-keys { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+    & > .prov-keys:empty { display: none; }
+    & .prov-keys > .prov-addkey { margin: 0; align-self: auto; }
+    & .prov-main { display: flex; flex-direction: column; gap: 3px; }
+    & .prov-stat {
+      display: flex; justify-content: flex-start; align-items: flex-start; align-self: stretch; gap: 9px; padding: 0;
+      text-align: left; color: var(--choice-sub); letter-spacing: .3px;
+    }
+    & .prov-stat-t i { display: inline; font-size: inherit; margin-left: 10px; }
+    & .prov-stat .conn-dot { margin-top: 5px; }
+    & .prov-stat-t { line-height: 1.25; }
+    & .prov-stat-why { margin: 0; }
+    & .prov-use { color: var(--choice-sub); font-size: var(--sn-type-meta); line-height: 1.25; overflow-wrap: anywhere; }
+    & .key-stat { letter-spacing: .3px; font-size: inherit; }
+  }
+  & .prov-way :is(.prov-badge,.key-stat.on) {
+    padding: 0; background: none; color: var(--ph-bright); font-size: inherit; letter-spacing: .6px;
+  }
+  & .prov-way .prov-use .prov-badge::before {
+    content: ''; display: inline-block; width: 7px; height: 7px; margin: 0 9px 2px 1px;
+    transform: rotate(45deg); background: var(--ph-bright);
+  }
+  & .prov-way .conn-dot { width: 9px; height: 9px; background: var(--ok); box-shadow: none; }
+  & .prov-way [data-lamp="wait"] > .conn-dot { background: var(--warn); }
+  & .prov-way [data-lamp="bad"] > .conn-dot { background: var(--bad); }
+  & .prov-way [data-lamp="off"] > .conn-dot { background: none; box-shadow: inset 0 0 0 1px var(--choice-sub); }
+  & .prov-way .prov-stat[data-lamp="bad"] { color: var(--bad); }
+
+  & .prov-way .prov-accounts { padding: 0 12px; background: rgba(0,0,0,.3); }
+  & .prov-way .prov-accounts > * {
+    margin: 0; border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important;
+  }
+  & .prov-way .prov-accounts > * + * { border-top: 1px solid rgba(var(--ph-rgb),.18) !important; }
+  & .prov-way :is(.prov-acct,.prov-accounts-add) {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-height: 0; padding: 10px 0;
+  }
+  & .prov-way .prov-acct { align-items: flex-start; }   /* lamp, name and state share the first line, however tall the row */
+  & .prov-way .prov-acct > .conn-dot { margin-top: 6px; }
+  & .prov-way .prov-acct > .key-main { flex: 1 1 180px; min-width: 0; }
+  & .prov-way .acct-name, & .prov-way .acct-name .key-prov {
+    color: var(--choice-ink) !important; font-size: 17px; line-height: 1.2; letter-spacing: .3px; overflow-wrap: anywhere;
+  }
+  & .prov-way .prov-acct .key-meta { display: flex; flex-wrap: wrap; margin-top: 2px; line-height: 1.25; white-space: pre-wrap; }
+  & .prov-way .prov-acct .key-meta > * { font-size: inherit; letter-spacing: .3px; }
+  & .prov-way :is(.acct-state,.acct-note,.prov-accounts-add .dim) {
+    color: var(--choice-sub); font-size: var(--sn-type-meta); line-height: 1.25; letter-spacing: .3px;
+  }
+  & .prov-way .acct-note { margin-top: 2px; overflow-wrap: anywhere; }
+  & .prov-way .acct-note::first-letter { text-transform: uppercase; }
+  & .prov-way .acct-note.bad { color: var(--bad); }
+  & .prov-way .acct-note.wait { color: var(--warn); }
+  & .prov-way .acct-state { line-height: 20px; }
+  & .prov-way .has-x > .prov-acct:first-child > .acct-state { margin-right: 48px; }   /* in line with the rows that carry a ✕ */
+  & .prov-way .prov-acct > .key-acts { flex: none; flex-flow: row; gap: 6px; padding: 0; margin-left: auto; align-self: center; }
+  & .prov-way .prov-acct > .key-acts > .bb { flex: none; }
+  & .prov-way .acct-x:not(.armed) { width: 36px; padding: 0; }
+  & .prov-way .prov-accounts-add .dim { margin-left: auto; text-align: right; }
+  & .prov-way .prov-accounts > .key-edit { padding: 12px 0; align-items: center; }
+  & .prov-way .key-edit > code.key-mask { padding: 2px 10px; font-size: 22px; letter-spacing: 3px; }
+
+  & .prov-way .prov-region { gap: 6px; }
+  & .prov-way .prov-region-id { flex: 1 1 150px; color: var(--choice-ink); font-size: var(--sn-type-meta); line-height: 1.25; letter-spacing: .3px; }
+  & .prov-way .prov-region-id .dim { display: block; }
+
+  /* the MANAGE drawer: under the card's own hairline, only what the card has not said and the keys that change it */
+  & .prov-way .provider-management:not([hidden]) { margin: 12px 0 0; padding-top: 12px; border-top: 1px solid rgba(var(--ph-rgb),.18); border-radius: 0 !important; }
+  & .prov-way .provider-management .key-row {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 0; animation: none;
+    border: 0 !important; background: none !important; box-shadow: none !important;
+  }
+  & .prov-way .provider-management .key-row > .conn-dot, & .prov-way .provider-management .key-prov { display: none; }
+  & .prov-way .provider-management .key-main { flex: 1 1 150px; }
+  & .prov-way .provider-management .key-top .key-mask {
+    padding: 0; border: 0; background: none !important; box-shadow: none !important;
+    color: var(--choice-ink); font-size: 17px; letter-spacing: .3px;
+  }
+  & .prov-way .provider-management .key-top .key-mask-dead { color: var(--bad); }
+  & .prov-way .prov-card:has(.prov-use) .provider-management .key-row:not(.expired) .key-meta, & .prov-way .provider-management .key-meta:empty { display: none; }   /* the head says ACTIVE and the model */
+  & .prov-way .provider-management .key-acts { flex: none; flex-flow: row wrap; padding: 0; margin-left: auto; }
   & .prov-way #credits-store .mc-acts { margin-block: 8px 0; }
   & .set-option[open] > summary .set-summary:not(.needs-attention) { opacity: .8; }
   @container settings-pane (max-width: 460px) {
     & .prov-way .key-edit-pair > .bb { flex: 1 1 100%; }
+    /* a narrow card: its keys drop under the name, an account's state under the account */
+    & .prov-way .prov-card:not([data-provider="starnet"]) {
+      display: flex; flex-wrap: wrap; gap: 10px;
+      & > * { flex: 1 1 100%; margin: 0; }
+      & > .prov-select { flex: 1 1 170px; }
+      & > :is(.prov-keys,.prov-addkey) { flex: none; margin-left: auto; }
+    }
+    & .prov-way .prov-acct { display: grid; grid-template-columns: 9px minmax(0,1fr) auto; gap: 2px 12px; }
+    & .prov-way .prov-acct > .acct-state { grid-area: 2 / 2; margin: 0 !important; }
+    & .prov-way .prov-accounts-add .dim { margin-left: 0; text-align: left; }
+    & .prov-way .prov-acct > .key-acts { grid-area: 1 / 3 / span 2; }
+    & .prov-way .prov-acct > .key-acts:has(> :nth-child(2)) { grid-area: 3 / 2 / auto / -1; margin: 6px 0 0; }
     & .set-autonomy { padding: 12px; margin-bottom: 10px; }
     & #auto-init { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
     & #auto-init button.set-theme { min-height: 74px; gap: 6px; padding: 8px 3px !important; }
