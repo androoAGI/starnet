@@ -794,7 +794,7 @@ async function exerciseStrip() {
     ui.loadJob=async()=>({...final,...flag});
     strip.loadLine(live,0,true,final.id);
     await new Promise(setImmediate);
-    assert.match(view(),/Needs review/);
+    assert.match(view(),flag.status==='held'?/Waiting for you\. Open job details/:/Needs review/);
     assert.doesNotMatch(view(),/Verified result|Correct step|data-file-index|data-strip="(retry|copy)"/);
   }
   ui.loadJob=async()=>final;

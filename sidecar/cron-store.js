@@ -976,6 +976,8 @@
       if (pending.length >= MAX_PENDING_DELIVERIES) throw new Error('routine delivery backlog is full; reconnect the destination');
       next.deliveryBacklog = pending;
       next.lastUsd = Number.isFinite(Number(result.usd)) ? Number(result.usd) : 0;
+      // (additive, 0.17 sweep F10) what that amount is: 'subscription' | 'unknown' | '' (RunOutcome.billOf). No key: nobody could say
+      if (typeof result.bill === 'string') next.lastBill = result.bill; else delete next.lastBill;
       next.finalization = {
         id: String(next.lastRunId || job.id) + ':final', runId: String(next.lastRunId || ''), state: 'pending',
         outcome: ok ? (String(result.output || '').trim() === '[SILENT]' ? 'silent' : 'ok') : 'failed',

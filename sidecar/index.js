@@ -103,7 +103,7 @@ const { makePluginUiServer, makePluginStore } = require('./plugin-surface.js'); 
 const { makePluginRuntime } = require('./plugin-runtime.js');   // each plugin's code in its own process (plugin-worker.js)
 const { makePluginToolDefs } = require('./plugin-tools.js');      // a plugin's api.tool()s as crew tools (connector trust)
 const { makePluginAuthorTools } = require('./tools/builtin/plugin-author.js');   // the crew drafts plugins; inert until approved
-const { makeApps } = require('./apps.js');                        // APPS: describe it -> a real app window, refreshed on a schedule
+const { makeApps, refreshBlock } = require('./apps.js');                        // APPS: describe it -> a real app window, refreshed on a schedule
 const { makeAppTools } = require('./tools/builtin/apps.js');       // the crew builds / changes / fills apps
 const { makeFsTools } = require('./tools/builtin/fs.js');
 // fs.read extracts .docx / .xlsx / .ipynb to readable text. inflateRawSync is injected so the extractor stays
@@ -2919,23 +2919,22 @@ function initWorkspaceSchemaStamp() {
 }
 initWorkspaceSchemaStamp();
 
-// In-messenger `/model` (any channel) sets the CURRENTLY BOUND agent's roster model — the SAME single source of
-// truth the browser dossier writes via POST /api/roster. We mutate the live roster entry and persist through the
-// SAME saveAgentRoster path (no duplicate-and-drift), so the change round-trips a sidecar restart and the browser
-// sees it. Returns { ok, agentId, model, name, error } — truthful: ok:false when there is nothing to write to.
-function setAgentModelFromChannel(agentId, model) {
+// In-messenger `/model` (any channel) sets the CURRENTLY BOUND agent's model, on the provider its runs use, the way the terminal's
+// /model does (applyAgentModel): the open page applies and saves it; with none open the roster and the app's save take it, so the app's
+// next change no longer undoes it. -> { ok, agentId, model, name, note? } | { ok:false, error, station? } (station: what it holds after an
+// app that did not confirm). Truthful: ok:false whenever nothing proved the change.
+async function setAgentModelFromChannel(agentId, model) {
   const id = String(agentId || '');
   if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) return { ok: false, agentId: id, error: 'bad agentId' };
-  const m = String(model == null ? '' : model).trim();
+  const m = String(model == null ? '' : model).trim().slice(0, 200);
   if (!m) return { ok: false, agentId: id, error: 'empty model' };
   const cur = agentRoster.get(id);
   if (!cur) return { ok: false, agentId: id, error: 'agent not in roster' };
-  agentRoster.set(id, Object.assign({}, cur, { model: m }));   // same shape replaceAgentRoster produces
-  if (!saveAgentRoster()) {                                    // fsync-durable + .bak, survives restart
-    agentRoster.set(id, cur);
-    return { ok: false, agentId: id, error: 'could not persist roster' };
-  }
-  return { ok: true, agentId: id, model: m, name: cur.name || id };
+  const provider = normalizeProviderId(runWireFor(id).provider || cur.provider || '');
+  if (!provider) return { ok: false, agentId: id, error: 'no provider is set for this agent' };
+  const { body } = await applyAgentModel(id, m, provider, '', false);
+  if (!body.ok) return { ok: false, agentId: id, error: body.error, ...(body.station ? { station: body.station } : {}) };
+  return { ok: true, agentId: id, model: m, name: cur.name || id, ...(body.save === 'not-saved' ? { note: 'the app\'s save did not take it (' + body.saveError + '), so the app may bring its own model back when it opens' } : {}) };
 }
 // A live snapshot of the OpenRouter model catalog, warmed at boot (see the server.listen warmup) AND on demand
 // (see maybeRewarmModelCatalog). Lets the channel `/model` command validate an id sync without an await; empty
@@ -3534,6 +3533,7 @@ function routineWireOf(job) {
   return (job && (job.model || job.provider)) ? { source: 'routine', provider: job.provider || '', model: job.model || '' } : null;
 }
 function cronWireFor(job) { return runWireFor(job && job.agentId, routineWireOf(job)); }
+function appRefreshBlock(job, provider) { return refreshBlock(job, getProviderProfile(provider), (agentRoster.get(String((job && job.agentId) || 'agent')) || {}).name); }
 // the READOUT of a routine's resolved pair (GET /api/cron, routine.list): null for a script-only routine, which never calls
 // a model — a pair there would claim a run that never happens
 function routineWireRow(job) {
@@ -3951,7 +3951,7 @@ function stationHubConnectError(agentId, snap) {
   const ident = agentRoster.get(id);
   const who = (ident && ident.name && ident.name !== id) ? ident.name + ' (' + id + ')' : (id === 'agent' ? 'the Overseer' : id);
   return "this bot's default agent, " + who + ', cannot run on this station: '
-    + (cfg.error || 'choose a model for it in Settings → Providers')
+    + (cfg.error || 'choose a model for it in SYSTEM › SETTINGS › AI & MODELS')
     + ". Fix that, or connect the bot as an agent this station can run (a floor route to another agent covers only the messages it routes; the rest run the bot's default agent)";
 }
 /* THE BOOT ADMISSION of a saved channel (Telegram, Discord, the generic channels, and their env auto-starts; the owner-revoke
@@ -5893,7 +5893,8 @@ const apps = makeApps({
     },
     ownedBy: (appId) => cronJobs.filter((j) => j && j.meta && j.meta.appId === appId).map((j) => j.id),
     armed: () => !schedulerState().held,
-    scheduler: () => schedulerState()
+    scheduler: () => schedulerState(),
+    blocked: (job) => appRefreshBlock(job, cronWireFor(job).provider)
   },
   // tell the open window (fire-and-forget: with no page open the command simply lapses)
   notify: {
@@ -6853,7 +6854,7 @@ function saveAccountTokens(entry, obj) {
 // A fresh access token for one extra account (force = the server said the token is dead: refresh regardless).
 async function ensureAccountAccessToken(entry, force, staleToken) {
   if (!entry.tokens || !entry.tokens.access_token) {
-    const e = new Error('This ' + oauthLabel(entry.pid) + ' account (' + accountLabelOf(entry.pid, entry.id) + ') is not signed in — sign it in again in Settings → PROVIDERS.');
+    const e = new Error('This ' + oauthLabel(entry.pid) + ' account (' + accountLabelOf(entry.pid, entry.id) + ') is not signed in — sign it in again in SYSTEM › SETTINGS › AI & MODELS.');
     e.code = entry.pid + '_not_connected'; e.reloginRequired = true; throw e;
   }
   if (staleToken && entry.tokens.access_token !== staleToken) return entry.tokens.access_token;
@@ -7761,6 +7762,8 @@ const activeItem = new Map();   // chatId -> { agentId, workitemId } newest in-f
                                 // routing can send consecutive messages of one chat to DIFFERENT agents)
 // delete-on-drain: a drained queue leaves NO entry, so the Map is bounded by the number of agents with work in
 // flight, not by every agentId that ever received a message (2026-09-03 audit: unbounded set-never-delete).
+function billedRow(r) { return r && r.unmetered && r.provider && billing.classOf(r.provider) === 'local' ? Object.assign({}, r, { unmetered: false }) : r; }   // a local model draws on no sign-in: its $0 is a real $0, never 'subscription'
+function fireBill(ids) { return RunOutcome.billOf(ids.map(id => billedRow(runStore.latest(id)))); }   // what a routine's fire cost, in kind (cron-store lastBill)
 function bumpQueue(agentId, d) { const n = Math.max(0, (queueDepth.get(agentId) || 0) + d); if (n > 0) queueDepth.set(agentId, n); else queueDepth.delete(agentId); return n; }
 
 // the SAVED floor's RoutingPlan. resolveTarget answers "which agent runs this work-item?"; a floor the compiler refuses
@@ -7913,7 +7916,7 @@ const lineRunner = LineRunner.makeLineRunner({ chain: chainRunner, runOnce: line
      every file the work carries (receiptFor) and vouches that the floor is still that floor before anything is written (authority). */
   hold: { originOf: (record, facts) => holdOriginOf(record, facts), planHash: () => holdPlanHash(), receiptFor: file => holdFileReceipt(file),
     authority: q => holdAuthority(q) },
-  runRow: runId => runStore.latest(runId),
+  runRow: runId => billedRow(runStore.latest(runId)),
   emit: chanEmit });
 /* ---- THE HOLD'S HOST PROOFS (line-hold lane, S3) — read-only, synchronous, no spend, no clock. They are the four things a walk that
    stopped at a reviewer's gate needs the station to say before it is saved as a held continuation (line-runner.js parkLine). ---- */
@@ -9521,7 +9524,7 @@ const cronDriver = makeCronDriver({
   // crate arrives at the agent's bay and (with the run-lifecycle binding in world.js) the agent goes to work.
   // The agentId is the job's (server-authoritative), so the box lands on exactly the agent the run executes as.
   placeWorkitem: placeCronWorkitem,
-  settleWorkitem: settleCronWorkitem,   // the FIRE settles its crate: 'done' only for a fire that SUCCEEDED, its line included (finishFire)
+  settleWorkitem: settleCronWorkitem, billOf: fireBill,   // the FIRE settles its crate: 'done' only for a fire that SUCCEEDED, its line included (finishFire)
   contextFor: cronContextFor,
   /* a saved floor that cannot be proved right now blocks the fire BEFORE any spend: the routine's own blocked row says why, and clears
      itself when the floor is readable again (it would otherwise pick a bay, a brief and a line off a guess) */
@@ -9532,6 +9535,7 @@ const cronDriver = makeCronDriver({
   // W3.1 THE UNATTENDED HOLD: a scheduled fire is unattended work, asked after the capability gate and before any spend. Held, the
   // occurrence is dropped (a one-shot retries once its claim ages) and its ledger row names the reading or the rail count.
   admitUnattended: (job, route) => holdRoutineFire(job, route),
+  cannotRun: (job, route) => { const say = appRefreshBlock(job, route.provider); return say ? { binding: 'app-tools', say } : null; },   // an app's refresh on an outside agent (sidecar/apps.js)
   hashText: (text) => crypto.createHash('sha256').update(String(text == null ? '' : text), 'utf8').digest('hex'),
   deliverResult: deliverCronResult,
   // a result something of which went out is busy for the supersede and finishes while paused; one superseded before that
@@ -12976,7 +12980,8 @@ function makeHubDeps(kind, overrides) {
     stageBriefFor: (agentId, dockId) => admit.stageBrief(agentId, dockId),
     roster: () => rosterWireRows(true),
     setModel: (agentId, model) => setAgentModelFromChannel(agentId, model),
-    modelCatalog: () => { maybeRewarmModelCatalog(); return orModelCatalogIds; },
+    // a name is checked only where this list is the agent's own: OpenRouter, and StarNet Credits, which routes the same names
+    modelCatalog: (agentId) => { const p = runWireFor(agentId).provider || 'openrouter'; if (p !== 'openrouter' && p !== 'starnet') return []; maybeRewarmModelCatalog(); return orModelCatalogIds; },
     transcribe: media.transcribeForMime,
     saveAttachment: (agentId, name, dataUrl) => attachments.saveAttachment(agentId, name, dataUrl),
     expandAttachments: (messages) => messages,
@@ -13990,6 +13995,8 @@ const groupSessions = require('./group-sessions.js').makeGroupSessions({
   roster: () => rosterWireRows(false).map(r => ({ id: r.agentId, name: r.name, model: r.model, provider: r.provider })),   // participants' real pairs (run-wire.js)
   validateProjectRoot: groupFiles.validateProjectRoot, projectGone: groupFiles.projectGone, readFile: groupFiles.readFile,
   uploadFile: groupFiles.uploadFile, decodeFile: groupFiles.decodeFile,
+  // a group's asks on the phone too. exactCommand: a group card is answered once or no, so a phone offers no more and "this task" counts as once
+  openAsk: row => remoteApprovals.add(Object.assign({ surface: 'desk', exactCommand: row.tool !== 'brief.ask' }, row)),
   execute: async ({ g, t, ctx, runId, signal, emit, tools, prompt, askCommander }) => {
     const ident = agentRoster.get(t.agentId);
     if (!ident) throw new Error('Participant is no longer available');
@@ -14157,7 +14164,7 @@ function remoteAskWords(row) {
 function remoteNotify(evt) {
   if (!evt || !remotePush.subscribed().length) return;
   if (evt.type === 'approval.opened' && evt.approval) {
-    const row = evt.approval;
+    const row = evt.approval; if (row.quiet) return;   // a group's question still waiting after a restart: listed again, no second buzz
     if (row.surface === 'remote') return remotePushSend(remoteAskMessage(row));
     const t = setTimeout(() => {
       if (remoteApprovals.list().some(a => a.runId === row.runId && a.promptId === row.promptId)) remotePushSend(remoteAskMessage(row));
@@ -14298,7 +14305,9 @@ const remoteHost = require('./remote/host.js').makeRemoteHost({
   // the scheduler's own state: with scheduling OFF or the E-STOP engaged no routine fires, whatever its switch says (quick win 30)
   scheduler: () => schedulerState(),
   setRoutine: async (jobId, enabled) => {
-    if (!cronStore.getJob(cronJobs, jobId)) return { ok: false, error: 'no such routine' };
+    const was = cronStore.getJob(cronJobs, jobId);
+    if (!was) return { ok: false, error: 'no such routine' };
+    if (SchedulerState.doneOf(was)) return { ok: false, error: SchedulerState.DONE_SAY };
     try {
       await withCronWrite(jobs => enabled
         ? cronStore.resumeJob(jobs, jobId, { now: Date.now(), defaultTz: CRON_HOST_TZ })
@@ -14306,7 +14315,9 @@ const remoteHost = require('./remote/host.js').makeRemoteHost({
     } catch (e) { return { ok: false, error: 'could not save: ' + ((e && e.message) || e) }; }
     // pause means stop unattended work now (the same rule as the ROUTINES panel's pause)
     if (!enabled) { const lease = cronDriver.leases.get(jobId); if (lease && lease.ac) { try { lease.ac.abort(); } catch (e) { failNote('remote.index.lease.ac.abort', e); } } }
-    return { ok: true, enabled: !!enabled };
+    const job = cronStore.getJob(cronJobs, jobId);   // the answer is the routine's own state, never the wish
+    if (!job || (enabled && job.enabled === false)) return { ok: false, error: job ? SchedulerState.DONE_SAY : 'no such routine' };
+    return { ok: true, enabled: job.enabled !== false };
   }
 });
 /* A DESK RUN STREAMS TO THE PHONES TOO (#205: a reply was live on only the device that started it). handleRun hands each
@@ -15650,7 +15661,7 @@ async function handleLineJobId(req, res, gm) {
   const id = gm[1], job = LineJobs.get(lineJobs, id);
   if (!job && lineJobsStorageIssue) return respondJson(res, 503, { ok: false, error: 'Line job storage could not be verified.', storage: lineJobsStorageStatus() });
   if (!job) return respondJson(res, 404, { ok: false, error: 'no such job' });
-  if (req.method === 'GET' && !gm[2]) return respondJson(res, lineJobsStorageIssue ? 503 : 200, { ok: !lineJobsStorageIssue, storage: lineJobsStorageStatus(), job });
+  if (req.method === 'GET' && !gm[2]) return respondJson(res, lineJobsStorageIssue ? 503 : 200, { ok: !lineJobsStorageIssue, storage: lineJobsStorageStatus(), job: LineJobs.withBill(job, id => billedRow(runStore.latest(id))) });
   // STOP: DELETE on the job, or POST …/stop (the same ask for a client that only posts: WORKFLOWS' STOP key on a running walk)
   const stopAsk = (req.method === 'DELETE' && !gm[2]) || (req.method === 'POST' && gm[2] === '/stop');
   if (stopAsk && req.method === 'POST') { try { await readBody(req, 1 << 12); } catch (e) { failNote('linejobs.stop.body', e); } }   // (the body of a stop says nothing)
@@ -15844,7 +15855,7 @@ async function runSampleJob(readArgs) {
         .filter(r => r && String(r.streamId || '') === streamId);
       anyProvenWork = rows.some(provenWork);
       runs = rows
-        .map(r => ({ runId: r.runId, agentId: r.agentId, reason: r.reason, outcome: r.outcome, finishReason: r.finishReason, failureCode: r.failureCode, clarifying: r.clarifying, usd: r.usd, ts: r.ts, title: r.title, streamId: r.streamId, turns: r.turns,
+        .map(r => ({ runId: r.runId, agentId: r.agentId, reason: r.reason, outcome: r.outcome, finishReason: r.finishReason, failureCode: r.failureCode, clarifying: r.clarifying, usd: r.usd, spendUnknown: r.spendUnknown, unmetered: billedRow(r).unmetered, ts: r.ts, title: r.title, streamId: r.streamId, turns: r.turns,
           dockId: r.dockId || null, lineId: r.lineId || null,
           taintedBy: r.taintedBy || null }));   // (a stage that read untrusted content: whoever reads this job's text inherits it — station.test_line relays it)   // (the BAY each stage ran at: the panel names each step's work by it)
     } catch (_) { runs = []; }
@@ -16535,7 +16546,7 @@ function getStepTest() {
     now: () => Date.now(),
     newId: () => 'st_' + crypto.randomUUID().slice(0, 12),
     newRunId: () => crypto.randomUUID(),   // each step's run id, persisted before it runs (restart spend reconcile)
-    runRow: (runId) => runStore.latest(runId)
+    runRow: (runId) => billedRow(runStore.latest(runId))
   });
   return stepTest;
 }
@@ -17846,18 +17857,18 @@ function deskWords(action, d) {
   if (action === 'crew-access') return o;
   const who = o.agentName ? '"' + o.agentName + '"' : 'this agent';
   switch (action) {
-    case 'bypass-on': return { title: 'StarNet — turn on FULL BYPASS', verb: 'Turn on FULL BYPASS',
-      summary: 'Turn on FULL BYPASS for every agent?\n\nAgents can run commands, change files and use connected accounts without routine approvals, including on unattended jobs. Reach limits, credential protections and separate confirmations still apply. Turn it off in Settings › Permissions.' };
+    case 'bypass-on': return { title: 'StarNet — turn on FULL ACCESS OVERRIDE', verb: 'Turn on FULL ACCESS OVERRIDE',
+      summary: 'Turn on FULL ACCESS OVERRIDE for every agent?\n\nAgents can run commands, change files and use connected accounts without routine approvals, including on unattended jobs. Reach limits, credential protections and separate confirmations still apply. Turn it off in Settings › Permissions.' };
     case 'consent-full': return { title: 'StarNet — give Full Access', verb: 'Give Full Access',
       summary: 'Give ' + who + ' FULL ACCESS?\n\nIt can use available tools without routine approval in this and future tasks, including unattended work, until you set it back to ask first. Separate confirmations still apply.' + (o.whole ? DESK_WHOLE_COMPUTER : '') + (o.tool ? '\n\nIt is asking to use: ' + o.tool : '') };
     case 'consent-always': return { title: 'StarNet — always allow', verb: 'Always allow',
       summary: 'Always allow ' + who + ' to ' + (o.tool ? 'use "' + o.tool + '"' : 'do this') + (o.scope ? ' (' + o.scope + ')' : '') + ' without asking?\n\nThe permission stays until you remove it in Settings › Permissions.' };
     case 'servicekey-unattended': return { title: 'StarNet — let agents use a key unattended', verb: 'Allow unattended',
-      summary: 'Let agents spend the key "' + o.name + '" (' + o.envVar + ') with nobody watching, in routines, Night Shift and messaged runs, without asking?\n\nIt stays on until you switch it off in Connectors › Keys.' };
+      summary: 'Let agents spend the key "' + o.name + '" (' + o.envVar + ') with nobody watching, in routines, Night Shift and messaged runs, without asking?\n\nIt stays on until you switch it off in CONNECT › ABILITIES › CONNECTED › API KEYS.' };
     // review2 #9: the away workshop is a standing unattended write grant, asked like the station-wide one below
     case 'toolset-on': return { title: 'StarNet — turn a toolset back on', verb: 'Turn it on',
       summary: 'Turn the ' + (o.label || 'toolset') + ' toolset back on?\n\nEvery agent can use its tools again'
-        + (o.tools ? ' (' + o.tools + (o.more ? ' and ' + o.more + ' more' : '') + ')' : '') + ', within each agent\'s own approval setting, until you switch it off again in Connectors › Tools.' };
+        + (o.tools ? ' (' + o.tools + (o.more ? ' and ' + o.more + ' more' : '') + ')' : '') + ', within each agent\'s own approval setting, until you switch it off again in CONNECT › ABILITIES › TOOLS.' };
     case 'quit': return { title: 'StarNet — stop this station', verb: 'Stop it',
       summary: 'Stop this StarNet station now?\n\nEvery run, routine and loop stops. A station kept running by pm2 or another service manager starts again on its own.' };
     // the census's spend routes (handleBudgetCaps, handleBudgetResume, handleBudgetSettle; a restored backup or a reset too)
@@ -17874,9 +17885,9 @@ function deskWords(action, d) {
         + '\n\nBook only what was really charged (your provider dashboard, or Recent Activity in the StarNet store).' };
     case 'grant': if (o.workshop) return o.dial
       ? { title: 'StarNet — let the night shift build', verb: 'Raise the dial',
-        summary: 'Raise the autonomy dial to building?\n\nThat also lets ' + who + ' build from its away queue while you are away: it writes files in its own workspace with nobody watching, within the dial\'s daily leash. Each build waits in MY WORK for your KEEP IT or DISCARD.' }
+        summary: 'Raise the autonomy dial to building?\n\nThat also lets ' + who + ' build from its away queue while you are away: it writes files in its own workspace with nobody watching, within the dial\'s daily leash. Each build waits in WORK › RESULTS › FILES & REVIEWS for your KEEP IT or DISCARD.' }
       : { title: 'StarNet — build while you are away', verb: 'Turn on',
-        summary: 'Let ' + who + ' build from its away queue while you are away?\n\nIt writes files in its own workspace with nobody watching, and its build shift runs on a schedule and spends from your budget. Each build waits in MY WORK for your KEEP IT or DISCARD. Turn it off any time.' };
+        summary: 'Let ' + who + ' build from its away queue while you are away?\n\nIt writes files in its own workspace with nobody watching, and its build shift runs on a schedule and spends from your budget. Each build waits in WORK › RESULTS › FILES & REVIEWS for your KEEP IT or DISCARD. Turn it off any time.' };
       return { title: 'StarNet — pre-approve a permission', verb: 'Pre-approve',
       summary: 'Let every agent use "' + o.key + '" without asking?\n\nThe permission stays until you remove it in Settings › Permissions.' };
     case 'grant-import': if (o.spend) return { title: 'StarNet — restore permissions and limits', verb: 'Restore the backup',
@@ -18582,8 +18593,8 @@ function cronStateSnapshot(now) {
   const jobs = (Array.isArray(cronJobs) ? cronJobs : []).map(j => {
     if (!j || !j.id) return j;
     const lease = cronDriver.leases.get(j.id);
-    return Object.assign({}, j, (lease && !lease.settlement) ? { inFlight: true } : {}, lease ? { inFlightRunId: String(lease.runId || '') } : {}, { wire: routineWireRow(j), nextFireAt: SchedulerState.nextFireOf(scheduler, j) }, (!j.lastRunAt && j.lastPressAt) ? { lastRunAt: j.lastPressAt } : {},   // null wire: a script-only routine; lastPressAt: a RUN NOW on a one-shot still owed its fire (cron-store markRun)
-      cronScriptStale(j) ? { scriptChanged: true } : {});   // review2 #3: its script is not the one the desk's yes was for
+    return Object.assign({}, j, (lease && !lease.settlement) ? { inFlight: true } : {}, lease ? { inFlightRunId: String(lease.runId || '') } : {}, { wire: routineWireRow(j), nextFireAt: SchedulerState.nextFireOf(scheduler, j) }, SchedulerState.doneOf(j) ? { done: SchedulerState.doneOf(j) } : {}, (!j.lastRunAt && j.lastPressAt) ? { lastRunAt: j.lastPressAt } : {},   // null wire: a script-only routine; lastPressAt: a RUN NOW on a one-shot still owed its fire (cron-store markRun)
+      j.lastBill === undefined && j.lastRunId && !(j.lastUsd > 0) ? { lastBill: fireBill([j.lastRunId]) } : {}, cronScriptStale(j) ? { scriptChanged: true } : {});   // lastBill: a fire settled before the record kept it takes what its run row still proves; review2 #3: its script is not the one the desk's yes was for
   });
   // `armSet` (additive, org P16): the Commander has set the switch at least once — enabled:false + armSet:true is an explicit
   // OFF (a save keeps it off); armSet:false is a switch never set (the first save turns it on)
@@ -18909,7 +18920,7 @@ function handleCronHistory(req, res) {
       // a later config block or unfireable mark never clears (review 6.1), kept per fire so its routine's next fire never does (6.2: fireOf)
       const fire = cronStore.fireOf(job, r.runId), byFire = !!(fire && fire.outcome);
       out.push({ runId: r.runId, at: r.endedAt || r.ts || 0, startedAt: r.startedAt || 0, durationMs: r.durationMs || 0,
-        reason: r.reason, usd: r.usd || 0, spendUnknown: !!r.spendUnknown, unmetered: !!r.unmetered, toolsOk: r.toolsOk || 0, streamId: r.streamId || '',
+        reason: r.reason, usd: r.usd || 0, spendUnknown: !!r.spendUnknown, unmetered: !!billedRow(r).unmetered, toolsOk: r.toolsOk || 0, streamId: r.streamId || '',
         error: r.error || '', artifacts: (r.artifacts || []).length,
         // TYPED OUTCOMES: the row's outcome code — the RUN HISTORY line reads it (RunOutcome.ofRow), never `reason` alone
         outcome: (byFire ? fire.outcome : r.outcome) || '', failureCode: (byFire ? fire.failureCode : r.failureCode) || '', clarifying: r.clarifying === true });
@@ -19348,6 +19359,7 @@ async function handleCronRun(req, res) {
   const model = runWire.model;
   const provider = runWire.provider || 'openrouter';
   const key = cronKeyFor(provider);
+  { const why = appRefreshBlock(job, provider); if (why) { res.writeHead(409, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ error: why })); } }   // before any run exists, signed in or not
   if (!job.noAgent && (!model || !cronHasCredential(provider, key))) {
     res.writeHead(400, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify({ error: (!model ? (runWire.unknownProvider ? runWire.error : 'choose a model for this routine agent first') : cronCredentialError(provider)) }));
@@ -20788,6 +20800,13 @@ async function handleAgentModel(req, res) {
   const effort = body.effort == null ? '' : String(body.effort).trim().slice(0, 20);
   if (!model) return json(400, { error: 'no model named' });
   if (!provider) return json(400, { error: 'no provider named' });
+  // only a client-key caller under the desktop shell (see FULL ACCESS IS LOCKED ON below)
+  const out = await applyAgentModel(agentId, model, provider, effort, !!CLIENT_TOKEN && !apiauth.apiTokenOk(req, API_TOKEN));
+  return json(out.code, out.body);
+}
+// one agent's model + provider, however it was asked for (the terminal, or a chat: setAgentModelFromChannel) -> { code, body }
+async function applyAgentModel(agentId, model, provider, effort, clientKey) {
+  const json = (code, body) => ({ code, body }), cur = agentRoster.get(agentId);
   if (!providerHasCredential(provider, providerRuntimeKey(provider, ''), providerRuntimeBaseUrl(provider, ''))) {
     return json(409, { error: 'the provider "' + provider + '" is not connected on this station (no key or sign-in)' });
   }
@@ -20802,8 +20821,7 @@ async function handleAgentModel(req, res) {
   // 0.15.3 dropped it to ask-first). Only a client-key caller under the desktop shell still drops it, as its roster push
   // does (handleRoster): never the StarNet window, never a bare station's own terminal. The effort alone never did.
   const raw = agentRosterRaw.get(agentId);
-  const dropFull = cur.approvalMode === 'full' && !!CLIENT_TOKEN && !apiauth.apiTokenOk(req, API_TOKEN)
-    && fullAccessDriveOf(Object.assign({}, cur, { model, provider })) !== fullAccessDriveOf(cur);
+  const dropFull = cur.approvalMode === 'full' && clientKey && fullAccessDriveOf(Object.assign({}, cur, { model, provider })) !== fullAccessDriveOf(cur);
   const next = Object.assign({}, cur, { model, provider }, effort ? { reasoningEffort: effort } : {}, dropFull ? { approvalMode: 'ask' } : {});
   // LEANER CREW DEFAULTS (W3.3): an effort named here is a hand pick, never a class default the crew rule may lower
   if (effort) { if (CrewDefaults.isOn(crewDefaultsMode())) next.effortSource = 'pin'; else delete next.effortSource; }
@@ -20812,8 +20830,9 @@ async function handleAgentModel(req, res) {
   agentRoster.set(agentId, next);
   if (dropFull) agentRosterRaw.set(agentId, Object.assign({}, raw && typeof raw === 'object' ? raw : {}, { approvalMode: 'ask' }));
   if (!saveAgentRoster()) { agentRoster.set(agentId, cur); if (dropFull) { if (raw) agentRosterRaw.set(agentId, raw); else agentRosterRaw.delete(agentId); } return json(500, { error: 'could not save the roster' }); }
-  if (dropFull) saveApprovalMode(agentId, 'ask');
-  return json(200, Object.assign({ ok: true, agentId, model, provider, via: 'roster' }, effort ? { effort } : {},
+  // the app opens with its own save, so the save takes it too; `save` says whether it did (as /yolo off)
+  const held = saveCrewRow(agentId, Object.assign({ model, provider }, effort ? { reasoningEffort: effort, effortSource: next.effortSource || null, effortPicked: next.effortPicked === true || null } : {}, dropFull ? { approvalMode: 'ask' } : {}));
+  return json(200, Object.assign({ ok: true, agentId, model, provider, via: 'roster', save: held.save }, held.why ? { saveError: held.why } : {}, effort ? { effort } : {},
     dropFull ? { fullAccessDropped: true, note: 'its model changed, so it asks first now; give it Full Access again at the desk' } : {}));
 }
 /* POST /api/agent/approval {agentId, mode:'ask'|'full'} and POST /api/agent/personality {agentId, personality, system?} — one
@@ -20837,40 +20856,9 @@ function pageRefusal(out, agentId) {
   }
   return { error: String((out && out.error) || 'the station page refused the change'), pageOpen: true };
 }
-/* /yolo off with no page open LOWERS an agent's power, so it must hold where the app reads it back: the app hydrates its
-   crew from its save and pushes that roster when it opens, so a roster-only "ask" came back as FULL ACCESS with no prompt
-   (review 10-24). The agent's row in the save takes the same mode (the field the page's proveCrewSaved checks), written
-   the way the save-restore route writes a server-side change: on the save's own revision, a fresh updatedAt (the app
-   adopts the newer copy at boot), never over a save this sidecar cannot read or one a newer StarNet wrote. Answers
-   { save:'patched'|'agrees' } (the save holds it), { save:'no-record' } (the save has no row for this agent) or
-   { save:'not-saved', why } (the save could not take it: the app may bring its own setting back when it opens). */
-function saveApprovalMode(agentId, mode) {
-  const notSaved = why => ({ save: 'not-saved', why });
-  if (workspaceDegraded) return notSaved('the station save was written by a newer StarNet');
-  let state;
-  try { state = saveStore.loadState('agent'); } catch (e) { return notSaved('the station save could not be read (' + ((e && e.message) || e) + ')'); }
-  if (state.status === 'unreadable') return notSaved('the station save is unreadable right now');
-  // a torn save reads as no document, as a missing one does: neither holds the change, and the app seeds the station
-  // from its own copy when it opens — never reported as if the roster were the whole station (review 10-24)
-  if (state.status === 'corrupt') return notSaved('the station save is damaged');
-  if (state.status === 'absent') return notSaved('the station has no app save yet');
-  const doc = state.doc;
-  if (!doc || typeof doc !== 'object') return notSaved('the station save holds no crew');
-  const rows = [];
-  if (doc.agent && typeof doc.agent === 'object' && String(doc.agent.id || '') === agentId) rows.push(doc.agent);
-  for (const x of (Array.isArray(doc.agents) ? doc.agents : [])) if (x && typeof x === 'object' && String(x.id || '') === agentId) rows.push(x);
-  if (!rows.length) return { save: 'no-record' };
-  const stale = rows.filter(x => (x.approvalMode === 'full' ? 'full' : 'ask') !== mode);
-  if (!stale.length) return { save: 'agrees' };
-  for (const x of stale) x.approvalMode = mode;
-  const at = Date.now();
-  Object.assign(doc, { updatedAt: Math.max(at, (Number(doc.updatedAt) || 0) + 1), _saveClient: 'approval-' + at, _saveDirty: false });
-  let result;
-  try { result = saveStore.save('agent', doc, { compareRevision: true }); } catch (e) { return notSaved('the station save refused the change (' + ((e && e.message) || e) + ')'); }
-  if (!result || result.ok !== true) return notSaved(result && result.conflict ? 'the station save changed while it was written' : 'the station save refused the change');
-  try { seedSaveMemos('agent', doc); } catch (e) { failNote('agent.approval.seed-memos', e); }
-  return { save: 'patched' };
-}
+/* A change made with no page open must hold where the app reads it back (sidecar/crew-save.js): /yolo off, because it LOWERS an agent's power,
+   and /model. -> { save:'patched'|'agrees'|'no-record' } or { save:'not-saved', why } */
+const saveCrewRow = require('./crew-save.js').makeCrewSave({ store: () => saveStore, degraded: () => workspaceDegraded, seedMemos: doc => seedSaveMemos('agent', doc), now: () => Date.now() });
 // fix-sec2 review 7: Full Access raises a terminal or client relays to the open window (each one a native dialog)
 const RELAYED_RAISE_MAX = 3, RELAYED_RAISE_WINDOW_MS = 10 * 60 * 1000, RELAYED_RAISE_GAP_MS = 30 * 1000;
 const relayedRaiseTimes = [];
@@ -20924,7 +20912,7 @@ async function handleAgentApproval(req, res) {
   // change the app may undo (review 10-24)
   agentRoster.set(agentId, Object.assign({}, cur, { approvalMode: mode }, lifted ? { executionProfile: 'this-computer' } : {}));
   if (!saveAgentRoster()) { agentRoster.set(agentId, cur); return json(500, { error: 'could not save the roster' }); }
-  const s = mode === 'ask' ? saveApprovalMode(agentId, mode) : null;
+  const s = mode === 'ask' ? saveCrewRow(agentId, { approvalMode: mode }) : null;
   return json(200, Object.assign({ ok: true, agentId, mode, via: 'roster' }, lifted ? { executionProfile: 'this-computer' } : {}, s ? { save: s.save } : {}, s && s.why ? { saveError: s.why } : {}));
 }
 async function handleAgentPersonality(req, res) {
@@ -20953,7 +20941,7 @@ async function handleAgentPersonality(req, res) {
   agentRoster.set(agentId, Object.assign({}, cur, { system }, dropFull ? { approvalMode: 'ask' } : {}));
   agentRosterRaw.set(agentId, Object.assign({}, raw && typeof raw === 'object' ? raw : {}, { personaId: personality }, dropFull ? { approvalMode: 'ask' } : {}));
   if (!saveAgentRoster()) { agentRoster.set(agentId, cur); if (raw) agentRosterRaw.set(agentId, raw); else agentRosterRaw.delete(agentId); return json(500, { error: 'could not save the roster' }); }
-  if (dropFull) saveApprovalMode(agentId, 'ask');
+  if (dropFull) saveCrewRow(agentId, { approvalMode: 'ask' });
   return json(200, Object.assign({ ok: true, agentId, personality, via: 'roster' }, dropFull ? { fullAccessDropped: true, note: 'its instructions changed, so it asks first now; give it Full Access again to undo that' } : {}));
 }
 async function handleAgentDelete(req, res) {
@@ -24661,7 +24649,7 @@ async function runOnceCore(o) {
               // for a human" — pointing the agent at a watched session here would be advice that never resolves.
               ? (surface === 'interactive'
                   ? 'a connector tool needs the Commander to confirm this exact call, and this run has no way to ask'
-                  : 'this routine was not granted your connected tools — the Commander enables that per routine in the ROUTINES panel')
+                  : 'this routine was not granted your connected tools — the Commander enables that per routine in WORK › AUTOMATIONS › SCHEDULES')
               : 'a tool with unknown external effects needs a watched session that can show the Commander a per-call confirmation')
           : (userControlAuthority.project(t) === false)
             ? 'this is an UNATTENDED ' + surface + ' run (scheduled/background, nobody watching) and this tool needs a watched session'
@@ -30138,7 +30126,7 @@ function consentSummary(call, where) {
   // station.control / station.power: the catalog's own sentence for the change (sidecar/tools/builtin/station-control.js)
   // …told who the crew are and what kind of chat this is, so group.add's card names people and the one true clause
   if (/^station[._](?:control|power)$/.test(String(call && call.name || ''))) return stationControlCard(redact(a), { nameOf: crewNameOf, chat: (where && where.chat) || chatKindOf(where && where.streamId) });
-  if (/^station[._]test_line$/.test(String(call && call.name || ''))) return 'the line ' + String(a.line || '').replace(/\s+/g, ' ').trim().slice(0, 48) + ', with this test job: "' + String(a.job || '').replace(/\s+/g, ' ').trim().slice(0, 240) + (String(a.job || '').length > 240 ? '…' : '') + '". It runs the line\'s agents and spends what they spend; the result lands in DELIVERABLES › TO REVIEW. If its OUTBOX has SEND TO, the downstream line also runs the result at its own cost.';
+  if (/^station[._]test_line$/.test(String(call && call.name || ''))) return 'the line ' + String(a.line || '').replace(/\s+/g, ' ').trim().slice(0, 48) + ', with this test job: "' + String(a.job || '').replace(/\s+/g, ' ').trim().slice(0, 240) + (String(a.job || '').length > 240 ? '…' : '') + '". It runs the line\'s agents and spends what they spend; the result lands in WORK › RESULTS › FILES & REVIEWS › TO REVIEW. If its OUTBOX has SEND TO, the downstream line also runs the result at its own cost.';
   if (/^station[._]make_prop$/.test(String(call && call.name || ''))) return '"' + String(a.describe || '').replace(/\s+/g, ' ').trim().slice(0, 60) + '", drawn with your StarNet credits (about $0.35' + (a.sideView ? ', and about $0.30 more for its side view' : '') + '). It joins your MADE BY YOU library; nothing is placed until a plan says so.';
   // a bare path names the call only when nothing else it carries could change what is approved (flags, counts)
   if (typeof a.path === 'string' && a.path && Object.keys(a).every(k => k === 'path' || a[k] == null || typeof a[k] === 'boolean' || typeof a[k] === 'number')) return a.path;

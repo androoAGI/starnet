@@ -211,6 +211,14 @@ function crew() {
   m.applyLines({ lines: [{ lineId: 'L9' }] }, [{ id: 'j9', line: 'L9', name: 'CRUCIBLE', status: 'delivered', startedAt: T0, endedAt: T0 + 1000, steps: 8 }]);
   A.eq(m.flows(T0 + 5 * 86400000).find(x => x.lineId === 'L9').state, 'done', 'a delivered job is the line succeeding');
   A.ok(/5d ago/.test(m.flows(T0 + 5 * 86400000 + 2000).find(x => x.lineId === 'L9').text), 'old jobs read in days');
+  // a job held for the person (0.17 sweep A1): counted as the app counts it, and said on its workflow even behind newer jobs
+  const heldRows = [{ id: 'j12', line: 'L9', status: 'delivered', startedAt: T0 + 5000, endedAt: T0 + 6000 }, { id: 'j11', line: 'L9', status: 'held', startedAt: T0 }];
+  const waiting = m.header(T0).needs;
+  m.applyLines({ lines: [{ lineId: 'L9' }] }, heldRows);
+  A.eq([m.header(T0).needs - waiting, m.flows(T0 + 9000).find(x => x.lineId === 'L9').text, m.flows(T0 + 9000).find(x => x.lineId === 'L9').lampStyle], [1, 'waiting for you', 'am'], 'a held job needs you, in the terminal too');
+  m.applyLines({ lines: [{ lineId: 'L9' }] }, [heldRows[0], { ...heldRows[1], status: 'delivered', endedAt: T0 + 9000 }]);
+  A.eq(m.header(T0).needs, waiting, 'and no longer once it is decided');
+  A.ok(/case 'needs': \{ const q = model\.front\(\); return q \? openChat\(q\.agentId\) : openPage\('work'\); \}/.test(require('fs').readFileSync(require('path').join(__dirname, '../bin/lib/dashboard.js'), 'utf8')), 'with no ask open, the count opens WORK, where the held job is named');
   m.applyLines({ lines: [{ lineId: 'L1', runs: 3, shipped: 2 }] }, [{ id: 'j1', line: 'L1', name: 'RELEASE', status: 'done', startedAt: T0, endedAt: T0 + 60000, steps: 3 }]);
   m.apply('agent.run.start', { runId: 'rf', agentId: 'astra', trigger: 'event', lineId: 'L1' }, T0 + 70000);
   const f = m.flows(T0 + 75000)[0];
@@ -831,7 +839,7 @@ const awakenTests = (async () => {
   // the deep path, full power, a research station
   const rosters = [];
   const r = await awakenRun({ rosters, script: [
-    typed('Vega'), opt(/^Blunt/), opt(/^Full power/), opt(/^An API key/), opt(/OpenRouter — already connected/), opt(/^m\/one/),
+    typed('Vega'), opt(/^Blunt/), opt(/^Full Access/), opt(/^An API key/), opt(/OpenRouter — already connected/), opt(/^m\/one/),
     opt(/^Let’s talk it through/), typed('I write a newsletter.'), typed('About AI tools.'), opt(/^Draft the weekly issue/), opt(/^Keep this mission$/), opt(/^build$/), opt(/^research$/)
   ] });
   const s = r.save(), ag = s.agent;

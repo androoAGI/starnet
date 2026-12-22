@@ -154,6 +154,18 @@ const mk = (over) => { const d = deps(over); return { S: makeSlashActions(d), ca
   }
 
   {
+    // a one-time schedule that is over is finished, not paused, and cannot be resumed (0.17 review F7)
+    const over = job({ enabled: false, state: 'completed', schedule: { kind: 'once', runAt: '2026-07-24T10:00:00.000Z' }, lastRunAt: '2026-07-24T10:00:01.000Z', nextRunAt: null, lastStatus: 'ok' });
+    let wrote = 0;
+    const { S } = mk({ cron: { jobs: () => [over], setEnabled: async () => { wrote += 1; return { ok: true, job: over }; } } });
+    const listed = (await S.run('routine', 'list')).lines[0];
+    A.ok(/\[completed\]/.test(listed) && !/paused/.test(listed), '/routine list says completed: ' + listed);
+    const r = await S.run('routine', 'resume 1');
+    A.ok(r.ok === false && !/un-paused/.test(r.text) && /one time/.test(r.text), '/routine resume refuses it in words: ' + r.text);
+    A.eq([(await S.run('routine', 'pause 1')).ok, wrote], [false, 0], 'a pause never rewrites it as paused either');
+  }
+
+  {
     // the preview header counts REAL fire times, never the placeholder row
     const { S } = mk({ cron: { preview: () => ({ ok: true, display: 'once at 2020-01-01', localNext: [] }) } });
     const r = await S.run('routine', 'preview 2020-01-01T00:00:00Z');
@@ -231,7 +243,7 @@ const mk = (over) => { const d = deps(over); return { S: makeSlashActions(d), ca
     const { S } = mk();
     const r = await S.run('routine', 'run 1');
     A.eq(r.ok, false, 'run-now is honestly declined here');
-    A.ok(/ROUTINES panel/.test(r.text), 'it names the surface that DOES have run-now');
+    A.ok(/WORK › AUTOMATIONS › SCHEDULES/.test(r.text), 'it names the surface that DOES have run-now');
   }
 
   /* ---------------- /away ---------------- */
@@ -277,7 +289,7 @@ const mk = (over) => { const d = deps(over); return { S: makeSlashActions(d), ca
     });
     const r = await S.run('away', 'list');
     A.ok(/2 queued/.test(r.title), 'the listing counts the backlog');
-    A.ok(/built — waiting in DELIVERABLES › NEEDS A DECISION/.test(r.lines[1]), 'a finished build is marked as waiting where it is decided (the library\'s NEEDS A DECISION)');
+    A.ok(/built — waiting in WORK › RESULTS › FILES & REVIEWS › NEEDS A DECISION/.test(r.lines[1]), 'a finished build is marked as waiting where it is decided (the library\'s NEEDS A DECISION)');
     A.ok(!r.lines.some(l => /TO REVIEW/.test(l)), 'never sent to TO REVIEW: that rating list has no KEEP IT or DISCARD (org P12)');
     A.ok(r.lines.some(l => /waiting for your KEEP IT or DISCARD — open WORK › RESULTS › FILES & REVIEWS \(NEEDS A DECISION\)/.test(l)), 'pending builds are surfaced, with where they are decided');
     A.ok(r.lines.some(l => /Build while away: OFF/.test(l)), 'the grant state is always stated');

@@ -625,15 +625,15 @@
   /* ---------- cost estimate: ONLY from steps the Commander actually tested ----------
      tests = { propId -> { usd } } (real server answers). Never guesses an untested step. */
   function costEstimate(flow, tests) {
-    let usd = 0, tested = 0, untested = 0;
+    let usd = 0, tested = 0, untested = 0, plan = 0;
     for (const pid of (flow ? flow.order : [])) {
       const t = tests && tests[pid];
-      if (t && typeof t.usd === 'number' && isFinite(t.usd)) { usd += t.usd; tested++; } else untested++;
+      if (t && typeof t.usd === 'number' && isFinite(t.usd)) { usd += t.usd; tested++; if (t.unmetered) plan++; } else untested++;
     }
     const loops = !!(flow && flow.gates.some(g => g.kind === 'loop'));
     return { usd, tested, untested, loops,
       text: !tested ? 'Test a step to see its real cost'
-        : '≈ $' + usd.toFixed(3) + ' a run · from ' + tested + ' tested step' + (tested === 1 ? '' : 's')
+        : (plan && plan === tested ? 'subscription' : '≈ $' + usd.toFixed(3) + ' a run') + ' · from ' + tested + ' tested step' + (tested === 1 ? '' : 's')
           + (untested ? ', ' + untested + ' untested' : '') + (loops ? ' · a loop can repeat steps' : '') };
   }
 
@@ -814,7 +814,7 @@
   function hopLabel(h, nameOf) {
     if (!h) return '';
     return (nameOf ? nameOf(h.agentId) : h.agentId) + (h.pass > 1 ? ' ×' + h.pass : '') + (h.rerun ? ' ↻' : '')
-      + (typeof h.usd === 'number' ? ' $' + h.usd.toFixed(3) : '') + (h.edited ? ' ✎' : '');
+      + (typeof h.usd === 'number' && !h.unmetered && !h.spendUnknown ? ' $' + h.usd.toFixed(3) : '') + (h.edited ? ' ✎' : '');
   }
   const TERMINAL = { done: 1, stopped: 1, failed: 1 };
   const isLive = s => !!s && !TERMINAL[s.state];

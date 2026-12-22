@@ -2304,7 +2304,7 @@ const App = (() => {
   // mutation/network call), threaded through pushRoster → /api/roster. `np` is the nameplate readout.
   const APPROVAL = Object.freeze([
     Object.freeze({ id: 'ask',  label: 'ASK FOR APPROVAL', icon: '◇', desc: 'stops to check with you before it writes, runs, or reaches out', np: 'asks for approval' }),
-    Object.freeze({ id: 'full', label: 'FULL POWER', icon: '◆', desc: 'never asks; reaches the whole local computer unless its reach is TRUSTED PROJECT', np: 'full power' })
+    Object.freeze({ id: 'full', label: 'FULL ACCESS', icon: '◆', desc: 'never asks; reaches the whole local computer unless its reach is TRUSTED PROJECT', np: 'full access' })
   ]);
   const approvalById = id => APPROVAL.find(a => a.id === id) || APPROVAL[0];
   function applyTheme(t) {
@@ -3814,7 +3814,7 @@ const App = (() => {
         : 'StarNet stopped before the wire test finished. ')
         // R3-D2: approval is the one choice a restore never brings back (pickedApproval above: FULL POWER keeps its own confirm), so
         // the message says so, and how to choose it again: its picker is on the Your Overseer step, which this restore does not open
-        + 'Your choices are kept, except Working style: it is back to ASK FOR APPROVAL. To use FULL POWER, choose it again under Your Overseer › Working style. '
+        + 'Your choices are kept, except Working style: it is back to ASK FOR APPROVAL. To use FULL ACCESS, choose it again under Your Overseer › Working style. '
         + 'Then press WAKE to try again. If it happens again, restart StarNet; startup.log has the details.';
     }
   }
@@ -4228,7 +4228,7 @@ const App = (() => {
       // agents: the live multi-agent roster the BAY agent-picker / builder offer. The bay->agent binding
       // persists via station.serialize (prop.agentId round-trips), so the routing floor is saved per agent.
       Build.init({ getStation: () => station, persist: persist, world: World,
-        agents: () => liveAgents().map(a => ({ id: a.id, name: a.name, color: a.color, model: a.model, provider: a.provider, skin: a.skin || DATA.DEFAULT_SKIN, approvalMode: a.approvalMode })),   // skin: the Workflow panel shows each agent by its body
+        agents: () => liveAgents().map(a => ({ id: a.id, name: a.name, color: a.color, model: a.model, skin: a.skin || DATA.DEFAULT_SKIN, provider: a.provider, approvalMode: a.approvalMode })),   // skin: the Workflow panel shows each agent by its body
         // A workstation can be placed while its owning COMMS stream stays open. Reconcile the derived
         // "nowhere to sit" row after BUILD MODE commits so the transcript cannot outlive the floor truth.
         onClose: () => { if (typeof Chat !== 'undefined' && Chat.retireDeskPrompt) Chat.retireDeskPrompt(); } });

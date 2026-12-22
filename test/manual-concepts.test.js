@@ -25,7 +25,7 @@ A.ok(concepts && concepts.length > 4000, 'concepts is a real section (' + (conce
 const tags = [...concepts.matchAll(/\[([a-z][a-z-]*)\]/g)].map(m => m[1]);
 A.ok(tags.length >= 30, 'concepts points at places (' + tags.length + ' tags)');
 for (const t of new Set(tags)) A.ok(!!Places.get(t), 'concepts tag [' + t + '] is a station.show place');
-for (const must of ['CREW', 'PROPS', 'WORKFLOWS', 'OUTBOX', 'RECIPES', 'SCHEDULES', 'GOAL LOOPS', 'AWAY WORK', 'TASKS', 'GROUP CHAT', 'ACCESS',
+for (const must of ['CREW', 'PROPS', 'WORKFLOWS', 'OUTBOX', 'RECIPES', 'SCHEDULES', 'UNTIL COMPLETE', 'AWAY WORK', 'TASKS', 'GROUP CHAT', 'ACCESS',
   'AUTONOMY', 'E-STOP', 'SPENDING', 'MEMORY', 'RESTORE POINTS', 'QUESTS', 'TROPHIES', 'NOTIFICATIONS', 'ABILITIES', 'CHANNELS', 'APPS', 'STEP-IN', 'DOSSIER'])
   A.ok(concepts.indexOf(must) >= 0, 'concepts explains ' + must);
 const tools = new Set(Object.values(CAP_REGISTRY).flat().map(g => g.tool));

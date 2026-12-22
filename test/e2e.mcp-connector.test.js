@@ -559,7 +559,7 @@ async function readNdjson(res) {
     // what the MODEL was told: the tool message the next request carries back for that call
     const forcedReply = llm.requests.map(r => (r.messages || []).find(m => m && m.role === 'tool' && m.tool_call_id === 'mcp_forced')).find(Boolean);
     const forcedText = forcedReply ? (typeof forcedReply.content === 'string' ? forcedReply.content : JSON.stringify(forcedReply.content)) : '';
-    A.ok(/WITHHELD/.test(forcedText) && /this routine was not granted your connected tools/.test(forcedText) && /ROUTINES panel/.test(forcedText),
+    A.ok(/WITHHELD/.test(forcedText) && /this routine was not granted your connected tools/.test(forcedText) && /WORK › AUTOMATIONS › SCHEDULES/.test(forcedText),
       'and the refusal says why (the routine lacks the connectors grant) and where it is given: ' + forcedText.slice(0, 400));
     A.eq(mcp.calls.filter(c => c.msg && c.msg.method === 'tools/call').length, forcedCallsBefore, 'the forced call never reaches the MCP server');
     const forcedRequest = llm.requests.find(r => (r.messages || []).some(m => m && m.role === 'user' && userWords(m).indexOf('FORCEMCP') >= 0));

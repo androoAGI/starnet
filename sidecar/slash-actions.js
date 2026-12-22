@@ -66,7 +66,7 @@ function makeSlashActions(deps) {
   // panel), so a row owned by someone else is named — otherwise a positional /routine rm could delete another
   // agent's routine with nothing on screen to warn you.
   function jobLine(j, i, me) {
-    const s = scheduler(), next = SchedulerState.nextFireOf(s, j);
+    const s = scheduler(), next = SchedulerState.nextFireOf(s, j), done = SchedulerState.doneOf(j);   // a one-time schedule that is over says so once
     const state = j.enabled === false ? 'paused' : s.held ? 'held' : 'scheduled';
     const when = j.enabled === false ? 'paused'
       : (next ? ('next ' + next) : 'no next fire');
@@ -86,7 +86,7 @@ function makeSlashActions(deps) {
       : status ? ('; last ' + status + (j.lastError ? ' (' + String(j.lastError).slice(0, 60) + ')' : '')) : '';
     const owner = (me && j.agentId && String(j.agentId) !== String(me)) ? ' (' + j.agentId + '’s)' : '';
     return (i + 1) + '. ' + (j.name || '(unnamed)') + owner + ' — ' + (j.scheduleDisplay || 'no schedule')
-      + ' [' + state + ', ' + when + ']' + last;
+      + ' [' + (done || state + ', ' + when) + ']' + last;
   }
 
   /* ---------------- /routine ---------------- */
@@ -117,7 +117,7 @@ function makeSlashActions(deps) {
       if (!all.length) return say('No routines yet. /routine add <schedule> | <task> — e.g. /routine add every 30m | check the build.' + armedNote());
       const shown = all.slice(0, MAX_LIST);
       const lines = shown.map((j, i) => jobLine(j, i, me));
-      if (all.length > shown.length) lines.push('… and ' + (all.length - shown.length) + ' more (see the ROUTINES panel).');
+      if (all.length > shown.length) lines.push('… and ' + (all.length - shown.length) + ' more (see WORK › AUTOMATIONS › SCHEDULES).');
       const note = armedNote();
       if (note) lines.push(note.trim());
       return card('Routines (' + all.length + ')', lines);
@@ -199,7 +199,7 @@ function makeSlashActions(deps) {
     // its response object; a chat-side copy would have to duplicate the whole run/lease/markRun path. The
     // ROUTINES panel already carries Run Now, so the capability HAS a door — it just isn't this one.
     if (verb === 'run') {
-      return fail('Run-now lives in the ROUTINES panel (it streams the run live). /routine list to find it there.');
+      return fail('Run-now lives in WORK › AUTOMATIONS › SCHEDULES (it streams the run live). /routine list to find it there.');
     }
 
     if (verb === 'pause' || verb === 'resume') {
@@ -207,6 +207,7 @@ function makeSlashActions(deps) {
       if (!j) return fail(rest ? ('No routine ' + rest + ' — /routine list to see them.') : ('Usage: /routine ' + verb + ' <number>'));
       if (typeof cron.setEnabled !== 'function') return fail('Editing routines is not wired on this station.');
       const want = verb === 'resume';
+      if (SchedulerState.doneOf(j)) return fail('Could not ' + verb + ' "' + (j.name || j.id) + '": ' + SchedulerState.DONE_SAY + '.');
       const r = await cron.setEnabled(j.id, want);
       if (!r || r.ok === false) return fail('Could not ' + verb + ' "' + (j.name || j.id) + '": ' + String((r && r.error) || 'the write failed') + '.');
       const nj = r.job || {};
@@ -283,7 +284,7 @@ function makeSlashActions(deps) {
       const ready = Array.isArray(st.pendingIds) ? st.pendingIds.map(String) : null;
       const isReady = (it) => it && it.builtRunId && (ready ? ready.indexOf(String(it.builtRunId)) !== -1 : false);
       const lines = items.map((it, i) => (i + 1) + '. ' + String((it && (it.title || it.detail)) || '(untitled)').slice(0, 120)
-        + (isReady(it) ? '  [built — waiting in DELIVERABLES › NEEDS A DECISION]'
+        + (isReady(it) ? '  [built — waiting in WORK › RESULTS › FILES & REVIEWS › NEEDS A DECISION]'
           : (it && it.builtRunId ? '  [was built, but its files are gone]' : '')));
       if (!items.length) lines.push('(nothing queued — /away <what to build> adds one)');
       if ((st.backlog || []).length > items.length) lines.push('… and ' + ((st.backlog || []).length - items.length) + ' more.');
@@ -346,14 +347,14 @@ function makeSlashActions(deps) {
     const lines = [];
     for (const r of live) lines.push('✓ ' + r.label + ' — ' + (r.tools || []).join(', ') + (r.consentGated ? '  (asks before acting)' : ''));
     // A family whose prop IS placed but whose switch is OFF is the case the old readout got flatly wrong.
-    for (const r of off) lines.push('✗ ' + r.label + ' — switched OFF in TOOLSETS, so these will not be offered');
+    for (const r of off) lines.push('✗ ' + r.label + ' — switched OFF in CONNECT › ABILITIES › TOOLS, so these will not be offered');
     if (unplaced.length) lines.push('Locked until placed: ' + unplaced.map(r => r.label + (r.object ? ' (' + r.object + ')' : '')).join(', ') + '.');
     // JUKEBOX is a TWO-step unlock: the prop grants the tools, but they are inert until Spotify's OAuth exists.
     const juke = live.find(r => r.id === 'jukebox');
     if (juke && typeof tools.spotifyConnected === 'function') {
       let connected = null;
       try { connected = await tools.spotifyConnected(); } catch (_) { connected = null; }
-      if (connected === false) lines.push('Spotify is not connected — the JUKEBOX tools are listed but inert until you connect it in TOOLSETS.');
+      if (connected === false) lines.push('Spotify is not connected — the JUKEBOX tools are listed but inert until you connect it in CONNECT › ABILITIES › TOOLS.');
     }
     // "compute" is the gate to spend a model turn at all, not a callable tool — say so rather than listing it.
     lines.push('Every agent can also think and reply (the compute grant); that is not a callable tool.');

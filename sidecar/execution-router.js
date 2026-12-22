@@ -17,7 +17,7 @@ const { swallow } = require('./failopen.js');
 
 // GHSA-2hpj #2: the words a Safe Cell agent's command is refused with while Full Power is on
 const FULL_POWER_SAFE_CELL = "This agent's profile is SAFE CELL and Full Access is on. StarNet does not move a Safe Cell agent onto this computer: " +
-  "turn Full Access (and FULL BYPASS) off to run it in the cell, or change its execution profile to THIS COMPUTER.";
+  "turn Full Access (and FULL ACCESS OVERRIDE) off to run it in the cell, or change its execution profile to THIS COMPUTER.";
 
 function makeExecutionRouter(deps) {
   deps = deps || {};

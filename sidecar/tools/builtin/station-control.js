@@ -74,7 +74,7 @@
   def('agent.rename', { page: true, takes: '{agent, name}', card: a => 'rename ' + q(a.agent) + ' to ' + q(a.name) + '.' });
   def('agent.skin', { page: true, takes: '{agent, skin}', card: a => 'change ' + q(a.agent) + '\'s look to the ' + clip(a.skin, 30) + ' skin.' });
   def('agent.approval', { page: true, takes: '{agent, mode: ask|full}', power: a => a.mode != null && a.mode !== 'ask',
-    card: a => a.mode === 'full' ? 'put ' + q(a.agent) + ' on FULL POWER: it acts without asking you first, every run from now on.' : 'make ' + q(a.agent) + ' ask you before it acts.' });
+    card: a => a.mode === 'full' ? 'put ' + q(a.agent) + ' on FULL ACCESS: it acts without asking you first, every run from now on.' : 'make ' + q(a.agent) + ' ask you before it acts.' });
   def('agent.reach', { page: true, takes: '{agent, reach: station-gear|safe-cell|remote-ssh|trusted-project|this-computer}', power: a => a.reach != null && REACH_NARROW.indexOf(a.reach) < 0,
     card: a => 'set ' + q(a.agent) + '\'s reach to ' + clip(a.reach, 30) + (a.reach === 'this-computer' ? ': files and terminal anywhere on this computer.' : a.reach === 'trusted-project' ? ': files and terminal in your trusted projects.' : '.') });
   def('agent.away_work', { page: true, takes: '{agent, on}', power: a => onOff(a.on),
@@ -116,10 +116,10 @@
 
   // ---- permissions & autonomy ----
   def('fullpower.set', { takes: '{on}', power: a => onOff(a.on),
-    card: a => onOff(a.on) ? 'turn on station-wide FULL POWER: every agent acts on this computer without asking.' : 'turn station-wide FULL POWER off.',
+    card: a => onOff(a.on) ? 'turn on the station-wide FULL ACCESS OVERRIDE: every agent acts on this computer without asking.' : 'turn the station-wide FULL ACCESS OVERRIDE off.',
     run: async (a, env) => {
       const r = await env.route('POST', '/api/permissions/bypass', { on: onOff(a.on) });
-      if (!onOff(a.on) && r && r.status < 400 && r.json && r.json.envFullAccess) return refusal('the Full Power switch is off, but Full Power STAYS ON: StarNet was started with SKYNET_FULL_ACCESS set, and only restarting it without that ends it');
+      if (!onOff(a.on) && r && r.status < 400 && r.json && r.json.envFullAccess) return refusal('the FULL ACCESS OVERRIDE switch is off, but Full Access STAYS ON: StarNet was started with SKYNET_FULL_ACCESS set, and only restarting it without that ends it');
       return r;
     } });
   def('permission.grant', { takes: '{key: "cabinet:write"}', power: () => true, card: a => 'grant a standing approval for ' + clip(a.key, 40) + ' (no more asking for it).',
@@ -233,7 +233,7 @@
 
   // ---- finished work (MY WORK › DELIVERABLES) — records only, never files ----
   def('deliverables.cleanup', { takes: '{statuses?: ["discarded","failed","kept","implemented"] (default discarded + failed)}',
-    card: a => 'clear the ' + ((Array.isArray(a.statuses) && a.statuses.length ? a.statuses : ['discarded', 'failed']).map(x => clip(x, 12)).join(' and ')) + ' records out of DELIVERABLES (records only — no file is deleted; deliverables.restore puts them back).',
+    card: a => 'clear the ' + ((Array.isArray(a.statuses) && a.statuses.length ? a.statuses : ['discarded', 'failed']).map(x => clip(x, 12)).join(' and ')) + ' records out of FILES & REVIEWS (records only — no file is deleted; deliverables.restore puts them back).',
     run: async (a, env) => {
       // the button's own two steps: preview (which fingerprints the library), then apply exactly that preview
       const statuses = Array.isArray(a.statuses) && a.statuses.length ? a.statuses : ['discarded', 'failed'];
@@ -243,7 +243,7 @@
       if (!(pv.json.targets || []).length) return { status: 200, json: { ok: true, removed: 0, note: 'no ' + (pv.json.statuses || statuses).join(' or ') + ' records — nothing to clear' } };
       return env.route('POST', '/api/deliverables/cleanup', { statuses: pv.json.statuses || statuses, fingerprint: pv.json.fingerprint });
     } });
-  def('deliverables.restore', { takes: '{undoToken (deliverables.cleanup returns it)}', card: () => 'put back the DELIVERABLES records a cleanup cleared.',
+  def('deliverables.restore', { takes: '{undoToken (deliverables.cleanup returns it)}', card: () => 'put back the FILES & REVIEWS records a cleanup cleared.',
     run: (a, env) => env.route('POST', '/api/deliverables/cleanup-undo', { undoToken: a.undoToken }) });
 
   // ---- quests (QUESTS) — never confirm: an agent must not approve its own claim ----

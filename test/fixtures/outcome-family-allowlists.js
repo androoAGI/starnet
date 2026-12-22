@@ -155,7 +155,10 @@ const REPORTED = {
   ],
   'sidecar/authorize.js': [["reason: capRes.reason", NR('capability gate refusal')], ["reason: layers.standingWork.reason", NR('standing-work gate refusal')], ["reason: (authRes && authRes.reason)", NR('run authority refusal')], ["reason: layers.pathFloor.reason", NR('path hardline floor refusal')], ["reason: (consentRes && consentRes.reason)", NR('consent denial')]],
   'sidecar/failreview.js': [["(r.reason ? (' (' + String(r.reason)", NR("a recovery attempt's classifier reason")]],
-  'sidecar/group-sessions.js': [["sample: text(fields.sample, 2400), reason: text(fields.reason, 600),", NR("a participant's Task Brief question's suggested-answer reason")]],
+  'sidecar/group-sessions.js': [
+    ["sample: text(fields.sample, 2400), reason: text(fields.reason, 600),", NR("a participant's Task Brief question's suggested-answer reason")],
+    ["recommended: q.recommended, reason: q.reason, mode: q.mode", NR("the same saved question handed to a paired phone's list of asks: why its suggested answer is suggested")]
+  ],
   'sidecar/checkpoint-store.js': [
     ["restore point skipped: the folder could not be checked for links", NR("a restore point skipped because its folder could not be scanned for links")],
     ["reason: 'link_check_failed', detail:", NR("a rewind refused because the destination could not be scanned for links; a restore result")]
@@ -429,8 +432,6 @@ const OUTCOME_MAPS = {
   'frontend/app/windows/logbook.js': [["const LB_REASON = { done: '✓ done', max_iters: '⟳ looped out', budget: 'over budget', cancelled: '⏹ cancelled', error: '✕ error', refusal: '⊘ refused', cut_short: '✂ cut short', clarifying: '? asked' };", '5dffdde902bb', "the LOGBOOK's RUNS words per REASON (each distinct); the row is read through RunOutcome.reasonOf, and an outcome with no word here prints its own reasonOf word"]],
   'frontend/app/windows/workflows.js': [
     ["const END ={ empty: 'gave no final answer', error: 'hit an error', max_iters: 'ran out of turns', budget: 'hit the spending cap', refusal: 'refused the work', interrupted: 'was interrupted', stopped: 'was stopped', cancelled: 'was stopped', clarifying: 'asked a question' };", '652c3249127e', "the words for a step that did NOT succeed, by its reason (each distinct; review r8 added 'cancelled' and 'clarifying'); a 'done' step that did not succeed reads RunOutcome.line (endOf)"],
-    // (review 8.1: unseen until the census read every brace pair)
-    ["const mark = s => ({ delivered: '<span class=\"wfw-st ok\">✓ DELIVERED</span>', running: '<span class=\"wfw-st run\">RUNNING</span>', stopped: '<span class=\"wfw-st\">STOPPED</span>',", '9502b0d61d69', "a LINE JOB's outcome/status badge: delivered, running, paused, blocked, stopped_short/problem, stopped, failed, interrupted; problem is the legacy stopped_short alias. Each is distinct, and none is one run's outcome"]
   ],
   'frontend/app/workflowpanel.js': [["const RUN_END = { empty: 'gave no final answer', error: 'hit an error', max_iters: 'ran out of turns', budget: 'hit the spending cap',", '49310d1a6382', "the same step-end words (RUN_END), each distinct; a 'done' step that did not succeed reads RunOutcome.line (stepEnd)"]],
   'frontend/app/workflowline.js': [["const TERMINAL = { done: 1, stopped: 1, failed: 1 };", '00a53a253cdf', "a SET of LINE JOB statuses that settle a job, not run outcomes"]],
@@ -446,7 +447,7 @@ const OUTCOME_MAPS = {
     ["const ON_JOB = { working: 1, needs: 1, stopped: 1, asked: 1, unfinished: 1, failed: 1 };", '3b5fcfeb5f21', "a SET (which postures sit at the desk), no word map"],
     ["const MARK = { working: ['●', 'ph b'], needs: ['▲', 'am b'], done: ['✓', 'ok b'], stopped: ['■', 'dim'], asked: ['▲', 'am b'], unfinished: ['■', 'am'], failed: ['✗', 'bad'] };", '01b33b16117a', "the floor plate's mark per POSTURE, each distinct but asked = needs (both wait on you)"]
   ],
-  'bin/lib/station-model.js': [["const JOB_LOOK = Object.freeze({ done: ['✓', 'ok', 'delivered'], problem: ['■', 'am', 'finished with a problem'], stopped: ['■', 'dim', 'stopped'],", '210066798d01', "JOB_LOOK: a LINE JOB's status (delivered · problem · stopped · interrupted · failed), never one run's outcome — the WORKFLOWS window's own words"]],
+  'bin/lib/station-model.js': [["const JOB_LOOK = Object.freeze({ done: ['✓', 'ok', 'delivered'], problem: ['■', 'am', 'finished with a problem'], stopped: ['■', 'dim', 'stopped'],", 'b7411e27db20', "JOB_LOOK: a LINE JOB's status (delivered · problem · stopped · interrupted · failed · held), never one run's outcome — the WORKFLOWS window's own words"]],
   'bin/lib/tui.js': [["const END_LAMP = Object.freeze({ asked: '▲', stopped: '■', unfinished: '■', failed: '✗' });", 'd06566778b68', "END_LAMP keyed on endLook's POSTURE: a stop and a run that did not finish share the ■ glyph, told apart by their tone (dim vs warn) and their word"]],
   // (review 9.3: the phone app joins the census; it loads no resolver — the station sends each row's and each end's RunOutcome.look tone)
   'relay/app/app.js': [["const STATE_TONE = { done: 'ok', stopped: 'stop', failed: 'bad' };", '3a705295f2c0', "the relay's three-state contract (done · stopped · failed) to a tone, for an OLDER station that sends neither a tone nor an outcome; a newer one sends RunOutcome.look's tone beside it (host.js; FOLD r9.15)"]]

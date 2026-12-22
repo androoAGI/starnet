@@ -245,12 +245,12 @@
     }
     /* THE LAST RUN'S SPEND — the routine's own record (`lastUsd`), which for a runsLine routine is the WHOLE
        line's spend (entry run + every hop; cron-driver / Run Now both add the chain's usd before markRun).
-       Shown only once a run has settled; $0 is printed honestly when the provider was unmetered. */
+       Shown only once a run has settled. A sign-in plan's run and one whose spend nobody settled say so (`lastBill`), never $0. */
     function spendLine(j) {
       if (!j.lastRunAt) return '';
       const usd = Number(j.lastUsd);
       if (!isFinite(usd)) return perFireLine(j);
-      const txt = usd >= 0.01 ? ('$' + usd.toFixed(2)) : usd > 0 ? ('$' + usd.toFixed(4)) : '$0';
+      const txt = RunOutcome.costWords(j.lastBill || '', usd);   // the words its history line uses
       return ' · <span class="mc-spend" title="' + (j.runsLine === true ? 'what the whole line spent on its last run (entry + every hop)' : 'what the last run spent') + '">' + txt + (j.runsLine === true ? ' line' : '') + '</span>' + perFireLine(j);   // W3.1: tokens per fire, beside the spend
     }
     /* TOKENS PER FIRE (cost fix W3.1) — what one SCHEDULED fire of this routine used, weighted the way the unattended rail counts
@@ -445,6 +445,8 @@
       const schedHuman = human(sched);
       const summary = j.runsLine === true && typeof WorkflowsWindow !== 'undefined'
         ? WorkflowsWindow.scheduleSummary?.(j, schedHuman, scheduleLines) : '';
+      // a schedule can be given a model of its own (an agent can set one): changing its agent's model changes nothing here, so the card names it
+      const ownModel = j.wire && j.wire.source === 'routine' && j.wire.model ? ' · runs on ' + esc(String(j.wire.model).split('/').pop()) : '';
       const repeated = (j.name || '') + ' · ';
       const detail = summary?.startsWith(repeated) ? summary.slice(repeated.length) : summary;
       const schedTz = j.schedule && j.schedule.kind === 'cron' ? String(j.schedule.tz || '') : '';
@@ -452,7 +454,7 @@
       return '<div class="mc-row" data-id="' + esc(j.id) + '" data-agent="' + esc(j.agentId || 'agent') + '" data-name="' + esc(j.name || '') + '" data-on="' + (on ? '1' : '0') + '" data-sched="' + esc(sched) + '" data-tz="' + esc(schedTz) + '">' +
         '<div class="mc-top"><b>' + esc(j.name || '(unnamed)') + '</b> <span class="dim"' +
           (schedHuman !== sched ? ' title="' + esc(sched) + '"' : '') + '>' + esc((detail || schedHuman) + tzLabel) + '</span> ' + stateBadge + '<span class="rt-grants">' + termBadge + '</span>' + runtimeBadge + fromRecipe + '</div>' +
-        '<div class="mc-url dim">' + (summary ? '' : runsLine(j) + ' · ') + 'next ' + next + ' · last ' + lastResult(j) + spendLine(j) + '</div>' +
+        '<div class="mc-url dim">' + (summary ? '' : runsLine(j) + ' · ') + 'next ' + next + ' · last ' + lastResult(j) + spendLine(j) + ownModel + '</div>' +
         (j.lastError ? '<div class="mc-detail">' + esc(j.lastError === 'schedule-unfireable' ? 'schedule can never fire — reschedule this routine' : j.lastError) + '</div>' : '') +
         failureStreakLine(j) +
         deliveryLine(j) +
@@ -852,9 +854,7 @@
       // the row's own outcome (RunOutcome.ofRow), as the card reads the job's: a reply the provider cut ended 'done' and read "✓ ok"
       const oc = typeof RunOutcome !== 'undefined' ? RunOutcome.ofRow(r) : { ok: r.reason === 'done', outcome: '', failureCode: '' };
       const ok = oc.ok;
-      const usd = Number(r.usd) || 0;
-      // an interrupted run's spend was never reconciled (runstore spendUnknown) — never print that as $0
-      const cost = r.spendUnknown ? 'spend unknown' : r.unmetered ? 'subscription' : usd >= 0.01 ? '$' + usd.toFixed(2) : usd > 0 ? '$' + usd.toFixed(4) : '$0';
+      const cost = RunOutcome.costWords(r, r.usd);   // an interrupted run's spend was never reconciled (runstore spendUnknown): never $0
       const secs = Math.round((Number(r.durationMs) || 0) / 1000);
       const took = secs >= 60 ? Math.floor(secs / 60) + 'm ' + (secs % 60) + 's' : secs + 's';
       const tools = Number(r.toolsOk) || 0, files = Number(r.artifacts) || 0;

@@ -169,7 +169,7 @@ const tick = () => new Promise(r => setTimeout(r, 15));
   }
 
   /* ---- 5. the list, and nothing new ---- */
-  A.ok(/j\.status === 'held' \? '<span class="wfw-st warn">⏸ WAITING FOR YOU<\/span>'/.test(src), 'the list row says WAITING FOR YOU for a held job (not BLOCKED)');
+  A.eq(RunOutcome.jobLook(heldJob()).word, 'waiting for you', 'every list of jobs says a held job waits for you (not blocked): the table row is checked below');
   A.ok(!/registerWindow\('(held|decisions)/.test(src) && (src.match(/registerWindow\(/g) || []).length === 1, 'no new window: the decision lives in the existing job box');
   A.ok((src.match(/\/decision'/g) || []).length === 1, 'one route posts a decision');
 

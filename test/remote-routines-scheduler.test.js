@@ -66,5 +66,50 @@ const { readSidecarSource } = require('./helpers/source.js');
     A.ok(/j\.held === 'degraded'/.test(fn), 'the phone also names storage recovery instead of a cadence');
   }
 
+  // ---- D. a one-time schedule that is over (0.17 review F7) ----
+  // It read "paused" with a Resume button, and Resume always answered "Resumed" about a schedule that can never fire again.
+  {
+    const cronStore = require('../sidecar/cron-store.js');
+    const now = Date.parse('2027-01-01T10:00:00Z'), once = { kind: 'once', runAt: '2027-01-01T09:00:00.000Z' }, ran = '2027-01-01T09:00:01.000Z';
+    const rows = () => [
+      { id: 'ok', name: 'one time', enabled: false, state: 'completed', schedule: once, lastRunAt: ran, nextRunAt: null },
+      { id: 'cut', name: 'one time', enabled: false, state: 'stopped', schedule: once, lastRunAt: ran, nextRunAt: null },
+      { id: 'bad', name: 'one time', enabled: false, state: 'error', schedule: once, lastRunAt: ran, nextRunAt: null },
+      { id: 'off', name: 'daily', enabled: false, state: 'paused', schedule: { kind: 'interval', minutes: 60 }, lastRunAt: ran, nextRunAt: null },
+      { id: 'on', name: 'daily', enabled: true, state: 'scheduled', schedule: { kind: 'interval', minutes: 60 }, lastRunAt: ran, nextRunAt: '2027-01-01T11:00:00.000Z', scheduleDisplay: 'every 1h' }];
+    const host = makeRemoteHost({ now: () => 1, newId: () => 'x', broadcast: () => {}, roster: () => [], liveRuns: () => [], routines: rows, scheduler: () => ({ enabled: true, halted: false }) });
+    A.eq((await host.routines()).map(r => r.done || ''), ['completed', 'stopped', 'failed', '', ''], 'the station names a finished one-time schedule with the desk\'s three words');
+
+    // the station's own setRoutine, lifted from index.js, over the real store
+    const src = readSidecarSource(), at = src.indexOf('  setRoutine: async (jobId, enabled) => {');
+    A.ok(at > 0, 'fixture: setRoutine is found');
+    const body = src.slice(at, src.indexOf('\n  }\n', at) + 4).replace('  setRoutine: ', 'return ');
+    let jobs = rows(), writes = 0;
+    const g = { withCronWrite: async f => { writes += 1; jobs = f(jobs); g.jobs = jobs; } };
+    const setRoutine = (id, on) => new Function('cronStore', 'cronJobs', 'withCronWrite', 'CRON_HOST_TZ', 'cronDriver', 'failNote', 'SchedulerState', 'Date', 'box',
+      body.replace(/cronJobs/g, 'box.jobs'))(cronStore, null, g.withCronWrite, 'UTC', { leases: new Map() }, () => {}, require('../sidecar/scheduler-state.js'), { now: () => now }, g)(id, on);
+    g.jobs = jobs;
+    for (const id of ['ok', 'cut', 'bad']) {
+      const r = await setRoutine(id, true);
+      A.ok(r.ok === false && /one time/.test(r.error) && /RESCHEDULE/.test(r.error), id + ': Resume is refused in plain words, with the way on: ' + JSON.stringify(r));
+      const p = await setRoutine(id, false);
+      A.eq([p.ok, g.jobs.find(j => j.id === id).state], [false, rows().find(j => j.id === id).state], id + ': and a late Pause never rewrites it as paused');
+    }
+    A.eq(writes, 0, 'nothing was written for any of them');
+    A.eq(await setRoutine('off', true), { ok: true, enabled: true }, 'a paused routine still resumes');
+    A.eq(await setRoutine('on', false), { ok: true, enabled: false }, 'and a running one still pauses');
+
+    // the phone page's own list code, run on a small stand-in for the page
+    const app = fs.readFileSync(path.join(__dirname, '..', 'relay', 'app', 'app.js'), 'utf8');
+    const from = app.indexOf("      const rs = section('Routines')"), code = app.slice(from, app.indexOf('rs.appendChild(l); v.appendChild(rs);', from));
+    const draw = list => {
+      const el = (tag, cls, text) => ({ tag, cls, text: text == null ? '' : text, kids: [], appendChild(k) { this.kids.push(k); } });
+      const l = new Function('S', 'el', 'section', 'agentName', code + '\nreturn l;')({ routines: list }, el, () => el('section'), x => x);
+      return l.kids.map(row => [row.kids[1].kids[1].text, (row.kids.find(k => k.tag === 'button') || { text: '' }).text]);
+    };
+    A.eq(draw(await host.routines()), [['completed', ''], ['stopped', ''], ['failed', ''], ['paused', 'Resume'], ['every 1h', 'Pause']], 'the phone says completed, stopped or failed, with no Resume that cannot work');
+    A.eq(draw([{ id: 'x', enabled: false }, { id: 'y', enabled: true, schedule: 'every 1h' }]), [['paused', 'Resume'], ['every 1h', 'Pause']], 'and a station that does not send the word yet reads as before');
+  }
+
   A.report('remote-routines-scheduler.test');
 })().catch(e => { A.ok(false, e && e.stack); A.report('remote-routines-scheduler.test'); });

@@ -175,8 +175,8 @@ function makeRunAuthority(opts) {
       return remoteDesktopAuthorized
         ? { ok: true, impact, surface: 'interactive', isTask, isolated, ownerTrusted: true, remoteDesktopAuthorized: true }
         : { ok: false, impact, reason: (hostFenced && (masterBypass || agentFullAccess))
-          ? impact + ' is outside this agent\'s TRUSTED PROJECT reach, which Full Power does not widen: the Commander can switch its reach to THIS COMPUTER or use an authenticated remote-owner desktop lease'
-          : impact + ' requires Full Power or an authenticated remote-owner desktop lease' };
+          ? impact + ' is outside this agent\'s TRUSTED PROJECT reach, which Full Access does not widen: the Commander can switch its reach to THIS COMPUTER or use an authenticated remote-owner desktop lease'
+          : impact + ' requires Full Access or an authenticated remote-owner desktop lease' };
     }
     if (impact === IMPACTS.EXTERNAL_UNKNOWN) {
       if (trusted) return { ok: true, impact, surface, isTask, isolated, ownerTrusted: ownerTrusted || undefined, masterBypass: masterBypass || undefined, fullAccess: agentFullAccess || undefined };

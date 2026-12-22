@@ -23,7 +23,7 @@ function floor() {
 }
 function memStore() { let v = null; return { load: () => (v ? JSON.parse(v) : null), save: x => { v = JSON.stringify(x); } }; }
 
-function rig(rows) {
+function rig(rows, usd = 0.1) {
   const router = makeRouter();
   const plan = P.compileRoutingPlan(floor());
   for (const b of plan.bays.concat(plan.dockBays || [])) b.objects = ['computer'];
@@ -34,7 +34,7 @@ function rig(rows) {
   const seen = [];
   let n = 0;
   const mk = () => makeStepTest({
-    runDock: async (h) => { seen.push(h); if (h.agentId === 'writer') await never; return { text: 'findings', usd: 0.1, runId: h.runId, tools: 1 }; },
+    runDock: async (h) => { seen.push(h); if (h.agentId === 'writer') await never; return { text: 'findings', usd, runId: h.runId, tools: 1 }; },
     store, now: clock, getTag: () => 'general', label: a => a.toUpperCase(),
     newRunId: () => '00000000-0000-4000-8000-' + String(++n).padStart(12, '0'),
     runRow: (id) => rows[id] || null,
@@ -83,6 +83,14 @@ function rig(rows) {
       A.ok(/not known to this test/.test(dead.error), 'and the error says so: ' + dead.error);
       A.eq(R.ledger.length, ledgerBefore, 'nothing is noted in the day ledger');
     }
+  }
+  // (0.17 sweep F10) a $0 step says what it is, off its own run row: the panel printed "$0.0000" for a sign-in plan
+  for (const [row, want] of [[{ unmetered: true }, [true, undefined]], [{ spendUnknown: true }, [undefined, true]], [{}, [undefined, undefined]]]) {
+    const R = rig(new Proxy({}, { get: (_, id) => ({ runId: id, usd: 0, ...row }) }), 0);
+    const st = R.mk(), r0 = st.start({ line: R.lineId, text: 'go' });
+    await st.settled(r0.session.id);
+    const hop = st.get(r0.session.id).session.hops[0];
+    A.eq([hop.unmetered, hop.spendUnknown], want, 'a step\'s $0: ' + JSON.stringify(row));
   }
   A.report('steptest-restart-spend.test');
 })().catch(e => { console.log('FAIL: steptest-restart-spend.test threw - ' + (e && e.stack || e)); process.exit(1); });

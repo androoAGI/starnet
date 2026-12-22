@@ -349,7 +349,7 @@ function quietStore(rel, raw) {
     doc.loops = doc.loops.map((l, i) => {
       if (!isObj(l) || l.enabled === false || LOOP_ASLEEP.has(l.state)) return l;
       const id = safeId(l.id, 'loop-' + i);
-      rows.push({ kind: 'loop', id, reason: 'Loop "' + name(l, id) + '" is off after a restore. Resume it in GOAL LOOPS when you have read it.', fields: ['enabled'] });
+      rows.push({ kind: 'loop', id, reason: 'Goal "' + name(l, id) + '" is off after a restore. Resume it in WORK › AUTOMATIONS › UNTIL COMPLETE when you have read it.', fields: ['enabled'] });
       return Object.assign({}, l, { enabled: false, state: 'paused', stopReason: 'Paused by a restore. Resume it when you have read it.' });
     });
   } else if (p === 'triggers.json') {
@@ -414,7 +414,7 @@ function quietStore(rel, raw) {
    index.js), and the approval files say this person read this code on this machine. A restored file saying so was never
    that click. hooks.json and plugins/ stay, because each is inert until approved again; only the approvals are left out. */
 const AUTHORITY_FILES = new Map([
-  ['permissions.bypass.json', 'FULL BYPASS is off after a restore. Turn it on again in SETTINGS if you want it.'],
+  ['permissions.bypass.json', 'FULL ACCESS OVERRIDE is off after a restore. Turn it on again in SYSTEM › SETTINGS › PERMISSIONS if you want it.'],
   ['hooks-allowed.json', 'Hooks stay off after a restore until you approve each one again.'],
   ['plugins-allowed.json', 'Plugins stay off after a restore until you approve each one again.'],
   // who owns each chat bot is sealed with this computer's key (final review #3): it never travels, and a bot pairs its owner again

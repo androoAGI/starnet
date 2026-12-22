@@ -6,7 +6,7 @@ const CrewJobs = (() => {
   const rank = {needs:0,working:1,failed:2,ready:3};
   const live = new Map(), finished = new Map(), viewed = new Set(), ended = new Set();
   let initialized=false, timer, inFlight=false, again=false, failures=0, epoch=0;
-  let since=0, storage='', list=[], opening=0;
+  let since=0, storage='', list=[], opening=0, settledRuns=new Set();
   const settled = j => j.status!=='running' && j.status!=='held' && j.status!=='paused';
   const stamp = j => j.id+'@'+j.endedAt;
   function save() {
@@ -18,7 +18,7 @@ const CrewJobs = (() => {
     const id='starnet.crew-jobs.'+created;
     if (storage!==id) {
       epoch++; storage=id; since=Date.now();
-      viewed.clear(); finished.clear(); live.clear(); ended.clear(); publish([]);
+      viewed.clear(); finished.clear(); live.clear(); ended.clear(); settledRuns.clear(); publish([]);
       try {
         const old=JSON.parse(localStorage.getItem(id));
         if (old && old.since>0 && Number.isFinite(old.since) && Array.isArray(old.viewed)) {
@@ -30,11 +30,32 @@ const CrewJobs = (() => {
     }
     return st;
   }
-  function publish(rows) {
+  function publish(rows,news) {
     rows.sort((a,b)=>rank[a.state]-rank[b.state] || b.at-a.at || a.key.localeCompare(b.key));
-    if (JSON.stringify(list)===JSON.stringify(rows)) return;
+    if (JSON.stringify(list)===JSON.stringify(rows)) return news && repaint();
+    const waits=rs=>JSON.stringify(rs.filter(x=>x.held)), before=waits(list);
     list=rows;
     if (typeof CrewRail!=='undefined') CrewRail.sync();
+    if (news || waits(rows)!==before) repaint();
+  }
+  // A held job is a row of NEEDS YOU and the bell too: they follow this read, not the next heartbeat.
+  function repaint() {
+    if (typeof NeedsYou!=='undefined' && NeedsYou.render) NeedsYou.render();
+    if (typeof StationUI!=='undefined' && StationUI.badges) StationUI.badges();
+  }
+  /* A scheduled run whose held job the person decided, in Work, on a phone or by asking an agent, is settled: the station's record says so.
+     A later run of the schedule has a session of its own; a run made in this session since then speaks for itself. */
+  const decided=ws=>!!ws && settledRuns.has(ws.id) && !(ws.runIds?.length>1);
+  function settleRuns(jobs) {
+    const before=settledRuns.size;
+    for (const j of jobs) {
+      if (!j.decided || !/^cron-/.test(j.streamId || '')) continue;
+      settledRuns.add(j.streamId);
+      // read for good: the station's list of jobs ends somewhere
+      const ws=typeof Workstreams!=='undefined' && Workstreams.get(j.streamId);
+      if (decided(ws) && Workstreams.unread(ws)) Workstreams.markRead(ws.id);
+    }
+    return settledRuns.size!==before;
   }
   function seen(job) {
     if (!initialized || !storage || !job?.id || !job.endedAt || !settled(job)) return;
@@ -45,14 +66,15 @@ const CrewJobs = (() => {
     save(); finished.delete(job.id);
     publish(list.filter(x=>x.jobId!==job.id));
   }
-  function row(j,r,state) {
+  // word: how the job ended, as every list of jobs says it (runoutcome.js jobLook)
+  function row(j,r,state,word) {
     if (!r?.agentId || (state==='working' && !r.runId)) return null;
     const st=App.station(), input=j.line?.startsWith('line-') && st?.propById?.(j.line.slice(5));
     const title=(j.name || input?.label || j.text || st?.lineName?.(j.line) || '').replace(/\s+/g,' ').trim().slice(0,120) || 'Workflow';
-    const detail=state==='needs'?'Review workflow':state==='working'?String(st?.propById?.(r.dockId)?.brief || 'Workflow'):state==='failed'?'Check workflow':'';
+    const detail=state==='needs'?word:state==='working'?String(st?.propById?.(r.dockId)?.brief || 'Workflow'):state==='failed'?'Check workflow':'';
     return {key:'job:'+j.id+':'+(r.runId || 'review'),jobId:j.id,runId:r.runId || '',agentId:r.agentId,
       line:j.line,dockId:r.dockId || '',wsId:j.streamId || '',at:j.endedAt || r.at || j.startedAt || 0,
-      title,detail,state};
+      title,detail,state,...(word?{word}:{}),...(j.status==='held'?{held:true}:{})};
   }
   function collect(j,confirmed) {
     if (j.status==='running') {
@@ -67,14 +89,16 @@ const CrewJobs = (() => {
       }).map(r=>row(j,r,'working')).filter(Boolean);
     }
     const latest=j.runs?.[0] || j.stages?.at(-1);
-    if (j.status==='held') return [row(j,latest || {agentId:'agent'},'needs')].filter(Boolean);
+    if (j.status==='held') return [row(j,latest || {agentId:'agent'},'needs',RunOutcome.jobWord(j))].filter(Boolean);
     if (!settled(j) || !j.endedAt || j.endedAt<since || viewed.has(stamp(j))) return [];
     if (j.status==='stopped') return [];
     const ok=j.status==='delivered' && j.outcome==='delivered' && !j.stop && !j.error &&
       !j.unapproved && !j.from?.unapproved && !j.entryIssue && !j.continuationIssue &&
       (!j.entryAdmission || j.continuation) && (!j.continuation || j.continuation.phase==='complete') &&
       j.runs?.length && j.output?.trim() && j.output.trim()!=='[SILENT]';
-    return [row(j,latest || j.stop || {agentId:'agent'},ok?'ready':j.status==='failed'?'failed':'needs')].filter(Boolean);
+    // Nothing waits for the person once a job ended badly: Send again is there, but no decision is.
+    const bad=j.status==='failed' || j.status==='problem' || j.status==='interrupted';
+    return [row(j,latest || j.stop || {agentId:'agent'},ok?'ready':bad?'failed':'needs',RunOutcome.jobWord(j,!ok))].filter(Boolean);
   }
   function location(st,x) {
     const p=st.propById?.(x.dockId);
@@ -138,7 +162,7 @@ const CrewJobs = (() => {
       if (token!==epoch || App.station()!==st) {again=true;return;}
       failures=retry?failures+1:0;
       const fresh=rows.filter(x=>x.state==='working'?!ended.has(x.runId):!viewed.has(x.jobId+'@'+x.at));
-      publish(fresh.map(x=>({...x,roomId:location(st,x)})));
+      publish(fresh.map(x=>({...x,roomId:location(st,x)})),settleRuns(res.jobs));
       if (retry) queue(failures<3?1200:30000);
       else if (res.jobs.some(j=>j.status==='running')) queue(5000);
     } catch (_) {
@@ -189,5 +213,5 @@ const CrewJobs = (() => {
     return !!(hit && typeof WorkflowsWindow!=='undefined' &&
       WorkflowsWindow.viewingCrewJob(hit[1],hit[2]==='review'?'':hit[2]));
   }
-  return {init,items:()=>list.slice(),open,seen,wake,viewing};
+  return {init,items:()=>list.slice(),decided,open,seen,wake,viewing};
 })();

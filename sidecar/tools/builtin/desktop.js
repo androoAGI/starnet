@@ -152,7 +152,7 @@
         }
       },
       run: async (args, ctx) => {
-        if (!remoteDesktopAllowed(ctx)) throw new Error('visible desktop launch is disabled: Full Power or an authenticated remote-owner desktop lease is required');
+        if (!remoteDesktopAllowed(ctx)) throw new Error('visible desktop launch is disabled: Full Access or an authenticated remote-owner desktop lease is required');
         const out = await open(args && args.target, ctx);
         return { content: 'desktop.open ok: ' + out.target, summary: 'opened ' + out.target };
       }

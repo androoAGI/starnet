@@ -27,8 +27,9 @@ function rig(jobs, hold) {
     getJobs: () => s.jobs, setJobs: (j) => { s.writes++; s.jobs = j; return true; },
     runOnce: (o) => { s.runs.push(o); return s.settle ? s.settle(o) : new Promise(() => {}); },
     emit: () => {}, newId: () => 'fire-' + (++n), newAbort: () => new AbortController(), now: () => at,
-    getKey: () => 'sk', defaultModel: 'm', persona: 'P', maxRunMs: 8 * MIN,
-    admitUnattended: (job) => { s.admits.push(job.id); return s.hold ? s.hold(job) : null; }
+    getKey: () => 'sk', hasCredential: () => s.keyed !== false, defaultModel: 'm', persona: 'P', maxRunMs: 8 * MIN,
+    admitUnattended: (job) => { s.admits.push(job.id); return s.hold ? s.hold(job) : null; },
+    cannotRun: (job, route) => (s.cannot ? s.cannot(job, route) : null)
   });
   s.tick = (ms) => { at = ms; const w = s.writes; const r = s.driver.applyTick(ms); r.writes = s.writes - w; return r; };
   s.job = (id) => cronStore.getJob(s.jobs, id) || {};
@@ -50,6 +51,31 @@ const okRun = (o) => { o.emit('agent.token', { delta: 'tidied' }); o.emit('agent
     A.eq([held.job('hourly').lastStatus, held.job('hourly').consecutiveFailures, held.job('hourly').nextRunAt],
       ['ok', 0, free.job('hourly').nextRunAt], 'lastStatus, the failure streak and nextRunAt are exactly the advance-before-run values');
     A.eq(held.job('hourly').lastRunAt, iso(T0 - 30 * MIN), 'a hold is no run: lastRunAt is untouched');
+  }
+
+  /* ---- A FIRE ITS MODEL CANNOT DO (an app's refresh on an outside agent, which has no app tools): held like the unattended hold, a fire
+     a person asked for included. No result, no streak (so it never switches the schedule off), and it starts again by itself. ---- */
+  {
+    const NO = { binding: 'app-tools', say: 'ULTRON runs on Antigravity, which cannot refresh StarNet apps.' };
+    const s = rig([Object.assign(hourlyJob(), { lastStatus: 'ok', lastRunAt: iso(T0 - 30 * MIN) })], () => null);
+    const routes = [];
+    s.cannot = (job, route) => { routes.push(route.provider + '/' + route.model); return NO; };
+    s.settle = okRun;
+    for (let i = 1; i <= 12; i++) s.tick(T0 + i * 60 * MIN);
+    A.eq([s.runs.length, routes.length, routes[0]], [0, 12, 'openrouter/m'], 'a fire its model cannot do never starts, and is asked with the pair it would run on');
+    A.eq([s.job('hourly').lastHold && s.job('hourly').lastHold.say, s.job('hourly').enabled, s.job('hourly').lastStatus, s.job('hourly').consecutiveFailures || 0],
+      [NO.say, true, 'ok', 0], 'the record carries the reason; twelve of them neither fail the routine nor switch it off');
+    s.jobs = cronStore.triggerJob(s.jobs, 'hourly', { now: T0 + 12 * 60 * MIN + MIN, personAsked: true });
+    s.tick(T0 + 12 * 60 * MIN + MIN);
+    A.eq(s.runs.length, 0, 'a person asking for it does not give the model the tools: not started either');
+    const out = rig([hourlyJob()], () => null);
+    out.cannot = () => NO; out.keyed = false;
+    out.tick(T0 + 60 * MIN);
+    A.eq([out.job('hourly').lastHold && out.job('hourly').lastHold.say, out.job('hourly').blockedConfig || null], [NO.say, null], 'signed out as well: still that reason, and no failed setup on the record');
+    s.cannot = null;
+    s.tick(T0 + 14 * 60 * MIN);
+    for (let i = 0; i < 10; i++) await flush();
+    A.eq([s.runs.length, s.job('hourly').lastStatus, 'lastHold' in s.job('hourly')], [1, 'ok', false], 'another model: the next fire runs by itself and the reason is gone');
   }
 
   /* ---- LIVENESS: an identical recurring hold writes once; a different hold writes again ---- */

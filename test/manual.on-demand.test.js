@@ -72,8 +72,11 @@ const inline = M.MANUAL_SECTIONS.filter(s => s.kind !== 'reference');
 // NAVIGATION, CONNECTING, TROUBLESHOOTING and CONCEPTS name those places instead of INSTALLED / DISCOVER / CREATE (-32; the inline
 // CONNECTING rule got 17 bytes SHORTER).
 // Re-pinned 2026-12-22: CONCEPTS says the Overseer reads, tests and schedules a workflow made in WORK too, and that WORK is where it is changed. Reference only.
-A.eq(full.length, 28240, 'Personal desks, optional conveyors, home workstations and normal quit');
-A.eq(crypto.createHash('sha256').update(full, 'utf8').digest('hex'), 'c9d5102c7ca58375a9beea3977cbb71b56a8c86b513c31f17032fd22e18dc4fd',
+// Re-pinned 2026-12-22 (one set of place names): a crew row opens that agent's chats, never its dossier; QUESTS is a CREW tab; CUSTOM CLASS, TASK LIBRARY,
+// UNTIL COMPLETE and FULL ACCESS replace the retired names; CONCEPTS gains the three group reply modes and the CREW ACCESS slider (+484). The prompt's
+// inline part moves by 13 characters: SESSIONS sit under their agent in CREW, and APPROVAL MODE says FULL ACCESS.
+A.eq(full.length, 28724, 'Personal desks, optional conveyors, home workstations and normal quit');
+A.eq(crypto.createHash('sha256').update(full, 'utf8').digest('hex'), 'dfc24ba7b87a0fab551bc82e04977891bd346c2374428942771e3486dfc48d46',
   'the whole manual matches reviewed Work, Crew and Pause Automation behavior');
 
 // ---- B. the sections partition the manual ----

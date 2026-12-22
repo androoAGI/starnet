@@ -248,7 +248,7 @@ try {
   check('card 1 names the look change in the station\'s own words', /NOVA wants to change the station's look/.test(cards[0] || ''), (cards[0] || '').slice(0, 300));
   check('card 2 names the new $9 daily cap', /wants to set your spending limits: perDay \$9/.test(cards[1] || ''), (cards[1] || '').slice(0, 300));
   check('⛔ an escalation card offers Approve once / Deny only (no Always, no Full access)', [1, 2].every(i => JSON.stringify(keys[i] || []) === JSON.stringify(['Approve once', 'Deny'])) && (keys[0] || []).indexOf('Always') >= 0 && (keys[0] || []).indexOf('Full access') >= 0, JSON.stringify(keys));
-  check('card 3 names Full Power for what it is', /FULL POWER: every agent acts on this computer without asking/.test(cards[2] || ''), (cards[2] || '').slice(0, 300));
+  check('card 3 names the FULL ACCESS OVERRIDE for what it is', /FULL ACCESS OVERRIDE: every agent acts on this computer without asking/.test(cards[2] || ''), (cards[2] || '').slice(0, 300));
   for (let i = 0; i < 60 && mock.results.length < mock.script.length; i++) await sleep(500);
   check('the approved look landed', await evalJS(cdp, 'StationUI.getTheme()') === 'blue');
   const b2 = await api(base2, token2, 'GET', '/api/budget/status');

@@ -1926,7 +1926,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       return;
     }
     ul.innerHTML = present.map((a, i) =>
-      '<li class="crew-row" role="button" tabindex="0" aria-label="' + (present.length > 1 ? 'Show sessions with ' + esc(a.name || a.id) + '; Shift+F10 for the dossier; Alt+Up or Alt+Down moves it in the crew order" aria-keyshortcuts="Shift+F10 Alt+ArrowUp Alt+ArrowDown' :'Open dossier for ' + esc(a.name || a.id)) + '" data-i="' + i + '" data-agent-id="' + esc(a.id) + '" style="--ci:' + i + '">' +
+      '<li class="crew-row" role="button" tabindex="0" aria-label="Show chats with ' + esc(a.name || a.id) + '; Shift+F10 for the dossier' + (present.length > 1 ? '; Alt+Up or Alt+Down moves it in the crew order" aria-keyshortcuts="Shift+F10 Alt+ArrowUp Alt+ArrowDown' : '" aria-keyshortcuts="Shift+F10') + '" data-i="' + i + '" data-agent-id="' + esc(a.id) + '" style="--ci:' + i + '">' +
       crewPortrait(a) +
       '<span class="dot on"></span>' +
       '<div class="crew-main">' +
@@ -5416,7 +5416,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // hunting HERE, but this board only holds queued directives — finished routine/away runs are
       // readable sessions in COMMS and collectable on the OUTBOX. Shown only when the board is empty
       // (that's exactly when the hunt strands); openTerm('outbox') is the one-click door.
-      (streams.length ? '' : '<div class="win-note" style="margin-top:8px">Chats and scheduled runs show in COMMS, not here. Finished work is in <button type="button" class="lb-tx-btn" id="kb-outbox-link">▸ FILES &amp; REVIEWS</button>.' + (typeof EasyWork !== 'undefined' ? ' Need an idea? <button type="button" class="lb-tx-btn" data-ew-go="recipes">▸ RECIPES</button> has ready-made jobs.' : '') + '</div>');
+      (streams.length ? '' : '<div class="win-note" style="margin-top:8px">Chats and scheduled runs show in COMMS, not here. Finished work is in <button type="button" class="lb-tx-btn" id="kb-outbox-link">▸ FILES &amp; REVIEWS</button>.' + (typeof EasyWork !== 'undefined' ? ' Need an idea? <button type="button" class="lb-tx-btn" data-ew-go="recipes">▸ TASK LIBRARY</button> has ready-made jobs.' : '') + '</div>');
     // entrance motion belongs to USER-initiated opens only — a background data poke must not re-animate.
     // (body persists across rebuilds, so the class must be actively toggled both ways.)
     body.classList.toggle('kb-live-refresh', live);
@@ -6508,11 +6508,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           const drop = (typeof CodexSignIn !== 'undefined') ? CodexSignIn.logout() : Harness.api.post('/api/auth/codex/logout').catch(() => null);
           Promise.resolve(drop).then(res => {
             // DISCONNECTED ONLY ON THE STATION'S YES: a logout it refused (or never answered) left the sign-in in force
-            if (!res || !res.ok) { notify('could NOT disconnect ChatGPT — ' + (res ? Harness.api.why(res) + '; it is still signed in' : 'the station did not answer; check PROVIDERS before trying again'), 'warn'); sfx('bad'); }
+            if (!res || !res.ok) { notify('could NOT disconnect ChatGPT — ' + (res ? Harness.api.why(res) + '; it is still signed in' : 'the station did not answer; check SYSTEM › SETTINGS › AI & MODELS before trying again'), 'warn'); sfx('bad'); }
             else {
               codexStatusKnown = { connected: false, expired: false, reason: '' };   // the sidecar just confirmed the drop
               if (typeof Harness !== 'undefined' && Harness.setDesktopConfigured) Harness.setDesktopConfigured('codex', false);
-              notify('disconnected ChatGPT — sign in again anytime from PROVIDERS', 'warn');
+              notify('disconnected ChatGPT — sign in again anytime from SYSTEM › SETTINGS › AI & MODELS', 'warn');
               sfx('bad');
               if (typeof ModelDock !== 'undefined' && ModelDock.reflect) ModelDock.reflect();
               if (typeof KeyCTA !== 'undefined' && KeyCTA.refresh) KeyCTA.refresh();
@@ -6532,11 +6532,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           if (engine) engine.cancel(); delete oauthCardFlow[pid];
           const drop = engine ? engine.logout() : Harness.api.post('/api/auth/' + pid + '/logout').catch(() => null);
           Promise.resolve(drop).then(res => {
-            if (!res || !res.ok) { notify('could NOT disconnect ' + provName(pid) + ' — ' + (res ? Harness.api.why(res) + '; it is still signed in' : 'the station did not answer; check PROVIDERS before trying again'), 'warn'); sfx('bad'); }
+            if (!res || !res.ok) { notify('could NOT disconnect ' + provName(pid) + ' — ' + (res ? Harness.api.why(res) + '; it is still signed in' : 'the station did not answer; check SYSTEM › SETTINGS › AI & MODELS before trying again'), 'warn'); sfx('bad'); }
             else {
               oauthStatus[pid] = { connected: false, expired: false, reason: '' };   // the sidecar just confirmed the drop
               if (typeof Harness !== 'undefined' && Harness.setDesktopConfigured) Harness.setDesktopConfigured(pid, false);
-              notify('disconnected ' + provName(pid) + ' — sign in again anytime from PROVIDERS', 'warn');
+              notify('disconnected ' + provName(pid) + ' — sign in again anytime from SYSTEM › SETTINGS › AI & MODELS', 'warn');
               sfx('bad');
               if (typeof ModelDock !== 'undefined' && ModelDock.reflect) ModelDock.reflect();
               if (typeof KeyCTA !== 'undefined' && KeyCTA.refresh) KeyCTA.refresh();
@@ -8737,7 +8737,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // stays hidden in a plain browser, where there is no binary to prove). Populated in wireDiagnostics().
       '<div id="diag-build" class="dim" style="margin-top:6px;font-size:11px" hidden></div>' +
       '<h4 class="ms-h">ABOUT</h4>' +
-      '<p class="set-about">STARNET — gamified AI-agent harness.<br>Theme, display & audio preferences are saved locally on this machine. Manage planned tasks under WORK › TASKS and saved conversations under SESSIONS in COMMS.</p>';
+      '<p class="set-about">STARNET — gamified AI-agent harness.<br>Theme, display & audio preferences are saved locally on this machine. Manage planned tasks under WORK › TASKS and saved conversations under each agent in CREW.</p>';
 
     // Keep every control mounted and reachable; group existing nodes without replacing their IDs.
     function arrangeSettingsPane(el) {

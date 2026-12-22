@@ -258,7 +258,8 @@
                          record -> its stamped outcome, else its legacy status through LEGACY_LINE (a record written before the codes)
        lineStatus(o)     -> the LineJob status word every older reader knows ('problem' stays the stored and shown alias of
                          stopped_short and blocked; an older build reads 'paused' as interrupted)
-       lineLook(o)       -> { word, tone } one short word and one tone per outcome, the WORKFLOWS chips' own. */
+       lineLook(o)       -> { word, tone } one short word and one tone per outcome, the WORKFLOWS chips' own.
+       jobLook(job)      -> the same for a job RECORD: also held, not approved, and a save that failed. jobWord = its word in Work's case. */
   const LINE_STOPS = Object.freeze(['hop_limit', 'usd_limit', 'day_limit', 'stage_incomplete', 'stage_failed', 'stage_empty', 'loops_back',
     'wrong_line', 'no_outbox', 'partial_join', 'joiner_lost', 'stopped', 'station_fault', 'blocked', 'not_steppable', 'refused', 'restart']);
   const LINE_OUTCOMES = Object.freeze(['running', 'paused', 'delivered', 'stopped_short', 'stopped', 'blocked', 'failed', 'interrupted']);
@@ -286,6 +287,33 @@
   }
   function lineStatus(o) { return LINE_STATUS[lineOutcomeOf(o)] || 'failed'; }
   function lineLook(o) { return LINE_LOOK[lineOutcomeOf(o)] || LINE_LOOK.failed; }
+  /* ONE JOB, ONE WORD (0.17 sweep A8): what every list of jobs says about a record — the job table, the Work list and its run history,
+     Results, the crew panel. A held job waits for a person's decision; a delivery nobody approved, or one the caller could not confirm
+     (unsure), needs a look; one whose save failed was interrupted. The rest is lineLook. jobWord is the same word as Work writes it. */
+  const HELD_LOOK = Object.freeze({ word: 'waiting for you', tone: 'warn' }), REVIEW_LOOK = Object.freeze({ word: 'needs review', tone: 'warn' });
+  const saveInterrupted = j => !!j && j.status === 'stopped' && !!j.stop && j.stop.code === 'station_fault' &&
+    /\b(?:EPERM|EBUSY|EACCES)\b.*rename.*line-jobs\.json/i.test(j.stop.why || j.error || '');
+  function jobLook(j, unsure) {
+    if (j && j.status === 'held') return HELD_LOOK;
+    if (saveInterrupted(j)) return LINE_LOOK.interrupted;
+    const look = lineLook(j);
+    return look === LINE_LOOK.delivered && (unsure || j.unapproved || (j.from && j.from.unapproved)) ? REVIEW_LOOK : look;
+  }
+  /* WHAT RUNS COST, IN WORDS (0.17 sweep F10): one rule for a schedule's card and its history line, a job's page and its steps. rows: run
+     rows (unmetered: a sign-in plan paid; spendUnknown: nobody settled it), one row, or the word billOf already gave a fire. A line is a
+     subscription only when every step was; an unsettled step beside paid ones leaves the amount a floor. A known $0 is said as $0.
+     money: how the place writes an amount, a function or its number of decimals. */
+  const BILL_WORD = Object.freeze({ unknown: 'spend unknown', subscription: 'subscription' });
+  function billOf(rows) {
+    const all = (Array.isArray(rows) ? rows : [rows]).filter(Boolean);
+    return all.some(r => r.spendUnknown) ? 'unknown' : all.length && all.every(r => r.unmetered) ? 'subscription' : '';
+  }
+  function costWords(rows, usd, money) {
+    const bill = typeof rows === 'string' ? rows : billOf(rows), n = Number(usd) || 0;
+    const amount = typeof money === 'function' ? money(n) : money ? '$' + n.toFixed(money) : n >= 0.01 ? '$' + n.toFixed(2) : n > 0 ? '$' + n.toFixed(4) : '$0';
+    return n > 0 && bill === 'unknown' ? 'at least ' + amount : BILL_WORD[bill] || amount;
+  }
+  function jobWord(j, unsure) { const w = jobLook(j, unsure).word; return w === 'running' ? 'Working' : w.charAt(0).toUpperCase() + w.slice(1); }
 
   /* A ROUTINE'S LAST FIRE AS ONE VERDICT (lane T6, 2026-11-15). A fire has two verdicts: its entry run's (lastStatus) and its work line's
      (lastLine, cron-store markRun, routing/line-fire.js lineFacts): a line that stopped at stage 2 leaves lastStatus 'ok' by design, and four
@@ -373,5 +401,5 @@
   }
 
   return { OUTCOMES, BY_REASON, NO_TERMINAL, PROVIDER_CODES, LOOK, resolve, ofEnd, ofRow, ofLine, ofWord, ofWorker, reasonOf, stamp, sink, line, look, isProviderCode, providerAnswered, isOutcome: v => KNOWN.has(v),
-    LINE_STOPS, LINE_OUTCOMES, lineOutcomeOf, lineStatus, lineLook, isLineStop: v => LINE_STOP_SET.has(v), fireLook, recordOutcome, notAllowedSaid };
+    LINE_STOPS, LINE_OUTCOMES, lineOutcomeOf, lineStatus, lineLook, jobLook, jobWord, saveInterrupted, billOf, costWords, isLineStop: v => LINE_STOP_SET.has(v), fireLook, recordOutcome, notAllowedSaid };
 });

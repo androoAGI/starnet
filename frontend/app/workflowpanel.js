@@ -1160,7 +1160,7 @@ const WorkflowPanel = (() => {
       outHtml = '<details><summary>View received data</summary><div class="wf-io out">'+esc(t.input||'No recorded input')+'</div></details>'+
         '<div class="wf-from"><span>LAST TEST · OUTPUT</span><span class="src">' + (t.ms ? Math.round(t.ms / 1000) + 's' : '') + '</span></div>'
         + '<div class="wf-io out">' + esc(t.output || '(empty reply)') + '</div>'
-        + '<div class="wf-meta"><span>cost <b>$' + (typeof t.usd === 'number' ? t.usd.toFixed(4) : '?') + '</b></span><span>' + (t.tools || 0) + ' tool call' + (t.tools === 1 ? '' : 's') + '</span><span>' + esc(nameOf(t.agentId || p.agentId)) + '</span></div>'
+        + '<div class="wf-meta"><span>cost <b>' + (typeof t.usd === 'number' ? RunOutcome.costWords(t, t.usd, 4) : '$?') + '</b></span><span>' + (t.tools || 0) + ' tool call' + (t.tools === 1 ? '' : 's') + '</span><span>' + esc(nameOf(t.agentId || p.agentId)) + '</span></div>'
         + (v ? '<div class="wf-verdict">VERDICT: ' + esc(v[1].toUpperCase()) + '</div>' : '')
         + (currentTests.get(t)!==basis(f,p.id)?'<p class="wf-help">Past test. Test again to use this handoff.</p>':held ? '<div class="wf-flowon">↳ A reviewer BLOCKED this: on the line the work would be HELD here — not sent on, not shipped.</div>' : nextPid ? '<div class="wf-flowon">↳ This is now <b>' + esc(dockLabel(f, nextPid)) + '</b>\'s test input.</div><div class="wf-row"><button type="button" class="bb sm refit-primary" data-go="' + esc(nextPid) + '">Next: set up ' + esc(dockLabel(f, nextPid).split(' · ')[0]) + ' ▸</button></div>'
           : '<div class="wf-flowon">↳ This is what would land in the OUTBOX.</div>');
@@ -1198,7 +1198,7 @@ const WorkflowPanel = (() => {
       const h = (sess.hops || []).find(x => x.dockId===pid && x.agentId===agentId);
       if (sess.state!=='done' || !h || h.error || !h.output?.trim())throw new Error(sess.error||'No completed reply. Check this step and try again.');
       if(!el || c.key!==S.lineKey || signature!==basis(flow(),pid))throw new Error('The line changed. Test this step again.');
-      tests[pid] = { jobId:sess.jobId, runId:h.runId, input: h.input != null ? h.input : text, output: String(h.output || ''), usd: typeof h.usd === 'number' ? h.usd : null, tools: Array.isArray(h.tools) ? h.tools.length : (+h.tools || 0), ms: h.ms || null, agentId: h.agentId, at: sess.updatedAt || null };
+      tests[pid] = { jobId:sess.jobId, runId:h.runId, input: h.input != null ? h.input : text, output: String(h.output || ''), usd: typeof h.usd === 'number' ? h.usd : null, unmetered: h.unmetered, spendUnknown: h.spendUnknown, tools: Array.isArray(h.tools) ? h.tools.length : (+h.tools || 0), ms: h.ms || null, agentId: h.agentId, at: sess.updatedAt || null };
       currentTests.set(tests[pid],signature);
       saveTests(); H.sfx('chime');
     }).catch(e => { S.tryErr[pid] = String((e && e.message) || e); H.sfx('bad'); })
@@ -1592,7 +1592,7 @@ const WorkflowPanel = (() => {
     return '<div class="trg-form lt-form" id="lt-form">'
       + (source ? '<div id="lt-source">' + ltSourceHtml(F) + '</div>' : '')
       + (kind === 'email' ? '<p class="wf-help">StarNet checks your Gmail Inbox while running and skips existing mail. Matching messages go to your workflow. Use a Gmail app password and your own model provider for every step.</p>'
-        : kind === 'channel' ? '<p class="wf-help">Rules replace chat on this line for all bots on the selected app. The first enabled rule that matches an authorized message runs the workflow. Other messages are skipped. See results in WORKFLOWS. Pause all rules for this app to restore chat.</p>'
+        : kind === 'channel' ? '<p class="wf-help">Rules replace chat on this line for all bots on the selected app. The first enabled rule that matches an authorized message runs the workflow. Other messages are skipped. See results in WORK. Pause all rules for this app to restore chat.</p>'
         : kind === 'folder' ? '<label class="trg-form-k" for="lt-path">Folder to watch (full path)</label>'
           + '<input id="lt-path" data-lt-input="path" class="refit-input" type="text" maxlength="1024" spellcheck="false" placeholder="e.g. C:\\Users\\you\\Drops\\invoices" value="' + esc(F.path) + '" />'
           + '<p class="wf-help dim">Choose a folder under your home folder or a project you added. StarNet checks new files once they finish writing. Existing files and subfolders are skipped.</p>'
@@ -1851,14 +1851,14 @@ const WorkflowPanel = (() => {
         S.drafts['trgprompt:' + p.id] = ''; delete S.drafts[schedKey]; promptEl.dataset.typed = ''; schedEl.dataset.typed = '';
         S.trgOpen = false;
         H.pollFeed().then(() => paint(true), () => paint(true));
-        say(saved.state === 'completed' ? '✓ routine completed — see its result in AUTOMATION' : !saved.enabled ? '✓ saved — this routine is paused; manage it in AUTOMATION'
+        say(saved.state === 'completed' ? '✓ routine completed — see its result in WORK › AUTOMATIONS' : !saved.enabled ? '✓ saved — this routine is paused; manage it in WORK › AUTOMATIONS'
           : armedHere ? '✓ saved · scheduling is now on — fires at ' + nameOf(agentId)
           : armedNow ? '✓ schedule saved — fires at ' + nameOf(agentId)
           : cur.halted ? '✓ saved — scheduling is stopped (E-STOP), so it will not run until you turn scheduling on in WORK › AUTOMATIONS › SCHEDULES'
           : offByChoice ? '✓ saved — scheduling is off (you turned it off), so it will not run: press ▶ TURN SCHEDULING ON above'
           : '✓ saved — scheduling is off for the whole station, so it will not run until you turn it on (above)', !saved.enabled || !armedNow);
         paint(true);
-      }).catch(() => refuse('save not confirmed — check AUTOMATION before retrying'));
+      }).catch(() => refuse('save not confirmed — check WORK › AUTOMATIONS before retrying'));
     };
     $('#trg-create').onclick = () => create();
   }
@@ -2355,6 +2355,8 @@ const WorkflowPanel = (() => {
     refusal: 'refused the work', interrupted: 'was interrupted', stopped: 'was stopped', cancelled: 'was stopped', clarifying: 'asked a question', 'interrupted-resumable': 'was interrupted' };
   const runEnd = r => RUN_END[r] || String(r || 'did not finish').replace(/_/g, ' ');
   function jobResultHTML(mine, f) {
+    // in a schedule's history words when a sign-in plan paid or nobody settled it, never "$0.0000" (runoutcome.js costWords)
+    const costOf = (rows, usd) => typeof RunOutcome !== 'undefined' && RunOutcome.costWords ? RunOutcome.costWords(rows, usd, 4) : '$' + (+usd || 0).toFixed(4);
     // (typed-outcomes) a step finished only when its run row's outcome SUCCEEDED; a 'done' that did not names its outcome
     const stepOk = r => (typeof RunOutcome !== 'undefined' ? RunOutcome.ofRow(r).ok : r.reason === 'done');
     // a stopped step is no problem: never the warn tone (review r8)
@@ -2372,7 +2374,7 @@ const WorkflowPanel = (() => {
       // a step goes by its NAME first, then its role — the strip's and the tiles' word for it (conveyor-ui-15)
       const pr = r.dockId ? prop(r.dockId) : null, role = (pr && (pr.label || pr.role)) || null, k = r.dockId || r.agentId, pass = passes[k] = (passes[k] || 0) + 1;
       return '<details class="wf-more wf-step-out" data-run="' + esc(r.runId) + '"><summary><span>' + (i + 1) + ' · ' + esc((role ? role + ' · ' : '') + String(nameOf(r.agentId)).toUpperCase() + (pass > 1 ? ' · pass ' + pass : '')) + '</span>'
-        + '<span class="src' + (r.reason && !stepOk(r) && !stepStopped(r) ? ' warn' : '') + '">' + (r.reason && !stepOk(r) ? esc(stepEnd(r)) + ' · ' : '') + '$' + (+r.usd || 0).toFixed(4) + '</span></summary>'
+        + '<span class="src' + (r.reason && !stepOk(r) && !stepStopped(r) ? ' warn' : '') + '">' + (r.reason && !stepOk(r) ? esc(stepEnd(r)) + ' · ' : '') + costOf(r, r.usd) + '</span></summary>'
         + '<div class="wf-io">' + esc(stepText(stepOut[r.runId])) + '</div></details>';
     }).join('');
     /* A JOB WHOSE STEPS RAN BUT DID NOT ALL FINISH CLEAN (2026-09-30, real model: a RESEARCHER answered, then its model sent empty
@@ -2394,8 +2396,8 @@ const WorkflowPanel = (() => {
       : o.kind === 'refused' ? '<div class="wf-warnline wf-sent">NOT sent on to ' + esc(o.name) + ' — ' + esc(o.why) + '.</div>'
       : o.kind === 'sent' ? '<p class="wf-help wf-sent">Sent on to <b>' + esc(o.name) + '</b> — that line works on this result next, at its own cost.'
           + (o.jobId ? ' <button type="button" class="wf-link" data-open-job="' + esc(o.jobId) + '">OPEN ITS JOB</button>' : '') + '</p>'
-      : o.kind === 'sends' ? '<p class="wf-help wf-sent">This line sends its finished work on to ' + to + ' (SEND TO) — WORKFLOWS › LAST JOBS shows that line’s job, or why it was not sent.</p>'
-      : '<p class="wf-help wf-sent">An OUTBOX on this line sends on to ' + to + ' (SEND TO) — if this job was handed on, WORKFLOWS › LAST JOBS shows that line’s job, or why it was not sent.</p>';
+      : o.kind === 'sends' ? '<p class="wf-help wf-sent">This line sends its finished work on to ' + to + ' (SEND TO) — WORK › LAST JOBS shows that line’s job, or why it was not sent.</p>'
+      : '<p class="wf-help wf-sent">An OUTBOX on this line sends on to ' + to + ' (SEND TO) — if this job was handed on, WORK › LAST JOBS shows that line’s job, or why it was not sent.</p>';
     /* (org P14) a delivered job folded into the finished-work ledger says WHERE it waits for its rating — DELIVERABLES › TO REVIEW,
        a door there — never "in the OUTBOX" (the floor OUTBOX holds no verdict control). Once it is rated it no longer waits, so the
        ledger is read again (ReturnStore.pendingRows); a page with no ledger loaded keeps what the fold said. */
@@ -2409,8 +2411,8 @@ const WorkflowPanel = (() => {
       /* DELIVERED AND SHIPPED SAY ONE THING (rc walk #30: "✓ DELIVERED" sat under TODAY "SHIPPED 0"): a job the server says was not
          counted in SHIPPED says so here, with the rule as its tip (notShippedNote: the reason only when the server proved it). The
          server's own answer (true / false / unknown) — never guessed from the reply text. */
-      + (v.ok ? '<div class="wf-job-h"><b>✓ DELIVERED</b> · ' + runs.length + ' step' + (runs.length === 1 ? '' : 's') + (v.usd != null ? ' · $' + v.usd.toFixed(4) : '') + (where ? ' · <span class="wf-job-where">' + where + '</span>' : '') + '</div>'
-        : '<div class="wf-job-h"><b class="warn">⚠ FINISHED WITH A PROBLEM</b> · ' + runs.length + ' step' + (runs.length === 1 ? '' : 's') + (v.usd != null ? ' · $' + v.usd.toFixed(4) : '') + '</div><div class="wf-warnline">' + esc(badLine) + '</div>')
+      + (v.ok ? '<div class="wf-job-h"><b>✓ DELIVERED</b> · ' + runs.length + ' step' + (runs.length === 1 ? '' : 's') + (v.usd != null ? ' · ' + costOf(runs, v.usd) : '') + (where ? ' · <span class="wf-job-where">' + where + '</span>' : '') + '</div>'
+        : '<div class="wf-job-h"><b class="warn">⚠ FINISHED WITH A PROBLEM</b> · ' + runs.length + ' step' + (runs.length === 1 ? '' : 's') + (v.usd != null ? ' · ' + costOf(runs, v.usd) : '') + '</div><div class="wf-warnline">' + esc(badLine) + '</div>')
       + onward
       + ln.notes.map(t => '<div class="wf-warnline">⚠ ' + esc(t) + '</div>').join('')
       // (GitHub #122) a review loop that ran out of passes before a later step (a publisher) leaves no note in the result: the server's own
@@ -2627,7 +2629,7 @@ const WorkflowPanel = (() => {
       const done = s && s.state === 'done', stopped = s && (s.state === 'stopped' || s.state === 'failed');
       const lastH = s && s.hops && s.hops[s.hops.length - 1];
       const shipped = done && !s.ended && typeof s.final === 'string';
-      const meta = s ? '<div class="wf-meta"><span>total cost <b>$' + (+s.totalUsd || 0).toFixed(4) + '</b></span>' + (+s.droppedUsd > 0 ? '<span>incl. <b>$' + (+s.droppedUsd).toFixed(4) + '</b> from rewound steps</span>' : '')
+      const meta = s ? '<div class="wf-meta"><span>total cost <b>' + RunOutcome.costWords(s.hops, s.totalUsd, 4) + '</b></span>' + (+s.droppedUsd > 0 ? '<span>incl. <b>$' + (+s.droppedUsd).toFixed(4) + '</b> from rewound steps</span>' : '')
         + '<span>' + s.hops.length + ' step run' + (s.hops.length === 1 ? '' : 's') + '</span><span>' + s.hops.filter(h => h.edited).length + ' edited by you</span></div>' : '';
       main = (shipped ? '<div class="wf-sec"><h3>✓ Test finished at the OUTBOX</h3><p class="wf-help">This is what the line would deliver. A test is not put in the OUTBOX; real runs are.</p><div class="wf-io out">' + esc(s.final) + '</div>' + meta + '</div>'
         : done ? '<div class="wf-sec"><h3>The line ended before the OUTBOX</h3><p class="wf-help">' + esc(s.ended || 'there was no next step') + '</p>'
@@ -2691,7 +2693,7 @@ const WorkflowPanel = (() => {
       + '<div class="wf-from"><span>WHAT IT GOT</span></div><div class="wf-io">' + esc(h.input || '') + '</div>'
       + (h.turn && h.turn !== h.input ? '<details class="wf-more"><summary>The exact turn it was sent (brief + handoff)</summary><div class="wf-io">' + esc(h.turn) + '</div></details>' : '')
       + (h.error ? '<div class="wf-warnline">✕ ' + esc(h.error) + '</div>' : '') + deniedLine(h)
-      + '<div class="wf-from"><span>WHAT IT REPLIED</span><span class="src">$' + (+h.usd || 0).toFixed(4) + ' · ' + (Array.isArray(h.tools) ? h.tools.length : (+h.tools || 0)) + ' tools</span></div><div class="wf-io out">' + esc(h.output || '') + '</div>'
+      + '<div class="wf-from"><span>WHAT IT REPLIED</span><span class="src">' + RunOutcome.costWords(h, h.usd, 4) + ' · ' + (Array.isArray(h.tools) ? h.tools.length : (+h.tools || 0)) + ' tools</span></div><div class="wf-io out">' + esc(h.output || '') + '</div>'
       + (h.edited ? '<div class="wf-from"><span>WHAT YOU SENT ON</span><span class="wf-tag">EDITED BY YOU</span></div><div class="wf-io edited">' + esc(h.sent || '') + '</div>' : '')
       + '<div class="wf-row"><button type="button" class="bb sm" id="wf-hop-back">◂ BACK</button>' + (canRewind ? '<button type="button" class="bb sm refit-primary" id="wf-hop-rewind">↺ RE-RUN FROM ' + esc(nameOf(h.agentId)) + '</button>' : '') + '</div>'
       + '<p class="wf-help dim">Re-running from here keeps the earlier steps and their cost; everything after is run again.</p></section>';
@@ -2706,7 +2708,7 @@ const WorkflowPanel = (() => {
     const v = (h.verdict ? '<div class="wf-verdict' + (h.verdict === 'revise' ? ' revise' : '') + '">VERDICT: ' + esc(h.verdict.toUpperCase()) + (nx.back ? ' — goes back for another pass' : '') + '</div>' : '')
       + (s.paused.next && s.paused.next.blocked ? '<div class="wf-warnline">⚠ Continuing will stop here: ' + esc(s.paused.next.blocked) + '</div>' : '');
     return '<section class="wf-sec"><h3>' + (deniedLine(h) ? '⚠ ' : '✓ ') + esc(nameOf(h.agentId)) + ' finished' + (h.pass > 1 ? ' (pass ' + h.pass + ')' : '') + '</h3>' + deniedLine(h)
-      + '<div class="wf-meta"><span>cost <b>$' + (+h.usd || 0).toFixed(4) + '</b></span><span>' + (Array.isArray(h.tools) ? h.tools.length : (+h.tools || 0)) + ' tool calls</span>' + (h.ms ? '<span>' + Math.round(h.ms / 1000) + 's</span>' : '') + '</div>' + v
+      + '<div class="wf-meta"><span>cost <b>' + RunOutcome.costWords(h, h.usd, 4) + '</b></span><span>' + (Array.isArray(h.tools) ? h.tools.length : (+h.tools || 0)) + ' tool calls</span>' + (h.ms ? '<span>' + Math.round(h.ms / 1000) + 's</span>' : '') + '</div>' + v
       + '<div class="wf-from"><span>' + (toOut ? 'FINAL RESULT · WHAT THE LINE WOULD DELIVER' : nx.kind === 'end' ? 'THE LINE ENDS HERE · ' + esc(nx.label) : 'EXACT TEXT ' + esc(nx.label) + ' WILL GET') + '</span><span class="wf-tag" id="wf-edtag"' + (edited ? '' : ' hidden') + '>EDITED BY YOU</span></div>'
       + '<textarea id="wf-handoff" class="wf-io' + (edited ? ' edited' : '') + '" rows="5" aria-label="Handoff text">' + esc(S.handoff) + '</textarea>'
       + '<div class="wf-row"><button type="button" class="bb sm" id="wf-restore"' + (edited ? '' : ' hidden') + '>UNDO MY EDIT</button></div>'

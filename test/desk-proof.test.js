@@ -195,7 +195,7 @@ const rnd = n => { const b = Buffer.alloc(n); for (let i = 0; i < n; i++) b[i] =
     A.eq(gate({ headers: { 'x-starnet-token': API } }, res, 'bypass-on', '', {}), false, 'the app page with no proof does not pass…');
     A.eq(res.headers['X-StarNet-Code'], 'desk_confirm_required', '…it is asked to confirm');
     const body = JSON.parse(res.body);
-    A.ok(body.deskConfirm && body.deskConfirm.mode === 'desktop' && /FULL BYPASS/.test(body.deskConfirm.summary), 'the challenge carries the station\'s own words');
+    A.ok(body.deskConfirm && body.deskConfirm.mode === 'desktop' && /FULL ACCESS OVERRIDE/.test(body.deskConfirm.summary), 'the challenge carries the station\'s own words');
     res = fakeRes();
     A.eq(gate({ headers: { 'x-starnet-token': API, 'x-starnet-desk-proof': body.deskConfirm.id } }, res, 'bypass-on', '', {}), false, 'desktop: an unapproved challenge does not pass');
     res = fakeRes();

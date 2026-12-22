@@ -432,8 +432,8 @@
     // In-messenger control surface (channel-agnostic — lives HERE so Telegram/Discord/any future adapter behave
     // identically). All optional: absent -> commands degrade to an honest "not available here" reply.
     //   roster()          -> [{ agentId, name, model, provider }]  (the SAME roster the browser dossier reads)
-    //   setModel(id,model)-> { ok, agentId, model, name?, error? } (MUST go through the roster's own write path)
-    //   modelCatalog()    -> [modelId,...]  (optional; when reachable, /model validates against it)
+    //   setModel(id,model)-> { ok, agentId, model, name?, note?, error?, station? }, or a promise of it (MUST go through the roster's own write path)
+    //   modelCatalog(id)  -> [modelId,...]  (optional; that agent's own provider's list: when reachable, /model validates against it)
     // runSlash(input, ctx) -> { ok, text } — executes a slash command through the SHARED registry the desktop
     // palette uses, in-process (no self-HTTP, no api token). Injected so this module stays testable and so a
     // wire-up that has no slash layer simply reports the command as unavailable rather than crashing.
@@ -1284,18 +1284,20 @@
         // Validate against the model catalog when one is reachable sidecar-side; otherwise accept and be honest
         // that no catalog was available to check against.
         let catalog = null;
-        try { catalog = modelCatalogFn ? (modelCatalogFn() || null) : null; } catch (_) { catalog = null; }
+        try { catalog = modelCatalogFn ? (modelCatalogFn(String(me.agentId)) || null) : null; } catch (_) { catalog = null; }
         if (Array.isArray(catalog) && catalog.length && catalog.indexOf(arg) === -1) {
           const near = catalog.filter(id => String(id).toLowerCase().indexOf(arg.toLowerCase()) !== -1).slice(0, 8);
           await deliver(chatId, '"' + arg + '" is not in the available model catalog.' + (near.length ? ('\nDid you mean:\n' + near.map(x => '  ' + x).join('\n')) : ''), '', 'command');
           return;
         }
         if (!setModelFn) { await deliver(chatId, '⚠ Model changes are not available on this channel (no roster write path wired).', '', 'command'); return; }
-        let r; try { r = setModelFn(String(me.agentId), arg); } catch (e) { r = { ok: false, error: (e && e.message) || 'write threw' }; }
+        let r; try { r = await setModelFn(String(me.agentId), arg); } catch (e) { r = { ok: false, error: (e && e.message) || 'write threw' }; }
+        // the app was asked and did not confirm in time: it may still apply it, so the reply says only what the station holds now
+        if (r && r.station) { await deliver(chatId, '⚠ ' + r.error + '. The station has ' + (me.name || me.agentId) + (r.station.model ? ' on ' + r.station.model : ' with no model') + ' right now.', '', 'command'); return; }
         if (!r || r.ok === false) { await deliver(chatId, '⚠ Could not change the model — ' + ((r && r.error) || 'roster write failed') + '. It is still ' + (currentModel || 'not set') + '.', '', 'command'); return; }
         const next = configForCommand(boundId);
         await deliver(chatId, next && next.ok === false ? 'Model selection saved to the roster. Not ready: ' + next.error
-          : (me.name || me.agentId) + '\'s model is now ' + ((next && next.model) || r.model || arg) + ' (saved to the roster).', '', 'command');
+          : (me.name || me.agentId) + '\'s model is now ' + ((next && next.model) || r.model || arg) + ' (saved to the roster).' + (r.note ? ' Note: ' + r.note + '.' : ''), '', 'command');
         return;
       }
     }

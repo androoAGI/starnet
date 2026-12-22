@@ -45,7 +45,7 @@ A.ok(/your first agent; it leads and delegates/.test(entry('overseer')) && !/sta
   'the overseer is the first agent that leads and delegates: ' + entry('overseer'));
 A.ok(/CONNECT › ABILITIES/.test(entry('capability')) && !/SKILLS tab/.test(entry('capability')),
   'a capability readout points at ABILITIES, not a SKILLS tab: ' + entry('capability'));
-A.ok(/WORK › TASKS/.test(entry('workstream')) && /SESSIONS/.test(entry('workstream')) && !/TASK BOARD/.test(entry('workstream')),
+A.ok(/WORK › TASKS/.test(entry('workstream')) && /under its agent in CREW/.test(entry('workstream')) && !/TASK BOARD/.test(entry('workstream')),
   'a workstream is a SESSION, and planned ones show on WORK › TASKS: ' + entry('workstream'));
 
 // ---- CONTROLS ----

@@ -34,6 +34,9 @@ A.ok(/schedulerArmed = j && j\.scheduler \? !j\.scheduler\.held/.test(src),
   vm.createContext(ctx); vm.runInContext(fn + '\nthis.row = row;', ctx);
   const atTime = '2027-01-01T09:00:00Z', job = { id: 'j', enabled: true, nextRunAt: atTime };
   A.ok(ctx.row(job).includes('next ' + atTime), 'legacy host keeps its eligible countdown');
+  // the model a schedule was given for itself (an agent can set one): changing its agent's model does nothing for it, so the card names it
+  A.eq([{ source: 'routine', model: 'openai/gpt-5.5' }, { source: 'agent', model: 'openai/gpt-5.5' }, null].map(wire => (/ · runs on ([^<]*)/.exec(ctx.row({ ...job, wire })) || [])[1]),
+    ['gpt-5.5', undefined, undefined], 'the card names a schedule\'s own model, and nothing when it follows its agent');
   A.ok(!ctx.row({ ...job, nextFireAt: null }).includes('next ' + atTime), 'server null fire wins over stored time and legacy armed state');
   ctx.schedulerArmed = false;
   A.ok(!ctx.row(job).includes('next ' + atTime), 'legacy held host keeps its old countdown gate');
@@ -155,5 +158,25 @@ A.ok(/maxPendingDeliveries: cronStore.MAX_PENDING_DELIVERIES/.test(idx), 'GET /a
   A.ok(/\n\s*arm: true\n\s*\};/.test(mr) && /const sch = \(d && d\.scheduler\) \|\| null/.test(mr), 'RECIPES › SCHEDULE IT saves with arm:true and reads the server\'s scheduler verdict');
   A.ok(/else if \(sch && !sch\.armed\) note\('routine saved: '/.test(mr) && /sch\.offByChoice \? ' \(you turned it off\)' : ''/.test(mr) && /sch && sch\.armedNow \? ' · scheduling is now on' : ''/.test(mr), '…and never says "routine scheduled" about one that cannot fire');
   A.ok(/armSet: !!cronArmSet/.test(idx) && /armedNow: armedNow, offByChoice: !cronArmed && !!cronArmSet/.test(idx), 'GET /api/cron and the create reply carry armSet / armedNow / offByChoice');
+}
+/* THE CARD SAYS WHAT ITS HISTORY LINE SAYS (0.17 sweep F10): a run on a subscription read "$0" on the card and "subscription" in HISTORY. */
+{
+  const { functionSourceIn, sidecarTopLevelFunction } = require('./helpers/source');
+  const RunOutcome = require('../frontend/app/runoutcome.js');
+  const card = new Function('esc', 'RunOutcome', ['perFireLine', 'spendLine', 'historyLine'].map(n => functionSourceIn(src, n)).join('\n') + '\nreturn { spendLine, historyLine };')(v => String(v), RunOutcome);
+  const cost = (job, run) => [card.spendLine({ lastRunAt: 'x', ...job }).replace(/<[^>]*>/g, '').replace(/^ · /, ''), card.historyLine({ reason: 'done', ...run }).split(' · ')[2]];
+  A.eq(cost({ lastUsd: 0, lastBill: 'subscription' }, { usd: 0, unmetered: true }), ['subscription', 'subscription'], 'a run on a sign-in plan');
+  A.eq(cost({ lastUsd: 0, lastBill: 'unknown' }, { usd: 0, spendUnknown: true }), ['spend unknown', 'spend unknown'], 'a run whose spend was never settled');
+  A.eq(cost({ lastUsd: 0, lastBill: '' }, { usd: 0 }), ['$0', '$0'], 'a proven zero stays $0');
+  A.eq(cost({ lastUsd: 0 }, { usd: 0 }), ['$0', '$0'], 'an old record nothing is known about keeps what it shows');
+  A.eq(cost({ lastUsd: 0.123, lastBill: 'unknown', runsLine: true }, { usd: 0.0042 }), ['at least $0.12 line', '$0.0042'], 'a line with one unsettled step names the amount as a floor');
+
+  // the station: a local model draws on no sign-in, and an old record takes the word its own run row proves
+  const rows = { plan: { runId: 'plan', provider: 'codex', unmetered: true }, local: { runId: 'local', provider: 'ollama', unmetered: true }, lost: { runId: 'lost', spendUnknown: true }, paid: { runId: 'paid', usd: 0 } };
+  const billing = { classOf: p => (p === 'ollama' ? 'local' : 'subscription') };
+  const host = new Function('runStore', 'billing', 'RunOutcome', ['billedRow', 'fireBill'].map(n => sidecarTopLevelFunction(n).split('\n')[0]).join('\n') + '\nreturn { billedRow, fireBill };')({ latest: id => rows[id] || null }, billing, RunOutcome);
+  A.eq(['plan', 'local', 'lost', 'paid', 'gone'].map(id => host.fireBill([id])), ['subscription', '', 'unknown', '', ''], 'what each run proves');
+  A.eq([host.fireBill(['plan', 'paid']), host.fireBill(['plan', 'lost'])], ['', 'unknown'], 'a line is a subscription only when every step was');
+
 }
 A.report('autojobs-ui.test');

@@ -71,6 +71,17 @@ A.ok(b.changed && J.get(b.state, 'job-bbbbbbbbbbbb').status === 'interrupted' &&
 A.ok(J.get(b.state, 'job-aaaaaaaaaaaa').status === 'delivered' && /send it again/.test(J.get(b.state, 'job-bbbbbbbbbbbb').error), '…a settled one is untouched, and the interrupted one says what to do');
 A.ok(!J.boot(b.state, 9500).changed, 'a second boot changes nothing');
 
+/* ---------- (0.17 sweep F10) a step keeps what its $0 is: a sign-in plan, or a spend nobody settled ---------- */
+{
+  const id = 'job-f10f10f10f10', runs = [{ runId: 'a', agentId: 'x', reason: 'done', usd: 0, unmetered: true }, { runId: 'b', agentId: 'y', reason: 'interrupted', usd: 0, spendUnknown: true }, { runId: 'c', agentId: 'z', reason: 'done', usd: 0 }];
+  const done = J.finish(J.start({ jobs: [] }, { id, line: 'p1', text: 't', at: 1 }).state, id, { status: 'delivered', at: 2, runs }).state;
+  const kept = J.get(J.normalizeAll(JSON.parse(JSON.stringify(done))), id);
+  A.eq(kept.runs.map(r => [r.unmetered, r.spendUnknown]), [[true, undefined], [undefined, true], [undefined, undefined]], 'the record keeps it across a restart');
+  const rows = { c: { runId: 'c', unmetered: true }, d: { runId: 'd', unmetered: true } }, asked = [];
+  const read = J.withBill({ ...kept, runs: kept.runs.concat([{ runId: 'd', usd: 0.2 }, { runId: 'gone', usd: 0 }]) }, x => { asked.push(x); return rows[x] || null; });
+  A.eq([asked, read.runs[2].unmetered, 'unmetered' in read.runs[3], 'unmetered' in read.runs[4]], [['c', 'gone'], true, false, false], 'an older record takes the word its own run rows prove; a paid step and a lost one are left alone');
+}
+
 /* ---------- normalizing what was read from disk ---------- */
 const n = J.normalizeAll({ jobs: [{ id: 'job-dddddddddddd', line: 'p1', status: 'delivered', startedAt: 2, output: 'x'.repeat(J.MAX_OUTPUT + 50) }, { id: 'bad', line: 'p1' }, { id: 'job-eeeeeeeeeeee' }, { id: 'job-dddddddddddd', line: 'p1', startedAt: 3 }, null] });
 A.ok(n.jobs.length === 1 && n.jobs[0].output.length === J.MAX_OUTPUT, 'malformed and duplicate records are dropped; the output is bounded');

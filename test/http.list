@@ -355,6 +355,7 @@ test/signin-account-states.e2e.test.js
 test/signin-seatbelt.e2e.test.js
 test/governor.every-call.test.js
 test/apps.http.test.js
+test/channel-model.http.test.js
 test/checkpoint-git.test.js
 test/checkpoint-maintenance.e2e.test.js
 test/checkpoint-stale-lock.e2e.test.js

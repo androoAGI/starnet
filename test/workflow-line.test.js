@@ -118,6 +118,7 @@ const nameOf = a => String(a).toUpperCase();
   const c1 = W.costEstimate(x.flow, { [x.flow.order[0]]: { usd: 0.0112 } });
   A.eq([c1.tested, c1.untested], [1, 1], 'only tested steps count; untested ones are counted, not guessed');
   A.ok(/≈ \$0\.011 a run · from 1 tested step, 1 untested/.test(c1.text), c1.text);
+  A.eq(W.costEstimate(x.flow, { [x.flow.order[0]]: { usd: 0, unmetered: true } }).text, 'subscription · from 1 tested step, 1 untested', 'a step tested on a sign-in plan costs no made-up $0.000');
 }
 
 /* ---------- channels + routines ---------- */
@@ -196,6 +197,7 @@ const nameOf = a => String(a).toUpperCase();
   A.eq(W.pausedNext({ paused: { next: { kind: 'outbox' } } }).kind, 'outbox', 'or the OUTBOX');
   A.ok(W.isLive({ state: 'paused' }) && !W.isLive({ state: 'done' }), 'paused is live; done is terminal');
   A.eq(W.hopLabel({ agentId: 'vex', pass: 2, rerun: true, usd: 0.003, edited: true }, nameOf), 'VEX ×2 ↻ $0.003 ✎', 'hop label');
+  A.eq(W.hopLabel({ agentId: 'vex', usd: 0, unmetered: true }, nameOf), 'VEX', 'a sign-in plan\'s step has no $0.000 in the run log');
 }
 
 /* ---------- 4. HANDS OFF is functional ---------- */

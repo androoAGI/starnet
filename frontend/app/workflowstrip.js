@@ -493,9 +493,9 @@ const WorkflowStrip = (() => {
         if ((mode==='archived' || over && !unsent(l.key)) && !drafts.has(l.key)) continue;
         const state=j?.continuation ? WorkHome.checkpointStatus(j) : j?.status;
         const status=mode==='once' && !j && !pending(l.key)?'Check run':drafts.has(l.key)?'Unsaved changes':working?'Working':over?'Unsaved':
-          state==='held'||state==='pending'||j?.unapproved||j?.from?.unapproved?'Needs review':
+          state==='held'||state==='pending'||j?.unapproved||j?.from?.unapproved?WorkHome.word(j):
           j?.status==='delivered' && j.appDelivery?.state==='failed'?'App save failed':
-          l.route && !l.ready.ready?l.steps.some(s=>!ui.crew().some(a=>a.id===s.agentId))?'Choose an agent':'Needs computer':shapeChanged(l,l.route?.row.tasks.length)?'Update conveyor':l.route?.displaced?'Check layout':j?.status==='delivered'?'Result ready':j?.status || 'Saved';
+          l.route && !l.ready.ready?l.steps.some(s=>!ui.crew().some(a=>a.id===s.agentId))?'Choose an agent':'Needs computer':shapeChanged(l,l.route?.row.tasks.length)?'Update conveyor':l.route?.displaced?'Check layout':j?WorkHome.word(j):'Saved';
         add(l.key,l.displayRoom || l.roomId,title(l),M.tasksOf(l),status,start(l),'data-route');
       }
       rows.sort((a,b)=>Number(b.recent)-Number(a.recent));
@@ -619,7 +619,7 @@ const WorkflowStrip = (() => {
         '<b>Run history</b><div class="ws-history">'+history.map(j=>{
           const date=j.startedAt?new Date(j.startedAt).toLocaleString():'';
           if(j.entry==='steptest')return '<button data-details="'+esc(j.id)+'">'+esc(date)+' · Step test ›</button>';
-          return '<button data-history="'+esc(j.id)+'">'+esc(date)+' · '+esc(j.status)+' ›</button>';
+          return '<button data-history="'+esc(j.id)+'">'+esc(date)+' · '+esc(WorkHome.word(j))+' ›</button>';
         }).join('')+(history.length?'':S.jobsErr?'Couldn’t load runs.':'No recent runs.')+'</div></div>';
     }
     function crewInk(aid) {
@@ -678,7 +678,7 @@ const WorkflowStrip = (() => {
         if (status!=='pending') return {review:true,empty:'No confirmed result. Open job details.'};
       }
       if (j.status==='held' || j.unapproved || j.from?.unapproved || j.continuation || j.entryIssue || j.continuationIssue)
-        return {review:true,empty:'Needs review. Open job details.'};
+        return {review:true,empty:(j.status==='held'?WorkHome.word(j):'Needs review')+'. Open job details.'};
       if (separate || (last && j.status==='delivered' && !input && r===all[0])) {
         const raw=j.status==='delivered'?ui.plain(j.output):'';
         const text=raw?.trim()==='[SILENT]'?'':raw;
@@ -1203,7 +1203,9 @@ const WorkflowStrip = (() => {
       const l=line();
       const jobs=await get('/api/cron').catch(()=>null);
       if(d!==view || !current() || running() || d.dirty) return;
-      if (!Array.isArray(jobs?.j?.jobs) || jobs.j.jobs.some(j=>String(j.dockId).startsWith(l.key+'_d') && j.state!=='completed')) {
+      // a one-time schedule that had its turn is over however it ended: the scheduler never fires it again by itself (cron.js planTick)
+      const over=j=>j.state==='completed' || j.enabled===false && j.schedule?.kind==='once' && !!j.lastRunAt && ['stopped','error'].includes(j.state);
+      if (!Array.isArray(jobs?.j?.jobs) || jobs.j.jobs.some(j=>String(j.dockId).startsWith(l.key+'_d') && !over(j))) {
         d.options=false;
         return warn(jobs?.j?.jobs?'Remove this workflow’s schedule before archiving.':'Couldn’t check schedules. Try again.');
       }

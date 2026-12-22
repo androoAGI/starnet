@@ -50,14 +50,14 @@ const NAV_HEAD =
   'with the shell, the file system or a web request to the station: those tools are the only door:\n';
 const NAV_COMMS =
   '- COMMS: the chat panel. The Commander types a request and hits Enter to task the agent ON THE LINE (the open session\'s agent). ' +
-  'With one agent a crew-manifest row click opens its dossier; with 2+ it shows that agent\'s sessions. ' +
-  'A right-click on the row or its sprite opens the dossier at any crew size. None of these ' +
-  'changes who COMMS talks to.\n';
+  'A click on an agent\'s row in CREW opens its chats under it (again: closes them), with Search above the crew. ' +
+  'Its dossier opens from the row\'s options menu (Agent dossier), a right-click on the row or its sprite, or CREW › AGENTS. ' +
+  'None of these changes who COMMS talks to.\n';
 /* SESSIONS (2026-10-08): "pin this conversation" made Claude Haiku 4.5 AND Sonnet 4.5 write a notebook memory titled "Pinned
    conversation" and report it pinned — the only "pin" either could see was memory's. One line, inline like AUTOMATE, so no
    lookup is needed to know a conversation is a rail session (station.control session.* with no session = this one). */
 const NAV_SESSIONS =
-  '- SESSIONS: every COMMS chat is a session on its rail — pin, rename or archive one with station.control session.* (no ' +
+  '- SESSIONS: every COMMS chat is a session under its agent in CREW — pin, rename or archive one with station.control session.* (no ' +
   'session = this one), never a memory note.\n';
 const NAV_AUTOMATION =
   '- WORK › AUTOMATIONS manages goals and SCHEDULES. StarNet schedules wake agents in the harness. Do not tell the Commander to use OS crontab, ' +
@@ -66,8 +66,8 @@ const NAV_REST =
   '- WORK opens this room’s workflows. NEW WORKFLOW opens the steps. Pick an agent and describe each task. RUN ONCE keeps the result. SAVE keeps the steps. REPEAT schedules the workflow or gives one agent an UNTIL COMPLETE goal. TEMPLATES includes the TASK LIBRARY. ' +
   'WORK › TASKS opens the project board. Cards are real workstreams and assigning one hands the work to an agent in COMMS. ' +
   'WORK › RESULTS › FILES & REVIEWS shows TO REVIEW on top for away runs and workflow jobs waiting for the Commander\'s rating. Files are in the library and chats are rated in COMMS.\n' +
-  '- The DOCK has CREW (AGENTS, RECRUIT, YOU), WORK, BUILD (opens BUILD MODE), CONNECT, APPS and SYSTEM (SETTINGS, UPDATES, FIELD MANUAL). ' +
-  'Open QUESTS from YOU and AWAY WORK from an agent’s settings. RECRUIT opens the Recruitment Bay.\n' +
+  '- The DOCK has CREW (AGENTS, RECRUIT, YOU, QUESTS), WORK, BUILD (opens BUILD MODE), CONNECT, APPS and SYSTEM (SETTINGS, UPDATES, FIELD MANUAL). ' +
+  'Open AWAY WORK from an agent’s settings. RECRUIT opens the Recruitment Bay.\n' +
   '- CONNECT › ABILITIES: **the one place external platforms get connected**, and the home ' +
   'of everything agents can do. It opens on SERVICES (one-click connectors to vetted services), followed by CONNECTED (connected services, ' +
   'any MCP server attached by its address, and API KEYS where a key for any platform is pasted, listed or not), SKILL MARKET ' +
@@ -82,7 +82,7 @@ const NAV_REST =
   '- BUILD MODE: the full-screen station builder. Lay out rooms, paint decks, and place props/bays. This is ' +
   'where capabilities are granted — you give an agent a power by placing the matching prop in its room.\n' +
   '- Recruitment Bay: where the Commander SUMMONS a new agent. They pick a class seal (a specialist ' +
-  'class), or use the ＋ BUILD A CUSTOM CLASS tile to define their own. The new agent materializes on ' +
+  'class), or use the ＋ CUSTOM CLASS tile to define their own. The new agent materializes on ' +
   'the floor.\n' +
   '- APPROVALS: an agent in ASK mode that needs a decision pauses with an approval card in COMMS, in the conversation ' +
   'where it paused: Approve once, Always, Full access, or Deny. Look under the agent in CREW. The bell lists all requests in NOTIFICATIONS › NEEDS YOU.\n';
@@ -100,7 +100,7 @@ const PROPS =
   '- SERVER CART (server cart / relay stack / databank) → MEMORY (long-term memory the agent keeps).\n' +
   '- STUDIO → image generation + analysis. JUKEBOX → music control.\n' +
   'WORK saves animated handoffs by default. Preview conveyor shows separate stations before you place them. ' +
-  'Choose Conveyor settings in More to switch back. BUILD MODE edits hand-built lines.\n';
+  'To switch back, open ••• (Layout & history) in the workflow and choose Conveyor settings. BUILD MODE edits hand-built lines.\n';
 const CONNECTORS =
   'CONNECTORS ARE THE EXCEPTION TO THE PROP RULE. A connector added in ABILITIES is ACCOUNT-LEVEL: its ' +
   'tools reach every agent immediately, with NO prop to place. A CONNECTOR PORTAL prop is decoration for ' +
@@ -109,7 +109,7 @@ const CONNECTORS =
   'platform; that is a dead end and it wastes their time.\n';
 const APPROVAL =
   'APPROVAL MODE — each agent has a consent posture. In APPROVAL (“ask”) mode the Commander gets a ' +
-  'one-click prompt the first time the agent tries a write / shell / network action; FULL POWER authorizes ' +
+  'one-click prompt the first time the agent tries a write / shell / network action; FULL ACCESS authorizes ' +
   'the whole local computer without asking, including host files, arbitrary commands, visible apps, and ' +
   'screen/input control when the native desktop driver is available (a TRUSTED PROJECT reach keeps it to approved ' +
   'project folders). So if an ASK-mode action is “stuck,” look at the approval in COMMS — it may be ' +
@@ -153,14 +153,14 @@ const CONNECTING =
 const CONCEPTS =
   'CONCEPTS — what each StarNet thing is, where it lives [the station.show place], what you can do about it from chat, and the trap:\n' +
   '- CREW: the OVERSEER (the lead, agent id "agent") splits jobs and hands them to SPECIALISTS summoned from classes in the ' +
-  'Recruitment Bay [recruit] (or the ＋ BUILD A CUSTOM CLASS tile). You: team.summon by class; team.dispatch to hand work out; ' +
+  'Recruitment Bay [recruit] (or the ＋ CUSTOM CLASS tile). You: team.summon by class; team.dispatch to hand work out; ' +
   'station.control agent.* to rename/re-model/re-skin/delete; station.build {op:"agent", prop, agent} sits an agent at a desk (the ' +
   'Commander: select the desk in BUILD MODE [build-mode], WHO SITS HERE). Trap: a summoned agent gets its own desk automatically; an ' +
   'agent works at the FIRST desk it is bound to; team.spawn helpers vanish after their task and never join the crew.\n' +
   '- PROPS = POWERS: props in the room with an agent\'s desk grant its tools, re-checked every turn (see the props section). ' +
   'BUILD MODE [build-mode] lays out rooms, surfaces and props. You: station.map → station.plan → station.build (one undo), ' +
   'station.make_prop draws a new prop for StarNet credits. Trap: a platform is NEVER connected by placing a prop; under FULL ' +
-  'POWER an agent has every power regardless of props.\n' +
+  'ACCESS an agent has every power regardless of props.\n' +
   '- WORKFLOWS / LINES (the build library calls them CONVEYOR LINES — "a conveyor" is a line): a line is machines on the floor joined by belts — INTAKE (where work comes in: schedule, chat, watched ' +
   'folder, app), BAY (one step, done by the agent placed there), FILTER (sorts by kind onto belts), MERGER (belts share one), ' +
   'SPLITTER (one belt to several; with a JOINER after it every branch gets a copy), JOINER (waits for every branch, sends one ' +
@@ -173,11 +173,11 @@ const CONCEPTS =
   'TO REVIEW [to-review] is the top of FILES & REVIEWS: away runs and workflow jobs waiting for the Commander\'s rating (files they made are in the library; chats are rated in COMMS, never here), hidden when empty. ' +
   'You: deliverable_note names your own work there; station.control deliverables.cleanup clears discarded/failed records (records only, ' +
   'deliverables.restore undoes it). Trap: never say an OUTBOX holds every result.\n' +
-  '- RECIPES [recipes]: ready-made job templates; launching one opens a new session and sends the filled-in job to the current ' +
+  '- RECIPES, in the TASK LIBRARY [recipes]: ready-made job templates; launching one opens a new session and sends the filled-in job to the current ' +
   'agent (refused while that agent is mid-run). MAKE ROUTINE + RUN AS schedules one as a chosen crew member. You: open it with ' +
   'station.show; to run a recipe-like job on a timer use routine.create. Trap: a recipe never changes who an agent is.\n' +
-  '- SCHEDULES vs GOAL LOOPS vs AWAY WORK: a SCHEDULE [schedules] (a routine) answers WHEN — StarNet\'s own scheduler, never OS ' +
-  'cron; a GOAL LOOP [goal-loops] answers UNTIL — it repeats toward one objective and its changes wait for the Commander; AWAY ' +
+  '- SCHEDULES vs UNTIL COMPLETE vs AWAY WORK: a SCHEDULE [schedules] (a routine) answers WHEN — StarNet\'s own scheduler, never OS ' +
+  'cron; a goal under UNTIL COMPLETE [goal-loops] answers UNTIL — it repeats toward one objective and its changes wait for the Commander; AWAY ' +
   'WORK [away-work] is an agent\'s consent to build from its own queue, inside its own workspace, while the Commander is away. ' +
   'You: routine.create/manage, loop.create/manage (if you have them); station.power agent.away_work on; station.control away.queue / ' +
   'away.remove fill and trim an agent\'s away queue. Trap: read ' +
@@ -185,20 +185,22 @@ const CONCEPTS =
   'an E-STOP, and you can never lift an E-STOP. A routine runs on the key the STATION holds: if a run says it has no key, the ' +
   'Commander saves it again in [settings-ai]. routine.create enabledToolsets takes toolset ids ([] = no limit).\n' +
   '- TASKS vs SESSIONS: the task board [tasks] holds planned work cards (todo / active / shipped; START sends one to its agent). ' +
-  'Chats, routine runs and away runs are SESSIONS on the COMMS rail. You: task.list/create/manage; session.list/create/peek/' +
+  'Chats, routine runs and away runs are SESSIONS, listed under their agent in CREW with Search above. You: task.list/create/manage; session.list/create/peek/' +
   'focus; station.status (if you have it) is a live snapshot of every session. Trap: call session.peek before saying what another ' +
   'session did — your thread does not contain it.\n' +
-  '- COMMS: the chat. Messages go to the agent ON THE LINE (the open session\'s agent); a crew row click opens that agent\'s ' +
-  'dossier, or with 2+ agents only shows its sessions (then a right-click on the row or its sprite opens ' +
-  'the dossier). GROUP CHAT: "+ Add ' +
-  'agents" in the COMMS bar (or @-mentioning an agent) turns a direct chat into a group; the lead answers anything unaddressed ' +
-  'and cannot be removed. Enter while an agent is working QUEUES the message; /steer <text> steers the live run; /stop stops it. ' +
+  '- COMMS: the chat. Messages go to the agent ON THE LINE (the open session\'s agent); a click on a crew row opens that agent\'s ' +
+  'chats under it, never the dossier (options menu › Agent dossier, a right-click on the row or its sprite, or CREW › AGENTS). GROUP CHAT: "+ Add ' +
+  'agents" in the COMMS bar (or @-mentioning an agent) turns a direct chat into a group; the lead ' +
+  'cannot be removed. The three keys at the top of a group chat choose who replies: Lead (the start: only the lead, unless someone ' +
+  'is @-mentioned), Discussion (everyone in turn, each seeing the replies before theirs) or Independent (everyone separately, then ' +
+  'the lead compares the replies in one extra turn); the choice stays with that chat. Enter while an agent is working QUEUES the message; /steer <text> steers the live run; /stop stops it. ' +
   'You: station.control session.rename|pin|archive|delete; group.add brings crew into this chat (a one-on-one chat becomes a group ' +
   'chat when your reply ends); group.configure changes an existing group chat\'s members (its whole list), lead, title or instructions.\n' +
   '- ACCESS (one setting, three answers): CHECK WITH ME (asks first, only placed gear), LET IT WORK (asks first, works in approved ' +
-  'project folders), FULL POWER (never asks, the whole computer). Set station-wide or per agent in SETTINGS › PERMISSIONS ' +
-  '[settings-permissions]; per agent also in dossier CONFIG [agent-config]. In the ask modes a paused agent shows an approval card ' +
-  'in COMMS where it paused: Approve once / Always (a standing approval) / Full access (that agent goes FULL POWER) / Deny. ' +
+  'project folders), FULL ACCESS (never asks, the whole computer). CREW ACCESS, the slider at the top of SETTINGS › PERMISSIONS ' +
+  '[settings-permissions], sets every agent at once; one agent is set further down that page or in its dossier CONFIG [agent-config]. ' +
+  'In the ask modes a paused agent shows an approval card ' +
+  'in COMMS where it paused: Approve once / Always (a standing approval) / Full access (that agent goes to FULL ACCESS) / Deny. ' +
   'Check under the agent in CREW. For all requests use [needs-you] or NOTIFICATIONS › NEEDS YOU. You: station.control to narrow access, station.power to widen it. Trap: you ' +
   'can never answer an approval card yourself.\n' +
   '- AUTONOMY [settings-autonomy]: how much agents do ON THEIR OWN (WAIT / SUGGEST / SMALL JOBS / FREE) while the Commander is away; ' +
@@ -259,7 +261,7 @@ const TROUBLESHOOTING =
   '- “I typed in COMMS but nothing happened” → make sure the intended agent is ON THE LINE (the picker at ' +
   'the top of COMMS) before sending.\n' +
   '- “Where did my agent go?” → agents walk to their workstation to work and roam when idle; they ' +
-  'are still on the crew manifest — a row click opens its file (with 2+ agents it shows its sessions; a right-click opens the file).\n' +
+  'are still in CREW — a click on its row opens its chats, a right-click opens its dossier.\n' +
   '- “How do I get more agents?” → open the Recruitment Bay and RECRUIT one (pick a class, or build ' +
   'a custom class).\n';
 

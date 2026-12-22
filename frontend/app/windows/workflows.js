@@ -1391,15 +1391,18 @@ const WorkflowsWindow = (() => {
     return jobTable(rows);
   }
   function jobTable(rows) {
-    const mark = s => ({ delivered: '<span class="wfw-st ok">✓ DELIVERED</span>', running: '<span class="wfw-st run">RUNNING</span>', stopped: '<span class="wfw-st">STOPPED</span>',
-      paused: '<span class="wfw-st">PAUSED</span>', blocked: '<span class="wfw-st warn">BLOCKED</span>', stopped_short: '<span class="wfw-st warn">⚠ PROBLEM</span>',
-      problem: '<span class="wfw-st warn">⚠ PROBLEM</span>', failed: '<span class="wfw-st warn">DIDN’T RUN</span>', interrupted: '<span class="wfw-st warn">INTERRUPTED</span>' })[s] || '';
+    // the one word a job has in every list (runoutcome.js jobLook), as this table's chip
+    const MARK = { delivered: '✓ ', problem: '⚠ ', 'waiting for you': '⏸ ' }, TONE = { ok: ' ok', run: ' run', warn: ' warn' };
+    const mark = (word, tone, more) => '<span class="wfw-st' + (TONE[tone] || '') + '">' + esc((MARK[word] || '') + word.toUpperCase() + (more || '')) + '</span>';
     // a handed-on job reads as FROM LINE A · the job (its text is the job as it first arrived); a standing refusal says ×N
     // (an older record held the hand-off frame as its text: read the job back out of it)
     const jobOf = j => { const h = j.from && !j.handedIn && P() && P().parseHandoffInput ? P().parseHandoffInput(j.text) : null; return h && h.original ? h.original : String(j.text || ''); };
     const said = j => (j.from ? 'FROM ' + lineWord(j.from) + ' · ' : '') + jobOf(j).replace(/\s+/g, ' ');
     // a job HELD at a reviewer's gate waits for a person (line-hold lane): not a problem and not delivered — the chip says whose move it is
-    const markOf = j => saveInterrupted(j) ? '<span class="wfw-st warn">INTERRUPTED</span>' : demoResult(j) ? '<span class="wfw-st warn">OFFLINE EXAMPLE</span>' : j.status === 'held' ? '<span class="wfw-st warn">⏸ WAITING FOR YOU</span>' : j.repeats > 1 ? mark(jobOutcome(j)).replace('</span>', ' ×' + esc(j.repeats) + '</span>') : mark(jobOutcome(j));
+    const markOf = j => {
+      const look = RunOutcome.jobLook(j, typeof WorkHome !== 'undefined' && WorkHome.checkpointStatus(j) === 'pending');
+      return demoResult(j) ? mark('offline example', 'warn') : mark(look.word, look.tone, j.repeats > 1 ? ' ×' + j.repeats : '');
+    };
     return '<div class="wfw-jobs">' + rows.map(j => '<button type="button" class="wfw-jobrow" data-job="' + esc(j.id) + '">' + markOf(j) + '<span class="wfw-jtext">' + esc(said(j).slice(0, 120) || '(no text)') + '</span><span class="wfw-jmeta">' + esc(ago(j.startedAt) + (j.usd ? ' · ' + usd(j.usd) : '')) + '</span></button>').join('') + '</div>';
   }
   // The single Inbox is both the run and the schedule editor. Only a live,
@@ -1426,8 +1429,7 @@ const WorkflowsWindow = (() => {
   }
   // A reply reaching an Outbox is not proof of research. Only the exact
   // run's trace can say which tools succeeded. Never infer that from prose.
-  const saveInterrupted = job => job.status === 'stopped' && job.stop?.code === 'station_fault' &&
-    /\b(?:EPERM|EBUSY|EACCES)\b.*rename.*line-jobs\.json/i.test(job.stop.why || job.error || '');
+  const saveInterrupted = job => RunOutcome.saveInterrupted(job);
   function runEvidence(row) {
     const trace = row.toolTrace || [];
     // web_fetch can finish successfully with a refusal, and web_search with no hits.
@@ -1799,7 +1801,7 @@ const WorkflowsWindow = (() => {
       runs.length>0 && runs.every(r=>r.outcome==='succeeded' && !stepWarn(r));
     const head = bounded && !fault ? '<b>STEP TEST · NO OUTBOX DELIVERY</b>' : fault ? '<b class="warn">DELIVERY INTERRUPTED</b>' : held ? '<b class="warn">⏸ WAITING FOR YOU</b>' : outcome === 'paused' ? '<b>PAUSED</b>' : outcome === 'running' ? '<b>RUNNING</b>' : outcome === 'blocked' ? '<b class="warn">BLOCKED</b>'
       : outcome === 'demo' ? '<b class="warn">OFFLINE EXAMPLE</b>' : webMiss ? '<b class="warn">NO WEB RESULTS VERIFIED</b>' : plain ? '<b>REPLY RECEIVED</b>' : ok && l.single && !proof ? '<b>REPLY RECEIVED</b>' : ok ? '<b class="ok">✓ DELIVERED</b>' : outcome === 'stopped' ? '<b>■ STOPPED</b>' : outcome === 'interrupted' ? '<b class="warn">⚠ INTERRUPTED</b>' : outcome === 'failed' ? '<b class="warn">✕ IT DIDN’T RUN</b>' : '<b class="warn">⚠ FINISHED WITH A PROBLEM</b>';
-    const meta = [runs.length + ' step' + (runs.length === 1 ? '' : 's'), usd(job.usd), took].filter(Boolean).join(' · ');
+    const meta = [runs.length + ' step' + (runs.length === 1 ? '' : 's'), RunOutcome.costWords(runs, job.usd, usd), took].filter(Boolean).join(' · ');
     // a step goes by its NAME first, then its role — the map's word for it (conveyor-ui-15)
     const why = fault ? 'StarNet couldn’t finish saving the job.' + (work.rest ? ' You can still read the reply below.' : '') + ' Running it again may cost money.'
       : bounded || ok || held || outcome === 'demo' ? '' : outcome === 'paused' ? 'The step-through test is waiting for you to continue.' : outcome === 'running' ? 'This job is still running.'
@@ -1811,7 +1813,7 @@ const WorkflowsWindow = (() => {
     const steps = runs.map((r, i) => {
       const p = r.dockId && st ? st.propById(r.dockId) : null, k = r.dockId || r.agentId, pass = passes[k] = (passes[k] || 0) + 1, got = S.stepOut[r.runId];
       const txt = !got || got === 'loading' ? 'reading…' : got.err ? '⚠ ' + got.err : (got.output || 'this step replied with nothing');
-      return '<details class="wf-more wf-step-out"><summary><span>' + (i + 1) + ' · ' + esc(((p && (p.label || p.role)) ? (p.label || p.role) + ' · ' : '') + NAME(r.agentId) + (pass > 1 ? ' · pass ' + pass : '')) + '</span><span class="src' + (stepWarn(r) ? ' warn' : '') + '">' + (!(typeof RunOutcome !== 'undefined' ? RunOutcome.ofRow(r).ok : r.reason === 'done') ? esc(endOf(r)) + ' · ' : '') + usd(r.usd) + '</span></summary>'
+      return '<details class="wf-more wf-step-out"><summary><span>' + (i + 1) + ' · ' + esc(((p && (p.label || p.role)) ? (p.label || p.role) + ' · ' : '') + NAME(r.agentId) + (pass > 1 ? ' · pass ' + pass : '')) + '</span><span class="src' + (stepWarn(r) ? ' warn' : '') + '">' + (!(typeof RunOutcome !== 'undefined' ? RunOutcome.ofRow(r).ok : r.reason === 'done') ? esc(endOf(r)) + ' · ' : '') + RunOutcome.costWords(r, r.usd, usd) + '</span></summary>'
         + '<div class="wf-io"' + (got && got.output ? ' data-md data-md-src="' + esc(got.output) + '"' : '') + '>' + esc(txt) + '</div></details>';
     }).join('');
     const prev = S.prev[job.id];

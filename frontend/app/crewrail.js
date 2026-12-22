@@ -578,10 +578,11 @@ const CrewRail = (() => {
       const detail=r.detail && r.detail!==r.title && !generic?r.detail:'';
       const terse=r.state==='needs'||r.state==='working'||r.state==='failed';
       setText(b.children[1],r.title);
-      setText(b.children[2],meta[r.state] || '');
+      const said=r.state==='ready'||r.state==='failed'?r.word || meta[r.state]:meta[r.state];
+      setText(b.children[2],said || '');
       setText(b.children[3],terse?detail || r.label || (r.state==='needs'?'Review':''):'');
       b.children[3].hidden=!b.children[3].textContent;
-      const label=[r.title,r.label || meta[r.state],detail].filter(Boolean).join(' · ');
+      const label=[r.title,r.label || said,detail].filter(Boolean).join(' · ');
       if(b.getAttribute('aria-label')!==label) b.setAttribute('aria-label',label);
       if(!terse || r.label || detail.length>22) setChatTip(b,r.title,detail);
       else { b.removeAttribute('title'); b.removeAttribute('data-tip'); }

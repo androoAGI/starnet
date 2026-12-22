@@ -83,6 +83,7 @@ function makeGroupSessions(d) {
       if (next.templates !== cur.templates) next.templates = clone(next.templates);
       store.set('all', next);
       committedState = freeze(next);
+      syncAsks();
       return out;
     });
   }
@@ -402,6 +403,29 @@ function makeGroupSessions(d) {
     });
     if (changed) { answers.get(q.id)?.({ answered: true, text: value }); haltedGroups.delete(id); kick(id); }
     return publicGroup(peek(id));
+  }
+  /* WHAT WAITS ON THE COMMANDER, FOR THE PHONE (0.17 review F3). d.openAsk(row) -> close() lists one ask where a paired phone sees every
+     open one (remote/approvals.js); row.finish takes the phone's answer. An approval lives with its run (prompt, in pump). A question is
+     saved state, so its row follows the committed state: opened with it (again after a restart), closed however it ends. */
+  const askRows = new Map();   // question id -> close()
+  function openAsk(row) {
+    if (typeof d.openAsk !== 'function' || closed) return () => {};
+    try { return d.openAsk(row) || (() => {}); } catch (e) { failNote('group.ask.open', e); return () => {}; }
+  }
+  function syncAsks(reopened) {
+    const waiting = new Map();
+    for (const g of Object.values(committedState.groups)) if (!g.deleted && !g.deleting) for (const q of g.questions || []) if (q.state === 'pending') waiting.set(q.id, { g, q });
+    for (const [qid, close] of askRows) if (!waiting.has(qid)) { askRows.delete(qid); close(); }
+    for (const [qid, { g, q }] of waiting) if (!askRows.has(qid)) {
+      const t = g.turns.find(x => x.id === q.turnId);
+      askRows.set(qid, openAsk({ runId: (t && t.runId) || g.id, promptId: qid, agentId: q.agentId, tool: 'brief.ask', scope: 'read', quiet: reopened === true,
+        argsSummary: JSON.stringify({ question: q.question, options: q.options, recommended: q.recommended, reason: q.reason, mode: q.mode, multiSelect: q.multiSelect, ordinal: q.ordinal, total: q.total }),
+        // the same answer the desk's card gives; one the group cannot take leaves the question waiting, so it is listed again
+        finish: async v => {
+          try { if (!v || !v.__clarify) fail('A question is answered in words'); await answerQuestion(g.id, { questionId: qid, text: v.text }); }
+          catch (e) { failNote('group.ask.phone', e); askRows.delete(qid); syncAsks(); }
+        } }));
+    }
   }
   function cancelQuestions(g, predicate) {
     for (const q of g.questions || []) if (q.state === 'pending' && predicate(q)) {
@@ -803,11 +827,14 @@ function makeGroupSessions(d) {
             await update(id, state => { const turn = state.turns.find(x => x.id === t.id); if (turn.state !== 'stopping') { turn.state = 'waiting for approval'; turn.approval = { ...fields, promptId, expiresAt }; } });
             let stoppedFirst = false;   // the stop settled this ask, not an answer
             const answer = await new Promise(resolve => {
-              let timer;
-              const finish = value => { clearTimeout(timer); pending.delete(promptId); ac.signal.removeEventListener('abort', onAbort); resolve(value); };
+              let timer, closeAsk = () => {};
+              const finish = value => { clearTimeout(timer); pending.delete(promptId); closeAsk(); ac.signal.removeEventListener('abort', onAbort); resolve(value); };
               // a stopped turn withdraws its ask: 'cancelled' (the broker's withdrawn result), never the Commander's "no"
               const onAbort = () => { stoppedFirst = true; finish('cancelled'); };
               pending.set(promptId, { id, turnId: t.id, finish, expiresAt, tool: fields.tool, argsFull: argsFull && typeof argsFull.text === 'string' ? argsFull : null });
+              // a phone answers the same card: once or no, and never one whose time is over (as answer() below)
+              closeAsk = openAsk({ runId, promptId, agentId: t.agentId, tool: fields.tool, scope: fields.scope, argsSummary: fields.argsSummary,
+                finish: v => finish(d.now() >= expiresAt ? 'timeout' : v === 'once' || v === 'session' ? 'once' : 'deny') });
               // nobody answered in 5 minutes: a TIMEOUT (the broker says "nobody answered in time"), never the Commander's "no"
               timer = setTimeout(() => finish('timeout'), Math.max(0, expiresAt - d.now()));
               ac.signal.addEventListener('abort', onAbort, { once: true });
@@ -927,6 +954,7 @@ function makeGroupSessions(d) {
     // the shape every read used to check: a store that is not one stays unavailable (every op rejects with this)
     if (!s || !s.groups || typeof s.groups !== 'object' || !Array.isArray(s.templates)) fail('Invalid group session storage', 503);
     committedState = freeze(s);
+    syncAsks(true);
   });
   ready.catch(e => d.log('group storage unavailable: ' + e.message));
   return { ready, create, send, configure, control, forget, fork, invite, answerQuestion, sweep,

@@ -724,6 +724,14 @@ const paste = text => '\x1b[200~' + text + '\x1b[201~';
     A.ok(d.userRuns().length === 1 && d.userRuns()[0].body.messages[0].content === text, 'blueprints longer than 4,000 characters keep the final instruction');
     await d.done();
   }
+  {   // /cron names a one-time schedule that is over with the desk's words, never "paused" (0.17 review F7)
+    const d = await boot({ routes: { '/api/cron': () => ({ body: { enabled: true, jobs: [{ id: 'a', name: 'Alpha', enabled: false, done: 'completed' }, { id: 'b', name: 'Bravo', enabled: false, done: 'failed' }, { id: 'c', name: 'Charlie', enabled: false }, { id: 'd', name: 'Delta', enabled: true }] } }) } });
+    const at = d.mark();
+    await d.keys('/cron\r', 400);
+    const said = d.since(at).replace(/\s+/g, ' ');
+    A.ok(/Alpha \[completed\]/.test(said) && /Bravo \[failed\]/.test(said) && /Charlie \[paused\]/.test(said) && !/Delta \[/.test(said), '/cron says completed and failed, and paused only for a paused one: ' + said.slice(0, 400));
+    await d.done();
+  }
   {
     let refuse = true;
     const d = await boot({ routes: { '/api/consent/answer': () => refuse

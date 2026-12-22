@@ -19,6 +19,7 @@ const WL = require('../frontend/app/workflowline.js');
 const LE = require('../frontend/app/lineedit.js');
 const FM = require('../sidecar/feedbackmemory.js');
 const WM = require('../frontend/app/worldmodel.js');
+const RunOutcome = require('../frontend/app/runoutcome.js');
 const rd = p => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 const src = rd('frontend/app/windows/workflows.js');
 const tick = () => new Promise(r => setTimeout(r, 15));
@@ -35,7 +36,7 @@ const tick = () => new Promise(r => setTimeout(r, 15));
     StationUI: { registerWindow: (k, t, fn, o) => { registered[k] = { t, fn, o }; }, openTerm: k => opened.push(k),
       h: { present: [{ id: 'nova', name: 'NOVA' }], sfx() {}, notify() {}, navigateWork: (from, to) => opened.push(from + '>' + to) } },
     App: { station: () => st },
-    Pipeline: P, WorkflowLine: WL, LineEdit: LE, WorldModel: WM,
+    Pipeline: P, WorkflowLine: WL, LineEdit: LE, WorldModel: WM, RunOutcome,
     Build: { nagWhy: c => 'nag:' + c, lineSchematic: () => null, machineStill: () => '',
       lineWords: () => ({ plain: { research_line: 'Research + write', front_desk: 'One agent', revision_loop: 'Draft + review', build_test: 'Build + test' }, purpose: { research_line: 'one agent digs up sources, the next writes the answer' } }) },
     World: { syncPlan: () => Promise.resolve({ errors: [] }), bayLive: () => null },
@@ -827,7 +828,7 @@ const tick = () => new Promise(r => setTimeout(r, 15));
   /* ---------- org P17 (2026-10-14): WORKFLOWS and the Workflow panel use ONE word set for the same line ---------- */
   {
     const panelSrc = rd('frontend/app/workflowpanel.js'), buildSrc = rd('frontend/app/build.js');
-    A.ok(src.includes('<span class="wfw-st ok">✓ DELIVERED</span>') && src.includes('<b class="ok">✓ DELIVERED</b>') && !src.includes('✓ DONE'), 'a finished job reads ✓ DELIVERED in LAST JOBS and on its result (the panel\'s ✓ DONE is its close key)');
+    A.ok(RunOutcome.jobLook({ status: 'delivered', outcome: 'delivered' }).word === 'delivered' && src.includes("const MARK = { delivered: '✓ '") && src.includes('<b class="ok">✓ DELIVERED</b>') && !src.includes('✓ DONE'), 'a finished job reads ✓ DELIVERED in LAST JOBS and on its result (the panel\'s ✓ DONE is its close key)');
     A.ok(src.includes('>▶ SEND A JOB</button>') && panelSrc.includes("'▶ SEND A JOB')") && panelSrc.includes('id="wf-sendnow" hidden>▶ SEND A JOB</button>'), '▶ SEND A JOB in both editors');
     A.ok(panelSrc.includes(": '▶ SEND A REAL JOB') + '</button>'") && panelSrc.includes("['real', 'SEND A REAL JOB',") && panelSrc.includes('real agents, real cost, and the result lands') && !/costs a run'/.test(panelSrc + buildSrc), 'TEST\'s key reads ▶ SEND A REAL JOB like the FINISH and COMMS cards; its cost is the help sentence above it (org D4 polish)');
     A.ok(src.includes('>↻ SEND IT AGAIN</button>') && panelSrc.includes('id="wf-nr-again">↻ SEND IT AGAIN</button>') && !/RUN THE SAME JOB AGAIN</.test(src + panelSrc), '↻ SEND IT AGAIN after a fix, in both');

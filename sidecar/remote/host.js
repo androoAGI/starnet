@@ -95,10 +95,12 @@ function makeRemoteHost(d) {
   const steerLine = (m) => (isSteerRow(m) ? Object.assign({}, m, { role: 'user', content: m.content.startsWith('[steering] ') ? m.content : '[steering] ' + m.content }) : m);
   // the window mode the phone's replay is built under ('legacy' = the rollback: today's bytes, no note rows, no split)
   const windowMode = () => { try { return d.turnDual && typeof d.turnDual.modes === 'function' ? d.turnDual.modes().window : 'legacy'; } catch (e) { note('remote.host.windowMode', e); return 'legacy'; } };
-  function deskSessions() {
-    let list = [];
-    try { list = (d.deskSessions && d.deskSessions()) || []; } catch (e) { note('remote.host.deskSessions', e); list = []; }
-    return Array.isArray(list) ? list.filter(listedSession) : [];
+  // every session of the desk's save, the ones a phone does not list too; null when the save cannot be read
+  function savedSessions(tag) {
+    try { const list = (d.deskSessions && d.deskSessions()) || []; return Array.isArray(list) ? list : null; } catch (e) { note(tag, e); return null; }
+  }
+  function deskSessions(saved) {
+    return ((saved === undefined ? savedSessions('remote.host.deskSessions') : saved) || []).filter(listedSession);
   }
   // a desk session a phone lists: a well-formed id, not archived, not a group chat, not a delegated worker's own thread
   function listedSession(w) { return !!w && typeof w.id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(w.id) && !w.archived && w.conversationMode !== 'group' && w.worker !== true; }
@@ -180,7 +182,7 @@ function makeRemoteHost(d) {
     const rows = d.transcript.view('display', null, { op: 'streams', limit: 500, previewChars: 140 }) || [];
     const stationHas = new Set(rows.filter(r => Number(r.turns) > 0).map(r => r.streamId));
     const workers = workerStreams();
-    const sessions = deskSessions(), owners = new Map();
+    const saved = savedSessions('remote.host.deskSessions'), sessions = deskSessions(saved), owners = new Map();
     for (const w of sessions) {
       if (o.agentId && String(w.agentId || 'agent') !== o.agentId) continue;
       for (const row of Array.isArray(w.history) ? w.history : []) {
@@ -210,7 +212,7 @@ function makeRemoteHost(d) {
         if (row && Number(r.lastAt) > row.lastAt) { row.lastAt = Number(r.lastAt); if (r.preview) row.preview = r.preview; }
         continue;
       }
-      if (r.streamId === 'global' || /^(cron|nightshift|workshop)-/.test(r.streamId) || workers.has(r.streamId)) continue;   // background work has its own surfaces
+      if (!seesStream(r.streamId, { saved, workers })) continue;   // background work has its own surfaces, and a chat the desk hides (archived, a group) stays hidden here too
       let agentId = r.agentId || '';
       if (!agentId) { try { const h = d.transcript.view('display', r.streamId, { limit: 1 }); agentId = (h[0] && h[0].agentId) || ''; } catch (e) { note('remote.host.threadAgent', e); } }
       if (o.agentId && agentId !== o.agentId) continue;
@@ -224,13 +226,12 @@ function makeRemoteHost(d) {
      thread list's own rule above: never the global stream or a background lane (cron, night shift, workshop), never a
      delegated worker's thread, and a desk session only while the list would show it (not archived, not a group chat, not
      a worker). A save that cannot be read says no (a phone is never shown more on an error). */
-  function seesStream(streamId) {
+  function seesStream(streamId, read) {   // read: the save and the worker threads a caller already read (the list asks once per row)
     const id = String(streamId == null ? '' : streamId);
     if (!/^[A-Za-z0-9_-]{1,64}$/.test(id) || id === 'global' || /^(cron|nightshift|workshop)-/.test(id)) return false;
-    if (workerStreams().has(id)) return false;
-    let raw;
-    try { raw = d.deskSessions ? d.deskSessions() : []; } catch (e) { note('remote.host.seesStream', e); return false; }
-    if (!Array.isArray(raw)) return false;
+    if ((read ? read.workers : workerStreams()).has(id)) return false;
+    const raw = read ? read.saved : savedSessions('remote.host.seesStream');
+    if (!raw) return false;
     const w = raw.find(x => x && x.id === id);
     return !w || listedSession(w);
   }
@@ -509,7 +510,7 @@ function makeRemoteHost(d) {
       lastRunAt: j.lastRunAt || null, lastStatus: (j.lastStatus === 'error' && j.lastOutcome === 'stopped') ? 'stopped' : (j.lastStatus || null),
       // (additive, lane T6) the last fire's ONE verdict, the one the desk's card, /routine and the agent's routines tool read (RunOutcome.fireLook):
       // a held fire and a work line that stopped mid-way show here though lastStatus stays as stored. The phone page does not read it yet.
-      look: fireLookOf(j),
+      look: fireLookOf(j), done: SchedulerState.doneOf(j) || undefined,   // done: a one-time schedule that is over (the phone offers no Resume)
       prompt: clip(j.prompt, 200)
     }, held === undefined ? null : { held: held }));
   }

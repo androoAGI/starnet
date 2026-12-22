@@ -113,7 +113,7 @@ global.App.currentAgent = () => ({ name: 'NOVA', onboarded: true });
   for (const f of ['README.md', 'INSTALL.md']) {
     const doc = read(f);
     ok(/## Run free with a local model/.test(doc), f + ' has the "Run free with a local model" section');
-    ok(/ollama\.com/.test(doc) && /SETTINGS → PROVIDERS/.test(doc), f + ' names the install pointer and the setting');
+    ok(/ollama\.com/.test(doc) && /SYSTEM › SETTINGS › AI & MODELS/.test(doc), f + ' names the install pointer and the setting');
     ok(/smaller than/.test(doc) && /slower/.test(doc), f + ' carries the honest local-quality caveat');
   }
 

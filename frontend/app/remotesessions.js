@@ -43,6 +43,19 @@ const RemoteSessions = (() => {
     catch (_) { return null; }
   }
 
+  /* A QUESTION A REPLY ENDED ON, ANSWERED FROM THE PHONE, LEAVES NEEDS YOU (0.17 review F9). The desk files needs:<chat> when its
+     own run asks, and only opening the chat or another desk run settled it. A phone run settles it too, as a desk run's end does,
+     but only one SENT after the chat's last activity (this list is read again after a reload, and an old run is no answer to a
+     newer question), never over a prompt still open in that chat, and never when that run ended by asking again or its ending
+     cannot be read (`outcome`, from the run history: the recent list says only ok or not). */
+  const needsKey = id => 'needs:' + id;
+  const waitsAtDesk = id => typeof StationUI !== 'undefined' && !!StationUI && !!StationUI.settleNotifs && !!StationUI.waitingNotifKeys && StationUI.waitingNotifKeys(needsKey(id)).indexOf(needsKey(id)) >= 0;
+  const outcomeOf = row => (row && typeof RunOutcome !== 'undefined') ? RunOutcome.ofRow(row).outcome : '';
+  function answersDesk(run, ws) {
+    return !!run.outcome && run.outcome !== 'asked' && Number(run.startedAt) > (Number(ws.lastActiveAt) || 0) && waitsAtDesk(ws.id)
+      && !(hasCh() && Channels.pendingAllOf && Channels.pendingAllOf(ws.id).length);
+  }
+
   // one run the station reports -> the desk's session state. Returns true when something visible changed.
   function applyRun(run) {
     if (!run || !STREAM_RE.test(String(run.streamId || ''))) return false;
@@ -66,6 +79,7 @@ const RemoteSessions = (() => {
     }
     if (run.runId && settled.has(run.runId)) return changed;
     if (run.runId) settled.add(run.runId);
+    if (answersDesk(run, ws)) StationUI.settleNotifs(needsKey(id));   // before the busy state and lastActiveAt below move
     // clear only a busy state this module set (or one a reload restored with no page run behind it)
     if (hasCh() && Channels.isBusy(id) && (busyMine.has(id) || !(Channels.runIdOf && Channels.runIdOf(id)))) Channels.end(id);
     busyMine.delete(id);
@@ -96,13 +110,20 @@ const RemoteSessions = (() => {
         for (const r of rows.slice().reverse()) {   // oldest first, so a conversation's title is its first message
           if (!r || !PHONE_STREAM.test(String(r.streamId || ''))) continue;
           if (r.runId) { if (settled.has(r.runId)) continue; }
-          if (applyRun({ runId: r.runId, agentId: r.agentId, streamId: r.streamId, title: r.title, endedAt: r.endedAt || r.ts || 0, live: false })) changed = true;
+          if (applyRun({ runId: r.runId, agentId: r.agentId, streamId: r.streamId, title: r.title, startedAt: r.startedAt, endedAt: r.endedAt || r.ts || 0, live: false, outcome: outcomeOf(r) })) changed = true;
         }
       }
       const j = await getJson('/api/remote/recent');
       const runs = (j && Array.isArray(j.runs)) ? j.runs.slice().reverse() : [];   // route is newest first
       let anyLive = false;
-      for (const run of runs) { if (run && run.live) anyLive = true; if (applyRun(run)) changed = true; }
+      for (const run of runs) {
+        if (run && run.live) anyLive = true;
+        else if (run && run.runId && !settled.has(run.runId) && waitsAtDesk(String(run.streamId))) {
+          const hist = await getJson('/api/runs?agent=' + encodeURIComponent(run.agentId || 'agent') + '&runId=' + encodeURIComponent(run.runId));
+          run.outcome = outcomeOf(((hist && Array.isArray(hist.runs)) ? hist.runs : []).find(r => r && r.runId === run.runId));
+        }
+        if (applyRun(run)) changed = true;
+      }
       if (changed) { refreshRail(); persist(); }
       // a live phone run: look again shortly even if the floor feed drops its end event
       if (anyLive) schedule(4000);

@@ -53,7 +53,7 @@ A.ok(/<span class="av">\+<\/span><span class="nm">RECRUIT<\/span>/.test(code), '
 A.ok(/thumb\(d\.agentId, 26, 32, 'wf-nthumb'\)/.test(code), 'the strip shows each bay\'s crew by skin');
 A.ok(/fires at ' \+ thumb\(r\.agentId/.test(code) && /thumb\(h\.agentId, 16, 20/.test(code), 'trigger rows and the run log show the skin');
 A.ok(/const agentOf = aid => \(aid && \(H\.agents\(\) \|\| \[\]\)\.find/.test(code), 'an unknown id gets the silhouette, not a guessed skin');
-A.ok(/agents: \(\) => liveAgents\(\)\.map\(a => \(\{ id: a\.id, name: a\.name, color: a\.color, model: a\.model, skin: a\.skin/.test(rd('app/app.js')), 'the REFIT roster carries each agent\'s skin');
+A.ok(/agents: \(\) => liveAgents\(\)\.map\(a => \(\{ id: a\.id, name: a\.name, color: a\.color, model: a\.model, skin: a\.skin \|\| DATA\.DEFAULT_SKIN, /.test(rd('app/app.js')), 'the REFIT roster carries each agent\'s skin');
 
 // ---- the crate card: skin only for a proven run ----
 const names = { agentName: a => String(a).toUpperCase(), dockName: d => d, lineName: l => l, usd: n => '$' + n };

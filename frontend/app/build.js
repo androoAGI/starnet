@@ -3819,7 +3819,9 @@ const Build = (() => {
     const ok = !!r.ok && !!r.delivered;
     const reason = ok ? null : (r.error ? String(r.error) : ('sample refused (HTTP ' + (status == null ? '?' : status) + ')'));
     // stopped: the SERVER's word that the Commander stopped this job (POST /api/routing/sample/stop) — never the click's
-    return { ok: ok, stages: stages, usd: usd, reply: reply, reason: reason, stopped: !ok && r.stopped === true };
+    // bill: what a $0 is (runoutcome.js billOf: a sign-in plan's runs, or spend nobody settled), only when the runs say so
+    const bill = typeof RunOutcome !== 'undefined' ? RunOutcome.billOf(runs) : '';
+    return { ok: ok, stages: stages, usd: usd, ...(bill ? { bill } : null), reply: reply, reason: reason, stopped: !ok && r.stopped === true };
   }
   /* REFIT-JUNCTION-PURE-END */
   function openFlowCard(propId) {
@@ -4691,18 +4693,19 @@ const Build = (() => {
      delivered, and ③ ticks ONLY on `delivered` (the server's own verdict); a refusal shows the server's
      reason. Scoped to the line it rode; a new sample replaces the last readout. */
   let finSampleRes = null;   // { key, stamp, pending } | { key, stamp, view }
+  const costOf = v => (v.bill ? RunOutcome.costWords(v.bill, v.usd, 4) : '$' + v.usd.toFixed(4));
   function finSampleHTML(v) {
     if (!v) return '';
     // a STOPPED job is the Commander's own act, not a refusal: it says so, with what already ran and what it cost
     if (v.stopped) return '<div class="fl-result stopped"><div><span class="fl-result-k">STOPPED</span> ' + esc(String(v.reason || '').replace(/^stopped\s*[—-]\s*/i, '') || 'you stopped this job') + '</div>'
       + (v.stages.length ? '<div><span class="fl-result-k">RAN</span> ' + esc(v.stages.join(' ▸ ')) + '</div>' : '')
-      + (v.usd != null ? '<div><span class="fl-result-k">COST</span> $' + esc(v.usd.toFixed(4)) + '</div>' : '') + '</div>';
+      + (v.usd != null ? '<div><span class="fl-result-k">COST</span> ' + esc(costOf(v)) + '</div>' : '') + '</div>';
     // review r8: REFUSED only when nothing ran (the route turned the job away); a job whose steps RAN and were cut, limited, emptied or failed
     // did not finish — never "refused"
     if (!v.ok) return '<div class="fl-result bad"><span class="fl-result-k">' + (v.stages && v.stages.length ? 'DID NOT FINISH' : 'REFUSED') + '</span> ' + esc(v.reason || 'no reason given') + '</div>';
     return '<div class="fl-result">'
       + '<div><span class="fl-result-k">RAN</span> ' + esc(v.stages.length ? v.stages.join(' ▸ ') : '(no stage recorded)') + '</div>'
-      + (v.usd != null ? '<div><span class="fl-result-k">COST</span> $' + esc(v.usd.toFixed(4)) + '</div>' : '')
+      + (v.usd != null ? '<div><span class="fl-result-k">COST</span> ' + esc(costOf(v)) + '</div>' : '')
       + (v.reply ? '<div class="fl-result-reply"><span class="fl-result-k">SAID</span> ' + esc(v.reply) + '</div>' : '')
       + '</div>';
   }
@@ -4725,8 +4728,8 @@ const Build = (() => {
     const to = esc((o.names || []).join(' and '));
     if (o.kind === 'refused') return '<div class="fl-result bad"><span class="fl-result-k">NOT SENT ON</span> to ' + esc(o.name) + ' — ' + esc(o.why) + '</div>';
     if (o.kind === 'sent') return '<div class="fl-result"><span class="fl-result-k">SENT ON</span> to ' + esc(o.name) + ' — its crew works this result next, at its own cost</div>';
-    if (o.kind === 'sends') return '<div class="fl-result"><span class="fl-result-k">SEND TO</span> this line sends its finished work on to ' + to + ' — WORKFLOWS › LAST JOBS shows that line’s job, or why it was not sent</div>';
-    return '<div class="fl-result"><span class="fl-result-k">SEND TO</span> an OUTBOX on this line sends on to ' + to + ' — if this job was handed on, WORKFLOWS › LAST JOBS shows that line’s job, or why it was not sent</div>';
+    if (o.kind === 'sends') return '<div class="fl-result"><span class="fl-result-k">SEND TO</span> this line sends its finished work on to ' + to + ' — WORK › LAST JOBS shows that line’s job, or why it was not sent</div>';
+    return '<div class="fl-result"><span class="fl-result-k">SEND TO</span> an OUTBOX on this line sends on to ' + to + ' — if this job was handed on, WORK › LAST JOBS shows that line’s job, or why it was not sent</div>';
   }
   /* POST THE LINE BEFORE RUNNING IT (2026-08-22). BUILD MODE freezes the world, so the plan the sidecar routes by
      is the one posted at the LAST BUILD MODE CLOSE — a sample fired right after an edit ran the OLD line while

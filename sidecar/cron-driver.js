@@ -50,6 +50,10 @@
                                                  //   asked for (cron-store triggerJob personAskedAt) is never asked:
                                                  //   its runOnce opts carry personAsked:true, so the host runs it as
                                                  //   that person's run, outside the unattended scope.
+     deps.cannotRun        -> (job, { provider, model }) -> hold | null
+                                                 // OPTIONAL: a fire the model it would run on has no tools for (an app's
+                                                 //   refresh on an outside agent, sidecar/apps.js refreshBlock). Held the same
+                                                 //   way, but asked of a person's fire too: asking does not give it the tools.
      deps.agentExists      -> (agentId) -> bool  // OPTIONAL deleted-agent guard: false = the job's agent no longer
                                                  //   exists (durable roster miss), so the job is REMOVED instead of
                                                  //   fired — an orphaned routine must never keep spending/minting
@@ -253,6 +257,7 @@
        job's own run settles but BEFORE finishFire, so the routine's recorded outcome and its session transcript
        carry the LINE's answer, not stage one's raw material. */
     const advanceChain = typeof d.advanceChain === 'function' ? d.advanceChain : null;
+    const billOf = ids => { try { return typeof d.billOf === 'function' ? d.billOf(ids) : undefined; } catch (e) { failNote('cron.bill', e); return undefined; } };   // (run ids) -> 'subscription' | 'unknown' | '' off their run rows
     const contextFor = typeof d.contextFor === 'function' ? d.contextFor : function () { return ''; };
     const deliverResult = typeof d.deliverResult === 'function' ? d.deliverResult : null;
     /* A RESULT WHOSE DELIVERY HAS STARTED (channel-delivery-ledger S4). The host's delivery ledger drives a result to the
@@ -271,6 +276,7 @@
     }
     const preflightConfig = typeof d.preflightConfig === 'function' ? d.preflightConfig : null;
     const admitUnattended = typeof d.admitUnattended === 'function' ? d.admitUnattended : null;
+    const cannotRun = typeof d.cannotRun === 'function' ? d.cannotRun : null;
     const hashText = typeof d.hashText === 'function' ? d.hashText : function (s) { return String(s == null ? '' : s); };
     const blockedRetryMs = (function () { const n = parseInt(d.blockedRetryMs, 10); return Number.isFinite(n) && n > 0 ? n : 60000; })();
     // Fault-injection seam: false models a process stop after the final receipt is durable, before delivery.
@@ -549,6 +555,7 @@
           if (jobResult && jobResult.jobId) {
             // The host has durably accepted this result. Keep it in the existing retry receipt: the host item
             // is gone after success, and a later routine-write retry must neither lose nor replace its cause.
+            if (Array.isArray(jobResult.runs) && jobResult.runs.length) state.billRuns = jobResult.runs.map(r => r && r.runId).filter(Boolean);
             state.lineResult = { jobId: jobResult.jobId, outcome: jobResult.outcome, stop: jobResult.stop, error: jobResult.error };
             if (jobResult.outcome === 'stopped' && state.completionHold && state.line && state.line.blocked === state.completionHold.why) {
               // A late owned STOP/fault supersedes this acceptance hold. Keep unrelated review/partial facts.
@@ -591,6 +598,7 @@
             reason: fireReason,
             outcome: settled.outcome || undefined, failureCode: settled.failureCode || undefined,   // the run's outcome code (additive)
             error: errMsg || undefined, transient: transient, output: ok ? reply : undefined, usd: state.usd || 0,
+            bill: billOf(state.billRuns || [runId]),   // a sign-in plan's runs, or spend nobody settled: never a bare $0 (markRun)
             line: state.line || null,   // the work line's stop facts (stopped / unapproved / partial), null on a clean or no line
             refused: lease.refused || undefined,   // the lead run's calls a gate refused or withheld (noteLeaseEvent); absent on a fire with none
             pausedAtStart: lease.pausedAtStart === true,   // a RUN NOW pressed on a routine already paused (handleCronRun's lease): its result is not held
@@ -712,6 +720,9 @@
         : ((job.model && String(job.model).trim()) || (ident.model && String(ident.model).trim()) || defaultModel);
       const provider = (wired ? wired.provider : providerForJob(job, ident)) || 'openrouter';
       const key = getKey(provider, job);
+      // asked first: a model that cannot do this fire is the reason whether or not it is signed in, and no failed setup
+      let unable = null;
+      if (cannotRun) try { unable = cannotRun(job, { provider: provider, model: model }) || null; } catch (e) { failNote('cron.cannotRun', e); }
       let configIssue = null;
       // a routine saved on a provider this station does not know is refused by the resolution (run-wire.js): say which
       if (!job.noAgent && !model) configIssue = { code: 'missing-model', reason: (wired && wired.unknownProvider && wired.error) ? String(wired.error) : 'no model is configured; choose a model for this routine or its assigned agent' };
@@ -722,7 +733,7 @@
           if (checked && checked.ok === false) configIssue = { code: String(checked.code || 'invalid-delivery'), reason: String(checked.reason || checked.error || 'routine delivery is not configured') };
         } catch (e) { configIssue = { code: 'config-check-error', reason: 'configuration could not be verified: ' + ((e && e.message) || e) }; }
       }
-      if (configIssue) {
+      if (configIssue && !unable) {
         const live = cronStore.getJob(getJobs(), job.id) || job;
         const fingerprint = String(hashText([configIssue.code, provider, model || '', String(job.deliver || 'local'), configIssue.reason].join('\n'))).slice(0, 200);
         const alreadyAlerted = !!(live.blockedConfig && live.blockedConfig.fingerprint === fingerprint && live.blockedConfig.alertedAt);
@@ -768,9 +779,9 @@
       // host's ledger row; the occurrence is dropped like a monitor skip (advance-before-run already moved nextRunAt). A held
       // one-shot is not in flight: the claim this tick stamped is released and it is rechecked later (a trigger makes it due
       // at once). `asked`: the fire a person asked for (applyTick read its personAskedAt) is that person's, never held.
-      if (admitUnattended && asked !== true) {
-        let held = null;
-        try { held = admitUnattended(job, { provider: provider, model: model, prompt: assembledPrompt }); } catch (e) { failNote('cron.admitUnattended', e); held = null; }
+      if (unable || (admitUnattended && asked !== true)) {
+        let held = unable;
+        if (!held) try { held = admitUnattended(job, { provider: provider, model: model, prompt: assembledPrompt }); } catch (e) { failNote('cron.admitUnattended', e); held = null; }
         if (held) {
           // HELD ON THE RECORD (ops-1115 T1): the routine's record says it was held, when and by what (job.lastHold, written once per
           // distinct hold; a one-shot's in its release write). Its last result, streaks, nextRunAt and NEEDS YOU stay as they were.
