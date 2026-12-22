@@ -314,6 +314,7 @@ function makeStation() {
         if (run && Number(p.tokensIn) > 0) agent(run.agentId).lastTokensIn = Number(p.tokensIn);
         return;
       }
+      case 'agent.compact': if (p.reason === 'new_session' && p.note) log(agent(p.agentId), { k: 'sys', text: String(p.note), at: now }); return;   // an outside agent starts afresh, without the older messages
       case 'agent.run.error': { const a = agent(p.agentId); log(a, { k: 'bad', text: String(p.message || 'run error'), at: now }); return; }
       // (typed-outcomes) a provider-cut 'done' is not done: the screen names its outcome (cut_short), never "done"
       case 'agent.run.end': endRun(String(p.runId), RunOutcome.reasonOf(p), now, { usd: Number(p.usd) || 0, end: p }); return;

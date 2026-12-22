@@ -69,5 +69,15 @@ const writeDurable = ({ fs }, file, data) => { fs.writeFileSync(file, data); };
   A.ok(/pushRoster\(\)/.test(wBody) && /persist\(\)/.test(wBody), 'the grant updates the away-driver dossier (pushRoster) and persists');
   A.ok(/setWorkshop:\s*setAgentWorkshop/.test(appjs), 'setAgentWorkshop is exposed on access.config.setWorkshop');
 
+  /* ---- 3. THE BUILD LIST: a build cut off on an outside agent says so, with what may repeat beside its retry (never "failed twice") ---- */
+  const draw = /\n    function renderWsLive\(j\) \{[\s\S]*?\n    \}\n/.exec(ui)[0];
+  const wsLive = { innerHTML: '', querySelectorAll: () => [], querySelector: () => null };
+  // eslint-disable-next-line no-new-func
+  const render = new Function('wsLive', 'esc', 'rel', 'lastShiftLine', draw + '\nreturn renderWsLive;')(wsLive, s => String(s).replace(/</g, '&lt;'), String, () => '');
+  render({ items: [{ id: 'b1', title: 'Ship it', state: 'parked', note: 'Interrupted: it had already done: git push <origin>.' }] });
+  A.ok(/>cut off<\/span>[\s\S]*class="ws-bl-retry"[\s\S]*Interrupted: it had already done: git push &lt;origin>\./.test(wsLive.innerHTML) && !/failed twice/.test(wsLive.innerHTML), 'a cut-off build: its state, retry, and what had been done: ' + wsLive.innerHTML);
+  render({ items: [{ id: 'b1', title: 'Ship it', state: 'parked' }, { id: 'b2', title: 'Next', state: 'queued' }] });
+  A.ok(/parked \(failed twice\)/.test(wsLive.innerHTML) && />queued</.test(wsLive.innerHTML) && !/ws-bl-last|undefined/.test(wsLive.innerHTML), 'the others read as before');
+
   A.report('workshop-toggle-ui');
 })();

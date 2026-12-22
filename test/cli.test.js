@@ -272,6 +272,9 @@ const StationRecord = require('../sidecar/station-record.js');
   const e = core.makeRunTracker();
   const ea = e.feed({ name: 'agent.run.error', payload: { message: 'boom', transient: false } });
   A.ok(ea.some(a => a.kind === 'note' && /boom/.test(a.line)) && e.summary().errors[0] === 'boom', 'agent.run.error is surfaced and kept');
+  // an outside agent that starts afresh without the older messages says so; StarNet's own folding of a chat stays quiet
+  A.eq([e.feed({ name: 'agent.compact', payload: { reason: 'new_session', note: 'Antigravity starts fresh here.' } }), e.feed({ name: 'agent.compact', payload: { reason: 'overflow', removed: 3 } })],
+    [[{ kind: 'note', line: '· Antigravity starts fresh here.' }], []], 'agent.compact: only the sentence written for the person');
   // budget stop carries the scope
   const b = core.makeRunTracker();
   b.feed({ name: 'agent.run.end', payload: { reason: 'budget', turns: 3, usd: 1, budgetScope: 'run', budgetCapUsd: 1 } });

@@ -20,6 +20,9 @@
        suppressed by a stale fireClaim). A settled (terminal success/failure) one-shot does not
        re-fire and its claim is cleared.
 
+     · OUTSIDE AGENT (4c): a one-shot whose work was handed to an outside agent is never reclaimed into a second fire; it is
+       settled as interrupted, with what that run had done.
+
      · REGRESSION: recurring jobs (interval / cron) are UNAFFECTED — their advance-before-run path
        is unchanged by the one-shot claim logic. */
 'use strict';
@@ -264,6 +267,53 @@ const iso = ms => new Date(ms).toISOString();
     A.eq(driver.applyTick(clock.now()).fired, 1, 'past maxRunMs with capability restored the one-shot fires (zombie reclaim recovers)');
     await Promise.resolve(); await Promise.resolve();
     A.ok(cronStore.getJob(store, 'ncap').lastRunAt != null, 'the recovered run settles + finalizes the one-shot');
+  }
+
+  /* ---- 4c. AN OUTSIDE AGENT HAD THE WORK (0.17 A1, sidecar/agy/steps.js): StarNet cannot tell what that agent did with its own tools,
+     so the zombie reclaim of section 2 would do the whole job again. Its claim names the run before the agent is handed anything, and
+     past the ceiling the one-shot is settled as interrupted, with what the run had done, never re-fired. ---- */
+  {
+    const dueAt = T0 + 5 * MIN;
+    const mk = () => cronStore.makeJob({ id: 'oa', prompt: 'ship it', agentId: 'cron_oa', schedule: cron.parseSchedule('in 5m', T0) }, { id: 'oa', now: T0 });
+    const station = (store, clock, opts) => {
+      const s = { store, fired: [], results: [], runs: 0 };
+      s.driver = makeCronDriver(Object.assign({
+        getJobs: () => s.store, setJobs: (j) => { s.store = j; },
+        runOnce: (o) => { s.runs++; o.emit('agent.run.start', { agentId: o.agentId, runId: o.runId, outside: true }); return new Promise(() => {}); },
+        emit: (name, payload) => { if (name === 'cron.fire') s.fired.push(payload); if (name === 'cron.result') s.results.push(payload); },
+        newId: () => 'run-' + (s.fired.length + 1), newAbort: () => new AbortController(), now: () => clock.now(),
+        getKey: () => 'sk', defaultModel: 'm', maxRunMs: MAX_RUN, backoffMs: 90000
+      }, opts || {}));
+      s.job = () => cronStore.getJob(s.store, 'oa');
+      return s;
+    };
+    const settled = j => [j.enabled, j.nextRunAt, j.fireClaim, j.lastRunId, j.lastReason, j.lastOutcome];
+    const crashed = () => { const s = station([mk()], makeClock(dueAt)); A.eq(s.driver.applyTick(dueAt).fired, 1, 'fixture: the one-shot fired, and its agent has the work'); return cronStore.loadEnvelope(JSON.stringify(cronStore.toEnvelope(s.store))).jobs; };
+
+    const left = crashed();
+    A.eq([left[0].fireClaim, left[0].claimOutside], [dueAt, 'run-1'], 'the claim on disk names the run an outside agent has');
+    const inside = station(left, makeClock(dueAt + MIN), { closedNote: id => 'Interrupted: ' + id });
+    A.eq([inside.driver.applyTick(dueAt + MIN).fired, inside.job().fireClaim], [0, dueAt], 'inside the window it waits, like any other');
+    const past = station(left, makeClock(dueAt + MAX_RUN + 1), { closedNote: id => 'Interrupted: ' + id + ' had already pushed.' });
+    A.eq([past.driver.applyTick(dueAt + MAX_RUN + 1).fired, past.runs], [0, 0], 'past it the dead claim is NOT re-fired');
+    A.eq(settled(past.job()), [false, null, null, 'run-1', 'interrupted', 'interrupted'], 'the one-shot is settled as interrupted');
+    A.eq(past.job().lastError, 'Interrupted: run-1 had already pushed.', 'and its record says what had been done');
+    A.eq([past.driver.applyTick(dueAt + 9 * MAX_RUN).fired, past.runs], [0, 0], 'for good');
+    const blind = station(left, makeClock(dueAt + MAX_RUN + 1), { closedNote: () => { throw new Error('unreadable journal'); } });
+    blind.driver.applyTick(dueAt + MAX_RUN + 1);
+    A.eq([blind.runs, settled(blind.job()), /interrupted: StarNet stopped/.test(blind.job().lastError)], [0, [false, null, null, 'run-1', 'interrupted', 'interrupted'], true], 'a journal that cannot be read costs the words, never the settlement');
+    // a new word to run it (the routine made due again since) is the person's, and is honoured
+    const again = station(cronStore.triggerJob(left, 'oa', { now: dueAt + MAX_RUN + MIN }), makeClock(dueAt + MAX_RUN + 2 * MIN));
+    A.eq(again.driver.applyTick(dueAt + MAX_RUN + 2 * MIN).fired, 1, 'triggered since: it runs, on that word');
+    A.eq(cronStore.claimOnceFire(left, 'oa', { now: dueAt + 9 * MAX_RUN })[0].claimOutside, undefined, 'and a new fire starts with a clean claim');
+
+    // the station alive, the agent silent: the sweep's reclaim is final too (it used to be a retry)
+    const clock = makeClock(dueAt), quiet = station([mk()], clock);
+    quiet.driver.applyTick(dueAt);
+    clock.set(dueAt + MAX_RUN + 1); quiet.driver.applyTick(clock.now());
+    A.ok(quiet.results.length === 1 && /It was not started again: an outside agent had the job/.test(quiet.job().lastError), 'a silent outside agent is reclaimed once, in plain words: ' + quiet.job().lastError);
+    clock.set(dueAt + 9 * MAX_RUN); quiet.driver.applyTick(clock.now());
+    A.eq([quiet.runs, quiet.job().enabled], [1, false], 'and never retried');
   }
 
   /* ---- 5. REGRESSION: recurring (interval) jobs are UNAFFECTED by the one-shot claim logic ----
@@ -614,6 +664,42 @@ const iso = ms => new Date(ms).toISOString();
       A.ok(/manual: lease\.manual === true/.test(realFs.readFileSync(path.resolve(__dirname, '..', 'sidecar', 'cron-driver.js'), 'utf8')), 'the driver hands the lease\'s manual mark to markRun');
       A.ok(/manualAt: lease\.manual === true \? lease\.startedAt : undefined/.test(realFs.readFileSync(path.resolve(__dirname, '..', 'sidecar', 'cron-driver.js'), 'utf8')), 'with the instant of the press');
       A.eq((block.match(/cronDriver\.leases\.set\(job\.id, \{[^\n]*startedAt:[^\n]*manual: true|cronDriver\.leases\.set\(job\.id, \{[^\n]*manual: true[^\n]*startedAt:/g) || []).length, 2, 'and both press leases carry startedAt');
+    }
+  }
+
+  /* ---- 4d. RUN NOW ON A ONE-OFF, CUT OFF BY A CRASH, ON AN OUTSIDE AGENT (0.17 review): was the cut run the one-off's own? Its own date
+     decides (schedule.runAt), as when a run ends: nextRunAt alone started a held or blocked one-off again by itself, and closed one that
+     had been given a new date, which then never ran. */
+  {
+    const T = Date.parse('2026-12-21T10:00:00Z'), M = 60e3, H = 60 * M, D = 24 * H;
+    const once = at => ({ kind: 'once', runAt: at, display: 'once' });
+    const make = (at, made) => cronStore.createJob([], { id: 'j', agentId: 'agent', prompt: 'p', schedule: once(at), enabled: true }, { id: 'j', now: made });
+    const moved = (j, at) => cronStore.updateJob(j, 'j', { schedule: once(at) }, { now: T });
+    const failed = (j, at) => cronStore.markRun(j, 'j', { runId: 'r0', status: 'error', transient: true, error: 'net' }, { now: at });
+    const cases = [   // what happened, the jobs before the press or the fire, when that run started, was it the one-off's own run?
+      ['paused, moved to next week, pressed', () => moved(cronStore.pauseJob(make(T - 2 * D, T - 3 * D), 'j'), T + 7 * D), T + M, false],
+      ['finished, given a new date, pressed', () => moved(cronStore.markRun(make(T - 2 * D, T - 3 * D), 'j', { runId: 'r0', status: 'ok' }, { now: T - 2 * D + M }), T + 7 * D), T + M, false],
+      ['held past its date, pressed', () => cronStore.releaseHeldOnce(cronStore.claimOnceFire(make(T, T - D), 'j', { now: T }), 'j', { retryAt: T + 15 * M }), T + 5 * M, true],
+      ['blocked at its date, pressed', () => cronStore.markBlockedConfig(make(T, T - D), 'j', { fingerprint: 'f', reason: 'x', retryAt: T + 2 * M }, { now: T + M }), T + 80e3, true],
+      ['its own scheduled run', () => cronStore.noteOutsideStart(cronStore.claimOnceFire(make(T, T - D), 'j', { now: T }), 'j', 'r'), T + 1e3, true],
+      ['set for next week, pressed', () => make(T + 7 * D, T - D), T, false],
+      ['set for next week, asked for now', () => cronStore.claimOnceFire(cronStore.triggerJob(make(T + 7 * D, T - D), 'j', { now: T }), 'j', { now: T + 1e3 }), T + 2e3, true],
+      ['between two tries, pressed', () => failed(cronStore.claimOnceFire(make(T, T - D), 'j', { now: T }), T + 1e3), T + 2e3, true],
+      // two of the station's own: tries spent on the old date do not follow a one-off to its new one, and an old save may hold the date as text
+      ['tries spent, then moved to next week, pressed', () => moved(failed(cronStore.claimOnceFire(make(T, T - D), 'j', { now: T }), T + 1e3), T + 7 * D), T + M, false],
+      ['a date saved as text, held past it, pressed', () => cronStore.releaseHeldOnce(make(T, T - D), 'j', { retryAt: T + 15 * M }).map(j => Object.assign({}, j, { schedule: once(new Date(T).toISOString()) })), T + 5 * M, true],
+      ['a date saved as text, next week, pressed', () => make(T + 7 * D, T - D).map(j => Object.assign({}, j, { schedule: once(new Date(T + 7 * D).toISOString()) })), T, false]
+    ];
+    const fires = (j, at) => (cron.planTick(j, at, {}).fire || []).length;
+    for (const [what, before, startedAt, own] of cases) {
+      const cut = cronStore.markInterrupted(before(), 'j', { runId: 'r', startedAt, closed: true, error: 'cut' });
+      if (own) {
+        const job = cronStore.getJob(cut, 'j');
+        A.eq([job.lastRunId, job.enabled, fires(cut, T + H), fires(cut, T + 8 * D)], ['r', false, 0, 0], what + ': that was its run, and it never starts again by itself');
+      } else {
+        const on = cronStore.getJob(cut, 'j').enabled ? cut : cronStore.resumeJob(cut, 'j', { now: T + H });   // a paused or finished one is switched on by the person
+        A.eq([cronStore.getJob(cut, 'j').lastRunAt, fires(cut, T + H), fires(on, T + 6 * D), fires(on, T + 7 * D + M)], [null, 0, 0, 1], what + ': an extra run, and its own date still stands');
+      }
     }
   }
 

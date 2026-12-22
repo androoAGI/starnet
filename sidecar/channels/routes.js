@@ -31,14 +31,14 @@ function makeRouteBook() {
      other four transports ignore opts they do not recognise, so their behaviour is byte-identical. */
   const MAX_ROUTES = 500;
   const routes = new Map();   // chatId -> { threadId, replyTo, lastMessageId }
-  function noteRoute(msg) {
+  function noteRoute(msg, again) {   // again: heard before (one that waited for its turn), so it is not the last one heard
     const chatId = String(msg.chatId);
     const prior = routes.get(chatId);
     const threadId = (msg.threadId == null || msg.threadId === '') ? '' : String(msg.threadId);
     // Quoting in a DM is noise — there is only one other person and nothing to disambiguate. Groups only,
     // which is also where a detached answer actually costs the reader something.
     const replyTo = (msg.chatType === 'group' && msg.messageId != null && msg.messageId !== '') ? String(msg.messageId) : '';
-    const lastMessageId = (msg.messageId == null || msg.messageId === '') ? '' : String(msg.messageId);
+    const lastMessageId = (again && prior) ? prior.lastMessageId : (msg.messageId == null || msg.messageId === '') ? '' : String(msg.messageId);
     routes.delete(chatId);                        // re-insert so Map iteration order is least-recently-used first
     routes.set(chatId, { threadId: threadId, replyTo: replyTo, lastMessageId: lastMessageId,
       workIntent: prior ? prior.workIntent : null });

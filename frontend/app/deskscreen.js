@@ -688,6 +688,7 @@ const DeskScreen = (() => {
       steerNote = 'Sending…'; paint();
       postJson('/api/run/steer', { runId: rid, text }).then(r => {
         if (r.ok) { steerNote = 'Sent. ' + v.name + ' reads it before its next step.'; if (inp.value.trim() === text) inp.value = ''; }
+        else if (r.body && r.body.outside) steerNote = 'Not sent. ' + r.body.error + '.';   // the run is still going: an outside agent has it
         else if (r.status === 404 || r.status === 409) steerNote = 'That run already finished. Use OPEN CHAT to give it a new task.';
         else if (r.status === 429) steerNote = 'It already has notes waiting. Give it a moment.';
         else steerNote = 'Not sent (http ' + r.status + ').';

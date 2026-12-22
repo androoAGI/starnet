@@ -3451,11 +3451,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       h += items.map(it =>
         '<div class="ws-bl-row" data-blid="' + esc(it.id) + '">' +
           '<span class="ws-bl-title">' + esc(it.title || '(untitled)') + '</span>' +
-          '<span class="ws-bl-state ' + esc(it.state) + '">' + (STATE[it.state] || esc(it.state)) + '</span>' +
+          '<span class="ws-bl-state ' + esc(it.state) + '">' + (it.note ? 'cut off' : STATE[it.state] || esc(it.state)) + '</span>' +
           (it.state === 'built' ? '<button class="ws-bl-review" data-run="' + esc(it.builtRunId || '') + '">review</button>' : '') +
           (it.state === 'parked' ? '<button class="ws-bl-retry" data-title="' + esc(it.title || '') + '">retry</button>' : '') +
           (it.state === 'queued' || it.state === 'parked' ? '<button class="ws-bl-remove" title="take this off the list (it can be queued again later)">✕</button>' : '') +
-        '</div>').join('');
+        '</div>' + (it.note ? '<div class="ws-bl-last warn">' + esc(it.note) + '</div>' : '')).join('');
       // cadence + build-now + honest last-shift outcome
       // nextRunAt arrives as an ISO string from the cron store — parse, never subtract a string (NaN → "in now")
       const nextAt = j.nextShiftAt ? (Date.parse(j.nextShiftAt) || Number(j.nextShiftAt) || 0) : 0;

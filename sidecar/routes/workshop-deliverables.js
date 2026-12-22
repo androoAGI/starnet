@@ -179,6 +179,7 @@ function makeWorkshopDeliverablesRoutes(deps) {
       id: b.id, title: b.title || '', source: b.source || 'queued', ts: b.ts || 0,
       state: b.builtRunId ? 'built' : (b.buildingRunId ? 'building' : ((Number(b.attempts) || 0) >= MAX_ATTEMPTS ? 'parked' : 'queued')),
       builtRunId: b.builtRunId || undefined,
+      note: b.cutNote || undefined,   // parked because it was cut off on an outside agent: what that agent had done
       attempts: Number(b.attempts) || 0
     }));
     const routine = findWorkshopRoutine(agentId);

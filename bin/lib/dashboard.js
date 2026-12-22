@@ -1245,7 +1245,7 @@ function runDashboard(station, opts) {
     if (!runId) return sayHere('/steer', ['Nothing is running to steer in this conversation. Start a task first, or /queue <text> to stage it for the next run.'], false);
     const r = await client.request('POST', '/api/run/steer', { runId, text }, { timeoutMs: 10000 });
     if (r.ok && r.status === 200 && r.json && r.json.ok) return sayHere('/steer', ['Steering the live run — it folds your note in on its next step: ' + text]);
-    if (r.status === 404 || r.status === 409) { queueText(ui.focus, 'Steering note for the current task: ' + text); return sayHere('/steer', ['That run already ended — your note is queued to go with the next message.']); }
+    if (r.status === 404 || r.status === 409) { queueText(ui.focus, 'Steering note for the current task: ' + text); return sayHere('/steer', [(r.json && r.json.outside ? r.json.outside + ' reads nothing while it works' : 'That run already ended') + ' — your note is queued to go with the next message.']); }
     sayHere('/steer', ['The station did not take the steer (' + ((r.json && r.json.error) || r.error || 'HTTP ' + r.status) + ').'], false);
   }
   // /copy: the agent's last reply onto the clipboard — the terminal's own (OSC 52) and the system's (clip / pbcopy / wl-copy)
@@ -1493,6 +1493,8 @@ function runDashboard(station, opts) {
     // one retry timer per goal at a time (stop() clears it): never a timer kept per retry for the life of the terminal
     const retry = ms => { if (!g.retry) g.retry = setTimeout(() => { g.retry = null; kickGoal(sid); }, ms); };
     if (busyOn(g.agentId, sid) || g.expectCont || g.contRun) return retry(1500);   // a step still running: the next waits for it
+    const no = GoalLoop.inputError('goal', g.s.goal, (model.state.agents.get(g.agentId) || {}).provider);   // it moved to an agent that cannot work a goal
+    if (no) { GoalLoop.pause(g.s, 'Antigravity has this conversation'); return sayGoal(g.agentId, '⏸ session goal paused. ' + no); }
     const q = model.front();
     if (q && q.agentId === g.agentId) {
       const wait = 'your answer to ' + ((model.state.agents.get(g.agentId) || {}).name || 'its') + '\'s ask';
@@ -1600,6 +1602,8 @@ function runDashboard(station, opts) {
       GoalLoop.pause(cur, 'you paused it');
       return sayHere('/goal', [busyOn(id, sid) ? '⏸ session goal paused — the step already running finishes, and no next step starts. /goal resume to continue.' : '⏸ session goal paused. /goal resume to continue.']);
     }
+    const error = GoalLoop.inputError('goal', raw, a.provider);
+    if (error) { if (low !== 'resume') ui.input = '/goal ' + raw; return sayHere('/goal', [error], false); }
     if (low === 'resume') {
       if (!cur || cur.status !== 'paused') return sayHere('/goal', ['No paused session goal to resume.']);
       GoalLoop.resume(cur); g.waitSaid.clear();
@@ -1613,8 +1617,6 @@ function runDashboard(station, opts) {
       GoalLoop.clear(cur); if (g.retry) clearTimeout(g.retry); goals.delete(sid);
       return sayHere('/goal', ['Cleared the session goal.']);
     }
-    const error = GoalLoop.inputError('goal', raw);
-    if (error) { ui.input = '/goal ' + raw; return sayHere('/goal', [error], false); }
     const s = GoalLoop.create(raw, { now: now() });
     if (!s) return sayHere('/goal', ['Usage: /goal <what you want done> · /goal status · pause · resume · clear'], false);
     if (g && g.retry) clearTimeout(g.retry);

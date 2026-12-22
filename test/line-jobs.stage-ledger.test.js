@@ -135,6 +135,10 @@ const floor = () => ({ floor: geometry({ maxIter: 2 }, AFTER), entry: { agentId:
     A.eq([j.error, shape(j.stages), j.usd], [j.stop.why, [['drafter', 'p2', 'done'], ['reviewer', 'p3', 'interrupted']], 0.25], 'the record keeps what ran, says which stage was cut, and counts what the finished stage cost');
     A.eq(j.runs.map(r => [r.runId, r.agentId, r.dockId, r.outcome, r.usd]), [['run-2', 'reviewer', 'p3', 'interrupted', 0], ['run-1', 'drafter', 'p2', 'succeeded', 0.25]], 'and lists both as its steps, newest first');
     A.eq(JSON.stringify(J.normalizeAll(J.boot(out, 200).state)), JSON.stringify(out), 'a second boot changes nothing');
+    // the stage was with an outside agent (sidecar/agy/steps.js, 0.17 A1): the sentence says what it had done, and never "send it again" first
+    const cut = J.boot(J.normalizeAll({ jobs: [Object.assign({}, base, { stages: [{ runId: 'run-3', agentId: 'nova', dockId: 'p2', name: 'Nova', state: 'running', at: 11 }] })] }), 99, null,
+      id => 'It was not started again. Antigravity had already done: git push origin main (' + id + '). Trying again may repeat that.').state.jobs[0];
+    A.eq([cut.status, cut.error], ['interrupted', 'the station stopped while Nova was working on this job. It was not started again. Antigravity had already done: git push origin main (run-3). Trying again may repeat that.'], 'an outside agent\'s stage says what it had done');
     // a record written before the ledger: exactly the old sentence, no stage invented
     const legacy = J.boot(J.normalizeAll({ jobs: [base] }), 99).state.jobs[0];
     A.eq([legacy.stop, legacy.error, legacy.runs, Object.prototype.hasOwnProperty.call(legacy, 'stages')], [{ code: 'restart', why: 'the station stopped while this job was out — send it again' }, 'the station stopped while this job was out — send it again', [], false], 'a record with no ledger says what it always said');

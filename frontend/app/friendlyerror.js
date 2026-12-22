@@ -231,6 +231,11 @@
     model_unsuitable:   { retryable: false, action: 'settings', msg: "This model can't run tasks here (it can't call tools, or it only makes images) — pick a different one from the model dock in COMMS." },
     image_blocked:      { retryable: false, action: null, msg: 'The image task could not start: it needs a STUDIO, MEDIA STUDIO turned on and a media connection. Nothing was marked done.' },
     image_not_produced: { retryable: true,  action: null, msg: 'The image task ended without producing an image, so nothing was marked done. Check the STUDIO route, then try again.' },
+    /* AN OUTSIDE AGENT'S FAILED TURN (Antigravity; sidecar/agy/runner.js). It works with its own tools, so the station's sentence leads:
+       the real reason, then what had already run and may run twice. ↻ Try again stays: with the list beside it, it is an informed
+       choice. These msgs are only the fallback. */
+    outside_agent:      { retryable: true,  action: null, msg: 'Antigravity stopped before it finished. Check what it had already done before you try again.' },
+    outside_agent_missing: { retryable: false, action: 'settings', msg: 'Antigravity is not installed on this computer. Open its card in AI & MODELS to set it up.' },
     tls_certificate:    { retryable: false, action: 'settings', msg: "This computer doesn't trust the AI provider's security certificate (a corporate proxy or an antivirus HTTPS scan can cause this), so StarNet could not connect. Point NODE_EXTRA_CA_CERTS at that proxy's root certificate and restart StarNet, or use another provider." },
     unknown:      { retryable: true,  action: null,       msg: 'Something went wrong on that turn — try again.' }
   };
@@ -264,6 +269,9 @@
     routine_skill_unavailable: 'routine_skill', routine_skill_missing: 'routine_skill', routine_skill_withheld: 'routine_skill',
     agent_deleting: 'agent_deleting', concurrency_limit: 'concurrency_limit', model_unsuitable: 'model_unsuitable', model_no_tools: 'model_unsuitable',
     image_route_blocked: 'image_blocked', image_not_produced: 'image_not_produced',
+    // an outside agent's own failures (sidecar/agy/runner.js) and the station's refusal to give one a job it cannot do
+    agy_failed: 'outside_agent', agy_empty_reply: 'outside_agent', external_agent_only: 'outside_agent', agy_not_installed: 'outside_agent_missing',
+    agy_model_unavailable: 'model_unsuitable', agy_attachment: 'model_unsuitable',
     managed_credit: 'managed_credit', managed_credit_held: 'managed_credit_held', managed_credit_link: 'managed_credit_link',
     managed_credit_unavailable: 'managed_credit_unavailable', managed_credit_pending: 'managed_credit_pending'
   });
@@ -885,14 +893,29 @@
      caller has it separately. opts.engineAlive: MEASURED local-engine liveness (true/false), or omitted when
      the caller did not probe — it only ever changes the `network` (transport-loss) wording, never the kind, so
      every existing consumer keeps its behavior. Returns a complete, well-typed verdict — never throws. */
+  /* What an outside agent had already done, as the station ends that agent's failure (sidecar/agy/steps.js failed): the reason, then
+     this. The reason ALONE is classified: a command in the list ("npm run signin", "git rebase --abort") is never read as the cause.
+     Whatever words the reason gets, the list stays behind them. */
+  const OUTSIDE_DID_RE = /^(Antigravity\b[\s\S]*?)\s+((?:It had (?:already done: |only looked things up\.|not started on this\b)|StarNet has no record of it running anything\.)[\s\S]*)$/;
+  // the same failures with no code beside them (a group turn's reason, a stored reason read again)
+  const OUTSIDE_FAILED_RE = /^Antigravity (?:stopped: |returned no reply\b|did not confirm how this task ended\b)/;
   function friendlyError(err, status, opts) {
     const engineAlive = (opts && typeof opts.engineAlive === 'boolean') ? opts.engineAlive : null;
     const raw = rawText(err);
     // TYPED OUTCOMES: the station's own failure code (opts.code — Harness.chat's errorCode — or a code the error object carries)
     // decides the kind through CODE_TO_KIND, in place of re-classifying the words; null when it names nothing specific
-    const coded = codeKind((opts && opts.code) || (err && typeof err === 'object' ? err.failureCode : ''));
+    const code = (opts && opts.code) || (err && typeof err === 'object' ? err.failureCode : ''), coded = codeKind(code);
     // the station's own name for a refusal it answered (opts.stationCode, or err.stationCode from Harness.chat): STATION_CODE_TO_KIND
     const station = stationCodeOf(err, opts), stationRefusal = stationKind(station);
+    const outside = stationRefusal ? null : OUTSIDE_DID_RE.exec(raw);
+    if (outside) {
+      const why = friendlyError(outside[1], status, Object.assign({}, opts, { code }));
+      return Object.assign({}, why, { userMessage: why.userMessage + ' ' + outside[2], raw });
+    }
+    if (coded === 'outside_agent' || coded === 'outside_agent_missing' || (!coded && !stationRefusal && OUTSIDE_FAILED_RE.test(raw))) {
+      const kind = coded || 'outside_agent', k = KINDS[kind];
+      return { userMessage: raw || k.msg, kind, retryable: k.retryable, action: k.action, provider: 'antigravity', raw };
+    }
     // This prefix is minted only by the Ollama adapter after a concrete allocation failure. A server on another
     // machine keeps the adapter's own sentence (it names that machine); local advice would be untrue there.
     if (MEMORY_RE.test(raw)) {

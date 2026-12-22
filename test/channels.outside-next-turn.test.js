@@ -1,0 +1,334 @@
+/* node test/channels.outside-next-turn.test.js — a message sent to an outside agent that is still working is its next turn, once (0.17 B12).
+
+   Seen on 0.17: a second message in a chat whose Antigravity agent was busy was answered "Added to the task that is already running — it
+   picks this up at its next step", and the agent never got it. StarNet's own loop reads such a note at its next step; an outside agent
+   (sidecar/agy/runner.js) takes one message at a time and reads nothing while it works, so the note was dropped at the end of the run.
+
+   The real hub over the real channel store on one in-memory disk; only the run is scripted, and it behaves as the runner does (one
+   message per run, 'outside' on its start, 'cancelled' when it is stopped). Proves:
+     A. a follow-up waits: the chat is told so, the job is not stopped, and it goes once, as the next run, after the first answer;
+        several keep their order, each with an answer of its own; one behind a job that failed still goes
+     B. a stop of any kind (/stop, "stop", E-STOP, the desk's STOP) takes back what waits: it is never sent and the chat is told, in a
+        notice a crash cannot lose; what is sent after the stop goes
+     C. a crash while it waits: the notice about the job that was cut off names it, and nothing runs by itself; when that job had
+        ended, it runs, once
+     D. an edit of a message that waits takes its place; an edit of the one being worked on still replaces the run
+     E. in a group everyone's lines wait, and each answer goes to the topic and the message it belongs to
+     F. a message for another agent is not held; one that waited for the old agent is not handed to the new one
+     G. a chat that owes too many replies keeps such a message back like any that starts a run; the ack names a permission that is open
+     H. StarNet's own agents read a follow-up at their next step, as before
+     I. the line itself (next-turn.js): one at a time, in order, also when a turn starts no run */
+'use strict';
+const A = require('./_assert.js');
+const pathMod = require('path');
+const { makeChannelStore } = require('../sidecar/channels/store.js');
+const { makeChannelHub } = require('../sidecar/channels/hub.js');
+const { makeNextTurn, waiting, notSent, neverSent } = require('../sidecar/channels/next-turn.js');
+const { killAll } = require('../sidecar/halt.js');
+
+function memFs() {
+  const files = new Map();
+  return {
+    files,
+    readFileSync(p) { if (!files.has(p)) { const e = new Error('ENOENT: ' + p); e.code = 'ENOENT'; throw e; } return files.get(p); },
+    writeFileSync(p, data) { files.set(p, String(data)); },
+    renameSync(a, b) { if (!files.has(a)) { const e = new Error('ENOENT: ' + a); e.code = 'ENOENT'; throw e; } files.set(b, files.get(a)); files.delete(a); },
+    mkdirSync() {}
+  };
+}
+let clk = 1000;
+const tick = () => new Promise(r => setTimeout(r, 0));
+async function waitFor(pred, what) { for (let i = 0; i < 400; i++) { if (pred()) return true; await tick(); } A.ok(false, 'waited for: ' + what); return false; }
+async function quiet() { for (let i = 0; i < 12; i++) await tick(); }
+
+const WAITS = '↪ Antigravity is still working on the message before this one. It gets this one when that is done.';
+const agy = (agentId) => ({ provider: 'antigravity', model: 'gemini-3-pro', configured: true, key: '', agentId: agentId || 'nova' });
+
+let boots = 0;
+// ONE PROCESS over the disk. Every run waits until the test ends it: run.end('its answer'), run.fail('why'); a stop ends it 'cancelled'
+function boot(disk, extra, storeOpts) {
+  const tag = 'p' + (++boots), sends = [], routes = [], runs = [], steered = [], opts = extra || {};
+  let sec = opts.secrets || agy();
+  const store = makeChannelStore(Object.assign({ fs: disk, pathMod, root: '/ws/channels', clock: { now: () => clk++ } }, storeOpts || {}));
+  const hub = makeChannelHub(Object.assign({
+    channel: 'telegram', store, secrets: () => sec, emit: () => {}, sleep: () => Promise.resolve(), outboxRetryMs: 5, recoverMs: 1e9,
+    newId: (() => { let n = 0; return () => tag + '-run-' + (++n); })(),
+    isOwner: () => true, ownerTrusted: m => m.chatType === 'dm',
+    steerRun: async (runId, text) => { steered.push(text); return { ok: true, status: 200 }; },
+    send: async (chatId, text, o) => { sends.push(String(text)); routes.push([(o || {}).threadId, (o || {}).replyTo]); return { ok: true, messageId: tag + '-m' + sends.length }; },
+    runOnce: o => new Promise(resolve => {
+      const run = { asked: o.messages[o.messages.length - 1].content, runId: o.runId, o, over: false };
+      const finish = end => { if (run.over) return; run.over = true; o.emit('agent.run.end', Object.assign({ agentId: o.agentId, runId: o.runId }, end)); resolve({}); };
+      run.end = text => { o.emit('agent.token', { runId: o.runId, delta: text }); finish({ reason: 'done' }); };
+      run.fail = why => { o.emit('agent.run.error', { runId: o.runId, message: why }); finish({ reason: 'error', failureCode: 'agy_failed' }); };
+      run.cancel = () => finish({ reason: 'cancelled' });
+      runs.push(run);
+      o.emit('agent.run.start', Object.assign({ agentId: o.agentId, runId: o.runId }, o.provider === 'antigravity' ? { outside: true } : {}));
+      o.signal.addEventListener('abort', run.cancel, { once: true });
+    })
+  }, opts.hub || {}));
+  return { hub, store, sends, routes, runs, steered, use: s => { sec = s; }, pending: () => store.ledger.pending('telegram').map(r => r.message.text) };
+}
+let ids = 0;
+const dm = (text, over) => Object.assign({ chatId: '42', chatType: 'dm', userId: 'owner', text, messageId: String(++ids), ts: 1 }, over || {});
+const asked = p => p.runs.map(r => r.asked);
+
+(async () => {
+  // ---- A. it waits, in order, and is then a message of its own ----
+  {
+    const p = boot(memFs());
+    p.hub.onInbound(dm('push the site'));
+    await waitFor(() => p.runs.length === 1, 'the job to start');
+    const more = [p.hub.onInbound(dm('also tweet it')), p.hub.onInbound(dm('and tell the team'))];
+    await waitFor(() => p.sends.length === 2, 'both acknowledgements');
+    A.eq([p.sends, p.steered, p.runs[0].over, asked(p)], [[WAITS, WAITS], [], false, ['push the site']],
+      'A: both are told they wait; nothing is steered, stopped or started');
+    A.eq(p.pending(), ['push the site', 'also tweet it', 'and tell the team'], 'A: every message is kept until it is answered');
+    p.runs[0].end('The site is live.');
+    await waitFor(() => p.runs.length === 2, 'the first follow-up to go');
+    A.eq(asked(p), ['push the site', 'also tweet it'], 'A: the oldest goes, alone');
+    p.runs[1].end('Tweeted.');
+    await waitFor(() => p.runs.length === 3, 'the second follow-up to go');
+    p.runs[2].fail('Antigravity stopped: its program closed.');
+    await Promise.all(more);
+    A.eq(asked(p), ['push the site', 'also tweet it', 'and tell the team'], 'A: each reached the agent once, in the order it was sent');
+    A.eq(p.sends.slice(2), ['The site is live.', 'Tweeted.', '⚠ Antigravity stopped: its program closed.'], 'A: each has its own answer, in order');
+    A.eq(p.pending(), [], 'A: nothing is left to replay');
+    p.hub.onInbound(dm('one more'));
+    await waitFor(() => p.runs.length === 4, 'a later message');
+    A.eq(p.sends.length, 5, 'A: a message to a free agent starts at once, with nothing said about waiting');
+    const after = p.hub.onInbound(dm('and then this'));
+    await waitFor(() => p.sends.length === 6, 'its acknowledgement');
+    p.runs[3].fail('Antigravity returned no reply.');
+    await waitFor(() => p.runs.length === 5, 'the one behind a failed job');
+    p.runs[4].end('ok'); await after;
+    A.eq(asked(p).slice(3), ['one more', 'and then this'], 'A: a job that failed does not lose what waited behind it');
+    p.hub.close();
+  }
+
+  // ---- B. a stop takes back what waits, whoever makes it ----
+  const TAKEN = '↪ Not sent to Antigravity: "also tweet it"; "and tell the team". Send them again if you still want them.';
+  for (const [how, stop, said] of [
+    ['/stop', p => p.hub.onInbound(dm('/stop')), ['Stopped the run in progress.']],
+    ['"stop"', p => p.hub.onInbound(dm('stop')), ['Stopped the run in progress.']],
+    ['E-STOP', p => killAll(null, p.hub._internals.inflight), ['⏹ Stopped — E-STOP was pressed in the station. This message got no reply and nothing further will run for it.']],
+    ['the desk’s STOP', p => p.runs[0].cancel(), null]]) {
+    const disk = memFs(), p = boot(disk);
+    p.hub.onInbound(dm('push the site'));
+    await waitFor(() => p.runs.length === 1, how + ': the job');
+    p.hub.onInbound(dm('also tweet it')); p.hub.onInbound(dm('and tell the team'));
+    await waitFor(() => p.sends.length === 2, how + ': both wait');
+    stop(p);
+    await waitFor(() => p.runs[0].over, how + ': the job to end'); await tick();
+    A.eq(p.pending().filter(t => /tweet|team/.test(t)), [], 'B ' + how + ': what waited is settled as the job ends, so a crash right after never runs it');
+    await waitFor(() => p.sends.includes(TAKEN), how + ': the notice');
+    await quiet();
+    A.eq(asked(p), ['push the site'], 'B ' + how + ': what waited is never sent');
+    A.eq(p.sends.filter(t => t === TAKEN).length, 1, 'B ' + how + ': the chat is told once, by name: ' + JSON.stringify(p.sends.slice(2)));
+    if (said) A.eq(p.sends.slice(2).filter(t => t !== TAKEN), said, 'B ' + how + ': and what was stopped');
+    A.eq(p.pending(), [], 'B ' + how + ': nothing is left to replay');
+    p.hub.onInbound(dm('do this instead'));
+    await waitFor(() => p.runs.length === 2, how + ': the next message');
+    A.eq(asked(p)[1], 'do this instead', 'B ' + how + ': a message sent after the stop goes');
+    p.runs[1].end('ok'); await quiet(); p.hub.close();
+  }
+  {
+    // sent while the stopped job is still letting go: it is after the stop, so it goes
+    const q = boot(memFs());
+    q.hub.onInbound(dm('push the site'));
+    await waitFor(() => q.runs.length === 1, 'the job');
+    q.hub.onInbound(dm('also tweet it'));
+    await waitFor(() => q.sends.length === 1, 'it waits');
+    q.runs[0].end('Live.');
+    await waitFor(() => q.runs.length === 2, 'the follow-up');
+    q.runs[1].cancel = () => {};
+    q.hub.onInbound(dm('/stop'));
+    const next = q.hub.onInbound(dm('do this instead'));
+    await waitFor(() => q.runs.length === 3, 'the message after the stop');
+    q.runs[2].end('ok'); await next;
+    A.eq(asked(q), ['push the site', 'also tweet it', 'do this instead'], 'B: a message sent right behind a /stop is not taken back with it');
+    A.ok(!q.sends.some(t => /Not sent/.test(t)), 'B: and nothing says it was');
+    q.hub.close();
+  }
+  {
+    // the notice is written with the settle: a process that dies before it is on the wire leaves it for the next one
+    const disk = memFs();
+    let up = true;
+    const p = boot(disk, { hub: { send: async (c, t) => (up ? (p.sends.push(t), { ok: true, messageId: 'x' }) : { ok: false, retryable: true, error: 'network' }) } });
+    p.hub.onInbound(dm('push the site'));
+    await waitFor(() => p.runs.length === 1, 'the job');
+    p.hub.onInbound(dm('also tweet it'));
+    await waitFor(() => p.sends.length === 1, 'it waits');
+    up = false;
+    killAll(null, p.hub._internals.inflight);
+    await quiet(); p.hub.close();
+    const p2 = boot(disk);
+    p2.hub.onStatus({ state: 'up' });
+    await waitFor(() => p2.sends.length >= 1, 'the notice after the restart');
+    await quiet();
+    A.ok(p2.sends.some(t => t.includes('↪ Not sent to Antigravity: "also tweet it". Send it again if you still want it.')), 'B: the notice outlives the process: ' + JSON.stringify(p2.sends));
+    A.eq(p2.runs.length, 0, 'B: and nothing runs');
+    p2.hub.close();
+  }
+
+  // ---- C. StarNet stops while a message waits ----
+  {
+    const disk = memFs(), p1 = boot(disk);
+    p1.hub.onInbound(dm('push the site'));
+    await waitFor(() => p1.runs.length === 1, 'the job');
+    p1.hub.onInbound(dm('also tweet it')); p1.hub.onInbound(dm('/queue and tell the team'));
+    await waitFor(() => p1.sends.length === 2, 'both wait');
+    p1.hub.close();                                                    // the kill
+    const p2 = boot(disk, { hub: { closedNote: () => 'Interrupted: StarNet stopped while Antigravity was working on this. It was not started again. Antigravity had already done: git push origin main. Trying again may repeat that.' } });
+    p2.hub.onStatus({ state: 'up' });
+    await waitFor(() => p2.pending().length === 0 && p2.sends.length >= 1, 'the notice');
+    await quiet();
+    A.eq(p2.sends, ['⚠ "push the site" was cut off. StarNet stopped while Antigravity was working on this. It was not started again. Antigravity had already done: git push origin main. Trying again may repeat that.'
+      + ' Your 2 follow-ups were never sent: "also tweet it"; "/queue and tell the team". Send those again if you still want them.'], 'C: one notice names the job and what waited behind it');
+    A.eq(p2.runs.length, 0, 'C: nothing runs by itself');
+    p2.hub.close();
+  }
+  {
+    const disk = memFs(), p1 = boot(disk);
+    p1.hub.onInbound(dm('push the site'));
+    await waitFor(() => p1.runs.length === 1, 'the job');
+    p1.hub.onInbound(dm('also tweet it'));
+    await waitFor(() => p1.sends.length === 1, 'it waits');
+    p1.store.ledger.settle([p1.store.ledger.pending('telegram')[0].id]);   // the job was answered; the kill lands before the next one starts
+    p1.hub.close();
+    const p2 = boot(disk);
+    p2.hub.onStatus({ state: 'up' });
+    await waitFor(() => p2.runs.length === 1, 'the replay');
+    p2.runs[0].end('Tweeted.');
+    await waitFor(() => p2.pending().length === 0, 'its answer');
+    await quiet();
+    A.eq([asked(p2), p2.sends], [['also tweet it'], ['Tweeted.']], 'C: behind a job that had ended, it runs, once');
+    p2.hub.close();
+  }
+
+  // ---- D. edits ----
+  {
+    const p = boot(memFs());
+    p.hub.onInbound(dm('push the site'));
+    await waitFor(() => p.runs.length === 1, 'the job');
+    const note = dm('also tweat it');
+    p.hub.onInbound(note);
+    await waitFor(() => p.sends.length === 1, 'it waits');
+    p.hub.onInbound(Object.assign({}, note, { text: 'also tweet it', edited: true, editDate: 5 }));
+    await waitFor(() => p.sends.length === 2, 'the edit waits too');
+    A.eq([p.runs[0].over, p.pending()], [false, ['push the site', 'also tweet it']], 'D: the job goes on, and only the corrected words wait');
+    p.runs[0].end('Live.');
+    await waitFor(() => p.runs.length === 2, 'the corrected message');
+    p.runs[1].end('Tweeted.'); await quiet();
+    A.eq(asked(p), ['push the site', 'also tweet it'], 'D: the corrected words go once, as if they had been typed that way');
+    const last = dm('push it agin');
+    p.hub.onInbound(last);
+    await waitFor(() => p.runs.length === 3, 'a new job');
+    p.hub.onInbound(Object.assign({}, last, { text: 'push it again', edited: true, editDate: 6 }));
+    await waitFor(() => p.runs.length === 4, 'the corrected job');
+    A.eq([p.runs[2].over, /edited[\s\S]*push it again$/.test(asked(p)[3])], [true, true], 'D: an edit of the message being worked on still replaces that run');
+    p.runs[3].end('ok'); await quiet(); p.hub.close();
+  }
+
+  // ---- E. a group ----
+  {
+    const p = boot(memFs());
+    const say = (text, userId, threadId, id) => ({ chatId: '-100', chatType: 'group', userId, text, messageId: id, threadId, ts: 1 });
+    p.hub.onInbound(say('push the site', 'ana', '7', '700'));
+    await waitFor(() => p.runs.length === 1, 'the job');
+    p.hub.onInbound(say('also tweet it', 'ben', '8', '800'));
+    await waitFor(() => p.sends.length === 1, 'it waits');
+    await quiet();
+    A.eq([p.runs[0].over, p.sends, p.routes[0]], [false, [WAITS], ['8', '800']], 'E: another member’s line waits, and is told so where it was written');
+    p.runs[0].end('Live.');
+    await waitFor(() => p.runs.length === 2, 'the follow-up');
+    p.runs[1].end('Tweeted.');
+    await waitFor(() => p.sends.length === 3, 'both answers');
+    A.eq([p.sends.slice(1), p.routes.slice(1)], [['Live.', 'Tweeted.'], [['7', '700'], ['8', '800']]],
+      'E: each answer goes to the topic and the message it belongs to');
+    p.hub.close();
+  }
+
+  // ---- F. another agent ----
+  {
+    const p = boot(memFs());
+    p.hub.onInbound(dm('push the site'));
+    await waitFor(() => p.runs.length === 1, 'the job');
+    p.hub.onInbound(dm('also tweet it'));
+    await waitFor(() => p.sends.length === 1, 'it waits');
+    p.use(agy('rex')); p.store.saveChatRecord('42', { agentId: 'rex' });
+    p.runs[0].end('Live.');
+    await waitFor(() => p.sends.length === 3, 'the notice');
+    await quiet();
+    A.eq([asked(p), p.sends.slice(1), p.pending()], [['push the site'], ['Live.', '↪ Not sent to Antigravity: "also tweet it". Send it again if you still want it.'], []],
+      'F: words that waited for one agent are not handed to another');
+    p.hub.onInbound(dm('hello rex'));
+    await waitFor(() => p.runs.length === 2, 'the other agent');
+    p.use(agy('nova')); p.store.saveChatRecord('42', { agentId: 'nova' });
+    p.hub.onInbound(dm('hello nova'));
+    await waitFor(() => p.runs.length === 3, 'the first agent again');
+    A.eq([p.runs[1].over, p.runs[2].o.agentId], [true, 'nova'], 'F: a message for another agent replaces the run, as before');
+    p.runs[2].end('hi'); await quiet(); p.hub.close();
+  }
+
+  // ---- G. backpressure, and a permission that is open ----
+  {
+    const p = boot(memFs(), null, { ledgerLimits: { laneMaxDeliveries: 2 } });
+    p.hub.onInbound(dm('push the site'));
+    await waitFor(() => p.runs.length === 1, 'the job');
+    p.hub._internals.inflight.get('42').awaitingConsent = 1;
+    p.hub.onInbound(dm('yes'));
+    await waitFor(() => p.sends.length === 1, 'it waits');
+    A.eq(p.sends[0], '↪ Antigravity is waiting for your answer to the permission request above. Tap Allow or Deny there (a typed yes or no does not answer it). It gets this message when it is done.',
+      'G: a typed answer to a permission is told what does answer it');
+    for (let i = 0; i < 2; i++) p.store.ledger.enqueue({ id: 'notice:old' + i, channel: 'telegram', chatId: '42', kind: 'notice', parts: ['an older reply ' + i] });
+    A.ok(p.store.ledger.laneFull('telegram|42'), 'fixture: the chat owes as many replies as it may');
+    p.hub.onInbound(dm('also tweet it'));
+    await quiet();
+    A.ok((p.store.ledger.pending('telegram').find(r => r.message.text === 'also tweet it') || {}).deferred === true, 'G: it will start a run, so a chat that owes too many replies keeps it back');
+    p.hub.close();
+  }
+
+  // ---- H. StarNet's own agents ----
+  {
+    const p = boot(memFs(), { secrets: { provider: 'openrouter', model: 'm', key: 'k', configured: true, agentId: 'nova' } });
+    p.hub.onInbound(dm('write the plan'));
+    await waitFor(() => p.runs.length === 1, 'the run');
+    await p.hub.onInbound(dm('make it short'));
+    A.eq([p.steered, p.sends], [['make it short'], ['↪ Added to the task that is already running — it picks this up at its next step, no restart.']], 'H: a follow-up joins StarNet’s own loop');
+    p.runs[0].end('Done.'); await quiet();
+    A.eq(p.runs.length, 1, 'H: and starts no run');
+    p.hub.close();
+  }
+
+  // ---- I. the line itself ----
+  {
+    let live = true;
+    const ran = [], line = makeNextTurn({ live: () => live });
+    const add = (name, over) => line.join('c', Object.assign({ ids: [name], messageId: name, text: name, run: async inPlace => { ran.push(inPlace ? name + ' in place' : name); return name; } }, over));
+    const a = add('a'), b = add('b', { run: async () => { ran.push('b'); throw new Error('held'); } }), c = add('c');
+    A.eq([line.busy('c'), line.busy('d'), line.waits('c', 'b'), line.waits('c', 'z'), line.waits('c', '')], [true, false, true, false, false], 'I: what waits is known by chat and by message');
+    await quiet();
+    A.eq(ran, [], 'I: nothing goes while the run is in flight');
+    live = false; line.over('c');
+    A.eq(await a, 'a', 'I: a turn answers with what it came to');
+    let threw = ''; await b.catch(e => { threw = e.message; });
+    A.eq([threw, await c, ran], ['held', 'c', ['a', 'b', 'c']], 'I: a turn that started no run, even one that failed, still lets the next one go');
+    await quiet();
+    A.eq(line.busy('c'), false, 'I: and the line is empty after the last');
+    live = true;
+    const joined = line.join('c', { ids: ['1', '2'], messageId: '2', text: 'one\ntwo', run: async () => { ran.push('both'); } });
+    const edit = add('2', { edited: true }), again = add('2', { edited: true });
+    A.eq(await edit, undefined, 'I: a second edit replaces the first');
+    live = false; line.over('c'); await Promise.all([joined, again]);
+    A.eq(ran.slice(3), ['both', '2 in place'], 'I: an edit of one of two joined bubbles does not drop the other’s words: it follows them');
+    live = true;
+    const gone = [add('x'), add('y')];
+    A.eq(line.drop('c'), [{ ids: ['x'], text: 'x' }, { ids: ['y'], text: 'y' }], 'I: a stop takes back all that waits, oldest first');
+    A.eq(await Promise.all(gone), [undefined, undefined], 'I: and their turns never come');
+    A.eq(line.drop('nobody'), [], 'I: nothing waits, nothing is taken');
+  }
+  A.eq([waiting('Antigravity', false), notSent('Antigravity', ['']), neverSent([])], [WAITS, '↪ Not sent to Antigravity: a file with no words. Send it again if you still want it.', ''], 'the words for a file, and for nothing');
+  A.eq(neverSent(['a', 'b', 'c', 'd', 'e', 'f', 'g']), ' Your 7 follow-ups were never sent: "a"; "b"; "c"; "d"; "e"; and 2 more. Send those again if you still want them.', 'a long list is cut, and says so');
+  A.report('channels.outside-next-turn.test');
+})().catch(e => { console.error(e); process.exit(1); });
