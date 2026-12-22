@@ -179,8 +179,10 @@ const mock = http.createServer((req, res) => {
     // ---- the scheduler has had time to take the dead fire back ----
     await delay(Math.max(0, claimed + MAX_RUN_MS + 1500 - Date.now()));
     A.eq([ran().length, asked()], [8, 4], 'nothing ran twice: the station started none of the four again');
-    const snap = (await fx.json('GET', '/api/state/snapshot')).body;
-    A.eq(JSON.stringify(snap.activeRuns || snap.runs || []), '[]', 'and nothing on the floor is still working');
+    // the lead's own last turn may still be closing on a busy machine: it has to end, not to have ended by this very moment
+    const working = async () => { const snap = (await fx.json('GET', '/api/state/snapshot')).body; return JSON.stringify(snap.activeRuns || snap.runs || []); };
+    await until(async () => await working() === '[]', 8000, 'the floor to go quiet').catch(() => {});
+    A.eq(await working(), '[]', 'and nothing on the floor is still working');
 
     // ---- a second restart changes nothing ----
     await fx.restart();

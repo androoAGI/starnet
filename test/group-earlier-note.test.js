@@ -45,11 +45,11 @@ const WINDOW_HEAD = 'Messages in the window, oldest first (JSON records):\n';
 const LINES = /\r\n|[\n\r\u2028\u2029]/;
 
 // one group, built through the real module: `history` imported, then one live send whose turn context we capture
-async function capture(history, sendText, extra) {
+async function capture(history, sendText, extra, provider) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'group-note-'));
   let seq = 0, got = null;
   const api = makeGroupSessions({ fs, path, root, now: () => 1700000000000, id: () => 'g' + (++seq), log: () => {},
-    roster: () => [{ id: 'agent', name: 'Lead' }, { id: 'peer', name: 'Peer' }],
+    roster: () => [{ id: 'agent', name: 'Lead', provider }, { id: 'peer', name: 'Peer' }],
     execute: async o => { got = { ctx: o.ctx, g: o.g, t: o.t }; return { reason: 'done', messages: [{ role: 'assistant', content: 'ok' }] }; },
     uploadFile: (name, content) => ({ name, content, hash: 'fixture' }), decodeFile: f => ({ text: f.content }) });
   try {
@@ -97,6 +97,13 @@ function parts(ctx) {
     A.eq(parts(ctx).block, '', 'no earlier block');
     A.ok(String(ctx.messages[0].content).indexOf('Earlier messages') < 0 && String(ctx.messages[0].content).indexOf('Messages in the window') < 0, 'and no header of one');
     GOLD.A = sha(JSON.stringify(ctx));
+  }
+
+  // ---- 1b. AN ANTIGRAVITY MEMBER pays for every turn from the person's own plan: a smaller window, the rest in the cut records ----
+  {
+    const talk = history(40, i => 'L-' + i + ' ' + 'x'.repeat(1500)), size = async provider => { const p = parts(await capture(talk, 'L-latest', null, provider)); return { all: p.content.length, window: p.rest.length, records: p.records.length }; };
+    const api = await size('openrouter'), outside = await size('antigravity');
+    A.ok(api.window > 55000 && outside.window < 27000 && outside.all < 40000 && outside.records > 0, 'the same chat, by who pays for it: ' + JSON.stringify([api, outside]));
   }
 
   // ---- 2. 200 MESSAGES: 120 dropped ride the user message as records, ahead of the 80-message window ----

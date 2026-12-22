@@ -8,6 +8,7 @@ const { swallow, note: failNote } = require('./failopen.js');
 // TYPED OUTCOMES: a participant's turn completed only when its run SUCCEEDED (frontend/app/runoutcome.js) — a reply the provider
 // cut ends 'done' too, and was posted whole (partial:false) with its queued hand-offs run on the half answer
 const RunOutcome = require('../frontend/app/runoutcome.js');
+const { isOutside } = require('./agy/steps.js');
 const EARLIER_CHARS = 12000, EARLIER_ONE = 4000;   // the records of the messages a window left out: all together, and one message (the 1:1 note's verbatim budget and per-message cap)
 const ACTIVE = new Set(['connecting', 'running', 'waiting for approval', 'waiting for answer', 'stopping']);
 const clone = x => JSON.parse(JSON.stringify(x));
@@ -558,7 +559,9 @@ function makeGroupSessions(d) {
     const selected = all.slice(-80);
     if (origin && !selected.includes(origin)) selected.unshift(origin);
     // Bounded context is labelled, not silently described as complete memory.
-    let remaining = 60000;
+    // An outside agent (Antigravity) pays for it from the person's own plan: less of a long chat word for word, the rest in the cut
+    // records below. The comparison of everyone's replies always gets the full window.
+    let remaining = !t.summary && isOutside(roster().find(a => a.id === t.agentId)?.provider) ? 24000 : 60000;
     const rows = [], carried = new Set();
     for (const m of selected.slice().reverse()) {
       const part = JSON.stringify({ id: m.id, author: m.author, text: m.content });
