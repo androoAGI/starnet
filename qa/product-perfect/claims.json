@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "1ea71f72ca78999ea8696dba53a3abee7d130580",
+    "sourceCommit": "5d6cf285dc43d2dd2e4e69e225e567b30da9f4e8",
     "pathSetSha256": "3f511e62ad38a2ca8939d75526cc0b5bd5dfb23166d2ea7abe4545372d2c4c29",
     "files": [
       {
@@ -3430,8 +3430,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1024205,
-        "sha256": "a0cfb9cc6eb833e761eea8ba9d2880203034d3f552c936ffaf9dfc6ce632f454"
+        "bytes": 1024321,
+        "sha256": "76ccde3b701d313b2552b53eb65f5fdb68009dc99c298f3e2c333183b70a2dd8"
       },
       {
         "path": "frontend/app/steadyview.js",
@@ -3725,8 +3725,8 @@
       },
       {
         "path": "frontend/app/workflowpanel.js",
-        "bytes": 242445,
-        "sha256": "8cf357ab4549abb850086368f17d3bcee7b2033fcb15ab204164d0f33ee69fd1"
+        "bytes": 242485,
+        "sha256": "da223ccdd8d26b2d5e630f20aa42f2c5cd933d6110f29791f51c19a43b8b461a"
       },
       {
         "path": "frontend/app/workflowrehearsal.js",
@@ -3820,8 +3820,8 @@
       },
       {
         "path": "frontend/app/world.js",
-        "bytes": 990064,
-        "sha256": "10fcefc8cb6d3a26a84bc629d7c38da80633f4ec52014b30927cbd33f40e651c"
+        "bytes": 990299,
+        "sha256": "9c63463a69f8f96b7c3db1ae81bf679cab068607e25f152052096fdf940ead06"
       },
       {
         "path": "frontend/app/worldlab.js",
@@ -3840,8 +3840,8 @@
       },
       {
         "path": "frontend/app/worldrenderer.js",
-        "bytes": 20380,
-        "sha256": "829d31e44586801a2e885fe36700dce87fa697e8dcdac407350fbad1660cc09e"
+        "bytes": 20853,
+        "sha256": "7837c8950bf221bdf384b09686e6ab393e222d1a566aa4d88bfef1f83a3fcdaf"
       },
       {
         "path": "frontend/app/worldsurface.js",
