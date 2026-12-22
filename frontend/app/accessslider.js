@@ -116,7 +116,7 @@ const CrewAccess = (() => {
   function reflect(agents, rows, accepted) {
     const changed = agents.some((a,i) => member(a).approvalMode !== rows[i].approvalMode ||
       member(a).executionProfile !== rows[i].executionProfile);
-    if (!changed) return;
+    if (!changed) return false;
     // Preserve the last accepted identity and other fields used by pushRoster.
     // Never post the local station over a newer roster after a read-back.
     const prior = rows.map(r => accepted.has(r.agentId) ? JSON.parse(accepted.get(r.agentId)) : null);
@@ -126,8 +126,10 @@ const CrewAccess = (() => {
       if (prior[i]) accepted.set(a.id, JSON.stringify({ ...prior[i], approvalMode, executionProfile }));
     });
     globalThis.document?.getElementById?.('rt-list')?.dispatchEvent?.(new Event('starnet:roster-saved'));
+    return true;
   }
-  async function readCrew(agents, valid, { api, liveAgents, accepted, synced }) {
+  // restate(): the window rewrites the instructions of an agent whose access changed elsewhere.
+  async function readCrew(agents, valid, { api, liveAgents, accepted, synced, restate }) {
     // A reopened pane can race a native dialog or an individual profile push.
     // Only the newest read, on the same live objects, may reconcile the view.
     if (pending) await pending;
@@ -138,7 +140,7 @@ const CrewAccess = (() => {
     const truth = await api.get('/api/execution-profiles');
     const rows = verified(truth, members);
     if (!rows || pending || sync !== synced() || !valid() || !current()) return null;
-    reflect(agents, rows, accepted());
+    if (reflect(agents, rows, accepted())) restate?.();
     return truth;
   }
   async function applyCrew(agents, choice, { api, liveAgents, accepted, persist, single = false }) {

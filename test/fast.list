@@ -1628,6 +1628,7 @@ test/declined-raise-keeps-others.test.js
 test/reach-restore.page.test.js
 test/reach-restore-rollback.test.js
 test/fullpower-reach.page.test.js
+test/access-instructions.page.test.js
 test/desk-proof.test.js
 test/granted-context.census.test.js
 test/desk-breakages.test.js

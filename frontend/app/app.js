@@ -755,24 +755,24 @@ const App = (() => {
   function registerHero(a) { agents.clear(); agents.set(a.id, a); }   // wake/resume: the hero founds the registry
   // rosterClause() reads the LIVE registry, so every orchestrator prompt must be recomposed whenever the roster
   // changes shape (summon; crew rehydrate on resume; a crew rename) — this is the cached-systemPrompt trap: the
-  // composed prompt is a stored snapshot, not a live view. Callers still pushRoster()/persist() themselves, since
-  // every roster-change site already does both right after.
+  // composed prompt is a stored snapshot, not a live view. Callers pushRoster()/persist() themselves right after.
   // memory-truth (2026-10-11): the dossier's COMMANDER block is baked into EVERY agent's stored systemPrompt, and a
   // dossier change used to recompose only the focused/edited agent — a specialist kept the old standing order until
-  // something else happened to recompose it. Callers pushRoster()/persist() themselves.
-  function recomposeAllPrompts() {
+  // something else happened to recompose it. only(agent) picks the ones to rewrite; without it, the whole crew.
+  function recomposeAllPrompts(only) {
     for (const x of agents.values()) {
-      if (!x) continue;
+      if (!x || (only && !only(x))) continue;
       x.systemPrompt = composeSystemPrompt(x);
-      if (agent && agent.id === x.id && typeof Chat !== 'undefined' && Chat.setSystem) Chat.setSystem(x.systemPrompt);
+      if (agent && agent.id === x.id && typeof Chat !== 'undefined' && Chat.setSystem) Chat.setSystem(x.systemPrompt);   // focused: the live COMMS session follows
     }
   }
-  function recomposeOrchestrators() {
-    for (const a of agents.values()) {
-      if (!a || a.role !== 'orchestrator') continue;
-      a.systemPrompt = composeSystemPrompt(a);
-      if (agent && agent.id === a.id && typeof Chat !== 'undefined' && Chat.setSystem) Chat.setSystem(a.systemPrompt);   // focused: the live COMMS session follows
-    }
+  function recomposeOrchestrators() { recomposeAllPrompts(x => x.role === 'orchestrator'); }
+  // The stored prompt states the agent's access too (approvalClause). Rewrites every one that still states an older access, and
+  // says whether any did. Every roster push starts here, so the next message and the station's copy say the access of now.
+  function restateAccess() {
+    const stale = liveAgents().filter(x => !String(x.systemPrompt || '').includes(approvalClause(x)));
+    if (stale.length) recomposeAllPrompts(x => stale.includes(x));
+    return stale.length > 0;
   }
   /* THE STATION DEFAULT IS THE OVERSEER'S WIRE (issue #24). Focusing an agent writes its model/provider/effort into
      the ONE global wire every COMMS run reads (Harness). A pinned agent brings its own wire; an agent with no pin
@@ -1724,7 +1724,7 @@ const App = (() => {
     try { return Xp.credential(a.stats).text || ''; } catch (_) { return ''; }
   }
   function pushRoster() {
-    try {
+    try { if (typeof restateAccess === 'function') restateAccess();
       // A PINNED row with no provider of its own pairs its model with the STATION DEFAULT's provider (the Overseer's, the
       // focusWire rule), never the global wire — that is the focused agent's pin, and stamping it sent other agents' runs to
       // it (#24). An UNPINNED crew row (no model) carries NO provider: it follows the station default on every surface, and a
@@ -1775,7 +1775,7 @@ const App = (() => {
             // only the agents the dialog asked about go back to ask-first. The station keeps a Full Access agent through
             // every window change and ignores keepFull (0.15.4), so a refusal is never about those: lowering them here took
             // Full Access from an agent the Commander was not asked about (the 0.15.4 audit, S5).
-            settleRefusedRaise(raise, rosterRefusalWords());
+            settleRefusedRaise(raise, rosterRefusalWords()); if (typeof restateAccess === 'function') restateAccess();
             throw new Error('roster refused: desk confirmation');
           }
           if (r && r.ok === false) throw new Error('roster HTTP ' + r.status);
@@ -1798,7 +1798,7 @@ const App = (() => {
           if (body && Array.isArray(body.profileClamped) && body.profileClamped.length) settleClampedProfiles(body, rows);
           if (body && body.profilesRestored && typeof body.profilesRestored === 'object') settleRestoredProfiles(body.profilesRestored, rows);
           if (rosterPushFailed) { rosterPushFailed = false; try { console.info('[roster] sidecar roster sync recovered.'); } catch (_) {} }
-          return true;
+          if (typeof restateAccess === 'function' && restateAccess()) pushRoster(); return true;   // the station kept a narrower access than this push stated
         })
         .catch(e => {
           if (!/^roster refused/.test(String(e && e.message))) rosterRefusal = null;   // no answer: nothing the station said
@@ -4257,8 +4257,8 @@ const App = (() => {
         },
         activity: () => (World.getActivity ? World.getActivity() : 'idle'),
         config: { apply: applyAgentConfig, setModel: setAgentModelPin, setPersona: setAgentPersona, setName: setAgentName, setWorkshop: setAgentWorkshop, setApproval: setAgentApproval, setExecutionProfile: setAgentExecutionProfile, setSkin: setAgentSkin, deleteAgent: deleteAgent, crewCount: () => agents.size,
-          setCrewAccess: (crew, choice, single) => CrewAccess.applyCrew(crew, choice, { api: Harness.api, liveAgents, accepted: () => rosterAccepted, persist, single }),
-          readCrewAccess: (crew, valid) => CrewAccess.readCrew(crew, valid, { api: Harness.api, liveAgents, accepted: () => rosterAccepted, synced: () => lastRosterPush }) },
+          setCrewAccess: (crew, choice, single) => CrewAccess.applyCrew(crew, choice, { api: Harness.api, liveAgents, accepted: () => rosterAccepted, persist: () => { pushRoster(); return persist(); }, single }),
+          readCrewAccess: (crew, valid) => CrewAccess.readCrew(crew, valid, { api: Harness.api, liveAgents, accepted: () => rosterAccepted, synced: () => lastRosterPush, restate: restateAccess }) },
         comms: { openWorkstream: openWorkstream }   // the while-you're-away card's "review" jumps straight to a deliverable's session (2026-07-15)
       });
     }
