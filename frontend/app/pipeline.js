@@ -1044,6 +1044,18 @@
       return nx >= f.x && nx < f.x + (f.w || 1) && ny >= f.y && ny < f.y + (f.h || 1);
     };
     const tooClose = b => bayTilesOf(b).some(t => { const k = key(t.x, t.y); return (sharedRing[k] === 'src' || (ringOwners[k] || []).length > 1) && aimsInto(t, b.propId); });
+    /* A STEP BELTED FROM A STEP WITH NO AGENT YET IS WIRED (2026-12-21, Andrew's floor: a good belt between two workstations, and NOT
+       FED over the second). An uncrewed bay is in no chain, so its hand-off fed nobody here and the floor sent him to redo a belt that
+       was right. UNBOUND_BAY already names the one thing missing; crewed, that first bay is judged on its own belts. Legibility only:
+       errors are outside the hash and dockChains is untouched — nothing dispatches through an uncrewed bay. (Two bays a tile apart
+       share ring tiles: a shared one feeds the next bay only when its belt runs INTO it.) */
+    const lanes = Object.keys(unboundBayTile).map(k => { const p = k.split(','); return { x: +p[0], y: +p[1] }; }), walked = {};
+    while (lanes.length) {
+      const t = lanes.pop(), k = key(t.x, t.y), d = bayTileToDock[k];
+      if (walked[k]) continue; walked[k] = true;
+      if (d && (!unboundBayTile[k] || aimsInto(t, d))) chainFed[d] = true;
+      else for (const nt of nextTiles(map, junctions, t)) lanes.push(nt);
+    }
     // UNDER A BELT CYCLE reach is deliberately never computed (all false — a glowing lane must mean "a route runs
     // here", and nothing routes while the loop stands), so "not fed" would be a GUESS: it sent the Commander to
     // belt bays that were already fed while the real fault — the CYCLE, a blocking error — went unread (station.layout
