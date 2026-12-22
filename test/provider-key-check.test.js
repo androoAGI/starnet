@@ -95,7 +95,7 @@ A.ok(/const candidate = cleanKey\(key\);/.test(harness), 'validateAndSetKey stor
   const storeOld = A.fnBody(rs, 'fn harness_store_key(');
   A.ok(storeOld.indexOf('key_char_refusal(') > 0 && storeOld.indexOf('key_char_refusal(') < storeOld.indexOf('set_password('), 'the OpenRouter fallback store refuses it too');
   const setKey = harness.slice(harness.indexOf('const setKey = (k, provider) =>'), harness.indexOf('const setKey = (k, provider) =>') + 1600);
-  A.ok(/if \(p === 'openrouter'\) return invoke\('harness_store_key'/.test(setKey), 'the page fallback this guard covers still exists (drop this pair together if it goes)');
+  A.ok(/if \(p === 'openrouter'\) return store\('harness_store_key'/.test(setKey), 'the page fallback this guard covers still exists (drop this pair together if it goes)');
 }
 
 // ---- server-side diagnosis: key-free, rate-limited ----

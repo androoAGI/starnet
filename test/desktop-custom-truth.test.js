@@ -20,6 +20,8 @@ const slice = (from, to) => {
 };
 const helpers = slice('  function normalizeProviderId(provider) {', '  function providerNeedsKey(provider) {');
 const credential = slice('  function hasStoredCredential(provider) {', '  // getKey() returns the real key in the browser');
+const queue = (harness.match(/  const lastStore = new Map\(\);\n  function store\(cmd, args\) \{[\s\S]*?\n  \}\n/) || [''])[0];
+A.ok(queue, 'harness.js saves keys, endpoints and bot tokens through one queue');
 const baseUrl = slice('  function desktopEndpointFailed(p, e) {', '  function defaultReasoningEffortForProvider(provider) {');
 
 function sandbox(opts) {
@@ -27,7 +29,7 @@ function sandbox(opts) {
   const invokes = [], warns = [];
   const scope = {
     SK: { providers: { registry: require('../sidecar/providers/registry.js') } },
-    JSON, Promise, Set, Array, String, Number, Math, Object,
+    JSON, Promise, Map, setTimeout, Set, Array, String, Number, Math, Object,
     DESKTOP: !!opts.desktop, DEVMODE: false, DEV: null, selectionRevision: 0,
     LS: { key: 'starnet.byok.key', baseUrl: 'starnet.byok.baseUrl', prov: 'starnet.byok.prov' },
     readinessCache: require('../frontend/app/provider-readiness.js').makeCache(),
@@ -40,7 +42,7 @@ function sandbox(opts) {
     invoke: (cmd, args) => { invokes.push({ cmd, args }); return opts.invoke ? opts.invoke(cmd, args) : Promise.resolve(true); },
     console: { warn: m => warns.push(String(m)), log() {} }
   };
-  const api = vm.runInNewContext(helpers + credential + baseUrl + '\n({ hasStoredCredential, setBaseUrl })', scope);
+  const api = vm.runInNewContext(helpers + queue + credential + baseUrl + '\n({ hasStoredCredential, setBaseUrl })', scope);
   return { api, store, invokes, warns };
 }
 
@@ -80,5 +82,24 @@ function sandbox(opts) {
     A.eq(await s.api.setBaseUrl('http://localhost:1234/v1', 'custom'), answer, 'a successful desktop store passes its own answer through');
     A.eq(s.warns.length, 0, 'a successful store warns nothing');
   }
+  // the shell writes each save on a thread of its own since 0.17, so the page keeps their order: a correction never lands before the slip
+  {
+    const done = [];
+    const s = sandbox({ desktop: true, invoke: (cmd, args) => new Promise((ok, no) => setTimeout(() => { done.push(args.baseUrl); args.baseUrl === 'http://b/v1' ? no(new Error('refused')) : ok(true); }, args.baseUrl === 'http://a/v1' ? 40 : 1)) });
+    const all = ['http://a/v1', 'http://b/v1', 'http://c/v1'].map(u => s.api.setBaseUrl(u, 'custom'));
+    await Promise.all(all);
+    A.eq(done, ['http://a/v1', 'http://b/v1', 'http://c/v1'], 'three quick saves land in the order they were made, the slow first one included');
+    A.eq((await all[1]).engine.ok, false, 'one that failed says so');
+    A.eq(await all[2], true, '…and never holds up the next');
+    const other = []; let free;
+    const h = sandbox({ desktop: true, invoke: (cmd, args) => { other.push(args.provider + ' ' + args.baseUrl); return args.baseUrl === 'http://hangs/v1' ? new Promise(r => { free = r; }) : Promise.resolve(true); } });
+    const hung = h.api.setBaseUrl('http://hangs/v1', 'custom'); await h.api.setBaseUrl('http://x/v1', 'ollama');
+    A.eq(other, ['custom http://hangs/v1', 'ollama http://x/v1'], 'another provider never waits for it');
+    A.eq(await h.api.setBaseUrl('http://later/v1', 'custom'), true, 'a save the shell never answers holds the next one up for three seconds, not for good');
+    free(true); await hung;
+  }
+  // every save the page makes goes through it
+  A.eq((harness.match(/\binvoke\('harness_store_/g) || []).length, 0, 'no key, endpoint or bot token is saved around the queue');
+  A.ok((harness.match(/\bstore\('harness_store_/g) || []).length >= 6, 'all six saves use it');
   A.report('desktop-custom-truth.test');
 })().catch(e => { console.error(e); process.exit(1); });

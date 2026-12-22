@@ -39,6 +39,7 @@ const slice = (from, to) => {
   return harness.slice(a, b);
 };
 const helpers = slice('  function normalizeProviderId(provider) {', '  function providerNeedsKey(provider) {');
+const queue = (harness.match(/  const lastStore = new Map\(\);\n  function store\(cmd, args\) \{[\s\S]*?\n  \}\n/) || [''])[0];   // saves go to the shell one after another
 const handOver = slice('  /* #137 DESKTOP ENDPOINT HAND-OVER', '  // #62: no provider key contains whitespace');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -70,7 +71,7 @@ function page(opts) {
     setTimeout: opts.setTimeout || setTimeout, clearTimeout: opts.clearTimeout || clearTimeout,
     console: { warn: m => warns.push(String(m)), log() {} }
   };
-  const api = vm.runInNewContext(helpers + handOver + "\n({ pushDesktopEndpoints, noteStationReply, desktopEndpointsHeld, endpointHandOverSettled: typeof endpointHandOverSettled === 'function' ? endpointHandOverSettled : null })", scope);
+  const api = vm.runInNewContext(helpers + queue + handOver + "\n({ pushDesktopEndpoints, noteStationReply, desktopEndpointsHeld, endpointHandOverSettled: typeof endpointHandOverSettled === 'function' ? endpointHandOverSettled : null })", scope);
   return { api, invokes, warns, settled: () => settled };
 }
 
@@ -337,7 +338,10 @@ async function waitFor(fn, label) {
       fire.fn();
       await waited;
       A.ok(done, '...and goes on when the cap fires');
-      hung.api.pushDesktopEndpoints();
+      fire = null; hung.api.pushDesktopEndpoints();
+      await waitFor(() => !!fire, 'the next hand-over waits for the save the shell never answered');
+      A.eq([hung.invokes.length, fire.ms], [1, 3000], '...three seconds at most');
+      fire.fn();
       await waitFor(() => hung.invokes.length === 2, 'the next hand-over');
       A.eq(hung.invokes.length, 2, 'the hung hand-over was let go: the next one starts');
       const idle = page({ desktop: true, storage: {}, shell });
