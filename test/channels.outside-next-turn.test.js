@@ -563,6 +563,14 @@ const asked = p => p.runs.map(r => r.asked);
     await endAll(q); await done;
     A.eq([words(q).concat(q.steered), q.pending()], [['delete the folder', 'EDITED: keep the folder', 'tell the team'], []], 'N5: ' + secrets.provider + ': and what was kept behind it still goes, once'); q.hub.close();
   }
+  for (const secrets of [agy(), own]) {
+    // a command from another topic while the job works: its answer goes there, the job's own answer where the job was asked for
+    const p = boot(memFs(), { secrets }), say = (text, id, threadId) => ({ chatId: '-100', chatType: 'group', userId: 'ana', text, messageId: id, threadId, ts: 1 });
+    p.hub.onInbound(say('push the site', '950', '7')); await waitFor(() => p.runs.length === 1, 'the job');
+    p.hub.onInbound(say('/status', '951', '9')); await waitFor(() => p.sends.length === 1, 'the command'); await quiet();
+    p.runs[0].end('Live.'); await waitFor(() => p.sends.includes('Live.'), 'the answer'); await quiet();
+    A.eq(p.routes, [['9', '951'], ['7', '950']], 'N6: ' + secrets.provider + ': each answer is where its message was sent'); p.hub.close();
+  }
   // ---- I. the line itself ----
   {
     let live = true;

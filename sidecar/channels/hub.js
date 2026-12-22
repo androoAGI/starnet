@@ -903,7 +903,7 @@
        when it fails; recoverInbox replays a receipt no live run owns ('up' and a timer). */
     const delivery = makeHubDelivery({
       channel: channel, store: store, send: send, editMessage: editMessage, deleteMessage: deleteMessage, scrubHostPaths: scrubHostPaths,
-      maxMessageLength: maxMessageLength, routeOpts: routeOpts, noteHeard: noteHeard, forgetThread: forgetThread, emit: emit, routeInbound: routeInbound,
+      maxMessageLength: maxMessageLength, routeOpts: routeOpts, noteHeard: noteHeard, forgetThread: forgetThread, emit: emit, routeInbound: routeAndBack,
       deferrable: deferrable, editIsCurrent, corrects, now: o.now, setTimeout: o.setTimeout, clearTimeout: o.clearTimeout, recoverMs: o.recoverMs
     });
     /* WHAT BACKPRESSURE MAY HOLD BACK (review round 1). A chat that owes too many undelivered replies has its new messages
@@ -1463,6 +1463,14 @@
         + 'after that attempt had begun ' + stepsWord(n) + '. It was not run again. Any tool result of it in this conversation '
         + 'already happened. If the Commander asks to continue it, finish only what is still missing: never repeat a step whose result '
         + 'is already here, and check the current state before redoing a step whose result is not.';
+    }
+
+    // what came in while a run works (a command from another topic) is done: the answer still to come belongs where THAT run's message was sent
+    function routeAndBack(msg, intake) {
+      return routeInbound(msg, intake).finally(() => {
+        const live = inflight.get(String(msg && msg.chatId));
+        if (live && live.msg && live.msg !== msg) noteRoute(live.msg, true);
+      });
     }
 
     async function routeInbound(msg, intake) {
