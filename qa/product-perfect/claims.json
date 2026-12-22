@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "31d05f9326c23f354b3ab94e3c2fdd4c020e8923",
+    "sourceCommit": "32ac2def1a8ee49a2a5ecb4e0eaff387b5a57cf2",
     "pathSetSha256": "3f511e62ad38a2ca8939d75526cc0b5bd5dfb23166d2ea7abe4545372d2c4c29",
     "files": [
       {
@@ -2260,8 +2260,8 @@
       },
       {
         "path": "frontend/app/chat.js",
-        "bytes": 987142,
-        "sha256": "1ec7314bc35b184a90995bae8c7729f59925a01ff06d99a9f3c79b5a5f1edc8f"
+        "bytes": 987593,
+        "sha256": "1aa8826cd0065ce46e39bcd33f952435b0765999fb5cb886d536a929f4faca45"
       },
       {
         "path": "frontend/app/chathandoff.js",
