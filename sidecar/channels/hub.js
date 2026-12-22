@@ -734,7 +734,7 @@
     /* ---- ROUTE: answer WHERE the question was asked (channels/routes.js) -----------------------------------------
        The chat's forum topic and the message to quote ride every send as neutral opts ({ threadId, replyTo }); the
        quote is spent on first use, the topic is not. Ambient per chat, bounded, one book per hub. */
-    const { routes, noteRoute, beginWork, isCurrentWork, editIsCurrent, forgetThread, routeOpts, MAX_ROUTES } = makeRouteBook();
+    const { routes, noteRoute, noteHeard, beginWork, isCurrentWork, editIsCurrent, forgetThread, routeOpts, MAX_ROUTES } = makeRouteBook();
 
     /* ---- REACTION ACK: "I heard you", for the price of one API call -----------------------------------------
        The typing bubble answers "is it working?" only while you are looking at the chat. A reaction is durable:
@@ -885,7 +885,7 @@
        when it fails; recoverInbox replays a receipt no live run owns ('up' and a timer). */
     const delivery = makeHubDelivery({
       channel: channel, store: store, send: send, editMessage: editMessage, deleteMessage: deleteMessage, scrubHostPaths: scrubHostPaths,
-      maxMessageLength: maxMessageLength, routeOpts: routeOpts, forgetThread: forgetThread, emit: emit, routeInbound: routeInbound,
+      maxMessageLength: maxMessageLength, routeOpts: routeOpts, noteHeard: noteHeard, forgetThread: forgetThread, emit: emit, routeInbound: routeInbound,
       deferrable: deferrable, editIsCurrent, now: o.now, setTimeout: o.setTimeout, clearTimeout: o.clearTimeout, recoverMs: o.recoverMs
     });
     /* WHAT BACKPRESSURE MAY HOLD BACK (review round 1). A chat that owes too many undelivered replies has its new messages
@@ -1843,6 +1843,9 @@
         // A replaced/stopped owner or newer steer cannot authorize this older fallback.
         if (!isCurrentWork(chatId, workIntent) || liveRun.steerIntent !== steerIntent || endOf(liveRun) || (afterSteer && afterSteer !== liveRun)) return;
       }
+      // From here on it starts work, a chat rule's included. An update that began to wait after this message came in (two quick messages
+      // being joined, a follow-up the run no longer took) would refuse that work: the message is kept instead (hub-delivery.js).
+      { const kept = delivery.keepForUpdate(msg, inboxIds); if (kept) { await kept; return; } }
 
       if (resolveEntryRunConfig) {
         try {
@@ -2359,6 +2362,9 @@
             deliveryOrigin: { channel: channel, chatId: String(chatId), threadId: (routes.get(String(chatId)) || {}).threadId || null }
           });
         } catch (e) {
+          // the update began to wait while this message was being prepared (a photo coming in), and refused its run: nothing has happened yet
+          const kept = !lineJob && !priorAttempt && !attemptTools && /^UPDATE_/.test(String((e && e.code) || '')) ? delivery.keepForUpdate(msg, inboxIds, true) : null;
+          if (kept) { withdrawn = true; await kept; return; }
           state.errMsg = state.errMsg || ('run failed: ' + ((e && e.message) || e));
         }
 

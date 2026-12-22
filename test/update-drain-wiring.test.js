@@ -144,6 +144,14 @@ function host() {
   A.ok(/updateWritesFrozen/.test(outbox) && /isFrozen\(\)/.test(outbox) && !/isDraining/.test(outbox), 'the channel outbox holds on the hard barrier only, never during a drain');
 }
 
+/* ---- 3c. WHAT ARRIVES DURING THE WAIT: nothing that would be refused is claimed (test/update-drain-triggers.test.js runs these paths) ---- */
+{
+  const bare = strip(src);
+  const triggers = bare.slice(bare.indexOf('const triggerRunner = makeTriggerRunner({'), bare.indexOf('const triggerRunner = makeTriggerRunner({') + 6000);
+  A.ok(/\bupdating: updateHolding,/.test(triggers.slice(0, triggers.indexOf('\n});'))), 'the file, Gmail, webhook and chat triggers are told while an update holds new work');
+  A.ok(/^const channelStore = makeChannelStore\(\{[^\n]*\bupdating: \(\) => updateHolding\(\),/m.test(bare), 'and so is the store that keeps a chat message until the wait is over');
+}
+
 /* ---- 4. background launchers stand down for the WHOLE barrier (drain window included), not only once writes freeze ---- */
 {
   const holding = A.fnBody(src, 'function updateHolding(');

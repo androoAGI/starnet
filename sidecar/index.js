@@ -6432,7 +6432,7 @@ const channelsReconciled = reconcileChannelCredentials();
 if (!channelsReconciled.pending.length) scrubChannelSecretsBak();
 nameChannelQuarantines();
 function channelKeyIsStationHeld(provider, key) { return credStore.stationHeld(provider, key); }
-const channelStore = makeChannelStore({ fs, pathMod: path, root: CHANNELS_DIR, clock: { now: () => Date.now() }, writeDurable: writeFileDurable, timers: { setTimeout, clearTimeout }, holding: () => updateOutboxHeld(), onRecover: (file) => console.warn('[channels] recovered ' + file + ' from .bak last-known-good after a torn/corrupt main.') });
+const channelStore = makeChannelStore({ fs, pathMod: path, root: CHANNELS_DIR, clock: { now: () => Date.now() }, writeDurable: writeFileDurable, timers: { setTimeout, clearTimeout }, holding: () => updateOutboxHeld(), updating: () => updateHolding(), onRecover: (file) => console.warn('[channels] recovered ' + file + ' from .bak last-known-good after a torn/corrupt main.') });
 // Stable scoped data access only: no bot config/credential snapshot. Initialize before saved bots auto-start.
 const botScopedStores = new Map();
 const channelHistory = ChannelHistory.make({
@@ -16027,7 +16027,7 @@ const triggerRunner = makeTriggerRunner({
     return { cap: lim.maxUsdPerDay, spent: lineSpend.spentToday(lineId) };
   },
   // the durable automation E-STOP, OR a process fault that quiesced this torn process (no new fire may start)
-  halted: () => cronHalted === true || processFaultQuiesced === true, closing: () => _shuttingDown === true,
+  halted: () => cronHalted === true || processFaultQuiesced === true, closing: () => _shuttingDown === true, updating: updateHolding,
   // the halt is the station's own fault containment (never the Commander's E-STOP, which wins when both are set): only the words differ
   faulted: () => processFaultQuiesced === true && cronHalted !== true,
   runsFor: (streamId) => (runStore.list(null, { streamId: streamId, limit: 200 }) || []).filter(r => r && String(r.streamId || '') === streamId)
@@ -16287,7 +16287,7 @@ function triggerHookKey(req) {
 async function serveTriggerHook(req, res, id, cancelJobId) {
   const ticket = updatePreparation.beginRequest(req.method, req.url);
   try {
-    if (!ticket.ok) return triggerJson(res, 423, { ok: false, error: ticket.code === 'UPDATE_DRAINING' ? 'StarNet is draining for an update — retry shortly' : 'StarNet is frozen for an update — retry shortly' });
+    if (!ticket.ok) return triggerJson(res, 503, { ok: false, code: ticket.code, error: ticket.code === 'UPDATE_DRAINING' ? 'StarNet is draining for an update — retry shortly' : 'StarNet is frozen for an update — retry shortly' }, { 'Retry-After': '60' });   // 503, not 423: the answer a sender's own retry waits out
     const t = triggerRunner.get(id);
     if (!t || t.kind !== 'webhook' || !LineTriggers.secretMatches(triggerHookKey(req), t.secretHash)) return triggerJson(res, 401, { ok: false, error: 'unauthorized' }, { Connection: 'close' });
     if (cancelJobId) {
@@ -16326,7 +16326,7 @@ async function serveTriggerHook(req, res, id, cancelJobId) {
         jobId, delivery: { triggerId: id, reservationId: receipt.id, fingerprint: receipt.fingerprint } });
       if (r.ok) return acceptance(r.jobId, r.streamId, r.queued);
       // 429 is returned only before enqueue changes the rate window or opens a durable job.
-      if (r.code === 'rate' || r.code === 'busy') return { status: 429, body: { ok: false, error: r.error },
+      if (r.code === 'rate' || r.code === 'busy' || r.code === 'updating') return { status: 429, body: { ok: false, error: r.error },
         headers: r.retryAfterMs ? { 'Retry-After': String(Math.ceil(r.retryAfterMs / 1000)) } : undefined };
       if (r.code === 'persist') throw Object.assign(new Error(r.error), { code: 'reservation_store_unavailable' });
       return { status: 409, body: { ok: false, error: r.error } };
@@ -19305,9 +19305,9 @@ async function handleCronRun(req, res) {
   let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (e) { res.writeHead(400); return res.end('bad json'); }
   const job = cronStore.getJob(cronJobs, String(body.id || ''));
   if (!job) { res.writeHead(404, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ error: 'no such routine' })); }
-  if (cronStore.undeliveredCount(job) >= cronStore.MAX_PENDING_DELIVERIES) {
+  if (cronStore.undeliveredCount(job) >= cronStore.MAX_PENDING_DELIVERIES || updateHolding()) {   // refused by the update inside the run, the press would be saved as the schedule's own failure
     res.writeHead(409, { 'Content-Type': 'application/json' });
-    return res.end(JSON.stringify({ error: 'delivery backlog is full — reconnect the destination before running again' }));
+    return res.end(JSON.stringify({ error: updateHolding() ? 'StarNet is busy with an update or a backup, so nothing new starts now. Try again when that is done.' : 'delivery backlog is full — reconnect the destination before running again' }));
   }
   // ONE RUN PER ROUTINE — MANUAL INCLUDED (bug-sweep 2026-08-28): the scheduled path holds a one-in-flight
   // lease, but Run Now never consulted it, so a click while the tick's run was live double-executed the

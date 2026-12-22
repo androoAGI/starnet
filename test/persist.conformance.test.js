@@ -992,7 +992,8 @@ function same(got, want, label) {
           writeDurable: 'the update-frozen writer (row "update freeze"; the crash rows pass a dead writer pid through it)',
           onRecover: 'the recovered rows',
           timers: 'injected frozen timers; delivery-ledger timing is covered by delivery-ledger.test and channels.delivery-ledger.property',
-          holding: 'the same update-freeze state; delivery-ledger holding is covered by those owner tests'
+          holding: 'the same update-freeze state; delivery-ledger holding is covered by those owner tests',
+          updating: 'the longer wait before that freeze: it decides whether a message starts now or is kept, never what a file holds; covered by update-drain-triggers.test'
         },
         makeSaveStore: {
           fs: 'every savestore row (the fault facade)', pathMod: 'every savestore row', root: 'every savestore row',

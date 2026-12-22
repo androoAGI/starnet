@@ -7,7 +7,8 @@
    STAND-IN: the model call. runOnce starts every run the way sidecar/index.js does (admit it to the run table, ask the barrier, work,
    release), so a run the barrier refuses is refused here for the same reason.
 
-   The clock is the rig's own. `disk` holds what a restart keeps (triggers, fired files, jobs): make(…, { disk }) again is the restart. */
+   The clock is the rig's own. `disk` holds what a restart keeps (triggers, fired files, jobs), next to the chats' own files in the
+   workspace: s.restart() is the next process on them. */
 const fs = require('node:fs');
 const path = require('node:path');
 const P = require('../../frontend/app/pipeline.js');
@@ -19,6 +20,7 @@ const Recovery = require('../../sidecar/station-recovery.js');
 const { writeFileDurable } = require('../../sidecar/durable-write.js');
 const { makeUpdatePreparation } = require('../../sidecar/update-preparation.js');
 const { makeChannelHub } = require('../../sidecar/channels/hub.js');
+const { makeChannelStore } = require('../../sidecar/channels/store.js');
 const { makeChainRunner } = require('../../sidecar/routing/chain.js');
 const { makeLineRunner } = require('../../sidecar/routing/line-runner.js');
 const { makeHandoffRunner } = require('../../sidecar/routing/handoff-runner.js');
@@ -49,11 +51,12 @@ function floor() {
   return (compiled = { plan, at, lines: { A: plan.lineOfProp[at.A.intake], B: plan.lineOfProp[at.B.intake] } });
 }
 
-/* make(o) — o: { workspace (a real folder for the recovery point), disk?, settleMs?, triggers? (extra trigger-runner deps) }
+/* make(o) — o: { workspace (a real folder for the recovery point and the chats), disk?, clock?, settleMs?, triggers? (extra trigger-runner deps),
+   chat? (extra deps of the chat hub) }
    s.during[agent] runs while that agent's step works; s.between[agent] runs once that agent's step is over and before the next begins. */
 function make(o) {
   const { plan, lines } = floor();
-  const s = { clock: 1000, ran: [], texts: {}, refused: [], replies: [], notes: [], emitted: [], during: {}, between: {}, lines, plan, aborted: 0,
+  const s = { clock: o.clock || 1000, ran: [], texts: {}, refused: [], replies: [], notes: [], emitted: [], during: {}, between: {}, lines, plan, aborted: 0,
     disk: o.disk || { triggers: { triggers: [] }, seen: {}, jobs: { jobs: [] } } };
   let n = 0;
   const newId = () => 'id' + (++make.seq) + 'abcdef0123456789';
@@ -105,6 +108,7 @@ function make(o) {
   });
   const hist = new Map();
   const store = { loadHistory: a => (hist.get(a) || []).slice(), appendTurn(a, role, content) { const x = hist.get(a) || []; x.push({ role, content }); hist.set(a, x); return x; }, getChatRecord() { return undefined; } };
+  const updating = () => s.prep.isDraining() || s.prep.isFrozen();   // index.js updateHolding
   const hubDeps = {
     runOnce, store, chain, lineRunner: s.lineRunner, classify: () => true, emit: () => {}, newId, now, textBatchWaitMs: 0, bindChats: false,
     lineOriginFor: (agent, dock) => (dock ? plan.lineOfProp[dock] : null) || null, resolveRunConfig: () => ({ key: 'k', model: 'm/x' })
@@ -128,7 +132,7 @@ function make(o) {
     load: () => copy(s.disk.triggers), save: v => { s.disk.triggers = copy(v); },
     seen: { load: () => copy(s.disk.seen), save: v => { s.disk.seen = copy(v); } },
     makeHub, lineRunner: s.lineRunner, plan: () => plan, dayCap: () => ({ cap: null, spent: 0 }), halted: () => false, closing: () => false,
-    runsFor, hasJob: id => !!s.job(id), now, newId, warn: m => s.notes.push(m)
+    updating, runsFor, hasJob: id => !!s.job(id), now, newId, warn: m => s.notes.push(m)
   }, o.triggers));
 
   // the station's own count of live work, on this rig's runners
@@ -151,6 +155,35 @@ function make(o) {
     resolveAgent: () => ({ agentId: plan.agentOfDock[door], dockId: door }), streamId: () => 'inbox-a'
   }));
   s.send = text => hub.onInbound({ channel: 'telegram', chatId: '42', chatType: 'dm', userId: '42', text, messageId: 'm' + (++n), ts: 1 });
+  /* A CHAT on the REAL channel store: the messages it was handed and the replies it owes live in <workspace>/channels, so a restart reads
+     them back. Line A answers chat 7 (a chat rule may take its messages); the agent 'helper', on no line, answers every other chat.
+     s.up() is the channel saying it is connected, s.later() the hub's own 30 s look at what waits. */
+  const timers = [];
+  const clockwork = { setTimeout: (fn, ms) => { const t = { fn, ms, unref() {} }; timers.push(t); return t; }, clearTimeout: t => { const i = timers.indexOf(t); if (i >= 0) timers.splice(i, 1); } };
+  s.said = [];
+  const chat = makeChannelHub(Object.assign({}, hubDeps, clockwork, {
+    channel: 'telegram', store: makeChannelStore({ fs, pathMod: path, root: path.join(o.workspace, 'channels'), clock: { now }, timers: clockwork, holding: () => s.prep.isFrozen(), updating }),
+    secrets: () => ({ key: 'k', model: 'm/x', agentId: 'helper' }), send: (chatId, text) => { s.said.push([String(chatId), String(text)]); return Promise.resolve({ ok: true, messageId: 'r' + s.said.length }); },
+    resolveAgent: ({ chatId }) => (String(chatId) === '7' ? { agentId: plan.agentOfDock[door], dockId: door } : null), channelTrigger: e => s.triggerRunner.channelTrigger(e)
+  }, o.chat));
+  s.say = (chatId, text, extra) => chat.onInbound(Object.assign({ channel: 'telegram', chatId: String(chatId), chatType: 'dm', userId: 'u1', text, messageId: 'c' + (++make.seq), ts: 1 }, extra));
+  s.up = () => chat.onStatus({ state: 'up' });
+  s.later = () => { for (const t of timers.splice(0)) t.fn(); };
+  // another agent at work, for the update to wait for. -> let it finish
+  s.busy = () => {
+    let end; const working = new Promise(resolve => { end = resolve; });
+    s.during.busy = () => working;
+    const run = runOnce({ agentId: 'busy', runId: newId(), emit() {} });
+    return () => { end(); return run; };
+  };
+  // what worked, without that one
+  s.worked = () => s.ran.filter(a => a !== 'busy');
+  // the next process: what was saved is all it has, and a job the last one left unfinished is said to be interrupted (index.js boot)
+  s.restart = more => {
+    chat.close();
+    s.disk.jobs = LineJobs.boot(s.disk.jobs, ++s.clock).state;
+    return make(Object.assign({}, o, { disk: s.disk, clock: s.clock }, more));
+  };
   s.until = async (pred, max) => { for (let i = 0; i < (max || 6000); i++) { if (pred()) return true; await tick(); } return !!pred(); };
   // every line at rest, hand-offs included
   s.quiet = () => s.until(() => count() === 0);

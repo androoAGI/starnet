@@ -23,6 +23,8 @@ Accepted keyed responses include `idempotencyExpiresAt` and `idempotencyRetentio
 
 A lost response can be recovered only when the original reservation and the exact durable job agree on trigger, reservation identity and payload fingerprint. Missing or conflicting evidence returns 409 and does not create a replacement job. An unavailable or recovered reservation store refuses dispatch. Retry a transient 503 with the same key; do not switch keys merely to bypass an uncertain delivery.
 
+While StarNet waits for running agents before an update, or makes a backup, it takes no new triggered work. A delivery is answered 503 with `Retry-After: 60`, or 429 if the wait began while its body was arriving, and nothing is recorded under its key: send it again. New files stay in their folder, Gmail keeps its saved position and chat messages are kept, so each starts once when the update or backup is over. A job accepted before the wait finishes first.
+
 A station restart marks unfinished jobs interrupted. Replaying a known delivery returns the same job identity; it does not restart the paid walk. Queue positions in a replay are the original admission position, not a current progress estimate.
 
 To cancel, use the station-authenticated `DELETE /api/line-jobs/<jobId>`. It stops only that job's actual owner. A queued job settles stopped without a provider call. A running stop returns 202 while the owner unwinds, or 200 once stopped; `stopRequested` does not claim that cancellation has already finished. A finished job remains readable, and an unowned live-looking record returns 409 instead of cancelling unrelated work.

@@ -8,9 +8,11 @@
    could never succeed for ever. Here every transition is ONE synchronous durable write of one document, and the
    reply a message earned enters its chat's lane in the same write that takes the message's receipt away.
 
-     makeDeliveryLedger({ io, clock, timers?, bootId, limits?, holding?, log?, beforeDrive?, onHealth? }) -> ledger
+     makeDeliveryLedger({ io, clock, timers?, bootId, limits?, holding?, updating?, log?, beforeDrive?, onHealth? }) -> ledger
        io       = { read() -> doc | undefined (THROWS when the file cannot be read: EBUSY, EPERM), write(doc) (throws) }
        holding  = () -> true while the update barrier is up: no lane starts a part then (the process may die any moment)
+       updating = () -> true for longer: from the moment an update waits for live runs, when no new run may start. Replies still go
+                  out; a message that would start work is kept (deferred) and runs when the wait is over (hub-delivery.js)
 
    RECORDS (the document is channels/delivery.json, version 1)
      receipts    [{ id, channel, chatId, message, ts, attempt: { runId, tools, boot, replays } | null, deferred }]
@@ -121,8 +123,8 @@ const DEFAULTS = Object.freeze({
 // the line a reply that could not go out at once carries when it finally lands (rides its first unsent part when it fits)
 const DELAYED_HEADER = '⌛ delayed reply — the channel was unreachable when this was first sent:';
 // what a chat is told, once per spell, when a message it sent was not kept (receive: OVERFLOW)
-const OVERFLOW_NOTICE = (n) => '⚠ Not every message you sent here while StarNet could not deliver this chat\'s replies was kept: it holds '
-  + n + ' waiting messages per chat, and the ones after that were dropped. Send again what still needs doing once the replies above have arrived.';
+const OVERFLOW_NOTICE = (n, updating) => '⚠ Not every message you sent here while StarNet ' + (updating ? 'was busy with an update or a backup' : 'could not deliver this chat\'s replies') + ' was kept: it holds '
+  + n + ' waiting messages per chat, and the ones after that were dropped. Send again what still needs doing ' + (updating ? 'when that is done.' : 'once the replies above have arrived.');
 
 const chatKeyOf = (channel, chatId) => String(channel) + '|' + String(chatId);
 const codeOf = (e) => String((e && (e.code || e.name)) || 'error').slice(0, 40);
@@ -312,6 +314,7 @@ function makeDeliveryLedger(deps) {
   const bootId = (d0.bootId != null && String(d0.bootId)) ? String(d0.bootId).slice(0, 200) : 'boot';
   const log = typeof d0.log === 'function' ? d0.log : (line) => console.error(line);
   const holding = () => { if (typeof d0.holding !== 'function') return false; try { return d0.holding() === true; } catch (e) { failNote('channels.ledger.holding', e); return false; } };
+  const updating = () => { if (typeof d0.updating !== 'function') return false; try { return d0.updating() === true; } catch (e) { failNote('channels.ledger.updating', e); return false; } };
 
   let doc = emptyDoc();
   let loaded = false;
@@ -880,13 +883,13 @@ function makeDeliveryLedger(deps) {
     if (doc.deliveries.some(d => d.chat === chat && d.state === 'queued' && d.id.indexOf('notice:overflow:') === 0)) return out;
     const c = doc.chats[chat];
     const placed = placeDelivery(newDelivery({ id: 'notice:overflow:' + chat + ':' + now(), channel: channel, chatId: chatId, kind: 'notice', reason: 'overflow',
-      route: c && c.route ? c.route : null, parts: [OVERFLOW_NOTICE(limits.deferredPerChat)] }));
+      route: c && c.route ? c.route : null, parts: [OVERFLOW_NOTICE(limits.deferredPerChat, updating())] }));
     const wasDirty = dirty;
     try { io.write(serialize()); }
     catch (err) { removeDelivery(placed.id); failNote('channels.ledger.write.overflow', err); throw err; }
     dirty = false; writeError = null; persistDelay = 0;
     if (wasDirty) { if (persistTimer) { clearTimer(persistTimer); persistTimer = null; } healthChanged(); kickAll(); }
-    try { log('[' + channel + '] chat ' + chatId + ' keeps ' + limits.deferredPerChat + ' waiting messages while its replies cannot be delivered: newer ones are not kept, and the chat is told'); } catch (e) { failNote('channels.ledger.log', e); }
+    try { log('[' + channel + '] chat ' + chatId + ' keeps ' + limits.deferredPerChat + ' waiting messages while ' + (updating() ? 'an update holds new work' : 'its replies cannot be delivered') + ': newer ones are not kept, and the chat is told'); } catch (e) { failNote('channels.ledger.log', e); }
     out.notice = placed;
     return out;
   }
@@ -930,8 +933,9 @@ function makeDeliveryLedger(deps) {
          a command, a stop, an overheard line) is never held back. The channel's cap counts only the receipts being worked
          on: a chat's waiting ones are its own, so one chat whose sends keep failing while it keeps talking can never shut
          the channel's intake on every other chat. A chat that already keeps deferredPerChat waiting messages keeps no more:
-         the message is acknowledged and not kept, and the chat is told so once per spell, behind the replies it is owed. */
-      const deferred = e.deferrable !== false && (laneFull(chat) || hasDeferred(chat));
+         the message is acknowledged and not kept, and the chat is told so once per spell, behind the replies it is owed.
+         A message that may start a run waits the same way while an update holds new work (updating). */
+      const deferred = e.deferrable !== false && (updating() || laneFull(chat) || hasDeferred(chat));
       if (!deferred && doc.receipts.filter(r => r.channel === channel && !r.deferred).length >= limits.maxPendingPerChannel) {
         throw Object.assign(new Error('channel inbox is full; refusing to acknowledge more work'), { code: 'INTAKE_FULL' });
       }
@@ -996,6 +1000,15 @@ function makeDeliveryLedger(deps) {
     receipt(id) { return ready() ? receiptById(String(id)) : null; },
     pending(channel) { return ready() ? doc.receipts.filter(r => !channel || r.channel === String(channel)).slice() : []; },
     undefer(id) { const r = receiptById(String(id)); if (r && r.deferred) { r.deferred = false; return true; } return false; },
+    // back to waiting: a message whose work could not start (hub-delivery.js keepForUpdate) keeps its receipts and its place in the chat.
+    // untried: the run its attempt mark names never began, so the mark goes too and the message still has its first go
+    defer(ids, untried) {
+      const rows = arr(ids).map(id => receiptById(String(id))).filter(r => r && !r.deferred);
+      for (const r of rows) { r.deferred = true; if (untried === true) r.attempt = null; }
+      if (rows.length) commit('defer');
+      return rows.length;
+    },
+    updating: updating,
     laneFull(chat) { return ready() ? laneFull(String(chat)) : false; },
 
     // ---- replies ----

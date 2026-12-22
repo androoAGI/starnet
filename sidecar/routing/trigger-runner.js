@@ -21,6 +21,9 @@
      deps.lineRunner -> the shared line-job book (open/settle/deliverCrate); the walk's actual OUTBOX receipt decides delivery
      deps.dayCap(lineId) -> { cap:number|null, spent:number }
      deps.halted() -> bool                    the durable automation E-STOP (cron halt)
+     deps.updating() -> bool                  an update (or a backup) is holding new work: nothing is claimed meanwhile. A file stays in its
+                                              folder and a mail message in its mailbox, unmarked, so each is found again afterwards; a
+                                              webhook is told when to come back. Work accepted before that still runs: the update waits for it
      deps.runsFor(streamId) -> [{runId, agentId, reason, usd}]
      deps.emit(name, payload), deps.bumpQueue(agentId, d) -> depth, deps.queueCap
      deps.watcher (trigger-folder makeFolderWatcher), deps.now(), deps.newId(), deps.warn(msg)
@@ -40,6 +43,7 @@ const Pipeline = require('../../frontend/app/pipeline.js');
 // TYPED OUTCOMES: a stage finished only when its run row's outcome SUCCEEDED (a provider-cut 'done' did not)
 
 const MAX_PENDING = 5;   // work items waiting behind the one in flight, per trigger — a burst beyond this is refused
+const UPDATING = 'StarNet is holding new work for an update or a backup — this trigger works again when that is done';
 const READ_BACKOFF_MS = 15000, READ_BACKOFF_MAX_MS = 10 * 60 * 1000;   // an unreadable folder file's retry backoff
 
 /* crewedDocksOnLine(plan, lineId?) -> the reached, crewed entry points of a line (lineId null = any line). Side-effect
@@ -73,6 +77,7 @@ function makeTriggerRunner(deps) {
   // the station is shutting down (a quit is no E-STOP, so halted() stays false): the fire in flight is being stopped, and the
   // item waiting behind it must not start a run the exit would kill a moment later with its spend unbooked
   const closing = typeof d.closing === 'function' ? d.closing : function () { return false; };
+  const updating = typeof d.updating === 'function' ? d.updating : function () { return false; };
   // the halt is the station's own process-fault containment, not the Commander's E-STOP: only the words differ (see handoff-runner)
   const faulted = typeof d.faulted === 'function' ? d.faulted : function () { return false; };
   const dayCap = typeof d.dayCap === 'function' ? d.dayCap : function () { return { cap: null, spent: 0 }; };
@@ -173,6 +178,7 @@ function makeTriggerRunner(deps) {
     const t = get(id);
     if (!t) return { ok: false, code: 'unknown', error: 'no such trigger' };
     if (!t.enabled) return { ok: false, code: 'disabled', error: 'this trigger is disabled' };
+    if (updating()) return { ok: false, code: 'updating', error: UPDATING, retryAfterMs: 60000 };   // no fault of the trigger's: never saved as its error
     const pf = preflight(t);
     if (pf) return { ok: false, code: 'refused', error: pf };
     const s = stateOf(id);
@@ -386,6 +392,8 @@ function makeTriggerRunner(deps) {
       }
       return null;
     }
+    // a file that waited behind the fire before it goes back to its folder unmarked when an update holds new work (canAccept)
+    if (item.seenKey && updating()) { releaseQueued(s, item, null); return null; }
     if (s.starting === item) s.starting = null; // synchronous hub adoption below owns every subsequent stop
     if (item.seenKey) {
       // the folder file is recorded as FIRED now, as its run begins (durably, before any spend): a restart after this
@@ -464,7 +472,7 @@ function makeTriggerRunner(deps) {
   function liveView(t, n) {
     const s = stateOf(t.id);
     return Object.assign(T.publicView(t, n), { queued: s.queue.length, running: !!s.busy,
-      blockedBy: t.enabled ? (preflight(t) || (t.kind === 'folder' && s.scanError ? s.scanError : null)) : null });
+      blockedBy: t.enabled ? ((updating() ? UPDATING : preflight(t)) || (t.kind === 'folder' && s.scanError ? s.scanError : null)) : null });
   }
   function list(nowMs) { const n = nowMs == null ? now() : nowMs; return records.map(t => liveView(t, n)); }
   function view(id) { const t = get(id); return t ? liveView(t, now()) : null; }

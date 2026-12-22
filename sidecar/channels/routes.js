@@ -2,8 +2,9 @@
 
    Moved out of channels/hub.js unchanged (channel-delivery-ledger, S1). One book per hub, made by makeChannelHub:
 
-     makeRouteBook() -> { routes, noteRoute, beginWork, isCurrentWork, editIsCurrent, forgetThread, routeOpts, MAX_ROUTES }
+     makeRouteBook() -> { routes, noteRoute, noteHeard, beginWork, isCurrentWork, editIsCurrent, forgetThread, routeOpts, MAX_ROUTES }
        noteRoute(msg)            learn the chat's topic and the message to quote from an inbound message
+       noteHeard(msg)            the last message heard, no more: it is kept for later, and the work under way still answers where it was asked
        routeOpts(chatId, first)  -> { threadId?, replyTo? } | null   a send's route; first=true also spends the quote
        forgetThread(chatId, threadId?)   the topic is gone: stop aiming at it (a threadId the chat moved on from is left)
        editIsCurrent(msg)        is this edit of the last message heard in its chat?
@@ -42,6 +43,11 @@ function makeRouteBook() {
     routes.set(chatId, { threadId: threadId, replyTo: replyTo, lastMessageId: lastMessageId,
       workIntent: prior ? prior.workIntent : null });
     while (routes.size > MAX_ROUTES) { const k = routes.keys().next().value; routes.delete(k); }
+  }
+  function noteHeard(msg) {
+    const r = routes.get(String(msg.chatId));
+    if (!r) noteRoute(msg);
+    else if (msg.messageId != null && msg.messageId !== '') r.lastMessageId = String(msg.messageId);
   }
   // Host-private ordering proof for an awaited steer fallback. Cosmetic/status route updates
   // preserve it; only admitted work or an explicit STOP replaces it. It is never read from an
@@ -90,7 +96,7 @@ function makeRouteBook() {
     if (first && r.replyTo) { out.replyTo = r.replyTo; r.replyTo = ''; }
     return (out.threadId || out.replyTo) ? out : null;
   }
-  return { routes, noteRoute, beginWork, isCurrentWork, editIsCurrent, forgetThread, routeOpts, MAX_ROUTES };
+  return { routes, noteRoute, noteHeard, beginWork, isCurrentWork, editIsCurrent, forgetThread, routeOpts, MAX_ROUTES };
 }
 
 module.exports = { makeRouteBook };
