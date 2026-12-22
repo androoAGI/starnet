@@ -1434,7 +1434,7 @@ const Chat = (() => {
       window.__chatLinkStatusTimer = setInterval(() => { try { if (!isBusy()) syncStatus(); } catch (_) {} }, 3000);
     }
     attachInput = el('chat-attach-input'); attachStrip = el('chat-attach-strip');
-    Composer.connect({ input, agent: attachAgentId, files: () => pendingAtts, set: list => { pendingAtts = list; renderAttachStrip(); }, changed: () => { closeSlash(); autoGrowInput(); } });   // each chat keeps its own words and files; load() puts its box on screen
+    Composer.connect({ input, agent: attachAgentId, files: () => pendingAtts, set: list => { pendingAtts = list; renderAttachStrip(); }, changed: () => { closeSlash(); autoGrowInput(); }, say: sendSpoken });   // each chat keeps its own words and files; load() puts its box on screen
     if (log) {
       if (typeof ResizeObserver !== 'undefined' && !log.__liveResize) {
         log.__liveResize = new ResizeObserver(followLiveResize);
@@ -1617,8 +1617,16 @@ const Chat = (() => {
     wireComposerAttachments();   // ATTACHMENTS: paperclip · paste · drag-drop -> stage files in the composer
   }
 
+  // dictated words, in the chat on screen: the same path as a typed message (an answer to a waiting question, or behind a running task)
+  function sendSpoken(text) {
+    if (interview || !activeWs) { send(text); return true; }
+    const r = sendOrQueue(text);
+    if (r.error) localLine(r.error);
+    return r.ok;
+  }
   // Enter and Send share the same path, including uploads, slash commands and busy queues.
   async function submitComposer() {
+    if (typeof Voice !== 'undefined' && Voice.finishTake && Voice.finishTake()) return;
     const submissionFocusVersion = focusVersion;
     const t = input.value.trim();
     const hasStaged = pendingAtts.length > 0;   // ANY staged file (uploading or ready) makes this a valid send

@@ -12,6 +12,7 @@
 const Composer = (() => {
   const boxes = new Map();         // chat id -> { text, files } while that chat is off screen
   let view = null, shown = null;   // the screen, and the id of the chat whose box is on it
+  let spoken = '';                 // what dictation shows in the box while you talk: a preview, never a draft
 
   const box = id => { if (!boxes.has(id)) boxes.set(id, { text: '', files: [] }); return boxes.get(id); };
   const files = id => id === shown && view ? view.files() : box(id).files;
@@ -19,7 +20,8 @@ const Composer = (() => {
   const tell = (text, id) => { if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify(text, 'warn', undefined, id ? { go: { ws: id } } : undefined); };
   const freePreview = f => { if (f.localUrl) { try { URL.revokeObjectURL(f.localUrl); } catch (_) {} f.localUrl = ''; } };
 
-  /* view = { input, agent(), files() -> the staged list, set(list) puts another list on screen, changed() after the text moved }.
+  /* view = { input, agent(), files() -> the staged list, set(list) puts another list on screen, changed() after the text moved,
+     say(text) sends spoken words in the chat on screen -> false when they did not go }.
      COMMS connects again on every entry (a reconnect too): what was on screen is put away first, so nothing is lost and
      nothing is carried into the chat that opens. A chat the station no longer has takes its box with it. */
   function connect(next) {
@@ -31,7 +33,7 @@ const Composer = (() => {
   function keep() {
     if (!view || !shown) return;
     for (const f of view.files()) if (!f.agent) f.agent = (chat(shown) || {}).agentId;   // one that came back from the queue
-    boxes.set(shown, { text: view.input.value, files: view.files() });
+    boxes.set(shown, { text: spoken && view.input.value === spoken ? '' : view.input.value, files: view.files() });
   }
   function show(ws) {
     const id = (ws && ws.id) || null;
@@ -41,9 +43,9 @@ const Composer = (() => {
     shown = id;
     view.set(b.files); view.input.value = b.text; view.changed();
   }
-  // words and files go into a chat's box, ahead of what is there
-  function put(id, text, more) {
-    const join = was => [text, was].filter(s => s && s.trim()).join('\n');
+  // words and files go into a chat's box, ahead of what is there (after it: what you said follows what you had typed)
+  function put(id, text, more, after) {
+    const join = was => (after ? [was, text] : [text, was]).filter(s => s && s.trim()).join('\n');
     if (id !== shown || !view) { const b = box(id); b.text = join(b.text); b.files = more.concat(b.files); return; }
     view.input.value = join(view.input.value); view.set(more.concat(view.files())); view.changed();
   }
@@ -56,6 +58,17 @@ const Composer = (() => {
     if (id !== shown) tell('Your message was not sent — it is back in the message box of “' + nameOf(ws) + '”.', id);
   }
   const nameOf = ws => (typeof App !== 'undefined' && App.sessionDisplayName && App.sessionDisplayName(ws)) || Workstreams.titleOf(ws);
+  /* DICTATION. The words are worked out for a second or two after you stop talking: they go to the chat the mic was started in
+     (id). If it is on screen they are sent there; else they wait in its box, and a notice opens it. -> true when they were sent. */
+  function heard(id, text) {
+    if (id === shown && view.say(text)) return true;
+    const ws = chat(id);
+    if (!ws) { tell('What you said was not sent: its chat was deleted.'); return false; }
+    put(id, text, [], true);
+    if (id !== shown) tell('What you said is in the message box of “' + nameOf(ws) + '”, not sent yet.', id);
+    return false;
+  }
+  function hearing(text) { spoken = text; }
   // General is never made a group: a new one opens beside it, and the box goes along with the conversation
   function move(from, to) {
     keep();
@@ -92,7 +105,7 @@ const Composer = (() => {
   const isVideo = f => /^video\//.test(typeOf(f)) || !!VIDEO_EXT[extOf(f)];
 
   // the chat and agent on screen now: a file keeps this from the moment it is added (or the file picker opened)
-  function home() { return { id: shown, agent: view.agent() }; }
+  function home() { return view && { id: shown, agent: view.agent() }; }
   function attach(list, to) {
     const at = to || home();
     for (const f of Array.from(list || [])) {
@@ -186,6 +199,6 @@ const Composer = (() => {
     });
   }
 
-  return { connect, show, put, back, move, sent, drop, home, attach, prune };
+  return { connect, show, put, back, heard, hearing, move, sent, drop, home, attach, prune };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = Composer;

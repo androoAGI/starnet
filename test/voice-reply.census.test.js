@@ -100,6 +100,7 @@ const ROWS = [
   V('setSpeakReplies', 'off', e => e.Voice.setSpeakReplies(false), 'speaker_off'),
   V('startListening', '', e => e.Voice.startListening(), 'spoken'),
   V('stopListening', 'after a listen', e => { e.Voice.startListening(); e.Voice.stopListening(); }, 'spoken'),
+  V('finishTake', 'Enter in the message box during a listen', e => { e.Voice.startListening(); e.Voice.finishTake(); }, 'spoken'),
   V('toggleListen', '', e => e.Voice.toggleListen(), 'spoken'),
   V('stopSpeaking', 'no scope (audible): a reply still thinking is not cut', e => e.Voice.stopSpeaking(), 'spoken'),
   V('stopSpeaking', 'audible/microphone_button', e => e.Voice.stopSpeaking('audible', 'microphone_button'), 'spoken'),

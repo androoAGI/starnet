@@ -76,6 +76,8 @@ const Voice = (() => {
   // ---- UI handles (wired in init) -----------------------------------------
   let micBtn = null, toggleBtn = null, modeBtn = null, inputEl = null, statusEl = null;
   let dictShown = '';   // DRAFT PROTECTION: exactly what dictation last wrote into the composer — the only text a listen is ever allowed to overwrite or clear
+  let dictHome = null;  // the chat this take was started in (composer.js): its words show, and go, only there. null: a Live call, which keeps its own chat
+  const dictHere = () => !dictHome || Composer.home().id === dictHome.id;
   let activeVoiceId = 'agent';      // identity used to pick the current agent's voice
   let activePersonaId = (typeof Personas !== 'undefined' && Personas.DEFAULT_ID) || 'professional';   // drives the in-character task acknowledgments (overwritten from the live agent in Voice.init)
   let listening = false, speaking = false, savedStatus = '';
@@ -2035,6 +2037,7 @@ const Voice = (() => {
     pendingListen = null;   // this actual take supersedes any earlier delayed click
     listening = true; sentThisListen = false; discarding = false; takeErr = false; setMicState(true);
     dictShown = '';   // fresh listen: dictation has written nothing yet — a typed draft in the box stays untouchable
+    dictHome = !coordinator && typeof Composer !== 'undefined' ? Composer.home() : null;
     savedStatus = currentStatusText();
     setStatus(convoMode ? 'voice mode — listening…' : 'recording — click the mic when finished');
     if (typeof SFX !== 'undefined') SFX.open();
@@ -2045,8 +2048,8 @@ const Voice = (() => {
         // DRAFT PROTECTION: an interim may only replace what dictation itself wrote — never a typed draft.
         // A non-empty composer that isn't our own last interim means the Commander is typing; leave it alone
         // (the status line still shows 'listening…', so dictation isn't silently lost — it lands via onFinal).
-        if (!inputEl || (inputEl.value && inputEl.value !== dictShown)) return;
-        inputEl.value = t; dictShown = t;
+        if (!inputEl || !dictHere() || (inputEl.value && inputEl.value !== dictShown)) return;
+        inputEl.value = t; dictShown = t; if (dictHome) Composer.hearing(t);
         if (typeof Chat !== 'undefined' && Chat.autoGrowInput) Chat.autoGrowInput();
       },
       onFinal: text => { submitTranscript(text); },
@@ -2087,11 +2090,18 @@ const Voice = (() => {
     sttProvider.stop();
   }
 
+  // Enter on words that are still being heard ends the take: the whole of it goes, once. false = the box holds something else
+  function finishTake() {
+    if (!listening || !dictHome || !dictShown || !inputEl || inputEl.value !== dictShown) return false;
+    stopListening(); return true;
+  }
+
   function clearDictationPreview() {
     // DRAFT PROTECTION (text-deletion bug): a listen used to clear the composer UNCONDITIONALLY here — wiping
     // whatever the Commander had TYPED whenever the mic finalized (even an empty/noise transcript). Only text
     // dictation itself wrote (dictShown, the interim preview) is ours to clear; a typed draft is never touched.
-    if (inputEl && inputEl.value && inputEl.value === dictShown) { inputEl.value = ''; if (typeof Chat !== 'undefined' && Chat.autoGrowInput) Chat.autoGrowInput(); }
+    if (dictHome) Composer.hearing('');
+    if (inputEl && dictHere() && inputEl.value && inputEl.value === dictShown) { inputEl.value = ''; if (typeof Chat !== 'undefined' && Chat.autoGrowInput) Chat.autoGrowInput(); }
     dictShown = '';
   }
   // An aborted take may never call onFinal. Retire its preview immediately,
@@ -2118,7 +2128,7 @@ const Voice = (() => {
   }
 
   // a final transcript from the mic — sent exactly like a typed message (busy/purpose/task/cost logic
-  // is reused). The agent's spoken reply is driven by the 🔊 toggle in chat.js, not by this path.
+  // is reused), in the chat the take was started in. The agent's spoken reply is driven by the 🔊 toggle in chat.js, not by this path.
   function submitTranscript(text) {
     if (discarding) return;   // teardown in progress — drop the buffered transcript, never send it
     const t = String(text || '').trim();
@@ -2139,7 +2149,9 @@ const Voice = (() => {
     if (typeof SFX !== 'undefined') (SFX.think || SFX.click)();
     let handled = false;
     try { handled = !!(coordinator && typeof coordinator.onTranscript === 'function' && coordinator.onTranscript(t)); } catch (_) {}
-    if (!handled && typeof Chat !== 'undefined' && Chat.send) Chat.send(t);
+    if (handled) return;
+    if (dictHome) sentThisListen = Composer.heard(dictHome.id, t);   // not sent (you are in another chat by now): hands-free listens again there
+    else if (typeof Chat !== 'undefined' && Chat.send) Chat.send(t);
   }
 
   // mic button: interrupt the agent if it's talking (barge-in), else start/stop a listen. In voice
@@ -2392,7 +2404,7 @@ const Voice = (() => {
     isReplyPending: () => draining(),
     openReply, cancelReply, replies: () => registry.live().map(reply => reply.handle),
     init, speak, speakChunk, endReply, mutter, ambientLine, setAgent, setPersona, isOn, setSpeakReplies,
-    startListening, stopListening, toggleListen, stopSpeaking,
+    startListening, stopListening, finishTake, toggleListen, stopSpeaking,
     toggleVoiceMode, stopConvo, endSession, onTurnEnd,
     canListen, canSpeak, startCoordinator, stopCoordinator, pauseCoordinator, resumeCoordinator, attachCoordinator, detachCoordinator,
     canOAuthLive: () => !!SR || typeof fetch !== 'undefined', personaId: () => activePersonaId,
