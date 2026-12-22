@@ -110,10 +110,9 @@ the agent you pick, says what is missing, and has one switch per family for the 
 <h2 id="browsing-that-actually-browses">Browsing that actually browses</h2>
 <p>The web family is not just a search box. An agent can run a search, fetch a page, and then
 <b>drive a real browser</b> against it — navigating, reading the rendered page, clicking, and
-typing. When a page is unreachable or throws up a challenge, the agent reports that as the
-result rather than inventing a plausible summary of a page it never loaded; a 403 or a 404 is
-an answer, not a hidden failure.</p>
-<p>When a site genuinely requires a login, the agent can't and won't ask you for the password.
+typing. When a page can't be reached or shows a challenge, the agent is told exactly that: the 403,
+the 404 or the challenge comes back as its result, not an empty page.</p>
+<p>When a site genuinely requires a login, the agent doesn't need your password.
 It asks to open a <b>visible browser window</b>. Press <b>Open login window</b>, sign in yourself, then press
 <b>Done &mdash; I've logged in</b>. Your password goes into a real browser and never passes through the agent or the model. The
 resulting cookies live in the station's browser profile, so later runs stay signed in without

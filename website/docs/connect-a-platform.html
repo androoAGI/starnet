@@ -126,7 +126,7 @@ interactive host.</p>
 
 <h3 id="paste-the-key">1. Paste the key</h3>
 <p><b>CONNECT &rsaquo; ABILITIES &rarr; CONNECTED &rarr; Add an API key</b>. Type the platform name (or pick it in SERVICES, which fills it in),
-paste your key, and press <b>+ SAVE KEY</b>. StarNet stores it locally and shows only the last four characters, ever.
+paste your key, and press <b>+ SAVE KEY</b>. StarNet saves it in a file on this computer, not in the keychain, and shows only the last four characters.
 Paste it here rather than into a chat: this way the model never sees it.</p>
 <p>Keep your keys in 1Password? Paste a reference like <code>op://vault/item/field</code> instead of the key. StarNet reads it
 with the 1Password CLI (<code>op</code>) when a run needs it and holds the value in memory only &mdash; it is never written to disk.</p>
@@ -145,7 +145,7 @@ agent's room. <b>CONNECT &rsaquo; ABILITIES &rarr; TOOLS</b> shows what each age
 reports back. It asks you before the call, unless you gave it <b>FULL ACCESS</b>.</p>
 
 <h2 id="your-key-is-never-shown-to-the-model">Your key is never shown to the model</h2>
-<p>This is the part worth understanding, because it is unusual. The agent never receives your key. It writes
+<p>This is the part worth understanding, because it is unusual. In a web request the agent never receives your key. It writes
 a <b>placeholder</b> naming the key, and StarNet substitutes the real value at the moment the request leaves
 your machine:</p>
 <pre><code>web_request
@@ -163,6 +163,10 @@ the agent has finished composing the request.</p>
   auth: { "key": "SOME_API_KEY", "in": "query", "name": "api_key" }</code></pre>
 <p>The agent still never handles the value, and it is attached only to the first request — if the server
 redirects somewhere else, the credential is not carried along.</p>
+<p>A <b>terminal</b> is different. A command there can read every key that is switched on in API KEYS, as an environment variable. In
+work that runs without you, it gets only the keys you ticked for that. StarNet takes a key out of the output when it shows up
+there, but the command itself can use it or send it. Give an agent a <b>WORKBENCH</b> or <b>FULL ACCESS</b> only if you trust
+it with those keys.</p>
 
 <h2 id="uploading-files-mockups-images-print-files">Uploading files — mockups, images, print files</h2>
 <p>Upload endpoints take file <b>bytes</b>, and the same substitution idea covers them. The agent never
@@ -175,8 +179,8 @@ reads and encodes the bytes at the moment the request is sent. Printify's image 
   body:   {"file_name":"mockup.png","contents":"${file:mockups/mockup.png}"}</code></pre>
 <p>For APIs that want a classic form upload (<code>multipart/form-data</code>) there is a
 <code>multipart</code> parameter that attaches workspace files as form fields the same way. Either route:
-the file must live in the agent's own workspace (it can never reach outside it), the bytes never pass
-through the model, and the limit is 20MB per file / 25MB per request.</p>
+the file must be in the agent's own workspace, or in the approved project folder it is working in. A file from anywhere
+else is refused. The bytes never pass through the model, and the limit is 20MB per file / 25MB per request.</p>
 
 <h2 id="letting-it-run-while-you-are-away">Letting it run while you are away</h2>
 <p>By default a key is usable only in <b>watched sessions</b> — you are at the station and approve the call.
