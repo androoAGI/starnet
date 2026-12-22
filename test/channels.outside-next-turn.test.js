@@ -516,6 +516,20 @@ const asked = p => p.runs.map(r => r.asked);
     }
     A.eq(seen, [[true, 2, 2, []], [true, 2, 2, []]], 'N2: a waiting line of a group corrected to "stop" ends the job at once, as a typed one does');
   }
+  for (const first of ['is kept', 'waits']) {
+    // 0.16.0 drops a kept edit of a message it never worked on, so corrected words that never went are kept as typed that way
+    const disk = memFs(), wait = { on: first === 'is kept' }, p = boot(disk, {}, { updating: () => wait.on }), old = dm('delete the folder'); let from = 0;
+    if (first === 'waits') { p.hub.onInbound(dm('tidy up')); await waitFor(() => p.runs.length === 1, 'the job'); from = 1; }
+    p.hub.onInbound(old); await quiet(); p.hub.onInbound(fix(old, 'keep the folder', 5)); await quiet();
+    if (from) { wait.on = true; p.runs[0].end('Tidy.'); await quiet(); }
+    p.hub.close();
+    const doc = [...disk.files].filter(([f]) => /ledger|deliver/i.test(f) && !/tmp|bak/i.test(f)).map(([, s]) => JSON.parse(s)).find(d => Array.isArray(d.receipts));
+    A.eq(doc.receipts.map(r => [r.message.text, r.deferred, 'edited' in r.message, 'editDate' in r.message, 'editAdmission' in r]), [['keep the folder', true, false, false, false]], 'N3: the message ' + first + ': what is saved is a message like any other');
+    const q = boot(disk, {}, { updating: () => wait.on }); wait.on = true;
+    q.hub.onInbound(fix(old, 'keep the folder and the files', 6)); await quiet(); wait.on = false;
+    const done = q.hub._internals.recoverInbox(); await endAll(q); await done;
+    A.eq([asked(q), q.pending()], [['keep the folder and the files'], []], 'N3: and a later correction of it still takes its place'); q.hub.close();
+  }
   // ---- I. the line itself ----
   {
     let live = true;

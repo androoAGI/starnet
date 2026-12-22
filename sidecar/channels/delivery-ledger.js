@@ -169,7 +169,7 @@ function cleanReceipt(r) {
   if (r.message.edited === true && a && a.v === 1 && (a.state === 'superseded' || a.state === 'accepted')) {
     out.editAdmission = { v: 1, state: a.state };
   }
-  if (r.message.edited === true && r.unsent === true) out.unsent = true;
+  if (r.unsent === true) out.unsent = true;
   return out;
 }
 // a part that is not words (S4): a file read again when it is sent, or the note naming the files that did not come
@@ -914,6 +914,12 @@ function makeDeliveryLedger(deps) {
     }
     return () => { for (const [row, prior] of previous) { if (prior === undefined) delete row.editAdmission; else row.editAdmission = prior; } };
   }
+  // KEPT WORDS THAT WERE CORRECTED BEFORE THEY WENT are saved as typed that way: a version that does not know `unsent` (0.16.0) drops
+  // the edit of a message it never worked on, without a word
+  function asTyped(r) {
+    if (!r.unsent || !r.deferred || r.message.edited !== true) return;
+    r.message = Object.assign({}, r.message); delete r.message.edited; delete r.message.editDate; delete r.editAdmission;
+  }
   const ledger = {
     bootId: bootId,
     limits: limits,
@@ -952,6 +958,7 @@ function makeDeliveryLedger(deps) {
       if (!was && deferred && doc.receipts.filter(r => r.deferred && chatKeyOf(r.channel, r.chatId) === chat).length >= limits.deferredPerChat) return overflow(id, channel, chatId, chat);
       const r = { id: id, channel: channel, chatId: chatId, message: clone(message), ts: now(), attempt: null, deferred: deferred };
       if (was && (was.message.edited !== true || was.unsent)) r.unsent = true;
+      asTyped(r);
       const before = doc.chats[chat] ? clone(doc.chats[chat]) : undefined;
       if (e.route !== undefined || (doc.chats[chat] && doc.chats[chat].dead)) {
         const c = chatRec(chat);
@@ -1027,7 +1034,7 @@ function makeDeliveryLedger(deps) {
     // untried: the run its attempt mark names never began, so the mark goes too and the message still has its first go
     defer(ids, untried) {
       const rows = arr(ids).map(id => receiptById(String(id))).filter(r => r && !r.deferred);
-      for (const r of rows) { r.deferred = true; if (untried === true) r.attempt = null; }
+      for (const r of rows) { r.deferred = true; if (untried === true) r.attempt = null; asTyped(r); }
       if (rows.length) commit('defer');
       return rows.length;
     },
