@@ -962,6 +962,7 @@ test/composer-dictation.test.js
 test/composer-new-chat.test.js
 test/composer-recall.test.js
 test/composer-drafts.test.js
+test/comms-station-lines.test.js
 test/chat-linkify.test.js
 test/chat-code-url-link.test.js
 test/chat-code-copy.test.js

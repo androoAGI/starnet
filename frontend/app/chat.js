@@ -649,6 +649,7 @@ const Chat = (() => {
     if (presenceRunId) card.dataset.runId = presenceRunId;
     // the honest machine time rides the card, so the later telemetry hydration can never swap in wall-clock time
     if (started) card.dataset.ms = String(Math.max(0, Math.round(Channels.elapsedOf(ws.id, Date.now()) || 0)));
+    if (started) card.dataset.waited = String(Math.round(Channels.waitedOf(ws.id, Date.now())));   // ...and so does the time its questions really waited on you
     const liveRoom = steady ? steady.room(card) : 0;   // STEADY VIEW: the room the live card takes, kept until this run compacts (below)
     card.classList.remove('cp-live');
     presenceCurTool = null;
@@ -3191,9 +3192,10 @@ const Chat = (() => {
      under ULTRON's name, so the agent read as saying it). The run's '[steering] …' echo is drawn on the Commander's side,
      labelled MID-RUN, the wire marker stripped. One row for the live echo and every replay of it. */
   function steerRow(text, stamp) {
+    const wire = String(text == null ? '' : text).replace(/^\[steering\] /, ''), station = typeof SteeringMessage !== 'undefined' && SteeringMessage.stationLine(wire);
+    if (station) return sysLine(station);   // the station's own words ride this wire too
     const r = row('user', { stamp: stamp, brief: 'COMMANDER · MID-RUN' });
     r.d.classList.add('steer-echo');
-    const wire = String(text == null ? '' : text).replace(/^\[steering\] /, '');
     const message = typeof SteeringMessage !== 'undefined' ? SteeringMessage.decode(wire) : null;
     r.body.textContent = message ? message.text : wire;
     if (message && message.attachments.length) renderUserAttachments(r.d, message.attachments);
@@ -3252,6 +3254,11 @@ const Chat = (() => {
     else if (tone === 'ask' || tone === 'warn') r.d.classList.add(tone);
     autoscroll();
     return r.d;
+  }
+  // what the station itself said of a run (agent.token's notice): its own line under the reply, kept as the station's in the chat
+  function stationNotice(ws, text, runId) {
+    ws.history.push({ role: 'system', sys: true, content: text, sourceRunId: runId, ts: Date.now() });
+    if (isActiveWs(ws)) sysLine(text);
   }
   /* A GOAL STEP IS THE STATION'S WORDS (org P29-sys, 2026-10-14). The goal loop sends each continuation as a user-role turn
      (GoalLoop.continuationPrompt — that wire text is unchanged), but the Commander never typed it: COMMS shows the step as ONE
@@ -4219,13 +4226,14 @@ const Chat = (() => {
     const sum = card.querySelector('.cp-sum');
     // ONE run, ONE duration (live walkthrough 2026-10-13: "RUN COMPLETE · 89.1s" above a receipt reading 49.3s). The
     // card shows machine time — approval waits excluded, the same number as the receipt — and names the wait apart.
-    const honest = Number(card.dataset.ms) || 0, wall = Number(entry.durationMs) || 0;
+    // Any other time in the record (the station saving, a slow start) is nobody's: only a wait that was timed is named.
+    const honest = Number(card.dataset.ms) || 0, wall = Number(entry.durationMs) || 0, waited = Number(card.dataset.waited) > 1500 ? Number(card.dataset.waited) : 0;
     if (sum) {
       const label = String(sum.textContent || '').split(' · ')[0];
       const bits = [];
       if (honest > 0) {
         bits.push(fmtMs(honest));
-        if (wall - honest > 1500) bits.push(fmtMs(wall - honest) + ' waiting on you');
+        if (waited) bits.push(fmtMs(waited) + ' waiting on you');
       } else if (wall > 0) bits.push(fmtMs(wall));
       const trace = Array.isArray(entry.toolTrace) ? entry.toolTrace : null, notRun = t => (typeof TaskIntent !== 'undefined' && TaskIntent.isGateHeld && TaskIntent.isGateHeld(t)) || deniedResult(t);
       const did = trace && typeof ToolWords !== 'undefined' ? ToolWords.did(trace.map(t => ({ name: t.name, state: !t.isError ? 'ok' : notRun(t) ? 'skip' : 'err' }))) : leadCalls ? leadCalls + (leadCalls === 1 ? ' step' : ' steps') : '';   // the LEAD's tool calls, in the chips' words
@@ -4243,7 +4251,7 @@ const Chat = (() => {
     // chips for THIS run already in the fold? then the lead's per-tool rows would just repeat them.
     const hasChips = Number(card.dataset.chips) > 0 || !!fold.querySelector('.tool-chip');
     // the lead's line tells the footer's time (its record's durationMs is the wall clock, the approval waits inside it)
-    const leadRow = honest > 0 ? Object.assign({}, entry, { durationMs: honest, waitedMs: wall - honest > 1500 ? wall - honest : 0 }) : entry;
+    const leadRow = honest > 0 ? Object.assign({}, entry, { durationMs: honest, waitedMs: waited }) : entry;
     detail.appendChild(telemetryRun(leadRow, 'lead', hasChips));
     children.forEach(child => detail.appendChild(telemetryRun(child, 'worker')));
     fold.appendChild(detail);
@@ -11826,7 +11834,7 @@ const Chat = (() => {
     let runToolsOk = 0, runDeliv = 0, thisRunId = null, streamLost = false;   // streamLost: the reply stream threw without a STOP — this page never saw its run end   // per-run work tally → the "rate the work" beat's size + delivery gate
     // this run's own station.control estop.engage came back OK (its result names the action): the halt it scheduled is what
     // cancels it a moment later, so its stop line says so and offers no TRY AGAIN (a retry would press the E-STOP again)
-    let runPressedEstop = false;
+    let runPressedEstop = false, runNotice = '';   // runNotice: what the station itself said of this run (agent.token's notice)
     let runStartedAt = 0;   // P3.2: this lead run's start wall-clock → the window claimCrew uses to attribute forwarded worker spend
     // the project root THIS run is sent with, captured once: the body, the live reply and every turn it persists use the
     // same value, so a session that joins a project mid-run (path.trust ALWAYS) never re-homes this run's files
@@ -11940,6 +11948,7 @@ const Chat = (() => {
         stationPlaced: (typeof World !== 'undefined' && World.stationCaps) ? World.stationCaps() : [],   // Class Loadouts (shared-gear): station-wide gear for SKILL availability — a desk-only specialist still gets its class skills when the STATION has the gear (tools stay room-scoped via `placed`)
         onRunId: (id, start) => { thisTurnId = TurnMerge.bindStart(ws.history, start, id, turnIds).turnId; liveRunTurns.set(ws.id, { turnId: thisTurnId, sourceRunId: id }); retirePriorRatings(ws.id); thisRunId = id; if (retryDirectiveTurn && !retryDirectiveTurn.sourceRunId) retryDirectiveTurn.sourceRunId = id; if (starterId) StarterStore.started(starterId, id); runStartedAt = Date.now(); try { RUN_META.set(id, { streamId: ws.id, focusVersion: runFocusVersion, isTask: !!isTask, title: (ws && ws.title) || '', directive: String(text || ''), correctionOf: correctionOf, intentOfferText: intentOfferText, fromRecipe: fromRecipe, recipeId: recipeId, agentId: ws.agentId || 'agent', rec: recClaimRun(id, ws.agentId || 'agent') }); if (RUN_META.size > 60) RUN_META.delete(RUN_META.keys().next().value); } catch (_) {} Channels.setRunId(ws.id, id, Date.now()); if (walkedToDesk && Channels.setStatus) Channels.setStatus(ws.id, 'working…'); if (isActiveWs(ws)) { syncStatus(); renderPresence(); } if (typeof Workstreams !== 'undefined') { Workstreams.appendRun(ws.id, id); if (typeof App !== 'undefined' && App.refreshRail) App.refreshRail(); } },
         onToken: d => { acc += d; Channels.appendToken(ws.id, d); if (d && d.indexOf('[steering] ') >= 0) { for (const t of steerEchoesOf(d)) runSteers.push({ text: t, ts: Date.now(), noteId: thisRunId ? sentNowIdFor(ws.id, thisRunId, t, runSteers) : '' }); if (thisRunId) markSentNowLanded(ws.id, thisRunId, d); autoSteerWait.delete(ws.id); steerQueued(ws.id); } if (isActiveWs(ws)) { if (activeLiveRow) activeLiveRow.append(d); if (!isTask) World.say(acc); } if (willSpeak) pushSpeech(false); App.refreshUsage(); },
+        onNotice: words => { runNotice = words; },
         onTerminalReset: () => { clearTimeout(speechTimer); speechTimer = null; speechPendingSince = 0; acc = ''; spokenIdx = 0; Channels.setAcc(ws.id, ''); },
         onUsage: (u) => { if (u && u.model) ranModel = u.model; App.refreshUsage(); },
         // COMMS-PREMIUM: the Channels store still records the pre-formatted STRING (replay/switch-survival is
@@ -12283,6 +12292,7 @@ const Chat = (() => {
       const stoppedHere = interrupted.has(ws.id);   // read before it is consumed: a join this reply asked for is dropped on a stop
       interrupted.delete(ws.id);   // consume the stop flag (whether or not it fired)
       stopSource.delete(ws.id);
+      if (runNotice) stationNotice(ws, runNotice, thisRunId);
       Channels.end(ws.id);
       if (thisRunId) { if (streamLost || interruptedStreams.has(ws.id)) releaseSentNow(ws.id, thisRunId, acc); else settleSentNow(ws.id, thisRunId, acc); }   // SEND NOW lines this run took are settled with it; one it never read goes next (a STOP already gave back the unread ones). A stream that DIED cannot know what its run read: it lets go of them and the station decides
       reconcileSentNow(ws);   // any line on disk this page no longer holds (released just now, or by a teardown) is asked about now

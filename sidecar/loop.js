@@ -2196,7 +2196,7 @@
         let left = null;
         try { left = steerClose(); } catch (e) { failNote('loop.steer.close', e); left = null; }
         const unapplied = Array.isArray(left) ? left.filter(n => String(n == null ? '' : n).trim()).length : 0;
-        if (unapplied) emit('agent.token', { agentId, runId, delta: '\n[steering] ' + unapplied + ' steering note' + (unapplied === 1 ? '' : 's') + ' arrived as this run was ending and ' + (unapplied === 1 ? 'was' : 'were') + ' NOT applied — send ' + (unapplied === 1 ? 'it' : 'them') + ' as a new message.\n' });
+        if (unapplied) { const notice = unapplied + ' steering note' + (unapplied === 1 ? '' : 's') + ' arrived as this run was ending and ' + (unapplied === 1 ? 'was' : 'were') + ' NOT applied — send ' + (unapplied === 1 ? 'it' : 'them') + ' as a new message.'; emit('agent.token', { agentId, runId, delta: '\n\n(' + notice + ')\n', notice }); }
       }
       bookToolCosts();
       // A3/Lane5: surface WHY the model stopped when it's a truncation/policy stop, ADDITIVELY — on BOTH the return

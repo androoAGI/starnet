@@ -1,6 +1,6 @@
 /* node test/channels.steer-reply.test.js — a steered Telegram reply (bug e903a199).
-   The loop echoes a folded steering note as ONE token delta, '\n[steering] <note>\n' (loop.js foldSteerNotes), and
-   the NOT-applied notice at a run's end the same way. The hub buffered every delta raw, so the phone got the internal
+   The loop echoes a folded steering note as ONE token delta, '\n[steering] <note>\n' (loop.js foldSteerNotes); the
+   NOT-applied notice at a run's end is a plain sentence of its own. The hub buffered every delta raw, so the phone got the internal
    marker as prose with the answer before the note and the answer after it glued around it. Drives a REAL hub with a
    fake runOnce that emits exactly the loop's wire shapes. */
 'use strict';
@@ -53,9 +53,9 @@ async function run() {
   // ---- 3. the NOT-applied notice at the run's end is still said, readably ----
   {
     const note = '1 steering note arrived as this run was ending and was NOT applied — send it as a new message.';
-    const sends = await replyFor(['Done.', '\n[steering] ' + note + '\n']);
+    const sends = await replyFor(['Done.', '\n\n(' + note + ')\n']);
     A.eq(sends.length, 1, 'one reply');
-    A.eq(sends[0].trim(), 'Done.\n\n↪ ' + note, 'the unapplied warning survives as its own line');
+    A.eq(sends[0].trim(), 'Done.\n\n(' + note + ')', 'the unapplied warning survives as its own line, without the arrow of a note of yours');
   }
   // ---- 4. ordinary deltas are untouched (byte-identical joins, a "[steering]" mid-line is just text) ----
   A.eq(joinReplyDelta('Hello ', 'Commander'), 'Hello Commander', 'plain join');

@@ -121,6 +121,8 @@ function host(runId) {
     A.ok(hasNote(provider.requests[1], 'steer #1') && hasNote(provider.requests[2], 'steer #2'), 'each extension carried the note that arrived during the previous final');
     const unapplied = seq.filter(e => e.name === 'agent.token' && /1 steering note arrived as this run was ending and was NOT applied/.test(e.payload.delta || ''));
     A.eq(unapplied.length, 1, 'the third note is named in the transcript as NOT applied (never silently dropped)');
+    A.eq([unapplied[0].payload.delta, unapplied[0].payload.notice], ['\n\n(' + unapplied[0].payload.notice + ')\n', '1 steering note arrived as this run was ending and was NOT applied — send it as a new message.'],
+      'in the station\'s own words (notice), never on the wire of your notes ([steering])');
     A.eq(h.post('x').status, 409, 'and the buffer is closed');
   }
 

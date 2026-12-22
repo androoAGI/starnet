@@ -110,6 +110,7 @@
     "properties": [
       "agentId",
       "delta",
+      "notice",
       "runId"
     ]
   },

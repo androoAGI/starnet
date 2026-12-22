@@ -5,7 +5,8 @@
    picking, deleting and saving a chat lifted beside them. Stand-ins are at the edges only:
      - the station answers over fetch (`station`): it keeps who every uploaded file was stored for, every run it was asked for
        (a run stays open until the test ends it), its groups and the rows it wrote; station.hold(route) makes it slow there and
-       station.refuse says no there ('/api/groups send' is one operation of a route);
+       station.refuse says no there ('/api/groups send' is one operation of a route). A chat's rows are kept by the real
+       transcript store and answered with the identity the real station gives them (transcriptstore.js, turn-dual.js);
      - localStorage is `disk`; the microphone is a recognizer the test speaks through (page.mic()).
    A second open({ disk, station }) is the same person closing StarNet and opening it again.
 
@@ -13,10 +14,14 @@
    Drivers: chat(title, agent) makes a chat with a past, go(chat) opens it from the rail, type / press / send / attach work
    the message box, and box() / files() / lines() / toasts read the screen. Drawing is not covered: every size reads 0. */
 'use strict';
-const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
+const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), crypto = require('node:crypto');
 const Dom = require('./page-dom.js');
 const { functionSourceIn } = require('./source.js');
 const Slash = require('../../sidecar/slash.js');
+const { makeTranscriptStore } = require('../../sidecar/transcriptstore.js');
+const { makeMemoryTranscriptIo } = require('../../sidecar/transcript-history.js');
+const { makeRunTranscript } = require('../../sidecar/transcript-run.js');
+const Dual = require('../../sidecar/turn-dual.js');
 
 const ROOT = path.join(__dirname, '..', '..');
 const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -47,7 +52,10 @@ const reply = (body, status = 200) => new Response(JSON.stringify(body), { statu
 
 /* the station: what it was asked, and what it keeps */
 function makeStation() {
-  const s = { uploads: [], removed: [], runs: [], groups: new Map(), rows: new Map(), asked: [], refuse: new Map(), crew: [], skills: [] }, held = new Map();
+  const s = { uploads: [], removed: [], runs: [], groups: new Map(), asked: [], refuse: new Map(), crew: [], skills: [], late: 0 }, held = new Map();   // late: how far its clock was moved on (page.pass)
+  const now = () => Date.now() + s.late, live = new Set(), dual = Dual.make({ now, hash: text => crypto.createHash('sha256').update(text).digest('hex') });
+  s.store = makeTranscriptStore({ io: makeMemoryTranscriptIo(), clock: { now }, live: () => live, pick: dual.pick });
+  const project = (chat, rows) => dual.project(chat, rows, { liveRunIds: live });
   // hold(route) -> release(): requests to that route wait until then
   s.hold = route => { let open; const gate = new Promise(done => { open = done; }); held.set(route, gate); return () => { if (held.get(route) === gate) held.delete(route); open(); return settle(); }; };
   s.answer = async (url, init) => {
@@ -67,22 +75,29 @@ function makeStation() {
       const id = 'run-' + (s.runs.length + 1), enc = new TextEncoder(); let out;
       const stream = new ReadableStream({ start(c) { out = c; } });
       const line = (name, payload) => { try { out.enqueue(enc.encode(JSON.stringify({ name, payload: Object.assign({ runId: id, agentId: body.agentId }, payload) }) + '\n')); } catch (_) { /* stopped */ } return settle(); };
-      const last = body.messages[body.messages.length - 1];
-      const run = { id, body, agent: body.agentId, chat: body.streamId, said: String(last.content), files: (last.attachments || []).map(a => a.path), line,
-        async end(text, reason) { if (text) await line('agent.token', { delta: text }); s.write(body.streamId, 'assistant', text || ''); await line('agent.run.end', { reason: reason || 'done' }); try { out.close(); } catch (_) {} return settle(); } };
-      if (init.signal) init.signal.addEventListener('abort', () => { try { out.error(init.signal.reason); } catch (_) {} });
-      s.runs.push(run);
-      s.write(body.streamId, 'user', last.content, { turnId: body.turnId, ts: body.turnAt || Date.now(), attachments: last.attachments });
-      line('agent.run.start', { model: 'm' });
+      const messages = body.messages.slice(), last = messages[messages.length - 1];
+      // the run's own rows, written by the real writer: what was asked as it starts, what was answered as it ends
+      const writer = body.streamId && makeRunTranscript({ store: s.store, streamId: body.streamId, agentId: body.agentId, runId: id, turnId: () => body.turnId, stamp: true, onFailure: (_at, e) => { throw e; } });
+      const run = { id, body, agent: body.agentId, chat: body.streamId, said: String(last.content), files: (last.attachments || []).map(a => a.path), line, writer, messages,
+        async end(text, reason) { if (text) { await line('agent.token', { delta: text }); run.messages.push({ role: 'assistant', content: text }); } live.delete(id); if (writer) writer.drain(run.messages); await line('agent.run.end', { reason: reason || 'done' }); try { out.close(); } catch (_) {} return settle(); } };
+      if (init.signal) init.signal.addEventListener('abort', () => { live.delete(id); try { out.error(init.signal.reason); } catch (_) {} });
+      s.runs.push(run); live.add(id);
+      if (writer) { writer.setDirective({ text: last.content, attachments: last.attachments, kind: 'turn' }); s.store.markPersisted(messages); writer.start(messages); }
+      line('agent.run.start', Object.assign({ model: 'm' }, writer && { turnId: body.turnId, directiveRowId: writer.directiveRow().rowId }));
       return new Response(stream, { status: 200, headers: { 'Content-Type': 'application/x-ndjson' } });
     }
     if (route === '/api/run/steer' && body) return reply({ ok: true, accepted: true });
     if (route === '/api/run/cancel') return reply({ ok: true, cancelled: true });
+    if (route === '/api/consent') return reply({ ok: true, decision: body.decision });
     if (route === '/api/slash/catalog') return reply(Slash.catalog({ skills: s.skills }));
     if (route === '/api/slash/dispatch') { const out = Slash.dispatch(body.input, { skills: s.skills }); return reply(out, out.status || 200); }
-    if (route === '/api/transcript') return reply({ ok: true, turns: (s.rows.get(at.searchParams.get('stream')) || []).slice() });
+    if (route === '/api/transcript') { const chat = at.searchParams.get('stream'); return reply(project(chat, s.store.view('display', chat, { limit: 200 }))); }
+    if (route === '/api/turn-identity') return reply(dual.status());
+    if (route === '/api/turn-identity/retractions') return reply({ streamId: body.streamId, retracted: s.store.cacheRetractions(body.streamId, body.rowIds).retracted });
     // a saved history names its rows by id: the page reads them back here
-    if (route === '/api/transcript/rows') return reply({ streams: body.streams.map(q => { const turns = (s.rows.get(q.streamId) || []).filter(r => q.rowIds.includes(r.rowId)); return { streamId: q.streamId, turns, missing: q.rowIds.filter(id => !turns.some(r => r.rowId === id)), retracted: [], forgotten: [] }; }) });
+    if (route === '/api/transcript/rows') return reply({ streams: s.store.rowsByIdsBatch(body.streams).map((one, i) => Object.assign({}, one, { streamId: body.streams[i].streamId, turns: project(body.streams[i].streamId, one.rows).turns })) });
+    // the station's own record of a finished run (run.record), read for the run's line and receipt
+    if (route === '/api/runs') return reply({ runs: s.runs.filter(r => r.record && r.id === at.searchParams.get('runId')).map(r => Object.assign({ runId: r.id, agentId: r.agent, streamId: r.chat, reason: 'done', outcome: 'succeeded', toolTrace: [], artifacts: [] }, r.record)) });
     if (route === '/api/stt') return reply({ text: s.heard || '' });
     if (route === '/api/file') { const f = s.uploads.find(u => u.path === at.searchParams.get('path') && u.agent === at.searchParams.get('agent')); return f ? new Response(f.text) : reply({ ok: false }, 404); }
     if (route === '/api/groups') return s.group(at.searchParams.get('id'), body);
@@ -102,7 +117,9 @@ function makeStation() {
     if (body.op === 'answerQuestion') { const q = g.questions.find(x => x.id === body.questionId); q.state = 'answered'; q.answer = body.text; }
     return yes(structuredClone(g));
   };
-  s.write = (chat, role, content, extra) => { if (!s.rows.has(chat)) s.rows.set(chat, []); const list = s.rows.get(chat); list.push(Object.assign({ role, content, ts: Date.now(), rowId: list.length + 1 }, extra)); };
+  // a page that is gone took its runs with it: what was written of them is part of their chats now
+  s.cut = () => live.clear();
+  s.write = (chat, role, content, extra) => s.store.append(Object.assign({ streamId: chat, agentId: 'agent', role, content }, extra));
   // the only thing a chat's agent can read is a file stored for that agent
   s.fileFor = p => (s.uploads.find(f => f.path === p) || {}).agent;
   return s;
@@ -123,7 +140,7 @@ async function open(opts) {
   const o = opts || {}, disk = o.disk || new Map(), station = o.station || makeStation(), mics = [];
   const crew = o.crew || [{ id: 'agent', name: 'NOVA', color: '#ffd34a' }, { id: 'mira', name: 'MIRA', color: '#8fd3ff' }, { id: 'finn', name: 'FINN', color: '#b0ffa0' }];
   const { window, document } = Dom.page('<ul id="workstreams"></ul>' + PANEL);
-  station.crew = crew;
+  station.crew = crew; station.cut();
   const page = { saves: 0, focused: '', toasts: [], station, disk, document, gone: false };   // gone: the window is closed, so it writes and asks nothing more
   const store = { getItem: k => disk.has(k) ? disk.get(k) : null, setItem: (k, v) => { if (!page.gone) disk.set(k, String(v)); }, removeItem: k => { if (!page.gone) disk.delete(k); }, key: i => [...disk.keys()][i] ?? null, get length() { return disk.size; } };
   const Recognizer = makeMic(mics), errors = [];
@@ -143,7 +160,7 @@ async function open(opts) {
     StationUI: { notify: (text, cls, cat, extra) => { page.toasts.push({ text: String(text), cls, go: extra && extra.go }); }, flashSave() {}, refreshSave() {}, seenSession() {}, refreshCrew() {} },
     __crew: crew, __page: page
   }));
-  vm.runInContext('var window = globalThis, self = globalThis;', ctx);
+  vm.runInContext('var window = globalThis, self = globalThis; Date.now = (now => () => now() + __page.station.late)(Date.now);', ctx);
   disk.set('starnet.model', disk.get('starnet.model') || 'm');
   for (const rel of SCRIPTS) script(rel).runInContext(ctx);
   vm.runInContext(APP_PART, ctx, { filename: 'app.js (lifted)' });
@@ -176,6 +193,8 @@ async function open(opts) {
     pills: () => [...document.querySelectorAll('#chat-queued .queued-pill')].map(p => p.textContent),
     lines: () => [...document.querySelectorAll('#chat-log .cmsg, #chat-log .sys, #chat-log .nudge')].map(r => r.textContent.replace(/\s+/g, ' ').trim()),
     log: () => document.getElementById('chat-log').textContent,
+    // time passes on the page's clock and the station's (timers stay in real time)
+    pass(ms) { station.late += ms; },
     mic: () => mics[mics.length - 1],
     // leave the page the way a closed window does: hidden, then gone
     async close() { document.visibilityState = 'hidden'; document.hidden = true; document.dispatchEvent(Dom.event('visibilitychange')); window.dispatchEvent(Dom.event('pagehide', { bubbles: false })); page.gone = true; await settle(); },

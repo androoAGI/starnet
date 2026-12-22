@@ -60,8 +60,8 @@ const PAUSED = 2400;   // longer than the pause in typing after which the statio
     await p.send('sum the list'); p.type('and the\ntotals'); await p.sleep(PAUSED);
     let typed = new Map(p.disk); await p.send();
     A.eq(p.box(), '', 'the note went to the running task');
-    const wire = encode(p.station.asked.filter(a => a.route === '/api/run/steer' && a.body).pop().body.message);   // the row the station writes when the task reads it
-    p.station.write(nova.id, 'system', wire, { kind: 'steer', steeringWire: wire, sourceRunId: 'run-1' });
+    const note = p.station.asked.filter(a => a.route === '/api/run/steer' && a.body).pop().body.message;   // the row the station writes when the task reads it
+    p.station.write(nova.id, 'user', note.text, { kind: 'steer', noteId: note.id, steeringWire: encode(note), sourceRunId: 'run-1' });
     A.eq((await crash(p, typed)).box(), '', 'a note the task has read is no draft');
   }
 

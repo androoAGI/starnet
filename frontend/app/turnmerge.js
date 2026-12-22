@@ -638,14 +638,14 @@ function legacyMerge(local, turns) {
   const STEER_LINES = /(?:^|\n)\[steering\] ([^\n]*)\n?/;
   const STEER_START = /(?:^|\n)\[steering\] /;
   function splitSteer(input) {
-    const rows = Array.isArray(input) ? input : [], out = [];
+    const rows = Array.isArray(input) ? input : [], out = [], S = steeringApi();
     for (const row of rows) {
       if (!objectRow(row) || row.role !== 'assistant' || row.sys || typeof row.content !== 'string' || !STEER_START.test(row.content)) { out.push(row); continue; }
       const base = Object.assign({}, row); delete base.rowId; delete base.idFrom;
       const parts = row.content.split(STEER_LINES);   // [prose, note, prose, note, …, prose]
       for (let i = 0; i < parts.length; i++) {
         if (i % 2 === 1) {
-          if (!parts[i].trim()) continue;
+          if (!parts[i].trim() || (S && S.unread(parts[i]))) continue;   // the station's count of notes no run read is nobody's words
           const note = { role: 'user', kind: 'steer', content: '[steering] ' + parts[i] };
           for (const k of ['ts', 'sourceRunId', 'turnId', 'streamId']) if (row[k] !== undefined) note[k] = row[k];
           out.push(note);

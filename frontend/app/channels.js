@@ -158,12 +158,16 @@
   function isBusy(wsId) { const c = peek(wsId); return !!(c && c.busy); }
   function runIdOf(wsId) { const c = peek(wsId); return c ? c.runId : null; }
   function startedAtOf(wsId) { const c = peek(wsId); return c ? c.startedAt : 0; }
+  // the ms the run has spent paused on approvals and questions: closed spans + the still-open one. 0 when it never asked.
+  function waitedOf(wsId, now) {
+    const c = peek(wsId); if (!c) return 0;
+    return c.pausedMs + (c.pausedAt ? Math.max(0, now - c.pausedAt) : 0);
+  }
   // the run's honest elapsed ms at `now` (caller-injected clock): wall-clock since the (re-stamped)
-  // start MINUS time spent paused on approvals (closed spans + the still-open one). 0 when not running.
+  // start MINUS that wait. 0 when not running.
   function elapsedOf(wsId, now) {
     const c = peek(wsId); if (!c || !c.startedAt) return 0;
-    const pausedOpen = c.pausedAt ? Math.max(0, now - c.pausedAt) : 0;
-    return Math.max(0, now - c.startedAt - c.pausedMs - pausedOpen);
+    return Math.max(0, now - c.startedAt - waitedOf(wsId, now));
   }
   function statusOf(wsId) { const c = peek(wsId); return c ? c.status : 'online'; }
   function pendingOf(wsId) { const c = peek(wsId); return c ? c.pending : null; }
@@ -204,7 +208,7 @@
     get: get, peek: peek, has: has,
     begin: begin, end: end, setRunId: setRunId, setStatus: setStatus,
     appendToken: appendToken, setAcc: setAcc, addTool: addTool, addToolCall: addToolCall, addToolResult: addToolResult, setPending: setPending, clearPending: clearPending,
-    isBusy: isBusy, runIdOf: runIdOf, startedAtOf: startedAtOf, elapsedOf: elapsedOf, statusOf: statusOf, pendingOf: pendingOf, runPendingOf: runPendingOf, pendingAllOf: pendingAllOf, allPending: allPending,
+    isBusy: isBusy, runIdOf: runIdOf, startedAtOf: startedAtOf, elapsedOf: elapsedOf, waitedOf: waitedOf, statusOf: statusOf, pendingOf: pendingOf, runPendingOf: runPendingOf, pendingAllOf: pendingAllOf, allPending: allPending,
     anyBusy: anyBusy, busyCount: busyCount, busyIds: busyIds, pendingIds: pendingIds, snapshot: snapshot,
     setComposeTarget: setComposeTarget, composeTarget: composeTarget,
     drop: drop, reset: reset

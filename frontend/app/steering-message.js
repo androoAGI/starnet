@@ -37,6 +37,12 @@
     for (const match of notes) if (sameWire(match[1], wire)) return true;
     return false;
   }
+  /* THE STATION WRITES ON THIS WIRE TOO, and what it says is never the person's note: a background process that ended while the
+     agent worked ('[harness] …', sidecar/shellbg.js), and, in chats saved by 0.16 and before, how many notes a run ended without
+     reading (it rides beside the reply now: agent.token's notice). stationLine -> its words, '' for a note of the person's. */
+  const line = wire => String(wire == null ? '' : wire).replace(/^\[steering\] /, '');
+  const unread = wire => /^\d+ steering notes? arrived as this run was ending and (?:was|were) NOT applied\b/.test(line(wire));
+  const stationLine = wire => unread(wire) ? line(wire) : /^\[harness\] /.test(line(wire)) ? line(wire).slice(10) : '';
   // Text-only history consumers (the paired device) must never show transport JSON as agent prose.
   function displayRows(rows) {
     const out = [];
@@ -56,5 +62,5 @@
     }
     return out;
   }
-  return { normalize, encode, decode, sameWire, containsWire, displayRows, MAX_TEXT };
+  return { normalize, encode, decode, sameWire, containsWire, displayRows, unread, stationLine, MAX_TEXT };
 });
