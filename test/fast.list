@@ -608,6 +608,7 @@ test/qa-cartographer.test.js
 test/golden.test.js
 test/audit-gaze-proof.test.js
 test/qa-beginner.test.js
+test/qa-habits.test.js
 test/qa-installed-first-run.test.js
 test/qa-installed-link-transport.test.js
 test/qa-janitor.test.js

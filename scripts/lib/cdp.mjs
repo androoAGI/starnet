@@ -27,12 +27,14 @@ export function findChrome() {
 }
 
 // Launch a headless Chrome with the CDP endpoint open. Returns the child process.
-export function launchChrome({ cdpPort, win = '1440,900', profileDir }) {
+// scrollbars: true keeps the real ones, which take room from the text beside them (every picture tool hides them).
+// args: extra command-line switches.
+export function launchChrome({ cdpPort, win = '1440,900', profileDir, scrollbars = false, args = [] }) {
   const chrome = findChrome();
   const proc = spawn(chrome, [
     '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
-    '--hide-scrollbars', '--mute-audio', `--remote-debugging-port=${cdpPort}`,
-    `--window-size=${win}`, `--user-data-dir=${profileDir}`,
+    ...(scrollbars ? [] : ['--hide-scrollbars']), '--mute-audio', `--remote-debugging-port=${cdpPort}`,
+    `--window-size=${win}`, `--user-data-dir=${profileDir}`, ...args,
     'about:blank',
   ], { stdio: 'ignore' });
   return { proc, chrome };
