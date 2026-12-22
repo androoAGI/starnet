@@ -41,6 +41,9 @@ const GO = [
   'Should I create the repo? What should I name it?', "Want me to fix it now, or when you're back?", 'Should I update the file, which is out of date?', 'I found 3 issues. Want me to fix them? Which first?', 'Shall I send it to Bob, who asked for it?',
   'Should I book it for Friday? What time works?', 'Want me to run it - which takes about a minute?', 'Want me to go ahead and deploy? How does Friday sound?', 'Want me to write the post? Who is it for?', 'Shall I set it up? Which folder? What name?',
   'Can I draft it? What tone should it have?', 'Shall I set it up?\n\nWhich folder should I use?', 'Do you want a chart too? Which numbers matter most?',
+  // … with a remark, a lead-in, a list number or more questions between the two (0.16.0 kept the tools here)
+  'Want me to create the repo? It takes a minute.\n\nWhat should I name it?', 'Want me to create the repo?\n\nIf so, what should I name it?', 'Want me to build it?\n\n1. What should I call it?\n2. Which colours should I use?',
+  'Would you like me to build the page? Here is what I need to know:\n\nWhat should I call it?', 'Shall I book it? The price is $240.\n\nWhich card should I use?', 'Want me to build it?\n\n- What should I call it?\n- Which colours should I use?\n- Where should I put it?\n- When do you need it?\n- Who is it for?',
   // offers whose verb no list held
   'I can restart the server for you.', 'I can convert it to PDF for you.', 'I can rebuild it if you like.', 'I could shorten it for you.', 'I can arrange a call for you.', 'Happy to put together a summary of the thread.', 'I can merge the two branches.'
 ];
@@ -54,6 +57,7 @@ const TALK = [
   'Hi! How can I help?', 'Who should I send it to?', 'Which one do you want?', 'What should I call it?', 'When do you need it?', "I'd split it into files. How many do you want?",
   // … and the question before them asks for no go either
   'Did that help? What should we do next?', 'Any questions? What would you like to do next?', 'Is that clear?\n\nWhich part should change?', 'How are you? What can I help with today?', 'Happy to help! What would you like to work on?', 'Anything else? What is next?',
+  'Did that help? I cleaned up three files.\n\nWhat should we do next?', 'All done. Anything else? If not, what is next on your list?', 'How are you? I am fine. What are you up to today?', 'I sent it. What should I do next?',
   // a question taken back, answered or doubted by what follows it
   'Should I have used tabs? Anyway, the file is saved.', "Can I fix it? I'm not sure I can fix that from here.", 'Want a summary? Here it is: three pages, two charts.', 'Could I run it? I already did.',
   // statements, reports and what an agent can now reach

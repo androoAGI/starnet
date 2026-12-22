@@ -62,7 +62,7 @@
   }
   function offeredWork(agentText) {
     let tail = withoutFooter(String(agentText == null ? '' : agentText).trim().slice(-2400).toLowerCase()).slice(-400);   // the offer is the reply's closing question, not something said mid-way
-    for (let n = 0; tail && n < 4; n++) {
+    for (let n = 0; tail && n < 12; n++) {
       const lastLine = tail.slice(tail.lastIndexOf('\n') + 1) || tail;
       const before = tail.slice(0, tail.length - lastLine.length);
       const endsQ = /\?\s*[)"'*_`]*\s*$/.test(tail);
@@ -71,9 +71,9 @@
       if ((endsQ && OFFER.test(lead)) || ASK_WORD.test(plain(lastLine))) return true;
       if (!open) return declaredOffer(lastLine, before) || yesMovesWork(before, lastLine);
       // "Who should I send it to?" asks for content: a bare yes answers nothing there. It answers the question right before it,
-      // when there is one: "Should I create the repo? What should I name it?" is still an offer to create it
-      tail = (before + lead).trim();
-      if (!/\?[)"'*_`]*$/.test(tail)) return false;
+      // when there is one: "Should I create the repo? What should I name it?" is still an offer to create it, also with a remark,
+      // an "If so," or a list number between the two
+      tail = before + lead; tail = tail.slice(0, tail.lastIndexOf('?') + 1);
     }
     return false;
   }
