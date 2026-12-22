@@ -86,11 +86,15 @@
     // RUNS: the append-only run history (GET /api/runs), with each run's transcript lazy-expandable inline.
     // Each loader re-queries its host by id after the await so a panel closed mid-fetch is a safe no-op (mirrors
     // loadMemoryCore), and only ever writes its OWN section host — never a sibling's.
-    async function loadRuns() {
+    // `quiet` = a run ended while the page was open: the list is read again without a word, and an unfolded list stays unfolded.
+    async function loadRuns(quiet) {
       const host = body.querySelector('#lb-list'); if (!host) return;
       try {
         const j = await Harness.api.get('/api/runs?agent=' + encodeURIComponent(agentId) + '&limit=100');
         const h = body.querySelector('#lb-list'); if (!h) return;
+        if (quiet && reading()) { late = true; return; }   // a transcript opened while this was on its way
+        const unfolded = !!h.querySelector('#lb-chat-fold[aria-expanded="true"]');
+        late = false;
         // the station's own housekeeping (suggested tasks, summaries) runs under the lead's id: never a reply the agent gave
         const runs = ((j && j.runs) || []).filter(r => r && !r.internal);
         // PRACTICAL FOLD: every chat message is a run, so an interactive station's history is mostly talk-only
@@ -118,11 +122,12 @@
           fold.setAttribute('aria-expanded', String(!rowsEl.hidden));
           fold.textContent = foldLabel(!rowsEl.hidden);
         });
+        if (fold && unfolded) fold.click();
         // H3.2: a run opens its durable transcript (GET /api/transcript?stream=) inline — toggle + lazy-load.
         const toggleTx = async (row) => {
           const tx = row.querySelector('.lb-tx'); if (!tx) return;
           const btn = row.querySelector('.lb-tx-btn');
-          if (!tx.hidden) { tx.hidden = true; row.classList.remove('tx-open'); if (btn) { btn.setAttribute('aria-expanded', 'false'); btn.textContent = '▸ transcript'; } return; }
+          if (!tx.hidden) { tx.hidden = true; row.classList.remove('tx-open'); if (btn) { btn.setAttribute('aria-expanded', 'false'); btn.textContent = '▸ transcript'; } if (late && !reading()) loadRuns(true); return; }
           tx.hidden = false; row.classList.add('tx-open'); if (btn) { btn.setAttribute('aria-expanded', 'true'); btn.textContent = '▾ transcript'; }
           if (tx.dataset.loaded) return;
           tx.innerHTML = '<div class="mc-detail"><span class="loading">loading transcript…</span></div>';
@@ -144,7 +149,7 @@
           const btn = row.querySelector('.lb-tx-btn');
           if (btn) btn.addEventListener('click', ev => { ev.stopPropagation(); toggleTx(row); });
         });
-      } catch (_) { const h = body.querySelector('#lb-list'); if (h) h.innerHTML = '<div class="mc-detail">sidecar offline — start it to see run history.</div>'; }
+      } catch (_) { const h = body.querySelector('#lb-list'); if (h && !quiet) h.innerHTML = '<div class="mc-detail">sidecar offline — start it to see run history.</div>'; }
     }
     // SLAG: the unproductive-run post-mortems (World.slagLog), synchronous — no fetch, just the live ring.
     function loadSlag() {
@@ -154,15 +159,29 @@
       host.innerHTML = slag.length ? slag.map(slagRow).join('') : '<div class="fb-empty">No issues reported.</div>';
     }
     // INSIGHTS: aggregate outcomes folded from the run history (GET /api/insights). H3.3.
-    async function loadInsights() {
+    async function loadInsights(quiet) {
       const host = body.querySelector('#lb-insights'); if (!host) return;
       try {
         const j = await Harness.api.get('/api/insights?agent=' + encodeURIComponent(agentId) + '&internal=0');
         const h = body.querySelector('#lb-insights'); if (h) h.innerHTML = insightsHtml(j);
-      } catch (_) { const h = body.querySelector('#lb-insights'); if (h) h.innerHTML = '<div class="mc-detail">sidecar offline — start it to see insights.</div>'; }
+      } catch (_) { const h = body.querySelector('#lb-insights'); if (h && !quiet) h.innerHTML = '<div class="mc-detail">sidecar offline — start it to see insights.</div>'; }
     }
     // all three hosts exist up-front in the one section, so load each once — no tab gating.
+    // LEFT OPEN, RECORD FOLLOWS THE WORK (0.17 live look, 2026-12-22): it kept the run count it was opened with. A run that ends is
+    // read again; a transcript being read stays open and the list waits for it.
+    let late = false, followTimer = 0;
+    const reading = () => !!body.querySelector('#lb-list .tx-open');
+    const follow = () => {
+      if (!listEl || !listEl.isConnected) { U.bus.off('agent.run.end', follow); return; }
+      clearTimeout(followTimer);
+      followTimer = setTimeout(() => {
+        if (!listEl.isConnected) return;
+        if (reading()) late = true; else loadRuns(true);
+        loadSlag(); loadInsights(true);
+      }, 900);
+    };
     loadRuns(); loadSlag(); loadInsights();
+    if (typeof U !== 'undefined' && U.bus) U.bus.on('agent.run.end', follow);
     }
 
     return { sections, wire };

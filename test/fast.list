@@ -2090,3 +2090,4 @@ test/fs-exclusive-create-199.test.js
 test/sse-stream.test.js
 test/test-shared-kits.test.js
 test/prep-017-seams.test.js
+test/open-window-follows.test.js

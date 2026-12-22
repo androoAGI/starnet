@@ -495,6 +495,43 @@
         for (const part of ['.rt-grants', '.rt-access', '.rt-image-access']) el.querySelector(part).replaceWith(view.querySelector(part));
       }
     }
+    /* A SCHEDULE THAT STARTS OR ENDS WHILE THIS WINDOW IS OPEN shows on its row (it said "scheduled, never run" until someone reopened
+       the window). Only the facts above a row's keys, and which keys it has: an open MANAGE, an editor, a history or a key waiting for its
+       second press stays exactly as it is. */
+    function repaintFacts(jobs) {
+      const byId = new Map(jobs.map(j => [j.id, j]));
+      const view = document.createElement('div');
+      for (const el of listEl.querySelectorAll('.mc-row')) {
+        const job = byId.get(el.dataset.id);
+        if (!job) continue;
+        view.innerHTML = row(job);
+        const next = view.querySelector('.mc-row'), acts = el.querySelector('.mc-acts'), nextActs = next.querySelector('.mc-acts');
+        el.dataset.on = next.dataset.on;
+        for (const act of ['run', 'history', 'toggle']) {
+          const key = acts.querySelector('button[data-act="' + act + '"]'), want = nextActs.querySelector('button[data-act="' + act + '"]');
+          if (key && !want) key.remove(); else if (key && key.disabled !== want.disabled) key.replaceWith(want);
+        }
+        while (el.firstElementChild !== acts) el.firstElementChild.remove();
+        while (next.firstElementChild !== nextActs) el.insertBefore(next.firstElementChild, acts);
+      }
+    }
+    // what a full paint shows beyond the rows: the switch, the stop, the storage, and which schedules there are
+    const paintKey = j => JSON.stringify([!!j.enabled, !!j.halted, !!j.degraded, !!(j.scheduler && j.scheduler.held), j.jobs.map(x => x.id)]);
+    let painted = '', shown = false, stopLive = null;
+    function onLive(snap) {
+      if (!listEl.isConnected) { if (shown && stopLive) { stopLive(); U.bus.off('cron.fire', reread); U.bus.off('cron.result', reread); stopLive = null; } return; }
+      shown = true;
+      const j = snap && !snap.error && snap.data;
+      if (!j || fullRead) return;   // a full paint is on its way with a newer read
+      if (paintKey(j) !== painted && !listEl.querySelector('.rt-edit, .rt-resched, .rt-hist, .rt-manage[open]')) { refresh(); return; }
+      listedJobs = j.jobs;
+      repaintFacts(j.jobs);
+    }
+    function reread() { if (listEl.isConnected) QuerySpine.refresh('cron').catch(() => {}); else onLive(null); }
+    if (typeof QuerySpine !== 'undefined' && QuerySpine.subscribe) {
+      stopLive = QuerySpine.subscribe('cron', onLive, { immediate: false, refresh: false });
+      U.bus.on('cron.fire', reread); U.bus.on('cron.result', reread);
+    }
     let refreshId = 0, fullRead = false;
     listEl.addEventListener('starnet:roster-saved', () => {
       if (fullRead || listedJobs.some(j => !j.noAgent && j.unattendedGrants?.length)) refresh(true);
@@ -514,6 +551,7 @@
         const jobs = (j && j.jobs) || [];
         if (!fullRead) { repaintAccess(jobs); return; }
         listedJobs = jobs;
+        painted = paintKey(Object.assign({}, j, { jobs }));
         scheduleLines = jobs.some(job => job?.runsLine) ? startLines() : [];
         // the live cronArmed — feeds the create-confirm's honest arm-state line. A HALTED scheduler is not armed no
         // matter what the intent flag says, or the create-confirm promises a fire that an E-STOP is holding down.
@@ -601,7 +639,7 @@
         if (id !== refreshId) return;
         if (!fullRead) { repaintAccess([]); return; }
         schedulerArmed = false;
-        listedJobs = [];
+        listedJobs = []; painted = '';
         const createState = body.querySelector('#rt-create-state');
         if (createState) createState.textContent = 'Scheduling status could not be checked. Reconnect to the station before relying on an automatic run.';
         listEl.innerHTML = '<div class="mc-detail">sidecar offline — start it to manage routines.</div>';

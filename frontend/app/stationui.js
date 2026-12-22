@@ -7572,6 +7572,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     let painted = {}, paintedEnv = {};
     const enable = value => { if (saveBtn) saveBtn.disabled = !value; if (resetBtn) resetBtn.disabled = !value; };
     enable(false);
+    const paintSpent = (st) => {
+      const today = fmtUsd(st && st.spentToday), life = fmtUsd(st && st.lifetime);
+      const runs = (st && typeof st.runs === 'number') ? st.runs : 0;
+      spendEl.innerHTML = '<span class="bg-stat"><span class="bg-stat-k">SPENT TODAY</span><b>' + today + '</b></span>' +
+        '<span class="bg-stat"><span class="bg-stat-k">LIFETIME</span><b>' + life + '</b><span class="dim">' + runs + ' run' + (runs === 1 ? '' : 's') + '</span></span>';
+      spendEl.classList.toggle('bg-stats', true);
+    };
     // paint the inputs + spend readout + reset visibility from a /api/budget/status payload.
     const paint = (st) => {
       if (!st || !st.caps || !BG_KEYS.every(k => typeof st.caps[k] === 'number' && Number.isFinite(st.caps[k]) && st.caps[k] >= 0)) throw new Error('invalid budget response');
@@ -7648,13 +7655,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
               // only for an item that can sit inside the day (e9bffd538: one older than 24 hours pauses nothing)
               '. Limits you chose refuse paid calls until this is settled; the shipped daily limit counts it at its estimate, and pauses routines and other unattended work while the charge is from the last 24 hours. Settle ' + (open === 1 ? 'it' : 'each') + ' below.' + floor
             : 'Spend history unavailable — the spend record could not be read, so your spending limits can’t be checked. Restart StarNet; if this stays, the spend files in your workspaces folder are damaged.';
-      } else if (spendEl) {
-        const today = fmtUsd(st && st.spentToday), life = fmtUsd(st && st.lifetime);
-        const runs = (st && typeof st.runs === 'number') ? st.runs : 0;
-        spendEl.innerHTML = '<span class="bg-stat"><span class="bg-stat-k">SPENT TODAY</span><b>' + today + '</b></span>' +
-          '<span class="bg-stat"><span class="bg-stat-k">LIFETIME</span><b>' + life + '</b><span class="dim">' + runs + ' run' + (runs === 1 ? '' : 's') + '</span></span>';
-        spendEl.classList.toggle('bg-stats', true);
-      }
+      } else if (spendEl) paintSpent(st);
       paintUnsettled(st);
       paintPools(st);
       readUsage(Array.isArray(st.unsettled) ? st.unsettled.length : 0);
@@ -7834,6 +7835,22 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const refresh = () => Harness.api.get('/api/budget/status').then(paint)
       .catch(() => { loaded = false; enable(false); if (spendEl) spendEl.textContent = 'spend unavailable'; readUsage(); });   // never paint an error body as $0 spend
     refresh();   // paint() reads the usage calendar too (readUsage), so the two are never out of step
+    // USAGE left open follows the work: a run that ends is in SPENT TODAY and the calendar without reopening the page. Only those two:
+    // a limit being typed stays, and while a charge is unknown the page keeps what it says until it is settled.
+    let rereadTimer = 0;
+    const onRunEnd = () => {
+      if (!form.isConnected) { U.bus.off('agent.run.end', onRunEnd); return; }
+      clearTimeout(rereadTimer);
+      rereadTimer = setTimeout(() => {
+        if (!loaded || !form.isConnected || !spendEl || !spendEl.classList.contains('bg-stats')) return;
+        Harness.api.get('/api/budget/status').then(st => {
+          const acc = st && st.accounting;
+          if (!st || (acc && (!acc.complete || !acc.durable))) return;
+          paintSpent(st); readUsage(0);
+        }).catch(() => {});
+      }, 900);
+    };
+    U.bus.on('agent.run.end', onRunEnd);
     if (saveBtn) saveBtn.addEventListener('click', () => {
       if (!loaded) return;
       const payload = {};

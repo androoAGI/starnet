@@ -16,7 +16,7 @@ const harness = (status) => {
     appendChild(c) { this.children.push(c); return c; }, setAttribute(k, v) { this.attrs[k] = String(v); }, addEventListener(k, fn) { this[k] = fn; }, focus() {} }; return n; };
   const nodes = new Map(), node = id => { if (!nodes.has(id)) nodes.set(id, mkNode(id)); return nodes.get(id); };
   const posts = [];
-  vm.runInNewContext(code + ';wireBudget(body)', { body: { querySelector: node }, Harness: { api: { get: async () => status, post: async (u, b) => { posts.push([u, b]); return { ok: true, j: status }; } } },
+  vm.runInNewContext(code + ';wireBudget(body)', { U: { bus: { on() {}, off() {} } }, body: { querySelector: node }, Harness: { api: { get: async () => status, post: async (u, b) => { posts.push([u, b]); return { ok: true, j: status }; } } },
     fmtUsd: n => '$' + n, sfx() {}, document: { createElement: mkNode, createTextNode: t => ({ textContent: String(t) }) } });
   return { node, posts };
 };
