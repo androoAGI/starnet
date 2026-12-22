@@ -4037,8 +4037,9 @@ const WorldModel = (() => {
       return { ok: true };
     }
 
-    // Whole-layout changes use the same single-step history and invalidation as ordinary REFIT edits. Assemble and validate before touching the live doc.
+    const startHistory = () => { undoStack.length = redoStack.length = 0; };   // UNDO starts here: what setup placed is not the person's edit
     const asItCame = aid => { const came = makeStation(WorldModel.starterDoc()), floor = d => JSON.stringify([d.rooms, d.order, d.props, d.belts, d.edges, d.links, Object.assign({}, d.meta, { createdAt: 0 })]); if (aid) came.ensureWorkstation(aid); return floor(serialize()) === floor(came.serialize()); };
+    // Whole-layout changes use the same single-step history and invalidation as ordinary REFIT edits. Assemble and validate before touching the live doc.
     function replaceLayout(layout, setup) {
       if (!layout || layout.schema !== 'starnet.station' || !Array.isArray(layout.props) || !layout.rooms) return fail('BAD_LAYOUT');
       const candidate = migrate(clone(layout));
@@ -4070,8 +4071,7 @@ const WorldModel = (() => {
       const next = makeStation(candidate);
       const owners = [...new Set(doc.props.filter(p => p.agentId).map(p => p.agentId))];
       for (const aid of owners) {
-        const placed = next.ensureWorkstation(aid);
-        if (!placed.ok) return placed;
+        const placed = next.ensureWorkstation(aid); if (!placed.ok) return placed;
       }
       const prepared = next.serialize();
       prepared.meta.createdAt = doc.meta.createdAt;
@@ -4174,8 +4174,8 @@ const WorldModel = (() => {
       restoreEmit(cur, fwd, d);
       return { ok: true, label: fwd._label || d.word, rects: d.rects.length ? d.rects : d.at };
     }
-    const canUndo = () => undoStack.length > 0, canRedo = () => redoStack.length > 0;
-    const startHistory = () => { undoStack.length = redoStack.length = 0; };   // UNDO starts here: what setup placed is not the person's edit
+    const canUndo = () => undoStack.length > 0;
+    const canRedo = () => redoStack.length > 0;
 
     /* ---------- projection → the v7 MAP-shaped geometry the bake consumes ---------- */
     function projectGeometry(walls = {}, walkOnly = false) {
