@@ -96,4 +96,21 @@ for (const file of sheets) {
 A.ok(/html select:not\(\.comms-agent-select\)\s*\{[^}]*appearance:\s*none/s.test(css),
   'native <select> still renders with appearance:none + the drawn phosphor chevron');
 
+// ---- 5. a key armed for its second press stays readable inside a window ------------------
+// vector.css paints every window key as a metal cap with !important; the canonical armed skin (dark letters on --bad) has to
+// out-rank it there, or SURE? is dark letters on a dark key. Every key of the canonical skin that a cap rule names is listed.
+{
+  const feat = fs.readFileSync(path.join(root, 'frontend', 'css', 'app-features.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const vec = fs.readFileSync(path.join(root, 'frontend', 'css', 'vector.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const win = '#screen-game #terms .term:not(.pw) :is(';
+  const cap = vec.split('\n').filter(l => l.includes(win + '.bb,')).join('\n');
+  A.ok(cap.includes('.q-dismiss'), 'the window key caps are still one list in vector.css');
+  const canon = (feat.match(/\n\.mkt-del\.armed,[^{]*\{/) || [''])[0];
+  const armed = (feat.match(/html body\.vx[^\n]*#terms \.term:not\(\.pw\) :is\(([^)]*)\)\.armed \{([^}]*)\}/) || []);
+  A.ok(/color: var\(--ink\) !important; background: var\(--bad\) border-box !important/.test(armed[2] || ''), 'an armed key in a window is dark letters on the red fill');
+  for (const k of [...new Set((canon.match(/\.[\w.-]+(?=\.armed)/g) || []))]) {
+    if (cap.includes(k.split('.')[1] === 'bb' ? '.bb,' : k + ',')) A.ok((armed[1] || '').includes(k), 'the armed skin out-ranks the cap for ' + k);
+  }
+}
+
 A.report('control-floor-theming.test');
