@@ -3045,7 +3045,7 @@ const widgetsDeleting = new Set();
 // durable+recovery discipline as notebookStore. workshopOf(agentId) is the pure predicate the consent broker
 // consults (W1): an autonomous, jail-scoped WRITE clears the cache tier ONLY for a granted agent.
 const workshopStore = makeWorkshopStore({
-  fs: fs, path: path, workspaces: WORKSPACES, writeDurable: writeFileDurable,
+  fs: fs, path: path, workspaces: WORKSPACES, writeDurable: writeFileDurable, closedNote: id => { try { return closedRunNote(id); } catch (e) { failNote('workshop.closed', e); return ''; } },
   onRecover: (key, file) => console.warn('[workshop] recovered ' + file + ' from .bak last-known-good after a torn/corrupt main.'),
   onCorrupt: (key, file) => quarantineCorrupt(file, 'workshop'),
   warn: (...args) => console.warn.apply(console, args)

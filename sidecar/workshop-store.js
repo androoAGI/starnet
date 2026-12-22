@@ -82,7 +82,22 @@ function makeWorkshopStore(deps) {
     onCorrupt: deps.onCorrupt
   });
   const warn = typeof deps.warn === 'function' ? deps.warn : function () {};
+  const closedNote = typeof deps.closedNote === 'function' ? deps.closedNote : function () { return ''; };
   const keyOf = id => 'workshop:' + String(id || 'agent');
+
+  /* free the claim of a dead run. A build cut off on an outside agent (closedNote(runId) = its words, '' = any other run) is never started
+     again by itself: it PARKS with those words, and only a person's re-ask un-parks it. It parks as spent attempts, which 0.16 holds to too. */
+  function freeDeadClaim(b) {
+    const runId = String(b.buildingRunId), note = closedNote(runId);
+    delete b.buildingRunId;
+    if (note) { b.attempts = Math.max(MAX_BUILD_ATTEMPTS, Number(b.attempts) || 0); b.cutRunId = runId; b.cutNote = String(note).slice(0, 1000); }
+  }
+  // true when there was something to un-park. A title the night shift made up again is no person's ask for a cut-off build.
+  function unpark(b, source) {
+    if (!b.attempts || (b.cutNote && source === 'nightshift')) return false;
+    delete b.attempts; delete b.cutRunId; delete b.cutNote;
+    return true;
+  }
 
   // ---- reads (sync, recovery-aware) ----
   function read(agentId) {
@@ -142,11 +157,11 @@ function makeWorkshopStore(deps) {
       // an explicit re-ask for an item that's already lined up is a human "try again" — it UN-PARKS the item
       // (clears failed-build attempts) but never duplicates it.
       const existingById = rec.backlog.find(b => b.id === id);
-      if (existingById) { out = { item: existingById, reason: 'exists' }; if (existingById.attempts) { delete existingById.attempts; return rec; } return undefined; }
+      if (existingById) { out = { item: existingById, reason: 'exists' }; return unpark(existingById, it.source) ? rec : undefined; }
       if (nt) {
         if (rec.deniedTitles.indexOf(nt) >= 0) { out = { item: null, reason: 'discarded' }; return undefined; }   // that work was discarded before
         const dupByTitle = rec.backlog.find(b => normTitle(b.title) === nt);
-        if (dupByTitle) { out = { item: dupByTitle, reason: 'duplicate' }; if (dupByTitle.attempts) { delete dupByTitle.attempts; return rec; } return undefined; }   // already lined up
+        if (dupByTitle) { out = { item: dupByTitle, reason: 'duplicate' }; return unpark(dupByTitle, it.source) ? rec : undefined; }   // already lined up
       }
       const stored = { id: id, title: title, detail: String(it.detail || '').slice(0, 4000), source: String(it.source || 'queued').slice(0, 40), ts: Number(now) || 0 };
       // WHY-THIS provenance (2026-07-17): the grounding quote that justified this job (night-shift GROUNDS,
@@ -180,7 +195,7 @@ function makeWorkshopStore(deps) {
     if (typeof isRunLive !== 'function') return false;
     let changed = false;
     for (const b of rec.backlog) {
-      if (b.buildingRunId && !b.builtRunId && !isRunLive(b.buildingRunId)) { delete b.buildingRunId; changed = true; }
+      if (b.buildingRunId && !b.builtRunId && !isRunLive(b.buildingRunId)) { freeDeadClaim(b); changed = true; }
     }
     return changed;
   }
@@ -230,7 +245,7 @@ function makeWorkshopStore(deps) {
     return durable.update(keyOf(agentId), (cur) => {
       const rec = normalize(cur);
       for (const b of rec.backlog) {
-        if (b.buildingRunId && !b.builtRunId && (typeof isRunLive !== 'function' || !isRunLive(b.buildingRunId))) { delete b.buildingRunId; n++; }
+        if (b.buildingRunId && !b.builtRunId && (typeof isRunLive !== 'function' || !isRunLive(b.buildingRunId))) { freeDeadClaim(b); n++; }
       }
       return n ? rec : undefined;
     }).then(() => n);

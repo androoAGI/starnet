@@ -83,7 +83,8 @@ async function prompt(id, params) {
   did({ asked: text });
   heard.push(text);
   // the last line is the message itself: a first message may carry the recent conversation above it
-  const ordered = text.slice(text.lastIndexOf('\n') + 1);
+  // (an away build's order is its title, inside the station's own build instructions)
+  const ordered = /deliverable\.json/.test(text) ? text : text.slice(text.lastIndexOf('\n') + 1);
   const runCommand = (callId, command) => {
     update({ sessionUpdate: 'tool_call', toolCallId: callId, title: command, kind: 'execute', status: 'in_progress', rawInput: { CommandLine: command } });
     did({ ran: command });
