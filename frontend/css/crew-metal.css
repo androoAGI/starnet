@@ -194,29 +194,29 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
     }
     /* The chats are the playlist of 0.16.0 (Andrew 12-22: "the structure of how we have it now but the session style of the
        one from 0.16.0"): lines of lit type on a dark screen, never plates. The measures are that release's own: 39 px a
-       track and 2 px between, 17.5 px type with its glow, a 7 px mark 10 px in, gold ages, a glossy band on the open chat. */
+       track and 2 px between, 17.5 px type with its glow, gold ages, a glossy band on the open chat. The lights are not from that release. */
     & :is(#ws-wrap #workstreams,.cf-page) > .ws-row {
       grid-template-columns: var(--cf-lamp-x) minmax(0,1fr) auto auto;
       padding: 0 var(--cf-edge) 0 0 !important; margin: 0 !important; min-height: 39px !important;
       border: 0; border-radius: 0 !important; column-gap: 0; align-content: center; font: 17.5px/1.2 'VT323',monospace;
       background: none !important; box-shadow: none !important;
       & + .ws-row { margin-top: 2px !important; }
-      /* THE MARK. The housing is a faint bead; what it says is drawn inside it, the same in both lists. */
+      /* THE LIGHT (Andrew 12-22: "i dont like the circle go with the square"). One square lamp, the same in both lists: unlit
+         for what you have read, lit for anything else, in the colour of the word or the time at the other end of its row. */
       & > .ws-dot {
-        position: relative; justify-self: end; margin-right: 10px; width: 7px; height: 7px; flex: none; border: 0; border-radius: 50%; opacity: 1; animation: none;
-        color: var(--ph-dim); overflow: visible;
-        background: linear-gradient(145deg,color-mix(in srgb,currentColor 13%,transparent),transparent 70%) !important; box-shadow: 0 1px 2px rgba(0,0,0,.28) !important;
-        &::before, &::after { content: none; position: absolute; inset: auto; width: auto; height: auto; box-sizing: border-box; border-radius: 0; background: currentColor; box-shadow: none; transform: none; animation: none; }
-        /* New, and a build that waits for its review: a gold speck. Read is the empty bead. */
-        &:is(.unseen,.filed) { color: var(--gold); box-shadow: 0 0 6px rgba(var(--gold-rgb),.18) !important; &::before { content: ''; inset: 2px; border-radius: 1px; box-shadow: inset 0 1px 0 rgba(255,255,255,.3); } }
-        /* At work: a scan crosses the bead, and the clock at the other end runs. */
-        &.working { color: var(--ph-bright); overflow: hidden; &::before { content: ''; left: 1px; top: 0; width: 5px; height: 2px; animation: gd-session-scan 1.8s steps(5,jump-none) infinite; } }
-        &.connecting { color: var(--ph-bright); &::before { content: ''; inset: 3px; } }
-        /* A question: two strokes of a message. An approval: a red "!". */
-        &.reply { color: var(--gold); &::before { content: ''; left: 0; top: 2px; width: 7px; height: 1px; } &::after { content: ''; left: 0; top: 5px; width: 4px; height: 1px; } }
-        &.approval { color: var(--bad); animation: gd-approval-pulse 1.6s steps(8,jump-none) infinite; &::before { content: ''; left: 2px; top: 0; width: 2px; height: 4px; } &::after { content: ''; left: 2px; top: 5px; width: 2px; height: 2px; } }
-        &.failed { color: var(--bad); animation: gd-session-failure 1.6s steps(8,jump-none) infinite; &:is(*)::before, &:is(*)::after { content: ''; left: -.5px; top: 3px; width: 8px; height: 1px; transform: rotate(45deg); } &:is(*)::after { transform: rotate(-45deg); } }
-        @media (prefers-reduced-motion: reduce) { animation: none !important; &::before { animation: none !important; } &.working::before { top: 3px; } }
+        --lamp: var(--cf-gold);
+        justify-self: end; margin-right: 9px; width: 9px; height: 9px; flex: none; border: 0; border-radius: 1px; opacity: 1; animation: none;
+        background: linear-gradient(180deg,color-mix(in srgb,var(--lamp) 84%,#fff),var(--lamp) 50%,color-mix(in srgb,var(--lamp) 86%,#000)) !important;
+        box-shadow: 0 0 0 1px rgba(0,0,0,.8), 0 0 7px color-mix(in srgb,var(--lamp) 55%,transparent) !important;
+        &::before, &::after { content: none !important; }
+        &.seen { background: rgba(var(--ph-rgb),.08) !important; box-shadow: inset 0 0 0 1px rgba(var(--ph-rgb),.45) !important; }
+        &.working { --lamp: var(--good,#91dfb6); animation: cf-lamp-live 1.6s steps(8,jump-none) infinite; }
+        /* Not confirmed at work yet: the same green, still empty. */
+        &.connecting { --lamp: var(--good,#91dfb6); background: none !important; box-shadow: inset 0 0 0 1px var(--lamp) !important; }
+        &.failed { --lamp: var(--bad,#ff5c4d); }
+        /* Only an ask on a timer beats. A build that waits for its review is lit and still. */
+        &.needsyou:not(.filed) { animation: cf-lamp-ask .8s steps(6,jump-none) infinite; }
+        @media (prefers-reduced-motion: reduce) { &:is(.working,.needsyou) { animation: none; } }
       }
       & .ws-title {
         color: var(--cf-type); font: 17.5px/1.2 'VT323',monospace !important; letter-spacing: normal; text-shadow: var(--cf-lit-type) !important;
@@ -248,7 +248,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
           linear-gradient(90deg,rgba(var(--ph-rgb),.62),rgba(var(--ph-rgb),.34)) !important;
         &:not(:has(> .ws-dot:is(.approval,.reply))) { box-shadow: inset 0 1px 0 rgba(255,255,255,.35), inset 0 -1px 0 rgba(0,0,0,.45) !important; }
         & :is(.ws-title,.ws-meta) { color: #fff !important; text-shadow: 0 0 6px rgba(var(--ph-rgb),.9) !important; }
-        & > .ws-dot.seen { background: var(--ph-dim) !important; box-shadow: 0 0 0 1px rgba(0,0,0,.7) !important; }
+        & > .ws-dot.seen { background: rgba(0,0,0,.25) !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.7) !important; }
         & .ws-kebab { --kb: #fff; }
       }
     }
@@ -257,11 +257,11 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
       &:is([data-id],[data-cf=pinned]) > .cf-state, & > .ws-dot:is(.needsyou,.unseen) ~ .cf-state {
         color: var(--cf-gold) !important; text-shadow: var(--cf-lit-gold) !important;
       }
-      &:is(.ws-row,[data-id]) > .ws-dot:is(.working,.connecting) ~ .cf-state { color: var(--ph-bright) !important; text-shadow: none !important; }
+      &:is(.ws-row,[data-id]) > .ws-dot:is(.working,.connecting) ~ .cf-state { color: var(--good,#91dfb6) !important; text-shadow: none !important; }
       &:is(.ws-row,[data-id]) > .ws-dot.failed ~ .cf-state { color: var(--bad,#ff9a88) !important; text-shadow: none !important; }
       &:is([data-id],[data-cf=pinned]):has(> .cf-state:not(:empty)) > .ws-dot:is(.seen,.unseen) {
-        color: var(--gold); background: none !important; box-shadow: 0 0 6px rgba(var(--gold-rgb),.18) !important;
-        &::before { content: ''; inset: 2px; border-radius: 1px; box-shadow: inset 0 1px 0 rgba(255,255,255,.3); }
+        background: linear-gradient(180deg,color-mix(in srgb,var(--lamp) 84%,#fff),var(--lamp) 50%,color-mix(in srgb,var(--lamp) 86%,#000)) !important;
+        box-shadow: 0 0 0 1px rgba(0,0,0,.8), 0 0 7px color-mix(in srgb,var(--lamp) 55%,transparent) !important;
       }
       /* The actions key takes the word's place under the pointer, as it takes the age's. */
       &:is([data-id],[data-cf=pinned]):is(:hover,:focus-visible) > .cf-state { visibility: hidden; }
@@ -278,7 +278,8 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
         display: block !important; grid-area: meta; justify-self: end; pointer-events: none;
         padding-left: 12px; font-size: 15px !important; line-height: 15px !important; letter-spacing: normal; color: var(--cf-quiet) !important; text-shadow: none !important;
       }
-      & .ws-dot:is(.working,.connecting) ~ .ws-meta { color: var(--ph-bright) !important; }
+      & .ws-dot:is(.working,.connecting) ~ .ws-meta { color: var(--good,#91dfb6) !important; }
+      & .ws-dot.failed ~ .ws-meta { color: var(--bad,#ff9a88) !important; }
       & .ws-dot.unseen ~ .ws-meta { color: var(--cf-gold) !important; text-shadow: var(--cf-lit-gold) !important; }
       &.sel .ws-dot:is(.seen,.unseen,.failed,.working,.connecting) ~ .ws-meta { color: #fff !important; text-shadow: 0 0 6px rgba(var(--ph-rgb),.9) !important; }
       /* A chat that waits on the Commander says what it wants where its age would be. */
@@ -832,3 +833,7 @@ html body.vx:not(.hud-mode):not(.vx-b) > .ws-menu[role=menu] {
     & #ws-rail-search { flex: 0 0 100%; }
   }
 }
+
+/* The square lights of the chats. A lamp dims, it never goes out: at any moment its colour can be read. */
+@keyframes cf-lamp-live { 50% { opacity: .5; } }
+@keyframes cf-lamp-ask { 50% { opacity: .45; } }
