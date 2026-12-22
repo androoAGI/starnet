@@ -147,6 +147,29 @@ async function finished() {
     assert.equal(w.$('#ws-run-input')?.value, NEXT);
   }
 
+  // words a run has taken are not offered again when the workflow is removed during that run, unless the run was refused
+  for (const refused of [true, false]) {
+    const w = start('save');
+    let answer;
+    await w.home();
+    await w.reopen();
+    await w.press('[data-strip="inbox"]');
+    await w.type('#ws-run-input', NEXT);
+    w.reply = url => url.includes('/api/routing/sample') ? new Promise(done => { answer = done; }) : null;
+    await w.press('[data-strip="start-run"]');
+    assert.ok(answer, 'the run is out');
+    await w.home();
+    w.st.setWorkflows([]); w.win.refresh(); await w.settle();
+    assert.deepEqual(w.keys('[data-resume]'), [], 'the run has these words');
+    answer(refused ? { __status: 409, error: 'LUNA has no model yet.' } : { ok: true, jobId: 'job1', delivered: { reason: 'done' } });
+    await w.settle();
+    w.win.refresh(); await w.settle();
+    assert.equal(w.keys('[data-resume]').length, refused ? 1 : 0, refused ? 'no run took them' : 'delivered');
+    if (!refused) continue;
+    await w.press('[data-resume]');
+    assert.equal(w.$('#ws-run-input')?.value, NEXT);
+  }
+
   // a new workflow made of old words has not run
   {
     const w = start('save'), ticks = () => w.keys('[data-pos]').filter(t => t.includes('✓')).length;

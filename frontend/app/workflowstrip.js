@@ -97,7 +97,7 @@ const WorkflowStrip = (() => {
     // the open view: only a run that took it, or the person, clears it.
     const inboxes=new Map();
     const held=()=>d && inboxes.get(d.slot);
-    const unsent=key=>!!inboxes.get(key)?.text.trim();
+    const unsent=key=>{const input=inboxes.get(key);return !!input && !input.sent && !!input.text.trim();};
     function openInput() {
       const input=held() || {text:'',sent:false};
       inboxes.set(d.slot,input);
