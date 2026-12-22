@@ -495,15 +495,18 @@ function makeTriggerRunner(deps) {
     return { ok: true, trigger: view(t.id) };
   }
 
-  /* update(id, fields, { secretHash?, baselineKeys? }) — a re-pointed or re-enabled folder is re-baselined */
+  /* update(id, fields, { secretHash?, baselineKeys? }) — a folder that is re-pointed, re-enabled or given other conditions is
+     re-baselined. In the SAME folder what fired stays on record (a file away for a moment must not fire again when it is back),
+     and a file already admitted is not marked: it keeps its turn, also when it has to wait in the folder again (releaseQueued). */
   function update(id, fields, extra) {
     const t = get(id);
     if (!t) return { ok: false, code: 'unknown', error: 'no such trigger' };
     if (fields.kind && fields.kind !== t.kind) return { ok: false, error: 'a trigger\'s kind cannot change — delete it and create a new one' };
-    if (t.kind === 'folder' && extra && Array.isArray(extra.baselineKeys)) {
-      const prev = seen[id];
-      seen[id] = {};
-      { const at = now(); for (const k of extra.baselineKeys) seen[id][k] = at; }
+    const rebase = t.kind === 'folder' && !!extra && Array.isArray(extra.baselineKeys), prev = seen[id];
+    if (rebase) {
+      const sameFolder = !fields.config || fields.config.path === undefined || fields.config.path === t.config.path;
+      seen[id] = Object.assign({}, sameFolder ? prev : null);
+      { const at = now(), waiting = stateOf(id).queuedKeys; for (const k of extra.baselineKeys) if (!waiting.has(k)) seen[id][k] = at; }
       if (!saveSeen()) { seen[id] = prev; return { ok: false, error: 'the folder\'s existing files could not be recorded — refused' }; }
       stateOf(id).pending = new Map(); stateOf(id).scanError = null;
     }
@@ -513,7 +516,10 @@ function makeTriggerRunner(deps) {
     // re-enabling (or editing) clears a stale failure: the next fire writes the new truth
     if (fields.enabled === true || fields.config || fields.lineId) { changes.lastError = null; changes.lastErrorAt = null; }
     const nx = patch(id, () => changes);
-    if (!nx) return { ok: false, error: 'the trigger could not be saved' };
+    if (!nx) {
+      if (rebase) { seen[id] = prev || {}; saveSeen(); }   // nothing changed, so what waited in the folder still waits
+      return { ok: false, error: 'the trigger could not be saved' };
+    }
     if (fields.enabled === false) dropQueue(stateOf(id));   // a disabled trigger drops what was waiting (files stay unfired)
     return { ok: true, trigger: view(id) };
   }

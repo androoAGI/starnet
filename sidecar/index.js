@@ -16256,11 +16256,11 @@ async function handleTriggerId(req, res, gm) {
   const v = TriggerSources.validate(rb.body, cur, triggerSources);
   if (!v.ok) return triggerJson(res, 400, { ok: false, error: v.error });
   const fields = v.fields, extra = {};
-  // a folder that is re-pointed, or switched back ON, is re-jailed and re-baselined: only files that land
-  // from NOW on fire (what dropped in while it was off was not asked for)
+  // a folder that is re-pointed, switched back ON or given other conditions is re-jailed and re-baselined: only files that land
+  // from NOW on fire (what dropped in while it was off, or the old conditions skipped, was not asked for)
   const newPath = fields.config && fields.config.path !== undefined && fields.config.path !== cur.config.path;
-  const reEnabled = fields.enabled === true && cur.enabled === false;
-  if (cur.kind === 'folder' && (newPath || reEnabled)) {
+  const reEnabled = fields.enabled === true && cur.enabled === false, newRule = cur.enabled && fields.enabled !== false && !!fields.config && !TriggerEvents.sameRule(cur.config, Object.assign({}, cur.config, fields.config));   // while it is off, its resume does it
+  if (cur.kind === 'folder' && (newPath || reEnabled || newRule)) {
     const pol = await triggerFolderPolicy.check(newPath ? fields.config.path : cur.config.path);
     if (!pol.ok) return triggerJson(res, 400, { ok: false, code: pol.code, error: pol.error });
     if (newPath) fields.config.path = pol.path;
@@ -16269,7 +16269,7 @@ async function handleTriggerId(req, res, gm) {
     extra.baselineKeys = base.keys;
   }
   const r = triggerRunner.update(id, fields, extra);
-  triggerJson(res, r.ok ? 200 : 409, r.ok ? { ok: true, trigger: triggerView(r.trigger) } : r);
+  triggerJson(res, r.ok ? 200 : 409, r.ok ? { ok: true, trigger: triggerView(r.trigger), existingSkipped: !!extra.baselineKeys } : r);
 }
 /* the webhook key: X-StarNet-Hook-Key header, "Authorization: Bearer <key>", or ?key= (for senders that can only set a URL) */
 function triggerHookKey(req) {

@@ -1846,6 +1846,7 @@ test/build-proptile-pressed-state.test.js
 test/floor-wave2.test.js
 test/buildmode-halls.test.js
 test/trigger-sweep.test.js
+test/trigger-folder-edit.test.js
 test/steptest-restart-spend.test.js
 test/userprops.test.js
 test/userprops-catalog.test.js

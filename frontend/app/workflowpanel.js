@@ -1741,7 +1741,7 @@ const WorkflowPanel = (() => {
         if (S.ltForm !== F) return ltRefresh();
         H.sfx('chime'); clearForm();
         if (j.secret) S.ltReveal = { id: j.trigger.id, secret: j.secret };
-        return after(F.id ? '✓ changes saved' : F.kind === 'folder' ? '✓ folder saved — existing files are skipped' : F.kind === 'webhook'
+        return after(F.id ? '✓ changes saved' + (j.existingSkipped ? ' — files already in the folder are skipped' : '') : F.kind === 'folder' ? '✓ folder saved — existing files are skipped' : F.kind === 'webhook'
           ? '✓ webhook created — copy the key now, it is shown once' : F.kind === 'email' ? '✓ Gmail rule saved' : '✓ message rule saved');
       }).catch(() => failed('Could not confirm the save. Check the trigger list before trying again.'));
     };
