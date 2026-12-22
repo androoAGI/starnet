@@ -232,8 +232,8 @@ const frozen = s => JSON.stringify(s.serialize()) + '|' + s.getSeq() + '|' + s.c
   const down = fn('onDown');
   A.ok(/const held = !!\(drag \|\| connectFrom \|\| connectTo \|\| dupe \|\| hand \|\| touchArm \|\| dropPick \|\| tool !== 'select'\);/.test(down) && /if \(!held && removeAt\(ev\)\) return;/.test(down), 'right-click removes ONLY with nothing held, armed or live — otherwise it puts down / deselects as before');
   A.ok(/if \(station\.beltAt\(w\.tx, w\.ty\)\) \{ drag = \{ mode: 'beltpress'/.test(down), 'a press on a belt can become a branch (the belt card waits for the release)');
-  // (SELECT MOVES, 10-11: a SELECTED machine dragged moves — only an unselected one lays a belt)
-  A.ok(/drag\.mode=\(!drag\.add&&!drag\.sel&&beltSource\(drag\.propId\)\)\?'handbelt':'propmove';/.test(build), 'an unselected workflow machine dragged lays a belt; selected, with Shift (or any other prop) it moves');
+  // (a piece dragged MOVES, selected or not — Andrew 2026-12-21; belts are drawn with the BELT tool, or by letting go ON a machine)
+  A.ok(/if\(drag\.mode==='selectpress'&&drag\.moved&&slipped\)drag\.mode='propmove';/.test(build), 'any piece dragged moves, selected or not');
   A.ok(/if \(d\.mode === 'beltpress'\) return openBeltCard\(/.test(fn('onUp') + fn('upCommit')), 'a belt CLICKED still opens its card');   // (onUp hands the release to upCommit, then re-says the cursor)
   const rm = fn('removeAt');
   A.ok(/if \(p && isConveyorPiece\(p\)\)/.test(rm) && /if \(p\) return false;/.test(rm) && /return removeBeltAt\(w\.tx,w\.ty,ev\)/.test(rm) && /station\.removeLinkAt\(w\.tx, w\.ty\)/.test(build), 'right-click removes a conveyor piece or a whole belt — never furniture');
@@ -282,7 +282,7 @@ const frozen = s => JSON.stringify(s.serialize()) + '|' + s.getSeq() + '|' + s.c
   A.ok(/voiceSay\('float', /.test(fn('drawFloaters')) && !/captionPlate\(ctx, /.test(fn('drawFloaters')) && /float: 4\.5, hover: 4/.test(build)
     && build.indexOf("drawLayer('floats'") < build.indexOf("drawLayer('voices'"), 'REMOVED / UNDID / SELECTED floats speak through the one-voice arbiter (registered before the flush — never a second label on the hovered piece)');
   A.ok(/const snapped = junctionSnap\(propType, px, py\);/.test(fn('commitPropStamp')) && /const sn = junctionSnap\(propType, tx, ty\), gx = sn \? sn\.x : tx, gy = sn \? sn\.y : ty;/.test(build), 'a junction held beside a belt: the hover ghost stands where the click will snap it, judged as the click will judge it');
-  A.ok(/const shadowed = \/\^\[1-8\]\$\/\.test\(t\.key\) && BUILD_GROUPS\.some\(g => g\[0\] === 'workflow'/.test(build) && /btn\.title = t\.hint \+ \(shadowed \? '' : /.test(build), 'BELT (shown only in the Conveyors tab, where 1–8 pick hotbar pieces) wears no key number');
+  A.ok(/const shadowed = \/\^\[1-8\]\$\/\.test\(t\.key\) && BUILD_GROUPS\.some\(g => g\[0\] === 'workflow'/.test(build) && /const kbd = t\.letter \|\| \(shadowed \? '' : t\.key\);/.test(build) && /btn\.title = t\.hint \+ \(kbd \? /.test(build), 'BELT (shown only in the Conveyors tab, where 1–8 pick hotbar pieces) wears its letter, never a key number');
   A.ok(!/PROP tool \(6\)|MOVE \(4\) relocates/.test(build), 'no tip names a tool by a number the hotbar may own');
   A.ok(/hot\.path \? hot\.path : dropPick\.path/.test(ghost) && /dp\.hot = on \? q\.t :/.test(fn('renderDropPick')) && /const laid = newId && \(station\.links\(\) \|\| \[\]\)\.find\(l => l\.to && l\.to\.prop === newId\);/.test(fn('commitDropPick')), 'PICK WHAT GOES HERE draws the pointed piece\u2019s own belt and footprint, and flashes the belt it really got');
   const art = fn('guideStepArt');

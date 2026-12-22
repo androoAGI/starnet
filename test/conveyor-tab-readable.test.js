@@ -28,7 +28,7 @@ A.ok(/\[\['lines', LINES_LABEL, blueprints\(\)\.length\], \['machines', MACHINES
 A.ok(/if \(convSection === 'machines'\) pal\.appendChild\(machinePalette\(\)\);/.test(branch), 'MACHINES shows the machine grid');
 A.ok(/own\.className = 'bb refit-ownline'/.test(branch) && /'＋ BUILD YOUR OWN LINE'/.test(branch), 'LINES opens with BUILD YOUR OWN LINE');
 A.ok(!/refit-lineintro|refit-linenote|LINE_SENTENCE/.test(branch) && !/LINE_SENTENCE/.test(build), 'no intro paragraph and no footnote on the tab');
-A.ok(!/refit-lineintro/.test(build) && /note\.innerHTML = '<b>Connect machines<\/b><span>Click where work starts, then where it goes next\.<\/span>'/.test(build), 'the BELT tool opens on a title and one line, like the other tabs — not a paragraph');
+A.ok(!/refit-lineintro/.test(build) && /note\.innerHTML = '<b>Connect machines<\/b><span>Drag from where work starts to where it goes next\. Press BELT again to move pieces\.<\/span>'/.test(build), 'the BELT tool opens on a title and one line, like the other tabs — not a paragraph');
 A.ok(/if \(tool === 'line'\) convSection = 'lines';/.test(branch), 'an armed line always shows its card and its SET UP row');
 
 /* ---------- a machine tile: art, name, wiring — the purpose is its tip ---------- */
