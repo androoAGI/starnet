@@ -205,6 +205,9 @@ const rd = p => fs.readFileSync(path.join(__dirname, '..', p), 'utf8').replace(/
   pick('LOW');
   A.eq(stack().children.map(c => c.dataset.toastKey || 'x'), ['x', 'model-pick', 'x'], 'the updated receipt keeps its seat in the rack (it does not jump past a newer card)');
   A.ok(!stack().children[0].classList.contains('swap'), 'a first card (nothing to replace) still slides in');
+  const words = t => { ctx.toast(t, 'good', false); return /<div class="toast-txt">([^<]*)</.exec(stack().children[stack().children.length - 1].innerHTML)[1]; };
+  A.eq(words('✓ endpoint saved'), 'endpoint saved', 'the lamp is the mark: words that bring their own do not show two');
+  A.eq(words('2 ✓ and 1 ✕'), '2 ✓ and 1 ✕', 'a mark inside the words stays');
   A.ok(/userPick \? \{ silent: true, key: 'model-pick' \} : undefined/.test(A.fnBody(app, 'function applyQuickModel(sel)')), 'model and effort picks share the one receipt key');
   A.ok(/\.toast\.swap:not\(\.leaving\), \.toast\.swap \.toast-lamp \{ animation: none; \}/.test(motion), 'a swapped card skips only the arrival motion (it still leaves with toast-out)');
 }
