@@ -143,11 +143,11 @@ async function open(opts) {
   station.crew = crew; station.cut();
   const page = { saves: 0, focused: '', toasts: [], windows: [], station, disk, document, gone: false };   // gone: the window is closed, so it writes and asks nothing more
   const store = { getItem: k => disk.has(k) ? disk.get(k) : null, setItem: (k, v) => { if (!page.gone) disk.set(k, String(v)); }, removeItem: k => { if (!page.gone) disk.delete(k); }, key: i => [...disk.keys()][i] ?? null, get length() { return disk.size; } };
-  const Recognizer = makeMic(mics), errors = [];
+  const Recognizer = makeMic(mics), errors = [], slow = new Map();
   const ctx = vm.createContext(Object.assign(window, {
     console: { log() {}, info() {}, debug() {}, warn() {}, error: (...a) => { errors.push(a.map(String).join(' ')); } },
     // a slow timer (a poll, a retry) never keeps the test's own process alive
-    setTimeout: (fn, ms, ...more) => { const t = setTimeout(fn, ms, ...more); if (ms > 400) t.unref(); return t; }, clearTimeout, setInterval: () => 0, clearInterval() {}, queueMicrotask, setImmediate, performance, structuredClone, requestAnimationFrame: fn => setTimeout(() => fn(Date.now()), 0), cancelAnimationFrame: clearTimeout,
+    setTimeout: (fn, ms, ...more) => { const t = setTimeout(fn, ms, ...more); if (ms > 400) { t.unref(); slow.set(t, { fn, ms }); } return t; }, clearTimeout: t => { slow.delete(t); clearTimeout(t); }, setInterval: () => 0, clearInterval() {}, queueMicrotask, setImmediate, performance, structuredClone, requestAnimationFrame: fn => setTimeout(() => fn(Date.now()), 0), cancelAnimationFrame: clearTimeout,
     AbortController, AbortSignal, DOMException, URL: Object.assign(function (...a) { return new URL(...a); }, { createObjectURL: () => 'blob:' + Math.random(), revokeObjectURL() {} }), URLSearchParams, TextEncoder, TextDecoder, ReadableStream, Response, Headers, Blob, File, crypto, btoa, atob,
     document, localStorage: store, sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} }, fetch: (url, init) => page.gone ? new Promise(() => {}) : station.answer(String(url), init),
     location: { href: 'http://127.0.0.1:8787/', origin: 'http://127.0.0.1:8787', protocol: 'http:', hostname: '127.0.0.1', pathname: '/', search: o.search || '?stt=web', hash: '' },
@@ -195,6 +195,8 @@ async function open(opts) {
     log: () => document.getElementById('chat-log').textContent,
     // time passes on the page's clock and the station's (timers stay in real time)
     pass(ms) { station.late += ms; },
+    // …and one that was set for exactly ms runs now
+    async ring(ms) { for (const [t, one] of [...slow]) if (one.ms === ms) { clearTimeout(t); slow.delete(t); one.fn(); } await settle(); },
     mic: () => mics[mics.length - 1],
     // leave the page the way a closed window does: hidden, then gone
     async close() { document.visibilityState = 'hidden'; document.hidden = true; document.dispatchEvent(Dom.event('visibilitychange')); window.dispatchEvent(Dom.event('pagehide', { bubbles: false })); page.gone = true; await settle(); },

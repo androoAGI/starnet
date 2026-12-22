@@ -390,7 +390,7 @@
   function get(id) { return find(id); }
   function getActiveId() { return activeId; }
   function getGeneralId() { return generalId; }
-  function switchTo(id) { const w = find(id); if (w) { activeId = id; w.lastReadAt = now(); } return w; }
+  function switchTo(id) { const w = find(id); if (w) { if (activeId !== id) leaving(); activeId = id; w.lastReadAt = now(); } return w; }
   // opening a stream reads it; new activity on the OPEN stream is read as it lands (touch/appendRun sync below).
   function markRead(id) { const w = find(id); if (!w) return false; w.lastReadAt = now(); return true; }
   function isUnread(w) {
@@ -453,7 +453,7 @@
     if (w.kind === 'task' && title) setTaskText(w, String(title));   // only create() can vouch for a new 80-character instruction
     if (w.projectRoot) w.projectRootAt = w.createdAt;   // born in the project: every turn of it ran with the root
     ws.push(w);
-    if (opts.activate !== false) activeId = w.id;   // board "add" passes {activate:false} so it won't hijack the active chat
+    if (opts.activate !== false) { leaving(); activeId = w.id; }   // board "add" passes {activate:false} so it won't hijack the active chat
     return w;
   }
   // The +NEW session seam. An untouched active chat is already the blank line the Commander
@@ -497,8 +497,9 @@
   // …and a chat that holds something of yours not sent yet (words, files) is not a free one either, however untouched its record is: it keeps
   // its agent, and nothing clears it away. What the message box holds is composer.js's to know; it tells this store, and puts it on the
   // records (`draft`) each time they are saved. Until COMMS is open, what was saved is all there is.
-  let unsent = id => !!(find(id) || {}).draft, fileDrafts = () => {};
-  function watchUnsent(fn, file) { unsent = fn; fileDrafts = file; }
+  // …and it is told (leaving) right before another chat becomes the open one, while everything on the page still belongs to this one.
+  let unsent = id => !!(find(id) || {}).draft, fileDrafts = () => {}, leaving = () => {};
+  function watchUnsent(fn, file, leave) { unsent = fn; fileDrafts = file; leaving = leave || (() => {}); }
   function hasUnsent(w) { return !!w && unsent(w.id); }
   // ADOPT a workstream with a CALLER-CHOSEN id (idempotent): if one already exists with opts.id it is
   // keeps its content and adopts only missing thread metadata; otherwise a new record is minted WITHOUT stealing the active
@@ -584,6 +585,7 @@
   function archive(id, val) {
     if (id === generalId) return false;
     const w = find(id); if (!w) return false;
+    if (val !== false && activeId === id) leaving();
     w.archived = val !== false;
     if (w.archived && activeId === id) activeId = generalId;
     return true;

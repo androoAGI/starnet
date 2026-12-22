@@ -1397,7 +1397,7 @@ const Chat = (() => {
     }, 1100);
   }
 
-  function recordSent(t) { Composer.remember(t); }   // ↑ brings it back, in the chat on screen
+  function recordSent(t, id) { Composer.remember(t, id); }   // ↑ brings it back, in the chat on screen (or the one named)
 
   function init(opts) {
     focusVersion++;   // reinitialization cannot revive a focus request from the previous UI lifetime
@@ -1605,7 +1605,7 @@ const Chat = (() => {
   }
   // Enter and Send share the same path, including uploads, slash commands and busy queues.
   async function submitComposer() {
-    if (typeof Voice !== 'undefined' && Voice.finishTake && Voice.finishTake()) return;
+    const heard = typeof Voice !== 'undefined' && Voice.finishTake ? Voice.finishTake() : null;   // the words in the box are still being heard: the rest of them follows
     const submissionFocusVersion = focusVersion;
     const t = input.value.trim();
     const hasStaged = pendingAtts.length > 0;   // ANY staged file (uploading or ready) makes this a valid send
@@ -1633,7 +1633,7 @@ const Chat = (() => {
       if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify('paste kept — selected model context is too small', 'warn');
       return;
     }
-    if (t) recordSent(t);
+    if (t && !heard) recordSent(t);
     // "@finn take a look" from a DIRECT chat reaches FINN: the chat becomes a group with them first (General stays
     // General — a fresh group opens beside it), then the message goes to that group. A refusal (the agent here is
     // still mid-run, the backend said no) keeps the words in the box and says why.
@@ -1650,6 +1650,12 @@ const Chat = (() => {
       const sent = await GroupChat.sendText(t, { attachments: atts, attachmentAgent: ws.agentId });
       if (sent) typedTaskCompletesHandoff(t, ws);
       if (sent) Composer.sent(ws.id, t, atts);   // out of ITS box, wherever you are by now
+      return;
+    }
+    if (heard && activeWs && !interview) {   // they leave the box now, with the files, and go when the rest is in
+      const files = pendingAtts;
+      pendingAtts = []; renderAttachStrip(); input.value = ''; closeSlash(); autoGrowInput();
+      holdForUploads(activeWs, t, files, heard); stepOfferAside('turn');
       return;
     }
     if (activeWs?.conversationMode === 'group' && typeof GroupChat !== 'undefined') {
@@ -9196,13 +9202,26 @@ const Chat = (() => {
   function qText(e) { return typeof e === 'string' ? e : String((e && e.text) || ''); }
   function qAtts(e) { return (e && typeof e === 'object' && Array.isArray(e.atts)) ? e.atts : []; }
   function qFiles(e) { return (e && e.uploads) || qAtts(e); }
-  function holdForUploads(ws, text, files) {
+  // heard: the text itself is still being heard too (voice.js finishTake). ask = the question that was waiting when it was entered.
+  function holdForUploads(ws, text, files, heard) {
     const id = ws.id;
     const entry = { text: text || '', atts: [], uploads: files };
+    if (heard) Object.assign(entry, { heard: true, hearing: true, ask: !files.length && pendingAskFor(ws) });
     const arr = queued.get(id) || []; arr.push(entry); queued.set(id, arr);
     renderQueued();
     if (typeof SFX !== 'undefined' && SFX.press) SFX.press();
-    Promise.allSettled(files.map(f => f.p)).then(() => uploadsSettled(ws, entry));
+    Promise.allSettled(files.map(f => f.p)).then(() => { if (!entry.hearing) uploadsSettled(ws, entry); });
+    if (heard) heard.when(words => {
+      entry.hearing = false;
+      if (!entry.uploads) return;   // taken back meanwhile: the words that were shown are in the box
+      if (!words) { entry.uploads = null; unqueue(id, entry); Composer.put(id, '', files); return afterQueueMove(id); }   // said to StarNet itself: only its files come back
+      entry.text = words;
+      files.some(f => f.status === 'uploading') ? renderQueued() : uploadsSettled(ws, entry);
+    });
+  }
+  function unqueue(id, entry) {
+    const rest = (queued.get(id) || []).filter(e => e !== entry);
+    rest.length ? queued.set(id, rest) : queued.delete(id); renderQueued();
   }
   function uploadsSettled(ws, entry) {
     const files = entry.uploads;
@@ -9213,6 +9232,7 @@ const Chat = (() => {
     for (const f of files) { if (f.localUrl) { try { URL.revokeObjectURL(f.localUrl); } catch (_) {} } }
     const arr = queued.get(id) || [], at = arr.indexOf(entry);
     if (at < 0) return;   // the queue was cleared around it (a session re-entry): it is not going, so it spends no hand-off and drains nothing
+    if (entry.heard && sendHeard(ws, entry)) return;
     if (!entry.atts.length) {
       // no file survived (each failure already said so): words are plain queued words again, send now key and all; no words, nothing to send
       if (entry.text) arr[at] = entry.text; else arr.splice(at, 1);
@@ -9222,6 +9242,19 @@ const Chat = (() => {
     if (entry.text) typedTaskCompletesHandoff(entry.text, ws);
     renderQueued();
     afterQueueMove(id);
+  }
+  /* A dictated message whose last words are in goes the way the same words typed would: to the group, or as the answer to the
+     question that was waiting when it was entered. -> false: an ordinary message, the queue sends it. */
+  function sendHeard(ws, entry) {
+    const { text, atts } = entry, id = ws.id, group = ws.conversationMode === 'group', ask = !!entry.ask && pendingAskFor(ws) === entry.ask;
+    recordSent(text, id);
+    const issue = (ask || (pendingTaskQuestion && pendingTaskQuestion.streamId === id)) && TaskIntent.answerIssue(text);
+    if (!group && !ask && !issue) return false;
+    unqueue(id, entry);
+    const going = issue ? localLine(issue) : ask ? answerPendingAsk(ws, text) : activeWs && activeWs.id === id && GroupChat.sendText(text, { attachments: atts, attachmentAgent: ws.agentId });
+    Promise.resolve(going).then(ok => { if (!ok) Composer.back(id, text, atts); else if (group) typedTaskCompletesHandoff(text, ws); });
+    afterQueueMove(id);
+    return true;
   }
   // the queue changed with no run ending: it drains, and if that leaves nothing to do, a standing goal the queue was holding up continues
   function afterQueueMove(id) {
@@ -9284,11 +9317,12 @@ const Chat = (() => {
         const files = document.createElement('span'); files.className = 'queued-files';
         const g = document.createElement('span'); g.className = 'glyph'; g.setAttribute('aria-hidden', 'true');
         g.innerHTML = imgs ? SVG_IMAGE : SVG_FILE;
-        files.appendChild(g); files.appendChild(document.createTextNode((uploading ? 'uploading ' : '') + what));
+        files.appendChild(g); files.appendChild(document.createTextNode((atts.some(f => f.status === 'uploading') ? 'uploading ' : '') + what));
         pill.appendChild(files);
         const room = 400 - 60;
         pill.setAttribute('data-tip', (t ? '“' + (t.length > room ? t.slice(0, room - 1) + '…' : t) + '” · ' : '') + (uploading ? 'goes when its ' + what + ' finish uploading · ✕ takes it back to the message box' : 'joins the running task with its ' + what));
       }
+      if (e && e.hearing) pill.setAttribute('data-tip', 'goes when your last words are worked out · ✕ takes it back to the message box');
       pill.appendChild(x);
       strip.appendChild(pill);
     });

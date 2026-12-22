@@ -39,7 +39,8 @@ const Composer = (() => {
     for (const w of Workstreams.all()) if (w.draft && Array.isArray(w.draft.parts) && empty(held(w.id)) && !asked.some(a => a.id === w.id)) reopen(w.id, w.draft.at, w.draft.parts.map(p => (
       { text: String(p.text || ''), asked: p.asked, files: (p.files || []).map(ref => entry(ref, w.agentId)).concat((p.again || []).map(name => ({ name: 'Attach again: ' + name, lost: name, kind: 'file', localUrl: null, status: 'error', ref: null }))) })));
     view.set([]);
-    Workstreams.watchUnsent(holds, file);
+    // another chat is about to open: a dictated message that was entered here and still waits for its last words goes first (voice.js)
+    Workstreams.watchUnsent(holds, file, () => { if (typeof Voice !== 'undefined' && Voice.takeNow) Voice.takeNow(); });
   }
   // COMMS starts over on this page: what is on screen is put away, and what waited its turn is back in its own chat's box, so nothing is lost
   function leave() {
@@ -177,10 +178,10 @@ const Composer = (() => {
   }
   /* ↑ AND ↓ walk the messages sent in the chat on screen. Only an empty box starts, and only a line that is still exactly as it
      was sent is walked on from: words you typed or changed are never replaced. */
-  function remember(text) {
-    if (!text || !shown) return;
-    if (!lines.has(shown)) lines.set(shown, { list: [], at: -1 });
-    const s = lines.get(shown);
+  function remember(text, id = shown) {
+    if (!text || !id) return;
+    if (!lines.has(id)) lines.set(id, { list: [], at: -1 });
+    const s = lines.get(id);
     if (s.list[s.list.length - 1] !== text) s.list.push(text);
     if (s.list.length > MAX_LINES) s.list.shift();
     s.at = -1;

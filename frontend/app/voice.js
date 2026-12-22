@@ -78,6 +78,9 @@ const Voice = (() => {
   let dictShown = '';   // DRAFT PROTECTION: exactly what dictation last wrote into the composer — the only text a listen is ever allowed to overwrite or clear
   let dictHome = null;  // the chat this take was started in (composer.js): its words show, and go, only there. null: a Live call, which keeps its own chat
   const dictHere = () => !dictHome || Composer.home().id === dictHome.id;
+  let entered = null;   // ENTER ON WORDS STILL BEING HEARD (finishTake): { words, as they were shown; go(words); timer } until the whole of them is in
+  let spent = false;    // …and from that Enter on, this take writes nothing more in the box and sends nothing of its own
+  const HEARD_MS = 30000;   // how long an entered message waits for its last words before it goes with the ones that were shown
   let activeVoiceId = 'agent';      // identity used to pick the current agent's voice
   let activePersonaId = (typeof Personas !== 'undefined' && Personas.DEFAULT_ID) || 'professional';   // drives the in-character task acknowledgments (overwritten from the live agent in Voice.init)
   let listening = false, speaking = false, savedStatus = '';
@@ -2036,14 +2039,14 @@ const Voice = (() => {
     clearTimeout(rearmTimer); rearmTimer = null;   // after the cut: its heartbeat must not schedule a second listen
     pendingListen = null;   // this actual take supersedes any earlier delayed click
     listening = true; sentThisListen = false; discarding = false; takeErr = false; setMicState(true);
-    dictShown = '';   // fresh listen: dictation has written nothing yet — a typed draft in the box stays untouchable
+    dictShown = ''; spent = false;   // fresh listen: dictation has written nothing yet — a typed draft in the box stays untouchable
     dictHome = !coordinator && typeof Composer !== 'undefined' ? Composer.listen() : null;
     savedStatus = currentStatusText();
     setStatus(convoMode ? 'voice mode — listening…' : 'recording — click the mic when finished');
     if (typeof SFX !== 'undefined') SFX.open();
     sttProvider.start({
       onInterim: t => {
-        if (discarding || !listening) return;
+        if (discarding || spent || !listening) return;
         coordinatorEvent('onInterim', String(t || ''));
         // DRAFT PROTECTION: an interim may only replace what dictation itself wrote — never a typed draft.
         // A non-empty composer that isn't our own last interim means the Commander is typing; leave it alone
@@ -2090,10 +2093,29 @@ const Voice = (() => {
     sttProvider.stop();
   }
 
-  // Enter on words that are still being heard ends the take: the whole of it goes, once. false = the box holds something else
+  /* ENTER ON WORDS THAT ARE STILL BEING HEARD ends the take. The words leave the message box with that Enter (chat.js holds them with
+     their files) and when(go) is told, once, what to send: the whole of what was said or, when no more words come (none were made
+     out, an error, a take that was cut off, no answer in HEARD_MS), the words as they were shown. null = they were said to StarNet
+     itself (the spoken exit). -> null when the box holds something else. */
   function finishTake() {
-    if (!listening || !dictHome || !dictShown || !inputEl || inputEl.value !== dictShown) return false;
-    stopListening(); return true;
+    if (!listening || !dictHome || !dictShown || !inputEl || inputEl.value !== dictShown) return null;
+    const e = entered = { words: dictShown.trim(), over: false, go: null, timer: setTimeout(takeNow, HEARD_MS), when(go) { e.go = go; if (e.over) go(e.words); } };
+    spent = true; dictShown = ''; Composer.hearing('');
+    stopListening(); return e;
+  }
+  function heardOut(said) {
+    const e = entered; if (!e) return;
+    entered = null; clearTimeout(e.timer);
+    sentThisListen = true; emptyStreak = 0; micErrStreak = 0;
+    if (said) e.words = said;
+    if (spokenExit(e.words)) e.words = null;
+    e.over = true; if (e.go) e.go(e.words);
+  }
+  // no more is waited for: its chat is being left (composer.js), or no answer came
+  function takeNow() {
+    if (!entered) return;
+    heardOut('');
+    if (listening) { discarding = true; sttProvider.abort(); }
   }
 
   function clearDictationPreview() {
@@ -2107,6 +2129,7 @@ const Voice = (() => {
   // An aborted take may never call onFinal. Retire its preview immediately,
   // including when a coordinator pause has already stopped the listening UI.
   function discardDictation() {
+    heardOut('');
     discarding = true;
     clearDictationPreview();
   }
@@ -2132,17 +2155,9 @@ const Voice = (() => {
   function submitTranscript(text) {
     if (discarding) return;   // teardown in progress — drop the buffered transcript, never send it
     const t = String(text || '').trim();
+    if (spent) { heardOut(t); return; }   // Enter took these words: they go as that message, once
     clearDictationPreview();
-    if (!t) return;   // heard nothing — endListening() handles the hands-free retry
-    // spoken exit: leave voice mode by voice. Loosened so STT variants land ("stop the voice mode",
-    // "turn off voice mode please") while still needing an explicit verb + the word "voice".
-    const norm = t.toLowerCase().replace(/[.!,?\s]+$/, '');
-    // drop a small closed set of polite lead-ins so "okay, stop voice mode" / "can you turn off voice mode"
-    // still match, then require an explicit verb DIRECTLY on "voice mode" — so a normal request that merely
-    // mentions "voice" ("stop using that formal voice") no longer tears the session down by accident.
-    const cmd = norm.replace(/^(?:ok(?:ay)?|hey|um|uh|so|please|yeah|now|can you|could you|would you|i want to|i'd like to|let'?s)[,\s]+/, '').trim();
-    if (convoMode && (/^(?:exit|stop|end|leave|quit|turn off)\s+(?:the\s+|this\s+)?voice\s*mode\b/.test(cmd)
-                      || /^(?:exit|leave)\s+(?:the\s+|this\s+)?voice\b/.test(cmd))) { savePref(LS_CONVO, false); stopConvo(); return; }
+    if (!t || spokenExit(t)) return;   // heard nothing — endListening() handles the hands-free retry
     sentThisListen = true; emptyStreak = 0; micErrStreak = 0;
     // a dedicated "got it" cue (not the generic send click) so the user knows their words landed —
     // closes the perceived gap until the agent's first spoken word.
@@ -2152,6 +2167,19 @@ const Voice = (() => {
     if (handled) return;
     if (dictHome) sentThisListen = Composer.heard(dictHome.id, t);   // not sent (you are in another chat by now): hands-free listens again there
     else if (typeof Chat !== 'undefined' && Chat.send) Chat.send(t);
+  }
+  // -> true when these words ended voice mode: they are not a message
+  function spokenExit(t) {
+    // spoken exit: leave voice mode by voice. Loosened so STT variants land ("stop the voice mode",
+    // "turn off voice mode please") while still needing an explicit verb + the word "voice".
+    const norm = t.toLowerCase().replace(/[.!,?\s]+$/, '');
+    // drop a small closed set of polite lead-ins so "okay, stop voice mode" / "can you turn off voice mode"
+    // still match, then require an explicit verb DIRECTLY on "voice mode" — so a normal request that merely
+    // mentions "voice" ("stop using that formal voice") no longer tears the session down by accident.
+    const cmd = norm.replace(/^(?:ok(?:ay)?|hey|um|uh|so|please|yeah|now|can you|could you|would you|i want to|i'd like to|let'?s)[,\s]+/, '').trim();
+    if (convoMode && (/^(?:exit|stop|end|leave|quit|turn off)\s+(?:the\s+|this\s+)?voice\s*mode\b/.test(cmd)
+                      || /^(?:exit|leave)\s+(?:the\s+|this\s+)?voice\b/.test(cmd))) { savePref(LS_CONVO, false); stopConvo(); return true; }
+    return false;
   }
 
   // mic button: interrupt the agent if it's talking (barge-in), else start/stop a listen. In voice
@@ -2224,6 +2252,7 @@ const Voice = (() => {
   function wakeFloor() { if (typeof World !== 'undefined' && World && typeof World.voiceChanged === 'function') World.voiceChanged(); }
   function setMicState(on) {
     wakeFloor();
+    if (!on) heardOut('');   // the take is over, however it ended: words an Enter still waits for go as they were shown
     if (!micBtn) return;
     micBtn.classList.toggle('rec', on);
     micBtn.title = on ? 'recording — click again to finish and send' : 'click to talk';
@@ -2404,7 +2433,7 @@ const Voice = (() => {
     isReplyPending: () => draining(),
     openReply, cancelReply, replies: () => registry.live().map(reply => reply.handle),
     init, speak, speakChunk, endReply, mutter, ambientLine, setAgent, setPersona, isOn, setSpeakReplies,
-    startListening, stopListening, finishTake, toggleListen, stopSpeaking,
+    startListening, stopListening, finishTake, takeNow, toggleListen, stopSpeaking,
     toggleVoiceMode, stopConvo, endSession, onTurnEnd,
     canListen, canSpeak, startCoordinator, stopCoordinator, pauseCoordinator, resumeCoordinator, attachCoordinator, detachCoordinator,
     canOAuthLive: () => !!SR || typeof fetch !== 'undefined', personaId: () => activePersonaId,

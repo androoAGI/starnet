@@ -959,6 +959,7 @@ test/composer-autogrow.test.js
 test/composer-files.test.js
 test/composer-refused.test.js
 test/composer-dictation.test.js
+test/composer-dictation-enter.test.js
 test/composer-new-chat.test.js
 test/composer-recall.test.js
 test/composer-drafts.test.js

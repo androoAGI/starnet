@@ -1,0 +1,169 @@
+/* node test/composer-dictation-enter.test.js — ENTER ON WORDS THAT ARE STILL BEING HEARD SENDS THEM, ONCE (0.17 review of B10, 2026-12-21).
+
+   THE BUG. Enter on dictated words only stopped the mic and left the rest to the transcription. When that came back empty or
+   failed nothing was sent and the box was emptied; a file in the box stayed behind; typing on sent the words twice; opening
+   another chat called the message off.
+
+   From that Enter on the words and the files are one message of that chat, waiting for its last words. It goes when they are in, or
+   with the words that were shown when no more come. The real COMMS page and voice.js run here (test/helpers/chat-rig.js); what is
+   checked is what the station was asked, and what is on screen. */
+'use strict';
+const A = require('./_assert.js');
+const { open } = require('./helpers/chat-rig.js');
+
+const SHOWN = 'book the venue', WHOLE = 'book the venue for the twelfth';
+(async () => {
+  // (a run with no chat of its own is the station naming the session)
+  const said = p => p.station.runs.filter(r => r.chat).map(r => [r.agent, r.said].concat(r.files.length ? [r.files.map(f => f.replace(/^uploads\/\d+-/, ''))] : []));
+  const steered = p => p.station.asked.filter(a => a.route === '/api/run/steer' && a.body).map(a => a.body.message.text);
+  // NOVA's chat is open and SHOWN is in the box while you talk
+  const talking = async before => {
+    const p = await open(), nova = p.chat('Numbers', 'agent'), mira = p.chat('Trip', 'mira'), mic = p.document.getElementById('chat-mic');
+    await p.go(nova); if (before) await before(p, nova);
+    mic.click(); p.mic().hear(SHOWN); await p.settle();
+    return { p, nova, mira, mic };
+  };
+  const enter = async p => { p.press('Enter'); await p.settle(); };
+
+  { // the words are in: the whole of them goes, and until then the message waits where every waiting message does
+    const { p } = await talking();
+    await enter(p);
+    A.eq([said(p), p.box()], [[], ''], 'the words have left the box, and nothing is sent before the rest of them is heard');
+    A.ok(p.pills().length === 1 && p.pills()[0].includes(SHOWN), 'the message is in the waiting strip: ' + p.pills());
+    await p.mic().finish(WHOLE);
+    A.eq([said(p), p.box(), p.pills()], [[['agent', WHOLE]], '', []], 'the whole of it goes, once');
+    await p.station.runs[0].end('done'); p.press('ArrowUp');
+    A.eq(p.box(), WHOLE, '↑ brings it back like a typed one');
+  }
+
+  // no more words come: the ones that were shown go
+  const endings = {
+    'the transcription comes back empty': m => m.finish(''),
+    'it ends without an answer': m => { m.on = false; m.onend(); },
+    'a network error, and no end': m => m.onerror({ error: 'network' }),
+    'a network error, then the end with half of it': m => { m.onerror({ error: 'network' }); return m.finish('book'); },
+    'nothing was made out': m => { m.onerror({ error: 'no-speech' }); m.on = false; m.onend(); },
+    'the mic is taken away': (m, p) => p.Voice.endSession('voice_off'),
+    'no answer at all': (m, p) => p.ring(30000)
+  };
+  for (const [how, end] of Object.entries(endings)) {
+    const { p } = await talking();
+    await enter(p); await end(p.mic(), p); await p.settle();
+    A.eq([said(p), p.box(), p.pills()], [[['agent', SHOWN]], '', []], how + ': what was on screen goes, once');
+    await p.mic().finish(WHOLE); await p.settle();
+    A.eq([said(p).length, steered(p), p.box()], [1, [], ''], how + ': words that come later are not a second message');
+    p.close();
+  }
+
+  { // a file in the box goes with the words, and the message counts as typed by you
+    const { p } = await talking(p => p.attach('plan.txt'));
+    const typed = []; p.ctx.PitchStore = { handoffPending: () => true, noteCommsTask: t => { typed.push(t); return true; } };
+    await enter(p);
+    A.eq([p.files(), p.pills().map(t => /1 file/.test(t) && !/uploading/.test(t))], [[], [true]], 'the file waits with them');
+    await p.mic().finish('please write a summary of this file');
+    A.eq([said(p), p.files()], [[['agent', 'please write a summary of this file', ['plan.txt']]], []], 'and goes with them');
+    A.eq(typed, ['please write a summary of this file'], 'a dictated first task completes the hand-off, as a typed one does');
+  }
+  { // …also one that is still uploading when the words are in
+    const { p } = await talking();
+    const free = p.station.hold('/api/attachments'); p.paste('big.zip'); await p.settle();
+    await enter(p); await p.mic().finish(WHOLE);
+    A.eq([said(p), p.pills().map(t => t.includes(WHOLE) && /uploading 1 file/.test(t))], [[], [true]], 'it waits for its file');
+    await free();
+    A.eq(said(p), [['agent', WHOLE, ['big.zip']]], 'and goes with it');
+  }
+
+  { // you type on: that is the next message
+    const { p } = await talking();
+    await enter(p); p.type('and invite Sam');
+    p.mic().hear(WHOLE); A.eq(p.box(), 'and invite Sam', 'the box is yours: the mic writes nothing in it any more');
+    await p.mic().finish(WHOLE);
+    A.eq([said(p), p.box()], [[['agent', WHOLE]], 'and invite Sam'], 'the words go, what you typed stays');
+    await p.send(); A.eq([said(p).length, steered(p)], [1, ['and invite Sam']], 'and goes on its own, without the words before it');
+  }
+  { // two in a row keep their order
+    const { p } = await talking();
+    await enter(p); await p.send('and invite Sam');
+    A.eq(said(p), [], 'a typed message does not overtake it');
+    await p.mic().finish(WHOLE);
+    A.eq([said(p), p.pills().length], [[['agent', WHOLE]], 1], 'the dictated one goes first');
+    await p.station.runs[0].end('done');
+    A.eq([said(p), p.pills(), p.box()], [[['agent', WHOLE], ['agent', 'and invite Sam']], [], ''], 'then the typed one');
+  }
+
+  { // another chat is opened before the last words are in
+    const { p, nova, mira } = await talking(p => p.attach('plan.txt'));
+    await enter(p); await p.go(mira);
+    A.eq([said(p), p.station.runs[0].chat === nova.id], [[['agent', SHOWN, ['plan.txt']]], true], 'what you saw goes to its own agent, in its own chat');
+    A.eq([p.box(), p.files(), p.toasts], ['', [], []], 'and nothing of it is in the other chat');
+    await p.mic().finish(WHOLE); await p.go(nova);
+    A.eq([said(p).length, p.box(), steered(p)], [1, '', []], 'once');
+  }
+  for (const [how, leave] of Object.entries({ '+ New chat': p => p.App.newWorkstream(), 'the chat is archived': (p, w) => p.App.archiveSession(w.id, true) })) {
+    const { p, nova } = await talking();
+    await enter(p); await leave(p, nova); await p.settle();
+    A.eq(p.station.runs.map(r => [r.agent, r.chat === nova.id, r.said]), [['agent', true, SHOWN]], how + ': it has gone in the chat it was said in');
+  }
+
+  { // a run is working (it started after the mic did): the words join it
+    const p = await open(), nova = p.chat('Numbers', 'agent'), mic = p.document.getElementById('chat-mic');
+    await p.go(nova); mic.click(); await p.send('read the report'); p.mic().hear(SHOWN);
+    await enter(p); A.eq([steered(p), p.pills().length], [[], 1], 'a dictated note to a working agent waits for its last words too');
+    await p.mic().finish(WHOLE); A.eq([said(p).length, steered(p)], [1, [WHOLE]], 'and joins the task');
+  }
+  { // STOP while it waits: it is back in the box, like every waiting message
+    const p = await open(), nova = p.chat('Numbers', 'agent'), mic = p.document.getElementById('chat-mic');
+    await p.go(nova); mic.click(); await p.send('read the report'); p.mic().hear(SHOWN); await enter(p);
+    p.Chat.stopActive(); await p.settle();
+    A.eq([p.box(), p.pills()], [SHOWN, []], 'after STOP the words are in the message box');
+    await p.mic().finish(WHOLE);
+    A.eq([said(p).length, steered(p), p.box()], [1, [], SHOWN], 'and are not sent behind your back');
+  }
+  { // its ✕ takes it back; Enter again sends it as it is
+    const { p } = await talking(p => p.attach('plan.txt'));
+    await enter(p); p.document.querySelector('#chat-queued .queued-x').click(); await p.settle();
+    A.eq([p.box(), p.files(), p.pills()], [SHOWN, ['plan.txt'], []], '✕ puts the words and the file back');
+    await enter(p); await p.mic().finish(WHOLE);
+    A.eq(said(p), [['agent', SHOWN, ['plan.txt']]], 'sent again, it goes once');
+  }
+
+  { // the agent is waiting for an answer: the words are the answer
+    const p = await open(), nova = p.chat('Numbers', 'agent'), mic = p.document.getElementById('chat-mic');
+    const answers = () => p.station.asked.filter(a => a.route === '/api/consent/answer').map(a => a.body.answer);
+    await p.go(nova); mic.click(); await p.send('plan the launch');
+    await p.station.runs[0].line('permission.prompt', { promptId: 'p1', tool: 'brief.ask', argsSummary: JSON.stringify({ question: 'Which colour?', mode: 'conversation' }) });
+    p.mic().hear('the blue'); await enter(p); A.eq(answers(), [], 'half an answer is not given');
+    await p.mic().finish('the blue one');
+    A.eq([answers(), steered(p), p.pills()], [['the blue one'], [], []], 'the whole of it answers the question');
+  }
+  { // a group: it goes to the group with its file, and one that is refused is back in the box
+    const { p, nova } = await talking(async (p, w) => { await p.GroupChat.addAgents(w, ['mira']); await p.go(w); await p.attach('plan.txt'); });
+    const g = () => p.station.groups.get(nova.id), mine = () => g().messages.filter(m => m.author === 'user' && m.content !== 'hello').map(m => [m.content, m.artifactIds.length]);
+    await enter(p); A.eq(p.box(), '', 'the words have left the box');
+    await p.mic().finish(WHOLE); A.eq([mine(), said(p), p.files()], [[[WHOLE, 1]], [], []], 'the group has the words and the file');
+    p.document.getElementById('chat-mic').click(); p.mic().hear(SHOWN); await enter(p);
+    p.station.refuse.set('/api/groups send', { status: 409, body: { ok: false, error: 'busy' } });
+    await p.mic().finish(WHOLE); A.eq([p.box(), mine().length, p.pills()], [WHOLE, 1, []], 'refused: the words are back in its box');
+  }
+
+  { // words that are for StarNet: a command runs, the spoken exit ends voice mode, and neither reaches the agent
+    const p = await open(), nova = p.chat('Numbers', 'agent'); await p.go(nova);
+    p.document.getElementById('chat-mic').click(); p.mic().hear('/help'); await enter(p); await p.mic().finish('/help');
+    A.eq([said(p), p.pills()], [[], []], 'a command is not a message');
+    A.ok(p.lines().filter(t => /\/help|commands/i.test(t)).length > 0, 'it runs: ' + p.lines().slice(-1));
+    for (const heard of ['stop voice mode', '']) {
+      const q = await open(), w = q.chat('Numbers', 'agent'); await q.go(w); await q.attach('plan.txt');
+      q.Voice.toggleVoiceMode(); await q.settle(); q.mic().hear('stop voice mode'); await enter(q);
+      await q.mic().finish(heard); await q.settle();
+      A.eq([said(q), q.box(), q.pills(), q.files(), q.Voice.inVoiceMode()], [[], '', [], ['plan.txt'], false], 'the spoken exit (' + (heard || 'as shown') + ') ends voice mode and leaves your file');
+    }
+  }
+
+  { // StarNet is closed while it waits: the message is back in its chat, not sent
+    let { p } = await talking(p => p.attach('plan.txt'));
+    await enter(p); p = await p.reopen();
+    A.eq([p.box(), p.files(), said(p)], [SHOWN, ['plan.txt'], []], 'words and file are in the box');
+    A.ok(p.lines().some(t => t.includes('Your message was not sent — it is back in the message box.')), 'and a line says so: ' + p.lines().slice(-1));
+  }
+  A.report('composer-dictation-enter');
+})().catch(e => { console.error('FAIL: composer-dictation-enter threw — ' + (e && e.stack || e)); process.exit(1); });
