@@ -317,9 +317,10 @@ const WorkRoutes = (() => {
     return {ok:false,several:true,error:(found.length===2?'Two':found.length)+' match "'+String(raw).slice(0,40)+'": '+found.join(', ')+'. Say which one by its id.'};
     function answer(l) {
       const name=title(l), lost=l.steps.filter(s=>!s.desk), nameOf=id=>crew.find(a=>a.id===id)?.name || id;
-      const who=[...new Set(lost.map(s=>nameOf(s.agentId)))];
+      const gone=crew.length?lost.filter(s=>!crew.some(a=>a.id===s.agentId)):[], who=[...new Set(lost.map(s=>nameOf(s.agentId)))];
       return {ok:!who.length,workflow:true,lineId:l.key,name,room:st.roomById(l.roomId)?.name || null,crewed:l.steps.length-lost.length,
-        ...(who.length?{error:'The workflow "'+name+'" cannot run yet: '+who.join(' and ')+(who.length>1?' have':' has')+' no computer. Give '+(who.length>1?'each one':'that agent')+' a desk first.'}:{}),
+        ...(gone.length?{error:'The workflow "'+name+'" cannot run yet: '+gone.map(s=>'step '+s.n).join(' and ')+(gone.length>1?' have':' has')+' no agent on the crew. Choose another agent for '+(gone.length>1?'those steps':'that step')+' in WORK first.'}:
+          who.length?{error:'The workflow "'+name+'" cannot run yet: '+who.join(' and ')+(who.length>1?' have':' has')+' no computer. Give '+(who.length>1?'each one':'that agent')+' a desk first.'}:{}),
         steps:l.steps.map(s=>({id:s.id,role:'Step '+s.n,agent:nameOf(s.agentId)})),
         expectedSteps:l.route.row.tasks.map(t=>({id:t.id,aid:t.aid,text:t.text}))};
     }

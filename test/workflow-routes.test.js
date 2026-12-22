@@ -124,6 +124,8 @@ assert.equal(dispatch(st).agentOfDock(next),null);
 change(st,version(reduced.row),'archived');
 assert.equal(dispatch(st).resolveDock({lineId:id}),null);
 assert.throws(()=>dispatch(st).dockOf('luna',first),/workflow-changed/);
+// what a person reads about it names the workflow, never a floor that cannot be read
+assert.throws(()=>dispatch(st).dockOf('luna',first),e=>e.held===true && /^this workflow has changed: it was archived, or one of its agents or computers is gone/.test(e.why) && !/floor/.test(e.why));
 assert.equal(R.routes(st,P)[0].ports.length,0);
 assert.ok(st.undo().ok);
 assert.equal(dispatch(st).resolveDock({lineId:id}).agentId,'luna');

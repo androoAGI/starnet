@@ -815,7 +815,7 @@
       catch (e) {
         failNote('cron.placeWorkitem', e);
         if (job.runsLine === true) {
-          finishFire(job.id, runId, { buf: '', reason: 'error', errMsg: 'the line job could not be recorded: ' + ((e && e.message) || e), usd: 0 }, null);
+          finishFire(job.id, runId, { buf: '', reason: 'error', errMsg: e && e.held === true && e.why ? String(e.why) : 'the line job could not be recorded: ' + ((e && e.message) || e), usd: 0 }, null);
           return false;
         }
       }

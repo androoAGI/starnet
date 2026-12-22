@@ -183,6 +183,7 @@ function makeRemoteHost(d) {
     const stationHas = new Set(rows.filter(r => Number(r.turns) > 0).map(r => r.streamId));
     const workers = workerStreams();
     const saved = savedSessions('remote.host.deskSessions'), sessions = deskSessions(saved), owners = new Map();
+    if (!saved) throw new Error('The station cannot read its saved chats right now');   // the phone keeps its last list and says so; an empty one reads "No sessions yet"
     for (const w of sessions) {
       if (o.agentId && String(w.agentId || 'agent') !== o.agentId) continue;
       for (const row of Array.isArray(w.history) ? w.history : []) {

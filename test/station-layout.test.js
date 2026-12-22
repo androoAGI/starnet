@@ -592,6 +592,10 @@ const detail = async (o, line) => (await layout(o, { line: line || 'draft & revi
       const n = sent.length + started.length;
       const no = await call(t, { line: 'Posters', job: 'x', schedule: t === 'startLineTool' ? 'daily' : undefined });
       A.ok(sent.length + started.length === n && /^REFUSED: The workflow "Posters" cannot run yet: Kai has no computer\./.test(no.content), t + ': a workflow that cannot run says who is missing what: ' + no.content);
+      agents.pop();   // Kai is deleted: nobody can be given a desk
+      const gone = await call(t, { line: 'Posters', job: 'x', schedule: t === 'startLineTool' ? 'daily' : undefined });
+      A.ok(sent.length + started.length === n && /^REFUSED: The workflow "Posters" cannot run yet: step 1 has no agent on the crew\. Choose another agent for that step in WORK first\./.test(gone.content), t + ': a deleted agent is said, never "give that agent a desk": ' + gone.content);
+      agents.push({ id: 'kai', name: 'Kai' });
       const miss = await call(t, { line: 'Sales digest', job: 'x', schedule: t === 'startLineTool' ? 'daily' : undefined });
       A.ok(/^REFUSED: There is no line called "Sales digest"\. Lines: CREATIVE · DRAFT & REVIEW\. Workflows made in WORK: /.test(miss.content) && /Weekly Etsy ideas/.test(miss.content) && /Posters/.test(miss.content) && !/Old one/.test(miss.content), t + ': the refusal lists both kinds: ' + miss.content);
     }

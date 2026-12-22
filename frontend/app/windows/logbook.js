@@ -92,12 +92,12 @@
       const host = body.querySelector('#lb-list'); if (!host) return;
       const seq = ++runsSeq;
       try {
-        const j = await Harness.api.get('/api/runs?agent=' + encodeURIComponent(agentId) + '&limit=100');
+        const j = await Harness.api.get('/api/runs?agent=' + encodeURIComponent(agentId) + '&limit=300');
         const h = body.querySelector('#lb-list'); if (h !== host || seq !== runsSeq) return;
         if (quiet && reading()) { runsLive.again(); return; }   // a transcript opened while this was on its way
         // the station's own housekeeping (suggested tasks, summaries) runs under the lead's id: never a reply the agent gave.
         // Not `internal`: that also marks scheduled runs and overnight work, which ARE this agent's (INSIGHTS counts them too).
-        const runs = ((j && j.runs) || []).filter(r => r && !r.housekeeping), view = JSON.stringify(runs);
+        const runs = ((j && j.runs) || []).filter(r => r && !r.housekeeping).slice(0, 100), view = JSON.stringify(runs);
         if (quiet && view === runsView) return;
         runsView = view;
         const unfolded = !!h.querySelector('#lb-chat-fold[aria-expanded="true"]');

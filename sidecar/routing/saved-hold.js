@@ -26,7 +26,9 @@ const WORDS = Object.freeze({
 const HOLD_STATUSES = Object.freeze(Object.keys(WORDS));
 
 const wordsOf = status => (Object.prototype.hasOwnProperty.call(WORDS, status) ? WORDS[status] : 'unreadable');
-function heldWhy(status) { return 'the saved floor is ' + wordsOf(String(status)) + '; routing is held until it is readable'; }
+// not a floor that cannot be read: the floor is fine and the workflow that was asked for is no longer on it as it was
+const CHANGED = 'this workflow has changed: it was archived, or one of its agents or computers is gone. Open it in WORK to put it right';
+function heldWhy(status) { return status === 'workflow-changed' ? CHANGED : 'the saved floor is ' + wordsOf(String(status)) + '; routing is held until it is readable'; }
 
 // an error carries .held === true only when it was made for a held floor (router.js savedFailure, saved-authority.js RoutingHeld)
 function holdOf(error) {

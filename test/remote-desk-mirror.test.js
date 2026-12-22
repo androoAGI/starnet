@@ -128,5 +128,12 @@ const script = [
   A.eq(asked, ['C:/shop', 'C:/gone'], 'the station is asked about the saved folder only');
   broken = true; await send('ws_shop');
   A.eq([ran.length, frames.filter(e => e.type === 'run.ended').pop().error], [7, 'grants unreadable'], 'a folder that cannot be checked is an ended run with its reason, never a run somewhere else');
+  // the thread list while the save cannot be read: a failed read, so the phone keeps its last list. An empty list read "No sessions yet".
+  let locked = false;
+  const lists = makeRemoteHost({ now: () => 1000, roster: () => [], transcript: { view: () => [{ streamId: 'remote_forge_1', agentId: 'forge', turns: 2, lastAt: 5, preview: 'hi' }] },
+    deskSessions: () => { if (locked) throw new Error('locked'); return []; } });
+  A.eq((await lists.threads({ limit: 5 })).map(t => t.streamId), ['remote_forge_1'], 'no desk save yet: the chats the station holds');
+  locked = true;
+  A.eq(await lists.threads({ limit: 5 }).then(() => 'listed', e => e.message), 'The station cannot read its saved chats right now', 'a save that cannot be read is said, never an empty list');
   A.report('remote desk mirror');
 })();

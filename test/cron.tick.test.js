@@ -41,7 +41,7 @@ function setup(jobs, runOnceFake, opts) {
     setJobs: (j) => { writes++; if (opts.failWriteAt === writes) return false; store = j; return true; },
     runOnce: (o) => { runs.push(o); return Promise.resolve(runOnceFake ? runOnceFake(o) : undefined); },
     emit: (name, payload) => { events.push({ name, payload }); },
-    placeWorkitem: (agentId, prompt, runId) => { placed.push({ agentId, prompt, runId }); },
+    placeWorkitem: (agentId, prompt, runId) => { if (opts.placeFails) throw opts.placeFails; placed.push({ agentId, prompt, runId }); },
     newId: () => 'run-' + (++idN),
     newAbort: () => new AbortController(),
     now: () => clock.now(),
@@ -807,6 +807,15 @@ const okRun = (text) => (o) => { o.emit('agent.run.start', { agentId: 'a', runId
     s.clock.set(T0 + 60000 + 100001 + 90001);
     s.driver.applyTick(s.clock.now());
     A.eq(s.runs.length, 2, 'the one-shot retries once past the backoff (bounded, visible retry)');
+  }
+
+  {   // a workflow that changed under its schedule: the row says so in words, not the router's own code for it
+    const { savedHeld, plain } = { savedHeld: Object.assign(new Error('Saved routing authority is held: workflow-changed'), { held: true, why: 'this workflow has changed' }), plain: new Error('disk full') };
+    for (const [error, said] of [[savedHeld, 'this workflow has changed'], [plain, 'the line job could not be recorded: disk full']]) {
+      const s = setup([Object.assign(intervalJob('wf', 'every 1m'), { runsLine: true, dockId: 'wf_x_d0' })], okRun(), { placeFails: error });
+      s.clock.set(T0 + 60000); s.driver.applyTick(s.clock.now());
+      A.eq([s.runs.length, s.getJob('wf').lastError], [0, said], 'nothing ran, and the row says why');
+    }
   }
 
   require('./cron.run-now.test.js');

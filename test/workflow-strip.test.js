@@ -942,6 +942,8 @@ async function exerciseStrip() {
   assert.deepEqual(said([{id:'a',...one,state:'error'},{id:'b',...one,state:'completed'},{id:'c',...one,state:'stopped'},
     {id:'d',enabled:false,state:'paused',disabledReason:'consecutive-failures'},{id:'e',enabled:false,state:'paused'},{id:'f',...one,lastRunAt:null,state:'error'}]),
     ['Failed','Completed','Stopped','Paused — failing','Paused','Paused']);
+  // one that used up its number of runs can be switched on again: SCHEDULES, the phone and /routines call it paused, and so does WORK
+  assert.deepEqual(said([{id:'g',schedule:{kind:'interval'},enabled:false,state:'completed',lastRunAt:past}]),['Paused']);
   const goalSays=(loop,armed=true)=>context.WorkActivity.records({goals:{armed,loops:[{id:'g',...loop}]}},x=>x)[0].status;
   assert.deepEqual(Object.fromEntries(require('../sidecar/loopjob.js').GATES.map(b=>[b,goalSays({state:'idle',binding:b,pendingCount:b==='queue-full'?3:0})])),
     {halted:'Emergency stop',done:'Objective met',disabled:'Disabled',stopped:'Stopped',dormant:'Nothing left to do',paused:'Paused',

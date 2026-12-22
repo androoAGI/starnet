@@ -22,7 +22,7 @@ const WorkActivity = (() => {
     for (const j of cron?.jobs || []) {
       const next = new Date(j.nextFireAt).getTime();
       const status = j.inFlight===true ? 'Running' : !j.enabled ?
-        j.state==='completed' ? 'Completed' : j.state==='stopped' ? 'Stopped' :
+        j.state==='completed' && j.schedule?.kind==='once' ? 'Completed' : j.state==='stopped' ? 'Stopped' :
         j.state==='error' && j.schedule?.kind==='once' && j.lastRunAt ? 'Failed' :
         j.disabledReason==='consecutive-failures' ? 'Paused — failing' : 'Paused' :
         cron.halted ? 'Emergency stop' : cron.degraded ? 'Check scheduler' : !cron.enabled ? 'Scheduling off' :

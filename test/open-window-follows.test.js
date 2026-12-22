@@ -232,6 +232,10 @@ const fresh = () => { U.bus._h = {}; U._following = []; };
     $('[data-run="r2"] .lb-tx-btn').click(); await later(14); A.ok(/Fourth job/.test(list()), 'the list catches up when it is closed');
     picking = true; runs = [job(6, 'Fifth job'), ...runs]; await end(); A.ok(!/Fifth job/.test(list()), 'nor is text someone is selecting taken away');
     picking = false; await later(14); A.ok(/Fifth job/.test(list()), 'and that is caught up too');
+    { const before = runs, errand = n => job(1000 + n, 'Errand ' + n, { internal: true, housekeeping: true });
+      runs = [...Array.from({ length: 120 }, (_, n) => errand(n)), ...Array.from({ length: 130 }, (_, n) => job(2000 + n, 'Own job ' + n + '.'))]; await end();
+      A.ok(/limit=300$/.test(asked.filter(u => /runs\?/.test(u)).pop()) && /Own job 99\./.test(list()) && !/Own job 100\.|Errand/.test(list()), 'a hundred of the agent\'s own runs, however many errands lie between them');
+      runs = before; await end(); }
     fail = true; await end(); A.ok(/Fifth job/.test(list()) && !/offline/.test(list() + counts()), 'a read that failed behind the scenes changes nothing');
     // the first read is slow, a run ends meanwhile, and the read that replaced the first one fails: the page says so instead of "loading…"
     { fail = false; let free; wait = new Promise(r => { free = r; }); body.innerHTML = markup.replace('"lb-list">', '"lb-list">loading…'); lanes[0](body).wire(); await later(3); wait = null; fail = true; await end(); fail = false; free(); await later(6);
