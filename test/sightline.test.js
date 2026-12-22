@@ -184,7 +184,8 @@ A.ok(/_dbgBeltWatch: \(\) => \{/.test(src) && /watching:/.test(src), 'the belt p
     return drawn.filter(r => r[2] === 4 && r[3] === 4).length;
   };
   for (const now of [100, 500, 1000, 1500]) A.eq(draw({ fromBayId: 'p1', toId: 'kai', t0: 0, tEnd: 900, endCol: '#e8a63e' }, now), 0, 'no result at ' + now + ' ms into a job that has only begun');
-  A.eq(draw({ fromId: 'lead', toId: 'kai', t0: 0, tEnd: 9000 }, 9300), 1, 'a finished delegated job still carries its result home');
+  A.eq(draw({ fromId: 'lead', toId: 'kai', t0: 0, tEnd: 9000, endCol: '#7fd6a4' }, 9300), 1, 'a finished delegated job still carries its result home');
+  A.eq(draw({ fromId: 'lead', toId: 'kai', t0: 0, tEnd: 9000 }, 9300), 0, 'a worker that was lost or stopped, with no end reported, brings nothing back');
 }
 { // a finish that never arrived: once the clock lets go of the run, the worker stops working on screen too
   const worker = { agentId: 'kai', working: true, workUntil: 5e9 }, live = { agentId: 'zed', working: true, workUntil: 5e9 };

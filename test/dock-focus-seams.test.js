@@ -189,7 +189,7 @@ const rd = p => fs.readFileSync(path.join(__dirname, '..', p), 'utf8').replace(/
   const ctx = vm.createContext({ document, Array, String, Object, setTimeout: () => 0, console });
   vm.runInContext('const mkEl = (tag, cls) => { const e = document.createElement(tag); if (cls) e.className = cls; return e; };\n'
     + 'const esc = s => String(s); const clock = () => "00:00"; const sfx = () => {}; function seatToastRack() {}\n'
-    + "const SEV_GLYPH = { good: 'G', info: 'I', warn: 'W', bad: 'B', gold: 'O' }; function severityOf(c) { return c || 'info'; }\n"
+    + "const SEV_GLYPH = { good: 'G', info: 'I', warn: 'W', bad: 'B', gold: 'O' }; " + /const SEV_SAID = \{[^}]*\};/.exec(ui)[0] + " function severityOf(c) { return c || 'info'; }\n"
     + "function splitToastLabel(t) { const m = /^([A-Z]+): (.*)$/.exec(t); return m ? { label: m[1], body: m[2] } : { label: '', body: t }; }\n"
     + toastSrc + '\nthis.toast = toast;', ctx);
   const stack = () => document.getElementById('toast-stack');
@@ -208,6 +208,20 @@ const rd = p => fs.readFileSync(path.join(__dirname, '..', p), 'utf8').replace(/
   const words = t => { ctx.toast(t, 'good', false); return /<div class="toast-txt">([^<]*)</.exec(stack().children[stack().children.length - 1].innerHTML)[1]; };
   A.eq(words('✓ endpoint saved'), 'endpoint saved', 'the lamp is the mark: words that bring their own do not show two');
   A.eq(words('2 ✓ and 1 ✕'), '2 ✓ and 1 ✕', 'a mark inside the words stays');
+  const lamp = c => { ctx.toast('it went wrong', c, false); return /<i class="toast-lamp" ([^>]*)>/.exec(stack().children[stack().children.length - 1].innerHTML)[1]; };
+  A.eq([lamp('bad'), lamp('warn'), lamp('info')], ['role="img" aria-label="Failed"', 'role="img" aria-label="Warning"', 'aria-hidden="true"'], 'a screen reader hears that a notice is a failure or a warning');
+  // the lamp is the only mark left, so a notice whose words begin with one must name its severity: without it the lamp is the plain '▸'
+  const appDir = path.join(__dirname, '..', 'frontend', 'app'), bare = []; let marked = 0;
+  for (const f of fs.readdirSync(appDir, { recursive: true }).map(String).filter(n => n.endsWith('.js'))) {
+    const code = fs.readFileSync(path.join(appDir, f), 'utf8');
+    for (const m of code.matchAll(/\b(?:notify|hudNote|toast)\('[✓✕✗⚠] /g)) {
+      let i = m.index + m[0].indexOf('(') + 1, depth = 1, quote = '', args = 1;
+      for (; i < code.length && depth; i++) { const c = code[i]; if (quote) { if (c === '\\') i++; else if (c === quote) quote = ''; } else if (c === "'" || c === '"' || c === '`') quote = c; else if ('([{'.includes(c)) depth++; else if (')]}'.includes(c)) depth--; else if (c === ',' && depth === 1) args++; }
+      marked++; if (args < 2) bare.push(f + ':' + code.slice(0, m.index).split('\n').length);
+    }
+  }
+  A.ok(marked > 20, 'found the notices whose words begin with a mark (' + marked + ')');
+  A.eq(bare, [], 'every one of them names its severity');
   A.ok(/userPick \? \{ silent: true, key: 'model-pick' \} : undefined/.test(A.fnBody(app, 'function applyQuickModel(sel)')), 'model and effort picks share the one receipt key');
   A.ok(/\.toast\.swap:not\(\.leaving\), \.toast\.swap \.toast-lamp \{ animation: none; \}/.test(motion), 'a swapped card skips only the arrival motion (it still leaves with toast-out)');
 }

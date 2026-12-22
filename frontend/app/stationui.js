@@ -10082,6 +10082,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // pass (good/gold/warn/bad, plus legacy 'error'→bad). No severity is invented where the caller
   // gave none — an empty cls stays 'info' (a dim edge + a quiet ▸). Each maps to a lead glyph.
   const SEV_GLYPH = { bad: '✗', warn: '⚠', good: '✓', gold: '★', info: '▸' };
+  const SEV_SAID = { bad: 'Failed', warn: 'Warning' };   // what a screen reader says for the lamp
   function severityOf(cls) {
     const c = String(cls || '').trim().toLowerCase();
     if (c === 'error' || c === 'bad' || c === 'fail') return 'bad';
@@ -10306,7 +10307,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // message text rides its own node so the ASCII decode below can target JUST the message —
     // the severity lamp, label and stamp stay stable (a scrambling clock would read as broken).
     t.innerHTML =
-      '<i class="toast-lamp" aria-hidden="true">' + esc(SEV_GLYPH[sev]) + '</i>' +
+      '<i class="toast-lamp" ' + (SEV_SAID[sev] ? 'role="img" aria-label="' + SEV_SAID[sev] + '"' : 'aria-hidden="true"') + '>' + esc(SEV_GLYPH[sev]) + '</i>' +
       '<div class="toast-body">' +
         (cut.label ? '<span class="toast-kind">' + esc(cut.label) + '</span>' : '') +
         '<div class="toast-txt">' + esc(cut.body) + '</div>' +
