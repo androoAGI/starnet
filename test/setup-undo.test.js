@@ -65,6 +65,34 @@ for (const pick of StationTemplates.catalog.filter(c => c.group === 'work')) {
   A.ok(station.undo().ok && !station.propById(id), 'the next takes back their own piece');
   A.eq([keys(station).undo, desks(station)], [false, 1], 'and there it ends: the desk stays');
 }
+// StarNet closed before setup's last question, and opened again there: the list of steps is new, the floor is what counts
+const reopen = station => begin(JSON.parse(JSON.stringify(station.serialize())));
+{
+  const first = reopen(begin());
+  A.ok(first.serialize().props.length > 1 && setup(first).fresh() && setup(first).apply('software').ok, 'opened again on an untouched floor, setup builds the chosen station');
+  A.eq(keys(first), OFF, 'and UNDO is off, as in one sitting');
+  const tidy = begin(), id = place(tidy);
+  A.ok(tidy.removeProp(id).ok !== false && !tidy.propById(id) && setup(tidy).apply('software').ok, 'a piece put down and taken away again leaves the floor as it came');
+  A.eq(keys(tidy), OFF, 'so there is nothing of the person\'s to bring back');
+}
+const room = station => station.spawnRoomId(), plant = station => station.props().find(p => p.t === 'plant').id;
+for (const [what, change] of Object.entries({
+  'a plant they placed': place,
+  'a starter plant they removed': s => s.removeProp(plant(s)),
+  'the desk they moved': s => s.moveProp(s.propsByAgent('agent')[0].id, 8, 4),
+  'the name they gave the room': s => s.renameRoom(room(s), 'DEN'),
+  'the floor they chose': s => s.setMaterial(room(s), 'plate'),
+  'the walls they chose': s => s.setWalls(room(s), { mat: 'kiln' }),
+  'a second agent\'s desk': s => { place(s); s.assignDesk(s.addProp({ t: 'desk', x: 8, y: 6, w: 2, h: 1 }).id, 'mira'); },
+})) for (const again of [false, true]) {
+  let station = begin(); const came = JSON.stringify(station.serialize().rooms) + JSON.stringify(station.serialize().props);
+  change(station);
+  if (again) station = reopen(station);
+  const own = station.serialize(), when = what + (again ? ', then StarNet opened again: ' : ': ');
+  A.ok(JSON.stringify(own.rooms) + JSON.stringify(own.props) !== came && setup(station).fresh(), when + 'the floor is no longer as it came, and setup still asks its last question');
+  A.ok(setup(station).apply('software').ok && keys(station).undo, when + 'UNDO is lit after setup');
+  A.ok(station.undo().ok && same(station, own) && JSON.stringify(station.serialize().rooms) === JSON.stringify(own.rooms), when + 'one press brings it back');
+}
 // a preset picked in Build is the person's own edit
 {
   const station = begin(), before = station.serialize();

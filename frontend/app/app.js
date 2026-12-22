@@ -4755,7 +4755,7 @@ const App = (() => {
         commit: patch => applyAgentConfig(patch, met.id),    // each answer folds a real doc into the met agent's prompt + persists
         /* CHOOSE YOUR STATION (2026-09-28): the awakening's last question builds a work preset over the UNTOUCHED
            starter room, through the same StationTemplates.build + replaceLayout path Build mode's Presets use
-           (true = setup: UNDO starts after it; the lead keeps its desk). fresh() = still the one-room starter no preset has built. */
+           (true = setup: on an untouched floor UNDO starts after it; the lead keeps its desk). fresh() = still the one-room starter no preset has built. */
         stations: (typeof StationTemplates !== 'undefined' && typeof WorldModel !== 'undefined' && typeof PropSprites !== 'undefined') ? {
           catalog: () => StationTemplates.catalog,
           recommend: text => (StationTemplates.recommend ? StationTemplates.recommend(text) : null),
