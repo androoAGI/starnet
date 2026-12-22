@@ -12,13 +12,14 @@ import { cpSync, rmSync, mkdirSync, existsSync, readFileSync, writeFileSync, ope
 import { dirname, join, resolve } from 'node:path';
 import { sleep } from './cdp.mjs';
 
-const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const FIXTURE = join(REPO, 'dev', 'fixtures', 'seed-workspace');
+const HERE = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const FIXTURE = join(HERE, 'dev', 'fixtures', 'seed-workspace');
 // The code a station started here runs. STARNET_QA_CODE_DIR points it at another checkout: a release candidate, or a whole tree
 // when this one leaves folders out. Unset, it is this repo, as it always was. The station writes only to its own scratch folders,
 // so nothing is ever written in that checkout.
-export const CODE_DIR = process.env.STARNET_QA_CODE_DIR ? resolve(process.env.STARNET_QA_CODE_DIR) : REPO;
-const SIDECAR = join(CODE_DIR, 'sidecar', 'index.js');
+const REPO = process.env.STARNET_QA_CODE_DIR ? resolve(process.env.STARNET_QA_CODE_DIR) : HERE;
+export const CODE_DIR = REPO;
+const SIDECAR = join(REPO, 'sidecar', 'index.js');
 
 // Mock UI tests only need a label, but live audit uses this model for a real provider call.
 export const DEFAULT_MODEL = process.env.SKYNET_DEFAULT_MODEL
@@ -71,10 +72,10 @@ export function bootSeededSidecar({ port, model = DEFAULT_MODEL, key = PLACEHOLD
   else delete env.SKYNET_FULL_ACCESS;
   if (!dev) delete env.SKYNET_DEV;
   if (!existsSync(SIDECAR)) throw new Error('no station code at ' + SIDECAR);
-  if (!logFile) return spawn(process.execPath, [SIDECAR], { cwd: CODE_DIR, env, stdio: 'ignore' });
+  if (!logFile) return spawn(process.execPath, [SIDECAR], { cwd: REPO, env, stdio: 'ignore' });
   mkdirSync(dirname(logFile), { recursive: true });
   const fd = openSync(logFile, 'w');
-  try { return spawn(process.execPath, [SIDECAR], { cwd: CODE_DIR, env, stdio: ['ignore', fd, fd] }); }
+  try { return spawn(process.execPath, [SIDECAR], { cwd: REPO, env, stdio: ['ignore', fd, fd] }); }
   finally { closeSync(fd); }   // the child holds its own copy of the handle
 }
 
