@@ -636,12 +636,15 @@
     // record: halt.js only ever reads { abort, endReason }, so the extra fields are invisible to it.
     const inflight = new Map();
     const nextTurn = NextTurn.makeNextTurn({ live: chatId => inflight.has(chatId) });
-    // the run they waited behind was cut short, so they are not sent: their receipts (and `also`) leave in the one write that keeps the line saying so
+    // the run they waited behind was cut short, so they are not sent: their receipts (and `also`) leave in the one write that keeps the line saying so.
+    // What an update wait (or a full lane) keeps for after an outside agent's job goes with them: it was sent behind that job too
     function notSent(chatId, rec, also) {
-      const left = nextTurn.drop(chatId);
-      if (left.length) delivery.settleWithNotice(chatId, NextTurn.notSent(rec.outside, left.map(w => w.text)), rec.runId || newId(), 'not-sent', 'interrupted', rec.agentId,
-        left.reduce((ids, w) => ids.concat(w.ids), also || [])).catch(swallow('channels.hub.nextTurn.notSent'));
-      return left.length > 0;
+      const left = nextTurn.drop(chatId), ids = left.reduce((all, w) => all.concat(w.ids), []);
+      const kept = rec.outside || left.length ? delivery.ledger.pending(channel).filter(r => r.chatId === chatId && r.deferred && !r.attempt && ids.indexOf(r.id) < 0) : [];
+      if (!left.length && !kept.length) return false;
+      delivery.settleWithNotice(chatId, NextTurn.notSent(rec.outside, left.map(w => w.text).concat(kept.map(r => r.message.text))), rec.runId || newId(), 'not-sent', 'interrupted', rec.agentId,
+        ids.concat(kept.map(r => r.id), also || [])).catch(swallow('channels.hub.nextTurn.notSent'));
+      return true;
     }
 
     // chatId -> a per-chat agentId, sanitized to the notebook/fs-jail grammar (/^[A-Za-z0-9_-]{1,40}$/). Telegram
@@ -1407,9 +1410,10 @@
       if (prior.outside) {
         // an outside agent reads no StarNet note, so there is nothing to tell its next run: the person reads what it did, and decides
         let note = '';
-        // what this chat sent behind it never reached the agent (next-turn.js) and may only make sense with the job that was cut off: named here, not run
-        const behind = prior.restart === false ? [] : delivery.ledger.pending(channel).filter(r => r.chatId === chatId && !r.attempt && !r.deferred && inboxIds.indexOf(r.id) < 0
-          && !activeInbox.get(r.id) && !delivery.ledger.liveClaim(r.id) && (r.message.edited ? delivery.editState(r.message, { inboxIds: [r.id] }) === 'accepted' : deferrable(r.message)));
+        // what this chat sent behind it never reached the agent (next-turn.js) and may only make sense with the job that was cut off: named here, not run.
+        // So is what an update wait kept (deferred); not what the chat sent since this start
+        const behind = prior.restart === false ? [] : delivery.ledger.pending(channel).filter(r => r.chatId === chatId && !r.attempt && inboxIds.indexOf(r.id) < 0
+          && !activeInbox.get(r.id) && !delivery.ledger.liveClaim(r.id) && (r.deferred ? !delivery.ledger.fresh(r.id) : r.message.edited ? delivery.editState(r.message, { inboxIds: [r.id] }) === 'accepted' : deferrable(r.message)));
         if (prior.restart !== false && typeof o.closedNote === 'function') { try { note = String(o.closedNote(prior.outside) || ''); } catch (e) { failNote('channels.hub.closedNote', e); } }
         await delivery.settleWithNotice(chatId, (note ? '⚠ ' + (ask ? '"' + ask + '"' : 'Your message') + ' was cut off. ' + note.replace(/^Interrupted: /, '')
           : (prior.restart !== false ? '⚠ StarNet restarted while it was working on ' + what : '⚠ The attempt at ' + what + ' stopped on an error')

@@ -17,7 +17,9 @@
      F. a message for another agent is not held; one that waited for the old agent is not handed to the new one
      G. a chat that owes too many replies keeps such a message back like any that starts a run; the ack names a permission that is open
      H. StarNet's own agents read a follow-up at their next step, as before
-     I. the line itself (next-turn.js): one at a time, in order, also when a turn starts no run */
+     I. the line itself (next-turn.js): one at a time, in order, also when a turn starts no run
+     J. while an update waits for the agents: what is kept meanwhile goes with the job it was sent behind, whatever stops that job, and is
+        named once; when the job ends by itself, it runs after the update */
 'use strict';
 const A = require('./_assert.js');
 const pathMod = require('path');
@@ -299,6 +301,56 @@ const asked = p => p.runs.map(r => r.asked);
     p.runs[0].end('Done.'); await quiet();
     A.eq(p.runs.length, 1, 'H: and starts no run');
     p.hub.close();
+  }
+
+  // ---- J. an update waits (WAIT FOR AGENTS keeps what is sent meanwhile) while an outside agent works ----
+  const KEPT = '⏳ StarNet is busy with an update or a backup. Your message is kept and will be handled when that is done.';
+  const LEFT = '↪ Not sent to Antigravity: "check it works"; "then publish it". Send them again if you still want them.';
+  const updating = async (disk, extra) => {
+    const wait = { on: false }, p = boot(disk, extra, { updating: () => wait.on });
+    p.hub.onInbound(dm('build the page'));
+    await waitFor(() => p.runs.length === 1, 'the job');
+    p.hub.onInbound(dm('check it works')); await waitFor(() => p.sends.length === 1, 'it waits');
+    wait.on = true;
+    p.hub.onInbound(dm('then publish it')); await waitFor(() => p.sends.length === 2, 'it is kept');
+    A.eq(p.sends, [WAITS, KEPT], 'J: fixture: one waits for the agent, one for the update');
+    return { p, wait };
+  };
+  for (const [how, stop, said] of [
+    ['/stop', p => p.hub.onInbound(dm('/stop')), 'Stopped the run in progress.'],
+    ['E-STOP', p => killAll(null, p.hub._internals.inflight), '⏹ Stopped — E-STOP was pressed in the station. This message got no reply and nothing further will run for it.'],
+    ['INSTALL ANYWAY', p => p.runs[0].cancel(), /stopped from the StarNet app/]
+  ]) {
+    const disk = memFs(), { p, wait } = await updating(disk);
+    stop(p); await waitFor(() => p.sends.length === 4, 'both notices'); await quiet();
+    A.eq([p.sends[2], said instanceof RegExp ? said.test(p.sends[3]) : p.sends[3] === said], [LEFT, true], 'J: ' + how + ' names everything that was sent behind the job, once');
+    A.eq(p.pending(), [], 'J: ' + how + ': nothing of it is kept');
+    wait.on = false; p.hub._internals.recoverInbox(); await quiet();
+    const q = boot(disk); q.hub._internals.recoverInbox(); await quiet();
+    A.eq([asked(p), asked(q), q.sends], [['build the page'], [], []], 'J: ' + how + ': and none of it runs, when the update is cancelled or after it');
+    p.hub.onInbound(dm('hello again')); await waitFor(() => p.runs.length === 2, 'a new message');
+    A.eq(asked(p)[1], 'hello again', 'J: ' + how + ': what is sent afterwards is a job like any other');
+    p.runs[1].end('hi'); await quiet(); p.hub.close(); q.hub.close();
+  }
+  {
+    // the process dies during the wait; something new is sent before the notice about the job is out
+    const disk = memFs(), { p } = await updating(disk);
+    const q = boot(disk);
+    q.hub.onInbound(dm('good morning')); q.hub._internals.recoverInbox();
+    await waitFor(() => q.sends.length === 1, 'the notice'); await quiet(); q.hub._internals.recoverInbox();
+    await waitFor(() => q.runs.length === 1, 'the new message');
+    A.eq([q.sends.length, / Your 2 follow-ups were never sent: "check it works"; "then publish it"\. /.test(q.sends[0]), asked(q)], [1, true, ['good morning']],
+      'J: a job cut off during the wait: one notice names both, neither runs, and a message sent since then is not one of them');
+    q.runs[0].end('Morning.'); await quiet(); A.eq(q.pending(), [], 'J: nothing is left'); p.hub.close(); q.hub.close();
+  }
+  {
+    // the job ends by itself: what was kept is not lost with it
+    const disk = memFs(), { p } = await updating(disk);
+    p.runs[0].end('Built.'); await quiet();
+    A.eq(p.pending(), ['check it works', 'then publish it'], 'J: a job that ends by itself leaves both kept, in order');
+    const q = boot(disk), done = q.hub._internals.recoverInbox();
+    for (const n of [1, 2]) { await waitFor(() => q.runs.length === n, 'kept message ' + n); q.runs[n - 1].end('ok'); }
+    await done; A.eq(asked(q), ['check it works', 'then publish it'], 'J: and they run after the update'); p.hub.close(); q.hub.close();
   }
 
   // ---- I. the line itself ----

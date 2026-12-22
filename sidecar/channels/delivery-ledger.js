@@ -337,6 +337,7 @@ function makeDeliveryLedger(deps) {
   const authHeld = new Set();             // channels whose credential was refused, until their next 'up'
   const waiters = new Map();              // delivery id -> { resolve, extras } — a delivery's FIRST attempt in this process
   const claims = new Map();               // receipt id -> the live processing promise (a reconnect's new hub never re-runs it)
+  const fresh = new Set();                // pending receipts this process took in (the others were left by an earlier one)
   let lastHealth = '';
 
   function unref(t) { if (t && typeof t.unref === 'function') t.unref(); return t; }
@@ -560,6 +561,7 @@ function makeDeliveryLedger(deps) {
     const want = new Set(arr(ids));
     const before = doc.receipts.length;
     doc.receipts = doc.receipts.filter(r => !want.has(r.id));
+    for (const id of want) fresh.delete(id);
     return before - doc.receipts.length;
   }
   function removeDelivery(id) { doc.deliveries = doc.deliveries.filter(d => d.id !== id); }
@@ -965,6 +967,7 @@ function makeDeliveryLedger(deps) {
       }
       dirty = false; writeError = null; persistDelay = 0;
       if (wasDirty) { if (persistTimer) { clearTimer(persistTimer); persistTimer = null; } healthChanged(); kickAll(); }
+      fresh.add(id);
       return r;
     },
     admitEdit(id) {
@@ -1003,6 +1006,7 @@ function makeDeliveryLedger(deps) {
       return changed;
     },
     receipt(id) { return ready() ? receiptById(String(id)) : null; },
+    fresh(id) { return fresh.has(String(id)); },   // taken in by this process
     pending(channel) { return ready() ? doc.receipts.filter(r => !channel || r.channel === String(channel)).slice() : []; },
     undefer(id) { const r = receiptById(String(id)); if (r && r.deferred) { r.deferred = false; return true; } return false; },
     // back to waiting: a message whose work could not start (hub-delivery.js keepForUpdate) keeps its receipts and its place in the chat.
