@@ -114,7 +114,8 @@ report a failed update and use the matching current release installer when neces
 step first, so this can take a while. Then StarNet saves a recovery point and installs by itself. <b>CANCEL UPDATE</b>
 stops waiting. <b>INSTALL ANYWAY</b> stops the running work and installs now.</p>
 <p>New files in a folder a workflow watches, and messages from your chat apps, wait too. StarNet handles them after the restart.</p>
-<p>If a file did not fit in the recovery point or could not be read, the card names it. That file stays where it is.</p>
+<p>If files did not fit in the recovery point or could not be read, the card lists them: up to twelve by name, then how many
+more. They stay where they are, and the update does not touch them.</p>
 <h3 id="the-update-did-not-install">The update did not install</h3>
 <p>Press <b>DOWNLOAD LATEST MANUALLY</b>, or <b>download manually</b> at the bottom of the card, and install the new version
 over the old one. That keeps your station and settings. If the window says your last change is not saved yet, keep it open
@@ -123,10 +124,16 @@ until it is.</p>
 <p>Quitting version 0.16.0 pauses your schedules and goals, and they stay paused when you then install a newer version by
 hand. Press <b>RESUME AUTOMATION</b> at the top of the window. From version 0.17.0 on, quitting does not pause them.</p>
 <h3 id="going-back-to-an-older-version">Going back to an older version</h3>
-<p>An older version can remove what it does not know, and updating again does not bring it back. Going back from 0.17.0 to
-0.16.0 removes Gmail and chat triggers and the new displays you placed. Folder and webhook triggers that use conditions
-lose them and are switched off. If you still want to go back, press
-<b>CREATE RECOVERY BUNDLE</b> in <b>SYSTEM &rarr; SETTINGS &rarr; APP &amp; BACKUP</b> first.</p>
+<p>An older version does not know everything a newer one saved. If you still want to go back, press
+<b>CREATE RECOVERY BUNDLE</b> in <b>SYSTEM &rarr; SETTINGS &rarr; APP &amp; BACKUP</b> first. Going back from 0.17.0 to 0.16.0
+does this:</p>
+<ul>
+<li>Workflows you made in the <b>WORK</b> window do not show in 0.16.0. Their schedules keep running there and can follow
+another workflow's instructions, so turn those schedules off in <b>WORK &rarr; AUTOMATIONS &rarr; SCHEDULES</b> before you go back. The
+workflows are kept, and they are there again after you update.</li>
+<li>Gmail and chat triggers and the new displays you placed are removed. Updating again may not bring them back.</li>
+<li>Folder and webhook triggers that use conditions lose them and are switched off.</li>
+</ul>
 
 <h2 id="a-job-was-interrupted">A job was interrupted</h2>
 <p>If StarNet closes, restarts or loses its connection in the middle of a job, open the same chat in COMMS:</p>
