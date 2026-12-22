@@ -81,6 +81,8 @@ function makeStation() {
     if (route === '/api/slash/catalog') return reply(Slash.catalog({ skills: s.skills }));
     if (route === '/api/slash/dispatch') { const out = Slash.dispatch(body.input, { skills: s.skills }); return reply(out, out.status || 200); }
     if (route === '/api/transcript') return reply({ ok: true, turns: (s.rows.get(at.searchParams.get('stream')) || []).slice() });
+    // a saved history names its rows by id: the page reads them back here
+    if (route === '/api/transcript/rows') return reply({ streams: body.streams.map(q => { const turns = (s.rows.get(q.streamId) || []).filter(r => q.rowIds.includes(r.rowId)); return { streamId: q.streamId, turns, missing: q.rowIds.filter(id => !turns.some(r => r.rowId === id)), retracted: [], forgotten: [] }; }) });
     if (route === '/api/stt') return reply({ text: s.heard || '' });
     if (route === '/api/file') { const f = s.uploads.find(u => u.path === at.searchParams.get('path') && u.agent === at.searchParams.get('agent')); return f ? new Response(f.text) : reply({ ok: false }, 404); }
     if (route === '/api/groups') return s.group(at.searchParams.get('id'), body);
@@ -122,15 +124,15 @@ async function open(opts) {
   const crew = o.crew || [{ id: 'agent', name: 'NOVA', color: '#ffd34a' }, { id: 'mira', name: 'MIRA', color: '#8fd3ff' }, { id: 'finn', name: 'FINN', color: '#b0ffa0' }];
   const { window, document } = Dom.page('<ul id="workstreams"></ul>' + PANEL);
   station.crew = crew;
-  const page = { saves: 0, focused: '', toasts: [], station, disk, document };
-  const store = { getItem: k => disk.has(k) ? disk.get(k) : null, setItem: (k, v) => { disk.set(k, String(v)); }, removeItem: k => { disk.delete(k); }, key: i => [...disk.keys()][i] ?? null, get length() { return disk.size; } };
+  const page = { saves: 0, focused: '', toasts: [], station, disk, document, gone: false };   // gone: the window is closed, so it writes and asks nothing more
+  const store = { getItem: k => disk.has(k) ? disk.get(k) : null, setItem: (k, v) => { if (!page.gone) disk.set(k, String(v)); }, removeItem: k => { if (!page.gone) disk.delete(k); }, key: i => [...disk.keys()][i] ?? null, get length() { return disk.size; } };
   const Recognizer = makeMic(mics), errors = [];
   const ctx = vm.createContext(Object.assign(window, {
     console: { log() {}, info() {}, debug() {}, warn() {}, error: (...a) => { errors.push(a.map(String).join(' ')); } },
     // a slow timer (a poll, a retry) never keeps the test's own process alive
     setTimeout: (fn, ms, ...more) => { const t = setTimeout(fn, ms, ...more); if (ms > 400) t.unref(); return t; }, clearTimeout, setInterval: () => 0, clearInterval() {}, queueMicrotask, setImmediate, performance, structuredClone, requestAnimationFrame: fn => setTimeout(() => fn(Date.now()), 0), cancelAnimationFrame: clearTimeout,
     AbortController, AbortSignal, DOMException, URL: Object.assign(function (...a) { return new URL(...a); }, { createObjectURL: () => 'blob:' + Math.random(), revokeObjectURL() {} }), URLSearchParams, TextEncoder, TextDecoder, ReadableStream, Response, Headers, Blob, File, crypto, btoa, atob,
-    document, localStorage: store, sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} }, fetch: (url, init) => station.answer(String(url), init),
+    document, localStorage: store, sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} }, fetch: (url, init) => page.gone ? new Promise(() => {}) : station.answer(String(url), init),
     location: { href: 'http://127.0.0.1:8787/', origin: 'http://127.0.0.1:8787', protocol: 'http:', hostname: '127.0.0.1', pathname: '/', search: o.search || '?stt=web', hash: '' },
     navigator: { userAgent: 'test', platform: 'Win32', language: 'en-US', onLine: true }, SpeechRecognition: Recognizer, webkitSpeechRecognition: Recognizer,
     getComputedStyle: () => ({ getPropertyValue: () => '', transform: 'none', overflowY: 'auto' }), getSelection: () => '', matchMedia: () => ({ matches: true, addEventListener() {}, addListener() {} }),
@@ -176,7 +178,7 @@ async function open(opts) {
     log: () => document.getElementById('chat-log').textContent,
     mic: () => mics[mics.length - 1],
     // leave the page the way a closed window does: hidden, then gone
-    async close() { document.visibilityState = 'hidden'; document.hidden = true; document.dispatchEvent(Dom.event('visibilitychange')); window.dispatchEvent(Dom.event('pagehide', { bubbles: false })); await settle(); },
+    async close() { document.visibilityState = 'hidden'; document.hidden = true; document.dispatchEvent(Dom.event('visibilitychange')); window.dispatchEvent(Dom.event('pagehide', { bubbles: false })); page.gone = true; await settle(); },
     reopen: async () => { await page.close(); return open(Object.assign({}, o, { disk, station })); }
   });
   await settle();

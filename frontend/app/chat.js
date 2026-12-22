@@ -1402,7 +1402,7 @@ const Chat = (() => {
     focusVersion++;   // reinitialization cannot revive a focus request from the previous UI lifetime
     system = opts.system || ''; name = opts.name || 'AGENT';
     onTurn = opts.onTurn || null; interview = null;
-    receiptShown.clear(); receiptFetching.clear(); clearChoices(); turninQueue.length = 0; activeTurnin = null; wiQDepth.clear(); crewJoining.clear(); queued.clear(); sentNow.clear(); heldBack.clear(); interrupted.clear();   // C2: per-session run-tracking + the queue gauge + turn-control state start clean for each agent (listeners stay once-registered)
+    Composer.leave(); receiptShown.clear(); receiptFetching.clear(); clearChoices(); turninQueue.length = 0; activeTurnin = null; wiQDepth.clear(); crewJoining.clear(); queued.clear(); sentNow.clear(); heldBack.clear(); interrupted.clear();   // C2: per-session run-tracking + the queue gauge + turn-control state start clean for each agent (listeners stay once-registered)
     // GROWTH Tier 1: the study side starts clean per session too — a prior hero's deferred study/taste beats must
     // never flush into a new session (same law as turninQueue above). A fresh beat-slot arbiter matches the DOM.
     arcRunsSeen.clear();   // GROWTH Tier 2: the arc side starts clean per session (a prior hero's arc offers never carry over)
@@ -1426,7 +1426,7 @@ const Chat = (() => {
       window.__chatLinkStatusTimer = setInterval(() => { try { if (!isBusy()) syncStatus(); } catch (_) {} }, 3000);
     }
     attachInput = el('chat-attach-input'); attachStrip = el('chat-attach-strip');
-    Composer.connect({ input, agent: attachAgentId, files: () => pendingAtts, set: list => { pendingAtts = list; renderAttachStrip(); }, changed: () => { closeSlash(); autoGrowInput(); }, say: sendSpoken, waiting: id => queued.has(id) || heldBack.has(id) });   // each chat keeps its own words and files; load() puts its box on screen
+    Composer.connect({ input, agent: attachAgentId, files: () => pendingAtts, set: list => { pendingAtts = list; renderAttachStrip(); }, changed: () => { closeSlash(); autoGrowInput(); }, say: sendSpoken, waiting: id => (queued.get(id) || []).map(e => ({ text: qText(e), files: qFiles(e) })), held: id => heldBack.has(id), note: localLine });   // each chat keeps its own words and files; load() puts its box on screen
     if (log) {
       if (typeof ResizeObserver !== 'undefined' && !log.__liveResize) {
         log.__liveResize = new ResizeObserver(followLiveResize);
@@ -1787,6 +1787,7 @@ const Chat = (() => {
   }
   // render the composer preview strip from pendingAtts (thumbnails for images, a glyph + name for files).
   function renderAttachStrip() {
+    if (typeof Composer !== 'undefined') Composer.touched(true);
     if (pendingAtts.length) retireStarters();
     if (pendingAtts.length && typeof RepeatIntent !== 'undefined') RepeatIntent.clear();
     if (!attachStrip) return;
@@ -1889,6 +1890,7 @@ const Chat = (() => {
   }
   function autoGrowInput() {
     if (!input) return;
+    if (typeof Composer !== 'undefined') Composer.touched(!input.value);   // an unsent message is saved with the station
     updateCharCount();
     if (!input.value && typeof RepeatIntent !== 'undefined') RepeatIntent.clear();
     if (!input.value) { if (input.style.height) input.style.height = ''; _growLen = _growNl = _growH = 0; return; }
@@ -2419,7 +2421,7 @@ const Chat = (() => {
     maybeDeskPrompt();   // …and if this stream's agent still has nowhere to sit, the required next step + its door
     // once its history is merged, the conversation's leftover SEND NOW lines (a reload, close, crash or reconnect lost the page
     // that held them) are asked about: shown as read, or back in this message box (reconcileSentNow)
-    { const w = activeWs; Promise.resolve(loadServerHistory(activeWs, historyPin)).catch(() => false).then(() => { if (w) reconcileSentNow(w); }); }
+    { const w = activeWs; Promise.resolve(loadServerHistory(activeWs, historyPin)).catch(() => false).then(read => { if (w && read) Composer.arrived(w); if (w) reconcileSentNow(w); }); }
     if (activeWs) { returnHeld(activeWs.id); flushQueued(activeWs.id); }   // returned: what its confirmed STOP held goes back in the box; an idle stream's queued follow-up sends now
     // An automatic step must never answer a stored question while its read is in flight.
     const returning = activeWs;
@@ -9247,6 +9249,7 @@ const Chat = (() => {
        cut in half. A log showing its end keeps showing it: it moves up by what the strip grew (never past a held card's top). */
     const atEnd = !!log && nearBottom(), h0 = strip.offsetHeight;
     const arr = (activeWs && queued.get(activeWs.id)) || [];
+    if (typeof Composer !== 'undefined' && (queued.size || strip.firstChild)) Composer.touched(true);
     strip.innerHTML = '';
     arr.forEach((e, i) => {
       const t = qText(e), atts = qFiles(e), uploading = !!(e && e.uploads);
@@ -11573,7 +11576,7 @@ const Chat = (() => {
   const SERVER_SLASH_DOORS = { routine: ['▸ SCHEDULES', 'routines'], away: ['▸ AWAY WORK', 'away'] };
   let lastSaid = null;
   async function dispatchSlash(item, rawInput) {
-    const ws = activeWs, answered = ws && typeof Composer !== 'undefined' ? Composer.asking(ws.id) : () => {};
+    const ws = activeWs, answered = ws && typeof Composer !== 'undefined' ? Composer.asking(ws.id, rawInput) : () => {};
     lastSaid = null;
     try {
       const r = await fetch('/api/slash/dispatch', {

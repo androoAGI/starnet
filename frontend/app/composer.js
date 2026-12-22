@@ -7,7 +7,8 @@
 
    The box ON SCREEN is the page's own: the textarea's value and chat.js's staged list, reached through the view Chat.init
    connects. `boxes` holds every other chat's, and is only current for a chat that is off screen.
-   What you sent in a chat is kept beside it for ↑ (`lines`), in memory only. */
+   What has not gone is a DRAFT, saved with the station on the chat's own record (file, touched) and back in its box when
+   StarNet opens again. What you sent in a chat is kept beside it for ↑ (`lines`), in memory only. */
 'use strict';
 
 const Composer = (() => {
@@ -15,39 +16,112 @@ const Composer = (() => {
   const lines = new Map(), MAX_LINES = 100;   // chat id -> { list, at }: the messages sent there, and the one ↑ brought back
   let view = null, shown = null;   // the screen, and the id of the chat whose box is on it
   let take = null, spoken = '';    // where the mic was opened last, and what dictation shows in the box while you talk: a preview, never a draft
-  const asked = [];                // chats with a command the station is still answering
+  const asked = [];                // { id, text }: commands the station is still answering, and the chat each was given in
+  const opened = new Map();        // chat id -> { at, parts, text, files }: what its box was given back when StarNet opened (given), until its history has been read
 
   const box = id => { if (!boxes.has(id)) boxes.set(id, { text: '', files: [] }); return boxes.get(id); };
   const files = id => id === shown && view ? view.files() : box(id).files;
+  const held = id => id === shown ? { text: view.input.value === spoken ? '' : view.input.value, files: view.files() } : boxes.get(id) || { text: '', files: [] };
+  const empty = b => !b.text.trim() && !b.files.length;
+  const textOf = parts => parts.map(p => p.text).filter(s => s.trim()).join('\n');
   const chat = id => typeof Workstreams !== 'undefined' ? Workstreams.get(id) : null;
   const tell = (text, id) => { if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify(text, 'warn', undefined, id ? { go: { ws: id } } : undefined); };
+  const entry = (ref, agent) => ({ name: ref.name, kind: ref.kind, agent, localUrl: null, status: 'ready', ref });   // a stored file as the strip shows it
   const freePreview = f => { if (f.localUrl) { try { URL.revokeObjectURL(f.localUrl); } catch (_) {} f.localUrl = ''; } };
 
   /* view = { input, agent(), files() -> the staged list, set(list) puts another list on screen, changed() after the text moved,
-     say(text) sends spoken words in the chat on screen -> false when they did not go, waiting(id) -> messages of that chat not
-     delivered yet }.
-     COMMS connects again on every entry (a reconnect too): what was on screen is put away first, so nothing is lost and
-     nothing is carried into the chat that opens. A chat the station no longer has takes its box with it. */
+     say(text) sends spoken words in the chat on screen -> false when they did not go, waiting(id) -> [{ text, files }] messages of
+     that chat waiting their turn, held(id) -> a STOP is giving some back there, note(text) a station line in the chat on screen }.
+     COMMS connects again on every entry (a reconnect too: leave first). A chat the station no longer has takes its box with it. */
   function connect(next) {
-    keep();
     view = next; shown = null;
-    for (const kept of [boxes, lines]) for (const id of [...kept.keys()]) if (!chat(id)) kept.delete(id);
+    for (const kept of [boxes, lines, opened]) for (const id of [...kept.keys()]) if (!chat(id)) kept.delete(id);
+    for (const w of Workstreams.all()) if (w.draft && Array.isArray(w.draft.parts) && empty(held(w.id)) && !asked.some(a => a.id === w.id)) reopen(w.id, w.draft.at, w.draft.parts.map(p => (
+      { text: String(p.text || ''), asked: p.asked, files: (p.files || []).map(ref => entry(ref, w.agentId)).concat((p.again || []).map(name => ({ name: 'Attach again: ' + name, lost: name, kind: 'file', localUrl: null, status: 'error', ref: null }))) })));
     view.set([]);
-    Workstreams.watchUnsent(holds);
+    Workstreams.watchUnsent(holds, file);
   }
+  // COMMS starts over on this page: what is on screen is put away, and what waited its turn is back in its own chat's box, so nothing is lost
+  function leave() {
+    if (!view) return;
+    keep(); shown = null;
+    for (const w of Workstreams.all()) { const parts = queue(w.id); if (parts.length) reopen(w.id, Date.now(), parts.concat(held(w.id))); }
+  }
+  // parts = the messages that waited their turn, then what was in the box: they are one unsent text now
+  function reopen(id, at, parts) {
+    const text = textOf(parts), files = parts.flatMap(p => p.files);
+    boxes.set(id, { text, files }); opened.set(id, { at, parts, text, files: files.slice() });
+  }
+  // …as long as the box holds exactly that: once you go on from it, it is a box like any other
+  function given(id) {
+    const o = opened.get(id), b = held(id);
+    if (o && (b.text !== o.text || b.files.length !== o.files.length || b.files.some(f => !o.files.includes(f)))) opened.delete(id);
+    return opened.get(id);
+  }
+  /* A chat with something back in its box is open and its history has been read. StarNet can die between a send and the save after
+     it: a part the chat shows as said since the draft was saved has gone, and leaves the box. Then what waited there is explained:
+     a message was not sent; a command the station was given may have been carried out, so that is not said of one. */
+  function arrived(ws) {
+    const o = ws.id === shown && given(ws.id);
+    if (!o) return;
+    opened.delete(ws.id);
+    const left = o.parts.filter(p => !went(ws, p, o.at)), waited = left.filter(p => p !== o.parts[o.parts.length - 1]), n = waited.filter(p => !p.asked).length;
+    if (left.length < o.parts.length) { view.input.value = textOf(left); view.set(left.flatMap(p => p.files)); view.changed(); }
+    if (n) view.note(n === 1 ? 'Your message was not sent — it is back in the message box.' : 'Your ' + n + ' messages were not sent — they are back in the message box.');
+    if (waited.length > n) view.note('StarNet closed before your command was answered — it is back in the message box.');
+    touched(true);
+  }
+  function went(ws, part, at) {
+    const words = s => String(s || '').replace(/^\[steering\] /, '').replace(/\s+/g, ' ').trim(), text = words(part.text);
+    return SteeringMessage.displayRows(ws.history).some(m => m.role !== 'assistant' && m.ts >= at && words(m.content) === text
+      && (text || part.files.some(f => f.ref && (m.attachments || []).some(a => a.path === f.ref.path))));
+  }
+  const queue = id => view.waiting(id).map(m => ({ text: m.text, files: m.files.map(f => f.path ? entry(f, (chat(id) || {}).agentId) : f) }));
+  /* THE DRAFT of a chat: { at, parts: [{ text, files, again, asked }] }, one part for each message waiting its turn, one for a
+     command the station is still answering (asked), and the box last. files = refs the station stores; again = names of files it
+     never got (reading or uploading one ends with the page). The station save asks for it (Workstreams.serialize), so a draft is
+     exactly as old as the save it is in; one you have not opened since stays as it was, with its age. */
+  function draftOf(id) {
+    const o = given(id), parts = queue(id).concat(asked.filter(a => a.id === id && a.text).map(a => ({ text: a.text, files: [], asked: true })), o ? o.parts : held(id));
+    return parts.every(empty) ? null : parts.map(p => Object.assign({ text: p.text, files: p.files.filter(f => f.ref).map(f => f.ref), again: p.files.filter(f => !f.ref).map(f => f.lost || f.name) }, p.asked && { asked: true }));
+  }
+  const changed = w => JSON.stringify(draftOf(w.id)) !== JSON.stringify(w.draft ? w.draft.parts : null);
+  function file() {
+    for (const w of Workstreams.all()) if (changed(w)) { const parts = draftOf(w.id); if (parts) w.draft = { at: Date.now(), parts }; else delete w.draft; }
+  }
+  /* The box or the queue moved: the station is saved with it once you stop typing for PAUSE ms (every LONGEST ms while you go on),
+     and at once (now) when something was sent, taken out, attached or queued. Nothing is saved when nothing changed. */
+  const PAUSE = 2000, LONGEST = 20000;
+  let timer = 0, since = 0, soon = false;
+  function touched(now) {
+    if (!view) return;
+    given(shown);
+    if (soon) return;
+    const at = Date.now();
+    if (!timer) since = at;
+    soon = !!now; clearTimeout(timer);
+    timer = setTimeout(save, now ? 0 : Math.max(0, Math.min(PAUSE, since + LONGEST - at)));
+  }
+  function save() {
+    clearTimeout(timer); timer = 0; soon = false;
+    if (view && typeof App !== 'undefined' && Workstreams.all().some(changed)) App.persist();
+  }
+  // the page may be going away: the last words go into the save CloudSave sends as it does (this runs before its own listeners)
+  if (typeof window !== 'undefined' && window.addEventListener) for (const type of ['pagehide', 'visibilitychange']) window.addEventListener(type, () => { if (type === 'pagehide' || document.hidden) save(); }, true);
+
   /* Does this chat hold anything of yours that has not gone: words, files, a message waiting its turn, a command the station is
      answering, words still being heard? Then it is not a blank one, and it stays with the agent it is with. */
   function holds(id) {
-    const text = id === shown ? view.input.value : (boxes.get(id) || { text: '' }).text;
-    return !!(text.trim() || (id === shown || boxes.has(id)) && files(id).length || view.waiting(id) || asked.includes(id)
+    const b = held(id);
+    return !!(!empty(b) || queue(id).length || view.held(id) || asked.some(a => a.id === id)
       || take && take.id === id && Voice.isListening() || typeof VoiceLive !== 'undefined' && VoiceLive.isActive() && VoiceLive.boundSessionId() === id);
   }
-  // -> call it once the station has answered
-  function asking(id) { asked.push(id); return () => { asked.splice(asked.indexOf(id), 1); }; }
+  // the station was given a command (text) in this chat -> call it once it has answered
+  function asking(id, text) { const a = { id, text }; asked.push(a); return () => { asked.splice(asked.indexOf(a), 1); touched(true); }; }
   function keep() {
     if (!view || !shown) return;
     for (const f of view.files()) if (!f.agent) f.agent = (chat(shown) || {}).agentId;   // one that came back from the queue
-    boxes.set(shown, { text: spoken && view.input.value === spoken ? '' : view.input.value, files: view.files() });
+    boxes.set(shown, held(shown));
   }
   function show(ws) {
     const id = (ws && ws.id) || null;
@@ -55,12 +129,12 @@ const Composer = (() => {
     keep();
     const b = id ? box(id) : { text: '', files: [] };
     shown = id;
-    view.set(b.files); view.input.value = b.text; view.changed();
+    view.input.value = b.text; view.set(b.files); view.changed();
   }
   // words and files go into a chat's box, ahead of what is there (after it: what you said follows what you had typed)
   function put(id, text, more, after) {
     const join = was => (after ? [was, text] : [text, was]).filter(s => s && s.trim()).join('\n');
-    if (id !== shown || !view) { const b = box(id); b.text = join(b.text); b.files = more.concat(b.files); return; }
+    if (id !== shown || !view) { const b = box(id); b.text = join(b.text); b.files = more.concat(b.files); touched(true); return; }
     view.input.value = join(view.input.value); view.set(more.concat(view.files())); view.changed();
   }
   /* A message, answer or command that did not go is back in the box of the chat it was written in, with its files (the refs a
@@ -68,7 +142,7 @@ const Composer = (() => {
   function back(id, text, refs) {
     const ws = chat(id);
     if (!ws) return;   // deleted meanwhile
-    put(id, text, (refs || []).map(ref => ({ name: ref.name, kind: ref.kind, agent: ws.agentId, localUrl: null, status: 'ready', ref })));
+    put(id, text, (refs || []).map(ref => entry(ref, ws.agentId)));
     if (id !== shown) tell('Your message was not sent — it is back in the message box of “' + nameOf(ws) + '”.', id);
   }
   const nameOf = ws => (typeof App !== 'undefined' && App.sessionDisplayName && App.sessionDisplayName(ws)) || Workstreams.titleOf(ws);
@@ -89,7 +163,7 @@ const Composer = (() => {
   function move(from, to) {
     keep();
     const b = box(from);
-    boxes.delete(from);
+    boxes.set(from, { text: '', files: [] });
     if (from === shown) { view.input.value = ''; view.set([]); view.changed(); }
     put(to, b.text, b.files);
   }
@@ -97,7 +171,7 @@ const Composer = (() => {
   function sent(id, text, refs) {
     const left = files(id).filter(f => f.status === 'uploading' || (f.ref && !refs.includes(f.ref)));
     files(id).forEach(f => { if (!left.includes(f)) freePreview(f); });
-    if (id !== shown) { const b = box(id); b.files = left; if (b.text.trim() === text) b.text = ''; return; }
+    if (id !== shown) { const b = box(id); b.files = left; if (b.text.trim() === text) b.text = ''; touched(true); return; }
     if (view.input.value.trim() === text) view.input.value = '';
     view.set(left); view.changed();
   }
@@ -124,7 +198,7 @@ const Composer = (() => {
   function drop(id, more) {
     const agent = id === shown ? view.agent() : '';
     for (const f of files(id).concat(more || [])) { f.gone = true; freePreview(f); prune(f.ref, f.agent || agent); }
-    boxes.delete(id); lines.delete(id);
+    boxes.delete(id); lines.delete(id); opened.delete(id);
     if (id !== shown) return;
     shown = null; view.input.value = ''; view.set([]); view.changed();
   }
@@ -162,7 +236,9 @@ const Composer = (() => {
     if (at.id && !chat(at.id)) return;   // its chat was deleted while a video was read
     const kind = kindOf(file);
     const f = { name: file.name || 'file', kind, agent: at.agent, localUrl: kind === 'image' ? URL.createObjectURL(file) : '', status: 'uploading', ref: null, p: null };
-    files(at.id).push(f);
+    const list = files(at.id), again = list.findIndex(x => x.lost === f.name);
+    if (again >= 0) list.splice(again, 1);   // it is attached again
+    list.push(f);
     f.p = upload(file, at.agent).then(ref => {
       if (f.gone) return prune(ref, at.agent);   // taken out, or its chat deleted, while it uploaded
       f.status = 'ready'; f.ref = ref;
@@ -234,6 +310,6 @@ const Composer = (() => {
     });
   }
 
-  return { connect, show, put, back, asking, listen, heard, hearing, move, sent, remember, recall, drop, home, attach, prune };
+  return { connect, leave, show, arrived, touched, put, back, asking, listen, heard, hearing, move, sent, remember, recall, drop, home, attach, prune };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = Composer;

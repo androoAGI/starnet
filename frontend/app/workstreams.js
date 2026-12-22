@@ -316,6 +316,7 @@
     // THE QUEST THIS SESSION WAS OPENED FOR (the quest log's hand-off, stationui.js questOpenSession): a stored id, never a
     // title match. Present only on a quest's own session, so every other record is saved exactly as before.
     if (opts.questId) w.questId = clamp(opts.questId, 80);
+    if (opts.draft && typeof opts.draft === 'object') w.draft = opts.draft;   // what you had not sent (composer.js owns the shape, see watchUnsent); only while there is something
     // Only the label is compact. First Start must use the full text, including newlines.
     // Preserve old cards as-is. A legacy 80-character title may have lost its ending.
     if (w.kind === 'task') {
@@ -381,7 +382,7 @@
 
   // the persisted slice — App.persist() serializes this alongside { agent, usage }. The live records, except a session whose rows are not all here
   // (see the header): that one is handed out as a copy carrying its packed form, so a session nobody opened is written back as it was read.
-  function serialize() { return { workstreams: persistedList(), activeId, generalId, sessionUndo: undoCheckpoint, deletedIds: tombs, forgetIds: forgets }; }
+  function serialize() { fileDrafts(); return { workstreams: persistedList(), activeId, generalId, sessionUndo: undoCheckpoint, deletedIds: tombs, forgetIds: forgets }; }
   function all() { return ws; }
 
   // ---------- selection ----------
@@ -494,9 +495,10 @@
       && !(+c.tokens || +c.usd || +c.calls);
   }
   // …and a chat that holds something of yours not sent yet (words, files) is not a free one either, however untouched its record is: it keeps
-  // its agent, and nothing clears it away. What the message box holds is composer.js's to know; it tells this store.
-  let unsent = () => false;
-  function watchUnsent(fn) { unsent = fn; }
+  // its agent, and nothing clears it away. What the message box holds is composer.js's to know; it tells this store, and puts it on the
+  // records (`draft`) each time they are saved. Until COMMS is open, what was saved is all there is.
+  let unsent = id => !!(find(id) || {}).draft, fileDrafts = () => {};
+  function watchUnsent(fn, file) { unsent = fn; fileDrafts = file; }
   function hasUnsent(w) { return !!w && unsent(w.id); }
   // ADOPT a workstream with a CALLER-CHOSEN id (idempotent): if one already exists with opts.id it is
   // keeps its content and adopts only missing thread metadata; otherwise a new record is minted WITHOUT stealing the active

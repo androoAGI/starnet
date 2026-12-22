@@ -211,6 +211,7 @@ const GroupChat = (() => {
         if (Workstreams.setHistory) Workstreams.setHistory(ws, rows); else ws.history = rows;   // the backend's copy IS this chat's history: rows a saved history named are replaced with it, never kept beside it
         ws.runIds = g.turns.filter(t => t.runId).map(t => t.runId);
         ws.lastActiveAt = g.updatedAt;
+        if (typeof Composer !== 'undefined') Composer.arrived(ws);
       }
     }
     return ws;
