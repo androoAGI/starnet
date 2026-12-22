@@ -2100,7 +2100,7 @@ const Voice = (() => {
   function finishTake() {
     if (!listening || !dictHome || !dictShown || !inputEl || inputEl.value !== dictShown) return null;
     const e = entered = { words: dictShown.trim(), over: false, go: null, timer: setTimeout(takeNow, HEARD_MS), when(go) { e.go = go; if (e.over) go(e.words); } };
-    spent = true; dictShown = ''; Composer.hearing('');
+    spent = true; dictShown = '';
     stopListening(); return e;
   }
   function heardOut(said) {
@@ -2122,7 +2122,6 @@ const Voice = (() => {
     // DRAFT PROTECTION (text-deletion bug): a listen used to clear the composer UNCONDITIONALLY here — wiping
     // whatever the Commander had TYPED whenever the mic finalized (even an empty/noise transcript). Only text
     // dictation itself wrote (dictShown, the interim preview) is ours to clear; a typed draft is never touched.
-    if (dictHome) Composer.hearing('');
     if (inputEl && dictHere() && inputEl.value && inputEl.value === dictShown) { inputEl.value = ''; if (typeof Chat !== 'undefined' && Chat.autoGrowInput) Chat.autoGrowInput(); }
     dictShown = '';
   }

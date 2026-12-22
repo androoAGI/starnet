@@ -168,7 +168,7 @@ const PAUSED = 2400;   // longer than the pause in typing after which the statio
     await p.go(first); A.eq(at(p), ['agent', 'the salary list is', []], 'the draft stays with NOVA');
   }
 
-  { // a deleted chat takes its draft along; dictation that was never finished is no draft
+  { // a deleted chat takes its draft along; words you were still saying are kept as you saw them
     let p = await open(); const nova = p.chat('Budget', 'agent'), mira = p.chat('Trip', 'mira');
     await p.go(nova); p.type('the secret plan'); await p.sleep(PAUSED);
     A.ok([...p.disk.values()].some(v => v.includes('the secret plan')), 'the draft is saved');
@@ -176,7 +176,7 @@ const PAUSED = 2400;   // longer than the pause in typing after which the statio
     A.ok(![...p.disk.values()].some(v => v.includes('the secret plan')), 'and gone with its chat');
     await p.go(mira); const mic = p.document.getElementById('chat-mic'); mic.click(); mic.click(); p.mic().hear('we lost');
     A.eq(p.box(), 'we lost', 'the box shows the words while you talk');
-    p = await p.reopen(); A.eq(at(p), ['mira', '', []], 'they are no draft');
+    p = await p.reopen(); A.eq(at(p), ['mira', 'we lost', []], 'and has them after a restart');
   }
 
   { // a draft is saved whole, however long the queue made it

@@ -32,10 +32,29 @@ const { open } = require('./helpers/chat-rig.js');
     A.eq(p.box(), 'we lost', 'the words show while you talk');
     await p.go(mira); p.mic().hear('we lost forty');
     A.eq(p.box(), '', 'they do not show in another agent\'s chat');
-    await p.go(nova); A.eq(p.box(), '', 'half-heard words are not kept as a draft');
-    p.mic().hear('we lost forty thousand'); A.eq(p.box(), 'we lost forty thousand', 'back in the chat they show again');
+    await p.go(nova); A.eq(p.box(), 'we lost', 'back in the first one you see what you had seen');
+    p.mic().hear('we lost forty thousand'); A.eq(p.box(), 'we lost forty thousand', 'and the words go on from there');
     mic.click(); await p.mic().finish('we lost forty thousand');
     A.eq([runs(p), p.box()], [[['agent', 'we lost forty thousand']], ''], 'and are sent there, once');
+  }
+
+  { // …and they are finished while you are away: the whole of it takes the place of what you had seen
+    const { p, nova, mira, mic } = await pair();
+    await p.go(nova); mic.click(); p.mic().hear('we lost'); await p.go(mira); mic.click(); await p.mic().finish('we lost forty thousand');
+    A.eq([p.box(), runs(p)], ['', []], 'nothing in the other chat'); await p.go(nova);
+    A.eq(p.box(), 'we lost forty thousand', 'once, not beside the half of it');
+  }
+
+  { // they cannot be worked out: what you saw is yours, a draft like any other
+    const { p, nova, mira, mic } = await pair();
+    await p.go(nova); mic.click(); p.mic().hear('we lost forty thousand');
+    p.mic().onerror({ error: 'network' }); await p.settle();   // the request failed: no words, no end (the desktop recorder)
+    A.eq(p.box(), 'we lost forty thousand', 'the words stay in the box');
+    await p.go(mira); A.eq(p.box(), '', 'and in their chat'); await p.go(nova); A.eq(p.box(), 'we lost forty thousand', 'where they are when you come back');
+    const q = await p.reopen(); await q.go(nova.id); A.eq(q.box(), 'we lost forty thousand', 'also after a restart');
+    q.document.getElementById('chat-mic').click(); q.mic().hear('fifty'); A.eq(q.box(), 'we lost forty thousand', 'a new take does not write over them');
+    await q.go(mira.id); q.document.getElementById('chat-mic').click(); await q.mic().finish('fifty more'); await q.go(nova.id);
+    A.eq(q.box(), 'we lost forty thousand\nfifty more', 'and what it brings follows them');
   }
 
   { // the agent is busy when the words arrive

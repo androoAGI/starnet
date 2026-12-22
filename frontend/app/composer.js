@@ -15,13 +15,13 @@ const Composer = (() => {
   const boxes = new Map();         // chat id -> { text, files } while that chat is off screen
   const lines = new Map(), MAX_LINES = 100;   // chat id -> { list, at }: the messages sent there, and the one ↑ brought back
   let view = null, shown = null;   // the screen, and the id of the chat whose box is on it
-  let take = null, spoken = '';    // where the mic was opened last, and what dictation shows in the box while you talk: a preview, never a draft
+  let take = null, spoken = '';    // where the mic was opened last, and what dictation shows in that chat's box while you talk: the finished words take its place
   const asked = [];                // { id, text }: commands the station is still answering, and the chat each was given in
   const opened = new Map();        // chat id -> { at, parts, text, files }: what its box was given back when StarNet opened (given), until its history has been read
 
   const box = id => { if (!boxes.has(id)) boxes.set(id, { text: '', files: [] }); return boxes.get(id); };
   const files = id => id === shown && view ? view.files() : box(id).files;
-  const held = id => id === shown ? { text: view.input.value === spoken ? '' : view.input.value, files: view.files() } : boxes.get(id) || { text: '', files: [] };
+  const held = id => id === shown ? { text: view.input.value, files: view.files() } : boxes.get(id) || { text: '', files: [] };
   const empty = b => !b.text.trim() && !b.files.length;
   const textOf = parts => parts.map(p => p.text).filter(s => s.trim()).join('\n');
   const chat = id => typeof Workstreams !== 'undefined' ? Workstreams.get(id) : null;
@@ -150,11 +150,12 @@ const Composer = (() => {
   /* DICTATION. The words are worked out for a second or two after you stop talking: they go to the chat the mic was started in
      (listen -> its id). If it is on screen they are sent there; else they wait in its box, and a notice opens it. -> true when
      they were sent. */
-  function listen() { return (take = home()); }
+  function listen() { spoken = ''; return (take = home()); }
   function heard(id, text) {
     if (id === shown && view.say(text)) return true;
     const ws = chat(id);
     if (!ws) { tell('What you said was not sent: its chat was deleted.'); return false; }
+    if (id !== shown && spoken && box(id).text === spoken) box(id).text = '';   // what was shown of it when you left
     put(id, text, [], true);
     if (id !== shown) tell('What you said is in the message box of “' + nameOf(ws) + '”, not sent yet.', id);
     return false;
