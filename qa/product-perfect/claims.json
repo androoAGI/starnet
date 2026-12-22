@@ -1985,8 +1985,8 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "57b4b0caeca3582e2905522f1399206cb95345db",
-    "pathSetSha256": "03ad55c20c6f2b5056029c3ac53ec4e3f646e868b7fa60193dbf0c1d8369f819",
+    "sourceCommit": "30518ac70c9565c1a131441132d311f134ddf06b",
+    "pathSetSha256": "b73a335f226fa9f0fca6028885799944659560f7596ff8f3810db30f45afc4b1",
     "files": [
       {
         "path": "INSTALL.md",
@@ -2214,6 +2214,11 @@
         "sha256": "9521a865cf38c2e55f33588661f6aeceba1648e51af1e0f0e0c015b63d6bf4e2"
       },
       {
+        "path": "frontend/app/beltdrag.js",
+        "bytes": 4528,
+        "sha256": "a8b4eebe0afcef7f60ba274faad4fceffd22f17e8412b8da51a9386e94933625"
+      },
+      {
         "path": "frontend/app/bootguard.js",
         "bytes": 49325,
         "sha256": "70fa0e95f65a70391488ccea0d33bf0425eddca19b2acc7074f58e89aa7d737f"
@@ -2240,8 +2245,8 @@
       },
       {
         "path": "frontend/app/build.js",
-        "bytes": 750872,
-        "sha256": "0d9e66b708eaf240a6b72242be71b0803c7125c3557af3184ea3e31dea479a75"
+        "bytes": 751092,
+        "sha256": "2050028e116481790e33be38d2b4008a782d36145687f04e4e2b37875d8db64d"
       },
       {
         "path": "frontend/app/buildshare.js",
@@ -2855,8 +2860,8 @@
       },
       {
         "path": "frontend/app/pipeline.js",
-        "bytes": 182554,
-        "sha256": "b9f9c41d62807d8d7556ced559811bdada7652b7354b282525b428bf7b9ca1d6"
+        "bytes": 183618,
+        "sha256": "f71a3481283bf8cdcac331ddd5c3d633393d731a994819c17db88cb6cd80935d"
       },
       {
         "path": "frontend/app/pitch.js",
@@ -3540,8 +3545,8 @@
       },
       {
         "path": "frontend/app/tutorial.js",
-        "bytes": 109008,
-        "sha256": "ee8edd9ddf0148bf29236accf871f2908981fcc905035e737f686d439dedcc6e"
+        "bytes": 109075,
+        "sha256": "f26beeb4c816f0e5f4b61be15daf478c1c8ad5347cfb1870f2badfdf35ea6b36"
       },
       {
         "path": "frontend/app/typefloor.js",
@@ -3805,8 +3810,8 @@
       },
       {
         "path": "frontend/app/world.js",
-        "bytes": 989599,
-        "sha256": "684a1ebaa22f3ab06f096ac1d2fc016e5e70d7f3cc723679483c7e4d9259891d"
+        "bytes": 989586,
+        "sha256": "8d64421fd592c445833d3707abeec29fa0f8d40fbcbd225427dc3a61b5640edb"
       },
       {
         "path": "frontend/app/worldlab.js",
@@ -3820,8 +3825,8 @@
       },
       {
         "path": "frontend/app/worldmodel.js",
-        "bytes": 367306,
-        "sha256": "3532231ab726630445a9c9ee9c623346e6f5d1df04ffb59b185e7ec4005c2994"
+        "bytes": 367615,
+        "sha256": "d5ad04f61687617b1e79af60a6d00c956e3cdd1f04e0f01c481a0fdd9abd291c"
       },
       {
         "path": "frontend/app/worldrenderer.js",
@@ -4310,8 +4315,8 @@
       },
       {
         "path": "frontend/index.html",
-        "bytes": 104527,
-        "sha256": "a2c77c92457c109fbdb65ae316de6002f4fbbd407faf34f5da92aa597c518137"
+        "bytes": 104567,
+        "sha256": "891f41ab10d1976942c77aaeb009a1f8a6e2c192488a4987dc47f3215c6e5be0"
       },
       {
         "path": "frontend/js/arcade.js",
