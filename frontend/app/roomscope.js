@@ -850,7 +850,8 @@
       const ae = document.activeElement;
       if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
       if (typeof Build !== 'undefined' && Build.isOpen && Build.isOpen()) return;
-      if (document.querySelector('.term.open, .modal.open, .ov.open, #desk-screen.open')) return;
+      // An open window owns Escape. One that is put away is still mounted, but not on screen.
+      if (document.querySelector('#terms .term:not(.term-suspended)')) return;
       setRoom(null, { pan: true });
     });
   }

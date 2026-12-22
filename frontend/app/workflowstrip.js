@@ -214,16 +214,13 @@ const WorkflowStrip = (() => {
       if (S.when?.saving) return true;
       home(); receipt=null; allRooms=true; matchKeys=keys; paint(); return true;
     }
+    // Choosing a room filters the list. An open workflow stays where it is, with its
+    // words and its running test, and its header names the room you chose.
     function roomChanged() {
       if (!current() || S.when?.saving || oldRoom === scope()) return;
-      receipt=null;
-      const moving=d && projection()?.moving?.();
-      if (d && (display(d.room) === scope() || moving)) {
-        oldRoom=scope();
-        if (!moving) schedule();
-        return;
-      }
-      home();
+      if (!d && page!=='activity') { receipt=null; return home(); }
+      oldRoom=scope();
+      if (!projection()?.moving?.()) schedule();
     }
     async function latest() {
       const draft = d, token = ++seq;

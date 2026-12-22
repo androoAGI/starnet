@@ -48,7 +48,7 @@
 }
 #screen-game #left.cf-on #cf-menu [hidden],
 #screen-game #left.cf-on :is(#crew-vresizer,#ws-agent-filter,#crew-sum:not(h3 *)),
-#screen-game #left.cf-browse :is([data-cf=rooms],[data-cf=projects],#cf-rooms),
+#screen-game #left.cf-browse [data-cf=projects],
 #screen-game #left.cf-browse:not(.cf-searching) #crew,
 #screen-game #left.cf-on #cf-stack #crew > .crew-row[hidden],
 #screen-game #left.cf-projects .cf-access,

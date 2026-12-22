@@ -1823,6 +1823,7 @@ test/improve-chat.test.js
 test/workflow-improve.test.js
 test/workflow-schedule-summary.test.js
 test/crew-focus.test.js
+test/crew-search.test.js
 test/crewjobs.test.js
 test/workflow-routes.test.js
 test/workstation-layout.test.js

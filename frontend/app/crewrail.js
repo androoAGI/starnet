@@ -184,9 +184,9 @@ const CrewRail = (() => {
       if(event.target===search && !mode && search.value) return;
       if(mode==='projects' && event.target.closest('.ws-menu')) return;
       event.preventDefault();event.stopPropagation();
-      if(mode) back();
-      else if(waiting) {waiting=false;sync();}
-      else {rooms.hidden=true;menu.querySelector('[data-cf=rooms]').focus();sync();}
+      if(!rooms.hidden) {rooms.hidden=true;menu.querySelector('[data-cf=rooms]').focus();sync();}
+      else if(mode) back();
+      else {waiting=false;sync();}
     },true);
     new MutationObserver(sync).observe($('crew'),{childList:true});
     rooms.hidden=true;
@@ -221,7 +221,6 @@ const CrewRail = (() => {
     const search=$('ws-search');
     if(search?.value) {search.value='';search.dispatchEvent(new Event('input'));}
     App.setRailView('sessions');
-    if(!go && p && p.all && !RoomScope.activeRoomId() && p.room && RoomScope.rooms().some(r=>r.id===p.room)) RoomScope.setRoom(p.room,{pan:false});
     if(go) reveal(go);
     else if(p?.aid && RoomScope.showsAgent(p.aid)) choose(p.aid);
     App.refreshRail(); sync();
@@ -243,10 +242,11 @@ const CrewRail = (() => {
     const w=Workstreams.get(id);
     if(mode && w && Workstreams.activeId()===id) back(w);
   }
+  // Looking for something is not a room choice. The selected room stays, and
+  // with it whatever is open in Work.
   function browse(which) {
-    previous={aid:current(),room:RoomScope.activeRoomId(),all:which==='find',ws:Workstreams.activeId(),scroll:stack.scrollTop};
+    previous={aid:current(),all:which==='find',ws:Workstreams.activeId(),scroll:stack.scrollTop};
     mode=which; rooms.hidden=true; waiting=false;
-    if(which==='find' && RoomScope.activeRoomId()) RoomScope.setRoom(null,{pan:false});
     App.setRailView(which==='projects'?'projects':'sessions');
     App.refreshRail(); sync();
     requestAnimationFrame(()=>{ if(which==='find') $('ws-search').focus(); });

@@ -432,6 +432,52 @@ async function exerciseStrip() {
     assert.doesNotMatch(html(),/data-resume=/,'Discard draft removes it for good');
     work.close();context.RoomScope=scope;
   }
+  // The Crew rail and the map choose which workflows the list shows. An open
+  // workflow stays open, with its words, its place and its running test.
+  {
+    context.WorkflowRehearsal=vm.runInNewContext(fs.readFileSync(require.resolve('../frontend/app/workflowrehearsal'),'utf8')+'\nWorkflowRehearsal',
+      {setTimeout:(f,ms)=>ms<1000&&setImmediate(f),clearTimeout(){},AbortController,crypto:require('node:crypto').webcrypto,RunOutcome:context.RunOutcome});
+    const model=env.WorldModel.create(demo.save.doc.station), routes=m('workroutes'), state={}, asked=[];
+    const id='wf_'+'d'.repeat(24), side={id:demo.rooms.r4,name:'Side room',crewIds:[]}, words='Feedback from Tuesday.';
+    assert.ok(routes.change(model,env,{room,name:'Room check',tasks:[
+      {aid:'orion',text:'Summarize feedback.'},{aid:'luna',text:'Group issues.'}]},'saved',id).ok);
+    let active=roomObj, session;
+    context.RoomScope={rooms:()=>[roomObj,side],activeRoomObj:()=>active,activeRoomId:()=>active?.id||null};
+    const view=()=>({st:model,lines:routes.lines(model,env.Pipeline)});
+    const work=context.module.exports.create({...ui,S:state,routes,floor:view,building:()=>false,
+      open:v=>Object.assign(state,v),planGate:async()=>({}),confirmWorkflow:async()=>true,
+      post:async(url,b)=>{
+        asked.push(url.endsWith('/stop')?'stop':'start');
+        session=url.endsWith('/stop')?{...session,state:'stopped'}:{id:'st_wf_'+b.requestId,lineId:b.line,state:'running',hops:[]};
+        return {status:200,j:{ok:true,session}};
+      },get:async url=>({status:200,j:url.includes('steptest')?{ok:true,session}:{jobs:[]}})});
+    const html=()=>work.html(view()), hit=strip=>click(work,{strip}), settle=()=>new Promise(done=>setTimeout(done,20));
+    const places=[['All rooms',null],['another room',side],['All rooms again',null],['its own room',roomObj]];
+    work.loadLine(view().lines.find(l=>l.key===id),0);hit('inbox');
+    const input={value:words,setAttribute(){}};
+    work.wire({querySelector:()=>({...node,querySelector:q=>q==='#ws-run-input'?input:q==='#ws-run-count'?{}:null})});input.oninput();
+    for(const [place,next] of places) {
+      active=next;work.roomChanged();
+      assert.ok(html().includes('>'+words+'</textarea>'),'choosing '+place+' leaves the open Inbox alone');
+    }
+    click(work,{pos:'1'});hit('test-here');
+    const run=hit('go-live');await settle();
+    for(const [place,next] of places) {
+      active=next;work.roomChanged();await settle();
+      assert.match(html(),/Stop test/,'choosing '+place+' leaves the running test on screen');
+    }
+    assert.deepEqual(asked,['start'],'and never stops it');
+    hit('stop-test');await run;
+    assert.deepEqual(asked,['start','stop'],'Stop test still does');
+    // The list is what a room choice filters.
+    work.home();assert.match(html(),/Room check/);
+    active=side;work.roomChanged();assert.doesNotMatch(html(),/Room check/);
+    active=null;work.roomChanged();assert.match(html(),/Room check/);
+    context.WorkActivity={read:async()=>({}),html:()=>'Automations page'};
+    await work.monitor();active=side;work.roomChanged();
+    assert.match(html(),/Automations page/,'a page that lists every room stays open');
+    work.close();context.RoomScope=scope;delete context.WorkflowRehearsal;delete context.WorkActivity;
+  }
   // A brand new hire can get a personal desk from the current step. No
   // silent move, new workflow, schedule, or run is part of this operation.
   {
