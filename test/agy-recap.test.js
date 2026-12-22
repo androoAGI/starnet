@@ -4,7 +4,7 @@
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path');
 const A = require('./_assert.js');
-const { recap, TEXT_MAX, LAST_MAX, MESSAGE_MAX } = require('../sidecar/agy/recap.js');
+const { recap, lastPass, TEXT_MAX, LAST_MAX, MESSAGE_MAX, CUT } = require('../sidecar/agy/recap.js');
 const { makeAgyCrew } = require('../sidecar/agy/crew.js');
 const { makeAgyHost } = require('../sidecar/agy/host.js');
 const { makeAgyRunner } = require('../sidecar/agy/runner.js');
@@ -26,13 +26,16 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-recap-'));
   {
     // it is spent from the person's own plan (Andrew 12-22), so the whole of it stays near 3,000 tokens
     A.eq([TEXT_MAX, LAST_MAX, MESSAGE_MAX], [12000, 5000, 2000], 'the size he asked to keep small');
-    const cutAt = (n, c) => t => t.includes(c.repeat(n) + ' … (the rest of this message is left out)') && !t.includes(c.repeat(n + 1));
+    const cutAt = (n, c) => t => t.includes(' ' + c.repeat(n * 0.6) + CUT + c.repeat(n * 0.4) + '\n\n');
     const long = recap({ messages: [user('a'.repeat(9000)), agent('b'.repeat(9000)), user('c'.repeat(9000)), agent('d'.repeat(4000)), user('go')] });
     A.ok(cutAt(LAST_MAX, 'c')(long.text) && long.text.includes('\n\nYou: ' + 'd'.repeat(4000) + '\n\n'), 'the last question is cut late, and its answer fits whole');
     A.ok(cutAt(MESSAGE_MAX, 'b')(long.text) && !long.text.includes('aaaa'), 'an older one is cut early, and what no longer fits is left out');
     A.eq(long.note, 'Antigravity starts fresh here: it has the last 3 messages of this chat, not the older ones. Long ones are cut short.', 'the person is told both');
     A.eq(recap({ messages: [user('a'.repeat(6000)), agent('ok'), user('go')] }).note, 'Antigravity starts fresh here: it has this chat, with the long messages cut short.', 'and when only the length was cut');
     A.ok(long.text.length < TEXT_MAX + 500, 'the bound holds: ' + long.text.length);
+    // the question an agent asked stands at the end of its answer, and "B" answers that one
+    const asks = recap({ messages: [user('two ways?'), agent('Here is the plan. ' + 'x'.repeat(8000) + ' Do you want A or B?'), user('B')] });
+    A.ok(/\n\nYou: Here is the plan\. x+ … \(the middle of this message is left out\) … x+ Do you want A or B\?\n\nThe new message:\n$/.test(asks.text), 'a long answer keeps its beginning and the question it ends on');
     const many = [];
     for (let i = 1; i <= 40; i++) many.push(user('question ' + i + ' ' + 'x'.repeat(2000)), agent('answer ' + i));
     const cut = recap({ messages: many.concat(user('and now?')) });
@@ -43,6 +46,11 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-recap-'));
     const none = recap({ messages: [user('two')], older: true });
     A.eq([none.kept, none.note, none.text], [0, 'Antigravity starts fresh here: it does not have the earlier messages of this chat.',
       'This is a new session.\n\nOlder messages of this conversation are left out. If you need something from them, say that you do not have it.\n\nThe new message:\n'], 'none fits: neither the agent nor the person is left guessing');
+  }
+  {   // a goal's pass brings its objective, folder and ledger: of the passes before it, what the last one answered
+    const goal = [{ role: 'system', content: 'P' }, user('OBJECTIVE pass 1'), agent('Built the page.'), user('OBJECTIVE pass 2'), agent('Added the form.'), { role: 'tool', content: 'T' }, agent(' '), user('OBJECTIVE pass 3')];
+    A.eq(lastPass(goal), [agent('Added the form.'), user('OBJECTIVE pass 3')], 'the last answer and the pass itself, never an earlier prompt');
+    A.eq([lastPass([user('OBJECTIVE pass 1')]), lastPass(null)], [[user('OBJECTIVE pass 1')], []], 'the first pass goes as it is');
   }
   {   // how the turn before this one ended: a second go in a new session must know what the first had done
     const last = (...runs) => { const r = recap({ messages: [user('push the site'), user('push the site')], runs }); return /Your last turn did not finish\. ([^\n]*)/.exec(r.text)?.[1] || ''; };
@@ -111,6 +119,13 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-recap-'));
       A.eq([await turn('the chat so far, 1', { wholeTurn: true }), await turn('the chat so far, 1 and 2', { wholeTurn: true }), await turn('what did I say', { wholeTurn: true })].pop(), 'I heard: what did I say', 'each such turn is a session of its own: no copy of the turns before it is paid for again');
       await turn('my word is PELICAN');
       A.eq(await turn('what did I say'), 'I heard: my word is PELICAN | what did I say', 'a private chat keeps its session');
+      // a goal: every pass in a session of its own, or an hour of passes piles up at the cost of the person's plan
+      const kept = [], pass = async (words, runs) => { kept.push(user(words)); const said = await turn(words, { streamId: 'loop-1', trigger: 'loop', messages: kept.slice(), recap: () => ({ older: true, runs: runs || [] }) }); kept.push(agent('Pass ' + kept.length + ' done.')); return said; };
+      await pass('OBJECTIVE one'); await pass('OBJECTIVE two');
+      const third = await pass('what did I say, OBJECTIVE three');
+      A.ok(!/OBJECTIVE (one|two)/.test(third) && /You: Pass 3 done\./.test(third) && !/Pass 1 done/.test(third) && !/Older messages/.test(third), 'the third pass hears its own prompt and the last answer, nothing of the passes before: ' + third);
+      const after = await pass('what did I say, OBJECTIVE four', [{ provider: 'antigravity', reason: 'error', error: 'Antigravity stopped: … It had already done: git push.' }]);
+      A.ok(/Your last turn did not finish\. Antigravity stopped: … It had already done: git push\./.test(after), 'and a pass after a failed one knows what that had done: ' + after);
     } finally { crew.shutdown(); }
     A.ok(/wholeTurn: !!\(o\.groupTools \|\| o\.lineHop\)/.test(require('./helpers/source').readSidecarSource()), 'the run host says which turns those are');
   }

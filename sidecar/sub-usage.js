@@ -193,4 +193,12 @@ function readingSource(providerId) {
   return providerId === 'claude-cli' ? 'Claude Code rate_limit_event' : providerId === 'antigravity' ? 'agy usage' : 'x-codex-* response headers';
 }
 
-module.exports = { makeSubUsage, windowLabel, readingSource };
+/* Antigravity sells two shares of one plan: the Gemini models, and the Claude and GPT models. The reading of the share `model` spends,
+   or the whole entry when its name or the windows do not say which share that is (nothing is left out on a guess). */
+function readingFor(providerId, entry, model) {
+  const share = providerId !== 'antigravity' || !entry || !Array.isArray(entry.windows) ? '' : /gemini/i.test(model) ? 'gemini-' : /claude|gpt/i.test(model) ? '3p-' : '';
+  const windows = share ? entry.windows.filter(w => w && (!/^(gemini|3p)-/.test(w.id) || w.id.startsWith(share))) : [];
+  return windows.length ? Object.assign({}, entry, { windows }) : entry;
+}
+
+module.exports = { makeSubUsage, windowLabel, readingSource, readingFor };

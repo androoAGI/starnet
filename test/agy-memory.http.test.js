@@ -30,6 +30,7 @@ const mock = http.createServer((req, res) => {
   const both = (name, value) => { env['STARNET_' + name] = value; env['SKYNET_' + name] = value; };
   both('OPENROUTER_BASE', 'http://127.0.0.1:' + mock.address().port + '/api/v1'); both('OPENROUTER_KEY', 'sk-or-v1-agy-memory-fixture'); both('DEFAULT_MODEL', 'test/model');
   for (const off of ['CRON_ENABLED', 'AUX_BUDGET', 'SKILL_REVIEW', 'SKILL_CURATOR', 'QUEST_REFRESH', 'REFLECT', 'EDGE_TTS']) both(off, '0');
+  both('LOOP_TICK_MS', '5000');
   const fx = SidecarFixture.create({ prefix: 'agy-memory-', env });
   fx.env.STARNET_AGY_BIN = path.join(__dirname, 'fixtures', 'fake-agy.js');
   const say = async (stream, words, more) => {
@@ -89,6 +90,16 @@ const mock = http.createServer((req, res) => {
     A.eq([count(r.text, '\n\nUser: ') + count(r.text, '\n\nYou: '), r.text.includes('ANSWER_130 of the long chat'), r.text.includes('QUESTION_1 of the long chat')], [note.kept, true, false], 'and the number is what it was sent, the newest');
     A.ok(r.text.includes('\n\nOlder messages of this conversation are left out. If you need something from them, say that you do not have it.\n\n'), 'the agent is told too');
     A.eq((await say('s-long', ASK)).told, [], 'said once per session');
+
+    // ---- a goal: each pass brings its whole job, so each has a session of its own (they added up in one, at the cost of the person's plan) ----
+    const made = await fx.json('POST', '/api/loops', { name: 'goal', objective: ASK + ' GOAL_WORD', agentId: 'nova', provider: 'antigravity', model: 'gemini-4-neon-high', queueCap: 5, exitOn: 'never' });
+    A.eq(made.status, 200, 'fixture: a goal for an Antigravity agent: ' + JSON.stringify(made.body).slice(0, 300));
+    const id = made.body.loop.id, answers = async () => ((await fx.json('GET', '/api/transcript?stream=loop-' + id + '&agent=nova&limit=40')).body.turns || []).filter(t => t.role === 'assistant').map(t => String(t.content));
+    let passes = [];
+    for (const end = Date.now() + 60000; passes.length < 3 && Date.now() < end;) { await new Promise(ok => setTimeout(ok, 500)); passes = await answers(); }
+    await fx.json('POST', '/api/loops/control', { id, action: 'pause' });
+    A.ok(passes.length >= 3 && /^agy heard: what did I say GOAL_WORD/.test(passes[0]), 'the first pass goes as it is: ' + passes.length + ' ' + String(passes[0]).slice(0, 200));
+    for (const n of [1, 2]) A.ok(passes[n] && /^agy heard: This is a new session/.test(passes[n]) && passes[n].includes('\n\nYou: agy heard: ') && !passes[n].includes('\n\nUser: '), 'pass ' + (n + 1) + ' hears the last answer and its own job, never the prompts of the passes before: ' + String(passes[n]).slice(0, 600));
   } catch (e) { e.message += '\n' + fx.output().slice(-3000); throw e; }
   finally { await fx.dispose(); mock.closeAllConnections(); mock.close(); }
   A.report('agy-memory.http');

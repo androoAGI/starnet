@@ -134,5 +134,18 @@ const CODEX = { 'x-codex-primary-used-percent': '1.0', 'x-codex-primary-window-m
   A.ok(calls.length >= 1 && !!fu.get('codex', 'deadbeef01'), 'the factory taps a ChatGPT adapter\'s fetch, for the sign-in it was built for: ' + JSON.stringify(Object.keys(fu.snapshot().codex || {})));
   factory.attachSubUsage(null);
 
+  {   // Antigravity sells two shares of one plan: a spent one says nothing about work that runs on the other
+    const { readingFor } = require('../sidecar/sub-usage.js');
+    const w = (id, usedPct) => ({ id, usedPct, resetsAt: 9 }), all = [w('gemini-weekly', 20), w('gemini-5h', 5), w('3p-weekly', 100), w('3p-5h', 10)], entry = { windows: all, seenAt: 1 };
+    const ids = (model, e, p) => readingFor(p || 'antigravity', e || entry, model).windows.map(x => x.id);
+    A.eq([ids('gemini-4-neon-high'), ids('claude-opus-5-5-high'), ids('gpt-6-mini')], [['gemini-weekly', 'gemini-5h'], ['3p-weekly', '3p-5h'], ['3p-weekly', '3p-5h']], 'the share the model spends');
+    A.eq([readingFor('antigravity', entry, 'gemini-4').seenAt, entry.windows.length], [1, 4], 'the rest of the reading stays, and the stored one is untouched');
+    for (const model of ['', undefined, 'some-new-model']) A.eq(readingFor('antigravity', entry, model), entry, 'a model that does not say its share: every window counts (' + model + ')');
+    A.eq(ids('gemini-4', { windows: [w('gemini-weekly', 1), w('all-monthly', 99), w('3p-5h', 1)] }), ['gemini-weekly', 'all-monthly'], 'a window of no known share always counts');
+    const only = { windows: [w('3p-weekly', 100)] };
+    A.eq(readingFor('antigravity', only, 'gemini-4'), only, 'no window of its own share: the reading as it came, never "nothing is used"');
+    A.eq([ids('gemini-4', null, 'codex').length, readingFor('antigravity', null, 'gemini-4')], [4, null], 'other providers and no reading are left alone');
+  }
+
   A.report('sub-usage.test');
 })().catch(e => { console.error(e); process.exit(1); });

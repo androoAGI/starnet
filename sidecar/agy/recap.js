@@ -8,7 +8,8 @@
 
    Bounded, because it is spent from the person's own Google plan (Andrew 12-22: keep it, but never overuse the subscription): the
    newest messages first, TEXT_MAX together (about 3,000 tokens). The last question and its answer may run to LAST_MAX each, older
-   ones to MESSAGE_MAX. What is cut or left out is said to the agent in the text and to the person in `note`.
+   ones to MESSAGE_MAX. A longer one keeps its beginning and its END: what it asks usually stands last ("A or B?"), and that is what the
+   new message answers. What is cut or left out is said to the agent in the text and to the person in `note`.
 
      recap({ messages, older?, runs? }) -> null | { text, kept, note }     null = there is nothing to tell
        messages   the run's own window, the new message last (any role: only what was written and what was answered is used)
@@ -21,7 +22,7 @@
 const UserText = require('../../frontend/app/usertext.js');   // the one flattener of a message's text parts
 const { isOutside } = require('./steps.js');
 
-const TEXT_MAX = 12000, LAST_MAX = 5000, MESSAGE_MAX = 2000;
+const TEXT_MAX = 12000, LAST_MAX = 5000, MESSAGE_MAX = 2000, CUT = ' … (the middle of this message is left out) … ';
 const str = v => (v == null ? '' : String(v));
 
 function lastTurn(runs) {
@@ -30,6 +31,19 @@ function lastTurn(runs) {
   if (r.reason === 'interrupted') return str(r.closedNote || r.error);
   if (r.reason === 'error') return str(r.error) || 'It ended on an error, so part of it may be done.';
   return r.reason === 'cancelled' ? 'It was stopped, so part of it may be done.' : '';
+}
+
+function shorten(words, max) {
+  const tail = Math.floor(max * 0.4);
+  return words.slice(0, max - tail).trimEnd() + CUT + words.slice(-tail).trimStart();
+}
+
+/* A GOAL'S PASS (trigger 'loop') is whole by itself: the objective, the folder as it is now and the ledger of every pass. Of the
+   passes before it, only what the last one answered goes along. */
+function lastPass(messages) {
+  const all = Array.isArray(messages) ? messages : [], at = all.map(m => m && m.role).lastIndexOf('user');
+  const answer = all.slice(0, Math.max(0, at)).filter(m => m && m.role === 'assistant' && str(UserText.flatten(m.content, UserText.DIRECTIVE)).trim()).pop();
+  return (answer ? [answer] : []).concat(all.slice(Math.max(0, at)));
 }
 
 function recap(o) {
@@ -43,7 +57,7 @@ function recap(o) {
   let from = said.length, cut = false;
   for (let room = TEXT_MAX; from > 0; from--) {
     const { who, words } = said[from - 1], max = said.length - from < 2 ? LAST_MAX : MESSAGE_MAX, long = words.length > max;
-    const line = who + (long ? words.slice(0, max).trimEnd() + ' … (the rest of this message is left out)' : words);
+    const line = who + (long ? shorten(words, max) : words);
     if (line.length > room) break;
     room -= line.length; cut = cut || long; kept.unshift(line);
   }
@@ -59,4 +73,4 @@ function recap(o) {
       : left ? 'has ' + has + ' of this chat, not the older ones.' + (cut ? ' Long ones are cut short.' : '') : 'has this chat, with the long messages cut short.') };
 }
 
-module.exports = { recap, TEXT_MAX, LAST_MAX, MESSAGE_MAX };
+module.exports = { recap, lastPass, TEXT_MAX, LAST_MAX, MESSAGE_MAX, CUT };

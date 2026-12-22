@@ -10040,7 +10040,7 @@ function proveFutileDesk(agentId, mark) {
    the line, 0 or off turns it off); every other number is UnattendedAdmission.THRESHOLDS. */
 const UNATTENDED_LIMITS = UnattendedAdmission.thresholds({ windowPct: ENV('UNATTENDED_WINDOW_PCT'), railTokens: ENV('UNATTENDED_RAIL_TOKENS') });
 const UNATTENDED_ROWS_MAX = 20000;   // unattended receipts kept in memory (the file itself is bounded by usage-receipts' rotation)
-const readingSource = require('./sub-usage.js').readingSource;
+const { readingSource, readingFor } = require('./sub-usage.js');
 // RESUME: when the Commander last re-armed autonomy while the rail held — the rail counts from there. Survives a restart.
 const UNATTENDED_RESUME_FILE = path.join(WORKSPACES, 'unattended.resume.json');
 let unattendedResumedAt = (() => {
@@ -10075,13 +10075,13 @@ function noteUnattendedReceipt(rec) {
 }
 
 // what each live sign-in on the route last said about its windows (sub-usage.js), and where that reading comes from
-function unattendedReadings(provider) {
+function unattendedReadings(provider, model) {   // model: the one the start would run on, whose share of the plan counts (Antigravity sells two)
   if (!provider) return [];
   let accounts = [{ id: '' }];
   try { if (providerAccounts.list(provider).length) accounts = accountChain(provider); }   // stacked sign-ins: a run rotates through the live ones
   catch (e) { failNote('unattended.accounts', e); }
   const source = readingSource(provider);
-  return accounts.map(a => ({ account: a.id || 'primary', source: source, entry: subUsage.get(provider, a.id || 'primary') }));
+  return accounts.map(a => ({ account: a.id || 'primary', source: source, entry: readingFor(provider, subUsage.get(provider, a.id || 'primary'), model) }));
 }
 
 // the rail's count: unattended work's weighted tokens on the routes that may sign in, the trailing day, since the last RESUME
@@ -10092,7 +10092,7 @@ function unattendedRail(now) {
 }
 
 /* unattendedHold — THE check. origin: who started the run (UnattendedAdmission.ORIGINS; anything else is a person, never held);
-   ctx: { provider } the route the start would run on. -> null (go), or the hold
+   ctx: { provider, model } the route the start would run on. -> null (go), or the hold
    { ok:false, binding, why: the reading or the rail count, say: the hold in words, ledger: { origin, hold, ...why } }.
    A check that throws admits: a hold is asserted only on what the harness can read. */
 function unattendedHold(origin, ctx) {
@@ -10102,7 +10102,7 @@ function unattendedHold(origin, ctx) {
     const provider = auxRoute((ctx && ctx.provider) || '');
     const signIn = !!provider && auxCeilingRoute(provider);
     const d = UnattendedAdmission.admit({ origin: origin, provider: provider, signIn: signIn, now: now, thresholds: UNATTENDED_LIMITS,
-      readings: UNATTENDED_LIMITS.windowPct > 0 ? unattendedReadings(provider) : [],
+      readings: UNATTENDED_LIMITS.windowPct > 0 ? unattendedReadings(provider, ctx && ctx.model) : [],
       rail: (signIn && UNATTENDED_LIMITS.railTokens > 0) ? unattendedRail(now) : null });
     if (d.admit) return null;
     return { ok: false, binding: d.binding, why: d.why, say: UnattendedAdmission.say(d, UNATTENDED_LIMITS), ledger: Object.assign({ origin: origin, hold: d.binding }, d.why) };
@@ -10127,7 +10127,7 @@ function ledgerUnattendedHold(key, row, hold) {
 function holdRoutineFire(job, route) {
   const id = String((job && job.id) || '');
   const spendsNothing = !!job && job.runsLine !== true && (job.noAgent === true || runsAsCommand(String((route && route.prompt) || ''), job.script));
-  const hold = spendsNothing ? null : unattendedHold(job && job.meta && job.meta.workshop === true ? 'workshop' : 'routine', { provider: route && route.provider });
+  const hold = spendsNothing ? null : unattendedHold(job && job.meta && job.meta.workshop === true ? 'workshop' : 'routine', { provider: route && route.provider, model: route && route.model });
   if (!hold) { unattendedHeldRows.delete('cron:' + id); return null; }
   ledgerUnattendedHold('cron:' + id, { source: 'cron', jobId: id, agentId: String((job && job.agentId) || '') }, hold);
   return hold;
@@ -10167,7 +10167,7 @@ function holdLineStart(origin, lineId) {
     const agents = Array.from(new Set(crewedDocksOnLine(plan, lineId).map(dk => (layer ? layer.agentOfDock[dk] : dk)).filter(Boolean)));
     let held = null;
     for (const agentId of agents) {
-      const hold = unattendedHold(origin, { provider: (sampleRunConfigFor(agentId) || {}).provider || '' });
+      const runs = sampleRunConfigFor(agentId) || {}, hold = unattendedHold(origin, { provider: runs.provider || '', model: runs.model });
       if (!hold) return null;
       held = held || hold;
     }
@@ -11702,7 +11702,7 @@ function loopPrecheck(loop) {
       return { ok: false, reason: 'no credential for ' + (provider || 'the selected provider') + ' — connect it in SETTINGS › AI & MODELS' };
     }
     // W3.1: a tick is unattended work, held in the hold's own words (the LOOPS row shows them; the ledger row names the reading)
-    const unattended = unattendedHold('loop', { provider: provider });
+    const unattended = unattendedHold('loop', { provider: provider, model: wire.model });
     if (unattended) return { ok: false, reason: unattended.say, why: unattended.ledger };
     return { ok: true };
   } catch (e) { return { ok: false, reason: 'precheck error: ' + ((e && e.message) || e) }; }

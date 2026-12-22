@@ -39,6 +39,7 @@
 'use strict';
 const { makeAgyHost } = require('./host.js');
 const { makeAgyRunner } = require('./runner.js');
+const { lastPass } = require('./recap.js');
 const { makeAgyAuthRoutes } = require('../routes/agy-auth.js');
 const nodeCrypto = require('crypto');
 const CrewMcp = require('./crew-mcp.js');
@@ -168,13 +169,14 @@ function makeAgyCrew(deps) {
       cwd = d.path.join(d.workspaces, String(r.agentId));
       try { d.fs.mkdirSync(cwd, { recursive: true }); } catch (e) { failNote('agy.workspace', e); }
     }
-    // Without a conversation id there is no safe context to resume on the next task.
-    const alone = !r.streamId || r.wholeTurn === true;
+    // Without a conversation id there is no safe context to resume on the next task. A goal's pass brings its own objective, folder and
+    // ledger every time, so in one kept session the passes would pile up at the cost of the person's plan.
+    const goal = r.trigger === 'loop', alone = !r.streamId || r.wholeTurn === true || goal;
     const sessionKey = alone ? 'task|' + r.runId : sessionKeyOf(r.agentId, r.streamId);
     let result;
     try {
-      result = await runner.run({ agentId: r.agentId, runId: r.runId, model: r.model, trigger: r.trigger, entryBrief: r.entryBrief, messages: r.messages, cwd,
-        fence: fenceOf(r), signal: r.signal, emit: r.emit, ask: askOf(r), sessionKey, streamId: r.streamId, crewTool: r.crewTool, crewProfile: r.crewProfile, onStep: r.onStep, recap: r.recap });
+      result = await runner.run({ agentId: r.agentId, runId: r.runId, model: r.model, trigger: r.trigger, entryBrief: r.entryBrief, messages: goal ? lastPass(r.messages) : r.messages, cwd,
+        fence: fenceOf(r), signal: r.signal, emit: r.emit, ask: askOf(r), sessionKey, streamId: r.streamId, crewTool: r.crewTool, crewProfile: r.crewProfile, onStep: r.onStep, recap: goal && r.recap ? () => ({ runs: (r.recap() || {}).runs }) : r.recap });
     } finally { if (alone) runner.close(sessionKey); }
     // what the plan has left after this run, as agy itself says it (SETTINGS › USAGE): never blocks the run's end
     auth.status(true).catch(e => failNote('agy.usage.after-run', e));

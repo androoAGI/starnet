@@ -212,6 +212,9 @@ const sliceOr = (header, max) => { try { const b = A.fnBody(SRC, header); return
   const rtr = SRC.indexOf('triggerRoutine: async (id) => {'), trig = rtr >= 0 ? SRC.slice(rtr, rtr + 600) : '';
   A.ok(/const personAsked = !unattendedNow\(\);/.test(trig) && /cronStore\.triggerJob\(jobs, id, \{ [^}]*personAsked: personAsked \}\)/.test(trig), 'routine.manage run_now: a person\'s own run marks the fire it makes due as theirs');
   // B4: a line's own start asks the same host check, for each entry the line can start on
+  // the share of the plan that counts is the model's (Antigravity sells two): every start names the model it would run on
+  A.ok(/readingFor\(provider, subUsage\.get\([^\n]*\), model\)/.test(sliceOr('function unattendedReadings(', 2000)) && /unattendedReadings\(provider, ctx && ctx\.model\)/.test(hold), 'the reading is the share that model spends');
+  A.ok(/model: route && route\.model \}/.test(sliceOr('function holdRoutineFire(', 4000)) && /'loop', \{ provider: provider, model: wire\.model \}/.test(sliceOr('function loopPrecheck(', 6000)) && /model: runs\.model \}/.test(sliceOr('function holdLineStart(', 3000)), 'a schedule, a goal and a line start name theirs');
   A.ok(/unattendedHold\(origin, \{ provider:/.test(sliceOr('function holdLineStart(', 3000)), 'a line\'s own start (a trigger\'s fire, a SEND TO of unattended work) asks unattendedHold');
 })();
 
