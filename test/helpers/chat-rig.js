@@ -9,12 +9,14 @@
      - localStorage is `disk`; the microphone is a recognizer the test speaks through (page.mic()).
    A second open({ disk, station }) is the same person closing StarNet and opening it again.
 
+   A slash command goes through the station's own registry (sidecar/slash.js, with station.skills installed).
    Drivers: chat(title, agent) makes a chat with a past, go(chat) opens it from the rail, type / press / send / attach work
    the message box, and box() / files() / lines() / toasts read the screen. Drawing is not covered: every size reads 0. */
 'use strict';
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const Dom = require('./page-dom.js');
 const { functionSourceIn } = require('./source.js');
+const Slash = require('../../sidecar/slash.js');
 
 const ROOT = path.join(__dirname, '..', '..');
 const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -45,7 +47,7 @@ const reply = (body, status = 200) => new Response(JSON.stringify(body), { statu
 
 /* the station: what it was asked, and what it keeps */
 function makeStation() {
-  const s = { uploads: [], removed: [], runs: [], groups: new Map(), rows: new Map(), asked: [], refuse: new Map(), crew: [] }, held = new Map();
+  const s = { uploads: [], removed: [], runs: [], groups: new Map(), rows: new Map(), asked: [], refuse: new Map(), crew: [], skills: [] }, held = new Map();
   // hold(route) -> release(): requests to that route wait until then
   s.hold = route => { let open; const gate = new Promise(done => { open = done; }); held.set(route, gate); return () => { if (held.get(route) === gate) held.delete(route); open(); return settle(); }; };
   s.answer = async (url, init) => {
@@ -76,6 +78,8 @@ function makeStation() {
     }
     if (route === '/api/run/steer' && body) return reply({ ok: true, accepted: true });
     if (route === '/api/run/cancel') return reply({ ok: true, cancelled: true });
+    if (route === '/api/slash/catalog') return reply(Slash.catalog({ skills: s.skills }));
+    if (route === '/api/slash/dispatch') { const out = Slash.dispatch(body.input, { skills: s.skills }); return reply(out, out.status || 200); }
     if (route === '/api/transcript') return reply({ ok: true, turns: (s.rows.get(at.searchParams.get('stream')) || []).slice() });
     if (route === '/api/stt') return reply({ text: s.heard || '' });
     if (route === '/api/file') { const f = s.uploads.find(u => u.path === at.searchParams.get('path') && u.agent === at.searchParams.get('agent')); return f ? new Response(f.text) : reply({ ok: false }, 404); }

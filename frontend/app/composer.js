@@ -15,7 +15,8 @@ const Composer = (() => {
 
   const box = id => { if (!boxes.has(id)) boxes.set(id, { text: '', files: [] }); return boxes.get(id); };
   const files = id => id === shown && view ? view.files() : box(id).files;
-  const tell = text => { if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify(text, 'warn'); };
+  const chat = id => typeof Workstreams !== 'undefined' ? Workstreams.get(id) : null;
+  const tell = (text, id) => { if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify(text, 'warn', undefined, id ? { go: { ws: id } } : undefined); };
   const freePreview = f => { if (f.localUrl) { try { URL.revokeObjectURL(f.localUrl); } catch (_) {} f.localUrl = ''; } };
 
   /* view = { input, agent(), files() -> the staged list, set(list) puts another list on screen, changed() after the text moved }.
@@ -24,10 +25,14 @@ const Composer = (() => {
   function connect(next) {
     keep();
     view = next; shown = null;
-    if (typeof Workstreams !== 'undefined') for (const id of [...boxes.keys()]) if (!Workstreams.get(id)) boxes.delete(id);
+    for (const id of [...boxes.keys()]) if (!chat(id)) boxes.delete(id);
     view.set([]);
   }
-  function keep() { if (view && shown) boxes.set(shown, { text: view.input.value, files: view.files() }); }
+  function keep() {
+    if (!view || !shown) return;
+    for (const f of view.files()) if (!f.agent) f.agent = (chat(shown) || {}).agentId;   // one that came back from the queue
+    boxes.set(shown, { text: view.input.value, files: view.files() });
+  }
   function show(ws) {
     const id = (ws && ws.id) || null;
     if (!view || id === shown) return;
@@ -42,6 +47,15 @@ const Composer = (() => {
     if (id !== shown || !view) { const b = box(id); b.text = join(b.text); b.files = more.concat(b.files); return; }
     view.input.value = join(view.input.value); view.set(more.concat(view.files())); view.changed();
   }
+  /* A message, answer or command that did not go is back in the box of the chat it was written in, with its files (the refs a
+     message carries), ahead of what was typed there since. If you have opened another chat, a notice says so and opens it. */
+  function back(id, text, refs) {
+    const ws = chat(id);
+    if (!ws) return;   // deleted meanwhile
+    put(id, text, (refs || []).map(ref => ({ name: ref.name, kind: ref.kind, agent: ws.agentId, localUrl: null, status: 'ready', ref })));
+    if (id !== shown) tell('Your message was not sent — it is back in the message box of “' + nameOf(ws) + '”.', id);
+  }
+  const nameOf = ws => (typeof App !== 'undefined' && App.sessionDisplayName && App.sessionDisplayName(ws)) || Workstreams.titleOf(ws);
   // General is never made a group: a new one opens beside it, and the box goes along with the conversation
   function move(from, to) {
     keep();
@@ -60,7 +74,8 @@ const Composer = (() => {
   }
   // its chat was deleted: what waited in the box goes too (and `more`, the uploads of its queued messages), never into the chat that opens next
   function drop(id, more) {
-    for (const f of files(id).concat(more || [])) { f.gone = true; freePreview(f); prune(f.ref, f.agent); }
+    const agent = id === shown ? view.agent() : '';
+    for (const f of files(id).concat(more || [])) { f.gone = true; freePreview(f); prune(f.ref, f.agent || agent); }
     boxes.delete(id);
     if (id !== shown) return;
     shown = null; view.input.value = ''; view.set([]); view.changed();
@@ -96,7 +111,7 @@ const Composer = (() => {
   }
   // one file: its chip shows at once (a local thumbnail for an image) and the upload follows. `p` lets a send wait for it.
   function stage(file, at) {
-    if (typeof Workstreams !== 'undefined' && at.id && !Workstreams.get(at.id)) return;   // its chat was deleted while a video was read
+    if (at.id && !chat(at.id)) return;   // its chat was deleted while a video was read
     const kind = kindOf(file);
     const f = { name: file.name || 'file', kind, agent: at.agent, localUrl: kind === 'image' ? URL.createObjectURL(file) : '', status: 'uploading', ref: null, p: null };
     files(at.id).push(f);
@@ -171,6 +186,6 @@ const Composer = (() => {
     });
   }
 
-  return { connect, show, put, move, sent, drop, home, attach, prune };
+  return { connect, show, put, back, move, sent, drop, home, attach, prune };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = Composer;

@@ -1629,7 +1629,6 @@ const Chat = (() => {
       const cmd = commandFromLine(t);
       closeSlash();
       if (cmd) { runSlash(cmd); return; }
-      input.value = ''; autoGrowInput();
       const nm = (t.match(/^\/(\S+)/) || ['', ''])[1];
       localLine('Unknown command: /' + nm + '. Type "/" to browse commands, or /help.');
       return;
@@ -1685,7 +1684,7 @@ const Chat = (() => {
     if (liveAnswer) {
       const ws = activeWs;
       input.value = ''; closeSlash(); autoGrowInput();
-      if (!(await answerPendingAsk(ws, t)) && activeWs === ws && !input.value.trim()) { input.value = t; autoGrowInput(); }
+      if (!(await answerPendingAsk(ws, t))) Composer.back(ws.id, t);
       return;
     }
     // At Enter this chat owns the words and files together, even if an upload or an earlier queued message is pending.
@@ -9181,11 +9180,12 @@ const Chat = (() => {
   // explicit /queue entries wait for the next run. The pills show pending delivery and allow cancellation.
   const autoSteerBusy = new Set();
   const autoSteerWait = new Map();
-  function enqueue(text, atts, afterRun) {
-    if (!activeWs) return;
-    const id = activeWs.id;
+  function enqueue(text, atts, afterRun, to) {   // to: the chat it was written in, when a station answer came first (the chat on screen may be another by then)
+    const ws = to || activeWs;
+    if (!ws) return;
+    const id = ws.id;
     // a prepared hand-off (prefill's handedAsk) waits for its OWN run, as a /queue entry does: handed to the run working now, it would never be bound to its quest
-    if (!afterRun && activeWs.handedAsk && String(text || '').indexOf(activeWs.handedAsk.ask) >= 0) afterRun = true;
+    if (!afterRun && ws.handedAsk && String(text || '').indexOf(ws.handedAsk.ask) >= 0) afterRun = true;
     const arr = queued.get(id) || []; arr.push(afterRun ? { text: text || '', atts: (atts || []).slice(), afterRun: true } : atts && atts.length ? { text: text || '', atts: atts.slice() } : text); queued.set(id, arr);
     renderQueued();
     steerQueued(id);
@@ -9232,8 +9232,9 @@ const Chat = (() => {
     const value = String(text == null ? '' : text).trim();
     if (!value || !activeWs) return { ok: false, state: 'empty' };
     if (activeWs.conversationMode === 'group' && typeof GroupChat !== 'undefined') {
-      send(value);
-      return { ok: true, state: 'started', workstreamId: activeWs.id };
+      const ws = activeWs;
+      Promise.resolve(send(value)).then(sent => { if (sent === false) Composer.back(ws.id, value); });   // the group did not take it (its own line says why)
+      return { ok: true, state: 'started', workstreamId: ws.id };
     }
     const busy = isBusy(), liveAnswer = busy && pendingAskFor(activeWs);
     if (liveAnswer || (!busy && activeWs && typeof pendingTaskQuestion !== 'undefined' && pendingTaskQuestion?.streamId === activeWs.id)) {
@@ -9242,7 +9243,7 @@ const Chat = (() => {
     }
     if (liveAnswer) {
       const ws = activeWs;
-      answerPendingAsk(ws, value).then(ok => { if (!ok) enqueue(value); });
+      answerPendingAsk(ws, value).then(ok => { if (!ok) enqueue(value, null, false, ws); });
       return { ok: true, state: 'answered', workstreamId: ws.id };
     }
     if (isBusy()) {
@@ -10706,7 +10707,7 @@ const Chat = (() => {
     const text = String(args || '').trim();
     if (!text) return localLine('Usage: /steer <guidance>');
     if (text.length > 2000) return localLine('Direction not sent. Shorten it to 2,000 characters.');
-    const note = 'Steering note for the current task: ' + text;
+    const note = 'Steering note for the current task: ' + text, ws = activeWs;
     if (isBusy()) {
       // Address the live run by ID. If unavailable, keep the full instruction in the queue.
       const rid = (typeof Channels !== 'undefined' && Channels.runIdOf) ? Channels.runIdOf(activeWs.id) : null;
@@ -10715,9 +10716,9 @@ const Chat = (() => {
           .then(r => r.ok ? r.json().catch(() => null) : null)
           .then(j => {
             if (j && j.ok) localLine('Steering the live run — it will fold your note in on its next step.');
-            else steerQueueFallback(note);   // run already ended / buffer full → queue it
+            else steerQueueFallback(note, ws);   // run already ended / buffer full → queue it
           })
-          .catch(() => steerQueueFallback(note));
+          .catch(() => steerQueueFallback(note, ws));
         return;
       }
       return steerQueueFallback(note);
@@ -10727,11 +10728,12 @@ const Chat = (() => {
     // spend for a no-op; the sidecar's own /api/run/steer honestly 404s in this state and was never asked).
     localLine('Nothing is running to steer. Start a task first, or /queue <text> to stage it for the next run.');
   }
-  function steerQueueFallback(note) {
-    if (!activeWs) return;
-    const arr = queued.get(activeWs.id) || [];
-    arr.unshift(note); queued.set(activeWs.id, arr); renderQueued();
-    localLine('Steering note queued to run next.');
+  function steerQueueFallback(note, to) {   // to: the chat it was written in, which may not be the one on screen once the station has answered
+    const ws = to || activeWs;
+    if (!ws) return;
+    const arr = queued.get(ws.id) || [];
+    arr.unshift(note); queued.set(ws.id, arr); renderQueued();
+    if (isActiveWs(ws)) localLine('Steering note queued to run next.');
   }
   async function undoCommand() {
     if (!activeWs) return localLine('No active workstream.');
@@ -11584,6 +11586,7 @@ const Chat = (() => {
   const SERVER_SLASH_DOORS = { routine: ['▸ SCHEDULES', 'routines'], away: ['▸ AWAY WORK', 'away'] };
   let lastSaid = null;
   async function dispatchSlash(item, rawInput) {
+    const ws = activeWs;
     lastSaid = null;
     try {
       const r = await fetch('/api/slash/dispatch', {
@@ -11601,6 +11604,11 @@ const Chat = (() => {
       // the station ANSWERED no (a skill that was removed or pulled, gear not placed): remember its words, so the
       // caller reports what the station said instead of blaming the connection
       slashDispatchRefusal = (!r.ok || !j || !j.ok) && j && j.error ? { status: r.status, error: String(j.error) } : null;
+      // you opened another chat meanwhile: a command that acts on a chat never acts on that one (runSlash gives it back), and a draft goes to its own chat's box
+      if (activeWs !== ws && r.ok && j && j.ok && j.directive && j.directive.type !== 'say') {
+        if (j.directive.type === 'insert') Composer.put(ws.id, j.directive.text, []);
+        return j.directive.type === 'insert';
+      }
       const ok = !!(r.ok && j && j.ok && applySlashDirective(j.directive));
       const door = ok && lastSaid && item && Object.prototype.hasOwnProperty.call(SERVER_SLASH_DOORS, item.name) ? SERVER_SLASH_DOORS[item.name] : null;
       if (door) automateDoor(lastSaid, door[0], door[1]);
@@ -11625,18 +11633,20 @@ const Chat = (() => {
       input.value = ''; autoGrowInput();
       return item.run(text);
     }
+    const ws = activeWs;
     if (item.name === 'steer' && rawInput.trim().replace(/^\/\S+\s*/, '').length > 2000) { closeSlash(); return localLine('Shorten /steer to 2,000 characters. Your text is still here.'); }
     input.value = ''; closeSlash(); autoGrowInput();   // consume the "/query"; a recipe's run() then refills the input
     if (typeof SFX !== 'undefined' && SFX.press) SFX.press();
     // Even before the catalog loads, give fallback commands without a local handler to the sidecar.
     const needsServer = item.serverBacked || typeof item.run !== 'function';
     if (needsServer && await dispatchSlash(item, rawInput)) return;
+    if (activeWs !== ws) return ws && Composer.back(ws.id, rawInput);   // not run: the chat it was typed in is not the one on screen any more
     if (needsServer && slashDispatchRefusal && item.source === 'skill') {
       // a skill command the station no longer offers: it was removed, pulled, or its gear isn't placed. Say that,
       // give the typed text back, and refresh the palette so the stale entry disappears.
       const why = slashDispatchRefusal.status === 409 ? 'its gear isn\'t placed for this agent right now' : 'that skill is no longer installed on this station';
       localLine('/' + item.name + ' can\'t be used: ' + why + '. Type "/" to see the skills you have.');
-      if (input && rawInput) { input.value = rawInput; autoGrowInput(); }
+      if (rawInput) Composer.back(ws.id, rawInput);
       invalidateSlashCatalog(); warmSlashCatalog();
       return;
     }
@@ -12022,7 +12032,7 @@ const Chat = (() => {
           if (!retry) {
             const last = ws.history[ws.history.length - 1];
             if (last && last.role === 'user' && last.content === text) ws.history.pop();
-            if (isActiveWs(ws) && input) { input.value = text; autoGrowInput(); }
+            if (input && !goalContinuation) Composer.back(ws.id, text, attsIn);
           }
         } else {
         // NO RECONNECT WATCH HERE, whatever the words (night N2, 2026-10-15). This error is IN-BAND: the sidecar
