@@ -214,6 +214,24 @@ const plain = steps => steps.map(s => [s.agentId, s.brief]);
     assert.deepEqual(plain(w.steps()), [['orion', 'Five bullets.'], ['luna', TASKS[1].text]], why);
   }
 
+  // the end of a one-time run changes the workflow itself, and Work follows: it can be kept without opening it again
+  {
+    const w = await start('save');
+    let answer;
+    w.reply = url => url.includes('/api/routing/sample') ? new Promise(done => { answer = done; }) : null;
+    w.win.openHome(); await w.settle();
+    await w.press('+ New workflow');
+    await w.type('#ws-purpose', 'Read the notes.');
+    await w.press('▶ Run once');
+    const l = w.win._floor().lines.find(x => x.route?.row.mode === 'once');
+    w.jobs.set('job1', { id: 'job1', line: l.key, text: 'x', status: 'delivered', startedAt: 1, endedAt: 2, output: 'Answer', streamId: 's', runs: [{ agentId: l.steps[0].agentId, runId: 'r0', dockId: l.steps[0].id, reason: 'done' }] });
+    answer({ ok: true, jobId: 'job1', delivered: { reason: 'done' } });
+    await w.settle();
+    assert.equal(w.line(l.key).route.row.mode, 'past');
+    await w.press('Save workflow');
+    assert.deepEqual([w.alert(), w.line(l.key).route.row.mode], ['', 'saved']);
+  }
+
   // which side wins, field by field
   {
     const line = (tasks, more = {}) => {
