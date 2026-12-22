@@ -9,7 +9,7 @@
        st.viaDesk(method, path, body)   the page's request, confirmed at the desk and replayed (desktop: the shell's IPC yes;
                                           bare: the code the station printed on its console)
        st.stop()                 kill it and wait for the exit
-     model(name, steps)          a fake OpenAI-compatible model: steps[toolTurns] = { name, args } (a tool call) | { text }
+     model(name, steps)          a fake OpenAI-compatible model: steps[toolTurns] = { name, args } (a tool call) | { text, finish? }
      cleanup(ws)                 remove a workspace and the recovery-owner folder a station leaves beside it */
 const { spawn } = require('child_process');
 const fs = require('fs'), path = require('path'), http = require('http'), net = require('net');
@@ -38,7 +38,7 @@ function model(name, steps) {
       const toolTurns = (b.messages || []).filter(m => m && m.role === 'tool').length;
       const step = typeof steps === 'function' ? steps(b, toolTurns) : (steps || [])[toolTurns];
       if (step && step.name) return sse(res, [{ tool_calls: [{ index: 0, id: 'c' + toolTurns, type: 'function', function: { name: step.name, arguments: JSON.stringify(step.args || {}) } }] }], 'tool_calls');
-      return sse(res, [{ content: (step && step.text) || 'done' }]);
+      return sse(res, [{ content: (step && step.text) || 'done' }], step && step.finish);
     });
   });
   return new Promise(r => srv.listen(0, HOST, () => r({ srv, seen, base: 'http://' + HOST + ':' + srv.address().port + '/v1', close: () => new Promise(c => srv.close(() => c())) })));

@@ -24,7 +24,7 @@ const WorkflowImprove=(()=>{
       const t=s.thread;
       chat()?.open({panel:ui.coachMount?.(),key:s.key,workflow:s.title,step:s.index+1,agent:s.name,
         instruction:s.instruction,received:s.ctx.received,produced:s.tests[0]?.out||s.ctx.produced,files:s.ctx.files,
-        messages:t.messages,draft:t.draft,busy:!!t.busy,error:s.error,
+        messages:t.messages,draft:t.draft,busy:!!t.busy,error:s.error||t.messages.at(-1)?.cut||'',
         onDraft:text=>{if(live(s))t.draft=text;},
         onSend:text=>coach(s,text),onUse:()=>propose(s),
         onClose:()=>{if(session===s){s.chat=false;chat()?.close();paint();}}});
@@ -85,7 +85,7 @@ const WorkflowImprove=(()=>{
           t.proposed=null; t.selected=null;
           if(s.tests[0])t.tested=s.tests[0].out;
           t.basis ||= s.instruction;
-          t.messages=messages.concat({role:'assistant',text:reply.out});
+          t.messages=messages.concat({role:'assistant',text:reply.out,cut:reply.cut});
           const current=session;
           if(current?.thread===t) Object.assign(current,{proposed:false,instruction:current.current,tests:[],reviewTail:false,tab:'output'});
         }catch(e){t.messages=messages.slice(0,-1);if(!t.draft)t.draft=text;throw e;}
@@ -96,7 +96,7 @@ const WorkflowImprove=(()=>{
       return work(s,'Preparing instructions…',async()=>{
         const res=await post({...s.body,op:'propose',instruction:s.thread.basis||s.instruction,messages:s.thread.messages});
         s.thread.proposed=res.out; s.thread.selected=null; s.thread.basis=res.out; s.thread.tested=null;
-        s.thread.based=s.current;
+        s.thread.based=s.current; s.thread.short={text:res.out,cut:res.cut};
         const current=session;
         if(current?.thread!==s.thread || current.current!==s.current || !live(current))return;
         Object.assign(current,{instruction:res.out,proposed:true,tab:'instruction',tests:[],reviewTail:false,chat:false});
@@ -134,6 +134,7 @@ const WorkflowImprove=(()=>{
           const r=await post({...s.body,op:'next',instruction:s.instruction,index,previous:prev.out,approval:prev.approval});
           if(!live(s))return;
           s.tests.push(r);
+          if(r.cut)break;   // the next step is not given half an answer unasked: Continue workflow goes on from here
         }
         s.reviewTail=false;s.tab='downstream';
       });
@@ -186,7 +187,11 @@ const WorkflowImprove=(()=>{
         btn('ref-back',s.reviewTail?'‹ Back':'‹ Steps')+'<strong>'+esc(title)+'</strong>'+
         '<span class="wi-tag">Preview only</span></div>';
       if(s.loading)return head+'<p role="status">Reading the recorded attempt…</p></section>';
-      const alert=s.error?'<div class="ws-warn" role="alert">'+esc(s.error)+'</div>':'';
+      // what is on screen ended early: said beside it (0.17 review D2)
+      const cut=s.reviewTail?s.tests.at(-1).cut:s.tab==='downstream'?s.tests.slice(1).find(t=>t.cut)?.cut:
+        s.tab==='output'?s.tests[0]?.cut:s.thread.short?.text===s.instruction?s.thread.short.cut:'';
+      const warning=!s.chat&&s.error||cut;   // the coach shows its own errors
+      const alert=warning?'<div class="ws-warn" role="alert">'+esc(warning)+'</div>':'';
       const meter=busy?'<span role="status">'+esc(busy)+'</span>':'';
       if(s.reviewTail){
         const rest=s.ctx.tail.slice(s.tests.length-1);
@@ -222,7 +227,7 @@ const WorkflowImprove=(()=>{
         ((different||s.proposed||s.draft)&&(s.original||first)?tab('instruction','Instructions'):'')+
         (s.tests.length>1?tab('downstream','Next steps'):'')+
         (!s.draft&&!s.chat?btn('ref-chat','Coach again','',!!busy):'')+
-        '</div>'+history+'<div class="wi-pair">'+body+'</div>'+(s.chat?'':alert)+(s.target?.error&&!draftOnly?'<div class="ws-warn">'+esc(s.target.error)+'</div>':'')+
+        '</div>'+history+'<div class="wi-pair">'+body+'</div>'+alert+(s.target?.error&&!draftOnly?'<div class="ws-warn">'+esc(s.target.error)+'</div>':'')+
         '<div class="wi-note">'+esc(note)+'</div><div class="ws-actions wi-tools">'+(meter||
         btn('ref-try',s.proposed?'Test cold':s.draft?'Try step':'Try again',apply?'':'ws-primary',!s.instruction.trim())+
         (limit?'<span class="ws-limit">'+esc(limit)+'</span>':nextStep?btn('ref-tail','Continue workflow'):'')+

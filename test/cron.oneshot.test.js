@@ -353,11 +353,11 @@ const iso = ms => new Date(ms).toISOString();
         getKey: () => 'sk', defaultModel: 'm', maxRunMs: MAX_RUN, deliverResult: () => ({ ok: true })
       });
       const press = (id, runId, state) => {
-        driver.leases.set(id, { runId, startedAt: clock.now(), heartbeatAt: clock.now(), ac: new AbortController(), isOnce: false, manual: true, pausedAtStart: false });
+        driver.leases.set(id, { runId, startedAt: clock.now(), heartbeatAt: clock.now(), ac: new AbortController(), isOnce: false, manual: true, pausedAtStart: cronStore.deliveriesHeld(cronStore.getJob(store, id)) });
         driver.settleRun(id, runId, state, null);
         driver.leases.delete(id);   // handleCronRun's finally releases the press's lease
       };
-      return { driver, clock, fired, press, job: id => cronStore.getJob(store, id) };
+      return { driver, clock, fired, press, job: id => cronStore.getJob(store, id), edit: change => { store = change(store); } };
     };
     const HOUR = 60 * MIN;
     const once = (id) => cronStore.makeJob({ id, prompt: 'p', schedule: cron.parseSchedule('in 2h', T0) }, { id, now: T0 });
@@ -483,6 +483,126 @@ const iso = ms => new Date(ms).toISOString();
         A.eq([j.enabled, j.nextRunAt, j.lastRunAt], [true, dueAt, null], 'a press made before its time that ends after it (' + how + ') leaves the one-shot owed its own fire');
         r.driver.applyTick(r.clock.now());
         A.eq(r.fired.filter(id => id === 'span').length, 1, 'which then runs on the next tick');
+      }
+    }
+
+    /* (l) RUN NOW IS JUDGED BY THE ONE-SHOT'S OWN DATE (0.17 review A6). It was read off nextRunAt, which is not always that date: a
+       one-shot moved while it was paused keeps the old one (resume re-anchors it), so once that had passed, a press counted as the run
+       and the new date never ran. The other way round, a one-shot moved to an earlier date, or held past its own, ran a second time. */
+    {
+      const DAY = 24 * HOUR, WEEK = 7 * DAY;
+      const move = (id, at) => jobs => cronStore.updateJob(jobs, id, { schedule: { kind: 'once', runAt: at, display: 'once at ' + iso(at) } }, { now: at });
+      const pause = id => jobs => cronStore.pauseJob(jobs, id);
+      const resume = (r, id) => jobs => cronStore.resumeJob(jobs, id, { now: r.clock.now() });
+      const ran = (r, id) => r.fired.filter(x => x === id).length;
+      const settle = (r, id) => { r.driver.applyTick(r.clock.now()); if (r.driver.leases.get(id)) r.driver.settleRun(id, r.driver.leases.get(id).runId, { reason: 'done', buf: 'on its date' }, null); };
+      // the one-shot runs once on `at`, not before, and is finished after it
+      const runsOn = (r, id, at, what) => {
+        r.clock.set(at - MIN); settle(r, id);
+        const early = ran(r, id);
+        r.clock.set(at + MIN); settle(r, id); r.clock.advance(HOUR); settle(r, id);
+        A.eq([early, ran(r, id), r.job(id).state], [0, 1, 'completed'], what);
+      };
+
+      for (const [how, state] of [['done', { reason: 'done', buf: 'by hand' }], ['failed', { reason: 'error', errMsg: 'provider unreachable', transient: true }], ['stopped', { reason: 'cancelled' }]]) {
+        const r = rig([once('later')]), next = T0 + WEEK;
+        r.edit(pause('later')); r.edit(move('later', next));
+        r.clock.advance(3 * HOUR);                      // its OLD date has passed
+        r.press('later', 'press-l1', state); r.press('later', 'press-l2', state);
+        const j = r.job('later');
+        A.eq([j.enabled, j.state, j.lastRunAt, j.lastPressAt], [false, 'paused', null, iso(T0 + 3 * HOUR)], 'paused, moved to next week, then pressed twice (' + how + '): two extra runs, and it still waits for next week');
+        r.edit(resume(r, 'later'));
+        A.eq([r.job('later').enabled, r.job('later').nextRunAt], [true, iso(next)], 'ENABLE puts it on its new date (' + how + ')');
+        runsOn(r, 'later', next, 'where it runs once (' + how + ')');
+      }
+      {
+        const r = rig([once('later')]), next = T0 + WEEK;
+        r.edit(move('later', next)); r.edit(pause('later'));
+        r.clock.advance(3 * HOUR);
+        r.press('later', 'press-l3', { reason: 'done', buf: 'by hand' });
+        r.edit(resume(r, 'later'));
+        runsOn(r, 'later', next, 'moved, then paused, then pressed: it runs once on its new date');
+      }
+      {
+        // finished, then given a new date (that leaves it paused, with no nextRunAt at all)
+        const r = rig([Object.assign(once('again'), { enabled: false, nextRunAt: null, state: 'completed', lastRunAt: iso(T0 - HOUR) })]), next = T0 + WEEK;
+        r.edit(move('again', next));
+        r.press('again', 'press-l4', { reason: 'done', buf: 'by hand' });
+        r.edit(resume(r, 'again'));
+        runsOn(r, 'again', next, 'a finished one-shot given a new date, then pressed: it runs once on that date');
+      }
+      {
+        // the other way round: paused, and moved to an EARLIER date that then passes. The press is its run, so ENABLE has nothing left to run
+        const far = once('sooner'); far.schedule = { kind: 'once', runAt: T0 + WEEK, display: 'x' }; far.nextRunAt = iso(T0 + WEEK);
+        const r = rig([far]);
+        r.edit(pause('sooner')); r.edit(move('sooner', T0 + 10 * MIN));
+        r.clock.advance(HOUR);
+        r.press('sooner', 'press-l5', { reason: 'done', buf: 'by hand' });
+        A.eq([r.job('sooner').state, r.job('sooner').lastRunAt], ['completed', iso(T0 + HOUR)], 'moved to a date that has passed since: the press is its run');
+        r.edit(resume(r, 'sooner')); r.clock.set(T0 + WEEK + MIN); settle(r, 'sooner');
+        A.eq(ran(r, 'sooner'), 0, 'and it never runs a second time');
+      }
+      {
+        const r = rig([once('now')]);
+        r.edit(move('now', T0 - 30000));                // half a minute ago (the route takes up to a minute)
+        r.press('now', 'press-l6', { reason: 'done', buf: 'by hand' }); r.press('now', 'press-l7', { reason: 'done', buf: 'again' });
+        settle(r, 'now');
+        A.eq([r.job('now').state, r.job('now').lastRunId, ran(r, 'now')], ['completed', 'press-l7', 0], 'moved into the past and pressed twice before a tick: the first press is its run, the second an extra one, and no tick adds a third');
+      }
+      {
+        // its time came while unattended work was held: it is looked at again later than its date
+        const r = rig([once('held')]);
+        r.clock.advance(2 * HOUR + MIN);
+        r.edit(jobs => cronStore.releaseHeldOnce(jobs, 'held', { retryAt: r.clock.now() + 15 * MIN, now: r.clock.now() }));
+        r.clock.advance(5 * MIN);
+        r.press('held', 'press-l8', { reason: 'done', buf: 'by hand' });
+        r.clock.advance(HOUR); settle(r, 'held');
+        A.eq([r.job('held').state, ran(r, 'held')], ['completed', 0], 'a one-shot held past its date and then pressed ran once, by hand: the later look finds nothing to run');
+      }
+      {
+        // between retries, then moved: the old date's retries end with it
+        const base = once('retry'), next = T0 + WEEK;
+        const r = rig([Object.assign({}, base, { retryCount: 1, retryAnchorAt: base.nextRunAt, occurrenceScope: 'scope-l', nextRunAt: iso(T0 + 2 * HOUR + 90000) })]);
+        r.clock.advance(2 * HOUR + 30000);
+        r.edit(move('retry', next));
+        A.eq([r.job('retry').retryCount, r.job('retry').nextRunAt], [0, iso(next)], 'a one-shot moved between retries starts its new date with all its retries');
+        r.press('retry', 'press-l9', { reason: 'done', buf: 'by hand' });
+        runsOn(r, 'retry', next, 'and a press before that date does not use it up');
+      }
+      {
+        // the same record as an older version stored it: the count of the old date's retries still on it
+        const r = rig([Object.assign(once('stored'), { retryCount: 2 })]), at = Date.parse(r.job('stored').nextRunAt);
+        r.press('stored', 'press-l10', { reason: 'done', buf: 'by hand' });
+        runsOn(r, 'stored', at, 'nor on a record moved that way before this rule');
+      }
+      {
+        // asked for sooner (routine.manage run_now): that fire is its run, and a press before the tick takes its place
+        const r = rig([once('asked')]);
+        r.edit(jobs => cronStore.triggerJob(jobs, 'asked', { now: r.clock.now() }));
+        r.press('asked', 'press-l11', { reason: 'done', buf: 'by hand' });
+        settle(r, 'asked'); r.clock.advance(3 * HOUR); settle(r, 'asked');
+        A.eq([r.job('asked').state, ran(r, 'asked')], ['completed', 0], 'a press on a one-shot already asked to run now is that run, not one more');
+      }
+      {
+        // the same, but that fire failed and waits to try again: the press is its next attempt, although its date is still ahead
+        const r = rig([once('again')]);
+        r.edit(jobs => cronStore.triggerJob(jobs, 'again', { now: r.clock.now() }));
+        r.driver.applyTick(r.clock.now());
+        r.driver.settleRun('again', r.driver.leases.get('again').runId, { reason: 'error', errMsg: 'provider unreachable', transient: true }, null); r.driver.leases.delete('again');
+        A.eq([r.job('again').retryCount, r.job('again').nextRunAt], [1, iso(T0 + 90000)], 'asked to run now, it failed and waits to try again');
+        r.clock.advance(30000);
+        r.press('again', 'press-l13', { reason: 'done', buf: 'by hand' });
+        r.clock.advance(3 * HOUR); r.driver.applyTick(r.clock.now());
+        A.eq([r.job('again').state, ran(r, 'again')], ['completed', 1], 'a press between its retries ends it: no retry and no second run on its date');
+      }
+      {
+        // moved while the press that was its run is still going: the new date stands
+        const r = rig([once('mid')]), next = T0 + WEEK;
+        r.clock.advance(2 * HOUR + MIN);
+        r.driver.leases.set('mid', { runId: 'press-l12', startedAt: r.clock.now(), heartbeatAt: r.clock.now(), ac: new AbortController(), isOnce: false, manual: true, pausedAtStart: false });
+        r.clock.advance(MIN); r.edit(move('mid', next));
+        r.driver.settleRun('mid', 'press-l12', { reason: 'done', buf: 'by hand' }, null); r.driver.leases.delete('mid');
+        runsOn(r, 'mid', next, 'a one-shot moved while its press runs still runs on the new date');
       }
     }
 

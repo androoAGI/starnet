@@ -374,12 +374,13 @@ function quietStore(rel, raw) {
          hand-edited one, or this computer's own) was never that yes. Each comes back without them, listed, and is granted
          again in SCHEDULES, confirmed at the desk. What bound them (the script's digest, the model it was given for) goes too. */
       const grants = Array.isArray(j.unattendedGrants) ? j.unattendedGrants.filter(g => typeof g === 'string' && g) : [];
-      if (grants.length || j.scriptDigest !== undefined || j.grantDrive !== undefined) {
+      if (grants.length || j.scriptDigest !== undefined || j.grantDrive !== undefined || j.imagesDrive !== undefined) {
         const id = safeId(j.id, 'routine-' + i);
         if (grants.length) rows.push({ kind: 'approval', id: 'routine:' + id, reason: 'Routine "' + name(j, id) + '" runs without its unattended grants (' + grants.slice(0, 4).join(', ').slice(0, 80) + ') after a restore. Grant them again in SCHEDULES if you want them (StarNet asks you to confirm at the desk).', fields: ['unattendedGrants'] });
         out = Object.assign({}, out, { unattendedGrants: [] });
         delete out.scriptDigest;
         delete out.grantDrive;
+        delete out.imagesDrive;
       }
       if (!waiting(out) || (out.enabled === false && out.state === 'paused')) return out;
       const id = safeId(j.id, 'routine-' + i);

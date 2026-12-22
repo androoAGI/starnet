@@ -31,15 +31,16 @@ function host() {
     loopDriver: { aborted: 0, abortAllLeases() { this.aborted++; return 0; } },
     nightshiftDriver: { aborted: 0, abortBeat() { this.aborted++; return 0; } },
     subagents: { interrupted: 0, interruptAll() { this.interrupted++; return 0; } },
+    lineRunner: { walks: 0, walking() { return this.walks; } }, triggerRunner: { busy: 0, firing() { return this.busy; } }, handoffRunner: { busy: 0, firing() { return this.busy; } },
     stamps: [], notes: [], ac
   };
   h.runTable = RunTable.makeRunTable({ now: () => 0, note: (tag, e) => h.notes.push(tag + ':' + ((e && e.message) || e)) });
-  const names = ['runTable', 'cronDriver', 'loopDriver', 'nightshiftDriver', 'subagents', 'failNote',
+  const names = ['runTable', 'cronDriver', 'loopDriver', 'nightshiftDriver', 'subagents', 'lineRunner', 'triggerRunner', 'handoffRunner', 'failNote',
     'saveCronHalted', 'saveLoopsHalted', 'saveNightshiftHalt', 'disarmCron', 'disarmLoops'];
   const make = new Function(...names,
     countSrc + '\n' + abortSrc + '\nreturn { updateLiveRunCount, updateAbortLiveRuns };');
   const stamp = name => () => { h.stamps.push(name); };
-  h.fns = make(h.runTable, h.cronDriver, h.loopDriver, h.nightshiftDriver, h.subagents,
+  h.fns = make(h.runTable, h.cronDriver, h.loopDriver, h.nightshiftDriver, h.subagents, h.lineRunner, h.triggerRunner, h.handoffRunner,
     (tag, e) => h.notes.push(tag + ':' + ((e && e.message) || e)),
     stamp('saveCronHalted'), stamp('saveLoopsHalted'), stamp('saveNightshiftHalt'), stamp('disarmCron'), stamp('disarmLoops'));
   return h;
@@ -69,6 +70,17 @@ function host() {
   h.cronDriver.leases.set('job-1', { runId: 'r1', ac: h.ac(), settlement: { at: 1 } });
   A.eq(h.fns.updateLiveRunCount(), 0, 'a finished fire waiting only on a disk retry is NOT a live run (it would hold the barrier forever)');
   h.cronDriver.leases.clear();
+  // work that is under way while no run is live: between two steps, and between a trigger's file or a hand-off and its first step
+  h.lineRunner.walks = 1;
+  A.eq(h.fns.updateLiveRunCount(), 1, 'a workflow between two of its steps is live');
+  r = h.runTable.admit(RunTable.metaOf({ runId: 'hop-1', lineId: 'L1' }));
+  A.eq(h.fns.updateLiveRunCount(), 1, 'and still counts once while its step runs');
+  r.release(); h.lineRunner.walks = 0; h.triggerRunner.busy = 1;
+  A.eq(h.fns.updateLiveRunCount(), 1, 'a trigger\'s fire is live from the moment it takes its item');
+  h.handoffRunner.busy = 1;
+  A.eq(h.fns.updateLiveRunCount(), 2, 'and so is a job on its way to the next line');
+  h.triggerRunner.busy = 0; h.handoffRunner.busy = 0;
+  A.eq(h.fns.updateLiveRunCount(), 0, 'and none of them once they are over');
   const owner = h.ac();
   const outer = h.runTable.admit({ runId: 'a', source: 'interactive' }, { signal: owner.signal, stop: () => owner.abort() });
   const a = h.runTable.admit(RunTable.metaOf({ runId: 'a' })); a.join(owner.signal);
@@ -123,12 +135,21 @@ function host() {
 {
   const wire = src.slice(src.indexOf('updatePreparation = makeUpdatePreparation({'), src.indexOf('const server = http.createServer('));
   A.ok(/liveRunList: \(\) => runTable\.live\(\)/.test(wire), 'a drain names (and lets finish) the live runs of the run table');
+  A.ok(/jobUnderWay: \(id, at\) => LineJobs\.underWay\(lineJobs, id, at\)/.test(strip(wire)), 'and lets a workflow job finish that came in before it, read from the saved jobs');
   const core = A.fnBody(src, 'async function runOnceCore(');
   A.ok(/updatePreparation\.refusesRun\(o\)/.test(core), 'runOnceCore admits a run only if the barrier (or a drain) lets it');
   A.eq(/updatePreparation\.isFrozen\(\)/.test(strip(core)), false, 'runOnceCore no longer refuses on the hard barrier alone (a drain lets live work finish)');
   A.ok(/updatePreparation\.isDraining\(\)/.test(A.fnBody(src, 'function updateHolding(')), 'background launchers stand down while a drain waits too');
   const outbox = A.fnBody(src, 'function updateOutboxHeld(');
   A.ok(/updateWritesFrozen/.test(outbox) && /isFrozen\(\)/.test(outbox) && !/isDraining/.test(outbox), 'the channel outbox holds on the hard barrier only, never during a drain');
+}
+
+/* ---- 3c. WHAT ARRIVES DURING THE WAIT: nothing that would be refused is claimed (test/update-drain-triggers.test.js runs these paths) ---- */
+{
+  const bare = strip(src);
+  const triggers = bare.slice(bare.indexOf('const triggerRunner = makeTriggerRunner({'), bare.indexOf('const triggerRunner = makeTriggerRunner({') + 6000);
+  A.ok(/\bupdating: updateHolding,/.test(triggers.slice(0, triggers.indexOf('\n});'))), 'the file, Gmail, webhook and chat triggers are told while an update holds new work');
+  A.ok(/^const channelStore = makeChannelStore\(\{[^\n]*\bupdating: \(\) => updateHolding\(\),/m.test(bare), 'and so is the store that keeps a chat message until the wait is over');
 }
 
 /* ---- 4. background launchers stand down for the WHOLE barrier (drain window included), not only once writes freeze ---- */

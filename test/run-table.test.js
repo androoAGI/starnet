@@ -126,12 +126,12 @@ const fresh = () => RunTable.makeRunTable({ now: () => clock.t, note: (tag, e) =
     { runId: 'hub', agentId: 'agent', source: 'telegram', startedAt: 5000, state: 'queued', streamId: 'tg' },
     { runId: 'hubbot', agentId: 'mira', source: 'telegram', startedAt: 5000, state: 'queued' },
     { runId: 'hubslack', agentId: 'agent', source: 'slack', startedAt: 5000, state: 'queued' },
-    { runId: 'hubline', agentId: 'writer', source: 'host', startedAt: 5000, state: 'queued' },
+    { runId: 'hubline', agentId: 'writer', source: 'host', startedAt: 5000, state: 'queued', lineId: 'line-1' },
     { runId: 'plain', agentId: 'agent', source: 'event', startedAt: 5000, state: 'queued' },
     { runId: 'bay', agentId: 'writer', source: 'host', startedAt: 5000, state: 'queued' },
     { runId: 'fg', agentId: 'mira', source: 'delegated', startedAt: 5000, state: 'queued', delegated: true },
     { runId: 'bg', agentId: 'sub-1', source: 'subagent', startedAt: 5000, state: 'queued', delegated: true },
-    { runId: 'exp', agentId: 'agent', source: 'telegram', startedAt: 5000, state: 'queued' },
+    { runId: 'exp', agentId: 'agent', source: 'telegram', startedAt: 5000, state: 'queued', lineId: 'line-2' },
     { runId: 'review', agentId: 'agent', source: 'overseer', startedAt: 5000, state: 'running', streamId: 'home' }
   ], 'live(): every run with a caller id, labelled by its caller, its legacy row or its shape; never an output-only repair or an id-less run');
   A.ok(!t.live().some(r => r.runId === 'chatcmpl-1-repair') && t.has('chatcmpl-1-repair'), 'the /v1 output-only repair is held (the drain counts it) but never listed');

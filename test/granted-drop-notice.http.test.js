@@ -22,7 +22,7 @@ const textOf = c => typeof c === 'string' ? c : JSON.stringify(c == null ? '' : 
 const promptText = b => (b.messages || []).filter(m => m && (m.role === 'system' || m.role === 'user')).map(m => textOf(m.content)).join('\n');
 const commands = b => { const out = []; const re = /RUNCMD\[([A-Z0-9_]+)\]/g; let m; const t = promptText(b); while ((m = re.exec(t))) if (out.indexOf(m[1]) < 0) out.push(m[1]); return out; };
 const PERSONA = 'You are the Overseer. You keep the workspace tidy.';
-const NOTICE = /^this routine ran without its unattended grants: its agent's instructions or the skills it loads changed since its grants were given\. Grant them again in SCHEDULES \(StarNet asks you to confirm\)$/;
+const NOTICE = /^this routine ran without its unattended grants: its agent's instructions or the skills it loads changed since its grants were given\. Press REVIEW ACCESS on it in SCHEDULES \(StarNet asks you to confirm\)$/;
 
 // the events a Run Now answer streamed back, one JSON object per line
 const lines = body => String(textOf(body)).split('\n').map(s => s.trim()).filter(Boolean).map(s => { try { return JSON.parse(s); } catch (_) { return null; } }).filter(Boolean);

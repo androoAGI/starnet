@@ -981,9 +981,9 @@ const WorkflowStrip = (() => {
         l?.route?.displaced?'Layout blocked. Using animated handoffs.':'';
       const deskNote=d.deskStatus && d.deskStatus.seq===f.st.getSeq() && d.deskStatus.message;
       const tested=!testing() && trials?.sample(d);
-      const testNote=tested && (tested.live ? tested.hop.denied?.length?'Some tools were denied. Check this agent’s access.':
+      const testNote=tested && (tested.cut || (tested.live ? tested.hop.denied?.length?'Some tools were denied. Check this agent’s access.':
         ui.web(t.text+' '+(d.i?'':tested.inbox)) && !d.read[tested.hop.runId]?.web ? !d.read[tested.hop.runId]||d.read[tested.hop.runId].loading?'Checking web activity…':'Web activity unverified. Check the sources.':
-        'Live test · No Outbox delivery.' : 'Text only · No tools ran.');
+        'Live test · No Outbox delivery.' : 'Text only · No tools ran.'));
       const note=d.bad?d.note:testing()?d.note||'Wait for the test to finish or stop it to make changes.':tested?testNote:webNote&&!proof?.web?webNote:update?'Steps changed':ack?ack.message:plan?(checking.has(d.pendingId)?'Save unconfirmed. Return to Workflows to check again.':
         d.space?.rect?'Expand this room by '+d.space.n+' tile'+(d.space.n===1?'':'s')+' or pick another room above.':
         d.space?'A conveyor fits here.':'Choose another room above to place this workflow.'):
@@ -999,7 +999,7 @@ const WorkflowStrip = (() => {
         (timing?'<div class="ws-timer">'+ui.clockHTML(S.when)+'</div>':
           d.expanded?output():'<div class="ws-workbench">'+cards(l)+'<div class="ws-page">'+
             (d.mode==='inbox'?runPanel(l):d.mode==='final'?output():editor(t,live||testing(),issue))+'</div></div>')+homeBanner(issue,f.st)+
-        ((!note && !floorAction && !destination && !ui.fromBuild?.()) || d.bad&&!ui.fromBuild?.()?'':'<footer><span role="status" class="'+(ack?.state==='failed' || S.msg?.bad || (webNote && !proof?.web)?'ws-warn':'')+'">'+esc(d.bad?'':note)+'</span>'+
+        ((!note && !floorAction && !destination && !ui.fromBuild?.()) || d.bad&&!ui.fromBuild?.()?'':'<footer><span role="status" class="'+(ack?.state==='failed' || S.msg?.bad || (webNote && !proof?.web) || !d.bad && tested?.cut?'ws-warn':'')+'">'+esc(d.bad?'':note)+'</span>'+
           (!live&&!testing()&&commit?.canUndo?.(d)?btn('undo-improve','Undo'):'')+floorAction+destination+(ui.fromBuild?.()?btn('build-return','‹ Build Mode'):'')+(ack?.state==='failed'?'<button data-recheck="'+esc(ack.key)+'">Check again</button>':
             ack?.state==='confirmed' && ack.record.grow?btn('undo-grow','Undo expansion'):'')+'</footer>')+'</section>';
     }

@@ -236,9 +236,10 @@ function makeSlashActions(deps) {
   /* ---------------- /away ---------------- */
 
   // Everything the away workshop does is gated on a per-agent grant. A queued idea with the grant OFF will sit
-  // there forever, so the grant state rides every reply that could otherwise read as "this will get built".
+  // there forever, so the grant state rides every reply that could otherwise read as "this will get built". With the
+  // grant ON the shift is a schedule like any other: what still stops it is scheduling itself (armedNote).
   function grantNote(granted) {
-    return granted ? '' : ' "Build while away" is OFF for this agent, so nothing will be built yet — /away on to turn it on.';
+    return granted ? armedNote() : ' "Build while away" is OFF for this agent, so nothing will be built yet — /away on to turn it on.';
   }
 
   // runWorkshopShift reports machine reason codes ('no-capability', 'empty-backlog'). Printing those raw at a
@@ -287,7 +288,7 @@ function makeSlashActions(deps) {
       if (!items.length) lines.push('(nothing queued — /away <what to build> adds one)');
       if ((st.backlog || []).length > items.length) lines.push('… and ' + ((st.backlog || []).length - items.length) + ' more.');
       if (st.pending) lines.push('' + st.pending + ' finished build' + (st.pending === 1 ? '' : 's') + ' waiting for your KEEP IT or DISCARD — open WORK › RESULTS › FILES & REVIEWS (NEEDS A DECISION).');
-      lines.push('Build while away: ' + (st.granted ? 'ON' : 'OFF') + '.');
+      lines.push('Build while away: ' + (st.granted ? 'ON.' + grantNote(true) : 'OFF.'));
       return card('Away workshop — ' + (st.backlog || []).length + ' queued', lines);
     }
 
@@ -297,7 +298,7 @@ function makeSlashActions(deps) {
       const r = await workshop.grant(agentId, want);
       if (!r || r.ok === false) return fail('Could not turn "build while away" ' + (want ? 'on' : 'off') + ': ' + String((r && r.error) || 'the write failed') + '.');
       return say(want
-        ? '"Build while away" is ON — this agent will work its queue on its next away shift while the station is up.'
+        ? '"Build while away" is ON — this agent will work its queue on its next away shift while the station is up.' + grantNote(true)
         : '"Build while away" is OFF — the queue is kept, but nothing new will be built.');
     }
 

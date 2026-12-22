@@ -548,6 +548,7 @@ test/update-snapshot-framing.test.js
 test/update-snapshot-prune.test.js
 test/update-drain-wiring.test.js
 test/update-drain-graceful.test.js
+test/update-drain-triggers.test.js
 test/updates-install.test.js
 test/update-signer-check.test.js
 test/release-update-signer-gate.test.js
@@ -870,6 +871,7 @@ test/autonomy-ui.test.js
 test/autojobs.test.js
 test/autojobstore.test.js
 test/autojobs-ui.test.js
+test/away-builds-scheduling.test.js
 test/autopilot.test.js
 test/autopilotstore.test.js
 test/nightshift.test.js
@@ -1069,6 +1071,7 @@ test/loopgit.test.js
 test/cron.oneshot.test.js
 test/cron.run-now.test.js
 test/routine-identity.test.js
+test/routine-access.test.js
 test/run-wire.unit.test.js
 test/run-wire.invariant.test.js
 test/run-wire.routine-pair.test.js
@@ -1263,6 +1266,7 @@ test/workflow-line-compiled-order.test.js
 test/floor.multibay.test.js
 test/workflow-panel-source.test.js
 test/workflow-panel-review-1012.test.js
+test/step-web.test.js
 test/workflow-panel-done-reframe.test.js
 test/workflow-panel-sendto-truth.test.js
 test/sibling-scope.test.js
@@ -1875,6 +1879,7 @@ test/build-proptile-pressed-state.test.js
 test/floor-wave2.test.js
 test/buildmode-halls.test.js
 test/trigger-sweep.test.js
+test/trigger-folder-edit.test.js
 test/steptest-restart-spend.test.js
 test/userprops.test.js
 test/userprops-catalog.test.js

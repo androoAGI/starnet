@@ -72,6 +72,16 @@ function matches(config, event) {
   return config.match === 'any' ? rules.some(accepts) : rules.every(accepts);
 }
 
+/* sameRule(a, b): do two configs pick the same events? A form sends every field back on each save, so what was typed says
+   nothing: the order, the case and a repeat of a condition never matter, and ALL/ANY only between two or more. */
+function sameRule(a, b) {
+  const picks = c => {
+    const rules = [...new Set(((c && c.conditions) || []).map(r => JSON.stringify([r.field, r.op, r.value.toLowerCase()])))].sort();
+    return JSON.stringify([rules, rules.length > 1 && c.match === 'any']);
+  };
+  return picks(a) === picks(b);
+}
+
 const MAIL_HEADER = '[Line trigger: new Gmail message]';
 const MAIL_HELD = 'Gmail needs your own model provider on every step. StarNet Managed cannot read this mail.';
 function mailBlocked(plan, lineId, providerFor) {
@@ -104,4 +114,4 @@ function eventJobId(t, e) {
   const input = [t.id, mail ? t.config.accountId : e.channel, mail ? null : e.chatId, key];
   return 'job-' + crypto.createHash('sha256').update(JSON.stringify(input)).digest('hex').slice(0, 24);
 }
-module.exports = { readConfig, matches, eventItem, eventJobId, MAIL_HEADER, MAIL_HELD, mailBlocked };
+module.exports = { readConfig, matches, sameRule, eventItem, eventJobId, MAIL_HEADER, MAIL_HELD, mailBlocked };

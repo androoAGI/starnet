@@ -513,6 +513,7 @@ const { tailLines, loadBounded, rotateIfLarge, appendJsonlDurable } = require('.
 const { makeCronLock } = require('./cron-lock.js');         // G4.3: cross-process exactly-once advisory lock (O_EXCL+pid:nonce+stale-break)
 const { withDossier } = require('./dossierinject.js');     // Phase C: fold the Commander dossier into server-composed (cron) personas
 const GrantedContext = require('./granted-context.js');    // GHSA-2hpj NEW-1: what a desk-granted unattended run takes as instructions
+const RoutineAccess = require('./routine-access.js');      // what a schedule's next run really gets of the access saved on it (0.17 review C5, C6)
 const skillsCatalog = require('./skills/catalog.js');      // bundled capability-gated recipe library (parse/load/gate/compose)
 const { makeSkillPrefs } = require('./skills/prefs.js');   // persisted enable/disable choices for the recipe library
 const runtimeSkills = require('./skills/runtime.js');       // runtime-created skill index (metadata only)
@@ -6432,7 +6433,7 @@ const channelsReconciled = reconcileChannelCredentials();
 if (!channelsReconciled.pending.length) scrubChannelSecretsBak();
 nameChannelQuarantines();
 function channelKeyIsStationHeld(provider, key) { return credStore.stationHeld(provider, key); }
-const channelStore = makeChannelStore({ fs, pathMod: path, root: CHANNELS_DIR, clock: { now: () => Date.now() }, writeDurable: writeFileDurable, timers: { setTimeout, clearTimeout }, holding: () => updateOutboxHeld(), onRecover: (file) => console.warn('[channels] recovered ' + file + ' from .bak last-known-good after a torn/corrupt main.') });
+const channelStore = makeChannelStore({ fs, pathMod: path, root: CHANNELS_DIR, clock: { now: () => Date.now() }, writeDurable: writeFileDurable, timers: { setTimeout, clearTimeout }, holding: () => updateOutboxHeld(), updating: () => updateHolding(), onRecover: (file) => console.warn('[channels] recovered ' + file + ' from .bak last-known-good after a torn/corrupt main.') });
 // Stable scoped data access only: no bot config/credential snapshot. Initialize before saved bots auto-start.
 const botScopedStores = new Map();
 const channelHistory = ChannelHistory.make({
@@ -7401,13 +7402,6 @@ function cronScriptStale(job) {
   const grants = Array.isArray(job && job.unattendedGrants) ? job.unattendedGrants : [];
   return !!(job && job.script && grants.length && (!job.scriptDigest || cronScriptDigest(job) !== job.scriptDigest));
 }
-// A grant binds the resolved model/provider, endpoint ('-' if unknown) and instructions. Only compare the model/provider here.
-function grantModelUnconfirmed(job, wire) {
-  if (!wire || !job.unattendedGrants?.length) return false;
-  const providerId = normalizeProvider(wire.provider || 'openrouter');
-  const model = chatModelId(providerId, String(wire.model || '').trim());
-  return !model || String(job.grantDrive || '').split(':')[1] !== routineDriveOf(providerId, model).split(':')[1];
-}
 const sha32 = s => crypto.createHash('sha256').update(String(s)).digest('hex').slice(0, 32);
 function routineDriveOf(providerId, model, baseUrl, instructions) {
   const pm = sha32(JSON.stringify([normalizeProvider(providerId || ''), String(model || '').trim()]));
@@ -7431,13 +7425,13 @@ function routineSkillNames(skills, messages) {
   return out;
 }
 // -> { instructions, digest, skills: Map(lowercased name -> content digest, '-' when it does not resolve) }: what a granted run of this agent is given
-function routineInstructions(agentId, skillNames, projectRoot) {
+function routineInstructions(agentId, skillNames, where) {
   const ident = agentRoster.get(String(agentId || 'agent'));
   const instructions = GrantedContext.instructionsOf(ident && ident.system);
   const skills = new Map();
   for (const name of (Array.isArray(skillNames) ? skillNames : [])) {
-    let v = null; try { v = skillStore.viewAccessible(String(agentId || 'agent'), name, { projectRoot: projectRoot || '' }); } catch (_) { v = null; }
-    skills.set(String(name).toLowerCase(), v && !v.pendingCandidate ? GrantedContext.skillDigest(v) : '-');
+    let d = ''; try { d = skillStore.digestAccessible(String(agentId || 'agent'), name, where, GrantedContext.skillDigest); } catch (_) { d = ''; }
+    skills.set(String(name).toLowerCase(), d || '-');
   }
   return { instructions, skills, digest: GrantedContext.instructionsDigest(instructions, [...skills]) };
 }
@@ -7460,8 +7454,9 @@ function routineSkillRootFor(job) {
   if (job && job.workdir) { try { return cronCanonicalWorkdir(job.workdir) || ''; } catch (_) { return ''; } }
   return '';
 }
-function routineInstructionsFor(job) {
-  return routineInstructions(job && job.agentId, routineSkillNames(job && job.skills, [{ role: 'user', content: String((job && job.prompt) || '') }]), routineSkillRootFor(job));
+function routineInstructionsFor(job, kept) {   // kept: the list's (GET /api/cron) skill digests, told by file date and size; a run, a yes and an edit read the files
+  const where = { kept: !!kept, get projectRoot() { return routineSkillRootFor(job); } };   // the folder is looked up only for a skill shared with one
+  return routineInstructions(job && job.agentId, routineSkillNames(job && job.skills, [{ role: 'user', content: String((job && job.prompt) || '') }]), where);
 }
 // the drive a routine resolves to now, as its run would (cron-driver and Run Now: cronWireFor, the station's own key)
 function routineDriveFor(job, opts) {
@@ -7470,22 +7465,25 @@ function routineDriveFor(job, opts) {
   const providerId = normalizeProvider(w.provider || 'openrouter');
   const model = chatModelId(providerId, String(w.model || '').trim());
   if (!model) return null;
-  const instructions = routineInstructionsFor(job).digest;
+  const kept = opts && opts.kept, instructions = routineInstructionsFor(job, kept).digest;   // kept: one list's Map, provider -> its endpoint
   if (opts && opts.endpoint === false) return routineDriveOf(providerId, model, '', instructions);
-  const key = providerRuntimeKey(providerId, '');
-  return routineDriveOf(providerId, model, providerRuntimeBaseUrl(providerId, '', key, key, false), instructions);
+  let url = kept && kept.get(providerId);
+  if (url === undefined) { const key = providerRuntimeKey(providerId, ''); url = providerRuntimeBaseUrl(providerId, '', key, key, false); if (kept) kept.set(providerId, url); }
+  return routineDriveOf(providerId, model, url, instructions);
 }
-// '' when the run's drive is the one the grant was given for, else why not (in the run's words)
-function routineDriveMoved(stamp, providerId, model, baseUrl, instructions) {
-  if (typeof stamp !== 'string' || !/^d1:[0-9a-f]{32}:(?:[0-9a-f]{32}|-)(?::[0-9a-f]{32})?$/.test(stamp)) return 'the model it runs on was never confirmed with its grants';
-  const now = routineDriveOf(providerId, model, baseUrl).split(':');
-  const was = stamp.split(':');
-  if (was[1] !== now[1]) return 'it would run on ' + String(model || 'another model').slice(0, 80) + ' (' + String(providerId || '').slice(0, 40) + '), not the model its grants were given for';
-  if (was[2] !== '-' && now[2] !== '-' && was[2] !== now[2]) return 'the endpoint its provider calls changed since its grants were given';
-  // GHSA-2hpj NEW-1: the agent's instructions and the routine's skills, as the desk saw them
-  if (!was[3]) return 'its agent\'s instructions and skills were never confirmed with its grants';
-  if (was[3] !== instructions) return 'its agent\'s instructions or the skills it loads changed since its grants were given';
-  return '';
+/* WHAT A SCHEDULE'S NEXT RUN GETS of the access saved on it, for the list and the edit route: the rule the run follows (routine-access.js), on the
+   drive it would run on. Full Access does all of it without saved access (on another machine: images), as a standing Always does images. */
+function routineAccessCovered(agentId) {
+  const policy = Authorize.resolvePreviewPolicy({ agentId, agentRoster, executionEnvironment, executionProfiles, makeRunAuthority, FULL_ACCESS, masterBypassOn });
+  return g => g === RoutineAccess.IMAGES ? policy.fullPowerNow() || grantsPermanent.has('studio:write') : policy.fullPowerNow() && !policy.remoteMachineNow();
+}
+function routineAccessFor(job, kept) {
+  const grants = Array.from(normalizeUnattendedGrants(job.unattendedGrants));
+  if (!grants.length) return RoutineAccess.accessOf({ grants });
+  const wire = routineWireRow(job) || {};
+  let now = null; try { now = routineDriveFor(job, { kept }) || 'no model'; } catch (e) { failNote('cron.grant-drive.instructions', e); }
+  return RoutineAccess.accessOf({ grants, held: authoritySeal.held, scriptOnly: job.noAgent === true, stamp: job.grantDrive, imagesStamp: job.imagesDrive,
+    now, model: wire.model, provider: wire.provider, covered: routineAccessCovered(String(job.agentId || 'agent')) });
 }
 // the first lines of the script, for the desk words: the yes is for what the person could read
 function cronScriptExcerpt(job) {
@@ -8724,7 +8722,7 @@ function cronAuthorityParts(jobs, legacy) {
       skills: Array.isArray(j.skills) ? j.skills : null, contextFrom: Array.isArray(j.contextFrom) ? j.contextFrom : null,
       runsLine: j.runsLine === true, scriptDigest: typeof j.scriptDigest === 'string' ? j.scriptDigest : null },
       legacy ? {} : { model: j.model == null ? null : String(j.model), provider: j.provider == null ? null : String(j.provider),
-        grantDrive: typeof j.grantDrive === 'string' ? j.grantDrive : null });
+        grantDrive: typeof j.grantDrive === 'string' ? j.grantDrive : null, ...(typeof j.imagesDrive === 'string' ? { imagesDrive: j.imagesDrive } : {}) });   // only a routine that has one: every seal made before it still verifies
     if (typeof j.notepad === 'string' && j.notepad && !j.notepadTaint) parts['notepad:' + j.id] = { notepad: j.notepad };
   }
   return parts;
@@ -9072,7 +9070,7 @@ function saveCronArmed(armed) {   // durable like the jobs file; throws on a rea
    stays off — a save never overrides an explicit OFF, it says so and offers the switch. An E-STOP is never lifted here:
    the intent is recorded and the timer stays down, exactly as before. Used by POST /api/cron (arm:true — the SCHEDULES
    form and the INBOX form) and station.start_line's schedule — and (org wire AUTO-P16-1) by the agent's routine.create
-   (armScheduler(true)) and chat's /routine add, so no save path re-arms a scheduler the Commander turned off. Returns true
+   (armScheduler(true)), chat's /routine add and away builds (armWorkshopShift), so no save path re-arms a scheduler the Commander turned off. Returns true
    when THIS save turned the switch on. */
 let cronArmSet = (() => { try { return CRON_ENABLED || fs.existsSync(CRON_ARMED_FILE); } catch (_) { return false; } })();
 function armOnSaveIfUnset() {
@@ -13733,13 +13731,13 @@ const openaiCompat = makeOpenAiCompat({
 // A successful prepare keeps the barrier frozen until the installer kills us. If the native install fails,
 // the frontend calls /api/update/cancel and normal writes resume against the same live process.
 /* The pre-update barrier drains the run table, including early host ownership and loop context/check work.
-   Every physical host/core lifetime is admitted, including anonymous core calls.
-   A cron lease can outlive its run while finishFire writes its record; a lease holding only a durable
+   Every physical host/core lifetime is admitted, including anonymous core calls. A workflow between two steps, a trigger's
+   fire and a hand-off on its way to the next line are live too, though no run is. A cron lease can outlive its run while finishFire writes its record; a lease holding only a durable
    SETTLEMENT retry is no longer physical work and must not hold the update barrier forever. */
 function updateLiveRunCount() {
   let cronLive = 0;
   try { for (const l of cronDriver.leases.values()) if (l && !l.settlement) cronLive++; } catch (e) { failNote('update.drain.cron-leases', e); }
-  return Math.max(runTable.size(), cronLive);
+  return Math.max(runTable.size(), cronLive, lineRunner.walking(), triggerRunner.firing() + handoffRunner.firing());
 }
 /* INSTALL ANYWAY: the reach of E-STOP's kill WITHOUT its durable stand-down stamps — a forced update ends live work, it
    does not halt the station, so after the upgrade (or a failed install's cancel) routines, loops and the night shift
@@ -13765,7 +13763,7 @@ updatePreparation = makeUpdatePreparation({
   holdsStationData: () => stationLife.holdsStationData(),   // with no station data and no page journal: no recovery point
   onFreeze: () => { updateWritesFrozen = true; }, onThaw: () => { updateWritesFrozen = false; },
   // EVERY live run, not only the browser registry (B10): see updateLiveRunCount / updateAbortLiveRuns
-  liveRuns: () => updateLiveRunCount(), liveRunList: () => runTable.live(),   // liveRunList: what a graceful drain names and lets finish
+  liveRuns: () => updateLiveRunCount(), liveRunList: () => runTable.live(), jobUnderWay: (id, at) => LineJobs.underWay(lineJobs, id, at),   // what a graceful drain names and lets finish
   abortRuns: () => updateAbortLiveRuns(),
   appVersion: () => { try { return computeVersionSurface().appVersion || computeVersionSurface().harness || 'unknown'; } catch (_) { return 'unknown'; } }
 });
@@ -16027,7 +16025,7 @@ const triggerRunner = makeTriggerRunner({
     return { cap: lim.maxUsdPerDay, spent: lineSpend.spentToday(lineId) };
   },
   // the durable automation E-STOP, OR a process fault that quiesced this torn process (no new fire may start)
-  halted: () => cronHalted === true || processFaultQuiesced === true, closing: () => _shuttingDown === true,
+  halted: () => cronHalted === true || processFaultQuiesced === true, closing: () => _shuttingDown === true, updating: updateHolding,
   // the halt is the station's own fault containment (never the Commander's E-STOP, which wins when both are set): only the words differ
   faulted: () => processFaultQuiesced === true && cronHalted !== true,
   runsFor: (streamId) => (runStore.list(null, { streamId: streamId, limit: 200 }) || []).filter(r => r && String(r.streamId || '') === streamId)
@@ -16256,11 +16254,11 @@ async function handleTriggerId(req, res, gm) {
   const v = TriggerSources.validate(rb.body, cur, triggerSources);
   if (!v.ok) return triggerJson(res, 400, { ok: false, error: v.error });
   const fields = v.fields, extra = {};
-  // a folder that is re-pointed, or switched back ON, is re-jailed and re-baselined: only files that land
-  // from NOW on fire (what dropped in while it was off was not asked for)
+  // a folder that is re-pointed, switched back ON or given other conditions is re-jailed and re-baselined: only files that land
+  // from NOW on fire (what dropped in while it was off, or the old conditions skipped, was not asked for)
   const newPath = fields.config && fields.config.path !== undefined && fields.config.path !== cur.config.path;
-  const reEnabled = fields.enabled === true && cur.enabled === false;
-  if (cur.kind === 'folder' && (newPath || reEnabled)) {
+  const reEnabled = fields.enabled === true && cur.enabled === false, newRule = cur.enabled && fields.enabled !== false && !!fields.config && !TriggerEvents.sameRule(cur.config, Object.assign({}, cur.config, fields.config));   // while it is off, its resume does it
+  if (cur.kind === 'folder' && (newPath || reEnabled || newRule)) {
     const pol = await triggerFolderPolicy.check(newPath ? fields.config.path : cur.config.path);
     if (!pol.ok) return triggerJson(res, 400, { ok: false, code: pol.code, error: pol.error });
     if (newPath) fields.config.path = pol.path;
@@ -16269,7 +16267,7 @@ async function handleTriggerId(req, res, gm) {
     extra.baselineKeys = base.keys;
   }
   const r = triggerRunner.update(id, fields, extra);
-  triggerJson(res, r.ok ? 200 : 409, r.ok ? { ok: true, trigger: triggerView(r.trigger) } : r);
+  triggerJson(res, r.ok ? 200 : 409, r.ok ? { ok: true, trigger: triggerView(r.trigger), existingSkipped: !!extra.baselineKeys } : r);
 }
 /* the webhook key: X-StarNet-Hook-Key header, "Authorization: Bearer <key>", or ?key= (for senders that can only set a URL) */
 function triggerHookKey(req) {
@@ -16287,7 +16285,7 @@ function triggerHookKey(req) {
 async function serveTriggerHook(req, res, id, cancelJobId) {
   const ticket = updatePreparation.beginRequest(req.method, req.url);
   try {
-    if (!ticket.ok) return triggerJson(res, 423, { ok: false, error: ticket.code === 'UPDATE_DRAINING' ? 'StarNet is draining for an update — retry shortly' : 'StarNet is frozen for an update — retry shortly' });
+    if (!ticket.ok) return triggerJson(res, 503, { ok: false, code: ticket.code, error: ticket.code === 'UPDATE_DRAINING' ? 'StarNet is draining for an update — retry shortly' : 'StarNet is frozen for an update — retry shortly' }, { 'Retry-After': '60' });   // 503, not 423: the answer a sender's own retry waits out
     const t = triggerRunner.get(id);
     if (!t || t.kind !== 'webhook' || !LineTriggers.secretMatches(triggerHookKey(req), t.secretHash)) return triggerJson(res, 401, { ok: false, error: 'unauthorized' }, { Connection: 'close' });
     if (cancelJobId) {
@@ -16326,7 +16324,7 @@ async function serveTriggerHook(req, res, id, cancelJobId) {
         jobId, delivery: { triggerId: id, reservationId: receipt.id, fingerprint: receipt.fingerprint } });
       if (r.ok) return acceptance(r.jobId, r.streamId, r.queued);
       // 429 is returned only before enqueue changes the rate window or opens a durable job.
-      if (r.code === 'rate' || r.code === 'busy') return { status: 429, body: { ok: false, error: r.error },
+      if (r.code === 'rate' || r.code === 'busy' || r.code === 'updating') return { status: 429, body: { ok: false, error: r.error },
         headers: r.retryAfterMs ? { 'Retry-After': String(Math.ceil(r.retryAfterMs / 1000)) } : undefined };
       if (r.code === 'persist') throw Object.assign(new Error(r.error), { code: 'reservation_store_unavailable' });
       return { status: 409, body: { ok: false, error: r.error } };
@@ -16397,7 +16395,7 @@ async function stationOneShot(prompt, tag, failLead) {
     : 'the station\'s spending cap is reached — raise it or resume spending, then ask again' };
   const reasoningEffort = resolveReasoningEffort(providerId, cfg.reasoningEffort);
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 120000);
+  const timer = improve ? null : setTimeout(() => ctrl.abort(), 120000);   // Improve times its own reply (refine-call.js LONGEST_MS)
   if (timer && timer.unref) timer.unref();
   stationOneShots.add(ctrl);
   const generationReceipt = makeGenerationReceipt(), noteGeneration = generationReceipt.begin();
@@ -18595,14 +18593,16 @@ function cronStateSnapshot(now) {
     maxPendingDeliveries: cronStore.MAX_PENDING_DELIVERIES };
 }
 
-function handleCronList(req, res) {
-  const snap = cronStateSnapshot(Date.now());
-  // Compare the resolved pair only: a list refresh never loads credentials, instructions or skills.
-  snap.jobs = snap.jobs.map(j => {
+async function handleCronList(req, res) {
+  const snap = cronStateSnapshot(Date.now()), kept = new Map();
+  let turn = Date.now();   // the first list after a start reads the schedules' skills from disk: other requests get a turn in between
+  for (const [i, j] of snap.jobs.entries()) {
     const t = (j && j.id) ? unattendedPerStart(j.meta && j.meta.workshop === true ? 'workshop' : 'routine', j.id) : null;
-    if (j && grantModelUnconfirmed(j, j.wire)) j.grantModelUnconfirmed = true;
-    return t ? Object.assign({}, j, { tokensPerFire: t }) : j;
-  });
+    const access = (j && j.id && j.unattendedGrants?.length) ? routineAccessFor(j, kept) : null;
+    if (access && access.missing.length) j.accessPaused = { kind: access.kind, why: access.why, missing: access.missing };   // the saved access the next run would go without (0.17 review C5, C6)
+    if (t) snap.jobs[i] = Object.assign({}, j, { tokensPerFire: t });
+    if (Date.now() - turn > 20) { await new Promise(setImmediate); turn = Date.now(); }
+  }
   res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(snap));
 }
@@ -19165,25 +19165,27 @@ function handleCronUpdate(req, res) {
        re-add a grant that was dropped since that row was drawn (an agent rewriting the task clears them all). */
     const addGrants = Array.isArray(body.addGrants) ? body.addGrants.map(g => String(g == null ? '' : g).trim()).filter(Boolean) : [];
     // New grants need a desk yes. Rewriting RUN_FIELDS drops old grants unless the desk explicitly keeps them.
-    // A changed script or model needs a fresh yes for every grant the changed routine would use.
+    // A changed script, or a drive that moved, needs a fresh yes for every grant it would use; images asked for alone (ALLOW IMAGES) get their own and give nothing else back.
     const keepGrants = body.keepGrants === true;
     const priorScope = job => routineGrantScope(job, [...normalizeUnattendedGrants(job?.unattendedGrants)].sort());
-    let confirmed = new Set(), confirmedDigest, confirmedDrive, confirmedBase;
+    let confirmed = new Set(), confirmedDigest, confirmedDrive, confirmedBase, imagesOnly = false;
     {
       const current = cronStore.getJob(cronJobs, id) || {};
       const held = new Set(normalizeUnattendedGrants(current.unattendedGrants));
       const wanted = addGrants.length
         ? new Set([...normalizeUnattendedGrants(Array.isArray(patch.unattendedGrants) ? patch.unattendedGrants : (current.unattendedGrants || []))].concat([...normalizeUnattendedGrants(addGrants)]))
         : (Object.prototype.hasOwnProperty.call(patch, 'unattendedGrants') ? normalizeUnattendedGrants(patch.unattendedGrants) : held);
-      const added = [...wanted].filter(g => !held.has(g)).sort();
+      const access = routineAccessFor(current), named = normalizeUnattendedGrants(addGrants);   // access asked for by name that it holds but runs without is asked for again
+      const added = [...wanted].filter(g => !held.has(g) || (named.has(g) && access.withheld.includes(g))).sort();
       const rewrite = cronStore.grantsRevokedByEdit(current, patch).length > 0;
-      const stale = cronScriptStale(current) || (held.size > 0 && grantModelUnconfirmed(current, routineWireRow(current)));
+      imagesOnly = !rewrite && !keepGrants && !cronScriptStale(current) && RoutineAccess.imagesAlone(added, [...held], access.withheld);
+      const stale = !imagesOnly && (cronScriptStale(current) || access.withheld.length > 0);
       const confirm = ((rewrite || stale) && keepGrants) || (stale && !rewrite && added.length) ? [...wanted].sort() : added;
       if (confirm.length) {
         if (authoritySeal.held) return json(409, { ok: false, error: authoritySeal.held });   // it could not be sealed (review 4a/4d)
         const spec = Object.assign({}, current, patch);
         spec.scriptDigest = cronScriptDigest(spec);
-        spec.grantDrive = routineDriveFor(spec);   // final review #2: the model it will run on, as it resolves now
+        spec.grantDrive = routineDriveFor(spec); if (!spec.grantDrive && spec.noAgent !== true) return json(409, { ok: false, error: 'choose a model for ' + (agentRoster.get(String(spec.agentId || 'agent'))?.name || 'this agent') + ' first, then try again' });   // final review #2: the model it will run on, as it resolves now; with none there is nothing to say yes for
         if (!deskGate(req, res, 'routine-grants', id + ':' + routineGrantScope(spec, confirm), routineGrantWords(spec, confirm, rewrite || stale))) return;
         confirmed = new Set(confirm);
         confirmedBase = priorScope(current);
@@ -19214,7 +19216,7 @@ function handleCronUpdate(req, res) {
         if (String(candidate.deliver || 'local').trim() === 'local' && candidate.attachToSession && !(candidate.origin && (candidate.origin.sessionId || candidate.origin.streamId))) throw new Error('follow-up needs a captured session origin');
         // review2 #3: the bytes the desk's yes was for, recorded with it
         let next = cronStore.updateJob(jobs, id, edit, Object.assign({ now: Date.now(), defaultTz: CRON_HOST_TZ }, confirmedDigest !== undefined ? { scriptDigest: confirmedDigest } : {},
-          confirmedDrive !== undefined ? { grantDrive: confirmedDrive } : {}));
+          confirmedDrive !== undefined ? { [imagesOnly ? 'imagesDrive' : 'grantDrive']: confirmedDrive } : {}));
         if (enabled === true) next = cronStore.resumeJob(next, id, { now: Date.now(), defaultTz: CRON_HOST_TZ });
         else if (enabled === false) next = cronStore.pauseJob(next, id);
         return next;
@@ -19305,9 +19307,9 @@ async function handleCronRun(req, res) {
   let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (e) { res.writeHead(400); return res.end('bad json'); }
   const job = cronStore.getJob(cronJobs, String(body.id || ''));
   if (!job) { res.writeHead(404, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ error: 'no such routine' })); }
-  if (cronStore.undeliveredCount(job) >= cronStore.MAX_PENDING_DELIVERIES) {
+  if (cronStore.undeliveredCount(job) >= cronStore.MAX_PENDING_DELIVERIES || updateHolding()) {   // refused by the update inside the run, the press would be saved as the schedule's own failure
     res.writeHead(409, { 'Content-Type': 'application/json' });
-    return res.end(JSON.stringify({ error: 'delivery backlog is full — reconnect the destination before running again' }));
+    return res.end(JSON.stringify({ error: updateHolding() ? 'StarNet is busy with an update or a backup, so nothing new starts now. Try again when that is done.' : 'delivery backlog is full — reconnect the destination before running again' }));
   }
   // ONE RUN PER ROUTINE — MANUAL INCLUDED (bug-sweep 2026-08-28): the scheduled path holds a one-in-flight
   // lease, but Run Now never consulted it, so a click while the tick's run was live double-executed the
@@ -20078,10 +20080,9 @@ async function armWorkshopShift(agentId) {
       agentId: id, enabled: true, meta: { workshop: true }
     }, { id: jobId, now: Date.now(), defaultTz: CRON_HOST_TZ }));
   } catch (e) { console.warn('[workshop] arm routine failed:', (e && e.message) || e); return false; }
-  // arming the shift needs the tick timer running so it actually fires unattended; arm cron if it isn't already.
-  // Respect a durable E-STOP halt: record the arm INTENT but never silently restart the timer the Commander
-  // paused — the halt lifts only via the explicit resume paths (POST /api/cron/arm / autonomy-dial write).
-  try { if (!cronArmed) { cronArmed = true; saveCronArmed(true); if (!cronHalted) armCron(); } } catch (_) {}
+  // The shift fires only while scheduling is on, so this is a save like any other (THE ONE ARM RULE): a switch nobody ever set is
+  // turned on, an explicit OFF stays off, an E-STOP is never lifted. The dossier's card and /away say when shifts are paused.
+  try { armOnSaveIfUnset(); } catch (e) { failNote('workshop.arm.cron', e); }
   return true;
 }
 async function disarmWorkshopShift(agentId) {
@@ -22497,13 +22498,12 @@ async function runOnceCore(o) {
   const grantJob = (unattendedGrants.length && o.noAgent !== true && o.cronJobId != null) ? (cronStore.getJob(cronJobs, String(o.cronJobId)) || null) : null;
   let grantedInstructions = null;
   if (grantJob && String(grantJob.agentId || 'agent') === String(agentId)) { try { grantedInstructions = routineInstructionsFor(grantJob); } catch (e) { failNote('cron.grant-drive.instructions', e); grantedInstructions = null; } }
-  const grantDriveMoved = (unattendedGrants.length && o.noAgent !== true)
-    ? (grantedInstructions ? routineDriveMoved(o.cronGrantDrive, providerId, model, baseUrl, grantedInstructions.digest) : 'its agent\'s instructions and skills could not be read for this run')
-    : '';
-  if (grantDriveMoved) {
-    unattendedGrants.length = 0;
-    console.warn('[cron] routine ' + String(o.cronJobId || '?') + ' runs without its unattended grants: ' + grantDriveMoved);
-    if (runNotices.length < 4) runNotices.push('this routine ran without its unattended grants: ' + grantDriveMoved + '. Grant them again in SCHEDULES (StarNet asks you to confirm)');
+  const access = RoutineAccess.accessOf({ grants: unattendedGrants, scriptOnly: o.noAgent === true, stamp: o.cronGrantDrive, imagesStamp: grantJob && grantJob.imagesDrive,
+    now: grantedInstructions && routineDriveOf(providerId, model, baseUrl, grantedInstructions.digest), model, provider: providerId, covered: unattendedGrants.length ? routineAccessCovered(agentId) : null });
+  if (access.withheld.length) unattendedGrants.splice(0, unattendedGrants.length, ...access.active);
+  if (access.missing.length) {
+    console.warn('[cron] routine ' + String(o.cronJobId || '?') + ' runs without its unattended grants: ' + access.why);
+    if (runNotices.length < 4) runNotices.push(RoutineAccess.notice(access));
     // review56 R2-4: a scheduled fire and Run Now pass no notices of their own, so the list was never bound above and this
     // one reached the console alone. Bound here, it rides the run's agent.run.start like every other run notice.
     runStartExtra.notices = runNotices;

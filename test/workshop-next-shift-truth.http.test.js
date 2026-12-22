@@ -32,7 +32,7 @@ function bootSidecar(port, workspaces, attempts) {
       SKYNET_PORT: String(port), SKYNET_WORKSPACES: workspaces, SKYNET_DEV: '1', SKYNET_QUEST_REFRESH: '0',
       SKYNET_CLOUD_URL: '', SKYNET_CREDITS_URL: '', SKYNET_EDGE_TTS: '0', SKYNET_LIVE_PRICES: '0',
       STARNET_DESK_CODE_TO_LOG: '1',   // this test reads the station's console for its desk codes (a socket pair on Linux: a kept log to the station)
-      LOCALAPPDATA: appSandbox, APPDATA: appSandbox, XDG_DATA_HOME: appSandbox
+      HOME: appSandbox, USERPROFILE: appSandbox, LOCALAPPDATA: appSandbox, APPDATA: appSandbox, XDG_DATA_HOME: appSandbox
     });
     if (!path.resolve(workspaces).startsWith(path.resolve(os.tmpdir())) || port === 8787) throw new Error('refusing a non-isolated sidecar');
     const child = spawn(process.execPath, [INDEX], { env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -65,8 +65,12 @@ function bootSidecar(port, workspaces, attempts) {
     const post = async (route, body) => (await fetch(B + route, { method: 'POST', headers, body: JSON.stringify(body) })).json();
     const card = async () => (await fetch(B + '/api/workshop/backlog?agent=agent', { headers })).json();
 
-    const g = await fetchJsonAtDesk(desk, B + '/api/workshop/grant', { method: 'POST', headers, body: JSON.stringify({ agentId: 'agent', on: true }) });
-    A.ok(g.ok === true, 'granting the away workshop succeeds (and arms scheduling)');
+    const grant = on => fetchJsonAtDesk(desk, B + '/api/workshop/grant', { method: 'POST', headers, body: JSON.stringify({ agentId: 'agent', on }) });
+    const switchNow = async () => { const j = await (await fetch(B + '/api/cron', { headers })).json(); return [j.enabled, j.armSet]; };
+    A.eq(await switchNow(), [false, false], 'a new station: nobody has set the scheduling switch');
+    const g = await grant(true);
+    A.ok(g.ok === true, 'granting the away workshop succeeds');
+    A.eq(await switchNow(), [true, true], 'and turns on a switch nobody had set');
     const on = await card();
     A.ok(on.granted === true && !!Date.parse(on.nextShiftAt), 'scheduling ON: the card carries the shift routine\'s real next fire');
     A.eq(on.shiftsPaused || null, null, 'scheduling ON: nothing is paused');
@@ -76,6 +80,13 @@ function bootSidecar(port, workspaces, attempts) {
     const c1 = await card();
     A.eq(c1.nextShiftAt, null, 'scheduling OFF: no next-shift clock for a fire that cannot happen');
     A.eq(c1.shiftsPaused, 'scheduler-off', 'scheduling OFF: the card is told why');
+
+    // AWAY BUILDS NEVER TURN SCHEDULING BACK ON (0.17 review A5): switched off and on again under an explicit OFF, every other schedule stays off
+    A.ok((await grant(false)).ok === true && (await grant(true)).ok === true, 'away builds turned off and on again while scheduling is OFF');
+    A.eq(await switchNow(), [false, true], 'scheduling is still OFF');
+    A.eq(JSON.parse(fs.readFileSync(path.join(ws, 'cron.armed.json'), 'utf8')).armed, false, 'and stays OFF after a restart (what is on disk)');
+    const c1b = await card();
+    A.eq([c1b.granted, c1b.nextShiftAt, c1b.shiftsPaused], [true, null, 'scheduler-off'], 'the card says away builds are on and why no shift is coming');
 
     await post('/api/cron/arm', { enabled: true });
     const halt = await fetch(B + '/api/halt', { method: 'POST', headers, body: '{}' });

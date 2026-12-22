@@ -7,8 +7,8 @@
 
    DEDUPE is by name+mtime+size (triggers.fileKey), recorded in a durable per-trigger `seen` map the host
    persists, so a restart never refires an old file and a CHANGED file (new mtime/size) fires once more.
-   ARMING baselines the folder: every file already there when a trigger is created/enabled/re-pointed is
-   recorded as seen (stamped with the arming time — trigger-runner create/update) and never fires — only files that
+   ARMING baselines the folder: every file already there when a trigger is created/enabled/re-pointed, or when its
+   conditions change, is recorded as seen (stamped with the arming time — trigger-runner create/update) and never fires — only files that
    land AFTER arming do.
 
    Injected fs/path/clock only (determinism law). The host owns the timer, the seen-store and admission.

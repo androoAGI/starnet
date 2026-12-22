@@ -5,9 +5,9 @@
    channels/delivery-ledger.js). One per hub, built by makeChannelHub over the hub's own seams:
 
      makeHubDelivery(ctx) -> { deliver, onInbound, receive, inboxId, withInbox, inboxIdsOf, recoverInbox, activeInbox, markAttempt,
-                               held, settleNow, writable, settleWithNotice, stamp, askOpened, dropBacklog, chatBack, up, drain, close,
-                               notModified, ledger }
-       ctx = { channel, store, send, editMessage, deleteMessage, scrubHostPaths, maxMessageLength, routeOpts, forgetThread,
+                               held, keepForUpdate, settleNow, writable, settleWithNotice, stamp, askOpened, dropBacklog, chatBack, up,
+                               drain, close, notModified, ledger }
+       ctx = { channel, store, send, editMessage, deleteMessage, scrubHostPaths, maxMessageLength, routeOpts, noteHeard?, forgetThread,
                emit, routeInbound, deferrable?, now?, setTimeout?, clearTimeout?, recoverMs? }
 
    THE LEDGER is the store's (store.ledger: one per save directory, shared by every hub over that store and every
@@ -46,6 +46,8 @@ const Ledger = require('./delivery-ledger.js');
 const EPHEMERAL = Object.freeze({ command: 1, prompt: 1 });
 // what a keyboard says when a restart found it unanswered: the ask died with its process, and nothing ran on it
 const RESTARTED_STAMP = '▸ StarNet restarted — not answered; the action did not run';
+// what a chat is told, once per wait, when its message is kept for the end of an update (or of a backup: the same barrier)
+const KEPT_NOTICE = '⏳ StarNet is busy with an update or a backup. Your message is kept and will be handled when that is done.';
 
 function makeHubDelivery(ctx) {
   const c = ctx || {};
@@ -129,7 +131,8 @@ function makeHubDelivery(ctx) {
 
   // AN EPHEMERAL SEND: now, once, never queued (a failed /help hours later is noise). It holds the chat's lane mutex while
   // its parts are on the wire, so it never splits a durable reply's parts, and never waits behind a lane backing off.
-  function deliverNow(chatId, text, runId, reason, agentId, sendOpts, seedId) {
+  // route (optional): { threadId?, replyTo? } of the one message this answers, when that is not where the chat's work is answered (sayKept)
+  function deliverNow(chatId, text, runId, reason, agentId, sendOpts, seedId, route) {
     return ledger.sendEphemeral(chatKey(chatId), async () => {
       const parts = chunkTextParts(scrubHostPaths(text), maxMessageLength);
       const chunks = parts.send;
@@ -137,7 +140,7 @@ function makeHubDelivery(ctx) {
       let seed = (seedId && editMessage) ? String(seedId) : '';
       for (let i = 0; i < chunks.length; i++) {
         const last = i === chunks.length - 1;
-        const rt = routeOpts(chatId, i === 0);
+        const rt = route || routeOpts(chatId, i === 0);
         const terminal = (last && sendOpts) ? sendOpts : null;
         const opts = (rt || terminal) ? Object.assign({}, terminal || {}, rt || {}) : undefined;
         let r;
@@ -269,7 +272,7 @@ function makeHubDelivery(ctx) {
     if (receipt.overflow) { if (receipt.notice) ledger.drive(receipt.notice.chat).catch(swallow('channels.hub.lane')); return { id: id, start: () => Promise.resolve() }; }
     // BACKPRESSURE BEFORE THE PAID RUN: this chat still owes too many replies. The message is kept (deferred) and the
     // recover timer runs it, in order, once the chat's lane is under its mark — no finished reply is ever refused.
-    if (receipt.deferred) return { id: id, start: () => Promise.resolve() };
+    if (receipt.deferred) return { id: id, start: () => (ledger.updating() ? sayKept(msg) : Promise.resolve()) };
     // A receipt that already carries an attempt is a RE-DELIVERY of work whose run had started — from recoverInbox, or the
     // platform handing the same update over again. processInbound applies the attempt rule (attemptOf).
     const routed = Object.assign(withInbox(intake, [id], attemptOf(receipt)), Number.isSafeInteger(receipt && receipt.ts) ? { inboxAt: receipt.ts } : {});   // the durable receipt's original station time survives recovery
@@ -279,8 +282,9 @@ function makeHubDelivery(ctx) {
     // equal-id/text edit must not swap its media, quote, provenance or admission-only flags.
     const running = gate.then(() => routeInbound(receipt.message, routed)).then((value) => {
       // SETTLE ON RESOLVE: a message that ended with no durable reply (a steer ack, a command, an observed line, an edit
-      // of an older message, a stop) leaves here; one that was answered already left in its answer's write
-      ledger.settle([id]);
+      // of an older message, a stop) leaves here; one that was answered already left in its answer's write. One put back to
+      // wait for an update (keepForUpdate) stays
+      if (!receipt.deferred) ledger.settle([id]);
       return value;
     }).finally(() => { activeInbox.delete(id); });
     activeInbox.set(id, running);
@@ -290,6 +294,29 @@ function makeHubDelivery(ctx) {
   function onInbound(msg, intake) {
     const received = receive(msg, intake, '');
     return received ? received.start() : routeInbound(msg, intake);
+  }
+
+  /* AN UPDATE HOLDS NEW WORK (ledger.updating(): from WAIT FOR AGENTS until the restart, or a cancel). A run would be refused, so a message
+     that may start one (deferrable) is kept the way backpressure keeps one: its receipt waits, in its chat's order, and recoverInbox
+     runs it when the wait is over. Its chat is told once per wait, where the message was sent. The work the update waits for keeps its
+     chat: a stop, a command and a follow-up that joins the run go through as always, and its reply still goes where it was asked. */
+  const toldKept = new Set();
+  function sayKept(msg) {
+    const chatId = String(msg.chatId);
+    if (typeof c.noteHeard === 'function') c.noteHeard(msg);   // so a correction of a kept message is not taken for one of an old message
+    if (toldKept.has(chatId)) return Promise.resolve();
+    toldKept.add(chatId);
+    const route = {};
+    if (msg.threadId != null && msg.threadId !== '') route.threadId = String(msg.threadId);
+    if (msg.chatType === 'group' && msg.messageId != null && msg.messageId !== '') route.replyTo = String(msg.messageId);
+    return deliverNow(chatId, KEPT_NOTICE, '', 'command', undefined, undefined, '', route).then(() => undefined).catch(swallow('channels.hub.update.kept'));
+  }
+  // A message past its intake when the wait began: its receipts go back to waiting and the caller does nothing more with it. -> the
+  // notice's promise, or null when nothing holds it. untried: its run was refused before it began, so its attempt mark goes too.
+  function keepForUpdate(msg, ids, untried) {
+    if (!ids || !ids.length || !ledger.updating()) return null;
+    ledger.defer(ids, untried === true);
+    return sayKept(msg);
   }
 
   /* THE ATTEMPT RULE (e5ecd6b8, 2026-10-21; one rule since channel-delivery-ledger S2). The receipt carries how far its
@@ -368,6 +395,8 @@ function makeHubDelivery(ctx) {
     if (!ledger.loaded && !ledger.load()) return;
     if (ledger.dirty) return;
     closeLeftAsks();
+    if (ledger.updating()) return;   // no run may start yet: what waits keeps waiting
+    toldKept.clear();
     recovering = true;
     try {
       const waiting = new Set();   // chats whose deferred work stays, in order, behind a lane still over its mark
@@ -438,8 +467,8 @@ function makeHubDelivery(ctx) {
     if (ownLedger) ledger.close();
   }
 
-  return { deliver, onInbound, receive, inboxId, withInbox, inboxIdsOf, recoverInbox, activeInbox, markAttempt, held, settleNow, writable, settleWithNotice,
+  return { deliver, onInbound, receive, inboxId, withInbox, inboxIdsOf, recoverInbox, activeInbox, markAttempt, held, keepForUpdate, settleNow, writable, settleWithNotice,
     stamp, askOpened, dropBacklog, chatBack, up, drain, close, notModified, ledger, editState, admitEdit, editReady };
 }
 
-module.exports = { makeHubDelivery, EPHEMERAL, RESTARTED_STAMP };
+module.exports = { makeHubDelivery, EPHEMERAL, RESTARTED_STAMP, KEPT_NOTICE };
