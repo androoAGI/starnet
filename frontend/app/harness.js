@@ -1587,8 +1587,8 @@ const Harness = (() => {
      real agent loop + tools (web, files). We POST the request and read the response body as a
      stream of newline-delimited JSON events — the FROZEN agent.* U.bus events the harness emits.
      Each event is re-emitted on U.bus (for telemetry) and mapped to the caller's callbacks.
-     onToken(delta) per text delta · onToolCall/onToolResult per tool step · onUsage per turn. */
-  async function chat({ system, messages, onToken, onTerminalReset, onUsage, onToolCall, onToolResult, onRunId, onDeliverable, onPermission, onSummon, agentId, isTask, recurring, signal, streamId, recipeId, questId, workbench, placed, stationPlaced, internal, evidence, keepEffort, oneShot, agyMeeting, projectRoot, taskAction, firstTrial, postconditions, recovery, connectorContinuationOf, goalContinuation, quotesStream, retryUserRunId, voiceTurn, turnId, retryOf, turnAt, clientNow, turnRowId, windowTokens, windowFrom }) {
+     onToken(delta) per text delta · onNotice(words) for what the station itself says of the run (without it, that comes as a delta) · onToolCall/onToolResult per tool step · onUsage per turn. */
+  async function chat({ system, messages, onToken, onNotice, onTerminalReset, onUsage, onToolCall, onToolResult, onRunId, onDeliverable, onPermission, onSummon, agentId, isTask, recurring, signal, streamId, recipeId, questId, workbench, placed, stationPlaced, internal, evidence, keepEffort, oneShot, agyMeeting, projectRoot, taskAction, firstTrial, postconditions, recovery, connectorContinuationOf, goalContinuation, quotesStream, retryUserRunId, voiceTurn, turnId, retryOf, turnAt, clientNow, turnRowId, windowTokens, windowFrom }) {
     const model = getModel(), provider = getProv(), key = getKey(provider), reasoningEffort = getReasoningEffort(provider);
     if (provider === 'antigravity' && internal) return { error: 'This background operation needs a model provider.', text: '', outcome: 'failed', errorCode: 'external_agent_only' };
     // Codex authenticates by an OAuth token (server-side); the desktop build keeps the key in the
@@ -1801,7 +1801,7 @@ const Harness = (() => {
             if (!runId) { runId = payload.runId; onRunId && onRunId(runId, payload); }
             else if (payload.runId && payload.runId !== runId) { delegatedRuns.add(payload.runId); if (delegatedRuns.size > 400) delegatedRuns.delete(delegatedRuns.values().next().value); }
             break;
-          case 'agent.token': full += payload.delta; onToken && onToken(payload.delta); break;
+          case 'agent.token': if (payload.notice && onNotice) { onNotice(payload.notice); break; } full += payload.delta; onToken && onToken(payload.delta); break;
           // Any prose before a tool call was an in-progress narration segment, not the terminal answer. Keep it
           // visible in the chronological live transcript, but reset every final-output accumulator at this
           // authoritative boundary so returned/persisted/delivered text contains exactly the last assistant turn.

@@ -316,6 +316,7 @@
     // THE QUEST THIS SESSION WAS OPENED FOR (the quest log's hand-off, stationui.js questOpenSession): a stored id, never a
     // title match. Present only on a quest's own session, so every other record is saved exactly as before.
     if (opts.questId) w.questId = clamp(opts.questId, 80);
+    if (opts.draft && typeof opts.draft === 'object') w.draft = opts.draft;   // what you had not sent (composer.js owns the shape, see watchUnsent); only while there is something
     // Only the label is compact. First Start must use the full text, including newlines.
     // Preserve old cards as-is. A legacy 80-character title may have lost its ending.
     if (w.kind === 'task') {
@@ -381,7 +382,7 @@
 
   // the persisted slice — App.persist() serializes this alongside { agent, usage }. The live records, except a session whose rows are not all here
   // (see the header): that one is handed out as a copy carrying its packed form, so a session nobody opened is written back as it was read.
-  function serialize() { return { workstreams: persistedList(), activeId, generalId, sessionUndo: undoCheckpoint, deletedIds: tombs, forgetIds: forgets }; }
+  function serialize() { fileDrafts(); return { workstreams: persistedList(), activeId, generalId, sessionUndo: undoCheckpoint, deletedIds: tombs, forgetIds: forgets }; }
   function all() { return ws; }
 
   // ---------- selection ----------
@@ -389,7 +390,7 @@
   function get(id) { return find(id); }
   function getActiveId() { return activeId; }
   function getGeneralId() { return generalId; }
-  function switchTo(id) { const w = find(id); if (w) { activeId = id; w.lastReadAt = now(); } return w; }
+  function switchTo(id) { const w = find(id); if (w) { if (activeId !== id) leaving(); activeId = id; w.lastReadAt = now(); } return w; }
   // opening a stream reads it; new activity on the OPEN stream is read as it lands (touch/appendRun sync below).
   function markRead(id) { const w = find(id); if (!w) return false; w.lastReadAt = now(); return true; }
   function isUnread(w) {
@@ -452,7 +453,7 @@
     if (w.kind === 'task' && title) setTaskText(w, String(title));   // only create() can vouch for a new 80-character instruction
     if (w.projectRoot) w.projectRootAt = w.createdAt;   // born in the project: every turn of it ran with the root
     ws.push(w);
-    if (opts.activate !== false) activeId = w.id;   // board "add" passes {activate:false} so it won't hijack the active chat
+    if (opts.activate !== false) { leaving(); activeId = w.id; }   // board "add" passes {activate:false} so it won't hijack the active chat
     return w;
   }
   // The +NEW session seam. An untouched active chat is already the blank line the Commander
@@ -462,21 +463,21 @@
   // stored project root; entering another project must never silently re-anchor a session.
   function startSession(opts) {
     opts = opts || {};
-    const cur = active();
+    const cur = active(), blank = w => isUntouched(w, opts.roomId || null) && !hasUnsent(w);
     const scoped = Object.prototype.hasOwnProperty.call(opts, 'projectRoot');
     const wantedRoot = scoped && opts.projectRoot != null ? String(opts.projectRoot) : null;
     const room = opts.roomId || null;
     const sameScope = !scoped || ((cur && cur.projectRoot) || null) === wantedRoot;
-    if (opts.reuseActive !== false && isUntouched(cur, room) && sameScope && (!room || (cur.id !== generalId && cur.agentId === opts.agentId))) return cur;
+    if (opts.reuseActive !== false && blank(cur) && sameScope && (!room || (cur.id !== generalId && cur.agentId === opts.agentId))) return cur;
     /* …and an untouched blank already in the rail, just not the open one, is the same blank line (org live walk 10-14:
        +NEW from another session minted a SECOND empty 'New session' row beside it). Same untouched test, same scope rule
        — scoped: the exact stored root; unscoped (+NEW on the sessions rail): an unanchored blank only. Never the General
        home (its own row, not a 'New session'), a worker's hidden thread or an automation's session. The newest wins and
        is focused here, exactly as create() focuses a fresh one (activate:false leaves the focus to the caller). */
     if (opts.reuseActive !== false) {
-      const blank = ws.filter(w => w !== cur && w.id !== generalId && !w.worker && !w.parentStreamId && !w.automation
-        && isUntouched(w, room) && ((w.projectRoot || null) === wantedRoot) && (!opts.agentId || (w.agentId || 'agent') === opts.agentId)).pop();
-      if (blank) { if (opts.activate !== false) switchTo(blank.id); return blank; }
+      const free = ws.filter(w => w !== cur && w.id !== generalId && !w.worker && !w.parentStreamId && !w.automation
+        && blank(w) && ((w.projectRoot || null) === wantedRoot) && (!opts.agentId || (w.agentId || 'agent') === opts.agentId)).pop();
+      if (free) { if (opts.activate !== false) switchTo(free.id); return free; }
     }
     return create(null, opts);
   }
@@ -493,6 +494,13 @@
       && (!w.deliverables || w.deliverables.length === 0)
       && !(+c.tokens || +c.usd || +c.calls);
   }
+  // …and a chat that holds something of yours not sent yet (words, files) is not a free one either, however untouched its record is: it keeps
+  // its agent, and nothing clears it away. What the message box holds is composer.js's to know; it tells this store, and puts it on the
+  // records (`draft`) each time they are saved. Until COMMS is open, what was saved is all there is.
+  // …and it is told (leaving) right before another chat becomes the open one, while everything on the page still belongs to this one.
+  let unsent = id => !!(find(id) || {}).draft, fileDrafts = () => {}, leaving = () => {};
+  function watchUnsent(fn, file, leave) { unsent = fn; fileDrafts = file; leaving = leave || (() => {}); }
+  function hasUnsent(w) { return !!w && unsent(w.id); }
   // ADOPT a workstream with a CALLER-CHOSEN id (idempotent): if one already exists with opts.id it is
   // keeps its content and adopts only missing thread metadata; otherwise a new record is minted WITHOUT stealing the active
   // stream (never sets activeId — the caller decides whether to focus it). This is the seam the autosessions
@@ -577,6 +585,7 @@
   function archive(id, val) {
     if (id === generalId) return false;
     const w = find(id); if (!w) return false;
+    if (val !== false && activeId === id) leaving();
     w.archived = val !== false;
     if (w.archived && activeId === id) activeId = generalId;
     return true;
@@ -659,7 +668,7 @@
     return !!kind && kind !== 'stopped' && kind !== 'succeeded';
   }
   function isRoutineReceipt(w) {
-    if (!w || typeof w.id !== 'string' || w.id.indexOf(CRON_PREFIX) !== 0 || w.id === generalId || w.id === activeId) return false;
+    if (!w || typeof w.id !== 'string' || w.id.indexOf(CRON_PREFIX) !== 0 || w.id === generalId || w.id === activeId || hasUnsent(w)) return false;
     const auto = automationOf(w);
     if (!auto || auto.kind !== 'routine') return false;
     if (w.pinned || w.titleAuto === false || w.lane === 'shipped' || w.projectRoot || w.worker === true || w.parentStreamId) return false;
@@ -981,16 +990,34 @@
     return { streamId: w.id, runIds: [...runIds], rowIds: [...rowIds].sort((a, b) => a - b), complete: !w.historyRef };
   }
 
-  const SECRET_RES = [
-    /\bsk-[A-Za-z0-9_-]{16,}\b/g,
-    /\b(?:xox[baprs]-|ghp_|gho_|github_pat_)[A-Za-z0-9_-]{10,}\b/g,
-    /\bBearer\s+[A-Za-z0-9._-]{16,}\b/gi,
-    /\b[A-Fa-f0-9]{32,}\b/g
+  /* KEY_RES: the shapes that name a key, every one the station hides in what it writes down (sidecar/context.js SECRET_PATTERNS;
+     test/composer-draft-keys.test.js holds the two together). A bracketed start is not part of the key. They run at every pause in
+     typing: what can repeat has a limit. SECRET_RES: what an export and a search preview hide, any long hex too; in a draft that is a
+     commit id or a checksum, ordinary text. */
+  const KEY_RES = [
+    /-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----[\s\S]*?-----END (?:[A-Z]+ )?PRIVATE KEY-----/g,
+    /\bsk-(?:(?:or-v1|ant)-[A-Za-z0-9_-]{8,}|[A-Za-z0-9_-]{16,})/g,
+    /\b(?:xox[abeprs]-|gh[pousr]_|github_pat_|xapp-\d-|syt_)[A-Za-z0-9_-]{10,}/g,
+    /\b(?:[rs]k_(?:live|test)_[A-Za-z0-9]{16,}|(?:gsk_|xai-|pplx-|ntn_|lin_api_|hf_)[A-Za-z0-9]{20,}|(?:glpat-|whk_|ya29\.)[A-Za-z0-9_-]{20,})/g,
+    /\b(?:AIza[A-Za-z0-9_-]{35}|1\/\/0[A-Za-z0-9_-]{30,}|(?:AKIA|ASIA|AGPA|AIDA|AROA|AIPA|ANPA|ANVA)[0-9A-Z]{16}\b|AC[a-f0-9]{32}\b)/g,   // Google, AWS, Twilio
+    /\bSG\.[A-Za-z0-9_-]{16,200}\.[A-Za-z0-9_-]{16,}/g,
+    /\b(?:\d{8,10}:[A-Za-z0-9_-]{30,}|[MNO][A-Za-z0-9_-]{23,27}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{27,40})/g,   // Telegram and Discord bots
+    /\beyJ[A-Za-z0-9_-]{8,2000}\.eyJ[A-Za-z0-9_-]{8,8000}\.[A-Za-z0-9_-]{8,}/g,   // a JWT
+    /\b(Bearer\s+)(?:[A-Za-z0-9._-]{16,}|(?=[A-Za-z._-]{0,15}\d)[A-Za-z0-9._-]{12,})/gi,
+    /\b([a-z][a-z0-9+.-]{0,20}:\/\/[^\s:\/?#@]{0,200}:)[^\s\/?#"\\]{1,400}(?=@)/gi,   // the password in a link
+    /\b((?:api[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|client[_-]?secret|private[_-]?key|secret[_-]?key|bot[_-]?token|webhook[_-]?secret|password|passwd|authorization)["']?\s{0,20}[=:]\s{0,20}["']?(?:(?:bearer|basic|token|bot)\s{1,20})?)(?=[^\s&,;"']{0,400}\d)[^\s&,;"']{4,}/gi
   ];
+  const SECRET_RES = KEY_RES.concat(/\b[A-Fa-f0-9]{32,}\b/g);
+  // put(all, key) -> what stands in the key's place
+  const cutOut = (text, res, put) => res.reduce((t, re) => t.replace(re, (all, start) => (typeof start === 'string' ? start + put(all, all.slice(start.length)) : put(all, all))), String(text == null ? '' : text));
+  /* a draft for the save: only the key is left out, and it says so. A key has digits in it (a link's password needs none); words with
+     dashes between them (sk-learn-how-to-use-it) have not, and stay */
+  const KEY_GONE = '[key not saved, paste it again]';
+  function cutKeys(text) {
+    return cutOut(text, KEY_RES, (all, key) => /\d|:\/\//.test(all) ? KEY_GONE : key);
+  }
   function scrubSecrets(s) {
-    let out = String(s == null ? '' : s);
-    for (const re of SECRET_RES) out = out.replace(re, '[redacted]');
-    return out;
+    return cutOut(s, SECRET_RES, () => '[redacted]');
   }
   // the exported file's heading / name and the search title are the name the rail shows (titleOf): an untitled
   // session exports as "New session", never as a second "General"
@@ -1269,7 +1296,7 @@
     init, reset, serialize, all, list, search, searchIncomplete, setConnectorHandoff, connectorHandoff, automationOf, railGroups,
     exportConversation, clearConversation, attachmentRefs, attachmentInUse, runIdsOf,
     previewArchive, archivePreview, canUndo, undoLast,
-    create, editTask, TASK_MAX, startSession, isUntouched, adopt, get, active, activeId: getActiveId, generalId: getGeneralId, isHidden, homeOf, titleOf,
+    create, editTask, TASK_MAX, startSession, isUntouched, watchUnsent, hasUnsent, cutKeys, KEY_GONE, adopt, get, active, activeId: getActiveId, generalId: getGeneralId, isHidden, homeOf, titleOf,
     switch: switchTo, rename, setAgent, setLane, setProjectRoot, pin, archive, del, drop, removeByAgent, isDeleted, touch, markUnread, markRead, unread: isUnread,
     pruneRoutineSessions, isRoutineReceipt, awaitsCommander, ROUTINE_KEEP,
     autoTitle, retitle, deriveTitle, needsModelTitle, isLowSignal, titleBasis,

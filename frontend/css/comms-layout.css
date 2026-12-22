@@ -251,7 +251,7 @@ html body.vx.glass-demo:not(.hud-mode):not(.vx-b) #screen-game.active #chat-pane
       & .md-table-scroll { margin: 14px 0; border: 0; border-radius: 0; }
       & .md-table :is(th, td) { padding: 5px 8px; line-height: 1.3; }
       & .md-table th { background: rgba(var(--ph-rgb), .1); color: var(--focus-agent); }
-      & .md-table :is(td, th):nth-child(n+2) { text-align: right; }
+      & .md-table .num:nth-child(n+2) { text-align: right; }   /* a column of numbers (chat.js); words read from the left */
       @container vx-comms (max-width: 400px) {
         & .md-table :is(th, td) { padding: 6px 3px; }
         & .md-pre { padding: 9px; }

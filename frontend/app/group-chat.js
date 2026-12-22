@@ -9,7 +9,6 @@ const GroupChat = (() => {
   // the @ menu over the composer: its rows, the highlighted one, and the "@que" being typed
   let mentionItems = [], mentionSel = 0, mentionCtx = null, mentionBusy = false;
   let basePlaceholder = null;
-  const composerDrafts = new Map();
   const inspectOpen = new Set();   // approval promptIds whose INSPECT panel the Commander opened (survives a re-render)
   const sharedAttachments = new Map();
   const $ = id => document.getElementById(id);
@@ -212,6 +211,7 @@ const GroupChat = (() => {
         if (Workstreams.setHistory) Workstreams.setHistory(ws, rows); else ws.history = rows;   // the backend's copy IS this chat's history: rows a saved history named are replaced with it, never kept beside it
         ws.runIds = g.turns.filter(t => t.runId).map(t => t.runId);
         ws.lastActiveAt = g.updatedAt;
+        if (typeof Composer !== 'undefined') Composer.arrived(ws);
       }
     }
     return ws;
@@ -620,9 +620,8 @@ const GroupChat = (() => {
     // (a read that failed made no URL, so there is nothing to release for it — it already showed as not found)
     for (const p of sharedBlobs.values()) p.then(u => URL.revokeObjectURL(u), () => {});
     sharedBlobs.clear();
-    if (active) composerDrafts.set(active.id, input.value);
     active = ws; group = null; replyTo = null; selected = []; lastPaint = ''; generation++;
-    clearTimeout(timer); $('gc-log').replaceChildren(); $('gc-states').replaceChildren(); $('gc-questions').replaceChildren(); input.value = composerDrafts.get(ws?.id) || ''; draftKey = null; notice = ''; $('gc-notice').textContent = ''; closeMentions(); recipientLabel();
+    clearTimeout(timer); $('gc-log').replaceChildren(); $('gc-states').replaceChildren(); $('gc-questions').replaceChildren(); draftKey = null; notice = ''; $('gc-notice').textContent = ''; closeMentions(); recipientLabel();
     $('gc-log')._resetView?.(enabled ? ws.id : null);
     if (enabled) poll(generation);
   }
@@ -1179,12 +1178,10 @@ const GroupChat = (() => {
      The General home stream is never converted: it stays the station's casual line, and a fresh group starts beside it
      (the same rule the rail's + NEW keeps — General is never rebound). */
   function isGeneral(ws) { return !!ws && typeof Workstreams !== 'undefined' && typeof Workstreams.generalId === 'function' && Workstreams.generalId() === ws.id; }
-  async function startGroup(origin, ids, opts = {}) {   // opts.kickoff: the lead's next turn, when an agent brought the crew in
+  async function startGroup(origin, ids, opts = {}) {   // opts.kickoff: the lead's next turn, when an agent brought the crew in; opts.sending: a message in the box names them
     if (!origin) throw new Error('Open a chat first');
     if (origin.conversationMode === 'group') throw new Error('This chat is already a group');
     const lead = origin.agentId || 'agent', general = isGeneral(origin);
-    // the words in THIS chat's box, taken now: if you switch chats while it is created, the box holds another chat's words
-    const box = $('chat-input'), draft = box && active?.id === origin.id ? box.value : (composerDrafts.get(origin.id) || '');
     const members = [lead, ...ids.filter(id => id !== lead)];
     // THE chat being converted must be idle (not merely the one on screen): a reply still running there would be lost to the
     // group, its approval cards hidden and its STOP retargeted. group.add waits for that reply instead (drainAfterRun).
@@ -1206,9 +1203,9 @@ const GroupChat = (() => {
       : { op: 'create', id, conversionKey: origin.id, ...(origin.projectRoot ? { projectRoot: origin.projectRoot } : {}), history: (origin.history || []).filter(m => !(m && (m.truncated || m.sys || m.error))), originalAgentId: lead, members, leadId: lead, title, ...kick });
     adopt(g); save();
     const still = !active || active.id === origin.id;
-    // the words in the message box travel with the conversation — what is in it NOW if you stayed (you may have kept
-    // typing), the snapshot if you left (the box holds another chat's words). General's box is left empty: they moved.
-    composerDrafts.set(g.id, still && box ? box.value : draft); if (general) composerDrafts.set(origin.id, '');
+    // the words and files in General's box travel with the conversation (any other chat keeps its id, so its box is already
+    // the group's). If you left General meanwhile only a message you sent to the group goes along: an agent may have opened it.
+    if (general && (still || opts.sending) && typeof Composer !== 'undefined') Composer.move(origin.id, g.id);
     if (pickerFor === origin.id) pickerFor = g.id;
     if (!still) return g;   // you moved on while it was created: it waits in the rail, you are not pulled back
     active = null;   // a same-id conversion must rebind COMMS (bind returns early for the session it already shows)
@@ -1436,7 +1433,7 @@ const GroupChat = (() => {
   async function startWith(ids) {
     const origin = active; if (!origin) return null;
     if (converting.has(origin.id)) return converting.get(origin.id);
-    const run = (async () => { try { closeMentions(); return await startGroup(origin, ids); } catch (e) { showError(e); return null; } finally { converting.delete(origin.id); } })();
+    const run = (async () => { try { closeMentions(); return await startGroup(origin, ids, { sending: true }); } catch (e) { showError(e); return null; } finally { converting.delete(origin.id); } })();
     converting.set(origin.id, run);
     return run;
   }
@@ -1459,7 +1456,7 @@ const GroupChat = (() => {
       const question = (group?.questions || []).find(q => q.state === 'pending');
       // a plain reply — or one aimed at the asker (their name clicked) — answers the waiting question
       if (question && !/(?:^|\s)@/.test(value) && (!recipients.length || (recipients.length === 1 && recipients[0] === question.agentId)) && !options.attachments?.length) {
-        await answerQuestion(id, question.id, String(value).trim()); composerDrafts.delete(id); draftKey = null; return true;
+        await answerQuestion(id, question.id, String(value).trim()); draftKey = null; return true;
       }
       const artifactIds = [];
       for (const file of options.attachments || []) {
@@ -1481,7 +1478,6 @@ const GroupChat = (() => {
         ...(projectRoot ? { projectRoot } : {}), ...(round ? { all: true } : {}),
         ...(independent ? { independent: true, summarize: true } : {}) });
       for (const file of options.attachments || []) sharedAttachments.delete(id + ':' + file.id);
-      composerDrafts.delete(id);
       if (active?.id === id) { group = result; closeMentions(); selected = []; replyTo = null; draftKey = null; notice = ''; $('gc-notice').textContent = ''; paint(); }
       return true;
     } catch (e) { showError(e); return false; } finally { busy = false; }

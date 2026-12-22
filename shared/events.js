@@ -40,7 +40,9 @@
       turnId: str, directiveRowId: int
     }),
     'agent.reasoning': obj(['agentId', 'runId', 'on'], { agentId: str, runId: str, on: bool }),
-    'agent.token': obj(['agentId', 'runId', 'delta'], { agentId: str, runId: str, delta: str }),
+    // notice (additive): the delta is not the agent's but the station's own word about the run, and these are its words. A
+    // surface with a line for the station draws them there and leaves the delta out; any other shows the delta as it comes.
+    'agent.token': obj(['agentId', 'runId', 'delta'], { agentId: str, runId: str, delta: str, notice: str }),
     'agent.tool_call': obj(['agentId', 'runId', 'callId', 'name'], {
       agentId: str, runId: str, callId: str, name: str, argsSummary: str
     }),

@@ -762,7 +762,7 @@ body.glass-demo :is(#chat-log, #gc-log) .cmsg.user  + .cmsg.user  > .cmsg-head {
   padding: 3px 5px 3px 4px; border: 1px solid var(--ph-dim); border-radius: 5px;
   background: var(--panel2); color: var(--ph); font-size: 12px; line-height: 1.2;
 }
-.chat-attach-chip.uploading { opacity: .55; }
+.chat-attach-chip.uploading :is(.thumb, .glyph) { opacity: .45; }   /* its name stays readable: a big file can take a while */
 .chat-attach-chip.err { border-color: var(--bad); color: var(--bad); }
 .chat-attach-chip .thumb { flex: 0 0 auto; width: 26px; height: 26px; border-radius: 3px; object-fit: cover; display: block; border: 1px solid var(--ph-faint); }
 .chat-attach-chip .glyph { flex: 0 0 auto; width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; font-size: 15px; border-radius: 3px; background: var(--ph-faint); }

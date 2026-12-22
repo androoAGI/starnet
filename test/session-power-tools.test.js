@@ -71,6 +71,15 @@ A.ok(parsed.messages.every(m => m.role === 'user' || m.role === 'assistant'), 't
 // the export reads the station's DISPLAY view when it has one: a row the station no longer shows (it quotes a deleted session) is not exported
 const viaDisplay = W.exportConversation('s17', 'json', { exportedAt: 123, rows: [{ role: 'user', content: 'from the station' }, { role: 'assistant', content: 'a file chip', kind: 'deliverable' }, { role: 'assistant', content: 'station reply' }] });
 A.eq(viaDisplay.doc.messages.map(m => m.content), ['from the station', 'station reply'], 'with the display rows of the station the export is those turns only (system-kind rows are not dialogue)');
+// the key shapes a draft is held back for (workstreams.js KEY_RES) are hidden in an export and in a search preview too; a long hex still is
+for (const key of ['gsk_', 'AIza', 'xai-', 'pplx-'].map(start => start + 'aB3dE5fG7hJ9kL2mN4pQ6rS8tU0vW1xY3zA').concat('9f8e7d6c5b'.repeat(4))) {
+  const words = 'zebra key ' + key + ' end';
+  A.eq(W.exportConversation('s17', 'json', { rows: [{ role: 'user', content: words }] }).doc.messages[0].content, 'zebra key [redacted] end', key.slice(0, 5) + '… is hidden in an export');
+  active.history.push({ role: 'user', content: words });
+  const found = JSON.stringify(W.search('zebra key'));
+  A.ok(found.includes('zebra key') && !found.includes(key), key.slice(0, 5) + '… is hidden in a search preview: ' + found.slice(0, 200));
+  active.history.pop();
+}
 const quoted = W.exportConversation('s17', 'json', { exportedAt: 123 });
 A.ok(quoted.doc.messages.length > 0, 'without display rows the page history is exported');
 const md = W.exportConversation('s17', 'markdown', { exportedAt: 123 });

@@ -21,7 +21,7 @@ function voiceModeRules() {
 const Chat = (() => {
   let log, input, statusEl;
   let attachInput = null, attachStrip = null;   // ATTACHMENTS: the hidden <input type=file> + the composer preview strip
-  let pendingAtts = [];   // ATTACHMENTS: files staged in the composer for the NEXT send — { name, kind, localUrl, status, ref }
+  let pendingAtts = [];   // ATTACHMENTS: files staged in the box ON SCREEN for its next send — { name, kind, localUrl, status, ref }. Every other chat's wait in composer.js
   let system = '', name = 'AGENT', activeWs = null;
   let focusVersion = 0;   // invalidates run-owned navigation after the Commander leaves a session
   // TIER D · D1 WARMTH (2026-07-02): COMMS is a persistent panel, so setChatFocus never clears — the focused
@@ -649,6 +649,7 @@ const Chat = (() => {
     if (presenceRunId) card.dataset.runId = presenceRunId;
     // the honest machine time rides the card, so the later telemetry hydration can never swap in wall-clock time
     if (started) card.dataset.ms = String(Math.max(0, Math.round(Channels.elapsedOf(ws.id, Date.now()) || 0)));
+    if (started) card.dataset.waited = String(Math.round(Channels.waitedOf(ws.id, Date.now())));   // ...and so does the time its questions really waited on you
     const liveRoom = steady ? steady.room(card) : 0;   // STEADY VIEW: the room the live card takes, kept until this run compacts (below)
     card.classList.remove('cp-live');
     presenceCurTool = null;
@@ -1272,10 +1273,13 @@ const Chat = (() => {
         }
         if(has(i+1,to) && ln.includes('|') && cells(at(i+1)).length>1 && cells(at(i+1)).every(c=>/^:?-{3,}:?$/.test(c))) {
           flushParagraph();
-          const headers=cells(ln);i+=2;
-          let table='<div class="md-table-scroll" tabindex="0" role="region" aria-label="Report table"><table class="md-table"><thead><tr>'+headers.map(c=>'<th scope="col">'+reportInline(c)+'</th>').join('')+'</tr></thead><tbody>';
-          while(has(i,to) && at(i).includes('|') && at(i).trim())table+='<tr>'+cells(at(i++)).map(c=>'<td>'+reportInline(c)+'</td>').join('')+'</tr>';
-          parts.push(table+'</tbody></table></div>');continue;
+          const headers=cells(ln),rows=[];i+=2;
+          while(has(i,to) && at(i).includes('|') && at(i).trim())rows.push(cells(at(i++)));
+          // a column whose filled cells are all numbers ($1,200 · -3.5% · 12 ms) is marked: those line up on the right, words stay left (comms-layout.css)
+          const number=/^[(~≈<>≤≥±+−–-]*\s?(?:[$€£¥₹]|(?:USD|EUR|GBP)\s)?\s?[+−–-]?\d[\d.,:/'’\u00a0\u202f ]*(?:[a-zA-Zµ°%‰²³/]{1,4})?\)?$/,blank=/^(?:[—–-]|n\/?a)?$/i;
+          const marked=headers.map((_,n)=>{const col=rows.map(r=>String(r[n]||'').replace(/[*_`]/g,'').trim()).filter(c=>!blank.test(c));return col.length && col.every(c=>number.test(c))?' class="num"':'';});
+          parts.push('<div class="md-table-scroll" tabindex="0" role="region" aria-label="Report table"><table class="md-table"><thead><tr>'+headers.map((c,n)=>'<th scope="col"'+marked[n]+'>'+reportInline(c)+'</th>').join('')+'</tr></thead><tbody>'
+            +rows.map(r=>'<tr>'+r.map((c,n)=>'<td'+(marked[n]||'')+'>'+reportInline(c)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>');continue;
         }
         const first=listMatch(ln);
         if(first && depth<16) {
@@ -1396,21 +1400,13 @@ const Chat = (() => {
     }, 1100);
   }
 
-  // INPUT HISTORY — terminal-style recall of what the Commander already sent this session. ArrowUp in an
-  // EMPTY composer (or while already recalling) walks back; ArrowDown walks forward and lands back on the
-  // in-progress draft. Typing anything exits recall mode (the 'input' listener resets histIdx), so a
-  // multiline draft is never hijacked mid-edit. Session-scoped, never persisted.
-  const sentHistory = []; let histIdx = -1, histDraft = '';
-  const HIST_CAP = 100;
-  function recordSent(t) { if (!t) return; if (sentHistory[sentHistory.length - 1] !== t) { sentHistory.push(t); if (sentHistory.length > HIST_CAP) sentHistory.shift(); } histIdx = -1; histDraft = ''; }
-  function recallInto(v) { input.value = v; autoGrowInput(); try { input.setSelectionRange(v.length, v.length); } catch (_) {} }
+  function recordSent(t, id) { Composer.remember(t, id); }   // ↑ brings it back, in the chat on screen (or the one named)
 
   function init(opts) {
     focusVersion++;   // reinitialization cannot revive a focus request from the previous UI lifetime
     system = opts.system || ''; name = opts.name || 'AGENT';
-    sentHistory.length = 0; histIdx = -1; histDraft = '';   // recall never crosses a session/agent switch
     onTurn = opts.onTurn || null; interview = null;
-    receiptShown.clear(); receiptFetching.clear(); clearChoices(); turninQueue.length = 0; activeTurnin = null; wiQDepth.clear(); crewJoining.clear(); queued.clear(); sentNow.clear(); heldBack.clear(); interrupted.clear();   // C2: per-session run-tracking + the queue gauge + turn-control state start clean for each agent (listeners stay once-registered)
+    Composer.leave(); receiptShown.clear(); receiptFetching.clear(); clearChoices(); turninQueue.length = 0; activeTurnin = null; wiQDepth.clear(); crewJoining.clear(); queued.clear(); sentNow.clear(); heldBack.clear(); interrupted.clear();   // C2: per-session run-tracking + the queue gauge + turn-control state start clean for each agent (listeners stay once-registered)
     // GROWTH Tier 1: the study side starts clean per session too — a prior hero's deferred study/taste beats must
     // never flush into a new session (same law as turninQueue above). A fresh beat-slot arbiter matches the DOM.
     arcRunsSeen.clear();   // GROWTH Tier 2: the arc side starts clean per session (a prior hero's arc offers never carry over)
@@ -1434,7 +1430,7 @@ const Chat = (() => {
       window.__chatLinkStatusTimer = setInterval(() => { try { if (!isBusy()) syncStatus(); } catch (_) {} }, 3000);
     }
     attachInput = el('chat-attach-input'); attachStrip = el('chat-attach-strip');
-    clearAttachments();   // a fresh agent session starts with no staged attachments (matches the clean-slate init above)
+    Composer.connect({ input, agent: attachAgentId, files: () => pendingAtts, set: list => { pendingAtts = list; renderAttachStrip(); }, changed: () => { closeSlash(); autoGrowInput(); }, say: sendSpoken, waiting: id => (queued.get(id) || []).map(e => ({ text: qText(e), files: qFiles(e) })), held: id => heldBack.has(id), note: localLine });   // each chat keeps its own words and files; load() puts its box on screen
     if (log) {
       if (typeof ResizeObserver !== 'undefined' && !log.__liveResize) {
         log.__liveResize = new ResizeObserver(followLiveResize);
@@ -1580,21 +1576,7 @@ const Chat = (() => {
       }
       // @ MENU (group-chat.js) owns ↑ ↓ Enter Tab Esc while it lists agents over the message box
       if (typeof GroupChat !== 'undefined' && GroupChat.mentionKey && GroupChat.mentionKey(e)) return;
-      // INPUT HISTORY — recall starts only from an EMPTY box (a draft in progress is never hijacked);
-      // once recalling, ArrowUp/ArrowDown walk the sent list, ArrowDown past the newest restores the draft.
-      if (e.key === 'ArrowUp' && sentHistory.length && (histIdx >= 0 || input.value === '')) {
-        e.preventDefault();
-        if (histIdx < 0) { histDraft = input.value; histIdx = sentHistory.length; }
-        if (histIdx > 0) { histIdx--; recallInto(sentHistory[histIdx]); }
-        return;
-      }
-      if (e.key === 'ArrowDown' && histIdx >= 0) {
-        e.preventDefault();
-        histIdx++;
-        if (histIdx >= sentHistory.length) { histIdx = -1; recallInto(histDraft); histDraft = ''; }
-        else recallInto(sentHistory[histIdx]);
-        return;
-      }
+      if ((e.key === 'ArrowUp' && Composer.recall(-1)) || (e.key === 'ArrowDown' && Composer.recall(1))) { e.preventDefault(); return; }
       if (e.key === 'Enter' && !e.isComposing && !e.shiftKey) {   // Shift+Enter falls through → newline in the textarea
         e.preventDefault();
         submitComposer();
@@ -1610,15 +1592,23 @@ const Chat = (() => {
         if (!activeWs || pendingAtts.length || queued.get(activeWs.id)?.length || historyLoads.get(activeWs)?.ready !== true || activeChoiceRows.size || askWaiting() || skillBeatBusy()) return null;
         return { ws: activeWs, focus: focusVersion };
       });
-      input.addEventListener('input', () => { autoGrowInput(); warmChat(); histIdx = -1; const v = input.value; if (v[0] === '/') openSlash(v.slice(1)); else closeSlash(); });   // real typing exits history-recall mode
+      input.addEventListener('input', () => { autoGrowInput(); warmChat(); const v = input.value; if (v[0] === '/') openSlash(v.slice(1)); else closeSlash(); });
     }
     const stopBtn = el('chat-stop'); if (stopBtn) stopBtn.onclick = stopActive;
     const sendBtn = el('chat-send'); if (sendBtn) sendBtn.onclick = () => { submitComposer(); input.focus(); };   // SEND chip: same path as Enter, keep the caret
     wireComposerAttachments();   // ATTACHMENTS: paperclip · paste · drag-drop -> stage files in the composer
   }
 
+  // dictated words, in the chat on screen: the same path as a typed message (an answer to a waiting question, or behind a running task)
+  function sendSpoken(text) {
+    if (interview || !activeWs) { send(text); return true; }
+    const r = sendOrQueue(text);
+    if (r.error) localLine(r.error);
+    return r.ok;
+  }
   // Enter and Send share the same path, including uploads, slash commands and busy queues.
   async function submitComposer() {
+    const heard = typeof Voice !== 'undefined' && Voice.finishTake ? Voice.finishTake() : null;   // the words in the box are still being heard: the rest of them follows
     const submissionFocusVersion = focusVersion;
     const t = input.value.trim();
     const hasStaged = pendingAtts.length > 0;   // ANY staged file (uploading or ready) makes this a valid send
@@ -1629,7 +1619,6 @@ const Chat = (() => {
       const cmd = commandFromLine(t);
       closeSlash();
       if (cmd) { runSlash(cmd); return; }
-      input.value = ''; autoGrowInput();
       const nm = (t.match(/^\/(\S+)/) || ['', ''])[1];
       localLine('Unknown command: /' + nm + '. Type "/" to browse commands, or /help.');
       return;
@@ -1647,7 +1636,17 @@ const Chat = (() => {
       if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify('paste kept — selected model context is too small', 'warn');
       return;
     }
-    if (t) recordSent(t);
+    if (t && !heard) recordSent(t);
+    if (heard && interview) {   // the answer to a setup question is all of what you said. The question may be gone by then: the words are back in the box
+      const id = activeWs ? activeWs.id : null, asked = setupQuestion();
+      input.value = ''; closeSlash(); autoGrowInput();
+      heard.when(words => {
+        if (!words) return;
+        if (setupQuestion().some((q, i) => q !== asked[i])) return Composer.put(id, words, []);
+        recordSent(words, id); send(words);
+      });
+      return;
+    }
     // "@finn take a look" from a DIRECT chat reaches FINN: the chat becomes a group with them first (General stays
     // General — a fresh group opens beside it), then the message goes to that group. A refusal (the agent here is
     // still mid-run, the backend said no) keeps the words in the box and says why.
@@ -1656,13 +1655,20 @@ const Chat = (() => {
       const g = await GroupChat.startWith(pulled);
       const ws = g && Workstreams.get(g.id);
       if (!ws || activeWs?.id !== ws.id) return;
+      recordSent(t);   // said in the group: ↑ brings it back there
       if (hasStaged) await settleAttachments();
       if (activeWs?.id !== ws.id) return;   // you moved on while the files uploaded: the message stays in the box
       const atts = pendingAtts.filter(entry => entry.status === 'ready' && entry.ref).map(entry => entry.ref);
       stepOfferAside('turn');   // a turn typed here never reaches send(): it steps an offer aside the same way (review 10-27)
       const sent = await GroupChat.sendText(t, { attachments: atts, attachmentAgent: ws.agentId });
       if (sent) typedTaskCompletesHandoff(t, ws);
-      if (sent && activeWs?.id === ws.id) { takeAttachments(); if (input.value.trim() === t) input.value = ''; closeSlash(); autoGrowInput(); }
+      if (sent) Composer.sent(ws.id, t, atts);   // out of ITS box, wherever you are by now
+      return;
+    }
+    if (heard && activeWs && !interview) {   // they leave the box now, with the files, and go when the rest is in
+      const files = pendingAtts;
+      pendingAtts = []; renderAttachStrip(); input.value = ''; closeSlash(); autoGrowInput();
+      holdForUploads(activeWs, t, files, heard); stepOfferAside('turn');
       return;
     }
     if (activeWs?.conversationMode === 'group' && typeof GroupChat !== 'undefined') {
@@ -1673,7 +1679,7 @@ const Chat = (() => {
       stepOfferAside('turn');   // a group turn never reaches send(): it steps an offer aside the same way (review 10-27)
       const sent = await GroupChat.sendText(t, { attachments: atts, attachmentAgent: ws.agentId });
       if (sent) typedTaskCompletesHandoff(t, ws);
-      if (sent && activeWs?.id === ws.id) { takeAttachments(); if (input.value.trim() === t) input.value = ''; closeSlash(); autoGrowInput(); }
+      if (sent) Composer.sent(ws.id, t, atts);   // out of ITS box, wherever you are by now
       return;
     }
     // An idle restored question uses the same answer limit. Keep the draft and staged files on refusal.
@@ -1685,7 +1691,7 @@ const Chat = (() => {
     if (liveAnswer) {
       const ws = activeWs;
       input.value = ''; closeSlash(); autoGrowInput();
-      if (!(await answerPendingAsk(ws, t)) && activeWs === ws && !input.value.trim()) { input.value = t; autoGrowInput(); }
+      if (!(await answerPendingAsk(ws, t))) Composer.back(ws.id, t);
       return;
     }
     // At Enter this chat owns the words and files together, even if an upload or an earlier queued message is pending.
@@ -1712,22 +1718,16 @@ const Chat = (() => {
   /* ── ATTACHMENTS ────────────────────────────────────────────────────────────────────────────────────
      Photos/files the Commander attaches to a message (like Claude Code / Codex). Three ways in: the 📎
      button (file picker), paste from the clipboard, and drag-drop onto the composer. Each file is uploaded
-     to the sidecar (POST /api/attachments -> saved in the agent's workspace, jailed) and staged as a chip;
+     to the sidecar (composer.js: saved in the agent's workspace, jailed) and staged as a chip;
      on send, the READY refs ride the user turn as lightweight { id,name,path,mediaType,kind } records (never
      base64 — localStorage stays tiny), and the sidecar re-expands them into image/text content at run time. */
-  const ATTACH_IMG_EXT = { png:1, jpg:1, jpeg:1, gif:1, webp:1 };   // types the model can actually SEE as images
-  const ATTACH_MAX_FILE_BYTES = 8 * 1024 * 1024;
   function attachAgentId() { return (activeWs && activeWs.agentId) || 'agent'; }
-  function fileKind(file) {
-    const ext = String(file && file.name || '').split('.').pop().toLowerCase();
-    if (ATTACH_IMG_EXT[ext] || /^image\/(png|jpeg|gif|webp)$/.test(String(file && file.type || ''))) return 'image';
-    return 'file';
-  }
   function wireComposerAttachments() {
     wireChatDropTarget();
     const btn = el('chat-attach');
-    if (btn) btn.onclick = () => { if (attachInput) attachInput.click(); };   // property assignments are idempotent — safe to re-run
-    if (attachInput) attachInput.onchange = () => { handleFiles(attachInput.files); attachInput.value = ''; };
+    let from = null;   // the chat the file picker was opened in: that is where a picked file goes
+    if (btn) btn.onclick = () => { if (attachInput) { from = Composer.home(); attachInput.click(); } };   // property assignments are idempotent — safe to re-run
+    if (attachInput) attachInput.onchange = () => { Composer.attach(attachInput.files, from); from = null; attachInput.value = ''; };
     // The addEventListener wiring below targets PERSISTENT nodes (#chat-input, #chat-inputrow) and
     // Chat.init re-runs per session entry: unguarded, every DISCONNECT/resume cycle stacked another
     // paste + drop handler, so one pasted screenshot staged (and uploaded, and billed) N times.
@@ -1798,113 +1798,16 @@ const Chat = (() => {
     document.addEventListener('dragleave', e => { if (!e.relatedTarget && (e.target === document || e.target === document.documentElement)) reset(); }, true);
     window.addEventListener('blur', reset);
   }
-  const ATTACH_VIDEO_EXT = { mp4: 1, mov: 1, webm: 1, m4v: 1, mkv: 1, avi: 1, ogv: 1 };
-  function isVideoFile(f) {
-    if (/^video\//.test(String(f && f.type || ''))) return true;
-    return !!ATTACH_VIDEO_EXT[String(f && f.name || '').split('.').pop().toLowerCase()];
-  }
-  // VIDEO SIGHT: the model can't watch a video, but it CAN see stills. Decode the clip right here in the
-  // browser (a <video> + canvas — no server dependency, no extra key) and pull a few spread-out frames as
-  // JPEG images that ride along as ordinary image attachments. Resolves [] on any decode failure (codec the
-  // browser can't play, corrupt file) — the video file itself still attaches, nothing breaks.
-  function extractVideoFrames(file, frameCount) {
-    return new Promise(resolve => {
-      const url = URL.createObjectURL(file);
-      const v = document.createElement('video');
-      const done = frames => { try { URL.revokeObjectURL(url); } catch (_) {} v.removeAttribute('src'); resolve(frames); };
-      const bail = () => done([]);
-      const timer = setTimeout(bail, 15000);   // a codec the browser can't decode must not hang the composer
-      v.muted = true; v.preload = 'auto'; v.src = url;
-      v.onerror = () => { clearTimeout(timer); bail(); };
-      v.onloadedmetadata = async () => {
-        try {
-          let dur = Number(v.duration);
-          // Chrome reports duration=Infinity for streamed/recorded webm (no duration header). The standard fix:
-          // seek far past the end, wait for the clamp, and read the REAL duration back.
-          if (!isFinite(dur)) {
-            await new Promise((res) => { const t2 = setTimeout(res, 3000); v.onseeked = () => { clearTimeout(t2); res(); }; v.currentTime = 1e9; });
-            dur = Number(v.duration);
-          }
-          if (!isFinite(dur) || dur <= 0 || !v.videoWidth || !v.videoHeight) { clearTimeout(timer); return bail(); }
-          const n = Math.max(1, Math.min(frameCount || 3, 4));
-          // spread through the clip, skipping the very edges (black lead-ins / end cards)
-          const times = n === 1 ? [dur / 2] : Array.from({ length: n }, (_, i) => dur * (0.1 + 0.8 * i / (n - 1)));
-          const scale = Math.min(1, 960 / Math.max(v.videoWidth, v.videoHeight));   // cap frame size; vision needs no 4K
-          const c = document.createElement('canvas');
-          c.width = Math.max(1, Math.round(v.videoWidth * scale));
-          c.height = Math.max(1, Math.round(v.videoHeight * scale));
-          const ctx = c.getContext('2d');
-          const base = String(file.name || 'video').replace(/\.[a-z0-9]+$/i, '');
-          const frames = [];
-          for (let i = 0; i < times.length; i++) {
-            await new Promise((res, rej) => { v.onseeked = res; v.onerror = rej; v.currentTime = times[i]; });
-            ctx.drawImage(v, 0, 0, c.width, c.height);
-            const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.8));
-            if (blob && blob.size) frames.push(new File([blob], base + '-frame-' + (i + 1) + '.jpg', { type: 'image/jpeg' }));
-          }
-          clearTimeout(timer); done(frames);
-        } catch (_) { clearTimeout(timer); bail(); }
-      };
-    });
-  }
-  function handleFiles(fileList) {
-    const files = Array.from(fileList || []);
-    for (const f of files) {
-      if (!f) continue;
-      const oversized = f.size > ATTACH_MAX_FILE_BYTES;
-      if (oversized && !isVideoFile(f)) { if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify('“' + f.name + '” is too large to attach (max 8MB)', 'warn'); continue; }
-      if (!oversized) stageFile(f);
-      if (isVideoFile(f)) {
-        // even an over-limit video still contributes SIGHT: its frames are small JPEGs and attach fine
-        if (oversized && typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify('“' + f.name + '” is over 8MB — attaching still frames only', 'warn');
-        extractVideoFrames(f, 3).then(frames => {
-          if (!frames.length && oversized && typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify('could not decode “' + f.name + '” for frames', 'warn');
-          for (const fr of frames) stageFile(fr);
-          if (frames.length) renderAttachStrip();
-        });
-      }
-    }
-    renderAttachStrip();
-  }
-  // stage one file: show a chip immediately (local thumbnail for images), then upload it in the background.
-  // The upload promise is kept on the entry (entry.p) so a send can AWAIT an in-flight upload instead of dropping it.
-  function stageFile(file) {
-    const kind = fileKind(file);
-    const entry = { name: file.name || 'file', kind, localUrl: (kind === 'image') ? URL.createObjectURL(file) : '', status: 'uploading', ref: null, p: null };
-    pendingAtts.push(entry);
-    entry.p = uploadAttachment(file).then(ref => {
-      entry.status = 'ready'; entry.ref = ref;
-    }).catch(() => {
-      entry.status = 'error';
-      if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify('could not attach “' + entry.name + '”', 'warn');
-    }).then(() => renderAttachStrip());
-  }
+  function handleFiles(files) { Composer.attach(files); }
   // wait for every still-uploading staged file to settle (resolve or fail) so a send never silently drops one
   // that was mid-flight. Local-sidecar uploads are near-instant; this is a very short await in practice.
   async function settleAttachments() {
     const inflight = pendingAtts.filter(e => e && e.status === 'uploading' && e.p).map(e => e.p);
     if (inflight.length) { try { await Promise.allSettled(inflight); } catch (_) {} }
   }
-  function readAsDataUrl(file) {
-    return new Promise((resolve, reject) => {
-      const fr = new FileReader();
-      fr.onload = () => resolve(String(fr.result || ''));
-      fr.onerror = () => reject(new Error('read failed'));
-      fr.readAsDataURL(file);
-    });
-  }
-  async function uploadAttachment(file) {
-    const dataUrl = await readAsDataUrl(file);
-    const tok = (typeof Harness !== 'undefined' && Harness.apiToken) ? String(Harness.apiToken() || '') : '';
-    const headers = { 'Content-Type': 'application/json' };
-    if (tok) headers['X-StarNet-Token'] = tok;
-    const res = await fetch('/api/attachments', { method: 'POST', headers, body: JSON.stringify({ agent: attachAgentId(), name: file.name || 'file', dataUrl }) });
-    const j = await res.json().catch(() => ({}));
-    if (!res.ok || !j || !j.ok) throw new Error((j && j.error) || ('upload HTTP ' + res.status));
-    return { id: j.id, name: j.name, path: j.path, mediaType: j.mediaType, kind: j.kind };
-  }
   // render the composer preview strip from pendingAtts (thumbnails for images, a glyph + name for files).
   function renderAttachStrip() {
+    if (typeof Composer !== 'undefined') Composer.touched(true);
     if (pendingAtts.length) retireStarters();
     if (pendingAtts.length && typeof RepeatIntent !== 'undefined') RepeatIntent.clear();
     if (!attachStrip) return;
@@ -1937,6 +1840,7 @@ const Chat = (() => {
   function removePending(i) {
     const entry = pendingAtts[i];
     if (!entry) return;
+    entry.gone = true;   // still uploading: composer.js deletes the file when that ends
     if (entry.localUrl) { try { URL.revokeObjectURL(entry.localUrl); } catch (_) {} }
     pruneUpload(entry.ref);
     pendingAtts.splice(i, 1);
@@ -1958,6 +1862,7 @@ const Chat = (() => {
     try {
       lines = (sentNow.get(id) || []).length;
       for (const n of (sentNow.get(id) || [])) { sentNowRetry.delete(n && n.id); }
+      Composer.drop(id, (queued.get(id) || []).flatMap(e => (e && e.uploads) || []));
       sentNow.delete(id); sentNowChecks.delete(id); heldBack.delete(id); queued.delete(id);
       sentNowDisk(all => { if (all && Object.prototype.hasOwnProperty.call(all, id)) { lines = Math.max(lines, (all[id] || []).length); delete all[id]; } });
     } catch (_) {}
@@ -1977,13 +1882,7 @@ const Chat = (() => {
     } catch (_) {}
     return { runs, lines, files };
   }
-  // best-effort: prune the uploaded bytes so an attach-then-remove (or a cancelled queued message) doesn't orphan a file in the workspace
-  function pruneUpload(ref) {
-    if (!ref || !ref.path) return;
-    const tok = (typeof Harness !== 'undefined' && Harness.apiToken) ? String(Harness.apiToken() || '') : '';
-    const headers = { 'Content-Type': 'application/json' }; if (tok) headers['X-StarNet-Token'] = tok;
-    fetch('/api/attachments', { method: 'POST', headers, body: JSON.stringify({ op: 'delete', agent: attachAgentId(), path: ref.path }) }).catch(() => {});
-  }
+  function pruneUpload(ref) { Composer.prune(ref, attachAgentId()); }   // an attach-then-remove (or a cancelled queued message) leaves no file in the agent's folder
   // snapshot the READY refs for a send, then clear the strip. (submitComposer calls this with nothing uploading: a message
   // with an upload in flight goes to holdForUploads instead, so nothing mid-flight is dropped.)
   function takeAttachments() {
@@ -1991,7 +1890,6 @@ const Chat = (() => {
     clearAttachments();
     return ready;
   }
-  function hasStagedAttachments() { return pendingAtts.some(e => e.status === 'ready' && e.ref); }
   function clearAttachments() {
     for (const e of pendingAtts) { if (e.localUrl) { try { URL.revokeObjectURL(e.localUrl); } catch (_) {} } }
     pendingAtts = [];
@@ -2006,12 +1904,15 @@ const Chat = (() => {
     if (!val) { if (input.style.height) input.style.height = ''; _growLen = _growNl = _growH = 0; return; }
     let nl = 0; for (let i = 0; i < val.length; i++) if (val.charCodeAt(i) === 10) nl++;
     const reset = val.length < _growLen || nl < _growNl || !_growH; if (reset) input.style.height = 'auto';
-    const sh = input.scrollHeight;   // a reset ALWAYS re-pins: 'auto' is one row (rows=1), so a same-height Backspace left the box a sliver
-    if (sh > 0 && (reset || sh !== _growH)) { input.style.height = sh + 'px'; _growH = sh; } else if (!(sh > 0)) _growH = 0;
+    const sh = input.scrollHeight, room = input.clientHeight;   // a reset ALWAYS re-pins what 'auto' (one row, rows=1) cannot hold: a same-height Backspace left the box a sliver
+    // One line keeps the stylesheet's own height. A taller box counts its border and what whole numbers round away: short by that, it drew a scrollbar beside words that fit (0.17 review, E5)
+    if (sh > room && (reset || sh !== _growH)) input.style.height = sh + (input.offsetHeight - room || 0) + 2 + 'px';
+    _growH = sh;
     _growLen = val.length; _growNl = nl;
   }
   function autoGrowInput() {
     if (!input) return;
+    if (typeof Composer !== 'undefined') Composer.touched(!input.value);   // an unsent message is saved with the station
     updateCharCount();
     if (!input.value && typeof RepeatIntent !== 'undefined') RepeatIntent.clear();
     if (!input.value) { if (input.style.height) input.style.height = ''; _growLen = _growNl = _growH = 0; return; }
@@ -2506,7 +2407,7 @@ const Chat = (() => {
     const prevWs = activeWs;
     if (activeWs?.id !== nextWs?.id) { focusVersion++; retireStarters(); if (typeof RepeatIntent !== 'undefined') RepeatIntent.clear(); }
     activeWs = nextWs;
-    paintTitle();
+    paintTitle(); if (typeof Composer !== 'undefined') Composer.show(activeWs);   // before anything below writes into the box: it must be this chat's
     if (prevWs && nextWs && prevWs.id !== nextWs.id && typeof sealLeft === 'function') sealLeft(prevWs);   // it just left the screen: if a run's rows are unread, the seal pass reads them now
     // Only a switch steps an offer aside. Re-syncing the same conversation never does.
     if (prevWs && nextWs && prevWs.id !== nextWs.id) stepOfferAside('session');
@@ -2542,7 +2443,7 @@ const Chat = (() => {
     maybeDeskPrompt();   // …and if this stream's agent still has nowhere to sit, the required next step + its door
     // once its history is merged, the conversation's leftover SEND NOW lines (a reload, close, crash or reconnect lost the page
     // that held them) are asked about: shown as read, or back in this message box (reconcileSentNow)
-    { const w = activeWs; Promise.resolve(loadServerHistory(activeWs, historyPin)).catch(() => false).then(() => { if (w) reconcileSentNow(w); }); }
+    { const w = activeWs; Promise.resolve(loadServerHistory(activeWs, historyPin)).catch(() => false).then(read => { if (w && read) Composer.arrived(w); if (w) reconcileSentNow(w); }); }
     if (activeWs) { returnHeld(activeWs.id); flushQueued(activeWs.id); }   // returned: what its confirmed STOP held goes back in the box; an idle stream's queued follow-up sends now
     // An automatic step must never answer a stored question while its read is in flight.
     const returning = activeWs;
@@ -3312,9 +3213,10 @@ const Chat = (() => {
      under ULTRON's name, so the agent read as saying it). The run's '[steering] …' echo is drawn on the Commander's side,
      labelled MID-RUN, the wire marker stripped. One row for the live echo and every replay of it. */
   function steerRow(text, stamp) {
+    const wire = String(text == null ? '' : text).replace(/^\[steering\] /, ''), station = typeof SteeringMessage !== 'undefined' && SteeringMessage.stationLine(wire);
+    if (station) return sysLine(station);   // the station's own words ride this wire too
     const r = row('user', { stamp: stamp, brief: 'COMMANDER · MID-RUN' });
     r.d.classList.add('steer-echo');
-    const wire = String(text == null ? '' : text).replace(/^\[steering\] /, '');
     const message = typeof SteeringMessage !== 'undefined' ? SteeringMessage.decode(wire) : null;
     r.body.textContent = message ? message.text : wire;
     if (message && message.attachments.length) renderUserAttachments(r.d, message.attachments);
@@ -3373,6 +3275,14 @@ const Chat = (() => {
     else if (tone === 'ask' || tone === 'warn') r.d.classList.add(tone);
     autoscroll();
     return r.d;
+  }
+  // what the station itself said of a run (agent.token's notice): its own line under the reply, kept as the station's in the chat. A line of
+  // the run this page still holds goes by itself (settleSentNow, reconcileSentNow say so): "send it as a new message" is only for the others
+  function stationNotice(ws, text, runId) {
+    text = SteeringMessage.unreadLeft(text, (sentNow.get(ws.id) || []).filter(n => n.runId === runId && !n.landed).length);
+    if (!text) return;
+    ws.history.push({ role: 'system', sys: true, content: text, sourceRunId: runId, ts: Date.now() });
+    if (isActiveWs(ws)) sysLine(text);
   }
   /* A GOAL STEP IS THE STATION'S WORDS (org P29-sys, 2026-10-14). The goal loop sends each continuation as a user-role turn
      (GoalLoop.continuationPrompt — that wire text is unchanged), but the Commander never typed it: COMMS shows the step as ONE
@@ -4340,13 +4250,14 @@ const Chat = (() => {
     const sum = card.querySelector('.cp-sum');
     // ONE run, ONE duration (live walkthrough 2026-10-13: "RUN COMPLETE · 89.1s" above a receipt reading 49.3s). The
     // card shows machine time — approval waits excluded, the same number as the receipt — and names the wait apart.
-    const honest = Number(card.dataset.ms) || 0, wall = Number(entry.durationMs) || 0;
+    // Any other time in the record (the station saving, a slow start) is nobody's: only a wait that was timed is named.
+    const honest = Number(card.dataset.ms) || 0, wall = Number(entry.durationMs) || 0, waited = Number(card.dataset.waited) > 1500 ? Number(card.dataset.waited) : 0;
     if (sum) {
       const label = String(sum.textContent || '').split(' · ')[0];
       const bits = [];
       if (honest > 0) {
         bits.push(fmtMs(honest));
-        if (wall - honest > 1500) bits.push(fmtMs(wall - honest) + ' waiting on you');
+        if (waited) bits.push(fmtMs(waited) + ' waiting on you');
       } else if (wall > 0) bits.push(fmtMs(wall));
       const trace = Array.isArray(entry.toolTrace) ? entry.toolTrace : null, notRun = t => (typeof TaskIntent !== 'undefined' && TaskIntent.isGateHeld && TaskIntent.isGateHeld(t)) || deniedResult(t);
       const did = trace && typeof ToolWords !== 'undefined' ? ToolWords.did(trace.map(t => ({ name: t.name, state: !t.isError ? 'ok' : notRun(t) ? 'skip' : 'err' }))) : leadCalls ? leadCalls + (leadCalls === 1 ? ' step' : ' steps') : '';   // the LEAD's tool calls, in the chips' words
@@ -4364,7 +4275,7 @@ const Chat = (() => {
     // chips for THIS run already in the fold? then the lead's per-tool rows would just repeat them.
     const hasChips = Number(card.dataset.chips) > 0 || !!fold.querySelector('.tool-chip');
     // the lead's line tells the footer's time (its record's durationMs is the wall clock, the approval waits inside it)
-    const leadRow = honest > 0 ? Object.assign({}, entry, { durationMs: honest, waitedMs: wall - honest > 1500 ? wall - honest : 0 }) : entry;
+    const leadRow = honest > 0 ? Object.assign({}, entry, { durationMs: honest, waitedMs: waited }) : entry;
     detail.appendChild(telemetryRun(leadRow, 'lead', hasChips));
     children.forEach(child => detail.appendChild(telemetryRun(child, 'worker')));
     fold.appendChild(detail);
@@ -8959,17 +8870,18 @@ const Chat = (() => {
         renderProse(r.body, parts[pi], { files });   // same linkify path as live tokens, so replayed history matches
       }
       if (m.stopped && m.stopNote) endLogLine(m.stopNote, m.stopWord);   // WHY it stopped survives the reload, in its outcome's mark (review 9.3)
+      if (m.error && !onlyTurns && typeof keptDoor === 'function') keptDoor(m);
       lastReal = m;
     }
     flushDeliverablesBefore(null);   // files newer than the last stored turn (or from turns without a stamp)
     if (!onlyTurns && activeWs && activeWs.goalLoop) replayGoalNotice(activeWs);
     } finally { renderingHistory = false; }   flushHistoryScroll();   // future LIVE rows animate again; the replay's rows owed one follow, paid now
     // STRANDED-USER LAW: a reload/switch onto a stream whose LAST turn failed (error:true) must not leave the
-    // Commander with a dead thread and no way out — load() wiped the live recovery chips. Re-offer a plain retry
-    // (offerRetry's context-aware verdict isn't stored per-turn, so the safe universal recovery is a re-run).
+    // Commander with a dead thread and no way out — load() wiped the live recovery chips. Its own button is back
+    // under it (keptDoor); a plain retry is offered beside it.
     if (!onlyTurns && lastReal && lastReal.role === 'assistant' && (lastReal.error || lastReal.stopped) && !isBusy()) {
       if (lastReal.stopped) offerTryAgain();
-      else offerRetry(null);
+      else offerRetry(null, lastReal);
     }
   }
 
@@ -9290,11 +9202,12 @@ const Chat = (() => {
   // explicit /queue entries wait for the next run. The pills show pending delivery and allow cancellation.
   const autoSteerBusy = new Set();
   const autoSteerWait = new Map();
-  function enqueue(text, atts, afterRun) {
-    if (!activeWs) return;
-    const id = activeWs.id;
+  function enqueue(text, atts, afterRun, to) {   // to: the chat it was written in, when a station answer came first (the chat on screen may be another by then)
+    const ws = to || activeWs;
+    if (!ws) return;
+    const id = ws.id;
     // a prepared hand-off (prefill's handedAsk) waits for its OWN run, as a /queue entry does: handed to the run working now, it would never be bound to its quest
-    if (!afterRun && activeWs.handedAsk && String(text || '').indexOf(activeWs.handedAsk.ask) >= 0) afterRun = true;
+    if (!afterRun && ws.handedAsk && String(text || '').indexOf(ws.handedAsk.ask) >= 0) afterRun = true;
     const arr = queued.get(id) || []; arr.push(afterRun ? { text: text || '', atts: (atts || []).slice(), afterRun: true } : atts && atts.length ? { text: text || '', atts: atts.slice() } : text); queued.set(id, arr);
     renderQueued();
     steerQueued(id);
@@ -9305,13 +9218,26 @@ const Chat = (() => {
   function qText(e) { return typeof e === 'string' ? e : String((e && e.text) || ''); }
   function qAtts(e) { return (e && typeof e === 'object' && Array.isArray(e.atts)) ? e.atts : []; }
   function qFiles(e) { return (e && e.uploads) || qAtts(e); }
-  function holdForUploads(ws, text, files) {
+  // heard: the text itself is still being heard too (voice.js finishTake). ask = the question that was waiting when it was entered.
+  function holdForUploads(ws, text, files, heard) {
     const id = ws.id;
     const entry = { text: text || '', atts: [], uploads: files };
+    if (heard) Object.assign(entry, { heard: true, hearing: true, ask: !files.length && pendingAskFor(ws) });
     const arr = queued.get(id) || []; arr.push(entry); queued.set(id, arr);
     renderQueued();
     if (typeof SFX !== 'undefined' && SFX.press) SFX.press();
-    Promise.allSettled(files.map(f => f.p)).then(() => uploadsSettled(ws, entry));
+    Promise.allSettled(files.map(f => f.p)).then(() => { if (!entry.hearing) uploadsSettled(ws, entry); });
+    if (heard) heard.when(words => {
+      entry.hearing = false;
+      if (!entry.uploads) return;   // taken back meanwhile: the words that were shown are in the box
+      if (!words) { entry.uploads = null; unqueue(id, entry); Composer.put(id, '', files); return afterQueueMove(id); }   // said to StarNet itself: only its files come back
+      entry.text = words;
+      files.some(f => f.status === 'uploading') ? renderQueued() : uploadsSettled(ws, entry);
+    });
+  }
+  function unqueue(id, entry) {
+    const rest = (queued.get(id) || []).filter(e => e !== entry);
+    rest.length ? queued.set(id, rest) : queued.delete(id); renderQueued();
   }
   function uploadsSettled(ws, entry) {
     const files = entry.uploads;
@@ -9322,6 +9248,7 @@ const Chat = (() => {
     for (const f of files) { if (f.localUrl) { try { URL.revokeObjectURL(f.localUrl); } catch (_) {} } }
     const arr = queued.get(id) || [], at = arr.indexOf(entry);
     if (at < 0) return;   // the queue was cleared around it (a session re-entry): it is not going, so it spends no hand-off and drains nothing
+    if (entry.heard && sendHeard(ws, entry)) return;
     if (!entry.atts.length) {
       // no file survived (each failure already said so): words are plain queued words again, send now key and all; no words, nothing to send
       if (entry.text) arr[at] = entry.text; else arr.splice(at, 1);
@@ -9332,6 +9259,19 @@ const Chat = (() => {
     renderQueued();
     afterQueueMove(id);
   }
+  /* A dictated message whose last words are in goes the way the same words typed would: to the group, or as the answer to the
+     question that was waiting when it was entered. -> false: an ordinary message, the queue sends it. */
+  function sendHeard(ws, entry) {
+    const { text, atts } = entry, id = ws.id, group = ws.conversationMode === 'group', ask = !!entry.ask && pendingAskFor(ws) === entry.ask;
+    recordSent(text, id);
+    const issue = (ask || (pendingTaskQuestion && pendingTaskQuestion.streamId === id)) && TaskIntent.answerIssue(text);
+    if (!group && !ask && !issue) return false;
+    unqueue(id, entry);
+    const going = issue ? localLine(issue) : ask ? answerPendingAsk(ws, text) : activeWs && activeWs.id === id && GroupChat.sendText(text, { attachments: atts, attachmentAgent: ws.agentId });
+    Promise.resolve(going).then(ok => { if (!ok) Composer.back(id, text, atts); else if (group) typedTaskCompletesHandoff(text, ws); });
+    afterQueueMove(id);
+    return true;
+  }
   // the queue changed with no run ending: it drains, and if that leaves nothing to do, a standing goal the queue was holding up continues
   function afterQueueMove(id) {
     flushQueued(id);
@@ -9341,8 +9281,9 @@ const Chat = (() => {
     const value = String(text == null ? '' : text).trim();
     if (!value || !activeWs) return { ok: false, state: 'empty' };
     if (activeWs.conversationMode === 'group' && typeof GroupChat !== 'undefined') {
-      send(value);
-      return { ok: true, state: 'started', workstreamId: activeWs.id };
+      const ws = activeWs;
+      Promise.resolve(send(value)).then(sent => { if (sent === false) Composer.back(ws.id, value); });   // the group did not take it (its own line says why)
+      return { ok: true, state: 'started', workstreamId: ws.id };
     }
     const busy = isBusy(), liveAnswer = busy && pendingAskFor(activeWs);
     if (liveAnswer || (!busy && activeWs && typeof pendingTaskQuestion !== 'undefined' && pendingTaskQuestion?.streamId === activeWs.id)) {
@@ -9351,7 +9292,7 @@ const Chat = (() => {
     }
     if (liveAnswer) {
       const ws = activeWs;
-      answerPendingAsk(ws, value).then(ok => { if (!ok) enqueue(value); });
+      answerPendingAsk(ws, value).then(ok => { if (!ok) enqueue(value, null, false, ws); });
       return { ok: true, state: 'answered', workstreamId: ws.id };
     }
     if (isBusy()) {
@@ -9368,6 +9309,7 @@ const Chat = (() => {
        cut in half. A log showing its end keeps showing it: it moves up by what the strip grew (never past a held card's top). */
     const atEnd = !!log && nearBottom(), h0 = strip.offsetHeight;
     const arr = (activeWs && queued.get(activeWs.id)) || [];
+    if (typeof Composer !== 'undefined' && (queued.size || strip.firstChild)) Composer.touched(true);
     strip.innerHTML = '';
     arr.forEach((e, i) => {
       const t = qText(e), atts = qFiles(e), uploading = !!(e && e.uploads);
@@ -9391,11 +9333,12 @@ const Chat = (() => {
         const files = document.createElement('span'); files.className = 'queued-files';
         const g = document.createElement('span'); g.className = 'glyph'; g.setAttribute('aria-hidden', 'true');
         g.innerHTML = imgs ? SVG_IMAGE : SVG_FILE;
-        files.appendChild(g); files.appendChild(document.createTextNode((uploading ? 'uploading ' : '') + what));
+        files.appendChild(g); files.appendChild(document.createTextNode((atts.some(f => f.status === 'uploading') ? 'uploading ' : '') + what));
         pill.appendChild(files);
         const room = 400 - 60;
         pill.setAttribute('data-tip', (t ? '“' + (t.length > room ? t.slice(0, room - 1) + '…' : t) + '” · ' : '') + (uploading ? 'goes when its ' + what + ' finish uploading · ✕ takes it back to the message box' : 'joins the running task with its ' + what));
       }
+      if (e && e.hearing) pill.setAttribute('data-tip', 'goes when your last words are worked out · ✕ takes it back to the message box');
       pill.appendChild(x);
       strip.appendChild(pill);
     });
@@ -10245,19 +10188,28 @@ const Chat = (() => {
   // fault points at SETTINGS (fix the key) instead of a doomed retry; a capability denial points at SKILLS;
   // a non-retryable, non-actionable fault offers nothing (no blind retry). Falls back to a plain retry chip
   // when called without a verdict (legacy callers / unknowns), preserving the old behavior + value:'retry'.
-  function offerRetry(verdict) {
+  // `turn`: the failed reply when the chat is drawn again without its verdict. One in a chat that is too long gets no retry: it fails again.
+  function offerRetry(verdict, turn) {
     if (!log) return;
-    if (!verdict) { offerTryAgain(); diagAffordance(); return; }
+    if (!verdict) { if ((keptVerdict(turn) || {}).action !== 'newchat') offerTryAgain(); diagAffordance(); return; }
     // ADOPTION (Lane A): every error names its DOOR and opens the exact one. Friendly.actionButton maps the
     // verdict to { label, run } — capdenied -> BUILD MODE (with the named capability), auth/no-key -> the real key
     // field or "reconnect ChatGPT", model-not-found -> models. One source of truth; no local per-action ladder.
-    const btn = (typeof Friendly !== 'undefined' && Friendly.actionButton) ? Friendly.actionButton(verdict) : null;
-    if (btn) { choices([{ label: btn.label, value: verdict.action }], () => btn.run()); diagAffordance(verdict); return; }
+    if (errorDoor(verdict)) { diagAffordance(verdict); return; }
     if (verdict.retryable) { offerTryAgain(); diagAffordance(verdict); return; }
     // non-retryable with no destination: leave no primary chip rather than inviting a doomed re-run — but a stuck
     // user still gets the quiet bug-report affordance so they can grab a diagnostic readout in place.
     diagAffordance(verdict);
   }
+  /* A FAILED REPLY KEEPS ITS BUTTON (0.17 review, D10): nothing that is offered later takes it away, and a chat drawn again has it under
+     the same reply (keptDoor). There it is no offer waiting for an answer, so it holds no other beat back. */
+  function errorDoor(verdict) {
+    const btn = (verdict && typeof Friendly !== 'undefined' && Friendly.actionButton) ? Friendly.actionButton(verdict) : null;
+    if (btn) choices([{ label: btn.label, value: verdict.action }], () => btn.run(), { stays: true });
+    return !!btn;
+  }
+  function keptVerdict(turn) { return (typeof Friendly !== 'undefined' && Friendly.keptVerdict) ? Friendly.keptVerdict(turn) : null; }
+  function keptDoor(turn) { if (errorDoor(keptVerdict(turn))) clearChoices(); }
   // T3.9 — a SECONDARY, quiet "copy diagnostics for a bug report" affordance dropped under a failed turn, alongside
   // whatever recovery chip offerRetry rendered. Kept low-key (a subdued pill) so it never competes with the primary
   // action; one tap copies the sidecar-assembled, SECRET-FREE report (Diag.copy) so a user in a failure state can
@@ -10815,7 +10767,7 @@ const Chat = (() => {
     const text = String(args || '').trim();
     if (!text) return localLine('Usage: /steer <guidance>');
     if (text.length > 2000) return localLine('Direction not sent. Shorten it to 2,000 characters.');
-    const note = 'Steering note for the current task: ' + text;
+    const note = 'Steering note for the current task: ' + text, ws = activeWs;
     if (isBusy()) {
       // Address the live run by ID. If unavailable, keep the full instruction in the queue.
       const rid = (typeof Channels !== 'undefined' && Channels.runIdOf) ? Channels.runIdOf(activeWs.id) : null;
@@ -10824,9 +10776,9 @@ const Chat = (() => {
           .then(r => r.ok ? r.json().catch(() => null) : null)
           .then(j => {
             if (j && j.ok) localLine('Steering the live run — it will fold your note in on its next step.');
-            else steerQueueFallback(note);   // run already ended / buffer full → queue it
+            else steerQueueFallback(note, ws);   // run already ended / buffer full → queue it
           })
-          .catch(() => steerQueueFallback(note));
+          .catch(() => steerQueueFallback(note, ws));
         return;
       }
       return steerQueueFallback(note);
@@ -10836,11 +10788,12 @@ const Chat = (() => {
     // spend for a no-op; the sidecar's own /api/run/steer honestly 404s in this state and was never asked).
     localLine('Nothing is running to steer. Start a task first, or /queue <text> to stage it for the next run.');
   }
-  function steerQueueFallback(note) {
-    if (!activeWs) return;
-    const arr = queued.get(activeWs.id) || [];
-    arr.unshift(note); queued.set(activeWs.id, arr); renderQueued();
-    localLine('Steering note queued to run next.');
+  function steerQueueFallback(note, to) {   // to: the chat it was written in, which may not be the one on screen once the station has answered
+    const ws = to || activeWs;
+    if (!ws) return;
+    const arr = queued.get(ws.id) || [];
+    arr.unshift(note); queued.set(ws.id, arr); renderQueued();
+    if (isActiveWs(ws)) localLine('Steering note queued to run next.');
   }
   async function undoCommand() {
     if (!activeWs) return localLine('No active workstream.');
@@ -11619,8 +11572,8 @@ const Chat = (() => {
   }
   function insertSlashText(text, select) {
     if (!input) return false;
-    const directive = String(text || '');
-    input.value = directive; input.focus();
+    const directive = String(text || ''), typed = input.value.trim();   // typed while the station answered: it stays, after the draft
+    input.value = directive + (typed ? '\n' + typed : ''); input.focus();
     if (select === 'first-placeholder') {
       // a skill draft ends "Task: {task}" AFTER the recipe body, and a recipe body can contain braces of its own
       // (a JSON example); select the draft's own {task} slot so typing never overwrites the recipe
@@ -11693,6 +11646,7 @@ const Chat = (() => {
   const SERVER_SLASH_DOORS = { routine: ['▸ SCHEDULES', 'routines'], away: ['▸ AWAY WORK', 'away'] };
   let lastSaid = null;
   async function dispatchSlash(item, rawInput) {
+    const ws = activeWs, answered = ws && typeof Composer !== 'undefined' ? Composer.asking(ws.id, rawInput) : () => {};
     lastSaid = null;
     try {
       const r = await fetch('/api/slash/dispatch', {
@@ -11710,12 +11664,17 @@ const Chat = (() => {
       // the station ANSWERED no (a skill that was removed or pulled, gear not placed): remember its words, so the
       // caller reports what the station said instead of blaming the connection
       slashDispatchRefusal = (!r.ok || !j || !j.ok) && j && j.error ? { status: r.status, error: String(j.error) } : null;
+      // you opened another chat meanwhile: a command that acts on a chat never acts on that one (runSlash gives it back), and a draft goes to its own chat's box
+      if (activeWs !== ws && r.ok && j && j.ok && j.directive && j.directive.type !== 'say') {
+        if (j.directive.type === 'insert') Composer.put(ws.id, j.directive.text, []);
+        return j.directive.type === 'insert';
+      }
       const ok = !!(r.ok && j && j.ok && applySlashDirective(j.directive));
       const door = ok && lastSaid && item && Object.prototype.hasOwnProperty.call(SERVER_SLASH_DOORS, item.name) ? SERVER_SLASH_DOORS[item.name] : null;
       if (door) automateDoor(lastSaid, door[0], door[1]);
       lastSaid = null;
       return ok;
-    } catch (_) { slashDispatchRefusal = null; return false; }
+    } catch (_) { slashDispatchRefusal = null; return false; } finally { answered(); }
   }
   let slashDispatchRefusal = null;
   // the palette's command list is cached per gear set; installing, removing or switching a skill changes it, so the
@@ -11734,18 +11693,20 @@ const Chat = (() => {
       input.value = ''; autoGrowInput();
       return item.run(text);
     }
+    const ws = activeWs;
     if (item.name === 'steer' && rawInput.trim().replace(/^\/\S+\s*/, '').length > 2000) { closeSlash(); return localLine('Shorten /steer to 2,000 characters. Your text is still here.'); }
     input.value = ''; closeSlash(); autoGrowInput();   // consume the "/query"; a recipe's run() then refills the input
     if (typeof SFX !== 'undefined' && SFX.press) SFX.press();
     // Even before the catalog loads, give fallback commands without a local handler to the sidecar.
     const needsServer = item.serverBacked || typeof item.run !== 'function';
     if (needsServer && await dispatchSlash(item, rawInput)) return;
+    if (activeWs !== ws) return ws && Composer.back(ws.id, rawInput);   // not run: the chat it was typed in is not the one on screen any more
     if (needsServer && slashDispatchRefusal && item.source === 'skill') {
       // a skill command the station no longer offers: it was removed, pulled, or its gear isn't placed. Say that,
       // give the typed text back, and refresh the palette so the stale entry disappears.
       const why = slashDispatchRefusal.status === 409 ? 'its gear isn\'t placed for this agent right now' : 'that skill is no longer installed on this station';
       localLine('/' + item.name + ' can\'t be used: ' + why + '. Type "/" to see the skills you have.');
-      if (input && rawInput) { input.value = rawInput; autoGrowInput(); }
+      if (rawInput) Composer.back(ws.id, rawInput);
       invalidateSlashCatalog(); warmSlashCatalog();
       return;
     }
@@ -11935,7 +11896,7 @@ const Chat = (() => {
     let runToolsOk = 0, runDeliv = 0, thisRunId = null, streamLost = false;   // streamLost: the reply stream threw without a STOP — this page never saw its run end   // per-run work tally → the "rate the work" beat's size + delivery gate
     // this run's own station.control estop.engage came back OK (its result names the action): the halt it scheduled is what
     // cancels it a moment later, so its stop line says so and offers no TRY AGAIN (a retry would press the E-STOP again)
-    let runPressedEstop = false;
+    let runPressedEstop = false, runNotice = '';   // runNotice: what the station itself said of this run (agent.token's notice)
     let runStartedAt = 0;   // P3.2: this lead run's start wall-clock → the window claimCrew uses to attribute forwarded worker spend
     // the project root THIS run is sent with, captured once: the body, the live reply and every turn it persists use the
     // same value, so a session that joins a project mid-run (path.trust ALWAYS) never re-homes this run's files
@@ -12049,6 +12010,7 @@ const Chat = (() => {
         stationPlaced: (typeof World !== 'undefined' && World.stationCaps) ? World.stationCaps() : [],   // Class Loadouts (shared-gear): station-wide gear for SKILL availability — a desk-only specialist still gets its class skills when the STATION has the gear (tools stay room-scoped via `placed`)
         onRunId: (id, start) => { thisTurnId = TurnMerge.bindStart(ws.history, start, id, turnIds).turnId; liveRunTurns.set(ws.id, { turnId: thisTurnId, sourceRunId: id }); retirePriorRatings(ws.id); thisRunId = id; if (retryDirectiveTurn && !retryDirectiveTurn.sourceRunId) retryDirectiveTurn.sourceRunId = id; if (starterId) StarterStore.started(starterId, id); runStartedAt = Date.now(); try { RUN_META.set(id, { streamId: ws.id, focusVersion: runFocusVersion, isTask: !!isTask, title: (ws && ws.title) || '', directive: String(text || ''), correctionOf: correctionOf, intentOfferText: intentOfferText, fromRecipe: fromRecipe, recipeId: recipeId, agentId: ws.agentId || 'agent', rec: recClaimRun(id, ws.agentId || 'agent') }); if (RUN_META.size > 60) RUN_META.delete(RUN_META.keys().next().value); } catch (_) {} Channels.setRunId(ws.id, id, Date.now()); if (walkedToDesk && Channels.setStatus) Channels.setStatus(ws.id, 'working…'); if (isActiveWs(ws)) { syncStatus(); renderPresence(); } if (typeof Workstreams !== 'undefined') { Workstreams.appendRun(ws.id, id); if (typeof App !== 'undefined' && App.refreshRail) App.refreshRail(); } },
         onToken: d => { acc += d; Channels.appendToken(ws.id, d); if (d && d.indexOf('[steering] ') >= 0) { for (const t of steerEchoesOf(d)) runSteers.push({ text: t, ts: Date.now(), noteId: thisRunId ? sentNowIdFor(ws.id, thisRunId, t, runSteers) : '' }); if (thisRunId) markSentNowLanded(ws.id, thisRunId, d); autoSteerWait.delete(ws.id); steerQueued(ws.id); } if (isActiveWs(ws)) { if (activeLiveRow) activeLiveRow.append(d); if (!isTask) World.say(acc); } if (willSpeak) pushSpeech(false); App.refreshUsage(); },
+        onNotice: words => { runNotice = words; },
         onTerminalReset: () => { clearTimeout(speechTimer); speechTimer = null; speechPendingSince = 0; acc = ''; spokenIdx = 0; Channels.setAcc(ws.id, ''); },
         onUsage: (u) => { if (u && u.model) ranModel = u.model; App.refreshUsage(); },
         // COMMS-PREMIUM: the Channels store still records the pre-formatted STRING (replay/switch-survival is
@@ -12131,7 +12093,7 @@ const Chat = (() => {
           if (!retry) {
             const last = ws.history[ws.history.length - 1];
             if (last && last.role === 'user' && last.content === text) ws.history.pop();
-            if (isActiveWs(ws) && input) { input.value = text; autoGrowInput(); }
+            if (input && !goalContinuation) Composer.back(ws.id, text, attsIn);
           }
         } else {
         // NO RECONNECT WATCH HERE, whatever the words (night N2, 2026-10-15). This error is IN-BAND: the sidecar
@@ -12141,7 +12103,7 @@ const Chat = (() => {
         // transport throw site) and the catch below arms the watch on verdict.transport.
         persistPartial(ws, acc);
         if (isActiveWs(ws)) { if (activeLiveRow) activeLiveRow.error(v.userMessage, v.raw); }
-        ws.history.push(TurnMerge.ofTurn({ role: 'assistant', content: errorHistoryLine(v), error: true, ts: Date.now(), projectRoot: runRoot }, liveRunTurns.get(ws.id) || TurnMerge.sendIds([retryDirectiveTurn])));   // so the failure (and its real reason) survives a switch-back/reload — error:true keeps it off the model's wire
+        ws.history.push(TurnMerge.ofTurn({ role: 'assistant', content: errorHistoryLine(v), door: v.action ? { action: v.action, kind: v.kind, provider: v.provider, signedOut: v.signedOut } : undefined, error: true, ts: Date.now(), projectRoot: runRoot }, liveRunTurns.get(ws.id) || TurnMerge.sendIds([retryDirectiveTurn])));   // so the failure (and its real reason) survives a switch-back/reload — error:true keeps it off the model's wire
         goalStall = v.userMessage;
         // the run DIED in flight — settle its outcome (task-board truth: a dead run can never wear the DONE
         // chip). Guarded on thisRunId: no run started → nothing was filed, nothing to settle.
@@ -12367,7 +12329,7 @@ const Chat = (() => {
           ? Friendly.friendlyError(aborted ? new Error('connection dropped mid-reply') : e, null, { engineAlive: engineAlive })
           : { userMessage: aborted ? 'Lost the connection — try again.' : (e.message || String(e)), retryable: true, action: null, raw: (e && e.message) || String(e) };
         if (isActiveWs(ws)) { if (activeLiveRow) activeLiveRow.error(v.userMessage, v.raw); resolvePresence(ws, { error: true }); }
-        ws.history.push(TurnMerge.ofTurn({ role: 'assistant', content: errorHistoryLine(v), error: true, ts: Date.now(), projectRoot: runRoot }, liveRunTurns.get(ws.id) || TurnMerge.sendIds([retryDirectiveTurn])));   // keep a readable trace of the failure (never replayed to the model)
+        ws.history.push(TurnMerge.ofTurn({ role: 'assistant', content: errorHistoryLine(v), door: v.action ? { action: v.action, kind: v.kind, provider: v.provider, signedOut: v.signedOut } : undefined, error: true, ts: Date.now(), projectRoot: runRoot }, liveRunTurns.get(ws.id) || TurnMerge.sendIds([retryDirectiveTurn])));   // keep a readable trace of the failure (never replayed to the model)
         goalStall = v.userMessage;
         // This response stream died: the durable journal — not this error — decides whether the task resumes safely
         // or pauses for mutation review once the sidecar answers again. Armed on PROVENANCE (verdict.transport: the
@@ -12392,6 +12354,7 @@ const Chat = (() => {
       const stoppedHere = interrupted.has(ws.id);   // read before it is consumed: a join this reply asked for is dropped on a stop
       interrupted.delete(ws.id);   // consume the stop flag (whether or not it fired)
       stopSource.delete(ws.id);
+      if (runNotice) stationNotice(ws, runNotice, thisRunId);
       Channels.end(ws.id);
       if (thisRunId) { if (streamLost || interruptedStreams.has(ws.id)) releaseSentNow(ws.id, thisRunId, acc); else settleSentNow(ws.id, thisRunId, acc); }   // SEND NOW lines this run took are settled with it; one it never read goes next (a STOP already gave back the unread ones). A stream that DIED cannot know what its run read: it lets go of them and the station decides
       reconcileSentNow(ws);   // any line on disk this page no longer holds (released just now, or by a teardown) is asked about now
@@ -12574,6 +12537,8 @@ const Chat = (() => {
     // question is answered (short hold so the interview's closing line lands first, not under the deck).
     setTimeout(() => showNextTurnin(), 700);
   }
+  // which question is on screen: whose setup it is, its panel's question (dialogue.js) or its row of choices here (intake.js)
+  function setupQuestion() { return [interview, typeof Dialogue !== 'undefined' && Dialogue.asking ? Dialogue.asking() : null, [...activeChoiceRows][0]]; }
   function echoUser(text) { addUser(text); }
   // scaffold the COMMS input with a starter the Commander finishes typing (the awakening's open CONTEXT
   // question uses this so a chip seeds "what i'm building: …" instead of committing a half-empty answer).
@@ -12598,7 +12563,7 @@ const Chat = (() => {
   }
   // a row of tappable suggestion pills in COMMS; picking one (or typing) is an answer. onPick gets the item.
   function clearChoices() {
-    for (const r of Array.from(activeChoiceRows)) { if (r && r.parentNode) r.remove(); }
+    for (const r of Array.from(activeChoiceRows)) { if (r && r.stays) r.classList.add('kept'); else if (r && r.parentNode) r.remove(); }
     activeChoiceRows.clear();
   }
   function choices(items, onPick, opts) {
@@ -12617,6 +12582,7 @@ const Chat = (() => {
     // it.confirm (or it.skip) fires onPick — the confirm chip carries the picked values. Single-select
     // callers pass nothing and get byte-identical behavior.
     const multi = !!(opts && opts.multi);
+    const stays = rowEl.stays = !!(opts && opts.stays);   // a failed reply's own button (errorDoor): pressed as often as it is needed. Once answered or passed by it is .kept, which a spoken pick (voice-live.js) leaves alone
     const picked = new Set();
     let confirmBtn = null;
     // same face as the live clarify card's confirm chip — the count is the receipt for what a tap will send
@@ -12638,7 +12604,7 @@ const Chat = (() => {
           syncConfirm();
           return;
         }
-        done = true; activeChoiceRows.delete(rowEl); rowEl.remove(); if (typeof SFX !== 'undefined') SFX.press();
+        done = !stays; activeChoiceRows.delete(rowEl); if (stays) rowEl.classList.add('kept'); else rowEl.remove(); if (typeof SFX !== 'undefined') SFX.press();
         onPick(it.confirm ? Object.assign({}, it, { values: (items || []).filter(x => !x.skip && !x.confirm && picked.has(x.value)).map(x => x.value) }) : it);
       };
       if (multi && it.confirm) { confirmBtn = b; b.classList.add('confirm'); syncConfirm(); }

@@ -70,7 +70,8 @@
 
   // kind -> beginner-facing copy + whether a plain retry helps + where to send them instead.
   // action: 'settings' (fix the model key) · 'refit' (place the missing gear) · 'skills' (toggle a skill
-  //   family) · 'store' (top up managed credit) · 'budget' (SETTINGS › USAGE) · null (just retry / nothing).
+  //   family) · 'store' (top up managed credit) · 'budget' (SETTINGS › USAGE) · 'newchat' (an empty chat with the
+  //   same agent) · null (just retry / nothing).
   const KINDS = {
     // ONLY for a fault PROVEN local: the raw carries "sidecar http 5xx" (our own service answered 500). A
     // provider's 5xx/overloaded must never land here — a message naming a component owes proof it is at fault,
@@ -140,7 +141,7 @@
     capdenied:     { retryable: false, action: 'refit',    msg: "This task needed a tool this agent doesn't have on station yet — open BUILD MODE to place the gear it's missing." },
     timeout:       { retryable: true,  action: null,       msg: 'That took too long and timed out — try again.' },
     user_abort:    { retryable: false, action: null,       msg: 'Stopped.' },
-    context_overflow: { retryable: false, action: null,    msg: 'This conversation got too long for the model — start a fresh chat or shorten it.' },
+    context_overflow: { retryable: false, action: 'newchat', msg: 'This conversation got too long for the model — start a fresh chat or shorten it.' },
     model_not_found:  { retryable: false, action: 'settings', msg: "That model isn't available — pick a different one from the model dock in COMMS." },
     /* The StarNet credit relay refused this call's price: its ESTIMATE for the prompt ALONE is over its per-call ceiling
        ($10 by default at starnet-cloud b5582dd, and configurable there — sidecar/providers/errorClass.js
@@ -1392,11 +1393,25 @@
         // spend_unknown: SETTINGS › USAGE lists the interrupted runs to settle (or says restart) — the
         // only surface that clears the refusal. No retry chip rides with it: a retry hits the same refusal.
         return { label: '$ OPEN USAGE', run: () => openSettings('budget') };
+      case 'newchat':
+        // context_overflow: an empty chat where the long one is (its agent, project and room). What was typed in the long one stays there.
+        return { label: '+ New chat', run: () => { try { const w = Workstreams.active(); App.openWorkstream(Workstreams.startSession({ activate: false, agentId: w.agentId || 'agent', projectRoot: w.projectRoot, roomId: w.roomId }).id); } catch (_) {} } };
       case 'skills':
         return { label: '✦ OPEN SKILLS', run: () => { try { if (typeof StationUI !== 'undefined' && StationUI.openTerm) StationUI.openTerm('skills'); } catch (_) {} } };   // 'skills' aliases into ABILITIES ▸ SKILLS (NAV CONDENSE 2)
       default:
         return null;
     }
+  }
+
+  /* THE BUTTON A FAILED REPLY KEEPS (0.17 review, D10). Drawn again after a switch or a restart, a failed reply offered only a plain
+     retry, or nothing once something came after it. COMMS files with the reply what actionButton reads of its verdict (door); a reply
+     saved before that is known by its words. RELOAD is not kept: the page drawing the reply may be the reloaded one, and a try from a
+     page that is still stale offers it anew. Returns what actionButton takes, or null. */
+  function keptVerdict(turn) {
+    if (!turn || !turn.error) return null;
+    const said = String(turn.content || '').replace(/^⚠ /, ''), kind = Object.keys(KINDS).find(k => KINDS[k].msg === said);
+    const v = turn.door || (kind ? { action: KINDS[kind].action, kind: kind } : null);
+    return v && v.action && v.action !== 'reload' ? v : null;
   }
 
   /* WHO PAYS, in words (2026-12-10, refusal-payer lane): a spend-cap stop says whose money the run spends next to the cap
@@ -1415,7 +1430,7 @@
     return w ? ' (' + w + ')' : '';   // short so the 56-char toast (chat.js brief) keeps it whole
   }
 
-  return { friendlyError, actionButton, connectorDoor, connectorChipLabel, routeConsoleSearch, linkStartFailure, wakeCreditLine, explainStop, stopLine, STOP_EXPLAINERS, KINDS, CAP_INFO,
+  return { friendlyError, actionButton, keptVerdict, connectorDoor, connectorChipLabel, routeConsoleSearch, linkStartFailure, wakeCreditLine, explainStop, stopLine, STOP_EXPLAINERS, KINDS, CAP_INFO,
     CODE_TO_KIND, codeKind, STATION_CODE_TO_KIND, payerWords, payerClause,
     _internals: { providerFromRaw, kindFromRaw, isTransportLoss, isTransportThrow, isUpstreamFetchFailure, isUserAbort, REASON_TO_KIND, capFromRaw, capdeniedMessage, codexConnected, transportMessage, stationSentence } };
 });

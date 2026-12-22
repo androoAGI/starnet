@@ -21,7 +21,7 @@
 const SteeringMessage = require('../frontend/app/steering-message.js');
 
 /* A STEERING NOTE IS NOT PROSE (bug e903a199, 2026-10-23). The loop echoes a folded note as one token delta,
-   '\n[steering] <note>\n' (loop.js foldSteerNotes, and the NOT-applied notice at the run's end). COMMS draws that line
+   '\n[steering] <note>\n' (loop.js foldSteerNotes). COMMS draws that line
    as its own steer row; buffered raw in the channel hub it reached the phone as an internal marker glued between the
    answer before the note and the answer after it. joinReplyDelta keeps both answers and every word of the note, but
    writes the note as a readable line of its own ('↪ <note>', the same arrow the steer acknowledgement uses), with one
