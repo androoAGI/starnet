@@ -411,11 +411,16 @@ export class Station {
 
   words() { return this.js(`document.getElementById('chat-input').value`); }
   chatOpen() { return this.js(`(() => { const w = Workstreams.active(); return w ? { id: w.id, title: Workstreams.titleOf(w), agent: w.agentId || 'agent' } : null; })()`); }
+  /** Show an agent's chats in the crew list. A press on a row that is already open would fold them away, so its arrow is read first. */
+  async unfold(agent) {
+    const open = `[...document.querySelectorAll('#crew .crew-row')].some(r => r.innerText.toUpperCase().includes(${J(agent)}) && r.getAttribute('aria-expanded') === 'true')`;
+    for (let i = 0; i < 2 && !(await this.js(open)); i++) { await this.click('#crew .crew-row', agent, { left: true }); await this.until(open, 2000); }
+  }
   /** Open a chat by its name in the crew list, opening its agent's chats first when they are folded away. */
   async openChat(title, agent) {
     const open = `Workstreams.active() && Workstreams.titleOf(Workstreams.active()) === ${J(title)}`;
     if (await this.js(open)) return;
-    if (!(await this.sees('.ws-row .ws-title', title, { exact: true }))) await this.click('#crew .crew-row', agent, { left: true });
+    if (!(await this.sees('.ws-row .ws-title', title, { exact: true }))) await this.unfold(agent);
     await this.click('.ws-row .ws-title', title, { exact: true, left: true });
     this.did[this.did.length - 1] = 'opened the chat "' + title + '"';
     if (!(await this.until(open, 4000))) throw new CannotDo(`the chat "${title}" did not open`);
@@ -552,7 +557,7 @@ async function habitOwnWords(me) {
     let mine = null;
     if (home === 'rhea') {
       const row = `.ws-row[data-id="${rheaChat}"],.ws-row[data-session="${rheaChat}"]`;
-      if (!(await me.sees(row))) await me.click('#crew .crew-row', 'RHEA', { left: true });   // once: a second press folds her chats away again
+      if (!(await me.sees(row))) await me.unfold('RHEA');
       await me.click(row, null, { left: true });
       await me.until(`Workstreams.activeId() === ${J(rheaChat)}`, 4000); await sleep(150);
       mine = await me.words();
