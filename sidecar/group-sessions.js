@@ -17,6 +17,13 @@ function fail(message, status = 400) { throw Object.assign(new Error(message), {
 function identifier(x) { const s = String(x || ''); if (!/^[\w-]{1,64}$/.test(s)) fail('Invalid identifier'); return s; }
 function text(x, max = 100000) { const s = String(x || ''); if (s.length > max) fail('Text too long'); return s; }
 
+// the agents' word a turn's request answers ("yes" to "Shall I draft it?"): that participant's own since you last wrote, else the last one there
+function askedBefore(g, t) {
+  const all = g.messages; let at = all.findIndex(m => m.id === t.origin) - 1;
+  while (at >= 0 && all[at].author === 'user') at--;
+  const last = all[at]; while (at >= 0 && all[at].author !== 'user' && all[at].author !== t.agentId) at--;
+  return String((all[at]?.author === t.agentId ? all[at] : last)?.content || '');
+}
 function makeGroupSessions(d) {
   const store = makeDurableJsonStore({ fs: d.fs, path: d.path, fileFor: () => d.path.join(d.root, 'group-sessions.json') });
   const workers = new Map();
@@ -946,4 +953,4 @@ function makeGroupSessions(d) {
     close: () => { closed = true; clearInterval(monitor); for (const ac of controllers.values()) ac.abort(); }
   };
 }
-module.exports = { makeGroupSessions };
+module.exports = { makeGroupSessions, askedBefore };
