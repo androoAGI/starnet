@@ -10,7 +10,7 @@
          full repo path;
      (b) http and e2e tests that name the module's basename or one of its route strings ('/api/...');
      (c) tests that name a TOOL NAME the changed module registers (name: 'x.y'), in dotted form and in the x_y wire
-         form the model sees. Ranked by how many of the names a test uses, and capped;
+         form the model sees. Ranked by how many of the names a test uses, then by how often it uses them, and capped;
      (d) a SMOKE fallback, the head of the rules tier (scripts/test-rules.mjs), which is ALWAYS included, so a change
          no rule recognises still gets the cheap rule tests and the selection is never empty.
    The map only widens. It is advisory: it never replaces test:fast / test:http.
@@ -62,7 +62,7 @@ export function toolNames(text) {
   return out;
 }
 
-const wordRe = name => new RegExp('(?<![\\w.])' + escapeRe(name) + '(?![\\w])');
+const wordRe = (name, flags) => new RegExp('(?<![\\w.])' + escapeRe(name) + '(?![\\w])', flags);
 
 /* Every repo-relative path a test can reach by require/import: its own specifiers, and those of the test helpers it
    loads (two levels). Paths come back as written, extension unresolved: the matcher tries the extensions. */
@@ -139,14 +139,16 @@ export function selectTests({ changed, tests, read, disable, smokeSize = SMOKE_S
     if (!off.has('c') && typeof text === 'string' && isCode) {
       const names = toolNames(text);
       if (names.size) {
-        const forms = [...names].map(([dotted, wire]) => [wordRe(dotted), wordRe(wire)]);
+        const forms = [...names].map(([dotted, wire]) => [wordRe(dotted, 'g'), wordRe(wire, 'g')]);
+        const uses = (s, re) => (s.match(re) || []).length;
         const scored = [];
         for (const t of list) {
-          let n = 0;
-          for (const [d, w] of forms) if (d.test(t.text) || w.test(t.text)) n++;
-          if (n) scored.push({ file: t.file, n, web: WEB_NAME.test(t.file) ? 1 : 0 });
+          let n = 0, often = 0;
+          for (const [d, w] of forms) { const k = uses(t.text, d) + uses(t.text, w); if (k) { n++; often += k; } }
+          if (n) scored.push({ file: t.file, n, often, web: WEB_NAME.test(t.file) ? 1 : 0 });
         }
-        scored.sort((x, y) => (y.n - x.n) || (y.web - x.web));
+        // never by list order: two new tests that name a tool in passing pushed the one that drives it past the cap (12-21)
+        scored.sort((x, y) => (y.n - x.n) || (y.web - x.web) || (y.often - x.often));
         for (const s of scored.slice(0, capC)) add(s.file, 'c');
       }
     }
