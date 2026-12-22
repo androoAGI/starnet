@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Keyboard shortcuts — StarNet Docs</title>
-<meta name="description" content="Every keyboard shortcut StarNet actually binds: fullscreen, text size, the nine BUILD MODE tools, undo and redo, camera keys, and window navigation.">
+<meta name="description" content="The keyboard shortcuts in StarNet: fullscreen, text size, the nine BUILD MODE tools, undo and redo, camera keys, and window navigation.">
 <link rel="canonical" href="https://starnetos.com/docs/shortcuts.html">
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <link rel="stylesheet" href="docs.css?v=20261210-dash">
@@ -86,23 +86,25 @@
   </aside>
   <main class="docs-main" id="main-content" tabindex="-1">
 <h1>Keyboard shortcuts</h1>
-<p class="doc-sub">// every key the app actually binds &mdash; nothing aspirational</p>
-<p>This list is read off the shipped code. If a key isn&rsquo;t here, the app doesn&rsquo;t bind it. Most things in StarNet are clicks by design; the keys below are the ones worth memorising.</p>
+<p class="doc-sub">// the keys the app really has &mdash; nothing aspirational</p>
+<p>This list is read off the shipped code. Most things in StarNet are clicks by design; the keys below are the ones worth memorising.</p>
 
 
 <h2 id="anywhere-in-the-station">Anywhere in the station</h2>
 <div class="keys">
   <div class="keyrow"><span class="kd">Toggle fullscreen</span><span class="kk"><kbd>F11</kbd></span></div>
+  <div class="keyrow"><span class="kd">HUD mode on / off</span><span class="kk"><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Shift</kbd><span class="plus">+</span><kbd>H</kbd></span></div>
   <div class="keyrow"><span class="kd">Close the open window (inside a text field, blurs the field first)</span><span class="kk"><kbd>Esc</kbd></span></div>
   <div class="keyrow"><span class="kd">Leave CINEMA camera mode</span><span class="kk"><kbd>Esc</kbd></span></div>
-  <div class="keyrow"><span class="kd">End a Live Voice session</span><span class="kk"><kbd>Esc</kbd></span></div>
+  <div class="keyrow"><span class="kd">End a Live Voice conversation</span><span class="kk"><kbd>Esc</kbd></span></div>
   <div class="keyrow"><span class="kd">Advance a dialogue beat (also skips the typewriter)</span><span class="kk"><kbd>Space</kbd> / <kbd>Enter</kbd></span></div>
+  <div class="keyrow"><span class="kd">On the first screen: hold to awaken your agent</span><span class="kk">hold <kbd>Space</kbd> / <kbd>Enter</kbd></span></div>
   <div class="keyrow"><span class="kd">Move focus between controls inside a window</span><span class="kk"><kbd>Tab</kbd> / <kbd>Shift</kbd><span class="plus">+</span><kbd>Tab</kbd></span></div>
   <div class="keyrow"><span class="kd">Text size bigger / smaller / back to AUTO</span><span class="kk"><kbd>Ctrl</kbd><span class="plus">+</span><kbd>=</kbd> / <kbd>Ctrl</kbd><span class="plus">+</span><kbd>&minus;</kbd> / <kbd>Ctrl</kbd><span class="plus">+</span><kbd>0</kbd></span></div>
 </div>
 
 <h2 id="refit-station-build-mode">BUILD MODE</h2>
-<p>These are live only while BUILD MODE is open and you are not typing in a field. Open it from the bottom bar: <b>&#9874; BUILD &rsaquo; BUILD MODE</b>. There is no hotkey to open BUILD MODE itself.</p>
+<p>These are live only while BUILD MODE is open and you are not typing in a field. Press <b>BUILD</b> on the station view to open it. When the station is tucked away, the <b>BUILD</b> key moves to the bottom bar. There is no hotkey to open BUILD MODE itself.</p>
 <div class="keys">
   <div class="keyrow"><span class="kd"><b>SELECT</b> &mdash; click to select &middot; drag a machine onto another to belt them &middot; drag a selected piece onto open floor to move it</span><span class="kk"><kbd>0</kbd></span></div>
   <div class="keyrow"><span class="kd"><b>ROOM</b> &mdash; click to place, drag to size</span><span class="kk"><kbd>1</kbd></span></div>
@@ -114,7 +116,7 @@
   <div class="keyrow"><span class="kd"><b>COPY</b> &mdash; click a room or prop to copy it, then click to stamp copies</span><span class="kk"><kbd>8</kbd></span></div>
   <div class="keyrow"><span class="kd"><b>CONVEYOR LINES</b> &mdash; choose a ready-made line, then click clear floor to place it</span><span class="kk"><kbd>9</kbd></span></div>
 </div>
-<h3 id="conveyor-hand">Conveyors tab: the hand</h3><p>On this tab, keys <kbd>1–8</kbd> replace the ROOM–COPY keys above: BAY, INBOX, OUTBOX, SPLITTER, MERGER, JOINER, FILTER, LOOP. Press the held piece’s key again to put it down. <kbd>0</kbd> and <kbd>9</kbd> work on every tab.</p><div class="keys">
+<h3 id="conveyor-hand">Conveyors tab: the hand</h3><p>On this tab, keys <kbd>1–8</kbd> replace the ROOM–COPY keys above: WORKSTATION, INBOX, OUTBOX, SPLITTER, MERGER, JOINER, FILTER, LOOP. Press the held piece’s key again to put it down. <kbd>0</kbd> and <kbd>9</kbd> work on every tab.</p><div class="keys">
 <div class="keyrow"><span class="kd">Flip the corner of a belt you are dragging</span><span class="kk"><kbd>R</kbd></span></div>
 <div class="keyrow"><span class="kd">Branch a belt: a SPLITTER lands where you pressed; let go on a machine, another belt, or empty floor (then pick what goes there)</span><span class="kk">Drag a belt&rsquo;s middle</span></div>
 <div class="keyrow"><span class="kd">Reshape a placed belt through a point (<kbd>R</kbd> flips the corner)</span><span class="kk"><kbd>Ctrl</kbd> + drag a belt</span></div>
@@ -144,14 +146,17 @@
 
 <h2 id="comms-and-windows">COMMS and windows</h2>
 <div class="keys">
-  <div class="keyrow"><span class="kd">Complete a slash command in the composer</span><span class="kk"><kbd>Tab</kbd></span></div>
-  <div class="keyrow"><span class="kd">Run the slash command</span><span class="kk"><kbd>Enter</kbd></span></div>
-  <div class="keyrow"><span class="kd">On a consent prompt: &ldquo;use your judgment&rdquo; (ask) / &ldquo;deny&rdquo; (permission)</span><span class="kk"><kbd>Esc</kbd></span></div>
+  <div class="keyrow"><span class="kd">Send your message / add a line</span><span class="kk"><kbd>Enter</kbd> / <kbd>Shift</kbd><span class="plus">+</span><kbd>Enter</kbd></span></div>
+  <div class="keyrow"><span class="kd">Stop the reply that is running, from the message box</span><span class="kk"><kbd>Esc</kbd></span></div>
+  <div class="keyrow"><span class="kd">Bring back a message you sent, from an empty message box</span><span class="kk"><kbd>&uarr;</kbd></span></div>
+  <div class="keyrow"><span class="kd">Browse slash commands</span><span class="kk"><kbd>/</kbd></span></div>
+  <div class="keyrow"><span class="kd">Run the selected slash command</span><span class="kk"><kbd>Enter</kbd> / <kbd>Tab</kbd></span></div>
+  <div class="keyrow"><span class="kd">On a question card: &ldquo;use your judgment&rdquo;. On an approval card: deny.</span><span class="kk"><kbd>Esc</kbd></span></div>
   <div class="keyrow"><span class="kd">Close an image lightbox</span><span class="kk"><kbd>Esc</kbd></span></div>
-  <div class="keyrow"><span class="kd">RECRUITMENT BAY: focus the class search</span><span class="kk"><kbd>/</kbd></span></div>
-  <div class="keyrow"><span class="kd">RECRUITMENT BAY: step back a view / close</span><span class="kk"><kbd>Esc</kbd></span></div>
-  <div class="keyrow"><span class="kd">Workstream rail: move, jump to ends, open</span><span class="kk"><kbd>&uarr;</kbd><kbd>&darr;</kbd> <kbd>Home</kbd><kbd>End</kbd> <kbd>Enter</kbd></span></div>
-  <div class="keyrow"><span class="kd">Workstream / project row menu</span><span class="kk"><kbd>Shift</kbd><span class="plus">+</span><kbd>F10</kbd></span></div>
+  <div class="keyrow"><span class="kd">CREW &rsaquo; RECRUIT: focus the class search</span><span class="kk"><kbd>/</kbd></span></div>
+  <div class="keyrow"><span class="kd">CREW &rsaquo; RECRUIT: step back a view / close</span><span class="kk"><kbd>Esc</kbd></span></div>
+  <div class="keyrow"><span class="kd">The chat list on the left: move, jump to the ends, open</span><span class="kk"><kbd>&uarr;</kbd><kbd>&darr;</kbd> <kbd>Home</kbd><kbd>End</kbd> <kbd>Enter</kbd></span></div>
+  <div class="keyrow"><span class="kd">The menu of a chat or project in that list; on an agent, their page in CREW</span><span class="kk"><kbd>Shift</kbd><span class="plus">+</span><kbd>F10</kbd></span></div>
 </div>
 
 <h2 id="on-these-docs-pages">On these docs pages</h2>

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Messaging channels — StarNet Docs</title>
-<meta name="description" content="Talk to your StarNet agents from Telegram, Discord, Slack, Matrix or Signal: give orders from your phone, stay the only one in control, stop everything remotely.">
+<meta name="description" content="Talk to your StarNet agents from Telegram, Discord, Slack, Matrix or Signal: give orders from your phone, stay the only one in control, stop a task remotely.">
 <link rel="canonical" href="https://starnetos.com/docs/guides/channels.html">
 <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
 <link rel="stylesheet" href="guides.css?v=20261210-dash">
@@ -95,10 +95,10 @@
 <h2 id="it-s-just-a-chat"><span class="h-num">01</span>It&rsquo;s just a chat</h2>
 <p class="lede">Your agents live in your chat app, like any other contact.</p>
 <p>Message them the way you&rsquo;d message a person: give an order, ask what&rsquo;s going on, change your mind halfway. They answer in the same chat, and the finished work lands there too. Meanwhile the actual work happens on your computer at home &mdash; the phone is just how you talk to them.</p>
-<p>Works from <b>Telegram, Discord, Slack, Matrix or Signal</b> &mdash; whichever you already use.</p>
+<p>Works from <b>Telegram, Discord, Slack, Matrix or Signal</b> &mdash; whichever you already use. Prefer no bot? <b>StarNet Remote</b> opens your station on your phone: turn on <b>REMOTE ON</b> in <b>SYSTEM &rsaquo; SETTINGS &rsaquo; REMOTE</b> and press <b>PAIR A PHONE</b>.</p>
 <h2 id="hook-one-up"><span class="h-num">02</span>Hook one up</h2>
 <ol class="buildsteps">
-<li><div class="b-text"><span class="b-title">Open BUILD &rsaquo; CONNECT &rsaquo; CHANNELS</span><p>Find the channel you want and connect it. Each one walks you through its own short setup.</p></div><div class="b-shot"><div class="b-cap">each channel has its own card</div></div></li>
+<li><div class="b-text"><span class="b-title">Open CONNECT &rsaquo; CHANNELS</span><p>Find the channel you want and connect it. Each one walks you through its own short setup.</p></div><div class="b-shot"><div class="b-cap">each channel has its own card</div></div></li>
 <li><div class="b-text"><span class="b-title">Prove it&rsquo;s you</span><p>Press <b>PAIR OWNER</b> and send the one-time <code>/pair</code> code it shows to your bot (it expires in 10 minutes). That pairs your account as the <b>owner</b>. Only the owner can give the station work &mdash; strangers who find the bot get nothing.</p></div><div class="b-shot"><div class="b-cap">one-time pairing</div></div></li>
 <li><div class="b-text"><span class="b-title">Say something</span><p>Ask &ldquo;what are you working on?&rdquo; or hand over a task. The reply comes back in the chat, from the agent, like a coworker texting you back.</p></div><div class="b-shot"><div class="b-cap">that&rsquo;s the whole trick</div></div></li>
 </ol>
@@ -106,10 +106,10 @@
 <div class="whys">
 <div class="why"><div class="w-title">Only you</div><p>Your account is paired as the owner. In a direct chat, nobody else can reach your station.</p></div>
 <div class="why"><div class="w-title">Groups stay shut until you open them</div><p>Add the bot to a group and it stays silent until you send <b>/allow</b> there. Then it answers anyone who @mentions it or replies to it &mdash; every answer is a real run &mdash; and <b>/deny</b> closes the group again. Shell commands never run from a group.</p></div>
-<div class="why"><div class="w-title">Stop a task remotely</div><p>Send the stop command from your phone to interrupt the current task in that chat.</p></div>
+<div class="why"><div class="w-title">Stop a task remotely</div><p>Send <b>/stop</b> from your phone to interrupt the current task in that chat.</p></div>
 <div class="why"><div class="w-title">Budgets still bind</div><p>A job from your phone obeys the same spending caps as one started at the keyboard.</p></div>
 </div>
-<div class="tip"><span class="lbl">// THE 3AM TEST</span>Text an order before bed. Your agents work it overnight. The finished thing is sitting in the chat when you wake up.</div>
+<div class="tip"><span class="lbl">// THE 3AM TEST</span>Leave StarNet open and text an order before bed. Your agents work it overnight. The finished thing is sitting in the chat when you wake up. While StarNet is closed, nothing runs: open it, then send the message again.</div>
 <h2 id="where-next"><span class="h-num">04</span>Where next</h2>
 <div class="quest-grid">
 <a class="quest" href="crew.html"><div class="q-thumb"><svg viewBox="0 0 220 112" role="img" aria-label="An agent desk with a PC and shared gear"><rect class="d-machine" x="20" y="20" width="60" height="60"/><rect class="d-inner" x="28" y="61" width="44" height="9"/><circle class="d-led blink" cx="35" cy="35" r="4"/><rect class="d-plate" x="46" y="29" width="26" height="12"/><rect class="d-machine d-lit" x="88" y="34" width="30" height="30"/><rect class="d-machine" x="150" y="10" width="36" height="36"/><rect class="d-machine" x="150" y="58" width="36" height="36"/><g class="d-sub"><text x="103" y="84" text-anchor="middle">PC</text></g><g class="d-sub"><text x="168" y="58" text-anchor="middle">FILES</text></g><g class="d-sub"><text x="168" y="106" text-anchor="middle">WEB</text></g></svg></div><div class="q-body"><span class="q-title">YOUR CREW &amp; THEIR GEAR</span><p class="q-blurb">Who you&rsquo;re texting: your agents, and what the gear you place lets them do.</p><div class="q-tags"><span class="tag">~4 MIN</span></div></div></a>
