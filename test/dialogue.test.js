@@ -141,4 +141,58 @@ A.ok(/function closePanel\(\) \{[\s\S]{0,600}clearTimeout\(inkTimer\)/.test(dlgS
   A.eq(s.find('fnv-detail')[0].textContent,'my turn','their own answer is retained');
   s.D.close();
 }
+/* ENTER ACCEPTS ONLY WHAT THEY MEANT TO SEND (0.17 review B6): holding Enter, or tapping it to get through setup, accepted a goal
+   that arrived filled in and was never read. One held key is one press, and a filled-in box takes an Enter of its own. */
+{
+  const s = require('./helpers/comms-dom').station({globals:{performance:{now:()=>1000}}});
+  let now = 100000; s.ctx.clock = () => now;
+  require('node:vm').runInContext('Date.now = () => clock();', s.ctx);
+  const ev = (key, more) => Object.assign({ key, target: s.body, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() {} }, more);
+  const box = () => s.find('fnv-custom-in')[0];
+  const enter = more => { const e = ev('Enter', Object.assign({ target: box() }, more)); if (box()) box().dispatch('keydown', e); return e; };
+  const write = words => { if (box()) { box().value = words; box().dispatch('input'); } };
+  const winKey = (key, more) => { const e = ev(key, more); s.windowKey(e); return e; };
+  let got = null;
+  const ask = cfg => { got = null; s.D.node(cfg).then(r => { got = r; }); };
+  const left = () => (box() ? 'still open' : 'sent');
+  const GOAL = { lines: 'the goal?', allowCustom: true, customFirst: true, customValue: 'Send every update by Friday.', submitLabel: 'That’s my goal →', options: [{ label: 'Not now', skip: true }] };
+  s.D.open({ name: 'VESPER', meeting: true });
+
+  ask(GOAL);
+  for (let n = 0; n < 40; n++) { now += 33; enter({ repeat: n > 0 }); }
+  A.eq(left(), 'still open', 'a held Enter does not accept a filled-in box');
+  for (let n = 0; n < 14; n++) { now += 300; enter(); }
+  A.eq(left(), 'still open', 'nor does Enter tapped on the way through');
+  A.ok(enter().defaultPrevented, 'and an ignored Enter adds no line to the answer');
+  now += 1000; enter();
+  A.eq(left(), 'sent', 'an Enter of its own, a second later, does');
+
+  ask(GOAL); now += 999; enter(); A.eq(left(), 'still open', 'the box has to be on screen for a second first');
+  now += 1000; enter({ repeat: true }); A.eq(left(), 'still open', 'a held key never counts as that press');
+  write('Send every update by noon.'); enter();
+  A.eq(left(), 'sent', 'once they have typed in it, their Enter sends it at once');
+  ask(GOAL); if (box()) s.find('fnv-custom-send')[0].click(); A.eq(left(), 'sent', 'and its key always works at once');
+  ask(GOAL); A.ok(s.D.answer('my own words') && left() === 'sent', 'as does an answer typed in the message box');
+  ask({ lines: 'why?', allowCustom: true, customFirst: true });
+  write('because'); enter({ repeat: true }); A.eq(left(), 'still open', 'an empty box ignores a held key too');
+  enter(); A.eq(left(), 'sent', 'and sends a typed answer on the first press');
+
+  // the ✎ box that opens in place of a list
+  const PATH = { lines: 'the steps?', allowCustom: true, customLabel: 'edit it', customValue: 'One step', options: [{ label: 'yes', value: 'yes' }, { label: 'no', value: 'no' }] };
+  ask(PATH); winKey('Enter', { repeat: true }); A.ok(!box(), 'a held Enter does not open it');
+  winKey('Enter'); A.ok(!!box(), 'one press does');
+  now += 200; enter(); A.eq(left(), 'still open', 'the next tap does not accept what it was filled with');
+  now += 1000; enter(); A.eq(left(), 'sent', 'a press of its own does');
+
+  // a list, a line being typed, and a line waiting to be read
+  ask(PATH); const held = winKey('1', { repeat: true });
+  A.ok(s.find('fnv-opt').length === 3 && held.defaultPrevented, 'a held number picks nothing on the next list');
+  winKey('1'); A.eq(s.find('fnv-opt').length, 0, 'one press picks');
+  s.D.say('read me'); A.ok(s.panel().classList.contains('fnv-wait'), 'a line waits to be read');
+  const again = winKey('Enter', { repeat: true });
+  A.ok(s.panel().classList.contains('fnv-wait') && again.defaultPrevented, 'a held Enter does not pass it, not even through a focused key');
+  A.ok(!winKey('Tab', { repeat: true }).defaultPrevented && !winKey('Enter', { repeat: true, target: s.input }).defaultPrevented, 'other keys, and the message box, are left alone');
+  winKey('Enter'); A.ok(!s.panel().classList.contains('fnv-wait'), 'one press does');
+  s.D.close();
+}
 A.report('dialogue.test');

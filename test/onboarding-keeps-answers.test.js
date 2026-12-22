@@ -8,6 +8,7 @@
      B3  editing the suggested mission threw away every answer of the conversation.
      B4  a model that failed cost the answer: half a minute of "thinking", then setup began again without it.
      B5  a goal typed in quick setup was swapped for "just exploring" when it sounded vague, and the talk dropped vague answers.
+     B6  holding or tapping Enter to get through setup accepted a goal that came filled in and was never read.
 
    The REAL dialogue.js, onboarding.js, wakemind.js, dossier stores and failure wording run on the small COMMS column, and every
    write goes through app.js's own applyAgentConfig. The person is driven through the controls on screen (type, press a key by its
@@ -329,6 +330,34 @@ const A1 = 'I write client updates by hand every Friday.', A2 = 'Three clients, 
       A.eq(t.log.armed, [task], 'B5: the task they typed is their first task, whole');
       A.ok(t.goals().concat(t.docs().context.split('\n\n')).includes(task), 'B5: and the dossier holds every word of it (' + task.length + ' letters)');
     }
+  }
+
+  /* ---------- B6. Enter held or tapped through setup stops at the goal that came filled in ---------- */
+  for (const [how, every, repeat] of [['held', 33, true], ['tapped', 150, false]]) {
+    const t = await sit({}).begin();
+    let now = 5e6; t.s.ctx.clock = () => now; vm.runInContext('Date.now = () => clock();', t.s.ctx);
+    // the browser's own route: a text box gets the key, else the page does
+    const enter = async rep => {
+      now += every;
+      const target = t.box() || t.s.body, ev = { key: 'Enter', repeat: rep, target, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() {} };
+      if (t.box()) t.box().dispatch('keydown', ev);
+      if (!ev.defaultPrevented) t.s.windowKey(ev);
+      await settle();
+    };
+    await t.press('A short conversation');
+    await t.say(A1); await t.say(A2);
+    await t.press('Keep this mission');
+    t.s.find('fnv-opt').find(b => /Wait for me/.test(b.textContent)).click(); await settle();   // its acknowledgement is on screen
+    for (let n = 0; n < 40; n++) await enter(repeat && n > 0);
+    if (repeat) {
+      A.eq(t.log.goals, [], 'B6: Enter held through setup accepts no goal');
+      await t.readOn();
+      for (let n = 0; n < 40; n++) await enter(true);
+    }
+    A.eq([t.question(), t.box() && t.box().value], ['should i plan quests for this goal? you can narrow it to one milestone.', 'Help me send every client update by Friday noon.'], 'B6: Enter ' + how + ' through setup stops at the filled-in goal');
+    A.eq([t.log.goals, t.log.taught], [[], undefined], 'B6: which is not accepted');
+    now += 1000; await enter(false); await t.readOn();
+    A.eq(t.log.goals, ['Help me send every client update by Friday noon.'], 'B6: an Enter of its own, once they have stopped, accepts it');
   }
   A.report('onboarding-keeps-answers');
 })().catch(e => { console.error(e && e.stack || e); process.exit(1); });
