@@ -1821,6 +1821,7 @@ test/work-stale-draft.test.js
 test/work-two-windows.test.js
 test/work-needs-desk.test.js
 test/work-keeps-place.test.js
+test/work-unsaved-listed.test.js
 test/improve.test.js
 test/improve-call.test.js
 test/improve-commit.test.js

@@ -97,6 +97,7 @@ const WorkflowStrip = (() => {
     // the open view: only a run that took it, or the person, clears it.
     const inboxes=new Map();
     const held=()=>d && inboxes.get(d.slot);
+    const unsent=key=>!!inboxes.get(key)?.text.trim();
     function openInput() {
       const input=held() || {text:'',sent:false};
       inboxes.set(d.slot,input);
@@ -469,9 +470,11 @@ const WorkflowStrip = (() => {
       }
       for (const l of [...f.lines.filter(l=>l.route),...f.lines.filter(l=>!l.route).reverse()]) {
         const j=S.jobs?.find(j=>j.entry!=='steptest' && j.line===l.key), mode=routeMode(l);
-        if (mode==='archived' && !drafts.has(l.key) || mode==='past' && j?.status!=='running' && !pending(l.key)) continue;
+        const working=j?.status==='running'||pending(l.key), over=mode==='past' && !working;
+        // A workflow that is over stays listed while words typed in it are waiting.
+        if ((mode==='archived' || over && !unsent(l.key)) && !drafts.has(l.key)) continue;
         const state=j?.continuation ? WorkHome.checkpointStatus(j) : j?.status;
-        const status=mode==='once' && !j && !pending(l.key)?'Check run':drafts.has(l.key)?'Unsaved changes':j?.status==='running'||pending(l.key)?'Working':
+        const status=mode==='once' && !j && !pending(l.key)?'Check run':drafts.has(l.key)?'Unsaved changes':working?'Working':over?'Unsaved':
           state==='held'||state==='pending'||j?.unapproved||j?.from?.unapproved?'Needs review':
           j?.status==='delivered' && j.appDelivery?.state==='failed'?'App save failed':
           l.route && !l.ready.ready?'Needs computer':shapeChanged(l,l.route?.row.tasks.length)?'Update conveyor':l.route?.displaced?'Check layout':j?.status==='delivered'?'Result ready':j?.status || 'Saved';
@@ -1326,7 +1329,9 @@ const WorkflowStrip = (() => {
             const hit=M.target([l],matchKeys.get(l.key));
             if (hit) return loadLine(l,hit.index,hit.result);
           }
-          return l?.route && j?.status==='delivered' && !drafts.has(l.key)?loadLine(l,l.steps.length-1,true,j.id):loadLine(l);
+          if (l?.route && j?.status==='delivered' && !drafts.has(l.key)) loadLine(l,l.steps.length-1,true,j.id); else loadLine(l);
+          if (routeMode(l)==='past' && !d.dirty && unsent(l.key) && !running()) inbox();
+          return;
         }
         if (!d) return;
         if (a==='repeat' || a==='templates' || a==='editor') {
