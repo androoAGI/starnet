@@ -655,6 +655,8 @@ pub(crate) async fn starnet_erase_everything(
             return Err("StarNet is shutting down - nothing was erased".to_string());
         }
         let _recovery = begin_recovery(st)?;
+        // Closing StarNet from here on waits for the end of this function (wait_for_erase).
+        let _erasing = st.erase_hold.begin();
         log_startup(
             &st.startup_log,
             "erase: ERASE EVERYTHING confirmed by the user",

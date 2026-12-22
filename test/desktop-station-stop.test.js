@@ -72,6 +72,17 @@ A.ok(/stop_station\(state, StopHow::Ask/.test(rustFn(main, 'stop_sidecar_gracefu
 A.ok(/stop_station\(st, StopHow::Ask, "restart"\)/.test(rustFn(main, 'starnet_restart_sidecar')), 'RESTART STATION SERVICE stops through the routine (graceful first)');
 A.ok(/let stopped_pid = stop_station\(st, StopHow::Ask, "fresh start"\)/.test(rustFn(main, 'starnet_start_fresh')), 'START FRESH stops through the routine and keeps the stopped pid for the claim check');
 A.ok(/stop_sidecar_gracefully\(st\)/.test(rustFn(main, 'starnet_erase_everything')), 'ERASE stops through the routine');
+// ---- a quit never cuts ERASE EVERYTHING short: nothing on the next launch would finish it ----
+const erase = rustFn(main, 'starnet_erase_everything');
+A.ok(/let _erasing = st\.erase_hold\.begin\(\);/.test(erase) && erase.indexOf('erase_hold.begin()') < erase.indexOf('stop_sidecar_gracefully(st)'),
+  'the erase holds the quit from before it stops the station until it returns');
+const quit = rustFn(main, 'drain_and_kill_sidecar');
+A.ok(/wait_for_erase\(state\);/.test(quit) && quit.indexOf('wait_for_erase(state)') < quit.indexOf('shutting_down.store(true'),
+  'every full quit (window close, tray Quit, an unrevealable instance) waits for a running erase before it shuts anything down');
+const close = rustFn(main, 'decide_close');
+A.ok(close.indexOf('wait_for_erase(st)') > close.indexOf('"close-to-tray preference"') && close.indexOf('wait_for_erase(st)') < close.indexOf('probe_lifecycle_armed('),
+  'a window close asks the station what is armed only once the erase is over');
+A.ok(/if wait_for_erase\(st\)[\s\S]*?is_visible\(\)[\s\S]*?stay_resident_or_quit\([\s\S]*?return;/.test(close), 'StarNet opened again while the erase finished stays open');
 const update = rustFn(main, 'starnet_update_check');
 A.ok(/on_before_exit\(move \|\| \{[\s\S]*?shutting_down\.store\(true[\s\S]*?stop_sidecar_gracefully\(state\.inner\(\)\)/.test(update), 'the updater stops the station through the routine before NSIS runs');
 A.ok(!/kill_sidecar\(\)/.test(update), 'and never with a bare kill');

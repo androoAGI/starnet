@@ -1304,9 +1304,35 @@ pub(crate) fn stop_station(state: &AppState, how: StopHow, why: &str) -> Option<
     Some(pid)
 }
 
+/// How long a quit waits for ERASE EVERYTHING before it goes ahead anyway. A normal erase takes seconds.
+const ERASE_QUIT_LIMIT: Duration = Duration::from_secs(10 * 60);
+
+/// ERASE EVERYTHING is finished before StarNet quits: nothing on the next launch would finish it. Worker threads only,
+/// never the event loop, which the erase needs to clear the window's own storage. True = an erase was running.
+pub(crate) fn wait_for_erase(state: &AppState) -> bool {
+    if !state.erase_hold.running() {
+        return false;
+    }
+    log_startup(
+        &state.startup_log,
+        "quit: ERASE EVERYTHING is still running; StarNet quits when it is done",
+    );
+    let done = state.erase_hold.wait(ERASE_QUIT_LIMIT);
+    log_startup(
+        &state.startup_log,
+        if done {
+            "quit: the erase is done"
+        } else {
+            "quit: the erase is still running after 10 minutes; quitting anyway"
+        },
+    );
+    true
+}
+
 /// Shut down in-flight work without persisting an emergency stop. The sidecar
 /// drains active runs and records the results. An explicit Pause survives Quit.
 pub(crate) fn drain_and_kill_sidecar(state: &AppState) {
+    wait_for_erase(state);
     state.shutting_down.store(true, Ordering::SeqCst);
     stop_sidecar_gracefully(state);
 }
@@ -1354,6 +1380,15 @@ pub(crate) fn decide_close(app: &AppHandle, st: &AppState) {
         // Explicit authority to keep the supervised process alive even when no scheduled
         // work is armed. Tray Quit remains the only full-stop action in this mode.
         stay_resident_or_quit(app, st, "close-to-tray preference");
+        return;
+    }
+    // The window is hidden while an erase finishes; opening StarNet again meanwhile keeps it open.
+    if wait_for_erase(st)
+        && app
+            .get_webview_window("main")
+            .is_some_and(|win| win.is_visible().unwrap_or(false))
+    {
+        stay_resident_or_quit(app, st, "opened again while an erase finished");
         return;
     }
     let mut probe = probe_lifecycle_armed(st.port, &st.api_token, Duration::from_millis(1500));
