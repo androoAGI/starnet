@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "6f94363ff6fd8b021f8b23792a4201ac8279ac85",
+    "sourceCommit": "5781b16af2059978ac99692938760aae8623bc03",
     "pathSetSha256": "3f511e62ad38a2ca8939d75526cc0b5bd5dfb23166d2ea7abe4545372d2c4c29",
     "files": [
       {
@@ -2005,8 +2005,8 @@
       },
       {
         "path": "RELEASE_NOTES.md",
-        "bytes": 10966,
-        "sha256": "f74aa30d334ef6e712f507e1b36e3dcb00c1a0143dfe5aaaa3537ddce3d5ded9"
+        "bytes": 11351,
+        "sha256": "51e703fed2f6225b585b2e010816486ff30e7b4bf4f150b5c5ace2992662a060"
       },
       {
         "path": "TERMS.md",
@@ -2345,8 +2345,8 @@
       },
       {
         "path": "frontend/app/crewactivity.js",
-        "bytes": 4945,
-        "sha256": "610580c6ebd2593b7825b43f0480cb56d16238eed7a4b2b22f478cfb8e9f5479"
+        "bytes": 6143,
+        "sha256": "85228790928ffc18de1b3c6f385d7aa67200696d5b09da5dee6eed6bdbee90ca"
       },
       {
         "path": "frontend/app/crewbench.js",
@@ -2380,8 +2380,8 @@
       },
       {
         "path": "frontend/app/crewrail.js",
-        "bytes": 39511,
-        "sha256": "fc996a541f76a48e1b5997a9128d93377faf700a83115df0aba6cc3f92fcf0e4"
+        "bytes": 41803,
+        "sha256": "481b75953bf4bf7fd6198a1fd63b0f4b12d16e511dd57b7c80f1537454572968"
       },
       {
         "path": "frontend/app/cronhuman.js",
@@ -3970,13 +3970,13 @@
       },
       {
         "path": "frontend/css/crew-metal.css",
-        "bytes": 41093,
-        "sha256": "4ff9c516aed88e61f8dc9772b7772aa9b16e21dbfba4bcdbf59e790089683611"
+        "bytes": 49607,
+        "sha256": "83b699c314a6412ba57d669aadc9b0203d9c9a00586578049d79486ca489dd39"
       },
       {
         "path": "frontend/css/crew-rail.css",
-        "bytes": 18068,
-        "sha256": "af6efde276bf910bae59b81366517cf9ce111b406aee93c047ddd077424eb929"
+        "bytes": 18475,
+        "sha256": "43dc8ae004a5fa54e310712b9ee2228593a122b9d426353d098bc4218ca9c5d9"
       },
       {
         "path": "frontend/css/deliverables-glass.css",
@@ -4180,8 +4180,8 @@
       },
       {
         "path": "frontend/css/silver.css",
-        "bytes": 12540,
-        "sha256": "14e3bbc30b61737da558b065b28bd87ef3c57fc07ab26ac3f42698ed1e149bf3"
+        "bytes": 11181,
+        "sha256": "e8c5416e92a5a9c9db80479d477c11637e02c4264ed9ec1b636c0ef3b72b15b4"
       },
       {
         "path": "frontend/css/station-navigation.css",
