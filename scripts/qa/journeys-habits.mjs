@@ -18,7 +18,7 @@
  *
  * STARNET_QA_CODE_DIR=<folder> runs the station from another checkout (scripts/lib/seed.mjs), e.g. a release candidate.
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
@@ -891,6 +891,129 @@ async function habitAccess(me) {
   });
 }
 
+/* ═══════════════════════════ H4: what runs by itself, and when ═══════════════════════════ */
+
+async function openSchedules(me) {
+  if (await me.sees('.rt-switch')) return;
+  await me.click('#bb-work');
+  const key = await me.untilThat(async () => (await me.sees('.term button', 'Schedules')) ? 'Schedules' : (await me.sees('.term button', 'Automations')) && 'Automations', 6000);   // Work opens where it was left
+  if (key !== 'Schedules') await me.click('.term button', 'Automations');
+  await me.click('.term button', 'Schedules');
+  if (!(await me.untilThat(async () => (await me.read('.rt-switch .brief-k')) && me.read('.mc-row'), 6000))) throw new CannotDo('the list of schedules did not open');
+}
+
+async function habitSchedules(me) {
+  const HARBOR = 'Harbor reminder', BOARD = 'Board note';
+  await me.boot({
+    seed: twoRoomsAnd({ jobs: [
+      { id: 'job_harbor', name: HARBOR, prompt: 'Write the harbor reminder.', agentId: 'rhea', when: 'in 1h', hoursAgo: 3, paused: true },   // paused in time: its date went by
+      { id: 'job_board', name: BOARD, prompt: 'Write the board note.', agentId: 'rhea', when: 'in 2h' }] }),
+    env: { STARNET_TRIGGER_POLL_MS: '300', STARNET_TRIGGER_SETTLE_MS: '300' }   // it looks at a watched folder three times a second
+  });
+  await me.open();
+
+  const OLD = 'Changing what a folder rule looks for does not set off the older files it had skipped';
+  const NEW = 'After you change a folder rule, a file that fits it and arrives later does run';
+  await me.part([['A4', OLD], ['A4', NEW]], async () => {
+    const folder = join(me.home, 'Home', 'Scans'), photos = ['photo-1.txt', 'photo-2.txt', 'photo-3.txt'];
+    mkdirSync(folder);
+    const drop = (name, daysOld = 0) => { const file = join(folder, name), at = new Date(Date.now() - daysOld * 864e5); writeFileSync(file, 'The words of ' + name); utimesSync(file, at, at); };
+    const ranOn = (names) => names.filter(name => me.model.asked.some(a => a.all.includes(name)));
+    const saved = async (value) => {
+      await me.fill('#lt-value', value);
+      await me.click('#lt-save');
+      if (!(await me.until(`(document.querySelector('#lt-folders .lt-row')?.innerText || '').includes(${J('“' + value + '”')}) && !document.querySelector('#lt-form')`, 6000))) throw new CannotDo('the folder rule was not saved: ' + J(await me.read('#lt-msg')));
+    };
+    await openBuild(me);
+    await clickFloor(me, 'intake');
+    await me.click('#lt-new-folder');
+    await me.fill('#lt-path', folder);
+    await me.click('#lt-add');
+    await saved('invoice');
+    for (const name of photos) drop(name, 7);
+    drop('invoice-1.txt', 7);
+    if (!(await me.untilThat(() => ranOn(['invoice-1.txt']).length, 12000))) throw new CannotDo('the rule never ran on a file it looks for: ' + J(await me.read('#lt-folders')));
+    if (ranOn(photos).length) throw new CannotDo('the rule ran on files it does not look for');
+    await me.click('#lt-folders button', 'EDIT');
+    await saved('photo');
+    await me.untilThat(() => ranOn(photos).length === photos.length, 5000);
+    const woke = ranOn(photos);
+    await me.check('A4', OLD, !woke.length, woke.length ? `the rule was changed from “invoice” to “photo”, and it ran on ${woke.join(', ')}, a week old` : 'three week-old photos stayed where they were');
+    drop('photo-4.txt');
+    const came = await me.untilThat(() => ranOn(['photo-4.txt']).length, 15000);
+    await me.check('A4', NEW, !!came, came ? 'photo-4.txt ran' : 'nothing ran on photo-4.txt: ' + J(await me.read('#lt-folders')));
+  });
+
+  const MOVED = 'A one-off that you move and then run now still runs on its new date';
+  const RAN = 'A one-off that you run now and then move still runs on its new date';
+  await me.part([['A6', RAN], ['A6', MOVED]], async () => {
+    if (await me.sees('#refit-done')) await me.click('#refit-done');
+    await openSchedules(me);
+    const row = (name) => `.mc-row[data-name="${name}"]`;
+    const move = async (name) => {
+      const form = '.rt-resched [data-mode="advanced"]';
+      for (let i = 0; i < 5 && !(await me.untilThat(() => me.sees(form), i ? 1500 : 100)); i++) {   // the list redraws once more after a run, which closes a form that was just opened
+        if (!(await me.sees(row(name) + ' button', 'RESCHEDULE'))) await me.click(row(name) + ' summary', 'MANAGE');
+        await me.click(row(name) + ' button', 'RESCHEDULE');
+      }
+      await me.click(form);
+      await me.fill('.rt-resched [data-sp-input]', 'in 7d');
+      await me.click('.rt-resched [data-resched="save"]');
+      if (!(await me.until(`!document.querySelector('.rt-resched')`, 6000))) throw new CannotDo('the new date was not saved: ' + J(await me.read('#toast-stack')));
+    };
+    const runNow = async (name, words) => {
+      const from = me.model.asked.length;
+      await me.click(row(name) + ' button', 'RUN NOW');
+      if (!(await me.untilThat(() => me.model.asked.slice(from).some(a => a.all.includes(words)), 10000))) throw new CannotDo('RUN NOW never ran ' + name);
+      if (!(await me.until(`(t => / last (?!never run)/.test(t) && !/running/.test(t))(document.querySelector(${J(row(name))})?.innerText || 'running')`, 8000))) throw new CannotDo(name + ' never finished: ' + J(await me.read(row(name))));
+    };
+    const planned = (says) => /● scheduled/.test(says) && /next in 7d/.test(says);
+    /** Switch it on when it is not, and read what the list says about it, once it has settled. */
+    const next = async (name) => {
+      const says = async () => (await me.read(row(name))).replace(/\s+/g, ' ').replace(/ ▶ RUN NOW.*$/, '');
+      if (/ ○ paused/.test(await says())) await me.click(row(name) + ' button', 'ENABLE');
+      const now = (await me.untilThat(async () => { const t = await says(); return planned(t) && t; }, 4000)) || await says();
+      if (!now) throw new CannotDo(name + ' is not in the list');
+      return now;
+    };
+    await runNow(BOARD, 'Write the board note.');
+    await move(BOARD);
+    const board = await next(BOARD);
+    await me.check('A6', RAN, planned(board), 'the list says ' + J(board));
+    await move(HARBOR);
+    await runNow(HARBOR, 'Write the harbor reminder.');
+    const harbor = await next(HARBOR);
+    await me.check('A6', MOVED, planned(harbor), 'moved to a week from now, run once by hand, switched on again: the list says ' + J(harbor));
+  });
+
+  const SAVE = 'Scheduling that you turned off stays off when you save a schedule';
+  const AWAY = 'Scheduling that you turned off stays off when you turn on away work';
+  await me.part([['A5', SAVE], ['A5', AWAY]], async () => {
+    await openSchedules(me);
+    const says = () => me.read('.rt-switch .brief-k');
+    const leave = async () => { if (await me.sees('.term button', 'Close AUTOMATION')) await me.click('.term button', 'Close AUTOMATION'); };
+    const later = async () => { await leave(); await openSchedules(me); return says(); };
+    if (/IS ON/.test(await says())) await me.click('#rt-arm', 'TURN SCHEDULING OFF');
+    if (!(await me.until(`/IS OFF/.test(document.querySelector('.rt-switch .brief-k')?.innerText || '')`, 5000))) throw new CannotDo('scheduling could not be turned off');
+    await me.click('.auto-page-key', 'NEW SCHEDULE');
+    await me.fill('#rt-name', 'Friday recap');
+    await me.fill('#rt-prompt', 'Write the Friday recap.');
+    await me.click('#rt-add');
+    if (!(await me.until(`/✓ saved/.test(document.querySelector('#rt-msg')?.innerText || '')`, 6000))) throw new CannotDo('the schedule was not saved: ' + J(await me.read('#rt-msg')));
+    const saved = await later();
+    await me.check('A5', SAVE, /IS OFF/.test(saved), 'the page says ' + J(saved));
+    if (!/IS OFF/.test(saved)) throw new CannotDo('scheduling is on again');
+    await leave();
+    await me.click('#bb-crew');
+    await me.click('.ag-away');
+    me.typesIntoPrompt = (m) => me.deskCode(m);
+    await me.click('#ag-workshop-on');
+    if (!(await me.until(`/^on —/.test(document.querySelector('#ag-workshop-msg')?.innerText || '')`, 6000))) throw new CannotDo('away work could not be turned on: ' + J(await me.read('#ag-workshop-msg')));
+    const away = await later();
+    await me.check('A5', AWAY, /IS OFF/.test(away), 'the page says ' + J(away));
+  });
+}
+
 /* ═══════════════════════════ H5: first setup keeps every word ═══════════════════════════ */
 
 /** A station whose person named the overseer and closed StarNet before the first question: it opens on that question. */
@@ -1197,6 +1320,7 @@ export const HABITS = [
   { id: 'H1', name: 'a chat keeps its own words and files', fn: habitOwnWords },
   { id: 'H2', name: 'Work keeps what you typed and whose result is whose', fn: habitWork },
   { id: 'H3', name: 'access is what the screen says it is', fn: habitAccess },
+  { id: 'H4', name: 'what runs by itself runs when you said', fn: habitSchedules },
   { id: 'H5', name: 'first setup keeps every word you say', fn: habitFirstSetup },
   { id: 'H6', name: 'when something goes wrong, there is a way on', fn: habitFailures }
 ];
