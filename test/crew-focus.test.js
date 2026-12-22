@@ -222,15 +222,17 @@ const rail=vm.runInNewContext(railFns+'\n({fold,holdRow,reserveEnd})',{
 {
   const role=require('../frontend/app/railicons.js');
   const mark=vm.runInNewContext(functionSourceIn(railSource,'markOverseer')+'\nmarkOverseer',{
-    document:{createElement:()=>({dataset:{},setAttribute(k,v){this[k]=v;}})},RailIcons:role
+    document:{createElement:()=>({dataset:{},kids:[],setAttribute(k,v){this[k]=v;},append(...n){this.kids.push(...n);}})},RailIcons:role
   });
-  const crowns=[];
+  // The name and its crown go into one wrapper, put where the name stood.
+  const wraps=[], crowns=[], label={before:node=>wraps.push(node)};
   const row={dataset:{agentId:'nova'},setAttribute(k,v){this[k]=v;},
-    querySelector:s=>s==='.crew-nm'?{after:node=>crowns.push(node)}:crowns[0]};
+    querySelector:s=>s==='.crew-nm'?label:wraps[0]?.kids.find(k=>k.className==='cf-crown')};
   mark(row);
-  ok(!crowns.length,'a specialist never gets the Overseer crown');
+  ok(!wraps.length,'a specialist never gets the Overseer crown');
   row.dataset.agentId='agent';mark(row);mark(row);
-  ok(crowns.length===1 && crowns[0].innerHTML.includes('<path') && crowns[0]['aria-hidden']==='true','one decorative crown beside the name');
+  crowns.push(...wraps.flatMap(w=>w.kids.filter(k=>k!==label)));
+  ok(wraps.length===1 && wraps[0].kids[0]===label && crowns.length===1 && crowns[0].innerHTML.includes('<path') && crowns[0]['aria-hidden']==='true','one decorative crown beside the name');
   ok(/Overseer/.test(crowns[0].dataset.tip) && /every room/.test(row['aria-description']),'the role is explained on hover and to screen readers');
 }
 // Session Overview stays distinguishable from the compact room filter.

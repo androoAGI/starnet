@@ -82,10 +82,12 @@
 #screen-game #left.cf-on #crew .crew-row:has(.cf-alert) {padding-right:37px!important;}
 #screen-game #left.cf-on #crew .crew-row:has(.cf-alert) .crew-clock {display:none!important;}
 #screen-game #left.cf-on #crew .crew-main {min-width:0;}
-/* Keep the role with the name, even when the live clock needs its own line. */
-#screen-game #left.cf-on #crew .crew-row[data-agent-id=agent] .crew-name {--cf-crown: .84em;}
-#screen-game #left.cf-on #crew .crew-row[data-agent-id=agent] .crew-name .crew-nm {
-  max-width:calc(100% - var(--cf-crown) - 6px);
+/* Keep the role with the name, even when the live clock needs its own line. The name comes first: a crown that does not
+   fit beside it whole waits on a second line, which this box never shows. */
+#screen-game #left.cf-on #crew .cf-who {
+  --cf-crown:.84em;
+  display:flex;flex:0 1 auto;flex-wrap:wrap;align-items:baseline;column-gap:6px;
+  min-width:0;max-width:100%;max-height:1.15em;overflow:hidden;
 }
 #screen-game #left.cf-on #crew .cf-crown {
   display:inline-grid;place-items:center;flex:none;align-self:center;

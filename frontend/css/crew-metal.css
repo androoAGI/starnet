@@ -125,7 +125,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
      keeps its scrollbar slot (8 px) on the right, so cards sit 6 px in on the left and flush
      against that slot on the right: both edges read the same. */
   & #left.cf-on:is(:not(.cf-browse),.cf-searching) #cf-stack {
-    --cf-name-x: 76px; --cf-lamp-w: 24px; --cf-card-in: 6px; --cf-card-out: 0px; --cf-well-in: 9px;
+    --cf-name-x: 76px; --cf-lamp-w: 24px; --cf-card-in: 6px; --cf-card-out: 0px; --cf-well-in: 9px; --cf-key: 34px;
     --cf-ring: rgba(var(--ph-rgb),.24); --cf-ring-rest: rgba(var(--ph-rgb),.12);
     --cf-plate: linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.015));
     margin: 4px var(--vx-gut) 12px; padding: 5px 0; border-radius: 12px;
@@ -145,7 +145,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
       }
       /* The lens is drawn for whole screen pixels at full size: never the laptop two-thirds here. */
       & .crew-portrait { justify-self: center; margin: 0 !important; zoom: 1 !important; }
-      & .crew-main { padding-right: 34px; }
+      & .crew-main { padding-right: var(--cf-key); }
       /* Keep the name, clock and status out of the actions/count column, even on hover. */
       & .crew-name { flex-basis: 100%; font-size: 20px; }
       & .crew-room { position: absolute; top: 15px; right: 13px; padding: 0; }
@@ -300,6 +300,15 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
         & [data-cf=options] { top: 3px; right: 5px; }
         & .cf-count { right: 10px; bottom: 7px; }
         & .crew-room { display: none; }
+        /* The name comes first: until its card is pointed at, the ⋯ key is out of sight and the name has the key's column
+           and 4px of the card's side air, so ten letters fit the stock laptop rail. The clock leaves that column free
+           either way, so no line moves when the key shows. A touch screen always shows the key. */
+        @media (hover: hover) {
+          &:not(:hover,:focus-visible,:has([data-cf=options]:is(:focus-visible,[aria-expanded=true]))) .crew-name {
+            flex-basis: calc(100% + var(--cf-key) + 4px); margin-right: calc(-4px - var(--cf-key));
+            & .crew-clock { margin-right: calc(4px + var(--cf-key)); }
+          }
+        }
       }
       & :is(#ws-wrap #workstreams,.cf-page) > .ws-row { padding: 6px 4px 6px 0 !important; }
     }
@@ -311,7 +320,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
   }
 
   @container vx-rail (max-width: 202px) {
-    & #left.cf-on:is(:not(.cf-browse),.cf-searching) #cf-stack #crew > .crew-row .crew-main { padding-right: 26px; }
+    & #left.cf-on:is(:not(.cf-browse),.cf-searching) #cf-stack { --cf-key: 26px; }
     & #left.cf-on #cf-menu .cf-access {
       gap: 3px;
       & #ws-rail-search {
@@ -325,6 +334,13 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
   /* Split the laptop header at the same point on both sides. Leave enough
      space for the portrait, agent selector, status and both round keys. */
   @media (min-width: 861px) and (max-height: 880px), (min-width: 861px) and (max-width: 1440px) {
+    /* The name comes first here too, and the word on its model ("pinned", "pin: …") takes what is left. Less than a short
+       word's room and it waits on a second line the strip never shows, so no stub of it is drawn. A roster warning stays. */
+    & #left.cf-on ~ #chat-panel #comms-idbar .comms-identity {
+      flex-wrap: wrap; height: 26px; clip-path: inset(-4px -8px);
+      & .gd-agent-toggle { column-gap: 4px; }
+      & .comms-agent-model:not(.comms-agent-warn) { flex-basis: calc(2.6em * var(--sn-tk, 1)) !important; }
+    }
     @container (min-width: 440px) {
       & #left.cf-on ~ #chat-panel > .cf-comms-head { padding-right: 50% !important; }
       & #left.cf-on ~ #chat-panel #comms-idbar {
