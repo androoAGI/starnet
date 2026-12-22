@@ -8,8 +8,10 @@
    The real COMMS page runs here (test/helpers/chat-rig.js) with app.js's own save. reopen() closes the window the way a person
    does; open({ disk, station }) again without it is a crash. */
 'use strict';
+const vm = require('node:vm');
 const A = require('./_assert.js');
 const { open } = require('./helpers/chat-rig.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 const { merge } = require('../sidecar/save-merge.js');
 const { mergeDelta } = require('../frontend/app/cloudsavecore.js');
 const { encode } = require('../frontend/app/steering-message.js');
@@ -177,6 +179,21 @@ const PAUSED = 2400;   // longer than the pause in typing after which the statio
     await p.go(mira); const mic = p.document.getElementById('chat-mic'); mic.click(); mic.click(); p.mic().hear('we lost');
     A.eq(p.box(), 'we lost', 'the box shows the words while you talk');
     p = await p.reopen(); A.eq(at(p), ['mira', 'we lost', []], 'and has them after a restart');
+  }
+
+  { // a routine that had nothing to report takes its chat away again, but not with your words in it
+    const auto = p => { vm.runInContext(readFrontendFile('frontend/app/autosessions.js'), p.ctx, { filename: 'autosessions.js' }); return p.get('AutoSessions')._internals; };
+    const ran = async (p, id, words) => {
+      const w = p.Workstreams.adopt({ id, title: 'Hourly check', agentId: 'mira', automation: { kind: 'routine', id: 'j1', name: 'Hourly check' }, lane: 'active', history: [{ role: 'user', content: 'check it', ts: 1 }] });
+      await p.go(w); w.history.push({ role: 'system', sys: true, content: '— routine ran, nothing to report —' }); w.lastRunOk = true; w.runIds = [id.slice(5)]; p.type(words);
+    };
+    const there = p => ['cron-r1', 'cron-r2'].map(id => !!p.Workstreams.get(id));
+    let p = await open(); const home = p.chat('Home', 'agent');
+    await ran(p, 'cron-r1', 'compare it with last week'); await ran(p, 'cron-r2', ''); await p.go(home);
+    A.eq([auto(p).pruneQuiet(), there(p)], [1, [true, false]], 'only the empty one goes');
+    p = await p.reopen(); const routines = auto(p); await routines.backfill(); A.eq(there(p), [true, false], 'also when StarNet starts');
+    await p.go('cron-r1'); A.eq(p.box(), 'compare it with last week', 'with your words in it');
+    p.type(''); await p.go(home.id); A.eq([routines.pruneQuiet(), there(p)], [1, [false, false]], 'once they are gone it goes too');
   }
 
   { // a draft is saved whole, however long the queue made it
