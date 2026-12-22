@@ -203,10 +203,14 @@ const WorkflowsWindow = (() => {
     return !!job && !job.from && job.entry !== 'sendto' && job.entry !== 'steptest'
       && job.inputStatus !== 'preview' && job.inputStatus !== 'review';
   }
+  // A one-time run that has finished and an archived workflow keep their records. The station will not run them again as they are.
+  const repeats = l => !l?.route || l.route.row.mode === 'saved';
   // A refused retry can be corrected in an empty inbox. Never replace a
   // different client's unfinished draft, even with an identical saved brief.
   function sendAgain(l) {
     if (pending(l?.key) || runningJob(l?.key) || (l && S.job && l.key !== S.job.line)) return;
+    // Work holds the Inbox of a workflow made there. Its words stay as they are.
+    if (l?.route) return repeats(l) && canResend(S.job) ? send(l, S.job.text, S.job.id) : undefined;
     const key = l && 'job:' + l.key, restore = S.draft[key] == null;
     if (!l || !canResend(S.job)) return;
     S.draft[key] ??= S.job.text;
@@ -228,7 +232,7 @@ const WorkflowsWindow = (() => {
     outgoing.set(line.key, request);
     const settleHere = (j, status) => settle(line, request, j, status);
     S.job = null; S.msg = null; S.fix = null; S.step = null; S.scrollTo = '.wfw-run';
-    const expectedSteps = line.route?.row?.tasks?.map(({ aid, text }) => ({ aid, text }));
+    const expectedSteps = line.route?.row?.tasks?.map(({ id, aid, text }) => ({ id, aid, text }));
     const teamProof = (receipt || line.route || teamBox(line) || strip?.attached(line.key)) && CrewJob.signature(line);
     if ((line.single || teamProof || line.route) && typeof RoomScope !== 'undefined' && RoomScope.showLine) RoomScope.showLine(line, true);
     if (receipt) receipt.start();
@@ -279,6 +283,9 @@ const WorkflowsWindow = (() => {
     if (visible) S.msg = refusal;
     if (receipt) receipt.finish(null, refusal.text);
     else if (!visible) notify((line.name || 'Workflow') + ' · ' + refusal.text, 'warn');
+    // a workflow made in Work has no job box here to correct: the job comes back with the reason, so it can be sent again
+    if (visible && line.route && request.retryOf && S.view === 'line' && !S.job)
+      showJob(request.retryOf, () => S.view === 'line' && S.line === line.key && !S.job && !S.out).then(ok => { if (ok) { S.msg = refusal; schedule(); } });
     loadJobs(); schedule();
   }
   function stop(key = S.line, jobId) {
@@ -632,10 +639,16 @@ const WorkflowsWindow = (() => {
     for (const n of win.querySelectorAll('.term-title,.term-foot-k')) n.textContent = label;
     win.querySelector('.term-x')?.setAttribute('aria-label', 'Close ' + label);
   }
+  /* The boxes that scroll on their own in this window. Every refresh builds them again. On the same page each one goes back to
+     where the reader left it, as long as it still shows the same text (data-of names a reply by its run). */
+  const SCROLLS = ['.ws-studio', '.ws-page', '#ws-output', 'details .ws-value', '#ws-purpose', '#ws-run-input', '.ws-timer', '.ws-list', '.ws-options', '.wfw-out'];
+  const textOf = n => n.dataset?.of ?? n.dataset?.mdSrc;
+  let paintedAt = '';
   function paint() {
     if (!alive()) return stopTimers();
     // a field being typed in keeps its cursor through a repaint (the values ride S.draft, so the new field says the same)
-    const a = document.activeElement, keep = (a && body.contains(a) && a.id) ? { id: a.id, s: a.selectionStart, e: a.selectionEnd, top: a.scrollTop } : null;
+    const a = document.activeElement, keep = (a && body.contains(a) && a.id) ? { id: a.id, of: textOf(a), s: a.selectionStart, e: a.selectionEnd, top: a.scrollTop } : null;
+    const old = SCROLLS.map(q => { const n = body.querySelector(q); return n && { n, top: n.scrollTop }; });
     const scroller = body.closest('.term-body') || body, top = scroller.scrollTop;
     const f = floor();
     let html;
@@ -644,6 +657,8 @@ const WorkflowsWindow = (() => {
       if (!f) { html = '<div class="wfw-empty">The station floor is still loading…</div>'; setTimeout(() => { if (alive() && !floor()) schedule(); else if (alive()) { attachFloor(); schedule(); } }, 1000); }
       else html = pageHTML(f);
     } finally { paintFloor = null; }
+    const at = [S.job?.id, S.view === 'strip' && strip?.at()].join(), stays = at === paintedAt, told = S.told;
+    paintedAt = at; S.told = false;
     /* WHERE THIS LEADS (12-07, Andrew: "ALL THESE PANELS SHOULD BE INTERCONNECTED"): the LIST of workflows ends in two doors
        (easy-work.js). Never a line's own page: its OUTBOX shows that line's results and does not link back to DELIVERABLES
        (Andrew 10-03, openOutbox below). */
@@ -669,13 +684,17 @@ const WorkflowsWindow = (() => {
     scroller.scrollTop = top;
     // a new stage of the job (it went out, its result came back) is brought into view once; every other repaint keeps the scroll
     if (S.scrollTo) { const n = body.querySelector(S.scrollTo); S.scrollTo = null; if (n) { const sr = scroller.getBoundingClientRect(), nr = n.getBoundingClientRect(); scroller.scrollTop += (nr.top - sr.top) - 8; } }
+    const twins = SCROLLS.map((q, i) => ({ n: body.querySelector(q), old: old[i] })).filter(t => stays && t.n && t.old && textOf(t.n) === textOf(t.old.n));
     body.querySelectorAll('[data-md]').forEach(n => {
       if (typeof Chat === 'undefined' || !Chat.renderProse) return;
-      const raw = n.getAttribute('data-md-src') ?? n.textContent;
+      const raw = n.getAttribute('data-md-src') ?? n.textContent, was = twins.find(t => t.n === n);
+      if (was) n.replaceChildren(...was.old.n.childNodes);   // renderProse keeps the pictures that are already loaded, so the text below them stays put
       n.classList.add('wf-md');
       Chat.renderProse(n, raw, n.closest?.('.ws-strip') ? {files:n.__workflowFiles || false} : undefined);
     });
-    if (keep) { const n = body.querySelector('#' + keep.id); if (n) { n.focus(); try { n.setSelectionRange(keep.s, keep.e); } catch (_) {} n.scrollTop = keep.top; } }
+    if (keep) { const n = body.querySelector('#' + keep.id); if (n) { n.focus({ preventScroll: stays }); try { n.setSelectionRange(keep.s, keep.e); } catch (_) {} if (textOf(n) === keep.of) n.scrollTop = keep.top; } }
+    // a press that was just refused says why at the top of its page: that box shows the reason, every other one keeps its place
+    for (const t of twins) t.n.scrollTop = told && t.n.querySelector('[role="alert"]') ? 0 : t.old.top;
     if (S.out || runningJob() || strip?.watching()) { startLive(); tickLive(); }
   }
 
@@ -816,6 +835,21 @@ const WorkflowsWindow = (() => {
     if(!buildReturn || S.when?.saving)return;
     body?.closest('.term')?.querySelector('.term-x')?.click();
   }
+  // The schedules that start this workflow, as the page last read them.
+  function ownJobs(l) {
+    const jobs = typeof World !== 'undefined' && World.startFacts?.()?.cron?.jobs;
+    return (jobs || []).filter(j => j.runsLine && j.state !== 'completed' &&
+      (l.route ? String(j.dockId).startsWith(l.key + '_d') : j.dockId === l.steps[0]?.id));
+  }
+  // The station file after this page's own changes are in it, or null when that could not be confirmed.
+  async function stationFile() {
+    // onChange coalesces station edits in a microtask. Flush that edit
+    // before checking the station file, including multi-window merges.
+    await Promise.resolve();
+    if (typeof CloudSave === 'undefined' || !(await CloudSave.flushForUpdate()).ok) return null;
+    const res = await getJSON('/api/save?agent=agent');
+    return res.status===200 && res.j?.save?.station || null;
+  }
   function dock() {
     if (typeof WorkflowStrip === 'undefined') return null;
     return strip ||= WorkflowStrip.create({
@@ -836,14 +870,10 @@ const WorkflowsWindow = (() => {
       layout: l => !!B()?.editLineLayout?.(l.intakeId),
       held: heldStrays,
       advanced: l => open({ view: 'line', line: l.key, more: false, job: null, step: null, msg: null }),
+      stationFile,
       async confirmWorkflow(record) {
-        // onChange coalesces station edits in a microtask. Flush that edit
-        // before checking the station file, including multi-window merges.
-        await Promise.resolve();
-        if (typeof CloudSave === 'undefined' || !(await CloudSave.flushForUpdate()).ok) return false;
-        const res = await getJSON('/api/save?agent=agent');
-        const doc = res.j?.save?.station;
-        return res.status===200 && !!doc && (record.workflow ? WorkRoutes.recorded(doc,record.workflow) : StripModel.recorded(doc,record));
+        const doc = await stationFile();
+        return !!doc && (record.workflow ? WorkRoutes.recorded(doc,record.workflow) : StripModel.recorded(doc,record));
       },
       details: id => openJob(id), results: openResults, clockHTML, mountTime: mountClock,
       manage: (section='routines',id) => AutomationWindow.manage(section,id),
@@ -859,10 +889,11 @@ const WorkflowsWindow = (() => {
           j.dockId===l.steps[0]?.id && j.nextFireAt).map(j=>new Date(j.nextFireAt).getTime()).filter(t=>t>Date.now());
         return times.length?'Next '+new Date(Math.min(...times)).toLocaleString([],{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
       },
-      routine(l) {
-        const jobs = typeof World !== 'undefined' && World.startFacts?.()?.cron?.jobs;
-        return jobs?.find(j => j.runsLine && j.state !== 'completed' && j.dockId === l.steps[0]?.id);
-      },
+      routine: l => ownJobs(l)[0],
+      // What can start this workflow by itself: its enabled schedules, and its enabled folder, webhook, mail and message rules.
+      // Only what this page has read. A fact it has not read is left out, so a notice never claims it.
+      armed: l => [ownJobs(l).some(j => j.enabled) && 'schedules',
+        typeof World !== 'undefined' && World.startFacts?.()?.lt?.triggers?.some(t => t.enabled && t.lineId === l.key) && 'rules'].filter(Boolean),
       beginTime(d) {
         const text = d.tasks[0].text.trim();
         const w = S.when = { strip: true, text, value: suggestedTime(text) || '30 8 * * 1-5',
@@ -1323,6 +1354,10 @@ const WorkflowsWindow = (() => {
   // a step, opened: who does it (one click changes it) and what it does (edited in the full editor)
   function stepHTML(l, s) {
     const crew = roster();
+    // a workflow made in Work keeps its steps there: this box reads them, and EDIT WORKFLOW opens the step in Work
+    if (l.route) return '<section class="wfw-sec wfw-stepbox"><h3>Step ' + s.n + ' · ' + esc(s.agentId ? NAME(s.agentId) : s.label || s.role || 'Workstation') + '</h3>'
+      + '<div class="wfw-k">What it does</div><div class="wf-io wfw-does">' + esc(s.brief) + '</div>'
+      + (testCopy(l) ? '' : '<div class="wf-row"><button type="button" class="wf-link" data-act="edit">EDIT WORKFLOW</button></div>') + '</section>';
     return '<section class="wfw-sec wfw-stepbox"><h3>Step ' + s.n + ' · ' + esc(agentFirst(s) ? NAME(s.agentId) : s.label || s.role || 'Workstation') + '</h3>'
       + '<div class="wfw-k">Who does it?</div><div class="wfw-agents">' + crew.map(a => '<button type="button" class="wfw-agent' + (a.id === s.agentId ? ' on' : '') + '" data-assign="' + esc(s.id) + '" data-aid="' + esc(a.id) + '" aria-pressed="' + (a.id === s.agentId) + '">'
         + thumb(a.id, 26, 32, 'wfw-av') + '<span>' + esc(String(a.name || a.id).toUpperCase()) + '</span></button>').join('') + '</div>'
@@ -1634,6 +1669,14 @@ const WorkflowsWindow = (() => {
         + '<button class="bb sm" data-act="operator">AGENT &amp; INSTRUCTIONS</button><button class="bb sm" data-act="edit">EDIT WORKFLOW</button>'
         + '<button class="bb sm" data-act="locate">SHOW ON FLOOR</button></div>' + mapHTML(l, null) + startsHTML(l) + '</details></div>') + '</section>';
   }
+  const saidHTML = () => S.msg ? '<p class="' + (S.msg.bad ? 'wfw-bad' : 'wfw-okline') + '">' + (S.msg.bad ? '✕ ' : '') + esc(S.msg.text) + '</p>' : '';
+  // A workflow made in Work takes its jobs in Work. With no job to show, this page keeps its records and the way there.
+  function recordsHTML(l) {
+    return '<section class="wfw-sec wfw-send">' + saidHTML() + '<div class="wf-row"><button type="button" class="bb refit-primary" data-act="newjob">+ NEW JOB</button></div></section>'
+      + '<section class="wfw-sec"><h3>Last jobs</h3>' + jobRows(l) + '</section>';
+  }
+  // a step test of unsaved changes runs on a copy: the copy is no workflow to edit or send jobs to
+  const testCopy = l => !repeats(l) && S.job?.entry === 'steptest';
   function composeHTML(l) {
     // one job runs at a time (the station's rule): the one this window sent counts before the server's list shows it
     const busy = runningJob(l.key) || pending(l.key);
@@ -1648,8 +1691,7 @@ const WorkflowsWindow = (() => {
       + help + '<textarea id="wfw-job" class="wfw-field" rows="' + (preset || task ? 2 : 3) + '" maxlength="2000" aria-label="The job for this workflow" placeholder="' + esc(preset || task ? 'Add the details for this job…' : exampleJob(l)) + '">' + esc(S.draft['job:' + l.key] || '') + '</textarea>'
       + '<div class="wf-row"><button type="button" class="bb refit-primary" data-act="send"' + (busy ? ' disabled' : '') + '>▶ SEND A JOB</button>'
       + '<span class="wfw-note">' + (busy ? 'This workflow is running.' : 'Sending runs this job once and can cost money. The result comes back here, lands in this line’s OUTBOX and is also filed in FILES &amp; REVIEWS.' + ((l.sendNames || []).length ? ' Then it ' + (l.sendsAll ? 'rides on' : 'can ride on') + ' to ' + esc(l.sendNames.join(' / ')) + ' — its crew, at its cost.' : '')) + '</span></div>'
-      + (S.msg ? '<p class="' + (S.msg.bad ? 'wfw-bad' : 'wfw-okline') + '">' + (S.msg.bad ? '✕ ' : '') + esc(S.msg.text) + '</p>' : '')
-      + '</section>' + startsHTML(l) + '<section class="wfw-sec"><h3>Last jobs</h3>' + jobRows(l) + '</section>';
+      + saidHTML() + '</section>' + startsHTML(l) + '<section class="wfw-sec"><h3>Last jobs</h3>' + jobRows(l) + '</section>';
   }
   /* WHAT STARTS IT (org P15, 2026-10-14): one read-only line — WorkflowLine.lineStarts over the server answers World's feed poll
      read (GET /api/cron, /api/routing/triggers, /api/channels/status): the same composition the Workflow panel, BUILD MODE's
@@ -1712,6 +1754,7 @@ const WorkflowsWindow = (() => {
       + '<p class="wfw-note">The result lands in LAST JOBS and this line’s OUTBOX. E-STOP stops it.</p></section>';
   }
   function scheduleSource(l, job) {
+    if (!repeats(l)) return null;
     if (!l || !l.single || !l.ready?.ready || l.steps.length !== 1 || l.sends?.length || !job || demoResult(job) || job.line !== l.key ||
         job.status !== 'delivered' || !canResend(job) || job.unapproved || !job.text?.trim() || job.text.length > 2000) return null;
     const step = l.steps[0];
@@ -1724,6 +1767,8 @@ const WorkflowsWindow = (() => {
     const evidence = (ok || fault) && l.single && S.proof?.[job.id], plain = evidence === 'text';
     const proof = plain ? 'text' : evidence?.label;
     const delivered = ok && (job.runs || [])[0];
+    // A workflow made in Work is changed in Work, where each step has Improve. Only a saved one can repeat a job (repeats()).
+    const made = !!l.route, canRepeat = !made || l.route.row.mode === 'saved';
     const step = l.single && l.steps?.[0];
     const sameStep = step && step.id === delivered?.dockId && step.agentId === delivered?.agentId;
     const wantsWeb = typeof webRequest === 'function' && (webRequest(job.text) || (sameStep && webRequest(step.brief)));
@@ -1755,9 +1800,9 @@ const WorkflowsWindow = (() => {
     // a step goes by its NAME first, then its role — the map's word for it (conveyor-ui-15)
     const why = fault ? 'StarNet couldn’t finish saving the job.' + (work.rest ? ' You can still read the reply below.' : '') + ' Running it again may cost money.'
       : bounded || ok || held || outcome === 'demo' ? '' : outcome === 'paused' ? 'The step-through test is waiting for you to continue.' : outcome === 'running' ? 'This job is still running.'
-      : job.stop && job.stop.why ? sentence(job.stop.why, '') : job.status === 'problem' && bad ? (() => { const p = bad.dockId && st ? st.propById(bad.dockId) : null, nm = p && (p.label || p.role); return 'The ' + (nm ? nm + ' step' : 'step') + ' (' + NAME(bad.agentId) + ') ' + endOf(bad) + ', so this job did not finish cleanly. Sending it again often works.'; })()
+      : job.stop && job.stop.why ? sentence(job.stop.why, '') : job.status === 'problem' && bad ? (() => { const p = bad.dockId && st ? st.propById(bad.dockId) : null, nm = p && (p.label || p.role); return 'The ' + (nm ? nm + ' step' : 'step') + ' (' + NAME(bad.agentId) + ') ' + endOf(bad) + ', so this job did not finish cleanly.' + (canRepeat ? ' Sending it again often works.' : ''); })()
       // (a stopped record says WHO stopped it — "you stopped this job", E-STOP, or the station's own fault — never "You stopped" for all)
-      : job.status === 'stopped' ? sentence(job.error, 'You stopped this job.') + ' What already ran is counted.' : job.status === 'interrupted' ? 'The station stopped while this job was out. Send it again.'
+      : job.status === 'stopped' ? sentence(job.error, 'You stopped this job.') + ' What already ran is counted.' : job.status === 'interrupted' ? 'The station stopped while this job was out.' + (canRepeat ? ' Send it again.' : '')
       : (wasRefused ? refusedWhy() : sentence(job.error, 'Nothing ran.')) + (job.repeats > 1 ? ' (' + job.repeats + ' hand-offs from ' + lineWord(job.from) + ' were refused like this — the last ' + ago(job.endedAt) + ')' : '');
     const passes = {};
     const steps = runs.map((r, i) => {
@@ -1782,6 +1827,12 @@ const WorkflowsWindow = (() => {
       + (job.sentTo ? (job.sentTo.refused ? '<p class="wfw-why wfw-sent warn">NOT sent on to ' + esc(lineWord(job.sentTo)) + ' — ' + esc(job.sentTo.refused) + '.'
           : '<p class="wfw-why wfw-sent">Sent on to ' + esc(lineWord(job.sentTo)) + ' — that line works on this result next.')
         + (job.sentTo.jobId ? ' <button type="button" class="wf-link" data-job="' + esc(job.sentTo.jobId) + '">OPEN ITS JOB</button>' : '') + '</p>' : '');
+    const acts = (!made && !fault && (ok || work.rest) ? '<button type="button" class="bb' + (S.fix && S.fix.jobId === job.id && S.fix.open ? ' active' : '') + '" data-act="needs" aria-expanded="' + !!(S.fix && S.fix.jobId === job.id && S.fix.open) + '">✎ NEEDS CHANGES</button>' : '')
+      + (ok && !made ? (kept ? '<button type="button" class="bb" data-act="unkeep" data-tip="The last step stops copying this result’s format, length and tone, and the crew forgets its style.">★ STYLE KEPT · PUT IT BACK</button>'
+        : '<button type="button" class="bb" data-act="keep" data-tip="The step that wrote this result will match its format, length and tone every time, and the whole crew matches its style in similar work.">★ KEEP THIS STYLE</button>') : '')
+      // a handed-on job is never re-sent from here: its input is what the sending line delivered, and only that line sends it on
+      + (webMiss || fault || !canRepeat ? '' : (!canResend(job) ? '' : '<button type="button" class="bb refit-primary" data-act="again"' + (runningJob() || held ? ' disabled' : '') + ' data-tip="Runs the same input again now. This can cost money.">↻ SEND IT AGAIN</button>'))
+      + (waits ? '<div class="wfw-rate" data-rate-for="' + esc(waitRow.runId) + '"></div>' : '');
     /* (org P14, final round) a delivered job still waiting for its verdict is rated RIGHT HERE: the same rate control TO REVIEW mounts
        sits under the result, so rating it here clears it there too (Chat.awayRate + ReturnStore.resolve, exactly as windows/outbox.js
        does). This is the view a floor OUTBOX click opens, so it never links on to DELIVERABLES (Andrew 10-03: "the outbox should only
@@ -1793,7 +1844,8 @@ const WorkflowsWindow = (() => {
       + (ok && !webMiss && evidence?.attempted && !evidence.web ? '<p class="wfw-note">No web results verified.</p>' : '')
       + (job.inputStatus === 'preview' ? '<p class="wfw-note">Only an input preview was saved. To repeat the whole job, use the original workflow.</p>'
         : job.inputStatus === 'review' && !job.from ? '<p class="wfw-note">This older job may be missing instructions after character 2,000. Check the original before sending.</p><button type="button" class="bb" data-act="check-web">REVIEW IN INBOX</button>'
-        : (webMiss || fault) && canResend(job) ? '<button type="button" class="bb" data-act="check-web">' + (fault ? 'REVIEW IN INBOX' : 'CHECK WEB ACCESS IN INBOX') + '</button>' : '')
+        : (webMiss || fault) && canResend(job) ? '<button type="button" class="bb" data-act="check-web">' + (fault || made ? 'REVIEW IN INBOX' : 'CHECK WEB ACCESS IN INBOX') + '</button>' : '')
+      + (S.msg ? saidHTML() : '')
       + (why ? '<p class="wfw-why">' + esc(why) + '</p>' : '')
       + (held ? heldHTML(job) : job.continuation ? unstartedHTML(job) + runningStopHTML(job) : '')
       + work.notes.map(t => '<p class="wfw-why">⚠ ' + esc(t) + '</p>').join('')
@@ -1808,16 +1860,9 @@ const WorkflowsWindow = (() => {
       + '<div class="wf-row wfw-acts">'
       + (l.single && work.rest ? '<button type="button" class="bb" data-act="copy-result">COPY TEXT</button>' : '')
       + (ok && !webMiss && l.single && scheduleSource(l, job) ? '<button type="button" class="bb refit-primary" data-act="schedule-job" data-tip="Choose when to repeat this exact request. Review before saving.">SCHEDULE THIS JOB</button>' : '')
-      + '<button type="button" class="bb" data-act="newjob">+ NEW JOB</button>'
+      + (made && testCopy(l) ? '' : '<button type="button" class="bb" data-act="newjob">+ NEW JOB</button>')
       + (job.from ? '<span class="wfw-note">To run it again, send ' + esc(lineWord(job.from)) + '’s job again — it hands its result on to this line.</span>' : '') + '</div>'
-      + (fault ? '' : l.single ? '<details class="wf-more"><summary>More actions</summary><div class="wf-row">' : '<div class="wf-row">')
-      + (!fault && (ok || work.rest) ? '<button type="button" class="bb' + (S.fix && S.fix.jobId === job.id && S.fix.open ? ' active' : '') + '" data-act="needs" aria-expanded="' + !!(S.fix && S.fix.jobId === job.id && S.fix.open) + '">✎ NEEDS CHANGES</button>' : '')
-      + (ok ? (kept ? '<button type="button" class="bb" data-act="unkeep" data-tip="The last step stops copying this result’s format, length and tone, and the crew forgets its style.">★ STYLE KEPT · PUT IT BACK</button>'
-        : '<button type="button" class="bb" data-act="keep" data-tip="The step that wrote this result will match its format, length and tone every time, and the whole crew matches its style in similar work.">★ KEEP THIS STYLE</button>') : '')
-      // a handed-on job is never re-sent from here: its input is what the sending line delivered, and only that line sends it on
-      + (webMiss || fault ? '' : (!canResend(job) ? '' : '<button type="button" class="bb refit-primary" data-act="again"' + (runningJob() || held ? ' disabled' : '') + ' data-tip="Runs the same input again now. This can cost money.">↻ SEND IT AGAIN</button>'))
-      + (waits ? '<div class="wfw-rate" data-rate-for="' + esc(waitRow.runId) + '"></div>' : '')
-      + (fault ? '' : l.single ? '</div></details>' : '</div>')
+      + (fault || !acts ? acts : l.single ? '<details class="wf-more"><summary>More actions</summary><div class="wf-row">' + acts + '</div></details>' : '<div class="wf-row">' + acts + '</div>')
       + (S.fix && S.fix.jobId === job.id && S.fix.open ? fixHTML(job, l) : '')
       + (prev ? '<details class="wf-more wfw-last"><summary>' + ((prev.notes || []).some(n => n.kind === 'fix' || n.kind === 'example') ? 'Last time, before your change' : 'Last time') + '</summary><div class="wf-io" data-md data-md-src="' + esc(workOf(prev.output).rest || '(empty)') + '">' + esc(workOf(prev.output).rest || '(empty)') + '</div></details>' : '')
       + (runs.length ? '<details class="wf-more wfw-steps"><summary>How each step did it</summary><div class="wf-steps">' + steps + '</div></details>' : '')
@@ -1993,11 +2038,14 @@ const WorkflowsWindow = (() => {
       const simple = teamView(l);
       if (simple) return simple;
     }
-    if (l.single && l.ready.ready && (!S.job || S.when?.target.key === l.key) && !runningHandoff(l.key))
+    if (l.single && l.ready.ready && (!S.job && !l.route || S.when?.target.key === l.key) && !runningHandoff(l.key))
       return inboxHTML(l);
     const step = S.step ? l.steps.find(s => s.id === S.step) : null;
+    const locate = repeats(l) ? '<button type="button" class="bb sm" data-act="locate">SHOW ON FLOOR</button>' : '';
+    const edit = testCopy(l) ? '' : '<button type="button" class="bb sm" data-act="edit" data-tip="' + (l.route ? 'Change its steps in Work.'
+      : 'The full editor: the line on the floor, each step’s instructions, what starts it automatically, its budget.') + '">EDIT WORKFLOW</button>';
     let main;
-    if (!l.ready.ready && !riding) main = setupHTML(l);
+    if (!l.ready.ready && !riding && !l.route) main = setupHTML(l);
     else if (riding) main = runningHTML(l, rec);
     else if (S.job && S.job.line === l.key) {
       main = resultHTML(l, S.job);
@@ -2005,13 +2053,13 @@ const WorkflowsWindow = (() => {
         + '<button type="button" class="wf-link" data-act="newjob">‹ Inbox</button><span class="wfw-grow"></span>'
         + '<strong>' + esc(l.name) + '</strong><button type="button" class="wf-link" data-act="home">Work</button></header>'
         + main + '<details class="wf-more"><summary>Workflow settings</summary>' + mapHTML(l, workingId) + (step ? stepHTML(l, step) : '')
-        + '<div class="wf-row"><button class="bb sm" data-act="locate">SHOW ON FLOOR</button><button class="bb sm" data-act="edit">EDIT WORKFLOW</button></div></details></div>';
+        + '<div class="wf-row">' + locate + edit + '</div></details></div>';
     }
+    else if (l.route) main = recordsHTML(l);
     else main = (runningHandoff(l.key) ? handoffRunningHTML(l, runningHandoff(l.key)) : '') + composeHTML(l);
     return '<header class="wfw-head"><button type="button" class="bb sm" data-act="back">‹ ALL WORKFLOWS</button><h2 class="wfw-title">' + esc(l.name) + '</h2>'
-      + (riding ? '' : '<span class="wf-pill' + (l.ready.ready ? ' ok' : '') + '">' + esc(l.ready.ready ? 'READY TO RUN' : 'NEEDS SETUP') + '</span>') + '<span class="wfw-grow"></span>'
-      + (riding ? '' : '<button type="button" class="bb sm" data-act="locate">SHOW ON FLOOR</button>')
-      + '<button type="button" class="bb sm" data-act="edit" data-tip="The full editor: the line on the floor, each step’s instructions, what starts it automatically, its budget.">EDIT WORKFLOW</button></header>'
+      + (riding || !repeats(l) ? '' : '<span class="wf-pill' + (l.ready.ready ? ' ok' : '') + '">' + esc(l.ready.ready ? 'READY TO RUN' : 'NEEDS SETUP') + '</span>') + '<span class="wfw-grow"></span>'
+      + (riding ? '' : locate) + edit + '</header>'
       + mapHTML(l, workingId) + (step ? stepHTML(l, step) : '') + main;
   }
 
@@ -2112,9 +2160,11 @@ const WorkflowsWindow = (() => {
       const l = line(), job = S.job;
       if (!l || !job || l.key !== job.line || job.from || job.entry === 'sendto' || job.entry === 'steptest' || job.inputStatus === 'preview') return;
       const key = 'job:' + l.key;
-      if (S.draft[key] && S.draft[key] !== job.text) return notify('You have another Inbox draft. Finish or clear it first.', 'warn');
+      const msg = job.inputStatus === 'review' ? { bad: true, text: 'This saved input may be incomplete. Review the full request before sending it as a new job.' } : null;
+      if (l.route ? !dock()?.write(l, job.text) : S.draft[key] && S.draft[key] !== job.text) return notify('You have another Inbox draft. Finish or clear it first.', 'warn');
+      if (l.route) { S.msg = msg; return paint(); }
       S.draft[key] = job.text;
-      openBrief(l, job.inputStatus === 'review' ? { bad: true, text: 'This saved input may be incomplete. Review the full request before sending it as a new job.' } : null);
+      openBrief(l, msg);
     });
     on('[data-act="when"]', () => beginSchedule(line(), false));
     on('[data-act="cancel-time"]', () => {
@@ -2132,8 +2182,9 @@ const WorkflowsWindow = (() => {
     }
     on('.wfw-row[data-line]', n => { sfx('click'); openLine(n.dataset.line); });
     body.querySelectorAll('.wfw-row[data-line]').forEach(n => n.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); openLine(n.dataset.line); } }));
-    on('[data-run]', n => { sfx('click'); openLine(n.dataset.run); focusIn('#wfw-job'); });
-    on('[data-setup]', n => { sfx('click'); openLine(n.dataset.setup); });
+    // Work holds the Inbox and the steps of a workflow made there
+    on('[data-run]', n => { sfx('click'); const l = lineOf(floor(), n.dataset.run); if (l?.route) return dock()?.write(l); openLine(n.dataset.run); focusIn('#wfw-job'); });
+    on('[data-setup]', n => { sfx('click'); const l = lineOf(floor(), n.dataset.setup); if (l?.route) return dock()?.edit(l, 0); openLine(n.dataset.setup); });
     on('[data-act="new"]', () => { sfx('click'); openNew(); });
     const oneAgent = () => {
       if (S.drafting?.state === 'asking') return;
@@ -2150,7 +2201,11 @@ const WorkflowsWindow = (() => {
     on('[data-act="home"]', openHome);
     on('[data-act="back"]', () => { sfx('click'); if (dock()) return strip.home(); S.port = null; S.view = 'list'; S.job = null; S.step = null; S.msg = null; S.pick = null; paint(); });
     on('[data-act="more"]', () => { sfx('click'); if (B() && B().openWorkflows) B().openWorkflows(); });
-    on('[data-act="edit"]', () => { const l = line(); if (!l) return; sfx('click'); if (B() && B().editLine) B().editLine(l.intakeId); });
+    on('[data-act="edit"]', () => {
+      const l = line(); if (!l) return; sfx('click');
+      if (l.route) return dock()?.edit(l, Math.max(0, l.steps.findIndex(s => s.id === S.step)));   // made in Work: there is no machine on the floor to edit
+      if (B() && B().editLine) B().editLine(l.intakeId);
+    });
     // ⊕ MAKE IT AUTOMATIC (org P15): the full editor on this line's INBOX, scrolled to 'Or start it automatically'
     on('[data-act="automatic"]', () => {
       const l = line(); if (!l) return; sfx('click');
@@ -2186,7 +2241,7 @@ const WorkflowsWindow = (() => {
       const c = S.job && S.job.continuation, d = c && c.decisions.find(x => x.token === c.activeDecision);
       if (d) decide(S.job, d.action, { action: d.action, token: d.token, revision: d.revision, note: d.note });
     });
-    on('[data-act="newjob"]', () => { sfx('click'); S.job = null; S.fix = null; S.msg = null; S.step = null; S.scrollTo = '.wfw-send'; paint(); focusIn('#wfw-job'); });
+    on('[data-act="newjob"]', () => { sfx('click'); if (line()?.route) return dock()?.write(line()); S.job = null; S.fix = null; S.msg = null; S.step = null; S.scrollTo = '.wfw-send'; paint(); focusIn('#wfw-job'); });
     on('[data-act="schedule-job"]', () => beginSchedule(line(), true));
     on('[data-act="again"], [data-act="rerun"]', () => sendAgain(line()));
     on('[data-act="needs"]', () => { if (!S.job) return; sfx('click'); if (S.fix && S.fix.jobId === S.job.id) S.fix.open = !S.fix.open; else S.fix = { jobId: S.job.id, open: true, state: 'idle', fixes: [] }; paint(); if (S.fix.open) focusIn('#wfw-fix-in'); });

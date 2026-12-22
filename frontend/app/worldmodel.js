@@ -1297,8 +1297,7 @@ const WorldModel = (() => {
     // A floor undo can remove a conveyor but must not erase run history or revive a completed one-off.
     function restoreMeta(meta) {
       // Floor history must never bring back a withdrawn permission.
-      if(doc.meta.roomEquipment) meta.roomEquipment=doc.meta.roomEquipment;
-      else delete meta.roomEquipment;
+      if(doc.meta.roomEquipment) meta.roomEquipment=doc.meta.roomEquipment; else delete meta.roomEquipment;
       if (!Array.isArray(doc.meta.workflows) || !doc.meta.workflows.length) return meta;
       const runs=doc.meta.workflows.filter(w=>w && (w.mode==='once'||w.mode==='past')), byId=new Map(runs.map(w=>[w.id,w]));
       const kept=(Array.isArray(meta.workflows)?meta.workflows:[]).filter(Boolean).map(w=>w.mode==='once' && byId.has(w.id)?byId.get(w.id):w);
@@ -4174,8 +4173,7 @@ const WorldModel = (() => {
       restoreEmit(cur, fwd, d);
       return { ok: true, label: fwd._label || d.word, rects: d.rects.length ? d.rects : d.at };
     }
-    const canUndo = () => undoStack.length > 0;
-    const canRedo = () => redoStack.length > 0;
+    const canUndo = () => undoStack.length > 0, canRedo = () => redoStack.length > 0;
 
     /* ---------- projection → the v7 MAP-shaped geometry the bake consumes ---------- */
     function projectGeometry(walls = {}, walkOnly = false) {
@@ -4901,7 +4899,7 @@ const WorldModel = (() => {
     function agentRoomId(agentId, dockId) {
       const bay = (dockId != null && doc.props.find(p => p.t === 'bay' && p.agentId === agentId && p.id === dockId))
         || doc.props.find(p => p.t === 'bay' && p.agentId === agentId);
-      const personal=/^wf_[a-f0-9]{24}_d[0-5]$/.test(dockId); if (!bay && !personal) return null;
+      const personal=/^wf_[a-f0-9]{24}_d[a-f0-9]{1,8}$/.test(dockId); if (!bay && !personal) return null;
       const home = homeWorkstation(agentId);
       const p = personal || !dockId || home && home.t !== 'bay' ? home || (!personal && bay) : bay;
       return p ? roomAt(p.x, p.y) : null;
@@ -4915,7 +4913,7 @@ const WorldModel = (() => {
       const room=agentRoomId(agentId,dockId);
       if(!room) return [];
       const owners=new Set(doc.props.filter(p=>p.t==='bay' && p.agentId && agentRoomId(p.agentId,p.id)===room).map(p=>p.agentId));
-      const out=[], seat=dockId && !/^wf_[a-f0-9]{24}_d[0-5]$/.test(dockId)?propById(dockId):homeWorkstation(agentId);
+      const out=[], seat=dockId && !/^wf_[a-f0-9]{24}_d[a-f0-9]{1,8}$/.test(dockId)?propById(dockId):homeWorkstation(agentId);
       if(seat?.t==='bay' && seat.onboard && !seat.deskId && seat.agentId===agentId && roomAt(seat.x,seat.y)===room) out.push('computer');
       for(const p of doc.props) {
         const cap=CAP_PROP_MAP[p.t];
@@ -5046,6 +5044,8 @@ const WorldModel = (() => {
         return surfaceHostFor(propFootprint(propById(p.id) || p), p.id) ? 'surface' : null;
       },
       setWorkflows(rows,temporary=false) { if (!temporary) snapshot('WORKFLOW'); doc.meta.workflows = clone(rows); emit([], {staticBakeUnchanged:true}); return {ok:true}; },
+      // Another window saved this workflow. Its row replaces this page's old copy, in the Undo steps too, so undoing a floor edit never takes that save back.
+      adoptWorkflow(row) { const was=JSON.stringify(doc.meta.workflows.find(w=>w?.id===row.id)); for(const s of [doc,...undoStack,...redoStack]) if(Array.isArray(s.meta.workflows)) s.meta.workflows=s.meta.workflows.map(w=>w && JSON.stringify(w)===was?clone(row):w); emit([],{staticBakeUnchanged:true}); return {ok:true}; },
       addRoom:guardFloor(addRoom), placeHallway:guardFloor(placeHallway), removeRoom:guardFloor(removeRoom),
       moveRoom:guardFloor(moveRoom), moveRooms:guardFloor(moveRooms), resizeRoom, setRoomKind, setFloor, setMaterial, setDeck, setWalls, setHull, setFinish, paintTiles, renameRoom,
       setWorkflowDrafts(rows) { snapshot('WORKFLOW DRAFT'); doc.meta.workflowDrafts = clone(rows); emit([], { staticBakeUnchanged: true }); return { ok: true }; },

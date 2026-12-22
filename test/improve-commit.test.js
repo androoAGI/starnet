@@ -16,7 +16,7 @@ function fixture(mode='saved') {
   st.setPropHands(bay.id,'Keep this handoff');
   st.setPropBrief(bay.id,'Existing brief');
   const row={id,room,name:'Review',mode,appId:'board',appCreatedAt:3,
-    tasks:[{aid:'orion',text:'First'},{aid:'orion',text:'Second'}]};
+    tasks:[{id:id+'_d0',aid:'orion',text:'First'},{id:id+'_d1',aid:'orion',text:'Second'}]};
   if(mode!=='floor') st.setWorkflows([{...row,id:'wf_'+'b'.repeat(24)},row]);
   const line=()=>{
     if(mode!=='floor') return routes.lines(st,P).find(l=>l.key===id);

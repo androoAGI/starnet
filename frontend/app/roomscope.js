@@ -692,7 +692,7 @@
     if (!p || !p.agentId) return;
     const dock = active ? (p.dockId || null) : null;
     active = !!dock;
-    if (dock && links && !/^wf_[0-9a-f]{24}_d[0-5]$/.test(dock)) {
+    if (dock && links && !/^wf_[a-f0-9]{24}_d[a-f0-9]{1,8}$/.test(dock)) {
       const now = performance.now();
       links.push({ fromBayId: dock, toId: p.agentId, t0: now, tEnd: now + 900, endCol: '#e8a63e' });
     }
@@ -766,7 +766,6 @@
     ul.querySelectorAll('.crew-row[data-agent-id]').forEach(row => {
       const aid = row.dataset.agentId;
       const away = inRoom && !inRoom.has(aid);
-      row.hidden = !!away && aid !== 'agent';
       // Pinning varies with room focus. The role on the card does not.
       if (away && aid === 'agent') row.setAttribute('data-rs-overseer', '1');
       else row.removeAttribute('data-rs-overseer');
@@ -812,6 +811,8 @@
     if (activeRoom && (rs.length < 2 || !rs.some(r => r.id === activeRoom))) activeRoom = null;
     renderNavigation(rs);
     applyCrewFilter(rs);
+    // One owner hides rows: the crew list, which knows the room and what is typed in Search.
+    if (typeof StationUI !== 'undefined' && StationUI.refreshCrew) StationUI.refreshCrew();
     if (typeof World !== 'undefined' && World.setFocusRoom && lastFocus !== activeRoom) { lastFocus = activeRoom; World.setFocusRoom(activeRoom, { pan: false }); }
   }
 
@@ -870,7 +871,8 @@
       const ae = document.activeElement;
       if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
       if (typeof Build !== 'undefined' && Build.isOpen && Build.isOpen()) return;
-      if (document.querySelector('.term.open, .modal.open, .ov.open, #desk-screen.open')) return;
+      // An open window owns Escape. One that is put away is still mounted, but not on screen.
+      if (document.querySelector('#terms .term:not(.term-suspended)')) return;
       setRoom(null, { pan: true });
     });
   }

@@ -1,0 +1,210 @@
+'use strict';
+/* test/work-job-page.test.js: the page of one finished job, for a workflow made in WORK (2026-12-21, review D3).
+
+   Its steps are not machines on the floor. The page offered ★ KEEP THIS STYLE and ✎ NEEDS CHANGES ("the step … is not on the
+   floor any more"), an EDIT WORKFLOW that did nothing, a step box whose agent buttons failed, and ↻ SEND IT AGAIN on a one-time
+   run the station refuses to repeat. The rule: every button on that page does what it says, or it is not shown.
+
+   This opens the real window with the real Work view (test/helpers/work-window.js) and presses every button it finds. A button
+   that is not in DOES below fails the test: decide what it promises here first. */
+const assert = require('node:assert/strict');
+const workWindow = require('./helpers/work-window');
+const wait = ms => new Promise(done => setTimeout(done, ms));
+
+const TASKS = [{ aid: 'orion', text: 'Read the inbox.' }, { aid: 'luna', text: 'Write the summary.' }];
+const ASKED = 'Triage these tickets.', ANSWER = 'Here is the finished summary.';
+const picker = { html: o => '<input id="' + o.inputId + '">', mount: host => ({ set: v => { host.querySelector('#wfw-time').value = v; } }) };
+function record(l, more) {
+  const at = Date.now();
+  return { id: 'job1', line: l.key, name: l.name, text: ASKED, inputStatus: 'full', status: 'delivered', outcome: 'delivered', startedAt: at - 60000,
+    endedAt: at - 30000, output: ANSWER, streamId: 's1',
+    runs: l.steps.map((s, i) => ({ agentId: s.agentId, runId: 'run' + i, dockId: s.id, reason: 'done' })).reverse(), ...more };
+}
+const JOBS = {
+  delivered: {}, stopped: { status: 'stopped', outcome: 'stopped', output: '' }, interrupted: { status: 'interrupted', outcome: 'interrupted', output: '' },
+  problem: { status: 'problem', outcome: 'problem', output: '' }, review: { inputStatus: 'review' }, preview: { inputStatus: 'preview' }, steptest: { entry: 'steptest' }
+};
+async function page(mode, steps, kind, stationSays) {
+  const w = workWindow({ globals: { SchedPicker: picker } });
+  w.reply = stationSays;
+  w.key = w.save('Weekly triage', TASKS.slice(0, steps), mode);
+  w.jobs.set('job1', record(w.line(w.key), JOBS[kind]));
+  assert.equal(await w.win.openJob('job1'), true);
+  await w.settle();
+  assert.ok(w.$('.wfw-result'), 'the job is on screen');
+  return w;
+}
+const inWork = w => { assert.equal(w.S.view, 'strip'); assert.equal(w.S.line, w.key); };
+
+// what each button promises, checked after it was pressed
+const DOES = {
+  '‹ ALL WORKFLOWS': w => assert.ok(w.keys('.ws-strip button').some(k => k.includes('New workflow')), 'the list of workflows is open'),
+  'SHOW ON FLOOR'(w, mode) {
+    assert.equal(mode, 'saved', 'the floor draws saved workflows only');
+    assert.deepEqual([w.shown, w.closed], [[w.key], ['workflows']], 'the window steps aside and the floor shows the route');
+  },
+  'EDIT WORKFLOW'(w) {
+    inWork(w);
+    assert.equal(w.$('#ws-purpose').value, TASKS[0].text, 'the step can be edited');
+    assert.deepEqual(w.edits, [], 'Build Mode has no machine to edit');
+  },
+  '+ NEW JOB'(w) {
+    inWork(w);
+    assert.equal(w.$('#ws-run-input').value, '', 'an empty Inbox is open');
+    assert.equal(w.doc.activeElement?.id, 'ws-run-input', 'ready to type');
+  },
+  'REVIEW IN INBOX'(w) {
+    inWork(w);
+    assert.equal(w.$('#ws-run-input').value, ASKED, 'the words are in the Inbox');
+    assert.match(w.text(), /This saved input may be incomplete\. Review the full request/);
+    assert.deepEqual(w.posts, [], 'and nothing was sent');
+  },
+  '↻ SEND IT AGAIN'(w, mode) {
+    assert.equal(mode, 'saved', 'the station repeats a job of a saved workflow only');
+    const sent = w.posts.filter(p => p.url.includes('/api/routing/sample')).map(p => p.body);
+    assert.deepEqual(sent.map(b => [b.line, b.text, b.retryOf]), [[w.key, ASKED, 'job1']]);
+  },
+  'SCHEDULE THIS JOB'(w, mode) {
+    assert.equal(mode, 'saved', 'only a saved workflow runs on a schedule');
+    assert.equal(w.$('#wfw-job').value, ASKED);
+    assert.ok(w.$('#wfw-time') && w.find('SAVE SCHEDULE') && w.find('CANCEL'), 'the time can be chosen');
+  },
+  'COPY TEXT': w => assert.deepEqual(w.copied, [ANSWER]),
+  step(w, mode, n) {
+    const box = w.$('.wfw-stepbox');
+    assert.ok(box.textContent.includes(TASKS[n].text), 'the step says what it does');
+    assert.deepEqual(box.querySelectorAll('button').map(b => b.textContent), w.find('EDIT WORKFLOW') ? ['EDIT WORKFLOW'] : [], 'its agent and words change in Work');
+  }
+};
+
+const named = keys => keys.map(k => /^\d/.test(k) ? 'step' : k);
+async function shows(mode, steps, kind, expected) {
+  const keys = (await page(mode, steps, kind)).keys();
+  assert.deepEqual(named(keys), expected, [mode, steps, kind].join(' · '));
+  return keys;
+}
+async function every(mode, steps, kind, expected) {
+  const label = [mode, steps + ' step' + (steps > 1 ? 's' : ''), kind].join(' · ');
+  const keys = await shows(mode, steps, kind, expected);
+  for (let i = 0; i < keys.length; i++) {
+    const w = await page(mode, steps, kind), step = /^\d/.test(keys[i]);
+    assert.ok(DOES[step ? 'step' : keys[i]], label + ': decide what "' + keys[i] + '" does here');
+    try {
+      await w.press(step ? '.wf-node[data-step="' + w.line(w.key).steps[parseInt(keys[i], 10) - 1].id + '"]' : keys[i]);
+      DOES[step ? 'step' : keys[i]](w, mode, step ? parseInt(keys[i], 10) - 1 : 0);
+      assert.deepEqual(w.notes, [], 'no refusal');
+    } catch (e) { e.message = label + ' · ' + keys[i] + ': ' + e.message; throw e; }
+  }
+}
+
+(async () => {
+  const back = '‹ ALL WORKFLOWS', floor = 'SHOW ON FLOOR', edit = 'EDIT WORKFLOW', job = '+ NEW JOB', again = '↻ SEND IT AGAIN';
+  await every('saved', 1, 'delivered', [back, floor, edit, 'step', 'COPY TEXT', 'SCHEDULE THIS JOB', job, again]);
+  await every('saved', 2, 'review', [back, floor, edit, 'step', 'step', 'REVIEW IN INBOX', job]);
+  for (const mode of ['past', 'archived']) await every(mode, 1, 'delivered', [back, edit, 'step', 'COPY TEXT', job]);
+  await every('past', 2, 'steptest', [back, 'step', 'step']);
+  for (const kind of ['delivered', 'problem', 'stopped', 'interrupted']) {
+    await shows('saved', 2, kind, [back, floor, edit, 'step', 'step', job, again]);
+    await shows('past', 2, kind, [back, edit, 'step', 'step', job]);
+  }
+  await shows('saved', 2, 'preview', [back, floor, edit, 'step', 'step', job]);
+
+  // the page never advises a button it does not show
+  for (const [mode, kind] of [['past', 'interrupted'], ['archived', 'interrupted']])
+    assert.doesNotMatch((await page(mode, 2, kind)).text(), /send(ing)? it again/i);
+  assert.match((await page('saved', 2, 'interrupted')).text(), /The station stopped while this job was out\. Send it again\./);
+  assert.equal((await page('past', 2, 'delivered')).$('.wf-more .wfw-acts'), null);
+
+  // EDIT WORKFLOW opens the step that was picked. Words typed in Work are still there from every way in.
+  {
+    const w = await page('saved', 2, 'delivered');
+    const open = async () => { await w.win.openJob('job1'); await w.settle(); };
+    await w.press('.wf-node[data-step="' + w.line(w.key).steps[1].id + '"]');
+    await w.press('.wfw-stepbox [data-act="edit"]');
+    assert.equal(w.$('#ws-purpose').value, TASKS[1].text, 'the second step');
+    await w.type('#ws-purpose', 'Write three short lines.');
+    await open();
+    await w.press(job);
+    await w.type('#ws-run-input', 'Tickets 7 and 9');
+    await open();
+    await w.press(edit);
+    assert.equal(w.$('#ws-purpose').value, TASKS[0].text);
+    await open();
+    await w.press('.wf-node[data-step="' + w.line(w.key).steps[1].id + '"]');
+    await w.press('.wfw-stepbox [data-act="edit"]');
+    assert.equal(w.$('#ws-purpose').value, 'Write three short lines.', 'typed instructions');
+    await open();
+    await w.press(job);
+    assert.equal(w.$('#ws-run-input').value, 'Tickets 7 and 9', 'typed Inbox text');
+    // an older job never replaces them
+    w.jobs.set('job1', { ...w.jobs.get('job1'), inputStatus: 'review' });
+    await open();
+    await w.press('REVIEW IN INBOX');
+    assert.deepEqual(w.notes.splice(0), ['You have another Inbox draft. Finish or clear it first.']);
+    assert.ok(w.$('.wfw-result'), 'still on the job');
+    await w.press(job);
+    assert.equal(w.$('#ws-run-input').value, 'Tickets 7 and 9');
+  }
+
+  // SEND IT AGAIN: a refusal comes back to the job with its reason, a delivery opens the new result
+  {
+    let refuse = true;
+    const w = await page('saved', 2, 'delivered', (url, body) => {
+      if (!url.includes('/api/routing/sample')) return;
+      if (refuse) return { __status: 409, error: 'LUNA has no model yet.' };
+      w.jobs.set('job2', { ...record(w.line(w.key)), id: 'job2', output: 'The second answer.', startedAt: Date.now() });
+      return { ok: true, jobId: 'job2', delivered: { runId: 'run1', agentId: 'luna', reason: 'done' } };
+    });
+    await w.press(job);
+    await w.type('#ws-run-input', 'For later');
+    await w.win.openJob('job1');
+    await w.settle();
+    await w.press(again);
+    assert.ok(w.$('.wfw-result'), 'the job is still on screen');
+    assert.match(w.$('.wfw-result').textContent, /✕ LUNA has no model yet\./);
+    assert.deepEqual([w.S.job.id, w.notes], ['job1', []]);
+    refuse = false;
+    await w.press(again);
+    assert.equal(w.S.job.id, 'job2');
+    assert.match(w.$('.wfw-result').textContent, /The second answer\./);
+    assert.doesNotMatch(w.text(), /LUNA has no model yet/);
+    await w.press(job);
+    assert.equal(w.$('#ws-run-input').value, 'For later', 'sending an old job again leaves the Inbox alone');
+  }
+
+  // SCHEDULE THIS JOB, saved: the page says when, and keeps the way to the jobs and to a new one
+  {
+    const cron = { ok: true, enabled: true, armSet: true, jobs: [] };
+    const w = workWindow({ globals: { SchedPicker: picker, WorkflowPanel: require('../frontend/app/workflowpanel') } });
+    w.reply = (url, body) => {
+      if (url.includes('/api/cron/preview')) return { ok: true, localNext: ['Mon 08:30'] };
+      if (!url.endsWith('/api/cron')) return;
+      if (body) cron.jobs.push({ ...body, id: 'c1', enabled: true, state: 'scheduled' });
+      return body ? { ok: true, job: cron.jobs[0] } : cron;
+    };
+    w.key = w.save('Weekly triage', TASKS.slice(0, 1));
+    w.jobs.set('job1', record(w.line(w.key)));
+    await w.win.openJob('job1');
+    await w.settle();
+    await w.press('SCHEDULE THIS JOB');
+    await w.type('#wfw-time', '30 8 * * 1-5');
+    await wait(260);
+    await w.press('SAVE SCHEDULE');
+    assert.equal(cron.jobs[0].dockId, w.line(w.key).steps[0].id);
+    assert.match(w.text(), /Scheduled · /);
+    assert.deepEqual(named(w.keys()).slice(0, 5), [back, floor, edit, 'step', job]);
+    await w.press('.wfw-send [data-act="newjob"]');
+    DOES[job](w);
+  }
+
+  // the older list of workflows sends a job, and finishes a setup, in Work too
+  for (const [steps, key] of [[1, 'OPEN INBOX'], [2, '▶ SEND A JOB']]) {
+    const w = await page('saved', steps, 'delivered');
+    w.win.open({ view: 'list', job: null, step: null, more: true });
+    await w.settle();
+    await w.press('[data-run="' + w.key + '"]');
+    assert.ok(w.S.view === 'strip' && w.$('#ws-run-input'), key);
+  }
+  console.log('PASS work-job-page');
+  process.exit(0);
+})().catch(e => { console.error(e); process.exit(1); });

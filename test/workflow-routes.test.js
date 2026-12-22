@@ -285,6 +285,18 @@ function machineCheck() {
   assert.ok(Math.hypot(crate.x-mid.x,crate.y-mid.y)<.001);
   assert.ok(f.coversRoute(mid.x-1,mid.y-1,2,2));
   assert.ok(!f.coversRoute(0,0,5,5));
+  // The same handoff once a step in front of it is gone. The crate goes to
+  // the step that received it, whatever number that step has today.
+  const moved=fresh();
+  change(moved,{...plan,tasks:[plan.tasks[1],plan.tasks[0],toRoom.tasks[0]]},'saved');
+  const [,...rest]=R.rows(moved,P)[0].tasks;
+  change(moved,{...version(R.rows(moved,P)[0]),tasks:rest},'saved');
+  crate=null; now=0;
+  assert.ok(f.placed({kind:'chain',from:'orion',dockId:id+'_d2',lineId:id}));
+  now=1650*index/(path.length-1);
+  f.draw(ink,moved,{origin},12,1,now,false);
+  f.overlay(ink);
+  assert.ok(crate && Math.hypot(crate.x-mid.x,crate.y-mid.y)<.001);
   const vertical=fresh();
   change(vertical,{...plan,tasks:[...plan.tasks,{aid:'kai',text:'Check links.'}]},'saved');
   ctx.window.devicePixelRatio=1;
@@ -296,6 +308,62 @@ function machineCheck() {
   assert.equal(tags.length,0,'no doorway labels on animated routes');
 }
 machineCheck();
+// A step is the same step for life: runs, ticks and coaching are found by its
+// id. The number a person sees is only its place in the list today.
+function lastingSteps() {
+  const s=fresh(), step=(text,aid='orion')=>({aid,text});
+  const row=(key=id)=>R.rows(s,P).find(w=>w.id===key);
+  const ids=(station=s,key=id)=>R.lines(station,P).find(l=>l.key===key).steps.map(t=>t.id);
+  const save=tasks=>change(s,{...version(row()),tasks},'saved');
+  // Workflows saved before this have no ids. Their steps keep the numbers
+  // their recorded runs carry, and reading them changes nothing on disk.
+  const old={id,room,name:'Old',mode:'saved',tasks:[step('One'),step('Two'),step('Three')]};
+  assert.ok(s.setWorkflows([old]).ok);
+  const [one,two,three]=ids();
+  assert.deepEqual([one,two,three],[id+'_d0',id+'_d1',id+'_d2']);
+  assert.deepEqual(s.doc().meta.workflows,[old]);
+  save([{...row().tasks[0],text:'One, shorter'},...row().tasks.slice(1)]);
+  assert.deepEqual(ids(),[one,two,three],'an edit in place');
+  save(row().tasks.slice(1));
+  assert.deepEqual(ids(),[two,three],'the first step removed');
+  save([...row().tasks,step('Four')]);
+  const four=ids()[2];
+  assert.match(four,/^wf_a{24}_d[a-f0-9]{8}$/);
+  assert.deepEqual(ids().slice(0,2),[two,three],'a new last step');
+  const [b,c,d]=row().tasks;
+  save([d,{...b,aid:'luna',text:'Two, for Luna'},step('Between'),c]);
+  assert.deepEqual([0,1,3].map(i=>ids()[i]),[four,two,three],'another order, agent and words');
+  assert.equal(new Set(ids()).size,4);
+  save([d,d]);
+  assert.equal(ids()[0],four);
+  assert.notEqual(ids()[1],four,'the same step twice is two steps');
+  const pair=ids();
+  // The station file, the dispatcher and a second window read the same ids.
+  const again=WM.create(JSON.parse(JSON.stringify(s.serialize()))), run=dispatch(again);
+  assert.deepEqual(ids(again),pair);
+  assert.deepEqual(run.resolveDock({lineId:id}),{agentId:'orion',dockId:pair[0]});
+  assert.deepEqual(run.chainNextDock(pair[0],{lineId:id}),{agentId:'orion',dockId:pair[1]});
+  assert.ok(run.stationFor('orion',pair[1]).rooms.bay.objects.some(o=>o.objectType==='computer'));
+  assert.equal(again.agentRoomId('orion',pair[1]),room);
+  assert.throws(()=>run.dockOf('orion',two),/workflow.changed/,'work for a removed step never runs as another one');
+  // A copy is another workflow. It never claims the original's results.
+  const copy='wf_'+'c'.repeat(24), restored='wf_'+'d'.repeat(24);
+  change(s,{name:'Copy',room,tasks:row().tasks},'saved',copy);
+  assert.deepEqual(ids(s,copy),[copy+'_d0',copy+'_d1']);
+  s.setWorkflows([{...row(),id:restored},...s.doc().meta.workflows]);
+  assert.deepEqual(ids(s,restored),[restored+'_d0',restored+'_d1'],'also when it was pasted into the file');
+  assert.ok(s.undo().ok && s.undo().ok);
+  // Undo brings a removed step back as itself.
+  assert.deepEqual(ids(),pair);
+  assert.ok(s.undo().ok);
+  assert.deepEqual([0,1,3].map(i=>ids()[i]),[four,two,three]);
+  assert.ok(s.undo().ok && s.undo().ok);
+  assert.deepEqual(ids(),[two,three]);
+  assert.ok(s.undo().ok);
+  assert.deepEqual(ids(),[one,two,three]);
+  console.log('steps: old rows, edit, remove, add, reorder, copy, reload and undo keep each step’s own id');
+}
+lastingSteps();
 function forty(WM) {
   const st=WM.create(), room=st.spawnRoomId();
   function add(result) { if(!result.ok) throw Error(result.msg); return result.id; }
@@ -517,6 +585,53 @@ async function testScheduledEdits() {
   now+=120001;
   assert.equal(server.manualConflict(id,{},undefined,now),null,'an expired save does not lock a manual run forever');
   assert.equal((await api({op:'finish',ticket:interrupted.ticket})).status,409);
+  // A schedule starts at the first step, whichever step that is now.
+  {
+    const three={...current,tasks:['Research','Write','Edit'].map((text,i)=>({id:id+'_d'+i,aid:'orion',text}))};
+    const less={...three,tasks:three.tasks.slice(1)};
+    const save=async(from,to)=>{
+      row=from;
+      const spec={id,tasks:to.tasks.map(t=>({aid:t.aid,text:t.text}))}, seen=(await api({...spec,op:'review'})).j;
+      assert.equal(seen.summary?.length,1,seen.error);
+      const held=(await api({...spec,op:'hold',stamp:seen.stamp})).j;
+      row=to;
+      assert.equal((await api({op:'finish',ticket:held.ticket})).status,200);
+    };
+    const ready=job=>server.assertReady(job,ctx.read,now);
+    jobs=[{...base,prompt:'Research',nextRunAt:new Date(now+86400000).toISOString()}];
+    await save(three,less);
+    assert.equal(jobs[0].dockId,next,'the first step was removed');
+    assert.equal(jobs[0].prompt,'Write');
+    assert.equal(jobs[0].enabled,true);
+    assert.doesNotThrow(()=>ready(jobs[0]));
+    // Undo in the station cannot also move a schedule. Refuse to start it
+    // from the second step, until the workflow is saved in Work again.
+    const {workflowBinding,...made}=jobs[0];
+    assert.doesNotThrow(()=>ready(made));
+    row=three;
+    assert.throws(()=>ready(jobs[0]),/changed/);
+    assert.throws(()=>ready(made),/changed/,'also a schedule made after the step was removed');
+    await save(three,{...three,tasks:three.tasks.slice(0,2)});
+    assert.equal(jobs[0].dockId,first);
+    assert.doesNotThrow(()=>ready(jobs[0]));
+    // A run started by hand names the steps the person saw.
+    const plan=dispatch({serialize:()=>({...st.serialize(),meta:{workflows:[less]}})}).getPlan();
+    const said=less.tasks.map(t=>({...t}));
+    assert.equal(server.manualConflict(id,plan,said,now),null);
+    assert.match(server.manualConflict(id,plan,said.map((t,i)=>({...t,id:id+'_d'+i})),now),/changed/);
+    assert.equal(server.manualConflict(id,plan,said.map(({aid,text})=>({aid,text})),now),null,'an older page sends no ids');
+  }
+  // The same words under another first step are still a change to the schedule.
+  {
+    let asked=0;
+    const swap={...view,tasks:[{...current.tasks[0],id:id+'_dabcdef01'}]};
+    const same={...current,tasks:[{...current.tasks[0],id:first}]};
+    const one=create({ui:{...ui,post:async()=>{asked++;return {status:409,j:{error:'Stop here.'}};}},active:()=>true,btn:(_,s)=>s,esc:s=>s,name:s=>s,warn(){}});
+    await one.check({...swap,tasks:same.tasks},same,()=>{});
+    assert.equal(asked,0);
+    await one.check(swap,same,()=>assert.fail('saved without looking at the schedule'));
+    assert.equal(asked,1);
+  }
   console.log('scheduled review: no-write preview, cancel, stale input, changed grants, collision and concurrent pause checked');
 }
 scheduleCheck().then(testScheduledEdits).catch(err=>{console.error(err);process.exitCode=1;});
