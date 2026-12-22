@@ -146,8 +146,9 @@ A.ok(/maxPendingDeliveries: cronStore.MAX_PENDING_DELIVERIES/.test(idx), 'GET /a
   A.ok(/function startLines\(\)[\s\S]*Wl\.entryDocksOf/.test(wfw) && /showJob, startLines,/.test(wfw), 'WORKFLOWS exports each line\'s schedule entry (its first routed step) for RUN BY');
   // the server: one rule for the form, the INBOX form and station.start_line
   A.ok(/function armOnSaveIfUnset\(\) \{\n  if \(cronArmed \|\| cronArmSet\) return false;/.test(idx), 'arm on save only when the switch was never set');
-  // (org wire AUTO-P16-1) every SAVE path: handleCronCreate, startLineFor, routine.create's armScheduler and /routine add's host create
-  A.ok((idx.match(/armOnSaveIfUnset\(\)/g) || []).length === 5, 'handleCronCreate, startLineFor, routine.create and /routine add all use the one rule (definition + 4 callers)');
+  // (org wire AUTO-P16-1) every SAVE path: handleCronCreate, startLineFor, routine.create's armScheduler, /routine add's host create and
+  // away builds (0.17 review A5: turning them on switched scheduling back on over an explicit OFF; away-builds-scheduling.test.js)
+  A.ok((idx.match(/armOnSaveIfUnset\(\)/g) || []).length === 6, 'handleCronCreate, startLineFor, routine.create, /routine add and away builds all use the one rule (definition + 5 callers)');
   A.ok(/if \(enabled === true\) \{ armOnSaveIfUnset\(\); return cronArmed; \}/.test(idx), 'routine.create\'s default arm never overrides an explicit OFF');
   const mkt = fs.readFileSync(path.join(__dirname, '../frontend/app/marketplace.js'), 'utf8');
   const mr = mkt.slice(mkt.indexOf('function makeRoutine(r, values, schedule) {'), mkt.indexOf('function makeRoutine(r, values, schedule) {') + 4200);

@@ -9072,7 +9072,7 @@ function saveCronArmed(armed) {   // durable like the jobs file; throws on a rea
    stays off — a save never overrides an explicit OFF, it says so and offers the switch. An E-STOP is never lifted here:
    the intent is recorded and the timer stays down, exactly as before. Used by POST /api/cron (arm:true — the SCHEDULES
    form and the INBOX form) and station.start_line's schedule — and (org wire AUTO-P16-1) by the agent's routine.create
-   (armScheduler(true)) and chat's /routine add, so no save path re-arms a scheduler the Commander turned off. Returns true
+   (armScheduler(true)), chat's /routine add and away builds (armWorkshopShift), so no save path re-arms a scheduler the Commander turned off. Returns true
    when THIS save turned the switch on. */
 let cronArmSet = (() => { try { return CRON_ENABLED || fs.existsSync(CRON_ARMED_FILE); } catch (_) { return false; } })();
 function armOnSaveIfUnset() {
@@ -20078,10 +20078,9 @@ async function armWorkshopShift(agentId) {
       agentId: id, enabled: true, meta: { workshop: true }
     }, { id: jobId, now: Date.now(), defaultTz: CRON_HOST_TZ }));
   } catch (e) { console.warn('[workshop] arm routine failed:', (e && e.message) || e); return false; }
-  // arming the shift needs the tick timer running so it actually fires unattended; arm cron if it isn't already.
-  // Respect a durable E-STOP halt: record the arm INTENT but never silently restart the timer the Commander
-  // paused — the halt lifts only via the explicit resume paths (POST /api/cron/arm / autonomy-dial write).
-  try { if (!cronArmed) { cronArmed = true; saveCronArmed(true); if (!cronHalted) armCron(); } } catch (_) {}
+  // The shift fires only while scheduling is on, so this is a save like any other (THE ONE ARM RULE): a switch nobody ever set is
+  // turned on, an explicit OFF stays off, an E-STOP is never lifted. The dossier's card and /away say when shifts are paused.
+  try { armOnSaveIfUnset(); } catch (e) { failNote('workshop.arm.cron', e); }
   return true;
 }
 async function disarmWorkshopShift(agentId) {

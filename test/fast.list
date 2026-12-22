@@ -869,6 +869,7 @@ test/autonomy-ui.test.js
 test/autojobs.test.js
 test/autojobstore.test.js
 test/autojobs-ui.test.js
+test/away-builds-scheduling.test.js
 test/autopilot.test.js
 test/autopilotstore.test.js
 test/nightshift.test.js
