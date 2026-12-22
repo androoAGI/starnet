@@ -1819,6 +1819,7 @@ test/workflow-strip.test.js
 test/work-job-page.test.js
 test/work-stale-draft.test.js
 test/work-needs-desk.test.js
+test/work-keeps-place.test.js
 test/improve.test.js
 test/improve-call.test.js
 test/improve-commit.test.js

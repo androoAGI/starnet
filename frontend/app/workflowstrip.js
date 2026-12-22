@@ -668,6 +668,8 @@ const WorkflowStrip = (() => {
         !input && [r.state,r.reason,r.outcome].includes('cancelled')?'Step cancelled. No reply to show.':
         'No recorded '+(input?'input':'reply')+' for this attempt.'};
     }
+    // Names the reply on screen. A refresh keeps the reader's place in the same one, and another one starts at its top.
+    const replyId=v=>' data-of="'+esc(v.r?.runId||'')+'"';
     function received(v) {
       if(v.review||v.jobLevel||d.mode==='final')return '';
       const sample=v.sample || d.showTest && d.rehearsal?.[d.i];
@@ -680,7 +682,7 @@ const WorkflowStrip = (() => {
         (same?'This matches the instructions.\n':'')+esc(text)+
         (data.original!=null?'\n\n<b>Original Inbox</b>\n'+esc(data.original):'');
       return '<details class="ws-received"'+(d.received?' open':'')+'><summary>View received data</summary>'+
-        '<div class="ws-value" tabindex="0">'+detail+'</div>'+(text?btn('copy-received','Copy received text'):'')+'</details>';
+        '<div class="ws-value"'+replyId(v)+' tabindex="0">'+detail+'</div>'+(text?btn('copy-received','Copy received text'):'')+'</details>';
     }
     function stepTabs() {
       const tab=(key,text)=>'<button type="button" id="ws-show-'+key+'" data-strip="'+key+'" aria-pressed="'+(key===d.mode)+'">'+text+'</button>';
@@ -701,7 +703,7 @@ const WorkflowStrip = (() => {
           (v.text?btn('copy','Copy'):'')+
           (d.expanded || v.text?btn('expand',d.expanded?'Back':'Open'):'')+
           (!v.text && (v.sample?.job || d.job) && !running()&&!testing()?(r && v.data && !v.data.loading?btn('retry','Retry'):'')+btn('details','Job details ›'):'')+'</span></div>'+
-        '<div class="ws-value" tabindex="0"'+(v.text?' data-md'+(r?' data-ws-result':''):'')+'>'+esc(v.text || v.empty || '')+'</div>'+
+        '<div class="ws-value" id="ws-output"'+replyId(v)+' tabindex="0"'+(v.text?' data-md'+(r?' data-ws-result':''):'')+'>'+esc(v.text || v.empty || '')+'</div>'+
         (limit?'<div class="ws-limit">'+esc(limit)+'</div>':'')+
         (fs.length?'<div class="ws-output-files">'+fs.map((f,i)=>'<a href="#" data-file-index="'+i+'">'+esc(f.path || f.rel || f.name || 'File')+'</a>').join('')+'</div>':'')+'</div>';
     }
@@ -1456,6 +1458,8 @@ const WorkflowStrip = (() => {
         ui.poll(); paint();
       },
       close(){park();d=null;projection()?.clear();}, current, watching:()=>current() && (d?.job?.status==='running' || !!waitingForApp()),
+      // The page a person is on. A refresh leaves it the same.
+      at:()=>[d?d.slot:allRooms||scope(),d?.i,d?.mode,d?.expanded].join(),
       showing:(id,run)=>d?.job?.id===id && !!(!run || content().r?.runId===run ||
         (d.attempt===run && !content().r) || (content().finalResult && d.job.runs?.[0]?.runId===run)),
       editing:key=>d?.key===key && d.dirty,

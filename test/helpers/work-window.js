@@ -24,7 +24,10 @@ const decode = s => s.replace(/&(amp|lt|gt|quot|#39);/g, (_, e) => ({ amp: '&', 
 const kebab = k => 'data-' + k.replace(/[A-Z]/g, c => '-' + c.toLowerCase());
 class Text { constructor(t) { this.textContent = t; } }
 class El {
-  constructor(tag, doc) { this.tagName = tag.toUpperCase(); this.doc = doc; this.attrs = new Map(); this.nodes = []; this.parentNode = null; this.on = {}; this.scrollTop = 0; this.style = {}; }
+  constructor(tag, doc) { this.tagName = tag.toUpperCase(); this.doc = doc; this.attrs = new Map(); this.nodes = []; this.parentNode = null; this.on = {}; this.style = {}; }
+  // a box scrolls as far as its text is long, one px a letter: a short text pulls it back to its top
+  get scrollTop() { return Math.min(this.top || 0, this.textContent.length); }
+  set scrollTop(v) { this.top = Math.min(v, this.textContent.length); }
   get children() { return this.nodes.filter(n => n instanceof El); }
   getAttribute(k) { return this.attrs.has(k) ? this.attrs.get(k) : null; }
   setAttribute(k, v) { this.attrs.set(k, String(v)); }
@@ -56,13 +59,15 @@ class El {
   empty() { for (const n of this.children) n.parentNode = null; this.nodes = []; }
   appendChild(n) { if (n.parentNode) n.parentNode.nodes.splice(n.parentNode.nodes.indexOf(n), 1); if (n instanceof El) n.parentNode = this; this.nodes.push(n); return n; }
   append(...all) { for (const n of all) this.appendChild(n); }
+  get childNodes() { return this.nodes; }
+  replaceChildren(...all) { this.empty(); this.append(...all); }
   insertBefore(n, ref) { this.appendChild(n); this.nodes.pop(); this.nodes.splice(this.nodes.indexOf(ref), 0, n); return n; }
-  replaceWith(n) { const p = this.parentNode; if (n.parentNode) n.parentNode.nodes.splice(n.parentNode.nodes.indexOf(n), 1); p.nodes[p.nodes.indexOf(this)] = n; n.parentNode = p; this.parentNode = null; }
+  replaceWith(n) { const p = this.parentNode; if (typeof n === 'string') n = new Text(n); if (n.parentNode) n.parentNode.nodes.splice(n.parentNode.nodes.indexOf(n), 1); p.nodes[p.nodes.indexOf(this)] = n; n.parentNode = p; this.parentNode = null; }
   contains(n) { for (; n; n = n.parentNode) if (n === this) return true; return false; }
   get isConnected() { return this.doc.documentElement.contains(this); }
   addEventListener(t, fn) { (this.on[t] ||= []).push(fn); }
   dispatchEvent(ev) { for (const fn of this.on[ev.type] || []) fn(ev); }
-  focus() { this.doc.activeElement = this; }
+  focus(o) { this.doc.activeElement = this; if (!o?.preventScroll) this.doc.revealed = this; }   // the browser scrolls it into view
   blur() { if (this.doc.activeElement === this) this.doc.activeElement = null; }
   setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b; }
   getBoundingClientRect() { return { top: 0, left: 0, width: 0, height: 0 }; }

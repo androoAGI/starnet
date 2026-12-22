@@ -639,10 +639,16 @@ const WorkflowsWindow = (() => {
     for (const n of win.querySelectorAll('.term-title,.term-foot-k')) n.textContent = label;
     win.querySelector('.term-x')?.setAttribute('aria-label', 'Close ' + label);
   }
+  /* The boxes that scroll on their own in this window. Every refresh builds them again. On the same page each one goes back to
+     where the reader left it, as long as it still shows the same text (data-of names a reply by its run). */
+  const SCROLLS = ['.ws-studio', '.ws-page', '#ws-output', 'details .ws-value', '#ws-purpose', '#ws-run-input', '.ws-timer', '.ws-list', '.ws-options', '.wfw-out'];
+  const textOf = n => n.dataset?.of ?? n.dataset?.mdSrc;
+  let paintedAt = '';
   function paint() {
     if (!alive()) return stopTimers();
     // a field being typed in keeps its cursor through a repaint (the values ride S.draft, so the new field says the same)
-    const a = document.activeElement, keep = (a && body.contains(a) && a.id) ? { id: a.id, s: a.selectionStart, e: a.selectionEnd, top: a.scrollTop } : null;
+    const a = document.activeElement, keep = (a && body.contains(a) && a.id) ? { id: a.id, of: textOf(a), s: a.selectionStart, e: a.selectionEnd, top: a.scrollTop } : null;
+    const old = SCROLLS.map(q => { const n = body.querySelector(q); return n && { n, top: n.scrollTop }; });
     const scroller = body.closest('.term-body') || body, top = scroller.scrollTop;
     const f = floor();
     let html;
@@ -651,6 +657,8 @@ const WorkflowsWindow = (() => {
       if (!f) { html = '<div class="wfw-empty">The station floor is still loading…</div>'; setTimeout(() => { if (alive() && !floor()) schedule(); else if (alive()) { attachFloor(); schedule(); } }, 1000); }
       else html = pageHTML(f);
     } finally { paintFloor = null; }
+    const at = [S.job?.id, S.view === 'strip' && strip?.at()].join(), stays = at === paintedAt;
+    paintedAt = at;
     /* WHERE THIS LEADS (12-07, Andrew: "ALL THESE PANELS SHOULD BE INTERCONNECTED"): the LIST of workflows ends in two doors
        (easy-work.js). Never a line's own page: its OUTBOX shows that line's results and does not link back to DELIVERABLES
        (Andrew 10-03, openOutbox below). */
@@ -676,13 +684,16 @@ const WorkflowsWindow = (() => {
     scroller.scrollTop = top;
     // a new stage of the job (it went out, its result came back) is brought into view once; every other repaint keeps the scroll
     if (S.scrollTo) { const n = body.querySelector(S.scrollTo); S.scrollTo = null; if (n) { const sr = scroller.getBoundingClientRect(), nr = n.getBoundingClientRect(); scroller.scrollTop += (nr.top - sr.top) - 8; } }
+    const twins = SCROLLS.map((q, i) => ({ n: body.querySelector(q), old: old[i] })).filter(t => stays && t.n && t.old && textOf(t.n) === textOf(t.old.n));
     body.querySelectorAll('[data-md]').forEach(n => {
       if (typeof Chat === 'undefined' || !Chat.renderProse) return;
-      const raw = n.getAttribute('data-md-src') ?? n.textContent;
+      const raw = n.getAttribute('data-md-src') ?? n.textContent, was = twins.find(t => t.n === n);
+      if (was) n.replaceChildren(...was.old.n.childNodes);   // renderProse keeps the pictures that are already loaded, so the text below them stays put
       n.classList.add('wf-md');
       Chat.renderProse(n, raw, n.closest?.('.ws-strip') ? {files:n.__workflowFiles || false} : undefined);
     });
-    if (keep) { const n = body.querySelector('#' + keep.id); if (n) { n.focus(); try { n.setSelectionRange(keep.s, keep.e); } catch (_) {} n.scrollTop = keep.top; } }
+    if (keep) { const n = body.querySelector('#' + keep.id); if (n) { n.focus({ preventScroll: stays }); try { n.setSelectionRange(keep.s, keep.e); } catch (_) {} if (textOf(n) === keep.of) n.scrollTop = keep.top; } }
+    for (const t of twins) t.n.scrollTop = t.old.top;
     if (S.out || runningJob() || strip?.watching()) { startLive(); tickLive(); }
   }
 
