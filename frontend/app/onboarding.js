@@ -16,6 +16,7 @@ const Onboarding = (() => {
   let agyLead = false;
   let docs = null, filed = false;   // the lead's live files (opts.docs) + whether their answers were read back from them
   let turns = [];   // what they said in this talk, in order: { question, answer } (aside = vague words the talk went past, task = one they typed to hand over)
+  let later = false;   // the talk offered again on a finished station (offerDeferred): it already has a mission
 
   /* ---- audio arc: a heartbeat that finds its rhythm + a warming pad ----
      Self-scheduling and flag-gated with NO persistent nodes (each voice self-terminates), so teardown
@@ -117,7 +118,7 @@ const Onboarding = (() => {
 
   function fallbackPurposeStep(opening = false) {
     const lead = (role === 'orchestrator');
-    return { field: 'purpose', presets: true,
+    return { field: 'purpose', presets: true, optional: later,   // a station that has a mission is never made to replace it
       leadIn: (filed ? 'your answers are in your dossier. ' : '') + 'choose a direction or write your own. we can change it later.',
       prompt: opening ? 'what made you want to set up an agent?' : (lead ? 'what would you like me to help you with?' : 'so — what’d you switch me on to do?'),
       options: [
@@ -126,11 +127,12 @@ const Onboarding = (() => {
         { label: 'Run tasks & ops', value: 'Run tasks, ops, and the day-to-day work.' },
         { label: 'Write & edit', value: 'Write and edit sharp content.' },
         { label: 'A bit of everything', value: 'Be my general-purpose lead across whatever comes up.' },
-        { label: 'Just exploring', value: EXPLORING }
+        { label: 'Just exploring', value: EXPLORING },
+        ...(later ? [{ label: 'Keep my current setup', value: '', skip: true }] : [])
       ],
       custom: true, placeholder: 'For example, help me prepare for client meetings…',
       build: t => ({ purpose: t }),
-      ack: t => t === EXPLORING ? 'we can figure it out together as we go.' : 'i’ll use that as my starting point.' };
+      ack: t => !t ? 'ok. your setup stays as it is.' : t === EXPLORING ? 'we can figure it out together as we go.' : 'i’ll use that as my starting point.' };
   }
 
   // enterGame has already put the room in darkness + frozen the newborn facing AWAY (World.beginAwakening),
@@ -142,7 +144,7 @@ const Onboarding = (() => {
     specialty = opts.specialty || null;
     role = opts.role || 'orchestrator';
     stationsApi = opts.stations || null; purposeSaid = '';
-    getSystem = opts.getSystem || null; docs = opts.docs || null; filed = false;
+    getSystem = opts.getSystem || null; docs = opts.docs || null; filed = false; later = false;
     steps = buildSteps(); i = 0; beatN = 0; connectionFailed = false; running = true;
     agyLead = !!opts.agy;
     if (agyLead && opts.wake) AgyCard.takeIntro(); // The connection check belongs to setup, before the silent arrival.
@@ -379,18 +381,27 @@ const Onboarding = (() => {
         setDeferred();
         return null;
       }
-      if (text !== turn.answer) { turn.answer = text; call.stop(); }
+      if (text !== turn.answer) { amend(turn, text); call.stop(); }
     }
   }
 
   /* THEIR OWN WORDS, AS GIVEN (Andrew's decision, 2026-12-21): every answer goes into context.md, after whatever it already says,
      and only the file itself, read back, says it is there. The agent's guesses are never among them. */
-  const keep = turn => { turns.push(turn); return turn; };
-  const inFile = turn => ('\n\n' + String((docs && docs.context) || '') + '\n\n').includes('\n\n' + turn.answer + '\n\n')
-    || !!turn.task && typeof DossierStore !== 'undefined' && (DossierStore.beliefs?.('goals') || []).some(b => b.text === turn.answer);   // a typed task is a goal; one too long for that is filed here whole
+  const keep = turn => { turns.push(turn); if (later) fileAnswers(); return turn; };   // the later talk's mission is already kept, so its answers are filed as they come
+  function amend(turn, answer) { turn.answer = answer; if (later) fileAnswers(); }
+  const block = words => '\n\n' + String(words || '').trim() + '\n\n';
+  const isGoal = turn => !!turn.task && typeof DossierStore !== 'undefined' && (DossierStore.beliefs?.('goals') || []).some(b => b.text === turn.answer);
+  const inFile = turn => block(docs?.context).includes(block(turn.answer)) || isGoal(turn);
   function fileAnswers() {
-    const missing = [...new Set(turns.filter(t => !inFile(t)).map(t => t.answer))];
-    if (missing.length && commit) commit({ context: [String((docs && docs.context) || '').trim(), ...missing].filter(Boolean).join('\n\n') });
+    const was = block(docs?.context);
+    let now = was;
+    for (const t of turns) {
+      if (t.filed && t.filed !== t.answer) now = now.replace(block(t.filed), () => block(t.answer));   // corrected after it was filed
+      if (t.task && !isGoal(t) && typeof DossierStore !== 'undefined' && DossierStore.upsert) DossierStore.upsert('goals', { text: t.answer, source: 'onboarding', weight: 'stated' });
+      if (!now.includes(block(t.answer)) && !isGoal(t)) now += t.answer + '\n\n';   // a task too long to be a goal is filed here whole
+      t.filed = t.answer;
+    }
+    if (now !== was && commit) commit({ context: now.trim() });
     filed = turns.length > 0 && turns.every(inFile);
   }
 
@@ -661,7 +672,7 @@ const Onboarding = (() => {
 
     const postureStep = steps.find(x => x.posturePreset) || null;
 
-    const interviewOnly = !!(options && options.interviewOnly);
+    const interviewOnly = later = !!(options && options.interviewOnly);
     turns = [];
     quickTotal = 0;   // only the quick path numbers its questions
     const quickN0 = quickCount(postureStep);
@@ -731,7 +742,7 @@ const Onboarding = (() => {
     const opening = {
       field: 'context', optional: true, discover:true,
       leadIn: guided ? 'choose a skill or tell me what’s on your mind. examples stay out of your dossier.'
-        : 'your answers help me choose work that matters to you. if you keep a mission, they’re saved in your dossier, where you can review and change them.',
+        : 'your answers help me choose work that matters to you. ' + (later ? '' : 'if you keep a mission, ') + 'they’re saved in your dossier, where you can review and change them.',
       prompt: guided ? 'what would you like a hand with?' : 'what made you want to set up an agent?',
       starters: guided ? starters : null,
       options: guided ? [{ label:'Just explore for now', value:'', skip:true }]
@@ -906,9 +917,8 @@ const Onboarding = (() => {
     const synPending = !connectionFailed && brainReady() && !direct;
     // what they picked or typed as a first task belongs to whichever mission they end on, like their answers
     const fileTalk = () => {
-      if (grabbedMove && typeof DossierStore !== 'undefined' && DossierStore.upsert) {
-        const text = firstTask ? 'Chose this first draft for review: “' + grabbedMove + '”' : grabbedMove;
-        DossierStore.upsert('goals', {text,source:'onboarding',weight:firstTask?'synth':'stated'});
+      if (grabbedMove && firstTask && typeof DossierStore !== 'undefined' && DossierStore.upsert) {   // the agent's own offer: chosen, not said
+        DossierStore.upsert('goals', {text:'Chose this first draft for review: “' + grabbedMove + '”',source:'onboarding',weight:'synth'});
       }
       fileAnswers();
     };
@@ -999,8 +1009,8 @@ const Onboarding = (() => {
     }
     if (!purposeDone) {
       fileTalk();
-      await askStep(fallbackPurposeStep());   // the classic mission question — required, never skippable
-      if (!running) return;
+      const own = await askStep(fallbackPurposeStep());   // the classic mission question — required, unless they already have one
+      if (!running || later && !own.text) return;
     }
 
     // B9. THE CADENCE — unchanged scripted beat.
@@ -1164,7 +1174,7 @@ const Onboarding = (() => {
       if (running || typeof Dialogue === 'undefined') return;
       try {
         connectionFailed = false; commit = opts.commit || commit;
-        notifyFn = opts.notify || notifyFn; getSystem = opts.getSystem || getSystem;
+        notifyFn = opts.notify || notifyFn; getSystem = opts.getSystem || getSystem; docs = opts.docs || null; filed = false;
         NAME = opts.name || NAME;
         agyLead = typeof Harness !== 'undefined' && !!Harness.getProv && Harness.getProv() === 'antigravity';
         specialty = null; role = 'orchestrator';
@@ -1179,7 +1189,8 @@ const Onboarding = (() => {
         Dialogue.open({ name: NAME, meeting: true, offer: { notNow: () => leaveInterview(false), stepAside: () => leaveInterview(true) } });
         await runLeadMeeting({ interviewOnly: true });
         if (running && Dialogue.isOpen()) Dialogue.close();
-        if (running && notifyFn) notifyFn('you can review your answers in your dossier.', 'good');
+        if (turns.length) fileAnswers();   // reads them back: the line below is said of what is there
+        if (running && notifyFn && turns.length) notifyFn(filed ? 'you can review your answers in your dossier.' : 'your answers could not be saved to your dossier.', filed ? 'good' : 'bad');
       } catch (_) {
         try { if (Dialogue.isOpen && Dialogue.isOpen()) Dialogue.close(); } catch (__) {}
       } finally {

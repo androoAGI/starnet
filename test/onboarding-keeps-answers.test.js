@@ -9,6 +9,7 @@
      B4  a model that failed cost the answer: half a minute of "thinking", then setup began again without it.
      B5  a goal typed in quick setup was swapped for "just exploring" when it sounded vague, and the talk dropped vague answers.
      B6  holding or tapping Enter to get through setup accepted a goal that came filled in and was never read.
+     C2  the talk offered again later said "you can review your answers in your dossier" when none of them was there.
 
    The REAL dialogue.js, onboarding.js, wakemind.js, dossier stores and failure wording run on the small COMMS column, and every
    write goes through app.js's own applyAgentConfig. The person is driven through the controls on screen (type, press a key by its
@@ -358,6 +359,63 @@ const A1 = 'I write client updates by hand every Friday.', A2 = 'Three clients, 
     A.eq([t.log.goals, t.log.taught], [[], undefined], 'B6: which is not accepted');
     now += 1000; await enter(false); await t.readOn();
     A.eq(t.log.goals, ['Help me send every client update by Friday noon.'], 'B6: an Enter of its own, once they have stopped, accepts it');
+  }
+
+  /* ---------- C2. the talk offered again later: they have a mission, so each answer is filed as it comes ---------- */
+  const IOU = 'starnet.interview.deferred.v1', MINE = 'Run the shop well.', KNOWN = 'I run a yarn shop.';
+  const finished = () => ({ local: { [IOU]: '1' }, save: JSON.stringify({ agent: { id: 'agent', name: 'NOVA', role: 'orchestrator', onboarded: true, docs: { purpose: MINE, context: KNOWN } } }) });
+  const REVIEW = 'you can review your answers in your dossier.';
+  {
+    let answer = null;
+    const t = sit(finished(), { model: (kind, n) => n === 1 ? new Promise(r => { answer = () => r({ outcome: 'succeeded', text: REPLIES.dig }); }) : undefined });
+    A.ok(await t.later(), 'C2: the talk is offered again');
+    await t.press('A short conversation');
+    A.ok(/they’re saved in your dossier/.test(t.lead()) && !/if you keep a mission/.test(t.lead()), 'C2: it says what it does here: ' + t.lead());
+    await t.say(A1);
+    A.eq(t.docs().context, KNOWN + '\n\n' + A1, 'C2: an answer is in the dossier the moment it is given, after what was there');
+    A.ok(t.disk.save.includes(A1), 'C2: and in the station’s save');
+    answer(); await t.settle();
+    await t.say(A2);
+    await t.press('Keep my current setup');
+    A.eq([t.docs().purpose, t.docs().context], [MINE, KNOWN + '\n\n' + A1 + '\n\n' + A2], 'C2: keeping the current setup keeps the mission, and both answers');
+    A.eq(t.log.notices, [REVIEW], 'C2: so saying they are there is true');
+    A.eq(t.s.D.isOpen(), false, 'C2: and the talk is over');
+  }
+  for (const [what, leave] of [['Esc', t => t.s.key('Escape')], ['opening another chat', t => t.s.D.preempt('session')]]) {
+    const t = sit(finished());
+    await t.later(); await t.press('A short conversation'); await t.say(A1);
+    leave(t); await t.settle();
+    A.eq([t.s.D.isOpen(), t.docs().context], [false, KNOWN + '\n\n' + A1], 'C2: leaving by ' + what + ' keeps the answer already given');
+  }
+  {
+    const t = sit(finished());
+    await t.later(); await t.press('A short conversation'); await t.press('Skip for now');
+    A.eq([t.log.notices, t.docs().context], [[], KNOWN], 'C2: nothing was said, so nothing is claimed');
+  }
+  {
+    const t = sit(finished());
+    vm.runInContext('commit = () => {};', t.s.ctx);   // a write that does not land
+    await t.later(); await t.press('A short conversation'); await t.say(A1); await t.say(A2); await t.press('Keep my current setup');
+    A.eq(t.log.notices, ['your answers could not be saved to your dossier.'], 'C2: answers that are not there are never said to be');
+  }
+  {
+    // the model fails: their mission is not up for replacement, and a corrected answer replaces the one it corrects
+    const t = sit(finished(), { model: () => DOWN });
+    await t.later(); await t.press('A short conversation'); await t.say(A1);
+    await t.say(A1 + ' It takes an hour.');
+    A.eq(t.docs().context, KNOWN + '\n\n' + A1 + ' It takes an hour.', 'C2: a corrected answer is in the dossier once, as corrected');
+    await t.press('Keep my answer and go on');
+    A.ok(t.keys().includes('Keep my current setup'), 'C2: without the model they can keep the mission they have');
+    await t.press('Keep my current setup');
+    A.eq([t.docs().purpose, t.goals(), t.log.notices], [MINE, [MINE], [REVIEW]], 'C2: and it stays as it was');
+    A.eq([t.s.D.isOpen(), t.disk.local[IOU]], [false, '1'], 'C2: the talk ends, and is offered again because the model failed');
+  }
+  {
+    const t = sit(finished());
+    await t.later(); await t.press('Let’s talk it through'); await t.say(A1); await t.press('Skip for now');
+    await t.press('none of these'); await t.say('Write to the mill');
+    await t.press('Keep my current setup');
+    A.eq([t.goals(), t.docs().context], [[MINE, 'Write to the mill'], KNOWN + '\n\n' + A1], 'C2: a task they typed is among their goals, once');
   }
   A.report('onboarding-keeps-answers');
 })().catch(e => { console.error(e && e.stack || e); process.exit(1); });
