@@ -73,8 +73,7 @@ html body.vx:not(.hud-mode) #screen-game :is(#left, #chat-panel) {
     radial-gradient(ellipse 120% 90% at 50% 50%, transparent 58%, rgba(0, 0, 0, .7) 100%),
     var(--vx-grain-tube),
     var(--vx-black);
-  border: 1px solid var(--vx-core);
-  border-radius: 0;
+  border: 1px solid var(--vx-core); border-radius: 0;
   box-shadow: var(--vx-frame);
   -webkit-backdrop-filter: none; backdrop-filter: none;
 }
@@ -104,8 +103,7 @@ html body.vx:not(.hud-mode) #screen-game :is(#left, #chat-panel) > h3 {
   position: relative;
   border-radius: 0; border-bottom: 0;
   padding-left: 30px;
-  color: var(--vx-node);
-  letter-spacing: 4px;
+  color: var(--vx-node); letter-spacing: 4px;
   text-shadow: var(--vx-title-glow);
   background:
     linear-gradient(var(--vx-line), var(--vx-line)) left 10px bottom 0 / calc(100% - 20px) 1px no-repeat,
