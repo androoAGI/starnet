@@ -307,7 +307,8 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
       grid-column: 1/-1; width: 100%; justify-content: space-between; padding-left: var(--cf-lamp-x) !important;
       border-radius: 0 0 calc(var(--cf-round) - 1px) calc(var(--cf-round) - 1px);
       font: 16px/1 'VT323',monospace; letter-spacing: .8px; text-transform: uppercase;
-      &::before { content: 'Session Overview' / ''; }
+      /* The plain line first: an engine that does not know the silent form drops it whole, and the key would lose its name. */
+      &::before { content: 'Session Overview'; content: 'Session Overview' / ''; }
     }
     & .cf-open > .cf-clip:has(> [data-cf=bench]:not([hidden])) { padding-bottom: 1px; }
     & .cf-page button[data-cf=start] {
