@@ -899,8 +899,16 @@
     return cur.crewIds.includes(aid) || aid === 'agent';
   }
 
+  /* The line under a Crew search that found nothing says where it looked. The room limits the agents and the chats, a chosen
+     agent only the chats. The Overseer's chats are searched on the whole station whatever the room (matchesWorkstream). */
+  function noMatch(agentName) {
+    const room = activeRoomObj(), where = room ? ' in ' + room.name.toUpperCase() : '', chats = agentName ? agentName + ' chats' : 'chats';
+    if (room && hooks.getAgentFilter && hooks.getAgentFilter() === 'agent') return 'No agents' + where + ' and no ' + chats + ' found.';
+    return 'No agents or ' + chats + ' found' + where + '.';
+  }
+
   return {
-    init, sync, rooms, activeRoomId, activeRoomObj, setRoom, showsAgent,
+    init, sync, rooms, activeRoomId, activeRoomObj, setRoom, showsAgent, noMatch,
     displayId, nameRecord, roomInfo, rename, editRoom, editSignAt, reviewWebFor,
     roomOfAgent: aid => roomOfAgent(aid, currentStation()),
     preferredAgentForActiveRoom, preferredRoomForAgent,

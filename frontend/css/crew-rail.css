@@ -175,7 +175,7 @@
 #screen-game #left.cf-searching #cf-stack #ws-search-results:has(> .ws-search-hit)::before {
   content:'CHATS';display:block;padding:6px 8px 3px;font-size:15px;letter-spacing:2px;color:var(--cf-lit);
 }
-#screen-game #left.cf-searching #cf-stack .ws-search-empty {padding:10px;color:var(--cf-lit);}
+#screen-game #left.cf-searching #cf-stack .ws-search-empty {padding:10px;color:var(--cf-lit);overflow-wrap:anywhere;}
 #screen-game #left.cf-searching #crew .crew-portrait {cursor:pointer;}
 #screen-game #left.cf-on #ws-needs:not([hidden]) {max-height:32vh;overflow:auto;}
 #screen-game #left.cf-on:not(.cf-browse) #cf-stack :is(#workstreams,.cf-page) > .ws-row {

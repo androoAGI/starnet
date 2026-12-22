@@ -172,4 +172,22 @@ for (const [text, chat] of [[115, 0], [100, 0], [115, 360]]) {
   const drawn = ['stationui', 'crewcards', 'crewrail', 'glass-comms'].map(f => readFrontendFile('app/' + f + '.js')).join('\n');
   A.eq(['crew-portrait', 'crew-main', 'crew-name', 'crew-nm', 'crew-room', 'crew-clock', 'crew-status', 'crew-step', 'cf-count', 'cf-stack', 'gd-agent-toggle'].filter(c => !drawn.includes(c)), [], 'the station still draws the parts measured here');
 }
+/* ---- Crew search with nothing found: the line names the room and the agent it was limited to (roomscope.js noMatch) ---- */
+{
+  const words = ('No agents or ' + 'W'.repeat(18) + ' chats found in ' + 'W'.repeat(24) + '.').split(' ');   // the longest names the fields take
+  for (const [w, h, text, seam] of [[1280, 720, 150], [1280, 720, 100], [1440, 900, 115], [1440, 900, 150], [1920, 1080, 150], [1440, 900, 150, 232]]) {
+    const s = station({ w, h, text }), { page, find, sides } = s, left = find('#left'), list = find('#ws-search-results'), line = el('li', { class: 'ws-search-empty' });
+    left.className += ' cf-browse cf-searching';
+    list.append(line);
+    if (seam) find('#screen-game').style['--crew-w'] = seam + 'px';   // the seam dragged as far in as it goes (leftrail.js)
+    let room = page.length(find('#screen-game'), split(page.value(find('#screen-game'), 'grid-template-columns'), /\s/)[0]) - 8;
+    for (let n = line; n !== left; n = n.parent) room -= sides(n, 'margin') + sides(n, 'padding');
+    const fits = Math.floor((room - sides(left, 'padding')) / s.letter(line)), breaks = /^(anywhere|break-word)$/.test(page.value(line, 'overflow-wrap') || '');
+    const where = w + 'x' + h + ' at ' + text + '%' + (seam ? ', rail dragged in' : '');
+    A.ok(fits >= 'agents'.length, where + ': every word of the line itself is whole (' + fits + ' letters a line)');
+    A.ok(!/nowrap|pre$/.test(page.value(line, 'white-space') || '') && (breaks || words.every(x => x.length <= fits)), where + ': a long room or agent name goes on to the next line, never off the edge');
+    A.eq([page.value(line, 'max-height') || 'none', page.value(list, 'max-height'), page.value(list, 'overflow-y')], ['none', 'none', 'auto'], where + ': none of its lines is cut off');
+  }
+}
+
 A.report('laptop-names-fit.test');

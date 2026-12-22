@@ -5380,7 +5380,7 @@ const App = (() => {
     const partial = Workstreams.searchIncomplete(inScope);
     if (partial || (!hits.length && !agentHits)) {
       const li = document.createElement('li'); li.className = 'ws-search-empty';
-      li.textContent = partial ? 'Some chat history hasn’t loaded yet.' : 'No agents or chats found.'; out.appendChild(li);
+      li.textContent = partial ? 'Some chat history hasn’t loaded yet.' : (typeof RoomScope !== 'undefined' && RoomScope.noMatch?.((agents.get(railAgentFilter) || {}).name || railAgentFilter)) || 'No agents or chats found.'; out.appendChild(li);
     }
   }
   function wireRailSearch() {

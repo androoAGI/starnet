@@ -119,12 +119,12 @@ A.ok(/Search agents, chat titles and transcripts[\s\S]*id="ws-search"/.test(html
   const ctx = vm.createContext({
     present: [{ id: 'pilot', name: 'Orchid' }], runningAgents: new Map(), crewQuery: '',
     activity: () => '', agentLive: () => false, $: sel => sel === '#cs-pilot' ? status : null,
-    railView: 'sessions', railAgentFilter: null, Workstreams: W,
+    railView: 'sessions', railAgentFilter: null, Workstreams: W, agents: new Map([['agent', { name: 'NOVA' }], ['pilot', { name: 'Orchid' }]]),
     el: id => ({ 'ws-search': input, 'workstreams': sessions, 'ws-search-results': results })[id],
     document: { createElement: () => ({ dataset: {}, append() {} }) }
   });
   vm.runInContext(A.fnBody(sui, 'function crewTick()') + '\n' + A.fnBody(sui, 'function filterCrew(') +
-    '\nconst StationUI = { filterCrew };\n' + A.fnBody(app, 'function renderSessionSearch()'), ctx);
+    '\nconst StationUI = { filterCrew };\n' + A.fnBody(app, 'function railHasAgent(') + '\n' + A.fnBody(app, 'function renderSessionSearch()'), ctx);
   const find = value => {
     input.value = value;
     vm.runInContext('renderSessionSearch()', ctx);
@@ -139,11 +139,31 @@ A.ok(/Search agents, chat titles and transcripts[\s\S]*id="ws-search"/.test(html
   const partial = 'Some chat history hasn’t loaded yet.';
   A.eq(find('nebula-needle'), [true, true, [partial]], 'unread chat history prevents a false no-match result');
   A.eq(find('Orchid'), [false, true, ['s17', partial]], 'known matches stay available while other chats load');
-  ctx.RoomScope = { belongsToRoom: w => w.id !== 's23' };
-  A.eq(find('nebula-needle'), [true, true, ['No agents or chats found.']], 'unread history outside this room has no effect');
-  delete ctx.RoomScope;
+  // The real rooms (roomscope.js). Orchid and every chat of the Overseer's belong to HOME; CODE LAB is empty.
+  const station = require('../frontend/app/worldmodel.js').create(), home = station.spawnRoomId(), rooms = require('../frontend/app/roomscope.js');
+  station.placeHallway({ rect: { x1: 18, y1: 4, x2: 20, y2: 6 } });
+  const lab = station.addRoom({ kind: 'lab', name: 'Code Lab', rect: { x1: 21, y1: 0, x2: 34, y2: 10 } }).id;
+  station.assignDesk(station.addProp({ t: 'desk', x: 8, y: 2 }).id, 'pilot');
+  rooms.init({ station: () => station, agentIds: () => ['agent', 'pilot'], getAgentFilter: () => ctx.railAgentFilter, clearAgentFilter() { ctx.railAgentFilter = null; } });
+  const limit = (room, agent = null) => { rooms.setRoom(room, { pan: false }); ctx.railAgentFilter = agent; }, none = line => [true, true, [line]];
+  ctx.RoomScope = rooms;
+  limit(lab);
+  A.eq(find('nebula-needle'), none('No agents or chats found in CODE LAB.'), 'unread history outside this room has no effect, and the line names the room');
+  A.eq(find('Orchid'), none('No agents or chats found in CODE LAB.'), 'an agent who sits in another room is not said to be missing from the station');
   W.hydrate('s23', saved);
-  A.eq(find(input.value), [true, true, ['s23']], 'loaded history completes the same search');
+  limit(null);
+  A.eq(find('no-such-match'), none('No agents or chats found.'), 'with all rooms showing nothing limits the search, and the words stay as they were');
+  // A chosen agent limits the chats and never the agents.
+  limit(null, 'pilot');
+  A.eq([find('no-such-match'), find('Orchid')], [none('No agents or Orchid chats found.'), [false, true, []]], 'a chosen agent: the line says whose chats were searched');
+  limit(home, 'pilot');
+  A.eq(find('nebula-needle'), none('No agents or Orchid chats found in ' + station.rooms().find(r => r.id === home).name.toUpperCase() + '.'), 'a room and an agent in it limit the chats together');
+  // The Overseer's chats are searched on the whole station, whatever the room: the line must not say "in CODE LAB" about them.
+  limit(lab, 'agent');
+  A.eq([find('nebula-needle'), find('Orchid notes')], [[true, true, ['s23']], none('No agents in CODE LAB and no NOVA chats found.')], 'the room limits the agents, and only the agents, once the Overseer is chosen');
+  rooms._reset(); ctx.railAgentFilter = null;
+  delete ctx.RoomScope;
+  A.eq(find('nebula-needle'), [true, true, ['s23']], 'loaded history completes the same search');
   A.eq(find(' '), [false, false, []], 'clearing restores the roster and sessions');
 }
 A.ok(/sessions\.hidden = railView !== 'sessions' \|\| !!q/.test(app), 'an active search replaces ordinary session rows instead of leaving unrelated rows visible below the results');
