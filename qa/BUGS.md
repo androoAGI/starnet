@@ -4,16 +4,15 @@
 One tracked file per bug under `qa/bugs/`; this is only the index. File a new bug with
 `node scripts/qa/bugs.mjs --new --title "..." --surface <surface>`.
 
-**59** open (open+claimed) of 526 total — 0 P0 · 5 P1 · 54 P2
+**58** open (open+claimed) of 526 total — 0 P0 · 4 P1 · 54 P2
 
 Engineering status is separate from delivery and customer recovery. Legacy rows without origin are not a customer census.
 
-User/owner reports: **187** · source fixed: **140** · installer verified: **7** · customer confirmed: **1** · still reported failing: **5** · recovery unconfirmed: **181**.
+User/owner reports: **187** · source fixed: **141** · installer verified: **7** · customer confirmed: **1** · still reported failing: **5** · recovery unconfirmed: **181**.
 
 | Report | Family | Source | Installer | Customer |
 | --- | --- | --- | --- | --- |
 | [Mac setup resets to the start screen while WAKE OVERSEER tests the wire](bugs/7f43bdba-mac-wake-wire-test-resets-to-start-screen.md) | setup-wire-test | open | unverified | unconfirmed |
-| [A finished ChatGPT image is lost when the folder's restore point is slow](bugs/a6c4226f-a-finished-chatgpt-image-is-lost-when-the-folder.md) | image-route | open | unverified | unconfirmed |
 | [A funded StarNet account is refused runs and its balance does not update after a top-up](bugs/64021091-funded-account-refused-after-top-up.md) | managed-credit-refusal | open | unverified | unconfirmed |
 | [A Mac run loses the local service mid-run, retries, and its spend totals go missing](bugs/aa34ac80-mac-run-loses-service-and-spend-totals.md) | work-and-spend-truth | open | unverified | unconfirmed |
 | [macOS v0.15.4 stays on ESTABLISHING LOCAL UPLINK and the CLI cannot save a provider](bugs/b9a241fc-mac-stuck-establishing-local-uplink.md) | boot-integrity | open | unverified | unconfirmed |
@@ -38,6 +37,7 @@ User/owner reports: **187** · source fixed: **140** · installer verified: **7*
 | [Stored OpenAI API key silently outranks a live ChatGPT sign-in at Wake](bugs/f46a1875-stored-openai-api-key-silently-outranks-a-live-c.md) | genesis-provider-credential-selection | fixed | unverified | unconfirmed |
 | [Unlink failures silently hide account recovery controls](bugs/99a1517b-unlink-failures-silently-hide-account-recovery-c.md) | recovery-truth | fixed | unverified | unconfirmed |
 | [Wake mistakes DEV configuration for an OpenAI API credential](bugs/32f959e0-wake-mistakes-dev-configuration-for-an-openai-ap.md) | genesis-provider-credential-selection | fixed | unverified | unconfirmed |
+| [A finished ChatGPT image is lost when the folder's restore point is slow](bugs/a6c4226f-a-finished-chatgpt-image-is-lost-when-the-folder.md) | image-route | fixed | unverified | unconfirmed |
 | [Valid BYOK wake is blocked by an empty managed wallet](bugs/2b6d70fb-byok-blocked-by-empty-managed-wallet.md) | execution-configuration | fixed | unverified | unconfirmed |
 | [Casual replies continue after the local output ceiling](bugs/2e6344fc-casual-replies-continue-after-the-local-output-c.md) | response-latency | fixed | unverified | unconfirmed |
 | [A ChatGPT sign-in reads SIGNED IN UNVERIFIED, is stored twice, and removing the copy removes both](bugs/93927e95-chatgpt-signin-unverified-and-duplicated.md) | signin-account-state | fixed | unverified | unconfirmed |
@@ -210,7 +210,6 @@ User/owner reports: **187** · source fixed: **140** · installer verified: **7*
 | P0 | fixed | sessions | [An attachment-bearing user turn is dropped from the durable transcript and the PREVIOUS turn is written in its place — the string-only scan at index.js:11299 fa](bugs/e7dcb889-an-attachment-bearing-user-turn-is-dropped-from.md) | sweep/sessions | 6afeb9ee |
 | P0 | fixed | skills | [skill.view's hydrate-then-bump stores the RENDERED SKILL.md as the skill's body, so every view→persist cycle re-appends '## Setup' and '## Support Files' — unbo](bugs/c70f8965-skill-view-s-hydrate-then-bump-stores-the-render.md) | sweep/skills | 598ab4a4 |
 | P1 | open | onboarding | [Mac setup resets to the start screen while WAKE OVERSEER tests the wire](bugs/7f43bdba-mac-wake-wire-test-resets-to-start-screen.md) | op10-register | — |
-| P1 | open | providers | [A finished ChatGPT image is lost when the folder's restore point is slow](bugs/a6c4226f-a-finished-chatgpt-image-is-lost-when-the-folder.md) | agent/image-save-1222 | — |
 | P1 | open | providers | [A funded StarNet account is refused runs and its balance does not update after a top-up](bugs/64021091-funded-account-refused-after-top-up.md) | op10-register | — |
 | P1 | open | providers | [A Mac run loses the local service mid-run, retries, and its spend totals go missing](bugs/aa34ac80-mac-run-loses-service-and-spend-totals.md) | op10-register | — |
 | P1 | open | release | [macOS v0.15.4 stays on ESTABLISHING LOCAL UPLINK and the CLI cannot save a provider](bugs/b9a241fc-mac-stuck-establishing-local-uplink.md) | agent/uplink-watchdog-1128 | — |
@@ -285,6 +284,7 @@ User/owner reports: **187** · source fixed: **140** · installer verified: **7*
 | P1 | fixed | onboarding | [Unlink failures silently hide account recovery controls](bugs/99a1517b-unlink-failures-silently-hide-account-recovery-c.md) | credits-unlink-recovery | 02332ee85 |
 | P1 | fixed | onboarding | [Unreadable station save is reported empty and its sole backup can be eclipsed](bugs/34c58f4f-unreadable-station-save-is-reported-empty-and-it.md) | reliability-audit-0919 | d9b6fba04 |
 | P1 | fixed | onboarding | [Wake mistakes DEV configuration for an OpenAI API credential](bugs/32f959e0-wake-mistakes-dev-configuration-for-an-openai-ap.md) | onboarding-conversation-0912 | 0250793ac |
+| P1 | fixed | providers | [A finished ChatGPT image is lost when the folder's restore point is slow](bugs/a6c4226f-a-finished-chatgpt-image-is-lost-when-the-folder.md) | agent/image-save-1222 | ab452ab52 |
 | P1 | fixed | providers | [A provider 403 that says Forbidden tells the Commander the station restarted](bugs/38da5ee4-a-provider-403-that-says-forbidden-tells-the-com.md) | sweep/providers | 613beeac9 |
 | P1 | fixed | providers | [An unpriced run is booked and shown as a proven zero-dollar metered run](bugs/237b40d3-an-unpriced-run-is-booked-and-shown-as-a-proven.md) | sweep/providers | 3c53fa524 |
 | P1 | fixed | providers | [Valid BYOK wake is blocked by an empty managed wallet](bugs/2b6d70fb-byok-blocked-by-empty-managed-wallet.md) | reliability-followup | 5b5f50a1d |
@@ -735,7 +735,7 @@ User/owner reports: **187** · source fixed: **140** · installer verified: **7*
 | --- | --- |
 | channels | 3 |
 | autonomy | 9 |
-| providers | 15 |
+| providers | 14 |
 | safecell | 5 |
 | sessions | 3 |
 | skills | 0 |

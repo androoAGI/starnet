@@ -53,6 +53,7 @@ StarNet 0.17.0 brings a new first meeting with your Overseer, redesigned station
 - In Build Mode, press **Belt** and drag from one machine to the next. The belt finds its own way. Press **Belt** again to go back to moving things: drag any piece and its belts follow.
 - Start a workflow on a schedule or from a configured event. Work distinguishes a result that has been delivered from one that still needs your review.
 - When spending records are incomplete, affected unattended runs wait for reconciliation. A refused interval stays on its original schedule instead of drifting with each delay.
+- A finished picture or voice clip is saved even when the project’s restore point is slow. Before, it could be lost with “image_generate timed out after 125000ms”. Pictures made with a ChatGPT plan now get up to four minutes.
 
 ### Around the station
 

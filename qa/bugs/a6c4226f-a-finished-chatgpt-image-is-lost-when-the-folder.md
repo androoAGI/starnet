@@ -4,10 +4,10 @@ slug: a-finished-chatgpt-image-is-lost-when-the-folder
 title: A finished ChatGPT image is lost when the folder's restore point is slow
 surface: providers
 severity: P1
-status: open
+status: fixed
 found: 2026-12-22
 lane: agent/image-save-1222
-fix:
+fix: ab452ab52
 origin: customer
 report: Whop support message, 2026-12-20 (private; no public issue)
 affected: macOS, StarNet build not stated; ChatGPT sign-in image route. Reproduced on v0.16.0 source
@@ -46,4 +46,4 @@ Before: `test/save-first.test.js` on the old source fails its first case with "t
 
 ## Verdict
 
-Open until the branch lands. Fix is on agent/image-save-1222, commit subject "fix(image): a finished picture is never lost to a slow restore point".
+Fixed in source by ab452ab52, for 0.17.0. Re-run on the joined branch 2026-12-22: `test/save-first.test.js` fails on the old image.js with "expected 40, got 245" and passes with the fix. Not proven with a real ChatGPT account, on a Mac or in an installed build, and the customer has not confirmed it.
