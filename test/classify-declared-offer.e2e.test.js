@@ -22,13 +22,17 @@ const CASES = [
   ['I can search the web for the latest numbers.', 'yes please', true],
   ['I can draft the email for you. Just say the word.', 'yes please', true],
   ['I can write that script for you.', 'yes thanks', true],
+  // the wording of the question does not decide whether the run has tools (2026-12-21)
+  ["There is enough here for a one-page brief. Can I draft it?", 'yes', true],
+  ["Shall I draft it? It takes a minute.\n\nSources: notes.md", 'ok', true],
+  ["The brief is saved as brief.md. Did that help?", 'yes', false],
   ["I don't think I can open that drive from here.", 'ok', false, PROMISE],
   ["I'd need the API key before I can run it.", 'ok', false, PROMISE],
   ['I *wish* I could run that for you.', 'ok', false, PROMISE]
 ];
 // the channel door: the three must-fix rows again, and a stated offer, which proves the hub reads the agent's last turn ("yes
 // please" alone is chat, so only the agent's offer in the chat's history can make it a task)
-const HUB_CASES = CASES.slice(-3).concat([['I can search the web for the latest numbers.', 'yes please', true]]);
+const HUB_CASES = CASES.slice(-3).concat([['I can search the web for the latest numbers.', 'yes please', true], ['There is enough here for a one-page brief. Can I draft it?', 'yes', true]]);
 const textOf = c => typeof c === 'string' ? c : (Array.isArray(c) ? c.map(p => (typeof p === 'string' ? p : ((p && p.text) || ''))).join('') : '');
 
 (async () => {

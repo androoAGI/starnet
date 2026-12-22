@@ -61,14 +61,64 @@
     return !!t && t.length <= 60 && (AFFIRM.test(t) || AFFIRM_WARM.test(t));
   }
   function offeredWork(agentText) {
-    const t = String(agentText == null ? '' : agentText).trim().toLowerCase();
+    const t = withoutFooter(String(agentText == null ? '' : agentText).trim().slice(-2400).toLowerCase());
     if (!t) return false;
     const tail = t.slice(-400);                     // the offer is the reply's closing question, not something said mid-way
     const lastLine = tail.slice(tail.lastIndexOf('\n') + 1) || tail;
+    const before = tail.slice(0, tail.length - lastLine.length);
     const endsQ = /\?\s*[)"'*_`]*\s*$/.test(tail);
-    if (endsQ && OFFER.test(lastLine)) return true;
-    if (endsQ && openQuestion(lastLine)) return false;   // "Happy to make changes - what would you like?" asks for content; a bare yes answers nothing
-    return declaredOffer(lastLine, tail.slice(0, tail.length - lastLine.length));
+    const open = endsQ && openQuestion(lastLine);   // "Happy to make changes - what would you like?", "Who should I send it to?" ask for content; a bare yes answers nothing
+    if (endsQ && !open && OFFER.test(lastLine)) return true;
+    if (ASK_WORD.test(plain(lastLine))) return true;
+    if (open) return false;
+    return declaredOffer(lastLine, before) || yesMovesWork(before, lastLine);
+  }
+  /* THE WORDING OF THE QUESTION DOES NOT DECIDE WHETHER THE WORK GOES ON (2026-12-21). OFFER names the ways an agent asked
+     when it was written ("Shall I", "Want me to"). After "Can I draft it?", "Okay if I draft it?", "Do you want a draft?" or
+     "Should it cover flights too?" a "yes" was plain chat, on COMMS, in the terminal, on the phone and in chat apps alike:
+     the run had no tools, so the job stopped at the Commander's own go-ahead. A remark or a "Sources:" line after the
+     question hid it too ("Shall I draft it? It takes a minute."). So the test is turned round, on this file's own bias (a
+     needless tool is cheap, a missing one is not): the yes to a closing yes/no question moves the work, except where it
+     plainly does not: it asks for something else ("Anything else?"), it asks how the reply was ("Did that help?"), it is
+     small talk. A check on a plan just stated ("I'd split it into three files. Does that work?") is the go for that plan.
+     A "no" is never read here: it stays chat, so a refusal reaches the agent without tools. */
+  function plain(text) { return String(text).replace(/[\u2018\u2019\u02bc]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[*_~]+/g, '').replace(/\s+/g, ' ').trim(); }
+  // the agent asks for the go itself: "Reply yes and I'll send it.", "Can you confirm?", "I need your approval before I can deploy it."
+  const ASK_WORD = /\b(?:reply|respond|answer|say|type|send|give me) (?:me )?(?:with )?(?:a |an |the |your )?"?(?:yes|y|ok|okay|go|go-ahead|go ahead|confirm|approve|approval|green light)\b(?!.*\b(?:anything|something) (?:else|more)\b)|\b(?:can|could|would|will) you (?:please )?(?:confirm|approve)\b|\bdo i have your (?:ok|okay|approval|permission|go-ahead|go ahead|blessing)\b|\bi(?:'ll| will| do|'d| would)? (?:just |only |still |first )?(?:need|want|require) your (?:ok|okay|approval|permission|go-ahead|go ahead|confirmation|sign-?off|green light)\b|\b(?:let me know|tell me|confirm|say) (?:if|whether) (?:i|we) (?:can|should|may)\b/;
+  // what stands under a reply without being its last line: a rule, sources, links, a note, a signature
+  const FOOTER = /^(?:[-*_=~\s]{3,}|[>\s*_#(\[]*(?:sources?|references?|refs?|citations?|links?|files?|saved (?:to|as|in)|p\.? ?s\.?|notes?|tokens?|cost|model|confidence|disclaimer|tip)\b[*_]*\s*(?:[:.\u2013\u2014-].*)?|[-*\s]*(?:\[?\d{1,2}\]?[:.)]?\s*)?(?:\[[^\]]{0,80}\]\()?<?https?:\/\/\S+.*|[-\u2013\u2014]\s?[\w'-]+(?: [\w'-]+)?)$/;
+  function withoutFooter(t) {
+    const lines = t.split('\n');
+    let end = lines.length;
+    while (end > 1 && lines.length - end < 14 && (!lines[end - 1].trim() || FOOTER.test(lines[end - 1].trim()))) end--;
+    const kept = lines.slice(0, end).join('\n').trim();
+    return end < lines.length && /\?[)"'*_`\s]*$/.test(kept) ? kept : t;   // only a question left standing above it makes it a footer
+  }
+  const ASK_ELSE = /\b(?:anything|something|any) (?:else|more|other)\b|\bany (?:\w+ )?(?:questions?|thoughts?|feedback|concerns?|comments?|ideas?|requests?)\b|\banything (?:i|you|we)\b|\b(?:need|want|missing|missed) anything\b|^anything\b|\bi help(?: you)?(?: out)?$|\bhelp (?:you )?with\b/;
+  const ASK_SOCIAL = /\bhow are you\b|\b(?:are |still |you )(?:there|awake|around)$|\b(?:weekend|sleep|slept|holiday|vacation|birthday|feeling|your day|enjoy(?:ing|ed)?)\b/;
+  // a short question about the reply itself, or about the plan right above it: "Did that help?", "Is that clear?", "Does that work?", "All good?"
+  const ASK_VERDICT = /^(?:(?:so|and|but|well|now|ok|okay),? )?(?:(?:does|do|did|is|are|was|were|has|have|will|would|can|isn't|doesn't|aren't|don't) )?(?:(?:that|this|it|these|those|they|everything|all|all (?:of )?(?:that|this|it)|you|we) )?(?:all |both |still |now |really |also )?(?:help(?:s|ed|ful)?|work(?:s|ed|ing)?|make(?:s)? (?:any )?sense|look(?:s|ed)? (?:good|right|ok|okay|better|fine|correct|like)|sounds? (?:good|right|ok|okay|fair|fine|like)|like (?:it|that|this|them|these|those)|love|happy|pleased|satisfied|clear|better|good|great|ok|okay|right|correct|useful|answer(?:s|ed)?|cover(?:s|ed)?|enough|fine|alright|solve[sd]?|fix(?:es|ed)?|understand|understood|follow|agree|agreed|got it|get (?:it|that|this)|see (?:it|that|this|them)|what you\b.*)(?:,? (?:to |for |with |by )?(?:you|it|that|this|them)| your question| (?:so far|now|too|then|yet|again|enough|at all|like that|either way))*$/;
+  // the same check pinned to the end of its own sentence: "you want it weekly, right?"
+  const ASK_TAG = /\s*(?:,|-|\u2013|\u2014)\s*(?:right|correct|yes|yeah|ok|okay|huh|eh|no|isn't it|aren't they|agreed|deal|does that work|sound good|is that (?:right|correct|ok|okay))$/;
+  // the agent says what it is about to do, or repeats what was asked of it: the yes to a check on that starts it
+  const PLANS = /\b(?:(?:i'd|i would|i'll|i will|we'd|we would|we'll|we will|this will|that will|it will|this would|that would|it would)(?! (?:not|never|rather not|need|say|love|be happy)\b)|i(?:'m| am) (?:going|planning|about) to|i (?:plan|intend|propose) to|the (?:plan|next step|idea) is|my plan is|you(?:'d| would)? (?:want|like|need|prefer|mean|meant|asked)|to (?:confirm|recap|be (?:sure|clear))|just (?:checking|confirming|to (?:confirm|check)))\b/;
+  function plans(sentence) { return statesOffer(sentence) || (PLANS.test(sentence) && !OFFER_NEGATED.test(sentence)); }
+  // what follows the question takes it back: it was rhetorical, the work is done, or the agent doubts it can do it
+  const ASK_SETTLED = /\b(?:anyway|never ?mind|either way|already)\b|\bi (?:went|did|have|had|don't|do not|doubt|wouldn't|would not|can't|cannot|can not|won't|couldn't)\b|\bi(?:'ve|'m not|'m unable|'m afraid| am not| am unable| am afraid)\b|(?:^|[.!] )(?:done|finished|all (?:done|set)|(?:it|that)(?:'s| is| isn't)|here (?:it|you|they) (?:is|go|are)|here's)\b/;
+  function yesMovesWork(before, line) {
+    const above = String(before).trim(), text = plain(above.slice(above.lastIndexOf('\n') + 1) + ' ' + line);
+    const at = text.lastIndexOf('?');
+    if (at < 0) return false;
+    const rest = text.slice(at + 1).replace(/^[)"'`\s]+/, '');   // a remark on the question ("It takes a minute."), or its withdrawal
+    if (rest && ASK_SETTLED.test(rest)) return false;
+    const said = text.slice(0, at).split(/[.!?:]\s+/).filter(function (p) { return p.trim(); });
+    const q = (said.pop() || '').trim(), prior = said.pop() || '';
+    if (!q || openQuestion(q) || ASK_ELSE.test(q) || ASK_SOCIAL.test(q)) return false;
+    const clauses = q.split(/[,;\u2013\u2014]\s*|\s-\s/), last = clauses.pop();
+    if (SOUNDING_OUT.test(last)) return clauses.length ? plans(clauses.join(', ')) : plans(prior);
+    if (ASK_TAG.test(q)) return plans(q.replace(ASK_TAG, ''));
+    if (ASK_VERDICT.test(q)) return plans(prior);
+    return true;
   }
   /* An OPEN question (the reply's closing clause opens with what / which / where / when / who / how / why) is no offer
      to act: the Commander's answer is the content, not a yes. A yes/no confirmation of a declared offer ("I can draft it
@@ -80,7 +130,7 @@
   function openQuestion(line) {
     const clauses = String(line).replace(/\u2019/g, "'").split(/[,;:\u2013\u2014]|\s-\s|[.!?]\s+/).filter(function (p) { return p.trim(); });
     const last = clauses.length ? clauses[clauses.length - 1] : '';
-    if (SOUNDING_OUT.test(last)) return false;
+    if (SOUNDING_OUT.test(last) || /^\s*(?:(?:and|but|so|or)\s+)?(?:how about|what if|why (?:don't|not)) (?:i|we)\b/.test(last)) return false;
     return /^\s*(?:(?:and|but|so|or)\s+)?(?:what|which|where|when|who|whom|whose|how|why)\b/.test(last);
   }
   /* A DECLARED offer ("I can write that script for you.", "Let me know if you'd like me to set it up.") is an offer
@@ -103,10 +153,15 @@
   const OFFER_ACTION = /\b(write|draft|create|build|run|make|set (?:it |this |that )?up|save|send|generate|fix|update|implement|execute|install|start|apply|code|script|do (?:it|that|this))\b/;
   // the plain work verbs neither OFFER_ACTION nor ACTIONABLE holds; a split phrasal verb ("set the cron job up", "look that up") is the verb
   const OFFER_WORK = /^(?:delete|deploy|test|add|rename|pull|look in ?to|dig in ?to|(?:set|look) (?:[\w'-]+ ){1,4}up)\b/;
+  /* ... and the ones it did not know ("I can restart the server for you." then "yes please" ran with no tools, 2026-12-21).
+     Read only where nothing reports the past: after "i can" / "happy to", and after "i could" when the sentence is said to
+     the Commander ("... for you", "... if you like"). There any verb counts that is no status word. */
+  const OFFER_MORE = /^(?:restart|reboot|merge|upload|commit|push|refactor|rewrite|prepare|put (?:it |that |this )?together|clean|tidy|re-?run|rebuild|convert|export|import|move|copy|replace|remove|edit|change|adjust|tweak|polish|shorten|expand|extend|trim|format|organi[sz]e|sort|group|combine|split|design|sketch|record|remind|reply|message|publish|share|attach|print|finish|complete|retry|repeat|automate|outline|archive|back|restore|migrate|reset|disable|enable|configure|tune|optimi[sz]e|measure|debug|patch|revert|undo|review|proofread|gather|collect|chart|transcribe|resize|crop|label|tag|highlight|turn)\b/;
+  const OFFER_FOR_YOU = /\bfor you\b/;
   // group 1 is the offer phrase; what follows the match is its complement, where the verb must stand
   const OFFER_LEAD = /\b(i (?:can|could)(?: do(?: \w+){0,2}(?: is(?: to)?|:))?|happy to|(?:want|like) me to|i(?:'ll| will))\s+(?:(?:also|then|now|just|certainly|definitely|easily|quickly|happily|gladly|always|go ahead and|help you|help|try to)\s+){0,2}/g;
   // "i'll <verb>" alone is a promise; it is an offer when the sentence asks first
-  const OFFER_IF = /\bif (?:you(?:'d| would)? (?:like|want|prefer)|that (?:works|helps))\b|\bsay (?:the word|go|yes) and\b/;
+  const OFFER_IF = /\bif (?:you(?:'d| would)? (?:like|want|prefer|agree|approve|confirm|say (?:so|yes))|you(?:'re| are) (?:happy|ok|okay|fine|ready)|that (?:works|helps))\b|\bsay (?:the word|go|yes) and\b|\b(?:once|when|as soon as|after) you(?:'re| are|'ve| have)? (?:confirm(?:ed)?|approved?|agreed?|say (?:so|yes|go)|sign(?:ed)? off|give (?:me )?(?:the |your )?(?:ok|okay|word|go|green light)|happy|ready|ok|okay)\b|\bwith your (?:ok|okay|approval|permission|go-ahead|go ahead)\b/;
   // an open invitation names the work anywhere in its sentence ("The draft is ready to send, just say the word.")
   const OFFER_SAY = /\b(?:just say (?:the word|go|yes)|say (?:the word|go|yes) and i(?:'ll| will))\b/;
   const OFFER_NEGATED = /\bi(?: (?:can(?: ?not|'t| no longer)|could(?:n'?t| not)|am (?:unable|not able) to|(?:won'?t|will not) be able to)|'m (?:unable|not able) to)\b/;
@@ -151,7 +206,7 @@
   const OFFER_REPORTED = /\band (?:it|they|that|this|these|those|everything|all|nothing|both|each|none|(?:the|all|every|each|both) [\w-]+)(?: [\w-]+)? (?:[a-z]{2,}ed|was|were|went|came|ran|did|got|held|broke)\b/;
   const OFFER_CLAUSE = /[,;:\u2013\u2014]| - /;
   // does the work the agent offers stand at `at`, right after an offer phrase? Reads the clause there, 64 characters at most
-  function offersAt(s, at, could) {
+  function offersAt(s, at, could, asks) {
     if (could && OFFER_REPORTED.test(s.slice(at))) return false;
     let clause = s.substr(at, 64);
     if (s.length > at + 64 && clause.lastIndexOf(' ') > 0) clause = clause.slice(0, clause.lastIndexOf(' '));   // never judge a word cut in half
@@ -159,6 +214,9 @@
     const near = OFFER_ACTION.exec(clause);
     let verb = OFFER_WORK.exec(clause) || (near && near.index === 0 ? near : null);
     if (!verb) { const plain = ACTIONABLE.exec(clause); if (plain && plain.index === 0 && !OFFER_STATUS.test(plain[0])) verb = plain; }
+    const toYou = asks || OFFER_FOR_YOU.test(clause);
+    if (!verb && (!could || toYou)) verb = OFFER_MORE.exec(clause);
+    if (!verb && toYou && !near) { const any = /^[a-z][a-z'-]+/.exec(clause); if (any && !OFFER_STATUS.test(clause)) verb = any; }
     if (verb) return !OFFER_LIMITED.test(s.slice(at + verb[0].length));
     return !!near && !OFFER_STATUS.test(clause.slice(0, near.index));   // an unknown verb first: the action word a few words on, nothing between them that says no
   }
@@ -170,7 +228,7 @@
     OFFER_LEAD.lastIndex = 0;
     for (let m = OFFER_LEAD.exec(s); m; m = OFFER_LEAD.exec(s)) {
       const promise = m[1] === "i'll" || m[1] === 'i will';
-      if ((asks || !promise) && offersAt(s, OFFER_LEAD.lastIndex, m[1].indexOf('i could') === 0) && !hedgedBefore(s, m.index)) return true;
+      if ((asks || !promise) && offersAt(s, OFFER_LEAD.lastIndex, m[1].indexOf('i could') === 0, asks) && !hedgedBefore(s, m.index)) return true;
     }
     return false;
   }

@@ -757,6 +757,7 @@ test/spotify.store.test.js
 test/spotify.tools.test.js
 test/classify.test.js
 test/classify-declared-offer.test.js
+test/classify-yes-answers.test.js
 test/specialties.test.js
 test/profile.test.js
 test/worksignal.test.js
