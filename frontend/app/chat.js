@@ -9406,10 +9406,10 @@ const Chat = (() => {
     for (const n of held) {
       if (n.landed) continue;
       const pill = document.createElement('span'); pill.className = 'queued-pill sent';
-      pill.setAttribute('data-tip', n.accepted ? 'Received by the running task — waiting for its next step' : 'Waiting for a delivery receipt from the station');
-      const tag = document.createElement('span'); tag.className = 'queued-tag'; tag.textContent = n.accepted ? 'received' : n.uncertain ? 'unconfirmed' : 'sending';
+      pill.setAttribute('data-tip', n.next ? 'This agent reads nothing while it works. Your message goes when the running task is done' : n.accepted ? 'Received by the running task — waiting for its next step' : 'Waiting for a delivery receipt from the station');
+      const tag = document.createElement('span'); tag.className = 'queued-tag'; tag.textContent = n.next ? 'next' : n.accepted ? 'received' : n.uncertain ? 'unconfirmed' : 'sending';
       const label = document.createElement('span'); label.className = 'queued-text'; label.textContent = n.text;
-      const when = document.createElement('span'); when.className = 'queued-when'; when.textContent = n.accepted ? 'read at its next step' : 'awaiting receipt';
+      const when = document.createElement('span'); when.className = 'queued-when'; when.textContent = n.next ? 'goes when this task is done' : n.accepted ? 'read at its next step' : 'awaiting receipt';
       pill.appendChild(tag); pill.appendChild(label); pill.appendChild(when);
       strip.appendChild(pill);
     }
@@ -9449,7 +9449,7 @@ const Chat = (() => {
         }
         if (!(sentNow.get(id) || []).includes(note)) break; // Stop already returned it
         if (response && response.body && response.body.ok) {
-          note.accepted = true;
+          note.accepted = true; note.next = response.body.next === true;   // next: an outside agent has the run, so this goes as the next message
           if (response.body.applied === true) note.landed = true;
           if (Channels.runIdOf(id) !== rid || !Channels.isBusy(id)) settleSentNow(id, rid, '');
           renderQueued();
@@ -9739,7 +9739,7 @@ const Chat = (() => {
     if (!unread.length) return;
     queued.set(id, unread.map(n => n.entry === undefined ? n.text : n.entry).concat(queued.get(id) || []));
     renderQueued();
-    if (activeWs && activeWs.id === id) localLine(unread.length === 1 ? 'The run ended before the agent read your send-now message — it goes as your next message.'
+    if (activeWs && activeWs.id === id && unread.some(n => !n.next)) localLine(unread.length === 1 ? 'The run ended before the agent read your send-now message — it goes as your next message.'
       : 'The run ended before the agent read ' + unread.length + ' of your send-now messages — they go as your next messages.');
   }
   /* THE STATION DECIDES WHAT THE PAGE COULD NOT (live walk 2026-10-14). On a conversation's load (once its history merged)

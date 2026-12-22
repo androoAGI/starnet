@@ -458,6 +458,7 @@
       if (expected !== rec.generation) return { ok: false, error: 'subagent generation changed', currentGeneration: rec.generation };
       const control = controllers.get(id);
       if (!control || control.generation !== rec.generation || rec.status !== 'running') return { ok: false, error: 'subagent generation is not running', currentGeneration: rec.generation };
+      if (rec.outside) return { ok: false, outside: true, error: 'This worker is an outside agent, and it reads nothing while it works. Wait for its result, then give it a new task' };
       const note = String(text == null ? '' : text).trim();
       if (note.length > 4000) return { ok: false, error: 'Direction exceeds 4,000 characters. Shorten it and try again.' };
       if (!note) return { ok: false, error: 'steering text is required' };

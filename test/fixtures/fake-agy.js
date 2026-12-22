@@ -9,7 +9,8 @@
      "wait"         holds the turn until session/cancel, then stopReason cancelled
      "quota"        answers the prompt with a RESOURCE_EXHAUSTED error
      "die"          exits mid-turn
-     "push the site"  runs two commands (reported, and logged as run) and then holds the turn, as a job cut off half way
+     "push the site"  runs two commands (reported, and logged as run) and then holds the turn, as a job cut off half way; when the file
+                    FAKE_AGY_GO names appears, it takes the file away and ends well
      "break halfway"  runs one command and exits, as an agy that fails after acting; "break halfway out loud" says why on stderr first
      "use it up"    runs one command, then answers with the quota error
      "what did I say"  answers with every message this session was sent, so a test can see what agy remembers
@@ -91,7 +92,13 @@ async function prompt(id, params) {
   if (/push the site/i.test(ordered)) {
     runCommand('call_p1', 'git push origin main');
     runCommand('call_p2', 'node send-newsletter.js');
-    cancelTurn = () => send({ jsonrpc: '2.0', id, result: { stopReason: 'cancelled' } });
+    const go = process.env.FAKE_AGY_GO, watch = go ? setInterval(() => {
+      if (!fs.existsSync(go)) return;
+      clearInterval(watch); cancelTurn = null; fs.unlinkSync(go);
+      update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Pushed and mailed.' } });
+      send({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } });
+    }, 25) : null;
+    cancelTurn = () => { clearInterval(watch); send({ jsonrpc: '2.0', id, result: { stopReason: 'cancelled' } }); };
     return;
   }
   if (/break halfway/i.test(ordered)) {

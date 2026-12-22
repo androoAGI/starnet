@@ -13065,7 +13065,7 @@ function startTelegram(token, model, agentCfg) {
       // A per-message resolver hook returns the EXACT agentId the run executes (floor plan > /talk binding >
       // configured > tg_<chatId>), so the crate/HUD attribute to the agent that ACTUALLY runs. It fires before
       // the asynchronous run begins; commands and refused messages never fire it, so no phantom crates appear.
-      let agentId = '', workitemId = '';
+      let agentId = '', workitemId = '', mine = null;   // mine: this message's crate; replaced once a newer message takes its place
       const chatKey = String((m && m.chatId) || '');
       const recordResolved = (info) => {
         try {
@@ -13073,8 +13073,8 @@ function startTelegram(token, model, agentCfg) {
           if (info.agentId && info.isTask) {
             agentId = String(info.agentId); workitemId = crypto.randomUUID();
             const prior = activeItem.get(chatKey);
-            if (prior) chanEmit('workitem.superseded', { workitemId: prior.workitemId, agentId: prior.agentId, ts: Date.now() });
-            activeItem.set(chatKey, { agentId, workitemId });
+            if (prior && !info.waited) { prior.replaced = true; chanEmit('workitem.superseded', { workitemId: prior.workitemId, agentId: prior.agentId, ts: Date.now() }); }   // waited: the one before it finished
+            activeItem.set(chatKey, mine = { agentId, workitemId });
             const depth = bumpQueue(agentId, +1);
             const preview = String(info.text || '').replace(/\s+/g, ' ').slice(0, 40);
             // `lineId` (additive — obj() stanzas set no additionalProperties:false) stamps the crate with the
@@ -13084,7 +13084,7 @@ function startTelegram(token, model, agentCfg) {
             chanEmit('queue.status', { queueId: agentId, depth, maxCapacity: QUEUE_CAP, nextAdvanceAt: 0 });
           } else {
             const prior = activeItem.get(chatKey);
-            if (prior) { activeItem.delete(chatKey); chanEmit('workitem.superseded', { workitemId: prior.workitemId, agentId: prior.agentId, ts: Date.now() }); }
+            if (prior && !info.waited) { prior.replaced = true; activeItem.delete(chatKey); chanEmit('workitem.superseded', { workitemId: prior.workitemId, agentId: prior.agentId, ts: Date.now() }); }
           }
         } catch (e) { console.warn('[telegram] intake intercept error:', (e && e.message) || e); }
       };
@@ -13096,8 +13096,8 @@ function startTelegram(token, model, agentCfg) {
         if (!agentId) return;
         const d = bumpQueue(agentId, -1);
         const cur = activeItem.get(chatKey);
-        if (cur && cur.workitemId === workitemId) {          // finished WITHOUT being superseded → the reply went out
-          activeItem.delete(chatKey);
+        if (mine && !mine.replaced) {          // finished WITHOUT being superseded → the reply went out
+          if (cur === mine) activeItem.delete(chatKey);
           if (jobResult) lineRunner.deliverCrate(jobResult, { workitemId, agentId, ms: 0, ts: Date.now() });
           else if (replyOk === true) chanEmit('workitem.delivered', { workitemId, finalQueueId: 'outbox', agentId, box: '', ms: 0, ts: Date.now() });
         }
@@ -22736,7 +22736,7 @@ async function runOnceCore(o) {
   // every up-front refusal below is ONE balanced receipt (start, its coded error, end) through that chain (RunTable.refuseRun)
   const refuse = (r, startModel) => RunTable.refuseRun(emit, { agentId, runId, trigger, model: startModel === undefined ? model : startModel, extra: runStartExtra }, r);
 
-  const external = (getProviderProfile(providerId) || {}).externalHarness;
+  const external = (getProviderProfile(providerId) || {}).externalHarness; if (external) steerBufs.readsNothing(runId, OutsideSteps.nameOf(providerId));   // it takes one message at a time: a note to this run goes as the next one
   if (external && (o.recovery || (internal && !o.agyMeeting) || o.outputOnly || trigger === 'nightshift' || (!isTask && surface !== 'interactive')) && !o.noAgent) {
     refuse({ failureCode: 'external_agent_only', message: o.recovery ? OutsideSteps.NO_CONTINUE : 'Antigravity runs conversations and crew tasks. This background operation needs a model provider.' });
     return;

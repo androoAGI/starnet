@@ -27,7 +27,7 @@
              sessionKey, startExtra?, mcpServers? (set when the conversation's agy starts),
              onStep?(record) each call agy reports, asks about or ends (steps.js): the run host keeps it, so a run cut off can say what ran }
      close(sessionKey)   ends that conversation's agy (a cleared or deleted conversation)
-     closeAll()          the sidecar is exiting
+     closeAll()          the sidecar is exiting: every run ends, and one that comes after is over before it starts
      sessions() -> number
    } */
 'use strict';
@@ -138,6 +138,7 @@ function makeAgyRunner(opts) {
 
   const queues = new Map();   // sessionKey -> the tail of that conversation's runs (one message at a time)
   const pending = new Set();
+  let closed = false;
   function run(o) {
     const key = String(o.sessionKey || (o.agentId + '|default'));
     const previous = queues.get(key) || Promise.resolve();
@@ -154,7 +155,7 @@ function makeAgyRunner(opts) {
         resolve(runNow(key, Object.assign({}, o, { signal: controller.signal })));
       };
       job.stop = () => { controller.abort(); start(); };
-      if (o.signal && o.signal.aborted) job.stop();
+      if (closed || (o.signal && o.signal.aborted)) job.stop();
       else if (o.signal) o.signal.addEventListener('abort', job.stop, { once: true });
       previous.then(start);
     });
@@ -316,7 +317,7 @@ function makeAgyRunner(opts) {
     run,
     close: key => closeMatching(k => k === String(key)),
     closeStream: id => { if (id) closeMatching((k, streamId) => streamId === id); },
-    closeAll: () => closeMatching(() => true),
+    closeAll: () => { closed = true; closeMatching(() => true); },
     sessions: () => live.size
   };
 }

@@ -3,7 +3,8 @@
    Moved out of channels/hub.js unchanged (channel-delivery-ledger, S1). One book per hub, made by makeChannelHub:
 
      makeRouteBook() -> { routes, noteRoute, beginWork, isCurrentWork, editIsCurrent, forgetThread, routeOpts, MAX_ROUTES }
-       noteRoute(msg)            learn the chat's topic and the message to quote from an inbound message
+       noteRoute(msg, again?)    learn the chat's topic and the message to quote from an inbound message. again: heard before (one that
+                                 waited for its turn), so it is not the last one heard
        routeOpts(chatId, first)  -> { threadId?, replyTo? } | null   a send's route; first=true also spends the quote
        forgetThread(chatId, threadId?)   the topic is gone: stop aiming at it (a threadId the chat moved on from is left)
        editIsCurrent(msg)        is this edit of the last message heard in its chat?
@@ -30,14 +31,14 @@ function makeRouteBook() {
      other four transports ignore opts they do not recognise, so their behaviour is byte-identical. */
   const MAX_ROUTES = 500;
   const routes = new Map();   // chatId -> { threadId, replyTo, lastMessageId }
-  function noteRoute(msg) {
+  function noteRoute(msg, again) {
     const chatId = String(msg.chatId);
     const prior = routes.get(chatId);
     const threadId = (msg.threadId == null || msg.threadId === '') ? '' : String(msg.threadId);
     // Quoting in a DM is noise — there is only one other person and nothing to disambiguate. Groups only,
     // which is also where a detached answer actually costs the reader something.
     const replyTo = (msg.chatType === 'group' && msg.messageId != null && msg.messageId !== '') ? String(msg.messageId) : '';
-    const lastMessageId = (msg.messageId == null || msg.messageId === '') ? '' : String(msg.messageId);
+    const lastMessageId = (again && prior) ? prior.lastMessageId : (msg.messageId == null || msg.messageId === '') ? '' : String(msg.messageId);
     routes.delete(chatId);                        // re-insert so Map iteration order is least-recently-used first
     routes.set(chatId, { threadId: threadId, replyTo: replyTo, lastMessageId: lastMessageId,
       workIntent: prior ? prior.workIntent : null });

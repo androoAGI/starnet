@@ -1245,7 +1245,7 @@ function runDashboard(station, opts) {
     if (!runId) return sayHere('/steer', ['Nothing is running to steer in this conversation. Start a task first, or /queue <text> to stage it for the next run.'], false);
     const r = await client.request('POST', '/api/run/steer', { runId, text }, { timeoutMs: 10000 });
     if (r.ok && r.status === 200 && r.json && r.json.ok) return sayHere('/steer', ['Steering the live run — it folds your note in on its next step: ' + text]);
-    if (r.status === 404 || r.status === 409) { queueText(ui.focus, 'Steering note for the current task: ' + text); return sayHere('/steer', ['That run already ended — your note is queued to go with the next message.']); }
+    if (r.status === 404 || r.status === 409) { queueText(ui.focus, 'Steering note for the current task: ' + text); return sayHere('/steer', [(r.json && r.json.outside ? r.json.outside + ' reads nothing while it works' : 'That run already ended') + ' — your note is queued to go with the next message.']); }
     sayHere('/steer', ['The station did not take the steer (' + ((r.json && r.json.error) || r.error || 'HTTP ' + r.status) + ').'], false);
   }
   // /copy: the agent's last reply onto the clipboard — the terminal's own (OSC 52) and the system's (clip / pbcopy / wl-copy)

@@ -121,6 +121,7 @@
   const { chunkTextParts, chunkText } = require('./chunk.js');
   // WHERE IN A CHAT an answer goes (channels/routes.js): one route book per hub, made in makeChannelHub.
   const { makeRouteBook } = require('./routes.js');
+  const NextTurn = require('./next-turn.js'), OutsideSteps = require('../agy/steps.js');   // what is sent while an outside agent works waits for its turn
   const ChannelHistory = require('./history-port.js');
   const TurnView = require('../turn-view.js');
   const TurnKinds = require('../../frontend/app/turnkinds.js');
@@ -634,6 +635,14 @@
     // to the acting agent and age it, exactly like an interactive/cron/workshop run in the run table. Additive to the
     // record: halt.js only ever reads { abort, endReason }, so the extra fields are invisible to it.
     const inflight = new Map();
+    const nextTurn = NextTurn.makeNextTurn({ live: chatId => inflight.has(chatId) });
+    // the run they waited behind was cut short, so they are not sent: their receipts (and `also`) leave in the one write that keeps the line saying so
+    function notSent(chatId, rec, also) {
+      const left = nextTurn.drop(chatId);
+      if (left.length) delivery.settleWithNotice(chatId, NextTurn.notSent(rec.outside, left.map(w => w.text)), rec.runId || newId(), 'not-sent', 'interrupted', rec.agentId,
+        left.reduce((ids, w) => ids.concat(w.ids), also || [])).catch(swallow('channels.hub.nextTurn.notSent'));
+      return left.length > 0;
+    }
 
     // chatId -> a per-chat agentId, sanitized to the notebook/fs-jail grammar (/^[A-Za-z0-9_-]{1,40}$/). Telegram
     // chat ids are already safe (numeric, '-' for groups); the prefix namespaces them away from the browser 'agent'.
@@ -913,7 +922,7 @@
       if (live && live.abort && !endOf(live)) {
         if (STOP_WORDS_RE.test(text)) return false;
         const media = Array.isArray(msg.media) && msg.media.length;
-        if (steerRun && msg.chatType !== 'group' && !msg.edited && !third && !media && text.trim()) return false;
+        if (steerRun && !live.outside && msg.chatType !== 'group' && !msg.edited && !third && !media && text.trim()) return false;
       }
       return true;
     }
@@ -1398,11 +1407,14 @@
       if (prior.outside) {
         // an outside agent reads no StarNet note, so there is nothing to tell its next run: the person reads what it did, and decides
         let note = '';
+        // what this chat sent behind it never reached the agent (next-turn.js) and may only make sense with the job that was cut off: named here, not run
+        const behind = prior.restart === false ? [] : delivery.ledger.pending(channel).filter(r => r.chatId === chatId && !r.attempt && !r.deferred && inboxIds.indexOf(r.id) < 0
+          && !activeInbox.get(r.id) && !delivery.ledger.liveClaim(r.id) && (r.message.edited ? delivery.editState(r.message, { inboxIds: [r.id] }) === 'accepted' : deferrable(r.message)));
         if (prior.restart !== false && typeof o.closedNote === 'function') { try { note = String(o.closedNote(prior.outside) || ''); } catch (e) { failNote('channels.hub.closedNote', e); } }
-        await delivery.settleWithNotice(chatId, note ? '⚠ ' + (ask ? '"' + ask + '"' : 'Your message') + ' was cut off. ' + note.replace(/^Interrupted: /, '')
+        await delivery.settleWithNotice(chatId, (note ? '⚠ ' + (ask ? '"' + ask + '"' : 'Your message') + ' was cut off. ' + note.replace(/^Interrupted: /, '')
           : (prior.restart !== false ? '⚠ StarNet restarted while it was working on ' + what : '⚠ The attempt at ' + what + ' stopped on an error')
-            + '. An outside agent had the job, so part of it may already be done. It was NOT run again. Send it again if you still want it.',
-          runId, 'interrupted', 'interrupted', agentId, inboxIds);
+            + '. An outside agent had the job, so part of it may already be done. It was NOT run again. Send it again if you still want it.') + NextTurn.neverSent(behind.map(r => r.message.text)),
+          runId, 'interrupted', 'interrupted', agentId, inboxIds.concat(behind.map(r => r.id)));
         return;
       }
       if (prior.tools > 0) {
@@ -1518,6 +1530,7 @@
       // the durable receipts this message stands for, and how far an earlier run of it got (attemptOf, hub-delivery.js)
       const inboxIds = inboxIdsOf(intake);
       const priorAttempt = (intake && intake.priorAttempt) || null;
+      const turnFor = (intake && intake.turnFor) || null;   // { agentId, who }: it waited for that outside agent, and its turn has come
       // how far this message's run got, on its receipts (the ledger write each mark is): the run's id, the steps it began.
       // true only once the mark is on disk (hub-delivery.js markAttempt): nothing runs on a mark a crash would lose
       const markAttempt = (patch, opts) => delivery.markAttempt(inboxIds, patch, opts);
@@ -1557,7 +1570,7 @@
       }
       // Remember where this came from BEFORE anything can reply — the very first deliver() below (a command
       // answer, a config error) must already land in the right topic, not just the run's final reply.
-      noteRoute(msg);
+      noteRoute(msg, !!turnFor);
       /* THEY ARE BACK. A chat marked dead (it blocked or removed this bot) has just spoken, which is proof the block is
          over — clear the ledger's mark here rather than waiting for a `my_chat_member` we may never be sent. (A message
          with a receipt already cleared it in the receipt's own write; a tap or a one-job fire has none.) The shared chat
@@ -1689,7 +1702,7 @@
       if (deskCmd && NOTE_CMDS[deskCmd.name]) {
         const noteText = deskCmd.line.slice(deskCmd.name.length + 1).trim();
         if (!noteText) {
-          const joins = !!steerRun && msg.chatType !== 'group';
+          const joins = !!steerRun && msg.chatType !== 'group' && !(inflight.get(chatId) || {}).outside;
           await deliver(chatId, '/' + deskCmd.name + ' needs your note after it. Or just send the note as a message'
             + (joins ? ' — while a task is running here it joins that task at its next step.' : '.'), '', 'command');
           return;
@@ -1773,6 +1786,8 @@
       // A re-delivered receipt whose run had already BEGUN tool steps (whichever process left it), was with an outside agent, or already
       // had its one second go, is never run again (attemptOf, hub-delivery.js): before anything below can steer, supersede or start one.
       if (priorAttempt && (priorAttempt.tools > 0 || priorAttempt.replays > 0 || priorAttempt.outside)) { await reportInterruptedAttempt(chatId, agentId, msg, priorAttempt, inboxIds); return; }
+      // this chat talks to another agent now: words written for the one it waited for are not that one's to read
+      if (turnFor && turnFor.agentId !== agentId) { await deliver(chatId, NextTurn.notSent(turnFor.who, [msg.text]), '', 'error', undefined, undefined, '', answers); return; }
 
       /* A FOLLOW-UP JOINS THE RUN IN FLIGHT (2026-10-11 — "they start a task and then stop repeatedly with no
          explanation as to why"). Every message used to ABORT this chat's working run and delete its partial, so a
@@ -1809,6 +1824,19 @@
          receipt still pending, it is replayed by recovery once the writes work again (hub-delivery.js recoverInbox). A
          stop, a command and an overheard line above act now: none of them runs anything. */
       if (inboxIds.length && delivery.held()) throw ledgerHeld();
+      /* AN OUTSIDE AGENT READS NOTHING WHILE IT WORKS (next-turn.js, 0.17 B12): whatever this chat sends it meanwhile, a group's line or a
+         file too, waits and is then a message of its own. A stop word, an edit of the message it is working on and a message for another
+         agent still replace the run, as below. */
+      if (!turnFor && !STOP_WORDS_RE.test(String(msg.text || '')) && (msg.edited ? nextTurn.waits(chatId, msg.messageId)
+          : liveRun ? !!liveRun.outside && !endOf(liveRun) && liveRun.agentId === agentId : nextTurn.busy(chatId))) {
+        const who = (liveRun && liveRun.outside) || '';
+        const turn = nextTurn.join(chatId, { ids: inboxIds, messageId: msg.messageId, edited: msg.edited === true, text: msg.text,
+          run: inPlace => processInbound(inPlace ? Object.assign({}, msg, { edited: false }) : msg, Object.assign({}, intake, { turnFor: { agentId, who } })) });
+        // the answer still to come belongs where ITS message was sent (a group's topic, the message quoted), so the route goes back to it
+        deliver(chatId, NextTurn.waiting(who, !!liveRun && liveRun.awaitingConsent > 0), liveRun ? liveRun.runId : '', 'command').catch(swallow('channels.hub.nextTurn.ack'))
+          .then(() => { if (liveRun && inflight.get(chatId) === liveRun) noteRoute(liveRun.msg, true); });
+        return turn;
+      }
       const workIntent = beginWork(chatId);
       // 409 = that run's loop already FINISHED its work and is settling its reply: never abort it (that would throw away
       // a finished answer) — it delivers, and this message runs next, queued behind it on the same conversation.
@@ -1952,8 +1980,9 @@
       // The same stop owner spans preparation and execution. A pending read has no run id or
       // start time; only the actual paid attempt below fills those fields. STOP/E-STOP and a newer
       // request can withdraw it while media or canonical history awaits, without another registry.
-      const myRec = { runId: '', abort: new AbortController(), endReason: null, agentId: agentId, startedAt: null, inboxIds: inboxIds,
-        onEnd: (reason) => { if (reason !== 'superseded') delivery.settleNow(inboxIds); } };
+      const myRec = { runId: '', abort: new AbortController(), endReason: null, agentId: agentId, startedAt: null, inboxIds: inboxIds, msg: msg,
+        outside: OutsideSteps.isOutside(provider) ? OutsideSteps.nameOf(provider) : '',   // the outside agent that has this chat's work, by name
+        onEnd: (reason) => { if (reason !== 'superseded' && !notSent(chatId, myRec, inboxIds)) delivery.settleNow(inboxIds); } };
       if (lineJob) lineJob.stopHandle = cause => { markEnd(myRec, cause === 'fault' ? 'faulted' : 'halted'); if (myRec.abort) myRec.abort.abort(); };
       let jobResult = null, intakeSettled = false;
       const settleJob = () => {
@@ -1984,6 +2013,7 @@
       const resolvedInfo = { chatId: chatId, agentId: agentId, text: msg.text, isTask: isTask, lineId: lineId };
       if (lineJob) resolvedInfo.jobId = lineJob.id;
       if (dockId) resolvedInfo.dockId = dockId;   // additive: the host lands the crate at THIS bay (multi-bay)
+      if (turnFor) resolvedInfo.waited = true;    // additive: the message before it ran to its end, so its crate was not replaced
       if (onResolved) { try { onResolved(resolvedInfo); } catch (_) {} }
       if (intake && typeof intake.onResolved === 'function') { try { intake.onResolved(resolvedInfo); } catch (_) {} }
 
@@ -2481,7 +2511,8 @@
         if (lineJob) lineRunner.track(lineJob, lastRunId, entryRan);
         // Finished attempts leave the live map before reply delivery, as before. The outer
         // finally also covers preparation exits, always conditional on this exact owner.
-        if (inflight.get(chatId) === myRec) inflight.delete(chatId);
+        // What waited goes now, behind that reply in the chat's lane; a run stopped from elsewhere (the desk, a quit) takes it along.
+        if (inflight.get(chatId) === myRec) { inflight.delete(chatId); if (!endOf(myRec) && state && state.reason === 'cancelled') notSent(chatId, myRec); nextTurn.over(chatId); }
       }
 
       // persist the assistant turn only on a real, non-error reply; build the outgoing text.
@@ -2588,7 +2619,7 @@
       } finally {
         // Every preparation/attempt/transport exit releases only its own stop owner. A late
         // read or older run's finally cannot erase a newer request's record.
-        if (inflight.get(chatId) === myRec) inflight.delete(chatId);
+        if (inflight.get(chatId) === myRec) { inflight.delete(chatId); nextTurn.over(chatId); }
         // Early refusals, superseded messages and throws all finish the same record. Reply transport cannot rewrite a
         // result already settled before sending. Wrappers adopt that result and never run a second status ladder.
         const result = settleJob();
