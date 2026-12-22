@@ -137,9 +137,7 @@ export class Station {
   constructor({ id, A, port, cdpPort, outDir, win, scratch }) {
     Object.assign(this, { id, A, port: Number(port), cdpPort, outDir, win, scratch });
     this.url = `http://127.0.0.1:${port}/`;
-    // one folder holds everything of this station: it also writes beside its workspace, not only in it
-    const root = scratch.dir('station');
-    for (const kind of ['workspace', 'home', 'files', 'browser']) mkdirSync(this[kind === 'browser' ? 'profile' : kind] = join(root, kind));
+    this.folders();
     this.model = null; this.sidecar = null; this.browser = null; this.cdp = null;
     // whatever ends this process early (a timeout, Ctrl+C, a bug), the station and the browser end with it
     process.once('exit', () => { for (const child of [this.sidecar, this.browser]) { try { child && child.kill('SIGKILL'); } catch (_) {} } });
@@ -147,6 +145,12 @@ export class Station {
     this.pageErrors = [];
     this.shots = 0;
     this.born = Date.now();
+  }
+
+  // one folder holds everything of a station: it also writes beside its workspace, not only in it
+  folders() {
+    const root = this.scratch.dir('station');
+    for (const kind of ['workspace', 'home', 'files', 'browser']) mkdirSync(this[kind === 'browser' ? 'profile' : kind] = join(root, kind));
   }
 
   /* ---- power ---- */
@@ -174,6 +178,12 @@ export class Station {
     throw new CannotDo('the station did not come up: ' + this.console().slice(-300));
   }
   console() { try { return readFileSync(this.log, 'utf8'); } catch (_) { return ''; } }
+  /** The six digits the station printed for the confirmation this message asks for, as the person at its console reads them. */
+  deskCode(message) {
+    const label = (String(message).match(/\(confirmation ([A-Z0-9]{1,6})\)/) || [])[1];
+    const said = [...this.console().matchAll(/Type code (\d{6}) in the StarNet page that asks for confirmation ([A-Z0-9]{1,6})\./g)].filter(m => m[2] === label).pop();
+    return said ? said[1] : null;
+  }
   /** The station stops the way it does when StarNet is closed on Windows, or when the machine loses it. */
   async powerOff() {
     const child = this.sidecar; this.sidecar = null;
@@ -206,7 +216,11 @@ export class Station {
     this.dialogs = [];
     this.cdp.on('Runtime.exceptionThrown', p => this.pageErrors.push(String((p.exceptionDetails.exception && p.exceptionDetails.exception.description) || p.exceptionDetails.text || '').slice(0, 200)));
     this.cdp.on('Page.fileChooserOpened', p => { const pick = this.picking; this.picking = null; if (pick) this.cdp.send('DOM.setFileInputFiles', { files: pick.files, backendNodeId: p.backendNodeId }).then(pick.done, pick.fail); });
-    this.cdp.on('Page.javascriptDialogOpening', p => { this.dialogs.push(p.message); this.cdp.send('Page.handleJavaScriptDialog', { accept: this.sayYes !== false }).catch(() => {}); });
+    this.cdp.on('Page.javascriptDialogOpening', p => {
+      this.dialogs.push(p.message);
+      const text = p.type === 'prompt' && this.typesIntoPrompt ? this.typesIntoPrompt(p.message) : '';
+      this.cdp.send('Page.handleJavaScriptDialog', { accept: this.sayYes !== false && text !== null, promptText: text || '' }).catch(() => {});
+    });
     for (const domain of ['Page', 'Runtime', 'DOM']) await this.cdp.send(domain + '.enable');
     await this.cdp.send('Page.setInterceptFileChooserDialog', { enabled: true });
     await this.cdp.send('Page.navigate', { url: this.url });
@@ -222,6 +236,8 @@ export class Station {
     await this.powerOff();
   }
   async reopen(options) { this.note('closed StarNet and opened it again'); await this.close(); await this.power(); await this.open(options); }
+  /** Go on with a brand-new station, in a browser that has never opened StarNet. */
+  async anew(options) { this.note('a brand-new station'); await this.shut(); this.folders(); await this.boot(options); }
   async shut() {
     try { this.cdp && this.cdp.ws.close(); } catch (_) {}
     this.cdp = null;
@@ -310,13 +326,13 @@ export class Station {
     await this.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: s.x, y: s.y });
     await this.cdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: s.x, y: s.y, deltaX: 0, deltaY: down });
   }
-  /** Press a key; held: keep it down that many milliseconds, repeating like a real keyboard. */
-  async press(key, { ctrl = false, shift = false, held = 0 } = {}) {
+  /** Press a key; held: keep it down that many milliseconds, repeating like a real keyboard, or less once until() is true. */
+  async press(key, { ctrl = false, shift = false, held = 0, until = null } = {}) {
     const [code, vk, text] = KEYS[key] || ['Key' + key.toUpperCase(), key.toUpperCase().charCodeAt(0), ctrl ? undefined : key];
     const ev = { key, code, windowsVirtualKeyCode: vk, modifiers: (ctrl ? 2 : 0) + (shift ? 8 : 0), ...(text && !ctrl ? { text } : {}) };
     this.note((held ? 'held ' : 'pressed ') + key);
     await this.cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', ...ev });
-    for (const t0 = Date.now(); held && Date.now() - t0 < held;) { await sleep(40); await this.cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', autoRepeat: true, ...ev }); }
+    for (const t0 = Date.now(); held && Date.now() - t0 < held && !(until && await until());) { await sleep(40); await this.cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', autoRepeat: true, ...ev }); }
     await this.cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: vk });
   }
   /** Type at the keyboard into whatever has the focus, one key at a time. */
@@ -398,8 +414,16 @@ export class Station {
 export const NOVA = { id: 'agent', name: 'NOVA', color: '#5ad0ff' };
 export const RHEA = { id: 'rhea', name: 'RHEA', color: '#e8a63e', purpose: 'Write and tidy short texts.' };
 
-/** A station with this crew and these chats. rooms(st) furnishes it through the app's own floor-plan code. */
-export function lived({ crew = [], chats = [], rooms = null, patch = null }) {
+const stationCode = (...file) => createRequire(import.meta.url)(join(CODE_DIR, ...file));
+/** Schedules saved some time ago, with scheduling switched on or off. when: the words a person types, such as "every day". */
+function schedules(workspace, jobs, on = true) {
+  const now = Date.now(), cron = stationCode('sidecar', 'cron.js'), store = stationCode('sidecar', 'cron-store.js');
+  const saved = jobs.reduce((all, { when, ...job }) => store.createJob(all, { model: MODEL, provider: 'openrouter', ...job, schedule: cron.parseSchedule(when, now) }, { now }), []);
+  writeFileSync(join(workspace, 'cron.jobs.json'), JSON.stringify(store.toEnvelope(saved)));
+  writeFileSync(join(workspace, 'cron.armed.json'), JSON.stringify({ version: 1, armed: on }));
+}
+/** A station with this crew, these chats and these schedules. rooms(st) furnishes it through the app's own floor-plan code. */
+export function lived({ crew = [], chats = [], jobs = null, scheduling = true, rooms = null, patch = null }) {
   return (workspace) => {
     materializeSeedWorkspace(workspace, MODEL);
     const file = join(workspace, 'agent.save.json'), save = JSON.parse(readFileSync(file, 'utf8')), doc = save.doc, now = Date.now();
@@ -409,14 +433,14 @@ export function lived({ crew = [], chats = [], rooms = null, patch = null }) {
       cost: { tokens: 0, usd: 0, calls: 0 }, history: (c.history || []).map(([role, content], n) => ({ role, content, ts: now - 6e6 - i * 6e5 + n * 1000 })) }));
     doc.generalId = doc.activeId = chats[0] ? chats[0].id : null;
     if (rooms) {
-      const WorldModel = createRequire(import.meta.url)(join(CODE_DIR, 'frontend', 'app', 'worldmodel.js'));
-      const plan = WorldModel.create(); rooms(plan, doc); doc.station = plan.serialize();
+      const plan = stationCode('frontend', 'app', 'worldmodel.js').create(); rooms(plan, doc); doc.station = plan.serialize();
     }
     if (patch) patch(doc);
     writeFileSync(file, JSON.stringify(save));
     const rosterFile = join(workspace, 'agent.roster.json'), roster = JSON.parse(readFileSync(rosterFile, 'utf8'));
     for (const a of doc.agents) roster.agents.push({ agentId: a.id, name: a.name, system: a.docs.identity, model: MODEL, provider: 'openrouter', role: a.purpose });
     writeFileSync(rosterFile, JSON.stringify(roster));
+    if (jobs) schedules(workspace, jobs, scheduling);
   };
 }
 export const talk = (...lines) => lines.map((t, i) => [i % 2 ? 'assistant' : 'user', t]);
@@ -585,7 +609,7 @@ async function openBuild(me) {
 }
 /** Click something on the Build floor. The floor is one canvas, so its own map says where the object is on the screen. */
 async function clickFloor(me, kind) {
-  const at = await me.js(`(() => { const p = App.station().props().find(p => p.t === ${J(kind)}), e = p && Build.__test__._tileEvent([p.x, p.y]); return e ? { x: e.clientX + 6, y: e.clientY + 6 } : null; })()`);
+  const at = await me.js(`(() => { const p = App.station().props().find(p => p.t === ${J(kind)}), e = p && Build.__test__._tileEvent([p.x + (p.w >> 1), p.y + (p.h >> 1)]); return e ? { x: e.clientX, y: e.clientY } : null; })()`);
   if (!at) throw new CannotDo('there is no ' + kind + ' on the floor');
   me.note('clicked the ' + kind + ' on the floor');
   await me.mouse(at.x, at.y);
@@ -712,11 +736,175 @@ async function habitWork(me) {
   });
 }
 
+/* ═══════════════════════════ H5: first setup keeps every word ═══════════════════════════ */
+
+/** A station whose person named the overseer and closed StarNet before the first question: it opens on that question. */
+const unfinished = lived({ patch(doc) { doc.agent.onboarded = false; doc.agent.purpose = null; Object.assign(doc.agent.docs, { purpose: '', context: '' }); } });
+const ASKS = `document.querySelector('.fnv-dialogue.show')?.checkVisibility()`;
+
+// what the scripted model says when the overseer thinks about the answers (the shapes frontend/app/wakemind.js asks for)
+const NEXT = 'who reads the update you send?', MISSION = 'Help me turn my week into a client update I can edit, and never send it for me.';
+const firstMeeting = (ask) => /THE TUESDAY/.test(ask.last) ? { say: `ACK: fridays should not vanish into a status update.\nASK: ${NEXT}\nHINT: A person or group is enough.` }
+  : /THE READ/.test(ask.last) ? { say: `READ: I can turn your notes into an update you only need to edit.\nPURPOSE: ${MISSION}` } : null;
+
+/** The question panel as it is on the screen. */
+const question = (me) => me.js(`(() => {
+  const d = document.querySelector('.fnv-dialogue.show'), seen = e => !!e && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && e.getClientRects().length > 0, t = e => (e?.innerText || '').replace(/\\s+/g, ' ').trim();
+  if (!seen(d)) return { open: false, text: '', line: '', box: null, send: '', options: [], more: false, busy: false };
+  const box = [...d.querySelectorAll('.fnv-custom-in')].find(seen);
+  return { open: true, text: t(d), line: t(d.querySelector('.fnv-line')), box: box ? box.value : null, send: t([...d.querySelectorAll('.fnv-custom-send')].find(seen)),
+    options: [...d.querySelectorAll('.fnv-opt,.fnv-guide')].filter(seen).map(t), more: seen(d.querySelector('.fnv-more.show')), busy: !!t(d.querySelector('.fnv-thinking')) };
+})()`);
+/** Answer the questions as they come until done(what is on the screen). answers: [words in the question or on its buttons, what to do]. */
+async function talkThrough(me, answers, done, ms = 30000) {
+  let p = null;
+  for (const t0 = Date.now(); Date.now() - t0 < ms; await sleep(60)) {
+    p = await question(me);
+    if (done(p)) return p;
+    if (!p.open || p.busy) continue;
+    if (p.more) await me.click('.fnv-more', null, { ms: 1500 }).catch(() => {});
+    else if (p.box === null && !p.options.length) { const s = await me.spot('.fnv-line'); if (s && s.on) await me.mouse(s.x, s.y); }   // still typing: a click shows the whole line
+    else {
+      const answer = answers.find(([words]) => words.test([p.line, p.send, ...p.options].join(' ')));
+      if (!answer) throw new CannotDo('setup asks something this check has no answer for: ' + J(p.text.slice(0, 200)));
+      await answer[1](p);
+    }
+  }
+  throw new CannotDo('setup did not get any further than: ' + J(p && p.text.slice(0, 200)));
+}
+const pick = (me, words) => () => me.click('.fnv-dialogue .fnv-opt', words);
+/** Type an answer, unless setup still has it in the box. typed collects what had to be typed. */
+const reply = (me, words, typed = []) => async (p) => {
+  if (p.box !== words) { typed.push(words); await me.fill('.fnv-custom-in', words); }
+  await me.click('.fnv-custom-send');
+};
+/** What the overseer's dossier says about its person: its files in CREW, and the beliefs behind ABOUT YOU. */
+async function dossier(me) {
+  if (!(await me.sees('.term button', 'CONFIG', { exact: true }))) await me.click('#bb-crew');
+  const brief = await me.untilThat(async () => /PURPOSE/.test(await me.read('#terms')) && me.read('#terms'), 4000);
+  if (!brief) throw new CannotDo('the dossier did not open');
+  await me.click('.term button', 'CONFIG', { exact: true });
+  if (!(await me.sees('#cf-grp-knows .cf-doc,#cf-grp-knows pre'))) await me.click('#cf-grp-knows summary');
+  if (!(await me.until(`/context\\.md/.test(document.querySelector('#cf-grp-knows')?.innerText || '')`, 3000))) throw new CannotDo('the dossier shows no context.md');
+  return [brief, await me.read('#cf-grp-knows'), await me.js(`DossierStore.dims().flatMap(d => DossierStore.beliefs(d.key || d) || []).map(b => b.text).join('\\n')`)].join('\n').replace(/\s+/g, ' ');
+}
+
+async function habitFirstSetup(me) {
+  const FRIDAYS = 'I lose every Friday writing client updates, and Dana still calls to ask', READERS = 'Twelve small business owners who hate jargon';
+  const EDITED = 'Help me write my Friday client update, and never send it for me';
+  const typed = [], pace = [/short conversation/i, pick(me, 'A short conversation')];
+  const fridays = [/what made you want/, reply(me, FRIDAYS, typed)], readers = [/who reads the update/, reply(me, READERS, typed)], away = [/while you’re away/, pick(me, 'Line up suggestions')];
+  let failing = false, tries = 0;
+  await me.boot({ seed: unfinished });
+  // the model's service is down, then it refuses for good
+  me.model.script((ask) => !/YOUR FIRST MEETING/.test(ask.last) ? null : !failing ? firstMeeting(ask)
+    : ++tries < 3 ? { status: 500, body: { error: { code: 500, message: 'Internal error' } } } : { status: 402, body: { error: { code: 402, message: 'Insufficient credits. Add more using https://openrouter.ai/credits' } } });
+  await me.open({ ready: ASKS });
+
+  const TELLS = 'When the model fails during first setup, StarNet tells you so';
+  const HOLDS = 'Your answer is still there when the model fails, and setup goes on from that question';
+  const CLOSED = 'What you said in setup is still there after you close StarNet in the middle and open it again';
+  await me.part([['B4', TELLS], ['B4', HOLDS], ['B4', CLOSED]], async () => {
+    failing = true;
+    await talkThrough(me, [pace, fridays], p => p.busy);
+    const heard = new Set();
+    const back = await me.untilThat(async () => { const p = await question(me); heard.add(p.text.split(FRIDAYS).join('')); return !p.busy && (p.box !== null || p.options.length) && p; }, 15000);
+    if (!back) throw new CannotDo('setup was still thinking 15 seconds after the model had failed');
+    const told = [...heard].find(t => /again|answer(ed)? (came|yet)|no (reply|answer)|not answer|fail|error|trouble|refused|credits|unavailable|couldn.t|could not|went wrong/i.test(t));
+    await me.check('B4', TELLS, !!told, told ? 'it says ' + J(told.slice(0, 160)) : 'the model failed ' + tries + ' times. It said "thinking", then asked ' + J(back.line));
+    failing = false;
+    const there = back.box === FRIDAYS || back.text.includes(FRIDAYS);
+    let on = null;
+    if (there) on = await talkThrough(me, [[/again|retry/i, () => me.click('.fnv-dialogue button', 'again')]], p => /who reads the update/.test(p.line) && p.box !== null, 12000).catch(() => null);
+    await me.check('B4', HOLDS, !!on, !there ? `it asks ${J(back.line)} and the answer is not on the screen any more` : on ? 'the answer stayed, and the next question came' : 'the answer stayed, but setup did not go on');
+    typed.length = 0;
+    await me.reopen({ ready: ASKS });
+    await talkThrough(me, [pace, fridays], p => /who reads the update/.test(p.line) && p.box !== null);
+    await me.check('B4', CLOSED, !typed.length, typed.length ? 'it asked again, with an empty box' : 'the first answer did not have to be given again');
+  });
+
+  const GOAL = 'Holding Enter does not accept a goal you have not read';
+  await me.part([['B6', GOAL]], async () => {
+    const goal = /should i plan quests for this goal/, edit = [/let me edit it/i, pick(me, 'Let me edit it')], save = [/save mission/i, reply(me, EDITED)];
+    await talkThrough(me, [pace, fridays, readers, save, edit, away], p => p.more && /AUTONOMY|you can retune/i.test(p.line));
+    // Enter goes down here and stays down. It may answer what is on the screen now, never a question that comes after.
+    const goalNow = () => me.js(`(g => g?.source === 'goal' ? g.at + ' ' + g.text : '')(QuestRefreshStore.status()?.northStar)`), was = await goalNow();
+    const taken = async () => { const now = await goalNow(); return now === was ? '' : now.replace(/^\d+ /, ''); };
+    let p = null, since = 0, goalSet = '';
+    const asked = () => goal.test(p.line) && p.box !== null;
+    for (let i = 0; i < 3 && !since && !goalSet; i++) {
+      await me.press('Enter', { held: 9000, until: async () => { p = await question(me); since = asked() ? since || Date.now() : 0; goalSet = await taken(); return goalSet || (since && Date.now() - since > 900); } });
+    }
+    if (!since && !goalSet) throw new CannotDo('setup never asked about the goal: ' + J(p.text.slice(0, 160)));
+    await sleep(500);
+    goalSet = goalSet || await taken(); p = await question(me);
+    await me.check('B6', GOAL, !goalSet && asked(), goalSet ? `with Enter held down, ${J(goalSet)} was taken as the goal and setup went on to ${J(p.line)}` : 'the goal is on the screen and waits for a fresh press');
+  });
+
+  const KEPT = 'When you change the mission setup suggests, your answers are still in your dossier word for word';
+  const finish = async (station) => {
+    let over = false;
+    await talkThrough(me, [[/should i plan quests/, pick(me, 'Not now')], [/let me edit it/i, pick(me, 'Let me edit it')], [/save mission/i, reply(me, EDITED)], away, [/which station/, pick(me, station)],
+      [/explore on my own/i, async () => { await me.click('.fnv-dialogue .fnv-opt', 'explore on my own'); over = true; }], pace, fridays, readers], p => over && !p.open, 40000);
+  };
+  await me.part([['B3', KEPT]], async () => {
+    await finish('Creative Studio');
+    const says = await dossier(me), gone = [FRIDAYS, READERS].filter(a => !says.includes(a));
+    if (!says.includes(EDITED)) throw new CannotDo('the edited mission is not in the dossier: ' + J(says.slice(0, 200)));
+    await me.check('B3', KEPT, !gone.length, gone.length ? `the mission is there. Not there: ${gone.map(J).join(' and ')}` : 'the mission and both answers are there');
+  });
+
+  const CLEAN = 'Right after setup, UNDO in Build does not offer to take your new station away';
+  const MINE = 'UNDO in Build takes back what you changed yourself';
+  await me.part([['E8', CLEAN], ['E8', MINE]], async () => {
+    if (await me.sees('.term button', 'Close CREW')) await me.click('.term button', 'Close CREW');
+    await openBuild(me);
+    const undo = () => me.js(`(() => { const b = document.querySelector('#refit-undo'); return b && b.checkVisibility() ? (b.disabled ? 'off' : 'on') : 'gone'; })()`), things = () => me.js(`App.station().props().length`);
+    const before = await undo(), all = await things();
+    if (before === 'gone') throw new CannotDo('Build shows no UNDO');
+    await me.check('E8', CLEAN, before === 'off', 'UNDO is ' + before + ` before anything was changed (${all} things on the floor)`);
+    await clickFloor(me, 'easel');
+    await me.press('Delete');
+    if (!(await me.untilThat(async () => (await things()) === all - 1, 3000))) throw new CannotDo('the easel could not be removed');
+    await me.click('#refit-undo');
+    const now = await me.untilThat(async () => (await things()) === all, 3000);
+    await me.check('E8', MINE, !!now, now ? 'the easel is back' : `there were ${all} things, now ${await things()}`);
+  });
+
+  const VAGUE = 'I want to be more productive';
+  const OWN = 'In quick setup, the goal you type is kept in your own words';
+  await me.part([['B5', OWN]], async () => {
+    await me.anew({ seed: unfinished });
+    me.model.script(firstMeeting);
+    await me.open({ ready: ASKS });
+    await talkThrough(me, [[/quick setup/i, pick(me, 'Quick setup')], [/what made you want/, reply(me, VAGUE)], away], p => /which station/.test(p.line) && p.options.length > 1);
+    await finish('Start with one room');
+    const says = await dossier(me);
+    await me.check('B5', OWN, says.includes(VAGUE), says.includes(VAGUE) ? 'the dossier says ' + J(VAGUE) : 'the dossier says ' + J((says.match(/PURPOSE (.{0,90})/) || [, says.slice(0, 90)])[1]) + ' instead');
+  });
+
+  const LATER = 'What you say in a later talk is in your dossier word for word, also when you keep your setup';
+  const CLAIM = 'StarNet says your answers are in your dossier only when they are';
+  await me.part([['C2', LATER], ['C2', CLAIM]], async () => {
+    const PLUMBER = 'I chase late invoices for a small plumbing firm', OWES = 'Three customers owe over ninety days';
+    await me.reopen();
+    if (!(await me.until(`/work profile/.test(document.querySelector('#chat-log')?.innerText || '')`, 15000))) throw new CannotDo('StarNet never offered the later talk');
+    await me.click('#chat-panel button', 'do it now');
+    await talkThrough(me, [pace, [/what made you want/, reply(me, PLUMBER)], [/who reads the update/, reply(me, OWES)]], p => p.options.some(o => /keep my current setup/i.test(o)));
+    await pick(me, 'Keep my current setup')();
+    const claim = await me.until(`(() => { const t = document.getElementById('toast-stack')?.innerText || ''; return /answers/i.test(t) && /dossier/i.test(t) && t.replace(/\\s+/g, ' ').trim(); })()`, 3500);
+    const says = await dossier(me), gone = [PLUMBER, OWES].filter(a => !says.includes(a));
+    await me.check('C2', LATER, !gone.length, gone.length ? `not there: ${gone.map(J).join(' and ')}` : 'both answers are there');
+    await me.check('C2', CLAIM, !claim || !gone.length, claim ? `it said ${J(claim)}, and ${gone.length ? 'neither answer is there' : 'they are'}` : 'it made no such claim');
+  });
+}
+
 /* ═══════════════════════════ the list ═══════════════════════════ */
 
 export const HABITS = [
   { id: 'H1', name: 'a chat keeps its own words and files', fn: habitOwnWords },
-  { id: 'H2', name: 'Work keeps what you typed and whose result is whose', fn: habitWork }
+  { id: 'H2', name: 'Work keeps what you typed and whose result is whose', fn: habitWork },
+  { id: 'H5', name: 'first setup keeps every word you say', fn: habitFirstSetup }
 ];
 
 /** Run one habit on its own station and browser, and close both whatever happens. */
