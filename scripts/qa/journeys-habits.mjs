@@ -1,0 +1,546 @@
+/* scripts/qa/journeys-habits.mjs — H1 to H7: the habits of someone who uses StarNet every day.
+ *
+ * WHY: every other check opens a screen and looks at it. People also leave a screen and come back, close StarNet and reopen
+ * it, rename things, edit something that already has results, hold Enter, and meet a model that fails. The 0.17.0 review
+ * found 51 problems that way with every other check green. These seven journeys do those things.
+ *
+ * HOW THEY WORK
+ *   - They run from scripts/qa/journeys.mjs (`npm run qa:journeys`, `--only H` for these alone, `--only H3` for one). Each
+ *     boots its own station, in its own temp folders with a scripted model, and its own browser, one at a time, on the
+ *     ports the runner was given, and closes both when it ends, also when it fails.
+ *   - Everything is done the way a person does it: real mouse and key events, on something that is visible and has nothing
+ *     on top of it. App state is read only to confirm what was saved.
+ *   - A step that cannot be done throws CannotDo. The check it was for is then BLOCKED: the run ends nonzero, and nothing
+ *     is ever passed because it could not be tried.
+ *   - Every "it is gone" is paired with an "it is there", so an empty screen never passes.
+ *   - The name of a check says what the person would lose. The words that vary go in the detail, because the name is what the
+ *     Guardian files a finding under. ref is the number of the problem in the 0.17.0 review the check came from.
+ *
+ * STARNET_QA_CODE_DIR=<folder> runs the station from another checkout (scripts/lib/seed.mjs), e.g. a release candidate.
+ */
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import { sleep, launchChrome, CDP, evalJS, capture } from '../lib/cdp.mjs';
+import { CODE_DIR, materializeSeedWorkspace, bootSeededSidecar, isUp } from '../lib/seed.mjs';
+import { createScratch } from '../lib/scratch.mjs';
+import { isolatedOsDataEnv } from './beginner-run.mjs';
+
+const J = (v) => JSON.stringify(v);
+const MODEL = 'test/alpha';
+
+/** A step a person could not do. The check it was for is BLOCKED, never passed. */
+export class CannotDo extends Error {}
+
+/* ═══════════════════════════ the scripted model ═══════════════════════════
+ * Speaks the OpenRouter wire on a free local port. It answers at once with a plain sentence, unless the message holds a
+ * marker ([[402]], [[cut]], ...) or the journey set a rule with script(). Every request is kept in `asked`, so a check can
+ * read what an agent was really told and given. */
+/** A moment the journey decides: { when, now() }. A scripted answer can wait for it. */
+const moment = () => { let now; const when = new Promise(r => { now = r; }); return { when, now }; };
+const textOf = (c) => typeof c === 'string' ? c : Array.isArray(c) ? c.map(p => (p && p.text) || '').join('\n') : '';
+const USAGE = { prompt_tokens: 1200, completion_tokens: 60, total_tokens: 1260, cost: 0.0015 };
+
+export function startScriptedModel() {
+  const asked = [];
+  let rule = null;
+  const server = createServer((req, res) => {
+    const json = (code, body, headers = {}) => { res.writeHead(code, { 'Content-Type': 'application/json', ...headers }); res.end(JSON.stringify(body)); };
+    const url = req.url || '';
+    if (url.includes('/models')) {
+      return json(200, { data: ['test/alpha', 'test/beta'].map(id => ({ id, name: id, context_length: 200000, pricing: { prompt: '0.000001', completion: '0.000004' }, supported_parameters: ['tools', 'reasoning'] })) });
+    }
+    if (/\/(key|credits|auth)/.test(url)) return json(200, { data: { label: 'scripted', usage: 1, limit: null, total_credits: 10, total_usage: 1 } });
+    if (!url.includes('/chat/completions')) return json(404, {});
+    let raw = '';
+    req.on('data', d => { raw += d; });
+    req.on('end', () => {
+      let body = {}; try { body = JSON.parse(raw); } catch (_) {}
+      const messages = Array.isArray(body.messages) ? body.messages : [];
+      let at = -1; messages.forEach((m, i) => { if (m && m.role === 'user') at = i; });
+      const ask = {
+        at: Date.now(), model: body.model, stream: !!body.stream, messages, tools: (body.tools || []).map(t => t.function && t.function.name),
+        system: messages.filter(m => m && m.role === 'system').map(m => textOf(m.content)).join('\n'),
+        last: at >= 0 ? textOf(messages[at].content) : '', all: messages.map(m => textOf(m && m.content)).join('\n'),
+        results: messages.slice(at + 1).filter(m => m && m.role === 'tool').map(m => textOf(m.content))
+      };
+      ask.mark = (ask.last.match(/\[\[([a-z0-9]+)\]\]/g) || []).map(m => m.slice(2, -2)).pop() || '';
+      asked.push(ask);
+      answer(ask, (rule && rule(ask)) || standard(ask));
+    });
+
+    function answer(ask, plan) {
+      if (plan.status) return json(plan.status, plan.body, plan.headers);
+      const finish = plan.calls ? 'tool_calls' : 'stop';
+      const calls = (plan.calls || []).map((c, i) => ({ index: i, id: 'call_' + ask.at + '_' + i, type: 'function', function: { name: c.name, arguments: typeof c.args === 'string' ? c.args : JSON.stringify(c.args || {}) } }));
+      const go = () => {
+        if (res.destroyed) return;
+        if (!ask.stream) return json(200, { id: 'scripted', model: ask.model, choices: [{ index: 0, message: { role: 'assistant', content: plan.say || (calls.length ? null : '{}'), ...(calls.length ? { tool_calls: calls } : {}) }, finish_reason: finish }], usage: USAGE });
+        if (!res.headersSent) res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
+        const send = (o) => res.write('data: ' + JSON.stringify(o) + '\n\n');
+        const words = String(plan.say || ''), step = plan.step || 40;
+        let i = 0;
+        const end = () => {
+          if (plan.cut) return res.destroy();
+          if (calls.length) send({ choices: [{ delta: { tool_calls: calls } }] });
+          send({ choices: [{ delta: {}, finish_reason: finish }], usage: USAGE });
+          res.write('data: [DONE]\n\n'); res.end();
+        };
+        const next = () => {
+          if (res.destroyed) return;
+          if (i >= words.length) return end();
+          send({ choices: [{ delta: { content: words.slice(i, i + step) } }] }); i += step;
+          setTimeout(next, plan.gap || 5);
+        };
+        next();
+      };
+      // the headers of a slow answer go at once: only its words are late. until: a promise the journey settles when it is done looking
+      if ((plan.wait || plan.until) && ask.stream) { res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' }); res.write(': waiting\n\n'); }
+      if (plan.until) plan.until.then(go); else if (plan.wait) setTimeout(go, plan.wait); else go();
+    }
+  });
+  function standard(ask) {
+    if (ask.mark === '402') return { status: 402, body: { error: { code: 402, message: 'Insufficient credits. Add more using https://openrouter.ai/credits' } } };
+    if (ask.mark === '500') return { status: 500, body: { error: { code: 500, message: 'Internal error' } } };
+    if (ask.mark === 'long') return { status: 400, body: { error: { code: 400, message: "This endpoint's maximum context length is 200000 tokens. However, you requested about 240000 tokens." } } };
+    if (ask.mark === 'cut') return { say: 'This answer starts well, but the connection drops halfway thr', cut: true };
+    return { say: 'Noted. I will keep it short and clear.' };
+  }
+  return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve({
+    asked, base: 'http://127.0.0.1:' + server.address().port + '/api/v1',
+    script(fn) { rule = fn; },
+    close() { server.closeAllConnections?.(); server.close(); }
+  })));
+}
+
+/* ═══════════════════════════ the station and its screen ═══════════════════════════ */
+
+// Nothing of the person who runs this reaches a station here: not their profile folders, not their keys, not their settings.
+function strangerEnv(home) {
+  const env = isolatedOsDataEnv(home);
+  env.XDG_CONFIG_HOME = join(home, 'xdg-config');
+  for (const dir of Object.values(env)) mkdirSync(dir, { recursive: true });
+  for (const key of Object.keys(process.env)) {
+    if (/^(SKYNET|STARNET)_/i.test(key) || /(API_?KEY|TOKEN|SECRET|PASSWORD|CREDENTIALS?)$/i.test(key)
+      || /^(OPENROUTER|ANTHROPIC|OPENAI|GEMINI|GOOGLE|XAI|GROQ|CLAUDE|CODEX|MISTRAL|DEEPSEEK|TOGETHER|FIREWORKS|OLLAMA|TELEGRAM|DISCORD|SLACK)/i.test(key)) env[key] = undefined;
+  }
+  return env;
+}
+
+const KEYS = {
+  Enter: ['Enter', 13, '\r'], Escape: ['Escape', 27], Tab: ['Tab', 9], Backspace: ['Backspace', 8], Delete: ['Delete', 46], ' ': ['Space', 32, ' '],
+  ArrowUp: ['ArrowUp', 38], ArrowDown: ['ArrowDown', 40], ArrowLeft: ['ArrowLeft', 37], ArrowRight: ['ArrowRight', 39], Home: ['Home', 36], End: ['End', 35]
+};
+
+export class Station {
+  constructor({ id, A, port, cdpPort, outDir, win, scratch }) {
+    Object.assign(this, { id, A, port: Number(port), cdpPort, outDir, win, scratch });
+    this.url = `http://127.0.0.1:${port}/`;
+    // one folder holds everything of this station: it also writes beside its workspace, not only in it
+    const root = scratch.dir('station');
+    for (const kind of ['workspace', 'home', 'files', 'browser']) mkdirSync(this[kind === 'browser' ? 'profile' : kind] = join(root, kind));
+    this.model = null; this.sidecar = null; this.browser = null; this.cdp = null;
+    // whatever ends this process early (a timeout, Ctrl+C, a bug), the station and the browser end with it
+    process.once('exit', () => { for (const child of [this.sidecar, this.browser]) { try { child && child.kill('SIGKILL'); } catch (_) {} } });
+    this.did = [];              // the last things the person did, for the detail of a red check
+    this.pageErrors = [];
+    this.shots = 0;
+    this.born = Date.now();
+  }
+
+  /* ---- power ---- */
+
+  /** Boot the station. seed(workspace) writes its save first; without one it is a brand-new station. */
+  async boot({ seed, dev = true, fullAccess = false, env = {} } = {}) {
+    if (!this.model) this.model = await startScriptedModel();
+    if (seed) seed(this.workspace);
+    this.how = { dev, fullAccess, env };
+    await this.power();
+  }
+  async power() {
+    if (await isUp(this.url)) throw new CannotDo('something else already answers on :' + this.port);
+    const { dev, fullAccess, env } = this.how;
+    this.log = join(this.outDir, `_${this.id}-station.log`);
+    this.sidecar = bootSeededSidecar({
+      port: this.port, model: MODEL, key: 'sk-or-v1-scripted', scratchDir: this.workspace, dev, fullAccess, logFile: this.log,
+      env: { ...strangerEnv(this.home), SKYNET_OPENROUTER_BASE: this.model.base, SKYNET_EDGE_TTS_PROBE: '0', SKYNET_LIVE_PRICES: '0',
+        STARNET_CLAUDE_BIN: join(this.home, 'no-claude-here.cmd'), STARNET_AGY_BIN: join(this.home, 'no-agy-here.cmd'), STARNET_DESK_CODE_TO_LOG: '1', ...env }
+    });
+    for (const t0 = Date.now(); Date.now() - t0 < 45000; await sleep(150)) {
+      if (this.sidecar.exitCode !== null) break;
+      if (await isUp(this.url + 'api/health')) return;
+    }
+    throw new CannotDo('the station did not come up: ' + this.console().slice(-300));
+  }
+  console() { try { return readFileSync(this.log, 'utf8'); } catch (_) { return ''; } }
+  /** The station stops the way it does when StarNet is closed on Windows, or when the machine loses it. */
+  async powerOff() {
+    const child = this.sidecar; this.sidecar = null;
+    if (!child || child.exitCode !== null || child.signalCode) return;
+    const gone = new Promise(resolve => child.once('exit', resolve));
+    try { child.kill('SIGKILL'); } catch (_) {}
+    await Promise.race([gone, sleep(4000)]);
+  }
+
+  /** Open StarNet in this person's browser. The same browser profile is kept for the whole journey, as at home. */
+  async open({ ready } = {}) {
+    if (!this.browser) {
+      if (await isUp(`http://127.0.0.1:${this.cdpPort}/json/version`)) throw new CannotDo('another browser already answers on :' + this.cdpPort);
+      this.browser = launchChrome({ cdpPort: this.cdpPort, win: this.win, profileDir: this.profile, scrollbars: true, args: ['--no-proxy-server'] }).proc;
+      this.browser.on('error', () => {});
+    }
+    const base = `http://127.0.0.1:${this.cdpPort}`;
+    let tab = null;
+    for (const t0 = Date.now(); !tab && Date.now() - t0 < 20000; await sleep(150)) {
+      tab = await fetch(base + '/json/new?about:blank', { method: 'PUT' }).then(r => r.json()).catch(() => null);
+    }
+    if (!tab) throw new CannotDo('the browser did not start');
+    const ws = new WebSocket(tab.webSocketDebuggerUrl);
+    await new Promise((res, rej) => { ws.addEventListener('open', res, { once: true }); ws.addEventListener('error', rej, { once: true }); });
+    // the page a new browser opens by itself is closed, so there is one page as in the app
+    for (const other of await fetch(base + '/json/list').then(r => r.json()).catch(() => [])) {
+      if (other.type === 'page' && other.id !== tab.id) await fetch(base + '/json/close/' + other.id).catch(() => {});
+    }
+    this.cdp = new CDP(ws);
+    this.dialogs = [];
+    this.cdp.on('Runtime.exceptionThrown', p => this.pageErrors.push(String((p.exceptionDetails.exception && p.exceptionDetails.exception.description) || p.exceptionDetails.text || '').slice(0, 200)));
+    this.cdp.on('Page.fileChooserOpened', p => { const pick = this.picking; this.picking = null; if (pick) this.cdp.send('DOM.setFileInputFiles', { files: pick.files, backendNodeId: p.backendNodeId }).then(pick.done, pick.fail); });
+    this.cdp.on('Page.javascriptDialogOpening', p => { this.dialogs.push(p.message); this.cdp.send('Page.handleJavaScriptDialog', { accept: this.sayYes !== false }).catch(() => {}); });
+    for (const domain of ['Page', 'Runtime', 'DOM']) await this.cdp.send(domain + '.enable');
+    await this.cdp.send('Page.setInterceptFileChooserDialog', { enabled: true });
+    await this.cdp.send('Page.navigate', { url: this.url });
+    const up = ready || `document.getElementById('screen-game')?.classList.contains('active') && document.getElementById('chat-input')?.getClientRects().length`;
+    if (!(await this.until(up, 45000))) throw new CannotDo('StarNet never finished opening');
+    await sleep(300);
+    this.note('StarNet is open');
+  }
+  /** Close StarNet: its window first, which sends its last save, then the station. */
+  async close() {
+    const tab = this.cdp; this.cdp = null;
+    if (tab) { tab.send('Page.close').catch(() => {}); await sleep(900); try { tab.ws.close(); } catch (_) {} }
+    await this.powerOff();
+  }
+  async reopen(options) { this.note('closed StarNet and opened it again'); await this.close(); await this.power(); await this.open(options); }
+  async shut() {
+    try { this.cdp && this.cdp.ws.close(); } catch (_) {}
+    this.cdp = null;
+    await this.powerOff();
+    const browser = this.browser; this.browser = null;
+    if (browser && browser.exitCode === null) {
+      const gone = new Promise(resolve => browser.once('exit', resolve));
+      try { browser.kill('SIGKILL'); } catch (_) {}
+      await Promise.race([gone, sleep(4000)]);
+    }
+    if (this.model) { this.model.close(); this.model = null; }
+  }
+
+  /* ---- eyes ---- */
+
+  js(expression) { if (!this.cdp) throw new CannotDo('StarNet is not open'); return evalJS(this.cdp, expression); }
+  /** Wait for something to become true on the page. Returns its value, or null when the time is up. */
+  async until(expression, ms = 8000, every = 100) {
+    for (const t0 = Date.now(); ; await sleep(every)) {
+      const v = await this.js(expression).catch(() => null);
+      if (v) return v;
+      if (Date.now() - t0 >= ms) return null;
+    }
+  }
+  /** The same, for something outside the page (the scripted model's requests, a file). */
+  async untilThat(fn, ms = 8000) {
+    for (const t0 = Date.now(); ; await sleep(80)) { const v = await fn(); if (v) return v; if (Date.now() - t0 >= ms) return null; }
+  }
+  /** What a person can read in a part of the screen ('' when it is not on the screen). */
+  read(sel) { return this.js(`[...document.querySelectorAll(${J(sel)})].filter(e => e.checkVisibility && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && e.getClientRects().length).map(e => e.innerText).join('\\n').replace(/[ \\t]+/g, ' ').trim()`); }
+
+  /** Where to press for this element: visible, on top, standing still. { x, y } or what is wrong with it. */
+  async spot(sel, words, { exact = false, last = false, left = false } = {}) {
+    return this.js(`(async () => {
+      const words = ${J(words == null ? null : String(words).toLowerCase())}, seen = e => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && e.getBoundingClientRect().width > 1 && e.getBoundingClientRect().height > 1;
+      const label = e => (e.innerText || e.value || e.getAttribute('aria-label') || e.title || '').trim().replace(/\\s+/g, ' ').toLowerCase();
+      const all = [...document.querySelectorAll(${J(sel)})].filter(seen).filter(e => words === null || (${exact} ? label(e) === words : label(e).includes(words) || (e.getAttribute('aria-label') || '').toLowerCase().includes(words)));
+      if (words !== null && !${exact}) all.sort((a, b) => label(a).length - label(b).length);
+      const e = ${last} ? all[all.length - 1] : all[0];
+      if (!e) return null;
+      const box = () => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; };
+      const inView = () => { const r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2, h = document.elementFromPoint(x, y); return h && (e === h || e.contains(h) || h.contains(e)); };
+      if (!inView()) e.scrollIntoView({ block: 'nearest' });
+      const frames = () => new Promise(r => { const t = setTimeout(r, 250); requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(t); r(); })); });
+      const was = box(); await frames(); const [x0, y0, w, h] = box();
+      const x = x0 + (${left} ? Math.min(40, w / 2) : w / 2), y = y0 + h / 2, top = document.elementFromPoint(x, y);
+      return { x, y, still: was.every((v, i) => Math.abs(v - [x0, y0, w, h][i]) < 1), on: !!top && (top === e || e.contains(top) || (top.contains(e) && !top.matches('body,html'))), off: e.disabled === true || e.getAttribute('aria-disabled') === 'true',
+        cover: top ? (top.closest('[id]') ? '#' + top.closest('[id]').id : top.tagName.toLowerCase() + '.' + String(top.className).split(' ')[0]) : 'nothing', coach: !!(top && top.closest('#nav-coach')) };
+    })()`);
+  }
+  /** Is this on the screen, uncovered, right now? */
+  async sees(sel, words, options) { const s = await this.spot(sel, words, options).catch(() => null); return !!(s && s.on); }
+
+  /* ---- hands ---- */
+
+  // SKYNET_JOURNEY_TRACE=1 prints each thing the person does, with the seconds since the journey began
+  note(what) { this.did.push(what); if (this.did.length > 40) this.did.shift(); if (process.env.SKYNET_JOURNEY_TRACE) console.log(`      ${((Date.now() - this.born) / 1000).toFixed(1)} ${what}`); }
+  async mouse(x, y, { hold = 40 } = {}) {
+    const at = { x, y, button: 'left', clickCount: 1 };
+    await this.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+    await this.cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...at });
+    await sleep(hold);
+    await this.cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...at });
+  }
+  /** Press something with the mouse. Waits for it to be there, uncovered and usable; otherwise the step cannot be done. */
+  async click(sel, words, { ms = 8000, hold, ...options } = {}) {
+    let s = null;
+    for (const t0 = Date.now(); ; await sleep(80)) {
+      s = await this.spot(sel, words, options);
+      if (s && s.on && s.still && !s.off) break;
+      // the one-time hint over the dock is dismissed the way a person does it, with its own button
+      if (s && s.coach) { const x = await this.spot('#nav-coach-x'); if (x && x.on) await this.mouse(x.x, x.y); }
+      if (Date.now() - t0 >= ms) {
+        const what = (words ? `"${words}"` : sel);
+        throw new CannotDo(!s ? `${what} is not on the screen` : s.off ? `${what} is greyed out` : !s.on ? `${what} is covered by ${s.cover}` : `${what} never stands still`);
+      }
+    }
+    this.note('pressed ' + (words || sel));
+    await this.mouse(s.x, s.y, { hold });
+  }
+  /** Turn the mouse wheel over something. */
+  async wheel(sel, down) {
+    const s = await this.spot(sel);
+    if (!s || !s.on) throw new CannotDo(sel + ' cannot be scrolled: it is ' + (s ? 'covered by ' + s.cover : 'not on the screen'));
+    this.note('scrolled ' + sel);
+    await this.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: s.x, y: s.y });
+    await this.cdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: s.x, y: s.y, deltaX: 0, deltaY: down });
+  }
+  /** Press a key; held: keep it down that many milliseconds, repeating like a real keyboard. */
+  async press(key, { ctrl = false, shift = false, held = 0 } = {}) {
+    const [code, vk, text] = KEYS[key] || ['Key' + key.toUpperCase(), key.toUpperCase().charCodeAt(0), ctrl ? undefined : key];
+    const ev = { key, code, windowsVirtualKeyCode: vk, modifiers: (ctrl ? 2 : 0) + (shift ? 8 : 0), ...(text && !ctrl ? { text } : {}) };
+    this.note((held ? 'held ' : 'pressed ') + key);
+    await this.cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', ...ev });
+    for (const t0 = Date.now(); held && Date.now() - t0 < held;) { await sleep(40); await this.cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', autoRepeat: true, ...ev }); }
+    await this.cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: vk });
+  }
+  /** Type at the keyboard into whatever has the focus, one key at a time. */
+  async type(words) {
+    const box = `(() => { const e = document.activeElement; return e && (e.matches('input,textarea') ? e.value : e.isContentEditable ? e.innerText : null); })()`;
+    const before = await this.js(box);
+    if (before === null) throw new CannotDo('nothing on the screen takes the typing');
+    this.note('typed "' + words.slice(0, 40) + '"');
+    const sent = [];
+    for (const ch of words) {
+      const vk = /[a-z0-9 ]/i.test(ch) ? ch.toUpperCase().charCodeAt(0) : 0;
+      sent.push(this.cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: ch, text: ch, windowsVirtualKeyCode: vk }), this.cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: ch, windowsVirtualKeyCode: vk }));
+    }
+    await Promise.all(sent);
+  }
+  /** Click into a box, clear it, and type. */
+  async fill(sel, words, options) {
+    await this.click(sel, null, options);
+    if (await this.js(`!!(document.activeElement && document.activeElement.value)`)) { await this.press('a', { ctrl: true }); await this.press('Delete'); }
+    await this.type(words);
+  }
+
+  /* ---- verdicts ---- */
+
+  /** One check. A red one keeps a picture of the screen and says what was done just before. */
+  async check(ref, name, pass, detail) {
+    if (!pass) { detail = (detail ? detail + ' · ' : '') + 'after: ' + this.did.slice(-4).join(', '); await this.picture('_FAIL-' + this.id + '-' + (++this.shots)); }
+    return this.A.ok(name, pass, detail, false, ref);
+  }
+  /** Checks that need the same steps. A step that cannot be done blocks every check of the group that has no verdict yet. */
+  async part(checks, steps) {
+    const before = this.A.results.length;
+    try { await steps(); }
+    catch (e) {
+      const judged = new Set(this.A.results.slice(before).map(r => r.name));
+      const why = (e instanceof CannotDo ? '' : 'the check itself broke: ') + (e && e.message || e) + ' · after: ' + this.did.slice(-4).join(', ');
+      await this.picture('_BLOCKED-' + this.id + '-' + (++this.shots));
+      for (const [ref, name] of checks) if (!judged.has(name)) this.A.blocked(name, why, ref);
+    }
+  }
+  async picture(name) { try { if (this.cdp) await capture(this.cdp, this.outDir, name); } catch (_) {} }
+
+  /* ---- COMMS, which every journey uses ---- */
+
+  words() { return this.js(`document.getElementById('chat-input').value`); }
+  chatOpen() { return this.js(`(() => { const w = Workstreams.active(); return w ? { id: w.id, title: Workstreams.titleOf(w), agent: w.agentId || 'agent' } : null; })()`); }
+  /** Open a chat by its name in the crew list, opening its agent's chats first when they are folded away. */
+  async openChat(title, agent) {
+    const open = `Workstreams.active() && Workstreams.titleOf(Workstreams.active()) === ${J(title)}`;
+    if (await this.js(open)) return;
+    if (!(await this.sees('.ws-row .ws-title', title, { exact: true }))) await this.click('#crew .crew-row', agent, { left: true });
+    await this.click('.ws-row .ws-title', title, { exact: true, left: true });
+    this.did[this.did.length - 1] = 'opened the chat "' + title + '"';
+    if (!(await this.until(open, 4000))) throw new CannotDo(`the chat "${title}" did not open`);
+    await sleep(150);
+  }
+  /** Say something in the chat that is open and wait for the scripted answer. */
+  async say(words, { answer = 'Noted. I will keep it short and clear.', ms = 15000 } = {}) {
+    const seen = `[...document.querySelectorAll('#chat-log')].map(e => e.innerText).join('').split(${J(answer)}).length`;
+    const before = answer && await this.js(seen);
+    await this.fill('#chat-input', words);
+    await this.press('Enter');
+    if (answer && !(await this.until(`${seen} > ${before}`, ms))) throw new CannotDo('no answer came to "' + words + '"');
+  }
+  /** Attach a file with the paperclip and the system's file window. */
+  async attach(file, contents) {
+    const path = join(this.files, file); writeFileSync(path, contents);
+    const picked = new Promise((done, fail) => { this.picking = { files: [path], done, fail }; });
+    await this.click('#chat-attach');
+    await Promise.race([picked, sleep(6000).then(() => { if (this.picking) throw new CannotDo('the paperclip opened no file window'); })]);
+    this.note('attached ' + file);
+    if (!(await this.until(`[...document.querySelectorAll('.chat-attach-chip')].some(c => c.innerText.includes(${J(file)}) && !/uploading/i.test(c.innerText))`, 6000))) throw new CannotDo(file + ' never showed up in the message box');
+  }
+  attached() { return this.read('.chat-attach-chip'); }
+}
+
+/* ═══════════════════════════ seeds: stations somebody has been using ═══════════════════════════ */
+
+export const NOVA = { id: 'agent', name: 'NOVA', color: '#5ad0ff' };
+export const RHEA = { id: 'rhea', name: 'RHEA', color: '#e8a63e', purpose: 'Write and tidy short texts.' };
+
+/** A station with this crew and these chats. rooms(st) furnishes it through the app's own floor-plan code. */
+export function lived({ crew = [], chats = [], rooms = null, patch = null }) {
+  return (workspace) => {
+    materializeSeedWorkspace(workspace, MODEL);
+    const file = join(workspace, 'agent.save.json'), save = JSON.parse(readFileSync(file, 'utf8')), doc = save.doc, now = Date.now();
+    const docs = (a) => ({ identity: `You are ${a.name}, a crew member of this station.`, purpose: a.purpose, manual: 'Keep replies brief.', context: 'Works for the Commander of this station.' });
+    doc.agents = crew.map(a => ({ skin: 'blank', model: MODEL, provider: 'openrouter', personaId: 'worker-homie', role: 'specialist', approvalMode: 'ask', specialtyId: null, createdAt: now - 9e6, docs: docs(a), stats: doc.agent.stats, ...a }));
+    doc.workstreams = chats.map((c, i) => ({ id: c.id, title: c.title, titleAuto: false, agentId: c.agent || 'agent', roomId: c.room || null, lane: 'active', kind: 'chat', pinned: false, createdAt: now - 6e6 - i * 6e5, updatedAt: now - 5e6 - i * 6e5,
+      cost: { tokens: 0, usd: 0, calls: 0 }, history: (c.history || []).map(([role, content], n) => ({ role, content, ts: now - 6e6 - i * 6e5 + n * 1000 })) }));
+    doc.generalId = doc.activeId = chats[0] ? chats[0].id : null;
+    if (rooms) {
+      const WorldModel = createRequire(import.meta.url)(join(CODE_DIR, 'frontend', 'app', 'worldmodel.js'));
+      const plan = WorldModel.create(); rooms(plan, doc); doc.station = plan.serialize();
+    }
+    if (patch) patch(doc);
+    writeFileSync(file, JSON.stringify(save));
+    const rosterFile = join(workspace, 'agent.roster.json'), roster = JSON.parse(readFileSync(rosterFile, 'utf8'));
+    for (const a of doc.agents) roster.agents.push({ agentId: a.id, name: a.name, system: a.docs.identity, model: MODEL, provider: 'openrouter', role: a.purpose });
+    writeFileSync(rosterFile, JSON.stringify(roster));
+  };
+}
+export const talk = (...lines) => lines.map((t, i) => [i % 2 ? 'assistant' : 'user', t]);
+
+/* ═══════════════════════════ H1: a chat keeps its own words and files ═══════════════════════════ */
+
+const DRAFT = 'Add the late fee before you send it', SECRET = 'Rhea only: the new prices are not public yet';
+
+async function habitOwnWords(me) {
+  await me.boot({ seed: lived({ crew: [RHEA], chats: [
+    { id: 'ws_general', title: 'General', history: talk('Morning. Anything waiting?', 'Nothing is waiting.') },
+    { id: 'ws_invoice', title: 'Harbor invoice', history: talk('Draft the invoice for the harbor job.', 'The invoice is drafted. Tell me what to change.') },
+    { id: 'ws_menu', title: 'Bakery menu', agent: 'rhea', history: talk('Tidy the lunch menu.', 'The lunch menu is tidy.') }
+  ] }) });
+  await me.open();
+
+  const LEFT = 'Words you typed and did not send are still there when you come back to the chat';
+  const CHIP = 'A file attached in one chat does not show up in another agent’s chat';
+  const SENT = 'A file attached for one agent is not sent to another';
+  const KEPT = 'A file you attached is still in its chat when you come back';
+  await me.part([['B7', CHIP], ['B7', SENT], ['B7', LEFT], ['B7', KEPT]], async () => {
+    await me.openChat('Harbor invoice', 'NOVA');
+    await me.attach('harbor-terms.txt', 'Harbor terms: 30 days, late fee 2 percent.\n');
+    await me.fill('#chat-input', DRAFT);
+    await me.openChat('Bakery menu', 'RHEA');
+    const there = await me.attached();
+    await me.check('B7', CHIP, !there, there ? 'RHEA’s chat shows ' + J(there) : 'RHEA’s chat shows no file');
+    await me.say('Shorten the lunch section');
+    const ask = me.model.asked.find(a => a.last.includes('Shorten the lunch section'));
+    if (!ask) throw new CannotDo('RHEA’s message never reached the model');
+    await me.check('B7', SENT, !/harbor-terms/.test(ask.all), /harbor-terms/.test(ask.all) ? 'RHEA was given harbor-terms.txt' : 'RHEA got the message without the file');
+    await me.openChat('Harbor invoice', 'NOVA');
+    const words = await me.words(), file = await me.attached();
+    await me.check('B7', LEFT, words === DRAFT, 'the box holds ' + J(words));
+    await me.check('B7', KEPT, /harbor-terms/.test(file), file ? 'the chat shows ' + J(file) : 'the chat shows no file');
+  });
+
+  const RECALL = '↑ brings back what you last sent in this chat';
+  const DRAFT_SAFE = '↑ and ↓ never replace your draft with words from another chat';
+  await me.part([['B9', RECALL], ['B9', DRAFT_SAFE]], async () => {
+    await me.openChat('Bakery menu', 'RHEA');
+    await me.say('Now the dinner section');
+    await me.click('#chat-input');
+    await me.press('ArrowUp');
+    const back = await me.words();
+    await me.check('B9', RECALL, back === 'Now the dinner section', 'the box shows ' + J(back));
+    await me.openChat('Harbor invoice', 'NOVA');
+    if ((await me.words()) !== DRAFT) await me.fill('#chat-input', DRAFT); else await me.click('#chat-input');
+    await me.press('ArrowUp'); const up = await me.words();
+    await me.press('ArrowDown'); const down = await me.words();
+    await me.check('B9', DRAFT_SAFE, up === DRAFT && down === DRAFT, `after ↑ the box holds ${J(up)}, after ↓ ${J(down)}`);
+  });
+
+  const BLANK = 'A new chat starts empty, without words you typed for another agent';
+  const OTHERS = 'What you typed for one agent is still in that agent’s chat after you start a new one';
+  let rheaChat = null;
+  await me.part([['B8', BLANK], ['B8', OTHERS]], async () => {
+    const newChatFor = async (agent) => {
+      for (let i = 0; i < 3 && !(await me.js(`document.getElementById('ws-new').getAttribute('aria-label').includes(${J(agent)})`)); i++) { await me.click('#crew .crew-row', agent, { left: true }); await sleep(250); }
+      const was = (await me.chatOpen()).id;
+      await me.click('#ws-new');
+      if (!(await me.until(`Workstreams.activeId() !== ${J(was)}`, 4000))) throw new CannotDo('+ opened no new chat for ' + agent);
+      await sleep(200);
+    };
+    await newChatFor('RHEA');
+    rheaChat = (await me.chatOpen()).id;
+    await me.fill('#chat-input', SECRET);
+    await me.openChat('Harbor invoice', 'NOVA');
+    await newChatFor('NOVA');
+    const now = await me.chatOpen(), words = await me.words();
+    await me.check('B8', BLANK, words === '' && now.agent === 'agent', `${now.agent === 'agent' ? 'NOVA' : now.agent}’s new chat holds ${J(words)}`);
+    const home = await me.js(`(() => { const w = Workstreams.get(${J(rheaChat)}); return w ? (w.agentId || 'agent') : null; })()`);
+    let mine = null;
+    if (home === 'rhea') {
+      await me.click('#crew .crew-row', 'RHEA', { left: true });
+      if (!(await me.sees(`.ws-row[data-id="${rheaChat}"],.ws-row[data-session="${rheaChat}"]`))) await me.click('#crew .crew-row', 'RHEA', { left: true });
+      await me.click(`.ws-row[data-id="${rheaChat}"],.ws-row[data-session="${rheaChat}"]`, null, { left: true });
+      await me.until(`Workstreams.activeId() === ${J(rheaChat)}`, 4000); await sleep(150);
+      mine = await me.words();
+    }
+    await me.check('B8', OTHERS, mine === SECRET, home === 'rhea' ? 'RHEA’s chat holds ' + J(mine) : 'RHEA’s chat was handed to NOVA');
+    if (mine !== SECRET) rheaChat = null;
+  });
+
+  const REOPEN = 'Words you did not send are still there after you close StarNet and open it again';
+  const REFILE = 'A file you did not send is still there after reopening, or the chat asks you to attach it again';
+  const ONLY = 'After reopening, no chat holds words that were typed in another';
+  await me.part([['B11', REOPEN], ['B11', REFILE], ['B11', ONLY]], async () => {
+    await me.openChat('Harbor invoice', 'NOVA');
+    if (!/harbor-terms/.test(await me.attached())) await me.attach('harbor-terms.txt', 'Harbor terms: 30 days, late fee 2 percent.\n');
+    if ((await me.words()) !== DRAFT) await me.fill('#chat-input', DRAFT);
+    await sleep(1500);
+    await me.reopen();
+    await me.openChat('Harbor invoice', 'NOVA');
+    const words = await me.words(), file = await me.attached(), panel = await me.read('#chat-panel');
+    await me.check('B11', REOPEN, words === DRAFT, 'the box holds ' + J(words));
+    const told = /attach[^.\n]*again|again[^.\n]*attach/i.test(panel);
+    await me.check('B11', REFILE, /harbor-terms/.test(file) || told, file ? 'the chat shows ' + J(file) : told ? 'the chat asks for the file again' : 'the chat shows no file and says nothing about it');
+    await me.openChat('Bakery menu', 'RHEA');
+    const other = await me.words(), otherFile = await me.attached();
+    await me.check('B11', ONLY, other !== DRAFT && other !== SECRET && !otherFile, `RHEA’s chat holds ${J(other)}${otherFile ? ' and ' + J(otherFile) : ''}`);
+  });
+}
+
+/* ═══════════════════════════ the list ═══════════════════════════ */
+
+export const HABITS = [
+  { id: 'H1', name: 'a chat keeps its own words and files', fn: habitOwnWords }
+];
+
+/** Run one habit on its own station and browser, and close both whatever happens. */
+export async function runHabit(habit, { A, port, cdpPort, outDir, win }) {
+  const scratch = createScratch('habit-' + habit.id);
+  try {
+    const me = new Station({ id: habit.id, A, port, cdpPort, outDir, win, scratch });
+    try { await habit.fn(me); }
+    catch (e) {
+      if (!(e instanceof CannotDo)) throw e;
+      await me.picture('_BLOCKED-' + habit.id);
+      A.blocked(habit.id + ' ran to the end', e.message);
+    } finally {
+      await me.picture(habit.id);
+      await me.shut();
+      if (me.pageErrors.length) console.log('    page errors: ' + [...new Set(me.pageErrors)].slice(0, 4).join(' | '));
+    }
+  } finally { await scratch.dispose(); }
+}

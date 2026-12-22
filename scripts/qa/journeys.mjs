@@ -35,6 +35,8 @@
  *   J4  summon → assign → deliverable → OPEN — build a workshop deliverable and prove the
  *       /workshop-run jail actually SERVES it 200 + runnable html + opaque-origin sandbox CSP.
  *   J5  parityCheck(step) — the reusable sim↔truth sweep every journey calls (exported for reuse).
+ *   H1-H7  the habits of someone who uses StarNet every day: leave and come back, close and reopen, rename, edit what
+ *       already has results, meet a failing model (journeys-habits.mjs). Each boots its own station and browser.
  *
  * LAWS (Charter Part 5 + StarNet task doctrine):
  *   - NO-FAKE-GREEN: a journey that CANNOT run exits BLOCKED-nonzero; it never silently passes.
@@ -48,6 +50,8 @@
  *   SKYNET_JOURNEY_PORT=8962 SKYNET_JOURNEY_CDP=9362 npm run qa:journeys
  *   npm run qa:journeys -- --keep          # keep the scratch workspace + browser profile
  *   npm run qa:journeys -- --only J1,J2    # run a subset (comma ids)
+ *   npm run qa:journeys -- --only H        # the habits alone
+ *   STARNET_QA_CODE_DIR=C:/path/to/checkout npm run qa:journeys   # run that checkout's station (lib/seed.mjs)
  *
  * Exit code: 0 all journeys green · 3 a hard assertion failed · 2 BLOCKED (could not run).
  */
@@ -58,9 +62,10 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { sleep, launchChrome, connectCDP, evalJS, capture, collectDiagnostics } from '../lib/cdp.mjs';
-import { materializeSeedWorkspace, bootSeededSidecar, isUp, waitUp, waitDevReady, DEFAULT_MODEL } from '../lib/seed.mjs';
+import { materializeSeedWorkspace, bootSeededSidecar, isUp, waitUp, waitDevReady, DEFAULT_MODEL, CODE_DIR } from '../lib/seed.mjs';
 import { closeOnly, openSel, openTermFallback } from '../lib/states.mjs';
 import { makeLedger, fingerprintOf } from './ledger.mjs';
+import { HABITS, runHabit } from './journeys-habits.mjs';
 // the run's opening prompt on every route (a Claude route carries the host notes as their own user turns before it)
 const { firstUserWords } = createRequire(import.meta.url)('../../test/helpers/host-notes.js');
 
@@ -270,13 +275,19 @@ function startControllableMock(model) {
 /* ─────────────────────────── asserter (mirrors audit.mjs) ─────────────────────────── */
 function makeAsserter() {
   const results = [];
-  const ok = (name, pass, detail, soft) => {
-    results.push({ name, pass: !!pass, detail: detail || '', soft: !!soft });
+  const ok = (name, pass, detail, soft, ref) => {
+    results.push({ name, pass: !!pass, detail: detail || '', soft: !!soft, ...(ref ? { ref } : {}) });
     const tag = pass ? 'PASS' : (soft ? 'soft' : 'FAIL');
-    console.log(`    ${tag}  ${name}${detail ? '  — ' + detail : ''}`);
+    console.log(`    ${tag}  ${ref ? '[' + ref + '] ' : ''}${name}${detail ? '  — ' + detail : ''}`);
     return !!pass;
   };
-  return { ok, results };
+  // a check that could not be tried: never a pass, and the run ends BLOCKED (exit 2) unless something else failed outright
+  const blocked = (name, why, ref) => {
+    results.push({ name, pass: false, blocked: true, detail: 'BLOCKED: ' + why, soft: false, ...(ref ? { ref } : {}) });
+    console.log(`    BLOCKED  ${ref ? '[' + ref + '] ' : ''}${name}  — ${why}`);
+    return false;
+  };
+  return { ok, blocked, results };
 }
 
 /* ─────────────────────────── CDP driving helpers ─────────────────────────── */
@@ -1064,13 +1075,18 @@ async function main() {
     for (const sel of ONLY) if (up.startsWith(sel)) return true;   // group prefix: 'J2' selects J2a/J2b/J2c
     return false;
   };
-  const finish = (code) => {
-    try { writeFileSync(join(OUT_DIR, 'journeys-report.json'), JSON.stringify(report, null, 2)); } catch (_) {}
+  // the one seeded station and browser the J journeys share
+  const closeShared = () => {
     try { cdp?.ws.close(); } catch (_) {}
     try { proc && proc.kill('SIGKILL'); } catch (_) {}
     try { sidecar && sidecar.kill('SIGKILL'); } catch (_) {}
     try { mock && mock.server && mock.server.close(); } catch (_) {}
+    cdp = proc = sidecar = mock = null;
     if (!KEEP) { try { rmSync(SCRATCH, { recursive: true, force: true }); } catch (_) {} try { rmSync(PROFILE, { recursive: true, force: true }); } catch (_) {} }
+  };
+  const finish = (code) => {
+    try { writeFileSync(join(OUT_DIR, 'journeys-report.json'), JSON.stringify(report, null, 2)); } catch (_) {}
+    closeShared();
     const all = report.journeys.flatMap(j => j.assertions);
     const passed = all.filter(a => a.pass).length;
     const softFails = all.filter(a => !a.pass && a.soft).length;
@@ -1082,7 +1098,8 @@ async function main() {
     try {
       const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
       const QA_DIR = join(REPO, 'qa');
-      const headRun = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: REPO, encoding: 'utf8', windowsHide: true });
+      // the head of the code the stations ran, which is not this checkout when STARNET_QA_CODE_DIR names another
+      const headRun = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: CODE_DIR, encoding: 'utf8', windowsHide: true });
       const trunkHead = headRun.status === 0 && /^[0-9a-f]{40}$/i.test(String(headRun.stdout || '').trim())
         ? String(headRun.stdout).trim().toLowerCase() : '';
       mkdirSync(QA_DIR, { recursive: true });
@@ -1097,6 +1114,68 @@ async function main() {
     console.log(`\n${verdict} — ${passed}/${all.length} assertions passed${softFails ? ` (${softFails} soft)` : ''} → ${OUT_DIR}`);
     process.exit(code);
   };
+
+  // The journeys, in priority order. Each is isolated in a try; a throw is a hard fail (exit 3), not a crash. needs: 'cdp' and 'http'
+  // share the one seeded station and browser booted below; 'own' (the habits) boots its own, after the shared pair is closed.
+  let token = '', diag = null;
+  const JOURNEYS = [
+    { id: 'J1', name: 'task-lifecycle + taskboard truth', needs: 'cdp', fn: (A) => journeyTaskLifecycle(cdp, A, mock) },
+    { id: 'J2a', name: 'interrupt: conversation Stop mid-run', needs: 'cdp', fn: (A) => journeyInterruptStop(cdp, A, mock) },
+    { id: 'J2b', name: 'interrupt: panel-close mid-run', needs: 'cdp', fn: (A) => journeyInterruptPanelClose(cdp, A, mock) },
+    { id: 'J2c', name: 'interrupt: reload mid-run', needs: 'cdp', fn: (A) => journeyInterruptReload(cdp, A, mock) },
+    { id: 'J3', name: 'double-send / rapid-toggle', needs: 'cdp', fn: (A) => journeyDoubleSend(cdp, A, mock, diag) },
+    { id: 'J4', name: 'summon→assign→deliverable→OPEN', needs: 'http', fn: (A) => journeyDeliverableOpen(cdp, A, APP_URL.replace(/\/$/, ''), token, mock) },
+    { id: 'J6', name: 'bay-bound crew idle life (desk-stuck)', needs: 'cdp', fn: (A) => journeyBayIdleLife(cdp, A) },
+    { id: 'J7', name: 'slash INPUT-path truth (2026-07-05 ARGS-bug seam)', needs: 'cdp', fn: (A) => journeySlashTruth(cdp, A, mock) },
+    ...HABITS.map(h => ({ id: h.id, name: h.name, needs: 'own', fn: (A) => runHabit(h, { A, port: PORT, cdpPort: CDP_PORT, outDir: OUT_DIR, win: WIN }) })),
+  ].filter(jr => wantJ(jr.id));
+  if (!JOURNEYS.length) { console.error('BLOCKED: --only ' + [...ONLY].join(',') + ' names no journey'); return finish(2); }
+  if (CODE_DIR !== join(dirname(fileURLToPath(import.meta.url)), '..', '..')) console.log('station code: ' + CODE_DIR);
+
+  const suppressed = dismissedFingerprints();   // dismissed/known journey fingerprints (read once)
+  const runJourney = async (jr) => {
+    const journeyReportName = jr.id + ' ' + jr.name;   // matches the guardian's per-journey fingerprint subject
+    const own = jr.needs === 'own';
+    if (jr.needs === 'http' && !token) {
+      const A = makeAsserter();
+      A.ok(jr.id + '/token', false, 'BLOCKED: no API token scraped from the page — cannot drive workshop routes');
+      report.journeys.push({ name: journeyReportName, passed: false, blocked: true, assertions: A.results });
+      exitCode = exitCode || 2;
+      return;
+    }
+    console.log(`journey ${jr.id}: ${jr.name}`);
+    const A = makeAsserter(), startedAt = Date.now();
+    try { await jr.fn(A); }
+    catch (e) { A.ok(`${jr.id}/ran`, false, 'threw: ' + (e && e.message || e)); }
+    const blocked = A.results.filter(r => r.blocked);
+    const hardResults = A.results.filter(r => !r.pass && !r.soft && !r.blocked);
+    // REVIEW-CLEAN: a journey whose EVERY hard-fail maps to a dismissed/known finding is excused
+    // (anti-nag) — not a hard fail, does not force exit 3. A new/undismissed hard-fail still fails.
+    const excused = hardResults.length > 0 && hardResults.every(r => suppressed.has(journeyAssertionFingerprint(journeyReportName, r.name)));
+    if (excused) console.log(`  review-clean ${jr.id} — ${hardResults.length} hard-fail(s) all match a dismissed/known finding; excused (not counted as a hard fail)`);
+    const hardFail = hardResults.length > 0 && !excused;
+    if (!own) { try { await capture(cdp, OUT_DIR, hardFail ? `_FAIL-${jr.id}` : jr.id); } catch (_) {} }
+    report.journeys.push({ name: journeyReportName, passed: !hardFail && !blocked.length, excused: excused || undefined, blocked: blocked.length ? true : undefined, ms: Date.now() - startedAt, assertions: A.results });
+    if (hardFail) exitCode = 3;
+    else if (blocked.length) exitCode = exitCode || 2;   // a check that could not be tried is not a pass
+    // reset the floor to a clean state between journeys (close panels; release any parked stream).
+    if (!own) {
+      try { mock.control.release(); } catch (_) {}
+      try { mock.control.setMode('quick'); } catch (_) {}
+      await evalJS(cdp, closeOnly).catch(() => {});
+      await sleep(400);
+    }
+    console.log(own ? `  ${jr.id} took ${Math.round((Date.now() - startedAt) / 1000)} s\n` : '');
+  };
+  const runOwn = async () => {
+    const list = JOURNEYS.filter(jr => jr.needs === 'own');
+    if (!list.length) return finish(exitCode);
+    closeShared();
+    for (let i = 0; i < 40 && (await isUp(APP_URL) || await isUp(`http://127.0.0.1:${CDP_PORT}/json/version`)); i++) await sleep(150);
+    for (const jr of list) await runJourney(jr);
+    return finish(exitCode);
+  };
+  if (JOURNEYS.every(jr => jr.needs === 'own')) return runOwn();
 
   // BLOCKED guard (no-fake-green): a port collision or a sidecar that won't come up must exit 2, never pass.
   try {
@@ -1118,7 +1197,6 @@ async function main() {
   }
 
   // read the per-launch API token from the served page (J4 drives the workshop routes over HTTP).
-  let token = '';
   try {
     const html = await (await fetch(APP_URL)).text();
     const m = html.match(/window\.__STARNET_API_TOKEN__=("(?:\\.|[^"])*")/);
@@ -1131,7 +1209,6 @@ async function main() {
   proc.on('error', (e) => { console.error('chrome spawn error', e); });
   console.log(`chrome: ${chrome}\ntarget: ${APP_URL}`);
 
-  let diag;
   try {
     cdp = await connectCDP(CDP_PORT);
     diag = collectDiagnostics(cdp);
@@ -1148,49 +1225,7 @@ async function main() {
     }
     console.log('floor + __SKYNET_TEST__ ready\n');
 
-    // The journeys, in priority order. Each is isolated in a try; a throw is a hard fail (exit 3), not a crash.
-    const JOURNEYS = [
-      { id: 'J1', name: 'task-lifecycle + taskboard truth', needs: 'cdp', fn: (A) => journeyTaskLifecycle(cdp, A, mock) },
-      { id: 'J2a', name: 'interrupt: conversation Stop mid-run', needs: 'cdp', fn: (A) => journeyInterruptStop(cdp, A, mock) },
-      { id: 'J2b', name: 'interrupt: panel-close mid-run', needs: 'cdp', fn: (A) => journeyInterruptPanelClose(cdp, A, mock) },
-      { id: 'J2c', name: 'interrupt: reload mid-run', needs: 'cdp', fn: (A) => journeyInterruptReload(cdp, A, mock) },
-      { id: 'J3', name: 'double-send / rapid-toggle', needs: 'cdp', fn: (A) => journeyDoubleSend(cdp, A, mock, diag) },
-      { id: 'J4', name: 'summon→assign→deliverable→OPEN', needs: 'http', fn: (A) => journeyDeliverableOpen(cdp, A, APP_URL.replace(/\/$/, ''), token, mock) },
-      { id: 'J6', name: 'bay-bound crew idle life (desk-stuck)', needs: 'cdp', fn: (A) => journeyBayIdleLife(cdp, A) },
-      { id: 'J7', name: 'slash INPUT-path truth (2026-07-05 ARGS-bug seam)', needs: 'cdp', fn: (A) => journeySlashTruth(cdp, A, mock) },
-    ];
-
-    const suppressed = dismissedFingerprints();   // dismissed/known journey fingerprints (read once)
-    for (const jr of JOURNEYS) {
-      if (!wantJ(jr.id)) continue;
-      const journeyReportName = jr.id + ' ' + jr.name;   // matches the guardian's per-journey fingerprint subject
-      if (jr.needs === 'http' && !token) {
-        const A = makeAsserter();
-        A.ok(jr.id + '/token', false, 'BLOCKED: no API token scraped from the page — cannot drive workshop routes');
-        report.journeys.push({ name: journeyReportName, passed: false, blocked: true, assertions: A.results });
-        exitCode = exitCode || 2;
-        continue;
-      }
-      console.log(`journey ${jr.id}: ${jr.name}`);
-      const A = makeAsserter();
-      try { await jr.fn(A); }
-      catch (e) { A.ok(`${jr.id}/ran`, false, 'threw: ' + (e && e.message || e)); }
-      const hardResults = A.results.filter(r => !r.pass && !r.soft);
-      // REVIEW-CLEAN: a journey whose EVERY hard-fail maps to a dismissed/known finding is excused
-      // (anti-nag) — not a hard fail, does not force exit 3. A new/undismissed hard-fail still fails.
-      const excused = hardResults.length > 0 && hardResults.every(r => suppressed.has(journeyAssertionFingerprint(journeyReportName, r.name)));
-      if (excused) console.log(`  review-clean ${jr.id} — ${hardResults.length} hard-fail(s) all match a dismissed/known finding; excused (not counted as a hard fail)`);
-      const hardFail = hardResults.length > 0 && !excused;
-      try { await capture(cdp, OUT_DIR, hardFail ? `_FAIL-${jr.id}` : jr.id); } catch (_) {}
-      report.journeys.push({ name: journeyReportName, passed: !hardFail, excused: excused || undefined, assertions: A.results });
-      if (hardFail) exitCode = 3;
-      // reset the floor to a clean state between journeys (close panels; release any parked stream).
-      try { mock.control.release(); } catch (_) {}
-      try { mock.control.setMode('quick'); } catch (_) {}
-      await evalJS(cdp, closeOnly).catch(() => {});
-      await sleep(400);
-      console.log('');
-    }
+    for (const jr of JOURNEYS) if (jr.needs !== 'own') await runJourney(jr);
 
     report.console = diag.consoleMsgs.slice(0, 30);
     report.exceptions = diag.exceptions.slice(0, 20);
@@ -1199,7 +1234,7 @@ async function main() {
     console.error('BLOCKED: journey driver threw — ' + (e && e.stack || e));
     return finish(exitCode || 2);
   }
-  return finish(exitCode);
+  return runOwn();
 }
 
 main().catch((e) => { console.error('FATAL', e); process.exit(1); });

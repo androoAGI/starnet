@@ -14,7 +14,11 @@ import { sleep } from './cdp.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const FIXTURE = join(REPO, 'dev', 'fixtures', 'seed-workspace');
-const SIDECAR = join(REPO, 'sidecar', 'index.js');
+// The code a station started here runs. STARNET_QA_CODE_DIR points it at another checkout: a release candidate, or a whole tree
+// when this one leaves folders out. Unset, it is this repo, as it always was. The station writes only to its own scratch folders,
+// so nothing is ever written in that checkout.
+export const CODE_DIR = process.env.STARNET_QA_CODE_DIR ? resolve(process.env.STARNET_QA_CODE_DIR) : REPO;
+const SIDECAR = join(CODE_DIR, 'sidecar', 'index.js');
 
 // Mock UI tests only need a label, but live audit uses this model for a real provider call.
 export const DEFAULT_MODEL = process.env.SKYNET_DEFAULT_MODEL
@@ -52,7 +56,8 @@ export async function isUp(url) { try { const r = await fetch(url); return r.ok;
 // logFile (opt-in): write the sidecar's stdout+stderr to that file, so a boot that never comes up leaves a trace in
 // the caller's evidence dir. It is truncated first: a reused --out dir must never show the previous run's tail as
 // this boot's trace. Without it stdio stays 'ignore', exactly as every other caller has always had it.
-export function bootSeededSidecar({ port, model = DEFAULT_MODEL, key = PLACEHOLDER_KEY, scratchDir, fullAccess = true, env: extraEnv = {}, logFile = '' }) {
+// dev (default true): false boots the station the way a person's copy runs, without the seed mode's page hooks and auto-resume.
+export function bootSeededSidecar({ port, model = DEFAULT_MODEL, key = PLACEHOLDER_KEY, scratchDir, fullAccess = true, dev = true, env: extraEnv = {}, logFile = '' }) {
   const env = {
     ...process.env,
     ...extraEnv,
@@ -64,10 +69,12 @@ export function bootSeededSidecar({ port, model = DEFAULT_MODEL, key = PLACEHOLD
   };
   if (fullAccess) env.SKYNET_FULL_ACCESS = '1';
   else delete env.SKYNET_FULL_ACCESS;
-  if (!logFile) return spawn(process.execPath, [SIDECAR], { cwd: REPO, env, stdio: 'ignore' });
+  if (!dev) delete env.SKYNET_DEV;
+  if (!existsSync(SIDECAR)) throw new Error('no station code at ' + SIDECAR);
+  if (!logFile) return spawn(process.execPath, [SIDECAR], { cwd: CODE_DIR, env, stdio: 'ignore' });
   mkdirSync(dirname(logFile), { recursive: true });
   const fd = openSync(logFile, 'w');
-  try { return spawn(process.execPath, [SIDECAR], { cwd: REPO, env, stdio: ['ignore', fd, fd] }); }
+  try { return spawn(process.execPath, [SIDECAR], { cwd: CODE_DIR, env, stdio: ['ignore', fd, fd] }); }
   finally { closeSync(fd); }   // the child holds its own copy of the handle
 }
 
