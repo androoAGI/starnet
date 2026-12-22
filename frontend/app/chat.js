@@ -10555,7 +10555,7 @@ const Chat = (() => {
     const s = goalOf(ws);
     if (!s || !GoalLoop.isActive(s) || s.pendingStep) return;
     if (!isActiveWs(ws)) return;                 // the continuation drives the DISPLAYED stream (send()'s DOM writes)
-    if (isBusy() || goalJudging.has(s) || goalRestoring.has(ws)) return;
+    if (isBusy() || goalJudging.has(s) || goalRestoring.has(ws)) return;   const no = GoalLoop.inputError('goal', s.goal, Harness.getProv()); if (no) { GoalLoop.pause(s, 'Antigravity has this chat'); persistGoal(); return localLine('⏸ session goal paused. ' + no); }
     if (ws.conversationMode === 'group') {
       GoalLoop.pause(s, 'this chat now has multiple agents'); persistGoal();
       return localLine('⏸ session goal paused. Continue in a single-agent chat.');
@@ -11728,7 +11728,7 @@ const Chat = (() => {
     // These local commands belong to the current chat. Validate before consuming its draft.
     if ((item.action === 'goal' || item.action === 'subgoal') && item.source !== 'skill' && typeof GoalLoop !== 'undefined') {
       const text = rawInput.trim().replace(/^\/\S+\s*/, '');
-      const error = GoalLoop.inputError(item.action, text);
+      const error = GoalLoop.inputError(item.action, text, Harness.getProv());
       closeSlash();
       if (error) { input.focus(); return localLine(error); }
       input.value = ''; autoGrowInput();

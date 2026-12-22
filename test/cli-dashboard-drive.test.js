@@ -175,6 +175,15 @@ const paste = text => '\x1b[200~' + text + '\x1b[201~';
     await d.done();
   }
 
+  {   // (0.17 D6) an agent StarNet cannot judge: refused up front, the words stay in the box, nothing is sent
+    const d = await boot({ agents: [{ agentId: 'nova', name: 'NOVA', model: 'gemini-4-neon-high', provider: 'antigravity' }] });
+    await d.keys('/split nova\r', 700);
+    await d.keys('/goal ship the thing\r', 500);
+    A.eq(d.userRuns().length, 0, 'a goal for an Antigravity agent starts nothing');
+    const seen = d.screen().replace(/\s+/g, ' ');
+    A.ok(/Goals don't work with Antigravity/.test(seen) && /\/goal ship the thing/.test(seen), 'and says so, with the goal still in the box: ' + seen.slice(-600));
+    await d.done();
+  }
   {
     const d = await boot({ judgeError: true });
     await d.keys('/goal review my notes\r', 400);

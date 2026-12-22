@@ -102,6 +102,21 @@ const model = http.createServer((req, res) => {
     await until(() => crates.filter(x => x === 'delivered').length === 2, 10000, 'both crates to be delivered: ' + JSON.stringify(crates)).catch(e => A.ok(false, e.message.split('\n')[0]));
     A.eq(crates.filter(x => x === 'superseded'), [], 'on the floor neither message is shown as replaced by the other');
 
+    // ---- D6: small talk is a message like any other, and a goal it cannot work is not started ----
+    // (with Full Access there are no approval buttons, and that is the chat whose small talk was refused)
+    const raised = await fx.deskJson('POST', '/api/roster', { agents: [{ agentId: 'agent', name: 'Lead', provider: 'openrouter', model: 'test/model' }, { agentId: 'nova', name: 'Nova', provider: 'antigravity', model: 'gemini-4-neon-high', approvalMode: 'full', executionProfile: 'this-computer' }], raise: ['nova'], updatedAt: Date.now() });
+    A.eq(raised.status, 200, 'fixture: Full Access, given at the desk');
+    n = bot.said.length;
+    bot.type('thanks!');
+    await until(() => since(n).length >= 1, 20000, 'small talk to be answered');
+    A.ok(/^agy heard: /.test(since(n)[0]) && /thanks!/.test(since(n)[0]), 'small talk gets the agent\'s answer (was: "This background operation needs a model provider."): ' + since(n)[0].slice(0, 200));
+    n = bot.said.length;
+    const before = asked().length;
+    bot.type('/goal ship the site');
+    await until(() => since(n).length >= 1, 20000, 'the goal to be answered');
+    await delay(1500);
+    A.eq([since(n).length, asked().length - before], [1, 0], 'a goal typed in a chat app starts nothing: ' + JSON.stringify(since(n)));
+
     // ---- the station dies while one waits ----
     n = bot.said.length;
     bot.type('push the site again and send the newsletter');
@@ -112,7 +127,7 @@ const model = http.createServer((req, res) => {
     await fx.start();
     await until(() => since(n).length >= 2, 40000, 'the notice');
     await delay(2500);   // a second start, or a second notice, would show now
-    A.eq(asked().length, 3, 'nothing ran by itself: neither the job that was cut off nor what waited behind it');
+    A.eq(asked().length, 4, 'nothing ran by itself: neither the job that was cut off nor what waited behind it');
     A.eq(since(n).slice(1), ['⚠ "push the site again and send the newsletter" was cut off. StarNet stopped while Antigravity was working on this. It was not started again. Antigravity had already done: git push origin main; node send-newsletter.js. Trying again may repeat that.'
       + ' Your follow-up was never sent: "then write to the customers who asked for it". Send that again if you still want it.'], 'one notice says what was done and what was never sent');
   } catch (e) { e.message += '\n' + fx.output().slice(-3000); throw e; }

@@ -74,7 +74,10 @@
   /* ============================ STATE FACTORY + NORMALIZE ============================ */
 
   // Guard both entry points before the caller clears its editor. Never replace a goal with a prefix.
-  function inputError(command, text) {
+  // provider: the agent's. Antigravity cannot work a goal: nothing on the station can judge its steps, so it did finished work again.
+  function inputError(command, text, provider) {
+    if (command === 'goal' && provider === 'antigravity' && !/^\s*(status|pause|clear)?\s*$/i.test(String(text == null ? '' : text)))
+      return "Goals don't work with Antigravity because StarNet can't check its steps. Send the task as a normal message.";
     const limit = command === 'subgoal' ? SUB_CHARS : GOAL_CHARS;
     const length = String(text == null ? '' : text).trim().length;
     if (length <= limit) return '';
@@ -83,7 +86,7 @@
 
   function create(goal, opts) {
     opts = opts || {};
-    if (inputError('goal', goal)) return null;
+    if (inputError('goal', goal, opts.provider)) return null;
     const g = clamp(goal, GOAL_CHARS);
     if (!g) return null;                                   // an empty goal is not a loop
     const t = +opts.now || 0;

@@ -224,4 +224,13 @@ A.eq(L.review('{"verdict":"done","evidence":"outline was saved"}', report).verdi
   A.eq(goal.subgoals, ['second'], 'keep the other criterion');
   A.ok(L.editSubgoals(goal, 'clear').changed && !goal.subgoals.length, 'clear criteria');
 }
+// D6 (0.17): a goal needs a judge after each step, and an outside agent's station cannot answer one. It used to do a finished step twice and
+// then pause; now nothing starts, the sentence says what to do instead, and a goal that is already there can still be read or taken off
+{
+  const no = "Goals don't work with Antigravity because StarNet can't check its steps. Send the task as a normal message.";
+  A.eq(['ship the site', 'resume', 'Resume'].map(t => L.inputError('goal', t, 'antigravity')), [no, no, no], 'a new goal and a resumed one are refused up front');
+  A.eq(['', 'status', 'pause', 'clear', ' Clear '].map(t => L.inputError('goal', t, 'antigravity')), ['', '', '', '', ''], 'reading, pausing and clearing one are not');
+  A.eq([L.inputError('goal', 'ship the site', 'openrouter'), L.inputError('goal', 'ship the site'), L.inputError('subgoal', 'ship', 'antigravity')], ['', '', ''], 'every other agent as before');
+  A.eq([L.create('ship the site', { now: 1, provider: 'antigravity' }), !!L.create('ship the site', { now: 1, provider: 'openrouter' })], [null, true], 'and none is made');
+}
 A.report('goalloop');

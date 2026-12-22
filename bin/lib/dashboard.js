@@ -1493,6 +1493,8 @@ function runDashboard(station, opts) {
     // one retry timer per goal at a time (stop() clears it): never a timer kept per retry for the life of the terminal
     const retry = ms => { if (!g.retry) g.retry = setTimeout(() => { g.retry = null; kickGoal(sid); }, ms); };
     if (busyOn(g.agentId, sid) || g.expectCont || g.contRun) return retry(1500);   // a step still running: the next waits for it
+    const no = GoalLoop.inputError('goal', g.s.goal, (model.state.agents.get(g.agentId) || {}).provider);   // it moved to an agent that cannot work a goal
+    if (no) { GoalLoop.pause(g.s, 'Antigravity has this conversation'); return sayGoal(g.agentId, '⏸ session goal paused. ' + no); }
     const q = model.front();
     if (q && q.agentId === g.agentId) {
       const wait = 'your answer to ' + ((model.state.agents.get(g.agentId) || {}).name || 'its') + '\'s ask';
@@ -1600,6 +1602,8 @@ function runDashboard(station, opts) {
       GoalLoop.pause(cur, 'you paused it');
       return sayHere('/goal', [busyOn(id, sid) ? '⏸ session goal paused — the step already running finishes, and no next step starts. /goal resume to continue.' : '⏸ session goal paused. /goal resume to continue.']);
     }
+    const error = GoalLoop.inputError('goal', raw, a.provider);
+    if (error) { if (low !== 'resume') ui.input = '/goal ' + raw; return sayHere('/goal', [error], false); }
     if (low === 'resume') {
       if (!cur || cur.status !== 'paused') return sayHere('/goal', ['No paused session goal to resume.']);
       GoalLoop.resume(cur); g.waitSaid.clear();
@@ -1613,8 +1617,6 @@ function runDashboard(station, opts) {
       GoalLoop.clear(cur); if (g.retry) clearTimeout(g.retry); goals.delete(sid);
       return sayHere('/goal', ['Cleared the session goal.']);
     }
-    const error = GoalLoop.inputError('goal', raw);
-    if (error) { ui.input = '/goal ' + raw; return sayHere('/goal', [error], false); }
     const s = GoalLoop.create(raw, { now: now() });
     if (!s) return sayHere('/goal', ['Usage: /goal <what you want done> · /goal status · pause · resume · clear'], false);
     if (g && g.retry) clearTimeout(g.retry);

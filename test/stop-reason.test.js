@@ -239,13 +239,17 @@ A.ok(/function noteStopReason\(/.test(chat) && /last\.stopWord = word/.test(chat
   const mk = (st) => {
     const lines = [], sent = [], timers = [];
     const loop = require('../frontend/app/goalloop.js'), g = loop.create('Prepare the brief'), snapshots = [];
-    const f = new Function('S', 'goalOf', 'GoalLoop', 'isActiveWs', 'isBusy', 'studyBusy', 'threadBusy', 'taskQuestionLive', 'localLine', 'send', 'setTimeout', 'persistGoal', 'CloudSave',
+    const f = new Function('S', 'goalOf', 'GoalLoop', 'isActiveWs', 'isBusy', 'studyBusy', 'threadBusy', 'taskQuestionLive', 'localLine', 'send', 'setTimeout', 'persistGoal', 'CloudSave', 'Harness',
       'let interview = S.interview, activeTurnin = S.turnin, activeNudge = S.nudge;\nconst TurnMerge = { newTurnId: () => "step" }, turnRng = null;\n' + body)(
       st, () => g, { ...loop, continuationPrompt: () => 'NEXT STEP' }, () => true, () => false, () => false, () => false,
       () => !!st.question, t => lines.push(t), (p, o) => sent.push([p, o]), (fn) => timers.push(fn),
-      () => snapshots.push(JSON.parse(JSON.stringify(g))), { confirmGoalStep: st.flush || (() => true), isMerging: () => !!st.merging });
+      () => snapshots.push(JSON.parse(JSON.stringify(g))), { confirmGoalStep: st.flush || (() => true), isMerging: () => !!st.merging }, { getProv: () => st.prov || 'openrouter' });
     return { f, lines, sent, timers, g, snapshots };
   };
+  // (0.17 D6) a goal whose chat went to an agent StarNet cannot judge starts no step: it pauses, with the way on
+  const moved = mk({ prov: 'antigravity' });
+  await moved.f.kickGoal({ id: 'moved' });
+  A.eq([moved.sent.length, moved.g.status, moved.lines], [0, 'paused', ["⏸ session goal paused. Goals don't work with Antigravity because StarNet can't check its steps. Send the task as a normal message."]], 'no step goes to Antigravity');
   const gentle = mk({ nudge: { row: {}, choiceRow: {}, dim: 'tone', beat: null } });
   const receiving = mk({}), receivingWs = { id: 'incoming' };
   receiving.f.goalRestoring.set(receivingWs, Promise.resolve());

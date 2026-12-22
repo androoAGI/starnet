@@ -22737,7 +22737,7 @@ async function runOnceCore(o) {
   const refuse = (r, startModel) => RunTable.refuseRun(emit, { agentId, runId, trigger, model: startModel === undefined ? model : startModel, extra: runStartExtra }, r);
 
   const external = (getProviderProfile(providerId) || {}).externalHarness; if (external) steerBufs.readsNothing(runId, OutsideSteps.nameOf(providerId)); else if (streamId && !internal) AgyCrew.elsewhere(agentId, streamId);   // it takes one message at a time: a note to this run goes as the next one. A turn another model has is one its own session would miss
-  if (external && (o.recovery || (internal && !o.agyMeeting) || o.outputOnly || trigger === 'nightshift' || (!isTask && surface !== 'interactive')) && !o.noAgent) {
+  if (external && (o.recovery || (internal && !o.agyMeeting) || o.outputOnly || trigger === 'nightshift' || (!isTask && surface !== 'interactive' && o.channelSender !== true)) && !o.noAgent) {   // (channelSender: a person wrote it in a chat app)
     refuse({ failureCode: 'external_agent_only', message: o.recovery ? OutsideSteps.NO_CONTINUE : 'Antigravity runs conversations and crew tasks. This background operation needs a model provider.' });
     return;
   }
