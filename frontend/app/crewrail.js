@@ -546,6 +546,11 @@ const CrewRail = (() => {
   // One word for a row wherever it stands: what a wait wants, or how its work stands.
   const words={working:'Live',connecting:'Connecting',ready:'Ready',new:'New',needs:'',failed:'Failed',read:''};
   function wordOf(r) {
+    // Live work wears its running clock, as the chat's own row does. The rail's one-second beat keeps it moving.
+    if(r.state==='working' && !r.job && r.wsId) {
+      const w=Workstreams.get(r.wsId), state=w && App.railRowState(w);
+      if(state?.busy && state.meta) return state.meta;
+    }
     return (r.state==='needs'?r.tag || r.label:(r.state==='ready' || r.state==='failed') && r.word) || words[r.state] || '';
   }
   function activityRows(d,group) {
@@ -579,7 +584,7 @@ const CrewRail = (() => {
       old.delete(r.key);
       const selected=!!r.selected || (open && anchor?.id===group.id && anchor.key===r.key);
       // The fast beat belongs to an ask on a timer. A build waiting for its review keeps a steady lamp.
-      const dot=({needs:r.urgent?'needsyou':'needsyou filed',ready:'unseen',new:'unseen',read:'seen'})[r.state] || r.state;
+      const dot=({needs:r.urgent?(r.tag==='Approval'?'needsyou approval':'needsyou reply'):'needsyou filed',ready:'unseen',new:'unseen',read:'seen'})[r.state] || r.state;
       const cls='ws-row'+(selected?' sel':'')+(r.state==='needs'?' attn':'');
       if(b.className!==cls) b.className=cls;
       if(selected) b.setAttribute('aria-current','true'); else b.removeAttribute('aria-current');
@@ -594,7 +599,8 @@ const CrewRail = (() => {
       setText(b.children[2],settled?App.railRelTime(Workstreams.get(r.wsId)?.lastActiveAt || r.at):word);
       setText(b.children[3],terse && !r.said && detail!==word?detail:'');
       b.children[3].hidden=!b.children[3].textContent;
-      const label=[r.title,r.label || word,detail].filter(Boolean).join(' · ');
+      // Spoken, a live chat is "Live": a name that changed every second would be read out every second.
+      const label=[r.title,r.label || (r.state==='working' ? words.working : word),detail].filter(Boolean).join(' · ');
       if(b.getAttribute('aria-label')!==label) b.setAttribute('aria-label',label);
       setChatTip(b,r.title,detail);
       const feed=i<cut?d.feed:d.rest, at=i<cut?i:i-cut;
@@ -752,8 +758,8 @@ const CrewRail = (() => {
       // In full history, linked chats already have a row. Keep independent Work and
       // station decisions accessible in the same tray, with their original destinations.
       const linked=new Map(), tags=new Map();
-      // Opening the agent keeps the word its chats wore while it was folded.
-      for(const item of work) if(!item.job && item.wsId && !tags.has(item.wsId) && ['needs','working','connecting'].includes(item.state)) tags.set(item.wsId,wordOf(item));
+      // Opening the agent keeps the word a waiting chat wore while it was folded. Live and settled ones say their own time.
+      for(const item of work) if(!item.job && item.wsId && !tags.has(item.wsId) && item.state==='needs') tags.set(item.wsId,wordOf(item));
       const items=open?work.filter(item=>{
         if(item.job || !mine.some(w=>w.id===item.wsId) || linked.has(item.wsId)) return true;
         if(item.need) linked.set(item.wsId,item);

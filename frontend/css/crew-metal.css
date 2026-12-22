@@ -125,10 +125,13 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
      edge, one end. Nothing about a chat is drawn outside its agent's card, and the deck shows between the cards.
      The roster keeps its scrollbar slot (8 px) on the right, so a card sits 9 px in on both sides. */
   & #left.cf-on:is(:not(.cf-browse),.cf-searching) #cf-stack {
-    --cf-name-x: 76px; --cf-lamp-x: 31px; --cf-edge: 13px; --cf-gap: 9px; --cf-in: 9px; --cf-round: 11px; --cf-key: 34px;
+    --cf-name-x: 76px; --cf-lamp-x: 28px; --cf-edge: 13px; --cf-gap: 9px; --cf-in: 9px; --cf-round: 11px; --cf-key: 34px;
     --cf-rim: rgba(178,188,200,.42); --cf-rim-top: rgba(222,229,236,.5); --cf-rim-foot: rgba(222,229,236,.72);
     --cf-metal: linear-gradient(180deg,rgba(255,255,255,.085),rgba(255,255,255,.03));
-    --cf-ground: #090c11;
+    --cf-ground: #090c11; --cf-type: color-mix(in srgb,var(--vx-core) 80%,#fff); --cf-quiet: color-mix(in srgb,var(--vx-core) 64%,transparent);
+    --cf-lit-type: 0 0 6px rgba(var(--ph-rgb),.45); --cf-lit-gold: 0 0 6px rgba(var(--gold-rgb),.45); --cf-gold: var(--gold);
+    /* A custom theme turns gold with its hue, so on some it is a deep violet: only a gold that is too dark to read is lifted. */
+    @supports (color: oklch(from red l c h)) { --cf-gold: oklch(from var(--gold) max(l,.74) c h); }
     margin: 4px var(--vx-gut) 12px; padding: 0 0 var(--cf-gap); border-radius: 12px;
     background: var(--vx-lcd); box-shadow: var(--vx-lcd-shadow);
     /* Use the same phosphor scrollbar as the original glass roster.
@@ -178,9 +181,9 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
     & .cf-drawer { margin: 0 1px 0 var(--cf-in); border-radius: 0 0 var(--cf-round) var(--cf-round); box-shadow: 0 0 0 1px #000; }
     & .cf-clip {
       padding: 0 1px; border-radius: 0 0 var(--cf-round) var(--cf-round); transition: padding 190ms cubic-bezier(.22,.72,.26,1);
-      background: linear-gradient(180deg,#04060a,#080b10);
+      background: var(--vx-lcd);
       box-shadow: inset 1px 0 var(--cf-rim), inset -1px 0 var(--cf-rim), inset 0 -1px var(--cf-rim-foot),
-        inset 0 1px rgba(255,255,255,.1), inset 0 6px 7px -5px #000;
+        inset 0 1px rgba(255,255,255,.1), inset 0 6px 7px -5px #000, inset 0 0 22px rgba(var(--ph-rgb),.08);
     }
     & .cf-open > .cf-clip { padding-block: 4px 5px; }
     & .cf-page { margin: 0; padding: 0; }
@@ -189,58 +192,76 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
       width: 100% !important; border-radius: 0; gap: 0;
       background: none !important; box-shadow: none !important;
     }
-    /* A chat is one line of one height, whatever it is doing: lamp, title, and one short word or its age. */
+    /* The chats are the playlist of 0.16.0 (Andrew 12-22: "the structure of how we have it now but the session style of the
+       one from 0.16.0"): lines of lit type on a dark screen, never plates. The measures are that release's own: 39 px a
+       track and 2 px between, 17.5 px type with its glow, a 7 px mark 10 px in, gold ages, a glossy band on the open chat. */
     & :is(#ws-wrap #workstreams,.cf-page) > .ws-row {
       grid-template-columns: var(--cf-lamp-x) minmax(0,1fr) auto auto;
-      padding: 0 var(--cf-edge) 0 0 !important; margin: 0 !important; min-height: 35px !important;
-      border: 0; border-radius: 0 !important; column-gap: 0; align-content: center; font: 18px/1.1 'VT323',monospace;
+      padding: 0 var(--cf-edge) 0 0 !important; margin: 0 !important; min-height: 39px !important;
+      border: 0; border-radius: 0 !important; column-gap: 0; align-content: center; font: 17.5px/1.2 'VT323',monospace;
       background: none !important; box-shadow: none !important;
-      /* One square lamp in every list. Gold is only ever something that waits on the Commander. */
+      & + .ws-row { margin-top: 2px !important; }
+      /* THE MARK. The housing is a faint bead; what it says is drawn inside it, the same in both lists. */
       & > .ws-dot {
-        justify-self: end; margin-right: 11px; width: 7px; height: 7px; flex: none; border: 0; border-radius: 1px;
-        /* The real list drew a 12 px lamp's inner marks here, which at 7 px left a pin-prick. The colour says it, in both lists. */
-        &::before, &::after { content: none !important; }
-        &.seen { opacity: .45; background: var(--ph) !important; box-shadow: none !important; }
-        &.unseen { background: var(--ph-bright) !important; box-shadow: 0 0 6px rgba(var(--ph-rgb),.7) !important; }
-        &.working { background: var(--good,#91dfb6) !important; box-shadow: none !important; animation: wsPulse 1.15s steps(8,jump-none) infinite; }
-        &.connecting { background: transparent !important; box-shadow: inset 0 0 0 1px var(--good,#91dfb6) !important; animation: none; }
-        &.failed { background: var(--bad) !important; box-shadow: none !important; animation: none; }
-        /* Only an ask on a timer beats. A build that waits for its review is lit and still. */
-        &.needsyou { background: var(--gold) !important; box-shadow: 0 0 7px rgba(var(--gold-rgb),.6) !important; animation: wsPulseUrgent .72s steps(6,jump-none) infinite; }
-        &.filed { animation: none; }
+        position: relative; justify-self: end; margin-right: 10px; width: 7px; height: 7px; flex: none; border: 0; border-radius: 50%; opacity: 1; animation: none;
+        color: var(--ph-dim); overflow: visible;
+        background: linear-gradient(145deg,color-mix(in srgb,currentColor 13%,transparent),transparent 70%) !important; box-shadow: 0 1px 2px rgba(0,0,0,.28) !important;
+        &::before, &::after { content: none; position: absolute; inset: auto; width: auto; height: auto; box-sizing: border-box; border-radius: 0; background: currentColor; box-shadow: none; transform: none; animation: none; }
+        /* New, and a build that waits for its review: a gold speck. Read is the empty bead. */
+        &:is(.unseen,.filed) { color: var(--gold); box-shadow: 0 0 6px rgba(var(--gold-rgb),.18) !important; &::before { content: ''; inset: 2px; border-radius: 1px; box-shadow: inset 0 1px 0 rgba(255,255,255,.3); } }
+        /* At work: a scan crosses the bead, and the clock at the other end runs. */
+        &.working { color: var(--ph-bright); overflow: hidden; &::before { content: ''; left: 1px; top: 0; width: 5px; height: 2px; animation: gd-session-scan 1.8s steps(5,jump-none) infinite; } }
+        &.connecting { color: var(--ph-bright); &::before { content: ''; inset: 3px; } }
+        /* A question: two strokes of a message. An approval: a red "!". */
+        &.reply { color: var(--gold); &::before { content: ''; left: 0; top: 2px; width: 7px; height: 1px; } &::after { content: ''; left: 0; top: 5px; width: 4px; height: 1px; } }
+        &.approval { color: var(--bad); animation: gd-approval-pulse 1.6s steps(8,jump-none) infinite; &::before { content: ''; left: 2px; top: 0; width: 2px; height: 4px; } &::after { content: ''; left: 2px; top: 5px; width: 2px; height: 2px; } }
+        &.failed { color: var(--bad); animation: gd-session-failure 1.6s steps(8,jump-none) infinite; &:is(*)::before, &:is(*)::after { content: ''; left: -.5px; top: 3px; width: 8px; height: 1px; transform: rotate(45deg); } &:is(*)::after { transform: rotate(-45deg); } }
+        @media (prefers-reduced-motion: reduce) { animation: none !important; &::before { animation: none !important; } &.working::before { top: 3px; } }
       }
       & .ws-title {
-        color: var(--deck-screen); font-size: 18px !important; letter-spacing: .2px; line-height: 1.1; text-shadow: none !important;
+        color: var(--cf-type); font: 17.5px/1.2 'VT323',monospace !important; letter-spacing: normal; text-shadow: var(--cf-lit-type) !important;
         white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis;
+        /* The glow is wider than the line of type: leave it room, or the box that cuts long names shears it off. */
+        padding: 6px 0 6px 6px; margin: -6px 0 -6px -6px;
       }
-      /* What is new or needs you is lit. What you have read steps back. */
-      & > .ws-dot.seen ~ .ws-title { color: color-mix(in srgb,var(--deck-screen) 66%,transparent); }
       & .cf-state {
-        grid-area: meta; justify-self: end; padding-left: 12px; font: 16px/1.1 'VT323',monospace; letter-spacing: .3px;
-        color: var(--deck-muted); text-shadow: none;
+        grid-area: meta; justify-self: end; padding-left: 12px; font: 15px/15px 'VT323',monospace; letter-spacing: normal; font-variant-numeric: tabular-nums;
+        color: var(--cf-quiet); text-shadow: none;
         &:empty { display: none; }
       }
       /* What it is doing, or the reply it ended on, rides the hover tip and is the first thing in the chat itself. */
       & > .cf-detail { display: none !important; }
-      &:is(:hover,:focus-visible) {
-        background: linear-gradient(90deg,rgba(var(--ph-rgb),.24),rgba(var(--ph-rgb),.1)) !important;
-        & .ws-title { color: #fff; }
-      }
+      &:is(:hover,:focus-visible) { background: linear-gradient(90deg,rgba(var(--ph-rgb),.16),rgba(var(--ph-rgb),.06)) !important; }
       &:focus-visible { outline: 1px solid var(--deck-screen); outline-offset: -1px; }
+      /* The one thing on an agent's clock, an approval or a question, has a slot of its own. Its words keep the column. */
+      &:has(> .ws-dot:is(.approval,.reply)) {
+        width: calc(100% - 10px); margin-inline: 5px !important; padding-right: calc(var(--cf-edge) - 5px) !important; border-radius: 9px !important;
+        grid-template-columns: calc(var(--cf-lamp-x) - 5px) minmax(0,1fr) auto auto;
+        background: linear-gradient(rgba(255,255,255,.09),transparent 48%),
+          linear-gradient(rgba(var(--ph-rgb),.2),rgba(var(--ph-rgb),.07) 55%,rgba(var(--ph-rgb),.13)) !important;
+        box-shadow: inset 0 0 0 1px rgba(var(--ph-rgb),.5), inset 0 1px 0 rgba(255,255,255,.18), 0 2px 5px rgba(0,0,0,.55) !important;
+        &:is(:hover,:focus-visible) { box-shadow: inset 0 0 0 1px var(--ph), inset 0 1px 0 rgba(255,255,255,.25), 0 2px 5px rgba(0,0,0,.55) !important; }
+      }
+      /* The open chat: the playlist's lit band. */
       &.sel {
-        background: linear-gradient(180deg,rgba(255,255,255,.12),transparent 52%),
-          linear-gradient(90deg,rgba(var(--ph-rgb),.4),rgba(var(--ph-rgb),.2)) !important;
-        & :is(.ws-title,.ws-meta) { color: #fff !important; text-shadow: none !important; }
+        background: var(--vx-litg), linear-gradient(180deg,rgba(255,255,255,.22) 0,transparent 50%),
+          linear-gradient(90deg,rgba(var(--ph-rgb),.62),rgba(var(--ph-rgb),.34)) !important;
+        &:not(:has(> .ws-dot:is(.approval,.reply))) { box-shadow: inset 0 1px 0 rgba(255,255,255,.35), inset 0 -1px 0 rgba(0,0,0,.45) !important; }
+        & :is(.ws-title,.ws-meta) { color: #fff !important; text-shadow: 0 0 6px rgba(var(--ph-rgb),.9) !important; }
+        & > .ws-dot.seen { background: var(--ph-dim) !important; box-shadow: 0 0 0 1px rgba(0,0,0,.7) !important; }
+        & .ws-kebab { --kb: #fff; }
       }
     }
-    /* The word says what a wait wants and how work stands. It stays its own colour on the lit band too. */
+    /* The right edge: gold for what is new or waits on the Commander, the running clock for live work, else a quiet age. */
     & :is(#ws-wrap #workstreams,.cf-page) > .ws-row {
-      /* A custom theme turns gold with its hue, so on some it is a deep violet: lifted, it reads on every one. */
-      &:is([data-id],[data-cf=pinned]) > .cf-state, & > .ws-dot.needsyou ~ .cf-state { color: color-mix(in srgb,var(--gold) 72%,#fff) !important; }
-      &:is(.ws-row,[data-id]) > .ws-dot:is(.working,.connecting) ~ .cf-state { color: var(--good,#91dfb6) !important; }
-      &:is(.ws-row,[data-id]) > .ws-dot.failed ~ .cf-state { color: var(--bad,#ff9a88) !important; }
+      &:is([data-id],[data-cf=pinned]) > .cf-state, & > .ws-dot:is(.needsyou,.unseen) ~ .cf-state {
+        color: var(--cf-gold) !important; text-shadow: var(--cf-lit-gold) !important;
+      }
+      &:is(.ws-row,[data-id]) > .ws-dot:is(.working,.connecting) ~ .cf-state { color: var(--ph-bright) !important; text-shadow: none !important; }
+      &:is(.ws-row,[data-id]) > .ws-dot.failed ~ .cf-state { color: var(--bad,#ff9a88) !important; text-shadow: none !important; }
       &:is([data-id],[data-cf=pinned]):has(> .cf-state:not(:empty)) > .ws-dot:is(.seen,.unseen) {
-        opacity: 1; background: var(--gold) !important; box-shadow: 0 0 7px rgba(var(--gold-rgb),.6) !important;
+        color: var(--gold); background: none !important; box-shadow: 0 0 6px rgba(var(--gold-rgb),.18) !important;
+        &::before { content: ''; inset: 2px; border-radius: 1px; box-shadow: inset 0 1px 0 rgba(255,255,255,.3); }
       }
       /* The actions key takes the word's place under the pointer, as it takes the age's. */
       &:is([data-id],[data-cf=pinned]):is(:hover,:focus-visible) > .cf-state { visibility: hidden; }
@@ -251,17 +272,19 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
       }
     }
     & :is(#ws-wrap #workstreams,.cf-page) > .ws-row:not(.renaming) {
-      /* Only settled rows have an age. The actions key takes its place on hover
-         without shifting the title or hiding a live status. */
-      & .ws-dot:is(.seen,.unseen,.failed) ~ .ws-meta {
+      /* Its age, or how long it has been at work. The actions key takes its place on hover
+         without shifting the title. */
+      & .ws-dot:is(.seen,.unseen,.failed,.working,.connecting) ~ .ws-meta {
         display: block !important; grid-area: meta; justify-self: end; pointer-events: none;
-        padding-left: 12px; font-size: 16px; line-height: 1; letter-spacing: .3px; color: var(--deck-muted) !important; text-shadow: none !important;
+        padding-left: 12px; font-size: 15px !important; line-height: 15px !important; letter-spacing: normal; color: var(--cf-quiet) !important; text-shadow: none !important;
       }
-      &.sel .ws-dot:is(.seen,.unseen,.failed) ~ .ws-meta { color: #fff !important; }
+      & .ws-dot:is(.working,.connecting) ~ .ws-meta { color: var(--ph-bright) !important; }
+      & .ws-dot.unseen ~ .ws-meta { color: var(--cf-gold) !important; text-shadow: var(--cf-lit-gold) !important; }
+      &.sel .ws-dot:is(.seen,.unseen,.failed,.working,.connecting) ~ .ws-meta { color: #fff !important; text-shadow: 0 0 6px rgba(var(--ph-rgb),.9) !important; }
       /* A chat that waits on the Commander says what it wants where its age would be. */
       & .ws-dot:is(.seen,.unseen,.failed) ~ .cf-state:not(:empty) ~ .ws-meta { display: none !important; }
       &:is(:hover,:focus-visible,:has(.ws-kebab:focus-visible)) .ws-meta,
-      &.cf-stamped:not(:has(> .ws-dot:is(.seen,.unseen))) .ws-meta { visibility: hidden; }
+      &.cf-stamped:not(:has(> .ws-dot:is(.seen,.unseen,.working,.connecting))) .ws-meta { visibility: hidden; }
       @media (hover: none) { & .ws-meta { visibility: hidden; } }
       /* ⋯ is drawn, never typed: three square pixels on one baseline. */
       & .ws-kebab {
@@ -285,10 +308,10 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
     & .cf-clip > button[data-cf=older]:not([hidden]) {
       width: 100%; margin: 4px 0 0 !important; padding: 0 var(--cf-edge) 0 var(--cf-lamp-x) !important; min-height: 32px;
       font: 16px/1 'VT323',monospace !important; letter-spacing: .8px !important; text-transform: uppercase !important;
-      color: var(--deck-muted) !important; text-decoration: none !important; text-shadow: none;
+      color: var(--cf-quiet) !important; text-decoration: none !important; text-shadow: none;
       box-shadow: inset 0 1px rgba(255,255,255,.1);
       &:last-child, &:has(~ .cf-page[hidden]) { border-radius: 0 0 calc(var(--cf-round) - 1px) calc(var(--cf-round) - 1px); }
-      &:is(:hover,:focus-visible) { color: #fff !important; background: linear-gradient(90deg,rgba(var(--ph-rgb),.24),rgba(var(--ph-rgb),.1)) !important; }
+      &:is(:hover,:focus-visible) { color: #fff !important; text-shadow: var(--cf-lit-type); background: linear-gradient(90deg,rgba(var(--ph-rgb),.16),rgba(var(--ph-rgb),.06)) !important; }
       &:focus-visible { outline: 1px solid var(--deck-screen); outline-offset: -1px; }
     }
     /* A shut foot is the end of the card. */
@@ -297,7 +320,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
     & .cf-clip > button[data-cf=bench] {
       display: flex; align-items: center; justify-content: flex-end; place-self: stretch; box-sizing: border-box;
       width: 41px; height: auto; min-height: 32px; margin: 4px 0 0 !important; padding: 0 calc(var(--cf-edge) - 2px) 0 0 !important;
-      border: 0; border-radius: 0 0 calc(var(--cf-round) - 1px) 0; background: none; color: var(--deck-muted);
+      border: 0; border-radius: 0 0 calc(var(--cf-round) - 1px) 0; background: none; color: var(--cf-quiet);
       box-shadow: inset 0 1px rgba(255,255,255,.1);
       &:is(:hover,:focus-visible) { color: #fff; background: rgba(var(--ph-rgb),.2); }
       &:focus-visible { outline: 1px solid var(--deck-screen); outline-offset: -1px; }
@@ -313,8 +336,8 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
     & .cf-open > .cf-clip:has(> [data-cf=bench]:not([hidden])) { padding-bottom: 1px; }
     & .cf-page button[data-cf=start] {
       display: block; width: 100%; margin: 0 !important; padding: 9px var(--cf-edge) 9px var(--cf-lamp-x) !important;
-      border-radius: 0; text-align: left; font: 18px/1 'VT323',monospace !important;
-      color: var(--vx-core) !important; letter-spacing: .5px;
+      border-radius: 0; text-align: left; font: 17.5px/1.2 'VT323',monospace !important;
+      color: var(--cf-type) !important; letter-spacing: normal; text-shadow: var(--cf-lit-type);
       &:is(:hover,:focus-visible) { background: linear-gradient(90deg,rgba(var(--ph-rgb),.24),rgba(var(--ph-rgb),.1)) !important; }
     }
   }
@@ -326,15 +349,14 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
   }
   @media (prefers-reduced-motion: reduce) { & #left.cf-on #cf-stack .cf-clip { transition: none; } }
 
-  /* A narrow rail keeps the room for the names: the green lamp alone says Live, and a wait's name takes a second line. */
+  /* A narrow rail keeps the room for the names: a wait's name takes a second line. */
   @container vx-rail (max-width: 280px) {
     & #left.cf-on:not(.cf-browse) #cf-stack {
       & .cf-clip > button[data-cf=older]:not([hidden]) { gap: 4px; letter-spacing: .25px !important; }
       & :is(#ws-wrap #workstreams,.cf-page) > .ws-row {
-        & > .ws-dot.working ~ .cf-state { display: none; }
         &:has(> .cf-state:not(:empty)):not(:has(> .ws-dot.working)) > .ws-title {
-          display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 2; margin-block: 5px;
-          white-space: normal !important; overflow-wrap: anywhere; font-size: 17px !important; line-height: 1;
+          display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 2; margin-block: 5px; padding-block: 0;
+          white-space: normal !important; overflow-wrap: anywhere; line-height: 1 !important;
         }
       }
     }

@@ -384,8 +384,9 @@ ok(rows.every(r=>!r.classList.folded),'older chats open in place');
   const doc={activeElement:null,createElement:()=>new El()};
   const page=load('crewactivity','CrewActivity',{});
   const words=railSource.match(/const words=\{[^}]*\};/)[0];
+  let clock='';
   const paint=new Function('document','CrewActivity','App','Workstreams','setText','setChatTip','rowFor','let anchor=null;'+words+fnBody(railSource,'function wordOf(')+
-    fnBody(railSource,'function activityRows(')+'return activityRows;')(doc,page,{railRelTime:t=>t+'m'},{get:()=>null},(n,v)=>{n.textContent=v;},(b,t)=>{b.tip=t;},()=>null);
+    fnBody(railSource,'function activityRows(')+'return activityRows;')(doc,page,{railRelTime:t=>t+'m',railRowState:()=>({busy:!!clock,meta:clock})},{get:id=>id==='live'?{id}:null},(n,v)=>{n.textContent=v;},(b,t)=>{b.tip=t;},()=>null);
   const d={root:new El(),page:new El(),more:new El(),bench:new El(),feed:new El(),rest:new El(),items:[],extra:false};
   const items=[{key:'q',state:'needs',title:'Shop',tag:'Review',said:true,detail:'keep or discard'},{key:'l',state:'working',title:'Prices',detail:'reading a page'},
     {key:'a',state:'new',title:'Brief',at:4},{key:'b',state:'new',title:'Plan',at:9}];
@@ -393,6 +394,17 @@ ok(rows.every(r=>!r.classList.folded),'older chats open in place');
   paint(d,{id:'luna',items,open:false});
   eq([see(d.feed),d.rest.hidden,d.more.textContent,d.more.attrs['aria-expanded']],[[['q','Review',''],['l','Live','reading a page']],true,'2 new','false'],'at rest: two rows, one word each, then what is folded');
   ok(/needsyou filed/.test(d.feed.children[0].firstChild.className),'a build waiting for its review does not blink');
+  {
+    // A live chat wears its running clock, as its own row does; spoken, it is still "Live". An ask says which kind it is.
+    const e={root:new El(),page:new El(),more:new El(),bench:new El(),feed:new El(),rest:new El(),items:[],extra:false};
+    const asks=[{key:'y',state:'needs',urgent:true,title:'Clean',tag:'Approval',label:'Approval needed'},{key:'z',state:'working',title:'Prices',wsId:'live'}];
+    const row=()=>[e.feed.children[1].children[2].textContent,e.feed.children[1].attrs['aria-label']];
+    clock='1:14';paint(e,{id:'luna',items:asks,open:false});const first=row();
+    clock='1:15';paint(e,{id:'luna',items:asks,open:false});
+    eq([first,row(),/needsyou approval$/.test(e.feed.children[0].firstChild.className)],[['1:14','Prices · Live'],['1:15','Prices · Live'],true],'the clock runs in place and is not read out every second');
+    clock='';paint(e,{id:'luna',items:[{...asks[0],tag:'Question',label:'Reply needed'},asks[1]],open:false});
+    eq([row()[0],/needsyou reply$/.test(e.feed.children[0].firstChild.className)],['Live',true],'no clock yet: the word stands in for it, and a question has its own mark');
+  }
   d.extra=true;paint(d,{id:'luna',items,open:false});
   eq([see(d.feed).map(r=>r[0]),see(d.rest),d.rest.hidden,d.more.textContent,d.more.attrs['aria-expanded']],[['q','l'],[['a','4m',''],['b','9m','']],false,'2 new','true'],
     'open: the first rows and the key stay where they were, the rest unfolds under it with its age');
