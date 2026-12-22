@@ -1,10 +1,12 @@
 'use strict';
 /* test/helpers/access-page.js — ONE STARNET WINDOW AND ONE STATION, for what the window says about an agent's access.
 
-   The window is the shipped code: app.js's access functions and its two Crew Access wiring lines, accessslider.js, and
-   harness.js's desk confirmation and api client. The station stubs the two routes they call (POST /api/roster and
-   GET /api/execution-profiles) with the real sidecar/crew-access.js, sidecar/deskproof.js and index.js deskGate behind
-   them, so a challenge, a wrong code and a confirmation that ran out are answered in the station's own words.
+   The window is the shipped code: app.js's access functions and its two Crew Access wiring lines, accessslider.js,
+   stationui.js's crew access control in Settings and in the dossier (over a stub of the few elements they touch), and
+   harness.js's desk confirmation and api client. The station stubs the three routes they call (POST /api/roster,
+   GET /api/execution-profiles and GET /api/toolsets) with the real sidecar/crew-access.js, sidecar/deskproof.js,
+   effective-toolsets.js and index.js deskGate behind them, so a challenge, a wrong code and a confirmation that ran out
+   are answered in the station's own words.
 
      const w = accessPage({ crew, mode: 'desktop' | 'browser', terminal: true })
        w.agent(id)              the window's live agent
@@ -16,8 +18,10 @@
        w.station.blocked        the station's own refusal of a crew change ('' = none)
        w.desk                   desktop: 'yes' | 'no' | async words => 'yes' | 'no'
        w.types                  browser: (code) => what the person types (null = cancel)
-       w.later(ms)              move the station's clock
-       w.posts, w.dialogs, w.notes */
+       w.later(ms)              move the clock (the station's, and the window's timers)
+       w.posts, w.dialogs, w.notes
+       w.permissions()          open Settings > Permissions: { word, note, error, asks, range, confirm(), cancel(), pick(i),
+                                slide(pos), hide(), show() }; w.dossier(id) opens that agent's dossier, with the same handle */
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -26,11 +30,14 @@ const { harnessApi } = require('./harness-api.js');
 const { applyCrewAccess } = require('../../sidecar/crew-access.js');
 const { makeDeskProof } = require('../../sidecar/deskproof.js');
 const respond = require('../../sidecar/respond.js');
-const CrewAccess = require('../../frontend/app/accessslider.js');
+const { effectiveToolsets } = require('../../sidecar/capability/effective-toolsets.js');
+const { CAP_REGISTRY } = require('../../sidecar/capability/registry.js');
 
 const read = rel => fs.readFileSync(path.join(__dirname, '..', '..', rel), 'utf8');
 const APP = read('frontend/app/app.js');
 const HARNESS = read('frontend/app/harness.js');
+const UI = read('frontend/app/stationui.js');
+const SLIDER = read('frontend/app/accessslider.js');
 const IPC = 'access-page-ipc-token-' + 'i'.repeat(40);
 
 // every app.js function an access change runs through; one that is not there yet is left out, so an old tree still runs
@@ -48,8 +55,48 @@ const WIRING = ['setCrewAccess', 'readCrewAccess'].map(name => {
 }).join(',\n');
 const DESK_SRC = functionSourceIn(HARNESS, 'deskConfirmation');
 if (!DESK_SRC) throw new Error('access-page helper: deskConfirmation was not found in frontend/app/harness.js');
+/* stationui.js: the Settings pane's crew access control, the dossier's, and the one crew refresh both hang off */
+const cut = (from, to) => {
+  const a = UI.indexOf(from), b = UI.indexOf(to, a);
+  if (a < 0 || b < 0) throw new Error('access-page helper: ' + from.trim() + ' was not found in frontend/app/stationui.js');
+  return UI.slice(a, b);
+};
+const line = start => cut(start, '\n');
+const lifted = name => {
+  const src = functionSourceIn(UI, name);
+  if (!src) throw new Error('access-page helper: ' + name + ' was not found in frontend/app/stationui.js');
+  return src + ';\n';
+};
+const UI_SRC = cut('  const STATION_POSTURES = [', '  // the fallback is the DEFAULT profile by id') + lifted('executionProfileId') + lifted('setRoster') +
+  (functionSourceIn(UI, 'recheckAccess') || 'function recheckAccess() {}') + '\n' + cut('  function loadEffectiveAccess(', '  function fileCard(') +
+  'function drawDossier(body, a) {\n' + cut("    const accWrap = body.querySelector('#ag-access-chips');", "    body.querySelectorAll('[data-away-open]')") + 'loadEffectiveAccess(body, a);\n}\n' +
+  'function openPermissions(postureWrap) {\nlet lastTruth = null, checking = true, readVersion = 0, flipping = false;\nconst paintPolicy = () => {}, repaintPerm = () => paintPostures();\n' +
+  lifted('activePosture') + lifted('applyPosture') + line('      const updateAccess = postureWrap && CrewAccess.mount(') + '\n' + lifted('paintPostures') + lifted('refreshExecutionProfiles') +
+  line('      repaintPermAgents = refreshExecutionProfiles;') + '\n' + line('      CrewAccess.watchSettings(postureWrap') + '\nrefreshExecutionProfiles();\n}\n';
 const makeGate = new Function('CLIENT_TOKEN', 'IN_PROCESS_REQUEST', 'apiauth', 'API_TOKEN', 'deskProof', 'deskWords', 'respondFail',
   sidecarTopLevelFunction('deskGate') + '\nreturn deskGate;');
+
+/* the few parts of an element the two controls touch, and an observer that hears a class or an attribute change */
+class Part extends EventTarget {
+  constructor(over) {
+    super();
+    const cls = new Set(), self = this;
+    const changed = () => { for (const fn of self.watchers.slice()) queueMicrotask(fn); };
+    Object.assign(this, { dataset: {}, attrs: {}, watchers: [], parts: {}, stops: [], style: { setProperty() {} }, textContent: '', isConnected: true, hidden: false,
+      classList: { toggle(c, on) { if (on === undefined ? cls.has(c) : !on) cls.delete(c); else cls.add(c); changed(); }, add: c => { cls.add(c); changed(); }, remove: c => { cls.delete(c); changed(); }, contains: c => cls.has(c) },
+      setAttribute(k, v) { this.attrs[k] = String(v); changed(); }, removeAttribute(k) { delete this.attrs[k]; changed(); }, hasAttribute(k) { return k in this.attrs; }, focus() {}, replaceChildren() {} }, over);
+  }
+  set innerHTML(html) { this.html = html; this.parts = {}; this.stops = []; }
+  get innerHTML() { return this.html || ''; }
+  querySelector(k) { return this.parts[k] || (this.parts[k] = new Part({ ownerDocument: {} })); }
+  querySelectorAll(k) { return k === '[data-posture]' ? (this.stops.length ? this.stops : (this.stops = [new Part(), new Part(), new Part()])) : []; }
+  fire(type, more) { return this.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), more)); }
+}
+class Watcher {
+  constructor(fn) { this.fn = fn; this.on = []; }
+  observe(el) { this.on.push(el); el.watchers.push(this.fn); }
+  disconnect() { for (const el of this.on) el.watchers = el.watchers.filter(f => f !== this.fn); this.on = []; }
+}
 
 function reply() {
   let status = 200, headers = {}, body = '';
@@ -62,7 +109,10 @@ function reply() {
 function accessPage({ crew, mode = 'desktop', terminal = true }) {
   const w = { posts: [], dialogs: [], notes: [], desk: 'yes', types: code => code };
   let clock = 1000000, printed = '';
-  w.later = ms => { clock += ms; };
+  let timers = [];
+  w.later = ms => { clock += ms; const due = timers.filter(t => t.at <= clock); timers = timers.filter(t => t.at > clock); for (const t of due) t.fn(); };
+  const setTimer = (fn, ms) => { const t = { fn, at: clock + (ms || 0) }; timers.push(t); return t; };
+  const clearTimer = t => { timers = timers.filter(x => x !== t); };
 
   // ---- the station ----
   const roster = new Map(crew.map(a => [a.id, { name: a.name, system: '', approvalMode: a.approvalMode, executionProfile: a.executionProfile, track: '' }]));
@@ -110,6 +160,11 @@ function accessPage({ crew, mode = 'desktop', terminal = true }) {
         json: (code, obj) => respond.json(res, code, obj), confirm: (scope, words) => gate(req, res, 'crew-access', scope, words),
         fullAccessReach: a => (a.approvalMode !== 'full' && a.executionProfile === 'trusted-project' ? 'this-computer' : a.executionProfile) });
     } else if (method === 'POST' && url === '/api/roster') takeRoster(req, res, body);
+    else if (method === 'GET' && url.startsWith('/api/toolsets?')) {
+      const agentId = new URL(url, 'http://station').searchParams.get('agent');
+      if (roster.has(agentId)) respond.json(res, 200, effectiveToolsets({ registry: CAP_REGISTRY, agentId, agent: roster.get(agentId), lead: true }));
+      else respond.fail(res, 404, 'unknown_agent', 'unknown agent');
+    }
     else respond.fail(res, 404, 'not_found', 'no such route');
     const out = res.response();
     if (station.after) await station.after(method, url, body);
@@ -131,6 +186,9 @@ function accessPage({ crew, mode = 'desktop', terminal = true }) {
   });
   const pageFetch = (url, init) => stationFetch(url, init).then(res => desk.settle(res, (id, code) => stationFetch(url,
     Object.assign({}, init, { headers: Object.assign({}, init && init.headers, { 'X-StarNet-Desk-Proof': id }, code ? { 'X-StarNet-Desk-Code': code } : {}) }))));
+  const slider = { module: { exports: {} }, U: { esc: s => String(s) }, RailIcons: { svg: () => '' }, MutationObserver: Watcher, setTimeout: setTimer, clearTimeout: clearTimer, Event };
+  vm.runInNewContext(SLIDER, slider, { filename: 'accessslider.js' });
+  const CrewAccess = slider.module.exports;
   const agents = new Map(crew.map(a => [a.id, Object.assign({ docs: { identity: 'You are ' + a.name + '.', purpose: 'Help.' } }, a)]));
   let live = '';
   const ctx = vm.createContext({
@@ -139,7 +197,7 @@ function accessPage({ crew, mode = 'desktop', terminal = true }) {
     Harness: { getProv: () => 'openrouter', api: harnessApi(pageFetch, { deskConfirm: desk, fetch: pageFetch }) },
     CloudSave: { revision: () => 1, writerId: () => 'win-1', markDegraded() {} },
     Chat: { setSystem: s => { live = s; }, refreshAgentIdentity() {} },
-    StationUI: { setRoster: list => { if (w.onRoster) w.onRoster(list); }, notify: (text, kind) => w.notes.push({ text, kind }) },
+    StationUI: { setRoster: list => ui.setRoster(list), recheckAccess: () => ui.recheckAccess(), notify: (text, kind) => w.notes.push({ text, kind }) },
     el: () => null, renderRail() {}, syncChannels() {},
     agentDocs: a => a.docs, baseIdentity: name => 'You are ' + name + '.', rosterClause: () => '', foundationClause: () => '',
     liveAgents: () => [...agents.values()], stationDefaultWire: () => ({ provider: 'openrouter' }), rosterRole: () => 'r', rosterTrack: () => '', effortSourceOf: () => ({})
@@ -151,6 +209,49 @@ function accessPage({ crew, mode = 'desktop', terminal = true }) {
     'this.out = { config: {\n' + WIRING + '\n}, app: { pushRoster, setAgentApproval, setAgentExecutionProfile, setAgentName, persist, composeSystemPrompt, approvalClause,\n' +
     '  saves: () => saves, pushed: () => lastRosterPush, focus: id => { agent = agents.get(id); } } };', ctx, { filename: 'app.js (access functions)' });
   Object.assign(w, ctx.out);
+
+  // ---- the two access controls ----
+  const seen = { term: null, chips: null };
+  const settings = { loaded: true };
+  const ui = vm.createContext({ CrewAccess, console: ctx.console, access: { config: w.config }, notify: (text, kind) => w.notes.push({ text, kind }), sfx() {}, esc: s => String(s), crewRender() {},
+    Harness: ctx.Harness, App: { configSynced: () => w.app.pushed() }, World: { heroCaps: () => [] }, PermissionsStore: { snapshot: () => settings, refresh: async () => settings },
+    document: { getElementById: id => (id === 'ag-access-chips' ? seen.chips : null) }, rerender: key => { if (key === 'agents' && seen.term) redraw(); } });
+  vm.runInContext('let present = [], sel = 0, repaintPermAgents = null; const open = {};\n' +
+    'const EXECUTION_PROFILE_DEFAULT = "station-gear", EXECUTION_PROFILES = ["safe-cell", "remote-ssh", "station-gear", "trusted-project", "this-computer"].map(id => ({ id }));\n' + UI_SRC +
+    'Object.assign(this, { openPermissions, drawDossier, crew: list => { present = list; }, shown: () => present[sel], show: id => { sel = present.findIndex(a => a.id === id); open.agents = {}; } });', ui, { filename: 'stationui.js (access controls)' });
+  ui.crew([...agents.values()]);
+  const place = () => { const term = new Part(), pane = new Part({ closest: () => term }); return { term, pane }; };
+  const control = (host, at) => {
+    const it = k => host().querySelector(k);
+    return { get word() { return it('.access-state').textContent; }, get error() { return it('.access-error').textContent; }, get range() { return it('input'); },
+      get note() { return it(Object.keys(host().parts).find(k => /access-note$/.test(k))).textContent; },
+      get asks() { return !it('.access-confirm').hidden; },
+      pick: i => host().querySelectorAll('[data-posture]')[i].fire('click', { detail: 1 }), slide: pos => { it('input').value = pos; it('input').fire('input'); it('input').fire('change'); },
+      confirm: () => it('[data-access-confirm]').fire('click'), cancel: () => it('[data-access-cancel]').fire('click'),
+      hide: () => at.pane.classList.add('con-sec-hidden'), show: () => at.pane.classList.remove('con-sec-hidden') };
+  };
+  w.redrawCrew = () => ui.setRoster([...agents.values()]);
+  w.permissions = () => {
+    const at = place(), host = new Part({ closest: k => (k === '.con-sec' ? at.pane : k === '.term' ? at.term : null), ownerDocument: {} });
+    ui.openPermissions(host);
+    return control(() => host, at);
+  };
+  function redraw() {
+    if (seen.chips) { seen.chips.isConnected = seen.body.isConnected = false; }
+    const card = new Part(), text = new Part();
+    text.hasAttribute = () => false; text.closest = () => null;
+    const chips = seen.chips = new Part({ closest: k => (k === '.con-sec' ? seen.at.pane : k === '.term' ? seen.at.term : card), ownerDocument: {} });
+    seen.text = text;
+    const body = seen.body = new Part();
+    body.querySelector = k => (k === '#ag-access-chips' ? chips : null);
+    body.querySelectorAll = k => (k === '[data-access-agent]' ? [text] : []);
+    ui.drawDossier(body, ui.shown());
+  }
+  w.dossier = id => {
+    seen.at = place(); seen.term = seen.at.term;
+    ui.show(id); redraw();
+    return Object.defineProperty(control(() => seen.chips, seen.at), 'abilities', { get: () => seen.text.innerHTML || seen.text.textContent });
+  };
   w.agent = id => agents.get(id);
   w.live = agents;
   w.held = id => roster.get(id);

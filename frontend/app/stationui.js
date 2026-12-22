@@ -2440,10 +2440,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     accessChips?.showAccess?.(null);
     let placed = [];
     try { placed = World.heroCaps(a.id).map(c => c.objectType); } catch (_) {}
-    Harness.api.get('/api/toolsets?agent=' + encodeURIComponent(a.id) + '&placed=' + encodeURIComponent(placed.join(',')))
+    // a rename redraws this dossier before the station has the new name: wait for the crew list, and ask again if another one overtakes the answer
+    let overtaken = () => false;
+    Promise.resolve(typeof App !== 'undefined' && App.configSynced && CrewAccess.quiet(App.configSynced)).then(since => { if (since) overtaken = since;
+      return Harness.api.get('/api/toolsets?agent=' + encodeURIComponent(a.id) + '&placed=' + encodeURIComponent(placed.join(','))); })
       .then(view => {
         if (!body.isConnected || body._accessRequest !== request) return;
-        if (!view || !view.authority || !Array.isArray(view.toolsets)) throw Error('Access unavailable');
+        if (overtaken() || !view || !view.authority || !Array.isArray(view.toolsets)) throw Error('Access unavailable');
         const authority = view.authority;
         if (authority.agentId !== a.id || authority.name !== String(a.name || a.id).slice(0,40) || !authority.profile ||
             ![null,'agent','station','environment'].includes(authority.source)) throw Error('Access changed');
@@ -2497,6 +2500,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         });
       }).catch(() => {
         if (!body.isConnected || body._accessRequest !== request) return;
+        if (overtaken()) { loadEffectiveAccess(body, a, fromSettings); return; }
         accessChips?.showAccess?.(null, '', true);
         if (profileTile) profileTile.textContent = 'unavailable';
         if (groupSummary) groupSummary.textContent = 'unavailable';
@@ -13116,6 +13120,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // leave it offering a flip for an agent that is gone.
     try { if (repaintPermAgents) repaintPermAgents(); } catch (_) {}
   }
+  // The crew list reached the station after a miss (app.js pushRoster): an access check that failed over it is made again.
+  // The Settings pane's own check refreshes an open dossier with it.
+  function recheckAccess() {
+    if (repaintPermAgents) repaintPermAgents();
+    else document.getElementById('ag-access-chips')?.refreshAccess?.();
+  }
 
   /* ============== ARCADE CABINET ==============
      Clicking an arcade cabinet in the world opens BREACH PROTOCOL — the playable
@@ -13208,7 +13218,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // GROWTH Tier 3: repaint the Settings AUTONOMY panel's EARNED badge if it is open (no-op otherwise — the paint fn
   // queries its own (possibly detached) host nodes, so a closed panel costs nothing). Called after a trust accept.
   const repaintAutonomy = () => { try { if (repaintAutonomyDial) repaintAutonomyDial(); } catch (_) {} };
-  return { init, enter, setRoster, leave, clearRunning, runningCount: () => runningAgents.size, isAgentRunning: (id) => agentLive(id), notify, warnIfStationLacksKey, settleNotifs, waitingNotifKeys, seenSession, storedWaits, settleStoredWait, flashSave, refreshSave: () => refreshSaveDurability(), offerPreservedSaves, openAgent, filterCrew, refreshCrew: () => crewTick(), openArcade, parkForHud, toggleWork, toggleTerm, openTerm, focusProvider, showTerm, showAgent, notifsMarkRead, notifsClear, badges, openDesk, closeTerm, rerender, invalidate, refreshBoard: refreshBoardLive, pokeQuests, setTheme, getTheme, setLook, lookNow, lookOptions, repaintAutonomy, initiativeLabel, refreshSystems, toggleFamily, familyOf, registerWindow, h, motionRestState, reseatToasts };
+  return { init, enter, setRoster, recheckAccess, leave, clearRunning, runningCount: () => runningAgents.size, isAgentRunning: (id) => agentLive(id), notify, warnIfStationLacksKey, settleNotifs, waitingNotifKeys, seenSession, storedWaits, settleStoredWait, flashSave, refreshSave: () => refreshSaveDurability(), offerPreservedSaves, openAgent, filterCrew, refreshCrew: () => crewTick(), openArcade, parkForHud, toggleWork, toggleTerm, openTerm, focusProvider, showTerm, showAgent, notifsMarkRead, notifsClear, badges, openDesk, closeTerm, rerender, invalidate, refreshBoard: refreshBoardLive, pokeQuests, setTheme, getTheme, setLook, lookNow, lookOptions, repaintAutonomy, initiativeLabel, refreshSystems, toggleFamily, familyOf, registerWindow, h, motionRestState, reseatToasts };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { visibleTerminalRect, clampTerminalSize };

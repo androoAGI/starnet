@@ -128,20 +128,31 @@ const CrewAccess = (() => {
     globalThis.document?.getElementById?.('rt-list')?.dispatchEvent?.(new Event('starnet:roster-saved'));
     return true;
   }
-  // restate(): the window rewrites the instructions of an agent whose access changed elsewhere.
-  async function readCrew(agents, valid, { api, liveAgents, accepted, synced, restate }) {
-    // A reopened pane can race a native dialog or an individual profile push.
-    // Only the newest read, on the same live objects, may reconcile the view.
+  // Wait for the access change and the crew list (synced()) on their way to the station. -> did another one start since?
+  // An answer read across one is about a crew that is gone: a rename redraws first and sends the new name right after.
+  async function quiet(synced) {
     if (pending) await pending;
     const sync = synced();
     await sync;
-    const { members, current } = snapshot(agents, liveAgents);
-    if (!valid() || !current()) return null;
-    const truth = await api.get('/api/execution-profiles');
-    const rows = verified(truth, members);
-    if (!rows || pending || sync !== synced() || !valid() || !current()) return null;
-    if (reflect(agents, rows, accepted())) restate?.();
-    return truth;
+    return () => !!pending || sync !== synced();
+  }
+  // restate(): the window rewrites the instructions of an agent whose access changed elsewhere.
+  async function readCrew(agents, valid, { api, liveAgents, accepted, synced, restate }) {
+    // A reopened pane can race a native dialog, a rename or an individual profile push, so an answer one of them
+    // overtook is asked for again. Only the newest read, on the same live objects, may reconcile the view.
+    for (let tries = 0; tries < 8; tries++) {
+      const overtaken = await quiet(synced);
+      if (overtaken()) continue;
+      const { members, current } = snapshot(agents, liveAgents);
+      if (!valid() || !current()) return null;
+      const truth = await api.get('/api/execution-profiles');
+      if (!valid()) return null;
+      if (overtaken() || !current()) continue;
+      const rows = verified(truth, members);
+      if (rows && reflect(agents, rows, accepted())) restate?.();
+      return rows && truth;
+    }
+    return null;
   }
   async function applyCrew(agents, choice, { api, liveAgents, accepted, persist, single = false }) {
     if (pending) return 'A crew access change is already pending.';
@@ -325,6 +336,6 @@ const CrewAccess = (() => {
       paint();
     };
   }
-  return { mount, applyCrew, readCrew, describe, reach, plan, watchSettings, readSettings, sameAuthority, reconcileOverrideNotices };
+  return { mount, applyCrew, readCrew, quiet, describe, reach, plan, watchSettings, readSettings, sameAuthority, reconcileOverrideNotices };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = CrewAccess;
