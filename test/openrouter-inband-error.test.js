@@ -71,30 +71,61 @@ const mk = fetch => makeOpenRouterProvider({ key: 'sk-or-v1-x', baseUrl: 'https:
     A.eq(String(plain && plain.message), 'openrouter http 401 — User not found.', 'pre-stream 401 sentence unchanged');
   }
   // 64dbe836: HTTP 200 with no error envelope. The explicit finish is enough, even after partial output.
+  // A reply that comes back malformed is asked for ONCE more, then a fallback model has its turn, then the run stops with
+  // the provider's reason (0.17 review D7: the first one ended the job, and a fallback was never tried). Nothing in it runs.
   const { runAgentLoop } = require('../sidecar/loop.js');
   const { makeCostEngine } = require('../sidecar/cost.js');
   const { makeOpenAICompatibleProvider } = require('../sidecar/providers/openai-compatible.js');
   const { friendlyError } = require('../frontend/app/friendlyerror.js');
+  const call = id => [{ index: 0, id, type: 'function', function: { name: 'note', arguments: '{}' } }];
+  const spent = (i, o) => ({ choices: [], usage: { prompt_tokens: i, completion_tokens: o } });
+  const BAD = [{ choices: [{ delta: { content: '' }, finish_reason: 'error', native_finish_reason: 'MALFORMED_FUNCTION_CALL' }] }, spent(9, 2)];
+  const BAD_PARTIAL = [{ choices: [{ delta: { content: 'Started', tool_calls: call('bad') }, finish_reason: 'error', native_finish_reason: 'MALFORMED_FUNCTION_CALL' }] }, spent(9, 2)];
+  const CALLS = [{ choices: [{ delta: { tool_calls: call('good') }, finish_reason: 'tool_calls' }] }, spent(5, 1)];
+  const GOOD = [{ choices: [{ delta: { content: 'Report finished.' }, finish_reason: 'stop' }] }, spent(7, 3)];
+  const tools = [{ type: 'function', function: { name: 'note', description: 'n', parameters: { type: 'object', properties: {} } } }];
+  // replies: what the model sends, one per call (the last repeats). backup: what a second model sends, when one is set.
+  const job = async (adapter, replies, backup, more) => {
+    const asked = [], events = [], ran = [];
+    const provider = adapter({ key: 'test', baseUrl: 'https://or.test/v1', fetch: async (url, init) => {
+      if (!init || !init.body) return new Response('{"data":[]}', { status: 200 });
+      const model = JSON.parse(init.body).model;
+      asked.push(model);
+      return sseFetch(model === 'backup/model' ? backup : replies[Math.min(asked.length, replies.length) - 1], [])(url, init);
+    } });
+    const result = await runAgentLoop(Object.assign({ provider, model: REQ.model, messages: REQ.messages.slice(), agentId: 'a', runId: 'r', tools,
+      cost: makeCostEngine({ priceOf: () => ({ in: 1, out: 2 }) }), signal: new AbortController().signal, fallbacks: backup ? [{ provider, model: 'backup/model' }] : [],
+      emit: (name, payload) => events.push({ name, payload }), dispatch: async c => { ran.push(c.id); return { content: 'ok', isError: false }; }, sleep: async () => {} }, more));
+    const of = name => events.filter(e => e.name === name).map(e => e.payload);
+    return { result, asked, ran, of, errors: of('agent.run.error'), booked: of('agent.cost').map(c => [c.model, c.tokensIn, c.tokensOut]), last: String(result.messages[result.messages.length - 1].content) };
+  };
+  const M = REQ.model;
   for (const adapter of [makeOpenRouterProvider, makeOpenAICompatibleProvider]) {
-    for (const partial of [false, true]) {
-      const calls = [], events = [];
-      const delta = partial ? { content: 'Started', tool_calls: [{ index: 0, id: 'c', function: { name: 'note', arguments: '{}' } }] } : { content: '' };
-      const chunks = [{ choices: [{ delta, finish_reason: 'error', native_finish_reason: 'MALFORMED_FUNCTION_CALL' }] }];
-      if (partial) chunks.push({ choices: [], usage: { prompt_tokens: 9, completion_tokens: 2 } });
-      const provider = adapter({ key: 'test', baseUrl: 'https://or.test/v1', fetch: sseFetch(chunks, calls) });
-      let dispatched = 0;
-      const result = await runAgentLoop({ provider, model: REQ.model, messages: REQ.messages.slice(), agentId: 'a', runId: 'r',
-        cost: makeCostEngine({ priceOf: () => ({ in: 1, out: 2 }) }), signal: new AbortController().signal,
-        emit: (name, payload) => events.push({ name, payload }), dispatch: async () => { dispatched++; }, sleep: async () => {} });
-      const errors = events.filter(e => e.name === 'agent.run.error').map(e => e.payload);
-      A.eq([result.reason, calls.length, dispatched, errors.length], ['error', 1, 0, 1], 'an explicit error never delivers, dispatches or retries');
-      A.ok(!events.some(e => e.name === 'iteration.refunded'), 'no empty refund');
-      A.ok(errors[0] && !errors[0].transient && /MALFORMED_FUNCTION_CALL/.test(friendlyError(errors[0]).userMessage), 'the user sees the provider reason');
-      if (partial) {
-        A.ok(events.some(e => e.name === 'agent.cost' && e.payload.tokensIn === 9 && e.payload.tokensOut === 2), 'the final usage-only chunk still counts');
-        A.ok(result.messages.some(m => m.role === 'assistant' && /Started/.test(m.content) && /interrupted/.test(m.content)), 'a partial reply is marked interrupted');
-      }
+    for (const bad of [BAD, BAD_PARTIAL]) {
+      const w = bad === BAD ? 'malformed, empty: ' : 'malformed, half said: ';
+      const once = await job(adapter, [CALLS, bad, GOOD]);
+      A.eq([once.result.reason, once.asked.length, once.last, once.errors.length], ['done', 3, 'Report finished.', 0], w + 'asked for again, and the job finishes');
+      A.eq(once.ran, ['good'], w + 'no call in it runs, and the step before it does not run again');
+      A.eq(once.booked, [[M, 5, 1], [M, 9, 2], [M, 7, 3]], w + 'both tries are booked');
+      A.eq(once.of('provider.retry').map(r => [r.reason, r.attempt, r.maxAttempts]), [['malformed_reply', 1, 1]], w + 'the wait line says why');
+      A.ok(!once.of('iteration.refunded').length, w + 'no empty refund');
+
+      const twice = await job(adapter, [bad]);
+      A.eq([twice.result.reason, twice.asked.length, twice.ran.length, twice.errors.length], ['error', 2, 0, 1], w + 'twice in a row stops the run, and nothing ran');
+      A.ok(!twice.errors[0].transient && /^The provider stopped this reply with an error \(MALFORMED_FUNCTION_CALL\)\. Try/.test(friendlyError(twice.errors[0]).userMessage), w + 'the user sees the provider reason');
+      A.eq(twice.booked, [[M, 9, 2], [M, 9, 2]], w + 'both tries are booked then too');
+      if (bad === BAD_PARTIAL) A.ok(/Started/.test(twice.last) && /interrupted/.test(twice.last), 'a partial reply is marked interrupted');
+
+      const saved = await job(adapter, [bad], GOOD);
+      A.eq([saved.result.reason, saved.asked, saved.last, saved.errors.length], ['done', [M, M, 'backup/model'], 'Report finished.', 0], w + 'twice in a row, then the fallback model answers');
+      A.eq(saved.booked, [[M, 9, 2], [M, 9, 2], ['backup/model', 7, 3]], w + 'all three are booked, each on its own model');
+      A.eq(saved.of('provider.fallback').map(f => [f.fromModel, f.toModel, f.rotate]), [[M, 'backup/model', false]], w + 'and the switch is said, with no key blamed');
+      const all = await job(adapter, [bad], bad);
+      A.eq([all.result.reason, all.asked, all.errors.length], ['error', [M, M, 'backup/model'], 1], w + 'a fallback that is malformed too ends it');
     }
+    const ac = new AbortController();
+    const stopped = await job(adapter, [BAD], null, { signal: ac.signal, sleep: async () => { ac.abort(); } });
+    A.eq([stopped.result.reason, stopped.asked.length, stopped.errors.length], ['cancelled', 1, 0], 'stopped before the second try: cancelled, not an error');
   }
   const { chatFinishEvent } = require('../sidecar/providers/provider.js');
   A.ok(!chatFinishEvent({ finish_reason: 'vendor_stop' }).finishError, 'unknown stops are not explicit errors');
