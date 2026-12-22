@@ -31,6 +31,7 @@ class El {
   hasAttribute(k) { return this.attrs.has(k); }
   removeAttribute(k) { this.attrs.delete(k); }
   get id() { return this.getAttribute('id') || ''; }
+  set id(v) { this.setAttribute('id', v); }
   get className() { return this.getAttribute('class') || ''; }
   set className(v) { this.setAttribute('class', v); }
   get classList() {
@@ -54,6 +55,8 @@ class El {
   set innerHTML(html) { this.empty(); this.markup = String(html); parse(this, this.markup); }
   empty() { for (const n of this.children) n.parentNode = null; this.nodes = []; }
   appendChild(n) { if (n.parentNode) n.parentNode.nodes.splice(n.parentNode.nodes.indexOf(n), 1); if (n instanceof El) n.parentNode = this; this.nodes.push(n); return n; }
+  append(...all) { for (const n of all) this.appendChild(n); }
+  insertBefore(n, ref) { this.appendChild(n); this.nodes.pop(); this.nodes.splice(this.nodes.indexOf(ref), 0, n); return n; }
   replaceWith(n) { const p = this.parentNode; if (n.parentNode) n.parentNode.nodes.splice(n.parentNode.nodes.indexOf(n), 1); p.nodes[p.nodes.indexOf(this)] = n; n.parentNode = p; this.parentNode = null; }
   contains(n) { for (; n; n = n.parentNode) if (n === this) return true; return false; }
   get isConnected() { return this.doc.documentElement.contains(this); }
@@ -95,13 +98,21 @@ function matches(el, sel) {
 function fits(el, part) {
   const nots = []; let seen = 0;
   const plain = part.replace(/:not\(([^)]*)\)/g, (_, x) => { nots.push(x); return ''; });
-  for (const t of plain.matchAll(/([a-z][\w-]*)|#([\w-]+)|\.([\w-]+)|\[([\w-]+)(?:="([^"]*)")?\]/gi)) {
+  for (const t of plain.matchAll(/([a-z][\w-]*)|#([\w-]+)|\.([\w-]+)|\[([\w-]+)(?:="?([^"\]]*)"?)?\]/gi)) {
     seen += t[0].length;
     if (t[1] && el.tagName !== t[1].toUpperCase() || t[2] && el.id !== t[2] || t[3] && !el.classList.contains(t[3]) ||
         t[4] && (!el.hasAttribute(t[4]) || t[5] != null && el.getAttribute(t[4]) !== t[5])) return false;
   }
   if (seen !== plain.length) throw Error('the test page cannot read the selector ' + part);
   return nots.every(x => !fits(el, x));
+}
+
+function page(html = '') {
+  const doc = { hidden: false, activeElement: null, addEventListener() {}, createElement: t => new El(t, doc), getElementById: id => doc.querySelector('#' + id) };
+  doc.documentElement = new El('html', doc);
+  doc.querySelector = s => doc.documentElement.querySelector(s);
+  doc.documentElement.innerHTML = html;
+  return doc;
 }
 
 /* ---- the window, on a station of its own ---- */
@@ -114,9 +125,7 @@ module.exports = function workWindow(opts = {}) {
     LineEdit: m('lineedit'), RoomStyles: m('roomstyles'), PropSprites: m('propsprites'), builder: m('stationbuilder'),
     heroId: 'agent', crew: demo.save.doc.agents };
   const st = env.WorldModel.create(demo.save.doc.station), room = demo.rooms.r3, R = m('workroutes');
-  const doc = { hidden: false, activeElement: null, addEventListener() {}, createElement: t => new El(t, doc), getElementById: id => doc.querySelector('#' + id) };
-  doc.documentElement = new El('html', doc);
-  doc.querySelector = s => doc.documentElement.querySelector(s);
+  const doc = page();
   const w = { st, env, room, rooms: demo.rooms, crew: env.crew, doc, jobs: new Map(), said: {}, posts: [], notes: [], shown: [], edits: [], closed: [], copied: [], pickedRoom: room };
   const list = st.rooms().filter(r => r.kind !== 'corridor' && r.name).map(r => ({ id: r.id, name: r.name, kind: 'room', crewIds: r.id === room ? ['orion', 'luna', 'sage'] : [] }));
   const answer = (url, body) => {
@@ -205,3 +214,4 @@ module.exports = function workWindow(opts = {}) {
     async settle() { for (let i = 0; i < 20; i++) await new Promise(setImmediate); }
   });
 };
+module.exports.page = page;   // the page alone, for a test that brings its own markup

@@ -8,6 +8,8 @@ const CrewRail = (() => {
   const pins=new Set(), expanded=new Set(), drawers=new Map();
   let left, stack, menu, rooms, tools, access, mode='', waiting=false, queued=false, roomKey, previous, initialized=false;
   let focused, scope, menuAgent, held, tail=0;
+  // The agent whose row you opened. The rail also marks the agent of the chat on screen, which nobody chose.
+  let chosen=null;
   // At the end of a long roster, browsers clamp scrollTop as soon as
   // content shrinks. Keep just the space below the pointer until the
   // user scrolls back, including while the active session list moves.
@@ -163,7 +165,7 @@ const CrewRail = (() => {
         if(!RoomScope.showsAgent(id)) RoomScope.setRoom(null,{pan:false});
         // Let a room change reset its old drawers before opening the match.
         requestAnimationFrame(()=>{
-          expanded.add(id); choose(id);
+          pick(id);
           rowFor(id)?.focus();
         });
         return;
@@ -175,7 +177,7 @@ const CrewRail = (() => {
         if(current()===id) choose(null);
         sync();return;
       }
-      expanded.add(id);choose(id);
+      pick(id);
     },true);
     document.addEventListener('keydown',event=>{
       if(event.key!=='Escape'||event.defaultPrevented||!left.classList.contains('cf-on') ||
@@ -197,6 +199,7 @@ const CrewRail = (() => {
     if(aid!==current()) App.filterRailByAgent(aid,true);
     else sync();
   }
+  function pick(aid) {expanded.add(aid);chosen=aid;choose(aid);}
   function talk(aid) {
     if(!left?.classList.contains('cf-on')) return false;
     if(mode) back(null,true);
@@ -214,14 +217,15 @@ const CrewRail = (() => {
     waiting=true; sync();
   }
   function back(picked,quiet=false) {
-    const p=previous, active=Workstreams.active();
+    const p=previous, active=Workstreams.active(), finding=mode==='find';
     const go=picked || (p && p.ws!==active?.id ? active : null);
     previous=null;
     mode=''; waiting=false;
     const search=$('ws-search');
     if(search?.value) {search.value='';search.dispatchEvent(new Event('input'));}
-    App.setRailView('sessions');
+    App.setRailView('sessions',{keepAgentFilter:finding});
     if(go) reveal(go);
+    else if(finding && chosen && !current()) chosen=null;   // every chat, asked for while searching
     else if(p?.aid && RoomScope.showsAgent(p.aid)) choose(p.aid);
     App.refreshRail(); sync();
     if(!quiet) requestAnimationFrame(()=>{
@@ -243,11 +247,13 @@ const CrewRail = (() => {
     if(mode && w && Workstreams.activeId()===id) back(w);
   }
   // Looking for something is not a room choice. The selected room stays, and
-  // with it whatever is open in Work.
+  // with it whatever is open in Work. So does the agent whose row is open.
   function browse(which) {
-    previous={aid:current(),all:which==='find',ws:Workstreams.activeId(),scroll:stack.scrollTop};
+    const aid=current(), find=which==='find';
+    if(aid!==chosen || !expanded.has(aid)) chosen=null;
+    previous={aid,all:find,ws:Workstreams.activeId(),scroll:stack.scrollTop};
     mode=which; rooms.hidden=true; waiting=false;
-    App.setRailView(which==='projects'?'projects':'sessions');
+    App.setRailView(find?'sessions':'projects',{keepAgentFilter:find && !!chosen});
     App.refreshRail(); sync();
     requestAnimationFrame(()=>{ if(which==='find') $('ws-search').focus(); });
   }
@@ -283,6 +289,8 @@ const CrewRail = (() => {
         });
       }
       if(e.target.closest('#ws-tab-sessions,#ws-tab-projects')) sync();
+      // This key goes away when pressed. Leave the keyboard in the search.
+      if(e.target.closest('#ws-agent-filter')) requestAnimationFrame(()=>$('ws-search').focus({preventScroll:true}));
       return;
     }
     const action=b.dataset.cf, a=tools.contains(b)?menuAgent:current();
@@ -361,7 +369,7 @@ const CrewRail = (() => {
     if(!row && !(e.key==='ArrowLeft' && e.target.closest('#workstreams .ws-row') && !e.target.closest('input'))) return;
     if(mode || e.altKey || e.metaKey || e.ctrlKey) return;
     if(row && e.key==='ArrowRight') {
-      expanded.add(row.dataset.agentId);choose(row.dataset.agentId);
+      pick(row.dataset.agentId);
       requestAnimationFrame(focusSessions);
     } else if(e.key==='ArrowLeft') {
       if(row && expanded.has(row.dataset.agentId)) {
@@ -665,6 +673,9 @@ const CrewRail = (() => {
     left.classList.toggle('cf-projects',mode==='projects');
     left.classList.toggle('cf-wait',waiting);
     menu.querySelector('[data-cf=back]').hidden=!mode;
+    // Whose chats a search covers, right above those chats.
+    const only=$('ws-agent-filter'), chats=$('ws-search-results');
+    if(only && only.nextElementSibling!==chats) chats.before(only);
     paintRooms();
     const nextScope=RoomScope.activeRoomId()||'';
     if(!mode && nextScope!==scope) {

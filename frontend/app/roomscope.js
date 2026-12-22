@@ -746,7 +746,6 @@
     ul.querySelectorAll('.crew-row[data-agent-id]').forEach(row => {
       const aid = row.dataset.agentId;
       const away = inRoom && !inRoom.has(aid);
-      row.hidden = !!away && aid !== 'agent';
       // Pinning varies with room focus. The role on the card does not.
       if (away && aid === 'agent') row.setAttribute('data-rs-overseer', '1');
       else row.removeAttribute('data-rs-overseer');
@@ -792,6 +791,8 @@
     if (activeRoom && (rs.length < 2 || !rs.some(r => r.id === activeRoom))) activeRoom = null;
     renderNavigation(rs);
     applyCrewFilter(rs);
+    // One owner hides rows: the crew list, which knows the room and what is typed in Search.
+    if (typeof StationUI !== 'undefined' && StationUI.refreshCrew) StationUI.refreshCrew();
     if (typeof World !== 'undefined' && World.setFocusRoom && lastFocus !== activeRoom) { lastFocus = activeRoom; World.setFocusRoom(activeRoom, { pan: false }); }
   }
 
