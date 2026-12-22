@@ -532,7 +532,6 @@ const asked = p => p.runs.map(r => r.asked);
   }
   for (const secrets of [agy(), own]) for (const [text, how] of [['/stop', 'typed'], ['stop', 'typed'], ['stop', 'corrected'], ['/stop', 'corrected']]) {
     // nothing runs any more, only kept messages are left: the stop is about those
-    if (secrets === own && how === 'corrected') continue;
     const what = 'N4: ' + secrets.provider + ', "' + text + '" ' + how + ': ';
     const { disk, p } = await kept(secrets, ['delete the folder', 'then the photo', 'and the list'], async (p, sent) => {
       const from = p.sends.length; p.hub.onInbound(how === 'typed' ? dm(text) : fix(sent[1], text, 5)); await quiet();
@@ -545,6 +544,16 @@ const asked = p => p.runs.map(r => r.asked);
     const from = p.sends.length; p.hub.onInbound(fix(sent[0], 'stop', 5)); await quiet();
     A.eq([p.sends.slice(from), p.pending()], [['Nothing is running for this chat right now.'], []], 'N4: the only kept message corrected to "stop" is not a job either');
   });
+  for (const group of [false, true]) {
+    // StarNet's own agents too: words corrected while they were only kept are never run
+    const say = (text, id, user) => (group ? { chatId: '-100', chatType: 'group', userId: user, text, messageId: id, ts: 1 } : dm(text));
+    const { disk, p } = await kept(own, [say('delete the folder', '900', 'ana'), say('tell the team', '901', 'ben')], async (p, sent) => {
+      p.hub.onInbound(fix(sent[0], 'keep the foldr', 5)); await quiet(); p.hub.onInbound(fix(sent[0], 'keep the folder', 6)); await quiet();
+    });
+    const q = boot(disk, { secrets: own }), done = q.hub._internals.recoverInbox(); await endAll(q, 5); await done;
+    A.eq([asked(p), asked(q).map(x => x.split('\n').pop().replace(/^.*?(keep|tell|delete)/, '$1')), asked(q).some(x => /edited/.test(x)), q.pending()], [[], ['keep the folder', 'tell the team'], false, []],
+      'N7: ' + (group ? 'in a group' : 'in a direct chat') + ', a kept message corrected for one of StarNet’s own agents runs once, as corrected, in its place'); q.hub.close();
+  }
   // ---- I. the line itself ----
   {
     let live = true;

@@ -937,21 +937,12 @@
       }
       return true;
     }
-    /* THE MESSAGE AN EDIT CORRECTS HAS NOT GONE YET: it waits behind an outside agent's job (next-turn.js), or is kept while an update or a
-       full lane holds that agent's chat. -> its receipt, whose place the edit takes; '' for every other edit. */
+    /* THE MESSAGE AN EDIT CORRECTS HAS NOT GONE YET: it waits behind an outside agent's job (next-turn.js), or an update or a full lane keeps
+       it, whoever it is for. -> its receipt, whose place the edit takes; '' for every other edit. */
     function corrects(msg) {
       const chatId = String(msg.chatId), id = String(msg.messageId == null ? '' : msg.messageId), inLine = nextTurn.waits(chatId, id);
       const row = id && delivery.ledger.pending(channel).find(r => r.chatId === chatId && !r.attempt && (inLine || r.deferred) && String(r.message.messageId) === id);
-      return row && (inLine || outsideChat(chatId)) ? row.id : '';
-    }
-    function outsideChat(chatId) {
-      const live = inflight.get(chatId);
-      if (live) return !!live.outside;
-      try {
-        const sec = secrets() || {}, rec = bindChats && typeof store.getChatRecord === 'function' ? store.getChatRecord(chatId) : null;
-        const to = currentBoundAgent(chatId, rec && AID_RE.test(String(rec.agentId || '')) ? String(rec.agentId) : null, sec);
-        return OutsideSteps.isOutside(String((configForCommand(to) || sec).provider || ''));
-      } catch (e) { failNote('channels.hub.outsideChat', e); return false; }
+      return row ? row.id : '';
     }
     const { deliver, close, onInbound, inboxId, withInbox, inboxIdsOf, recoverInbox, activeInbox, notModified } = delivery;
 
