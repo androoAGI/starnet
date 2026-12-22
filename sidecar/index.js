@@ -31464,6 +31464,9 @@ function serveInsights(req, res) {
     const agent = u.searchParams.get('agent');
     if (agent && refuseBadAgentId(res, agent)) return;
     const rows = agent ? runStore.list(agent, { limit: 1000 }) : runStore.all();   // agent-scoped or whole station
+    // internal=0 -> count the agent's own runs, as its run counter does: housekeeping (suggested tasks, summaries) runs under the
+    // lead's id and made RECORD count more runs than BRIEF. The default counts every run, so spend totals stay whole.
+    const counted = u.searchParams.get('internal') === '0' ? rows.filter(r => !r.internal) : rows;
     /* OUTCOME LEARNING (2026-08-30): the track record served alongside the usage fold, applied to THIS route's
        row scope (whole station, or ?agent=). Stated honestly (consistency sweep): this is the same PURE fold
        the prompt readers use, but deliberately NOT the same gate — insights is a telemetry display of the
@@ -31471,7 +31474,7 @@ function serveInsights(req, res) {
        is paused even though the prompts stop citing it. What a prompt may cite ≠ what the Commander may see. */
     let trackRecord = null;
     try { const rec = Outcomes.fold(rows.filter(r => runView('insights', r)), { now: Date.now(), verdicts: ratingVerdictMap() }); trackRecord = { decided: rec.decided, windowMs: rec.windowMs, patterns: Outcomes.summary(rec), lines: Outcomes.lines(rec) }; } catch (_) { trackRecord = null; }
-    json(200, Object.assign(foldInsights(rows, { nowMs: Date.now(), bucketMs: 3600000, buckets: 24 }), { trackRecord }));
+    json(200, Object.assign(foldInsights(counted, { nowMs: Date.now(), bucketMs: 3600000, buckets: 24 }), { trackRecord }));
   } catch (e) { json(500, readRouteFailure('insights', e)); }   // a zeroed fold would read as "0 runs, $0" — a fabricated telemetry claim
 }
 

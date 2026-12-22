@@ -246,6 +246,7 @@ html body.vx:not(.hud-mode) #screen-game #stage-wrap #stage-actions {
 #terms .term.agent-dossier .con-rail,
 #terms .term.agent-dossier .con-rail-top { min-width: 0; }
 #terms .term.agent-dossier .ag-item {
+  flex: none;   /* the list scrolls: a row squeezed to 36px drops a long name and its status onto the next row */
   min-width: 0; min-height: 36px; height: auto; padding-block: 6px; flex-wrap: wrap; gap: 3px 8px;
 }
 #terms .term.agent-dossier .ag-item-nm {
@@ -277,7 +278,6 @@ html body.vx:not(.hud-mode) #screen-game #stage-wrap #stage-actions {
   #terms .term.console:has(> .fam-tabs) .con-rail-item > .con-rail-glyph { display: none; }
   #terms .term.console:has(> .fam-tabs) .con-pane { min-height: 0; width: 100%; flex: 1 1 auto; }
   #terms .term.agent-dossier .ag-list { flex-direction: row; overflow-x: auto; max-height: 50px; }
-  #terms .term.agent-dossier .ag-item { flex: none; }
   /* On short windows, give the roster and search one row so all section tabs stay reachable. */
   @media (max-height: 830px) {
     #terms .term.console.agent-dossier .con-rail:has(.ag-item + .ag-item) {

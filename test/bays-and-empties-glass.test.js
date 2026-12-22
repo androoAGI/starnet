@@ -43,4 +43,20 @@ A.ok(/<span class="pe-glyph" aria-hidden="true"><svg viewBox="0 0 16 16"/.test(u
 A.ok(/font-size: 16px/.test(rule(app, '.proj-empty-hero b')) && /font-size: 14px/.test(rule(app, '.proj-empty-hero span')), '16px title over a 14px line');
 A.ok(!/text-shadow/.test(rule(app, '.proj-empty-hero .pe-glyph')), 'and no glow');
 
+/* 12-21 small slips Andrew kept noticing: one lock per cause */
+const metal = strip(read('frontend/css/crew-metal.css')), vec = strip(read('frontend/css/vector.css')), nav = strip(read('frontend/css/station-navigation.css'));
+A.ok(/@media \(max-height: 615px\) \{\s*& #chat-panel:has\(#cf-context:not\(\[hidden\]\)\)[^{]*:not\(:where\(\.hud-mode \*\)\) \{/.test(metal), 'the short-phone COMMS head never reaches the folded HUD');
+A.ok(/align-items: stretch/.test(rule(strip(read('frontend/css/glass-comms.css')), 'body.glass-demo #chat-panel .comms-identity')), 'the model line starts under the agent name in the HUD');
+A.ok(/flex: none/.test(rule(nav, '#terms .term.agent-dossier .ag-item')), 'a CREW roster row is never squeezed under a long name');
+A.ok(/& \.cmsg-starter-title \{\s*flex: 1 1 auto; min-width: 0;/.test(strip(read('frontend/css/comms-layout.css'))), 'starter words start on one edge and arrows end on one');
+A.ok(/\.term:not\(\.pw\) \.ob \.ob-addr > input\.ob-url \{ background: none !important; box-shadow: none !important; \}/.test(vec), 'one well round the browser address');
+A.ok(/flex: 1 1 100%/.test(rule(strip(read('frontend/css/refit-easy.css')), '.refit-overlay .refit-hotbar-wrap')), 'the conveyor pieces fill the panel');
+A.ok(!/ext-choice-icon" aria-hidden="true">[^$<]/.test(con) && (con.match(/ext-choice-icon" aria-hidden="true">\$\{RailIcons\.svg\('(terminal|puzzle)'\)\}/g) || []).length === 2, 'EXTENSIONS draws its icons');
+const icons = require('../frontend/app/railicons.js');
+A.ok(['terminal', 'puzzle'].every(n => icons.names.includes(n)), 'and both drawings exist');
+A.ok((con.match(/class="es-cta"[^>]*data-ab-to="catalog">⊞ OPEN SERVICES</g) || []).length === 2 && !/class="bb xs" data-ab-to="catalog"/.test(con), 'OPEN SERVICES is one key');
+A.ok(/\.sk-sw-track \{\s*border-color: transparent !important; border-radius: 999px !important;/.test(vec), 'every switch runs in a round track');
+const log = read('frontend/app/windows/logbook.js');
+A.ok(/filter\(r => r && !r\.internal\)/.test(log) && /api\/insights\?agent=' \+ encodeURIComponent\(agentId\) \+ '&internal=0'/.test(log), 'RECORD counts the runs BRIEF counts');
+
 A.report('bays-and-empties-glass.test');

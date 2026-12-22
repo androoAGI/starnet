@@ -45,6 +45,7 @@ const RailIcons = (() => {
     moon:     '<path d="M12.8 9.6A5.6 5.6 0 0 1 6.4 3.2a5.6 5.6 0 1 0 6.4 6.4z"/>',
     search:   '<circle cx="7" cy="7" r="4.4"/><path d="M10.3 10.3l3.4 3.4"/>',
     bag:      '<path d="M3 5.5h10l-.9 8.5H3.9z"/><path d="M5.8 5.5V4.4a2.2 2.2 0 0 1 4.4 0v1.1"/>',
+    terminal: '<path d="M2 3h12v10H2zM4.5 6l2 2-2 2M8 10h3.5"/>',
     puzzle:   '<path d="M2.5 5.2h3.1a1.6 1.6 0 1 1 3.2 0h3.1v3.1a1.6 1.6 0 1 1 0 3.2v2.7h-9.4z"/>'
   };
   // first match wins — specific words before generic ones

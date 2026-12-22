@@ -58,7 +58,8 @@
 .ext-choice > span:nth-child(2) { flex: 1; min-width: 0; }
 .ext-choice b { display: block; font-size: 17px; font-weight: normal; color: var(--ph-bright); }
 .ext-choice small { display: block; font-size: 13px; margin-top: 5px; color: var(--text); }
-.ext-choice-icon { font-size: 28px; color: var(--ph); }
+.ext-choice-icon { flex: none; color: var(--ph); }
+.ext-choice-icon svg { display: block; width: 28px; height: 28px; }
 .ext-choice:hover, .ext-choice[aria-expanded="true"] { border-color: var(--ph); background: var(--ui-face), var(--panel); }
 .ext-choice:focus-visible, .ext-details summary:focus-visible { outline: 1px solid var(--ph-bright); outline-offset: 3px; }
 .ext-editor { padding: 16px; margin: 12px 0 20px; border: 1px solid var(--ui-edge);

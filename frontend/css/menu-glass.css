@@ -239,6 +239,10 @@
   & #sk-lib .sk-ready.gear { color: var(--warn); }
   & #sk-lib .sk-switch { min-width: 48px; min-height: 40px; justify-content: center; cursor: pointer; }
   & #sk-lib .sk-sw-label { display: none; }
+  /* the size of the TOOLS switch one tab over (motion.css .set-row) */
+  & #sk-lib .sk-sw-track { width: 44px; height: 24px; }
+  & #sk-lib .sk-sw-knob { width: 18px; height: 18px; top: 2px; left: 2px; }
+  & #sk-lib .sk-switch.on .sk-sw-knob { left: 22px; }
   & #sk-lib .sk-switch:focus-visible, & #sk-lib .sk-expand:focus-visible { outline-offset: -3px; }
   & #sk-lib .sk-place-row { margin: 0 14px 12px; }
   & #sk-lib .sk-desc { margin: 0 0 12px; }

@@ -100,7 +100,7 @@
 
 /* ---- THE HAND (build.js, 2026-10-10): the Conveyors tab's HOTBAR — art + name, its key in the corner (the sentence is the hover tip),
    the glass key recipe (8px radius, the refit glass, matte, no glow) — and the four keys a finger needs (REMOVE · PICK UP · CORNER · ALT VIEW) */
-.refit-overlay .refit-hotbar-wrap { display: grid; gap: 6px; margin-bottom: 10px; }
+.refit-overlay .refit-hotbar-wrap { flex: 1 1 100%; min-width: 0; display: grid; gap: 6px; margin-bottom: 10px; }   /* the palette is a wrapping flex row: claim the column */
 .refit-overlay .refit-hotbar { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 6px; }
 .refit-overlay .refit-hotslot { position: relative; display: grid; justify-items: center; align-content: end; gap: 2px; min-width: 0; min-height: 66px; padding: 6px 4px 5px;
   border: 1px solid var(--refit-edge); border-radius: 8px; background: var(--refit-glass); color: var(--ph); cursor: pointer; font: inherit; box-shadow: none; text-shadow: none; }

@@ -676,9 +676,10 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
     }
     & #chat-panel:has(#cf-context:not([hidden])) > .cf-comms-head { min-height: 32px; margin-block: 7px 1px; }
     & #chat-panel:has(#cf-context:not([hidden])) #comms-idbar { padding-block: 2px !important; }
-    /* At very short heights share the top metal rail like the laptop. */
+    /* At very short heights share the top metal rail like the laptop. A phone only: the folded HUD is this narrow and short
+       too, and its head holds PIN and STATION with the view tabs under it, so there is no rail to share. */
     @media (max-height: 615px) {
-      & #chat-panel:has(#cf-context:not([hidden])):not(:has(#comms-idbar.ph-project)) {
+      & #chat-panel:has(#cf-context:not([hidden])):not(:has(#comms-idbar.ph-project)):not(:where(.hud-mode *)) {
         & > .cf-comms-head {
           flex: none; height: 43px; padding-right: 55% !important;
           &::after { width: 41%; }
