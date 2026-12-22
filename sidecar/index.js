@@ -14013,7 +14013,7 @@ const groupSessions = require('./group-sessions.js').makeGroupSessions({
         system: String(ident.system || '') + '\n' + ctx.system + input.suffix, messages: input.messages,
         projectRoot: input.projectRoot, initialTaint: input.initialTaint,
         runId, signal, emit, broadcast: true, streamId: g.id, sessionTitle: g.title,
-        isTask: Classify.isTaskDirective(g.messages.find(m => m.id === t.origin)?.content || ''), trigger: 'directive',
+        isTask: Classify.isTaskDirective(g.messages.find(m => m.id === t.origin)?.content || '', { priorAgentTurn: require('./group-sessions.js').askedBefore(g, t) }), trigger: 'directive',
         taskKey: 'stream:' + g.id, taskSource: 'interactive',
         // THE GROUP'S LEAD IS THE ORCHESTRATOR (2026-10-13): with lead:false here a lead asked to configure a conveyor had no
         // station tools and drove StarNet's own window by computer use for 21 minutes. The lead now holds the station kit
