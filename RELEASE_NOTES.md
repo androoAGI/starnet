@@ -7,7 +7,6 @@ StarNet 0.17.0 brings a new first meeting with your Overseer, redesigned station
 - **From 0.16.0:** let your agents finish before you press **Install update**. In 0.16.0, **Wait for agents** only closes the message. It does not wait. If the final save fails, the station stays open so you can retry. Keep that window open until your changes are saved.
 - **If you install by hand instead:** quitting 0.16.0 stops your schedules and goals, and they stay stopped after the update. Press **Resume automation** at the top of 0.17.0 to start them again. From 0.17.0 on, quitting no longer stops them.
 - **Your next update:** in 0.17.0, **Wait for agents** lets active runs finish, holds back new ones, saves a recovery point and then installs. Update Center names any files the recovery point had to leave out.
-- **Going back to 0.16.0 deletes part of your setup, for good.** It removes Gmail and chat triggers, and the new displays you placed. Folder and webhook triggers stay on without their conditions, so every file or call starts the workflow. Updating again does not bring any of this back. Save a **Recovery bundle** in Settings › App & Backup first. StarNet never offers 0.16.0 as an update, so this only happens if you reinstall it yourself.
 - **Enhanced** is the default screen style. You can switch to **Classic** if you prefer the earlier look. Smaller screens give more space to the conversation.
 - A workflow test can use your selected provider and its usual allowance. Review the model, tools and destination before you test or schedule a change. A model change can require fresh permission to run unattended.
 - **Crew Access** asks once for the listed changes. It leaves Autonomy and paused schedules alone. **Full Access** also covers the jobs your agents already run on their own. If a change cannot be verified, use **Check again** to read back the current settings.
@@ -52,3 +51,11 @@ StarNet 0.17.0 brings a new first meeting with your Overseer, redesigned station
 - Crew search, Build Mode and the Apps window fit smaller displays and larger text. If a provider sends back a broken reply, StarNet asks once more, then tries your fallback model or shows the failure. In Schedules, you can see when a model change has paused unattended access and review the grant.
 - Spending limits identify which account is paying. Approval prompts give more context about where outside content came from.
 - A file that disappears while a chat is being removed now gives a missing-file response. An empty file opens without requesting an invalid range.
+
+### If you go back to 0.16.0
+
+StarNet never offers 0.16.0 as an update. This only happens if you reinstall it yourself. Save a **Recovery bundle** in Settings › App & Backup first.
+
+- Your Gmail and chat triggers are removed, and so are the new displays you placed.
+- Folder and webhook triggers that use conditions lose them and are switched off.
+- Updating again does not bring any of this back.
