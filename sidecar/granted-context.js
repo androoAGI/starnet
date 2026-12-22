@@ -117,7 +117,8 @@ function instructionsOf(system) {
 // What a skill gives a run, for the binding: everything runtimeSkills.composeLoaded shows the model (its name, summary,
 // setup, body and support files, each file as its bytes: skills/file-bytes.js contentKey) and whether it is loadable at
 // all. SHA-256, not the guard's digestOf: that one is a 32-bit change detector (skills/gate.js says so), and a binding
-// the client key could match with a different body would bind nothing.
+// the client key could match with a different body would bind nothing. Stale is the aging clock, not content: a run that
+// uses a stale skill makes it active, so the two are one here too (skillstore.js digestCandidate).
 function skillDigest(skill) {
   if (!skill || typeof skill !== 'object') return '-';
   const str = v => (v == null ? '' : String(v));
@@ -125,7 +126,7 @@ function skillDigest(skill) {
     .map(f => [str(f.path), FileBytes.contentKey(f)])
     .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
   return crypto.createHash('sha256').update(JSON.stringify(['granted-skill/v1', str(skill.name), str(skill.summary), str(skill.setup),
-    str(skill.body), str(skill.state), !!skill.withheld, !!skill.pendingCandidate, files])).digest('hex').slice(0, 32);
+    str(skill.body), str(skill.state === 'stale' ? 'active' : skill.state), !!skill.withheld, !!skill.pendingCandidate, files])).digest('hex').slice(0, 32);
 }
 
 // skills: [[name, skillDigest]] ('-' for a name that does not resolve). The order is the routine's own (sorted here),

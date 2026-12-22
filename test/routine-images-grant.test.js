@@ -150,18 +150,30 @@ const imageCall = { name: 'image_generate', args: { prompt: 'a sunrise over the 
   A.ok(/can cost money and counts toward your spend caps/.test(panel), 'and it says the spend is real and capped');
   A.ok(/if \(\(body\.querySelector\('#rt-img'\) \|\| \{\}\)\.checked\) grants\.push\('studio'\);/.test(panel), 'a ticked box sends studio');
   A.ok(/\['#rt-term', '#rt-conn', '#rt-img'\]\.forEach/.test(panel), 'the images tick is never sticky across creates');
-  A.ok(/grantBadge\(grantsOf\.indexOf\('studio'\) >= 0, '▣ images'/.test(panel), 'a routine that may make images is badged on its row');
-  A.ok(/const canAllowImages = grantsOf\.indexOf\('studio'\) < 0 && !j\.noAgent;/.test(panel), 'ALLOW IMAGES shows only on a model routine that lacks it');
   A.ok(/data-act="allow-images"/.test(panel), 'the row key exists');
   const row = new Function('esc', 'human', 'runsLine', 'lastResult', 'spendLine', 'failureStreakLine', 'deliveryLine',
     A.fnBody(panel, 'function row(j)') + '\nreturn row;')(String, String, ...Array(5).fill(() => ''));
   const job = { id: 'j', nextFireAt: null, enabled: true, unattendedGrants: ['workbench', 'connectors'], wire: { model: 'new/model' } };
-  const active = row(job), paused = row({ ...job, grantModelUnconfirmed: true });
+  const pausedFor = (kind, missing, why) => ({ accessPaused: { kind, missing, why: why || 'it would run on new/model (openrouter), not the model its grants were given for' } });
+  const active = row(job), paused = row({ ...job, ...pausedFor('model', ['workbench', 'connectors']) });
   A.ok(/may run shell/.test(active) && /allow-images/.test(active) && !/access paused/.test(active), 'active access keeps its badges');
   A.ok(/scheduled/.test(paused) && /access paused/.test(paused) && /REVIEW ACCESS/.test(paused) && /REVOKE ACCESS/.test(paused), 'access alone is paused and both exits are available');
-  A.ok(!/may run shell|may call your|may make images|allow-images/.test(paused), 'paused access offers no active capability or new grant');
-  const both = row({ ...job, unattendedGrants: ['studio'], scriptChanged: true, grantModelUnconfirmed: true });
-  A.ok(/script changed/.test(both) && /access paused/.test(both) && !/may make images/.test(both), 'both changes remain visible without an active image badge');
+  A.ok(!/may run shell|may call your|may make images/.test(paused), 'paused access offers no active capability');
+  A.ok(/Runs without the terminal and your connected tools: it would run on new\/model/.test(paused) && /Press REVIEW ACCESS/.test(paused), 'its tip says what the run goes without, why, and the button');
+  const both = row({ ...job, unattendedGrants: ['studio'], scriptChanged: true, ...pausedFor('model', ['studio']) });
+  A.ok(/script changed/.test(both) && /access paused/.test(both) && !/may make images|allow-images/.test(both), 'both changes remain visible without an active image badge');
+  // 0.17 review C5, C6: the station says what the next run goes without (sidecar/routine-access.js); the card adds nothing of its own
+  const badge = html => (/⚠ (access paused[^<]*)</.exec(html) || [])[1] || '';
+  A.eq(['model', 'provider', 'instructions', 'unconfirmed', 'unread', 'held'].map(k => badge(row({ ...job, ...pausedFor(k, ['workbench']) }))),
+    ['model', 'provider', 'instructions', 'access', 'access', 'access'].map(w => 'access paused · review ' + w), 'the badge names what to review');
+  A.ok(!/Press REVIEW ACCESS/.test(row({ ...job, ...pausedFor('held', ['workbench'], 'StarNet cannot save permission changes right now. Restart StarNet to try again.') })), 'a station that cannot check its permissions says to restart, not to press a button that will refuse');
+  const part = row({ ...job, unattendedGrants: ['workbench', 'studio'], ...pausedFor('instructions', ['workbench']) });
+  A.ok(/access paused/.test(part) && /may make images/.test(part) && !/may run shell|allow-images/.test(part), 'images allowed on their own show beside the paused rest');
+  // ALLOW IMAGES: wherever the next run could not make one and a yes would change that
+  const offers = (over, more) => /allow-images/.test(row({ ...job, ...over, ...more }));
+  A.eq([offers({ unattendedGrants: [] }), offers({ unattendedGrants: ['studio'] }), offers({ unattendedGrants: ['workbench'] }, pausedFor('model', ['workbench'])),
+    offers({ unattendedGrants: ['workbench', 'studio'] }, pausedFor('model', ['workbench', 'studio'])), offers({ unattendedGrants: [], noAgent: true })], [true, false, true, true, false],
+    'ALLOW IMAGES shows while images are not in force, paused or not, and never on a script-only routine');
   const h = panel.slice(panel.indexOf("if (act === 'allow-images') {"), panel.indexOf("if (act === 'toggle') {"));
   A.ok(/if \(!btn\.dataset\.armed\)/.test(h), 'granting takes a deliberate second click');
   A.ok(/addGrants: \['studio'\]/.test(h), 'the row sends addGrants, never its own (possibly stale) grant list');

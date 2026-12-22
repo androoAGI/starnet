@@ -413,16 +413,22 @@
       const grantBadge = (on2, label, title) => on2
         ? ' <span class="mc-term-grant" title="' + esc(title) + '" style="color:var(--warn,var(--gold))">' + label + '</span>'
         : '';
-      const reviewAccess = !!(j.grantModelUnconfirmed || j.scriptChanged);
-      const termBadge = reviewAccess ?
-        grantBadge(!!j.grantModelUnconfirmed, '⚠ access paused · review model', 'Confirm unattended access for ' + (j.wire?.model || 'the current model') + ' or revoke it') +
-        grantBadge(!!j.scriptChanged, '⚠ script changed', 'Review this version before the script runs again') :
-        grantBadge(grantsOf.indexOf('workbench') >= 0, '⌘ terminal', 'this routine may run shell commands unattended') +
-        grantBadge(grantsOf.indexOf('connectors') >= 0, '⧉ connected tools', 'this routine may call your MCP connectors unattended') +
-        grantBadge(grantsOf.indexOf('studio') >= 0, '▣ images', 'this routine may make images unattended');
+      // WHAT THE NEXT RUN GETS (0.17 review C5, C6): the station names the access it would go without, by the rule the run itself follows; the
+      // rest is in force. A script that changed since it was allowed does not run at all.
+      const paused = j.accessPaused || null;
+      const inForce = g => !j.scriptChanged && grantsOf.indexOf(g) >= 0 && !(paused && paused.missing.indexOf(g) >= 0);
+      const termBadge =
+        (paused ? grantBadge(true, '⚠ access paused · review ' + (/^(?:model|provider|instructions)$/.test(paused.kind) ? paused.kind : 'access'),
+          'Runs without ' + paused.missing.map(g => ({ workbench: 'the terminal', connectors: 'your connected tools', studio: 'images' })[g] || g).join(' and ') + ': ' + paused.why
+          + (paused.kind === 'held' ? '' : '. Press REVIEW ACCESS to allow it again')) : '') +
+        grantBadge(!!j.scriptChanged, '⚠ script changed', 'Review this version before the script runs again') +
+        grantBadge(inForce('workbench'), '⌘ terminal', 'this routine may run shell commands unattended') +
+        grantBadge(inForce('connectors'), '⧉ connected tools', 'this routine may call your MCP connectors unattended') +
+        grantBadge(inForce('studio'), '▣ images', 'this routine may make images unattended');
       // a routine made from a chat (the agent's routine.create) carries no grant, and the create form is the only other
       // place one is set — so images can be allowed on the row itself. A script-only routine never calls a model.
-      const canAllowImages = grantsOf.indexOf('studio') < 0 && !j.noAgent;
+      // On one whose access is paused it gives back images alone; REVIEW ACCESS gives back all of it.
+      const canAllowImages = !inForce('studio') && !j.noAgent && !j.scriptChanged;
       const skillCount = Array.isArray(j.skills) ? j.skills.length : 0;
       const runtimeBadge =
         grantBadge(!!j.noAgent, '⚙ script only', 'this routine completes without calling a model') +
@@ -456,7 +462,7 @@
           ((completedOnce || stoppedOnce || failedOnce) ? '' : '<button class="bb xs" data-act="toggle">' + (on ? '⏸ DISABLE' : '▶ ENABLE') + '</button>') +
           '<button class="bb xs" data-act="history"' + (j.lastRunAt ? '' : ' disabled title="no runs yet"') + '>☰ HISTORY</button>' +
           '<span class="rt-access" style="display:contents">' +
-          (j.grantModelUnconfirmed ? '<button class="bb xs" data-act="review-access" data-tip="Review the current model, task and saved permissions before confirming">REVIEW ACCESS</button>' :
+          (paused ? '<button class="bb xs" data-act="review-access" data-tip="Review the current model, task and saved permissions before confirming">REVIEW ACCESS</button>' :
             j.scriptChanged ? '<button class="bb xs" data-act="allow-script" title="the script file changed since you allowed it; StarNet shows you the new version and asks you to confirm">✓ ALLOW THIS VERSION</button>' : '') +
           (grantsOf.length ? '<button class="bb xs" data-act="revoke" title="stop this routine using the terminal / your connected tools / making images">⌫ REVOKE ACCESS</button>' : '') +
           '</span>' +
@@ -464,7 +470,7 @@
           '<button class="bb xs" data-act="edit">✎ EDIT TASK</button>' +
           '<button class="bb xs" data-act="resched">◷ RESCHEDULE</button>' +
           '<span class="rt-image-access" style="display:contents">' +
-          (canAllowImages && !reviewAccess ? '<button class="bb xs" data-act="allow-images" title="let this routine make images with nobody approving each one — each picture can cost money and counts toward your spend caps">▣ ALLOW IMAGES</button>' : '') +
+          (canAllowImages ? '<button class="bb xs" data-act="allow-images" title="let this routine make images with nobody approving each one — each picture can cost money and counts toward your spend caps">▣ ALLOW IMAGES</button>' : '') +
           '</span>' +
           '<button class="bb xs danger" data-act="remove">✕ DELETE</button>' +
           '</div></details>' +

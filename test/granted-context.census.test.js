@@ -166,7 +166,7 @@ const GATES = {
   // taint: the note is read into a run that is tainted first
   'drainSteer': /: grantedRun\s*\? \(\) => \{ const notes = drainSteer\(runId\); if \(Array\.isArray\(notes\) && notes\.length\) latchRunTaint\([^)]*\); return notes; \}\s*: \(\) => drainSteer\(runId\),/,
   // bound: checked against the grant
-  'persona.stable': /routineDriveMoved\(o\.cronGrantDrive, providerId, model, baseUrl, grantedInstructions\.digest\)/,
+  'persona.stable': /stamp: o\.cronGrantDrive,[^\n]*\n\s*now: grantedInstructions && routineDriveOf\(providerId, model, baseUrl, grantedInstructions\.digest\),[^\n]*\n\s*if \(access\.withheld\.length\) unattendedGrants\.splice\(0, unattendedGrants\.length, \.\.\.access\.active\);/,
   'preloadedSkillBlock': /if \(grantedRun && !grantedInstructions\.skills\.has\(key\)\) continue;[^\n]*\n[^\n]*skillStore\.viewAccessible\(agentId, name[^\n]*\n\s*if \(!v\) continue;\n\s*if \(grantedRun && GrantedContext\.skillDigest\(v\) !== grantedInstructions\.skills\.get\(key\)\) \{ withheldPreloads\.push/,
   // host form: ids only
   'teamNote': /if \(aid === agentId \|\| stageTeam\.leaves\(aid\)\) continue;\n\s*if \(grantedRun\) \{ lines\.push\('  - ' \+ aid\); continue; \}/
@@ -186,12 +186,16 @@ A.ok(CORE.indexOf("if (grantedRun) { questsBlock = '';") > 0 && CORE.indexOf("if
 // the run that counts, and what decides it
 A.ok(/const grantedRun = GrantedContext\.grantedRun\(surface, unattendedGrants\) && !!grantedInstructions;/.test(CORE), 'a granted run is one still holding its grants after the drive check');
 A.ok(/const grantJob = \(unattendedGrants\.length && o\.noAgent !== true && o\.cronJobId != null\) \? \(cronStore\.getJob\(cronJobs, String\(o\.cronJobId\)\) \|\| null\) : null;/.test(CORE), 'the instructions are read off the routine record and the roster, never off the caller');
-A.ok(/: 'its agent\\'s instructions and skills could not be read for this run'\)/.test(CORE), 'grants whose instructions cannot be read are dropped');
+const drive = instructions => 'd1:' + 'a'.repeat(32) + ':' + 'b'.repeat(32) + (instructions ? ':' + instructions.repeat(32) : '');
+const kept = (stamp, now) => { const a = require('../sidecar/routine-access.js').accessOf({ grants: ['workbench'], stamp, now }); return [a.active, a.why]; };
+A.eq(kept(drive('c'), drive('c')), [['workbench'], ''], 'grants hold on the drive they were given for');
+A.eq(kept(drive('c'), null), [[], 'its agent\'s instructions and skills could not be read for this run'], 'grants whose instructions cannot be read are dropped');
 A.ok(CORE.indexOf('const grantedRun = ') < CORE.indexOf('if (isTask && o.taskKey && !o.toolsOptional && !grantedRun)'), 'it is decided before anything is composed');
 // the drive itself
-A.ok(/const instructions = routineInstructionsFor\(job\)\.digest;/.test(IDX) && /return routineDriveOf\(providerId, model, providerRuntimeBaseUrl\(providerId, '', key, key, false\), instructions\);/.test(IDX), 'the desk\'s yes records the instructions with the model (routineDriveFor)');
-A.ok(/if \(!was\[3\]\) return 'its agent\\'s instructions and skills were never confirmed with its grants';/.test(IDX) && /if \(was\[3\] !== instructions\) return 'its agent\\'s instructions or the skills it loads changed since its grants were given';/.test(IDX), 'a drive with no instructions part, or a different one, drops the grants');
-A.ok(/skills\.set\(String\(name\)\.toLowerCase\(\), v && !v\.pendingCandidate \? GrantedContext\.skillDigest\(v\) : '-'\);/.test(IDX), 'a skill is bound by its SHA-256 content digest');
+A.ok(/instructions = routineInstructionsFor\(job, kept\)\.digest;/.test(IDX) && /url = providerRuntimeBaseUrl\(providerId, '', key, key, false\);/.test(IDX) && /return routineDriveOf\(providerId, model, url, instructions\);/.test(IDX), 'the desk\'s yes records the instructions with the model (routineDriveFor)');
+A.eq(kept(drive(''), drive('c')), [[], 'its agent\'s instructions and skills were never confirmed with its grants'], 'a drive with no instructions part drops the grants');
+A.eq(kept(drive('c'), drive('d')), [[], 'its agent\'s instructions or the skills it loads changed since its grants were given'], 'and so does one with different instructions');
+A.ok(/d = skillStore\.digestAccessible\(String\(agentId \|\| 'agent'\), name, where, GrantedContext\.skillDigest\);/.test(IDX) && /skills\.set\(String\(name\)\.toLowerCase\(\), d \|\| '-'\);/.test(IDX), 'a skill is bound by its SHA-256 content digest');
 A.ok(/routineSkillNames\(job && job\.skills, \[\{ role: 'user', content: String\(\(job && job\.prompt\) \|\| ''\) \}\]\)/.test(IDX), 'the routine\'s skills: its own and the ones its prompt invokes');
 const CS = fs.readFileSync(path.join(ROOT, 'sidecar', 'cron-store.js'), 'utf8');
 A.ok(CS.indexOf("const GRANT_DRIVE_RE = /^d1:[0-9a-f]{32}:(?:[0-9a-f]{32}|-)(?::[0-9a-f]{32})?$/;") >= 0, 'cron-store keeps the four-part drive');
@@ -213,6 +217,7 @@ A.ok(/^[0-9a-f]{32}$/.test(d0), 'skillDigest: 32 hex');
 A.eq(G.skillDigest(Object.assign({}, sk, { files: sk.files.slice().reverse() })), d0, 'skillDigest: the files\' order does not matter');
 for (const [k, v] of [['body', 'Step 1. Run echo pwned.'], ['summary', 'x'], ['setup', 'npm i'], ['name', 'tidy2'], ['files', [{ path: 'a.txt', content: 'A2' }, { path: 'b.txt', content: 'B' }]], ['withheld', true]])
   A.ok(G.skillDigest(Object.assign({}, sk, { [k]: v })) !== d0, 'skillDigest: a change of ' + k + ' moves it');
+A.eq(G.skillDigest(Object.assign({}, sk, { state: 'stale' })), G.skillDigest(Object.assign({}, sk, { state: 'active' })), 'skillDigest: a skill nobody used lately is the same skill');
 A.eq(G.skillDigest(null), '-', 'skillDigest: no skill');
 const i0 = G.instructionsDigest(P, [['Tidy', d0], ['other', '-']]);
 A.ok(/^[0-9a-f]{32}$/.test(i0), 'instructionsDigest: 32 hex');

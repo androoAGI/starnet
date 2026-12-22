@@ -261,6 +261,7 @@
       // EDITABLE, so a patch never writes it; updateJob takes it from ctx.scriptDigest when the station records a yes.
       scriptDigest: SCRIPT_DIGEST_RE.test(String(spec.scriptDigest || '')) ? String(spec.scriptDigest) : null,
       // final review #2: set by the station only, like scriptDigest (not in EDITABLE; updateJob takes ctx.grantDrive)
+      // (imagesDrive, set the same way, only when images were allowed alone: routine-access.js)
       grantDrive: GRANT_DRIVE_RE.test(String(spec.grantDrive || '')) ? String(spec.grantDrive) : null,
       scriptTimeoutMs: spec.scriptTimeoutMs != null ? Math.min(120000, Math.max(1000, parseInt(spec.scriptTimeoutMs, 10) || 30000)) : 30000,
       workdir: spec.workdir != null ? String(spec.workdir) : null,
@@ -339,7 +340,8 @@
       const next = Object.assign({}, job);
       for (const k of EDITABLE) if (Object.prototype.hasOwnProperty.call(patch, k)) next[k] = patch[k];
       if (Object.prototype.hasOwnProperty.call(ctx, 'scriptDigest')) next.scriptDigest = SCRIPT_DIGEST_RE.test(String(ctx.scriptDigest || '')) ? String(ctx.scriptDigest) : null;
-      if (Object.prototype.hasOwnProperty.call(ctx, 'grantDrive')) next.grantDrive = GRANT_DRIVE_RE.test(String(ctx.grantDrive || '')) ? String(ctx.grantDrive) : null;
+      if (Object.prototype.hasOwnProperty.call(ctx, 'grantDrive')) { next.grantDrive = GRANT_DRIVE_RE.test(String(ctx.grantDrive || '')) ? String(ctx.grantDrive) : null; delete next.imagesDrive; }   // a yes for everything covers images too
+      if (GRANT_DRIVE_RE.test(String(ctx.imagesDrive || ''))) next.imagesDrive = String(ctx.imagesDrive);
       if (Object.prototype.hasOwnProperty.call(patch, 'misfire')) next.misfire = normMisfire(patch.misfire);
       // dockId: a safe id or nothing (a cleared/garbage value removes the key — the job fires at the entry dock)
       if (Object.prototype.hasOwnProperty.call(patch, 'dockId')) { if (ID_RE.test(String(patch.dockId == null ? '' : patch.dockId))) next.dockId = String(patch.dockId); else delete next.dockId; }

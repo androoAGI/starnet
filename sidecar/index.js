@@ -513,6 +513,7 @@ const { tailLines, loadBounded, rotateIfLarge, appendJsonlDurable } = require('.
 const { makeCronLock } = require('./cron-lock.js');         // G4.3: cross-process exactly-once advisory lock (O_EXCL+pid:nonce+stale-break)
 const { withDossier } = require('./dossierinject.js');     // Phase C: fold the Commander dossier into server-composed (cron) personas
 const GrantedContext = require('./granted-context.js');    // GHSA-2hpj NEW-1: what a desk-granted unattended run takes as instructions
+const RoutineAccess = require('./routine-access.js');      // what a schedule's next run really gets of the access saved on it (0.17 review C5, C6)
 const skillsCatalog = require('./skills/catalog.js');      // bundled capability-gated recipe library (parse/load/gate/compose)
 const { makeSkillPrefs } = require('./skills/prefs.js');   // persisted enable/disable choices for the recipe library
 const runtimeSkills = require('./skills/runtime.js');       // runtime-created skill index (metadata only)
@@ -7401,13 +7402,6 @@ function cronScriptStale(job) {
   const grants = Array.isArray(job && job.unattendedGrants) ? job.unattendedGrants : [];
   return !!(job && job.script && grants.length && (!job.scriptDigest || cronScriptDigest(job) !== job.scriptDigest));
 }
-// A grant binds the resolved model/provider, endpoint ('-' if unknown) and instructions. Only compare the model/provider here.
-function grantModelUnconfirmed(job, wire) {
-  if (!wire || !job.unattendedGrants?.length) return false;
-  const providerId = normalizeProvider(wire.provider || 'openrouter');
-  const model = chatModelId(providerId, String(wire.model || '').trim());
-  return !model || String(job.grantDrive || '').split(':')[1] !== routineDriveOf(providerId, model).split(':')[1];
-}
 const sha32 = s => crypto.createHash('sha256').update(String(s)).digest('hex').slice(0, 32);
 function routineDriveOf(providerId, model, baseUrl, instructions) {
   const pm = sha32(JSON.stringify([normalizeProvider(providerId || ''), String(model || '').trim()]));
@@ -7431,13 +7425,13 @@ function routineSkillNames(skills, messages) {
   return out;
 }
 // -> { instructions, digest, skills: Map(lowercased name -> content digest, '-' when it does not resolve) }: what a granted run of this agent is given
-function routineInstructions(agentId, skillNames, projectRoot) {
+function routineInstructions(agentId, skillNames, where) {
   const ident = agentRoster.get(String(agentId || 'agent'));
   const instructions = GrantedContext.instructionsOf(ident && ident.system);
   const skills = new Map();
   for (const name of (Array.isArray(skillNames) ? skillNames : [])) {
-    let v = null; try { v = skillStore.viewAccessible(String(agentId || 'agent'), name, { projectRoot: projectRoot || '' }); } catch (_) { v = null; }
-    skills.set(String(name).toLowerCase(), v && !v.pendingCandidate ? GrantedContext.skillDigest(v) : '-');
+    let d = ''; try { d = skillStore.digestAccessible(String(agentId || 'agent'), name, where, GrantedContext.skillDigest); } catch (_) { d = ''; }
+    skills.set(String(name).toLowerCase(), d || '-');
   }
   return { instructions, skills, digest: GrantedContext.instructionsDigest(instructions, [...skills]) };
 }
@@ -7460,8 +7454,9 @@ function routineSkillRootFor(job) {
   if (job && job.workdir) { try { return cronCanonicalWorkdir(job.workdir) || ''; } catch (_) { return ''; } }
   return '';
 }
-function routineInstructionsFor(job) {
-  return routineInstructions(job && job.agentId, routineSkillNames(job && job.skills, [{ role: 'user', content: String((job && job.prompt) || '') }]), routineSkillRootFor(job));
+function routineInstructionsFor(job, kept) {   // kept: the list's (GET /api/cron) skill digests, told by file date and size; a run, a yes and an edit read the files
+  const where = { kept: !!kept, get projectRoot() { return routineSkillRootFor(job); } };   // the folder is looked up only for a skill shared with one
+  return routineInstructions(job && job.agentId, routineSkillNames(job && job.skills, [{ role: 'user', content: String((job && job.prompt) || '') }]), where);
 }
 // the drive a routine resolves to now, as its run would (cron-driver and Run Now: cronWireFor, the station's own key)
 function routineDriveFor(job, opts) {
@@ -7470,22 +7465,25 @@ function routineDriveFor(job, opts) {
   const providerId = normalizeProvider(w.provider || 'openrouter');
   const model = chatModelId(providerId, String(w.model || '').trim());
   if (!model) return null;
-  const instructions = routineInstructionsFor(job).digest;
+  const kept = opts && opts.kept, instructions = routineInstructionsFor(job, kept).digest;   // kept: one list's Map, provider -> its endpoint
   if (opts && opts.endpoint === false) return routineDriveOf(providerId, model, '', instructions);
-  const key = providerRuntimeKey(providerId, '');
-  return routineDriveOf(providerId, model, providerRuntimeBaseUrl(providerId, '', key, key, false), instructions);
+  let url = kept && kept.get(providerId);
+  if (url === undefined) { const key = providerRuntimeKey(providerId, ''); url = providerRuntimeBaseUrl(providerId, '', key, key, false); if (kept) kept.set(providerId, url); }
+  return routineDriveOf(providerId, model, url, instructions);
 }
-// '' when the run's drive is the one the grant was given for, else why not (in the run's words)
-function routineDriveMoved(stamp, providerId, model, baseUrl, instructions) {
-  if (typeof stamp !== 'string' || !/^d1:[0-9a-f]{32}:(?:[0-9a-f]{32}|-)(?::[0-9a-f]{32})?$/.test(stamp)) return 'the model it runs on was never confirmed with its grants';
-  const now = routineDriveOf(providerId, model, baseUrl).split(':');
-  const was = stamp.split(':');
-  if (was[1] !== now[1]) return 'it would run on ' + String(model || 'another model').slice(0, 80) + ' (' + String(providerId || '').slice(0, 40) + '), not the model its grants were given for';
-  if (was[2] !== '-' && now[2] !== '-' && was[2] !== now[2]) return 'the endpoint its provider calls changed since its grants were given';
-  // GHSA-2hpj NEW-1: the agent's instructions and the routine's skills, as the desk saw them
-  if (!was[3]) return 'its agent\'s instructions and skills were never confirmed with its grants';
-  if (was[3] !== instructions) return 'its agent\'s instructions or the skills it loads changed since its grants were given';
-  return '';
+/* WHAT A SCHEDULE'S NEXT RUN GETS of the access saved on it, for the list and the edit route: the rule the run follows (routine-access.js), on the
+   drive it would run on. Full Access does all of it without saved access (on another machine: images), as a standing Always does images. */
+function routineAccessCovered(agentId) {
+  const policy = Authorize.resolvePreviewPolicy({ agentId, agentRoster, executionEnvironment, executionProfiles, makeRunAuthority, FULL_ACCESS, masterBypassOn });
+  return g => g === RoutineAccess.IMAGES ? policy.fullPowerNow() || grantsPermanent.has('studio:write') : policy.fullPowerNow() && !policy.remoteMachineNow();
+}
+function routineAccessFor(job, kept) {
+  const grants = Array.from(normalizeUnattendedGrants(job.unattendedGrants));
+  if (!grants.length) return RoutineAccess.accessOf({ grants });
+  const wire = routineWireRow(job) || {};
+  let now = null; try { now = routineDriveFor(job, { kept }) || 'no model'; } catch (e) { failNote('cron.grant-drive.instructions', e); }
+  return RoutineAccess.accessOf({ grants, held: authoritySeal.held, scriptOnly: job.noAgent === true, stamp: job.grantDrive, imagesStamp: job.imagesDrive,
+    now, model: wire.model, provider: wire.provider, covered: routineAccessCovered(String(job.agentId || 'agent')) });
 }
 // the first lines of the script, for the desk words: the yes is for what the person could read
 function cronScriptExcerpt(job) {
@@ -8724,7 +8722,7 @@ function cronAuthorityParts(jobs, legacy) {
       skills: Array.isArray(j.skills) ? j.skills : null, contextFrom: Array.isArray(j.contextFrom) ? j.contextFrom : null,
       runsLine: j.runsLine === true, scriptDigest: typeof j.scriptDigest === 'string' ? j.scriptDigest : null },
       legacy ? {} : { model: j.model == null ? null : String(j.model), provider: j.provider == null ? null : String(j.provider),
-        grantDrive: typeof j.grantDrive === 'string' ? j.grantDrive : null });
+        grantDrive: typeof j.grantDrive === 'string' ? j.grantDrive : null, ...(typeof j.imagesDrive === 'string' ? { imagesDrive: j.imagesDrive } : {}) });   // only a routine that has one: every seal made before it still verifies
     if (typeof j.notepad === 'string' && j.notepad && !j.notepadTaint) parts['notepad:' + j.id] = { notepad: j.notepad };
   }
   return parts;
@@ -18595,14 +18593,16 @@ function cronStateSnapshot(now) {
     maxPendingDeliveries: cronStore.MAX_PENDING_DELIVERIES };
 }
 
-function handleCronList(req, res) {
-  const snap = cronStateSnapshot(Date.now());
-  // Compare the resolved pair only: a list refresh never loads credentials, instructions or skills.
-  snap.jobs = snap.jobs.map(j => {
+async function handleCronList(req, res) {
+  const snap = cronStateSnapshot(Date.now()), kept = new Map();
+  let turn = Date.now();   // the first list after a start reads the schedules' skills from disk: other requests get a turn in between
+  for (const [i, j] of snap.jobs.entries()) {
     const t = (j && j.id) ? unattendedPerStart(j.meta && j.meta.workshop === true ? 'workshop' : 'routine', j.id) : null;
-    if (j && grantModelUnconfirmed(j, j.wire)) j.grantModelUnconfirmed = true;
-    return t ? Object.assign({}, j, { tokensPerFire: t }) : j;
-  });
+    const access = (j && j.id && j.unattendedGrants?.length) ? routineAccessFor(j, kept) : null;
+    if (access && access.missing.length) j.accessPaused = { kind: access.kind, why: access.why, missing: access.missing };   // the saved access the next run would go without (0.17 review C5, C6)
+    if (t) snap.jobs[i] = Object.assign({}, j, { tokensPerFire: t });
+    if (Date.now() - turn > 20) { await new Promise(setImmediate); turn = Date.now(); }
+  }
   res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(snap));
 }
@@ -19165,19 +19165,21 @@ function handleCronUpdate(req, res) {
        re-add a grant that was dropped since that row was drawn (an agent rewriting the task clears them all). */
     const addGrants = Array.isArray(body.addGrants) ? body.addGrants.map(g => String(g == null ? '' : g).trim()).filter(Boolean) : [];
     // New grants need a desk yes. Rewriting RUN_FIELDS drops old grants unless the desk explicitly keeps them.
-    // A changed script or model needs a fresh yes for every grant the changed routine would use.
+    // A changed script, or a drive that moved, needs a fresh yes for every grant it would use; images asked for alone (ALLOW IMAGES) get their own and give nothing else back.
     const keepGrants = body.keepGrants === true;
     const priorScope = job => routineGrantScope(job, [...normalizeUnattendedGrants(job?.unattendedGrants)].sort());
-    let confirmed = new Set(), confirmedDigest, confirmedDrive, confirmedBase;
+    let confirmed = new Set(), confirmedDigest, confirmedDrive, confirmedBase, imagesOnly = false;
     {
       const current = cronStore.getJob(cronJobs, id) || {};
       const held = new Set(normalizeUnattendedGrants(current.unattendedGrants));
       const wanted = addGrants.length
         ? new Set([...normalizeUnattendedGrants(Array.isArray(patch.unattendedGrants) ? patch.unattendedGrants : (current.unattendedGrants || []))].concat([...normalizeUnattendedGrants(addGrants)]))
         : (Object.prototype.hasOwnProperty.call(patch, 'unattendedGrants') ? normalizeUnattendedGrants(patch.unattendedGrants) : held);
-      const added = [...wanted].filter(g => !held.has(g)).sort();
+      const access = routineAccessFor(current), named = normalizeUnattendedGrants(addGrants);   // access asked for by name that it holds but runs without is asked for again
+      const added = [...wanted].filter(g => !held.has(g) || (named.has(g) && access.withheld.includes(g))).sort();
       const rewrite = cronStore.grantsRevokedByEdit(current, patch).length > 0;
-      const stale = cronScriptStale(current) || (held.size > 0 && grantModelUnconfirmed(current, routineWireRow(current)));
+      imagesOnly = !rewrite && !keepGrants && !cronScriptStale(current) && RoutineAccess.imagesAlone(added, [...held], access.withheld);
+      const stale = !imagesOnly && (cronScriptStale(current) || access.withheld.length > 0);
       const confirm = ((rewrite || stale) && keepGrants) || (stale && !rewrite && added.length) ? [...wanted].sort() : added;
       if (confirm.length) {
         if (authoritySeal.held) return json(409, { ok: false, error: authoritySeal.held });   // it could not be sealed (review 4a/4d)
@@ -19214,7 +19216,7 @@ function handleCronUpdate(req, res) {
         if (String(candidate.deliver || 'local').trim() === 'local' && candidate.attachToSession && !(candidate.origin && (candidate.origin.sessionId || candidate.origin.streamId))) throw new Error('follow-up needs a captured session origin');
         // review2 #3: the bytes the desk's yes was for, recorded with it
         let next = cronStore.updateJob(jobs, id, edit, Object.assign({ now: Date.now(), defaultTz: CRON_HOST_TZ }, confirmedDigest !== undefined ? { scriptDigest: confirmedDigest } : {},
-          confirmedDrive !== undefined ? { grantDrive: confirmedDrive } : {}));
+          confirmedDrive !== undefined ? { [imagesOnly ? 'imagesDrive' : 'grantDrive']: confirmedDrive } : {}));
         if (enabled === true) next = cronStore.resumeJob(next, id, { now: Date.now(), defaultTz: CRON_HOST_TZ });
         else if (enabled === false) next = cronStore.pauseJob(next, id);
         return next;
@@ -22496,13 +22498,12 @@ async function runOnceCore(o) {
   const grantJob = (unattendedGrants.length && o.noAgent !== true && o.cronJobId != null) ? (cronStore.getJob(cronJobs, String(o.cronJobId)) || null) : null;
   let grantedInstructions = null;
   if (grantJob && String(grantJob.agentId || 'agent') === String(agentId)) { try { grantedInstructions = routineInstructionsFor(grantJob); } catch (e) { failNote('cron.grant-drive.instructions', e); grantedInstructions = null; } }
-  const grantDriveMoved = (unattendedGrants.length && o.noAgent !== true)
-    ? (grantedInstructions ? routineDriveMoved(o.cronGrantDrive, providerId, model, baseUrl, grantedInstructions.digest) : 'its agent\'s instructions and skills could not be read for this run')
-    : '';
-  if (grantDriveMoved) {
-    unattendedGrants.length = 0;
-    console.warn('[cron] routine ' + String(o.cronJobId || '?') + ' runs without its unattended grants: ' + grantDriveMoved);
-    if (runNotices.length < 4) runNotices.push('this routine ran without its unattended grants: ' + grantDriveMoved + '. Grant them again in SCHEDULES (StarNet asks you to confirm)');
+  const access = RoutineAccess.accessOf({ grants: unattendedGrants, scriptOnly: o.noAgent === true, stamp: o.cronGrantDrive, imagesStamp: grantJob && grantJob.imagesDrive,
+    now: grantedInstructions && routineDriveOf(providerId, model, baseUrl, grantedInstructions.digest), model, provider: providerId, covered: unattendedGrants.length ? routineAccessCovered(agentId) : null });
+  if (access.withheld.length) unattendedGrants.splice(0, unattendedGrants.length, ...access.active);
+  if (access.missing.length) {
+    console.warn('[cron] routine ' + String(o.cronJobId || '?') + ' runs without its unattended grants: ' + access.why);
+    if (runNotices.length < 4) runNotices.push(RoutineAccess.notice(access));
     // review56 R2-4: a scheduled fire and Run Now pass no notices of their own, so the list was never bound above and this
     // one reached the console alone. Bound here, it rides the run's agent.run.start like every other run notice.
     runStartExtra.notices = runNotices;
