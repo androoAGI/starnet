@@ -964,6 +964,7 @@ test/composer-recall.test.js
 test/composer-drafts.test.js
 test/comms-station-lines.test.js
 test/comms-error-doors.test.js
+test/attach-chip-contrast.test.js
 test/chat-linkify.test.js
 test/chat-code-url-link.test.js
 test/chat-code-copy.test.js

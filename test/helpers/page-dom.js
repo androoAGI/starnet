@@ -139,8 +139,11 @@ function build(doc, html) {
   return root.childNodes.slice();
 }
 
-/* selectors: tag * #id .class [attr op "v"] :not() :is() :scope :empty :first-child :last-child :checked :disabled, with the four combinators */
+/* selectors: tag * #id .class [attr op "v"] :not() :is() :where() :has() :nth-child() :scope :root :empty :first-child :last-child :checked :disabled,
+   with the four combinators */
 const cache = new Map();
+/* the place of the bracket that closes the one at `at` */
+function closing(s, at) { let depth = 0, quote = ''; for (let i = at; i < s.length; i++) { const c = s[i]; if (quote) { if (c === '\\') i++; else if (c === quote) quote = ''; } else if (c === '"' || c === "'") quote = c; else if (c === '(' || c === '[' || c === '{') depth++; else if ((c === ')' || c === ']' || c === '}') && !--depth) return i; } return s.length; }
 function split(s, on) { const out = ['']; let depth = 0, quote = ''; for (const c of s) { if (quote) { if (c === quote) quote = ''; } else if (c === '"' || c === "'") quote = c; else if (c === '(' || c === '[') depth++; else if (c === ')' || c === ']') depth--; if (!depth && !quote && c === on) out.push(''); else out[out.length - 1] += c; } return out; }
 function parse(sel) {
   if (cache.has(sel)) return cache.get(sel);
@@ -150,7 +153,10 @@ function parse(sel) {
       const c = /^\s*([>+~])\s*|^\s+/.exec(rest);
       if (c && (parts.length || c[1])) { comb = c[1] || ' '; rest = rest.slice(c[0].length); }
       const tests = []; let m;
-      while ((m = /^(\*|[a-z][\w-]*|#[\w-]+|\.[\w-]+|\[\s*([\w-]+)\s*(?:([~|^$*]?=)\s*(?:"([^"]*)"|'([^']*)'|([^\]\s]+))\s*)?\]|::?([\w-]+)(?:\(((?:[^()]|\([^()]*\))*)\))?)/i.exec(rest))) { tests.push(m); rest = rest.slice(m[0].length); }
+      while ((m = /^(\*|[a-z][\w-]*|#[\w-]+|\.[\w-]+|\[\s*([\w-]+)\s*(?:([~|^$*]?=)\s*(?:"([^"]*)"|'([^']*)'|([^\]\s]+))\s*)?\]|::?([\w-]+))/i.exec(rest))) {
+        rest = rest.slice(m[0].length); tests.push(m);
+        if (m[7] && rest[0] === '(') { const end = closing(rest, 0); m[8] = rest.slice(1, end); rest = rest.slice(end + 1); }
+      }
       if (!tests.length) return null;   // something this small engine does not know: it matches nothing
       parts.push({ comb: parts.length || comb ? comb || ' ' : '', tests }); comb = '';
     }
@@ -171,6 +177,9 @@ function test(el, m, scope) {
   if (t[0] === ':') {
     switch (m[7]) {
       case 'not': return !parse(m[8]).some(s => matches(el, s, scope)); case 'is': case 'where': return parse(m[8]).some(s => matches(el, s, scope));
+      case 'has': return !!el.querySelector(m[8]); case 'root': return el === el.ownerDocument.documentElement;
+      case 'nth-child': { const n = /^\s*(?:([+-]?\d*)n)?\s*([+-]?\s*\d+)?\s*$/.exec(m[8].replace('odd', '2n+1').replace('even', '2n')); if (!n || !el.parentNode) return false;
+        const a = n[1] === undefined ? 0 : n[1] === '' || n[1] === '+' ? 1 : n[1] === '-' ? -1 : +n[1], off = el.parentNode.children.indexOf(el) + 1 - +(n[2] || '0').replace(/\s/g, ''); return a ? off / a >= 0 && off % a === 0 : off === 0; }
       case 'scope': return el === scope; case 'empty': return !el.childNodes.length; case 'checked': return el.checked; case 'disabled': return el.disabled;
       case 'first-child': return !el.previousElementSibling; case 'last-child': return !el.nextElementSibling; default: return false;
     }
@@ -202,4 +211,4 @@ function page(html) {
   return { window, document: doc };
 }
 
-module.exports = { page, event, Target, Element };
+module.exports = { page, event, Target, Element, split, closing, parse, matches };
