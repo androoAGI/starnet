@@ -81,9 +81,11 @@ const Composer = (() => {
   /* THE DRAFT of a chat: { at, parts: [{ text, files, again, asked }] }, one part for each message waiting its turn, one for a
      command the station is still answering (asked), and the box last. files = refs the station stores; again = names of files it
      never got (reading or uploading one ends with the page). The station save asks for it (Workstreams.serialize), so a draft is
-     exactly as old as the save it is in; one you have not opened since stays as it was, with its age. */
+     exactly as old as the save it is in; one you have not opened since stays as it was, with its age.
+     A save is plain text: a message that holds a key is left out of it. It stays as it is in its box, in this page only. */
   function draftOf(id) {
-    const o = given(id), parts = queue(id).concat(asked.filter(a => a.id === id && a.text).map(a => ({ text: a.text, files: [], asked: true })), o ? o.parts : held(id));
+    const o = given(id), all = queue(id).concat(asked.filter(a => a.id === id && a.text).map(a => ({ text: a.text, files: [], asked: true })), o ? o.parts : held(id));
+    const parts = all.flatMap((p, i) => !Workstreams.holdsKey(p.text) ? [p] : i < all.length - 1 ? [] : [{ text: '', files: [] }]);   // (the last one is the box itself)
     return parts.every(empty) ? null : parts.map(p => Object.assign({ text: p.text, files: p.files.filter(f => f.ref).map(f => f.ref), again: p.files.filter(f => !f.ref).map(f => f.lost || f.name) }, p.asked && { asked: true }));
   }
   const changed = w => JSON.stringify(draftOf(w.id)) !== JSON.stringify(w.draft ? w.draft.parts : null);

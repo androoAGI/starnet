@@ -990,12 +990,18 @@
     return { streamId: w.id, runIds: [...runIds], rowIds: [...rowIds].sort((a, b) => a - b), complete: !w.historyRef };
   }
 
-  const SECRET_RES = [
+  // KEY_RES: the shapes that name a key (the last two as in sidecar/context.js). A draft that holds one is never saved (composer.js).
+  // SECRET_RES: what an export and a search preview hide, any long hex too; in a draft that is a commit id or a checksum, ordinary text.
+  const KEY_RES = [
     /\bsk-[A-Za-z0-9_-]{16,}\b/g,
     /\b(?:xox[baprs]-|ghp_|gho_|github_pat_)[A-Za-z0-9_-]{10,}\b/g,
     /\bBearer\s+[A-Za-z0-9._-]{16,}\b/gi,
-    /\b[A-Fa-f0-9]{32,}\b/g
+    /\b(?:gsk_|xai-|pplx-)[A-Za-z0-9]{20,}\b/g,
+    /\bAIza[A-Za-z0-9_-]{35}/g
   ];
+  const SECRET_RES = KEY_RES.concat(/\b[A-Fa-f0-9]{32,}\b/g);
+  // a key has digits in it, words with dashes between them (sk-learn-how-to-use-it) have none
+  const holdsKey = text => KEY_RES.some(re => (String(text || '').match(re) || []).some(s => /\d/.test(s)));
   function scrubSecrets(s) {
     let out = String(s == null ? '' : s);
     for (const re of SECRET_RES) out = out.replace(re, '[redacted]');
@@ -1278,7 +1284,7 @@
     init, reset, serialize, all, list, search, searchIncomplete, setConnectorHandoff, connectorHandoff, automationOf, railGroups,
     exportConversation, clearConversation, attachmentRefs, attachmentInUse, runIdsOf,
     previewArchive, archivePreview, canUndo, undoLast,
-    create, editTask, TASK_MAX, startSession, isUntouched, watchUnsent, hasUnsent, adopt, get, active, activeId: getActiveId, generalId: getGeneralId, isHidden, homeOf, titleOf,
+    create, editTask, TASK_MAX, startSession, isUntouched, watchUnsent, hasUnsent, holdsKey, adopt, get, active, activeId: getActiveId, generalId: getGeneralId, isHidden, homeOf, titleOf,
     switch: switchTo, rename, setAgent, setLane, setProjectRoot, pin, archive, del, drop, removeByAgent, isDeleted, touch, markUnread, markRead, unread: isUnread,
     pruneRoutineSessions, isRoutineReceipt, awaitsCommander, ROUTINE_KEEP,
     autoTitle, retitle, deriveTitle, needsModelTitle, isLowSignal, titleBasis,

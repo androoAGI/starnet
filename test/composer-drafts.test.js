@@ -196,6 +196,28 @@ const PAUSED = 2400;   // longer than the pause in typing after which the statio
     p.type(''); await p.go(home.id); A.eq([routines.pruneQuiet(), there(p)], [1, [false, false]], 'once they are gone it goes too');
   }
 
+  { // a key you pasted and did not send is never written down: it stays in its box, while StarNet is open
+    const random = 'aB3dE5fG7hJ9kL2mN4pQ6rS8tU0vW1xY3zA'; let p = await open();   // 35 letters and digits
+    const nova = p.chat('Budget', 'agent'), mira = p.chat('Trip', 'mira'), written = text => [...p.disk.values()].some(v => v.includes(text));
+    for (const start of ['sk-or-v1-', 'sk-ant-api03-', 'gsk_', 'AIza', 'xai-', 'pplx-', 'ghp_', 'gho_', 'github_pat_', 'xoxb-', 'Bearer ']) {
+      const words = 'use this one: ' + start + random; await p.go(nova); p.type(words); p.App.persist(); await p.go(mira); p.App.persist();
+      const kept = [written(random), written('use this one')]; await p.go(nova);
+      A.eq([kept, p.box()], [[false, false], words], start + '… is in no save, and untouched in its box');
+    }
+    p = await p.reopen(); await p.go(nova.id); A.eq(p.box(), '', 'after a restart it is gone');
+    p.type('half of it'); p.App.persist(); A.eq(written('half of it'), true, 'words without a key are saved');
+    p.type('half of it gsk_' + random); p.App.persist(); A.eq([written('half of it'), written('gsk_')], [false, false], 'and leave the save again when a key joins them');
+
+    // a commit id, an md5, words with dashes: a draft like any other
+    const plain = 'look at ' + '9f8e7d6c5b'.repeat(4) + ', md5 ' + 'd41d8cd98f00b204'.repeat(2) + ', docs/sk-learn-how-to-use-it.md, notes/xai-grok-and-pplx-comparison-2026.md and what a bearer authentication-scheme is';
+    p.type(plain); p = await p.reopen(); await p.go(nova.id); A.eq(p.box(), plain, 'all of that is there after a restart');
+
+    // a waiting message with a key is left out the same way; what you were typing is not
+    p.type(''); await p.send('read the report'); p.type('/queue then use gsk_' + random); p.press('Escape'); await p.send(); p.type('and call Sam');
+    A.eq(p.pills().length, 1, 'it waits its turn'); p = await p.reopen(); await p.go(nova.id);
+    A.eq([p.box(), written('gsk_')], ['and call Sam', false], 'only what holds no key is back');
+  }
+
   { // a draft is saved whole, however long the queue made it
     let p = await open(); await p.go(p.chat('Budget', 'agent')); const long = 'x'.repeat(99999) + '.';
     await p.send('sum the list'); p.type('/queue ' + long); p.press('Escape'); await p.send(); p.type(long);
