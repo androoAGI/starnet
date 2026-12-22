@@ -52,6 +52,7 @@ const I = RemoteSessions._internals;
   A.ok(!busy.has('remote_forge_a1'), 'busy clears when the station says the run ended');
   A.eq(loads, ['remote_forge_a1'], 'the open session is reloaded so the reply appears');
   A.eq(ws.lastActiveAt, 9000, 'its last-active time is the run end');
+  A.eq(ws.lastReadAt, 9000, 'and it is read: the chat on screen is not unread when it is left');
   await I.sync(false);
   A.eq(loads.length, 1, 'an already-applied run end is not applied again');
 

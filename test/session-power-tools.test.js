@@ -205,4 +205,38 @@ A.ok(/U\.saveFile\(/.test(A.fnBody(app, 'function sessionDownload('))
   && /URL\.revokeObjectURL/.test(fs.readFileSync(path.join(__dirname, '../frontend/js/util.js'), 'utf8')),
   'session exports use the shared download owner, which releases its object URL');
 
-A.report('session-power-tools.test');
+/* A LONG CHAT EXPORTS WHOLE (0.17 sweep B9): GET /api/transcript answers at most 500 rows, whatever limit is asked, and the file
+   was those 500 without a word. The real export handler over a station of 1,300 rows: */
+(async () => {
+  const total = 1300, turns = Array.from({ length: total }, (_, i) => ({ rowId: i + 1, role: i % 2 ? 'assistant' : 'user', content: 'line ' + (i + 1) + '.' }));
+  const run = async (id, format, over = {}) => {
+    const files = [], notes = [], asked = [];
+    const get = async url => {
+      asked.push(url); if (over.fail && over.fail(url)) throw new Error('offline');
+      const q = new URL(url, 'http://x').searchParams, limit = Math.min(500, Number(q.get('limit')));
+      if (over.old || !q.has('after')) return { turns: (over.turns || turns).slice(-limit) };
+      const left = (over.turns || turns).filter(t => t.rowId > Number(q.get('after'))), page = left.slice(0, limit);
+      return { turns: page, cursor: { last: page.length ? page[page.length - 1].rowId : Number(q.get('after')), count: page.length, more: left.length > limit } };
+    };
+    const deps = { Workstreams: W, Harness: { api: { get } }, U: { saveFile: async f => { files.push(f); return { ok: true, line: 'saved' }; } }, SFX: { click() {}, bad() {} }, Chat: {},
+      StationUI: { notify: line => notes.push(line) }, GroupChat: over.GroupChat };
+    await new Function(...Object.keys(deps), A.fnBody(app, 'function sessionDownload(') + '\n' + A.fnBody(app, 'async function exportSession(') + '\nreturn exportSession;')(...Object.values(deps))(id, format);
+    return { text: files.length ? files[0].text : null, notes, asked };
+  };
+  const whole = await run('s17', 'json'), got = JSON.parse(whole.text);
+  A.eq([got.messages.length, got.messages[0].content, got.messages[total - 1].content], [total, 'line 1.', 'line 1300.'], 'all 1,300 messages, first to last, each once');
+  A.eq([got.complete, new Set(got.messages.map(m => m.content)).size], [undefined, total], 'a whole file makes no remark');
+  const short = await run('s17', 'json', { turns: turns.slice(0, 40) });
+  A.eq([JSON.parse(short.text).messages.length, short.asked.length <= 2], [40, true], 'a short chat costs one more small read at most');
+  const cut = o => /This file holds the last 500 messages[^\n]*could not be read/.test(o.text);
+  const lost = await run('s17', 'markdown', { fail: url => /after=/.test(url) });
+  A.ok(cut(lost) && /line 1300\./.test(lost.text) && !/line 800\./.test(lost.text), 'earlier messages that could not be read: the file says plainly that it is not whole');
+  A.eq(JSON.parse((await run('s17', 'json', { fail: url => /after=[1-9]/.test(url) })).text).complete, false, 'and so does the .json');
+  A.ok(cut(await run('s17', 'markdown', { old: true })), 'a station that cannot page says the same');
+  W.get('s18').conversationMode = 'group';
+  const group = await run('s18', 'markdown', { GroupChat: { exportBundle: async (id, format) => ({ text: id + ' as ' + format, filename: 'g.md', mime: 'text/markdown' }) } });
+  A.eq([group.text, group.asked], ['s18 as markdown', []], 'a group is written from its own record (group-page.test.js), never from the station\'s transcript of its agents');
+  const gone = await run('s18', 'markdown', { GroupChat: { exportBundle: async () => { throw new Error('offline'); } } });
+  A.eq([gone.text, gone.notes[0]], [null, 'conversation history could not be restored'], 'a group that cannot be read writes no file, and says so');
+  A.report('session-power-tools.test');
+})().catch(e => { console.error(e); process.exitCode = 1; });

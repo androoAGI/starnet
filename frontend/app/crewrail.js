@@ -181,6 +181,7 @@ const CrewRail = (() => {
     },true);
     document.addEventListener('keydown',event=>{
       if(event.key!=='Escape'||event.defaultPrevented||!left.classList.contains('cf-on') ||
+        (onTop() && !menu.contains(event.target) && event.target!==$('ws-search')) ||
         (!mode && !waiting && rooms.hidden) || !$('screen-game').classList.contains('active') ||
         document.querySelector('#terms .term:not(.term-suspended)') || (event.target.closest('input,textarea,[contenteditable]') && !menu.contains(event.target) && event.target!==$('ws-search'))) return;
       if(event.target===search && !mode && search.value) return;
@@ -194,6 +195,14 @@ const CrewRail = (() => {
     rooms.hidden=true;
     left.classList.add('cf-on');
     if(typeof CrewJobs!=='undefined') CrewJobs.init();
+  }
+  /* Escape closes the thing on top, and this panel's own step back comes last. The listener above sees the key before every other
+     one, so whatever is open over the station is named here and keeps the key (its own Escape is a plain bubble listener).
+     A key pressed in this panel's own menu or search stays this panel's. */
+  function onTop() {
+    return !!menuTrigger || $('screen-game').classList.contains('cinema') || typeof Build!=='undefined' && Build.isOpen() ||
+      typeof VoiceLive!=='undefined' && VoiceLive.isActive() || typeof Voice!=='undefined' && Voice.inVoiceMode() ||
+      !!document.querySelector('#model-dock:not([hidden]),.bb-group.open,.lw-card,.comms-lightbox');
   }
   function choose(aid) {
     if(aid!==current()) App.filterRailByAgent(aid,true);

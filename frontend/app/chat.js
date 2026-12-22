@@ -1614,7 +1614,7 @@ const Chat = (() => {
     closeSlash();
     if (cmd) { runSlash(cmd); return; }
     const nm = (t.match(/^\/(\S+)/) || ['', ''])[1];
-    localLine('Unknown command: /' + nm + '. Type "/" to browse commands, or /help.');
+    sayHere('Unknown command: /' + nm + '. Type "/" to browse commands, or /help.');
   }
   // Enter and Send share the same path, including uploads, slash commands and busy queues.
   async function submitComposer() {
@@ -2026,7 +2026,7 @@ const Chat = (() => {
       const nm = App.agentName(activeWs.agentId || 'agent');
       if (nm) name = nm;
     }
-    renderIdBar();
+    renderIdBar(); if (typeof GroupChat !== 'undefined' && GroupChat.crewChanged) GroupChat.crewChanged();   // an open group names its members in its header and on every reply
   }
   // wire the agent <select> once: a change hands off to App.selectAgent (switch/mint a stream bound to that
   // agent). Registered from init() so a re-init can't stack handlers.
@@ -3276,6 +3276,8 @@ const Chat = (() => {
     if (typeof Systems !== 'undefined' && Systems.noticeReply) { try { Systems.noticeReply(t); } catch (_) {} }   // door law: a station line naming a system brings it online
     return r.d;
   }
+  // a command's answer, where this chat shows one: a group hides the one-agent transcript and has a line of its own
+  function sayHere(t) { return activeWs?.conversationMode === 'group' && typeof GroupChat !== 'undefined' ? GroupChat.say(t) : localLine(t); }
   /* A SAVED station line (a history `sys` turn) replays in the same SYSTEM register the live line drew, so a note reads
      the same before and after a reload. It used to replay through toolLine — an agent row — and came back as a block of
      the agent's prose (old-UI review 10-26 #3, Andrew's "built while you were away" screenshot). A build session's older
@@ -10421,7 +10423,7 @@ const Chat = (() => {
     if (typeof Workstreams === 'undefined' || !Workstreams.switch) return localLine('Workstreams are not available yet.');
     const target = findWorkstreamRef(args);
     if (!String(args || '').trim()) return localLine(summarizeStreams());
-    if (!target) return localLine('No workstream matched "' + String(args || '').trim() + '". ' + summarizeStreams());
+    if (!target) return sayHere('No workstream matched "' + String(args || '').trim() + '". ' + summarizeStreams());
     const ws = Workstreams.switch(target.id);
     if (!ws) return localLine('Could not switch workstreams.');
     load(ws); refreshWorkflowViews();
@@ -11015,25 +11017,24 @@ const Chat = (() => {
       + (list.length ? '. Options: ' + list.map(p => p.id).join(', ') + '.' : '.'));
   }
   function yoloCommand(args) {
-    const a = activeAgent();
-    if (!a) return localLine('Approval mode is not available yet.');
+    const a = activeAgent(), ws = activeWs;
+    if (!a || typeof App === 'undefined' || !App.setApproval) return localLine('Approval mode is not available yet.');
     const raw = String(args || '').trim().toLowerCase();
-    const was = a.approvalMode === 'full' ? 'run without prompts' : 'ask first';
-    const want = raw ? /^(1|true|yes|on|full|yolo)$/i.test(raw) : a.approvalMode !== 'full';
-    const reachWas = String(a.executionProfile || '');
-    if (applyAgentPatch({ approvalMode: want ? 'full' : 'ask' })) {
-      // Full Power turned on takes the whole computer with it (app.js liftFenceForFullPower): the line says the reach moved
+    const want = raw ? /^(1|true|yes|on|full|yolo)$/i.test(raw) : a.approvalMode !== 'full', reachWas = String(a.executionProfile || '');
+    // State the TRANSITION, not just the resulting state: a bare /yolo TOGGLES, and "full access" alone read like a status report.
+    const was = a.approvalMode === 'full' ? 'run without prompts' : 'ask first', now = want ? 'run without prompts' : 'ask first';
+    if (was === now) return localLine('Approval mode unchanged: ' + now + '.');
+    // said from the station's answer, never from the click: the desk confirms Full Access first, and may refuse it
+    const done = (ok, why) => {
+      if (activeWs !== ws) return;
+      if (!ok) return localLine('Approval mode unchanged: ' + was + '. ' + (why || 'The station did not take the change.'));
+      // Full Power turned on takes the whole computer with it (app.js setAgentApproval): the line says the reach moved
       const lifted = want && reachWas !== 'this-computer' && String((activeAgent() || a).executionProfile || '') === 'this-computer';
-      // State the TRANSITION, not just the resulting state. A bare /yolo TOGGLES, so the old wording
-      // ("Approval mode: full access…") read like a status report when it had in fact just switched the
-      // approval gate off — the one setting where mistaking a change for a readout actually matters.
-      const now = want ? 'run without prompts' : 'ask first';
-      localLine(was === now
-        ? ('Approval mode unchanged: ' + now + '.')
-        : ('Approval mode: ' + was + ' → ' + now + '. ' + (want
-          ? 'The agent will NOT pause for approval prompts — /yolo off to restore them.' + (lifted ? ' Its reach is now THIS COMPUTER (the whole computer); to keep it to your project folders, pick TRUSTED PROJECT in its dossier.' : '')
-          : 'The agent will pause before gated actions.')));
-    } else localLine('Could not change approval mode.');
+      localLine('Approval mode: ' + was + ' → ' + now + '. ' + (want
+        ? 'The agent will NOT pause for approval prompts — /yolo off to restore them.' + (lifted ? ' Its reach is now THIS COMPUTER (the whole computer); to keep it to your project folders, pick TRUSTED PROJECT in its dossier.' : '')
+        : 'The agent will pause before gated actions.'));
+    };
+    if (!App.setApproval(a.id, want ? 'full' : 'ask', { done })) localLine('Could not change approval mode.');
   }
   /* ---- reasoning effort — a REAL dial, not a status readout.
      The old handler answered "Reasoning effort is not a separate StarNet toggle yet", which was simply false:
@@ -11212,7 +11213,7 @@ const Chat = (() => {
     const list = (typeof Recipes !== 'undefined' && Recipes.list) ? Recipes.list() : [];
     if (!raw) return localLine('Blueprints: ' + (list.length ? list.slice(0, 10).map(r => '/' + r.id).join(', ') : 'none') + '. Use /blueprint <name> to load one.');
     const r = recipeByRef(raw);
-    if (!r) return localLine('No blueprint matched "' + raw + '".');
+    if (!r) return sayHere('No blueprint matched "' + raw + '".');
     insertRecipe(r);
     localLine('Loaded blueprint ' + (r.name || r.id) + ' into the composer.');
   }
@@ -11715,6 +11716,7 @@ const Chat = (() => {
   async function runSlash(item) {
     if (!item) { closeSlash(); return; }
     const rawInput = input ? input.value : '';
+    if (activeWs?.conversationMode === 'group' && typeof GroupChat !== 'undefined' && GroupChat.slash(item, rawInput)) { closeSlash(); input.focus(); return; }   // decided there, by name
     // These local commands belong to the current chat. Validate before consuming its draft.
     if ((item.action === 'goal' || item.action === 'subgoal') && item.source !== 'skill' && typeof GoalLoop !== 'undefined') {
       const text = rawInput.trim().replace(/^\/\S+\s*/, '');
@@ -11736,7 +11738,7 @@ const Chat = (() => {
       // a skill command the station no longer offers: it was removed, pulled, or its gear isn't placed. Say that,
       // give the typed text back, and refresh the palette so the stale entry disappears.
       const why = slashDispatchRefusal.status === 409 ? 'its gear isn\'t placed for this agent right now' : 'that skill is no longer installed on this station';
-      localLine('/' + item.name + ' can\'t be used: ' + why + '. Type "/" to see the skills you have.');
+      sayHere('/' + item.name + ' can\'t be used: ' + why + '. Type "/" to see the skills you have.');
       if (rawInput) Composer.back(ws.id, rawInput);
       invalidateSlashCatalog(); warmSlashCatalog();
       return;
@@ -11748,7 +11750,7 @@ const Chat = (() => {
     // A dispatch:'server' command has NO local action by design. When the sidecar can't be reached it used to
     // throw on a null run() inside a bare catch — the command silently did nothing at all. Say so instead.
     if (typeof item.run !== 'function') {
-      localLine('/' + item.name + ' runs on the station, and the station did not answer just now — check the UPLINK indicator, then try again.');
+      sayHere('/' + item.name + ' runs on the station, and the station did not answer just now — check the UPLINK indicator, then try again.');
       return;
     }
     try { item.run(args); } catch (_) {}

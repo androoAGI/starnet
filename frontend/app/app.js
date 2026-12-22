@@ -603,7 +603,7 @@ const App = (() => {
        read still said full — and the next run went ahead unasked. Put back what the station still enforces, repaint,
        and say so. `recorded`: the station already persisted this posture itself (the permission card's FULL ACCESS). */
     if (!(opts && opts.recorded) && before !== next) Promise.resolve(pushed).then(ok => {
-      if (ok || a.approvalMode !== next) return;
+      if (opts && opts.done) opts.done(!!ok && a.approvalMode === next, ok ? '' : rosterRefusalWords()); if (ok || a.approvalMode !== next) return;   // done: what the station recorded, for /yolo's line
       a.approvalMode = before; if (liftedFence && a.executionProfile === 'this-computer') a.executionProfile = 'trusted-project'; persist();
       if (typeof StationUI === 'undefined') return;
       if (StationUI.setRoster) StationUI.setRoster(liveAgents());
@@ -5342,17 +5342,15 @@ const App = (() => {
   }
   // Export ONE named session from its row menu — never an implicit "the active one".
   async function exportSession(id, format) {
-    const w = Workstreams.get(id);
+    const w = Workstreams.get(id), group = !!w && w.conversationMode === 'group' && typeof GroupChat !== 'undefined';
     // a session whose rows are still packed is read back before it is written out: a file of the rows the page happens to hold would be a quiet partial copy
-    if (w && Workstreams.needsHydration(w) && typeof Chat !== 'undefined' && Chat.hydrateHistory) await Chat.hydrateHistory(w, { windowMs: 20000 });
-    // the station's DISPLAY view of the session (what it still shows after any delete); the page's copy is the fallback only for a session the station never held
-    let rows = null;
-    try {
-      const r = w && await Harness.api.get('/api/transcript?agent=' + encodeURIComponent(w.agentId || 'agent') + '&stream=' + encodeURIComponent(id) + '&limit=2000');
-      const j = r || null;
-      if (j && Array.isArray(j.turns) && j.turns.length) rows = j.turns;
-    } catch (_) { rows = null; }
-    const unread = !!w && !rows && Workstreams.needsHydration(w), bundle = w && !unread && Workstreams.exportConversation(id, format, rows ? { rows } : undefined);
+    if (w && !group && Workstreams.needsHydration(w) && typeof Chat !== 'undefined' && Chat.hydrateHistory) await Chat.hydrateHistory(w, { windowMs: 20000 });
+    // the station's DISPLAY view of the session, all of it (what it still shows after any delete); the page's copy is the fallback only
+    // for a session the station never held. A group is written from its own record, which names who said what.
+    let read = null;
+    try { read = w && (group ? await GroupChat.exportBundle(id, format) : await Workstreams.readForExport(w, url => Harness.api.get(url))); }
+    catch (_) { read = null; }
+    const unread = !!w && !read && (group || Workstreams.needsHydration(w)), bundle = group ? read : w && !unread && Workstreams.exportConversation(id, format, read || undefined);
     const receipt = unread ? { ok: false, line: 'conversation history could not be restored' } : await sessionDownload(bundle); if (receipt.ok) SFX.click(); else SFX.bad();
     if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify(receipt.line + (receipt.ok ? ' — hidden data and secrets excluded' : ''), receipt.ok ? '' : 'warn', undefined, { transient: true });
   }

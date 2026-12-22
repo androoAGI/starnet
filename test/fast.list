@@ -17,6 +17,7 @@ test/group-sessions.memory.test.js
 test/group-sessions.since.test.js
 test/group-poll-idle.test.js
 test/group-paint-index.test.js
+test/group-page.test.js
 test/save-serialize-once.test.js
 test/contract.test.js
 test/events-contract.test.js

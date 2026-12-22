@@ -70,6 +70,7 @@ const RemoteSessions = (() => {
     if (hasCh() && Channels.isBusy(id) && (busyMine.has(id) || !(Channels.runIdOf && Channels.runIdOf(id)))) Channels.end(id);
     busyMine.delete(id);
     if (Number(run.endedAt) > (Number(ws.lastActiveAt) || 0)) ws.lastActiveAt = Number(run.endedAt);
+    if (Workstreams.activeId && Workstreams.activeId() === id) ws.lastReadAt = Math.max(Number(ws.lastReadAt) || 0, Number(ws.lastActiveAt) || 0);   // on screen: read as it lands, not unread once it is left
     // on screen: the station's transcript is merged in now; elsewhere the normal open does it. #205: as a QUIET refresh
     // (Chat.refreshFromStation: debounced, only while the conversation is idle, the reader and the draft stay put), never a
     // reload that pinned the view to the bottom under someone reading (it waits out a run of the page's own itself); an older

@@ -152,8 +152,9 @@ const GroupChat = (() => {
     });
     return fold;
   }
+  function say(text) { notice = text; const line = $('gc-notice'); if (line && line.textContent !== text) line.textContent = text; return true; }
   function showError(e) {
-    notice = e.message || String(e); if ($('gc-notice')) $('gc-notice').textContent = notice;
+    say(e.message || String(e));
     // a direct chat has no group notice line on screen: say it where the Commander is looking
     if (active?.conversationMode !== 'group' && typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify(notice, 'bad');
   }
@@ -211,6 +212,7 @@ const GroupChat = (() => {
         if (Workstreams.setHistory) Workstreams.setHistory(ws, rows); else ws.history = rows;   // the backend's copy IS this chat's history: rows a saved history named are replaced with it, never kept beside it
         ws.runIds = g.turns.filter(t => t.runId).map(t => t.runId);
         ws.lastActiveAt = g.updatedAt;
+        if (Workstreams.activeId && Workstreams.activeId() === g.id) ws.lastReadAt = Math.max(ws.lastReadAt || 0, g.updatedAt || 0);   // on screen: read as it lands, like the open one-agent chat
         if (typeof Composer !== 'undefined') Composer.arrived(ws);
       }
     }
@@ -222,7 +224,13 @@ const GroupChat = (() => {
     const list = live.length ? live : roster;
     return list.filter(a => a && a.id).map(a => ({ id: a.id, name: String(a.name || a.id) }));
   }
-  function name(id) { return id === 'user' ? 'COMMANDER' : (roster.find(a => a.id === id)?.name || App.agents?.().find(a => a.id === id)?.name || id); }
+  // CREW's own name first: the backend's roster is a read behind, and a renamed agent has its new name at once
+  function name(id) { return id === 'user' ? 'COMMANDER' : ((typeof App !== 'undefined' && App.agents ? App.agents() || [] : []).find(a => a.id === id)?.name || roster.find(a => a.id === id)?.name || id); }
+  // an agent was renamed (Chat.refreshAgentIdentity): nothing in the group's own record moved, so it is painted again here
+  function crewChanged() {
+    if (!root || !group || group.id !== active?.id) return;
+    lastPaint = ''; paint(); recipientLabel(); setGroupPlaceholder();
+  }
   function colorOf(id) { const c = typeof App !== 'undefined' && App.agents ? App.agents().find(a => a.id === id)?.color : ''; return /^#[0-9a-f]{3,8}$/i.test(c || '') ? c : ''; }
   /* The group header: EVERY member by name in their roster colour (lead first), the count, and the + key (Andrew 10-04:
      "you cant even tell when the groupchat is there, it does not show all the agents"). No GROUP word in front of them —
@@ -714,6 +722,7 @@ const GroupChat = (() => {
   function stampOf(at) { const d = new Date(at); return at && !isNaN(d.getTime()) ? d : null; }
   const clockLabel = d => typeof Chat !== 'undefined' && Chat.clockLabel ? Chat.clockLabel(d) : d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   const breakLabel = d => typeof Chat !== 'undefined' && Chat.breakLabel ? Chat.breakLabel(d) : d.toDateString();
+  const folderName = root => String(root || '').split(/[\\/]/).filter(Boolean).pop() || String(root || '');
   /* The first line of every group transcript says what this is and who is in it — a station line in the COMMS
      vocabulary (a ruled line, [ tags ]), rebuilt from backend membership on every paint, so it can't go stale. */
   function masthead(g) {
@@ -725,9 +734,9 @@ const GroupChat = (() => {
       const em = h('span', { class: 'bc-name' }, name(id)); const c = colorOf(id); if (c) em.style.color = c; who.append(em);
     });
     stack.append(who, h('span', { class: 'bc-line gc-how' }, name(g.leadId) + ' leads · @name targets one agent'));
-    const folder = g.projectRoot || active?.projectRoot;
+    const folder = g.projectRoot || active?.projectRoot || g.projectGone?.root;
     if (folder) stack.append(h('span', { id: 'gc-project', class: 'bc-line', 'data-tip': folder },
-      'Project · ' + (folder.split(/[\\/]/).filter(Boolean).pop() || folder) + (g.projectRoot ? '' : ' · applies on next send')));
+      'Project · ' + folderName(folder) + (g.projectGone ? (g.projectGone.why === 'removed' ? ' · removed from PROJECTS' : ' · folder is gone') + ', this group works without it' : g.projectRoot ? '' : ' · applies on next send')));
     d.append(stack);
     return d;
   }
@@ -750,7 +759,7 @@ const GroupChat = (() => {
     const previous = new Map([...log.children].filter(n => n._gcKey).map(n => [n._gcKey, n]));
     const nodes = [];
     const keep = (key, sig, build) => { let n = previous.get(key); if (!n || n._gcSig !== sig) { n = build(); n._gcKey = key; n._gcSig = sig; } nodes.push(n); return n; };
-    keep('masthead', JSON.stringify([group.projectRoot, active.projectRoot, group.members, group.leadId, group.members.map(name), group.members.map(colorOf)]), () => masthead(group));
+    keep('masthead', JSON.stringify([group.projectRoot, active.projectRoot, group.projectGone, group.members, group.leadId, group.members.map(name), group.members.map(colorOf)]), () => masthead(group));
     /* Speaker on every reply. An agent's name is the reply affordance: click it and the next
        message goes to that agent (no button under every bubble). The agent's roster colour
        carries the rail and the name, so who-said-what reads at a glance across N speakers. */
@@ -768,7 +777,7 @@ const GroupChat = (() => {
       });
       return cp;
     };
-    let prevAt = 0, prevAuthor = null, prevClock = '';
+    let prevAt = 0, prevAuthor = null, prevClock = '', folderSaid = '';
     /* A STOP WHILE AN APPROVAL WAITED retires that card here, in the one-on-one card's words (live walk 2026-10-14: the card
        just vanished): right under the reply it interrupted, or — when the turn had said nothing — where the turn ended. */
     const retiredAt = new Map();   // message id -> turns whose unanswered approval follows it
@@ -902,6 +911,18 @@ const GroupChat = (() => {
         });
         prevAuthor = null;
       }
+      // the project folder was gone when these replies ran (sidecar group-sessions.js projectGone): said once, under the first
+      // message that found it so, and again only after a reply that had the folder
+      if (m.author === 'user') {
+        const ran = turnsByOrigin.get(m.id) || [], gone = ran.find(t => t.folderGone)?.folderGone || '';
+        if (gone && gone !== folderSaid) {
+          const at = folderName(group.projectGone?.root || group.projectRoot || active.projectRoot) || 'this project';
+          const say = gone === 'removed' ? '“' + at + '” was removed from PROJECTS. This group works without its folder.' : 'The project folder “' + at + '” is no longer there. This group works without it.';
+          keep('pf:' + m.id, say, () => h('div', { class: 'gc-transfer' }, say));
+          prevAuthor = null;
+        }
+        if (gone || ran.some(t => t.state === 'completed')) folderSaid = gone;
+      }
       // replies a PAUSE stopped before they ran (E-STOP, a restart, PAUSE — then a new message carried on): said under
       // the message they were for, with the one key that runs them now
       const unrun = m.author === 'user' ? (turnsByOrigin.get(m.id) || []).filter(t => t.state === 'stopped' && t.reason === 'Paused before it ran' && !retriedIds.has(t.id)) : [];
@@ -927,7 +948,7 @@ const GroupChat = (() => {
         row.append(h('span', { class: 'who' }, name(t.agentId).toUpperCase()), body); row._gcBody = body; return row;
       });
       const draftSig = JSON.stringify([t.draft || '', steps]);
-      if (n._gcBody && n._gcDraftSig !== draftSig) { n._gcDraftSig = draftSig; renderFlow(n._gcBody, t.draft || '', steps, fileRefs(group.id, t.agentId, 'draft:' + t.id, group.projectRoot), null, true); }
+      if (n._gcBody && n._gcDraftSig !== draftSig) { n._gcDraftSig = draftSig; renderFlow(n._gcBody, t.draft || '', steps, fileRefs(group.id, t.agentId, 'draft:' + t.id, t.folderGone ? undefined : group.projectRoot), null, true); }
     }
     for (let i = 0; i < nodes.length; i++) { const cur = log.children[i]; if (cur !== nodes[i]) log.insertBefore(nodes[i], cur || null); }
     while (log.children.length > nodes.length) log.lastElementChild.remove();
@@ -1200,7 +1221,8 @@ const GroupChat = (() => {
     const g = await api(general ? { op: 'create', id, members, leadId: lead, title, ...(ask ? { history: [{ role: 'user', content: ask.content, ts: ask.ts }], originalAgentId: lead } : {}), ...kick }
       // only the dialogue: the local markers (a run-failed / stopped line, a history-cap marker, a status line) are this
       // page's records, not anyone's words — imported, every member would read them as the lead's (chat.js historyWindowFrom)
-      : { op: 'create', id, conversionKey: origin.id, ...(origin.projectRoot ? { projectRoot: origin.projectRoot } : {}), history: (origin.history || []).filter(m => !(m && (m.truncated || m.sys || m.error))), originalAgentId: lead, members, leadId: lead, title, ...kick });
+      // anchored: this chat already works in that folder, so one that is gone does not refuse the group: it starts without it, and says so
+      : { op: 'create', id, conversionKey: origin.id, ...(origin.projectRoot ? { projectRoot: origin.projectRoot, anchored: true } : {}), history: (origin.history || []).filter(m => !(m && (m.truncated || m.sys || m.error))), originalAgentId: lead, members, leadId: lead, title, ...kick });
     adopt(g); save();
     const still = !active || active.id === origin.id;
     // the words and files in General's box travel with the conversation (any other chat keeps its id, so its box is already
@@ -1612,10 +1634,67 @@ const GroupChat = (() => {
       dialog.replaceChildren(h('p', { role: 'alert' }, e.message || String(e)), button('RETRY', () => { close(); return picker(true); }), button('CANCEL', close));
     }
   }
+  /* SLASH COMMANDS IN A GROUP (0.17 sweep B1). A group hides the one-agent transcript, so a command that answers there did its
+     work, or refused, where nobody could see it. EVERY built-in command is decided here, by its name:
+       true = it runs, its effect shows in a group (a chat opens, the message box fills, the work stops);
+       { bare } = it runs with words after it; without them the sentence is said;
+       false = it belongs to a chat with one agent; a sentence = refused, and what to do here instead.
+     A refusal is said on the group's own line and the typed text stays in the box. A command nobody decided is refused.
+     test/group-page.test.js holds this list against sidecar/slash.js and chat.js. */
+  const SLASH = Object.freeze({
+    new: true, clear: true, branch: true, stop: true, copy: true,
+    title: { bare: 'Type the new name after /title.' },
+    resume: { bare: 'Type the name of a chat after /resume, or pick it under its agent in CREW.' },
+    background: { bare: 'Type the work after /background. It starts in a chat of its own.' },
+    blueprint: { bare: 'Type the name of a blueprint after /blueprint.' },
+    yolo: 'Nothing changed. Access is set for each agent, in SYSTEM › SETTINGS › PERMISSIONS.',
+    model: 'Each agent has its own model. Change it in the agent’s CONFIG › MODEL.',
+    reasoning: 'Each agent has its own model and effort. Change them in the agent’s CONFIG › MODEL.',
+    fast: 'Each agent has its own model and effort. Change them in the agent’s CONFIG › MODEL.',
+    personality: 'Each agent has its own personality. Change it in the agent’s CONFIG › PERSONALITY.',
+    queue: 'Just send the message: it waits its turn while the agents work.',
+    steer: 'Just send the message: @name reaches one agent.',
+    retry: 'A reply that did not finish has its own RETRY key in this chat.',
+    history: 'The whole conversation is in this chat: scroll up.',
+    help: 'Type / to see the commands.',
+    goal: false, subgoal: false, loop: false, undo: false, compress: false, status: false, usage: false, save: false, agents: false,
+    whoami: false, insights: false, voice: false, tools: false, skills: false, memory: false, bundles: false, cron: false, routine: false,
+    away: false, suggestions: false, 'reload-mcp': false, 'reload-skills': false, debug: false, version: false
+  });
+  const slashRule = cmd => Object.prototype.hasOwnProperty.call(SLASH, cmd) ? SLASH[cmd] : undefined;
+  // chat.js runSlash asks before anything runs: true = said or done here, false = run it
+  function slash(item, raw) {
+    if (active?.conversationMode !== 'group' || item.source === 'recipe' || item.source === 'skill') return false;   // those two fill the message box
+    if (item.source === 'user') return say('Your own commands work in a chat with one agent.');
+    const words = String(raw || '').trim().replace(/^\/\S+\s*/, ''), rule = slashRule(item.name);
+    if (item.name === 'stop' && !isBusy()) return say('Nothing is running to stop.');   // stop-all would pause an idle group
+    if (rule === true || (rule && rule.bare && words)) {
+      say('');
+      if (item.name !== 'title') return false;
+      retitle(active.id, words, raw); return true;
+    }
+    return say(typeof rule === 'string' ? rule : rule ? rule.bare : '/' + item.name + ' works in a chat with one agent, not in a group.');
+  }
+  async function retitle(id, title, raw) {
+    try {
+      const control = typeof App !== 'undefined' && App.sessionControl;   // the rail's rename: this group's rename() first, then the rail, the title and the save
+      if (!(control && control.rename ? await control.rename(id, title) : await rename(id, title))) throw new Error('The name was not changed.');
+      const box = $('chat-input');
+      if (active?.id === id && box && box.value === raw) { box.value = ''; box.dispatchEvent?.(new Event('input')); }
+    } catch (e) { if (active?.id === id) showError(e); }
+  }
+  /* A GROUP'S EXPORT (0.17 sweep B9) is the group's own record: every message with who said it. The station's transcript of
+     this id holds only its agents' runs, so the export made from it left out the person's words and every name. */
+  async function exportBundle(id, format) {
+    const g = await api(null, '?id=' + encodeURIComponent(id));
+    const rows = g.messages.map(m => ({ role: m.author === 'user' ? 'user' : 'assistant', ...(m.author === 'user' ? {} : { speaker: name(m.author) }),
+      content: m.author === 'user' || typeof Fork === 'undefined' ? m.content : Fork.readable(m.content) }));
+    return Workstreams.exportConversation(id, format, { rows });
+  }
   async function rename(id, title) { const state = await api(null, '?id=' + encodeURIComponent(id)); await api({ op: 'configure', id, revision: state.revision, title }); return true; }
   // a group the backend already lost is already gone: deleting or archiving it must still finish on this side
   const goneOk = e => { if (!/not found/i.test(e.message || '')) throw e; };
   async function remove(id) { await api({ op: 'control', id, action: 'delete' }).catch(goneOk); states.delete(id); }
   async function pause(id) { await api({ op: 'control', id, action: 'pause' }).catch(goneOk); }
-  return { bind, sendText, discover, rename, remove, pause, isBusy, stop, mentionKey, mentionTargets, startWith, stateOf, attentionIds, membersOf: id => membersById.get(id) || null, addAgents, drainAfterRun };
+  return { bind, sendText, slash, slashRule, slashRules: () => SLASH, say, crewChanged, exportBundle, discover, rename, remove, pause, isBusy, stop, mentionKey, mentionTargets, startWith, stateOf, attentionIds, membersOf: id => membersById.get(id) || null, addAgents, drainAfterRun };
 })();

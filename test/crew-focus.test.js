@@ -338,6 +338,8 @@ ok(rows.every(r=>!r.classList.folded),'older chats open in place');
   ok(!rows({scope:'design',sessions:[]}).size,'another room cannot leak a question');
   const shared=rows({needs:[ask,{...ask,key:'ask:b'}],jobs:[{...job,wsId:'s',state:'needs'}]});
   eq(shared.get('orion')[0].job,'j','a separate held job survives a chat question');
+  const heldJob={...job,wsId:'s',state:'needs',held:true};
+  eq(rows({needs:[{key:'held:j',kind:'held',aid:'orion',what:'waits'}],jobs:[heldJob]}).get('orion').filter(x=>x.state==='needs').map(x=>x.job),['j'],'a held job is one row, though NEEDS YOU lists it too');
   const second=activity.page(shared.get('luna'),{...shared.get('luna')[1],slot:0});
   eq(second.rows.filter(x=>x.selected).map(x=>x.need),['ask:b'],'only the exact question stays selected');
   const p=activity.page(list);
@@ -350,6 +352,48 @@ ok(rows.every(r=>!r.classList.folded),'older chats open in place');
   eq(after.rows[1].state,'read','no lingering working label');
   eq(activity.page([list[0],list[2]]).rows[1].wsId,'print','next outstanding file takes the slot');
   ok(!railSource.includes("button('needs',"),'no separate Crew inbox control');
+}
+
+/* ESCAPE CLOSES THE THING ON TOP (0.17 sweep B3). The crew panel reads the key first (capture), so with a project, the room list or
+   the waiting view open it stepped back itself and stopped the key: cinema, Build, voice, the model picker or a dock menu stayed on.
+   The real listener, over each of them. */
+{
+  const src=fs.readFileSync(path.join(__dirname,'../frontend/app/crewrail.js'),'utf8'), {fnBody}=require('./_assert.js');
+  const listener=fnBody(src,"document.addEventListener('keydown',event=>{");
+  const press=(over={},at={})=>{
+    const did=[], marks=[];
+    const body={closest:()=>null}, field={closest:s=>/input/.test(s)?field:null};
+    const target=at.own?field:body;
+    const on=new Set(over.classes||[]);
+    const $=id=>({'screen-game':{classList:{contains:c=>c==='active'||on.has(c)}},'ws-search':at.own?field:{}})[id];
+    const document={addEventListener:(_t,fn)=>{document.fn=fn;},querySelector:s=>(over.shown||[]).some(x=>s.split(',').some(p=>p.trim()===x))?{}:null};
+    const rooms={hidden:!over.rooms}, menu={contains:()=>false,querySelector:()=>({focus(){}})};
+    new Function('document','left','rooms','menu','search','$','sync','back','Build','Voice','VoiceLive','onTop','let mode='+JSON.stringify(over.mode||'')+',waiting='+!!over.waiting+';'+
+      listener+',true);')(document,{classList:{contains:()=>true}},rooms,menu,at.own?field:{},$,()=>did.push('sync'),()=>did.push('back'),undefined,undefined,undefined,
+      new Function('$','document','Build','Voice','VoiceLive','menuTrigger',fnBody(src,'function onTop(')+'\nreturn onTop;')($,document,over.Build,over.Voice,over.VoiceLive,over.menuTrigger));
+    document.fn({key:'Escape',defaultPrevented:false,target,preventDefault:()=>marks.push('used'),stopPropagation:()=>marks.push('stopped')});
+    return [did.length>0,marks.length>0];
+  };
+  const crew=[true,true], yields=[false,false];
+  for(const view of [{mode:'projects'},{rooms:true},{waiting:true}]) {
+    const w=JSON.stringify(view);
+    eq(press(view),crew,w+': with nothing over it, Escape steps the crew panel back');
+    eq(press({...view,classes:['cinema']}),yields,w+': cinema closes first');
+    eq(press({...view,Build:{isOpen:()=>true}}),yields,w+': Build has the key first');
+    eq(press({...view,VoiceLive:{isActive:()=>true}}),yields,w+': live voice ends first');
+    eq(press({...view,Voice:{inVoiceMode:()=>true}}),yields,w+': hands-free ends first');
+    for(const s of ['#model-dock:not([hidden])','.bb-group.open','.lw-card','.comms-lightbox'])
+      eq(press({...view,shown:[s]}),yields,w+': '+s+' closes first');
+    eq(press({...view,menuTrigger:{}}),yields,w+': an agent’s own menu closes first');
+    eq(press({...view,Build:{isOpen:()=>false},Voice:{inVoiceMode:()=>false},VoiceLive:{isActive:()=>false}}),crew,w+': closed ones are not in the way');
+  }
+  eq(press({mode:'find',Voice:{inVoiceMode:()=>true}},{own:true}),crew,'typing in the crew panel’s own search: the key is that field’s');
+  // the names the list relies on are the real ones
+  const read=f=>fs.readFileSync(path.join(__dirname,'../frontend',f),'utf8');
+  ok(/id="model-dock" class="model-dock"[^>]*hidden/.test(read('index.html'))&&/dock\.hidden = false/.test(read('app/modeldock.js')),'the model picker');
+  ok(/querySelectorAll\('\.bb-group'\)/.test(read('app/navdock.js'))&&/classList\.remove\('open'\)/.test(read('app/navdock.js')),'a dock menu');
+  ok(/el\.className = 'lw-card'/.test(read('app/cratecard.js'))&&/root\.className = 'comms-lightbox'/.test(read('app/chat.js')),'the crate card and the enlarged picture');
+  ok(/inVoiceMode: \(\) => convoMode/.test(read('app/voice.js'))&&/isActive: \(\) => active/.test(read('app/voice-live.js'))&&/isOpen: \(\) => running|const isOpen = \(\) => running/.test(read('app/build.js'))&&/classList\.toggle\('cinema'\)/.test(read('app/warroom.js')),'voice, Build and cinema');
 }
 
 report();

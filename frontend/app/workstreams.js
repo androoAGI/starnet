@@ -1023,10 +1023,34 @@
   // session exports as "New session", never as a second "General"
   function safeTitle(w) { return scrubSecrets(titleOf(w) || 'New session'); }
 
+  /* THE WHOLE CHAT, FOR ITS EXPORT (0.17 sweep B9). GET /api/transcript answers at most 500 rows, whatever limit is asked: the
+     newest are read first, then the ones before them page by page (?after=<rowId>, oldest first) until the two meet.
+     -> { rows, partial }, partial = there are rows before these that could not be read (the file says so); null = the station
+     holds nothing of this chat. `get` is the page's own reader (Harness.api.get); a first read that fails throws. */
+  const EXPORT_PAGE = 500;
+  async function readForExport(w, get) {
+    const url = '/api/transcript?agent=' + encodeURIComponent(w.agentId || 'agent') + '&stream=' + encodeURIComponent(w.id) + '&limit=' + EXPORT_PAGE;
+    const newest = (await get(url) || {}).turns;
+    if (!Array.isArray(newest) || !newest.length) return null;
+    const first = Math.min(...newest.map(m => Number(m && m.rowId) || Infinity)), older = [];
+    let met = false, answered = false;
+    try {
+      for (let after = 0; first !== Infinity;) {
+        const page = await get(url + '&after=' + after), at = page && page.cursor;
+        if (!at || !Array.isArray(page.turns)) break;   // a station from before the cursor read
+        answered = true;
+        for (const m of page.turns) if (Number(m.rowId) < first) older.push(m);
+        if (at.last >= first) { met = true; break; }
+        if (!at.more || !(at.last > after)) break;
+        after = at.last;
+      }
+    } catch (_) { /* what was read is not all of it: said in the file, below */ }
+    return met ? { rows: older.concat(newest), partial: false } : { rows: newest, partial: answered || newest.length >= EXPORT_PAGE };
+  }
   function exportConversation(id, format, opts) {
     const w = find(id); if (!w) return null;
-    if (w.historyRef) return null;   // never a file made of the rows the page happens to hold: the caller reads the rest back first (chat.js hydrateHistory)
     opts = opts || {};
+    if (w.historyRef && !Array.isArray(opts.rows)) return null;   // never a file made of the rows the page happens to hold: the caller reads the rest back first (chat.js hydrateHistory)
     const title = safeTitle(w);
     // a goal step keeps its record (role + the prompt the model received) and is NAMED as one: the readable export writes it
     // as the station's line, never under "## Commander" (org P29-sys wiring)
@@ -1040,17 +1064,19 @@
       const out = { role: m.role, content: scrubSecrets(m.content) };
       const step = goalStepOf(m);
       if (step != null) out.goalStep = scrubSecrets(step);
+      if (m.speaker) out.speaker = scrubSecrets(m.speaker);   // a group's rows name who said each one (GroupChat.exportBundle)
       return out;
     });
     const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'general';
     if (format === 'json') {
-      const doc = { schema: 'starnet.conversation', version: 1, exportedAt: opts.exportedAt != null ? opts.exportedAt : now(), title, messages, secretsIncluded: false };
+      const doc = { schema: 'starnet.conversation', version: 1, exportedAt: opts.exportedAt != null ? opts.exportedAt : now(), title, messages, secretsIncluded: false, ...(opts.partial ? { complete: false } : {}) };
       return { format: 'json', mime: 'application/json', filename: 'starnet-' + slug + '.json', text: JSON.stringify(doc, null, 2), doc };
     }
     const lines = ['# ' + title, '', '_Exported from StarNet. Hidden/system data and obvious credentials are excluded._', ''];
+    if (opts.partial) lines.push('_This file holds the last ' + messages.length + ' messages of this chat. The ones before them could not be read._', '');
     for (const m of messages) {
       if (m.goalStep != null) { lines.push('## Station', '', 'Goal step: ' + m.goalStep, ''); continue; }
-      lines.push('## ' + (m.role === 'user' ? 'Commander' : 'Agent'), '', m.content, '');
+      lines.push('## ' + (m.role === 'user' ? 'Commander' : m.speaker || 'Agent'), '', m.content, '');
     }
     return { format: 'markdown', mime: 'text/markdown', filename: 'starnet-' + slug + '.md', text: lines.join('\n') };
   }
@@ -1294,7 +1320,7 @@
 
   return {
     init, reset, serialize, all, list, search, searchIncomplete, setConnectorHandoff, connectorHandoff, automationOf, railGroups,
-    exportConversation, clearConversation, attachmentRefs, attachmentInUse, runIdsOf,
+    exportConversation, readForExport, clearConversation, attachmentRefs, attachmentInUse, runIdsOf,
     previewArchive, archivePreview, canUndo, undoLast,
     create, editTask, TASK_MAX, startSession, isUntouched, watchUnsent, hasUnsent, cutKeys, KEY_GONE, adopt, get, active, activeId: getActiveId, generalId: getGeneralId, isHidden, homeOf, titleOf,
     switch: switchTo, rename, setAgent, setLane, setProjectRoot, pin, archive, del, drop, removeByAgent, isDeleted, touch, markUnread, markRead, unread: isUnread,
