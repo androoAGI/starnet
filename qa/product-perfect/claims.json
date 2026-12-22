@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "0ee77e36b21e875782b217f87fbdb53ea0bc5cbc",
+    "sourceCommit": "3cddfe88caafea79ccebba1f63bc85f38b3b6c3a",
     "pathSetSha256": "3f511e62ad38a2ca8939d75526cc0b5bd5dfb23166d2ea7abe4545372d2c4c29",
     "files": [
       {
@@ -2260,8 +2260,8 @@
       },
       {
         "path": "frontend/app/chat.js",
-        "bytes": 985260,
-        "sha256": "0a758abca12d89efdc919c533dd7b4cc3ab5197fc8dec31fa7e14980f8b519eb"
+        "bytes": 985994,
+        "sha256": "48bce95950fddea368605296b2dc1f3a683b359e9893b6b8982dc3890169a752"
       },
       {
         "path": "frontend/app/chathandoff.js",
@@ -3620,8 +3620,8 @@
       },
       {
         "path": "frontend/app/voice.js",
-        "bytes": 162948,
-        "sha256": "75a7d68b3f9fb007ce115be60a33c8f9d3716e02dedc40e9d2bbbd0ce930cdfc"
+        "bytes": 163043,
+        "sha256": "33ec8227ddb345cc43fad36863937fd8c8d757ff66965108c27d227213091c23"
       },
       {
         "path": "frontend/app/waitanchor.js",
