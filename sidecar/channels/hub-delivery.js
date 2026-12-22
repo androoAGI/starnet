@@ -4,11 +4,11 @@
    Moved out of channels/hub.js (channel-delivery-ledger, S1), then rebuilt on the DELIVERY LEDGER (S2,
    channels/delivery-ledger.js). One per hub, built by makeChannelHub over the hub's own seams:
 
-     makeHubDelivery(ctx) -> { deliver, onInbound, receive, inboxId, withInbox, inboxIdsOf, recoverInbox, activeInbox, markAttempt,
+     makeHubDelivery(ctx) -> { deliver, sayAt, onInbound, receive, inboxId, withInbox, inboxIdsOf, recoverInbox, activeInbox, markAttempt,
                                held, keepForUpdate, settleNow, writable, settleWithNotice, stamp, askOpened, dropBacklog, chatBack, up,
                                drain, close, notModified, ledger }
        ctx = { channel, store, send, editMessage, deleteMessage, scrubHostPaths, maxMessageLength, routeOpts, noteHeard?, forgetThread,
-               emit, routeInbound, deferrable?, now?, setTimeout?, clearTimeout?, recoverMs? }
+               emit, routeInbound, deferrable?, corrects? (an edit -> the receipt of the waiting message it corrects, or ''), now?, setTimeout?, clearTimeout?, recoverMs? }
 
    THE LEDGER is the store's (store.ledger: one per save directory, shared by every hub over that store and every
    makeBotScopedStore view of it). A one-job hub's store answers its own in-memory ledger (channels/fire-store.js), and a
@@ -264,8 +264,9 @@ function makeHubDelivery(ctx) {
     const route = msg.tap ? undefined : (threadId ? { threadId: threadId } : null);
     // durable BEFORE this returns (the adapter acknowledges only then); it throws synchronously -> no acknowledgement. A
     // message that starts no run is never held back (deferrable: false); one that may is, when its chat owes too much
-    const editCurrent = msg.edited === true && typeof c.editIsCurrent === 'function' && c.editIsCurrent(msg) === true;
-    const receipt = ledger.receive({ id: id, channel: channel, chatId: String(msg.chatId), message: msg, route: route, deferrable: deferrable(msg), editCurrent });
+    const replaces = msg.edited === true && typeof c.corrects === 'function' ? c.corrects(msg) : '';
+    const editCurrent = msg.edited === true && (!!replaces || (typeof c.editIsCurrent === 'function' && c.editIsCurrent(msg) === true));
+    const receipt = ledger.receive({ id: id, channel: channel, chatId: String(msg.chatId), message: msg, route: route, deferrable: deferrable(msg), editCurrent, replaces });
     accepted(intake, { id, durable: true });
     // OVERFLOW: this chat already holds its whole share of kept messages while its replies cannot get out. The message was
     // not kept, and the chat is told so once, behind the replies it is owed (delivery-ledger.js receive).
@@ -280,7 +281,8 @@ function makeHubDelivery(ctx) {
     const gate = new Promise((resolve) => { go = resolve; });
     // A redelivery cannot replace the payload whose receipt was accepted. In particular an
     // equal-id/text edit must not swap its media, quote, provenance or admission-only flags.
-    const running = gate.then(() => routeInbound(receipt.message, routed)).then((value) => {
+    const saved = receipt.unsent && intake && intake.recovered ? Object.assign({}, receipt.message, { edited: false }) : receipt.message;   // its first words never went (delivery-ledger.js)
+    const running = gate.then(() => routeInbound(saved, routed)).then((value) => {
       // SETTLE ON RESOLVE: a message that ended with no durable reply (a steer ack, a command, an observed line, an edit
       // of an older message, a stop) leaves here; one that was answered already left in its answer's write. One put back to
       // wait for an update (keepForUpdate) stays
@@ -303,13 +305,17 @@ function makeHubDelivery(ctx) {
   const toldKept = new Set();
   function sayKept(msg) {
     const chatId = String(msg.chatId);
-    if (typeof c.noteHeard === 'function') c.noteHeard(msg);   // so a correction of a kept message is not taken for one of an old message
+    if (typeof c.noteHeard === 'function' && msg.edited !== true) c.noteHeard(msg);   // so a correction of a kept message is not taken for one of an old message
     if (toldKept.has(chatId)) return Promise.resolve();
     toldKept.add(chatId);
+    return sayAt(msg, KEPT_NOTICE, '').then(() => undefined).catch(swallow('channels.hub.update.kept'));
+  }
+  // a line about one message goes where that message was sent, whatever the chat's route is by the time the lane lets it go
+  function sayAt(msg, text, runId) {
     const route = {};
     if (msg.threadId != null && msg.threadId !== '') route.threadId = String(msg.threadId);
     if (msg.chatType === 'group' && msg.messageId != null && msg.messageId !== '') route.replyTo = String(msg.messageId);
-    return deliverNow(chatId, KEPT_NOTICE, '', 'command', undefined, undefined, '', route).then(() => undefined).catch(swallow('channels.hub.update.kept'));
+    return deliverNow(String(msg.chatId), text, runId, 'command', undefined, undefined, '', route);
   }
   // A message past its intake when the wait began: its receipts go back to waiting and the caller does nothing more with it. -> the
   // notice's promise, or null when nothing holds it. untried: its run was refused before it began, so its attempt mark goes too.
@@ -404,7 +410,9 @@ function makeHubDelivery(ctx) {
     recovering = true;
     try {
       const waiting = new Set();   // chats whose deferred work stays, in order, behind a lane still over its mark
-      for (const it of ledger.pending(channel)) {
+      const seen = new Set();   // read again each time, in the ledger's order: a correction taken meanwhile has a receipt of its own, in the old one's place
+      for (let it; (it = ledger.pending(channel).find(r => !seen.has(r.id)));) {
+        seen.add(it.id);
         if (closed) break;
         // asked again before EACH replay: a replay starts a run, and its marks must reach the disk (a write that began
         // failing during an earlier replay holds the rest for the next pass)
@@ -416,12 +424,19 @@ function makeHubDelivery(ctx) {
            (2026-10-20). Replay only what is still pending right now, and never what a live run in this process owns. */
         const cur = ledger.receipt(it.id);
         if (!cur || activeInbox.get(it.id) || ledger.liveClaim(it.id)) continue;
+        if (ledger.corrected(it.id)) { ledger.settle([it.id]); continue; }   // the kept correction runs in its place
         if (cur.deferred) {
           if (ledger.laneFull(chat)) { waiting.add(chat); continue; }
           ledger.undefer(it.id);
         }
+        // the parts of an album are one message: they start together, so the hub joins them again
+        const gid = !cur.attempt && cur.message.mediaGroupId, parts = [cur];
+        if (gid) for (const r of ledger.pending(channel)) {
+          if (seen.has(r.id) || r.chatId !== cur.chatId || r.message.mediaGroupId !== gid || r.attempt || (r.message.edited && !r.unsent) || activeInbox.get(r.id) || ledger.liveClaim(r.id)) continue;
+          seen.add(r.id); ledger.undefer(r.id); parts.push(r);
+        }
         // under its OWN id: a tap's message, a v1 edit and a v1 id the migration had to rename would not key back to it
-        try { const replay = receive(cur.message, { recovered: true }, it.id); if (replay) await replay.start(); }
+        try { await Promise.all(parts.map(r => { const replay = receive(r.message, { recovered: true }, r.id); return replay && replay.start(); })); }
         catch (e) {
           // a replay held by a ledger that cannot be written (LEDGER_HELD) stays pending, quietly: the hold is on the status line
           if (!(e && e.code === 'LEDGER_HELD')) { try { console.error('[' + channel + '] durable inbox recovery failed for ' + String(it.id || '') + ':', (e && e.message) || e); } catch (ce) { failNote('channels.hub.console', ce); } }
@@ -471,7 +486,7 @@ function makeHubDelivery(ctx) {
     if (ownLedger) ledger.close();
   }
 
-  return { deliver, onInbound, receive, inboxId, withInbox, inboxIdsOf, recoverInbox, activeInbox, markAttempt, held, keepForUpdate, settleNow, writable, settleWithNotice,
+  return { deliver, sayAt, onInbound, receive, inboxId, withInbox, inboxIdsOf, recoverInbox, activeInbox, markAttempt, held, keepForUpdate, settleNow, writable, settleWithNotice,
     stamp, askOpened, dropBacklog, chatBack, up, drain, close, notModified, ledger, editState, admitEdit, editReady };
 }
 

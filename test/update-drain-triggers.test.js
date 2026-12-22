@@ -229,9 +229,9 @@ const copy = x => JSON.parse(JSON.stringify(x));
       s.prep.cancel();
       const heard = () => { s.during.helper = async ro => { asked.push(ro.messages[ro.messages.length - 1].content); heard(); }; };
       heard(); s.later();
-      A.ok(await s.until(() => asked.length >= 3), at + 'afterwards all of it runs');
+      A.ok(await s.until(() => asked.length >= 2), at + 'afterwards all of it runs');
       await s.quiet(); s.later(); await s.quiet();
-      A.eq([asked.length, /count the boxs$/.test(asked[0]), /edited/.test(asked[1]) && /count the boxes$/.test(asked[1]), /and the bags$/.test(asked[2])], [3, true, true, true], at + 'in order, the correction included: ' + JSON.stringify(asked));
+      A.eq([asked.length, /edited/.test(asked[0]), /count the boxes$/.test(asked[0]), /and the bags$/.test(asked[1])], [2, false, true, true], at + 'in order, the corrected words in place of the first ones, which never run: ' + JSON.stringify(asked));
     }
     for (const when of ['in the moment two quick messages are joined', 'in that moment, for a chat rule', 'while its run is being prepared']) {
       // the message came in before the wait, and the wait begins before its run does

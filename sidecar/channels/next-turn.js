@@ -12,7 +12,9 @@
 
    makeNextTurn({ live(chatId) -> a run is in flight there }) -> {
      busy(chatId) -> bool               something waits there, or its turn has just come
+     holds(chatId) -> bool              something waits there still, whoever has the run in flight
      waits(chatId, messageId) -> bool   that message is one of them
+     corrected(chatId, messageId)       its words were edited: they no longer go, and its place is kept for the edit (join)
      join(chatId, { ids, messageId, edited, text, run(inPlace) }) -> Promise   what its turn came to. ids = its receipts; inPlace = it
                                         took the place of the message it edits. undefined when that turn never came
      over(chatId)                       the run that was in flight there has left: the oldest one goes
@@ -33,6 +35,7 @@ function makeNextTurn(d) {
     if (line.going) line.going.go(); else lines.delete(key);
   }
   function busy(chatId) { return lines.has(String(chatId)); }
+  function holds(chatId) { const line = lines.get(String(chatId)); return !!line && line.waiting.some(w => !w.gone); }
   const same = (messageId) => w => !!w.messageId && w.messageId === String(messageId == null ? '' : messageId);
   function waits(chatId, messageId) {
     const line = lines.get(String(chatId));
@@ -51,16 +54,21 @@ function makeNextTurn(d) {
     // a turn that started no run (it was refused before one) still lets the next one go
     return turn.finally(() => { if (line.going === me) { line.going = null; pump(key); } });
   }
+  // a joined bubble keeps its words (join), so it stays as it is
+  function corrected(chatId, messageId) {
+    const line = lines.get(String(chatId));
+    if (line) for (const w of line.waiting) if (same(messageId)(w) && w.ids.length <= 1) w.gone = true;
+  }
   function over(chatId) {
     const key = String(chatId), line = lines.get(key);
     if (line) { line.going = null; pump(key); }
   }
   function drop(chatId) {
-    const line = lines.get(String(chatId)), left = line ? line.waiting.splice(0) : [];
-    for (const w of left) { w.gone = true; w.go(); }
+    const line = lines.get(String(chatId)), all = line ? line.waiting.splice(0) : [], left = all.filter(w => !w.gone);
+    for (const w of all) { w.gone = true; w.go(); }
     return left.map(w => ({ ids: w.ids, text: w.text }));
   }
-  return { busy, waits, join, over, drop };
+  return { busy, holds, waits, corrected, join, over, drop };
 }
 
 function named(texts) {
