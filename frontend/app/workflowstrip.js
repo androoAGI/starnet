@@ -707,12 +707,17 @@ const WorkflowStrip = (() => {
         (limit?'<div class="ws-limit">'+esc(limit)+'</div>':'')+
         (fs.length?'<div class="ws-output-files">'+fs.map((f,i)=>'<a href="#" data-file-index="'+i+'">'+esc(f.path || f.rel || f.name || 'File')+'</a>').join('')+'</div>':'')+'</div>';
     }
+    // What this desk or computer lets run by itself: this workflow, and the conveyor the computer stands on.
+    function mayRun(p) {
+      const kinds=floor().lines.filter(l=>l.key===d.key || p && l.steps.some(s=>s.id===p.id)).flatMap(l=>ui.armed?.(l)||[]);
+      return kinds.length?'Enabled '+[...new Set(kinds)].join(' and ')+' may run.':'';
+    }
     function homeIssue(st) {
       if(!st?.homeWorkstation || typeof Workstation==='undefined' || !Workstation.homeChoice) return null;
       for(const [i,t] of d.tasks.entries()) {
         if(!t.aid || st.homeWorkstation(t.aid)) continue;
         const bays=st.props().filter(p=>p.t==='bay' && p.agentId===t.aid && !p.deskId &&
-          (auto() || p.id===t.id)).map(p=>({p,choice:Workstation.homeChoice(st,p)})).filter(a=>a.choice?.label);
+          (auto() || p.id===t.id)).map(p=>({p,choice:Workstation.homeChoice(st,p,mayRun(p))})).filter(a=>a.choice?.label);
         if(bays.length) return {i,aid:t.aid,bays};
         if(auto() && R.placeDesk && ui.crew().some(a=>a.id===t.aid))
           return {i,aid:t.aid,bays,manual:d.deskStatus?.full && d.deskStatus.aid===t.aid && d.deskStatus.seq===st.getSeq()};
@@ -733,7 +738,7 @@ const WorkflowStrip = (() => {
       if(!bays.length) {
         const manual=issue.manual;
         const text=manual?'No clear desk space in '+roomName(d.room)+'. Choose a spot for '+name(aid)+' in Build.':
-          (i===d.i?'':'Step '+(i+1)+' · ')+name(aid)+' needs a desk in '+roomName(d.room)+'. Enabled schedules may run.';
+          ((i===d.i?'':'Step '+(i+1)+' · ')+name(aid)+' needs a desk in '+roomName(d.room)+'. '+mayRun()).trim();
         return '<div class="ws-need ws-home" role="status"><span>'+esc(text)+'</span>'+
           '<button type="button" data-strip="'+(manual?'build-desk':'place-desk')+'" data-operator="'+esc(aid)+'" data-room="'+esc(d.room)+
           '" data-step="'+i+'" data-seq="'+st.getSeq()+'">'+deskKey(issue)+'</button></div>';

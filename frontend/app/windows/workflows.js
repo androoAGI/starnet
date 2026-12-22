@@ -834,6 +834,12 @@ const WorkflowsWindow = (() => {
     if(!buildReturn || S.when?.saving)return;
     body?.closest('.term')?.querySelector('.term-x')?.click();
   }
+  // The schedules that start this workflow, as the page last read them.
+  function ownJobs(l) {
+    const jobs = typeof World !== 'undefined' && World.startFacts?.()?.cron?.jobs;
+    return (jobs || []).filter(j => j.runsLine && j.state !== 'completed' &&
+      (l.route ? String(j.dockId).startsWith(l.key + '_d') : j.dockId === l.steps[0]?.id));
+  }
   function dock() {
     if (typeof WorkflowStrip === 'undefined') return null;
     return strip ||= WorkflowStrip.create({
@@ -877,11 +883,11 @@ const WorkflowsWindow = (() => {
           j.dockId===l.steps[0]?.id && j.nextFireAt).map(j=>new Date(j.nextFireAt).getTime()).filter(t=>t>Date.now());
         return times.length?'Next '+new Date(Math.min(...times)).toLocaleString([],{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
       },
-      routine(l) {
-        const jobs = typeof World !== 'undefined' && World.startFacts?.()?.cron?.jobs;
-        return jobs?.find(j => j.runsLine && j.state !== 'completed' &&
-          (l.route ? String(j.dockId).startsWith(l.key + '_d') : j.dockId === l.steps[0]?.id));
-      },
+      routine: l => ownJobs(l)[0],
+      // What can start this workflow by itself: its enabled schedules, and its enabled folder, webhook, mail and message rules.
+      // Only what this page has read. A fact it has not read is left out, so a notice never claims it.
+      armed: l => [ownJobs(l).some(j => j.enabled) && 'schedules',
+        typeof World !== 'undefined' && World.startFacts?.()?.lt?.triggers?.some(t => t.enabled && t.lineId === l.key) && 'rules'].filter(Boolean),
       beginTime(d) {
         const text = d.tasks[0].text.trim();
         const w = S.when = { strip: true, text, value: suggestedTime(text) || '30 8 * * 1-5',

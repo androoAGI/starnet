@@ -565,7 +565,7 @@ async function exerciseStrip() {
       assert.ok(tag,'missing '+strip);
       return Object.fromEntries([...tag[0].matchAll(/data-([a-z]+)="([^"]*)"/g)].map(m=>[m[1],m[2]]));
     }
-    assert.match(html(),/NEWHIRE needs a desk in DESIGN DECK/);
+    assert.match(html(),/>NEWHIRE needs a desk in DESIGN DECK\.</,'a new workflow has no schedule, so the notice names none');
     assert.doesNotMatch(html(),/data-strip="dish"|data-strip="run"/);
     const stale=action('place-desk');
     assert.ok(model.addProp({t:'plant',x:2,y:2,w:1,h:1}).ok);
@@ -608,6 +608,30 @@ async function exerciseStrip() {
     assert.match(html(),/Summarize the news/);
     assert.match(html(),/data-pos="1" aria-pressed="true"/);
     delete context.Workstation;delete context.App;
+  }
+  // The desk notice says what may run only when the page has read a schedule or rule of this very workflow.
+  {
+    const model=env.WorldModel.create(require('../dev/seed-living-repeat').fixture({prewired:false}).save.doc.station);
+    const routes=m('workroutes'), id='wf_'+'8'.repeat(24), state={}, tasks=[{aid:'luna',text:'Write the digest.'}];
+    assert.ok(routes.change(model,env,{room,name:'Weekly digest',tasks},'saved',id).ok);
+    assert.ok(model.removeProp(model.homeWorkstation('luna').id).ok);
+    context.Workstation=m('workstation');
+    const view=()=>({st:model,lines:routes.lines(model,env.Pipeline)});
+    let armed=[];
+    const work=context.module.exports.create({...ui,S:state,routes,floor:view,env:()=>env,
+      open:v=>Object.assign(state,v),building:()=>false,sync(){},armed:l=>l.key===id?armed:[]});
+    const notice=()=>work.html(view()).match(/ws-home" role="status"><span>([^<]*)</)[1];
+    work.loadLine(view().lines[0],0);
+    assert.equal(notice(),'LUNA needs a desk in DESIGN DECK.');
+    armed=['schedules'];
+    assert.equal(notice(),'LUNA needs a desk in DESIGN DECK. Enabled schedules may run.');
+    armed=['rules'];
+    assert.equal(notice(),'LUNA needs a desk in DESIGN DECK. Enabled rules may run.');
+    armed=['schedules','rules'];
+    assert.equal(notice(),'LUNA needs a desk in DESIGN DECK. Enabled schedules and rules may run.');
+    work.fresh({room,name:'Another digest',tasks});
+    assert.equal(notice(),'LUNA needs a desk in DESIGN DECK.','a schedule of another workflow is not named here');
+    delete context.Workstation;
   }
   strip.wire({querySelector:()=>node});
   await new Promise(setImmediate);

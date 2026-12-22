@@ -108,6 +108,47 @@ const sent = w => w.posts.filter(p => p.url.includes('/api/routing/sample')).len
     assert.equal(w.words(), 'ORION needs a desk. Press Place in Build.');
     assert.ok(w.find('Place in Build'));
   }
+  // the notice names schedules and rules only when the page has read one of this workflow (it said "Enabled schedules may run."
+  // on a brand-new one)
+  {
+    const w = await page(), other = w.save('Night report', [{ aid: 'orion', text: 'Report the night.' }]);
+    const said = async (jobs, triggers) => {
+      const cron = jobs && { enabled: true, jobs: jobs.map(j => ({ id: 'j', runsLine: true, enabled: true, state: 'scheduled', dockId: w.line(w.key).steps[0].id, ...j })) };
+      const lt = triggers && { triggers: triggers.map(t => ({ id: 't', lineId: w.key, kind: 'folder', enabled: true, ...t })) };
+      w.ctx.World.startFacts = () => jobs || triggers ? { cron: cron || null, lt: lt || null, chans: null } : null;
+      await w.open(w.key);
+      const all = w.$('.ws-home').textContent;
+      assert.ok(all.startsWith('Step 2 · ORION needs a desk in DESIGN DECK.'), all);
+      return all.slice(43).replace('+ Place desk', '').trim();
+    };
+    w.lose();
+    const nothing = { 'nothing read yet': [], 'no schedule': [[], []], 'a paused schedule': [[{ enabled: false }]], 'a finished one': [[{ state: 'completed' }]],
+      'an agent’s own schedule': [[{ runsLine: false }]], 'a schedule of another workflow': [[{ dockId: w.line(other).steps[0].id }]],
+      'a paused rule': [[], [{ enabled: false }]], 'a rule of another workflow': [[], [{ lineId: other }]] };
+    for (const [name, facts] of Object.entries(nothing)) assert.equal(await said(...facts), '', name);
+    assert.equal(await said([{ enabled: false }, {}]), 'Enabled schedules may run.');
+    for (const kind of ['folder', 'webhook', 'email', 'channel']) assert.equal(await said(null, [{ kind }]), 'Enabled rules may run.', kind);
+    assert.equal(await said([{}], [{}]), 'Enabled schedules and rules may run.');
+    w.win.openHome(); await w.settle();
+    await w.press('+ New workflow');
+    await w.press('[data-strip="change-agent"]');
+    await w.press('[data-assign-strip="orion"]');
+    assert.equal(w.$('.ws-home').textContent, 'ORION needs a desk in DESIGN DECK.+ Place desk', 'and a new workflow has neither');
+  }
+  // switching a computer on is the same promise, for this workflow and for the conveyor the computer stands on
+  {
+    const w = await page(), belt = w.place('Night report', [{ aid: 'orion', text: 'Report the night.' }]), step = w.line(belt).steps[0].id;
+    w.lose();
+    const bay = w.st.propById(step); delete bay.onboard; delete bay.homeBay;   // as an older save has it
+    const said = async (...keys) => {
+      const jobs = keys.map(key => ({ id: key, runsLine: true, enabled: true, state: 'scheduled', dockId: w.line(key).steps[0].id }));
+      w.ctx.World.startFacts = () => ({ cron: { enabled: true, jobs }, lt: null, chans: null });
+      await w.open(w.key);
+      return w.$('.ws-home span').textContent;
+    };
+    assert.equal(await said(), 'ORION needs a computer. This turns on the computer.');
+    for (const keys of [[w.key], [belt], [w.key, belt]]) assert.equal(await said(...keys), 'ORION needs a computer. This turns on the computer. Enabled schedules may run.');
+  }
   console.log('PASS work-needs-desk');
   process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });
