@@ -8,11 +8,14 @@
       "afterTokens",
       "agentId",
       "beforeTokens",
+      "kept",
       "new",
+      "note",
       "reason",
       "removed",
       "reused",
-      "runId"
+      "runId",
+      "streamId"
     ]
   },
   "agent.cost": {

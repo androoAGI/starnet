@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { makeGroupSessions, askedBefore } = require('../sidecar/group-sessions.js');
+const { readSidecarSource } = require('./helpers/source.js');
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'group-unit-'));
 let sequence = 0, execute, api;
 const seen = [];
@@ -68,7 +69,7 @@ async function waitFor(fn) { for (let n = 0; n < 100; n++) { if (await fn()) ret
       assert.equal(await prior('y4', '@Researcher yes'), 'Shall I draft it?', 'its own question');
       const { isTaskDirective } = require('../frontend/app/classify.js');
       assert.equal(isTaskDirective('yes', { priorAgentTurn: askedBefore(seen.at(-1).g, seen.at(-1).t) }), true);
-      assert.match(fs.readFileSync(path.join(__dirname, '../sidecar/index.js'), 'utf8'), /isTaskDirective\(g\.messages\.find\(m => m\.id === t\.origin\)\?\.content \|\| '', \{ priorAgentTurn: require\('\.\/group-sessions\.js'\)\.askedBefore\(g, t\) \}\)/, 'the station asks with it');
+      assert.match(readSidecarSource(), /isTaskDirective\(g\.messages\.find\(m => m\.id === t\.origin\)\?\.content \|\| '', \{ priorAgentTurn: require\('\.\/group-sessions\.js'\)\.askedBefore\(g, t\) \}\)/, 'the station asks with it');
     }
     // Independent participants share a cutoff, excluding newly generated peer answers.
     execute = async o => finish('NEW_OPINION_' + o.t.agentId);
