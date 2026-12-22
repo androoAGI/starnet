@@ -214,7 +214,7 @@ export class Station {
     const { dev, fullAccess, env } = this.how;
     this.log = join(this.outDir, `_${this.id}-station.log`);
     this.sidecar = bootSeededSidecar({
-      port: this.port, model: MODEL, key: 'sk-or-v1-scripted', scratchDir: this.workspace, dev, fullAccess, logFile: this.log,
+      port: this.port, model: MODEL, key: 'scripted-model-key', scratchDir: this.workspace, dev, fullAccess, logFile: this.log,
       env: { ...strangerEnv(this.home), SKYNET_OPENROUTER_BASE: this.model.base, SKYNET_EDGE_TTS_PROBE: '0', SKYNET_LIVE_PRICES: '0',
         STARNET_CLAUDE_BIN: join(this.home, 'no-claude-here.cmd'), STARNET_AGY_BIN: join(this.home, 'no-agy-here.cmd'), STARNET_DESK_CODE_TO_LOG: '1', ...env }
     });

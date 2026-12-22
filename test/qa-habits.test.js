@@ -17,7 +17,7 @@ A.eq(H.HABITS.map(h => h.id), ['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'H7'], 'seven
 /* ---- the station's surroundings ---- */
 {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'starnet-qa-habits-'));
-  const mine = { OPENAI_API_KEY: 'sk-not-for-a-station', STARNET_WORKSPACES: 'C:/a/real/station', SKYNET_OPENROUTER_KEY: 'sk-not-either', GITHUB_TOKEN: 'nor-this' };
+  const mine = { OPENAI_API_KEY: 'not-for-a-station', STARNET_WORKSPACES: 'C:/a/real/station', SKYNET_OPENROUTER_KEY: 'not-this-either', GITHUB_TOKEN: 'nor-this' };
   const before = Object.assign({}, process.env);
   try {
     Object.assign(process.env, mine);
