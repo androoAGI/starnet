@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "5d6cf285dc43d2dd2e4e69e225e567b30da9f4e8",
+    "sourceCommit": "910ba1db5de0af7c4b30e12b14f6d98bbb65cf7f",
     "pathSetSha256": "3f511e62ad38a2ca8939d75526cc0b5bd5dfb23166d2ea7abe4545372d2c4c29",
     "files": [
       {
@@ -3430,8 +3430,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1024321,
-        "sha256": "76ccde3b701d313b2552b53eb65f5fdb68009dc99c298f3e2c333183b70a2dd8"
+        "bytes": 1024498,
+        "sha256": "873c12e8c66cbd620402b07087c4a285586a965c0d639982948b0bd2231dfbb7"
       },
       {
         "path": "frontend/app/steadyview.js",
@@ -3655,8 +3655,8 @@
       },
       {
         "path": "frontend/app/windows/connectors.js",
-        "bytes": 171314,
-        "sha256": "85fe5638a21e51376c9085b6e88bc955ef42dfeb7cfdbbe9d7aead12284a0c45"
+        "bytes": 171335,
+        "sha256": "ba1f5230ee2e601f473eb0acf67cb62b553befd799204df06858039c47ca81ee"
       },
       {
         "path": "frontend/app/windows/logbook.js",
@@ -3820,8 +3820,8 @@
       },
       {
         "path": "frontend/app/world.js",
-        "bytes": 990299,
-        "sha256": "9c63463a69f8f96b7c3db1ae81bf679cab068607e25f152052096fdf940ead06"
+        "bytes": 990384,
+        "sha256": "c535598fd82d06c192db95c5d7e293c4667daea07ddbd241110550e0657e6988"
       },
       {
         "path": "frontend/app/worldlab.js",
