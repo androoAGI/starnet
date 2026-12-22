@@ -51,7 +51,8 @@
      live()                   the rows a live view may list: every entry admitted with a caller run id, except an output-only
                               repair (the /v1 caller's own repair of its run, a second call under that call). internal (the
                               desk's self-talk) and delegated (a worker whose stop its manager owns) ride as flags for the
-                              reader to apply, exactly as the snapshot rows carry internal today.
+                              reader to apply, exactly as the snapshot rows carry internal today. lineId names the work line a
+                              run belongs to, when it belongs to one.
      missing(ids)             the given run ids the table does not hold, deduplicated in first-seen order (falsy ids skipped)
    STOPS (S3):
      stopOwners(cause)       invokes only admission-owned host callbacks, counting each owned entry once even if already
@@ -284,6 +285,7 @@ function makeRunTable(opts) {
       if (e.outputOnly) continue;
       const row = { runId: e.runId, agentId: e.agentId, source: e.source, startedAt: e.startedAt, state: e.state };
       if (e.streamId) row.streamId = e.streamId;
+      if (e.lineId) row.lineId = e.lineId;
       if (e.internal) row.internal = true;
       if (e.delegated) row.delegated = true;
       rows.push(row);

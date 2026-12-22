@@ -102,6 +102,8 @@ function makeUpdatePreparation(deps) {
   // the rows behind that count the host can name ({ runId, agentId, source, startedAt, state, lineId?, delegated? }):
   // what a drain says it waits on, and the run ids it lets finish
   const liveRunList = typeof d.liveRunList === 'function' ? d.liveRunList : function () { return []; };
+  // jobUnderWay(lineJobId, at) -> bool: that saved workflow job came in before `at`, or a workflow handed it on (linejobs.js underWay)
+  const jobUnderWay = typeof d.jobUnderWay === 'function' ? d.jobUnderWay : function () { return false; };
   const drainPollMs = Number.isFinite(d.drainPollMs) && d.drainPollMs > 0 ? d.drainPollMs : 250;
   const drainSettleMs = Number.isFinite(d.drainSettleMs) && d.drainSettleMs >= 0 ? d.drainSettleMs : 3000;
   const drainLeaseMs = Number.isFinite(d.drainLeaseMs) && d.drainLeaseMs > 0 ? d.drainLeaseMs : 60000;
@@ -129,8 +131,9 @@ function makeUpdatePreparation(deps) {
      raises a SOFT barrier and returns at once. While `draining` is set:
        - no NEW run starts (refusesRun: the host's run admission asks it), and the background launchers stand down
          (isDraining feeds the host's updateHolding); a run that was live when the drain began, a turn already queued
-         behind one, a worker it delegates (parentRunId) and the next stage of a line it was walking still run, so the
-         live work finishes the way it would have without an update;
+         behind one, a worker it delegates (parentRunId) and what is left of a workflow under way (its later steps, a job
+         it hands on to another line, a job already accepted) still run, so the live work finishes the way it would have
+         without an update;
        - HTTP writes stay OPEN: a live run's permission answer, a STOP, the page's saves, the run's own finalizers;
        - status() names what it waits on (liveRuns rows + the count), and each status read renews the drain's lease.
      Once the station has been quiet (no live run, no in-flight write) for drainSettleMs, the drain hands over to the
@@ -139,7 +142,7 @@ function makeUpdatePreparation(deps) {
      during a drain aborts the live runs (INSTALL ANYWAY) and the drain then captures once they have settled. A drain
      nobody reads for drainLeaseMs (the window that asked was closed or reloaded) cancels itself: the station never
      stays half-frozen for an update no one is waiting to install. Its end is kept in lastDrain for the page to read. */
-  let draining = null;   // { id, startedAt, targetVersion, browserStore, forced, admitted, lines, quietSince, watchedAt }
+  let draining = null;   // { id, startedAt, targetVersion, browserStore, forced, admitted, quietSince, watchedAt }
   let lastDrain = null;  // { id, outcome: 'captured' | 'failed' | 'cancelled' | 'abandoned', code?, error?, at }
 
   function isControl(url) {
@@ -364,9 +367,8 @@ function makeUpdatePreparation(deps) {
       id: gen, startedAt: t, targetVersion: String(o.targetVersion || ''),
       browserStore: o.browserStore && typeof o.browserStore === 'object' ? o.browserStore : {},
       pageFinalize: o.pageFinalize === true, forced: o.force === true, quietSince: 0, watchedAt: t,
-      // what may still run: the runs live now, then whatever they delegate or the lines they walk go on to start
-      admitted: new Set(rows.map(r => r.runId).filter(Boolean)),
-      lines: new Set(rows.map(r => r.lineId).filter(Boolean))
+      // what may still run: the runs live now, then whatever they delegate (restOfWorkflow below: and the workflows under way)
+      admitted: new Set(rows.map(r => r.runId).filter(Boolean))
     };
     draining = dr;
     if (dr.forced) {
@@ -435,17 +437,28 @@ function makeUpdatePreparation(deps) {
     }
   }
 
+  /* What is left of a workflow that was under way when the wait began. A LATER STEP always is: the line runner alone marks one (lineHop),
+     and the job's first step came through here itself. Asked of the step, never of what is live at the moment WAIT is pressed: between two
+     steps nothing of the workflow runs. A FIRST STEP is only when its saved job came in before the wait or was handed on by a workflow that
+     is finishing; a new job on the same line waits like any other. INSTALL ANYWAY (forced) lets no further step start. */
+  function restOfWorkflow(r, since) {
+    if (r.lineHop === true) return true;
+    if (!r.lineJobId) return false;
+    try { return jobUnderWay(String(r.lineJobId), since) === true; }
+    catch (e) { failNote('update-preparation.job-under-way', e); return false; }
+  }
+
   /* The host's run admission asks this before a run starts (runOnceCore): null = it may run, else { code, message }.
      Under the hard barrier nothing starts. During a drain only the live work finishing may: a run admitted before the
-     drain began (a queued turn included), a worker one of those delegates, and the next stage of a line one was walking;
-     each run let through joins that set, so its own workers and stages may run too. */
+     drain began (a queued turn included), a worker one of those delegates, and the rest of a workflow under way; each
+     run let through joins that set, so its own workers may run too. */
   function refusesRun(opts) {
     if (frozen) return { code: 'UPDATE_MUTATIONS_FROZEN', message: 'StarNet is frozen at a verified pre-update recovery point.' };
     const dr = draining;
     if (!dr) return null;
     const r = opts && typeof opts === 'object' ? opts : {};
-    const id = String(r.runId || ''), parent = String(r.parentRunId || ''), line = String(r.lineId || '');
-    if ((id && dr.admitted.has(id)) || (parent && dr.admitted.has(parent)) || (line && dr.lines.has(line))) {
+    const id = String(r.runId || ''), parent = String(r.parentRunId || '');
+    if ((id && dr.admitted.has(id)) || (parent && dr.admitted.has(parent)) || (!dr.forced && restOfWorkflow(r, dr.startedAt))) {
       if (id) dr.admitted.add(id);
       return null;
     }

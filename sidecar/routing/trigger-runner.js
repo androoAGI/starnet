@@ -602,10 +602,12 @@ function makeTriggerRunner(deps) {
     return n;
   }
   function inflights() { const out = []; for (const s of live.values()) if (s.hub && s.hub._internals && s.hub._internals.inflight) out.push(s.hub._internals.inflight); return out; }
+  // fires under way, from the moment one leaves its queue until its job is over (an update waits for them)
+  function firing() { let n = 0; for (const s of live.values()) if (s.busy) n++; return n; }
   function seenFor(id) { return Object.assign({}, seen[id] || {}); }
 
   return { list, view, get, records: () => records.slice(), admitEvent, channelTrigger, create, update, remove, enqueue, canAccept, tickFolders, recordError, clearError, preflight,
-    haltAll, inflights, seenFor, _internals: { dispatch, live, MAX_PENDING } };
+    haltAll, inflights, firing, seenFor, _internals: { dispatch, live, MAX_PENDING } };
 }
 
 module.exports = { makeTriggerRunner, crewedDocksOnLine, MAX_PENDING };

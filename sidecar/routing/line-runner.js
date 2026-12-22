@@ -17,6 +17,8 @@
                                         With a job (open below) every hop it runs is kept on the job (its run id and verdict, for the
                                         settle) and the seed carries the job's id (SEND TO links the sending job by it). It never
                                         settles: only the entry knows how its job ended (a newer message, a STOP, the reply).
+       walking()                     -> how many lines are being walked right now, from the first step's finished work to the last step's,
+                                        the moments between two steps included (no run is live then, and the job is not over)
        stopNote(line)                -> the stop note under a line's answer (chain.js's one wording)
      deps: runOnce (the host's run), chain (the floor-bound chain.js runner), liveRuns { add(runId, rec) -> release } (the host's
      exact run-table admission; legacy injected registries may supply remove(runId)), now() and newId(). It keeps no clock and mints no ids of its own (the determinism law).
@@ -544,7 +546,12 @@ function makeLineRunner(deps) {
     if (line.stop && typeof line.stop === 'object') line.stop = Object.assign({}, line.stop, { why: (String(line.stop.why || '') + '; ' + said).slice(0, 400) });
   }
 
+  let walks = 0;
   async function runLineJob(job) {
+    walks++;
+    try { return await walkLine(job); } finally { walks--; }
+  }
+  async function walkLine(job) {
     const j = job || {};
     if (!chain) throw new Error('makeLineRunner: a chain is required to run a line');
     const runHop = hopRunner(j.profile);
@@ -626,7 +633,7 @@ function makeLineRunner(deps) {
   }
   function stopNote(line) { return chain ? chain.stopNote(line) : ''; }
 
-  return Object.assign({ hopRunner, runLineJob, runResumed, workProduct, stopNote, chain, profiles: PROFILES }, book);
+  return Object.assign({ hopRunner, runLineJob, runResumed, walking: () => walks, workProduct, stopNote, chain, profiles: PROFILES }, book);
 }
 
 /* ---- THE PROFILES: what each entry's hop carries beyond the shared body ---- */

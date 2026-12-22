@@ -394,7 +394,10 @@ function makeHandoffRunner(deps) {
     return { lines, refused: refused.slice().reverse() };
   }
 
-  return { onShipped, haltAll, inflights, status, _internals: { dispatch, live, lineage, MAX_PENDING, MAX_DEPTH } };
+  // hand-offs under way, from the moment one leaves the line before it until its own job is over (an update waits for them)
+  function firing() { let n = 0; for (const s of live.values()) if (s.busy) n++; return n; }
+
+  return { onShipped, haltAll, inflights, status, firing, _internals: { dispatch, live, lineage, MAX_PENDING, MAX_DEPTH } };
 }
 
 module.exports = { makeHandoffRunner, MAX_PENDING, MAX_DEPTH };

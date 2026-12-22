@@ -13733,13 +13733,13 @@ const openaiCompat = makeOpenAiCompat({
 // A successful prepare keeps the barrier frozen until the installer kills us. If the native install fails,
 // the frontend calls /api/update/cancel and normal writes resume against the same live process.
 /* The pre-update barrier drains the run table, including early host ownership and loop context/check work.
-   Every physical host/core lifetime is admitted, including anonymous core calls.
-   A cron lease can outlive its run while finishFire writes its record; a lease holding only a durable
+   Every physical host/core lifetime is admitted, including anonymous core calls. A workflow between two steps, a trigger's
+   fire and a hand-off on its way to the next line are live too, though no run is. A cron lease can outlive its run while finishFire writes its record; a lease holding only a durable
    SETTLEMENT retry is no longer physical work and must not hold the update barrier forever. */
 function updateLiveRunCount() {
   let cronLive = 0;
   try { for (const l of cronDriver.leases.values()) if (l && !l.settlement) cronLive++; } catch (e) { failNote('update.drain.cron-leases', e); }
-  return Math.max(runTable.size(), cronLive);
+  return Math.max(runTable.size(), cronLive, lineRunner.walking(), triggerRunner.firing() + handoffRunner.firing());
 }
 /* INSTALL ANYWAY: the reach of E-STOP's kill WITHOUT its durable stand-down stamps — a forced update ends live work, it
    does not halt the station, so after the upgrade (or a failed install's cancel) routines, loops and the night shift
@@ -13765,7 +13765,7 @@ updatePreparation = makeUpdatePreparation({
   holdsStationData: () => stationLife.holdsStationData(),   // with no station data and no page journal: no recovery point
   onFreeze: () => { updateWritesFrozen = true; }, onThaw: () => { updateWritesFrozen = false; },
   // EVERY live run, not only the browser registry (B10): see updateLiveRunCount / updateAbortLiveRuns
-  liveRuns: () => updateLiveRunCount(), liveRunList: () => runTable.live(),   // liveRunList: what a graceful drain names and lets finish
+  liveRuns: () => updateLiveRunCount(), liveRunList: () => runTable.live(), jobUnderWay: (id, at) => LineJobs.underWay(lineJobs, id, at),   // what a graceful drain names and lets finish
   abortRuns: () => updateAbortLiveRuns(),
   appVersion: () => { try { return computeVersionSurface().appVersion || computeVersionSurface().harness || 'unknown'; } catch (_) { return 'unknown'; } }
 });

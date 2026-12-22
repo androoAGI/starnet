@@ -566,6 +566,12 @@ function list(state, o) {
 }
 function get(state, id) { const i = idx(state, id); return i < 0 ? null : state.jobs[i]; }
 const isId = id => ID_RE.test(String(id || ''));
+/* Was this job under way before `at` (the moment an update began to wait for the station)? One that came in by then is; so is one a
+   workflow handed on (SEND TO), since only a job that was itself allowed to finish can have sent it. */
+function underWay(state, id, at) {
+  const job = get(state, id);
+  return !!job && (!!job.from || (job.startedAt > 0 && job.startedAt <= at));
+}
 
 // Retry is a new full run. Only offer it for a known job on this line
 // whose input can be supplied by the person at the Inbox.
@@ -741,6 +747,6 @@ function recordAppDelivery(state, id, attempt) {
   jobs[i] = job;
   return { state: withJobs(state, jobs), job };
 }
-module.exports = { appDestination, canDeliverToApp, recordAppDelivery, start, finish, stage, mark, note, link, again, latest, byStream, boot, list, get, isId, sampleRetryError, normalizeAll, normJob, summary, retain, checkpoint, claimDecision, refuseDecision, assertWritable: writable, forgetUnfinished, forgetVia,
+module.exports = { appDestination, canDeliverToApp, recordAppDelivery, start, finish, stage, mark, note, link, again, latest, byStream, boot, list, get, isId, underWay, sampleRetryError, normalizeAll, normJob, summary, retain, checkpoint, claimDecision, refuseDecision, assertWritable: writable, forgetUnfinished, forgetVia,
   accounting, observeAccounting, enrollAccounting, decodeEnvelope, encodeEnvelope, prepareEntry, checkpointEntry, entryBootPending, adoptEntry,
   MAX_JOBS, MAX_HELD, MAX_OUTPUT, MAX_TEXT, MAX_NOTES, ENTRIES: Object.keys(ENTRIES) };
