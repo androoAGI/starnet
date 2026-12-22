@@ -8928,12 +8928,12 @@ const Chat = (() => {
         if (step != null) goalStepLine(step); else addUser(shownUser, m.attachments, stamp, m.from);
         lastReal = m; continue;
       }
-      // a SYSTEM STATUS marker (sys — e.g. an autosessions run-outcome framing line) renders as a system-styled
-      // line, NOT as agent speech; it never seeds the model (historyWindow drops it) and it stays visible in-thread.
+      // a SYSTEM STATUS marker (sys — e.g. a run-outcome framing line) is a system line, NOT agent speech;
+      // it never seeds the model (historyWindow drops it). closed: only you start it again
       // a SEND NOW line the station says its run read, filed after a reload lost the reply that showed it (showSentNowRead):
       // the same mid-run Commander row the live stream drew
       if (m && m.sys && m.steerEcho) { steerRow(m.content, stamp); continue; }
-      if (m && m.sys) { if ((m.content || '').trim()) sysLine(m.content, !!m.error, m.tone); continue; }
+      if (m && m.sys) { if ((m.content || '').trim()) sysLine(m.content, !!m.error, m.tone); if (m.closed) lastReal = { closed: 1 }; continue; }
       if (m.role !== 'assistant') continue;   // only dialogue turns render (a stray system marker never shows as an agent reply)
       if (!(m.content || '').trim()) { if (m.stopped) { lastReal = m; if (m.stopNote) endLogLine(m.stopNote, m.stopWord); } continue; }   // zero-token stop: durable recovery truth, never a blank speech row (its reason line survives the reload)
       // rows re-synced from the server transcript still carry their FORK:/TASK_QUESTION: machine lines — they are
@@ -8963,11 +8963,11 @@ const Chat = (() => {
     }
     flushDeliverablesBefore(null);   // files newer than the last stored turn (or from turns without a stamp)
     if (!onlyTurns && activeWs && activeWs.goalLoop) replayGoalNotice(activeWs);
-    } finally { renderingHistory = false; }   flushHistoryScroll();   // future LIVE rows animate again; the replay's rows owed one follow, paid now
-    // STRANDED-USER LAW: a reload/switch onto a stream whose LAST turn failed (error:true) must not be a dead end: load() wiped its
-    // recovery chips, so re-offer a plain retry. The same under the station's `closed` line: only you start that run again.
-    const cut = h.slice(h.lastIndexOf(lastReal) + 1).some(m => m.closed); if (cut) lastReal = { role: 'assistant', stopped: true };
-    if ((!onlyTurns || cut) && lastReal && lastReal.role === 'assistant' && (lastReal.error || lastReal.stopped) && !isBusy()) {
+    } finally { renderingHistory = false; }   flushHistoryScroll();   if (lastReal?.closed && !isBusy()) offerTryAgain();   // LIVE rows animate again; the replay's one follow, paid now
+    // STRANDED-USER LAW: a reload/switch onto a stream whose LAST turn failed (error:true) must not leave the
+    // Commander with a dead thread and no way out — load() wiped the live recovery chips. Re-offer a plain retry
+    // (offerRetry's context-aware verdict isn't stored per-turn, so the safe universal recovery is a re-run).
+    if (!onlyTurns && lastReal && lastReal.role === 'assistant' && (lastReal.error || lastReal.stopped) && !isBusy()) {
       if (lastReal.stopped) offerTryAgain();
       else offerRetry(null);
     }

@@ -3,8 +3,7 @@
    Moved out of channels/hub.js unchanged (channel-delivery-ledger, S1). One book per hub, made by makeChannelHub:
 
      makeRouteBook() -> { routes, noteRoute, beginWork, isCurrentWork, editIsCurrent, forgetThread, routeOpts, MAX_ROUTES }
-       noteRoute(msg, again?)    learn the chat's topic and the message to quote from an inbound message. again: heard before (one that
-                                 waited for its turn), so it is not the last one heard
+       noteRoute(msg)            learn the chat's topic and the message to quote from an inbound message
        routeOpts(chatId, first)  -> { threadId?, replyTo? } | null   a send's route; first=true also spends the quote
        forgetThread(chatId, threadId?)   the topic is gone: stop aiming at it (a threadId the chat moved on from is left)
        editIsCurrent(msg)        is this edit of the last message heard in its chat?
@@ -31,7 +30,7 @@ function makeRouteBook() {
      other four transports ignore opts they do not recognise, so their behaviour is byte-identical. */
   const MAX_ROUTES = 500;
   const routes = new Map();   // chatId -> { threadId, replyTo, lastMessageId }
-  function noteRoute(msg, again) {
+  function noteRoute(msg, again) {   // again: heard before (one that waited for its turn), so it is not the last one heard
     const chatId = String(msg.chatId);
     const prior = routes.get(chatId);
     const threadId = (msg.threadId == null || msg.threadId === '') ? '' : String(msg.threadId);
