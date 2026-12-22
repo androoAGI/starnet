@@ -915,7 +915,7 @@ async function habitAccess(me) {
 
     const questions = [];
     me.typesIntoPrompt = (m) => { questions.push(m); return me.deskCode(m); };
-    await me.click('.mc-row summary', 'MANAGE');
+    for (let i = 0; i < 5 && !(await me.untilThat(() => me.sees('.mc-row button', 'ALLOW IMAGES'), i ? 1500 : 100)); i++) await me.click('.mc-row summary', 'MANAGE');   // a redraw after the run folds it shut again
     await me.click('.mc-row button', 'ALLOW IMAGES'); await me.click('.mc-row button', 'CONFIRM IMAGES');
     if (!(await me.until(`/images/.test(document.querySelector('.mc-row .rt-grants')?.innerText || '')`, 6000))) throw new CannotDo('images could not be allowed: ' + J(await me.read('#toast-stack')));
     const has = await runNow(), named = questions.some(q => /terminal \(|run commands/i.test(q));
