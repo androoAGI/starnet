@@ -149,9 +149,11 @@ and may repeat it.</li>
 
 <h2 id="a-workflow-cannot-search-the-web">A workflow cannot search the web</h2>
 <p>When you run or test a workflow, or a schedule starts it, its steps can search and read public web pages. When a file, a
-webhook, Gmail or a chat message starts it, web search stays off. To allow it there too, place a <b>DISH</b> in the room where
-the step&rsquo;s agent has its desk. An agent on <b>FULL ACCESS</b> does not need one, except when a group chat or someone
-else&rsquo;s message starts the work. Pages that need a sign-in, API keys and sending messages always need their own access.</p>
+webhook, Gmail or a chat message starts it, a step cannot search the web unless there is a <b>DISH</b> in the room where its
+agent has its desk. In BUILD, click the step&rsquo;s <b>WORKSTATION</b>: the Workflow panel says when this applies and names
+the room.</p>
+<p>An agent on <b>FULL ACCESS</b> needs no DISH, except when a group chat or someone else&rsquo;s message starts the work.
+Pages that need a sign-in, API keys and sending messages always need their own access.</p>
 
 <h2 id="your-model-does-not-answer-during-setup">Your model does not answer during setup</h2>
 <p>Your answer is kept. The question comes back with your own words in it and a line that says what went wrong.
