@@ -180,4 +180,68 @@ for (const o of [undefined, { cancelSource: 'estop_by_run' }]) {
     A.ok(!/SAVED API CONNECTIONS|CONNECTED SERVICES|BUILT-IN ABILITIES|SKILL LIBRARY|AGENT SKILLS|SKILL EXCHANGE|DISCOVER › SKILL MARKET/.test(rd(f)), f + ' names no pre-flat-list ABILITIES tab');
 }
 
+/* ---- the public help pages (0.17.0) ----
+   The pages still sent people to SETTINGS › SPENDING LIMITS after that page had become a card in USAGE. Two rules, both
+   read from the app's own source, so the next time a menu moves this goes red before a reader gets lost:
+     1. a menu path leads to a place in places.js, or to something shown on a place that has no pages of its own;
+     2. a name set in bold capitals is text in the app's own code (its comments do not count). */
+{
+  const files = dir => fs.readdirSync(path.join(root, dir), { withFileTypes: true })
+    .flatMap(e => e.isDirectory() ? files(dir + '/' + e.name) : [dir + '/' + e.name]);
+  const ENTITY = { amp: '&', rsaquo: '›', lsaquo: '‹', rarr: '→', nbsp: ' ', middot: '·', mdash: '—', ndash: '–', rsquo: '’', lsquo: '‘', ldquo: '“', rdquo: '”', hellip: '…' };
+  const words = s => s.replace(/&(\w+);/g, (m, n) => ENTITY[n] || m).replace(/&#(\d+);/g, (m, n) => String.fromCodePoint(+n))
+    .replace(/\\u([0-9a-fA-F]{4})/g, (m, n) => String.fromCharCode(parseInt(n, 16))).replace(/＋/g, '+');
+  const code = js => js.replace(/('(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`)|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (m, text) => text || ' ');
+  const screen = words(files('frontend/app').filter(f => f.endsWith('.js')).map(f => code(read(f))).join('\n')
+    + read('frontend/index.html').replace(/<!--[\s\S]*?-->/g, ''));
+  const shown = name => screen.includes(name);
+
+  // every place and every step on the way to it. places.js names two of them without the menu they are in
+  const steps = p => p.split(/\s*[›→]\s*/);
+  const known = new Set(), know = at => at.forEach((_, i) => known.add(at.slice(0, i + 1).join(' › ')));
+  A.ok(/crew: \{ label: 'CREW'[\s\S]*?label: 'QUESTS'[\s\S]*?connect: \{/.test(station), 'QUESTS is a tab of CREW');
+  A.ok(/btn\('templates','Templates'\)/.test(read('frontend/app/workflowstrip.js')), 'Templates is a button in WORK');
+  const menuOf = { QUESTS: ['CREW'], TEMPLATES: ['WORK'] };
+  for (const p of Places.PLACES) { const at = steps(p.words); know([...(menuOf[at[0]] || []), ...at]); }
+  const views = station.slice(station.indexOf('const questViews = ['), station.indexOf("body.classList.add('quests-content')"));
+  for (const v of views.matchAll(/\['\w+', '([A-Z ]+)'/g)) know(['CREW', 'QUESTS', v[1]]);
+  A.ok(known.has('CREW › QUESTS › GOALS') && known.has('SYSTEM › SETTINGS › USAGE'), 'the menus were read from the app');
+  const pages = at => [...known].some(k => k.startsWith(at + ' › '));
+  const leads = to => [...known].some(k => {   // a path may start part-way in: "SETTINGS › USAGE", "QUESTS › GOALS"
+    if (steps(k).pop() !== steps(to)[0]) return false;
+    const at = [...steps(k), ...steps(to).slice(1)], up = at.slice(0, -1).join(' › ');
+    return known.has(at.join(' › ')) || (at.length > 1 && known.has(up) && !pages(up) && shown(at[at.length - 1]));
+  });
+  for (const gone of ['SETTINGS › SPENDING LIMITS', 'SYSTEM › SETTINGS › SPENDING LIMITS', 'AUTOMATE › SCHEDULES', 'CONNECT › KEYS', 'CREW › ACHIEVEMENTS'])
+    A.ok(!leads(gone), 'the check refuses a path the app does not have: ' + gone);
+  A.ok(!shown('ADD A ROUTINE') && !shown('STAFF A BAY') && shown('SAVE SCHEDULE'), 'the check refuses a button the app does not have');
+
+  const STEP = "(?:[A-Z][A-Z&-]+|&)(?: (?:[A-Z][A-Z&-]+|&|A(?= [A-Z])))*", PATH = new RegExp(STEP + '(?:[| ]*[›→][| ]*' + STEP + ')+', 'g');
+  const LINE = /^(?:INBOX|JOINER|WORKSTATIONS?) /;   // the shape of a line on the floor, not a menu
+  // two names the page has to spell out: a button drawn from a list, and a title that ends in the logo
+  const drawn = { ENHANCED: /SCREEN_STYLES\.map\(v => \[v, v\.toUpperCase\(\)\]\)/.test(station), 'START WITH STARNET': /START WITH<\/span><span class="ov-wordmark"/.test(read('frontend/index.html')) };
+  let paths = 0, names = 0;
+  for (const f of [...files('website/docs').filter(f => f.endsWith('.html')), 'website/index.html', 'website/legal/privacy.html']) {
+    const html = read(f).replace(/<!--[\s\S]*?-->|<(script|style|svg)\b[\s\S]*?<\/\1>/g, ' ');
+    const text = words(html.replace(/<[^>]+>/g, '|')).replace(/\s+/g, ' ');
+    const lost = new Set();
+    for (const m of text.matchAll(PATH)) {
+      const at = m[0].replace(/[| ]*[›→][| ]*/g, ' › ');
+      if (LINE.test(at)) continue;
+      paths++; if (!leads(at)) lost.add(at);
+    }
+    if (f.startsWith('website/docs/')) for (const m of html.matchAll(/<b>([\s\S]*?)<\/b>/g)) {
+      const bold = words(m[1].replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim();
+      if (/[a-z›→]/.test(bold)) continue;
+      for (const part of bold.split(' / ')) {
+        const name = part.replace(/^[^\p{L}\d+/]+/u, '').replace(/[:.,]$/, '');
+        if (!/[A-Z]{3}/.test(name)) continue;
+        names++; if (!shown(name) && !drawn[name]) lost.add(name);
+      }
+    }
+    A.ok(!lost.size, f + ' names only doors and buttons the app has: ' + [...lost].join(' | '));
+  }
+  A.ok(paths > 60 && names > 250, 'the pages were really read: ' + paths + ' paths, ' + names + ' names');
+}
+
 A.report('help-copy-matches-screen.test');
