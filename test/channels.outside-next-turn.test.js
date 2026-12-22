@@ -530,6 +530,21 @@ const asked = p => p.runs.map(r => r.asked);
     const done = q.hub._internals.recoverInbox(); await endAll(q); await done;
     A.eq([asked(q), q.pending()], [['keep the folder and the files'], []], 'N3: and a later correction of it still takes its place'); q.hub.close();
   }
+  for (const secrets of [agy(), own]) for (const [text, how] of [['/stop', 'typed'], ['stop', 'typed'], ['stop', 'corrected'], ['/stop', 'corrected']]) {
+    // nothing runs any more, only kept messages are left: the stop is about those
+    if (secrets === own && how === 'corrected') continue;
+    const what = 'N4: ' + secrets.provider + ', "' + text + '" ' + how + ': ';
+    const { disk, p } = await kept(secrets, ['delete the folder', 'then the photo', 'and the list'], async (p, sent) => {
+      const from = p.sends.length; p.hub.onInbound(how === 'typed' ? dm(text) : fix(sent[1], text, 5)); await quiet();
+      A.eq([p.sends.slice(from), p.pending()], [['↪ Not sent to the agent: "delete the folder"; ' + (how === 'typed' ? '"then the photo"; ' : '') + '"and the list". Send them again if you still want them.'], []], what + 'they are taken back, by name, and it is not kept itself');
+    });
+    const q = boot(disk, { secrets }), done = q.hub._internals.recoverInbox(); await endAll(q, 3); await done;
+    A.eq([asked(p), asked(q)], [[], []], what + 'nothing runs after the update'); q.hub.close();
+  }
+  await kept(agy(), ['delete the folder'], async (p, sent) => {
+    const from = p.sends.length; p.hub.onInbound(fix(sent[0], 'stop', 5)); await quiet();
+    A.eq([p.sends.slice(from), p.pending()], [['Nothing is running for this chat right now.'], []], 'N4: the only kept message corrected to "stop" is not a job either');
+  });
   // ---- I. the line itself ----
   {
     let live = true;

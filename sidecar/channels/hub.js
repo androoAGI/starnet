@@ -649,6 +649,9 @@
         ids.concat(kept.map(r => r.id), also || [])).catch(swallow('channels.hub.nextTurn.notSent'));
       return true;
     }
+    // /stop, or the owner's plain "stop", while nothing runs in the chat: it is about the messages an update or a full lane keeps there
+    const keepsAny = chatId => delivery.ledger.pending(channel).some(r => r.chatId === chatId && r.deferred && !r.attempt);
+    const stopKept = (chatId, agentId, ids) => notSent(chatId, { outside: 'the agent', runId: '', agentId }, ids);
 
     // chatId -> a per-chat agentId, sanitized to the notebook/fs-jail grammar (/^[A-Za-z0-9_-]{1,40}$/). Telegram
     // chat ids are already safe (numeric, '-' for groups); the prefix namespaces them away from the browser 'agent'.
@@ -929,6 +932,8 @@
         if (STOP_WORDS_RE.test(text)) return false;
         const media = Array.isArray(msg.media) && msg.media.length;
         if (steerRun && !live.outside && msg.chatType !== 'group' && !msg.edited && !third && !media && text.trim()) return false;
+      } else if (STOP_WORDS_RE.test(text) && msg.chatType !== 'group' && !third && !(Array.isArray(msg.media) && msg.media.length) && keepsAny(String(msg.chatId))) {
+        try { if (isOwnerFor(msg) === true) return false; } catch (e) { failNote('channels.hub.isOwner', e); }
       }
       return true;
     }
@@ -1675,6 +1680,7 @@
         // settle must reach the disk first, so while the ledger cannot be written a command waits (held, its receipt
         // pending) — all but /stop, which stops the run that is spending now, whatever the disk does
         const stopping = parsed.cmd === 'stop' ? inflight.get(chatId) : null;
+        if (parsed.cmd === 'stop' && !stopping && stopKept(chatId, currentBoundAgent(chatId, boundAgentId, sec), inboxIds)) { beginWork(chatId); return; }
         if (stopping) settleNow(!endOf(stopping) ? stopping.inboxIds : null);   // a /stop and the run it stops: one write
         else if (!settleNow(null, { undo: true })) throw ledgerHeld();
         await handleCommand(chatId, parsed, boundAgentId, sec, boundRec, msg.chatType, ownerTrusted, channelSenderOwner);
@@ -1826,10 +1832,15 @@
       // a plain "stop"/"cancel" from the owner while this chat's run is working IS /stop: the same reply, no supersede
       // notice, and no paid model run on the word "stop". Same message kinds the steer below accepts; anything else
       // (a group, a forward, media, a non-owner) falls through unchanged.
-      if (liveRun && liveRun.abort && !endOf(liveRun) && senderIsOwner
-          && msg.chatType !== 'group' && (!msg.edited || nextTurn.waits(chatId, msg.messageId) || inboxIds.some(id => (delivery.ledger.receipt(id) || {}).unsent)) && !carriesThirdPartyText(msg)
-          && !(Array.isArray(msg.media) && msg.media.length)
-          && STOP_WORDS_RE.test(String(msg.text || ''))) {
+      const neverWent = msg.edited === true && inboxIds.some(id => (delivery.ledger.receipt(id) || {}).unsent);
+      const plainStop = senderIsOwner && msg.chatType !== 'group' && (!msg.edited || nextTurn.waits(chatId, msg.messageId) || neverWent) && !carriesThirdPartyText(msg)
+          && !(Array.isArray(msg.media) && msg.media.length) && STOP_WORDS_RE.test(String(msg.text || ''));
+      if (plainStop && !liveRun && (neverWent || keepsAny(chatId))) {
+        beginWork(chatId);
+        if (!stopKept(chatId, agentId, inboxIds)) await deliver(chatId, 'Nothing is running for this chat right now.', '', 'command');
+        return;
+      }
+      if (plainStop && liveRun && liveRun.abort && !endOf(liveRun)) {
         settleNow(liveRun.inboxIds);   // the stop and the run it stops end here, in one write, before anything else goes
         markEnd(liveRun, 'stopped');   // the run's teardown stays quiet, exactly like /stop
         let aborted = false;
