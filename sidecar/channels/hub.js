@@ -930,6 +930,8 @@
       const live = inflight.get(String(msg.chatId));
       if (live && live.abort && !endOf(live)) {
         if (STOP_WORDS_RE.test(text)) return false;
+        // it corrects the message being worked on, so it replaces that run now, whatever is kept behind it (an update keeps it: no run may start)
+        if (msg.edited && msg.messageId != null && !delivery.ledger.updating() && String((live.msg || {}).messageId || '') === String(msg.messageId)) return false;
         const media = Array.isArray(msg.media) && msg.media.length;
         if (steerRun && !live.outside && msg.chatType !== 'group' && !msg.edited && !third && !media && text.trim()) return false;
       } else if (STOP_WORDS_RE.test(text) && msg.chatType !== 'group' && !third && !(Array.isArray(msg.media) && msg.media.length) && keepsAny(String(msg.chatId))) {

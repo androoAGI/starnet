@@ -554,6 +554,15 @@ const asked = p => p.runs.map(r => r.asked);
     A.eq([asked(p), asked(q).map(x => x.split('\n').pop().replace(/^.*?(keep|tell|delete)/, '$1')), asked(q).some(x => /edited/.test(x)), q.pending()], [[], ['keep the folder', 'tell the team'], false, []],
       'N7: ' + (group ? 'in a group' : 'in a direct chat') + ', a kept message corrected for one of StarNet’s own agents runs once, as corrected, in its place'); q.hub.close();
   }
+  for (const secrets of [agy(), own]) {
+    // others are kept behind the message being worked on: a correction of it still replaces its run, now
+    const { disk, sent } = await kept(secrets, ['delete the folder', 'tell the team']), q = boot(disk, { secrets }), done = q.hub._internals.recoverInbox();
+    await waitFor(() => q.runs.length === 1, 'the first kept message');
+    q.hub.onInbound(fix(sent[0], 'keep the folder', 5)); await quiet();
+    A.eq([q.runs[0].over, words(q).slice(0, 2)], [true, ['delete the folder', 'EDITED: keep the folder']], 'N5: ' + secrets.provider + ': the corrected message is what the agent works on now');
+    await endAll(q); await done;
+    A.eq([words(q).concat(q.steered), q.pending()], [['delete the folder', 'EDITED: keep the folder', 'tell the team'], []], 'N5: ' + secrets.provider + ': and what was kept behind it still goes, once'); q.hub.close();
+  }
   // ---- I. the line itself ----
   {
     let live = true;
