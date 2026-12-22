@@ -61,17 +61,21 @@
     return !!t && t.length <= 60 && (AFFIRM.test(t) || AFFIRM_WARM.test(t));
   }
   function offeredWork(agentText) {
-    const t = withoutFooter(String(agentText == null ? '' : agentText).trim().slice(-2400).toLowerCase());
-    if (!t) return false;
-    const tail = t.slice(-400);                     // the offer is the reply's closing question, not something said mid-way
-    const lastLine = tail.slice(tail.lastIndexOf('\n') + 1) || tail;
-    const before = tail.slice(0, tail.length - lastLine.length);
-    const endsQ = /\?\s*[)"'*_`]*\s*$/.test(tail);
-    const open = endsQ && openQuestion(lastLine);   // "Happy to make changes - what would you like?", "Who should I send it to?" ask for content; a bare yes answers nothing
-    if (endsQ && !open && OFFER.test(lastLine)) return true;
-    if (ASK_WORD.test(plain(lastLine))) return true;
-    if (open) return false;
-    return declaredOffer(lastLine, before) || yesMovesWork(before, lastLine);
+    let tail = withoutFooter(String(agentText == null ? '' : agentText).trim().slice(-2400).toLowerCase()).slice(-400);   // the offer is the reply's closing question, not something said mid-way
+    for (let n = 0; tail && n < 4; n++) {
+      const lastLine = tail.slice(tail.lastIndexOf('\n') + 1) || tail;
+      const before = tail.slice(0, tail.length - lastLine.length);
+      const endsQ = /\?\s*[)"'*_`]*\s*$/.test(tail);
+      const open = endsQ && openQuestion(lastLine);
+      const lead = open ? closingClause(lastLine)[0] : lastLine;
+      if ((endsQ && OFFER.test(lead)) || ASK_WORD.test(plain(lastLine))) return true;
+      if (!open) return declaredOffer(lastLine, before) || yesMovesWork(before, lastLine);
+      // "Who should I send it to?" asks for content: a bare yes answers nothing there. It answers the question right before it,
+      // when there is one: "Should I create the repo? What should I name it?" is still an offer to create it
+      tail = (before + lead).trim();
+      if (!/\?[)"'*_`]*$/.test(tail)) return false;
+    }
+    return false;
   }
   /* THE WORDING OF THE QUESTION DOES NOT DECIDE WHETHER THE WORK GOES ON (2026-12-21). OFFER names the ways an agent asked
      when it was written ("Shall I", "Want me to"). After "Can I draft it?", "Okay if I draft it?", "Do you want a draft?" or
@@ -127,9 +131,14 @@
      "how about it?", "what do you say?"). It opens with how / what but it confirms, it does not ask for content,
      so it is not an open question and the declared-offer check still reads the line. */
   const SOUNDING_OUT = /^\s*(?:(?:and|but|so|or)\s+)?(?:how (?:does|do|would) (?:that|this|it) sound|how(?:'s| is| about) (?:that|this|it)|what do you (?:think|say)|what about (?:that|this|it))\b/;
+  function closingClause(line) {   // -> [everything before it, the closing clause]
+    const parts = String(line).replace(/\u2019/g, "'").split(/([,;:\u2013\u2014]|\s-\s|[.!?]\s+)/);   // clauses at 0, 2, 4 ..., what parts them between
+    let i = parts.length - 1;
+    while (i > 0 && !parts[i].trim()) i -= 2;
+    return [parts.slice(0, i).join(''), parts[i]];
+  }
   function openQuestion(line) {
-    const clauses = String(line).replace(/\u2019/g, "'").split(/[,;:\u2013\u2014]|\s-\s|[.!?]\s+/).filter(function (p) { return p.trim(); });
-    const last = clauses.length ? clauses[clauses.length - 1] : '';
+    const last = closingClause(line)[1];
     if (SOUNDING_OUT.test(last) || /^\s*(?:(?:and|but|so|or)\s+)?(?:how about|what if|why (?:don't|not)) (?:i|we)\b/.test(last)) return false;
     return /^\s*(?:(?:and|but|so|or)\s+)?(?:what|which|where|when|who|whom|whose|how|why)\b/.test(last);
   }

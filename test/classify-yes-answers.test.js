@@ -37,6 +37,10 @@ const GO = [
   // a check on the plan just stated, or on the request just repeated
   "I'd split this into three files. Does that work?", "I'd send it to Sam and Ana. Sound good?", "I'll use the blue logo, then publish. Is that okay with you?", 'My plan is to scan the folder first. Okay?', "I'd split it into three files. How does that sound?",
   'You want it weekly, on Mondays. Is that right?', 'So you want it weekly, right?',
+  // the go is asked for, and a question for content follows it: a yes answers the first (lost their tools in the first cut of this rule)
+  'Should I create the repo? What should I name it?', "Want me to fix it now, or when you're back?", 'Should I update the file, which is out of date?', 'I found 3 issues. Want me to fix them? Which first?', 'Shall I send it to Bob, who asked for it?',
+  'Should I book it for Friday? What time works?', 'Want me to run it - which takes about a minute?', 'Want me to go ahead and deploy? How does Friday sound?', 'Want me to write the post? Who is it for?', 'Shall I set it up? Which folder? What name?',
+  'Can I draft it? What tone should it have?', 'Shall I set it up?\n\nWhich folder should I use?', 'Do you want a chart too? Which numbers matter most?',
   // offers whose verb no list held
   'I can restart the server for you.', 'I can convert it to PDF for you.', 'I can rebuild it if you like.', 'I could shorten it for you.', 'I can arrange a call for you.', 'Happy to put together a summary of the thread.', 'I can merge the two branches.'
 ];
@@ -48,6 +52,8 @@ const TALK = [
   'Did you have a good weekend?', 'Did you sleep well?', 'Are you there?',
   // open questions ask for content
   'Hi! How can I help?', 'Who should I send it to?', 'Which one do you want?', 'What should I call it?', 'When do you need it?', "I'd split it into files. How many do you want?",
+  // … and the question before them asks for no go either
+  'Did that help? What should we do next?', 'Any questions? What would you like to do next?', 'Is that clear?\n\nWhich part should change?', 'How are you? What can I help with today?', 'Happy to help! What would you like to work on?', 'Anything else? What is next?',
   // a question taken back, answered or doubted by what follows it
   'Should I have used tabs? Anyway, the file is saved.', "Can I fix it? I'm not sure I can fix that from here.", 'Want a summary? Here it is: three pages, two charts.', 'Could I run it? I already did.',
   // statements, reports and what an agent can now reach
