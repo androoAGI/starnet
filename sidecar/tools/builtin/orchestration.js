@@ -2175,8 +2175,15 @@
         // the resumed generation follows THIS run: cancelling it cancels the worker it restarted
         const r = subagents.resume(rec.id, resumeRunnerFor(ctx), { parentRunId: (ctx && ctx.runId) || '' });
         if (!r.ok) {
-          const error = new Error(String(r.error || 'background subagent is not resumable'));
-          error.precondition = { code: 'subagent_not_resumable', requiredTool: 'team.subagents', requiredState: 'stale_or_interrupted_or_failed' };
+          let why = String(r.error || 'background subagent is not resumable');
+          if (r.outside) {   // the lead reads what the station recorded of it, and the Commander decides: never the same job handed over blind
+            let row = null;
+            try { row = runRecord ? runRecord(String(rec.runId || '')) : null; } catch (e) { failNote('resume.outside-record', e); }
+            why += ' ' + ((row && row.closedNote) || 'team.subagents shows what it reported.') + ' Tell the Commander what it had already done and let them decide what happens next.';
+          }
+          const error = new Error(why);
+          error.precondition = r.outside ? { code: 'subagent_not_resumable', requiredState: 'commander_decided' }
+            : { code: 'subagent_not_resumable', requiredTool: 'team.subagents', requiredState: 'stale_or_interrupted_or_failed' };
           throw error;
         }
         return withTaint({ content: JSON.stringify(r), summary: 'resumed' + (r.record && r.record.bounded === true ? ', ' + BOUNDED_LABEL : '') }, taintOfRows([r && r.record]));

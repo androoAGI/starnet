@@ -18,6 +18,7 @@
      resumeJob(jobs, id, { now })                -> jobs'           // enable + re-anchor nextRunAt at now
      claimOnceFire(jobs, id, { now })            -> jobs'           // G4.5: stamp a one-shot fire-claim (advance-before-run analog)
      renewOnceHeartbeat(jobs, id, { now })       -> jobs'           // NS-0: bump a one-shot's liveness heartbeat while in flight
+     noteOutsideStart(jobs, id, runId)           -> jobs'           // the one-shot in flight handed its work to an outside agent: never re-fired
      markRun(jobs, id, result, { now, ... })     -> jobs'           // record an outcome (+ transient backoff; clears the fire-claim)
      markHeld(jobs, id, hold, { now })           -> jobs'           // a held fire's receipt: lastHold { at, binding, say } (ops-1115 T1)
      removeJob(jobs, id)                         -> jobs'           // delete
@@ -493,7 +494,14 @@
     // just-claimed (or no-capability, never-launched) one-shot has not yet done. Leaving heartbeatAt null means
     // planTick falls through to the pure maxRunMs fireClaim reclaim (unchanged backoff for a non-firing one-shot);
     // once the run emits its first progress event, renewOnceHeartbeat sets a fresh heartbeat that extends liveness.
-    return mapJob(jobs, id, (job) => Object.assign({}, job, { fireClaim: now, lastFireAttemptAt: iso(now) }));
+    return mapJob(jobs, id, (job) => { const next = Object.assign({}, job, { fireClaim: now, lastFireAttemptAt: iso(now) }); delete next.claimOutside; return next; });
+  }
+
+  /* noteOutsideStart — the claimed one-shot's work is now with an outside agent (agy/steps.js), which acts with its own tools. The claim
+     names that run from here on, written before the agent is handed anything: should the holder die, planTick answers `cut` for this
+     job, never `fire`, because a second fire would do the whole job again. Read only beside a live fireClaim, so a settled job's is inert. */
+  function noteOutsideStart(jobs, id, runId) {
+    return mapJob(jobs, id, (job) => (job.fireClaim == null || !runId ? job : Object.assign({}, job, { claimOutside: String(runId).slice(0, 100) })));
   }
 
   /* renewOnceHeartbeat — NS-0: bump a one-shot's durable liveness timestamp to `now` (the driver calls this on
@@ -793,19 +801,26 @@
   /* markInterrupted — a RECURRING routine's run whose process died between fire and settlement (advance-before-run
      already moved nextRunAt; markRun never ran). Honest abandonment: the record names THAT run instead of still
      reporting the previous occurrence's ok. Nothing is re-armed, finalized or counted toward auto-pause — the run may
-     have acted, and its review/continuation lives in run recovery. A one-shot keeps its own fire-claim reclaim (G4.5);
-     a record that already settled this run or a LATER occurrence is left exactly as it is (idempotent per boot). */
+     have acted, and its review/continuation lives in run recovery. A one-shot keeps its own fire-claim reclaim (G4.5),
+     unless the run was on an outside agent (info.closed, agy/steps.js): nothing continues that one and nothing may start it again, so
+     the one-shot it was the fire of is settled for good (RUN NOW or a new time runs it again, on the person's word). A press made before
+     its time was an extra run, and leaves it waiting.
+     A record that already settled this run or a LATER occurrence is left exactly as it is (idempotent per boot). */
   function markInterrupted(jobs, id, info) {
     info = info || {};
     const runId = String(info.runId || ''), startedAt = Number(info.startedAt) || 0;
     return mapJob(jobs, id, (job) => {
-      if (!runId || !startedAt || job.lastRunId === runId || !(job.schedule && (job.schedule.kind === 'interval' || job.schedule.kind === 'cron'))) return job;
+      const kind = job.schedule && job.schedule.kind, once = info.closed === true && kind === 'once';
+      if (!runId || !startedAt || job.lastRunId === runId || !(once || kind === 'interval' || kind === 'cron')) return job;
       const last = job.lastRunAt ? Date.parse(job.lastRunAt) : NaN;
       if (isFinite(last) && last >= startedAt) return job;
+      if (once && (job.lastRunAt || (!((Number(job.retryCount) || 0) > 0) && !job.retryAnchorAt && Date.parse(job.nextRunAt || '') > startedAt))) return job;
       const receipt = { runId: runId, outcome: 'interrupted', failureCode: null, reason: 'interrupted' };
-      return Object.assign({}, job, { lastRunId: runId, lastRunAt: iso(startedAt), lastStatus: 'error', lastReason: 'interrupted',
+      const next = Object.assign({}, job, { lastRunId: runId, lastRunAt: iso(startedAt), lastStatus: 'error', lastReason: 'interrupted',
         lastOutcome: 'interrupted', lastFailureCode: null, lastFire: receipt, fireReceipts: withFireReceipt(job, receipt),
         lastError: String(info.error || 'interrupted: StarNet stopped before this run finished'), state: job.enabled === false ? job.state : 'error' });
+      if (once) Object.assign(next, { enabled: false, nextRunAt: null, state: 'error', fireClaim: null, heartbeatAt: null, retryCount: 0, retryAnchorAt: null, occurrenceScope: null });
+      return next;
     });
   }
 
@@ -1109,6 +1124,7 @@
     markHeld: markHeld,
     claimOnceFire: claimOnceFire,
     renewOnceHeartbeat: renewOnceHeartbeat,
+    noteOutsideStart: noteOutsideStart,
     markRun: markRun,
     markDelivery: markDelivery,
     publicationReleases: publicationReleases,

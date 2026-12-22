@@ -48,7 +48,9 @@
     routine_precheck: 1, routine_skill: 1, agent_deleting: 1, model_unsuitable: 1, image_blocked: 1,
     // the station refused the request and named it (truthful acks, X-StarNet-Code): a route's own refusal leads with its sentence,
     // and a page whose address the gate refused is told the address to use — a resend is refused the same way
-    station_refused: 1, wrong_address: 1 };
+    station_refused: 1, wrong_address: 1,
+    // the outside agent's program is not on this computer: its message names the card that sets it up
+    outside_agent_missing: 1 };
   // …and the retryable kinds whose message names a door that is NOT StarNet's bug: an unanswered StarNet balance check,
   // a provider's outage or rate limit, an agent still busy with its last run. Their own message is the fix; a resend in a
   // moment CAN go through, so the cause must not say it won't (2026-10-08: a refused link / an unanswered balance check
@@ -116,6 +118,12 @@
         // fix. "send it again, then report it" is wrong there: a resend hits the same wall and the "bug" is the
         // account (2026-10-07: three Anthropic "credit balance is too low" runs became a quest telling the
         // Commander to report StarNet).
+        // An OUTSIDE AGENT's failed run (Antigravity): it works with its own tools, so "before doing any work" and "no useful work" are
+        // never said of it. Its message is the reason and what had already run, whatever kind the reason was (a spent plan, a sign-in).
+        if (ctx.error && ctx.error.msg && (ctx.error.kind === 'outside_agent' || /\bIt had already done: /.test(ctx.error.msg)))
+          return { reason, title: 'errored out',
+            cause: 'This run on Antigravity did not finish. Anything it had already done stays done.',
+            fix: String(ctx.error.msg) };
         if (ctx.error && ctx.error.msg && KNOWN_ERROR_KINDS[ctx.error.kind])
           return { reason, title: 'errored out',
             // Allocation can fail after earlier turns already ran. Do not claim

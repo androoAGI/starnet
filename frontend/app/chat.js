@@ -872,7 +872,7 @@ const Chat = (() => {
       }
       return 'asked';
     }
-    if (!safe) {
+    if (!safe) {   const closed = typeof AgyCard !== 'undefined' && await AgyCard.closedRun(ws, owned[0], () => (historyLoads.get(ws) || {}).promise, () => isActiveWs(ws) && !Channels.isBusy(ws.id) && loadServerHistory(ws, historyPinSeq, 0, { keepView: true }));
       const review = owned.find(r => r.operationalState === 'needs_review');
       if (review && announce && isActiveWs(ws) && !recoveryNotices.has(review.runId)) {
         recoveryNotices.add(review.runId);
@@ -880,7 +880,7 @@ const Chat = (() => {
         toolLine('recovery paused — ' + (names || 'an action') + ' may already have happened. StarNet will not repeat it; verify the outcome before continuing.', true);
         offerRecoveryReview(review, ws);
       }
-      return review ? 'review' : 'none';
+      return review ? 'review' : closed ? 'closed' : 'none';
     }
     recoveryClaims.add(safe.runId);
     let recovery;
@@ -8928,12 +8928,12 @@ const Chat = (() => {
         if (step != null) goalStepLine(step); else addUser(shownUser, m.attachments, stamp, m.from);
         lastReal = m; continue;
       }
-      // a SYSTEM STATUS marker (sys — e.g. an autosessions run-outcome framing line) renders as a system-styled
-      // line, NOT as agent speech; it never seeds the model (historyWindow drops it) and it stays visible in-thread.
+      // a SYSTEM STATUS marker (sys — e.g. a run-outcome framing line) is a system line, NOT agent speech;
+      // it never seeds the model (historyWindow drops it). closed: only you start it again
       // a SEND NOW line the station says its run read, filed after a reload lost the reply that showed it (showSentNowRead):
       // the same mid-run Commander row the live stream drew
       if (m && m.sys && m.steerEcho) { steerRow(m.content, stamp); continue; }
-      if (m && m.sys) { if ((m.content || '').trim()) sysLine(m.content, !!m.error, m.tone); continue; }
+      if (m && m.sys) { if ((m.content || '').trim()) sysLine(m.content, !!m.error, m.tone); if (m.closed) lastReal = { closed: 1 }; continue; }
       if (m.role !== 'assistant') continue;   // only dialogue turns render (a stray system marker never shows as an agent reply)
       if (!(m.content || '').trim()) { if (m.stopped) { lastReal = m; if (m.stopNote) endLogLine(m.stopNote, m.stopWord); } continue; }   // zero-token stop: durable recovery truth, never a blank speech row (its reason line survives the reload)
       // rows re-synced from the server transcript still carry their FORK:/TASK_QUESTION: machine lines — they are
@@ -8963,7 +8963,7 @@ const Chat = (() => {
     }
     flushDeliverablesBefore(null);   // files newer than the last stored turn (or from turns without a stamp)
     if (!onlyTurns && activeWs && activeWs.goalLoop) replayGoalNotice(activeWs);
-    } finally { renderingHistory = false; }   flushHistoryScroll();   // future LIVE rows animate again; the replay's rows owed one follow, paid now
+    } finally { renderingHistory = false; }   flushHistoryScroll();   if (lastReal?.closed && !isBusy()) offerTryAgain();   // LIVE rows animate again; the replay's one follow, paid now
     // STRANDED-USER LAW: a reload/switch onto a stream whose LAST turn failed (error:true) must not leave the
     // Commander with a dead thread and no way out — load() wiped the live recovery chips. Re-offer a plain retry
     // (offerRetry's context-aware verdict isn't stored per-turn, so the safe universal recovery is a re-run).
@@ -9406,10 +9406,10 @@ const Chat = (() => {
     for (const n of held) {
       if (n.landed) continue;
       const pill = document.createElement('span'); pill.className = 'queued-pill sent';
-      pill.setAttribute('data-tip', n.accepted ? 'Received by the running task — waiting for its next step' : 'Waiting for a delivery receipt from the station');
-      const tag = document.createElement('span'); tag.className = 'queued-tag'; tag.textContent = n.accepted ? 'received' : n.uncertain ? 'unconfirmed' : 'sending';
+      pill.setAttribute('data-tip', n.next ? 'This agent reads nothing while it works. Your message goes when the running task is done' : n.accepted ? 'Received by the running task — waiting for its next step' : 'Waiting for a delivery receipt from the station');
+      const tag = document.createElement('span'); tag.className = 'queued-tag'; tag.textContent = n.next ? 'next' : n.accepted ? 'received' : n.uncertain ? 'unconfirmed' : 'sending';
       const label = document.createElement('span'); label.className = 'queued-text'; label.textContent = n.text;
-      const when = document.createElement('span'); when.className = 'queued-when'; when.textContent = n.accepted ? 'read at its next step' : 'awaiting receipt';
+      const when = document.createElement('span'); when.className = 'queued-when'; when.textContent = n.next ? 'goes when this task is done' : n.accepted ? 'read at its next step' : 'awaiting receipt';
       pill.appendChild(tag); pill.appendChild(label); pill.appendChild(when);
       strip.appendChild(pill);
     }
@@ -9449,7 +9449,7 @@ const Chat = (() => {
         }
         if (!(sentNow.get(id) || []).includes(note)) break; // Stop already returned it
         if (response && response.body && response.body.ok) {
-          note.accepted = true;
+          note.accepted = true; note.next = response.body.next === true;   // next: an outside agent has the run, so this goes as the next message
           if (response.body.applied === true) note.landed = true;
           if (Channels.runIdOf(id) !== rid || !Channels.isBusy(id)) settleSentNow(id, rid, '');
           renderQueued();
@@ -9739,7 +9739,7 @@ const Chat = (() => {
     if (!unread.length) return;
     queued.set(id, unread.map(n => n.entry === undefined ? n.text : n.entry).concat(queued.get(id) || []));
     renderQueued();
-    if (activeWs && activeWs.id === id) localLine(unread.length === 1 ? 'The run ended before the agent read your send-now message — it goes as your next message.'
+    if (activeWs && activeWs.id === id && unread.some(n => !n.next)) localLine(unread.length === 1 ? 'The run ended before the agent read your send-now message — it goes as your next message.'
       : 'The run ended before the agent read ' + unread.length + ' of your send-now messages — they go as your next messages.');
   }
   /* THE STATION DECIDES WHAT THE PAGE COULD NOT (live walk 2026-10-14). On a conversation's load (once its history merged)

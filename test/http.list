@@ -402,6 +402,9 @@ test/provider-cli-admission.http.test.js
 test/agy-crew.http.test.js
 test/agy-crew-mcp.http.test.js
 test/agy-dispatch.http.test.js
+test/agy-interrupted.http.test.js
+test/agy-chat-app.http.test.js
+test/agy-memory.http.test.js
 test/scheduler-state-consumers.http.test.js
 test/local-runtime-silence.test.js
 test/turn-id.run-start.http.test.js

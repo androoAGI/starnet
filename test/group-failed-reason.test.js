@@ -131,6 +131,12 @@ async function paint(turn, withFriendly, turns) {
   what = await whatOf('The operation was aborted due to timeout');
   A.eq(what, 'failed — the model took too long to answer (timed out)', 'a timeout is not read as the Commander\'s STOP: ' + what);
 
+  // an outside agent's reason names what RETRY may repeat, so it is shown whole (0.17 finding D1), commands it ran never read as the cause
+  const acted = 'Antigravity stopped: its program closed (exit code 3). It had already done: ' + 'npm run publish -- --package one-with-a-long-name; '.repeat(6) + 'git rebase --abort. Trying again may repeat that.';
+  what = await whatOf(acted);
+  A.ok(acted.length > 300 && acted.length < 600, 'fixture: longer than an ordinary reason is shown');
+  A.eq(what, 'failed — ' + acted, 'what it had already done is there to the last word, beside RETRY');
+
   // Every failed reply in an @all round remains actionable, including an earlier participant.
   const fail = { id: 'tf', origin: 'm1', agentId: 'eng', state: 'failed', reason: ODD };
   const success = { id: 'tc', origin: 'm1', agentId: 'agent', state: 'completed' };

@@ -21,6 +21,8 @@
         that StarNet restarted
      H. a finished answer a v1 inbox held (the full outbox had refused it) becomes one delivery at the upgrade: sent once,
         never re-run (was: kept on the receipt and replayed)
+     I. a run an OUTSIDE AGENT had been handed (sidecar/agy/steps.js, 0.17 A1) is never run again, even with no tool step counted:
+        that agent acts with its own tools, so "no step had begun" proves nothing. One notice, with what the station recorded it did
    (the store's receipts and replies live in the delivery ledger, channels/delivery-ledger.js) */
 'use strict';
 const History = require('./helpers/channel-history.js');
@@ -306,6 +308,28 @@ const userCopies = (list, words) => (list || []).filter(m => m && m.role === 'us
     A.eq(p2.runs.length, 0, 'the finished run is not run again');
     A.eq(filed.length, 0, 'its step happens no second time');
     A.eq(p2.sends.map(s => s.text), ['Report filed.'], 'the chat gets the answer the run finished, once, and no restart notice for work that was done');
+    p2.hub.close();
+  }
+
+  // ---- I. an outside agent had the work: never run again, whatever the step count says ----
+  for (const [how, closedNote, said] of [
+    ['with what it had done', () => 'Interrupted: StarNet stopped while Antigravity was working on this. It was not started again. Antigravity had already done: git push origin main. Trying again may repeat that.',
+      '⚠ "ship the site" was cut off. StarNet stopped while Antigravity was working on this. It was not started again. Antigravity had already done: git push origin main. Trying again may repeat that.'],
+    ['with no record of it', () => { throw new Error('unreadable journal'); },
+      '⚠ StarNet restarted while it was working on "ship the site". An outside agent had the job, so part of it may already be done. It was NOT run again. Send it again if you still want it.']]) {
+    const disk = memFs();
+    const p1 = boot(disk, async (o) => { o.emit('agent.run.start', { runId: o.runId, outside: true }); await hang(); });   // killed before it reported a step
+    p1.hub.onInbound({ chatId: '64', chatType: 'dm', userId: 'u1', text: 'ship the site', messageId: '640', ts: 1 });
+    await waitFor(() => p1.runs.length === 1 && (p1.store.ledger.pending('telegram')[0].attempt || {}).outside);
+    const left = p1.store.ledger.pending('telegram')[0].attempt;
+    A.eq([left.tools, left.outside], [1, p1.runs[0].runId], 'the receipt names the run the outside agent had, and counts the hand-over as a step: 0.16.0 reads only the count, and runs a message with none again');
+    p1.hub.close();
+    const asked = [];
+    const p2 = boot(disk, async (o) => { o.emit('agent.run.start', { runId: o.runId }); o.emit('agent.run.end', { reason: 'done' }); }, { closedNote: id => { asked.push(id); return closedNote(id); } });
+    p2.hub.onStatus({ state: 'up' });
+    await waitFor(() => p2.store.ledger.pending('telegram').length === 0 && p2.sends.length >= 1);
+    A.eq([p2.runs.length, p2.sends.map(s => s.text)], [0, [said]], how + ': not run again, and the chat is told once');
+    A.eq(asked, [left.outside], 'the words come from the station\'s record of that run');
     p2.hub.close();
   }
   A.report('channels.inbox-recovery.test');

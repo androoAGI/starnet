@@ -452,9 +452,11 @@ function note(state, id, n) {
 }
 /* the station (re)started: nothing is riding a line any more — a job left "running" is said as interrupted (outcome interrupted, code
    restart). A PAUSED record is a step-through test waiting on you: its session comes back paused, so its record stays as it is (the
-   step test's own boot finishes one whose session is gone). */
+   step test's own boot finishes one whose session is gone).
+   closedNote(runId) -> text (optional): a stage an OUTSIDE AGENT was working on has perhaps done part of its job with its own tools, so the
+   job says what the station recorded of it instead of a bare "send it again" ('' = any other stage; sidecar/agy/steps.js). */
 const BOOT_WHY = 'the station stopped while this job was out — send it again';
-function boot(state, at, ownedIds) {
+function boot(state, at, ownedIds, closedNote) {
   // Do not replace original bytes while boot-normalizing another row beside an
   // oversized/uncapturable payload. Every public mutation helper refuses it too.
   try { writable(state); } catch (error) { return { state, changed: false, issue: error.message }; }
@@ -484,13 +486,15 @@ function boot(state, at, ownedIds) {
        that was working (the last of them when a split had several out), keeps the ones that finished, and counts what those cost. A
        record written before the ledger names none and says what it always said. */
     const ledger = continued ? [] : (Array.isArray(j.stages) ? j.stages : []);
-    const cut = ledger.filter(x => x.state === 'running'), at0 = cut[cut.length - 1] || null;
+    const cut = ledger.filter(x => x.state === 'running');
+    const told = typeof closedNote === 'function' ? cut.map(x => ({ x, note: str(closedNote(x.runId), 300) })).filter(t => t.note).pop() : null;
+    const at0 = told ? told.x : cut[cut.length - 1] || null;
     const stages = ledger.map(x => x.state === 'running' ? normStage(Object.assign({}, x, { state: 'interrupted', endedAt: num(at) || x.at, outcome: 'interrupted' })) : x);
     const saved = continued ? Continuation.inspect(j.continuation, j) : null;
     const open = saved && saved.ok && saved.value.phase === 'intent' ? saved.value.attempts.filter(a => a.state === 'intent').pop() : null;
     const why = open ? 'the station stopped while ' + open.node.agentId + ' was working on this job, so it is not known whether that stage was paid for and nothing runs it again — STOP closes the job; what already ran is counted'
       : continued ? 'the station stopped during this saved walk; its exact run receipts must be reconciled before continuing'
-      : at0 ? ('the station stopped while ' + (at0.name || at0.agentId) + ' was working on this job — send it again') : BOOT_WHY;
+      : at0 ? ('the station stopped while ' + (at0.name || at0.agentId) + ' was working on this job' + (told ? '. ' + told.note : ' — send it again')) : BOOT_WHY;
     const where = open ? { agentId: open.node.agentId, dockId: open.node.dockId } : at0 ? { agentId: at0.agentId, dockId: at0.dockId } : null;
     const stop = Object.assign({ code: 'restart', why }, where && where.agentId ? { agentId: where.agentId } : null, where && where.dockId ? { dockId: where.dockId } : null);
     /* (line-hold lane, S4) a resumed job's stage was written down as an INTENT before it was bought. If the station died before its result

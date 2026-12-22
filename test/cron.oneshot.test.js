@@ -20,6 +20,9 @@
        suppressed by a stale fireClaim). A settled (terminal success/failure) one-shot does not
        re-fire and its claim is cleared.
 
+     · OUTSIDE AGENT (4c): a one-shot whose work was handed to an outside agent is never reclaimed into a second fire; it is
+       settled as interrupted, with what that run had done.
+
      · REGRESSION: recurring jobs (interval / cron) are UNAFFECTED — their advance-before-run path
        is unchanged by the one-shot claim logic. */
 'use strict';
@@ -264,6 +267,53 @@ const iso = ms => new Date(ms).toISOString();
     A.eq(driver.applyTick(clock.now()).fired, 1, 'past maxRunMs with capability restored the one-shot fires (zombie reclaim recovers)');
     await Promise.resolve(); await Promise.resolve();
     A.ok(cronStore.getJob(store, 'ncap').lastRunAt != null, 'the recovered run settles + finalizes the one-shot');
+  }
+
+  /* ---- 4c. AN OUTSIDE AGENT HAD THE WORK (0.17 A1, sidecar/agy/steps.js): StarNet cannot tell what that agent did with its own tools,
+     so the zombie reclaim of section 2 would do the whole job again. Its claim names the run before the agent is handed anything, and
+     past the ceiling the one-shot is settled as interrupted, with what the run had done, never re-fired. ---- */
+  {
+    const dueAt = T0 + 5 * MIN;
+    const mk = () => cronStore.makeJob({ id: 'oa', prompt: 'ship it', agentId: 'cron_oa', schedule: cron.parseSchedule('in 5m', T0) }, { id: 'oa', now: T0 });
+    const station = (store, clock, opts) => {
+      const s = { store, fired: [], results: [], runs: 0 };
+      s.driver = makeCronDriver(Object.assign({
+        getJobs: () => s.store, setJobs: (j) => { s.store = j; },
+        runOnce: (o) => { s.runs++; o.emit('agent.run.start', { agentId: o.agentId, runId: o.runId, outside: true }); return new Promise(() => {}); },
+        emit: (name, payload) => { if (name === 'cron.fire') s.fired.push(payload); if (name === 'cron.result') s.results.push(payload); },
+        newId: () => 'run-' + (s.fired.length + 1), newAbort: () => new AbortController(), now: () => clock.now(),
+        getKey: () => 'sk', defaultModel: 'm', maxRunMs: MAX_RUN, backoffMs: 90000
+      }, opts || {}));
+      s.job = () => cronStore.getJob(s.store, 'oa');
+      return s;
+    };
+    const settled = j => [j.enabled, j.nextRunAt, j.fireClaim, j.lastRunId, j.lastReason, j.lastOutcome];
+    const crashed = () => { const s = station([mk()], makeClock(dueAt)); A.eq(s.driver.applyTick(dueAt).fired, 1, 'fixture: the one-shot fired, and its agent has the work'); return cronStore.loadEnvelope(JSON.stringify(cronStore.toEnvelope(s.store))).jobs; };
+
+    const left = crashed();
+    A.eq([left[0].fireClaim, left[0].claimOutside], [dueAt, 'run-1'], 'the claim on disk names the run an outside agent has');
+    const inside = station(left, makeClock(dueAt + MIN), { closedNote: id => 'Interrupted: ' + id });
+    A.eq([inside.driver.applyTick(dueAt + MIN).fired, inside.job().fireClaim], [0, dueAt], 'inside the window it waits, like any other');
+    const past = station(left, makeClock(dueAt + MAX_RUN + 1), { closedNote: id => 'Interrupted: ' + id + ' had already pushed.' });
+    A.eq([past.driver.applyTick(dueAt + MAX_RUN + 1).fired, past.runs], [0, 0], 'past it the dead claim is NOT re-fired');
+    A.eq(settled(past.job()), [false, null, null, 'run-1', 'interrupted', 'interrupted'], 'the one-shot is settled as interrupted');
+    A.eq(past.job().lastError, 'Interrupted: run-1 had already pushed.', 'and its record says what had been done');
+    A.eq([past.driver.applyTick(dueAt + 9 * MAX_RUN).fired, past.runs], [0, 0], 'for good');
+    const blind = station(left, makeClock(dueAt + MAX_RUN + 1), { closedNote: () => { throw new Error('unreadable journal'); } });
+    blind.driver.applyTick(dueAt + MAX_RUN + 1);
+    A.eq([blind.runs, settled(blind.job()), /interrupted: StarNet stopped/.test(blind.job().lastError)], [0, [false, null, null, 'run-1', 'interrupted', 'interrupted'], true], 'a journal that cannot be read costs the words, never the settlement');
+    // a new word to run it (the routine made due again since) is the person's, and is honoured
+    const again = station(cronStore.triggerJob(left, 'oa', { now: dueAt + MAX_RUN + MIN }), makeClock(dueAt + MAX_RUN + 2 * MIN));
+    A.eq(again.driver.applyTick(dueAt + MAX_RUN + 2 * MIN).fired, 1, 'triggered since: it runs, on that word');
+    A.eq(cronStore.claimOnceFire(left, 'oa', { now: dueAt + 9 * MAX_RUN })[0].claimOutside, undefined, 'and a new fire starts with a clean claim');
+
+    // the station alive, the agent silent: the sweep's reclaim is final too (it used to be a retry)
+    const clock = makeClock(dueAt), quiet = station([mk()], clock);
+    quiet.driver.applyTick(dueAt);
+    clock.set(dueAt + MAX_RUN + 1); quiet.driver.applyTick(clock.now());
+    A.ok(quiet.results.length === 1 && /It was not started again: an outside agent had the job/.test(quiet.job().lastError), 'a silent outside agent is reclaimed once, in plain words: ' + quiet.job().lastError);
+    clock.set(dueAt + 9 * MAX_RUN); quiet.driver.applyTick(clock.now());
+    A.eq([quiet.runs, quiet.job().enabled], [1, false], 'and never retried');
   }
 
   /* ---- 5. REGRESSION: recurring (interval) jobs are UNAFFECTED by the one-shot claim logic ----
