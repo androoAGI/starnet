@@ -4039,7 +4039,7 @@ const WorldModel = (() => {
 
     // Whole-layout changes use the same single-step history and invalidation as
     // ordinary REFIT edits. Assemble and validate before touching the live doc.
-    function replaceLayout(layout) {
+    function replaceLayout(layout, setup) {
       if (!layout || layout.schema !== 'starnet.station' || !Array.isArray(layout.props) || !layout.rooms) return fail('BAD_LAYOUT');
       const candidate = migrate(clone(layout));
       if (!candidate.order.length || new Set(candidate.props.map(p => p.id)).size !== candidate.props.length) return fail('BAD_LAYOUT');
@@ -4076,7 +4076,7 @@ const WorldModel = (() => {
       const prepared = next.serialize();
       prepared.meta.createdAt = doc.meta.createdAt;
       for (const k of ['workflowDrafts','workflows']) { if (doc.meta[k]) prepared.meta[k] = clone(doc.meta[k]); else delete prepared.meta[k]; }
-      snapshot();
+      snapshot(); if (setup === true && undoStack.length === 1) startHistory();   // setup's own station, on a floor nobody had touched
       delete doc.meta.roomEquipment;
       restore(prepared);
       emit([], {global:true});
@@ -4174,8 +4174,8 @@ const WorldModel = (() => {
       restoreEmit(cur, fwd, d);
       return { ok: true, label: fwd._label || d.word, rects: d.rects.length ? d.rects : d.at };
     }
-    const canUndo = () => undoStack.length > 0;
-    const canRedo = () => redoStack.length > 0;
+    const canUndo = () => undoStack.length > 0, canRedo = () => redoStack.length > 0;
+    const startHistory = () => { undoStack.length = redoStack.length = 0; };   // UNDO starts here: what setup placed is not the person's edit
 
     /* ---------- projection → the v7 MAP-shaped geometry the bake consumes ---------- */
     function projectGeometry(walls = {}, walkOnly = false) {
@@ -5054,7 +5054,7 @@ const WorldModel = (() => {
       // agent-bay binding queries
       propsByType, propsByAgent, pipelineEdges, setPipelineEdges, addPipelineEdge, removePipelineEdge, agentRoomId, bayObjects,
       capForProp: t => CAP_PROP_MAP[t] || null,   // a prop type's capability objectType (single source for the UI)
-      undo, redo, canUndo, canRedo, replaceLayout,
+      undo, redo, canUndo, canRedo, startHistory, replaceLayout,
       // projection + io
       projectGeometry, serialize, onChange,
       // the floor's explicit connections (world tiles), or null when not adopted — see LINKS above

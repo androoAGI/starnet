@@ -4214,8 +4214,8 @@ const App = (() => {
     // only for the pathological no-space floor.
     if (agent && agent.id && typeof station.ensureWorkstation === 'function') {
       const seeded = station.propsByAgent?.(agent.id)?.some(p=>p.t==='bay') ? null : station.ensureWorkstation(agent.id);
-      // a real floor change, OR a save that just received its station id — either way the doc on disk is
-      // now behind the doc in memory, and the id in particular MUST be durable (see hadStationId above).
+      station.startHistory?.();   // the desk came with the station: BUILD MODE's UNDO starts after it
+      // a real floor change, OR a save that just received its station id: the doc on disk is now behind, and the id MUST be durable (see hadStationId)
       if (!hadStationId || (seeded && seeded.ok && !seeded.existing)) persist();
     }
     if (typeof World.loadStation === 'function') World.loadStation(station);   // the live world IS the built station
@@ -4755,13 +4755,13 @@ const App = (() => {
         commit: patch => applyAgentConfig(patch, met.id),    // each answer folds a real doc into the met agent's prompt + persists
         /* CHOOSE YOUR STATION (2026-09-28): the awakening's last question builds a work preset over the UNTOUCHED
            starter room, through the same StationTemplates.build + replaceLayout path Build mode's Presets use
-           (one undo slot; the lead keeps its desk). fresh() = still the one-room starter no preset has built. */
+           (true = setup: UNDO starts after it; the lead keeps its desk). fresh() = still the one-room starter no preset has built. */
         stations: (typeof StationTemplates !== 'undefined' && typeof WorldModel !== 'undefined' && typeof PropSprites !== 'undefined') ? {
           catalog: () => StationTemplates.catalog,
           recommend: text => (StationTemplates.recommend ? StationTemplates.recommend(text) : null),
           fresh: () => { const d = station && station.doc(); return !!d && !(d.meta && d.meta.templateId) && station.rooms().filter(r => r.kind !== 'corridor').length === 1; },
           apply: id => {
-            try { return station.replaceLayout(StationTemplates.build(id, WorldModel, PropSprites, station.doc()._nid + 100)); }
+            try { return station.replaceLayout(StationTemplates.build(id, WorldModel, PropSprites, station.doc()._nid + 100), true); }
             catch (e) { return { ok: false, msg: e && e.message }; }
           }
         } : null,
