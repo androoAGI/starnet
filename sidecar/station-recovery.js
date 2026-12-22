@@ -1060,7 +1060,11 @@ function writeBundleAtomic(opts) {
 
 function readBundle(file, deps) {
   const fs = deps && deps.fs || fsNative;
-  const bundle = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const text = fs.readFileSync(file, 'utf8');
+  let bundle;
+  // a copy that stopped halfway is the usual cause, and the parser's own words ("Unterminated string") tell a person nothing
+  try { bundle = JSON.parse(text); }
+  catch (_) { throw new Error('this recovery file is ' + (text.trim() ? 'damaged or cut off' : 'empty') + '. It was not used, and nothing was changed. Use another copy of it.'); }
   const check = validate(bundle);
   if (!check.ok) throw new Error('invalid recovery bundle: ' + check.errors.join('; '));
   return bundle;
