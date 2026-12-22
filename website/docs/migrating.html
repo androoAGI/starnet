@@ -93,12 +93,12 @@ everything you already know translates directly.</p>
 <h2 id="concept-map">Concept map</h2>
 <table>
 <tr><th>You know it as</th><th>In StarNet</th></tr>
-<tr><td>Persona / soul file</td><td>The agent <b>dossier</b> — personality, beliefs, goals, shaped at recruitment and evolving as you work</td></tr>
-<tr><td>Skills</td><td><b>Skills</b> — same idea, capability-gated by the station floor (a skill that needs an ungranted tool stays visibly dormant)</td></tr>
-<tr><td>Cron jobs / heartbeats</td><td><b>Routines</b> — scheduled real runs that surface as readable sessions afterwards</td></tr>
+<tr><td>Persona / soul file</td><td>The agent's page in <b>CREW</b> — personality, instructions, model, access and memory. What the station learns about you sits apart, in <b>CREW &rsaquo; YOU</b></td></tr>
+<tr><td>Skills</td><td><b>Skills</b> — same idea, tied to the station floor (a skill whose tool is missing says <b>NEEDS GEAR</b>)</td></tr>
+<tr><td>Cron jobs / heartbeats</td><td><b>Schedules</b> — real runs at the times you pick, readable as chats afterwards</td></tr>
 <tr><td>Chat channels</td><td><b>Channels</b> — Telegram, Discord, Slack, Matrix, and Signal (via your signal-cli bridge) connect the same way: your bot token, your server</td></tr>
 <tr><td>One assistant, many contexts</td><td><b>Many agents, one station</b> — each with its own model, memory, desk, and tool grants, running concurrently</td></tr>
-<tr><td>Config files for permissions</td><td><b>The floor</b> — placed gear grants real tools, shared by the whole crew; redraw instead of re-config</td></tr>
+<tr><td>Config files for permissions</td><td><b>The floor</b> — placed gear grants real tools to the agents in that room. <a href="guides/crew.html#crew-access">Crew Access</a> sets when they ask you first</td></tr>
 <tr><td>MCP servers</td><td><b>MCP connectors</b> — same protocol, curated catalog plus anything you run yourself</td></tr>
 </table>
 
@@ -112,14 +112,14 @@ give it a station to command. Interop details in
 <ul>
 <li><b>Truthful telemetry.</b> The station renders only provable harness state — the visual
 layer is an instrument, not a costume.</li>
-<li><b>The layout is the permission system.</b> Capability boundaries you can see and redraw,
-not config you have to remember.</li>
-<li><b>Concurrency as furniture.</b> More bays = more genuinely parallel bounded runs.</li>
+<li><b>The layout grants the tools.</b> You can see which gear a room has and move it, instead of
+remembering a config file.</li>
+<li><b>Concurrency as furniture.</b> More agents at more workstations = more genuinely parallel bounded runs.</li>
 </ul>
 
-<div class="callout"><b>Agent importer:</b> the Recruitment Bay has a built-in importer that carries
-an existing OpenClaw or Hermes agent (persona, memory, config) into a StarNet dossier — point it at
-your agent's folder and it walks the rest.</div>
+<div class="callout"><b>Agent importer:</b> open <b>CREW &rsaquo; RECRUIT</b> and press <b>&#8682; IMPORT AGENT</b>. It looks for
+OpenClaw and Hermes on this computer, or you choose the folder yourself. Before you press <b>RECRUIT</b> it shows what comes
+over: the persona, standing instructions and curated memory. Keys never transfer, so add those again in StarNet.</div>
 
 <nav class="doc-pager" aria-label="More in Connect your tools"><a class="pg prev" href="connectors.html"><span class="pg-k">&larr; PREVIOUS</span><span class="pg-t">Connectors &amp; MCP reference</span></a><a class="pg next" href="index.html#connections"><span class="pg-k">Explore this topic &rarr;</span><span class="pg-t">Connect your tools</span></a></nav>
   </main>
