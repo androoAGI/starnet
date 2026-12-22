@@ -726,7 +726,7 @@
   & .prov-way .has-x > .prov-acct:first-child > .acct-state { margin-right: 48px; }   /* in line with the rows that carry a ✕ */
   & .prov-way .prov-acct > .key-acts { flex: none; flex-flow: row; gap: 6px; padding: 0; margin-left: auto; align-self: center; }
   & .prov-way .prov-acct > .key-acts > .bb { flex: none; }
-  & .prov-way .acct-x:not(.armed) { width: 36px; padding: 0; }
+  & .prov-way .acct-x:not(.armed, :disabled) { width: 36px; padding: 0; }   /* armed, or signing out, it carries words */
   & .prov-way .prov-accounts-add .dim { margin-left: auto; text-align: right; }
   & .prov-way .prov-accounts > .key-edit { padding: 12px 0; align-items: center; }
   & .prov-way .key-edit > code.key-mask { padding: 2px 10px; font-size: 22px; letter-spacing: 3px; }
