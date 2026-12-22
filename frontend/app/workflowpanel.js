@@ -39,10 +39,20 @@ const WorkflowPanel = (() => {
     .then(r => r.json().catch(() => null).then(j => ({ status: r.status, j })));
 
   /* ---------- tests: real step-test answers, remembered per station (a per-viewer convenience) ---------- */
-  const TKEY = () => 'starnet.refit.wftests.' + (H ? H.stationKey() : 'default');
+  const TKEY = station => 'starnet.refit.wftests.' + station;
   let tests = null, stationKey;
   const currentTests=new WeakMap();
-  const inboxFor=(station,line)=>station===stationKey ? S.testJob[line]||'' : '';
+  // The Inbox text outlives a reload, as it did in 0.16.0. A pasted key is left out of the save. No schedule takes it by itself: the
+  // schedule form copies it on "Use Inbox text".
+  function readTests(station) {
+    try { const o = JSON.parse(localStorage.getItem(TKEY(station)) || '{}'); return (o && typeof o === 'object') ? o : {}; } catch (e) { return {}; }
+  }
+  function savedJobs(o) {
+    const jobs = {}, from = o.__jobs && typeof o.__jobs === 'object' ? o.__jobs : {};
+    for (const line in from) if (typeof from[line] === 'string' && from[line]) jobs[line] = from[line];
+    return jobs;
+  }
+  const inboxFor=(station,line)=>(station===stationKey ? S.testJob : savedJobs(readTests(station)))[line]||'';
   // A stored test may be read as history. Only successful tests of the
   // current inputs and exact upstream assignments can feed a paid test.
   function basis(f,pid){
@@ -61,12 +71,15 @@ const WorkflowPanel = (() => {
     return WL().testInputFor(f,id,rows,(S.testJob[S.lineKey]||'').trim());
   }
   function loadTests() {
-    try { const o = JSON.parse(localStorage.getItem(TKEY()) || '{}'); tests = (o && typeof o === 'object') ? o : {}; } catch (e) { tests = {}; }
     stationKey=H.stationKey();
-    S.testJob = {}; // Keep manual jobs out of recurring schedules.
+    tests = readTests(stationKey);
+    S.testJob = savedJobs(tests);
   }
   function saveTests() {
-    try { delete tests.__jobs; localStorage.setItem(TKEY(), JSON.stringify(tests)); } catch (e) {}
+    const cut = typeof Workstreams !== 'undefined' && Workstreams.cutKeys ? Workstreams.cutKeys : String;
+    tests.__jobs = {};
+    for (const line in S.testJob) if (S.testJob[line]) tests.__jobs[line] = cut(S.testJob[line]);
+    try { localStorage.setItem(TKEY(stationKey), JSON.stringify(tests)); } catch (e) {}
   }
   const testOf = pid => (tests && pid && tests[pid] && typeof tests[pid] === 'object' && pid !== '__jobs') ? tests[pid] : null;
   function testsMap() { const o = {}; for (const k in (tests || {})) if (k !== '__jobs') o[k] = tests[k]; return o; }
@@ -1317,7 +1330,7 @@ const WorkflowPanel = (() => {
       + '<div class="wf-help lb-note" id="lb-note">' + esc(lbDefaultNote) + '</div></details>';
     // the job to send (it is also this line's test job)
     const job = $('#wf-send-in');
-    job.addEventListener('input', () => { S.testJob[S.lineKey] = job.value; });
+    job.addEventListener('input', () => { S.testJob[S.lineKey] = job.value; saveTests(); });
     wireSend();
     $$('[data-go]').forEach(b => b.onclick = () => { if (b.dataset.go) select(b.dataset.go); });
     // LINE BUDGET: one save for the three fields; the saved (clamped) answer is re-painted INTO the fields

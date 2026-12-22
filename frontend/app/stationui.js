@@ -217,7 +217,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // app.css's own note records that a fourth control there wrapped "+ NEW" out of the molded head.
   const ROW_STEPS = [
     ['compact', 'COMPACT', 'short titles, with the full name on selection'],
-    ['inbox', 'INBOX', 'agent name, wrapping title, and the latest message'],
+    ['inbox', 'INBOX', 'agent name and time above each title'],
   ];
   function resolveSessionRow(v) { return ROW_STEPS.some(([id]) => id === v) ? v : 'compact'; }
   // P1-8 notification preferences: per-category on/off + a notification sound toggle. Every category defaults ON
@@ -8630,19 +8630,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         return '<button class="set-theme ' + (cur === v ? 'sel' : '') + '" aria-pressed="' + (cur === v ? 'true' : 'false') + '" data-ts="' + v + '" title="' + title + '">' + name + '</button>';
       }).join('') +
       '</div>' +
-      // SESSION ROWS — what one row of the SESSIONS rail is allowed to say. Sits with TEXT SIZE
+      // SESSION ROWS — what one row of the list Search opens is allowed to say (chats under an agent have one look). Sits with TEXT SIZE
       // because it is the same kind of dial: how much of a fixed-width rail one entry may spend.
-      '<div class="set-row"><span class="dim">CHAT ROWS</span></div>' +
+      '<div class="set-row"><span class="dim">CHAT ROWS IN SEARCH</span></div>' +
       '<div class="set-themes" id="set-sessionrow">' +
       EasyPanel.choices('srow', ROW_STEPS, resolveSessionRow(s.sessionRow)) +
-      '</div>' +
-      // The six launchers stay fixed. This preference controls progressive system discovery.
-      '<div class="set-row"><span class="dim">STATION DOCK</span></div>' +
-      '<div class="set-themes" id="set-stationdock">' +
-      [['staged', 'GROW WITH ME'], ['all', 'SHOW EVERYTHING']].map(([v, name]) => {
-        const cur = (typeof Systems !== 'undefined' && Systems.staged && Systems.staged()) ? 'staged' : 'all';
-        return '<button class="set-theme ' + (cur === v ? 'sel' : '') + '" aria-pressed="' + (cur === v ? 'true' : 'false') + '" data-sdock="' + v + '">' + name + '</button>';
-      }).join('') +
       '</div>' +
       // HINTS (hint.js) — the glossary bubble on hover; once the station's words are familiar it can go quiet.
       '<label class="set-row"><input type="checkbox" id="set-hints" ' + (s.hints ? 'checked' : '') + '> HINTS <span class="dim">— explain station terms when you hover them</span></label>' +
@@ -8991,16 +8983,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     wireChoice('screen-style', 'screenStyle', resolveScreenStyle, applyScreenStyle);
     wireChoice('glass', 'crtGlass', resolveGlass);
     wireChoice('srow', 'sessionRow', resolveSessionRow);
-    // STATION DOCK chips — the mode lives in systems.js (its own store); switching never takes a button away
-    const sdChips = host.querySelectorAll('#set-stationdock [data-sdock]');
-    sdChips.forEach(b => b.addEventListener('click', () => {
-      if (typeof Systems === 'undefined') return;
-      if (b.dataset.sdock === 'all') Systems.showEverything(); else Systems.growWithMe();
-      sfx('click');
-      const cur = Systems.staged() ? 'staged' : 'all';
-      sdChips.forEach(x => { const on = x.dataset.sdock === cur; x.classList.toggle('sel', on); x.setAttribute('aria-pressed', on ? 'true' : 'false'); });
-      flashSaved(appMsg());
-    }));
     // TEXT SIZE chips — instant-apply + persist, same idiom as the theme row above.
     const tsChips = host.querySelectorAll('#set-textsize [data-ts]');
     const syncTextSize = () => tsChips.forEach(x => {
@@ -11667,7 +11649,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
        used to fill the first screen of PROGRESS before any progress. It is now one of the page's folds, with the same
        recipe as Outcome metrics / Agent mastery below it, and its count stays on the strip. Nothing is removed: every
        tile, the bar and SHOW EVERYTHING are inside. It opens itself while it has something to say (a system not in the
-       dock yet, or one that just came online, which is where the NEW SYSTEM ONLINE door lands); once every system is
+       dock yet, or one that just came online, marked NEW); once every system is
        online it rests closed. A fold the Commander opened or closed by hand stays that way across repaints. */
     const fresh = s.list.some(x => x.fresh);
     const openNow = fresh || (sysFoldUser != null ? sysFoldUser : s.online < s.total);
@@ -11692,7 +11674,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (strip) strip.addEventListener('click', ev => { if (!ev.defaultPrevented) sysFoldUser = !root.open; });
     root.querySelectorAll('.q-sys').forEach(b => b.addEventListener('click', () => { sfx('click'); Systems.openSystem(b.dataset.sys); }));
     const all = root.querySelector('.q-sys-all');
-    if (all) all.addEventListener('click', () => { sfx('click'); Systems.showEverything(); notify('All features marked as discovered. Change this in SETTINGS › LOOK & SOUND › STATION DOCK.', '', undefined, { transient: true }); });
+    if (all) all.addEventListener('click', () => { sfx('click'); Systems.showEverything(); notify('All features marked as discovered.', '', undefined, { transient: true }); });
   }
   // repaint ONLY the systems block of an open quest log — never the whole window (drafts live there)
   function refreshSystems() {

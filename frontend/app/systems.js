@@ -7,7 +7,7 @@
      - THE DOOR LAW: the moment anything routes the Commander to a system (a window opens, a bay opens, an
        agent's reply names it in capitals), that system comes online — the app never points at a hidden door;
      - QUESTS › Progress lists every system, offline ones included, and any of them can be brought online
-       with one click; SHOW EVERYTHING (here, in SETTINGS › LOOK & SOUND, on the first dock hint) brings all of
+       with one click; SHOW EVERYTHING (there and on the first dock hint) brings all of
        them online at once.
    A station that already existed when this shipped opens with EVERYTHING online — taking buttons away from
    someone who already uses them would be its own confusion. Only a station whose awakening starts after this
@@ -117,7 +117,8 @@ const Systems = (() => {
   }
 
   /* bring one system online. why = 'door' (something routed the Commander there — quiet, no fanfare beyond the
-     NEW marker, because they are already looking at it) | 'grow' (a milestone — the level-up beat). */
+     NEW marker, because they are already looking at it) | 'grow' (a milestone). Neither is announced: the dock's six
+     buttons are always there, so nothing new appeared. */
   function online(id, why) {
     const s = BY_ID.get(id);
     if (!s || !state || isOnline(id)) return false;
@@ -125,16 +126,7 @@ const Systems = (() => {
     if (why !== 'opened') state.fresh.push(id);
     save();
     apply();
-    if (why === 'grow') announce([s]);
     return true;
-  }
-  function announce(list) {
-    if (!list.length || typeof StationUI === 'undefined' || !StationUI.notify) return;
-    const names = list.map(s => s.label);
-    const msg = (list.length === 1 ? 'NEW SYSTEM ONLINE — ' : 'NEW SYSTEMS ONLINE — ') + names.join(' · ')
-      + ' · find ' + (list.length === 1 ? 'it' : 'them') + ' in the ' + Array.from(new Set(list.map(s => s.group.toUpperCase()))).join(' / ') + ' dock';
-    try { StationUI.notify(msg, 'gold', undefined, { key: 'systems-online', transient: true, onClick: () => { if (StationUI.openTerm) StationUI.openTerm('quests', 'progress'); } }); } catch (_) {}   // a toast, not inbox history
-    try { if (typeof SFX !== 'undefined' && SFX.level) SFX.level(); } catch (_) {}
   }
   function growTo(ids) {
     const fresh = [];
@@ -144,7 +136,7 @@ const Systems = (() => {
       state.online.push(id); state.fresh.push(id); fresh.push(s);
     });
     if (!fresh.length) return;
-    save(); apply(); announce(fresh);
+    save(); apply();
   }
 
   /* the Commander opened a system (any path): it is online, and no longer NEW */
@@ -168,18 +160,6 @@ const Systems = (() => {
     state.fresh = [];
     save(); apply();
   }
-  // the Commander ASKED for the small dock: back to the day-one buttons plus every system whose milestone this
-  // station has already reached (the job counter runs in both modes, so a long-running station keeps those)
-  function growWithMe() {
-    if (!state) return;
-    state.mode = 'staged';
-    state.online = LIST.filter(s => s.start).map(s => s.id);
-    state.fresh = [];
-    const crew = (() => { try { return Number(crewCount()) || 0; } catch (_) { return 0; } })();
-    LIST.forEach(s => { if (!s.start && ((s.jobs && state.jobs >= s.jobs) || (s.crew && crew >= s.crew))) state.online.push(s.id); });
-    save(); apply();
-  }
-
   /* milestones: jobs finished (this module's own counter) and crew size */
   function checkMilestones() {
     if (!staged()) return;
@@ -249,6 +229,6 @@ const Systems = (() => {
     if (b) { try { b.click(); } catch (_) {} }
   }
 
-  return { init, apply, online, opened, growTo: ids => { if (staged()) growTo(ids || []); }, openedTerm, showEverything, growWithMe, checkMilestones, noticeText, noticeReply, snapshot, openSystem, isOnline, staged, LIST };
+  return { init, apply, online, opened, growTo: ids => { if (staged()) growTo(ids || []); }, openedTerm, showEverything, checkMilestones, noticeText, noticeReply, snapshot, openSystem, isOnline, staged, LIST };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = Systems;
