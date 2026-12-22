@@ -140,6 +140,34 @@ const says = job => {
     A.eq(says(await job(id)), { paused: 'access paused · review model', shows: ['images'], keys: ['review-access'] }, 'the card shows them back, and only them');
     const run8 = await got(id);
     A.eq([run8.terminal, run8.images], [false, 1], 'and so has the run');
+
+    // 9. no model at all: there is nothing to say yes for. Images allowed then used to be saved without a model, so back on the model the
+    //    terminal was confirmed for they followed the terminal's yes; REVIEW ACCESS said "confirmed" and wiped the yes that stood
+    await st.stop(); st = null;
+    st = await station(ws, Object.assign({}, env, { SKYNET_DEFAULT_MODEL: '', STARNET_DEFAULT_MODEL: '' }), 'desktop');
+    const captain = { name: 'Captain', system: 'You are the Captain.' };
+    A.eq(await roster(captain), [200, undefined], 'the agent is on its first model');
+    const bare = (await make('bare', ['workbench'])).body.job;
+    A.eq(await roster(Object.assign({}, captain, { model: '' })), [200, undefined], 'then on none');
+    A.eq((await job(bare.id)).wire.model, null, 'the schedule has no model to run on');
+    const saved = async () => { const j = JSON.parse(fs.readFileSync(path.join(ws, 'cron.jobs.json'), 'utf8')).jobs.find(x => x.id === bare.id); return [j.unattendedGrants, j.grantDrive, j.imagesDrive || null]; };
+    const stood = [['workbench'], bare.grantDrive, null];
+    A.eq(await saved(), stood, 'the yes for the terminal is on file');
+    for (const [what, body] of [['ALLOW IMAGES', { addGrants: ['studio'] }], ['REVIEW ACCESS', { keepGrants: true }]]) {
+      const r = await st.viaDesk('POST', '/api/cron/update', Object.assign({ id: bare.id, patch: {} }, body));
+      A.eq([r.status, r.body.error], [409, 'choose a model for Captain first, then try again'], what + ' is refused, and says what to do');
+      A.eq(await saved(), stood, what + ': nothing is saved');
+    }
+    // a script-only schedule calls no model, so it never needs one: its changed script can still be allowed
+    const script = path.join(ws, 'agent', 'tidy.js'); fs.mkdirSync(path.dirname(script), { recursive: true }); fs.writeFileSync(script, 'console.log(1)\n');
+    const plain = await st.viaDesk('POST', '/api/cron', { name: 'plain', script: 'tidy.js', noAgent: true, schedule: 'every 6h', agentId: 'agent', unattendedGrants: ['workbench'] });
+    A.eq(plain.status, 200, 'a script-only schedule is made without a model: ' + JSON.stringify(plain.body).slice(0, 160));
+    fs.writeFileSync(script, 'console.log(2)\n');
+    const allowed = await st.viaDesk('POST', '/api/cron/update', { id: plain.body.job && plain.body.job.id, patch: {}, keepGrants: true });
+    A.eq([allowed.status, allowed.body.grantsConfirmed], [200, true], 'and its changed script is allowed without one');
+    A.eq(await roster(captain), [200, undefined], 'back on the first model');
+    A.eq(says(await job(bare.id)), { paused: '', shows: ['terminal'], keys: ['allow-images'] }, 'it has the terminal it was given, and no images');
+    A.eq((await st.viaDesk('POST', '/api/cron/update', { id: bare.id, patch: {}, addGrants: ['studio'] })).body.grantsConfirmed, true, 'with a model the yes is taken');
   } catch (e) {
     A.ok(false, 'threw: ' + (e && e.stack || e) + (st ? '\n' + st.child.out().slice(-2000) : ''));
   } finally {

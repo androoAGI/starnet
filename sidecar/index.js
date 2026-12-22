@@ -19185,7 +19185,7 @@ function handleCronUpdate(req, res) {
         if (authoritySeal.held) return json(409, { ok: false, error: authoritySeal.held });   // it could not be sealed (review 4a/4d)
         const spec = Object.assign({}, current, patch);
         spec.scriptDigest = cronScriptDigest(spec);
-        spec.grantDrive = routineDriveFor(spec);   // final review #2: the model it will run on, as it resolves now
+        spec.grantDrive = routineDriveFor(spec); if (!spec.grantDrive && spec.noAgent !== true) return json(409, { ok: false, error: 'choose a model for ' + (agentRoster.get(String(spec.agentId || 'agent'))?.name || 'this agent') + ' first, then try again' });   // final review #2: the model it will run on, as it resolves now; with none there is nothing to say yes for
         if (!deskGate(req, res, 'routine-grants', id + ':' + routineGrantScope(spec, confirm), routineGrantWords(spec, confirm, rewrite || stale))) return;
         confirmed = new Set(confirm);
         confirmedBase = priorScope(current);
