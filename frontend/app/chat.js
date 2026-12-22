@@ -21,7 +21,7 @@ function voiceModeRules() {
 const Chat = (() => {
   let log, input, statusEl;
   let attachInput = null, attachStrip = null;   // ATTACHMENTS: the hidden <input type=file> + the composer preview strip
-  let pendingAtts = [];   // ATTACHMENTS: files staged in the composer for the NEXT send — { name, kind, localUrl, status, ref }
+  let pendingAtts = [];   // ATTACHMENTS: files staged in the box ON SCREEN for its next send — { name, kind, localUrl, status, ref }. Every other chat's wait in composer.js
   let system = '', name = 'AGENT', activeWs = null;
   let focusVersion = 0;   // invalidates run-owned navigation after the Commander leaves a session
   // TIER D · D1 WARMTH (2026-07-02): COMMS is a persistent panel, so setChatFocus never clears — the focused
@@ -1434,7 +1434,7 @@ const Chat = (() => {
       window.__chatLinkStatusTimer = setInterval(() => { try { if (!isBusy()) syncStatus(); } catch (_) {} }, 3000);
     }
     attachInput = el('chat-attach-input'); attachStrip = el('chat-attach-strip');
-    clearAttachments();   // a fresh agent session starts with no staged attachments (matches the clean-slate init above)
+    Composer.connect({ input, agent: attachAgentId, files: () => pendingAtts, set: list => { pendingAtts = list; renderAttachStrip(); }, changed: () => { closeSlash(); autoGrowInput(); } });   // each chat keeps its own words and files; load() puts its box on screen
     if (log) {
       if (typeof ResizeObserver !== 'undefined' && !log.__liveResize) {
         log.__liveResize = new ResizeObserver(followLiveResize);
@@ -1662,7 +1662,7 @@ const Chat = (() => {
       stepOfferAside('turn');   // a turn typed here never reaches send(): it steps an offer aside the same way (review 10-27)
       const sent = await GroupChat.sendText(t, { attachments: atts, attachmentAgent: ws.agentId });
       if (sent) typedTaskCompletesHandoff(t, ws);
-      if (sent && activeWs?.id === ws.id) { takeAttachments(); if (input.value.trim() === t) input.value = ''; closeSlash(); autoGrowInput(); }
+      if (sent) Composer.sent(ws.id, t, atts);   // out of ITS box, wherever you are by now
       return;
     }
     if (activeWs?.conversationMode === 'group' && typeof GroupChat !== 'undefined') {
@@ -1673,7 +1673,7 @@ const Chat = (() => {
       stepOfferAside('turn');   // a group turn never reaches send(): it steps an offer aside the same way (review 10-27)
       const sent = await GroupChat.sendText(t, { attachments: atts, attachmentAgent: ws.agentId });
       if (sent) typedTaskCompletesHandoff(t, ws);
-      if (sent && activeWs?.id === ws.id) { takeAttachments(); if (input.value.trim() === t) input.value = ''; closeSlash(); autoGrowInput(); }
+      if (sent) Composer.sent(ws.id, t, atts);   // out of ITS box, wherever you are by now
       return;
     }
     // An idle restored question uses the same answer limit. Keep the draft and staged files on refusal.
@@ -1712,22 +1712,16 @@ const Chat = (() => {
   /* ── ATTACHMENTS ────────────────────────────────────────────────────────────────────────────────────
      Photos/files the Commander attaches to a message (like Claude Code / Codex). Three ways in: the 📎
      button (file picker), paste from the clipboard, and drag-drop onto the composer. Each file is uploaded
-     to the sidecar (POST /api/attachments -> saved in the agent's workspace, jailed) and staged as a chip;
+     to the sidecar (composer.js: saved in the agent's workspace, jailed) and staged as a chip;
      on send, the READY refs ride the user turn as lightweight { id,name,path,mediaType,kind } records (never
      base64 — localStorage stays tiny), and the sidecar re-expands them into image/text content at run time. */
-  const ATTACH_IMG_EXT = { png:1, jpg:1, jpeg:1, gif:1, webp:1 };   // types the model can actually SEE as images
-  const ATTACH_MAX_FILE_BYTES = 8 * 1024 * 1024;
   function attachAgentId() { return (activeWs && activeWs.agentId) || 'agent'; }
-  function fileKind(file) {
-    const ext = String(file && file.name || '').split('.').pop().toLowerCase();
-    if (ATTACH_IMG_EXT[ext] || /^image\/(png|jpeg|gif|webp)$/.test(String(file && file.type || ''))) return 'image';
-    return 'file';
-  }
   function wireComposerAttachments() {
     wireChatDropTarget();
     const btn = el('chat-attach');
-    if (btn) btn.onclick = () => { if (attachInput) attachInput.click(); };   // property assignments are idempotent — safe to re-run
-    if (attachInput) attachInput.onchange = () => { handleFiles(attachInput.files); attachInput.value = ''; };
+    let from = null;   // the chat the file picker was opened in: that is where a picked file goes
+    if (btn) btn.onclick = () => { if (attachInput) { from = Composer.home(); attachInput.click(); } };   // property assignments are idempotent — safe to re-run
+    if (attachInput) attachInput.onchange = () => { Composer.attach(attachInput.files, from); from = null; attachInput.value = ''; };
     // The addEventListener wiring below targets PERSISTENT nodes (#chat-input, #chat-inputrow) and
     // Chat.init re-runs per session entry: unguarded, every DISCONNECT/resume cycle stacked another
     // paste + drop handler, so one pasted screenshot staged (and uploaded, and billed) N times.
@@ -1798,110 +1792,12 @@ const Chat = (() => {
     document.addEventListener('dragleave', e => { if (!e.relatedTarget && (e.target === document || e.target === document.documentElement)) reset(); }, true);
     window.addEventListener('blur', reset);
   }
-  const ATTACH_VIDEO_EXT = { mp4: 1, mov: 1, webm: 1, m4v: 1, mkv: 1, avi: 1, ogv: 1 };
-  function isVideoFile(f) {
-    if (/^video\//.test(String(f && f.type || ''))) return true;
-    return !!ATTACH_VIDEO_EXT[String(f && f.name || '').split('.').pop().toLowerCase()];
-  }
-  // VIDEO SIGHT: the model can't watch a video, but it CAN see stills. Decode the clip right here in the
-  // browser (a <video> + canvas — no server dependency, no extra key) and pull a few spread-out frames as
-  // JPEG images that ride along as ordinary image attachments. Resolves [] on any decode failure (codec the
-  // browser can't play, corrupt file) — the video file itself still attaches, nothing breaks.
-  function extractVideoFrames(file, frameCount) {
-    return new Promise(resolve => {
-      const url = URL.createObjectURL(file);
-      const v = document.createElement('video');
-      const done = frames => { try { URL.revokeObjectURL(url); } catch (_) {} v.removeAttribute('src'); resolve(frames); };
-      const bail = () => done([]);
-      const timer = setTimeout(bail, 15000);   // a codec the browser can't decode must not hang the composer
-      v.muted = true; v.preload = 'auto'; v.src = url;
-      v.onerror = () => { clearTimeout(timer); bail(); };
-      v.onloadedmetadata = async () => {
-        try {
-          let dur = Number(v.duration);
-          // Chrome reports duration=Infinity for streamed/recorded webm (no duration header). The standard fix:
-          // seek far past the end, wait for the clamp, and read the REAL duration back.
-          if (!isFinite(dur)) {
-            await new Promise((res) => { const t2 = setTimeout(res, 3000); v.onseeked = () => { clearTimeout(t2); res(); }; v.currentTime = 1e9; });
-            dur = Number(v.duration);
-          }
-          if (!isFinite(dur) || dur <= 0 || !v.videoWidth || !v.videoHeight) { clearTimeout(timer); return bail(); }
-          const n = Math.max(1, Math.min(frameCount || 3, 4));
-          // spread through the clip, skipping the very edges (black lead-ins / end cards)
-          const times = n === 1 ? [dur / 2] : Array.from({ length: n }, (_, i) => dur * (0.1 + 0.8 * i / (n - 1)));
-          const scale = Math.min(1, 960 / Math.max(v.videoWidth, v.videoHeight));   // cap frame size; vision needs no 4K
-          const c = document.createElement('canvas');
-          c.width = Math.max(1, Math.round(v.videoWidth * scale));
-          c.height = Math.max(1, Math.round(v.videoHeight * scale));
-          const ctx = c.getContext('2d');
-          const base = String(file.name || 'video').replace(/\.[a-z0-9]+$/i, '');
-          const frames = [];
-          for (let i = 0; i < times.length; i++) {
-            await new Promise((res, rej) => { v.onseeked = res; v.onerror = rej; v.currentTime = times[i]; });
-            ctx.drawImage(v, 0, 0, c.width, c.height);
-            const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.8));
-            if (blob && blob.size) frames.push(new File([blob], base + '-frame-' + (i + 1) + '.jpg', { type: 'image/jpeg' }));
-          }
-          clearTimeout(timer); done(frames);
-        } catch (_) { clearTimeout(timer); bail(); }
-      };
-    });
-  }
-  function handleFiles(fileList) {
-    const files = Array.from(fileList || []);
-    for (const f of files) {
-      if (!f) continue;
-      const oversized = f.size > ATTACH_MAX_FILE_BYTES;
-      if (oversized && !isVideoFile(f)) { if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify('“' + f.name + '” is too large to attach (max 8MB)', 'warn'); continue; }
-      if (!oversized) stageFile(f);
-      if (isVideoFile(f)) {
-        // even an over-limit video still contributes SIGHT: its frames are small JPEGs and attach fine
-        if (oversized && typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify('“' + f.name + '” is over 8MB — attaching still frames only', 'warn');
-        extractVideoFrames(f, 3).then(frames => {
-          if (!frames.length && oversized && typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify('could not decode “' + f.name + '” for frames', 'warn');
-          for (const fr of frames) stageFile(fr);
-          if (frames.length) renderAttachStrip();
-        });
-      }
-    }
-    renderAttachStrip();
-  }
-  // stage one file: show a chip immediately (local thumbnail for images), then upload it in the background.
-  // The upload promise is kept on the entry (entry.p) so a send can AWAIT an in-flight upload instead of dropping it.
-  function stageFile(file) {
-    const kind = fileKind(file);
-    const entry = { name: file.name || 'file', kind, localUrl: (kind === 'image') ? URL.createObjectURL(file) : '', status: 'uploading', ref: null, p: null };
-    pendingAtts.push(entry);
-    entry.p = uploadAttachment(file).then(ref => {
-      entry.status = 'ready'; entry.ref = ref;
-    }).catch(() => {
-      entry.status = 'error';
-      if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify('could not attach “' + entry.name + '”', 'warn');
-    }).then(() => renderAttachStrip());
-  }
+  function handleFiles(files) { Composer.attach(files); }
   // wait for every still-uploading staged file to settle (resolve or fail) so a send never silently drops one
   // that was mid-flight. Local-sidecar uploads are near-instant; this is a very short await in practice.
   async function settleAttachments() {
     const inflight = pendingAtts.filter(e => e && e.status === 'uploading' && e.p).map(e => e.p);
     if (inflight.length) { try { await Promise.allSettled(inflight); } catch (_) {} }
-  }
-  function readAsDataUrl(file) {
-    return new Promise((resolve, reject) => {
-      const fr = new FileReader();
-      fr.onload = () => resolve(String(fr.result || ''));
-      fr.onerror = () => reject(new Error('read failed'));
-      fr.readAsDataURL(file);
-    });
-  }
-  async function uploadAttachment(file) {
-    const dataUrl = await readAsDataUrl(file);
-    const tok = (typeof Harness !== 'undefined' && Harness.apiToken) ? String(Harness.apiToken() || '') : '';
-    const headers = { 'Content-Type': 'application/json' };
-    if (tok) headers['X-StarNet-Token'] = tok;
-    const res = await fetch('/api/attachments', { method: 'POST', headers, body: JSON.stringify({ agent: attachAgentId(), name: file.name || 'file', dataUrl }) });
-    const j = await res.json().catch(() => ({}));
-    if (!res.ok || !j || !j.ok) throw new Error((j && j.error) || ('upload HTTP ' + res.status));
-    return { id: j.id, name: j.name, path: j.path, mediaType: j.mediaType, kind: j.kind };
   }
   // render the composer preview strip from pendingAtts (thumbnails for images, a glyph + name for files).
   function renderAttachStrip() {
@@ -1937,6 +1833,7 @@ const Chat = (() => {
   function removePending(i) {
     const entry = pendingAtts[i];
     if (!entry) return;
+    entry.gone = true;   // still uploading: composer.js deletes the file when that ends
     if (entry.localUrl) { try { URL.revokeObjectURL(entry.localUrl); } catch (_) {} }
     pruneUpload(entry.ref);
     pendingAtts.splice(i, 1);
@@ -1958,6 +1855,7 @@ const Chat = (() => {
     try {
       lines = (sentNow.get(id) || []).length;
       for (const n of (sentNow.get(id) || [])) { sentNowRetry.delete(n && n.id); }
+      Composer.drop(id, (queued.get(id) || []).flatMap(e => (e && e.uploads) || []));
       sentNow.delete(id); sentNowChecks.delete(id); heldBack.delete(id); queued.delete(id);
       sentNowDisk(all => { if (all && Object.prototype.hasOwnProperty.call(all, id)) { lines = Math.max(lines, (all[id] || []).length); delete all[id]; } });
     } catch (_) {}
@@ -1977,13 +1875,7 @@ const Chat = (() => {
     } catch (_) {}
     return { runs, lines, files };
   }
-  // best-effort: prune the uploaded bytes so an attach-then-remove (or a cancelled queued message) doesn't orphan a file in the workspace
-  function pruneUpload(ref) {
-    if (!ref || !ref.path) return;
-    const tok = (typeof Harness !== 'undefined' && Harness.apiToken) ? String(Harness.apiToken() || '') : '';
-    const headers = { 'Content-Type': 'application/json' }; if (tok) headers['X-StarNet-Token'] = tok;
-    fetch('/api/attachments', { method: 'POST', headers, body: JSON.stringify({ op: 'delete', agent: attachAgentId(), path: ref.path }) }).catch(() => {});
-  }
+  function pruneUpload(ref) { Composer.prune(ref, attachAgentId()); }   // an attach-then-remove (or a cancelled queued message) leaves no file in the agent's folder
   // snapshot the READY refs for a send, then clear the strip. (submitComposer calls this with nothing uploading: a message
   // with an upload in flight goes to holdForUploads instead, so nothing mid-flight is dropped.)
   function takeAttachments() {
@@ -1991,7 +1883,6 @@ const Chat = (() => {
     clearAttachments();
     return ready;
   }
-  function hasStagedAttachments() { return pendingAtts.some(e => e.status === 'ready' && e.ref); }
   function clearAttachments() {
     for (const e of pendingAtts) { if (e.localUrl) { try { URL.revokeObjectURL(e.localUrl); } catch (_) {} } }
     pendingAtts = [];
@@ -2506,7 +2397,7 @@ const Chat = (() => {
     const prevWs = activeWs;
     if (activeWs?.id !== nextWs?.id) { focusVersion++; retireStarters(); if (typeof RepeatIntent !== 'undefined') RepeatIntent.clear(); }
     activeWs = nextWs;
-    paintTitle();
+    paintTitle(); if (typeof Composer !== 'undefined') Composer.show(activeWs);   // before anything below writes into the box: it must be this chat's
     if (prevWs && nextWs && prevWs.id !== nextWs.id && typeof sealLeft === 'function') sealLeft(prevWs);   // it just left the screen: if a run's rows are unread, the seal pass reads them now
     // Only a switch steps an offer aside. Re-syncing the same conversation never does.
     if (prevWs && nextWs && prevWs.id !== nextWs.id) stepOfferAside('session');

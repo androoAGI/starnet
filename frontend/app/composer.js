@@ -1,0 +1,176 @@
+/* STARNET - composer.js : WORDS AND FILES BELONG TO THE CHAT THEY WERE PUT IN.
+
+   COMMS has one message box on screen and many chats. Each chat owns a box here (its unsent text and its staged files), and
+   opening a chat puts its box on screen (Chat.load calls show). A file belongs to a chat and to that chat's agent from the
+   moment it is added: it is stored for that agent and lands in that chat's box, however long reading and uploading it takes
+   and whatever is on screen by then. Nothing here is ever offered to another chat.
+
+   The box ON SCREEN is the page's own: the textarea's value and chat.js's staged list, reached through the view Chat.init
+   connects. `boxes` holds every other chat's, and is only current for a chat that is off screen. */
+'use strict';
+
+const Composer = (() => {
+  const boxes = new Map();         // chat id -> { text, files } while that chat is off screen
+  let view = null, shown = null;   // the screen, and the id of the chat whose box is on it
+
+  const box = id => { if (!boxes.has(id)) boxes.set(id, { text: '', files: [] }); return boxes.get(id); };
+  const files = id => id === shown && view ? view.files() : box(id).files;
+  const tell = text => { if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify(text, 'warn'); };
+  const freePreview = f => { if (f.localUrl) { try { URL.revokeObjectURL(f.localUrl); } catch (_) {} f.localUrl = ''; } };
+
+  /* view = { input, agent(), files() -> the staged list, set(list) puts another list on screen, changed() after the text moved }.
+     COMMS connects again on every entry (a reconnect too): what was on screen is put away first, so nothing is lost and
+     nothing is carried into the chat that opens. A chat the station no longer has takes its box with it. */
+  function connect(next) {
+    keep();
+    view = next; shown = null;
+    if (typeof Workstreams !== 'undefined') for (const id of [...boxes.keys()]) if (!Workstreams.get(id)) boxes.delete(id);
+    view.set([]);
+  }
+  function keep() { if (view && shown) boxes.set(shown, { text: view.input.value, files: view.files() }); }
+  function show(ws) {
+    const id = (ws && ws.id) || null;
+    if (!view || id === shown) return;
+    keep();
+    const b = id ? box(id) : { text: '', files: [] };
+    shown = id;
+    view.set(b.files); view.input.value = b.text; view.changed();
+  }
+  // words and files go into a chat's box, ahead of what is there
+  function put(id, text, more) {
+    const join = was => [text, was].filter(s => s && s.trim()).join('\n');
+    if (id !== shown || !view) { const b = box(id); b.text = join(b.text); b.files = more.concat(b.files); return; }
+    view.input.value = join(view.input.value); view.set(more.concat(view.files())); view.changed();
+  }
+  // General is never made a group: a new one opens beside it, and the box goes along with the conversation
+  function move(from, to) {
+    keep();
+    const b = box(from);
+    boxes.delete(from);
+    if (from === shown) { view.input.value = ''; view.set([]); view.changed(); }
+    put(to, b.text, b.files);
+  }
+  // what was sent leaves its chat's box, on screen or not. Words typed and files added since stay.
+  function sent(id, text, refs) {
+    const left = files(id).filter(f => f.status === 'uploading' || (f.ref && !refs.includes(f.ref)));
+    files(id).forEach(f => { if (!left.includes(f)) freePreview(f); });
+    if (id !== shown) { const b = box(id); b.files = left; if (b.text.trim() === text) b.text = ''; return; }
+    if (view.input.value.trim() === text) view.input.value = '';
+    view.set(left); view.changed();
+  }
+  // its chat was deleted: what waited in the box goes too (and `more`, the uploads of its queued messages), never into the chat that opens next
+  function drop(id, more) {
+    for (const f of files(id).concat(more || [])) { f.gone = true; freePreview(f); prune(f.ref, f.agent); }
+    boxes.delete(id);
+    if (id !== shown) return;
+    shown = null; view.input.value = ''; view.set([]); view.changed();
+  }
+
+  /* ---------- FILES ----------
+     Each is uploaded at once (POST /api/attachments stores it in the agent's own folder) and only its ref travels with a
+     message; the station turns it back into an image or text when the run starts. */
+  const MAX_BYTES = 8 * 1024 * 1024;
+  const IMAGE_EXT = { png: 1, jpg: 1, jpeg: 1, gif: 1, webp: 1 };   // types the model can actually SEE as images
+  const VIDEO_EXT = { mp4: 1, mov: 1, webm: 1, m4v: 1, mkv: 1, avi: 1, ogv: 1 };
+  const extOf = f => String((f && f.name) || '').split('.').pop().toLowerCase(), typeOf = f => String((f && f.type) || '');
+  const kindOf = f => IMAGE_EXT[extOf(f)] || /^image\/(png|jpeg|gif|webp)$/.test(typeOf(f)) ? 'image' : 'file';
+  const isVideo = f => /^video\//.test(typeOf(f)) || !!VIDEO_EXT[extOf(f)];
+
+  // the chat and agent on screen now: a file keeps this from the moment it is added (or the file picker opened)
+  function home() { return { id: shown, agent: view.agent() }; }
+  function attach(list, to) {
+    const at = to || home();
+    for (const f of Array.from(list || [])) {
+      if (!f) continue;
+      const big = f.size > MAX_BYTES, video = isVideo(f);
+      if (big && !video) { tell('“' + f.name + '” is too large to attach (max 8MB)'); continue; }
+      if (!big) stage(f, at);
+      if (!video) continue;
+      // even an over-limit video still contributes SIGHT: its frames are small JPEGs and attach fine
+      if (big) tell('“' + f.name + '” is over 8MB — attaching still frames only');
+      videoFrames(f, 3).then(frames => {
+        if (!frames.length && big) tell('could not decode “' + f.name + '” for frames');
+        for (const frame of frames) stage(frame, at);
+      });
+    }
+  }
+  // one file: its chip shows at once (a local thumbnail for an image) and the upload follows. `p` lets a send wait for it.
+  function stage(file, at) {
+    if (typeof Workstreams !== 'undefined' && at.id && !Workstreams.get(at.id)) return;   // its chat was deleted while a video was read
+    const kind = kindOf(file);
+    const f = { name: file.name || 'file', kind, agent: at.agent, localUrl: kind === 'image' ? URL.createObjectURL(file) : '', status: 'uploading', ref: null, p: null };
+    files(at.id).push(f);
+    f.p = upload(file, at.agent).then(ref => {
+      if (f.gone) return prune(ref, at.agent);   // taken out, or its chat deleted, while it uploaded
+      f.status = 'ready'; f.ref = ref;
+    }, () => {
+      f.status = 'error';
+      if (!f.gone) tell('could not attach “' + f.name + '”');
+    }).then(() => view.set(view.files()));
+    view.set(view.files());
+  }
+  function readAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = () => resolve(String(fr.result || ''));
+      fr.onerror = () => reject(new Error('read failed'));
+      fr.readAsDataURL(file);
+    });
+  }
+  async function upload(file, agent) {
+    const r = await Harness.api.post('/api/attachments', { agent, name: file.name || 'file', dataUrl: await readAsDataUrl(file) }, { timeoutMs: 300000 });
+    if (!r.ok) throw new Error('upload refused (' + r.code + ')');
+    return { id: r.j.id, name: r.j.name, path: r.j.path, mediaType: r.j.mediaType, kind: r.j.kind };
+  }
+  // best-effort: a file that was taken out does not stay in the agent's folder
+  function prune(ref, agent) {
+    if (ref && ref.path && agent) Harness.api.post('/api/attachments', { op: 'delete', agent, path: ref.path }).catch(() => {});
+  }
+  // VIDEO SIGHT: the model can't watch a video, but it CAN see stills. Decode the clip right here in the
+  // browser (a <video> + canvas — no server dependency, no extra key) and pull a few spread-out frames as
+  // JPEG images that ride along as ordinary image attachments. Resolves [] on any decode failure (codec the
+  // browser can't play, corrupt file) — the video file itself still attaches, nothing breaks.
+  function videoFrames(file, frameCount) {
+    return new Promise(resolve => {
+      const url = URL.createObjectURL(file);
+      const v = document.createElement('video');
+      const done = frames => { try { URL.revokeObjectURL(url); } catch (_) {} v.removeAttribute('src'); resolve(frames); };
+      const bail = () => done([]);
+      const timer = setTimeout(bail, 15000);   // a codec the browser can't decode must not hang the composer
+      v.muted = true; v.preload = 'auto'; v.src = url;
+      v.onerror = () => { clearTimeout(timer); bail(); };
+      v.onloadedmetadata = async () => {
+        try {
+          let dur = Number(v.duration);
+          // Chrome reports duration=Infinity for streamed/recorded webm (no duration header). The standard fix:
+          // seek far past the end, wait for the clamp, and read the REAL duration back.
+          if (!isFinite(dur)) {
+            await new Promise((res) => { const t2 = setTimeout(res, 3000); v.onseeked = () => { clearTimeout(t2); res(); }; v.currentTime = 1e9; });
+            dur = Number(v.duration);
+          }
+          if (!isFinite(dur) || dur <= 0 || !v.videoWidth || !v.videoHeight) { clearTimeout(timer); return bail(); }
+          const n = Math.max(1, Math.min(frameCount || 3, 4));
+          // spread through the clip, skipping the very edges (black lead-ins / end cards)
+          const times = n === 1 ? [dur / 2] : Array.from({ length: n }, (_, i) => dur * (0.1 + 0.8 * i / (n - 1)));
+          const scale = Math.min(1, 960 / Math.max(v.videoWidth, v.videoHeight));   // cap frame size; vision needs no 4K
+          const c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round(v.videoWidth * scale));
+          c.height = Math.max(1, Math.round(v.videoHeight * scale));
+          const ctx = c.getContext('2d');
+          const base = String(file.name || 'video').replace(/\.[a-z0-9]+$/i, '');
+          const frames = [];
+          for (let i = 0; i < times.length; i++) {
+            await new Promise((res, rej) => { v.onseeked = res; v.onerror = rej; v.currentTime = times[i]; });
+            ctx.drawImage(v, 0, 0, c.width, c.height);
+            const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.8));
+            if (blob && blob.size) frames.push(new File([blob], base + '-frame-' + (i + 1) + '.jpg', { type: 'image/jpeg' }));
+          }
+          clearTimeout(timer); done(frames);
+        } catch (_) { clearTimeout(timer); bail(); }
+      };
+    });
+  }
+
+  return { connect, show, put, move, sent, drop, home, attach, prune };
+})();
+if (typeof module !== 'undefined' && module.exports) module.exports = Composer;

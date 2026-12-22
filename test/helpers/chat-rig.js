@@ -1,0 +1,182 @@
+/* test/helpers/chat-rig.js — the REAL COMMS page in Node, driven the way a person drives it.
+
+   open({ disk, search }) loads the page's own scripts, in the order frontend/index.html lists them, into one context over
+   the message box markup index.html ships (test/helpers/page-dom.js), with app.js's own functions for opening, starting,
+   picking, deleting and saving a chat lifted beside them. Stand-ins are at the edges only:
+     - the station answers over fetch (`station`): it keeps who every uploaded file was stored for, every run it was asked for
+       (a run stays open until the test ends it), its groups and the rows it wrote; station.hold(route) makes it slow there and
+       station.refuse says no there ('/api/groups send' is one operation of a route);
+     - localStorage is `disk`; the microphone is a recognizer the test speaks through (page.mic()).
+   A second open({ disk, station }) is the same person closing StarNet and opening it again.
+
+   Drivers: chat(title, agent) makes a chat with a past, go(chat) opens it from the rail, type / press / send / attach work
+   the message box, and box() / files() / lines() / toasts read the screen. Drawing is not covered: every size reads 0. */
+'use strict';
+const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
+const Dom = require('./page-dom.js');
+const { functionSourceIn } = require('./source.js');
+
+const ROOT = path.join(__dirname, '..', '..');
+const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+const PAGE = read('frontend/index.html');
+const WANTED = new Set(['util', 'runoutcome', 'provider-registry', 'provider-readiness', 'apiticket', 'harness', 'updatecore', 'fork', 'goalloop', 'classify', 'friendlyerror',
+  'inputlimits', 'turnkinds', 'turnmerge', 'historyref', 'historyfit', 'workstreams', 'channels', 'composer', 'group-chat', 'steering-message', 'steadyview', 'toolwords',
+  'starterstore', 'starters', 'needsyou', 'taskconversation', 'awaywords', 'chat', 'speech-split', 'voice-state', 'voice', 'save']);
+const SCRIPTS = Array.from(PAGE.matchAll(/<script\b[^>]*\bsrc="((?:app|js)\/([\w-]+)\.js)"/g)).filter(m => WANTED.has(m[2])).map(m => 'frontend/' + m[1]);
+const PANEL = PAGE.slice(PAGE.indexOf('<aside id="chat-panel"'), PAGE.indexOf('</aside>', PAGE.indexOf('<aside id="chat-panel"')) + 8);
+const APP = read('frontend/app/app.js');
+const LIFTED = ['yieldCommsToPick', 'switchWorkstream', 'openWorkstream', 'newWorkstream', 'isGroupWs', 'selectAgent', 'archiveSession', 'deleteWorkstream', 'loadActiveStream', 'persist'];
+// app.js's own chat functions over plain stand-ins for the parts of the app they also touch (the floor, the rail, the crew)
+const APP_PART = `const App = (() => {
+  const crew = __crew, agents = new Map(crew.map(a => [a.id, a])), agent = agents.get('agent'); let railAgentFilter = null, railView = 'sessions', rosterPushFailed = false, saveFailureNotified = false;
+  const station = null, focusAgent = id => { __page.focused = id; }, refreshUsage = () => {}, renderRail = () => {}, renderProjects = () => {}, pushRoster = () => {}, railHasAgent = (w, id) => Workstreams.hasAgent(w, id);
+  const liveAgents = () => [...agents.values()], serializeAgentLite = a => Object.assign({}, a);
+  ${LIFTED.map(name => functionSourceIn(APP, name)).join('\n')}
+  return { openWorkstream, newWorkstream, selectAgent, archiveSession, deleteWorkstream, loadActiveStream, persist: () => { __page.saves++; return persist(); }, refreshRail() {}, refreshUsage() {}, filterRail: id => { railAgentFilter = id; },
+    agents: liveAgents, agentName: id => (agents.get(id) || {}).name || '', getAgent: id => agents.get(id) || null };
+})();`;
+
+const compiled = new Map();
+const script = rel => { if (!compiled.has(rel)) compiled.set(rel, new vm.Script(read(rel), { filename: rel })); return compiled.get(rel); };
+const sleep = ms => new Promise(done => setTimeout(done, ms || 0));
+// let everything already answered reach the page
+const settle = async (rounds = 30) => { for (let i = 0; i < rounds; i++) await new Promise(done => setImmediate(done)); await sleep(2); };
+const reply = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+/* the station: what it was asked, and what it keeps */
+function makeStation() {
+  const s = { uploads: [], removed: [], runs: [], groups: new Map(), rows: new Map(), asked: [], refuse: new Map(), crew: [] }, held = new Map();
+  // hold(route) -> release(): requests to that route wait until then
+  s.hold = route => { let open; const gate = new Promise(done => { open = done; }); held.set(route, gate); return () => { if (held.get(route) === gate) held.delete(route); open(); return settle(); }; };
+  s.answer = async (url, init) => {
+    const at = new URL(url, 'http://127.0.0.1:8787'), route = at.pathname, body = init && typeof init.body === 'string' ? JSON.parse(init.body) : null;
+    const ways = [route + ' ' + ((body && body.op) || ''), route];
+    s.asked.push({ route, method: (init && init.method) || 'GET', body, query: at.searchParams });
+    for (const way of ways) if (held.has(way)) await held.get(way);
+    for (const way of ways) if (s.refuse.has(way)) { const no = s.refuse.get(way); if (no === 'dead') throw new TypeError('Failed to fetch'); return reply(no.body, no.status); }
+    if (route === '/api/run/stream') return reply({}, 404);   // no shared stream: each run answers on its own response
+    if (route === '/api/attachments') {
+      if (body.op === 'delete') { for (const p of body.paths || [body.path]) s.removed.push({ agent: body.agent, path: p }); return reply({ ok: true }); }
+      const n = s.uploads.length + 1, file = { agent: body.agent, name: body.name, path: 'uploads/' + n + '-' + body.name, text: Buffer.from(String(body.dataUrl).split(',')[1] || '', 'base64').toString() };
+      s.uploads.push(file);
+      return reply({ ok: true, id: 'f' + n, name: body.name, path: file.path, mediaType: 'text/plain', kind: 'file' });
+    }
+    if (route === '/api/run') {
+      const id = 'run-' + (s.runs.length + 1), enc = new TextEncoder(); let out;
+      const stream = new ReadableStream({ start(c) { out = c; } });
+      const line = (name, payload) => { try { out.enqueue(enc.encode(JSON.stringify({ name, payload: Object.assign({ runId: id, agentId: body.agentId }, payload) }) + '\n')); } catch (_) { /* stopped */ } return settle(); };
+      const last = body.messages[body.messages.length - 1];
+      const run = { id, body, agent: body.agentId, chat: body.streamId, said: String(last.content), files: (last.attachments || []).map(a => a.path), line,
+        async end(text, reason) { if (text) await line('agent.token', { delta: text }); s.write(body.streamId, 'assistant', text || ''); await line('agent.run.end', { reason: reason || 'done' }); try { out.close(); } catch (_) {} return settle(); } };
+      if (init.signal) init.signal.addEventListener('abort', () => { try { out.error(init.signal.reason); } catch (_) {} });
+      s.runs.push(run);
+      s.write(body.streamId, 'user', last.content, { turnId: body.turnId, ts: body.turnAt || Date.now(), attachments: last.attachments });
+      line('agent.run.start', { model: 'm' });
+      return new Response(stream, { status: 200, headers: { 'Content-Type': 'application/x-ndjson' } });
+    }
+    if (route === '/api/run/steer' && body) return reply({ ok: true, accepted: true });
+    if (route === '/api/run/cancel') return reply({ ok: true, cancelled: true });
+    if (route === '/api/transcript') return reply({ ok: true, turns: (s.rows.get(at.searchParams.get('stream')) || []).slice() });
+    if (route === '/api/stt') return reply({ text: s.heard || '' });
+    if (route === '/api/file') { const f = s.uploads.find(u => u.path === at.searchParams.get('path') && u.agent === at.searchParams.get('agent')); return f ? new Response(f.text) : reply({ ok: false }, 404); }
+    if (route === '/api/groups') return s.group(at.searchParams.get('id'), body);
+    return reply({ ok: true });
+  };
+  // group chats, as far as the message box needs them: who is in one, what was said and shared there, a question that waits
+  s.group = (id, body) => {
+    const yes = result => reply({ ok: true, result }), g = s.groups.get(body ? body.id : id);
+    if (!body && !id) return yes({ groups: [...s.groups.values()], roster: s.crew });
+    if (body && body.op === 'create') { const made = { id: body.id, title: body.title, members: body.members, leadId: body.leadId, revision: 1, paused: false, updatedAt: Date.now(), turns: [], artifacts: [], questions: [], messages: (body.history || []).map((m, i) => ({ id: 'h' + i, author: m.role === 'user' ? 'user' : body.leadId, content: m.content, at: m.ts || 1 })) }; s.groups.set(made.id, made); return yes(made); }
+    if (!g) return reply({ ok: false, error: 'Group not found' }, 404);
+    if (!body) return yes(g);
+    g.revision++;
+    if (body.op === 'invite' && !g.members.includes(body.agentId)) g.members.push(body.agentId);
+    if (body.op === 'attach') g.artifacts.push({ id: 'art' + (g.artifacts.length + 1), attachmentKey: body.key, agentId: 'user', name: body.name, text: Buffer.from(body.content, 'base64').toString() });
+    if (body.op === 'send') g.messages.push({ id: 'm' + g.messages.length, author: 'user', content: body.text, at: Date.now(), artifactIds: body.artifactIds });
+    if (body.op === 'answerQuestion') { const q = g.questions.find(x => x.id === body.questionId); q.state = 'answered'; q.answer = body.text; }
+    return yes(structuredClone(g));
+  };
+  s.write = (chat, role, content, extra) => { if (!s.rows.has(chat)) s.rows.set(chat, []); const list = s.rows.get(chat); list.push(Object.assign({ role, content, ts: Date.now(), rowId: list.length + 1 }, extra)); };
+  // the only thing a chat's agent can read is a file stored for that agent
+  s.fileFor = p => (s.uploads.find(f => f.path === p) || {}).agent;
+  return s;
+}
+
+/* a microphone the test speaks through (the browser's own recognizer: ?stt=web) */
+function makeMic(list) {
+  return class {
+    constructor() { list.push(this); }
+    start() { this.on = true; } abort() { this.on = false; setTimeout(() => this.onend && this.onend(), 0); }
+    stop() { this.stopped = true; }                        // finished talking; the words are still being worked out
+    hear(text) { this.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: text }], { isFinal: false })] }); }
+    async finish(text) { if (text) this.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: text }], { isFinal: true })] }); this.on = false; this.onend(); await settle(); }
+  };
+}
+
+async function open(opts) {
+  const o = opts || {}, disk = o.disk || new Map(), station = o.station || makeStation(), mics = [];
+  const crew = o.crew || [{ id: 'agent', name: 'NOVA', color: '#ffd34a' }, { id: 'mira', name: 'MIRA', color: '#8fd3ff' }, { id: 'finn', name: 'FINN', color: '#b0ffa0' }];
+  const { window, document } = Dom.page('<ul id="workstreams"></ul>' + PANEL);
+  station.crew = crew;
+  const page = { saves: 0, focused: '', toasts: [], station, disk, document };
+  const store = { getItem: k => disk.has(k) ? disk.get(k) : null, setItem: (k, v) => { disk.set(k, String(v)); }, removeItem: k => { disk.delete(k); }, key: i => [...disk.keys()][i] ?? null, get length() { return disk.size; } };
+  const Recognizer = makeMic(mics), errors = [];
+  const ctx = vm.createContext(Object.assign(window, {
+    console: { log() {}, info() {}, debug() {}, warn() {}, error: (...a) => { errors.push(a.map(String).join(' ')); } },
+    // a slow timer (a poll, a retry) never keeps the test's own process alive
+    setTimeout: (fn, ms, ...more) => { const t = setTimeout(fn, ms, ...more); if (ms > 400) t.unref(); return t; }, clearTimeout, setInterval: () => 0, clearInterval() {}, queueMicrotask, setImmediate, performance, structuredClone, requestAnimationFrame: fn => setTimeout(() => fn(Date.now()), 0), cancelAnimationFrame: clearTimeout,
+    AbortController, AbortSignal, DOMException, URL: Object.assign(function (...a) { return new URL(...a); }, { createObjectURL: () => 'blob:' + Math.random(), revokeObjectURL() {} }), URLSearchParams, TextEncoder, TextDecoder, ReadableStream, Response, Headers, Blob, File, crypto, btoa, atob,
+    document, localStorage: store, sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} }, fetch: (url, init) => station.answer(String(url), init),
+    location: { href: 'http://127.0.0.1:8787/', origin: 'http://127.0.0.1:8787', protocol: 'http:', hostname: '127.0.0.1', pathname: '/', search: o.search || '?stt=web', hash: '' },
+    navigator: { userAgent: 'test', platform: 'Win32', language: 'en-US', onLine: true }, SpeechRecognition: Recognizer, webkitSpeechRecognition: Recognizer,
+    getComputedStyle: () => ({ getPropertyValue: () => '', transform: 'none', overflowY: 'auto' }), getSelection: () => '', matchMedia: () => ({ matches: true, addEventListener() {}, addListener() {} }),
+    ResizeObserver: class { observe() {} unobserve() {} disconnect() {} }, MutationObserver: class { observe() {} disconnect() {} }, IntersectionObserver: class { observe() {} disconnect() {} },
+    FileReader: class { readAsDataURL(f) { f.arrayBuffer().then(b => { this.result = 'data:' + (f.type || 'text/plain') + ';base64,' + Buffer.from(b).toString('base64'); this.onload(); }, () => this.onerror()); } },
+    Event: class { constructor(type, init) { Object.assign(this, Dom.event(type, init)); } }, CustomEvent: class { constructor(type, init) { Object.assign(this, Dom.event(type, init)); } },
+    SFX: new Proxy({}, { get: () => () => {} }), World: { setActivity() {}, setActivityFor() {}, focusAgent() {} },
+    StationUI: { notify: (text, cls, cat, extra) => { page.toasts.push({ text: String(text), cls, go: extra && extra.go }); }, flashSave() {}, refreshSave() {}, seenSession() {}, refreshCrew() {} },
+    __crew: crew, __page: page
+  }));
+  vm.runInContext('var window = globalThis, self = globalThis;', ctx);
+  disk.set('starnet.model', disk.get('starnet.model') || 'm');
+  for (const rel of SCRIPTS) script(rel).runInContext(ctx);
+  vm.runInContext(APP_PART, ctx, { filename: 'app.js (lifted)' });
+  const get = name => vm.runInContext('typeof ' + name + ' === "undefined" ? undefined : ' + name, ctx);
+  const { Workstreams, Chat, GroupChat, Harness, Save, App, Voice, Channels } = Object.fromEntries(['Workstreams', 'Chat', 'GroupChat', 'Harness', 'Save', 'App', 'Voice', 'Channels'].map(n => [n, get(n)]));
+  Harness.setProv('ollama'); Harness.setModel('m');
+  // what app.js does with a save on the way in: the chats, then the open one on screen, then the first save
+  const saved = Save.load(); Workstreams.init(saved || {});
+  Voice.init({ name: 'NOVA' }); Chat.init({ system: 'S', name: 'NOVA', ws: Workstreams.active() }); App.persist();
+  const input = document.getElementById('chat-input'), fire = (target, type, fields) => target.dispatchEvent(Dom.event(type, fields));
+  Object.assign(page, {
+    ctx, get, errors, Workstreams, Chat, GroupChat, Harness, App, Voice, Channels, input, settle, sleep,
+    // a chat with an agent that already has something said in it
+    chat(title, agent) { const w = Workstreams.create(title, { agentId: agent || 'agent', activate: false }); w.history.push({ role: 'user', content: 'hello', ts: 1000 }, { role: 'assistant', content: 'hi', ts: 1001 }); station.write(w.id, 'user', 'hello', { ts: 1000 }); station.write(w.id, 'assistant', 'hi', { ts: 1001 }); return w; },
+    async go(w) { App.openWorkstream(w.id || w); await settle(); return page.now(); },
+    now: () => Workstreams.active(),
+    // typing replaces what is in the box, as select-all and type does; add() goes on from what is there
+    type(text) { input.focus(); input.value = text; fire(input, 'input', { inputType: 'insertText' }); return page; },
+    add(text) { return page.type(input.value + text); },
+    press(key, fields) { input.focus(); const ev = Dom.event('keydown', Object.assign({ key }, fields)); input.dispatchEvent(ev); return ev; },
+    async send(text) { if (text != null) page.type(text); page.press('Enter'); await settle(); },
+    // files pasted into the message box: paste('plan.txt') returns before one byte is read, attach() once they are uploaded
+    paste(...names) { fire(input, 'paste', { clipboardData: { files: names.map(n => new File(['inside ' + n], n, { type: 'text/plain' })) } }); },
+    async attach(...names) { page.paste(...names); await settle(); },
+    box: () => input.value,
+    chips: () => [...document.querySelectorAll('#chat-attach-strip .chat-attach-chip')],
+    files: () => page.chips().map(c => c.querySelector('.nm').textContent + (c.classList.contains('uploading') ? ' (uploading)' : c.classList.contains('err') ? ' (failed)' : '')),
+    // the × on a file's chip
+    async unattach(name) { page.chips().find(c => c.querySelector('.nm').textContent === name).querySelector('.rm').click(); await settle(); },
+    pills: () => [...document.querySelectorAll('#chat-queued .queued-pill')].map(p => p.textContent),
+    lines: () => [...document.querySelectorAll('#chat-log .cmsg, #chat-log .sys, #chat-log .nudge')].map(r => r.textContent.replace(/\s+/g, ' ').trim()),
+    log: () => document.getElementById('chat-log').textContent,
+    mic: () => mics[mics.length - 1],
+    // leave the page the way a closed window does: hidden, then gone
+    async close() { document.visibilityState = 'hidden'; document.hidden = true; document.dispatchEvent(Dom.event('visibilitychange')); window.dispatchEvent(Dom.event('pagehide', { bubbles: false })); await settle(); },
+    reopen: async () => { await page.close(); return open(Object.assign({}, o, { disk, station })); }
+  });
+  await settle();
+  return page;
+}
+
+module.exports = { open, settle, sleep, makeStation };
