@@ -1396,19 +1396,11 @@ const Chat = (() => {
     }, 1100);
   }
 
-  // INPUT HISTORY — terminal-style recall of what the Commander already sent this session. ArrowUp in an
-  // EMPTY composer (or while already recalling) walks back; ArrowDown walks forward and lands back on the
-  // in-progress draft. Typing anything exits recall mode (the 'input' listener resets histIdx), so a
-  // multiline draft is never hijacked mid-edit. Session-scoped, never persisted.
-  const sentHistory = []; let histIdx = -1, histDraft = '';
-  const HIST_CAP = 100;
-  function recordSent(t) { if (!t) return; if (sentHistory[sentHistory.length - 1] !== t) { sentHistory.push(t); if (sentHistory.length > HIST_CAP) sentHistory.shift(); } histIdx = -1; histDraft = ''; }
-  function recallInto(v) { input.value = v; autoGrowInput(); try { input.setSelectionRange(v.length, v.length); } catch (_) {} }
+  function recordSent(t) { Composer.remember(t); }   // ↑ brings it back, in the chat on screen
 
   function init(opts) {
     focusVersion++;   // reinitialization cannot revive a focus request from the previous UI lifetime
     system = opts.system || ''; name = opts.name || 'AGENT';
-    sentHistory.length = 0; histIdx = -1; histDraft = '';   // recall never crosses a session/agent switch
     onTurn = opts.onTurn || null; interview = null;
     receiptShown.clear(); receiptFetching.clear(); clearChoices(); turninQueue.length = 0; activeTurnin = null; wiQDepth.clear(); crewJoining.clear(); queued.clear(); sentNow.clear(); heldBack.clear(); interrupted.clear();   // C2: per-session run-tracking + the queue gauge + turn-control state start clean for each agent (listeners stay once-registered)
     // GROWTH Tier 1: the study side starts clean per session too — a prior hero's deferred study/taste beats must
@@ -1580,21 +1572,7 @@ const Chat = (() => {
       }
       // @ MENU (group-chat.js) owns ↑ ↓ Enter Tab Esc while it lists agents over the message box
       if (typeof GroupChat !== 'undefined' && GroupChat.mentionKey && GroupChat.mentionKey(e)) return;
-      // INPUT HISTORY — recall starts only from an EMPTY box (a draft in progress is never hijacked);
-      // once recalling, ArrowUp/ArrowDown walk the sent list, ArrowDown past the newest restores the draft.
-      if (e.key === 'ArrowUp' && sentHistory.length && (histIdx >= 0 || input.value === '')) {
-        e.preventDefault();
-        if (histIdx < 0) { histDraft = input.value; histIdx = sentHistory.length; }
-        if (histIdx > 0) { histIdx--; recallInto(sentHistory[histIdx]); }
-        return;
-      }
-      if (e.key === 'ArrowDown' && histIdx >= 0) {
-        e.preventDefault();
-        histIdx++;
-        if (histIdx >= sentHistory.length) { histIdx = -1; recallInto(histDraft); histDraft = ''; }
-        else recallInto(sentHistory[histIdx]);
-        return;
-      }
+      if ((e.key === 'ArrowUp' && Composer.recall(-1)) || (e.key === 'ArrowDown' && Composer.recall(1))) { e.preventDefault(); return; }
       if (e.key === 'Enter' && !e.isComposing && !e.shiftKey) {   // Shift+Enter falls through → newline in the textarea
         e.preventDefault();
         submitComposer();
@@ -1610,7 +1588,7 @@ const Chat = (() => {
         if (!activeWs || pendingAtts.length || queued.get(activeWs.id)?.length || historyLoads.get(activeWs)?.ready !== true || activeChoiceRows.size || askWaiting() || skillBeatBusy()) return null;
         return { ws: activeWs, focus: focusVersion };
       });
-      input.addEventListener('input', () => { autoGrowInput(); warmChat(); histIdx = -1; const v = input.value; if (v[0] === '/') openSlash(v.slice(1)); else closeSlash(); });   // real typing exits history-recall mode
+      input.addEventListener('input', () => { autoGrowInput(); warmChat(); const v = input.value; if (v[0] === '/') openSlash(v.slice(1)); else closeSlash(); });
     }
     const stopBtn = el('chat-stop'); if (stopBtn) stopBtn.onclick = stopActive;
     const sendBtn = el('chat-send'); if (sendBtn) sendBtn.onclick = () => { submitComposer(); input.focus(); };   // SEND chip: same path as Enter, keep the caret
@@ -1663,6 +1641,7 @@ const Chat = (() => {
       const g = await GroupChat.startWith(pulled);
       const ws = g && Workstreams.get(g.id);
       if (!ws || activeWs?.id !== ws.id) return;
+      recordSent(t);   // said in the group: ↑ brings it back there
       if (hasStaged) await settleAttachments();
       if (activeWs?.id !== ws.id) return;   // you moved on while the files uploaded: the message stays in the box
       const atts = pendingAtts.filter(entry => entry.status === 'ready' && entry.ref).map(entry => entry.ref);
@@ -11520,8 +11499,8 @@ const Chat = (() => {
   }
   function insertSlashText(text, select) {
     if (!input) return false;
-    const directive = String(text || '');
-    input.value = directive; input.focus();
+    const directive = String(text || ''), typed = input.value.trim();   // typed while the station answered: it stays, after the draft
+    input.value = directive + (typed ? '\n' + typed : ''); input.focus();
     if (select === 'first-placeholder') {
       // a skill draft ends "Task: {task}" AFTER the recipe body, and a recipe body can contain braces of its own
       // (a JSON example); select the draft's own {task} slot so typing never overwrites the recipe

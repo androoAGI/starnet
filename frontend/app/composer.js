@@ -6,11 +6,13 @@
    and whatever is on screen by then. Nothing here is ever offered to another chat.
 
    The box ON SCREEN is the page's own: the textarea's value and chat.js's staged list, reached through the view Chat.init
-   connects. `boxes` holds every other chat's, and is only current for a chat that is off screen. */
+   connects. `boxes` holds every other chat's, and is only current for a chat that is off screen.
+   What you sent in a chat is kept beside it for ↑ (`lines`), in memory only. */
 'use strict';
 
 const Composer = (() => {
   const boxes = new Map();         // chat id -> { text, files } while that chat is off screen
+  const lines = new Map(), MAX_LINES = 100;   // chat id -> { list, at }: the messages sent there, and the one ↑ brought back
   let view = null, shown = null;   // the screen, and the id of the chat whose box is on it
   let take = null, spoken = '';    // where the mic was opened last, and what dictation shows in the box while you talk: a preview, never a draft
   const asked = [];                // chats with a command the station is still answering
@@ -29,7 +31,7 @@ const Composer = (() => {
   function connect(next) {
     keep();
     view = next; shown = null;
-    for (const id of [...boxes.keys()]) if (!chat(id)) boxes.delete(id);
+    for (const kept of [boxes, lines]) for (const id of [...kept.keys()]) if (!chat(id)) kept.delete(id);
     view.set([]);
     Workstreams.watchUnsent(holds);
   }
@@ -99,11 +101,30 @@ const Composer = (() => {
     if (view.input.value.trim() === text) view.input.value = '';
     view.set(left); view.changed();
   }
+  /* ↑ AND ↓ walk the messages sent in the chat on screen. Only an empty box starts, and only a line that is still exactly as it
+     was sent is walked on from: words you typed or changed are never replaced. */
+  function remember(text) {
+    if (!text || !shown) return;
+    if (!lines.has(shown)) lines.set(shown, { list: [], at: -1 });
+    const s = lines.get(shown);
+    if (s.list[s.list.length - 1] !== text) s.list.push(text);
+    if (s.list.length > MAX_LINES) s.list.shift();
+    s.at = -1;
+  }
+  // back (-1) or on (1) -> true when the key did that
+  function recall(step) {
+    const s = lines.get(shown), on = !!s && s.at >= 0 && view.input.value === s.list[s.at];
+    if (!s || !on && (step > 0 || view.input.value)) return false;
+    s.at = on ? Math.max(0, s.at + step) : s.list.length - 1;
+    const text = s.list[s.at] || '';   // on from the last one: the empty box again
+    view.input.value = text; view.changed(); view.input.setSelectionRange(text.length, text.length);
+    return true;
+  }
   // its chat was deleted: what waited in the box goes too (and `more`, the uploads of its queued messages), never into the chat that opens next
   function drop(id, more) {
     const agent = id === shown ? view.agent() : '';
     for (const f of files(id).concat(more || [])) { f.gone = true; freePreview(f); prune(f.ref, f.agent || agent); }
-    boxes.delete(id);
+    boxes.delete(id); lines.delete(id);
     if (id !== shown) return;
     shown = null; view.input.value = ''; view.set([]); view.changed();
   }
@@ -213,6 +234,6 @@ const Composer = (() => {
     });
   }
 
-  return { connect, show, put, back, asking, listen, heard, hearing, move, sent, drop, home, attach, prune };
+  return { connect, show, put, back, asking, listen, heard, hearing, move, sent, remember, recall, drop, home, attach, prune };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = Composer;
