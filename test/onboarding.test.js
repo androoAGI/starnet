@@ -64,7 +64,9 @@ A.ok(/if\s*\(!purposeDone\)\s*\{[\s\S]{0,120}askStep\(fallbackPurposeStep\(\)\)/
   'runLeadMeeting falls back to the required mission question when the live read did not land');
 // the follow-up answer becomes context.md (the doc identity seeds from) — the broad context question is gone
 // from the lead path, but the doc it authored still gets written when the Commander answers the follow-up.
-A.ok(/accepted && commit\) commit\(\{ context: conversation\.map/.test(src), 'only accepted answers become context');
+// Their own answers go with ANY mission they keep, the suggested one or an edited one (0.17 review, 2026-12-21: an edit
+// threw them away; test/onboarding-keeps-answers.test.js runs it). A guess still needs a yes: 'never imported', below.
+A.ok(/commit\(\{ context: /.test(src) && !/accepted && commit\)/.test(src), 'their own answers become context with any mission they keep, an edited one included');
 // the synthesis' one direct dossier write targets a REAL dimension (same silent-drop guard as the beats above).
 const directDims = [...src.matchAll(/DossierStore\.upsert\('([^']+)'/g)].map(m => m[1]);
 for (const k of directDims) A.ok(D.DIM_KEYS.indexOf(k) >= 0, 'direct dossier write "' + k + '" targets a real dossier dimension');

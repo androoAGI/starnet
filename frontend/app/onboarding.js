@@ -847,11 +847,11 @@ const Onboarding = (() => {
           }
           retry = true;
         }
-        // Approval is scoped to what was shown. Never file hidden model
-        // inferences, its questions, or a demonstration as personal facts.
+        // An edited mission is one they kept, so what they said, picked or typed on the way goes with it as it does with
+        // the suggested one. Approval is for the agent's guesses: never file hidden model inferences, its questions, or a
+        // demonstration as personal facts.
         const accepted = purposeT === proposed;
-        if (accepted && commit) commit({ context: conversation.map(t => t.answer).join('\n\n') });
-        if (!accepted) firstTask = grabbedMove = '';
+        if (commit) commit({ context: conversation.map(t => t.answer).join('\n\n') });
         let missionId;
         if (typeof DossierStore !== 'undefined' && DossierStore.upsert) {
           if (grabbedMove) {
