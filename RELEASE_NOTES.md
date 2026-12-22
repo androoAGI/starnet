@@ -11,6 +11,15 @@ StarNet 0.17.0 brings a new first meeting with your Overseer, redesigned station
 - A workflow test can use your selected provider and its usual allowance. Review the model, tools and destination before you test or schedule a change. A model change can require fresh permission to run unattended.
 - **Crew Access** sets your whole crew in one go. **Full Access** asks you to confirm in the panel, then once more in a window that lists what changes. Crew Access leaves Autonomy and paused schedules alone. **Full Access** also covers the jobs your agents already run on their own. If a change cannot be verified, use **Check again** to read back the current settings.
 
+### Where things went
+
+- **My Work** and **Automate** are now one **Work** button. Tasks are in **Work › Tasks** and Deliverables in **Work › Results › Files & Reviews**. Schedules and goal loops are in **Work › Automations**, where goal loops are called **Until complete**. Recipes are in the Task library: **Work › + New workflow › Templates**.
+- Chats sit under their agent in **Crew**. Press the search box above them to see every chat in one list. What needs you is marked at the agent and listed in the bell at the top right.
+- **Quests** moved from Work to **Crew**. Notifications and their alert settings are in the bell.
+- Windows no longer minimize. Press a window’s dock button to close it, and again to open it.
+- **Test this step** uses the output of the step before it, so it no longer has a text box of its own. To try your own text on a later step, use **Step through** and edit what is handed over.
+- The **Station dock** setting is gone, because the six dock buttons are always there.
+
 ### Your first session
 
 - On a new station, **Hold to Awaken** introduces your Overseer. Choose quick setup or talk through what you want to accomplish. If you are unsure, you can try a first task without making it your standing goal.
