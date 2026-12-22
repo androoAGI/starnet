@@ -233,7 +233,8 @@ body #screen-game.wake-meeting #stage-wrap {
 body:has(.arrival-controls) #stage-wrap #stage,
 body #screen-game.wake-meeting #stage-wrap #stage { position:fixed; inset:0; width:100%; height:100%; }
 body:is(:has(.arrival-controls),:has(#screen-game.wake-meeting)) :is(#nav-coach,#logo),
-body:is(:has(.arrival-controls),:has(#screen-game.wake-meeting)) #stage-wrap > :not(#stage),
+body.arriving #screen-game #stage-wrap > :not(#stage),   /* a class, never :has() here: "every child but one" after a :has() re-styles the whole page on any change */
+body #screen-game.wake-meeting #stage-wrap > :not(#stage),
 body:is(:has(.arrival-controls),:has(#screen-game.wake-meeting)) #stage-wrap::before,
 body:is(:has(.arrival-controls),:has(#screen-game.wake-meeting)) #stage-wrap::after { visibility:hidden; }
 

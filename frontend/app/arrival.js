@@ -104,6 +104,7 @@ const Arrival = (() => {
     skip.title = 'Skip awakening';
     controls.append(hold, skip);
     document.body.appendChild(controls);
+    document.body.classList.add('arriving');   // onboarding.css hides what hangs over the stage while these controls are up
     const scene = {
       at:null, reduced, stamp, stampBody, ready:false, controls, hold, timer:null,
       frame:frame(0, reduced), sampleAt:clock.now(), progress:0, held:false
@@ -147,6 +148,7 @@ const Arrival = (() => {
       active = false;
       unbind();
       controls.remove();
+      document.body.classList.remove('arriving');
     };
     return scene;
   }

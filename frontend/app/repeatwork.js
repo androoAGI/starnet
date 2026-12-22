@@ -274,6 +274,7 @@
       finally { b.disabled = false; }
     };
     el.appendChild(b);
+    if (el.querySelector(':scope > .cmsg-head')) el.classList.add('repeat-row');   // the key sits beside the header (comms-layout.css)
   }
 
   function placement(plan, room, esc) {
