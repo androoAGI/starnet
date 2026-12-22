@@ -7979,13 +7979,13 @@ const World = (() => {
     drawRunClocks(now);   // G0.2: the honest elapsed-time tag at every desk with a live run (world-space, over the lightmap)
     drawWorkGlyphs(now);  // stage-ticker STRETCH: the "▸ TOOL" tag at a desk with a real tool in flight (one line below the run clock)
     if (PLATES_ON) drawActivityPlates(now);
-    drawAwaitTag(now);    // the existing lead wait anchor
-    for (const b of crew) if (crewIsAwaiting(b)) drawAwaitTag(now, b);
+    const waits = [drawAwaitTag(now)];    // the existing lead wait anchor, and where each waiting sign stands: names step aside for it
+    for (const b of crew) if (crewIsAwaiting(b)) waits.push(drawAwaitTag(now, b));
     drawRoutingNags(now); // BELT LEGIBILITY: the compiled plan's errors as in-world callouts on the broken piece
     reviewMark('overlays');
     drawBayLamps(now);    // LINE WATCH: every bound bay's status lamp, on its name plate
     drawLinePlates(now); if (typeof RoomScope !== 'undefined' && RoomScope.drawLocator) RoomScope.drawLocator(ctx, station, geo, T, scale);
-    if (onDesk && !arrivalScene && !meetingStage && typeof RoomScope !== 'undefined') RoomScope.drawDeskSigns?.(ctx, geo, T, scale, focusRoomId, bodyForAgent, hoverDesk?.propId);
+    if (onDesk && !arrivalScene && !meetingStage && typeof RoomScope !== 'undefined') RoomScope.drawDeskSigns?.(ctx, geo, T, scale, focusRoomId, bodyForAgent, hoverDesk?.propId, waits);
     if (typeof RoomDisplays !== 'undefined') RoomDisplays.draw(ctx,geo,T,scale);
     drawSendPlates();     // SEND TO: an OUTBOX that hands its line's work on says where (the compiled plan's sendTo)
     drawBayGlance(now);   // LINE WATCH: hover a bay → one tiny glance plate (never a window)
@@ -7999,7 +7999,7 @@ const World = (() => {
     drawPinFlourish(now); // G4.2: the amber pin-burst at the board the instant a proposal is pinned
     if (agent && !agent.unplaced) drawBubble(now);
     for (const b of crew) drawBubble(now, b);   // crew speech and useful status messages
-    if (hoverAgent && !hoverAgent.unplaced) drawNameplate(now, hoverAgent);
+    if (hoverAgent && !hoverAgent.unplaced) drawNameplate(now, hoverAgent, waits.find(s => s && s.who === hoverAgent));
     }   // overlaysOn
     // FLOOR-STATS OVERLAY REMOVED (2026-07-09 decision): the YIELD/RUNS/CACHE/SLAG/THRU/DWELL box no
     // longer floats over the world sim. The FloorStats engine stays live (event-fed) so any panel or
@@ -8626,7 +8626,7 @@ const World = (() => {
     const duplicate = key && bodies.filter(b => String(b.name || '').trim().toUpperCase() === key).length > 1;
     return duplicate ? raw + ' [' + String(who.id || who.agentId || '') + ']' : raw;
   }
-  function drawNameplate(now, who) {
+  function drawNameplate(now, who, wait) {
     who = who || agent;
     if (!cache || !who) return;
     const dpr = window.devicePixelRatio || 1;
@@ -8649,8 +8649,8 @@ const World = (() => {
     const ax = (bodyPosX(who) * scale + panX) / dpr, ay = (bodyPosY(who) * scale + panY) / dpr;
     // same head-top anchor as drawBubble: real drawn geometry when known, legacy 15px estimate otherwise
     const topY = (who.visTopPy != null) ? (who.visTopPy * scale + panY) / dpr : ay - 15 * scale / dpr;
-    const x = Math.round(Math.max(4, Math.min(Wc - w - 4, ax - w / 2)));
-    const y = Math.round(Math.max(4, Math.min(Hc - h - 4, topY - 9 - h)));
+    const at = (wait && typeof RoomScope !== 'undefined' && RoomScope.hoverSpot?.(wait, w, h, { k: scale / dpr, x: panX / dpr, y: panY / dpr, right: Wc })) || [ax - w / 2, topY - 9 - h];   // beside its own waiting sign, never on it
+    const x = Math.round(Math.max(4, Math.min(Wc - w - 4, at[0]))), y = Math.round(Math.max(4, Math.min(Hc - h - 4, at[1])));
 
     // plate: dark CRT glass + scanlines + an amber structural frame with a suit accent along the top
     ctx.fillStyle = 'rgba(6,5,4,0.92)'; ctx.fillRect(x, y, w, h);
@@ -8978,7 +8978,7 @@ const World = (() => {
     ctx.fillText(label, x, ty);
     // a tiny blinking caret so the "still waiting" read is unmistakable
     if (Math.sin(now / 300) > 0) { ctx.fillStyle = '#ffd9a3'; ctx.fillRect(x + tw / 2 + pad + 1, ty - 7, 1, 8); }
-    ctx.restore();
+    ctx.restore(); return { who: body || agent, x: x - tw / 2 - pad, y: ty - 9, w: tw + pad * 2 + 2, h: 12 };   // the plate with its caret
   }
 
   /* ---------- the PIN FLOURISH (G4 feature 2): a brief amber pin-burst at the MISSION BOARD the instant the
