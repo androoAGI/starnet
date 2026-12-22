@@ -102,6 +102,51 @@ async function finished() {
     await w.home();
     assert.deepEqual([w.keys('[data-resume]').length, w.keys('[data-route]').length], [0, 1], why + ': one workflow, nothing left over');
   }
+  // archived with words waiting in its Inbox: they stay in the list, and Undo puts them back where they were
+  for (const at of ['inbox', 'step']) for (const undo of [true, false]) {
+    const w = start('save'), why = 'archived from its ' + at;
+    w.reply = url => url.includes('/api/cron') ? { ok: true, jobs: [] } : null;
+    await w.home();
+    await w.reopen();
+    await w.press('[data-strip="inbox"]');
+    await w.type('#ws-run-input', NEXT);
+    if (at === 'step') await w.press('[data-pos="1"]');
+    await w.press('[data-strip="options"]');
+    await w.press('Archive workflow');
+    assert.equal(w.line(w.key).route.row.mode, 'archived');
+    assert.match(w.keys('[data-resume]').join('|'), /^Weekly digest[^|]*Unsaved ›$/, why);
+    assert.equal(w.row(), '', why);
+    if (undo) {
+      await w.press('Undo');
+      assert.ok(w.$('.ws-studio'), 'the workflow is open again');
+      await w.home();
+      assert.deepEqual([w.keys('[data-resume]').length, !!w.row()], [0, true], why);
+      await w.reopen();
+      await w.press('[data-strip="inbox"]');
+    } else await w.press('[data-resume]');
+    assert.equal(w.$('#ws-run-input')?.value, NEXT, why + (undo ? ', Undo' : ': one press leads to the words'));
+    if (undo) continue;
+    await w.press('Save');
+    await w.home();
+    assert.deepEqual([w.keys('[data-resume]').length, w.keys('[data-route]').length, w.line(w.key).route.row.mode], [0, 1, 'archived'], why + ': saved as a new one');
+  }
+
+  // removed while a finished Output fills the page: the row still opens at the words
+  {
+    const w = start('save');
+    ran(w);
+    await w.home();
+    await w.reopen();
+    await w.press('[data-strip="inbox"]');
+    await w.type('#ws-run-input', NEXT);
+    await w.press('[data-pos="1"]');
+    await w.press('[data-strip="expand"]');
+    await w.home();
+    w.st.setWorkflows([]); w.win.refresh(); await w.settle();
+    await w.press('[data-resume]');
+    assert.equal(w.$('#ws-run-input')?.value, NEXT);
+  }
+
   // a new workflow made of old words has not run
   {
     const w = start('save'), ticks = () => w.keys('[data-pos]').filter(t => t.includes('✓')).length;

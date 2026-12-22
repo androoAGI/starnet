@@ -103,7 +103,7 @@ const step2 = text => row => ({ tasks: row.tasks.map((t, i) => i ? { ...t, text 
     if (change) w.elsewhere(change); else { w.host.file.station.meta.workflows[0].mode = 'archived'; }
     await w.press('Save changes');
     assert.deepEqual([w.alert(), w.status(), w.box()], ['', KEPT, 'Five bullets.']);
-    if (!change) { w.win.openHome(); await w.settle(); await w.press('[data-route="' + w.key + '"]'); assert.equal(w.box(), 'Five bullets.', 'still in the list'); }
+    if (!change) { w.win.openHome(); await w.settle(); assert.deepEqual(w.keys('[data-resume]'), [], 'and only once'); await w.press('[data-route="' + w.key + '"]'); assert.equal(w.box(), 'Five bullets.', 'still in the list'); }
     await w.press('Save changes');
     if (change) await w.press('Apply changes');
     assert.deepEqual([w.alert(), w.onDisk().mode, w.onDisk().requireInput, w.onDisk().tasks[0].text], ['', 'saved', change ? true : undefined, 'Five bullets.']);

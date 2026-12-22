@@ -124,11 +124,12 @@ const WorkflowStrip = (() => {
       if (d && d.dirty) drafts.set(d.slot,d);
       seq++;
     }
-    // Words with no saved workflow behind them: a new one, or one that was removed while they waited.
+    // Words with no saved workflow behind them: a new one, or one that was removed or archived while they waited.
+    // (An archived one with unsaved steps keeps its own row: saving them brings it back.)
     function loose(f) {
       const all=new Map(drafts);
       for (const [slot,{view}] of inboxes) if (view?.key && !all.has(slot) && unsent(slot)) all.set(slot,view);
-      return new Map([...all].filter(([,v])=>!v.key || !f.lines.some(l=>l.key===v.key)));
+      return new Map([...all].filter(([,v])=>!v.key || !f.lines.some(l=>l.key===v.key && (routeMode(l)!=='archived' || drafts.has(l.key)))));
     }
     // What was removed cannot be saved again, so its words go on as a new workflow.
     function resume(v) {
@@ -136,7 +137,7 @@ const WorkflowStrip = (() => {
         const from=v.slot;
         drafts.delete(from);
         Object.assign(v,{key:null,slot:'draft-'+(++draftNo),dirty:true,routeVersion:null,version:null,others:null,job:null,activeId:null,
-          mode:v.mode==='inbox'?'inbox':'instructions',follow:false,note:'',bad:false});
+          mode:v.dirty && v.mode!=='inbox'?'instructions':'inbox',options:false,expanded:false,follow:false,note:'',bad:false});
         drafts.set(v.slot,v); moveInput(from,v.slot);
       }
       present(v);
