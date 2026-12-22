@@ -4,15 +4,16 @@
 One tracked file per bug under `qa/bugs/`; this is only the index. File a new bug with
 `node scripts/qa/bugs.mjs --new --title "..." --surface <surface>`.
 
-**58** open (open+claimed) of 525 total — 0 P0 · 4 P1 · 54 P2
+**59** open (open+claimed) of 526 total — 0 P0 · 5 P1 · 54 P2
 
 Engineering status is separate from delivery and customer recovery. Legacy rows without origin are not a customer census.
 
-User/owner reports: **186** · source fixed: **140** · installer verified: **7** · customer confirmed: **1** · still reported failing: **5** · recovery unconfirmed: **180**.
+User/owner reports: **187** · source fixed: **140** · installer verified: **7** · customer confirmed: **1** · still reported failing: **5** · recovery unconfirmed: **181**.
 
 | Report | Family | Source | Installer | Customer |
 | --- | --- | --- | --- | --- |
 | [Mac setup resets to the start screen while WAKE OVERSEER tests the wire](bugs/7f43bdba-mac-wake-wire-test-resets-to-start-screen.md) | setup-wire-test | open | unverified | unconfirmed |
+| [A finished ChatGPT image is lost when the folder's restore point is slow](bugs/a6c4226f-a-finished-chatgpt-image-is-lost-when-the-folder.md) | image-route | open | unverified | unconfirmed |
 | [A funded StarNet account is refused runs and its balance does not update after a top-up](bugs/64021091-funded-account-refused-after-top-up.md) | managed-credit-refusal | open | unverified | unconfirmed |
 | [A Mac run loses the local service mid-run, retries, and its spend totals go missing](bugs/aa34ac80-mac-run-loses-service-and-spend-totals.md) | work-and-spend-truth | open | unverified | unconfirmed |
 | [macOS v0.15.4 stays on ESTABLISHING LOCAL UPLINK and the CLI cannot save a provider](bugs/b9a241fc-mac-stuck-establishing-local-uplink.md) | boot-integrity | open | unverified | unconfirmed |
@@ -209,6 +210,7 @@ User/owner reports: **186** · source fixed: **140** · installer verified: **7*
 | P0 | fixed | sessions | [An attachment-bearing user turn is dropped from the durable transcript and the PREVIOUS turn is written in its place — the string-only scan at index.js:11299 fa](bugs/e7dcb889-an-attachment-bearing-user-turn-is-dropped-from.md) | sweep/sessions | 6afeb9ee |
 | P0 | fixed | skills | [skill.view's hydrate-then-bump stores the RENDERED SKILL.md as the skill's body, so every view→persist cycle re-appends '## Setup' and '## Support Files' — unbo](bugs/c70f8965-skill-view-s-hydrate-then-bump-stores-the-render.md) | sweep/skills | 598ab4a4 |
 | P1 | open | onboarding | [Mac setup resets to the start screen while WAKE OVERSEER tests the wire](bugs/7f43bdba-mac-wake-wire-test-resets-to-start-screen.md) | op10-register | — |
+| P1 | open | providers | [A finished ChatGPT image is lost when the folder's restore point is slow](bugs/a6c4226f-a-finished-chatgpt-image-is-lost-when-the-folder.md) | agent/image-save-1222 | — |
 | P1 | open | providers | [A funded StarNet account is refused runs and its balance does not update after a top-up](bugs/64021091-funded-account-refused-after-top-up.md) | op10-register | — |
 | P1 | open | providers | [A Mac run loses the local service mid-run, retries, and its spend totals go missing](bugs/aa34ac80-mac-run-loses-service-and-spend-totals.md) | op10-register | — |
 | P1 | open | release | [macOS v0.15.4 stays on ESTABLISHING LOCAL UPLINK and the CLI cannot save a provider](bugs/b9a241fc-mac-stuck-establishing-local-uplink.md) | agent/uplink-watchdog-1128 | — |
@@ -733,7 +735,7 @@ User/owner reports: **186** · source fixed: **140** · installer verified: **7*
 | --- | --- |
 | channels | 3 |
 | autonomy | 9 |
-| providers | 14 |
+| providers | 15 |
 | safecell | 5 |
 | sessions | 3 |
 | skills | 0 |
