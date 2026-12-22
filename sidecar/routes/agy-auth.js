@@ -54,6 +54,9 @@ function makeAgyAuthRoutes(deps) {
     return pending;
   }
 
+  // What a person asks now is answered from now: a reading already on its way (each run's end takes one) can be older than a sign-out.
+  async function fresh() { if (pending) await pending; return status(true); }
+
   function peek() {
     if (!cached || now() - cachedAt >= cacheMs) status(false).catch(e => failNote('agy.status.peek', e));
     return cached ? Object.assign({}, cached) : null;
@@ -85,7 +88,7 @@ function makeAgyAuthRoutes(deps) {
   async function start() {
     if (!host.installed()) return { status: 'error', code: 'agy_not_installed', error: 'Antigravity (agy) is not installed on this computer. Install it from antigravity.google, then press SIGN IN.' };
     const attempt = ++generation;
-    const st = await status(true);
+    const st = await fresh();
     if (attempt !== generation) return { status: 'error', code: 'agy_cancelled', error: 'Antigravity sign-in cancelled.' };
     if (st.signedIn === null) return { status: 'error', code: 'agy_check_failed', error: checkFailed };
     if (st.signedIn) return { status: 'connected' };
@@ -103,13 +106,11 @@ function makeAgyAuthRoutes(deps) {
   }
 
   async function poll() {
-    if (!login) { const st = await status(true); return { status: st.signedIn ? 'connected' : 'error', error: st.signedIn ? undefined : st.error || 'No sign-in is running.' }; }
+    if (!login) { const st = await fresh(); return { status: st.signedIn ? 'connected' : 'error', error: st.signedIn ? undefined : st.error || 'No sign-in is running.' }; }
     if (!login.exit) return { status: 'pending' };
     const ended = login; login = null;
     if (ended.timer) clearTimer(ended.timer);
-    // A status probe begun before the child exited cannot confirm this login.
-    if (pending) await pending;
-    const st = await status(true);
+    const st = await fresh();   // a reading begun before the child exited cannot confirm this login
     if (st.signedIn === null) return { status: 'error', code: 'agy_check_failed', error: checkFailed };
     if (st.signedIn) return { status: 'connected' };
     return { status: 'error', error: ended.exit.error ? ('Antigravity sign-in failed: ' + ended.exit.error) : 'Antigravity is still not signed in. Finish the Google sign-in in your browser, then press SIGN IN again.' };
@@ -124,7 +125,7 @@ function makeAgyAuthRoutes(deps) {
     { m: 'GET', qsplit: '/api/auth/antigravity/status', h: wrap(req => {
       const retry = req && /[?&]refresh=1(?:&|$)/.test(req.url || '');
       if (retry) { ++modelEpoch; modelsCached = null; modelsPending = null; }
-      return status(retry || (!!cached && cached.signedIn === null));
+      return retry || (cached && cached.signedIn === null) ? fresh() : status(false);
     }) },
     { m: 'POST', exact: '/api/auth/antigravity/start', h: wrap(start) },
     { m: 'POST', exact: '/api/auth/antigravity/poll', h: wrap(poll) },

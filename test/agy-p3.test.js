@@ -100,6 +100,17 @@ const Crew = require('../sidecar/agy/crew.js');
     A.eq((await call('poll')).status, 'connected', 'fresh usage confirms sign-in');
     const count = starts;
     A.eq([(await call('start')).status, starts], ['connected', count], 'already connected never launches another login');
+    // a run's end takes a reading; the person signs out in a terminal while it is on its way, then presses the card
+    const underWay = () => { usage = new Promise(resolve => { release = resolve; }); auth.status(true); };
+    const signedIn = usage;
+    underWay();
+    const pressed = call('start'), before = release; usage = signedOut; before(signedIn);
+    A.eq([(await pressed).status, starts], ['pending', count + 1], 'SIGN IN never answers from a reading begun before the press');
+    await call('cancel');
+    underWay();
+    const late = release; usage = signedOut;
+    const asked = auth.routes.find(x => x.qsplit === '/api/auth/antigravity/status').h({ url: '/api/auth/antigravity/status?refresh=1' }, {}); late(signedIn);
+    A.eq((await asked).signedIn, false, 'nor does Try again');
     auth.shutdown();
   }
 
