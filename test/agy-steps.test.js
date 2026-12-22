@@ -89,6 +89,20 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-steps-'));
     A.throws(() => RunRecovery.continuationPlan(Object.assign({}, cut, { status: 'resolved', resolution: { outcomes: [] } })), 'nor a reviewed one');
     A.ok(RunRecovery.automaticContinuationPlan(own), 'control: StarNet\'s own run still has its plan');
     A.throws(() => again.prepareContinuation('run-outside', { continuationId: 'cont-0001', blockedFingerprints: [], context: '' }), 'and the journal takes no continuation for it');
+    /* GOING BACK TO AN OLDER RELEASE. 0.16.0 knows neither `closed` nor outside agents: it carried on any run whose journal held no open action,
+       this one too, on another provider. So the file holds one, read here as 0.16.0 reads it: dispatched, not a look, no result yet. */
+    const records = runId => fs.readdirSync(path.join(tmp, 'journal')).flatMap(f => fs.readFileSync(path.join(tmp, 'journal', f), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l))).filter(r => r.runId === runId);
+    const open = runId => {
+      const rows = records(runId), ended = new Set(rows.filter(r => r.type === 'tool_result').map(r => r.payload.callId));
+      return rows.filter(r => r.type === 'tool_dispatch' && r.payload.mutating !== false && !ended.has(r.payload.callId)).map(r => r.payload.name);
+    };
+    A.eq([open('run-outside'), open('run-own')], [['the work Antigravity was doing'], []], 'an older release finds one action that may have happened, in words its question can use');
+    A.eq([cut.uncertain, cut.completed], [[], []], 'this release does not list it: `closed` already says more');
+    begin('run-ended', 'antigravity');
+    A.eq(open('run-ended').length, 1, 'it is there before the agent is handed anything');
+    journal.finish('run-ended', { reason: 'done', transcriptAck: false });
+    A.eq([open('run-ended'), again.inspect('run-ended').status], [[], 'awaiting_commit'], 'a run that ended leaves none, in any release');
+    A.eq(records('run-ended').slice(-2).map(r => r.type), ['finish', 'tool_result'], 'and it ends before its mark does: no moment in between reads as safe to carry on');
   }
 
   // ---- 4. the page: the session's end is filed as what it was, and the chat is read once more when it does not hold the station's line yet ----

@@ -322,7 +322,7 @@ const userCopies = (list, words) => (list || []).filter(m => m && m.role === 'us
     p1.hub.onInbound({ chatId: '64', chatType: 'dm', userId: 'u1', text: 'ship the site', messageId: '640', ts: 1 });
     await waitFor(() => p1.runs.length === 1 && (p1.store.ledger.pending('telegram')[0].attempt || {}).outside);
     const left = p1.store.ledger.pending('telegram')[0].attempt;
-    A.eq([left.tools, left.outside], [0, p1.runs[0].runId], 'fixture: no step was counted, and the receipt names the run the outside agent had');
+    A.eq([left.tools, left.outside], [1, p1.runs[0].runId], 'the receipt names the run the outside agent had, and counts the hand-over as a step: 0.16.0 reads only the count, and runs a message with none again');
     p1.hub.close();
     const asked = [];
     const p2 = boot(disk, async (o) => { o.emit('agent.run.start', { runId: o.runId }); o.emit('agent.run.end', { reason: 'done' }); }, { closedNote: id => { asked.push(id); return closedNote(id); } });

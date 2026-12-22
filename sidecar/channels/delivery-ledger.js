@@ -987,7 +987,8 @@ function makeDeliveryLedger(deps) {
         if (p.runId != null && String(p.runId)) next.runId = str(p.runId, 200);
         if (p.tools != null) next.tools = Math.max(next.tools, Math.min(1000000, Math.max(0, Math.floor(Number(p.tools) || 0))));
         if (p.replay === true) next.replays = Math.min(1000, next.replays + 1);
-        if (p.outside || prev.outside) next.outside = str(p.outside || prev.outside, 200);
+        // one step at least: a release before 0.17 reads only the count, and at 0 it would run the message again
+        if (p.outside || prev.outside) { next.outside = str(p.outside || prev.outside, 200); next.tools = Math.max(1, next.tools); }
         was.push([r, r.attempt]);
         r.attempt = next;
         changed = true;

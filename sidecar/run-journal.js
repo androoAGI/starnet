@@ -23,6 +23,9 @@
  * Outside agents (2026-12-21): a run on an agent with its own tools (begin meta `provider` = an external harness, agy/steps.js)
  * journals no tool boundary of its own, so "no uncertain call" proves nothing about it. Its unfinished journal is `closed`:
  * never resumable, never reviewed into a continuation. What the agent reported doing is kept as `outside_step` records.
+ * A release before 0.17 knows none of that and would carry such a run on by itself, so begin() also writes the agent's turn down as
+ * one dispatched action (OUTSIDE_TURN) that gets its result after the finish: cut off, it reads there as an action that may have
+ * happened, which every release leaves to the person. This one skips it.
  */
 'use strict';
 
@@ -49,6 +52,7 @@ const MAX_ARRAY = 1000;
 // protocol existed, an intent was written immediately before registry.dispatch and could already represent an
 // attempted side effect.
 const DISPATCH_BOUNDARY_MODEL = 'prepared-dispatch-v1';
+const OUTSIDE_TURN = 'outside-turn';   // callId of the action that stands for an outside agent's whole turn (header, Outside agents)
 
 function stable(value) {
   if (value == null || typeof value !== 'object') return JSON.stringify(value);
@@ -413,7 +417,7 @@ function analyze(records, corrupt, damage) {
       }
     }
     if (r.type === 'tool_intent' && r.payload && r.payload.callId) intents.set(String(r.payload.callId), r.payload);
-    if (r.type === 'tool_dispatch' && r.payload && r.payload.callId) dispatched.set(String(r.payload.callId), r.payload);
+    if (r.type === 'tool_dispatch' && r.payload && r.payload.callId && r.payload.callId !== OUTSIDE_TURN) dispatched.set(String(r.payload.callId), r.payload);
     if (r.type === 'tool_result' && r.payload && r.payload.callId) {
       const callId = String(r.payload.callId);
       if (intents.has(callId)) completed.push({ intent: intents.get(callId), dispatch: dispatched.get(callId) || null, result: r.payload });
@@ -541,6 +545,7 @@ function makeRunJournal(opts) {
   // Runs THIS instance began and has not yet recorded a finish for. One sidecar owns a journal directory, so an
   // unfinished journal outside this set belongs to a process that is gone: it is interrupted, not in flight.
   const owned = new Set();
+  const outsideTurns = new Set();   // runs begun here whose OUTSIDE_TURN has no result yet
   // Delta bookkeeping per active run: the exact message objects already journaled and their leaf signatures.
   const trackers = new Map();
 
@@ -572,6 +577,17 @@ function makeRunJournal(opts) {
     if (type === 'begin') owned.add(runId);
     if (type === 'finish') { owned.delete(runId); trackers.delete(runId); }
     return r;
+  }
+
+  // The outside agent's turn gets its result AFTER the finish: a crash between the two never leaves a journal that reads as safe to
+  // carry on. The finish is what ends the run, so a result that cannot be written costs an older release's reading, not the run.
+  function finish(runId, payload) {
+    const ended = record(runId, 'finish', payload);
+    if (outsideTurns.delete(String(runId))) {
+      try { record(runId, 'tool_result', { callId: OUTSIDE_TURN, isError: false, content: '' }); }
+      catch (e) { failNote('run-journal.outside-turn', e); }
+    }
+    return ended;
   }
 
   // Journal the run-created message list as a delta whenever the previously journaled objects are still an
@@ -701,7 +717,14 @@ function makeRunJournal(opts) {
   }
 
   return {
-    begin(meta) { return record(meta && meta.runId, 'begin', meta, true); },
+    begin(meta) {
+      const begun = record(meta && meta.runId, 'begin', meta, true);
+      if (OutsideSteps.isOutside(meta.provider)) {
+        record(meta.runId, 'tool_dispatch', { callId: OUTSIDE_TURN, name: 'the work ' + OutsideSteps.nameOf(meta.provider) + ' was doing', mutating: true });
+        outsideTurns.add(String(meta.runId));
+      }
+      return begun;
+    },
     checkpoint(runId, payload) { return record(runId, 'checkpoint', payload); },
     recoveryAttempt(runId, payload) { return record(runId, 'recovery_attempt', payload); },
     toolIntent(runId, payload) { return record(runId, 'tool_intent', payload); },
@@ -714,7 +737,7 @@ function makeRunJournal(opts) {
     // the sessions this run has read ({ streams: [{ id, at }], saturatedAt? }); written BEFORE the tool_result record it covers, so a journal
     // that holds a read's result always holds its quote (additive record type, index.js latchRunQuotes)
     quotes(runId, payload) { return record(runId, 'quotes', payload); },
-    finish(runId, payload) { return record(runId, 'finish', payload); },
+    finish,
     resolve(runId, payload) {
       payload = payload || {};
       const state = inspect(runId);
@@ -804,7 +827,7 @@ function makeRunJournal(opts) {
       return inspect(runId);
     },
     finishAndRetire(runId, payload) {
-      record(runId, 'finish', payload);
+      finish(runId, payload);
       const state = inspect(runId);
       if (!state.retirable) return { retired: false, state };
       // Reuse the freshly inspected retirable state instead of re-reading and re-parsing the journal a second time.
