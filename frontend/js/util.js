@@ -257,8 +257,9 @@ const U = {
   },
 
   /* AN OPEN WINDOW FOLLOWS THE STATION. `read` runs shortly after any of `events`, once for a burst (0.9 s after the last one; a burst
-     that goes on is read every 5 s and once more at its end, as a run's row is saved a moment after it says it ended). While `busy()` says someone is reading, picking or confirming there, it waits and tries again. It stops by
-     itself once `el` has left the page: at the next event, or when any other window starts to follow, so a closed window is never kept.
+     that goes on is read every 5 s and once more at its end, as a run's row is saved a moment after it says it ended). While `busy()` says someone is reading, picking or confirming there, it waits and tries again. A window
+     hands `stop` to its scope (stationui.js ownLive), which runs it on closing; without one it stops by itself once `el` has left the page,
+     at the next event or when any other window starts to follow.
      Returns { again, stop }: again() asks for one more read (what just arrived could not be drawn). */
   _following: [],
   follow(el, events, read, busy) {

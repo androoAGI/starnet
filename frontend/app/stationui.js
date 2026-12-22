@@ -1579,6 +1579,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (w && w._scope) return w._scope;
     return buildScope || DEAD_SCOPE;
   }
+  // what follows the station for a window (U.follow, a QuerySpine read) stops when the window closes, or when that part of it is built again
+  function ownLive(el, name, stop) { const s = scopeOf(el); if (!s.disposed) { s.stop(name); s.own(name, stop); } }
   function syncBB() {
     const bell = $('#tb-notifs');
     if (bell) bell.setAttribute('aria-expanded', String(!!open.notifs && !suspended.notifs));
@@ -7839,7 +7841,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // USAGE left open follows the work: a run that ends is in SPENT TODAY and the calendar without reopening the page. Only those two:
     // a limit being typed stays, and while a charge is unknown the page keeps what it says until it is settled.
     let quietRead = 0;
-    if (U.follow) U.follow(form, ['agent.run.end'], () => {
+    if (U.follow) ownLive(form, 'usage-live', U.follow(form, ['agent.run.end'], () => {
       if (!loaded || !spendEl || !spendEl.classList.contains('bg-stats')) return;
       const n = spendRead, q = ++quietRead;
       Harness.api.get('/api/budget/status').then(st => {
@@ -7847,7 +7849,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (n !== spendRead || q !== quietRead || !st || (acc && (!acc.complete || !acc.durable))) return;
         paintSpent(st); readUsage(0, true);
       }).catch(() => {});
-    }, () => U.selecting(spendEl) || U.selecting(usageBoard));
+    }, () => U.selecting(spendEl) || U.selecting(usageBoard)).stop);
     if (saveBtn) saveBtn.addEventListener('click', () => {
       if (!loaded) return;
       const payload = {};
@@ -12818,7 +12820,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // dom + format primitives
     esc, mkEl, sfx, clock, ts, fmtRel,
     // hud + window plumbing
-    notify, settleNotifs, waitingNotifKeys, seenSession, toast, mountConsole, rerender, invalidate, scopeOf, sectionsOf, openTerm, openSignIn, navigateWork, workConversation,
+    notify, settleNotifs, waitingNotifKeys, seenSession, toast, mountConsole, rerender, invalidate, scopeOf, ownLive, sectionsOf, openTerm, openSignIn, navigateWork, workConversation,
     // deep-link a missing capability object into the REAL placement surface (clear this console,
     // open BUILD MODE, arm its palette on the exact prop). The TOOLSETS pane's inert rows use it, so a row
     // that diagnoses "no dish on station" can also cure it. Shared, never re-implemented: an auto-place

@@ -52,6 +52,19 @@ const fresh = () => { U.bus._h = {}; U._following = []; };
     A.eq(V._following.length, 2, 'while one still being built is left alone');
   }
 
+  // THE WINDOW'S SCOPE: closing stops it at once, building the part again replaces it (the leak check found a closed SCHEDULES still held)
+  const owned = {};   // name -> the stop each window below handed over
+  const ownLive = (el, name, stop) => { A.ok(el && typeof stop === 'function', name + ' hands its window a way to stop'); if (owned[name]) owned[name](); owned[name] = stop; };
+  {
+    const ui = read('frontend/app/stationui.js'), ctx = { U, setInterval, clearInterval, setTimeout: global.setTimeout, clearTimeout };
+    vm.runInNewContext(slice(ui, '  function makeWindowScope() {', '  function syncBB() {') + '\nthis.make = makeWindowScope; this.ownLive = ownLive;', ctx);
+    const w = { _scope: ctx.make() }, el = { closest: () => w }; let first = 0, second = 0, lost = 0;
+    ctx.ownLive(el, 'x', () => { first++; }); ctx.ownLive(el, 'x', () => { second++; }); A.eq([first, second], [1, 0], 'a part that is built again stops its earlier self');
+    w._scope.dispose(); A.eq([first, second], [1, 1], 'closing the window stops the last one');
+    ctx.ownLive({ closest: () => null }, 'x', () => { lost++; }); A.eq(lost, 0, 'a part built outside any open window is left to the rule itself');
+    A.ok(/scopeOf, ownLive, sectionsOf,/.test(ui) && /if \(w\._scope\) w\._scope\.dispose\(\);/.test(ui), 'the windows can reach it, and closeTerm runs the scope');
+  }
+
   // SCHEDULES, its own code on a small page
   {
     fresh(); QuerySpine._resetForTest(); QuerySpine._setTimersForTest(() => 1, () => {});
@@ -64,7 +77,7 @@ const fresh = () => { U.bus._h = {}; U._following = []; };
       '<button data-act="run"' + (j.running ? ' disabled' : '') + '>▶ RUN NOW</button><button data-act="toggle">' + (j.enabled ? '⏸ DISABLE' : '▶ ENABLE') + '</button><button data-act="history"' + (j.last ? '' : ' disabled') + '>☰ HISTORY</button>' +
       '<span class="rt-access">' + (j.accessPaused ? '<button data-act="review-access">REVIEW ACCESS</button>' : '') + '</span><details class="rt-manage"><summary>MANAGE</summary><button data-act="edit">✎ EDIT TASK</button><span class="rt-image-access"></span><button data-act="remove">✕ DELETE</button></details></div></div>';
     let picking = null;
-    const scope = { document, U: Object.assign(Object.create(U), { selecting: el => !!picking && el.contains(picking) }), QuerySpine, row, console, Map, JSON, Promise, Array, Object, Number, String, body: $('#b'), listEl: $('#list'), gateEl: $('#gate'), listedJobs: [], scheduleLines: [], startLines: () => [], schedulerArmed: false, maxConsecutive: 0, maxPendingDeliveries: 0, esc: String, tickHealthLine: () => '', positionOut() { repaints++; }, notify() {}, sfx() {}, Harness: {} };
+    const scope = { document, U: Object.assign(Object.create(U), { selecting: el => !!picking && el.contains(picking) }), QuerySpine, row, console, Map, JSON, Promise, Array, Object, Number, String, body: $('#b'), listEl: $('#list'), gateEl: $('#gate'), listedJobs: [], scheduleLines: [], startLines: () => [], schedulerArmed: false, maxConsecutive: 0, maxPendingDeliveries: 0, esc: String, tickHealthLine: () => '', positionOut() { repaints++; }, notify() {}, sfx() {}, Harness: {}, H: { ownLive } };
     const on = U.bus.on, off = U.bus.off; A.ok(on && off, 'the real event bus');
     vm.runInNewContext(code + '\nthis.refresh = refresh;', scope);
     const job = (id, x) => Object.assign({ id, name: 'Job ' + id, enabled: true }, x);
@@ -111,8 +124,7 @@ const fresh = () => { U.bus._h = {}; U._following = []; };
     const menu = $('[data-id="a"] .rt-manage'); menu.setAttribute('open', ''); A.ok(/SCHEDULING IS ON/.test($('#gate').textContent), 'scheduling is on');
     station.halted = true; await end(); A.ok(/E-STOP/.test($('#gate').textContent) && !/IS ON/.test($('#gate').textContent), 'an E-STOP shows at once, over an open MANAGE too');
     A.ok($('[data-id="a"] .rt-manage') === menu, 'which stays open');
-    $('#list').remove(); await end(); await QuerySpine.refresh('cron');
-    A.eq([listeners(), QuerySpine._debug('cron').listeners], [0, 0], 'a closed window stops listening');
+    owned['schedules-live'](); A.eq([listeners(), QuerySpine._debug('cron').listeners], [0, 0], 'a closed window stops listening');
   }
 
   // USAGE: the spend line and the calendar, and nothing else on the page
@@ -124,7 +136,7 @@ const fresh = () => { U.bus._h = {}; U._following = []; };
     const caps = { perRun: 1, perAgent: 2, perDay: 3, global: 4 };
     let status = { caps, saved: caps, envDefaults: caps, spentToday: 0.5, lifetime: 1, runs: 2, accounting: { complete: true, durable: true } }, wait = null;
     const boards = [];
-    vm.runInNewContext(code + ';wireBudget(body)', { body: { querySelector: node }, U, EasyUsage: { mount: (h, quiet) => { boards.push(!!quiet); } }, Harness: { api: { get: async () => { const s = status; if (wait) await wait; return s; }, post: async () => ({ ok: true, j: status }) } },
+    vm.runInNewContext(code + ';wireBudget(body)', { ownLive, body: { querySelector: node }, U, EasyUsage: { mount: (h, quiet) => { boards.push(!!quiet); } }, Harness: { api: { get: async () => { const s = status; if (wait) await wait; return s; }, post: async () => ({ ok: true, j: status }) } },
       fmtUsd: n => '$' + n, esc: String, sfx() {}, document: {}, setTimeout: global.setTimeout, clearTimeout });
     await later(5);
     A.ok(/\$0\.5/.test(node('#budget-spend').innerHTML) && boards.length === 1, 'opened with the spend of that moment');
@@ -139,8 +151,7 @@ const fresh = () => { U.bus._h = {}; U._following = []; };
     status = Object.assign({}, status, { spentToday: null, accounting: { complete: false, durable: true } });
     U.bus.emit('agent.run.end', {}); await later(12);
     A.ok(/\$1\.1/.test(node('#budget-spend').innerHTML), 'a total the station cannot vouch for is never drawn as a number');
-    node('#budget-form').isConnected = false; U.bus.emit('agent.run.end', {});
-    A.eq(listeners(), 0, 'a closed page stops listening');
+    owned['usage-live'](); A.eq(listeners(), 0, 'a closed page stops listening');
 
     const EasyUsage = require('../frontend/app/easy-usage.js'), days = [{ day: '2026-12-22', runs: 2, usd: 0.1, tokens: 10 }], keep = global.Harness;
     const { document } = page('<div id="u"></div>'), host = document.querySelector('#u'), was = global.document; global.document = document;
@@ -164,7 +175,8 @@ const fresh = () => { U.bus._h = {}; U._following = []; };
       contains: () => false, querySelector: () => null, querySelectorAll: () => [], appendChild() {} });
     const node = id => { if (!nodes.has(id)) nodes.set(id, mk(id)); return nodes.get(id); };
     const body = mk('body'); body.querySelector = s => (s.includes('data-armed') ? ((A.ok(s.includes('.dlv-head.on'), 'an open card counts too'), armed || open) ? {} : null) : node(s));
-    const keep = { U: global.U, fetch: global.fetch, document: global.document };
+    const keep = { U: global.U, fetch: global.fetch, document: global.document, StationUI: global.StationUI };
+    global.StationUI = { h: { ownLive } };
     global.U = U; global.document = { activeElement: null, createElement: mk };
     global.fetch = async url => { fetched.push(url); if (down) throw new Error('offline'); return { ok: true, status: 200, json: async () => ({ items, total: items.length, projects: [], kinds: [], summary: { total: items.length, pending: 0, newestAt: 0 } }) }; };
     try {
@@ -187,9 +199,8 @@ const fresh = () => { U.bus._h = {}; U._following = []; };
       node('#dl-refresh')._on.click?.({}); await later(5);
       if (/Could not load/.test(node('#dl-msg').textContent)) { down = false; U.bus.emit('agent.run.end', {}); await later(12); A.eq(node('#dl-msg').textContent, '', 'and a failure someone was shown is taken back once the library can be read'); }
       else A.ok(false, 'REFRESH says when the library cannot be read');
-      node('#dl-list').isConnected = false; U.bus.emit('agent.run.end', {});
-      A.eq(listeners(), 0, 'a closed window stops listening to all four');
-    } finally { Object.assign(global, keep); if (!keep.U) delete global.U; if (!keep.document) delete global.document; }
+      owned['files-live'](); A.eq(listeners(), 0, 'a closed window stops listening to all four');
+    } finally { Object.assign(global, keep); if (!keep.U) delete global.U; if (!keep.document) delete global.document; if (!keep.StationUI) delete global.StationUI; }
   }
 
   // RECORD: an agent's run history, never under a transcript being read
@@ -201,7 +212,7 @@ const fresh = () => { U.bus._h = {}; U._following = []; };
     document.addEventListener('click', () => { clicks++; });
     const lanes = [], win = { DossierLanes: lanes, getSelection: () => '' }, sel = { present: [{ id: 'agent', name: 'NOVA' }, { id: 'two', name: 'ADA' }], sel: 0 };
     vm.runInNewContext(read('frontend/app/windows/logbook.js'), { window: win, document, U: Object.assign(Object.create(U), { selecting: () => picking }), console, encodeURIComponent, JSON, Array,
-      StationUI: { h: Object.assign({ esc: String, fmtRel: String }, sel) },
+      StationUI: { h: Object.assign({ esc: String, fmtRel: String, ownLive }, sel) },
       Harness: { api: { get: async url => { asked.push(url); const mine = runs.slice(), w = wait; if (w) await w; if (fail) throw new Error('offline'); return /insights/.test(url) ? { totalRuns: mine.length, byReason: {}, byModel: [] } : /transcript/.test(url) ? { turns: [{ role: 'user', content: 'hello' }] } : { runs: mine }; } } } });
     lanes[0](body).wire(); await later(5);
     const list = () => $('#lb-list').textContent, counts = () => $('#lb-insights').textContent, end = async () => { U.bus.emit('agent.run.end', {}); await later(14); };
@@ -229,8 +240,8 @@ const fresh = () => { U.bus._h = {}; U._following = []; };
     fail = false; let go; wait = new Promise(r => { go = r; }); runs = [job(7, 'Late job of NOVA'), ...runs]; U.bus.emit('agent.run.end', {}); await later(5); wait = null;
     body.innerHTML = markup; runs = [job(8, 'Job of ADA')]; lanes[0](body).wire(); await later(5); go(); await later(8);
     A.ok(/Job of ADA/.test(list()) && !/NOVA/.test(list()) && /1 run/.test(counts()), 'an answer for the agent left behind is not drawn on the next agent\'s page');
-    $('#lb-list').remove(); await end();
-    A.eq(listeners(), 0, 'a closed page stops listening');
+    A.eq(listeners(), 2, 'going from agent to agent leaves only the page on screen listening');
+    owned['record-live'](); A.eq(listeners(), 0, 'a closed page stops listening');
   }
   Object.assign(global, { setTimeout: real.setTimeout, clearTimeout: real.clearTimeout }); Date.now = real.now;
   A.report('open-window-follows.test');

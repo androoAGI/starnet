@@ -185,7 +185,8 @@
     loadRuns(); loadSlag(); loadInsights();
     if (listEl && typeof U !== 'undefined' && U.follow) {
       runsLive = U.follow(listEl, ['agent.run.end'], () => loadRuns(true), reading);
-      U.follow(listEl, ['agent.run.end'], () => { loadSlag(); loadInsights(true); }, () => ['#lb-slag', '#lb-insights'].some(s => U.selecting(body.querySelector(s))));
+      const counts = U.follow(listEl, ['agent.run.end'], () => { loadSlag(); loadInsights(true); }, () => ['#lb-slag', '#lb-insights'].some(s => U.selecting(body.querySelector(s))));
+      if (H.ownLive) H.ownLive(body, 'record-live', () => { runsLive.stop(); counts.stop(); });
     }
     }
 

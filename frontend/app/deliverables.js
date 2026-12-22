@@ -846,6 +846,7 @@
     body._deliverablesCleanup = revoke;
     load();
     if (typeof U !== 'undefined' && U.follow) live = U.follow(list, FOLLOWS, () => load(true), inUse);
+    if (live.stop && typeof StationUI !== 'undefined' && StationUI.h?.ownLive) StationUI.h.ownLive(body, 'files-live', live.stop);
   }
   function showStatus(body, st) {
     if (!body || typeof body._deliverablesShowStatus !== 'function') return false;

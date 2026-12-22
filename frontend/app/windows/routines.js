@@ -546,7 +546,8 @@
     }
     if (typeof QuerySpine !== 'undefined' && QuerySpine.subscribe) {
       stopLive = QuerySpine.subscribe('cron', onLive, { immediate: false, refresh: false });
-      if (U.follow) U.follow(listEl, ['cron.fire', 'cron.result'], reread, () => rereading || fullRead);
+      const live = U.follow ? U.follow(listEl, ['cron.fire', 'cron.result'], reread, () => rereading || fullRead) : null;
+      if (H.ownLive) H.ownLive(body, 'schedules-live', () => { if (live) live.stop(); if (stopLive) { stopLive(); stopLive = null; } });
     }
     let refreshId = 0, fullRead = false, asked = false;
     listEl.addEventListener('starnet:roster-saved', () => {
