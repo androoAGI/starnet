@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "b6fdcf646d10e88512cdd16a86c10231c56f20e6",
+    "sourceCommit": "6718535aa036a39fc904e7ee074806542696e39f",
     "pathSetSha256": "3f511e62ad38a2ca8939d75526cc0b5bd5dfb23166d2ea7abe4545372d2c4c29",
     "files": [
       {
@@ -2005,8 +2005,8 @@
       },
       {
         "path": "RELEASE_NOTES.md",
-        "bytes": 10650,
-        "sha256": "f1b566068751113644586d6563a1397110189bc608f69d80b5b6e2310dd47396"
+        "bytes": 10778,
+        "sha256": "dfd0fcdd49c2fff053829698b0ee7beb482af93623fdc307b2db482ab37ad00a"
       },
       {
         "path": "TERMS.md",
