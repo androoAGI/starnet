@@ -429,8 +429,14 @@ function makeHubDelivery(ctx) {
           if (ledger.laneFull(chat)) { waiting.add(chat); continue; }
           ledger.undefer(it.id);
         }
+        // the parts of an album are one message: they start together, so the hub joins them again
+        const gid = !cur.attempt && cur.message.mediaGroupId, parts = [cur];
+        if (gid) for (const r of ledger.pending(channel)) {
+          if (seen.has(r.id) || r.chatId !== cur.chatId || r.message.mediaGroupId !== gid || r.attempt || (r.message.edited && !r.unsent) || activeInbox.get(r.id) || ledger.liveClaim(r.id)) continue;
+          seen.add(r.id); ledger.undefer(r.id); parts.push(r);
+        }
         // under its OWN id: a tap's message, a v1 edit and a v1 id the migration had to rename would not key back to it
-        try { const replay = receive(cur.message, { recovered: true }, it.id); if (replay) await replay.start(); }
+        try { await Promise.all(parts.map(r => { const replay = receive(r.message, { recovered: true }, r.id); return replay && replay.start(); })); }
         catch (e) {
           // a replay held by a ledger that cannot be written (LEDGER_HELD) stays pending, quietly: the hold is on the status line
           if (!(e && e.code === 'LEDGER_HELD')) { try { console.error('[' + channel + '] durable inbox recovery failed for ' + String(it.id || '') + ':', (e && e.message) || e); } catch (ce) { failNote('channels.hub.console', ce); } }

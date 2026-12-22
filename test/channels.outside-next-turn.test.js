@@ -22,7 +22,9 @@
         named once; when the job ends by itself, it runs after the update
      K. a correction kept by an update wait runs after it, the last one only, also for StarNet's own agents; a stop takes it back
      L. a correction has the place of the words it corrects as long as those wait, also when newer ones wait behind them or an update waits
-     M. when the agent is moved to a StarNet model meanwhile, what waits still goes in order */
+     M. when the agent is moved to a StarNet model meanwhile, what waits still goes in order
+     N. the review of all this: kept messages, albums and what a crash left keep their order, their corrections and their stop, for every
+        agent and on 0.16.0 too; each answer goes to its own topic */
 'use strict';
 const A = require('./_assert.js');
 const pathMod = require('path');
@@ -594,6 +596,16 @@ const asked = p => p.runs.map(r => r.asked);
     else A.eq([q.sends, q.runs[0].over], [[WAITS], false], 'N9: a correction waits in line');
     await endAll(q); await done;
     A.eq([asked(q), q.pending()], [how === '/stop' ? ['one'] : ['one', 'two, corrected', 'three'], []], 'N9: ' + how + ': what runs in the end'); q.hub.close();
+  }
+  {
+    // an album an update kept is one message again afterwards, with its place among the others
+    const part = (n, text) => dm(text, { mediaGroupId: 'g1', media: [{ kind: 'photo', name: n + '.jpg', fileId: 'f' + n }] });
+    const { disk } = await kept(agy(), ['before', part(0, 'post these'), part(1, ''), part(2, ''), 'after']);
+    const q = boot(disk, { hub: { sleep: () => new Promise(r => setTimeout(r, 5)) } }), done = q.hub._internals.recoverInbox();
+    for (let i = 0; i < 6; i++) { await new Promise(r => setTimeout(r, 40)); await endAll(q, 1); }
+    await done;
+    A.eq([asked(q).map(x => [/before|after|post these/.exec(x), (x.match(/\d\.jpg/g) || []).filter((v, i, a) => a.indexOf(v) === i)].flat()), q.pending()],
+      [[['before'], ['post these', '0.jpg', '1.jpg', '2.jpg'], ['after']], []], 'N8: an album kept by an update is one job'); q.hub.close();
   }
   // ---- I. the line itself ----
   {
