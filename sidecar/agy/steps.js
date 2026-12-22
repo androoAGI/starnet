@@ -15,7 +15,7 @@
                                                 each change goes to onStep (the run host journals it), list() is what it holds now
      fold(records) -> steps                     the newest word on each call, in the order the agent reported them
      did(steps, max?) -> text                   what it had done and what a second go may repeat
-     failed(words, steps) -> text               a failure's real reason, then did()
+     failed(words, steps, max?) -> text         a failure's real reason, then did(). steps null = the agent was never handed the message
      interrupted(provider, steps, max?) -> text the station stopped mid-run: that, then after()
      after(provider, steps, max?) -> text       that it was not started again, then did(), for a sentence that already said the station
                                                 stopped (a workflow job's). steps null = what it did may not be told, its session was
@@ -113,9 +113,9 @@ function said(lead, steps, max, who) {
   return cut(text, room);
 }
 function did(steps, max) { return said('', steps, max); }
-function failed(words, steps) {
-  const why = flat(words);
-  return said(why ? why + (/[.!?]$/.test(why) ? ' ' : '. ') : '', steps);
+function failed(words, steps, max) {
+  const why = flat(words), lead = why ? why + (/[.!?]$/.test(why) ? ' ' : '. ') : '';
+  return steps ? said(lead, steps, max) : lead + 'It had not started on this, so nothing ran.';
 }
 const NOT_AGAIN = 'It was not started again.';
 // an interrupted run whose agent has been moved to an outside agent since: carrying it on would hand that agent the whole job from the start

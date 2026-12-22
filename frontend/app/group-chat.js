@@ -804,7 +804,7 @@ const GroupChat = (() => {
       const v = Friendly.friendlyError(new Error(raw), null, { engineAlive: true });
       // a timeout is not the Commander's STOP: the one-on-one classifier reads "aborted due to timeout" as a user abort
       if (v && v.kind === 'user_abort' && /time(?:d)?[\s-]?out/i.test(raw)) return 'the model took too long to answer (timed out)';
-      return (v && v.kind !== 'unknown' && v.userMessage ? v.userMessage : plainReason(raw)).slice(0, 300);
+      return (v && v.kind !== 'unknown' && v.userMessage ? v.userMessage : plainReason(raw)).slice(0, v && v.provider === 'antigravity' ? 600 : 300);   // an outside agent's names what RETRY may repeat: whole
     };
     /* ONE PASS OVER THE TURNS, NOT ONE PER MESSAGE (perf p5, 2026-10-20). The loop below asked every turn about every message
        (its follow-ups, the replies a pause stopped, its own turn), and every question and shared file too: O(messages × turns)

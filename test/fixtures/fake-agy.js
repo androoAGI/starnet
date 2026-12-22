@@ -10,13 +10,15 @@
      "quota"        answers the prompt with a RESOURCE_EXHAUSTED error
      "die"          exits mid-turn
      "push the site"  runs two commands (reported, and logged as run) and then holds the turn, as a job cut off half way
-     "break halfway"  runs one command and exits, as an agy that fails after acting
+     "break halfway"  runs one command and exits, as an agy that fails after acting; "break halfway out loud" says why on stderr first
+     "use it up"    runs one command, then answers with the quota error
      "what did I say"  answers with every message this session was sent, so a test can see what agy remembers
      "call <tool> {json}"  starts the session's stdio MCP server (session/new mcpServers, as agy does), lists its tools and
                     calls <tool>; answers "crew tools: a,b · <tool>: <text>" (with " [error]" when the call failed)
      anything else  one agent_message_chunk echoing the prompt, stopReason end_turn
    Subcommands: `--version`, `usage --json` (FAKE_AGY_SIGNED_OUT=1 answers signed out), `acp [--login]`.
    Every argv it was started with is appended to FAKE_AGY_ARGV_LOG when set (one JSON line per start).
+   FAKE_AGY_NO_START=1: `acp` says why on stderr and exits before it answers anything.
    FAKE_AGY_DID_LOG, when set, gets one JSON line per message it was asked ({asked}) and per command it ran ({ran}). It runs nothing. */
 'use strict';
 const fs = require('fs');
@@ -44,6 +46,8 @@ if (argv[0] === 'models') {
 }
 if (argv[0] !== 'acp') { process.stderr.write('fake agy: unknown command\n'); process.exit(2); }
 if (argv.includes('--login')) { if (authState) fs.writeFileSync(authState, 'in'); process.stdout.write('Opening your browser to sign in with Google…\n'); setTimeout(() => process.exit(0), 50); return; }
+
+if (process.env.FAKE_AGY_NO_START) { process.stderr.write('starting\nfatal: the settings file is damaged\n', () => process.exit(2)); return; }
 
 const MODELS = ['gemini-4-neon-high', 'gemini-4-carbon-high', 'gemini-4-hydrogen-high', 'claude-opus-5-5-high'].map(id => ({ modelId: id, name: id }));
 let buf = '', nextReq = 1000, session = '', current = MODELS[0].modelId, mcpServers = [];
@@ -90,7 +94,13 @@ async function prompt(id, params) {
     cancelTurn = () => send({ jsonrpc: '2.0', id, result: { stopReason: 'cancelled' } });
     return;
   }
-  if (/break halfway/i.test(ordered)) { runCommand('call_b1', 'node charge-invoice.js'); setTimeout(() => process.exit(3), 20); return; }
+  if (/break halfway/i.test(ordered)) {
+    runCommand('call_b1', 'node charge-invoice.js');
+    if (/out loud/i.test(ordered)) process.stderr.write('Error: the disk is full\n');
+    setTimeout(() => process.exit(3), 20);
+    return;
+  }
+  if (/use it up/i.test(ordered)) { runCommand('call_u1', 'node charge-invoice.js'); return send({ jsonrpc: '2.0', id, error: { code: -32000, message: 'RESOURCE_EXHAUSTED: Gemini weekly quota used up' } }); }
   if (/what did I say/i.test(ordered)) { update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'I heard: ' + heard.join(' | ') } }); return send({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } }); }
   if (text === 'unknown outcome') return send({ jsonrpc: '2.0', id, result: { stopReason: 'unknown' } });
   if (text === 'end with no answer') return send({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } });
