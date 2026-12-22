@@ -10,6 +10,7 @@
      B5  a goal typed in quick setup was swapped for "just exploring" when it sounded vague, and the talk dropped vague answers.
      B6  holding or tapping Enter to get through setup accepted a goal that came filled in and was never read.
      C2  the talk offered again later said "you can review your answers in your dossier" when none of them was there.
+     And closing the app in the middle started setup over, with nothing of what they had said.
 
    The REAL dialogue.js, onboarding.js, wakemind.js, dossier stores and failure wording run on the small COMMS column, and every
    write goes through app.js's own applyAgentConfig. The person is driven through the controls on screen (type, press a key by its
@@ -98,8 +99,8 @@ function sit(disk, o) {
     say: async words => { await me.write(words); await me.send(); },
     docs: () => vm.runInContext('agentDocs(lead)', s.ctx),
     goals: () => JSON.parse(JSON.stringify(vm.runInContext('DossierStore.beliefs("goals")', s.ctx))).map(b => b.text),
-    // the app is closed here: only what the station saved is there next time
-    close: () => { vm.runInContext('Onboarding.stop()', s.ctx); return disk; }
+    // the app is closed here, with no goodbye: only what the station had saved by now is there next time
+    close: () => ({ save: disk.save, local: Object.assign({}, disk.local) })
   };
   return me;
 }
@@ -416,6 +417,155 @@ const A1 = 'I write client updates by hand every Friday.', A2 = 'Three clients, 
     await t.press('none of these'); await t.say('Write to the mill');
     await t.press('Keep my current setup');
     A.eq([t.goals(), t.docs().context], [[MINE, 'Write to the mill'], KNOWN + '\n\n' + A1], 'C2: a task they typed is among their goals, once');
+  }
+
+  /* ---------- the app is closed in the middle: reopening brings the answers back ---------- */
+  const BACK = 'welcome back. your answer is still here.', MISSION = 'Help me send every client update by Friday noon.';
+  const AWAY = 'while you’re away, how much should i run on my own?', GOAL = 'should i plan quests for this goal? you can narrow it to one milestone.';
+  const reopen = (t, o) => sit(t.close(), o).begin();
+  {
+    // closed while the model was still thinking about the first answer
+    const was = await sit({}, { model: () => new Promise(() => {}) }).begin();
+    await was.press('A short conversation'); await was.say(A1);
+    const t = await reopen(was);
+    A.eq([t.question(), t.box() && t.box().value, t.lead()], [Q1, A1, BACK], 'reopened: the question they answered is back, with the answer');
+    A.eq(t.keys(), ['Send →', 'Keep my answer and go on'], 'reopened: with the two ways on');
+    A.eq(t.log.calls.length, 0, 'reopened: opening the app asks the model nothing');
+    await t.press('Send');
+    A.eq(t.question(), Q2, 'reopened: the talk goes on from there');
+    // closed again, on the follow-up this time
+    const u = await reopen(t);
+    A.eq([u.question(), u.text('fnv-previous'), u.box() && u.box().value, u.lead()], [Q2, A1, '', 'welcome back. friday afternoons, got it.'], 'reopened: an open question is asked again, under the answer before it');
+    A.eq(u.log.calls.length, 0, 'reopened: without asking the model for it twice');
+    await u.say(A2);
+    A.ok(u.log.calls.length === 1 && u.log.calls[0].kind === 'read' && u.log.calls[0].directive.includes(A1) && u.log.calls[0].directive.includes(A2), 'reopened: the model hears both answers');
+    // closed on the mission it suggested
+    const v = await reopen(u);
+    A.eq([v.question(), v.text('fnv-previous'), v.box() && v.box().value], [Q2, A1, A2], 'reopened: a suggestion they had not kept is not kept for them');
+    await v.press('Send'); await v.press('Let me edit it'); await v.say('Send every update on time.');
+    A.eq([v.docs().purpose, v.docs().context], ['Send every update on time.', A1 + '\n\n' + A2], 'reopened three times: both answers reach the dossier, word for word');
+    // closed after the mission: only what is still open is asked
+    const w = await reopen(v);
+    A.eq([w.question(), w.lead()], [AWAY, 'welcome back. your mission is saved.'], 'reopened: setup goes on after the mission');
+    await w.press('Wait for me');
+    const x = await reopen(w);
+    A.eq([x.question(), x.box() && x.box().value], [GOAL, 'Send every update on time.'], 'reopened: a question they answered is not asked again');
+    await x.press('Not now');
+    A.eq([x.log.taught, x.docs().purpose, x.docs().context], [1, 'Send every update on time.', A1 + '\n\n' + A2], 'reopened: setup ends with everything they said, once');
+    A.ok(x.disk.save && !('interview' in JSON.parse(x.disk.save).agent.docs), 'reopened: and nothing of the draft is left behind');
+  }
+  {
+    // the model had failed, and they closed the app on it; the words they were given back are the words that come back
+    const was = await sit({}, { model: (kind, n) => n > 1 ? DOWN : undefined }).begin();
+    await was.press('Let’s talk it through'); await was.say(A1); await was.say(A2);
+    A.eq(was.lead(), HERE, 'the model failed on the second question');
+    const t = await reopen(was);
+    A.eq([t.question(), t.text('fnv-previous'), t.box() && t.box().value], [Q2, A1, A2], 'reopened after a failure: both answers are there');
+    await t.press('Keep my answer and go on');
+    A.eq(t.log.calls.map(c => c.kind), ['mirror'], 'reopened: going on asks no more follow-ups');
+    await t.press('i could draft');
+    // closed on the mission card with a first task chosen
+    const u = await reopen(t);
+    await u.press('Send');
+    A.eq(u.log.calls.map(c => c.kind), ['read'], 'reopened: the first task they chose is not asked for again');
+    await u.press('Keep this mission');
+    A.eq(u.goals().slice(0, 2), ['Chose this first draft for review: “i could draft this week’s update from your notes”', MISSION], 'reopened: it is recorded with the mission');
+    const v = await reopen(u);
+    await v.press('Wait for me'); await v.press('Not now');
+    A.eq(v.log.armed, ['Go ahead with your offer: “i could draft this week’s update from your notes.”'], 'reopened: and it is still their first task');
+    A.eq(v.docs().context, A1 + '\n\n' + A2, 'reopened: with both answers in the dossier');
+  }
+  {
+    // a task in their own words, closed right after typing it, reopened with no model connected
+    const was = await sit({}).begin();
+    await was.press('Let’s talk it through'); await was.say(A1); await was.press('Skip for now');
+    await was.press('none of these'); await was.say('Write to the mill');
+    const t = await reopen(was, { configured: false });
+    A.eq(t.log.said, [], 'nothing is said yet');
+    await t.readOn();
+    A.ok(/my wire is dark/.test(t.log.said.join()), 'reopened without a model: it says so');
+    await t.say('Send every update on time.');
+    A.eq([t.docs().purpose, t.docs().context, t.goals()], ['Send every update on time.', A1, ['Write to the mill', 'Send every update on time.']], 'reopened without a model: the answer and the task reach the dossier with the mission');
+    await t.press('Wait for me');
+    A.eq(t.log.armed, ['Write to the mill'], 'reopened without a model: the task is still their first');
+  }
+  {
+    const was = await sit({}).begin();
+    await was.press('Quick setup'); await was.say(VAGUE);
+    const t = await reopen(was);
+    A.ok(/2 of 2 · While you are away/.test(t.screen()), 'quick setup reopened: it goes on with its second question: ' + t.screen().slice(0, 90));
+    await t.press('Wait for me');
+    A.eq([t.log.taught, t.docs().purpose, t.disk.local[IOU]], [1, VAGUE, '1'], 'quick setup reopened: and ends with the goal they typed');
+  }
+  {
+    // vague words, closed on the example they led to
+    const was = await sit({}).begin();
+    await was.press('A short conversation'); await was.say(VAGUE);
+    const t = await reopen(was);
+    A.eq([t.question(), t.box() && t.box().value], [Q1, VAGUE], 'reopened: vague words come back like any answer');
+    const u = await reopen(was);
+    await u.press('Send');
+    A.eq(u.log.calls.map(c => c.kind), ['example'], 'reopened: sending them shows an example again');
+    await t.press('Keep my answer and go on');
+    A.eq([t.question(), t.docs().context], ['what would you like me to help you with?', VAGUE], 'reopened: going on asks for the mission, and keeps them');
+    await t.say('Plan my launches.');
+    A.eq([t.docs().purpose, t.docs().context], ['Plan my launches.', VAGUE], 'reopened: beside it');
+  }
+  {
+    // no mission in the end: nothing is filed, and nothing is thrown away. The talk offered later brings it to the dossier
+    const was = await sit({}).begin();
+    await was.press('A short conversation'); await was.say(A1); await was.say(A2);
+    await was.press('Keep exploring without a goal'); await was.press('Wait for me');
+    A.eq([was.log.taught, was.docs().purpose, was.docs().context], [1, EXPLORING, ''], 'exploring without a goal files nothing');
+    const t = sit(was.close());
+    A.ok(await t.later(), 'the talk is offered later');
+    A.eq(t.docs().context, A1 + '\n\n' + A2, 'and taking it files what they had already said');
+    A.ok(t.keys().includes('A short conversation — your work and goals'), 'before it asks anything new');
+  }
+  /* Wherever it is closed: a person answers what is on screen, and the app is closed at each screen in turn, then during each
+     model call. The dossier, the first task and the end must be the ones of a setup nobody closed, with nothing asked twice. */
+  {
+    const OWN = 'Send every update on time.', JUMBLE = 'is there a jumble of things i could sort for you?';
+    const until = [[AWAY, 'Wait for me'], [/^should i plan quests/, 'Not now']], edit = [[/^is this the mission/, 'Let me edit it'], ['what should my mission be?', null, OWN]];
+    const PEOPLE = {
+      'a short talk, the mission edited': [[/^i’m NOVA/, 'A short conversation'], [Q1, null, A1], [Q2, null, A2], ...edit, ...until],
+      'a long talk, an offer taken': [[/^i’m NOVA/, 'Let’s talk it through'], [Q1, null, A1], [Q2, null, A2], [/^which would help first/, 'i could draft'], [/^is this the mission/, 'Keep this mission'], ...until],
+      'a long talk, a task of their own': [[/^i’m NOVA/, 'Let’s talk it through'], [Q1, null, A1], [Q2, null, A2], [/^which would help first/, 'none of these'], ['what would you actually hand me?', null, 'Write to the mill'], ...edit, ...until],
+      'vague words, then a real one': [[/^i’m NOVA/, 'A short conversation'], [Q1, null, VAGUE], [JUMBLE, null, 'Sort my garden jobs'], [/^is this the mission/, 'Keep this mission'], ...until],
+      'quick setup': [[/^i’m NOVA/, 'Quick setup'], [Q1, null, OWN], ...until]
+    };
+    const live = async (person, closeAt, hangOn) => {
+      const answered = person.map(() => 0), given = [], wrong = [];
+      let t = await sit({}, { model: (kind, n) => n === hangOn ? new Promise(() => {}) : undefined }).begin(), n = 0;
+      for (; n < 40 && !t.log.taught; n++) {
+        if (n === closeAt || !t.keys().length) { t = await reopen(t); if (t.log.taught) break; }
+        const q = t.question(), at = person.findIndex(([ask]) => ask.test ? ask.test(q) : ask === q), [, key, words] = person[at] || [];
+        if (t.keys().includes('Keep my answer and go on')) { if (!given.includes(t.box().value)) wrong.push('“' + t.box().value + '” was never said'); await t.send(); continue; }
+        if (at < 0) { wrong.push('nobody expected “' + q + '”'); break; }
+        answered[at]++;
+        if (words) { given.push(words); await t.say(words); } else await t.press(key);
+      }
+      person.forEach(([ask, , words], i) => { if ((words || ask === AWAY) && answered[i] !== 1) wrong.push('“' + ask + '” was answered ' + answered[i] + ' times'); });
+      return { n, calls: t.log.calls.length, wrong, end: { docs: t.docs(), goals: t.goals(), armed: t.log.armed, taught: t.log.taught } };
+    };
+    for (const [who, person] of Object.entries(PEOPLE)) {
+      const whole = await live(person), odd = whole.wrong.slice();
+      for (const [at, hangOn] of [...Array(whole.n + 1).keys()].map(n => [n]).concat([...Array(whole.calls).keys()].map(n => [undefined, n + 1]))) {
+        const r = await live(person, at, hangOn), when = hangOn ? 'during model call ' + hangOn : 'at screen ' + at;
+        odd.push(...r.wrong.map(w => when + ': ' + w));
+        if (JSON.stringify(r.end) !== JSON.stringify(whole.end)) odd.push(when + ': ends in ' + JSON.stringify(r.end));
+      }
+      A.eq(odd, [], 'closed anywhere, ' + who + ': the same dossier as when nobody closed it');
+      A.ok(whole.end.taught === 1 && person.every(([, , words]) => !words || JSON.stringify(whole.end).includes(words)), who + ': and every word they gave is in it');
+    }
+  }
+  for (const junk of ['x', 7, { turns: 'x' }, { turns: [null, {}, { question: Q1 }], asked: 4, left: 'x', step: 'z', pace: 'deep' }, { step: 3 }]) {
+    const t = await sit({ save: JSON.stringify({ agent: { id: 'agent', name: 'NOVA', role: 'orchestrator', docs: { interview: junk } } }) }).begin();
+    A.ok(t.keys().some(k => /^Quick setup/.test(k)), 'a damaged draft starts setup as usual: ' + JSON.stringify(junk));
+  }
+  {
+    const seam = app.slice(app.indexOf('Onboarding.start({'), app.indexOf('stations: (typeof StationTemplates'));
+    A.ok(/docs: agentDocs\(met\), save: persist, wake:/.test(seam), 'the app gives setup its own save, as this test does');
   }
   A.report('onboarding-keeps-answers');
 })().catch(e => { console.error(e && e.stack || e); process.exit(1); });
