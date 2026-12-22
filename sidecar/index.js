@@ -13980,15 +13980,15 @@ async function handleExecutionCleanup(req, res) {
 
 // Group DMs persist dispatch intent independently of the browser connection.
 const groupFiles = require('./group-run-files.js').makeGroupRunFiles({
-  fsp, path, isBlessedRoot, projectInstructions, attachments,
+  fsp, path, isBlessedRoot, isKnownProject: root => projectsStore.has(root), projectInstructions, attachments,
   reader: require('./egress-files.js').makeEgressReader({ ...egressDeps, maxBytes: attachments.MAX_BYTES })
 });
 const groupSessions = require('./group-sessions.js').makeGroupSessions({
   fs, path, root: WORKSPACES, now: () => Date.now(), id: () => crypto.randomUUID(),
   log: message => console.warn('[groups]', message),
-  isBusy: agentId => runTable.groupBusy(agentId),
+  isBusy: agentId => runTable.groupBusy(agentId), holding: () => updateHolding(),   // an update waiting: queued replies stay queued
   roster: () => rosterWireRows(false).map(r => ({ id: r.agentId, name: r.name, model: r.model, provider: r.provider })),   // participants' real pairs (run-wire.js)
-  validateProjectRoot: groupFiles.validateProjectRoot, readFile: groupFiles.readFile,
+  validateProjectRoot: groupFiles.validateProjectRoot, projectGone: groupFiles.projectGone, readFile: groupFiles.readFile,
   uploadFile: groupFiles.uploadFile, decodeFile: groupFiles.decodeFile,
   execute: async ({ g, t, ctx, runId, signal, emit, tools, prompt, askCommander }) => {
     const ident = agentRoster.get(t.agentId);
@@ -14250,6 +14250,8 @@ const remoteHost = require('./remote/host.js').makeRemoteHost({
     return { ok: true, model, provider, key, baseUrl: providerRuntimeBaseUrl(provider, ''), reasoningEffort: resolveReasoningEffort(provider, wire.reasoningEffort), wireSource: wire.source,
       system: raw ? personaWithNote(raw, REMOTE_NOTE) : withDossier(CRON_PERSONA + REMOTE_NOTE, dossierWithGoals()) };
   },
+  // a project chat's folder, answered as handleRun answers the desk's: approved right now, with its line and house rules, or no folder and the lapsed line
+  project: async (raw) => { const r = String(raw || '').trim().slice(0, 4096), ok = !!r && isBlessedRoot(r); return { root: ok ? r : '', system: (projectScopeLine(r, ok) || projectLapsedLine(r, ok)) + ((await projectInstructions.load(r, ok)).text || '') }; },
   // A phone run is a station run: its run-table admission owns its stop like a group-session turn, so E-STOP,
   // /api/cancel, shutdown and the reconnect snapshot all reach it. Its abort goes through the host's own stop, which owns
   // the run's controller (and so ends it on the phone as 'stopped').

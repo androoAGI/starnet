@@ -4,7 +4,7 @@
 // this turn and where a participant's published file lives. No agent inherits a peer's paths.
 const { createHash } = require('node:crypto');
 const { readBody } = require('./http-body.js');
-const { projectScopeLine } = require('./projectbless.js');
+const { projectScopeLine, projectLapsedLine } = require('./projectbless.js');
 const { ATTACHMENT_TAINT } = require('./taint.js');
 
 function refuse(status, message) { throw Object.assign(new Error(message), { status }); }
@@ -21,7 +21,7 @@ function imageType(content) {
   return '';
 }
 
-function makeGroupRunFiles({ fsp, path, isBlessedRoot, projectInstructions, reader, attachments }) {
+function makeGroupRunFiles({ fsp, path, isBlessedRoot, isKnownProject, projectInstructions, reader, attachments }) {
   const maxBase64 = 4 * Math.ceil(attachments.MAX_BYTES / 3);
   // Hold the large envelope open only for a bounded upload, never for a large conversion.
   async function readRequest(req, res) {
@@ -44,6 +44,24 @@ function makeGroupRunFiles({ fsp, path, isBlessedRoot, projectInstructions, read
       if (path.relative(root, real) || !isBlessedRoot(real) || !(await fsp.stat(real)).isDirectory()) refuse(403, unavailable);
     } catch (error) { throw Object.assign(new Error(unavailable, { cause: error }), { status: 403 }); }
     return real;
+  }
+
+  // Is there still a folder to approve? 'removed': no approval and not on the PROJECTS list any more. 'missing': the
+  // station's own project, and nothing is there. '' otherwise, a withdrawn approval included (validateProjectRoot refuses
+  // that one). Only a root the station has on record is ever looked at on disk.
+  async function projectGone(value) {
+    const root = String(value || '').trim();
+    if (!root || !isKnownProject) return '';
+    if (!isBlessedRoot(root) && !isKnownProject(root)) return 'removed';
+    try { return (await fsp.stat(root)).isDirectory() ? '' : 'missing'; }
+    catch (e) { return e.code === 'ENOENT' || e.code === 'ENOTDIR' ? 'missing' : ''; }
+  }
+  // what a participant is told then: the direct chat's own words for a project that is not trusted, or that nothing is there
+  function goneLine(gone) {
+    if (gone.why !== 'missing') return projectLapsedLine(gone.root, false);
+    return '\n\nPROJECT FOLDER MISSING: this group is linked to ' + String(gone.root).replace(/[\r\n]+/g, ' ').slice(0, 1024) + ', but that folder no longer exists on this ' +
+      'computer, so a RELATIVE file path writes to your private workspace. Do not make the folder again yourself. Never report a file as saved in ' +
+      'it. If the work needs the project, say so and ask the Commander to add its new place under PROJECTS.';
   }
 
   function snapshot(name, bytes) {
@@ -105,19 +123,20 @@ function makeGroupRunFiles({ fsp, path, isBlessedRoot, projectInstructions, read
 
   async function input(g, t, ctx) {
     const projectRoot = g.projectRoot ? await validateProjectRoot(g.projectRoot) : '';
-    let suffix = '';
+    let suffix = !projectRoot && g.projectGone ? goneLine(g.projectGone) : '';
     if (projectRoot) {
       const rules = await projectInstructions.load(projectRoot, true);
       if (!isBlessedRoot(projectRoot)) refuse(403, 'Project access changed. Reopen the folder in Projects and try again.');
       suffix = projectScopeLine(projectRoot, true) + (rules.text || '');
     }
     // A group sends immutable bytes directly, without the direct-chat expansion's
-    // resentOf() report. Apply its same attachment protection only on turns with pixels.
+    // resentOf() report. Apply its same attachment protection only on turns with pixels, or
+    // with the words of an attached file in the message (an outside agent's: group-sessions.js).
     const messages = withImages(g, t, ctx.messages);
     const hasImage = messages.at(-1)?.content?.some?.(part => part.type === 'image_url');
-    return { projectRoot, suffix, messages, initialTaint: hasImage ? ATTACHMENT_TAINT : null };
+    return { projectRoot, suffix, messages, initialTaint: hasImage || ctx.attachedText ? ATTACHMENT_TAINT : null };
   }
-  return { validateProjectRoot, readRequest, readFile, uploadFile, decodeFile, input };
+  return { validateProjectRoot, projectGone, readRequest, readFile, uploadFile, decodeFile, input };
 }
 
 module.exports = { makeGroupRunFiles };

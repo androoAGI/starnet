@@ -5,10 +5,10 @@ const vm = require('node:vm');
 const path = require('node:path');
 // Small DOM executes the actual controller; HTTP timing is controlled, not UI state.
 class Element {
-  constructor(tag) { this.tagName = tag; this.children = []; this.dataset = {}; this.className = ''; this.value = ''; this.classList = { add() {}, remove() {} }; }
+  constructor(tag) { this.tagName = tag; this.children = []; this.dataset = {}; this.className = ''; this.value = ''; const el = this; this.classList = { add(c) { if (!el.className.split(' ').includes(c)) el.className = (el.className + ' ' + c).trim(); }, remove(c) { el.className = el.className.split(' ').filter(x => x !== c).join(' '); } }; }
   append(...nodes) { for (const node of nodes) { if(node.parent) node.remove(); node.parent = node.parentNode = this; this.children.push(node); } }
   appendChild(node) { this.append(node); return node; }
-  insertBefore(node, next) { node.parent = this; const index = this.children.indexOf(next); if (index < 0) this.children.push(node); else this.children.splice(index, 0, node); }
+  insertBefore(node, next) { if (node.parent) node.remove(); node.parent = node.parentNode = this; const index = this.children.indexOf(next); if (index < 0) this.children.push(node); else this.children.splice(index, 0, node); }
   replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
   remove() { if(this.parent) this.parent.children = this.parent.children.filter(n => n !== this); this.parent = this.parentNode = null; }
   setAttribute() {}
@@ -33,10 +33,11 @@ class Element {
 const settle = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };
 (async () => {
   const stage = new Element('div'), comms = new Element('aside'), log = new Element('div'), title = new Element('span'), idbar = new Element('div'), body = new Element('body'), timers = new Map(), sessions = new Map();
+  const group = new Element('section'), groupNotice = new Element('div'); group.append(new Element('div'), groupNotice);
   let serial = 0, active = '', opens = 0, request;
   const data = root => ({ project: { root, blessed: true, preferredAgents: [] }, session: { id: root + '-home' }, crew: [{ id: 'agent', name: 'Lead' }, { id: 'mira', name: 'Mira' }], activity: [{ id: root + '-worker', agentId: 'mira', prompt: 'Research the project', status: 'running', working: true, canInterrupt: true, generation: 1 }] });
   request = async url => ({ ok: true, json: async () => data(url.includes('root=') ? decodeURIComponent(url.split('root=')[1]) : 'alpha') });
-  const ctx = vm.createContext({ console, AbortController, document: { body, createElement: t => new Element(t), getElementById: id => ({ 'stage-wrap': stage, 'chat-panel': comms, 'chat-log': log, 'comms-title': title, 'comms-idbar': idbar })[id] },
+  const ctx = vm.createContext({ console, AbortController, document: { body, createElement: t => new Element(t), getElementById: id => ({ 'stage-wrap': stage, 'chat-panel': comms, 'chat-log': log, 'comms-title': title, 'comms-idbar': idbar, 'group-chat': group, 'gc-notice': groupNotice })[id] },
     setTimeout(fn, ms) { const id = ++serial; timers.set(id, { fn, ms }); return id; }, clearTimeout(id) { timers.delete(id); }, fetch: (...args) => request(...args),
     Workstreams: { get: id => sessions.get(id), adopt: row => sessions.set(row.id, row), activeId: () => active }, App: { persist() {}, openWorkstream(id) { active = id; opens++; } } });
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../frontend/app/project-home.js'), 'utf8') + '\nthis.controller = ProjectHome;', ctx);
@@ -119,5 +120,35 @@ const settle = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(
   assert.equal(ctx.controller.owns(), false, 'a forgotten project releases COMMS');
   assert.ok(![...timers.entries()].some(([id, t]) => id > before && t.ms === 2500), 'a forgotten project is not polled again');
   assert.ok(!/reconnecting/.test(String((panel.querySelector('.ph-notice') || {}).textContent || '')), 'a 404 is never presented as a connection problem');
+  /* A PROJECT'S GROUP CHAT (0.17 sweep B8): the group's transcript is its own section and #chat-log is not on screen, so the
+     project views replace THAT section, and the notices and running work show in it, never in the hidden one-agent log. */
+  request = async () => ({ ok: true, json: async () => ({ ...data('delta'), session: { id: 'delta-home', conversationMode: 'group' } }) });
+  await ctx.controller.open('delta');
+  const viewing = () => comms.className.split(' ').includes('ph-view');
+  assert.equal(viewing(), false, 'the conversation is the default in a group too');
+  views.querySelector('.ph-crew-toggle').onclick();
+  assert.equal(viewing(), true, 'CREW takes the place of the group conversation');
+  views.querySelector('.ph-back').onclick();
+  assert.equal(viewing(), false, 'CHAT brings the group conversation back');
+  assert.equal(log.querySelectorAll('.ph-inline').length, 0, 'nothing is written to the log a group hides');
+  assert.equal(group.querySelectorAll('.ph-inline').length, 1, 'work in progress shows in the group');
+  assert.equal(group.children.indexOf(group.querySelector('.ph-updates')), group.children.indexOf(groupNotice) - 1, 'next to the line the group says things in');
+  const deltaPoll = [...timers.values()].filter(t => t.ms === 2500).pop();
+  request = async () => { throw new Error('offline'); };
+  await deltaPoll.fn(); await settle();
+  assert.match(group.querySelector('.ph-inline-notice').textContent, /Activity could not refresh/, 'a project notice is said where the group shows it');
+  views.querySelector('.ph-history-toggle').onclick();
+  // the chat became a group, or one agent again, under the open project: the updates follow it
+  sessions.get('delta-home').conversationMode = 'direct';
+  request = async () => ({ ok: true, json: async () => ({ ...data('delta'), session: { id: 'delta-home' } }) });
+  await [...timers.values()].filter(t => t.ms === 2500).pop().fn(); await settle();
+  assert.equal(log.querySelectorAll('.ph-inline').length, 1, 'a one-agent chat has them in its transcript again');
+  assert.equal(group.querySelectorAll('.ph-inline').length, 0);
+  ctx.controller.close();
+  assert.equal(viewing(), false, 'closing the project uncovers the conversation');
+  {
+    const css = fs.readFileSync(path.join(__dirname, '../frontend/css/project-home.css'), 'utf8');
+    assert.match(css, /#chat-panel\.ph-view #group-chat \{ display:none !important; \}/, 'the open view hides the group section');
+  }
   console.log('project home UI: draft preservation, unsaved crew, stable focus, rapid project switching and close races PASS');
 })().catch(error => { console.error(error); process.exitCode = 1; });

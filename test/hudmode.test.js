@@ -376,6 +376,24 @@ const T0 = 1_800_000_000_000;
   A.eq(H.workItems({ feed: lone, now: T0 }).map(x => [x.name, x.task]), [['GHOST', 'Message from Telegram']], 'no conversation on this page: the run says where it came from, under the agent\'s id');
   // the summary line
   A.eq(H.feedSummary(items, f, true), { text: '2 NEED YOU · 2 WORKING', tone: 'ask' }, 'summary counts what needs you and what is working');
+  // A GROUP CHAT'S APPROVAL OR QUESTION (12-22): the station's snapshot lists only COMMS prompts, so an agent waiting for a yes in a group read
+  // "Working". The page's own group list (GroupChat) names those chats; the snapshot is untouched
+  {
+    const g = H.createFeed();
+    H.applySnapshot(g, { runs: [{ runId: 'gr1', agentId: 'agent', startedAt: T0 - 9000, streamId: 'grp1', source: 'group' }, { runId: 'other', agentId: 'coder', startedAt: T0 - 5000, streamId: 'ws1' }], prompts: [], queues: [] }, T0);
+    const grps = streams.concat([{ id: 'grp1', title: 'Launch plan', agentId: 'agent', conversationMode: 'group', history: [] }, { id: 'grp2', title: 'Night plan', agentId: 'coder', conversationMode: 'group', history: [] }]);
+    const see = groups => H.workItems({ feed: g, agents, streams: grps, now: T0, groups });
+    const waits = see([{ id: 'grp1', approvals: 1, questions: 0 }]);
+    A.eq(waits.map(x => [x.key, x.state, x.status]), [['run:gr1', 'ask', 'Needs your OK'], ['run:other', 'live', 'Working']], 'the group run that waits for a yes says so, first; the other keeps working');
+    A.eq([waits[0].canSteer, waits[0].streamId], [false, 'grp1'], 'it is answered in its chat, not steered');
+    A.eq(H.feedSummary(waits, g, true), { text: '1 NEEDS YOU · 1 WORKING', tone: 'ask' }, 'and the state word and its count follow');
+    A.eq(see([{ id: 'grp1', approvals: 0, questions: 1 }])[0].status, 'Asks you a question', 'a question is a question, not an OK');
+    const ended = see([{ id: 'grp2', approvals: 0, questions: 1 }]);
+    A.eq(ended.map(x => [x.key, x.state, x.status, x.task, x.streamId]).filter(x => /^group/.test(x[0])), [['group:grp2', 'ask', 'Asked you a question', 'Night plan', 'grp2']], 'a question whose run is over still waits: its chat has a card');
+    A.eq(H.feedSummary(ended, g, true).text, '1 NEEDS YOU · 2 WORKING', 'counted once');
+    A.eq(see([{ id: 'nowhere', approvals: 1, questions: 0 }]).map(x => x.key), see([]).map(x => x.key), 'a chat this page does not hold draws nothing');
+    A.ok([/groups: groupAsks\(\)/, /GroupChat\.attentionIds\(\)/, /GroupChat\.stateOf\(/].every(r => r.test(read('frontend/app/hudmode.js'))), 'the HUD reads the page\'s group list on every draw');
+  }
   // the same station with no record holding that question open (answered since, or a read that failed): it is history
   const unread = H.workItems({ feed: f, workers, finished, agents, streams, now: T0 });
   A.eq(unread.map(x => [x.key, x.state]), [['run:cron1', 'ask'], ['run:live1', 'live'], ['worker:w1', 'live'], ['done:ask1', 'asked'], ['worker:w0', 'stopped'], ['done:old1', 'done']],

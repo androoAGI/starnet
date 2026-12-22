@@ -12,6 +12,7 @@ test/group-sessions.edge.test.js
 test/group-earlier-note.test.js
 test/group-chat-picker.test.js
 test/group-sessions.repair.test.js
+test/group-update-wait.test.js
 test/group-sessions.memory.test.js
 test/group-sessions.since.test.js
 test/group-poll-idle.test.js
