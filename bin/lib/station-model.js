@@ -368,14 +368,14 @@ function makeStation() {
       if (!l || !l.lineId) continue;
       seen.add(String(l.lineId));
       const cur = st.lines.get(String(l.lineId)) || { lineId: String(l.lineId) };
-      Object.assign(cur, { runs: Number(l.runs) || 0, shipped: Number(l.shipped) || 0, failed: Number(l.failed) || 0, usdToday: Number(l.usdToday) || 0 });
+      Object.assign(cur, { planName: String(l.name || ''), runs: Number(l.runs) || 0, shipped: Number(l.shipped) || 0, failed: Number(l.failed) || 0, usdToday: Number(l.usdToday) || 0 });
       st.lines.set(cur.lineId, cur);
     }
     for (const j of recs) if (j && j.line && !st.lines.has(String(j.line))) { st.lines.set(String(j.line), { lineId: String(j.line) }); seen.add(String(j.line)); }
     for (const id of [...st.lines.keys()]) if (!seen.has(id)) st.lines.delete(id);
     for (const l of st.lines.values()) {
       const mine = recs.filter(j => j && j.line === l.lineId);
-      l.name = (mine.find(j => j.name) || {}).name || '';
+      l.name = l.planName || (mine.find(j => j.name) || {}).name || '';   // the floor's name for it now, else the name its last job ran under
       l.job = mine[0] || null;   // newest first
     }
   }

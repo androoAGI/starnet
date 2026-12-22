@@ -112,7 +112,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-recap-'));
       await turn('my word is PELICAN');
       A.eq(await turn('what did I say'), 'I heard: my word is PELICAN | what did I say', 'a private chat keeps its session');
     } finally { crew.shutdown(); }
-    A.ok(/wholeTurn: !!\(o\.groupTools \|\| o\.lineHop\)/.test(fs.readFileSync(path.join(__dirname, '..', 'sidecar', 'index.js'), 'utf8')), 'the run host says which turns those are');
+    A.ok(/wholeTurn: !!\(o\.groupTools \|\| o\.lineHop\)/.test(require('./helpers/source').readSidecarSource()), 'the run host says which turns those are');
   }
   {   // the history row's own words: they fit its room and still name what ran
     const runner = makeAgyRunner({ host: makeAgyHost({ env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot || '', STARNET_AGY_BIN: path.join(__dirname, 'fixtures', 'fake-agy.js') } }) });

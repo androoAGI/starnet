@@ -71,8 +71,9 @@ const inline = M.MANUAL_SECTIONS.filter(s => s.kind !== 'reference');
 // (with API KEYS), SKILL MARKET (with ADD FROM A LINK), SKILLS (with LEARNED SKILLS), TOOLS (with COMPUTER CONTROL), EXTENSIONS — so
 // NAVIGATION, CONNECTING, TROUBLESHOOTING and CONCEPTS name those places instead of INSTALLED / DISCOVER / CREATE (-32; the inline
 // CONNECTING rule got 17 bytes SHORTER).
-A.eq(full.length, 28039, 'Personal desks, optional conveyors, home workstations and normal quit');
-A.eq(crypto.createHash('sha256').update(full, 'utf8').digest('hex'), '32beb7ec295af48d0a619bbd63b5e59828d0f67f2c171dc632fcfd527f6c52f1',
+// Re-pinned 2026-12-22: CONCEPTS says the Overseer reads, tests and schedules a workflow made in WORK too, and that WORK is where it is changed. Reference only.
+A.eq(full.length, 28240, 'Personal desks, optional conveyors, home workstations and normal quit');
+A.eq(crypto.createHash('sha256').update(full, 'utf8').digest('hex'), 'c9d5102c7ca58375a9beea3977cbb71b56a8c86b513c31f17032fd22e18dc4fd',
   'the whole manual matches reviewed Work, Crew and Pause Automation behavior');
 
 // ---- B. the sections partition the manual ----

@@ -216,6 +216,18 @@ function crew() {
   const f = m.flows(T0 + 75000)[0];
   A.eq([f.name, f.state, f.agents], ['RELEASE', 'running', ['ASTRA']], 'a flow is running while a run on its line is live, named from its jobs');
   A.eq(m.findLine('rel').lineId, 'L1', 'a flow is found by a name prefix');
+  // a workflow made in WORK that never ran has no job to lend it a name (12-22): the station's own plan names it, through the real fold
+  const { lineStats } = require('../sidecar/routing/line-stats.js');
+  const Pipeline = require('../frontend/app/pipeline.js');
+  const id = 'wf_' + 'a'.repeat(24);
+  const plan = Pipeline.compileRoutingPlan({ props: [], belts: [], workflows: [{ id, room: 'r1', name: 'Etsy prints', mode: 'saved', tasks: [{ aid: 'astra', text: 'Find trends.' }] }] });
+  const stats = lineStats({ rows: [], lines: plan.lines.concat([{ lineId: 'p7' }]), since: 0 });
+  A.eq(stats.lines.map(l => l.name), ['Etsy prints', undefined], 'the line numbers carry the plan\'s name; an unnamed line gets none');
+  m.applyLines(stats, []);
+  A.eq(m.flows(T0).map(x => x.name), ['Etsy prints', 'line p7'], '`starnet flow` lists it by its name');
+  A.eq((m.findLine('etsy prints') || {}).lineId, id, '`starnet flow run "Etsy prints"` finds it');
+  m.applyLines(stats, [{ id: 'j2', line: id, name: 'Old name', status: 'done', startedAt: T0, endedAt: T0 + 1 }]);
+  A.eq((m.findLine('etsy prints') || {}).lineId, id, 'and still does after a rename: its last job keeps the name it ran under');
 }
 
 // ---- the screen ---------------------------------------------------------------------------------------------------

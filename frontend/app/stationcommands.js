@@ -178,9 +178,10 @@ const StationCommands = (() => {
     }
     if (act === 'agent.delete') {
       if (x.id === 'agent' || x.role === 'orchestrator') throw new Error(x.name + ' is the Overseer and cannot be deleted');
-      if (!cfg.deleteAgent || !await cfg.deleteAgent(x.id)) throw new Error('the station refused to delete ' + x.name + ' (it may be working right now: stop it first)');
+      const gone = cfg.deleteAgent && await cfg.deleteAgent(x.id);
+      if (!gone) throw new Error('the station refused to delete ' + x.name + ' (it may be working right now: stop it first)');
       await proveCrewSaved(x.id, r => !r, 'the deletion');
-      return { deleted: x.name, id: x.id, note: 'its notebook and workspace were archived, not wiped' };
+      return { deleted: x.name, id: x.id, note: 'its notebook and workspace were archived, not wiped' + (gone === true ? '' : '; its ' + gone + (gone === 1 ? ' schedule was' : ' schedules were') + ' deleted') };
     }
     throw new Error('unknown agent action "' + act + '"');
   }
@@ -571,6 +572,9 @@ const StationCommands = (() => {
       if (unread.length) out.startsUnread = unread;
       return out;
     });
+    // the workflows made in WORK have no machines: their own file reads them, with this answer's readers
+    if (typeof WorkRoutes !== 'undefined' && WorkRoutes.layout && P.workflowRows) lines.push(...WorkRoutes.layout(st, { Pipeline: P, WorkflowLine: W, facts, plan, who, upper, onCrew, human, why, unread,
+      toolsOf: (aid, id) => toolsAt(aid, id).map(toolName) }));
     // BAYS ON NO LINE: a crewed lone BAY is a complete dock (work addressed to its agent lands there, with its brief and
     // its room's tools — router.stationFor); an uncrewed one does nothing. Never invisible, never only an issue code.
     const onAnyLine = {}; for (const c of comps) for (const b of c.bays) onAnyLine[b.propId] = true;
@@ -847,6 +851,8 @@ const StationCommands = (() => {
       // read from the sidecar as Build mode reads them, so the plan only ever names what the station has
       const ops = Array.isArray(req.refit) ? req.refit : [], want = k => ops.some(o => o && typeof o.op === 'string' && o.op.toLowerCase().trim() === k);
       if (want('folder') || want('bind')) env.services = await builderServices(want('folder'), want('bind'));
+      const inWork = typeof WorkRoutes !== 'undefined' && WorkRoutes.editRefusal && Pipeline.workflowRows && WorkRoutes.editRefusal(st, env, req, o => StationBuilder.lineRef(st.serialize(), env, o.line, typeof o.room === 'string' ? o.room : null));
+      if (inWork) throw new Error(inWork);
       const doc = st.serialize(), p = park(StationBuilder.planEdit(doc, req, env));
       return Object.assign({ planId: p.planId, summary: p.plan.summary, steps: p.plan.steps, notes: p.plan.notes, design: designOfPlan(doc, p.plan, env), expiresInMinutes: PLAN_TTL_MS / 60000, next: NEXT_STEP }, cardOf(p.plan));
     },
@@ -856,9 +862,12 @@ const StationCommands = (() => {
       if (!st || !st.serialize) throw new Error('the station is not ready yet');
       if (typeof StationBuilder === 'undefined' || !StationBuilder.lineRef || typeof Pipeline === 'undefined') throw new Error('this page cannot read its lines yet; reload it');
       const crew = (App.agents ? App.agents() : []).map(x => ({ id: x.id, name: x.name }));
-      const r = StationBuilder.lineRef(st.serialize(), { WorldModel, Pipeline, crew, PropSprites: typeof PropSprites !== 'undefined' ? PropSprites : null }, String((a && a.line) || '').slice(0, 80), a && a.room != null ? String(a.room).slice(0, 60) : null);
+      const env = { WorldModel, Pipeline, crew, PropSprites: typeof PropSprites !== 'undefined' ? PropSprites : null };
+      const name = String((a && a.line) || '').slice(0, 80), room = a && a.room != null ? String(a.room).slice(0, 60) : null;
+      const drawn = () => StationBuilder.lineRef(st.serialize(), env, name, room);
+      const r = typeof WorkRoutes !== 'undefined' && WorkRoutes.find && Pipeline.workflowRows ? WorkRoutes.find(st, env, name, room, drawn) : drawn();
       if (!r || !r.ok) throw new Error((r && r.error) || 'that line could not be found');
-      return { lineId: r.lineId, name: r.name, room: r.room, steps: r.steps, crewed: r.crewed };
+      return Object.assign({ lineId: r.lineId, name: r.name, room: r.room, steps: r.steps, crewed: r.crewed }, r.workflow ? { workflow: true, expectedSteps: r.expectedSteps } : {});
     },
     // a prop the lead just made (station.make_prop): load the MADE BY YOU library so the builder can place it by name
     'station.props_reload': async () => {

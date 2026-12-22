@@ -80,6 +80,8 @@ function startMockModel() {
         if (/remote shell proof/i.test(text)) return shellScript('remote', 'REMOTE_SHELL_DONE');
         if (/desk shell proof/i.test(text)) return shellScript('desk', 'DESK_SHELL_DONE');
         if (/slow reply/i.test(text)) return say('SLOW_DONE', true);
+        // a project chat: a relative file write, then its reply (12-22)
+        if (/project proof/i.test(text)) return tools.length === 0 ? call('b_project', 'brief_proceed', { objective: 'Write the project proof' }) : tools.length === 1 ? call('w_project', 'fs_write', { path: 'phone-proof.txt', content: 'FROM_THE_PHONE' }) : say('PROJECT_DONE');
         // session parity: did the run receive the desk session's earlier turns?
         if (/what is the code word/i.test(text)) return say(msgs.some(m => /HELIX/.test(typeof m.content === 'string' ? m.content : JSON.stringify(m.content))) ? 'CODEWORD_HELIX_SEEN' : 'NO_CONTEXT');
         return say('OK');
@@ -332,6 +334,39 @@ function startMockModel() {
     A.ok(recent.body.runs.some(r => r.streamId === streamId && /remote shell proof|slow reply/.test(r.title)), 'and the phone-started conversation, titled with what was said');
     const tr = await fx.json('GET', '/api/transcript?agent=forge&stream=ws_desk_launch&limit=50');
     A.ok((tr.body.turns || []).some(t => t.role === 'assistant' && /CODEWORD_HELIX_SEEN/.test(String(t.content))), 'the turn is in the station transcript under the desk session id (the desk merges it on open)');
+
+    // 9b. a project chat answered from the phone works in the project's folder, with its house rules, as at the desk (12-22). Taken off
+    //     the approved list, the folder is left alone and the agent is told; the phone is asked before a write like any other step.
+    const proj = fs.realpathSync(fs.mkdtempSync(path.join(require('os').tmpdir(), 'sn-remote-project-')));
+    fs.writeFileSync(path.join(proj, 'AGENTS.md'), 'HOUSE_RULE_NO_TABS');
+    const blessed = await fx.deskJson('POST', '/api/projects/bless', { path: proj });
+    A.eq(blessed.status, 200, 'the folder is approved at the desk: ' + JSON.stringify(blessed.body).slice(0, 200));
+    const projRoot = blessed.body.root || proj;
+    const withProject = await fx.json('POST', '/api/save', { schema: 'starnet.save', version: 6, _saveRevision: saved.body.revision, agent: { id: 'agent', name: 'ULTRON', createdAt: 1 },
+      workstreams: [staleDispatchSession, { id: 'ws_shop', title: 'Shop', agentId: 'forge', conversationMode: 'direct', lane: 'active', kind: 'chat', archived: false, lastActiveAt: Date.now(), projectRoot: projRoot, history: [] },
+        { id: 'ws_desk_launch', title: 'Launch plan', agentId: 'forge', conversationMode: 'direct', lane: 'active', kind: 'chat', archived: false, lastActiveAt: Date.now() - 5000, history: deskHistory }] });
+    A.eq(withProject.status, 200, 'the desk saves the project chat');
+    const projectTurn = async (text) => {
+      const from = llm.requests.length, run = await client.call('send', { agentId: 'forge', streamId: 'ws_shop', text });
+      A.eq(run.ok, true, 'the phone answers the project chat: ' + JSON.stringify(run).slice(0, 160));
+      await waitUntil(async () => {
+        for (const a of (await client.call('approvals')).data.filter(x => x.runId === run.data.runId)) await client.call('decide', { runId: a.runId, promptId: a.promptId, decision: 'once' });
+        return (await fx.json('GET', '/api/remote/recent')).body.runs.some(r => r.runId === run.data.runId && r.live === false);
+      }, 30000, 'the project run to end');
+      return llm.requests.slice(from)[0].messages.filter(m => m.role === 'system').map(m => typeof m.content === 'string' ? m.content : JSON.stringify(m.content)).join('\n');
+    };
+    const told = await projectTurn('project proof');
+    A.ok(/PROJECT FOLDER: this session is anchored to the trusted project folder/.test(told) && told.indexOf(projRoot) >= 0, 'the phone run is told its project folder');
+    A.ok(/HOUSE_RULE_NO_TABS/.test(told), 'and the project\'s own house rules');
+    A.eq(fs.existsSync(path.join(proj, 'phone-proof.txt')) && fs.readFileSync(path.join(proj, 'phone-proof.txt'), 'utf8'), 'FROM_THE_PHONE', 'its relative file lands in the project');
+    A.ok(!fs.existsSync(path.join(fx.workspace, 'forge', 'phone-proof.txt')), 'and not in the agent\'s private workspace');
+    fs.rmSync(path.join(proj, 'phone-proof.txt'), { force: true });
+    const dropped = await fx.json('POST', '/api/permissions/revoke', { key: 'path:' + projRoot });
+    A.eq(dropped.status, 200, 'the folder is taken off at the desk: ' + JSON.stringify(dropped.body).slice(0, 200));
+    const lapsed = await projectTurn('project proof again');
+    A.ok(/PROJECT FOLDER NOT TRUSTED/.test(lapsed) && !/HOUSE_RULE_NO_TABS/.test(lapsed), 'then the agent is told the folder is not approved, and reads nothing from it');
+    A.ok(!fs.existsSync(path.join(proj, 'phone-proof.txt')), 'and nothing is written into it');
+    fs.rmSync(proj, { recursive: true, force: true });
 
     // 10. the station picture
     const want0 = await fx.json('GET', '/api/remote/view');

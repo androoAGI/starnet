@@ -104,4 +104,27 @@ const script = [
   A.eq(host.seesStream('ws_direct'), false, 'an unreadable save says no');
 }
 
-A.report('remote desk mirror');
+// 5. a project chat answered from the phone (12-22) runs in the folder the desk's own run gets: the desk session's, and only as the station
+//    answers for it right now (deps.project: the desk's own check, lines and house rules). A phone can name a chat, never a folder.
+(async () => {
+  const sessions = [{ id: 'ws_shop', projectRoot: 'C:/shop', agentId: 'forge' }, { id: 'ws_plain', agentId: 'forge' }, { id: 'ws_lapsed', projectRoot: 'C:/gone', agentId: 'forge' },
+    { id: 'ws_group', projectRoot: 'C:/shop', conversationMode: 'group' }, { id: 'ws_arch', projectRoot: 'C:/shop', archived: true }];
+  const ran = [], asked = [], frames = [];
+  let n = 0, broken = false;
+  const host = makeRemoteHost({ now: () => 1000, newId: () => 'run_' + (++n), broadcast: (e) => frames.push(e), roster: () => [{ agentId: 'forge' }], liveRuns: () => [],
+    credentials: () => ({ ok: true, system: 'You are FORGE.' }), classify: () => true, transcript: { view: () => [] }, deskSessions: () => sessions, phoneAsksFirst: () => true,
+    project: async (root) => { asked.push(root); if (broken) throw new Error('grants unreadable'); return root === 'C:/shop' ? { root, system: '\n\nPROJECT FOLDER: C:/shop' } : { root: '', system: '\n\nPROJECT FOLDER NOT TRUSTED: ' + root }; },
+    runOnce: async (o) => { ran.push(o); } });
+  const send = async (streamId, extra) => { const r = await host.send(Object.assign({ agentId: 'forge', text: 'go on', streamId, deviceId: 'dev_a' }, extra)); for (let i = 0; i < 4; i++) await new Promise(ok => setImmediate(ok)); return r; };
+  await send('ws_shop');
+  A.eq([ran[0].projectRoot, ran[0].system], ['C:/shop', 'You are FORGE.\n\nPROJECT FOLDER: C:/shop'], 'the phone run works in the chat\'s folder and is told so, as at the desk');
+  A.eq(ran[0].connectorAuthority, { withholdHostPower: true }, 'an always-ask phone still asks first there');
+  await send('ws_plain'); await send('remote_forge_1'); await send('ws_group'); await send('ws_arch'); await send('ws_plain', { projectRoot: 'C:/shop' });
+  A.eq(ran.slice(1).map(o => [o.projectRoot, o.system]), Array(5).fill([undefined, 'You are FORGE.']), 'no folder for a chat without one, a chat the phone cannot see, or a folder the phone names itself');
+  await send('ws_lapsed');
+  A.eq([ran[6].projectRoot, ran[6].system], [undefined, 'You are FORGE.\n\nPROJECT FOLDER NOT TRUSTED: C:/gone'], 'a folder that is not approved any more is not worked in, and the agent is told, as at the desk');
+  A.eq(asked, ['C:/shop', 'C:/gone'], 'the station is asked about the saved folder only');
+  broken = true; await send('ws_shop');
+  A.eq([ran.length, frames.filter(e => e.type === 'run.ended').pop().error], [7, 'grants unreadable'], 'a folder that cannot be checked is an ended run with its reason, never a run somewhere else');
+  A.report('remote desk mirror');
+})();
