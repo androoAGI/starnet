@@ -521,10 +521,202 @@ async function habitOwnWords(me) {
   });
 }
 
+/* ═══════════════════════════ H2: Work keeps what you typed and whose result is whose ═══════════════════════════ */
+
+const BRIEF = 'Weekly brief', DIGEST = 'Daily digest';
+
+/** Two rooms: NOVA on the bridge, RHEA in CODE LAB with a saved two-step workflow, both steps hers, and a conveyor on the floor. */
+const twoRooms = lived({ crew: [RHEA],
+  chats: [{ id: 'ws_general', title: 'General', history: talk('Morning. Anything waiting?', 'Nothing is waiting.') }, { id: 'ws_menu', title: 'Bakery menu', agent: 'rhea', history: talk('Tidy the lunch menu.', 'The lunch menu is tidy.') }],
+  rooms(st) {
+    const put = (t, x, y) => st.addProp({ t, x, y }).id;
+    st.renameRoom(st.spawnRoomId(), 'MAIN BRIDGE');
+    st.placeHallway({ rect: { x1: 18, y1: 4, x2: 20, y2: 6 } });
+    const lab = st.addRoom({ kind: 'lab', name: 'CODE LAB', rect: { x1: 21, y1: 0, x2: 36, y2: 10 } }).id;
+    st.assignDesk(put('desk', 4, 2), 'agent'); st.assignDesk(put('desk', 24, 2), 'rhea');
+    const inbox = put('intake', 23, 7), bay = put('bay', 27, 7), outbox = put('outbox', 32, 7);
+    st.setPropLabel(inbox, DIGEST); st.assignPropAgent(bay, 'rhea'); st.setPropBrief(bay, 'Summarize the notes.');
+    st.connectBelt(inbox, bay); st.connectBelt(bay, outbox);
+    st.setWorkflows([{ id: 'wf_a1b2c3d4e5f6a1b2c3d4e5f6', name: BRIEF, room: lab, mode: 'saved', tasks: [{ aid: 'rhea', text: 'Draft the weekly brief from the notes.' }, { aid: 'rhea', text: 'Check the brief and fix mistakes.' }] }], true);
+  } });
+
+/** Get to a workflow in WORK from wherever the person is. formerly: a name its open page may still show. */
+async function openWorkflow(me, name, { formerly = name } = {}) {
+  const words = [name.toLowerCase(), formerly.toLowerCase()];
+  const here = `(() => { const s = document.querySelector('.ws-strip'); return !!s && s.checkVisibility() && !!s.querySelector('[data-pos]') && [...s.querySelectorAll('#ws-name,.ws-toolbar strong')].some(e => ${J(words)}.includes((e.value || e.innerText || '').trim().toLowerCase())); })()`;
+  const row = `[...document.querySelectorAll('.ws-strip [data-route]')].some(e => e.checkVisibility() && e.innerText.toLowerCase().includes(${J(words[0])}))`;
+  for (let i = 0; i < 3; i++) {
+    if (await me.js(here)) return;
+    if (!(await me.js(`!!document.querySelector('.ws-strip')?.checkVisibility()`))) await me.click('#bb-work');
+    else if (!(await me.js(row)) && await me.sees('.ws-strip [data-strip="home"]')) await me.click('.ws-strip [data-strip="home"]');
+    if (!(await me.until(`${here} || ${row}`, 2500)) && await me.sees('.ws-strip [data-strip="scope"]', 'All rooms')) { await me.click('.ws-strip [data-strip="scope"]', 'All rooms'); await me.until(row, 2500); }
+    if (await me.js(row)) await me.click('.ws-strip [data-route]', name);
+    await me.until(here, 3000);
+  }
+  if (!(await me.js(here))) throw new CannotDo(`the workflow "${name}" could not be opened in Work`);
+}
+const inboxText = (me) => me.js(`document.querySelector('#ws-run-input')?.value ?? null`);
+async function openInbox(me, name) {
+  await openWorkflow(me, name);
+  if (!(await me.sees('#ws-run-input'))) await me.click('.ws-strip [data-strip="inbox"]');
+  if (!(await me.until(`document.querySelector('#ws-run-input')`, 3000))) throw new CannotDo('the Inbox of "' + name + '" did not open');
+}
+const tiles = (me) => me.js(`[...document.querySelectorAll('.ws-strip [data-pos]')].map(e => e.innerText.replace(/\\s+/g, ' ').trim())`);
+/** Open one step's Output and read it. */
+async function stepOutput(me, i) {
+  if (!(await me.js(`document.querySelector('.ws-strip [data-pos="${i}"]')?.getAttribute('aria-pressed') === 'true' && !!document.querySelector('.ws-strip [data-strip="step"]')`))) await me.click(`.ws-strip [data-pos="${i}"]`);
+  await me.click('.ws-strip [data-strip="step"]');
+  await me.until(`(document.querySelector('.ws-value')?.innerText || '').trim() && !/^(loading|reading)/i.test(document.querySelector('.ws-value').innerText.trim())`, 3000);
+  return me.read('.ws-value');
+}
+async function pickRoom(me, name) {
+  if (await me.sees('[data-cf=back]')) await me.click('[data-cf=back]');
+  await me.click('[data-cf=rooms]');
+  await me.click('[data-cf=room]', name);
+  const picked = name === 'ALL ROOMS' ? 'RoomScope.activeRoomId() === null' : `RoomScope.activeRoomObj()?.name === ${J(name)}`;
+  if (!(await me.until(picked, 3000))) throw new CannotDo('the room ' + name + ' was not picked');
+}
+
+async function openBuild(me) {
+  await me.click('#bb-build');
+  if (!(await me.until(`document.querySelector('#refit-done')?.checkVisibility()`, 6000))) throw new CannotDo('Build did not open');
+  await sleep(400);
+  if (await me.sees('#refit-guide-go')) await me.click('#refit-guide-go');
+}
+/** Click something on the Build floor. The floor is one canvas, so its own map says where the object is on the screen. */
+async function clickFloor(me, kind) {
+  const at = await me.js(`(() => { const p = App.station().props().find(p => p.t === ${J(kind)}), e = p && Build.__test__._tileEvent([p.x, p.y]); return e ? { x: e.clientX + 6, y: e.clientY + 6 } : null; })()`);
+  if (!at) throw new CannotDo('there is no ' + kind + ' on the floor');
+  me.note('clicked the ' + kind + ' on the floor');
+  await me.mouse(at.x, at.y);
+  await sleep(300);
+}
+
+async function habitWork(me) {
+  const MARCH = 'Only the March numbers', CHECKED = 'CHECKED: two numbers fixed.';
+  const LONG = Array.from({ length: 80 }, (_, i) => `Line ${i + 1} of the draft: sales were steady and the harbor job is on time.`).join('\n\n');
+  let previewed = moment(), checked = moment();
+  await me.boot({ seed: twoRooms });
+  me.model.script((ask) => /"instruction"/.test(ask.last) ? { say: 'Preview of the draft.', until: previewed.when }
+    : /Draft the weekly brief/.test(ask.last) ? { say: LONG, step: 4000 } : /Check the brief/.test(ask.last) ? { say: CHECKED, until: checked.when } : null);
+  await me.open();
+
+  const STAYS = 'Searching your crew does not close the workflow you have open';
+  const TESTS = 'Searching your crew does not stop a test that is running';
+  await me.part([['B2', STAYS], ['B2', TESTS]], async () => {
+    await pickRoom(me, 'CODE LAB');
+    await openInbox(me, BRIEF);
+    await me.fill('#ws-run-input', MARCH);
+    await me.click('.ws-strip [data-pos="0"]');
+    await me.click('.ws-strip [data-strip="test-here"]');
+    await me.click('.ws-strip [data-strip="go-test"]');
+    if (!(await me.until(`document.querySelector('.ws-strip [data-strip="stop-test"]')`, 5000)) || !(await me.untilThat(() => me.model.asked.some(a => /"instruction"/.test(a.last)), 5000))) throw new CannotDo('the step test did not start');
+    await me.click('#ws-search');
+    await me.type('menu');
+    await me.press('Escape');
+    await sleep(500);
+    const open = (await tiles(me)).length === 2;
+    await me.check('B2', STAYS, open, open ? 'Weekly brief is still open' : 'Work went back to its list: ' + J((await me.read('.ws-strip')).slice(0, 60)));
+    previewed.now();
+    const done = open && await me.until(`(document.querySelector('.ws-value')?.innerText || '').includes('Preview of the draft.')`, 6000);
+    await me.check('B2', TESTS, !!done, done ? 'the test finished and shows its reply' : 'the test never showed a reply');
+  });
+
+  const INBOX = 'Text in a workflow’s Inbox is still there when you come back, whichever way you left';
+  await me.part([['B1', INBOX]], async () => {
+    const ways = {
+      '‹ Work': () => me.click('.ws-strip [data-strip="home"]'),
+      'the WORK key': () => me.click('#bb-work'),
+      'Escape': async () => { await me.press('Escape'); await sleep(200); await me.press('Escape'); },
+      'another window': async () => { await me.click('#bb-crew'); await me.until(`[...document.querySelectorAll('#terms .term')].filter(e => e.checkVisibility()).length > 1`, 3000); await me.click('.term button', 'Close CREW'); },
+      'another room': async () => { await pickRoom(me, 'MAIN BRIDGE'); await sleep(300); await pickRoom(me, 'CODE LAB'); }
+    };
+    const lost = [], kept = [];
+    for (const [way, leave] of Object.entries(ways)) {
+      if (!(await me.js(`RoomScope.activeRoomId()`))) await pickRoom(me, 'CODE LAB');
+      await openInbox(me, BRIEF);
+      if ((await inboxText(me)) !== MARCH) await me.fill('#ws-run-input', MARCH);
+      await me.click('.ws-strip [data-pos="0"]');          // a look at the first step, then away
+      await leave(); await sleep(400);
+      await openInbox(me, BRIEF);
+      ((await inboxText(me)) === MARCH ? kept : lost).push(way);
+    }
+    await me.check('B1', INBOX, !lost.length && kept.length === 5, `${lost.length ? 'gone after: ' + lost.join(', ') + ' · ' : ''}still there after: ${kept.join(', ') || 'none of them'}`);
+  });
+
+  const SCROLL = 'A long result stays where you scrolled to while the workflow is still running';
+  const OWN = 'When you remove a step, the step after it keeps its own result';
+  const NEVER = 'A step that never ran shows no tick and no result';
+  await me.part([['E7', SCROLL], ['C1', OWN], ['C1', NEVER]], async () => {
+    await openInbox(me, BRIEF);
+    if (!(await inboxText(me))) await me.fill('#ws-run-input', MARCH);
+    await me.click('.ws-strip [data-strip="start-run"]');
+    if (!(await me.until(`/✓/.test(document.querySelector('.ws-strip [data-pos="0"]')?.innerText || '')`, 12000))) throw new CannotDo('the first step never finished: ' + J(await tiles(me)));
+    await stepOutput(me, 0);
+    if (!(await me.until(`document.querySelector('.ws-value')?.scrollHeight > 1500`, 4000))) throw new CannotDo('the first step shows no long result');
+    // the furthest the result was ever scrolled, seen the moment it happens
+    await me.js(`(() => { window.__habitFar = 0; document.addEventListener('scroll', e => { if (e.target.matches?.('.ws-value')) window.__habitFar = Math.max(window.__habitFar, Math.round(e.target.scrollTop)); }, true); })()`);
+    let was = 0;
+    for (let i = 0; i < 3 && !was; i++) { await me.wheel('.ws-value', 600); was = await me.until('window.__habitFar > 200 && window.__habitFar', 2000); }
+    if (!was) throw new CannotDo('the result did not scroll');
+    // the window refreshes itself every 2.5 seconds while a run is going: wait for two of those
+    const top = `Math.round(document.querySelector('.ws-value')?.scrollTop ?? -1)`;
+    const jumped = await me.until(`${top} < 100 && 'to ' + ${top}`, 5600);
+    const going = await me.js(`/Working/.test(document.querySelector('.ws-strip [data-pos="1"]')?.innerText || '')`);
+    if (!jumped && !going) throw new CannotDo('the run ended before the result was read');
+    await me.check('E7', SCROLL, !jumped, jumped ? `scrolled to ${was}, it jumped back ${jumped}` : `scrolled to ${was}, now at ${await me.js(top)}`);
+    checked.now();
+    if (!(await me.until(`/✓/.test(document.querySelector('.ws-strip [data-pos="1"]')?.innerText || '')`, 12000))) throw new CannotDo('the second step never finished: ' + J(await tiles(me)));
+    const second = await stepOutput(me, 1);
+    if (!second.includes(CHECKED)) throw new CannotDo('the second step does not show its result: ' + J(second.slice(0, 80)));
+
+    const again = async () => { await me.click('.ws-strip [data-strip="home"]'); await openWorkflow(me, BRIEF); await me.until(`/✓/.test([...document.querySelectorAll('.ws-strip [data-pos]')].map(e => e.innerText).join(''))`, 3000); };
+    const save = async () => { await me.click('.ws-strip [data-strip="save"]'); if (!(await me.until(`/Saved/.test(document.querySelector('.ws-strip')?.innerText || '') && !document.querySelector('.ws-strip [data-strip="save"]')`, 6000))) throw new CannotDo('the change was not saved: ' + J((await me.read('.ws-strip')).slice(0, 200))); };
+    await me.click('.ws-strip [data-pos="0"]');
+    await me.click('.ws-strip [data-strip="change-agent"]');
+    await me.click('.ws-strip [data-strip="remove"]');
+    await save(); await again();
+    if ((await tiles(me)).length !== 1) throw new CannotDo('the first step was not removed: ' + J(await tiles(me)));
+    const left = await stepOutput(me, 0);
+    await me.check('C1', OWN, left.includes(CHECKED), `“Check the brief” ran and said ${J(CHECKED)}. It now shows ${J(left.slice(0, 60))}`);
+    await me.click('.ws-strip [data-strip="add"]');
+    await me.fill('#ws-purpose', 'Send it to the board.');
+    await save(); await again();
+    const now = await tiles(me), fresh = await stepOutput(me, 1);
+    await me.check('C1', NEVER, now.length === 2 && !/✓/.test(now[1]) && !/CHECKED|of the draft/.test(fresh), `“Send it to the board” was just added. Its tile says ${J(now[1])} and its Output ${J(fresh.slice(0, 60))}`);
+  });
+
+  const KEPT = 'Instructions you typed in Work are still there after the workflow changed in Build';
+  const SAVES = 'Instructions you typed in Work can be saved after the workflow changed in Build';
+  await me.part([['D4', KEPT], ['D4', SAVES]], async () => {
+    const TYPED = 'Summarize the notes in five bullets.', RENAMED = 'Monday digest';
+    await openWorkflow(me, DIGEST);
+    await me.fill('#ws-purpose', TYPED);
+    await me.click('.ws-strip [data-strip="home"]');
+    await me.click('#bb-work');
+    await openBuild(me);
+    await clickFloor(me, 'intake');
+    await me.fill('#wf-name', RENAMED);
+    await me.press('Enter');
+    await me.click('#refit-done');
+    if (!(await me.until(`App.station().props().some(p => p.label === ${J(RENAMED)}) && !document.querySelector('#refit-done')?.checkVisibility()`, 5000))) throw new CannotDo('the workflow was not renamed in Build');
+    await openWorkflow(me, RENAMED, { formerly: DIGEST });
+    const typed = await me.js(`document.querySelector('#ws-purpose')?.value`);
+    await me.check('D4', KEPT, typed === TYPED, 'the box holds ' + J(typed));
+    if (typed !== TYPED) await me.fill('#ws-purpose', TYPED);
+    await me.click('.ws-strip [data-strip="save"]');
+    const now = () => me.js(`(() => { const all = App.station().props(); return { step: all.find(p => p.t === 'bay').brief, name: all.find(p => p.t === 'intake').label }; })()`);
+    await me.until(`App.station().props().find(p => p.t === 'bay').brief === ${J(TYPED)} || /changed|couldn|not placed/i.test(document.querySelector('.ws-strip [role="alert"]')?.innerText || '')`, 5000);
+    const saved = await now(), said = await me.read('.ws-strip [role="alert"]');
+    await me.check('D4', SAVES, saved.step === TYPED && saved.name === RENAMED, saved.step === TYPED ? `saved; the workflow is called ${J(saved.name)}` : 'not saved. Work says ' + J(said));
+  });
+}
+
 /* ═══════════════════════════ the list ═══════════════════════════ */
 
 export const HABITS = [
-  { id: 'H1', name: 'a chat keeps its own words and files', fn: habitOwnWords }
+  { id: 'H1', name: 'a chat keeps its own words and files', fn: habitOwnWords },
+  { id: 'H2', name: 'Work keeps what you typed and whose result is whose', fn: habitWork }
 ];
 
 /** Run one habit on its own station and browser, and close both whatever happens. */
