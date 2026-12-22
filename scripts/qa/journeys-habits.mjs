@@ -28,6 +28,8 @@ import { createScratch } from '../lib/scratch.mjs';
 import { isolatedOsDataEnv } from './beginner-run.mjs';
 
 const J = (v) => JSON.stringify(v);
+/** What the scripted model answers unless a journey tells it otherwise. It must not sound like a claim to have saved or done something. */
+const ANSWER = 'Here it is, short and clear.';
 const MODEL = 'test/alpha';
 
 /** A step a person could not do. The check it was for is BLOCKED, never passed. */
@@ -72,11 +74,12 @@ export function startScriptedModel() {
 
     function answer(ask, plan) {
       if (plan.status) return json(plan.status, plan.body, plan.headers);
-      const finish = plan.calls ? 'tool_calls' : 'stop';
+      // broken: the provider ends the reply as an error of its own, as it does with a malformed one
+      const finish = plan.broken ? 'error' : plan.calls ? 'tool_calls' : 'stop', why = plan.broken ? { native_finish_reason: 'MALFORMED_FUNCTION_CALL' } : {};
       const calls = (plan.calls || []).map((c, i) => ({ index: i, id: 'call_' + ask.at + '_' + i, type: 'function', function: { name: c.name, arguments: typeof c.args === 'string' ? c.args : JSON.stringify(c.args || {}) } }));
       const go = () => {
         if (res.destroyed) return;
-        if (!ask.stream) return json(200, { id: 'scripted', model: ask.model, choices: [{ index: 0, message: { role: 'assistant', content: plan.say || (calls.length ? null : '{}'), ...(calls.length ? { tool_calls: calls } : {}) }, finish_reason: finish }], usage: USAGE });
+        if (!ask.stream) return json(200, { id: 'scripted', model: ask.model, choices: [{ index: 0, message: { role: 'assistant', content: plan.say || (calls.length ? null : '{}'), ...(calls.length ? { tool_calls: calls } : {}) }, finish_reason: finish, ...why }], usage: USAGE });
         if (!res.headersSent) res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
         const send = (o) => res.write('data: ' + JSON.stringify(o) + '\n\n');
         const words = String(plan.say || ''), step = plan.step || 40;
@@ -84,7 +87,7 @@ export function startScriptedModel() {
         const end = () => {
           if (plan.cut) return res.destroy();
           if (calls.length) send({ choices: [{ delta: { tool_calls: calls } }] });
-          send({ choices: [{ delta: {}, finish_reason: finish }], usage: USAGE });
+          send({ choices: [{ delta: {}, finish_reason: finish, ...why }], usage: USAGE });
           res.write('data: [DONE]\n\n'); res.end();
         };
         const next = () => {
@@ -105,7 +108,7 @@ export function startScriptedModel() {
     if (ask.mark === '500') return { status: 500, body: { error: { code: 500, message: 'Internal error' } } };
     if (ask.mark === 'long') return { status: 400, body: { error: { code: 400, message: "This endpoint's maximum context length is 200000 tokens. However, you requested about 240000 tokens." } } };
     if (ask.mark === 'cut') return { say: 'This answer starts well, but the connection drops halfway thr', cut: true };
-    return { say: 'Noted. I will keep it short and clear.' };
+    return { say: ANSWER };
   }
   return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve({
     asked, base: 'http://127.0.0.1:' + server.address().port + '/api/v1',
@@ -390,7 +393,7 @@ export class Station {
     await sleep(150);
   }
   /** Say something in the chat that is open and wait for the scripted answer. */
-  async say(words, { answer = 'Noted. I will keep it short and clear.', ms = 15000 } = {}) {
+  async say(words, { answer = ANSWER, ms = 15000 } = {}) {
     const seen = `[...document.querySelectorAll('#chat-log')].map(e => e.innerText).join('').split(${J(answer)}).length`;
     const before = answer && await this.js(seen);
     await this.fill('#chat-input', words);
@@ -736,6 +739,122 @@ async function habitWork(me) {
   });
 }
 
+/* ═══════════════════════════ H3: access is what the screen says it is ═══════════════════════════ */
+
+async function habitAccess(me) {
+  const MAIL = 'Sort the morning mail.';
+  await me.boot({ seed: lived({ crew: [RHEA],
+    chats: [{ id: 'ws_general', title: 'General', history: talk('Morning. Anything waiting?', 'Nothing is waiting.') }, { id: 'ws_menu', title: 'Bakery menu', agent: 'rhea', history: talk('Tidy the lunch menu.', 'The lunch menu is tidy.') }],
+    jobs: [{ id: 'job_mail', name: 'Morning mail', prompt: MAIL, agentId: 'rhea', when: 'every day', unattendedGrants: ['workbench', 'connectors'] }] }) });
+  await me.open();
+  const level = () => me.js(`(document.querySelector('.settings-console .access-state')?.textContent || '').trim()`);
+  const settled = () => me.untilThat(async () => { const l = await level(); return l && !/CHECKING|SAVING|PENDING|PREVIEW/.test(l) && l; }, 6000);
+  const permissions = async () => {
+    if (!(await me.sees('.term button', 'PERMISSIONS'))) await me.click('#bb-system');
+    await me.click('.term button', 'PERMISSIONS');
+    if (/UNVERIFIED/.test(await settled() || '')) await me.click('.term button', 'CHECK AGAIN');
+    const now = await settled();
+    if (!now || /UNVERIFIED|UNAVAILABLE/.test(now)) throw new CannotDo('PERMISSIONS shows no access level: ' + J(now));
+    return now;
+  };
+  /** What the agent was told about its own access with this message. */
+  const told = async (words) => {
+    await me.say(words);
+    const ask = me.model.asked.find(a => a.last.includes(words) && a.tools.length);
+    if (!ask) throw new CannotDo('the message never reached the model');
+    return /AUTHORITY — FULL POWER/.test(ask.system) ? 'full' : /APPROVAL — ASK FIRST/.test(ask.system) ? 'ask' : 'nothing';
+  };
+  const TOLD = { full: 'the agent was told it has Full Access and must not ask', ask: 'the agent was told to ask first', nothing: 'the agent was told nothing about its access' };
+
+  const WAITS = 'The question about Full Access waits until you answer it';
+  const WHY = 'When a change of access is refused, StarNet says why, not that you cancelled it';
+  const RAISED = 'With the right code your crew has the access you chose';
+  await me.part([['C4', WAITS], ['C4', WHY], ['C4', RAISED]], async () => {
+    const first = await permissions();
+    const ask = async () => { if (!(await me.sees('[data-access-confirm]'))) await me.click('.term button[data-posture]', 'FULL ACCESS'); };
+    await ask();
+    if (!(await me.sees('[data-access-confirm]'))) throw new CannotDo('FULL ACCESS asked nothing');
+    const t0 = Date.now(), gone = await me.untilThat(async () => !(await me.read('[data-access-confirm]')), 6000);
+    await me.check('C4', WAITS, !gone, gone ? `it went away by itself after ${Math.round((Date.now() - t0) / 1000)} seconds, and access was ${await level()} again` : 'it was still there after six seconds');
+    await ask();
+    let asked = '';
+    me.typesIntoPrompt = (m) => { asked = m; return '000000'; };   // a mistyped code
+    await me.click('[data-access-confirm]');
+    const why = await me.untilThat(() => me.read('.settings-console .access-error'), 5000);
+    if (!asked) throw new CannotDo('StarNet never asked for the code');
+    if (!why && (await level()) === 'FULL ACCESS') throw new CannotDo('a wrong code was accepted');
+    await me.check('C4', WHY, !!why && !/cancel/i.test(why), 'after a mistyped code it says ' + J(why || ''));
+    await ask();
+    me.typesIntoPrompt = (m) => me.deskCode(m);
+    await me.click('[data-access-confirm]');
+    const now = await me.untilThat(async () => (await level()) === 'FULL ACCESS', 6000);
+    await me.check('C4', RAISED, !!now, `access was ${first}, now it is ${await level()}`);
+    if (!now) throw new CannotDo('the crew never got Full Access');
+  });
+
+  const UP = 'After you give an agent Full Access, its next message tells it so';
+  await me.part([['C7', UP]], async () => {
+    await me.openChat('Bakery menu', 'RHEA');
+    const was = await told('Shorten the lunch section');
+    await me.check('C7', UP, was === 'full', TOLD[was]);
+  });
+
+  const KNOWN = 'After you rename an agent, PERMISSIONS still shows your crew’s access';
+  await me.part([['C3', KNOWN]], async () => {
+    const before = await permissions();
+    await me.click('#bb-crew');
+    await me.click('#ag-rename-btn');
+    await me.fill('#ag-rename-in', 'RHONA');
+    await me.press('Enter');
+    if (!(await me.until(`App.agents().some(a => a.name === 'RHONA')`, 3000))) throw new CannotDo('the agent could not be renamed');
+    await me.click('.term button', 'Close CREW');
+    await settled(); await sleep(1500);
+    const after = await settled(), real = await me.js(`Harness.api.get('/api/execution-profiles').then(t => t.agents.every(a => a.profile.approvalMode === 'full'))`);
+    if (!real) throw new CannotDo('the crew does not have Full Access any more');
+    await me.check('C3', KNOWN, after === before, `before it said ${before}, now ${after || 'nothing'}. The station still gives the whole crew Full Access`);
+  });
+
+  const DOWN = 'After you take Full Access back, its next message tells it so';
+  await me.part([['C7', DOWN]], async () => {
+    await permissions();
+    await me.click('.term button[data-posture]', 'CHECK WITH ME');
+    if (!(await me.untilThat(async () => (await level()) === 'CHECK WITH ME', 5000))) throw new CannotDo('access could not be lowered: ' + (await level()));
+    const was = await told('Now the dinner section');
+    await me.check('C7', DOWN, was === 'ask', TOLD[was]);
+  });
+
+  // the schedule was allowed the terminal and connected accounts when its agent still had its old name
+  const SHOWS = 'A schedule shows the access its next run really gets';
+  const IMAGES = 'ALLOW IMAGES gives a schedule images and nothing else';
+  await me.part([['C6', SHOWS], ['C6', IMAGES]], async () => {
+    await me.click('.term button', 'Close SYSTEM');
+    await me.click('#bb-work'); await me.click('.term button', 'Automations'); await me.click('.term button', 'Schedules');
+    if (!(await me.until(`document.querySelector('.mc-row')?.checkVisibility()`, 6000))) throw new CannotDo('the schedule is not in the list');
+    if (await me.js(`App.agents().some(a => a.approvalMode === 'full')`)) throw new CannotDo('the crew still has Full Access, so its schedules have too');
+    const row = async () => (await me.read('.mc-row .rt-grants')) + ' ' + (await me.read('.mc-row .rt-access'));
+    const runNow = async () => {
+      const from = me.model.asked.length;
+      await me.click('.mc-row button', 'RUN NOW');
+      const ask = await me.untilThat(() => me.model.asked.slice(from).find(a => a.all.includes(MAIL) && a.tools.length), 10000);
+      if (!ask) throw new CannotDo('RUN NOW never reached the model');
+      if (!(await me.until(`!/running/.test(document.querySelector('.mc-row')?.innerText || 'running')`, 8000))) throw new CannotDo('the schedule never finished');
+      return ask.tools.filter(t => /shell|terminal|code_run/.test(t));
+    };
+    const says = await row(), had = await runNow();
+    const active = /terminal/.test(says) && !/paused|review|without|withheld|confirm/i.test(says.replace(/revoke access/i, ''));
+    await me.check('C6', SHOWS, active === had.length > 0, `it shows ${J(says.trim())}, and its run ${had.length ? 'could use ' + had.join(', ') : 'had no terminal'}`);
+
+    const questions = [];
+    me.typesIntoPrompt = (m) => { questions.push(m); return me.deskCode(m); };
+    await me.click('.mc-row summary', 'MANAGE');
+    await me.click('.mc-row button', 'ALLOW IMAGES'); await me.click('.mc-row button', 'CONFIRM IMAGES');
+    if (!(await me.until(`/images/.test(document.querySelector('.mc-row .rt-grants')?.innerText || '')`, 6000))) throw new CannotDo('images could not be allowed: ' + J(await me.read('#toast-stack')));
+    const has = await runNow(), named = questions.some(q => /terminal \(|run commands/i.test(q));
+    await me.check('C6', IMAGES, !has.length || named, !has.length ? 'images are allowed, and the next run still has no terminal'
+      : named ? 'the terminal came back too, and StarNet had asked about it' : 'StarNet asked only about images, and the next run could also use ' + has.join(', '));
+  });
+}
+
 /* ═══════════════════════════ H5: first setup keeps every word ═══════════════════════════ */
 
 /** A station whose person named the overseer and closed StarNet before the first question: it opens on that question. */
@@ -904,6 +1023,7 @@ async function habitFirstSetup(me) {
 export const HABITS = [
   { id: 'H1', name: 'a chat keeps its own words and files', fn: habitOwnWords },
   { id: 'H2', name: 'Work keeps what you typed and whose result is whose', fn: habitWork },
+  { id: 'H3', name: 'access is what the screen says it is', fn: habitAccess },
   { id: 'H5', name: 'first setup keeps every word you say', fn: habitFirstSetup }
 ];
 
