@@ -202,12 +202,12 @@ const chromeUad = (arch, opts = {}) => ({
   const html = read('website/index.html');
   A.ok(/<script src="platform\.js\?v=\d+"><\/script>\s*<script src="site\.js/.test(html), 'index.html loads platform.js right before site.js');
   const arm = html.slice(html.indexOf('data-os="mac-arm"'), html.indexOf('data-os="mac-intel"'));
-  A.ok(/not supported on this type of Mac/.test(arm) && /href="#dl-mac-intel"/.test(arm), 'the Apple Silicon card says what macOS shows on an Intel Mac and links the Intel build');
+  A.ok(/not supported on this type of Mac/i.test(arm) && /href="#dl-mac-intel"/.test(arm), 'the Apple Silicon card says what macOS shows on an Intel Mac and links the Intel build');
   A.ok(/id="dl-mac-intel"/.test(html), 'the Intel card is the link target');
   const which = /<p class="dl-which" id="dl-mac-which" hidden>([^<]*)<\/p>/.exec(html);
   A.ok(which && /About This Mac/.test(which[1]) && /Chip Apple M/.test(which[1]) && /Processor &hellip; Intel/.test(which[1]),
     'the unknown-chip line is on the page, hidden until site.js needs it, with the About This Mac check');
-  A.ok(/macOS 11\+/.test(arm) && /Intel-based Macs &middot; macOS 11\+/.test(html), 'both Mac cards state the macOS 11 minimum (src-tauri minimumSystemVersion)');
+  A.ok(/macOS 11 or later/.test(arm) && /Intel processor, macOS 11 or later/.test(html), 'both Mac cards state the macOS 11 minimum (src-tauri minimumSystemVersion)');
   A.eq(JSON.parse(read('src-tauri/tauri.conf.json')).bundle.macOS.minimumSystemVersion, '11.0', 'the stated minimum matches the bundle');
   for (const asset of ['aarch64.dmg', 'x64.dmg']) A.ok(html.includes('data-asset="' + asset + '"'), 'the release still ships ' + asset);
 
