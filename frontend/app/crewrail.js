@@ -202,7 +202,7 @@ const CrewRail = (() => {
   function onTop() {
     return !!menuTrigger || $('screen-game').classList.contains('cinema') || typeof Build!=='undefined' && Build.isOpen() ||
       typeof VoiceLive!=='undefined' && VoiceLive.isActive() || typeof Voice!=='undefined' && Voice.inVoiceMode() ||
-      !!document.querySelector('#model-dock:not([hidden]),.bb-group.open,.lw-card,.comms-lightbox');
+      !!document.querySelector('#model-dock:not([hidden]),#gd-agent-menu:not([hidden]),.wg-pop,.bb-group.open,.lw-card,.comms-lightbox');
   }
   function choose(aid) {
     if(aid!==current()) App.filterRailByAgent(aid,true);

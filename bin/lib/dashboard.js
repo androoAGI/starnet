@@ -1331,7 +1331,8 @@ function runDashboard(station, opts) {
     a.reasoningEffort = want;
     const reaches = effortReaches(a);
     sayHere(cmd, ['Reasoning effort: ' + cur + ' → ' + want + ' for ' + a.name + '.' + (reaches ? ' Takes effect on your next message.' : '')
-      + (cmd === '/fast' ? ' /reasoning ' + (REASONING_LEVELS.indexOf(cur) >= 0 ? cur : 'medium') + ' puts it back.' : '') + effortNote(a)]);
+      + (cmd === '/fast' ? ' /reasoning ' + (REASONING_LEVELS.indexOf(cur) >= 0 ? cur : 'medium') + ' puts it back.' : '')
+      + (r.json.save === 'not-saved' ? ' The app\'s save did not take it (' + (r.json.saveError || 'refused') + '), so the app may bring its own effort back when it opens.' : '') + effortNote(a)]);
   }
   async function reasoningCommand(args) {
     const raw = String(args || '').trim().toLowerCase();
@@ -1653,8 +1654,10 @@ function runDashboard(station, opts) {
      wait, in the reply) is what the terminal says, and takes. null when this was not that answer. */
   const unconfirmed = (r, a) => {
     const j = r && r.json;
-    if (!(r && r.status === 409 && j && j.unanswered)) return null;
+    if (!(r && r.status === 409 && j && (j.unanswered || j.inForce))) return null;
     if (j.gone) return { gone: true, line: 'The StarNet app did not confirm in time, and ' + a.name + ' is no longer on the station\'s roster.' };
+    // the app answered that its save was refused, and the station already runs on the change
+    if (j.inForce) return { st: j.station || {}, lead: 'The StarNet app could not save it (' + j.error + '), so it may be undone when the app restarts.' };
     return { st: j.station || {}, lead: 'The StarNet app did not confirm in time — it may still be applying it.' };
   };
   let pendingYolo = null;   // a bare station's /yolo challenge waiting for the code its own console printed

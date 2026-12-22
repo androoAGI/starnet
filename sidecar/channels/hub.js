@@ -1297,7 +1297,7 @@
         if (!r || r.ok === false) { await deliver(chatId, '⚠ Could not change the model — ' + ((r && r.error) || 'roster write failed') + '. It is still ' + (currentModel || 'not set') + '.', '', 'command'); return; }
         const next = configForCommand(boundId);
         await deliver(chatId, next && next.ok === false ? 'Model selection saved to the roster. Not ready: ' + next.error
-          : (me.name || me.agentId) + '\'s model is now ' + ((next && next.model) || r.model || arg) + ' (saved to the roster).' + (r.note ? ' Note: ' + r.note + '.' : ''), '', 'command');
+          : (me.name || me.agentId) + '\'s model is now ' + ((next && next.model) || r.model || arg) + ' (saved to the roster).' + (Array.isArray(catalog) && catalog.length ? '' : ' StarNet could not check that name against a model list.') + (r.note ? ' Note: ' + r.note + '.' : ''), '', 'command');
         return;
       }
     }

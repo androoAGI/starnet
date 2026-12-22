@@ -39,7 +39,7 @@ const slice = (from, to) => {
   return harness.slice(a, b);
 };
 const helpers = slice('  function normalizeProviderId(provider) {', '  function providerNeedsKey(provider) {');
-const queue = (harness.match(/  const lastStore = new Map\(\);\n  function store\(cmd, args\) \{[\s\S]*?\n  \}\n/) || [''])[0];   // saves go to the shell one after another
+const queue = (harness.match(/  const lastStore = new Map\(\);\n  function store\(cmd, args, orElse\) \{[\s\S]*?\n  \}\n/) || [''])[0];   // saves go to the shell one after another
 const handOver = slice('  /* #137 DESKTOP ENDPOINT HAND-OVER', '  // #62: no provider key contains whitespace');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 

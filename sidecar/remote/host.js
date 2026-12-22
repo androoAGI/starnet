@@ -301,7 +301,10 @@ function makeRemoteHost(d) {
     const turnId = TurnKinds.isTurnId(o.turnId) ? o.turnId : TurnKinds.phoneTurnId(runId);
     const ac = new AbortController();
     const rec = { ac, agentId: o.agentId, streamId, deviceId: o.deviceId || '', startedAt: now() };
-    const desk = deskSessions().find(x => x.id === streamId) || null;
+    // a chat of the desk's runs in its own project with its own history: neither can be known while the save cannot be read
+    const desks = savedSessions('remote.host.send');
+    if (!desks && o.streamId && !/^remote_/.test(streamId)) return { ok: false, error: 'the station cannot read its saved chats right now, so nothing was sent. Try again in a moment' };
+    const desk = deskSessions(desks).find(x => x.id === streamId) || null;
 
     // the conversation so far: the desk's memory of this session plus anything the station recorded since
     // Outside the rollback window (A2-REB-1) a reply the Commander steered is never replayed with the note inside the agent's message:

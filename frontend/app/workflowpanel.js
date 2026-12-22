@@ -79,7 +79,8 @@ const WorkflowPanel = (() => {
     const cut = typeof Workstreams !== 'undefined' && Workstreams.cutKeys ? Workstreams.cutKeys : String;
     tests.__jobs = {};
     for (const line in S.testJob) if (S.testJob[line]) tests.__jobs[line] = cut(S.testJob[line]);
-    try { localStorage.setItem(TKEY(stationKey), JSON.stringify(tests)); } catch (e) {}
+    // a step's test keeps the text it was given, so a key pasted there is left out of the save as well
+    try { localStorage.setItem(TKEY(stationKey), JSON.stringify(tests, (k, v) => k === 'input' && typeof v === 'string' ? cut(v) : v)); } catch (e) {}
   }
   const testOf = pid => (tests && pid && tests[pid] && typeof tests[pid] === 'object' && pid !== '__jobs') ? tests[pid] : null;
   function testsMap() { const o = {}; for (const k in (tests || {})) if (k !== '__jobs') o[k] = tests[k]; return o; }

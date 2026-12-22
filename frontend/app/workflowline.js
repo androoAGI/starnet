@@ -623,17 +623,19 @@
   }
 
   /* ---------- cost estimate: ONLY from steps the Commander actually tested ----------
-     tests = { propId -> { usd } } (real server answers). Never guesses an untested step. */
+     tests = { propId -> { usd } } (real server answers). Never guesses an untested step, nor a tested one whose spend nobody
+     settled (spendUnknown): the sum is then "at least", in the step's own words (runoutcome.js costWords). */
   function costEstimate(flow, tests) {
-    let usd = 0, tested = 0, untested = 0, plan = 0;
+    let usd = 0, tested = 0, untested = 0, plan = 0, unknown = 0;
     for (const pid of (flow ? flow.order : [])) {
       const t = tests && tests[pid];
-      if (t && typeof t.usd === 'number' && isFinite(t.usd)) { usd += t.usd; tested++; if (t.unmetered) plan++; } else untested++;
+      const paid = !!t && typeof t.usd === 'number' && isFinite(t.usd);
+      if (paid || t && t.spendUnknown) { if (paid) usd += t.usd; tested++; if (t.spendUnknown) unknown++; else if (t.unmetered) plan++; } else untested++;
     }
     const loops = !!(flow && flow.gates.some(g => g.kind === 'loop'));
     return { usd, tested, untested, loops,
       text: !tested ? 'Test a step to see its real cost'
-        : (plan && plan === tested ? 'subscription' : '≈ $' + usd.toFixed(3) + ' a run') + ' · from ' + tested + ' tested step' + (tested === 1 ? '' : 's')
+        : (plan && plan === tested ? 'subscription' : unknown && !(usd > 0) ? 'spend unknown' : (unknown ? 'at least $' : '≈ $') + usd.toFixed(3) + ' a run') + ' · from ' + tested + ' tested step' + (tested === 1 ? '' : 's')
           + (untested ? ', ' + untested + ' untested' : '') + (loops ? ' · a loop can repeat steps' : '') };
   }
 

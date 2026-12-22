@@ -136,7 +136,7 @@ function makeGroupRunFiles({ fsp, path, isBlessedRoot, isKnownProject, projectIn
     const hasImage = messages.at(-1)?.content?.some?.(part => part.type === 'image_url');
     return { projectRoot, suffix, messages, initialTaint: hasImage || ctx.attachedText ? ATTACHMENT_TAINT : null };
   }
-  return { validateProjectRoot, projectGone, readRequest, readFile, uploadFile, decodeFile, input };
+  return { validateProjectRoot, projectGone, goneLine, readRequest, readFile, uploadFile, decodeFile, input };
 }
 
 module.exports = { makeGroupRunFiles };

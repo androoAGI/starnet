@@ -40,7 +40,7 @@ function page(fx, onCommand) {
 const row = (id, model, provider) => ({ agentId: id, name: id.toUpperCase(), system: 'S', model, provider, role: '', approvalMode: 'ask', executionProfile: 'station-gear', skills: [] });
 
 (async () => {
-  const list = http.createServer((req, res) => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ data: ['test/model', 'test/other', 'test/third', 'test/fourth'].map(id => ({ id, context_length: 128000, pricing: { prompt: '0', completion: '0' }, supported_parameters: ['tools'] })) })); });
+  const list = http.createServer((req, res) => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ data: ['test/model', 'test/other', 'test/third', 'test/fourth', 'test/fifth'].map(id => ({ id, context_length: 128000, pricing: { prompt: '0', completion: '0' }, supported_parameters: ['tools'] })) })); });
   await new Promise(r => list.listen(0, '127.0.0.1', r));
   const base = 'http://127.0.0.1:' + list.address().port + '/api/v1';
   const fx = SidecarFixture.create({ prefix: 'sk-channel-model-', env: { SKYNET_DEV: '1', STARNET_DEV: '1', STARNET_REMOTE_RELAY: 'off',
@@ -83,6 +83,15 @@ const row = (id, model, provider) => ({ agentId: id, name: id.toUpperCase(), sys
     A.eq(asked.map(a => [a.action, a.agent, a.model, a.provider]), [['agent.model', 'rook', 'test/fourth', 'openrouter']], 'the open app is asked, as the terminal asks it');
     A.ok(/ROOK's model is now test\/fourth/.test(said), 'and the reply follows its answer: ' + said);
     win.close(); await sleep(300);
+
+    // B2. the app applied it, then its own save was refused: the next message runs on the new model, so the reply never says "still the old one"
+    win = page(fx, c => { if (c.verb !== 'station.control') return;
+      push([row('agent', 'test/model', 'openrouter'), row('rook', c.args.model, c.args.provider)]).then(() => fx.json('POST', '/api/station/ack', { id: c.id, ok: false, error: 'the agent save was refused; do not report the model change as done' })); });
+    await sleep(400);
+    const unsaved = await say('/model test/fifth');
+    A.ok(/the agent save was refused\. The station has ROOK on test\/fifth right now/.test(unsaved) && !/do not report|It is still/.test(unsaved), 'a refused save that is in force says what the station runs on: ' + unsaved);
+    win.close(); await sleep(300);
+    await push([row('agent', 'test/model', 'openrouter'), row('rook', 'test/fourth', 'openrouter')]);
 
     // C. an open app that never answers
     win = page(fx, () => {});

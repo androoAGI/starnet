@@ -119,6 +119,9 @@ const nameOf = a => String(a).toUpperCase();
   A.eq([c1.tested, c1.untested], [1, 1], 'only tested steps count; untested ones are counted, not guessed');
   A.ok(/≈ \$0\.011 a run · from 1 tested step, 1 untested/.test(c1.text), c1.text);
   A.eq(W.costEstimate(x.flow, { [x.flow.order[0]]: { usd: 0, unmetered: true } }).text, 'subscription · from 1 tested step, 1 untested', 'a step tested on a sign-in plan costs no made-up $0.000');
+  const [one, two] = x.flow.order;
+  A.eq(W.costEstimate(x.flow, { [one]: { usd: 0, spendUnknown: true } }).text, 'spend unknown · from 1 tested step, 1 untested', 'nor does one whose spend nobody settled');
+  A.eq(W.costEstimate(x.flow, { [one]: { usd: null, spendUnknown: true }, [two]: { usd: 0.05 } }).text, 'at least $0.050 a run · from 2 tested steps', '…and beside a known cost the sum is a floor');
 }
 
 /* ---------- channels + routines ---------- */

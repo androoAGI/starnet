@@ -13993,7 +13993,7 @@ const groupSessions = require('./group-sessions.js').makeGroupSessions({
   log: message => console.warn('[groups]', message),
   isBusy: agentId => runTable.groupBusy(agentId), holding: () => updateHolding(),   // an update waiting: queued replies stay queued
   roster: () => rosterWireRows(false).map(r => ({ id: r.agentId, name: r.name, model: r.model, provider: r.provider })),   // participants' real pairs (run-wire.js)
-  validateProjectRoot: groupFiles.validateProjectRoot, projectGone: groupFiles.projectGone, readFile: groupFiles.readFile,
+  validateProjectRoot: groupFiles.validateProjectRoot, projectGone: groupFiles.projectGone, goneLine: groupFiles.goneLine, readFile: groupFiles.readFile,
   uploadFile: groupFiles.uploadFile, decodeFile: groupFiles.decodeFile,
   // a group's asks on the phone too. exactCommand: a group card is answered once or no, so a phone offers no more and "this task" counts as once
   openAsk: row => remoteApprovals.add(Object.assign({ surface: 'desk', exactCommand: row.tool !== 'brief.ask' }, row)),
@@ -14280,7 +14280,8 @@ const remoteHost = require('./remote/host.js').makeRemoteHost({
   // the run history the desk's activity feed reads (newest first)
   runHistory: (n) => (runStore.list(null, { limit: n }) || []).filter(r => runView('remote', r)),
   // the desk's own sessions (title, agent, history) live in the station save the page mirrors here
-  deskSessions: () => { const save = saveStore.load('agent') || {}; return Array.isArray(save.workstreams) ? save.workstreams : []; },
+  // one that cannot be read throws: it is not a station without sessions (the phone would list the hidden ones: remote/host.js seesStream)
+  deskSessions: () => { const s = saveStore.loadState('agent'), save = s.doc || {}; if (s.status === 'unreadable' || s.status === 'corrupt') throw new Error('the station save is ' + s.status); return Array.isArray(save.workstreams) ? save.workstreams : []; },
   workerThreadIds: () => { try { return overseer.threads().filter(t => t.worker === true).map(t => t.id); } catch (e) { failNote('remote.worker-threads', e); return []; } },
   classify: (text, ctx) => Classify.isTaskDirective(text, ctx),   // the SAME task-vs-talk call the desk and the channels make (ctx: the agent's last turn, so "yes" to its offer is a task)
   askConsent: (o) => channelAskConsent(o),
@@ -20814,7 +20815,7 @@ async function applyAgentModel(agentId, model, provider, effort, clientKey) {
   if (pageListening()) {
     const out = await stationBridge.request('station.control', Object.assign({ action: 'agent.model', agent: agentId, model, provider }, effort ? { effort } : {}));
     if (out && out.ok) return json(200, Object.assign({ ok: true, agentId, model, provider, via: 'page' }, effort ? { effort } : {}));
-    return json(409, pageRefusal(out, agentId));
+    return json(409, pageRefusal(out, agentId, Object.assign({ model, provider }, effort ? { reasoningEffort: effort } : {})));
   }
   // no page: nothing was awaited since `cur` was read, so this writes onto the roster as it is now
   // FULL ACCESS IS LOCKED ON (owner decision 2026-11-19): a new model keeps a Full Access agent at Full Access (0.15.2 and
@@ -20846,15 +20847,16 @@ async function applyAgentModel(agentId, model, provider, effort, clientKey) {
    meanwhile, and a second write from a snapshot taken before the wait would overwrite that (review 10-24). But the page
    applies a change BEFORE it proves its save (setAgentApproval pushes the roster, then proveCrewSaved), so an unanswered
    change may already be in force: the reply never says "nothing changed" — it says the app did not confirm, and what the
-   station's roster holds for that agent NOW, read after the wait (`station`; `gone` when the page removed the agent). */
-function pageRefusal(out, agentId) {
-  if (out && out.unattended) {
-    const a = agentRoster.get(agentId);
-    const raw = agentRosterRaw.get(agentId) || {};
-    return Object.assign({ error: 'the StarNet app did not confirm in time — it may still be applying the change', pageOpen: true, unanswered: true },
-      a ? { station: { approvalMode: a.approvalMode === 'full' ? 'full' : 'ask', model: a.model || null, provider: a.provider || null, reasoningEffort: a.reasoningEffort || null, personaId: a.personaId || raw.personaId || null } } : { gone: true });
-  }
-  return { error: String((out && out.error) || 'the station page refused the change'), pageOpen: true };
+   station's roster holds for that agent NOW, read after the wait (`station`; `gone` when the page removed the agent).
+   The same holds for a page that answers "my save was refused": when the roster already has what was asked (`want`), the next
+   message runs on it, so the reply says so (`inForce`, with `station`), never "it is still the old one" (0.17 review). */
+function pageRefusal(out, agentId, want) {
+  const a = agentRoster.get(agentId), raw = agentRosterRaw.get(agentId) || {};
+  const station = a ? { approvalMode: a.approvalMode === 'full' ? 'full' : 'ask', model: a.model || null, provider: a.provider || null, reasoningEffort: a.reasoningEffort || null, personaId: a.personaId || raw.personaId || null } : null;
+  if (out && out.unattended) return Object.assign({ error: 'the StarNet app did not confirm in time — it may still be applying the change', pageOpen: true, unanswered: true }, station ? { station } : { gone: true });
+  // the page's sentence ends with a word to an agent ("; do not report … as done"): a person reads this one
+  const error = String((out && out.error) || 'the station page refused the change').replace(/\s*[;,\u2014-]\s*do not report [\s\S]*$/, '');
+  return Object.assign({ error, pageOpen: true }, station && want && Object.keys(want).every(k => station[k] === want[k]) ? { inForce: true, station } : {});
 }
 /* A change made with no page open must hold where the app reads it back (sidecar/crew-save.js): /yolo off, because it LOWERS an agent's power,
    and /model. -> { save:'patched'|'agrees'|'no-record' } or { save:'not-saved', why } */
@@ -20898,7 +20900,7 @@ async function handleAgentApproval(req, res) {
     }
     const out = await stationBridge.request('station.control', { action: 'agent.approval', agent: agentId, mode });
     if (out && out.ok) return json(200, { ok: true, agentId, mode, via: 'page' });
-    return json(409, pageRefusal(out, agentId));
+    return json(409, pageRefusal(out, agentId, { approvalMode: mode }));
   }
   // no page: raising to FULL needs the desk's confirmation (GHSA-2hpj #1). Under the desktop shell a terminal holds only the
   // client key, so it is told to use the StarNet window (with the app open, the page above confirms it there); a bare
@@ -20927,7 +20929,7 @@ async function handleAgentPersonality(req, res) {
   if (pageListening()) {
     const out = await stationBridge.request('station.control', { action: 'agent.personality', agent: agentId, personality });
     if (out && out.ok) return json(200, { ok: true, agentId, personality, via: 'page' });
-    return json(409, pageRefusal(out, agentId));
+    return json(409, pageRefusal(out, agentId, { personaId: personality }));
   }
   // no page: nothing was awaited since `cur` was read
   const system = typeof body.system === 'string' ? body.system : '';

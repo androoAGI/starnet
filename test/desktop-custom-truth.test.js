@@ -20,9 +20,11 @@ const slice = (from, to) => {
 };
 const helpers = slice('  function normalizeProviderId(provider) {', '  function providerNeedsKey(provider) {');
 const credential = slice('  function hasStoredCredential(provider) {', '  // getKey() returns the real key in the browser');
-const queue = (harness.match(/  const lastStore = new Map\(\);\n  function store\(cmd, args\) \{[\s\S]*?\n  \}\n/) || [''])[0];
+const queue = (harness.match(/  const lastStore = new Map\(\);\n  function store\(cmd, args, orElse\) \{[\s\S]*?\n  \}\n/) || [''])[0];
 A.ok(queue, 'harness.js saves keys, endpoints and bot tokens through one queue');
 const baseUrl = slice('  function desktopEndpointFailed(p, e) {', '  function defaultReasoningEffortForProvider(provider) {');
+
+const saveKey = slice('  const setKey = (k, provider) => {', '  function keyPoolSize(provider) {');
 
 function sandbox(opts) {
   const store = new Map(Object.entries(opts.storage || {}));
@@ -38,11 +40,11 @@ function sandbox(opts) {
     getProv: () => 'openrouter',
     localStorage: { getItem: k => store.has(k) ? store.get(k) : null, setItem: (k, v) => { store.set(k, String(v)); }, removeItem: k => { store.delete(k); } },
     getKey: p => opts.desktop ? '' : (store.get('starnet.byok.key.' + p) || ''),
-    syncEngineKey: () => Promise.resolve({ ok: true }),
+    syncEngineKey: () => Promise.resolve({ ok: true }), setDesktopConfigured: async () => {}, getBaseUrl: () => '',
     invoke: (cmd, args) => { invokes.push({ cmd, args }); return opts.invoke ? opts.invoke(cmd, args) : Promise.resolve(true); },
     console: { warn: m => warns.push(String(m)), log() {} }
   };
-  const api = vm.runInNewContext(helpers + queue + credential + baseUrl + '\n({ hasStoredCredential, setBaseUrl })', scope);
+  const api = vm.runInNewContext(helpers + queue + credential + baseUrl + saveKey + '\n({ hasStoredCredential, setBaseUrl, setKey })', scope);
   return { api, store, invokes, warns };
 }
 
@@ -97,9 +99,14 @@ function sandbox(opts) {
     A.eq(other, ['custom http://hangs/v1', 'ollama http://x/v1'], 'another provider never waits for it');
     A.eq(await h.api.setBaseUrl('http://later/v1', 'custom'), true, 'a save the shell never answers holds the next one up for three seconds, not for good');
     free(true); await hung;
+    // the OpenRouter key's second command keeps the refused save's place: a corrected key never loses to the one it corrected
+    const keys = [];
+    const o = sandbox({ desktop: true, invoke: (cmd, args) => new Promise((ok, no) => setTimeout(() => { keys.push(cmd.replace('harness_store_', '') + ' ' + args.key); cmd === 'harness_store_provider_key' && args.key === 'wrong' ? no(new Error('refused')) : ok(true); }, 5)) });
+    await Promise.all([o.api.setKey('wrong', 'openrouter'), o.api.setKey('right', 'openrouter')]);
+    A.eq(keys, ['provider_key wrong', 'key wrong', 'provider_key right'], 'the key saved last is the one that lands last');
   }
   // every save the page makes goes through it
   A.eq((harness.match(/\binvoke\('harness_store_/g) || []).length, 0, 'no key, endpoint or bot token is saved around the queue');
-  A.ok((harness.match(/\bstore\('harness_store_/g) || []).length >= 6, 'all six saves use it');
+  A.ok((harness.match(/\bstore\('harness_store_/g) || []).length >= 5, 'all of them use it (the OpenRouter key\'s second command rides inside its own save)');
   A.report('desktop-custom-truth.test');
 })().catch(e => { console.error(e); process.exit(1); });

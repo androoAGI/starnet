@@ -5629,12 +5629,14 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   function visibleProviders() {
     return PROVIDERS.filter(p => !p.credits || creditsProv.state !== 'absent');
   }
-  // SETTINGS › AI & MODELS sets the STATION's provider and model, which are the Overseer's own (App.setStationProvider), whichever
-  // agent's chat is open. The live wire answers only before there is an Overseer, or for a save that kept its model there.
+  // SETTINGS › AI & MODELS shows and sets the STATION's provider and model, which are the Overseer's own (App.setStationProvider),
+  // whichever agent's chat is open. The live wire answers only where the Overseer's record leaves it open (before there is one, or
+  // an older save that kept its model there), and never while it holds the model of an open agent that has its own.
   function stationBrain() {
-    const h = H(), hero = ((access.agents && access.agents()) || []).find(a => a.id === 'agent') || {};
-    const live = (h && h.getProv && h.getProv()) || '', provider = hero.provider || live;
-    return { provider, model: hero.model || (live === provider && h && h.getModel && h.getModel()) || '' };
+    const h = H(), app = typeof App !== 'undefined' && App ? App : {};
+    const hero = ((app.agents && app.agents()) || []).find(a => a.id === 'agent') || {}, open = app.currentAgent && app.currentAgent();
+    const live = !(open && open.id !== 'agent' && open.model) && h && h.getProv && h.getProv() || '', provider = hero.provider || live;
+    return { provider, model: hero.model || (live && live === provider && h.getModel && h.getModel()) || '' };
   }
   function activeProv() { return stationBrain().provider || 'openrouter'; }
   let codexStatusKnown = null;        // last /api/auth/codex/status truth: { connected, expired, reason }
@@ -6217,7 +6219,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // ACTIVE is reserved for a selected model whose endpoint and credential (when applicable) were proven by
       // the credential check. Selection plus a model id is not evidence that a run can leave the station.
       // CLAUDE CODE has no key to verify: its sign-in is proven by the CLI (claudeCliSt) and its catalog by the probe
-      const runnable = !!(providerActiveProof(readiness, p.id) && p.id === active && h && h.getModel && h.getModel());
+      const runnable = !!(providerActiveProof(readiness, p.id) && p.id === active && stationBrain().model);
       const cls = codexDead ? 'avail expired' : (configured ? 'conn' : (p.live ? 'avail' : 'soon'));
       // E5: `connected` is KEY PRESENCE, not a verified live connection — a saved key can be revoked,
       // rate-limited, or wrong, and we haven't round-tripped it. Label it "KEY SAVED" (or SIGNED IN for
@@ -6311,7 +6313,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   function creditsProviderCard(p, pi, active) {
     const linked = creditsProv.state === 'linked';
     const saved = creditsProv.state === 'saved';
-    const runnable = !!(linked && p.id === active && H() && H().getModel && H().getModel());
+    const runnable = !!(linked && p.id === active && stationBrain().model);
     const cls = linked ? 'conn' : 'avail';
     const bal = (creditsProv.balanceUsd == null) ? null : fmtUsd(creditsProv.balanceUsd);
     const stat = linked

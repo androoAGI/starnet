@@ -1403,7 +1403,7 @@ const WorkflowsWindow = (() => {
       const look = RunOutcome.jobLook(j, typeof WorkHome !== 'undefined' && WorkHome.checkpointStatus(j) === 'pending');
       return demoResult(j) ? mark('offline example', 'warn') : mark(look.word, look.tone, j.repeats > 1 ? ' ×' + j.repeats : '');
     };
-    return '<div class="wfw-jobs">' + rows.map(j => '<button type="button" class="wfw-jobrow" data-job="' + esc(j.id) + '">' + markOf(j) + '<span class="wfw-jtext">' + esc(said(j).slice(0, 120) || '(no text)') + '</span><span class="wfw-jmeta">' + esc(ago(j.startedAt) + (j.usd ? ' · ' + usd(j.usd) : '')) + '</span></button>').join('') + '</div>';
+    return '<div class="wfw-jobs">' + rows.map(j => '<button type="button" class="wfw-jobrow" data-job="' + esc(j.id) + '">' + markOf(j) + '<span class="wfw-jtext">' + esc(said(j).slice(0, 120) || '(no text)') + '</span><span class="wfw-jmeta">' + esc(ago(j.startedAt) + (j.usd ? ' · ' + RunOutcome.costWords(j.runs || '', j.usd, usd) : '')) + '</span></button>').join('') + '</div>';
   }
   // The single Inbox is both the run and the schedule editor. Only a live,
   // uniquely routed entry can arm a job. Keep the target fixed through async reads.

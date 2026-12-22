@@ -188,11 +188,12 @@ const Harness = (() => {
   const invoke = (cmd, args) => TAURI.invoke(cmd, args);
   /* Saves of one provider's key or endpoint (or one chat app's token) reach the shell one after another, in the order they were made:
      it writes each on a thread of its own (0.17), so a wrong key corrected a moment later could otherwise land last. A save that failed,
-     or has not answered for 3 seconds, holds up nothing. */
+     or has not answered for 3 seconds, holds up nothing. `orElse` = the command to try when the first is refused: it keeps this save's place. */
   const lastStore = new Map();
-  function store(cmd, args) {
+  function store(cmd, args, orElse) {
     const slot = String(args.provider || args.channel || 'openrouter'), before = lastStore.get(slot);
-    const run = before ? Promise.race([before, new Promise(r => setTimeout(r, 3000))]).then(() => invoke(cmd, args)) : Promise.resolve(invoke(cmd, args));
+    const save = () => orElse ? Promise.resolve(invoke(cmd, args)).catch(() => invoke(orElse, { key: args.key })) : invoke(cmd, args);
+    const run = before ? Promise.race([before, new Promise(r => setTimeout(r, 3000))]).then(save) : Promise.resolve(save());
     const done = run.then(() => {}, () => {}).then(() => { if (lastStore.get(slot) === done) lastStore.delete(slot); });
     lastStore.set(slot, done);
     return run;
@@ -762,11 +763,7 @@ const Harness = (() => {
       // Settings toasted "✓ stored in your OS keychain", the no-key nudges stayed cleared, and the next run died
       // with no re-entry hint (desktop-only strand; the browser branch is synchronous localStorage). Callers see
       // the rejection and must render the honest failure.
-      return store('harness_store_provider_key', { provider: p, key: k || '', baseUrl: getBaseUrl(p) || '' })
-        .catch(e => {
-          if (p === 'openrouter') return store('harness_store_key', { key: k || '' });
-          throw e;
-        })
+      return store('harness_store_provider_key', { provider: p, key: k || '', baseUrl: getBaseUrl(p) || '' }, p === 'openrouter' ? 'harness_store_key' : '')
         .then(async r => { await setDesktopConfigured(p, on); return r; })
         .catch(e => { setDesktopConfigured(p, false); throw e; });
     }

@@ -519,8 +519,8 @@ const App = (() => {
       } else {
         applyWire(focusWire(a));   // a CLEARED pin follows the station default now, not the pin it just dropped (#24)
       }
-      if (typeof ModelDock !== 'undefined' && ModelDock.reflect) ModelDock.reflect();
-    }
+    } else if (agent && a.id === 'agent' && !agent.model) applyWire(focusWire(agent));   // the open chat follows the station: its next message goes out on the new model
+    if (typeof ModelDock !== 'undefined' && ModelDock.reflect) ModelDock.reflect();
     pushRoster();   // the pin reaches the sidecar roster (honored by runOnce + cron)
     persist();
     if (typeof Chat !== 'undefined' && Chat.refreshIdBar) Chat.refreshIdBar();   // COMMS header model readout stays truthful when the pin changes the on-line agent
@@ -786,6 +786,7 @@ const App = (() => {
   }
   // A save's top-level `prov` used to record the FOCUSED agent's pin; the hero's own provider is the station's truth.
   function savedStationProv(saved) { return (saved && saved.agent && saved.agent.provider) || (saved && saved.prov) || ''; }
+  function savedStationEffort(saved) { return (saved && saved.agent && saved.agent.reasoningEffort) || (saved && saved.reasoningEffort) || ''; }   // …and its effort (a /reasoning from the terminal changes the hero's row)
   /* 0.12.5 REASONING MIGRATION, once per save (persist() writes `reasoningMigrated` on every save from the first
      0.12.5 persist, so an explicit 0.12.5 choice is never touched). 0.12.4's model dock could not read a reasoning
      dial for OpenAI-API, xAI/Grok, DeepSeek or StarNet Managed models: it showed them locked at OFF and saved that,
@@ -3665,7 +3666,7 @@ const App = (() => {
     if (saved && saved.agent) {
       migrateLegacyReasoning(saved);   // before any saved effort reaches the wire (0.12.5 reasoning migration)
       if (savedStationProv(saved) && Harness.setProv) Harness.setProv(savedStationProv(saved));
-      if (saved.reasoningEffort && Harness.setReasoningEffort) Harness.setReasoningEffort(saved.reasoningEffort);
+      if (savedStationEffort(saved) && Harness.setReasoningEffort) Harness.setReasoningEffort(savedStationEffort(saved));
       // RETRY re-asks, never re-reads (#76's rule, for every provider); an answer still being worked out holds the boot veil
       // (only while this re-entry still holds the door: a superseded one never covers the screen its successor chose)
       const ready = await savedCanResume({ reask: true, stop: () => !current(),
@@ -4115,7 +4116,7 @@ const App = (() => {
     rehydrateRoster(saved.agents);                 // …then restore any summoned crew (older saves: no-op)
     recomposeOrchestrators();                      // …and only NOW does the hero's YOUR CREW clause see them (composing above sees an empty registry)
     if (savedStationProv(saved) && Harness.setProv) Harness.setProv(savedStationProv(saved));   // keep the provider with the agent (codex vs openrouter)
-    if (saved.reasoningEffort && Harness.setReasoningEffort) Harness.setReasoningEffort(saved.reasoningEffort);
+    if (savedStationEffort(saved) && Harness.setReasoningEffort) Harness.setReasoningEffort(savedStationEffort(saved));
     if (!agent.provider && saved.prov) agent.provider = saved.prov;   // #4: older hero saves stored provider only at the top level — stamp it onto the hero object so focusAgent restores it
     if (!agent.reasoningEffort && saved.reasoningEffort) agent.reasoningEffort = saved.reasoningEffort;
     Harness.setModel(agent.model || Harness.getModel());
@@ -6885,7 +6886,7 @@ const App = (() => {
     // in after a wipe/origin-reset instead of being misrouted to an OpenRouter key prompt.
     if (saved && saved.agent) migrateLegacyReasoning(saved);   // before any saved effort reaches the wire (0.12.5 reasoning migration)
     if (saved && savedStationProv(saved) && Harness.setProv) Harness.setProv(savedStationProv(saved));
-    if (saved && saved.reasoningEffort && Harness.setReasoningEffort) Harness.setReasoningEffort(saved.reasoningEffort);
+    if (savedStationEffort(saved) && Harness.setReasoningEffort) Harness.setReasoningEffort(savedStationEffort(saved));
     if (saved && saved.agent) {
       // AUTO-RESUME: a saved station goes STRAIGHT back into the world when creds are available — an OpenRouter
       // key in hand, the desktop keychain holds one (configured, incl. the DEV fast-path), OR the Codex provider

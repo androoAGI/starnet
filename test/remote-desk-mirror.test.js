@@ -97,6 +97,8 @@ const script = [
     { id: 'ws_arch', archived: true }, { id: 'ws_worker', worker: true }
   ];
   let broken = false;
+  // the station's own reader throws for a save it cannot read (load() answers "nothing" there, and the phone then listed every hidden chat)
+  A.ok(/deskSessions: \(\) => \{ const s = saveStore\.loadState\('agent'\)[^\n]*s\.status === 'unreadable' \|\| s\.status === 'corrupt'\) throw /.test(require('./helpers/source.js').readSidecarSource()), 'an unreadable or damaged save throws, as this fake does');
   const host = makeRemoteHost({ now: () => 1, deskSessions: () => { if (broken) throw new Error('locked'); return sessions; }, workerThreadIds: () => ['th_worker'], roster: () => [] });
   const seen = ['ws_direct', 'remote_forge_1', 'ws_group', 'ws_arch', 'ws_worker', 'th_worker', 'global', 'cron-nightly', 'nightshift-x', 'workshop-r', '', 'bad id', null].map(id => host.seesStream(id));
   A.eq(seen, [true, true, false, false, false, false, false, false, false, false, false, false, false], 'listed desk sessions and station streams yes; group, archived, worker, background, malformed no');

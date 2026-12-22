@@ -26,7 +26,7 @@ function world(agentsList) {
   const Harness = {
     setProv: p => { state.prov = p; }, setModel: m => { state.model = m; }, setReasoningEffort: e => { state.effort = e; }
   };
-  const fns = new Function('agents', 'Harness', pinDecl + src + '\nreturn { stationDefaultWire, savedStationProv, focusWire, applyWire, noteWirePin };')(agents, Harness);
+  const fns = new Function('agents', 'Harness', pinDecl + src + '\nreturn { stationDefaultWire, savedStationProv, savedStationEffort, focusWire, applyWire, noteWirePin };')(agents, Harness);
   return Object.assign(fns, { agents, state });
 }
 
@@ -71,6 +71,9 @@ A.ok(/provider: \(a\.model \|\| a\.id === 'agent'\) \? \(a\.provider \|\| fallba
 A.ok(/const prov = \(hero && hero\.provider\) \|\|/.test(appjs), 'persist saves the station provider, not the focused agent\'s pin');
 A.eq((appjs.match(/Harness\.setProv\(saved\.prov\)/g) || []).length, 0, 'no resume path restores the raw top-level saved.prov');
 A.eq((appjs.match(/Harness\.setProv\(savedStationProv\(saved\)\)/g) || []).length, 3, 'all three resume paths restore the station provider');
+// a /reasoning from the terminal with no app open changes the Overseer's row; the save's own top level still named the old effort, and COMMS ran on that
+A.eq([w.savedStationEffort({ reasoningEffort: 'low', agent: { reasoningEffort: 'high' } }), w.savedStationEffort({ reasoningEffort: 'low', agent: {} }), w.savedStationEffort(null)], ['high', 'low', ''], 'the effort is the Overseer\'s own, an older save\'s top level only without one');
+A.eq([(appjs.match(/Harness\.setReasoningEffort\(savedStationEffort\(saved\)\)/g) || []).length, (appjs.match(/setReasoningEffort\(saved\.reasoningEffort\)/g) || []).length], [3, 0], 'all three resume paths restore it');
 
 // SETTINGS -> PROVIDERS moves the station default (the Overseer's pin), so unpinned agents follow the switch instead
 // of the provider the station just left (a StarNet-credits station switched to a BYOK key kept sending `starnet`).
@@ -151,6 +154,17 @@ A.eq((appjs.match(/noteWirePin\((a|agent)\);/g) || []).length, 2, 'both direct p
   A.eq([hero2.model, hero2.provider], ['m-1', 'openrouter'], '…and keeps its model');
   A.eq([pin('agent', 'm-3', 'groq', ''), hero2.model, hero2.provider], [true, 'm-3', 'groq'], 'another model is saved as before');
   A.eq([pin('scout', '', '', ''), crew.model], [true, null], 'a crewmate follows the station as before');
+
+  // 12-22: another model saved on the Overseer (its CONFIG card, the Antigravity card) reaches the open chat of an agent that follows
+  // the station: its next message used to go out on the old provider until the chat was switched
+  const heroF = { id: 'agent', model: 'm-1', provider: 'starnet' }, scout = { id: 'scout', model: null, provider: null }, own = { id: 'own', model: 'm-own', provider: 'groq' };
+  const pinF = open => { const wire = { prov: open.provider || 'starnet', model: open.model || 'm-1' };
+    const H = { setModel: m => { wire.model = m; }, setProv: p => { wire.prov = p; }, setReasoningEffort() {}, clearReasoningEffort() {} };
+    new Function('agents', 'agent', 'Harness', 'noteEffortSource', 'pushRoster', 'persist', 'let wirePinOwner = "";' + ['stationDefaultWire', 'focusWire', 'noteWirePin', 'applyWire', 'setAgentModelPin'].map(lift).join('\n') + '\nreturn setAgentModelPin;')(
+      new Map([['agent', heroF], ['scout', scout], ['own', own]]), open, H, () => {}, () => {}, () => {})('agent', 'gemini-3-pro', 'antigravity', null);
+    return [wire.prov, wire.model]; };
+  A.eq(pinF(scout), ['antigravity', 'gemini-3-pro'], 'an open chat that follows the station takes the Overseer\'s new model at once');
+  A.eq(pinF(own), ['groq', 'm-own'], '…and one with its own model keeps it');
 }
 
 const stationui = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'stationui.js'), 'utf8');
@@ -160,12 +174,33 @@ A.ok(/App\.setStationProvider\(p, String\(def\)\);/.test(stationui) && !/\bh\.se
 A.ok(/ModelDock\.stationPicked\(p\)/.test(stationui), 'a key provider\'s model is settled on the station');
 { // SETTINGS shows the station's provider and model, whichever agent's chat is open
   const src3 = stationui.slice(stationui.indexOf('  function stationBrain() {'), stationui.indexOf('\n  let codexStatusKnown'));
-  const brain = (heroRow, live) => new Function('H', 'access', src3 + '\nreturn [stationBrain().provider, stationBrain().model, activeProv()];')(
-    () => ({ getProv: () => live[0], getModel: () => live[1] }), heroRow === undefined ? {} : { agents: () => [{ id: 'x', provider: 'groq', model: 'own' }, heroRow] });
-  A.eq(brain({ id: 'agent', provider: 'codex', model: 'gpt-6-luna' }, ['groq', 'own']), ['codex', 'gpt-6-luna', 'codex'], 'the Overseer\'s pair, not the open specialist\'s');
-  A.eq(brain({ id: 'agent', provider: 'codex', model: '' }, ['groq', 'own']), ['codex', '', 'codex'], 'no model is not another agent\'s model');
+  // It reads App.agents(), which the app really has (12-22 live: it read a list nobody handed to Settings, so the panel showed the
+  // open specialist's provider as ACTIVE while this test handed the list over and stayed green).
+  const x = { id: 'x', provider: 'groq', model: 'own' }, follower = { id: 'f', model: null, provider: null };
+  const brain = (heroRow, live, open) => new Function('H', 'App', src3 + '\nreturn [stationBrain().provider, stationBrain().model, activeProv()];')(
+    () => ({ getProv: () => live[0], getModel: () => live[1] }), heroRow === undefined ? undefined : { agents: () => [x, heroRow], currentAgent: () => open || heroRow });
+  A.ok(!/access\.agents/.test(stationui), 'nothing in Settings reads a crew list the app never passes');
+  A.ok(/\n    agents: \(\) => liveAgents\(\)\.map\(serializeAgentLite\),/.test(appjs) && /\n    currentAgent: \(\) => agent,/.test(appjs) && /model: a\.model, provider: a\.provider/.test(lift('serializeAgentLite')), 'the app hands out every agent with its model and provider');
+  A.ok(!/=== active && [^;]*getModel/.test(stationui), 'ACTIVE asks for the station\'s model, never the open chat\'s');
+  A.eq(brain({ id: 'agent', provider: 'codex', model: 'gpt-6-luna' }, ['groq', 'own'], x), ['codex', 'gpt-6-luna', 'codex'], 'the Overseer\'s pair, not the open specialist\'s');
+  A.eq(brain({ id: 'agent', provider: 'codex', model: '' }, ['groq', 'own'], x), ['codex', '', 'codex'], 'no model is not another agent\'s model');
+  A.eq(brain({ id: 'agent', provider: 'groq', model: '' }, ['groq', 'own'], x), ['groq', '', 'groq'], '…not even when that agent uses the same provider');
   A.eq(brain({ id: 'agent', provider: 'codex', model: '' }, ['codex', 'kept']), ['codex', 'kept', 'codex'], 'an older save that kept its model in the wire still shows it');
+  A.eq(brain({ id: 'agent', provider: 'codex', model: '' }, ['codex', 'kept'], follower), ['codex', 'kept', 'codex'], '…with a follower\'s chat open too');
   A.eq(brain(undefined, ['', '']), ['', '', 'openrouter'], 'before there is an Overseer: nothing chosen');
+}
+
+{ // A list that is confirmed later drops the station's model: with a follower's chat open that is the Overseer's to correct, not a pin on the follower
+  const dock = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'modeldock.js'), 'utf8');
+  const cut = n => { const a = dock.indexOf('  function ' + n + '('); return dock.slice(a, dock.indexOf('\n  }\n', a) + 5); };
+  const run = open => { const did = [];
+    new Function('normalizeProvider', 'catalogState', 'getModel', 'catalogEquivalent', 'clampEffortForModel', 'currentEffort', 'providerLabel', 'opts', 'App', 'Harness', cut('reconcileCurrentModel') + cut('settleStation') + '\nreconcileCurrentModel("groq", [{ id: "new" }]);')(
+      p => p, { groq: { confirmed: true } }, () => 'gone', () => 'new', e => e, () => 'medium', p => p, { apply: s => did.push('open agent ' + s.model) },
+      { currentAgent: () => open, setStationProvider: (p, m) => did.push('station ' + p + ' ' + m) }, { setProv() {}, setModel() {}, setReasoningEffort() {} });
+    return did; };
+  A.eq(run({ id: 'scout', model: null }), ['station groq new'], 'a follower on the line: the station\'s model is corrected');
+  A.eq(run({ id: 'own', model: 'gone' }), ['open agent new'], 'an agent with its own model: that one is');
+  A.eq(run({ id: 'agent', model: 'gone' }), ['open agent new'], 'the Overseer on the line: its own, as before');
 }
 
 A.report('station-default-wire.test');

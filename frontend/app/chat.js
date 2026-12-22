@@ -10462,7 +10462,7 @@ const Chat = (() => {
       if (back) load(back);
     }
     refreshWorkflowViews();
-    localLine('Started background workstream: ' + streamLabel(ws) + '.');
+    sayHere('Started background workstream: ' + streamLabel(ws) + '.');
   }
   // /goal <text>            — set + kick off an autonomous loop toward <text> on this stream
   // /goal (or /goal status)  — show the loop status
