@@ -161,16 +161,6 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game.active {
       }
       & :is(.crew-name, .crew-status, .crew-step, .crew-room, .cf-count) { text-shadow: none; }
     }
-    & :is(.cf-clip, .cf-page) { margin: 0; padding: 0; background: none; box-shadow: none; }
-    & :is(#ws-wrap #workstreams, .cf-page) > .ws-row {
-      border-radius: 0 !important;
-      & :is(.ws-title, .ws-meta, .cf-detail) { text-shadow: none !important; }
-      &:not(.attn).sel {
-        background: var(--vx-litg), linear-gradient(#fff3, transparent 48%),
-          linear-gradient(90deg, rgba(var(--ph-rgb), .43), rgba(var(--ph-rgb), .23)) !important;
-        & :is(.ws-title, .cf-detail, .ws-meta) { text-shadow: none !important; color: #fff !important; }
-      }
-    }
   }
   & #left #crew .cf-crown, & #chat-panel #comms-resizer { filter: none; }
 
