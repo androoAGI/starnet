@@ -109,9 +109,9 @@ async function prompt(id, params) {
   }
   if (/use it up/i.test(ordered)) { runCommand('call_u1', 'node charge-invoice.js'); return send({ jsonrpc: '2.0', id, error: { code: -32000, message: 'RESOURCE_EXHAUSTED: Gemini weekly quota used up' } }); }
   if (/what did I say/i.test(ordered)) { update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'I heard: ' + heard.join(' | ') } }); return send({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } }); }
-  if (text === 'unknown outcome') return send({ jsonrpc: '2.0', id, result: { stopReason: 'unknown' } });
-  if (text === 'end with no answer') return send({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } });
-  const crew = /\bcall ([a-z_]+)(?:\s+(\{.*\}))?/i.exec(text);
+  if (ordered === 'unknown outcome') return send({ jsonrpc: '2.0', id, result: { stopReason: 'unknown' } });
+  if (ordered === 'end with no answer') return send({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } });
+  const crew = /\bcall ([a-z_]+)(?:\s+(\{.*\}))?/i.exec(ordered);
   if (crew) {
     const server = mcpServers.find(x => x.name === 'starnet-crew');
     if (!server) { update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'no crew server' } }); return send({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } }); }
@@ -133,14 +133,14 @@ async function prompt(id, params) {
     update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'crew tools: ' + r.names.join(',') + ' · ' + crew[1] + ': ' + said + (r.result.isError ? ' [error]' : '') } });
     return send({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } });
   }
-  if (/quota/i.test(text)) return send({ jsonrpc: '2.0', id, error: { code: -32000, message: 'RESOURCE_EXHAUSTED: Gemini weekly quota used up' } });
-  if (/\bdie\b/i.test(text)) { update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'starting…' } }); setTimeout(() => process.exit(3), 20); return; }
-  if (/\bthink\b/i.test(text)) update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'hmm' } });
-  if (/read only/i.test(text)) {
+  if (/quota/i.test(ordered)) return send({ jsonrpc: '2.0', id, error: { code: -32000, message: 'RESOURCE_EXHAUSTED: Gemini weekly quota used up' } });
+  if (/\bdie\b/i.test(ordered)) { update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'starting…' } }); setTimeout(() => process.exit(3), 20); return; }
+  if (/\bthink\b/i.test(ordered)) update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'hmm' } });
+  if (/read only/i.test(ordered)) {
     update({ sessionUpdate: 'tool_call', toolCallId: 'call_r1', title: 'Read notes.txt', kind: 'read', status: 'pending', locations: [{ path: 'notes.txt' }] });
     update({ sessionUpdate: 'tool_call_update', toolCallId: 'call_r1', status: 'completed', content: [{ type: 'content', content: { type: 'text', text: 'hello from notes' } }] });
   }
-  if (/use a tool/i.test(text)) {
+  if (/use a tool/i.test(ordered)) {
     update({ sessionUpdate: 'tool_call', toolCallId: 'call_e1', title: 'Write hello.txt', kind: 'edit', status: 'pending', locations: [{ path: 'hello.txt' }], rawInput: { path: 'hello.txt', content: 'hi' } });
     const res = await ask('session/request_permission', { sessionId: session, toolCall: { toolCallId: 'call_e1', title: 'Write hello.txt', kind: 'edit', rawInput: { path: 'hello.txt' } },
       options: [{ optionId: 'allow-once', name: 'Allow', kind: 'allow_once' }, { optionId: 'allow-always', name: 'Always allow', kind: 'allow_always' }, { optionId: 'reject', name: 'Reject', kind: 'reject_once' }] });
@@ -151,7 +151,7 @@ async function prompt(id, params) {
     update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: chosen.startsWith('allow') ? 'Wrote hello.txt.' : 'I was not allowed to write hello.txt.' } });
     return send({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } });
   }
-  if (/\bwait\b/i.test(text)) {
+  if (/\bwait\b/i.test(ordered)) {
     update({ sessionUpdate: 'tool_call', toolCallId: 'call_w1', title: 'Run a long build', kind: 'execute', status: 'in_progress' });
     cancelTurn = () => send({ jsonrpc: '2.0', id, result: { stopReason: 'cancelled' } });
     return;

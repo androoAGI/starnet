@@ -14,7 +14,8 @@
      AgyCard.flowing()                          a sign-in is under way (the card stays open)
      AgyCard.wire(card, ui)                     the buttons' clicks; ui = { notify, sfx, openExternal, repaint, invalidate }
      AgyCard.setup(active, onReady, openExternal) shares the connection flow with first run
-   and chat.js, after a restart: AgyCard.closedRun(ws, run, reading, again) */
+   and chat.js, after a restart: AgyCard.closedRun(ws, run, reading, again)
+   It also files the station's sentence when Antigravity starts afresh in a long chat without its older messages. */
 'use strict';
 
 const AgyCard = (() => {
@@ -236,7 +237,19 @@ const AgyCard = (() => {
     return true;
   }
 
-  return { refresh, stat, html, flowing: () => flow.on, wire, setup, select, wake, talk, greeting, interview, closedRun,
+  /* A NEW SESSION THAT WAS NOT GIVEN THE WHOLE CHAT (sidecar/agy/recap.js): the chat says which messages Antigravity has, above its answer
+     and saved with it, so an answer that forgets an older one is no surprise. */
+  function startsAfresh(p) {
+    if (!p || p.reason !== 'new_session' || !p.note || !p.streamId || typeof Workstreams === 'undefined') return;
+    const ws = Workstreams.get(p.streamId);
+    if (!ws || !Array.isArray(ws.history)) return;
+    ws.history.push({ role: 'system', sys: true, content: String(p.note), ts: Date.now() });
+    if (typeof App !== 'undefined' && App.persist) App.persist();
+    if (Workstreams.activeId() === ws.id && typeof Chat !== 'undefined' && Chat.localLine) Chat.localLine(String(p.note));
+  }
+  if (typeof U !== 'undefined' && U.bus && U.bus.on) U.bus.on('agent.compact', startsAfresh);
+
+  return { refresh, stat, html, flowing: () => flow.on, wire, setup, select, wake, talk, greeting, interview, closedRun, startsAfresh,
     takeIntro: () => { const text = intro; intro = ''; return text; }, _state: () => ({ st, flow: Object.assign({}, flow, { timer: !!flow.timer }) }) };
 })();
 

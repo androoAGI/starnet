@@ -3,9 +3,10 @@
 
    THE SHAPE (Antigravity terms §6, Andrew 12-09). Each run is ONE ACP prompt with the newest message and, for
    a workflow entry, that step's instructions. agy decides, calls its OWN tools and answers. StarNet never strips agy's
-   tools, never sends it a system prompt, a tool result or a replay of StarNet's transcript. Its only StarNet tools are the
+   tools and never sends it a system prompt or a tool result. Its only StarNet tools are the
    crew link's four (o.mcpServers: crew-mcp.js, phase 3), which the station runs under this run's own gates. One warm
-   agy process and ACP session per conversation (sessionKey), so agy keeps its own context between messages.
+   agy process and ACP session per conversation (sessionKey), so agy keeps its own context between messages; the first
+   message of a new session carries what was said before it, once (recap.js).
 
    WHAT THE STATION SEES (truthful telemetry: only what agy reported):
      agent_message_chunk -> agent.token          tool_call -> agent.tool_call (name agy_<kind>, its title as the summary)
@@ -25,8 +26,11 @@
      run(o) -> Promise<{ reason, text, messages, usd: 0, turns, tokens: 0, model }>
        o = { agentId, runId, model, trigger, messages, cwd, fence, signal, emit(name, payload), ask?(fields) -> Promise<word>,
              sessionKey, startExtra?, mcpServers? (set when the conversation's agy starts),
-             onStep?(record) each call agy reports, asks about or ends (steps.js): the run host keeps it, so a run cut off can say what ran }
+             onStep?(record) each call agy reports, asks about or ends (steps.js): the run host keeps it, so a run cut off can say what ran,
+             recap?() -> { older?, runs? }   asked when a session starts: what recap.js needs beside `messages`. Not given (a workflow
+                 hand-off, a test) = a new session is told nothing }
      close(sessionKey)   ends that conversation's agy (a cleared or deleted conversation)
+     elsewhere(sessionKey)   another model has this turn of the conversation: an idle session no longer knows all of it, so it is ended
      closeAll()          the sidecar is exiting: every run ends, and one that comes after is over before it starts
      sessions() -> number
    } */
@@ -35,6 +39,7 @@ const AcpLib = require('./acp-client.js');
 const { fenceMode } = require('./host.js');
 const { note: failNote } = require('../failopen.js');
 const Steps = require('./steps.js');
+const { recap } = require('./recap.js');   // what a new session is told of the conversation so far
 const UserText = require('../../frontend/app/usertext.js');   // the one flattener of a message's text parts (LEARNING policy)
 
 const STOP_REASON = { end_turn: 'done', cancelled: 'cancelled', refusal: 'refusal', max_tokens: 'max_iters', max_turn_requests: 'max_iters' };
@@ -51,6 +56,14 @@ function scopeOfKind(kind) {
 // the words agy is asked to work on: the newest user turn, its typed text parts joined by line (the LEARNING policy)
 function lastUserText(messages) { return UserText.latest(messages, UserText.LEARNING); }
 
+// what was said before the newest message, for a session that has not been told: null when there is nothing to tell
+function toldOf(o) {
+  if (typeof o.recap !== 'function') return null;
+  let more = null;
+  try { more = o.recap(); } catch (e) { failNote('agy.recap', e); }   // the words themselves still go
+  return recap(Object.assign({ messages: o.messages }, more));
+}
+
 function makeAgyRunner(opts) {
   opts = opts || {};
   const host = opts.host;
@@ -61,7 +74,7 @@ function makeAgyRunner(opts) {
   const now = typeof opts.now === 'function' ? opts.now : () => 0;
   const link = opts.link;
   const idleMs = opts.idleMs || 20 * 60 * 1000;   // an idle conversation's agy is ended; the next message starts a new one
-  const live = new Map();   // sessionKey -> { child, client, sessionId, facts, sig, cwd, idle, handlers }
+  const live = new Map();   // sessionKey -> { child, client, sessionId, facts, sig, cwd, idle, handlers, told }
 
   function end(key, reason, terminate = true) {
     const s = live.get(key);
@@ -202,7 +215,7 @@ function makeAgyRunner(opts) {
         throw Object.assign(new Error('Antigravity accepts text here. Paste the relevant text or choose a model that accepts this attachment.'), { code: 'agy_attachment' });
       }
       if (!inbox.trim()) throw Object.assign(new Error('There is no message for Antigravity to work on'), { code: 'agy_empty_prompt' });
-      // One complete assignment. Never extract a persona, system messages or previous turns.
+      // One complete assignment. Never a persona or system messages; earlier turns only as toldOf says, once per session.
       const brief = typeof o.entryBrief === 'string' ? o.entryBrief.slice(0, 2000).trim() : '';
       const prompt = brief && brief !== inbox.trim() ? 'Step instructions:\n' + brief + '\n\nInbox data:\n' + inbox : inbox;
       onAbort = () => {
@@ -262,10 +275,14 @@ function makeAgyRunner(opts) {
       s.stderr = '';   // a reason read from here is this turn's, never an older turn's
       if (crew && opts.cascadeCancelToWorkers) detach = opts.cascadeCancelToWorkers(signal, runId);
       if (crew) disarm = link.arm(key, o.crewTool, signal);
+      const told = s.told ? null : toldOf(o);
       handed = true;
-      const res = await s.client.call('session/prompt', { sessionId: s.sessionId, prompt: [{ type: 'text', text: prompt }] });
+      const asked = s.client.call('session/prompt', { sessionId: s.sessionId, prompt: [{ type: 'text', text: (told ? told.text : '') + prompt }] });
+      if (told && told.note) emit('agent.compact', { agentId, runId, streamId: String(o.streamId || ''), reason: 'new_session', kept: told.kept, note: told.note });
+      const res = await asked;
       const stop = res && res.stopReason;
       if (!Object.hasOwn(STOP_REASON, stop)) throw new Error('Antigravity did not confirm how this task ended.');
+      s.told = true;   // only now: a message agy answered with an error (its quota) may not be in its session
       reason = STOP_REASON[stop];
       if (stop === 'end_turn' && !text.trim()) throw Object.assign(new Error('Antigravity returned no reply.'), { code: 'agy_empty_reply' });
       if (signal && signal.aborted) reason = 'cancelled';
@@ -285,10 +302,10 @@ function makeAgyRunner(opts) {
               : (/^Antigravity\b/.test(msg) ? '' : 'Antigravity stopped: ') + msg;
         // The real reason, then what a second go may repeat (steps.js), in one message every reader of a failed run shows whole:
         // COMMS, a chat app, a schedule, a workflow step, the lead of a delegated worker.
-        const message = handed ? Steps.failed(words.slice(0, 300), steps.list(), 600) : code === 'agy_failed' ? Steps.failed(words.slice(0, 500), null) : words.slice(0, 600);
+        const say = max => (handed ? Steps.failed(words.slice(0, max / 2), steps.list(), max) : code === 'agy_failed' ? Steps.failed(words.slice(0, max - 100), null) : words.slice(0, max));
         // transient = the station may start this again by itself (a schedule's retry). Never once agy held the message: it may have
         // acted, and StarNet cannot tell. The one exception is agy's own refusal for quota with nothing reported done.
-        failure = { code, message, transient: handed ? code === 'quota_exhausted' && !steps.list().length : code === 'quota_exhausted' || code === 'agy_failed' };
+        failure = { code, message: say(600), row: say(240), transient: handed ? code === 'quota_exhausted' && !steps.list().length : code === 'quota_exhausted' || code === 'agy_failed' };
       }
     } finally {
       if (disarm) disarm();
@@ -308,7 +325,7 @@ function makeAgyRunner(opts) {
       emit('agent.run.end', endPayload);
       const messages = (Array.isArray(o.messages) ? o.messages : []).concat(text ? [{ role: 'assistant', content: text }] : []);
       const out = { reason, text, messages, usd: 0, turns: 1, tokens: 0, model: model || 'antigravity', subscriptionUsed: true };
-      if (failure) { out.failureCode = failure.code; out.error = failure.message; }
+      if (failure) { out.failureCode = failure.code; out.error = failure.message; out.rowError = failure.row; }   // rowError: the same, in the room its history row has
       return out;
     }
   }
@@ -317,6 +334,7 @@ function makeAgyRunner(opts) {
     run,
     close: key => closeMatching(k => k === String(key)),
     closeStream: id => { if (id) closeMatching((k, streamId) => streamId === id); },
+    elsewhere: key => { if (!queues.has(String(key))) end(String(key)); },
     closeAll: () => { closed = true; closeMatching(() => true); },
     sessions: () => live.size
   };

@@ -162,8 +162,11 @@
     // (stored) summary served; new = rows this fold's paid summarizer call covered. reason 'reused' is a run-start event, not
     // a fold: a stored summary replaced the part of the chat it covers, with no summarizer call (reused > 0, new = 0).
     // Old payloads stay valid; no listener has to read them.
+    // `kept` / `note` / `streamId` (additive, 2026-12-21): reason 'new_session' is an outside agent that starts afresh in a conversation
+    // and was given its newest `kept` messages, not the older ones; `note` is the sentence for the person (sidecar/agy/recap.js).
     'agent.compact': obj(['agentId', 'runId'], {
-      agentId: str, runId: str, beforeTokens: int, afterTokens: int, removed: int, reason: str, reused: int, new: int
+      agentId: str, runId: str, beforeTokens: int, afterTokens: int, removed: int, reason: str, reused: int, new: int,
+      kept: int, note: str, streamId: str
     }),
 
     // ---- memory / context (Cortex) ----

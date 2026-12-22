@@ -2310,6 +2310,7 @@
           if (fed === 'token') { if (stream) stream.push(state.buf); }
           else if (fed === 'tool') noteToolStep();
           else if (name === 'agent.run.start') { state.runId = p.runId || state.runId; if (p.outside === true) noteOutside(p.runId || runId); }
+          else if (name === 'agent.compact') { if (lead && p.reason === 'new_session' && p.note) deliver(chatId, '↪ ' + p.note, runId, 'command').catch(swallow('channels.hub.newSession')); }   // what the outside agent no longer has
           else if (name === 'agent.run.error') { if (lead) { state.errMsg = p.message || 'run error'; state.transient = !!p.transient; } }
           else if (name === 'capdenied') state.errMsg = state.errMsg || ('no ' + (p.need || 'capability') + ' — ' + (p.reason || ''));
           else if (name === 'agent.run.end' && !lead) { if (typeof p.usd === 'number' && isFinite(p.usd)) state.usd = Math.max(state.usd || 0, p.usd); }

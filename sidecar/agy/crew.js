@@ -9,9 +9,9 @@
        + randomToken(), port(), nodeBin? to give agy the crew link (r.crewTool on each run)
      peekLatest() -> the newest crew's peek(), or null before one exists (provider readiness reads it with no boot-order hazard)
 
-   run(r) is ONE prompt to agy, which works with its OWN tools. StarNet's loop, tools, system prompt and transcript never
-   reach it (Antigravity terms §6: never "a raw model proxy for an external agent loop"). r carries the run host's own
-   facts, never a guess made here:
+   run(r) is ONE prompt to agy, which works with its OWN tools. StarNet's loop, tools and system prompt never
+   reach it (Antigravity terms §6: never "a raw model proxy for an external agent loop"); the words of the conversation do,
+   once, above the first message of a new agy session (recap.js). r carries the run host's own facts, never a guess made here:
      owner      the run may use the Commander's posture: not outside content started, not a group or non-owner sender,
                 not a remote machine, not taste-withheld (the run host computes it from its run policy)
      wholeHost  unrestrictedHostNow(): FULL ACCESS that reaches the whole computer
@@ -19,6 +19,7 @@
      root       the run's project folder ('' = none: agy works in the agent's own workspace folder)
      consent    THIS run's consent broker; humanCard the watched surface's card (o.loginPrompt), or null
      onStep     keeps what agy reports doing (steps.js), so a run that is cut off can say what had already run
+     recap      what a new agy session is told beside the run's messages (recap.js); asked for only when one starts
    The reach fence is StarNet's own posture: host-wide FULL ACCESS = agy never asks; FULL ACCESS fenced to a project = agy
    sandboxed with that folder; anything else, and every run that is not the owner's = ASK. An owner run's asks go through
    its consent broker as FRESH asks (once or deny, never a stored grant), so they follow the watched COMMS card, a delegated
@@ -114,6 +115,9 @@ function fenceOf(r) {
 let latest = null;
 function peekLatest() { return latest ? latest.peek() : null; }
 function closeStream(id) { if (latest && id) latest.closeStream(id); }
+// this turn of the agent's conversation goes to another model: agy's own session would miss it, so the next one starts told (recap.js)
+function elsewhere(agentId, streamId) { if (latest && streamId) latest.elsewhere(sessionKeyOf(agentId, streamId)); }
+const sessionKeyOf = (agentId, streamId) => JSON.stringify([agentId, streamId]);
 
 function makeAgyCrew(deps) {
   const d = deps || {};
@@ -162,11 +166,11 @@ function makeAgyCrew(deps) {
       try { d.fs.mkdirSync(cwd, { recursive: true }); } catch (e) { failNote('agy.workspace', e); }
     }
     // Without a conversation id there is no safe context to resume on the next task.
-    const sessionKey = r.streamId ? JSON.stringify([r.agentId, r.streamId]) : 'task|' + r.runId;
+    const sessionKey = r.streamId ? sessionKeyOf(r.agentId, r.streamId) : 'task|' + r.runId;
     let result;
     try {
       result = await runner.run({ agentId: r.agentId, runId: r.runId, model: r.model, trigger: r.trigger, entryBrief: r.entryBrief, messages: r.messages, cwd,
-        fence: fenceOf(r), signal: r.signal, emit: r.emit, ask: askOf(r), sessionKey, streamId: r.streamId, crewTool: r.crewTool, crewProfile: r.crewProfile, onStep: r.onStep });
+        fence: fenceOf(r), signal: r.signal, emit: r.emit, ask: askOf(r), sessionKey, streamId: r.streamId, crewTool: r.crewTool, crewProfile: r.crewProfile, onStep: r.onStep, recap: r.recap });
     } finally { if (!r.streamId) runner.close(sessionKey); }
     // what the plan has left after this run, as agy itself says it (SETTINGS › USAGE): never blocks the run's end
     auth.status(true).catch(e => failNote('agy.usage.after-run', e));
@@ -177,8 +181,8 @@ function makeAgyCrew(deps) {
   function shutdown() { auth.shutdown(); runner.closeAll(); }
 
   const serveCrew = (req, res) => (link ? link.serve(req, res) : false);
-  latest = { routes: auth.routes, status: auth.status, peek: auth.peek, run, serveCrew, shutdown, closeStream: runner.closeStream };
+  latest = { routes: auth.routes, status: auth.status, peek: auth.peek, run, serveCrew, shutdown, closeStream: runner.closeStream, elsewhere: runner.elsewhere };
   return latest;
 }
 
-module.exports = { makeAgyCrew, makeCrewLink, fenceOf, peekLatest, closeStream, CREW_PATH };
+module.exports = { makeAgyCrew, makeCrewLink, fenceOf, peekLatest, closeStream, elsewhere, CREW_PATH };
