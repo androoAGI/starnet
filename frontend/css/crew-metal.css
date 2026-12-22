@@ -51,12 +51,14 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
   }
   & #left.cf-on.cf-browse #cf-menu { padding-block: 14px 6px; }
   & #left.cf-on.cf-browse:not(.cf-projects) #cf-stack { padding-inline: var(--vx-gut); }
+  /* The chats behind the search box start on that gutter. Their screen has a second one of its own everywhere else. */
+  & #left.cf-on.cf-browse:not(.cf-projects,.cf-searching) #cf-stack { margin-inline: 0; & #workstreams { margin-inline: 0; } }
   & #left.cf-on #cf-stack #ws-search-results:not(:empty) {
     margin: 1px 4px 6px; background: var(--vx-lcd); box-shadow: var(--vx-well-shadow);
     border-radius: 9px; padding: 4px;
     & .ws-search-hit {
       padding: 8px; color: var(--deck-screen); line-height: 1.1;
-      & b, & small { white-space: normal; overflow-wrap: anywhere; display: block; }
+      & b, & small { display: block; }
       & small { color: var(--deck-muted); margin-top: 3px; }
       &:is(:hover,:focus-visible) { background: var(--vx-cap-hot); border-radius: 6px; }
     }
