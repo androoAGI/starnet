@@ -66,6 +66,7 @@ function rig() {
 }
 
 (async () => {
+  process.exitCode = 1;   // until the last line: a step that waits for ever would let node exit quietly
   // Proposals and cold tests never write. Continue requires review and
   // chains the server's exact approval, even after a later step fails.
   {
@@ -241,6 +242,35 @@ function rig() {
     }
     assert.equal(r.saves.length,0);
   }
+  // A reply that ended early is shown with the reason beside it: tests, next steps, coaching and proposals (0.17 review D2).
+  {
+    const cut='This reply was cut short: it reached its length limit. Ask for a shorter answer.';
+    const said=r=>(r.html().match(/role="alert">([^<]*)</)||[])[1];
+    const r=rig();
+    await r.open();
+    r.click('ref-try');
+    await r.answer('try',{name:'MIRA',out:'Half',approval:'one',cut});
+    assert.match(r.html(),/Half/);assert.equal(said(r),cut);
+    r.click('ref-tail');assert.equal(said(r),cut,'the half answer that would go on says so too');
+    r.click('ref-next');
+    await r.answer('next',{name:'NOVA',out:'Half of the next',approval:'two',cut});
+    assert.equal(r.calls.filter(c=>c.body.op==='next').length,1,'the step after a half answer waits for the person');
+    assert.match(r.html(),/Half of the next/);assert.equal(said(r),cut);
+    r.click('ref-tail');r.click('ref-next');
+    assert.equal((await r.answer('next',{name:'ORION',out:'Whole',approval:'three'})).previous,'Half of the next');
+    r.click('ref-chat');
+    r.send('Shorter');
+    await r.answer('coach',{out:'Half a reply',cut});
+    assert.equal(r.one('ic-status').textContent,cut);
+    r.one('ic-use').click();
+    await r.answer('propose',{out:'Add them and',cut});
+    assert.equal(said(r),cut,'a proposal that was cut says so before it is saved');
+    r.controller.edit('Add them and list them.');
+    assert.equal(said(r),undefined,'not once the person has written their own');
+    r.click('ref-try');
+    await r.answer('cold',{name:'MIRA',out:'Whole',approval:'four'});
+    assert.equal(said(r),undefined);
+  }
   // Stop after the first call was dispatched. Late completion cannot start a
   // second paid call, populate the draft or produce a job.
   {
@@ -260,12 +290,14 @@ function rig() {
     roster[2].model='text';roster[2].provider='custom';
     assert.equal(mixed.limit(steps),'','read the live roster again after a provider change');
     const sent=[];
-    const engine=factory.create({ui:{post:(_,b)=>new Promise(resolve=>sent.push({b,resolve}))},
+    const engine=factory.create({ui:{post:(_,b,signal)=>new Promise(resolve=>sent.push({b,resolve,signal}))},
       active:()=>true,paint(){},warn:assert.fail});
     const d={tasks:[{aid:'a',text:'First'},{aid:'b',text:'Second'},{aid:'',text:''}]};
     const pending=engine.run(d,'Inbox',1);
     assert.equal(sent[0].b.plan.length,2);
+    assert.equal(sent[0].signal.aborted,false);
     engine.cancel();
+    assert.equal(sent[0].signal.aborted,true,'Stop ends the call itself: the step can be tested again at once');
     sent[0].resolve({status:200,j:{ok:true,out:'Old answer',receipt:'r'}});
     await pending;
     assert.equal(sent.length,1);
@@ -279,8 +311,19 @@ function rig() {
     await current;
     assert.equal(engine.sample(d).body.inbox,'New Inbox');
     assert.equal(d.job,undefined);
+    // Half an answer is not handed to the next step unasked. What came is kept, with the reason.
+    const pair={tasks:d.tasks.slice(0,2)};
+    const half=engine.run(pair,'Third Inbox',1);
+    sent[3].resolve({status:200,j:{ok:true,out:'Half',cut:'cut short',receipt:'h',pass:'half'}});
+    await half;
+    assert.equal(sent.length,4);assert.equal(pair.i,0);
+    assert.deepEqual([pair.rehearsal.length,pair.rehearsal[0].out,pair.rehearsal[0].cut],[1,'Half','cut short']);
+    const rest=engine.run(pair,'Third Inbox',1,1);
+    assert.equal(sent[4].b.received,'Half','the person can go on from it');
+    sent[4].resolve({status:200,j:{ok:true,out:'Rest',receipt:'y'}});
+    await rest;
     engine.reset(d);
     assert.equal(engine.sample(d),undefined);
   }
-  console.log('workflow-improve.test: OK');
+  console.log('workflow-improve.test: OK'); process.exitCode = 0;
 })().catch(error => { console.error(error); process.exitCode = 1; });

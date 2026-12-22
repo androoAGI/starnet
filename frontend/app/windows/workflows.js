@@ -25,7 +25,7 @@ const WorkflowsWindow = (() => {
   const notify = (t, kind) => { try { const h = H(); if (h && h.notify) h.notify(t, kind || ''); } catch (_) {} };
   const api = p => ((typeof window !== 'undefined' && window.__STARNET_API__) ? window.__STARNET_API__ : '') + p;
   const getJSON = p => fetch(api(p), { cache: 'no-store' }).then(r => r.json().catch(() => null).then(j => ({ status: r.status, j })));
-  const postJSON = (p, b) => fetch(api(p), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b || {}) })
+  const postJSON = (p, b, signal) => fetch(api(p), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b || {}), signal })
     .then(r => r.json().catch(() => null).then(j => ({ status: r.status, j })));
   const stationOf = () => { try { return (typeof App !== 'undefined' && App.station) ? App.station() : null; } catch (_) { return null; } };
   const roster = () => { const h = H(); const a = h ? h.present : []; return (Array.isArray(a) ? a : []).filter(x => x && x.id); };

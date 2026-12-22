@@ -48,6 +48,7 @@ const WorkflowRehearsal=(()=>{
       const op=request;
       request=null;
       if(op?.live)void stop(op);
+      else op?.ctrl?.abort();   // the station ends the call when its page goes: a stopped reply is not written to its end, and the step is free again
     }
     function interrupt(){
       if(!request?.live)return false;
@@ -147,7 +148,7 @@ const WorkflowRehearsal=(()=>{
           !same(d,d.rehearsal[from-1].body.plan)))return warn('The workflow changed. Test from the Inbox again.');
       const issue=limit(steps.slice(from,to+1));
       if(issue)return warn(issue);
-      const op=request={d,to};
+      const op=request={d,to,ctrl:typeof AbortController==='function'?new AbortController():null};
       d.bad=false;d.note='';d.testTo=null;d.pick=false;d.follow=false;
       d.rehearsal=from?d.rehearsal.slice(0,from):[];d.showTest=true;d.mode='step';d.expanded=false;
       const valid=()=>request===op && active(d) && same(d,all);
@@ -156,11 +157,12 @@ const WorkflowRehearsal=(()=>{
           d.i=i;paint();
           const prev=d.rehearsal[i-1];
           const body={plan:steps,inbox,step:i,received:i?prev.out:inbox};
-          const res=await ui.post('/api/routing/improve',{op:'rehearse',...body,pass:prev?.pass});
+          const res=await ui.post('/api/routing/improve',{op:'rehearse',...body,pass:prev?.pass},op.ctrl?.signal);
           if(!valid())return;
           const r=res?.j;
           if(res?.status!==200 || !r?.ok || !r.receipt || !r.out)throw Error(r?.error||'No test reply. Try again.');
-          d.rehearsal.push({out:r.out,pass:r.pass,body:{...body,output:r.out,receipt:r.receipt}});
+          d.rehearsal.push({out:r.out,cut:r.cut,pass:r.pass,body:{...body,output:r.out,receipt:r.receipt}});
+          if(r.cut)break;   // the next step is not given half an answer unasked: Test remaining steps goes on from here
         }
       }catch(e){if(valid())warn(e.message||'Couldn’t finish the test.');}
       finally{if(request===op){cancel();paint();}}

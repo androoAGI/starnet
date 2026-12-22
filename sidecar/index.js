@@ -16395,7 +16395,7 @@ async function stationOneShot(prompt, tag, failLead) {
     : 'the station\'s spending cap is reached — raise it or resume spending, then ask again' };
   const reasoningEffort = resolveReasoningEffort(providerId, cfg.reasoningEffort);
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 120000);
+  const timer = improve ? null : setTimeout(() => ctrl.abort(), 120000);   // Improve times its own reply (refine-call.js LONGEST_MS)
   if (timer && timer.unref) timer.unref();
   stationOneShots.add(ctrl);
   const generationReceipt = makeGenerationReceipt(), noteGeneration = generationReceipt.begin();

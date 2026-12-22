@@ -480,7 +480,7 @@ async function exerciseStrip() {
     let reply;
     const hold=new Promise(resolve=>{reply=resolve;});
     const app=context.module.exports.create({...ui,S:state,open:v=>Object.assign(state,v),building:()=>false,
-      post:async(_,body)=>{await hold;return {status:200,j:{ok:true,receipt:'receipt',pass:'pass',out:'Rehearsed step '+body.step}};}});
+      post:async(_,body)=>{await hold;return {status:200,j:{ok:true,receipt:'receipt',pass:'pass',out:'Rehearsed step '+body.step,cut:body.step?'This reply was cut short: it reached its length limit.':undefined}};}});
     const html=()=>app.html(floor());
     app.loadLine(live,1,false,final.id);
     await new Promise(setImmediate);
@@ -498,6 +498,7 @@ async function exerciseStrip() {
     await pending;
     await new Promise(setImmediate);
     assert.match(html(),/Rehearsed step 1/);
+    assert.match(html(),/<footer><span role="status" class="ws-warn">This reply was cut short: it reached its length limit\.<\/span>/,'a test that ended early says so (0.17 review D2)');
     click(app,{strip:'final'});
     assert.match(html(),/Open last step/);
     assert.doesNotMatch(html(),/Text test only|Nothing delivered/,'a delivered job does not carry the test notice');
