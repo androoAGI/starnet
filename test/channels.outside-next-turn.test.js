@@ -488,6 +488,21 @@ const asked = p => p.runs.map(r => r.asked);
     p.runs[3].end('3'); await quiet(); A.eq(p.pending(), [], 'M: nothing is left'); p.hub.close();
   }
 
+  // ---- N. what the review of these fixes found ----
+  // a process that starts after an update kept these
+  const kept = async (secrets, texts, during) => {
+    const disk = memFs(), wait = { on: true }, p = boot(disk, { secrets }, { updating: () => wait.on }), sent = texts.map(t => (typeof t === 'string' ? dm(t) : t));
+    for (const m of sent) { p.hub.onInbound(m); await quiet(); }
+    if (during) await during(p, sent);
+    p.hub.close(); return { disk, sent, p };
+  };
+  const endAll = async (q, n) => { for (let i = 0; i < (n || 6); i++) { await quiet(); const r = q.runs.find(x => !x.over); if (r) r.end('ok'); } await quiet(); };
+  {
+    const { disk, sent } = await kept(agy(), ['one', 'two', 'three']), q = boot(disk), done = q.hub._internals.recoverInbox();
+    await waitFor(() => q.runs.length === 1, 'the first kept message');
+    q.hub.onInbound(fix(sent[1], 'two, corrected', 5)); await endAll(q); await done;
+    A.eq([asked(q), q.pending()], [['one', 'two, corrected', 'three'], []], 'N1: a kept message corrected while the one before it is worked on keeps its place'); q.hub.close();
+  }
   // ---- I. the line itself ----
   {
     let live = true;

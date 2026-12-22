@@ -410,7 +410,9 @@ function makeHubDelivery(ctx) {
     recovering = true;
     try {
       const waiting = new Set();   // chats whose deferred work stays, in order, behind a lane still over its mark
-      for (const it of ledger.pending(channel)) {
+      const seen = new Set();   // read again each time, in the ledger's order: a correction taken meanwhile has a receipt of its own, in the old one's place
+      for (let it; (it = ledger.pending(channel).find(r => !seen.has(r.id)));) {
+        seen.add(it.id);
         if (closed) break;
         // asked again before EACH replay: a replay starts a run, and its marks must reach the disk (a write that began
         // failing during an earlier replay holds the rest for the next pass)
