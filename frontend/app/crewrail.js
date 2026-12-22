@@ -627,7 +627,11 @@ const CrewRail = (() => {
     crown.dataset.tip='Station Overseer · Available in every room';
     crown.setAttribute('aria-hidden','true');
     crown.innerHTML=RailIcons.svg('crown');
-    label.after(crown);
+    // One piece with the name, so the crown gives way to it without pushing the live clock down.
+    const who=document.createElement('span');
+    who.className='cf-who';
+    label.before(who);
+    who.append(label,crown);
     row.setAttribute('aria-description','Station Overseer. Available in every room.');
   }
   let summary='';

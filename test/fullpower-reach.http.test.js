@@ -218,6 +218,11 @@ async function watchedWith(st, o, answer) {
     A.eq(accepted.agents.map(a => a.system), previous.agents.map(a => a.system), 'crew access leaves instructions untouched');
     A.ok((await crewPost(crewBody('open'))).status === 200, 'reselecting the current level needs no proof');
     A.eq(stored(), accepted, 'no duplicate write on reselect');
+    // the window then sends each agent's instructions rewritten for its new access (app.js restateAccess): no second question
+    const newText = now().map(r => Object.assign(rowOf(r), { system: 'You are ' + r.name + '.\n\nAUTHORITY — FULL POWER: work without asking.' }));
+    const rewritten = await st.call(st.API, 'POST', '/api/roster', { updatedAt: Date.now() + 60000, agents: newText, keepFull: CREW.map(r => r.id) });
+    A.ok(rewritten.status === 200 && !rewritten.body.clamped && !rewritten.body.profileClamped, 'the rewritten instructions are taken with no question at the desk: ' + JSON.stringify(rewritten.body));
+    A.ok(stored().agents.every(a => a.approvalMode === 'full' && /AUTHORITY — FULL POWER/.test(a.system)), 'and every agent keeps Full Access with them');
     await st.stop(); st = null;
     st = await station(ws, Object.assign({ STARNET_AUTHORITY_SEALED: '1', SKYNET_AUTHORITY_SEALED: '1' }, env), 'desktop');
     A.ok(now().every(r => r.approvalMode === 'full' && r.executionProfile === (r.id==='gear'?'station-gear':'this-computer')), 'the sealed mixed crew change survived a restart');

@@ -4037,9 +4037,10 @@ const WorldModel = (() => {
       return { ok: true };
     }
 
-    // Whole-layout changes use the same single-step history and invalidation as
-    // ordinary REFIT edits. Assemble and validate before touching the live doc.
-    function replaceLayout(layout) {
+    const startHistory = () => { undoStack.length = redoStack.length = 0; };   // UNDO starts here: what setup placed is not the person's edit
+    const asItCame = aid => { const came = makeStation(WorldModel.starterDoc()), floor = d => JSON.stringify([d.rooms, d.order, d.props, d.belts, d.edges, d.links, Object.assign({}, d.meta, { createdAt: 0 })]); if (aid) came.ensureWorkstation(aid); return floor(serialize()) === floor(came.serialize()); };
+    // Whole-layout changes use the same single-step history and invalidation as ordinary REFIT edits. Assemble and validate before touching the live doc.
+    function replaceLayout(layout, setup) {
       if (!layout || layout.schema !== 'starnet.station' || !Array.isArray(layout.props) || !layout.rooms) return fail('BAD_LAYOUT');
       const candidate = migrate(clone(layout));
       if (!candidate.order.length || new Set(candidate.props.map(p => p.id)).size !== candidate.props.length) return fail('BAD_LAYOUT');
@@ -4070,13 +4071,12 @@ const WorldModel = (() => {
       const next = makeStation(candidate);
       const owners = [...new Set(doc.props.filter(p => p.agentId).map(p => p.agentId))];
       for (const aid of owners) {
-        const placed = next.ensureWorkstation(aid);
-        if (!placed.ok) return placed;
+        const placed = next.ensureWorkstation(aid); if (!placed.ok) return placed;
       }
       const prepared = next.serialize();
       prepared.meta.createdAt = doc.meta.createdAt;
       for (const k of ['workflowDrafts','workflows']) { if (doc.meta[k]) prepared.meta[k] = clone(doc.meta[k]); else delete prepared.meta[k]; }
-      snapshot();
+      snapshot(); if (setup === true && asItCame(owners[0])) startHistory();   // nothing on the floor but what it came with (a reload empties the list, so its length says nothing)
       delete doc.meta.roomEquipment;
       restore(prepared);
       emit([], {global:true});
@@ -5054,7 +5054,7 @@ const WorldModel = (() => {
       // agent-bay binding queries
       propsByType, propsByAgent, pipelineEdges, setPipelineEdges, addPipelineEdge, removePipelineEdge, agentRoomId, bayObjects,
       capForProp: t => CAP_PROP_MAP[t] || null,   // a prop type's capability objectType (single source for the UI)
-      undo, redo, canUndo, canRedo, replaceLayout,
+      undo, redo, canUndo, canRedo, startHistory, replaceLayout,
       // projection + io
       projectGeometry, serialize, onChange,
       // the floor's explicit connections (world tiles), or null when not adopted — see LINKS above
