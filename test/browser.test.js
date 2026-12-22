@@ -1417,6 +1417,27 @@ function fakeDriver() {
         A.eq([R.submitted.length - n4, R.submitted.slice(-1)[0].target], [1, '_self'], 'the shim retargets with the NATIVE setAttribute it captured' + mode);
       }
     }
+    // A PAGE LEAVES FULLSCREEN (0.17.0 review, D11). document.exitFullscreen() gives a promise in every browser; the stand-in
+    // gave nothing, so a video player that waits for it, or adds .catch(), threw there and the rest of its code never ran.
+    for (const allow of [false, true]) {
+      const { ctx } = shimRealm(allow), mode = allow ? ' (popups adopted)' : ' (popups blocked)';
+      const ran = await vm.runInContext(`(async () => {
+        const seen = [], where = () => document.fullscreenElement ? 'full' : 'page';
+        document.dispatchEvent = e => { seen.push(e.type + ' ' + where()); return true; };
+        const player = new Element();
+        await player.requestFullscreen(); seen.push('entered ' + where());
+        document.exitFullscreen().catch(() => seen.push('refused'));
+        seen.push('next line'); await null;
+        await player.requestFullscreen(); await document.exitFullscreen(); seen.push('left ' + where());
+        return seen;
+      })()`, ctx).catch(e => 'the page stopped: ' + e.message);
+      A.eq(ran, ['fullscreenchange full', 'entered full', 'next line', 'fullscreenchange page', 'fullscreenchange full', 'fullscreenchange page', 'left page'], 'a page that waits for exitFullscreen() keeps running' + mode);
+      // the browser's own check before it opens a page: the page must hold exactly these stand-ins, none of them replaceable
+      const check = /const isolationCheckExpr = `([\s\S]*?)`;/.exec(T.makeCdpDriver.toString())[1].replace('${inputStateExpr}', 'globalThis.__STARNET_SYNTHETIC_INPUT__');
+      A.eq(vm.runInContext(check, ctx), { ready: true, error: null }, 'and the check made before each page still accepts it' + mode);
+      vm.runInContext('Document.prototype.exitFullscreen = () => {};', ctx);
+      A.eq([vm.runInContext(check, ctx).ready, vm.runInContext('typeof (document.exitFullscreen() || {}).then', ctx)], [true, 'function'], 'a page cannot swap it for its own' + mode);
+    }
   }
 
   // ---- the SESSION recovers ONCE from a closed tab 0 on navigate --------------------------------
