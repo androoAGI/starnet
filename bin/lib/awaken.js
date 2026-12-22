@@ -565,7 +565,9 @@ function makeAwakening(deps) {
       { label: 'Let’s talk it through — your goals, in depth', value: 'deep' }
     ] });
     if (pace.value === 'quick') return runQuickSetup();
+    const turnText = list => list.map(turn => 'Question: ' + turn.question + '\nAnswer: ' + (turn.helpRequested ? '[asked for help finding a starting point]' : turn.answer)).join('\n\n');
     if (ctx.agent.provider === 'antigravity') {
+      const told = [];
       await Agy.interview({
         depth: pace.value, alive: () => true, say: text => io.say([seg(text, 46, 0)]),
         send: directive => st.chat({ provider: 'antigravity', model: ctx.agent.model, directive, agyMeeting: true, ms: 90000 }),
@@ -574,7 +576,8 @@ function makeAwakening(deps) {
             optional: true, options: [{ label: 'Finish here', value: '', skip: true }], custom: true, build: () => null
           };
           const { text } = await askStep(Object.assign(step, { prompt: question }), { quietAck: true });
-          if (text && index) await upsertBelief('goals', { text, source: 'onboarding', weight: 'stated' });
+          // more about the mission they just gave ("about forty"), not goals of their own (the window's twin: onboarding.js)
+          if (text && index) { told.push({ question, answer: text }); await commit({ context: turnText(told) }); }
           return text;
         }
       });
@@ -605,7 +608,6 @@ function makeAwakening(deps) {
     if (openingAnswer.help) conversation.push({ question: opening.prompt, helpRequested: true });
     if (tuesdayT) conversation.push({ question: opening.prompt, answer: tuesdayT });
     let followupsLeft = loose ? 1 : FOLLOWUP_BUDGET;
-    const turnText = list => list.map(turn => 'Question: ' + turn.question + '\nAnswer: ' + (turn.helpRequested ? '[asked for help finding a starting point]' : turn.answer)).join('\n\n');
     while (conversation.length) {
       const reply = await mindWait(llm(W.buildDigReply({ tuesday: tuesdayT, conversation, name: ctx.agent.name, remaining: followupsLeft })), W.parseDigReply, DIG_PATTER, SYNTHESIS_MS);
       if (!reply) break;
