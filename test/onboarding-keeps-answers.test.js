@@ -7,6 +7,7 @@
    Each part below was seen in the running app first:
      B3  editing the suggested mission threw away every answer of the conversation.
      B4  a model that failed cost the answer: half a minute of "thinking", then setup began again without it.
+     B5  a goal typed in quick setup was swapped for "just exploring" when it sounded vague, and the talk dropped vague answers.
 
    The REAL dialogue.js, onboarding.js, wakemind.js, dossier stores and failure wording run on the small COMMS column, and every
    write goes through app.js's own applyAgentConfig. The person is driven through the controls on screen (type, press a key by its
@@ -35,7 +36,7 @@ function sit(disk, o) {
   o = o || {};
   disk.local = disk.local || {};
   const was = disk.save ? JSON.parse(disk.save) : { agent: { id: 'agent', name: 'NOVA', role: 'orchestrator' }, dossier: undefined };
-  const log = { calls: [], notices: [], armed: [], goals: [], postures: [] };
+  const log = { calls: [], notices: [], armed: [], goals: [], postures: [], said: [] };
   const bus = Object.assign(A.makeBus(), { off(ev, fn) { this._h[ev] = (this._h[ev] || []).filter(f => f !== fn); } });
   const s = station({
     globals: Object.assign({
@@ -84,7 +85,7 @@ function sit(disk, o) {
     keys: () => buttons().filter(b => !b.classList.contains('fnv-more')).map(b => b.textContent.replace(/^\d+\./, '')),
     screen: () => (s.panel() ? s.panel().textContent : ''),
     // read what is only said, up to the next question
-    readOn: async () => { for (let n = 0; n < 12 && s.panel() && s.panel().classList.contains('fnv-wait'); n++) { s.panel().dispatch('click'); await settle(); } },
+    readOn: async () => { for (let n = 0; n < 12 && s.panel() && s.panel().classList.contains('fnv-wait'); n++) { log.said.push(text('fnv-line')); s.panel().dispatch('click'); await settle(); } },
     press: async label => {
       const b = buttons().find(x => x.textContent.replace(/^\d+\./, '').startsWith(label));
       if (!b) { A.ok(false, 'no key “' + label + '” on: ' + me.screen()); return; }
@@ -249,6 +250,85 @@ const A1 = 'I write client updates by hand every Friday.', A2 = 'Three clients, 
     await t.press('Keep waiting');
     slowReply(); await t.settle();
     A.eq([t.question(), t.log.calls.length], [Q2, 1], 'B4: the late reply is used, and was asked for once');
+  }
+
+  /* ---------- B5. typed words stay as typed; only the explore choice means exploring ---------- */
+  const EXPLORING = require('../frontend/app/dossier.js').EXPLORING, VAGUE = 'I want to be more productive';
+  for (const words of [VAGUE, 'less chaos', 'Just trying it out', 'just exploring', 'getting organized', 'help me decide']) {
+    const t = await sit({}).begin();
+    await t.press('Quick setup');
+    await t.say(words);
+    A.eq([t.docs().purpose, t.goals()], [words, [words]], 'B5: “' + words + '” typed in quick setup is what the dossier holds');
+    A.eq(t.question(), 'while you’re away, how much should i run on my own?', 'B5: and setup goes on');
+  }
+  for (const words of ['idk', 'I’m not sure yet', 'no idea where to start', 'surprise me', 'skip']) {
+    const t = await sit({}).begin();
+    await t.press('Quick setup');
+    await t.say(words);
+    A.eq([t.docs().purpose, t.goals(), t.question()], ['', [], Q1], 'B5: “' + words + '” is no direction, so it is asked again and nothing is chosen for them');
+    A.eq(t.log.said.slice(-1), ['i need a direction here — even a rough one. “Just exploring” is fine too.'], 'B5: and the choice that means exploring is named');
+    await t.press('Just exploring');
+    A.eq([t.docs().purpose, t.goals()], [EXPLORING, []], 'B5: pressing it is what means exploring');
+  }
+  {
+    // the talk: a vague opening gets an example, and is kept beside the request it leads to
+    const t = await sit({}).begin();
+    await t.press('A short conversation');
+    await t.say(VAGUE);
+    A.eq([t.log.calls.map(c => c.kind), t.question()], [['example'], 'is there a jumble of things i could sort for you?'], 'B5: a vague answer gets an example');
+    await t.say('less stress');
+    await t.press('✎I have my own idea'); await t.say('Help me plan the week before a launch.');
+    await t.press('Keep this mission');
+    A.eq(t.docs().context, [VAGUE, 'less stress', 'Help me plan the week before a launch.'].join('\n\n'), 'B5: every answer is kept, in order');
+  }
+  {
+    // the model calls a clear answer exploring: that is the model's guess, not their choice
+    const t = await sit({}, { model: (kind, n) => kind === 'dig' && n === 1 ? { outcome: 'succeeded', text: 'EXPLORE: YES' } : undefined }).begin();
+    await t.press('A short conversation');
+    await t.say('I want my evenings back.');
+    A.eq(t.log.calls.map(c => c.kind), ['dig', 'example'], 'B5: so an example is shown');
+    await t.say('Help me plan the week before a launch.');
+    await t.press('Keep this mission');
+    A.eq(t.docs().context, 'I want my evenings back.\n\nHelp me plan the week before a launch.', 'B5: what they said first is kept all the same');
+  }
+  for (const [second, kept] of [['yes', true], ['less stress', true], ['just curious', true], ['not sure', false], ['skip', false]]) {
+    // a short answer to a follow-up is an answer: the model reads it, and it is kept
+    const t = await sit({}).begin();
+    await t.press('Let’s talk it through');
+    await t.say(A1); await t.say(second);
+    A.eq(t.log.calls.map(c => c.kind), ['dig', 'mirror'], 'B5: “' + second + '” ends the follow-ups');
+    A.eq(t.log.calls[1].directive.includes('Answer: ' + second), kept, 'B5: “' + second + '” ' + (kept ? 'reaches' : 'is no answer for') + ' the model');
+    await t.press('Skip for now'); await t.press('Keep this mission');
+    A.eq(t.docs().context, kept ? A1 + '\n\n' + second : A1, 'B5: “' + second + '” ' + (kept ? 'is in the dossier' : 'files nothing'));
+  }
+  {
+    // the model stops a talk that already has an answer: the last one is kept too
+    const t = await sit({}, { model: (kind, n) => kind === 'dig' && n === 2 ? { outcome: 'succeeded', text: 'EXPLORE: YES' } : undefined }).begin();
+    await t.press('Let’s talk it through');
+    await t.say(A1); await t.say(A2);
+    await t.press('Skip for now'); await t.press('Keep this mission');
+    A.eq(t.docs().context, A1 + '\n\n' + A2, 'B5: the answer the model could not place is kept');
+  }
+  for (const [words, accepted] of [['more time', true], ['just exploring', true], ['yes', false], ['not sure yet', false]]) {
+    const t = await sit({}).begin();
+    await t.press('A short conversation');
+    await t.say(A1); await t.say(A2); await t.press('Let me edit it');
+    await t.say(words);
+    A.eq(t.docs().purpose, accepted ? words : '', 'B5: “' + words + '” in the mission box ' + (accepted ? 'is the mission, as typed' : 'is no mission'));
+    if (!accepted) A.ok(/^give me a direction in your words/.test(t.question()), 'B5: and is asked again');
+  }
+  {
+    // the task they would hand over: vague or long, it is kept as they typed it
+    const LONG = 'Write to the mill about a fixed delivery day, ' + 'and ask them to confirm it by phone with the Monday driver, '.repeat(5) + 'then tell me.';
+    for (const task of ['less stress', LONG]) {
+      const t = await sit({}).begin();
+      await t.press('Let’s talk it through');
+      await t.say(A1); await t.press('Skip for now');
+      await t.press('none of these'); await t.say(task);
+      await t.press('Keep this mission'); await t.press('Wait for me'); await t.press('Not now');
+      A.eq(t.log.armed, [task], 'B5: the task they typed is their first task, whole');
+      A.ok(t.goals().concat(t.docs().context.split('\n\n')).includes(task), 'B5: and the dossier holds every word of it (' + task.length + ' letters)');
+    }
   }
   A.report('onboarding-keeps-answers');
 })().catch(e => { console.error(e && e.stack || e); process.exit(1); });

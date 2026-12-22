@@ -15,6 +15,7 @@ const Onboarding = (() => {
   let connectionFailed = false;
   let agyLead = false;
   let docs = null, filed = false;   // the lead's live files (opts.docs) + whether their answers were read back from them
+  let turns = [];   // what they said in this talk, in order: { question, answer } (aside = vague words the talk went past, task = one they typed to hand over)
 
   /* ---- audio arc: a heartbeat that finds its rhythm + a warming pad ----
      Self-scheduling and flag-gated with NO persistent nodes (each voice self-terminates), so teardown
@@ -384,11 +385,13 @@ const Onboarding = (() => {
 
   /* THEIR OWN WORDS, AS GIVEN (Andrew's decision, 2026-12-21): every answer goes into context.md, after whatever it already says,
      and only the file itself, read back, says it is there. The agent's guesses are never among them. */
-  const inFile = words => ('\n\n' + String((docs && docs.context) || '') + '\n\n').includes('\n\n' + words + '\n\n');
-  function fileAnswers(turns) {
-    const words = [...new Set(turns.map(t => t.answer).filter(Boolean))], missing = words.filter(w => !inFile(w));
+  const keep = turn => { turns.push(turn); return turn; };
+  const inFile = turn => ('\n\n' + String((docs && docs.context) || '') + '\n\n').includes('\n\n' + turn.answer + '\n\n')
+    || !!turn.task && typeof DossierStore !== 'undefined' && (DossierStore.beliefs?.('goals') || []).some(b => b.text === turn.answer);   // a typed task is a goal; one too long for that is filed here whole
+  function fileAnswers() {
+    const missing = [...new Set(turns.filter(t => !inFile(t)).map(t => t.answer))];
     if (missing.length && commit) commit({ context: [String((docs && docs.context) || '').trim(), ...missing].filter(Boolean).join('\n\n') });
-    filed = words.length > 0 && words.every(inFile);
+    filed = turns.length > 0 && turns.every(inFile);
   }
 
   // a truth clicks into place: rising bell, light lift, body flare, camera creep, heartbeat steadies.
@@ -440,7 +443,6 @@ const Onboarding = (() => {
         const unsureWhereToStart = !res.help && !/curious|explor|looking around/i.test(res.value);
         return { text:'', help:true, request:res.help ? '' : clipAnswer(res.value), explicit:!!res.help, unsureWhereToStart };
       }
-      if (s.presets && !res.skip && exploring(res.value)) res = {value:EXPLORING};
       // V3 §3/S1: a STEERING chip never answers. Picking one narrows the ask and opens the typed path — only
       // the Commander's OWN words can land (skipping the steer follow-up counts as a skip, writes nothing).
       const steerOpt = (!res.custom && !res.skip && res.label) ? (s.options || []).find(x => x && x.steer && x.label === res.label) : null;
@@ -456,10 +458,9 @@ const Onboarding = (() => {
       // A TYPED skip is a skip here too — every optional beat offers a "Skip for now" chip, so the word is the
       // vocabulary the flow teaches, and a typed one used to be committed as the Commander's own words at
       // weight 'stated' (and, on a config beat, built into the patch: a purpose of "skip"). Whole-answer match.
-      const isSkip = !!res.skip || res.value == null ||
-        (typeof Interview !== 'undefined' && Interview.isSkipAnswer ? Interview.isSkipAnswer(res.value) : String(res.value).trim() === '');
-      if (isSkip && !s.optional) {   // required step: never a dead pause — re-ask gently, never swallow the empty
-        await Dialogue.say([seg('i need a direction here — even a rough one.', 46, 320)]);
+      const isSkip = !!res.skip || res.value == null || skipped(res.value) || !!s.presets && noAnswer(res.value);
+      if (isSkip && !s.optional) {   // required step: never a dead pause — re-ask gently, never swallow the empty, never pick "exploring" for them
+        await Dialogue.say([seg('i need a direction here — even a rough one. “Just exploring” is fine too.', 46, 320)]);
         if (!running) return { text: '' };
         continue;
       }
@@ -548,6 +549,12 @@ const Onboarding = (() => {
       question:'is there something you’d like help putting into words?', hint:'An occasion or a rough draft…' }
   ];
   const exploring = text => unsure(text) || (typeof WakeMind !== 'undefined' && WakeMind.openEnded?.(text));
+  // Nothing to keep or to act on: a typed skip, "not sure yet", or the question handed back ("surprise me").
+  const noAnswer = text => skipped(text) || (typeof WakeMind !== 'undefined' && /^(?:unsure|yours)$/.test(WakeMind.vague?.(text) || ''));
+  // VAGUE WORDS ARE STILL THEIRS (0.17 review B5): "less chaos" or "just curious" is kept with the answers while the talk
+  // goes on looking for something to work on. Only a request for help is not one.
+  const wordsOf = a => a.text || (a.unsureWhereToStart ? '' : a.request) || '';
+  const aside = (question, a) => { const answer = wordsOf(a); if (answer && !noAnswer(answer)) keep({ question, answer, aside: true }); };
 
   // A hint can steer the next illustration without becoming a preference.
   // Keep the thread when the visitor cannot supply an example of their own.
@@ -597,7 +604,9 @@ const Onboarding = (() => {
         const text = clipAnswer(String(pick.value || '').trim());
         if (skipped(text)) break;
         remaining = Math.max(0, remaining - 1);
-        if (!exploring(text)) return {text, remaining, question:canReply ? example.question : 'what would you like to try?'};
+        const question = canReply ? example.question : 'what would you like to try?';
+        if (!exploring(text)) return {text, remaining, question};
+        aside(question, {text});
         previous = text;
         continue;
       }
@@ -653,6 +662,7 @@ const Onboarding = (() => {
     const postureStep = steps.find(x => x.posturePreset) || null;
 
     const interviewOnly = !!(options && options.interviewOnly);
+    turns = [];
     quickTotal = 0;   // only the quick path numbers its questions
     const quickN0 = quickCount(postureStep);
     const quickSays = (COUNT_WORD[quickN0] || String(quickN0)) + (quickN0 === 1 ? ' question' : ' questions');
@@ -733,6 +743,7 @@ const Onboarding = (() => {
     // meeting. Neither a question nor a demonstration describes the user.
     let first = await askStep(opening, { quietAck:true });
     if (!running) return;
+    if (exploring(wordsOf(first))) aside(opening.prompt, first);
     const finishExploring = sample => interviewOnly ? undefined : exploreFirst(postureStep, sample);
     if (first.help && !first.explicit && first.unsureWhereToStart && !guided) {
       stage('GET ACQUAINTED', 'Find a starting point');
@@ -745,11 +756,12 @@ const Onboarding = (() => {
       }, {quietAck:true});
       followupsLeft--;
       if (!running) return;
+      if (exploring(wordsOf(first))) aside('what would you like to try?', first);
     }
     if (first.sample || (!first.text && !first.help)) return finishExploring(first.sample);
 
     let tuesdayT = '', digT = '', previous = '', fromExample = false;
-    const conversation = [];
+    const conversation = [];   // the answers with something to work on: what the model is asked about
     const retell = () => {   // what the model is told they said (an answer can be corrected after a failed reply)
       tuesdayT = conversation[0].answer;
       digT = conversation.slice(1).map(t => 'Question: ' + t.question + '\nAnswer: ' + t.answer).join('\n\n');
@@ -766,13 +778,13 @@ const Onboarding = (() => {
         show = false;
       }
       const question = first.question || opening.prompt;
-      const candidate = {question, answer:first.text};
+      const candidate = keep({question, answer:first.text});
       const reply = followupsLeft && brainReady() ? await think(candidate, previous, () => llmCall(WakeMind.buildDigReply({
         tuesday:tuesdayT || candidate.answer, conversation:[...conversation,candidate], name:NAME, remaining:followupsLeft
       })), WakeMind.parseDigReply, 'thinking it through', PAIN_REPLY_MS) : null;
       if (!running) return;
-      if (reply?.explore) {
-        if (conversation.length) break;
+      if (reply?.explore && !conversation.length) {
+        candidate.aside = true;   // the model found nothing to work on in it yet; their words stay
         show = true;
         continue;
       }
@@ -791,7 +803,14 @@ const Onboarding = (() => {
         options:[{ label:'Skip for now', value:'', skip:true }], build:()=>null
       }, {quietAck:true});
       if (!running) return;
-      if (!first.text || exploring(first.text)) break;
+      const said = wordsOf(first);
+      if (!said || WakeMind.vague?.(said) === 'unsure') break;
+      if (exploring(said)) {   // "yes", "less stress": a short answer ends the follow-ups, and it counts
+        conversation.push(keep({question:reply.ask, answer:said}));
+        previous = said;
+        retell();
+        break;
+      }
     }
     if (!running) return;
     // the requests below are about the whole talk: if one gets no reply, the last question comes back with its answer
@@ -865,9 +884,9 @@ const Onboarding = (() => {
           if (!running) return;
           const said = (!f.skip && f.value != null) ? String(f.value).trim() : '';
           // this box bypasses askStep, so it gets askStep's two guards here: a no-word reply is a non-answer, and a wall is clipped
-          const t = said && !skipped(said) && !exploring(said) ? clipAnswer(said) : '';
+          const t = said && !noAnswer(said) ? clipAnswer(said) : '';
           if (t) {
-            grabbedMove = t;
+            grabbedMove = keep({question:'what would you actually hand me?', answer:t, task:true}).answer;
             bumpTruth();
           }
         }
@@ -887,10 +906,11 @@ const Onboarding = (() => {
     const synPending = !connectionFailed && brainReady() && !direct;
     // what they picked or typed as a first task belongs to whichever mission they end on, like their answers
     const fileTalk = () => {
-      fileAnswers(conversation);
-      if (!grabbedMove || typeof DossierStore === 'undefined' || !DossierStore.upsert) return;
-      const text = firstTask ? 'Chose this first draft for review: “' + grabbedMove + '”' : grabbedMove;
-      DossierStore.upsert('goals', {text,source:'onboarding',weight:firstTask?'synth':'stated'});
+      if (grabbedMove && typeof DossierStore !== 'undefined' && DossierStore.upsert) {
+        const text = firstTask ? 'Chose this first draft for review: “' + grabbedMove + '”' : grabbedMove;
+        DossierStore.upsert('goals', {text,source:'onboarding',weight:firstTask?'synth':'stated'});
+      }
+      fileAnswers();
     };
     if (direct || synPending) {
       if (direct) stage('YOUR REQUEST', 'In your words');
@@ -938,7 +958,7 @@ const Onboarding = (() => {
           });
           if (!running) return;
           if (own && own.skip && own.value === 'keep') break;
-          if (own && !own.skip && !skipped(own.value) && !exploring(own.value)) {
+          if (own && !own.skip && !noAnswer(own.value)) {
             purposeT = clipAnswer(String(own.value).trim());
             break;
           }

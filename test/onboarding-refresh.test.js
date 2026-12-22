@@ -245,8 +245,10 @@ async function quickRun(answers, stopAt, wake = false, mind = null, receipts = [
   const mixed='I don’t know how to get my game in front of players.';
   const named=await quickRun([{value:'loose'},{value:mixed},{skip:true},{value:'yes'},{value:'wait'}],null,false,mind);
   assert(named.writes.some(p=>p.context===mixed),'uncertainty within a substantive answer is preserved');
-  const justLooking=await quickRun([{value:'quick'},{value:'idk',custom:true},{value:'wait'}]);
-  assert.equal(justLooking.prompts.length,3);
+  // a typed "idk" is not the explore choice: the question is asked again, and only that choice means exploring (0.17 review B5)
+  const justLooking=await quickRun([{value:'quick'},{value:'idk',custom:true},cfg=>cfg.options.find(o=>o.label==='Just exploring'),{value:'wait'}]);
+  assert.equal(justLooking.prompts.length,4);
+  assert.equal(justLooking.prompts[2].lines[0].text,justLooking.prompts[1].lines[0].text);
   assert(!justLooking.beliefs.length && justLooking.writes[0].purpose.includes('discover'));
   const skip=await quickRun([{value:'loose'},{skip:true},{value:'yes'},{value:'wait'}],null,false,mind);
   assert(!skip.calls.some(c=>c.includes('THE TUESDAY')),'a skip is not a request for help');
