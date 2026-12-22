@@ -512,7 +512,7 @@ const WorkflowStrip = (() => {
       const missing=d.tasks.find(t=>!R.desk(st,t.aid));
       // Losing a computer must not strand the workflow's conveyor or its schedule.
       const plan=physical && missing
-        ? {ok:false,msg:'Assign '+name(missing.aid)+' a computer or workstation in Build to use this conveyor.'}
+        ? {ok:false,msg:needsDesk('Assign '+name(missing.aid)+' a computer or workstation in Build to use this conveyor.','‹ Steps, then ')}
         : R.preview(st,env(),reusable(l) && !d.dirty ? l.route.row:d,d.key || R.key(),physical);
       floorReview={plan,physical};
       d.bad=false;d.note='';page='floor';
@@ -717,6 +717,14 @@ const WorkflowStrip = (() => {
       }
       return null;
     }
+    // The button in that notice, in the words it shows.
+    const deskKey=issue=>(issue.bays.find(b=>b.p.id===d.homePick) || issue.bays[0])?.choice.label ||
+      (issue.manual?'Place in Build':'+ Place desk');
+    // Nothing runs while an agent has no computer. Say who, and name the button on this page that fixes it.
+    function needsDesk(otherwise,first='') {
+      const issue=homeIssue(floor().st);
+      return issue?name(issue.aid)+' needs a '+(issue.bays.length?'computer':'desk')+'. Press '+first+deskKey(issue)+'.':otherwise;
+    }
     function homeBanner(issue,st) {
       if(!issue) return '';
       const {i,aid,bays}=issue;
@@ -726,7 +734,7 @@ const WorkflowStrip = (() => {
           (i===d.i?'':'Step '+(i+1)+' · ')+name(aid)+' needs a desk in '+roomName(d.room)+'. Enabled schedules may run.';
         return '<div class="ws-need ws-home" role="status"><span>'+esc(text)+'</span>'+
           '<button type="button" data-strip="'+(manual?'build-desk':'place-desk')+'" data-operator="'+esc(aid)+'" data-room="'+esc(d.room)+
-          '" data-step="'+i+'" data-seq="'+st.getSeq()+'">'+(manual?'Place in Build':'+ Place desk')+'</button></div>';
+          '" data-step="'+i+'" data-seq="'+st.getSeq()+'">'+deskKey(issue)+'</button></div>';
       }
       const selected=bays.find(b=>b.p.id===d.homePick) || bays[0];
       const {p,choice}=selected;
@@ -934,7 +942,7 @@ const WorkflowStrip = (() => {
       const webNote=webRecord && !demo() ? !proof || proof.loading ? 'Checking web activity…' :
         proof.web ? 'Web results recorded.' : 'No web results verified. Check access before relying on this answer.' : '';
       const hint=!auto() || timing || live || preview || issue?'':update?'Steps changed':routine && d.dirty?'Review future runs when you save.':
-        reusable(l) && !l.ready.ready?'Assign each agent a computer or workstation in Build.':
+        reusable(l) && !l.ready.ready?needsDesk('Assign each agent a computer or workstation in Build.','Back, then '):
         l?.route?.displaced?'Layout blocked. Using animated handoffs.':'';
       const deskNote=d.deskStatus && d.deskStatus.seq===f.st.getSeq() && d.deskStatus.message;
       const tested=!testing() && trials?.sample(d);
@@ -1031,7 +1039,7 @@ const WorkflowStrip = (() => {
         const l=save(false,true,false,approved);
         if (!l) return;
         const row=l.route.row;
-        const message=!l.ready.ready?'Saved in Work. Assign the missing computer before running.':
+        const message=!l.ready.ready?'Saved in Work. '+needsDesk('Assign the missing computer before running.'):
           shapeChanged(l,d.tasks.length)?'Steps changed · Update conveyor':l.route.displaced?'Saved. Layout blocked. Using animated handoffs.':
           l.route.physical?'Saved. Kept the conveyor.':'Saved in Work. No floor changes.';
         return saved(l.key,{workflow:row,message},l.roomId);
@@ -1054,7 +1062,7 @@ const WorkflowStrip = (() => {
       const st=floor().st,e=env(),problem=M.validate(d,e);
       if (problem) { warn(problem); return null; }
       const missing=d.tasks.find(t=>!R.desk(st,t.aid));
-      if (missing && (once || S.when)) {warn('Assign '+name(missing.aid)+' a computer first.'); return null;}
+      if (missing && (once || S.when)) {warn(needsDesk('Assign '+name(missing.aid)+' a computer first.',S.when?'CANCEL, then ':'')); return null;}
       const prev=line();
       if (d.key && (!prev?.route || JSON.stringify(prev.route.row)!==d.routeVersion)) {warn('This workflow changed. Reopen it in Work.');return null;}
       if (d.pendingId && !M.pending(st).some(p=>p.id===d.pendingId && JSON.stringify(p)===d.pendingVersion)) {
@@ -1123,14 +1131,14 @@ const WorkflowStrip = (() => {
         // require unfinished downstream steps. Give the prefix a one-off route.
         const e=env(),key=R.key();
         const unseated=tasks.find(t=>!R.desk(st,t.aid));
-        if(unseated)return warn('Choose a workstation for '+name(unseated.aid)+' first.');
+        if(unseated)return warn(needsDesk('Choose a workstation for '+name(unseated.aid)+' first.'));
         const res=R.change(st,e,{name:d.name,title:M.description(tasks),room:d.room,tasks},'once',key);
         if(!res.ok)return warn(res.msg||'Could not prepare the test.');
         finish=()=>{R.finish(st,e.Pipeline,key);ui.sync();};
         l=lineOf(floor(),key);
         ui.sync();
       } else if(d.dirty)return warn('Save the conveyor changes before running a live test.');
-      if(!l || !l.ready?.ready){finish?.();return warn('Check the step assignments before testing.');}
+      if(!l || !l.ready?.ready){finish?.();const why='Check the step assignments before testing.';return warn(auto()?needsDesk(why):why);}
       return trials.live(d,input,d.i,l,finish);
     }
     function run(confirm=false) {
@@ -1429,7 +1437,7 @@ const WorkflowStrip = (() => {
           page='';
           const error=M.validate(d,env());
           if (error) return warn(error);
-          if (homeIssue(floor().st)) return paint();
+          if (homeIssue(floor().st)) return warn(needsDesk());
           return ui.beginTime(d);
         }
         if (b.dataset.act==='save-time') {

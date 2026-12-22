@@ -2,7 +2,7 @@
 /* test/helpers/work-window.js: the real WORK window (windows/workflows.js) with the real Work view (workflowstrip.js) in it, on
    the seeded station. The page is a small real HTML tree, so a test reads what is on screen and presses what a person presses.
 
-     const w = require('./helpers/work-window')({ globals, now });
+     const w = require('./helpers/work-window')({ globals, scripts: ['workflowrehearsal'] });   more of the page, when a test needs it
      w.save('Weekly triage', [{ aid, text }], mode?)   a workflow made in Work, straight into the station's plan
      w.place('Weekly digest', [{ aid, text }])         a conveyor on the floor, in the first room with space
      w.jobs.set(id, record)                            what /api/line-jobs/<id> answers (its transcript turns: w.said[runId])
@@ -116,10 +116,10 @@ function page(html = '') {
 }
 
 /* ---- the window, on a station of its own ---- */
-let seed = null, scripts = null;
+let seed = null;
+const scripts = new Map(), script = f => scripts.get(f) || scripts.set(f, new vm.Script(fs.readFileSync(path.join(APP, f + '.js'), 'utf8'), { filename: f + '.js' })).get(f);
 module.exports = function workWindow(opts = {}) {
   seed ||= JSON.stringify(require('../../dev/seed-living-repeat').fixture({ prewired: false }));
-  scripts ||= ['workhome', 'workflowstrip', 'windows/workflows'].map(f => new vm.Script(fs.readFileSync(path.join(APP, f + '.js'), 'utf8'), { filename: f + '.js' }));
   const demo = JSON.parse(seed);
   const env = { WorldModel: m('worldmodel'), Pipeline: m('pipeline'), WorkflowLine: m('workflowline'), LineLayout: m('linelayout'),
     LineEdit: m('lineedit'), RoomStyles: m('roomstyles'), PropSprites: m('propsprites'), builder: m('stationbuilder'),
@@ -177,7 +177,7 @@ module.exports = function workWindow(opts = {}) {
     World: { syncPlan: () => Promise.resolve({ errors: [] }), bayLive: () => null }, ReturnStore: { foldRow: () => true, pendingRows: () => [] }, fetch: request,
     CloudSave: { flushForUpdate: async () => ({ ok: true }) }, ...opts.globals });
   require('./frontend-esc').installEsc(ctx);
-  for (const script of scripts) script.runInContext(ctx);
+  for (const f of [...opts.scripts || [], 'workhome', 'workflowstrip', 'windows/workflows']) script(f).runInContext(ctx);
   const win = ctx.module.exports, S = win._state;
   const $ = q => shell && shell.querySelector(q);
   const words = el => el.textContent.replace(/\s+/g, ' ').trim();
