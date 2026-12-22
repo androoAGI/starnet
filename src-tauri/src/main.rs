@@ -111,6 +111,8 @@ struct AppState {
     startup_reveal: window_visibility::StartupReveal,
     // Pauses the crash guardian while an explicit restart/reset owns the child lifecycle.
     recovery_in_progress: AtomicBool,
+    // Held while ERASE EVERYTHING runs: a quit waits for it (wait_for_erase).
+    erase_hold: erase_all::EraseHold,
     // Flipped true the instant the app starts exiting, so the guardian thread stops
     // respawning the sidecar during an intentional quit.
     shutting_down: AtomicBool,
@@ -1010,6 +1012,7 @@ fn main() {
                 close_exit_pending: AtomicBool::new(false),
                 startup_reveal: window_visibility::StartupReveal::new(start_minimized),
                 recovery_in_progress: AtomicBool::new(false),
+                erase_hold: erase_all::EraseHold::default(),
                 shutting_down: AtomicBool::new(false),
                 guardian: Mutex::new(GuardianStatus::default()),
                 webview_rebuilding: AtomicBool::new(false),

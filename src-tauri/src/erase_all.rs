@@ -21,8 +21,48 @@
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 const OWNED_NAMES: [&str; 3] = ["ai.skynet.harness", "starnet", "skynet"];
+
+/// An erase a quit cuts short stays half done: nothing on the next launch finishes it. The erase holds this while it
+/// runs, and a full quit waits for it (sidecar_supervisor.rs wait_for_erase).
+#[derive(Default)]
+pub struct EraseHold(AtomicBool);
+
+pub struct Erasing<'a>(&'a AtomicBool);
+
+impl Drop for Erasing<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+
+impl EraseHold {
+    pub fn begin(&self) -> Erasing<'_> {
+        self.0.store(true, Ordering::SeqCst);
+        Erasing(&self.0)
+    }
+
+    pub fn running(&self) -> bool {
+        self.0.load(Ordering::SeqCst)
+    }
+
+    /// Blocks until the erase is over. False = it was still running after `limit`: the quit goes ahead, and nothing
+    /// waits for that erase again.
+    pub fn wait(&self, limit: Duration) -> bool {
+        let until = Instant::now() + limit;
+        while self.running() {
+            if Instant::now() >= until {
+                self.0.store(false, Ordering::SeqCst);
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        true
+    }
+}
 
 /// Everywhere the local voice-model download can be: the root it lands in now, then the root an older build left it in
 /// (Linux never moved, so it has one). `platform` is `std::env::consts::OS` and `var` reads one environment variable.
@@ -297,6 +337,45 @@ mod tests {
                 .map(|d| d.as_nanos())
                 .unwrap_or(0)
         ))
+    }
+
+    #[test]
+    fn a_quit_waits_until_the_erase_is_over() {
+        let hold = std::sync::Arc::new(EraseHold::default());
+        let erase = hold.clone();
+        let (begun, started) = std::sync::mpsc::channel();
+        let deletions = std::sync::Arc::new(AtomicBool::new(false));
+        let finished = deletions.clone();
+        let worker = std::thread::spawn(move || {
+            let _erasing = erase.begin();
+            begun.send(()).unwrap();
+            std::thread::sleep(Duration::from_millis(300));
+            finished.store(true, Ordering::SeqCst);
+        });
+        started.recv().unwrap();
+        assert!(hold.running());
+        assert!(hold.wait(Duration::from_secs(30)));
+        assert!(
+            deletions.load(Ordering::SeqCst),
+            "the quit went ahead before the erase had finished"
+        );
+        assert!(!hold.running());
+        worker.join().unwrap();
+    }
+
+    #[test]
+    fn a_quit_never_waits_without_an_erase_and_gives_up_on_a_stuck_one_once() {
+        let hold = EraseHold::default();
+        let start = Instant::now();
+        assert!(hold.wait(Duration::from_secs(30)));
+        assert!(start.elapsed() < Duration::from_secs(5));
+
+        let _stuck = hold.begin();
+        assert!(!hold.wait(Duration::from_millis(120)));
+        // the same quit asks again on its way out: no second wait
+        let again = Instant::now();
+        assert!(hold.wait(Duration::from_secs(30)));
+        assert!(again.elapsed() < Duration::from_secs(5));
     }
 
     #[test]
