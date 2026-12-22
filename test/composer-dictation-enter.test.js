@@ -151,6 +151,19 @@ const SHOWN = 'book the venue', WHOLE = 'book the venue for the twelfth';
     p.document.getElementById('chat-mic').click(); p.mic().hear('/help'); await enter(p); await p.mic().finish('/help');
     A.eq([said(p), p.pills()], [[], []], 'a command is not a message');
     A.ok(p.lines().filter(t => /\/help|commands/i.test(t)).length > 0, 'it runs: ' + p.lines().slice(-1));
+    { // a command you dictate runs with all of its words, or not at all
+      const dictate = async (shown, before) => {
+        const q = await open(), w = q.chat('Numbers', 'agent'), other = q.chat('Trip', 'mira'); await q.go(w);
+        q.document.getElementById('chat-mic').click(); q.mic().hear(shown); await enter(q);
+        A.eq([q.box(), said(q), !!w.goalLoop], ['', [], false], 'a dictated command waits for its last words');
+        if (before) await before(q, other); return { q, w };
+      };
+      const GOAL = '/goal tidy my downloads', ALL = GOAL + ' but delete nothing';
+      { const { q, w } = await dictate(GOAL); await q.mic().finish(ALL); await q.settle(); A.eq([w.goalLoop && w.goalLoop.goal, q.box()], [ALL.slice(6), ''], 'the goal is all of what you said'); }
+      { const { q, w } = await dictate(GOAL); await q.mic().finish(''); await q.settle(); A.eq([!!w.goalLoop, q.box()], [false, GOAL], 'no more words come: half a command does not run, it is back in the box'); }
+      { const { q, w } = await dictate(GOAL, q => { q.type('wait'); }); await q.mic().finish(ALL); await q.settle(); A.eq([!!w.goalLoop, q.box()], [false, ALL + '\nwait'], 'you typed on: the command is back in the box, ahead of that'); }
+      { const { q, w } = await dictate(GOAL, (q, other) => q.go(other)); await q.settle(); A.eq([!!w.goalLoop, q.box()], [false, ''], 'another chat was opened: no goal starts in either'); await q.go(w); A.ok(q.box().startsWith(GOAL), 'and the command waits in its own chat: ' + q.box()); }
+    }
     for (const heard of ['stop voice mode', '']) {
       const q = await open(), w = q.chat('Numbers', 'agent'); await q.go(w); await q.attach('plan.txt');
       q.Voice.toggleVoiceMode(); await q.settle(); q.mic().hear('stop voice mode'); await enter(q);

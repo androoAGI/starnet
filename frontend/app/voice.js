@@ -2107,7 +2107,7 @@ const Voice = (() => {
     const e = entered; if (!e) return;
     entered = null; clearTimeout(e.timer);
     sentThisListen = true; emptyStreak = 0; micErrStreak = 0;
-    if (said) e.words = said;
+    if (said) { e.words = said; e.whole = true; }   // whole: the last words are in (else they are the ones that were shown)
     if (spokenExit(e.words)) e.words = null;
     e.over = true; if (e.go) e.go(e.words);
   }

@@ -1606,6 +1606,15 @@ const Chat = (() => {
     if (r.error) localLine(r.error);
     return r.ok;
   }
+  // a "/command" line, as it stands in the box
+  function enterCommand(t) {
+    recordSent(t);   // history records commands too, like a shell
+    const cmd = commandFromLine(t);
+    closeSlash();
+    if (cmd) { runSlash(cmd); return; }
+    const nm = (t.match(/^\/(\S+)/) || ['', ''])[1];
+    localLine('Unknown command: /' + nm + '. Type "/" to browse commands, or /help.');
+  }
   // Enter and Send share the same path, including uploads, slash commands and busy queues.
   async function submitComposer() {
     const heard = typeof Voice !== 'undefined' && Voice.finishTake ? Voice.finishTake() : null;   // the words in the box are still being heard: the rest of them follows
@@ -1614,13 +1623,16 @@ const Chat = (() => {
     const hasStaged = pendingAtts.length > 0;   // ANY staged file (uploading or ready) makes this a valid send
     if (!t && !hasStaged) return;
     // A command-shaped first token dispatches locally. A path like /etc/hosts remains chat.
-    if (t && /^\/[a-z][\w-]*(?:\s|$)/i.test(t)) {
-      recordSent(t);   // history records commands too, like a shell
-      const cmd = commandFromLine(t);
-      closeSlash();
-      if (cmd) { runSlash(cmd); return; }
-      const nm = (t.match(/^\/(\S+)/) || ['', ''])[1];
-      localLine('Unknown command: /' + nm + '. Type "/" to browse commands, or /help.');
+    const isCommand = v => /^\/[a-z][\w-]*(?:\s|$)/i.test(v);
+    if (t && isCommand(t)) {
+      if (!heard) return enterCommand(t);
+      const id = activeWs ? activeWs.id : null;   // a dictated command runs whole: its last words can change what it asks for
+      input.value = ''; closeSlash(); autoGrowInput();
+      heard.when(words => {
+        if (!words) return;
+        if (!heard.whole || (activeWs ? activeWs.id : null) !== id || input.value || !isCommand(words)) return Composer.put(id, words, []);   // part of it, not here, or not that any more: back in the box
+        input.value = words; enterCommand(words);
+      });
       return;
     }
     // LARGE-PASTE CONTEXT GUARD: the 100K composer ceiling is a transport allowance, not a promise that every
@@ -10541,9 +10553,9 @@ const Chat = (() => {
       if (isActiveWs(ws)) localLine('⏸ session goal paused. ' + s.pausedReason + ' ' + next);
       return;
     }
-    // The page can switch chats, gain a question or receive new criteria during the save.
+    // The page can switch chats, gain a question, move to Antigravity or receive new criteria during the save.
     if (!isActiveWs(ws) || isBusy() || goalRestoring.has(ws) || goalBlocked(ws) ||
-        ws.conversationMode === 'group' || prompt !== GoalLoop.continuationPrompt(s)) {
+        ws.conversationMode === 'group' || GoalLoop.inputError('goal', s.goal, Harness.getProv()) || prompt !== GoalLoop.continuationPrompt(s)) {
       delete s.pendingStep;
       persistGoal();
       return kickGoal(ws);

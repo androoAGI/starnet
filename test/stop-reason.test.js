@@ -275,6 +275,11 @@ A.ok(/function noteStopReason\(/.test(chat) && /last\.stopWord = word/.test(chat
   confirm(true); await sending;
   await slow.f.kickGoal(stream);
   A.eq(slow.sent.length, 1, 'duplicate kicks during save, work or judgment send once');
+  const switched = { prov: 'openrouter', flush: () => new Promise(resolve => { confirm = resolve; }) }, moving = mk(switched);
+  const dispatch = moving.f.kickGoal({ id: 'switch-during-save' });
+  switched.prov = 'antigravity';
+  confirm(true); await dispatch;
+  A.eq([moving.sent.length, moving.g.status, !!moving.g.pendingStep], [0, 'paused', false], 'a chat moved to Antigravity while the station confirms the step is not sent that step: the goal pauses');
   const stopped = mk({ flush: () => new Promise(resolve => { confirm = resolve; }) });
   const cancelled = stopped.f.kickGoal(stream);
   loop.pause(stopped.g, 'stopped'); loop.resume(stopped.g);
