@@ -6,34 +6,23 @@
 <title>StarNet — The agent harness you can watch work</title>
 <meta name="description" content="StarNet is a local-first, open-source harness for AI agents: it runs the model loop, tools, multi-agent workflows, schedules, budgets and memory on your machine — and gives every agent a body in a pixel-art station so you can see exactly what it is doing. Windows and macOS.">
 <meta property="og:title" content="StarNet — The agent harness you can watch work">
-<meta property="og:description" content="A local-first harness for AI agents. Tools, workflows, schedules, budgets and memory on your machine — and a living station that shows every run. Open source. BYOK.">
-<meta property="og:image" content="https://starnetos.com/assets/og-card.png?v=20260810">
+<meta property="og:description" content="A free desktop app that runs a crew of AI agents on your own computer. Every agent has a body on the station, so you can see what is really running. Windows and macOS, open source.">
+<meta property="og:image" content="https://starnetos.com/assets/og-card.png?v=20261222">
 <meta property="og:url" content="https://starnetos.com/">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="StarNet — The agent harness you can watch work">
-<meta name="twitter:description" content="A local-first harness for AI agents. Tools, workflows, schedules, budgets and memory on your machine — and a living station that shows every run. Open source. BYOK.">
-<meta name="twitter:image" content="https://starnetos.com/assets/og-card.png?v=20260810">
+<meta name="twitter:description" content="A free desktop app that runs a crew of AI agents on your own computer. Every agent has a body on the station, so you can see what is really running. Windows and macOS, open source.">
+<meta name="twitter:image" content="https://starnetos.com/assets/og-card.png?v=20261222">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <link rel="canonical" href="https://starnetos.com/">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-<link rel="stylesheet" href="styles.css?v=20261210-dash">
-<link rel="stylesheet" href="home.css?v=20261210-dash">
+<link rel="preload" as="font" type="font/woff2" href="assets/vt323.woff2" crossorigin>
+<link rel="stylesheet" href="home.css?v=20261222">
 </head>
 <body class="home">
-
-<!-- CRT overlays -->
-<div class="crt-scan" aria-hidden="true"></div>
-<div class="crt-vignette" aria-hidden="true"></div>
-<div class="crt-flicker" aria-hidden="true"></div>
-<div class="scroll-prog" aria-hidden="true"><span></span></div>
-
-<!-- HUD corner ticks -->
-<div class="tick tick-tl" aria-hidden="true"></div>
-<div class="tick tick-tr" aria-hidden="true"></div>
-<div class="tick tick-bl" aria-hidden="true"></div>
-<div class="tick tick-br" aria-hidden="true"></div>
+<a class="skip" href="#download">Skip to download</a>
 
 <header class="topbar" id="topbar">
   <a class="brand" href="#top" aria-label="StarNet home"><img src="assets/starnet-logo-small.png" alt="StarNet" width="355" height="60"></a>
@@ -53,128 +42,162 @@
 
 <main id="top">
 
-  <!-- ===== hero ===== -->
-  <section class="hero">
-    <canvas class="starfield" aria-hidden="true"></canvas>
-    <div class="grid-floor" aria-hidden="true"><div></div></div>
-    <div class="horizon" aria-hidden="true"></div>
-    <div class="ember" aria-hidden="true"></div>
-    <div class="hero-inner">
-      <div class="hero-eyebrow"><span class="pip" aria-hidden="true"></span>THE GAMIFIED AI AGENT HARNESS</div>
-      <img class="hero-logo" src="assets/starnet-logo-glow.png" alt="StarNet" width="1200" height="240">
-      <h1 class="tagline">Real AI agents, living on your machine.<span class="cursor" aria-hidden="true"></span></h1>
-      <p class="subline">Recruit a crew, put it to work, and watch every run happen inside a pixel station. Direct it from your desktop, Telegram, Discord or Slack.</p>
-      <div class="cta-row">
-        <a id="cta-download" class="btn btn-primary btn-hot" href="#download">DOWNLOAD</a>
-        <a class="btn" href="docs/getting-started.html">GET STARTED</a>
-      </div>
-      <div class="hero-meta"><span id="ver-badge">v0.16.0</span> &middot; MIT open source &middot; Windows + macOS &middot; bring your own keys</div>
+  <!-- ===== the ship: one camera, moved by the scroll (home.js). Without scripts it is a picture and six short texts. ===== -->
+  <div class="voyage">
+    <div class="stage" role="img" aria-label="A StarNet station seen from above: a bridge, a crew deck, a conveyor hall, a reactor, quarters and a signal room, with agents working at their desks">
+      <div class="sky"></div>
+      <img class="still" src="assets/ship/ship.webp" alt="" width="2016" height="1074" fetchpriority="high">
+      <canvas></canvas>
     </div>
-    <a class="hero-scroll" href="#station" aria-label="Scroll to the station">WATCH IT WORK<span></span></a>
-  </section>
-
-  <!-- ===== watch it work: the real renderer replaying harness events (station-demo.js) ===== -->
-  <section id="station" class="section section-wide">
-    <div class="section-head">
-      <span class="section-no">01</span>
-      <h2 data-scramble>WATCH IT WORK</h2>
-      <span class="section-tag">// every sprite is a real run</span>
-    </div>
-    <div class="monitor-stage">
-      <figure class="monitor crew-monitor" data-demo>
-        <div class="cm-bar" aria-hidden="true"><span class="cm-dot"></span>REPLAY<span class="cm-sep">/</span>CREW STATION<span class="cm-bar-r">REAL RENDERER &middot; HARNESS EVENTS</span></div>
-        <div class="demo-body">
-          <div class="stage-clip">
-            <video id="crew-video" muted playsinline preload="auto" poster="assets/station/delegate.jpg?v=20261208" aria-label="StarNet station recorded from the real renderer, playing a scripted replay of harness events"></video>
+    <div class="beats">
+      <section class="beat hero" data-shot="hero" data-side="top">
+        <div class="pin"><div class="say">
+          <h1>Watch your AI agents work.</h1>
+          <p>StarNet is a free desktop app that runs a crew of AI agents on your own computer. Every agent has a body on the station, so you can see what is really running.</p>
+          <div class="cta">
+            <a id="cta-download" class="key key-main" href="#download">DOWNLOAD</a>
+            <a class="key" href="https://github.com/androoAGI/starnet" target="_blank" rel="noopener">VIEW THE CODE</a>
           </div>
-          <div class="trace" aria-live="off">
-            <div class="trace-head">
-              <span class="trace-kick" data-ch-num>CHAPTER 01 / 05</span>
-              <h3 data-ch-title>Delegation</h3>
-              <p data-ch-copy>The overseer hands work to a specialist with <code>team.dispatch</code>. The worker runs on its own, with its own tools, and the result comes back to the lead.</p>
-            </div>
-            <div class="trace-well"><div class="trace-well-h" aria-hidden="true">HARNESS LOG</div><ol class="trace-log" data-trace></ol></div>
-            <a class="trace-link" data-ch-link href="docs/agents.html">How crews work &rarr;</a>
-          </div>
+          <p class="fine"><span id="ver-badge">v0.16.0</span> for Windows and macOS. MIT open source.</p>
+        </div></div>
+      </section>
+      <article class="beat" id="station" data-shot="bridge" data-side="left">
+        <div class="pin"><div class="say">
+          <p class="room">BRIDGE</p>
+          <h2>Say what you need.</h2>
+          <p>Type a job in plain words. Your lead agent does it, or hands the parts to the agents who are better at them, and asks you when something is missing.</p>
+          <a class="go" href="docs/getting-started.html">Send a first job</a>
+        </div></div>
+      </article>
+      <article class="beat" id="crew" data-shot="crew" data-side="right">
+        <div class="pin"><div class="say">
+          <p class="room">CREW DECK</p>
+          <h2>Every desk is an agent.</h2>
+          <p>Give each one its own model, memory and skills. They work side by side, each on its own job, and you can see who is busy.</p>
+          <a class="go" href="docs/agents.html">How a crew works</a>
+        </div></div>
+      </article>
+      <article class="beat" id="workflows" data-shot="fabrication" data-side="left">
+        <div class="pin"><div class="say">
+          <p class="room">FABRICATION</p>
+          <h2>Build the process once.</h2>
+          <p>Lay a conveyor and put an agent at each station. A job rides in, every agent does its part, and the finished work lands in the outbox. A schedule, a message or a new email can start the line.</p>
+          <a class="go" href="docs/guides/conveyors.html">How conveyors work</a>
+        </div></div>
+      </article>
+      <article class="beat" id="models" data-shot="reactor" data-side="right">
+        <div class="pin"><div class="say">
+          <p class="room">REACTOR</p>
+          <h2>It runs on your computer.</h2>
+          <p>Use your own API keys, your ChatGPT, Claude Code or Grok sign-in, or a local model through Ollama. Keys stay in your system keychain, and a daily spending limit is on from the start.</p>
+          <a class="go" href="docs/providers.html">Every model it can use</a>
+        </div></div>
+      </article>
+      <article class="beat" id="away" data-shot="quarters" data-side="left">
+        <div class="pin"><div class="say">
+          <p class="room">QUARTERS</p>
+          <h2>Step away. You set the limits.</h2>
+          <p>Decide how much agents may start by themselves, what they may touch and how many jobs a day. When you come back there is a list of what ran, what it made and what it cost.</p>
+          <a class="go" href="docs/autonomy.html">Autonomy controls</a>
+        </div></div>
+      </article>
+      <article class="beat" id="phone" data-shot="signal" data-side="right">
+        <div class="pin"><div class="say">
+          <p class="room">SIGNAL ROOM</p>
+          <h2>Bring it on your phone.</h2>
+          <p>Message your crew from Telegram, Discord, Slack, Signal or Matrix. The work happens on your computer and the result comes back in the same chat.</p>
+          <a class="go" href="docs/guides/channels.html">Connect a chat app</a>
+        </div></div>
+      </article>
+      <section class="beat finale" id="honest" data-shot="ship" data-side="top">
+        <div class="pin"><div class="say">
+          <h2>If it looks like an agent is working, it is.</h2>
+          <p>The station draws what the engine reports: a run that started, a tool in use, a job that shipped.</p>
         </div>
-        <div class="demo-tabs" role="tablist" aria-label="Harness systems">
-          <button class="ctab" role="tab" aria-selected="true" data-chapter="delegate"><span class="ct-n">01</span><span class="ct-t">Delegation</span><span class="ct-bar" aria-hidden="true"></span></button>
-          <button class="ctab" role="tab" aria-selected="false" tabindex="-1" data-chapter="flow"><span class="ct-n">02</span><span class="ct-t">Workflows</span><span class="ct-bar" aria-hidden="true"></span></button>
-          <button class="ctab" role="tab" aria-selected="false" tabindex="-1" data-chapter="tools"><span class="ct-n">03</span><span class="ct-t">Tools</span><span class="ct-bar" aria-hidden="true"></span></button>
-          <button class="ctab" role="tab" aria-selected="false" tabindex="-1" data-chapter="away"><span class="ct-n">04</span><span class="ct-t">Schedules &amp; channels</span><span class="ct-bar" aria-hidden="true"></span></button>
-          <button class="ctab" role="tab" aria-selected="false" tabindex="-1" data-chapter="ledger"><span class="ct-n">05</span><span class="ct-t">Models &amp; budgets</span><span class="ct-bar" aria-hidden="true"></span></button>
-        </div>
-      </figure>
-      <p class="cm-caption">Recorded from the actual StarNet renderer, current source build. A scripted replay of harness events: no model is running on this page.</p>
+        <p class="fine caption">Recorded from the actual StarNet renderer. A sample crew plays a scripted replay of harness events: no model is running on this page.</p></div>
+      </section>
     </div>
+    <nav class="map" aria-label="Rooms on the ship">
+      <a href="#station" style="left:37.30%;top:4.47%;width:25.40%;height:22.33%"><span>Bridge</span></a>
+      <a href="#crew" style="left:11.90%;top:14.89%;width:21.43%;height:20.84%"><span>Crew deck</span></a>
+      <a href="#phone" style="left:66.67%;top:14.89%;width:21.43%;height:20.84%"><span>Signal room</span></a>
+      <i style="left:40.48%;top:34.24%;width:19.05%;height:17.87%"></i>
+      <a href="#workflows" style="left:2.38%;top:43.17%;width:34.13%;height:26.80%"><span>Fabrication</span></a>
+      <a href="#away" style="left:63.49%;top:43.17%;width:17.46%;height:20.84%"><span>Quarters</span></a>
+      <i style="left:84.92%;top:43.17%;width:12.70%;height:20.84%"></i>
+      <a href="#models" style="left:38.89%;top:59.55%;width:22.22%;height:22.33%"><span>Reactor</span></a>
+      <i style="left:16.67%;top:77.42%;width:17.46%;height:16.38%"></i>
+      <i style="left:65.87%;top:71.46%;width:17.46%;height:16.38%"></i>
+    </nav>
+  </div>
 
-    <ul class="truths" data-reveal="stagger">
-      <li><span class="t-k">PLACED GEAR = REAL CAPABILITY</span><p>A signal dish grants web, a cabinet grants files, a workbench grants a terminal. Place one and every agent in that room draws on it.</p></li>
-      <li><span class="t-k">EVERY DESK = ANOTHER AGENT</span><p>Each one runs its own work in parallel. You direct from COMMS &mdash; they think, browse, build files, and deliver.</p></li>
-      <li><span class="t-k">THE FLOOR IS HONEST</span><p>An agent at a lit desk means a live run. The timer on screen is the real one.</p></li>
+  <!-- ===== placed gear ===== -->
+  <section class="gear" id="gear">
+    <div class="wrap">
+      <h2>The furniture switches things on.</h2>
+      <p class="lead">You build the station yourself, and the gear in a room gives the agents there new abilities. Put in a workbench and they can run commands. Add a studio and they can make pictures.</p>
+    </div>
+    <ul class="shelf">
+      <li><img src="assets/ship/gear-dish.webp" alt="" width="360" height="380" loading="lazy" decoding="async"><h3>Dish</h3><p>Search and read the web</p></li>
+      <li><img src="assets/ship/gear-cabinet.webp" alt="" width="360" height="380" loading="lazy" decoding="async"><h3>Cabinet</h3><p>Read and write files</p></li>
+      <li><img src="assets/ship/gear-workbench.webp" alt="" width="360" height="380" loading="lazy" decoding="async"><h3>Workbench</h3><p>Run commands and test code</p></li>
+      <li><img src="assets/ship/gear-server.webp" alt="" width="360" height="380" loading="lazy" decoding="async"><h3>Server cart</h3><p>Remember, and reuse skills</p></li>
+      <li><img src="assets/ship/gear-studio.webp" alt="" width="360" height="380" loading="lazy" decoding="async"><h3>Studio</h3><p>Make and read images</p></li>
     </ul>
   </section>
 
-  <!-- ===== manifesto ===== -->
-  <section id="honest" class="manifesto manifesto-short" aria-label="Truthful telemetry">
-    <p class="mf-kicker">// TRUTHFUL TELEMETRY</p>
-    <p class="mf-line" data-scrub>If it looks like an agent is working, it is.</p>
+  <!-- ===== the app itself ===== -->
+  <section class="app" id="app">
+    <div class="wrap">
+      <h2>One window for all of it.</h2>
+      <p class="lead">Your crew on the left, the station in the middle, the chat on the right. Finished work opens with a click.</p>
+    </div>
+    <figure><img src="assets/ship/app.webp" alt="The StarNet desktop app: crew list, live station and chat side by side" width="1920" height="1200" loading="lazy" decoding="async">
+      <figcaption>The StarNet app with a sample station and a scripted chat.</figcaption></figure>
   </section>
 
   <!-- ===== download ===== -->
-  <section id="download" class="section">
-    <div class="section-head">
-      <span class="section-no">02</span>
-      <h2 data-scramble>BOOT YOUR STATION</h2>
-      <span class="section-tag">// three steps, about five minutes</span>
-    </div>
-    <ol class="boot-steps" data-reveal="stagger">
-      <li><span>01</span>Install StarNet</li>
-      <li><span>02</span>Connect a model</li>
-      <li><span>03</span>Send your first task</li>
-    </ol>
-    <p class="dl-sub" data-reveal>Choose the installer for your computer. Current stable version: <span class="ver">v0.16.0</span>. See what changed in the <a id="rel-page" href="https://github.com/androoAGI/starnet-releases/releases/latest" target="_blank" rel="noopener">release notes</a>. The station replay and docs follow current source, which may include features coming in the next release.</p>
-    <p class="dl-models" data-reveal>Bring your own model: OpenRouter, Anthropic, OpenAI, a ChatGPT sign-in, the Claude Code CLI, Gemini, Grok, Kimi, Mistral, DeepSeek, Groq &mdash; or Ollama, fully local.</p>
-    <p class="dl-phone"><strong>ON A PHONE?</strong> StarNet is a desktop app for Windows and macOS. Install it on your computer, then message your crew from your phone through Telegram, Discord or Slack.</p>
-    <div class="dl-grid" data-reveal="stagger">
-      <article class="dl-card" data-os="windows">
-        <div class="dl-os">WINDOWS</div>
-        <div class="dl-req">Windows 10 / 11 &middot; 64-bit</div>
-        <a class="btn btn-primary dl-btn" data-asset="x64-setup.exe" href="https://github.com/androoAGI/starnet-releases/releases/latest" target="_blank" rel="noopener">.EXE INSTALLER</a>
-        <div class="dl-note">Open the installer and follow its steps. If SmartScreen warns, inspect the publisher before proceeding.</div>
-      </article>
-      <article class="dl-card" data-os="mac-arm" id="dl-mac-arm">
-        <div class="dl-os">MACOS &middot; APPLE SILICON</div>
-        <div class="dl-req">M1 or later &middot; macOS 11+</div>
-        <a class="btn btn-primary dl-btn" data-asset="aarch64.dmg" href="https://github.com/androoAGI/starnet-releases/releases/latest" target="_blank" rel="noopener">.DMG</a>
-        <div class="dl-note">Open the disk image and drag StarNet into Applications. If macOS reports a trust failure, contact support.</div>
-        <div class="dl-note">macOS says it&rsquo;s &ldquo;not supported on this type of Mac&rdquo;? That&rsquo;s an Intel Mac: get the <a href="#dl-mac-intel">Intel build</a>.</div>
-      </article>
-      <article class="dl-card" data-os="mac-intel" id="dl-mac-intel">
-        <div class="dl-os">MACOS &middot; INTEL</div>
-        <div class="dl-req">Intel-based Macs &middot; macOS 11+</div>
-        <a class="btn btn-primary dl-btn" data-asset="x64.dmg" href="https://github.com/androoAGI/starnet-releases/releases/latest" target="_blank" rel="noopener">.DMG</a>
-        <div class="dl-note">Not sure which Mac you have? Apple menu &rarr; About This Mac: &ldquo;Chip Apple M&hellip;&rdquo; = Apple Silicon, &ldquo;Processor &hellip; Intel&rdquo; = Intel. Stop and report any Gatekeeper trust failure.</div>
-      </article>
-    </div>
-    <p class="dl-which" id="dl-mac-which" hidden>Your browser doesn&rsquo;t say which chip this Mac has, so both Mac builds are marked. Apple menu &rarr; About This Mac: &ldquo;Chip Apple M&hellip;&rdquo; = Apple Silicon, &ldquo;Processor &hellip; Intel&rdquo; = Intel.</p>
-    <div class="source-run" data-reveal>
-      <div class="source-run-head">// prefer to run from source? node 18+ is all you need</div>
-      <pre><code id="src-cmd">git clone https://github.com/androoAGI/starnet.git
+  <section id="download" class="get">
+    <div class="wrap">
+      <h2>Get StarNet.</h2>
+      <p class="lead">Install it, connect a model, send your first job.</p>
+      <p class="dl-phone">StarNet installs on a Windows or macOS computer. After that you can message your crew from your phone.</p>
+      <div class="dl-grid">
+        <article class="dl-card" data-os="windows">
+          <h3>Windows</h3>
+          <p>Windows 10 or 11, 64-bit</p>
+          <a class="key dl-btn" data-asset="x64-setup.exe" href="https://github.com/androoAGI/starnet-releases/releases/latest" target="_blank" rel="noopener">DOWNLOAD .EXE</a>
+          <p class="note">If SmartScreen warns you, check the publisher before you go on.</p>
+        </article>
+        <article class="dl-card" data-os="mac-arm" id="dl-mac-arm">
+          <h3>Mac, Apple Silicon</h3>
+          <p>M1 or later, macOS 11 or later</p>
+          <a class="key dl-btn" data-asset="aarch64.dmg" href="https://github.com/androoAGI/starnet-releases/releases/latest" target="_blank" rel="noopener">DOWNLOAD .DMG</a>
+          <p class="note">&ldquo;Not supported on this type of Mac&rdquo; means yours is an Intel Mac: take the <a href="#dl-mac-intel">Intel build</a>. Before macOS 13.3, update Safari to 16.4 or later first.</p>
+        </article>
+        <article class="dl-card" data-os="mac-intel" id="dl-mac-intel">
+          <h3>Mac, Intel</h3>
+          <p>Intel processor, macOS 11 or later</p>
+          <a class="key dl-btn" data-asset="x64.dmg" href="https://github.com/androoAGI/starnet-releases/releases/latest" target="_blank" rel="noopener">DOWNLOAD .DMG</a>
+          <p class="note">Apple menu &rarr; About This Mac tells you which chip you have. Before macOS 13.3, update Safari to 16.4 or later first.</p>
+        </article>
+      </div>
+      <p class="dl-which" id="dl-mac-which" hidden>Your browser doesn&rsquo;t say which chip this Mac has, so both Mac builds are marked. Apple menu &rarr; About This Mac: &ldquo;Chip Apple M&hellip;&rdquo; = Apple Silicon, &ldquo;Processor &hellip; Intel&rdquo; = Intel.</p>
+      <p class="dl-more">The stable version is <span class="ver">v0.16.0</span>. Read the <a id="rel-page" href="https://github.com/androoAGI/starnet-releases/releases/latest" target="_blank" rel="noopener">release notes</a>, the <a href="docs/getting-started.html">quickstart</a>, or <a href="docs/troubleshooting.html">troubleshooting</a> if an installer gives you trouble. The pictures and docs on this site follow the current source, so they can show things that arrive in the next release. There is no Linux installer.</p>
+      <div class="source">
+        <div><h3>Run it from source</h3><p>You need Node 18 or later. It opens at <code>http://localhost:8787</code>, and your keys stay in a local file instead of the system keychain.</p></div>
+        <div class="cmd"><pre><code id="src-cmd">git clone https://github.com/androoAGI/starnet.git
 cd starnet &amp;&amp; npm install &amp;&amp; npm start</code></pre>
-      <button class="btn btn-small" type="button" data-copy="#src-cmd">COPY</button>
-      <div class="source-run-note">Opens the station at <code>http://localhost:8787</code>. Same app, same sidecar, no installer &mdash; keys stay in a local file instead of the OS keychain.</div>
+        <button class="key" type="button" data-copy="#src-cmd">COPY</button></div>
+      </div>
     </div>
-    <p class="dl-honesty">Need help installing? Follow the <a href="docs/getting-started.html">quickstart</a> or open <a href="docs/troubleshooting.html">troubleshooting</a>. Public installers support Windows and macOS; Linux is not currently a supported public target.</p>
   </section>
 
-  <!-- ===== FAQ ===== -->
-  <section id="faq" class="section">
-    <div class="section-head">
-      <span class="section-no">03</span>
-      <h2 data-scramble>FAQ</h2>
-    </div>
-    <div class="faq" data-reveal="stagger">
+  <!-- ===== questions ===== -->
+  <section id="faq" class="ask">
+    <div class="wrap">
+    <h2>Questions people ask</h2>
+    <div class="faq">
       <details>
         <summary>Is StarNet a harness or a visualizer for one?</summary>
         <p>A harness. StarNet&rsquo;s own local process runs the agent loop, executes tools, routes work between agents, schedules runs, enforces budgets and keeps memory. The pixel station is how it shows you that work &mdash; it isn&rsquo;t sitting on top of another agent framework.</p>
@@ -196,11 +219,10 @@ cd starnet &amp;&amp; npm install &amp;&amp; npm start</code></pre>
         <p>SmartScreen can still warn while an Authenticode certificate builds reputation; inspect the publisher before proceeding. A public Mac DMG is required to pass Apple notarization, so a Gatekeeper trust failure should be reported rather than bypassed. Release checks do not prove that an installer works on your computer. The <a href="docs/troubleshooting.html">troubleshooting guide</a> explains both cases.</p>
       </details>
     </div>
+    </div>
   </section>
 
 </main>
-
-<a class="to-top" href="#top" aria-label="Back to top">&uarr; TOP</a>
 
 <footer class="footer">
   <div class="footer-line">STARNET &middot; a living station of AI agents, doing real work in the dark</div>
@@ -223,8 +245,6 @@ cd starnet &amp;&amp; npm install &amp;&amp; npm start</code></pre>
 
 <script src="platform.js?v=20261108"></script>
 <script src="site.js?v=20260913-brand-nav"></script>
-<script src="station-chapters.js?v=20261019"></script>
-<script src="station-demo.js?v=20261208"></script>
-<script src="home.js?v=20261014-crew1"></script>
+<script src="home.js?v=20261222"></script>
 </body>
 </html>

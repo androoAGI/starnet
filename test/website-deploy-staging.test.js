@@ -56,7 +56,7 @@ A.ok(pricingTags.length > 0 && pricingTags.every(tag => /\shidden(?:\s|>)/.test(
 A.ok(/rel="canonical" href="https:\/\/starnetos\.com\/"/.test(home), 'homepage publishes its canonical URL');
 A.ok(/og-card\.png\?v=\d+/.test(home), 'social card URL is cache-busted for share crawlers');
 A.ok(!/v0\.8\.5/.test(home), 'raw homepage no longer falls back to the obsolete 0.8.5 train');
-A.ok(/current source build/.test(home) && /Current stable version/.test(home), 'preview and stable release train are labeled separately');
+A.ok(/stable version is <span class="ver">/.test(home) && /follow the current source/.test(home), 'the stable version and the newer source the pictures follow are told apart');
 A.ok(/github\.com\/androoAGI\/starnet\/issues/.test(home), 'community support points at a real public destination');
 A.eq(/data-social|discord\.gg|x\.com\/yourhandle/.test(home), false, 'homepage carries no dormant or invented social links');
 const site = fs.readFileSync(path.join(root, 'website', 'site.js'), 'utf8');
