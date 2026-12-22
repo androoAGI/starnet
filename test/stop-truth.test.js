@@ -49,7 +49,7 @@ function stopRig(opts) {
     retireOpenConsents: (wsId, runId) => retired.push([wsId, runId]),
     aborters: new Map([['ws1', { abort: () => aborted.push('ws1') }]]),
     Harness: (opts && opts.Harness) || { cancel: () => new Promise(r => { cancelResolve = r; }) },
-    stopFailed: () => {},
+    stopFailed: () => { ctx.stoppedRuns.clear(); },   // the real one takes the run off that list
     input: { value: opts && opts.typed || '' },
     autoGrowInput: () => {},
     renderQueued: () => {},

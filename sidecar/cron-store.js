@@ -808,8 +808,6 @@
      was held or blocked past it carries a later nextRunAt, one moved while paused or finished an older one or none. nextRunAt counts where it
      was asked for sooner than its date, retryAnchorAt between tries (a new date clears it; tries spent on the old one say nothing).
      A record that already settled this run or a LATER occurrence is left exactly as it is (idempotent per boot). */
-  // a one-off's own date in ms: an old save may hold it as text
-  function onceDate(job) { const at = job.schedule.runAt; return typeof at === 'number' ? at : Date.parse(at); }
   function markInterrupted(jobs, id, info) {
     info = info || {};
     const runId = String(info.runId || ''), startedAt = Number(info.startedAt) || 0;
@@ -820,7 +818,7 @@
       if (isFinite(last) && last >= startedAt) return job;
       if (once) {
         const askedSooner = job.enabled !== false && Date.parse(job.nextRunAt || '') <= startedAt;
-        if (job.lastRunAt || !(job.retryAnchorAt || askedSooner || !(onceDate(job) > startedAt))) return job;
+        if (job.lastRunAt || !(job.retryAnchorAt || askedSooner || !(cron.onceAt(job.schedule) > startedAt))) return job;
       }
       const receipt = { runId: runId, outcome: 'interrupted', failureCode: null, reason: 'interrupted' };
       const next = Object.assign({}, job, { lastRunId: runId, lastRunAt: iso(startedAt), lastStatus: 'error', lastReason: 'interrupted',
@@ -906,7 +904,7 @@
          (releaseHeldOnce looks again later), took the press for an extra run and ran a second time. nextRunAt still counts where an armed
          one-shot was asked for sooner than its date (triggerJob), and retryAnchorAt where it is between retries. */
       const askedSooner = job.enabled !== false && Date.parse(job.nextRunAt || '') <= pressedAt;
-      const onceOwed = isOnce && !job.lastRunAt && (!!job.retryAnchorAt || askedSooner || !(onceDate(job) > pressedAt));
+      const onceOwed = isOnce && !job.lastRunAt && (!!job.retryAnchorAt || askedSooner || !(cron.onceAt(job.schedule) > pressedAt));
       const manual = result.manual === true && !onceOwed;
       const counted = isOnce || (job.repeat && job.repeat.times != null);
       /* NO AUTOMATIC RETRY ONCE THE RUN HAS CHANGED SOMETHING (replay-safety.js, 2026-12-10). The retry below is a new run from the

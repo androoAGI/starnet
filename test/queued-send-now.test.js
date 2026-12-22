@@ -88,7 +88,7 @@ function sendRig(opts) {
   const ctx = {
     console, Promise, JSON, setTimeout, Channels, Date, Math,
     localStorage: memStorage(opts && opts.brokenStorage),
-    activeWs: { id: 'ws1' }, queued: new Map(), sentNow: new Map(), heldBack: new Map(),
+    activeWs: { id: 'ws1' }, queued: new Map(), sentNow: new Map(), heldBack: new Map(), stoppedRuns: new Set(),
     localLine: t => lines.push(t), renderQueued: () => {}, flushQueued: id => flushed.push(id),
     input: { value: '' }, autoGrowInput: () => {},
     fetch: (url, o) => { posts.push(JSON.parse(o.body)); return new Promise(res => { answer = res; }); }

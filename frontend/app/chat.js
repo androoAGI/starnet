@@ -9117,7 +9117,9 @@ const Chat = (() => {
     if (typeof SFX !== 'undefined') (SFX.close || SFX.press)();   // STOP winds a run down: the docks' close() cue
     // runs only once the stop is CONFIRMED (or there was no run id to kill): the run's open approval cards go dead with it,
     // and every other surface holding one of its asks (the bell, CREW, the floor) is told it is over
-    const localAbort = () => { retireOpenConsents(id, (typeof Channels !== 'undefined' && Channels.runIdOf(id)) || ''); settleStoppedAsks(ownAsks); if (rid) restoreSentNow(id, rid); const ac = aborters.get(id); if (ac) { try { ac.abort(); } catch (_) {} } };   // aborts the fetch → reader throws → send()'s catch
+    // (the run can end by itself before the station answers, and the next one can already be working: that one is not touched)
+    const ac = aborters.get(id);
+    const localAbort = () => { const own = aborters.get(id) === ac; if (own) retireOpenConsents(id, (typeof Channels !== 'undefined' && Channels.runIdOf(id)) || ''); settleStoppedAsks(ownAsks); if (rid) restoreSentNow(id, rid); if (own && ac) { try { ac.abort(); } catch (_) {} } };   // aborts the fetch → reader throws → send()'s catch
     const rid = (typeof Channels !== 'undefined') ? Channels.runIdOf(id) : null;
     // STOP MEANS STOP (2026-09-04): the local fetch is torn down only AFTER the sidecar confirmed the kill. A
     // swallowed /api/cancel failure used to render a clean "RUN STOPPED" while the run kept burning server-side;
@@ -9655,9 +9657,9 @@ const Chat = (() => {
   /* A SENT-NOW LINE IS NEVER LOST ON STOP EITHER. The station took it (200) but the run was stopped before its next step
      folded it in: the note died with the run. Once the stop is CONFIRMED, every sent-now line of that run whose
      '[steering]' echo never showed goes back into the message box — ahead of what is there, unsent — with one line. */
-  function restoreSentNow(id, runId) {
+  function restoreSentNow(id, runId, ran) {   // ran: what the run said, when it is already over
     const list = sentNow.get(id) || [];
-    const acc = (typeof Channels !== 'undefined' && Channels.peek && Channels.peek(id)) ? String(Channels.peek(id).acc || '') : '';
+    const acc = ran != null ? String(ran) : (typeof Channels !== 'undefined' && Channels.peek && Channels.peek(id)) ? String(Channels.peek(id).acc || '') : '';
     const mine = list.filter(n => n.runId === runId);
     const lost = mine.filter(n => !n.landed && acc.indexOf('[steering] ' + n.wire + '\n') < 0);
     const rest = list.filter(n => n.runId !== runId);
@@ -9694,6 +9696,7 @@ const Chat = (() => {
      send it as a new message") goes back to the FRONT of the queue and the teardown's deferred flush sends it, as a refusal
      would. One still in flight stays until its answer. (A desktop STOP the station confirmed already settled its run.) */
   function settleSentNow(id, runId, acc) {
+    if (stoppedRuns.has(runId)) return restoreSentNow(id, runId, acc || '');   // you pressed Stop and it ended before the station confirmed that: back in the box, never the queue
     const list = sentNow.get(id) || [], ran = String(acc || '');
     const unread = list.filter(n => n.runId === runId && n.accepted && !n.landed && ran.indexOf('[steering] ' + n.wire + '\n') < 0);
     const unknown = list.filter(n => n.runId === runId && n.uncertain && !n.landed);

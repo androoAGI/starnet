@@ -715,6 +715,9 @@ const iso = ms => new Date(ms).toISOString();
         const what = 'a date saved as ' + (asText ? 'text' : 'a number') + ', RUN NOW, ' + how + ': ', early = press(T + 7 * D), due = press(T - M);
         A.eq([cronStore.getJob(early, 'j').enabled, fires(early, T + H), fires(early, T + 7 * D + M)], [true, 0, 1], what + 'next week\'s run still stands, and nothing runs before it');
         A.eq(cronStore.getJob(due, 'j').enabled, end.status !== 'ok', what + 'one already due was that run');
+        const paused = cronStore.markRun(cronStore.pauseJob(saved(T + 7 * D, asText), 'j'), 'j', Object.assign({ runId: 'r', manual: true, manualAt: T }, end), { now: T + M });
+        const on = cronStore.resumeJob(paused, 'j', { now: T + 2 * M });
+        A.eq([cronStore.getJob(on, 'j').nextRunAt, fires(on, T + H), fires(on, T + 7 * D + M)], [new Date(T + 7 * D).toISOString(), 0, 1], what + 'paused before and switched on after, it runs on its own date');
       }
     }
   }

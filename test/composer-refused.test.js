@@ -123,5 +123,31 @@ const { open, makeStation } = require('./helpers/chat-rig.js');
     }
   }
 
+  { // …and a message the run took but never read, when it ends before the station confirms your Stop (0.17 review)
+    for (const typed of [false, true]) {   // typed: you wrote on after Stop, so the next run is your own
+      const { p, nova, mira } = await pair(), at = 'taken, then the run ends before the stop is confirmed' + (typed ? ', and you wrote on: ' : ': ');
+      await p.go(nova); await p.send('plan the launch');
+      p.station.refuse.set('/api/run/steer', { status: 200, body: { ok: true, next: true } });
+      await p.send('include names');
+      p.station.refuse.set('/api/cancel', { status: 200, body: { ok: true, cancelled: true } });
+      const cancel = p.station.hold('/api/cancel');
+      await p.send('/stop'); await p.station.runs[0].end('', 'stopped'); await p.sleep(700); await p.settle();
+      A.eq([p.box(), p.pills(), runs(p).length], ['include names', [], 1], at + 'it is in the box and starts nothing');
+      if (typed) { p.type(''); await p.send('start over'); A.eq(runs(p).length, 2, at + 'your new message runs'); }
+      await cancel(); await p.settle();
+      if (typed) { await p.station.runs[1].end('done'); await p.settle(); A.ok(p.lines().some(t => /done/.test(t)) && !p.lines().some(t => /RUN STOPPED/.test(t) && /start over/.test(t)), at + 'the late confirmation does not stop it: ' + p.lines().slice(-2).join(' | ')); }
+      await p.go(mira); await p.go(nova); await p.sleep(700); await p.settle();
+      A.eq([p.box(), p.station.runs.filter(r => r.chat).length], typed ? ['', 2] : ['include names', 1], at + 'coming back starts nothing');
+    }
+  }
+
+  { // a Stop the station did not carry out takes nothing back: the unread message goes next, as after any run
+    const { p, nova } = await pair(); await p.go(nova); await p.send('plan the launch');
+    p.station.refuse.set('/api/run/steer', { status: 200, body: { ok: true, next: true } }); await p.send('include names');
+    p.station.refuse.set('/api/cancel', { status: 500, body: { ok: false, error: 'no' } }); await p.send('/stop'); await p.settle();
+    await p.station.runs[0].end('done'); await p.sleep(700); await p.settle();
+    A.eq([p.box(), runs(p).filter(r => r[1] === 'include names').length], ['', 1], 'the message goes as the next turn, once');
+  }
+
   A.report('composer-refused');
 })();

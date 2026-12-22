@@ -423,10 +423,7 @@
      and a NaN period flowed into iso(NaN) and threw the WHOLE tick out for every routine in the store. */
   function isFireable(schedule) {
     if (!schedule) return false;
-    if (schedule.kind === 'once') {
-      const t = typeof schedule.runAt === 'number' ? schedule.runAt : Date.parse(schedule.runAt);
-      return isFinite(t);
-    }
+    if (schedule.kind === 'once') return isFinite(onceAt(schedule));
     if (schedule.kind === 'interval') { const p = periodMs(schedule); return isFinite(p) && p > 0; }
     if (schedule.kind === 'cron') {
       const spec = cronSpec(schedule);
@@ -434,6 +431,9 @@
     }
     return false;
   }
+
+  // a one-off's own date in ms (NaN when it has none): an old save may hold it as text
+  function onceAt(schedule) { const at = schedule && schedule.runAt; return typeof at === 'number' ? at : Date.parse(at); }
 
   function isRecurring(schedule) {
     return !!(schedule && (schedule.kind === 'interval' || schedule.kind === 'cron'));
@@ -677,7 +677,7 @@
     const defaultTz = opts && opts.defaultTz != null ? opts.defaultTz : null;
     if (schedule.kind === 'once') {
       if (lastRunIso) return null;            // one-shot already ran -> permanently ineligible
-      return schedule.runAt;
+      return onceAt(schedule);
     }
     if (schedule.kind === 'interval') {
       const p = periodMs(schedule);
@@ -878,6 +878,7 @@
   return {
     parseSchedule: parseSchedule,
     nextFireAt: nextFireAt,
+    onceAt: onceAt,
     planTick: planTick,
     dueJobs: dueJobs,
     computeGraceMs: computeGraceMs,
