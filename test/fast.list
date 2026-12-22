@@ -796,6 +796,7 @@ test/intake-plain-questions.test.js
 test/onboarding.test.js
 test/onboarding-met-agent.test.js
 test/onboarding-answer-hygiene.test.js
+test/onboarding-keeps-answers.test.js
 test/onboard-fresh-launcher.test.js
 test/codex-configured.test.js
 test/crt-glprobe.test.js
@@ -1709,6 +1710,7 @@ test/cli-desktop-closed.test.js
 test/cli-owner-identity.test.js
 test/cli-bootstrap-lineage.test.js
 test/cli-dashboard.test.js
+test/awaken-agy-answers.test.js
 test/awaken-full-power-desk.test.js
 test/awaken-save-floor.test.js
 test/cli-dashboard-signal.test.js

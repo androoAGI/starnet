@@ -270,6 +270,13 @@ A.ok(!/Date\.now|Math\.random|new Date\(/.test(src), 'wakemind.js is determinist
   for(const value of ['I don’t know how to promote my game.', 'I need help with my books', 'Not sure but my garden needs a plan.', 'Something to track my comics']) {
     A.ok(!W.openEnded(value), 'concrete work is preserved for '+value);
   }
+  // what a vague answer amounts to: true of them and worth keeping, or nothing said
+  for(const [kind, values] of Object.entries({
+    wish:['I want to be more productive', 'I guess just less chaos? I don’t really know.', 'I’m just checking this out honestly', 'I keep forgetting little things I guess', 'just exploring'],
+    unsure:['idk', 'I’m not sure yet', 'I don’t know what I want yet', 'No idea where to start', 'I can’t really think of an example right now'],
+    yours:['surprise me', 'Yes', 'you choose', 'anything', 'what can you do?'],
+    '':['', '…', 'I need help with my books', 'I want to be more productive with my invoices']
+  })) for(const value of values) A.eq(W.vague(value), kind, 'vague: “'+value+'” is '+(kind || 'a normal answer'));
   const example={id:'story',source:'Fictional prompt',instruction:'Write a line.'};
   const prompt=W.buildDiscovery('I have no idea',example);
   A.ok(prompt.includes('Fictional prompt') && !/BELIEF <dim>/.test(prompt),'a trial cannot request a personal profile');

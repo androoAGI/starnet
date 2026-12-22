@@ -4749,7 +4749,7 @@ const App = (() => {
       const met = lead;
       Onboarding.start({
         name: met.name, agy: met.provider === 'antigravity',
-        role: met.role || 'orchestrator', docs: agentDocs(met), wake: !!opts.wake,
+        role: met.role || 'orchestrator', docs: agentDocs(met), save: persist, wake: !!opts.wake,
         persona: (typeof Personas !== 'undefined') ? Personas.get(met.personaId) : null,
         specialty: opts.specialty || null,                   // (reserved) a pre-specced wake skips re-asking the mission; the orchestrator authors it live
         commit: patch => applyAgentConfig(patch, met.id),    // each answer folds a real doc into the met agent's prompt + persists
@@ -4782,7 +4782,7 @@ const App = (() => {
       // the deferred interview is the lead's, whoever is on the line by the time it is offered or answered (support 11-21)
       setTimeout(() => { try { const lead = agents.get('agent') || agent; Onboarding.offerDeferred({
         name: lead ? lead.name : 'AGENT',
-        docs: lead ? agentDocs(lead) : null,
+        docs: lead ? agentDocs(lead) : null, save: persist,
         commit: patch => applyAgentConfig(patch, lead && lead.id),
         getSystem: () => lead ? lead.systemPrompt : '',
         persona: (typeof Personas !== 'undefined' && lead) ? Personas.get(lead.personaId) : null,

@@ -14,6 +14,10 @@ const Onboarding = (() => {
   let beatN = 0, beatTotal = 5;   // truth-beat progress (light/audio arc) — beats vary per path, so count them, don't index steps
   let connectionFailed = false;
   let agyLead = false;
+  let docs = null, filed = false;   // the lead's live files (opts.docs) + whether their answers were read back from them
+  let turns = [];   // what they said in this talk, in order: { question, answer } (aside = vague words the talk went past, task = one they typed to hand over)
+  let later = false;   // the talk offered again on a finished station (offerDeferred): it already has a mission
+  let talk = null, save = null;   // the draft of this talk (openTalk, below) + the app's own save (opts.save)
 
   /* ---- audio arc: a heartbeat that finds its rhythm + a warming pad ----
      Self-scheduling and flag-gated with NO persistent nodes (each voice self-terminates), so teardown
@@ -115,8 +119,8 @@ const Onboarding = (() => {
 
   function fallbackPurposeStep(opening = false) {
     const lead = (role === 'orchestrator');
-    return { field: 'purpose', presets: true,
-      leadIn: 'choose a direction or write your own. we can change it later.',
+    return { field: 'purpose', presets: true, optional: later,   // a station that has a mission is never made to replace it
+      leadIn: (filed ? 'your answers are in your dossier. ' : '') + 'choose a direction or write your own. we can change it later.',
       prompt: opening ? 'what made you want to set up an agent?' : (lead ? 'what would you like me to help you with?' : 'so — what’d you switch me on to do?'),
       options: [
         { label: 'Code & build', value: 'Help me write, debug, and ship software.' },
@@ -124,11 +128,12 @@ const Onboarding = (() => {
         { label: 'Run tasks & ops', value: 'Run tasks, ops, and the day-to-day work.' },
         { label: 'Write & edit', value: 'Write and edit sharp content.' },
         { label: 'A bit of everything', value: 'Be my general-purpose lead across whatever comes up.' },
-        { label: 'Just exploring', value: EXPLORING }
+        { label: 'Just exploring', value: EXPLORING },
+        ...(later ? [{ label: 'Keep my current setup', value: '', skip: true }] : [])
       ],
       custom: true, placeholder: 'For example, help me prepare for client meetings…',
       build: t => ({ purpose: t }),
-      ack: t => t === EXPLORING ? 'we can figure it out together as we go.' : 'i’ll use that as my starting point.' };
+      ack: t => !t ? 'ok. your setup stays as it is.' : t === EXPLORING ? 'we can figure it out together as we go.' : 'i’ll use that as my starting point.' };
   }
 
   // enterGame has already put the room in darkness + frozen the newborn facing AWAY (World.beginAwakening),
@@ -140,7 +145,7 @@ const Onboarding = (() => {
     specialty = opts.specialty || null;
     role = opts.role || 'orchestrator';
     stationsApi = opts.stations || null; purposeSaid = '';
-    getSystem = opts.getSystem || null;
+    getSystem = opts.getSystem || null; docs = opts.docs || null; filed = false; later = false; save = opts.save || null;
     steps = buildSteps(); i = 0; beatN = 0; connectionFailed = false; running = true;
     agyLead = !!opts.agy;
     if (agyLead && opts.wake) AgyCard.takeIntro(); // The connection check belongs to setup, before the silent arrival.
@@ -192,7 +197,8 @@ const Onboarding = (() => {
   // ceremony whenever the mind is quiet (no key, offline, slow, unparseable). Purpose.md ALWAYS lands.
 
   // These calls run without tools. Keep setup usable when a model is unavailable.
-  const PAIN_REPLY_MS = 30000, SYNTHESIS_MS = 40000;   // HARD ceilings — past these, the scripted ceremony carries on alone
+  const PAIN_REPLY_MS = 30000, SYNTHESIS_MS = 40000;   // one wait's ceiling — past it the question comes back with a way on without the model
+  const RETRY_WAIT_MS = 6000;   // a retry the station announces this close is waited for; a later one is the person's call
   const brainReady = () => typeof WakeMind !== 'undefined' && typeof Harness !== 'undefined'
     && !!Harness.chat && !!Harness.configured && !!Harness.configured();
   // One bounded wait. The submitted words stay visible while the agent
@@ -217,16 +223,31 @@ const Onboarding = (() => {
   };
   // reason-only + internal — no tools reachable (placed:[]), no run.start/end on the bus (the awakening
   // thinking about you is not a shipped task; XP/telemetry stay honest), cost still counted.
+  // `over` = answered, failed or stopped. One that is not over yet can be waited for again (think, below).
   function llmCall(directive) {
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    const call = { reply: null, runId: '', why: '', over: false, stop() { call.over = true; if (ctl) ctl.abort(); } };
     try {
       // Antigravity only accepts interview turns over its isolated meeting channel.
-      if (agyLead) return AgyCard.talk(directive);
-      return Harness.chat({
+      call.reply = agyLead ? AgyCard.talk(directive) : Harness.chat({
         system: getSystem ? getSystem() : '',
         messages: [{ role: 'user', content: directive }],
-        agentId: 'agent', isTask: false, placed: [], internal: true
+        agentId: 'agent', isTask: false, placed: [], internal: true,
+        signal: ctl ? ctl.signal : undefined, onRunId: id => { call.runId = id; }
       });
-    } catch (_) { return Promise.resolve(null); }
+    } catch (e) { call.reply = Promise.resolve({ error: e }); }
+    return call;
+  }
+  // WHY NO REPLY CAME, in the app's own words (friendlyerror.js, runoutcome.js). Only the clause that says what is wrong: what to
+  // press next is on this screen, not in COMMS's advice.
+  function whyNoReply(res) {
+    let said = '';
+    try {
+      if (res && res.error) said = Friendly.friendlyError(res.error, null, { engineAlive: res.thrown ? undefined : true, code: res.errorCode, provider: res.errorProvider || Harness.getProv() }).userMessage;
+      else if (res) said = RunOutcome.line(res);
+    } catch (_) {}
+    said = String(said || 'the model didn’t answer').split(' — ')[0].replace(/\.\s[\s\S]*$/, '').replace(/[.\s]+$/, '');
+    return said.charAt(0).toUpperCase() + said.slice(1);
   }
   async function awaitPatiently(pending, status, capMs) {
     const show = typeof Dialogue !== 'undefined' && Dialogue.thinking;
@@ -296,24 +317,126 @@ const Onboarding = (() => {
     });
     if (!running) return;
     const text = res && !res.skip && !skipped(res.value) ? clipAnswer(String(res.value).trim()) : '';
-    if (text.length < 4) { await Dialogue.say([seg('fine. you can set it any time in QUESTS.', 44, 300)]); return; }
+    if (text.length < 4) { note({ step: 3 }); await Dialogue.say([seg('fine. you can set it any time in QUESTS.', 44, 300)]); return; }
     const r = await QuestRefreshStore.setGoal(text);
     if (!running) return;
+    note({ step: 3 });
     if (r && r.ok) bumpTruth();
     await Dialogue.say([seg(r && r.ok
       ? (r.started ? 'got it. i’ve started planning your first quests; they’ll show up in QUESTS.' : 'got it. it’s your goal in QUESTS now.')
       : 'i couldn’t save that here. you can set it any time in QUESTS.', 44, 340)]);
   }
-  async function mindWait(pending, parse, status, capMs) {
-    if (!pending) return null;
-    const res = await awaitPatiently(pending, status, capMs);
-    if (!running) return null;
-    if (!res || res.error || !res.text || (res.outcome && res.outcome !== 'succeeded')) {
-      connectionFailed = true;
-      setDeferred();
-      return null;
+  /* ONE WAIT FOR THE MODEL → what `parse` makes of its reply (null = a reply the talk can't use: the scripted beat runs), or null
+     with call.why set: no reply came, and why. The why is known long before the wait is over (0.17 review B4: a server error was
+     known after 2 s, and setup said "thinking" for 31): the station announces every retry, so its reason goes on screen then,
+     and a retry that is far off ends the wait. */
+  async function mindWait(call, parse, status, capMs) {
+    const show = t => { if (typeof Dialogue !== 'undefined' && Dialogue.thinking) Dialogue.thinking(t); };
+    const bus = typeof U !== 'undefined' && U.bus && U.bus.off ? U.bus : null;
+    let timer = null, end = null, res = null;
+    const mine = fn => p => { if (p && call.runId && p.runId === call.runId) fn(p); };
+    const onRetry = mine(p => {
+      const failed = { error: p.reason, errorCode: p.reason }, secs = Math.max(1, Math.ceil((Number(p.delayMs) || 0) / 1000));
+      if (p.delayMs > RETRY_WAIT_MS) { call.stop(); end(failed); }
+      else show(whyNoReply(failed) + '. Trying again in ' + secs + (secs === 1 ? ' second.' : ' seconds.'));
+    });
+    const onSent = mine(p => { if (p.phase !== 'retry_backoff') show(status); });   // the retry went out: that line is over
+    call.why = '';
+    show(status);
+    if (bus) { bus.on('provider.retry', onRetry); bus.on('agent.waiting', onSent); }
+    try {
+      res = await Promise.race([call.reply, new Promise(resolve => { end = resolve; timer = setTimeout(() => resolve('slow'), capMs); })]);
+    } catch (e) { res = { error: e, thrown: true }; }
+    finally {
+      clearTimeout(timer);
+      if (bus) { bus.off('provider.retry', onRetry); bus.off('agent.waiting', onSent); }
+      show('');
     }
-    try { return parse(res.text); } catch (_) { return null; }
+    if (!running) return null;
+    if (res === 'slow') { call.why = 'No reply from the model yet'; return null; }
+    call.over = true;
+    if (res && !res.error && (!res.outcome || res.outcome === 'succeeded')) {
+      try { return parse(res.text || ''); } catch (_) { return null; }
+    }
+    call.why = whyNoReply(res);
+    return null;
+  }
+  /* NO REPLY NEVER COSTS THEM THE ANSWER (0.17 review B4). One failure used to end the talk, and setup began again without a word
+     they had said. The question they just answered comes back instead, with their words in the box, the reason, and two ways on:
+     ask the model again, or go on without it. A model that is only slow keeps its request, so waiting on is never paid twice. */
+  const askAgain = (turn, before, leadIn, submitLabel) => askStep({
+    optional: true, custom: true, previous: before, value: turn.answer, prompt: turn.question, leadIn, submitLabel,
+    options: [{ label: 'Keep my answer and go on', value: '', skip: true }], build: () => null
+  }, { quietAck: true });
+  async function think(turn, before, ask, parse, status, capMs) {
+    for (let call = null; ;) {
+      if (!call || call.over) call = ask();
+      const got = await mindWait(call, parse, status, capMs);
+      if (!running) return null;
+      if (!call.why) return got;
+      stage('GET ACQUAINTED', 'Your work and goals');
+      const { text } = await askAgain(turn, before, call.why + '. Your answer is still here.', call.over ? 'Send again →' : 'Keep waiting →');
+      if (!running) return null;
+      if (!text) {
+        call.stop();
+        connectionFailed = true;
+        setDeferred();
+        return null;
+      }
+      if (text !== turn.answer) { amend(turn, text); call.stop(); }
+    }
+  }
+
+  /* THEIR OWN WORDS, AS GIVEN (0.17 decision, 2026-12-21): every answer goes into context.md, after whatever it already says,
+     and only the file itself, read back, says it is there. The agent's guesses are never among them. */
+  const keep = (turn, at) => { turns.push(turn); note(at); if (later) fileAnswers(); return turn; };   // the later talk's mission is already kept, so its answers are filed as they come
+  function amend(turn, answer) { turn.answer = answer; note(); if (later) fileAnswers(); }
+  const block = words => '\n\n' + String(words || '').trim() + '\n\n';
+  const hasGoal = text => typeof DossierStore !== 'undefined' && (DossierStore.beliefs?.('goals') || []).some(b => b.text === text);
+  const isGoal = turn => !!turn.task && hasGoal(turn.answer);
+  const inFile = turn => block(docs?.context).includes(block(turn.answer)) || isGoal(turn);
+  function fileAnswers() {
+    const was = block(docs?.context);
+    let now = was;
+    for (const t of turns) {
+      if (t.filed && t.filed !== t.answer) now = now.replace(block(t.filed), () => block(t.answer));   // corrected after it was filed
+      if (t.task && !isGoal(t) && typeof DossierStore !== 'undefined' && DossierStore.upsert) DossierStore.upsert('goals', { text: t.answer, source: 'onboarding', weight: 'stated' });
+      if (!now.includes(block(t.answer)) && !isGoal(t)) now += t.answer + '\n\n';   // a task too long to be a goal is filed here whole
+      t.filed = t.answer;
+    }
+    if (now !== was && commit) commit({ context: now.trim() });
+    filed = turns.length > 0 && turns.every(inFile);
+  }
+  // what they picked or typed as a first task belongs to whichever mission they end on, like their answers
+  function fileTalk() {
+    const offer = talk.grabbed && talk.task ? 'Chose this first draft for review: “' + talk.grabbed + '”' : '';   // the agent's own offer: chosen, not said
+    if (offer && !hasGoal(offer) && typeof DossierStore !== 'undefined' && DossierStore.upsert) DossierStore.upsert('goals', {text:offer,source:'onboarding',weight:'synth'});
+    fileAnswers();
+  }
+
+  /* THE DRAFT (same decision): setup closed in the middle opens where it was, with every answer in it. It stands beside the lead's own
+     files in the station's save, reaches no prompt, and goes when setup ends. It comes back from a save, so its shape is checked. */
+  function openTalk() {
+    const was = docs?.interview || {}, words = v => typeof v === 'string' ? v : '', upTo = (max, v) => Number.isInteger(v) ? Math.max(0, Math.min(max, v)) : null;
+    return {
+      pace: /^(?:quick|loose|deep|guide)$/.test(was.pace) ? was.pace : 'loose',
+      step: docs?.purpose && upTo(3, was.step) || 0,   // 1 the mission is saved, 2 the cadence was asked, 3 so was the goal
+      turns: (Array.isArray(was.turns) ? was.turns : []).filter(t => t && words(t.question) && words(t.answer).trim()),
+      asked: words(was.asked?.ask) ? { ask: was.asked.ask, ack: words(was.asked.ack), hint: words(was.asked.hint) } : null,   // the follow-up still open on the last answer
+      left: upTo(FOLLOWUP_BUDGET, was.left),           // follow-ups still allowed (null = none counted yet)
+      offered: !!was.offered, grabbed: words(was.grabbed), task: words(was.task)   // the first-task offers were answered, with this
+    };
+  }
+  function note(at) {
+    Object.assign(talk, at);
+    if (!docs || !save || later) return;
+    docs.interview = talk;
+    try { save(); } catch (_) {}
+  }
+  // Words no file took (exploring without a mission files nothing) wait for the talk offered later, which files them.
+  function closeTalk() {
+    const left = turns.filter(t => !inFile(t));
+    if (docs?.interview) { if (left.length) docs.interview = { turns: left }; else delete docs.interview; }
   }
 
   // a truth clicks into place: rising bell, light lift, body flare, camera creep, heartbeat steadies.
@@ -356,7 +479,7 @@ const Onboarding = (() => {
         options: s.options || [],
         allowCustom: !!s.custom,
         customFirst: true, customLabel: s.customLabel,
-        customPlaceholder: s.placeholder,
+        customPlaceholder: s.placeholder, customValue: s.value, submitLabel: s.submitLabel,
         skipOnEmpty: !!s.optional
       });
       if (!running) return { text: '' };   // DISCONNECT mid-question — bail without committing or advancing
@@ -365,7 +488,6 @@ const Onboarding = (() => {
         const unsureWhereToStart = !res.help && !/curious|explor|looking around/i.test(res.value);
         return { text:'', help:true, request:res.help ? '' : clipAnswer(res.value), explicit:!!res.help, unsureWhereToStart };
       }
-      if (s.presets && !res.skip && exploring(res.value)) res = {value:EXPLORING};
       // V3 §3/S1: a STEERING chip never answers. Picking one narrows the ask and opens the typed path — only
       // the Commander's OWN words can land (skipping the steer follow-up counts as a skip, writes nothing).
       const steerOpt = (!res.custom && !res.skip && res.label) ? (s.options || []).find(x => x && x.steer && x.label === res.label) : null;
@@ -381,10 +503,9 @@ const Onboarding = (() => {
       // A TYPED skip is a skip here too — every optional beat offers a "Skip for now" chip, so the word is the
       // vocabulary the flow teaches, and a typed one used to be committed as the Commander's own words at
       // weight 'stated' (and, on a config beat, built into the patch: a purpose of "skip"). Whole-answer match.
-      const isSkip = !!res.skip || res.value == null ||
-        (typeof Interview !== 'undefined' && Interview.isSkipAnswer ? Interview.isSkipAnswer(res.value) : String(res.value).trim() === '');
-      if (isSkip && !s.optional) {   // required step: never a dead pause — re-ask gently, never swallow the empty
-        await Dialogue.say([seg('i need a direction here — even a rough one.', 46, 320)]);
+      const isSkip = !!res.skip || res.value == null || skipped(res.value) || !!s.presets && noAnswer(res.value);
+      if (isSkip && !s.optional) {   // required step: never a dead pause — re-ask gently, never swallow the empty, never pick "exploring" for them
+        await Dialogue.say([seg('i need a direction here — even a rough one. “Just exploring” is fine too.', 46, 320)]);
         if (!running) return { text: '' };
         continue;
       }
@@ -408,6 +529,7 @@ const Onboarding = (() => {
         const saved = await AutonomyStore.applyPreset(text);
         if (!saved.ok) { await Dialogue.say([seg(saved.error || 'That setting could not be saved. Please try again.', 44, 360)]); continue; }
       }
+      if (s.posturePreset || !isSkip && s.field === 'purpose') note({ step: s.posturePreset ? 2 : 1 });   // answered: a reopened setup goes on after it
       // seed the user-affinity profile from the stated PURPOSE so day-one suggestions aren't blank (the engine
       // ignores this once real usage accrues). Cheap, explicit, no inference.
       if (!isSkip && s.field === 'purpose' && text !== EXPLORING && typeof ProfileStore !== 'undefined' && typeof Classify !== 'undefined') ProfileStore.seed(Classify.getTag(text));
@@ -473,6 +595,12 @@ const Onboarding = (() => {
       question:'is there something you’d like help putting into words?', hint:'An occasion or a rough draft…' }
   ];
   const exploring = text => unsure(text) || (typeof WakeMind !== 'undefined' && WakeMind.openEnded?.(text));
+  // Nothing to keep or to act on: a typed skip, "not sure yet", or the question handed back ("surprise me").
+  const noAnswer = text => skipped(text) || (typeof WakeMind !== 'undefined' && /^(?:unsure|yours)$/.test(WakeMind.vague?.(text) || ''));
+  // VAGUE WORDS ARE STILL THEIRS (0.17 review B5): "less chaos" or "just curious" is kept with the answers while the talk
+  // goes on looking for something to work on. Only a request for help is not one.
+  const wordsOf = a => a.text || (a.unsureWhereToStart ? '' : a.request) || '';
+  const aside = (question, a) => { const answer = wordsOf(a); if (answer && !noAnswer(answer)) keep({ question, answer, aside: true }); };
 
   // A hint can steer the next illustration without becoming a preference.
   // Keep the thread when the visitor cannot supply an example of their own.
@@ -492,12 +620,14 @@ const Onboarding = (() => {
       const pending = llmCall(WakeMind.buildDiscovery(previous, example));
       const demo = await mindWait(pending, raw => WakeMind.parseDiscovery(raw, example), 'trying a small example', PAIN_REPLY_MS);
       if (!running) return {};
+      if (pending.why) { pending.stop(); connectionFailed = true; setDeferred(); }
       if (!demo) {
         // Never pass off a canned output as a live answer. The original
         // selectable samples still work offline and cannot set a goal.
         if (interviewOnly) break;
         stage('GET ACQUAINTED', 'Choose an example');
         const fallback = await Dialogue.node({
+          leadIn: pending.why && pending.why + '.',
           lines:[seg('i couldn’t show that one. want a sample to review later?')],
           options:starters.map((s,i)=>({label:s.label, value:String(i)})).concat({label:'No goal yet', skip:true})
         });
@@ -520,7 +650,9 @@ const Onboarding = (() => {
         const text = clipAnswer(String(pick.value || '').trim());
         if (skipped(text)) break;
         remaining = Math.max(0, remaining - 1);
-        if (!exploring(text)) return {text, remaining, question:canReply ? example.question : 'what would you like to try?'};
+        const question = canReply ? example.question : 'what would you like to try?';
+        if (!exploring(text)) return {text, remaining, question};
+        aside(question, {text});
         previous = text;
         continue;
       }
@@ -539,11 +671,8 @@ const Onboarding = (() => {
     if (commit) commit({purpose:EXPLORING});
     purposeSaid = '';
     setDeferred();
-    stage('AUTONOMY', 'While you are away');
-    if (postureStep) await askStep(postureStep);
-    if (running && sample && typeof PitchStore !== 'undefined' && PitchStore.armFirstMove) {
-      PitchStore.armFirstMove(sample);
-    }
+    note({ step: 1, grabbed: '', task: sample || '' });
+    await afterMission(postureStep);
   }
   /* QUICK SETUP COUNTS WHAT IT ASKS (org P31, 2026-10-14): direction, then (when there is a posture step) while-you-are-
      away, then (when the lead's station pick will be offered) the station. The pace label, the greeting and every
@@ -557,13 +686,15 @@ const Onboarding = (() => {
   function quickCount(postureStep) { return 1 + (postureStep ? 1 : 0) + (stationPickOffered() ? 1 : 0); }
   const COUNT_WORD = ['zero', 'one', 'two', 'three'];
   async function runQuickSetup(postureStep) {
-    quickTotal = quickCount(postureStep); quickN = 0;
+    quickTotal = quickCount(postureStep); quickN = talk.step;
     beatTotal = quickTotal;
-    stage('GET ACQUAINTED', (++quickN) + ' of ' + quickTotal + ' · Your direction');
-    await askStep(fallbackPurposeStep(true), { quietAck: true });
-    if (!running) return;
-    bumpTruth();
-    if (postureStep) {
+    if (!talk.step) {
+      stage('GET ACQUAINTED', (++quickN) + ' of ' + quickTotal + ' · Your direction');
+      await askStep(fallbackPurposeStep(true), { quietAck: true });
+      if (!running) return;
+      bumpTruth();
+    }
+    if (postureStep && talk.step < 2) {
       stage('GET ACQUAINTED', (++quickN) + ' of ' + quickTotal + ' · While you are away');
       await askStep(postureStep);
     }
@@ -575,12 +706,20 @@ const Onboarding = (() => {
 
     const postureStep = steps.find(x => x.posturePreset) || null;
 
-    const interviewOnly = !!(options && options.interviewOnly);
+    const interviewOnly = later = !!(options && options.interviewOnly);
+    talk = openTalk(); turns = talk.turns;
     quickTotal = 0;   // only the quick path numbers its questions
+    if (later && turns.length) { fileAnswers(); closeTalk(); if (save) save(); }   // said in setup, when there was no mission to file it with
+    if (!later && talk.step) {   // closed after the mission was saved: only what is still open is asked
+      purposeSaid = docs.purpose === EXPLORING ? '' : docs.purpose;
+      if (postureStep) postureStep.leadIn = 'welcome back.' + (purposeSaid ? ' your mission is saved.' : '');
+      return talk.pace === 'quick' ? runQuickSetup(postureStep) : afterMission(postureStep);
+    }
+    const last = later ? null : turns[turns.length - 1];   // closed in the middle of the talk: the last thing they said
     const quickN0 = quickCount(postureStep);
     const quickSays = (COUNT_WORD[quickN0] || String(quickN0)) + (quickN0 === 1 ? ' question' : ' questions');
     stage('GET ACQUAINTED', 'Choose your pace');
-    const pace = await Dialogue.node({
+    const pace = last ? { value: talk.pace } : await Dialogue.node({
       lines: [seg(interviewOnly
         ? 'what should i know about your work? we can keep it short or go deeper.'
         : 'i’m ' + NAME + '. we can start with ' + quickSays.replace(/ (question)/, ' setup $1') + ' or find something useful to do together.', 46, 0)],
@@ -596,22 +735,29 @@ const Onboarding = (() => {
       ]
     });
     if (!running) return;
+    talk.pace = pace.value;
     if (pace.value === 'quick') { await runQuickSetup(postureStep); return; }
     const guided = pace.value === 'guide';
     if (agyLead && !guided) {
       stage('GET ACQUAINTED', 'Talk to your Antigravity Overseer');
+      if (last) fileTalk();   // said to another model before the app was closed
+      talk.pace = 'quick';    // what is left after its mission is what quick setup asks
+      let mission = '';
       await AgyCard.interview({
         depth: pace.value, alive: () => running, send: AgyCard.talk,
         say: text => Dialogue.say([seg(text, 46, 0)]),
         ask: async (question, index) => {
           const step = index === 0 ? fallbackPurposeStep() : {
             optional: true, options: [{ label: 'Finish here', value: '', skip: true }], custom: true,
-            placeholder: 'Your answer…', dossierDim: 'goals', build: () => null
+            placeholder: 'Your answer…', build: () => null
           };
-          return (await askStep(Object.assign(step, { prompt: question }), { quietAck: true })).text;
+          const { text } = await askStep(Object.assign(step, { prompt: question }), { quietAck: true });
+          if (!index) mission = text;
+          else if (text) { keep({ question, answer: text }); fileAnswers(); }   // more about the mission they just gave ("about forty"), not goals of their own
+          return text;
         }
       });
-      if (running && postureStep) await askStep(postureStep);
+      if (running && mission && postureStep) await askStep(postureStep);   // no mission: they kept the setup they have
       return;
     }
     stage('GET ACQUAINTED', guided ? 'Find a starting point' : 'Your work and goals');
@@ -628,8 +774,10 @@ const Onboarding = (() => {
       await Dialogue.say([seg('my wire is dark. i need a working model connection to interview you. we can set up the station now and talk when i’m connected.', 46, 0)]);
       if (!running) return;
       setDeferred();
-      await askStep(fallbackPurposeStep(true));
-      if (!running) return;
+      if (last) fileTalk();
+      const own = await askStep(last ? fallbackPurposeStep() : fallbackPurposeStep(true));
+      if (!running || later && !own.text) return;
+      note({ pace: 'quick' });   // what is left is what quick setup asks
       if (postureStep) await askStep(postureStep);
       return;
     }
@@ -639,12 +787,13 @@ const Onboarding = (() => {
     beatTotal = loose ? 4 : 7;   // opening, bounded follow-ups, mission, cadence
     // The short and deep paths share one budget across questions and trials.
     let followupsLeft = loose ? 1 : FOLLOWUP_BUDGET;
+    if (last && talk.left != null) followupsLeft = talk.left;
 
     // Stage the answer locally until the visitor accepts a mission.
     const opening = {
       field: 'context', optional: true, discover:true,
       leadIn: guided ? 'choose a skill or tell me what’s on your mind. examples stay out of your dossier.'
-        : 'your answers help me choose work that matters to you. if you keep a mission, they’re saved in your dossier, where you can review and change them.',
+        : 'your answers help me choose work that matters to you. ' + (later ? '' : 'if you keep a mission, ') + 'they’re saved in your dossier, where you can review and change them.',
       prompt: guided ? 'what would you like a hand with?' : 'what made you want to set up an agent?',
       starters: guided ? starters : null,
       options: guided ? [{ label:'Just explore for now', value:'', skip:true }]
@@ -654,8 +803,12 @@ const Onboarding = (() => {
     };
     // Until a real subject emerges, keep the exchange local to this
     // meeting. Neither a question nor a demonstration describes the user.
-    let first = await askStep(opening, { quietAck:true });
+    // Reopened, the last answer is back in its box, or the follow-up it led to is asked again. Opening the app sends the model nothing.
+    let known = last && talk.asked && { ...talk.asked, ack: 'welcome back. ' + talk.asked.ack };
+    let first = known ? {} : last ? await askAgain(last, (turns[turns.length - 2] || {}).answer, 'welcome back. your answer is still here.')
+      : await askStep(opening, { quietAck:true });
     if (!running) return;
+    if (!last && exploring(wordsOf(first))) aside(opening.prompt, first);
     const finishExploring = sample => interviewOnly ? undefined : exploreFirst(postureStep, sample);
     if (first.help && !first.explicit && first.unsureWhereToStart && !guided) {
       stage('GET ACQUAINTED', 'Find a starting point');
@@ -668,13 +821,26 @@ const Onboarding = (() => {
       }, {quietAck:true});
       followupsLeft--;
       if (!running) return;
+      if (exploring(wordsOf(first))) aside('what would you like to try?', first);
     }
-    if (first.sample || (!first.text && !first.help)) return finishExploring(first.sample);
+    if (!last && (first.sample || (!first.text && !first.help))) return finishExploring(first.sample);
 
     let tuesdayT = '', digT = '', previous = '', fromExample = false;
-    const conversation = [];
-    let show = first.help || exploring(first.text);
-    while (running) {
+    const conversation = last ? turns.filter(t => !t.aside && !t.task) : [];   // the answers with something to work on: what the model is asked about
+    const retell = () => {   // what the model is told they said (an answer can be corrected after a failed reply)
+      tuesdayT = conversation[0].answer;
+      digT = conversation.slice(1).map(t => 'Question: ' + t.question + '\nAnswer: ' + t.answer).join('\n\n');
+    };
+    let show = first.help || exploring(first.text), turn = null;   // turn: an answer that is kept already
+    if (last) {
+      if (!known && !first.text) followupsLeft = 0;   // they went on: nothing more is asked about it
+      if (first.text) { if (last.task) talk.grabbed = first.text; amend(last, first.text); }
+      if (last.aside && first.text && !show) { last.aside = false; conversation.push(last); }
+      show = !!last.aside && show;
+      turn = !last.task && conversation.pop() || null;
+      if (conversation.length) { retell(); previous = conversation[conversation.length - 1].answer; }
+    }
+    if (!last || turn || show) while (running) {
       if (show) {
         const attempt = await showExamples(first.text || first.request || '', followupsLeft, interviewOnly);
         if (!running) return;
@@ -685,25 +851,26 @@ const Onboarding = (() => {
         show = false;
       }
       const question = first.question || opening.prompt;
-      const candidate = {question, answer:first.text};
-      const pending = followupsLeft && brainReady() ? llmCall(WakeMind.buildDigReply({
-        tuesday:tuesdayT || first.text, conversation:[...conversation,candidate], name:NAME, remaining:followupsLeft
-      })) : null;
-      const reply = await mindWait(pending, WakeMind.parseDigReply, 'thinking it through', PAIN_REPLY_MS);
+      const candidate = turn || keep({question, answer:first.text}, {left:followupsLeft, asked:null});
+      turn = null;
+      const reply = known ? known : followupsLeft && brainReady() ? await think(candidate, previous, () => llmCall(WakeMind.buildDigReply({
+        tuesday:tuesdayT || candidate.answer, conversation:[...conversation,candidate], name:NAME, remaining:followupsLeft
+      })), WakeMind.parseDigReply, 'thinking it through', PAIN_REPLY_MS) : null;
       if (!running) return;
-      if (reply?.explore) {
-        if (conversation.length) break;
+      if (reply?.explore && !conversation.length) {
+        candidate.aside = true;   // the model found nothing to work on in it yet; their words stay
         show = true;
         continue;
       }
       conversation.push(candidate);
-      previous = first.text;
-      tuesdayT = conversation[0].answer;
-      digT = conversation.slice(1).map(t => 'Question: ' + t.question + '\nAnswer: ' + t.answer).join('\n\n');
+      previous = candidate.answer;
+      retell();
       bumpTruth();
       if (!reply?.ask || !followupsLeft) break;
       const key = text => String(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
       if (conversation.some(t => key(t.question) === key(reply.ask))) break;
+      if (!known) note({asked:reply, left:followupsLeft});
+      known = null;
       followupsLeft--;
       stage('GET ACQUAINTED', 'A closer look');
       first = await askStep({
@@ -712,16 +879,30 @@ const Onboarding = (() => {
         options:[{ label:'Skip for now', value:'', skip:true }], build:()=>null
       }, {quietAck:true});
       if (!running) return;
-      if (!first.text || exploring(first.text)) break;
+      const said = wordsOf(first);
+      if (!said || WakeMind.vague?.(said) === 'unsure') break;
+      if (exploring(said)) {   // "yes", "less stress": a short answer ends the follow-ups, and it counts
+        conversation.push(keep({question:reply.ask, answer:said}));
+        previous = said;
+        retell();
+        break;
+      }
     }
     if (!running) return;
-    const openingAnswer = conversation[0];
+    note({asked:null, left:0});   // the follow-ups are over
+    // the requests below are about the whole talk: if one gets no reply, the last question comes back with its answer
+    const thinkOn = async (ask, parse, status) => {
+      const n = conversation.length - 1;
+      const got = await think(conversation[n], n ? conversation[n - 1].answer : '', () => { retell(); return ask(); }, parse, status, SYNTHESIS_MS);
+      previous = conversation[n].answer;
+      return got;
+    };
     // B7. THE MIRROR (deep + live mind + something real to mirror) — the agent makes concrete OFFERS from
     // their own life: the possibility-space teacher. A grab arms the closing proof beat AND the post-tour
     // first move; a redirect is premium signal (their own words → a stated goals belief). A quiet mind
     // SKIPS this beat entirely — a canned offer would be fake listening.
-    let grabbedMove = '', firstTask = '';   // what they chose (the synthesis reads it) · the first task a grabbed offer becomes
-    if (!loose && !connectionFailed && brainReady() && (tuesdayT || digT)) {
+    let grabbedMove = talk.grabbed, firstTask = talk.task;   // what they chose (the synthesis reads it) · the first task a grabbed offer becomes
+    if (!loose && !talk.offered && !connectionFailed && brainReady() && (tuesdayT || digT)) {
       // the agent's REAL hands: live placed caps (object=capability), labeled with the same power-words the
       // palette uses. Empty on a fresh awakening (honest — the kit-out is still ahead, and the mirror's
       // directive now teaches CONDITIONAL offers for that case); populated on a deferred interview whose
@@ -736,8 +917,11 @@ const Onboarding = (() => {
           }).filter(Boolean);
         } catch (_) { return []; }
       })();
-      const mirrorCtx = { tuesday: tuesdayT, dig: digT, capabilities: liveCaps, name: NAME, opening: openingAnswer.question };
-      let mir = await mindWait(llmCall(WakeMind.buildMirror(mirrorCtx)), WakeMind.parseMirror, 'finding a useful first task', SYNTHESIS_MS);
+      const mirrorCall = exclude => {
+        const mirrorCtx = { tuesday: tuesdayT, dig: digT, capabilities: liveCaps, name: NAME, opening: conversation[0].question };
+        return llmCall(WakeMind.buildMirror(exclude ? Object.assign(mirrorCtx, { exclude }) : mirrorCtx));
+      };
+      let mir = await thinkOn(() => mirrorCall(), WakeMind.parseMirror, 'finding a useful first task');
       if (!running) return;
       let askedElse = false;
       while (mir && mir.offers && mir.offers.length) {
@@ -762,8 +946,9 @@ const Onboarding = (() => {
         }
         if (pick && pick.value === 'more' && !askedElse) {
           askedElse = true;
-          mir = await mindWait(llmCall(WakeMind.buildMirror(Object.assign({}, mirrorCtx, { exclude: mir.offers }))), WakeMind.parseMirror, 'considering other ideas', SYNTHESIS_MS);
+          const shown = mir, more = await thinkOn(() => mirrorCall(shown.offers), WakeMind.parseMirror, 'considering other ideas');
           if (!running) return;
+          mir = connectionFailed ? shown : more;   // no reply came: the offers they already had still stand
           continue;
         }
         if (pick && pick.value === 'redirect') {
@@ -776,15 +961,16 @@ const Onboarding = (() => {
           if (!running) return;
           const said = (!f.skip && f.value != null) ? String(f.value).trim() : '';
           // this box bypasses askStep, so it gets askStep's two guards here: a no-word reply is a non-answer, and a wall is clipped
-          const t = said && !skipped(said) && !exploring(said) ? clipAnswer(said) : '';
+          const t = said && !noAnswer(said) ? clipAnswer(said) : '';
           if (t) {
-            grabbedMove = t;
+            grabbedMove = keep({question:'what would you actually hand me?', answer:t, task:true}).answer;
             bumpTruth();
           }
         }
         break;
       }
       if (!running) return;
+      note({offered:!connectionFailed || !!grabbedMove, grabbed:grabbedMove, task:firstTask});
     }
 
     // Only a conversation with a concrete subject reaches mission review.
@@ -795,12 +981,13 @@ const Onboarding = (() => {
     // once, verbatim, without asking the model to invent a recurring goal.
     const direct = fromExample && offerDraft && !digT && tuesdayT.length <= WakeMind.PURPOSE_CHARS
       && /\b(?:help me|i need help|i want help|can you|could you|i’d like help|i'd like help)\s+\S/i.test(tuesdayT);
-    const synPending = !connectionFailed && brainReady() && !direct
-      ? llmCall(WakeMind.buildSynthesis({ tuesday: tuesdayT, dig: digT, opening:openingAnswer.question, grabbed: grabbedMove, offerDraft, name: NAME })) : null;
+    const synPending = !connectionFailed && brainReady() && !direct && conversation.length > 0;
     if (direct || synPending) {
-      stage(direct ? 'YOUR REQUEST' : 'YOUR MISSION', direct ? 'In your words' : 'What I heard');
-      if (!running) return;
-      const syn = direct ? {purpose:tuesdayT} : await mindWait(synPending, WakeMind.parseSynthesis, 'putting your answers together', SYNTHESIS_MS);
+      if (direct) stage('YOUR REQUEST', 'In your words');
+      const syn = direct ? {purpose:tuesdayT} : await thinkOn(() => {
+        stage('YOUR MISSION', 'What I heard');
+        return llmCall(WakeMind.buildSynthesis({ tuesday: tuesdayT, dig: digT, opening:conversation[0].question, grabbed: grabbedMove, offerDraft, name: NAME }));
+      }, WakeMind.parseSynthesis, 'putting your answers together');
       if (!running) return;
       if (syn?.explore) {
         const trial = await showExamples(previous, 0, interviewOnly);
@@ -841,23 +1028,19 @@ const Onboarding = (() => {
           });
           if (!running) return;
           if (own && own.skip && own.value === 'keep') break;
-          if (own && !own.skip && !skipped(own.value) && !exploring(own.value)) {
+          if (own && !own.skip && !noAnswer(own.value)) {
             purposeT = clipAnswer(String(own.value).trim());
             break;
           }
           retry = true;
         }
-        // Approval is scoped to what was shown. Never file hidden model
-        // inferences, its questions, or a demonstration as personal facts.
+        // An edited mission is one they kept, so what they said, picked or typed on the way goes with it as it does with
+        // the suggested one. Approval is for the agent's guesses: never file hidden model inferences, its questions, or a
+        // demonstration as personal facts.
         const accepted = purposeT === proposed;
-        if (accepted && commit) commit({ context: conversation.map(t => t.answer).join('\n\n') });
-        if (!accepted) firstTask = grabbedMove = '';
+        fileTalk();
         let missionId;
         if (typeof DossierStore !== 'undefined' && DossierStore.upsert) {
-          if (grabbedMove) {
-            const text = firstTask ? 'Chose this first draft for review: “' + grabbedMove + '”' : grabbedMove;
-            DossierStore.upsert('goals', {text,source:'onboarding',weight:firstTask?'synth':'stated'});
-          }
           missionId = DossierStore.upsert('goals', {text:purposeT, source:'onboarding', weight:accepted && !direct?'synth':'stated'}, {purposeAnswer:true});
           ink('goals', purposeT);
         }
@@ -876,6 +1059,7 @@ const Onboarding = (() => {
         }
         if (commit) commit({ purpose: purposeT });
         purposeSaid = purposeT;
+        note({step:1, task:firstTask});
         // Profile suggestions follow the confirmed or corrected mission.
         if (typeof ProfileStore !== 'undefined' && typeof Classify !== 'undefined') ProfileStore.seed(Classify.getTag(purposeT));
         bumpTruth();
@@ -885,12 +1069,17 @@ const Onboarding = (() => {
       }
     }
     if (!purposeDone) {
-      await askStep(fallbackPurposeStep());   // the classic mission question — required, never skippable
-      if (!running) return;
+      fileTalk();
+      const own = await askStep(fallbackPurposeStep());   // the classic mission question — required, unless they already have one
+      if (!running || later && !own.text) return;
     }
+    await afterMission(postureStep, pathPending);
+  }
 
+  // WHAT A MISSION OPENS, one question at a time. Setup reopened here goes on from the first one still unanswered.
+  async function afterMission(postureStep, pathPending) {
     // B9. THE CADENCE — unchanged scripted beat.
-    if (postureStep) {
+    if (postureStep && talk.step < 2) {
       stage('AUTONOMY', 'While you are away');
       await askStep(postureStep);
       if (!running) return;
@@ -903,14 +1092,7 @@ const Onboarding = (() => {
     }
 
     // B11. THE GOAL, IN YOUR OWN WORDS — the one goal every quest steers toward (added beat; every question above stays).
-    if (purposeSaid !== EXPLORING) await offerGoal();
-    if (!running) return;
-
-    // Carry the selected proposal into an editable handoff; starting happens there, once.
-    if (!interviewOnly && (firstTask || grabbedMove) && typeof PitchStore !== 'undefined' && PitchStore.armFirstMove) {
-      PitchStore.armFirstMove(firstTask || grabbedMove);
-    }
-
+    if (purposeSaid && purposeSaid !== EXPLORING && talk.step < 3) await offerGoal();
   }
 
   async function startQuestions() {
@@ -921,6 +1103,9 @@ const Onboarding = (() => {
     if (specialty) { beatTotal = Math.max(1, steps.length); await runSteps(steps); }
     else { beatTotal = 6; await runLeadMeeting(); }   // pain, its follow-up, ambition, its follow-up, purpose, cadence
     if (!running) return;
+    // Carry the selected proposal into an editable handoff; starting happens there, once.
+    const { task: firstTask, grabbed: grabbedMove } = !specialty && talk || {};
+    if ((firstTask || grabbedMove) && typeof PitchStore !== 'undefined' && PitchStore.armFirstMove) PitchStore.armFirstMove(firstTask || grabbedMove);
     if (!specialty && role === 'orchestrator') { await pickStation(); if (!running) return; }
     // Only after the last response, dissolve into the working desk. Capture
     // the entire old scene before the stage takes its normal grid dimensions.
@@ -983,6 +1168,7 @@ const Onboarding = (() => {
     setTimeout(() => AU.stop(), 2800);                 // let the swell + steady heartbeat ride the dawn, then tear down
     Chat.endInterview();
     if (notifyFn) notifyFn(NAME + (purposeSaid && purposeSaid !== EXPLORING ? ' is awake — and it knows why.' : ' is awake.'), 'good');
+    closeTalk();   // doneCb saves
     if (doneCb) doneCb();
     closeOut();
   }
@@ -1050,7 +1236,7 @@ const Onboarding = (() => {
       if (running || typeof Dialogue === 'undefined') return;
       try {
         connectionFailed = false; commit = opts.commit || commit;
-        notifyFn = opts.notify || notifyFn; getSystem = opts.getSystem || getSystem;
+        notifyFn = opts.notify || notifyFn; getSystem = opts.getSystem || getSystem; docs = opts.docs || null; filed = false; save = opts.save || null;
         NAME = opts.name || NAME;
         agyLead = typeof Harness !== 'undefined' && !!Harness.getProv && Harness.getProv() === 'antigravity';
         specialty = null; role = 'orchestrator';
@@ -1065,7 +1251,8 @@ const Onboarding = (() => {
         Dialogue.open({ name: NAME, meeting: true, offer: { notNow: () => leaveInterview(false), stepAside: () => leaveInterview(true) } });
         await runLeadMeeting({ interviewOnly: true });
         if (running && Dialogue.isOpen()) Dialogue.close();
-        if (running && notifyFn) notifyFn('you can review your answers in your dossier.', 'good');
+        if (turns.length) fileAnswers();   // reads them back: the line below is said of what is there
+        if (running && notifyFn && turns.length) notifyFn(filed ? 'you can review your answers in your dossier.' : 'your answers could not be saved to your dossier.', filed ? 'good' : 'bad');
       } catch (_) {
         try { if (Dialogue.isOpen && Dialogue.isOpen()) Dialogue.close(); } catch (__) {}
       } finally {
