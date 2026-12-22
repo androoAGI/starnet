@@ -175,7 +175,7 @@ agents/props.
 
 ## Builder (build.js)
 
-`BELT` tool (key 7, `B`, or BELT in the hand bar): **drag from one machine to the next** and the belt routes itself, however the two
+`BELT` tool (its button, or `B`): **drag from one machine to the next** and the belt routes itself, however the two
 stand (2026-12-21; it used to lay one straight run along the longer drag axis, so any slant ended in a belt that fed nothing). The
 drag may start and end ON a machine or on the floor BESIDE it (`beltdrag.js`: `press` reads where it starts, `target` where it lands,
 `through` keeps the pressed tile); both ends on bare floor lay a loose belt that turns its own corner (`station.layRun`), carried on

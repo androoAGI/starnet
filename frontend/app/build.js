@@ -20,7 +20,7 @@ const Build = (() => {
     { id: 'paint', key: '3', label: 'SURFACE', verb: 'click a room to lay this deck', hint: 'click a room to lay the selected deck · drag to paint single tiles in the colour', cursor: 'cell' },
     { id: 'reclaim', key: '5', label: 'DELETE', verb: 'click anything to delete it', hint: 'click a room, prop, or belt to delete it · drag across a belt to clear the whole run (UNDO restores it)', cursor: 'not-allowed' },
     { id: 'prop', key: '6', label: 'PROPS', verb: 'click the deck to place it', hint: 'browse equipment and decoration, then click the deck to place your selection', cursor: 'crosshair' },
-    { id: 'belt', key: '7', label: 'BELT', verb: 'drag from one machine to the next · the belt lays itself', hint: 'DRAG from one machine to the next — the belt lays itself · (or click one, then the other)', cursor: 'crosshair' },
+    { id: 'belt', key: '7', letter: 'B', label: 'BELT', verb: 'drag from one machine to the next · the belt lays itself', hint: 'DRAG from one machine to the next — the belt lays itself · (or click one, then the other)', cursor: 'crosshair' },
     { id: 'dupe', key: '8', label: 'COPY', verb: 'click a room or prop to copy it', hint: 'click a room or prop to copy it · then every click stamps a copy — mirror your build fast', cursor: 'copy' },
     { id: 'line', key: '9', label: 'CONVEYOR LINES', verb: 'choose a conveyor line below, then click clear floor to place it', hint: 'add connected workflow equipment to your existing station — choose a line, then place it on clear floor', cursor: 'copy' },
   ];
@@ -484,10 +484,11 @@ const Build = (() => {
       const nm = document.createElement('span'); nm.className = 'refit-toolname'; nm.textContent = t.label;
       btn.appendChild(nm);
       /* the Conveyors tab's HOTBAR owns 1–8 while that tab is up (repair 2026-10-11): a tool shown only there (BELT) never wears a
-         number that, pressed there, picks a hotbar piece instead (7 = FILTER) — its badge and tip carry no key */
+         number that, pressed there, picks a hotbar piece instead (7 = FILTER) — its badge and tip carry its letter (B) */
       const shadowed = /^[1-8]$/.test(t.key) && BUILD_GROUPS.some(g => g[0] === 'workflow' && g[2].includes(t.id)) && !BUILD_GROUPS.some(g => g[0] !== 'workflow' && g[2].includes(t.id));
-      if (!shadowed) { const k = document.createElement('span'); k.className = 'refit-key'; k.textContent = t.key; btn.appendChild(k); }
-      btn.title = t.hint + (shadowed ? '' : '  (' + t.key + ')');
+      const kbd = t.letter || (shadowed ? '' : t.key);
+      if (kbd) { const k = document.createElement('span'); k.className = 'refit-key'; k.textContent = kbd; btn.appendChild(k); }
+      btn.title = t.hint + (kbd ? '  (' + kbd + ')' : '');
       // clicking the ARMED tool's own button again DESELECTS it (back to select) — a tool must
       // always have an obvious off switch, not just eight other on switches.
       btn.onclick = () => selectTool(t.id === 'line' || (t.id === tool && !stampRoom) ? 'select' : t.id);
@@ -1771,7 +1772,7 @@ const Build = (() => {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'refit-handkey'; b.dataset.handkey = id;
       b.innerHTML = '<span>' + esc(label) + '</span><kbd>' + esc(kbd) + '</kbd>';
       b.dataset.tip = tipText; b.onclick = fn; keys.appendChild(b);
-      const on = { belt: tool === 'belt', remove: touchArm === 'remove', pipette: touchArm === 'pipette', corner: flipPref, alt: altLatched }[id];
+      const on = { remove: touchArm === 'remove', pipette: touchArm === 'pipette', corner: flipPref, alt: altLatched }[id];
       b.classList.toggle('active', !!on); b.setAttribute('aria-pressed', String(!!on));
     };
     /* REMOVE / PICK UP arm the next tap in SELECT — the only tool that reads touchArm. Under an armed LINES / PROP tool the key lit
@@ -1782,7 +1783,6 @@ const Build = (() => {
       if (tool !== 'select') selectTool('select', { silent: true, keepKit: true, keepGroup: true });
       setHand(null, { silent: true }); touchArm = on ? id : null; paintHandKeys(); setHint(); setCursor(); sfx('click');
     };
-    key('belt', 'BELT', 'B', 'Drag from one machine to the next: the belt lays itself · again to go back to moving pieces', () => toggleBelt());
     key('remove', 'REMOVE', 'R-CLICK', 'Tap a piece or a belt to remove it (a mouse: right-click it) · UNDO puts it back', () => armTouch('remove'));
     key('pipette', 'PICK UP', 'Q', 'Tap a piece to hold one like it — its settings and crew too (a mouse: point at it and press Q)', () => armTouch('pipette'));
     key('corner', 'CORNER', 'R', 'Flip which way a dragged belt turns its corner (a mouse: press R while dragging)', () => { flipPref = !flipPref; handPvKey = ''; paintHandKeys(); sfx('click'); });
@@ -1797,7 +1797,7 @@ const Build = (() => {
     root.querySelectorAll('.refit-hotslot').forEach(b => { const on = !!hand && b.dataset.hot === hand.t; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); });
     root.querySelectorAll('.refit-ownline').forEach(b => { const on = !!(hand && hand.newLine); b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); });
     root.querySelectorAll('.refit-machinetile').forEach(b => { const on = (!!hand && b.dataset.machine === hand.t) || (tool === 'prop' && propType === b.dataset.machine); b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); });
-    const lit = { belt: tool === 'belt', remove: touchArm === 'remove', pipette: touchArm === 'pipette', corner: flipPref, alt: altLatched };
+    const lit = { remove: touchArm === 'remove', pipette: touchArm === 'pipette', corner: flipPref, alt: altLatched };
     root.querySelectorAll('.refit-handkey').forEach(b => { const on = !!lit[b.dataset.handkey]; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); });
   }
   function propTile(c, core = false, thumbs = propThumbs) {
@@ -2559,7 +2559,7 @@ const Build = (() => {
     if ((bp.w + 2) * t * zoom <= vw && (bp.h + 2) * t * zoom <= vh) return;
     fitCamera();
   }
-  // BELT on / off (its key in the hand bar, and B): on, a drag lays a belt; off, a drag moves the piece
+  // BELT on / off (B, or its button at the top of the tab): on, a drag lays a belt; off, a drag moves the piece
   const toggleBelt = () => selectTool(tool === 'belt' ? 'select' : 'belt', { keepKit: true });
   // every "drop whatever is armed" gesture (ESC, right-click, post-stamp) lands here
   function deselectTool(o) { if (tool !== 'select') selectTool('select', o); }
@@ -2580,7 +2580,7 @@ const Build = (() => {
     if (tool === 'select' && buildGroup === 'props') verb = window.matchMedia('(pointer: coarse)').matches
       ? 'Tap a prop, then tap the floor. Tap a placed item to edit.'
       : 'Drag a prop onto the floor · Click to place several';
-    if (tool === 'select' && buildGroup === 'workflow') verb = 'Drag a piece to move it, its belts follow · B, then drag from one machine to the next, belts them · drag a belt to branch it · 1–8 pick a piece · Q picks up the one under the pointer · right-click removes a conveyor piece or belt · hold Alt to see every setting';
+    if (tool === 'select' && buildGroup === 'workflow') verb = 'Drag a piece to move it, its belts follow · BELT (B) connects: drag from one machine to the next · drag a belt to branch it · 1–8 pick a piece · Q picks up the one under the pointer · right-click removes a conveyor piece or belt · hold Alt to see every setting';
     // THE HAND: what is held, what a click does with it, and how to put it down (or what the armed dock key's next tap does)
     if (tool === 'select' && hand && hand.newLine) verb = 'Click where your line starts · Esc cancels';   // (the dock's hint bar shows ~45 characters; right-click cancels too)
     else if (tool === 'select' && hand) verb = 'Holding ' + propLabel(hand.t) + (hand.agentId ? ' (crewed by ' + agentLabel(hand.agentId) + ')' : '') + ' · click to place it' + (JUNCTION_TAG_TYPES[hand.t] ? ' · click a belt to put it on that line' : '') + ' · right-click or Esc puts it down';

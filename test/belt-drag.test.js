@@ -200,9 +200,10 @@ const at = (s, id) => { const p = s.propById(id); return p.x + ',' + p.y; };
   A.ok(/BAY_NOT_FED: 'NOT FED — BELT INTO IT'/.test(world) && !/BELT THROUGH THE JUNCTION/.test(world), 'the live floor says what BUILD MODE says (it sent people to a junction that was not there)');
 }
 
-/* ---------- the way in: BELT is a key in the hand bar, and the page loads the module before build.js ---------- */
+/* ---------- the way in: BELT is one button and one letter, and the page loads the module before build.js ---------- */
 {
-  A.ok(/key\('belt', 'BELT', 'B',/.test(src) && /belt: tool === 'belt'/.test(src) && /ev\.key === 'b' \|\| ev\.key === 'B'/.test(src), 'BELT has its key in the hand bar (lit while on) and on the keyboard');
+  A.ok(/id: 'belt', key: '7', letter: 'B',/.test(src) && /const kbd = t\.letter \|\| \(shadowed \? '' : t\.key\);/.test(src) && /ev\.key === 'b' \|\| ev\.key === 'B'/.test(src) && /const toggleBelt = \(\) => selectTool\(tool === 'belt' \? 'select' : 'belt', /.test(src), 'BELT wears its letter, and B turns it on and off');
+  A.ok(!/key\('belt'/.test(src), 'one BELT button: the hand bar never grows a second one');
   const html = fs.readFileSync(require.resolve('../frontend/index.html'), 'utf8');
   A.ok(html.indexOf('app/beltdrag.js') > 0 && html.indexOf('app/beltdrag.js') < html.indexOf('app/build.js'), 'index.html loads beltdrag.js before build.js');
 }

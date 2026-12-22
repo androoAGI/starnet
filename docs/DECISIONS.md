@@ -422,7 +422,7 @@ many of these — they win on any wording conflict.
 
 - SEND TO is an OUTBOX pointer to another line’s INBOX, never a belt. Each finished job starts that line’s own job with its own crew and budget; circles are refused.
 - SELECT MOVES: MOVE is retired. Click selects; ANY piece dragged moves, selected or not, its belts following (Andrew, 2026-12-21: a drag must not "always assume you are trying to connect belts, even if the user wants to simply move the prop"; until then an unselected machine dragged onto open floor laid a belt). A single machine dropped right ON another machine connects them. Shift+drag only ever moves.
-- BELT DRAWS BELTS (Andrew, 2026-12-21: a dragged belt must "configure it itself"): with BELT on (B, 7, or its key in the hand bar) a drag from a machine, or beside it, to a machine, or beside it, routes and connects itself wherever the two stand. It stays on until it is put down.
+- BELT DRAWS BELTS (Andrew, 2026-12-21: a dragged belt must "configure it itself"): with BELT on (its button, or B) a drag from a machine, or beside it, to a machine, or beside it, routes and connects itself wherever the two stand. It stays on until it is put down.
 - THE HAND: Conveyors hotbar keys 1–8 pick pieces, right-click removes, Q copies the pointed piece. PICK WHAT GOES HERE is a docked station window, never a popover.
 - Hold Alt for the floor’s junction settings and SEND TO overlay; keep the one-voice display rule.
 - No belt may close a work-line circle except a LOOP’s valid back lane. Copying a line preserves its internal settings and crew, not external SEND TOs, project folders or triggers.

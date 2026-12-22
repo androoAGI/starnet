@@ -114,7 +114,6 @@
 .refit-overlay .refit-handkeys { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 6px; }
 .refit-overlay .refit-handkey { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; min-height: 36px; padding: 4px 6px 4px 8px;
   font: 14px/1 'VT323', monospace; letter-spacing: .4px; color: var(--ph); border: 1px solid var(--refit-edge); border-radius: 8px; background: var(--refit-glass); box-shadow: none; text-shadow: none; cursor: pointer; }
-.refit-overlay .refit-handkey[data-handkey="belt"] { grid-column: 1 / -1; }   /* BELT is the one that changes what a drag does: its own row */
 .refit-overlay .refit-handkey span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .refit-overlay .refit-handkey kbd { flex: 0 0 auto; font: 11px/1 'VT323', monospace; color: var(--ph-dim); padding: 2px 4px; border-radius: 4px; border: 1px solid var(--refit-edge); background: rgba(0,0,0,.25); white-space: nowrap; }
 .refit-overlay .refit-handkey:hover { color: var(--ph-bright); border-color: rgba(var(--ph-rgb),.45); background: rgba(var(--ph-rgb),.1); }
