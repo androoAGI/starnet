@@ -1001,7 +1001,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // saving/cancelling rerenders the pane, destroying the dirty textarea, so the flag can never go stale.
   function windowDirty(w) {
     const drafts = w && w.querySelector && w.querySelector('.term-body')?._questDrafts;
-    return !!(w && w.querySelector && w.querySelector('textarea[data-dirty="1"]'))
+    return !!(w && w.querySelector && w.querySelector('textarea[data-dirty="1"]:not([data-kept])'))   // data-kept: its owner holds the text, so closing loses nothing
       || !!(w && w.querySelector && w.querySelector('input[type="password"][data-dirty="1"]')?.value)
       || !!(w && w.querySelector && (w.querySelector('.quests-content input[data-dirty="1"]') || w.querySelector('#lp-cap[data-dirty="1"]')))
       // a one-line composer that holds a draft (TASKS' "What would you like to get done?"): typed text is unsaved work, so a

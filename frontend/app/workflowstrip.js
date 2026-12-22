@@ -87,11 +87,30 @@ const WorkflowStrip = (() => {
       }
       ui.focus('[data-work-app="target"]');
     }
-    // Run input belongs to this open review, never to a saved step or schedule.
-    let runReview=null;
+    // Run input belongs to its workflow, never to a saved step or schedule. It outlives
+    // the open view: only a run that took it, or the person, clears it.
+    const inboxes=new Map();
+    const held=()=>d && inboxes.get(d.slot);
+    function openInput() {
+      const input=held() || {text:'',sent:false};
+      inboxes.set(d.slot,input);
+      // The run that took it ended while Work was elsewhere. Leave the words editable.
+      if (!running()) input.sent=false;
+      return input;
+    }
+    function moveInput(from,to) {
+      const input=inboxes.get(from);
+      if (!input || from===to) return;
+      inboxes.delete(from); inboxes.set(to,input);
+    }
     function park() {
-      if(d && d.dirty)d.inboxDraft=runReview?.sent?null:runReview;
-      runReview=null; trials?.cancel();
+      if (d) {
+        const input=held(), kept=!!input && (input.sent || !!input.text.trim());
+        if (!kept) inboxes.delete(d.slot);
+        // A new workflow with nothing but Inbox text still needs a way back to it.
+        if (!d.key && !d.pendingId && !d.dirty) kept?drafts.set(d.slot,d):drafts.delete(d.slot);
+      }
+      trials?.cancel();
       improve?.hide();commit?.reset?.();
       if(floorReview) {floorReview=null;page='';projection()?.clear();}
       apps?.close();
@@ -103,8 +122,7 @@ const WorkflowStrip = (() => {
       park(); page=''; request++;
       if (next) receipt=null;
       d = next; oldRoom = scope();
-      if(d?.dirty && d.inboxDraft)runReview=d.inboxDraft;
-      if(d?.mode==='inbox')runReview||={text:'',sent:false};
+      if(d?.mode==='inbox')openInput();
       open({view:'strip',line:d?.key || null,job:null,step:null,msg:null,fix:null,scrollTo:'.ws-strip'},from);
       if (quiet) { projection()?.clear(); return; }
       if (auto() && d.dirty && projection()) projection().preview(floor().st,d);
@@ -187,7 +205,8 @@ const WorkflowStrip = (() => {
         d.pin={job:opts.jobId,run:opts.runId,dock:opts.step};
         d.attempt=opts.runId; d.mode='step';d.emptyOutput=true;
       }
-      if(opts.text && !d.dirty)runReview={text:opts.text,sent:false};
+      // Build's saved test is a suggestion. It never replaces words typed here.
+      if(opts.text && !d.dirty && !held()?.typed)inboxes.set(d.slot,{text:opts.text,sent:false});
       if(!opts.jobId && prop===hit.line.intakeId && M.simple(hit.line) && !demo())inbox();
       return true;
     }
@@ -290,19 +309,22 @@ const WorkflowStrip = (() => {
       }
     }
     function lost(key,id,requestId) {
+      const input=inboxes.get(key), unconfirmed=!!(input?.sent && requestId && input.requestId===requestId);
+      // No automatic resend. Leave the exact submission editable, even if
+      // there was no placed event to tell us which job to look for.
+      if (unconfirmed) input.sent=false;
       if (current() && d?.key===key) {
-        if(runReview?.sent && requestId && runReview.requestId===requestId){
-          // No automatic resend. Leave the exact submission editable, even if
-          // there was no placed event to tell us which job to look for.
-          runReview.sent=false;
-          if(!id) {d.mode='inbox';d.follow=false;warn('Run unconfirmed. Check the run history before sending again.');}
-        }
+        if(unconfirmed && !id) {d.mode='inbox';d.follow=false;warn('Run unconfirmed. Check the run history before sending again.');}
         if(id) {d.activeId=id; readJob(id);}
       }
       ui.refresh();
     }
     function finish(key,id) {
       const selected=current() && d?.key===key;
+      // The answer can arrive after the person left this workflow.
+      const input=inboxes.get(key), sent=!!input?.sent;
+      if (sent && id) inboxes.delete(key);
+      else if (sent) input.sent=false;
       if (R && key?.startsWith('wf_')) {
         R.finish(floor().st,env().Pipeline,key);
         if (d?.key===key && line()?.route) d.routeVersion=JSON.stringify(line().route.row);
@@ -314,15 +336,14 @@ const WorkflowStrip = (() => {
             Object.assign(draft,{appId:l.route.row.appId,appCreatedAt:l.route.row.appCreatedAt,
               name:title(l),tasks:M.tasksOf(l),key:null,slot:'draft-'+(++draftNo),dirty:true,routeVersion:null,follow:false});
             drafts.set(draft.slot,draft);
+            moveInput(key,draft.slot);
           }
         }
       }
       if (!selected) return;
       d.activeId=null;
-      if (runReview?.sent) {
-        if (id) runReview=null;
-        else {runReview.sent=false; d.mode='inbox';} // keep the input visible on a confirmed refusal
-      }
+      if (sent && !id) d.mode='inbox'; // keep the input visible on a confirmed refusal
+      if (d.mode==='inbox') openInput(); // the box is on screen, so it takes the next words
       if (id) readJob(id);
       else { d.follow=false; schedule(); }
     }
@@ -524,7 +545,7 @@ const WorkflowStrip = (() => {
       const l=lineOf(floor(),res.key);
       if(!l || !R.recorded(st.doc(),res.row)) {leaveFloor();return warn('Check this workflow in Work. Nothing ran.');}
       floorReview=null;
-      drafts.delete(d.slot);
+      drafts.delete(d.slot); moveInput(d.slot,l.key);
       Object.assign(d,{key:l.key,slot:l.key,name:l.name,tasks:M.tasksOf(l),version:M.sig(l),routeVersion:JSON.stringify(res.row),
         pendingId:null,pendingVersion:null,grow:null,space:null,pick:false,bad:false,note:'',job:same?d.job:null,activeId:null});
       S.line=l.key;ui.sync();ui.poll();
@@ -802,11 +823,11 @@ const WorkflowStrip = (() => {
         !j.from?.unapproved && !j.entryIssue && !j.continuationIssue && typeof j.text==='string' && j.text.trim() &&
         j.inputStatus!=='preview' && j.inputStatus!=='review' && j.text!==d.tasks[0]?.text && j.text.length<=inputLimit ? j.text:'';
     }
-    function inboxText(){return runReview?.text||'';}
+    function inboxText(){return held()?.text||'';}
     function inbox(){
       d.options=d.pick=d.expanded=d.follow=false;d.testTo=null;
       d.bad=false; d.note=''; S.msg=null;
-      runReview ||= {text:'',sent:false};
+      openInput();
       d.mode='inbox';
       paint(); ui.focus('#ws-run-input');
     }
@@ -819,7 +840,7 @@ const WorkflowStrip = (() => {
       return '<div class="ws-run-review"><div class="ws-actions"><b>Inbox</b>'+
         (reuse?btn('reuse-input','Use last Inbox','',waiting||!!text):'')+btn('cancel-run','Clear & back','',!text||waiting)+'</div>'+
         '<label for="ws-run-input">What should the team work on? <span id="ws-run-count" aria-live="polite">'+count+'</span></label>'+
-        '<textarea id="ws-run-input" aria-label="Input for this run" aria-describedby="ws-run-help ws-run-count" aria-invalid="'+over+'" rows="3"'+
+        '<textarea id="ws-run-input" data-kept aria-label="Input for this run" aria-describedby="ws-run-help ws-run-count" aria-invalid="'+over+'" rows="3"'+
         (waiting?' readonly':'')+(required?' required':'')+' placeholder="Paste feedback or describe this run…">'+esc(text)+'</textarea>'+
         '<div class="ws-actions">'+(auto()?'<label class="ws-required"><input id="ws-require" type="checkbox"'+
           (required?' checked':'')+(waiting?' disabled':'')+'> Require Inbox text for manual runs</label>':'')+
@@ -957,7 +978,7 @@ const WorkflowStrip = (() => {
       matchKeys=null; undoKey='';
       receipt={key,record,room:roomId,state:'saving',message:'Saving to Work…'};
       checking.set(key,receipt);
-      drafts.delete(d.slot);
+      drafts.delete(d.slot); moveInput(d.slot,key);
       d.dirty=false;
       allRooms=!!scope() && scope()!==display(roomId);
       // Save in place. Keep the selected step and its editor in view while the
@@ -1028,7 +1049,7 @@ const WorkflowStrip = (() => {
       if (!res.ok) { warn(res.msg || 'Couldn’t keep these changes.'); return null; }
       const l=lineOf(floor(),key);
       if (!l || !R.recorded(st.doc(),res.row)) { warn('Check your steps in Work. Nothing ran.'); return null; }
-      drafts.delete(d.slot);
+      drafts.delete(d.slot); moveInput(d.slot,key);
       const same=d.key===key && !d.dirty;
       Object.assign(d,{key,slot:key,name:l.name,tasks:M.tasksOf(l),version:M.sig(l),routeVersion:JSON.stringify(res.row),
         pendingId:null,pendingVersion:null,grow:res.grow,space:null,dirty:false,pick:false,bad:false,note:'',
@@ -1065,7 +1086,7 @@ const WorkflowStrip = (() => {
       const l=lineOf(floor(),res.key);
       if (!l || !M.verify(l,draft.room,draft.tasks)) { warn('Check the layout before running. Nothing was sent.'); return null; }
       if (draft.pendingId) checking.delete(draft.pendingId);
-      drafts.delete(draft.slot);
+      drafts.delete(draft.slot); moveInput(draft.slot,l.key);
       Object.assign(draft,{key:l.key,slot:l.key,pendingId:null,pendingVersion:null,space:null,tasks:M.tasksOf(l),version:M.sig(l),name:title(l),dirty:false,pick:false,
         job:same?draft.job:null,activeId:null,note:'',bad:false});
       S.line=l.key; ui.sync(); ui.poll();
@@ -1094,10 +1115,11 @@ const WorkflowStrip = (() => {
     function run(confirm=false) {
       if (d.key && !d.dirty && checking.has(d.key)) return;
       if (running() || manual(d.key)) return warn('This workflow is already running.');
-      const review=!demo() && (reusable(line()) && !d.dirty || d.mode==='inbox' || !!trials && !d.locked && (!!runReview || d.requireInput || d.key && !auto()));
-      if (confirm && (!review || !runReview || runReview.sent || d.mode!=='inbox')) return;
+      const entry=held();
+      const review=!demo() && (reusable(line()) && !d.dirty || d.mode==='inbox' || !!trials && !d.locked && (!!entry || d.requireInput || d.key && !auto()));
+      if (confirm && (!review || !entry || entry.sent || d.mode!=='inbox')) return;
       if (confirm && d.requireInput && !inboxText().trim()) return warn('Add Inbox text first.');
-      const input=confirm && reviewedInput(runReview.text);
+      const input=confirm && reviewedInput(entry.text);
       if (input?.over) return;
       if (review && !confirm) return inbox();
       const text=confirm?input.text:d.tasks[0].text.trim();
@@ -1106,12 +1128,12 @@ const WorkflowStrip = (() => {
       if (auto() && reusable(line()) && d.dirty) return warn('Save changes before running this workflow.');
       const l=save(false,false,true); if (!l) return;
       receipt=null;
-      if (confirm) runReview.sent=true;
+      if (confirm) entry.sent=true;
       trials?.reset(d);
       if (l.route) projection()?.start(l);
       d.job=null; d.history=false; d.read={}; d.i=0; d.mode='step'; d.follow=true; d.note=''; d.expanded=d.pick=false;
       seq++; const requestId=ui.send(l,text);
-      if(confirm && runReview?.sent)runReview.requestId=requestId;
+      if(confirm && entry.sent)entry.requestId=requestId;
     }
     async function archive(view) {
       const l=line(), docket=l.steps[0].id;
@@ -1152,8 +1174,9 @@ const WorkflowStrip = (() => {
           d.requireInput=n.checked;changed();d.mode='inbox';paint();ui.focus('#ws-run-input');
         });
         on('#ws-run-input',n=>{
-          if (!valid() || !runReview || runReview.sent) return;
-          runReview.text=n.value;trials?.reset(d);
+          const input=held();
+          if (!valid() || !input || input.sent) return;
+          input.text=n.value;input.typed=true;trials?.reset(d);
           const {over,count}=reviewedInput(n.value);
           n.setAttribute('aria-invalid',String(over));
           strip.querySelector('#ws-run-count').textContent=count;
@@ -1348,6 +1371,7 @@ const WorkflowStrip = (() => {
         if (running()) return;
         if (a==='discard') {
           const k=d.key, id=d.pendingId, i=d.i;
+          if (!k && !id) inboxes.delete(d.slot);
           drafts.delete(d.slot); d.dirty=false; d=null;
           return k?loadLine(lineOf(floor(),k),i):id?openSaved(id):home();
         }
@@ -1372,10 +1396,10 @@ const WorkflowStrip = (() => {
         if (a==='save') return saveOnly();
         if (a==='place' && d.pendingId) return saveOnly(true);
         if (a==='run') return run();
-        if(a==='reuse-input' && runReview && !inboxText() && lastInput()){
-          trials?.reset(d);runReview.text=lastInput();paint();return ui.focus('#ws-run-input');
+        if(a==='reuse-input' && held() && !inboxText() && lastInput()){
+          trials?.reset(d);Object.assign(held(),{text:lastInput(),typed:true});paint();return ui.focus('#ws-run-input');
         }
-        if (a==='cancel-run') { runReview=null;trials?.reset(d);return select(d.i); }
+        if (a==='cancel-run') { inboxes.delete(d.slot);trials?.reset(d);return select(d.i); }
         if (a==='start-run') return run(true);
         if (a==='place-desk' || a==='build-desk') return placeDesk(b.dataset);
         if (a==='home-bay') return chooseHome(b);

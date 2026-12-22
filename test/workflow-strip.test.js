@@ -355,6 +355,83 @@ async function exerciseStrip() {
     assert.match(html(),/Step cancelled/);
     work.close();
   }
+  // Text typed in the Inbox belongs to its workflow, not to the open view.
+  // Only a run that took it, or the person, may clear it.
+  {
+    const model=env.WorldModel.create(demo.save.doc.station), routes=m('workroutes'), state={}, sent=[];
+    const ids=['a','b'].map(c=>'wf_'+c.repeat(24)), text='Feedback from Tuesday, not sent yet.';
+    ids.forEach((id,i)=>assert.ok(routes.change(model,env,{room,name:'Triage '+(i+1),tasks:[
+      {aid:'orion',text:'Summarize feedback.'},{aid:'luna',text:'Group issues.'}]},'saved',id).ok));
+    const rooms=[roomObj,{id:demo.rooms.r4,name:'Side room',crewIds:[]}];
+    let active=roomObj;
+    context.RoomScope={rooms:()=>rooms,activeRoomObj:()=>active,activeRoomId:()=>active?.id||null};
+    const view=()=>({st:model,lines:routes.lines(model,env.Pipeline)}), line=id=>view().lines.find(l=>l.key===id);
+    let out=null;
+    const work=context.module.exports.create({...ui,S:state,routes,floor:view,building:()=>false,
+      open:v=>Object.assign(state,v),get:async()=>({status:200,j:{jobs:[]}}),pending:key=>out===key?{line:key,phase:'run'}:null,
+      live:()=>({}),send:(l,t)=>{out=l.key;sent.push([l.key,t]);return 'request-'+sent.length;}});
+    const settled=job=>{out=null;work.finish(ids[0],job);};
+    const html=()=>work.html(view()), hit=strip=>click(work,{strip});
+    const box=()=>(html().match(/<textarea id="ws-run-input"[^>]*>([^<]*)<\/textarea>/)||[])[1];
+    const type=value=>{
+      const input={value,setAttribute(){}};
+      work.wire({querySelector:()=>({...node,querySelector:q=>q==='#ws-run-input'?input:q==='#ws-run-count'?{}:null})});
+      input.oninput();
+    };
+    const reopen=(id=ids[0])=>{work.home();click(work,{route:id});hit('inbox');return box();};
+    work.loadLine(line(ids[0]),0);hit('inbox');type(text);
+    const ways={
+      '‹ Work':()=>hit('home'),
+      'closing the window':()=>work.close(),
+      'another workflow':()=>work.loadLine(line(ids[1]),0),
+      'another Work page':()=>{work.park();state.view='line';},
+      'another room':()=>{active=rooms[1];work.roomChanged();active=roomObj;},
+      'a step desk on the floor':()=>work.machine(line(ids[0]).steps[1].id),
+      'a step tile':()=>click(work,{pos:'1'}),
+    };
+    for(const [way,leave] of Object.entries(ways)) {
+      leave();
+      assert.equal(reopen(),text,'Inbox text survives '+way);
+      assert.equal(reopen(ids[1]),'','and never shows in a different workflow');
+      assert.equal(reopen(),text);
+    }
+    assert.equal(sent.length,0);
+    hit('cancel-run');
+    assert.equal(reopen(),'','Clear & back is the one way to erase it');
+    // The answer can arrive while the person is somewhere else in Work.
+    type(text);hit('start-run');work.home();settled(null);
+    assert.equal(reopen(),text,'a refused run gives the text back');
+    hit('start-run');hit('home');work.lost(ids[0],null,'earlier');out=null;work.lost(ids[0],null,'request-'+sent.length);
+    assert.equal(reopen(),text,'so does a run nobody could confirm');
+    hit('start-run');work.close();settled('job-1');
+    assert.equal(reopen(),'','a run that started takes its text');
+    assert.match(html(),/<textarea id="ws-run-input" data-kept /,'closing the window asks nothing, because nothing is lost');
+    // Watching the Inbox while its run finishes leaves a box that takes the next words.
+    type('Next batch');hit('start-run');assert.ok(work.machine(line(ids[0]).intakeId));
+    assert.match(html(),/id="ws-run-input"[^>]* readonly/);
+    settled('job-2');assert.equal(box(),'');
+    type('Batch after that');assert.equal(box(),'Batch after that');hit('cancel-run');
+    assert.deepEqual(sent,[...Array(3).fill([ids[0],text]),[ids[0],'Next batch']]);
+    // Build offers its saved test. It never replaces words typed in Work.
+    work.home();assert.ok(work.machine(line(ids[0]).steps[0].id,{text:'Build test one'}));hit('inbox');
+    assert.equal(box(),'Build test one');
+    assert.ok(work.machine(line(ids[0]).steps[0].id,{text:'Build test two'}));hit('inbox');
+    assert.equal(box(),'Build test two','an untouched suggestion follows Build');
+    type(text);work.close();
+    assert.ok(work.machine(line(ids[0]).steps[0].id,{text:'Build test three'}));hit('inbox');
+    assert.equal(box(),text,'typed text outranks a saved Build test');
+    // A new workflow has no saved row yet, so its text keeps a place in the list.
+    work.home();work.fresh({room});hit('inbox');type('First idea');hit('home');
+    const slot=(html().match(/data-resume="([^"]+)"/)||[])[1];
+    assert.ok(slot,'a new workflow with only Inbox text stays in the list');
+    click(work,{resume:slot});
+    assert.equal(box(),'First idea');
+    type('');hit('home');
+    assert.doesNotMatch(html(),/data-resume=/,'an emptied one leaves nothing behind');
+    work.fresh({room});hit('inbox');type('Second idea');hit('options');hit('discard');
+    assert.doesNotMatch(html(),/data-resume=/,'Discard draft removes it for good');
+    work.close();context.RoomScope=scope;
+  }
   // A brand new hire can get a personal desk from the current step. No
   // silent move, new workflow, schedule, or run is part of this operation.
   {
