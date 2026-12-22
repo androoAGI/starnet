@@ -122,6 +122,12 @@ A.ok(/const PERSONAL_TILES = 0\.8;/.test(src), 'personal space is UNDER one tile
 const tickFn = A.fnBody(src, 'function tick(dt, now)');
 A.ok(/separateBodies\(now\);\s*if\(agent\)finishGait\(agent\);for\(const body of crew\)finishGait\(body\);\s*\}$/.test(tickFn),
   'separation is the final position change; gait measurement follows resolved displacement');
+{ // The Overseer at a line station leaves the tick early. That exit once skipped this step, so for a whole job crew walked through each other.
+  const rest = tickFn.slice(tickFn.indexOf('stepOperator(agent,agent.id,dt,now)')), code = rest.replace(/\/\/.*$/gm, '');
+  A.eq((code.match(/\breturn\b/g) || []).length, 1, 'one early exit after the crew has moved');
+  A.ok(/^stepOperator\(agent,agent\.id,dt,now\)\) \{ separateBodies\(now\); finishGait\(agent\); for \(const body of crew\) finishGait\(body\); return; \}/.test(code),
+    'and it takes the same last step: bodies stay solid, stuck walkers are released, gait is measured');
+}
 A.ok(/const anchored = b => !!\(b\.sitting \|\| b\.seated\);/.test(sep),
   'ONLY a seated body is an anchor — a social/gather exemption would skip separation for the whole walk in, which is exactly when two bodies cross (caught live by dev/bodyphysics.mjs)');
 A.ok(/if \(pa && pb\) continue;/.test(sep), 'two anchored bodies are left alone rather than fought over');
@@ -167,5 +173,29 @@ A.ok(/b\.goal !== 'watch' \|\| now > beltWatch\.until/.test(taken),
 A.ok(/_dbgLos: \(ax, ay, bx, by\) => losClear\(/.test(src), 'the sightline can be asked about the REAL bake from a live soak');
 A.ok(/_dbgSpacing: \(\) => \{/.test(src) && /personalPx:/.test(src), 'the closest-pair probe reports against the law\'s own threshold (min >= personalPx IS the no-overlap proof)');
 A.ok(/_dbgBeltWatch: \(\) => \{/.test(src) && /watching:/.test(src), 'the belt probe names every body currently watching — a congregation is visible, not inferred');
+
+/* ---- WHAT THE FLOOR SAYS ABOUT WORK, the real functions ---- */
+{ // a job that starts at a station draws the hand-over to its worker, never a result riding back; a delegated job that ended does
+  const draw = (link, now) => {
+    const drawn = [], ctx = new Proxy({}, { get: (_, k) => (...a) => { if (k === 'fillRect') drawn.push(a); }, set: () => true });
+    const body = { agentId: 'kai', color: '#fff' };
+    new Function('ctx', 'summonLinks', 'now', 'const geo={},T=16,agent={},runStartByAgent=new Map([["kai",1]]),bodyForAgent=()=>agent,U={shade:c=>c},RoomScope={bayLinkOrigin:()=>({})},'
+      + 'summonLinkPts=()=>[{x:0,y:0},{x:32,y:0}],strokePartial=()=>{},polyAt=(p,k)=>({x:32*k,y:0});' + A.fnBody(src, 'function drawSummonLinks(') + 'drawSummonLinks(now);')(ctx, [link], now);
+    return drawn.filter(r => r[2] === 4 && r[3] === 4).length;
+  };
+  for (const now of [100, 500, 1000, 1500]) A.eq(draw({ fromBayId: 'p1', toId: 'kai', t0: 0, tEnd: 900, endCol: '#e8a63e' }, now), 0, 'no result at ' + now + ' ms into a job that has only begun');
+  A.eq(draw({ fromId: 'lead', toId: 'kai', t0: 0, tEnd: 9000 }, 9300), 1, 'a finished delegated job still carries its result home');
+}
+{ // a finish that never arrived: once the clock lets go of the run, the worker stops working on screen too
+  const worker = { agentId: 'kai', working: true, workUntil: 5e9 }, live = { agentId: 'zed', working: true, workUntil: 5e9 };
+  const sweep = new Function('worker', 'live', 'const RUN_TTL_MS=1000,AWAIT_TTL_MS=1e12,runStartByAgent=new Map([["kai",0],["zed",0]]),runLastSeenByAgent=new Map([["kai",0],["zed",4500]]),'
+    + 'liveRunsByAgent=new Map([["zed",new Map([["r2",4500]])]]),glyphByAgent=new Map(),serverLit=new Set(),agent={},crew=[],awaitPrompt=null,awaitSince=0,releaseActivity=()=>{},setActivityFor=()=>{},crewIsAwaiting=()=>false,'
+    + 'bodyForAgent=id=>id==="kai"?worker:live,agentRunsLive=()=>0;' + A.fnBody(src, 'function sweepStaleStates(') + 'sweepStaleStates(5000);');
+  sweep(worker, live);
+  A.eq([worker.working, worker.workUntil], [false, 0], 'the worker whose run is gone stands up');
+  A.eq(live.working, true, 'a worker whose run is alive keeps working');
+  A.eq((src.match(/b\.workUntil\) \{ b\.workUntil = 0; b\.working = false; \}/g) || []).length, 3, 'the same in all three places a lost finish is noticed');
+}
+A.ok(/if \(!stillPass && [^\n]*RoomScope\.drawRoomFocus\)/.test(src), 'a picture for the phone, a map or an agent carries no name plate with a pencil and no dimmed rooms');
 
 A.report('sightline.test');

@@ -7238,7 +7238,7 @@ const World = (() => {
     // Commander sends a message — so a question answered from memory never triggers this. Once armed it holds
     // for the rest of the run. The talk/task mapping still lives in classify.js (stanceFor) + classify.test.js.
     if (operators) operators.sync(agent,agent.id);
-    if (!awaitPrompt && activity === 'task' && stepOperator(agent,agent.id,dt,now)) return;
+    if (!awaitPrompt && activity === 'task' && stepOperator(agent,agent.id,dt,now)) { separateBodies(now); finishGait(agent); for (const body of crew) finishGait(body); return; }   // everybody's last step of the tick, as below
     // Start the desk trip on the same tick that summons the body.
     if (!awaitPrompt && activity === 'task' && agent.goal !== 'work') {
       if (agent.goal !== 'summon') { releaseSeat(); if (chaseId === agent.id) chaseId = null; agent.chase = null; agent.mimic = null; agent.goal = 'summon'; agent.sitting = false; agent.working = false; agent.stilling = false; agent.usingProp = null; agent.watchProp = null; agent.target = null; agent.pathPts = null; agent.pauseUntil = 0; agent.pauseLook = null; agent.state = 'idle'; agent.dir = 'north'; agent.thinkUntil = typeof CrewLife !== 'undefined' ? now : now + U.irnd(400, 1200); curiositySay(SELF_ONDUTY, 0.9, now); }
@@ -7944,7 +7944,7 @@ const World = (() => {
       } finally { ctx.restore(); }
     }
     reviewMark('lighting');
-    if (!arrivalScene && !meetingStage && typeof RoomScope !== 'undefined' && RoomScope.drawRoomFocus) RoomScope.drawRoomFocus(ctx, station, geo, T, scale, focusRoomId, sceneRenderer?.night);
+    if (!stillPass && !arrivalScene && !meetingStage && typeof RoomScope !== 'undefined' && RoomScope.drawRoomFocus) RoomScope.drawRoomFocus(ctx, station, geo, T, scale, focusRoomId, sceneRenderer?.night);
     if (!contactLight && !(sceneRenderer && sceneRenderer.drawAtmosphere(ctx, { dust: CRT.dust }))) effects && WorldEffects.drawDust(now, ctx, cache, CRT, reduceMotion());
     if (liveWork) drawDeskFlashes(now);   // G0.4/G0.8: red distress strobe over a desk whose run just died (additive, with the glows)
     // the AWAKENING veil — now a SPOTLIGHT on the newborn (center light, corners dark) that warms cold->dawn,
@@ -9860,7 +9860,7 @@ const World = (() => {
           liveRunsByAgent.delete(aid);                    // a leaked refcount (lost run.end) degrades with the clock
           glyphByAgent.delete(aid);                       // the in-flight tool glyph is just as stale
           if (serverLit.has(aid)) { serverLit.delete(aid); setActivityFor(aid, 'idle'); }   // drop an autonomous body out of the working pose
-          const b = bodyForAgent(aid); if (b && b !== agent && b.workUntil) b.workUntil = 0;  // clear a stuck crew work pose
+          const b = bodyForAgent(aid); if (b && b !== agent && b.workUntil) { b.workUntil = 0; b.working = false; }  // clear a stuck crew work pose
         }
       }
     }
@@ -9874,7 +9874,7 @@ const World = (() => {
         liveRunsByAgent.delete(aid);
         runStartByAgent.delete(aid); runLastSeenByAgent.delete(aid); glyphByAgent.delete(aid); releaseActivity(aid);
         if (serverLit.has(aid)) { serverLit.delete(aid); setActivityFor(aid, 'idle'); }
-        const b = bodyForAgent(aid); if (b && b !== agent && b.workUntil) b.workUntil = 0;
+        const b = bodyForAgent(aid); if (b && b !== agent && b.workUntil) { b.workUntil = 0; b.working = false; }
       }
     }
     if (typeof operators !== 'undefined' && operators) operators.prune((aid,id) => liveRunsByAgent.get(aid)?.has(id));
@@ -9959,7 +9959,7 @@ const World = (() => {
       for (const aid of Array.from(runStartByAgent.keys())) if (!live.has(aid)) {   // ended during the outage
         runStartByAgent.delete(aid); runLastSeenByAgent.delete(aid); glyphByAgent.delete(aid); liveRunsByAgent.delete(aid); releaseActivity(aid);
         if (serverLit.has(aid)) { serverLit.delete(aid); setActivityFor(aid, 'idle'); }
-        const b = bodyForAgent(aid); if (b && b !== agent && b.workUntil) b.workUntil = 0;
+        const b = bodyForAgent(aid); if (b && b !== agent && b.workUntil) { b.workUntil = 0; b.working = false; }
       }
       if (!snap.activeRuns.some(r => r && r.agentId && !r.runId)) {
         const w = lineWatch(); if (w) w.reconcileLive([...liveIds], now, 15000);   // LINE WATCH
@@ -11616,7 +11616,7 @@ const World = (() => {
       const pt = (age - GROW * 0.5) / PULSE;
       if (pt > 0 && pt < 1) { const p = polyAt(pts, pt); ctx.globalAlpha = alpha; ctx.fillStyle = '#e8f2ff'; ctx.fillRect(Math.round(p.x) - 1.5, Math.round(p.y) - 1.5, 3, 3); ctx.strokeStyle = col; ctx.lineWidth = 0.6; ctx.strokeRect(Math.round(p.x) - 2.5, Math.round(p.y) - 2.5, 5, 5); }
       // the result riding home: worker → lead
-      if (k.tEnd && endAge < BACK) { const p = polyAt(pts, 1 - endAge / BACK), rc = k.endCol || '#7fd6a4'; ctx.globalAlpha = 1; ctx.fillStyle = rc; ctx.fillRect(Math.round(p.x) - 2, Math.round(p.y) - 2, 4, 4); ctx.fillStyle = U.shade(rc, 0.45); ctx.fillRect(Math.round(p.x) - 2, Math.round(p.y) - 2, 4, 1); }
+      if (k.tEnd && !k.fromBayId && endAge < BACK) { const p = polyAt(pts, 1 - endAge / BACK), rc = k.endCol || '#7fd6a4'; ctx.globalAlpha = 1; ctx.fillStyle = rc; ctx.fillRect(Math.round(p.x) - 2, Math.round(p.y) - 2, 4, 4); ctx.fillStyle = U.shade(rc, 0.45); ctx.fillRect(Math.round(p.x) - 2, Math.round(p.y) - 2, 4, 1); }
       ctx.restore();
     }
   }
