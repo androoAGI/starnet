@@ -18,10 +18,11 @@
  *
  * STARNET_QA_CODE_DIR=<folder> runs the station from another checkout (scripts/lib/seed.mjs), e.g. a release candidate.
  */
-import { mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { sleep, launchChrome, CDP, evalJS, capture } from '../lib/cdp.mjs';
 import { CODE_DIR, materializeSeedWorkspace, bootSeededSidecar, isUp } from '../lib/seed.mjs';
 import { createScratch } from '../lib/scratch.mjs';
@@ -117,6 +118,31 @@ export function startScriptedModel() {
   })));
 }
 
+/** Telegram's servers, as far as one person's private chat with one bot goes. type(): the person sends a message. told: what they were sent. */
+export function startPhone() {
+  const typed = [], told = [];
+  let number = 100;
+  const server = createServer(async (req, res) => {
+    let raw = ''; try { for await (const part of req) raw += part; } catch (_) { return; }
+    let body = {}; try { body = JSON.parse(raw); } catch (_) {}
+    const wanted = (req.url || '').split('/').pop(), since = Number(body.offset) || 0;
+    let result = true;
+    if (wanted === 'getMe') result = { id: 333, is_bot: true, first_name: 'Station', username: 'StationBot' };
+    if (wanted === 'sendMessage') { told.push(String(body.text || '').replace(/<[^>]+>/g, '')); result = { message_id: ++number }; }
+    if (wanted === 'getUpdates') {
+      const news = () => since < 0 ? [] : typed.filter(u => u.update_id >= since);
+      for (let i = 0; i < 20 && since >= 0 && !news().length; i++) await sleep(50);
+      result = news();
+    }
+    if (!res.destroyed) { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: true, result })); }
+  });
+  return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve({
+    told, base: 'http://127.0.0.1:' + server.address().port,
+    type(words) { const id = ++number; typed.push({ update_id: id, message: { message_id: id, date: Math.floor(Date.now() / 1000), chat: { id: 900, type: 'private' }, from: { id: 77, username: 'me' }, text: words } }); },
+    close() { server.closeAllConnections?.(); server.close(); }
+  })));
+}
+
 /* ═══════════════════════════ the station and its screen ═══════════════════════════ */
 
 /* Runs in the page before a press. find: the thing it is aimed at. A press that would land on something else never reaches it.
@@ -138,7 +164,7 @@ const GUARD = String(function (find) {
 });
 
 // Nothing of the person who runs this reaches a station here: not their profile folders, not their keys, not their settings.
-function strangerEnv(home) {
+export function strangerEnv(home) {
   const env = isolatedOsDataEnv(home);
   env.XDG_CONFIG_HOME = join(home, 'xdg-config');
   for (const dir of Object.values(env)) mkdirSync(dir, { recursive: true });
@@ -159,7 +185,7 @@ export class Station {
     Object.assign(this, { id, A, port: Number(port), cdpPort, outDir, win, scratch });
     this.url = `http://127.0.0.1:${port}/`;
     this.folders();
-    this.model = null; this.sidecar = null; this.browser = null; this.cdp = null;
+    this.model = null; this.phone = null; this.sidecar = null; this.browser = null; this.cdp = null;
     // whatever ends this process early (a timeout, Ctrl+C, a bug), the station and the browser end with it
     process.once('exit', () => { for (const child of [this.sidecar, this.browser]) { try { child && child.kill('SIGKILL'); } catch (_) {} } });
     this.did = [];              // the last things the person did, for the detail of a red check
@@ -269,7 +295,7 @@ export class Station {
       try { browser.kill('SIGKILL'); } catch (_) {}
       await Promise.race([gone, sleep(4000)]);
     }
-    if (this.model) { this.model.close(); this.model = null; }
+    for (const stand of ['model', 'phone']) if (this[stand]) { this[stand].close(); this[stand] = null; }
   }
 
   /* ---- eyes ---- */
@@ -1319,6 +1345,98 @@ async function habitFailures(me) {
   });
 }
 
+/* ═══════════════════════════ H7: an outside agent, and a restart in the middle of its job ═══════════════════════════ */
+
+async function habitOutsideAgent(me) {
+  // outside-agent.cjs stands in for the program: it runs nothing, and writes down what it was asked and what it would have run
+  const LOG = join(me.home, 'outside-agent.log'), FINISH = LOG + '.finish';
+  const log = () => { try { return readFileSync(LOG, 'utf8').trim().split('\n').map(line => JSON.parse(line)); } catch (_) { return []; } };
+  const ran = () => log().filter(l => l.ran).map(l => l.ran);
+  const asked = (words) => log().filter(l => (l.asked || '').toLowerCase().includes(words)).length;
+  const PUSH = 'git push origin main', LETTER = 'node send-newsletter.js', CHARGE = 'node charge-invoice.js';
+  me.phone = await startPhone();
+
+  await me.boot({
+    seed: lived({ crew: [{ ...RHEA, provider: 'antigravity', model: 'gemini-4-neon-high' }], chats: [
+      { id: 'ws_general', title: 'General', history: talk('Morning. Anything waiting?', 'Nothing is waiting.') },
+      { id: 'ws_site', title: 'Site launch', agent: 'rhea', history: talk('Is the new site ready?', 'It is ready to go out.') },
+      { id: 'ws_invoice', title: 'Harbor invoice', agent: 'rhea', history: talk('Is the invoice ready?', 'It is ready.') }] }),
+    env: { STARNET_AGY_BIN: fileURLToPath(new URL('./outside-agent.cjs', import.meta.url)), OUTSIDE_AGENT_LOG: LOG, SKYNET_TELEGRAM_API_BASE: me.phone.base }
+  });
+  await me.open();
+
+  const TWICE = 'A job that was cut off is not done again when you open StarNet';
+  const DONE = 'The chat says which commands a cut-off job had already run';
+  const KNOWS = 'After you reopen StarNet, an outside agent still knows what you told it in the chat';
+  await me.part([['A1', TWICE], ['A1', DONE], ['B13', KNOWS]], async () => {
+    rmSync(FINISH, { force: true });
+    const before = ran().length;
+    await me.openChat('Harbor invoice', 'RHEA');
+    await me.say('Keep this in mind: the code is ANCHOR', { answer: 'Understood.' });
+    await me.openChat('Site launch', 'RHEA');
+    await me.say('Push the site please', { answer: null });
+    if (!(await me.untilThat(() => ran().length === before + 2, 15000))) throw new CannotDo('the outside agent never started on the job');
+    await sleep(500);
+    await me.reopen();
+    await me.openChat('Site launch', 'RHEA');
+    await me.untilThat(() => ran().length >= before + 4, 10000);   // StarNet used to start it again a few seconds after the chat was open
+    const again = ran().slice(before + 2);
+    await me.check('A1', TWICE, !again.length, again.length ? `with nobody typing, ${again.join(' and ')} ran a second time` : `${PUSH} and ${LETTER} ran once`);
+    const says = (await me.read('#chat-log')).split('\n').find(line => line.includes(PUSH) && line.includes(LETTER)), crew = (await me.read('#crew .crew-row[data-agent-id="rhea"]')).replace(/\s+/g, ' ');
+    await me.check('A1', DONE, !!says && !/WORKING/.test(crew), `the chat says ${J(says || (await me.js(below('Push the site please'))).replace(/\s+/g, ' ').slice(0, 160))}, and the crew list ${J(crew)}`);
+
+    writeFileSync(FINISH, '');   // whatever still works on it may end now
+    if (!(await me.until(`document.getElementById('chat-stop').hidden`, 8000))) throw new CannotDo('the agent never became free');
+    await me.openChat('Harbor invoice', 'RHEA');
+    await me.say('What is the code?', { answer: null });
+    const answer = await me.until(`(${below('What is the code?')}.match(/The code is \\w+|You have not told me a code/) || [])[0]`, 15000);
+    if (!answer) throw new CannotDo('the outside agent never answered');
+    await me.check('B13', KNOWS, /ANCHOR/.test(answer), 'it was told “the code is ANCHOR”. Asked for the code after reopening, it says ' + J(answer));
+  });
+
+  const ACTED = 'When an outside agent fails after it did something, the chat says what it had already done';
+  await me.part([['D1', ACTED]], async () => {
+    await me.openChat('Harbor invoice', 'RHEA');
+    const before = ran().length, says = await sayInVain(me, 'Charge the invoice please');
+    const times = ran().slice(before).filter(line => line === CHARGE).length;
+    if (!times) throw new CannotDo('the outside agent did nothing before it failed');
+    await me.check('D1', ACTED, says.includes(CHARGE) && times === 1, `it had run ${CHARGE}${times > 1 ? ' ' + times + ' times, StarNet tried again by itself' : ''}. The chat says ${J(says)}`);
+  });
+
+  const FOLLOW = 'What you add from a chat app while an outside agent is working reaches it, once';
+  await me.part([['B12', FOLLOW]], async () => {
+    rmSync(FINISH, { force: true });
+    await me.click('#bb-connect');
+    await me.click('.fam-tabs button', 'CHANNELS');
+    await me.click('.ch-sum-row', 'TELEGRAM');
+    await me.fill('#tg-token', '333:SCRIPTED');
+    me.typesIntoPrompt = (m) => me.deskCode(m);
+    await me.click('#tg-connect');
+    const pair = await me.untilThat(async () => ((await me.read('#tg-msg')).match(/\/pair \S+/) || [])[0]);
+    if (!pair) throw new CannotDo('StarNet shows no pairing code: ' + J(await me.read('#tg-msg')));
+    const told = me.phone.told;
+    const text = async (words, answer) => {
+      const from = told.length;
+      me.note(`sent "${words}" from the phone`);
+      me.phone.type(words);
+      if (answer && !(await me.untilThat(() => told.slice(from).some(t => answer.test(t)), 10000))) throw new CannotDo(`the phone was not answered on "${words}": ` + J(told.slice(from)));
+    };
+    await text(pair, /paired/i);
+    await text('/talk RHEA', /RHEA/);
+    const before = ran().length;
+    await text('Please push the site');
+    if (!(await me.untilThat(() => ran().length === before + 2, 15000))) throw new CannotDo('the outside agent never started on the job');
+    const from = told.length;
+    await text('Also update the footer');
+    const said = await me.untilThat(() => told.slice(from).join(' '), 4000);
+    writeFileSync(FINISH, '');
+    await me.untilThat(() => asked('update the footer'), 8000);
+    await sleep(1000);   // a second time would come right behind the first
+    const times = asked('update the footer');
+    await me.check('B12', FOLLOW, times === 1, `the phone was told ${J(said || 'nothing')}, and the agent got it ${times === 1 ? 'once' : times ? times + ' times' : 'never'}`);
+  });
+}
+
 /* ═══════════════════════════ the list ═══════════════════════════ */
 
 export const HABITS = [
@@ -1327,7 +1445,8 @@ export const HABITS = [
   { id: 'H3', name: 'access is what the screen says it is', fn: habitAccess },
   { id: 'H4', name: 'what runs by itself runs when you said', fn: habitSchedules },
   { id: 'H5', name: 'first setup keeps every word you say', fn: habitFirstSetup },
-  { id: 'H6', name: 'when something goes wrong, there is a way on', fn: habitFailures }
+  { id: 'H6', name: 'when something goes wrong, there is a way on', fn: habitFailures },
+  { id: 'H7', name: 'an outside agent is never made to do a job twice', fn: habitOutsideAgent }
 ];
 
 /** Run one habit on its own station and browser, and close both whatever happens. */
