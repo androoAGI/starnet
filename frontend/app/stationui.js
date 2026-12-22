@@ -2985,9 +2985,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     return savePosture(a, STATION_POSTURES[mode === 'full' ? 2 : 0]);
   }
   // One agent uses the same sealed, reach-aware operation, scoped to its own identity.
+  let postureRefusal = '';   // why the last one was not made: the station's reason, or that the person cancelled it
   async function savePosture(a, P) {
+    postureRefusal = '';
     if (!a || !present.includes(a)) return false;
-    const error = await access.config.setCrewAccess([a], P, true);
+    const error = postureRefusal = await access.config.setCrewAccess([a], P, true);
     return !error && present.includes(a) && a.approvalMode === P.approval;
   }
   // the fallback is the DEFAULT profile by id, never EXECUTION_PROFILES[0] — the array is ordered by reach,
@@ -3332,7 +3334,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         const synced = await saveApproval(a, id).catch(() => false);
         apWrap.inert = false; repaintPermAgents?.();
         if (!synced && apWrap.isConnected) loadEffectiveAccess(body, a);
-        if (!synced || a.approvalMode !== id) { setApMsg('Approval change not confirmed.', false); sfx('bad'); return; }
+        if (!synced || a.approvalMode !== id) { setApMsg(postureRefusal || 'Approval change not confirmed.', false); sfx('bad'); return; }
         notify((a.name || a.id) + ' · ' + CrewAccess.describe(agentPostureOf(a).id, [a]), id === 'full' ? 'warn' : 'good');
         sfx('click'); rerender('agents');
       }));
@@ -3348,7 +3350,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           ok = await savePosture(a, P);
         } finally {
           advanced.inert = false; repaintPermAgents?.();
-          notify(ok ? name + ' · ' + CrewAccess.describe(agentPostureOf(a).id, [a]) : name + ' access change not confirmed', ok ? (P.id === 'open' ? 'warn' : 'good') : 'bad');
+          notify(name + ' · ' + (ok ? CrewAccess.describe(agentPostureOf(a).id, [a]) : postureRefusal || 'Access change not confirmed.'), ok ? (P.id === 'open' ? 'warn' : 'good') : 'bad');
           if (accWrap.isConnected) rerender('agents');
         }
       };
@@ -3365,7 +3367,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           stale ? 'REVIEW ACCESS' : !access.config?.setCrewAccess ? 'READ ONLY' : '';
         const current = !lock ? saved : null;
         for (const card of body.querySelectorAll('#ag-execution-card,#ag-approval-card')) { card.hidden = !!lock; card.inert = !!lock; }
-        update({ key: [lock, override, a.approvalMode, executionProfileId(a), current?.id].join('|'), current, lock, agents: [a],
+        update({ key: [a.id, a.approvalMode, executionProfileId(a)].join('|'), checking: !authority && !failed, current, lock, agents: [a],
           summary: failed ? 'Reopen to check access.' : !authority ? 'Checking access…' : override ? 'Full Access for all agents. Change the override in Settings.'
             : stale ? 'Access changed. Open Settings → Permissions to check the current limits.'
             : lock ? 'Access controls unavailable.' : 'Custom limits. See More options.' });
@@ -9664,7 +9666,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         return STATION_POSTURES.find(P => present.every(a => agentPostureOf(a) === P)) || null;
       };
       const applyPosture = async P => {
-        if (!lastTruth || !present.length) return 'Check crew access before updating.';
+        if ((!lastTruth && !checking) || !present.length) return 'Check crew access before updating.';
         try { return await access.config.setCrewAccess(present.slice(), P); }
         finally { await refreshExecutionProfiles(); }
       };
@@ -9682,9 +9684,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           : !present.length ? 'Summon an agent to set access.' : !can ? 'Access controls unavailable.'
           : (present.length - noPrompt) + ' of ' + present.length + ' ' + (present.length - noPrompt === 1 ? 'asks' : 'ask') +
             ' before risky steps. A preset changes the whole crew.';
-        const key = JSON.stringify([lock, snap.envFullAccess, present.map(a => [a.id, a.name, a.approvalMode, executionProfileId(a)])]);
+        const key = JSON.stringify(present.map(a => [a.id, a.approvalMode, executionProfileId(a)]));
         const label = noPrompt ? 'MIXED ACCESS' : 'ASK · MIXED REACH';
-        updateAccess({ key, lock, current: activePosture(), summary, agents: present, label });
+        updateAccess({ key, lock, checking, current: activePosture(), summary, agents: present, label });
       };
       /* (`permCrewOpen` is module-scope — see its declaration up top. paintCrew replaces every row
          wholesale, which is deliberate ("nothing survives to leak"), and it is also driven by the 1s
@@ -9853,7 +9855,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             const a = present.find(x => String(x.id) === id);
             const name = a?.name || id;
             const ok = await savePosture(a, P).catch(() => false);
-            notify(ok ? name + ' · ' + CrewAccess.describe(agentPostureOf(a).id, [a]) : name + ' access change not confirmed', ok ? (P.id === 'open' ? 'warn' : 'good') : 'bad');
+            notify(name + ' · ' + (ok ? CrewAccess.describe(agentPostureOf(a).id, [a]) : postureRefusal || 'Access change not confirmed.'), ok ? (P.id === 'open' ? 'warn' : 'good') : 'bad');
             refreshExecutionProfiles();
           };
           if (P.id === 'open') ArmConfirm.wire(b, { armedLabel: 'SURE? FULL ACCESS', restLabel: P.label, timeoutMs: 4000, onArm: () => sfx('bad'), onConfirm: () => { sfx('bad'); apply(); } });
@@ -9938,7 +9940,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             const a = present.find(x => String(x.id) === id);
             const ok = await saveApproval(a, to).catch(() => false);
             refreshExecutionProfiles();
-            if (!ok) notify(a ? 'Approval change not confirmed.' : 'That agent is no longer on the roster.', 'warn');
+            if (!ok) notify(a ? (a.name || a.id) + ' · ' + (postureRefusal || 'Approval change not confirmed.') : 'That agent is no longer on the roster.', 'warn');
           };
           if (to === 'full') ArmConfirm.wire(b, { armedLabel: 'SURE? GRANT FULL ACCESS', restLabel: 'FULL ACCESS', timeoutMs: 4000, onArm: () => sfx('bad'), onConfirm: () => { sfx('bad'); apply(); } });
           else b.addEventListener('click', () => { sfx('click'); apply(); });

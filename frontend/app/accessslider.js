@@ -13,12 +13,14 @@ const CrewAccess = (() => {
   const profiles = ['station-gear', 'safe-cell', 'remote-ssh', 'trusted-project', 'this-computer'];
   // A suspended window keeps its selected pane mounted. HUD parking and the
   // Back action both remove aria-hidden from the enclosing terminal.
-  function watchSettings(pane, refresh) {
+  // refresh runs when the pane is shown again, left when it is put out of sight.
+  function watchSettings(pane, refresh, left) {
     if (!pane || typeof MutationObserver === 'undefined') return;
     const terminal = pane.closest('.term');
     const observer = new MutationObserver(() => {
       if (!pane.isConnected) return observer.disconnect();
       if (!pane.classList.contains('con-sec-hidden') && !terminal?.hasAttribute('aria-hidden')) refresh();
+      else left?.();
     });
     observer.observe(pane, { attributes: true, attributeFilter: ['class'] });
     if (terminal) observer.observe(terminal, { attributes: true, attributeFilter: ['aria-hidden'] });
@@ -170,7 +172,8 @@ const CrewAccess = (() => {
       catch (_) { result = null; } // A lost reply is not proof the write failed. Read back without replaying it.
       let saved = result?.ok && result.j?.ok === true ? result.j.crewAccess : null;
       if (!Array.isArray(saved)) {
-        if (result?.code === 'desk_confirm_required') return 'Crew access change cancelled.';
+        // Only the person's own No is a cancel. Every other refusal is told in the station's words.
+        if (result?.declined) return 'Crew access change cancelled.';
         if (result?.j?.error) return result.j.error;
         try {
           const truth = await api.get('/api/execution-profiles');
@@ -215,7 +218,11 @@ const CrewAccess = (() => {
     const confirm = host.querySelector('.access-confirm');
     const yes = host.querySelector('[data-access-confirm]');
     const no = host.querySelector('[data-access-cancel]');
-    let live, current, preview, saving, timer, keyboard = false, cancelled = false, hint = '';
+    // asking: CONFIRM FULL ACCESS is up. It waits for its answer, the slider or the person leaving, never for a clock.
+    let live, current, preview, saving, asking = false, keyboard = false, cancelled = false, hint = '';
+    // The dossier is rebuilt around a new control on every crew refresh. What it was asking waits on its window.
+    const term = host.closest?.('.term');
+    const ask = on => { asking = on; if (term) term._accessAsking = on ? live.key : null; };
     const position = p => p ? choices.indexOf(p) * 50 : 25;
     const paint = (pos = position(preview || current)) => {
       const shown = preview || current;
@@ -231,26 +238,26 @@ const CrewAccess = (() => {
         b.setAttribute('aria-pressed', String(current === choices[i]));
         b.classList.toggle('picked', shown === choices[i]);
       });
-      state.textContent = saving ? 'SAVING…' : timer ? 'PENDING' : preview ? 'PREVIEW' : label;
-      confirm.hidden = !timer;
-      const copy = live.lock ? live.summary : shown ? (live.agents ? describe(shown.id, live.agents) : explain(shown)) : live.summary;
-      const text = (timer ? (agentName ? agentName + ' only. ' : 'Preview for all agents. ') : '') + copy +
+      state.textContent = saving ? 'SAVING…' : asking ? 'PENDING' : preview ? 'PREVIEW' : label;
+      confirm.hidden = !asking;
+      const copy = live.lock && !asking ? live.summary : shown ? (live.agents ? describe(shown.id, live.agents) : explain(shown)) : live.summary;
+      const text = (asking ? (agentName ? agentName + ' only. ' : 'Preview for all agents. ') : '') + copy +
         (keyboard ? ' Press Enter to select.' : !preview && !live.lock && hint ? ' ' + hint : '');
       if (note.textContent !== text) note.textContent = text;
     };
     const clear = () => {
-      clearTimeout(timer);
-      timer = null;
+      ask(false);
       keyboard = false;
       preview = null;
     };
     const cancel = () => {
-      const returnFocus = timer && confirm.contains?.(host.ownerDocument.activeElement);
+      const returnFocus = asking && confirm.contains?.(host.ownerDocument.activeElement);
       clear(); paint();
       if (returnFocus) range.focus();
     };
     const save = async p => {
-      if (live.lock || saving || !p) return;
+      // An answer given while the same crew is being checked counts: the station compares the crew it names.
+      if ((live.lock && !live.checking) || saving || !p) return;
       clear();
       preview = saving = p;
       sound(p.id === 'open' ? 'bad' : 'click');
@@ -279,7 +286,7 @@ const CrewAccess = (() => {
       if (p.id !== 'open') return save(p);
       preview = p;
       sound('bad');
-      timer = setTimeout(cancel, 4000);
+      ask(true);
       paint();
       // The prompt can grow past the pane after a drag. Keep both choices in view.
       confirm.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
@@ -287,7 +294,7 @@ const CrewAccess = (() => {
     };
     stops.forEach((b, i) => b.addEventListener('click', e => choose(choices[i], e.detail === 0)));
     yes.addEventListener('keydown', e => { if (e.repeat) e.preventDefault(); });
-    yes.addEventListener('click', () => { if (timer && preview?.id === 'open') save(preview); });
+    yes.addEventListener('click', () => { if (asking && preview?.id === 'open') save(preview); });
     no.addEventListener('click', cancel);
     // A continuous native range follows the pointer exactly. Snap to the three
     // real presets at release. Custom is parked between stops with no active key.
@@ -301,14 +308,14 @@ const CrewAccess = (() => {
       preview = choices[Math.round(pos / 50)];
       paint(pos);
     });
-    range.addEventListener('change', () => { if (preview && !timer && !keyboard) choose(preview); });
+    range.addEventListener('change', () => { if (preview && !asking && !keyboard) choose(preview); });
     range.addEventListener('pointercancel', cancel);
     range.addEventListener('blur', () => { if (keyboard) cancel(); });
     host.addEventListener('keydown', e => {
-      if (saving || live.lock) return;
+      if (saving || (live.lock && !asking)) return;
       if (e.key === 'Escape' && preview) {
         e.preventDefault(); e.stopPropagation();
-        cancelled = !keyboard && !timer;
+        cancelled = !keyboard && !asking;
         cancel(); range.focus(); return;
       }
       if (e.target !== range) return;
@@ -325,14 +332,20 @@ const CrewAccess = (() => {
         if (!e.repeat && keyboard) choose(preview, true);
       }
     });
+    watchSettings(host.closest?.('.con-sec'), () => {}, () => { if (asking) cancel(); });
     // Keep the control (and pointer capture) through truth polls. A new crew
-    // or changed authority must never inherit a previous confirmation.
+    // or changed authority must never inherit a previous confirmation: next.key
+    // is who is asked about and at what access. A check of that same crew
+    // (next.checking) leaves the question standing, any other lock ends it.
     return next => {
-      if (live && live.key === next.key) return;
+      const same = live ? live.key === next.key : term?._accessAsking === next.key;
+      if (live && same && live.lock === next.lock && live.summary === next.summary) return;
+      const stands = same && (live ? asking : true) && (!next.lock || next.checking);
       live = next;
       hint = '';
       current = next.current;
-      if (!saving) clear();
+      if (stands && !saving) { ask(true); keyboard = false; preview = choices.find(p => p.id === 'open'); }
+      else if (!saving) clear();
       paint();
     };
   }

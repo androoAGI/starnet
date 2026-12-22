@@ -20,8 +20,10 @@
        w.types                  browser: (code) => what the person types (null = cancel)
        w.later(ms)              move the clock (the station's, and the window's timers)
        w.posts, w.dialogs, w.notes
-       w.permissions()          open Settings > Permissions: { word, note, error, asks, range, confirm(), cancel(), pick(i),
-                                slide(pos), hide(), show() }; w.dossier(id) opens that agent's dossier, with the same handle */
+       w.permissions()          open Settings > Permissions: { word, note, error, asks, range, confirm(), cancel(), pick(i), key(k),
+                                slide(pos), hide(), show(), park(), unpark() }; w.dossier(id) opens that agent's dossier, with
+                                the same handle, and w.turnTo(id) picks another agent in it
+       w.redrawCrew()           what a level gained does: the crew is drawn again, unchanged */
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -227,8 +229,10 @@ function accessPage({ crew, mode = 'desktop', terminal = true }) {
       get note() { return it(Object.keys(host().parts).find(k => /access-note$/.test(k))).textContent; },
       get asks() { return !it('.access-confirm').hidden; },
       pick: i => host().querySelectorAll('[data-posture]')[i].fire('click', { detail: 1 }), slide: pos => { it('input').value = pos; it('input').fire('input'); it('input').fire('change'); },
+      key: key => { const e = Object.assign(new Event('keydown', { cancelable: true, bubbles: true }), { key }); host().dispatchEvent(e); return e.defaultPrevented; },
       confirm: () => it('[data-access-confirm]').fire('click'), cancel: () => it('[data-access-cancel]').fire('click'),
-      hide: () => at.pane.classList.add('con-sec-hidden'), show: () => at.pane.classList.remove('con-sec-hidden') };
+      hide: () => at.pane.classList.add('con-sec-hidden'), show: () => at.pane.classList.remove('con-sec-hidden'),
+      park: () => at.term.setAttribute('aria-hidden', 'true'), unpark: () => at.term.removeAttribute('aria-hidden') };
   };
   w.redrawCrew = () => ui.setRoster([...agents.values()]);
   w.permissions = () => {
@@ -247,6 +251,7 @@ function accessPage({ crew, mode = 'desktop', terminal = true }) {
     body.querySelectorAll = k => (k === '[data-access-agent]' ? [text] : []);
     ui.drawDossier(body, ui.shown());
   }
+  w.turnTo = id => { ui.show(id); redraw(); };   // another agent picked in the open dossier
   w.dossier = id => {
     seen.at = place(); seen.term = seen.at.term;
     ui.show(id); redraw();
