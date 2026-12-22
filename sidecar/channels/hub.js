@@ -653,7 +653,8 @@
     }
     // /stop, or the owner's plain "stop", while nothing runs in the chat: it is about the messages an update or a full lane keeps there
     const keepsAny = chatId => delivery.ledger.pending(channel).some(r => r.chatId === chatId && r.deferred && !r.attempt);
-    const stopKept = (chatId, agentId, ids) => notSent(chatId, { outside: 'the agent', runId: '', agentId }, ids);
+    // (a stop that is itself read again after a restart has only later ones behind it, and those go)
+    const stopKept = (chatId, agentId, ids, intake) => !(intake && intake.recovered) && notSent(chatId, { outside: 'the agent', runId: '', agentId }, ids);
 
     // chatId -> a per-chat agentId, sanitized to the notebook/fs-jail grammar (/^[A-Za-z0-9_-]{1,40}$/). Telegram
     // chat ids are already safe (numeric, '-' for groups); the prefix namespaces them away from the browser 'agent'.
@@ -1683,7 +1684,7 @@
         // settle must reach the disk first, so while the ledger cannot be written a command waits (held, its receipt
         // pending) — all but /stop, which stops the run that is spending now, whatever the disk does
         const stopping = parsed.cmd === 'stop' ? inflight.get(chatId) : null;
-        if (parsed.cmd === 'stop' && !stopping && stopKept(chatId, currentBoundAgent(chatId, boundAgentId, sec), inboxIds)) { beginWork(chatId); return; }
+        if (parsed.cmd === 'stop' && !stopping && stopKept(chatId, currentBoundAgent(chatId, boundAgentId, sec), inboxIds, intake)) { beginWork(chatId); return; }
         if (stopping && !endOf(stopping)) stopping.stopIds = inboxIds;   // a /stop, the run it stops and what waited behind that: one write (onEnd)
         else if (stopping) settleNow(null);
         else if (!settleNow(null, { undo: true })) throw ledgerHeld();
@@ -1839,9 +1840,9 @@
       const neverWent = msg.edited === true && inboxIds.some(id => (delivery.ledger.receipt(id) || {}).unsent);
       const plainStop = senderIsOwner && msg.chatType !== 'group' && (!msg.edited || nextTurn.waits(chatId, msg.messageId) || neverWent) && !carriesThirdPartyText(msg)
           && !(Array.isArray(msg.media) && msg.media.length) && STOP_WORDS_RE.test(String(msg.text || ''));
-      if (plainStop && !liveRun && (neverWent || keepsAny(chatId))) {
+      if (plainStop && !liveRun && !(intake && intake.recovered) && (neverWent || keepsAny(chatId))) {
         beginWork(chatId);
-        if (!stopKept(chatId, agentId, inboxIds)) await deliver(chatId, 'Nothing is running for this chat right now.', '', 'command');
+        if (!stopKept(chatId, agentId, inboxIds, intake)) await deliver(chatId, 'Nothing is running for this chat right now.', '', 'command');
         return;
       }
       if (plainStop && liveRun && liveRun.abort && !endOf(liveRun)) {

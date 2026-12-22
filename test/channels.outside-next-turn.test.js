@@ -607,6 +607,12 @@ const asked = p => p.runs.map(r => r.asked);
     A.eq([asked(q).map(x => [/before|after|post these/.exec(x), (x.match(/\d\.jpg/g) || []).filter((v, i, a) => a.indexOf(v) === i)].flat()), q.pending()],
       [[['before'], ['post these', '0.jpg', '1.jpg', '2.jpg'], ['after']], []], 'N8: an album kept by an update is one job'); q.hub.close();
   }
+  for (const secrets of [agy(), own]) {
+    // a "stop" kept while nothing at all was there to stop: what was sent after it is not taken back when it is read again
+    const { disk } = await kept(secrets, ['stop', 'do this instead']), q = boot(disk, { secrets }), done = q.hub._internals.recoverInbox();
+    await endAll(q); await done;
+    A.eq([asked(q).concat(q.steered).includes('do this instead'), q.sends.some(x => /Not sent/.test(x)), q.pending()], [true, false, []], 'N4: ' + secrets.provider + ': a message sent after a stop goes'); q.hub.close();
+  }
   // ---- I. the line itself ----
   {
     let live = true;
