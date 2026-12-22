@@ -38,3 +38,9 @@ Each admitted LineJob also keeps its host-derived `intakeId`: the INBOX recorded
 Webhook records keep the INBOX observed at their last durable write. Channel bindings and schedules keep an `intakeBinding` observation with `mode: "line"` or `mode: "direct"`, the resolved agent and dock, and a line's identity and INBOX when applicable. These observations do not select an agent, change a model, grant access, or route a later request. The existing routing decision remains authoritative; schedule `runsLine` opt-in and per-agent bot bindings keep their existing behavior. Client-supplied observations are ignored.
 
 Legacy records gain observations through their existing write paths when an active plan proves them. An unknown or unarmed floor produces no observation, never a guessed direct binding. A new channel message refreshes its observation after the one real routing decision; an explicit binding to a different agent is preserved and its stale observation is cleared. Schedule and webhook writes likewise refresh from the current plan. The fields describe those recorded observations, not a promise that the floor has stayed unchanged since then.
+
+## Web search
+
+When a file, webhook, Gmail or chat starts a workflow, a step cannot search the web unless there is a DISH in the room with
+its agent's desk (the room its workstation stands in, if that agent has no desk), or the agent has Full Access. The step's
+card in the Workflow panel says so and names the room. Pressing Run or a schedule needs no DISH.

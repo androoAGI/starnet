@@ -966,7 +966,16 @@ const WorkflowPanel = (() => {
   LIVE.gets = (f) => { const p = prop(S.sel); return p ? '→ <b>' + esc(contractRows(f, p).gets) + '</b>' : ''; };
   LIVE.to = (f) => { const p = prop(S.sel); return p ? '→ <b>' + esc(contractRows(f, p).to) + '</b>' : ''; };
   LIVE.compute = () => computeHTML(prop(S.sel));
-  function computeHTML(p) {
+  const computeHTML = p => deskHTML(p) + outsideHTML(p);
+  // a start from outside gives a step only what its room holds: said on the step once this workflow has such a start (0.17 review D8)
+  function outsideHTML(p) {
+    const a = p && agentOf(p.agentId);
+    if (!a || a.approvalMode === 'full' || typeof EquipmentHelp === 'undefined') return '';   // Full Access has the web in every start
+    if (!ltMine().length && !triggers(flow()).chanRows.some(c => c.feeds === true)) return '';
+    const said = EquipmentHelp.outsideWeb(H.station(), p, nameOf(p.agentId));
+    return said ? '<p class="wf-help wf-outside">' + esc(said) + '</p>' : '';
+  }
+  function deskHTML(p) {
     if (!p || !p.agentId) return '';
     if (p.deskId && H.station().deskMate?.(p) && H.hasCompute(p.agentId, p.id)) return '';
     const home = typeof Workstation !== 'undefined' && Workstation.homeChoice?.(H.station(),p);

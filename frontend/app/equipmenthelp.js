@@ -64,5 +64,16 @@
     if (!row.enabled) return 'This toolset is switched off. Open Abilities to enable it; placing another prop will not enable the switch.';
     return 'To add this ability, place one matching prop in ' + facts.scope + '. Actions still follow this agent’s access settings.';
   }
-  return { inspect, status, PURPOSE, ABILITY_NAMES, kind, label, access };
+  /* WHAT STARTED A WORKFLOW DECIDES THE WEB (0.17 review D8). Run and a schedule give every step public web research. A start from
+     outside (a file, a webhook, Gmail, a chat message) gives a step only what its room holds (sidecar project-tools.js
+     workflowWebAllowed), and nothing said so. The room is the one the station counts for this step: the agent's own desk's, else the
+     workstation's (worldmodel agentRoomId), with what a connected room shares. '' = a DISH is there, or nobody works the step. */
+  function outsideWeb(station, step, agentName) {
+    if (!step || !step.agentId) return '';
+    if (station.bayObjects(step.agentId, step.id).some(o => (typeof o === 'string' ? o : o.objectType) === 'dish')) return '';
+    const room = station.roomById(station.agentRoomId(step.agentId, step.id));
+    return 'When a file, webhook, Gmail or chat starts this workflow, this step cannot search the web. To allow it, place a DISH in '
+      + (room && (room.name || room.label) || 'the room with ' + (agentName || 'this agent') + '’s desk') + '.';
+  }
+  return { inspect, status, PURPOSE, ABILITY_NAMES, kind, label, access, outsideWeb };
 });
