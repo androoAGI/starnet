@@ -13,7 +13,7 @@
        holding  = () -> true while the update barrier is up: no lane starts a part then (the process may die any moment)
 
    RECORDS (the document is channels/delivery.json, version 1)
-     receipts    [{ id, channel, chatId, message, ts, attempt: { runId, tools, boot, replays } | null, deferred }]
+     receipts    [{ id, channel, chatId, message, ts, attempt: { runId, tools, boot, replays, outside? } | null, deferred }]
      deliveries  [{ id, chat, channel, chatId, kind, reason, runId, agentId, receiptIds, route: { threadId } | null, seed,
                     parts: [{ kind:'text', n, raw?, text, sent, messageId }
                           | { kind:'file', n, path, agents?, root?, workdir?, caption?, sent, error?, unread?, refused?, rule?,
@@ -41,7 +41,8 @@
                                message that starts no run (entry.deferrable false), and never counted against the
                                channel's cap; past deferredPerChat waiting, one is not kept ({ overflow }), said once.
      markAttempt(ids, patch, opts?)  how far the message's run got: { runId } at its start (replay: replays+1), { tools }
-                               before each tool step; opts.undo takes a mark that could not be written back
+                               before each tool step, { outside: its run's id } before an outside agent is handed the work
+                               (agy/steps.js); opts.undo takes a mark that could not be written back
      answer(ids, delivery)     the receipts leave and the reply enters its chat's lane in the SAME write
      enqueue(delivery)         a durable delivery that answers no receipt (an existing id returns that record)
      settle(ids, { notice })   the receipts end with no durable reply (or with this notice, in the same write)
@@ -152,8 +153,10 @@ function emptyDoc() {
 // ---- the document read back from disk: well-formed records only (a hand-corrupted row is dropped, never thrown) ----
 function cleanAttempt(a) {
   if (!a || typeof a !== 'object' || !String(a.runId || '')) return null;
-  return { runId: str(a.runId, 200), tools: Math.max(0, Math.floor(Number(a.tools) || 0)), boot: str(a.boot, 200),
+  const out = { runId: str(a.runId, 200), tools: Math.max(0, Math.floor(Number(a.tools) || 0)), boot: str(a.boot, 200),
     replays: Math.max(0, Math.floor(Number(a.replays) || 0)) };
+  if (typeof a.outside === 'string' && a.outside) out.outside = str(a.outside, 200);
+  return out;
 }
 function cleanReceipt(r) {
   if (!r || typeof r.id !== 'string' || !r.id || typeof r.channel !== 'string' || !r.message || typeof r.message !== 'object') return null;
@@ -984,6 +987,7 @@ function makeDeliveryLedger(deps) {
         if (p.runId != null && String(p.runId)) next.runId = str(p.runId, 200);
         if (p.tools != null) next.tools = Math.max(next.tools, Math.min(1000000, Math.max(0, Math.floor(Number(p.tools) || 0))));
         if (p.replay === true) next.replays = Math.min(1000, next.replays + 1);
+        if (p.outside || prev.outside) next.outside = str(p.outside || prev.outside, 200);
         was.push([r, r.attempt]);
         r.attempt = next;
         changed = true;

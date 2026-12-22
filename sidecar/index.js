@@ -503,7 +503,7 @@ const OneShot = require('./oneshot-model.js');                 // W3.5: which mo
 const AuxGovernor = require('./auxgovernor.js');              // aux-budget lane: PURE joint ceiling over the post-run aux passes (priority + budget)
 const EffortClamp = require('./providers/effort-clamp.js');   // WIRE THE CLAUDE-CLI EFFORT (W3.8): the switch's parser (cliEffortMode reads STARNET_CLI_EFFORT through ENV()); the adapters share its clamp
 const CrewDefaults = require('../frontend/app/crewdefaults.js');   // LEANER CREW DEFAULTS (W3.3 + W3.4): the switch's parser and its crew effort rule (crewDefaultsMode reads STARNET_CREW_DEFAULTS through ENV(); the page loads the same module)
-const AgyCrew = require('./agy/crew.js');   // ANTIGRAVITY crew member: makeAgyCrew below; peekLatest() for provider readiness (no boot-order hazard)
+const AgyCrew = require('./agy/crew.js'), OutsideSteps = require('./agy/steps.js');   // ANTIGRAVITY crew member: makeAgyCrew below; peekLatest() for provider readiness (no boot-order hazard)
 const ReplyShape = require('./reply-shape.js');              // the [REPLY SHAPE] block: answer first, length matched to the ask (runs the Commander reads in a conversation)
 const BatchHint = require('./batch-hint.js');                // W2.3: the batching sentence at the end of the task doctrine and its switch's parser (batchHintOn reads STARNET_BATCH_HINT through ENV())
 const { makeAuxAdmission } = require('./aux-admission.js');
@@ -9495,7 +9495,7 @@ const cronDriver = makeCronDriver({
   emit: cronEmitNotify, newId: () => crypto.randomUUID(), newAbort: () => new AbortController(), now: () => Date.now(),
   getKey: (provider) => cronKeyFor(provider),
   providerForJob: (job) => cronProviderFor(job),
-  wireForJob: (job) => cronWireFor(job),   // the routine's ONE {provider, model} resolution (run-wire.js), the same Run Now reads
+  wireForJob: (job) => cronWireFor(job), closedNote: (id) => closedRunNote(id),   // the routine's ONE {provider, model} resolution (run-wire.js), the same Run Now reads
   hasCredential: (provider, key) => cronHasCredential(provider, key),
   credentialError: (provider) => engineCredentialError(provider, 'this scheduled routine'),   // #89: the ONE sentence Run Now says too
   defaultModel: CRON_DEFAULT_MODEL, maxRunMs: CRON_MAX_RUN_MS, maxConsecutiveFailures: CRON_MAX_CONSECUTIVE_FAILURES,
@@ -12955,7 +12955,7 @@ function makeHubDeps(kind, overrides) {
   return channelHubFactory.makeHubDeps(kind, {
     runOnce: runOnce,
     store: channelStore,
-    steerRun: channelSteerRun,
+    steerRun: channelSteerRun, closedNote: id => closedRunNote(id),
     history: channelHistory,
     runSlash: (input, sctx) => runSlashForChannel(input, sctx),
     userCommandNames: () => userCommandEntries().map(c => c.name),
@@ -15423,7 +15423,7 @@ function lineJobsRefresh() {
       const entry = LineContinuation.demandEntry(job.entryAdmission, job), enrolled = lineJobsRequireAccounting(lineJobs);
       if (entry.ledgerId !== enrolled.ledgerId) throw new Error('line-jobs: saved entry belongs to another accounting ledger');
     }
-    const b = LineJobs.boot(lineJobs, lineJobsBootAt, lineJobsBootIds);
+    const b = LineJobs.boot(lineJobs, lineJobsBootAt, lineJobsBootIds, id => { try { return closedRunNote(id, 300, OutsideSteps.after); } catch (e) { failNote('linejobs.closed', e); return ''; } });
     if (b.changed) lineJobs = lineJobsWriteVerified(b.state);
     lineJobsBootIds.clear();
   }
@@ -22737,8 +22737,8 @@ async function runOnceCore(o) {
   const refuse = (r, startModel) => RunTable.refuseRun(emit, { agentId, runId, trigger, model: startModel === undefined ? model : startModel, extra: runStartExtra }, r);
 
   const external = (getProviderProfile(providerId) || {}).externalHarness;
-  if (external && ((internal && !o.agyMeeting) || o.outputOnly || trigger === 'nightshift' || (!isTask && surface !== 'interactive')) && !o.noAgent) {
-    refuse({ failureCode: 'external_agent_only', message: 'Antigravity runs conversations and crew tasks. This background operation needs a model provider.' });
+  if (external && (o.recovery || (internal && !o.agyMeeting) || o.outputOnly || trigger === 'nightshift' || (!isTask && surface !== 'interactive')) && !o.noAgent) {
+    refuse({ failureCode: 'external_agent_only', message: o.recovery ? OutsideSteps.NO_CONTINUE : 'Antigravity runs conversations and crew tasks. This background operation needs a model provider.' });
     return;
   }
   // Check a line's budget before every stage, including admission after queuing.
@@ -26231,7 +26231,7 @@ async function runOnceCore(o) {
       const lead = agentId === 'agent' && o.lead && o.ownerDirective && !o.groupTools && !o.delegatedBy && !o.recovery
         && surface === 'interactive' && !internal && !untrustedEntryRun && !remoteMachineNow() && agentRoster.get(agentId);
       const crewProfile = lead && lead.name ? JSON.stringify({ name: String(lead.name).slice(0, 40), purpose: String(lead.role || '').slice(0, 120) }) : '';
-      result = await agyCrew.run({ agentId, runId, model, crewProfile, agyMeeting: o.agyMeeting, entryBrief: !internal && !grantedRun && !o.lineHop && trigger === 'event' && o.lineId && o.dockId && (o.lineJobId || o.stepTest) ? o.entryBrief : undefined, trigger, messages: msgs, signal, emit: loopEmit, streamId, root: o.projectRoot || o.workdir || '', consent, owner: !tasteWithheld && !hostPowerWithheld && !untrustedEntryRun && !remoteMachineNow(), wholeHost: unrestrictedHostNow(), fullPower: fullPowerNow(), humanCard: (surface === 'interactive' && typeof o.loginPrompt === 'function') ? o.loginPrompt : null, crewTool: (tool, args, crewSignal) => dispatch({ id: 'agy-crew-' + crypto.randomUUID(), name: String(tool).replace(/\./g, '_'), args, argsRaw: JSON.stringify(args) }, { ...capCtx, signal: crewSignal || signal }).then(r => ({ isError: !!(r && r.isError), text: redact(typeof (r && r.content) === 'string' ? r.content : JSON.stringify((r && r.content) || '')) })) });   // ANTIGRAVITY: the whole run is ONE prompt to the user's own agy, fenced by this run's posture (sidecar/agy/crew.js)
+      result = await agyCrew.run({ agentId, runId, model, crewProfile, agyMeeting: o.agyMeeting, entryBrief: !internal && !grantedRun && !o.lineHop && trigger === 'event' && o.lineId && o.dockId && (o.lineJobId || o.stepTest) ? o.entryBrief : undefined, trigger, messages: msgs, signal, emit: loopEmit, streamId, root: o.projectRoot || o.workdir || '', consent, owner: !tasteWithheld && !hostPowerWithheld && !untrustedEntryRun && !remoteMachineNow(), wholeHost: unrestrictedHostNow(), fullPower: fullPowerNow(), humanCard: (surface === 'interactive' && typeof o.loginPrompt === 'function') ? o.loginPrompt : null, crewTool: (tool, args, crewSignal) => dispatch({ id: 'agy-crew-' + crypto.randomUUID(), name: String(tool).replace(/\./g, '_'), args, argsRaw: JSON.stringify(args) }, { ...capCtx, signal: crewSignal || signal }).then(r => ({ isError: !!(r && r.isError), text: redact(typeof (r && r.content) === 'string' ? r.content : JSON.stringify((r && r.content) || '')) })), onStep: s => { if (execution.journalStarted() && !execution.journalFailed()) runJournal.outsideStep(runId, s); } });   // ANTIGRAVITY: the whole run is ONE prompt to the user's own agy, fenced by this run's posture (sidecar/agy/crew.js)
     } else {
       const detachWorkerCascade = cascadeCancelToWorkers(signal, runId);   // live only while the loop runs (see its note)
       try {
@@ -31023,7 +31023,7 @@ function interruptedRecoveryState(r) {
       ? { status: 'recovering', continuedRunId: id }
       : { status: 'continued', continuedRunId: id, continuedReason: 'interrupted' };
   }
-  if (r.status === 'needs_review') return { status: 'needs_review' };
+  if (r.status === 'needs_review' || r.status === 'closed') return { status: r.status };
   if (r.status === 'resolved') return { status: 'resolved' };
   return { status: 'recoverable' };
 }
@@ -31035,6 +31035,7 @@ const INTERRUPTED_HISTORY_LINES = {
   continued: 'interrupted: StarNet stopped before this run finished; it was continued as another run',
   forensic: 'interrupted: StarNet stopped before this run finished; its recovery journal is damaged and kept for inspection only'
 };
+function closedRunNote(run, max, say) { const r = typeof run === 'string' ? inspectRunRecovery(run) : run; return r.status === 'closed' ? (say || OutsideSteps.interrupted)(r.meta.provider, runRecoveryForgotten(r) ? null : r.outsideSteps, max) : ''; }   // an outside agent's cut-off run ('' = any other), in the words its chat, its history row, its routine and its workflow job share
 // Idempotent: appends only when the run has no row yet, or its served interrupted row's recovery state differs.
 // Never for a run that reached run end (a finish record, or a real outcome row) or one still live in this process.
 function syncInterruptedRunHistory(r) {
@@ -31044,8 +31045,7 @@ function syncInterruptedRunHistory(r) {
   if (existing && existing.reason !== 'interrupted') return null;
   const meta = r.meta || {};
   const next = interruptedRecoveryState(r);
-  const continuedRunId = String(next.continuedRunId || '');
-  const continuedReason = String(next.continuedReason || '');
+  const continuedRunId = String(next.continuedRunId || ''), continuedReason = String(next.continuedReason || ''), closed = next.status === 'closed';
   // A run the Commander SETTLED (SETTINGS › USAGE) has known spend: the ledger's attested row is the
   // authority, so a row written before/without the settle's restamp converges to it (runstore keeps it across later
   // status updates). Unsettled stays spendUnknown — never a guessed $0.
@@ -31060,8 +31060,8 @@ function syncInterruptedRunHistory(r) {
   const cronJobId = String(isRoutineTrigger(meta.trigger) && meta.cronJobId || '').slice(0, 100);
   if (cronJobId) {
     const j = cronStore.getJob(cronJobs, cronJobId);
-    if (j && cronStore.markInterrupted([j], cronJobId, { runId: r.runId, startedAt })[0] !== j) {
-      withCronWrite(jobs => cronStore.markInterrupted(jobs, cronJobId, { runId: r.runId, startedAt, error: INTERRUPTED_HISTORY_LINES[next.status] }))
+    if (j && cronStore.markInterrupted([j], cronJobId, { runId: r.runId, startedAt, closed })[0] !== j) {
+      withCronWrite(jobs => cronStore.markInterrupted(jobs, cronJobId, { runId: r.runId, startedAt, closed, error: closed ? closedRunNote(r) : INTERRUPTED_HISTORY_LINES[next.status] }))
         .catch(e => failNote('cron.interrupted.mark', e));
     }
   }
@@ -31073,10 +31073,10 @@ function syncInterruptedRunHistory(r) {
     title: TurnDirective.interruptedTitle(meta, liveServiceKeys()), streamId: String(meta.streamId || ''), model: String(meta.model || ''),
     surface: meta.surface, recoveryOf: String(meta.recoveryOf || ''), parentRunId: String(meta.parentRunId || ''),
     startedAt, endedAt, durationMs: endedAt - startedAt,
-    recoveryStatus: next.status, continuedRunId, continuedReason,
+    recoveryStatus: next.status, continuedRunId, continuedReason, closedNote: closed ? closedRunNote(r) : '',
     // `error` is the plain line consumers already surface for a run that did not complete (e.g. a cron session's
     // "routine failed"). A continuation that finished the task clears it; the continuation's own row is the outcome.
-    error: (next.status === 'continued' && continuedReason === 'done') ? ''
+    error: (next.status === 'continued' && continuedReason === 'done') ? '' : closed ? closedRunNote(r, 240)
       : INTERRUPTED_HISTORY_LINES[next.status] + (continuedRunId ? ' (run ' + continuedRunId + (continuedReason ? ', ' + continuedReason : '') + ')' : '')
   });
 }
@@ -31175,7 +31175,7 @@ function runRecoveryDto(r) {
     trigger: String((r.meta && r.meta.trigger) || ''),
     cronJobId: String((r.meta && r.meta.cronJobId) || ''),
     cronJobName: forgotten ? '' : String((r.meta && r.meta.cronJobName) || '').slice(0, 200),
-    status: r.status,
+    status: r.status, closedNote: closedRunNote(r),   // additive: an outside agent's closed run in plain words, with what it had already done
     corrupt: !!r.corrupt,
     repaired: !!r.repairedFrom,
     // additive: 'none' | 'torn_tail' (only the final record was cut off by a crash; still actionable) | 'corrupt'

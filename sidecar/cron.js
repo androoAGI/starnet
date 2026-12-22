@@ -739,6 +739,8 @@
        fire    : [{ jobId, scheduledFor }]               the jobs to launch this tick
        skipped : [{ jobId, reason, scheduledFor }]       stale recurring jobs fast-forwarded (no backlog)
        next    : [{ jobId, nextAt, prevAt }]             the advanced next-fire to persist (advance-before-run)
+       cut     : [{ jobId, runId, claimedAt }]           one-shots whose holder died after handing the work to an outside agent: the
+                                                         host settles each (cron-store markInterrupted), never fires it again
      The host (index.js) applies this: persist `next`, then launch `fire`, emitting cron.* events.
      opts.defaultTz is the host's injected tz, applied to any tz-LESS cron schedule.
      Disabled/invalid schedules are ignored entirely (no skip noise). */
@@ -758,7 +760,7 @@
     // = maxRunMs, so absent a heartbeat this reduces to the exact pre-NS-0 zombie-reclaim timing (a heartbeat
     // only ever EXTENDS liveness past the fixed ceiling; it never shortens it). Matches the cron-driver default.
     const heartbeatStaleMs = opts && opts.heartbeatStaleMs != null ? opts.heartbeatStaleMs : maxRunMs;
-    const fire = [], skipped = [], next = [];
+    const fire = [], skipped = [], next = [], cut = [];
     for (const job of (jobs || [])) {
       if (!job || job.enabled === false) continue;
       const sched = job.schedule;
@@ -785,6 +787,9 @@
         }
         const claimAge = now - job.fireClaim;
         if (claimAge < maxRunMs) continue;     // fresh (or future-stamped) claim → in-flight → not due
+        // a zombie whose work an outside agent had begun (cron-store noteOutsideStart): a second fire would do it all again. Unless it was
+        // given a new time since (rescheduled, triggered): that is a new word to run it, and the dead claim says nothing about it.
+        if (job.claimOutside && !(dueAtOf(job, now, defaultTz) > job.fireClaim)) { cut.push({ jobId: job.id, runId: job.claimOutside, claimedAt: job.fireClaim }); continue; }
         // else: zombie claim → fall through and re-fire (reclaim)
       }
 
@@ -860,7 +865,7 @@
         }
       }
     }
-    return { fire: fire, skipped: skipped, next: next };
+    return cut.length ? { fire: fire, skipped: skipped, next: next, cut: cut } : { fire: fire, skipped: skipped, next: next };
   }
 
   /* dueJobs(jobs, now, opts?) — the no-backlog PAIR: the fire set AND the advanced next-fire that must be

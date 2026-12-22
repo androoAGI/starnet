@@ -35,9 +35,11 @@
    INTERRUPTED RUNS (ADDITIVE, 2026-09-22): a run whose process died mid-flight never reached run end, so it left no
    row at all. The host's boot scan of the run journal now records ONE row for it with reason 'interrupted' (the
    ORIGINAL run's execution terminal — true forever) plus a `recoveryStatus` (recoverable | needs_review | resolved |
-   recovering | continued | forensic), `continuedRunId`/`continuedReason` once a continuation settled, `spendUnknown`
+   recovering | continued | forensic | closed), `continuedRunId`/`continuedReason` once a continuation settled, `spendUnknown`
    (the ledger books spend at run end, so an interrupted run's spend is NOT known — never read its usd:0 as "free"),
    and a plain `error` line. A continuation run's own row carries `recoveryOf` = the interrupted runId.
+   `closed` (2026-12-21) = the run was on an outside agent, which StarNet never starts again by itself (agy/steps.js); its
+   `closedNote` is the full sentence the chat shows, with what the agent had already done (`error` is the short one).
    Representation: the log stays append-only. When the recovery status changes the host appends a newer row for the
    SAME runId, and every read (list/all/count/latest) collapses a chain whose first row is 'interrupted' into ONE row:
    the newest row's content at the first row's position and ts. So history never shows a stale "recoverable" beside
@@ -59,11 +61,11 @@
   // Sets, not object literals: `({a:1})['constructor']` is truthy, so an object-literal allowlist
   // silently admits every Object.prototype key — and these keys come off persisted/model-supplied data.
   const REASONS = new Set(['done', 'max_iters', 'budget', 'cancelled', 'error', 'empty', 'refusal', 'clarifying', 'interrupted']);
-  const RECOVERY_STATUSES = new Set(['recoverable', 'needs_review', 'resolved', 'recovering', 'continued', 'forensic']);
+  const RECOVERY_STATUSES = new Set(['recoverable', 'needs_review', 'resolved', 'recovering', 'continued', 'forensic', 'closed']);
   // how an interrupted run's spend was settled (ledger.js ATTESTED_AS): one vocabulary, or a one-click settlement would never
   // restamp its row and the history scan would re-append it from the ledger every time
   const SETTLED_AS = new Set(['entered', 'limit', 'recorded', 'assumed', 'measured']);
-  const ERROR_MAX = 240;
+  const ERROR_MAX = 240, CLOSED_NOTE_MAX = 1200;
   const DEFAULT_LIMIT = 200;        // a sane cap so list() never returns an unbounded history
   const TITLE_MAX = 120;
   const UNKNOWN_MODEL = '(unknown)';
@@ -507,6 +509,8 @@
       const continuedRunId = str(e.continuedRunId).slice(0, 100);
       if (continuedRunId) entry.continuedRunId = continuedRunId;
       if (REASONS.has(e.continuedReason)) entry.continuedReason = e.continuedReason;
+      const closedNote = e.recoveryStatus === 'closed' ? str(e.closedNote).replace(/\s+/g, ' ').trim().slice(0, CLOSED_NOTE_MAX) : '';
+      if (closedNote) entry.closedNote = closedNote;
       const recoveryOf = str(e.recoveryOf).slice(0, 100);
       if (recoveryOf) entry.recoveryOf = recoveryOf;
       // TURN IDENTITY (additive): the identity this row was GIVEN (settleSpend's superseding row is built from the run's

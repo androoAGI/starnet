@@ -1395,6 +1395,16 @@
       const runId = String(prior.runId || '');
       const ask = clipAsk(msg && msg.text);
       const what = ask ? '"' + ask + '"' : 'your message';
+      if (prior.outside) {
+        // an outside agent reads no StarNet note, so there is nothing to tell its next run: the person reads what it did, and decides
+        let note = '';
+        if (prior.restart !== false && typeof o.closedNote === 'function') { try { note = String(o.closedNote(prior.outside) || ''); } catch (e) { failNote('channels.hub.closedNote', e); } }
+        await delivery.settleWithNotice(chatId, note ? '⚠ ' + (ask ? '"' + ask + '"' : 'Your message') + ' was cut off. ' + note.replace(/^Interrupted: /, '')
+          : (prior.restart !== false ? '⚠ StarNet restarted while it was working on ' + what : '⚠ The attempt at ' + what + ' stopped on an error')
+            + '. An outside agent had the job, so part of it may already be done. It was NOT run again. Send it again if you still want it.',
+          runId, 'interrupted', 'interrupted', agentId, inboxIds);
+        return;
+      }
       if (prior.tools > 0) {
         // the next run in this chat reads this once (interruptedAttemptNote). Counts only — never the message text, which
         // may be a third party's words and has no business in a system prompt.
@@ -1760,9 +1770,9 @@
       // the dock this run is AT: only when the floor's own resolution picked this agent (never inferred)
       const dockId = (routedDock && routed && String(routed) === agentId) ? routedDock : null;
 
-      // A re-delivered receipt whose run had already BEGUN tool steps (whichever process left it), or that already had its
-      // one second go, is never run again (attemptOf, hub-delivery.js): before anything below can steer, supersede or start one.
-      if (priorAttempt && (priorAttempt.tools > 0 || priorAttempt.replays > 0)) { await reportInterruptedAttempt(chatId, agentId, msg, priorAttempt, inboxIds); return; }
+      // A re-delivered receipt whose run had already BEGUN tool steps (whichever process left it), was with an outside agent, or already
+      // had its one second go, is never run again (attemptOf, hub-delivery.js): before anything below can steer, supersede or start one.
+      if (priorAttempt && (priorAttempt.tools > 0 || priorAttempt.replays > 0 || priorAttempt.outside)) { await reportInterruptedAttempt(chatId, agentId, msg, priorAttempt, inboxIds); return; }
 
       /* A FOLLOW-UP JOINS THE RUN IN FLIGHT (2026-10-11 — "they start a task and then stop repeatedly with no
          explanation as to why"). Every message used to ABORT this chat's working run and delete its partial, so a
@@ -2221,14 +2231,21 @@
          with its receipt pending) until recovery replays it under the marks that did reach the disk. */
       let attemptTools = 0;
       let heldBy = null;
-      const noteToolStep = () => {
-        attemptTools++;
-        if (markAttempt({ tools: attemptTools }, { undo: true })) return true;
-        attemptTools--;
+      const markOrHold = (patch) => {
+        if (markAttempt(patch, { undo: true })) return true;
         if (!heldBy) heldBy = ledgerHeld();
         try { if (myRec.abort) myRec.abort.abort(); } catch (e) { failNote('channels.hub.held.abort', e); }
         return false;
       };
+      const noteToolStep = () => {
+        attemptTools++;
+        if (markOrHold({ tools: attemptTools })) return true;
+        attemptTools--;
+        return false;
+      };
+      // an outside agent is about to be handed the work (agy/steps.js; the entry run or a line hop): what it does with its own tools
+      // may never be counted above, so from here on this message is never run again
+      const noteOutside = (id) => markOrHold({ outside: String(id) });
 
       let attempt = 0;
       try {
@@ -2262,7 +2279,7 @@
           // stream.push is fire-and-forget and throttled; it can never delay or fail the run.
           if (fed === 'token') { if (stream) stream.push(state.buf); }
           else if (fed === 'tool') noteToolStep();
-          else if (name === 'agent.run.start') state.runId = p.runId || state.runId;
+          else if (name === 'agent.run.start') { state.runId = p.runId || state.runId; if (p.outside === true) noteOutside(p.runId || runId); }
           else if (name === 'agent.run.error') { if (lead) { state.errMsg = p.message || 'run error'; state.transient = !!p.transient; } }
           else if (name === 'capdenied') state.errMsg = state.errMsg || ('no ' + (p.need || 'capability') + ' — ' + (p.reason || ''));
           else if (name === 'agent.run.end' && !lead) { if (typeof p.usd === 'number' && isFinite(p.usd)) state.usd = Math.max(state.usd || 0, p.usd); }
@@ -2436,7 +2453,7 @@
           } : null,
           // a REAL chat's line history for THIS dock: its earlier jobs only, never the agent's shared history (hopLineage); a one-job hub none
           history: bindChats ? hopLineage(chatId, lineId, chatHistory) : null,
-          redact: redact, onToolStep: noteToolStep,   // a hop's step is this message's step too
+          redact: redact, onToolStep: noteToolStep, onOutside: noteOutside,   // a hop's step is this message's step too
           onRun: (runId, h) => { myRec.runId = runId; myRec.agentId = h.agentId; myRec.startedAt = now ? now() : null; }   // E-STOP and the snapshot read the hop
         }) });
         jobFacts.line = line;

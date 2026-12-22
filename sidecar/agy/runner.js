@@ -24,7 +24,8 @@
    makeAgyRunner({ host, acp?, setTimer?, clearTimer?, now?, idleMs? }) -> {
      run(o) -> Promise<{ reason, text, messages, usd: 0, turns, tokens: 0, model }>
        o = { agentId, runId, model, trigger, messages, cwd, fence, signal, emit(name, payload), ask?(fields) -> Promise<word>,
-             sessionKey, startExtra?, mcpServers? (set when the conversation's agy starts) }
+             sessionKey, startExtra?, mcpServers? (set when the conversation's agy starts),
+             onStep?(record) each call agy reports, asks about or ends (steps.js): the run host keeps it, so a run cut off can say what ran }
      close(sessionKey)   ends that conversation's agy (a cleared or deleted conversation)
      closeAll()          the sidecar is exiting
      sessions() -> number
@@ -33,6 +34,7 @@
 const AcpLib = require('./acp-client.js');
 const { fenceMode } = require('./host.js');
 const { note: failNote } = require('../failopen.js');
+const Steps = require('./steps.js');
 const UserText = require('../../frontend/app/usertext.js');   // the one flattener of a message's text parts (LEARNING policy)
 
 const STOP_REASON = { end_turn: 'done', cancelled: 'cancelled', refusal: 'refusal', max_tokens: 'max_iters', max_turn_requests: 'max_iters' };
@@ -173,8 +175,11 @@ function makeAgyRunner(opts) {
     const { agentId, runId } = o;
     const signal = o.signal || null;
     let model = String(o.model || '');
-    emit('agent.run.start', Object.assign({ agentId, runId, trigger: o.trigger || 'directive', model: model || 'antigravity' }, o.startExtra || {}));
+    emit('agent.run.start', Object.assign({ agentId, runId, trigger: o.trigger || 'directive', model: model || 'antigravity', outside: true }, o.startExtra || {}));
     let text = '', reasoningOn = false, reason = 'error', failure = null;
+    let handed = false;            // agy holds the message: from here on it may act, so this run may never be repeated by itself
+    // what agy reported doing (steps.js); each change goes to the run host, which writes it down
+    const steps = Steps.makeSteps(rec => { try { if (typeof o.onStep === 'function') o.onStep(rec); } catch (e) { failNote('agy.step', e); } });
     const openTools = new Map();   // callId -> started at (injected clock)
     const closeTool = (callId, ok, summary) => {
       if (!openTools.has(callId)) return;
@@ -218,9 +223,11 @@ function makeAgyRunner(opts) {
               reasoning(false);
               if (openTools.has(ev.callId)) continue;
               openTools.set(ev.callId, now());
+              steps.started(ev);
               const where = ev.locations.length ? ' · ' + ev.locations.join(', ') : '';
               emit('agent.tool_call', { agentId, runId, callId: ev.callId, name: ev.name, argsSummary: (ev.title + where).slice(0, 300) });
             } else if (ev.type === 'tool_update' && (ev.status === 'completed' || ev.status === 'failed')) {
+              steps.ended(ev.callId, ev.isError);
               closeTool(ev.callId, !ev.isError, ev.output);
             }
           }
@@ -229,24 +236,28 @@ function makeAgyRunner(opts) {
           const options = Array.isArray(params.options) ? params.options : [];
           const by = Acp.optionsByKind(options);
           const deny = by.deny ? { optionId: by.deny } : null;
-          if ((signal && signal.aborted) || typeof o.ask !== 'function') return deny;   // unattended: agy's own reject
-          const tc = params.toolCall || {};
+          const tc = params.toolCall || {}, callId = String(tc.toolCallId || '');
+          const locations = (Array.isArray(tc.locations) ? tc.locations : []).map(l => String((l && l.path) || '')).filter(Boolean).slice(0, 20);
+          // a call that waits for a yes, or gets a no, has not run: the record says so before and after the answer
+          if (callId) steps.asked({ callId, name: tc.kind ? Acp._internals.toolName(tc) : '', title: tc.title, input: tc.rawInput, locations });
+          const answer = yes => { if (callId && s.handlers === handlers) steps.answered(callId, yes); return yes ? { optionId: by.once } : deny; };
+          if ((signal && signal.aborted) || typeof o.ask !== 'function') return answer(false);   // unattended: agy's own reject
           const title = String(tc.title || tc.kind || 'an action').slice(0, 200);
           const raw = tc.rawInput == null ? '' : (typeof tc.rawInput === 'string' ? tc.rawInput : JSON.stringify(tc.rawInput));
           let word = 'deny';
           try {
             const kind = String(tc.kind || 'other');
-            const locations = (Array.isArray(tc.locations) ? tc.locations : []).map(l => String((l && l.path) || '')).filter(Boolean).slice(0, 20);
             word = await o.ask({ tool: Acp._internals.toolName(tc), scope: scopeOfKind(kind), kind, title, locations, input: tc.rawInput == null ? null : tc.rawInput,
               argsSummary: ('Antigravity wants to: ' + title + (raw ? ' — ' + raw : '')).slice(0, 600), fresh: true });
           } catch (e) { failNote('agy.ask', e); word = 'deny'; }
           const approve = word === 'once' || word === 'session' || word === 'always' || word === 'full';
-          return !signal.aborted && s.handlers === handlers && approve && by.once ? { optionId: by.once } : deny;
+          return answer(!signal.aborted && s.handlers === handlers && approve && !!by.once);
         }
       };
       s.handlers = handlers;
       if (crew && opts.cascadeCancelToWorkers) detach = opts.cascadeCancelToWorkers(signal, runId);
       if (crew) disarm = link.arm(key, o.crewTool, signal);
+      handed = true;
       const res = await s.client.call('session/prompt', { sessionId: s.sessionId, prompt: [{ type: 'text', text: prompt }] });
       const stop = res && res.stopReason;
       if (!Object.hasOwn(STOP_REASON, stop)) throw new Error('Antigravity did not confirm how this task ended. Check tool activity before trying again.');
@@ -267,7 +278,9 @@ function makeAgyRunner(opts) {
           : code === 'auth' ? 'Antigravity is not signed in. Press SIGN IN on the ANTIGRAVITY card (Settings), then send this again.'
             : code === 'quota_exhausted' ? 'Antigravity says this Google plan is out of quota for now: ' + msg
               : 'Antigravity stopped: ' + msg;
-        failure = { code, message: words.slice(0, 600), transient: code === 'quota_exhausted' || code === 'agy_failed' };
+        // transient = the station may start this again by itself (a schedule's retry). Never once agy held the message: it may have
+        // acted, and StarNet cannot tell. The one exception is agy's own refusal for quota with nothing reported done.
+        failure = { code, message: words.slice(0, 600), transient: handed ? code === 'quota_exhausted' && !steps.list().length : code === 'quota_exhausted' || code === 'agy_failed' };
       }
     } finally {
       if (disarm) disarm();

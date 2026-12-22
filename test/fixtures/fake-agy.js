@@ -9,11 +9,15 @@
      "wait"         holds the turn until session/cancel, then stopReason cancelled
      "quota"        answers the prompt with a RESOURCE_EXHAUSTED error
      "die"          exits mid-turn
+     "push the site"  runs two commands (reported, and logged as run) and then holds the turn, as a job cut off half way
+     "break halfway"  runs one command and exits, as an agy that fails after acting
+     "what did I say"  answers with every message this session was sent, so a test can see what agy remembers
      "call <tool> {json}"  starts the session's stdio MCP server (session/new mcpServers, as agy does), lists its tools and
                     calls <tool>; answers "crew tools: a,b · <tool>: <text>" (with " [error]" when the call failed)
      anything else  one agent_message_chunk echoing the prompt, stopReason end_turn
    Subcommands: `--version`, `usage --json` (FAKE_AGY_SIGNED_OUT=1 answers signed out), `acp [--login]`.
-   Every argv it was started with is appended to FAKE_AGY_ARGV_LOG when set (one JSON line per start). */
+   Every argv it was started with is appended to FAKE_AGY_ARGV_LOG when set (one JSON line per start).
+   FAKE_AGY_DID_LOG, when set, gets one JSON line per message it was asked ({asked}) and per command it ran ({ran}). It runs nothing. */
 'use strict';
 const fs = require('fs');
 const argv = process.argv.slice(2);
@@ -22,6 +26,8 @@ if (process.env.FAKE_AGY_ARGV_LOG) {
 }
 if (argv[0] === '--version') { process.stdout.write('1.5.27\n'); process.exit(0); }
 const authState = process.env.FAKE_AGY_STATE_FILE;
+const did = row => { if (process.env.FAKE_AGY_DID_LOG) fs.appendFileSync(process.env.FAKE_AGY_DID_LOG, JSON.stringify(row) + '\n'); };
+const heard = [];   // the messages this session was sent
 if (argv[0] === 'usage') {
   const state = authState ? fs.readFileSync(authState, 'utf8') : '';
   if (state === 'broken') { process.stdout.write('invalid response'); process.exit(1); }
@@ -69,6 +75,23 @@ function mcpCall(server, tool, args) {
 
 async function prompt(id, params) {
   const text = ((params.prompt || [])[0] || {}).text || '';
+  did({ asked: text });
+  heard.push(text);
+  // the last line is the message itself: a first message may carry the recent conversation above it
+  const ordered = text.slice(text.lastIndexOf('\n') + 1);
+  const runCommand = (callId, command) => {
+    update({ sessionUpdate: 'tool_call', toolCallId: callId, title: command, kind: 'execute', status: 'in_progress', rawInput: { CommandLine: command } });
+    did({ ran: command });
+    update({ sessionUpdate: 'tool_call_update', toolCallId: callId, status: 'completed', content: [{ type: 'content', content: { type: 'text', text: 'ok' } }] });
+  };
+  if (/push the site/i.test(ordered)) {
+    runCommand('call_p1', 'git push origin main');
+    runCommand('call_p2', 'node send-newsletter.js');
+    cancelTurn = () => send({ jsonrpc: '2.0', id, result: { stopReason: 'cancelled' } });
+    return;
+  }
+  if (/break halfway/i.test(ordered)) { runCommand('call_b1', 'node charge-invoice.js'); setTimeout(() => process.exit(3), 20); return; }
+  if (/what did I say/i.test(ordered)) { update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'I heard: ' + heard.join(' | ') } }); return send({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } }); }
   if (text === 'unknown outcome') return send({ jsonrpc: '2.0', id, result: { stopReason: 'unknown' } });
   if (text === 'end with no answer') return send({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } });
   const crew = /\bcall ([a-z_]+)(?:\s+(\{.*\}))?/i.exec(text);

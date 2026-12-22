@@ -96,6 +96,7 @@
       "agentId",
       "directiveRowId",
       "model",
+      "outside",
       "runId",
       "trigger",
       "turnId"

@@ -13,7 +13,8 @@
      AgyCard.html()                             the card's buttons and sign-in line
      AgyCard.flowing()                          a sign-in is under way (the card stays open)
      AgyCard.wire(card, ui)                     the buttons' clicks; ui = { notify, sfx, openExternal, repaint, invalidate }
-     AgyCard.setup(active, onReady, openExternal) shares the connection flow with first run */
+     AgyCard.setup(active, onReady, openExternal) shares the connection flow with first run
+   and chat.js, after a restart: AgyCard.closedRun(ws, run, reading, again) */
 'use strict';
 
 const AgyCard = (() => {
@@ -219,7 +220,23 @@ const AgyCard = (() => {
     if (update(next.id)) notify('Overseer · Antigravity · ' + (next.name || next.id), 'good');
   }
 
-  return { refresh, stat, html, flowing: () => flow.on, wire, setup, select, wake, talk, greeting, interview,
+  /* A RUN THE STATION CLOSED: StarNet stopped while an outside agent had the job, and only the person starts it again
+     (sidecar/agy/steps.js). The station's own line in the chat says so and what had already been done, with TRY AGAIN under it (chat.js
+     renderHistory). This files the session's end as what it was, for the rail and the board (the page that lost its connection filed a
+     failure), and reads the chat again when it does not hold that line yet: the connection just came back, or the chat's open read was
+     answered before the station had written it.
+       run: the session's newest unfinished run · reading(): the history read in flight · again(): reads it once more */
+  const asked = new Set();   // runs whose line this page has read again for
+  async function closedRun(ws, run, reading, again) {
+    if (!run || run.status !== 'closed') return false;
+    if (ws.lastRunReason !== 'interrupted' && Workstreams.noteRunEnd(ws.id, run.runId, null, 'interrupted')) { App.refreshRail(); App.persist(); }
+    await Promise.resolve(reading()).catch(() => false);
+    const told = (ws.history || []).some(m => m && m.closed && m.sourceRunId === run.runId);
+    if (!told && !asked.has(run.runId) && await Promise.resolve(again()).catch(() => false)) asked.add(run.runId);
+    return true;
+  }
+
+  return { refresh, stat, html, flowing: () => flow.on, wire, setup, select, wake, talk, greeting, interview, closedRun,
     takeIntro: () => { const text = intro; intro = ''; return text; }, _state: () => ({ st, flow: Object.assign({}, flow, { timer: !!flow.timer }) }) };
 })();
 

@@ -872,7 +872,7 @@ const Chat = (() => {
       }
       return 'asked';
     }
-    if (!safe) {
+    if (!safe) {   const closed = typeof AgyCard !== 'undefined' && await AgyCard.closedRun(ws, owned[0], () => (historyLoads.get(ws) || {}).promise, () => isActiveWs(ws) && !Channels.isBusy(ws.id) && loadServerHistory(ws, historyPinSeq, 0, { keepView: true }));
       const review = owned.find(r => r.operationalState === 'needs_review');
       if (review && announce && isActiveWs(ws) && !recoveryNotices.has(review.runId)) {
         recoveryNotices.add(review.runId);
@@ -880,7 +880,7 @@ const Chat = (() => {
         toolLine('recovery paused — ' + (names || 'an action') + ' may already have happened. StarNet will not repeat it; verify the outcome before continuing.', true);
         offerRecoveryReview(review, ws);
       }
-      return review ? 'review' : 'none';
+      return review ? 'review' : closed ? 'closed' : 'none';
     }
     recoveryClaims.add(safe.runId);
     let recovery;
@@ -8964,10 +8964,10 @@ const Chat = (() => {
     flushDeliverablesBefore(null);   // files newer than the last stored turn (or from turns without a stamp)
     if (!onlyTurns && activeWs && activeWs.goalLoop) replayGoalNotice(activeWs);
     } finally { renderingHistory = false; }   flushHistoryScroll();   // future LIVE rows animate again; the replay's rows owed one follow, paid now
-    // STRANDED-USER LAW: a reload/switch onto a stream whose LAST turn failed (error:true) must not leave the
-    // Commander with a dead thread and no way out — load() wiped the live recovery chips. Re-offer a plain retry
-    // (offerRetry's context-aware verdict isn't stored per-turn, so the safe universal recovery is a re-run).
-    if (!onlyTurns && lastReal && lastReal.role === 'assistant' && (lastReal.error || lastReal.stopped) && !isBusy()) {
+    // STRANDED-USER LAW: a reload/switch onto a stream whose LAST turn failed (error:true) must not be a dead end: load() wiped its
+    // recovery chips, so re-offer a plain retry. The same under the station's `closed` line: only you start that run again.
+    const cut = h.slice(h.lastIndexOf(lastReal) + 1).some(m => m.closed); if (cut) lastReal = { role: 'assistant', stopped: true };
+    if ((!onlyTurns || cut) && lastReal && lastReal.role === 'assistant' && (lastReal.error || lastReal.stopped) && !isBusy()) {
       if (lastReal.stopped) offerTryAgain();
       else offerRetry(null);
     }

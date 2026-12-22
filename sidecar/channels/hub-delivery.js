@@ -300,13 +300,17 @@ function makeHubDelivery(ctx) {
                                   with a notice that it was not finished and was not run again
        attempt, N tool steps   -> something may already be done: never run again; one notice, in the write that settles
                                   every receipt of that run, and a one-shot note for the chat's next run
+       attempt, `outside`      -> an outside agent (agy/steps.js) had been handed the work: never run again, whatever the count says
+                                  (it acts with its own tools); one notice, with what the station recorded of what it did
      `restart` says whether the attempt was left by an earlier process (a crash, an update) or by this one (processing
      threw): the notice says which. Answered work never comes back here — its receipts left with its reply. */
   function attemptOf(receipt) {
     const a = receipt && receipt.attempt;
     if (!a || typeof a !== 'object' || !String(a.runId || '')) return null;
-    return { runId: String(a.runId), tools: Math.max(0, Math.floor(Number(a.tools) || 0)), replays: Math.max(0, Math.floor(Number(a.replays) || 0)),
+    const out = { runId: String(a.runId), tools: Math.max(0, Math.floor(Number(a.tools) || 0)), replays: Math.max(0, Math.floor(Number(a.replays) || 0)),
       restart: String(a.boot || '') !== String(ledger.bootId) };
+    if (a.outside) out.outside = String(a.outside);
+    return out;
   }
   function withInbox(intake, ids, prior) {
     const out = Object.assign({}, intake || {}, { inboxIds: ids.slice() });

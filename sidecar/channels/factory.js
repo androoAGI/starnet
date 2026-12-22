@@ -16,6 +16,7 @@ const POLICY = Object.freeze({
   chatAction: { wired: ["telegram", "telegram-bot", "discord", "slack", "matrix", "signal"], off: "This local or one-job surface has no typing transport." },
   classify: { wired: ["telegram", "telegram-bot", "discord", "slack", "matrix", "signal", "dev", "sample", "trigger", "handoff"], off: "This hub kind has no caller for this dependency." },
   clearTimeout: { wired: [], off: "The hub owns this timing or delivery default; the host does not override it." },
+  closedNote: { wired: ["telegram", "telegram-bot", "discord", "slack", "matrix", "signal"], off: "Only a real chat's saved message can come back after a restart and be told what its cut-off run had done." },
   consentOutcome: { wired: ["telegram", "telegram-bot"], off: "This transport does not carry the Telegram approval keyboard contract." },
   deleteMessage: { wired: ["telegram", "telegram-bot"], off: "This hub does not enable edit-in-place replies." },
   desktopCommand: { wired: ["telegram", "telegram-bot", "discord", "slack", "matrix", "signal", "dev"], off: "One-job sample/trigger inputs are not an owner command surface." },

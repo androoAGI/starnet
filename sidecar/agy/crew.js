@@ -18,6 +18,7 @@
      fullPower  fullPowerNow(): FULL ACCESS at all (a trusted project folder is then agy's fence)
      root       the run's project folder ('' = none: agy works in the agent's own workspace folder)
      consent    THIS run's consent broker; humanCard the watched surface's card (o.loginPrompt), or null
+     onStep     keeps what agy reports doing (steps.js), so a run that is cut off can say what had already run
    The reach fence is StarNet's own posture: host-wide FULL ACCESS = agy never asks; FULL ACCESS fenced to a project = agy
    sandboxed with that folder; anything else, and every run that is not the owner's = ASK. An owner run's asks go through
    its consent broker as FRESH asks (once or deny, never a stored grant), so they follow the watched COMMS card, a delegated
@@ -165,7 +166,7 @@ function makeAgyCrew(deps) {
     let result;
     try {
       result = await runner.run({ agentId: r.agentId, runId: r.runId, model: r.model, trigger: r.trigger, entryBrief: r.entryBrief, messages: r.messages, cwd,
-        fence: fenceOf(r), signal: r.signal, emit: r.emit, ask: askOf(r), sessionKey, streamId: r.streamId, crewTool: r.crewTool, crewProfile: r.crewProfile });
+        fence: fenceOf(r), signal: r.signal, emit: r.emit, ask: askOf(r), sessionKey, streamId: r.streamId, crewTool: r.crewTool, crewProfile: r.crewProfile, onStep: r.onStep });
     } finally { if (!r.streamId) runner.close(sessionKey); }
     // what the plan has left after this run, as agy itself says it (SETTINGS › USAGE): never blocks the run's end
     auth.status(true).catch(e => failNote('agy.usage.after-run', e));

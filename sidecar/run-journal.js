@@ -19,6 +19,10 @@
  * prefix is exactly as trustworthy as an intact journal.  It is cut off with a `.torn-*` forensic copy and stays
  * resolvable/continuable.  Anything else (a bad record with records after it, a complete-but-invalid record, a
  * record glued after torn bytes) remains forensic-only with its `.corrupt-*` copy, exactly as before.
+ *
+ * Outside agents (2026-12-21): a run on an agent with its own tools (begin meta `provider` = an external harness, agy/steps.js)
+ * journals no tool boundary of its own, so "no uncertain call" proves nothing about it. Its unfinished journal is `closed`:
+ * never resumable, never reviewed into a continuation. What the agent reported doing is kept as `outside_step` records.
  */
 'use strict';
 
@@ -33,6 +37,7 @@ const persist = require('./persist/index.js');
 const { ATTACHMENT_TAINT } = require('./taint.js');
 // the quote capacity and the one forget rule (frontend/app/turnkinds.js, the module the page and the store share)
 const TurnKinds = require('../frontend/app/turnkinds.js');
+const OutsideSteps = require('./agy/steps.js');   // which providers are outside agents, and the fold of what one reported doing
 
 const VERSION = 1;
 const MAX_STRING = 200000;
@@ -366,6 +371,7 @@ function analyze(records, corrupt, damage) {
   const completed = [];
   const webProvenance = [];
   const recoveryAttempts = [];
+  const outsideSteps = [];
   let baseCheckpoint = null;
   let latestCheckpoint = null;
   let runCreated = null;        // reconstructed run-created messages: last snapshot + every later delta
@@ -417,6 +423,7 @@ function analyze(records, corrupt, damage) {
       intents.delete(callId);
       dispatched.delete(callId);
     }
+    if (r.type === 'outside_step' && r.payload) outsideSteps.push(r.payload);
     if (r.type === 'recovery_attempt' && r.payload) recoveryAttempts.push(r.payload);
     if (r.type === 'resolution' && r.payload) resolution = r.payload;
     if (r.type === 'finish') finishPayload = r.payload || {};
@@ -480,7 +487,10 @@ function analyze(records, corrupt, damage) {
   // blocks in-app action: any damage except a lone torn final record, or a delta chain we did not write.
   const damageClass = deltaMismatch ? 'corrupt' : (corrupt ? (damage === 'torn_tail' ? 'torn_tail' : 'corrupt') : 'none');
   const forensic = damageClass === 'corrupt';
-  const status = resolutionValid ? 'resolved' : (uncertain.length ? 'needs_review' : (terminal ? (transcriptAck ? 'finished' : 'awaiting_commit') : 'resumable'));
+  const meta = first && first.type === 'begin' ? first.payload : {};
+  // an outside agent's unfinished run is closed whatever its crew calls say: carrying it on would hand the agent the whole job again
+  const cutOutside = !terminal && OutsideSteps.isOutside(meta && meta.provider);
+  const status = resolutionValid ? 'resolved' : cutOutside ? 'closed' : (uncertain.length ? 'needs_review' : (terminal ? (transcriptAck ? 'finished' : 'awaiting_commit') : 'resumable'));
   const exposedContinuation = (resolutionValid || !uncertain.length) ? continuation : null;
   // A source journal is settled once its continuation finished AND that continuation's own transcript
   // acknowledgement was durably recorded first (the same order finishAndRetire uses for an ordinary run).
@@ -495,8 +505,9 @@ function analyze(records, corrupt, damage) {
     status,
     // Retirement: an ordinary finished run, or a settled continuation source. Never forensic, never unresolved.
     retirable: !forensic && (status === 'finished'
-      || (continuationSettled && (status === 'resolved' || status === 'resumable'))),
-    meta: first && first.type === 'begin' ? first.payload : {},
+      || (continuationSettled && (status === 'resolved' || status === 'resumable' || status === 'closed'))),
+    meta,
+    outsideSteps: OutsideSteps.fold(outsideSteps),   // what an outside agent reported doing ([] for StarNet's own runs)
     // UNTRUSTED-CONTENT TAINT the run carried (begin meta's initialTaint, else its first mid-run latch). A recovery
     // continuation replays this run's context, so it must start with the same taint (index.js replayedTaint). The bare
     // attachment stamp never hides a later source: a run that began holding an attachment and then read a page reports the
@@ -698,6 +709,8 @@ function makeRunJournal(opts) {
     toolResult(runId, payload) { return record(runId, 'tool_result', payload); },
     // the run's taint latched mid-run (untrusted content entered its context); additive record type
     taint(runId, payload) { return record(runId, 'taint', payload); },
+    // one call an outside agent reported ({ callId, name, label, looks, state }), then its later states by callId; additive record type
+    outsideStep(runId, payload) { return record(runId, 'outside_step', payload); },
     // the sessions this run has read ({ streams: [{ id, at }], saturatedAt? }); written BEFORE the tool_result record it covers, so a journal
     // that holds a read's result always holds its quote (additive record type, index.js latchRunQuotes)
     quotes(runId, payload) { return record(runId, 'quotes', payload); },

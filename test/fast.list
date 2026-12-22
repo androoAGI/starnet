@@ -1080,6 +1080,7 @@ test/comms-tools.test.js
 test/acp-core.test.js
 test/agy-crew.test.js
 test/agy-p3.test.js
+test/agy-steps.test.js
 test/headless-station-default.test.js
 test/workstreams.test.js
 test/workstreams.search-perf.test.js

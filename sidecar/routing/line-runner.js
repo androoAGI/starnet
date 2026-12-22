@@ -422,6 +422,8 @@ function makeLineRunner(deps) {
           hs.tools++;
           if (x.callId) hs.calls[x.callId] = String(x.name || 'a tool');
           if (typeof p.onToolStep === 'function') p.onToolStep();
+        } else if (name === 'agent.run.start' && x.outside === true) {
+          if (typeof p.onOutside === 'function') p.onOutside(String(x.runId || runId));   // an outside agent is about to be handed this stage
         } else if (name === 'agent.tool_result' && x.summary === 'denied') {
           const t = hs.calls[x.callId] || 'a tool';
           if (hs.denied.indexOf(t) < 0 && hs.denied.length < 6) hs.denied.push(t);
@@ -637,7 +639,7 @@ const station2 = (fn, h) => typeof fn !== 'function' ? null : (h.dockId ? fn(h.a
    configured system prompt, and keeps the entry sender's verdicts: owner trust, sender, untrusted entry. Only narrowing. A real
    chat's hub hands it the chat's lineage (history: { load(h), append(h, role, text) }, the hub's hopLineage); a one-job hub none.
    o: { channel, chatId, streamId, config(agentId), persona(agentId), station(agentId, dockId?), ownerTrusted, channelSender,
-        channelSenderOwner, untrustedEntry, ownerUnbound(agentId)?, history?, redact?, onToolStep?, onRun? } */
+        channelSenderOwner, untrustedEntry, ownerUnbound(agentId)?, history?, redact?, onToolStep?, onOutside?(runId), onRun? } */
 function channel(o) {
   o = o || {};
   const ch = String(o.channel || '');
@@ -656,7 +658,7 @@ function channel(o) {
       taskKey: 'chain:' + ch + ':' + o.chatId + ':' + h.agentId + (h.dockId ? '@' + h.dockId : ''), taskSource: ch
     }),
     history: o.history || null,
-    redact: o.redact, onToolStep: o.onToolStep, onRun: o.onRun
+    redact: o.redact, onToolStep: o.onToolStep, onOutside: o.onOutside, onRun: o.onRun
   };
 }
 

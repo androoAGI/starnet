@@ -37,7 +37,10 @@
       // reading the transcript. directiveRowId is the station-global transcript rowId; absent while the write is held (a
       // pasted key), deferred (a failed first write), or when the run writes no directive (a synthetic trigger). Ids
       // only, never text. Old payloads stay valid.
-      turnId: str, directiveRowId: int
+      turnId: str, directiveRowId: int,
+      // ADDITIVE (optional, 2026-12-21, outside agents): TRUE when the run is on an outside agent (sidecar/agy/steps.js) and its turn begins
+      // now. That agent acts with its own tools, so whoever keeps a record that could start this work again notes it before anything runs.
+      outside: bool
     }),
     'agent.reasoning': obj(['agentId', 'runId', 'on'], { agentId: str, runId: str, on: bool }),
     'agent.token': obj(['agentId', 'runId', 'delta'], { agentId: str, runId: str, delta: str }),
