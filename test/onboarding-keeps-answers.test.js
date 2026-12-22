@@ -6,10 +6,11 @@
 
    Each part below was seen in the running app first:
      B3  editing the suggested mission threw away every answer of the conversation.
+     B4  a model that failed cost the answer: half a minute of "thinking", then setup began again without it.
 
-   The REAL dialogue.js, onboarding.js, wakemind.js, interview.js, dossier.js, dossierstore.js and friendlyerror.js run on the
-   small COMMS column, and every write goes through app.js's own applyAgentConfig. The person is driven through the controls on
-   screen (type, press a key by its label), never through an internal. */
+   The REAL dialogue.js, onboarding.js, wakemind.js, dossier stores and failure wording run on the small COMMS column, and every
+   write goes through app.js's own applyAgentConfig. The person is driven through the controls on screen (type, press a key by its
+   label), never through an internal. */
 'use strict';
 const A = require('./_assert.js');
 const vm = require('node:vm');
@@ -18,7 +19,7 @@ const { station, settle, read } = require('./helpers/comms-dom.js');
 const app = read('frontend/app/app.js');
 const writer = ['function agentDocs(a) {', 'function applyAgentConfig(patch, agentId) {'].map(h => A.fnBody(app, h));
 A.ok(writer.every(w => w.length > 200 && w.length < 9000), 'app.js’s own writer is sliced whole');
-const MODULES = ['interview', 'dossier', 'dossierstore', 'wakemind', 'friendlyerror', 'onboarding'].map(m => 'frontend/app/' + m + '.js');
+const MODULES = ['interview', 'dossier', 'dossierstore', 'wakemind', 'friendlyerror', 'runoutcome', 'onboarding'].map(m => 'frontend/app/' + m + '.js');
 
 /* a model that answers each setup request the way a good one does; `script` replaces any of them */
 const REPLIES = {
@@ -99,6 +100,11 @@ function sit(disk, o) {
   };
   return me;
 }
+// the long waits (30 s and 40 s) fire when the test says so; every other timer is real
+function quickCeiling() {
+  const held = [];
+  return { setTimeout: (fn, ms) => { if (ms >= 30000) { held.push(fn); return held.length; } return setTimeout(fn, ms); }, ceiling: () => held.splice(0).forEach(fn => fn()) };
+}
 const Q1 = 'what made you want to set up an agent?', Q2 = 'who reads the update once it is done?';
 const A1 = 'I write client updates by hand every Friday.', A2 = 'Three clients, mostly their project leads.';
 
@@ -145,6 +151,104 @@ const A1 = 'I write client updates by hand every Friday.', A2 = 'Three clients, 
     A.ok(!/Hates Fridays|Secret spreadsheets|Read my inbox/.test(t.disk.save), 'B3: nor kept anywhere in the station save');
     await t.press('Wait for me'); await t.press('Not now');
     A.eq(t.log.armed, [], 'B3: and the task the agent drafted is not lined up');
+  }
+  /* ---------- B4. the model fails: the same question comes back, with the answer and the reason ---------- */
+  const DOWN = { text: '', error: 'openrouter http 500 — internal server error', errorCode: 'server_error', errorProvider: 'openrouter', outcome: 'failed' };
+  const HERE = 'The AI provider\'s servers are having trouble right now (overloaded or erroring). Your answer is still here.';
+  {
+    let up = false;
+    const t = await sit({}, { model: (kind, n) => kind === 'dig' && n > 1 && !up ? DOWN : undefined }).begin();
+    await t.press('Let’s talk it through');
+    await t.say(A1);
+    A.eq(t.question(), Q2, 'B4: the first answer went through');
+    await t.say(A2);
+    A.eq(t.question(), Q2, 'B4: the model fails on the second question and the second question is still the one on screen');
+    A.eq(t.box() && t.box().value, A2, 'B4: with their answer in the box');
+    A.eq(t.text('fnv-previous'), A1, 'B4: and the first answer above it');
+    A.eq(t.lead(), HERE, 'B4: the reason is on screen, in the app’s own words');
+    A.eq(t.keys(), ['Send again →', 'Keep my answer and go on'], 'B4: with the two ways on');
+    A.eq(t.log.calls.length, 2, 'B4: nothing more is asked of the model until they say so');
+    up = true;
+    await t.press('Send again');
+    A.eq(t.log.calls[2] && t.log.calls[2].kind, 'dig', 'B4: the same step is asked again');
+    A.ok(t.log.calls[2] && t.log.calls[2].directive.includes(A1) && t.log.calls[2].directive.includes(A2), 'B4: with both answers in it');
+    await t.press('none of these'); await t.say('Write to the mill');
+    await t.press('Keep this mission');
+    A.eq(t.docs().context, A1 + '\n\n' + A2, 'B4: both answers reach the dossier');
+    await t.press('Wait for me'); await t.press('Not now');
+    A.ok(!/model connection failed/.test(t.screen()) && !t.disk.local['starnet.interview.deferred.v1'], 'B4: a model that came back leaves no failure behind');
+  }
+  {
+    // it never comes back: the answer they corrected on the way is the one that is kept
+    const t = await sit({}, { model: (kind, n) => n > 1 ? DOWN : undefined }).begin();
+    await t.press('A short conversation');
+    await t.say(A1); await t.say(A2);
+    A.eq([t.question(), t.lead(), t.box() && t.box().value], [Q2, HERE, A2], 'B4: a failure while the mission is written brings back the last question too');
+    await t.say(A2 + ' And two suppliers.');
+    A.eq([t.question(), t.log.calls.length], [Q2, 3], 'B4: a corrected answer is sent, and fails the same way');
+    A.ok(t.log.calls[2].directive.includes('And two suppliers.'), 'B4: with the corrected words');
+    await t.press('Keep my answer and go on');
+    A.eq(t.question(), 'what would you like me to help you with?', 'B4: going on without the model asks for the mission itself');
+    A.eq(t.log.calls.length, 3, 'B4: and asks the model nothing more');
+    await t.say('Send every update on time.');
+    A.eq([t.docs().purpose, t.docs().context], ['Send every update on time.', A1 + '\n\n' + A2 + ' And two suppliers.'], 'B4: both answers reach the dossier with that mission');
+    await t.press('Wait for me'); await t.press('Not now');
+    A.ok(/check SETTINGS › AI & MODELS before starting a task/.test(t.screen()), 'B4: the close still says the model has to be checked');
+    A.eq(t.disk.local['starnet.interview.deferred.v1'], '1', 'B4: and the talk is offered again later');
+  }
+  {
+    // what they asked for themselves goes with the mission they choose without the model
+    const t = await sit({}, { model: kind => kind === 'dig' ? { outcome: 'succeeded', text: 'ACK: got it.\nASK: NONE' } : kind === 'read' ? DOWN : undefined }).begin();
+    await t.press('Let’s talk it through'); await t.say(A1);
+    await t.press('none of these'); await t.say('Write to the mill about a fixed delivery day');
+    A.eq([t.question(), t.lead()], [Q1, HERE], 'B4: a failure after the offers brings back the last question');
+    await t.press('Keep my answer and go on'); await t.say('Send every update on time.');
+    A.eq(t.goals(), ['Write to the mill about a fixed delivery day', 'Send every update on time.'], 'B4: the task they typed is in the dossier with the mission');
+    await t.press('Wait for me'); await t.press('Not now');
+    A.eq(t.log.armed, ['Write to the mill about a fixed delivery day'], 'B4: and is still their first task');
+  }
+  {
+    // the station announces its retries: the reason is on screen at once, and a retry that is far off hands the question back
+    let live = null;
+    const t = await sit({}, { model: (kind, n, req) => n === 1 ? new Promise(() => { live = req; if (req.onRunId) req.onRunId('run-1'); }) : undefined }).begin();
+    await t.press('A short conversation'); await t.say(A1);
+    A.eq(t.text('fnv-thinking'), 'thinking it through', 'B4: waiting reads as waiting');
+    const retry = more => t.bus.emit('provider.retry', Object.assign({ agentId: 'agent', runId: 'run-1', reason: 'server_error', attempt: 3, maxAttempts: 6 }, more));
+    retry({ runId: 'someone-else', delayMs: 4700 });
+    A.eq(t.text('fnv-thinking'), 'thinking it through', 'B4: another run’s trouble is not this one’s');
+    retry({ delayMs: 4700 });
+    A.eq(t.text('fnv-thinking'), 'The AI provider\'s servers are having trouble right now (overloaded or erroring). Trying again in 5 seconds.', 'B4: the reason is on screen the moment the station names it');
+    t.bus.emit('agent.waiting', { agentId: 'agent', runId: 'run-1', phase: 'first_byte', sinceMs: 0 });
+    A.eq(t.text('fnv-thinking'), 'thinking it through', 'B4: and goes once the retry is on its way');
+    retry({ attempt: 4, delayMs: 11400 }); await t.settle();
+    A.eq([t.question(), t.lead(), t.box() && t.box().value], [Q1, HERE, A1], 'B4: a retry that is far off hands the question back now');
+    A.ok(live && live.signal && live.signal.aborted, 'B4: and the request behind it is stopped');
+    await t.press('Send again');
+    A.eq([t.question(), t.log.calls.length], [Q2, 2], 'B4: sending it again goes on from there');
+  }
+  for (const [reply, why] of [
+    [{ text: '', error: 'openrouter http 401 — invalid api key', errorCode: 'auth', errorProvider: 'openrouter', outcome: 'failed' }, 'OpenRouter rejected your API key'],
+    [{ text: '', error: 'openrouter http 402 — insufficient credits', errorCode: 'billing', errorProvider: 'openrouter', outcome: 'failed' }, 'Your OpenRouter account is out of credit'],
+    [{ text: '', outcome: 'empty' }, 'The model sent back an empty reply'],
+    [{ text: 'ACK: fri', outcome: 'cut_short' }, 'The reply was cut short'],
+    [Object.assign(new Error('cannot reach the STARNET sidecar'), { starnetTransport: 'fetch' }), 'The connection dropped before the reply finished']
+  ]) {
+    const t = await sit({}, { model: () => (reply instanceof Error ? Promise.reject(reply) : reply) }).begin();
+    await t.press('A short conversation'); await t.say(A1);
+    A.eq([t.question(), t.lead(), t.box() && t.box().value, t.log.calls.length], [Q1, why + '. Your answer is still here.', A1, 1], 'B4: “' + why + '” is said at once, and the answer stays');
+  }
+  {
+    // a model that is only slow: its request is kept, so waiting on costs nothing twice
+    const t = sit({}, { model: (kind, n) => n === 1 ? new Promise(r => { slowReply = () => r({ outcome: 'succeeded', text: REPLIES.dig }); }) : undefined, globals: quickCeiling() });
+    let slowReply = null;
+    await t.begin();
+    await t.press('A short conversation'); await t.say(A1);
+    t.s.ctx.ceiling(); await t.settle();
+    A.eq([t.question(), t.lead(), t.box() && t.box().value], [Q1, 'No reply from the model yet. Your answer is still here.', A1], 'B4: a slow model hands the question back, and says only what is known');
+    A.eq(t.keys(), ['Keep waiting →', 'Keep my answer and go on'], 'B4: with waiting as the first way on');
+    await t.press('Keep waiting');
+    slowReply(); await t.settle();
+    A.eq([t.question(), t.log.calls.length], [Q2, 1], 'B4: the late reply is used, and was asked for once');
   }
   A.report('onboarding-keeps-answers');
 })().catch(e => { console.error(e && e.stack || e); process.exit(1); });

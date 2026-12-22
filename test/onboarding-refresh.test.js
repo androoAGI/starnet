@@ -104,9 +104,13 @@ async function quickRun(answers, stopAt, wake = false, mind = null, receipts = [
       Chat: { beginInterview() {}, endInterview() {}, typeLine() { throw Error('speech before the first question'); } }
     });
   assert(held && silent.taught === 1 && !silent.calls.length, 'silent wake leads directly into setup with no generation');
-  const interrupted = await quickRun([{value:'deep'}, {value:'Make a puzzle.'}, {value:'Build a puzzle game.'}, {value:'wait'}], null, true,
-    () => ({error:'Connection lost'}));
+  // the question they answered comes back with their words in it, and they choose to go on without the model (0.17 review B4)
+  const interrupted = await quickRun([{value:'deep'}, {value:'Make a puzzle.'}, cfg => {
+    assert.deepEqual([cfg.lines[0].text, cfg.customValue], ['what made you want to set up an agent?', 'Make a puzzle.']);
+    return {skip:true};
+  }, {value:'Build a puzzle game.'}, {value:'wait'}], null, true, () => ({error:'Connection lost'}));
   assert.equal(interrupted.calls.length, 1, 'a dropped model connection does not queue more model requests');
+  assert.deepEqual(interrupted.writes.map(w => w.context || w.purpose), ['Make a puzzle.', 'Build a puzzle game.'], 'the answer is kept beside the mission they chose');
   assert(interrupted.storage.has('starnet.interview.deferred.v1'));
   assert(interrupted.said.some(line => line.includes('SETTINGS › AI & MODELS')));
   assert.equal(interrupted.taught, 1);

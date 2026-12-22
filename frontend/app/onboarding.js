@@ -14,6 +14,7 @@ const Onboarding = (() => {
   let beatN = 0, beatTotal = 5;   // truth-beat progress (light/audio arc) — beats vary per path, so count them, don't index steps
   let connectionFailed = false;
   let agyLead = false;
+  let docs = null, filed = false;   // the lead's live files (opts.docs) + whether their answers were read back from them
 
   /* ---- audio arc: a heartbeat that finds its rhythm + a warming pad ----
      Self-scheduling and flag-gated with NO persistent nodes (each voice self-terminates), so teardown
@@ -116,7 +117,7 @@ const Onboarding = (() => {
   function fallbackPurposeStep(opening = false) {
     const lead = (role === 'orchestrator');
     return { field: 'purpose', presets: true,
-      leadIn: 'choose a direction or write your own. we can change it later.',
+      leadIn: (filed ? 'your answers are in your dossier. ' : '') + 'choose a direction or write your own. we can change it later.',
       prompt: opening ? 'what made you want to set up an agent?' : (lead ? 'what would you like me to help you with?' : 'so — what’d you switch me on to do?'),
       options: [
         { label: 'Code & build', value: 'Help me write, debug, and ship software.' },
@@ -140,7 +141,7 @@ const Onboarding = (() => {
     specialty = opts.specialty || null;
     role = opts.role || 'orchestrator';
     stationsApi = opts.stations || null; purposeSaid = '';
-    getSystem = opts.getSystem || null;
+    getSystem = opts.getSystem || null; docs = opts.docs || null; filed = false;
     steps = buildSteps(); i = 0; beatN = 0; connectionFailed = false; running = true;
     agyLead = !!opts.agy;
     if (agyLead && opts.wake) AgyCard.takeIntro(); // The connection check belongs to setup, before the silent arrival.
@@ -192,7 +193,8 @@ const Onboarding = (() => {
   // ceremony whenever the mind is quiet (no key, offline, slow, unparseable). Purpose.md ALWAYS lands.
 
   // These calls run without tools. Keep setup usable when a model is unavailable.
-  const PAIN_REPLY_MS = 30000, SYNTHESIS_MS = 40000;   // HARD ceilings — past these, the scripted ceremony carries on alone
+  const PAIN_REPLY_MS = 30000, SYNTHESIS_MS = 40000;   // one wait's ceiling — past it the question comes back with a way on without the model
+  const RETRY_WAIT_MS = 6000;   // a retry the station announces this close is waited for; a later one is the person's call
   const brainReady = () => typeof WakeMind !== 'undefined' && typeof Harness !== 'undefined'
     && !!Harness.chat && !!Harness.configured && !!Harness.configured();
   // One bounded wait. The submitted words stay visible while the agent
@@ -217,16 +219,31 @@ const Onboarding = (() => {
   };
   // reason-only + internal — no tools reachable (placed:[]), no run.start/end on the bus (the awakening
   // thinking about you is not a shipped task; XP/telemetry stay honest), cost still counted.
+  // `over` = answered, failed or stopped. One that is not over yet can be waited for again (think, below).
   function llmCall(directive) {
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    const call = { reply: null, runId: '', why: '', over: false, stop() { call.over = true; if (ctl) ctl.abort(); } };
     try {
       // Antigravity only accepts interview turns over its isolated meeting channel.
-      if (agyLead) return AgyCard.talk(directive);
-      return Harness.chat({
+      call.reply = agyLead ? AgyCard.talk(directive) : Harness.chat({
         system: getSystem ? getSystem() : '',
         messages: [{ role: 'user', content: directive }],
-        agentId: 'agent', isTask: false, placed: [], internal: true
+        agentId: 'agent', isTask: false, placed: [], internal: true,
+        signal: ctl ? ctl.signal : undefined, onRunId: id => { call.runId = id; }
       });
-    } catch (_) { return Promise.resolve(null); }
+    } catch (e) { call.reply = Promise.resolve({ error: e }); }
+    return call;
+  }
+  // WHY NO REPLY CAME, in the app's own words (friendlyerror.js, runoutcome.js). Only the clause that says what is wrong: what to
+  // press next is on this screen, not in COMMS's advice.
+  function whyNoReply(res) {
+    let said = '';
+    try {
+      if (res && res.error) said = Friendly.friendlyError(res.error, null, { engineAlive: res.thrown ? undefined : true, code: res.errorCode, provider: res.errorProvider || Harness.getProv() }).userMessage;
+      else if (res) said = RunOutcome.line(res);
+    } catch (_) {}
+    said = String(said || 'the model didn’t answer').split(' — ')[0].replace(/\.\s[\s\S]*$/, '').replace(/[.\s]+$/, '');
+    return said.charAt(0).toUpperCase() + said.slice(1);
   }
   async function awaitPatiently(pending, status, capMs) {
     const show = typeof Dialogue !== 'undefined' && Dialogue.thinking;
@@ -304,16 +321,74 @@ const Onboarding = (() => {
       ? (r.started ? 'got it. i’ve started planning your first quests; they’ll show up in QUESTS.' : 'got it. it’s your goal in QUESTS now.')
       : 'i couldn’t save that here. you can set it any time in QUESTS.', 44, 340)]);
   }
-  async function mindWait(pending, parse, status, capMs) {
-    if (!pending) return null;
-    const res = await awaitPatiently(pending, status, capMs);
-    if (!running) return null;
-    if (!res || res.error || !res.text || (res.outcome && res.outcome !== 'succeeded')) {
-      connectionFailed = true;
-      setDeferred();
-      return null;
+  /* ONE WAIT FOR THE MODEL → what `parse` makes of its reply (null = a reply the talk can't use: the scripted beat runs), or null
+     with call.why set: no reply came, and why. The why is known long before the wait is over (0.17 review B4: a server error was
+     known after 2 s, and setup said "thinking" for 31): the station announces every retry, so its reason goes on screen then,
+     and a retry that is far off ends the wait. */
+  async function mindWait(call, parse, status, capMs) {
+    const show = t => { if (typeof Dialogue !== 'undefined' && Dialogue.thinking) Dialogue.thinking(t); };
+    const bus = typeof U !== 'undefined' && U.bus && U.bus.off ? U.bus : null;
+    let timer = null, end = null, res = null;
+    const mine = fn => p => { if (p && call.runId && p.runId === call.runId) fn(p); };
+    const onRetry = mine(p => {
+      const failed = { error: p.reason, errorCode: p.reason }, secs = Math.max(1, Math.ceil((Number(p.delayMs) || 0) / 1000));
+      if (p.delayMs > RETRY_WAIT_MS) { call.stop(); end(failed); }
+      else show(whyNoReply(failed) + '. Trying again in ' + secs + (secs === 1 ? ' second.' : ' seconds.'));
+    });
+    const onSent = mine(p => { if (p.phase !== 'retry_backoff') show(status); });   // the retry went out: that line is over
+    call.why = '';
+    show(status);
+    if (bus) { bus.on('provider.retry', onRetry); bus.on('agent.waiting', onSent); }
+    try {
+      res = await Promise.race([call.reply, new Promise(resolve => { end = resolve; timer = setTimeout(() => resolve('slow'), capMs); })]);
+    } catch (e) { res = { error: e, thrown: true }; }
+    finally {
+      clearTimeout(timer);
+      if (bus) { bus.off('provider.retry', onRetry); bus.off('agent.waiting', onSent); }
+      show('');
     }
-    try { return parse(res.text); } catch (_) { return null; }
+    if (!running) return null;
+    if (res === 'slow') { call.why = 'No reply from the model yet'; return null; }
+    call.over = true;
+    if (res && !res.error && (!res.outcome || res.outcome === 'succeeded')) {
+      try { return parse(res.text || ''); } catch (_) { return null; }
+    }
+    call.why = whyNoReply(res);
+    return null;
+  }
+  /* NO REPLY NEVER COSTS THEM THE ANSWER (0.17 review B4). One failure used to end the talk, and setup began again without a word
+     they had said. The question they just answered comes back instead, with their words in the box, the reason, and two ways on:
+     ask the model again, or go on without it. A model that is only slow keeps its request, so waiting on is never paid twice. */
+  async function think(turn, before, ask, parse, status, capMs) {
+    for (let call = null; ;) {
+      if (!call || call.over) call = ask();
+      const got = await mindWait(call, parse, status, capMs);
+      if (!running) return null;
+      if (!call.why) return got;
+      stage('GET ACQUAINTED', 'Your work and goals');
+      const { text } = await askStep({
+        optional: true, custom: true, previous: before, value: turn.answer, prompt: turn.question,
+        leadIn: call.why + '. Your answer is still here.', submitLabel: call.over ? 'Send again →' : 'Keep waiting →',
+        options: [{ label: 'Keep my answer and go on', value: '', skip: true }], build: () => null
+      }, { quietAck: true });
+      if (!running) return null;
+      if (!text) {
+        call.stop();
+        connectionFailed = true;
+        setDeferred();
+        return null;
+      }
+      if (text !== turn.answer) { turn.answer = text; call.stop(); }
+    }
+  }
+
+  /* THEIR OWN WORDS, AS GIVEN (Andrew's decision, 2026-12-21): every answer goes into context.md, after whatever it already says,
+     and only the file itself, read back, says it is there. The agent's guesses are never among them. */
+  const inFile = words => ('\n\n' + String((docs && docs.context) || '') + '\n\n').includes('\n\n' + words + '\n\n');
+  function fileAnswers(turns) {
+    const words = [...new Set(turns.map(t => t.answer).filter(Boolean))], missing = words.filter(w => !inFile(w));
+    if (missing.length && commit) commit({ context: [String((docs && docs.context) || '').trim(), ...missing].filter(Boolean).join('\n\n') });
+    filed = words.length > 0 && words.every(inFile);
   }
 
   // a truth clicks into place: rising bell, light lift, body flare, camera creep, heartbeat steadies.
@@ -356,7 +431,7 @@ const Onboarding = (() => {
         options: s.options || [],
         allowCustom: !!s.custom,
         customFirst: true, customLabel: s.customLabel,
-        customPlaceholder: s.placeholder,
+        customPlaceholder: s.placeholder, customValue: s.value, submitLabel: s.submitLabel,
         skipOnEmpty: !!s.optional
       });
       if (!running) return { text: '' };   // DISCONNECT mid-question — bail without committing or advancing
@@ -492,12 +567,14 @@ const Onboarding = (() => {
       const pending = llmCall(WakeMind.buildDiscovery(previous, example));
       const demo = await mindWait(pending, raw => WakeMind.parseDiscovery(raw, example), 'trying a small example', PAIN_REPLY_MS);
       if (!running) return {};
+      if (pending.why) { pending.stop(); connectionFailed = true; setDeferred(); }
       if (!demo) {
         // Never pass off a canned output as a live answer. The original
         // selectable samples still work offline and cannot set a goal.
         if (interviewOnly) break;
         stage('GET ACQUAINTED', 'Choose an example');
         const fallback = await Dialogue.node({
+          leadIn: pending.why && pending.why + '.',
           lines:[seg('i couldn’t show that one. want a sample to review later?')],
           options:starters.map((s,i)=>({label:s.label, value:String(i)})).concat({label:'No goal yet', skip:true})
         });
@@ -673,6 +750,10 @@ const Onboarding = (() => {
 
     let tuesdayT = '', digT = '', previous = '', fromExample = false;
     const conversation = [];
+    const retell = () => {   // what the model is told they said (an answer can be corrected after a failed reply)
+      tuesdayT = conversation[0].answer;
+      digT = conversation.slice(1).map(t => 'Question: ' + t.question + '\nAnswer: ' + t.answer).join('\n\n');
+    };
     let show = first.help || exploring(first.text);
     while (running) {
       if (show) {
@@ -686,10 +767,9 @@ const Onboarding = (() => {
       }
       const question = first.question || opening.prompt;
       const candidate = {question, answer:first.text};
-      const pending = followupsLeft && brainReady() ? llmCall(WakeMind.buildDigReply({
-        tuesday:tuesdayT || first.text, conversation:[...conversation,candidate], name:NAME, remaining:followupsLeft
-      })) : null;
-      const reply = await mindWait(pending, WakeMind.parseDigReply, 'thinking it through', PAIN_REPLY_MS);
+      const reply = followupsLeft && brainReady() ? await think(candidate, previous, () => llmCall(WakeMind.buildDigReply({
+        tuesday:tuesdayT || candidate.answer, conversation:[...conversation,candidate], name:NAME, remaining:followupsLeft
+      })), WakeMind.parseDigReply, 'thinking it through', PAIN_REPLY_MS) : null;
       if (!running) return;
       if (reply?.explore) {
         if (conversation.length) break;
@@ -697,9 +777,8 @@ const Onboarding = (() => {
         continue;
       }
       conversation.push(candidate);
-      previous = first.text;
-      tuesdayT = conversation[0].answer;
-      digT = conversation.slice(1).map(t => 'Question: ' + t.question + '\nAnswer: ' + t.answer).join('\n\n');
+      previous = candidate.answer;
+      retell();
       bumpTruth();
       if (!reply?.ask || !followupsLeft) break;
       const key = text => String(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -715,7 +794,13 @@ const Onboarding = (() => {
       if (!first.text || exploring(first.text)) break;
     }
     if (!running) return;
-    const openingAnswer = conversation[0];
+    // the requests below are about the whole talk: if one gets no reply, the last question comes back with its answer
+    const thinkOn = async (ask, parse, status) => {
+      const n = conversation.length - 1;
+      const got = await think(conversation[n], n ? conversation[n - 1].answer : '', () => { retell(); return ask(); }, parse, status, SYNTHESIS_MS);
+      previous = conversation[n].answer;
+      return got;
+    };
     // B7. THE MIRROR (deep + live mind + something real to mirror) — the agent makes concrete OFFERS from
     // their own life: the possibility-space teacher. A grab arms the closing proof beat AND the post-tour
     // first move; a redirect is premium signal (their own words → a stated goals belief). A quiet mind
@@ -736,8 +821,11 @@ const Onboarding = (() => {
           }).filter(Boolean);
         } catch (_) { return []; }
       })();
-      const mirrorCtx = { tuesday: tuesdayT, dig: digT, capabilities: liveCaps, name: NAME, opening: openingAnswer.question };
-      let mir = await mindWait(llmCall(WakeMind.buildMirror(mirrorCtx)), WakeMind.parseMirror, 'finding a useful first task', SYNTHESIS_MS);
+      const mirrorCall = exclude => {
+        const mirrorCtx = { tuesday: tuesdayT, dig: digT, capabilities: liveCaps, name: NAME, opening: conversation[0].question };
+        return llmCall(WakeMind.buildMirror(exclude ? Object.assign(mirrorCtx, { exclude }) : mirrorCtx));
+      };
+      let mir = await thinkOn(() => mirrorCall(), WakeMind.parseMirror, 'finding a useful first task');
       if (!running) return;
       let askedElse = false;
       while (mir && mir.offers && mir.offers.length) {
@@ -762,8 +850,9 @@ const Onboarding = (() => {
         }
         if (pick && pick.value === 'more' && !askedElse) {
           askedElse = true;
-          mir = await mindWait(llmCall(WakeMind.buildMirror(Object.assign({}, mirrorCtx, { exclude: mir.offers }))), WakeMind.parseMirror, 'considering other ideas', SYNTHESIS_MS);
+          const shown = mir, more = await thinkOn(() => mirrorCall(shown.offers), WakeMind.parseMirror, 'considering other ideas');
           if (!running) return;
+          mir = connectionFailed ? shown : more;   // no reply came: the offers they already had still stand
           continue;
         }
         if (pick && pick.value === 'redirect') {
@@ -795,12 +884,20 @@ const Onboarding = (() => {
     // once, verbatim, without asking the model to invent a recurring goal.
     const direct = fromExample && offerDraft && !digT && tuesdayT.length <= WakeMind.PURPOSE_CHARS
       && /\b(?:help me|i need help|i want help|can you|could you|i’d like help|i'd like help)\s+\S/i.test(tuesdayT);
-    const synPending = !connectionFailed && brainReady() && !direct
-      ? llmCall(WakeMind.buildSynthesis({ tuesday: tuesdayT, dig: digT, opening:openingAnswer.question, grabbed: grabbedMove, offerDraft, name: NAME })) : null;
+    const synPending = !connectionFailed && brainReady() && !direct;
+    // what they picked or typed as a first task belongs to whichever mission they end on, like their answers
+    const fileTalk = () => {
+      fileAnswers(conversation);
+      if (!grabbedMove || typeof DossierStore === 'undefined' || !DossierStore.upsert) return;
+      const text = firstTask ? 'Chose this first draft for review: “' + grabbedMove + '”' : grabbedMove;
+      DossierStore.upsert('goals', {text,source:'onboarding',weight:firstTask?'synth':'stated'});
+    };
     if (direct || synPending) {
-      stage(direct ? 'YOUR REQUEST' : 'YOUR MISSION', direct ? 'In your words' : 'What I heard');
-      if (!running) return;
-      const syn = direct ? {purpose:tuesdayT} : await mindWait(synPending, WakeMind.parseSynthesis, 'putting your answers together', SYNTHESIS_MS);
+      if (direct) stage('YOUR REQUEST', 'In your words');
+      const syn = direct ? {purpose:tuesdayT} : await thinkOn(() => {
+        stage('YOUR MISSION', 'What I heard');
+        return llmCall(WakeMind.buildSynthesis({ tuesday: tuesdayT, dig: digT, opening:conversation[0].question, grabbed: grabbedMove, offerDraft, name: NAME }));
+      }, WakeMind.parseSynthesis, 'putting your answers together');
       if (!running) return;
       if (syn?.explore) {
         const trial = await showExamples(previous, 0, interviewOnly);
@@ -851,13 +948,9 @@ const Onboarding = (() => {
         // the suggested one. Approval is for the agent's guesses: never file hidden model inferences, its questions, or a
         // demonstration as personal facts.
         const accepted = purposeT === proposed;
-        if (commit) commit({ context: conversation.map(t => t.answer).join('\n\n') });
+        fileTalk();
         let missionId;
         if (typeof DossierStore !== 'undefined' && DossierStore.upsert) {
-          if (grabbedMove) {
-            const text = firstTask ? 'Chose this first draft for review: “' + grabbedMove + '”' : grabbedMove;
-            DossierStore.upsert('goals', {text,source:'onboarding',weight:firstTask?'synth':'stated'});
-          }
           missionId = DossierStore.upsert('goals', {text:purposeT, source:'onboarding', weight:accepted && !direct?'synth':'stated'}, {purposeAnswer:true});
           ink('goals', purposeT);
         }
@@ -885,6 +978,7 @@ const Onboarding = (() => {
       }
     }
     if (!purposeDone) {
+      fileTalk();
       await askStep(fallbackPurposeStep());   // the classic mission question — required, never skippable
       if (!running) return;
     }
