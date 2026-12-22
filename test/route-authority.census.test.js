@@ -117,7 +117,10 @@ put('neutral', 'group chats: a group approval answers once or deny only', [ex('/
 put('neutral', 'the desk\'s own answer: the shell IPC key only', [ex('/api/desk/approve')], { must: /ipcTokenOk\(req\)/ });
 put('neutral', 'the shell pushes a key it stored in the OS keychain: the shell IPC key only', [ex('/api/channels/token'), ex('/api/key')], { must: /ipcTokenOk\(req\)/ });
 put('neutral', 'a new model or new instructions for a Full Access agent drop it to ask-first (review2 #6)',
-  [ex('/api/agent/model'), ex('/api/agent/personality')], { must: /fullAccessDriveOf\(/ });
+  [ex('/api/agent/personality')], { must: /fullAccessDriveOf\(/ });
+// the model route hands over to applyAgentModel, which a chat's /model uses too; a client-key caller is named as one (checked below)
+put('neutral', 'a new model for a Full Access agent drops it to ask-first for a client-key caller (review2 #6)',
+  [ex('/api/agent/model')], { must: /applyAgentModel\(agentId, model, provider, effort, !!CLIENT_TOKEN && !apiauth\.apiTokenOk\(req, API_TOKEN\)\)/ });
 put('neutral', 'the agent\'s context: dossier, goals, journey, memory, personalization (data the prompt reads; no tool authority)',
   [ex('/api/dossier'), ex('/api/goals'), ex('/api/journey'), "POST exact '/api/personalization'", ex('/api/memory/turnin'),
     ex('/api/threads/turnin'), ex('/api/memory/declined/restore'), ex('/api/memory/pin'), ex('/api/memory/edit'), ex('/api/memory/config'),
@@ -290,6 +293,14 @@ check('each pinned line is still in its route\'s body', () => {
     if (c && c.must && !c.must.test(r.body)) bad.push(r.key + ' lacks ' + c.must);
   }
   assert.deepStrictEqual(bad, []);
+});
+
+check('the shared model change still drops Full Access for a client-key caller, and only the route names one', () => {
+  const at = ALL_SIDECAR.indexOf('async function applyAgentModel(agentId, model, provider, effort, clientKey) {');
+  const body = ALL_SIDECAR.slice(at, ALL_SIDECAR.indexOf('\n}\n', at));
+  assert.ok(at > 0 && /const dropFull = cur\.approvalMode === 'full' && clientKey && fullAccessDriveOf\(/.test(body) && /dropFull \? \{ approvalMode: 'ask' \} : \{\}/.test(body), 'the drop is in applyAgentModel');
+  const calls = ALL_SIDECAR.match(/await applyAgentModel\([^\n]*\);/g) || [];
+  assert.deepStrictEqual(calls.map(c => /, false\);$/.test(c)), [true, false], 'one caller besides the route: a chat\'s /model, on the person\'s own channel (no client key there)');
 });
 
 check('the open (still ungated) raises are exactly the known list', () => {

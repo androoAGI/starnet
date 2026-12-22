@@ -779,7 +779,7 @@ function boot(port, workspaces, attemptsLeft, extraEnv) {
     // #3 on-demand model-catalog re-warm: the boot warm's rejection handler no longer no-ops the session; the
     // channel modelCatalog accessor kicks a throttled re-warm when the snapshot is empty.
     A.ok(/function maybeRewarmModelCatalog\(\)/.test(idxSrcHonesty), '#3 maybeRewarmModelCatalog exists (on-demand catalog re-warm)');
-    A.ok(/modelCatalog:\s*\(\)\s*=>\s*\{\s*maybeRewarmModelCatalog\(\)/.test(idxSrcHonesty), '#3 channel modelCatalog accessor triggers the re-warm');
+    A.ok(/modelCatalog:\s*\(agentId\)\s*=>\s*\{[^\n]*\bmaybeRewarmModelCatalog\(\); return orModelCatalogIds;/.test(idxSrcHonesty), '#3 channel modelCatalog accessor triggers the re-warm');
     A.ok(!/listModels\(\)\.then\([\s\S]{0,120}\(\)\s*=>\s*\{\}\s*\)/.test(idxSrcHonesty.slice(idxSrcHonesty.indexOf('server.listen'))), '#3 boot warm no longer has an empty rejection handler');
     // #4 aux-run unmetered parity: skill-review + curator now stamp the ledger with the unmetered flag like
     // reflection/study, so a Codex-only user is not billed phantom metered spend.
