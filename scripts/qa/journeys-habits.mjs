@@ -119,6 +119,24 @@ export function startScriptedModel() {
 
 /* ═══════════════════════════ the station and its screen ═══════════════════════════ */
 
+/* Runs in the page before a press. find: the thing it is aimed at. A press that would land on something else never reaches it.
+   window.__press then says how it went: done, missed (something else lay under the pointer) or lost (the thing was redrawn before
+   the button came up, so nothing was clicked). */
+const GUARD = String(function (find) {
+  if (!window.__guard) {
+    const g = window.__guard = { find: null, thing: null, down: null };
+    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) addEventListener(type, (ev) => {
+      if (type === 'pointerdown') {
+        g.down = ev.target; g.thing = g.find && g.find();
+        window.__press = !g.find ? '' : g.thing && (g.thing.contains(g.down) || g.down.contains(g.thing)) ? 'lost' : 'missed';
+        g.find = null;
+      } else if (type === 'click' && window.__press === 'lost' && (ev.target === g.down || g.thing.contains(ev.target))) window.__press = 'done';
+      if (window.__press === 'missed') { ev.stopImmediatePropagation(); ev.preventDefault(); }
+    }, true);
+  }
+  window.__guard.find = find;
+});
+
 // Nothing of the person who runs this reaches a station here: not their profile folders, not their keys, not their settings.
 function strangerEnv(home) {
   const env = isolatedOsDataEnv(home);
@@ -270,16 +288,23 @@ export class Station {
     for (const t0 = Date.now(); ; await sleep(80)) { const v = await fn(); if (v) return v; if (Date.now() - t0 >= ms) return null; }
   }
   /** What a person can read in a part of the screen ('' when it is not on the screen). */
-  read(sel) { return this.js(`[...document.querySelectorAll(${J(sel)})].filter(e => e.checkVisibility && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && e.getClientRects().length).map(e => e.innerText).join('\\n').replace(/[ \\t]+/g, ' ').trim()`); }
+  async read(sel) {
+    let text = '';   // something that is just fading in is still see-through: look again before saying that nothing is there
+    for (let i = 0; i < 6 && !(text = await this.js(`[...document.querySelectorAll(${J(sel)})].filter(e => e.checkVisibility && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && e.getClientRects().length && !e.closest('.term-closing')).map(e => e.innerText).join('\\n').replace(/[ \\t]+/g, ' ').trim()`)); i++) await sleep(100);
+    return text;
+  }
 
   /** Where to press for this element: visible, on top, standing still. { x, y } or what is wrong with it. */
-  async spot(sel, words, { exact = false, last = false, left = false } = {}) {
+  async spot(sel, words, { exact = false, last = false, left = false, press = false } = {}) {
     return this.js(`(async () => {
-      const words = ${J(words == null ? null : String(words).toLowerCase())}, seen = e => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && e.getBoundingClientRect().width > 1 && e.getBoundingClientRect().height > 1;
+      const words = ${J(words == null ? null : String(words).toLowerCase())}, seen = e => !e.closest('.term-closing') && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && e.getBoundingClientRect().width > 1 && e.getBoundingClientRect().height > 1;   // a window that is fading out is already gone
       const label = e => (e.innerText || e.value || e.getAttribute('aria-label') || e.title || '').trim().replace(/\\s+/g, ' ').toLowerCase();
-      const all = [...document.querySelectorAll(${J(sel)})].filter(seen).filter(e => words === null || (${exact} ? label(e) === words : label(e).includes(words) || (e.getAttribute('aria-label') || '').toLowerCase().includes(words)));
-      if (words !== null && !${exact}) all.sort((a, b) => label(a).length - label(b).length);
-      const e = ${last} ? all[all.length - 1] : all[0];
+      const find = () => {
+        const all = [...document.querySelectorAll(${J(sel)})].filter(seen).filter(e => words === null || (${exact} ? label(e) === words : label(e).includes(words) || (e.getAttribute('aria-label') || '').toLowerCase().includes(words)));
+        if (words !== null && !${exact}) all.sort((a, b) => label(a).length - label(b).length);
+        return ${last} ? all[all.length - 1] : all[0];
+      };
+      const e = find();
       if (!e) return null;
       const box = () => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; };
       const inView = () => { const r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2, h = document.elementFromPoint(x, y); return h && (e === h || e.contains(h) || h.contains(e)); };
@@ -287,7 +312,9 @@ export class Station {
       const frames = () => new Promise(r => { const t = setTimeout(r, 250); requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(t); r(); })); });
       const was = box(); await frames(); const [x0, y0, w, h] = box();
       const x = x0 + (${left} ? Math.min(40, w / 2) : w / 2), y = y0 + h / 2, top = document.elementFromPoint(x, y);
-      return { x, y, still: was.every((v, i) => Math.abs(v - [x0, y0, w, h][i]) < 1), on: !!top && (top === e || e.contains(top) || (top.contains(e) && !top.matches('body,html'))), off: e.disabled === true || e.getAttribute('aria-disabled') === 'true',
+      const still = was.every((v, i) => Math.abs(v - [x0, y0, w, h][i]) < 1), on = !!top && (top === e || e.contains(top) || (top.contains(e) && !top.matches('body,html'))), off = e.disabled === true || e.getAttribute('aria-disabled') === 'true';
+      if (${press} && on && still && !off) (${GUARD})(find);
+      return { x, y, still, on, off,
         cover: top ? (top.closest('[id]') ? '#' + top.closest('[id]').id : top.tagName.toLowerCase() + '.' + String(top.className).split(' ')[0]) : 'nothing', coach: !!(top && top.closest('#nav-coach')) };
     })()`);
   }
@@ -298,19 +325,22 @@ export class Station {
 
   // SKYNET_JOURNEY_TRACE=1 prints each thing the person does, with the seconds since the journey began
   note(what) { this.did.push(what); if (this.did.length > 40) this.did.shift(); if (process.env.SKYNET_JOURNEY_TRACE) console.log(`      ${((Date.now() - this.born) / 1000).toFixed(1)} ${what}`); }
-  async mouse(x, y, { hold = 40 } = {}) {
+  async mouse(x, y) {
     const at = { x, y, button: 'left', clickCount: 1 };
     await this.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
     await this.cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...at });
-    await sleep(hold);
+    await sleep(40);
     await this.cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...at });
   }
-  /** Press something with the mouse. Waits for it to be there, uncovered and usable; otherwise the step cannot be done. */
-  async click(sel, words, { ms = 8000, hold, ...options } = {}) {
-    let s = null;
+  async click(sel, words, { ms = 8000, ...options } = {}) {
+    let s = null, presses = 0;
     for (const t0 = Date.now(); ; await sleep(80)) {
-      s = await this.spot(sel, words, options);
-      if (s && s.on && s.still && !s.off) break;
+      s = await this.spot(sel, words, { ...options, press: true });
+      if (s && s.on && s.still && !s.off) {
+        await this.mouse(s.x, s.y); presses++;
+        // the page may move or redraw in the moment between looking, pressing and letting go: then press again, as a person does
+        if (!/missed|lost/.test(await this.js('window.__press').catch(() => ''))) break;
+      }
       // the one-time hint over the dock is dismissed the way a person does it, with its own button
       if (s && s.coach) { const x = await this.spot('#nav-coach-x'); if (x && x.on) await this.mouse(x.x, x.y); }
       if (Date.now() - t0 >= ms) {
@@ -318,8 +348,7 @@ export class Station {
         throw new CannotDo(!s ? `${what} is not on the screen` : s.off ? `${what} is greyed out` : !s.on ? `${what} is covered by ${s.cover}` : `${what} never stands still`);
       }
     }
-    this.note('pressed ' + (words || sel));
-    await this.mouse(s.x, s.y, { hold });
+    this.note('pressed ' + (words || sel) + (presses > 1 ? ` (${presses} times: it moved or was redrawn under the pointer)` : ''));
   }
   /** Turn the mouse wheel over something. */
   async wheel(sel, down) {
@@ -418,10 +447,13 @@ export const NOVA = { id: 'agent', name: 'NOVA', color: '#5ad0ff' };
 export const RHEA = { id: 'rhea', name: 'RHEA', color: '#e8a63e', purpose: 'Write and tidy short texts.' };
 
 const stationCode = (...file) => createRequire(import.meta.url)(join(CODE_DIR, ...file));
-/** Schedules saved some time ago, with scheduling switched on or off. when: the words a person types, such as "every day". */
+/** Schedules saved hoursAgo, with scheduling switched on or off. when: the words a person types, such as "every day" or "in 1h". */
 function schedules(workspace, jobs, on = true) {
-  const now = Date.now(), cron = stationCode('sidecar', 'cron.js'), store = stationCode('sidecar', 'cron-store.js');
-  const saved = jobs.reduce((all, { when, ...job }) => store.createJob(all, { model: MODEL, provider: 'openrouter', ...job, schedule: cron.parseSchedule(when, now) }, { now }), []);
+  const cron = stationCode('sidecar', 'cron.js'), store = stationCode('sidecar', 'cron-store.js');
+  const saved = jobs.reduce((all, { when, hoursAgo = 0, paused = false, ...job }) => {
+    const now = Date.now() - hoursAgo * 36e5, more = store.createJob(all, { model: MODEL, provider: 'openrouter', ...job, schedule: cron.parseSchedule(when, now) }, { now });
+    return paused ? store.pauseJob(more, job.id) : more;
+  }, []);
   writeFileSync(join(workspace, 'cron.jobs.json'), JSON.stringify(store.toEnvelope(saved)));
   writeFileSync(join(workspace, 'cron.armed.json'), JSON.stringify({ version: 1, armed: on }));
 }
@@ -502,7 +534,8 @@ async function habitOwnWords(me) {
   let rheaChat = null;
   await me.part([['B8', BLANK], ['B8', OTHERS]], async () => {
     const newChatFor = async (agent) => {
-      for (let i = 0; i < 3 && !(await me.js(`document.getElementById('ws-new').getAttribute('aria-label').includes(${J(agent)})`)); i++) { await me.click('#crew .crew-row', agent, { left: true }); await sleep(250); }
+      const plus = `document.getElementById('ws-new').getAttribute('aria-label').includes(${J(agent)})`;
+      for (let i = 0; i < 2 && !(await me.js(plus)); i++) { await me.click('#crew .crew-row', agent, { left: true }); await me.until(plus, 1500); }
       const was = (await me.chatOpen()).id;
       await me.click('#ws-new');
       if (!(await me.until(`Workstreams.activeId() !== ${J(was)}`, 4000))) throw new CannotDo('+ opened no new chat for ' + agent);
@@ -518,9 +551,9 @@ async function habitOwnWords(me) {
     const home = await me.js(`(() => { const w = Workstreams.get(${J(rheaChat)}); return w ? (w.agentId || 'agent') : null; })()`);
     let mine = null;
     if (home === 'rhea') {
-      await me.click('#crew .crew-row', 'RHEA', { left: true });
-      if (!(await me.sees(`.ws-row[data-id="${rheaChat}"],.ws-row[data-session="${rheaChat}"]`))) await me.click('#crew .crew-row', 'RHEA', { left: true });
-      await me.click(`.ws-row[data-id="${rheaChat}"],.ws-row[data-session="${rheaChat}"]`, null, { left: true });
+      const row = `.ws-row[data-id="${rheaChat}"],.ws-row[data-session="${rheaChat}"]`;
+      if (!(await me.sees(row))) await me.click('#crew .crew-row', 'RHEA', { left: true });   // once: a second press folds her chats away again
+      await me.click(row, null, { left: true });
       await me.until(`Workstreams.activeId() === ${J(rheaChat)}`, 4000); await sleep(150);
       mine = await me.words();
     }
@@ -553,7 +586,7 @@ async function habitOwnWords(me) {
 const BRIEF = 'Weekly brief', DIGEST = 'Daily digest';
 
 /** Two rooms: NOVA on the bridge, RHEA in CODE LAB with a saved two-step workflow, both steps hers, and a conveyor on the floor. */
-const twoRooms = lived({ crew: [RHEA],
+const twoRoomsAnd = (more) => lived({ crew: [RHEA],
   chats: [{ id: 'ws_general', title: 'General', history: talk('Morning. Anything waiting?', 'Nothing is waiting.') }, { id: 'ws_menu', title: 'Bakery menu', agent: 'rhea', history: talk('Tidy the lunch menu.', 'The lunch menu is tidy.') }],
   rooms(st) {
     const put = (t, x, y) => st.addProp({ t, x, y }).id;
@@ -565,16 +598,18 @@ const twoRooms = lived({ crew: [RHEA],
     st.setPropLabel(inbox, DIGEST); st.assignPropAgent(bay, 'rhea'); st.setPropBrief(bay, 'Summarize the notes.');
     st.connectBelt(inbox, bay); st.connectBelt(bay, outbox);
     st.setWorkflows([{ id: 'wf_a1b2c3d4e5f6a1b2c3d4e5f6', name: BRIEF, room: lab, mode: 'saved', tasks: [{ aid: 'rhea', text: 'Draft the weekly brief from the notes.' }, { aid: 'rhea', text: 'Check the brief and fix mistakes.' }] }], true);
-  } });
+  }, ...more });
+const twoRooms = twoRoomsAnd({});
 
 /** Get to a workflow in WORK from wherever the person is. formerly: a name its open page may still show. */
 async function openWorkflow(me, name, { formerly = name } = {}) {
   const words = [name.toLowerCase(), formerly.toLowerCase()];
-  const here = `(() => { const s = document.querySelector('.ws-strip'); return !!s && s.checkVisibility() && !!s.querySelector('[data-pos]') && [...s.querySelectorAll('#ws-name,.ws-toolbar strong')].some(e => ${J(words)}.includes((e.value || e.innerText || '').trim().toLowerCase())); })()`;
+  const strip = `[...document.querySelectorAll('.ws-strip')].find(s => s.checkVisibility() && !s.closest('.term-closing'))`;
+  const here = `(() => { const s = ${strip}; return !!s && !!s.querySelector('[data-pos]') && [...s.querySelectorAll('#ws-name,.ws-toolbar strong')].some(e => ${J(words)}.includes((e.value || e.innerText || '').trim().toLowerCase())); })()`;
   const row = `[...document.querySelectorAll('.ws-strip [data-route]')].some(e => e.checkVisibility() && e.innerText.toLowerCase().includes(${J(words[0])}))`;
   for (let i = 0; i < 3; i++) {
     if (await me.js(here)) return;
-    if (!(await me.js(`!!document.querySelector('.ws-strip')?.checkVisibility()`))) await me.click('#bb-work');
+    if (!(await me.js(`!!${strip}`))) await me.click('#bb-work');
     else if (!(await me.js(row)) && await me.sees('.ws-strip [data-strip="home"]')) await me.click('.ws-strip [data-strip="home"]');
     if (!(await me.until(`${here} || ${row}`, 2500)) && await me.sees('.ws-strip [data-strip="scope"]', 'All rooms')) { await me.click('.ws-strip [data-strip="scope"]', 'All rooms'); await me.until(row, 2500); }
     if (await me.js(row)) await me.click('.ws-strip [data-route]', name);
@@ -593,8 +628,9 @@ const tiles = (me) => me.js(`[...document.querySelectorAll('.ws-strip [data-pos]
 async function stepOutput(me, i) {
   if (!(await me.js(`document.querySelector('.ws-strip [data-pos="${i}"]')?.getAttribute('aria-pressed') === 'true' && !!document.querySelector('.ws-strip [data-strip="step"]')`))) await me.click(`.ws-strip [data-pos="${i}"]`);
   await me.click('.ws-strip [data-strip="step"]');
-  await me.until(`(document.querySelector('.ws-value')?.innerText || '').trim() && !/^(loading|reading)/i.test(document.querySelector('.ws-value').innerText.trim())`, 3000);
-  return me.read('.ws-value');
+  const text = await me.untilThat(async () => { const now = await me.read('.ws-value'); return now && !/^(loading|reading)/i.test(now) && now; }, 4000);
+  if (!text) throw new CannotDo('the Output of step ' + (i + 1) + ' could not be read');
+  return text;
 }
 async function pickRoom(me, name) {
   if (await me.sees('[data-cf=back]')) await me.click('[data-cf=back]');
@@ -831,7 +867,7 @@ async function habitAccess(me) {
     await me.click('#bb-work'); await me.click('.term button', 'Automations'); await me.click('.term button', 'Schedules');
     if (!(await me.until(`document.querySelector('.mc-row')?.checkVisibility()`, 6000))) throw new CannotDo('the schedule is not in the list');
     if (await me.js(`App.agents().some(a => a.approvalMode === 'full')`)) throw new CannotDo('the crew still has Full Access, so its schedules have too');
-    const row = async () => (await me.read('.mc-row .rt-grants')) + ' ' + (await me.read('.mc-row .rt-access'));
+    const row = async () => { await me.untilThat(() => me.read('.mc-row .rt-grants'), 3000); return me.read('.mc-row .rt-grants'); };   // the page fades in: give it time to say something
     const runNow = async () => {
       const from = me.model.asked.length;
       await me.click('.mc-row button', 'RUN NOW');
@@ -841,8 +877,8 @@ async function habitAccess(me) {
       return ask.tools.filter(t => /shell|terminal|code_run/.test(t));
     };
     const says = await row(), had = await runNow();
-    const active = /terminal/.test(says) && !/paused|review|without|withheld|confirm/i.test(says.replace(/revoke access/i, ''));
-    await me.check('C6', SHOWS, active === had.length > 0, `it shows ${J(says.trim())}, and its run ${had.length ? 'could use ' + had.join(', ') : 'had no terminal'}`);
+    const active = /terminal/.test(says) && !/paused|review|without|withheld|confirm/i.test(says);
+    await me.check('C6', SHOWS, active === had.length > 0, `it shows ${J(says)}, and its run ${had.length ? 'could use ' + had.join(', ') : 'had no terminal'}`);
 
     const questions = [];
     me.typesIntoPrompt = (m) => { questions.push(m); return me.deskCode(m); };
