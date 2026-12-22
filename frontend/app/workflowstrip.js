@@ -1428,6 +1428,22 @@ const WorkflowStrip = (() => {
       showing:(id,run)=>d?.job?.id===id && !!(!run || content().r?.runId===run ||
         (d.attempt===run && !content().r) || (content().finalResult && d.job.runs?.[0]?.runId===run)),
       editing:key=>d?.key===key && d.dirty,
+      // A job's own page has no editor and no Inbox for a workflow made here. It opens them in Work.
+      edit(l,i) {
+        loadLine(l,i);
+        if (!current() || d?.key!==l.key) return;
+        d.mode='instructions'; paint();
+      },
+      // Given words fill an empty Inbox. They never replace what is typed in it.
+      write(l,text='') {
+        const typed=inboxes.get(l.key)?.text.trim();
+        if (text && typed && typed!==text.trim()) return false;
+        loadLine(l);
+        if (!current() || d?.key!==l.key) return true;
+        if (!demo()) inbox();
+        if (text && !demo()) { Object.assign(held(),{text,typed:true}); paint(); }
+        return true;
+      },
       resultOnScreen:()=>d?.job && !d.dirty && ['step','final'].includes(d.mode) && content().finalResult ? d.job : null,
       hasDraft:key=>drafts.has(key), attached:key=>current() && d?.key===key };
   }
