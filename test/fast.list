@@ -12,10 +12,12 @@ test/group-sessions.edge.test.js
 test/group-earlier-note.test.js
 test/group-chat-picker.test.js
 test/group-sessions.repair.test.js
+test/group-update-wait.test.js
 test/group-sessions.memory.test.js
 test/group-sessions.since.test.js
 test/group-poll-idle.test.js
 test/group-paint-index.test.js
+test/group-page.test.js
 test/save-serialize-once.test.js
 test/contract.test.js
 test/events-contract.test.js
@@ -1954,6 +1956,7 @@ test/stop-no-retitle.test.js
 test/world-await-tags.test.js
 test/summon-lines.test.js
 test/group-stop-truth.test.js
+test/group-phone-asks.test.js
 test/group-failed-reason.test.js
 test/crew-card-fit.test.js
 test/comms-render-seams.test.js
@@ -2087,3 +2090,4 @@ test/fs-exclusive-create-199.test.js
 test/sse-stream.test.js
 test/test-shared-kits.test.js
 test/prep-017-seams.test.js
+test/open-window-follows.test.js

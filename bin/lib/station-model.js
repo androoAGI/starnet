@@ -138,7 +138,7 @@ function makeStation() {
   const st = {
     agents: new Map(), order: [], runs: new Map(), prompts: [], ended: new Map(),
     cost: { usd: null, atLeast: null, cap: null },
-    lines: new Map(), jobs: [],
+    lines: new Map(), jobs: [], held: 0,
     feed: 'connecting', lastSlotAt: 0, sent: []
   };
 
@@ -363,20 +363,22 @@ function makeStation() {
     const lines = (stats && Array.isArray(stats.lines)) ? stats.lines : [];
     const recs = Array.isArray(jobs) ? jobs : [];
     st.jobs = recs.slice(0, 50);
+    st.held = recs.filter(j => j && j.status === 'held').length;   // the station sends every held job, beside its page of newest ones
     const seen = new Set();
     for (const l of lines) {
       if (!l || !l.lineId) continue;
       seen.add(String(l.lineId));
       const cur = st.lines.get(String(l.lineId)) || { lineId: String(l.lineId) };
-      Object.assign(cur, { runs: Number(l.runs) || 0, shipped: Number(l.shipped) || 0, failed: Number(l.failed) || 0, usdToday: Number(l.usdToday) || 0 });
+      Object.assign(cur, { planName: String(l.name || ''), runs: Number(l.runs) || 0, shipped: Number(l.shipped) || 0, failed: Number(l.failed) || 0, usdToday: Number(l.usdToday) || 0 });
       st.lines.set(cur.lineId, cur);
     }
     for (const j of recs) if (j && j.line && !st.lines.has(String(j.line))) { st.lines.set(String(j.line), { lineId: String(j.line) }); seen.add(String(j.line)); }
     for (const id of [...st.lines.keys()]) if (!seen.has(id)) st.lines.delete(id);
     for (const l of st.lines.values()) {
       const mine = recs.filter(j => j && j.line === l.lineId);
-      l.name = (mine.find(j => j.name) || {}).name || '';
-      l.job = mine[0] || null;   // newest first
+      l.name = l.planName || (mine.find(j => j.name) || {}).name || '';   // the floor's name for it now, else the name its last job ran under
+      // newest first; but one held for the person's decision is said before the newer ones that ended
+      l.job = (mine[0] && mine[0].status !== 'running' && mine.find(j => j.status === 'held')) || mine[0] || null;
     }
   }
 
@@ -474,7 +476,7 @@ function makeStation() {
   function header(now) {
     let working = 0;
     for (const a of st.agents.values()) if (a.runs.size) working++;
-    return { working, needs: st.prompts.length, cost: st.cost, feed: st.feed, agents: st.order.length, now };
+    return { working, needs: st.prompts.length + st.held, cost: st.cost, feed: st.feed, agents: st.order.length, now };
   }
   function flows(now) {
     const out = [];
@@ -525,9 +527,9 @@ function makeStation() {
    a stop. key: the posture the floor and the camera feed draw ('done' · 'asked' · 'stopped' · 'unfinished' · 'failed'). */
 const TONE_STYLE = Object.freeze({ ok: 'ok', ask: 'am', stop: 'dim', warn: 'am', bad: 'bad' });
 // a line job's status (sidecar routing/linejobs.js) -> [lamp, style, words]: the WORKFLOWS window's ✓ DELIVERED · ⚠ FINISHED WITH A PROBLEM ·
-// ■ STOPPED · ⚠ INTERRUPTED · ✕ IT DIDN'T RUN, in the terminal's styles
+// ■ STOPPED · ⚠ INTERRUPTED · ✕ IT DIDN'T RUN · WAITING FOR YOU, in the terminal's styles
 const JOB_LOOK = Object.freeze({ done: ['✓', 'ok', 'delivered'], problem: ['■', 'am', 'finished with a problem'], stopped: ['■', 'dim', 'stopped'],
-  interrupted: ['■', 'am', 'interrupted'], failed: ['✗', 'am', 'it didn’t run'], unknown: ['■', 'am', 'ended'] });
+  interrupted: ['■', 'am', 'interrupted'], failed: ['✗', 'am', 'it didn’t run'], held: ['▲', 'am', 'waiting for you'], unknown: ['■', 'am', 'ended'] });
 const TONE_LOG = Object.freeze({ ok: 'ok', ask: 'warn', stop: 'sys', warn: 'warn', bad: 'bad' });
 const TONE_KEY = Object.freeze({ ok: 'done', ask: 'asked', stop: 'stopped', warn: 'unfinished', bad: 'failed' });
 function lastOutcome(last) {

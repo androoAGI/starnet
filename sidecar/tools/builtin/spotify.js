@@ -49,7 +49,7 @@
       if (res.status >= 200 && res.status < 300) return json || {};
       const err = json && json.error;
       const msg = (err && (err.message || err.reason)) || ('HTTP ' + res.status);
-      if (res.status === 401) throw new Error('Spotify auth failed — try reconnecting in TOOLSETS. (' + msg + ')');
+      if (res.status === 401) throw new Error('Spotify auth failed — try reconnecting in CONNECT › ABILITIES › TOOLS. (' + msg + ')');
       if (res.status === 403) throw new Error('Spotify refused this (often: needs Spotify Premium): ' + msg);
       if (res.status === 404 && /player/.test(pathQ)) throw new Error('No active Spotify device — open Spotify on any device, start playing once, then retry. (' + msg + ')');
       if (res.status === 429) throw new Error('Spotify rate-limited the request — wait a moment and retry.');

@@ -107,11 +107,13 @@ class Target extends EventTarget {
   emit(name, extra={}){this.dispatchEvent(Object.assign(new Event(name), {button:0,isPrimary:true,pointerId:1,...extra}));}
 }
 global.window=new Target();
-global.document=Object.assign(new Target(),{createElement(){return new Target();}, body:{appendChild(){}}});
+const onBody=new Set();   // the page hides what hangs over the stage by this class (onboarding.css), so it must come and go with the controls
+global.document=Object.assign(new Target(),{createElement(){return new Target();}, body:{appendChild(){},classList:{add(c){onBody.add(c);},remove(c){onBody.delete(c);}}}});
 let w=create(Arrival,window,document);
 assert.equal(w.start(),true);
 const scene=w.scene(), [hold,skip]=scene.controls.children;
 assert.equal(hold.textContent,'Hold to awaken');
+assert.deepEqual([...onBody],['arriving'],'the stage is cleared while the controls are up');
 w.advance(60000);
 A.ok(scene.at===null,'idle waits for the user indefinitely');
 assert.equal(scene.frame.body,0);assert.equal(w.state().count,0);
@@ -133,6 +135,7 @@ assert.equal(w.state().callbacks,0,'no typing before the camera clears room for 
 w.advance(500);assert.equal(w.state().callbacks,1,'interview starts under the reveal');
 w.advance(1000);assert.equal(w.state().callbacks,1);
 skip.onclick();w.fire();assert.equal(w.state().callbacks,1,'the finish timer cannot open a second interview');
+assert.equal(scene.controls.removed,true);assert.deepEqual([...onBody],[],'and given back with them');
 assert.equal(w.state().resizes,full.resizes,'the last frame does not snap into a smaller grid');
 assert.equal(w.state().meeting,true);
 assert(w.light(),'the same particle field stays alive through the camera move');

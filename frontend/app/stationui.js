@@ -217,7 +217,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // app.css's own note records that a fourth control there wrapped "+ NEW" out of the molded head.
   const ROW_STEPS = [
     ['compact', 'COMPACT', 'short titles, with the full name on selection'],
-    ['inbox', 'INBOX', 'agent name, wrapping title, and the latest message'],
+    ['inbox', 'INBOX', 'agent name and time above each title'],
   ];
   function resolveSessionRow(v) { return ROW_STEPS.some(([id]) => id === v) ? v : 'compact'; }
   // P1-8 notification preferences: per-category on/off + a notification sound toggle. Every category defaults ON
@@ -1579,6 +1579,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (w && w._scope) return w._scope;
     return buildScope || DEAD_SCOPE;
   }
+  // what follows the station for a window (U.follow, a QuerySpine read) stops when the window closes, or when that part of it is built again
+  function ownLive(el, name, stop) { const s = scopeOf(el); if (!s.disposed) { s.stop(name); s.own(name, stop); } }
   function syncBB() {
     const bell = $('#tb-notifs');
     if (bell) bell.setAttribute('aria-expanded', String(!!open.notifs && !suspended.notifs));
@@ -1926,7 +1928,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       return;
     }
     ul.innerHTML = present.map((a, i) =>
-      '<li class="crew-row" role="button" tabindex="0" aria-label="' + (present.length > 1 ? 'Show sessions with ' + esc(a.name || a.id) + '; Shift+F10 for the dossier; Alt+Up or Alt+Down moves it in the crew order" aria-keyshortcuts="Shift+F10 Alt+ArrowUp Alt+ArrowDown' :'Open dossier for ' + esc(a.name || a.id)) + '" data-i="' + i + '" data-agent-id="' + esc(a.id) + '" style="--ci:' + i + '">' +
+      '<li class="crew-row" role="button" tabindex="0" aria-label="Show chats with ' + esc(a.name || a.id) + '; Shift+F10 for the dossier' + (present.length > 1 ? '; Alt+Up or Alt+Down moves it in the crew order" aria-keyshortcuts="Shift+F10 Alt+ArrowUp Alt+ArrowDown' : '" aria-keyshortcuts="Shift+F10') + '" data-i="' + i + '" data-agent-id="' + esc(a.id) + '" style="--ci:' + i + '">' +
       crewPortrait(a) +
       '<span class="dot on"></span>' +
       '<div class="crew-main">' +
@@ -2224,9 +2226,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       ? '<button class="bb sm ag-del" id="ag-del-btn" disabled>✕ DELETE AGENT</button>' +
         '<span class="ag-del-why">' + esc(disabledReason) + '</span>'
       : '<button class="bb sm ag-del" id="ag-del-btn" title="archive this agent and remove it from the station">✕ DELETE AGENT</button>' +
-        '<span class="ag-del-why">work is archived, not erased</span>';
+        '<span class="ag-del-why">work is archived' + (agSchedulesGo(((typeof World !== 'undefined' && World.startFacts?.()?.cron?.jobs) || []).filter(j => j.agentId === a.id).length) || ', not erased') + '</span>';
     return '<div class="cf-card ag-del-card" id="ag-del-card"><div class="ag-del-row">' + delBtn + '</div></div>';
   }
+  // Its schedules are deleted with it (sidecar handleAgentDelete). `n` = how many; unknown or none says nothing.
+  const agSchedulesGo = n => n > 0 && n !== true ? ', its ' + n + (n === 1 ? ' schedule is' : ' schedules are') + ' deleted' : '';
+  const agDeletedText = (nm, gone) => String(nm).toUpperCase() + ' deleted — its work is archived' + agSchedulesGo(gone);
 
   // COMMANDER CONTROLS (dossier CONFIG › APPEARANCE): change this agent's SKIN. Uses the SAME genesis skin
   // catalog (DATA.SKINS — single source of truth) and reuses the .skin-thumb visual vocabulary from the create
@@ -3111,27 +3116,28 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   function modelCard(a) {
     const model = (a && a.model) ? String(a.model) : '';
     const prov = (a && a.provider) ? String(a.provider) : '';
-    const pinned = !!model;
+    const pinned = !!model, station = !!a && a.id === 'agent';   // the Overseer's model IS the station default: nothing to follow
     // PRIMARY control: the shared ModelPicker (grouped catalog + effort), preselected + populated in wireConfig.
     // FALLBACK (when the component is unavailable): the original free-text model/provider inputs, always present in
     // an <details> as an escape hatch for a model id that isn't in the catalog. SAVE reads the picker first.
     const hasPicker = (typeof ModelPicker !== 'undefined');
     const picker = hasPicker
       ? '<div class="set-row mc-pick-row"><label for="ag-model-pick-model">MODEL</label>' +
-          '<div class="mc-pick" id="ag-model-pick">' + ModelPicker.shellHTML({ id: 'ag-model-pick', inheritLabel: 'Follow station default', ariaLabel: 'Agent model', effort: true }) + '</div></div>'
+          '<div class="mc-pick" id="ag-model-pick">' + ModelPicker.shellHTML({ id: 'ag-model-pick', inheritLabel: station ? 'Choose a model' : 'Follow station default', ariaLabel: 'Agent model', effort: true }) + '</div></div>'
       : '';
     return '<div class="cf-card" id="ag-model-card">' +
       '<div class="cf-head"><span class="cf-file">▣ model</span></div>' +
-      '<div class="cf-desc">What this agent runs on. Pick a model to run this agent on it everywhere — chat, delegated work, scheduled routines — independent of the station default in the COMMS dock. “Follow station default” clears the pin. Choose SAVE MODEL to apply your selection.</div>' +
+      '<div class="cf-desc">' + (station ? 'What this agent runs on, and every agent that follows the station default. SETTINGS › AI & MODELS and the model key in COMMS change the same choice.'
+        : 'What this agent runs on. Pick a model to run this agent on it everywhere — chat, delegated work, scheduled routines — independent of the station default in the COMMS dock. “Follow station default” clears the pin.') + ' Choose SAVE MODEL to apply your selection.</div>' +
       picker +
       '<details class="mc-adv"' + ((pinned && !hasPicker) ? ' open' : '') + '><summary>Advanced — type a model id</summary>' +
         '<div class="set-row"><label for="ag-model-in">MODEL</label><input id="ag-model-in" class="key-input" type="text" spellcheck="false" autocomplete="off" placeholder="e.g. anthropic/claude-sonnet-4-5" value="' + esc(model) + '"></div>' +
         '<div class="set-row"><label for="ag-prov-in">PROVIDER</label><input id="ag-prov-in" class="key-input" type="text" spellcheck="false" autocomplete="off" placeholder="e.g. openrouter · anthropic · codex" value="' + esc(prov) + '"></div>' +
       '</details>' +
-      '<div class="mc-hint">' + (pinned ? 'pinned — this agent ignores the station default' : 'following the station default') + '</div>' +
+      '<div class="mc-hint">' + (station ? 'the station default: every agent without a model of its own runs on this' : pinned ? 'pinned — this agent ignores the station default' : 'following the station default') + '</div>' +
       '<div class="mc-acts">' +
         '<button class="bb sm" id="ag-model-save">SAVE MODEL</button>' +
-        (pinned ? '<button class="bb xs" id="ag-model-clear" title="run this agent on the station default model again">FOLLOW STATION DEFAULT</button>' : '') +
+        (pinned && !station ? '<button class="bb xs" id="ag-model-clear" title="run this agent on the station default model again">FOLLOW STATION DEFAULT</button>' : '') +
       '</div>' +
       '<div id="ag-model-msg" class="msg"></div>' +
     '</div>';
@@ -3221,6 +3227,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const advProv = ((body.querySelector('#ag-prov-in') || {}).value || '').trim();
       const model = pick.model || advModel;
       const provider = pick.model ? pick.provider : (advModel ? advProv : '');
+      if (a && a.id === 'agent' && a.model && !model) { setMMsg('Choose a model: this is the station default.'); sfx('bad'); return; }
       // A STATION FOLLOWER (nothing picked, typed or pinned) keeps the select's level as its own beside the station's model (run-wire.js; 12-05 user report: it was dropped here). Otherwise effort belongs to the PICKED model only — never let an effort left in the select leak onto a typed advanced model (or onto a cleared pin); onChange above keeps pick.effort valid for pick.model.
       applyModel(model, provider, pick.model ? (pick.effort || '') : '', !model && !(a && a.model) ? pick.effort : '');
     });
@@ -3636,7 +3643,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           const nm = a.name || a.id;
           Promise.resolve(access.config.deleteAgent(a.id)).then(ok => {
             if (ok === false) { notify('could not delete ' + String(nm).toUpperCase(), 'bad'); sfx('bad'); rerender('agents'); return; }
-            notify(String(nm).toUpperCase() + ' deleted — its work is archived', 'warn');
+            notify(agDeletedText(nm, ok), 'warn');
             sfx('bad');
             sel = 0;   // the deleted row is gone; land on the first surviving agent
             rerender('agents');
@@ -5411,7 +5418,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // hunting HERE, but this board only holds queued directives — finished routine/away runs are
       // readable sessions in COMMS and collectable on the OUTBOX. Shown only when the board is empty
       // (that's exactly when the hunt strands); openTerm('outbox') is the one-click door.
-      (streams.length ? '' : '<div class="win-note" style="margin-top:8px">Chats and scheduled runs show in COMMS, not here. Finished work is in <button type="button" class="lb-tx-btn" id="kb-outbox-link">▸ FILES &amp; REVIEWS</button>.' + (typeof EasyWork !== 'undefined' ? ' Need an idea? <button type="button" class="lb-tx-btn" data-ew-go="recipes">▸ RECIPES</button> has ready-made jobs.' : '') + '</div>');
+      (streams.length ? '' : '<div class="win-note" style="margin-top:8px">Chats and scheduled runs show in COMMS, not here. Finished work is in <button type="button" class="lb-tx-btn" id="kb-outbox-link">▸ FILES &amp; REVIEWS</button>.' + (typeof EasyWork !== 'undefined' ? ' Need an idea? <button type="button" class="lb-tx-btn" data-ew-go="recipes">▸ TASK LIBRARY</button> has ready-made jobs.' : '') + '</div>');
     // entrance motion belongs to USER-initiated opens only — a background data poke must not re-animate.
     // (body persists across rebuilds, so the class must be actively toggled both ways.)
     body.classList.toggle('kb-live-refresh', live);
@@ -5624,7 +5631,16 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   function visibleProviders() {
     return PROVIDERS.filter(p => !p.credits || creditsProv.state !== 'absent');
   }
-  function activeProv() { const h = H(); return (h && h.getProv && h.getProv()) || 'openrouter'; }
+  // SETTINGS › AI & MODELS shows and sets the STATION's provider and model, which are the Overseer's own (App.setStationProvider),
+  // whichever agent's chat is open. The live wire answers only where the Overseer's record leaves it open (before there is one, or
+  // an older save that kept its model there), and never while it holds the model of an open agent that has its own.
+  function stationBrain() {
+    const h = H(), app = typeof App !== 'undefined' && App ? App : {};
+    const hero = ((app.agents && app.agents()) || []).find(a => a.id === 'agent') || {}, open = app.currentAgent && app.currentAgent();
+    const live = !(open && open.id !== 'agent' && open.model) && h && h.getProv && h.getProv() || '', provider = hero.provider || live;
+    return { provider, model: hero.model || (live && live === provider && h.getModel && h.getModel()) || '' };
+  }
+  function activeProv() { return stationBrain().provider || 'openrouter'; }
   let codexStatusKnown = null;        // last /api/auth/codex/status truth: { connected, expired, reason }
   let codexConnectionChecking = false;
   // mask a secret to a provider-recognisable prefix + last 4 — the middle is NEVER emitted.
@@ -6018,23 +6034,22 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const h = H(); if (!h) return [];
     const out = [];
     const active = activeProv();
+    const modelOf = id => id === active ? stationBrain().model : '';   // a row names a model only while the station runs on it
     // Codex first when it's the live provider — an OAuth connection that carries a model but no API key.
     // A KNOWN-dead sign-in still gets its row (marked expired): the credentials exist on disk and the row is
     // where RE-SIGN-IN / DISCONNECT live — hiding it was the escape where the user had no recovery path.
-    if (codexConnected() || codexExpired()) out.push({ provider: 'codex', key: '', model: (h.getModel && h.getModel()) || '', oauth: true, expired: codexExpired() });
+    if (codexConnected() || codexExpired()) out.push({ provider: 'codex', key: '', model: modelOf('codex'), oauth: true, expired: codexExpired() });
     // the other keyless device-code sign-ins (grok/kimi) get the SAME additive row treatment as codex: a live or
-    // KNOWN-dead sign-in earns a row (that's where RE-SIGN-IN / DISCONNECT live). The model is only shown when the
-    // provider is actually active (truthful telemetry — getModel() is the active-provider model, not this row's).
+    // KNOWN-dead sign-in earns a row (that's where RE-SIGN-IN / DISCONNECT live).
     OAUTH_EXTRA.forEach(pid => {
       if (oauthProvConnected(pid) || oauthProvExpired(pid)) {
-        const activeModel = (h.getProv && h.getProv() === pid && h.getModel) ? (h.getModel() || '') : '';
-        out.push({ provider: pid, key: '', model: activeModel, oauth: true, expired: oauthProvExpired(pid) });
+        out.push({ provider: pid, key: '', model: modelOf(pid), oauth: true, expired: oauthProvExpired(pid) });
       }
     });
     // CLAUDE CODE holds no key: the user's own CLI owns the sign-in, so its row rides the CLI's truth (claudeCliSt
     // from `claude auth status`), never a stored credential. Through addProvider it needed BOTH the active provider
     // AND a saved key — i.e. it never listed (2026-10-02 report: "signed in, but not in the connected section").
-    if (claudeCliSt && claudeCliSt.loggedIn) out.push({ provider: 'claude-cli', key: '', model: active === 'claude-cli' && h.getModel ? (h.getModel() || '') : '', claude: true });
+    if (claudeCliSt && claudeCliSt.loggedIn) out.push({ provider: 'claude-cli', key: '', model: modelOf('claude-cli'), claude: true });
     // OpenRouter BYOK: desktop keeps the key in the OS keychain (getKey returns ''); configured() reports it's set.
     function addProvider(provider) {
       if (!provider || provider === 'claude-cli' || provider === 'antigravity' || isOAuthProvider(provider) || out.some(k => k.provider === provider)) return;   // ANTIGRAVITY holds no key: agy keeps its own sign-in
@@ -6048,7 +6063,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // whatever onboarding stored — and REMOVE-ing the last custom key stranded a still-active endpoint with no
       // editor. hasStoredCredential('custom') stays false for it (an endpoint is configuration, not a credential).
       const keylessEp = provider === 'custom' && !!(h.getBaseUrl && h.getBaseUrl('custom'));
-      if (set || keylessEp) out.push({ provider, key: h.getKey ? h.getKey(provider) : '', stored: !!set, baseUrl: h.getBaseUrl ? h.getBaseUrl(provider) : '', model: provider === active ? ((h.getModel && h.getModel()) || '') : '', local: provider === 'ollama' || provider === 'claude-cli' });
+      if (set || keylessEp) out.push({ provider, key: h.getKey ? h.getKey(provider) : '', stored: !!set, baseUrl: h.getBaseUrl ? h.getBaseUrl(provider) : '', model: modelOf(provider), local: provider === 'ollama' || provider === 'claude-cli' });
     }
     addProvider(active);
     if (active !== 'openrouter') addProvider('openrouter');
@@ -6156,7 +6171,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // An explicit open/close wins over automatic expansion for sign-in prompts.
   const provFoldOpen = new Map();
   function providerHeading() {
-    const h = H(), id = h && h.getProv && h.getProv();
+    const id = stationBrain().provider;
     const setup = id && (id === 'starnet' || (providerAcceptsKey(id) && cardOffersAdd(id))) && !keysFor(id).length
       ? selectedSetupLineHtml(id, provName(id), creditsProv.state) : '';
     return '<div class="set-choice-head"><span>AI PROVIDER</span>' + (setup ||
@@ -6206,7 +6221,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // ACTIVE is reserved for a selected model whose endpoint and credential (when applicable) were proven by
       // the credential check. Selection plus a model id is not evidence that a run can leave the station.
       // CLAUDE CODE has no key to verify: its sign-in is proven by the CLI (claudeCliSt) and its catalog by the probe
-      const runnable = !!(providerActiveProof(readiness, p.id) && p.id === active && h && h.getModel && h.getModel());
+      const runnable = !!(providerActiveProof(readiness, p.id) && p.id === active && stationBrain().model);
       const cls = codexDead ? 'avail expired' : (configured ? 'conn' : (p.live ? 'avail' : 'soon'));
       // E5: `connected` is KEY PRESENCE, not a verified live connection — a saved key can be revoked,
       // rate-limited, or wrong, and we haven't round-tripped it. Label it "KEY SAVED" (or SIGNED IN for
@@ -6300,7 +6315,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   function creditsProviderCard(p, pi, active) {
     const linked = creditsProv.state === 'linked';
     const saved = creditsProv.state === 'saved';
-    const runnable = !!(linked && p.id === active && H() && H().getModel && H().getModel());
+    const runnable = !!(linked && p.id === active && stationBrain().model);
     const cls = linked ? 'conn' : 'avail';
     const bal = (creditsProv.balanceUsd == null) ? null : fmtUsd(creditsProv.balanceUsd);
     const stat = linked
@@ -6497,11 +6512,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           const drop = (typeof CodexSignIn !== 'undefined') ? CodexSignIn.logout() : Harness.api.post('/api/auth/codex/logout').catch(() => null);
           Promise.resolve(drop).then(res => {
             // DISCONNECTED ONLY ON THE STATION'S YES: a logout it refused (or never answered) left the sign-in in force
-            if (!res || !res.ok) { notify('could NOT disconnect ChatGPT — ' + (res ? Harness.api.why(res) + '; it is still signed in' : 'the station did not answer; check PROVIDERS before trying again'), 'warn'); sfx('bad'); }
+            if (!res || !res.ok) { notify('could NOT disconnect ChatGPT — ' + (res ? Harness.api.why(res) + '; it is still signed in' : 'the station did not answer; check SYSTEM › SETTINGS › AI & MODELS before trying again'), 'warn'); sfx('bad'); }
             else {
               codexStatusKnown = { connected: false, expired: false, reason: '' };   // the sidecar just confirmed the drop
               if (typeof Harness !== 'undefined' && Harness.setDesktopConfigured) Harness.setDesktopConfigured('codex', false);
-              notify('disconnected ChatGPT — sign in again anytime from PROVIDERS', 'warn');
+              notify('disconnected ChatGPT — sign in again anytime from SYSTEM › SETTINGS › AI & MODELS', 'warn');
               sfx('bad');
               if (typeof ModelDock !== 'undefined' && ModelDock.reflect) ModelDock.reflect();
               if (typeof KeyCTA !== 'undefined' && KeyCTA.refresh) KeyCTA.refresh();
@@ -6521,11 +6536,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           if (engine) engine.cancel(); delete oauthCardFlow[pid];
           const drop = engine ? engine.logout() : Harness.api.post('/api/auth/' + pid + '/logout').catch(() => null);
           Promise.resolve(drop).then(res => {
-            if (!res || !res.ok) { notify('could NOT disconnect ' + provName(pid) + ' — ' + (res ? Harness.api.why(res) + '; it is still signed in' : 'the station did not answer; check PROVIDERS before trying again'), 'warn'); sfx('bad'); }
+            if (!res || !res.ok) { notify('could NOT disconnect ' + provName(pid) + ' — ' + (res ? Harness.api.why(res) + '; it is still signed in' : 'the station did not answer; check SYSTEM › SETTINGS › AI & MODELS before trying again'), 'warn'); sfx('bad'); }
             else {
               oauthStatus[pid] = { connected: false, expired: false, reason: '' };   // the sidecar just confirmed the drop
               if (typeof Harness !== 'undefined' && Harness.setDesktopConfigured) Harness.setDesktopConfigured(pid, false);
-              notify('disconnected ' + provName(pid) + ' — sign in again anytime from PROVIDERS', 'warn');
+              notify('disconnected ' + provName(pid) + ' — sign in again anytime from SYSTEM › SETTINGS › AI & MODELS', 'warn');
               sfx('bad');
               if (typeof ModelDock !== 'undefined' && ModelDock.reflect) ModelDock.reflect();
               if (typeof KeyCTA !== 'undefined' && KeyCTA.refresh) KeyCTA.refresh();
@@ -6709,21 +6724,22 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           fetch('/api/auth/' + p + '/models', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
             const list = (j && Array.isArray(j.models)) ? j.models : [];
             const ids = list.map(m => String((m && m.id) || m || '')).filter(Boolean);
-            const cur = (h.getModel && h.getModel()) || '';
-            if (!ids.length || ids.indexOf(cur) !== -1) return;     // no catalog truth, or already valid — leave it
-            if ((h.getProv && h.getProv()) !== p) return;           // pick moved on — don't clobber
+            const now = stationBrain();
+            if (!ids.length || ids.indexOf(now.model) !== -1) return;     // no catalog truth, or already valid — leave it
+            if (now.provider !== p) return;           // pick moved on — don't clobber
             const def = (j && j.default) || ids[0];
-            if (!def || !h.setModel) return;
-            h.setModel(def);
+            if (!def) return;
+            App.setStationProvider(p, String(def));
             notify('model → ' + def + ' (from the ' + provName(p) + ' catalog — your old model belongs to another provider)', 'good');
             if (typeof ModelDock !== 'undefined' && ModelDock.reflect) ModelDock.reflect();
+            if (typeof Chat !== 'undefined' && Chat.refreshIdBar) Chat.refreshIdBar();
             rerender('settings');
           }).catch(() => {});
         }
         // Repaint AND revalidate for every non-OAuth switch. ModelDock uses only a successful live catalog to
         // map a direct-vendor id to its routed equivalent (or clear a truly absent stale id). OAuth providers
         // keep their account-specific defaulting path above.
-        if (!isOAuthProvider(p) && typeof ModelDock !== 'undefined' && ModelDock.reconcile) ModelDock.reconcile().catch(() => ModelDock.reflect && ModelDock.reflect());
+        if (!isOAuthProvider(p) && typeof ModelDock !== 'undefined' && ModelDock.stationPicked) ModelDock.stationPicked(p).catch(() => ModelDock.reflect && ModelDock.reflect());
         else if (typeof ModelDock !== 'undefined' && ModelDock.reflect) ModelDock.reflect();
         notify('selected ' + provName(p) + ' provider', 'good');
         sfx('click');
@@ -7547,10 +7563,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // the usage calendar is read again with every spend read (a settled run un-hides it at once, not at the next SETTINGS open),
     // and it is told how many unknown charges this page lists, so it can say truthfully why it is hidden
     const usageBoard = body.querySelector('#usage-board');
-    const readUsage = (open) => {
+    const readUsage = (open, quiet) => {
       if (!usageBoard || typeof EasyUsage === 'undefined') return;
       if (open != null) usageBoard._open = open;
-      EasyUsage.mount(usageBoard);
+      EasyUsage.mount(usageBoard, quiet);
     };
     let loaded = false;
     // what each input was last painted with (+ whether that value was saved here) and the env defaults: SAVE posts only
@@ -7558,6 +7574,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     let painted = {}, paintedEnv = {};
     const enable = value => { if (saveBtn) saveBtn.disabled = !value; if (resetBtn) resetBtn.disabled = !value; };
     enable(false);
+    const paintSpent = (st) => {
+      const today = fmtUsd(st && st.spentToday), life = fmtUsd(st && st.lifetime);
+      const runs = (st && typeof st.runs === 'number') ? st.runs : 0;
+      spendEl.innerHTML = '<span class="bg-stat"><span class="bg-stat-k">SPENT TODAY</span><b>' + today + '</b></span>' +
+        '<span class="bg-stat"><span class="bg-stat-k">LIFETIME</span><b>' + life + '</b><span class="dim">' + runs + ' run' + (runs === 1 ? '' : 's') + '</span></span>';
+      spendEl.classList.toggle('bg-stats', true);
+    };
     // paint the inputs + spend readout + reset visibility from a /api/budget/status payload.
     const paint = (st) => {
       if (!st || !st.caps || !BG_KEYS.every(k => typeof st.caps[k] === 'number' && Number.isFinite(st.caps[k]) && st.caps[k] >= 0)) throw new Error('invalid budget response');
@@ -7634,13 +7657,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
               // only for an item that can sit inside the day (e9bffd538: one older than 24 hours pauses nothing)
               '. Limits you chose refuse paid calls until this is settled; the shipped daily limit counts it at its estimate, and pauses routines and other unattended work while the charge is from the last 24 hours. Settle ' + (open === 1 ? 'it' : 'each') + ' below.' + floor
             : 'Spend history unavailable — the spend record could not be read, so your spending limits can’t be checked. Restart StarNet; if this stays, the spend files in your workspaces folder are damaged.';
-      } else if (spendEl) {
-        const today = fmtUsd(st && st.spentToday), life = fmtUsd(st && st.lifetime);
-        const runs = (st && typeof st.runs === 'number') ? st.runs : 0;
-        spendEl.innerHTML = '<span class="bg-stat"><span class="bg-stat-k">SPENT TODAY</span><b>' + today + '</b></span>' +
-          '<span class="bg-stat"><span class="bg-stat-k">LIFETIME</span><b>' + life + '</b><span class="dim">' + runs + ' run' + (runs === 1 ? '' : 's') + '</span></span>';
-        spendEl.classList.toggle('bg-stats', true);
-      }
+      } else if (spendEl) paintSpent(st);
       paintUnsettled(st);
       paintPools(st);
       readUsage(Array.isArray(st.unsettled) ? st.unsettled.length : 0);
@@ -7817,9 +7834,22 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         poolsEl.appendChild(row);
       }
     };
-    const refresh = () => Harness.api.get('/api/budget/status').then(paint)
-      .catch(() => { loaded = false; enable(false); if (spendEl) spendEl.textContent = 'spend unavailable'; readUsage(); });   // never paint an error body as $0 spend
+    let spendRead = 0;   // only the newest read draws: an answer that set out before a settle or a save never lands on top of it
+    const refresh = () => { const n = ++spendRead; return Harness.api.get('/api/budget/status').then(st => { if (n === spendRead) paint(st); })
+      .catch(() => { if (n !== spendRead) return; loaded = false; enable(false); if (spendEl) spendEl.textContent = 'spend unavailable'; readUsage(); }); };   // never paint an error body as $0 spend
     refresh();   // paint() reads the usage calendar too (readUsage), so the two are never out of step
+    // USAGE left open follows the work: a run that ends is in SPENT TODAY and the calendar without reopening the page. Only those two:
+    // a limit being typed stays, and while a charge is unknown the page keeps what it says until it is settled.
+    let quietRead = 0;
+    if (U.follow) ownLive(form, 'usage-live', U.follow(form, ['agent.run.end'], () => {
+      if (!loaded || !spendEl || !spendEl.classList.contains('bg-stats')) return;
+      const n = spendRead, q = ++quietRead;
+      Harness.api.get('/api/budget/status').then(st => {
+        const acc = st && st.accounting;
+        if (n !== spendRead || q !== quietRead || !st || (acc && (!acc.complete || !acc.durable))) return;
+        paintSpent(st); readUsage(0, true);
+      }).catch(() => {});
+    }, () => U.selecting(spendEl) || U.selecting(usageBoard)).stop);
     if (saveBtn) saveBtn.addEventListener('click', () => {
       if (!loaded) return;
       const payload = {};
@@ -8630,19 +8660,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         return '<button class="set-theme ' + (cur === v ? 'sel' : '') + '" aria-pressed="' + (cur === v ? 'true' : 'false') + '" data-ts="' + v + '" title="' + title + '">' + name + '</button>';
       }).join('') +
       '</div>' +
-      // SESSION ROWS — what one row of the SESSIONS rail is allowed to say. Sits with TEXT SIZE
+      // SESSION ROWS — what one row of the list Search opens is allowed to say (chats under an agent have one look). Sits with TEXT SIZE
       // because it is the same kind of dial: how much of a fixed-width rail one entry may spend.
-      '<div class="set-row"><span class="dim">CHAT ROWS</span></div>' +
+      '<div class="set-row"><span class="dim">CHAT ROWS IN SEARCH</span></div>' +
       '<div class="set-themes" id="set-sessionrow">' +
       EasyPanel.choices('srow', ROW_STEPS, resolveSessionRow(s.sessionRow)) +
-      '</div>' +
-      // The six launchers stay fixed. This preference controls progressive system discovery.
-      '<div class="set-row"><span class="dim">STATION DOCK</span></div>' +
-      '<div class="set-themes" id="set-stationdock">' +
-      [['staged', 'GROW WITH ME'], ['all', 'SHOW EVERYTHING']].map(([v, name]) => {
-        const cur = (typeof Systems !== 'undefined' && Systems.staged && Systems.staged()) ? 'staged' : 'all';
-        return '<button class="set-theme ' + (cur === v ? 'sel' : '') + '" aria-pressed="' + (cur === v ? 'true' : 'false') + '" data-sdock="' + v + '">' + name + '</button>';
-      }).join('') +
       '</div>' +
       // HINTS (hint.js) — the glossary bubble on hover; once the station's words are familiar it can go quiet.
       '<label class="set-row"><input type="checkbox" id="set-hints" ' + (s.hints ? 'checked' : '') + '> HINTS <span class="dim">— explain station terms when you hover them</span></label>' +
@@ -8733,7 +8755,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // stays hidden in a plain browser, where there is no binary to prove). Populated in wireDiagnostics().
       '<div id="diag-build" class="dim" style="margin-top:6px;font-size:11px" hidden></div>' +
       '<h4 class="ms-h">ABOUT</h4>' +
-      '<p class="set-about">STARNET — gamified AI-agent harness.<br>Theme, display & audio preferences are saved locally on this machine. Manage planned tasks under WORK › TASKS and saved conversations under SESSIONS in COMMS.</p>';
+      '<p class="set-about">STARNET — gamified AI-agent harness.<br>Theme, display & audio preferences are saved locally on this machine. Manage planned tasks under WORK › TASKS and saved conversations under each agent in CREW.</p>';
 
     // Keep every control mounted and reachable; group existing nodes without replacing their IDs.
     function arrangeSettingsPane(el) {
@@ -8991,16 +9013,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     wireChoice('screen-style', 'screenStyle', resolveScreenStyle, applyScreenStyle);
     wireChoice('glass', 'crtGlass', resolveGlass);
     wireChoice('srow', 'sessionRow', resolveSessionRow);
-    // STATION DOCK chips — the mode lives in systems.js (its own store); switching never takes a button away
-    const sdChips = host.querySelectorAll('#set-stationdock [data-sdock]');
-    sdChips.forEach(b => b.addEventListener('click', () => {
-      if (typeof Systems === 'undefined') return;
-      if (b.dataset.sdock === 'all') Systems.showEverything(); else Systems.growWithMe();
-      sfx('click');
-      const cur = Systems.staged() ? 'staged' : 'all';
-      sdChips.forEach(x => { const on = x.dataset.sdock === cur; x.classList.toggle('sel', on); x.setAttribute('aria-pressed', on ? 'true' : 'false'); });
-      flashSaved(appMsg());
-    }));
     // TEXT SIZE chips — instant-apply + persist, same idiom as the theme row above.
     const tsChips = host.querySelectorAll('#set-textsize [data-ts]');
     const syncTextSize = () => tsChips.forEach(x => {
@@ -10070,6 +10082,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // pass (good/gold/warn/bad, plus legacy 'error'→bad). No severity is invented where the caller
   // gave none — an empty cls stays 'info' (a dim edge + a quiet ▸). Each maps to a lead glyph.
   const SEV_GLYPH = { bad: '✗', warn: '⚠', good: '✓', gold: '★', info: '▸' };
+  const SEV_SAID = { bad: 'Failed', warn: 'Warning' };   // what a screen reader says for the lamp
   function severityOf(cls) {
     const c = String(cls || '').trim().toLowerCase();
     if (c === 'error' || c === 'bad' || c === 'fail') return 'bad';
@@ -10285,6 +10298,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const hasAction = !!(opts && typeof opts.onClick === 'function');
     const dwell = hasAction ? 10000 : sev === 'bad' ? 6500 : 4200;
     const cut = splitToastLabel(text);
+    cut.body = cut.body.replace(/^[✓✕✗⚠]\s+/, '');   // the lamp beside the words is the mark: one, not two
     const t = mkEl('div', 'toast' + (cls ? ' ' + cls : '') + ' sev-' + sev + (cut.label ? ' labeled' : '') + (swapped ? ' swap' : ''));
     if (toastKey) t.dataset.toastKey = toastKey;
     // The dwell rail drains over exactly `dwell` — the card SHOWS how long it has left rather than
@@ -10293,7 +10307,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // message text rides its own node so the ASCII decode below can target JUST the message —
     // the severity lamp, label and stamp stay stable (a scrambling clock would read as broken).
     t.innerHTML =
-      '<i class="toast-lamp" aria-hidden="true">' + esc(SEV_GLYPH[sev]) + '</i>' +
+      '<i class="toast-lamp" ' + (SEV_SAID[sev] ? 'role="img" aria-label="' + SEV_SAID[sev] + '"' : 'aria-hidden="true"') + '>' + esc(SEV_GLYPH[sev]) + '</i>' +
       '<div class="toast-body">' +
         (cut.label ? '<span class="toast-kind">' + esc(cut.label) + '</span>' : '') +
         '<div class="toast-txt">' + esc(cut.body) + '</div>' +
@@ -11667,7 +11681,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
        used to fill the first screen of PROGRESS before any progress. It is now one of the page's folds, with the same
        recipe as Outcome metrics / Agent mastery below it, and its count stays on the strip. Nothing is removed: every
        tile, the bar and SHOW EVERYTHING are inside. It opens itself while it has something to say (a system not in the
-       dock yet, or one that just came online, which is where the NEW SYSTEM ONLINE door lands); once every system is
+       dock yet, or one that just came online, marked NEW); once every system is
        online it rests closed. A fold the Commander opened or closed by hand stays that way across repaints. */
     const fresh = s.list.some(x => x.fresh);
     const openNow = fresh || (sysFoldUser != null ? sysFoldUser : s.online < s.total);
@@ -11692,7 +11706,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (strip) strip.addEventListener('click', ev => { if (!ev.defaultPrevented) sysFoldUser = !root.open; });
     root.querySelectorAll('.q-sys').forEach(b => b.addEventListener('click', () => { sfx('click'); Systems.openSystem(b.dataset.sys); }));
     const all = root.querySelector('.q-sys-all');
-    if (all) all.addEventListener('click', () => { sfx('click'); Systems.showEverything(); notify('All features marked as discovered. Change this in SETTINGS › LOOK & SOUND › STATION DOCK.', '', undefined, { transient: true }); });
+    if (all) all.addEventListener('click', () => { sfx('click'); Systems.showEverything(); notify('All features marked as discovered.', '', undefined, { transient: true }); });
   }
   // repaint ONLY the systems block of an open quest log — never the whole window (drafts live there)
   function refreshSystems() {
@@ -12808,7 +12822,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // dom + format primitives
     esc, mkEl, sfx, clock, ts, fmtRel,
     // hud + window plumbing
-    notify, settleNotifs, waitingNotifKeys, seenSession, toast, mountConsole, rerender, invalidate, scopeOf, sectionsOf, openTerm, openSignIn, navigateWork, workConversation,
+    notify, settleNotifs, waitingNotifKeys, seenSession, toast, mountConsole, rerender, invalidate, scopeOf, ownLive, sectionsOf, openTerm, openSignIn, navigateWork, workConversation,
     // deep-link a missing capability object into the REAL placement surface (clear this console,
     // open BUILD MODE, arm its palette on the exact prop). The TOOLSETS pane's inert rows use it, so a row
     // that diagnoses "no dish on station" can also cure it. Shared, never re-implemented: an auto-place
@@ -13115,7 +13129,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // selected portrait through Chat's identity-only path; never reload the transcript.
     if (typeof Chat !== 'undefined' && Chat.refreshIdBar) Chat.refreshIdBar();
     if (open.agents) rerender('agents');
-    if (open.workflows?.querySelector('.ws-pick') && typeof WorkflowsWindow !== 'undefined') WorkflowsWindow.refresh();
+    // an open agent picker lists the new crew at once; any other page of Work follows a rename or a removal
+    if (open.workflows && typeof WorkflowsWindow !== 'undefined') { if (open.workflows.querySelector('.ws-pick')) WorkflowsWindow.refresh(); else WorkflowsWindow.crewChanged?.(); }
     if (open.automation) rerender('automation');   // the ROUTINES lane's create form shows the roster
     // SETTINGS ▸ PERMISSIONS paints one APPROVAL row per crew member. Repaint just that list (never a
     // whole-panel rerender, which would wipe a half-typed budget/key field) so a summon or delete can't

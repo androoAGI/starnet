@@ -269,11 +269,12 @@
       try {
         const row = await readChat(source, false);
         if (!b.isConnected || Workstreams.activeId() !== source.streamId) return;
-        if (!open(row)) StationUI.notify('Could not verify this completed reply. Pick a finished result in Deliverables.', 'warn');
+        if (!open(row)) StationUI.notify('Could not verify this completed reply. Pick a finished result in WORK › RESULTS › FILES & REVIEWS.', 'warn');
       } catch (_) { StationUI.notify('Could not load this run. Try again.', 'warn'); }
       finally { b.disabled = false; }
     };
     el.appendChild(b);
+    if (el.querySelector(':scope > .cmsg-head')) el.classList.add('repeat-row');   // the key sits beside the header (comms-layout.css)
   }
 
   function placement(plan, room, esc) {

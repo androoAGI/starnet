@@ -67,6 +67,9 @@ function startMock() {
           // LIVE, so an instant reply would finish before the pose could be observed at all.
           return setTimeout(() => sse(res, say('Orbital relay is nominal. Reported.')), 8000);
         }
+        // the station's own background asks (quests, memory, titles) carry no tools. They must never spend the one settled brief:
+        // the boot's goals refresh once took it, so the lead's delegation was held by the brief gate and no worker ran.
+        try { if (!(JSON.parse(body).tools || []).length) return sse(res, say('NONE')); } catch (_) {}
         if (!seen.brief) {   // the host gates consequential tools behind a settled Task Brief
           seen.brief++;
           return sse(res, call('call_b', 'brief_proceed', {
@@ -120,7 +123,10 @@ try {
   if (!(await waitDevReady(cdp, evalJS, { tries: 30, url: APP }))) throw new Error('never reached the in-game floor');
   await evalJS(cdp, `(() => { window.__RAF = 0; const t = () => { window.__RAF++; requestAnimationFrame(t); }; requestAnimationFrame(t); return 1; })()`);
   await sleep(1000);
-  ck('booted to the live floor with rAF running', Number(await evalJS(cdp, 'window.__RAF')) > 10);
+  const raf0 = Number(await evalJS(cdp, 'window.__RAF'));   // the first second is the busiest one: count the frames after it
+  await sleep(2000);
+  const raf1 = Number(await evalJS(cdp, 'window.__RAF'));
+  ck('booted to the live floor with rAF running', raf1 - raf0 > 10, 'first second ' + raf0 + ', next two ' + (raf1 - raf0));
   const before = JSON.parse(await evalJS(cdp, `JSON.stringify({ props: Build.__test__.station().props().length, desks: Build.__test__.station().props().filter(p => p.t === 'desk').map(p => p.agentId || '-'), bodies: window.__SKYNET_TEST__.bodies().map(b => b.id) })`));
   // the 0.13 starter station carries more than the desk (cabinet, server cart, dish, workbench, studio, plants): the rule is ONE desk, the hero's
   ck('baseline: the hero alone, with its starter desk', before.bodies.length === 1 && before.desks.length === 1 && before.desks[0] === 'agent', J(before));

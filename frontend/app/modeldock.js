@@ -357,6 +357,9 @@ const ModelDock = (() => {
     const next = catalogEquivalent(current, p, list);
     const picked = next && list.find(m => m && m.id === next);
     const effort = picked ? clampEffortForModel(currentEffort(), picked) : currentEffort();
+    // an open agent that follows the station has no model of its own: the one that went is the Overseer's
+    const open = typeof App !== 'undefined' && App.currentAgent ? App.currentAgent() : null;
+    if (open && open.id !== 'agent' && !open.model && App.setStationProvider) return settleStation(p, current, next);
     if (typeof Harness !== 'undefined' && Harness.setProv) Harness.setProv(p);
     if (typeof Harness !== 'undefined' && Harness.setModel) Harness.setModel(next);
     if (picked && typeof Harness !== 'undefined' && Harness.setReasoningEffort) Harness.setReasoningEffort(effort);
@@ -367,6 +370,28 @@ const ModelDock = (() => {
       reason: next ? 'catalog_reconcile' : 'catalog_unavailable',
       previousModel: current
     });
+  }
+
+  // The station's model `was` is not in p's confirmed list: it becomes `next` ('' = none), on the Overseer, and is said once.
+  function settleStation(p, was, next) {
+    App.setStationProvider(p, next);
+    if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify(next
+      ? 'MODEL UPDATED: ' + was + ' → ' + next + ' (confirmed in ' + providerLabel(p) + ')'
+      : 'MODEL UNAVAILABLE: ' + was + ' is not in the ' + providerLabel(p) + ' catalog — pick a model to continue', next ? 'good' : 'warn');
+    if (typeof Chat !== 'undefined' && Chat.refreshIdBar) Chat.refreshIdBar();
+    if (typeof StationUI !== 'undefined' && StationUI.invalidate) StationUI.invalidate('settings');
+  }
+
+  /* Provider `p` was picked for the STATION (SETTINGS › AI & MODELS, the banner's free local model). The model is the Overseer's,
+     so it is settled here whichever chat is open: the same model under p's own name for it, or none when p's confirmed list does
+     not have it. A list that could not be confirmed changes nothing. Then every list is read as after any switch. */
+  async function stationPicked(p) {
+    p = normalizeProvider(p);
+    const list = await fetchProviderModels(p, false);
+    const hero = (typeof App !== 'undefined' && App.agents ? App.agents() : []).find(a => a.id === 'agent');
+    const was = hero && normalizeProvider(hero.provider) === p ? String(hero.model || '') : '';
+    if (was && catalogState[p] && catalogState[p].confirmed && !list.some(m => m && m.id === was)) settleStation(p, was, catalogEquivalent(was, p, list));
+    return fetchModels(false);
   }
 
   function providerEnabled(p) {
@@ -1094,6 +1119,7 @@ const ModelDock = (() => {
     init,
     refresh: () => fetchModels(true),
     reconcile: () => fetchModels(false),
+    stationPicked,
     reflect,
     open: openDock,   // programmatic open — the model_not_found error door lands here (the PRIMARY model picker; Settings→MODELS is only the fallback chain)
     close: closeDock,

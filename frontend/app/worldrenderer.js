@@ -54,7 +54,16 @@ const WorldRenderer = (() => {
     const color = base + value*(steel+(amber-steel)*warm) + .46*(channel-luma) + .12*channel*channel;
     return Math.max(0, Math.min(255, Math.round(255*(.10*luma+.90*(color+(channel-color)*keep)))));
   }
+  // Neighbouring pixels repeat, so each colour is worked out once while it stays in this small table. Same result, a third of the time.
+  const nightFrom = new Uint32Array(65536), nightTo = new Uint32Array(65536);
   function nightPixel(pixel) {
+    pixel >>>= 0;
+    const slot = Math.imul(pixel, 2654435761) >>> 16;
+    if (nightTo[slot] && nightFrom[slot] === pixel) return nightTo[slot];
+    nightFrom[slot] = pixel;
+    return nightTo[slot] = nightColour(pixel);
+  }
+  function nightColour(pixel) {
     const r=(pixel&255)/255, g=((pixel>>>8)&255)/255, b=((pixel>>>16)&255)/255;
     const y=.253*r+.656*g+.091*b, v=Math.max(0,y*1.38-.052)-.87*Math.max(0,y-.43);
     const warm=smooth((r-b+.018)/.198), s=smooth((v-.1)/.5), a=smooth((v-.2)/.59);

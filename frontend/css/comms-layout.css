@@ -230,7 +230,9 @@ html body.vx.glass-demo:not(.hud-mode):not(.vx-b) #screen-game.active #chat-pane
          On touch and small panels the action stays visible below the text. */
       @media (hover: hover) and (pointer: fine) {
         @container vx-comms (min-width: 400px) {
-          &.agent:not(.ts-repeat):has(> .cmsg-head):has(> .cmsg-repeat) {
+          /* .repeat-row (repeatwork.js) = the row holds a header and this key. A class, never :has(): "every child but these" after
+             a :has() re-styles the whole page on any change. Written twice to weigh what the two :has() it replaced weighed. */
+          &.agent.repeat-row.repeat-row:not(.ts-repeat) {
             display: grid;
             grid-template-columns: minmax(0, 1fr) auto;
             & > .cmsg-head { grid-area: 1 / 1; padding-right: 6px; }

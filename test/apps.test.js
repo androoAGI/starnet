@@ -16,7 +16,7 @@ const path = require('path');
 const os = require('os');
 const vm = require('node:vm');
 const crypto = require('crypto');
-const { makeApps, slugify } = require('../sidecar/apps.js');
+const { makeApps, slugify, refreshBlock } = require('../sidecar/apps.js');
 const { makeAppTools, toolNames } = require('../sidecar/tools/builtin/apps.js');
 const { makePluginLoader, _internals } = require('../sidecar/plugins.js');
 const { makePluginStore } = require('../sidecar/plugin-surface.js');
@@ -127,6 +127,40 @@ const throwsMsg = async (fn) => { try { await fn(); return ''; } catch (e) { ret
     cron.scheduler = () => ({ enabled: true, degraded: true });
     A.eq((await apps.describe(a.id)).schedule.nextFireAt, null, 'degraded storage holds an armed app routine');
     A.eq((await apps.describe(a.id)).schedule.held, 'degraded', 'app names the storage hold');
+    // AN OUTSIDE AGENT (Antigravity) HAS NONE OF THE APP TOOLS: a refresh that would run on it is not started, and the app says why
+    delete cron.scheduler;   // armed, nothing held
+    const REG = require('../sidecar/providers/registry.js');
+    const why = refreshBlock(job, REG.getProviderProfile('antigravity'), 'ULTRON');
+    A.ok(/^ULTRON runs on Antigravity, which cannot refresh StarNet apps\. Give ULTRON another model/.test(why), 'a refresh on an outside agent is refused in words: ' + why);
+    A.eq([refreshBlock(job, REG.getProviderProfile('openrouter'), 'ULTRON'), refreshBlock({ id: 'other', meta: null }, REG.getProviderProfile('antigravity'), 'ULTRON')], ['', ''], 'any other model refreshes, and a routine that is no app\'s refresh is not touched');
+    cron.blocked = (j) => (j.id === 'job1' ? why : '');
+    const blockedApp = await apps.describe(a.id);
+    A.eq(blockedApp.schedule.blocked, why, 'the listing carries the reason for as long as it holds');
+    {
+      const page = require('./helpers/apps-page.js').appsPage({ routinesOn: true, apps: [blockedApp] });
+      await page.ui.load();
+      A.ok(/refreshes every 24h — skipped for now: ULTRON runs on Antigravity/.test(page.ui._test.statusOf(blockedApp)), 'the app\'s own status line says it: ' + page.ui._test.statusOf(blockedApp));
+    }
+    delete cron.blocked;
+    A.eq((await apps.describe(a.id)).schedule.blocked, '', 'and it is gone with the reason');
+    {
+      // the APPS window, with an Overseer on Antigravity: said before anything is made or sent, and the typed words stay
+      const crew = [{ id: 'agent', name: 'ULTRON', provider: 'antigravity', model: 'gemini-4-neon-high' }, { id: 'nova', name: 'NOVA', provider: 'openrouter', model: 'x/y' }, { id: 'iris', name: 'IRIS', model: '' }];
+      const page = require('./helpers/apps-page.js').appsPage({ routinesOn: true, apps: [blockedApp] }, { crew });
+      await page.ui.load();
+      const said = await throwsMsg(() => page.ui.create('Habit Tracker', 'track my habits'));
+      A.ok(/^ULTRON runs on Antigravity, which cannot build or change StarNet apps\. Give ULTRON another model/.test(said), 'NEW APP says it: ' + said);
+      A.eq([page.posts, page.sent], [[], []], 'nothing was created and nothing was sent');
+      const ch = page.ui.change(a.id, 'make it blue');
+      A.ok(ch.ok === false && ch.state === 'blocked' && /ULTRON runs on Antigravity/.test(ch.error) && !page.sent.length, 'the bar under an app says the same: ' + JSON.stringify(ch));
+      page.link(a.id, 'nova');
+      A.eq([page.ui.change(a.id, 'make it blue').ok, page.sent.length], [true, 1], 'an app whose chat another agent holds is that agent\'s: sent');
+      page.link(a.id, 'iris');
+      A.eq(page.ui.change(a.id, 'make it blue').state, 'blocked', 'an agent with no model of its own follows the Overseer');
+      crew[0].provider = 'openrouter'; crew[0].model = 'x/y';
+      await page.ui.create('Habit Tracker', 'track my habits').catch(() => null);
+      A.eq(page.posts, ['/api/apps'], 'another model for the Overseer: the build goes out as before');
+    }
     delete cron.scheduler; armed = false;
     await apps.schedule(a.id, { every: 'every 6h', task: 'again' });
     A.ok(!jobs.has('job1') && jobs.has('job2'), 'rescheduling replaces the routine (never two)');

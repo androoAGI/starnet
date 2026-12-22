@@ -80,7 +80,7 @@ const EasyPlay = (() => {
   const MANUAL = [
     { id: 'start', icon: 'flag', name: 'START HERE', line: 'Your first job, in one minute', qa: [
       ['How do I get an agent to do something?', 'Type what you want in COMMS, the chat on the right, and press Enter. Say what to work from and what the finished result looks like.', { open: 'comms', label: 'GO TO COMMS' }],
-      ['What should I ask for first?', 'Try: “Turn these notes into a checklist for tomorrow.” Paste your notes after it. Or start a ready-made job.', { go: 'recipes', label: 'OPEN RECIPES' }],
+      ['What should I ask for first?', 'Try: “Turn these notes into a checklist for tomorrow.” Paste your notes after it. Or start a ready-made job.', { go: 'recipes', label: 'OPEN TASK LIBRARY' }],
       ['How do I know what the agent is doing?', 'Watch COMMS. It shows the reply and every tool the agent uses. If it asks you something, answer there.', null],
       ['Can I see the quick tour again?', 'Yes. It takes a minute and you can leave it at any time.', { replay: true, label: 'REPLAY QUICK TOUR' }]
     ] },
@@ -94,7 +94,7 @@ const EasyPlay = (() => {
       ['How do I add another agent?', 'Open CREW › RECRUIT and pick a class. It joins your station as its own agent, with its own memory.', { go: 'recruit', label: 'OPEN RECRUIT' }],
       ['How do I change what an agent is like?', 'Open CREW › AGENTS. Its dossier holds its name, instructions, model and access.', { open: 'agents', label: 'INSPECT CREW' }],
       ['Can I talk instead of type?', 'Yes. Use the microphone in COMMS. Voices are chosen in SYSTEM › SETTINGS › LOOK & SOUND.', { go: 'settings-look', label: 'OPEN LOOK & SOUND' }],
-      ['How much can an agent do without asking me?', 'SYSTEM › SETTINGS › PERMISSIONS decides what runs without asking. FULL POWER covers the whole computer.', { go: 'settings-permissions', label: 'OPEN PERMISSIONS' }]
+      ['How much can an agent do without asking me?', 'SYSTEM › SETTINGS › PERMISSIONS decides what runs without asking. FULL ACCESS covers the whole computer.', { go: 'settings-permissions', label: 'OPEN PERMISSIONS' }]
     ] },
     { id: 'work', icon: 'doc', name: 'YOUR WORK', line: 'Find results, repeat jobs and create apps', qa: [
       ['Where does finished work go?', 'Open WORK › RESULTS › FILES & REVIEWS to check finished work. Choose OPEN to see a file.', { go: 'deliverables', label: 'OPEN FILES & REVIEWS' }],
@@ -116,7 +116,7 @@ const EasyPlay = (() => {
     { id: 'fix', icon: 'search', name: 'SOMETHING IS WRONG', line: 'Quick checks when the station stalls', qa: [
       ['An agent says a tool is missing.', 'Check the agent in CREW › AGENTS, then its abilities in CONNECT › ABILITIES.', { go: 'abilities', label: 'OPEN ABILITIES' }],
       ['My conveyor line does nothing.', 'In BUILD MODE check the INBOX source, the agent assigned to each step, each agent’s home desk and the belt connections.', { chapter: 'HELP', label: 'READ: HELP' }],
-      ['I cannot find a result.', 'Find the chat in COMMS › Sessions and the files in WORK › RESULTS › FILES & REVIEWS. Open APPS for apps your crew built.', { go: 'deliverables', label: 'OPEN FILES & REVIEWS' }]
+      ['I cannot find a result.', 'Find the chat under its agent in CREW, or use Search above the crew. Files are in WORK › RESULTS › FILES & REVIEWS. Open APPS for apps your crew built.', { go: 'deliverables', label: 'OPEN FILES & REVIEWS' }]
     ] }
   ];
   function doorHtml(d) {

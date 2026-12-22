@@ -122,7 +122,7 @@ function makeAwakening(deps) {
       a.systemPrompt = system();
       r = await st.post('/api/roster', { agents: [rowOf(a)], updatedAt: now() }, 15000);
       ctx.fullDropped = true;
-      await io.say([seg('full power was not given: it is confirmed at the desk, and this terminal could not confirm it. ' + a.name + ' asks first for now — give it Full power in the StarNet window (the agent’s settings).', 44, 300)], { who: 'STARNET' });
+      await io.say([seg('full access was not given: it is confirmed at the desk, and this terminal could not confirm it. ' + a.name + ' asks first for now — give it Full Access in the StarNet window (the agent’s settings).', 44, 300)], { who: 'STARNET' });
     }
     if (!(ok(r) && r.json && r.json.ok !== false)) throw new Error('the station did not take the roster' + ((r.json && r.json.error) ? ': ' + r.json.error : r.error ? ' (' + r.error + ')' : ' (HTTP ' + r.status + ')'));
     if (io.roster) io.roster([{ agentId: a.id, name: a.name, model: a.model, provider: a.provider, skin: a.skin }]);
@@ -269,7 +269,7 @@ function makeAwakening(deps) {
     await io.say([seg('how much can ' + name + ' do without asking you?', 46, 0)], { who: 'STARNET' });
     const ap = await io.ask({ options: [
       { label: 'Ask for approval — stops to check with you before it writes, runs, or reaches out', value: 'ask' },
-      { label: 'Full power — uses the whole local computer without approval prompts', value: 'full' }
+      { label: 'Full Access — uses the whole local computer without approval prompts', value: 'full' }
     ] });
     return { name, personaId: persona ? persona.id : M.Personas.DEFAULT_ID, persona, approval: ap.value === 'full' ? 'full' : 'ask' };
   }
@@ -723,7 +723,7 @@ function makeAwakening(deps) {
     try { r = ctx.station.replaceLayout(M.StationTemplates.build(pick.id, M.WorldModel, M.PropSprites, ctx.station.doc()._nid + 100)); } catch (_) { r = null; }
     if (r && r.ok) await persist();
     await io.say([seg(r && r.ok
-      ? 'done. the ' + pick.name.toLowerCase() + ' is built, and its line is waiting for a crew: WORK › AUTOMATE › WORKFLOWS walks you through who works each step.'
+      ? 'done. the ' + pick.name.toLowerCase() + ' is built, and its line is waiting for a crew: WORK walks you through who works each step.'
       : 'i couldn’t build that station here, so we’ll keep one room. you can try again in BUILD MODE › Presets.', 44, 360)]);
   }
 

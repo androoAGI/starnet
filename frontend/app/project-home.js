@@ -48,9 +48,21 @@ const ProjectHome = (() => {
     actions.append(chat, crew, activity); comms.insertBefore(actions, panel);
     panel.querySelector('.ph-save').onclick = saveCrew;
   }
+  /* The conversation on screen is #chat-log, or #group-chat when the open chat is a group (which hides the log). The group
+     shows and hides its own section on every bind, so an open view covers it by a class on the panel (project-home.css). */
+  function placeUpdates() {
+    const group = document.getElementById('group-chat'), open = Workstreams.get(Workstreams.activeId());
+    if (group && open && open.conversationMode === 'group') {
+      if (updates.parentNode !== group) group.insertBefore(updates, document.getElementById('gc-notice'));
+      return;
+    }
+    const log = document.getElementById('chat-log');
+    if (updates.parentNode !== log) log.appendChild(updates);
+  }
   function showView(next) {
     panel.hidden = !next;
     document.getElementById('chat-log').hidden = !!next;
+    document.getElementById('chat-panel').classList[next ? 'add' : 'remove']('ph-view');
     panel.querySelector('.ph-crew').hidden = next !== 'crew';
     panel.querySelector('.ph-history').hidden = next !== 'activity';
     panel.scrollTop = 0;
@@ -80,7 +92,7 @@ const ProjectHome = (() => {
     crewList.replaceChildren(); delete crewList.dataset.signature;
     panel.querySelector('.ph-crew-note').textContent = ''; updates.replaceChildren(); showView(''); actions.hidden = true;
     document.getElementById('comms-idbar').classList.add('ph-project');
-    document.getElementById('chat-log').appendChild(updates); notice('Opening project…');
+    placeUpdates(); notice('Opening project…');
     try {
       let data;
       try { data = await request('/api/projects/workspace', { root: projectRoot }); }
@@ -105,8 +117,7 @@ const ProjectHome = (() => {
     panel.querySelector('.ph-crew-count').textContent = n ? n + ' selected' : 'Any station agent';
   }
   function render(data) {
-    const log = document.getElementById('chat-log');
-    if (updates.parentNode !== log) log.appendChild(updates);
+    placeUpdates();
     notice(data.project.blessed ? '' : 'Folder access is revoked. Re-add this folder before starting new work.');
     paintTitle(data.project.displayPath || root);
     const crewList = panel.querySelector('.ph-crew-list');

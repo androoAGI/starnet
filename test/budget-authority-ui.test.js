@@ -11,7 +11,7 @@ const tick=()=>new Promise(r=>setImmediate(r));
   const caps={perRun:1,perAgent:2,perDay:3,global:4};
   const status={caps,saved:caps,envDefaults:caps,spentToday:0.5,lifetime:1,runs:2,accounting:{complete:true,durable:true}};
   if(mode==='unknown'){status.accounting.complete=false;status.spentToday=status.lifetime=null;}
-  vm.runInNewContext(code+';wireBudget(body)',{body:{querySelector:node},Harness:{api:{get:()=>ready,post:async()=>{posts++;return {ok:true,j:status};}}},fmtUsd:n=>'$'+n,sfx(){},document:{}});
+  vm.runInNewContext(code+';wireBudget(body)',{U:{bus:{on(){},off(){}}},body:{querySelector:node},Harness:{api:{get:()=>ready,post:async()=>{posts++;return {ok:true,j:status};}}},fmtUsd:n=>'$'+n,sfx(){},document:{}});
   assert.equal(node('#bg-save').disabled,true);node('#bg-save').click();assert.equal(posts,0);
   if(mode==='failed')reject(new Error('offline'));else resolve(mode==='malformed'?{}:status);
   await tick();
@@ -26,7 +26,7 @@ const tick=()=>new Promise(r=>setImmediate(r));
    appendChild(c){this.children.push(c);return c;},setAttribute(k,v){this.attrs[k]=String(v);},addEventListener(k,fn){this[k]=fn;},focus(){}};return n;};
   const nodes=new Map(),node=id=>{if(!nodes.has(id))nodes.set(id,mkNode(id));return nodes.get(id);};
   const posts=[],gets=[];
-  vm.runInNewContext(code+';wireBudget(body)',{body:{querySelector:node},Harness:{api:{get:async(u)=>{gets.push(u);return typeof status==='function'?status():status;},post:async(u,b)=>{posts.push([u,JSON.parse(JSON.stringify(b))]);return {ok:postOk?postOk(u,b):true,j:reply?reply(u,b):status};}}},
+  vm.runInNewContext(code+';wireBudget(body)',{U:{bus:{on(){},off(){}}},body:{querySelector:node},Harness:{api:{get:async(u)=>{gets.push(u);return typeof status==='function'?status():status;},post:async(u,b)=>{posts.push([u,JSON.parse(JSON.stringify(b))]);return {ok:postOk?postOk(u,b):true,j:reply?reply(u,b):status};}}},
    fmtUsd:n=>'$'+n,sfx(){},document:{createElement:mkNode,createTextNode:t=>({textContent:String(t)})}});
   return {node,posts,gets};
  };

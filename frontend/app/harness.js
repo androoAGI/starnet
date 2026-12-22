@@ -186,6 +186,18 @@ const Harness = (() => {
   const TAURI = (typeof window !== 'undefined') && window.__TAURI__ && window.__TAURI__.core;
   const DESKTOP = !!TAURI;
   const invoke = (cmd, args) => TAURI.invoke(cmd, args);
+  /* Saves of one provider's key or endpoint (or one chat app's token) reach the shell one after another, in the order they were made:
+     it writes each on a thread of its own (0.17), so a wrong key corrected a moment later could otherwise land last. A save that failed,
+     or has not answered for 3 seconds, holds up nothing. `orElse` = the command to try when the first is refused: it keeps this save's place. */
+  const lastStore = new Map();
+  function store(cmd, args, orElse) {
+    const slot = String(args.provider || args.channel || 'openrouter'), before = lastStore.get(slot);
+    const save = () => orElse ? Promise.resolve(invoke(cmd, args)).catch(() => invoke(orElse, { key: args.key })) : invoke(cmd, args);
+    const run = before ? Promise.race([before, new Promise(r => setTimeout(r, 3000))]).then(save) : Promise.resolve(save());
+    const done = run.then(() => {}, () => {}).then(() => { if (lastStore.get(slot) === done) lastStore.delete(slot); });
+    lastStore.set(slot, done);
+    return run;
+  }
   // DEV fast-path (sidecar started with SKYNET_DEV=1, e.g. `npm run dev:seed`): the host injects
   // window.__STARNET_DEV__ = {model, prov} and holds the API key in its own env (runtimeKey). We treat dev
   // like the desktop "server holds the key" seam — no key in the page, configured() is true, and a fresh
@@ -751,11 +763,7 @@ const Harness = (() => {
       // Settings toasted "✓ stored in your OS keychain", the no-key nudges stayed cleared, and the next run died
       // with no re-entry hint (desktop-only strand; the browser branch is synchronous localStorage). Callers see
       // the rejection and must render the honest failure.
-      return invoke('harness_store_provider_key', { provider: p, key: k || '', baseUrl: getBaseUrl(p) || '' })
-        .catch(e => {
-          if (p === 'openrouter') return invoke('harness_store_key', { key: k || '' });
-          throw e;
-        })
+      return store('harness_store_provider_key', { provider: p, key: k || '', baseUrl: getBaseUrl(p) || '' }, p === 'openrouter' ? 'harness_store_key' : '')
         .then(async r => { await setDesktopConfigured(p, on); return r; })
         .catch(e => { setDesktopConfigured(p, false); throw e; });
     }
@@ -772,7 +780,7 @@ const Harness = (() => {
     const p = normalizeProviderId(provider || getProv());
     const cleaned = Array.from(new Set((Array.isArray(keys) ? keys : []).map(k => String(k || '').trim()).filter(Boolean))).slice(0, 8);
     if (DESKTOP) {
-      return invoke('harness_store_provider_key_pool', { provider: p, keys: cleaned })
+      return store('harness_store_provider_key_pool', { provider: p, keys: cleaned })
         .then(async count => {
           alternateWrittenAt[p] = ++alternateWrites;   // a boot read of the counts still out must not undo this one
           _alternateCountByProvider[p] = Math.max(0, Number(count) || 0);
@@ -925,7 +933,7 @@ const Harness = (() => {
       if (held) kept.forEach(p => { if (!held.has(p)) held.set(p, ''); });   // kept by the station, shown nowhere here: a clear
       const jobs = [];
       (held || new Map()).forEach((baseUrl, provider) => {
-        jobs.push(Promise.resolve().then(() => invoke('harness_store_provider_key', { provider, baseUrl }))
+        jobs.push(Promise.resolve().then(() => store('harness_store_provider_key', { provider, baseUrl }))
           .then(() => ({ provider, ok: true }), e => {
             console.warn('[harness] ' + provider + ': could not hand the station its endpoint: ' + ((e && e.message) || e));
             return { provider, ok: false };
@@ -1030,7 +1038,7 @@ const Harness = (() => {
   function storeChannelToken(channel, token) {
     const c = String(channel || '').trim().toLowerCase();
     if (!DESKTOP || !c) return Promise.resolve(false);
-    return Promise.resolve(invoke('harness_store_channel_token', { channel: c, token: token || '' }))
+    return Promise.resolve(store('harness_store_channel_token', { channel: c, token: token || '' }))
       .then(() => true)
       .catch(e => { console.warn('[harness] channel-token store failed:', (e && e.message) || e); return false; });
   }
@@ -1062,7 +1070,7 @@ const Harness = (() => {
     const p = normalizeProviderId(provider || getProv());
     writeScoped(LS.baseUrl, p, u || '');
     readinessCache.invalidate(p);
-    if (DESKTOP) return invoke('harness_store_provider_key', { provider: p, baseUrl: u || '' })
+    if (DESKTOP) return store('harness_store_provider_key', { provider: p, baseUrl: u || '' })
       .then(async result => { readinessCache.invalidate(p); await refreshProviderReadiness(); return result; }).catch(e => desktopEndpointFailed(p, e));
     return syncEngineKey(p).then(async engine => { readinessCache.invalidate(p); await refreshProviderReadiness(); return { engine }; });   // #89: an endpoint saved here reaches unattended runs too (resolves { engine } like setKey)
   };

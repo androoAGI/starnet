@@ -841,7 +841,7 @@ async function resolveStation(opts, env) {
   // the dashboard sets a new station up itself (the awakening); a headless run gets the one-agent station it needs
   const boot = opts.cmd === 'dash' ? { wrote: false } : bootstrapWorkspace(ws, opts, env);
   if (boot.refused) throw stationError(boot.reason);
-  if (boot.wrote) log('· bootstrapped ' + ws + ' — agent ' + opts.name + ' (full power)' + (boot.provider ? ' · provider ' + boot.provider + ' from ' + boot.providerSource : ' · no provider credential found in the environment') + (boot.model ? ' · model ' + boot.model : ' · no model (pass --model or set STARNET_DEFAULT_MODEL)'));
+  if (boot.wrote) log('· bootstrapped ' + ws + ' — agent ' + opts.name + ' (full access)' + (boot.provider ? ' · provider ' + boot.provider + ' from ' + boot.providerSource : ' · no provider credential found in the environment') + (boot.model ? ' · model ' + boot.model : ' · no model (pass --model or set STARNET_DEFAULT_MODEL)'));
   log('· booting a station on ' + ws);
   const sp = await spawnSidecar(ws, env, null);
   return { mode: 'spawned', client: sp.client, workspace: ws, child: sp.child };

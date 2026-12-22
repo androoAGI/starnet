@@ -1,8 +1,8 @@
 {
   "frontend/app/workactivity.js": [
     [
-      "({done:'Complete',paused:'Paused',stopped:'Stopped',budget:'Daily limit reached',dormant:'Idle',halted:'Emergency stop'})[l.binding||l.state] ||",
-      "2271da04d6fb",
+      "const GOAL_WORD = {'in-flight':'Running',done:'Objective met',dormant:'Nothing left to do',paused:'Paused',stopped:'Stopped',disabled:'Disabled',",
+      "047f76f60ccd",
       "Goal bindings and pause states from /api/loops, independent of run outcome."
     ]
   ],

@@ -9,11 +9,13 @@ const folder = path.join(root, 'project');
 const finished = content => ({ reason: 'done', messages: [{ role: 'assistant', content }] });
 const tool = (o, name, args) => o.tools.find(t => t.name === name).run(args);
 const seen = [], reads = [], logs = [];
-let api, seq = 0, clock = 1000, run;
+const lost = { root: '', why: '' };
+let api, seq = 0, clock = 1000, run, outsider = '';
 const deps = {
   fs, path, root, freezeCommitted: true, now: () => clock, id: () => 'id' + ++seq, log: m => logs.push(m),
-  roster: () => members.map(id => ({ id })),
-  validateProjectRoot: async p => { if (p === 'unknown') throw new Error('Project unavailable'); return path.resolve(p); },
+  roster: () => members.map(id => ({ id, ...(outsider === id ? { provider: 'antigravity' } : {}) })), goneLine: g => '\nPROJECT FOLDER MISSING: ' + g.root,
+  validateProjectRoot: async p => { if (p === 'unknown' || p === lost.root) throw new Error('Project unavailable'); return path.resolve(p); },
+  projectGone: async p => (p === lost.root ? lost.why : ''),   // the folder was deleted ('missing') or the project removed ('removed')
   readFile: async (...args) => { reads.push(args); return { name: 'peer.txt', hash: 'peer-hash', content: 'cGVlcg==' }; },
   uploadFile: (name, content) => ({ name, content, hash: name }),
   decodeFile: f => ({ text: f.content }),
@@ -66,6 +68,36 @@ const independent = { all: true, independent: true, summarize: true };
     assert.equal((await api.get(id)).messages.at(-1).projectRoot, undefined);
     const branch = await api.fork(id, {});
     assert.equal(branch.projectRoot, folder);
+    // THE FOLDER IS GONE (deleted, or its project removed): the group carries on without it, as a direct chat does, and says so
+    lost.root = folder; lost.why = 'missing';
+    run = async o => { const shared = await tool(o, 'group.publish', { path: 'note.txt' }); assert.ok(!shared.isError, shared.content); return finished('Without the folder'); };
+    const without = await send(branch.id, 'gone', { projectRoot: folder });
+    assert.equal(without.turns.at(-1).state, 'completed', 'a message that names the lost folder is still sent and answered');
+    assert.deepEqual(without.projectGone, { root: folder, why: 'missing' }, 'the group records that it works without it');
+    assert.equal(without.turns.at(-1).folderGone, 'missing', 'and the reply which ran without it');
+    assert.equal(without.messages.at(-1).projectRoot, undefined, 'its files are not said to be in the folder');
+    assert.deepEqual([seen.at(-1).g.projectRoot, seen.at(-1).g.projectGone], [undefined, { root: folder, why: 'missing' }], 'the run gets no folder and is told');
+    assert.deepEqual(reads.pop(), ['scout', 'note.txt', undefined], 'a file it shares comes from its own workspace');
+    assert.equal((await api.fork(branch.id, {})).projectGone.why, 'missing', 'a branch of it opens too');
+    await assert.rejects(api.create({ members, projectRoot: folder }), /Project unavailable/, 'a new group is still refused a folder it cannot have');
+    const joined = await api.create({ members, projectRoot: folder, anchored: true });
+    assert.deepEqual([joined.projectRoot, joined.projectGone], [undefined, { root: folder, why: 'missing' }], 'a chat that already had the project still becomes a group');
+    const joinedOn = await send(joined.id, 'on', { projectRoot: folder });
+    assert.deepEqual([joinedOn.turns.at(-1).state, joinedOn.turns.at(-1).folderGone], ['completed', 'missing']);
+    // an outside agent (Antigravity) reads the one message and no system prompt: the lost folder is said there, and only to it
+    assert.doesNotMatch(seen.at(-1).ctx.messages[0].content, /PROJECT FOLDER MISSING/, 'an agent with a system prompt is told there');
+    outsider = 'agent';
+    await send(joined.id, 'outside', { projectRoot: folder });
+    assert.equal(seen.at(-1).t.agentId, 'agent');
+    assert.ok(seen.at(-1).ctx.messages[0].content.includes('PROJECT FOLDER MISSING: ' + folder + '\nCurrent USER request: outside'), 'the outside one reads it right before the request');
+    outsider = ''; lost.root = '';
+    // back before anybody sent another message: a group made while it was gone is linked by its next turn (it used to forget the folder)
+    const alone = await (async () => { lost.root = folder; const g = await api.create({ members, projectRoot: folder, anchored: true }); await send(g.id, 'x', {}); lost.root = ''; run = async () => finished('Linked'); return send(g.id, 'y', {}); })();
+    assert.deepEqual([alone.projectRoot, alone.projectGone, seen.at(-1).g.projectRoot], [folder, undefined, folder], 'its next turn works in the folder, with nobody naming it again');
+    run = async () => finished('Back');
+    const back = await send(branch.id, 'back', { projectRoot: folder });
+    assert.deepEqual([back.projectGone, back.turns.at(-1).folderGone, back.messages.at(-1).projectRoot], [undefined, undefined, folder], 'the folder is back: the group works in it again');
+    assert.equal((await send(joined.id, 'linked', { projectRoot: folder })).projectRoot, folder);
     let reasoning, writing;
     run = async o => {
       o.emit('agent.reasoning', { runId: o.runId, on: true });

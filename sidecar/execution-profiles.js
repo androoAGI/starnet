@@ -49,16 +49,16 @@ const PROFILES = Object.freeze({
     capabilityObjects: Object.freeze(['computer', 'cabinet', 'workbench']),
     connectors: true,
     physicalDesktop: 'lease-required',
-    description: 'Runs locally with terminal, files, and connected services. Host files stay limited to project folders you approve, Full Power included.'
+    description: 'Runs locally with terminal, files, and connected services. Host files stay limited to project folders you approve, Full Access included.'
   }),
   'this-computer': Object.freeze({
     id: 'this-computer', label: 'THIS COMPUTER', backend: 'local',
     filesystemScope: 'host-paths-except-hard-floor',
-    filesystemLabel: 'Host paths (Full Power also includes protected paths)',
+    filesystemLabel: 'Host paths (Full Access also includes protected paths)',
     capabilityObjects: Object.freeze(['computer', 'cabinet', 'workbench']),
     connectors: true,
     physicalDesktop: 'full-power-or-lease',
-    description: 'Runs locally with terminal, files, and connected services. Full Power removes StarNet host-path, command, screen, and input restrictions.'
+    description: 'Runs locally with terminal, files, and connected services. Full Access removes StarNet host-path, command, screen, and input restrictions.'
   })
 });
 
@@ -83,7 +83,7 @@ function resolve(value, runtime) {
     effectiveBackend,
     backendMatched: requestedBackend === effectiveBackend,
     approvalMode,
-    approvalLabel: approvalMode === 'full' ? 'FULL POWER' : 'ASK BEFORE RISKY ACTIONS',
+    approvalLabel: approvalMode === 'full' ? 'FULL ACCESS' : 'ASK BEFORE RISKY ACTIONS',
     physicalDesktopGranted: runtime.physicalDesktopLease === true
   });
 }

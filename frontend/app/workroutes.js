@@ -255,8 +255,89 @@ const WorkRoutes = (() => {
         return t.aid===s.aid && t.text===s.text && (t.id || counted)===(s.id || counted);
       });
   }
+  /* THE OVERSEER'S WAY IN (station.layout, station.test_line, station.start_line). A workflow made in WORK has no machines and no belts,
+     so the readers of the drawn floor never meet it. These are the rows WORK lists, under the names it lists them by. */
+  const kept=(st,P)=>lines(st,P).filter(l=>l.route.row.mode==='saved');
+  const title=l=>l.name.trim() || 'Workflow';
+  const plain=v=>String(v==null?'':v).toLowerCase().replace(/[&+]/g,' and ').replace(/[^\p{L}\p{N}]+/gu,' ').trim()
+    .replace(/^the /,'').replace(/ (line|workflow|conveyor)$/,'');
+  const within=(a,b)=>(' '+a+' ').includes(' '+b+' ');
+  const list=all=>all.map(l=>title(l)+' ('+l.key+')').join(', ');
+  // One record per workflow, in the shape stationcommands.js describeLayout gives a line on the floor. x = its own readers.
+  function layout(st,x) {
+    const {Pipeline:P,WorkflowLine:W,facts,plan,who,upper,onCrew,human,why,toolsOf,unread}=x;
+    return kept(st,P).map(l=>{
+      const docks=l.steps.map(s=>({...l.flow.docks[s.id],propId:s.id,role:null}));
+      const flow={order:l.flow.order,docks:Object.fromEntries(docks.map(d=>[d.propId,d])),gates:[],trigger:{propId:l.intakeId},
+        outbox:{propId:l.outbox,reached:true},cols:docks.map(d=>({docks:[d]}))};
+      // A chat never starts one: it is addressed only by its own key.
+      const starts=W.lineStarts(flow,{lt:facts.lt,lineKey:l.key,cron:facts.cron,human});
+      const ready=W.readiness(flow,{props:[l.intakeId,...l.flow.order,l.outbox]},{stepWord:'STEP ',hasCompute:aid=>!!desk(st,aid),
+        errors:plan.errors||[],labelOf:why,isCrew:onCrew,triggers:starts});
+      const segs=W.howItRuns(flow,{nameOf:upper,triggers:starts}), unsure=unread.filter(u=>u!=='channels');
+      let hints=ready.hints.map(h=>h.what);
+      if(!starts.schedules.length && !starts.events.length) {
+        hints=hints.filter(h=>!/^nothing starts it yet/.test(h));
+        if(!unsure.length) { if(!starts.paused.length) hints.push('nothing starts it by itself yet (no schedule)'); }
+        else {
+          segs[0]={t:'text',s:'What starts it could not be fully read right now ('+unsure.join(', ')+' unavailable); '};
+          hints.push('check what starts this workflow again: '+unsure.join(', ')+' could not be read');
+        }
+      }
+      const ref=i=>({step:i+1,propId:l.steps[i].id,agent:upper(l.steps[i].agentId)});
+      const named=id=>id?st.roomById(id)?.name || null:null;
+      const out={lineId:l.key,name:title(l),word:null,madeIn:'WORK',status:W.pillText(ready),ready:ready.ready,howItRuns:W.sentenceText(segs),
+        blocking:ready.blocking.map(b=>b.what),hints,
+        starts:{schedules:starts.schedules,channels:[],events:starts.events,paused:starts.paused,channelBots:[],
+          routines:starts.routines.map(r=>({name:r.name,agent:upper(r.agentId),enabled:r.enabled,runsWholeLine:r.runsLine,atEntry:r.atEntry,startsLine:r.startsLine,schedule:human(r.display)}))},
+        steps:l.steps.map((s,i)=>({step:s.n,propId:s.id,role:null,room:named(s.workstation && room(st,s.workstation)),agent:who(s.agentId),
+          routed:s.desk,fedByInbox:!i,getsWorkFrom:[i?ref(i-1):'INBOX'],sendsTo:[l.steps[i+1]?ref(i+1):'OUTBOX'],
+          brief:s.brief,tools:toolsOf(s.agentId,s.id),...(s.desk?{}:{note:'its agent has no computer, so this workflow cannot run yet'})})),
+        gates:[],filters:[],issues:[]};
+      if(unsure.length) out.startsUnread=unsure;
+      return out;
+    });
+  }
+  /* The line or workflow a name means. drawn() is the floor's own answer (StationBuilder.lineRef), asked first and left as it is for
+     every name that is not a workflow's. One name in both places, or half a name that fits several, is asked about and never guessed. */
+  function find(st,env,raw,roomName,drawn) {
+    const {Pipeline:P,crew=[]}=env, all=kept(st,P), want=plain(raw);
+    const own=all.find(l=>l.key===raw || l.steps.some(s=>s.id===raw));
+    if(own) return answer(own);
+    const res=drawn();
+    if(!all.length || st.propById(raw)) return res;
+    const here=all.filter(l=>roomName==null || plain(roomName)===plain(st.roomById(l.roomId)?.name) || roomName===l.roomId);
+    const same=here.filter(l=>want && plain(title(l))===want), word=P.lineWord(String(raw));
+    const floor=st.props().some(p=>p.t==='intake' && (want && plain(p.label)===want || st.lineName?.(p.id)===word)) && (res.ok || roomName==null);
+    const hits=same.length?same:floor || !want?[]:here.filter(l=>within(plain(title(l)),want) || within(want,plain(title(l))));
+    if(!hits.length) return res.ok?res:{ok:false,error:String(res.error).trim()+' Workflows made in WORK: '+list(all)+'.'};
+    if(hits.length===1 && !floor && (same.length || !res.ok)) return answer(hits[0]);
+    const found=hits.map(l=>title(l)+' ('+l.key+', made in WORK)');
+    if(floor || res.ok) found.unshift((res.name || 'a line')+' (on the floor: name any machine on it, from station.map)');
+    return {ok:false,several:true,error:(found.length===2?'Two':found.length)+' match "'+String(raw).slice(0,40)+'": '+found.join(', ')+'. Say which one by its id.'};
+    function answer(l) {
+      const name=title(l), lost=l.steps.filter(s=>!s.desk), nameOf=id=>crew.find(a=>a.id===id)?.name || id;
+      const who=[...new Set(lost.map(s=>nameOf(s.agentId)))];
+      return {ok:!who.length,workflow:true,lineId:l.key,name,room:st.roomById(l.roomId)?.name || null,crewed:l.steps.length-lost.length,
+        ...(who.length?{error:'The workflow "'+name+'" cannot run yet: '+who.join(' and ')+(who.length>1?' have':' has')+' no computer. Give '+(who.length>1?'each one':'that agent')+' a desk first.'}:{}),
+        steps:l.steps.map(s=>({id:s.id,role:'Step '+s.n,agent:nameOf(s.agentId)})),
+        expectedSteps:l.route.row.tasks.map(t=>({id:t.id,aid:t.aid,text:t.text}))};
+    }
+  }
+  /* The station builder edits machines, and a workflow made in WORK has none. An edit that names one is refused here, before the builder
+     could take a line whose name is only part of it for the one that was meant. */
+  function editRefusal(st,env,request,drawn) {
+    const q=request||{}, ops=Array.isArray(q.refit)?q.refit:[], made=new Set(ops.map(o=>o?.as));
+    const named=[q.remove,q.staff,...ops.filter(o=>o && o.prop==null && !made.has(o.line))].filter(o=>typeof o?.line==='string');
+    for(const o of named) {
+      const r=find(st,env,o.line,typeof o.room==='string'?o.room:null,()=>drawn(o));
+      if(r.workflow) return '"'+r.name+'" is a workflow made in WORK, so it has no machines to edit and nothing was changed. Its name, steps and agents are changed in WORK.';
+      if(r.several) return r.error;
+    }
+    return null;
+  }
   const hex=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),b=>b.toString(16).padStart(2,'0')).join('');
   const key=()=>'wf_'+hex(12);
-  return {rows,desk,placeDesk,geometry,routes,lines,change,destination,finish,recorded,key,preview};
+  return {rows,desk,placeDesk,geometry,routes,lines,change,destination,finish,recorded,key,preview,layout,find,editRefusal};
 })();
 if(typeof module!=='undefined' && module.exports) module.exports=WorkRoutes;

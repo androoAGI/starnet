@@ -623,17 +623,19 @@
   }
 
   /* ---------- cost estimate: ONLY from steps the Commander actually tested ----------
-     tests = { propId -> { usd } } (real server answers). Never guesses an untested step. */
+     tests = { propId -> { usd } } (real server answers). Never guesses an untested step, nor a tested one whose spend nobody
+     settled (spendUnknown): the sum is then "at least", in the step's own words (runoutcome.js costWords). */
   function costEstimate(flow, tests) {
-    let usd = 0, tested = 0, untested = 0;
+    let usd = 0, tested = 0, untested = 0, plan = 0, unknown = 0;
     for (const pid of (flow ? flow.order : [])) {
       const t = tests && tests[pid];
-      if (t && typeof t.usd === 'number' && isFinite(t.usd)) { usd += t.usd; tested++; } else untested++;
+      const paid = !!t && typeof t.usd === 'number' && isFinite(t.usd);
+      if (paid || t && t.spendUnknown) { if (paid) usd += t.usd; tested++; if (t.spendUnknown) unknown++; else if (t.unmetered) plan++; } else untested++;
     }
     const loops = !!(flow && flow.gates.some(g => g.kind === 'loop'));
     return { usd, tested, untested, loops,
       text: !tested ? 'Test a step to see its real cost'
-        : '≈ $' + usd.toFixed(3) + ' a run · from ' + tested + ' tested step' + (tested === 1 ? '' : 's')
+        : (plan && plan === tested ? 'subscription' : unknown && !(usd > 0) ? 'spend unknown' : (unknown ? 'at least $' : '≈ $') + usd.toFixed(3) + ' a run') + ' · from ' + tested + ' tested step' + (tested === 1 ? '' : 's')
           + (untested ? ', ' + untested + ' untested' : '') + (loops ? ' · a loop can repeat steps' : '') };
   }
 
@@ -676,10 +678,12 @@
     for (const a of (dockAgentIds || [])) docks[a] = true;
     for (const a of (entryAgentIds || [])) entry[a] = true;
     for (const d of (entryDockIds || [])) entryDock[d] = true;
+    // a one-time schedule that ran, failed or was stopped is over, not paused (SCHEDULES reads it the same way: windows/routines.js)
+    const over = j => j.state === 'completed' || (!!j.schedule && j.schedule.kind === 'once' && (j.state === 'stopped' || j.state === 'error' && !!j.lastRunAt));
     const atEntry = j => (j.dockId && entryDockIds) ? !!entryDock[j.dockId] : !!entry[j.agentId];
     return (Array.isArray(jobs) ? jobs : []).filter(j => j && docks[j.agentId]).map(j => ({
       id: j.id, name: j.name || '(unnamed)', agentId: j.agentId, dockId: j.dockId || null, enabled: j.enabled !== false, display: j.scheduleDisplay || '',
-      prompt: j.prompt || '', runsLine: j.runsLine === true, atEntry: atEntry(j),
+      prompt: j.prompt || '', runsLine: j.runsLine === true, atEntry: atEntry(j), paused: j.enabled === false && !over(j),
       startsLine: j.runsLine === true && atEntry(j) && j.enabled !== false }));
   }
 
@@ -718,7 +722,7 @@
   const entryAgentsOf = flow => entryDocksOf(flow).map(p => flow.docks[p].agentId);
   const dockAgentsOf = flow => flow ? flow.order.map(p => flow.docks[p].agentId).filter(Boolean) : [];
   function lineStarts(flow, facts) {
-    const x = facts || {}, out = { schedules: [], channels: [], routines: [], chanRows: [], events: [], paused: [], offSchedules: [], held: [] };
+    const x = facts || {}, out = { schedules: [], channels: [], routines: [], chanRows: [], events: [], paused: [], offSchedules: [], pausedSchedules: [], held: [] };
     if (!flow) return out;
     const said = d => (x.human ? x.human(d) : String(d == null ? '' : d));
     // LINE TRIGGERS: only the ones the server reports enabled with nothing blocking them start the line; an enabled one
@@ -747,6 +751,7 @@
       out.routines = lineRoutines(jobs, dockAgentsOf(flow), entryAgentsOf(flow), entryDocksOf(flow));
       const armed = !!(x.cron.enabled && !x.cron.halted);
       for (const r of out.routines) {
+        if (r.runsLine && r.atEntry && r.paused) out.pausedSchedules.push(said(r.display));   // this line's own schedule, switched off by itself
         if (!r.startsLine) continue;
         if (armed) out.schedules.push(said(r.display));
         else {
@@ -811,7 +816,7 @@
   function hopLabel(h, nameOf) {
     if (!h) return '';
     return (nameOf ? nameOf(h.agentId) : h.agentId) + (h.pass > 1 ? ' ×' + h.pass : '') + (h.rerun ? ' ↻' : '')
-      + (typeof h.usd === 'number' ? ' $' + h.usd.toFixed(3) : '') + (h.edited ? ' ✎' : '');
+      + (typeof h.usd === 'number' && !h.unmetered && !h.spendUnknown ? ' $' + h.usd.toFixed(3) : '') + (h.edited ? ' ✎' : '');
   }
   const TERMINAL = { done: 1, stopped: 1, failed: 1 };
   const isLive = s => !!s && !TERMINAL[s.state];

@@ -475,7 +475,8 @@
   }
 
   /** The feed. input = { feed, workers (GET /api/subagents records), finished (GET /api/runs rows),
-      briefs (GET /api/task-briefs?status=clarifying briefs; null = unread), agents (roster), streams (Workstreams), now }.
+      briefs (GET /api/task-briefs?status=clarifying briefs; null = unread), agents (roster), streams (Workstreams), now,
+      groups (the group chats that wait on the Commander, { id, approvals, questions }: GroupChat's own list, the snapshot has none) }.
       Returns cards in the order a glance needs them:
       needs your OK, then working (oldest first), then finished (newest first). A run appears once:
       a delegated worker's run is its worker card, a live run is never also a finished one. */
@@ -497,18 +498,21 @@
     // a run whose open asks are all questions (brief.ask) is asking a question, not for an OK
     const questionOnly = id => { const on = Array.from((feed.asks || new Map()).values()).filter(a => a.runId === id || a.workerRunId === id); return on.length > 0 && on.every(a => a.question); };
     const askStatus = id => (questionOnly(id) ? 'Asks you a question' : 'Needs your OK');
+    // a group's asks never pass through COMMS, so no prompt lists them. A group runs one turn at a time: its live run is the one that asks
+    const groups = new Map(arr(i.groups).filter(g => g && g.id && (g.approvals || g.questions)).map(g => [String(g.id), g]));
 
     for (const r of feed.runs.values()) {
       // the harness's own self-talk (a post-reply pass, a reflection) is real but it is not the Commander's work
       if (!r || r.internal || workerRuns.has(r.runId) || r.source === 'subagent') continue;
-      const asking = feed.prompts.has(r.runId);
+      const group = feed.prompts.has(r.runId) ? null : groups.get(String(r.streamId || ''));
+      const asking = !!group || feed.prompts.has(r.runId);
       const found = taskOfRun(r.runId, streams, r.streamId);
       for (const sid of [r.streamId, found.streamId]) if (sid) liveIn.add(String(sid));
       const w = who(r.agentId);
       out.push({
         key: 'run:' + r.runId, kind: 'run', runId: r.runId, agentId: r.agentId, name: w.name, color: w.color, running: true,
         state: asking ? 'ask' : 'live',
-        status: asking ? askStatus(r.runId) : r.tool ? 'Using ' + toolLabel(r.tool) : r.writing ? 'Writing reply' : 'Working',
+        status: group ? (group.approvals ? 'Needs your OK' : 'Asks you a question') : asking ? askStatus(r.runId) : r.tool ? 'Using ' + toolLabel(r.tool) : r.writing ? 'Writing reply' : 'Working',
         asked: askLineOf(feed, r.runId, r.agentId, nameOf, t),
         time: r.startedAt ? fmtElapsed(t - r.startedAt) : '', sortAt: r.startedAt || t,
         task: found.task || TRIGGER_WORDS[r.trigger] || SOURCE_WORDS[r.source] || 'Working on a task',
@@ -544,6 +548,18 @@
         streamId: wk.streamId || wk.parentStreamId || ''
       });
       if (wk.runId) seen.add(wk.runId);
+    }
+
+    // a group's question outlives the run that asked it: its chat, when no run is live there, is the card (only one this page holds)
+    for (const [id, g] of groups) {
+      const s = liveIn.has(id) ? null : streams.find(x => x && x.id === id);
+      if (!s) continue;
+      const w = who(s.agentId || 'agent');
+      out.push({
+        key: 'group:' + id, kind: 'done', runId: '', agentId: s.agentId || 'agent', name: w.name, color: w.color, running: false,
+        state: FINISH.clarifying[0], status: g.approvals ? 'Needs your OK' : FINISH.clarifying[1], time: '', sortAt: t, asked: null,
+        task: oneLine(s.title, 200) || 'Group chat', result: '', tools: [], outputs: [], directions: [], canSteer: false, canStop: false, streamId: id
+      });
     }
 
     let shown = 0;
@@ -1144,10 +1160,13 @@
     t.setAttribute('data-tip', 'All the work on the station: ' + sum.text);
   }
 
+  function groupAsks() {
+    return typeof GroupChat !== 'undefined' && GroupChat.attentionIds ? GroupChat.attentionIds().map(id => Object.assign({}, GroupChat.stateOf(id), { id })) : [];
+  }
   function render() {
     if (!S.els || !S.active) return;
     const t = now();
-    S.widgetItems = workItems({ feed: S.feed, workers: S.workers, finished: S.finished, briefs: S.briefs, agents: roster(), streams: streams(), now: t });
+    S.widgetItems = workItems({ feed: S.feed, workers: S.workers, finished: S.finished, briefs: S.briefs, agents: roster(), streams: streams(), now: t, groups: groupAsks() });
     const { items, summary: sum } = activityView(S.widgetItems, S.feed, S.histOk);
     S.lastItems = items;
     hudClass().toggle('hud-asking', sum.tone === 'ask');

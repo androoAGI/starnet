@@ -195,7 +195,7 @@ const rnd = n => { const b = Buffer.alloc(n); for (let i = 0; i < n; i++) b[i] =
     A.eq(gate({ headers: { 'x-starnet-token': API } }, res, 'bypass-on', '', {}), false, 'the app page with no proof does not pass…');
     A.eq(res.headers['X-StarNet-Code'], 'desk_confirm_required', '…it is asked to confirm');
     const body = JSON.parse(res.body);
-    A.ok(body.deskConfirm && body.deskConfirm.mode === 'desktop' && /FULL BYPASS/.test(body.deskConfirm.summary), 'the challenge carries the station\'s own words');
+    A.ok(body.deskConfirm && body.deskConfirm.mode === 'desktop' && /FULL ACCESS OVERRIDE/.test(body.deskConfirm.summary), 'the challenge carries the station\'s own words');
     res = fakeRes();
     A.eq(gate({ headers: { 'x-starnet-token': API, 'x-starnet-desk-proof': body.deskConfirm.id } }, res, 'bypass-on', '', {}), false, 'desktop: an unapproved challenge does not pass');
     res = fakeRes();
@@ -366,7 +366,9 @@ const rnd = n => { const b = Buffer.alloc(n); for (let i = 0; i < n; i++) b[i] =
       && roster.indexOf('drop.add(id)') < roster.indexOf('replaceAgentRoster(incomingRows)'), 'under the shell, the served key still cannot change what drives a Full Access agent, or its persona, without dropping it');
     const clientOnly = /const dropFull = cur\.approvalMode === 'full' && !!CLIENT_TOKEN && !apiauth\.apiTokenOk\(req, API_TOKEN\)\s*&& fullAccessDriveOf\(/;
     A.ok(clientOnly.test(A.fnBody(IDX, 'async function handleAgentPersonality(')), 'the headless personality route drops a Full Access agent only for a client-key caller under the shell');
-    A.ok(clientOnly.test(A.fnBody(IDX, 'async function handleAgentModel(')), 'and so does the headless model route');
+    // the model route hands the caller's kind to the one writer every /model shares (a chat's too, which carries no page key)
+    A.ok(/applyAgentModel\(agentId, model, provider, effort, !!CLIENT_TOKEN && !apiauth\.apiTokenOk\(req, API_TOKEN\)\);/.test(A.fnBody(IDX, 'async function handleAgentModel('))
+      && /const dropFull = cur\.approvalMode === 'full' && clientKey && fullAccessDriveOf\(/.test(A.fnBody(IDX, 'async function applyAgentModel(')), 'and so does the headless model route');
     A.ok(!/next\.approvalMode = 'ask';\s*importNotes\.push/.test(IDX), 'a config import that swaps a Full Access agent\'s model or provider leaves it at Full Access');
     A.ok(/keepFull\.length \? \{ keepFull \} : \{\}/.test(read('frontend/app/app.js')) && /settleRefusedRaise\(raise, rosterRefusalWords\(\)\)/.test(read('frontend/app/app.js')) && !/raise\.concat\(keepFull\)/.test(read('frontend/app/app.js')), 'the page still sends keepFull (older stations read it), and on a desk refusal puts back only the agents the dialog asked about (behaviour in test/declined-raise-keeps-others.test.js)');
     // review2 breakages 1 and 2 (behaviour in test/roster-raise.http.test.js)

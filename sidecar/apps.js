@@ -33,6 +33,14 @@ function slugify(name) {
     .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'app';
 }
 function jsonOr(text) { try { return JSON.parse(text); } catch (_) { return text; } }   // plain text stays text
+/* refreshBlock(job, profile, agentName) -> '' | why — an app's refresh works with the app tools, and an outside agent (Antigravity) has
+   none of them: it acts with its own (agy/crew-mcp.js). Such a refresh is not started (cron-driver cannotRun; Run Now asks too). Read
+   live, so the reason is gone the moment the agent has another model. */
+function refreshBlock(job, profile, agentName) {
+  if (!(job && job.meta && job.meta.appId) || !(profile && profile.externalHarness)) return '';
+  const who = plain(agentName, 60) || 'Your Overseer';
+  return who + ' runs on ' + profile.name + ', which cannot refresh StarNet apps. Give ' + who + ' another model and refreshes start again by themselves.';
+}
 function plain(s, max) { return String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max); }
 
 function makeApps(deps) {
@@ -40,7 +48,7 @@ function makeApps(deps) {
   if (typeof deps.now !== 'function') throw new Error('apps requires an injected clock { now }');
   const now = deps.now;
   const template = deps.template;          // ({ id, name, description }) -> { 'index.html': text }
-  const cron = deps.cron || null;          // { create(spec) -> {ok, job|error}, remove(jobId), get(jobId) -> job|null, armed() -> bool }
+  const cron = deps.cron || null;          // { create(spec) -> {ok, job|error}, remove(jobId), get(jobId) -> job|null, armed() -> bool, blocked?(job) -> '' | why }
   const notify = deps.notify || { reload() {}, data() {} };
   const resultWrites = makeKeyedMutex();
   const appDir = (id) => P.join(dir, id);
@@ -343,6 +351,7 @@ function makeApps(deps) {
       const nextFireAt = SchedulerState.nextFireOf(scheduler, job);
       sched = job ? {
         jobId: job.id, every: meta.schedule.every, task: meta.schedule.task || '', display: job.scheduleDisplay || meta.schedule.every,
+        blocked: (cron.blocked && cron.blocked(job)) || '',
         enabled: job.enabled !== false, nextRunAt: nextFireAt, nextFireAt, held: SchedulerState.holdOf(scheduler), lastRunAt: job.lastRunAt || null,
         // a stopped refresh (review r7) reads 'stopped' — an older record kept 'error' beside its outcome 'stopped'
         lastStatus: (job.lastStatus === 'error' && job.lastOutcome === 'stopped') ? 'stopped' : (job.lastStatus || null), lastError: job.lastError || null, armed: cron.armed()
@@ -366,4 +375,4 @@ function makeApps(deps) {
   return { create, remove, rename, record, readFile, readWhole, writeFile, listFiles, publish, dataKeys, dataGet, schedule, describe, list, need, META_KEY, RESULTS_KEY, saveWorkflowResult };
 }
 
-module.exports = { makeApps, slugify };
+module.exports = { makeApps, slugify, refreshBlock };

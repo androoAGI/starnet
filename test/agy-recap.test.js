@@ -4,7 +4,8 @@
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path');
 const A = require('./_assert.js');
-const { recap, TEXT_MAX, MESSAGE_MAX } = require('../sidecar/agy/recap.js');
+const { recap, TEXT_MAX, LAST_MAX, MESSAGE_MAX } = require('../sidecar/agy/recap.js');
+const { makeAgyCrew } = require('../sidecar/agy/crew.js');
 const { makeAgyHost } = require('../sidecar/agy/host.js');
 const { makeAgyRunner } = require('../sidecar/agy/runner.js');
 const Events = require('../shared/events.js');
@@ -23,14 +24,21 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-recap-'));
     A.eq([told.kept, told.note], [4, ''], 'nothing was left out, so the person is told nothing');
   }
   {
-    const long = recap({ messages: [user('a'.repeat(MESSAGE_MAX + 500)), agent('ok'), user('go')] });
-    A.ok(long.text.includes('a'.repeat(MESSAGE_MAX) + ' … (the rest of this message is left out)') && !long.text.includes('a'.repeat(MESSAGE_MAX + 1)), 'one very long message is cut, and says so');
+    // it is spent from the person's own plan (Andrew 12-22), so the whole of it stays near 3,000 tokens
+    A.eq([TEXT_MAX, LAST_MAX, MESSAGE_MAX], [12000, 5000, 2000], 'the size he asked to keep small');
+    const cutAt = (n, c) => t => t.includes(c.repeat(n) + ' … (the rest of this message is left out)') && !t.includes(c.repeat(n + 1));
+    const long = recap({ messages: [user('a'.repeat(9000)), agent('b'.repeat(9000)), user('c'.repeat(9000)), agent('d'.repeat(4000)), user('go')] });
+    A.ok(cutAt(LAST_MAX, 'c')(long.text) && long.text.includes('\n\nYou: ' + 'd'.repeat(4000) + '\n\n'), 'the last question is cut late, and its answer fits whole');
+    A.ok(cutAt(MESSAGE_MAX, 'b')(long.text) && !long.text.includes('aaaa'), 'an older one is cut early, and what no longer fits is left out');
+    A.eq(long.note, 'Antigravity starts fresh here: it has the last 3 messages of this chat, not the older ones. Long ones are cut short.', 'the person is told both');
+    A.eq(recap({ messages: [user('a'.repeat(6000)), agent('ok'), user('go')] }).note, 'Antigravity starts fresh here: it has this chat, with the long messages cut short.', 'and when only the length was cut');
+    A.ok(long.text.length < TEXT_MAX + 500, 'the bound holds: ' + long.text.length);
     const many = [];
     for (let i = 1; i <= 40; i++) many.push(user('question ' + i + ' ' + 'x'.repeat(2000)), agent('answer ' + i));
     const cut = recap({ messages: many.concat(user('and now?')) });
     A.ok(cut.text.length < TEXT_MAX + 1000 && cut.text.includes('You: answer 40') && !/User: question 1 /.test(cut.text), 'the newest messages fit, the oldest do not: ' + cut.text.length);
     A.ok(cut.text.includes('Older messages of this conversation are left out. If you need something from them, say that you do not have it.'), 'the agent is told');
-    A.eq([cut.kept, cut.note], [cut.text.split(/\n\n(?:User|You): /).length - 1, 'Antigravity starts fresh here: it has the last ' + cut.kept + ' messages of this chat, not the older ones.'], 'and so is the person, with the true number');
+    A.eq([cut.kept, cut.note], [cut.text.split(/\n\n(?:User|You): /).length - 1, 'Antigravity starts fresh here: it has the last ' + cut.kept + ' messages of this chat, not the older ones. Long ones are cut short.'], 'and so is the person, with the true number');
     A.eq(recap({ messages: [user('one'), user('two')], older: true }).note, 'Antigravity starts fresh here: it has the last message of this chat, not the older ones.', 'one message');
     const none = recap({ messages: [user('two')], older: true });
     A.eq([none.kept, none.note, none.text], [0, 'Antigravity starts fresh here: it does not have the earlier messages of this chat.',
@@ -94,6 +102,17 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-recap-'));
       runner.closeAll();
       A.eq((await busy).res.reason, 'cancelled', 'only a stop does');
     } finally { runner.closeAll(); }
+  }
+  {   // a turn that brings all it needs (a group chat's, a workflow's later step) never adds up in one kept session
+    const crew = makeAgyCrew({ fs, path, workspaces: tmp, now: () => 0, respondJson: () => {}, host: makeAgyHost({ env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot || '', STARNET_AGY_BIN: path.join(__dirname, 'fixtures', 'fake-agy.js') } }) });
+    try {
+      let n = 0;
+      const turn = async (words, extra) => (await crew.run(Object.assign({ agentId: 'nova', runId: 'w' + (++n), streamId: 'group-1', messages: [user(words)], emit: () => {} }, extra))).text;
+      A.eq([await turn('the chat so far, 1', { wholeTurn: true }), await turn('the chat so far, 1 and 2', { wholeTurn: true }), await turn('what did I say', { wholeTurn: true })].pop(), 'I heard: what did I say', 'each such turn is a session of its own: no copy of the turns before it is paid for again');
+      await turn('my word is PELICAN');
+      A.eq(await turn('what did I say'), 'I heard: my word is PELICAN | what did I say', 'a private chat keeps its session');
+    } finally { crew.shutdown(); }
+    A.ok(/wholeTurn: !!\(o\.groupTools \|\| o\.lineHop\)/.test(require('./helpers/source').readSidecarSource()), 'the run host says which turns those are');
   }
   {   // the history row's own words: they fit its room and still name what ran
     const runner = makeAgyRunner({ host: makeAgyHost({ env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot || '', STARNET_AGY_BIN: path.join(__dirname, 'fixtures', 'fake-agy.js') } }) });

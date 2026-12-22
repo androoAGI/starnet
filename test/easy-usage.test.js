@@ -107,14 +107,14 @@ const { makeLedger } = require('../sidecar/ledger.js');
   A.ok(/<h4 class="ms-h ez-main">Usage<\/h4>/.test(ui) && /<div id="usage-board"><\/div>/.test(ui) && ui.indexOf('id="usage-board"') < ui.indexOf('<h4 class="ms-h">Spending limits <span class="dim">· USD</span></h4>'), 'the stats are the main menu; the limits are the card under them');
   A.ok(/<h4 class="ms-h">Spending limits <span class="dim">· USD<\/span><\/h4><div class="mc-form" id="budget-form">/.test(ui), 'the SPENDING LIMITS card holds the limits form');
   // the board is read again with EVERY spend read (a settled run un-hides it at once; it used to stay hidden until SETTINGS was reopened)
-  A.ok(/const readUsage = \(open\) => \{\s*if \(!usageBoard \|\| typeof EasyUsage === 'undefined'\) return;\s*if \(open != null\) usageBoard\._open = open;\s*EasyUsage\.mount\(usageBoard\);\s*\};/.test(ui), 'one reader for the board');
+  A.ok(/const readUsage = \(open, quiet\) => \{\s*if \(!usageBoard \|\| typeof EasyUsage === 'undefined'\) return;\s*if \(open != null\) usageBoard\._open = open;\s*EasyUsage\.mount\(usageBoard, quiet\);\s*\};/.test(ui), 'one reader for the board');
   A.ok(/paintUnsettled\(st\);\s*paintPools\(st\);\s*readUsage\(Array\.isArray\(st\.unsettled\) \? st\.unsettled\.length : 0\);/.test(ui), 'every paint of the spend read reads the board again, and says how many unknown charges the page lists');
   A.ok(/spendEl\.textContent = 'spend unavailable'; readUsage\(\); \}\);/.test(ui), 'a failed spend read still asks for the board (and claims no cause)');
   // SETTLE / COUNT AS / RESUME sit in the open top of the pane; their answer line sits there too, never inside the closed SPENDING LIMITS card
   A.ok(ui.indexOf('id="budget-pools"') < ui.indexOf('id="budget-act-msg" class="msg"') && ui.indexOf('id="budget-act-msg" class="msg"') < ui.indexOf('<h4 class="ms-h">Spending limits <span class="dim">· USD</span></h4>'),
     'the answer line of the top buttons is in the open top group');
   {
-    const a = ui.indexOf("const unsettledEl = body.querySelector('#budget-unsettled');"), b = ui.indexOf("const refresh = () => Harness.api.get('/api/budget/status').then(paint)");
+    const a = ui.indexOf("const unsettledEl = body.querySelector('#budget-unsettled');"), b = ui.indexOf('const refresh = () => { const n = ++spendRead;');
     const region = ui.slice(a, b);
     A.ok(a > 0 && b > a && (region.match(/setActMsg\(/g) || []).length === 9 && !/[^A-Za-z]setMsg\(/.test(region), 'every SETTLE and RESUME message goes to that line (none to the line inside the card)');
   }

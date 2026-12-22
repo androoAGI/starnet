@@ -38,7 +38,7 @@ function makeComputerControl(deps) {
         : !supported ? 'CUA needs Windows x64. WINDOWS · CLASSIC still works on Windows.'
         : selection() === 'off' ? 'Agents do not use the apps on your computer.'
         : selection() === 'cua' && !installed() ? 'Install CUA first, with the button below.'
-        : 'Ready. Each action checks what it targets and reports what really happened. It needs FULL POWER, or a request from your paired Telegram chat.'
+        : 'Ready. Each action checks what it targets and reports what really happened. It needs FULL ACCESS, or a request from your paired Telegram chat.'
     };
   }
   async function check() {

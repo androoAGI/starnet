@@ -18,6 +18,32 @@ const P = require('../frontend/app/pipeline.js');
 const build = read('frontend/app/build.js'), panel = read('frontend/app/workflowpanel.js'), chat = read('frontend/app/chat.js');
 const world = read('frontend/app/world.js'), outbox = read('frontend/app/windows/outbox.js'), dialogue = read('frontend/app/dialogue.js');
 
+/* THE INBOX TEXT IS THE PERSON'S OWN (12-22): 0.16.0 kept a typed job across restarts; 0.17 started empty and its first save deleted the
+   old copy. The panel's own reader and writer, over a browser store that already holds a 0.16.0 save. */
+{
+  const vm = require('vm');
+  const a = panel.indexOf('  const TKEY = '), z = panel.indexOf('  const testOf = pid');
+  A.ok(a > 0 && z > a && z - a < 4000, 'sliced the panel\'s test store');
+  const page = store => vm.runInNewContext('let H = { stationKey: () => "one" }; const S = { testJob: {} };' + panel.slice(a, z)
+    + '\n({ S, load: loadTests, save: saveTests, inboxFor, tests: () => tests })', { localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } }, Workstreams: require('../frontend/app/workstreams.js') });
+  const KEY = 'starnet.refit.wftests.one', old = { bay1: { text: 'hello', output: 'done' }, __jobs: { lineA: 'Compare our prices' } };
+  const store = { [KEY]: JSON.stringify(old), 'starnet.refit.wftests.two': JSON.stringify({ __jobs: { lineB: 'other station' } }) };
+  let p = page(store);
+  A.eq([p.inboxFor('one', 'lineA'), p.inboxFor('two', 'lineB'), p.inboxFor('two', 'lineA')], ['Compare our prices', 'other station', ''], 'the floor knows the saved text before the panel was opened, each station its own');
+  p.load();
+  A.eq(p.S.testJob.lineA, 'Compare our prices', 'the text saved by 0.16.0 is in the Inbox after the update');
+  p.save();
+  A.eq(JSON.parse(store[KEY]), old, 'and the first save keeps it, beside the step tests');
+  const key = 'sk-or-v1-' + 'a1b2c3d4'.repeat(4);
+  p.S.testJob.lineC = 'use ' + key; p.save();
+  A.eq([p.S.testJob.lineC, JSON.parse(store[KEY]).__jobs.lineC], ['use ' + key, 'use ' + require('../frontend/app/workstreams.js').KEY_GONE], 'a pasted key stays in the box and is left out of the save');
+  p.S.testJob.lineA = ''; p.save(); p = page(store); p.load();
+  A.eq([p.S.testJob.lineA, Object.keys(JSON.parse(store[KEY]).__jobs)], [undefined, ['lineC']], 'an emptied Inbox stays empty');
+  store[KEY] = '{broken'; p = page(store); p.load();
+  A.eq([Object.keys(p.S.testJob).length, p.inboxFor('one', 'lineA')], [0, ''], 'a broken save is an empty Inbox, not an error');
+  A.ok(/job\.addEventListener\('input', \(\) => \{ S\.testJob\[S\.lineKey\] = job\.value; saveTests\(\); \}\);/.test(panel), 'every change is saved as it is typed');
+}
+
 /* X1 */
 // (2026-09-28: the four controls became ONE TEST control with modes — conveyor-retest.test.js pins the modes)
 A.ok(/const PREVIEW_LABEL = '▶ TEST';/.test(build), 'the top bar has one TEST control');

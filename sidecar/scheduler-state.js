@@ -15,6 +15,14 @@ function nextFireOf(state, job) {
   return typeof at === 'string' && Number.isFinite(Date.parse(at)) ? at : null;
 }
 
+/* A ONE-TIME schedule that is over: 'completed' | 'stopped' | 'failed', the SCHEDULES panel's own three words, else ''. It never fires
+   again (cron-store resumeJob leaves it alone), so no surface may call it paused or offer to resume it (0.17 review F7). */
+function doneOf(job) {
+  if (!job || job.enabled !== false || !job.schedule || job.schedule.kind !== 'once') return '';
+  return job.state === 'completed' ? 'completed' : job.state === 'stopped' ? 'stopped' : job.state === 'error' && job.lastRunAt ? 'failed' : '';
+}
+const DONE_SAY = 'this schedule was for one time and that is over, so it cannot be switched on again. RESCHEDULE it at the desk (WORK › AUTOMATIONS › SCHEDULES) to give it a new time';
+
 function schedulerState(input) {
   const source = input || {};
   const state = { enabled: source.enabled === true, halted: source.halted === true,
@@ -27,4 +35,4 @@ function schedulerState(input) {
   return state;
 }
 
-module.exports = { schedulerState, nextFireOf, holdOf };
+module.exports = { schedulerState, nextFireOf, holdOf, doneOf, DONE_SAY };

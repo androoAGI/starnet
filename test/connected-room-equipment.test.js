@@ -143,4 +143,24 @@ for(const method of ['split','airlock','remove','desk','agent','swap','local']) 
   raw.meta.roomEquipment={...oldGrant,station:oldGrant.station+1};
   assert.ok(!W.deserialize(raw).bayObjects('sage',dock).includes('dish'));
 }
+// Joined rooms show one name on the floor, so every line that names one of them says that name, never a hidden section's.
+{
+  const {st,main,annex,web}=setup(), hidden=st.roomById(annex).name;
+  assert.ok(st.removeProp(web).ok);
+  assert.ok(st.renameRoom(main,'Studio').ok);
+  assert.equal(Scope.nameRecord(st,annex).name,'Studio');
+  assert.ok(st.addProp({t:'bay',x:-7,y:1,agentId:'sage'}).ok);
+  assert.equal(st.agentRoomId('sage'),annex);
+  globalThis.RoomScope=Scope;
+  try {
+    assert.equal(Equipment.inspect(st,'sage','cabinet').scope,'Studio');
+    assert.match(Equipment.outsideWeb(st,{id:'s1',agentId:'sage'},'SAGE'),/place a DISH in Studio\.$/);
+  } finally { delete globalThis.RoomScope; }
+  assert.equal(Equipment.inspect(st,'sage','cabinet').scope,hidden,'without the page\'s room groups a section keeps its own name');
+  const read=f=>require('node:fs').readFileSync(require('node:path').join(__dirname,'../frontend/app',f),'utf8');
+  assert.match(read('build.js'),/propRoom = propAt && \([^\n]*RoomScope\.nameRecord\(station, propAt\)/);
+  const app=read('app.js');
+  assert.match(app,/const deskRoom = [^\n]*RoomScope\.nameRecord\(station, ?desk\.roomId\)/);
+  assert.match(app,/if \(seat\) \{[^\n]*RoomScope\.nameRecord\(station, ?/);
+}
 console.log('Connected rooms: saved grants, recipient limits, gear reach, old bays, split and revocation OK');

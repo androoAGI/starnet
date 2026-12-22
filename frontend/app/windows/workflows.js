@@ -643,6 +643,7 @@ const WorkflowsWindow = (() => {
      where the reader left it, as long as it still shows the same text (data-of names a reply by its run). */
   const SCROLLS = ['.ws-studio', '.ws-page', '#ws-output', 'details .ws-value', '#ws-purpose', '#ws-run-input', '.ws-timer', '.ws-list', '.ws-options', '.wfw-out'];
   const textOf = n => n.dataset?.of ?? n.dataset?.mdSrc;
+  let crewShown = [];   // [id, name] of the crew this page was painted with (crewChanged)
   let paintedAt = '';
   function paint() {
     if (!alive()) return stopTimers();
@@ -650,6 +651,7 @@ const WorkflowsWindow = (() => {
     const a = document.activeElement, keep = (a && body.contains(a) && a.id) ? { id: a.id, of: textOf(a), s: a.selectionStart, e: a.selectionEnd, top: a.scrollTop } : null;
     const old = SCROLLS.map(q => { const n = body.querySelector(q); return n && { n, top: n.scrollTop }; });
     const scroller = body.closest('.term-body') || body, top = scroller.scrollTop;
+    crewShown = roster().map(a => [a.id, a.name]);
     const f = floor();
     let html;
     paintFloor = f;   // (lent for this render only — a render that throws still hands it back)
@@ -1389,16 +1391,19 @@ const WorkflowsWindow = (() => {
     return jobTable(rows);
   }
   function jobTable(rows) {
-    const mark = s => ({ delivered: '<span class="wfw-st ok">✓ DELIVERED</span>', running: '<span class="wfw-st run">RUNNING</span>', stopped: '<span class="wfw-st">STOPPED</span>',
-      paused: '<span class="wfw-st">PAUSED</span>', blocked: '<span class="wfw-st warn">BLOCKED</span>', stopped_short: '<span class="wfw-st warn">⚠ PROBLEM</span>',
-      problem: '<span class="wfw-st warn">⚠ PROBLEM</span>', failed: '<span class="wfw-st warn">DIDN’T RUN</span>', interrupted: '<span class="wfw-st warn">INTERRUPTED</span>' })[s] || '';
+    // the one word a job has in every list (runoutcome.js jobLook), as this table's chip
+    const MARK = { delivered: '✓ ', problem: '⚠ ', 'waiting for you': '⏸ ' }, TONE = { ok: ' ok', run: ' run', warn: ' warn' };
+    const mark = (word, tone, more) => '<span class="wfw-st' + (TONE[tone] || '') + '">' + esc((MARK[word] || '') + word.toUpperCase() + (more || '')) + '</span>';
     // a handed-on job reads as FROM LINE A · the job (its text is the job as it first arrived); a standing refusal says ×N
     // (an older record held the hand-off frame as its text: read the job back out of it)
     const jobOf = j => { const h = j.from && !j.handedIn && P() && P().parseHandoffInput ? P().parseHandoffInput(j.text) : null; return h && h.original ? h.original : String(j.text || ''); };
     const said = j => (j.from ? 'FROM ' + lineWord(j.from) + ' · ' : '') + jobOf(j).replace(/\s+/g, ' ');
     // a job HELD at a reviewer's gate waits for a person (line-hold lane): not a problem and not delivered — the chip says whose move it is
-    const markOf = j => saveInterrupted(j) ? '<span class="wfw-st warn">INTERRUPTED</span>' : demoResult(j) ? '<span class="wfw-st warn">OFFLINE EXAMPLE</span>' : j.status === 'held' ? '<span class="wfw-st warn">⏸ WAITING FOR YOU</span>' : j.repeats > 1 ? mark(jobOutcome(j)).replace('</span>', ' ×' + esc(j.repeats) + '</span>') : mark(jobOutcome(j));
-    return '<div class="wfw-jobs">' + rows.map(j => '<button type="button" class="wfw-jobrow" data-job="' + esc(j.id) + '">' + markOf(j) + '<span class="wfw-jtext">' + esc(said(j).slice(0, 120) || '(no text)') + '</span><span class="wfw-jmeta">' + esc(ago(j.startedAt) + (j.usd ? ' · ' + usd(j.usd) : '')) + '</span></button>').join('') + '</div>';
+    const markOf = j => {
+      const look = RunOutcome.jobLook(j, typeof WorkHome !== 'undefined' && WorkHome.checkpointStatus(j) === 'pending');
+      return demoResult(j) ? mark('offline example', 'warn') : mark(look.word, look.tone, j.repeats > 1 ? ' ×' + j.repeats : '');
+    };
+    return '<div class="wfw-jobs">' + rows.map(j => '<button type="button" class="wfw-jobrow" data-job="' + esc(j.id) + '">' + markOf(j) + '<span class="wfw-jtext">' + esc(said(j).slice(0, 120) || '(no text)') + '</span><span class="wfw-jmeta">' + esc(ago(j.startedAt) + (j.usd ? ' · ' + RunOutcome.costWords(j.runs || '', j.usd, usd) : '')) + '</span></button>').join('') + '</div>';
   }
   // The single Inbox is both the run and the schedule editor. Only a live,
   // uniquely routed entry can arm a job. Keep the target fixed through async reads.
@@ -1424,8 +1429,7 @@ const WorkflowsWindow = (() => {
   }
   // A reply reaching an Outbox is not proof of research. Only the exact
   // run's trace can say which tools succeeded. Never infer that from prose.
-  const saveInterrupted = job => job.status === 'stopped' && job.stop?.code === 'station_fault' &&
-    /\b(?:EPERM|EBUSY|EACCES)\b.*rename.*line-jobs\.json/i.test(job.stop.why || job.error || '');
+  const saveInterrupted = job => RunOutcome.saveInterrupted(job);
   function runEvidence(row) {
     const trace = row.toolTrace || [];
     // web_fetch can finish successfully with a refusal, and web_search with no hits.
@@ -1717,7 +1721,8 @@ const WorkflowsWindow = (() => {
     // World keeps a fact only once its endpoint has answered: a fact never read is UNKNOWN, so 'by hand only' would be a claim it can't prove
     const unread = [facts.cron ? '' : 'schedules', facts.chans ? '' : 'channels', facts.lt ? '' : 'event triggers'].filter(Boolean);
     const unknown = unread.length ? ' · ' + unread.join(', ').replace(/, ([^,]*)$/, ' and $1') + ' could not be read' : '';
-    if (!auto.length && !off.length) return unknown ? 'by hand' + unknown : 'by hand only';
+    // its own schedule, switched off, is what it has: 'by hand only' would hide it (and archiving asks to remove it first)
+    if (!auto.length && !off.length) return (st.pausedSchedules || []).length ? 'Schedule paused' + unknown : unknown ? 'by hand' + unknown : 'by hand only';
     return ['by hand'].concat(auto, off).join(' · ') + unknown;
   }
   function startsHTML(l) {
@@ -1729,7 +1734,7 @@ const WorkflowsWindow = (() => {
     const said = t == null ? 'checking…' : (parts => parts.filter(p => !/could not be read$/.test(p)).join(' or ')
       + parts.filter(p => /could not be read$/.test(p)).map(p => ' · ' + p).join(''))(t.split(' · '));
     return '<section class="wfw-sec wfw-starts"><div class="wf-row"><span class="wfw-k">STARTS:</span><span class="wfw-startsv">' + esc(said) + '</span>'
-      + (started
+      + (started || /^Schedule paused/.test(t)
         ? '<button type="button" class="bb sm" data-act="automatic" data-tip="Open the INBOX to edit schedules, message rules, Gmail, folders or webhooks.">⊕ CHANGE STARTS</button>'
         : '<button type="button" class="bb sm" data-act="automatic" data-tip="Open the INBOX to add a schedule, channel message, Gmail, folder or webhook trigger.">⊕ MAKE IT AUTOMATIC</button>')
       + '</div></section>';
@@ -1796,7 +1801,7 @@ const WorkflowsWindow = (() => {
       runs.length>0 && runs.every(r=>r.outcome==='succeeded' && !stepWarn(r));
     const head = bounded && !fault ? '<b>STEP TEST · NO OUTBOX DELIVERY</b>' : fault ? '<b class="warn">DELIVERY INTERRUPTED</b>' : held ? '<b class="warn">⏸ WAITING FOR YOU</b>' : outcome === 'paused' ? '<b>PAUSED</b>' : outcome === 'running' ? '<b>RUNNING</b>' : outcome === 'blocked' ? '<b class="warn">BLOCKED</b>'
       : outcome === 'demo' ? '<b class="warn">OFFLINE EXAMPLE</b>' : webMiss ? '<b class="warn">NO WEB RESULTS VERIFIED</b>' : plain ? '<b>REPLY RECEIVED</b>' : ok && l.single && !proof ? '<b>REPLY RECEIVED</b>' : ok ? '<b class="ok">✓ DELIVERED</b>' : outcome === 'stopped' ? '<b>■ STOPPED</b>' : outcome === 'interrupted' ? '<b class="warn">⚠ INTERRUPTED</b>' : outcome === 'failed' ? '<b class="warn">✕ IT DIDN’T RUN</b>' : '<b class="warn">⚠ FINISHED WITH A PROBLEM</b>';
-    const meta = [runs.length + ' step' + (runs.length === 1 ? '' : 's'), usd(job.usd), took].filter(Boolean).join(' · ');
+    const meta = [runs.length + ' step' + (runs.length === 1 ? '' : 's'), RunOutcome.costWords(runs, job.usd, usd), took].filter(Boolean).join(' · ');
     // a step goes by its NAME first, then its role — the map's word for it (conveyor-ui-15)
     const why = fault ? 'StarNet couldn’t finish saving the job.' + (work.rest ? ' You can still read the reply below.' : '') + ' Running it again may cost money.'
       : bounded || ok || held || outcome === 'demo' ? '' : outcome === 'paused' ? 'The step-through test is waiting for you to continue.' : outcome === 'running' ? 'This job is still running.'
@@ -1808,7 +1813,7 @@ const WorkflowsWindow = (() => {
     const steps = runs.map((r, i) => {
       const p = r.dockId && st ? st.propById(r.dockId) : null, k = r.dockId || r.agentId, pass = passes[k] = (passes[k] || 0) + 1, got = S.stepOut[r.runId];
       const txt = !got || got === 'loading' ? 'reading…' : got.err ? '⚠ ' + got.err : (got.output || 'this step replied with nothing');
-      return '<details class="wf-more wf-step-out"><summary><span>' + (i + 1) + ' · ' + esc(((p && (p.label || p.role)) ? (p.label || p.role) + ' · ' : '') + NAME(r.agentId) + (pass > 1 ? ' · pass ' + pass : '')) + '</span><span class="src' + (stepWarn(r) ? ' warn' : '') + '">' + (!(typeof RunOutcome !== 'undefined' ? RunOutcome.ofRow(r).ok : r.reason === 'done') ? esc(endOf(r)) + ' · ' : '') + usd(r.usd) + '</span></summary>'
+      return '<details class="wf-more wf-step-out"><summary><span>' + (i + 1) + ' · ' + esc(((p && (p.label || p.role)) ? (p.label || p.role) + ' · ' : '') + NAME(r.agentId) + (pass > 1 ? ' · pass ' + pass : '')) + '</span><span class="src' + (stepWarn(r) ? ' warn' : '') + '">' + (!(typeof RunOutcome !== 'undefined' ? RunOutcome.ofRow(r).ok : r.reason === 'done') ? esc(endOf(r)) + ' · ' : '') + RunOutcome.costWords(r, r.usd, usd) + '</span></summary>'
         + '<div class="wf-io"' + (got && got.output ? ' data-md data-md-src="' + esc(got.output) + '"' : '') + '>' + esc(txt) + '</div></details>';
     }).join('');
     const prev = S.prev[job.id];
@@ -2508,6 +2513,16 @@ const WorkflowsWindow = (() => {
     }
     schedule();
   };
+  /* The crew list changed (StationUI.setRoster). An agent this page names was renamed or removed: draw the page again. A new agent
+     changes no name here. A field being typed in is never drawn over: look again a second later. */
+  let crewLook = 0;
+  function crewChanged() {
+    clearTimeout(crewLook);
+    const crew = roster(), at = document.activeElement;
+    if (!alive() || crewShown.every(([id, name]) => crew.some(a => a.id === id && a.name === name))) return;
+    if (at && body.contains(at) && /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName)) crewLook = setTimeout(crewChanged, 1000);
+    else schedule();
+  }
   function confirmHandoff(tasks,runNow) {
     if (!dock() || !Array.isArray(tasks) || !tasks.length || S.when || keepDraft() || B()?.isOpen?.()) return false;
     strip.fresh({aid:tasks[0].aid,tasks,runNow});
@@ -2518,7 +2533,7 @@ const WorkflowsWindow = (() => {
     strip.home();
     return strip.monitor();
   }
-  return { openFromBuild, openActivity, returned: () => onHome() ? refreshHome() : strip?.returned(), open, openHome, fromReply, confirmHandoff, chooseRoutes: keys => !!dock()?.chooseRoutes(keys), openMachine: id => !!dock()?.machine(id), stripOpen: () => !!strip?.current(), bindTeam, chatCrew: roster, reviewChat, roomChanged, refresh, openLine: key => dock() ? strip.loadLine(lineOf(floor(), key)) : open({ view: 'line', line: key, job: null }), openNew, deskAction, openDeskAction, openByStream, openJob, openCrewJob, viewingCrewJob, openInbox, openOutbox, showJob, startLines, scheduleSummary,
+  return { openFromBuild, openActivity, crewChanged, returned: () => onHome() ? refreshHome() : strip?.returned(), open, openHome, fromReply, confirmHandoff, chooseRoutes: keys => !!dock()?.chooseRoutes(keys), openMachine: id => !!dock()?.machine(id), stripOpen: () => !!strip?.current(), bindTeam, chatCrew: roster, reviewChat, roomChanged, refresh, openLine: key => dock() ? strip.loadLine(lineOf(floor(), key)) : open({ view: 'line', line: key, job: null }), openNew, deskAction, openDeskAction, openByStream, openJob, openCrewJob, viewingCrewJob, openInbox, openOutbox, showJob, startLines, scheduleSummary,
     _state: S, _suggestedTime: suggestedTime, _beginSchedule: beginSchedule, _saveTime: saveTime, _body: () => body, _floor: floor, _scheduleSource: scheduleSource, _lineWord: lineWord, _pick: pickStarter, _create: create, _send: send, _stop: stop, _pending: pending, _sendAgain: sendAgain, _useFix: useFix, _styleKept: styleKept, _keepStyle: keepStyle, _putStyleBack: putStyleBack, _exampleBrief: exampleBrief, _resultHTML: resultHTML, _runEvidence: runEvidence, _jobRows: jobRows, _listHTML: listHTML, _pageHTML: pageHTML, _decide: decide, _stopWalk: stopWalk, _startsText: startsText, _newHTML: newHTML, EX_HEAD };   // (the _ seams are test/eval reads)
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = WorkflowsWindow;

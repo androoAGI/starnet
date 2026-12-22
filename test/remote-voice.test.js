@@ -445,7 +445,7 @@ function parsePages(buf) {
     A.ok(/first sentence/.test(VOICE_SURFACE) && /markdown/.test(VOICE_SURFACE) && /read aloud/.test(VOICE_SURFACE), 'the rules: answer first, no markdown, it is heard not read');
     A.eq(withVoiceStyle(''), VOICE_SURFACE, 'an agent with no system prompt still gets them');
     const hostSrc = fs.readFileSync(require('path').join(__dirname, '../sidecar/remote/host.js'), 'utf8');
-    A.ok(hostSrc.includes('system: o.voice ? withVoiceStyle(cred.system) : cred.system'), 'host.send applies them to the run it starts');
+    A.ok(hostSrc.includes('system: (o.voice ? withVoiceStyle(cred.system) : cred.system) + '), 'host.send applies them to the run it starts');
     A.ok(/voiceTurn: o\.voice === true \|\| undefined/.test(hostSrc), 'and marks it a voice turn, so the VOICE CHAT MODEL may answer the companion (a phone is unchanged)');
     // voice-remote-channels-02: the per-reply engine pin (synthOne's { provider }) must reach the station voice, or a model
     // that finishes loading mid-reply answers sentence 2 in another engine and the reply is cut short

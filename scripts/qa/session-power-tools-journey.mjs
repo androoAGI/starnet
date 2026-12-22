@@ -75,19 +75,23 @@ try {
     URL.createObjectURL=()=> 'blob:starnet-test'; URL.revokeObjectURL=()=>{};
     HTMLAnchorElement.prototype.click=function(){};
   })()`);
-  const menuExport = await evalJS(cdp, `(() => {
+  // the export first asks the station for the whole chat, so its file is awaited, never read in the same breath
+  const menuExport = await evalJS(cdp, `(async () => {
     const row=document.querySelector('#workstreams .ws-row[data-id="power-17"]');
     row.querySelector('.ws-kebab').click();
     const items=[...document.querySelectorAll('.ws-menu .ws-menu-item')].map(b=>b.dataset.act);
     const md=document.querySelector('.ws-menu .ws-menu-item[data-act="export-md"]'); md && md.click();
+    for(let i=0;i<50&&!window.__powerExports.length;i++) await new Promise(r=>setTimeout(r,100));
     return {items,exports:window.__powerExports.map(x=>({id:x.id,format:x.bundle.format}))};
   })()`);
   check('row menu offers both export formats', menuExport.items.includes('export-md') && menuExport.items.includes('export-json'), JSON.stringify(menuExport.items));
   check('menu export targets the exact ROW session (not the active one)', menuExport.exports.length === 1 && menuExport.exports[0].id === 'power-17' && menuExport.exports[0].format === 'markdown', JSON.stringify(menuExport.exports));
-  const jsonExport = await evalJS(cdp, `(() => {
+  const jsonExport = await evalJS(cdp, `(async () => {
+    const had=window.__powerExports.length;
     const row=document.querySelector('#workstreams .ws-row[data-id="power-17"]');
     row.querySelector('.ws-kebab').click();
     document.querySelector('.ws-menu .ws-menu-item[data-act="export-json"]').click();
+    for(let i=0;i<50&&window.__powerExports.length===had;i++) await new Promise(r=>setTimeout(r,100));
     return window.__powerExports[window.__powerExports.length-1].bundle;
   })()`);
   check('JSON export carries dialogue roles only and round-trips its title', jsonExport.format === 'json' && /Orchid launch notes/.test(jsonExport.text) && JSON.parse(jsonExport.text).messages.every(m=>m.role==='user'||m.role==='assistant'), jsonExport.format);

@@ -88,7 +88,7 @@ const CrateCard = (() => {
     const who = card.runBy && typeof cur.agentOf === 'function' ? cur.agentOf(card.runBy) : null;
     const skin = who && typeof AgentPortraits !== 'undefined' && AgentPortraits.thumbHTML ? AgentPortraits.thumbHTML(who, 22, 28, 'lw-thumb') : '';
     const rows = card.rows.map(r => '<div class="lw-row"><dt>' + esc(r[0]) + '</dt><dd' + (skin && r[0] === 'RUN' ? ' class="lw-who">' + skin + '<span>' + esc(r[1]) + '</span>' : '>' + esc(r[1])) + '</dd></div>').join('');
-    const doorsHtml = (card.actions.transcript ? '<button type="button" class="bb sm" data-a="run">▸ LOGBOOK · TRANSCRIPT</button>' : '')
+    const doorsHtml = (card.actions.transcript ? '<button type="button" class="bb sm" data-a="run">▸ RECORD · TRANSCRIPT</button>' : '')
       + (card.actions.workflow ? '<button type="button" class="bb sm" data-a="wf">▸ WORKFLOW PANEL</button>' : '');
     el.setAttribute('data-state', card.state);
     el.innerHTML = '<header class="lw-head"><span class="lw-kind">' + esc(card.kind) + '</span><span class="lw-st">' + esc(card.state === 'running' ? 'LIVE' : card.state === 'pending' ? 'QUEUED' : card.state.toUpperCase()) + '</span>'

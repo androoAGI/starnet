@@ -733,7 +733,7 @@
       return e;
     }
     function notSignedIn() {
-      const e = new Error('Claude Code is installed but not signed in — press SIGN IN on the CLAUDE CODE card (Settings → PROVIDERS), then retry');
+      const e = new Error('Claude Code is installed but not signed in — press SIGN IN on the CLAUDE CODE card (SYSTEM › SETTINGS › AI & MODELS), then retry');
       e.code = 'provider_not_configured';
       return e;
     }
@@ -1051,7 +1051,7 @@
         // The CLI tags a lost sign-in on its assistant line ("error":"authentication_failed"). Carry it as a 401 so
         // errorClass files it as `auth` (fail now, say why) instead of `unknown`, which the loop retries for ~105s.
         if (t.apiError === 'authentication_failed') {
-          const e = new Error('Claude Code is not signed in (' + String(message || 'authentication failed').slice(0, 200) + ') — press SIGN IN on the CLAUDE CODE card (Settings → PROVIDERS), then retry');
+          const e = new Error('Claude Code is not signed in (' + String(message || 'authentication failed').slice(0, 200) + ') — press SIGN IN on the CLAUDE CODE card (SYSTEM › SETTINGS › AI & MODELS), then retry');
           e.status = 401; e.code = 'provider_not_configured';
           return e;
         }

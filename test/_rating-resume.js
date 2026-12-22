@@ -7,7 +7,7 @@ const A = require('./_assert.js');
 module.exports = function resumeRatingFixture(saved) {
   const source = fs.readFileSync(path.join(__dirname, '../frontend/app/app.js'), 'utf8');
   // resumeInto calls savedStationProv since the #24 station-default fix; lift it too (as genesis-wake-credential does)
-  const body = A.fnBody(source, 'function savedStationProv(') + '\n' + A.fnBody(source, 'function resumeInto(');
+  const body = A.fnBody(source, 'function savedStationProv(') + '\n' + A.fnBody(source, 'function savedStationEffort(') + '\n' + A.fnBody(source, 'function resumeInto(');
   const agents = new Map();
   const noop = () => {};
   const context = {

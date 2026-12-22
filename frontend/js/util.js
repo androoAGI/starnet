@@ -256,6 +256,41 @@ const U = {
       : 'download requested as ' + file + ' — check your browser\'s downloads' };
   },
 
+  /* AN OPEN WINDOW FOLLOWS THE STATION. `read` runs shortly after any of `events`, once for a burst (0.9 s after the last one; a burst
+     that goes on is read every 5 s and once more at its end, as a run's row is saved a moment after it says it ended). While `busy()` says someone is reading, picking or confirming there, it waits and tries again. A window
+     hands `stop` to its scope (stationui.js ownLive), which runs it on closing; without one it stops by itself once `el` has left the page,
+     at the next event or when any other window starts to follow.
+     Returns { again, stop }: again() asks for one more read (what just arrived could not be drawn). */
+  _following: [],
+  follow(el, events, read, busy) {
+    const born = Date.now();
+    let timer = 0, first = 0, last = 0;
+    const gone = () => !el.isConnected && Date.now() - born > 5000;   // a window is wired a moment before it is on the page
+    const stop = () => { clearTimeout(timer); events.forEach(n => U.bus.off(n, again)); U._following = U._following.filter(f => f !== me); };
+    const go = () => {
+      if (!el.isConnected) { stop(); return; }
+      if (busy && busy()) { timer = setTimeout(go, 2000); return; }
+      const rest = last + 900 - Date.now();
+      timer = first = 0; read();
+      if (rest > 0) { first = Date.now(); timer = setTimeout(go, rest); }
+    };
+    const again = () => {
+      if (!el.isConnected) { stop(); return; }
+      const now = last = Date.now(); if (!first) first = now;
+      clearTimeout(timer); timer = setTimeout(go, Math.max(0, Math.min(900, first + 5000 - now)));
+    };
+    const me = { again, stop, gone };
+    U._following.filter(f => f.gone()).forEach(f => f.stop());
+    U._following.push(me);
+    events.forEach(n => U.bus.on(n, again));
+    return me;
+  },
+  // is someone holding a text selection inside this element? (a repaint would drop it)
+  selecting(el) {
+    const s = typeof getSelection === 'function' ? getSelection() : null;
+    return !!(s && !s.isCollapsed && s.rangeCount && el && s.getRangeAt(0).intersectsNode(el));
+  },
+
   // tiny pub/sub
   bus: {
     _h: {},

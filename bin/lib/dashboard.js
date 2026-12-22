@@ -512,7 +512,8 @@ function runDashboard(station, opts) {
       }
     } else if (r.ok && r.status === 200 && r.json && r.json.ok) {
       a.model = String(r.json.model); a.provider = String(r.json.provider);
-      flash(a.name + ' now runs on ' + a.provider + ' · ' + a.model + ' (from its next message)', 'ok', 6000);
+      const kept = r.json.save !== 'not-saved';   // no app open and its save did not take it: the app may bring its own back
+      flash(a.name + ' now runs on ' + a.provider + ' · ' + a.model + ' (from its next message)' + (kept ? '' : ', but the app\'s save did not take it (' + (r.json.saveError || 'refused') + '), so the app may bring its own model back when it opens'), kept ? 'ok' : 'am', kept ? 6000 : 12000);
     } else flash('the model did not change: ' + ((r.json && r.json.error) || r.error || (r.status === 404 ? 'this station is older than /model' : 'HTTP ' + r.status)), 'bad', 9000);
     loadRoster().then(paint, () => {});
   }
@@ -947,7 +948,7 @@ function runDashboard(station, opts) {
         if (!ui.page && act.id === ui.focus && !ui.picker && !ui.wake) return openMenu(act.id);
         return ui.wake ? undefined : openChat(act.id);
       case 'pane': setFocus(act.id); return paint();
-      case 'needs': { const q = model.front(); if (q) openChat(q.agentId); return; }
+      case 'needs': { const q = model.front(); return q ? openChat(q.agentId) : openPage('work'); }
       case 'model': return openModelPicker('');
       case 'menu': return menuKey(act.key);
       case 'key': if (!answerKey(act.key)) paint(); return;
@@ -1134,7 +1135,7 @@ function runDashboard(station, opts) {
     const r = await get('/api/cron');
     if (!(r.ok && r.status === 200 && r.json)) return say('Could not read the routines scheduler (' + (r.error || 'HTTP ' + r.status) + ') — its real state is unknown.', false);
     const j = r.json, jobs = Array.isArray(j.jobs) ? j.jobs : [];
-    const bits = jobs.slice(0, 5).map((job, i) => (i + 1) + '. ' + (job.name || job.id || 'routine') + (job.enabled === false ? ' [paused]' : ''));
+    const bits = jobs.slice(0, 5).map((job, i) => (i + 1) + '. ' + (job.name || job.id || 'routine') + (job.enabled === false ? ' [' + (job.done || 'paused') + ']' : ''));
     say('Routines: scheduler ' + (j.halted ? 'stopped (E-STOP)' : j.enabled ? 'on' : 'off') + ', ' + jobs.length + ' job' + (jobs.length === 1 ? '' : 's') +
       (bits.length ? ' - ' + bits.join(' | ') : '.') + (j.halted ? ' Use /cron on to resume.' : ' Use /cron on or /cron off to arm/disarm.'));
   }
@@ -1330,7 +1331,8 @@ function runDashboard(station, opts) {
     a.reasoningEffort = want;
     const reaches = effortReaches(a);
     sayHere(cmd, ['Reasoning effort: ' + cur + ' → ' + want + ' for ' + a.name + '.' + (reaches ? ' Takes effect on your next message.' : '')
-      + (cmd === '/fast' ? ' /reasoning ' + (REASONING_LEVELS.indexOf(cur) >= 0 ? cur : 'medium') + ' puts it back.' : '') + effortNote(a)]);
+      + (cmd === '/fast' ? ' /reasoning ' + (REASONING_LEVELS.indexOf(cur) >= 0 ? cur : 'medium') + ' puts it back.' : '')
+      + (r.json.save === 'not-saved' ? ' The app\'s save did not take it (' + (r.json.saveError || 'refused') + '), so the app may bring its own effort back when it opens.' : '') + effortNote(a)]);
   }
   async function reasoningCommand(args) {
     const raw = String(args || '').trim().toLowerCase();
@@ -1652,8 +1654,10 @@ function runDashboard(station, opts) {
      wait, in the reply) is what the terminal says, and takes. null when this was not that answer. */
   const unconfirmed = (r, a) => {
     const j = r && r.json;
-    if (!(r && r.status === 409 && j && j.unanswered)) return null;
+    if (!(r && r.status === 409 && j && (j.unanswered || j.inForce))) return null;
     if (j.gone) return { gone: true, line: 'The StarNet app did not confirm in time, and ' + a.name + ' is no longer on the station\'s roster.' };
+    // the app answered that its save was refused, and the station already runs on the change
+    if (j.inForce) return { st: j.station || {}, lead: 'The StarNet app could not save it (' + j.error + '), so it may be undone when the app restarts.' };
     return { st: j.station || {}, lead: 'The StarNet app did not confirm in time — it may still be applying it.' };
   };
   let pendingYolo = null;   // a bare station's /yolo challenge waiting for the code its own console printed

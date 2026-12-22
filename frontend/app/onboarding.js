@@ -1114,6 +1114,7 @@ const Onboarding = (() => {
         typeof document.startViewTransition === 'function' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       root.classList.add('wake-return');
       const reveal = document.startViewTransition(() => { if (running) finish(); });
+      reveal.ready.catch(() => {});   // a window that is not on screen skips the fade: the desk is there, nothing failed
       reveal.finished.finally(() => root.classList.remove('wake-return'));
     } else finish();
   }

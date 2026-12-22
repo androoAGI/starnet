@@ -495,8 +495,8 @@ const App = (() => {
   // If the pinned agent is the FOCUSED one, retarget the live harness so the very next chat run uses it immediately.
   function setAgentModelPin(agentId, model, provider, effort) {
     const a = agents.get(String(agentId || '')) || (agent && agent.id === agentId ? agent : null);
-    if (!a) return false;
     const m = String(model || '').trim();
+    if (!a || (a.id === 'agent' && !m)) return false;   // the Overseer's model IS the station default: it has nothing to follow
     const p = String(provider || '').trim();
     const hadPin = !!a.model;   // an unpin of an agent that never had a pin is a no-op: its class effort stays
     a.model = m || null;
@@ -519,8 +519,8 @@ const App = (() => {
       } else {
         applyWire(focusWire(a));   // a CLEARED pin follows the station default now, not the pin it just dropped (#24)
       }
-      if (typeof ModelDock !== 'undefined' && ModelDock.reflect) ModelDock.reflect();
-    }
+    } else if (agent && a.id === 'agent' && !agent.model) applyWire(focusWire(agent));   // the open chat follows the station: its next message goes out on the new model
+    if (typeof ModelDock !== 'undefined' && ModelDock.reflect) ModelDock.reflect();
     pushRoster();   // the pin reaches the sidecar roster (honored by runOnce + cron)
     persist();
     if (typeof Chat !== 'undefined' && Chat.refreshIdBar) Chat.refreshIdBar();   // COMMS header model readout stays truthful when the pin changes the on-line agent
@@ -603,7 +603,7 @@ const App = (() => {
        read still said full — and the next run went ahead unasked. Put back what the station still enforces, repaint,
        and say so. `recorded`: the station already persisted this posture itself (the permission card's FULL ACCESS). */
     if (!(opts && opts.recorded) && before !== next) Promise.resolve(pushed).then(ok => {
-      if (ok || a.approvalMode !== next) return;
+      if (opts && opts.done) opts.done(!!ok && a.approvalMode === next, ok ? '' : rosterRefusalWords()); if (ok || a.approvalMode !== next) return;   // done: what the station recorded, for /yolo's line
       a.approvalMode = before; if (liftedFence && a.executionProfile === 'this-computer') a.executionProfile = 'trusted-project'; persist();
       if (typeof StationUI === 'undefined') return;
       if (StationUI.setRoster) StationUI.setRoster(liveAgents());
@@ -697,7 +697,7 @@ const App = (() => {
   // DOSSIER › DELETE AGENT: remove a SUMMONED specialist from the crew for real — the roster, the world body, and
   // the server-side stores (archived, not wiped, by /api/agent/delete). Refuses to delete the hero or the LAST
   // remaining agent (the UI disables the button with a reason; this is the matching hard guard). The server
-  // authorizes first; only an accepted archive commits the matching browser mutation. Returns a Promise<bool>.
+  // authorizes first; only an accepted archive commits the matching browser mutation. Resolves false (refused), else how many schedules went with it (true: none).
   function deleteAgent(agentId) {
     const id = String(agentId || '');
     const a = agents.get(id);
@@ -733,7 +733,7 @@ const App = (() => {
         renderRail();
         pushRoster();   // the surviving crew replaces the whole server roster
         persist();
-        return true;
+        return j.cronRemoved || true;
       })
       .catch(() => false);
   }
@@ -786,6 +786,7 @@ const App = (() => {
   }
   // A save's top-level `prov` used to record the FOCUSED agent's pin; the hero's own provider is the station's truth.
   function savedStationProv(saved) { return (saved && saved.agent && saved.agent.provider) || (saved && saved.prov) || ''; }
+  function savedStationEffort(saved) { return (saved && saved.agent && saved.agent.reasoningEffort) || (saved && saved.reasoningEffort) || ''; }   // …and its effort (a /reasoning from the terminal changes the hero's row)
   /* 0.12.5 REASONING MIGRATION, once per save (persist() writes `reasoningMigrated` on every save from the first
      0.12.5 persist, so an explicit 0.12.5 choice is never touched). 0.12.4's model dock could not read a reasoning
      dial for OpenAI-API, xAI/Grok, DeepSeek or StarNet Managed models: it showed them locked at OFF and saved that,
@@ -839,16 +840,16 @@ const App = (() => {
   // SETTINGS -> PROVIDERS picks the STATION's provider, and the station default IS the Overseer's pin
   // (stationDefaultWire). The card used to move only the global wire, so the Overseer kept the provider the station
   // had just left: unpinned agents, their roster rows and a restore all followed it (the #24 "Out of managed credit"
-  // symptom through a Settings switch from StarNet credits to a BYOK key). An invalid model under the new provider is
-  // reconciled by the dock the next time the Overseer is focused, exactly as a dock provider pick is.
-  function setStationProvider(p) {
-    const hero = agents.get('agent');
-    const next = p ? normalizeProviderId(p) : '';
-    if (!hero || !next || hero.provider === next) return false;
-    hero.provider = next;
-    pushRoster();
-    persist();
-    return true;
+  // symptom through a Settings switch from StarNet credits to a BYOK key). `model`: what the new provider calls it ('' = it has
+  // none; left out = keep it). The open chat's agent moves only if it follows the station: a pin of its own stays its own.
+  function setStationProvider(p, model) {
+    const hero = agents.get('agent'), next = p ? normalizeProviderId(p) : '';
+    if (!hero || !next) return false;
+    const id = model === undefined ? hero.model : model, changed = hero.provider !== next || hero.model !== id;
+    hero.provider = next; hero.model = id;
+    if (agent) { applyWire(focusWire(agent)); if (model === '' && !agent.model) Harness.setModel(''); }
+    if (changed) { pushRoster(); persist(); }
+    return changed;
   }
   function applyWire(w) {
     if (typeof Harness === 'undefined') return;
@@ -1305,7 +1306,7 @@ const App = (() => {
     // body arrives (containBody re-homes the body next tick in the rare case the two pick the same tile).
     const desk = (opts.desk === true && station && typeof station.ensureWorkstation === 'function')
       ? station.ensureWorkstation(id) : null;
-    const deskRoom = (desk && desk.ok && desk.roomId && station.roomById) ? (station.roomById(desk.roomId) || {}).name : null;
+    const deskRoom = (desk && desk.ok && desk.roomId && station.roomById) ? ((typeof RoomScope !== 'undefined' && RoomScope.nameRecord ? RoomScope.nameRecord(station, desk.roomId) : station.roomById(desk.roomId)) || {}).name : null;
     if (opts.desk === true && !(desk && desk.ok)) console.warn('[summon] no desk seeded for', id, desk && desk.error);
     const _spawned = (typeof World !== 'undefined' && !!World.spawnAgent);
     if (_spawned) World.spawnAgent(a);                          // Phase C: a real floor body
@@ -1844,7 +1845,7 @@ const App = (() => {
     try {
       const mine = (station && station.propsByAgent) ? station.propsByAgent(a.id) : [];
       const seat = mine.find(p => station.capForProp && station.capForProp(p.t) === 'computer');
-      if (seat) { const rm = station.roomById ? station.roomById(station.roomAt(seat.x, seat.y)) : null; deskWhere = (rm && rm.name) ? String(rm.name) : 'the station'; }
+      if (seat) { const at = station.roomAt(seat.x, seat.y), rm = typeof RoomScope !== 'undefined' && RoomScope.nameRecord ? RoomScope.nameRecord(station, at) : station.roomById ? station.roomById(at) : null; deskWhere = (rm && rm.name) ? String(rm.name) : 'the station'; }
     } catch (_) { deskWhere = ''; }
     return { agentId: a.id, desk: deskWhere };
   }
@@ -2304,7 +2305,7 @@ const App = (() => {
   // mutation/network call), threaded through pushRoster → /api/roster. `np` is the nameplate readout.
   const APPROVAL = Object.freeze([
     Object.freeze({ id: 'ask',  label: 'ASK FOR APPROVAL', icon: '◇', desc: 'stops to check with you before it writes, runs, or reaches out', np: 'asks for approval' }),
-    Object.freeze({ id: 'full', label: 'FULL POWER', icon: '◆', desc: 'never asks; reaches the whole local computer unless its reach is TRUSTED PROJECT', np: 'full power' })
+    Object.freeze({ id: 'full', label: 'FULL ACCESS', icon: '◆', desc: 'never asks; reaches the whole local computer unless its reach is TRUSTED PROJECT', np: 'full access' })
   ]);
   const approvalById = id => APPROVAL.find(a => a.id === id) || APPROVAL[0];
   function applyTheme(t) {
@@ -3665,7 +3666,7 @@ const App = (() => {
     if (saved && saved.agent) {
       migrateLegacyReasoning(saved);   // before any saved effort reaches the wire (0.12.5 reasoning migration)
       if (savedStationProv(saved) && Harness.setProv) Harness.setProv(savedStationProv(saved));
-      if (saved.reasoningEffort && Harness.setReasoningEffort) Harness.setReasoningEffort(saved.reasoningEffort);
+      if (savedStationEffort(saved) && Harness.setReasoningEffort) Harness.setReasoningEffort(savedStationEffort(saved));
       // RETRY re-asks, never re-reads (#76's rule, for every provider); an answer still being worked out holds the boot veil
       // (only while this re-entry still holds the door: a superseded one never covers the screen its successor chose)
       const ready = await savedCanResume({ reask: true, stop: () => !current(),
@@ -3814,7 +3815,7 @@ const App = (() => {
         : 'StarNet stopped before the wire test finished. ')
         // R3-D2: approval is the one choice a restore never brings back (pickedApproval above: FULL POWER keeps its own confirm), so
         // the message says so, and how to choose it again: its picker is on the Your Overseer step, which this restore does not open
-        + 'Your choices are kept, except Working style: it is back to ASK FOR APPROVAL. To use FULL POWER, choose it again under Your Overseer › Working style. '
+        + 'Your choices are kept, except Working style: it is back to ASK FOR APPROVAL. To use FULL ACCESS, choose it again under Your Overseer › Working style. '
         + 'Then press WAKE to try again. If it happens again, restart StarNet; startup.log has the details.';
     }
   }
@@ -4115,7 +4116,7 @@ const App = (() => {
     rehydrateRoster(saved.agents);                 // …then restore any summoned crew (older saves: no-op)
     recomposeOrchestrators();                      // …and only NOW does the hero's YOUR CREW clause see them (composing above sees an empty registry)
     if (savedStationProv(saved) && Harness.setProv) Harness.setProv(savedStationProv(saved));   // keep the provider with the agent (codex vs openrouter)
-    if (saved.reasoningEffort && Harness.setReasoningEffort) Harness.setReasoningEffort(saved.reasoningEffort);
+    if (savedStationEffort(saved) && Harness.setReasoningEffort) Harness.setReasoningEffort(savedStationEffort(saved));
     if (!agent.provider && saved.prov) agent.provider = saved.prov;   // #4: older hero saves stored provider only at the top level — stamp it onto the hero object so focusAgent restores it
     if (!agent.reasoningEffort && saved.reasoningEffort) agent.reasoningEffort = saved.reasoningEffort;
     Harness.setModel(agent.model || Harness.getModel());
@@ -4228,7 +4229,7 @@ const App = (() => {
       // agents: the live multi-agent roster the BAY agent-picker / builder offer. The bay->agent binding
       // persists via station.serialize (prop.agentId round-trips), so the routing floor is saved per agent.
       Build.init({ getStation: () => station, persist: persist, world: World,
-        agents: () => liveAgents().map(a => ({ id: a.id, name: a.name, color: a.color, model: a.model, skin: a.skin || DATA.DEFAULT_SKIN, approvalMode: a.approvalMode })),   // skin: the Workflow panel shows each agent by its body
+        agents: () => liveAgents().map(a => ({ id: a.id, name: a.name, color: a.color, model: a.model, skin: a.skin || DATA.DEFAULT_SKIN, provider: a.provider, approvalMode: a.approvalMode })),   // skin: the Workflow panel shows each agent by its body
         // A workstation can be placed while its owning COMMS stream stays open. Reconcile the derived
         // "nowhere to sit" row after BUILD MODE commits so the transcript cannot outlive the floor truth.
         onClose: () => { if (typeof Chat !== 'undefined' && Chat.retireDeskPrompt) Chat.retireDeskPrompt(); } });
@@ -5342,17 +5343,15 @@ const App = (() => {
   }
   // Export ONE named session from its row menu — never an implicit "the active one".
   async function exportSession(id, format) {
-    const w = Workstreams.get(id);
+    const w = Workstreams.get(id), group = !!w && w.conversationMode === 'group' && typeof GroupChat !== 'undefined';
     // a session whose rows are still packed is read back before it is written out: a file of the rows the page happens to hold would be a quiet partial copy
-    if (w && Workstreams.needsHydration(w) && typeof Chat !== 'undefined' && Chat.hydrateHistory) await Chat.hydrateHistory(w, { windowMs: 20000 });
-    // the station's DISPLAY view of the session (what it still shows after any delete); the page's copy is the fallback only for a session the station never held
-    let rows = null;
-    try {
-      const r = w && await Harness.api.get('/api/transcript?agent=' + encodeURIComponent(w.agentId || 'agent') + '&stream=' + encodeURIComponent(id) + '&limit=2000');
-      const j = r || null;
-      if (j && Array.isArray(j.turns) && j.turns.length) rows = j.turns;
-    } catch (_) { rows = null; }
-    const unread = !!w && !rows && Workstreams.needsHydration(w), bundle = w && !unread && Workstreams.exportConversation(id, format, rows ? { rows } : undefined);
+    if (w && !group && Workstreams.needsHydration(w) && typeof Chat !== 'undefined' && Chat.hydrateHistory) await Chat.hydrateHistory(w, { windowMs: 20000 });
+    // the station's DISPLAY view of the session, all of it (what it still shows after any delete); the page's copy is the fallback only
+    // for a session the station never held. A group is written from its own record, which names who said what.
+    let read = null;
+    try { read = w && (group ? await GroupChat.exportBundle(id, format) : await Workstreams.readForExport(w, url => Harness.api.get(url))); }
+    catch (_) { read = null; }
+    const unread = !!w && !read && (group || Workstreams.needsHydration(w)), bundle = group ? read : w && !unread && Workstreams.exportConversation(id, format, read || undefined);
     const receipt = unread ? { ok: false, line: 'conversation history could not be restored' } : await sessionDownload(bundle); if (receipt.ok) SFX.click(); else SFX.bad();
     if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify(receipt.line + (receipt.ok ? ' — hidden data and secrets excluded' : ''), receipt.ok ? '' : 'warn', undefined, { transient: true });
   }
@@ -6887,7 +6886,7 @@ const App = (() => {
     // in after a wipe/origin-reset instead of being misrouted to an OpenRouter key prompt.
     if (saved && saved.agent) migrateLegacyReasoning(saved);   // before any saved effort reaches the wire (0.12.5 reasoning migration)
     if (saved && savedStationProv(saved) && Harness.setProv) Harness.setProv(savedStationProv(saved));
-    if (saved && saved.reasoningEffort && Harness.setReasoningEffort) Harness.setReasoningEffort(saved.reasoningEffort);
+    if (savedStationEffort(saved) && Harness.setReasoningEffort) Harness.setReasoningEffort(savedStationEffort(saved));
     if (saved && saved.agent) {
       // AUTO-RESUME: a saved station goes STRAIGHT back into the world when creds are available — an OpenRouter
       // key in hand, the desktop keychain holds one (configured, incl. the DEV fast-path), OR the Codex provider

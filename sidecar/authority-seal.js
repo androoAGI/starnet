@@ -125,7 +125,7 @@ const ALL_NAMES = Object.freeze(NAMES.concat(PART_NAMES));
 
 // What the safe default means for each file, in the words the page shows.
 const CONSEQUENCE = Object.freeze({
-  'permissions.bypass.json': 'FULL BYPASS is off. Turn it on again in SETTINGS if you want it.',
+  'permissions.bypass.json': 'FULL ACCESS OVERRIDE is off. Turn it on again in SYSTEM › SETTINGS › PERMISSIONS if you want it.',
   'agent.roster.json': 'every agent asks first. Give Full Access again where you want it.',
   'hooks.json': 'its hooks are not loaded. Add them again in SETTINGS.',
   'hooks-allowed.json': 'every hook waits for your approval again.',
@@ -200,7 +200,7 @@ function lowerOf(name, value, cap, nowMs) {
   if (name === 'permissions.bypass.json') {
     const v = plainObject(value) ? value : {};
     const on = v.on === true && c.on === true;
-    if (v.on === true && !on) dropped.push('FULL BYPASS on');
+    if (v.on === true && !on) dropped.push('FULL ACCESS OVERRIDE on');
     return { value: Object.assign({}, v, { version: 1, on: on }), dropped };
   }
   if (name === 'agent.roster.json') {
@@ -644,10 +644,10 @@ function makeAuthoritySeal(opts) {
          finds the key. A bare or pm2 station has no key by design and goes on as before (the notice below). */
       if (desktop && sealedHere) {
         held = 'StarNet cannot save permission changes right now: it could not read its key from this computer\'s credential store, and this station\'s permission files were sealed with it. Restart StarNet to try again.';
-        notice({ kind: 'held', text: 'StarNet could not read its key from this computer\'s credential store, so it cannot check the permission files it sealed with it. Until it can, FULL BYPASS is off, every agent asks first, no hooks or plugins run, standing permissions are off, and permission changes are not saved. Restart StarNet to try again; if this keeps happening, check that the system credential store (Windows Credential Manager, the macOS keychain, or the Secret Service) is working.' });
+        notice({ kind: 'held', text: 'StarNet could not read its key from this computer\'s credential store, so it cannot check the permission files it sealed with it. Until it can, FULL ACCESS OVERRIDE is off, every agent asks first, no hooks or plugins run, standing permissions are off, and permission changes are not saved. Restart StarNet to try again; if this keeps happening, check that the system credential store (Windows Credential Manager, the macOS keychain, or the Secret Service) is working.' });
         return { mode: 'held', sealed: [], failed: [] };
       }
-      if (sealedHere) notice({ kind: 'unkeyed-sealed', text: 'These permission files were sealed by the StarNet app, but this StarNet has no credential-store key. They are read as they are. When the app opens them again it keeps what a change made here takes away, and does not use what one adds (FULL BYPASS, Full Access, a hook or an approval) until you give it there.' });
+      if (sealedHere) notice({ kind: 'unkeyed-sealed', text: 'These permission files were sealed by the StarNet app, but this StarNet has no credential-store key. They are read as they are. When the app opens them again it keeps what a change made here takes away, and does not use what one adds (FULL ACCESS OVERRIDE, Full Access, a hook or an approval) until you give it there.' });
       else log('unkeyed: this station has no credential-store key, so its permission files are not sealed (any program running as this user can change them)');
       return { mode: 'unkeyed', sealed: [], failed: [] };
     }
@@ -658,7 +658,7 @@ function makeAuthoritySeal(opts) {
       // could not be read (a lock, not damage): this boot neither trusts the files nor rewrites the record
       const why = String(markerErr.code || markerErr.message || markerErr).slice(0, 80);
       held = 'StarNet cannot save permission changes right now: it could not read ' + MARKER_NAME + ' (' + why + '), the record of which permission files are current. Restart StarNet to try again.';
-      notice({ kind: 'held', text: 'StarNet could not read ' + MARKER_NAME + ' (' + why + '), so until it restarts FULL BYPASS is off, every agent asks first, no hooks or plugins run, standing permissions are off, and permission changes are not saved. Another program (antivirus, backup or sync) may be holding the file: restart StarNet to try again.' });
+      notice({ kind: 'held', text: 'StarNet could not read ' + MARKER_NAME + ' (' + why + '), so until it restarts FULL ACCESS OVERRIDE is off, every agent asks first, no hooks or plugins run, standing permissions are off, and permission changes are not saved. Another program (antivirus, backup or sync) may be holding the file: restart StarNet to try again.' });
       return { mode: 'held', sealed: [], failed: [] };
     }
     const markerValid = !markerErr && m !== undefined && !verify(MARKER_NAME, m);

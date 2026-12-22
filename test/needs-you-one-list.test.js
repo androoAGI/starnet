@@ -302,6 +302,41 @@ const NY = require('../frontend/app/needsyou.js');
     A.ok(ctx.store.notifs.find(n => n.id === 'n13').done && !NY.items(NOW).some(i => i.key === 'asked:n13'), '…and it leaves both lists');
   }
 
+  // ---- a workflow job HELD for the person's decision (0.17 sweep A1): the crew panel counted it, this list and the bell did not ----
+  {
+    const heldRow = { key: 'job:job-h1:r1', jobId: 'job-h1', agentId: 'writer', wsId: 'cron-r1', title: 'Weekly brief', state: 'needs', held: true, detail: 'Waiting for you' };
+    const others = [{ key: 'job:job-p:r2', jobId: 'job-p', agentId: 'writer', title: 'Broken', state: 'failed' }, { key: 'job:job-u:r3', jobId: 'job-u', agentId: 'writer', title: 'Unapproved', state: 'needs' }];
+    const cron = { id: 'cron-r1', title: 'Weekly brief', agentId: 'writer', lastRunOk: null, lastRunReason: 'blocked', lastActiveAt: NOW - 1000 };
+    const wasUnread = Workstreams.unread, shown = [];
+    global.RunOutcome = require('../frontend/app/runoutcome.js');
+    let openOk = true;
+    sessions.set(cron.id, cron);
+    Workstreams.unread = w => /^cron-/.test(w.id);
+    A.eq(NY.items(NOW).filter(i => i.wsId === cron.id).map(i => i.kind).join(), 'routine', 'control: the scheduled run of that workflow has a row of its own');
+    global.CrewJobs = { items: () => [heldRow, ...others], decided: () => false, open: async key => { shown.push(key); return openOk; } };
+    const list = NY.items(NOW), mine = list.filter(i => i.kind === 'held');
+    A.eq(mine.map(i => [i.key, i.who, i.what, i.where].join(' | ')).join(), 'held:job-h1 | VEX | has a workflow job waiting for you: "Weekly brief" | WORK', 'a held job is a row; a failed one and an unread result are not');
+    A.ok(!list.some(i => i.kind === 'routine'), 'its scheduled run is not a second row');
+    A.eq(NY.kindLabel(mine[0]), 'Workflow', 'its door says what it is');
+    A.eq(list.map(i => i.kind).filter(k => ['approval', 'stepin', 'held', 'failed'].includes(k)).join(), 'approval,stepin,held', 'it sorts with the station\'s other waits');
+    ctx.api.badges();
+    A.eq(badge.textContent, String(ctx.store.notifs.filter(n => n.kind && n.kind !== 'needs' && !n.read).length + list.length), 'the bell counts it');
+    NY.openKey('held:job-h1'); await new Promise(r => setTimeout(r, 0));
+    A.eq([shown.join(), ui.notes.length], ['job:job-h1:r1', 0], 'its row opens the review the crew panel opens');
+    openOk = false; NY.openKey('held:job-h1'); await new Promise(r => setTimeout(r, 0));
+    A.eq(ui.notes.pop(), ['That run changed. Check its latest status in Work.', 'warn'], 'a job that moved on says so, as the crew panel does');
+    // decided in WORK, or anywhere else, without ever opening this row
+    CrewJobs.items = () => others; CrewJobs.decided = ws => ws.id === cron.id;
+    A.ok(!NY.items(NOW).some(i => i.kind === 'held' || i.kind === 'routine'), 'decided: the row is gone, and the scheduled run does not come back');
+    ctx.api.badges();
+    A.eq(badge.textContent, String(ctx.store.notifs.filter(n => n.kind && n.kind !== 'needs' && !n.read).length + NY.items(NOW).length), '…nor in the bell');
+    const later = { ...cron, id: 'cron-r7' };
+    sessions.set(later.id, later);
+    A.eq(NY.items(NOW).filter(i => i.kind === 'routine').map(i => i.wsId), ['cron-r7'], 'a later firing of the same schedule still shows');
+    sessions.delete(later.id);
+    delete global.CrewJobs; delete global.RunOutcome; Workstreams.unread = wasUnread; sessions.delete(cron.id);
+  }
+
   // ---- NEEDS YOU lives in the SESSIONS view: a render from PROJECTS (a build landing, a STEP-IN, an extension change, a
   // dismiss from NOTIFICATIONS) never un-hides it above the projects list (wiring review 2026-10-14) ----
   {

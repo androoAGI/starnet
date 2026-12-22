@@ -153,6 +153,27 @@ const server = http.createServer((req, res) => {
     const blocked = await complete(5, 'failed');
     assert.match(blocked.turns.at(-1).reason, /approved project folder/);
     assert.equal(requests.slice(issued).filter(r => r.identity).length, 0, 'a revoked folder stops the run before the model');
+    // THE PROJECT IS REMOVED (forgotten): nothing is left to approve, so the group carries on without the folder, as a direct chat does
+    const forgot = await fixture.json('POST', '/api/projects/forget', { root: projectRoot });
+    assert.equal(forgot.status, 200, forgot.text);
+    await groups({ op: 'send', key: 'removed', text: 'Thanks, one more word please.', projectRoot });
+    const settled = async key => {
+      for (let n = 0; n < 300; n++) {
+        const g = await groups(), m = g.messages.find(x => x.key === key), t = m && g.turns.find(x => x.origin === m.id);
+        if (t && !['queued', 'connecting', 'running'].includes(t.state)) return { g, t };
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      assert.fail('no reply to ' + key);
+    };
+    const removed = await settled('removed');
+    assert.deepEqual([removed.t.state, removed.t.folderGone, removed.g.projectGone && removed.g.projectGone.why], ['completed', 'removed', 'removed'], removed.t.reason);
+    // THE FOLDER IS DELETED: approved again, then gone from the disk
+    assert.equal((await fixture.deskJson('POST', '/api/projects/bless', { path: project })).status, 200);
+    fs.rmSync(project, { recursive: true, force: true });
+    await groups({ op: 'send', key: 'deleted', text: 'And one more word.', projectRoot });
+    const deleted = await settled('deleted');
+    assert.deepEqual([deleted.t.state, deleted.t.folderGone], ['completed', 'missing'], deleted.t.reason);
+    assert.ok(!fs.existsSync(project), 'and nothing made the folder again');
     console.log('group-project-images HTTP: approved conversion, project write, published snapshot after restart, exact ' +
       png.length + '-byte PNG for writer and reviewer, attachment protection, no replay, revoked project PASS');
   } finally {

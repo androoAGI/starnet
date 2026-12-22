@@ -496,7 +496,7 @@ const Marketplace = (() => {
       // NAV CONDENSE (2026-08-04): the tab is labelled CLASSES, not AGENTS — 'AGENTS' already names the
       // CREW dossier of the crew you HAVE; this tab is the catalog of classes you can summon. The tab id
       // ('agents') is untouched: deep-links (openSummonBay/openDeployBay) and the persisted tab bind to it.
-      html += '<div class="mkt-tabs" role="tablist">' + t('agents', '☰ CLASSES') + t('recipes', '❒ RECIPES') + '</div>';
+      html += '<div class="mkt-tabs" role="tablist">' + t('agents', '☰ CLASSES') + t('recipes', '❒ TASK LIBRARY') + '</div>';
     }
     if (tab === 'recipes' && hasRecipes()) {
       // R6 CATEGORY RAIL — persona buckets (developer/research/creator/ops/general) + ALL + MINE, each with a
@@ -592,7 +592,7 @@ const Marketplace = (() => {
     const stage = root && root.querySelector('#mkt-stage'); if (!stage) return;
     root.classList.toggle('mkt-firstvalue', view === 'firstvalue');
     const draftButton = root.querySelector('.mkt-from-notes');
-    if (draftButton) draftButton.textContent = view === 'firstvalue' ? '← ALL RECIPES' : 'DRAFT FROM NOTES';
+    if (draftButton) draftButton.textContent = view === 'firstvalue' ? '← TASK LIBRARY' : 'DRAFT FROM NOTES';
     if (firstValueForm) { firstValueForm.destroy(); firstValueForm = null; }
     if (view === 'firstvalue') {
       stage.className = 'mkt-stage form';
@@ -867,7 +867,7 @@ const Marketplace = (() => {
   function sectH(label, extra) { return '<div class="mkt-sect-h' + (extra ? ' ' + extra : '') + '">' + label + '</div>'; }
   // Recipes lead; personalization and library management remain available under Library options.
   function recipesRosterHTML() {
-    if (!hasRecipes()) return '<div class="mkt-empty">the recipe library isn’t available.</div>';
+    if (!hasRecipes()) return '<div class="mkt-empty">the task library isn’t available.</div>';
     const filtering = !!query || catFilter !== 'all';   // searching/filtering: the results own the pane (agents-tab discipline)
     const consentFirst = !acked();
     const suggestedHasCards = !filtering && (suggestedMissions().length > 0 || scoutRecipeDrafts().length > 0);
@@ -885,7 +885,7 @@ const Marketplace = (() => {
     // YOUR RECIPES leads the library whenever you HAVE any — the Commander's own work is not an appendix to a
     // 50-card catalog. With none saved, the invitation stays below the library where it reads as a next step.
     if (customs.length) html += yours('top', '');
-    const libLabel = catFilter === 'all' ? 'RECIPE LIBRARY' : ((CAT_LABEL[catFilter] || catFilter) + ' RECIPES');
+    const libLabel = catFilter === 'all' ? 'TASK LIBRARY' : ((CAT_LABEL[catFilter] || catFilter) + ' RECIPES');
     html += '<div class="mkt-sect-h">' + libLabel + '</div>';
     html += builtins.length ? '<div class="mkt-grid mkt-rows">' + builtins.map(recipeCardHTML).join('') + '</div>'
       : '<div class="mkt-empty">no recipes match your ' + (query ? 'search' : 'filter') + '.</div>';

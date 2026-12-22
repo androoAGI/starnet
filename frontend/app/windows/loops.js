@@ -381,8 +381,8 @@
         }
         else {
           listEl.innerHTML = '<div class="empty-state"><span class="es-glyph">∞</span>' +
-            '<b>NO GOAL LOOPS YET</b><span>A loop keeps working on one goal and stops for you to check it.</span>' +
-            '<button class="es-cta" id="lp-empty-cta" type="button">+ NEW GOAL LOOP</button></div>';
+            '<b>NO GOALS YET</b><span>An agent keeps working on one goal and stops for you to check it.</span>' +
+            '<button class="es-cta" id="lp-empty-cta" type="button">+ NEW GOAL</button></div>';
           const cta = listEl.querySelector('#lp-empty-cta');
           if (cta) cta.addEventListener('click', () => {
             sfx('click');

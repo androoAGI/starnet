@@ -77,7 +77,16 @@ function normRun(r) {
   if (FAILURE_CODE_RE.test(str(r.failureCode, 80))) out.failureCode = str(r.failureCode, 80);
   if (r.finishReason === 'length' || r.finishReason === 'content_filter') out.finishReason = r.finishReason;
   if (r.clarifying === true) out.clarifying = true;
+  if (r.unmetered === true) out.unmetered = true;         // (0.17 sweep F10) what a $0 is: a sign-in plan's run…
+  if (r.spendUnknown === true) out.spendUnknown = true;   // …or one whose spend nobody settled
   return out;
+}
+// a job written before its steps kept that, as its page reads it: a $0 step takes the word its own run row still proves (rowOf(runId))
+function withBill(job, rowOf) {
+  return !job || !Array.isArray(job.runs) ? job : Object.assign({}, job, { runs: job.runs.map(r => {
+    const row = r.usd > 0 || r.unmetered || r.spendUnknown ? null : rowOf(r.runId);
+    return row && (row.unmetered || row.spendUnknown) ? Object.assign({}, r, row.spendUnknown ? { spendUnknown: true } : { unmetered: true }) : r;
+  }) });
 }
 function normNote(n) {
   if (!n || typeof n !== 'object' || !NOTE_KINDS[n.kind]) return null;
@@ -538,7 +547,7 @@ function summary(j) {
       if (j.resumeRefused) s.hold.refused = { action: j.resumeRefused.action, why: j.resumeRefused.why, at: j.resumeRefused.at };
       const live = c.value.decisions.find(d => d.token === c.value.activeDecision);
       if (live) s.hold.deciding = { action: live.action, state: live.state };   // a decision was recorded and is not carried out yet
-    }
+    } else if (c.ok && c.value.decisions.some(d => d.state !== 'refused')) s.decided = true;   // it was held, and a person's decision took it on
   }
   return s;
 }
@@ -751,6 +760,6 @@ function recordAppDelivery(state, id, attempt) {
   jobs[i] = job;
   return { state: withJobs(state, jobs), job };
 }
-module.exports = { appDestination, canDeliverToApp, recordAppDelivery, start, finish, stage, mark, note, link, again, latest, byStream, boot, list, get, isId, underWay, sampleRetryError, normalizeAll, normJob, summary, retain, checkpoint, claimDecision, refuseDecision, assertWritable: writable, forgetUnfinished, forgetVia,
+module.exports = { appDestination, canDeliverToApp, recordAppDelivery, start, finish, stage, mark, note, link, again, latest, byStream, boot, list, get, isId, underWay, sampleRetryError, normalizeAll, normJob, withBill, summary, retain, checkpoint, claimDecision, refuseDecision, assertWritable: writable, forgetUnfinished, forgetVia,
   accounting, observeAccounting, enrollAccounting, decodeEnvelope, encodeEnvelope, prepareEntry, checkpointEntry, entryBootPending, adoptEntry,
   MAX_JOBS, MAX_HELD, MAX_OUTPUT, MAX_TEXT, MAX_NOTES, ENTRIES: Object.keys(ENTRIES) };

@@ -306,6 +306,19 @@ const jpeg = () => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.
     A.eq(list.length, 121, 'all 121 sessions are listed');
     A.ok(list.some(t => t.streamId === 'ws_quiet' && t.preview === 'what I asked from the phone'), 'a session whose turns live only in the station record is not hidden as blank');
   }
+  // a chat the list hides stays hidden when the station's own record holds its turns: both copies answer to one rule (seesStream).
+  // It came back a second time, without its title, as if the phone had never been told it was archived or a group.
+  {
+    const desks = [{ id: 'ws_open', agentId: 'nova', title: 'Open', history: [{ role: 'user', content: 'hi', ts: 1 }], lastActiveAt: 1 },
+      { id: 'ws_old', agentId: 'nova', title: 'Old plan', archived: true }, { id: 'ws_group', agentId: 'nova', title: 'NOVA, IRIS', conversationMode: 'group' }];
+    let reads = 0;
+    const hidden = makeRemoteHost({ now: () => now, newId: () => 'r', broadcast: () => {}, roster: () => [{ agentId: 'nova', name: 'NOVA' }], liveRuns: () => [], workerThreadIds: () => ['th_worker'],
+      transcript: { view: (_name, _stream, o) => o.op === 'streams' ? ['ws_open', 'ws_old', 'ws_group', 'th_worker', 'cron-x', 'global', 'remote_nova_1', 'tg_42'].map(streamId => ({ streamId, agentId: 'nova', turns: 2, lastAt: 5, preview: 'words of ' + streamId })) : [] },
+      deskSessions: () => { reads++; return desks; } });
+    const rows = await hidden.threads({ limit: 300 });
+    A.eq(rows.map(t => t.streamId + ':' + t.source).sort(), ['remote_nova_1:phone', 'tg_42:station', 'ws_open:desk'], 'an archived chat and a group chat are not listed from the station\'s record either');
+    A.eq(reads, 1, 'and the save is read once for the whole list');
+  }
   // A growing desktop save used to make the entire Remote list fail on the 2,001st cached row.
   // Keep the real store's proof limit, including for one long conversation and its undone rows.
   {

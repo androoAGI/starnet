@@ -28,7 +28,8 @@ let stored = Object.create(null);
 let prov = 'starnet';
 global.SK = { providers: { registry: require('../sidecar/providers/registry.js') } };
 global.document = { getElementById: () => null, querySelector: () => null };
-global.App = { currentAgent: () => ({ name: 'NOVA', onboarded: true }) };
+const station = [];
+global.App = { currentAgent: () => ({ name: 'NOVA', onboarded: true }), setStationProvider: p => { station.push(p); return true; } };
 global.Harness = {
   getProv: () => prov,
   setProv: p => { calls.setProv.push(p); prov = p; },
@@ -37,7 +38,7 @@ global.Harness = {
   probeProvider: () => { calls.probes++; return Promise.resolve(probeResult); }
 };
 global.StationUI = { openTerm: (k, s) => calls.openTerm.push([k, s]), notify: (m, k) => calls.notify.push([m, k]), rerender: () => {} };
-global.ModelDock = { reconcile: () => Promise.resolve(), reflect: () => {} };
+global.ModelDock = { stationPicked: p => { station.push('model ' + p); return Promise.resolve(); }, reflect: () => {} };
 
 const KeyCTA = require('../frontend/app/keycta.js');
 
@@ -77,6 +78,7 @@ global.App.currentAgent = () => ({ name: 'NOVA', onboarded: true });
   eq(on, true, 'reachable ollama → the door reports true');
   ok(calls.probes > before, 'the switch rides a FRESH probe, never a cached verdict');
   eq(calls.setProv[calls.setProv.length - 1], 'ollama', 'reachable ollama → Harness.setProv("ollama")');
+  eq(station.join(), 'ollama,model ollama', '…and the Overseer moves with it, provider and model: schedules and followers run on the pick too');
   eq(KeyCTA.gapOf(), null, 'after the switch there is no gap — the banner has nothing to assert');
 
   /* ---------------- source guards: the three doors, genesis visibility, docs ---------------- */
@@ -111,7 +113,7 @@ global.App.currentAgent = () => ({ name: 'NOVA', onboarded: true });
   for (const f of ['README.md', 'INSTALL.md']) {
     const doc = read(f);
     ok(/## Run free with a local model/.test(doc), f + ' has the "Run free with a local model" section');
-    ok(/ollama\.com/.test(doc) && /SETTINGS → PROVIDERS/.test(doc), f + ' names the install pointer and the setting');
+    ok(/ollama\.com/.test(doc) && /SYSTEM › SETTINGS › AI & MODELS/.test(doc), f + ' names the install pointer and the setting');
     ok(/smaller than/.test(doc) && /slower/.test(doc), f + ' carries the honest local-quality caveat');
   }
 

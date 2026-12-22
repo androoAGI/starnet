@@ -1,7 +1,7 @@
 'use strict';
 
 // Evaluation-only adapter. Not registered in the shipping sidecar. The caller must
-// already hold StarNet's Full Power authority; production consent is not replaced.
+// already hold StarNet's Full Access authority; production consent is not replaced.
 const { spawn, execFile } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
 const { makeMcpClient } = require('../../sidecar/mcp/client.js');
@@ -18,7 +18,7 @@ function unwrap(result) {
   try { return JSON.parse(text); } catch { return { text }; }
 }
 async function connect({ binary: requested, fullPower, timeoutMs = 20000 }) {
-  if (fullPower !== true) throw new Error('Evaluation launcher requires explicit Full Power');
+  if (fullPower !== true) throw new Error('Evaluation launcher requires explicit Full Access');
   const binary = driverBinary(requested);
   const env = childEnv();
   const cwd = driverCwd();

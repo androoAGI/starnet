@@ -15,8 +15,10 @@ function fixture() {
     propById:id=>id==='d1'?{agentId:'orion',x:1,y:1}:id==='d2'?{agentId:'luna',x:2,y:1}:null,
     roomAt:x=>x===1?'Research':'Design'
   };
-  const f={jobs:[],runs:[],bus,store,calls,openOk:true};
-  const ctx={Date:{now:()=>100},App:{station:()=>station}, U:{bus:{on:(k,cb)=>bus[k]=cb}},
+  const f={repaints:[],sessions:[],jobs:[],runs:[],bus,store,calls,openOk:true};
+  const ctx={Date:{now:()=>100},RunOutcome:require('../frontend/app/runoutcome.js'),
+    Workstreams:{get:id=>f.sessions.find(w=>w.id===id)||null,unread:w=>w.unread,markRead:id=>{f.sessions.find(w=>w.id===id).unread=false;}},
+    NeedsYou:{render:()=>f.repaints.push('needs')},StationUI:{badges:()=>f.repaints.push('bell')},App:{station:()=>station}, U:{bus:{on:(k,cb)=>bus[k]=cb}},
     localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},
     Harness:{api:{get:async path=>{
       calls.push(path);
@@ -36,6 +38,24 @@ function fixture() {
   f.flush=async()=>{for(const cb of [...timers]) {timers.delete(cb);cb();} await tick();};
   return f;
 }
+test('Deciding a scheduled job anywhere settles that run, and only that run',async()=>{
+  const f=fixture(), fire=(id,...more)=>({id:'cron-'+id,runIds:[id,...more],unread:true});
+  const [mine,later,talked]=f.sessions=[fire('f1'),fire('f2'),fire('f3','r9')];
+  const held={...order,id:'job-scheduled',streamId:mine.id,status:'held',endedAt:null,runs:[last]};
+  f.jobs=[held,{...held,id:'job-talkedto',streamId:talked.id,status:'stopped',endedAt:50,decided:true}];
+  await f.boot();
+  assert.deepEqual(f.sessions.map(w=>[w.unread,f.jobsStore.decided(w)]),[[true,false],[true,false],[true,false]],'waiting for the decision, or talked to since: nothing is settled');
+  // decided from another window, a phone or an agent: this page never opened it, and only reads the station's record
+  Object.assign(held,{status:'stopped',endedAt:120,decided:true});
+  f.repaints.length=0;await f.refresh();
+  assert.deepEqual(f.sessions.map(w=>[w.unread,f.jobsStore.decided(w)]),[[false,true],[true,false],[true,false]],'its own run is settled; a later firing still counts');
+  assert.deepEqual(f.repaints,['needs','bell']);
+  f.repaints.length=0;await f.refresh();
+  assert.deepEqual(f.repaints,[],'said once');
+  // decided while no page was open: the first read settles a run whose session the page has only now made
+  const g=fixture();g.jobs=[held];await g.boot();
+  assert.deepEqual([g.repaints.join(),g.jobsStore.decided(fire('f1'))],['needs,bell',true]);
+});
 test('Crew distinguishes live steps, deliveries and approval holds by job and run',async()=>{
   const f=fixture();
   const before={...order,id:'job-previous',endedAt:90,status:'delivered',output:'Old',runs:[last]};
@@ -80,7 +100,10 @@ test('Crew distinguishes live steps, deliveries and approval holds by job and ru
   f.jobs.push(held);
   await f.refresh();
   const decision=f.items()[0];
-  assert.equal(decision.state,'needs');await f.jobsStore.open(decision.key);
+  assert.deepEqual([decision.state,decision.held,decision.detail],['needs',true,'Waiting for you']);
+  assert.deepEqual(f.repaints.splice(0),['needs','bell'],'a new decision reaches NEEDS YOU and the bell at once');
+  await f.refresh();assert.equal(f.repaints.length,0,'nothing moved');
+  await f.jobsStore.open(decision.key);
   assert.equal(f.items()[0].state,'needs','opening never decides a hold');
   const failed={...job,id:'job-failfail',output:'',status:'failed'};
   f.jobs.push(failed); await f.refresh();
@@ -90,15 +113,21 @@ test('Crew distinguishes live steps, deliveries and approval holds by job and ru
   f.jobs.push({...job,id:'job-otherjob',endedAt:120,output:'Unseen result'});
   await f.boot();
   assert.deepEqual(f.items().map(x=>x.state),['needs','ready'],'overnight results survive reload');
+  f.repaints.length=0;held.status='running';await f.refresh();
+  assert.ok(!f.items().some(x=>x.held));
+  assert.deepEqual(f.repaints,['needs','bell'],'a decided job leaves NEEDS YOU and the bell at once');
 });
 test('Crew separates reviews from real failures and verified results',async()=>{
   const f=fixture();await f.boot();
-  const cases=[{from:{unapproved:'No decision'}},{output:'[SILENT]'},{status:'interrupted'},
-    {status:'problem'},{outcome:undefined},{outcome:'blocked'},{continuation:{phase:'waiting'}},{continuation:{phase:'complete'}}];
+  const cases=[{from:{unapproved:'No decision'}},{output:'[SILENT]'},{status:'interrupted',outcome:'interrupted'},
+    {status:'problem',outcome:'stopped_short'},{outcome:undefined},{outcome:'blocked'},{continuation:{phase:'waiting'}},{continuation:{phase:'complete'}}];
   f.jobs=cases.map((patch,i)=>({...order,id:'job-example'+i,status:'delivered',outcome:'delivered',endedAt:101,
     output:'Result',runs:[last],...patch}));
   await f.refresh();
-  assert.deepEqual(f.items().map(x=>x.state),['needs','needs','needs','needs','needs','needs','needs','ready']);
+  // (0.17 sweep A8) nothing waits for the person once a job ended badly: it is not counted WAITING, and says how it ended
+  assert.deepEqual(f.items().map(x=>[x.state,x.word]).sort(),[['needs','Blocked'],['needs','Needs review'],['needs','Needs review'],
+    ['needs','Needs review'],['needs','Needs review'],['failed','Interrupted'],['failed','Problem'],['ready','Delivered']].sort());
+  assert.ok(!f.items().some(x=>x.held),'only a job held for a decision belongs in NEEDS YOU');
 });
 test('the Crew opener follows the exact recorded step without moving the camera or discarding a draft',async()=>{
   const w=fs.readFileSync('frontend/app/windows/workflows.js','utf8');

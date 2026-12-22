@@ -25,7 +25,7 @@ const AgentPortraits = (() => {
         if (right < left) { cv.width = cv.height = 1; resolve(null); return; }
         if (variant >= 0) DeckSuits.portrait(ctx, set, variant);
         const out = document.createElement('canvas'); out.width = right - left + 1; out.height = bottom - top + 1;
-        out.getContext('2d').drawImage(cv, left, top, out.width, out.height, 0, 0, out.width, out.height);
+        out.getContext('2d', { willReadFrequently: true }).drawImage(cv, left, top, out.width, out.height, 0, 0, out.width, out.height);
         cv.width = cv.height = 1;
         resolve(out.toDataURL());
       };

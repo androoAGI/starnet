@@ -43,7 +43,7 @@ function makeApprovals(deps) {
       runId: String(o.runId || ''), promptId: String(o.promptId || ''), agentId: String(o.agentId || ''),
       surface: o.surface === 'channel' || o.surface === 'remote' ? o.surface : 'desk',
       tool: clip(o.tool || 'tool', 80), scope: clip(o.scope || 'write', 20), argsSummary: clip(o.argsSummary, 4000),
-      exactCommand: o.exactCommand === true,
+      exactCommand: o.exactCommand === true, quiet: o.quiet === true,
       createdAt: now(), finish: o.finish
     };
     open.set(k, e);
@@ -61,6 +61,7 @@ function makeApprovals(deps) {
     const row = { runId: e.runId, promptId: e.promptId, agentId: e.agentId, surface: e.surface, tool: e.tool, scope: e.scope,
       argsSummary: e.argsSummary, kind: e.tool === 'brief.ask' ? 'question' : 'approval', createdAt: e.createdAt };
     if (e.exactCommand) row.exactCommand = true;   // additive (GHSA-2hpj #4)
+    if (e.quiet) row.quiet = true;   // additive: listed again after a restart, no new news
     return row;
   }
 

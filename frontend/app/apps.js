@@ -92,6 +92,7 @@
       else if (s.held === 'halted') parts.push('refreshes stopped by E-STOP');
       else if (s.held === 'degraded') parts.push('refreshes paused — scheduler storage needs recovery');
       else if (s.held === 'off' || !routinesOn) parts.push('refreshes ' + s.display + ' — but routines are OFF');
+      else if (s.blocked) parts.push('refreshes ' + s.display + ' — skipped for now: ' + s.blocked);   // the station says it for as long as it holds
       else parts.push('refreshes ' + s.display + (next ? ' · next ' + when(next) : ''));
       if (s.lastStatus === 'error') parts.push('last refresh failed' + (s.lastError ? ': ' + String(s.lastError).slice(0, 90) : ''));
       else if (s.lastStatus === 'stopped') parts.push('last refresh was stopped before it finished');   // a stop is no failure (review r7)
@@ -125,6 +126,19 @@
     try { if (A && A.persist) A.persist(); } catch (_) { /* the chat itself is saved by Chat */ }
     return { ok: !!(r && r.ok), state: (r && r.ok) ? r.state : 'unavailable' };
   }
+  /* An outside agent (Antigravity) acts with its own tools and has none of StarNet's app tools: a build handed to it could only fail.
+     -> '' or the sentence that says so, asked before anything is created or sent. Whose chat it is: the app's own, else the Overseer's. */
+  function noAppTools(id) {
+    const crew = (typeof App !== 'undefined' && App.agents) ? App.agents() : [], lead = crew.find((a) => a.id === 'agent');
+    const known = id && sessions()[id], ws = known && typeof Workstreams !== 'undefined' && Workstreams.get ? Workstreams.get(known) : null;
+    const who = crew.find((a) => a.id === ((ws && ws.agentId) || 'agent')) || lead;
+    const wire = who && who.model ? who : lead;   // no model of its own: it follows the Overseer
+    const reg = typeof SK !== 'undefined' && SK.providers && SK.providers.registry;
+    const profile = wire && reg && reg.getProviderProfile ? reg.getProviderProfile(wire.provider || Harness.getProv()) : null;
+    if (!profile || !profile.externalHarness) return '';
+    const name = who.name || 'Your Overseer';
+    return name + ' runs on ' + profile.name + ', which cannot build or change StarNet apps. Give ' + (wire.name || name) + ' another model, then try again. What you typed stays here.';
+  }
   // the model's own sense of the date is its training era: every hand-off states the real one
   const today = () => { try { return 'Today is ' + new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) + '. '; } catch (_) { return ''; } };
   const buildText = (a, what) => 'Build my new StarNet app "' + a.name + '" (app id: ' + a.id + ').\n\nWhat it should do: ' + what + '\n\n' + today() +
@@ -137,6 +151,8 @@
 
   /* create(name, what) -> { app, sent } — the app exists either way; `sent` says whether the crew has the build. */
   async function create(name, what) {
+    const no = noAppTools();
+    if (no) throw new Error(no);   // the form shows it and keeps what was typed
     const r = await post('/api/apps', { name, description: what });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.ok) throw new Error((j && j.error) || 'the station could not create the app');
@@ -151,6 +167,8 @@
   function change(id, what) {
     const a = find(id);
     if (!a || !String(what || '').trim()) return { ok: false, state: 'empty' };
+    const no = noAppTools(id);
+    if (no) return { ok: false, state: 'blocked', error: no };
     // an app the crew never built is BUILT from this text, not "changed"
     return toCrew(a, (built(a) ? changeText : buildText)(a, String(what).trim()));
   }
@@ -241,6 +259,7 @@
         const inp = bar.querySelector('.app-change');
         const r = change(id, inp.value);
         if (r.ok) { inp.value = ''; held.delete(id); notify(r.state === 'pending' ? 'Message waiting for delivery to your crew — follow along in COMMS.' : 'Sent to your crew — follow along in COMMS.'); paintAll(id); }
+        else if (r.state === 'blocked') notify(r.error, 'warn');
         else if (r.state !== 'empty') notify('COMMS is not ready yet — your text is kept here; press the button again in a moment.', 'warn');
       });
       bar.querySelector('.app-refresh').addEventListener('click', () => refreshNow(id));

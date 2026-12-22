@@ -49,7 +49,7 @@
       // H3.2: a run with a streamId can OPEN its transcript inline (the join the audit found was missing).
       const sid = r.streamId ? esc(String(r.streamId)) : '';
       const cls = sid ? 'mc-row lb-run-open' : 'mc-row';
-      const attr = sid ? ' data-stream="' + sid + '"' : '';
+      const attr = sid ? ' data-stream="' + sid + '" data-run="' + esc(String(r.runId || '')) + '"' : '';
       // explicit ▸ toggle button for the transcript (keyboard-reachable), plus the whole row stays clickable —
       // but the row handler ignores clicks made while selecting text (so you can copy a title without collapsing).
       const txBtn = sid ? ' <button type="button" class="lb-tx-btn" aria-expanded="false" title="show / hide this run\'s transcript">▸ transcript</button>' : '';
@@ -86,13 +86,22 @@
     // RUNS: the append-only run history (GET /api/runs), with each run's transcript lazy-expandable inline.
     // Each loader re-queries its host by id after the await so a panel closed mid-fetch is a safe no-op (mirrors
     // loadMemoryCore), and only ever writes its OWN section host — never a sibling's.
-    async function loadRuns() {
+    // `quiet` = a run ended while the page was open: the list is read again without a word, and an unfolded list stays unfolded.
+    // Only the newest read draws, only on the page it was asked for (another agent's RECORD is another host), and only what changed.
+    async function loadRuns(quiet) {
       const host = body.querySelector('#lb-list'); if (!host) return;
+      const seq = ++runsSeq;
       try {
         const j = await Harness.api.get('/api/runs?agent=' + encodeURIComponent(agentId) + '&limit=100');
-        const h = body.querySelector('#lb-list'); if (!h) return;
-        // the station's own housekeeping (suggested tasks, summaries) runs under the lead's id: never a reply the agent gave
-        const runs = ((j && j.runs) || []).filter(r => r && !r.internal);
+        const h = body.querySelector('#lb-list'); if (h !== host || seq !== runsSeq) return;
+        if (quiet && reading()) { runsLive.again(); return; }   // a transcript opened while this was on its way
+        // the station's own housekeeping (suggested tasks, summaries) runs under the lead's id: never a reply the agent gave.
+        // Not `internal`: that also marks scheduled runs and overnight work, which ARE this agent's (INSIGHTS counts them too).
+        const runs = ((j && j.runs) || []).filter(r => r && !r.housekeeping), view = JSON.stringify(runs);
+        if (quiet && view === runsView) return;
+        runsView = view;
+        const unfolded = !!h.querySelector('#lb-chat-fold[aria-expanded="true"]');
+        const at = quiet ? document.activeElement : null, atRow = at && at.closest && h.contains(at) ? at.closest('.mc-row') : null, atFold = !!at && at.id === 'lb-chat-fold', atRun = atRow && atRow.dataset.run;
         // PRACTICAL FOLD: every chat message is a run, so an interactive station's history is mostly talk-only
         // rows that bury the record that matters (away/cron runs, failures, real work). A row is CHATTER when the
         // run ended fine with ZERO successful tool calls and ZERO artifacts — provable from the row's own recorded
@@ -112,12 +121,16 @@
               : '')
           : '<div class="fb-empty">No runs yet.</div>';
         const fold = h.querySelector('#lb-chat-fold');
-        if (fold) fold.addEventListener('click', () => {
+        const setFold = open => {
           const rowsEl = h.querySelector('#lb-chat-rows'); if (!rowsEl) return;
-          rowsEl.hidden = !rowsEl.hidden;
-          fold.setAttribute('aria-expanded', String(!rowsEl.hidden));
-          fold.textContent = foldLabel(!rowsEl.hidden);
-        });
+          rowsEl.hidden = !open;
+          fold.setAttribute('aria-expanded', String(open));
+          fold.textContent = foldLabel(open);
+        };
+        if (fold) fold.addEventListener('click', () => setFold(fold.getAttribute('aria-expanded') !== 'true'));
+        if (fold && unfolded) setFold(true);
+        if (atFold && fold) fold.focus({ preventScroll: true });
+        else if (atRun) Array.from(h.querySelectorAll('.lb-run-open')).find(r => r.dataset.run === atRun)?.querySelector('.lb-tx-btn')?.focus({ preventScroll: true });
         // H3.2: a run opens its durable transcript (GET /api/transcript?stream=) inline — toggle + lazy-load.
         const toggleTx = async (row) => {
           const tx = row.querySelector('.lb-tx'); if (!tx) return;
@@ -144,25 +157,37 @@
           const btn = row.querySelector('.lb-tx-btn');
           if (btn) btn.addEventListener('click', ev => { ev.stopPropagation(); toggleTx(row); });
         });
-      } catch (_) { const h = body.querySelector('#lb-list'); if (h) h.innerHTML = '<div class="mc-detail">sidecar offline — start it to see run history.</div>'; }
+      } catch (_) { const h = body.querySelector('#lb-list'); if (h === host && seq === runsSeq && (!quiet || !runsView)) h.innerHTML = '<div class="mc-detail">sidecar offline — start it to see run history.</div>'; }
     }
     // SLAG: the unproductive-run post-mortems (World.slagLog), synchronous — no fetch, just the live ring.
     function loadSlag() {
       const host = body.querySelector('#lb-slag'); if (!host) return;
       let slag = [];
       try { if (typeof World !== 'undefined' && World.slagLog) slag = World.slagLog().slice().reverse(); } catch (_) {}
-      host.innerHTML = slag.length ? slag.map(slagRow).join('') : '<div class="fb-empty">No issues reported.</div>';
+      const html = slag.length ? slag.map(slagRow).join('') : '<div class="fb-empty">No issues reported.</div>';
+      if (html !== slagHtml) host.innerHTML = slagHtml = html;
     }
     // INSIGHTS: aggregate outcomes folded from the run history (GET /api/insights). H3.3.
-    async function loadInsights() {
+    async function loadInsights(quiet) {
       const host = body.querySelector('#lb-insights'); if (!host) return;
+      const seq = ++insightsSeq;
       try {
         const j = await Harness.api.get('/api/insights?agent=' + encodeURIComponent(agentId) + '&internal=0');
-        const h = body.querySelector('#lb-insights'); if (h) h.innerHTML = insightsHtml(j);
-      } catch (_) { const h = body.querySelector('#lb-insights'); if (h) h.innerHTML = '<div class="mc-detail">sidecar offline — start it to see insights.</div>'; }
+        const h = body.querySelector('#lb-insights'), html = insightsHtml(j);
+        if (h === host && seq === insightsSeq && html !== insightsShown) h.innerHTML = insightsShown = html;
+      } catch (_) { const h = body.querySelector('#lb-insights'); if (h === host && seq === insightsSeq && (!quiet || !insightsShown)) h.innerHTML = '<div class="mc-detail">sidecar offline — start it to see insights.</div>'; }
     }
     // all three hosts exist up-front in the one section, so load each once — no tab gating.
+    // LEFT OPEN, RECORD FOLLOWS THE WORK (0.17 live look, 2026-12-22): it kept the run count it was opened with. A run that ends is
+    // read again; a transcript being read (or text being selected) stays and the list waits for it, the counts do not.
+    let runsSeq = 0, insightsSeq = 0, runsView = '', slagHtml = '', insightsShown = '', runsLive = { again() {} };
+    const reading = () => !!body.querySelector('#lb-list .tx-open') || U.selecting(listEl);
     loadRuns(); loadSlag(); loadInsights();
+    if (listEl && typeof U !== 'undefined' && U.follow) {
+      runsLive = U.follow(listEl, ['agent.run.end'], () => loadRuns(true), reading);
+      const counts = U.follow(listEl, ['agent.run.end'], () => { loadSlag(); loadInsights(true); }, () => ['#lb-slag', '#lb-insights'].some(s => U.selecting(body.querySelector(s))));
+      if (H.ownLive) H.ownLive(body, 'record-live', () => { runsLive.stop(); counts.stop(); });
+    }
     }
 
     return { sections, wire };

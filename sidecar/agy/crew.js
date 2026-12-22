@@ -20,6 +20,9 @@
      consent    THIS run's consent broker; humanCard the watched surface's card (o.loginPrompt), or null
      onStep     keeps what agy reports doing (steps.js), so a run that is cut off can say what had already run
      recap      what a new agy session is told beside the run's messages (recap.js); asked for only when one starts
+     wholeTurn  the prompt already holds all it needs (a group chat's turn brings the chat, a workflow's later step its instruction):
+                it gets an agy session of its own, ended with it. In a kept session every turn would add the whole chat again, and
+                each later answer would be paid for with all the copies before it
    The reach fence is StarNet's own posture: host-wide FULL ACCESS = agy never asks; FULL ACCESS fenced to a project = agy
    sandboxed with that folder; anything else, and every run that is not the owner's = ASK. An owner run's asks go through
    its consent broker as FRESH asks (once or deny, never a stored grant), so they follow the watched COMMS card, a delegated
@@ -166,12 +169,13 @@ function makeAgyCrew(deps) {
       try { d.fs.mkdirSync(cwd, { recursive: true }); } catch (e) { failNote('agy.workspace', e); }
     }
     // Without a conversation id there is no safe context to resume on the next task.
-    const sessionKey = r.streamId ? sessionKeyOf(r.agentId, r.streamId) : 'task|' + r.runId;
+    const alone = !r.streamId || r.wholeTurn === true;
+    const sessionKey = alone ? 'task|' + r.runId : sessionKeyOf(r.agentId, r.streamId);
     let result;
     try {
       result = await runner.run({ agentId: r.agentId, runId: r.runId, model: r.model, trigger: r.trigger, entryBrief: r.entryBrief, messages: r.messages, cwd,
         fence: fenceOf(r), signal: r.signal, emit: r.emit, ask: askOf(r), sessionKey, streamId: r.streamId, crewTool: r.crewTool, crewProfile: r.crewProfile, onStep: r.onStep, recap: r.recap });
-    } finally { if (!r.streamId) runner.close(sessionKey); }
+    } finally { if (alone) runner.close(sessionKey); }
     // what the plan has left after this run, as agy itself says it (SETTINGS › USAGE): never blocks the run's end
     auth.status(true).catch(e => failNote('agy.usage.after-run', e));
     // an external harness's run is never a learning pass's input (no reflection, no failure review: AGY_CREW.md)

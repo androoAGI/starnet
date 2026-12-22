@@ -42,8 +42,8 @@ const resolvedTools = (capIds, tools) => ({
   const fullPower = summarizeCapabilities(
     resolvedTools(['web', 'cabinet', 'workbench'], ['web_search', 'fs.read', 'shell.exec', 'computer.use', 'desktop.open']),
     { surface: 'autonomous', unrestrictedHost: true });
-  A.ok(/FULL POWER is active: the Commander authorized the whole local computer/.test(fullPower),
-    'Full Power is stated at the final authoritative prompt seam');
+  A.ok(/FULL ACCESS is active: the Commander authorized the whole local computer/.test(fullPower),
+    'Full Access is stated at the final authoritative prompt seam');
   A.ok(/arbitrary local host commands and host paths/.test(fullPower) && /physical screen\/input/.test(fullPower),
     'Full Power names general host execution and the actually projected native desktop tools');
 

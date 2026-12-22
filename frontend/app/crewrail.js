@@ -181,6 +181,7 @@ const CrewRail = (() => {
     },true);
     document.addEventListener('keydown',event=>{
       if(event.key!=='Escape'||event.defaultPrevented||!left.classList.contains('cf-on') ||
+        (onTop() && !menu.contains(event.target) && event.target!==$('ws-search')) ||
         (!mode && !waiting && rooms.hidden) || !$('screen-game').classList.contains('active') ||
         document.querySelector('#terms .term:not(.term-suspended)') || (event.target.closest('input,textarea,[contenteditable]') && !menu.contains(event.target) && event.target!==$('ws-search'))) return;
       if(event.target===search && !mode && search.value) return;
@@ -194,6 +195,14 @@ const CrewRail = (() => {
     rooms.hidden=true;
     left.classList.add('cf-on');
     if(typeof CrewJobs!=='undefined') CrewJobs.init();
+  }
+  /* Escape closes the thing on top, and this panel's own step back comes last. The listener above sees the key before every other
+     one, so whatever is open over the station is named here and keeps the key (its own Escape is a plain bubble listener).
+     A key pressed in this panel's own menu or search stays this panel's. */
+  function onTop() {
+    return !!menuTrigger || $('screen-game').classList.contains('cinema') || typeof Build!=='undefined' && Build.isOpen() ||
+      typeof VoiceLive!=='undefined' && VoiceLive.isActive() || typeof Voice!=='undefined' && Voice.inVoiceMode() ||
+      !!document.querySelector('#model-dock:not([hidden]),#gd-agent-menu:not([hidden]),.wg-pop,.bb-group.open,.lw-card,.comms-lightbox');
   }
   function choose(aid) {
     if(aid!==current()) App.filterRailByAgent(aid,true);
@@ -569,10 +578,11 @@ const CrewRail = (() => {
       const detail=r.detail && r.detail!==r.title && !generic?r.detail:'';
       const terse=r.state==='needs'||r.state==='working'||r.state==='failed';
       setText(b.children[1],r.title);
-      setText(b.children[2],meta[r.state] || '');
+      const said=r.state==='ready'||r.state==='failed'?r.word || meta[r.state]:meta[r.state];
+      setText(b.children[2],said || '');
       setText(b.children[3],terse?detail || r.label || (r.state==='needs'?'Review':''):'');
       b.children[3].hidden=!b.children[3].textContent;
-      const label=[r.title,r.label || meta[r.state],detail].filter(Boolean).join(' · ');
+      const label=[r.title,r.label || said,detail].filter(Boolean).join(' · ');
       if(b.getAttribute('aria-label')!==label) b.setAttribute('aria-label',label);
       if(!terse || r.label || detail.length>22) setChatTip(b,r.title,detail);
       else { b.removeAttribute('title'); b.removeAttribute('data-tip'); }

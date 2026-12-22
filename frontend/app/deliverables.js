@@ -477,7 +477,7 @@
       kindbar.innerHTML = chip('', 'ALL KINDS', kinds.reduce((n, k) => n + k.count, 0)) + kinds.map(k => chip(k.kind, kindLabel(k.kind), k.count)).join('');
     }
 
-    function render() {
+    function render(quiet) {
       renderRail();
       renderSummary();
       renderKinds();
@@ -502,7 +502,7 @@
         .map(b => '<section class="dlv-bucket"><h4><span>' + b + '</span>' + (canClear[b] ? '<button type="button" class="dlv-bclear" data-bucket="' + b + '">CLEAR ' + b + '</button>' : '') + '</h4>' + groups[b].join('') + '</section>').join('');
       wireDiscards();
       wireClears();
-      if (runFilter?.itemId) {
+      if (runFilter?.itemId && !quiet) {
         const index = rows.findIndex(r => r.id === runFilter.itemId && r.runId === runFilter.runId);
         const button = index < 0 ? null : list.querySelector('[data-i="' + index + '"] .dlv-head');
         if (button) {
@@ -622,8 +622,26 @@
         });
       });
     }
-    async function load() {
-      const seq = ++loadSeq; say('Loading…');
+    /* LEFT OPEN, THE LIBRARY FOLLOWS THE WORK (0.17 live look, 2026-12-22): it went on saying NOTHING HERE YET over a file a chat had
+       just saved, until the window was reopened. A finished run, a delivered job and a build kept or discarded elsewhere are read
+       again quietly: no "Loading…", the message line and the keyboard's place stay. While a card is open, text is selected or a key asks
+       SURE? the new list waits until that is over: nothing closes under the reader. */
+    let lastView = '', failed = false, live = { again() {} };
+    const inUse = () => !!body.querySelector('.dlv-head.on, [data-armed="1"]') || U.selecting(list);
+    const viewOf = j => JSON.stringify([j.items, j.projects, j.kinds, j.summary, j.total]);
+    const FOLLOWS = ['agent.run.end', 'workitem.delivered', 'workshop.built', 'workshop.decided'];
+    // the key the keyboard is on, found again after the paint replaced its node
+    const placeOf = el => {
+      const card = el && el.closest && list.contains(el) ? el.closest('[data-i]') : null;
+      if (card) { const id = (rows[Number(card.dataset.i)] || {}).id; return () => { const at = rows.findIndex(x => x.id === id); return at < 0 ? null : list.querySelector('[data-i="' + at + '"] .dlv-head'); }; }
+      const homes = [rail, kindbar, head, list], name = el && homes.some(x => x.contains(el)) && ['project', 'kind', 'from', 'status', 'bucket'].find(k => el.dataset[k] != null);
+      if (!name) return null;
+      const value = el.dataset[name];
+      return () => homes.flatMap(x => Array.from(x.querySelectorAll('button'))).find(b => b.dataset[name] === value);
+    };
+    async function load(quietly) {
+      const quiet = quietly === true && msg.textContent !== 'Loading…';   // an event object (REFRESH, the filters) is a person asking
+      const seq = ++loadSeq; if (!quiet) say('Loading…');
       if (filterToggle) {
         const n = [status.value, project, kind, runFilter?.from].filter(Boolean).length;
         filterToggle.textContent = 'FILTERS & TOOLS' + (n ? ' · ' + n : '');
@@ -632,6 +650,13 @@
       try {
         const j = await fetch(url, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
         if (seq !== loadSeq) return;
+        if (quiet && inUse()) { live.again(); return; }   // opened while this was on its way
+        const view = viewOf(j);
+        if (quiet && failed) restoreMsg();   // the library could not be read before, and now it was
+        failed = false;
+        if (quiet && view === lastView) return;
+        lastView = view;
+        const place = quiet ? placeOf(document.activeElement) : null;
         rows = j.items || [];
         total = Number(j.total) || rows.length;   // the FULL match count — the list itself ships at most 500
         clearable = provableClearable(j, rows, total);   // before the run narrowing below: the server's view, not the run's
@@ -642,13 +667,15 @@
         projects = Array.isArray(j.projects) ? j.projects : [];   // an older sidecar simply sends none -> rail shows ALL WORK only
         kinds = Array.isArray(j.kinds) ? j.kinds : [];
         summary = j.summary || null;
-        render();
+        render(quiet);
+        if (place) place()?.focus({ preventScroll: true });
+        if (quiet) return;
         // The summary strip above already states the count. This line is for TRANSIENT status only — loading,
         // errors, and the result of an action — so a second standing count does not sit under it saying the
         // same number in different words. (The last clear's UNDO is an action result: it stays.)
         restoreMsg();
       }
-      catch (e) { say('Could not load the library: ' + e.message, true); }
+      catch (e) { if (!quiet && seq === loadSeq) { failed = true; say('Could not load the library: ' + e.message, true); } }
     }
     // DISCARD is irreversible (it deletes the Workshop files), so it asks — but with the station's own
     // 2-step arm/confirm, never `window.confirm`. A native dialog is OS chrome painted over the phosphor
@@ -818,6 +845,8 @@
     });
     body._deliverablesCleanup = revoke;
     load();
+    if (typeof U !== 'undefined' && U.follow) live = U.follow(list, FOLLOWS, () => load(true), inUse);
+    if (live.stop && typeof StationUI !== 'undefined' && StationUI.h?.ownLive) StationUI.h.ownLive(body, 'files-live', live.stop);
   }
   function showStatus(body, st) {
     if (!body || typeof body._deliverablesShowStatus !== 'function') return false;

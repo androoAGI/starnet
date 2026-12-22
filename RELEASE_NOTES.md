@@ -11,6 +11,15 @@ StarNet 0.17.0 brings a new first meeting with your Overseer, redesigned station
 - A workflow test can use your selected provider and its usual allowance. Review the model, tools and destination before you test or schedule a change. A model change can require fresh permission to run unattended.
 - **Crew Access** sets your whole crew in one go. **Full Access** asks you to confirm in the panel, then once more in a window that lists what changes. Crew Access leaves Autonomy and paused schedules alone. **Full Access** also covers the jobs your agents already run on their own. If a change cannot be verified, use **Check again** to read back the current settings.
 
+### Where things went
+
+- **My Work** and **Automate** are now one **Work** button. Tasks are in **Work › Tasks** and Deliverables in **Work › Results › Files & Reviews**. Schedules and goal loops are in **Work › Automations**, where goal loops are called **Until complete**. Recipes are in the Task library: **Work › + New workflow › Templates**.
+- Chats sit under their agent in **Crew**. Press the search box above them to see every chat in one list. What needs you is marked at the agent and listed in the bell at the top right.
+- **Quests** moved from Work to **Crew**. Notifications and their alert settings are in the bell.
+- Windows no longer minimize. Press a window’s dock button to close it, and again to open it.
+- **Test this step** uses the output of the step before it, so it no longer has a text box of its own. To try your own text on a later step, use **Step through** and edit what is handed over.
+- The **Station dock** setting is gone, because the six dock buttons are always there.
+
 ### Your first session
 
 - On a new station, **Hold to Awaken** introduces your Overseer. Choose quick setup or talk through what you want to accomplish. If you are unsure, you can try a first task without making it your standing goal.
@@ -47,9 +56,9 @@ StarNet 0.17.0 brings a new first meeting with your Overseer, redesigned station
 
 ### Around the station
 
-- Settings, Agent Access, Tools, Skills, Channels, Schedules and the Trophy Case have redesigned controls. Review agent access and model choices before restarting unattended work.
+- Settings, Agent Access, Tools, Skills, Channels, Schedules and the Trophy Case have redesigned controls. Review agent access and model choices before restarting unattended work. Schedules, Usage, Files & Reviews and an agent’s Record now update while they are open.
 - Rooms have updated lighting, exterior walls and screen reflections. The station metal follows your theme. Displays can mount on the wall or stand on a pedestal.
-- OpenRouter model choices use provider model names. Custom connections check the endpoint and key together. You can choose Antigravity as your Overseer during setup, in Settings or in COMMS. Sign in through the local Antigravity CLI and choose a model from your plan. Your Overseer can hand work to crew members on other providers. Their usual access and costs apply. Background planning and goals need a separate model. If an Antigravity job is cut off, StarNet does not start it again. The chat lists what it had already done, so you can decide. When Antigravity starts a new session in a chat, for example after a restart, StarNet gives it the recent messages of that chat.
+- OpenRouter model choices use provider model names. Custom connections check the endpoint and key together. You can choose Antigravity as your Overseer during setup, in Settings or in COMMS. Sign in through the local Antigravity CLI and choose a model from your plan. Your Overseer can hand work to crew members on other providers. Their usual access and costs apply. Background planning and goals need a separate model. If an Antigravity job is cut off, StarNet does not start it again. The chat lists what it had already done, so you can decide. When Antigravity starts a new session in a chat, for example after a restart, StarNet gives it the recent messages of that chat. That recap is kept short to save your plan’s allowance.
 - Crew search, Build Mode and the Apps window fit smaller displays and larger text. If a provider sends back a broken reply, StarNet asks once more, then tries your fallback model or shows the failure. In Schedules, you can see when a model change has paused unattended access and review the grant.
 - Spending limits identify which account is paying. Approval prompts give more context about where outside content came from.
 - A file that disappears while a chat is being removed now gives a missing-file response. An empty file opens without requesting an invalid range.

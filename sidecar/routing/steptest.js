@@ -423,6 +423,8 @@ function makeStepTest(o) {
       const usd = num(r.usd);
       s._spent = (s._spent || 0) + usd;
       if (daySpend && usd) { try { daySpend.note(s.lineId, usd); } catch (e) { failNote('steptest.dayLedger', e); } }
+      let bill = null;   // what a $0 step is: a sign-in plan's, or spend nobody settled (its run row says)
+      if (!usd && r.runId && runRow) { try { bill = runRow(r.runId); } catch (e) { failNote('steptest.bill', e); } }
       const output = typeof r.text === 'string' ? r.text : '';
       const product = productOf(r, { draft: job.input, getVerdict });
       // (wave 2 repair) the station's own process-fault containment marks the run faulted before killing it: said as that fault
@@ -445,6 +447,7 @@ function makeStepTest(o) {
         tools: (typeof r.tools === 'number' && r.tools > 0) ? r.tools : 0, runId: r.runId || null, workitemId: r.workitemId || null, streamId: s.streamId,
         denied: Array.isArray(r.denied) ? r.denied.filter(x => typeof x === 'string').slice(0, 6) : [],   // tools the consent gate refused in this step (additive)
         verdict: product.verdict, files: product.files, rerun: !!job.rerun, edited: false, sent: null, error: err,
+        ...(bill && bill.spendUnknown ? { spendUnknown: true } : bill && bill.unmetered ? { unmetered: true } : null),
         turn, _job: pend.job, _before: pend.before
       });
       if (s._pending === pend) s._pending = null;

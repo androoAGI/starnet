@@ -60,7 +60,7 @@ const roundTrip = v => JSON.parse(JSON.stringify(v));
     const notes = seal.notices();
     const names = notes.map(n => n.name);
     A.eq(names.filter(n => n === 'permissions.bypass.json').length, 1, 'a refused file is noticed once, however often it is read (' + JSON.stringify(names) + ')');
-    A.ok(notes.some(n => n.name === 'permissions.bypass.json' && /FULL BYPASS is off/.test(n.text) && /changed outside StarNet/.test(n.text)), 'the bypass notice says it is off and why');
+    A.ok(notes.some(n => n.name === 'permissions.bypass.json' && /FULL ACCESS OVERRIDE is off/.test(n.text) && /changed outside StarNet/.test(n.text)), 'the bypass notice says it is off and why');
     A.ok(notes.some(n => n.name === 'agent.roster.json' && /every agent asks first/.test(n.text)), 'the roster notice says every agent asks first');
     A.ok(notes.some(n => n.name === 'plugins-allowed.json' && /every plugin waits/.test(n.text)), 'the plugin approvals notice says every plugin waits');
     A.ok(notes.every(n => !n.keptAt || /unsealed-1/.test(n.text)), 'a notice names the kept copy');
@@ -100,7 +100,7 @@ const roundTrip = v => JSON.parse(JSON.stringify(v));
     try { app.seal('permissions.bypass.json', { version: 1, on: false }); } catch (e) { threw = String(e && e.message); }
     A.ok(/could not read its key from this computer's credential store/.test(threw) && /Restart StarNet/.test(threw), 'a permission change is refused, and says why: ' + threw);
     A.ok(/could not read its key/.test(app.held), 'the routes read the same reason (authoritySeal.held -> 409)');
-    A.ok(app.notices().some(n => n.kind === 'held' && /FULL BYPASS is off, every agent asks first/.test(n.text) && /credential store/.test(n.text)), 'one notice says what holding means and what to check');
+    A.ok(app.notices().some(n => n.kind === 'held' && /FULL ACCESS OVERRIDE is off, every agent asks first/.test(n.text) && /credential store/.test(n.text)), 'one notice says what holding means and what to check');
     // ...while a bare or pm2 station with no key never holds, sealed workspace or not
     for (const marker of [sealedMarker, { read: () => undefined, write: () => {} }, { read: () => { throw new Error('EBUSY'); }, write: () => {} }]) {
       const bare = make(null, { marker }).seal;
@@ -470,7 +470,7 @@ const roundTrip = v => JSON.parse(JSON.stringify(v));
     d.files['permissions.bypass.json'] = roundTrip(bare.seal('permissions.bypass.json', { version: 1, on: true }));
     const back = d.station(KEY); back.boot(d.list);
     A.eq(back.open('permissions.bypass.json', d.files['permissions.bypass.json']).value.on, false, 'FULL BYPASS turned on without the key stays off');
-    A.ok(back.notices().some(n => n.kind === 'reconciled' && /FULL BYPASS on/.test(n.text)), 'and the notice says so');
+    A.ok(back.notices().some(n => n.kind === 'reconciled' && /FULL ACCESS OVERRIDE on/.test(n.text)), 'and the notice says so');
   }
   {
     // what a process without the key can do: no sealed copy, a forged copy, a foreign copy, a future stamp
@@ -551,7 +551,7 @@ const roundTrip = v => JSON.parse(JSON.stringify(v));
     A.ok(app.open('permissions.bypass.json', off).ok, 'the current file opens');
     const stale = app.open('permissions.bypass.json', on);   // the .bak (the main before the last write), copied back
     A.eq(stale.why, 'stale', 'the older sealed { on: true } (its .bak, put back) is refused: stale');
-    A.ok(app.notices().some(n => n.kind === 'stale' && /older copy than the last change that took power away/.test(n.text) && /FULL BYPASS is off/.test(n.text)), 'the page is told it was an older copy put back');
+    A.ok(app.notices().some(n => n.kind === 'stale' && /older copy than the last change that took power away/.test(n.text) && /FULL ACCESS OVERRIDE is off/.test(n.text)), 'the page is told it was an older copy put back');
     // a later station reads the floor from the marker: the same copy stays refused after a restart (or a recovery from .bak)
     const next = S.makeAuthoritySeal({ key: KEY, now: () => 20000, marker: mk });
     const files = { 'permissions.bypass.json': off };

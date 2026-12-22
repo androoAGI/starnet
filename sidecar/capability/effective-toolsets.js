@@ -60,7 +60,7 @@ const AVAILABILITY_SIGNALS = [
   { id: 'spotify', fact: 'spotifyConnected', label: 'spotify_*', announce: true,
     tools: ['spotify_search', 'spotify_now_playing', 'spotify_playlists', 'spotify_play', 'spotify_pause', 'spotify_next', 'spotify_previous', 'spotify_queue'],
     why: 'Spotify is not connected',
-    enable: 'the Commander connects Spotify in ABILITIES > TOOLSETS' },
+    enable: 'the Commander connects Spotify in CONNECT › ABILITIES › TOOLS' },
   // Only the four that need a LIVE pty: status/read/stop still answer for recorded sessions, so they stay.
   { id: 'pty', fact: 'ptyRuntime', tools: ['terminal.start', 'terminal.write', 'terminal.resize', 'terminal.interrupt'], label: 'terminal_start/write/resize/interrupt', announce: true,
     why: 'the interactive terminal runtime (node-pty) is not installed or could not load in this StarNet install',

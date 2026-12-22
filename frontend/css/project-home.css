@@ -12,6 +12,11 @@ body #chat-panel #comms-idbar.ph-project #gc-add-agents { display:none; }
 .ph-actions .btn:focus-visible,.ph-inline:focus-visible { outline:1px solid var(--ph); outline-offset:2px; }
 .ph-updates { margin:8px 0; }
 .ph-updates:empty,.ph-inline-notice:empty { display:none; }
+/* A project's GROUP chat: the open view covers the group's section, and the updates are a strip above its notice line. It is not
+   part of the transcript, so it holds the notice and the work still running; finished work is one key away in ACTIVITY. */
+#chat-panel.ph-view #group-chat { display:none !important; }
+#group-chat > .ph-updates { flex:0 1 auto; min-height:0; max-height:25%; overflow-y:auto; margin:0; }
+#group-chat > .ph-updates > .ph-inline:not([data-status="running"]) { display:none; }
 .ph-inline { display:block; width:100%; text-align:left; font:14px/1.5 'VT323',monospace; color:var(--ph-dim); border:0; background:transparent; box-shadow:none; padding:6px 8px; cursor:pointer; overflow-wrap:anywhere; }
 .ph-inline::before { content:'↳ '; }
 .ph-inline[data-status="running"],.ph-inline[data-status="error"] { color:var(--ph); }

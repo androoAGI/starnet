@@ -301,7 +301,7 @@ const WorkshopStore = (() => {
   const introLine = (m) => 'Built while you were away: “' + String((m && m.title) || 'a deliverable') + '”.'
     + (String((m && m.summary) || '').trim() ? ' ' + String(m.summary).trim() : '');
   const RESOLUTION_LINE = {
-    kept: 'Kept — its files were implemented or saved. Find it in the DELIVERABLES library.',
+    kept: 'Kept — its files were implemented or saved. Find it in WORK › RESULTS › FILES & REVIEWS.',
     discarded: 'Discarded — its files were removed and it won’t be rebuilt.',
     failed: 'This build failed — it never produced anything to review.',
     gone: 'Nothing left to review — this build is no longer waiting on a decision, and its files are gone from the agent’s workshop.'

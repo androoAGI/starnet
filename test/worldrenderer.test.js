@@ -14,6 +14,14 @@ assert.equal(R.percentile([], .95), null, 'no fabricated performance before samp
 const packed = (r,g=r,b=r,a=255) => ((a<<24)|(b<<16)|(g<<8)|r)>>>0;
 // The CRT should cool unpainted metal while preserving the colours of the
 // planet, nebula and suit paint. Use channel bounds so a hue shift also fails.
+{ // the small colour table never answers with another colour's result: colours that share a slot, asked in turn and in reverse order
+  const slot = p => Math.imul(p, 2654435761) >>> 16, bySlot = new Map(), pairs = [];
+  for (let i = 0; i < 4000 && pairs.length < 40; i++) { const p = (0xff000000 | Math.imul(i ^ 0x5bd1, i * 7919 + 13) & 0xffffff) >>> 0, s = slot(p); if (bySlot.has(s) && bySlot.get(s) !== p) pairs.push([bySlot.get(s), p]); bySlot.set(s, p); }
+  assert.ok(pairs.length >= 5, 'colours that share a slot were found');
+  const file = require.resolve('../frontend/app/worldrenderer.js'), kept = require.cache[file];
+  delete require.cache[file]; const other = require(file); require.cache[file] = kept;
+  for (const [p, q] of pairs) { const first = [R.nightPixel(p), R.nightPixel(q), R.nightPixel(p)], q2 = other.nightPixel(q), p2 = other.nightPixel(p); assert.deepEqual(first, [p2, q2, p2], 'a colour looks the same whichever was asked first'); }
+}
 const steel = R.nightPixel(packed(80));
 const bias = (steel>>>16&255) - (steel&255);
 assert.ok(bias>10 && bias<40, 'neutral steel picks up a restrained cool tint');

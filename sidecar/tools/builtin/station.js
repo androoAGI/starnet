@@ -442,6 +442,7 @@
         const x = { lineId: L.lineId, name: L.name, status: L.status, ready: L.ready, howItRuns: L.howItRuns, blocking: L.blocking, hints: L.hints,
           starts: { schedules: L.starts.schedules, channels: L.starts.channels, events: L.starts.events, paused: L.starts.paused } };
         if (L.startsUnread) x.startsUnread = L.startsUnread;
+        if (L.madeIn) x.madeIn = L.madeIn;   // a workflow made in WORK: it has no machines on the floor
         // an unnamed line: the word its plate shows (LINE F — final floor lane M25), which line= also takes
         if (!L.name && L.word) x.word = L.word;
         // SEND TO (2026-10-10): where every finished job goes next / which lines hand theirs to this one — never "it ends at the OUTBOX"
@@ -781,7 +782,8 @@
         const L = ref.result || {};
         if (!L.crewed) return refuse('Nobody works the line ' + L.name + ' yet: give its steps agents (a refit { op: "agent" }, or { staff }) and test again.');
         let r;
-        try { r = await sampleLineJob({ line: L.lineId, text: job, name: L.name }, ctx && ctx.signal); }
+        // a workflow made in WORK is sent its job as WORK's own Run sends it: with the steps it was read with, so one that just changed is refused
+        try { r = await sampleLineJob(Object.assign({ line: L.lineId, text: job, name: L.name }, L.workflow ? { expectedSteps: L.expectedSteps } : {}), ctx && ctx.signal); }
         catch (e) { return refuse('The test job could not be sent: ' + String((e && e.message) || e).slice(0, 200)); }
         const o = (r && r.obj) || {};
         if (r && r.code === 409) return refuse(String(o.error || 'the line could not take a job right now'));
@@ -798,7 +800,7 @@
             { usd: typeof x.usd === 'number' ? Math.round(x.usd * 1000) / 1000 : null })),
           // (GitHub #122) the route's own unapproved mark — a publisher after the loop leaves no LOOP note in what was said
           verdict: o.ok ? ((o.unapproved || /LOOP — exhausted/.test(said)) ? 'The job reached the OUTBOX, but its review loop ran out of passes without an approval: the reviewer never said VERDICT: approved. Read what it delivered below; tighten the step it reviews or the reviewer\'s brief, or allow more passes.' : 'The job reached the OUTBOX: read what it delivered below and judge whether the line did the job well.')
-            : o.stopped ? (o.stoppedBy === 'fault' ? 'The station hit an internal fault and stopped the job.' : 'The Commander stopped the job.') : String(o.error || 'The job did not finish').replace(/[.\s]*$/, '.') + ' Look at which step ended badly, fix the line, and test again.',
+            : o.stopped ? (o.stoppedBy === 'fault' ? 'The station hit an internal fault and stopped the job.' : 'The Commander stopped the job.') : String(o.error || 'The job did not finish').replace(/[.\s]*$/, '.') + (L.workflow ? ' Look at which step ended badly. Its steps are changed in WORK; then test again.' : ' Look at which step ended badly, fix the line, and test again.'),
           jobId: o.jobId || null
         };
         // Only the durable job link proves that work was sent onward. A configured destination is not a running job.
@@ -857,12 +859,14 @@
         const ref = await ask('station.line_ref', Object.assign({ line: String(a.line == null ? '' : a.line).slice(0, 80) }, a.room != null ? { room: String(a.room).slice(0, 60) } : {}));
         if (!ref.ok) return refuse(ref.error);
         const L = ref.result || {};
+        // WORK shows a workflow's schedules and nothing else that starts it: a folder or a webhook could never be seen or switched off there
+        if (L.workflow && (kind === 'folder' || kind === 'webhook')) return refuse('"' + L.name + '" was made in WORK, where a workflow starts by hand or on a schedule. Give it a schedule, or build a line on the floor (station.plan) for a ' + kind + ' start.');
         let r;
         try { r = await startLine({ kind, lineId: L.lineId, name: L.name, job, schedule: a.schedule != null ? String(a.schedule).slice(0, 120) : undefined, tz: a.tz != null ? String(a.tz).slice(0, 60) : undefined,
           folder: a.folder != null ? String(a.folder).slice(0, 1024) : undefined, maxPerHour: a.maxPerHour, id: a.off != null ? String(a.off).slice(0, 60) : undefined }); }
         catch (e) { return refuse('The start could not be saved: ' + String((e && e.message) || e).slice(0, 200)); }
         if (!r || !r.ok) return refuse(String((r && r.error) || 'the start was not saved').replace(/[.\s]*$/, '.'));
-        const said = kind === 'schedule' ? 'The line ' + L.name + ' now runs ' + r.when + (r.halted ? ', but automation is stopped (E-STOP): nothing fires until the Commander resumes it' : r.armed ? '' : ', once the Commander turns the scheduler on') + '. Its routine is ' + r.id + ' (routine.manage pauses or removes it).'
+        const said = kind === 'schedule' ? 'The ' + (L.workflow ? 'workflow ' : 'line ') + L.name + ' now runs ' + r.when + (r.halted ? ', but automation is stopped (E-STOP): nothing fires until the Commander resumes it' : r.armed ? '' : ', once the Commander turns the scheduler on') + '. Its routine is ' + r.id + ' (routine.manage pauses or removes it).' + (L.workflow ? ' WORK shows it on this workflow.' : '')
           : kind === 'folder' ? 'The line ' + L.name + ' now starts whenever a new file lands in ' + r.path + ' (files already there never fire)' + (r.blockedBy ? '; it is waiting on: ' + r.blockedBy : '') + '. Its trigger is ' + r.id + '.'
           : kind === 'webhook' ? 'The line ' + L.name + ' now starts whenever its webhook is called. Tell the Commander to open the line\'s Workflow panel and press NEW KEY on this trigger for its address and key (StarNet shows a key once, to the Commander only). Its trigger is ' + r.id + '.'
           : 'The ' + (r.was || '') + ' trigger ' + r.id + ' on ' + L.name + ' is off.';

@@ -13,12 +13,18 @@ const WorkActivity = (() => {
     const [cron,goals]=await Promise.all([one('/api/cron','jobs'),one('/api/loops','loops')]);
     return {cron,goals,at:new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit',second:'2-digit'})};
   }
+  // Why a goal is quiet: the words of its own window (windows/loops.js bindingLine), in this list's case.
+  const GOAL_WORD = {'in-flight':'Running',done:'Objective met',dormant:'Nothing left to do',paused:'Paused',stopped:'Stopped',disabled:'Disabled',
+    budget:'Daily limit reached','max-iterations':'Iteration limit reached','queue-full':'Waiting on your review',concurrency:'Agent busy',
+    precheck:'Not ready',halted:'Emergency stop'};
   function records({cron,goals},name,now=Date.now()) {
     const list=[];
     for (const j of cron?.jobs || []) {
       const next = new Date(j.nextFireAt).getTime();
       const status = j.inFlight===true ? 'Running' : !j.enabled ?
-        j.state==='completed' ? 'Completed' : j.state==='stopped' ? 'Stopped' : 'Paused' :
+        j.state==='completed' ? 'Completed' : j.state==='stopped' ? 'Stopped' :
+        j.state==='error' && j.schedule?.kind==='once' && j.lastRunAt ? 'Failed' :
+        j.disabledReason==='consecutive-failures' ? 'Paused — failing' : 'Paused' :
         cron.halted ? 'Emergency stop' : cron.degraded ? 'Check scheduler' : !cron.enabled ? 'Scheduling off' :
         next>now ? 'Next '+new Date(next).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}) : 'Check next run';
       list.push({section:'routines',id:j.id,label:j.name || 'Schedule',status,rank:j.inFlight===true?1:j.enabled?2:4,
@@ -26,9 +32,10 @@ const WorkActivity = (() => {
     }
     for (const l of goals?.loops || []) {
       const review = l.pendingCount>0;
-      const status = [l.state==='running'?'Running':goals.halted?'Emergency stop':
-        ({done:'Complete',paused:'Paused',stopped:'Stopped',budget:'Daily limit reached',dormant:'Idle',halted:'Emergency stop'})[l.binding||l.state] ||
-        (goals.armed===false?'Not active':'Check progress'),review?'Review '+l.pendingCount:''].filter(Boolean).join(' · ');
+      const full = review && l.binding==='queue-full';
+      const status = [l.state==='running'?'Running':goals.halted?'Emergency stop':full?l.pendingCount+' waiting on your review':
+        GOAL_WORD[l.binding||l.state] || (l.binding?'Check progress':goals.armed===false?'Not active':'Ready'),
+        review && !full?'Review '+l.pendingCount:''].filter(Boolean).join(' · ');
       list.push({section:'loops',id:l.id,label:l.name || 'Goal',status,rank:review?0:l.state==='running'?1:3,
         who:l.agentId?name(l.agentId):'Until complete'});
     }

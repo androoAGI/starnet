@@ -205,6 +205,41 @@ async function every(mode, steps, kind, expected) {
     await w.press('[data-run="' + w.key + '"]');
     assert.ok(w.S.view === 'strip' && w.$('#ws-run-input'), key);
   }
+  // one job, one word: the Work list, its run history, Results and the older job table (0.17 sweep A8)
+  const HELD = { status: 'held', outcome: 'blocked', endedAt: null, output: '' };
+  for (const [more, word, chip] of [[{}, 'Delivered', '✓ DELIVERED'], [HELD, 'Waiting for you', '⏸ WAITING FOR YOU'],
+    [{ status: 'problem', outcome: 'stopped_short', output: '' }, 'Problem', '⚠ PROBLEM'], [{ status: 'problem', outcome: 'blocked', output: '' }, 'Blocked', 'BLOCKED'],
+    [{ status: 'stopped', outcome: 'stopped', output: '' }, 'Stopped', 'STOPPED'], [{ status: 'interrupted', outcome: 'interrupted', output: '' }, 'Interrupted', 'INTERRUPTED'],
+    [{ status: 'failed', outcome: 'failed', output: '' }, 'Didn’t run', 'DIDN’T RUN'], [{ status: 'problem', outcome: undefined, output: '' }, 'Problem', '⚠ PROBLEM'],
+    [{ unapproved: 'nobody approved it' }, 'Needs review', 'NEEDS REVIEW'], [{ continuationIssue: {} }, 'Needs review', 'NEEDS REVIEW'],
+    [{ status: 'stopped', outcome: 'stopped', stop: { code: 'station_fault', why: 'EPERM: operation not permitted, rename C:/x/line-jobs.json' } }, 'Interrupted', 'INTERRUPTED']]) {
+    const w = workWindow({ globals: { SchedPicker: picker } });
+    w.key = w.save('Weekly triage', TASKS, 'saved');
+    w.jobs.set('job1', record(w.line(w.key), more));
+    w.win.openHome(); await w.settle();
+    const listed = w.$('[data-route="' + w.key + '"]').children.at(-1).textContent;
+    await w.press('[data-route="' + w.key + '"]'); await w.press('[data-strip="options"]');
+    const history = w.$('[data-history="job1"]').textContent.split(' · ').at(-1);
+    w.win.openHome(); await w.settle(); await w.press('[data-strip="results"]');
+    const result = w.$('.wh-byline')?.textContent || w.text();
+    w.win.open({ view: 'line', line: w.key, job: null, step: null, more: false }); await w.settle();
+    assert.deepEqual([listed, history, w.$('.wfw-jobrow .wfw-st').textContent], [word + ' ›', word + ' ›', chip], JSON.stringify(more));
+    assert.ok(result.includes(word), JSON.stringify(more) + ' in Results: ' + result.slice(0, 300));
+  }
+  // what a job cost, in the words a schedule's history uses (0.17 sweep F10): never "$0.0000" for a sign-in plan or an unsettled spend
+  for (const [bills, usd, words] of [[[{ unmetered: true }, { unmetered: true }], 0, ['subscription', 'subscription', 'subscription']],
+    [[{ spendUnknown: true }, { unmetered: true }], 0, ['spend unknown', 'subscription', 'spend unknown']],
+    [[{ spendUnknown: true }, { usd: 0.2 }], 0.2, ['at least $0.20', '$0.20', 'spend unknown']],
+    [[{ usd: 0.1 }, { unmetered: true }], 0.1, ['$0.10', 'subscription', '$0.10']], [[{}, {}], 0, ['$0.0000', '$0.0000', '$0.0000']]]) {
+    const w = workWindow({ globals: { SchedPicker: picker } });
+    w.key = w.save('Weekly triage', TASKS, 'saved');
+    const job = record(w.line(w.key), { usd });
+    job.runs.forEach((r, i) => Object.assign(r, bills[i]));
+    w.jobs.set('job1', job);
+    await w.win.openJob('job1'); await w.settle();
+    const page = w.$('.wfw-result').textContent, steps = w.keys('.wf-step-out .src');
+    assert.deepEqual([page.match(/2 steps · (.*?) · /)?.[1], ...steps], words, JSON.stringify(bills));
+  }
   console.log('PASS work-job-page');
   process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });

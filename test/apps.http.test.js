@@ -47,6 +47,17 @@ const { SidecarFixture } = require('./helpers/sidecar-fixture.js');
     const cron = await fx.json('GET', '/api/cron');
     const mine = (cron.body.jobs || []).filter((j) => j.meta && j.meta.appId === id);
     A.ok(mine.length === 1 && /6h|6 h/.test(mine[0].scheduleDisplay || JSON.stringify(mine[0].schedule)) && /twice as rarely/.test(mine[0].prompt), 'exactly one routine, now every 6h with the new task');
+    // AN OVERSEER ON ANTIGRAVITY (0.17): it has none of the app tools, so the refresh is not started and the app says why, live
+    const lead = (provider, model) => fx.json('POST', '/api/roster', { agents: [{ agentId: 'agent', name: 'Ultron', provider, model }], updatedAt: Date.now() });
+    const sched = async () => (await fx.json('GET', '/api/apps')).body.apps.find((a) => a.id === id).schedule;
+    await lead('antigravity', 'gemini-4-neon-high');
+    const why = (await sched()).blocked;
+    A.ok(/^Ultron runs on Antigravity, which cannot refresh StarNet apps/.test(why), 'the listing says why this app is not refreshing: ' + why);
+    const press = await fx.json('POST', '/api/cron/run', { id: s1.body.jobId, detach: true });
+    A.eq([press.status, press.body && press.body.error], [409, why], 'REFRESH is refused with the same words, before a run exists');
+    await lead('openrouter', 'test/model');
+    const free = await sched();
+    A.eq([free.blocked, free.enabled], ['', true], 'another model for the Overseer: the reason is gone and the schedule was never switched off');
     // a real page change moves the version (the window follows)
     const appDir = path.join(fx.workspace, 'apps', id);
     fs.writeFileSync(path.join(appDir, 'index.html'), '<!doctype html><div class="sn-panel">v2</div>');

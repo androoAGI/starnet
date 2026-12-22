@@ -27,13 +27,14 @@ async function run() {
     await fsp.writeFile(path.join(project, 'report.txt'), 'approved project');
     await fsp.writeFile(path.join(jail, 'report.txt'), 'own workspace');
     await fsp.writeFile(path.join(jail, 'private.txt'), 'private');
-    let granted = true, allowFile = true;
+    let granted = true, allowFile = true, listed = true;
     const isBlessedRoot = root => granted && root === approved;
     const reader = makeEgressReader({ fsp, pathMod: path, workspaces, maxBytes: attachments.MAX_BYTES,
       guard: async (name, opts) => {
         if (!allowFile || !isBlessedRoot(path.dirname(name)) || opts.agentId !== 'agent' || opts.prompt !== null) throw new Error('refused');
       } });
-    const files = makeGroupRunFiles({ fsp, path, isBlessedRoot, reader, attachments,
+    const stats = [], watched = { ...fsp, stat: async p => { stats.push(p); return fsp.stat(p); } };
+    const files = makeGroupRunFiles({ fsp: watched, path, isBlessedRoot, isKnownProject: root => listed && root === approved, reader, attachments,
       projectInstructions: makeProjectInstructions({ fsp, pathMod: path }) });
     const g = { messages: [{ id: 'current', author: 'user' }], artifacts: [] };
     const t = { origin: 'current' }, ctx = { messages: [{ role: 'user', content: 'Shared context and current request.' }] };
@@ -60,10 +61,20 @@ async function run() {
     granted = false;
     await assert.rejects(files.input(g, t, ctx), { status: 403 });
     await assert.rejects(read('report.txt'), { status: 403 });
-    granted = true;
+    // approval withdrawn, the project still on the list: not "gone", the group stays refused
+    assert.equal(await files.projectGone(approved), '');
+    listed = false; assert.equal(await files.projectGone(approved), 'removed', 'taken off the list: the project was removed');
+    stats.length = 0; assert.equal(await files.projectGone('\\\\elsewhere\\share'), 'removed'); assert.deepEqual(stats, [], 'a folder nobody approved is never looked at');
+    granted = listed = true; assert.equal(await files.projectGone(approved), ''); assert.equal(await files.projectGone(''), '');
     await fsp.rename(project, path.join(tmp, 'moved'));
+    assert.equal(await files.projectGone(approved), 'missing');
     await assert.rejects(files.input(g, t, ctx), { status: 403 });
     delete g.projectRoot;
+    for (const why of ['missing', 'removed']) {
+      const on = await files.input({ ...g, projectGone: { root: approved, why } }, t, ctx);
+      assert.equal(on.projectRoot, ''); assert.ok(on.suffix.includes(approved) && /private workspace/.test(on.suffix), 'the agent is told where its files go now');
+      assert.equal(/no longer exists/.test(on.suffix), why === 'missing');
+    }
 
     const photo = (id, content = png, agentId = 'user') => ({ id, agentId, ...files.uploadFile('capture.png', content) });
     const fake = photo('text', Buffer.from('an ordinary text file').toString('base64'));
@@ -85,6 +96,8 @@ async function run() {
     assert.equal(typeof ctx.messages[0].content, 'string', 'the transcript stays text');
     delete g.messages.at(-1).artifactIds;
     assert.equal((await files.input(g, t, ctx)).messages, ctx.messages, 'no image replay on later requests');
+    assert.equal((await files.input(g, t, ctx)).initialTaint, null);
+    assert.equal((await files.input(g, t, { ...ctx, attachedText: true })).initialTaint, require('../sidecar/taint.js').ATTACHMENT_TAINT, 'the words of an attached file guard the run as its pixels do');
 
     const sendBody = b => files.readRequest(Readable.from([Buffer.from(JSON.stringify(b))]));
     const padded = bytes => {

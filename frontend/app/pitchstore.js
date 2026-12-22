@@ -280,7 +280,7 @@ const PitchStore = (() => {
         const parsed = (res && !res.error && res.text && (!res.outcome || res.outcome === 'succeeded')) ? Pitch.parseStarter(res.text) : null;   // a succeeded reply only (review r7)
         if (parsed) { move = parsed.move; text = Pitch.presentStarter(parsed); }
       }
-      if (!text) text = '✦ your next moves are pinned under ⚑ QUESTS in the ▤ WORK dock. or skip the list — name one real chore and i’ll take it right now.';
+      if (!text) text = '✦ your next moves are pinned under CREW › QUESTS. or skip the list — name one real chore and i’ll take it right now.';
       Chat.nudge(text, move ? Pitch.starterChoices() : [{ label: 'got it', value: 'ok', skip: true }], item => {
         if (!item || item.value !== 'run' || !move) return;
         if (deps.launchDirective) deps.launchDirective(move);

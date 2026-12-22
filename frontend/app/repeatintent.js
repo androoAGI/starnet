@@ -110,7 +110,7 @@
         if (row && open(row, token.intent)) {
           dismissed = token;
           clear();
-        } else view.error('Could not verify this reply. Choose a finished result in Deliverables.');
+        } else view.error('Could not verify this reply. Choose a finished result in WORK › RESULTS › FILES & REVIEWS.');
       } catch (_) {
         if (current(token)) view.error('Could not read the run. Try again.');
       } finally {

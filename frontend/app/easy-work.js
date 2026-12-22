@@ -28,7 +28,7 @@ const EasyWork = (() => {
     'deliverables:workflows': ['download', 'FILES & REVIEWS', 'See what your workflows made'],
     'workflows:schedules': ['flow', 'WORKFLOWS', 'Schedule a whole line of agents'],
     'schedules:workflows': ['clock', 'SCHEDULES', 'Run a workflow at a set time'],
-    'recipes:tasks': ['book', 'RECIPES', 'Start from a ready-made job'],
+    'recipes:tasks': ['book', 'TASK LIBRARY', 'Start from a ready-made job'],
     'settings-autonomy:away': ['sliders', 'AUTONOMY', 'Let agents pick their own jobs']
   };
   /* The cards for a panel: ids are 'place:panel' keys of DOORS (the place before the colon is the one that opens). `ids`

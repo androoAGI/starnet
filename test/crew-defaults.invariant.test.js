@@ -136,7 +136,7 @@ if (CD) {
   const all = decomment(readSidecarSource());
   A.eq((all.match(/CrewDefaults\.mode\(/g) || []).length, 1, 'B: the sidecar calls CrewDefaults.mode once');
   A.ok(/CrewDefaults\.mode\(ENV\('CREW_DEFAULTS'\)\)/.test(sidecarFunctionSource('crewDefaultsMode')), 'B: …in crewDefaultsMode, on the value ENV(\'CREW_DEFAULTS\') read');
-  for (const fn of ['crewEffort', 'handleAgentModel', 'handleProviders']) {
+  for (const fn of ['crewEffort', 'applyAgentModel', 'handleProviders']) {
     A.ok(decomment(sidecarTopLevelFunction(fn)).indexOf('crewDefaultsMode()') >= 0, 'B: ' + fn + ' asks crewDefaultsMode() for the switch');
   }
   // the crew rule's line is the run's line WORK: runOnceCore's capLine, the one rule its line budget cap and its stage team read. A

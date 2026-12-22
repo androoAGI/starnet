@@ -49,6 +49,8 @@ const WorkHome = (() => {
     if ((detail || c.publication) && c.publication?.state!=='confirmed') return 'pending';
     return 'delivered';
   }
+  // The word a job has in every list of jobs (runoutcome.js jobLook). A checkpoint that is not confirmed needs a look.
+  const word = j => (typeof RunOutcome !== 'undefined' ? RunOutcome : require('./runoutcome.js')).jobWord(j, checkpointStatus(j)==='pending');
   // Keep workflow attempts, non-workflow files and chat replies together. The
   // job id joins a delivery to its actual attempt, even after a rename.
   function combined(records,jobs,lines) {
@@ -65,7 +67,7 @@ const WorkHome = (() => {
       const status=checkpointStatus(j);
       const delivered=status==='delivered';
       merged.push({jobId:j.id,line:j.line,heading:j.name || line?.name || row?.title || 'Earlier workflow',
-        agentId:row?.agentId,status:delivered && row?.status || status,createdAt:j.startedAt || row?.createdAt,
+        agentId:row?.agentId,status:delivered && row?.status || status,word:delivered && row?.status ? '' : word(j),createdAt:j.startedAt || row?.createdAt,
         attempt:true,output:delivered ? (j.continuation ? j.preview : row?.output || j.preview) : ''});
     }
     return merged.concat(records.filter(r=>!seen.has(r.jobId))).sort((a,b)=>+new Date(b.createdAt||0)-new Date(a.createdAt||0));
@@ -111,7 +113,7 @@ const WorkHome = (() => {
       }, r => typeof RunOutcome !== 'undefined' && RunOutcome.ofRow(r).ok);
       paint();
     }
-    const byline = r => [r.agentId && name(r.agentId), demo && r.jobId ? 'Offline example · '+label(r.status) : label(r.status),
+    const byline = r => [r.agentId && name(r.agentId), (demo && r.jobId ? 'Offline example · ' : '')+(r.word || label(r.status)),
       r.createdAt && ago(r.createdAt)].filter(Boolean).join(' · ');
     const title = r => compact(r.heading || (r.jobId && r.ask) || r.title || r.ask || 'Untitled result');
     const output = r => r.jobId ? ui.plain(r.output) : r.run?.deliveryText || r.output || '';
@@ -221,6 +223,6 @@ const WorkHome = (() => {
       else b.textContent = 'Select text to copy';
     });
   }
-  return { create, rows, checkpointStatus, combined, inRoom, reusable, copy };
+  return { create, rows, checkpointStatus, word, combined, inRoom, reusable, copy };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = WorkHome;

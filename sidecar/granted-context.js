@@ -51,7 +51,7 @@ const INPUTS = Object.freeze([
   { id: 'routine-skills', vars: ['preloadedSkillBlock'], client: true, granted: 'bound', how: 'POST /api/agent-skills/manage rewrites a skill body; the routine\'s skills are bound into grantDrive and a body that moved is not loaded' },
   { id: 'persona-learned-tail', vars: ['persona.learned'], client: true, granted: 'withheld', how: 'the dossier, goal and fork blocks the page bakes into a roster persona (POST /api/roster)' },
   { id: 'persona-crew-line', vars: [], client: true, granted: 'withheld', how: 'the YOUR CREW line the page bakes into a lead\'s persona (agent names and roles, POST /api/roster)' },
-  { id: 'persona-approval-line', vars: [], client: true, granted: 'withheld', how: 'the APPROVAL / AUTHORITY line the page bakes into a persona from its approval posture (POST /api/roster); what a run may do is the grant and the consent broker, and the host\'s capabilities note says when FULL POWER is active' },
+  { id: 'persona-approval-line', vars: [], client: true, granted: 'withheld', how: 'the APPROVAL / AUTHORITY line the page bakes into a persona from its approval posture (POST /api/roster); what a run may do is the grant and the consent broker, and the host\'s capabilities note says when FULL ACCESS is active' },
   { id: 'commander-dossier', vars: [], client: true, granted: 'withheld', how: 'POST /api/dossier; cronSystemFor/personaWithNote (withDossier) and commanderEvidenceContext fold it in' },
   { id: 'active-goal', vars: [], client: true, granted: 'withheld', how: 'POST /api/goals; folded in beside the dossier' },
   { id: 'standing-brief', vars: [], client: true, granted: 'withheld', how: 'the dock\'s standing brief in the saved floor (POST /api/save); the routine callers append it to the system' },

@@ -66,6 +66,8 @@ A.throws(() => J.claimDecision(claimed.state, job.id, Object.assign({}, request,
 const ready = clone(claimed.job.continuation); ready.revision++; ready.phase = 'ready'; ready.hold = null; ready.decisions[0].state = 'adopted';
 const running = J.checkpoint(claimed.state, job.id, 2, ready);
 A.eq([running.job.status, running.job.outcome, running.job.stop || null, running.job.error], ['running', 'running', null, ''], 'adopted ready projection clears stale blocked current state');
+A.eq([held, claimed, running, J.refuseDecision(claimed.state, job.id, { token: request.token, why: 'the floor changed', at: 250 })].map(x => J.list(x.state, {})[0].decided), [undefined, undefined, true, undefined],
+  'the list says a hold was decided once the decision is carried out: not while it waits, and not for one the station refused');
 A.eq(running.job.continuation.decisions[0].hold, continuation.hold, 'prior blocked facts remain immutable decision history');
 const intent = clone(ready); intent.revision++; intent.phase = 'intent';
 intent.attempts.push({ ordinal: 2, runId: 'run-next', node: { agentId: 'publisher', dockId: 'dock-publisher' }, branchId: null,

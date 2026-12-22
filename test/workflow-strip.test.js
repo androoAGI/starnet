@@ -794,7 +794,7 @@ async function exerciseStrip() {
     ui.loadJob=async()=>({...final,...flag});
     strip.loadLine(live,0,true,final.id);
     await new Promise(setImmediate);
-    assert.match(view(),/Needs review/);
+    assert.match(view(),flag.status==='held'?/Waiting for you\. Open job details/:/Needs review/);
     assert.doesNotMatch(view(),/Verified result|Correct step|data-file-index|data-strip="(retry|copy)"/);
   }
   ui.loadJob=async()=>final;
@@ -936,6 +936,19 @@ async function exerciseStrip() {
     {id:'1',enabled:true,nextFireAt:Date.now()+999999},{id:'2',enabled:true,inFlight:true}]},
     goals:{armed:true,loops:[{id:'3',pendingCount:2,state:'paused'}]}},x=>x);
   assert.deepEqual(rows.map(r=>r.status),['Paused · Review 2','Running','Emergency stop']);
+  // each manager's own words: a schedule that ran once and failed, or that failures switched off, is not merely paused
+  const past=Date.now()-1000, one={schedule:{kind:'once'},enabled:false,lastRunAt:past};
+  const said=jobs=>context.WorkActivity.records({cron:{enabled:true,jobs}},x=>x).map(r=>r.status);
+  assert.deepEqual(said([{id:'a',...one,state:'error'},{id:'b',...one,state:'completed'},{id:'c',...one,state:'stopped'},
+    {id:'d',enabled:false,state:'paused',disabledReason:'consecutive-failures'},{id:'e',enabled:false,state:'paused'},{id:'f',...one,lastRunAt:null,state:'error'}]),
+    ['Failed','Completed','Stopped','Paused — failing','Paused','Paused']);
+  const goalSays=(loop,armed=true)=>context.WorkActivity.records({goals:{armed,loops:[{id:'g',...loop}]}},x=>x)[0].status;
+  assert.deepEqual(Object.fromEntries(require('../sidecar/loopjob.js').GATES.map(b=>[b,goalSays({state:'idle',binding:b,pendingCount:b==='queue-full'?3:0})])),
+    {halted:'Emergency stop',done:'Objective met',disabled:'Disabled',stopped:'Stopped',dormant:'Nothing left to do',paused:'Paused',
+      'max-iterations':'Iteration limit reached',budget:'Daily limit reached','in-flight':'Running','queue-full':'3 waiting on your review',
+      concurrency:'Agent busy',precheck:'Not ready'},'a goal says why it is quiet in the words of its own window');
+  assert.equal(goalSays({state:'idle',binding:null}),'Ready');
+  assert.equal(goalSays({state:'idle',binding:null},false),'Not active','no timer is running, so nothing here is ready to advance');
   const home=m('workhome');
   let openedLibrary;
   const results=home.create({esc:String,active:()=>true,window:key=>{openedLibrary=key;}});

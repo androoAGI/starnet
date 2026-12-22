@@ -12,8 +12,8 @@ const ui = read('frontend/app/stationui.js');
 A.ok(/function defaults\(\) \{ return \{[^}]*\bhints: true\b/.test(ui), 'HINTS defaults to on (existing users keep today\'s help)');
 A.ok(/<input type="checkbox" id="set-hints" ' \+ \(s\.hints \? 'checked' : ''\) \+ '> HINTS <span class="dim">— explain station terms when you hover them<\/span>/.test(ui),
   'a HINTS checkbox with a one-line purpose is rendered in Settings');
-const display = ui.indexOf("id=\"set-stationdock\""), crt = ui.indexOf('// CRT — its own section', display), row = ui.indexOf('id="set-hints"');
-A.ok(display > 0 && row > display && row < crt, 'it sits in LOOK & SOUND › DISPLAY (after STATION DOCK, before CRT)');
+const display = ui.indexOf("id=\"set-sessionrow\""), crt = ui.indexOf('// CRT — its own section', display), row = ui.indexOf('id="set-hints"');
+A.ok(display > 0 && row > display && row < crt, 'it sits in LOOK & SOUND › DISPLAY (after CHAT ROWS IN SEARCH, before CRT)');
 A.ok(/bind\('#set-hints', 'hints'\)/.test(ui), 'the checkbox saves through the same bind() as SCREEN FLICKER / TERMINAL AUDIO');
 A.ok(/document\.body\.classList\.toggle\('no-hints', !s\.hints\)/.test(ui), 'applySettings() toggles body.no-hints live (no reload)');
 A.ok(/if \(!s\.hints && typeof Hint === 'object' && Hint\.hide\) Hint\.hide\(\)/.test(ui), 'switching it off clears a bubble already on screen');

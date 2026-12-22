@@ -131,6 +131,28 @@ async function finished() {
     assert.deepEqual([w.keys('[data-resume]').length, w.keys('[data-route]').length, w.line(w.key).route.row.mode], [0, 1, 'archived'], why + ': saved as a new one');
   }
 
+  /* a one-time schedule that had its turn does not keep its workflow from being archived: the list calls the workflow Manual, and the real
+     scheduler never fires that schedule again by itself, not after a restart, a resume or a trigger. One that still can fire keeps it. */
+  {
+    const Cron = require('../sidecar/cron.js'), Store = require('../sidecar/cron-store.js');
+    const T0 = Date.UTC(2027, 0, 1), DAY = 86400000, made = Store.createJob([], { id: 'j1', agentId: 'orion', prompt: 'x', schedule: Cron.parseSchedule('in 1d', T0) }, { now: T0 });
+    const settled = (status, more) => Store.markRun(made, 'j1', Object.assign({ runId: 'r1', status }, more), { now: T0 + DAY });
+    const pressed = Store.markRun(Store.pauseJob(made, 'j1'), 'j1', { runId: 'r1', status: 'error', manual: true }, { now: T0 + 1000 });
+    for (const [why, jobs, over] of [['ran', settled('ok'), true], ['failed', settled('error'), true], ['stopped', settled('stopped'), true],
+      ['cut off by a restart', Store.markInterrupted(made, 'j1', { runId: 'r1', startedAt: T0 + DAY, closed: true }), true],
+      ['still to come', made, false], ['paused', Store.pauseJob(made, 'j1'), false], ['paused, after an extra run', pressed.map(j => ({ ...j, lastRunAt: j.lastRunAt || j.lastPressAt })), false]]) {
+      const later = { now: T0 + 40 * DAY }, fires = list => Cron.planTick(list, later.now).fire.length;
+      if (over) assert.deepEqual([jobs, Store.resumeJob(jobs, 'j1', later), Store.triggerJob(jobs, 'j1', later), Store.loadEnvelope(JSON.stringify({ version: 1, jobs })).jobs].map(fires), [0, 0, 0, 0], why + ': nothing can fire from it');
+      const w = start('save');
+      w.reply = url => url.includes('/api/cron') ? { ok: true, jobs: jobs.map(j => ({ ...j, dockId: w.key + '_d0' })) } : null;
+      await w.home();
+      await w.reopen();
+      await w.press('[data-strip="options"]');
+      await w.press('Archive workflow');
+      assert.deepEqual([w.line(w.key).route.row.mode, /Remove this workflow’s schedule/.test(w.text())], over ? ['archived', false] : ['saved', true], why);
+    }
+  }
+
   // removed while a finished Output fills the page: the row still opens at the words
   {
     const w = start('save');

@@ -176,6 +176,15 @@ for (const file of ['frontend/app/stationui.js']) {
   advanced.pick({ model: '', provider: '', effort: '' });
   advanced.nodes['#ag-model-in'].value = 'custom-model'; advanced.nodes['#ag-prov-in'].value = 'custom'; advanced.save();
   A.eq(JSON.stringify(advanced.saves[0]), JSON.stringify(['worker', 'custom-model', 'custom', '']), file + ': deliberately typed advanced model still saves');
+  const boss = dossier({ id: 'agent', model: 'fixture/managed', provider: 'starnet' });
+  boss.pick({ model: '', provider: '', effort: '' }); boss.save();
+  A.eq([boss.saves.length, /this is the station default/.test(boss.nodes['#ag-model-msg'].textContent)], [0, true], file + ': the Overseer is never saved without a model, and says why');
+  boss.pick({ model: 'fixture/byok', provider: 'openrouter', effort: 'medium' }); boss.save();
+  A.eq(JSON.stringify(boss.saves), JSON.stringify([['agent', 'fixture/byok', 'openrouter', 'medium']]), file + ': …another model saves as before');
+  const card = new Function('ModelPicker', 'esc', ui.slice(ui.indexOf('  function modelCard(a) {'), ui.indexOf('\n  }\n', ui.indexOf('  function modelCard(a) {')) + 4) + '\nreturn modelCard;')({ shellHTML: o => '[' + o.inheritLabel + ']' }, String);
+  const bossCard = card({ id: 'agent', model: 'm', provider: 'p' }), crewCard = card({ id: 'worker', model: 'm', provider: 'p' });
+  A.ok(!/follow station default/i.test(bossCard) && /\[Choose a model\]/.test(bossCard) && /ag-model-save/.test(bossCard), file + ': its card offers no FOLLOW STATION DEFAULT');
+  A.ok(/FOLLOW STATION DEFAULT/.test(crewCard) && /\[Follow station default\]/.test(crewCard), file + ': a crewmate\'s still does');
   const button = dossier(); button.nodes['#ag-model-clear'].listeners.click();
   A.eq(JSON.stringify(button.saves[0]), JSON.stringify(['worker', '', '', '']), file + ': dedicated clear button clears the same identity');
   A.eq(clear.applies.length + pin.applies.length + advanced.applies.length + button.applies.length, 0, file + ': a pinned agent\'s SAVE/CLEAR never takes the follower path');

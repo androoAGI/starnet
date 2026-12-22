@@ -212,7 +212,7 @@ function hermetic(profile) {
       const r = await cli(['--spawn', '--workspace', ws2, '--name', 'ATLAS', '-p', 'say hello'], spawnEnv, 120000);
       A.eq(r.code, 0, 'the spawn path exits 0 (stderr: ' + r.err.slice(0, 400) + ')');
       A.ok(r.out.indexOf('Hello from the station.') >= 0, 'the answer streamed from the private station: ' + JSON.stringify(r.out));
-      A.ok(/bootstrapped .*ATLAS \(full power\)/.test(r.err), 'a fresh workspace was bootstrapped');
+      A.ok(/bootstrapped .*ATLAS \(full access\)/.test(r.err), 'a fresh workspace was bootstrapped');
       A.ok(/provider openrouter from env:/.test(r.err), 'the provider was inferred from the environment credential');
       A.ok(/booting a station on /.test(r.err) && /spawned http:\/\/127\.0\.0\.1:/.test(r.err), 'a private station was booted for the run');
       A.ok(/▸ ATLAS \(agent\)/.test(r.err), 'the bootstrapped agent is the one that ran');

@@ -105,11 +105,12 @@ const NeedsYou = (() => {
      session, where its keep/discard card is; DELIVERABLES › NEEDS A DECISION only when that session cannot be had) · a quest
      an agent says is done → Confirm / Not yet · goal-loop results → Open (GOAL LOOPS).
      A background worker's ask is already an approval row through Channels: it is never added twice. */
-  const WAIT_KINDS = new Set(['approval', 'question', 'group', 'stepin', 'attest', 'extension', 'build', 'loop', 'asked']);
+  const WAIT_KINDS = new Set(['approval', 'question', 'group', 'stepin', 'attest', 'extension', 'build', 'loop', 'held', 'asked']);
   // (a stored wait — 'asked' — blocks no running conversation: it sorts with the station's other waits, never above an ask)
-  const WAIT_RANK = { approval: 0, question: 0, group: 0, stepin: 1, attest: 2, build: 2, loop: 2, extension: 2, asked: 2 };
+  const WAIT_RANK = { approval: 0, question: 0, group: 0, stepin: 1, attest: 2, build: 2, loop: 2, held: 2, extension: 2, asked: 2 };
   const STEPIN_WHY = { login: 'sign in', '2fa': 'enter a sign-in code', captcha: 'get past a human check', payment: 'confirm a payment', other: 'help with a page' };
   const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+  const heldJobs = () => (typeof CrewJobs !== 'undefined' && CrewJobs.items ? CrewJobs.items().filter(j => j && j.held) : []);
   function blockingWaits(out, now) {
     if (typeof StepIn !== 'undefined' && StepIn.live) {
       for (const h of StepIn.live()) {
@@ -129,8 +130,13 @@ const NeedsYou = (() => {
       for (const l of LoopsReview.waiting()) {
         if (!l || !l.id || !(l.count > 0)) continue;
         out.push({ key: 'loop:' + l.id, kind: 'loop', who: nameOf(l.agentId || 'agent'), aid: l.agentId || 'agent',
-          what: 'has ' + plural(l.count, 'result', 'results') + ' waiting on your review from "' + String(l.name || 'a goal loop') + '"', where: 'GOAL LOOPS', since: Number(l.since) || 0 });
+          what: 'has ' + plural(l.count, 'result', 'results') + ' waiting on your review from "' + String(l.name || 'a goal') + '"', where: 'UNTIL COMPLETE', since: Number(l.since) || 0 });
       }
+    }
+    // a workflow job HELD for the person's decision (CrewJobs: the crew panel's own rows; no time: the record keeps none)
+    for (const j of heldJobs()) {
+      out.push({ key: 'held:' + j.jobId, kind: 'held', job: j.key, who: nameOf(j.agentId), aid: j.agentId, what: 'has a workflow job waiting for you: "' + j.title + '"',
+        rail: { verb: 'has a workflow job waiting', text: j.title }, where: 'WORK', since: 0 });
     }
     refreshFeeds(false, now);
     // no time: the sidecar's pending lists carry none, so the row shows no age rather than a guessed one
@@ -259,7 +265,9 @@ const NeedsYou = (() => {
       const tip = typeof Delegated !== 'undefined' && Delegated.tipOf ? Delegated.tipOf(w) : '';   // the sidecar's own sentence, on hover
       out.push({ key, kind: 'failed', oc: workerOc(w), wsId: parent.id, workerWsId: w.streamId || '', who: nameOf(w.agentId), aid: w.agentId, what: reasonOf(w), tip, where: titleOf(parent), since: at });
     }
+    const held = new Set(heldJobs().map(j => j.wsId).filter(Boolean));   // the scheduled run of a held job: that job's row is its one row
     for (const ws of Workstreams.list()) {
+      if (held.has(ws.id) || (typeof CrewJobs !== 'undefined' && CrewJobs.decided && CrewJobs.decided(ws))) continue;   // …or it was decided, wherever that was
       // review r8: a routine whose fire did not SUCCEED and was no stop — failed (lastRunOk false), or asked / cut short / limited / refused /
       // held (no verdict, its outcome the word: autosessions recordOutcome) — each said in its own words, never "failed" for a question
       const kind = ws.lastRunOk === false ? 'failed' : (ws.lastRunOk == null && ws.lastRunReason && typeof RunOutcome !== 'undefined') ? RunOutcome.ofWord(ws.lastRunReason).outcome : '';
@@ -325,7 +333,7 @@ const NeedsYou = (() => {
      (the row's edge colour and its line's own verb say it on sight). A group says which of its waits it is; an agent's
      builds say how many; a worker or a routine says whether it failed, asked, did not finish or was stopped, as its own line does. */
   const KIND_LABEL = { approval: 'Approval', question: 'Question', asked: 'Question', stepin: 'Step-in', attest: 'Quest done?',
-    loop: 'Goal loop', extension: 'Extensions' };
+    loop: 'Goal', held: 'Workflow', extension: 'Extensions' };
   const END_LABEL = { failed: { failed: 'Work failed', asked: 'Question', unfinished: 'Work did not finish', stopped: 'Work stopped' },
     routine: { failed: 'Routine failed', asked: 'Routine asked a question', unfinished: 'Routine did not finish', stopped: 'Routine stopped' } };
   function kindLabel(i) {
@@ -371,13 +379,14 @@ const NeedsYou = (() => {
     { id: 'stepin', one: 'Step-in', many: 'Step-in' },
     { id: 'builds', one: 'Build to review', many: 'Builds to review' },
     { id: 'quests', one: 'Quest to confirm', many: 'Quests to confirm' },
-    { id: 'loops', one: 'Goal loop', many: 'Goal loops' },
+    { id: 'loops', one: 'Goal to review', many: 'Goals to review' },
+    { id: 'jobs', one: 'Workflow to review', many: 'Workflows to review' },
     { id: 'extensions', one: 'Extensions', many: 'Extensions' },
     { id: 'waiting', one: 'Waiting', many: 'Waiting' },
     { id: 'failed' }
   ];
   const FAMILY_OF = { approval: 'approvals', question: 'questions', asked: 'questions', stepin: 'stepin', build: 'builds', attest: 'quests',
-    loop: 'loops', extension: 'extensions', failed: 'failed', routine: 'failed' };
+    loop: 'loops', held: 'jobs', extension: 'extensions', failed: 'failed', routine: 'failed' };
   // a group chat sits with what it waits on: an approval, else a question; a worker or a routine that ended ASKING sits with the
   // questions (review 8.1: "asked" is never failed)
   const familyOf = i => i.kind === 'group' ? (/approval/.test(String(i.what)) ? 'approvals' : 'questions')
@@ -524,6 +533,14 @@ const NeedsYou = (() => {
   function openDoor(i) {
     const ui = typeof StationUI !== 'undefined' ? StationUI : null;
     if (i.kind === 'stepin') { if (typeof StepIn !== 'undefined' && StepIn.open) StepIn.open(i.handoffId); return true; }
+    if (i.kind === 'held') {
+      // the review the crew panel's row opens; a job that moved on says so in the same words
+      const say = m => { if (ui && ui.notify) ui.notify(m, 'warn'); };
+      CrewJobs.open(i.job).then(ok => {
+        if (!ok) say('That run changed. Check its latest status in Work.');
+      }).catch(() => say('Could not open that run. Try again in Work.'));
+      return true;
+    }
     if (!ui || !ui.openTerm) return true;
     if (i.kind === 'extension') ui.openTerm('connectors', 'extensions');
     else if (i.kind === 'attest') ui.openTerm('quests', 'available');   // the attest confirm lives on NOW (PASS leads the log since 10-19)
