@@ -28,4 +28,12 @@ const named = [
 ].map(m => m[1]);
 for (const t of named) A.ok(tabs.includes(t), 'RELEASE_NOTES.md sends readers to an AGENT DOSSIER tab that does not exist: "' + t + '" (tabs: ' + tabs.join(', ') + ')');
 
+// The same for what a choice reaches: Full Access from Crew Access covers "existing unattended jobs" (its own dialog says so),
+// so while it does, no line of the notes may say Crew Access leaves unattended work alone.
+const crew = fs.readFileSync(path.join(ROOT, 'sidecar', 'crew-access.js'), 'utf8');
+if (/even on existing unattended jobs/.test(crew)) {
+  const line = notes.split('\n').find(l => /Crew Access/.test(l) && /leaves[^.]*unattended[^.]*alone/i.test(l));
+  A.ok(!line, 'RELEASE_NOTES.md says Crew Access leaves unattended work alone, and its dialog says it does not: "' + String(line).slice(0, 160) + '"');
+}
+
 A.report();
