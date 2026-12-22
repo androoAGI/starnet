@@ -136,7 +136,7 @@ const tutorialSrc = read('tutorial.js');
   A.ok(labels.length >= 14, 'VAL_LABEL parsed (' + labels.length + ')');
   for (const [code, text] of labels) A.ok(text.length <= 42, code + ' floor label fits a room (' + text.length + ' chars): ' + text);
   A.ok(/BAY_NOT_FED: 'NOT FED — BELT INTO IT'/.test(vl), 'NOT FED is the short form on the floor');
-  A.ok(/BAY_NOT_FED: 'No belt brings work into this workstation\. Drag the previous machine onto it/.test(vw) && /THROUGH the junction’s tile, not past its corner/.test(vw), '…the full sentence (junction rule included) lives in VAL_WHY');
+  A.ok(/BAY_NOT_FED: 'No belt brings work into this workstation\. Press BELT \(B\) and drag from the machine before it to this workstation/.test(vw) && /THROUGH the junction’s tile, not past its corner/.test(vw), '…the full sentence (junction rule included) lives in VAL_WHY');
   A.ok(/function placedFindingsHTML\(placed\)/.test(build) && /assign \+= placedFindingsHTML\(placed\);/.test(build), 'the hover card carries the full sentence for every finding on that machine');
 
   // a machine moved away from its belts: the ghost and the drop both say the belts stay
