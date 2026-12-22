@@ -97,6 +97,25 @@ const tests = {
     assert.equal(w.$('#ws-output img'), img, 'it is the same picture');
     assert.equal(w.loads.length, loads, 'and nothing was read again');
   },
+  async 'a refused press shows why, at the top of the page'() {
+    const w = await station(), said = () => w.$('[role="alert"]')?.textContent || '';
+    await w.open();
+    await w.press('[data-strip="inbox"]');
+    await w.type('#ws-run-input', LONG);
+    assert.ok(w.st.removeProp(w.st.homeWorkstation('orion').id).ok);
+    w.win.refresh(); await w.settle();
+    // the same refusal twice: the second press is answered as clearly as the first
+    for (const press of ['first', 'second']) {
+      w.$('.ws-studio').scrollTop = 120; w.$('.ws-page').scrollTop = 30;
+      await w.press('[data-strip="start-run"]');
+      assert.match(said(), /ORION/, press);
+      assert.deepEqual([w.$('.ws-studio').scrollTop, w.$('.ws-page').scrollTop], [0, 30], press + ' press: the reason is on screen');
+      w.$('.ws-studio').scrollTop = 120;
+      w.win.refresh(); await w.settle();
+      assert.match(said(), /ORION/);
+      assert.equal(w.$('.ws-studio').scrollTop, 120, 'and a refresh leaves the reader alone');
+    }
+  },
   async 'another reply starts at its top'() {
     const w = await running();
     const first = w.jobs.get('job1').runs[1];

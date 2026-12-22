@@ -41,7 +41,7 @@ const WorkflowStrip = (() => {
     // Use the station portrait, framed on the head like the Crew rail.
     const face = (a,w=30) => '<span class="ws-porthole" aria-hidden="true"'+crewInk(a)+'>'+
       thumb(a,w*2,Math.round(w*2.5),'ws-portrait')+'</span>';
-    const warn = s => { d.note = s; d.bad = true; paint(); };
+    const warn = s => { d.note = s; d.bad = true; S.told = true; paint(); };
     const edits=typeof WorkflowEdit!=='undefined' && ui.post && WorkflowEdit.create({
       ui,btn,esc,name,warn:text=>{page='';floorReview=null;warn(text);},active:view=>current() && view===d && !running() && !ui.building(),
       // Another window's save is on this page now. The open words catch up with it, as they do when it is opened again.

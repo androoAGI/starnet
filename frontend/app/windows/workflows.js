@@ -657,8 +657,8 @@ const WorkflowsWindow = (() => {
       if (!f) { html = '<div class="wfw-empty">The station floor is still loading…</div>'; setTimeout(() => { if (alive() && !floor()) schedule(); else if (alive()) { attachFloor(); schedule(); } }, 1000); }
       else html = pageHTML(f);
     } finally { paintFloor = null; }
-    const at = [S.job?.id, S.view === 'strip' && strip?.at()].join(), stays = at === paintedAt;
-    paintedAt = at;
+    const at = [S.job?.id, S.view === 'strip' && strip?.at()].join(), stays = at === paintedAt, told = S.told;
+    paintedAt = at; S.told = false;
     /* WHERE THIS LEADS (12-07, Andrew: "ALL THESE PANELS SHOULD BE INTERCONNECTED"): the LIST of workflows ends in two doors
        (easy-work.js). Never a line's own page: its OUTBOX shows that line's results and does not link back to DELIVERABLES
        (Andrew 10-03, openOutbox below). */
@@ -693,7 +693,8 @@ const WorkflowsWindow = (() => {
       Chat.renderProse(n, raw, n.closest?.('.ws-strip') ? {files:n.__workflowFiles || false} : undefined);
     });
     if (keep) { const n = body.querySelector('#' + keep.id); if (n) { n.focus({ preventScroll: stays }); try { n.setSelectionRange(keep.s, keep.e); } catch (_) {} if (textOf(n) === keep.of) n.scrollTop = keep.top; } }
-    for (const t of twins) t.n.scrollTop = t.old.top;
+    // a press that was just refused says why at the top of its page: that box shows the reason, every other one keeps its place
+    for (const t of twins) t.n.scrollTop = told && t.n.querySelector('[role="alert"]') ? 0 : t.old.top;
     if (S.out || runningJob() || strip?.watching()) { startLive(); tickLive(); }
   }
 
