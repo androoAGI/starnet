@@ -29,6 +29,10 @@ const { SidecarFixture } = require('./helpers/sidecar-fixture.js');
   rows.push({ runId: 'c4', agentId: 'agent', reason: 'done', title: 'nightly sweep', streamId: 'cron-j1', model: 'test/model', ts: now - 5 * 3600000 });
   // the station's own housekeeping, filed under the lead's id
   rows.push({ runId: 'h1', agentId: 'agent', reason: 'done', title: 'INTERNAL — PERSONALIZED SESSION RECOMMENDATIONS.', internal: true, model: 'test/model', ts: now - 1800000 });
+  // overnight: a thinking pass (its prompt is the station's own) and the work that came of it
+  rows.push({ runId: 'n1', agentId: 'agent', reason: 'cancelled', title: 'You are the station\'s night planner.', streamId: 'nightshift-1', surface: 'autonomous', model: 'test/model', ts: now - 1700000 });
+  rows.push({ runId: 'n2', agentId: 'agent', reason: 'cancelled', title: 'Tidied the reading list', streamId: 'nightshift-act-1', surface: 'autonomous', model: 'test/model', ts: now - 1600000 });
+  rows.push({ runId: 'n3', agentId: 'agent', reason: 'cancelled', title: 'Tell me more about that idea', streamId: 'nightshift-1', surface: 'interactive', model: 'test/model', ts: now - 1500000 });
   rows.push({ runId: 'x1', agentId: 'agent', reason: 'cancelled', title: 'stopped by hand', streamId: 'sess-x', ts: now - 3600000 });
   fs.writeFileSync(path.join(ws, 'runs.jsonl'), rows.map(r => JSON.stringify(r)).join('\n') + '\n');
 
@@ -45,15 +49,15 @@ const { SidecarFixture } = require('./helpers/sidecar-fixture.js');
     A.ok(j.trackRecord && typeof j.trackRecord === 'object', 'the payload carries the track record');
     A.eq(j.trackRecord.decided, 12, 'exactly the decided rows count (the cancelled one classifies nothing)');
 
-    // RECORD counts the agent's own runs (as BRIEF does); a plain read still counts every run, so spend totals stay whole
+    // RECORD counts the agent's own runs; a plain read still counts every run, so spend totals stay whole
     const own = await (await fetch(B + '/api/insights?agent=agent&internal=0', { headers: { 'X-StarNet-Token': fixture.token, Origin: B } })).json();
     const all = await (await fetch(B + '/api/insights?agent=agent', { headers: { 'X-StarNet-Token': fixture.token, Origin: B } })).json();
     A.eq(all.totalRuns, rows.length, 'a plain read counts every run, housekeeping too');
-    A.eq(own.totalRuns, rows.length - 1, 'internal=0 leaves the housekeeping run out');
-    A.eq(own.byModel.reduce((n, m) => n + m.runs, 0), rows.length - 1, '…in the per-model counts too');
+    A.eq(own.totalRuns, rows.length - 2, 'internal=0 leaves the errand and the overnight thinking out');
+    A.eq(own.byModel.reduce((n, m) => n + m.runs, 0), rows.length - 2, '…in the per-model counts too');
     // …and the list under those counts holds the same runs: a scheduled run is the agent's work, only the errand is not
     const listed = (await (await fetch(B + '/api/runs?agent=agent&limit=100', { headers: { 'X-StarNet-Token': fixture.token, Origin: B } })).json()).runs;
-    A.eq(listed.filter(r => r.housekeeping).map(r => r.runId), ['h1'], 'the run list marks the housekeeping run, and nothing else');
+    A.eq(listed.filter(r => r.housekeeping).map(r => r.runId).sort(), ['h1', 'n1'], 'the run list marks those two, and neither the overnight work nor what a person said in that chat');
     A.eq(listed.filter(r => !r.housekeeping).length, own.totalRuns, 'RECORD lists as many runs as it counts');
     A.ok(listed.some(r => r.runId === 'c4' && r.internal === true && !r.housekeeping), 'a scheduled run (internal: nobody sat with it, so nobody rates it) stays in the list');
 

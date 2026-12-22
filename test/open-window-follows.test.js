@@ -9,20 +9,22 @@ const A = require('./_assert.js');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const { page } = require('./helpers/page-dom.js');
 const real = { setTimeout: global.setTimeout, clearTimeout: global.clearTimeout, now: Date.now };
-// the page's waits (0.9 s after work, 2 s between tries) pass at once; the clock is the test's own
-let clock = 1e6;
-global.setTimeout = (f, ms) => real.setTimeout(f, ms >= 900 ? 1 : ms);
+// the page's waits (0.9 s after work, 2 s between tries) pass at once, and the clock moves on by as much; a read's own time limit stays
+let clock = 1e6, ahead = 0;
+Date.now = () => real.now() + ahead;
+global.setTimeout = (f, ms) => ms >= 100 && ms <= 2000 ? real.setTimeout(() => { ahead += ms; f(); }, 1) : real.setTimeout(f, ms);
 const U = require('../frontend/js/util.js'), { QuerySpine } = require('../frontend/app/queryspine.js');
 const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 const slice = (src, from, to) => { const a = src.indexOf(from), b = src.indexOf(to, a); A.ok(a >= 0 && b > a, 'still there: ' + from.trim().slice(0, 50)); return src.slice(a, b); };
 const later = ms => new Promise(r => real.setTimeout(r, ms));
+const till = async f => { for (let i = 0; i < 300 && !f(); i++) await later(5); };   // up to 1.5 s for something that must come
 const listeners = () => Object.values(U.bus._h).reduce((t, l) => t + l.length, 0);
 const fresh = () => { U.bus._h = {}; U._following = []; };
 
 (async () => {
   // THE RULE
   {
-    fresh(); Date.now = () => clock;
+    fresh();
     const timers = []; let id = 0;
     const ctx = { module: { exports: {} }, Date: { now: () => clock }, setTimeout: (f, ms) => { timers.push({ id: ++id, at: clock + ms, f }); return id; }, clearTimeout: x => { const i = timers.findIndex(t => t.id === x); if (i >= 0) timers.splice(i, 1); }, console, document: { addEventListener() {} }, window: {} };
     vm.runInNewContext(read('frontend/js/util.js'), ctx);
@@ -33,7 +35,12 @@ const fresh = () => { U.bus._h = {}; U._following = []; };
     pass(200); A.eq(reads, 1, 'two events close together are one read');
     for (let i = 0; i < 100; i++) { V.bus.emit('a'); pass(100); }
     A.ok(reads >= 2 && reads <= 4, 'ten seconds of work without a pause is read every five, not never and not a hundred times (' + (reads - 1) + ')');
-    pass(1000); const n = reads; busy = true; V.bus.emit('a'); pass(9000);
+    pass(1000); let ends = 0, read1 = 0; const W = { isConnected: true }; V.follow(W, ['e'], () => { read1 = clock; });
+    for (let i = 0; i < 8; i++) { V.bus.emit('e'); ends = clock; pass(700); } pass(3000);
+    A.ok(read1 >= ends + 900, 'the last run of a burst is read 0.9 s after it ended, not a moment after (its row is saved after it says it ended)'); W.isConnected = false; V.bus.emit('e');
+    busy = true; V.bus.emit('a'); pass(5900); V.bus.emit('a'); busy = false; const early = reads; pass(1500);
+    A.eq(reads - early, 2, 'nor when the wait for a reader ends just after a run did: read then, and once more');
+    const n = reads; busy = true; V.bus.emit('a'); pass(9000);
     A.eq(reads, n, 'nothing is read under someone who is reading');
     busy = false; pass(2000); A.eq(reads, n + 1, 'and it catches up by itself, without another event');
     el.isConnected = false; V.bus.emit('a');
@@ -43,7 +50,6 @@ const fresh = () => { U.bus._h = {}; U._following = []; };
     A.eq(V._following.length, 1, 'or as soon as another window opens, so an idle station keeps no closed one');
     V.follow({ isConnected: true }, ['a'], () => {});
     A.eq(V._following.length, 2, 'while one still being built is left alone');
-    Date.now = real.now;
   }
 
   // SCHEDULES, its own code on a small page
@@ -85,7 +91,7 @@ const fresh = () => { U.bus._h = {}; U._following = []; };
 
     // two jobs end while a read is under way: the last word is read too
     let go; hold = new Promise(r => { go = r; }); station.jobs[0].running = true; gets = 0; U.bus.emit('cron.fire', {}); await later(6);
-    station.jobs[0].running = false; station.jobs[0].last = '✓ done'; U.bus.emit('cron.result', {}); await later(6); go(); hold = null; await later(20);
+    station.jobs[0].running = false; station.jobs[0].last = '✓ done'; U.bus.emit('cron.result', {}); await later(6); go(); hold = null; await till(() => /✓ done/.test(text('a')));
     A.ok(/✓ done/.test(text('a')) && !/running/.test(text('a')) && !key('a', 'run').disabled, 'a result that comes during a read is not lost');
     A.ok(gets <= 3, 'without a storm of reads (' + gets + ')');
     // the rail's own poll set out before the event
@@ -100,7 +106,11 @@ const fresh = () => { U.bus._h = {}; U._following = []; };
     station.jobs.push(job('e')); down = true; await end(); A.ok($('[data-id="d"]') && !/offline/.test($('#list').textContent), 'a read that failed behind the scenes changes nothing');
     await scope.refresh(); A.ok(/offline/.test($('#list').textContent), 'one the person asked for says so');
     down = false; await end(); A.ok($('[data-id="e"]'), 'and the list comes back by itself');
-    station.halted = true; await end(); A.ok(/E-STOP/.test($('#gate').textContent), 'an E-STOP shows too');
+    $('[data-id="a"] .rt-manage summary').focus(); station.jobs.push(job('f')); await end();
+    A.ok($('[data-id="f"]') && document.activeElement === $('[data-id="a"] .rt-manage summary'), 'a longer list keeps the keyboard on a closed MANAGE');
+    const menu = $('[data-id="a"] .rt-manage'); menu.setAttribute('open', ''); A.ok(/SCHEDULING IS ON/.test($('#gate').textContent), 'scheduling is on');
+    station.halted = true; await end(); A.ok(/E-STOP/.test($('#gate').textContent) && !/IS ON/.test($('#gate').textContent), 'an E-STOP shows at once, over an open MANAGE too');
+    A.ok($('[data-id="a"] .rt-manage') === menu, 'which stays open');
     $('#list').remove(); await end(); await QuerySpine.refresh('cron');
     A.eq([listeners(), QuerySpine._debug('cron').listeners], [0, 0], 'a closed window stops listening');
   }
@@ -212,12 +222,16 @@ const fresh = () => { U.bus._h = {}; U._following = []; };
     picking = true; runs = [job(6, 'Fifth job'), ...runs]; await end(); A.ok(!/Fifth job/.test(list()), 'nor is text someone is selecting taken away');
     picking = false; await later(14); A.ok(/Fifth job/.test(list()), 'and that is caught up too');
     fail = true; await end(); A.ok(/Fifth job/.test(list()) && !/offline/.test(list() + counts()), 'a read that failed behind the scenes changes nothing');
+    // the first read is slow, a run ends meanwhile, and the read that replaced the first one fails: the page says so instead of "loading…"
+    { fail = false; let free; wait = new Promise(r => { free = r; }); body.innerHTML = markup.replace('"lb-list">', '"lb-list">loading…'); lanes[0](body).wire(); await later(3); wait = null; fail = true; await end(); fail = false; free(); await later(6);
+      A.ok(/offline/.test(list()) && /offline/.test(counts()), 'a page that never had an answer does not stay on "loading…"');
+      await end(); A.ok(/Fifth job/.test(list()) && /runs/.test(counts()), 'and shows its runs with the next one'); }
     fail = false; let go; wait = new Promise(r => { go = r; }); runs = [job(7, 'Late job of NOVA'), ...runs]; U.bus.emit('agent.run.end', {}); await later(5); wait = null;
     body.innerHTML = markup; runs = [job(8, 'Job of ADA')]; lanes[0](body).wire(); await later(5); go(); await later(8);
     A.ok(/Job of ADA/.test(list()) && !/NOVA/.test(list()) && /1 run/.test(counts()), 'an answer for the agent left behind is not drawn on the next agent\'s page');
     $('#lb-list').remove(); await end();
     A.eq(listeners(), 0, 'a closed page stops listening');
   }
-  Object.assign(global, { setTimeout: real.setTimeout, clearTimeout: real.clearTimeout });
+  Object.assign(global, { setTimeout: real.setTimeout, clearTimeout: real.clearTimeout }); Date.now = real.now;
   A.report('open-window-follows.test');
 })();

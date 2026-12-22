@@ -7847,7 +7847,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (n !== spendRead || q !== quietRead || !st || (acc && (!acc.complete || !acc.durable))) return;
         paintSpent(st); readUsage(0, true);
       }).catch(() => {});
-    });
+    }, () => U.selecting(spendEl) || U.selecting(usageBoard));
     if (saveBtn) saveBtn.addEventListener('click', () => {
       if (!loaded) return;
       const payload = {};

@@ -96,7 +96,7 @@
         const h = body.querySelector('#lb-list'); if (h !== host || seq !== runsSeq) return;
         if (quiet && reading()) { runsLive.again(); return; }   // a transcript opened while this was on its way
         // the station's own housekeeping (suggested tasks, summaries) runs under the lead's id: never a reply the agent gave.
-        // Not `internal`: that also marks scheduled and overnight runs, which ARE this agent's work (INSIGHTS counts them too).
+        // Not `internal`: that also marks scheduled runs and overnight work, which ARE this agent's (INSIGHTS counts them too).
         const runs = ((j && j.runs) || []).filter(r => r && !r.housekeeping), view = JSON.stringify(runs);
         if (quiet && view === runsView) return;
         runsView = view;
@@ -157,7 +157,7 @@
           const btn = row.querySelector('.lb-tx-btn');
           if (btn) btn.addEventListener('click', ev => { ev.stopPropagation(); toggleTx(row); });
         });
-      } catch (_) { const h = body.querySelector('#lb-list'); if (h === host && seq === runsSeq && !quiet) h.innerHTML = '<div class="mc-detail">sidecar offline — start it to see run history.</div>'; }
+      } catch (_) { const h = body.querySelector('#lb-list'); if (h === host && seq === runsSeq && (!quiet || !runsView)) h.innerHTML = '<div class="mc-detail">sidecar offline — start it to see run history.</div>'; }
     }
     // SLAG: the unproductive-run post-mortems (World.slagLog), synchronous — no fetch, just the live ring.
     function loadSlag() {
@@ -175,7 +175,7 @@
         const j = await Harness.api.get('/api/insights?agent=' + encodeURIComponent(agentId) + '&internal=0');
         const h = body.querySelector('#lb-insights'), html = insightsHtml(j);
         if (h === host && seq === insightsSeq && html !== insightsShown) h.innerHTML = insightsShown = html;
-      } catch (_) { const h = body.querySelector('#lb-insights'); if (h === host && seq === insightsSeq && !quiet) h.innerHTML = '<div class="mc-detail">sidecar offline — start it to see insights.</div>'; }
+      } catch (_) { const h = body.querySelector('#lb-insights'); if (h === host && seq === insightsSeq && (!quiet || !insightsShown)) h.innerHTML = '<div class="mc-detail">sidecar offline — start it to see insights.</div>'; }
     }
     // all three hosts exist up-front in the one section, so load each once — no tab gating.
     // LEFT OPEN, RECORD FOLLOWS THE WORK (0.17 live look, 2026-12-22): it kept the run count it was opened with. A run that ends is
@@ -185,7 +185,7 @@
     loadRuns(); loadSlag(); loadInsights();
     if (listEl && typeof U !== 'undefined' && U.follow) {
       runsLive = U.follow(listEl, ['agent.run.end'], () => loadRuns(true), reading);
-      U.follow(listEl, ['agent.run.end'], () => { loadSlag(); loadInsights(true); });
+      U.follow(listEl, ['agent.run.end'], () => { loadSlag(); loadInsights(true); }, () => ['#lb-slag', '#lb-insights'].some(s => U.selecting(body.querySelector(s))));
     }
     }
 

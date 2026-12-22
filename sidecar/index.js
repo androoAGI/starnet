@@ -30890,9 +30890,14 @@ function isInternalRun(row) {
   // Legacy rows lack that evidence; retain their conservative prefix classification.
   return !!row.internal || (row.surface !== 'interactive' && contextpack.isInternalStream(row.streamId));
 }
+// The station's own errand, never an agent's work: suggested tasks, summaries, and the overnight thinking passes (their prompt is the
+// station's). `internal` is wider: it also marks scheduled runs and overnight WORK (nightshift-act-), which nobody sat with and which count.
+function isStationErrand(row) {
+  return !!row.internal || (row.surface !== 'interactive' && /^nightshift-(?!act-)/.test(String(row.streamId || '')));
+}
 function withRunTruth(row) {
   const out = Object.assign({}, row);
-  out.housekeeping = !!row.internal;   // the station's own errand (suggested tasks, summaries); a scheduled or overnight run is `internal` below (nobody sat with it) and still the agent's work
+  out.housekeeping = isStationErrand(row);
   out.internal = isInternalRun(out);
   return out;
 }
@@ -31457,9 +31462,9 @@ function serveInsights(req, res) {
     const agent = u.searchParams.get('agent');
     if (agent && refuseBadAgentId(res, agent)) return;
     const rows = agent ? runStore.list(agent, { limit: 1000 }) : runStore.all();   // agent-scoped or whole station
-    // internal=0 -> count the agent's own runs, as its run counter does: housekeeping (suggested tasks, summaries) runs under the
-    // lead's id and made RECORD count more runs than BRIEF. The default counts every run, so spend totals stay whole.
-    const counted = u.searchParams.get('internal') === '0' ? rows.filter(r => !r.internal) : rows;
+    // internal=0 -> count the runs RECORD lists: the station's own errands run under the lead's id and are nobody's work.
+    // The default counts every run, so spend totals stay whole.
+    const counted = u.searchParams.get('internal') === '0' ? rows.filter(r => !isStationErrand(r)) : rows;
     /* OUTCOME LEARNING (2026-08-30): the track record served alongside the usage fold, applied to THIS route's
        row scope (whole station, or ?agent=). Stated honestly (consistency sweep): this is the same PURE fold
        the prompt readers use, but deliberately NOT the same gate — insights is a telemetry display of the

@@ -536,7 +536,7 @@
       if (!j || fullRead) return;   // a full paint is on its way with a newer read
       if (paintKey(j) !== painted && !working()) { refresh(false, true); return; }
       listedJobs = j.jobs;
-      repaintFacts(j.jobs);
+      repaintOpen(j);
     }
     // a read that set out before the event would answer with the time before it: it is superseded, not shared
     function reread() {
@@ -552,6 +552,94 @@
     listEl.addEventListener('starnet:roster-saved', () => {
       if (fullRead || listedJobs.some(j => !j.noAgent && j.unattendedGrants?.length)) refresh(true);
     });
+    // the switch line above the list, and what the create form says about it: from one read, whoever asked for it
+    const gateKey = j => JSON.stringify([!!(j && j.enabled), !!(j && j.halted), !!(j && j.degraded), !!(j && j.scheduler && j.scheduler.held)]);
+    let gateShown = '';
+    function paintGate(j) {
+      const held = document.activeElement && document.activeElement.id === 'rt-arm';
+      gateShown = gateKey(j);
+      // the live cronArmed — feeds the create-confirm's honest arm-state line. A HALTED scheduler is not armed no
+      // matter what the intent flag says, or the create-confirm promises a fire that an E-STOP is holding down.
+      schedulerArmed = j && j.scheduler ? !j.scheduler.held : !!(j && j.enabled && !j.halted && !j.degraded);
+      const createState = body.querySelector('#rt-create-state');
+      // ONE ARM RULE (org P16): the line says what saving will really do — it turns a never-set switch on, never an explicit OFF
+      // (GET /api/cron armSet), never an E-STOP. It names the switch by its key and the page it is on, as AUTOMATE labels it
+      // (automation.js labels.routines = 'Schedules' — never an old page name no tab carries; org wire AUTO-P16-2)
+      if (createState) createState.textContent = schedulerArmed ? 'Scheduling is on.'
+        : (j && j.halted) ? 'Scheduling is stopped (E-STOP). Saving keeps it stopped: it runs only after you press ▶ TURN SCHEDULING ON in Schedules.'
+        : (j && j.degraded) ? 'Scheduling paused. Open Schedules to recover your saved jobs.'
+        : (j && j.armSet) ? 'Scheduling is off — you turned it off. Saving keeps it off: press ▶ TURN SCHEDULING ON in Schedules when you want it to run.'
+        : 'Scheduling is off. Saving turns it on for the whole station, so every saved schedule runs at its time.';
+      maxConsecutive = (j && Number(j.maxConsecutiveFailures)) || 0;
+      maxPendingDeliveries = (j && Number(j.maxPendingDeliveries)) || 0;
+      // DEGRADED STORE (routine hardening, 2026-08-21): GET /api/cron carries `degraded` when cron.jobs.json AND
+      // its .bak were both unreadable at boot. The sidecar quarantined the file, froze the scheduler, and refuses
+      // to persist an empty list until the Commander accepts the loss. Say so loudly; the one action is explicit.
+      const degraded = j && j.degraded;
+      const degradedBlock = degraded
+        ? '<div class="brief-block" style="border-left-color:var(--bad);margin-bottom:8px">' +
+            '<div class="brief-k" style="color:var(--bad)">✕ ROUTINE STORE IS DAMAGED</div>' +
+            '<div class="brief-v">The saved routines file could not be read and no backup was usable. It was moved aside, <b>not erased</b>, and ' +
+            'routines are frozen so nothing is overwritten.' +
+            (degraded.quarantinePath ? '<div class="dim" style="margin-top:4px;font-size:11px;word-break:break-all">quarantined copy: ' + esc(degraded.quarantinePath) + '</div>' : '') +
+            '<div class="dim" style="margin-top:4px;font-size:11px">Restore that file as cron.jobs.json and restart, or accept the loss to start over.</div>' +
+            '<div style="margin-top:8px"><button class="bb xs danger" id="rt-degraded-clear">✕ ACCEPT LOSS AND CONTINUE</button></div>' +
+          '</div></div>'
+        : '';
+      // HONEST disabled-state + one-click ENABLE (G4.6): when the scheduler is OFF, say plainly that routines
+      // will NOT fire and offer a one-click ENABLE that arms the live timer (no env edit / restart). When ON,
+      // show the armed state + a DISABLE control. `enabled` comes straight from GET /api/cron (the live
+      // cronArmed), so the badge reflects a runtime arm/disarm immediately.
+      // G4.6 — when OFF, this is not a whisper: promote it to a .brief-block banner (same vocabulary the quest
+      // APPROVE ask uses) with the ▶ TURN SCHEDULING ON action inline, so "saved but won't fire" reads loudly and
+      // the fix is one click away. When ON, the calm one-liner + DISABLE control is enough. `#rt-arm`/data-arm
+      // stay identical so the arm/disarm wiring below binds unchanged.
+      // E-STOP WINS OVER `enabled` (bug-sweep P0). GET /api/cron carries `halted` — the durable stand-down written
+      // by the emergency stop. `enabled` still records the user's ARM INTENT while halted, so rendering off
+      // `enabled` alone printed "● scheduler armed — routines fire automatically" over a frozen timer. Say the
+      // truth loudly and offer the one-click lift (POST /api/cron/arm {enabled:true} clears the halt server-side,
+      // which is exactly what the existing #rt-arm data-arm="1" handler already does). Mirrors windows/loops.js.
+      gateEl.innerHTML = degradedBlock + (j && j.halted
+        ? '<div class="brief-block" style="border-left-color:var(--bad);margin-bottom:8px">' +
+            '<div class="brief-k" style="color:var(--bad)">✕ SCHEDULING IS STOPPED (E-STOP)</div>' +
+            '<div class="brief-v">Your routines are saved but <b>will not run</b> — an emergency stop is on, and it stays on after a restart.' +
+            '<div style="margin-top:8px"><button class="bb xs" id="rt-arm" data-arm="1">▶ TURN SCHEDULING ON</button></div>' +
+          '</div></div>'
+        : degraded ? '<span class="dim">Scheduling is paused until storage recovery.</span>'
+        : schedulerArmed
+        ? '<div class="brief-block rt-switch"><div><div class="brief-k">● SCHEDULING IS ON</div>' +
+          tickHealthLine(j) + '</div><button class="bb xs" id="rt-arm" data-arm="0">⏸ TURN SCHEDULING OFF</button></div>'
+        : '<div class="brief-block rt-switch rt-off"><div><div class="brief-k">○ SCHEDULING IS OFF</div>' +
+            '<div class="brief-v">Saved jobs <b>will not run</b> automatically.</div></div>' +
+            '<button class="bb xs" id="rt-arm" data-arm="1">▶ TURN SCHEDULING ON</button></div>');
+      const degradedBtn = gateEl.querySelector('#rt-degraded-clear');
+      if (degradedBtn) degradedBtn.addEventListener('click', async () => {
+        degradedBtn.disabled = true; degradedBtn.textContent = '… accepting';
+        try {
+          const r = await Harness.api.post('/api/cron/degraded/clear', { confirm: true });
+          if (r.ok) { notify('routine store reset — the damaged copy stays on disk', 'warn'); sfx('click'); }
+          else { notify('could not reset the routine store: ' + Harness.api.why(r), 'warn'); sfx('bad'); }
+        } catch (_) { notify('could not reach the station — the routine store was not reset', 'warn'); sfx('bad'); }
+        refresh();
+      });
+      const armBtn = gateEl.querySelector('#rt-arm');
+      if (armBtn) armBtn.addEventListener('click', async () => {
+        const want = armBtn.dataset.arm === '1';
+        armBtn.disabled = true; armBtn.textContent = want ? '… turning on' : '… turning off';
+        try {
+          const r = await Harness.api.post('/api/cron/arm', { enabled: want });
+          if (r.ok) { notify(want ? 'scheduling is on — routines will run on schedule' : 'scheduling is off', want ? 'good' : 'warn'); sfx('click'); }
+          else { notify('could not change scheduling: ' + Harness.api.why(r), 'warn'); sfx('bad'); }
+        } catch (_) { notify('could not reach the station — scheduling was not changed', 'warn'); sfx('bad'); }
+        refresh();   // re-render the badge from the authoritative GET /api/cron enabled
+      });
+      if (held) gateEl.querySelector('#rt-arm')?.focus({ preventScroll: true });
+    }
+    // the list waits for someone working in it; the switch line does not (it said SCHEDULING IS ON over an E-STOP while a MANAGE was open)
+    function repaintOpen(j) {
+      if (gateKey(j) !== gateShown && !gateEl.querySelector('#rt-arm')?.disabled) paintGate(j);
+      repaintFacts(j.jobs);
+    }
     // `quiet` = the station changed by itself: such a paint never lands on an editor opened meanwhile, and a failed one says nothing
     async function refresh(accessOnly = false, quiet = false) {
       if (!accessOnly) { fullRead = true; if (!quiet) asked = true; }   // a pending full paint must survive a newer read
@@ -568,85 +656,11 @@
         const jobs = (j && j.jobs) || [];
         if (!fullRead) { repaintAccess(jobs); return; }
         listedJobs = jobs;
-        if (!asked && working()) { repaintFacts(jobs); return; }
+        if (!asked && working()) { repaintOpen(Object.assign({}, j, { jobs })); return; }
         painted = paintKey(Object.assign({}, j, { jobs }));
-        const at = document.activeElement, atRow = at && listEl.contains(at) && at.closest('.mc-row'), atKey = at && (at.id === 'rt-arm' ? '#rt-arm' : atRow && at.dataset.act);
+        const at = document.activeElement, atRow = at && listEl.contains(at) && at.closest('.mc-row'), atKey = !atRow ? '' : at.dataset.act ? 'button[data-act="' + at.dataset.act + '"]' : at.localName === 'summary' ? '.rt-manage > summary' : '';
         scheduleLines = jobs.some(job => job?.runsLine) ? startLines() : [];
-        // the live cronArmed — feeds the create-confirm's honest arm-state line. A HALTED scheduler is not armed no
-        // matter what the intent flag says, or the create-confirm promises a fire that an E-STOP is holding down.
-        schedulerArmed = j && j.scheduler ? !j.scheduler.held : !!(j && j.enabled && !j.halted && !j.degraded);
-        const createState = body.querySelector('#rt-create-state');
-        // ONE ARM RULE (org P16): the line says what saving will really do — it turns a never-set switch on, never an explicit OFF
-        // (GET /api/cron armSet), never an E-STOP. It names the switch by its key and the page it is on, as AUTOMATE labels it
-        // (automation.js labels.routines = 'Schedules' — never an old page name no tab carries; org wire AUTO-P16-2)
-        if (createState) createState.textContent = schedulerArmed ? 'Scheduling is on.'
-          : (j && j.halted) ? 'Scheduling is stopped (E-STOP). Saving keeps it stopped: it runs only after you press ▶ TURN SCHEDULING ON in Schedules.'
-          : (j && j.degraded) ? 'Scheduling paused. Open Schedules to recover your saved jobs.'
-          : (j && j.armSet) ? 'Scheduling is off — you turned it off. Saving keeps it off: press ▶ TURN SCHEDULING ON in Schedules when you want it to run.'
-          : 'Scheduling is off. Saving turns it on for the whole station, so every saved schedule runs at its time.';
-        maxConsecutive = (j && Number(j.maxConsecutiveFailures)) || 0;
-        maxPendingDeliveries = (j && Number(j.maxPendingDeliveries)) || 0;
-        // DEGRADED STORE (routine hardening, 2026-08-21): GET /api/cron carries `degraded` when cron.jobs.json AND
-        // its .bak were both unreadable at boot. The sidecar quarantined the file, froze the scheduler, and refuses
-        // to persist an empty list until the Commander accepts the loss. Say so loudly; the one action is explicit.
-        const degraded = j && j.degraded;
-        const degradedBlock = degraded
-          ? '<div class="brief-block" style="border-left-color:var(--bad);margin-bottom:8px">' +
-              '<div class="brief-k" style="color:var(--bad)">✕ ROUTINE STORE IS DAMAGED</div>' +
-              '<div class="brief-v">The saved routines file could not be read and no backup was usable. It was moved aside, <b>not erased</b>, and ' +
-              'routines are frozen so nothing is overwritten.' +
-              (degraded.quarantinePath ? '<div class="dim" style="margin-top:4px;font-size:11px;word-break:break-all">quarantined copy: ' + esc(degraded.quarantinePath) + '</div>' : '') +
-              '<div class="dim" style="margin-top:4px;font-size:11px">Restore that file as cron.jobs.json and restart, or accept the loss to start over.</div>' +
-              '<div style="margin-top:8px"><button class="bb xs danger" id="rt-degraded-clear">✕ ACCEPT LOSS AND CONTINUE</button></div>' +
-            '</div></div>'
-          : '';
-        // HONEST disabled-state + one-click ENABLE (G4.6): when the scheduler is OFF, say plainly that routines
-        // will NOT fire and offer a one-click ENABLE that arms the live timer (no env edit / restart). When ON,
-        // show the armed state + a DISABLE control. `enabled` comes straight from GET /api/cron (the live
-        // cronArmed), so the badge reflects a runtime arm/disarm immediately.
-        // G4.6 — when OFF, this is not a whisper: promote it to a .brief-block banner (same vocabulary the quest
-        // APPROVE ask uses) with the ▶ TURN SCHEDULING ON action inline, so "saved but won't fire" reads loudly and
-        // the fix is one click away. When ON, the calm one-liner + DISABLE control is enough. `#rt-arm`/data-arm
-        // stay identical so the arm/disarm wiring below binds unchanged.
-        // E-STOP WINS OVER `enabled` (bug-sweep P0). GET /api/cron carries `halted` — the durable stand-down written
-        // by the emergency stop. `enabled` still records the user's ARM INTENT while halted, so rendering off
-        // `enabled` alone printed "● scheduler armed — routines fire automatically" over a frozen timer. Say the
-        // truth loudly and offer the one-click lift (POST /api/cron/arm {enabled:true} clears the halt server-side,
-        // which is exactly what the existing #rt-arm data-arm="1" handler already does). Mirrors windows/loops.js.
-        gateEl.innerHTML = degradedBlock + (j && j.halted
-          ? '<div class="brief-block" style="border-left-color:var(--bad);margin-bottom:8px">' +
-              '<div class="brief-k" style="color:var(--bad)">✕ SCHEDULING IS STOPPED (E-STOP)</div>' +
-              '<div class="brief-v">Your routines are saved but <b>will not run</b> — an emergency stop is on, and it stays on after a restart.' +
-              '<div style="margin-top:8px"><button class="bb xs" id="rt-arm" data-arm="1">▶ TURN SCHEDULING ON</button></div>' +
-            '</div></div>'
-          : degraded ? '<span class="dim">Scheduling is paused until storage recovery.</span>'
-          : schedulerArmed
-          ? '<div class="brief-block rt-switch"><div><div class="brief-k">● SCHEDULING IS ON</div>' +
-            tickHealthLine(j) + '</div><button class="bb xs" id="rt-arm" data-arm="0">⏸ TURN SCHEDULING OFF</button></div>'
-          : '<div class="brief-block rt-switch rt-off"><div><div class="brief-k">○ SCHEDULING IS OFF</div>' +
-              '<div class="brief-v">Saved jobs <b>will not run</b> automatically.</div></div>' +
-              '<button class="bb xs" id="rt-arm" data-arm="1">▶ TURN SCHEDULING ON</button></div>');
-        const degradedBtn = gateEl.querySelector('#rt-degraded-clear');
-        if (degradedBtn) degradedBtn.addEventListener('click', async () => {
-          degradedBtn.disabled = true; degradedBtn.textContent = '… accepting';
-          try {
-            const r = await Harness.api.post('/api/cron/degraded/clear', { confirm: true });
-            if (r.ok) { notify('routine store reset — the damaged copy stays on disk', 'warn'); sfx('click'); }
-            else { notify('could not reset the routine store: ' + Harness.api.why(r), 'warn'); sfx('bad'); }
-          } catch (_) { notify('could not reach the station — the routine store was not reset', 'warn'); sfx('bad'); }
-          refresh();
-        });
-        const armBtn = gateEl.querySelector('#rt-arm');
-        if (armBtn) armBtn.addEventListener('click', async () => {
-          const want = armBtn.dataset.arm === '1';
-          armBtn.disabled = true; armBtn.textContent = want ? '… turning on' : '… turning off';
-          try {
-            const r = await Harness.api.post('/api/cron/arm', { enabled: want });
-            if (r.ok) { notify(want ? 'scheduling is on — routines will run on schedule' : 'scheduling is off', want ? 'good' : 'warn'); sfx('click'); }
-            else { notify('could not change scheduling: ' + Harness.api.why(r), 'warn'); sfx('bad'); }
-          } catch (_) { notify('could not reach the station — scheduling was not changed', 'warn'); sfx('bad'); }
-          refresh();   // re-render the badge from the authoritative GET /api/cron enabled
-        });
+        paintGate(j);
         drawn.clear();
         if (jobs.length) { listEl.innerHTML = jobs.map((j, i) => (drawn.set(j.id, row(j)), drawn.get(j.id)).replace('<div class="mc-row"', '<div class="mc-row" style="--ci:' + i + '"')).join(''); }
         else {
@@ -655,8 +669,7 @@
             '<b>NO SCHEDULED JOBS YET</b><span>Try a daily briefing or a weekly recap.</span></div>';
         }
         positionOut();   // re-slot a live RUN NOW result under its row after the list re-renders (P0 #11)
-        if (atKey === '#rt-arm') gateEl.querySelector(atKey)?.focus({ preventScroll: true });
-        else if (atKey) Array.from(listEl.querySelectorAll('.mc-row')).find(r => r.dataset.id === atRow.dataset.id)?.querySelector('button[data-act="' + atKey + '"]')?.focus({ preventScroll: true });
+        if (atKey) Array.from(listEl.querySelectorAll('.mc-row')).find(r => r.dataset.id === atRow.dataset.id)?.querySelector(atKey)?.focus({ preventScroll: true });
       } catch (_) {
         if (id !== refreshId) return;
         if (!fullRead) { repaintAccess([]); return; }
