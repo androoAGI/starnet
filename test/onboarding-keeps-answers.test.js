@@ -420,6 +420,15 @@ const A1 = 'I write client updates by hand every Friday.', A2 = 'Three clients, 
     A.eq([t.goals(), t.docs().context], [[MINE, 'Write to the mill'], KNOWN + '\n\n' + A1], 'C2: a task they typed is among their goals, once');
   }
 
+  // "Keep my current setup" is the end of the talk whichever way it is offered: with an Antigravity lead, or with the connection gone
+  for (const [what, o, drop] of [['an Antigravity lead', { prov: 'antigravity' }], ['no connection', {}, true]]) {
+    const t = sit(finished(), o);
+    await t.later(); if (drop) o.configured = false;
+    await t.press('A short conversation'); await t.readOn(); await t.press('Keep my current setup');
+    A.eq([t.s.D.isOpen(), t.question(), t.log.postures, t.log.notices], [false, '', [], []], 'C2: with ' + what + ', keeping the current setup ends the talk');
+    A.eq([t.docs().purpose, t.docs().context, t.goals()], [MINE, KNOWN, [MINE]], 'C2: with ' + what + ', it stays as it was');
+  }
+
   /* ---------- the app is closed in the middle: reopening brings the answers back ---------- */
   const BACK = 'welcome back. your answer is still here.', MISSION = 'Help me send every client update by Friday noon.';
   const AWAY = 'while you’re away, how much should i run on my own?', GOAL = 'should i plan quests for this goal? you can narrow it to one milestone.';

@@ -387,7 +387,7 @@ const Onboarding = (() => {
     }
   }
 
-  /* THEIR OWN WORDS, AS GIVEN (Andrew's decision, 2026-12-21): every answer goes into context.md, after whatever it already says,
+  /* THEIR OWN WORDS, AS GIVEN (0.17 decision, 2026-12-21): every answer goes into context.md, after whatever it already says,
      and only the file itself, read back, says it is there. The agent's guesses are never among them. */
   const keep = (turn, at) => { turns.push(turn); note(at); if (later) fileAnswers(); return turn; };   // the later talk's mission is already kept, so its answers are filed as they come
   function amend(turn, answer) { turn.answer = answer; note(); if (later) fileAnswers(); }
@@ -742,6 +742,7 @@ const Onboarding = (() => {
       stage('GET ACQUAINTED', 'Talk to your Antigravity Overseer');
       if (last) fileTalk();   // said to another model before the app was closed
       talk.pace = 'quick';    // what is left after its mission is what quick setup asks
+      let mission = '';
       await AgyCard.interview({
         depth: pace.value, alive: () => running, send: AgyCard.talk,
         say: text => Dialogue.say([seg(text, 46, 0)]),
@@ -751,11 +752,12 @@ const Onboarding = (() => {
             placeholder: 'Your answer…', build: () => null
           };
           const { text } = await askStep(Object.assign(step, { prompt: question }), { quietAck: true });
-          if (index && text) { keep({ question, answer: text }); fileAnswers(); }   // more about the mission they just gave ("about forty"), not goals of their own
+          if (!index) mission = text;
+          else if (text) { keep({ question, answer: text }); fileAnswers(); }   // more about the mission they just gave ("about forty"), not goals of their own
           return text;
         }
       });
-      if (running && postureStep) await askStep(postureStep);
+      if (running && mission && postureStep) await askStep(postureStep);   // no mission: they kept the setup they have
       return;
     }
     stage('GET ACQUAINTED', guided ? 'Find a starting point' : 'Your work and goals');
@@ -773,8 +775,8 @@ const Onboarding = (() => {
       if (!running) return;
       setDeferred();
       if (last) fileTalk();
-      await askStep(last ? fallbackPurposeStep() : fallbackPurposeStep(true));
-      if (!running) return;
+      const own = await askStep(last ? fallbackPurposeStep() : fallbackPurposeStep(true));
+      if (!running || later && !own.text) return;
       note({ pace: 'quick' });   // what is left is what quick setup asks
       if (postureStep) await askStep(postureStep);
       return;
