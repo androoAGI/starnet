@@ -169,6 +169,7 @@ function cleanReceipt(r) {
   if (r.message.edited === true && a && a.v === 1 && (a.state === 'superseded' || a.state === 'accepted')) {
     out.editAdmission = { v: 1, state: a.state };
   }
+  if (r.message.edited === true && r.unsent === true) out.unsent = true;
   return out;
 }
 // a part that is not words (S4): a file read again when it is sent, or the note naming the files that did not come
@@ -941,20 +942,25 @@ function makeDeliveryLedger(deps) {
          the channel's intake on every other chat. A chat that already keeps deferredPerChat waiting messages keeps no more:
          the message is acknowledged and not kept, and the chat is told so once per spell, behind the replies it is owed.
          A message that may start a run waits the same way while an update holds new work (updating). */
-      const deferred = e.deferrable !== false && (updating() || laneFull(chat) || hasDeferred(chat));
-      if (!deferred && doc.receipts.filter(r => r.channel === channel && !r.deferred).length >= limits.maxPendingPerChannel) {
+      /* AN EDIT OF A MESSAGE THAT STILL WAITS (entry.replaces: that receipt) takes its place, in one write: the words it corrects
+         were never sent, so they never are. unsent: its replay is a message as typed, not a correction of one the agent had. */
+      const was = e.replaces ? receiptById(String(e.replaces)) : null;
+      const deferred = was ? was.deferred : e.deferrable !== false && (updating() || laneFull(chat) || hasDeferred(chat));
+      if (!was && !deferred && doc.receipts.filter(r => r.channel === channel && !r.deferred).length >= limits.maxPendingPerChannel) {
         throw Object.assign(new Error('channel inbox is full; refusing to acknowledge more work'), { code: 'INTAKE_FULL' });
       }
-      if (deferred && doc.receipts.filter(r => r.deferred && chatKeyOf(r.channel, r.chatId) === chat).length >= limits.deferredPerChat) return overflow(id, channel, chatId, chat);
+      if (!was && deferred && doc.receipts.filter(r => r.deferred && chatKeyOf(r.channel, r.chatId) === chat).length >= limits.deferredPerChat) return overflow(id, channel, chatId, chat);
       const r = { id: id, channel: channel, chatId: chatId, message: clone(message), ts: now(), attempt: null, deferred: deferred };
+      if (was && (was.message.edited !== true || was.unsent)) r.unsent = true;
       const before = doc.chats[chat] ? clone(doc.chats[chat]) : undefined;
       if (e.route !== undefined || (doc.chats[chat] && doc.chats[chat].dead)) {
         const c = chatRec(chat);
         if (e.route !== undefined) c.route = (e.route && e.route.threadId) ? { threadId: String(e.route.threadId) } : null;
         c.dead = null;   // the chat speaking is proof it takes our messages again
       }
-      doc.receipts.push(r);
-      const undoEdit = (!deferred || updating()) && message.edited === true && e.editCurrent === true ? acceptEdit(r) : null;
+      const at = was ? doc.receipts.indexOf(was) : doc.receipts.length;
+      doc.receipts.splice(at, was ? 1 : 0, r);
+      const undoEdit = (!deferred || was || updating()) && message.edited === true && e.editCurrent === true ? acceptEdit(r) : null;
       const wasDirty = dirty;
       prune();
       // A RECEIPT THAT CANNOT BE WRITTEN RECORDS NOTHING: it is undone and thrown, so the adapter does not acknowledge
@@ -962,13 +968,14 @@ function makeDeliveryLedger(deps) {
       catch (err) {
         if (undoEdit) undoEdit();
         removeReceipts([id]);
+        if (was) doc.receipts.splice(at, 0, was);
         if (before === undefined) delete doc.chats[chat]; else doc.chats[chat] = before;
         failNote('channels.ledger.write.receipt', err);
         throw err;
       }
       dirty = false; writeError = null; persistDelay = 0;
       if (wasDirty) { if (persistTimer) { clearTimer(persistTimer); persistTimer = null; } healthChanged(); kickAll(); }
-      fresh.add(id);
+      if (!was || fresh.delete(was.id)) fresh.add(id);
       return r;
     },
     admitEdit(id) {

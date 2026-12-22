@@ -8,7 +8,7 @@
                                held, keepForUpdate, settleNow, writable, settleWithNotice, stamp, askOpened, dropBacklog, chatBack, up,
                                drain, close, notModified, ledger }
        ctx = { channel, store, send, editMessage, deleteMessage, scrubHostPaths, maxMessageLength, routeOpts, noteHeard?, forgetThread,
-               emit, routeInbound, deferrable?, now?, setTimeout?, clearTimeout?, recoverMs? }
+               emit, routeInbound, deferrable?, corrects? (an edit -> the receipt of the waiting message it corrects, or ''), now?, setTimeout?, clearTimeout?, recoverMs? }
 
    THE LEDGER is the store's (store.ledger: one per save directory, shared by every hub over that store and every
    makeBotScopedStore view of it). A one-job hub's store answers its own in-memory ledger (channels/fire-store.js), and a
@@ -264,8 +264,9 @@ function makeHubDelivery(ctx) {
     const route = msg.tap ? undefined : (threadId ? { threadId: threadId } : null);
     // durable BEFORE this returns (the adapter acknowledges only then); it throws synchronously -> no acknowledgement. A
     // message that starts no run is never held back (deferrable: false); one that may is, when its chat owes too much
-    const editCurrent = msg.edited === true && typeof c.editIsCurrent === 'function' && c.editIsCurrent(msg) === true;
-    const receipt = ledger.receive({ id: id, channel: channel, chatId: String(msg.chatId), message: msg, route: route, deferrable: deferrable(msg), editCurrent });
+    const replaces = msg.edited === true && typeof c.corrects === 'function' ? c.corrects(msg) : '';
+    const editCurrent = msg.edited === true && (!!replaces || (typeof c.editIsCurrent === 'function' && c.editIsCurrent(msg) === true));
+    const receipt = ledger.receive({ id: id, channel: channel, chatId: String(msg.chatId), message: msg, route: route, deferrable: deferrable(msg), editCurrent, replaces });
     accepted(intake, { id, durable: true });
     // OVERFLOW: this chat already holds its whole share of kept messages while its replies cannot get out. The message was
     // not kept, and the chat is told so once, behind the replies it is owed (delivery-ledger.js receive).
@@ -280,7 +281,8 @@ function makeHubDelivery(ctx) {
     const gate = new Promise((resolve) => { go = resolve; });
     // A redelivery cannot replace the payload whose receipt was accepted. In particular an
     // equal-id/text edit must not swap its media, quote, provenance or admission-only flags.
-    const running = gate.then(() => routeInbound(receipt.message, routed)).then((value) => {
+    const saved = receipt.unsent && intake && intake.recovered ? Object.assign({}, receipt.message, { edited: false }) : receipt.message;   // its first words never went (delivery-ledger.js)
+    const running = gate.then(() => routeInbound(saved, routed)).then((value) => {
       // SETTLE ON RESOLVE: a message that ended with no durable reply (a steer ack, a command, an observed line, an edit
       // of an older message, a stop) leaves here; one that was answered already left in its answer's write. One put back to
       // wait for an update (keepForUpdate) stays
@@ -303,7 +305,7 @@ function makeHubDelivery(ctx) {
   const toldKept = new Set();
   function sayKept(msg) {
     const chatId = String(msg.chatId);
-    if (typeof c.noteHeard === 'function') c.noteHeard(msg);   // so a correction of a kept message is not taken for one of an old message
+    if (typeof c.noteHeard === 'function' && msg.edited !== true) c.noteHeard(msg);   // so a correction of a kept message is not taken for one of an old message
     if (toldKept.has(chatId)) return Promise.resolve();
     toldKept.add(chatId);
     const route = {};

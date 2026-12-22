@@ -20,7 +20,8 @@
      I. the line itself (next-turn.js): one at a time, in order, also when a turn starts no run
      J. while an update waits for the agents: what is kept meanwhile goes with the job it was sent behind, whatever stops that job, and is
         named once; when the job ends by itself, it runs after the update
-     K. a correction kept by an update wait runs after it, the last one only, also for StarNet's own agents; a stop takes it back */
+     K. a correction kept by an update wait runs after it, the last one only, also for StarNet's own agents; a stop takes it back
+     L. a correction has the place of the words it corrects as long as those wait, also when newer ones wait behind them or an update waits */
 'use strict';
 const A = require('./_assert.js');
 const pathMod = require('path');
@@ -395,6 +396,60 @@ const asked = p => p.runs.map(r => r.asked);
     A.eq([p.sends.slice(1), p.pending()], [['↪ Not sent to ' + (secrets === own ? 'the agent' : 'Antigravity') + ': "send it to Ben". Send it again if you still want it.', 'Stopped the run in progress.'], []],
       'K: ' + secrets.provider + ': a stop takes the kept correction back too, and says so');
     p.hub.close();
+  }
+
+  // ---- L. a correction takes the place of the words that wait, also of an older message and while an update waits ----
+  for (const how of ['no update', 'the wait is cancelled', 'the update installs']) for (const first of how === 'no update' ? ['waits'] : ['waits', 'is kept']) {
+    const what = 'L: ' + how + ', the message ' + first + ': ';
+    const disk = memFs(), wait = { on: false }, p = boot(disk, {}, { updating: () => wait.on });
+    p.hub.onInbound(dm('tidy up')); await waitFor(() => p.runs.length === 1, 'the job');
+    const old = dm('delete the folder'), hold = () => { wait.on = how !== 'no update'; };
+    if (first === 'is kept') hold();
+    p.hub.onInbound(old); await quiet(); hold();
+    p.hub.onInbound(dm('tell the team')); await quiet();
+    p.hub.onInbound(fix(old, 'keep the foldr', 5)); await quiet();
+    p.hub.onInbound(fix(old, 'keep the folder', 6)); await quiet();
+    A.eq([p.pending(), p.runs[0].over], [['tidy up', 'keep the folder', 'tell the team'], false], what + 'the corrected words have the old one’s place, and the job goes on');
+    let q = p;
+    if (how === 'the wait is cancelled') { wait.on = false; }
+    p.runs[0].end('Tidy.'); await quiet();
+    if (how === 'the update installs') { A.eq(p.runs.length, 1, what + 'nothing starts during the wait'); q = boot(disk); }
+    const from = q === p ? 1 : 0, done = how === 'no update' ? null : q.hub._internals.recoverInbox();
+    for (const n of [0, 1]) { await waitFor(() => q.runs.length === from + n + 1, what + 'message ' + n); if (q.runs[from + n]) q.runs[from + n].end('ok'); }
+    await done; await quiet();
+    A.eq([asked(q).slice(from), q.pending()], [['keep the folder', 'tell the team'], []], what + 'they go once, as if typed that way, and the old words never do');
+    p.hub.close(); q.hub.close();
+  }
+  {
+    // in a group, after someone else wrote; the last message heard stays the last, so an edit of it still counts once it is worked on
+    const p = boot(memFs()), say = (text, userId, id) => ({ chatId: '-100', chatType: 'group', userId, text, messageId: id, ts: 1 });
+    p.hub.onInbound(say('push the site', 'ana', '700')); await waitFor(() => p.runs.length === 1, 'the job');
+    const ben = say('email the list', 'ben', '701'), carl = say('and post it', 'carl', '702');
+    p.hub.onInbound(ben); await quiet(); p.hub.onInbound(carl); await quiet();
+    p.hub.onInbound(fix(ben, 'do NOT email the list', 9)); await waitFor(() => p.sends.length === 3, 'the correction is answered');
+    A.eq(p.sends, [WAITS, WAITS, WAITS], 'L: the correction of an older line is taken, and answered');
+    p.runs[0].end('Live.'); await waitFor(() => p.runs.length === 2, 'the corrected line'); p.runs[1].end('OK.'); await waitFor(() => p.runs.length === 3, 'the next one');
+    p.hub.onInbound(fix(carl, 'and post it on Friday', 10)); await waitFor(() => p.runs.length === 4, 'an edit of the one being worked on');
+    A.eq([asked(p).slice(0, 3), p.runs[2].over, /and post it on Friday$/.test(asked(p)[3])], [['push the site', 'do NOT email the list', 'and post it'], true, true], 'L: and an edit of the last message still replaces its run');
+    p.runs[3].end('ok'); await quiet(); p.hub.close();
+  }
+  {
+    // nothing runs in this chat: the update waits for work elsewhere
+    const disk = memFs(), wait = { on: true }, p = boot(disk, {}, { updating: () => wait.on }), old = dm('delete the folder');
+    p.hub.onInbound(old); await quiet(); p.hub.onInbound(fix(old, 'keep the folder', 5)); await quiet();
+    A.eq([p.sends, p.pending()], [[KEPT], ['keep the folder']], 'L: kept in a chat where nothing runs, the correction has the message’s place');
+    const q = boot(disk), done = q.hub._internals.recoverInbox();
+    await waitFor(() => q.runs.length === 1, 'the corrected message'); q.runs[0].end('Kept.'); await done; await quiet();
+    A.eq([asked(q), q.pending()], [['keep the folder'], []], 'L: and is what runs'); p.hub.close(); q.hub.close();
+  }
+  for (const [text, over] of [['stop', true], ['/status', false]]) {
+    // corrected into a command: the old words are not sent either
+    const p = boot(memFs()), old = dm('also delete it');
+    p.hub.onInbound(dm('push the site')); await waitFor(() => p.runs.length === 1, 'the job');
+    p.hub.onInbound(old); await quiet(); p.hub.onInbound(fix(old, text, 5)); await quiet();
+    A.eq([p.runs[0].over, p.sends.some(x => /Not sent/.test(x))], [over, false], 'L: corrected to "' + text + '", it does what that says');
+    if (!over) p.runs[0].end('Live.'); await quiet();
+    A.eq([asked(p), p.pending()], [['push the site'], []], 'L: and the words it replaced never go'); p.hub.close();
   }
 
   // ---- I. the line itself ----

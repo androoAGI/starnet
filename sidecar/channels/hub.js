@@ -901,7 +901,7 @@
     const delivery = makeHubDelivery({
       channel: channel, store: store, send: send, editMessage: editMessage, deleteMessage: deleteMessage, scrubHostPaths: scrubHostPaths,
       maxMessageLength: maxMessageLength, routeOpts: routeOpts, noteHeard: noteHeard, forgetThread: forgetThread, emit: emit, routeInbound: routeInbound,
-      deferrable: deferrable, editIsCurrent, now: o.now, setTimeout: o.setTimeout, clearTimeout: o.clearTimeout, recoverMs: o.recoverMs
+      deferrable: deferrable, editIsCurrent, corrects, now: o.now, setTimeout: o.setTimeout, clearTimeout: o.clearTimeout, recoverMs: o.recoverMs
     });
     /* WHAT BACKPRESSURE MAY HOLD BACK (review round 1). A chat that owes too many undelivered replies has its new messages
        kept (deferred) until its lane drains: it starts no new paid run meanwhile. A message that starts no run is never held
@@ -931,6 +931,22 @@
         if (steerRun && !live.outside && msg.chatType !== 'group' && !msg.edited && !third && !media && text.trim()) return false;
       }
       return true;
+    }
+    /* THE MESSAGE AN EDIT CORRECTS HAS NOT GONE YET: it waits behind an outside agent's job (next-turn.js), or is kept while an update or a
+       full lane holds that agent's chat. -> its receipt, whose place the edit takes; '' for every other edit. */
+    function corrects(msg) {
+      const chatId = String(msg.chatId), id = String(msg.messageId == null ? '' : msg.messageId), inLine = nextTurn.waits(chatId, id);
+      const row = id && delivery.ledger.pending(channel).find(r => r.chatId === chatId && !r.attempt && (inLine || r.deferred) && String(r.message.messageId) === id);
+      return row && (inLine || outsideChat(chatId)) ? row.id : '';
+    }
+    function outsideChat(chatId) {
+      const live = inflight.get(chatId);
+      if (live) return !!live.outside;
+      try {
+        const sec = secrets() || {}, rec = bindChats && typeof store.getChatRecord === 'function' ? store.getChatRecord(chatId) : null;
+        const to = currentBoundAgent(chatId, rec && AID_RE.test(String(rec.agentId || '')) ? String(rec.agentId) : null, sec);
+        return OutsideSteps.isOutside(String((configForCommand(to) || sec).provider || ''));
+      } catch (e) { failNote('channels.hub.outsideChat', e); return false; }
     }
     const { deliver, close, onInbound, inboxId, withInbox, inboxIdsOf, recoverInbox, activeInbox, notModified } = delivery;
 
@@ -1574,6 +1590,7 @@
         // A deferred edit only becomes admitted when its actual dispatch still proves current.
         // Keep that decision before any await; a restart has no in-memory route book.
         if (!delivery.admitEdit(msg, intake)) throw ledgerHeld();
+        nextTurn.corrected(chatId, msg.messageId);   // whatever the new words do, a command too, the old ones no longer go
       }
       // Remember where this came from BEFORE anything can reply — the very first deliver() below (a command
       // answer, a config error) must already land in the right topic, not just the run's final reply.
@@ -1810,7 +1827,7 @@
       // notice, and no paid model run on the word "stop". Same message kinds the steer below accepts; anything else
       // (a group, a forward, media, a non-owner) falls through unchanged.
       if (liveRun && liveRun.abort && !endOf(liveRun) && senderIsOwner
-          && msg.chatType !== 'group' && !msg.edited && !carriesThirdPartyText(msg)
+          && msg.chatType !== 'group' && (!msg.edited || nextTurn.waits(chatId, msg.messageId)) && !carriesThirdPartyText(msg)
           && !(Array.isArray(msg.media) && msg.media.length)
           && STOP_WORDS_RE.test(String(msg.text || ''))) {
         settleNow(liveRun.inboxIds);   // the stop and the run it stops end here, in one write, before anything else goes
@@ -1834,7 +1851,7 @@
       /* AN OUTSIDE AGENT READS NOTHING WHILE IT WORKS (next-turn.js, 0.17 B12): whatever this chat sends it meanwhile, a group's line or a
          file too, waits and is then a message of its own. A stop word, an edit of the message it is working on and a message for another
          agent still replace the run, as below. */
-      if (!turnFor && !STOP_WORDS_RE.test(String(msg.text || '')) && (msg.edited ? nextTurn.waits(chatId, msg.messageId)
+      if (!turnFor && (msg.edited ? nextTurn.waits(chatId, msg.messageId) : STOP_WORDS_RE.test(String(msg.text || '')) ? false
           : liveRun ? !!liveRun.outside && !endOf(liveRun) && liveRun.agentId === agentId : nextTurn.busy(chatId))) {
         const who = (liveRun && liveRun.outside) || '';
         const turn = nextTurn.join(chatId, { ids: inboxIds, messageId: msg.messageId, edited: msg.edited === true, text: msg.text,
