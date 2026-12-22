@@ -95,5 +95,33 @@ const { open, makeStation } = require('./helpers/chat-rig.js');
     A.eq(runs(p).pop(), ['agent', 'Steering note for the current task: keep the budget secret'], 'it goes in its own chat when you are back');
   }
 
+  { // a goal's step whose agent moved to Antigravity after the step was let through: nothing is sent, the goal pauses and says why
+    const { p, nova } = await pair(); await p.go(nova);
+    p.ctx.CloudSave = { push() {}, confirmGoalStep: async () => true };
+    const chat = p.Harness.chat, posted = () => p.station.runs.filter(r => r.body.goalContinuation === true).length;
+    p.Harness.chat = o => { if (o.goalContinuation) { p.Harness.setProv('antigravity'); p.Harness.setModel('m'); } return chat(o); };
+    await p.send('/goal Prepare report'); await p.settle();
+    A.eq([posted(), nova.goalLoop.status], [0, 'paused'], 'the step is not sent and the goal pauses');
+    A.ok(p.lines().some(t => /can't check its steps/.test(t)), 'and it says why: ' + p.lines().slice(-3).join(' | '));
+  }
+
+  { // …and one it refuses after you pressed Stop is back in the box: nothing goes behind the stop
+    for (const [how, say, box] of [['/steer', '/steer include names', '/steer include names'], ['a message', 'include names', 'include names']]) {
+      for (const late of ['before', 'after']) {   // the refusal comes before or after the station confirms the stop
+        const { p, nova, mira } = await pair(), at = how + ', refused ' + late + ' the stop is confirmed: ';
+        await p.go(nova); await p.send('plan the launch');
+        p.station.refuse.set('/api/run/steer', { status: 409, body: { ok: false } });
+        const steer = p.station.hold('/api/run/steer'), cancel = p.station.hold('/api/cancel');
+        await p.send(say); A.ok(p.station.asked.some(a => a.route === '/api/run/steer'), at + 'it was handed to the run');
+        await p.send('/stop');
+        for (const step of late === 'before' ? [steer, cancel] : [cancel, steer]) { await step(); await p.settle(); }
+        await p.station.runs[0].end('', 'stopped'); await p.sleep(700); await p.settle();
+        A.eq([p.box(), p.pills(), runs(p).length], [box, [], 1], at + 'it is in the box, once, and nothing waits');
+        await p.go(mira); await p.go(nova); await p.sleep(700); await p.settle();
+        A.eq([p.box(), runs(p).length], [box, 1], at + 'coming back to the chat starts nothing');
+      }
+    }
+  }
+
   A.report('composer-refused');
 })();

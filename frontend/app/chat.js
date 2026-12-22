@@ -43,6 +43,7 @@ const Chat = (() => {
   function turnRng() { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 4294967296; }
   const interrupted = new Set();   // wsIds the Commander deliberately STOPPED this turn — send()'s catch reads this as a
                                    // graceful stop (keep the partial reply, log no error) rather than a disconnect. Consumed in finally.
+  const stoppedRuns = new Set();   // run ids you pressed Stop on: a message such a run refuses afterwards goes back in the box, never to the queue
   const interruptedStreams = new Set();   // wsIds whose in-flight run lost its stream; durable recovery decides
   const stopSource = new Map();   // wsId -> 'esc' | 'you': HOW the Commander stopped it (the card names it); consumed with `interrupted`
                                    // whether work resumes automatically or stops for explicit review.
@@ -9122,6 +9123,7 @@ const Chat = (() => {
     // swallowed /api/cancel failure used to render a clean "RUN STOPPED" while the run kept burning server-side;
     // now a refused/unreachable cancel keeps this stream live and un-stopped and SAYS so (stopFailed). No run id
     // yet (the run.start beat has not landed) = nothing to kill server-side, so the local abort stands alone.
+    if (rid) stoppedRuns.add(rid);
     if (rid && typeof Harness !== 'undefined' && Harness.cancel) {
       Promise.resolve(Harness.cancel(rid)).then(v => { if (v && v.ok) localAbort(); else stopFailed(id, v); }, e => stopFailed(id, { ok: false, error: (e && e.message) || String(e), transport: true }));
     } else { if (!rid) stopReportHolding(id); localAbort(); }
@@ -9182,6 +9184,7 @@ const Chat = (() => {
   // its status. STOP stays available — the Commander can press it again.
   function stopFailed(id, v) {
     interrupted.delete(id);
+    if (typeof Channels !== 'undefined') stoppedRuns.delete(Channels.runIdOf(id));
     stopSource.delete(id);
     const alive = (typeof Harness !== 'undefined' && Harness.pingEngine) ? Promise.resolve(Harness.pingEngine()).catch(() => null) : Promise.resolve(null);
     alive.then(engineAlive => {
@@ -9411,6 +9414,7 @@ const Chat = (() => {
           continue;
         }
         if (note.landed) { note.accepted = true; continue; } // streamed receipt outranks a failed POST reply
+        if (response && stoppedRuns.has(rid)) { refusedAfterStop(id, note); break; }
         if (!ambiguous && response && [400, 404, 409, 413, 429].includes(response.status)) {
           forgetSentNow(id, note);
           queued.set(id, [entry].concat(queued.get(id) || []));
@@ -9500,6 +9504,13 @@ const Chat = (() => {
         back(status === 409 || status === 404 ? 'The run had already finished its work' : status === 429 ? 'The run is holding too many notes already' : 'The station did not take it');
       })
       .catch(() => back('The station did not answer'));
+  }
+  // the run refused a line after you pressed Stop, before the station confirmed the stop: back in the box like the others, never the queue
+  function refusedAfterStop(id, note) {
+    const rest = (sentNow.get(id) || []).filter(n => n !== note);
+    rest.length ? sentNow.set(id, rest) : sentNow.delete(id);
+    if (activeWs && activeWs.id === id) renderQueued();
+    giveBack(id, [note.entry], 'Your message was not sent — it is back in the message box.', [note.id]);
   }
   // take one sent-now line off its stream's list; false = it was no longer there (a STOP gave it back already, or the page let
   // go of it — then its disk copy is the station's to decide). true = this page decides it now (a queued pill again, or read).
@@ -10784,13 +10795,18 @@ const Chat = (() => {
       // Address the live run by ID. If unavailable, keep the full instruction in the queue.
       const rid = (typeof Channels !== 'undefined' && Channels.runIdOf) ? Channels.runIdOf(activeWs.id) : null;
       if (rid && typeof fetch !== 'undefined') {
+        const refused = () => {
+          if (!stoppedRuns.has(rid)) return steerQueueFallback(note, ws);
+          Composer.back(ws.id, '/steer ' + text);   // you stopped that run meanwhile: nothing goes behind the stop
+          if (isActiveWs(ws)) localLine('Your steering note was not sent — it is back in the message box.');
+        };
         fetch('/api/run/steer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ runId: rid, text: text }) })
           .then(r => r.ok ? r.json().catch(() => null) : null)
           .then(j => {
-            if (j && j.ok) localLine('Steering the live run — it will fold your note in on its next step.');
-            else steerQueueFallback(note, ws);   // run already ended / buffer full → queue it
+            if (j && j.ok) { if (isActiveWs(ws)) localLine('Steering the live run — it will fold your note in on its next step.'); }
+            else refused();   // run already ended / buffer full → queue it
           })
-          .catch(() => steerQueueFallback(note, ws));
+          .catch(refused);
         return;
       }
       return steerQueueFallback(note);

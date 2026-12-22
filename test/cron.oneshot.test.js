@@ -703,6 +703,22 @@ const iso = ms => new Date(ms).toISOString();
     }
   }
 
+  /* ---- 4e. the same press when the run ENDS: an old save may hold the one-off's date as text (0.17 review) */
+  {
+    const T = Date.parse('2026-12-21T10:00:00Z'), M = 60e3, H = 60 * M, D = 24 * H;
+    const saved = (at, asText) => cronStore.createJob([], { id: 'j', agentId: 'agent', prompt: 'p', schedule: { kind: 'once', runAt: at, display: 'once' }, enabled: true }, { id: 'j', now: T - D })
+      .map(j => asText ? Object.assign({}, j, { schedule: Object.assign({}, j.schedule, { runAt: new Date(at).toISOString() }) }) : j);
+    const fires = (j, at) => (cron.planTick(j, at, {}).fire || []).length;
+    for (const asText of [false, true]) {
+      for (const [how, end] of [['it worked', { status: 'ok' }], ['it could not start for now', { status: 'error', transient: true, failureCode: 'managed_credit_pending', error: 'wait' }]]) {
+        const press = at => cronStore.markRun(saved(at, asText), 'j', Object.assign({ runId: 'r', manual: true, manualAt: T }, end), { now: T + M });
+        const what = 'a date saved as ' + (asText ? 'text' : 'a number') + ', RUN NOW, ' + how + ': ', early = press(T + 7 * D), due = press(T - M);
+        A.eq([cronStore.getJob(early, 'j').enabled, fires(early, T + H), fires(early, T + 7 * D + M)], [true, 0, 1], what + 'next week\'s run still stands, and nothing runs before it');
+        A.eq(cronStore.getJob(due, 'j').enabled, end.status !== 'ok', what + 'one already due was that run');
+      }
+    }
+  }
+
   // tidy up (best-effort).
   try { for (const f of cleanup) { try { realFs.unlinkSync(f); } catch (_) {} } realFs.rmdirSync(tmpRoot, { recursive: true }); } catch (_) {}
 

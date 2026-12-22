@@ -22,7 +22,7 @@ function browserRig(response) {
   let running = true, runId = 'r1';
   const posts = [], disk = new Map(), lines = [], flushes = [], timers = [];
   const ctx = vm.createContext({ Promise, JSON, Date, Math, SteeringMessage: Message, console, setTimeout: fn => timers.push(fn),
-    activeWs: { id: 's1' }, autoSteerBusy: new Set(), autoSteerWait: new Map(), interrupted: new Set(),
+    activeWs: { id: 's1' }, autoSteerBusy: new Set(), autoSteerWait: new Map(), interrupted: new Set(), stoppedRuns: new Set(),
     queued: new Map(), sentNow: new Map(), heldBack: new Map(), input: { value: '' }, pendingAtts: [],
     Channels: { isBusy: () => running, runIdOf: () => runId, peek: () => ({ acc: '' }) },
     Workstreams: { get: id => ({ id }) }, pendingAskFor: () => false, renderQueued() {}, renderAttachStrip() {}, autoGrowInput() {},
