@@ -3114,27 +3114,28 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   function modelCard(a) {
     const model = (a && a.model) ? String(a.model) : '';
     const prov = (a && a.provider) ? String(a.provider) : '';
-    const pinned = !!model;
+    const pinned = !!model, station = !!a && a.id === 'agent';   // the Overseer's model IS the station default: nothing to follow
     // PRIMARY control: the shared ModelPicker (grouped catalog + effort), preselected + populated in wireConfig.
     // FALLBACK (when the component is unavailable): the original free-text model/provider inputs, always present in
     // an <details> as an escape hatch for a model id that isn't in the catalog. SAVE reads the picker first.
     const hasPicker = (typeof ModelPicker !== 'undefined');
     const picker = hasPicker
       ? '<div class="set-row mc-pick-row"><label for="ag-model-pick-model">MODEL</label>' +
-          '<div class="mc-pick" id="ag-model-pick">' + ModelPicker.shellHTML({ id: 'ag-model-pick', inheritLabel: 'Follow station default', ariaLabel: 'Agent model', effort: true }) + '</div></div>'
+          '<div class="mc-pick" id="ag-model-pick">' + ModelPicker.shellHTML({ id: 'ag-model-pick', inheritLabel: station ? 'Choose a model' : 'Follow station default', ariaLabel: 'Agent model', effort: true }) + '</div></div>'
       : '';
     return '<div class="cf-card" id="ag-model-card">' +
       '<div class="cf-head"><span class="cf-file">▣ model</span></div>' +
-      '<div class="cf-desc">What this agent runs on. Pick a model to run this agent on it everywhere — chat, delegated work, scheduled routines — independent of the station default in the COMMS dock. “Follow station default” clears the pin. Choose SAVE MODEL to apply your selection.</div>' +
+      '<div class="cf-desc">' + (station ? 'What this agent runs on, and every agent that follows the station default. SETTINGS › AI & MODELS and the model key in COMMS change the same choice.'
+        : 'What this agent runs on. Pick a model to run this agent on it everywhere — chat, delegated work, scheduled routines — independent of the station default in the COMMS dock. “Follow station default” clears the pin.') + ' Choose SAVE MODEL to apply your selection.</div>' +
       picker +
       '<details class="mc-adv"' + ((pinned && !hasPicker) ? ' open' : '') + '><summary>Advanced — type a model id</summary>' +
         '<div class="set-row"><label for="ag-model-in">MODEL</label><input id="ag-model-in" class="key-input" type="text" spellcheck="false" autocomplete="off" placeholder="e.g. anthropic/claude-sonnet-4-5" value="' + esc(model) + '"></div>' +
         '<div class="set-row"><label for="ag-prov-in">PROVIDER</label><input id="ag-prov-in" class="key-input" type="text" spellcheck="false" autocomplete="off" placeholder="e.g. openrouter · anthropic · codex" value="' + esc(prov) + '"></div>' +
       '</details>' +
-      '<div class="mc-hint">' + (pinned ? 'pinned — this agent ignores the station default' : 'following the station default') + '</div>' +
+      '<div class="mc-hint">' + (station ? 'the station default: every agent without a model of its own runs on this' : pinned ? 'pinned — this agent ignores the station default' : 'following the station default') + '</div>' +
       '<div class="mc-acts">' +
         '<button class="bb sm" id="ag-model-save">SAVE MODEL</button>' +
-        (pinned ? '<button class="bb xs" id="ag-model-clear" title="run this agent on the station default model again">FOLLOW STATION DEFAULT</button>' : '') +
+        (pinned && !station ? '<button class="bb xs" id="ag-model-clear" title="run this agent on the station default model again">FOLLOW STATION DEFAULT</button>' : '') +
       '</div>' +
       '<div id="ag-model-msg" class="msg"></div>' +
     '</div>';
@@ -3224,6 +3225,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const advProv = ((body.querySelector('#ag-prov-in') || {}).value || '').trim();
       const model = pick.model || advModel;
       const provider = pick.model ? pick.provider : (advModel ? advProv : '');
+      if (a && a.id === 'agent' && a.model && !model) { setMMsg('Choose a model: this is the station default.'); sfx('bad'); return; }
       // A STATION FOLLOWER (nothing picked, typed or pinned) keeps the select's level as its own beside the station's model (run-wire.js; 12-05 user report: it was dropped here). Otherwise effort belongs to the PICKED model only — never let an effort left in the select leak onto a typed advanced model (or onto a cleared pin); onChange above keeps pick.effort valid for pick.model.
       applyModel(model, provider, pick.model ? (pick.effort || '') : '', !model && !(a && a.model) ? pick.effort : '');
     });
@@ -5627,7 +5629,14 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   function visibleProviders() {
     return PROVIDERS.filter(p => !p.credits || creditsProv.state !== 'absent');
   }
-  function activeProv() { const h = H(); return (h && h.getProv && h.getProv()) || 'openrouter'; }
+  // SETTINGS › AI & MODELS sets the STATION's provider and model, which are the Overseer's own (App.setStationProvider), whichever
+  // agent's chat is open. The live wire answers only before there is an Overseer, or for a save that kept its model there.
+  function stationBrain() {
+    const h = H(), hero = ((access.agents && access.agents()) || []).find(a => a.id === 'agent') || {};
+    const live = (h && h.getProv && h.getProv()) || '', provider = hero.provider || live;
+    return { provider, model: hero.model || (live === provider && h && h.getModel && h.getModel()) || '' };
+  }
+  function activeProv() { return stationBrain().provider || 'openrouter'; }
   let codexStatusKnown = null;        // last /api/auth/codex/status truth: { connected, expired, reason }
   let codexConnectionChecking = false;
   // mask a secret to a provider-recognisable prefix + last 4 — the middle is NEVER emitted.
@@ -6021,23 +6030,22 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const h = H(); if (!h) return [];
     const out = [];
     const active = activeProv();
+    const modelOf = id => id === active ? stationBrain().model : '';   // a row names a model only while the station runs on it
     // Codex first when it's the live provider — an OAuth connection that carries a model but no API key.
     // A KNOWN-dead sign-in still gets its row (marked expired): the credentials exist on disk and the row is
     // where RE-SIGN-IN / DISCONNECT live — hiding it was the escape where the user had no recovery path.
-    if (codexConnected() || codexExpired()) out.push({ provider: 'codex', key: '', model: (h.getModel && h.getModel()) || '', oauth: true, expired: codexExpired() });
+    if (codexConnected() || codexExpired()) out.push({ provider: 'codex', key: '', model: modelOf('codex'), oauth: true, expired: codexExpired() });
     // the other keyless device-code sign-ins (grok/kimi) get the SAME additive row treatment as codex: a live or
-    // KNOWN-dead sign-in earns a row (that's where RE-SIGN-IN / DISCONNECT live). The model is only shown when the
-    // provider is actually active (truthful telemetry — getModel() is the active-provider model, not this row's).
+    // KNOWN-dead sign-in earns a row (that's where RE-SIGN-IN / DISCONNECT live).
     OAUTH_EXTRA.forEach(pid => {
       if (oauthProvConnected(pid) || oauthProvExpired(pid)) {
-        const activeModel = (h.getProv && h.getProv() === pid && h.getModel) ? (h.getModel() || '') : '';
-        out.push({ provider: pid, key: '', model: activeModel, oauth: true, expired: oauthProvExpired(pid) });
+        out.push({ provider: pid, key: '', model: modelOf(pid), oauth: true, expired: oauthProvExpired(pid) });
       }
     });
     // CLAUDE CODE holds no key: the user's own CLI owns the sign-in, so its row rides the CLI's truth (claudeCliSt
     // from `claude auth status`), never a stored credential. Through addProvider it needed BOTH the active provider
     // AND a saved key — i.e. it never listed (2026-10-02 report: "signed in, but not in the connected section").
-    if (claudeCliSt && claudeCliSt.loggedIn) out.push({ provider: 'claude-cli', key: '', model: active === 'claude-cli' && h.getModel ? (h.getModel() || '') : '', claude: true });
+    if (claudeCliSt && claudeCliSt.loggedIn) out.push({ provider: 'claude-cli', key: '', model: modelOf('claude-cli'), claude: true });
     // OpenRouter BYOK: desktop keeps the key in the OS keychain (getKey returns ''); configured() reports it's set.
     function addProvider(provider) {
       if (!provider || provider === 'claude-cli' || provider === 'antigravity' || isOAuthProvider(provider) || out.some(k => k.provider === provider)) return;   // ANTIGRAVITY holds no key: agy keeps its own sign-in
@@ -6051,7 +6059,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // whatever onboarding stored — and REMOVE-ing the last custom key stranded a still-active endpoint with no
       // editor. hasStoredCredential('custom') stays false for it (an endpoint is configuration, not a credential).
       const keylessEp = provider === 'custom' && !!(h.getBaseUrl && h.getBaseUrl('custom'));
-      if (set || keylessEp) out.push({ provider, key: h.getKey ? h.getKey(provider) : '', stored: !!set, baseUrl: h.getBaseUrl ? h.getBaseUrl(provider) : '', model: provider === active ? ((h.getModel && h.getModel()) || '') : '', local: provider === 'ollama' || provider === 'claude-cli' });
+      if (set || keylessEp) out.push({ provider, key: h.getKey ? h.getKey(provider) : '', stored: !!set, baseUrl: h.getBaseUrl ? h.getBaseUrl(provider) : '', model: modelOf(provider), local: provider === 'ollama' || provider === 'claude-cli' });
     }
     addProvider(active);
     if (active !== 'openrouter') addProvider('openrouter');
@@ -6159,7 +6167,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // An explicit open/close wins over automatic expansion for sign-in prompts.
   const provFoldOpen = new Map();
   function providerHeading() {
-    const h = H(), id = h && h.getProv && h.getProv();
+    const id = stationBrain().provider;
     const setup = id && (id === 'starnet' || (providerAcceptsKey(id) && cardOffersAdd(id))) && !keysFor(id).length
       ? selectedSetupLineHtml(id, provName(id), creditsProv.state) : '';
     return '<div class="set-choice-head"><span>AI PROVIDER</span>' + (setup ||
@@ -6712,21 +6720,22 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           fetch('/api/auth/' + p + '/models', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
             const list = (j && Array.isArray(j.models)) ? j.models : [];
             const ids = list.map(m => String((m && m.id) || m || '')).filter(Boolean);
-            const cur = (h.getModel && h.getModel()) || '';
-            if (!ids.length || ids.indexOf(cur) !== -1) return;     // no catalog truth, or already valid — leave it
-            if ((h.getProv && h.getProv()) !== p) return;           // pick moved on — don't clobber
+            const now = stationBrain();
+            if (!ids.length || ids.indexOf(now.model) !== -1) return;     // no catalog truth, or already valid — leave it
+            if (now.provider !== p) return;           // pick moved on — don't clobber
             const def = (j && j.default) || ids[0];
-            if (!def || !h.setModel) return;
-            h.setModel(def);
+            if (!def) return;
+            App.setStationProvider(p, String(def));
             notify('model → ' + def + ' (from the ' + provName(p) + ' catalog — your old model belongs to another provider)', 'good');
             if (typeof ModelDock !== 'undefined' && ModelDock.reflect) ModelDock.reflect();
+            if (typeof Chat !== 'undefined' && Chat.refreshIdBar) Chat.refreshIdBar();
             rerender('settings');
           }).catch(() => {});
         }
         // Repaint AND revalidate for every non-OAuth switch. ModelDock uses only a successful live catalog to
         // map a direct-vendor id to its routed equivalent (or clear a truly absent stale id). OAuth providers
         // keep their account-specific defaulting path above.
-        if (!isOAuthProvider(p) && typeof ModelDock !== 'undefined' && ModelDock.reconcile) ModelDock.reconcile().catch(() => ModelDock.reflect && ModelDock.reflect());
+        if (!isOAuthProvider(p) && typeof ModelDock !== 'undefined' && ModelDock.stationPicked) ModelDock.stationPicked(p).catch(() => ModelDock.reflect && ModelDock.reflect());
         else if (typeof ModelDock !== 'undefined' && ModelDock.reflect) ModelDock.reflect();
         notify('selected ' + provName(p) + ' provider', 'good');
         sfx('click');

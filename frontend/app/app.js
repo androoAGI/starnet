@@ -495,8 +495,8 @@ const App = (() => {
   // If the pinned agent is the FOCUSED one, retarget the live harness so the very next chat run uses it immediately.
   function setAgentModelPin(agentId, model, provider, effort) {
     const a = agents.get(String(agentId || '')) || (agent && agent.id === agentId ? agent : null);
-    if (!a) return false;
     const m = String(model || '').trim();
+    if (!a || (a.id === 'agent' && !m)) return false;   // the Overseer's model IS the station default: it has nothing to follow
     const p = String(provider || '').trim();
     const hadPin = !!a.model;   // an unpin of an agent that never had a pin is a no-op: its class effort stays
     a.model = m || null;
@@ -839,16 +839,16 @@ const App = (() => {
   // SETTINGS -> PROVIDERS picks the STATION's provider, and the station default IS the Overseer's pin
   // (stationDefaultWire). The card used to move only the global wire, so the Overseer kept the provider the station
   // had just left: unpinned agents, their roster rows and a restore all followed it (the #24 "Out of managed credit"
-  // symptom through a Settings switch from StarNet credits to a BYOK key). An invalid model under the new provider is
-  // reconciled by the dock the next time the Overseer is focused, exactly as a dock provider pick is.
-  function setStationProvider(p) {
-    const hero = agents.get('agent');
-    const next = p ? normalizeProviderId(p) : '';
-    if (!hero || !next || hero.provider === next) return false;
-    hero.provider = next;
-    pushRoster();
-    persist();
-    return true;
+  // symptom through a Settings switch from StarNet credits to a BYOK key). `model`: what the new provider calls it ('' = it has
+  // none; left out = keep it). The open chat's agent moves only if it follows the station: a pin of its own stays its own.
+  function setStationProvider(p, model) {
+    const hero = agents.get('agent'), next = p ? normalizeProviderId(p) : '';
+    if (!hero || !next) return false;
+    const id = model === undefined ? hero.model : model, changed = hero.provider !== next || hero.model !== id;
+    hero.provider = next; hero.model = id;
+    if (agent) { applyWire(focusWire(agent)); if (model === '' && !agent.model) Harness.setModel(''); }
+    if (changed) { pushRoster(); persist(); }
+    return changed;
   }
   function applyWire(w) {
     if (typeof Harness === 'undefined') return;
@@ -4228,7 +4228,7 @@ const App = (() => {
       // agents: the live multi-agent roster the BAY agent-picker / builder offer. The bay->agent binding
       // persists via station.serialize (prop.agentId round-trips), so the routing floor is saved per agent.
       Build.init({ getStation: () => station, persist: persist, world: World,
-        agents: () => liveAgents().map(a => ({ id: a.id, name: a.name, color: a.color, model: a.model, skin: a.skin || DATA.DEFAULT_SKIN, approvalMode: a.approvalMode })),   // skin: the Workflow panel shows each agent by its body
+        agents: () => liveAgents().map(a => ({ id: a.id, name: a.name, color: a.color, model: a.model, provider: a.provider, skin: a.skin || DATA.DEFAULT_SKIN, approvalMode: a.approvalMode })),   // skin: the Workflow panel shows each agent by its body
         // A workstation can be placed while its owning COMMS stream stays open. Reconcile the derived
         // "nowhere to sit" row after BUILD MODE commits so the transcript cannot outlive the floor truth.
         onClose: () => { if (typeof Chat !== 'undefined' && Chat.retireDeskPrompt) Chat.retireDeskPrompt(); } });

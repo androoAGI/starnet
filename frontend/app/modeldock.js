@@ -369,6 +369,26 @@ const ModelDock = (() => {
     });
   }
 
+  /* Provider `p` was picked for the STATION (SETTINGS › AI & MODELS, the banner's free local model). The model is the Overseer's,
+     so it is settled here whichever chat is open: the same model under p's own name for it, or none when p's confirmed list does
+     not have it. A list that could not be confirmed changes nothing. Then every list is read as after any switch. */
+  async function stationPicked(p) {
+    p = normalizeProvider(p);
+    const list = await fetchProviderModels(p, false);
+    const hero = (typeof App !== 'undefined' && App.agents ? App.agents() : []).find(a => a.id === 'agent');
+    const was = hero && normalizeProvider(hero.provider) === p ? String(hero.model || '') : '';
+    if (was && catalogState[p] && catalogState[p].confirmed && !list.some(m => m && m.id === was)) {
+      const next = catalogEquivalent(was, p, list);
+      App.setStationProvider(p, next);
+      if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify(next
+        ? 'MODEL UPDATED: ' + was + ' → ' + next + ' (confirmed in ' + providerLabel(p) + ')'
+        : 'MODEL UNAVAILABLE: ' + was + ' is not in the ' + providerLabel(p) + ' catalog — pick a model to continue', next ? 'good' : 'warn');
+      if (typeof Chat !== 'undefined' && Chat.refreshIdBar) Chat.refreshIdBar();
+      if (typeof StationUI !== 'undefined' && StationUI.invalidate) StationUI.invalidate('settings');
+    }
+    return fetchModels(false);
+  }
+
   function providerEnabled(p) {
     p = normalizeProvider(p || provider());
     return typeof Harness !== 'undefined' && !!(Harness.configured && Harness.configured(p));
@@ -1094,6 +1114,7 @@ const ModelDock = (() => {
     init,
     refresh: () => fetchModels(true),
     reconcile: () => fetchModels(false),
+    stationPicked,
     reflect,
     open: openDock,   // programmatic open — the model_not_found error door lands here (the PRIMARY model picker; Settings→MODELS is only the fallback chain)
     close: closeDock,

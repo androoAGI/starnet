@@ -130,7 +130,8 @@ async function main() {
 
   // ---- 3. Inactive provider rows do not borrow the active provider's model; remote keyless says NO KEY ----
   {
-    A.ok(/model:\s*provider === active \? \(\(h\.getModel && h\.getModel\(\)\) \|\| ''\) : ''/.test(stationSrc),
+    A.ok(/const modelOf = id => id === active \? stationBrain\(\)\.model : '';/.test(stationSrc) && (stationSrc.match(/model: modelOf\(/g) || []).length === 4
+      && !/key: '', model: \(h\.getModel/.test(stationSrc),
       'connectedKeys() only displays the active model on the active provider row');
     A.ok(/ENDPOINT REACHABLE · NO KEY/.test(stationSrc) && /ENDPOINT CONFIGURED · NO KEY/.test(stationSrc),
       'remote keyless custom endpoints say NO KEY instead of LOCAL ENDPOINT CONFIGURED · REACHABLE');

@@ -130,9 +130,10 @@ const KeyCTA = (() => {
         return false;
       }
       try { if (typeof Harness !== 'undefined' && Harness.setProv) Harness.setProv('ollama'); } catch (_) {}
-      // same reconcile the SETTINGS provider switch runs: a foreign model slug must not ride into the new endpoint
+      // the same switch SETTINGS makes: the Overseer's provider moves too, and a foreign model slug must not ride into the new endpoint
+      try { if (typeof App !== 'undefined' && App.setStationProvider) App.setStationProvider('ollama'); } catch (_) {}
       try {
-        if (typeof ModelDock !== 'undefined' && ModelDock.reconcile) ModelDock.reconcile().catch(() => ModelDock.reflect && ModelDock.reflect());
+        if (typeof ModelDock !== 'undefined' && ModelDock.stationPicked) ModelDock.stationPicked('ollama').catch(() => ModelDock.reflect && ModelDock.reflect());
         else if (typeof ModelDock !== 'undefined' && ModelDock.reflect) ModelDock.reflect();
       } catch (_) {}
       try { if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify('brain → OLLAMA (local, free) — no key, no bill. local models run smaller than cloud ones; expect slower, rougher work.', 'good'); } catch (_) {}
