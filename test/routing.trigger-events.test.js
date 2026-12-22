@@ -44,6 +44,21 @@ scoped = false;
 A.eq(attempt('ordinary task'), null, 'ordinary managed requests pass');
 A.eq(calls, 1, 'only the ordinary task reached the provider');
 
+// GOING BACK TO 0.16.0: that version reads this file without the conditions, so one that has them must look switched off to it,
+// while this version still reads the person's own setting.
+{
+  const hook = (id, enabled, conditions) => ({ id: 'trg_' + id, lineId: 'one', kind: 'webhook', enabled, config: { task: 't', conditions } });
+  const paid = [rule('json.status', 'equals', 'paid')];
+  const saved = T.normalizeAll([hook('condition1', true, paid), hook('condition2', false, paid), hook('without01', true, []), hook('without02', false, [])]);
+  const disk = JSON.parse(JSON.stringify(Sources.records.encode(saved)));
+  const flags = list => list.map(x => x.enabled);
+  A.eq(flags(disk.triggers), [false, false, true, false], 'a trigger with conditions is off for a version that cannot read them');
+  A.eq(T.normalizeAll(Sources.records.decode(disk)), saved, 'and reads back exactly as it was set');
+  const old = disk.triggers.map(({ on, config, ...row }) => ({ ...row, config: { task: config.task } }));   // what 0.16.0 writes back
+  A.eq(flags(T.normalizeAll(Sources.records.decode({ triggers: old })).triggers), [false, false, true, false], 'after 0.16.0 rewrote the file it stays off');
+  A.eq(flags(T.normalizeAll(Sources.records.decode({ triggers: [hook('early0001', true, paid)] })).triggers), [true], 'a file saved before this keeps its setting');
+}
+
 (async () => {
   let id = 0, last, route, known, halt = false;
   const r = makeTriggerRunner({ plan: () => plan, load: () => ({}), save: () => {}, halted: () => halt,
