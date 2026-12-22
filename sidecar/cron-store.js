@@ -378,6 +378,7 @@
         }
         if (next.enabled) next.nextRunAt = armAt(next.schedule, null, now, ctx && ctx.defaultTz);   // re-anchor at now
         next.retryAnchorAt = null;   // the OLD schedule's retry anchor must never phase-lock the new cadence
+        next.retryCount = 0;         // nor its spent retries follow it to the new date (as resumeJob)
         next.occurrenceScope = null;
       }
       if (['agentId', 'model', 'provider', 'deliver', 'origin'].some(k => Object.prototype.hasOwnProperty.call(patch, k))) {
@@ -875,7 +876,13 @@
       // one-shot's time whose run ends a minute after it is still an extra run. Judged at the end, a press that was stopped or
       // failed across that instant finished the one-shot for good, unrun (review of the round 1 fix).
       const pressedAt = Number.isFinite(result.manualAt) ? Number(result.manualAt) : now;
-      const onceOwed = isOnce && !job.lastRunAt && ((Number(job.retryCount) || 0) > 0 || !!job.retryAnchorAt || !(Date.parse(job.nextRunAt || '') > pressedAt));
+      /* AND BY THE ONE-SHOT'S OWN DATE, schedule.runAt (0.17 review A6), not by nextRunAt alone: a one-shot moved while it was paused still
+         carries its old nextRunAt (ENABLE re-anchors it), and one given a new date after it finished carries none, so once the old time had
+         passed a press counted as the run and the new date never ran. The other way round, one moved to an earlier date, or held past its own
+         (releaseHeldOnce looks again later), took the press for an extra run and ran a second time. nextRunAt still counts where an armed
+         one-shot was asked for sooner than its date (triggerJob), and retryAnchorAt where it is between retries. */
+      const askedSooner = job.enabled !== false && Date.parse(job.nextRunAt || '') <= pressedAt;
+      const onceOwed = isOnce && !job.lastRunAt && (!!job.retryAnchorAt || askedSooner || !(job.schedule.runAt > pressedAt));
       const manual = result.manual === true && !onceOwed;
       const counted = isOnce || (job.repeat && job.repeat.times != null);
       /* NO AUTOMATIC RETRY ONCE THE RUN HAS CHANGED SOMETHING (replay-safety.js, 2026-12-10). The retry below is a new run from the
