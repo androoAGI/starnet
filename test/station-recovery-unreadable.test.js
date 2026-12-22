@@ -218,6 +218,39 @@ try {
     const back = made.receipt && JSON.parse(fs.readFileSync(made.receipt.receiptFile, 'utf8'));
     A.ok(back && back.unreadable && back.unreadable.length === made.receipt.unreadable.length, 'the unreadable list survives in the on-disk receipt');
     prep.cancel();
+
+    // I. leftOut is what a person would miss after going back to this recovery point: the update screen counts and names it.
+    //    Every way a file stays out is in it, and nothing that rides, was kept as it was, or is never in one by design.
+    const skipped = [
+      { path: 'agent/a.db', reason: 'unreadable: EBUSY' },
+      { path: 'agent.roster.json', reason: 'unreadable: EBUSY' },
+      { path: 'agent.roster.json.bak', reason: 'promoted: unreadable main captured from its last-known-good .bak' },
+      { path: 'agent/twice.bin', reason: 'unreadable: EPERM' },
+      { path: 'agent/twice.bin', reason: R.BUDGET_SKIP_REASON, bytes: 9 },
+      { path: 'agent/small.bin', reason: R.BUDGET_SKIP_REASON, bytes: 5 },
+      { path: 'agent/webapp/**', reason: R.BUDGET_SKIP_REASON, bytes: 700, files: 40 },
+      { path: 'agent/webapp/**', reason: 'unreadable: EPERM', files: 3 },
+      { path: 'agent/aux', reason: 'unportable name: a reserved device name' },
+      { path: 'connectors/servicekeys.json', reason: 'torn: does not parse, and it is left out because it may hold credentials' },
+      { path: 'agent/media', reason: 'symbolic links that point outside the station and hold data are not followed' },
+      { path: 'loops.json', reason: 'torn: does not parse and has no usable .bak; captured as it was' },
+      { path: 'agent/lib', reason: 'link not followed: it points inside the station or at nothing' },
+      { path: 'agent/.env', reason: 'credential file left out by its name' },
+      { path: '.secrets', reason: 'system-managed credential material is intentionally excluded' }
+    ];
+    const read = R.readBundle;
+    const listed = makeUpdatePreparation({
+      fs, path, workspaceRoot: source, writeDurable: writeFileDurable, now: () => 6000, newId: () => 'left-out',
+      recovery: Object.assign({}, R, { readBundle: file => { const b = read(file); b.report.skipped = skipped; b.report.integrity.verbatim = false; return b; } }), sleep: async () => {}
+    });
+    const receipt = (await listed.prepare({ targetVersion: '9.9.9', browserStore: {} })).receipt || {};
+    A.eq(receipt.leftOut, { files: 49, paths: [
+      { path: 'agent/a.db', why: 'unreadable' }, { path: 'agent/aux', why: 'name' }, { path: 'agent/media', why: 'link' },
+      { path: 'agent/twice.bin', why: 'unreadable' }, { path: 'agent/webapp/**', why: 'unreadable', files: 3 },
+      { path: 'connectors/servicekeys.json', why: 'damaged' },
+      { path: 'agent/webapp/**', why: 'size', bytes: 700, files: 40 }, { path: 'agent/small.bin', why: 'size', bytes: 5 }
+    ] }, 'the receipt lists each file it is without, once, with why: ' + JSON.stringify(receipt.leftOut));
+    listed.cancel();
   })().catch(e => { A.ok(false, 'update preparation threw: ' + ((e && e.stack) || e)); }).finally(() => {
     try { for (const name of fs.readdirSync(path.join(tmp, 'profile', 'update-snapshots'))) fs.chmodSync(path.join(tmp, 'profile', 'update-snapshots', name), 0o666); } catch (_) {}
     fs.rmSync(tmp, { recursive: true, force: true });

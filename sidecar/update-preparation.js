@@ -194,6 +194,26 @@ function makeUpdatePreparation(deps) {
     };
   }
 
+  /* WHAT THE RECOVERY POINT IS WITHOUT: every file a person would miss after going back to it, for the update screen to name
+     before it installs. Not here: what is never in one (sign-ins, key files, locks), a torn store kept as it was, and a store
+     that could not be read but rides from its last good .bak. The ones that could not be saved first, then the largest. */
+  const LEFT_OUT = [['unreadable', /^(?:unreadable|omitted): /], ['size', /^too large for /], ['name', /^unportable name: /],
+    ['damaged', /^torn: .*left out/], ['link', /^symbolic links /]];
+  function leftOutSummary(bundle) {
+    const skipped = (bundle && bundle.report && Array.isArray(bundle.report.skipped) ? bundle.report.skipped : []).filter(Boolean);
+    const inIt = new Set(skipped.filter(s => /^promoted: /.test(String(s.reason))).map(s => String(s.path).replace(/\.bak$/, '')));
+    const rows = [];
+    for (const s of skipped) {
+      const kind = LEFT_OUT.find(k => k[1].test(String(s.reason))), path = String(s.path), folder = Number(s.files) > 0;
+      if (!kind || (!folder && inIt.has(path))) continue;
+      if (!folder) inIt.add(path);   // unreadable, and then too large for its .bak too: one file, one row
+      rows.push(Object.assign({ path: path, why: kind[0] }, Number(s.bytes) > 0 && { bytes: Number(s.bytes) }, folder && { files: Number(s.files) }));
+    }
+    const sized = r => (r.why === 'size' ? 1 : 0);
+    rows.sort((a, b) => sized(a) - sized(b) || (b.bytes || 0) - (a.bytes || 0) || a.path.localeCompare(b.path));
+    return { files: rows.reduce((n, r) => n + (r.files || 1), 0), paths: rows.slice(0, 200) };
+  }
+
   function safeTarget(value) { return String(value || 'unknown').replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 80) || 'unknown'; }
   // only a definite "no station data" skips the bundle; an unanswerable check captures
   function nothingToProtect(browserStore) {
@@ -311,6 +331,7 @@ function makeUpdatePreparation(deps) {
         unreadable: (readBack.report && Array.isArray(readBack.report.skipped) ? readBack.report.skipped : []).filter(s => /^unreadable: /.test(String(s && s.reason))),
         // files left out because the recovery point is one bounded JSON string (largest agent workspace files first)
         tooLarge: tooLargeSummary(readBack),
+        leftOut: leftOutSummary(readBack),
         browserKeys: Array.isArray(readBack.browser) ? readBack.browser.length : 0
       });
       writeDurable({ fs: fs, path: path }, receiptFile, JSON.stringify(nextReceipt, null, 2) + '\n');
