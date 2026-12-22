@@ -503,6 +503,19 @@ const asked = p => p.runs.map(r => r.asked);
     q.hub.onInbound(fix(sent[1], 'two, corrected', 5)); await endAll(q); await done;
     A.eq([asked(q), q.pending()], [['one', 'two, corrected', 'three'], []], 'N1: a kept message corrected while the one before it is worked on keeps its place'); q.hub.close();
   }
+  {
+    // in a group a waiting message corrected into a stop word does what that word does there when it is typed: it replaces the job, now
+    const seen = [];
+    for (const how of ['typed', 'corrected']) {
+      const p = boot(memFs()), say = (text, id) => ({ chatId: '-100', chatType: 'group', userId: 'ana', text, messageId: id, ts: 1 }), old = say('tweet it', '801');
+      p.hub.onInbound(say('push the site', '800')); await waitFor(() => p.runs.length === 1, 'the job');
+      if (how === 'corrected') { p.hub.onInbound(old); await quiet(); }
+      p.hub.onInbound(how === 'typed' ? say('stop', '802') : fix(old, 'stop', 5)); await quiet();
+      const over = p.runs[0].over, n = p.runs.length; await endAll(p);
+      seen.push([over, n, asked(p).length, p.pending()]); p.hub.close();
+    }
+    A.eq(seen, [[true, 2, 2, []], [true, 2, 2, []]], 'N2: a waiting line of a group corrected to "stop" ends the job at once, as a typed one does');
+  }
   // ---- I. the line itself ----
   {
     let live = true;

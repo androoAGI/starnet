@@ -1851,7 +1851,7 @@
       /* AN OUTSIDE AGENT READS NOTHING WHILE IT WORKS (next-turn.js, 0.17 B12): whatever this chat sends it meanwhile, a group's line or a
          file too, waits and is then a message of its own (and, once the agent has moved to a StarNet model, as long as others still wait).
          A stop word, an edit of the message it is working on and a message for another agent still replace the run, as below. */
-      if (!turnFor && (msg.edited ? nextTurn.waits(chatId, msg.messageId) : STOP_WORDS_RE.test(String(msg.text || '')) ? false
+      if (!turnFor && (STOP_WORDS_RE.test(String(msg.text || '')) ? false : msg.edited ? nextTurn.waits(chatId, msg.messageId)
           : liveRun ? (!!liveRun.outside || nextTurn.holds(chatId)) && !endOf(liveRun) && liveRun.agentId === agentId : nextTurn.busy(chatId))) {
         const who = (liveRun && liveRun.outside) || '';
         const turn = nextTurn.join(chatId, { ids: inboxIds, messageId: msg.messageId, edited: msg.edited === true, text: msg.text,
