@@ -1637,6 +1637,16 @@ const Chat = (() => {
       return;
     }
     if (t && !heard) recordSent(t);
+    if (heard && interview) {   // the answer to a setup question is all of what you said. The question may be gone by then: the words are back in the box
+      const id = activeWs ? activeWs.id : null, asked = setupQuestion();
+      input.value = ''; closeSlash(); autoGrowInput();
+      heard.when(words => {
+        if (!words) return;
+        if (setupQuestion().some((q, i) => q !== asked[i])) return Composer.put(id, words, []);
+        recordSent(words, id); send(words);
+      });
+      return;
+    }
     // "@finn take a look" from a DIRECT chat reaches FINN: the chat becomes a group with them first (General stays
     // General — a fresh group opens beside it), then the message goes to that group. A refusal (the agent here is
     // still mid-run, the backend said no) keeps the words in the box and says why.
@@ -12527,6 +12537,8 @@ const Chat = (() => {
     // question is answered (short hold so the interview's closing line lands first, not under the deck).
     setTimeout(() => showNextTurnin(), 700);
   }
+  // which question is on screen: whose setup it is, its panel's question (dialogue.js) or its row of choices here (intake.js)
+  function setupQuestion() { return [interview, typeof Dialogue !== 'undefined' && Dialogue.asking ? Dialogue.asking() : null, [...activeChoiceRows][0]]; }
   function echoUser(text) { addUser(text); }
   // scaffold the COMMS input with a starter the Commander finishes typing (the awakening's open CONTEXT
   // question uses this so a chip seeds "what i'm building: …" instead of committing a half-empty answer).

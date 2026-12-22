@@ -159,6 +159,29 @@ const SHOWN = 'book the venue', WHOLE = 'book the venue for the twelfth';
     }
   }
 
+  { // a setup question: the answer is all of what you said, once, for the question that was asked
+    const setup = async ask => {
+      const p = await open(), nova = p.chat('Numbers', 'agent'), got = []; await p.go(nova);
+      p.Chat.beginInterview(t => { got.push(t); }, {}); if (ask) ask(p, got);
+      p.document.getElementById('chat-mic').click(); p.mic().hear(SHOWN); await enter(p);
+      A.eq([got, p.box()], [[], ''], 'setup: half an answer is not given');
+      return { p, got };
+    };
+    { const { p, got } = await setup(); await p.mic().finish(WHOLE); A.eq([got, p.box(), said(p)], [[WHOLE], '', []], 'setup: the whole answer reaches the question, not the agent'); }
+    { const { p, got } = await setup(); await p.mic().finish(''); A.eq([got, p.box(), said(p)], [[SHOWN], '', []], 'setup: no more words come: the shown ones are the answer'); }
+    const next = {
+      'the setup was left': p => p.Chat.endInterview(),
+      'another setup asks': (p, got) => p.Chat.beginInterview(t => got.push('other: ' + t), {}),
+      'a choice was tapped and the next question is here': p => { p.document.querySelector('#chat-log .choice').click(); p.Chat.choices([{ label: 'later' }], () => {}); },
+      'the panel went on to its next question': p => { p.ctx.Dialogue.now = {}; }
+    };
+    for (const [how, change] of Object.entries(next)) {
+      const { p, got } = await setup(p => { p.Chat.choices([{ label: 'yes' }], () => {}); const now = {}; p.ctx.Dialogue = Object.assign({}, p.ctx.Dialogue, { now, asking() { return this.now; } }); });
+      change(p, got); await p.settle(); await p.mic().finish(WHOLE); await p.settle();
+      A.eq([got, p.box(), said(p)], [[], WHOLE, []], 'setup: ' + how + ': the words answer nothing else and are back in the box');
+    }
+  }
+
   { // StarNet is closed while it waits: the message is back in its chat, not sent
     let { p } = await talking(p => p.attach('plan.txt'));
     await enter(p); p = await p.reopen();

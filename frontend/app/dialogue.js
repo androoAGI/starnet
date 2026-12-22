@@ -691,7 +691,7 @@ const Dialogue = (() => {
     pendingPick.finishPick(res);
     return true;
   }
-  return { open: openPanel, close: closePanel, say, node, answer, setName, setStage, ink, thinking, meetingPulse, yieldTour, stepAside, preempt, owner: () => (open ? owner : null), OWNER_RULES, isOpen: () => open, codename, isUnnamed };
+  return { open: openPanel, close: closePanel, say, node, answer, asking: () => pendingPick, setName, setStage, ink, thinking, meetingPulse, yieldTour, stepAside, preempt, owner: () => (open ? owner : null), OWNER_RULES, isOpen: () => open, codename, isUnnamed };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { Dialogue };
