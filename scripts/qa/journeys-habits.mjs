@@ -146,8 +146,8 @@ export function startPhone() {
 /* ═══════════════════════════ the station and its screen ═══════════════════════════ */
 
 /* Runs in the page before a press. find: the thing it is aimed at. A press that would land on something else never reaches it.
-   window.__press then says how it went: done, missed (something else lay under the pointer) or lost (the thing was redrawn before
-   the button came up, so nothing was clicked). */
+   window.__press then says how it went: done, missed (something else lay under the pointer) or lost (the thing was gone before the
+   button came up, so there was no click). */
 const GUARD = String(function (find) {
   if (!window.__guard) {
     const g = window.__guard = { find: null, thing: null, down: null };
@@ -364,8 +364,10 @@ export class Station {
       s = await this.spot(sel, words, { ...options, press: true });
       if (s && s.on && s.still && !s.off) {
         await this.mouse(s.x, s.y); presses++;
-        // the page may move or redraw in the moment between looking, pressing and letting go: then press again, as a person does
-        if (!/missed|lost/.test(await this.js('window.__press').catch(() => ''))) break;
+        // the page may move or redraw in the moment between looking, pressing and letting go: then press again, as a person does.
+        // Some buttons act as soon as they are pressed and are gone before the click: only one that is there again was lost.
+        const went = await this.js('window.__press').catch(() => 'done');
+        if (went !== 'missed' && !(went === 'lost' && await this.untilThat(() => this.sees(sel, words, options), 600))) break;
       }
       // the one-time hint over the dock is dismissed the way a person does it, with its own button
       if (s && s.coach) { const x = await this.spot('#nav-coach-x'); if (x && x.on) await this.mouse(x.x, x.y); }
