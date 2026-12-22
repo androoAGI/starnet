@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "3cddfe88caafea79ccebba1f63bc85f38b3b6c3a",
+    "sourceCommit": "31d05f9326c23f354b3ab94e3c2fdd4c020e8923",
     "pathSetSha256": "3f511e62ad38a2ca8939d75526cc0b5bd5dfb23166d2ea7abe4545372d2c4c29",
     "files": [
       {
@@ -2260,8 +2260,8 @@
       },
       {
         "path": "frontend/app/chat.js",
-        "bytes": 985994,
-        "sha256": "48bce95950fddea368605296b2dc1f3a683b359e9893b6b8982dc3890169a752"
+        "bytes": 987142,
+        "sha256": "1ec7314bc35b184a90995bae8c7729f59925a01ff06d99a9f3c79b5a5f1edc8f"
       },
       {
         "path": "frontend/app/chathandoff.js",
@@ -2600,8 +2600,8 @@
       },
       {
         "path": "frontend/app/harness.js",
-        "bytes": 176538,
-        "sha256": "ea6c81516a48254f27583b245d38ad708a9e04b6c180ffe014f5147348c19123"
+        "bytes": 176891,
+        "sha256": "f1163358b9bfa5fcc8811ed26920221bcc74937d4e2cfa8d38f1832e8274ea93"
       },
       {
         "path": "frontend/app/hint.js",
