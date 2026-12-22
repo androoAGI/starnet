@@ -83,7 +83,8 @@ function setup() {
     const plain = b.post('r1', 'from /steer', true);
     A.eq([plain.status, plain.body], [409, { ok: false, applied: false, outside: 'Antigravity', error: 'Antigravity reads nothing while it works; send this as a new message when it is done' }],
       'a note nobody would send later is refused, with the reason (was: 200, and the words were dropped)');
-    A.eq(b.post('r1', 'also tweet it', true, 'sn1').body.duplicate, true, 'a retried POST is still held once');
+    A.eq(b.post('r1', 'also tweet it', true, 'sn1').body, { ok: true, pending: 1, noteId: 'sn1', duplicate: true, next: true },
+      'a retried POST (its first answer was lost) is still held once, and is told the same: it goes next');
     for (let i = 2; i <= 32; i++) A.eq(b.post('r1', 'more', true, 'sn' + i).status, 200, 'note ' + i + ' waits too: nothing drains here, so the short step buffer is not the limit');
     A.eq(b.post('r1', 'more', true, 'sn33').status, 409, 'past what the ledger keeps, a note stays with the page (never 429: that one is retried every second)');
     A.eq(b.status('r1').notes.sn1, 'pending', 'until the run ends it is waiting');

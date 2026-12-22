@@ -90,10 +90,9 @@ function makeSteerBuffers(opts) {
       return { status: 409, body: { ok: false, applied: false, error: 'the run has already finished its work — this steering note was not applied; send it as a new message' } };
     }
     const id = cleanId(noteId);
-    const buf = buffers.get(runId) || [];
+    const buf = buffers.get(runId) || [], who = deaf.get(runId);
     // the same tracked note again (a page retrying its POST): it is already the run's — never buffered or folded twice
-    if (id && ledger.has(runId) && ledger.get(runId).notes.has(id)) return { status: 200, body: { ok: true, pending: buf.length, noteId: id, duplicate: true } };
-    const who = deaf.get(runId);
+    if (id && ledger.has(runId) && ledger.get(runId).notes.has(id)) return { status: 200, body: Object.assign({ ok: true, pending: buf.length, noteId: id, duplicate: true }, who ? { next: true } : null) };
     if (who && (!id || buf.length >= maxNotesPerRun)) return { status: 409, body: { ok: false, applied: false, outside: who, error: who + ' reads nothing while it works; send this as a new message when it is done' } };
     if (!who && buf.length >= maxPending) return { status: 429, body: { error: 'steer buffer full', pending: buf.length } };
     buf.push({ text: structured ? { ...structured, wire: text } : text, id: id });
