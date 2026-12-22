@@ -5316,7 +5316,7 @@ const Build = (() => {
       // touch and zoomed out) stays a click — it never turns into a refused belt, THE SAME BELT or a PICK WHAT GOES HERE.
       const slipped = drag.cx == null || Math.hypot(ev.clientX - drag.cx, ev.clientY - drag.cy) >= CLICK_SLOP;
       if(drag.mode==='selectpress'&&drag.moved&&slipped)drag.mode='propmove';
-      if(drag.mode==='beltaim'&&drag.moved&&slipped){drag.mode=drag.as;connectFrom=null;}   // the BELT tool's press became a belt
+      if(drag.mode==='beltaim'&&drag.moved&&slipped){drag.mode=drag.as;connectFrom=null;hideTip();}   // the BELT tool's press became a belt (its "now click a destination" goes)
       /* THE TARGET DECIDES (10-11): a lone conveyor machine held over ANOTHER conveyor machine is THE HAND's belt / SEND TO — its ghost,
          verdict and commit; anywhere else it is the MOVE. Asked tile by tile (selectedDragAims), so the ghost always says what letting
          go there does. Shift held = a move, always. A BELT tool drag (drag.as) stays a belt. */

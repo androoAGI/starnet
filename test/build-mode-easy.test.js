@@ -178,7 +178,7 @@ A.ok(/const map = \{ '0': 'select', '1': 'room', '2': 'hall', '3': 'paint', '5':
   'key 4 is free — no other tool was renumbered');
 A.ok(/if \(id === 'move'\) id = 'select';/.test(fn('selectTool')), 'a stale selectTool(\'move\') lands on SELECT (which moves)');
 A.ok(/if\(drag\.mode==='selectpress'&&drag\.moved&&slipped\)drag\.mode='propmove';/.test(fn('onMove'))
-  && /if\(drag\.mode==='beltaim'&&drag\.moved&&slipped\)\{drag\.mode=drag\.as;connectFrom=null;\}/.test(fn('onMove')),
+  && /if\(drag\.mode==='beltaim'&&drag\.moved&&slipped\)\{drag\.mode=drag\.as;connectFrom=null;hideTip\(\);\}/.test(fn('onMove')),
   'any piece dragged moves, selected or not; only a drag with the BELT tool draws a belt');
 A.ok(/const inSelRoom = !!selectedRoomId && station\.roomAt\(w\.tx, w\.ty\) === selectedRoomId;/.test(down) && /if \(inSelRoom\) \{ drag = \{ mode: 'roompress', roomId: selectedRoomId,/.test(down)
   && down.indexOf("if (inSelRoom) {") > down.indexOf("mode: 'beltpress'") && down.indexOf("if (inSelRoom) {") < down.indexOf("mode: 'boxpress'")
