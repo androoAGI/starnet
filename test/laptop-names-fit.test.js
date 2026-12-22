@@ -140,10 +140,11 @@ function strip(s) {
   const tall = px(button, 'font-size') * parseFloat(page.value(button, 'line-height')) + edge('top') + edge('bottom');
   const cut = /^inset\((.*)\)$/.exec(page.value(box, 'clip-path') || ''), clip = cut && split(cut[1], /\s/).map(x => -page.length(box, x));
   return {
-    room, tall, height: page.px(box, 'height'), wraps: page.value(box, 'flex-wrap') === 'wrap', second: tall + px(box, 'row-gap'),
+    room, tall, stacked: page.value(box, 'flex-direction') === 'column', height: page.px(box, 'height'), wraps: page.value(box, 'flex-wrap') === 'wrap', second: tall + px(box, 'row-gap'),
     clip: clip && { top: clip[0], side: clip[1] ?? clip[0], bottom: clip[2] ?? clip[0] },   // how far past its edges it is drawn; null = not cut
     lay(k, note = 'pinned') {
       const name = k * letter(button) + frame, left = room - name - px(box, 'column-gap');
+      if (this.stacked) return { name, need: note.length * letter(word), drawn: this.height == null ? room : 0 };   // a line of its own
       const waits = this.wraps && px(word, 'flex-basis') > left + near;
       return { name, need: note.length * letter(word), drawn: waits ? 0 : Math.max(0, left) };
     }
@@ -159,6 +160,11 @@ for (const [text, chat] of [[115, 0], [100, 0], [115, 360]]) {
   A.eq(cut, [], where + ': the name is whole, and "pinned" is whole or not there');
   for (const k of [4, 7]) A.ok(s.lay(k).drawn >= s.lay(k).need, where + ': a name of ' + k + ' letters has "pinned" beside it, whole');
   A.ok(s.wraps && s.clip && s.height === s.tall && s.second >= s.height + s.clip.bottom, where + ': a word with no room waits on a line below the strip, out of sight');
+}
+// A larger window has room for two lines: the word stands under the name there, so the longest name cannot cut it.
+for (const [w, h] of [[1441, 881], [1800, 1125], [1920, 1080], [2560, 1440]]) for (const text of [100, 115, 150]) {
+  const s = strip(station({ w, h, text })), at = s.lay(18);
+  A.ok(s.stacked && !s.wraps && s.height == null && !s.clip && at.drawn >= at.need, 'COMMS at ' + w + 'x' + h + ', TEXT SIZE ' + text + ': "pinned" is whole on its own line under a name of 18 letters');
 }
 {
   const s = strip(station());
