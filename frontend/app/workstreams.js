@@ -462,21 +462,21 @@
   // stored project root; entering another project must never silently re-anchor a session.
   function startSession(opts) {
     opts = opts || {};
-    const cur = active();
+    const cur = active(), blank = w => isUntouched(w, opts.roomId || null) && !hasUnsent(w);
     const scoped = Object.prototype.hasOwnProperty.call(opts, 'projectRoot');
     const wantedRoot = scoped && opts.projectRoot != null ? String(opts.projectRoot) : null;
     const room = opts.roomId || null;
     const sameScope = !scoped || ((cur && cur.projectRoot) || null) === wantedRoot;
-    if (opts.reuseActive !== false && isUntouched(cur, room) && sameScope && (!room || (cur.id !== generalId && cur.agentId === opts.agentId))) return cur;
+    if (opts.reuseActive !== false && blank(cur) && sameScope && (!room || (cur.id !== generalId && cur.agentId === opts.agentId))) return cur;
     /* …and an untouched blank already in the rail, just not the open one, is the same blank line (org live walk 10-14:
        +NEW from another session minted a SECOND empty 'New session' row beside it). Same untouched test, same scope rule
        — scoped: the exact stored root; unscoped (+NEW on the sessions rail): an unanchored blank only. Never the General
        home (its own row, not a 'New session'), a worker's hidden thread or an automation's session. The newest wins and
        is focused here, exactly as create() focuses a fresh one (activate:false leaves the focus to the caller). */
     if (opts.reuseActive !== false) {
-      const blank = ws.filter(w => w !== cur && w.id !== generalId && !w.worker && !w.parentStreamId && !w.automation
-        && isUntouched(w, room) && ((w.projectRoot || null) === wantedRoot) && (!opts.agentId || (w.agentId || 'agent') === opts.agentId)).pop();
-      if (blank) { if (opts.activate !== false) switchTo(blank.id); return blank; }
+      const free = ws.filter(w => w !== cur && w.id !== generalId && !w.worker && !w.parentStreamId && !w.automation
+        && blank(w) && ((w.projectRoot || null) === wantedRoot) && (!opts.agentId || (w.agentId || 'agent') === opts.agentId)).pop();
+      if (free) { if (opts.activate !== false) switchTo(free.id); return free; }
     }
     return create(null, opts);
   }
@@ -493,6 +493,11 @@
       && (!w.deliverables || w.deliverables.length === 0)
       && !(+c.tokens || +c.usd || +c.calls);
   }
+  // …and a chat that holds something of yours not sent yet (words, files) is not a free one either, however untouched its record is: it keeps
+  // its agent, and nothing clears it away. What the message box holds is composer.js's to know; it tells this store.
+  let unsent = () => false;
+  function watchUnsent(fn) { unsent = fn; }
+  function hasUnsent(w) { return !!w && unsent(w.id); }
   // ADOPT a workstream with a CALLER-CHOSEN id (idempotent): if one already exists with opts.id it is
   // keeps its content and adopts only missing thread metadata; otherwise a new record is minted WITHOUT stealing the active
   // stream (never sets activeId — the caller decides whether to focus it). This is the seam the autosessions
@@ -659,7 +664,7 @@
     return !!kind && kind !== 'stopped' && kind !== 'succeeded';
   }
   function isRoutineReceipt(w) {
-    if (!w || typeof w.id !== 'string' || w.id.indexOf(CRON_PREFIX) !== 0 || w.id === generalId || w.id === activeId) return false;
+    if (!w || typeof w.id !== 'string' || w.id.indexOf(CRON_PREFIX) !== 0 || w.id === generalId || w.id === activeId || hasUnsent(w)) return false;
     const auto = automationOf(w);
     if (!auto || auto.kind !== 'routine') return false;
     if (w.pinned || w.titleAuto === false || w.lane === 'shipped' || w.projectRoot || w.worker === true || w.parentStreamId) return false;
@@ -1269,7 +1274,7 @@
     init, reset, serialize, all, list, search, searchIncomplete, setConnectorHandoff, connectorHandoff, automationOf, railGroups,
     exportConversation, clearConversation, attachmentRefs, attachmentInUse, runIdsOf,
     previewArchive, archivePreview, canUndo, undoLast,
-    create, editTask, TASK_MAX, startSession, isUntouched, adopt, get, active, activeId: getActiveId, generalId: getGeneralId, isHidden, homeOf, titleOf,
+    create, editTask, TASK_MAX, startSession, isUntouched, watchUnsent, hasUnsent, adopt, get, active, activeId: getActiveId, generalId: getGeneralId, isHidden, homeOf, titleOf,
     switch: switchTo, rename, setAgent, setLane, setProjectRoot, pin, archive, del, drop, removeByAgent, isDeleted, touch, markUnread, markRead, unread: isUnread,
     pruneRoutineSessions, isRoutineReceipt, awaitsCommander, ROUTINE_KEEP,
     autoTitle, retitle, deriveTitle, needsModelTitle, isLowSignal, titleBasis,

@@ -1434,7 +1434,7 @@ const Chat = (() => {
       window.__chatLinkStatusTimer = setInterval(() => { try { if (!isBusy()) syncStatus(); } catch (_) {} }, 3000);
     }
     attachInput = el('chat-attach-input'); attachStrip = el('chat-attach-strip');
-    Composer.connect({ input, agent: attachAgentId, files: () => pendingAtts, set: list => { pendingAtts = list; renderAttachStrip(); }, changed: () => { closeSlash(); autoGrowInput(); }, say: sendSpoken });   // each chat keeps its own words and files; load() puts its box on screen
+    Composer.connect({ input, agent: attachAgentId, files: () => pendingAtts, set: list => { pendingAtts = list; renderAttachStrip(); }, changed: () => { closeSlash(); autoGrowInput(); }, say: sendSpoken, waiting: id => queued.has(id) || heldBack.has(id) });   // each chat keeps its own words and files; load() puts its box on screen
     if (log) {
       if (typeof ResizeObserver !== 'undefined' && !log.__liveResize) {
         log.__liveResize = new ResizeObserver(followLiveResize);
@@ -11594,7 +11594,7 @@ const Chat = (() => {
   const SERVER_SLASH_DOORS = { routine: ['▸ SCHEDULES', 'routines'], away: ['▸ AWAY WORK', 'away'] };
   let lastSaid = null;
   async function dispatchSlash(item, rawInput) {
-    const ws = activeWs;
+    const ws = activeWs, answered = ws && typeof Composer !== 'undefined' ? Composer.asking(ws.id) : () => {};
     lastSaid = null;
     try {
       const r = await fetch('/api/slash/dispatch', {
@@ -11622,7 +11622,7 @@ const Chat = (() => {
       if (door) automateDoor(lastSaid, door[0], door[1]);
       lastSaid = null;
       return ok;
-    } catch (_) { slashDispatchRefusal = null; return false; }
+    } catch (_) { slashDispatchRefusal = null; return false; } finally { answered(); }
   }
   let slashDispatchRefusal = null;
   // the palette's command list is cached per gear set; installing, removing or switching a skill changes it, so the

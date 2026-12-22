@@ -12,7 +12,8 @@
 const Composer = (() => {
   const boxes = new Map();         // chat id -> { text, files } while that chat is off screen
   let view = null, shown = null;   // the screen, and the id of the chat whose box is on it
-  let spoken = '';                 // what dictation shows in the box while you talk: a preview, never a draft
+  let take = null, spoken = '';    // where the mic was opened last, and what dictation shows in the box while you talk: a preview, never a draft
+  const asked = [];                // chats with a command the station is still answering
 
   const box = id => { if (!boxes.has(id)) boxes.set(id, { text: '', files: [] }); return boxes.get(id); };
   const files = id => id === shown && view ? view.files() : box(id).files;
@@ -21,7 +22,8 @@ const Composer = (() => {
   const freePreview = f => { if (f.localUrl) { try { URL.revokeObjectURL(f.localUrl); } catch (_) {} f.localUrl = ''; } };
 
   /* view = { input, agent(), files() -> the staged list, set(list) puts another list on screen, changed() after the text moved,
-     say(text) sends spoken words in the chat on screen -> false when they did not go }.
+     say(text) sends spoken words in the chat on screen -> false when they did not go, waiting(id) -> messages of that chat not
+     delivered yet }.
      COMMS connects again on every entry (a reconnect too): what was on screen is put away first, so nothing is lost and
      nothing is carried into the chat that opens. A chat the station no longer has takes its box with it. */
   function connect(next) {
@@ -29,7 +31,17 @@ const Composer = (() => {
     view = next; shown = null;
     for (const id of [...boxes.keys()]) if (!chat(id)) boxes.delete(id);
     view.set([]);
+    Workstreams.watchUnsent(holds);
   }
+  /* Does this chat hold anything of yours that has not gone: words, files, a message waiting its turn, a command the station is
+     answering, words still being heard? Then it is not a blank one, and it stays with the agent it is with. */
+  function holds(id) {
+    const text = id === shown ? view.input.value : (boxes.get(id) || { text: '' }).text;
+    return !!(text.trim() || (id === shown || boxes.has(id)) && files(id).length || view.waiting(id) || asked.includes(id)
+      || take && take.id === id && Voice.isListening() || typeof VoiceLive !== 'undefined' && VoiceLive.isActive() && VoiceLive.boundSessionId() === id);
+  }
+  // -> call it once the station has answered
+  function asking(id) { asked.push(id); return () => { asked.splice(asked.indexOf(id), 1); }; }
   function keep() {
     if (!view || !shown) return;
     for (const f of view.files()) if (!f.agent) f.agent = (chat(shown) || {}).agentId;   // one that came back from the queue
@@ -59,7 +71,9 @@ const Composer = (() => {
   }
   const nameOf = ws => (typeof App !== 'undefined' && App.sessionDisplayName && App.sessionDisplayName(ws)) || Workstreams.titleOf(ws);
   /* DICTATION. The words are worked out for a second or two after you stop talking: they go to the chat the mic was started in
-     (id). If it is on screen they are sent there; else they wait in its box, and a notice opens it. -> true when they were sent. */
+     (listen -> its id). If it is on screen they are sent there; else they wait in its box, and a notice opens it. -> true when
+     they were sent. */
+  function listen() { return (take = home()); }
   function heard(id, text) {
     if (id === shown && view.say(text)) return true;
     const ws = chat(id);
@@ -199,6 +213,6 @@ const Composer = (() => {
     });
   }
 
-  return { connect, show, put, back, heard, hearing, move, sent, drop, home, attach, prune };
+  return { connect, show, put, back, asking, listen, heard, hearing, move, sent, drop, home, attach, prune };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = Composer;

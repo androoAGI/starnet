@@ -2037,7 +2037,7 @@ const Voice = (() => {
     pendingListen = null;   // this actual take supersedes any earlier delayed click
     listening = true; sentThisListen = false; discarding = false; takeErr = false; setMicState(true);
     dictShown = '';   // fresh listen: dictation has written nothing yet — a typed draft in the box stays untouchable
-    dictHome = !coordinator && typeof Composer !== 'undefined' ? Composer.home() : null;
+    dictHome = !coordinator && typeof Composer !== 'undefined' ? Composer.listen() : null;
     savedStatus = currentStatusText();
     setStatus(convoMode ? 'voice mode — listening…' : 'recording — click the mic when finished');
     if (typeof SFX !== 'undefined') SFX.open();
