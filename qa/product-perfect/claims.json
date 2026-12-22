@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "910ba1db5de0af7c4b30e12b14f6d98bbb65cf7f",
+    "sourceCommit": "b6fdcf646d10e88512cdd16a86c10231c56f20e6",
     "pathSetSha256": "3f511e62ad38a2ca8939d75526cc0b5bd5dfb23166d2ea7abe4545372d2c4c29",
     "files": [
       {
@@ -3660,8 +3660,8 @@
       },
       {
         "path": "frontend/app/windows/logbook.js",
-        "bytes": 15797,
-        "sha256": "057bf12c7bf89a5de65e4de8a091009469ca84d3336bfabcef66233dcfab50d2"
+        "bytes": 15811,
+        "sha256": "12e433e4b0c4ea18acdab2e538cf66b73b888a0720587bbc87705efe348d0496"
       },
       {
         "path": "frontend/app/windows/loops.js",
@@ -3700,8 +3700,8 @@
       },
       {
         "path": "frontend/app/workactivity.js",
-        "bytes": 4160,
-        "sha256": "9fe54713c4385469a2f0b0cfcf42d1b44d8a2ff962b1164d9023a295851ce324"
+        "bytes": 4189,
+        "sha256": "c4f7fb8a48474248e1aa5151c209d8fa5e8972950bbfbf9b977685d20f64c7a7"
       },
       {
         "path": "frontend/app/workflowapps.js",
@@ -3765,8 +3765,8 @@
       },
       {
         "path": "frontend/app/workroutes.js",
-        "bytes": 20038,
-        "sha256": "8caebc6803d13c583376f0169f0d211b15c30083243f692f2beeb358627f7284"
+        "bytes": 20362,
+        "sha256": "890638b6772231e891b5eba3bf11c5dffe9ad56846cc3628345666bbe439db46"
       },
       {
         "path": "frontend/app/workshopstore.js",
