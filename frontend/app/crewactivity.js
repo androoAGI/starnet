@@ -4,6 +4,15 @@ const CrewActivity = (() => {
   'use strict';
   const rank = { needs:0, working:1, connecting:1, failed:2, ready:2, new:2, read:3 };
   const limit = 2;
+  // The one short word a wait wears at the right edge of its row, from the station's own label for it.
+  const WORDS = [[/ to review$/i,'Review'],[/stopped$/i,'Stopped'],[/did not finish$/i,'Unfinished'],[/failed$/i,'Failed'],
+    [/(question|reply needed)$/i,'Question'],[/^approval/i,'Approval']];
+  function tagOf(label) {
+    const hit=WORDS.find(([re])=>re.test(label));
+    return hit ? hit[1] : label && label.length<=11 ? label : 'Waiting';
+  }
+  // An agent stopped mid-run for its answer, on a timer. A finished build or a held job waits as long as it likes.
+  const urgent = new Set(['approval','question','group','stepin']);
 
   function resultState(w, state) {
     if (state.attn) return 'needs';
@@ -40,7 +49,8 @@ const CrewActivity = (() => {
       const title = w ? App.sessionDisplayName(w) : q.rail?.text || q.where || label;
       const detail = q.rail?.verb || q.what || label;
       if (wsId) decisions.add(wsId);
-      add(owner, {key:'need:'+q.key, need:q.key, wsId, title, detail, label,
+      // "Review" beside a build's name is the whole message: "keep or discard" under each one only repeats it.
+      add(owner, {key:'need:'+q.key, need:q.key, wsId, title, detail, label, tag:tagOf(label), said:q.kind==='build', urgent:urgent.has(q.kind),
         state:/failed$/i.test(label) ? 'failed' : 'needs', at:q.since});
     }
     const covered = new Set(decisions);
@@ -52,7 +62,7 @@ const CrewActivity = (() => {
       // A durable chat can host more than one run. Match the job to its own receipt.
       if (w && (!job.runId || w.runIds?.at(-1) === job.runId || Channels.runIdOf(wsId) === job.runId || !Channels.isBusy(wsId) && !w.runIds?.length)) covered.add(wsId);
       add(shown.has(job.agentId) ? job.agentId : 'agent',
-        {...job, key:'work:'+job.key, job:job.key, wsId});
+        {...job, key:'work:'+job.key, job:job.key, wsId, ...(job.state==='needs' ? {tag:tagOf(job.word || '')} : {})});
     }
     for (const w of sessions) {
       if (covered.has(w.id)) continue;
@@ -62,8 +72,9 @@ const CrewActivity = (() => {
       // A group and its delegated workers share one visible conversation.
       const owner = shown.has(aid) ? aid : agents.find(id => App.railHasAgent(w,id));
       if (!owner) continue;
-      add(owner,{key:'chat:'+w.id, wsId:w.id, title:App.sessionDisplayName(w), state:kind,
-        detail:ContextStrip.detail(w,needs), at:w.lastActiveAt});
+      const detail=ContextStrip.detail(w,needs);
+      add(owner,{key:'chat:'+w.id, wsId:w.id, title:App.sessionDisplayName(w), state:kind, detail, at:w.lastActiveAt,
+        ...(kind==='needs' ? {tag:tagOf(state.meta || ''), said:detail===state.meta, urgent:true} : {})});
     }
     for (const rows of groups.values()) rows.sort((a,b)=>rank[a.state]-rank[b.state] ||
       (a.state==='needs' ? 0 : (b.at||0)-(a.at||0)));
@@ -83,8 +94,10 @@ const CrewActivity = (() => {
     const rows=full?list:list.slice(0,limit);
     const rest=list.slice(limit), count=rest.length;
     const same=count && rest.every(r=>r.state===rest[0].state);
-    const label=same && ({needs:' waiting',working:' working',ready:' ready',new:' new'})[rest[0].state];
-    return {rows, more:!count ? '' : full ? 'Show fewer' : '+'+count+' more'+(label || '')};
+    const label=same && ({needs:' waiting',working:' working',failed:' failed',ready:' ready',new:' new'})[rest[0].state];
+    // "12 new" is all of them; with a new one already in view above, the rest are "12 more new".
+    const beside=label && list.slice(0,limit).some(r=>r.state===rest[0].state);
+    return {rows, more:!count ? '' : count+(label && !beside ? '' : ' more')+(label || '')};
   }
-  return {collect, page, resultState};
+  return {collect, page, resultState, limit};
 })();

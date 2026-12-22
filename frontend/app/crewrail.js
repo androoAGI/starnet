@@ -361,7 +361,7 @@ const CrewRail = (() => {
     target.scrollIntoView({block:'nearest'});
   }
   function key(e) {
-    const activity=e.target.closest('[data-cf=activity]');
+    const activity=e.target.closest('[data-cf=activity],.cf-peek [data-cf=older]');
     if(activity) {activityKey(e,activity);return;}
     const group=e.target.closest('.cf-drawer');
     if(group && ['ArrowDown','End','ArrowUp'].includes(e.key) && e.target.matches('.ws-row')) {
@@ -442,7 +442,10 @@ const CrewRail = (() => {
     root.firstChild.append(more,bench);
     const feed=document.createElement('div');
     feed.className='cf-page cf-activity';feed.hidden=true;page.before(feed);
-    const entry={root,page,more,bench,feed,items:[]};
+    // What the disclosure reveals unfolds below it, so the key that opened it is still under the pointer to close it.
+    const rest=document.createElement('div');
+    rest.className='cf-page cf-activity cf-rest';rest.hidden=true;more.after(rest);
+    const entry={root,page,more,bench,feed,rest,items:[]};
     stack.append(root);drawers.set(id,entry);
     return entry;
   }
@@ -484,6 +487,7 @@ const CrewRail = (() => {
         // A settled chat shows one line: its preview rides the hover tip.
         ' title="'+esc(chatTip(App.sessionDisplayName(w),text))+'">'+
         '<span class="'+state.dot+'"></span><span class="ws-title">'+esc(App.sessionDisplayName(w))+'</span>'+
+        (d.tags?.has(w.id)?'<span class="cf-state">'+esc(d.tags.get(w.id))+'</span>':'')+
         (w.pinned?'<span class="ws-pin">'+RailIcons.svg('pin')+'</span>':'')+
         '<span class="ws-meta">'+esc(state.meta)+'</span><span class="ws-kebab" title="Session actions"></span>'+
         (text?'<span class="cf-detail">'+esc(text)+'</span>':'')+'</button>';
@@ -532,14 +536,22 @@ const CrewRail = (() => {
     if(e.altKey || e.ctrlKey || e.metaKey) return;
     const keys=['ArrowUp','ArrowDown','Home','End','ArrowLeft'];
     if(!keys.includes(e.key)) return;
-    const list=Array.from(b.parentNode.children), index=list.indexOf(b);
+    // One walk through the tray, in the order it is read: the rows, their disclosure, what it revealed.
+    const list=Array.from(b.closest('.cf-clip').querySelectorAll('[data-cf=activity],[data-cf=older]:not([hidden])')), index=list.indexOf(b);
     const head=rowFor(b.closest('.cf-drawer').dataset.owner);
     e.preventDefault();
     if(e.key==='ArrowLeft' || (index===0 && e.key==='ArrowUp')) head?.focus();
-    else if(e.key==='ArrowDown' && index===list.length-1) {
-      const more=b.closest('.cf-clip').querySelector('[data-cf=older]:not([hidden])');
-      if(more) more.focus();
-    } else list[e.key==='Home'?0:e.key==='End'?list.length-1:index+(e.key==='ArrowUp'?-1:1)]?.focus();
+    else list[e.key==='Home'?0:e.key==='End'?list.length-1:index+(e.key==='ArrowUp'?-1:1)]?.focus();
+  }
+  // One word for a row wherever it stands: what a wait wants, or how its work stands.
+  const words={working:'Live',connecting:'Connecting',ready:'Ready',new:'New',needs:'',failed:'Failed',read:''};
+  function wordOf(r) {
+    // Live work wears its running clock, as the chat's own row does. The rail's one-second beat keeps it moving.
+    if(r.state==='working' && !r.job && r.wsId) {
+      const w=Workstreams.get(r.wsId), state=w && App.railRowState(w);
+      if(state?.busy && state.meta) return state.meta;
+    }
+    return (r.state==='needs'?r.tag || r.label:(r.state==='ready' || r.state==='failed') && r.word) || words[r.state] || '';
   }
   function activityRows(d,group) {
     const {items,open}=group;
@@ -549,7 +561,10 @@ const CrewRail = (() => {
     d.root.classList.toggle('cf-peek',!open);
     d.page.hidden=!open;
     d.bench.hidden=!open;
+    // At rest the first rows stand above the disclosure. In full history every one of them stands above the chats.
+    const cut=open?data.rows.length:CrewActivity.limit;
     d.feed.hidden=!data.rows.length;
+    d.rest.hidden=data.rows.length<=cut;
     if(!open) {
       if(!data.more) d.extra=false;
       d.more.hidden=!data.more;
@@ -557,9 +572,8 @@ const CrewRail = (() => {
       d.more.setAttribute('aria-expanded',String(!!d.extra));
     }
     // Patch by identity. A heartbeat or changing tool label cannot replace a pressed key.
-    const old=new Map(Array.from(d.feed.children,b=>[b.dataset.activity,b]));
-    const focus=d.feed.contains(document.activeElement) && document.activeElement;
-    const meta={working:'Live',connecting:'Connecting',ready:'Ready',new:'New',needs:'',failed:'Failed',read:''};
+    const old=new Map([...d.feed.children,...d.rest.children].map(b=>[b.dataset.activity,b]));
+    const focus=[d.feed,d.rest].some(f=>f.contains(document.activeElement)) && document.activeElement;
     data.rows.forEach((r,i)=>{
       let b=old.get(r.key);
       if(!b) {
@@ -569,7 +583,8 @@ const CrewRail = (() => {
       }
       old.delete(r.key);
       const selected=!!r.selected || (open && anchor?.id===group.id && anchor.key===r.key);
-      const dot=({needs:'needsyou',ready:'unseen',new:'unseen',read:'seen'})[r.state] || r.state;
+      // The fast beat belongs to an ask on a timer. A build waiting for its review keeps a steady lamp.
+      const dot=({needs:r.urgent?(r.tag==='Approval'?'needsyou approval':'needsyou reply'):'needsyou filed',ready:'unseen',new:'unseen',read:'seen'})[r.state] || r.state;
       const cls='ws-row'+(selected?' sel':'')+(r.state==='needs'?' attn':'');
       if(b.className!==cls) b.className=cls;
       if(selected) b.setAttribute('aria-current','true'); else b.removeAttribute('aria-current');
@@ -578,15 +593,18 @@ const CrewRail = (() => {
       const detail=r.detail && r.detail!==r.title && !generic?r.detail:'';
       const terse=r.state==='needs'||r.state==='working'||r.state==='failed';
       setText(b.children[1],r.title);
-      const said=r.state==='ready'||r.state==='failed'?r.word || meta[r.state]:meta[r.state];
-      setText(b.children[2],said || '');
-      setText(b.children[3],terse?detail || r.label || (r.state==='needs'?'Review':''):'');
+      // The right edge says one thing: what a wait wants, how work stands, or how old a settled chat is (its lamp says it is new).
+      const settled=r.state==='new'||r.state==='read';
+      const word=wordOf(r);
+      setText(b.children[2],settled?App.railRelTime(Workstreams.get(r.wsId)?.lastActiveAt || r.at):word);
+      setText(b.children[3],terse && !r.said && detail!==word?detail:'');
       b.children[3].hidden=!b.children[3].textContent;
-      const label=[r.title,r.label || said,detail].filter(Boolean).join(' · ');
+      // Spoken, a live chat is "Live": a name that changed every second would be read out every second.
+      const label=[r.title,r.label || (r.state==='working' ? words.working : word),detail].filter(Boolean).join(' · ');
       if(b.getAttribute('aria-label')!==label) b.setAttribute('aria-label',label);
-      if(!terse || r.label || detail.length>22) setChatTip(b,r.title,detail);
-      else { b.removeAttribute('title'); b.removeAttribute('data-tip'); }
-      if(d.feed.children[i]!==b) d.feed.insertBefore(b,d.feed.children[i] || null);
+      setChatTip(b,r.title,detail);
+      const feed=i<cut?d.feed:d.rest, at=i<cut?i:i-cut;
+      if(feed.children[at]!==b) feed.insertBefore(b,feed.children[at] || null);
     });
     for(const b of old.values()) b.remove();
     if(focus && document.activeElement!==focus) (focus.isConnected?focus:rowFor(group.id))?.focus({preventScroll:true});
@@ -611,7 +629,7 @@ const CrewRail = (() => {
       d.root.style.order=group.index;
       const label='Session Overview for '+name(id);
       if(d.bench.getAttribute('aria-label')!==label) d.bench.setAttribute('aria-label',label);
-      d.linked=group.linked;
+      d.linked=group.linked;d.tags=group.tags;
       activityRows(d,group);
       if(group.open && id!==host && !mode) {preview(d,group.mine,needs);fold(d);}
       d.root.inert=false;
@@ -739,7 +757,9 @@ const CrewRail = (() => {
       // expose one disclosure and its tray to assistive technology.
       // In full history, linked chats already have a row. Keep independent Work and
       // station decisions accessible in the same tray, with their original destinations.
-      const linked=new Map();
+      const linked=new Map(), tags=new Map();
+      // Opening the agent keeps the word a waiting chat wore while it was folded. Live and settled ones say their own time.
+      for(const item of work) if(!item.job && item.wsId && !tags.has(item.wsId) && item.state==='needs') tags.set(item.wsId,wordOf(item));
       const items=open?work.filter(item=>{
         if(item.job || !mine.some(w=>w.id===item.wsId) || linked.has(item.wsId)) return true;
         if(item.need) linked.set(item.wsId,item);
@@ -755,7 +775,7 @@ const CrewRail = (() => {
         const tray=drawer(id).root;
         tray.setAttribute('aria-label',(open?'Chats with ':'Updates from ')+name(id));
         row.setAttribute('aria-controls',tray.id);
-        group.set(id,{id,mine,index:n*2+1,items,open,linked});
+        group.set(id,{id,mine,index:n*2+1,items,open,linked,tags});
       } else row.removeAttribute('aria-controls');
     });
     paintDrawers(group,selected,needs);
@@ -781,6 +801,11 @@ const CrewRail = (() => {
         const text=model.detail(w,needs);
         setText(detail,text);detail.hidden=!text;
         setChatTip(row,Workstreams.titleOf(w),text);
+        // A chat that waits on the Commander or is at work says so here too, in the place of its age.
+        const tag=drawers.get(focused)?.tags?.get(w.id) || '', title=row.querySelector('.ws-title');
+        let state=row.querySelector('.cf-state');
+        if(!state && tag && title) {state=document.createElement('span');state.className='cf-state';title.after(state);}
+        if(state) setText(state,tag);
         // The file preview can already include this exact relative time.
         const age=row.querySelector('.ws-meta')?.textContent;
         row.classList.toggle('cf-stamped',!!age && text.endsWith(' · '+age));

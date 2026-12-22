@@ -344,14 +344,76 @@ ok(rows.every(r=>!r.classList.folded),'older chats open in place');
   eq(second.rows.filter(x=>x.selected).map(x=>x.need),['ask:b'],'only the exact question stays selected');
   const p=activity.page(list);
   eq(p.rows.length,2,'two rows at rest');
-  eq(p.more,'+1 more ready','more includes the work remaining');
-  eq(activity.page(list,null,true).rows.length,3,'overflow shows all outstanding work');
+  eq(p.more,'1 ready','the disclosure names what is folded');
+  eq([activity.page(list,null,true).rows.length,activity.page(list,null,true).more],[3,'1 ready'],'overflow shows all outstanding work, under the same words');
+  const news=n=>Array.from({length:n},(_,i)=>({key:'n'+i,state:'new'}));
+  eq([activity.page([list[0],list[1],...news(12)]).more,activity.page(news(14)).more,activity.page([...news(2),list[1],list[2]]).more,activity.page(list.slice(0,2)).more],
+    ['12 new','12 more new','2 more',''],'"12 new" only when every new chat is folded; a mix is just "more"; nothing folded says nothing');
+  // One short word per wait, and only an ask on a timer beats.
+  const waits=[{key:'b',kind:'build',aid:'luna',wsId:null,what:'built "Shop": keep or discard it',rail:{verb:'keep or discard',text:'Shop'}},
+    {key:'a',kind:'approval',aid:'luna',wsId:null,what:'wants to run a command'},{key:'w',kind:'failed',aid:'luna',wsId:null,what:'did not finish'}];
+  const labels={build:'Build to review',approval:'Approval',failed:'Work did not finish'};
+  ctx.NeedsYou.kindLabel=q=>labels[q.kind] || q.kind;
+  eq(rows({needs:waits,sessions:[]}).get('luna').map(r=>[r.need,r.tag,!!r.said,r.urgent]),
+    [['b','Review',true,false],['a','Approval',false,true],['w','Unfinished',false,false]],'a build says Review once and keeps a steady lamp; a live ask keeps its own line and its beat');
+  ctx.NeedsYou.kindLabel=q=>q.kind;
   const active={...list[1],slot:1};
   const after=activity.page([list[0],list[2]],active);
   eq(after.rows[1].wsId,'current','held until leaving after a completion');
   eq(after.rows[1].state,'read','no lingering working label');
   eq(activity.page([list[0],list[2]]).rows[1].wsId,'print','next outstanding file takes the slot');
   ok(!railSource.includes("button('needs',"),'no separate Crew inbox control');
+}
+
+/* THE DROP-DOWN (Andrew 12-22: "we need a better drop down for the sessions"). What it reveals unfolds below its key, so the key
+   never leaves the pointer; a row that moves across it is the same element; every row says one word or its age. */
+{
+  const {fnBody}=require('./_assert.js');
+  class El {
+    constructor(){this.children=[];this.dataset={};this.attrs={};this.className='';this.textContent='';this.hidden=false;
+      const on=new Set();this.classList={toggle:(k,f)=>f?on.add(k):on.delete(k),contains:k=>on.has(k)};}
+    set innerHTML(html){this.children=[...html.matchAll(/<span class="([^"]*)"/g)].map(m=>Object.assign(new El(),{className:m[1],parent:this}));}
+    get firstChild(){return this.children[0];}
+    get isConnected(){return true;}
+    setAttribute(k,v){this.attrs[k]=v;} removeAttribute(k){delete this.attrs[k];} getAttribute(k){return this.attrs[k];} hasAttribute(k){return k in this.attrs;}
+    contains(n){return n===this || this.children.some(c=>c.contains(n));}
+    remove(){if(this.parent){const p=this.parent;p.children.splice(p.children.indexOf(this),1);this.parent=null;}}
+    insertBefore(n,ref){n.remove();this.children.splice(ref?this.children.indexOf(ref):this.children.length,0,n);n.parent=this;}
+    focus(){doc.activeElement=this;}
+  }
+  const doc={activeElement:null,createElement:()=>new El()};
+  const page=load('crewactivity','CrewActivity',{});
+  const words=railSource.match(/const words=\{[^}]*\};/)[0];
+  let clock='';
+  const paint=new Function('document','CrewActivity','App','Workstreams','setText','setChatTip','rowFor','let anchor=null;'+words+fnBody(railSource,'function wordOf(')+
+    fnBody(railSource,'function activityRows(')+'return activityRows;')(doc,page,{railRelTime:t=>t+'m',railRowState:()=>({busy:!!clock,meta:clock})},{get:id=>id==='live'?{id}:null},(n,v)=>{n.textContent=v;},(b,t)=>{b.tip=t;},()=>null);
+  const d={root:new El(),page:new El(),more:new El(),bench:new El(),feed:new El(),rest:new El(),items:[],extra:false};
+  const items=[{key:'q',state:'needs',title:'Shop',tag:'Review',said:true,detail:'keep or discard'},{key:'l',state:'working',title:'Prices',detail:'reading a page'},
+    {key:'a',state:'new',title:'Brief',at:4},{key:'b',state:'new',title:'Plan',at:9}];
+  const see=f=>f.children.map(b=>[b.dataset.activity,b.children[2].textContent,b.children[3].textContent]);
+  paint(d,{id:'luna',items,open:false});
+  eq([see(d.feed),d.rest.hidden,d.more.textContent,d.more.attrs['aria-expanded']],[[['q','Review',''],['l','Live','reading a page']],true,'2 new','false'],'at rest: two rows, one word each, then what is folded');
+  ok(/needsyou filed/.test(d.feed.children[0].firstChild.className),'a build waiting for its review does not blink');
+  {
+    // A live chat wears its running clock, as its own row does; spoken, it is still "Live". An ask says which kind it is.
+    const e={root:new El(),page:new El(),more:new El(),bench:new El(),feed:new El(),rest:new El(),items:[],extra:false};
+    const asks=[{key:'y',state:'needs',urgent:true,title:'Clean',tag:'Approval',label:'Approval needed'},{key:'z',state:'working',title:'Prices',wsId:'live'}];
+    const row=()=>[e.feed.children[1].children[2].textContent,e.feed.children[1].attrs['aria-label']];
+    clock='1:14';paint(e,{id:'luna',items:asks,open:false});const first=row();
+    clock='1:15';paint(e,{id:'luna',items:asks,open:false});
+    eq([first,row(),/needsyou approval$/.test(e.feed.children[0].firstChild.className)],[['1:14','Prices · Live'],['1:15','Prices · Live'],true],'the clock runs in place and is not read out every second');
+    clock='';paint(e,{id:'luna',items:[{...asks[0],tag:'Question',label:'Reply needed'},asks[1]],open:false});
+    eq([row()[0],/needsyou reply$/.test(e.feed.children[0].firstChild.className)],['Live',true],'no clock yet: the word stands in for it, and a question has its own mark');
+  }
+  d.extra=true;paint(d,{id:'luna',items,open:false});
+  eq([see(d.feed).map(r=>r[0]),see(d.rest),d.rest.hidden,d.more.textContent,d.more.attrs['aria-expanded']],[['q','l'],[['a','4m',''],['b','9m','']],false,'2 new','true'],
+    'open: the first rows and the key stay where they were, the rest unfolds under it with its age');
+  const brief=d.rest.children[0];brief.focus();
+  paint(d,{id:'luna',items:items.slice(1),open:false});
+  ok(d.feed.children[1]===brief && doc.activeElement===brief,'a row that moves above the key is the same element and keeps the keyboard');
+  paint(d,{id:'luna',items,open:true});
+  eq([d.feed.children.length,d.rest.children.length,d.rest.hidden],[4,0,true],'with the agent open every separate row stands above its chats');
+  ok(/more\.after\(rest\)/.test(railSource) && /page\.before\(feed\)/.test(railSource),'the tray reads rows, disclosure, then what it opened');
 }
 
 /* ESCAPE CLOSES THE THING ON TOP (0.17 sweep B3). The crew panel reads the key first (capture), so with a project, the room list or

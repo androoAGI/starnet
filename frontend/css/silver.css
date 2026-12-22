@@ -149,29 +149,8 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game.active {
 
   & #left.cf-on #cf-menu #ws-rail-search #ws-search::placeholder { letter-spacing: 0; }
 
-  /* Keep the active band flush with the glass and reserve the scrollbar. */
-  & #left.cf-on:not(.cf-browse) #cf-stack {
-    --cf-card-in: 0px;
-    padding-block: 0;
-    & #crew > .crew-row {
-      margin-block: 0 !important;
-      border-radius: 0 !important;
-      &:not(.filtering):not(.asking):not(:hover):not(:focus-visible) {
-        background: none !important; box-shadow: none !important;
-      }
-      & :is(.crew-name, .crew-status, .crew-step, .crew-room, .cf-count) { text-shadow: none; }
-    }
-    & :is(.cf-clip, .cf-page) { margin: 0; padding: 0; background: none; box-shadow: none; }
-    & :is(#ws-wrap #workstreams, .cf-page) > .ws-row {
-      border-radius: 0 !important;
-      & :is(.ws-title, .ws-meta, .cf-detail) { text-shadow: none !important; }
-      &:not(.attn).sel {
-        background: var(--vx-litg), linear-gradient(#fff3, transparent 48%),
-          linear-gradient(90deg, rgba(var(--ph-rgb), .43), rgba(var(--ph-rgb), .23)) !important;
-        & :is(.ws-title, .cf-detail, .ws-meta) { text-shadow: none !important; color: #fff !important; }
-      }
-    }
-  }
+  /* The agent cards are crew-metal.css's. Here their words only lose the older look's glow. */
+  & #left.cf-on:not(.cf-browse) #cf-stack #crew > .crew-row :is(.crew-name, .crew-status, .crew-step, .crew-room, .cf-count) { text-shadow: none; }
   & #left #crew .cf-crown, & #chat-panel #comms-resizer { filter: none; }
 
   /* Context is pinned directly above the scrolling transcript. Join their
@@ -228,14 +207,6 @@ html body.vx.screens-enhanced:not(.hud-mode):not(.vx-b) #screen-game.active {
   }
   & #chat-panel #comms-idbar:not(.ph-project) {
     background: linear-gradient(90deg, rgba(var(--ph-rgb), .13), transparent 68%);
-  }
-
-  /* A conversation stays selected when the sessions filter is cleared. */
-  & #left.cf-on:not(.cf-browse) #cf-stack #crew > .crew-row.selected:not(.filtering):not(.asking):not(:focus-visible) {
-    background: var(--vx-litg), linear-gradient(#ffffff12, transparent 48%),
-      linear-gradient(90deg, rgba(var(--ph-rgb), .29), rgba(var(--ph-rgb), .085)) !important;
-    box-shadow: inset 3px 0 var(--ph), inset 0 1px rgba(var(--ph-bright-rgb), .34),
-      inset 0 -1px rgba(var(--ph-rgb), .18) !important;
   }
 
   & #chat-panel #chat-inputrow {
