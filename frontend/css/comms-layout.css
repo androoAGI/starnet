@@ -341,6 +341,7 @@ html body.vx.glass-demo:not(.hud-mode):not(.vx-b) #screen-game.active #chat-pane
         &:is(:hover, :focus-visible) { background: rgba(var(--ph-rgb), .1) !important; }
       }
       & .cmsg-starter-title {
+        flex: 1 1 auto; min-width: 0;   /* the brackets are flex items too: unclaimed air spread the words and arrows apart, row by row */
         color: var(--focus-agent);
         letter-spacing: .02em;
         text-shadow: none;

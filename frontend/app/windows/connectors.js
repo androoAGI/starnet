@@ -253,11 +253,11 @@
       <div class="ext-workspace">
         <div class="ext-choices" aria-label="Add an extension">
           <button class="ext-choice" data-ext-editor="hook" aria-controls="hk-form" aria-expanded="false">
-            <span class="ext-choice-icon" aria-hidden="true">⌁</span>
+            <span class="ext-choice-icon" aria-hidden="true">${RailIcons.svg('terminal')}</span>
             <span><b>Run a command automatically</b><small>Choose when StarNet runs your script.</small></span><span aria-hidden="true">＋</span>
           </button>
           <button class="ext-choice" data-ext-editor="plugin" aria-controls="pl-form" aria-expanded="false">
-            <span class="ext-choice-icon" aria-hidden="true">⌘</span>
+            <span class="ext-choice-icon" aria-hidden="true">${RailIcons.svg('puzzle')}</span>
             <span><b>Create a plugin</b><small>Start with working code you can customize.</small></span><span aria-hidden="true">＋</span>
           </button>
         </div>
@@ -2062,7 +2062,7 @@
       kyListEl.innerHTML = list.length ? list.map(kyRow).join('')
         // an empty list is not a fault: calm words like the SERVICES empty state above, never the alarm-red .mc-detail (old-UI review 10-26 #7)
         : '<div class="ky-empty">No API keys yet. Pick a service in SERVICES, or add your own key below. ' +
-          '<button type="button" class="bb xs" data-ab-to="catalog">OPEN SERVICES</button></div>';
+          '<button type="button" class="es-cta" data-ab-to="catalog">⊞ OPEN SERVICES</button></div>';
     }
     body.querySelector('#ky-add').addEventListener('click', async () => {
       const name = (kyNameEl.value || '').trim(), key = (kyKeyEl.value || '').trim(), docsUrl = (kyDocsEl.value || '').trim();

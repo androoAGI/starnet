@@ -635,7 +635,7 @@ button:active {
    .empty-state that focuses the relevant existing input. Inherits the
    .btn hover bloom from section 2; just sizing + spacing here.
    ============================================================ */
-.empty-state .es-cta {
+:is(.empty-state, .ky-empty) .es-cta {
   margin-top: 10px; display: inline-block;
   background: transparent; color: var(--ph);
   border: 1px solid var(--ph-dim); border-radius: var(--r-sm);
@@ -646,7 +646,7 @@ button:active {
               box-shadow var(--t-fast) var(--ease-soft),
               color var(--t-fast) var(--ease-soft);
 }
-.empty-state .es-cta:hover {
+:is(.empty-state, .ky-empty) .es-cta:hover {
   border-color: var(--ph); color: var(--ph-bright);
   background: var(--ph-faint); box-shadow: 0 0 12px var(--ph-glow2);
 }

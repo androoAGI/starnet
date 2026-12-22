@@ -24,7 +24,7 @@
 @media (min-width: 861px) and (max-height: 880px), (min-width: 861px) and (max-width: 1440px) {
   /* ---- the two panel heads (CREW, COMMS) ---- */
   html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game :is(#left, #chat-panel) > h3 {
-    height: 32px !important; margin-top: 9px !important; margin-bottom: 3px !important;
+    height: 32px !important; margin-top: 12px !important; margin-bottom: 0 !important;   /* 12px clears the frame: at 9 it covered the capsule's top rim */
   }
   /* the CREW head centres its label by a line box as tall as the head (vector.css): it follows the head down */
   html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #left > h3 { line-height: 32px !important; }
@@ -121,7 +121,7 @@
      No z-index on the strip: it would trap the agent menu (z 90) under the transcript's cards. */
   @container (min-width: 440px) {
     html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #chat-panel > h3 { padding-right: 57% !important; }
-    html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #chat-panel #comms-idbar { margin: -35px 0 3px 43% !important; height: 32px !important; padding-block: 0 !important; padding-left: 0 !important; padding-right: 26px !important; }
+    html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #chat-panel #comms-idbar { margin: -32px 0 0 43% !important; height: 32px !important; padding-block: 0 !important; padding-left: 0 !important; padding-right: 26px !important; }
     /* inside the capsule the portrait well is a little smaller than the capsule's own height */
     html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #chat-panel #comms-idbar .comms-portrait { zoom: .46 !important; }
   }
