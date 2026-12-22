@@ -12,6 +12,7 @@
 
    makeNextTurn({ live(chatId) -> a run is in flight there }) -> {
      busy(chatId) -> bool               something waits there, or its turn has just come
+     holds(chatId) -> bool              something waits there still, whoever has the run in flight
      waits(chatId, messageId) -> bool   that message is one of them
      corrected(chatId, messageId)       its words were edited: they no longer go, and its place is kept for the edit (join)
      join(chatId, { ids, messageId, edited, text, run(inPlace) }) -> Promise   what its turn came to. ids = its receipts; inPlace = it
@@ -34,6 +35,7 @@ function makeNextTurn(d) {
     if (line.going) line.going.go(); else lines.delete(key);
   }
   function busy(chatId) { return lines.has(String(chatId)); }
+  function holds(chatId) { const line = lines.get(String(chatId)); return !!line && line.waiting.some(w => !w.gone); }
   const same = (messageId) => w => !!w.messageId && w.messageId === String(messageId == null ? '' : messageId);
   function waits(chatId, messageId) {
     const line = lines.get(String(chatId));
@@ -66,7 +68,7 @@ function makeNextTurn(d) {
     for (const w of all) { w.gone = true; w.go(); }
     return left.map(w => ({ ids: w.ids, text: w.text }));
   }
-  return { busy, waits, corrected, join, over, drop };
+  return { busy, holds, waits, corrected, join, over, drop };
 }
 
 function named(texts) {

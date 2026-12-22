@@ -21,7 +21,8 @@
      J. while an update waits for the agents: what is kept meanwhile goes with the job it was sent behind, whatever stops that job, and is
         named once; when the job ends by itself, it runs after the update
      K. a correction kept by an update wait runs after it, the last one only, also for StarNet's own agents; a stop takes it back
-     L. a correction has the place of the words it corrects as long as those wait, also when newer ones wait behind them or an update waits */
+     L. a correction has the place of the words it corrects as long as those wait, also when newer ones wait behind them or an update waits
+     M. when the agent is moved to a StarNet model meanwhile, what waits still goes in order */
 'use strict';
 const A = require('./_assert.js');
 const pathMod = require('path');
@@ -463,6 +464,20 @@ const asked = p => p.runs.map(r => r.asked);
     A.eq([p.runs[0].over, p.sends.some(x => /Not sent/.test(x))], [over, false], 'L: corrected to "' + text + '", it does what that says');
     if (!over) p.runs[0].end('Live.'); await quiet();
     A.eq([asked(p), p.pending()], [['push the site'], []], 'L: and the words it replaced never go'); p.hub.close();
+  }
+
+  // ---- M. the agent moved to a StarNet model while messages wait ----
+  {
+    const p = boot(memFs());
+    p.hub.onInbound(dm('push the site')); await waitFor(() => p.runs.length === 1, 'the job');
+    p.hub.onInbound(dm('one')); await quiet(); p.hub.onInbound(dm('two')); await quiet();
+    p.use(own); p.runs[0].end('Live.'); await waitFor(() => p.runs.length === 2, 'the first that waited');
+    const from = p.sends.length; p.hub.onInbound(dm('three')); await waitFor(() => p.sends.length > from, 'an answer');
+    A.eq([p.steered, p.sends.slice(from)], [[], ['↪ The agent is still working on the message before this one. It gets this one when that is done.']], 'M: a message sent now waits behind the one that still waits');
+    p.runs[1].end('1'); await waitFor(() => p.runs.length === 3, 'the second');  p.runs[2].end('2'); await waitFor(() => p.runs.length === 4, 'the third');
+    await p.hub.onInbound(dm('and four'));
+    A.eq([asked(p), p.steered], [['push the site', 'one', 'two', 'three'], ['and four']], 'M: in order; once nothing waits, a follow-up joins the run as always');
+    p.runs[3].end('3'); await quiet(); A.eq(p.pending(), [], 'M: nothing is left'); p.hub.close();
   }
 
   // ---- I. the line itself ----
