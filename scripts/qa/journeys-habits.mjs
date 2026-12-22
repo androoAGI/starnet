@@ -36,9 +36,18 @@ const MODEL = 'test/alpha';
 export class CannotDo extends Error {}
 
 /* ═══════════════════════════ the scripted model ═══════════════════════════
- * Speaks the OpenRouter wire on a free local port. It answers at once with a plain sentence, unless the message holds a
- * marker ([[402]], [[cut]], ...) or the journey set a rule with script(). Every request is kept in `asked`, so a check can
- * read what an agent was really told and given. */
+ * Speaks the OpenRouter wire on a free local port. It answers at once with a plain sentence, unless the journey set a rule
+ * with script(): what it returns for a request (words to say, tools to call, one of the FAULTS) is the answer. Every request
+ * is kept in `asked`, so a check can read what an agent was really told and given. */
+/** The ways a model service goes wrong, as it says them. */
+const FAULTS = {
+  error: { status: 400, body: { error: { code: 400, message: 'Provider returned error' } } },
+  busy: { status: 500, body: { error: { code: 500, message: 'Internal error' } } },   // the station tries this one again by itself
+  credits: { status: 402, body: { error: { code: 402, message: 'Insufficient credits. Add more using https://openrouter.ai/credits' } } },
+  long: { status: 400, body: { error: { code: 400, message: "This endpoint's maximum context length is 200000 tokens. However, you requested about 240000 tokens." } } },
+  cut: { say: 'This answer starts well, but the connection drops halfway thr', cut: true },
+  broken: { broken: true }   // a malformed reply: the provider ends it as an error of its own
+};
 /** A moment the journey decides: { when, now() }. A scripted answer can wait for it. */
 const moment = () => { let now; const when = new Promise(r => { now = r; }); return { when, now }; };
 const textOf = (c) => typeof c === 'string' ? c : Array.isArray(c) ? c.map(p => (p && p.text) || '').join('\n') : '';
@@ -67,14 +76,12 @@ export function startScriptedModel() {
         last: at >= 0 ? textOf(messages[at].content) : '', all: messages.map(m => textOf(m && m.content)).join('\n'),
         results: messages.slice(at + 1).filter(m => m && m.role === 'tool').map(m => textOf(m.content))
       };
-      ask.mark = (ask.last.match(/\[\[([a-z0-9]+)\]\]/g) || []).map(m => m.slice(2, -2)).pop() || '';
       asked.push(ask);
-      answer(ask, (rule && rule(ask)) || standard(ask));
+      answer(ask, (rule && rule(ask)) || { say: ANSWER });
     });
 
     function answer(ask, plan) {
       if (plan.status) return json(plan.status, plan.body, plan.headers);
-      // broken: the provider ends the reply as an error of its own, as it does with a malformed one
       const finish = plan.broken ? 'error' : plan.calls ? 'tool_calls' : 'stop', why = plan.broken ? { native_finish_reason: 'MALFORMED_FUNCTION_CALL' } : {};
       const calls = (plan.calls || []).map((c, i) => ({ index: i, id: 'call_' + ask.at + '_' + i, type: 'function', function: { name: c.name, arguments: typeof c.args === 'string' ? c.args : JSON.stringify(c.args || {}) } }));
       const go = () => {
@@ -103,13 +110,6 @@ export function startScriptedModel() {
       if (plan.until) plan.until.then(go); else if (plan.wait) setTimeout(go, plan.wait); else go();
     }
   });
-  function standard(ask) {
-    if (ask.mark === '402') return { status: 402, body: { error: { code: 402, message: 'Insufficient credits. Add more using https://openrouter.ai/credits' } } };
-    if (ask.mark === '500') return { status: 500, body: { error: { code: 500, message: 'Internal error' } } };
-    if (ask.mark === 'long') return { status: 400, body: { error: { code: 400, message: "This endpoint's maximum context length is 200000 tokens. However, you requested about 240000 tokens." } } };
-    if (ask.mark === 'cut') return { say: 'This answer starts well, but the connection drops halfway thr', cut: true };
-    return { say: ANSWER };
-  }
   return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve({
     asked, base: 'http://127.0.0.1:' + server.address().port + '/api/v1',
     script(fn) { rule = fn; },
@@ -441,7 +441,7 @@ export function lived({ crew = [], chats = [], jobs = null, scheduling = true, r
     if (patch) patch(doc);
     writeFileSync(file, JSON.stringify(save));
     const rosterFile = join(workspace, 'agent.roster.json'), roster = JSON.parse(readFileSync(rosterFile, 'utf8'));
-    for (const a of doc.agents) roster.agents.push({ agentId: a.id, name: a.name, system: a.docs.identity, model: MODEL, provider: 'openrouter', role: a.purpose });
+    for (const a of doc.agents) roster.agents.push({ agentId: a.id, name: a.name, system: a.docs.identity, model: a.model, provider: a.provider, role: a.purpose });
     writeFileSync(rosterFile, JSON.stringify(roster));
     if (jobs) schedules(workspace, jobs, scheduling);
   };
@@ -917,7 +917,7 @@ async function habitFirstSetup(me) {
   await me.boot({ seed: unfinished });
   // the model's service is down, then it refuses for good
   me.model.script((ask) => !/YOUR FIRST MEETING/.test(ask.last) ? null : !failing ? firstMeeting(ask)
-    : ++tries < 3 ? { status: 500, body: { error: { code: 500, message: 'Internal error' } } } : { status: 402, body: { error: { code: 402, message: 'Insufficient credits. Add more using https://openrouter.ai/credits' } } });
+    : ++tries < 3 ? FAULTS.busy : FAULTS.credits);
   await me.open({ ready: ASKS });
 
   const TELLS = 'When the model fails during first setup, StarNet tells you so';
@@ -1018,13 +1018,151 @@ async function habitFirstSetup(me) {
   });
 }
 
+/* ═══════════════════════════ H6: when something goes wrong, there is a way on ═══════════════════════════ */
+
+/** What the chat shows below something the person said (its last time). */
+const below = (words) => `(document.getElementById('chat-log').innerText.split(${J(words)}).slice(1).pop() || '')`;
+/** Say something that goes wrong, wait until the chat gives up on it, and read what it says. */
+async function sayInVain(me, words) {
+  await me.say(words, { answer: null });
+  if (!(await me.until(`document.getElementById('chat-stop').hidden && /⚠/.test(${below(words)})`, 20000))) throw new CannotDo('"' + words + '" never failed');
+  await sleep(400);
+  return (await me.js(below(words))).split('\n').find(line => line.includes('⚠')).trim();
+}
+
+async function habitFailures(me) {
+  const RESULT = 'Three sales, two refunds, one late invoice.';
+  await me.boot({ seed: twoRooms });
+  await me.open();
+  /** The next requests for these words go wrong this way; everything else is answered. */
+  const goesWrong = (kind, words, times = Infinity) => me.model.script((ask) => ask.last.includes(words) && times-- > 0 ? FAULTS[kind] : null);
+  const answered = (words, ms) => me.until(`${below(words)}.includes(${J(ANSWER)})`, ms);
+
+  const COUNT = 'Count the open invoices', MONTH = 'Sum up the month', OFFER = 'Draft the harbor offer', PRICES = 'Write the price list', ARCHIVE = 'Tidy the whole archive';
+
+  const BROKEN = 'One broken reply from the model does not end the job';
+  await me.part([['D7', BROKEN]], async () => {
+    goesWrong('broken', COUNT, 1);
+    await me.say(COUNT, { answer: null });
+    await me.until(`document.getElementById('chat-stop').hidden && /⚠/.test(${below(COUNT)}) || ${below(COUNT)}.includes(${J(ANSWER)})`, 15000);
+    const done = await me.js(`${below(COUNT)}.includes(${J(ANSWER)})`);
+    if (!me.model.asked.some(a => a.last.includes(COUNT))) throw new CannotDo('the message never reached the model');
+    await me.check('D7', BROKEN, done, done ? 'the job was finished' : 'the chat says ' + J((await me.js(below(COUNT))).split('\n').filter(l => l.includes('⚠')).join(' ').slice(0, 160)));
+  });
+
+  const DROPPED = 'When the connection drops in the middle of an answer, the answer still arrives';
+  await me.part([['', DROPPED]], async () => {
+    goesWrong('cut', OFFER, 1);
+    await me.say(OFFER, { answer: null });
+    const came = await answered(OFFER, 20000);
+    await me.check('', DROPPED, !!came, came ? 'the station asked again by itself' : 'the chat shows ' + J((await me.js(below(OFFER))).slice(0, 160)));
+  });
+
+  const AGAIN = 'When the model refuses, the chat says so and TRY AGAIN asks it once more';
+  await me.part([['', AGAIN]], async () => {
+    goesWrong('error', MONTH);
+    const says = await sayInVain(me, MONTH);
+    me.model.script(null);
+    await me.click('#chat-log button', 'try again');
+    const came = await answered(MONTH, 15000);
+    await me.check('', AGAIN, !!came, J(says) + (came ? ', and the second time the answer came' : ', and no answer came after TRY AGAIN'));
+  });
+
+  // the last message of NOVA's chat is the one that ran out of credit, the last one of RHEA's chat the one that was too long
+  const CREDIT = 'When you run out of credit, the chat says so and its button opens AI & MODELS';
+  const LONG = 'When a chat gets too long, the message has a button that starts a new one';
+  const models = `[...document.querySelectorAll('.term')].some(t => t.checkVisibility() && /AI PROVIDER/.test(t.innerText))`;
+  const newChat = async () => { for (const words of ['new chat', 'fresh chat']) if (await me.sees('#chat-log button', words, { last: true })) return words; return null; };
+  await me.part([['D10', CREDIT]], async () => {
+    goesWrong('credits', PRICES);
+    const says = await sayInVain(me, PRICES), there = await me.sees('#chat-log button', 'open ai & models');
+    if (there) await me.click('#chat-log button', 'open ai & models');
+    const opened = there && await me.until(models, 4000);
+    await me.check('D10', CREDIT, /credit/i.test(says) && !!opened, J(says) + (opened ? ', and its button opens AI & MODELS' : there ? ', and its button opens nothing' : ', without a button'));
+    if (opened) await me.click('.term button', 'Close SYSTEM');
+  });
+  await me.part([['D10', LONG]], async () => {
+    await me.openChat('Bakery menu', 'RHEA');
+    goesWrong('long', ARCHIVE);
+    const says = await sayInVain(me, ARCHIVE), button = await newChat(), was = (await me.chatOpen()).id;
+    me.model.script(null);
+    let on = false;
+    if (button) {
+      await me.click('#chat-log button', button, { last: true });
+      on = !!(await me.until(`Workstreams.activeId() !== ${J(was)}`, 5000)) && !!(await me.say('Tidy the first half').then(() => true, () => false));
+    }
+    await me.check('D10', LONG, on, J(says) + (on ? ', and its button opened a new chat that answers' : button ? ', but its button leads to no working chat' : ', without a button that does it'));
+  });
+
+  const PAGE = 'The buttons on the page of a finished job do what they say';
+  await me.part([['D3', PAGE]], async () => {
+    me.model.script((ask) => /You tune AI work lines/.test(ask.system)
+      ? { say: J({ diagnosis: 'It never compares.', fixes: [{ step: (ask.last.match(/step id "([^"]+)"/) || [])[1], does: 'Draft the weekly brief and compare it with last week.', why: 'So the change is visible.' }] }) } : { say: RESULT });
+    await openInbox(me, BRIEF);
+    await me.fill('#ws-run-input', 'The numbers for April');
+    await me.click('.ws-strip [data-strip="start-run"]');
+    if (!(await me.untilThat(async () => (await tiles(me)).filter(t => t.includes('✓')).length === 2, 20000))) throw new CannotDo('the workflow did not finish');
+    await me.click('.ws-strip [data-strip="options"]');
+    await me.click('.ws-strip [data-strip="details"]');
+    if (!(await me.until(`(document.querySelector('.wfw-result')?.innerText || '').includes(${J(RESULT)})`, 5000))) throw new CannotDo('the page of the job did not open');
+    const works = [], dead = [];
+    const shows = (label, where = '.term') => `[...document.querySelectorAll(${J(where + ' button')})].some(b => b.checkVisibility() && b.innerText.toLowerCase().includes(${J(label)}))`;
+    /** Press a button when it is there, and see whether what it promises happens. */
+    const press = async (label, done, { where = '.wfw-result', what = label.toUpperCase() } = {}) => {
+      if (!(await me.js(shows(label, where)))) return false;   // a button that is not there promises nothing
+      const heard = (await me.read('#toast-stack')).split('\n');
+      await me.click(where + ' button', label);
+      if (await me.until(done, 3000)) { works.push(what); return true; }
+      const said = (await me.read('#toast-stack')).split('\n').filter(l => l.length > 12 && !heard.includes(l)).pop();
+      dead.push(what + (said ? ' says ' + J(said) : ' leads nowhere')); return false;
+    };
+    await press('keep this style', shows('style kept'));
+    if (await press('needs changes', `document.activeElement?.id === 'wfw-fix-in'`)) {
+      await me.type('It does not compare with last week');
+      if (await press('suggest changes', shows('use this'))) await press('use this', shows('put it back'));
+    }
+    const step = '.term [data-step$="_d1"]';
+    if (await me.js(`!!document.querySelector(${J(step)})?.checkVisibility()`)) {
+      await me.click(step);
+      await me.until(`document.querySelector('.wfw-stepbox')`, 3000);
+      await press('nova', `/NOVA/.test(document.querySelector(${J(step)})?.innerText || '')`, { where: '.wfw-stepbox', what: 'giving step 2 to NOVA' });
+    }
+    await press('edit workflow', `[...document.querySelectorAll('textarea')].some(t => t.checkVisibility() && /weekly brief|Check the brief/.test(t.value))`, { where: '.term' });
+    if (!works.length && !dead.length) throw new CannotDo('the page of the job has none of its buttons');
+    await me.check('D3', PAGE, !dead.length, dead.length ? dead.join(' · ') : 'tried ' + works.join(', '));
+  });
+
+  const STILL = 'The button that helps after a failed reply is still there when you reopen StarNet';
+  const WORDS = 'What you typed is still in the chat after a reply failed and after you reopen StarNet';
+  await me.part([['D10', STILL], ['', WORDS]], async () => {
+    await me.reopen();
+    const lost = [];
+    /** Open a chat, give StarNet time to read it back, and note which of these words are not in it once. */
+    const comeBack = async (title, agent, words) => {
+      const once = (w) => `document.getElementById('chat-log').innerText.split(${J(w)}).length === 2`;
+      await me.openChat(title, agent);
+      await me.until(words.map(once).join(' && '), 10000);
+      for (const w of words) if (!(await me.js(once(w)))) lost.push(w);
+      await sleep(300);
+    };
+    await comeBack('General', 'NOVA', [COUNT, OFFER, MONTH, PRICES]);
+    const nova = await me.read('#chat-log'), credit = await me.sees('#chat-log button', 'open ai & models');
+    await comeBack('Bakery menu', 'RHEA', [ARCHIVE]);
+    const rhea = await me.read('#chat-log'), fresh = await newChat();
+    if (!/credit/.test(nova) || !/too long/.test(rhea)) throw new CannotDo('the failed replies are not in their chats any more');
+    await me.check('D10', STILL, credit && !!fresh, `out of credit: ${credit ? 'the button is there' : 'no button'} · too long: ${fresh ? 'the button is there' : 'no button'}`);
+    await me.check('', WORDS, !lost.length, lost.length ? 'not there once: ' + lost.join(', ') : 'all five are there, once each');
+  });
+}
+
 /* ═══════════════════════════ the list ═══════════════════════════ */
 
 export const HABITS = [
   { id: 'H1', name: 'a chat keeps its own words and files', fn: habitOwnWords },
   { id: 'H2', name: 'Work keeps what you typed and whose result is whose', fn: habitWork },
   { id: 'H3', name: 'access is what the screen says it is', fn: habitAccess },
-  { id: 'H5', name: 'first setup keeps every word you say', fn: habitFirstSetup }
+  { id: 'H5', name: 'first setup keeps every word you say', fn: habitFirstSetup },
+  { id: 'H6', name: 'when something goes wrong, there is a way on', fn: habitFailures }
 ];
 
 /** Run one habit on its own station and browser, and close both whatever happens. */
