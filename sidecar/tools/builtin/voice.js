@@ -45,6 +45,7 @@
     // pathTrust (issue #77): with the run's guard wired, a relative path in a project-scoped run lands IN the
     // project and an absolute path inside a trusted project is allowed, exactly like fs.write / image_generate.
     const jail = fsMod.makeFsTools({ fsp, pathMod: P, root: ROOT, pathTrust: typeof deps.pathTrust === 'function' ? deps.pathTrust : undefined })._internals;
+    const saveFirst = require('../../save-first.js').makeSaveFirst({ fsp, pathMod: P, resolveInside: jail.resolveInside });
 
     function emitDeliverable(ctx, aid, rel) {
       if (!ctx || typeof ctx.emit !== 'function') return;
@@ -94,6 +95,10 @@
         }
         if (!synth) throw new Error('this station has no speech synthesizer wired — voice_generate cannot produce audio here');
 
+        // the folder is proven before the speech is paid for, and its restore point runs beside it (save-first.js)
+        const wantPath = str(args.path);
+        const save = await saveFirst.begin(aid, wantPath ? (/\.[a-z0-9]+$/i.test(wantPath) ? wantPath : wantPath + '.mp3') : 'audio/voice.mp3', ctx);
+        save.startRestorePoint();
         const r = await synth({ text: text, voice: str(args.voice), style: str(args.style) });
         if (!r || r.ok === false || !r.buf || !r.buf.length) {
           throw new Error('speech synthesis failed' + (r && r.reason ? ': ' + str(r.reason) : '') + ' — no audio was written');
@@ -110,9 +115,9 @@
           const h = nodeCrypto ? nodeCrypto.createHash('sha1').update(buffer).digest('hex').slice(0, 12) : 'take';
           rel = 'audio/voice-' + h + ext;
         }
-        const placed = await jail.resolveInside(aid, rel, { scope: 'write', ctx });   // throws on escape / '..' / untrusted
-        const abs = placed.abs;
-        await fsp.mkdir(P.dirname(abs), { recursive: true });
+        const placed = await save.target(rel);   // proven above (throws there on escape / '..' / untrusted)
+        const abs = save.free(placed.abs);
+        if (abs !== placed.abs) { rel = rel.slice(0, rel.length - P.basename(placed.abs).length) + P.basename(abs); placed.abs = abs; }
         await fsp.writeFile(abs, buffer);
         emitDeliverable(ctx, aid, rel);
 

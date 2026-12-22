@@ -196,6 +196,8 @@
     } catch (_) { return null; }
   }
   const GEN_TIMEOUT_MS    = 110000;   // image generation can take 10-40s; the tool-level timeout sits above this
+  // the ChatGPT plan renders slower (a customer's good one took 102 s, 2026-12-22) and may try a second host: one limit for the whole render
+  const CODEX_GEN_TIMEOUT_MS = 240000;
   const ANALYZE_TIMEOUT_MS = 55000;
   const ANALYZE_RETURN_CHARS = 8000;
   const MAX_IMAGE_BYTES   = 8 * 1024 * 1024;   // refuse to read a workspace image larger than this for analysis
@@ -470,6 +472,7 @@
     // project-scoped run lands IN the project (where the lead's fs.read and the shell look), and an absolute path
     // inside a trusted project is allowed; without it (tests, bare rigs) every path stays in the private jail.
     const jail = fsMod.makeFsTools({ fsp, pathMod: P, root: ROOT, pathTrust: typeof deps.pathTrust === 'function' ? deps.pathTrust : undefined })._internals;
+    const saveFirst = require('../../save-first.js').makeSaveFirst({ fsp, pathMod: P, resolveInside: jail.resolveInside });
 
     // args.reference / args.product -> { rel, mime, buffer, url, what } (null when none). A workspace/project image only — the
     // image_analyze jail, read scope — never a URL: every route needs the bytes, and an outside URL is not the Commander's
@@ -713,7 +716,7 @@
 
     // ---------------- image_generate ----------------
     const generateTool = {
-      name: 'image_generate', capability: 'studio', impact: 'none', scope: 'write', requiresConsent: true, timeoutMs: GEN_TIMEOUT_MS + 15000,
+      name: 'image_generate', capability: 'studio', impact: 'none', scope: 'write', requiresConsent: true, timeoutMs: (isCodex ? CODEX_GEN_TIMEOUT_MS : GEN_TIMEOUT_MS) + 15000,
       description: 'Generate an image from a text prompt and SAVE it to a file (returns the absolute saved location + a viewer URL). ' +
         'A relative "path" lands in the project folder when this conversation is scoped to a trusted project, otherwise in your private workspace; an absolute "path" inside a trusted project folder saves there. ' +
         'Use for any "draw / create / generate an image of …" request. Optional "model" picks the image model: ' +
@@ -785,6 +788,10 @@
         const imagesApi = !isCodex && protocol === 'openai-images';
         if (prod && imagesApi && /^dall-e-/i.test(model)) throw new Error(model + ' cannot take a product photo, so it could only draw a lookalike of ' + prod.rel + '. Call again without that model override. No image was produced.');
         if (prod && imagesApi && !EDIT_MIME.test(prod.mime)) throw new Error('the OpenAI Images API takes a PNG, JPEG or WEBP product photo, not ' + prod.mime + ' (' + prod.rel + '). Save the photo in one of those formats and call again. No image was produced.');
+        // where it will be saved, proven before anything is sent (save-first.js): a refused folder costs nothing
+        const wantPath = String(args.path || '').trim();
+        const save = await saveFirst.begin(aid, wantPath ? (/\.[a-z0-9]+$/i.test(wantPath) ? wantPath : wantPath + '.png') : 'images/gen.png', ctx);
+        checkCancelled(signal);
         // #164: the last free moment. Nothing has been sent, so nothing is charged.
         const stop = !isCodex && spendStop ? await spendStop({ signal: ctx && ctx.signal, holdTimeout: ctx && ctx.holdTimeout }) : '';
         if (stop) {
@@ -799,11 +806,20 @@
         const refPrompt = inputLead(prod, ref) + genPrompt;
         const baseBody = { messages: [{ role: 'user', content: inputs.length ? [{ type: 'text', text: refPrompt }].concat(inputs.map(i => ({ type: 'image_url', image_url: { url: i.url } }))) : genPrompt }], modalities: ['image', 'text'] };
         if (aspect) baseBody.image_config = { aspect_ratio: aspect };
+        save.startRestorePoint();   // beside the render, never after it
         let data;
         if (isCodex) {
           // the hosted tool takes the Images API's own parameters; quality is pinned (see CODEX_IMAGE_QUALITY)
-          data = await codexImagePost({ model, size: openAIImageSize(shape), quality: CODEX_IMAGE_QUALITY, background: transparent ? 'transparent' : 'opaque' },
-            refPrompt, GEN_TIMEOUT_MS, signal, inputs.map(i => i.url), prompt);
+          let renderSignal = null;
+          try {
+            data = await withTimeout(s => { renderSignal = s; return codexImagePost({ model, size: openAIImageSize(shape), quality: CODEX_IMAGE_QUALITY, background: transparent ? 'transparent' : 'opaque' },
+              refPrompt, CODEX_GEN_TIMEOUT_MS, s, inputs.map(i => i.url), prompt); }, CODEX_GEN_TIMEOUT_MS, signal || deps.signal);
+          } catch (e) {
+            checkCancelled(signal || deps.signal);
+            // the request is sent with store:false, so there is no id a late picture could be fetched by: say so instead of "verify first"
+            if (renderSignal && renderSignal.aborted) throw new Error('ChatGPT did not return the image within ' + CODEX_GEN_TIMEOUT_MS / 1000 + ' seconds. No image was saved, and ChatGPT keeps no copy StarNet could fetch later, so there is nothing to look for: calling again starts a new image.');
+            throw e;
+          }
         } else if (protocol === 'openai-images') {
           const body = { model, prompt: genPrompt, size: openAIImageSize(shape) };
           // gpt-image models take transparency as a parameter (gpt-image-2: preview since 2026-08-20). Alpha needs
@@ -904,11 +920,10 @@
           const h = require('node:crypto').createHash('sha1').update(buffer).digest('hex').slice(0, 12);
           rel = 'images/gen-' + h + ext;
         }
-        // project-scoped run: a relative path lands in the project folder (issue #77, same rule as fs.write #60)
-        const placed = await jail.resolveInside(aid, rel, { scope: 'write', ctx });   // throws on escape / '..' / untrusted
-        const abs = placed.abs;
-        checkCancelled(signal);
-        await fsp.mkdir(P.dirname(abs), { recursive: true });
+        // project-scoped run: a relative path lands in the project folder (issue #77, same rule as fs.write #60); proven
+        // above, before the render (throws there on escape / '..' / untrusted)
+        const placed = await save.target(rel);
+        let abs = placed.abs, besideNote = '';
         checkCancelled(signal);
         // Stage bytes separately: abort during a write must not truncate an existing output.
         const staging = abs + '.pending-' + process.pid + '-' + (++publicationSequence);
@@ -917,6 +932,12 @@
           checkCancelled(signal);
           // A bounded atomic publication in the same event-loop turn as the cancellation check.
           // An acknowledged cancel cannot interleave between this fence and the rename/event.
+          const spot = save.free(abs);
+          if (spot !== abs) {
+            besideNote = '\nSaved beside ' + rel + ', which already exists and was left alone: its restore point was still being taken.';
+            rel = rel.slice(0, rel.length - P.basename(abs).length) + P.basename(spot);
+            placed.abs = abs = spot;
+          }
           require('node:fs').renameSync(staging, abs);
           emitDeliverable(ctx, aid, rel);
         } finally {
@@ -945,7 +966,7 @@
             : '\nCost: $' + knownUsd.toFixed(4) + ' (the provider\'s figure), counted toward the spending limits.';
         return {
           content: 'Generated and saved ' + rel + ' (' + kb + ', ' + mime + ', model ' + model + shapeNote + sizeNote + ').' +
-            (switchNote ? '\nModel: ' + switchNote + '.' : '') + alphaNote + productNote + referenceNote + costNote +
+            besideNote + (switchNote ? '\nModel: ' + switchNote + '.' : '') + alphaNote + productNote + referenceNote + costNote +
             '\n' + where.line +
             (viewer ? '\nView: ' + viewer : '') + (caption ? '\nModel note: ' + caption : ''),
           summary: 'image → ' + rel
