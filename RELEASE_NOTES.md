@@ -14,7 +14,7 @@ StarNet 0.17.0 brings a new first meeting with your Overseer, redesigned station
 ### Where things went
 
 - **My Work** and **Automate** are now one **Work** button. Tasks are in **Work › Tasks** and Deliverables in **Work › Results › Files & Reviews**. Schedules and goal loops are in **Work › Automations**, where goal loops are called **Until complete**. Recipes are in the Task library: **Work › + New workflow › Templates**.
-- Chats sit under their agent in **Crew**. Press the search box above them to see every chat in one list. What needs you is marked at the agent and listed in the bell at the top right.
+- Chats sit under their agent in **Crew**, on that agent’s own card. A square light shows where each chat stands: gold for new or waiting on you, green for live, red for failed, empty for read. Press the search box above them to see every chat in one list. What needs you is marked at the agent and listed in the bell at the top right.
 - **Quests** moved from Work to **Crew**. Notifications and their alert settings are in the bell.
 - Windows no longer minimize. Press a window’s dock button to close it, and again to open it.
 - **Test this step** uses the output of the step before it, so it no longer has a text box of its own. To try your own text on a later step, use **Step through** and edit what is handed over.
