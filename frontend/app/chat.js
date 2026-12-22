@@ -1885,8 +1885,10 @@ const Chat = (() => {
     if (!val) { if (input.style.height) input.style.height = ''; _growLen = _growNl = _growH = 0; return; }
     let nl = 0; for (let i = 0; i < val.length; i++) if (val.charCodeAt(i) === 10) nl++;
     const reset = val.length < _growLen || nl < _growNl || !_growH; if (reset) input.style.height = 'auto';
-    const sh = input.scrollHeight;   // a reset ALWAYS re-pins: 'auto' is one row (rows=1), so a same-height Backspace left the box a sliver
-    if (sh > 0 && (reset || sh !== _growH)) { input.style.height = sh + 'px'; _growH = sh; } else if (!(sh > 0)) _growH = 0;
+    const sh = input.scrollHeight, room = input.clientHeight;   // a reset ALWAYS re-pins what 'auto' (one row, rows=1) cannot hold: a same-height Backspace left the box a sliver
+    // One line keeps the stylesheet's own height. A taller box counts its border and what whole numbers round away: short by that, it drew a scrollbar beside words that fit (0.17 review, E5)
+    if (sh > room && (reset || sh !== _growH)) input.style.height = sh + (input.offsetHeight - room || 0) + 2 + 'px';
+    _growH = sh;
     _growLen = val.length; _growNl = nl;
   }
   function autoGrowInput() {
