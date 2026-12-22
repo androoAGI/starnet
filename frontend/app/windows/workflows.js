@@ -228,7 +228,7 @@ const WorkflowsWindow = (() => {
     outgoing.set(line.key, request);
     const settleHere = (j, status) => settle(line, request, j, status);
     S.job = null; S.msg = null; S.fix = null; S.step = null; S.scrollTo = '.wfw-run';
-    const expectedSteps = line.route?.row?.tasks?.map(({ aid, text }) => ({ aid, text }));
+    const expectedSteps = line.route?.row?.tasks?.map(({ id, aid, text }) => ({ id, aid, text }));
     const teamProof = (receipt || line.route || teamBox(line) || strip?.attached(line.key)) && CrewJob.signature(line);
     if ((line.single || teamProof || line.route) && typeof RoomScope !== 'undefined' && RoomScope.showLine) RoomScope.showLine(line, true);
     if (receipt) receipt.start();
@@ -861,7 +861,8 @@ const WorkflowsWindow = (() => {
       },
       routine(l) {
         const jobs = typeof World !== 'undefined' && World.startFacts?.()?.cron?.jobs;
-        return jobs?.find(j => j.runsLine && j.state !== 'completed' && j.dockId === l.steps[0]?.id);
+        return jobs?.find(j => j.runsLine && j.state !== 'completed' &&
+          (l.route ? String(j.dockId).startsWith(l.key + '_d') : j.dockId === l.steps[0]?.id));
       },
       beginTime(d) {
         const text = d.tasks[0].text.trim();

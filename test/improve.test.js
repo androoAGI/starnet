@@ -24,6 +24,15 @@ const Pipeline=require('../frontend/app/pipeline');
   const c=await fire('context');
   assert.deepEqual(c.files,['graph.svg']);assert.equal(c.received,'5 and 9');
   assert.deepEqual(c.tail.map(t=>t.agentId),['pixel']); assert.equal(calls.length,0);
+  // The first step was removed since. The attempt still belongs to the step
+  // that made it, and never to a new one that Luna took later.
+  row.tasks=tasks.slice(1).map((t,i)=>({...t,id:key+'_d'+(i+1)}));
+  const kept=await fire('context');
+  assert.equal(kept.instruction,'Add them');
+  assert.deepEqual(kept.tail.map(t=>t.agentId),['pixel']);
+  row.tasks=[{...tasks[0],id:key+'_d0'},{id:key+'_d0a1b2c3d',aid:'luna',text:'Translate'}];
+  await assert.rejects(fire('context'),/step assignment changed/);
+  row.tasks=tasks;
   b.token=c.token;
   for(const invalid of [{agentId:'pixel'},{line:'not-this-line'},{jobId:'other'},{dockId:key+'_d2'},{runId:'r3'},{token:null}])
     await assert.rejects(fire('try',invalid));

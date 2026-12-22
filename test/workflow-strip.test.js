@@ -478,6 +478,68 @@ async function exerciseStrip() {
     assert.match(html(),/Automations page/,'a page that lists every room stays open');
     work.close();context.RoomScope=scope;delete context.WorkflowRehearsal;delete context.WorkActivity;
   }
+  // A result, a tick and a coaching chat belong to the step that made them.
+  // Changing the steps around it never hands them to its neighbour.
+  {
+    const model=env.WorldModel.create(demo.save.doc.station), routes=m('workroutes'), state={}, id='wf_'+'f'.repeat(24);
+    let shown=null;
+    context.WorkflowImprove=vm.runInNewContext(fs.readFileSync(require.resolve('../frontend/app/workflowimprove'),'utf8')+'\nWorkflowImprove',
+      {ImproveChat:{open:o=>{shown=o;},close(){}}});
+    context.ImproveCommit=m('improvecommit');
+    // One agent does all three, so only the step can tell the results apart.
+    const texts=['Research','Write','Edit'];
+    assert.ok(routes.change(model,env,{room,name:'Own results',tasks:texts.map(text=>({aid:'orion',text}))},'saved',id).ok);
+    const view=()=>({st:model,lines:routes.lines(model,env.Pipeline)}), line=()=>view().lines.find(l=>l.key===id);
+    const runs=line().steps.map(s=>({agentId:s.agentId,dockId:s.id,runId:'run-'+s.brief,reason:'done',state:'done'}));
+    const job={line:id,id:'job',status:'delivered',streamId:'thread',output:'Reply of Edit',runs:runs.slice().reverse()};
+    const work=context.module.exports.create({...ui,S:state,routes,floor:view,building:()=>false,open:v=>Object.assign(state,v),
+      confirmWorkflow:async()=>true,loadJob:async()=>job,
+      post:async(_,b)=>({status:200,j:{ok:true,token:'token-'+b.runId,out:'Understood.',files:[],tail:[]}}),
+      get:async url=>({status:200,j:url.includes('transcript')?{turns:runs.map(r=>({role:'assistant',sourceRunId:r.runId,
+        agentId:r.agentId,streamId:'thread',content:'Reply of '+r.runId.slice(4)}))}:url.includes('line-jobs')?{jobs:[job]}:{runs:[]}})});
+    const html=()=>work.html(view()), hit=strip=>click(work,{strip}), settle=async()=>{for(let i=0;i<4;i++)await new Promise(setImmediate);};
+    const steps=()=>line().steps.map(s=>s.brief);
+    const read=async(i,picked=null)=>{
+      work.loadLine(line(),i,!!picked,'job',picked);await settle();
+      work.wire({querySelector:()=>node});await settle();
+      return html();
+    };
+    const coached=async i=>{
+      await read(i);shown=null;hit('improve');await settle();
+      const said=shown.messages.map(t=>t.text).join(' ');
+      return [shown.step,said];
+    };
+    const mine=async when=>{
+      for(const [i,text] of steps().entries()) {
+        const page=await read(i), known=texts.includes(text);
+        assert.match(page,known?RegExp('>Reply of '+text+'<'):/No recorded attempt for this step/,when+', '+text+' shows its own reply');
+        for(const other of texts) if(other!==text) assert.ok(!page.includes('>Reply of '+other+'<'),when+', '+text+' never shows the reply of '+other);
+        assert.equal(RegExp('data-pos="'+i+'"[^>]*aria-label="[^"]*✓ Done').test(page),known,when+', '+text+(known?' keeps':' has no')+' tick');
+      }
+    };
+    await mine('before any change');
+    await coached(1);shown.onSend('Shorter, please.');await settle();hit('ref-back');
+    assert.deepEqual(await coached(1),[2,'Shorter, please. Understood.']);hit('ref-back');
+    await read(0);hit('remove');hit('save');await settle();
+    assert.deepEqual(steps(),['Write','Edit']);
+    await mine('with the first step removed');
+    assert.deepEqual(await coached(0),[1,'Shorter, please. Understood.'],'coaching moves with its step');hit('ref-back');
+    assert.deepEqual(await coached(1),[2,''],'and never starts a chat in another one');hit('ref-back');
+    // The new step takes the place a removed one had, never its results.
+    await read(1);hit('add');click(work,{assignStrip:'orion'});
+    const purpose={value:'Translate'};
+    work.wire({querySelector:()=>({...node,querySelector:q=>q==='#ws-purpose'?purpose:null})});purpose.oninput();
+    hit('save');await settle();
+    assert.deepEqual(steps(),['Write','Edit','Translate']);
+    await mine('with a new last step');
+    // The Crew row opens the step that ran, even when it is no longer the last one.
+    const page=await read(1,{job,runId:'run-Edit'});
+    assert.match(page,/data-pos="1" aria-pressed="true"/);assert.match(page,/>Reply of Edit</);
+    assert.ok(model.undo().ok && model.undo().ok);
+    assert.deepEqual(steps(),texts);
+    await mine('after Undo');
+    work.close();delete context.WorkflowImprove;delete context.ImproveCommit;
+  }
   // A brand new hire can get a personal desk from the current step. No
   // silent move, new workflow, schedule, or run is part of this operation.
   {

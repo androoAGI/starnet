@@ -15,7 +15,7 @@ const WorkflowEdit=(()=>{
     async function check(d,row,apply) {
       if(review?.busy) return;
       const tasks=taskList(d);
-      if(JSON.stringify(taskList(row))===JSON.stringify(tasks)) return apply();
+      if(row.tasks[0].id===d.tasks[0].id && JSON.stringify(taskList(row))===JSON.stringify(tasks)) return apply();
       const r=review={view:d,version:stamp(d),tasks,apply,busy:true};
       ui.paint();
       try {

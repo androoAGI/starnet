@@ -672,7 +672,7 @@
     if (!p || !p.agentId) return;
     const dock = active ? (p.dockId || null) : null;
     active = !!dock;
-    if (dock && links && !/^wf_[0-9a-f]{24}_d[0-5]$/.test(dock)) {
+    if (dock && links && !/^wf_[a-f0-9]{24}_d[a-f0-9]{1,8}$/.test(dock)) {
       const now = performance.now();
       links.push({ fromBayId: dock, toId: p.agentId, t0: now, tEnd: now + 900, endCol: '#e8a63e' });
     }

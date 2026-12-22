@@ -594,6 +594,15 @@
 
   // Personal workflows are addressed only by their own line key. Their docks
   // are roles on a shared desk, never default destinations for chat or intake.
+  // A step keeps its id for life: its runs, ticks and coaching stay with it when
+  // others are added or removed. Steps saved before ids were counted by position
+  // and their recorded runs carry those numbers, so they are read the same way.
+  const WORK_STEP=/^(wf_[a-f0-9]{24})_d(?:[0-5]|[a-f0-9]{8})$/;
+  function withStepIds(w) {
+    const own=new Set(w.tasks.map(t=>WORK_STEP.exec(t.id)?.[1]===w.id && t.id));
+    if (own.size===w.tasks.length && !own.has(false)) return w;
+    return {...w,tasks:w.tasks.map((t,i)=>({...t,id:w.id+'_d'+i}))};
+  }
   function workflowRows(rows) {
     const seen = new Set();
     return (Array.isArray(rows)?rows:[]).filter(w=>{
@@ -604,7 +613,7 @@
           !Object.prototype.hasOwnProperty.call(Object.prototype,t.aid) &&
           typeof t.text==='string' && t.text.trim() && t.text.length<=2000)) return false;
       seen.add(w.id); return true;
-    });
+    }).map(withStepIds);
   }
   function addWorkflowRoutes(plan,geo) {
     for (const w of workflowRows(geo?.workflows)) {
@@ -613,7 +622,7 @@
       // bay. Keep the instructions in Work until the desk is restored.
       if (geo.computerAgents && w.tasks.some(t=>!geo.computerAgents.includes(t.aid))) continue;
       const lineId=w.id, intakeId=lineId+'_in', out=lineId+'_out';
-      const ids=w.tasks.map((_,i)=>lineId+'_d'+i), propIds=[intakeId,...ids,out];
+      const ids=w.tasks.map(t=>t.id), propIds=[intakeId,...ids,out];
       if (plan.lines.some(l=>l.lineId===lineId) || propIds.some(id=>plan.lineOfProp[id] || plan.agentOfDock[id])) continue;
       plan.lines.push({lineId,name:w.name,propIds,intakes:[intakeId],intakeId,outboxes:[out],
         agents:w.tasks.map(t=>t.aid),workflow:true,stages:ids.length,maxHops:LINE_LIMIT_DEFAULTS.maxHops,

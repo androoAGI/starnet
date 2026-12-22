@@ -3,7 +3,7 @@
 const FloorRoutes = (() => {
   'use strict';
   let chosen='', step=0, moving=false, engine, scene, frame, draft=null, highlightOnly=false, review=null;
-  const pulses=new Map(), owns=id=>/^wf_[a-f0-9]{24}_d[0-5]$/.test(id);
+  const pulses=new Map(), owns=id=>/^wf_[a-f0-9]{24}_d[a-f0-9]{1,8}$/.test(id);
   let watcher, resizeTimer;
   const panel=()=>typeof document!=='undefined' && document.querySelector('#terms .ws-docked.gd-docked:not(.term-suspended)');
   function reviewShare(cv) {
@@ -115,7 +115,7 @@ const FloorRoutes = (() => {
     if (!owns(p.dockId)) return false;
     const id=p.dockId.slice(0,27);
     if (p.kind==='chain' && p.from && (!p.lineId || p.lineId===id)) {
-      pulses.set(id,{i:+p.dockId.slice(-1),at:performance.now(),from:p.from,fromDock:p.fromDock});
+      pulses.set(id,{dock:p.dockId,at:performance.now(),from:p.from,fromDock:p.fromDock});
     }
     return true;
   }
@@ -128,9 +128,9 @@ const FloorRoutes = (() => {
     const floorEdit=showDraft && draft?.floor;
     const local=p=>({...p,x:p.x-origin.tx,y:p.y-origin.ty});
     const collect=new Map(), ports=new Map(), hits=new Map(), desks=new Map();
-    const register=(p,r,i)=>{
+    const register=(p,r,id)=>{
       if (!hits.has(key(p))) hits.set(key(p),new Map());
-      hits.get(key(p)).set(r.row.id,r.row.id+'_'+i);
+      hits.get(key(p)).set(r.row.id,id);
     };
     // Shared tiles draw once. A selected route determines their direction.
     const showing=floorEdit?[...list,draft.route]:list;
@@ -145,7 +145,7 @@ const FloorRoutes = (() => {
       }
       for(const s of r.segments) for(const t of s.tiles) {
         const p=local(t);
-        collect.set(key(p),p); if(!preview) register(p,r,'d'+s.to);
+        collect.set(key(p),p); if(!preview) register(p,r,r.row.tasks[s.to].id);
         if(r.row.id===chosen) ports.delete(key(p));
       }
       for(const t of r.ports) {
@@ -160,7 +160,7 @@ const FloorRoutes = (() => {
         }
         ports.set(key(p),{...p,id:r.row.id});
         if(r.row.id===chosen && !p.other) collect.delete(key(p));
-        if(!preview) register(p,r,t.kind==='IN'?'in':t.kind==='OUT'?'out':'d'+(t.i+(t.kind==='TO'?1:-1)));
+        if(!preview) register(p,r,t.kind==='IN'?r.row.id+'_in':t.kind==='OUT'?r.row.id+'_out':r.row.tasks[t.i+(t.kind==='TO'?1:-1)].id);
       }
     }
     const footprint=new Set([...collect.keys(),...ports.keys(),...desks.keys()]);
@@ -196,13 +196,14 @@ const FloorRoutes = (() => {
     // Stop at the tile edge so zooming out cannot turn a desk into a path target.
     const radius=Math.min(5/frame.scale,frame.T/2);
     let matches;
+    const selected=scene.list.find(r=>r.row.id===chosen)?.row.tasks[step]?.id;
     for(const {x,y,u,v,ids} of frame.links) {
       const dx=u-x,dy=v-y,len=dx*dx+dy*dy;
       const k=len?Math.max(0,Math.min(1,((wp.x-x)*dx+(wp.y-y)*dy)/len)):0;
       if(Math.hypot(wp.x-x-k*dx,wp.y-y-k*dy)>=radius) continue;
       if(!matches) matches=new Map();
       for(const [id,dock] of ids) {
-        if(!matches.has(id) || (id===chosen && dock===id+'_d'+step)) matches.set(id,dock);
+        if(!matches.has(id) || (id===chosen && dock===selected)) matches.set(id,dock);
       }
     }
     return matches || null;
@@ -265,7 +266,7 @@ const FloorRoutes = (() => {
               span={a:scene.local(prev),b:scene.local(p),ids:new Map()};
               edges.set(edge,span);
             }
-            if(!span.ids.has(r.row.id)) span.ids.set(r.row.id,r.row.id+'_d'+s.to);
+            if(!span.ids.has(r.row.id)) span.ids.set(r.row.id,r.row.tasks[s.to].id);
           }
           prev=p;leg=s.to;corridor=inHall;
         }
@@ -326,11 +327,12 @@ const FloorRoutes = (() => {
     const overview=!draft && (!chosen || highlightOnly);
     for(const [id,p] of pulses) if(time-p.at>1650) pulses.delete(id);
     for(const r of list) {
-      const id=r.row.id, pulse=pulses.get(id);
+      const id=r.row.id, sent=pulses.get(id), i=sent?r.row.tasks.findIndex(t=>t.id===sent.dock):-1;
+      const pulse=i<0?null:{...sent,i};
       if((draft?.floor && id===draft.replaces) || (!['saved','once'].includes(r.row.mode) && !pulse)) continue;
       const seats=[];
       for(let i=0;i<r.row.tasks.length;i++) {
-        const {state,runId}=World.bayLive?.(id+'_d'+i) || {};
+        const {state,runId}=World.bayLive?.(r.row.tasks[i].id) || {};
         if(state==='working' || state==='waiting') seats.push({p:r.desks[i],state,runId});
       }
       const active=!!pulse || !!seats.length;
@@ -474,7 +476,7 @@ const FloorRoutes = (() => {
           ctx.setLineDash([4*px,3*px]); ctx.globalAlpha=.95;
           ctx.lineDashOffset=reduced || !active?0:-(performance.now()/52%7)*px;
           ctx.beginPath();
-          const ids=new Map([[r.row.id,r.row.id+'_d'+to]]);
+          const ids=new Map([[r.row.id,r.row.tasks[to].id]]);
           let [x,y]=pt(path[0]);
           ctx.moveTo(x,y);
           if (path.length===1) {

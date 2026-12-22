@@ -171,7 +171,8 @@ const WorkflowStrip = (() => {
         const row=l.route.row;
         Object.assign(next,{requireInput:row.requireInput===true,routeVersion:JSON.stringify(row),appId:row.appId,appCreatedAt:row.appCreatedAt});
       }
-      next.i = result ? next.tasks.length-1 : Math.max(0,Math.min(index || 0,next.tasks.length-1));
+      // A row in Crew names the step that ran. It may no longer be the last one.
+      next.i = result && !picked ? next.tasks.length-1 : Math.max(0,Math.min(index || 0,next.tasks.length-1));
       next.pick = false; next.follow = false; next.history = !!id; next.options=false;
       next.mode = result && !M.simple(l) ? 'final' : 'step';
       next.showTest=false;next.received=false;next.testTo=null;
@@ -1133,10 +1134,10 @@ const WorkflowStrip = (() => {
       if(confirm && entry.sent)entry.requestId=requestId;
     }
     async function archive(view) {
-      const l=line(), docket=l.steps[0].id;
+      const l=line();
       const jobs=await get('/api/cron').catch(()=>null);
       if(d!==view || !current() || running() || d.dirty) return;
-      if (!Array.isArray(jobs?.j?.jobs) || jobs.j.jobs.some(j=>j.dockId===docket && j.state!=='completed')) {
+      if (!Array.isArray(jobs?.j?.jobs) || jobs.j.jobs.some(j=>String(j.dockId).startsWith(l.key+'_d') && j.state!=='completed')) {
         d.options=false;
         return warn(jobs?.j?.jobs?'Remove this workflow’s schedule before archiving.':'Couldn’t check schedules. Try again.');
       }

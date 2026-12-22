@@ -28,7 +28,7 @@ function savedSteps(deps,line,dock,aid) {
     const rows=st.meta?.workflows;
     const row=Pipeline.workflowRows(rows).find(w=>w.id===line);
     if(!row||row.mode==='archived'||rows.filter(x=>x?.id===line).length!==1)refuse('Open the current workflow in Work.');
-    const steps=row.tasks.map((t,i)=>({dock:line+'_d'+i,aid:t.aid,text:t.text}));
+    const steps=row.tasks.map(t=>({dock:t.id,aid:t.aid,text:t.text}));
     const at=steps.findIndex(t=>t.dock===dock && t.aid===aid);
     if(at<0)refuse('The step assignment changed. Open the current workflow.');
     return {name:row.name,steps:steps.slice(at),at};

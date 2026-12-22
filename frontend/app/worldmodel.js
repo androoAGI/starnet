@@ -4901,7 +4901,7 @@ const WorldModel = (() => {
     function agentRoomId(agentId, dockId) {
       const bay = (dockId != null && doc.props.find(p => p.t === 'bay' && p.agentId === agentId && p.id === dockId))
         || doc.props.find(p => p.t === 'bay' && p.agentId === agentId);
-      const personal=/^wf_[a-f0-9]{24}_d[0-5]$/.test(dockId); if (!bay && !personal) return null;
+      const personal=/^wf_[a-f0-9]{24}_d[a-f0-9]{1,8}$/.test(dockId); if (!bay && !personal) return null;
       const home = homeWorkstation(agentId);
       const p = personal || !dockId || home && home.t !== 'bay' ? home || (!personal && bay) : bay;
       return p ? roomAt(p.x, p.y) : null;
@@ -4915,7 +4915,7 @@ const WorldModel = (() => {
       const room=agentRoomId(agentId,dockId);
       if(!room) return [];
       const owners=new Set(doc.props.filter(p=>p.t==='bay' && p.agentId && agentRoomId(p.agentId,p.id)===room).map(p=>p.agentId));
-      const out=[], seat=dockId && !/^wf_[a-f0-9]{24}_d[0-5]$/.test(dockId)?propById(dockId):homeWorkstation(agentId);
+      const out=[], seat=dockId && !/^wf_[a-f0-9]{24}_d[a-f0-9]{1,8}$/.test(dockId)?propById(dockId):homeWorkstation(agentId);
       if(seat?.t==='bay' && seat.onboard && !seat.deskId && seat.agentId===agentId && roomAt(seat.x,seat.y)===room) out.push('computer');
       for(const p of doc.props) {
         const cap=CAP_PROP_MAP[p.t];

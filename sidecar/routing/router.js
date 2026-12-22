@@ -268,7 +268,7 @@ function makeRouter(o) {
     const p = capabilityPlan();
     // A scheduled workflow has no default desk fallback. An earlier version
     // may have been undone, archived, or reassigned since the schedule was set.
-    if (/^wf_[a-f0-9]{24}_d[0-5]$/.test(dockId) && (!activePlan() ||
+    if (/^wf_[a-f0-9]{24}_d[a-f0-9]{1,8}$/.test(dockId) && (!activePlan() ||
         Pipeline.agentOfDock(p,dockId)!==agentId || Pipeline.lineOfDock(p,dockId)!==dockId.slice(0,27)))
       throw savedFailure('workflow-changed', true);
     return p ? Pipeline.dockOf(p, agentId, dockId) : null;
@@ -356,7 +356,7 @@ function makeRouter(o) {
     // or not (a broken belt graph must not widen an agent's reach; see the setPlan note).
     const p = capabilityPlan();
     if (!agentId) return null;
-    if (/^wf_[a-f0-9]{24}_d[0-5]$/.test(dockId) && (!p || Pipeline.agentOfDock(p,dockId)!==agentId))
+    if (/^wf_[a-f0-9]{24}_d[a-f0-9]{1,8}$/.test(dockId) && (!p || Pipeline.agentOfDock(p,dockId)!==agentId))
       return roomStation(agentId, dockId, []);
     if (!savedProjection && savedStation && !stationStore.hasStation()) return savedStationFor(agentId, dockId, p);
     if (!p) return null;

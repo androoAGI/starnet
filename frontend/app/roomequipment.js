@@ -4,7 +4,7 @@
 'use strict';
 const RoomEquipment = (() => {
   const kinds = ['dish','studio'];
-  const synthetic = /^wf_[a-f0-9]{24}_d[0-5]$/;
+  const synthetic = /^wf_[a-f0-9]{24}_d[a-f0-9]{1,8}$/;
 
   // Only the open spans used by RoomScope join sections. A path, a corridor
   // or an ordinary doorway between offices is insufficient.
