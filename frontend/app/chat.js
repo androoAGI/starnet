@@ -1273,10 +1273,13 @@ const Chat = (() => {
         }
         if(has(i+1,to) && ln.includes('|') && cells(at(i+1)).length>1 && cells(at(i+1)).every(c=>/^:?-{3,}:?$/.test(c))) {
           flushParagraph();
-          const headers=cells(ln);i+=2;
-          let table='<div class="md-table-scroll" tabindex="0" role="region" aria-label="Report table"><table class="md-table"><thead><tr>'+headers.map(c=>'<th scope="col">'+reportInline(c)+'</th>').join('')+'</tr></thead><tbody>';
-          while(has(i,to) && at(i).includes('|') && at(i).trim())table+='<tr>'+cells(at(i++)).map(c=>'<td>'+reportInline(c)+'</td>').join('')+'</tr>';
-          parts.push(table+'</tbody></table></div>');continue;
+          const headers=cells(ln),rows=[];i+=2;
+          while(has(i,to) && at(i).includes('|') && at(i).trim())rows.push(cells(at(i++)));
+          // a column whose filled cells are all numbers ($1,200 · -3.5% · 12 ms) is marked: those line up on the right, words stay left (comms-layout.css)
+          const number=/^[(~≈<>≤≥±+−–-]*\s?(?:[$€£¥₹]|(?:USD|EUR|GBP)\s)?\s?[+−–-]?\d[\d.,:/'’\u00a0\u202f ]*(?:[a-zA-Zµ°%‰²³/]{1,4})?\)?$/,blank=/^(?:[—–-]|n\/?a)?$/i;
+          const marked=headers.map((_,n)=>{const col=rows.map(r=>String(r[n]||'').replace(/[*_`]/g,'').trim()).filter(c=>!blank.test(c));return col.length && col.every(c=>number.test(c))?' class="num"':'';});
+          parts.push('<div class="md-table-scroll" tabindex="0" role="region" aria-label="Report table"><table class="md-table"><thead><tr>'+headers.map((c,n)=>'<th scope="col"'+marked[n]+'>'+reportInline(c)+'</th>').join('')+'</tr></thead><tbody>'
+            +rows.map(r=>'<tr>'+r.map((c,n)=>'<td'+(marked[n]||'')+'>'+reportInline(c)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>');continue;
         }
         const first=listMatch(ln);
         if(first && depth<16) {
