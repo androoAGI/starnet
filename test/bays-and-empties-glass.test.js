@@ -57,6 +57,6 @@ A.ok(['terminal', 'puzzle'].every(n => icons.names.includes(n)), 'and both drawi
 A.ok((con.match(/class="es-cta"[^>]*data-ab-to="catalog">⊞ OPEN SERVICES</g) || []).length === 2 && !/class="bb xs" data-ab-to="catalog"/.test(con), 'OPEN SERVICES is one key');
 A.ok(/\.sk-sw-track \{\s*border-color: transparent !important; border-radius: 999px !important;/.test(vec), 'every switch runs in a round track');
 const log = read('frontend/app/windows/logbook.js');
-A.ok(/filter\(r => r && !r\.internal\)/.test(log) && /api\/insights\?agent=' \+ encodeURIComponent\(agentId\) \+ '&internal=0'/.test(log), 'RECORD counts the runs BRIEF counts');
+A.ok(/filter\(r => r && !r\.housekeeping\)/.test(log) && /api\/insights\?agent=' \+ encodeURIComponent\(agentId\) \+ '&internal=0'/.test(log), 'RECORD lists the runs it counts: all but the station\'s own errands (outcomes.http holds the two together)');
 
 A.report('bays-and-empties-glass.test');
