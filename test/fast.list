@@ -1817,6 +1817,7 @@ test/linedraft.test.js
 test/workflows-window.test.js
 test/workflow-strip.test.js
 test/work-job-page.test.js
+test/work-stale-draft.test.js
 test/improve.test.js
 test/improve-call.test.js
 test/improve-commit.test.js

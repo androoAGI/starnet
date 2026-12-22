@@ -3,6 +3,7 @@
 const StripModel = (() => {
   'use strict';
   const fail = msg => ({ ok: false, msg });
+  // rebase() reads the room, name and steps back out of this by position.
   const sig = l => l && JSON.stringify([l.key,l.roomId,l.name,l.intakes,l.intakeId,l.outboxes,l.flow?.order,l.flow?.gates,
     l.sends,l.senderNames,l.steps.map(s => [s.id,s.agentId,s.role,s.brief,s.hands,s.label,s.workstation?.id])]);
   function target(lines, propId) {
@@ -33,6 +34,38 @@ const StripModel = (() => {
     return !!l && l.roomId === room && l.steps.length === tasks.length &&
       l.steps.every((s, i) => (!tasks[i].id || s.id === tasks[i].id) &&
         s.agentId === tasks[i].aid && s.brief === tasks[i].text.trim());
+  }
+  /* The saved workflow changed under edits that are not saved yet (Build, another window, Undo). The version the edits started
+     from tells the two apart: what was edited here stays, everything else comes from the station. Where both changed the same
+     step the edit stays too, and the station's step is returned in `others` so both can be read. */
+  function rebase(d, l) {
+    const v = JSON.parse(d.version), was = v[10].map(s => ({ id:s[0], aid:s[1], text:s[3] })), now = tasksOf(l);
+    const find = (list,id) => list.find(t => t.id === id), same = (a,b) => a.aid === b.aid && a.text.trim() === b.text.trim();
+    const others = {};
+    let back = false, removed = false;
+    const tasks = now.flatMap(s => {
+      const mine = find(d.tasks,s.id), old = find(was,s.id);
+      if (!mine) { back ||= !!old && !same(s,old); return old && same(s,old) ? [] : [s]; }
+      const from = old || s, aid = mine.aid === from.aid ? s.aid : mine.aid;
+      const text = mine.text.trim() === from.text.trim() ? s.text : mine.text, t = { id:s.id, aid, text };
+      if ((aid !== s.aid && s.aid !== from.aid) || (text.trim() !== s.text.trim() && s.text.trim() !== from.text.trim())) others[s.id] = s;
+      else if (d.others?.[s.id] && !same(t,s)) others[s.id] = d.others[s.id];
+      return [t];
+    });
+    for (const t of d.tasks) if (!t.id || !find(now,t.id)) {
+      if (t.id && find(was,t.id) && same(t,find(was,t.id))) continue;   // removed there, not edited here
+      removed ||= !!t.id;
+      tasks.push({ aid:t.aid, text:t.text });
+    }
+    const out = { tasks:tasks.length ? tasks : now, room:l.route && d.room !== v[1] ? d.room : l.roomId, name:d.name === v[2] ? l.name : d.name };
+    let dirty = !verify(l,out.room,out.tasks) || out.name !== l.name;
+    if (l.route) {
+      const row = l.route.row, old = JSON.parse(d.routeVersion), need = !!d.requireInput !== !!old.requireInput;
+      const app = d.appId !== old.appId || d.appCreatedAt !== old.appCreatedAt ? d : row;
+      Object.assign(out, { requireInput:need ? !!d.requireInput : !!row.requireInput, appId:app.appId, appCreatedAt:app.appCreatedAt });
+      dirty ||= out.requireInput !== !!row.requireInput || app === d;
+    }
+    return { out:{ ...out, dirty, others }, removed, back };
   }
   function validate(d, env) {
     if (!d.room) return 'Choose a room first.';
@@ -180,6 +213,6 @@ const StripModel = (() => {
       return { ok:true, key };
     }, prev ? 'EDIT WORKFLOW' : 'CREATE WORKFLOW');
   }
-  return { simple, sig, target, validate, description, tasksOf, verify, save, pending, saveDraft, spaceFor, recorded };
+  return { simple, sig, target, validate, description, tasksOf, verify, rebase, save, pending, saveDraft, spaceFor, recorded };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = StripModel;

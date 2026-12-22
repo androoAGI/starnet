@@ -163,10 +163,31 @@ const WorkflowStrip = (() => {
       present(draft,from);
       if (opts.runNow) run(); else ui.focus('#ws-purpose');
     }
+    // The saved workflow changed since these edits began. Bring that change in, keep the edits, and say where the two met.
+    function catchUp(v,l) {
+      const version=M.sig(l), row=l.route && JSON.stringify(l.route.row), before=v.others;
+      if (!v.dirty) {v.others=null;return;}
+      if (row?v.routeVersion===row:v.version===version) return;
+      const {out,removed,back}=M.rebase(v,l), quiet=v.version===version;
+      Object.assign(v,out,{version,routeVersion:row||null,bad:false,note:''});
+      trials?.reset(v);
+      if (!v.dirty) {drafts.delete(v.slot);return;}
+      if (quiet) return;
+      const met=v.tasks.flatMap((t,i)=>v.others[t.id] && v.others[t.id]!==before?.[t.id]?[i+1]:[]), many=met.length>1;
+      const said=[
+        !M.simple(l) && 'This workflow can now only be changed in Route settings. Your words are kept here, ready to copy.',
+        met.length && 'Step'+(many?'s ':' ')+met.join(' and ')+' also changed somewhere else. Your version'+(many?'s are':' is')+
+          ' kept, and the other'+(many?'s are below them.':' one is below it.'),
+        removed && 'A step you edited was removed. Your words are kept as a new last step.',
+        back && 'A step you removed has changed, so it is back.'
+      ].filter(Boolean).join(' ');
+      v.bad=!!said; v.note=said || 'This workflow changed after you started editing. Your edits are kept.';
+    }
     function loadLine(l, index, result=false, id, picked=null) {
       if (!l || S.when?.saving) return;
       const old = d?.key === l.key && (d.dirty || d.version===M.sig(l)) ? d : drafts.get(l.key);
       const next = old || Object.assign(base(l.roomId,l.key),{tasks:M.tasksOf(l),name:title(l),version:M.sig(l)});
+      catchUp(next,l);
       if (l.route && !next.dirty) {
         const row=l.route.row;
         Object.assign(next,{requireInput:row.requireInput===true,routeVersion:JSON.stringify(row),appId:row.appId,appCreatedAt:row.appCreatedAt});
@@ -174,7 +195,7 @@ const WorkflowStrip = (() => {
       // A row in Crew names the step that ran. It may no longer be the last one.
       next.i = result && !picked ? next.tasks.length-1 : Math.max(0,Math.min(index || 0,next.tasks.length-1));
       next.pick = false; next.follow = false; next.history = !!id; next.options=false;
-      next.mode = result && !M.simple(l) ? 'final' : 'step';
+      next.mode = result && !M.simple(l) ? 'final' : !result && !id && next.others?.[next.tasks[next.i].id] ? 'instructions' : 'step';
       next.showTest=false;next.received=false;next.testTo=null;
       next.emptyOutput=!!(result||id||picked);next.pin=null;next.requestResult=!!result;
       if(!next.dirty)trials?.reset(next);
@@ -786,6 +807,8 @@ const WorkflowStrip = (() => {
         '<label class="ws-flow" for="ws-purpose">What should '+esc(who)+' do each time?</label>'+
         '<textarea aria-label="Step purpose" id="ws-purpose" rows="2" maxlength="2000" placeholder="Give this agent instructions for every run."'+
         (editable?'':' readonly')+'>'+esc(t.text)+'</textarea>'+
+        (d.others?.[t.id]?'<div class="ws-received"><b>Other version of this step · '+esc(name(d.others[t.id].aid))+'</b>'+
+          '<div class="ws-value" tabindex="0">'+esc(d.others[t.id].text)+'</div></div>':'')+
         test+receive;
     }
     function resumeTest(sample){
@@ -1160,7 +1183,7 @@ const WorkflowStrip = (() => {
       const view=d;
       const valid=()=>current() && d===view && strip.isConnected;
       if (d) {
-        const detail=strip.querySelector('.ws-received');
+        const detail=strip.querySelector('details.ws-received');
         if(detail)detail.ontoggle=()=>{if(valid())d.received=detail.open;};
         const rail=strip.querySelector('.ws-track'), card=strip.querySelector('[data-pos="'+d.i+'"]');
         if (rail && card && card.offsetTop+card.offsetHeight>rail.clientHeight && rail.scrollHeight>rail.clientHeight) rail.scrollTop=card.offsetTop-8;

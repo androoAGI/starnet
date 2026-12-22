@@ -4,6 +4,7 @@
 
      const w = require('./helpers/work-window')({ globals, now });
      w.save('Weekly triage', [{ aid, text }], mode?)   a workflow made in Work, straight into the station's plan
+     w.place('Weekly digest', [{ aid, text }])         a conveyor on the floor, in the first room with space
      w.jobs.set(id, record)                            what /api/line-jobs/<id> answers (its transcript turns: w.said[runId])
      await w.win.openJob(id); await w.settle()
      w.keys()                                          the words on every button in the window, in order
@@ -117,7 +118,7 @@ module.exports = function workWindow(opts = {}) {
   doc.documentElement = new El('html', doc);
   doc.querySelector = s => doc.documentElement.querySelector(s);
   const w = { st, env, room, rooms: demo.rooms, crew: env.crew, doc, jobs: new Map(), said: {}, posts: [], notes: [], shown: [], edits: [], closed: [], copied: [], pickedRoom: room };
-  const list = [[room, ['orion', 'luna', 'sage']], [demo.rooms.r2, []]].map(([id, crewIds]) => ({ id, name: st.roomById(id).name, kind: 'room', crewIds }));
+  const list = st.rooms().filter(r => r.kind !== 'corridor' && r.name).map(r => ({ id: r.id, name: r.name, kind: 'room', crewIds: r.id === room ? ['orion', 'luna', 'sage'] : [] }));
   const answer = (url, body) => {
     const own = w.reply?.(url, body);
     if (own) return own;
@@ -131,6 +132,7 @@ module.exports = function workWindow(opts = {}) {
       return { ok: true, turns: w.said[runId] ? [{ role: 'assistant', sourceRunId: runId, content: w.said[runId] }] : [] };
     }
     if (url.includes('/api/runs')) return { ok: true, runs: [] };
+    if (url.includes('/api/save')) return { ok: true, save: { station: st.serialize() } };
     return { ok: true, jobs: [] };
   };
   const request = (url, init) => {
@@ -164,7 +166,7 @@ module.exports = function workWindow(opts = {}) {
       roomOfAgent: () => room, showLine: l => { w.shown.push(l.key); return true; } },
     Build: { nagWhy: c => c, lineSchematic: () => null, machineStill: () => '', lineWords: () => ({ plain: {}, purpose: {} }), isOpen: () => false, editLine: id => { w.edits.push(id); return true; } },
     World: { syncPlan: () => Promise.resolve({ errors: [] }), bayLive: () => null }, ReturnStore: { foldRow: () => true, pendingRows: () => [] }, fetch: request,
-    ...opts.globals });
+    CloudSave: { flushForUpdate: async () => ({ ok: true }) }, ...opts.globals });
   require('./frontend-esc').installEsc(ctx);
   for (const script of scripts) script.runInContext(ctx);
   const win = ctx.module.exports, S = win._state;
@@ -179,6 +181,13 @@ module.exports = function workWindow(opts = {}) {
       if (!res.ok) throw Error(res.msg);
       if (mode === 'archived') w.mode(id, mode);
       return id;
+    },
+    place(name, tasks) {
+      for (const { id } of list) {
+        const res = ctx.StripModel.save({ room: id, name, tasks }, st, env, (_, k) => w.line(k));
+        if (res.ok) return res.key;
+      }
+      throw Error('no room has space for a conveyor');
     },
     mode(id, mode) { st.setWorkflows(st.doc().meta.workflows.map(x => x.id === id ? { ...x, mode } : x), true); },
     keys: (q = 'button') => shell ? shell.querySelectorAll(q).map(words) : [],
