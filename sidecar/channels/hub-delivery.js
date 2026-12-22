@@ -416,6 +416,7 @@ function makeHubDelivery(ctx) {
            (2026-10-20). Replay only what is still pending right now, and never what a live run in this process owns. */
         const cur = ledger.receipt(it.id);
         if (!cur || activeInbox.get(it.id) || ledger.liveClaim(it.id)) continue;
+        if (ledger.corrected(it.id)) { ledger.settle([it.id]); continue; }   // the kept correction runs in its place
         if (cur.deferred) {
           if (ledger.laneFull(chat)) { waiting.add(chat); continue; }
           ledger.undefer(it.id);

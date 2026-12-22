@@ -637,10 +637,13 @@
     const inflight = new Map();
     const nextTurn = NextTurn.makeNextTurn({ live: chatId => inflight.has(chatId) });
     // the run they waited behind was cut short, so they are not sent: their receipts (and `also`) leave in the one write that keeps the line saying so.
-    // What an update wait (or a full lane) keeps for after an outside agent's job goes with them: it was sent behind that job too
+    // What an update wait (or a full lane) keeps for after an outside agent's job goes with them: it was sent behind that job too. Of one of
+    // StarNet's own, only a kept correction of what the stopped run had read (one of a message that is itself kept stays with it)
     function notSent(chatId, rec, also) {
-      const left = nextTurn.drop(chatId), ids = left.reduce((all, w) => all.concat(w.ids), []);
-      const kept = rec.outside || left.length ? delivery.ledger.pending(channel).filter(r => r.chatId === chatId && r.deferred && !r.attempt && ids.indexOf(r.id) < 0) : [];
+      const left = nextTurn.drop(chatId), ids = left.reduce((list, w) => list.concat(w.ids), []);
+      const all = delivery.ledger.pending(channel).filter(r => r.chatId === chatId && r.deferred && !r.attempt && ids.indexOf(r.id) < 0);
+      const kept = rec.outside || left.length ? all : all.filter(r => r.editAdmission && r.editAdmission.state === 'accepted'
+        && !all.some(x => !x.message.edited && String(x.message.messageId) === String(r.message.messageId)));
       if (!left.length && !kept.length) return false;
       delivery.settleWithNotice(chatId, NextTurn.notSent(rec.outside, left.map(w => w.text).concat(kept.map(r => r.message.text))), rec.runId || newId(), 'not-sent', 'interrupted', rec.agentId,
         ids.concat(kept.map(r => r.id), also || [])).catch(swallow('channels.hub.nextTurn.notSent'));
@@ -1574,7 +1577,7 @@
       }
       // Remember where this came from BEFORE anything can reply — the very first deliver() below (a command
       // answer, a config error) must already land in the right topic, not just the run's final reply.
-      noteRoute(msg, !!turnFor);
+      noteRoute(msg, !!turnFor || msg.edited === true);   // an edit is not a newer message: the last one heard stays the last
       /* THEY ARE BACK. A chat marked dead (it blocked or removed this bot) has just spoken, which is proof the block is
          over — clear the ledger's mark here rather than waiting for a `my_chat_member` we may never be sent. (A message
          with a receipt already cleared it in the receipt's own write; a tap or a one-job fire has none.) The shared chat

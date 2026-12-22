@@ -19,7 +19,8 @@
      H. StarNet's own agents read a follow-up at their next step, as before
      I. the line itself (next-turn.js): one at a time, in order, also when a turn starts no run
      J. while an update waits for the agents: what is kept meanwhile goes with the job it was sent behind, whatever stops that job, and is
-        named once; when the job ends by itself, it runs after the update */
+        named once; when the job ends by itself, it runs after the update
+     K. a correction kept by an update wait runs after it, the last one only, also for StarNet's own agents; a stop takes it back */
 'use strict';
 const A = require('./_assert.js');
 const pathMod = require('path');
@@ -351,6 +352,49 @@ const asked = p => p.runs.map(r => r.asked);
     const q = boot(disk), done = q.hub._internals.recoverInbox();
     for (const n of [1, 2]) { await waitFor(() => q.runs.length === n, 'kept message ' + n); q.runs[n - 1].end('ok'); }
     await done; A.eq(asked(q), ['check it works', 'then publish it'], 'J: and they run after the update'); p.hub.close(); q.hub.close();
+  }
+
+  // ---- K. a correction kept by an update wait ----
+  const own = { provider: 'openrouter', model: 'm', key: 'k', configured: true, agentId: 'nova' };
+  const fix = (msg, text, at) => Object.assign({}, msg, { text, edited: true, editDate: at });
+  const words = p => asked(p).map(x => x.replace(/^\[the previous message was edited[^\]]*\]\n/, 'EDITED: '));
+  for (const secrets of [own, agy()]) for (const how of ['installs', 'is cancelled']) {
+    const what = 'K: ' + secrets.provider + ', the update ' + how + ': ';
+    const disk = memFs(), wait = { on: false }, p = boot(disk, { secrets }, { updating: () => wait.on }), job = dm('send it to Ana');
+    p.hub.onInbound(job); await waitFor(() => p.runs.length === 1, 'the job');
+    wait.on = true;
+    p.hub.onInbound(fix(job, 'send it to Bob', 5)); await waitFor(() => p.sends.length === 1, 'the notice');
+    p.hub.onInbound(fix(job, 'send it to Ben', 6)); await quiet();
+    p.hub.onInbound(dm('and a photo', { media: [{ kind: 'photo', name: 'p.jpg' }] })); await quiet();
+    A.eq([p.sends, p.runs[0].over], [[KEPT], false], what + 'the chat is told its words are kept, and the job goes on');
+    p.runs[0].end('Sent to Ana.'); await quiet();
+    const q = how === 'installs' ? boot(disk, { secrets }) : p, from = how === 'installs' ? 0 : 1;
+    wait.on = false;
+    const done = q.hub._internals.recoverInbox();
+    for (const n of [0, 1]) { await waitFor(() => q.runs.length === from + n + 1, what + 'kept message ' + n); if (q.runs[from + n]) q.runs[from + n].end('ok'); }
+    await done; await quiet();
+    A.eq([words(q).slice(from).map(x => x.split('\n')[0]), q.pending()], [['EDITED: send it to Ben', 'and a photo'], []], what + 'the last correction runs, once, before what was sent after it');
+    p.hub.close(); q.hub.close();
+  }
+  {
+    // the process dies during the wait before the job did anything: its old words are not run again in front of the correction
+    const disk = memFs(), wait = { on: false }, p = boot(disk, { secrets: own }, { updating: () => wait.on }), job = dm('send it to Ana');
+    p.hub.onInbound(job); await waitFor(() => p.runs.length === 1, 'the job');
+    wait.on = true; p.hub.onInbound(fix(job, 'send it to Ben', 5)); await quiet();
+    const q = boot(disk, { secrets: own }), done = q.hub._internals.recoverInbox();
+    await waitFor(() => q.runs.length === 1, 'the correction'); q.runs[0].end('Sent to Ben.'); await quiet(); if (q.runs[1]) q.runs[1].end('twice'); await done;
+    A.eq([words(q), q.sends, q.pending()], [['EDITED: send it to Ben'], ['Sent to Ben.'], []], 'K: only the corrected words run after a crash');
+    p.hub.close(); q.hub.close();
+  }
+  for (const secrets of [own, agy()]) {
+    // a stop ends the job and the correction of it
+    const disk = memFs(), wait = { on: false }, p = boot(disk, { secrets }, { updating: () => wait.on }), job = dm('send it to Ana');
+    p.hub.onInbound(job); await waitFor(() => p.runs.length === 1, 'the job');
+    wait.on = true; p.hub.onInbound(fix(job, 'send it to Ben', 5)); await waitFor(() => p.sends.length === 1, 'kept');
+    p.hub.onInbound(dm('/stop')); await waitFor(() => p.sends.length === 3, 'the stop'); await quiet();
+    A.eq([p.sends.slice(1), p.pending()], [['↪ Not sent to ' + (secrets === own ? 'the agent' : 'Antigravity') + ': "send it to Ben". Send it again if you still want it.', 'Stopped the run in progress.'], []],
+      'K: ' + secrets.provider + ': a stop takes the kept correction back too, and says so');
+    p.hub.close();
   }
 
   // ---- I. the line itself ----

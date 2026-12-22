@@ -166,7 +166,7 @@ function cleanReceipt(r) {
   if (!chatId || chatId === 'undefined') return null;
   const out = { id: r.id, channel: r.channel, chatId: chatId, message: r.message, ts: Number(r.ts) || 0, attempt: cleanAttempt(r.attempt), deferred: r.deferred === true };
   const a = r.editAdmission;
-  if (r.message.edited === true && a && a.v === 1 && (a.state === 'superseded' || (a.state === 'accepted' && !out.deferred))) {
+  if (r.message.edited === true && a && a.v === 1 && (a.state === 'superseded' || a.state === 'accepted')) {
     out.editAdmission = { v: 1, state: a.state };
   }
   return out;
@@ -901,12 +901,13 @@ function makeDeliveryLedger(deps) {
 
   // ---- the ledger ---------------------------------------------------------------------------------------------------
   // Admission belongs to the receipt, not its adapter-supplied message. A later admitted edit
-  // invalidates earlier pending edits of that exact message in the same durable transaction.
+  // invalidates earlier pending edits of that exact message in the same durable transaction. One an update wait keeps is
+  // admitted as it comes in (a restart has no route book to prove it by), and replaces only edits that are kept as well.
   function acceptEdit(record) {
     const previous = [];
     for (const row of doc.receipts) {
       if (!row.message || row.message.edited !== true || row.channel !== record.channel || row.chatId !== record.chatId ||
-          String(row.message.messageId || '') !== String(record.message.messageId || '')) continue;
+          String(row.message.messageId || '') !== String(record.message.messageId || '') || (record.deferred && !row.deferred)) continue;
       previous.push([row, row.editAdmission]);
       row.editAdmission = { v: 1, state: row === record ? 'accepted' : 'superseded' };
     }
@@ -953,7 +954,7 @@ function makeDeliveryLedger(deps) {
         c.dead = null;   // the chat speaking is proof it takes our messages again
       }
       doc.receipts.push(r);
-      const undoEdit = !deferred && message.edited === true && e.editCurrent === true ? acceptEdit(r) : null;
+      const undoEdit = (!deferred || updating()) && message.edited === true && e.editCurrent === true ? acceptEdit(r) : null;
       const wasDirty = dirty;
       prune();
       // A RECEIPT THAT CANNOT BE WRITTEN RECORDS NOTHING: it is undone and thrown, so the adapter does not acknowledge
@@ -1007,6 +1008,12 @@ function makeDeliveryLedger(deps) {
     },
     receipt(id) { return ready() ? receiptById(String(id)) : null; },
     fresh(id) { return fresh.has(String(id)); },   // taken in by this process
+    // an admitted edit of this message is kept behind it, and nothing it asked for has begun: its old words need not run
+    corrected(id) {
+      const r = receiptById(String(id)), a = r && r.attempt, m = r && String(r.message.messageId || '');
+      return !!m && !r.deferred && !(a && (a.tools > 0 || a.outside)) && doc.receipts.some(x => x.deferred && x.channel === r.channel && x.chatId === r.chatId
+        && String(x.message.messageId || '') === m && !!x.editAdmission && x.editAdmission.state === 'accepted');
+    },
     pending(channel) { return ready() ? doc.receipts.filter(r => !channel || r.channel === String(channel)).slice() : []; },
     undefer(id) { const r = receiptById(String(id)); if (r && r.deferred) { r.deferred = false; return true; } return false; },
     // back to waiting: a message whose work could not start (hub-delivery.js keepForUpdate) keeps its receipts and its place in the chat.
