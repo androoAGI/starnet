@@ -553,11 +553,13 @@ for (const rel of ROOTS) {
     if (best > worst) { worst = best; worstAt = JSON.stringify(unit) + ' x ' + bytes + ' B, end ' + JSON.stringify(end); }
   }
   A.ok(worst < 5, 'a hostile prior turn of 50 KB or 1 MB costs under 5 ms a call (worst ' + worst.toFixed(2) + ' ms: ' + worstAt + ')');
-  // the patterns alone, on the 400-character tail each shape leaves: 500 calls per shape, under 0.2 ms a call
+  // the patterns alone, on the 400-character tail each shape leaves: under 0.2 ms a call. Best of 7 rounds of 100 per shape, as above: one
+  // long round measured the machine's other work too (322 microseconds on a full machine, 68 on the same code by itself)
   let slow = 0, slowAt = '';
   for (const unit of SHAPES) {
     const tail = fill(unit, 400);
-    const t0 = process.hrtime.bigint(); for (let i = 0; i < 500; i++) offeredWork(tail); const per = Number(process.hrtime.bigint() - t0) / 1e6 / 500;
+    let per = Infinity;
+    for (let k = 0; k < 7; k++) { const t0 = process.hrtime.bigint(); for (let i = 0; i < 100; i++) offeredWork(tail); per = Math.min(per, Number(process.hrtime.bigint() - t0) / 1e6 / 100); }
     if (per > slow) { slow = per; slowAt = JSON.stringify(unit); }
   }
   A.ok(slow < 0.2, 'the offer patterns cost under 0.2 ms a call on a hostile 400-character tail (slowest ' + (slow * 1000).toFixed(0) + ' microseconds: ' + slowAt + ')');
