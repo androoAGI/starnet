@@ -196,26 +196,33 @@ const PAUSED = 2400;   // longer than the pause in typing after which the statio
     p.type(''); await p.go(home.id); A.eq([routines.pruneQuiet(), there(p)], [1, [false, false]], 'once they are gone it goes too');
   }
 
-  { // a key you pasted and did not send is never written down: it stays in its box, while StarNet is open
-    const random = 'aB3dE5fG7hJ9kL2mN4pQ6rS8tU0vW1xY3zA'; let p = await open();   // 35 letters and digits
-    const nova = p.chat('Budget', 'agent'), mira = p.chat('Trip', 'mira'), written = text => [...p.disk.values()].some(v => v.includes(text));
-    for (const start of ['sk-or-v1-', 'sk-ant-api03-', 'gsk_', 'AIza', 'xai-', 'pplx-', 'ghp_', 'gho_', 'github_pat_', 'xoxb-', 'Bearer ']) {
-      const words = 'use this one: ' + start + random; await p.go(nova); p.type(words); p.App.persist(); await p.go(mira); p.App.persist();
-      const kept = [written(random), written('use this one')]; await p.go(nova);
-      A.eq([kept, p.box()], [[false, false], words], start + '… is in no save, and untouched in its box');
-    }
-    p = await p.reopen(); await p.go(nova.id); A.eq(p.box(), '', 'after a restart it is gone');
-    p.type('half of it'); p.App.persist(); A.eq(written('half of it'), true, 'words without a key are saved');
-    p.type('half of it gsk_' + random); p.App.persist(); A.eq([written('half of it'), written('gsk_')], [false, false], 'and leave the save again when a key joins them');
+  { // a key you pasted and did not send is never written down: only the key is cut out of the save, and the draft says so
+    const key = 'sk-proj-' + 'aB3dE5fG7hJ9kL2mN4pQ6rS8tU0vW1xY3zA', gone = '[key not saved, paste it again]', words = k => 'use this one: ' + k + ' and publish the site';
+    let p = await open(); const nova = p.chat('Budget', 'agent'), mira = p.chat('Trip', 'mira'), written = text => [...p.disk.values()].some(v => v.includes(text));
+    await p.go(nova); await p.attach('site.zip'); p.type(words(key)); p.App.persist(); await p.go(mira); p.App.persist(); await p.go(nova);
+    A.eq([written(key), written(words(gone)), p.box(), p.files()], [false, true, words(key), ['site.zip']], 'the key is in no save, the rest is, and in the box nothing changed');
+    p = await p.reopen(); await p.go(nova.id);
+    A.eq([p.box(), p.files()], [words(gone), ['site.zip']], 'after a restart the words and the file are there, with a note where the key was');
+
+    // entered and waiting: it is back like any message that did not go
+    p.type(''); await p.unattach('site.zip'); p.station.hold('/api/attachments'); p.paste('big.zip'); await p.settle(); await p.send(words(key)); p.type('and call Sam');
+    A.eq(p.pills().length, 1, 'it waits for its file'); p = await p.reopen(); await p.go(nova.id);
+    A.eq([p.box(), written(key)], [words(gone) + '\nand call Sam', false], 'both are back');
+    A.ok(p.lines().some(t => t.includes('Your message was not sent — it is back in the message box.')), 'and a line says so');
 
     // a commit id, an md5, words with dashes: a draft like any other
-    const plain = 'look at ' + '9f8e7d6c5b'.repeat(4) + ', md5 ' + 'd41d8cd98f00b204'.repeat(2) + ', docs/sk-learn-how-to-use-it.md, notes/xai-grok-and-pplx-comparison-2026.md and what a bearer authentication-scheme is';
+    const plain = 'look at ' + '9f8e7d6c5b'.repeat(4) + ', md5 ' + 'd41d8cd98f00b204'.repeat(2) + ' and docs/sk-learn-how-to-use-it.md';
     p.type(plain); p = await p.reopen(); await p.go(nova.id); A.eq(p.box(), plain, 'all of that is there after a restart');
-
-    // a waiting message with a key is left out the same way; what you were typing is not
-    p.type(''); await p.send('read the report'); p.type('/queue then use gsk_' + random); p.press('Escape'); await p.send(); p.type('and call Sam');
-    A.eq(p.pills().length, 1, 'it waits its turn'); p = await p.reopen(); await p.go(nova.id);
-    A.eq([p.box(), written('gsk_')], ['and call Sam', false], 'only what holds no key is back');
+  }
+  { // …and one that was sent is not offered again when StarNet dies before the draft is taken out of the save
+    const key = 'sk-proj-' + 'aB3dE5fG7hJ9kL2mN4pQ6rS8tU0vW1xY3zA', words = k => 'use this one: ' + k + ' and publish the site';
+    for (const by of ['the station', 'the page']) {   // the station's copy of what you said has its own mark where the key was, the page's has the key
+      let p = await open(); const nova = p.chat('Budget', 'agent'); await p.go(nova); p.type(words(key)); p.App.persist(); const before = new Map(p.disk), doc = saved(p);
+      if (by === 'the station') { await p.send(); await p.station.runs.filter(r => r.chat)[0].end('done'); }
+      else { doc.workstreams.find(w => w.id === nova.id).history.push({ role: 'user', content: words(key), ts: Date.now() + 1 }); before.set('starnet.save', JSON.stringify(doc)); }
+      p = await crash(p, before); await p.go(nova.id);
+      A.eq([p.box(), p.log().includes('and publish the site')], ['', true], 'said, as ' + by + ' kept it: the box is empty');
+    }
   }
 
   { // a draft is saved whole, however long the queue made it

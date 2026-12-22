@@ -990,22 +990,34 @@
     return { streamId: w.id, runIds: [...runIds], rowIds: [...rowIds].sort((a, b) => a - b), complete: !w.historyRef };
   }
 
-  // KEY_RES: the shapes that name a key (the last two as in sidecar/context.js). A draft that holds one is never saved (composer.js).
-  // SECRET_RES: what an export and a search preview hide, any long hex too; in a draft that is a commit id or a checksum, ordinary text.
+  /* KEY_RES: the shapes that name a key, every one the station hides in what it writes down (sidecar/context.js SECRET_PATTERNS;
+     test/composer-draft-keys.test.js holds the two together). A bracketed start is not part of the key. They run at every pause in
+     typing: what can repeat has a limit. SECRET_RES: what an export and a search preview hide, any long hex too; in a draft that is a
+     commit id or a checksum, ordinary text. */
   const KEY_RES = [
-    /\bsk-[A-Za-z0-9_-]{16,}\b/g,
-    /\b(?:xox[baprs]-|ghp_|gho_|github_pat_)[A-Za-z0-9_-]{10,}\b/g,
-    /\bBearer\s+[A-Za-z0-9._-]{16,}\b/gi,
-    /\b(?:gsk_|xai-|pplx-)[A-Za-z0-9]{20,}\b/g,
-    /\bAIza[A-Za-z0-9_-]{35}/g
+    /-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----[\s\S]*?-----END (?:[A-Z]+ )?PRIVATE KEY-----/g,
+    /\bsk-(?:(?:or-v1|ant)-[A-Za-z0-9_-]{8,}|[A-Za-z0-9_-]{16,})/g,
+    /\b(?:xox[abeprs]-|gh[pousr]_|github_pat_|xapp-\d-|syt_)[A-Za-z0-9_-]{10,}/g,
+    /\b(?:[rs]k_(?:live|test)_[A-Za-z0-9]{16,}|(?:gsk_|xai-|pplx-|ntn_|lin_api_|hf_)[A-Za-z0-9]{20,}|(?:glpat-|whk_|ya29\.)[A-Za-z0-9_-]{20,})/g,
+    /\b(?:AIza[A-Za-z0-9_-]{35}|1\/\/0[A-Za-z0-9_-]{30,}|(?:AKIA|ASIA|AGPA|AIDA|AROA|AIPA|ANPA|ANVA)[0-9A-Z]{16}\b|AC[a-f0-9]{32}\b)/g,   // Google, AWS, Twilio
+    /\bSG\.[A-Za-z0-9_-]{16,200}\.[A-Za-z0-9_-]{16,}/g,
+    /\b(?:\d{8,10}:[A-Za-z0-9_-]{30,}|[MNO][A-Za-z0-9_-]{23,27}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{27,40})/g,   // Telegram and Discord bots
+    /\beyJ[A-Za-z0-9_-]{8,2000}\.eyJ[A-Za-z0-9_-]{8,8000}\.[A-Za-z0-9_-]{8,}/g,   // a JWT
+    /\b(Bearer\s+)(?:[A-Za-z0-9._-]{16,}|(?=[A-Za-z._-]{0,15}\d)[A-Za-z0-9._-]{12,})/gi,
+    /\b([a-z][a-z0-9+.-]{0,20}:\/\/[^\s:\/?#@]{0,200}:)[^\s\/?#"\\]{1,400}(?=@)/gi,   // the password in a link
+    /\b((?:api[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|client[_-]?secret|private[_-]?key|secret[_-]?key|bot[_-]?token|webhook[_-]?secret|password|passwd|authorization)["']?\s{0,20}[=:]\s{0,20}["']?(?:(?:bearer|basic|token|bot)\s{1,20})?)(?=[^\s&,;"']{0,400}\d)[^\s&,;"']{4,}/gi
   ];
   const SECRET_RES = KEY_RES.concat(/\b[A-Fa-f0-9]{32,}\b/g);
-  // a key has digits in it, words with dashes between them (sk-learn-how-to-use-it) have none
-  const holdsKey = text => KEY_RES.some(re => (String(text || '').match(re) || []).some(s => /\d/.test(s)));
+  // put(all, key) -> what stands in the key's place
+  const cutOut = (text, res, put) => res.reduce((t, re) => t.replace(re, (all, start) => (typeof start === 'string' ? start + put(all, all.slice(start.length)) : put(all, all))), String(text == null ? '' : text));
+  /* a draft for the save: only the key is left out, and it says so. A key has digits in it (a link's password needs none); words with
+     dashes between them (sk-learn-how-to-use-it) have not, and stay */
+  const KEY_GONE = '[key not saved, paste it again]';
+  function cutKeys(text) {
+    return cutOut(text, KEY_RES, (all, key) => /\d|:\/\//.test(all) ? KEY_GONE : key);
+  }
   function scrubSecrets(s) {
-    let out = String(s == null ? '' : s);
-    for (const re of SECRET_RES) out = out.replace(re, '[redacted]');
-    return out;
+    return cutOut(s, SECRET_RES, () => '[redacted]');
   }
   // the exported file's heading / name and the search title are the name the rail shows (titleOf): an untitled
   // session exports as "New session", never as a second "General"
@@ -1284,7 +1296,7 @@
     init, reset, serialize, all, list, search, searchIncomplete, setConnectorHandoff, connectorHandoff, automationOf, railGroups,
     exportConversation, clearConversation, attachmentRefs, attachmentInUse, runIdsOf,
     previewArchive, archivePreview, canUndo, undoLast,
-    create, editTask, TASK_MAX, startSession, isUntouched, watchUnsent, hasUnsent, holdsKey, adopt, get, active, activeId: getActiveId, generalId: getGeneralId, isHidden, homeOf, titleOf,
+    create, editTask, TASK_MAX, startSession, isUntouched, watchUnsent, hasUnsent, cutKeys, KEY_GONE, adopt, get, active, activeId: getActiveId, generalId: getGeneralId, isHidden, homeOf, titleOf,
     switch: switchTo, rename, setAgent, setLane, setProjectRoot, pin, archive, del, drop, removeByAgent, isDeleted, touch, markUnread, markRead, unread: isUnread,
     pruneRoutineSessions, isRoutineReceipt, awaitsCommander, ROUTINE_KEEP,
     autoTitle, retitle, deriveTitle, needsModelTitle, isLowSignal, titleBasis,

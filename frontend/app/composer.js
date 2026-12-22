@@ -72,8 +72,8 @@ const Composer = (() => {
     if (waited.length > n) view.note('StarNet closed before your command was answered — it is back in the message box.');
     touched(true);
   }
-  function went(ws, part, at) {
-    const words = s => String(s || '').replace(/^\[steering\] /, '').replace(/\s+/g, ' ').trim(), text = words(part.text);
+  function went(ws, part, at) {   // (what was said is compared as the save holds it: without its keys, whoever took them out)
+    const words = s => Workstreams.cutKeys(String(s || '').replace(/^\[steering\] /, '')).replace(/\[redacted-[a-z-]+\]/g, Workstreams.KEY_GONE).replace(/\s+/g, ' ').trim(), text = words(part.text);
     return SteeringMessage.displayRows(ws.history).some(m => m.role !== 'assistant' && m.ts >= at && words(m.content) === text
       && (text || part.files.some(f => f.ref && (m.attachments || []).some(a => a.path === f.ref.path))));
   }
@@ -82,11 +82,10 @@ const Composer = (() => {
      command the station is still answering (asked), and the box last. files = refs the station stores; again = names of files it
      never got (reading or uploading one ends with the page). The station save asks for it (Workstreams.serialize), so a draft is
      exactly as old as the save it is in; one you have not opened since stays as it was, with its age.
-     A save is plain text: a message that holds a key is left out of it. It stays as it is in its box, in this page only. */
+     A save is plain text: a key in the words is cut out of it and says so (Workstreams.cutKeys). In the box it stays as it is. */
   function draftOf(id) {
-    const o = given(id), all = queue(id).concat(asked.filter(a => a.id === id && a.text).map(a => ({ text: a.text, files: [], asked: true })), o ? o.parts : held(id));
-    const parts = all.flatMap((p, i) => !Workstreams.holdsKey(p.text) ? [p] : i < all.length - 1 ? [] : [{ text: '', files: [] }]);   // (the last one is the box itself)
-    return parts.every(empty) ? null : parts.map(p => Object.assign({ text: p.text, files: p.files.filter(f => f.ref).map(f => f.ref), again: p.files.filter(f => !f.ref).map(f => f.lost || f.name) }, p.asked && { asked: true }));
+    const o = given(id), parts = queue(id).concat(asked.filter(a => a.id === id && a.text).map(a => ({ text: a.text, files: [], asked: true })), o ? o.parts : held(id));
+    return parts.every(empty) ? null : parts.map(p => Object.assign({ text: Workstreams.cutKeys(p.text), files: p.files.filter(f => f.ref).map(f => f.ref), again: p.files.filter(f => !f.ref).map(f => f.lost || f.name) }, p.asked && { asked: true }));
   }
   const changed = w => JSON.stringify(draftOf(w.id)) !== JSON.stringify(w.draft ? w.draft.parts : null);
   function file() {

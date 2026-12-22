@@ -19,6 +19,7 @@ const Dom = require('./page-dom.js');
 const { functionSourceIn } = require('./source.js');
 const Slash = require('../../sidecar/slash.js');
 const { makeTranscriptStore } = require('../../sidecar/transcriptstore.js');
+const { redact } = require('../../sidecar/context.js');
 const { makeMemoryTranscriptIo } = require('../../sidecar/transcript-history.js');
 const { makeRunTranscript } = require('../../sidecar/transcript-run.js');
 const Dual = require('../../sidecar/turn-dual.js');
@@ -54,7 +55,7 @@ const reply = (body, status = 200) => new Response(JSON.stringify(body), { statu
 function makeStation() {
   const s = { uploads: [], removed: [], runs: [], groups: new Map(), asked: [], refuse: new Map(), crew: [], skills: [], late: 0 }, held = new Map();   // late: how far its clock was moved on (page.pass)
   const now = () => Date.now() + s.late, live = new Set(), dual = Dual.make({ now, hash: text => crypto.createHash('sha256').update(text).digest('hex') });
-  s.store = makeTranscriptStore({ io: makeMemoryTranscriptIo(), clock: { now }, live: () => live, pick: dual.pick });
+  s.store = makeTranscriptStore({ io: makeMemoryTranscriptIo(), clock: { now }, redact, live: () => live, pick: dual.pick });
   const project = (chat, rows) => dual.project(chat, rows, { liveRunIds: live });
   // hold(route) -> release(): requests to that route wait until then
   s.hold = route => { let open; const gate = new Promise(done => { open = done; }); held.set(route, gate); return () => { if (held.get(route) === gate) held.delete(route); open(); return settle(); }; };
