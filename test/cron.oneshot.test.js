@@ -547,6 +547,42 @@ const iso = ms => new Date(ms).toISOString();
     }
   }
 
+  /* ---- 4d. RUN NOW ON A ONE-OFF, CUT OFF BY A CRASH, ON AN OUTSIDE AGENT (0.17 review): was the cut run the one-off's own? Its own date
+     decides (schedule.runAt), as when a run ends: nextRunAt alone started a held or blocked one-off again by itself, and closed one that
+     had been given a new date, which then never ran. */
+  {
+    const T = Date.parse('2026-12-21T10:00:00Z'), M = 60e3, H = 60 * M, D = 24 * H;
+    const once = at => ({ kind: 'once', runAt: at, display: 'once' });
+    const make = (at, made) => cronStore.createJob([], { id: 'j', agentId: 'agent', prompt: 'p', schedule: once(at), enabled: true }, { id: 'j', now: made });
+    const moved = (j, at) => cronStore.updateJob(j, 'j', { schedule: once(at) }, { now: T });
+    const failed = (j, at) => cronStore.markRun(j, 'j', { runId: 'r0', status: 'error', transient: true, error: 'net' }, { now: at });
+    const cases = [   // what happened, the jobs before the press or the fire, when that run started, was it the one-off's own run?
+      ['paused, moved to next week, pressed', () => moved(cronStore.pauseJob(make(T - 2 * D, T - 3 * D), 'j'), T + 7 * D), T + M, false],
+      ['finished, given a new date, pressed', () => moved(cronStore.markRun(make(T - 2 * D, T - 3 * D), 'j', { runId: 'r0', status: 'ok' }, { now: T - 2 * D + M }), T + 7 * D), T + M, false],
+      ['held past its date, pressed', () => cronStore.releaseHeldOnce(cronStore.claimOnceFire(make(T, T - D), 'j', { now: T }), 'j', { retryAt: T + 15 * M }), T + 5 * M, true],
+      ['blocked at its date, pressed', () => cronStore.markBlockedConfig(make(T, T - D), 'j', { fingerprint: 'f', reason: 'x', retryAt: T + 2 * M }, { now: T + M }), T + 80e3, true],
+      ['its own scheduled run', () => cronStore.noteOutsideStart(cronStore.claimOnceFire(make(T, T - D), 'j', { now: T }), 'j', 'r'), T + 1e3, true],
+      ['set for next week, pressed', () => make(T + 7 * D, T - D), T, false],
+      ['set for next week, asked for now', () => cronStore.claimOnceFire(cronStore.triggerJob(make(T + 7 * D, T - D), 'j', { now: T }), 'j', { now: T + 1e3 }), T + 2e3, true],
+      ['between two tries, pressed', () => failed(cronStore.claimOnceFire(make(T, T - D), 'j', { now: T }), T + 1e3), T + 2e3, true],
+      // two of the station's own: tries spent on the old date do not follow a one-off to its new one, and an old save may hold the date as text
+      ['tries spent, then moved to next week, pressed', () => moved(failed(cronStore.claimOnceFire(make(T, T - D), 'j', { now: T }), T + 1e3), T + 7 * D), T + M, false],
+      ['a date saved as text, held past it, pressed', () => cronStore.releaseHeldOnce(make(T, T - D), 'j', { retryAt: T + 15 * M }).map(j => Object.assign({}, j, { schedule: once(new Date(T).toISOString()) })), T + 5 * M, true],
+      ['a date saved as text, next week, pressed', () => make(T + 7 * D, T - D).map(j => Object.assign({}, j, { schedule: once(new Date(T + 7 * D).toISOString()) })), T, false]
+    ];
+    const fires = (j, at) => (cron.planTick(j, at, {}).fire || []).length;
+    for (const [what, before, startedAt, own] of cases) {
+      const cut = cronStore.markInterrupted(before(), 'j', { runId: 'r', startedAt, closed: true, error: 'cut' });
+      if (own) {
+        const job = cronStore.getJob(cut, 'j');
+        A.eq([job.lastRunId, job.enabled, fires(cut, T + H), fires(cut, T + 8 * D)], ['r', false, 0, 0], what + ': that was its run, and it never starts again by itself');
+      } else {
+        const on = cronStore.getJob(cut, 'j').enabled ? cut : cronStore.resumeJob(cut, 'j', { now: T + H });   // a paused or finished one is switched on by the person
+        A.eq([cronStore.getJob(cut, 'j').lastRunAt, fires(cut, T + H), fires(on, T + 6 * D), fires(on, T + 7 * D + M)], [null, 0, 0, 1], what + ': an extra run, and its own date still stands');
+      }
+    }
+  }
+
   // tidy up (best-effort).
   try { for (const f of cleanup) { try { realFs.unlinkSync(f); } catch (_) {} } realFs.rmdirSync(tmpRoot, { recursive: true }); } catch (_) {}
 

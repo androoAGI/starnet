@@ -801,7 +801,9 @@
      have acted, and its review/continuation lives in run recovery. A one-shot keeps its own fire-claim reclaim (G4.5),
      unless the run was on an outside agent (info.closed, agy/steps.js): nothing continues that one and nothing may start it again, so
      the one-shot it was the fire of is settled for good (RUN NOW or a new time runs it again, on the person's word). A press made before
-     its time was an extra run, and leaves it waiting.
+     its time was an extra run, and leaves it waiting. Its time is its own date, schedule.runAt (text in an old save), as in markRun: one that
+     was held or blocked past it carries a later nextRunAt, one moved while paused or finished an older one or none. nextRunAt counts where it
+     was asked for sooner than its date, retryAnchorAt between tries (a new date clears it; tries spent on the old one say nothing).
      A record that already settled this run or a LATER occurrence is left exactly as it is (idempotent per boot). */
   function markInterrupted(jobs, id, info) {
     info = info || {};
@@ -811,7 +813,11 @@
       if (!runId || !startedAt || job.lastRunId === runId || !(once || kind === 'interval' || kind === 'cron')) return job;
       const last = job.lastRunAt ? Date.parse(job.lastRunAt) : NaN;
       if (isFinite(last) && last >= startedAt) return job;
-      if (once && (job.lastRunAt || (!((Number(job.retryCount) || 0) > 0) && !job.retryAnchorAt && Date.parse(job.nextRunAt || '') > startedAt))) return job;
+      if (once) {
+        const own = job.schedule.runAt, runAt = typeof own === 'number' ? own : Date.parse(own);
+        const askedSooner = job.enabled !== false && Date.parse(job.nextRunAt || '') <= startedAt;
+        if (job.lastRunAt || !(job.retryAnchorAt || askedSooner || !(runAt > startedAt))) return job;
+      }
       const receipt = { runId: runId, outcome: 'interrupted', failureCode: null, reason: 'interrupted' };
       const next = Object.assign({}, job, { lastRunId: runId, lastRunAt: iso(startedAt), lastStatus: 'error', lastReason: 'interrupted',
         lastOutcome: 'interrupted', lastFailureCode: null, lastFire: receipt, fireReceipts: withFireReceipt(job, receipt),
