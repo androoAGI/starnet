@@ -5363,8 +5363,8 @@ const Build = (() => {
     const d = drag; drag = null;
     setCursor();
     upCommit(d, ev);
-    // ...and AGAIN once the release has done its work: a click that just SELECTED the machine under the pointer turns its belt
-    // cursor into the move cursor, a Shift+click that dropped it turns it back
+    // ...and AGAIN once the release has done its work: a click that just SELECTED the piece under the pointer turns the pointer into the
+    // move cursor, a Shift+click that dropped it turns it back
     if (!drag) setCursor();
   }
   function upCommit(d, ev) {
