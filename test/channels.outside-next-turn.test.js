@@ -456,6 +456,14 @@ const asked = p => p.runs.map(r => r.asked);
     await waitFor(() => q.runs.length === 1, 'the corrected message'); q.runs[0].end('Kept.'); await done; await quiet();
     A.eq([asked(q), q.pending()], [['keep the folder'], []], 'L: and is what runs'); p.hub.close(); q.hub.close();
   }
+  for (const text of ['stop', '/stop']) {
+    // the same for a message an update wait keeps: a stop is never kept, it stops the job now
+    const { p, wait } = await updating(memFs()), old = dm('and delete it');
+    p.hub.onInbound(old); await quiet(); const from = p.sends.length;
+    p.hub.onInbound(fix(old, text, 5)); await waitFor(() => p.sends.length === from + 2, 'the stop'); await quiet();
+    A.eq([p.runs[0].over, p.sends.slice(from), p.pending()], [true, [LEFT, 'Stopped the run in progress.'], []], 'L: a kept message corrected to "' + text + '" stops the job at once');
+    wait.on = false; p.hub._internals.recoverInbox(); await quiet(); A.eq(asked(p), ['build the page'], 'L: and nothing runs afterwards'); p.hub.close();
+  }
   for (const [text, over] of [['stop', true], ['/status', false]]) {
     // corrected into a command: the old words are not sent either
     const p = boot(memFs()), old = dm('also delete it');

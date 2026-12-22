@@ -913,7 +913,7 @@
     function deferrable(msg) {
       if (!msg || msg.tap) return true;
       if (msg.directReply || msg.admissionOnly || msg.observeOnly) return false;
-      if (msg.edited && !editIsCurrent(msg)) return false;
+      if (msg.edited && !editIsCurrent(msg) && !corrects(msg)) return false;
       const text = String(msg.text || '');
       const third = carriesThirdPartyText(msg);
       if (!third && text.trim().charAt(0) === '/') {
@@ -1827,7 +1827,7 @@
       // notice, and no paid model run on the word "stop". Same message kinds the steer below accepts; anything else
       // (a group, a forward, media, a non-owner) falls through unchanged.
       if (liveRun && liveRun.abort && !endOf(liveRun) && senderIsOwner
-          && msg.chatType !== 'group' && (!msg.edited || nextTurn.waits(chatId, msg.messageId)) && !carriesThirdPartyText(msg)
+          && msg.chatType !== 'group' && (!msg.edited || nextTurn.waits(chatId, msg.messageId) || inboxIds.some(id => (delivery.ledger.receipt(id) || {}).unsent)) && !carriesThirdPartyText(msg)
           && !(Array.isArray(msg.media) && msg.media.length)
           && STOP_WORDS_RE.test(String(msg.text || ''))) {
         settleNow(liveRun.inboxIds);   // the stop and the run it stops end here, in one write, before anything else goes

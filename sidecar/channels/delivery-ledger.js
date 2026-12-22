@@ -943,9 +943,9 @@ function makeDeliveryLedger(deps) {
          the message is acknowledged and not kept, and the chat is told so once per spell, behind the replies it is owed.
          A message that may start a run waits the same way while an update holds new work (updating). */
       /* AN EDIT OF A MESSAGE THAT STILL WAITS (entry.replaces: that receipt) takes its place, in one write: the words it corrects
-         were never sent, so they never are. unsent: its replay is a message as typed, not a correction of one the agent had. */
+         were never sent, so they never are (corrected into a stop or a command, it acts now). unsent: its replay is a message as typed, not a correction of one the agent had. */
       const was = e.replaces ? receiptById(String(e.replaces)) : null;
-      const deferred = was ? was.deferred : e.deferrable !== false && (updating() || laneFull(chat) || hasDeferred(chat));
+      const deferred = e.deferrable !== false && (was ? was.deferred : updating() || laneFull(chat) || hasDeferred(chat));
       if (!was && !deferred && doc.receipts.filter(r => r.channel === channel && !r.deferred).length >= limits.maxPendingPerChannel) {
         throw Object.assign(new Error('channel inbox is full; refusing to acknowledge more work'), { code: 'INTAKE_FULL' });
       }
