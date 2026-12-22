@@ -5724,8 +5724,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   const OAUTH_EXTRA = ['grok', 'kimi'];                 // codex is handled by the literal path above
   const OAUTH_ALL = ['codex'].concat(OAUTH_EXTRA);      // every keyless device-code provider
   function isOAuthProvider(id) { return OAUTH_ALL.indexOf(id) >= 0; }
-  const oauthLabels = { grok: 'Grok OAuth', kimi: 'Kimi OAuth' };
-  function oauthMaskLabel(pid) { return oauthLabels[pid] || (provName(pid) + ' OAuth'); }
   const oauthStatus = { grok: null, kimi: null };       // last /api/auth/<pid>/status truth per provider
   const oauthChecking = { grok: false, kimi: false };
   function refreshOAuthStatus(pid) {
@@ -5893,10 +5891,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const s = oauthStatus.kimi;
     const stored = s && (s.connected || s.expired) && s.region ? KimiRegion.label(s.region) : '';
     return '<div class="prov-region" role="group" aria-label="Kimi account region">' +
-      '<span class="dim">ACCOUNT REGION</span>' +
+      '<span class="prov-region-id" data-tip="A Kimi account lives in one region and can only sign in there.">ACCOUNT REGION' +
+        '<span class="dim">' + (stored ? 'Signed in on ' + esc(stored) : 'Pick yours before you sign in') + '</span></span>' +
       KimiRegion.OPTIONS.map(o => '<button class="bb sm' + (o.id === next ? ' active' : '') + '" data-act="kimi-region" data-region="' + esc(o.id) + '" aria-pressed="' + (o.id === next) + '"' +
         ' title="sign in with a ' + esc(o.host) + ' account">' + esc(o.label + ' · ' + o.host) + '</button>').join('') +
-      '<span class="dim">' + (stored ? 'signed in on ' + esc(stored) + ' · ' : '') + 'pick where your Kimi account lives before you sign in</span>' +
     '</div>';
   }
   const STACKABLE_OAUTH = ['codex', 'grok', 'kimi'];
@@ -5932,8 +5930,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   }
   if (typeof U !== 'undefined' && U.bus && U.bus.on) U.bus.on('provider.fallback', p => { if (p && p.toAccount) STACKABLE_OAUTH.forEach(pid => refreshOAuthAccounts(pid, true)); });
   function stackClock(ms) { try { return new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); } catch (_) { return ''; } }
-  // ONE account row (both blocks): label + email, what the provider proved, the station's cooldown, a same-account
-  // warning (two rows with one email add no usage), and the extra account's own actions.
+  // ONE account row (both blocks): a lamp, the email as its name with the account's place under it, and what the provider
+  // proved, said once at the far end. What needs the Commander (a limit, a refusal, a lapsed sign-in, a same-account copy)
+  // takes a line of its own in its own colour. Two rows with one email add no usage, and the copy says so.
   function stackRowHtml(a, i, all, o) {
     const label = String((a && a.label) || ('account ' + (i + 1))).toUpperCase();
     // #193: the station's account state machine (sidecar/signin-accounts.js) says what a ChatGPT / Grok / Kimi row IS
@@ -5942,27 +5941,33 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const machine = !!(a && a.state);
     const dupAt = machine ? (a.duplicateOf ? all.findIndex(x => x && x.label === a.duplicateOf) : -1)
       : (o.signedIn && a.email ? all.findIndex(x => x && x.email === a.email && o.isIn(x)) : -1);
-    const signedInWords = !machine ? '● SIGNED IN'
-      : a.state === 'verified' ? '● SIGNED IN · VERIFIED'
-      : a.state === 'rejected' ? '✕ SIGNED IN · THE PROVIDER REFUSED IT'
-      : a.state === 'unverified' ? (a.checking ? '◐ SIGNED IN · CHECKING…' : '● SIGNED IN · UNVERIFIED') : '● SIGNED IN';
-    const state = !o.signedIn ? '<span class="key-stat bad">' + (o.outLabel || '○ NOT SIGNED IN') + '</span>'
-      : a.coolingUntil > Date.now() ? '<span class="key-stat">◐ HIT A LIMIT · NEXT TRY AFTER ' + esc(stackClock(a.coolingUntil)) + '</span>'
-      : '<span class="key-stat ' + (machine && a.state === 'rejected' ? 'bad' : 'on') + '">' + signedInWords + '</span>'
-        // an unverified row says what the station's own check saw: never a bare UNVERIFIED
-        + (machine && a.state === 'unverified' && !a.checking && a.checkError ? '<span class="key-stat bad">' + esc(String(a.checkError).slice(0, 200)) + '</span>' : '');
-    return '<div class="key-row prov-acct' + (o.signedIn ? '' : ' expired') + '" data-account="' + esc((a && a.account) || '') + '">' +
+    const cooling = o.signedIn && a.coolingUntil > Date.now();
+    // [the lamp, the words, whether they are a plain state (far end) or something to act on (their own line)]
+    const [lamp, words, plainState] = !o.signedIn ? (o.expired ? ['bad', 'SIGN-IN EXPIRED', false] : ['off', 'NOT SIGNED IN', false])
+      : cooling ? ['wait', 'HIT A LIMIT · NEXT TRY AFTER ' + stackClock(a.coolingUntil), false]
+      : !machine ? ['on', 'SIGNED IN', true]
+      : a.state === 'verified' ? ['on', 'SIGNED IN · VERIFIED', true]
+      : a.state === 'rejected' ? ['bad', 'SIGNED IN · THE PROVIDER REFUSED IT', false]
+      : a.state === 'unverified' ? ['wait', a.checking ? 'SIGNED IN · CHECKING…' : 'SIGNED IN · UNVERIFIED', true] : ['on', 'SIGNED IN', true];
+    const note = (tone, text) => '<div class="acct-note ' + tone + '">' + esc(text) + '</div>';
+    const place = '<span class="key-prov">' + esc(label) + (i === 0 ? ' · DEFAULT' : '') + '</span>';
+    const email = o.signedIn || o.expired ? String((a && a.email) || '') : '';
+    const under = (email ? place : '') + (o.plan ? '<span class="key-stat">' + (email ? ' · ' : '') + esc(o.plan) + '</span>' : '');
+    return '<div class="key-row prov-acct' + (o.expired ? ' expired' : '') + '" data-lamp="' + lamp + '" data-account="' + esc((a && a.account) || '') + '">' +
       '<span class="conn-dot"></span>' +
       '<div class="key-main">' +
-        '<div class="key-top"><span class="key-prov">' + esc(label) + (i === 0 ? ' · DEFAULT' : '') + '</span>' +
-        '<code class="key-mask">' + esc(o.signedIn ? (a.email || 'signed in') : (o.outMask || 'not signed in')) + '</code></div>' +
-        '<div class="key-meta">' + state + (o.plan ? '<span class="key-stat">' + esc(o.plan) + '</span>' : '') +
-          (dupAt >= 0 && dupAt < i ? '<span class="key-stat bad">⚠ SAME ACCOUNT AS ' + esc(String(all[dupAt].label || '').toUpperCase()) + ' — ADDS NO USAGE</span>' : '') +
-        '</div>' +
+        '<div class="acct-name">' + (email ? esc(email) : place) + '</div>' +
+        (under ? '<div class="key-meta">' + under + '</div>' : '') +
+        (plainState ? '' : note(lamp, words)) +
+        (o.expired && a.reason ? note('off', String(a.reason).slice(0, 200)) : '') +
+        // an unverified row says what the station's own check saw: never a bare UNVERIFIED
+        (o.signedIn && !cooling && machine && a.state === 'unverified' && !a.checking && a.checkError ? note('bad', String(a.checkError).slice(0, 200)) : '') +
+        (dupAt >= 0 && dupAt < i ? note('wait', 'SAME ACCOUNT AS ' + String(all[dupAt].label || '').toUpperCase() + ' — ADDS NO USAGE') : '') +
       '</div>' +
+      (plainState ? '<span class="acct-state"' + (o.stateTip ? ' data-tip="' + esc(o.stateTip) + '"' : '') + '>' + words + '</span>' : '') +
       (i === 0 ? '' : '<div class="key-acts">' +
         (!o.signedIn ? '<button class="bb sm" data-act="' + o.signInAct + '" aria-label="Sign in ' + esc(label) + '">⏼ SIGN IN</button>' : '') +
-        '<button class="bb sm danger" data-act="' + o.removeAct + '" aria-label="Remove ' + esc(label) + '">✕ REMOVE</button>' +
+        '<button class="bb sm danger acct-x" data-act="' + o.removeAct + '" aria-label="Remove ' + esc(label) + '" data-tip="Remove this account">✕</button>' +
       '</div>') +
     '</div>';
   }
@@ -5976,7 +5981,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // #193: every account that is signed in, expired or an extra has its row. The first sign-in's row used to be drawn
     // only while an extra existed, so removing a duplicate made BOTH rows vanish though the first stayed signed in.
     const rows = (extras.length || all[0].connected || all[0].expired) ? all.map((a, i) => stackRowHtml(a, i, all, {
-      signedIn: isIn(a), isIn, outLabel: a.expired ? '⚠ SIGN-IN EXPIRED' : '○ NOT SIGNED IN', outMask: a.expired ? 'sign in again' : '',
+      signedIn: isIn(a), isIn, expired: !isIn(a) && !!a.expired,
       signInAct: 'prov-oauth-acct-signin', removeAct: 'prov-oauth-acct-remove' })).join('') : '';
     const flowing = OAuthAccounts.for(pid).active();
     const b = st.box;
@@ -5987,13 +5992,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         '<button class="bb sm" data-act="prov-oauth-acct-cancel">' + (flowing ? '✕ CANCEL' : '✕ DISMISS') + '</button>' +
       '</div>' : '';
     const canAdd = !flowing && all.length < (j.max || 8);
-    return '<div class="prov-accounts">' + rows + box +
-      '<div class="prov-accounts-add">' +
-        (canAdd ? '<button class="bb sm" data-act="prov-oauth-acct-add" title="sign in another ' + esc(provName(pid)) + ' account">＋ ADD ACCOUNT</button>' : '') +
-        '<span class="dim">' + (extras.length
-          ? 'runs start on the first ready account; when it hits its usage limit they continue on the next'
-          : 'connect more ' + esc(provName(pid)) + ' accounts — when one hits its usage limit, runs continue on the next') + '</span>' +
-      '</div>' +
+    return '<div class="prov-accounts' + (extras.some(isIn) ? ' has-x' : '') + '">' + rows + box +
+      (!canAdd ? '' : '<div class="prov-accounts-add">' +
+        '<button class="bb sm" data-act="prov-oauth-acct-add" title="sign in another ' + esc(provName(pid)) + ' account">＋ ADD ACCOUNT</button>' +
+        '<span class="dim" data-tip="Runs start on the first ready account. When it hits its usage limit, they continue on the next.">' +
+          (extras.length ? 'The next one takes over at a limit' : 'Takes over when you hit a limit') + '</span>' +
+      '</div>') +
     '</div>';
   }
   /* SUBSCRIPTION STACKING on the CLAUDE CODE card: every connected sign-in with what its own CLI proved (email, plan,
@@ -6004,20 +6008,20 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const all = [claudeCliSt].concat(extras);
     const isIn = x => !!(x && x.loggedIn);
     const row = (a, i) => stackRowHtml(a, i, all, { signedIn: isIn(a), isIn, plan: isIn(a) ? claudeCliPlan(a).replace(/^ · /, '') : '',
+      stateTip: 'Claude Code reports this sign-in. StarNet has not tested it with a message.',
       signInAct: 'prov-claude-acct-signin', removeAct: 'prov-claude-acct-remove' });
     const flowing = !!claudeCard.account && typeof ClaudeCliSignIn !== 'undefined' && ClaudeCliSignIn.active();
     const box = claudeCard.account ? claudeFlowBoxHtml(flowing, flowing || !!claudeCard.msg, true) : '';
     const canAdd = !flowing && 1 + extras.length < claudeAccountsMax;
-    return '<div class="prov-accounts">' +
+    return '<div class="prov-accounts' + (extras.some(isIn) ? ' has-x' : '') + '">' +
       // #193: the first sign-in's row does not depend on an extra existing (removing the last extra hid both rows)
       ((extras.length || isIn(claudeCliSt)) ? all.map(row).join('') : '') +
       box +
-      '<div class="prov-accounts-add">' +
-        (canAdd ? '<button class="bb sm" data-act="prov-claude-add" title="sign in another Claude account — Claude Code keeps each sign-in, StarNet never sees them">＋ ADD ACCOUNT</button>' : '') +
-        '<span class="dim">' + (extras.length
-          ? 'runs start on the first ready account; when it hits its usage limit they continue on the next'
-          : 'connect more Claude accounts — when one hits its usage limit, runs continue on the next') + '</span>' +
-      '</div>' +
+      (!canAdd ? '' : '<div class="prov-accounts-add">' +
+        '<button class="bb sm" data-act="prov-claude-add" title="sign in another Claude account — Claude Code keeps each sign-in, StarNet never sees them">＋ ADD ACCOUNT</button>' +
+        '<span class="dim" data-tip="Runs start on the first ready account. When it hits its usage limit, they continue on the next.">' +
+          (extras.length ? 'The next one takes over at a limit' : 'Takes over when you hit a limit') + '</span>' +
+      '</div>') +
     '</div>';
   }
   function queueProviderHealthRefresh() {
@@ -6231,13 +6235,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const keyless = p.id === 'ollama' || p.id === 'claude-cli' || (p.id === 'custom' && endpointConfigured && !credentialSaved);
       const remoteKeyless = p.id === 'custom' && keyless && !/^https?:\/\/(?:localhost|127\.|0\.0\.0\.0|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|\[?::1)(?:[:/]|$)/i.test(String((h && h.getBaseUrl && h.getBaseUrl('custom')) || ''));
       const localStat = !endpointConfigured ? '○ NO ENDPOINT' : readiness.endpoint.status === 'unknown' ? (remoteKeyless ? '◐ ENDPOINT CONFIGURED · NO KEY' : '◐ LOCAL ENDPOINT CONFIGURED · UNVERIFIED') : readiness.endpoint.status === 'reachable' ? (remoteKeyless ? '◐ ENDPOINT REACHABLE · NO KEY' : '● LOCAL ENDPOINT CONFIGURED · REACHABLE') : (remoteKeyless ? '○ ENDPOINT CONFIGURED · OFFLINE' : '○ LOCAL ENDPOINT CONFIGURED · OFFLINE');
-      const keyStat = readiness.credential.status === 'rejected' ? 'KEY REJECTED' + (configured ? ' · ALTERNATE AVAILABLE' : ' — REPLACE KEY')
+      const keyStat = readiness.credential.status === 'rejected' ? (isOAuthProvider(p.id) ? 'SIGN-IN REFUSED' + (configured ? ' · ANOTHER ACCOUNT IS READY' : ' — SIGN IN AGAIN') : 'KEY REJECTED' + (configured ? ' · ALTERNATE AVAILABLE' : ' — REPLACE KEY'))
         : readiness.credential.status === 'verified' && readiness.lastVerified ? connLabel + ' · VERIFIED' : connLabel + ' · UNVERIFIED';
       const isClaude = p.id === 'claude-cli';
       const claudeStat = readiness.credential.status === 'unknown' ? '◐ CHECKING CLAUDE CODE…'
         : readiness.credential.status === 'unavailable' ? '○ COULDN’T CHECK CLAUDE CODE'
         : !configured ? String(readiness.reason || '○ NOT SIGNED IN').toUpperCase()
-        : '● SIGNED IN · REMOTE UNVERIFIED' + claudeCliPlan(claudeCliSt);
+        : '● SIGNED IN' + claudeCliPlan(claudeCliSt);
       let stat = !p.live ? '○ COMING SOON' : codexDead ? '⚠ SIGN-IN EXPIRED — RECONNECT'
         : isClaude ? claudeStat : (p.id === 'antigravity' && typeof AgyCard !== 'undefined') ? AgyCard.stat(readiness, configured) : keyless ? localStat : credentialSaved ? keyStat : (isOAuthProvider(p.id) ? '○ NOT SIGNED IN' : (p.id === 'custom' ? '○ NO ENDPOINT' : '○ NO KEY'));
       if (readiness.cached) stat += ' · CACHED STATION STATUS';
@@ -6273,20 +6277,32 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       unsure[p.id] = readiness.credential.status === 'unknown' || readiness.credential.status === 'unavailable';
       refused[p.id] = readiness.credential.status === 'rejected';
       needsYou[p.id] = !!(codexDead || cardFlow);
-      const plain = (wantsInline && stat === '○ NO KEY') || (wantsOAuthSignin && stat === '○ NOT SIGNED IN');
+      // SAID ONCE (Andrew 12-22): a card whose first account row gives the same verdict leaves it to the row. Any
+      // difference between the two, a cached answer or a reason the row does not carry keeps the card's own line.
+      const accounts = (isClaude && claudeCliSt && claudeCliSt.installed ? claudeAccountsHtml() : '') + (STACKABLE_OAUTH.indexOf(p.id) >= 0 ? oauthAccountsHtml(p.id) : '');
+      const first = accounts.indexOf('key-row prov-acct') < 0 ? null : isClaude ? claudeCliSt : oauthAcctState(p.id).list.accounts[0];
+      const rowSays = !!first && !readiness.cached && !readiness.persistenceError
+        && (isClaude ? configured && !!first.loggedIn : codexDead ? !!first.expired
+          : credentialSaved ? !!first.connected && readiness.credential.status === first.state : !first.connected && !first.expired);
+      const plain = (rowSays && (!statWhy || !!first.checkError)) || (wantsInline && stat === '○ NO KEY') || (wantsOAuthSignin && stat === '○ NOT SIGNED IN');
+      const lamp = /^[⚠✕]/.test(stat) || readiness.credential.status === 'rejected' ? 'bad' : /^[◐◌]|UNVERIFIED/.test(stat) ? 'wait' : /^●/.test(stat) ? 'on' : 'off';
+      stat = rowSays ? '' : stat.replace(/^[●○◐◌⚠✕] ?/, '');   // the lamp is drawn, not typed
       return '<div class="prov-card ' + cls + '" data-provider="' + esc(p.id) + '" data-configured="' + (configured ? '1' : '0') + '" role="group" aria-label="' + esc(p.name) + ' provider" style="--ci:' + pi + '">' +
         '<button class="prov-select" data-act="prov-select" aria-label="Select ' + esc(p.name) + ' provider" data-tip="' + esc(providerNeed(p)) + '">' +
           providerLogoHtml(p.id) +
           '<span class="prov-main">' +
-            '<span class="prov-name">' + esc(p.name) + (runnable ? '<span class="prov-badge">ACTIVE</span>' : '') + '</span>' +
+            '<span class="prov-name">' + esc(p.name) + '</span>' +
             '<span class="prov-ep" data-tip="' + esc(p.endpoint + ' · ' + p.blurb) + '">' + esc(providerNeed(p)) + '</span>' +
+            (runnable ? '<span class="prov-use"><span class="prov-badge">ACTIVE</span> ' + esc(stationBrain().model) + '</span>' : '') +
+            '<span class="prov-stat" data-lamp="' + lamp + '"' + (plain ? ' hidden' : '') + '><span class="conn-dot"></span><span class="prov-stat-t">' + stat + statWhy + (credentialSaved && !isOAuthProvider(p.id) && !isClaude && p.id !== 'antigravity' ? '<i>' + n + (n === 1 ? ' key' : ' keys') + '</i>' : '') + '</span></span>' +   // org P03: the reason sits right under the verdict it explains, above the key count
           '</span>' +
         '</button>' +
-          '<span class="prov-stat"' + (plain ? ' hidden' : '') + '><span class="prov-stat-t">' + stat + statWhy + (credentialSaved && !isOAuthProvider(p.id) && p.id !== 'antigravity' ? '<i>' + n + (n === 1 ? ' key' : ' keys') + '</i>' : '') + '</span></span>' +   // org P03: the reason sits right under the verdict it explains, above the key count
+        '<span class="prov-keys">' +
         (wantsInline ? '<button class="bb sm prov-addkey" data-act="prov-add-toggle" data-provider="' + esc(p.id) + '" aria-label="Add a ' + esc(p.name) + ' key" title="paste a ' + esc(p.name) + ' key without leaving this card">＋ ADD KEY</button>' : '') +
         (wantsClaudeSignin && !claudeFlowing && !(typeof ClaudeCliSignIn !== 'undefined' && ClaudeCliSignIn.active()) ? '<button class="bb sm prov-addkey" data-act="prov-claude-signin" aria-label="Sign in with Claude" title="opens Claude in your browser — Claude Code keeps the sign-in, StarNet never sees it">' + (claudeCard.failed ? '⏼ TRY AGAIN' : '⏼ SIGN IN') + '</button>' : '') +
-        (p.id === 'antigravity' && typeof AgyCard !== 'undefined' ? AgyCard.html() : '') + (wantsClaudeInstall ? '<button class="bb sm prov-addkey" data-act="prov-claude-install" aria-label="Get Claude Code" title="Claude Code needs a Pro, Max, Team or Enterprise plan">↗ GET CLAUDE CODE</button>' : '') +
+        (wantsClaudeInstall ? '<button class="bb sm prov-addkey" data-act="prov-claude-install" aria-label="Get Claude Code" title="Claude Code needs a Pro, Max, Team or Enterprise plan">↗ GET CLAUDE CODE</button>' : '') +
         (wantsOAuthSignin ? '<button class="bb sm prov-addkey" data-act="prov-oauth-signin" data-provider="' + esc(p.id) + '" aria-label="Sign in to ' + esc(p.name) + '" title="device-code sign-in — no API key needed">' + (codexDead ? '⏼ RECONNECT' : '⏼ SIGN IN') + '</button>' : '') +
+        '</span>' + (p.id === 'antigravity' && typeof AgyCard !== 'undefined' ? AgyCard.html() : '') +
         (wantsInline
           ? '<div class="key-edit prov-key-edit" id="prov-key-edit-' + esc(p.id) + '" hidden>' +
             (p.id === 'custom' ? customEndpointInputHtml('prov-base-in-custom') : '') +
@@ -6295,9 +6311,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             '</div>'
           : '') +
         (wantsClaudeSignin && !claudeCard.account ? claudeFlowBoxHtml(claudeFlowing, claudeBox) : '') +
-        (isClaude && claudeCliSt && claudeCliSt.installed ? claudeAccountsHtml() : '') +
         (p.id === 'kimi' && p.live ? kimiRegionHtml() : '') +
-        (STACKABLE_OAUTH.indexOf(p.id) >= 0 ? oauthAccountsHtml(p.id) : '') +
+        accounts +
         // the card's device-code box is drawn FROM oauthCardFlow, so a Settings repaint mid-sign-in (a status check
         // landing, the first-open probes) redraws the code the Commander still has to type instead of losing it
         (wantsOAuthSignin || cardFlow
@@ -6346,16 +6361,14 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const dead = !!k.expired;
     const meta = dead
       ? '<span class="key-stat bad">⚠ SIGN-IN EXPIRED — ' + esc(oauthProvReason(pid) || 'the stored sign-in no longer works; reconnect to run again') + '</span>'
-      : 'model <b>' + esc(k.model || '—') + '</b> · ' +
-        runState +
-        ' · <span class="key-stat">no API key needed</span>';
+      : k.model ? 'model <b>' + esc(k.model) + '</b> · ' + runState : '';
     return '<div class="key-row' + (dead ? ' expired' : '') + '">' +
       '<span class="conn-dot"></span>' +
       '<div class="key-main">' +
       '<div class="key-top"><span class="key-prov">' + esc(provName(pid)) + '</span>' +
       (dead
         ? '<code class="key-mask key-mask-dead" title="the sidecar recorded a dead refresh token — a re-sign-in is the only cure">⚠ EXPIRED</code>'
-        : '<code class="key-mask" title="authenticated by OAuth sign-in — no API key is stored">' + esc(oauthMaskLabel(pid)) + '</code>') + '</div>' +
+        : '<code class="key-mask" title="authenticated by OAuth sign-in — no API key is stored">' + 'ACCOUNT 1 · DEFAULT</code>') + '</div>' +
       '<div class="key-meta">' + meta + '</div>' +
       '</div>' +
       '<div class="key-acts">' +
@@ -6414,16 +6427,14 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         const dead = !!k.expired;
         const meta = dead
           ? '<span class="key-stat bad">⚠ SIGN-IN EXPIRED — ' + esc(codexExpiredReason() || 'the stored sign-in no longer works; reconnect to run again') + '</span>'
-          : 'model <b>' + esc(k.model || '—') + '</b> · ' +
-            runState +
-            ' · <span class="key-stat">no API key needed</span>';
+          : k.model ? 'model <b>' + esc(k.model) + '</b> · ' + runState : '';
         return '<div class="key-row' + (dead ? ' expired' : '') + '">' +
           '<span class="conn-dot"></span>' +
           '<div class="key-main">' +
           '<div class="key-top"><span class="key-prov">' + esc(provName(k.provider)) + '</span>' +
           (dead
             ? '<code class="key-mask key-mask-dead" title="the sidecar recorded a dead refresh token — a re-sign-in is the only cure">⚠ EXPIRED</code>'
-            : '<code class="key-mask" title="authenticated by ChatGPT sign-in (OAuth) — no API key is stored">ChatGPT OAuth</code>') + '</div>' +
+            : '<code class="key-mask" title="authenticated by ChatGPT sign-in (OAuth) — no API key is stored">ACCOUNT 1 · DEFAULT</code>') + '</div>' +
           '<div class="key-meta">' + meta + '</div>' +
           '</div>' +
           '<div class="key-acts">' +
@@ -6464,8 +6475,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         '<div class="key-main">' +
         '<div class="key-top"><span class="key-prov">' + esc(provName(k.provider)) + '</span>' +
         '<code class="key-mask" title="shown masked when a key exists — the full key is never displayed">' + esc(k.key ? maskKey(k.key) : (k.baseUrl || (k.stored ? 'stored securely' : 'keyless endpoint'))) + '</code></div>' +
-        '<div class="key-meta">model <b>' + esc(k.model || '—') + '</b> · ' +
-        runState + '</div>' +
+        '<div class="key-meta">' + (k.model ? 'model <b>' + esc(k.model) + '</b> · ' : '') + runState + '</div>' +
         '</div>' +
         '<div class="key-acts">' +
         '<button class="bb sm" data-act="edit" data-i="' + i + '">✎ UPDATE</button>' +
@@ -6833,7 +6843,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           const rmBtn = rowEl.querySelector('[data-act="prov-claude-acct-remove"]');
           if (rmBtn && typeof ArmConfirm !== 'undefined' && ArmConfirm.wire) {
             ArmConfirm.wire(rmBtn, {
-              armedLabel: '✕ REMOVE — sure?', timeoutMs: 4000,
+              armedLabel: 'REMOVE?', timeoutMs: 4000,
               onArm: () => sfx('bad'),
               onConfirm: async () => {
                 rmBtn.disabled = true; rmBtn.textContent = '◐ SIGNING OUT…';
@@ -6888,7 +6898,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           const rmBtn = rowEl.querySelector('[data-act="prov-oauth-acct-remove"]');
           if (rmBtn && typeof ArmConfirm !== 'undefined' && ArmConfirm.wire) {
             ArmConfirm.wire(rmBtn, {
-              armedLabel: '✕ REMOVE — sure?', timeoutMs: 4000,
+              armedLabel: 'REMOVE?', timeoutMs: 4000,
               onArm: () => sfx('bad'),
               onConfirm: async () => {
                 rmBtn.disabled = true;
@@ -6928,7 +6938,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const inlineToggle = card.querySelector('[data-act="prov-add-toggle"]');
       const inlineSave = card.querySelector('[data-act="prov-add-save"]');
       const inlineEdit = card.querySelector('.prov-key-edit');
-      const inlineInput = card.querySelector('.key-input');
+      const inlineInput = card.querySelector('.prov-key-edit .key-input');
       if (inlineToggle) inlineToggle.addEventListener('click', ev => {
         ev.stopPropagation();
         if (inlineEdit) { inlineEdit.hidden = !inlineEdit.hidden; if (!inlineEdit.hidden && inlineInput) inlineInput.focus(); }

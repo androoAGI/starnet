@@ -259,13 +259,14 @@ const EasyPanel = (() => {
     for (const account of keys.querySelectorAll('[data-key-owner]')) {
       const id = account.dataset.keyOwner, card = cards.get(id);
       if (!card) continue;
-      const key = card.querySelector('.prov-manage');
-      if (key) { card.nextElementSibling.appendChild(account); continue; }
+      const drawer = card.querySelector('.provider-management');
+      if (drawer) { drawer.appendChild(account); continue; }
+      // nothing in it to press (Claude Code keeps its own sign-in): the card already says all of it, so no key opens it
+      if (!account.querySelector('button, input')) { account.remove(); continue; }
       const box = document.createElement('div');
       box.className = 'key-list provider-management';
       box.id = 'provider-management-' + id;
       box.appendChild(account);
-      card.after(box);
       const manage = document.createElement('button');
       manage.className = 'bb sm prov-addkey prov-manage'; manage.textContent = 'MANAGE';
       manage.type = 'button';
@@ -275,13 +276,15 @@ const EasyPanel = (() => {
         box.hidden = !on;
         manage.setAttribute('aria-expanded', String(on));
       };
-      show(managedProviders.has(id) || !!account.querySelector('.expired, .codex-inline:not([hidden])'));
+      // an account row in the card already carries a lapsed sign-in and its code: the drawer opens by itself only without one
+      show(managedProviders.has(id) || (!card.querySelector('.prov-acct') && !!account.querySelector('.expired, .codex-inline:not([hidden])')));
       manage.addEventListener('click', ev => {
         ev.stopPropagation();
         if (box.hidden) managedProviders.add(id); else managedProviders.delete(id);
         show(box.hidden);
       });
-      card.appendChild(manage);
+      (card.querySelector('.prov-keys') || card).appendChild(manage);
+      card.appendChild(box);
     }
     if (!keys.children.length) keys.hidden = true;
     const heading = keys.previousElementSibling;

@@ -3634,7 +3634,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .set-t
 /* ---- I · AI & MODELS (Andrew 2026-11-12: "a bit ugly ... needs to look and be a bit more presentable"). The ways to
    connect are not a card holding cards: the groups sit straight on the screen, each under a lit label, its note and one
    hairline. A provider's mark sits in a dark seat. Its status has the room to read on one line. A card's accounts sit
-   under a hairline. A saved key's actions are one row of keys beside it, and drop under it in a narrow window.
+   in one dark tray. A saved key's actions are one row of keys beside it, and drop under it in a narrow window.
    Nothing is added or removed ---- */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .settings-group:has(> .prov-list) { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .prov-list > .prov-group { align-items: baseline; justify-content: space-between; gap: 2px 12px; margin: 12px 0 0; padding: 0 2px 7px; border-bottom: 1px solid var(--vx-hair); border-radius: 0; }
@@ -3646,7 +3646,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .prov-
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .prov-card:not([data-provider="starnet"]) > .prov-select > .prov-logo { grid-column: 1; grid-row: 1; place-self: center; }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .prov-card:not([data-provider="starnet"]) > .prov-select > .prov-main { grid-column: 2; grid-row: 1; }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .prov-logo-starnet { color: var(--ph); }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .prov-card > .prov-accounts { margin-top: 6px; padding-top: 12px; border-top: 1px solid var(--vx-hair); border-radius: 0; }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .prov-card > .prov-accounts { background: var(--vx-well); box-shadow: var(--vx-read-shadow); border-radius: 8px; }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .settings-pane .key-list > .key-row { flex-wrap: wrap; }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .settings-pane .key-list > .key-row > .key-main { flex: 1 1 200px; }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .settings-pane .key-list > .key-row > .key-acts { flex-direction: row; justify-content: flex-end; margin-left: auto; }

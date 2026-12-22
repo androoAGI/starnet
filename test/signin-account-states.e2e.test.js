@@ -154,9 +154,9 @@ const pageRows = list => renderPage(s => String(s), () => '', () => ({ list, box
     // ---- 5. the page: one row per account, and a removal takes one ----
     let drawn = pageRows(list);
     A.eq(drawn.length, 4, 'the page draws four rows');
-    A.ok(drawn[0].includes('● SIGNED IN · VERIFIED') && drawn[0].includes('ann@example.test') && drawn[0].includes('ACCOUNT 1 · DEFAULT'), 'account 1: signed in, verified, named');
+    A.ok(drawn[0].includes('SIGNED IN · VERIFIED') && drawn[0].includes('ann@example.test') && drawn[0].includes('ACCOUNT 1 · DEFAULT'), 'account 1: signed in, verified, named');
     A.ok(drawn[1].includes('SAME ACCOUNT AS ACCOUNT 1') && drawn[1].includes('ADDS NO USAGE'), 'the copy says whose copy it is');
-    A.ok(drawn[2].includes('● SIGNED IN · VERIFIED') && drawn[2].includes('bob@example.test'), 'account 3: verified');
+    A.ok(drawn[2].includes('SIGNED IN · VERIFIED') && drawn[2].includes('bob@example.test'), 'account 3: verified');
     A.ok(drawn[3].includes('THE PROVIDER REFUSED IT'), 'account 4: refused');
     const keep = ['abcdef34', 'abcdef56'].map(id => fs.readFileSync(tokenFile(id), 'utf8')), first = fs.readFileSync(path.join(workspace, 'codex', 'tokens.json'), 'utf8');
     const removed = await post('/api/auth/codex/remove', { account: 'abcdef12' });
@@ -172,7 +172,7 @@ const pageRows = list => renderPage(s => String(s), () => '', () => ({ list, box
     A.eq(states(list), [['account 1', 'verified', '']], 'with every extra removed the first sign-in is still signed in and verified');
     A.eq((await get('/api/auth/codex/status')).connected, true, 'its status route agrees');
     drawn = pageRows(list);
-    A.ok(drawn.length === 1 && drawn[0].includes('● SIGNED IN · VERIFIED') && drawn[0].includes('ann@example.test'), '#193: its row is still on the page (v0.15.4 drew none)');
+    A.ok(drawn.length === 1 && drawn[0].includes('SIGNED IN · VERIFIED') && drawn[0].includes('ann@example.test'), '#193: its row is still on the page (v0.15.4 drew none)');
     A.eq((await post('/api/auth/codex/remove', { account: '' })).status, 404, 'the first sign-in is not removable through an extra\'s route');
 
     // ---- 6. a restart keeps what was proven ----
