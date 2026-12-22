@@ -636,12 +636,14 @@
     // record: halt.js only ever reads { abort, endReason }, so the extra fields are invisible to it.
     const inflight = new Map();
     const nextTurn = NextTurn.makeNextTurn({ live: chatId => inflight.has(chatId) });
+    // left by a process that died before it began, and not taken up again yet
+    const notBegun = r => !r.attempt && !delivery.activeInbox.get(r.id) && !delivery.ledger.liveClaim(r.id);
     // the run they waited behind was cut short, so they are not sent: their receipts (and `also`) leave in the one write that keeps the line saying so.
     // What an update wait (or a full lane) keeps for after an outside agent's job goes with them: it was sent behind that job too. Of one of
     // StarNet's own, only a kept correction of what the stopped run had read (one of a message that is itself kept stays with it)
     function notSent(chatId, rec, also) {
       const left = nextTurn.drop(chatId), ids = left.reduce((list, w) => list.concat(w.ids), []);
-      const all = delivery.ledger.pending(channel).filter(r => r.chatId === chatId && r.deferred && !r.attempt && ids.indexOf(r.id) < 0);
+      const all = delivery.ledger.pending(channel).filter(r => r.chatId === chatId && !r.attempt && ids.indexOf(r.id) < 0 && (r.deferred || (rec.outside && notBegun(r))));
       const kept = rec.outside || left.length ? all : all.filter(r => r.editAdmission && r.editAdmission.state === 'accepted'
         && !all.some(x => !x.message.edited && String(x.message.messageId) === String(r.message.messageId)));
       if (!left.length && !kept.length) return false;
@@ -940,10 +942,10 @@
       return true;
     }
     /* THE MESSAGE AN EDIT CORRECTS HAS NOT GONE YET: it waits behind an outside agent's job (next-turn.js), or an update or a full lane keeps
-       it, whoever it is for. -> its receipt, whose place the edit takes; '' for every other edit. */
+       it, or a crash left it, whoever it is for. -> its receipt, whose place the edit takes; '' for every other edit. */
     function corrects(msg) {
       const chatId = String(msg.chatId), id = String(msg.messageId == null ? '' : msg.messageId), inLine = nextTurn.waits(chatId, id);
-      const row = id && delivery.ledger.pending(channel).find(r => r.chatId === chatId && !r.attempt && (inLine || r.deferred) && String(r.message.messageId) === id);
+      const row = id && delivery.ledger.pending(channel).find(r => r.chatId === chatId && !r.attempt && (inLine || r.deferred || notBegun(r)) && String(r.message.messageId) === id);
       return row ? row.id : '';
     }
     const { deliver, close, onInbound, inboxId, withInbox, inboxIdsOf, recoverInbox, activeInbox, notModified } = delivery;
@@ -1682,7 +1684,8 @@
         // pending) — all but /stop, which stops the run that is spending now, whatever the disk does
         const stopping = parsed.cmd === 'stop' ? inflight.get(chatId) : null;
         if (parsed.cmd === 'stop' && !stopping && stopKept(chatId, currentBoundAgent(chatId, boundAgentId, sec), inboxIds)) { beginWork(chatId); return; }
-        if (stopping) settleNow(!endOf(stopping) ? stopping.inboxIds : null);   // a /stop and the run it stops: one write
+        if (stopping && !endOf(stopping)) stopping.stopIds = inboxIds;   // a /stop, the run it stops and what waited behind that: one write (onEnd)
+        else if (stopping) settleNow(null);
         else if (!settleNow(null, { undo: true })) throw ledgerHeld();
         await handleCommand(chatId, parsed, boundAgentId, sec, boundRec, msg.chatType, ownerTrusted, channelSenderOwner);
         return;
@@ -1842,7 +1845,7 @@
         return;
       }
       if (plainStop && liveRun && liveRun.abort && !endOf(liveRun)) {
-        settleNow(liveRun.inboxIds);   // the stop and the run it stops end here, in one write, before anything else goes
+        liveRun.stopIds = inboxIds;    // the stop, the run it stops and what waited behind it end here, in one write (onEnd), before anything else goes
         markEnd(liveRun, 'stopped');   // the run's teardown stays quiet, exactly like /stop
         let aborted = false;
         try { liveRun.abort.abort(); aborted = true; } catch (e) { failNote('channels.hub.plainStop', e); }
@@ -1863,11 +1866,11 @@
       /* AN OUTSIDE AGENT READS NOTHING WHILE IT WORKS (next-turn.js, 0.17 B12): whatever this chat sends it meanwhile, a group's line or a
          file too, waits and is then a message of its own (and, once the agent has moved to a StarNet model, as long as others still wait).
          A stop word, an edit of the message it is working on and a message for another agent still replace the run, as below. */
-      if (!turnFor && (STOP_WORDS_RE.test(String(msg.text || '')) ? false : msg.edited ? nextTurn.waits(chatId, msg.messageId)
+      if (!turnFor && (STOP_WORDS_RE.test(String(msg.text || '')) ? false : msg.edited ? nextTurn.waits(chatId, msg.messageId) || (neverWent && !!liveRun)
           : liveRun ? (!!liveRun.outside || nextTurn.holds(chatId)) && !endOf(liveRun) && liveRun.agentId === agentId : nextTurn.busy(chatId))) {
         const who = (liveRun && liveRun.outside) || '';
         const turn = nextTurn.join(chatId, { ids: inboxIds, messageId: msg.messageId, edited: msg.edited === true, text: msg.text,
-          run: inPlace => processInbound(inPlace ? Object.assign({}, msg, { edited: false }) : msg, Object.assign({}, intake, { turnFor: { agentId, who } })) });
+          run: inPlace => processInbound(inPlace || neverWent ? Object.assign({}, msg, { edited: false }) : msg, Object.assign({}, intake, { turnFor: { agentId, who } })) });
         // the answer still to come belongs where ITS message was sent (a group's topic, the message quoted), so the route goes back to it, at
         // once: the job may end while this line, which names its own place, is being sent
         delivery.sayAt(msg, NextTurn.waiting(who, !!liveRun && liveRun.awaitingConsent > 0), liveRun ? liveRun.runId : '').catch(swallow('channels.hub.nextTurn.ack'));
@@ -2022,7 +2025,7 @@
       // request can withdraw it while media or canonical history awaits, without another registry.
       const myRec = { runId: '', abort: new AbortController(), endReason: null, agentId: agentId, startedAt: null, inboxIds: inboxIds, msg: msg,
         outside: OutsideSteps.isOutside(provider) ? OutsideSteps.nameOf(provider) : '',   // the outside agent that has this chat's work, by name
-        onEnd: (reason) => { if (reason !== 'superseded' && !notSent(chatId, myRec, inboxIds)) delivery.settleNow(inboxIds); } };
+        onEnd: (reason) => { const all = inboxIds.concat(myRec.stopIds || []); if (reason !== 'superseded' && !notSent(chatId, myRec, all)) delivery.settleNow(all); } };
       if (lineJob) lineJob.stopHandle = cause => { markEnd(myRec, cause === 'fault' ? 'faulted' : 'halted'); if (myRec.abort) myRec.abort.abort(); };
       let jobResult = null, intakeSettled = false;
       const settleJob = () => {

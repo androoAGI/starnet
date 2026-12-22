@@ -571,6 +571,30 @@ const asked = p => p.runs.map(r => r.asked);
     p.runs[0].end('Live.'); await waitFor(() => p.sends.includes('Live.'), 'the answer'); await quiet();
     A.eq(p.routes, [['9', '951'], ['7', '950']], 'N6: ' + secrets.provider + ': each answer is where its message was sent'); p.hub.close();
   }
+  for (const text of ['/stop', 'stop']) {
+    // the process dies after any write of a stop: what waited behind the stopped job never runs
+    const disk = memFs(), p = boot(disk), snaps = [], rename = disk.renameSync;
+    p.hub.onInbound(dm('push the site')); await waitFor(() => p.runs.length === 1, 'the job');
+    p.hub.onInbound(dm('delete the backups')); await quiet();
+    disk.renameSync = (a, b) => { rename(a, b); snaps.push(new Map(disk.files)); };
+    p.hub.onInbound(dm(text)); await quiet(); p.hub.close();
+    const ran = [];
+    for (const s of snaps) { const d = memFs(); for (const [k, v] of s) d.files.set(k, v); const q = boot(d); q.hub._internals.recoverInbox(); await quiet(); ran.push(asked(q).join()); q.hub.close(); }
+    A.ok(snaps.length > 1, 'N9: fixture: the stop is written');
+    A.eq(ran.filter(Boolean), [], 'N9: "' + text + '": a crash after any of its ' + snaps.length + ' writes runs nothing it stopped');
+  }
+  for (const how of ['/stop', 'an edit']) {
+    // the job was answered and StarNet died before the next one began: what is left can still be taken back and corrected
+    const disk = memFs(), p = boot(disk), sent = ['push the site', 'one', 'two', 'three'].map(t => dm(t));
+    for (const m of sent) { p.hub.onInbound(m); await quiet(); }
+    p.store.ledger.settle([p.store.ledger.pending('telegram')[0].id]); p.hub.close();
+    const q = boot(disk), done = q.hub._internals.recoverInbox(); await waitFor(() => q.runs.length === 1, 'the first that is left');
+    q.hub.onInbound(how === '/stop' ? dm('/stop') : fix(sent[2], 'two, corrected', 5)); await quiet();
+    if (how === '/stop') A.eq([q.sends, q.pending()], [['↪ Not sent to Antigravity: "two"; "three". Send them again if you still want them.', 'Stopped the run in progress.'], []], 'N9: a stop takes them back, by name');
+    else A.eq([q.sends, q.runs[0].over], [[WAITS], false], 'N9: a correction waits in line');
+    await endAll(q); await done;
+    A.eq([asked(q), q.pending()], [how === '/stop' ? ['one'] : ['one', 'two, corrected', 'three'], []], 'N9: ' + how + ': what runs in the end'); q.hub.close();
+  }
   // ---- I. the line itself ----
   {
     let live = true;
