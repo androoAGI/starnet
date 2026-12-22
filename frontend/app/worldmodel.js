@@ -3357,7 +3357,7 @@ const WorldModel = (() => {
        planner's own route, a stand-in at each bare end. A loose belt under a is carried on from there. Preview and lay are one route. */
     function previewRun(a, b, o) {
       const A = standIn('splitter', a.x, a.y), B = o && o.toId ? propById(o.toId) : standIn('merger', b.x, b.y);
-      const r = B ? planBelt(A, B, Array.isArray(currentLinks()), o) : fail('NOT_FOUND', 'no such machine');
+      const r = B ? beltEndRefusal(null, B) || planBelt(A, B, Array.isArray(currentLinks()), o) : fail('NOT_FOUND', 'no such machine');
       if (!r.ok) return r;
       const tiles = r.path.map((t, i) => [t.x, t.y, r.dirs[i]]), p = r.path[0];
       if (r.aOn) tiles.unshift([A.x, A.y, p.x > A.x ? 'E' : p.x < A.x ? 'W' : p.y > A.y ? 'S' : 'N']);

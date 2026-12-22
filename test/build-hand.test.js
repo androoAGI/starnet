@@ -232,8 +232,8 @@ const frozen = s => JSON.stringify(s.serialize()) + '|' + s.getSeq() + '|' + s.c
   const down = fn('onDown');
   A.ok(/const held = !!\(drag \|\| connectFrom \|\| connectTo \|\| dupe \|\| hand \|\| touchArm \|\| dropPick \|\| tool !== 'select'\);/.test(down) && /if \(!held && removeAt\(ev\)\) return;/.test(down), 'right-click removes ONLY with nothing held, armed or live — otherwise it puts down / deselects as before');
   A.ok(/if \(station\.beltAt\(w\.tx, w\.ty\)\) \{ drag = \{ mode: 'beltpress'/.test(down), 'a press on a belt can become a branch (the belt card waits for the release)');
-  // (SELECT MOVES, 10-11: a SELECTED machine dragged moves — only an unselected one lays a belt)
-  A.ok(/drag\.mode=\(!drag\.add&&!drag\.sel&&beltSource\(drag\.propId\)\)\?'handbelt':'propmove';/.test(build), 'an unselected workflow machine dragged lays a belt; selected, with Shift (or any other prop) it moves');
+  // (a piece dragged MOVES, selected or not — Andrew 2026-12-21; belts are drawn with the BELT tool, or by letting go ON a machine)
+  A.ok(/if\(drag\.mode==='selectpress'&&drag\.moved&&slipped\)drag\.mode='propmove';/.test(build), 'any piece dragged moves, selected or not');
   A.ok(/if \(d\.mode === 'beltpress'\) return openBeltCard\(/.test(fn('onUp') + fn('upCommit')), 'a belt CLICKED still opens its card');   // (onUp hands the release to upCommit, then re-says the cursor)
   const rm = fn('removeAt');
   A.ok(/if \(p && isConveyorPiece\(p\)\)/.test(rm) && /if \(p\) return false;/.test(rm) && /return removeBeltAt\(w\.tx,w\.ty,ev\)/.test(rm) && /station\.removeLinkAt\(w\.tx, w\.ty\)/.test(build), 'right-click removes a conveyor piece or a whole belt — never furniture');

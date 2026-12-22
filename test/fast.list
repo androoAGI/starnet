@@ -1832,6 +1832,7 @@ test/build-hand.test.js
 test/refit-firstride-stale.test.js
 test/build-rightclick-furniture.test.js
 test/build-select-target.test.js
+test/belt-drag.test.js
 test/build-hand-circle.test.js
 test/build-new-line-hand.test.js
 test/build-clip.test.js

@@ -54,8 +54,8 @@ for (const [label, key] of [['TURN', 'R'], ['FLIP', 'M'], ['DUPLICATE', 'Ctrl\\+
   A.ok(new RegExp("addKey\\('" + label + "','" + key + "'").test(sel), 'the ' + label + ' key wears its shortcut (' + key.replace(/\\/g, '') + ')');
 // (SELECT MOVES, Andrew 10-11: "rather than a move button, which is annoying can we just make the select button allow the user to
 //  move" — the card has no MOVE key any more: the selected piece moves when dragged, and the card's sub-line says so; a conveyor
-//  machine's card says both halves of ONE GESTURE, THE TARGET DECIDES — onto floor it moves, onto a machine it belts)
-A.ok(!/addKey\('MOVE'/.test(sel) && /\(pressMovesSelection\(\)\?' · '\+\(CONNECT_TYPES\[p\.t\]\?'drag onto floor to move, onto a machine to belt':'drag it to move'\)\+' · arrows nudge':''\)\+'<\/small>/.test(sel), 'no MOVE key on the card — it says what a drag on the selected piece does (only where a drag on it does: pressMovesSelection)');
+//  machine's card also names BELT, the key that connects it — Andrew 2026-12-21: a drag moves the piece, BELT draws belts)
+A.ok(!/addKey\('MOVE'/.test(sel) && /\(pressMovesSelection\(\)\?' · '\+\(CONNECT_TYPES\[p\.t\]\?'drag it to move it · BELT \(B\) connects it':'drag it to move'\)\+' · arrows nudge':''\)\+'<\/small>/.test(sel), 'no MOVE key on the card — it says what a drag on the selected piece does (only where a drag on it does: pressMovesSelection)');
 A.ok(/finally \{ if \(ctx\) PropSprites\.setCtx\(ctx\); \}/.test(fn('propArtInto')), 'drawing the card art hands PropSprites back to the floor canvas');
 A.ok(/\.refit-overlay \.refit-selection-actions \{ display: grid; grid-template-columns: repeat\(3, minmax\(0,1fr\)\); gap: 5px; \}/.test(easy)
   && /@container \(max-width: 380px\) \{ \.refit-overlay \.refit-selection-actions \{ grid-template-columns: repeat\(2, minmax\(0,1fr\)\); \} \}/.test(easy),
@@ -177,20 +177,21 @@ A.ok(!/id: 'move'/.test(build.slice(build.indexOf('const TOOLS = ['), build.inde
 A.ok(/const map = \{ '0': 'select', '1': 'room', '2': 'hall', '3': 'paint', '5': 'reclaim', '6': 'prop', '7': 'belt', '8': 'dupe', '9': 'line' \};/.test(key),
   'key 4 is free — no other tool was renumbered');
 A.ok(/if \(id === 'move'\) id = 'select';/.test(fn('selectTool')), 'a stale selectTool(\'move\') lands on SELECT (which moves)');
-A.ok(/if\(drag\.mode==='selectpress'&&drag\.moved&&slipped\)drag\.mode=\(!drag\.add&&!drag\.sel&&beltSource\(drag\.propId\)\)\?'handbelt':'propmove';/.test(fn('onMove')),
-  'a SELECTED piece dragged moves; an unselected machine dragged lays a belt; Shift (or furniture) moves');
+A.ok(/if\(drag\.mode==='selectpress'&&drag\.moved&&slipped\)drag\.mode='propmove';/.test(fn('onMove'))
+  && /if\(drag\.mode==='beltaim'&&drag\.moved&&slipped\)\{drag\.mode=drag\.as;connectFrom=null;\}/.test(fn('onMove')),
+  'any piece dragged moves, selected or not; only a drag with the BELT tool draws a belt');
 A.ok(/const inSelRoom = !!selectedRoomId && station\.roomAt\(w\.tx, w\.ty\) === selectedRoomId;/.test(down) && /if \(inSelRoom\) \{ drag = \{ mode: 'roompress', roomId: selectedRoomId,/.test(down)
   && down.indexOf("if (inSelRoom) {") > down.indexOf("mode: 'beltpress'") && down.indexOf("if (inSelRoom) {") < down.indexOf("mode: 'boxpress'")
   && /if\(drag\.mode==='roompress'&&drag\.moved&&slipped\)drag\.mode='move';/.test(fn('onMove')) && /if \(d\.mode === 'move'\) return commitMove\(d, ev\);/.test(up),
   'inside the SELECTED room on bare floor a drag moves the room (pieces and belts first; elsewhere a box)');
 const aim = fn('selectAim');
-A.ok(/\(shift \|\| p\.id === selectedPropId \|\| groupIds\.includes\(p\.id\)\) \? 'move' : beltSource\(p\.id\) \? 'crosshair' : null/.test(aim) && /hoverRoomId === selectedRoomId && \(shift \|\| !station\.beltAt\(/.test(aim)
+A.ok(/\(shift \|\| p\.id === selectedPropId \|\| groupIds\.includes\(p\.id\) \|\| beltSource\(p\.id\)\) \? 'move' : null/.test(aim) && /hoverRoomId === selectedRoomId && \(shift \|\| !station\.beltAt\(/.test(aim)
   && /const want = cursorFor\(ev\.shiftKey\);/.test(fn('onMove')),
-  'the pointer says what a drag will do: move over a selected piece (or the selected room, or with Shift), aim over an unselected machine');
+  'the pointer says what a drag will do: move over a selected piece or any machine (or the selected room, or with Shift)');
 A.ok(!/MOVE \(4\)|selectTool\('move'\)|\['4', 'Move'\]/.test(build + rd('frontend/app/tutorial.js')), 'no copy or key list names the retired MOVE (4)');
-A.ok(/<span><b>Drag a selected piece<\/b> Move it<\/span>/.test(build) && /\['Drag a machine', 'onto another: belt them'\], \['Drag a selected one', 'onto floor: move it'\], \['Shift \+ drag', 'move any piece'\]/.test(build)
-  && /fmEntry\(null, 'Select &amp; move', 'Click a piece to select it, then drag it onto open floor to move it;[^']*Drag a machine onto another machine to belt them, selected or not;/.test(rd('frontend/app/tutorial.js')),
-  'HELP, the Edit key caps and the Field Manual teach: drag a machine onto another to belt them (selected or not), drag a selected piece onto open floor to move it');
+A.ok(/<span><b>Drag a piece<\/b> Move it<\/span>/.test(build) && /\['Drag a piece', 'move it, belts follow'\], \['B, then drag', 'machine to machine: belt'\], \['Drop on a machine', 'belt the two'\]/.test(build)
+  && /fmEntry\(null, 'Select &amp; move', 'Click a piece to select it, or drag any piece to move it, its belts re-laid;[^']*To belt machines, press <kbd>B<\/kbd> \(BELT\) and drag from one to the next:/.test(rd('frontend/app/tutorial.js')),
+  'HELP, the Edit key caps and the Field Manual teach: drag a piece to move it, BELT (B) and a drag from machine to machine to belt them');
 
 /* ---------- 6c. SELECT MOVES — the review's repair pass (10-11) ---------- */
 // an armed tool: the card said "drag it to move" over the desk PROP just placed (or a BAY clicked with a chair armed), and the drag
@@ -221,15 +222,15 @@ A.ok(/if \(ev\.key === 'Shift'\) \{ escExitArmedAt = 0;/.test(key), 'Shift still
 A.ok(/upCommit\(d, ev\);\n[^\n]*\n[^\n]*\n    if \(!drag\) setCursor\(\);/.test(fn('onUp')), 'the cursor is said again AFTER the release changed the selection (a just-selected machine shows the move cursor)');
 // the points of use that walked users into "I dragged to belt it and it moved" — the refine (10-11) made that drag WORK (a selected
 // machine let go on another machine belts them: test/build-select-target.test.js), so none of them teaches a deselect any more
-A.ok(!/ORPHAN_SOURCE_SELECTED/.test(build) && /ORPHAN_SOURCE: 'DRAG TO A WORKSTATION'/.test(build),
-  'an unconnected source says DRAG TO A WORKSTATION on the floor, selected or not (no DESELECT variant)');
+A.ok(!/ORPHAN_SOURCE_SELECTED/.test(build) && /ORPHAN_SOURCE: 'BELT IT TO A WORKSTATION'/.test(build),
+  'an unconnected source says BELT IT TO A WORKSTATION on the floor, selected or not (no DESELECT variant)');
 A.ok(/' PLACED AND CONNECTED' \+ \(t === 'bay' \? ' · CLICK IT TO CREW IT' : ''\)/.test(fn('commitDropPick'))
   && /'run a second belt OUT of the splitter first: drag from the SPLITTER onto the next machine'/.test(fn('splitModeInfo'))
   && !/it was selected, so the drag MOVED it/.test(fn('commitPropMove')),
   'the drop-pick tip and the SPLITTER refusal say just the gesture; a selected machine let go on a machine is never a move to explain');
-A.ok(/const dragWords = p => CONNECT_TYPES\[p\.t\] \? 'drag it onto another machine to belt them, onto open floor to move it' : 'drag it to move it';/.test(build)
+A.ok(/const dragWords = p => CONNECT_TYPES\[p\.t\] \? 'drag it to move it, its belts follow · BELT \(B\) connects it' : 'drag it to move it';/.test(build)
   && /setHint\('Selected '\+propLabel\(p\.t\)\+' · '\+dragWords\(p\)\+' · choose an action in the build kit'\);/.test(fn('onInspect')),
-  'the status line under a just-clicked machine says both halves: onto a machine belts, onto open floor moves');
+  'the status line under a just-clicked machine says both: a drag moves it, BELT connects it');
 {
   const tut = rd('frontend/app/tutorial.js'), lines = tut.slice(tut.indexOf("if (tab === 'LINES') {"), tut.indexOf("if (tab === 'PROGRESS') {"));
   const same = lines.indexOf('This works even with a workstation selected'), route = lines.indexOf('Connect INBOX → WORKSTATION, then WORKSTATION → OUTBOX');
@@ -244,7 +245,8 @@ A.ok(/^\.refit-toolset-buttons\.is-edit \{ grid-template-columns: repeat\(3,minm
   'the Edit toolset lays out three columns for its three tools (no empty cell where MOVE was)');
 {
   const sc = rd('website/docs/shortcuts.html'), gl = rd('website/docs/glossary.html');
-  A.ok(!/<b>MOVE<\/b>/.test(sc) && /<b>SELECT<\/b> &mdash; click to select &middot; drag a machine onto another to belt them &middot; drag a selected piece onto open floor to move it/.test(sc) && !/Ten tools|, move, delete,/.test(gl),
+  A.ok(!/<b>MOVE<\/b>/.test(sc) && /<b>SELECT<\/b> &mdash; click to select &middot; drag any piece to move it, its belts follow/.test(sc)
+    && /<b>BELT<\/b> &mdash; drag from one machine to the next<\/span><span class="kk"><kbd>7<\/kbd> or <kbd>B<\/kbd>/.test(sc) && !/Ten tools|, move, delete,/.test(gl),
     'the public shortcuts page and glossary no longer advertise the retired MOVE on key 4');
   /* the layout count on the public pages is the shelf's own count (review docs-claims-07 follow-up: it drifted 19 vs 20 once);
      a page may drop the number, but a number it states must be WorldModel.BLUEPRINTS.length */
