@@ -1451,7 +1451,7 @@ const Build = (() => {
       pal.appendChild(hotbarEl());   // (the hand bar stays, BELT lit: the pieces and the way back are one press away)
       const note = document.createElement('div');
       note.className = 'refit-selectnote';
-      note.innerHTML = '<b>Connect machines</b><span>Drag from where work starts to where it goes next.</span>';
+      note.innerHTML = '<b>Connect machines</b><span>Drag from where work starts to where it goes next. Press BELT again to move pieces.</span>';
       pal.appendChild(note);
     } else if (tool === 'line' || ((tool === 'select' || tool === 'prop') && buildGroup === 'workflow')) {
       // The library groups whole layouts by purpose, with each footprint visible.
@@ -6930,7 +6930,7 @@ const Build = (() => {
     dropPick = null; renderSelection(); setHint();
     if (res && res.ok) {
       const newId = res.made || res.id, np = newId && station.propById(newId);
-      sfx('chime'); flashTip(at, propLabel(t) + ' PLACED AND CONNECTED' + (t === 'bay' ? ' · CLICK IT TO CREW IT' : ''), true);
+      sfx('chime'); flashTip(at, propLabel(t) + ' PLACED AND CONNECTED' + (t !== 'bay' ? '' : tool === 'belt' ? ' · DRAG ON FROM IT' : ' · CLICK IT TO CREW IT'), true);
       const laid = newId && (station.links() || []).find(l => l.to && l.to.prop === newId);   // the belt it really got (never the stand-in's route)
       pushFlash(pathRects(laid ? laid.path : dp.path).concat(np ? [{ x1: np.x, y1: np.y, x2: np.x + np.w - 1, y2: np.y + np.h - 1 }] : []), false);
       if (np) landProps([np.id]);

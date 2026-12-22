@@ -110,6 +110,7 @@ const verbOf = h => { const m = /<span class="refit-hint-verb">([^<]*)<\/span>/.
   A.eq(r.ctx.hand, null, 'the hand empties once it lands (one INBOX per NEW LINE) — the next drag FROM it lays its belt');
   A.ok(!r.own.classList.contains('active'), '…the key goes dark');
   A.ok(r.said.some(m => m === 'OK INBOX PLACED · DRAG FROM IT TO LAY YOUR LINE'), 'the floor says what comes next where it landed: ' + JSON.stringify(r.said));
+  A.eq(r.ctx.tool, 'belt', '…and BELT is on, so that drag IS the belt (a drag in SELECT moves the INBOX — Andrew 2026-12-21)');
   const id = r.s.props().find(p => p.t === 'intake' && p.x === 36 && p.y === 20).id;
   A.ok(r.landed.includes(id), 'it lands with the placement drop (landProps on its id)');
   A.ok(r.s.canUndo() && r.s.undo().ok && !r.machines().includes('intake@36,20'), 'ONE undo takes it back');
@@ -148,6 +149,7 @@ const verbOf = h => { const m = /<span class="refit-hint-verb">([^<]*)<\/span>/.
   A.ok(!r.own.classList.contains('active'), '…which never lights BUILD YOUR OWN LINE');
   r.press(36, 20);
   A.ok(r.ctx.hand && r.ctx.hand.t === 'intake', '…and it stays in hand after a placement (PLACEMENT FLOW: furnish without re-picking)');
+  A.eq(r.ctx.tool, 'select', '…BELT is not armed by a plain placement');
   A.eq(r.machines().filter(m => !before.includes(m)), ['intake@36,20'], '…having placed one INBOX');
 }
 

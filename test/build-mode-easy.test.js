@@ -224,7 +224,7 @@ A.ok(/upCommit\(d, ev\);\n[^\n]*\n[^\n]*\n    if \(!drag\) setCursor\(\);/.test(
 // machine let go on another machine belts them: test/build-select-target.test.js), so none of them teaches a deselect any more
 A.ok(!/ORPHAN_SOURCE_SELECTED/.test(build) && /ORPHAN_SOURCE: 'BELT IT TO A WORKSTATION'/.test(build),
   'an unconnected source says BELT IT TO A WORKSTATION on the floor, selected or not (no DESELECT variant)');
-A.ok(/' PLACED AND CONNECTED' \+ \(t === 'bay' \? ' · CLICK IT TO CREW IT' : ''\)/.test(fn('commitDropPick'))
+A.ok(/' PLACED AND CONNECTED' \+ \(t !== 'bay' \? '' : tool === 'belt' \? ' · DRAG ON FROM IT' : ' · CLICK IT TO CREW IT'\)/.test(fn('commitDropPick'))
   && /'run a second belt OUT of the splitter first: drag from the SPLITTER onto the next machine'/.test(fn('splitModeInfo'))
   && !/it was selected, so the drag MOVED it/.test(fn('commitPropMove')),
   'the drop-pick tip and the SPLITTER refusal say just the gesture; a selected machine let go on a machine is never a move to explain');
