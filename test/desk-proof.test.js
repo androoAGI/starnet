@@ -366,7 +366,9 @@ const rnd = n => { const b = Buffer.alloc(n); for (let i = 0; i < n; i++) b[i] =
       && roster.indexOf('drop.add(id)') < roster.indexOf('replaceAgentRoster(incomingRows)'), 'under the shell, the served key still cannot change what drives a Full Access agent, or its persona, without dropping it');
     const clientOnly = /const dropFull = cur\.approvalMode === 'full' && !!CLIENT_TOKEN && !apiauth\.apiTokenOk\(req, API_TOKEN\)\s*&& fullAccessDriveOf\(/;
     A.ok(clientOnly.test(A.fnBody(IDX, 'async function handleAgentPersonality(')), 'the headless personality route drops a Full Access agent only for a client-key caller under the shell');
-    A.ok(clientOnly.test(A.fnBody(IDX, 'async function handleAgentModel(')), 'and so does the headless model route');
+    // the model route hands the caller's kind to the one writer every /model shares (a chat's too, which carries no page key)
+    A.ok(/applyAgentModel\(agentId, model, provider, effort, !!CLIENT_TOKEN && !apiauth\.apiTokenOk\(req, API_TOKEN\)\);/.test(A.fnBody(IDX, 'async function handleAgentModel('))
+      && /const dropFull = cur\.approvalMode === 'full' && clientKey && fullAccessDriveOf\(/.test(A.fnBody(IDX, 'async function applyAgentModel(')), 'and so does the headless model route');
     A.ok(!/next\.approvalMode = 'ask';\s*importNotes\.push/.test(IDX), 'a config import that swaps a Full Access agent\'s model or provider leaves it at Full Access');
     A.ok(/keepFull\.length \? \{ keepFull \} : \{\}/.test(read('frontend/app/app.js')) && /settleRefusedRaise\(raise, rosterRefusalWords\(\)\)/.test(read('frontend/app/app.js')) && !/raise\.concat\(keepFull\)/.test(read('frontend/app/app.js')), 'the page still sends keepFull (older stations read it), and on a desk refusal puts back only the agents the dialog asked about (behaviour in test/declined-raise-keeps-others.test.js)');
     // review2 breakages 1 and 2 (behaviour in test/roster-raise.http.test.js)
