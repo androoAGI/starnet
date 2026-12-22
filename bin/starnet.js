@@ -426,7 +426,7 @@ function bootstrapWorkspace(ws, opts, env) {
 const INTERRUPT = Symbol('interrupt'), CLOSED = Symbol('closed');
 /* The run can also close the prompt itself (opts.onOpen hands it the closer): the run ended or was cancelled (--timeout),
    or the station already settled this ask (its own timeout, the app's desk) — then nobody is asked about a dead ask. */
-function askTty(question, onOpen) {
+function askTty(question, onOpen, validate) {
   return new Promise(resolve => {
     const rl = readline.createInterface({ input: process.stdin, output: process.stderr });
     let done = false;
@@ -434,7 +434,14 @@ function askTty(question, onOpen) {
     rl.on('SIGINT', () => { process.stderr.write('\n'); end(INTERRUPT); });
     rl.on('close', () => end(null));
     if (onOpen) onOpen(() => { process.stderr.write('\n'); end(CLOSED); });
-    rl.question(question, a => end(String(a || '').trim()));
+    const receive = a => {
+      const issue = validate && validate(a);
+      if (!issue) return end(String(a || '').trim());
+      process.stderr.write(issue + '\n');
+      rl.question(question, receive);
+      rl.write(a);
+    };
+    rl.question(question, receive);
   });
 }
 async function answerConsent(client, runId, p, opts) {
@@ -444,10 +451,15 @@ async function answerConsent(client, runId, p, opts) {
   if (tool === 'brief.ask') {
     let q = summary; try { const j = JSON.parse(summary); q = String(j.question || summary) + (Array.isArray(j.options) && j.options.length ? '\n    options: ' + j.options.join(' | ') : ''); } catch (_) {}
     if (process.stdin.isTTY && !opts.json) {
-      const a = await askTty('? the agent asks: ' + q + '\n  answer: ', opts.onOpen);
+      const a = await askTty('? the agent asks: ' + q + '\n  answer: ', opts.onOpen, require('../frontend/app/fork.js').TaskIntent.answerIssue);
       if (a === CLOSED) return 'closed';
       if (a === INTERRUPT && opts.onInterrupt) opts.onInterrupt();
-      if (typeof a === 'string' && a) { await client.request('POST', '/api/consent/answer', { runId, promptId: p.promptId, answer: a }); return 'answered'; }
+      if (typeof a === 'string' && a) {
+        const reply = await client.request('POST', '/api/consent/answer', { runId, promptId: p.promptId, answer: a, receipt: true });
+        if (reply.ok && reply.json && reply.json.ok) return 'answered';
+        log('! ' + ((reply.json && reply.json.error) || 'The station did not confirm that answer.'));
+        return 'unanswered';
+      }
     } else log('? the agent asked a question headlessly (no terminal to answer): ' + q.split('\n')[0]);
     await client.request('POST', '/api/consent', { runId, promptId: p.promptId, decision: 'deny' });
     return 'unanswered';

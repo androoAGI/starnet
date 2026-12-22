@@ -21,7 +21,7 @@ function voiceModeRules() {
 const Chat = (() => {
   let log, input, statusEl;
   let attachInput = null, attachStrip = null;   // ATTACHMENTS: the hidden <input type=file> + the composer preview strip
-  let pendingAtts = [];   // ATTACHMENTS: files staged in the composer for the NEXT send — { name, kind, localUrl, status, ref }
+  let pendingAtts = [];   // ATTACHMENTS: files staged in the box ON SCREEN for its next send — { name, kind, localUrl, status, ref }. Every other chat's wait in composer.js
   let system = '', name = 'AGENT', activeWs = null;
   let focusVersion = 0;   // invalidates run-owned navigation after the Commander leaves a session
   // TIER D · D1 WARMTH (2026-07-02): COMMS is a persistent panel, so setChatFocus never clears — the focused
@@ -43,6 +43,7 @@ const Chat = (() => {
   function turnRng() { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 4294967296; }
   const interrupted = new Set();   // wsIds the Commander deliberately STOPPED this turn — send()'s catch reads this as a
                                    // graceful stop (keep the partial reply, log no error) rather than a disconnect. Consumed in finally.
+  const stoppedRuns = new Set();   // run ids you pressed Stop on: a message such a run refuses afterwards goes back in the box, never to the queue
   const interruptedStreams = new Set();   // wsIds whose in-flight run lost its stream; durable recovery decides
   const stopSource = new Map();   // wsId -> 'esc' | 'you': HOW the Commander stopped it (the card names it); consumed with `interrupted`
                                    // whether work resumes automatically or stops for explicit review.
@@ -649,6 +650,7 @@ const Chat = (() => {
     if (presenceRunId) card.dataset.runId = presenceRunId;
     // the honest machine time rides the card, so the later telemetry hydration can never swap in wall-clock time
     if (started) card.dataset.ms = String(Math.max(0, Math.round(Channels.elapsedOf(ws.id, Date.now()) || 0)));
+    if (started) card.dataset.waited = String(Math.round(Channels.waitedOf(ws.id, Date.now())));   // ...and so does the time its questions really waited on you
     const liveRoom = steady ? steady.room(card) : 0;   // STEADY VIEW: the room the live card takes, kept until this run compacts (below)
     card.classList.remove('cp-live');
     presenceCurTool = null;
@@ -872,7 +874,7 @@ const Chat = (() => {
       }
       return 'asked';
     }
-    if (!safe) {
+    if (!safe) {   const closed = typeof AgyCard !== 'undefined' && await AgyCard.closedRun(ws, owned[0], () => (historyLoads.get(ws) || {}).promise, () => isActiveWs(ws) && !Channels.isBusy(ws.id) && loadServerHistory(ws, historyPinSeq, 0, { keepView: true }));
       const review = owned.find(r => r.operationalState === 'needs_review');
       if (review && announce && isActiveWs(ws) && !recoveryNotices.has(review.runId)) {
         recoveryNotices.add(review.runId);
@@ -880,7 +882,7 @@ const Chat = (() => {
         toolLine('recovery paused — ' + (names || 'an action') + ' may already have happened. StarNet will not repeat it; verify the outcome before continuing.', true);
         offerRecoveryReview(review, ws);
       }
-      return review ? 'review' : 'none';
+      return review ? 'review' : closed ? 'closed' : 'none';
     }
     recoveryClaims.add(safe.runId);
     let recovery;
@@ -1272,10 +1274,13 @@ const Chat = (() => {
         }
         if(has(i+1,to) && ln.includes('|') && cells(at(i+1)).length>1 && cells(at(i+1)).every(c=>/^:?-{3,}:?$/.test(c))) {
           flushParagraph();
-          const headers=cells(ln);i+=2;
-          let table='<div class="md-table-scroll" tabindex="0" role="region" aria-label="Report table"><table class="md-table"><thead><tr>'+headers.map(c=>'<th scope="col">'+reportInline(c)+'</th>').join('')+'</tr></thead><tbody>';
-          while(has(i,to) && at(i).includes('|') && at(i).trim())table+='<tr>'+cells(at(i++)).map(c=>'<td>'+reportInline(c)+'</td>').join('')+'</tr>';
-          parts.push(table+'</tbody></table></div>');continue;
+          const headers=cells(ln),rows=[];i+=2;
+          while(has(i,to) && at(i).includes('|') && at(i).trim())rows.push(cells(at(i++)));
+          // a column whose filled cells are all numbers ($1,200 · -3.5% · 12 ms) is marked: those line up on the right, words stay left (comms-layout.css)
+          const number=/^[(~≈<>≤≥±+−–-]*\s?(?:[$€£¥₹]|(?:USD|EUR|GBP)\s)?\s?[+−–-]?\d[\d.,:/'’\u00a0\u202f ]*(?:[a-zA-Zµ°%‰²³/]{1,4})?\)?$/,blank=/^(?:[—–-]|n\/?a)?$/i;
+          const marked=headers.map((_,n)=>{const col=rows.map(r=>String(r[n]||'').replace(/[*_`]/g,'').trim()).filter(c=>!blank.test(c));return col.length && col.every(c=>number.test(c))?' class="num"':'';});
+          parts.push('<div class="md-table-scroll" tabindex="0" role="region" aria-label="Report table"><table class="md-table"><thead><tr>'+headers.map((c,n)=>'<th scope="col"'+marked[n]+'>'+reportInline(c)+'</th>').join('')+'</tr></thead><tbody>'
+            +rows.map(r=>'<tr>'+r.map((c,n)=>'<td'+(marked[n]||'')+'>'+reportInline(c)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>');continue;
         }
         const first=listMatch(ln);
         if(first && depth<16) {
@@ -1396,21 +1401,13 @@ const Chat = (() => {
     }, 1100);
   }
 
-  // INPUT HISTORY — terminal-style recall of what the Commander already sent this session. ArrowUp in an
-  // EMPTY composer (or while already recalling) walks back; ArrowDown walks forward and lands back on the
-  // in-progress draft. Typing anything exits recall mode (the 'input' listener resets histIdx), so a
-  // multiline draft is never hijacked mid-edit. Session-scoped, never persisted.
-  const sentHistory = []; let histIdx = -1, histDraft = '';
-  const HIST_CAP = 100;
-  function recordSent(t) { if (!t) return; if (sentHistory[sentHistory.length - 1] !== t) { sentHistory.push(t); if (sentHistory.length > HIST_CAP) sentHistory.shift(); } histIdx = -1; histDraft = ''; }
-  function recallInto(v) { input.value = v; autoGrowInput(); try { input.setSelectionRange(v.length, v.length); } catch (_) {} }
+  function recordSent(t, id) { Composer.remember(t, id); }   // ↑ brings it back, in the chat on screen (or the one named)
 
   function init(opts) {
     focusVersion++;   // reinitialization cannot revive a focus request from the previous UI lifetime
     system = opts.system || ''; name = opts.name || 'AGENT';
-    sentHistory.length = 0; histIdx = -1; histDraft = '';   // recall never crosses a session/agent switch
     onTurn = opts.onTurn || null; interview = null;
-    receiptShown.clear(); receiptFetching.clear(); clearChoices(); turninQueue.length = 0; activeTurnin = null; wiQDepth.clear(); crewJoining.clear(); queued.clear(); sentNow.clear(); heldBack.clear(); interrupted.clear();   // C2: per-session run-tracking + the queue gauge + turn-control state start clean for each agent (listeners stay once-registered)
+    Composer.leave(); receiptShown.clear(); receiptFetching.clear(); clearChoices(); turninQueue.length = 0; activeTurnin = null; wiQDepth.clear(); crewJoining.clear(); queued.clear(); sentNow.clear(); heldBack.clear(); interrupted.clear();   // C2: per-session run-tracking + the queue gauge + turn-control state start clean for each agent (listeners stay once-registered)
     // GROWTH Tier 1: the study side starts clean per session too — a prior hero's deferred study/taste beats must
     // never flush into a new session (same law as turninQueue above). A fresh beat-slot arbiter matches the DOM.
     arcRunsSeen.clear();   // GROWTH Tier 2: the arc side starts clean per session (a prior hero's arc offers never carry over)
@@ -1434,7 +1431,7 @@ const Chat = (() => {
       window.__chatLinkStatusTimer = setInterval(() => { try { if (!isBusy()) syncStatus(); } catch (_) {} }, 3000);
     }
     attachInput = el('chat-attach-input'); attachStrip = el('chat-attach-strip');
-    clearAttachments();   // a fresh agent session starts with no staged attachments (matches the clean-slate init above)
+    Composer.connect({ input, agent: attachAgentId, files: () => pendingAtts, set: list => { pendingAtts = list; renderAttachStrip(); }, changed: () => { closeSlash(); autoGrowInput(); }, say: sendSpoken, waiting: id => (queued.get(id) || []).map(e => ({ text: qText(e), files: qFiles(e) })), held: id => heldBack.has(id), note: localLine });   // each chat keeps its own words and files; load() puts its box on screen
     if (log) {
       if (typeof ResizeObserver !== 'undefined' && !log.__liveResize) {
         log.__liveResize = new ResizeObserver(followLiveResize);
@@ -1580,21 +1577,7 @@ const Chat = (() => {
       }
       // @ MENU (group-chat.js) owns ↑ ↓ Enter Tab Esc while it lists agents over the message box
       if (typeof GroupChat !== 'undefined' && GroupChat.mentionKey && GroupChat.mentionKey(e)) return;
-      // INPUT HISTORY — recall starts only from an EMPTY box (a draft in progress is never hijacked);
-      // once recalling, ArrowUp/ArrowDown walk the sent list, ArrowDown past the newest restores the draft.
-      if (e.key === 'ArrowUp' && sentHistory.length && (histIdx >= 0 || input.value === '')) {
-        e.preventDefault();
-        if (histIdx < 0) { histDraft = input.value; histIdx = sentHistory.length; }
-        if (histIdx > 0) { histIdx--; recallInto(sentHistory[histIdx]); }
-        return;
-      }
-      if (e.key === 'ArrowDown' && histIdx >= 0) {
-        e.preventDefault();
-        histIdx++;
-        if (histIdx >= sentHistory.length) { histIdx = -1; recallInto(histDraft); histDraft = ''; }
-        else recallInto(sentHistory[histIdx]);
-        return;
-      }
+      if ((e.key === 'ArrowUp' && Composer.recall(-1)) || (e.key === 'ArrowDown' && Composer.recall(1))) { e.preventDefault(); return; }
       if (e.key === 'Enter' && !e.isComposing && !e.shiftKey) {   // Shift+Enter falls through → newline in the textarea
         e.preventDefault();
         submitComposer();
@@ -1610,31 +1593,47 @@ const Chat = (() => {
         if (!activeWs || pendingAtts.length || queued.get(activeWs.id)?.length || historyLoads.get(activeWs)?.ready !== true || activeChoiceRows.size || askWaiting() || skillBeatBusy()) return null;
         return { ws: activeWs, focus: focusVersion };
       });
-      input.addEventListener('input', () => { autoGrowInput(); warmChat(); histIdx = -1; const v = input.value; if (v[0] === '/') openSlash(v.slice(1)); else closeSlash(); });   // real typing exits history-recall mode
+      input.addEventListener('input', () => { autoGrowInput(); warmChat(); const v = input.value; if (v[0] === '/') openSlash(v.slice(1)); else closeSlash(); });
     }
     const stopBtn = el('chat-stop'); if (stopBtn) stopBtn.onclick = stopActive;
     const sendBtn = el('chat-send'); if (sendBtn) sendBtn.onclick = () => { submitComposer(); input.focus(); };   // SEND chip: same path as Enter, keep the caret
     wireComposerAttachments();   // ATTACHMENTS: paperclip · paste · drag-drop -> stage files in the composer
   }
 
+  // dictated words, in the chat on screen: the same path as a typed message (an answer to a waiting question, or behind a running task)
+  function sendSpoken(text) {
+    if (interview || !activeWs) { send(text); return true; }
+    const r = sendOrQueue(text);
+    if (r.error) localLine(r.error);
+    return r.ok;
+  }
+  // a "/command" line, as it stands in the box
+  function enterCommand(t) {
+    recordSent(t);   // history records commands too, like a shell
+    const cmd = commandFromLine(t);
+    closeSlash();
+    if (cmd) { runSlash(cmd); return; }
+    const nm = (t.match(/^\/(\S+)/) || ['', ''])[1];
+    localLine('Unknown command: /' + nm + '. Type "/" to browse commands, or /help.');
+  }
   // Enter and Send share the same path, including uploads, slash commands and busy queues.
   async function submitComposer() {
+    const heard = typeof Voice !== 'undefined' && Voice.finishTake ? Voice.finishTake() : null;   // the words in the box are still being heard: the rest of them follows
     const submissionFocusVersion = focusVersion;
     const t = input.value.trim();
     const hasStaged = pendingAtts.length > 0;   // ANY staged file (uploading or ready) makes this a valid send
     if (!t && !hasStaged) return;
-    // SLASH: a "/name …" line dispatches as a command, never chat. A recognised command runs; an UNKNOWN one
-    // (a typo like "/hlep") gets a local "unknown command" line — NOT sent to the agent as a paid model turn.
-    // Gate on a command-SHAPED first token (letters/digits/hyphen) so a real message that starts with a path
-    // ("/etc/hosts is broken") still goes to the agent instead of tripping the unknown-command line.
-    if (t && /^\/[a-z][\w-]*(?:\s|$)/i.test(t)) {
-      recordSent(t);   // history records commands too, like a shell
-      const cmd = commandFromLine(t);
-      closeSlash();
-      if (cmd) { runSlash(cmd); return; }
-      input.value = ''; autoGrowInput();
-      const nm = (t.match(/^\/(\S+)/) || ['', ''])[1];
-      localLine('Unknown command: /' + nm + '. Type "/" to browse commands, or /help.');
+    // A command-shaped first token dispatches locally. A path like /etc/hosts remains chat.
+    const isCommand = v => /^\/[a-z][\w-]*(?:\s|$)/i.test(v);
+    if (t && isCommand(t)) {
+      if (!heard) return enterCommand(t);
+      const id = activeWs ? activeWs.id : null;   // a dictated command runs whole: its last words can change what it asks for
+      input.value = ''; closeSlash(); autoGrowInput();
+      heard.when(words => {
+        if (!words) return;
+        if (!heard.whole || (activeWs ? activeWs.id : null) !== id || input.value || !isCommand(words)) return Composer.put(id, words, []);   // part of it, not here, or not that any more: back in the box
+        input.value = words; enterCommand(words);
+      });
       return;
     }
     // LARGE-PASTE CONTEXT GUARD: the 100K composer ceiling is a transport allowance, not a promise that every
@@ -1650,7 +1649,17 @@ const Chat = (() => {
       if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify('paste kept — selected model context is too small', 'warn');
       return;
     }
-    if (t) recordSent(t);
+    if (t && !heard) recordSent(t);
+    if (heard && interview) {   // the answer to a setup question is all of what you said. The question may be gone by then: the words are back in the box
+      const id = activeWs ? activeWs.id : null, asked = setupQuestion();
+      input.value = ''; closeSlash(); autoGrowInput();
+      heard.when(words => {
+        if (!words) return;
+        if (setupQuestion().some((q, i) => q !== asked[i])) return Composer.put(id, words, []);
+        recordSent(words, id); send(words);
+      });
+      return;
+    }
     // "@finn take a look" from a DIRECT chat reaches FINN: the chat becomes a group with them first (General stays
     // General — a fresh group opens beside it), then the message goes to that group. A refusal (the agent here is
     // still mid-run, the backend said no) keeps the words in the box and says why.
@@ -1659,13 +1668,20 @@ const Chat = (() => {
       const g = await GroupChat.startWith(pulled);
       const ws = g && Workstreams.get(g.id);
       if (!ws || activeWs?.id !== ws.id) return;
+      recordSent(t);   // said in the group: ↑ brings it back there
       if (hasStaged) await settleAttachments();
       if (activeWs?.id !== ws.id) return;   // you moved on while the files uploaded: the message stays in the box
       const atts = pendingAtts.filter(entry => entry.status === 'ready' && entry.ref).map(entry => entry.ref);
       stepOfferAside('turn');   // a turn typed here never reaches send(): it steps an offer aside the same way (review 10-27)
       const sent = await GroupChat.sendText(t, { attachments: atts, attachmentAgent: ws.agentId });
       if (sent) typedTaskCompletesHandoff(t, ws);
-      if (sent && activeWs?.id === ws.id) { takeAttachments(); if (input.value.trim() === t) input.value = ''; closeSlash(); autoGrowInput(); }
+      if (sent) Composer.sent(ws.id, t, atts);   // out of ITS box, wherever you are by now
+      return;
+    }
+    if (heard && activeWs && !interview) {   // they leave the box now, with the files, and go when the rest is in
+      const files = pendingAtts;
+      pendingAtts = []; renderAttachStrip(); input.value = ''; closeSlash(); autoGrowInput();
+      holdForUploads(activeWs, t, files, heard); stepOfferAside('turn');
       return;
     }
     if (activeWs?.conversationMode === 'group' && typeof GroupChat !== 'undefined') {
@@ -1676,23 +1692,22 @@ const Chat = (() => {
       stepOfferAside('turn');   // a group turn never reaches send(): it steps an offer aside the same way (review 10-27)
       const sent = await GroupChat.sendText(t, { attachments: atts, attachmentAgent: ws.agentId });
       if (sent) typedTaskCompletesHandoff(t, ws);
-      if (sent && activeWs?.id === ws.id) { takeAttachments(); if (input.value.trim() === t) input.value = ''; closeSlash(); autoGrowInput(); }
+      if (sent) Composer.sent(ws.id, t, atts);   // out of ITS box, wherever you are by now
       return;
     }
-    // ANSWER, NOT QUEUE: the run is waiting on one question of its lead's in this conversation — this text is the
-    // answer (askAnswerers). A message with files is not taken as the answer: it queues below. A failed answer keeps the words in the box.
-    if (isBusy() && t && !hasStaged && pendingAskFor(activeWs)) {
+    // An idle restored question uses the same answer limit. Keep the draft and staged files on refusal.
+    const busy = isBusy(), liveAnswer = busy && t && !hasStaged && pendingAskFor(activeWs);
+    if (liveAnswer || (!busy && activeWs && typeof pendingTaskQuestion !== 'undefined' && pendingTaskQuestion?.streamId === activeWs.id)) {
+      const issue = TaskIntent.answerIssue(t);
+      if (issue) return localLine(issue);
+    }
+    if (liveAnswer) {
       const ws = activeWs;
       input.value = ''; closeSlash(); autoGrowInput();
-      if (!(await answerPendingAsk(ws, t)) && activeWs === ws && !input.value.trim()) { input.value = t; autoGrowInput(); }
+      if (!(await answerPendingAsk(ws, t))) Composer.back(ws.id, t);
       return;
     }
-    // A MESSAGE OWNS ITS WORDS AND FILES FROM ENTER (review 11-01: while they sat in the shared box and strip, a second message,
-    // a Stop or a chat switch during the upload could take them or lose them). Nothing here waits, so every Enter decides on how
-    // things stand now. Files still uploading: it stands in this chat's queue, holding them, and goes when they are ready.
-    // BUSY: type-ahead queues the message WITH its staged files (Andrew 10-31: photos used to wait in the strip and go out on
-    // their own after the queue drained). IDLE WITH A QUEUE: it stands behind what is already waiting. A typed task queued here is
-    // the Commander's all the same: it completes a pending first-task hand-off now (the queue later sends it with no composer mark).
+    // At Enter this chat owns the words and files together, even if an upload or an earlier queued message is pending.
     if (pendingAtts.some(e => e && e.status === 'uploading')) {
       const files = pendingAtts;
       pendingAtts = [];
@@ -1716,22 +1731,16 @@ const Chat = (() => {
   /* ── ATTACHMENTS ────────────────────────────────────────────────────────────────────────────────────
      Photos/files the Commander attaches to a message (like Claude Code / Codex). Three ways in: the 📎
      button (file picker), paste from the clipboard, and drag-drop onto the composer. Each file is uploaded
-     to the sidecar (POST /api/attachments -> saved in the agent's workspace, jailed) and staged as a chip;
+     to the sidecar (composer.js: saved in the agent's workspace, jailed) and staged as a chip;
      on send, the READY refs ride the user turn as lightweight { id,name,path,mediaType,kind } records (never
      base64 — localStorage stays tiny), and the sidecar re-expands them into image/text content at run time. */
-  const ATTACH_IMG_EXT = { png:1, jpg:1, jpeg:1, gif:1, webp:1 };   // types the model can actually SEE as images
-  const ATTACH_MAX_FILE_BYTES = 8 * 1024 * 1024;
   function attachAgentId() { return (activeWs && activeWs.agentId) || 'agent'; }
-  function fileKind(file) {
-    const ext = String(file && file.name || '').split('.').pop().toLowerCase();
-    if (ATTACH_IMG_EXT[ext] || /^image\/(png|jpeg|gif|webp)$/.test(String(file && file.type || ''))) return 'image';
-    return 'file';
-  }
   function wireComposerAttachments() {
     wireChatDropTarget();
     const btn = el('chat-attach');
-    if (btn) btn.onclick = () => { if (attachInput) attachInput.click(); };   // property assignments are idempotent — safe to re-run
-    if (attachInput) attachInput.onchange = () => { handleFiles(attachInput.files); attachInput.value = ''; };
+    let from = null;   // the chat the file picker was opened in: that is where a picked file goes
+    if (btn) btn.onclick = () => { if (attachInput) { from = Composer.home(); attachInput.click(); } };   // property assignments are idempotent — safe to re-run
+    if (attachInput) attachInput.onchange = () => { Composer.attach(attachInput.files, from); from = null; attachInput.value = ''; };
     // The addEventListener wiring below targets PERSISTENT nodes (#chat-input, #chat-inputrow) and
     // Chat.init re-runs per session entry: unguarded, every DISCONNECT/resume cycle stacked another
     // paste + drop handler, so one pasted screenshot staged (and uploaded, and billed) N times.
@@ -1802,113 +1811,17 @@ const Chat = (() => {
     document.addEventListener('dragleave', e => { if (!e.relatedTarget && (e.target === document || e.target === document.documentElement)) reset(); }, true);
     window.addEventListener('blur', reset);
   }
-  const ATTACH_VIDEO_EXT = { mp4: 1, mov: 1, webm: 1, m4v: 1, mkv: 1, avi: 1, ogv: 1 };
-  function isVideoFile(f) {
-    if (/^video\//.test(String(f && f.type || ''))) return true;
-    return !!ATTACH_VIDEO_EXT[String(f && f.name || '').split('.').pop().toLowerCase()];
-  }
-  // VIDEO SIGHT: the model can't watch a video, but it CAN see stills. Decode the clip right here in the
-  // browser (a <video> + canvas — no server dependency, no extra key) and pull a few spread-out frames as
-  // JPEG images that ride along as ordinary image attachments. Resolves [] on any decode failure (codec the
-  // browser can't play, corrupt file) — the video file itself still attaches, nothing breaks.
-  function extractVideoFrames(file, frameCount) {
-    return new Promise(resolve => {
-      const url = URL.createObjectURL(file);
-      const v = document.createElement('video');
-      const done = frames => { try { URL.revokeObjectURL(url); } catch (_) {} v.removeAttribute('src'); resolve(frames); };
-      const bail = () => done([]);
-      const timer = setTimeout(bail, 15000);   // a codec the browser can't decode must not hang the composer
-      v.muted = true; v.preload = 'auto'; v.src = url;
-      v.onerror = () => { clearTimeout(timer); bail(); };
-      v.onloadedmetadata = async () => {
-        try {
-          let dur = Number(v.duration);
-          // Chrome reports duration=Infinity for streamed/recorded webm (no duration header). The standard fix:
-          // seek far past the end, wait for the clamp, and read the REAL duration back.
-          if (!isFinite(dur)) {
-            await new Promise((res) => { const t2 = setTimeout(res, 3000); v.onseeked = () => { clearTimeout(t2); res(); }; v.currentTime = 1e9; });
-            dur = Number(v.duration);
-          }
-          if (!isFinite(dur) || dur <= 0 || !v.videoWidth || !v.videoHeight) { clearTimeout(timer); return bail(); }
-          const n = Math.max(1, Math.min(frameCount || 3, 4));
-          // spread through the clip, skipping the very edges (black lead-ins / end cards)
-          const times = n === 1 ? [dur / 2] : Array.from({ length: n }, (_, i) => dur * (0.1 + 0.8 * i / (n - 1)));
-          const scale = Math.min(1, 960 / Math.max(v.videoWidth, v.videoHeight));   // cap frame size; vision needs no 4K
-          const c = document.createElement('canvas');
-          c.width = Math.max(1, Math.round(v.videoWidth * scale));
-          c.height = Math.max(1, Math.round(v.videoHeight * scale));
-          const ctx = c.getContext('2d');
-          const base = String(file.name || 'video').replace(/\.[a-z0-9]+$/i, '');
-          const frames = [];
-          for (let i = 0; i < times.length; i++) {
-            await new Promise((res, rej) => { v.onseeked = res; v.onerror = rej; v.currentTime = times[i]; });
-            ctx.drawImage(v, 0, 0, c.width, c.height);
-            const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.8));
-            if (blob && blob.size) frames.push(new File([blob], base + '-frame-' + (i + 1) + '.jpg', { type: 'image/jpeg' }));
-          }
-          clearTimeout(timer); done(frames);
-        } catch (_) { clearTimeout(timer); bail(); }
-      };
-    });
-  }
-  function handleFiles(fileList) {
-    const files = Array.from(fileList || []);
-    for (const f of files) {
-      if (!f) continue;
-      const oversized = f.size > ATTACH_MAX_FILE_BYTES;
-      if (oversized && !isVideoFile(f)) { if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify('“' + f.name + '” is too large to attach (max 8MB)', 'warn'); continue; }
-      if (!oversized) stageFile(f);
-      if (isVideoFile(f)) {
-        // even an over-limit video still contributes SIGHT: its frames are small JPEGs and attach fine
-        if (oversized && typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify('“' + f.name + '” is over 8MB — attaching still frames only', 'warn');
-        extractVideoFrames(f, 3).then(frames => {
-          if (!frames.length && oversized && typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify('could not decode “' + f.name + '” for frames', 'warn');
-          for (const fr of frames) stageFile(fr);
-          if (frames.length) renderAttachStrip();
-        });
-      }
-    }
-    renderAttachStrip();
-  }
-  // stage one file: show a chip immediately (local thumbnail for images), then upload it in the background.
-  // The upload promise is kept on the entry (entry.p) so a send can AWAIT an in-flight upload instead of dropping it.
-  function stageFile(file) {
-    const kind = fileKind(file);
-    const entry = { name: file.name || 'file', kind, localUrl: (kind === 'image') ? URL.createObjectURL(file) : '', status: 'uploading', ref: null, p: null };
-    pendingAtts.push(entry);
-    entry.p = uploadAttachment(file).then(ref => {
-      entry.status = 'ready'; entry.ref = ref;
-    }).catch(() => {
-      entry.status = 'error';
-      if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify('could not attach “' + entry.name + '”', 'warn');
-    }).then(() => renderAttachStrip());
-  }
+  function handleFiles(files) { Composer.attach(files); }
   // wait for every still-uploading staged file to settle (resolve or fail) so a send never silently drops one
   // that was mid-flight. Local-sidecar uploads are near-instant; this is a very short await in practice.
   async function settleAttachments() {
     const inflight = pendingAtts.filter(e => e && e.status === 'uploading' && e.p).map(e => e.p);
     if (inflight.length) { try { await Promise.allSettled(inflight); } catch (_) {} }
   }
-  function readAsDataUrl(file) {
-    return new Promise((resolve, reject) => {
-      const fr = new FileReader();
-      fr.onload = () => resolve(String(fr.result || ''));
-      fr.onerror = () => reject(new Error('read failed'));
-      fr.readAsDataURL(file);
-    });
-  }
-  async function uploadAttachment(file) {
-    const dataUrl = await readAsDataUrl(file);
-    const tok = (typeof Harness !== 'undefined' && Harness.apiToken) ? String(Harness.apiToken() || '') : '';
-    const headers = { 'Content-Type': 'application/json' };
-    if (tok) headers['X-StarNet-Token'] = tok;
-    const res = await fetch('/api/attachments', { method: 'POST', headers, body: JSON.stringify({ agent: attachAgentId(), name: file.name || 'file', dataUrl }) });
-    const j = await res.json().catch(() => ({}));
-    if (!res.ok || !j || !j.ok) throw new Error((j && j.error) || ('upload HTTP ' + res.status));
-    return { id: j.id, name: j.name, path: j.path, mediaType: j.mediaType, kind: j.kind };
-  }
   // render the composer preview strip from pendingAtts (thumbnails for images, a glyph + name for files).
   function renderAttachStrip() {
+    if (typeof Composer !== 'undefined') Composer.touched(true);
+    if (pendingAtts.length) retireStarters();
     if (pendingAtts.length && typeof RepeatIntent !== 'undefined') RepeatIntent.clear();
     if (!attachStrip) return;
     attachStrip.textContent = '';
@@ -1940,6 +1853,7 @@ const Chat = (() => {
   function removePending(i) {
     const entry = pendingAtts[i];
     if (!entry) return;
+    entry.gone = true;   // still uploading: composer.js deletes the file when that ends
     if (entry.localUrl) { try { URL.revokeObjectURL(entry.localUrl); } catch (_) {} }
     pruneUpload(entry.ref);
     pendingAtts.splice(i, 1);
@@ -1961,6 +1875,7 @@ const Chat = (() => {
     try {
       lines = (sentNow.get(id) || []).length;
       for (const n of (sentNow.get(id) || [])) { sentNowRetry.delete(n && n.id); }
+      Composer.drop(id, (queued.get(id) || []).flatMap(e => (e && e.uploads) || []));
       sentNow.delete(id); sentNowChecks.delete(id); heldBack.delete(id); queued.delete(id);
       sentNowDisk(all => { if (all && Object.prototype.hasOwnProperty.call(all, id)) { lines = Math.max(lines, (all[id] || []).length); delete all[id]; } });
     } catch (_) {}
@@ -1980,13 +1895,7 @@ const Chat = (() => {
     } catch (_) {}
     return { runs, lines, files };
   }
-  // best-effort: prune the uploaded bytes so an attach-then-remove (or a cancelled queued message) doesn't orphan a file in the workspace
-  function pruneUpload(ref) {
-    if (!ref || !ref.path) return;
-    const tok = (typeof Harness !== 'undefined' && Harness.apiToken) ? String(Harness.apiToken() || '') : '';
-    const headers = { 'Content-Type': 'application/json' }; if (tok) headers['X-StarNet-Token'] = tok;
-    fetch('/api/attachments', { method: 'POST', headers, body: JSON.stringify({ op: 'delete', agent: attachAgentId(), path: ref.path }) }).catch(() => {});
-  }
+  function pruneUpload(ref) { Composer.prune(ref, attachAgentId()); }   // an attach-then-remove (or a cancelled queued message) leaves no file in the agent's folder
   // snapshot the READY refs for a send, then clear the strip. (submitComposer calls this with nothing uploading: a message
   // with an upload in flight goes to holdForUploads instead, so nothing mid-flight is dropped.)
   function takeAttachments() {
@@ -1994,7 +1903,6 @@ const Chat = (() => {
     clearAttachments();
     return ready;
   }
-  function hasStagedAttachments() { return pendingAtts.some(e => e.status === 'ready' && e.ref); }
   function clearAttachments() {
     for (const e of pendingAtts) { if (e.localUrl) { try { URL.revokeObjectURL(e.localUrl); } catch (_) {} } }
     pendingAtts = [];
@@ -2009,12 +1917,15 @@ const Chat = (() => {
     if (!val) { if (input.style.height) input.style.height = ''; _growLen = _growNl = _growH = 0; return; }
     let nl = 0; for (let i = 0; i < val.length; i++) if (val.charCodeAt(i) === 10) nl++;
     const reset = val.length < _growLen || nl < _growNl || !_growH; if (reset) input.style.height = 'auto';
-    const sh = input.scrollHeight;   // a reset ALWAYS re-pins: 'auto' is one row (rows=1), so a same-height Backspace left the box a sliver
-    if (sh > 0 && (reset || sh !== _growH)) { input.style.height = sh + 'px'; _growH = sh; } else if (!(sh > 0)) _growH = 0;
+    const sh = input.scrollHeight, room = input.clientHeight;   // a reset ALWAYS re-pins what 'auto' (one row, rows=1) cannot hold: a same-height Backspace left the box a sliver
+    // One line keeps the stylesheet's own height. A taller box counts its border and what whole numbers round away: short by that, it drew a scrollbar beside words that fit (0.17 review, E5)
+    if (sh > room && (reset || sh !== _growH)) input.style.height = sh + (input.offsetHeight - room || 0) + 2 + 'px';
+    _growH = sh;
     _growLen = val.length; _growNl = nl;
   }
   function autoGrowInput() {
     if (!input) return;
+    if (typeof Composer !== 'undefined') Composer.touched(!input.value);   // an unsent message is saved with the station
     updateCharCount();
     if (!input.value && typeof RepeatIntent !== 'undefined') RepeatIntent.clear();
     if (!input.value) { if (input.style.height) input.style.height = ''; _growLen = _growNl = _growH = 0; return; }
@@ -2025,6 +1936,7 @@ const Chat = (() => {
   // cap (so it never nags a normal message) and turns --warn at the very edge. Truthful: it reads the real length.
   const COMPOSER_MAX = 100000, COMPOSER_WARN_AT = 90000, COMPOSER_WARN_CHARS = 1000;
   function updateCharCount() {
+    if (input?.value) retireStarters();
     const cc = el('chat-charcount'); if (!cc) return;
     const n = input ? input.value.length : 0;
     if (n < COMPOSER_WARN_AT) { if (!cc.hidden) { cc.hidden = true; cc.textContent = ''; cc.classList.remove('warn'); } return; }
@@ -2506,9 +2418,9 @@ const Chat = (() => {
     revealKey = '';   // a reveal into this conversation runs after load(); this only drops a stale one
     const nextWs = ws || (typeof Workstreams !== 'undefined' ? Workstreams.active() : null);
     const prevWs = activeWs;
-    if (activeWs?.id !== nextWs?.id) { focusVersion++; if (typeof RepeatIntent !== 'undefined') RepeatIntent.clear(); }
+    if (activeWs?.id !== nextWs?.id) { focusVersion++; retireStarters(); if (typeof RepeatIntent !== 'undefined') RepeatIntent.clear(); }
     activeWs = nextWs;
-    paintTitle();
+    paintTitle(); if (typeof Composer !== 'undefined') Composer.show(activeWs);   // before anything below writes into the box: it must be this chat's
     if (prevWs && nextWs && prevWs.id !== nextWs.id && typeof sealLeft === 'function') sealLeft(prevWs);   // it just left the screen: if a run's rows are unread, the seal pass reads them now
     // Only a switch steps an offer aside. Re-syncing the same conversation never does.
     if (prevWs && nextWs && prevWs.id !== nextWs.id) stepOfferAside('session');
@@ -2531,7 +2443,8 @@ const Chat = (() => {
     if (log) log.innerHTML = '';
     stick = true; hideNewPill();   // a freshly-loaded / switched-to stream starts pinned to its latest line
     renderHistory();
-    restoreTaskQuestion(activeWs);   // restart/switch continuity: re-present a real still-unanswered durable brief
+    const restoredQuestion = restoreTaskQuestion(activeWs);
+    if (activeWs) goalRestoring.set(activeWs, restoredQuestion);
     if (activeWs && !taskQuestionLive() && typeof Workstreams !== 'undefined' && Workstreams.connectorHandoff(activeWs.id)) {
       const h = Workstreams.connectorHandoff(activeWs.id);
       const door = Friendly.connectorDoor(h);
@@ -2543,11 +2456,19 @@ const Chat = (() => {
     maybeDeskPrompt();   // …and if this stream's agent still has nowhere to sit, the required next step + its door
     // once its history is merged, the conversation's leftover SEND NOW lines (a reload, close, crash or reconnect lost the page
     // that held them) are asked about: shown as read, or back in this message box (reconcileSentNow)
-    { const w = activeWs; Promise.resolve(loadServerHistory(activeWs, historyPin)).catch(() => false).then(() => { if (w) reconcileSentNow(w); }); }
+    { const w = activeWs; Promise.resolve(loadServerHistory(activeWs, historyPin)).catch(() => false).then(read => { if (w && read) Composer.arrived(w); if (w) reconcileSentNow(w); }); }
     if (activeWs) { returnHeld(activeWs.id); flushQueued(activeWs.id); }   // returned: what its confirmed STOP held goes back in the box; an idle stream's queued follow-up sends now
-    // GOAL LOOP: returned to an idle stream with an ACTIVE standing goal (its moment was blocked / it was
-    // backgrounded mid-loop) → continue it. kickGoal no-ops when busy/blocked/paused, so this is always safe.
-    if (activeWs && typeof GoalLoop !== 'undefined' && goalOf(activeWs)) { const w = activeWs; setTimeout(() => { if (isActiveWs(w)) kickGoal(w); }, 0); }
+    // An automatic step must never answer a stored question while its read is in flight.
+    const returning = activeWs;
+    if (returning) restoredQuestion.then(ok => {
+      if (goalRestoring.get(returning) !== restoredQuestion) return;
+      goalRestoring.delete(returning);
+      const s = goalOf(returning);
+      if (!isActiveWs(returning) || !s || !GoalLoop.isActive(s) || isBusy()) return;
+      if (ok) return kickGoal(returning);
+      GoalLoop.pause(s, 'could not check for unanswered questions'); persistGoal();
+      localLine('⏸ session goal paused. Check for unanswered questions, then use /goal resume.');
+    });
     // TIER D · D1 ATTENTIVE AUDIENCE: announce which agent the Commander now has COMMS focus on. load(ws) is the
     // sole conversation-rebind boundary (open + every switch), and the persistent COMMS panel has no separate
     // close — so this one hook covers focus on/switch, and null when there's no active stream. world.js owns all
@@ -2697,14 +2618,15 @@ const Chat = (() => {
     if (!ws || !ws.id) return;
     const id = String(ws.id), key = 'stream:' + id;
     try {
-      const r = await fetch('/api/task-briefs?key=' + encodeURIComponent(key) + '&status=clarifying&limit=1', { cache: 'no-store' });
+      const r = await fetch('/api/task-briefs?key=' + encodeURIComponent(key) + '&status=clarifying&limit=1', { cache: 'no-store', signal: U.timeoutSignal(15000) });
       if (!r.ok) return;
       const j = await r.json();
       if (!activeWs || activeWs.id !== id || isBusy()) return;
       const b = j && Array.isArray(j.briefs) && j.briefs[0];
       const q = b && Array.isArray(b.questions) && b.questions[b.questions.length - 1];
       if (q && !q.answer && Array.isArray(q.options) && (q.options.length >= 2 || q.mode==='conversation')) offerTaskQuestion({ question: q.text, options: q.options, mode:q.mode, sample:q.sample, context:b.context, recommended: q.recommended || '', reason: q.reason || '', grounded: (j && j.grounded) || null });
-    } catch (_) { /* a missing/offline sidecar leaves history readable; the next load retries */ }
+      return !!(j && Array.isArray(j.briefs));
+    } catch (_) { return false; }
   }
 
   function setSystem(s) { system = s; }
@@ -2935,15 +2857,14 @@ const Chat = (() => {
     if (isBusy()) ensureElapsedTimer(); else stopElapsedTimer();
     updateControls();   // Stop button visibility + queued pills follow the displayed stream too
   }
-  function clearEmptyState() { if (!log) return; const f = log.firstElementChild; if (f && f.classList && f.classList.contains('cmsg-empty')) { f.remove(); return; } if (f && f.classList && f.classList.contains('cmsg')) return; const e = log.querySelector('.cmsg-empty'); if (e) e.remove(); }
+  function clearEmptyState() { retireStarters(); if (!log) return; const f = log.firstElementChild; if (f && f.classList && f.classList.contains('cmsg-empty')) { f.remove(); return; } if (f && f.classList && f.classList.contains('cmsg')) return; const e = log.querySelector('.cmsg-empty'); if (e) e.remove(); }
   function starterContext() {
     const agentId = (activeWs && activeWs.agentId) || 'agent', beliefs = {}, preferences = {};
     for (const dim of ['goals', 'pain', 'ambition', 'standing_orders', 'style', 'stack', 'people', 'schedule', 'identity']) {
       beliefs[dim] = typeof DossierStore !== 'undefined' ? DossierStore.beliefs(dim) : [];
     }
     for (const kind of ['build', 'research', 'analyze', 'automate', 'continue']) {
-      // An impression changes the ledger's weight denominator, not the user's direction.
-      // Cache on direction so merely showing an idea cannot trigger another paid generation.
+      // Only the direction matters. An impression alone must never trigger a paid generation.
       preferences[kind] = typeof RecLedger !== 'undefined' ? Math.sign(RecLedger.preferenceOf(kind, [kind])) : 0;
     }
     return Starters.context({ now: Date.now(), agentId, projectRoot: activeWs && activeWs.projectRoot,
@@ -2952,28 +2873,41 @@ const Chat = (() => {
       capabilities: typeof World !== 'undefined' && World.heroCaps ? World.heroCaps(agentId) : [],
       enabled: typeof ProfileStore === 'undefined' || ProfileStore.enabled() });
   }
-  function starterOptions() {
-    return { system, modelKey: typeof Harness !== 'undefined' ? Harness.getProv() + ':' + Harness.getModel() : '' };
+  function starterOptions() { return { system, modelKey: typeof Harness !== 'undefined' ? Harness.getProv() + ':' + Harness.getModel() : '' }; }
+  // An open chat can be blank locally while its real transcript is still loading.
+  let starterHost = null;
+  function starterChannelBusy(w) {
+    const s = typeof Channels !== 'undefined' && w && Channels.snapshot(w.id);
+    return !!(s && (s.toolEvents?.length || s.tools?.length || s.acc || s.pending));
   }
-  // Whose ideas a shown generation is: personalization on or paused, and the agent. Drift keeps them; a change here rebuilds.
-  function starterOwner(ctx) { return (ctx && ctx.enabled === false ? 'paused' : 'on') + ':' + String((ctx && ctx.agentId) || 'agent'); }
+  function starterBlank(checkActivity) {
+    const w = activeWs;
+    return Workstreams.isUntouched(w) && !w.worker && !w.parentStreamId && !w.automation && historyLoads.get(w)?.ready === true
+      && !interview && !isBusy() && !input?.value && !pendingAtts.length
+      && (!checkActivity || (!busyPeerFor(w) && !starterChannelBusy(w)));
+  }
+  function retireStarters() {
+    if (!starterHost) return;
+    const d = starterHost; starterHost = null; StarterStore.cancel();
+    if (!d.isConnected) return;
+    d.keptOwner = d.starterKey = d.pendingOwner = '';
+    d.querySelector('.cmsg-empty-chips')?.remove(); d.querySelector('.cmsg-empty-hint').textContent = '';
+  }
+  function starterOwner(ctx) { return (ctx.enabled === false ? 'paused:' : 'on:') + (ctx.agentId || 'agent') + (ctx.projectRoot ? ':' + ctx.projectRoot : ''); }
   function refreshStarters() {
-    if (!log || !activeWs || activeWs.history.length || activeWs.historyRef || isBusy() || interview || (input && input.value.trim())) return;   // (a packed history is rows the page has not read back, not an empty one)
+    if (starterHost && !starterHost.starterKey) return;   // still waiting for history and a settled chat
+    if (!log || !starterBlank()) { retireStarters(); return; }
     const d = log.querySelector('.cmsg-empty');
     if (!d) { maybeEmptyState(); return; }
     if (typeof QuestDirectorUI !== 'undefined' && QuestDirectorUI.mountBlankSessionCard) QuestDirectorUI.mountBlankSessionCard(d, { prefill, send, isBusy, clearEmptyState });
-    const ctxNow = starterContext();
-    const key = JSON.stringify([ctxNow, starterOptions()]);
+    const ctxNow = starterContext(), key = JSON.stringify([ctxNow, starterOptions()]);
+    if (d.pendingOwner === starterOwner(ctxNow)) return;
     if (d.starterKey === key && !(d.retryAt && Date.now() >= d.retryAt) && Date.now() < d.expiresAt) return;
-    // Keep focus stable during keyboard selection. The next idle tick can refresh it.
     if (d.contains(document.activeElement)) return;
     if (d.starterKey === key && d.retryAt && Date.now() >= d.retryAt && d.forcePending) {
       requestStarterIdeas(d, d.querySelector('.cmsg-empty-hint'), starterContext(), starterOptions(), true); return;
     }
-    // PERSONALIZED ideas from a finished generation stay up while the context drifts (a crew run elsewhere, a busy flag
-    // flipping): every click re-validates its evidence and destination (openStarter), and REFRESH SUGGESTIONS asks again.
-    // Rebuilding on each drift asked the model once a minute while an empty session sat open. Pausing personalization or
-    // another agent is not drift: the owner changed, so it rebuilds (test/starter-drift.test.js).
+    // Keep paid ideas through unrelated drift. Revalidate evidence on click, rebuild for a changed owner.
     if (d.keptOwner && d.keptOwner === starterOwner(ctxNow) && Date.now() < d.expiresAt) return;
     clearEmptyState(); maybeEmptyState();
   }
@@ -2990,10 +2924,7 @@ const Chat = (() => {
       if (!target || target.archived || Channels.isBusy(target.id)) return;
       ws = Workstreams.switch(target.id);
     } else {
-      // ORG P25: a starter picked on a BLANK open session fills THAT session instead of minting another empty row
-      // beside it. Blank = Workstreams.isUntouched (the same test +NEW uses: a plain untitled chat with no messages,
-      // runs, deliverables or spend, not pinned / a task card / a room / a goal loop), not a worker, not busy, same
-      // agent and project. A titled TO DO card or a pinned empty session keeps today's create.
+      // Reuse only an untouched chat in the same scope. A task card or pin is never taken over.
       const cur = Workstreams.active ? Workstreams.active() : null;
       const blank = !!cur && Workstreams.isUntouched(cur) && cur.worker !== true && !Channels.isBusy(cur.id)
         && (cur.agentId || 'agent') === (ctx.agentId || 'agent') && (cur.projectRoot || '') === (ctx.projectRoot || '');
@@ -3002,26 +2933,15 @@ const Chat = (() => {
     if (!ws) return;
     load(ws);
     prefill(Starters.launchPrompt(st));
-    // a starter's prompt is longer than the composer's max height: show where it STARTS (the caret stays at its end,
-    // so typing still adds to it) instead of leaving the box scrolled to its last lines
     input.scrollTop = 0; if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => { input.scrollTop = 0; });
     if (!st.general) StarterStore.prepare(st, ws.id, input.value);
     clearEmptyState(); refreshWorkflowViews();
   }
-  // ctx: the context `result` was generated for (absent = the loading or generic state, never kept through drift)
   function renderStarterIdeas(d, hint, result, ctx) {
     const old = d.querySelector('.cmsg-empty-chips'); if (old) old.remove();
     const chips = document.createElement('div'); chips.className = 'cmsg-empty-chips';
     const personalized = result.ideas || [], ideas = personalized.length ? personalized : Starters.defaults();
-    const messages = {
-      cold: 'Three ways to put ' + name + ' to work. Suggestions will become specific as we work together.',
-      paused: 'Personalization is paused. These starting points are available to everyone.',
-      loading: 'Finding ideas from your work. These starting points are available meanwhile.',
-      cooldown: 'Updating ideas from your latest context. Or start with one of these.',
-      error: 'Personalized ideas are unavailable right now. Try one of these starting points.',
-      ready: personalized.length ? 'Based on your work and goals. Choose a session to review its brief.' : 'Three substantial starting points. Your own requests will shape future suggestions.'
-    };
-    hint.textContent = messages[result.status] || messages.ready;
+    hint.textContent = Starters.hint(result.status, name, personalized.length);
     d.keptOwner = (result.status === 'ready' && personalized.length && ctx) ? starterOwner(ctx) : '';   // the refresh tick keeps these through drift
     d.retryAt = result.status === 'cooldown' ? result.retryAt : 0;
     for (const st of ideas) {
@@ -3034,7 +2954,7 @@ const Chat = (() => {
       const arrow = document.createElement('span'); arrow.className = 'cmsg-starter-arrow'; arrow.textContent = '›'; arrow.setAttribute('aria-hidden', 'true');
       b.append(title, detail); if (!st.general) b.appendChild(output); b.appendChild(arrow);
       b.title = st.description + (st.general ? '' : ' Result: ' + st.deliverable);   // cabinet-clean.css shows the title only; the detail is the tip
-      b.addEventListener('click', () => openStarter(st, hint));
+      b.addEventListener('click', () => { if (b.isConnected && starterBlank() && (!ctx || starterOwner(ctx) === starterOwner(starterContext()))) openStarter(st, hint); });
       const dismiss = document.createElement('button'); dismiss.type = 'button'; dismiss.className = 'choice cmsg-starter-dismiss';
       dismiss.textContent = 'Not relevant'; dismiss.setAttribute('aria-label', 'Not relevant: ' + st.label);
       dismiss.addEventListener('click', () => { StarterStore.dismiss(st); row.remove(); if (!chips.querySelector('.cmsg-starter-row')) renderStarterIdeas(d, hint, { status: 'ready', ideas: [] }); });
@@ -3047,41 +2967,45 @@ const Chat = (() => {
     d.appendChild(chips);
   }
   async function requestStarterIdeas(d, hint, ctx, options, force) {
-    d.forcePending = !!force;
+    const w = activeWs, current = () => starterHost === d && d.isConnected && activeWs === w && starterBlank(true);
+    if (!current()) return;
+    d.forcePending = !!force; d.pendingOwner = starterOwner(ctx);
     renderStarterIdeas(d, hint, { status: 'loading', ideas: [] });
-    // Hydrate durable feedback before spending a generation on boot's temporary zero weights.
     try { if (typeof RecLedger !== 'undefined') await RecLedger.refresh(); } catch (_) {}
-    if (!d.isConnected) return;
+    if (!current()) { if (starterHost === d) retireStarters(); return; }
     ctx = starterContext(); options = starterOptions();
+    if (starterOwner(ctx) !== d.pendingOwner) { clearEmptyState(); maybeEmptyState(); return; }
     d.starterKey = JSON.stringify([ctx, options]);
-    const origin = activeWs && activeWs.id, key = JSON.stringify([ctx, options]);
-    StarterStore.request(ctx, { ...options, force: !!force }).then(result => {
-      if (!d.isConnected || !activeWs || activeWs.id !== origin || activeWs.history.length || activeWs.historyRef || isBusy()) return;
-      // a paid generation of personalized ideas that finished after the context drifted is still shown, for the same owner
-      // (its ideas re-validate on click); anything else re-evaluates against the new context, as before
-      const now = starterContext();
-      const keep = result.status === 'ready' && (result.ideas || []).length && starterOwner(now) === starterOwner(ctx);
-      if (!keep && JSON.stringify([now, starterOptions()]) !== key) { clearEmptyState(); maybeEmptyState(); return; }
-      if (result.status !== 'cancelled') renderStarterIdeas(d, hint, result, ctx);
-    });
+    const result = await StarterStore.request(ctx, { ...options, force: !!force });
+    d.pendingOwner = '';
+    if (!current()) { if (starterHost === d) retireStarters(); return; }
+    const now = starterContext();
+    const keep = result.status === 'ready' && (result.ideas || []).length && starterOwner(now) === starterOwner(ctx);
+    if (!keep && JSON.stringify([now, starterOptions()]) !== d.starterKey) { clearEmptyState(); maybeEmptyState(); return; }
+    if (result.status !== 'cancelled') renderStarterIdeas(d, hint, result, ctx);
   }
   function maybeEmptyState() {
     if (!log || interview || log.querySelector('.cmsg-empty')) return;
     if (activeWs && ((activeWs.history && activeWs.history.length) || activeWs.historyRef)) return;   // a conversation whose rows are packed is not empty
     if (busyPeerFor(activeWs)) return;   // the ALSO RUNNING IN row owns an empty busy-peer session — starter chips would fight it for attention
-    if (isBusy() || log.querySelector('.cmsg')) return;
-    const s = (typeof Channels !== 'undefined' && activeWs) ? Channels.snapshot(activeWs.id) : null;
-    if (s && ((s.toolEvents && s.toolEvents.length) || s.tools.length || s.acc || s.pending)) return;
-    const d = document.createElement('div'); d.className = 'cmsg-empty';
-    const line = document.createElement('div'); line.className = 'cmsg-empty-line';
-    line.textContent = 'What would you like to work on?';
-    d.appendChild(line);
+    if (isBusy() || log.querySelector('.cmsg') || starterChannelBusy(activeWs)) return;
+    const d = document.createElement('div'), line = document.createElement('div');
+    d.className = 'cmsg-empty'; line.className = 'cmsg-empty-line';
+    line.textContent = 'What would you like to work on?'; d.appendChild(line);
     const hint = document.createElement('div'); hint.className = 'cmsg-empty-hint';
     d.appendChild(hint); log.appendChild(d);
-    const ctx = starterContext(), options = starterOptions(), result = StarterStore.peek(ctx, options);
-    d.starterKey = JSON.stringify([ctx, options]); d.expiresAt = Date.now() + StarterStore.TTL;
-    if (result.status === 'empty' || result.status === 'loading') requestStarterIdeas(d, hint, ctx, options);
-    else renderStarterIdeas(d, hint, result, ctx);
+    // A switch, handoff or prefill can visit an empty chat briefly. Wait for a settled, confirmed blank before even showing cached ideas.
+    const w = activeWs; starterHost = d;
+    setTimeout(async () => {
+      if (!d.isConnected || starterHost !== d || activeWs !== w) return;
+      await historyLoads.get(w)?.promise?.catch(() => false);
+      if (!d.isConnected || starterHost !== d || activeWs !== w) return;
+      if (!starterBlank(true)) { retireStarters(); return; }
+      const ctx = starterContext(), options = starterOptions(), result = StarterStore.peek(ctx, options);
+      d.starterKey = JSON.stringify([ctx, options]); d.expiresAt = Date.now() + StarterStore.TTL;
+      if (result.status === 'empty' || result.status === 'loading') requestStarterIdeas(d, hint, ctx, options);
+      else renderStarterIdeas(d, hint, result, ctx);
+    }, 1200);
     if (typeof QuestDirectorUI !== 'undefined' && QuestDirectorUI.mountBlankSessionCard) QuestDirectorUI.mountBlankSessionCard(d, { prefill, send, isBusy, clearEmptyState });
   }
 
@@ -3302,9 +3226,10 @@ const Chat = (() => {
      under ULTRON's name, so the agent read as saying it). The run's '[steering] …' echo is drawn on the Commander's side,
      labelled MID-RUN, the wire marker stripped. One row for the live echo and every replay of it. */
   function steerRow(text, stamp) {
+    const wire = String(text == null ? '' : text).replace(/^\[steering\] /, ''), station = typeof SteeringMessage !== 'undefined' && SteeringMessage.stationLine(wire);
+    if (station) return sysLine(station);   // the station's own words ride this wire too
     const r = row('user', { stamp: stamp, brief: 'COMMANDER · MID-RUN' });
     r.d.classList.add('steer-echo');
-    const wire = String(text == null ? '' : text).replace(/^\[steering\] /, '');
     const message = typeof SteeringMessage !== 'undefined' ? SteeringMessage.decode(wire) : null;
     r.body.textContent = message ? message.text : wire;
     if (message && message.attachments.length) renderUserAttachments(r.d, message.attachments);
@@ -3363,6 +3288,14 @@ const Chat = (() => {
     else if (tone === 'ask' || tone === 'warn') r.d.classList.add(tone);
     autoscroll();
     return r.d;
+  }
+  // what the station itself said of a run (agent.token's notice): its own line under the reply, kept as the station's in the chat. A line of
+  // the run this page still holds goes by itself (settleSentNow, reconcileSentNow say so): "send it as a new message" is only for the others
+  function stationNotice(ws, text, runId) {
+    text = SteeringMessage.unreadLeft(text, (sentNow.get(ws.id) || []).filter(n => n.runId === runId && !n.landed).length);
+    if (!text) return;
+    ws.history.push({ role: 'system', sys: true, content: text, sourceRunId: runId, ts: Date.now() });
+    if (isActiveWs(ws)) sysLine(text);
   }
   /* A GOAL STEP IS THE STATION'S WORDS (org P29-sys, 2026-10-14). The goal loop sends each continuation as a user-role turn
      (GoalLoop.continuationPrompt — that wire text is unchanged), but the Commander never typed it: COMMS shows the step as ONE
@@ -4330,13 +4263,14 @@ const Chat = (() => {
     const sum = card.querySelector('.cp-sum');
     // ONE run, ONE duration (live walkthrough 2026-10-13: "RUN COMPLETE · 89.1s" above a receipt reading 49.3s). The
     // card shows machine time — approval waits excluded, the same number as the receipt — and names the wait apart.
-    const honest = Number(card.dataset.ms) || 0, wall = Number(entry.durationMs) || 0;
+    // Any other time in the record (the station saving, a slow start) is nobody's: only a wait that was timed is named.
+    const honest = Number(card.dataset.ms) || 0, wall = Number(entry.durationMs) || 0, waited = Number(card.dataset.waited) > 1500 ? Number(card.dataset.waited) : 0;
     if (sum) {
       const label = String(sum.textContent || '').split(' · ')[0];
       const bits = [];
       if (honest > 0) {
         bits.push(fmtMs(honest));
-        if (wall - honest > 1500) bits.push(fmtMs(wall - honest) + ' waiting on you');
+        if (waited) bits.push(fmtMs(waited) + ' waiting on you');
       } else if (wall > 0) bits.push(fmtMs(wall));
       const trace = Array.isArray(entry.toolTrace) ? entry.toolTrace : null, notRun = t => (typeof TaskIntent !== 'undefined' && TaskIntent.isGateHeld && TaskIntent.isGateHeld(t)) || deniedResult(t);
       const did = trace && typeof ToolWords !== 'undefined' ? ToolWords.did(trace.map(t => ({ name: t.name, state: !t.isError ? 'ok' : notRun(t) ? 'skip' : 'err' }))) : leadCalls ? leadCalls + (leadCalls === 1 ? ' step' : ' steps') : '';   // the LEAD's tool calls, in the chips' words
@@ -4354,7 +4288,7 @@ const Chat = (() => {
     // chips for THIS run already in the fold? then the lead's per-tool rows would just repeat them.
     const hasChips = Number(card.dataset.chips) > 0 || !!fold.querySelector('.tool-chip');
     // the lead's line tells the footer's time (its record's durationMs is the wall clock, the approval waits inside it)
-    const leadRow = honest > 0 ? Object.assign({}, entry, { durationMs: honest, waitedMs: wall - honest > 1500 ? wall - honest : 0 }) : entry;
+    const leadRow = honest > 0 ? Object.assign({}, entry, { durationMs: honest, waitedMs: waited }) : entry;
     detail.appendChild(telemetryRun(leadRow, 'lead', hasChips));
     children.forEach(child => detail.appendChild(telemetryRun(child, 'worker')));
     fold.appendChild(detail);
@@ -4635,10 +4569,7 @@ const Chat = (() => {
      timer falls back to today's durable end-run question. Joins the consent card's lifecycle contract:
      decided chips vanish into a verdict tag, pending-span bookkeeping excludes the wait from run time, and
      focus is never stolen from a mid-typing Commander. */
-  /* THE COMPOSER ANSWERS THE QUESTION (live walkthrough 2026-10-13). NOVA asked "what are you launching?"; the
-     Commander typed the answer in the COMMS box like any chat — and it became a queued chip, the run sat on
-     "awaiting your answer", and ~15 min later the chip fired as a NEW message that restarted the whole job. While the
-     open conversation waits on exactly ONE of its lead's questions, a composer send is that question's answer.
+  /* While the open conversation waits on exactly ONE question from its lead, a composer send answers it.
      promptId -> { wsId, answer(text) -> Promise<bool> } — registered by clarifyRow, removed once answered. */
   const askAnswerers = new Map();
   function pendingAskFor(ws) {
@@ -6147,8 +6078,6 @@ const Chat = (() => {
        Why not both (2026-08-14): sending it as a chat turn AND starting a build fires TWO model runs at once — the
        agent answers in COMMS while the build that needed the instruction never hears it. The steer path wins. */
     const msgInput = document.createElement('input'); msgInput.className = 'turnin-edit ws-msg'; msgInput.type = 'text';
-    // the placeholder must FIT: at the card's own type scale the long form clipped mid-word in a
-    // COMMS column, which reads as a broken field rather than an optional one.
     msgInput.placeholder = buildable ? ('what should ' + who + ' build first? (optional)') : ('message ' + who + ' (optional)');
     msgInput.setAttribute('aria-label', buildable
       ? 'Optional instruction telling the agent which part of this plan to build'
@@ -6279,6 +6208,7 @@ const Chat = (() => {
     };
     implBtn.onclick = async () => {
       if (implBtn.disabled) return;
+      if (buildable && msgInput.value.trim().length > 2000) { decideNote('Shorten your instruction to 2,000 characters. The build has not started.'); msgInput.focus(); return; }
       implBtn.disabled = true; implBtn.textContent = buildable ? 'building…' : patchSaveOnly ? 'saving…' : applies ? 'applying…' : 'implementing…';
 
       /* IMPLEMENT-AS-BUILD — a plan is NOT the deliverable, so this path never keeps: no file copy, and NO
@@ -6869,11 +6799,12 @@ const Chat = (() => {
     const send = () => {
       const text = input.value.trim(); if (!text) return;
       const rid = (typeof Channels !== 'undefined' && Channels.runIdOf) ? Channels.runIdOf(ws.id) : null;
-      if (!rid) { input.value = ''; input.placeholder = 'run already finished — say it in chat instead'; retire(); return; }
+      if (text.length > 2000 || !rid) { input.setCustomValidity(!rid ? 'This run finished. Send your correction in chat.' : 'Shorten the correction to 2,000 characters.'); input.reportValidity(); return; }
       fetch('/api/run/steer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ runId: rid, text: text }) })
         .then(res => res.ok ? res.json() : null)
         .then(d => {
           const ok = d && d.ok === true;
+          if (!ok) { input.setCustomValidity('Correction not sent. Try again or send it in chat.'); input.reportValidity(); return; }
           line.innerHTML = '';
           const tag = document.createElement('span'); tag.className = 'tb-read-ack' + (ok ? '' : ' err');
           tag.textContent = ok ? '✔ folded into the run — ' + text : '✕ the run already ended — say it in chat instead';
@@ -8921,12 +8852,12 @@ const Chat = (() => {
         if (step != null) goalStepLine(step); else addUser(shownUser, m.attachments, stamp, m.from);
         lastReal = m; continue;
       }
-      // a SYSTEM STATUS marker (sys — e.g. an autosessions run-outcome framing line) renders as a system-styled
-      // line, NOT as agent speech; it never seeds the model (historyWindow drops it) and it stays visible in-thread.
+      // a SYSTEM STATUS marker (sys — e.g. a run-outcome framing line) is a system line, NOT agent speech;
+      // it never seeds the model (historyWindow drops it). closed: only you start it again
       // a SEND NOW line the station says its run read, filed after a reload lost the reply that showed it (showSentNowRead):
       // the same mid-run Commander row the live stream drew
       if (m && m.sys && m.steerEcho) { steerRow(m.content, stamp); continue; }
-      if (m && m.sys) { if ((m.content || '').trim()) sysLine(m.content, !!m.error, m.tone); continue; }
+      if (m && m.sys) { if ((m.content || '').trim()) sysLine(m.content, !!m.error, m.tone); if (m.closed) lastReal = { closed: 1 }; continue; }
       if (m.role !== 'assistant') continue;   // only dialogue turns render (a stray system marker never shows as an agent reply)
       if (!(m.content || '').trim()) { if (m.stopped) { lastReal = m; if (m.stopNote) endLogLine(m.stopNote, m.stopWord); } continue; }   // zero-token stop: durable recovery truth, never a blank speech row (its reason line survives the reload)
       // rows re-synced from the server transcript still carry their FORK:/TASK_QUESTION: machine lines — they are
@@ -8952,16 +8883,18 @@ const Chat = (() => {
         renderProse(r.body, parts[pi], { files });   // same linkify path as live tokens, so replayed history matches
       }
       if (m.stopped && m.stopNote) endLogLine(m.stopNote, m.stopWord);   // WHY it stopped survives the reload, in its outcome's mark (review 9.3)
+      if (m.error && !onlyTurns && typeof keptDoor === 'function') keptDoor(m);
       lastReal = m;
     }
     flushDeliverablesBefore(null);   // files newer than the last stored turn (or from turns without a stamp)
-    } finally { renderingHistory = false; }   flushHistoryScroll();   // future LIVE rows animate again; the replay's rows owed one follow, paid now
+    if (!onlyTurns && activeWs && activeWs.goalLoop) replayGoalNotice(activeWs);
+    } finally { renderingHistory = false; }   flushHistoryScroll();   if (lastReal?.closed && !isBusy()) offerTryAgain();   // LIVE rows animate again; the replay's one follow, paid now
     // STRANDED-USER LAW: a reload/switch onto a stream whose LAST turn failed (error:true) must not leave the
-    // Commander with a dead thread and no way out — load() wiped the live recovery chips. Re-offer a plain retry
-    // (offerRetry's context-aware verdict isn't stored per-turn, so the safe universal recovery is a re-run).
+    // Commander with a dead thread and no way out — load() wiped the live recovery chips. Its own button is back
+    // under it (keptDoor); a plain retry is offered beside it.
     if (!onlyTurns && lastReal && lastReal.role === 'assistant' && (lastReal.error || lastReal.stopped) && !isBusy()) {
       if (lastReal.stopped) offerTryAgain();
-      else offerRetry(null);
+      else offerRetry(null, lastReal);
     }
   }
 
@@ -9164,10 +9097,12 @@ const Chat = (() => {
     // reach for Stop, and an idle-but-armed loop must still be stoppable. Worded "you stopped it" rather than
     // "you stopped the run", because there may well be no run in flight to stop.
     const endedLoop = activeWs ? loopStop(activeWs.id, 'you stopped it') : false;
+    const goal = typeof GoalLoop !== 'undefined' && goalOf(activeWs);
+    const stoppedGoal = goal && GoalLoop.isActive(goal);
+    if (stoppedGoal) { GoalLoop.pause(goal, 'you stopped it'); persistGoal(); }
     if (!activeWs || !isBusy()) {
-      // Nothing was running and no loop was armed: Stop did nothing, so SAY nothing-happened rather than
-      // returning in silence, which reads as a dead button / broken command.
-      if (!endedLoop) localLine('Nothing is running to stop.');
+      if (stoppedGoal) localLine('⏸ session goal paused. /goal resume to continue.');
+      else if (!endedLoop) localLine('Nothing is running to stop.');
       return;
     }
     const id = activeWs.id;
@@ -9175,9 +9110,6 @@ const Chat = (() => {
     // how: 'esc' from the composer key; the STOP button passes its click event, voice barge-in passes nothing — all YOU
     stopSource.set(id, how === 'esc' ? 'esc' : 'you');
     restoreQueued(id);
-    // GOAL LOOP: a deliberate Stop means "I'm taking over" — pause any active loop so the teardown's judge doesn't
-    // fire the next continuation. (The user resumes it explicitly with /goal resume.)
-    if (typeof GoalLoop !== 'undefined') { const g = goalOf(activeWs); if (g && GoalLoop.isActive(g)) { GoalLoop.pause(g, 'you stopped the run'); persistGoal(); } }
     // what this run itself is paused on, read before the bulk clear (a background worker's ask outlives the run: not one of them)
     const ownAsks = (typeof Channels !== 'undefined' && Channels.pendingAllOf) ? Channels.pendingAllOf(id).filter(p => p && p.promptId && p.background !== true) : [];
     if (typeof Channels !== 'undefined' && Channels.clearPending) Channels.clearPending(id, Date.now());   // a pending approval is moot once stopped
@@ -9185,12 +9117,15 @@ const Chat = (() => {
     if (typeof SFX !== 'undefined') (SFX.close || SFX.press)();   // STOP winds a run down: the docks' close() cue
     // runs only once the stop is CONFIRMED (or there was no run id to kill): the run's open approval cards go dead with it,
     // and every other surface holding one of its asks (the bell, CREW, the floor) is told it is over
-    const localAbort = () => { retireOpenConsents(id, (typeof Channels !== 'undefined' && Channels.runIdOf(id)) || ''); settleStoppedAsks(ownAsks); if (rid) restoreSentNow(id, rid); const ac = aborters.get(id); if (ac) { try { ac.abort(); } catch (_) {} } };   // aborts the fetch → reader throws → send()'s catch
+    // (the run can end by itself before the station answers, and the next one can already be working: that one is not touched)
+    const ac = aborters.get(id);
+    const localAbort = () => { const own = aborters.get(id) === ac; if (own) retireOpenConsents(id, (typeof Channels !== 'undefined' && Channels.runIdOf(id)) || ''); settleStoppedAsks(ownAsks); if (rid) restoreSentNow(id, rid); if (own && ac) { try { ac.abort(); } catch (_) {} } };   // aborts the fetch → reader throws → send()'s catch
     const rid = (typeof Channels !== 'undefined') ? Channels.runIdOf(id) : null;
     // STOP MEANS STOP (2026-09-04): the local fetch is torn down only AFTER the sidecar confirmed the kill. A
     // swallowed /api/cancel failure used to render a clean "RUN STOPPED" while the run kept burning server-side;
     // now a refused/unreachable cancel keeps this stream live and un-stopped and SAYS so (stopFailed). No run id
     // yet (the run.start beat has not landed) = nothing to kill server-side, so the local abort stands alone.
+    if (rid) stoppedRuns.add(rid);
     if (rid && typeof Harness !== 'undefined' && Harness.cancel) {
       Promise.resolve(Harness.cancel(rid)).then(v => { if (v && v.ok) localAbort(); else stopFailed(id, v); }, e => stopFailed(id, { ok: false, error: (e && e.message) || String(e), transport: true }));
     } else { if (!rid) stopReportHolding(id); localAbort(); }
@@ -9251,6 +9186,7 @@ const Chat = (() => {
   // its status. STOP stays available — the Commander can press it again.
   function stopFailed(id, v) {
     interrupted.delete(id);
+    if (typeof Channels !== 'undefined') stoppedRuns.delete(Channels.runIdOf(id));
     stopSource.delete(id);
     const alive = (typeof Harness !== 'undefined' && Harness.pingEngine) ? Promise.resolve(Harness.pingEngine()).catch(() => null) : Promise.resolve(null);
     alive.then(engineAlive => {
@@ -9283,11 +9219,12 @@ const Chat = (() => {
   // explicit /queue entries wait for the next run. The pills show pending delivery and allow cancellation.
   const autoSteerBusy = new Set();
   const autoSteerWait = new Map();
-  function enqueue(text, atts, afterRun) {
-    if (!activeWs) return;
-    const id = activeWs.id;
+  function enqueue(text, atts, afterRun, to) {   // to: the chat it was written in, when a station answer came first (the chat on screen may be another by then)
+    const ws = to || activeWs;
+    if (!ws) return;
+    const id = ws.id;
     // a prepared hand-off (prefill's handedAsk) waits for its OWN run, as a /queue entry does: handed to the run working now, it would never be bound to its quest
-    if (!afterRun && activeWs.handedAsk && String(text || '').indexOf(activeWs.handedAsk.ask) >= 0) afterRun = true;
+    if (!afterRun && ws.handedAsk && String(text || '').indexOf(ws.handedAsk.ask) >= 0) afterRun = true;
     const arr = queued.get(id) || []; arr.push(afterRun ? { text: text || '', atts: (atts || []).slice(), afterRun: true } : atts && atts.length ? { text: text || '', atts: atts.slice() } : text); queued.set(id, arr);
     renderQueued();
     steerQueued(id);
@@ -9298,13 +9235,26 @@ const Chat = (() => {
   function qText(e) { return typeof e === 'string' ? e : String((e && e.text) || ''); }
   function qAtts(e) { return (e && typeof e === 'object' && Array.isArray(e.atts)) ? e.atts : []; }
   function qFiles(e) { return (e && e.uploads) || qAtts(e); }
-  function holdForUploads(ws, text, files) {
+  // heard: the text itself is still being heard too (voice.js finishTake). ask = the question that was waiting when it was entered.
+  function holdForUploads(ws, text, files, heard) {
     const id = ws.id;
     const entry = { text: text || '', atts: [], uploads: files };
+    if (heard) Object.assign(entry, { heard: true, hearing: true, ask: !files.length && pendingAskFor(ws) });
     const arr = queued.get(id) || []; arr.push(entry); queued.set(id, arr);
     renderQueued();
     if (typeof SFX !== 'undefined' && SFX.press) SFX.press();
-    Promise.allSettled(files.map(f => f.p)).then(() => uploadsSettled(ws, entry));
+    Promise.allSettled(files.map(f => f.p)).then(() => { if (!entry.hearing) uploadsSettled(ws, entry); });
+    if (heard) heard.when(words => {
+      entry.hearing = false;
+      if (!entry.uploads) return;   // taken back meanwhile: the words that were shown are in the box
+      if (!words) { entry.uploads = null; unqueue(id, entry); Composer.put(id, '', files); return afterQueueMove(id); }   // said to StarNet itself: only its files come back
+      entry.text = words;
+      files.some(f => f.status === 'uploading') ? renderQueued() : uploadsSettled(ws, entry);
+    });
+  }
+  function unqueue(id, entry) {
+    const rest = (queued.get(id) || []).filter(e => e !== entry);
+    rest.length ? queued.set(id, rest) : queued.delete(id); renderQueued();
   }
   function uploadsSettled(ws, entry) {
     const files = entry.uploads;
@@ -9315,6 +9265,7 @@ const Chat = (() => {
     for (const f of files) { if (f.localUrl) { try { URL.revokeObjectURL(f.localUrl); } catch (_) {} } }
     const arr = queued.get(id) || [], at = arr.indexOf(entry);
     if (at < 0) return;   // the queue was cleared around it (a session re-entry): it is not going, so it spends no hand-off and drains nothing
+    if (entry.heard && sendHeard(ws, entry)) return;
     if (!entry.atts.length) {
       // no file survived (each failure already said so): words are plain queued words again, send now key and all; no words, nothing to send
       if (entry.text) arr[at] = entry.text; else arr.splice(at, 1);
@@ -9325,6 +9276,19 @@ const Chat = (() => {
     renderQueued();
     afterQueueMove(id);
   }
+  /* A dictated message whose last words are in goes the way the same words typed would: to the group, or as the answer to the
+     question that was waiting when it was entered. -> false: an ordinary message, the queue sends it. */
+  function sendHeard(ws, entry) {
+    const { text, atts } = entry, id = ws.id, group = ws.conversationMode === 'group', ask = !!entry.ask && pendingAskFor(ws) === entry.ask;
+    recordSent(text, id);
+    const issue = (ask || (pendingTaskQuestion && pendingTaskQuestion.streamId === id)) && TaskIntent.answerIssue(text);
+    if (!group && !ask && !issue) return false;
+    unqueue(id, entry);
+    const going = issue ? localLine(issue) : ask ? answerPendingAsk(ws, text) : activeWs && activeWs.id === id && GroupChat.sendText(text, { attachments: atts, attachmentAgent: ws.agentId });
+    Promise.resolve(going).then(ok => { if (!ok) Composer.back(id, text, atts); else if (group) typedTaskCompletesHandoff(text, ws); });
+    afterQueueMove(id);
+    return true;
+  }
   // the queue changed with no run ending: it drains, and if that leaves nothing to do, a standing goal the queue was holding up continues
   function afterQueueMove(id) {
     flushQueued(id);
@@ -9334,12 +9298,18 @@ const Chat = (() => {
     const value = String(text == null ? '' : text).trim();
     if (!value || !activeWs) return { ok: false, state: 'empty' };
     if (activeWs.conversationMode === 'group' && typeof GroupChat !== 'undefined') {
-      send(value);
-      return { ok: true, state: 'started', workstreamId: activeWs.id };
-    }
-    if (isBusy() && pendingAskFor(activeWs)) {
       const ws = activeWs;
-      answerPendingAsk(ws, value).then(ok => { if (!ok) enqueue(value); });
+      Promise.resolve(send(value)).then(sent => { if (sent === false) Composer.back(ws.id, value); });   // the group did not take it (its own line says why)
+      return { ok: true, state: 'started', workstreamId: ws.id };
+    }
+    const busy = isBusy(), liveAnswer = busy && pendingAskFor(activeWs);
+    if (liveAnswer || (!busy && activeWs && typeof pendingTaskQuestion !== 'undefined' && pendingTaskQuestion?.streamId === activeWs.id)) {
+      const issue = TaskIntent.answerIssue(value);
+      if (issue) return { ok: false, state: 'answerTooLong', error: issue };
+    }
+    if (liveAnswer) {
+      const ws = activeWs;
+      answerPendingAsk(ws, value).then(ok => { if (!ok) enqueue(value, null, false, ws); });
       return { ok: true, state: 'answered', workstreamId: ws.id };
     }
     if (isBusy()) {
@@ -9356,6 +9326,7 @@ const Chat = (() => {
        cut in half. A log showing its end keeps showing it: it moves up by what the strip grew (never past a held card's top). */
     const atEnd = !!log && nearBottom(), h0 = strip.offsetHeight;
     const arr = (activeWs && queued.get(activeWs.id)) || [];
+    if (typeof Composer !== 'undefined' && (queued.size || strip.firstChild)) Composer.touched(true);
     strip.innerHTML = '';
     arr.forEach((e, i) => {
       const t = qText(e), atts = qFiles(e), uploading = !!(e && e.uploads);
@@ -9379,11 +9350,12 @@ const Chat = (() => {
         const files = document.createElement('span'); files.className = 'queued-files';
         const g = document.createElement('span'); g.className = 'glyph'; g.setAttribute('aria-hidden', 'true');
         g.innerHTML = imgs ? SVG_IMAGE : SVG_FILE;
-        files.appendChild(g); files.appendChild(document.createTextNode((uploading ? 'uploading ' : '') + what));
+        files.appendChild(g); files.appendChild(document.createTextNode((atts.some(f => f.status === 'uploading') ? 'uploading ' : '') + what));
         pill.appendChild(files);
         const room = 400 - 60;
         pill.setAttribute('data-tip', (t ? '“' + (t.length > room ? t.slice(0, room - 1) + '…' : t) + '” · ' : '') + (uploading ? 'goes when its ' + what + ' finish uploading · ✕ takes it back to the message box' : 'joins the running task with its ' + what));
       }
+      if (e && e.hearing) pill.setAttribute('data-tip', 'goes when your last words are worked out · ✕ takes it back to the message box');
       pill.appendChild(x);
       strip.appendChild(pill);
     });
@@ -9394,10 +9366,10 @@ const Chat = (() => {
     for (const n of held) {
       if (n.landed) continue;
       const pill = document.createElement('span'); pill.className = 'queued-pill sent';
-      pill.setAttribute('data-tip', n.accepted ? 'Received by the running task — waiting for its next step' : 'Waiting for a delivery receipt from the station');
-      const tag = document.createElement('span'); tag.className = 'queued-tag'; tag.textContent = n.accepted ? 'received' : n.uncertain ? 'unconfirmed' : 'sending';
+      pill.setAttribute('data-tip', n.next ? 'This agent reads nothing while it works. Your message goes when the running task is done' : n.accepted ? 'Received by the running task — waiting for its next step' : 'Waiting for a delivery receipt from the station');
+      const tag = document.createElement('span'); tag.className = 'queued-tag'; tag.textContent = n.next ? 'next' : n.accepted ? 'received' : n.uncertain ? 'unconfirmed' : 'sending';
       const label = document.createElement('span'); label.className = 'queued-text'; label.textContent = n.text;
-      const when = document.createElement('span'); when.className = 'queued-when'; when.textContent = n.accepted ? 'read at its next step' : 'awaiting receipt';
+      const when = document.createElement('span'); when.className = 'queued-when'; when.textContent = n.next ? 'goes when this task is done' : n.accepted ? 'read at its next step' : 'awaiting receipt';
       pill.appendChild(tag); pill.appendChild(label); pill.appendChild(when);
       strip.appendChild(pill);
     }
@@ -9437,13 +9409,14 @@ const Chat = (() => {
         }
         if (!(sentNow.get(id) || []).includes(note)) break; // Stop already returned it
         if (response && response.body && response.body.ok) {
-          note.accepted = true;
+          note.accepted = true; note.next = response.body.next === true;   // next: an outside agent has the run, so this goes as the next message
           if (response.body.applied === true) note.landed = true;
           if (Channels.runIdOf(id) !== rid || !Channels.isBusy(id)) settleSentNow(id, rid, '');
           renderQueued();
           continue;
         }
         if (note.landed) { note.accepted = true; continue; } // streamed receipt outranks a failed POST reply
+        if (response && stoppedRuns.has(rid)) { refusedAfterStop(id, note); break; }
         if (!ambiguous && response && [400, 404, 409, 413, 429].includes(response.status)) {
           forgetSentNow(id, note);
           queued.set(id, [entry].concat(queued.get(id) || []));
@@ -9533,6 +9506,13 @@ const Chat = (() => {
         back(status === 409 || status === 404 ? 'The run had already finished its work' : status === 429 ? 'The run is holding too many notes already' : 'The station did not take it');
       })
       .catch(() => back('The station did not answer'));
+  }
+  // the run refused a line after you pressed Stop, before the station confirmed the stop: back in the box like the others, never the queue
+  function refusedAfterStop(id, note) {
+    const rest = (sentNow.get(id) || []).filter(n => n !== note);
+    rest.length ? sentNow.set(id, rest) : sentNow.delete(id);
+    if (activeWs && activeWs.id === id) renderQueued();
+    giveBack(id, [note.entry], 'Your message was not sent — it is back in the message box.', [note.id]);
   }
   // take one sent-now line off its stream's list; false = it was no longer there (a STOP gave it back already, or the page let
   // go of it — then its disk copy is the station's to decide). true = this page decides it now (a queued pill again, or read).
@@ -9677,9 +9657,9 @@ const Chat = (() => {
   /* A SENT-NOW LINE IS NEVER LOST ON STOP EITHER. The station took it (200) but the run was stopped before its next step
      folded it in: the note died with the run. Once the stop is CONFIRMED, every sent-now line of that run whose
      '[steering]' echo never showed goes back into the message box — ahead of what is there, unsent — with one line. */
-  function restoreSentNow(id, runId) {
+  function restoreSentNow(id, runId, ran) {   // ran: what the run said, when it is already over
     const list = sentNow.get(id) || [];
-    const acc = (typeof Channels !== 'undefined' && Channels.peek && Channels.peek(id)) ? String(Channels.peek(id).acc || '') : '';
+    const acc = ran != null ? String(ran) : (typeof Channels !== 'undefined' && Channels.peek && Channels.peek(id)) ? String(Channels.peek(id).acc || '') : '';
     const mine = list.filter(n => n.runId === runId);
     const lost = mine.filter(n => !n.landed && acc.indexOf('[steering] ' + n.wire + '\n') < 0);
     const rest = list.filter(n => n.runId !== runId);
@@ -9716,6 +9696,7 @@ const Chat = (() => {
      send it as a new message") goes back to the FRONT of the queue and the teardown's deferred flush sends it, as a refusal
      would. One still in flight stays until its answer. (A desktop STOP the station confirmed already settled its run.) */
   function settleSentNow(id, runId, acc) {
+    if (stoppedRuns.has(runId)) return restoreSentNow(id, runId, acc || '');   // you pressed Stop and it ended before the station confirmed that: back in the box, never the queue
     const list = sentNow.get(id) || [], ran = String(acc || '');
     const unread = list.filter(n => n.runId === runId && n.accepted && !n.landed && ran.indexOf('[steering] ' + n.wire + '\n') < 0);
     const unknown = list.filter(n => n.runId === runId && n.uncertain && !n.landed);
@@ -9727,7 +9708,7 @@ const Chat = (() => {
     if (!unread.length) return;
     queued.set(id, unread.map(n => n.entry === undefined ? n.text : n.entry).concat(queued.get(id) || []));
     renderQueued();
-    if (activeWs && activeWs.id === id) localLine(unread.length === 1 ? 'The run ended before the agent read your send-now message — it goes as your next message.'
+    if (activeWs && activeWs.id === id && unread.some(n => !n.next)) localLine(unread.length === 1 ? 'The run ended before the agent read your send-now message — it goes as your next message.'
       : 'The run ended before the agent read ' + unread.length + ' of your send-now messages — they go as your next messages.');
   }
   /* THE STATION DECIDES WHAT THE PAGE COULD NOT (live walk 2026-10-14). On a conversation's load (once its history merged)
@@ -10002,9 +9983,9 @@ const Chat = (() => {
       for (const k of swappedKeys(raw[i], t)) if (!keys.some(x => x.value === k.value)) keys.push(k);
     });
     if (!keys.length) return 0;
-    // the run's directive also rides RUN_META (the rate card's reference line) and may have titled the thread
     for (const meta of RUN_META.values()) { if (meta && typeof meta.directive === 'string') meta.directive = nameKeys(meta.directive, keys); }
     if (typeof ws.title === 'string') ws.title = nameKeys(ws.title, keys);
+    if (typeof ws.taskText === 'string') ws.taskText = nameKeys(ws.taskText, keys);
     try { App.persist(); } catch (_) {}
     if (log && isActiveWs(ws)) {
       const walker = document.createTreeWalker(log, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
@@ -10233,19 +10214,28 @@ const Chat = (() => {
   // fault points at SETTINGS (fix the key) instead of a doomed retry; a capability denial points at SKILLS;
   // a non-retryable, non-actionable fault offers nothing (no blind retry). Falls back to a plain retry chip
   // when called without a verdict (legacy callers / unknowns), preserving the old behavior + value:'retry'.
-  function offerRetry(verdict) {
+  // `turn`: the failed reply when the chat is drawn again without its verdict. One in a chat that is too long gets no retry: it fails again.
+  function offerRetry(verdict, turn) {
     if (!log) return;
-    if (!verdict) { offerTryAgain(); diagAffordance(); return; }
+    if (!verdict) { if ((keptVerdict(turn) || {}).action !== 'newchat') offerTryAgain(); diagAffordance(); return; }
     // ADOPTION (Lane A): every error names its DOOR and opens the exact one. Friendly.actionButton maps the
     // verdict to { label, run } — capdenied -> BUILD MODE (with the named capability), auth/no-key -> the real key
     // field or "reconnect ChatGPT", model-not-found -> models. One source of truth; no local per-action ladder.
-    const btn = (typeof Friendly !== 'undefined' && Friendly.actionButton) ? Friendly.actionButton(verdict) : null;
-    if (btn) { choices([{ label: btn.label, value: verdict.action }], () => btn.run()); diagAffordance(verdict); return; }
+    if (errorDoor(verdict)) { diagAffordance(verdict); return; }
     if (verdict.retryable) { offerTryAgain(); diagAffordance(verdict); return; }
     // non-retryable with no destination: leave no primary chip rather than inviting a doomed re-run — but a stuck
     // user still gets the quiet bug-report affordance so they can grab a diagnostic readout in place.
     diagAffordance(verdict);
   }
+  /* A FAILED REPLY KEEPS ITS BUTTON (0.17 review, D10): nothing that is offered later takes it away, and a chat drawn again has it under
+     the same reply (keptDoor). There it is no offer waiting for an answer, so it holds no other beat back. */
+  function errorDoor(verdict) {
+    const btn = (verdict && typeof Friendly !== 'undefined' && Friendly.actionButton) ? Friendly.actionButton(verdict) : null;
+    if (btn) choices([{ label: btn.label, value: verdict.action }], () => btn.run(), { stays: true });
+    return !!btn;
+  }
+  function keptVerdict(turn) { return (typeof Friendly !== 'undefined' && Friendly.keptVerdict) ? Friendly.keptVerdict(turn) : null; }
+  function keptDoor(turn) { if (errorDoor(keptVerdict(turn))) clearChoices(); }
   // T3.9 — a SECONDARY, quiet "copy diagnostics for a bug report" affordance dropped under a failed turn, alongside
   // whatever recovery chip offerRetry rendered. Kept low-key (a subdued pill) so it never competes with the primary
   // action; one tap copies the sidecar-assembled, SECRET-FREE report (Diag.copy) so a user in a failure state can
@@ -10306,20 +10296,24 @@ const Chat = (() => {
      runs immediately. ↑/↓ move, Enter/Tab run, Esc closes. */
   let slashItems = [], slashSel = 0;
   let slashServerCommands = null, slashCatalogLoading = null, slashCatalogLoaded = null;
-  /* ---------- /goal AUTONOMOUS LOOP (StarNet's "Ralph loop") ----------
-     The loop STATE (goal / status / turnsUsed / subgoals / …) rides on the workstream record as ws.goalLoop, so a
-     standing goal survives a reload/switch exactly like the thread history (workstreams.js carries the field through
-     serialize()). GoalLoop (goalloop.js) owns the PURE parse + state machine; here we own the aux JUDGE model call
-     (the same internal:true Harness.chat path goalstore/pitchstore use), queueing the continuation into the existing
-     type-ahead queue, and honoring the one-beat discipline. `goalJudging` guards against a second judge round-trip
-     racing the first for one stream. */
-  const goalJudging = new Set();       // wsIds with a judge round-trip in flight (one at a time per stream)
-  function goalOf(ws) {                 // the live loop state for a stream (re-normalized from its persisted row)
-    if (!ws) return null;
-    if (ws.goalLoop && typeof GoalLoop !== 'undefined') { const n = GoalLoop.normalize(ws.goalLoop); ws.goalLoop = n || undefined; return ws.goalLoop || null; }
-    return null;
+  // /goal lives on the workstream. In-flight decisions and question reads are local to this page.
+  const goalRestoring = new WeakMap();
+  const goalJudging = new WeakSet(), liveGoals = new WeakSet();
+  function goalOf(ws) { // normalize each loaded row once, retaining the identity of a step's owner
+    if (!ws || !ws.goalLoop || typeof GoalLoop === 'undefined') return null;
+    if (!liveGoals.has(ws.goalLoop)) {
+      ws.goalLoop = GoalLoop.normalize(ws.goalLoop) || undefined;
+      if (ws.goalLoop) liveGoals.add(ws.goalLoop);
+    }
+    return ws.goalLoop || null;
   }
   function persistGoal() { if (onTurn) onTurn(); }   // the loop state is part of the ws record → App.persist writes it
+  function replayGoalNotice(ws) {
+    const s = goalOf(ws);
+    if (s && s.status === 'paused' && s.pausedReason === GoalLoop.INTERRUPTED) {
+      localLine('⏸ session goal paused. ' + s.pausedReason + ' Use /goal resume when ready.');
+    }
+  }
   const FALLBACK_SLASH_COMMANDS = Object.freeze([
     Object.freeze({ name: 'retry', desc: 're-run the last turn', action: 'retry' }),
     Object.freeze({ name: 'stop', desc: 'interrupt the running turn', action: 'stop' }),
@@ -10479,7 +10473,7 @@ const Chat = (() => {
     const cur = goalOf(activeWs);
     if (!raw || low === 'status') return localLine(GoalLoop.statusLine(cur));
     if (low === 'pause') {
-      if (!cur || cur.status === 'cleared') return localLine('No session goal to pause.');
+      if (!cur || cur.status === 'cleared' || cur.status === 'done') return localLine('No session goal to pause.');
       GoalLoop.pause(cur, 'you paused it'); persistGoal();
       return localLine((typeof isBusy === 'function' && isBusy())
         ? '⏸ session goal paused — the step already running finishes, and no next step starts. /goal resume to continue.'
@@ -10496,14 +10490,10 @@ const Chat = (() => {
       GoalLoop.clear(cur); activeWs.goalLoop = undefined; persistGoal();
       return localLine('Cleared the session goal.');
     }
-    // /goal <text> — set (or replace) the standing goal and start working toward it
     const s = GoalLoop.create(raw, { now: Date.now() });
-    if (!s) return localLine('Usage: /goal <what you want done>');
+    if (!s) return localLine(GoalLoop.inputError('goal', raw) || 'Usage: /goal <what you want done>');
     activeWs.goalLoop = s; persistGoal();
-    /* ONE MEANING FOR 'GOAL LOOP' (org pass 10-14, P29): /goal is a loop on THIS session only — not an AUTOMATE › GOAL LOOPS
-       entry. Say so, and hand over a real door key (never a menu path) to where lasting goal loops live. A reload does not end
-       the session, so the line says the goal stays WITH this session through one (P29 polish 2: 'session only … a reload keeps it'
-       read as a contradiction). */
+    // This session survives a reload. The door opens the separate, scheduled loops.
     const set = localLine('⊙ goal set for this session only: ' + s.goal + ' (budget ' + s.maxTurns + ' turns). It works while StarNet is open and stays with this session through a reload. Working toward it…');
     if (set && typeof StationUI !== 'undefined' && StationUI.openTerm) {
       systemDoor(set, '▸ UNTIL COMPLETE', () => StationUI.openTerm('automation', 'loops'), { cls: 'goal-loops-door', lead: 'Lasting goal loops:', dest: 'automation:loops' });
@@ -10516,39 +10506,16 @@ const Chat = (() => {
     }
     kickGoal(activeWs);
   }
-  // /subgoal <text>          — append a criterion the loop must ALSO satisfy before it's done
-  // /subgoal (bare)          — list the criteria; /subgoal clear wipes them
   function subgoalCommand(args) {
-    const raw = String(args || '').trim();
-    const low = raw.toLowerCase();
     if (typeof GoalLoop === 'undefined') return localLine('Session goals are not available in this build.');
-    const cur = activeWs && goalOf(activeWs);
-    if (!raw) {
-      const subs = (cur && cur.subgoals) || [];
-      return localLine(subs.length ? ('Subgoals: ' + subs.map((t, i) => (i + 1) + '. ' + t).join(' | ')) : 'No subgoals set. Use /subgoal <text> once a session goal is set.');
-    }
-    if (!cur || !GoalLoop.hasGoal(cur)) return localLine('Set a goal first with /goal <text>, then add criteria with /subgoal.');
-    if (low === 'clear') { cur.subgoals = []; persistGoal(); return localLine('Cleared subgoals.'); }
-    const rm = /^remove\s+(\d+)$/i.exec(raw);
-    if (rm) {
-      const i = Number(rm[1]) - 1;
-      if (i >= 0 && i < cur.subgoals.length) { const old = cur.subgoals.splice(i, 1)[0]; persistGoal(); return localLine('Removed subgoal: ' + old); }
-      return localLine('No subgoal #' + rm[1] + '.');
-    }
-    const added = GoalLoop.addSubgoal(cur, raw); persistGoal();
-    localLine(added ? ('Added subgoal #' + cur.subgoals.length + '. The loop will now require: ' + added) : 'Could not add that subgoal.');
+    const result = GoalLoop.editSubgoals(goalOf(activeWs), args);
+    if (result.changed) persistGoal();
+    return localLine(result.message);
   }
 
-  /* THE GOAL LOOP ENGINE.
-     goalBlocked() — never drive a continuation while a beat / consent card is pending approval (the one-beat
-     discipline) or while an interview owns the input; the continuation waits for a free moment (it re-fires from
-     the next send() teardown, or from /goal resume). A pending permission approval on THIS stream also blocks —
-     the human must decide the tool call before we pile on the next turn.
-     A GENTLE NUDGE IS NOT A DECISION (live walk 10-14): an optional curiosity/suggestion aside ('✦ one curious thing … SURE /
-     NOT NOW') owes no answer and never takes typed text, so it no longer holds the loop — /goal said 'Working toward it…' and
-     then sat silent for as long as the aside stayed up. Only a nudge that must be decided (keepUntilDecision) still waits.
-     goalWaitReason() names what the loop waits for, so a wait is SAID (kickGoal), never a silent stall. */
+  // Name every blocking decision. An optional suggestion never holds a goal.
   function goalWaitReason(ws) {
+    if (ws && crewJoining.has(ws.id)) return 'your crew to join';
     if (interview) return 'the interview to finish';
     if (activeTurnin) return 'your decision on the memory card above';
     if (activeNudge && activeNudge.keepUntilDecision) return 'your choice on the card above';
@@ -10559,16 +10526,18 @@ const Chat = (() => {
     return '';
   }
   function goalBlocked(ws) { return !!goalWaitReason(ws); }
-  // kick the loop forward on `ws`: if the stream is free + unblocked and the loop is active, send the next
-  // continuation as a real turn (routed through send(), so it walks the desk / bills / streams like any turn).
-  // Called after a set/resume and after each judged turn. Idempotent + safe when there's no active loop.
+  // A continuation is a real, potentially billable turn. Only one kick may own a step.
   const goalRetry = new Set();   // wsIds with a blocked-moment retry armed (one pending re-check per stream, never stacked)
   const goalWaitSaid = new WeakMap();   // goal object → the wait reasons already said for it (each said once per goal, never repeated)
-  function kickGoal(ws) {
+  async function kickGoal(ws) {
     const s = goalOf(ws);
-    if (!s || !GoalLoop.isActive(s)) return;
+    if (!s || !GoalLoop.isActive(s) || s.pendingStep) return;
     if (!isActiveWs(ws)) return;                 // the continuation drives the DISPLAYED stream (send()'s DOM writes)
-    if (isBusy()) return;                        // a run is already in flight — the teardown judge re-drives the loop
+    if (isBusy() || goalJudging.has(s) || goalRestoring.has(ws)) return;   const no = GoalLoop.inputError('goal', s.goal, Harness.getProv()); if (no) { GoalLoop.pause(s, 'Antigravity has this chat'); persistGoal(); return localLine('⏸ session goal paused. ' + no); }
+    if (ws.conversationMode === 'group') {
+      GoalLoop.pause(s, 'this chat now has multiple agents'); persistGoal();
+      return localLine('⏸ session goal paused. Continue in a single-agent chat.');
+    }
     const wait = goalWaitReason(ws);
     if (wait) {
       // a beat/consent card owns the moment — "deferred" must not become "stalled": re-check on a slow cadence
@@ -10580,41 +10549,54 @@ const Chat = (() => {
     }
     const prompt = GoalLoop.continuationPrompt(s);
     if (!prompt) return;
+    // Reserve this step through the worker AND the judge. A cache write alone can
+    // be lost on restart. Require the station file to confirm the pending save.
+    const step = s.pendingStep = TurnMerge.newTurnId(turnRng);
+    let saved = false;
+    try {
+      persistGoal();
+      saved = await CloudSave.confirmGoalStep(ws.id, step);
+    } catch (_) { /* no proof the station recorded this step */ }
+    if (goalOf(ws) !== s || s.pendingStep !== step || !GoalLoop.isActive(s)) return;
+    if (!saved) {
+      GoalLoop.pause(s, 'The station could not confirm the save. No goal step was sent.');
+      persistGoal();
+      const merging = typeof CloudSave !== 'undefined' && CloudSave.isMerging && CloudSave.isMerging();
+      const next = merging ? 'Check that your changes are saved, then reopen the station and review this chat before using /goal resume.'
+        : 'Check the save, then use /goal resume.';
+      if (isActiveWs(ws)) localLine('⏸ session goal paused. ' + s.pausedReason + ' ' + next);
+      return;
+    }
+    // The page can switch chats, gain a question, move to Antigravity or receive new criteria during the save.
+    if (!isActiveWs(ws) || isBusy() || goalRestoring.has(ws) || goalBlocked(ws) ||
+        ws.conversationMode === 'group' || GoalLoop.inputError('goal', s.goal, Harness.getProv()) || prompt !== GoalLoop.continuationPrompt(s)) {
+      delete s.pendingStep;
+      persistGoal();
+      return kickGoal(ws);
+    }
     send(prompt, { goalContinuation: true });    // flag it so send() knows this turn IS the loop (not a user preempt)
   }
-  // after a turn on `ws` completes, judge it against the standing goal and decide whether to fire another turn.
-  // `wasContinuation` = this turn WAS a loop-driven continuation (vs a real user message). A real user message
-  // PREEMPTS: it pauses the loop for this turn (their message wins) — we don't judge, we don't queue. reply is the
-  // agent's last assistant text (what the judge evaluates).
+  // Only a clean reply to the goal's own step is eligible for judgment.
   async function judgeGoalTurn(ws, reply, wasContinuation, stall) {
     const s = goalOf(ws);
     if (!s || !GoalLoop.isActive(s)) return;
-    // a REAL user message mid-loop preempts: pause, judge nothing, queue nothing (they took over). Checked BEFORE
-    // the goalJudging guard: even while a judge round-trip is in flight the pause must land — the in-flight judge
-    // re-reads the state after its await and sees the loop inactive, so it can never fire over the human's head.
+    // Pause immediately on user takeover, even during a judgment.
     if (!wasContinuation) {
       const d = GoalLoop.evaluate(s, null, { preempt: true }); persistGoal();
       if (d.message && isActiveWs(ws)) localLine(d.message);
       return;
     }
-    if (goalJudging.has(ws.id)) return;          // a judge is already deciding this stream — don't double-fire
-    // a continuation turn that produced NO clean reply (errored / stopped mid-thought) is not judgeable — leave the
-    // loop as-is (it advances no turn); a later free moment or /goal resume continues it. Don't claim done on nothing.
+    if (goalJudging.has(s)) return;
     if (!reply || !String(reply).trim()) {
-      /* NO SILENT STALL (2026-10-11). This step stopped, failed, was cut short or asked a question, so there is nothing
-         to judge — and the loop used to stay "active" with nothing ever firing the next step. Pause it and SAY why;
-         /goal resume (the existing control) picks it up once the cause is handled. */
       const why = String(stall || 'the last step ended without a reply').trim();
       GoalLoop.pause(s, why); persistGoal();
       if (isActiveWs(ws)) localLine('⏸ session goal paused: ' + why + ' — /goal resume to continue.');
       return;
     }
-    goalJudging.add(ws.id);
+    goalJudging.add(s);
+    const revision = s.revision, criteria = JSON.stringify(s.subgoals);
     let judged;
     try {
-      // the aux JUDGE call — reason-only, internal (no floor/telemetry/tool reach), same path pitchstore/goalstore
-      // use. Fail-open: any error → a CONTINUE parse-failure verdict (the state machine's budget + parse-fail guard
-      // are the backstops; a broken judge must never wedge or falsely claim done).
       let raw = '';
       try {
         const sys = GoalLoop.judgeSystem();
@@ -10623,13 +10605,14 @@ const Chat = (() => {
         const res = await Harness.chat({ system: sys, messages: [{ role: 'user', content: usr }], agentId: ws.agentId || 'agent', isTask: false, placed: [], quotesStream: ws.id, internal: true, keepEffort: true });   // the verdict is composed from this session's reply: the station stamps it as a quote of the session
         raw = (res && !res.error && (!res.outcome || res.outcome === 'succeeded')) ? (res.text || '') : '';   // a succeeded verdict only (review r7)
       } catch (_) { raw = ''; }
-      judged = GoalLoop.parseVerdict(raw);
+      judged = GoalLoop.review(raw, reply);
     } finally {
-      goalJudging.delete(ws.id);
+      goalJudging.delete(s);
     }
-    // re-read state: a /goal pause|clear or a user message may have landed during the async judge round-trip.
     const s2 = goalOf(ws);
-    if (!s2 || !GoalLoop.isActive(s2)) return;
+    if (s2 !== s || !GoalLoop.isActive(s2)) return;
+    if (s2.revision !== revision) return kickGoal(ws);
+    if (criteria !== JSON.stringify(s2.subgoals)) judged = { verdict: 'blocked', reason: 'Your criteria changed during the goal check.' };
     const d = GoalLoop.evaluate(s2, judged, { now: Date.now() });
     persistGoal();
     if (d.message && isActiveWs(ws)) localLine(d.message);
@@ -10809,21 +10792,24 @@ const Chat = (() => {
     if (!activeWs) return localLine('No active workstream.');
     const text = String(args || '').trim();
     if (!text) return localLine('Usage: /steer <guidance>');
-    const note = 'Steering note for the current task: ' + text;
+    if (text.length > 2000) return localLine('Direction not sent. Shorten it to 2,000 characters.');
+    const note = 'Steering note for the current task: ' + text, ws = activeWs;
     if (isBusy()) {
-      // LIVE MID-RUN STEERING: if the running turn has a known runId, POST it to the sidecar's per-run steer
-      // buffer; the loop folds it in before its NEXT model call (after the current tool result). Fall back to the
-      // queue only when there is no live runId (e.g. a run whose id we never captured) or the POST fails — so a
-      // steer is NEVER silently dropped and NEVER injected into a run we can't address.
+      // Address the live run by ID. If unavailable, keep the full instruction in the queue.
       const rid = (typeof Channels !== 'undefined' && Channels.runIdOf) ? Channels.runIdOf(activeWs.id) : null;
       if (rid && typeof fetch !== 'undefined') {
+        const refused = () => {
+          if (!stoppedRuns.has(rid)) return steerQueueFallback(note, ws);
+          Composer.back(ws.id, '/steer ' + text);   // you stopped that run meanwhile: nothing goes behind the stop
+          if (isActiveWs(ws)) localLine('Your steering note was not sent — it is back in the message box.');
+        };
         fetch('/api/run/steer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ runId: rid, text: text }) })
           .then(r => r.ok ? r.json().catch(() => null) : null)
           .then(j => {
-            if (j && j.ok) localLine('Steering the live run — it will fold your note in on its next step.');
-            else steerQueueFallback(note);   // run already ended / buffer full → queue it
+            if (j && j.ok) { if (isActiveWs(ws)) localLine('Steering the live run — it will fold your note in on its next step.'); }
+            else refused();   // run already ended / buffer full → queue it
           })
-          .catch(() => steerQueueFallback(note));
+          .catch(refused);
         return;
       }
       return steerQueueFallback(note);
@@ -10833,11 +10819,12 @@ const Chat = (() => {
     // spend for a no-op; the sidecar's own /api/run/steer honestly 404s in this state and was never asked).
     localLine('Nothing is running to steer. Start a task first, or /queue <text> to stage it for the next run.');
   }
-  function steerQueueFallback(note) {
-    if (!activeWs) return;
-    const arr = queued.get(activeWs.id) || [];
-    arr.unshift(note); queued.set(activeWs.id, arr); renderQueued();
-    localLine('Steering note queued to run next.');
+  function steerQueueFallback(note, to) {   // to: the chat it was written in, which may not be the one on screen once the station has answered
+    const ws = to || activeWs;
+    if (!ws) return;
+    const arr = queued.get(ws.id) || [];
+    arr.unshift(note); queued.set(ws.id, arr); renderQueued();
+    if (isActiveWs(ws)) localLine('Steering note queued to run next.');
   }
   async function undoCommand() {
     if (!activeWs) return localLine('No active workstream.');
@@ -11616,8 +11603,8 @@ const Chat = (() => {
   }
   function insertSlashText(text, select) {
     if (!input) return false;
-    const directive = String(text || '');
-    input.value = directive; input.focus();
+    const directive = String(text || ''), typed = input.value.trim();   // typed while the station answered: it stays, after the draft
+    input.value = directive + (typed ? '\n' + typed : ''); input.focus();
     if (select === 'first-placeholder') {
       // a skill draft ends "Task: {task}" AFTER the recipe body, and a recipe body can contain braces of its own
       // (a JSON example); select the draft's own {task} slot so typing never overwrites the recipe
@@ -11690,6 +11677,7 @@ const Chat = (() => {
   const SERVER_SLASH_DOORS = { routine: ['▸ SCHEDULES', 'routines'], away: ['▸ AWAY WORK', 'away'] };
   let lastSaid = null;
   async function dispatchSlash(item, rawInput) {
+    const ws = activeWs, answered = ws && typeof Composer !== 'undefined' ? Composer.asking(ws.id, rawInput) : () => {};
     lastSaid = null;
     try {
       const r = await fetch('/api/slash/dispatch', {
@@ -11707,12 +11695,17 @@ const Chat = (() => {
       // the station ANSWERED no (a skill that was removed or pulled, gear not placed): remember its words, so the
       // caller reports what the station said instead of blaming the connection
       slashDispatchRefusal = (!r.ok || !j || !j.ok) && j && j.error ? { status: r.status, error: String(j.error) } : null;
+      // you opened another chat meanwhile: a command that acts on a chat never acts on that one (runSlash gives it back), and a draft goes to its own chat's box
+      if (activeWs !== ws && r.ok && j && j.ok && j.directive && j.directive.type !== 'say') {
+        if (j.directive.type === 'insert') Composer.put(ws.id, j.directive.text, []);
+        return j.directive.type === 'insert';
+      }
       const ok = !!(r.ok && j && j.ok && applySlashDirective(j.directive));
       const door = ok && lastSaid && item && Object.prototype.hasOwnProperty.call(SERVER_SLASH_DOORS, item.name) ? SERVER_SLASH_DOORS[item.name] : null;
       if (door) automateDoor(lastSaid, door[0], door[1]);
       lastSaid = null;
       return ok;
-    } catch (_) { slashDispatchRefusal = null; return false; }
+    } catch (_) { slashDispatchRefusal = null; return false; } finally { answered(); }
   }
   let slashDispatchRefusal = null;
   // the palette's command list is cached per gear set; installing, removing or switching a skill changes it, so the
@@ -11722,20 +11715,29 @@ const Chat = (() => {
   async function runSlash(item) {
     if (!item) { closeSlash(); return; }
     const rawInput = input ? input.value : '';
+    // These local commands belong to the current chat. Validate before consuming its draft.
+    if ((item.action === 'goal' || item.action === 'subgoal') && item.source !== 'skill' && typeof GoalLoop !== 'undefined') {
+      const text = rawInput.trim().replace(/^\/\S+\s*/, '');
+      const error = GoalLoop.inputError(item.action, text, Harness.getProv());
+      closeSlash();
+      if (error) { input.focus(); return localLine(error); }
+      input.value = ''; autoGrowInput();
+      return item.run(text);
+    }
+    const ws = activeWs;
+    if (item.name === 'steer' && rawInput.trim().replace(/^\/\S+\s*/, '').length > 2000) { closeSlash(); return localLine('Shorten /steer to 2,000 characters. Your text is still here.'); }
     input.value = ''; closeSlash(); autoGrowInput();   // consume the "/query"; a recipe's run() then refills the input
     if (typeof SFX !== 'undefined' && SFX.press) SFX.press();
-    // Try the sidecar for anything server-backed OR anything with no local action at all. The second half
-    // matters on a cold start: before the catalog fetch lands, /away and /routine are only known from the
-    // FALLBACK list (serverBacked === false) and have no handler — without this they would refuse without ever
-    // having asked the station, which is a claim the browser cannot make honestly.
+    // Even before the catalog loads, give fallback commands without a local handler to the sidecar.
     const needsServer = item.serverBacked || typeof item.run !== 'function';
     if (needsServer && await dispatchSlash(item, rawInput)) return;
+    if (activeWs !== ws) return ws && Composer.back(ws.id, rawInput);   // not run: the chat it was typed in is not the one on screen any more
     if (needsServer && slashDispatchRefusal && item.source === 'skill') {
       // a skill command the station no longer offers: it was removed, pulled, or its gear isn't placed. Say that,
       // give the typed text back, and refresh the palette so the stale entry disappears.
       const why = slashDispatchRefusal.status === 409 ? 'its gear isn\'t placed for this agent right now' : 'that skill is no longer installed on this station';
       localLine('/' + item.name + ' can\'t be used: ' + why + '. Type "/" to see the skills you have.');
-      if (input && rawInput) { input.value = rawInput; autoGrowInput(); }
+      if (rawInput) Composer.back(ws.id, rawInput);
       invalidateSlashCatalog(); warmSlashCatalog();
       return;
     }
@@ -11771,10 +11773,6 @@ const Chat = (() => {
     // message mid-loop PREEMPTS the loop; a continuation is judged and may fire the next one. Captured here so the
     // teardown routes correctly even if the active loop is paused/cleared mid-run.
     const goalContinuation = !!(opts && opts.goalContinuation);
-    // capture whether an active loop already existed WHEN this turn began: only THEN does a real (non-continuation)
-    // user message count as a mid-loop preemption. A /goal set DURING this turn must not be preempt-paused by its
-    // own triggering turn — that loop simply wasn't running yet when the turn started.
-    const goalActiveAtStart = !goalContinuation && typeof GoalLoop !== 'undefined' && (() => { const g = goalOf(activeWs); return !!(g && GoalLoop.isActive(g)); })();
     if (interview) { clearChoices(); interview(text); return; }   // THE AWAKENING owns the input: typed answers retire any stale chip row
     // STATION SYSTEMS: asking for something on a schedule, or to be reached on a phone/chat app, is the moment
     // AUTOMATION / CHANNELS join a growing dock (a real user turn only — never a retry or a loop continuation)
@@ -11794,6 +11792,8 @@ const Chat = (() => {
     // a hand-off PREPARED while COMMS was busy (prefill's handedAsk), sent now from ITS session and still holding the prepared ask: this run is the quest's
     if (!questId && !retry && !goalContinuation && ws.handedAsk && String(text == null ? '' : text).indexOf(ws.handedAsk.ask) >= 0) questId = ws.handedAsk.questId;
     if (questId && ws.handedAsk) ws.handedAsk = null;   // taken (or the quest was handed over directly): no later message of this session inherits it
+    const stepGoal = typeof GoalLoop !== 'undefined' && goalOf(ws), stepRevision = stepGoal && stepGoal.revision;
+    if (!goalContinuation && stepGoal && GoalLoop.isActive(stepGoal)) judgeGoalTurn(ws, null, false);
     const starterId = !retry && !goalContinuation && typeof StarterStore !== 'undefined' ? StarterStore.claimDraft(ws.id, text) : null;
     if (typeof Workstreams !== 'undefined' && Workstreams.connectorHandoff(ws.id)) Workstreams.setConnectorHandoff(ws.id, null);
     warmChat();   // D1 WARMTH: sending to the focused stream is real engagement — keep the chat-stare alive
@@ -11927,7 +11927,7 @@ const Chat = (() => {
     let runToolsOk = 0, runDeliv = 0, thisRunId = null, streamLost = false;   // streamLost: the reply stream threw without a STOP — this page never saw its run end   // per-run work tally → the "rate the work" beat's size + delivery gate
     // this run's own station.control estop.engage came back OK (its result names the action): the halt it scheduled is what
     // cancels it a moment later, so its stop line says so and offers no TRY AGAIN (a retry would press the E-STOP again)
-    let runPressedEstop = false;
+    let runPressedEstop = false, runNotice = '';   // runNotice: what the station itself said of this run (agent.token's notice)
     let runStartedAt = 0;   // P3.2: this lead run's start wall-clock → the window claimCrew uses to attribute forwarded worker spend
     // the project root THIS run is sent with, captured once: the body, the live reply and every turn it persists use the
     // same value, so a session that joins a project mid-run (path.trust ALWAYS) never re-homes this run's files
@@ -12041,6 +12041,7 @@ const Chat = (() => {
         stationPlaced: (typeof World !== 'undefined' && World.stationCaps) ? World.stationCaps() : [],   // Class Loadouts (shared-gear): station-wide gear for SKILL availability — a desk-only specialist still gets its class skills when the STATION has the gear (tools stay room-scoped via `placed`)
         onRunId: (id, start) => { thisTurnId = TurnMerge.bindStart(ws.history, start, id, turnIds).turnId; liveRunTurns.set(ws.id, { turnId: thisTurnId, sourceRunId: id }); retirePriorRatings(ws.id); thisRunId = id; if (retryDirectiveTurn && !retryDirectiveTurn.sourceRunId) retryDirectiveTurn.sourceRunId = id; if (starterId) StarterStore.started(starterId, id); runStartedAt = Date.now(); try { RUN_META.set(id, { streamId: ws.id, focusVersion: runFocusVersion, isTask: !!isTask, title: (ws && ws.title) || '', directive: String(text || ''), correctionOf: correctionOf, intentOfferText: intentOfferText, fromRecipe: fromRecipe, recipeId: recipeId, agentId: ws.agentId || 'agent', rec: recClaimRun(id, ws.agentId || 'agent') }); if (RUN_META.size > 60) RUN_META.delete(RUN_META.keys().next().value); } catch (_) {} Channels.setRunId(ws.id, id, Date.now()); if (walkedToDesk && Channels.setStatus) Channels.setStatus(ws.id, 'working…'); if (isActiveWs(ws)) { syncStatus(); renderPresence(); } if (typeof Workstreams !== 'undefined') { Workstreams.appendRun(ws.id, id); if (typeof App !== 'undefined' && App.refreshRail) App.refreshRail(); } },
         onToken: d => { acc += d; Channels.appendToken(ws.id, d); if (d && d.indexOf('[steering] ') >= 0) { for (const t of steerEchoesOf(d)) runSteers.push({ text: t, ts: Date.now(), noteId: thisRunId ? sentNowIdFor(ws.id, thisRunId, t, runSteers) : '' }); if (thisRunId) markSentNowLanded(ws.id, thisRunId, d); autoSteerWait.delete(ws.id); steerQueued(ws.id); } if (isActiveWs(ws)) { if (activeLiveRow) activeLiveRow.append(d); if (!isTask) World.say(acc); } if (willSpeak) pushSpeech(false); App.refreshUsage(); },
+        onNotice: words => { runNotice = words; },
         onTerminalReset: () => { clearTimeout(speechTimer); speechTimer = null; speechPendingSince = 0; acc = ''; spokenIdx = 0; Channels.setAcc(ws.id, ''); },
         onUsage: (u) => { if (u && u.model) ranModel = u.model; App.refreshUsage(); },
         // COMMS-PREMIUM: the Channels store still records the pre-formatted STRING (replay/switch-survival is
@@ -12123,7 +12124,7 @@ const Chat = (() => {
           if (!retry) {
             const last = ws.history[ws.history.length - 1];
             if (last && last.role === 'user' && last.content === text) ws.history.pop();
-            if (isActiveWs(ws) && input) { input.value = text; autoGrowInput(); }
+            if (input && !goalContinuation) Composer.back(ws.id, text, attsIn);
           }
         } else {
         // NO RECONNECT WATCH HERE, whatever the words (night N2, 2026-10-15). This error is IN-BAND: the sidecar
@@ -12133,7 +12134,7 @@ const Chat = (() => {
         // transport throw site) and the catch below arms the watch on verdict.transport.
         persistPartial(ws, acc);
         if (isActiveWs(ws)) { if (activeLiveRow) activeLiveRow.error(v.userMessage, v.raw); }
-        ws.history.push(TurnMerge.ofTurn({ role: 'assistant', content: errorHistoryLine(v), error: true, ts: Date.now(), projectRoot: runRoot }, liveRunTurns.get(ws.id) || TurnMerge.sendIds([retryDirectiveTurn])));   // so the failure (and its real reason) survives a switch-back/reload — error:true keeps it off the model's wire
+        ws.history.push(TurnMerge.ofTurn({ role: 'assistant', content: errorHistoryLine(v), door: v.action ? { action: v.action, kind: v.kind, provider: v.provider, signedOut: v.signedOut } : undefined, error: true, ts: Date.now(), projectRoot: runRoot }, liveRunTurns.get(ws.id) || TurnMerge.sendIds([retryDirectiveTurn])));   // so the failure (and its real reason) survives a switch-back/reload — error:true keeps it off the model's wire
         goalStall = v.userMessage;
         // the run DIED in flight — settle its outcome (task-board truth: a dead run can never wear the DONE
         // chip). Guarded on thisRunId: no run started → nothing was filed, nothing to settle.
@@ -12198,10 +12199,8 @@ const Chat = (() => {
         // non-clean stop for the delivery decision (but keep the partial text above — it's real, just incomplete).
         const cutShort = finishReason === 'length' || finishReason === 'content_filter';
         const postconditionUnmet = !!(opts && opts.postconditions != null && completionVerdict !== 'completed_verified');
-        // GOAL LOOP: a clean turn (done / no endReason) with a real reply is judgeable. A max_iters/budget/refusal
-        // stop — or a provider-truncated reply — is NOT — the agent didn't get to finish its thought, so re-judging
-        // would be premature. The judge runs in the finally (after teardown) so it never delays this turn's unwind.
-        if (!taskQuestion && (!endReason || endReason === 'done') && !cutShort && !postconditionUnmet && replyText.trim() && typeof GoalLoop !== 'undefined' && goalOf(ws)) goalJudgeReply = replyText;
+        if (chipOc === 'asked' || endReason === 'clarifying') goalStall = 'it asked you a question — answer it first';
+        if (!taskQuestion && chipOc === 'succeeded' && !cutShort && !postconditionUnmet && replyText.trim() && goalContinuation) goalJudgeReply = replyText;
         // the stop-reason is part of the WORK log → close the live paragraph, then drop it in chronologically.
         if (endReason && endReason !== 'done' && endReason !== 'clarifying' && !taskQuestion) {
           // NO ECHO OF THE HEADLINE (2026-07-27): resolvePresence already prints "■ RUN STOPPED" for every one
@@ -12361,7 +12360,7 @@ const Chat = (() => {
           ? Friendly.friendlyError(aborted ? new Error('connection dropped mid-reply') : e, null, { engineAlive: engineAlive })
           : { userMessage: aborted ? 'Lost the connection — try again.' : (e.message || String(e)), retryable: true, action: null, raw: (e && e.message) || String(e) };
         if (isActiveWs(ws)) { if (activeLiveRow) activeLiveRow.error(v.userMessage, v.raw); resolvePresence(ws, { error: true }); }
-        ws.history.push(TurnMerge.ofTurn({ role: 'assistant', content: errorHistoryLine(v), error: true, ts: Date.now(), projectRoot: runRoot }, liveRunTurns.get(ws.id) || TurnMerge.sendIds([retryDirectiveTurn])));   // keep a readable trace of the failure (never replayed to the model)
+        ws.history.push(TurnMerge.ofTurn({ role: 'assistant', content: errorHistoryLine(v), door: v.action ? { action: v.action, kind: v.kind, provider: v.provider, signedOut: v.signedOut } : undefined, error: true, ts: Date.now(), projectRoot: runRoot }, liveRunTurns.get(ws.id) || TurnMerge.sendIds([retryDirectiveTurn])));   // keep a readable trace of the failure (never replayed to the model)
         goalStall = v.userMessage;
         // This response stream died: the durable journal — not this error — decides whether the task resumes safely
         // or pauses for mutation review once the sidecar answers again. Armed on PROVENANCE (verdict.transport: the
@@ -12386,6 +12385,7 @@ const Chat = (() => {
       const stoppedHere = interrupted.has(ws.id);   // read before it is consumed: a join this reply asked for is dropped on a stop
       interrupted.delete(ws.id);   // consume the stop flag (whether or not it fired)
       stopSource.delete(ws.id);
+      if (runNotice) stationNotice(ws, runNotice, thisRunId);
       Channels.end(ws.id);
       if (thisRunId) { if (streamLost || interruptedStreams.has(ws.id)) releaseSentNow(ws.id, thisRunId, acc); else settleSentNow(ws.id, thisRunId, acc); }   // SEND NOW lines this run took are settled with it; one it never read goes next (a STOP already gave back the unread ones). A stream that DIED cannot know what its run read: it lets go of them and the station decides
       reconcileSentNow(ws);   // any line on disk this page no longer holds (released just now, or by a teardown) is asked about now
@@ -12466,22 +12466,13 @@ const Chat = (() => {
       // TYPE-AHEAD: the stream just freed — send its next queued follow-up (after this call fully unwinds).
       if (joining) crewJoining.add(ws.id);
       setTimeout(() => { Promise.resolve(joining).catch(() => null).then(() => { crewJoining.delete(ws.id); flushQueued(ws.id); }); }, 0);
-      // GOAL LOOP: after the teardown, judge this turn against the standing goal and maybe fire the next continuation.
-      // A QUEUED user follow-up wins first — it's the human steering, so let it drain (it will preempt/pause the loop
-      // when IT is judged as a non-continuation). Only judge when nothing is queued. Deferred (setTimeout) so it runs
-      // after this call fully unwinds and after flushQueued, and re-checks busy/blocked inside judgeGoalTurn/kickGoal.
+      // Queued follow-ups take precedence. Only judge a step against the goal that sent it.
       const hasQueued = (queued.get(ws.id) || []).length > 0;
-      if (typeof GoalLoop !== 'undefined' && goalOf(ws) && !hasQueued) {
-        const reply = goalJudgeReply, wasCont = goalContinuation;
-        if (wasCont || goalActiveAtStart) {
-          // a continuation turn → judge it; a REAL user turn that ran while the loop was already active → preempt.
-          const stall = goalStall;
-          setTimeout(() => { judgeGoalTurn(ws, reply, wasCont, stall); }, 0);
-        } else {
-          // the loop was SET during this very turn (/goal <text> while the stream was busy): this turn isn't a
-          // preemption — it's the turn that triggered the loop. Kick the first continuation now the stream freed.
-          setTimeout(() => { kickGoal(ws); }, 0);
-        }
+      const currentGoal = typeof GoalLoop !== 'undefined' && goalOf(ws);
+      if (currentGoal && GoalLoop.isActive(currentGoal)) {
+        const ownStep = goalContinuation && currentGoal === stepGoal && currentGoal.revision === stepRevision;
+        if (ownStep) judgeGoalTurn(ws, goalJudgeReply, !hasQueued, goalStall);
+        else if (!hasQueued) setTimeout(() => { kickGoal(ws); }, 0);
       }
     }
   }
@@ -12577,6 +12568,8 @@ const Chat = (() => {
     // question is answered (short hold so the interview's closing line lands first, not under the deck).
     setTimeout(() => showNextTurnin(), 700);
   }
+  // which question is on screen: whose setup it is, its panel's question (dialogue.js) or its row of choices here (intake.js)
+  function setupQuestion() { return [interview, typeof Dialogue !== 'undefined' && Dialogue.asking ? Dialogue.asking() : null, [...activeChoiceRows][0]]; }
   function echoUser(text) { addUser(text); }
   // scaffold the COMMS input with a starter the Commander finishes typing (the awakening's open CONTEXT
   // question uses this so a chip seeds "what i'm building: …" instead of committing a half-empty answer).
@@ -12601,7 +12594,7 @@ const Chat = (() => {
   }
   // a row of tappable suggestion pills in COMMS; picking one (or typing) is an answer. onPick gets the item.
   function clearChoices() {
-    for (const r of Array.from(activeChoiceRows)) { if (r && r.parentNode) r.remove(); }
+    for (const r of Array.from(activeChoiceRows)) { if (r && r.stays) r.classList.add('kept'); else if (r && r.parentNode) r.remove(); }
     activeChoiceRows.clear();
   }
   function choices(items, onPick, opts) {
@@ -12620,6 +12613,7 @@ const Chat = (() => {
     // it.confirm (or it.skip) fires onPick — the confirm chip carries the picked values. Single-select
     // callers pass nothing and get byte-identical behavior.
     const multi = !!(opts && opts.multi);
+    const stays = rowEl.stays = !!(opts && opts.stays);   // a failed reply's own button (errorDoor): pressed as often as it is needed. Once answered or passed by it is .kept, which a spoken pick (voice-live.js) leaves alone
     const picked = new Set();
     let confirmBtn = null;
     // same face as the live clarify card's confirm chip — the count is the receipt for what a tap will send
@@ -12641,7 +12635,7 @@ const Chat = (() => {
           syncConfirm();
           return;
         }
-        done = true; activeChoiceRows.delete(rowEl); rowEl.remove(); if (typeof SFX !== 'undefined') SFX.press();
+        done = !stays; activeChoiceRows.delete(rowEl); if (stays) rowEl.classList.add('kept'); else rowEl.remove(); if (typeof SFX !== 'undefined') SFX.press();
         onPick(it.confirm ? Object.assign({}, it, { values: (items || []).filter(x => !x.skip && !x.confirm && picked.has(x.value)).map(x => x.value) }) : it);
       };
       if (multi && it.confirm) { confirmBtn = b; b.classList.add('confirm'); syncConfirm(); }

@@ -10,7 +10,7 @@ for (const retired of ['runsMeta', 'hostLiveRuns', 'runStopHandles', 'coreRunsLi
 }
 A.eq(/\bruns\s*=\s*new Map\b|\bruns\.(set|get|has|delete|values|keys|size)\s*\(/.test(code), false, 'no replacement use of the old host abort map');
 A.eq(/function runTableCheck\(/.test(code), false, 'the legacy superset reader is retired');
-A.ok(sidecarFunctionSource('updateLiveRunCount').includes('Math.max(runTable.size(), cronLive)'), 'drain counts admitted work plus physical cron leases');
+A.ok(sidecarFunctionSource('updateLiveRunCount').includes('Math.max(runTable.size(), cronLive, lineRunner.walking(), triggerRunner.firing() + handoffRunner.firing())'), 'drain counts admitted work, physical cron leases and workflows between two runs');
 A.ok(sidecarFunctionSource('runReachable').includes('runTable.stoppable(id)'), 'STOP and steer share the table authority');
 A.ok(sidecarFunctionSource('isRunLive').includes('runTable.ownerLive(runId)'), 'workshop liveness preserves non-aborted host-owner meaning');
 A.ok(src.includes('isBusy: agentId => runTable.groupBusy(agentId)'), 'group admission uses its explicit owner fact without broadening to all core runs');

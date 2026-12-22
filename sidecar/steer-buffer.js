@@ -20,6 +20,11 @@
    restart (steerNoteStatus). A note without an id (/steer, a channel steer, a background-exit wake) is untracked and
    keeps the exact old shape; a retried POST of a tracked id is never buffered — or folded — twice.
 
+   A RUN THAT READS NOTHING (0.17 finding B12). An outside agent (Antigravity) takes one message at a time, so the promise above cannot be
+   kept for its runs: the page showed "read at its next step" for words nobody would read. A tracked note is still held, answered with
+   next: true, and stays 'pending' until teardown makes it 'unapplied': the page sends it as the next message, or gives it back after a
+   STOP or a restart, as it does with any unread note. An untracked one has nobody to send it later, so it is refused, with the reason.
+
    makeSteerBuffers({ maxPending?, maxNoteChars?, maxClosed? }) -> {
      post(runId, text, live, noteId?) -> { status, body },   // live = the run is still registered in-flight by the host
      drain(runId) -> string[],                       // the per-iteration drain as texts (unchanged semantics)
@@ -27,6 +32,7 @@
      close(runId) -> string[],                       // the loop's end: returns never-applied notes; later posts get 409
      drop(runId) -> string[],                        // host teardown: forget the run; returns leftovers (host logs the count)
      pending(runId) -> number, isClosed(runId) -> bool,
+     readsNothing(runId, who)                        // an outside agent, by name, has this run
      status(runId) -> null | { ended, notes: { noteId: 'pending'|'applied'|'unapplied' } },
      ledgerOf(runId) -> [{ id, applied }]            // what the run record keeps
    }
@@ -44,6 +50,7 @@ function makeSteerBuffers(opts) {
   const maxNotesPerRun = Number(opts.maxNotesPerRun) > 0 ? Math.floor(Number(opts.maxNotesPerRun)) : 32;
   const buffers = new Map();   // runId -> [{ text, id }] pending notes (id '' = untracked)
   const closed = new Set();    // runIds whose loop has ended: a note can no longer be applied
+  const deaf = new Map();      // runId -> the name of the outside agent that has it
   const ledger = new Map();    // runId -> { ended, notes: Map(noteId -> 'pending'|'applied'|'unapplied') } — tracked notes only
 
   function cleanId(v) { const s = String(v == null ? '' : v); return /^[A-Za-z0-9_-]{1,64}$/.test(s) ? s : ''; }
@@ -73,6 +80,7 @@ function makeSteerBuffers(opts) {
     if (structured && cleanId(noteId)) structured.id = cleanId(noteId);
     text = structured ? SteeringMessage.encode(structured) : String(text == null ? '' : text).trim();
     if (!text) return { status: 400, body: { error: 'empty steering note' } };
+    if (!structured && text.length > maxNoteChars) return { status: 400, body: { error: 'Direction exceeds ' + maxNoteChars + ' characters. Shorten it and try again.' } };
     const priorId = cleanId(noteId);
     const prior = priorId && ledger.get(runId);
     // A retried full message may arrive after the run closed. Its applied receipt still wins.
@@ -82,14 +90,19 @@ function makeSteerBuffers(opts) {
       return { status: 409, body: { ok: false, applied: false, error: 'the run has already finished its work — this steering note was not applied; send it as a new message' } };
     }
     const id = cleanId(noteId);
-    const buf = buffers.get(runId) || [];
+    const buf = buffers.get(runId) || [], who = deaf.get(runId);
     // the same tracked note again (a page retrying its POST): it is already the run's — never buffered or folded twice
-    if (id && ledger.has(runId) && ledger.get(runId).notes.has(id)) return { status: 200, body: { ok: true, pending: buf.length, noteId: id, duplicate: true } };
-    if (buf.length >= maxPending) return { status: 429, body: { error: 'steer buffer full', pending: buf.length } };
-    buf.push({ text: structured ? { ...structured, wire: text } : text.slice(0, maxNoteChars), id: id });   // clamp a single note so one steer can't blow up the prompt
+    if (id && ledger.has(runId) && ledger.get(runId).notes.has(id)) return { status: 200, body: Object.assign({ ok: true, pending: buf.length, noteId: id, duplicate: true }, who ? { next: true } : null) };
+    if (who && (!id || buf.length >= maxNotesPerRun)) return { status: 409, body: { ok: false, applied: false, outside: who, error: who + ' reads nothing while it works; send this as a new message when it is done' } };
+    if (!who && buf.length >= maxPending) return { status: 429, body: { error: 'steer buffer full', pending: buf.length } };
+    buf.push({ text: structured ? { ...structured, wire: text } : text, id: id });
     buffers.set(runId, buf);
     if (id) track(runId, id);
-    return { status: 200, body: id ? { ok: true, pending: buf.length, noteId: id } : { ok: true, pending: buf.length } };
+    return { status: 200, body: Object.assign({ ok: true, pending: buf.length }, id ? { noteId: id } : null, who ? { next: true } : null) };
+  }
+  function readsNothing(runId, who) {
+    deaf.set(String(runId || ''), String(who || 'This agent'));
+    while (deaf.size > maxClosed) deaf.delete(deaf.keys().next().value);
   }
 
   function drain(runId) {
@@ -128,7 +141,7 @@ function makeSteerBuffers(opts) {
     buffers.delete(runId);
     closed.delete(String(runId || ''));
     settle(String(runId || ''), b, 'unapplied', true);   // the ledger outlives the teardown (bounded): a page can still ask
-    return texts(b);
+    return deaf.delete(String(runId || '')) ? [] : texts(b);   // held for the next message, never owed to this run: nothing was dropped
   }
 
   function pending(runId) { const b = buffers.get(runId); return b ? b.length : 0; }
@@ -145,7 +158,7 @@ function makeSteerBuffers(opts) {
     return e ? Array.from(e.notes, ([id, state]) => ({ id: id, applied: state === 'applied' })) : [];
   }
 
-  return { post, drain, drainNotes, close, drop, pending, isClosed, status, ledgerOf };
+  return { post, drain, drainNotes, close, drop, pending, isClosed, readsNothing, status, ledgerOf };
 }
 
 /* GET /api/run/steer?runId= — which of the page's tracked notes the run read. THIS process's ledger answers first; a

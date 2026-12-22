@@ -238,16 +238,45 @@ async function exerciseStrip() {
     const id='wf_'+'e'.repeat(24);
     assert.ok(routes.change(model,env,plan,'saved',id).ok);
     const view=()=>({st:model,lines:routes.lines(model,env.Pipeline)}), state={}, moves=[];
+    let activeRoom, moving=false, refreshes=0, fromBuild=false;
     const work=context.module.exports.create({...ui,S:state,routes,floor:view,building:()=>false,
+      schedule:()=>refreshes++,fromBuild:()=>fromBuild,
       open:v=>Object.assign(state,v),get:async()=>({status:200,j:{jobs:[]}})});
-    context.FloorRoutes={track(){},preview(){},clear(){},focus(l,i){moves.push([l.key,i]);}};
     const saved=view().lines.find(l=>l.key===id);
-    assert.notEqual(saved.route.rooms[1],room);
+    const [first,second]=saved.route.rooms.map(id=>({id,name:model.roomById(id).name,crewIds:[]}));
+    assert.equal(new Set([room,first.id,second.id]).size,3);
+    const all=[roomObj,first,second];
+    activeRoom=first;
+    context.RoomScope={rooms:()=>all,activeRoomObj:()=>activeRoom,activeRoomId:()=>activeRoom.id};
+    context.FloorRoutes={track(){},preview(){},clear(){},moving:()=>moving,focus(l,i){
+      moves.push([l.key,i]); moving=true;
+      activeRoom=all.find(r=>r.id===l.route.rooms[i]);
+      work.roomChanged(); moving=false;
+    }};
+    // Strip attributes so a tooltip alone cannot pass as a visible label.
+    const visible=()=>work.html(view()).replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');
+    const owner='Workflow room · '+roomObj.name;
+    work.home();
+    assert.ok(visible().includes(owner),'a participating room lists the workflow owner');
     work.loadLine(saved,0); click(work,{pos:'1'});
-    assert.ok(work.html(view()).includes('Workflow room · '+roomObj.name));
+    assert.ok(visible().includes(owner) && visible().includes('Selected room · '+first.name));
     assert.deepEqual(moves,[]);
+    click(work,{strip:'options'});
+    assert.ok(visible().includes(owner) && visible().includes('Show step 2 in '+second.name));
+    assert.ok(visible().includes('Step rooms · '+first.name+' → '+second.name));
     click(work,{strip:'locate'});
     assert.deepEqual(moves,[[id,1]]);
+    assert.ok(visible().includes(owner) && visible().includes('Selected room · '+second.name));
+    assert.equal(view().lines.find(l=>l.key===id).roomId,room);
+    const before=refreshes;
+    activeRoom=roomObj; work.roomChanged();
+    assert.ok(refreshes>before,'returning to the workflow room refreshes the scope label');
+    assert.ok(visible().includes(owner) && !visible().includes('Selected room ·'));
+    fromBuild=true; activeRoom=first;
+    assert.ok(work.machine(saved.steps[1].id));
+    assert.ok(visible().includes(owner) && visible().includes('Selected room · '+first.name));
+    assert.deepEqual(moves,[[id,1]],'opening from Build leaves the camera in place');
+    context.RoomScope=scope;
     work.fresh({room,tasks:[{aid:'orion',text:'One'},{aid:'luna',text:'Two'},{aid:'sage',text:'Three'}]});
     click(work,{strip:'add'});
     assert.match(work.html(view()),/data-assign-strip="orion" aria-pressed="true"/,
@@ -326,6 +355,191 @@ async function exerciseStrip() {
     assert.match(html(),/Step cancelled/);
     work.close();
   }
+  // Text typed in the Inbox belongs to its workflow, not to the open view.
+  // Only a run that took it, or the person, may clear it.
+  {
+    const model=env.WorldModel.create(demo.save.doc.station), routes=m('workroutes'), state={}, sent=[];
+    const ids=['a','b'].map(c=>'wf_'+c.repeat(24)), text='Feedback from Tuesday, not sent yet.';
+    ids.forEach((id,i)=>assert.ok(routes.change(model,env,{room,name:'Triage '+(i+1),tasks:[
+      {aid:'orion',text:'Summarize feedback.'},{aid:'luna',text:'Group issues.'}]},'saved',id).ok));
+    const rooms=[roomObj,{id:demo.rooms.r4,name:'Side room',crewIds:[]}];
+    let active=roomObj;
+    context.RoomScope={rooms:()=>rooms,activeRoomObj:()=>active,activeRoomId:()=>active?.id||null};
+    const view=()=>({st:model,lines:routes.lines(model,env.Pipeline)}), line=id=>view().lines.find(l=>l.key===id);
+    let out=null;
+    const work=context.module.exports.create({...ui,S:state,routes,floor:view,building:()=>false,
+      open:v=>Object.assign(state,v),get:async()=>({status:200,j:{jobs:[]}}),pending:key=>out===key?{line:key,phase:'run'}:null,
+      live:()=>({}),send:(l,t)=>{out=l.key;sent.push([l.key,t]);return 'request-'+sent.length;}});
+    const settled=job=>{out=null;work.finish(ids[0],job);};
+    const html=()=>work.html(view()), hit=strip=>click(work,{strip});
+    const box=()=>(html().match(/<textarea id="ws-run-input"[^>]*>([^<]*)<\/textarea>/)||[])[1];
+    const type=value=>{
+      const input={value,setAttribute(){}};
+      work.wire({querySelector:()=>({...node,querySelector:q=>q==='#ws-run-input'?input:q==='#ws-run-count'?{}:null})});
+      input.oninput();
+    };
+    const reopen=(id=ids[0])=>{work.home();click(work,{route:id});hit('inbox');return box();};
+    work.loadLine(line(ids[0]),0);hit('inbox');type(text);
+    const ways={
+      '‹ Work':()=>hit('home'),
+      'closing the window':()=>work.close(),
+      'another workflow':()=>work.loadLine(line(ids[1]),0),
+      'another Work page':()=>{work.park();state.view='line';},
+      'another room':()=>{active=rooms[1];work.roomChanged();active=roomObj;},
+      'a step desk on the floor':()=>work.machine(line(ids[0]).steps[1].id),
+      'a step tile':()=>click(work,{pos:'1'}),
+    };
+    for(const [way,leave] of Object.entries(ways)) {
+      leave();
+      assert.equal(reopen(),text,'Inbox text survives '+way);
+      assert.equal(reopen(ids[1]),'','and never shows in a different workflow');
+      assert.equal(reopen(),text);
+    }
+    assert.equal(sent.length,0);
+    hit('cancel-run');
+    assert.equal(reopen(),'','Clear & back is the one way to erase it');
+    // The answer can arrive while the person is somewhere else in Work.
+    type(text);hit('start-run');work.home();settled(null);
+    assert.equal(reopen(),text,'a refused run gives the text back');
+    hit('start-run');hit('home');work.lost(ids[0],null,'earlier');out=null;work.lost(ids[0],null,'request-'+sent.length);
+    assert.equal(reopen(),text,'so does a run nobody could confirm');
+    hit('start-run');work.close();settled('job-1');
+    assert.equal(reopen(),'','a run that started takes its text');
+    assert.match(html(),/<textarea id="ws-run-input" data-kept /,'closing the window asks nothing, because nothing is lost');
+    // Watching the Inbox while its run finishes leaves a box that takes the next words.
+    type('Next batch');hit('start-run');assert.ok(work.machine(line(ids[0]).intakeId));
+    assert.match(html(),/id="ws-run-input"[^>]* readonly/);
+    settled('job-2');assert.equal(box(),'');
+    type('Batch after that');assert.equal(box(),'Batch after that');hit('cancel-run');
+    assert.deepEqual(sent,[...Array(3).fill([ids[0],text]),[ids[0],'Next batch']]);
+    // Build offers its saved test. It never replaces words typed in Work.
+    work.home();assert.ok(work.machine(line(ids[0]).steps[0].id,{text:'Build test one'}));hit('inbox');
+    assert.equal(box(),'Build test one');
+    assert.ok(work.machine(line(ids[0]).steps[0].id,{text:'Build test two'}));hit('inbox');
+    assert.equal(box(),'Build test two','an untouched suggestion follows Build');
+    type(text);work.close();
+    assert.ok(work.machine(line(ids[0]).steps[0].id,{text:'Build test three'}));hit('inbox');
+    assert.equal(box(),text,'typed text outranks a saved Build test');
+    // A new workflow has no saved row yet, so its text keeps a place in the list.
+    work.home();work.fresh({room});hit('inbox');type('First idea');hit('home');
+    const slot=(html().match(/data-resume="([^"]+)"/)||[])[1];
+    assert.ok(slot,'a new workflow with only Inbox text stays in the list');
+    click(work,{resume:slot});
+    assert.equal(box(),'First idea');
+    type('');hit('home');
+    assert.doesNotMatch(html(),/data-resume=/,'an emptied one leaves nothing behind');
+    work.fresh({room});hit('inbox');type('Second idea');hit('options');hit('discard');
+    assert.doesNotMatch(html(),/data-resume=/,'Discard draft removes it for good');
+    work.close();context.RoomScope=scope;
+  }
+  // The Crew rail and the map choose which workflows the list shows. An open
+  // workflow stays open, with its words, its place and its running test.
+  {
+    context.WorkflowRehearsal=vm.runInNewContext(fs.readFileSync(require.resolve('../frontend/app/workflowrehearsal'),'utf8')+'\nWorkflowRehearsal',
+      {setTimeout:(f,ms)=>ms<1000&&setImmediate(f),clearTimeout(){},AbortController,crypto:require('node:crypto').webcrypto,RunOutcome:context.RunOutcome});
+    const model=env.WorldModel.create(demo.save.doc.station), routes=m('workroutes'), state={}, asked=[];
+    const id='wf_'+'d'.repeat(24), side={id:demo.rooms.r4,name:'Side room',crewIds:[]}, words='Feedback from Tuesday.';
+    assert.ok(routes.change(model,env,{room,name:'Room check',tasks:[
+      {aid:'orion',text:'Summarize feedback.'},{aid:'luna',text:'Group issues.'}]},'saved',id).ok);
+    let active=roomObj, session;
+    context.RoomScope={rooms:()=>[roomObj,side],activeRoomObj:()=>active,activeRoomId:()=>active?.id||null};
+    const view=()=>({st:model,lines:routes.lines(model,env.Pipeline)});
+    const work=context.module.exports.create({...ui,S:state,routes,floor:view,building:()=>false,
+      open:v=>Object.assign(state,v),planGate:async()=>({}),confirmWorkflow:async()=>true,
+      post:async(url,b)=>{
+        asked.push(url.endsWith('/stop')?'stop':'start');
+        session=url.endsWith('/stop')?{...session,state:'stopped'}:{id:'st_wf_'+b.requestId,lineId:b.line,state:'running',hops:[]};
+        return {status:200,j:{ok:true,session}};
+      },get:async url=>({status:200,j:url.includes('steptest')?{ok:true,session}:{jobs:[]}})});
+    const html=()=>work.html(view()), hit=strip=>click(work,{strip}), settle=()=>new Promise(done=>setTimeout(done,20));
+    const places=[['All rooms',null],['another room',side],['All rooms again',null],['its own room',roomObj]];
+    work.loadLine(view().lines.find(l=>l.key===id),0);hit('inbox');
+    const input={value:words,setAttribute(){}};
+    work.wire({querySelector:()=>({...node,querySelector:q=>q==='#ws-run-input'?input:q==='#ws-run-count'?{}:null})});input.oninput();
+    for(const [place,next] of places) {
+      active=next;work.roomChanged();
+      assert.ok(html().includes('>'+words+'</textarea>'),'choosing '+place+' leaves the open Inbox alone');
+    }
+    click(work,{pos:'1'});hit('test-here');
+    const run=hit('go-live');await settle();
+    for(const [place,next] of places) {
+      active=next;work.roomChanged();await settle();
+      assert.match(html(),/Stop test/,'choosing '+place+' leaves the running test on screen');
+    }
+    assert.deepEqual(asked,['start'],'and never stops it');
+    hit('stop-test');await run;
+    assert.deepEqual(asked,['start','stop'],'Stop test still does');
+    // The list is what a room choice filters.
+    work.home();assert.match(html(),/Room check/);
+    active=side;work.roomChanged();assert.doesNotMatch(html(),/Room check/);
+    active=null;work.roomChanged();assert.match(html(),/Room check/);
+    context.WorkActivity={read:async()=>({}),html:()=>'Automations page'};
+    await work.monitor();active=side;work.roomChanged();
+    assert.match(html(),/Automations page/,'a page that lists every room stays open');
+    work.close();context.RoomScope=scope;delete context.WorkflowRehearsal;delete context.WorkActivity;
+  }
+  // A result, a tick and a coaching chat belong to the step that made them.
+  // Changing the steps around it never hands them to its neighbour.
+  {
+    const model=env.WorldModel.create(demo.save.doc.station), routes=m('workroutes'), state={}, id='wf_'+'f'.repeat(24);
+    let shown=null;
+    context.WorkflowImprove=vm.runInNewContext(fs.readFileSync(require.resolve('../frontend/app/workflowimprove'),'utf8')+'\nWorkflowImprove',
+      {ImproveChat:{open:o=>{shown=o;},close(){}}});
+    context.ImproveCommit=m('improvecommit');
+    // One agent does all three, so only the step can tell the results apart.
+    const texts=['Research','Write','Edit'];
+    assert.ok(routes.change(model,env,{room,name:'Own results',tasks:texts.map(text=>({aid:'orion',text}))},'saved',id).ok);
+    const view=()=>({st:model,lines:routes.lines(model,env.Pipeline)}), line=()=>view().lines.find(l=>l.key===id);
+    const runs=line().steps.map(s=>({agentId:s.agentId,dockId:s.id,runId:'run-'+s.brief,reason:'done',state:'done'}));
+    const job={line:id,id:'job',status:'delivered',streamId:'thread',output:'Reply of Edit',runs:runs.slice().reverse()};
+    const work=context.module.exports.create({...ui,S:state,routes,floor:view,building:()=>false,open:v=>Object.assign(state,v),
+      confirmWorkflow:async()=>true,loadJob:async()=>job,
+      post:async(_,b)=>({status:200,j:{ok:true,token:'token-'+b.runId,out:'Understood.',files:[],tail:[]}}),
+      get:async url=>({status:200,j:url.includes('transcript')?{turns:runs.map(r=>({role:'assistant',sourceRunId:r.runId,
+        agentId:r.agentId,streamId:'thread',content:'Reply of '+r.runId.slice(4)}))}:url.includes('line-jobs')?{jobs:[job]}:{runs:[]}})});
+    const html=()=>work.html(view()), hit=strip=>click(work,{strip}), settle=async()=>{for(let i=0;i<4;i++)await new Promise(setImmediate);};
+    const steps=()=>line().steps.map(s=>s.brief);
+    const read=async(i,picked=null)=>{
+      work.loadLine(line(),i,!!picked,'job',picked);await settle();
+      work.wire({querySelector:()=>node});await settle();
+      return html();
+    };
+    const coached=async i=>{
+      await read(i);shown=null;hit('improve');await settle();
+      const said=shown.messages.map(t=>t.text).join(' ');
+      return [shown.step,said];
+    };
+    const mine=async when=>{
+      for(const [i,text] of steps().entries()) {
+        const page=await read(i), known=texts.includes(text);
+        assert.match(page,known?RegExp('>Reply of '+text+'<'):/No recorded attempt for this step/,when+', '+text+' shows its own reply');
+        for(const other of texts) if(other!==text) assert.ok(!page.includes('>Reply of '+other+'<'),when+', '+text+' never shows the reply of '+other);
+        assert.equal(RegExp('data-pos="'+i+'"[^>]*aria-label="[^"]*✓ Done').test(page),known,when+', '+text+(known?' keeps':' has no')+' tick');
+      }
+    };
+    await mine('before any change');
+    await coached(1);shown.onSend('Shorter, please.');await settle();hit('ref-back');
+    assert.deepEqual(await coached(1),[2,'Shorter, please. Understood.']);hit('ref-back');
+    await read(0);hit('remove');hit('save');await settle();
+    assert.deepEqual(steps(),['Write','Edit']);
+    await mine('with the first step removed');
+    assert.deepEqual(await coached(0),[1,'Shorter, please. Understood.'],'coaching moves with its step');hit('ref-back');
+    assert.deepEqual(await coached(1),[2,''],'and never starts a chat in another one');hit('ref-back');
+    // The new step takes the place a removed one had, never its results.
+    await read(1);hit('add');click(work,{assignStrip:'orion'});
+    const purpose={value:'Translate'};
+    work.wire({querySelector:()=>({...node,querySelector:q=>q==='#ws-purpose'?purpose:null})});purpose.oninput();
+    hit('save');await settle();
+    assert.deepEqual(steps(),['Write','Edit','Translate']);
+    await mine('with a new last step');
+    // The Crew row opens the step that ran, even when it is no longer the last one.
+    const page=await read(1,{job,runId:'run-Edit'});
+    assert.match(page,/data-pos="1" aria-pressed="true"/);assert.match(page,/>Reply of Edit</);
+    assert.ok(model.undo().ok && model.undo().ok);
+    assert.deepEqual(steps(),texts);
+    await mine('after Undo');
+    work.close();delete context.WorkflowImprove;delete context.ImproveCommit;
+  }
   // A brand new hire can get a personal desk from the current step. No
   // silent move, new workflow, schedule, or run is part of this operation.
   {
@@ -351,7 +565,7 @@ async function exerciseStrip() {
       assert.ok(tag,'missing '+strip);
       return Object.fromEntries([...tag[0].matchAll(/data-([a-z]+)="([^"]*)"/g)].map(m=>[m[1],m[2]]));
     }
-    assert.match(html(),/NEWHIRE needs a desk in DESIGN DECK/);
+    assert.match(html(),/>NEWHIRE needs a desk in DESIGN DECK\.</,'a new workflow has no schedule, so the notice names none');
     assert.doesNotMatch(html(),/data-strip="dish"|data-strip="run"/);
     const stale=action('place-desk');
     assert.ok(model.addProp({t:'plant',x:2,y:2,w:1,h:1}).ok);
@@ -394,6 +608,30 @@ async function exerciseStrip() {
     assert.match(html(),/Summarize the news/);
     assert.match(html(),/data-pos="1" aria-pressed="true"/);
     delete context.Workstation;delete context.App;
+  }
+  // The desk notice says what may run only when the page has read a schedule or rule of this very workflow.
+  {
+    const model=env.WorldModel.create(require('../dev/seed-living-repeat').fixture({prewired:false}).save.doc.station);
+    const routes=m('workroutes'), id='wf_'+'8'.repeat(24), state={}, tasks=[{aid:'luna',text:'Write the digest.'}];
+    assert.ok(routes.change(model,env,{room,name:'Weekly digest',tasks},'saved',id).ok);
+    assert.ok(model.removeProp(model.homeWorkstation('luna').id).ok);
+    context.Workstation=m('workstation');
+    const view=()=>({st:model,lines:routes.lines(model,env.Pipeline)});
+    let armed=[];
+    const work=context.module.exports.create({...ui,S:state,routes,floor:view,env:()=>env,
+      open:v=>Object.assign(state,v),building:()=>false,sync(){},armed:l=>l.key===id?armed:[]});
+    const notice=()=>work.html(view()).match(/ws-home" role="status"><span>([^<]*)</)[1];
+    work.loadLine(view().lines[0],0);
+    assert.equal(notice(),'LUNA needs a desk in DESIGN DECK.');
+    armed=['schedules'];
+    assert.equal(notice(),'LUNA needs a desk in DESIGN DECK. Enabled schedules may run.');
+    armed=['rules'];
+    assert.equal(notice(),'LUNA needs a desk in DESIGN DECK. Enabled rules may run.');
+    armed=['schedules','rules'];
+    assert.equal(notice(),'LUNA needs a desk in DESIGN DECK. Enabled schedules and rules may run.');
+    work.fresh({room,name:'Another digest',tasks});
+    assert.equal(notice(),'LUNA needs a desk in DESIGN DECK.','a schedule of another workflow is not named here');
+    delete context.Workstation;
   }
   strip.wire({querySelector:()=>node});
   await new Promise(setImmediate);
@@ -451,7 +689,7 @@ async function exerciseStrip() {
     let reply;
     const hold=new Promise(resolve=>{reply=resolve;});
     const app=context.module.exports.create({...ui,S:state,open:v=>Object.assign(state,v),building:()=>false,
-      post:async(_,body)=>{await hold;return {status:200,j:{ok:true,receipt:'receipt',pass:'pass',out:'Rehearsed step '+body.step}};}});
+      post:async(_,body)=>{await hold;return {status:200,j:{ok:true,receipt:'receipt',pass:'pass',out:'Rehearsed step '+body.step,cut:body.step?'This reply was cut short: it reached its length limit.':undefined}};}});
     const html=()=>app.html(floor());
     app.loadLine(live,1,false,final.id);
     await new Promise(setImmediate);
@@ -469,6 +707,7 @@ async function exerciseStrip() {
     await pending;
     await new Promise(setImmediate);
     assert.match(html(),/Rehearsed step 1/);
+    assert.match(html(),/<footer><span role="status" class="ws-warn">This reply was cut short: it reached its length limit\.<\/span>/,'a test that ended early says so (0.17 review D2)');
     click(app,{strip:'final'});
     assert.match(html(),/Open last step/);
     assert.doesNotMatch(html(),/Text test only|Nothing delivered/,'a delivered job does not carry the test notice');

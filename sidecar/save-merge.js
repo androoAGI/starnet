@@ -14,8 +14,8 @@
      • a field this window did not change is the station's, with whatever another window did to it;
      • a field only this window changed is this window's;
      • a field both changed: objects merge key by key, rows with ids (the crew) row by row, a counter (lifetime usage, a
-       session's cost) keeps both windows' additions, a time stamp (…At) the later one; anything else takes THIS window's
-       change — the one being saved now is the newest edit of it (counted in `overrode`);
+       session's cost) keeps both windows' additions, a time stamp (…At) the later one; anything else, a workflow's list
+       of steps included, takes THIS window's change — the one being saved now is the newest edit of it (counted in `overrode`);
      • sessions: one this window added is added; one it deleted is deleted; one it changed is merged — its other fields as
        above, its turns: the turns this window added go after the station's (never a second copy of the conversation, and
        never twice), and a history this window rewrote (a retry, a clear, a trim) stands, with what the station added kept
@@ -59,6 +59,8 @@ function prefix(a, b) { let i = 0; while (i < a.length && i < b.length && sameTu
 // numeric leaves that COUNT up in each window on its own: both windows' additions are kept
 function isCounter(path) { return path[0] === 'usage' || (path[0] === 'session' && path[2] === 'cost'); }
 function isStamp(path) { return /At$/.test(String(path[path.length - 1] || '')); }
+// a saved workflow's steps: one ordered list of at most six, as it was saved. Two lists mixed is a workflow neither window made
+function isSteps(path) { return path[2] === 'workflows' && path[4] === 'tasks'; }
 
 // the three-way merge of one value: b = this window's base, m = this window's now, s = the station's now
 function merge3(b, m, s, path, ctx) {
@@ -78,7 +80,7 @@ function merge3(b, m, s, path, ctx) {
     return out;
   }
   const km = keyed(m), ks = keyed(s), kb = b === undefined ? new Map() : keyed(b);
-  if (km && ks && kb) return mergeRows(kb, m, km, s, ks, path, ctx);
+  if (km && ks && kb && !isSteps(path)) return mergeRows(kb, m, km, s, ks, path, ctx);
   ctx.overrode.push(path.join('.'));   // both changed it: this window's change is the one being saved now — the newest
   return m;
 }

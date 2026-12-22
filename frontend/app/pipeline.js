@@ -594,6 +594,15 @@
 
   // Personal workflows are addressed only by their own line key. Their docks
   // are roles on a shared desk, never default destinations for chat or intake.
+  // A step keeps its id for life: its runs, ticks and coaching stay with it when
+  // others are added or removed. Steps saved before ids were counted by position
+  // and their recorded runs carry those numbers, so they are read the same way.
+  const WORK_STEP=/^(wf_[a-f0-9]{24})_d(?:[0-5]|[a-f0-9]{8})$/;
+  function withStepIds(w) {
+    const own=new Set(w.tasks.map(t=>WORK_STEP.exec(t.id)?.[1]===w.id && t.id));
+    if (own.size===w.tasks.length && !own.has(false)) return w;
+    return {...w,tasks:w.tasks.map((t,i)=>({...t,id:w.id+'_d'+i}))};
+  }
   function workflowRows(rows) {
     const seen = new Set();
     return (Array.isArray(rows)?rows:[]).filter(w=>{
@@ -604,7 +613,7 @@
           !Object.prototype.hasOwnProperty.call(Object.prototype,t.aid) &&
           typeof t.text==='string' && t.text.trim() && t.text.length<=2000)) return false;
       seen.add(w.id); return true;
-    });
+    }).map(withStepIds);
   }
   function addWorkflowRoutes(plan,geo) {
     for (const w of workflowRows(geo?.workflows)) {
@@ -613,7 +622,7 @@
       // bay. Keep the instructions in Work until the desk is restored.
       if (geo.computerAgents && w.tasks.some(t=>!geo.computerAgents.includes(t.aid))) continue;
       const lineId=w.id, intakeId=lineId+'_in', out=lineId+'_out';
-      const ids=w.tasks.map((_,i)=>lineId+'_d'+i), propIds=[intakeId,...ids,out];
+      const ids=w.tasks.map(t=>t.id), propIds=[intakeId,...ids,out];
       if (plan.lines.some(l=>l.lineId===lineId) || propIds.some(id=>plan.lineOfProp[id] || plan.agentOfDock[id])) continue;
       plan.lines.push({lineId,name:w.name,propIds,intakes:[intakeId],intakeId,outboxes:[out],
         agents:w.tasks.map(t=>t.aid),workflow:true,stages:ids.length,maxHops:LINE_LIMIT_DEFAULTS.maxHops,
@@ -1044,6 +1053,18 @@
       return nx >= f.x && nx < f.x + (f.w || 1) && ny >= f.y && ny < f.y + (f.h || 1);
     };
     const tooClose = b => bayTilesOf(b).some(t => { const k = key(t.x, t.y); return (sharedRing[k] === 'src' || (ringOwners[k] || []).length > 1) && aimsInto(t, b.propId); });
+    /* A STEP BELTED FROM A STEP WITH NO AGENT YET IS WIRED (2026-12-21, Andrew's floor: a good belt between two workstations, and NOT
+       FED over the second). An uncrewed bay is in no chain, so its hand-off fed nobody here and the floor sent him to redo a belt that
+       was right. UNBOUND_BAY already names the one thing missing; crewed, that first bay is judged on its own belts. Legibility only:
+       errors are outside the hash and dockChains is untouched — nothing dispatches through an uncrewed bay. (Two bays a tile apart
+       share ring tiles: a shared one feeds the next bay only when its belt runs INTO it.) */
+    const lanes = Object.keys(unboundBayTile).map(k => { const p = k.split(','); return { x: +p[0], y: +p[1] }; }), walked = {};
+    while (lanes.length) {
+      const t = lanes.pop(), k = key(t.x, t.y), d = bayTileToDock[k];
+      if (walked[k]) continue; walked[k] = true;
+      if (d && (!unboundBayTile[k] || aimsInto(t, d))) chainFed[d] = true;
+      else for (const nt of nextTiles(map, junctions, t)) lanes.push(nt);
+    }
     // UNDER A BELT CYCLE reach is deliberately never computed (all false — a glowing lane must mean "a route runs
     // here", and nothing routes while the loop stands), so "not fed" would be a GUESS: it sent the Commander to
     // belt bays that were already fed while the real fault — the CYCLE, a blocking error — went unread (station.layout

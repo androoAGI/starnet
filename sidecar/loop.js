@@ -2196,7 +2196,7 @@
         let left = null;
         try { left = steerClose(); } catch (e) { failNote('loop.steer.close', e); left = null; }
         const unapplied = Array.isArray(left) ? left.filter(n => String(n == null ? '' : n).trim()).length : 0;
-        if (unapplied) emit('agent.token', { agentId, runId, delta: '\n[steering] ' + unapplied + ' steering note' + (unapplied === 1 ? '' : 's') + ' arrived as this run was ending and ' + (unapplied === 1 ? 'was' : 'were') + ' NOT applied — send ' + (unapplied === 1 ? 'it' : 'them') + ' as a new message.\n' });
+        if (unapplied) { const notice = unapplied + ' steering note' + (unapplied === 1 ? '' : 's') + ' arrived as this run was ending and ' + (unapplied === 1 ? 'was' : 'were') + ' NOT applied — send ' + (unapplied === 1 ? 'it' : 'them') + ' as a new message.'; emit('agent.token', { agentId, runId, delta: '\n\n(' + notice + ')\n', notice }); }
       }
       bookToolCosts();
       // A3/Lane5: surface WHY the model stopped when it's a truncation/policy stop, ADDITIVELY — on BOTH the return
@@ -2961,7 +2961,7 @@
       const MAX_STREAM_RETRIES = STREAM_RETRY_DELAYS.length;   // one per rung; deriving it prevents policy drift
       // A truncation is its own (cheap, transient) retry class — kept separate from MAX_STREAM_RETRIES and
       // deliberately tighter, because a truncation costs a FULL generation to re-run.
-      let truncRetries = 0;
+      let truncRetries = 0, malformedRetries = 0;   // a reply the provider ended as an error (finishError) is the same class, counted apart
       const MAX_TRUNC_RETRIES = 1;
       /* A STALLED PROVIDER IS NOT A BLIP (Step 2 F4). The idle watchdog (providers/provider.js, 300s by default)
          turns a byte-silent stream into a retryable `timeout`, and the ladder retried it on every rung: up to 7
@@ -2998,10 +2998,10 @@
         retrySent = false;
         const attempt = callAbortFor();   // a runaway tool call (below) stops this call alone
         const argsStream = new Map();           // tool index -> { name, chars, startedAt, noted } while its arguments stream
-        let runaway = null, adapterWait = null;
+        let runaway = null, adapterWait = null, reasoningOn = false;
+        const reasoning = on => { if (reasoningOn !== on) { reasoningOn = on; emit('agent.reasoning', { agentId, runId, on }); } };
         try {
-          // NATIVE DEFERRAL: non-null when this request declares the run's deferred tools up front. It then stands for
-          // the tools array in the view below: a reveal leaves that array as it was, so it is not an edit.
+          // A native deferral key stands for the tool array in the view. A reveal is not a history edit.
           const outgoing = wireMessages();
           const deferKey = nativeDeferKey(outgoing);
           // stale screen captures -> placeholders; then the thinking any history edit invalidated is stripped (binding models)
@@ -3039,13 +3039,12 @@
             if (ev.type === 'waiting') { if (ev.phase === 'streaming') adapterWait = ev; waiting.note(ev.phase, ev.note, ev); continue; }
             if (ev.type === 'billing') { if (ev.perCall === false) billedPerCall = false; continue; }   // the adapter's billing fact for this call, not stream output (80de2a75)
             if (!sawStreamEvent) { sawStreamEvent = true; waiting.phase('streaming'); }
+            // Group activity forwards transitions only. Signed blocks can arrive after the answer for replay.
+            if (o.groupActivity && ev.type === 'reasoning' && !ev.block) reasoning(true);
+            if (reasoningOn && (ev.type === 'tool_start' || (ev.type === 'text' && ev.delta))) reasoning(false);
             if (ev.type === 'text') {
               const delta = String(ev.delta == null ? '' : ev.delta);
-              // the wait is over the moment the Commander SEES output. Reasoning, usage and streaming tool arguments
-              // show nothing (agent.tool_call fires only after the stream), and a retry's deduped re-stream is
-              // buffered — the heartbeat keeps beating 'streaming' through all of those. PAUSED, not stopped: a tool
-              // call streaming after the text re-arms it (below), or a worker writing a long file after one sentence
-              // went silent for minutes and the liveness sweep (subagents.checkStalls) marked it stale.
+              // Pause only for visible output. Streaming tool arguments re-arm the heartbeat to avoid false stalls.
               if (delta && dedupeAgainst == null) waiting.pause();
               acc.text += delta;
               if (dedupeAgainst == null && quietRepair) quietBuf += delta;   // held until this turn's calls are known
@@ -3092,7 +3091,7 @@
           streamClosed = !signal.aborted;
           if (sending && streamClosed && sawStreamEvent) lastSent = sending;   // the provider answered it: its prefix is what the cache holds
         } catch (e) { streamErr = e; }
-        finally { waiting.stop(); }
+        finally { waiting.stop(); if (reasoningOn) reasoning(false); }
         /* THE BACKSTOP (history-edit view.unbound): a prefix change the view did not make still reached the API, which
            dropped the first stale block and every later one, for this request only: kept, they would be dropped again on
            every request. They go now, from the first dropped block's turn, with this response's own. */
@@ -3113,19 +3112,18 @@
         // a call that bills nothing per call (claude-cli on a subscription sign-in) cost nothing when cut: never a floor
         if (signal.aborted && sawStreamEvent && !streamClosed && billedPerCall) streamCut = true;
         if (!streamErr) {
-          // Drain trailing usage first. An explicit provider failure must never dispatch a partial tool call or retry as empty.
-          if (finishError && !signal.aborted) { fatal = { reason: 'provider_failure', retryable: false, message: finishError }; break; }
           // TRUNCATED STREAM (truthful-telemetry law). The response body ended CLEANLY mid-generation: the
           // adapter saw neither an end sentinel nor a finish_reason. Without an exception the old path
           // delivered the fragment and recorded $0 for tokens the provider still bills.
           // Adapters that genuinely cannot tell report truncated:false, so this is inert for them.
-          if (!sawTruncation) break;                 // clean, properly-terminated stream
-          if (truncRetries < MAX_TRUNC_RETRIES && !signal.aborted) {
-            truncRetries++;                          // a truncation is transient — re-run the turn once
+          // MALFORMED REPLY (finishError): the provider itself ended it as an error. Its trailing usage is drained, none of its calls has run.
+          if (!sawTruncation && !finishError) break;   // clean, properly-terminated stream
+          const why = finishError ? 'malformed_reply' : 'truncated', tries = finishError ? ++malformedRetries : ++truncRetries;
+          if (tries <= MAX_TRUNC_RETRIES && !signal.aborted) {   // either is transient — re-run the turn once
             armRetryDedupe(acc);                     // half an answer already streamed; don't print it twice
-            idleStalls = 0;                          // a truncated stream DID deliver bytes: not an idle stall
-            noteRecovery({ stage: 'provider_stream', action: 'retry', reason: 'truncated', attempt: truncRetries, model, delayMs: STREAM_RETRY_DELAYS[0] });
-            emitRetry({ attempt: truncRetries, reason: 'truncated', delayMs: STREAM_RETRY_DELAYS[0], maxAttempts: MAX_TRUNC_RETRIES, stage: sawStreamEvent ? 'mid_stream' : 'pre_stream' });
+            idleStalls = 0;                          // this stream DID deliver bytes: not an idle stall
+            noteRecovery({ stage: 'provider_stream', action: 'retry', reason: why, attempt: tries, model, delayMs: STREAM_RETRY_DELAYS[0] });
+            emitRetry({ attempt: tries, reason: why, delayMs: STREAM_RETRY_DELAYS[0], maxAttempts: MAX_TRUNC_RETRIES, stage: sawStreamEvent ? 'mid_stream' : 'pre_stream' });
             if (sleep) { const backoff = startWaiting('retry_backoff', false); try { await sleep(STREAM_RETRY_DELAYS[0]); } catch (_) {} backoff.stop(); }
             if (signal.aborted) break;
             retrySent = true;
@@ -3133,15 +3131,15 @@
           }
           // Retry spent. Hand it to the fatal path, which reconciles the usage the provider WILL bill before
           // ending — so a truncated turn is recorded as the transient provider failure it is, never a delivery.
-          fatal = { message: 'model stream ended mid-generation (no completion marker) — the response was truncated in transit', retryable: true };
-          break;
+          if (!finishError) { fatal = { message: 'model stream ended mid-generation (no completion marker) — the response was truncated in transit', retryable: true }; break; }
+          streamErr = Object.assign(new Error(finishError), { malformedReply: true });   // malformed again: the fallback's turn, or the provider's own reason ends the run
         }
         if (signal.aborted) break;                   // a cancel mid-stream: fall through to the cancel check below
         // classify so `transient` is honest, and so the shouldCompress / shouldFallback / shouldRotateCredential
         // hints drive recovery instead of being discarded.
         // approxTokens = the run-start size; liveApproxTokens = the prompt now, trusted by the classifier's overflow
         // ratio only for a 400 that names no specific cause (an "invalid base64" on a long run is not an overflow).
-        const cls = classifyApiError(streamErr, { model: model, approxTokens: approxTokens, liveApproxTokens: currentApproxTokens(), contextLimit: contextLimit });
+        const cls = streamErr.malformedReply ? { reason: 'provider_failure', retryable: false, shouldFallback: true, message: finishError } : classifyApiError(streamErr, { model: model, approxTokens: approxTokens, liveApproxTokens: currentApproxTokens(), contextLimit: contextLimit });
         // An adapter that exhausted its own pre-stream retries already spent rungs of THIS ladder: advance the rung
         // index and the patience clock by exactly that spend, so continuing never multiplies it.
         const spent = preStreamSpend(streamErr);

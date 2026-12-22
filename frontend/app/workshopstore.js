@@ -105,7 +105,7 @@ const WorkshopStore = (() => {
   //     the grant — it succeeds even with the grant OFF (the item just sits there, never built). That silent
   //     dead-end is the real bug the audit half-saw ("fails quietly"); it doesn't fail, it succeeds-and-stalls.
   //   • The BUILD is a per-agent WORKSHOP SHIFT: a recurring cron routine (~every 6h) that the "build while away"
-  //     GRANT arms (handleWorkshopGrant → armWorkshopShift, which also arms the scheduler). It fires on that
+  //     GRANT arms (handleWorkshopGrant → armWorkshopShift). With scheduling on it fires on that
   //     cadence while the STATION IS RUNNING — it is NOT gated on the app being closed. So the honest condition is
   //     "grant on + station running", NOT "app closed". The return DIGEST (returnstore.js heartbeat) is the part
   //     that's about the app being closed — a different subsystem the audit conflated with the build.
@@ -117,14 +117,15 @@ const WorkshopStore = (() => {
       + 'see the build list (and a “build now” button) on the agent’s dossier › CONFIG.';
   }
 
-  // read the agent's live "build while away" grant (GET /api/workshop/backlog returns { granted }). Fail-open to
-  // null (unknown) so a render site degrades to neutral copy rather than asserting a grant state it couldn't read.
-  async function grantOf(agentId) {
+  // read the agent's live "build while away" grant, and why no shift can fire now (GET /api/workshop/backlog: granted, shiftsPaused).
+  // Fail-open to null (unknown) so a render site degrades to neutral copy rather than asserting a state it couldn't read.
+  const grantOf = async agentId => { const away = await awayOf(agentId); return away && away.granted; };
+  async function awayOf(agentId) {
     try {
       const r = await fetch('/api/workshop/backlog?agent=' + encodeURIComponent(agentId || 'agent'), { cache: 'no-store' });
       if (!r.ok) return null;
       const j = await r.json().catch(() => null);
-      return j && typeof j.granted === 'boolean' ? j.granted : null;
+      return j && typeof j.granted === 'boolean' ? { granted: j.granted, paused: j.shiftsPaused || '' } : null;
     } catch (_) { return null; }
   }
 
@@ -156,12 +157,15 @@ const WorkshopStore = (() => {
         // GRANT PROBE (item #2): the queue succeeded, but the item only ever BUILDS if the away grant is on. If it's
         // OFF, say so with a way to fix it — never let it stall silently. `granted:null` (couldn't read) → no warn,
         // rather than a maybe-wrong claim.
-        const granted = await grantOf(aid);
-        if (granted === false) {
+        const away = await awayOf(aid);
+        if (away && away.granted === false) {
           const who = String((item && item.name) || aid || 'this agent');   // display name if the caller passed one, else the id
           return { ok: true, reason: j.reason, agentId: aid, needsGrant: true,
             warn: 'saved to the build list — but “build while away” is OFF for ' + who + ', so it won’t be built yet. turn it on to let the away shift build it.' };
         }
+        // the grant is on, but the shift is a schedule and none can fire (away builds never turn scheduling back on)
+        if (away && away.paused) return { ok: true, agentId: aid, warn: 'saved to the build list — but scheduling is '
+          + (away.paused === 'halted' ? 'stopped (E-STOP)' : 'OFF') + ', so it won’t be built yet. Press TURN SCHEDULING ON in WORK › AUTOMATIONS › SCHEDULES.' };
         return { ok: true, reason: j.reason, agentId: aid };
       }
       if (r.ok && j && j.ok === false) return { ok: false, error: j.message || 'already handled' };
@@ -220,7 +224,8 @@ const WorkshopStore = (() => {
     const body = { agentId: agentId || 'agent', runId: String(runId) };
     // what the Commander typed on the card — WHICH part of the plan to build. Rides into the build prompt, not
     // the chat stream (see chat.js: on a buildable card the box is a build steer, not a message).
-    if (note != null && String(note).trim()) body.note = String(note).trim().slice(0, 2000);
+    if (String(note || '').trim().length > 2000) return { fired: false, reason: 'instruction-too-long' };
+    if (note != null && String(note).trim()) body.note = String(note).trim();
     if (typeof Harness === 'undefined' || !Harness.streamPost) return { fired: false, reason: 'unreachable' };
     let result = null;
     const r = await Harness.streamPost('/api/workshop/implement', body, { onEvent: (name, payload) => {

@@ -17,7 +17,7 @@ body.glass-demo #chat-panel .comms-portrait {
   background: rgba(var(--ph-rgb),.025); box-shadow: inset 0 1px 0 var(--gd-light);
 }
 body.glass-demo #chat-panel .comms-portrait img { width: 28px; height: 38px; object-fit: contain; }
-body.glass-demo #chat-panel .comms-identity { display: flex; flex-direction: column; flex: 1; min-width: 0; gap: 2px; }
+body.glass-demo #chat-panel .comms-identity { display: flex; flex-direction: column; align-items: stretch; flex: 1; min-width: 0; gap: 2px; }   /* stretch: interface.css centres its grid on a narrow screen, which here floated the model line off the name */
 body.glass-demo #chat-panel .comms-overline { display: none; }
 body.glass-demo #chat-panel .comms-agent-model {
   flex: none; min-width: 0; font-size: 11px; letter-spacing: .4px; line-height: 1.2;
@@ -271,6 +271,8 @@ body.glass-demo #chat-panel :is(.choice,.queued-pill,.chat-attach-chip,.chat-att
   border: 1px solid var(--gd-edge); border-radius: 3px; background: rgba(var(--ph-rgb),.04);
   box-shadow: inset 0 1px 0 var(--gd-light); text-shadow: none;
 }
+/* A file waiting to be sent sits on the composer's bright metal, not in the dark transcript: it brings the message box's own dark ground. */
+body.glass-demo #chat-panel .chat-attach-strip .chat-attach-chip { background: var(--vx-well, var(--panel2)); }
 body.glass-demo #chat-panel .choice { padding: 6px 8px; font-size: 14px; letter-spacing: .35px; color: var(--ph); }
 body.glass-demo #chat-panel .choice.quiet { font-size: 12px; color: var(--text); opacity: .7; border-color: transparent; background: transparent; box-shadow: none; }
 body.glass-demo #chat-panel .choice:is(:hover,:focus-visible) { color: var(--ph-bright); border-color: var(--ph-dim); background: var(--gd-hover); }

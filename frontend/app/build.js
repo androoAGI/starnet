@@ -13,14 +13,14 @@
 const Build = (() => {
   const TOOLS = [
     // SELECT is the default. Drag a selection to move it. Key 4 remains reserved.
-    { id: 'select', key: '0', label: 'SELECT', verb: 'click to select · drag a machine onto another to belt them · drag a selected piece onto open floor to move it', hint: 'click to select · drag a selected piece to move it · drag a box to select several', cursor: 'default' },
+    { id: 'select', key: '0', label: 'SELECT', verb: 'click to select · drag a piece to move it · BELT (B) connects machines', hint: 'click to select · drag a piece to move it · drag a box to select several', cursor: 'default' },
     { id: 'room', key: '1', label: 'DRAW ROOM', verb: 'Drag on the empty grid to draw a room', hint: 'Drag from one corner to the opposite corner, then release', cursor: 'crosshair' },
     { id: 'hall', key: '2', label: 'HALLWAY', verb: 'click to run · drag to size', hint: 'click to run a corridor at the last length you drew, or drag along an axis for any length', cursor: 'crosshair' },
     // Preserve the saved tool IDs and shortcut map.
     { id: 'paint', key: '3', label: 'SURFACE', verb: 'click a room to lay this deck', hint: 'click a room to lay the selected deck · drag to paint single tiles in the colour', cursor: 'cell' },
     { id: 'reclaim', key: '5', label: 'DELETE', verb: 'click anything to delete it', hint: 'click a room, prop, or belt to delete it · drag across a belt to clear the whole run (UNDO restores it)', cursor: 'not-allowed' },
     { id: 'prop', key: '6', label: 'PROPS', verb: 'click the deck to place it', hint: 'browse equipment and decoration, then click the deck to place your selection', cursor: 'crosshair' },
-    { id: 'belt', key: '7', label: 'BELT', verb: 'click one machine, then another · or drag across the floor to lay belt by hand', hint: 'CLICK one machine, then another — the belt lays itself · (or drag to lay tiles by hand)', cursor: 'crosshair' },
+    { id: 'belt', key: '7', letter: 'B', label: 'BELT', verb: 'drag from one machine to the next · the belt lays itself', hint: 'DRAG from one machine to the next — the belt lays itself · (or click one, then the other)', cursor: 'crosshair' },
     { id: 'dupe', key: '8', label: 'COPY', verb: 'click a room or prop to copy it', hint: 'click a room or prop to copy it · then every click stamps a copy — mirror your build fast', cursor: 'copy' },
     { id: 'line', key: '9', label: 'CONVEYOR LINES', verb: 'choose a conveyor line below, then click clear floor to place it', hint: 'add connected workflow equipment to your existing station — choose a line, then place it on clear floor', cursor: 'copy' },
   ];
@@ -88,7 +88,7 @@ const Build = (() => {
   // every label NAMES THE FIX, in words (mirrors world.js NAG_LABEL — keep the two in sync)
   const VAL_LABEL = {
     // ORPHAN_BAY names its fix (2026-10-09 P0: NOT ON THE LINE said what was wrong, never what to do)
-    ORPHAN_SOURCE: 'DRAG TO A WORKSTATION', ORPHAN_BAY: 'NOT ON A LINE — BELT INTO IT',
+    ORPHAN_SOURCE: 'BELT IT TO A WORKSTATION', ORPHAN_BAY: 'NOT ON A LINE — BELT INTO IT',
     // a belt that only TOUCHES the junction corner feeds nothing: the lane must run THROUGH the junction tile
     // (SHORT on the floor — the full sentence rides the hover card, VAL_WHY: the long form ran wider than a room)
     BAY_NOT_FED: 'NOT FED — BELT INTO IT',
@@ -118,10 +118,10 @@ const Build = (() => {
      ran wider than the room). The floor keeps the short label; the machine's HOVER CARD and the Workflow panel's
      hints carry this — a glance says what is wrong, the card says exactly how to fix it. */
   const VAL_WHY = {
-    ORPHAN_BAY: 'This workstation is off the line. Direct messages still reach its agent. Drag the machine that should send it work onto this workstation, or pick BELT, click that machine, then this workstation. You can also click the workstation and choose JOIN A LINE.',
-    BAY_NOT_FED: 'No belt brings work into this workstation. Drag the previous machine onto it, or pick BELT and click the two in order. A belt crossing a junction must go THROUGH the junction’s tile, not past its corner.',
+    ORPHAN_BAY: 'This workstation is off the line. Direct messages still reach its agent. Press BELT (B) and drag from the machine that should send it work to this workstation. You can also click the workstation and choose JOIN A LINE.',
+    BAY_NOT_FED: 'No belt brings work into this workstation. Press BELT (B) and drag from the machine before it to this workstation. A belt crossing a junction must go THROUGH the junction’s tile, not past its corner.',
     BAY_TOO_CLOSE: 'Too close — the belt touches both machines at once. Move the workstation one tile farther away and reconnect with BELT.',
-    ORPHAN_JUNCTION: 'This junction touches no belt, so it routes nothing. Belt into it: drag from the machine before it onto this junction (or pick BELT, click that machine, then this junction), then on to the machines after it. A junction cannot be moved onto a belt that already joins two machines — to put one ON a line, delete this one and drop a junction from the hotbar onto that belt.',
+    ORPHAN_JUNCTION: 'This junction touches no belt, so it routes nothing. Press BELT (B) and drag from the machine before it to this junction, then on to the machines after it. A junction cannot be moved onto a belt that already joins two machines — to put one ON a line, delete this one and drop a junction from the hotbar onto that belt.',
     SPLIT_ONE_LANE: 'This SPLITTER needs two out-lanes — run belts THROUGH its tile: in on one side, out on two others.',
     JOIN_ONE_LANE: 'This JOINER needs two in-lanes — run a second belt INTO its tile.',
     LOOP_NO_DONE: 'This LOOP has no DONE lane — run a belt OUT of its tile onward (the first exit, in E/S/W/N order, is DONE unless you choose one).',
@@ -287,7 +287,7 @@ const Build = (() => {
     // THE HAND's latches too (repair 2026-10-11): a reopened BUILD MODE never starts holding a piece, with REMOVE armed, a stale PICK
     // WHAT GOES HERE (its pin + ghost belt, a pick aimed at the last session's prop and tile), a box's belts, a flipped corner or Alt
     hand = null; touchArm = null; dropPick = null; selBelts = null; flipPref = false; altHeld = false; altLatched = false; floaters.length = 0; lastTap = null;
-    // …nor a selection whose card the new dock never shows: SELECT MOVES would drag the old BAY instead of laying a belt, and Delete
+    // …nor a selection whose card the new dock never shows: a group's drag would carry the old BAY along, and Delete
     // would remove it (wave 2, build-18 — the same reset selectRoom / setSelection make)
     selectedPropId = null; groupIds = []; selectedRoomId = null; positionOpen = false; furnishOpen = false; roomDelArmedAt = 0;
     /* SESSION-SCOPED UI STATE (2026-08-07 conveyor audit). Everything here outlived close() and lied on the
@@ -484,10 +484,11 @@ const Build = (() => {
       const nm = document.createElement('span'); nm.className = 'refit-toolname'; nm.textContent = t.label;
       btn.appendChild(nm);
       /* the Conveyors tab's HOTBAR owns 1–8 while that tab is up (repair 2026-10-11): a tool shown only there (BELT) never wears a
-         number that, pressed there, picks a hotbar piece instead (7 = FILTER) — its badge and tip carry no key */
+         number that, pressed there, picks a hotbar piece instead (7 = FILTER) — its badge and tip carry its letter (B) */
       const shadowed = /^[1-8]$/.test(t.key) && BUILD_GROUPS.some(g => g[0] === 'workflow' && g[2].includes(t.id)) && !BUILD_GROUPS.some(g => g[0] !== 'workflow' && g[2].includes(t.id));
-      if (!shadowed) { const k = document.createElement('span'); k.className = 'refit-key'; k.textContent = t.key; btn.appendChild(k); }
-      btn.title = t.hint + (shadowed ? '' : '  (' + t.key + ')');
+      const kbd = t.letter || (shadowed ? '' : t.key);
+      if (kbd) { const k = document.createElement('span'); k.className = 'refit-key'; k.textContent = kbd; btn.appendChild(k); }
+      btn.title = t.hint + (kbd ? '  (' + kbd + ')' : '');
       // clicking the ARMED tool's own button again DESELECTS it (back to select) — a tool must
       // always have an obvious off switch, not just eight other on switches.
       btn.onclick = () => selectTool(t.id === 'line' || (t.id === tool && !stampRoom) ? 'select' : t.id);
@@ -1243,7 +1244,7 @@ const Build = (() => {
       paletteLabel = 'INSPECT';
       const note = document.createElement('div');
       note.className = 'refit-selectnote refit-keycard';
-      const KEYS = [['Click', 'select it'], ['Drag a box', 'select several'], ['Double-click', 'a whole line'], ['Shift + click', 'add or drop one'], ['Drag a machine', 'onto another: belt them'], ['Drag a selected one', 'onto floor: move it'], ['Shift + drag', 'move any piece'], ['Right-click', 'remove a conveyor piece or belt'], ['Ctrl + drag a belt', 'reshape it'], ['Q · Alt', 'pick up · every setting'],
+      const KEYS = [['Click', 'select it'], ['Drag a box', 'select several'], ['Double-click', 'a whole line'], ['Shift + click', 'add or drop one'], ['Drag a piece', 'move it, belts follow'], ['B, then drag', 'machine to machine: belt'], ['Drop on a machine', 'belt the two'], ['Right-click', 'remove a conveyor piece or belt'], ['Ctrl + drag a belt', 'reshape it'], ['Q · Alt', 'pick up · every setting'],
         ['Arrows', 'nudge · Shift: 5'], ['R · M', 'turn · flip'], ['Ctrl + D', 'duplicate'], ['Ctrl + C · X · V', 'copy · cut · paste'], ['Del', 'delete'], ['Ctrl + Z', 'undo'],
         ['Click a room', 'move · resize · furnish'], ['/', 'search props'], ['Esc', 'cancel or deselect']];
       note.innerHTML = '<b>Select a placed object</b><div class="refit-keyrows">' + KEYS.map(([k, v]) => '<span class="refit-keyrow"><kbd>' + esc(k) + '</kbd><span>' + esc(v) + '</span></span>').join('') + '</div>';
@@ -1448,9 +1449,10 @@ const Build = (() => {
       /* the BELT tool's idle state, in the other tabs' voice — a title and one line, like Rooms' "Make space" (2026-09-30: the
          paragraph that sat here went; the whole gesture is spelled out in the tool help under the palette) */
       paletteLabel = 'THE LINE';
+      pal.appendChild(hotbarEl());   // (the hand bar stays, BELT lit: the pieces and the way back are one press away)
       const note = document.createElement('div');
       note.className = 'refit-selectnote';
-      note.innerHTML = '<b>Connect machines</b><span>Click where work starts, then where it goes next.</span>';
+      note.innerHTML = '<b>Connect machines</b><span>Drag from where work starts to where it goes next. Press BELT again to move pieces.</span>';
       pal.appendChild(note);
     } else if (tool === 'line' || ((tool === 'select' || tool === 'prop') && buildGroup === 'workflow')) {
       // The library groups whole layouts by purpose, with each footprint visible.
@@ -2319,7 +2321,7 @@ const Build = (() => {
       if (!st || typeof Pipeline === 'undefined' || !Pipeline.lineComponents) return null;
       const c = Pipeline.lineComponents(st.projectGeometry()).find(x => x.props.indexOf(propId) >= 0);
       if (!c) return null;
-      const text=typeof WorkflowPanel==='undefined'?'':WorkflowPanel.inboxFor(stationKeyOf(st),c.key).trim().slice(0,2000);
+      const text=typeof WorkflowPanel==='undefined'?'':WorkflowPanel.inboxFor(stationKeyOf(st),c.key).trim();
       return { line: c.key, text };
     } catch (e) { return null; }
   }
@@ -2557,6 +2559,8 @@ const Build = (() => {
     if ((bp.w + 2) * t * zoom <= vw && (bp.h + 2) * t * zoom <= vh) return;
     fitCamera();
   }
+  // BELT on / off (B, or its button at the top of the tab): on, a drag lays a belt; off, a drag moves the piece
+  const toggleBelt = () => selectTool(tool === 'belt' ? 'select' : 'belt', { keepKit: true });
   // every "drop whatever is armed" gesture (ESC, right-click, post-stamp) lands here
   function deselectTool(o) { if (tool !== 'select') selectTool('select', o); }
 
@@ -2576,7 +2580,7 @@ const Build = (() => {
     if (tool === 'select' && buildGroup === 'props') verb = window.matchMedia('(pointer: coarse)').matches
       ? 'Tap a prop, then tap the floor. Tap a placed item to edit.'
       : 'Drag a prop onto the floor · Click to place several';
-    if (tool === 'select' && buildGroup === 'workflow') verb = 'Drag a machine onto another to belt them · click a piece, then drag it onto open floor to move it · drag a belt to branch it · 1–8 pick a piece · Q picks up the one under the pointer · right-click removes a conveyor piece or belt · hold Alt to see every setting';
+    if (tool === 'select' && buildGroup === 'workflow') verb = 'Drag a piece to move it, its belts follow · BELT (B) connects: drag from one machine to the next · drag a belt to branch it · 1–8 pick a piece · Q picks up the one under the pointer · right-click removes a conveyor piece or belt · hold Alt to see every setting';
     // THE HAND: what is held, what a click does with it, and how to put it down (or what the armed dock key's next tap does)
     if (tool === 'select' && hand && hand.newLine) verb = 'Click where your line starts · Esc cancels';   // (the dock's hint bar shows ~45 characters; right-click cancels too)
     else if (tool === 'select' && hand) verb = 'Holding ' + propLabel(hand.t) + (hand.agentId ? ' (crewed by ' + agentLabel(hand.agentId) + ')' : '') + ' · click to place it' + (JUNCTION_TAG_TYPES[hand.t] ? ' · click a belt to put it on that line' : '') + ' · right-click or Esc puts it down';
@@ -2619,7 +2623,7 @@ const Build = (() => {
         hall: 'Choose a width, then drag between rooms to connect them.',
         dupe: 'Click the room or prop you want to copy, then click a clear space to place the copy.',
         reclaim: 'Click a room, prop or belt to remove it. Undo brings it back.',
-        belt: 'Click a machine, then the next one: the belt lays itself. Or drag to lay belt by hand.',
+        belt: 'Drag from one machine to the next: the belt lays itself.',
         line: 'Choose a conveyor line, then click clear floor to place it. Assign agents after placing.'
       };
       help.querySelector('span').textContent = msg || ((tool === 'dupe' && dupe && dupe.type === 'lines') ? verb : guidance[tool]) || verb;
@@ -2637,15 +2641,14 @@ const Build = (() => {
     const t = TOOLS.find(x => x.id === tool);
     return spaceHeld ? 'grab' : (tool === 'select' && hand) ? 'copy' : (tool === 'select' && touchArm) ? (touchArm === 'remove' ? 'not-allowed' : 'copy') : (selectAim(shift) || (t ? t.cursor : 'default'));
   }
-  /* WHAT A DRAG HERE WILL DO, said by the pointer before the press (SELECT MOVES, 10-11): over a SELECTED piece — or with Shift
-     held over any piece, or on the selected room's bare floor — the move cursor; over an UNSELECTED conveyor machine the
-     belt-aiming crosshair (the one a belt drag wears). Anything else keeps SELECT's own cursor. Under an armed tool that lets
-     the selection move (pressMovesSelection) the selected piece wears the move cursor too. */
+  /* WHAT A DRAG HERE WILL DO, said by the pointer before the press: over a SELECTED piece, any conveyor piece (2026-12-21), any piece
+     with Shift held, or the selected room's bare floor — the move cursor. Anything else keeps SELECT's own cursor. Under an armed tool
+     that lets the selection move (pressMovesSelection) the selected piece wears the move cursor too; BELT aims with the crosshair. */
   function selectAim(shift) {
     if (hand || touchArm || drag || !station) return null;
     const p = hoverPropId && station.propById(hoverPropId);
     if (tool !== 'select') return (p && (p.id === selectedPropId || groupIds.includes(p.id)) && pressMovesSelection()) ? 'move' : null;
-    if (p) return (shift || p.id === selectedPropId || groupIds.includes(p.id)) ? 'move' : beltSource(p.id) ? 'crosshair' : null;
+    if (p) return (shift || p.id === selectedPropId || groupIds.includes(p.id) || beltSource(p.id)) ? 'move' : null;
     // (Shift over a belt inside the selected room grabs the room too — a hallway its belt covers end to end has no bare floor)
     if (selectedRoomId && hoverTile && hoverRoomId === selectedRoomId && (shift || !station.beltAt(hoverTile.tx, hoverTile.ty))) return 'move';
     return null;
@@ -3229,11 +3232,11 @@ const Build = (() => {
           <div class="refit-step" data-art="belt">
             <span class="refit-step-n">3</span>
             <b>CONNECT THE STEPS</b>
-            <span><b>Drag</b> one machine onto the next. <b>INBOX → WORKSTATION → OUTBOX</b> is a whole line.</span>
+            <span>Press <b>BELT</b>, then <b>drag</b> from one machine to the next. <b>INBOX → WORKSTATION → OUTBOX</b> is a whole line.</span>
           </div>
         </div>
-        <p class="refit-guide-foot">Shortcut: <b>${esc(G.tab)} › ${esc(G.lines)}</b> has ${G.lineCount} ready-made layouts. <b>${esc(G.preview)}</b> shows the route and runs no AI job.</p><details class="refit-guide-more"><summary>More tricks</summary><p>Use <b>SURFACE</b> to change a room’s floor. Click a workstation to open the <b>Workflow panel</b>. Choose an agent and describe their step. One agent can use several workstations and keep one home desk.</p><p>While you drag from one machine onto the next, the belt follows your pointer and lays itself (a selected machine moves onto open floor; Shift + drag always moves). Drag a belt’s middle to branch it. Drag an <b>OUTBOX onto another line’s INBOX</b> to send its finished work onward with that line’s crew and budget.</p><p>To test for real, click any machine on a line and use <b>STEP TEST</b> in its Workflow panel: it runs the real agents one step at a time and pauses at every hand-off so you can read or edit what moves on.</p></details>
-        <div class="refit-guide-shortcuts"><span><b>Wheel</b> Zoom</span><span><b>Space + drag</b> Pan</span><span><b>Ctrl + Z</b> Undo</span><span><b>Click</b> Select</span><span><b>Drag a selected piece</b> Move it</span><span><b>Drag a box</b> Select several</span><span><b>Ctrl + C · V</b> Copy · paste</span><span><b>SAVE &amp; EXIT</b> Leave (or Esc twice)</span></div><button class="btn-sm refit-primary" id="refit-guide-go">START BUILDING</button>
+        <p class="refit-guide-foot">Shortcut: <b>${esc(G.tab)} › ${esc(G.lines)}</b> has ${G.lineCount} ready-made layouts. <b>${esc(G.preview)}</b> shows the route and runs no AI job.</p><details class="refit-guide-more"><summary>More tricks</summary><p>Use <b>SURFACE</b> to change a room’s floor. Click a workstation to open the <b>Workflow panel</b>. Choose an agent and describe their step. One agent can use several workstations and keep one home desk.</p><p>Drag any piece to move it: its belts follow. With <b>BELT</b> (or <b>B</b>) a drag from one machine to the next lays the belt, wherever the two stand. Drag a belt’s middle to branch it. Drag an <b>OUTBOX onto another line’s INBOX</b> to send its finished work onward with that line’s crew and budget.</p><p>To test for real, click any machine on a line and use <b>STEP TEST</b> in its Workflow panel: it runs the real agents one step at a time and pauses at every hand-off so you can read or edit what moves on.</p></details>
+        <div class="refit-guide-shortcuts"><span><b>Wheel</b> Zoom</span><span><b>Space + drag</b> Pan</span><span><b>Ctrl + Z</b> Undo</span><span><b>Click</b> Select</span><span><b>Drag a piece</b> Move it</span><span><b>Drag a box</b> Select several</span><span><b>Ctrl + C · V</b> Copy · paste</span><span><b>SAVE &amp; EXIT</b> Leave (or Esc twice)</span></div><button class="btn-sm refit-primary" id="refit-guide-go">START BUILDING</button>
       </div>`;
     root.appendChild(g);
     g.querySelectorAll('.refit-step').forEach(s => {
@@ -3864,7 +3867,7 @@ const Build = (() => {
     const short = conns.map((c, i) => tag[i] ? 'REMOVE BELT ' + tag[i] : 'REMOVE ' + words[i]);
     const keyText = short.map((k, i) => short.filter(x => x === k).length > 1 ? k + ' · ' + words[i] : k);
     conns.forEach((c, i) => li.push((!tag[i] ? 'This belt runs' : /^\d/.test(tag[i]) ? 'Belt ' + tag[i] + ' runs' : 'The belt ' + tag[i].toLowerCase() + ' runs') + ' from <b>' + esc(machineName(c.from)) + '</b> to <b>' + esc(machineName(c.to)) + '</b>.'));
-    if (loose) li.push('This belt is <b>loose</b> — it joins no two machines, so nothing rides it. Drag from one machine onto the next to connect them; right-click removes this one.');
+    if (loose) li.push('This belt is <b>loose</b> — it joins no two machines, so nothing rides it. Press BELT (B) and drag on from its end to a machine, or right-click to remove it.');
     else if (r) {
       if (r.agents.length) li.push('Work riding this lane reaches <b>' + r.agents.map(a => esc(agentLabelFor(a))).join(' + ') + '</b>.');
       if (r.unbound) li.push('It passes <b>' + r.unbound + ' uncrewed dock' + (r.unbound === 1 ? '' : 's') + '</b> — crew them or crates ride past.');
@@ -5190,9 +5193,7 @@ const Build = (() => {
       if (!p) clickMachine = null;   // a press off every machine lets the double-click latch go (wave 2, build-19)
       // a member of a selected group: a drag moves the whole group, a click (no drag) selects just it; Shift+click adds / drops one
       if (p && groupIds.includes(p.id)) { drag={mode:'grouppress',propId:p.id,start:w,cur:w,moved:false,add:ev.shiftKey,cx:ev.clientX,cy:ev.clientY};return; }   // cx/cy: a click that drifts across a tile edge is still a click (build-20)
-      /* SELECT MOVES (10-11): the piece already SELECTED moves when dragged (sel) — unless it is a conveyor machine let go on another
-         machine, which belts them (the target decides); an UNSELECTED workflow machine becomes a belt drag the moment it moves (THE
-         HAND); furniture moves either way; Shift+drag moves any of them (onMove decides) */
+      // a drag MOVES the piece, selected or not — unless it is a conveyor machine let go on another one, which belts them (onMove decides)
       if (p) { drag={mode:'selectpress',propId:p.id,start:w,cur:w,moved:false,add:ev.shiftKey,cx:ev.clientX,cy:ev.clientY,sel:p.id===selectedPropId};return; }   // cx/cy: a click that crosses a tile edge is still a click
       const inSelRoom = !!selectedRoomId && station.roomAt(w.tx, w.ty) === selectedRoomId;
       // Shift over a BELT inside the selected room grabs the ROOM (a hallway its belt covers end to end has no bare floor to press —
@@ -5216,10 +5217,10 @@ const Build = (() => {
       return;
     }
     if (tool === 'belt') {
-      /* CONNECT MODE — the primary belt interaction (2026-07-05 UX reshape): click one MACHINE, then
-         another, and the path lays itself (station.connectBelt — oriented, hooked, junction-aware).
-         Clicking empty floor still starts the classic hand-laid drag; a second click on the same
-         machine (or any empty click mid-connect) cancels. */
+      /* CONNECT MODE — the primary belt interaction (2026-07-05 UX reshape): click one MACHINE, then another, or DRAG from one to
+         the next (2026-12-21) — either way the path lays itself (oriented, hooked, junction-aware), wherever the two stand.
+         A second click on the same machine (or any empty click mid-connect) cancels. */
+      dropPickOff();   // a press elsewhere lets an unanswered picker go
       const pid = propAtEvent(ev);
       const pp = pid && station.propById(pid);
       if (pp && CONNECT_TYPES[pp.t]) {
@@ -5239,7 +5240,9 @@ const Build = (() => {
           const no = station.connectRefusal ? station.connectRefusal(pid, null) : null;
           if (no) { sfx('bad'); flashTip(ev, no.msg, false); return; }
           // (an OUTBOX arms a SEND TO: its one destination is another line's INBOX — never a belt)
-          connectFrom = pid; sfx('click'); flashTip(ev, pp.t === 'outbox' ? 'SEND TO — now click another line’s INBOX: each job that finishes cleanly here starts a job on it' : 'FROM ▸ ' + (propSpec(pp.t).label || pp.t).toUpperCase() + ' — now click a destination', true); return;
+          connectFrom = pid; sfx('click'); flashTip(ev, pp.t === 'outbox' ? 'SEND TO — now click another line’s INBOX: each job that finishes cleanly here starts a job on it' : 'FROM ▸ ' + (propSpec(pp.t).label || pp.t).toUpperCase() + ' — now click a destination', true);
+          // …and a press that goes on to DRAG is the belt itself: from this machine to wherever it is let go (onMove)
+          drag = { mode: 'beltaim', as: 'handbelt', propId: pid, start: w, cur: w, moved: false, cx: ev.clientX, cy: ev.clientY }; return;
         }
         if (connectFrom === pid) { connectFrom = null; hideTip(); return; }
         // the armed OUTBOX's second click on an INBOX: SEND TO (refused in its own words — this same line, a circle)
@@ -5254,7 +5257,8 @@ const Build = (() => {
         return;
       }
       if (connectFrom || connectTo) { connectFrom = null; connectTo = null; flashTip(ev, 'connect cancelled', false); return; }
-      drag = { mode: 'beltrun', start: w, cur: w, moved: false };
+      // pressed beside a machine, on a belt or on bare floor: BeltDrag says which belt this drag draws (beltdrag.js)
+      drag = Object.assign({ mode: 'beltaim', start: w, cur: w, moved: false, cx: ev.clientX, cy: ev.clientY }, BeltDrag.press(station, linksMemoed(), w.tx, w.ty));
     } else if (tool === 'prop') {
       drag = { mode: 'propstamp', start: w, cur: w, moved: false, cx: ev.clientX, cy: ev.clientY };   // cx/cy: a jitter is not a row
     } else if (tool === 'dupe') {
@@ -5305,19 +5309,18 @@ const Build = (() => {
     if (drag) {
       drag.forceMove = !!ev.shiftKey;
       if (w.tx !== drag.cur.tx || w.ty !== drag.cur.ty) { drag.moved = true; snapTick(drag.mode); }
-      // THE HAND: an UNSELECTED workflow machine dragged (Shift up) lays a belt to the pointer; a SELECTED one moves over open floor
-      // and lays the belt over another machine (the target decides); Shift, or any other prop, moves (SELECT MOVES, 10-11); the
-      // selected ROOM's floor dragged moves the room.
+      // A PIECE DRAGGED MOVES (2026-12-21) — selected or not, its belts following; belts are drawn with the BELT tool. The one belt a
+      // piece still lays: let go right on top of ANOTHER machine, where no move could end. The selected ROOM's floor moves the room.
       // A press becomes a gesture only once the pointer has travelled CLICK_SLOP screen px (repair 2026-10-11): a click or a tap
       // that drifts a pixel or two across a tile edge (a 2x2 BAY's middle seam, a belt's next tile, a machine's rim — common on
       // touch and zoomed out) stays a click — it never turns into a refused belt, THE SAME BELT or a PICK WHAT GOES HERE.
       const slipped = drag.cx == null || Math.hypot(ev.clientX - drag.cx, ev.clientY - drag.cy) >= CLICK_SLOP;
-      if(drag.mode==='selectpress'&&drag.moved&&slipped)drag.mode=(!drag.add&&!drag.sel&&beltSource(drag.propId))?'handbelt':'propmove';
-      /* ONE GESTURE, THE TARGET DECIDES (SELECT MOVES refine, 10-11 — make what people already try work): a SELECTED conveyor
-         machine dragged onto ANOTHER conveyor machine (or a belt the hand would merge into) is THE HAND's belt / SEND TO — its
-         ghost, its verdict, its commit — exactly as if it had not been selected; over open floor it stays a MOVE. Asked tile by
-         tile (selectedDragAims), so the ghost always says what letting go there does. Shift held = a move, always. */
-      if (drag.sel && !drag.add && (drag.mode === 'propmove' || drag.mode === 'handbelt')) drag.mode = selectedDragAims(drag, w, ev.shiftKey) ? 'handbelt' : 'propmove';
+      if(drag.mode==='selectpress'&&drag.moved&&slipped)drag.mode='propmove';
+      if(drag.mode==='beltaim'&&drag.moved&&slipped){drag.mode=drag.as;connectFrom=null;hideTip();}   // the BELT tool's press became a belt (its "now click a destination" goes)
+      /* THE TARGET DECIDES (10-11): a lone conveyor machine held over ANOTHER conveyor machine is THE HAND's belt / SEND TO — its ghost,
+         verdict and commit; anywhere else it is the MOVE. Asked tile by tile (selectedDragAims), so the ghost always says what letting
+         go there does. Shift held = a move, always. A BELT tool drag (drag.as) stays a belt. */
+      if (!drag.as && !drag.add && (drag.mode === 'propmove' || drag.mode === 'handbelt')) drag.mode = selectedDragAims(drag, w, ev.shiftKey) ? 'handbelt' : 'propmove';
       if (HAND_PLAN_MODES[drag.mode]) drag.handSeen = true;   // (it was a belt drag at some point: R's flip belongs to it — upCommit / releaseDrag use it up)
       if(drag.mode==='roompress'&&drag.moved&&slipped)drag.mode='move';
       if ((drag.mode === 'propmove' || drag.mode === 'groupmove' || drag.mode === 'move') && cv.style.cursor !== 'move') cv.style.cursor = 'move';   // a move carries the move cursor (onUp restores)
@@ -5360,8 +5363,8 @@ const Build = (() => {
     const d = drag; drag = null;
     setCursor();
     upCommit(d, ev);
-    // ...and AGAIN once the release has done its work: a click that just SELECTED the machine under the pointer turns its belt
-    // crosshair into the move cursor (a drag from it moves it now), a Shift+click that dropped it turns it back
+    // ...and AGAIN once the release has done its work: a click that just SELECTED the piece under the pointer turns the pointer into the
+    // move cursor, a Shift+click that dropped it turns it back
     if (!drag) setCursor();
   }
   function upCommit(d, ev) {
@@ -5382,7 +5385,7 @@ const Build = (() => {
     if (d.mode === 'move') return commitMove(d, ev);
     if (d.mode === 'propmove') return commitPropMove(d, ev);
     if (d.mode === 'propstamp') return commitPropStamp(d, ev);
-    if (d.mode === 'beltrun') return commitBeltRun(d, ev);
+    if (d.mode === 'beltaim') return clickBelt(d, ev);
     if (d.mode === 'paint') return commitPaint(d, ev);
     if (d.mode === 'reclaim') return commitReclaim(d, ev);
   }
@@ -5542,7 +5545,7 @@ const Build = (() => {
     setHint('Selected '+propLabel(p.t)+' · '+dragWords(p)+' · choose an action in the build kit');
   }
   // what a drag on the SELECTED piece does, in words (ONE GESTURE, THE TARGET DECIDES — a conveyor machine belts onto a machine)
-  const dragWords = p => CONNECT_TYPES[p.t] ? 'drag it onto another machine to belt them, onto open floor to move it' : 'drag it to move it';
+  const dragWords = p => CONNECT_TYPES[p.t] ? 'drag it to move it, its belts follow · BELT (B) connects it' : 'drag it to move it';
   /* THE SELECTED OBJECT, BESIDE THE LIBRARY (2026-10-01 build-mode upgrade). Selecting a placed prop used to REPLACE the whole Build
      Library with a column of keys, so placing the next thing meant deselecting first. It is now one compact card ABOVE the library —
      the object's own art and name, then its actions, each key wearing the keyboard shortcut that does the same thing (drag, R, M,
@@ -5564,7 +5567,7 @@ const Build = (() => {
     }
     const p=station&&station.propById(selectedPropId);host.hidden=!p;root.classList.toggle('has-selection',!!p);
     if(!p){host.replaceChildren();return;}
-    host.innerHTML='<div class="refit-sel-head"><span class="refit-sel-art" aria-hidden="true"></span><span class="refit-sel-name"><b>'+esc(propLabel(p.t))+'</b><small>'+p.w+' × '+p.h+(p.w*p.h===1?' tile':' tiles')+(canTurn(p.t)?' · facing '+FACE_WORD[(p.r|0)&3]:'')+(pressMovesSelection()?' · '+(CONNECT_TYPES[p.t]?'drag onto floor to move, onto a machine to belt':'drag it to move')+' · arrows nudge':'')+'</small></span>'
+    host.innerHTML='<div class="refit-sel-head"><span class="refit-sel-art" aria-hidden="true"></span><span class="refit-sel-name"><b>'+esc(propLabel(p.t))+'</b><small>'+p.w+' × '+p.h+(p.w*p.h===1?' tile':' tiles')+(canTurn(p.t)?' · facing '+FACE_WORD[(p.r|0)&3]:'')+(pressMovesSelection()?' · '+(CONNECT_TYPES[p.t]?'drag it to move it · BELT (B) connects it':'drag it to move')+' · arrows nudge':'')+'</small></span>'
       +'<button class="bb sm refit-sel-x" type="button" aria-label="Deselect" data-tip="Deselect · Esc">\u2715</button></div><div class="refit-selection-actions"></div>';
     propArtInto(host.querySelector('.refit-sel-art'),p);
     host.querySelector('.refit-sel-x').onclick=()=>{selectedPropId=null;renderSelection();setHint();sfx('click');};
@@ -6503,7 +6506,7 @@ const Build = (() => {
     }
     if (res && res.ok) renderEquipmentInfo(propType);
     if (res && res.ok && held && held.newLine) {   // NEW LINE (startNewLine): one INBOX, where they clicked — then the hand's way on
-      setHand(null, { silent: true });
+      setHand(null, { silent: true }); selectTool('belt', { keepKit: true, silent: true });   // BELT armed: the next drag is the line's first belt
       return feedback(res, ev, 'INBOX PLACED · DRAG FROM IT TO LAY YOUR LINE');
     }
     if (res && res.ok && isDisplay(propType)) {
@@ -6594,20 +6597,13 @@ const Build = (() => {
     if (note) lines.push(note);
     ghostBadge(t, lines, ok.length > 0, bb, note, true);
   }
-  function commitBeltRun(d, ev) {
-    // CLICK-ON-MACHINE WINS: connectable machines were consumed by the connect flow in onDown; a
-    // plain click on any OTHER machine (a desk, decor) inspects it instead of a 1-tile invalid run.
-    if (!d.moved) {
-      const exist = station.propAt(d.cur.tx, d.cur.ty);
-      const ep = exist && station.propById(exist);
-      if (ep) { onInspect(ep, ev); return; }
-    }
-    const res = station.placeBeltRun(d.start, d.cur);
-    if (res && res.ok && res.count) {
-      pushFlash([beltRunBox(d.start, d.cur)], false);
-      if (typeof Tutorial !== 'undefined' && Tutorial.onBeltPlaced) Tutorial.onBeltPlaced();   // first-touch coachmark: belts + ▸ PREVIEW
-    }
-    feedback(res, ev, res && res.dir ? ('belt → ' + res.dir) : 'belt');
+  // the BELT tool CLICKED, not dragged: a machine is armed already (onDown); a belt opens its card, any other piece is inspected
+  function clickBelt(d, ev) {
+    if (connectFrom) return;
+    const id = station.propAt(d.start.tx, d.start.ty), p = id && station.propById(id);
+    if (p) onInspect(p, ev);
+    else if (station.beltAt(d.start.tx, d.start.ty)) openBeltCard(d.start.tx, d.start.ty, ev);
+    else flashTip(ev, 'DRAG FROM ONE MACHINE TO THE NEXT — THE BELT LAYS ITSELF', true);
   }
   function moveDelta(d,p) {
     const dx = d.cur.tx - d.start.tx, dy = d.cur.ty - d.start.ty;
@@ -6765,22 +6761,18 @@ const Build = (() => {
                   (a machine, another belt — a MERGER there too — or empty floor and the same picker).
      Each is the model's own planner asked through a pure preview while you drag (memoized per edit, tile and corner — nothing
      is written until you let go, H9) and ONE transact when you do. The reason rides the pointer through the one-voice arbiter. */
-  const HAND_PLAN_MODES = { handbelt: 1, handbranch: 1, beltreshape: 1 };
+  const HAND_PLAN_MODES = { handbelt: 1, handbranch: 1, beltreshape: 1, beltrun: 1 };
   const beltSource = id => { const p = id && station.propById(id); return !!(p && CONNECT_TYPES[p.t]); };
   const isConveyorPiece = p => !!(p && CONNECT_TYPES[p.t]);
-  /* a drag of the SELECTED piece (onMove — ONE GESTURE, THE TARGET DECIDES): does the pointer stand on a target THE HAND takes?
-     Only for a lone conveyor machine (never a group, never furniture, never with Shift held). ANOTHER conveyor machine: always (a
-     move there could only overlap it). A belt tile: where the hand would MERGE into it (green) — except a 1x1 junction: its move onto
-     another line's belt is refused by moveProp (ON_BELT — it would take that line), so the plain MOVE ghost shows that reason.
-     Anything else — open floor, its own footprint — is the MOVE. */
+  /* a drag of a PIECE (onMove — THE TARGET DECIDES): would letting go here put it on top of another conveyor machine? Only for a lone
+     conveyor machine (never a group, never furniture, never with Shift held), and only where the move itself would land ON that
+     machine — a spot right beside it is a move. Belts under it never count: sliding a machine across a line moves it (2026-12-21). */
   function selectedDragAims(d, w, shift) {
-    if (shift || groupIds.length || !beltSource(d.propId)) return false;
+    if (shift || groupIds.includes(d.propId) || !beltSource(d.propId)) return false;
     const A = station.propById(d.propId), tid = station.propAt(w.tx, w.ty), T = tid && station.propById(tid);
-    if (!A) return false;
-    if (T) return T.id !== A.id && isConveyorPiece(T);
-    if (JUNCTION_TAG_TYPES[A.t] || !station.beltAt(w.tx, w.ty)) return false;
-    const plan = handPlan({ mode: 'handbelt', propId: A.id, moved: true, cur: { tx: w.tx, ty: w.ty } });   // (the same memo the ghost reads)
-    return !!(plan && plan.ok && plan.kind === 'merge');
+    if (!T || T.id === A.id || !isConveyorPiece(T)) return false;
+    const x = A.x + w.tx - d.start.tx, y = A.y + w.ty - d.start.ty;
+    return x < T.x + (T.w || 1) && x + (A.w || 1) > T.x && y < T.y + (T.h || 1) && y + (A.h || 1) > T.y;
   }
   let linksVer = 0, linksMemo = null;
   const linksMemoed = () => (linksVer === geoVer && linksMemo) ? linksMemo : (linksVer = geoVer, linksMemo = (station && station.links && station.links()) || []);
@@ -6808,7 +6800,7 @@ const Build = (() => {
   let handPvKey = '', handPvMemo = null;
   function handPlan(d, force) {
     if (!d || !d.moved || !station) return null;
-    const src = d.mode === 'beltreshape' ? 'l'+d.linkId : d.mode === 'handbranch' ? 'b' + d.from.x + ',' + d.from.y : 'p' + d.propId;
+    const src = d.mode === 'beltreshape' ? 'l'+d.linkId : d.mode === 'handbelt' ? 'p' + d.propId + (d.as || '') + (d.via ? d.via.x + ',' + d.via.y : '') : d.mode + d.from.x + ',' + d.from.y;
     const k = geoVer + '|' + src + '|' + d.cur.tx + ',' + d.cur.ty + '|' + (flipPref ? 1 : 0);
     if (k === handPvKey) return handPvMemo;
     // a reshape's verdict is a probe copy + a route compile: asked once the pointer rests (or at the release), never per tile crossed
@@ -6818,9 +6810,20 @@ const Build = (() => {
     handPvKey = k; handPvMemo = plan;
     return plan;
   }
+  // a belt drawn from bare floor, or on from a loose belt: into the machine it is let go at, else to that tile
+  function runPlan(from, T, tile, o) {
+    if (T && !isConveyorPiece(T)) return { ok: false, to: T, why: 'BELTS RUN BETWEEN CONVEYOR MACHINES' };
+    if (!T && BeltDrag.beltAt(linksMemoed(), tile.x, tile.y)) return { ok: false, why: 'DRAG FROM A MACHINE TO JOIN THIS BELT' };
+    const ro = T ? Object.assign({}, o, { toId: T.id }) : o, pv = station.previewRun(from, tile, ro);
+    if (!pv.ok) return { ok: false, to: T, why: refusalWords(pv) };
+    return { ok: true, kind: 'run', from, to: T, o: ro, path: pv.path, why: T ? 'BELT INTO ' + mName(T.id) : pv.path.length + ' BELTS · END AT A MACHINE TO CONNECT IT' };
+  }
   function planHandGesture(d, tx, ty) {
     const o = { flip: flipPref }, tile = { x: tx, y: ty };
-    const pid = station.propAt(tx, ty), T = pid && station.propById(pid);
+    // (a BELT tool drag takes the machine it is let go ON or BESIDE; a piece held over a machine only the one under it)
+    const pid = station.propAt(tx, ty), branch = d.mode === 'handbranch', near = (d.as || (branch && !station.beltAt(tx, ty))) && BeltDrag.target(station, linksMemoed(), tx, ty, d.propId);
+    const T = pid ? station.propById(pid) : near && (!branch || station.previewBranch(d.from, near.id, o).ok) ? near : null;   // (a branch let go beside a machine it cannot join is on bare floor)
+    if (d.mode === 'beltrun') return tx === d.from.x && ty === d.from.y ? null : runPlan(d.from, T, tile, o);
     if(d.mode==='beltreshape'){const pv=station.canReshapeLink(d.linkId,tx,ty,o);return pv.ok?{ok:true,kind:'reshape',link:d.linkId,path:pv.path,why:'RESHAPE BELT THROUGH HERE · R FLIPS THE CORNER'}:{ok:false,why:refusalWords(pv)};}
     if (d.mode === 'handbranch') {
       const F = d.from;
@@ -6855,20 +6858,21 @@ const Build = (() => {
       }
       if (exit && exit.to.prop === T.id) return { ok: false, to: T, why: 'ALREADY CONNECTED' };
       if (exit && T.t !== 'intake' && A.t !== 'outbox') {
-        const pv = station.previewRelink(exit.id, T.id, o);
-        return pv.ok ? { ok: true, kind: 'reroute', link: exit.id, to: T, path: pv.path, why: 'RE-ROUTE · HAND TO ' + mName(T.id) + ' INSTEAD OF ' + mName(exit.to.prop) }
+        const pv = BeltDrag.through(v => station.previewRelink(exit.id, T.id, v), o, d.via);
+        return pv.ok ? { ok: true, kind: 'reroute', o: pv.o, link: exit.id, to: T, path: pv.path, why: 'RE-ROUTE · HAND TO ' + mName(T.id) + ' INSTEAD OF ' + mName(exit.to.prop) }
           : { ok: false, to: T, why: refusalWords(pv) };
       }
       if (linksMemoed().some(l => l.from.prop === A.id && l.to.prop === T.id)) return { ok: false, to: T, why: 'ALREADY CONNECTED' };
-      const pv = station.previewBelt(A.id, T.id, o);
+      const pv = BeltDrag.through(v => station.previewBelt(A.id, T.id, v), o, d.via);
       const fed = (T.t === 'bay' || T.t === 'outbox') && linksMemoed().some(l => l.to.prop === T.id);
-      return pv.ok ? { ok: true, kind: 'connect', to: T, path: pv.path, why: (fed ? 'JOIN ' + mName(T.id) + '’S INPUT' : 'CONNECT TO ' + mName(T.id)) }
+      return pv.ok ? { ok: true, kind: 'connect', o: pv.o, to: T, path: pv.path, why: (fed ? 'JOIN ' + mName(T.id) + '’S INPUT' : 'CONNECT TO ' + mName(T.id)) }
         : { ok: false, to: T, why: refusalWords(pv) };
     }
-    if (A.t !== 'outbox' && exit) return { ok: false, why: 'THIS ' + propLabel(A.t) + ' ALREADY HANDS WORK ON — DRAG FROM ITS BELT TO BRANCH IT · CLICK IT FIRST TO MOVE IT' };
+    if (d.via && A.t !== 'outbox' && !station.beltAt(tx, ty)) return runPlan(d.via, null, tile, o);   // drawn out from beside it, onto bare floor
+    if (A.t !== 'outbox' && exit) return { ok: false, why: 'THIS ' + propLabel(A.t) + ' ALREADY HANDS WORK ON — LET GO ON A MACHINE TO RE-ROUTE IT · DRAG ITS BELT TO BRANCH IT' };
     const pv = station.previewBeltTo(A.id, tile, o);
     if (pv.mode === 'merge') return pv.ok ? { ok: true, kind: 'merge', path: pv.path, junctions: [{ t: 'merger', x: tx, y: ty }], why: 'MERGE INTO THIS BELT · A MERGER GOES HERE' } : { ok: false, why: refusalWords(pv) };
-    return pv.ok ? { ok: true, kind: 'floor', path: pv.path, why: 'LET GO TO PICK WHAT GOES HERE' } : { ok: false, why: refusalWords(pv) + (!d.sel ? ' · CLICK IT FIRST TO MOVE IT' : '') };
+    return pv.ok ? { ok: true, kind: 'floor', path: pv.path, why: 'LET GO TO PICK WHAT GOES HERE' } : { ok: false, why: refusalWords(pv) };
   }
   // R mid-drag: the corner turns the other way (where two shortest routes exist) — the preview re-asks, the commit lays the same
   function flipCorner() {
@@ -6883,10 +6887,11 @@ const Build = (() => {
     // the next, unrelated drag silently routed the flipped way with CORNER still lit)
     if (!plan) { flipPref = false; paintHandKeys(); return; }                                   // let go where it started: nothing happened
     if (!plan.ok) { sfx('bad'); flashTip(ev, plan.why, false); flipPref = false; paintHandKeys(); return; }
-    const o = { flip: flipPref }, tile = { x: d.cur.tx, y: d.cur.ty };
+    const o = plan.o || { flip: flipPref }, tile = { x: d.cur.tx, y: d.cur.ty };   // (plan.o: the options the ghost's belt was made with)
     if (plan.kind === 'floor' || plan.kind === 'branchfloor') { openDropPick(d, plan, tile, ev); flipPref = false; paintHandKeys(); return; }   // (the picker keeps the corner it was shown with)
     let res = null, msg = '';
     if (plan.kind === 'reshape') { res=station.reshapeLink(plan.link,tile.x,tile.y,o); msg='RESHAPED BELT · SAME MACHINES · CTRL+Z'; }
+    else if (plan.kind === 'run') { res = station.layRun(plan.from, tile, o); msg = plan.to ? 'BELT LAID INTO ' + mName(plan.to.id) : 'BELT LAID · DRAG ON FROM ITS END'; }
     else if (plan.kind === 'connect') { res = station.connectBelt(d.propId, plan.to.id, o); msg = 'CONNECTED TO ' + mName(plan.to.id) + (res && res.count ? ' · ' + res.count + ' BELTS' : ''); }
     else if (plan.kind === 'reroute') { res = station.relinkTo(plan.link, plan.to.id, o); msg = 'RE-ROUTED · NOW HANDS TO ' + mName(plan.to.id); }
     else if (plan.kind === 'send') { res = station.setSendTo(d.propId, plan.to.id); msg = 'SENDS EVERY RESULT TO ' + mName(plan.to.id); }
@@ -6925,7 +6930,7 @@ const Build = (() => {
     dropPick = null; renderSelection(); setHint();
     if (res && res.ok) {
       const newId = res.made || res.id, np = newId && station.propById(newId);
-      sfx('chime'); flashTip(at, propLabel(t) + ' PLACED AND CONNECTED' + (t === 'bay' ? ' · CLICK IT TO CREW IT' : ''), true);
+      sfx('chime'); flashTip(at, propLabel(t) + ' PLACED AND CONNECTED' + (t !== 'bay' ? '' : tool === 'belt' ? ' · DRAG ON FROM IT' : ' · CLICK IT TO CREW IT'), true);
       const laid = newId && (station.links() || []).find(l => l.to && l.to.prop === newId);   // the belt it really got (never the stand-in's route)
       pushFlash(pathRects(laid ? laid.path : dp.path).concat(np ? [{ x1: np.x, y1: np.y, x2: np.x + np.w - 1, y2: np.y + np.h - 1 }] : []), false);
       if (np) landProps([np.id]);
@@ -7238,6 +7243,7 @@ const Build = (() => {
     // Both are no-ops with a reason on art that cannot turn/flip.
     if (ev.key === 'r' || ev.key === 'R') { ev.preventDefault(); turnUnderCursor(ev.shiftKey ? -1 : 1); return; }
     if (ev.key === 'm' || ev.key === 'M') { ev.preventDefault(); flipUnderCursor(); return; }
+    if ((ev.key === 'b' || ev.key === 'B') && !(ev.ctrlKey || ev.metaKey || ev.altKey)) { ev.preventDefault(); toggleBelt(); return; }
     if ((ev.ctrlKey || ev.metaKey) && (ev.key === 'a' || ev.key === 'A') && tool === 'select') { ev.preventDefault(); selectAllProps(orientEv()); return; }
     // a selected ROOM: Delete twice deletes it (everything on it goes, one Undo brings it back), the arrows nudge it (Shift: five)
     if (selectedRoomId && tool === 'select') {
@@ -7306,17 +7312,6 @@ const Build = (() => {
     const x1 = dx < 0 ? a.tx - w : a.tx, x2 = dx < 0 ? a.tx : a.tx + w;
     return { x1, y1: Math.min(a.ty, b.ty), x2, y2: Math.max(a.ty, b.ty) };
   }
-  // a belt run is a single-tile-wide line along the dominant drag axis; returns {rect, dir}
-  function beltRun(a, b) {
-    const dx = b.tx - a.tx, dy = b.ty - a.ty;
-    const horiz = Math.abs(dx) >= Math.abs(dy);
-    const dir = horiz ? (dx >= 0 ? 'E' : 'W') : (dy >= 0 ? 'S' : 'N');
-    const rect = horiz ? { x1: Math.min(a.tx, b.tx), y1: a.ty, x2: Math.max(a.tx, b.tx), y2: a.ty }
-                       : { x1: a.tx, y1: Math.min(a.ty, b.ty), x2: a.tx, y2: Math.max(a.ty, b.ty) };
-    return { rect, dir };
-  }
-  function beltRunBox(a, b) { return beltRun(a, b).rect; }
-
   /* ---------- SNAP FLUSH (2026-08-10) ----------
      Andrew's own station, read out of his save: EIGHT rooms, and not one pair of them touching —
      r5/r6/r7/r8 sit ONE tile off r1, r3 two, r9 three. The seam classifier finds 0 open joins, so
@@ -7520,10 +7515,6 @@ const Build = (() => {
       const rect = snapFit((tool === 'hall') ? laneRect(drag.start, drag.cur) : norm(drag.start, drag.cur), { resize: true });
       const v = (tool === 'hall') ? station.canPlaceHallway([rect]) : station.canPlaceRoom([rect], kind);
       return { rects: [rect], v, kind: tool };
-    }
-    if (drag.mode === 'beltrun') {
-      const br = beltRun(drag.start, drag.cur);
-      return { rects: [br.rect], v: station.canPlaceBeltRun(drag.start, drag.cur), belt: true, dir: br.dir };
     }
     if (drag.mode === 'propstamp') {
       const row = rowSpots(drag);
@@ -9437,30 +9428,16 @@ const Build = (() => {
       if(preview)drawPropSelection(preview,t,line);
       else for (const r of g.rects) ghostReticle(t, r, line);
     }
-    // belt: draw flow arrows along the run so the direction reads at a glance
-    if (g.belt) {
-      const V = { E: [1, 0], W: [-1, 0], S: [0, 1], N: [0, -1] }[g.dir];
-      ctx.strokeStyle = line; ctx.lineWidth = 1.5 / zoom;
-      const rr = g.rects[0];
-      for (let x = rr.x1; x <= rr.x2; x++) for (let y = rr.y1; y <= rr.y2; y++) {
-        const cx = (x + 0.5) * t, cy = (y + 0.5) * t, a = t * 0.22;
-        ctx.beginPath();
-        if (V[0]) { ctx.moveTo(cx - a * V[0], cy - a); ctx.lineTo(cx + a * V[0], cy); ctx.lineTo(cx - a * V[0], cy + a); }
-        else { ctx.moveTo(cx - a, cy - a * V[1]); ctx.lineTo(cx, cy + a * V[1]); ctx.lineTo(cx + a, cy - a * V[1]); }
-        ctx.stroke();
-      }
-    }
     // live readout, pinned to the ghost: the dimensions you are drawing, and — when the model says
     // no — the reason on its own line right under them. (Was a DOM tip trailing into a screen corner.)
     const r0 = g.rects[0], w = r0.x2 - r0.x1 + 1, h = r0.y2 - r0.y1 + 1;
-    let dims = g.belt ? ('BELT ' + g.dir + ' · ' + Math.max(w, h) + ' LONG')
-      : (hand && g.kind === 'prop' && g.stamp) ? propLabel(propType)   // THE HAND: what is held, not its footprint
+    let dims = (hand && g.kind === 'prop' && g.stamp) ? propLabel(propType)   // THE HAND: what is held, not its footprint
       : g.kind === 'line' ? (String(g.label || '').toUpperCase() + (ok ? ' — CLICK TO PLACE' : g.laid ? ' — CLICK TO LAY IT OUT HERE' : ''))   // a red ghost invites the click only when the line fits laid out (2026-09-27 audit B1; phase E)
       : g.move ? ('MOVE ' + (g.dx >= 0 ? '+' : '') + g.dx + ', ' + (g.dy >= 0 ? '+' : '') + g.dy)
       : (tool === 'hall' ? (Math.max(w, h) + ' LONG × ' + Math.min(w, h) + ' WIDE') : (w + ' × ' + h));
     const lines = [dims];
     // a sized footprint also gets its area — "how much floor is this?" is the other question a drag asks
-    if (!g.belt && !g.move && g.kind !== 'line' && w * h > 1) lines[0] = dims + '   ' + (w * h) + ' TILES';
+    if (!g.move && g.kind !== 'line' && w * h > 1) lines[0] = dims + '   ' + (w * h) + ' TILES';
     // (a line that fits laid out: the drawn shape will not go here, but the click lays the same line out round what stands here)
     if (!ok) lines.push(g.kind === 'line' && g.laid ? 'THE DRAWN SHAPE DOES NOT FIT HERE — IT WILL BE LAID OUT TO FIT' : ((footprint && footprint.msg) || placementReason(g)).toUpperCase());
     else if (g.kind === 'room' && !g.stamp) lines.push('RELEASE TO BUILD');

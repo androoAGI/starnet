@@ -14,6 +14,8 @@ const MODEL='workflows/model';
 (async()=>{
   const fake=await model(MODEL,b=>{
     const input=JSON.stringify(b.messages.filter(m=>m.role==='user'));
+    if(input.includes('WRITE IT LONG')){const n=Math.min(4000,b.max_tokens||4000);return {text:Array(n).fill('word').join(' '),finish:n<4000?'length':'stop'};}
+    if(input.includes('BREAK OFF'))return {text:'Half an',finish:'length'};
     const all=JSON.stringify(b.messages);
     if(all.includes('Coach the user'))return {text:'COACH-ONLY direction.'};
     if(all.includes('Write only the proposed'))return {text:'List two colors.'};
@@ -91,6 +93,11 @@ const MODEL='workflows/model';
     const rest=await ok({...cont,previous:retry.out});
     assert.equal(rest.out,'Checked.');
     assert.equal(fake.seen.length,used+5);
+    // An answer of 4,000 tokens comes back whole, and one that ended early comes back with the reason (0.17 review D2).
+    const long=await ok({...base,op:'try',instruction:'WRITE IT LONG'});
+    assert.deepEqual([long.out.split(' ').length,long.cut],[4000,undefined]);
+    const half=await ok({...base,op:'try',instruction:'BREAK OFF'});
+    assert.deepEqual([half.out,half.cut],['Half an','This reply was cut short: it reached its length limit. Ask for a shorter answer.']);
     assert.deepEqual(await snapshot(),before);
     console.log('Improve: scheduled source, exact handoff, coaching, cold test, isolated retry and downstream preview checked.');
   } finally { await server.dispose();await fake.close(); }

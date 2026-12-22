@@ -85,6 +85,22 @@ const merge = (station, base, mine) => SaveMerge.merge(station, mine, Core.merge
   A.eq([r.overrode.length, r.lost.length], [0, 0], 'merge: nothing overridden, nothing lost');
 }
 
+// ---- a workflow's steps are one ordered list of at most six: two windows' edits never make a third list ----
+{
+  const id = 'wf_' + 'a'.repeat(24), step = (n, text) => ({ id: id + '_d' + n, aid: 'c1', text });
+  const base = station0();
+  base.station.meta = { workflows: [{ id, room: 'r1', name: 'Posts', mode: 'saved', tasks: [0, 1, 2, 3, 4].map(n => step(n, 'Step ' + n)) }] };
+  const flow = doc => doc.station.meta.workflows[0];
+  const station = clone(base), mine = clone(base);
+  flow(station).tasks.push(step('0a1b2c3d', 'Added in the other window')); flow(station).name = 'Posters';
+  flow(mine).tasks.push(step('4e5f6071', 'Added in this window'));
+  const r = merge(station, base, mine);
+  A.eq(flow(r.doc).tasks, flow(mine).tasks, 'steps: both windows added a sixth — the list saved now is kept whole, never seven steps');
+  A.eq(flow(r.doc).name, 'Posters', 'steps: the other window\'s rename stays');
+  A.ok(r.overrode.some(at => /workflows.*tasks/.test(at)), 'steps: counted as overrode');
+  A.ok(require('../frontend/app/pipeline.js').workflowRows(r.doc.station.meta.workflows).length === 1, 'steps: the merged workflow still opens in Work');
+}
+
 // ---- both changed one field: this window's (the newest edit) wins, counted; counters keep both; stamps the later ----
 {
   const base = station0();

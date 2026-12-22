@@ -22,6 +22,7 @@
 
 const { note } = require('../failopen.js');
 
+const { TaskIntent } = require('../../frontend/app/fork.js');
 const REMOTE_DECISIONS = new Set(['once', 'session', 'deny']);
 
 function makeApprovals(deps) {
@@ -88,11 +89,13 @@ function makeApprovals(deps) {
   }
 
   function reply(runId, promptId, text) {
-    const t = String(text == null ? '' : text).trim().slice(0, 4000);
+    const t = String(text == null ? '' : text).trim();
     if (!t) return { ok: false, error: 'the answer is empty' };
     const e = open.get(keyOf(runId, promptId));
     if (!e) return { ok: false, error: 'that question was already answered or has expired' };
     if (e.tool !== 'brief.ask') return { ok: false, error: 'this is an approval — approve or deny it' };
+    const issue = TaskIntent.answerIssue(t);
+    if (issue) return { ok: false, error: issue };
     take(runId, promptId);
     try { e.finish({ __clarify: true, text: t }); } catch (err) { note('remote.approvals.finishReply', err); }
     return { ok: true };

@@ -129,7 +129,7 @@ const { note: failNote } = require('../failopen.js');
     const root = opts.root;
     const now = typeof opts.now === 'function' ? opts.now : () => 0;
     if (!fs || !path || !root) {
-      return { writePackage() {}, hydrate(skill) { return skill; }, packageDir() { return ''; }, renderSkillMd, parseFrontmatter, splitRendered };
+      return { writePackage() {}, hydrate(skill) { return skill; }, unchanged() { return true; }, packageDir() { return ''; }, renderSkillMd, parseFrontmatter, splitRendered };
     }
     function packageDir(skill) {
       return path.join(root, safeSegment(skill.agentId || 'agent'), safeSegment(skill.id || skill.name || 'skill'));
@@ -233,19 +233,31 @@ const { note: failNote } = require('../failopen.js');
        store's character caps in any UTF-8 width). A package over them is not this skill's package: returns null and
        hydrate() keeps the stored record. */
     const DISK_MAX_FILES = 64, DISK_MAX_FILE_BYTES = 1024 * 1024, DISK_MAX_TOTAL_BYTES = 4 * 1024 * 1024;
-    function readSupportFiles(dir) {
+    /* WHAT A READ LOOKED AT, for a list that is asked all day (skillstore.js digestAccessible). hydrate(skill, seen) notes every folder and
+       file it looks at, each as it was just before; unchanged(seen) asks for their dates and sizes again and opens nothing. A folder's own
+       date covers what is added to it, removed or renamed. A read that failed on the way is noted as '', which nothing matches. */
+    function markOf(p) {
+      try {
+        const st = fs.lstatSync(p, { throwIfNoEntry: false });
+        return st ? [st.ino, st.nlink, st.size, st.mtimeMs, st.ctimeMs].join(':') : 'none';
+      } catch (e) { return 'error:' + ((e && e.code) || ''); }
+    }
+    function unchanged(seen) { return Array.isArray(seen) && seen.every(([p, mark]) => markOf(p) === mark); }
+    function readSupportFiles(dir, note) {
       const out = [];
       let total = 0;
       for (const sd of SUPPORT_DIRS) {
         const base = path.join(dir, sd);
         if (!fs.existsSync(base)) continue;
+        note(base);
         // The support folder itself may be a link (a symlink, or a Windows junction): never walk into it.
         try { if (fs.lstatSync(base).isSymbolicLink() || !insideRoot(base)) continue; } catch (_) { continue; }
         const stack = [base];
         while (stack.length) {
           const cur = stack.pop();
           let entries = [];
-          try { entries = fs.readdirSync(cur, { withFileTypes: true }); } catch (_) { continue; }
+          if (cur !== base) note(cur);
+          try { entries = fs.readdirSync(cur, { withFileTypes: true }); } catch (_) { note(cur, ''); continue; }
           for (const ent of entries) {
             const full = path.join(cur, ent.name);
             // A symlink inside the package is skipped, never followed: hydrate() feeds these bytes
@@ -257,6 +269,7 @@ const { note: failNote } = require('../failopen.js');
               const rel = path.relative(dir, full).replace(/\\/g, '/');
               const p = supportPath(rel);
               if (!p) continue;
+              note(full);
               // A hardlinked file also lives somewhere else on disk; this module never writes one, so it is skipped.
               let st = null; try { st = fs.lstatSync(full); } catch (_) { continue; }
               if (st.nlink > 1) continue;
@@ -293,10 +306,12 @@ const { note: failNote } = require('../failopen.js');
       }
       return out;
     }
-    function hydrate(skill) {
+    function hydrate(skill, seen) {
       if (!skill) return skill;
       const dir = skill.state === 'archived' ? archiveDir(skill) : packageDir(skill);
       const md = path.join(dir, 'SKILL.md');
+      const note = (p, mark) => { if (seen) seen.push([p, mark === undefined ? markOf(p) : mark]); };
+      note(dir); note(md);
       if (!fs.existsSync(md)) return skill;
       if (!insideRoot(md)) return skill;   // same law as the write side: a redirected package is not this skill's package
       /* AN UNTOUCHED INSTALL IS ITS RECORD. writePackage wrote packageFiles' exact bytes, and the record's body and files
@@ -305,9 +320,9 @@ const { note: failNote } = require('../failopen.js');
          install) digested to something no approval of what the Commander read could match. */
       if (sealed(skill)) return Object.assign({}, skill, { packagePath: dir });
       let parsed = null;
-      try { parsed = parseFrontmatter(fs.readFileSync(md, 'utf8')); } catch (e) { failNote('skills.package.hydrate', e); }
-      const disk = readSupportFiles(dir);
-      if (!disk) return skill;   // over the disk limits, or unreadable (readSupportFiles): keep the stored record
+      try { parsed = parseFrontmatter(fs.readFileSync(md, 'utf8')); } catch (e) { note(md, ''); failNote('skills.package.hydrate', e); }
+      const disk = readSupportFiles(dir, note);
+      if (!disk) { note(dir, ''); return skill; }   // over the disk limits, or unreadable (readSupportFiles): keep the stored record
       const out = Object.assign({}, skill);
       if (parsed) {
         out.description = parsed.meta.description || out.description || out.summary || '';
@@ -360,7 +375,7 @@ const { note: failNote } = require('../failopen.js');
       if (!insideRoot(file) || !fs.existsSync(file)) throw new Error('no such offline generation');
       return packageFormat.fromEnvelope(fs.readFileSync(file, 'utf8'));
     }
-    return { writePackage, hydrate, packageDir, archiveDir, renderSkillMd, parseFrontmatter, splitRendered, supportPath, snapshot, generations, readGeneration };
+    return { writePackage, hydrate, unchanged, packageDir, archiveDir, renderSkillMd, parseFrontmatter, splitRendered, supportPath, snapshot, generations, readGeneration };
   }
 
   return { makePackageStore, renderSkillMd, parseFrontmatter, splitRendered, supportPath, safeSegment, SUPPORT_DIRS };

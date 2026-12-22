@@ -92,13 +92,15 @@
 <p>Agents ship with a broad real-tool belt. Everything an agent can reach outside its own
 reasoning belongs to one of <b>eight capability families</b>, and every family is gated by the
 station's capability model (<a href="station.html">object = capability</a>) — you grant it by
-placing the gear, and you can revoke it the same way.</p>
+placing the gear, and you can revoke it the same way. <b>CONNECT &rsaquo; ABILITIES &rsaquo; TOOLS</b> lists all eight for
+the agent you pick, says what is missing, and has one switch per family for the whole crew. An agent with
+<a href="guides/crew.html#crew-access">FULL ACCESS</a> has them without the gear.</p>
 <table>
 <tr><th>Family</th><th>What it grants</th></tr>
 <tr><td><b>Web &amp; browser</b></td><td>Search the web, fetch pages, and drive a real browser — navigate, read, click, type.</td></tr>
 <tr><td><b>File cabinet</b></td><td>Read, search, and write files in the agent's workspace.</td></tr>
 <tr><td><b>Workbench</b></td><td>Run shell commands and verify code — the code-execution bench.</td></tr>
-<tr><td><b>Task delegation</b></td><td>Delegate subtasks to summoned crew, summon new agents, and schedule routines.</td></tr>
+<tr><td><b>Task delegation</b></td><td>Delegate subtasks to summoned crew, summon new agents, and set up schedules.</td></tr>
 <tr><td><b>Comms relay</b></td><td>Send a message out to a connected chat — only chats someone already opened with this station.</td></tr>
 <tr><td><b>Media studio</b></td><td>Generate images, analyse images, record voice clips, and cut DaVinci Resolve timelines — on the keys the agent already uses.</td></tr>
 <tr><td><b>Memory notebook</b></td><td>The agent's private memory and saved skills.</td></tr>
@@ -108,12 +110,11 @@ placing the gear, and you can revoke it the same way.</p>
 <h2 id="browsing-that-actually-browses">Browsing that actually browses</h2>
 <p>The web family is not just a search box. An agent can run a search, fetch a page, and then
 <b>drive a real browser</b> against it — navigating, reading the rendered page, clicking, and
-typing. When a page is unreachable or throws up a challenge, the agent reports that as the
-result rather than inventing a plausible summary of a page it never loaded; a 403 or a 404 is
-an answer, not a hidden failure.</p>
-<p>When a site genuinely requires a login, the agent can't and won't ask you for the password.
-It asks the station to open a <b>visible browser window</b> and you sign in yourself — your
-password is typed into real Chrome and never passes through the agent or the model. The
+typing. When a page can't be reached or shows a challenge, the agent is told exactly that: the 403,
+the 404 or the challenge comes back as its result, not an empty page.</p>
+<p>When a site genuinely requires a login, the agent doesn't need your password.
+It asks to open a <b>visible browser window</b>. Press <b>Open login window</b>, sign in yourself, then press
+<b>Done &mdash; I've logged in</b>. Your password goes into a real browser and never passes through the agent or the model. The
 resulting cookies live in the station's browser profile, so later runs stay signed in without
 ever having handled your credentials.</p>
 
@@ -128,24 +129,23 @@ isolated cell, keeps connector secrets out of process arguments, and never falls
 server directly on your host. If no real Safe Cell agent exists, the local-server route is unavailable
 rather than pretending the process is isolated.</p>
 <div class="callout"><b>Connecting a specific service?</b> <a href="connect-a-platform.html">CONNECT A
-PLATFORM</a> walks the whole decision end to end — which of the two routes applies, how a key is stored
+PLATFORM</a> walks the whole decision end to end — which route applies, how a key is stored
 and substituted without the model ever seeing it, unattended use, and what each failure message means.</div>
 
 <h2 id="messaging-channels">Messaging channels</h2>
 <p>Connect <b>Telegram</b>, <b>Discord</b>, <b>Slack</b>, <b>Matrix</b>, or <b>Signal</b> and your
-agents can report to you — and take tasking from you — where you already are. Scheduled and
-Autonomy runs can deliver their results straight to a channel. Matrix talks to whatever
+agents can report to you — and take tasking from you — where you already are. Schedules and
+away work can deliver their results straight to a channel. Matrix talks to whatever
 homeserver you point it at, and Signal talks to a signal-cli bridge you run yourself; StarNet
 never picks the server for you.</p>
 <p>Outbound messages are a capability like any other: an agent can only write to a chat someone
 has <b>already opened with this station</b>, never to an arbitrary address it decides on.</p>
 
 <h2 id="telegram-as-a-remote-control">Telegram as a remote control</h2>
-<p>Telegram goes further than notifications. From your phone you can hold a real threaded
-conversation with a specific agent, start and steer runs, answer an approval an agent is
-waiting on, and orchestrate the crew — the same command surface as COMMS, reachable when you're
-nowhere near the machine. The station is still doing the work locally; Telegram is just the
-window you're looking through.</p>
+<p>Telegram goes further than notifications. From your phone you can hold a real conversation
+with one agent, switch to another with <b>/talk</b>, and start or <b>/stop</b> work. Send <b>/approvals on</b> and an agent
+that needs your permission asks you right there, with buttons. <b>/help</b> lists every command. The station is still
+doing the work locally; Telegram is just the window you're looking through.</p>
 
 <h2 id="harness-interop">Harness interop</h2>
 <p>Already run Claude Code, or another agent harness? StarNet exposes an <b>MCP stdio bridge</b>
@@ -154,9 +154,11 @@ StarNet agents can sit alongside the harnesses you already use instead of replac
 Your station becomes shared infrastructure, not another silo.</p>
 
 <h2 id="local-by-default">Local by default</h2>
-<p>Every connector and channel is opt-in. The default station touches the network only for the
-model provider you configured and the update check (<b>AUTO-CHECK FOR UPDATES</b>, on by default); anything wider is a grant you made on purpose and can revoke in
-Settings.</p>
+<p>Every connector and channel is opt-in. On its own, a new station contacts the model provider you
+configured and the update check (<b>AUTO-CHECK FOR UPDATES</b>, on by default). When it starts, it also reads two public
+lists of models and prices, from models.dev and OpenRouter, and asks Microsoft's free voice service to say one fixed test
+phrase. Opening the model list loads StarNet's ratings. The lists, the voice test and the ratings carry none of your work.
+Anything wider is a grant you made on purpose and can take back in <b>CONNECT</b>.</p>
 
 <nav class="doc-pager" aria-label="More in Connect your tools"><a class="pg prev" href="guides/channels.html"><span class="pg-k">&larr; PREVIOUS</span><span class="pg-t">Messaging channels</span></a><a class="pg next" href="migrating.html"><span class="pg-k">NEXT &rarr;</span><span class="pg-t">From OpenClaw or Hermes</span></a></nav>
   </main>

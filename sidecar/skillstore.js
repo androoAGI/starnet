@@ -959,31 +959,35 @@
       const s = str(root).trim().replace(/\\/g, '/').replace(/\/+$/, '');
       return /^[A-Za-z]:\//.test(s) ? s.toLowerCase() : s;
     }
-    function isAccessible(s, agentId, projectRoot) {
+    function isAccessible(s, agentId, o) {
       if (s.scope === 'station') return true;
-      if (s.scope === 'project') return !!projectKey(projectRoot) && projectKey(projectRoot) === projectKey(s.projectRoot);
+      if (s.scope === 'project') { const root = projectKey(o.projectRoot); return !!root && root === projectKey(s.projectRoot); }
       return s.agentId === str(agentId);
     }
-    function listAccessible(agentId, options) {
-      const o = options || {};
-      const rows = Array.from(latest.values()).filter(s => isAccessible(s, agentId, o.projectRoot)
-        && (o.includeArchived || s.state !== 'archived')).map(s => projectSkill(s, false));
+    // the records an agent may read, and its own pending-only proposals; `named` asks for one name before anything is projected
+    function accessibleRows(agentId, o, named) {
+      const rows = Array.from(latest.values()).filter(s => (!named || named(s)) && (o.includeArchived || s.state !== 'archived') && isAccessible(s, agentId, o));
       // A pending-only name is discoverable only by its owner. Its unapproved summary,
       // prerequisites and support files never enter a foreground index or tool response.
       if (o.includePending !== false) for (const row of candidateRows.values()) {
         if (row.agentId !== str(agentId) || row.status !== 'pending' || latest.has(keyOf(row.agentId, row.name))) continue;
-        rows.push({ id: row.skill.id, agentId: row.agentId, name: row.name, state: 'active', scope: 'agent',
-          pendingCandidate: true, candidateId: row.candidateId, guardAction: 'ask', summary: '', files: [] });
+        const proposal = { id: row.skill.id, agentId: row.agentId, name: row.name, state: 'active', scope: 'agent',
+          pendingCandidate: true, candidateId: row.candidateId, guardAction: 'ask', summary: '', files: [] };
+        if (!named || named(proposal)) rows.push(proposal);
       }
+      return rows;
+    }
+    function listAccessible(agentId, options) {
+      const rows = accessibleRows(agentId, options || {}).map(s => (s.pendingCandidate ? s : projectSkill(s, false)));
       // Own skills first; inside each group mine()'s order (pinned, then most recently updated, then name), so a
       // budget-capped index or a paged skill.list drops the stale skills, not the alphabetically late ones.
       return rows.sort((a, b) => (Number(b.agentId === str(agentId)) - Number(a.agentId === str(agentId)))
         || (!!b.pinned - !!a.pinned) || ((b.updatedAt || 0) - (a.updatedAt || 0)) || a.name.localeCompare(b.name));
     }
-    function viewAccessible(agentId, target, options) {
-      const o = options || {};
-      let matches = listAccessible(agentId, o).filter(s => (!o.ownerAgentId || s.agentId === str(o.ownerAgentId))
-        && (s.id === str(target) || s.name.toLowerCase() === str(target).toLowerCase()));
+    // the one record a name or id means to an agent (its own proposal when nothing else goes by it), or null
+    function matchAccessible(agentId, target, o) {
+      const id = str(target), name = id.toLowerCase();
+      let matches = accessibleRows(agentId, o, s => (!o.ownerAgentId || s.agentId === str(o.ownerAgentId)) && (s.id === id || s.name.toLowerCase() === name));
       if (!o.ownerAgentId && matches.some(s => s.agentId === str(agentId))) {
         const own = matches.filter(s => s.agentId === str(agentId));
         /* An agent's own pending-only PROPOSAL is not an active skill, so it never hides an active skill of the same
@@ -993,8 +997,26 @@
         const others = matches.filter(s => s.agentId !== str(agentId) && !s.pendingCandidate);
         matches = ownActive.length ? ownActive : (others.length ? others : own);
       }
-      if (matches.length !== 1) return null;   // never choose an arbitrary owner's same-name skill
-      return matches[0].pendingCandidate ? matches[0] : view(matches[0].agentId, matches[0].id, o);
+      return matches.length === 1 ? matches[0] : null;   // never choose an arbitrary owner's same-name skill
+    }
+    function viewAccessible(agentId, target, options) {
+      const o = options || {}, m = matchAccessible(agentId, target, o);
+      return !m || m.pendingCandidate ? m : view(m.agentId, m.id, o);
+    }
+    /* A DIGEST OF WHAT viewAccessible GIVES, WITHOUT READING IT AGAIN. GET /api/cron says what each schedule's next run gets, which hangs on the
+       bytes of its skills, and reading one is ~20 ms of disk. With `kept`, of(view) is the one worked out before for as long as the record is
+       the same and every file and folder it was read from has the date and size it had (package.js unchanged). Without it the files are read:
+       what a run is given, or a yes is recorded for, is never taken from here. '' when the name gives the agent nothing. */
+    const digests = new Map();
+    function digestAccessible(agentId, target, options, of) {
+      const o = options || {}, m = matchAccessible(agentId, target, o);
+      if (!m || m.pendingCandidate) return '';
+      const key = keyOf(m.agentId, m.name), was = digests.get(key);
+      if (o.kept && was && was.record === m && was.of === of && (!was.seen.length || packageStore.unchanged(was.seen))) return was.digest;
+      const seen = [], v = view(m.agentId, m.id, { bump: false, seen });
+      const out = v ? str(of(v)) : '';
+      digests.set(key, { record: m, of, seen, digest: out });
+      return out;
     }
     function share(e) {
       e = e || {};
@@ -1059,7 +1081,7 @@
       let out = s;
       if (!s.canonicalRevision && packageStore && typeof packageStore.hydrate === 'function' && opts2.hydrate !== false) {
         try {
-          const h = packageStore.hydrate(projectSkill(s, true));
+          const h = packageStore.hydrate(projectSkill(s, true), opts2.seen);
           if (h) out = Object.assign(clone(s), {
             body: h.body != null ? h.body : s.body,
             files: normFiles(h.files || s.files, true),   // the bytes read, never cut: a view shows a disk file whole
@@ -1190,7 +1212,7 @@
       write, manage, list, view, markUsed, curate, compact,
       // broken is not empty: a library that failed to load says so instead of listing nothing
       loadState() { return canWrite() ? { ok: true, error: null } : { ok: false, error: cannotWrite().message }; },
-      candidates, candidate, pendingView, promotionBlocker, approveCandidate, rejectCandidate, veto, share, adoptView, listAccessible, viewAccessible,
+      candidates, candidate, pendingView, promotionBlocker, approveCandidate, rejectCandidate, veto, share, adoptView, listAccessible, viewAccessible, digestAccessible,
       all() { return Array.from(latest.values()).map(s => projectSkill(s, true)); },
       // the old digests an approval of each record may carry -> the digest of the same bytes now (see settleLoaded)
       digestRestamps() { return restamps.map(r => Object.assign({}, r, { from: r.from.slice() })); },

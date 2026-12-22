@@ -43,6 +43,7 @@ const StationCommands = (() => {
     return (Workstreams.list({ includeArchived: !!includeArchived }) || []).filter(w => w && w.kind === 'task');
   }
 
+  function taskInstruction(w) { return (!Workstreams.hasUserTurn(w) && w.taskText) || w.title || ''; }
   function taskView(w) {
     return {
       id: w.id, title: w.title || 'Untitled task', agentId: w.agentId || 'agent',
@@ -56,8 +57,8 @@ const StationCommands = (() => {
     const rows = taskRows(includeArchived);
     const lower = want.toLowerCase();
     const byId = rows.filter(w => w.id === want);
-    const byTitle = rows.filter(w => String(w.title || '').trim().toLowerCase() === lower);
-    const byPart = rows.filter(w => String(w.title || '').toLowerCase().indexOf(lower) >= 0);
+    const byTitle = rows.filter(w => [taskInstruction(w), w.title].some(t => String(t || '').trim().toLowerCase() === lower));
+    const byPart = rows.filter(w => taskInstruction(w).toLowerCase().includes(lower));
     const hits = byId.length ? byId : (byTitle.length ? byTitle : byPart);
     if (hits.length === 1) return hits[0];
     const names = rows.map(w => w.title).filter(Boolean).join(', ');
@@ -992,9 +993,10 @@ const StationCommands = (() => {
 
     'station.new_task': async (a) => {
       if (typeof Workstreams === 'undefined' || !Workstreams.create) throw new Error('task board is not ready yet');
-      const title = String((a && a.title) || '').trim().slice(0, 80);
+      const title = String((a && a.title) || '').trim();
       if (!title) throw new Error('a task needs a title');
-      const existing = taskRows(true).find(w => String(w.title || '').trim().toLowerCase() === title.toLowerCase());
+      if (title.length > Workstreams.TASK_MAX) throw new Error('Task exceeds 100,000 characters. Shorten it before adding.');
+      const existing = taskRows(true).find(w => taskInstruction(w).trim().toLowerCase() === title.toLowerCase());
       const agentId = String((a && a.agentId) || '').trim();
       if (agentId && typeof App !== 'undefined' && App.agents && !(App.agents() || []).some(x => x && x.id === agentId)) {
         throw new Error('no crew member with id "' + agentId + '" - use station.crew for the roster, or omit agentId');
@@ -1003,25 +1005,27 @@ const StationCommands = (() => {
       if (!ws) throw new Error('the station could not create the task');
       if (existing && existing.archived) Workstreams.archive(existing.id, false);
       if (agentId && ws.agentId !== agentId && !Workstreams.setAgent(ws.id, agentId)) throw new Error('the task could not be assigned');
-      await persistWorkstreams(save => (save.workstreams || []).some(w => w && w.id === ws.id && w.kind === 'task' && !w.archived));
+      await persistWorkstreams(save => (save.workstreams || []).some(w => w && w.id === ws.id && w.kind === 'task' && !w.archived && taskInstruction(w) === taskInstruction(ws)));
       return Object.assign({ created: !existing, duplicate: !!existing, durable: true }, taskView(Workstreams.get(ws.id)));
     },
 
     'station.manage_task': async (a) => {
       const action = String((a && a.action) || '');
       const task = resolveTask(a && a.task, action === 'restore');
-      const before = taskView(task);
+      const before = taskView(task), priorText = task.taskText;
       let removed = false;
       if (action === 'move') {
         const lane = String((a && a.lane) || '');
         if (['todo', 'active', 'shipped'].indexOf(lane) < 0) throw new Error('task lane must be todo, active, or shipped');
         if (task.lane !== lane && !Workstreams.setLane(task.id, lane)) throw new Error('the task could not move');
       } else if (action === 'rename') {
-        const title = String((a && a.title) || '').trim().slice(0, 80);
+        const title = String((a && a.title) || '').trim();
         if (!title) throw new Error('a renamed task needs a title');
-        const clash = taskRows(true).find(w => w.id !== task.id && String(w.title || '').trim().toLowerCase() === title.toLowerCase());
+        const pending = !Workstreams.hasUserTurn(task);
+        if (title.length > (pending ? Workstreams.TASK_MAX : 80)) throw new Error(pending ? 'Task exceeds 100,000 characters.' : 'Task names can be at most 80 characters.');
+        const clash = taskRows(true).find(w => w.id !== task.id && String((pending ? taskInstruction(w) : w.title) || '').trim().toLowerCase() === title.toLowerCase());
         if (clash) throw new Error('a task called "' + title + '" already exists');
-        if (task.title !== title && !Workstreams.rename(task.id, title)) throw new Error('the task could not be renamed');
+        if (pending ? !Workstreams.editTask(task.id, title) : !Workstreams.rename(task.id, title)) throw new Error('the task could not be renamed');
       } else if (action === 'assign') {
         const agentId = String((a && a.agentId) || '').trim();
         if (!agentId) throw new Error('assign needs an agentId');
@@ -1042,12 +1046,12 @@ const StationCommands = (() => {
         const w = rows.find(x => x && x.id === task.id);
         if (!w) return false;
         if (action === 'move') return w.lane === String(a.lane);
-        if (action === 'rename') return w.title === String(a.title).trim().slice(0, 80);
+        if (action === 'rename') return w.title === task.title && w.taskText === task.taskText;
         if (action === 'assign') return w.agentId === String(a.agentId).trim();
         return !!w.archived === (action === 'archive');
       });
       const current = removed ? null : Workstreams.get(task.id);
-      return { changed: removed || JSON.stringify(before) !== JSON.stringify(taskView(current)), removed, durable: true, task: current ? taskView(current) : null, id: task.id };
+      return { changed: removed || priorText !== current.taskText || JSON.stringify(before) !== JSON.stringify(taskView(current)), removed, durable: true, task: current ? taskView(current) : null, id: task.id };
     },
 
     /* Create a NAMED session. Refuses a duplicate title rather than minting a twin: two sessions with one

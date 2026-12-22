@@ -204,6 +204,7 @@ const tick = () => new Promise(r => setTimeout(r, 15));
       A.ok(win._scheduleSource(line, job)?.text === preset.sample, 'an exact delivered job can seed schedule review');
       A.ok(!win._scheduleSource({ ...line, sends: [{ toLine: 'elsewhere' }] }, job), 'a downstream handoff needs the full editor');
       for (const change of [{ status: 'held' }, { status: 'failed' }, { text: '' }, { text: 'x'.repeat(2001) },
+        { inputStatus: 'preview' }, { inputStatus: 'review' }, { entry: 'steptest' },
         { line: 'elsewhere' }, { from: 'other' }, { unapproved: true }, { runs: [] },
         { runs: [{ ...job.runs[0], dockId: 'old' }] }, { runs: [{ ...job.runs[0], agentId: 'changed' }] }])
         A.ok(!win._scheduleSource(line, { ...job, ...change }), 'no scheduling shortcut for stale, held or unrelated work');
@@ -417,6 +418,9 @@ const tick = () => new Promise(r => setTimeout(r, 15));
     return { ok: true, jobs: [Object.assign({}, job, { steps: 1 })] };
   };
   const jobKey = 'job:' + line.key;
+  S.draft[jobKey] = 'x'.repeat(2000) + '!';
+  WW._send(WW._floor().lines[0], S.draft[jobKey], null);
+  A.ok(!S.out && S.draft[jobKey].endsWith('!') && !fetches.some(x => x.url.endsWith('/routing/sample')), 'no dispatch or lost tail for an oversized Inbox draft');
   S.draft[jobKey] = '  ' + job.text + '  ';
   WW._send(WW._floor().lines[0], 'three facts about the moon', null);
   A.ok(S.out && S.out.text === 'three facts about the moon', 'the job goes out at once (the window shows it riding the line)');
@@ -433,6 +437,13 @@ const tick = () => new Promise(r => setTimeout(r, 15));
   WW._sendAgain(WW._floor().lines[0]);
   A.ok(!S.out && !S.draft[jobKey], 'a step test cannot launch a full delivery through retry');
   A.ok(!WW._resultHTML(WW._floor().lines[0],S.job).includes('SEND IT AGAIN'),'no full run shortcut on a step test');
+  for (const inputStatus of ['review', 'preview']) {
+    S.job = { ...job, entry: 'schedule', inputStatus, text: 'x'.repeat(2000) };
+    WW._sendAgain(WW._floor().lines[0]);
+    const html = WW._resultHTML(WW._floor().lines[0], S.job);
+    A.ok(!S.out && !S.draft[jobKey] && !html.includes('SEND IT AGAIN'), 'no automatic replay or restored draft for ' + inputStatus);
+    A.eq(html.includes('REVIEW IN INBOX'), inputStatus === 'review', 'only an ambiguous record can be reviewed as a new job');
+  }
   S.job = job;
   WW._sendAgain(WW._floor().lines[0]);
   A.eq(S.draft[jobKey], job.text, 'empty inbox retains the retry until delivery');

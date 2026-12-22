@@ -89,7 +89,7 @@ const EasyPanel = (() => {
   function autonomySummary(line, limits, a, sync, description) {
     const reach = { observe: 'Read only', sandbox: 'Local only', reach: 'Send & publish' }[a.reach];
     const state = !sync.loaded ? 'Unavailable' : reach + ' · ' + a.leashPerDay + '/day';
-    if (limits) limits.textContent = sync.pending ? 'Saving…' : state;
+    if (limits) limits.textContent = sync.saving ? 'Saving…' : sync.pending ? 'Checking…' : state;
     if (!line) return;
     const effect = { wait: 'Only works when you ask.', propose: 'Suggests jobs and waits for approval.',
       leash: 'Takes on small jobs while you’re away.', free: 'Chooses work toward your goals while you’re away.' }[a.initiative];

@@ -147,19 +147,29 @@ const WorkRoutes = (() => {
   function lines(st,P) {
     return routes(st,P).map(route=>{
       const {row,desks}=route, key=row.id, intakeId=key+'_in', outbox=key+'_out';
-      const steps=row.tasks.map((t,i)=>({id:key+'_d'+i,n:i+1,role:'GENERALIST',agentId:t.aid,brief:t.text,
+      const steps=row.tasks.map((t,i)=>({id:t.id,n:i+1,role:'GENERALIST',agentId:t.aid,brief:t.text,
         hands:'',label:'',workstation:desks[i],desk:!!desk(st,t.aid)}));
       const flow={order:steps.map(s=>s.id),gates:[],docks:Object.fromEntries(steps.map((s,i)=>[s.id,{agentId:s.agentId,col:i,routed:true}]))};
       return {key,roomId:row.room,name:row.name,intakeId,intakes:[intakeId],outbox,outboxes:[outbox],flow,route,
         single:steps.length===1,steps,loops:false,sends:[],senderNames:[],sendNames:[],ready:{ready:steps.every(t=>t.desk)}};
     });
   }
+  // A step keeps the id it was first saved with. One without an id in a saved
+  // workflow is new: it never takes the place, or the results, of a removed step.
+  function named(tasks,id,prior,fresh=()=>hex(4)) {
+    const used=new Set();
+    return tasks.map((t,i)=>{
+      const own=!prior?id+'_d'+i:String(t.id).startsWith(id+'_d') && !used.has(t.id)?t.id:id+'_d'+fresh(i);
+      used.add(own);
+      return {id:own,aid:t.aid,text:t.text};
+    });
+  }
   // Floor appearance never changes a line's address, steps, permissions or history.
   // Only a freshly confirmed preview may add stations or extend a wall.
   function preview(st,env,d,id,physical=true) {
-    const row={id,name:d.name||'',room:d.room,mode:'saved',tasks:d.tasks.map(({aid,text})=>({aid,text}))};
-    if(!physical) return {ok:true,row,route:geometry(st,row),layout:null,grow:null};
     const before=rows(st,env.Pipeline).find(w=>w.id===id);
+    const row={id,name:d.name||'',room:d.room,mode:'saved',tasks:named(d.tasks,id,before,i=>'-new'+i)};
+    if(!physical) return {ok:true,row,route:geometry(st,row),layout:null,grow:null};
     if(before?.layout) row.layout=before.layout;
     const placement=layouts().plan(st,row,env.WorldModel);
     if(!placement.ok) return placement;
@@ -196,7 +206,7 @@ const WorkRoutes = (() => {
     if(prior && JSON.stringify(prior)!==d.routeVersion || !prior && d.routeVersion)
       return {ok:false,msg:'This workflow changed. Reopen it in Work.'};
     const row={id,room:d.room,name:d.name.trim() || d.title,mode,
-      tasks:d.tasks.map(t=>({aid:t.aid,text:t.text.trim()}))};
+      tasks:named(d.tasks,id,prior).map(t=>({...t,text:t.text.trim()}))};
     if (d.requireInput ?? prior?.requireInput) row.requireInput=true;
     if (!setTarget(row,d)) return {ok:false,msg:'Choose the app again.'};
     if(!P.workflowRows([row]).length) return {ok:false,msg:'Check the name, agents and instructions.'};
@@ -240,9 +250,13 @@ const WorkRoutes = (() => {
     return !!w && w.name===row.name && w.room===row.room && w.mode===row.mode &&
       JSON.stringify(w.layout || null)===JSON.stringify(row.layout || null) &&
       !!w.requireInput===!!row.requireInput && w.appId===row.appId && w.appCreatedAt===row.appCreatedAt &&
-      w.tasks?.length===row.tasks.length && w.tasks.every((t,i)=>t.aid===row.tasks[i].aid && t.text===row.tasks[i].text);
+      w.tasks?.length===row.tasks.length && w.tasks.every((t,i)=>{
+        const s=row.tasks[i], counted=row.id+'_d'+i;
+        return t.aid===s.aid && t.text===s.text && (t.id || counted)===(s.id || counted);
+      });
   }
-  const key=()=> 'wf_'+Array.from(crypto.getRandomValues(new Uint8Array(12)),n=>n.toString(16).padStart(2,'0')).join('');
+  const hex=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),b=>b.toString(16).padStart(2,'0')).join('');
+  const key=()=>'wf_'+hex(12);
   return {rows,desk,placeDesk,geometry,routes,lines,change,destination,finish,recorded,key,preview};
 })();
 if(typeof module!=='undefined' && module.exports) module.exports=WorkRoutes;

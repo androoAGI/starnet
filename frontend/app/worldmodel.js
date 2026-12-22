@@ -1297,8 +1297,7 @@ const WorldModel = (() => {
     // A floor undo can remove a conveyor but must not erase run history or revive a completed one-off.
     function restoreMeta(meta) {
       // Floor history must never bring back a withdrawn permission.
-      if(doc.meta.roomEquipment) meta.roomEquipment=doc.meta.roomEquipment;
-      else delete meta.roomEquipment;
+      if(doc.meta.roomEquipment) meta.roomEquipment=doc.meta.roomEquipment; else delete meta.roomEquipment;
       if (!Array.isArray(doc.meta.workflows) || !doc.meta.workflows.length) return meta;
       const runs=doc.meta.workflows.filter(w=>w && (w.mode==='once'||w.mode==='past')), byId=new Map(runs.map(w=>[w.id,w]));
       const kept=(Array.isArray(meta.workflows)?meta.workflows:[]).filter(Boolean).map(w=>w.mode==='once' && byId.has(w.id)?byId.get(w.id):w);
@@ -2087,40 +2086,28 @@ const WorldModel = (() => {
       emit(dirty, { staticBakeUnchanged: true });
       return { ok: true, count: hit.length };
     }
-    // lay a straight run a→b; direction = the dominant drag axis (drag east → E belts, etc.)
-    function placeBeltRun(a, b) {
-      const ax = a.tx | 0, ay = a.ty | 0, bx = b.tx | 0, by = b.ty | 0;
-      const dx = bx - ax, dy = by - ay;
-      const horiz = Math.abs(dx) >= Math.abs(dy);
-      const dir = horiz ? (dx >= 0 ? 'E' : 'W') : (dy >= 0 ? 'S' : 'N');
-      const tiles = [];
-      if (horiz) { const s = dx >= 0 ? 1 : -1; for (let x = ax; x !== bx + s; x += s) tiles.push([x, ay]); }
-      else { const s = dy >= 0 ? 1 : -1; for (let y = ay; y !== by + s; y += s) tiles.push([ax, y]); }
-      // validate every tile first so a run is all-or-nothing (the ghost already tinted it)
-      for (const [x, y] of tiles) { const v = beltPlaceable(x, y); if (!v.ok) return v; }
-      const no = runHandoffRefusal(tiles, dir);   // never a belt out of an OUTBOX or into an INBOX (see HANDOFF_WORDS)
-      if (no) return no;
-      const dirty = [];
-      let changed = false;
-      // single snapshot for the whole run
-      const prev = clone(doc.belts);
-      for (const [x, y] of tiles) { const k = beltKey(x, y); if (doc.belts[k] !== dir) changed = true; doc.belts[k] = dir; dirty.push({ x1: x, y1: y, x2: x, y2: y }); }
-      if (!changed) { doc.belts = prev; return { ok: true }; }
-      doc.belts = prev; snapshot();                                  // snapshot the pre-run state
-      for (const [x, y] of tiles) doc.belts[beltKey(x, y)] = dir;
-      emit(dirty, { staticBakeUnchanged: true });
-      return { ok: true, dir, count: tiles.length };
+    // the tiles of a straight run a→b as [x, y, dir]; dir = the dominant drag axis (drag east → E belts, etc.)
+    function runTiles(a, b) {
+      const ax = a.tx | 0, ay = a.ty | 0, dx = (b.tx | 0) - ax, dy = (b.ty | 0) - ay, horiz = Math.abs(dx) >= Math.abs(dy);
+      const s = (horiz ? dx : dy) >= 0 ? 1 : -1, dir = horiz ? (s > 0 ? 'E' : 'W') : (s > 0 ? 'S' : 'N'), tiles = [];
+      for (let i = 0; i <= Math.abs(horiz ? dx : dy); i++) tiles.push(horiz ? [ax + i * s, ay, dir] : [ax, ay + i * s, dir]);
+      return tiles;
     }
-    const canPlaceBeltRun = (a, b) => {
-      const ax = a.tx | 0, ay = a.ty | 0, bx = b.tx | 0, by = b.ty | 0;
-      const horiz = Math.abs(bx - ax) >= Math.abs(by - ay);
-      const tiles = [];
-      if (horiz) { const s = bx >= ax ? 1 : -1; for (let x = ax; x !== bx + s; x += s) tiles.push([x, ay]); }
-      else { const s = by >= ay ? 1 : -1; for (let y = ay; y !== by + s; y += s) tiles.push([ax, y]); }
+    // may [x, y, dir] tiles be laid? Every tile is judged first, so a run is all-or-nothing (the ghost already tinted it) — and
+    // never a belt out of an OUTBOX or into an INBOX (see HANDOFF_WORDS)
+    function canLayTiles(tiles) {
       for (const [x, y] of tiles) { const v = beltPlaceable(x, y); if (!v.ok) return v; }
-      const dir = horiz ? (bx >= ax ? 'E' : 'W') : (by >= ay ? 'S' : 'N');   // (placeBeltRun's own heading rule)
-      return runHandoffRefusal(tiles, dir) || { ok: true };
-    };
+      return runHandoffRefusal(tiles) || { ok: true };
+    }
+    function layTiles(tiles) {
+      const v = canLayTiles(tiles); if (!v.ok) return v;
+      if (tiles.every(([x, y, d]) => doc.belts[beltKey(x, y)] === d)) return { ok: true };   // no-op: no undo slot burned
+      snapshot();   // one undo slot for the whole run
+      for (const [x, y, d] of tiles) doc.belts[beltKey(x, y)] = d;
+      emit(tiles.map(([x, y]) => ({ x1: x, y1: y, x2: x, y2: y })), { staticBakeUnchanged: true });
+      return { ok: true, dir: tiles[0][2], count: tiles.length };
+    }
+    const placeBeltRun = (a, b) => layTiles(runTiles(a, b)), canPlaceBeltRun = (a, b) => canLayTiles(runTiles(a, b));
 
     /* ---------- INSERT A STEP (workflow panel "+" on a belt, 2026-09-22) ----------
        insertBayBetween(fromId, toId, {role, w, h, block}) puts a NEW BAY on the line between two machines that
@@ -2812,10 +2799,10 @@ const WorldModel = (() => {
        INBOX. (A floor not yet built by links keeps the ring rule's reading, as before.) Memoized per floor version + run: the
        REFIT ghost asks every frame. */
     const runMemo = { k: null, v: null };
-    function runHandoffRefusal(tiles, dir) {
+    function runHandoffRefusal(tiles) {   // [x, y, dir]
       const P = pipelineModule(), L0 = currentLinks();
       if (!P || typeof P.reconcileLinks !== 'function' || !Array.isArray(L0) || !tiles.length) return null;
-      const k = seq + '|' + dir + '|' + tiles.map(t => t[0] + ',' + t[1]).join(';');
+      const k = seq + '|' + tiles.join(';');
       if (runMemo.k === k) return runMemo.v;
       let v = null;
       try {
@@ -2827,7 +2814,7 @@ const WorldModel = (() => {
           props.push(o);
         }
         const after = Object.assign({}, doc.belts);
-        for (const [x, y] of tiles) after[beltKey(x, y)] = dir;
+        for (const [x, y, d] of tiles) after[beltKey(x, y)] = d;
         for (const kk in after) { const q = kk.split(','); belts.push({ x: +q[0], y: +q[1], dir: after[kk] }); }
         const pair = l => l.from.prop + '>' + l.to.prop, was = new Set(L0.filter(l => l && l.from && l.to).map(pair));
         const typeOf = id => { const p = doc.props.find(q => q.id === id); return p ? p.t : null; };
@@ -3365,6 +3352,18 @@ const WorldModel = (() => {
       const r = planBelt(A, standIn('__tile', x, y), linked, o);
       return r.ok ? { ok: true, mode: 'floor', path: pathOut(r) } : { ok: false, mode: 'floor', error: r.error, msg: r.msg };
     }
+    /* A BELT DRAWN FROM BARE FLOOR TURNS ITS OWN CORNERS (2026-12-21): from tile a to tile b — or into machine o.toId — by the connect
+       planner's own route, a stand-in at each bare end. A loose belt under a is carried on from there. Preview and lay are one route. */
+    function previewRun(a, b, o) {
+      const A = standIn('splitter', a.x, a.y), B = o && o.toId ? propById(o.toId) : standIn('merger', b.x, b.y);
+      const r = B ? beltEndRefusal(null, B) || planBelt(A, B, Array.isArray(currentLinks()), o) : fail('NOT_FOUND', 'no such machine');
+      if (!r.ok) return r;
+      const tiles = r.path.map((t, i) => [t.x, t.y, r.dirs[i]]), p = r.path[0];
+      if (r.aOn) tiles.unshift([A.x, A.y, p.x > A.x ? 'E' : p.x < A.x ? 'W' : p.y > A.y ? 'S' : 'N']);
+      const v = canLayTiles(tiles);
+      return v.ok ? { ok: true, path: tiles.map(([x, y, d]) => ({ x, y, d })), tiles } : v;
+    }
+    const layRun = (a, b, o) => { const r = previewRun(a, b, o); return r.ok ? layTiles(r.tiles) : r; };
     /* a drag that starts on the MIDDLE of a belt branches it: a SPLITTER lands on that tile and a new belt leaves it for
        `to` — a machine id, another belt tile (a MERGER lands there too) or an empty tile. Pure preview, same shape. */
     function previewBranch(from, to, o) {
@@ -4037,9 +4036,10 @@ const WorldModel = (() => {
       return { ok: true };
     }
 
-    // Whole-layout changes use the same single-step history and invalidation as
-    // ordinary REFIT edits. Assemble and validate before touching the live doc.
-    function replaceLayout(layout) {
+    const startHistory = () => { undoStack.length = redoStack.length = 0; };   // UNDO starts here: what setup placed is not the person's edit
+    const asItCame = aid => { const came = makeStation(WorldModel.starterDoc()), floor = d => JSON.stringify([d.rooms, d.order, d.props, d.belts, d.edges, d.links, Object.assign({}, d.meta, { createdAt: 0 })]); if (aid) came.ensureWorkstation(aid); return floor(serialize()) === floor(came.serialize()); };
+    // Whole-layout changes use the same single-step history and invalidation as ordinary REFIT edits. Assemble and validate before touching the live doc.
+    function replaceLayout(layout, setup) {
       if (!layout || layout.schema !== 'starnet.station' || !Array.isArray(layout.props) || !layout.rooms) return fail('BAD_LAYOUT');
       const candidate = migrate(clone(layout));
       if (!candidate.order.length || new Set(candidate.props.map(p => p.id)).size !== candidate.props.length) return fail('BAD_LAYOUT');
@@ -4070,13 +4070,12 @@ const WorldModel = (() => {
       const next = makeStation(candidate);
       const owners = [...new Set(doc.props.filter(p => p.agentId).map(p => p.agentId))];
       for (const aid of owners) {
-        const placed = next.ensureWorkstation(aid);
-        if (!placed.ok) return placed;
+        const placed = next.ensureWorkstation(aid); if (!placed.ok) return placed;
       }
       const prepared = next.serialize();
       prepared.meta.createdAt = doc.meta.createdAt;
       for (const k of ['workflowDrafts','workflows']) { if (doc.meta[k]) prepared.meta[k] = clone(doc.meta[k]); else delete prepared.meta[k]; }
-      snapshot();
+      snapshot(); if (setup === true && asItCame(owners[0])) startHistory();   // nothing on the floor but what it came with (a reload empties the list, so its length says nothing)
       delete doc.meta.roomEquipment;
       restore(prepared);
       emit([], {global:true});
@@ -4174,8 +4173,7 @@ const WorldModel = (() => {
       restoreEmit(cur, fwd, d);
       return { ok: true, label: fwd._label || d.word, rects: d.rects.length ? d.rects : d.at };
     }
-    const canUndo = () => undoStack.length > 0;
-    const canRedo = () => redoStack.length > 0;
+    const canUndo = () => undoStack.length > 0, canRedo = () => redoStack.length > 0;
 
     /* ---------- projection → the v7 MAP-shaped geometry the bake consumes ---------- */
     function projectGeometry(walls = {}, walkOnly = false) {
@@ -4901,7 +4899,7 @@ const WorldModel = (() => {
     function agentRoomId(agentId, dockId) {
       const bay = (dockId != null && doc.props.find(p => p.t === 'bay' && p.agentId === agentId && p.id === dockId))
         || doc.props.find(p => p.t === 'bay' && p.agentId === agentId);
-      const personal=/^wf_[a-f0-9]{24}_d[0-5]$/.test(dockId); if (!bay && !personal) return null;
+      const personal=/^wf_[a-f0-9]{24}_d[a-f0-9]{1,8}$/.test(dockId); if (!bay && !personal) return null;
       const home = homeWorkstation(agentId);
       const p = personal || !dockId || home && home.t !== 'bay' ? home || (!personal && bay) : bay;
       return p ? roomAt(p.x, p.y) : null;
@@ -4915,7 +4913,7 @@ const WorldModel = (() => {
       const room=agentRoomId(agentId,dockId);
       if(!room) return [];
       const owners=new Set(doc.props.filter(p=>p.t==='bay' && p.agentId && agentRoomId(p.agentId,p.id)===room).map(p=>p.agentId));
-      const out=[], seat=dockId && !/^wf_[a-f0-9]{24}_d[0-5]$/.test(dockId)?propById(dockId):homeWorkstation(agentId);
+      const out=[], seat=dockId && !/^wf_[a-f0-9]{24}_d[a-f0-9]{1,8}$/.test(dockId)?propById(dockId):homeWorkstation(agentId);
       if(seat?.t==='bay' && seat.onboard && !seat.deskId && seat.agentId===agentId && roomAt(seat.x,seat.y)===room) out.push('computer');
       for(const p of doc.props) {
         const cap=CAP_PROP_MAP[p.t];
@@ -5046,6 +5044,8 @@ const WorldModel = (() => {
         return surfaceHostFor(propFootprint(propById(p.id) || p), p.id) ? 'surface' : null;
       },
       setWorkflows(rows,temporary=false) { if (!temporary) snapshot('WORKFLOW'); doc.meta.workflows = clone(rows); emit([], {staticBakeUnchanged:true}); return {ok:true}; },
+      // Another window saved this workflow. Its row replaces this page's old copy, in the Undo steps too, so undoing a floor edit never takes that save back.
+      adoptWorkflow(row) { const was=JSON.stringify(doc.meta.workflows.find(w=>w?.id===row.id)); for(const s of [doc,...undoStack,...redoStack]) if(Array.isArray(s.meta.workflows)) s.meta.workflows=s.meta.workflows.map(w=>w && JSON.stringify(w)===was?clone(row):w); emit([],{staticBakeUnchanged:true}); return {ok:true}; },
       addRoom:guardFloor(addRoom), placeHallway:guardFloor(placeHallway), removeRoom:guardFloor(removeRoom),
       moveRoom:guardFloor(moveRoom), moveRooms:guardFloor(moveRooms), resizeRoom, setRoomKind, setFloor, setMaterial, setDeck, setWalls, setHull, setFinish, paintTiles, renameRoom,
       setWorkflowDrafts(rows) { snapshot('WORKFLOW DRAFT'); doc.meta.workflowDrafts = clone(rows); emit([], { staticBakeUnchanged: true }); return { ok: true }; },
@@ -5054,7 +5054,7 @@ const WorldModel = (() => {
       // agent-bay binding queries
       propsByType, propsByAgent, pipelineEdges, setPipelineEdges, addPipelineEdge, removePipelineEdge, agentRoomId, bayObjects,
       capForProp: t => CAP_PROP_MAP[t] || null,   // a prop type's capability objectType (single source for the UI)
-      undo, redo, canUndo, canRedo, replaceLayout,
+      undo, redo, canUndo, canRedo, startHistory, replaceLayout,
       // projection + io
       projectGeometry, serialize, onChange,
       // the floor's explicit connections (world tiles), or null when not adopted — see LINKS above
@@ -5064,7 +5064,7 @@ const WorldModel = (() => {
       previewBelt, connectRefusal,
       isBackLink: id => loopBackLinks(currentLinks() || [], doc.belts).has(id),
       // THE HAND (2026-10-10): the drag gestures — previews are pure, each mutation is one undo
-      previewBeltTo, previewBranch, previewRelink, canReshapeLink, reshapeLink, junctionOnBeltRefusal, junctionOnBelt, mergeBelt, branchBelt, dropFrom, probeDrop, relinkTo, removeLinkAt,
+      previewBeltTo, previewRun, layRun, previewBranch, previewRelink, canReshapeLink, reshapeLink, junctionOnBeltRefusal, junctionOnBelt, mergeBelt, branchBelt, dropFrom, probeDrop, relinkTo, removeLinkAt,
       linkAt: (x, y) => { const at = linkAtTile(x, y); return at ? Object.assign(clone(at.link), { at: at.i }) : null; },
       // THE HAND part 2 (2026-10-11): copy / paste a piece of floor with its belts, and the whole-line ops — checks are pure,
       // each mutation is one undo

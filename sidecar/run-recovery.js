@@ -6,6 +6,7 @@
 'use strict';
 
 const crypto = require('crypto');
+const { isOutside } = require('./agy/steps.js');
 
 function stable(value) {
   if (value == null || typeof value !== 'object') return JSON.stringify(value);
@@ -33,6 +34,9 @@ function cloneMessages(messages) {
 
 function checkpointWithPairedResults(state, options) {
   state = state || {};
+  // An outside agent acts with its own tools and is only ever handed the message: any continuation would be the whole job again,
+  // behind a barrier it cannot see. Neither a crash nor a review may plan one (agy/steps.js).
+  if (isOutside(state.meta && state.meta.provider)) fail('this run was on an outside agent, which StarNet never starts again by itself');
   // A lone torn FINAL record (damage 'torn_tail') is the ordinary crash signature: that record never became
   // durable, so its hash-chain-valid prefix continues exactly like an intact journal. Every other damage class,
   // a repair that failed, or a forensic sibling on disk stays forensic-only.

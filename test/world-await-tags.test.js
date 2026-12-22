@@ -4,7 +4,8 @@
      · after STOP the hero's plate lingered until the 11-minute TTL or the next snapshot: the hero's last live run ending
        now clears it (a stopped stream loses its run.end, but World.dropRun still runs);
      · RUN clocks at neighbouring desks ran together into one string ("RUN 2:54 RUN 2:14"): a tag that would touch one
-       already drawn this frame steps up a line. */
+       already drawn this frame steps up a line;
+     · the agent's name sat on top of AWAITING APPROVAL, or of the room's own name: it now stands beside them. */
 'use strict';
 const { readSidecarSource } = require('./helpers/source');
 const fs = require('fs'), path = require('path'), A = require('./_assert');
@@ -76,6 +77,79 @@ const fn = n => A.fnBody(src, 'function ' + n + '(');
     { runId: 'real', agentId: 'agent', startedAt: 8000 }
   ], prompts: [] });
   A.eq(out.activeRuns.map(r => r.runId), ['real'], 'a self-talk run (internal) is not a live run of the agent; the real one is');
+}
+
+// ── 5. an agent's name never covers its waiting sign, or the room's own name (0.17.0 review, E2) ──
+// The first station's own floor, its real room plate, waiting sign, desk name and hover plate, painted by the frame's own lines.
+// VT323 is 0.4 em wide.
+{
+  const WM = require('../frontend/app/worldmodel.js'), RS = require('../frontend/app/roomscope.js');
+  global.DisplayProp = require('../frontend/app/displayprop.js');
+  const st = WM.deserialize(WM.starterDoc());
+  st.assignDesk(st.props().find(p => p.t === 'desk').id, 'agent');
+  RS.init({ station: () => st, agentIds: () => ['agent'] });
+  const geo = st.projectGeometry(), T = geo.TILE, desk = geo.props.find(p => p.t === 'desk');
+  const inScope = code => Function('scope', 'with (scope) {' + code + '}');
+  const paint = inScope(src.slice(src.lastIndexOf('\n', src.indexOf('drawAwaitTag(now)')), src.indexOf('}   // overlaysOn')));
+  const [awaitTag, nameplate] = ['drawAwaitTag', 'drawNameplate'].map(n => inScope(fn(n) + 'return ' + n + ';'));
+  const PAINT = { '#160d02': 'sign', '#0c1015': 'tag', '#302416': 'tag', 'rgba(10, 12, 18, 0.94)': 'room', 'rgba(6,5,4,0.92)': 'hover' };
+  const hit = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+  const show = b => b ? [b.x, b.y, b.w, b.h].map(n => +n.toFixed(1)).join(' ') : 'none';
+  // one frame: what the person sees, in world px
+  function floor({ name, zoom, tx, question, workflow, hoverDesk, hoverAgent, waiting = true, crew: asCrew }) {
+    const seen = {}, view = { scale: zoom, panX: 40, panY: 30 };
+    let size = 8, screen = false, reserved = [];
+    const ctx = new Proxy({ canvas: null, measureText: t => ({ width: Array.from(t).length * size * 0.4 }), save() {}, restore() { screen = false; },
+      setTransform() { screen = true; }, fillRect(x, y, w, h) {
+        const kind = PAINT[ctx.fillStyle];
+        if (kind && !seen[kind]) seen[kind] = screen ? { x: (x - view.panX) / zoom, y: (y - view.panY) / zoom, w: w / zoom, h: h / zoom } : { x, y, w, h };
+      } }, { get: (t, k) => k in t ? t[k] : () => {}, set: (t, k, v) => { if (k === 'font') size = +/(\d+)px/.exec(v)[1]; t[k] = v; return true; } });
+    // a station with a workflow already kept names off the room plate (FloorRoutes.reserveRoom); one without did not
+    global.FloorRoutes = workflow ? { reserveRoom: b => reserved.push(b), coversRoute: (x, y, w, h) => reserved.some(b => hit({ x, y, w, h }, b)) } : undefined;
+    const px = (tx + 0.5) * T, py = (desk.y + 2) * T - 1;   // its seat, one tile below the desk
+    const body = { id: 'agent', agentId: 'agent', name, color: '#ffaa33', px, py, visTopPy: py - 17, pendingApprovals: new Map(asCrew && waiting ? [['p', { question }]] : []) };
+    const known = { ctx, now: 1000, geo, T, ...view, cv: { width: 1600, height: 1000 }, window: { devicePixelRatio: 1 }, cache: {}, linkStaleDim: false,
+      agent: asCrew ? { unplaced: true } : body, crew: asCrew ? [body] : [], awaitPrompt: waiting && !asCrew ? { promptId: 'p', question } : null,
+      AWAIT_FONT: "8px 'VT323'", PLATE_FONT: 'VT323', station: st, focusRoomId: null, arrivalScene: null, meetingStage: null, onDesk() {},
+      hoverDesk: hoverDesk ? { propId: desk.id } : null, hoverAgent: hoverAgent ? body : null, xpByAgent: new Map(), xpAgent: { level: 3, frac: 0.5 }, levelUpAt: 0,
+      U: null, RoomScope: RS, RoomDisplays: undefined, FloorRoutes: undefined, performance: { now: () => 1000 },
+      bodyPosX: b => b.px, bodyPosY: b => b.py, rposX: () => px, rposY: () => py, bodyForAgent: () => body, floorDisplayName: b => b.name,
+      Math, Map, Array, String, Number, Set, Object, undefined, crewIsAwaiting: b => !!(b.pendingApprovals && b.pendingApprovals.size) };
+    const scope = new Proxy(known, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : k in t ? t[k] : () => {} });
+    known.drawAwaitTag = awaitTag(scope); known.drawNameplate = nameplate(scope);
+    RS.drawRoomFocus(ctx, st, geo, T, zoom, null);
+    paint(scope);
+    delete global.FloorRoutes;
+    return seen;
+  }
+  const bad = { sign: [], room: [], gone: [], hover: [], jump: [], rest: [], lost: [] };
+  let looks = 0;
+  for (const workflow of [false, true]) for (const question of [false, true]) for (const name of ['NOVA', 'RESEARCHER', 'LONGESTNAMES']) for (const asCrew of [false, true])
+    for (const zoom of [1, 1.5, 2, 2.5, 3, 4]) for (const tx of [desk.x, desk.x + 1]) {
+      const at = name + ' zoom ' + zoom + ' tile ' + (tx - desk.x) + (question ? ' question' : '') + (workflow ? ' workflow' : '') + (asCrew ? ' crew' : '');
+      const f = floor({ name, zoom, tx, question, workflow, crew: asCrew }); looks++;
+      if (!f.sign || !f.room || !f.tag) { bad.gone.push(at + ': sign ' + show(f.sign) + ', room ' + show(f.room) + ', name ' + show(f.tag)); continue; }
+      if (hit(f.tag, f.sign)) bad.sign.push(at + ': name ' + show(f.tag) + ' on sign ' + show(f.sign));
+      if (hit(f.tag, f.room)) bad.room.push(at + ': name ' + show(f.tag) + ' on room ' + show(f.room));
+      const h = floor({ name, zoom, tx, question, workflow, crew: asCrew, hoverAgent: true });
+      if (!h.hover || hit(h.hover, h.sign) || hit(h.hover, h.room)) bad.hover.push(at + ': plate ' + show(h.hover) + ', sign ' + show(h.sign) + ', room ' + show(h.room));
+      // pointing at a name widens it where it stands: a name that moved could not be clicked. The same with nobody waiting.
+      for (const waiting of [true, false]) {
+        const { tag } = floor({ name, zoom, tx, question, workflow, crew: asCrew, waiting }), hot = floor({ name, zoom, tx, question, workflow, crew: asCrew, waiting, hoverDesk: true }).tag;
+        if (tag && !(hot && hot.w > tag.w && hot.y === tag.y && hot.x <= tag.x + 0.01 && hot.x + hot.w >= tag.x + tag.w - 0.01)) bad.jump.push(at + ': ' + show(tag) + ' became ' + show(hot));
+        // with nobody waiting the name is clear of the room's own name too at a usual zoom, and never dropped for want of a place
+        if (!waiting && zoom >= 2.5) { const n = floor({ name, zoom, tx, workflow, crew: asCrew, waiting }); if (n.sign || !n.tag || hit(n.tag, n.room)) bad.rest.push(at + ': name ' + show(n.tag) + ', room ' + show(n.room)); }
+        if (!waiting && !workflow && !tag) bad.lost.push(at);
+      }
+    }
+  const few = l => l.length + ' of ' + looks + (l.length ? ' — ' + l.slice(0, 3).join(' | ') : '');
+  A.eq(few(bad.sign), '0 of ' + looks, 'the desk\'s name never sits on AWAITING APPROVAL or AWAITING YOUR ANSWER');
+  A.eq(few(bad.room), '0 of ' + looks, 'nor on the room\'s own name');
+  A.eq(few(bad.gone), '0 of ' + looks, 'and all three are there to read');
+  A.eq(few(bad.hover), '0 of ' + looks, 'pointing at the waiting agent does not cover them either');
+  A.eq(few(bad.jump), '0 of ' + looks, 'a name you point at stays under the pointer');
+  A.eq(few(bad.rest), '0 of ' + looks, 'and with nobody waiting the name still leaves the room\'s own name clear');
+  A.eq(few(bad.lost), '0 of ' + looks, 'without going missing on a station seen from far out');
 }
 
 A.report('world-await-tags.test');

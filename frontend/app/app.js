@@ -755,24 +755,24 @@ const App = (() => {
   function registerHero(a) { agents.clear(); agents.set(a.id, a); }   // wake/resume: the hero founds the registry
   // rosterClause() reads the LIVE registry, so every orchestrator prompt must be recomposed whenever the roster
   // changes shape (summon; crew rehydrate on resume; a crew rename) — this is the cached-systemPrompt trap: the
-  // composed prompt is a stored snapshot, not a live view. Callers still pushRoster()/persist() themselves, since
-  // every roster-change site already does both right after.
+  // composed prompt is a stored snapshot, not a live view. Callers pushRoster()/persist() themselves right after.
   // memory-truth (2026-10-11): the dossier's COMMANDER block is baked into EVERY agent's stored systemPrompt, and a
   // dossier change used to recompose only the focused/edited agent — a specialist kept the old standing order until
-  // something else happened to recompose it. Callers pushRoster()/persist() themselves.
-  function recomposeAllPrompts() {
+  // something else happened to recompose it. only(agent) picks the ones to rewrite; without it, the whole crew.
+  function recomposeAllPrompts(only) {
     for (const x of agents.values()) {
-      if (!x) continue;
+      if (!x || (only && !only(x))) continue;
       x.systemPrompt = composeSystemPrompt(x);
-      if (agent && agent.id === x.id && typeof Chat !== 'undefined' && Chat.setSystem) Chat.setSystem(x.systemPrompt);
+      if (agent && agent.id === x.id && typeof Chat !== 'undefined' && Chat.setSystem) Chat.setSystem(x.systemPrompt);   // focused: the live COMMS session follows
     }
   }
-  function recomposeOrchestrators() {
-    for (const a of agents.values()) {
-      if (!a || a.role !== 'orchestrator') continue;
-      a.systemPrompt = composeSystemPrompt(a);
-      if (agent && agent.id === a.id && typeof Chat !== 'undefined' && Chat.setSystem) Chat.setSystem(a.systemPrompt);   // focused: the live COMMS session follows
-    }
+  function recomposeOrchestrators() { recomposeAllPrompts(x => x.role === 'orchestrator'); }
+  // The stored prompt states the agent's access too (approvalClause). Rewrites every one that still states an older access, and
+  // says whether any did. Every roster push starts here, so the next message and the station's copy say the access of now.
+  function restateAccess() {
+    const stale = liveAgents().filter(x => !String(x.systemPrompt || '').includes(approvalClause(x)));
+    if (stale.length) recomposeAllPrompts(x => stale.includes(x));
+    return stale.length > 0;
   }
   /* THE STATION DEFAULT IS THE OVERSEER'S WIRE (issue #24). Focusing an agent writes its model/provider/effort into
      the ONE global wire every COMMS run reads (Harness). A pinned agent brings its own wire; an agent with no pin
@@ -1724,7 +1724,7 @@ const App = (() => {
     try { return Xp.credential(a.stats).text || ''; } catch (_) { return ''; }
   }
   function pushRoster() {
-    try {
+    try { if (typeof restateAccess === 'function') restateAccess();
       // A PINNED row with no provider of its own pairs its model with the STATION DEFAULT's provider (the Overseer's, the
       // focusWire rule), never the global wire — that is the focused agent's pin, and stamping it sent other agents' runs to
       // it (#24). An UNPINNED crew row (no model) carries NO provider: it follows the station default on every surface, and a
@@ -1775,7 +1775,7 @@ const App = (() => {
             // only the agents the dialog asked about go back to ask-first. The station keeps a Full Access agent through
             // every window change and ignores keepFull (0.15.4), so a refusal is never about those: lowering them here took
             // Full Access from an agent the Commander was not asked about (the 0.15.4 audit, S5).
-            settleRefusedRaise(raise, rosterRefusalWords());
+            settleRefusedRaise(raise, rosterRefusalWords()); if (typeof restateAccess === 'function') restateAccess();
             throw new Error('roster refused: desk confirmation');
           }
           if (r && r.ok === false) throw new Error('roster HTTP ' + r.status);
@@ -1797,8 +1797,8 @@ const App = (() => {
           }
           if (body && Array.isArray(body.profileClamped) && body.profileClamped.length) settleClampedProfiles(body, rows);
           if (body && body.profilesRestored && typeof body.profilesRestored === 'object') settleRestoredProfiles(body.profilesRestored, rows);
-          if (rosterPushFailed) { rosterPushFailed = false; try { console.info('[roster] sidecar roster sync recovered.'); } catch (_) {} }
-          return true;
+          if (rosterPushFailed) { rosterPushFailed = false; try { console.info('[roster] sidecar roster sync recovered.'); } catch (_) {} if (typeof StationUI !== 'undefined' && StationUI.recheckAccess) StationUI.recheckAccess(); }
+          if (typeof restateAccess === 'function' && restateAccess()) pushRoster(); return true;   // the station kept a narrower access than this push stated
         })
         .catch(e => {
           if (!/^roster refused/.test(String(e && e.message))) rosterRefusal = null;   // no answer: nothing the station said
@@ -3195,7 +3195,7 @@ const App = (() => {
     const generation = _starnetLinkGeneration;
     const statusEl = el('starnet-status'), codeEl = el('starnet-code'), openBtn = el('btn-starnet-open');
     const progress = el('connect-msg');
-    if (progress) { progress.className = 'msg'; progress.textContent = 'Opening your StarNet account…'; }
+    if (progress) { progress.className = 'msg info'; progress.textContent = 'Opening your StarNet account…'; }
     const fail = t => { statusEl.textContent = t; statusEl.className = 'codex-status bad'; codeEl.classList.add('hidden'); openBtn.classList.add('hidden'); if (progress) { progress.className = 'msg bad'; progress.textContent = t; } };
     statusEl.textContent = 'requesting a link code…'; statusEl.className = 'codex-status';
     // A failure keeps WHAT failed (Friendly.linkStartFailure words it): the station's own POST never answering is a
@@ -3731,6 +3731,8 @@ const App = (() => {
       // — read that first, or every up-front refusal (billing, sign-in, concurrency) collapses to the
       // useless "the provider returned an error" and the real reason never reaches the screen.
       const reason = (typeof res.error === 'string' && res.error.trim()) ? res.error : String(res.text || '');
+      const creditLine = res.error && typeof Friendly !== 'undefined' && Friendly.wakeCreditLine && Friendly.wakeCreditLine(reason, 'WAKE again');
+      if (creditLine) return { ok: false, why: creditLine, credit: true };
       // review 7.2: only a reply whose run SUCCEEDED proves the wire. Harness.chat hands back a reply the provider cut, a limit or a
       // STOP ended, or a filter refused as { text, outcome } with no error, so a cut or stopped "OK" passed and the awakening began
       // on it; the terminal's wire test (bin/lib/awaken.js over stationIO.chat) already refused it, in the same words
@@ -3741,7 +3743,6 @@ const App = (() => {
       return { ok: true };
     } catch (e) { return { ok: false, why: String((e && e.message) || e).slice(0, 140) }; }
   }
-
 
   /* #181 (Mac, 0.15.0: Claude sign-in -> WAKE -> "testing the wire..." -> back to PRESS ANY KEY). macOS stopped the page's web
      content process during the wire test and the desktop host reloaded the page; a first run has no save yet, so the reload
@@ -3869,7 +3870,7 @@ const App = (() => {
       // relink; using that cached $0 here stranded a funded customer even though /v1/balance already held the
       // credits. GET /api/credits performs an awaited authoritative refresh for the ACTIVE linked account.
       // Only a successful finite zero may deny WAKE. A failed/unknown read is unavailable, never "$0".
-      msg.textContent = 'checking your StarNet credits…';
+      msg.className = 'msg info'; msg.textContent = 'checking your StarNet credits…';
       const creditState = await refreshStarnetGenesisStatus();
       // ONE DOOR, after EVERY wait: an attempt a re-entry overtook (RETRY resumed the station, or re-rendered RESUME) paints
       // nothing and writes no model or provider: the live wire is the station's, never this stale screen's (second review)
@@ -3879,7 +3880,7 @@ const App = (() => {
         msg.textContent = 'StarNet couldn’t confirm your credit balance right now. Your credits are safe — try WAKE again in a moment.';
         return false;
       }
-      if (!creditState.linked) { msg.textContent = 'link your StarNet account first — press CONNECT STARNET ACCOUNT above.'; return false; }
+      if (!creditState.linked) { msg.className = 'msg bad'; msg.textContent = 'link your StarNet account first — press CONNECT STARNET ACCOUNT above.'; return false; }
       if (!(creditState.balanceUsd > 0)) { msg.className = 'msg bad'; msg.textContent = 'your StarNet account has no credits yet — waking your agent uses credits right away. Press ＄ ADD CREDITS above, then WAKE again.'; return false; }
       Harness.setModel(model); Harness.setProv('starnet');
     } else if (pickedProvider === 'antigravity') {
@@ -3961,7 +3962,7 @@ const App = (() => {
     }
     wakeBtnBusy(true);
     const agy = pickedProvider === 'antigravity';
-    msg.textContent = agy ? 'Waiting for your Overseer to introduce itself…' : 'testing the wire — one real call to ' + model + '…';
+    msg.className = 'msg info'; msg.textContent = agy ? 'Waiting for your Overseer to introduce itself…' : 'testing the wire — one real call to ' + model + '…';
     if (agy) el('in-name').value = name;
     const wire = await preflightWire();
     clearWakeDraft();
@@ -3971,6 +3972,7 @@ const App = (() => {
     if (!wire.ok) {
       wakeBtnBusy(false);
       msg.className = 'msg bad';
+      if (wire.credit) { msg.textContent = wire.why; refreshStarnetGenesisStatus(); return false; }
       // a BILLING refusal is not a model failure: managed admission refused the run before any model was
       // reached. Name the real cause and the real fix; "your model didn't answer" sends people model-hopping.
       if (/managed credit|Managed credits/i.test(wire.why)) {
@@ -4212,8 +4214,8 @@ const App = (() => {
     // only for the pathological no-space floor.
     if (agent && agent.id && typeof station.ensureWorkstation === 'function') {
       const seeded = station.propsByAgent?.(agent.id)?.some(p=>p.t==='bay') ? null : station.ensureWorkstation(agent.id);
-      // a real floor change, OR a save that just received its station id — either way the doc on disk is
-      // now behind the doc in memory, and the id in particular MUST be durable (see hadStationId above).
+      station.startHistory?.();   // the desk came with the station: BUILD MODE's UNDO starts after it
+      // a real floor change, OR a save that just received its station id: the doc on disk is now behind, and the id MUST be durable (see hadStationId)
       if (!hadStationId || (seeded && seeded.ok && !seeded.existing)) persist();
     }
     if (typeof World.loadStation === 'function') World.loadStation(station);   // the live world IS the built station
@@ -4226,7 +4228,7 @@ const App = (() => {
       // agents: the live multi-agent roster the BAY agent-picker / builder offer. The bay->agent binding
       // persists via station.serialize (prop.agentId round-trips), so the routing floor is saved per agent.
       Build.init({ getStation: () => station, persist: persist, world: World,
-        agents: () => liveAgents().map(a => ({ id: a.id, name: a.name, color: a.color, model: a.model, skin: a.skin || DATA.DEFAULT_SKIN })),   // skin: the Workflow panel shows each agent by its body
+        agents: () => liveAgents().map(a => ({ id: a.id, name: a.name, color: a.color, model: a.model, skin: a.skin || DATA.DEFAULT_SKIN, approvalMode: a.approvalMode })),   // skin: the Workflow panel shows each agent by its body
         // A workstation can be placed while its owning COMMS stream stays open. Reconcile the derived
         // "nowhere to sit" row after BUILD MODE commits so the transcript cannot outlive the floor truth.
         onClose: () => { if (typeof Chat !== 'undefined' && Chat.retireDeskPrompt) Chat.retireDeskPrompt(); } });
@@ -4255,8 +4257,8 @@ const App = (() => {
         },
         activity: () => (World.getActivity ? World.getActivity() : 'idle'),
         config: { apply: applyAgentConfig, setModel: setAgentModelPin, setPersona: setAgentPersona, setName: setAgentName, setWorkshop: setAgentWorkshop, setApproval: setAgentApproval, setExecutionProfile: setAgentExecutionProfile, setSkin: setAgentSkin, deleteAgent: deleteAgent, crewCount: () => agents.size,
-          setCrewAccess: (crew, choice, single) => CrewAccess.applyCrew(crew, choice, { api: Harness.api, liveAgents, accepted: () => rosterAccepted, persist, single }),
-          readCrewAccess: (crew, valid) => CrewAccess.readCrew(crew, valid, { api: Harness.api, liveAgents, accepted: () => rosterAccepted, synced: () => lastRosterPush }) },
+          setCrewAccess: (crew, choice, single) => CrewAccess.applyCrew(crew, choice, { api: Harness.api, liveAgents, accepted: () => rosterAccepted, persist: () => { pushRoster(); return persist(); }, single }),
+          readCrewAccess: (crew, valid) => CrewAccess.readCrew(crew, valid, { api: Harness.api, liveAgents, accepted: () => rosterAccepted, synced: () => lastRosterPush, restate: restateAccess }) },
         comms: { openWorkstream: openWorkstream }   // the while-you're-away card's "review" jumps straight to a deliverable's session (2026-07-15)
       });
     }
@@ -4747,19 +4749,19 @@ const App = (() => {
       const met = lead;
       Onboarding.start({
         name: met.name, agy: met.provider === 'antigravity',
-        role: met.role || 'orchestrator', docs: agentDocs(met), wake: !!opts.wake,
+        role: met.role || 'orchestrator', docs: agentDocs(met), save: persist, wake: !!opts.wake,
         persona: (typeof Personas !== 'undefined') ? Personas.get(met.personaId) : null,
         specialty: opts.specialty || null,                   // (reserved) a pre-specced wake skips re-asking the mission; the orchestrator authors it live
         commit: patch => applyAgentConfig(patch, met.id),    // each answer folds a real doc into the met agent's prompt + persists
         /* CHOOSE YOUR STATION (2026-09-28): the awakening's last question builds a work preset over the UNTOUCHED
            starter room, through the same StationTemplates.build + replaceLayout path Build mode's Presets use
-           (one undo slot; the lead keeps its desk). fresh() = still the one-room starter no preset has built. */
+           (true = setup: on an untouched floor UNDO starts after it; the lead keeps its desk). fresh() = still the one-room starter no preset has built. */
         stations: (typeof StationTemplates !== 'undefined' && typeof WorldModel !== 'undefined' && typeof PropSprites !== 'undefined') ? {
           catalog: () => StationTemplates.catalog,
           recommend: text => (StationTemplates.recommend ? StationTemplates.recommend(text) : null),
           fresh: () => { const d = station && station.doc(); return !!d && !(d.meta && d.meta.templateId) && station.rooms().filter(r => r.kind !== 'corridor').length === 1; },
           apply: id => {
-            try { return station.replaceLayout(StationTemplates.build(id, WorldModel, PropSprites, station.doc()._nid + 100)); }
+            try { return station.replaceLayout(StationTemplates.build(id, WorldModel, PropSprites, station.doc()._nid + 100), true); }
             catch (e) { return { ok: false, msg: e && e.message }; }
           }
         } : null,
@@ -4780,7 +4782,7 @@ const App = (() => {
       // the deferred interview is the lead's, whoever is on the line by the time it is offered or answered (support 11-21)
       setTimeout(() => { try { const lead = agents.get('agent') || agent; Onboarding.offerDeferred({
         name: lead ? lead.name : 'AGENT',
-        docs: lead ? agentDocs(lead) : null,
+        docs: lead ? agentDocs(lead) : null, save: persist,
         commit: patch => applyAgentConfig(patch, lead && lead.id),
         getSystem: () => lead ? lead.systemPrompt : '',
         persona: (typeof Personas !== 'undefined' && lead) ? Personas.get(lead.personaId) : null,
@@ -5378,7 +5380,7 @@ const App = (() => {
     const partial = Workstreams.searchIncomplete(inScope);
     if (partial || (!hits.length && !agentHits)) {
       const li = document.createElement('li'); li.className = 'ws-search-empty';
-      li.textContent = partial ? 'Some chat history hasn’t loaded yet.' : 'No agents or chats found.'; out.appendChild(li);
+      li.textContent = partial ? 'Some chat history hasn’t loaded yet.' : (typeof RoomScope !== 'undefined' && RoomScope.noMatch?.((agents.get(railAgentFilter) || {}).name || railAgentFilter)) || 'No agents or chats found.'; out.appendChild(li);
     }
   }
   function wireRailSearch() {
@@ -5404,7 +5406,7 @@ const App = (() => {
     // law above only protects conversations with content. General (the hero's home) and any stream with
     // history / runs / a live run keep their binding and fall through to the switch-or-mint path.
     const cur = Workstreams.active();
-    if (cur && cur.id !== Workstreams.generalId() && !isGroupWs(cur) && (cur.agentId || 'agent') !== id
+    if (cur && cur.id !== Workstreams.generalId() && !isGroupWs(cur) && (cur.agentId || 'agent') !== id && !(Workstreams.hasUnsent && Workstreams.hasUnsent(cur))   // words typed for the agent it is with stay with that agent
         && !(cur.history && cur.history.length) && !(Workstreams.needsHydration && Workstreams.needsHydration(cur)) && !(cur.runIds && cur.runIds.length)
         && !(typeof Channels !== 'undefined' && Channels.isBusy(cur.id))
         && Workstreams.setAgent(cur.id, id)) {
@@ -5697,12 +5699,14 @@ const App = (() => {
     const b = el('ws-addproject'); if (!b) return;
     if (projScope && typeof ProjectHome === 'undefined') {
       b.textContent = '+ NEW';
+      b.setAttribute('aria-label', 'New project session');
       b.disabled = !projScopeBlessed;
       b.title = projScopeBlessed ? 'start a new session in this project' : 're-add this project before starting new work';
     } else {
       b.textContent = '+ ADD';
       b.disabled = false;
-      b.title = 'bless a folder as a trusted project';
+      b.title = 'Add a project folder';
+      b.setAttribute('aria-label', 'Add a project folder');
     }
   }
   function setRailView(view, opts) {
@@ -5734,11 +5738,19 @@ const App = (() => {
     if (view === 'projects') { updateProjHeadAction(); renderProjects(); }
     else { if (typeof ProjectHome !== 'undefined') ProjectHome.close(); updateArchivedToggle(); }   // sessions view: ARCHIVED button re-asserts its own "≥1 archived" gate
   }
-  function enterProject(root, blessed) { setProjScope(root, blessed); SFX.click(); renderProjects(); if (typeof ProjectHome !== 'undefined') ProjectHome.open(root); }
+  function enterProject(root, blessed) {
+    setProjScope(root, blessed); SFX.click();
+    if (typeof ProjectHome !== 'undefined') ProjectHome.open(root).then(() => {
+      if (railView === 'projects' && projScope === root && !ProjectHome.owns()) renderProjects();
+    });
+    renderProjects();
+  }
   function exitProjectScope() { if (typeof ProjectHome !== 'undefined') ProjectHome.close(); setProjScope(null, false); SFX.click(); renderProjects(); }
   // the live dot class + git badge for one project row (pure read of the shaped row)
   function projDot(r) { return 'ws-dot ' + (!r.blessed ? 'proj-plain' : (r.isGitRepo ? 'proj-git' : 'proj-plain')); }
   function renderProjectRows(ul, rows) {
+    // A remembered folder is not an open conversation after Back, a failed open, or a session switch.
+    if (projScope && typeof ProjectHome !== 'undefined' && !ProjectHome.owns()) setProjScope(null);
     if (projScope) {
       // entered scope: the project may have been forgotten/renamed under us — fall back to the overview
       // honestly instead of rendering a ghost. This runs only against a confirmed server snapshot.
@@ -5770,17 +5782,28 @@ const App = (() => {
   }
   function renderProjects() {
     const ul = el('projects'); if (!ul) return;
-    ul.innerHTML = '<li class="proj-empty">loading projects…</li>';
+    // Keep the current rows (and any unfinished Add form) on screen during a background refresh.
+    const refresh = ul.projectRefresh = {};
+    if (!lastConfirmedProjects && !ul.querySelector?.('.proj-add')) ul.innerHTML = '<li class="proj-empty">Loading projects…</li>';
+    const paint = draw => {
+      const add = ul.querySelector?.('.proj-add');
+      const active = document.activeElement;
+      const focusedRoot = active?.closest?.('#projects > .proj-row')?.dataset.root;
+      draw();
+      if (add) ul.insertBefore(add, ul.firstChild);
+      if (add?.contains(active)) active.focus({ preventScroll: true });
+      if (focusedRoot) Array.from(ul.querySelectorAll('.proj-row')).find(li => li.dataset.root === focusedRoot)?.focus({ preventScroll: true });
+    };
     fetch('/api/projects', { cache: 'no-store' })
       .then(r => { if (!r.ok) throw new Error('projects unavailable'); return r.json(); })
       .then(j => {
-        if (railView !== 'projects') return;   // toggled away while the fetch was in flight
+        if (railView !== 'projects' || ul.projectRefresh !== refresh) return;
         if (!j || !Array.isArray(j.projects)) throw new Error('invalid projects response');
         const rows = (typeof Projects !== 'undefined') ? Projects.toRows(j.projects, Date.now()) : [];
-        renderProjectRows(ul, rows);
+        paint(() => renderProjectRows(ul, rows));
         lastConfirmedProjects = rows;
       })
-      .catch(() => { if (railView === 'projects') renderProjectsUnavailable(ul); });
+      .catch(() => { if (railView === 'projects' && ul.projectRefresh === refresh) paint(() => renderProjectsUnavailable(ul)); });
   }
   // sessions attached to one project — the REAL stored w.projectRoot link, never a title guess.
   function projSessionsOf(root) {
@@ -5797,30 +5820,9 @@ const App = (() => {
     }
     const activeId = Workstreams.activeId();
     ul.innerHTML = rows.map(r => {
-      const tip = (r.blessed ? '' : 'REVOKED (trust withdrawn) — ') + 'click to open this project · right-click for actions';
       const sess = typeof ProjectHome !== 'undefined' ? [] : projSessionsOf(r.root);
-      const extra = Math.max(0, sess.length - 3);
-      return '<li class="ws-row proj-row' + (r.blessed ? '' : ' proj-revoked') + (projScope === r.root ? ' project-selected' : '') + '" data-root="' + U.esc(r.root) + '" tabindex="0" role="button" aria-label="' + U.esc(r.name + ' project' + (r.blessed ? '' : ', access revoked') + '; Enter to open; Shift+F10 for actions') + '" aria-keyshortcuts="Shift+F10" title="' + U.esc(tip) + '">' +
-        '<span class="' + projDot(r) + '"></span>' +
-        '<span class="proj-main">' +
-          '<span class="proj-line">' +
-            '<span class="ws-title">' + U.esc(r.name) + '</span>' +
-            (r.blessed && r.isGitRepo ? '<span class="proj-git-badge" aria-hidden="true">git</span>' : '') +
-            (r.blessed ? '<span class="ws-meta">' + U.esc(r.rel) + '</span>' : '<span class="proj-tag">REVOKED</span>') +
-            '<button class="ws-kebab" tabindex="-1" aria-label="project actions" title="project actions">⋯</button>' +
-          '</span>' +
-          '<span class="proj-line">' +
-            '<span class="proj-path">' + U.esc(r.path) + '</span>' +
-            (sess.length ? '<span class="proj-sess-n">' + sess.length + ' session' + (sess.length === 1 ? '' : 's') + '</span>' : '') +
-          '</span>' +
-        '</span>' +
-        '</li>' +
-        sess.slice(0, 3).map(s =>
-          '<li class="proj-sess' + (s.id === activeId ? ' on' : '') + '" data-ws="' + U.esc(s.id) + '" data-root="' + U.esc(r.root) + '" tabindex="0" role="button" aria-label="' + U.esc(s.title + ' session; Enter to open') + '"' + (s.id === activeId ? ' aria-current="true"' : '') + ' title="open this session">' +
-            '<span class="ws-title">' + U.esc(s.title) + '</span>' +
-            '<span class="ws-meta">' + U.esc(s.rel) + '</span>' +
-          '</li>').join('') +
-        (extra ? '<li class="proj-sess proj-more" data-root="' + U.esc(r.root) + '" tabindex="0" role="button" aria-label="Open ' + extra + ' more session' + (extra === 1 ? '' : 's') + ' in ' + U.esc(r.name) + '" title="open this project">▸ ' + extra + ' more session' + (extra === 1 ? '' : 's') + '</li>' : '');
+      const icon = typeof RailIcons !== 'undefined' ? '<span class="proj-folder">' + RailIcons.svg('folder') + '</span>' : '<span class="' + projDot(r) + '"></span>';
+      return Projects.overviewRow(r, { selected: projScope === r.root, sess, activeId, icon, esc: U.esc });
     }).join('');
     // preview sub-row click: open the session AND follow it into its project scope — the rail stays in PROJECTS.
     // The overflow "▸ N more" row just enters the project (where every session renders as a full row).
@@ -6057,11 +6059,11 @@ const App = (() => {
     const submit = () => {
       const p = String(input.value || '').trim();
       if (!p) { showHint('enter a folder path', true); input.focus(); return; }
-      showHint('blessing…', false);
+      showHint('Adding folder…', false);
       fetch('/api/projects/bless', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: p }) })
         .then(res => res.json().then(j => ({ ok: res.ok, j })).catch(() => ({ ok: false, j: null })))
         .then(({ ok, j }) => {
-          if (ok && j && j.ok) { SFX.open(); if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify('added “' + (j.root || p) + '”', '', undefined, { transient: true }); renderProjects(); }
+          if (ok && j && j.ok) { cancel(); SFX.open(); if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify('added “' + (j.root || p) + '”', '', undefined, { transient: true }); renderProjects(); }
           else { showHint((j && j.reason) || 'could not add that folder', true); SFX.bad(); }
         })
         .catch(() => { showHint('could not reach the station', true); SFX.bad(); });

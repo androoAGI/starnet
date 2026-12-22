@@ -6,7 +6,9 @@
    PARITY FIRST: test/fixtures/multibay-parity.json holds the agent-keyed answers the PRE-dock compiler
    (trunk 86ce3b338) gave for every floor the routing tests compile. On all of them (each agent crews one dock)
    the dock-keyed compiler must reproduce the plan, the hash and every executor answer EXACTLY — key order
-   included, because older tests compare with JSON.stringify. */
+   included, because older tests compare with JSON.stringify.
+   (One answer corrected 2026-12-21: INBOX -> step with no agent -> crewed step -> LOOP no longer warns BAY_NOT_FED on the crewed step,
+   whose belt was right; the floor names the missing agent alone. Its hash, routes and executor answers did not move.) */
 'use strict';
 const A = require('./_assert.js');
 const P = require('../frontend/app/pipeline.js');

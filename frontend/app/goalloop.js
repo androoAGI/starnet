@@ -2,7 +2,7 @@
 
    The autonomous engine behind /goal: the Commander sets a standing goal on a workstream; after each turn
    lands, an auxiliary JUDGE model is asked "is this goal satisfied by the agent's last response?" and returns
-   a one-line JSON verdict {done, reason}. If not done, a CONTINUATION prompt (goal + subgoals + judge reason)
+   a one-line JSON verdict {verdict, reason}. If there is another step, a CONTINUATION prompt (goal + subgoals)
    is auto-queued as the next turn. The loop ends when the judge says done, the continuation budget is spent,
    a real user message preempts it, or the Commander pauses/clears it. Mirrors the reference CLI's goal loop, minus
    the wait-barrier (StarNet's /goal has no async-process registry to park on).
@@ -15,12 +15,10 @@
 
    The state object (serializable; lives at ws.goalLoop):
      { goal, status, turnsUsed, maxTurns, subgoals:[…], lastVerdict, lastReason,
-       pausedReason, parseFails, createdAt, lastTurnAt }
+       pausedReason, parseFails, createdAt, lastTurnAt, pendingStep? }
    status: 'active' | 'paused' | 'done' | 'cleared'
 
-   Fail-open by construction: an unparseable judge reply → CONTINUE (a broken judge must never wedge progress;
-   the turn budget + the consecutive-parse-failure auto-pause are the backstops). A station with no goalloop.js
-   loaded is byte-identical to before (additive-only). */
+   Unreadable checks pause immediately. Only an explicit continuation can start another step. */
 'use strict';
 (function (root, factory) {
   const api = factory();
@@ -30,17 +28,14 @@
   'use strict';
 
   const DEFAULT_MAX_TURNS = 20;                 // the continuation budget: a hard backstop against a runaway loop
-  const MAX_PARSE_FAILS = 3;                     // N consecutive unparseable judge replies → auto-pause (weak judge model)
+  const MAX_PARSE_FAILS = 1;                   // no additional work on an unreadable verdict
+  const INTERRUPTED = 'The last goal step may have run. Check the result before resuming.';
   const GOAL_CHARS = 2000, SUB_CHARS = 400, REASON_CHARS = 300;   // caps on stored/echoed strings (bound the prompt)
   const RESP_SNIPPET = 4000;                     // how much of the last reply we hand the judge
 
   const clamp = (s, n) => { s = String(s == null ? '' : s).trim(); return (s.length > n ? s.slice(0, n) : s).replace(/[\uD800-\uDBFF]$/, ''); };   // never half an emoji
 
-  /* ============================ VERDICT PARSE (pure, fail-open) ============================
-     Read the judge's reply into { verdict:'done'|'continue', reason, parseFailed }. parseFailed is true ONLY
-     when the call returned a body we could not interpret as the JSON contract (empty / prose / malformed) — the
-     caller counts those toward the auto-pause. Accepts the {done:<bool>} shape AND a {verdict:'done'|'continue'}
-     shape, tolerates a ```json fence and prose around the object, and always fails open to CONTINUE. */
+  // Keep the legacy boolean answers and JSON fences. Ambiguous verdicts cannot authorize more work.
   const JSON_OBJ = /\{[\s\S]*?\}/;
   function parseVerdict(raw) {
     if (raw == null || !String(raw).trim()) return { verdict: 'continue', reason: 'judge returned empty response', parseFailed: true };
@@ -58,21 +53,40 @@
     }
     const reason = clamp(data.reason, REASON_CHARS) || 'no reason given';
     let verdict;
-    if (typeof data.verdict === 'string') {
+    const malformed = { verdict: 'continue', reason: 'judge returned no usable verdict', parseFailed: true };
+    if ('verdict' in data) {
+      if (typeof data.verdict !== 'string' || !data.verdict.trim()) return malformed;
       verdict = data.verdict.trim().toLowerCase();
+      if (['ask', 'waiting', 'blocked', 'paused', 'needs_input', 'needs_user_input', 'unanswered'].includes(verdict)) verdict = 'blocked';
+      else if (verdict !== 'done' && verdict !== 'continue') return malformed;
     } else {
       const dv = data.done;
-      const done = (typeof dv === 'string') ? (['true', 'yes', '1', 'done'].indexOf(dv.trim().toLowerCase()) >= 0) : !!dv;
-      verdict = done ? 'done' : 'continue';
+      const value = typeof dv === 'string' ? dv.trim().toLowerCase() : dv;
+      if ([true, 1, 'true', 'yes', '1', 'done'].includes(value)) verdict = 'done';
+      else if ([false, 0, 'false', 'no', '0', 'continue'].includes(value)) verdict = 'continue';
+      else return malformed;
     }
-    if (verdict !== 'done' && verdict !== 'continue') verdict = 'continue';   // any unknown verdict → keep going
-    return { verdict: verdict, reason: reason, parseFailed: false };
+    const parsed = { verdict: verdict, reason: reason, parseFailed: false };
+    if (verdict === 'done' && typeof data.evidence === 'string') parsed.evidence = data.evidence.trim();
+    return parsed;
   }
 
   /* ============================ STATE FACTORY + NORMALIZE ============================ */
 
+  // Guard both entry points before the caller clears its editor. Never replace a goal with a prefix.
+  // provider: the agent's. Antigravity cannot work a goal: nothing on the station can judge its steps, so it did finished work again.
+  function inputError(command, text, provider) {
+    if (command === 'goal' && provider === 'antigravity' && !/^\s*(status|pause|clear)?\s*$/i.test(String(text == null ? '' : text)))
+      return "Goals don't work with Antigravity because StarNet can't check its steps. Send the task as a normal message.";
+    const limit = command === 'subgoal' ? SUB_CHARS : GOAL_CHARS;
+    const length = String(text == null ? '' : text).trim().length;
+    if (length <= limit) return '';
+    return '/' + command + ' unchanged. Your text is ' + length + ' characters. Shorten it to ' + limit + ' or fewer and try again.';
+  }
+
   function create(goal, opts) {
     opts = opts || {};
+    if (inputError('goal', goal, opts.provider)) return null;
     const g = clamp(goal, GOAL_CHARS);
     if (!g) return null;                                   // an empty goal is not a loop
     const t = +opts.now || 0;
@@ -93,12 +107,14 @@
     const st = ['active', 'paused', 'done', 'cleared'].indexOf(raw.status) >= 0 ? raw.status : 'active';
     let mt = parseInt(raw.maxTurns, 10); if (!(mt > 0)) mt = DEFAULT_MAX_TURNS;
     const subs = Array.isArray(raw.subgoals) ? raw.subgoals.map(s => clamp(s, SUB_CHARS)).filter(Boolean).slice(0, 20) : [];
-    return {
+    const restored = {
       goal: g, status: st, turnsUsed: Math.max(0, parseInt(raw.turnsUsed, 10) || 0), maxTurns: mt,
       subgoals: subs, lastVerdict: raw.lastVerdict || null, lastReason: raw.lastReason || null,
       pausedReason: raw.pausedReason || null, parseFails: Math.max(0, parseInt(raw.parseFails, 10) || 0),
       createdAt: +raw.createdAt || 0, lastTurnAt: +raw.lastTurnAt || 0
     };
+    // A new page has no live worker or judge to establish the outcome of this step.
+    return st === 'active' && raw.pendingStep ? pause(restored, INTERRUPTED) : restored;
   }
 
   const isActive = s => !!(s && s.status === 'active');
@@ -107,21 +123,48 @@
   /* ============================ MUTATIONS (all return the state for chaining) ============================ */
 
   function addSubgoal(s, text) {
-    if (!hasGoal(s)) return null;
+    if (!hasGoal(s) || inputError('subgoal', text)) return null;
     const t = clamp(text, SUB_CHARS);
     if (!t) return null;
     if (s.subgoals.length >= 20) return null;              // a sane ceiling on criteria
     s.subgoals.push(t);
     return t;
   }
+  // Both command surfaces use the same controls, draft limits and messages.
+  function editSubgoals(s, args) {
+    const text = String(args || '').trim();
+    const error = inputError('subgoal', text);
+    if (error) return { message: error, refused: true, keepDraft: true };
+    if (!text) {
+      const subs = (s && s.subgoals) || [];
+      return { message: subs.length ? 'Subgoals: ' + subs.map((t, i) => (i + 1) + '. ' + t).join(' | ')
+        : 'No subgoals set. Use /subgoal <text> once a session goal is set.' };
+    }
+    if (!hasGoal(s)) return { message: 'Set a goal first with /goal <text>, then add criteria with /subgoal.', refused: true };
+    if (text.toLowerCase() === 'clear') {
+      s.subgoals = [];
+      return { message: 'Cleared subgoals.', changed: true };
+    }
+    const rm = /^remove\s+(\d+)$/i.exec(text);
+    if (rm) {
+      const i = Number(rm[1]) - 1;
+      if (i < 0 || i >= s.subgoals.length) return { message: 'No subgoal #' + rm[1] + '.', refused: true };
+      return { message: 'Removed subgoal: ' + s.subgoals.splice(i, 1)[0], changed: true };
+    }
+    const added = addSubgoal(s, text);
+    return added ? { message: 'Added subgoal #' + s.subgoals.length + '. The loop will now require: ' + added, changed: true }
+      : { message: 'Could not add that subgoal.', refused: true };
+  }
   function pause(s, reason) {
     if (!s || s.status === 'cleared' || s.status === 'done') return s;
+    delete s.pendingStep;
     s.status = 'paused'; s.pausedReason = clamp(reason, REASON_CHARS) || 'paused';
     return s;
   }
   function resume(s, opts) {
     opts = opts || {};
     if (!s || (s.status !== 'paused')) return s;
+    s.revision = (s.revision || 0) + 1; // a resumed run must ignore the prior step's verdict
     s.status = 'active'; s.pausedReason = null;
     if (opts.resetBudget !== false) { s.turnsUsed = 0; s.parseFails = 0; }   // a fresh window on resume (reference-harness parity)
     return s;
@@ -184,17 +227,30 @@
   const JUDGE_SYSTEM =
     'You are a strict judge deciding whether an autonomous agent has achieved a user\'s stated goal. '
     + 'You receive the goal text and the agent\'s most recent response. Decide one verdict.\n\n'
-    + 'DONE — the goal is fully satisfied: the response confirms completion, shows the final deliverable was '
-    + 'produced, OR explains the goal is unachievable / blocked / needs user input (treat a genuine block as DONE '
-    + 'with a reason describing it).\n'
+    + 'DONE — the response provides concrete evidence that the goal and ALL criteria are fully satisfied.\n'
+    + 'BLOCKED — work needs user input, a decision, permission or something unavailable. State what is missing. '
+    + 'A genuine block is never done. An optional follow-up after completed work is not a block.\n'
     + 'CONTINUE — not done, and there is a concrete next step the agent can take right now. This is the default '
     + 'when in doubt.\n\n'
     + 'Reply ONLY with a single JSON object on one line, no prose, no code fence:\n'
-    + '{"verdict": "done", "reason": "<one sentence>"}  or  {"verdict": "continue", "reason": "<one sentence>"}';
+    + 'Use {"verdict":"blocked","reason":"<one sentence>"} with verdict "done", "blocked" or "continue". '
+    + 'For done, include "evidence" with a short exact quote from the response showing the result.';
+
+  // Bind live completion to the reviewed response. Missing proof must not trigger another paid step.
+  function review(raw, reply) {
+    if (!raw) return { verdict: 'blocked', reason: 'The goal check was unavailable. Review the last reply.' };
+    const parsed = parseVerdict(raw);
+    if (parsed.verdict === 'done' && (!parsed.evidence || !String(reply).includes(parsed.evidence))) {
+      return { verdict: 'blocked', reason: 'The goal check could not confirm completion. Review the last reply.' };
+    }
+    return parsed;
+  }
 
   function judgeUser(s, lastResponse, opts) {
     opts = opts || {};
-    const resp = clamp(lastResponse, RESP_SNIPPET);
+    const full = String(lastResponse || '').trim();
+    const resp = full.length <= RESP_SNIPPET ? full
+      : clamp(full, RESP_SNIPPET / 2) + '\n[…]\n' + full.slice(-RESP_SNIPPET / 2).replace(/^[\uDC00-\uDFFF]/, '');
     let u = 'Goal:\n' + s.goal + '\n\n';
     if (s.subgoals.length) {
       u += 'Additional criteria the user added (ALL must also be satisfied for DONE):\n'
@@ -204,9 +260,9 @@
     if (opts.now) u += 'Current time: ' + opts.now + '\n\n';
     if (s.subgoals.length) {
       u += 'For EACH criterion, require concrete evidence in the response — do not accept generic phrases like '
-        + '"all requirements met". If ANY criterion lacks specific evidence, the goal is NOT done → continue.\n\n';
+        + '"all requirements met". If ANY criterion lacks evidence, choose blocked or continue.\n\n';
     }
-    u += 'Is the goal satisfied — done or continue?';
+    u += 'Is the goal satisfied, blocked, or can work continue?';
     return u;
   }
 
@@ -237,23 +293,27 @@
         message: '⏸ session goal paused — you took over. /goal resume to continue.' };
     }
     const j = judged || { verdict: 'continue', reason: 'no verdict', parseFailed: true };
+    delete s.pendingStep;
     s.turnsUsed += 1;
     s.lastTurnAt = +opts.now || s.lastTurnAt;
     s.lastVerdict = j.verdict;
     s.lastReason = j.reason;
     if (j.parseFailed) s.parseFails += 1; else s.parseFails = 0;   // any usable reply resets the streak
 
-    if (j.verdict === 'done') {
+    if (j.verdict === 'blocked') {
+      pause(s, j.reason || 'the next step needs your input');
+      return { shouldContinue: false, continuation: null, verdict: 'paused', reason: s.pausedReason,
+        message: '⏸ session goal paused — ' + s.pausedReason + ' Use /goal resume when ready.' };
+    }
+    if (!j.parseFailed && j.verdict === 'done') {
       s.status = 'done';
       return { shouldContinue: false, continuation: null, verdict: 'done', reason: j.reason,
         message: '✓ session goal: judge says done — ' + j.reason };
     }
-    // weak-judge guard: N unparseable replies in a row → auto-pause (don't burn the budget on garbage).
-    if (s.parseFails >= MAX_PARSE_FAILS) {
-      s.status = 'paused';
-      s.pausedReason = 'the judge model returned unparseable output ' + s.parseFails + ' turns in a row';
+    if (s.parseFails >= MAX_PARSE_FAILS || j.verdict !== 'continue') {
+      pause(s, 'The goal check was unclear. Review the last reply.');
       return { shouldContinue: false, continuation: null, verdict: 'paused', reason: s.pausedReason,
-        message: '⏸ session goal paused — the judge isn\'t returning a JSON verdict (' + s.parseFails + ' turns). Try a stronger model, then /goal resume.' };
+        message: '⏸ session goal paused — ' + s.pausedReason + ' Use /goal resume when ready.' };
     }
     // budget backstop: spent the continuation budget → auto-pause (resumable).
     if (s.turnsUsed >= s.maxTurns) {
@@ -279,9 +339,9 @@
   }
 
   return {
-    DEFAULT_MAX_TURNS, MAX_PARSE_FAILS,
+    DEFAULT_MAX_TURNS, MAX_PARSE_FAILS, GOAL_CHARS, SUB_CHARS, INTERRUPTED, inputError, review,
     parseVerdict, create, normalize, isActive, hasGoal,
-    addSubgoal, pause, resume, clear,
+    addSubgoal, editSubgoals, pause, resume, clear,
     continuationPrompt, continuationGoal, stepOfTurn, judgeSystem: () => JUDGE_SYSTEM, judgeUser, evaluate, statusLine
   };
 });

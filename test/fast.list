@@ -4,6 +4,8 @@ test/overseer.test.js
 test/overseer-recall.test.js
 test/chat-file-drop.test.js
 test/group-sessions.test.js
+test/group-rounds.test.js
+test/group-run-files.test.js
 test/group-message-attachments.test.js
 test/bay-name-legibility.test.js
 test/group-sessions.edge.test.js
@@ -546,6 +548,7 @@ test/update-snapshot-framing.test.js
 test/update-snapshot-prune.test.js
 test/update-drain-wiring.test.js
 test/update-drain-graceful.test.js
+test/update-drain-triggers.test.js
 test/updates-install.test.js
 test/update-signer-check.test.js
 test/release-update-signer-gate.test.js
@@ -605,6 +608,7 @@ test/qa-cartographer.test.js
 test/golden.test.js
 test/audit-gaze-proof.test.js
 test/qa-beginner.test.js
+test/qa-habits.test.js
 test/qa-installed-first-run.test.js
 test/qa-installed-link-transport.test.js
 test/qa-janitor.test.js
@@ -755,6 +759,7 @@ test/spotify.store.test.js
 test/spotify.tools.test.js
 test/classify.test.js
 test/classify-declared-offer.test.js
+test/classify-yes-answers.test.js
 test/specialties.test.js
 test/profile.test.js
 test/worksignal.test.js
@@ -793,6 +798,7 @@ test/intake-plain-questions.test.js
 test/onboarding.test.js
 test/onboarding-met-agent.test.js
 test/onboarding-answer-hygiene.test.js
+test/onboarding-keeps-answers.test.js
 test/onboard-fresh-launcher.test.js
 test/codex-configured.test.js
 test/crt-glprobe.test.js
@@ -866,6 +872,7 @@ test/autonomy-ui.test.js
 test/autojobs.test.js
 test/autojobstore.test.js
 test/autojobs-ui.test.js
+test/away-builds-scheduling.test.js
 test/autopilot.test.js
 test/autopilotstore.test.js
 test/nightshift.test.js
@@ -954,6 +961,18 @@ test/comms-history-pin.test.js
 test/comms-deliverable-replay.test.js
 test/composer-paste-limit.test.js
 test/composer-autogrow.test.js
+test/composer-files.test.js
+test/composer-refused.test.js
+test/composer-dictation.test.js
+test/composer-draft-keys.test.js
+test/composer-dictation-enter.test.js
+test/composer-new-chat.test.js
+test/composer-recall.test.js
+test/composer-drafts.test.js
+test/comms-station-lines.test.js
+test/comms-error-doors.test.js
+test/attach-chip-contrast.test.js
+test/comms-table-align.test.js
 test/chat-linkify.test.js
 test/chat-code-url-link.test.js
 test/chat-code-copy.test.js
@@ -1053,6 +1072,7 @@ test/loopgit.test.js
 test/cron.oneshot.test.js
 test/cron.run-now.test.js
 test/routine-identity.test.js
+test/routine-access.test.js
 test/run-wire.unit.test.js
 test/run-wire.invariant.test.js
 test/run-wire.routine-pair.test.js
@@ -1078,6 +1098,8 @@ test/comms-tools.test.js
 test/acp-core.test.js
 test/agy-crew.test.js
 test/agy-p3.test.js
+test/agy-steps.test.js
+test/agy-recap.test.js
 test/headless-station-default.test.js
 test/workstreams.test.js
 test/workstreams.search-perf.test.js
@@ -1247,6 +1269,7 @@ test/workflow-line-compiled-order.test.js
 test/floor.multibay.test.js
 test/workflow-panel-source.test.js
 test/workflow-panel-review-1012.test.js
+test/step-web.test.js
 test/workflow-panel-done-reframe.test.js
 test/workflow-panel-sendto-truth.test.js
 test/sibling-scope.test.js
@@ -1361,6 +1384,7 @@ test/cross-surface-continuity.test.js
 test/channels.first-message-stream.test.js
 test/channels.outbox.test.js
 test/channels.inbox-recovery.test.js
+test/channels.outside-next-turn.test.js
 test/channels.delivery.golden.test.js
 test/channels.commands.test.js
 test/channels.desktop-commands.test.js
@@ -1626,6 +1650,13 @@ test/declined-raise-keeps-others.test.js
 test/reach-restore.page.test.js
 test/reach-restore-rollback.test.js
 test/fullpower-reach.page.test.js
+test/access-instructions.page.test.js
+test/access-rename.page.test.js
+test/access-confirm.page.test.js
+test/laptop-names-fit.test.js
+test/page-cascade-helper.test.js
+test/setup-undo.test.js
+test/status-lines.page.test.js
 test/desk-proof.test.js
 test/granted-context.census.test.js
 test/desk-breakages.test.js
@@ -1699,6 +1730,7 @@ test/cli-desktop-closed.test.js
 test/cli-owner-identity.test.js
 test/cli-bootstrap-lineage.test.js
 test/cli-dashboard.test.js
+test/awaken-agy-answers.test.js
 test/awaken-full-power-desk.test.js
 test/awaken-save-floor.test.js
 test/cli-dashboard-signal.test.js
@@ -1814,6 +1846,12 @@ test/line-job-reader-identity.test.js
 test/linedraft.test.js
 test/workflows-window.test.js
 test/workflow-strip.test.js
+test/work-job-page.test.js
+test/work-stale-draft.test.js
+test/work-two-windows.test.js
+test/work-needs-desk.test.js
+test/work-keeps-place.test.js
+test/work-unsaved-listed.test.js
 test/improve.test.js
 test/improve-call.test.js
 test/improve-commit.test.js
@@ -1821,6 +1859,8 @@ test/improve-chat.test.js
 test/workflow-improve.test.js
 test/workflow-schedule-summary.test.js
 test/crew-focus.test.js
+test/crew-search.test.js
+test/crew-search-names.test.js
 test/crewjobs.test.js
 test/workflow-routes.test.js
 test/workstation-layout.test.js
@@ -1832,6 +1872,7 @@ test/build-hand.test.js
 test/refit-firstride-stale.test.js
 test/build-rightclick-furniture.test.js
 test/build-select-target.test.js
+test/belt-drag.test.js
 test/build-hand-circle.test.js
 test/build-new-line-hand.test.js
 test/build-clip.test.js
@@ -1843,6 +1884,7 @@ test/build-proptile-pressed-state.test.js
 test/floor-wave2.test.js
 test/buildmode-halls.test.js
 test/trigger-sweep.test.js
+test/trigger-folder-edit.test.js
 test/steptest-restart-spend.test.js
 test/userprops.test.js
 test/userprops-catalog.test.js

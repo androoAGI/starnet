@@ -91,7 +91,8 @@
       try {
         const j = await Harness.api.get('/api/runs?agent=' + encodeURIComponent(agentId) + '&limit=100');
         const h = body.querySelector('#lb-list'); if (!h) return;
-        const runs = (j && j.runs) || [];
+        // the station's own housekeeping (suggested tasks, summaries) runs under the lead's id: never a reply the agent gave
+        const runs = ((j && j.runs) || []).filter(r => r && !r.internal);
         // PRACTICAL FOLD: every chat message is a run, so an interactive station's history is mostly talk-only
         // rows that bury the record that matters (away/cron runs, failures, real work). A row is CHATTER when the
         // run ended fine with ZERO successful tool calls and ZERO artifacts — provable from the row's own recorded
@@ -156,7 +157,7 @@
     async function loadInsights() {
       const host = body.querySelector('#lb-insights'); if (!host) return;
       try {
-        const j = await Harness.api.get('/api/insights?agent=' + encodeURIComponent(agentId));
+        const j = await Harness.api.get('/api/insights?agent=' + encodeURIComponent(agentId) + '&internal=0');
         const h = body.querySelector('#lb-insights'); if (h) h.innerHTML = insightsHtml(j);
       } catch (_) { const h = body.querySelector('#lb-insights'); if (h) h.innerHTML = '<div class="mc-detail">sidecar offline — start it to see insights.</div>'; }
     }

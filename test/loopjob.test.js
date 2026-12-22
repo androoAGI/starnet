@@ -15,6 +15,15 @@
 const A = require('./_assert.js');
 const LJ = require('../sidecar/loopjob.js');
 const S = require('../sidecar/loopjob-store.js');
+{
+  const assert = require('node:assert/strict');
+  const full = 'A'.repeat(4000);
+  const rows = S.createLoop([], {id:'long', objective:full}, {id:'long', now:1});
+  A.eq(rows[0].objective, full, 'a complete goal survives at 4,000 characters');
+  assert.throws(() => S.createLoop([], {objective:full+'x'}), /4000/);
+  assert.throws(() => S.updateLoop(rows, 'long', {objective:full+'x'}), /4000/);
+  assert.throws(() => S.recordVerdict(rows, 'long', 1, 'rejected', {note:'x'.repeat(801)}), /800/);
+}
 
 // A fixed ms epoch, deliberately aligned to UTC MIDNIGHT (2023-11-15T00:00:00Z). The budget bucket rolls on
 // the UTC day boundary, so an unaligned epoch makes "T0 + 2 hours" silently cross into tomorrow and hand a

@@ -18,6 +18,7 @@
      resumeJob(jobs, id, { now })                -> jobs'           // enable + re-anchor nextRunAt at now
      claimOnceFire(jobs, id, { now })            -> jobs'           // G4.5: stamp a one-shot fire-claim (advance-before-run analog)
      renewOnceHeartbeat(jobs, id, { now })       -> jobs'           // NS-0: bump a one-shot's liveness heartbeat while in flight
+     noteOutsideStart(jobs, id, runId)           -> jobs'           // the one-shot in flight handed its work to an outside agent: never re-fired
      markRun(jobs, id, result, { now, ... })     -> jobs'           // record an outcome (+ transient backoff; clears the fire-claim)
      markHeld(jobs, id, hold, { now })           -> jobs'           // a held fire's receipt: lastHold { at, binding, say } (ops-1115 T1)
      removeJob(jobs, id)                         -> jobs'           // delete
@@ -261,6 +262,7 @@
       // EDITABLE, so a patch never writes it; updateJob takes it from ctx.scriptDigest when the station records a yes.
       scriptDigest: SCRIPT_DIGEST_RE.test(String(spec.scriptDigest || '')) ? String(spec.scriptDigest) : null,
       // final review #2: set by the station only, like scriptDigest (not in EDITABLE; updateJob takes ctx.grantDrive)
+      // (imagesDrive, set the same way, only when images were allowed alone: routine-access.js)
       grantDrive: GRANT_DRIVE_RE.test(String(spec.grantDrive || '')) ? String(spec.grantDrive) : null,
       scriptTimeoutMs: spec.scriptTimeoutMs != null ? Math.min(120000, Math.max(1000, parseInt(spec.scriptTimeoutMs, 10) || 30000)) : 30000,
       workdir: spec.workdir != null ? String(spec.workdir) : null,
@@ -339,7 +341,8 @@
       const next = Object.assign({}, job);
       for (const k of EDITABLE) if (Object.prototype.hasOwnProperty.call(patch, k)) next[k] = patch[k];
       if (Object.prototype.hasOwnProperty.call(ctx, 'scriptDigest')) next.scriptDigest = SCRIPT_DIGEST_RE.test(String(ctx.scriptDigest || '')) ? String(ctx.scriptDigest) : null;
-      if (Object.prototype.hasOwnProperty.call(ctx, 'grantDrive')) next.grantDrive = GRANT_DRIVE_RE.test(String(ctx.grantDrive || '')) ? String(ctx.grantDrive) : null;
+      if (Object.prototype.hasOwnProperty.call(ctx, 'grantDrive')) { next.grantDrive = GRANT_DRIVE_RE.test(String(ctx.grantDrive || '')) ? String(ctx.grantDrive) : null; delete next.imagesDrive; }   // a yes for everything covers images too
+      if (GRANT_DRIVE_RE.test(String(ctx.imagesDrive || ''))) next.imagesDrive = String(ctx.imagesDrive);
       if (Object.prototype.hasOwnProperty.call(patch, 'misfire')) next.misfire = normMisfire(patch.misfire);
       // dockId: a safe id or nothing (a cleared/garbage value removes the key — the job fires at the entry dock)
       if (Object.prototype.hasOwnProperty.call(patch, 'dockId')) { if (ID_RE.test(String(patch.dockId == null ? '' : patch.dockId))) next.dockId = String(patch.dockId); else delete next.dockId; }
@@ -378,6 +381,7 @@
         }
         if (next.enabled) next.nextRunAt = armAt(next.schedule, null, now, ctx && ctx.defaultTz);   // re-anchor at now
         next.retryAnchorAt = null;   // the OLD schedule's retry anchor must never phase-lock the new cadence
+        next.retryCount = 0;         // nor its spent retries follow it to the new date (as resumeJob)
         next.occurrenceScope = null;
       }
       if (['agentId', 'model', 'provider', 'deliver', 'origin'].some(k => Object.prototype.hasOwnProperty.call(patch, k))) {
@@ -490,7 +494,14 @@
     // just-claimed (or no-capability, never-launched) one-shot has not yet done. Leaving heartbeatAt null means
     // planTick falls through to the pure maxRunMs fireClaim reclaim (unchanged backoff for a non-firing one-shot);
     // once the run emits its first progress event, renewOnceHeartbeat sets a fresh heartbeat that extends liveness.
-    return mapJob(jobs, id, (job) => Object.assign({}, job, { fireClaim: now, lastFireAttemptAt: iso(now) }));
+    return mapJob(jobs, id, (job) => { const next = Object.assign({}, job, { fireClaim: now, lastFireAttemptAt: iso(now) }); delete next.claimOutside; return next; });
+  }
+
+  /* noteOutsideStart — the claimed one-shot's work is now with an outside agent (agy/steps.js), which acts with its own tools. The claim
+     names that run from here on, written before the agent is handed anything: should the holder die, planTick answers `cut` for this
+     job, never `fire`, because a second fire would do the whole job again. Read only beside a live fireClaim, so a settled job's is inert. */
+  function noteOutsideStart(jobs, id, runId) {
+    return mapJob(jobs, id, (job) => (job.fireClaim == null || !runId ? job : Object.assign({}, job, { claimOutside: String(runId).slice(0, 100) })));
   }
 
   /* renewOnceHeartbeat — NS-0: bump a one-shot's durable liveness timestamp to `now` (the driver calls this on
@@ -790,19 +801,31 @@
   /* markInterrupted — a RECURRING routine's run whose process died between fire and settlement (advance-before-run
      already moved nextRunAt; markRun never ran). Honest abandonment: the record names THAT run instead of still
      reporting the previous occurrence's ok. Nothing is re-armed, finalized or counted toward auto-pause — the run may
-     have acted, and its review/continuation lives in run recovery. A one-shot keeps its own fire-claim reclaim (G4.5);
-     a record that already settled this run or a LATER occurrence is left exactly as it is (idempotent per boot). */
+     have acted, and its review/continuation lives in run recovery. A one-shot keeps its own fire-claim reclaim (G4.5),
+     unless the run was on an outside agent (info.closed, agy/steps.js): nothing continues that one and nothing may start it again, so
+     the one-shot it was the fire of is settled for good (RUN NOW or a new time runs it again, on the person's word). A press made before
+     its time was an extra run, and leaves it waiting. Its time is its own date, schedule.runAt (text in an old save), as in markRun: one that
+     was held or blocked past it carries a later nextRunAt, one moved while paused or finished an older one or none. nextRunAt counts where it
+     was asked for sooner than its date, retryAnchorAt between tries (a new date clears it; tries spent on the old one say nothing).
+     A record that already settled this run or a LATER occurrence is left exactly as it is (idempotent per boot). */
   function markInterrupted(jobs, id, info) {
     info = info || {};
     const runId = String(info.runId || ''), startedAt = Number(info.startedAt) || 0;
     return mapJob(jobs, id, (job) => {
-      if (!runId || !startedAt || job.lastRunId === runId || !(job.schedule && (job.schedule.kind === 'interval' || job.schedule.kind === 'cron'))) return job;
+      const kind = job.schedule && job.schedule.kind, once = info.closed === true && kind === 'once';
+      if (!runId || !startedAt || job.lastRunId === runId || !(once || kind === 'interval' || kind === 'cron')) return job;
       const last = job.lastRunAt ? Date.parse(job.lastRunAt) : NaN;
       if (isFinite(last) && last >= startedAt) return job;
+      if (once) {
+        const askedSooner = job.enabled !== false && Date.parse(job.nextRunAt || '') <= startedAt;
+        if (job.lastRunAt || !(job.retryAnchorAt || askedSooner || !(cron.onceAt(job.schedule) > startedAt))) return job;
+      }
       const receipt = { runId: runId, outcome: 'interrupted', failureCode: null, reason: 'interrupted' };
-      return Object.assign({}, job, { lastRunId: runId, lastRunAt: iso(startedAt), lastStatus: 'error', lastReason: 'interrupted',
+      const next = Object.assign({}, job, { lastRunId: runId, lastRunAt: iso(startedAt), lastStatus: 'error', lastReason: 'interrupted',
         lastOutcome: 'interrupted', lastFailureCode: null, lastFire: receipt, fireReceipts: withFireReceipt(job, receipt),
         lastError: String(info.error || 'interrupted: StarNet stopped before this run finished'), state: job.enabled === false ? job.state : 'error' });
+      if (once) Object.assign(next, { enabled: false, nextRunAt: null, state: 'error', fireClaim: null, heartbeatAt: null, retryCount: 0, retryAnchorAt: null, occurrenceScope: null });
+      return next;
     });
   }
 
@@ -875,7 +898,13 @@
       // one-shot's time whose run ends a minute after it is still an extra run. Judged at the end, a press that was stopped or
       // failed across that instant finished the one-shot for good, unrun (review of the round 1 fix).
       const pressedAt = Number.isFinite(result.manualAt) ? Number(result.manualAt) : now;
-      const onceOwed = isOnce && !job.lastRunAt && ((Number(job.retryCount) || 0) > 0 || !!job.retryAnchorAt || !(Date.parse(job.nextRunAt || '') > pressedAt));
+      /* AND BY THE ONE-SHOT'S OWN DATE, schedule.runAt (0.17 review A6), not by nextRunAt alone: a one-shot moved while it was paused still
+         carries its old nextRunAt (ENABLE re-anchors it), and one given a new date after it finished carries none, so once the old time had
+         passed a press counted as the run and the new date never ran. The other way round, one moved to an earlier date, or held past its own
+         (releaseHeldOnce looks again later), took the press for an extra run and ran a second time. nextRunAt still counts where an armed
+         one-shot was asked for sooner than its date (triggerJob), and retryAnchorAt where it is between retries. */
+      const askedSooner = job.enabled !== false && Date.parse(job.nextRunAt || '') <= pressedAt;
+      const onceOwed = isOnce && !job.lastRunAt && (!!job.retryAnchorAt || askedSooner || !(cron.onceAt(job.schedule) > pressedAt));
       const manual = result.manual === true && !onceOwed;
       const counted = isOnce || (job.repeat && job.repeat.times != null);
       /* NO AUTOMATIC RETRY ONCE THE RUN HAS CHANGED SOMETHING (replay-safety.js, 2026-12-10). The retry below is a new run from the
@@ -1100,6 +1129,7 @@
     markHeld: markHeld,
     claimOnceFire: claimOnceFire,
     renewOnceHeartbeat: renewOnceHeartbeat,
+    noteOutsideStart: noteOutsideStart,
     markRun: markRun,
     markDelivery: markDelivery,
     publicationReleases: publicationReleases,

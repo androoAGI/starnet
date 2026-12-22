@@ -25,7 +25,7 @@ function makeCase(opts) {
     if (cmd === 'open_external_url') { opened.push(args && args.url); return {}; }
     if (cmd === 'starnet_update_status') return { desktop: true, currentVersion: '1.0.0', pending: null };
     if (cmd === 'starnet_update_check') return { available: true, checkedAt: 10, update: { version: '2.0.0', body: '' } };
-    if (cmd === 'starnet_update_install') { installCalls++; if (o.installError) throw o.installError; if (o.installFails) throw new Error('native failed'); return {}; }
+    if (cmd === 'starnet_update_install') { installCalls++; if (o.onInstall) o.onInstall(); if (o.installError) throw o.installError; if (o.installFails) throw new Error('native failed'); return {}; }
     return {};
   };
   const fetch = async (url, init) => {
@@ -40,7 +40,7 @@ function makeCase(opts) {
       if (o.prepareBody && !(o.prepareBodyOnce && prepareCalls > 1)) return { ok: false, status: 409, json: async () => o.prepareBody };
       if (o.prepareFails) return { ok: false, status: 409, json: async () => ({ ok: false, code: 'UPDATE_SNAPSHOT_FAILED' }) };
       preparedFrozen = true;
-      return { ok: true, status: 200, json: async () => ({ ok: true, receipt: { id: 'receipt-1' } }) };
+      return { ok: true, status: 200, json: async () => ({ ok: true, receipt: o.receipt || { id: 'receipt-1' } }) };
     }
     if (url === '/api/update/prepare' && o.drain) {
       // THE GRACEFUL DRAIN fixture: a waitForRuns prepare while runs are live answers with the drain, never a receipt
@@ -50,7 +50,7 @@ function makeCase(opts) {
         A.eq([sent.pageFinalize, sent.drainId], [true, 7], 'refresh belongs to this desktop drain');
         if (o.drain.rejectFinal) return { ok: false, status: 409, json: async () => ({ error: 'refresh refused' }) };
         if (o.drain.onFinal) await o.drain.onFinal();
-        return { ok: true, status: 200, json: async () => ({ ok: true, receipt: { id: 'receipt-drain' } }) };
+        return { ok: true, status: 200, json: async () => ({ ok: true, receipt: o.receipt || { id: 'receipt-drain' } }) };
       }
       if (sent.force === true) { o.drain.forced = true; return { ok: true, status: 202, json: async () => o.drain.view() }; }
       if (sent.waitForRuns === true && o.drain.runs.length) return { ok: true, status: 202, json: async () => o.drain.view() };
@@ -100,7 +100,33 @@ function makeCase(opts) {
   };
 }
 
-async function ready(c) { await c.updates.init(); await c.updates.check(true, 'test'); }
+async function ready(c, hooks) { await c.updates.init(hooks); await c.updates.check(true, 'test'); }
+
+// a real recovery point of a small station (sidecar/update-preparation.js), as the page receives its receipt
+async function receiptOf(files, over) {
+  const os = require('node:os');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'starnet-left-out-')), ws = path.join(dir, 'workspaces');
+  const put = (rel, value) => { const f = path.join(ws, ...rel.split('/')); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, value); };
+  put('agent.roster.json', '{"version":1,"agents":[{"agentId":"agent"}]}'); put('agent.roster.json.bak', '{"version":1,"agents":[{"agentId":"agent"}]}');
+  put('agent.save.json', '{"version":1,"agentId":"agent","updatedAt":1,"doc":{"agent":{"id":"agent"}}}');
+  for (const rel of Object.keys(files)) put(rel, files[rel]);
+  const locked = Object.assign(Object.create(fs), { readFileSync(p, ...a) {
+    if (/agent\.roster\.json$|locked\.db$/.test(String(p)) && String(p).startsWith(ws)) throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' });
+    return fs.readFileSync(p, ...a);
+  } });
+  const R = require('../sidecar/station-recovery.js');
+  const prep = require('../sidecar/update-preparation.js').makeUpdatePreparation(Object.assign({ fs, path, workspaceRoot: ws, writeDurable: require('../sidecar/durable-write.js').writeFileDurable,
+    recovery: Object.assign({}, R, { capture: o => R.capture(Object.assign({}, o, { fs: locked })) }), now: () => 5000, newId: () => 'left-out', sleep: async () => {} }, over));
+  try {
+    const made = await prep.prepare({ targetVersion: '2.0.0', browserStore: {} });
+    A.eq(made.ok, true, 'fixture: the recovery point is made (' + (made.error || 'ok') + ')');
+    return JSON.parse(JSON.stringify(made.receipt));
+  } finally {
+    const shots = path.join(dir, 'update-snapshots');
+    for (const n of fs.existsSync(shots) ? fs.readdirSync(shots) : []) fs.chmodSync(path.join(shots, n), 0o600);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
 
 (async () => {
   // review 10-27: every window of a browser keeps its own whole-station journal (cloudsave.js); only THIS window's rides the
@@ -323,6 +349,53 @@ async function ready(c) { await c.updates.init(); await c.updates.check(true, 't
     const st = c.updates.snapshot();
     A.eq([st.phase, c.installCalls()], ['available', 0], 'drain: a station that stopped answering ends the wait, installs nothing');
     A.ok(/stopped answering/.test(st.error) && /within a minute/.test(st.error), 'drain: and says the sidecar ends its own wait');
+  }
+  /* THE RECOVERY POINT SAYS WHAT IT IS WITHOUT (0.17 review C12): a file over its size limit, or one that could not be read,
+     was only written in the receipt on disk. The screen names it from the moment the recovery point is saved, so before the
+     installer runs. A file that could not be read but rides from its last good copy (here agent.roster.json) is in it. */
+  {
+    const receipt = await receiptOf({ 'agent/film.mov': Buffer.alloc(3 * 1048576, 1), 'agent/notes.md': 'small', 'agent/locked.db': 'x' }, { snapshotBudgetBytes: 1048576 });
+    const notes = [];
+    let atInstall = '';
+    const c = makeCase({ receipt, onInstall: () => { atInstall = renderOf(c).html; } });
+    await ready(c, { notify: (text, kind) => notes.push([text, kind]) });
+    A.ok(!/RECOVERY POINT SAVED/.test(renderOf(c).html), 'nothing is said about a recovery point before there is one');
+    await c.updates.install();
+    A.eq(c.installCalls(), 1, 'the update still installs');
+    A.ok(/RECOVERY POINT SAVED WITHOUT 2 FILES OR FOLDERS/.test(atInstall), 'before the installer runs, the screen says how much was left out');
+    A.ok(/<b>agent\/film\.mov<\/b><span>did not fit, 3\.0 MB<\/span>/.test(atInstall) && /<b>agent\/locked\.db<\/b><span>could not be read<\/span>/.test(atInstall), 'and names each one, with why');
+    A.ok(!/agent\/notes\.md|agent\.roster/.test(atInstall), 'and nothing that is in it');
+    A.ok(notes.some(n => n[0] === 'Recovery point saved without 2 files or folders (agent/locked.db and 1 more)' && n[1] === 'warn'), 'a window with no Update Center open is told too: ' + JSON.stringify(notes));
+  }
+  {
+    const many = {};
+    for (let i = 0; i < 30; i++) many['agent/big' + String(i).padStart(2, '0') + '.bin'] = Buffer.alloc(2048 + i, 1);
+    const receipt = await receiptOf(many, { snapshotBudgetBytes: 1024 });
+    let atInstall = '';
+    const c = makeCase({ receipt, onInstall: () => { atInstall = renderOf(c).html; } });
+    await ready(c); await c.updates.install();
+    A.ok(/WITHOUT 30 FILES\./.test(atInstall) && (atInstall.match(/did not fit/g) || []).length === 12 && /<li><b>and 18 more<\/b>/.test(atInstall), 'a long list is cut, with the rest counted');
+  }
+  {
+    let atInstall = '';
+    const receipt = await receiptOf({ 'agent/notes.md': 'small' });
+    const c = makeCase({ receipt, onInstall: () => { atInstall = renderOf(c).html; } });
+    await ready(c); await c.updates.install();
+    A.ok(atInstall && !/RECOVERY POINT SAVED/.test(atInstall), 'a recovery point that holds everything needs no words');
+  }
+  {
+    const timers = [], notes = [], drain = drainFixture();
+    const receipt = await receiptOf({ 'agent/film.mov': Buffer.alloc(4096, 1) }, { snapshotBudgetBytes: 1024 });
+    let atInstall = '';
+    const c = makeCase({ drain, timers, receipt, onInstall: () => { atInstall = renderOf(c).html; } });
+    await ready(c, { notify: (text, kind) => notes.push([text, kind]) });
+    await c.updates.install({ wait: true });
+    for (let k = 0; k < 10; k++) await Promise.resolve();
+    drain.runs = []; drain.settled = true;
+    await drive(timers);
+    A.eq(c.installCalls(), 1, 'drain: installed after the wait');
+    A.ok(/RECOVERY POINT SAVED WITHOUT 1 FILE\./.test(atInstall) && /agent\/film\.mov/.test(atInstall), 'drain: the same words after waiting for agents');
+    A.ok(notes.some(n => /recovery point saved without 1 file \(agent\/film\.mov\), installing the update$/.test(n[0]) && n[1] === 'warn'), 'drain: and the notice does not say it is all in there: ' + JSON.stringify(notes.at(-2)));
   }
   {
     // A refused download is the updater working. Tauri rejects the invoke with the plugin's bare Display text

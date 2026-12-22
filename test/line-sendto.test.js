@@ -300,6 +300,10 @@ const lineOf = (pl, id) => pl.lineOfProp[id];
     A.ok(retry({line:'b',...job},'b'), 'a direct retry cannot turn a handoff or step test into a full delivery');
   }
   A.ok(canResend({entry:'sample'}) && !retry({line:'b',entry:'sample'},'b'), 'a sample can be run again');
+  for (const inputStatus of ['preview', 'review']) {
+    const job = {line:'b', entry:'schedule', text:'x'.repeat(2000), inputStatus};
+    A.ok(!canResend(job) && retry(job, 'b', job.text), 'both retry doors reject ' + inputStatus + ' inputs');
+  }
   A.ok(retry(null,'b') && retry({line:'a'},'b'), 'a retry needs a known record for this line');
   A.ok((wfw.match(/!canResend\(job\) \? '' : '<button/g)||[]).length===2 &&
     /if \(!l \|\| !canResend\(S\.job\)\) return;\s*S\.draft/.test(wfw), 'both retry buttons and the click handler enforce the same rule');

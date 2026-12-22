@@ -25,6 +25,7 @@
                            -> string             // LIVE provider credential material when one is key-backed
      deps.providerForJob(job, ident)
                            -> string             // selected runtime provider ('openrouter' or 'codex')
+     deps.closedNote(runId) -> string               // what an outside agent's cut-off run had done, in words (agy/steps.js); '' = the plain line
      deps.wireForJob(job)  -> { model, provider, reasoningEffort, followsStation, source }
                                                  // OPTIONAL: the host's ONE {provider, model} resolution for this
                                                  //   routine (index.js cronWireFor -> sidecar/run-wire.js). When
@@ -164,6 +165,7 @@
     const getKey = typeof d.getKey === 'function' ? d.getKey : function () { return ''; };
     const providerForJob = typeof d.providerForJob === 'function' ? d.providerForJob : function () { return 'openrouter'; };
     const wireForJob = typeof d.wireForJob === 'function' ? d.wireForJob : null;
+    const closedNote = typeof d.closedNote === 'function' ? d.closedNote : function () { return ''; };
     const hasCredential = typeof d.hasCredential === 'function' ? d.hasCredential : function (_provider, key) { return !!key; };
     // #89: the blocked-config reason is the SAME sentence Run Now and the quest refresh say (index.js injects the
     // registry-aware form); a host that injects nothing gets the same builder with only the provider id
@@ -458,6 +460,12 @@
         if (!lease || lease.runId !== runId) return;
         const p = payload || {};
         const lead = !p.runId || String(p.runId) === String(runId);
+        // ITS WORK IS WITH AN OUTSIDE AGENT from here on (agy/steps.js: the lead's own run or a line stage's), before that agent is handed
+        // anything. The station never starts it again: the stale sweep's reclaim is final, and a one-shot's claim says so on disk.
+        if (name === 'agent.run.start' && p.outside === true) {
+          lease.outside = true;
+          if (lease.isOnce) setJobs(cronStore.noteOutsideStart(getJobs(), jobId, String(p.runId || runId)));
+        }
         // THE CALLS A RETRY WOULD REPEAT (replaySafe, above): the lead's and a work line hop's alike, since a
         // retry replays the whole fire. A call the host answered without running (neverRan) is taken back when its result says so.
         // A result closes the entry that is still OPEN for its run + call id and no other: providers reuse ids across turns
@@ -1050,9 +1058,10 @@
              markRun clears the claim/heartbeat, re-arms via the bounded backoff, and the retry ceiling turns
              a permanent hang into a terminal, visible failure. THIS settle is the run's one cron.result: the
              aborted run's late finishFire arrives unowned for the same runId and is silenced (settledRunIds). */
+          // an outside agent's work is not retried (noteLeaseEvent): what it did before it went quiet stays done
           finishFire(jobId, lease.runId, {
             reason: 'stale-lock-reclaimed',
-            errMsg: 'run reclaimed: no progress for ' + Math.round(limit / 1000) + 's', transient: true
+            errMsg: 'run reclaimed: no progress for ' + Math.round(limit / 1000) + 's' + (lease.outside ? '. It was not started again: an outside agent had the job and may already have done part of it' : ''), transient: !lease.outside
           }, null);
           try { emit('cron.skipped', { jobId: jobId, reason: 'stale-lock-reclaimed' }); } catch (_) {}
           skips++;
@@ -1112,6 +1121,15 @@
       //    one-shot fire-claim ceiling (G4.5): planTick suppresses a one-shot with a FRESH claim (in flight)
       //    and reclaims a ZOMBIE claim past this age — the SAME ceiling the lease sweep above uses.
       const plan = cron.planTick(getJobs(), nowMs, { defaultTz: defaultTz, maxRunMs: maxRunMs, heartbeatStaleMs: heartbeatStaleMs });
+      // A ONE-SHOT WHOSE HOLDER DIED UNDER AN OUTSIDE AGENT is settled with what that agent had done, never fired again. The run history
+      // scan usually got here first (index.js syncInterruptedRunHistory); this is the case it has not, or could not read the journal.
+      for (const c of plan.cut || []) {
+        if (leases.has(c.jobId)) continue;
+        let error = '';   // an unreadable journal costs the words, never the settlement
+        try { error = closedNote(c.runId); } catch (e) { failNote('cron.outside-note', e); }
+        try { setJobs(cronStore.markInterrupted(getJobs(), c.jobId, { runId: c.runId, startedAt: c.claimedAt, closed: true, error: error })); }
+        catch (e) { failNote('cron.outside-cut', e); }
+      }
       // Under a cap, oldest due work gets the next slot. Store order lets a recurring job
       // become due again and repeatedly overtake deferred jobs at the end of the array.
       // scheduledFor survives restart; stable ties preserve the existing order.

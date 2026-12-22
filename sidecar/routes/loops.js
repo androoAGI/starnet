@@ -50,6 +50,7 @@ function makeLoopsRoutes(deps) {
     readBody(req, 1 << 16).then(raw => {
       let body; try { body = JSON.parse(raw) || {}; } catch (e) { return json(400, { error: 'bad json' }); }
       const objective = String(body.objective || '').trim();
+      if (objective.length > 4000) return json(400, { error: 'Shorten the complete goal to 4,000 characters.' });
       if (!objective) return json(400, { error: 'a loop needs an objective — what should it keep doing?' });
       let agentId; try { agentId = parseCronAgentIdOr400(body.agentId); } catch (e) { return json(e.code || 400, { error: e.message }); }
       let provider; try { provider = parseCronProviderOr400(body.provider); } catch (e) { return json(e.code || 400, { error: e.message }); }
@@ -86,6 +87,7 @@ function makeLoopsRoutes(deps) {
       if (loopReviewBusy(id)) return json(409, { error: 'Review in progress; retry when it finishes' });
       if (!loopjobStore.getLoop(getLoopJobs(), id)) return json(404, { error: 'no such loop' });
       const patch = Object.assign({}, body.patch || {});
+      if (String(patch.objective || '').length > 4000) return json(400, { error: 'Shorten the complete goal to 4,000 characters.' });
       if (Object.prototype.hasOwnProperty.call(patch, 'agentId')) {
         try { patch.agentId = parseCronAgentIdOr400(patch.agentId); } catch (e) { return json(e.code || 400, { error: e.message }); }
       }
@@ -122,6 +124,7 @@ function makeLoopsRoutes(deps) {
         if (target.outcome !== 'candidate') return json(409, { error: 'iteration #' + n + ' produced nothing to review (' + target.outcome + ')' });
         if (target.verdict) return json(409, { error: 'iteration #' + n + ' was already ' + target.verdict });
         { const below = loopOlderPending(loop, n); if (verdict === 'approved' && below) return json(409, { error: 'review #' + below + ' first — #' + n + ' was built on top of it, so it can only be kept once #' + below + ' is' }); }
+        if (String(body.note || '').length > 800) return json(400, { error: 'Shorten feedback to 800 characters. No changes made.' });
         const willCascade = verdict === 'rejected' ? loopjob.stackedAbove(loop, n).map(it => it.n) : [];
         let undone = null;
         if (verdict === 'rejected') {

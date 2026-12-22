@@ -1001,7 +1001,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // saving/cancelling rerenders the pane, destroying the dirty textarea, so the flag can never go stale.
   function windowDirty(w) {
     const drafts = w && w.querySelector && w.querySelector('.term-body')?._questDrafts;
-    return !!(w && w.querySelector && w.querySelector('textarea[data-dirty="1"]'))
+    return !!(w && w.querySelector && w.querySelector('textarea[data-dirty="1"]:not([data-kept])'))   // data-kept: its owner holds the text, so closing loses nothing
       || !!(w && w.querySelector && w.querySelector('input[type="password"][data-dirty="1"]')?.value)
       || !!(w && w.querySelector && (w.querySelector('.quests-content input[data-dirty="1"]') || w.querySelector('#lp-cap[data-dirty="1"]')))
       // a one-line composer that holds a draft (TASKS' "What would you like to get done?"): typed text is unsaved work, so a
@@ -2440,10 +2440,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     accessChips?.showAccess?.(null);
     let placed = [];
     try { placed = World.heroCaps(a.id).map(c => c.objectType); } catch (_) {}
-    Harness.api.get('/api/toolsets?agent=' + encodeURIComponent(a.id) + '&placed=' + encodeURIComponent(placed.join(',')))
+    // a rename redraws this dossier before the station has the new name: wait for the crew list, and ask again if another one overtakes the answer
+    let overtaken = () => false;
+    Promise.resolve(typeof App !== 'undefined' && App.configSynced && CrewAccess.quiet(App.configSynced)).then(since => { if (since) overtaken = since;
+      return Harness.api.get('/api/toolsets?agent=' + encodeURIComponent(a.id) + '&placed=' + encodeURIComponent(placed.join(','))); })
       .then(view => {
         if (!body.isConnected || body._accessRequest !== request) return;
-        if (!view || !view.authority || !Array.isArray(view.toolsets)) throw Error('Access unavailable');
+        if (overtaken() || !view || !view.authority || !Array.isArray(view.toolsets)) throw Error('Access unavailable');
         const authority = view.authority;
         if (authority.agentId !== a.id || authority.name !== String(a.name || a.id).slice(0,40) || !authority.profile ||
             ![null,'agent','station','environment'].includes(authority.source)) throw Error('Access changed');
@@ -2497,6 +2500,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         });
       }).catch(() => {
         if (!body.isConnected || body._accessRequest !== request) return;
+        if (overtaken()) { loadEffectiveAccess(body, a, fromSettings); return; }
         accessChips?.showAccess?.(null, '', true);
         if (profileTile) profileTile.textContent = 'unavailable';
         if (groupSummary) groupSummary.textContent = 'unavailable';
@@ -2981,9 +2985,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     return savePosture(a, STATION_POSTURES[mode === 'full' ? 2 : 0]);
   }
   // One agent uses the same sealed, reach-aware operation, scoped to its own identity.
+  let postureRefusal = '';   // why the last one was not made: the station's reason, or that the person cancelled it
   async function savePosture(a, P) {
+    postureRefusal = '';
     if (!a || !present.includes(a)) return false;
-    const error = await access.config.setCrewAccess([a], P, true);
+    const error = postureRefusal = await access.config.setCrewAccess([a], P, true);
     return !error && present.includes(a) && a.approvalMode === P.approval;
   }
   // the fallback is the DEFAULT profile by id, never EXECUTION_PROFILES[0] — the array is ordered by reach,
@@ -3328,7 +3334,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         const synced = await saveApproval(a, id).catch(() => false);
         apWrap.inert = false; repaintPermAgents?.();
         if (!synced && apWrap.isConnected) loadEffectiveAccess(body, a);
-        if (!synced || a.approvalMode !== id) { setApMsg('Approval change not confirmed.', false); sfx('bad'); return; }
+        if (!synced || a.approvalMode !== id) { setApMsg(postureRefusal || 'Approval change not confirmed.', false); sfx('bad'); return; }
         notify((a.name || a.id) + ' · ' + CrewAccess.describe(agentPostureOf(a).id, [a]), id === 'full' ? 'warn' : 'good');
         sfx('click'); rerender('agents');
       }));
@@ -3344,7 +3350,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           ok = await savePosture(a, P);
         } finally {
           advanced.inert = false; repaintPermAgents?.();
-          notify(ok ? name + ' · ' + CrewAccess.describe(agentPostureOf(a).id, [a]) : name + ' access change not confirmed', ok ? (P.id === 'open' ? 'warn' : 'good') : 'bad');
+          notify(name + ' · ' + (ok ? CrewAccess.describe(agentPostureOf(a).id, [a]) : postureRefusal || 'Access change not confirmed.'), ok ? (P.id === 'open' ? 'warn' : 'good') : 'bad');
           if (accWrap.isConnected) rerender('agents');
         }
       };
@@ -3361,7 +3367,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           stale ? 'REVIEW ACCESS' : !access.config?.setCrewAccess ? 'READ ONLY' : '';
         const current = !lock ? saved : null;
         for (const card of body.querySelectorAll('#ag-execution-card,#ag-approval-card')) { card.hidden = !!lock; card.inert = !!lock; }
-        update({ key: [lock, override, a.approvalMode, executionProfileId(a), current?.id].join('|'), current, lock, agents: [a],
+        update({ key: [a.id, a.approvalMode, executionProfileId(a)].join('|'), checking: !authority && !failed, current, lock, agents: [a],
           summary: failed ? 'Reopen to check access.' : !authority ? 'Checking access…' : override ? 'Full Access for all agents. Change the override in Settings.'
             : stale ? 'Access changed. Open Settings → Permissions to check the current limits.'
             : lock ? 'Access controls unavailable.' : 'Custom limits. See More options.' });
@@ -3445,11 +3451,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       h += items.map(it =>
         '<div class="ws-bl-row" data-blid="' + esc(it.id) + '">' +
           '<span class="ws-bl-title">' + esc(it.title || '(untitled)') + '</span>' +
-          '<span class="ws-bl-state ' + esc(it.state) + '">' + (STATE[it.state] || esc(it.state)) + '</span>' +
+          '<span class="ws-bl-state ' + esc(it.state) + '">' + (it.note ? 'cut off' : STATE[it.state] || esc(it.state)) + '</span>' +
           (it.state === 'built' ? '<button class="ws-bl-review" data-run="' + esc(it.builtRunId || '') + '">review</button>' : '') +
           (it.state === 'parked' ? '<button class="ws-bl-retry" data-title="' + esc(it.title || '') + '">retry</button>' : '') +
           (it.state === 'queued' || it.state === 'parked' ? '<button class="ws-bl-remove" title="take this off the list (it can be queued again later)">✕</button>' : '') +
-        '</div>').join('');
+        '</div>' + (it.note ? '<div class="ws-bl-last warn">' + esc(it.note) + '</div>' : '')).join('');
       // cadence + build-now + honest last-shift outcome
       // nextRunAt arrives as an ISO string from the cron store — parse, never subtract a string (NaN → "in now")
       const nextAt = j.nextShiftAt ? (Date.parse(j.nextShiftAt) || Number(j.nextShiftAt) || 0) : 0;
@@ -5149,31 +5155,23 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     cancel.onclick = () => loadAgentSkills(agentId);
     ta.focus();
   }
-  /* ============== TASKS — the project-board view of WORKSTREAMS (card ≡ workstream) ==============
-     One record, two views: every card here IS a workstream (the same thing you read/switch in the
-     COMMS rail). The lane IS the workstream's lifecycle. HYBRID-HONEST lanes: a card auto-advances
-     TO DO -> IN PROGRESS the instant a real run fires (Workstreams.appendRun); SHIPPED is only ever a
-     deliberate human turn-in (the ✓ SHIP button). The General chat home isn't a project, so it shows
-     in the rail but never on this board. App owns persistence + the rail; we drive both via sync(). */
+  // TASKS shares records with COMMS. A real run advances a task, only the user marks it complete.
   const COLS = [['todo', 'TO DO'], ['active', 'IN PROGRESS'], ['shipped', 'COMPLETED']];
   const WS = () => (typeof Workstreams === 'object' && Workstreams) ? Workstreams : null;
   function boardStreams() {
     const w = WS(); if (!w) return [];
     const gid = w.generalId();
-    // TASK-BOARD TRUTH: the board is for TASKS, not sessions. Only kind:'task' streams render here (deliberate
-    // board directives / recipe missions / goal milestones / /background). Plain chat, summoned-agent home
-    // streams, and cron autosessions are kind:'chat' — they live in the COMMS rail, never on the board.
+    // Only deliberate tasks belong on this board.
     return w.list().filter(x => x.id !== gid && x.kind === 'task');   // list() already drops archived; board also drops General + all chats
   }
   function persistWS() { if (typeof App !== 'undefined' && App.persist) App.persist(); }
-  // a board mutation must refresh BOTH views — App.refreshRail re-renders the rail AND calls back into
-    // refreshBoard() here, so one call keeps the rail and the board in lockstep.
+  // refreshRail also repaints the task board.
   function sync() { if (typeof App !== 'undefined' && App.refreshRail) App.refreshRail(); else rerender('tasks'); }
 
   function addTask(title) {
     const w = WS(); if (!w) return;
     title = String(title || '').trim(); if (!title) return;
-    w.create(title.slice(0, 80), { activate: false, kind: 'task' });   // a new TO DO task card; don't hijack the active chat (clamp matches Workstreams.make's 80)
+    w.create(title, { activate: false, kind: 'task' });
     persistWS(); sync();
   }
   // open a card's conversation in COMMS (switch the active workstream) — safe mid-run now (per-stream channels)
@@ -5206,47 +5204,49 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const s = w.get(id); if (!s) return;
     w.pin(id, !s.pinned); persistWS(); sync();
   }
-  // inline rename ON the card (no native prompt — station law). Enter commits through
-  // Workstreams.rename (which locks titleAuto so no auto-title ever stomps it), Esc/blur cancels.
-  // While the editor is open, kbRenaming holds the id and refreshBoardLive stands down — a background
-  // data poke must not rebuild the DOM out from under a half-typed title.
+  // Keep live updates from rebuilding the card while the user edits it.
   let kbRenaming = null;
   function beginCardRename(cardEl, id) {
     const w = WS(); const s = w && w.get(id); if (!s) return;
     const titleEl = cardEl.querySelector('.kb-title');
-    if (!titleEl || titleEl.querySelector('input')) return;
-    const inp = document.createElement('input');
-    inp.className = 'kb-rename'; inp.maxLength = 80; inp.value = s.title || '';
+    if (!titleEl || titleEl.querySelector('textarea')) return;
+    const editing = !w.hasUserTurn(s), inp = document.createElement('textarea');
+    inp.className = 'kb-rename'; inp.rows = editing ? 4 : 2; inp.value = (editing && s.taskText) || s.title || '';
     titleEl.textContent = ''; titleEl.appendChild(inp);
-    kbRenaming = id;
+    kbRenaming = id; inp.setAttribute('aria-label', editing ? 'Task instructions' : 'Task name');
+    const tip = document.createElement('small'); titleEl.appendChild(tip); tip.setAttribute('role', 'status');
+    const review = editing && !s.taskText && s.title?.length === 80;
+    tip.textContent = (review ? 'Check the ending. Older tasks could be cut off. ' : '') + 'Enter saves · Esc cancels';
     let settled = false;
     const done = commit => {
-      if (settled) return; settled = true;
-      kbRenaming = null;
-      if (commit) {
-        const t = inp.value.trim();
-        if (t && t !== s.title) { w.rename(id, t); persistWS(); }
-      }
+      if (settled) return;
+      const t = inp.value.trim(), limit = editing ? w.TASK_MAX : 80;
+      if (commit && (!t || t.length > limit)) { tip.textContent = 'Enter 1 to ' + limit + ' characters. Nothing changed.'; return; }
+      settled = true; kbRenaming = null;
+      if (commit && (editing ? w.editTask(id, t) : w.rename(id, t))) persistWS();
       sync();   // re-render restores the title row either way
     };
     inp.addEventListener('keydown', ev => {
       ev.stopPropagation();   // the card's own Enter/Space open handler must not fire
-      if (ev.key === 'Enter') { ev.preventDefault(); done(true); }
+      if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); done(true); }
       else if (ev.key === 'Escape') { ev.preventDefault(); done(false); }
     });
     inp.addEventListener('blur', () => done(false));
     inp.addEventListener('click', ev => ev.stopPropagation());
-    inp.focus(); inp.select();
+    inp.focus(); if (review) inp.setSelectionRange(inp.value.length, inp.value.length); else inp.select();
   }
-  // a card IS a directive: open its conversation and, if it hasn't started yet, hand the agent its title
-  function assignTask(id) {
+  // Old cards exactly at the previous cutoff need review before the first send.
+  function assignTask(id, cardEl) {
     const w = WS(); if (!w) return;
     const s = w.get(id); if (!s) return;
+    if (!w.hasUserTurn(s) && ((!s.taskText && s.title?.length === 80) || s.taskText?.length > w.TASK_MAX)) {
+      beginCardRename(cardEl, id); return;
+    }
     if (typeof App !== 'undefined' && App.openWorkstream) App.openWorkstream(id);
     else { w.switch(id); if (typeof Chat === 'object' && Chat.load) Chat.load(s); sync(); }
     const started = w.hasUserTurn ? w.hasUserTurn(s) : s.history.some(m => m.role === 'user');   // a packed history holds the Commander's turns: never send the title as a first message over it
     workConversation('tasks');
-    if (!started && s.title && typeof Chat === 'object' && Chat.send) Chat.send(s.title);
+    if (!started && (s.taskText || s.title) && typeof Chat === 'object' && Chat.send) Chat.send(s.taskText || s.title);
     // name the stream's OWN bound agent (s.agentId), resolved against the roster — never present[0], which is
     // whoever happens to be first, not who this workstream actually runs as.
     const bound = (Array.isArray(present) ? present.find(a => a && a.id === s.agentId) : null);
@@ -5339,7 +5339,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // One .kb-meta-keys unit so the housekeeping cluster right-aligns AND wraps as a whole — never
     // a stranded ⌫ on its own row (the raggedness the keycap restyle made visible).
     const tail = '<details class="kb-more"><summary>More</summary><span class="kb-meta-keys">' +
-      '<button data-act="rename">Rename</button>' +
+      '<button data-act="rename">' + (s.kind === 'task' && !Workstreams.hasUserTurn(s) ? 'Edit task' : 'Rename') + '</button>' +
       '<button data-act="pin">' + (s.pinned ? 'Unpin' : 'Pin to top') + '</button>' +
       (s.lane === 'active' ? '<button data-act="queue">Back to To do</button>' : '') +
       (s.lane === 'shipped' ? '<button data-act="repeat" title="Review a schedule; nothing runs until you save and enable it">Repeat on a schedule</button>' : '') +
@@ -5355,7 +5355,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       : (s.history || []).filter(m => (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim()).slice(-1)[0];
     const preview = last ? last.content.replace(/\s+/g, ' ').trim() : '';
     return '<div class="kb-card' + (s.pinned ? ' pinned' : '') + '" draggable="true" data-id="' + s.id + '" role="button" tabindex="0" aria-label="' + esc(s.title || 'untitled') + ' — open conversation" style="--ci:' + (i || 0) + '">' +
-      '<div class="kb-title">' + esc(s.title || 'untitled') + '</div>' +
+      '<div class="kb-title">' + esc((!started && s.taskText) || s.title || 'untitled') + '</div>' +
       '<div class="kb-meta">' + agentChip(s) + '<span class="kb-time" data-t="' + (s.lastActiveAt || s.createdAt) + '">' + clock(s.lastActiveAt || s.createdAt) + '</span>' +
       (runs ? '<span>' + runs + '</span>' : '') +
       (dv ? '<span class="kb-deliv">' + dv + ' deliverable' + (dv === 1 ? '' : 's') + '</span>' : '') + '</div>' +
@@ -5396,7 +5396,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const openMenus = live ? Array.from(body.querySelectorAll('.kb-more[open]')).map(d => d.closest('.kb-card').dataset.id) : [];
     body.innerHTML =
       '<div class="kb-heading"><header class="kb-header"><p>Write a job down now. Start it when you are ready.</p></header></div>' +   // OUTBOX / DELIVERABLES are this window's MY WORK tabs now (FAMILIES) — no second pair of doors here
-      '<div class="kb-add"><input id="kb-in" data-draft aria-label="New task" maxlength="80" placeholder="What would you like to get done?" autocomplete="off">' +
+      '<div class="kb-add"><textarea id="kb-in" data-draft aria-label="New task" rows="2" placeholder="What would you like to get done?" autocomplete="off"></textarea>' +
       '<button class="bb sm" id="kb-add">ADD TASK</button></div>' +
       '<div class="kb-cols">' +
       COLS.map(([lane, label]) => {
@@ -5419,9 +5419,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const inp = body.querySelector('#kb-in');
     // capture-then-clear BEFORE addTask: its sync() triggers a live rebuild which would otherwise
     // capture (and faithfully restore) the just-submitted text back into the input.
-    const submit = () => { const t = inp.value; inp.value = ''; addTask(t); };
+    const submit = () => {
+      const t = inp.value.trim();
+      if (t.length > Workstreams.TASK_MAX) { notify('Shorten this task to 100,000 characters. Nothing was added.', 'warn'); inp.focus(); return; }
+      inp.value = ''; addTask(t);
+    };
     body.querySelector('#kb-add').addEventListener('click', () => { sfx('click'); submit(); });
-    inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); submit(); } });
+    inp.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); submit(); } });
     // empty-state CTA (TO DO column): focus the add-a-task input — no new behaviour, just focus.
     body.querySelectorAll('.kb-empty-col .es-cta').forEach(b =>
       b.addEventListener('click', () => { sfx('click'); inp.focus(); }));
@@ -5454,7 +5458,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       c.querySelectorAll('.kb-acts button').forEach(b => b.addEventListener('click', ev => {
         ev.stopPropagation();   // a button click is not a card-body (open) click
         const act = b.dataset.act; sfx('click');
-        if (act === 'assign') assignTask(id);
+        if (act === 'assign') assignTask(id, c);
         else if (act === 'open') openStream(id);
         else if (act === 'ship') shipTask(id);
         else if (act === 'reopen') reopenTask(id);
@@ -7252,7 +7256,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // DEVICE (not operator env), also surface a small UNLINK affordance + the account id.
   function renderCreditsConfigured(body, host, j) {
     const bal = (j.balanceUsd == null) ? '—' : fmtUsd(j.balanceUsd);
-    const reach = j.reachable === false;
+    const reach = j.reachable === false && j.balanceUsd == null;
+    const activityMissing = j.historyIncluded === false || !Array.isArray(j.history) || (j.historyIncluded !== true && j.reachable === false);
     const hist = Array.isArray(j.history) ? j.history : [];
     const rows = hist.length ? hist.slice(0, 12).map(e => {
       const when = e && e.ts ? new Date(e.ts).toLocaleString() : '';
@@ -7262,7 +7267,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const amt = (e && e.usd != null) ? fmtUsd(e.usd) : '';
       return '<div class="mc-row"><div class="mc-top"><b>' + kind + '</b> <span class="dim">' + esc(when) + '</span></div>' +
         '<div class="mc-url dim">' + esc(amt) + (e && e.runId ? ' · ' + esc(creditRunTag(e.runId)) : '') + '</div></div>';
-    }).join('') : '<div class="fb-empty">No credit activity yet.</div>';
+    }).join('') : '<div class="fb-empty">' + (activityMissing ? 'Could not load credit activity. Press REFRESH to try again.' : 'No credit activity yet.') + '</div>';
     // A LINKED station is somebody's own subscription; an env-configured one is an operator's prepaid pool.
     // Same balance, completely different sentence — describing a subscriber's own account as something "the
     // operator tops up" is just wrong on the surface that is supposed to be the truthful one.
@@ -9661,7 +9666,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         return STATION_POSTURES.find(P => present.every(a => agentPostureOf(a) === P)) || null;
       };
       const applyPosture = async P => {
-        if (!lastTruth || !present.length) return 'Check crew access before updating.';
+        if ((!lastTruth && !checking) || !present.length) return 'Check crew access before updating.';
         try { return await access.config.setCrewAccess(present.slice(), P); }
         finally { await refreshExecutionProfiles(); }
       };
@@ -9679,9 +9684,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           : !present.length ? 'Summon an agent to set access.' : !can ? 'Access controls unavailable.'
           : (present.length - noPrompt) + ' of ' + present.length + ' ' + (present.length - noPrompt === 1 ? 'asks' : 'ask') +
             ' before risky steps. A preset changes the whole crew.';
-        const key = JSON.stringify([lock, snap.envFullAccess, present.map(a => [a.id, a.name, a.approvalMode, executionProfileId(a)])]);
+        const key = JSON.stringify(present.map(a => [a.id, a.approvalMode, executionProfileId(a)]));
         const label = noPrompt ? 'MIXED ACCESS' : 'ASK · MIXED REACH';
-        updateAccess({ key, lock, current: activePosture(), summary, agents: present, label });
+        updateAccess({ key, lock, checking, current: activePosture(), summary, agents: present, label });
       };
       /* (`permCrewOpen` is module-scope — see its declaration up top. paintCrew replaces every row
          wholesale, which is deliberate ("nothing survives to leak"), and it is also driven by the 1s
@@ -9850,7 +9855,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             const a = present.find(x => String(x.id) === id);
             const name = a?.name || id;
             const ok = await savePosture(a, P).catch(() => false);
-            notify(ok ? name + ' · ' + CrewAccess.describe(agentPostureOf(a).id, [a]) : name + ' access change not confirmed', ok ? (P.id === 'open' ? 'warn' : 'good') : 'bad');
+            notify(name + ' · ' + (ok ? CrewAccess.describe(agentPostureOf(a).id, [a]) : postureRefusal || 'Access change not confirmed.'), ok ? (P.id === 'open' ? 'warn' : 'good') : 'bad');
             refreshExecutionProfiles();
           };
           if (P.id === 'open') ArmConfirm.wire(b, { armedLabel: 'SURE? FULL ACCESS', restLabel: P.label, timeoutMs: 4000, onArm: () => sfx('bad'), onConfirm: () => { sfx('bad'); apply(); } });
@@ -9935,7 +9940,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             const a = present.find(x => String(x.id) === id);
             const ok = await saveApproval(a, to).catch(() => false);
             refreshExecutionProfiles();
-            if (!ok) notify(a ? 'Approval change not confirmed.' : 'That agent is no longer on the roster.', 'warn');
+            if (!ok) notify(a ? (a.name || a.id) + ' · ' + (postureRefusal || 'Approval change not confirmed.') : 'That agent is no longer on the roster.', 'warn');
           };
           if (to === 'full') ArmConfirm.wire(b, { armedLabel: 'SURE? GRANT FULL ACCESS', restLabel: 'FULL ACCESS', timeoutMs: 4000, onArm: () => sfx('bad'), onConfirm: () => { sfx('bad'); apply(); } });
           else b.addEventListener('click', () => { sfx('click'); apply(); });
@@ -12618,7 +12623,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       b.disabled = true;
       const text = q.title + (q.desc ? ' — ' + q.desc : '');
       WorkshopStore.queue({ agentId: (heroAgent() && heroAgent().id) || 'agent', text: text, sourceType: 'quest', sourceId: q.id }).then(res => {
-        if (res && res.ok) { sfx('click'); notify('Queued for the away workshop — it’ll be built in the sandbox while you’re away.', 'good'); }
+        if (res && res.ok) { sfx('click'); notify(res.warn || 'Queued for the away workshop — it’ll be built in the sandbox while you’re away.', res.warn ? 'warn' : 'good'); }
         else { b.disabled = false; notify('could not queue: ' + ((res && res.error) || 'refused'), 'bad'); }
       });
     }));
@@ -13117,6 +13122,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // leave it offering a flip for an agent that is gone.
     try { if (repaintPermAgents) repaintPermAgents(); } catch (_) {}
   }
+  // The crew list reached the station after a miss (app.js pushRoster): an access check that failed over it is made again.
+  // The Settings pane's own check refreshes an open dossier with it.
+  function recheckAccess() {
+    if (repaintPermAgents) repaintPermAgents();
+    else document.getElementById('ag-access-chips')?.refreshAccess?.();
+  }
 
   /* ============== ARCADE CABINET ==============
      Clicking an arcade cabinet in the world opens BREACH PROTOCOL — the playable
@@ -13209,7 +13220,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // GROWTH Tier 3: repaint the Settings AUTONOMY panel's EARNED badge if it is open (no-op otherwise — the paint fn
   // queries its own (possibly detached) host nodes, so a closed panel costs nothing). Called after a trust accept.
   const repaintAutonomy = () => { try { if (repaintAutonomyDial) repaintAutonomyDial(); } catch (_) {} };
-  return { init, enter, setRoster, leave, clearRunning, runningCount: () => runningAgents.size, isAgentRunning: (id) => agentLive(id), notify, warnIfStationLacksKey, settleNotifs, waitingNotifKeys, seenSession, storedWaits, settleStoredWait, flashSave, refreshSave: () => refreshSaveDurability(), offerPreservedSaves, openAgent, filterCrew, refreshCrew: () => crewTick(), openArcade, parkForHud, toggleWork, toggleTerm, openTerm, focusProvider, showTerm, showAgent, notifsMarkRead, notifsClear, badges, openDesk, closeTerm, rerender, invalidate, refreshBoard: refreshBoardLive, pokeQuests, setTheme, getTheme, setLook, lookNow, lookOptions, repaintAutonomy, initiativeLabel, refreshSystems, toggleFamily, familyOf, registerWindow, h, motionRestState, reseatToasts };
+  return { init, enter, setRoster, recheckAccess, leave, clearRunning, runningCount: () => runningAgents.size, isAgentRunning: (id) => agentLive(id), notify, warnIfStationLacksKey, settleNotifs, waitingNotifKeys, seenSession, storedWaits, settleStoredWait, flashSave, refreshSave: () => refreshSaveDurability(), offerPreservedSaves, openAgent, filterCrew, refreshCrew: () => crewTick(), openArcade, parkForHud, toggleWork, toggleTerm, openTerm, focusProvider, showTerm, showAgent, notifsMarkRead, notifsClear, badges, openDesk, closeTerm, rerender, invalidate, refreshBoard: refreshBoardLive, pokeQuests, setTheme, getTheme, setLook, lookNow, lookOptions, repaintAutonomy, initiativeLabel, refreshSystems, toggleFamily, familyOf, registerWindow, h, motionRestState, reseatToasts };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { visibleTerminalRect, clampTerminalSize };

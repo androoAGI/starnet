@@ -351,6 +351,29 @@ for (const text of ['', 'Older partial work.']) {
   A.eq(worker.lastRunOk, null, 'a live unconfirmed success flag stays unknown');
 }
 
+// Task identity includes the tail, even when its compact chat label is identical.
+{
+  const env = boot({ agents: () => [{ id:'builder', name:'BUILDER' }] });
+  const prefix = 'a'.repeat(80);
+  const one = await call(env, 'station.new_task', {title:prefix+' first'});
+  const two = await call(env, 'station.new_task', {title:prefix+' second'});
+  A.ok(one.ok && two.ok && one.result.id !== two.result.id, 'equal display labels do not merge distinct instructions');
+  const edit = await call(env,'station.manage_task',{task:two.result.id, action:'rename',title:prefix+' revised'});
+  A.ok(edit.ok && edit.result.changed, 'a suffix-only edit is a real change');
+  const repeat = await call(env,'station.manage_task',{task:two.result.id, action:'rename',title:prefix+' revised'});
+  A.eq(repeat.result.changed, false, 'a repeated suffix edit is unchanged');
+  const prior = env.W.get(one.result.id);
+  const agent = prior.agentId;
+  prior.history.push({role:'user',content:prior.taskText});
+  const renamed = await call(env,'station.manage_task',{task:prior.id,action:'rename',title:'Renamed task'});
+  A.ok(renamed.ok, 'a started task gets a new display name');
+  const active = await call(env,'station.manage_task',{task:'Renamed',action:'move',lane:'active'});
+  A.ok(active.ok, 'a started task is found using its current name');
+  const fresh = await call(env,'station.new_task',{title:prefix+' first',agentId:'builder'});
+  A.ok(fresh.ok && fresh.result.created && fresh.result.id !== prior.id, 'reusing the original instruction cannot reassign an old conversation');
+  A.eq([prior.title, prior.agentId], ['Renamed task',agent], 'previous assignment and title remain intact');
+  A.eq(env.W.get(two.result.id).taskText, prefix+' revised','a suffix edit survives');
+}
 // ---- task board verbs: canonical kind:'task' Workstreams, durable read-back, and semantic idempotency ----
 {
   const env = boot({ agents: () => [{ id: 'builder', name: 'BUILDER' }] });

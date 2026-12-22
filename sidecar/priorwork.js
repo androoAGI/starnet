@@ -79,7 +79,7 @@
       let status, at, runId = '';
       if (str(it.builtRunId)) { status = 'undecided'; runId = str(it.builtRunId); at = num(it.builtAt) || num(it.ts); }
       else if (str(it.buildingRunId)) { status = 'building'; runId = str(it.buildingRunId); at = num(it.ts); }
-      else if (num(it.attempts) >= 2) { status = 'failed'; at = num(it.ts); }
+      else if (num(it.attempts) >= 2 && !it.cutNote) { status = 'failed'; at = num(it.ts); }   // a cut-off one (workshop-store freeDeadClaim) did not fail: not built yet
       else { status = 'queued'; at = num(it.ts); }
       if (!inWindow(at)) continue;
       if (runId) runIds.add(runId);

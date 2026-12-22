@@ -22,7 +22,7 @@ const build = read('build.js'), world = read('world.js'), panel = read('workflow
 A.ok(/ORPHAN_BAY: 'NOT ON A LINE — BELT INTO IT'/.test(build) && /ORPHAN_BAY: 'NOT ON A LINE — BELT INTO IT'/.test(world), 'ORPHAN_BAY names its fix on the floor, in REFIT and in the live world');
 A.ok(!/ORPHAN_BAY: 'NOT ON THE LINE'/.test(build + world), '…the old label that named no fix is gone');
 const why = /\n    ORPHAN_BAY: '([^']*)',\n/.exec(build.slice(build.indexOf('const VAL_WHY = {')));
-A.ok(!!why && /This workstation is off the line. Direct messages still reach its agent/.test(why[1]) && /pick BELT, click that machine, then this workstation/.test(why[1]), 'its hover card says the whole fix: ' + (why && why[1]));
+A.ok(!!why && /This workstation is off the line. Direct messages still reach its agent/.test(why[1]) && /Press BELT \(B\) and drag from the machine that should send it work to this workstation/.test(why[1]), 'its hover card says the whole fix: ' + (why && why[1]));
 
 /* ---------- JOIN A LINE: the panel offers it, the host arms BELT with the BAY as the destination ---------- */
 const shape = panel.slice(panel.indexOf('  function shapeHTML(p) {'), panel.indexOf('  /* ---------- the footer'));

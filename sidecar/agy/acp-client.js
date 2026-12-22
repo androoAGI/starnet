@@ -6,7 +6,8 @@
    calling it as a tool or subagent from another harness". What they ban, and what this module therefore never does:
    reading or relaying agy's sign-in, stripping its tools, or feeding it turn by turn as a bare model for StarNet's loop
    ("a raw model proxy for an external agent loop"). Every prompt here is ONE user message to agy's own loop; StarNet never
-   sends agy a tool result, a transcript replay or a system prompt of its own.
+   sends agy a tool result or a system prompt of its own, and only a new session's first message carries the conversation so
+   far, in words (recap.js).
 
    ACP is JSON-RPC 2.0 over newline-delimited stdio, spoken BOTH ways: StarNet calls agy (initialize, session/new,
    session/prompt, session/cancel), and agy calls back (session/update notifications while it works, and

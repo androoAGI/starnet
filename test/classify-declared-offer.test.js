@@ -126,10 +126,13 @@ const STATED_OFFERS = [
   ['I can write that script for you.', 'ok great'],
   ['I can write that script for you.', 'ya']
 ];
-// ... and 3 are offers in another language. No rule reads them (the lists are English); they stay chat, as at the candidate.
-// Pinned so a change is seen, not because chat is right.
+// ... and one is a statement in another language. No rule reads it (the lists are English); it stays chat, as at the candidate.
+// Pinned so a change is seen, not because chat is right. The two asked as QUESTIONS were pinned here too until 2026-12-21: a
+// closing yes/no question needs no English to be read, so an "ok" to them is a task now.
 const STATED_OFFERS_NOT_READ = [
-  ['Ich kann das Skript für dich schreiben.', 'ok'],
+  ['Ich kann das Skript für dich schreiben.', 'ok']
+];
+const ASKED_IN_ANOTHER_LANGUAGE = [
   ['Soll ich das für dich schreiben?', 'ok'],
   ['¿Quieres que lo escriba?', 'ok']
 ];
@@ -163,21 +166,23 @@ const KNOWN_TASK_PAST_COULD = ['I could run the tests and they all pass now.', '
 const KNOWN_TASK_NOW_I_CAN = ['Now I can run the full suite without errors.', 'Now I can open the dashboard again.', 'I can now open the dashboard without errors.'];   // a "Now I can <verb>" line
 const KNOWN_TASK_ASSURANCE = ['I can assure you the script will run.', 'I can guarantee the script runs on Windows.', 'I can vouch that the fix is saved.'];   // an assurance verb, an action word after it
 const KNOWN_TASK_ALL_I_CAN = ['All I can do is describe the steps to run it.', 'All I could do was explain how to fix it.', 'All I can do here is draft the email.'];   // "All I can do is ..."
-// ... and the KNOWN miss the other way (A3-F2's open end): a stated offer whose verb no list holds (ACTIONABLE, OFFER_WORK,
-// OFFER_ACTION), with no action word after it, is no offer, so "yes please" stays chat and the run gets zero tools. Widen the
-// verb lists only together with a guard against past-tense reports.
-const KNOWN_CHAT_UNLISTED_VERB = ['I can restart the server for you.', 'I can merge the two branches for you.', 'I can upload the files to the shared drive.', 'I can commit and push the change.',
+// ... and what was the KNOWN miss the other way (A3-F2's open end) until 2026-12-21: a stated offer whose verb no list held, with
+// no action word after it, was no offer, so "yes please" stayed chat and the run got zero tools. OFFER_MORE reads them now, with
+// the guard this table asked for: after "i could", which can also report the past, only when the sentence is said to the
+// Commander ("for you", "if you like").
+const STATED_WITH_OTHER_VERBS = ['I can restart the server for you.', 'I can merge the two branches for you.', 'I can upload the files to the shared drive.', 'I can commit and push the change.',
   'I can refactor that function for you.', 'I can prepare the release notes for you.', 'Happy to put together a summary of the thread.', 'I can go ahead and clean up the old branches.',
   'Not a problem, I can rerun the tests for you.', "If you don't mind waiting a minute I can rebuild it."];
 // ... and the hedge and condition rules' own KNOWN trade-offs: a real offer they read as none.
+// The approval gates that stood here ("I need your approval before I can deploy it.") ask for the go in so many words: since
+// 2026-12-21 a yes to one is a task (APPROVAL_GATES).
+const APPROVAL_GATES = ['I need your approval before I can deploy it.', "I'll need your confirmation before I can delete those 40 files.", 'Before I can deploy it, I need your approval.',
+  'Let me know whether I can go ahead and deploy it.'];
 const KNOWN_CHAT_TRADE_OFF = [
-  'I need your approval before I can deploy it.', "I'll need your confirmation before I can delete those 40 files.",   // an approval gate in any order: "before I can" is cut
-  'Let me know whether I can go ahead and deploy it.',   // "whether" right before the offer phrase is a hedge
   "I can run the migration now, though I don't think it'll need any downtime.", "Although I don't think it's the cause, I can check the logs for you.",   // though/although + "I don't think" reads as taken back
   "Don't worry I can fix that.", "It doesn't need a restart because I can apply the config live.",   // a hedge word with no comma, joining word or opening condition before the offer
   'Ready to send it whenever you are, just say the word or let me know if you need anything else first.',   // "anything else" voids the open invitation's sentence
   'I can delete all build.* files for you.',   // the * _ ~ strip reads a bare ".*" before a space as a sentence end
-  'Before I can deploy it, I need your approval.',      // "before I can" is a condition: chat again, as at BASE
   'I am not busy so I can run the full suite now.'      // "not ... so I can" with no comma before "so" reads as hedged ("I am not busy, so I can ..." is an offer)
 ];
 // ... the A3-F1 residual the T9s review found beyond the four kinds above (KNOWN cheap errors): an offer phrase and its verb, then an
@@ -402,14 +407,16 @@ for (const rel of ROOTS) {
     A.eq(isTaskDirective('yes please', { priorAgentTurn: prior }), true, '"yes please" after a stated offer is a task: ' + JSON.stringify(prior) + tag);
   }
   for (const [prior, reply] of STATED_OFFERS_NOT_READ) A.eq(isTaskDirective(reply, { priorAgentTurn: prior }), false, 'known gap, an offer in another language is not read: ' + prior + tag);
+  for (const [prior, reply] of ASKED_IN_ANOTHER_LANGUAGE) A.eq(isTaskDirective(reply, { priorAgentTurn: prior }), true, 'a yes/no question in another language is still a question: ' + prior + tag);
   for (const prior of ORDINARY_VERB_KEPT_AS_TASK) A.eq(isTaskDirective('ok', { priorAgentTurn: prior }), true, 'known cheap error, the verb follows the offer phrase: ' + prior + tag);
   // the KNOWN residuals of the T9s must-fix, pinned on purpose (see the tables): a later change to any of them shows up here
   for (const [kind, rows] of [['a past "I could <verb>" report', KNOWN_TASK_PAST_COULD], ['a "Now I can <verb>" line', KNOWN_TASK_NOW_I_CAN], ['an assurance verb', KNOWN_TASK_ASSURANCE], ['"All I can do is ..."', KNOWN_TASK_ALL_I_CAN]]) {
     for (const prior of rows) A.eq(isTaskDirective('ok', { priorAgentTurn: prior }), true, 'known cheap error, ' + kind + ' reads as an offer: ' + prior + tag);
   }
-  for (const prior of KNOWN_CHAT_UNLISTED_VERB) {
-    A.eq(offeredWork(prior), false, 'known miss, a verb no list holds is not read as an offer: ' + prior + tag);
-    A.eq(isTaskDirective('yes please', { priorAgentTurn: prior }), false, 'known miss, "yes please" after it stays chat: ' + prior + tag);
+  for (const prior of STATED_WITH_OTHER_VERBS.concat(APPROVAL_GATES)) {
+    A.eq(offeredWork(prior), true, 'an offer with any plain work verb, or a request for the go, is read: ' + prior + tag);
+    A.eq(isTaskDirective('yes please', { priorAgentTurn: prior }), true, '"yes please" after it is a task: ' + prior + tag);
+    A.eq(isTaskDirective('no thanks', { priorAgentTurn: prior }), false, '"no thanks" after it stays chat: ' + prior + tag);
   }
   for (const prior of KNOWN_CHAT_TRADE_OFF) for (const reply of ['ok', 'yes please']) {
     A.eq(isTaskDirective(reply, { priorAgentTurn: prior }), false, 'known trade-off of the hedge and condition rules, ' + JSON.stringify(reply) + ' after an offer they read as none stays chat: ' + prior + tag);
@@ -546,11 +553,13 @@ for (const rel of ROOTS) {
     if (best > worst) { worst = best; worstAt = JSON.stringify(unit) + ' x ' + bytes + ' B, end ' + JSON.stringify(end); }
   }
   A.ok(worst < 5, 'a hostile prior turn of 50 KB or 1 MB costs under 5 ms a call (worst ' + worst.toFixed(2) + ' ms: ' + worstAt + ')');
-  // the patterns alone, on the 400-character tail each shape leaves: 500 calls per shape, under 0.2 ms a call
+  // the patterns alone, on the 400-character tail each shape leaves: under 0.2 ms a call. Best of 7 rounds of 100 per shape, as above: one
+  // long round measured the machine's other work too (322 microseconds on a full machine, 68 on the same code by itself)
   let slow = 0, slowAt = '';
   for (const unit of SHAPES) {
     const tail = fill(unit, 400);
-    const t0 = process.hrtime.bigint(); for (let i = 0; i < 500; i++) offeredWork(tail); const per = Number(process.hrtime.bigint() - t0) / 1e6 / 500;
+    let per = Infinity;
+    for (let k = 0; k < 7; k++) { const t0 = process.hrtime.bigint(); for (let i = 0; i < 100; i++) offeredWork(tail); per = Math.min(per, Number(process.hrtime.bigint() - t0) / 1e6 / 100); }
     if (per > slow) { slow = per; slowAt = JSON.stringify(unit); }
   }
   A.ok(slow < 0.2, 'the offer patterns cost under 0.2 ms a call on a hostile 400-character tail (slowest ' + (slow * 1000).toFixed(0) + ' microseconds: ' + slowAt + ')');

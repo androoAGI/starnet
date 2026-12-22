@@ -91,7 +91,6 @@ const ALLOWED = {
   // stop's class and the VERIFICATION / CUT SHORT words ahead of the run's outcome, the second took a reply with no end for a finished one.
   // presenceLook and the chain read the run's outcome (chipOc) now — FOLD r9.1)
   'frontend/app/chat.js': [
-    ["if (!taskQuestion && (!endReason || endReason === 'done') && !cutShort && !postconditionUnmet", "COMMS' completed branch (reached only with no in-band error): cutShort + postconditionUnmet beside it are RunOutcome's facts"],
     ["if (endReason && endReason !== 'done' && endReason !== 'clarifying' && !taskQuestion) {", "COMMS' stop line for a non-'done' reason: its words read the end word (endWord, FOLD r9.4) and its mark and class the outcome's (endLogLine: RunOutcome.look, review 9.3, FOLD r9.14)"],
     ["if (!taskQuestion && (!endReason || endReason === 'done')) offerConnectorDoor", "the connector door offer after a reply (no success claim)"],
     ["if (wiPlaced && !taskQuestion && (!endReason || endReason === 'done') && !cutShort && !postconditionUnmet)", "the workitem delivery in COMMS' completed branch, with cutShort + postconditionUnmet beside it"],
@@ -482,7 +481,7 @@ const OUTCOME_FOLDS = {
 };
 const MISSING_OK = {};
 const HARNESS_REPLY = "a Harness.chat reply: Harness.chat stamps res.outcome from the LEAD's own end through RunOutcome.ofEnd (an older station's unstamped end resolved from its reason + finishReason) and THROWS when no lead end arrived (transportLoss), so an empty outcome is never a missing END — only an older Harness or a page without the resolver, the documented compatibility fallback (since review r8 every page loads runoutcome.js before harness.js: agent-station-demo.html did not)";
-for (const [rel, needle] of [['frontend/app/autojobstore.js', "(res && !res.error && (!res.outcome || res.outcome === 'succeeded'))"], ['frontend/app/autopilotstore.js', "const succeededReply = r => !!r && !r.error && (!r.outcome || r.outcome === 'succeeded');"],
+for (const [rel, needle] of [['frontend/app/onboarding.js', "if (res && !res.error && (!res.outcome || res.outcome === 'succeeded')) {"], ['frontend/app/autojobstore.js', "(res && !res.error && (!res.outcome || res.outcome === 'succeeded'))"], ['frontend/app/autopilotstore.js', "const succeededReply = r => !!r && !r.error && (!r.outcome || r.outcome === 'succeeded');"],
   ['frontend/app/chat.js', "raw = (res && !res.error && (!res.outcome || res.outcome === 'succeeded')) ? (res.text || '') : '';"],
   ['frontend/app/pitchstore.js', "const parsed = (res && !res.error && (!res.outcome || res.outcome === 'succeeded')) ? Pitch.parsePitch(res.text) : null;"], ['frontend/app/pitchstore.js', "const parsed = (res && !res.error && res.text && (!res.outcome || res.outcome === 'succeeded')) ? Pitch.parseStarter(res.text) : null;"],
   ['frontend/app/pitchstore.js', "const proposed = result && !result.error && (!result.outcome || result.outcome === 'succeeded') && Pitch.parseStarter(result.text);"], ['frontend/app/suggeststore.js', "const parsed = (res && !res.error && (!res.outcome || res.outcome === 'succeeded')) ? Pitch.parsePitch(res.text) : null;"]]) {

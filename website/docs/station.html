@@ -87,32 +87,41 @@
 <p class="doc-sub">// the layout you draw is the workflow they run</p>
 
 <h2 id="placed-gear-is-real-capability">Placed gear is real capability</h2>
-<p>Props aren't decoration. A <b>signal dish</b> grants web access, a <b>cabinet</b> grants
-files, a <b>workbench</b> grants a terminal — and so on across the catalog. Gear is
-<b>room-scoped</b>: place a thing once and every agent in that room draws on it; on a one-room station that's everyone. An agent without a room draws on the whole station. Removing a prop revokes the capability on the very next run —
-the floor is the permission surface, no config files.</p>
+<p>The gear on the <b>ABILITIES</b> shelf in BUILD isn't decoration. A <b>DISH</b> grants web access, an
+<b>INTEL CAB</b> grants files, a <b>WORKBENCH</b> grants a terminal — and so on. Gear is
+<b>room-scoped</b>: place a thing once and every workflow agent in that room draws on it; on a one-room station that's everyone. An agent that is not part of a workflow draws on the whole station. Take the gear away and the next run
+starts without it, unless that agent's own <a href="guides/crew.html#crew-access">access</a> already includes it.</p>
+<p>When rooms join into one open space, each part still keeps its own gear. To share it, click the room's name
+sign on the floor (twice if your station has several rooms). <b>Room settings</b> can share the <b>Web</b> or
+<b>Images</b> gear with one agent at a time. Files, terminals and accounts are never shared this way.</p>
 
-<h2 id="bays-are-concurrency">Bays are concurrency</h2>
-<p>Each bay you place hosts another agent running its own genuinely separate, bounded runs at
-the same time. A bay needs its own PC to run — and the station tells you honestly when one
-can't ("NO COMPUTE — ADD A PC") instead of pretending.</p>
+<h2 id="bays-are-concurrency">Workstations are concurrency</h2>
+<p>A <b>WORKSTATION</b> is one step of a workflow, done by the agent you pick for it. Agents on different
+steps have their own genuinely separate, bounded runs and can work at the same time. Every agent on a
+workflow needs its own computer in that room — and the station tells you honestly when one is
+missing (<b>NO COMPUTE — ADD A PC</b>) instead of pretending.</p>
 
 <h2 id="build-mode">Build mode</h2>
-<p>Open build mode to draw rooms and hallways, set surfaces, and place props. The station is
+<p>Press <b>BUILD</b> on the station view to draw rooms and hallways, set surfaces, and place props. The station is
 yours from minute one: there is no unlock tree, no gated progression, no grind. Full power
 immediately; the game layer is presentation, never permission.</p>
 
-<h2 id="workstations">Workstations</h2>
-<p>Every agent has a home desk — chosen when the agent is created. When a run uses a tool, the
-agent physically walks to the workstation that grants it. That trip is driven by the real tool
-call in the run, which is why watching the floor tells you what's actually happening.</p>
+<h2 id="workstations">Home desks</h2>
+<p>Each agent can have one home desk. In <b>BUILD</b>, select a desk and pick a name under <b>WHO SITS
+HERE</b>. When a run uses a tool, the agent walks to the gear that grants it. That trip is driven by the
+real tool call in the run, which is why watching the floor tells you what's actually happening.</p>
+
+<h2 id="screen-style">Screen style</h2>
+<p>Open <b>SYSTEM &rsaquo; SETTINGS &rsaquo; LOOK &amp; SOUND</b> and find <b>SCREEN STYLE</b>.
+<b>ENHANCED</b> is the default: it highlights the active crew member, tints the glass and frames the
+message box in silver. <b>CLASSIC</b> keeps the screens dark. The change is instant, and it only affects
+the look of the side screens. The bars, the dock and the windows are the same in both. Theme color, glow, brightness and room lighting are on the same page.</p>
 
 <h2 id="truthful-telemetry">Truthful telemetry</h2>
 <p>The core law of the whole product: <b>the app never asserts state the harness can't
 prove.</b> No fake progress bars, no idle animations pretending to be work, no "agents online"
 counters that aren't real. If the station shows an agent at a desk mid-run, there is a live run
-behind it; when you see nothing happening, nothing is happening. This is what makes the window
-worth glancing at.</p>
+behind it. This is what makes the window worth glancing at.</p>
 
 <nav class="doc-pager" aria-label="More in Station &amp; agents"><span></span><a class="pg next" href="guides/crew.html"><span class="pg-k">NEXT &rarr;</span><span class="pg-t">Set up your crew</span></a></nav>
   </main>

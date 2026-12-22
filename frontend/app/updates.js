@@ -466,6 +466,8 @@ const Updates = (() => {
       emit();
       return snapshot();
     }
+    const without = leftOutNotice(state.preparationReceipt);
+    if (without && centerHidden()) notify('Recovery point saved' + without, 'warn');
     return runInstaller(onEvent);
   }
 
@@ -492,6 +494,33 @@ const Updates = (() => {
       emit();
     }
     return snapshot();
+  }
+
+  const centerHidden = () => typeof document === 'undefined' || !document.querySelector('.up-center')?.getClientRects().length;
+  /* WHAT THE RECOVERY POINT IS WITHOUT: a file over its size limit or one that could not be read is not in it, and "recovery
+     point saved" alone said nothing of that. The station names each one in the receipt (leftOut, sidecar/update-preparation.js);
+     it is said from the moment the recovery point is saved, so before the installer runs. '' when nothing is missing. */
+  const leftOutOf = r => (r && r.leftOut && r.leftOut.files > 0 && Array.isArray(r.leftOut.paths) && r.leftOut.paths.length ? r.leftOut : null);
+  function leftOutCount(out) {
+    const folders = out.paths.some(p => p.why === 'unreadable' || p.why === 'link');   // the station cannot always tell which it was
+    return 'without ' + (out.files === 1 ? '1 file' + (folders ? ' or folder' : '') : out.files + ' files' + (folders ? ' or folders' : ''));
+  }
+  function leftOutNotice(r) {
+    const out = leftOutOf(r);
+    if (!out) return '';
+    const more = out.files - (out.paths[0].files || 1);
+    return ' ' + leftOutCount(out) + ' (' + out.paths[0].path + (more > 0 ? ' and ' + more + ' more' : '') + ')';
+  }
+  function leftOutHtml(r) {
+    const out = leftOutOf(r);
+    if (!out) return '';
+    const why = { size: 'did not fit', unreadable: 'could not be read', name: 'has a name that cannot be saved', damaged: 'is damaged', link: 'is a link to files elsewhere' };
+    const size = b => (b >= 1073741824 ? (b / 1073741824).toFixed(1) + ' GB' : b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB');
+    const shown = out.paths.slice(0, 12);
+    const more = out.files - shown.reduce((n, p) => n + (p.files || 1), 0);
+    return '<div class="up-left-out"><div class="up-guard">RECOVERY POINT SAVED ' + esc(leftOutCount(out).toUpperCase()) + '.</div><ul class="up-drain-runs">' +
+      shown.map(p => '<li><b>' + esc(p.path) + '</b><span>' + esc((p.files ? p.files + ' files: ' : '') + (why[p.why] || 'was left out') + (p.bytes ? ', ' + size(p.bytes) : '')) + '</span></li>').join('') +
+      (more > 0 ? '<li><b>and ' + more + ' more</b></li>' : '') + '</ul><div class="up-meta">They stay where they are. The update does not touch them.</div></div>';
   }
 
   // copy what the sidecar said about its drain; never more than it said
@@ -554,7 +583,8 @@ const Updates = (() => {
             if (!result.draining) {
               state.preparationReceipt = result;
               state.drain = null;
-              notify('Agents finished - recovery point saved, installing the update', 'good');
+              const without = leftOutNotice(result);
+              notify('Agents finished - recovery point saved' + without + ', installing the update', without ? 'warn' : 'good');
               await runInstaller(new TAURI.Channel(event => handleInstallEvent(event)));
               return;
             }
@@ -592,9 +622,7 @@ const Updates = (() => {
       if (state.drain !== dr) return snapshot();
       endDrain('available', reason || '');
       if (!reason) notify('Update cancelled - new runs can start again', '');
-      else if (typeof document === 'undefined' || !document.querySelector('.up-center')?.getClientRects().length) {
-        notify('Update paused - see Update Center', 'warn');
-      }
+      else if (centerHidden()) notify('Update paused - see Update Center', 'warn');
     } catch (e) {
       // Keep CANCEL available for retry, but never resume an install after cancellation.
       state.error = (reason ? reason + ' ' : '') + 'Cancel did not reach the station. Writes may still be paused. Try CANCEL UPDATE again. ' + cleanError(e);
@@ -775,6 +803,7 @@ const Updates = (() => {
       out += '<div class="up-progress"><div style="width:' + pct + '%"></div></div>' +
         '<div class="up-meta">' + (state.contentLength ? (pct + '% downloaded') : phaseLabel()) + '</div>';
     }
+    out += leftOutHtml(state.preparationReceipt);
     if (state.error) {
       // Auto-update failed — never leave the user stuck. Surface the manual path explicitly:
       // reinstalling the latest build keeps all data (see RELEASES_PAGE note).

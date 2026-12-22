@@ -343,13 +343,29 @@ const Dialogue = (() => {
     if (moreEl) moreEl.classList.remove('show');
     if (fire) { try { g.resolve(); } catch (_) {} }
   }
+  /* ENTER ACCEPTS ONLY WHAT THEY MEANT TO SEND (0.17 review B6). Someone holding Enter, or tapping it to get through setup, accepted
+     a goal that came filled in and that they never read. A held key is one press: its repeats do nothing here, and the default is
+     stopped too, or they would press whichever key has the focus. A box that arrives filled in is accepted only by an Enter that
+     comes after a second without one. Typing in it makes it theirs, and its own key always works at once. */
+  const PAUSE_MS = 1000;
+  const isPress = e => e.key === ' ' || e.key === 'Spacebar' || e.key === 'Enter';
+  function held(e) { if (e.repeat) e.preventDefault(); return !!e.repeat; }
+  function enterFor(inp) {
+    let since = inp.value.trim() ? Date.now() : null;
+    inp.addEventListener('input', () => { since = null; });
+    return e => {
+      const now = Date.now(), early = since != null && Math.abs(now - since) < PAUSE_MS;
+      if (since != null) since = now;
+      return !e.repeat && !early;
+    };
+  }
   function armGate(resolve) {
     clearGate(true);
     if (!panel) { resolve(); return; }
     const fire = e => { if (e && e.preventDefault) e.preventDefault(); sfx('click'); clearGate(true); };
     const onKey = e => {
       if (fromTextField(e)) return;
-      if (e.key === ' ' || e.key === 'Spacebar' || e.key === 'Enter') fire(e);
+      if (isPress(e) && !held(e)) fire(e);
     };
     const onClick = () => fire();
     gate = { resolve, onKey, onClick };
@@ -369,7 +385,7 @@ const Dialogue = (() => {
     const timers = [];
     // impatient tap DURING typing → reveal the whole beat at once and land in the same place a full
     // type-out would (done fires, so a say() gate arms / a node()'s options render immediately).
-    const onSkipKey = e => { if (fromTextField(e)) return; if (e.key === ' ' || e.key === 'Spacebar' || e.key === 'Enter') { e.preventDefault(); if (skipNow) skipNow(); } };
+    const onSkipKey = e => { if (fromTextField(e)) return; if (isPress(e) && !held(e)) { e.preventDefault(); if (skipNow) skipNow(); } };
     const onSkipClick = () => { if (skipNow) skipNow(); };
     function disarmSkip() {
       skipNow = null;
@@ -530,8 +546,9 @@ const Dialogue = (() => {
       const t = e.target;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
       if (e.key === 'Escape' && cfg.dismissable && !e.defaultPrevented) { e.preventDefault(); finishPick({ value: '', skip: true, dismissed: true }); return; }   // an Esc another owner used (the model dock, Local Live) is not a dismiss
-      if (e.key === 'Enter' && cfg.allowCustom && t?.tagName !== 'BUTTON') { e.preventDefault(); openCustom(cfg, finishPick); return; }
       const n = parseInt(e.key, 10);
+      if ((isPress(e) || !isNaN(n)) && held(e)) return;
+      if (e.key === 'Enter' && cfg.allowCustom && t?.tagName !== 'BUTTON') { e.preventDefault(); openCustom(cfg, finishPick); return; }
       if (!isNaN(n) && n >= 1 && n <= rows.length) { e.preventDefault(); rows[n - 1].click(); }
     };
     window.addEventListener('keydown', keyHandler);
@@ -586,8 +603,9 @@ const Dialogue = (() => {
       if (value) finishPick({ value, label: value, custom: true });
     };
     inp.addEventListener('input', () => { send.disabled = !inp.value.trim(); if (cfg.onCustomInput) cfg.onCustomInput(inp.value); });
+    const meant = enterFor(inp);
     inp.addEventListener('keydown', e => {
-      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); }
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (meant(e)) submit(); }
     });
     send.onclick = submit;
     if (cfg.starters) renderStarters(cfg.starters,inp,finishPick);
@@ -660,9 +678,10 @@ const Dialogue = (() => {
     send.onclick = submit;
     back.onclick = () => { if(cfg.validate) cfg.customValue=inp.value; clearKeys(); renderOptions(cfg, finishPick); };
     inp.addEventListener('input', () => { if(cfg.validate) inp.setCustomValidity(''); });
+    const meant = enterFor(inp);
     inp.addEventListener('keydown', e => {
       if(e.isComposing)return;
-      if (e.key === 'Enter' && !e.shiftKey && (!cfg.validate || e.ctrlKey || e.metaKey)) { e.preventDefault(); submit(); }
+      if (e.key === 'Enter' && !e.shiftKey && (!cfg.validate || e.ctrlKey || e.metaKey)) { e.preventDefault(); if (meant(e)) submit(); }
       else if (e.key === 'Escape') { e.preventDefault(); back.onclick(); }
     });
     setTimeout(() => inp.focus(), 30);
@@ -691,7 +710,7 @@ const Dialogue = (() => {
     pendingPick.finishPick(res);
     return true;
   }
-  return { open: openPanel, close: closePanel, say, node, answer, setName, setStage, ink, thinking, meetingPulse, yieldTour, stepAside, preempt, owner: () => (open ? owner : null), OWNER_RULES, isOpen: () => open, codename, isUnnamed };
+  return { open: openPanel, close: closePanel, say, node, answer, asking: () => pendingPick, setName, setStage, ink, thinking, meetingPulse, yieldTour, stepAside, preempt, owner: () => (open ? owner : null), OWNER_RULES, isOpen: () => open, codename, isUnnamed };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { Dialogue };

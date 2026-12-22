@@ -70,7 +70,8 @@
 
   // kind -> beginner-facing copy + whether a plain retry helps + where to send them instead.
   // action: 'settings' (fix the model key) · 'refit' (place the missing gear) · 'skills' (toggle a skill
-  //   family) · 'store' (top up managed credit) · 'budget' (SETTINGS › USAGE) · null (just retry / nothing).
+  //   family) · 'store' (top up managed credit) · 'budget' (SETTINGS › USAGE) · 'newchat' (an empty chat with the
+  //   same agent) · null (just retry / nothing).
   const KINDS = {
     // ONLY for a fault PROVEN local: the raw carries "sidecar http 5xx" (our own service answered 500). A
     // provider's 5xx/overloaded must never land here — a message naming a component owes proof it is at fault,
@@ -114,6 +115,8 @@
     // The balance check FAILED (the account service was slow, erroring or unreachable) — the balance is unknown, NOT
     // $0. Reading this as managed_credit told a customer holding $79.24 to top up (2026-10-06). Retry is the door.
     managed_credit_unavailable: { retryable: true, action: null, msg: "StarNet couldn't check your credit balance just now — your credits are safe and nothing was charged. Try again in a moment." },
+    managed_credit_pending: { retryable: true, action: 'store', msg: "Another run just reserved the remaining StarNet credits on this station. Try again in a moment." },
+    managed_credit_funded: { retryable: true, action: 'store', msg: "This run started with a positive StarNet balance, but no credits were available for this call. Other calls may still be using them. Refresh your balance under SETTINGS → AI & MODELS before retrying." },
     // The service reported $0 because THIS station's running StarNet runs hold the balance (each reserves up to its PER
     // RUN limit and refunds what it doesn't spend; budgetcaps.managedRefusalMessage). Waiting is the first fix (retry),
     // then lowering PER RUN so runs can share the balance (the USAGE door); topping up stays the last
@@ -138,7 +141,7 @@
     capdenied:     { retryable: false, action: 'refit',    msg: "This task needed a tool this agent doesn't have on station yet — open BUILD MODE to place the gear it's missing." },
     timeout:       { retryable: true,  action: null,       msg: 'That took too long and timed out — try again.' },
     user_abort:    { retryable: false, action: null,       msg: 'Stopped.' },
-    context_overflow: { retryable: false, action: null,    msg: 'This conversation got too long for the model — start a fresh chat or shorten it.' },
+    context_overflow: { retryable: false, action: 'newchat', msg: 'This conversation got too long for the model — start a fresh chat or shorten it.' },
     model_not_found:  { retryable: false, action: 'settings', msg: "That model isn't available — pick a different one from the model dock in COMMS." },
     /* The StarNet credit relay refused this call's price: its ESTIMATE for the prompt ALONE is over its per-call ceiling
        ($10 by default at starnet-cloud b5582dd, and configurable there — sidecar/providers/errorClass.js
@@ -228,6 +231,11 @@
     model_unsuitable:   { retryable: false, action: 'settings', msg: "This model can't run tasks here (it can't call tools, or it only makes images) — pick a different one from the model dock in COMMS." },
     image_blocked:      { retryable: false, action: null, msg: 'The image task could not start: it needs a STUDIO, MEDIA STUDIO turned on and a media connection. Nothing was marked done.' },
     image_not_produced: { retryable: true,  action: null, msg: 'The image task ended without producing an image, so nothing was marked done. Check the STUDIO route, then try again.' },
+    /* AN OUTSIDE AGENT'S FAILED TURN (Antigravity; sidecar/agy/runner.js). It works with its own tools, so the station's sentence leads:
+       the real reason, then what had already run and may run twice. ↻ Try again stays: with the list beside it, it is an informed
+       choice. These msgs are only the fallback. */
+    outside_agent:      { retryable: true,  action: null, msg: 'Antigravity stopped before it finished. Check what it had already done before you try again.' },
+    outside_agent_missing: { retryable: false, action: 'settings', msg: 'Antigravity is not installed on this computer. Open its card in AI & MODELS to set it up.' },
     tls_certificate:    { retryable: false, action: 'settings', msg: "This computer doesn't trust the AI provider's security certificate (a corporate proxy or an antivirus HTTPS scan can cause this), so StarNet could not connect. Point NODE_EXTRA_CA_CERTS at that proxy's root certificate and restart StarNet, or use another provider." },
     unknown:      { retryable: true,  action: null,       msg: 'Something went wrong on that turn — try again.' }
   };
@@ -261,8 +269,11 @@
     routine_skill_unavailable: 'routine_skill', routine_skill_missing: 'routine_skill', routine_skill_withheld: 'routine_skill',
     agent_deleting: 'agent_deleting', concurrency_limit: 'concurrency_limit', model_unsuitable: 'model_unsuitable', model_no_tools: 'model_unsuitable',
     image_route_blocked: 'image_blocked', image_not_produced: 'image_not_produced',
+    // an outside agent's own failures (sidecar/agy/runner.js) and the station's refusal to give one a job it cannot do
+    agy_failed: 'outside_agent', agy_empty_reply: 'outside_agent', external_agent_only: 'outside_agent', agy_not_installed: 'outside_agent_missing',
+    agy_model_unavailable: 'model_unsuitable', agy_attachment: 'model_unsuitable',
     managed_credit: 'managed_credit', managed_credit_held: 'managed_credit_held', managed_credit_link: 'managed_credit_link',
-    managed_credit_unavailable: 'managed_credit_unavailable'
+    managed_credit_unavailable: 'managed_credit_unavailable', managed_credit_pending: 'managed_credit_pending'
   });
   /* THE STATION'S OWN REFUSAL CODES (truthful acks, 2026-11-03): every failure the station answers names itself in X-StarNet-Code
      (sidecar/respond.js CODES — one row here per code there), and Harness.chat's pre-stream throw carries it as err.stationCode.
@@ -882,14 +893,29 @@
      caller has it separately. opts.engineAlive: MEASURED local-engine liveness (true/false), or omitted when
      the caller did not probe — it only ever changes the `network` (transport-loss) wording, never the kind, so
      every existing consumer keeps its behavior. Returns a complete, well-typed verdict — never throws. */
+  /* What an outside agent had already done, as the station ends that agent's failure (sidecar/agy/steps.js failed): the reason, then
+     this. The reason ALONE is classified: a command in the list ("npm run signin", "git rebase --abort") is never read as the cause.
+     Whatever words the reason gets, the list stays behind them. */
+  const OUTSIDE_DID_RE = /^(Antigravity\b[\s\S]*?)\s+((?:It had (?:already done: |only looked things up\.|not started on this\b)|StarNet has no record of it running anything\.)[\s\S]*)$/;
+  // the same failures with no code beside them (a group turn's reason, a stored reason read again)
+  const OUTSIDE_FAILED_RE = /^Antigravity (?:stopped: |returned no reply\b|did not confirm how this task ended\b)/;
   function friendlyError(err, status, opts) {
     const engineAlive = (opts && typeof opts.engineAlive === 'boolean') ? opts.engineAlive : null;
     const raw = rawText(err);
     // TYPED OUTCOMES: the station's own failure code (opts.code — Harness.chat's errorCode — or a code the error object carries)
     // decides the kind through CODE_TO_KIND, in place of re-classifying the words; null when it names nothing specific
-    const coded = codeKind((opts && opts.code) || (err && typeof err === 'object' ? err.failureCode : ''));
+    const code = (opts && opts.code) || (err && typeof err === 'object' ? err.failureCode : ''), coded = codeKind(code);
     // the station's own name for a refusal it answered (opts.stationCode, or err.stationCode from Harness.chat): STATION_CODE_TO_KIND
     const station = stationCodeOf(err, opts), stationRefusal = stationKind(station);
+    const outside = stationRefusal ? null : OUTSIDE_DID_RE.exec(raw);
+    if (outside) {
+      const why = friendlyError(outside[1], status, Object.assign({}, opts, { code }));
+      return Object.assign({}, why, { userMessage: why.userMessage + ' ' + outside[2], raw });
+    }
+    if (coded === 'outside_agent' || coded === 'outside_agent_missing' || (!coded && !stationRefusal && OUTSIDE_FAILED_RE.test(raw))) {
+      const kind = coded || 'outside_agent', k = KINDS[kind];
+      return { userMessage: raw || k.msg, kind, retryable: k.retryable, action: k.action, provider: 'antigravity', raw };
+    }
     // This prefix is minted only by the Ollama adapter after a concrete allocation failure. A server on another
     // machine keeps the adapter's own sentence (it names that machine); local advice would be untrue there.
     if (MEMORY_RE.test(raw)) {
@@ -939,6 +965,10 @@
       kind = /refused this station'?s link|relink/.test(raw.toLowerCase()) ? 'managed_credit_link' : 'managed_credit_unavailable';
     } else if (/managed credits? (?:are |is )?held|balance is held by \d+ running starnet run/.test(raw.toLowerCase())) {
       kind = 'managed_credit_held';   // the balance sits in this station's own running runs' holds — never "out of credit"
+    } else if (/another run just reserved the remaining starnet credits/i.test(raw)) {
+      kind = 'managed_credit_pending';
+    } else if (/insufficient starnet credits\. this run started with a positive starnet balance/i.test(raw)) {
+      kind = 'managed_credit_funded';
     } else if (/insufficient starnet credits/.test(raw.toLowerCase())) {
       // #182: the relay's own refusal — StarNet credit, never a provider's billing. "this call holds up to $X" is the refusal
       // that may be credit held by open calls (wait, or top up a low balance); the bare sentence is nothing free (top up first)
@@ -1210,6 +1240,15 @@
     return { userMessage: k.msg, kind: kind, retryable: k.retryable, action: k.action, raw: raw };
   }
 
+  // The wire test runs before SETTINGS is available. Classify the whole refusal before
+  // the desktop and terminal shorten provider diagnostics to 160 characters.
+  function wakeCreditLine(raw, retry) {
+    const kind = friendlyError(raw).kind;
+    if (kind === 'managed_credit_pending') return 'Another run just reserved the remaining StarNet credits on this station. Wait a moment, then ' + retry + '.';
+    if (kind === 'managed_credit_funded') return 'StarNet could not cover this call. Check your balance and wait for any other calls to finish, then ' + retry + '.';
+    return '';
+  }
+
   /* ---- Why a STARNET account-link start failed, from facts only (link-down 2026-10-07). Every failure used to read
      "could not reach the link service", which blamed the cloud for a dead LOCAL engine and gave support nothing.
      `info` is what the caller saw: { local:true } when the station's own POST never answered (a network failure or
@@ -1377,11 +1416,25 @@
         // spend_unknown: SETTINGS › USAGE lists the interrupted runs to settle (or says restart) — the
         // only surface that clears the refusal. No retry chip rides with it: a retry hits the same refusal.
         return { label: '$ OPEN USAGE', run: () => openSettings('budget') };
+      case 'newchat':
+        // context_overflow: an empty chat where the long one is (its agent, project and room). What was typed in the long one stays there.
+        return { label: '+ New chat', run: () => { try { const w = Workstreams.active(); App.openWorkstream(Workstreams.startSession({ activate: false, agentId: w.agentId || 'agent', projectRoot: w.projectRoot, roomId: w.roomId }).id); } catch (_) {} } };
       case 'skills':
         return { label: '✦ OPEN SKILLS', run: () => { try { if (typeof StationUI !== 'undefined' && StationUI.openTerm) StationUI.openTerm('skills'); } catch (_) {} } };   // 'skills' aliases into ABILITIES ▸ SKILLS (NAV CONDENSE 2)
       default:
         return null;
     }
+  }
+
+  /* THE BUTTON A FAILED REPLY KEEPS (0.17 review, D10). Drawn again after a switch or a restart, a failed reply offered only a plain
+     retry, or nothing once something came after it. COMMS files with the reply what actionButton reads of its verdict (door); a reply
+     saved before that is known by its words. RELOAD is not kept: the page drawing the reply may be the reloaded one, and a try from a
+     page that is still stale offers it anew. Returns what actionButton takes, or null. */
+  function keptVerdict(turn) {
+    if (!turn || !turn.error) return null;
+    const said = String(turn.content || '').replace(/^⚠ /, ''), kind = Object.keys(KINDS).find(k => KINDS[k].msg === said);
+    const v = turn.door || (kind ? { action: KINDS[kind].action, kind: kind } : null);
+    return v && v.action && v.action !== 'reload' ? v : null;
   }
 
   /* WHO PAYS, in words (2026-12-10, refusal-payer lane): a spend-cap stop says whose money the run spends next to the cap
@@ -1400,7 +1453,7 @@
     return w ? ' (' + w + ')' : '';   // short so the 56-char toast (chat.js brief) keeps it whole
   }
 
-  return { friendlyError, actionButton, connectorDoor, connectorChipLabel, routeConsoleSearch, linkStartFailure, explainStop, stopLine, STOP_EXPLAINERS, KINDS, CAP_INFO,
+  return { friendlyError, actionButton, keptVerdict, connectorDoor, connectorChipLabel, routeConsoleSearch, linkStartFailure, wakeCreditLine, explainStop, stopLine, STOP_EXPLAINERS, KINDS, CAP_INFO,
     CODE_TO_KIND, codeKind, STATION_CODE_TO_KIND, payerWords, payerClause,
     _internals: { providerFromRaw, kindFromRaw, isTransportLoss, isTransportThrow, isUpstreamFetchFailure, isUserAbort, REASON_TO_KIND, capFromRaw, capdeniedMessage, codexConnected, transportMessage, stationSentence } };
 });

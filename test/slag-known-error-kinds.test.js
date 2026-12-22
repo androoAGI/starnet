@@ -33,6 +33,7 @@ const KINDS = {};
 // the door each kind's post-mortem names. NAMED: the kind's own message is the fix, and a resend will not fix it.
 // RETRY: the kind's own message is the fix, and the cause says a resend in a moment can go through (never "will not fix").
 // GENERIC: StarNet's own fault is plausible (or the cause is unknown) — keep "see RECORD, resend, report it if it repeats".
+// DECIDE: the message is the fix, and the cause neither sends the person to a resend nor says that nothing was done.
 // NOT_A_FAILURE: a deliberate stop never becomes a post-mortem (it ends 'cancelled', not 'error').
 const BUCKET = {
   claude_cli_missing: 'NAMED', claude_cli_signed_out: 'NAMED', claude_cli_checking: 'RETRY', claude_cli_status_unavailable: 'RETRY',
@@ -60,6 +61,9 @@ const BUCKET = {
   loop_stuck: 'GENERIC', unknown_tools: 'GENERIC', tool_keeps_failing: 'GENERIC', no_progress: 'GENERIC', incomplete_work: 'GENERIC',
   memory_unverified: 'GENERIC', checkpoint_failed: 'GENERIC',
   managed_credit_unavailable: 'RETRY', managed_credit_held: 'RETRY', provider_server_error: 'RETRY', provider_unreachable: 'RETRY', rate_limit: 'RETRY', agent_busy: 'RETRY',
+  managed_credit_pending: 'RETRY', managed_credit_funded: 'RETRY',
+  // an outside agent's failed run (Antigravity, 2026-12-21): it may have acted with its own tools, so its message says what a second go repeats
+  outside_agent: 'DECIDE', outside_agent_missing: 'NAMED',
   unknown: 'GENERIC', server_error: 'GENERIC', network: 'GENERIC', timeout: 'GENERIC',
   user_abort: 'NOT_A_FAILURE'
 };
@@ -78,6 +82,9 @@ for (const kind of Object.keys(BUCKET)) {
     A.eq(d.fix, msg, kind + ': the fix is the kind\'s own door');
     A.ok(!NOT_FIXABLE_BY_RESEND.test(d.cause) && /resend in a moment/.test(d.cause), kind + ': the cause says a retry can go through: ' + d.cause);
     A.ok(KINDS[kind] === true, kind + ': a RETRY kind is one Friendly marks retryable');
+  } else if (BUCKET[kind] === 'DECIDE') {
+    A.eq(d.fix, msg, kind + ': the fix is the station\'s own sentence');
+    A.ok(!NOT_FIXABLE_BY_RESEND.test(d.cause) && !/resend in a moment|no useful work|before doing any work/.test(d.cause) && /already done stays done/.test(d.cause), kind + ': the cause claims neither: ' + d.cause);
   } else if (BUCKET[kind] === 'GENERIC') {
     A.ok(/report it/.test(d.fix) && /diagnostics/.test(d.fix), kind + ': keeps the resend + report fix (it may be StarNet\'s own bug)');
   }
@@ -121,6 +128,13 @@ const postMortem = (text) => {
   A.eq(r.kind, 'managed_credit_held', 'a balance held by running runs classifies as managed_credit_held');
   A.ok(/still working/.test(r.d.fix) && !/out of StarNet credits|report it|diagnostics/.test(r.d.fix), 'a held balance says wait, never empty or report it: ' + r.d.fix);
   A.ok(!NOT_FIXABLE_BY_RESEND.test(r.d.cause) && /resend in a moment/.test(r.d.cause), 'a held balance is a retry: a resend after the runs settle can go through');
+}
+
+{
+  // an outside agent that ran out of plan half way: the plan's own words, and never "it ended before doing any work"
+  const v = Friendly.friendlyError('Antigravity says this Google plan is out of quota for now: RESOURCE_EXHAUSTED. It had already done: git push origin main. Trying again may repeat that.', null, { code: 'quota_exhausted', provider: 'antigravity' });
+  const d = SlagLog.diagnose('error', { turns: 0, error: { kind: v.kind, msg: v.userMessage } });
+  A.ok(v.kind === 'quota_exhausted' && /git push origin main/.test(d.fix) && /already done stays done/.test(d.cause) && !/no useful work|before doing any work/.test(d.cause), 'a spent plan after a push names the push: ' + d.cause + ' | ' + d.fix);
 }
 
 /* ---- allocation failures name memory recovery, without inventing an empty run ---- */

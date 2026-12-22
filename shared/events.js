@@ -37,10 +37,15 @@
       // reading the transcript. directiveRowId is the station-global transcript rowId; absent while the write is held (a
       // pasted key), deferred (a failed first write), or when the run writes no directive (a synthetic trigger). Ids
       // only, never text. Old payloads stay valid.
-      turnId: str, directiveRowId: int
+      turnId: str, directiveRowId: int,
+      // ADDITIVE (optional, 2026-12-21, outside agents): TRUE when the run is on an outside agent (sidecar/agy/steps.js) and its turn begins
+      // now. That agent acts with its own tools, so whoever keeps a record that could start this work again notes it before anything runs.
+      outside: bool
     }),
     'agent.reasoning': obj(['agentId', 'runId', 'on'], { agentId: str, runId: str, on: bool }),
-    'agent.token': obj(['agentId', 'runId', 'delta'], { agentId: str, runId: str, delta: str }),
+    // notice (additive): the delta is not the agent's but the station's own word about the run, and these are its words. A
+    // surface with a line for the station draws them there and leaves the delta out; any other shows the delta as it comes.
+    'agent.token': obj(['agentId', 'runId', 'delta'], { agentId: str, runId: str, delta: str, notice: str }),
     'agent.tool_call': obj(['agentId', 'runId', 'callId', 'name'], {
       agentId: str, runId: str, callId: str, name: str, argsSummary: str
     }),
@@ -159,8 +164,11 @@
     // (stored) summary served; new = rows this fold's paid summarizer call covered. reason 'reused' is a run-start event, not
     // a fold: a stored summary replaced the part of the chat it covers, with no summarizer call (reused > 0, new = 0).
     // Old payloads stay valid; no listener has to read them.
+    // `kept` / `note` / `streamId` (additive, 2026-12-21): reason 'new_session' is an outside agent that starts afresh in a conversation
+    // and was given its newest `kept` messages, not the older ones; `note` is the sentence for the person (sidecar/agy/recap.js).
     'agent.compact': obj(['agentId', 'runId'], {
-      agentId: str, runId: str, beforeTokens: int, afterTokens: int, removed: int, reason: str, reused: int, new: int
+      agentId: str, runId: str, beforeTokens: int, afterTokens: int, removed: int, reason: str, reused: int, new: int,
+      kept: int, note: str, streamId: str
     }),
 
     // ---- memory / context (Cortex) ----

@@ -1,5 +1,5 @@
 /* node test/prep-017-seams.test.js — regression proofs for the 5 cross-merge seam fixes preparing v0.17.0:
-   1. GH #97 external webhook job cancel stays open during graceful update drain (while fires return 423 UPDATE_DRAINING).
+   1. GH #97 external webhook job cancel stays open during graceful update drain (while fires return 503 UPDATE_DRAINING).
    2. Antigravity auth / quota_exhausted errors keep Antigravity wording & provider id (never ChatGPT / generic key copy).
    3. Tauri harness_store_provider_key keys off KEYCHAIN_PROVIDERS so keyless "antigravity" never writes an orphan keychain slot.
    4. GH #214 snapshot + reconcileBackgroundAsks preserve outsideContent, outsideSource, exactCommand, tooLongForSession, deadlineAt on reload.

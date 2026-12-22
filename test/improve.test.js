@@ -24,6 +24,15 @@ const Pipeline=require('../frontend/app/pipeline');
   const c=await fire('context');
   assert.deepEqual(c.files,['graph.svg']);assert.equal(c.received,'5 and 9');
   assert.deepEqual(c.tail.map(t=>t.agentId),['pixel']); assert.equal(calls.length,0);
+  // The first step was removed since. The attempt still belongs to the step
+  // that made it, and never to a new one that Luna took later.
+  row.tasks=tasks.slice(1).map((t,i)=>({...t,id:key+'_d'+(i+1)}));
+  const kept=await fire('context');
+  assert.equal(kept.instruction,'Add them');
+  assert.deepEqual(kept.tail.map(t=>t.agentId),['pixel']);
+  row.tasks=[{...tasks[0],id:key+'_d0'},{id:key+'_d0a1b2c3d',aid:'luna',text:'Translate'}];
+  await assert.rejects(fire('context'),/step assignment changed/);
+  row.tasks=tasks;
   b.token=c.token;
   for(const invalid of [{agentId:'pixel'},{line:'not-this-line'},{jobId:'other'},{dockId:key+'_d2'},{runId:'r3'},{token:null}])
     await assert.rejects(fire('try',invalid));
@@ -91,6 +100,27 @@ const Pipeline=require('../frontend/app/pipeline');
   assert.doesNotMatch(calls.at(-1).user,/LATEST TEST|SECRET COACHING/);
   await perform({...retry,op:'next',index:1,previous:clean.out,approval:clean.approval},deps);
   assert.equal(calls.at(-1).agentId,'pixel');
+  // A reply that ended early is a reply: every step action hands it over with the reason (0.17 review D2).
+  {
+    const cut='This reply was cut short: it reached its length limit. Ask for a shorter answer.', says=(out,more)=>({...deps,call:async()=>({ok:true,out,...more,model:'demo',usd:0.02})});
+    const half=await perform(start,says('Half',{cut}));
+    assert.deepEqual([half.out,half.cut,half.usd],['Half',cut,0.02]);
+    assert.ok((await perform({...two,pass:half.pass,received:half.out},deps)).out,'the next step can still be tested on it when the person asks');
+    assert.equal((await perform({...retry,op:'cold'},says('Half',{cut}))).cut,cut);
+    const talk={...retry,op:'coach',messages:messages.slice(0,1)};
+    assert.equal((await perform(talk,says('Half',{cut}))).cut,cut);
+    assert.equal((await perform({...retry,op:'propose',messages},says('Half',{cut}))).cut,cut);
+    assert.equal('cut' in await perform(start,says('Whole')),false,'a whole reply says nothing');
+    // Longer than the next step or the next message can take: shown as far as that goes, not refused after it was paid for.
+    const test=await perform(start,says('x'.repeat(63999)+'😀 and more'));
+    assert.equal(test.out,'x'.repeat(63999),'no half character at the end');
+    assert.equal(test.cut,'This reply was cut short: it is longer than a test can hold. Ask for a shorter answer.');
+    assert.ok((await perform({...two,pass:test.pass,received:test.out},deps)).out);
+    const chat=await perform(talk,says('y'.repeat(40000)));
+    assert.equal(chat.out.length,32000);assert.match(chat.cut,/longer than this chat can hold/);
+    assert.ok((await perform({...talk,messages:[...talk.messages,{role:'assistant',text:chat.out},{role:'user',text:'Shorter'}]},deps)).ok,'the talk goes on after it');
+    await assert.rejects(perform({...retry,op:'propose',messages},says('z'.repeat(2001))),/too long/,'an instruction must fit its box');
+  }
   const first={...start,receipt:one.receipt,output:one.out,op:'context'};
   const source=await perform(first,deps);
   const tested=await perform({...first,token:source.token,op:'cold',instruction:'Get totals'},deps);

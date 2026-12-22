@@ -374,7 +374,7 @@ function wireForgetRegistry(registry, deps) {
       return removed;
     }
   });
-  const jobSource = x => ({ runIds: [x && x.runId, x && x.builtRunId, x && x.buildingRunId], quotes: x && x.quotes, quotesAt: x && x.quotesAt, quotesSaturatedAt: x && x.quotesSaturatedAt, at: num(x && (x.ts || x.at)) });
+  const jobSource = x => ({ runIds: [x && x.runId, x && x.builtRunId, x && x.buildingRunId, x && x.cutRunId], quotes: x && x.quotes, quotesAt: x && x.quotesAt, quotesSaturatedAt: x && x.quotesSaturatedAt, at: num(x && (x.ts || x.at)) });
   entry({
     name: 'workshop-backlog',
     sourceOf: jobSource,

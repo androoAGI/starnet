@@ -91,50 +91,85 @@
 <h2 id="bring-your-own-key-byok">Bring your own key (BYOK)</h2>
 <p>StarNet talks to models through <b>your</b> credentials. The simplest path is an
 <a href="https://openrouter.ai" target="_blank" rel="noopener">OpenRouter</a> API key: one key,
-hundreds of models, transparent per-token pricing. Paste it once in Settings and every agent can
-use any model you allow.</p>
+hundreds of models, transparent per-token pricing. Paste it once in <b>SYSTEM &rsaquo; SETTINGS &rsaquo; AI &amp; MODELS</b> and
+every agent can use its models.</p>
 
 <h2 id="supported-providers">Supported providers</h2>
-<p>The provider picker is a first-class roster, not one generic endpoint wearing different labels:</p>
+<p><b>SYSTEM &rsaquo; SETTINGS &rsaquo; AI &amp; MODELS</b> has one card per provider, in groups:</p>
 <ul>
-<li><b>Account sign-in:</b> ChatGPT (Codex), Grok, Kimi for Coding, and Claude CLI. These use the provider's
-sign-in flow (for Claude CLI, your existing Claude Code sign-in) instead of asking you to paste an API key.</li>
-<li><b>Direct API keys:</b> OpenRouter, OpenAI, Anthropic, Google Gemini, xAI, Groq, Mistral,
+<li><b>Subscriptions:</b> ChatGPT (Codex), Grok, Kimi for Coding, Claude Code, and Antigravity. You sign in with the
+account you already have instead of pasting an API key. Claude Code and Antigravity use their own command-line app on
+this computer.</li>
+<li><b>API keys:</b> OpenRouter, OpenAI, Anthropic, Google Gemini, xAI, Groq, Mistral,
 DeepSeek, Together AI, Fireworks AI, Perplexity, and Cerebras.</li>
 <li><b>Local and custom:</b> Ollama on your machine, or any custom endpoint that speaks the
 OpenAI-compatible wire format.</li>
 </ul>
+<p>While you create your Overseer, the ChatGPT sign-in is inside the <b>OPENAI</b> choice.</p>
 <div class="callout"><b>Release note:</b> these docs track current source. The stable installer linked
 from the site can lag while the next Windows and macOS builds pass signing and notarization.</div>
 
 <h2 id="starnet-account">StarNet account</h2>
-<p>If <b>STARNET</b> is offered on the first-run connection screen, select it and choose
+<p>If <b>START WITH STARNET</b> is offered on the first-run connection screen, select it and choose
 <b>CONNECT STARNET ACCOUNT</b>. Confirm the short code in your browser, then return to the
-app and check its connection status before continuing.</p>
+app and check its connection status before continuing. To link a station later, open
+<b>SYSTEM &rsaquo; SETTINGS &rsaquo; AI &amp; MODELS</b> and press <b>LINK STATION</b> on the StarNet card.</p>
+
+<h2 id="antigravity">Antigravity</h2>
+<p>An agent, your Overseer included, can work through Google&rsquo;s Antigravity. It uses the Antigravity command-line app
+on your computer, your own Google sign-in, and the models in your plan.</p>
+<ol>
+<li>Open <b>SYSTEM &rsaquo; SETTINGS &rsaquo; AI &amp; MODELS</b> and find <b>ANTIGRAVITY</b> under <b>SUBSCRIPTIONS</b>. If it is not
+installed yet, <b>GET ANTIGRAVITY</b> opens Google&rsquo;s page. Install it, then restart StarNet.</li>
+<li>Press <b>SIGN IN</b> and finish in your browser. Antigravity keeps the sign-in. StarNet never sees it.</li>
+<li>Choose an Antigravity model for the agent, for example with the model button in COMMS. You can also pick Antigravity
+while you create your Overseer.</li>
+</ol>
+<p>It works differently from the other choices:</p>
+<ul>
+<li>It uses <b>its own tools</b>, not the gear on your station.</li>
+<li>When it needs your permission, an approval card appears. You approve that one action or deny it. If nobody is there to
+answer, the answer is no. With <b>FULL ACCESS</b> it does not ask; an agent kept to a trusted project works only in that
+project&rsquo;s folders. When the work was started by a file, a webhook, an email, a group chat, or a message
+someone else wrote, <b>FULL ACCESS</b> does not count, so the answer is no.</li>
+<li>As Overseer it can give jobs to your crew. Each crew member still uses its own model, access and costs.</li>
+<li>It reads nothing while it works. A message you send meanwhile waits and goes when that job is done.</li>
+<li>When it starts afresh in a chat, for example after a restart, it gets the recent messages of that chat once. The chat
+tells you if older ones were left out.</li>
+<li>It reads text only. Paste the text, or choose another model for pictures and files.</li>
+<li>Away jobs, session goals (<code>/goal</code>), quest suggestions, and the text tests and coaching in Work need an agent with a different model.</li>
+<li>If StarNet closes in the middle of an Antigravity job, that job is closed. It never continues by itself. Check what was
+done, then ask again.</li>
+</ul>
+<p>StarNet shows no cost for this work because it runs on your Google plan. The card shows how much of the plan is left when
+Antigravity reports it.</p>
 
 <h2 id="model-choice-and-account-plans">Model choice and account plans</h2>
-<p>Change an individual agent&rsquo;s model in <b>CREW &rsaquo; AGENTS</b>, in its dossier.
-Reasoning effort, when supported by that model, is a separate control; <b>MAX</b> is an effort
+<p>The model button in <b>COMMS</b> sets the model of the agent you are talking to. With your Overseer it sets the
+<b>STATION DEFAULT</b>, which every agent without its own model follows. You can also set an agent&rsquo;s model in
+<b>CREW &rsaquo; AGENTS</b>, on its <b>CONFIG</b> tab. Reasoning effort, when supported by that model, is a separate control; <b>MAX</b> is an effort
 setting, not a subscription plan. A model&rsquo;s tier badge is an editorial rating, not an account entitlement.</p>
-<p>The model picker&rsquo;s <b>STARNET SUBSCRIPTION</b> link opens the pricing page in your browser. In the
-app&rsquo;s <b>STORE</b>, <b>ADD CREDITS</b> and, when shown for an existing subscription,
-<b>MANAGE PLAN</b> also open your browser. These account actions are separate from model selection
-and from installing app updates through <b>Update Center</b>.</p>
+<p>The model picker&rsquo;s <b>STARNET SUBSCRIPTION</b> link opens the pricing page in your browser. In
+<b>SYSTEM &rsaquo; SETTINGS &rsaquo; AI &amp; MODELS</b>, the <b>STORE</b> has <b>ADD CREDITS</b> and, for an existing subscription,
+<b>MANAGE PLAN</b>. Both open your browser. These account actions are separate from model selection
+and from installing app updates.</p>
 
 <h2 id="where-keys-live">Where keys live</h2>
-<p>Keys are stored locally in your OS keychain via the desktop shell — never in plain project
-files, never sent anywhere except the provider they belong to. Provider requests leave your
-machine only when an agent actually runs.</p>
+<p>The desktop app keeps your provider keys in your system's keychain — never in plain project
+files, never sent anywhere except the provider they belong to. Your work goes to a provider only when an
+agent works on it. StarNet also asks a provider whether your key works and which models it has.
+<a href="connectors.html#local-by-default">What a station contacts on its own</a>.</p>
 
 <h2 id="service-keys-the-keys-tab">Service keys (CONNECTED &rsaquo; API KEYS)</h2>
 <p>Beyond model providers, agents sometimes need platform keys to do real work — a Stripe test
 key, a GitHub token, a search API key. <b>CONNECT &rsaquo; ABILITIES &rsaquo; CONNECTED &rsaquo; API KEYS</b> lets you paste any service key;
 StarNet exposes it to agent runs as an environment variable and tells the agent only the
-<b>name</b> of what's available, never the value. The key itself never enters the model prompt. The key field also takes a 1Password reference
-(<code>op://vault/item/field</code>), read through the 1Password CLI and kept only in memory.</p>
+<b>name</b> of what's available, never the value. The key itself never enters the model prompt. These keys are saved in a file on this computer, not in the
+keychain. To keep one out of that file, paste a 1Password reference (<code>op://vault/item/field</code>) instead: StarNet
+reads it through the 1Password CLI and keeps it only in memory.</p>
 
 <h2 id="cost-honesty">Cost honesty</h2>
-<p>SETTINGS &rsaquo; SPENDING LIMITS shows what you have spent. Runs on StarNet credits and runs on your own provider key are billed separately. If a run stopped before StarNet recorded what it cost, it is listed there as <b>INTERRUPTED</b>. If StarNet also didn't record which account paid for it, the row says <b>BILLING SOURCE UNKNOWN</b>. StarNet never guesses the amount: enter the verified charge and press <b>SETTLE</b>. If you set a spending limit yourself, paid runs are refused until those runs are settled.</p>
+<p><b>SYSTEM &rsaquo; SETTINGS &rsaquo; USAGE</b> shows what you have spent, with the <b>SPENDING LIMITS</b> card under it. Runs on StarNet credits and runs on your own provider key are billed separately. If a run stopped before StarNet recorded what it cost, it is listed there as <b>INTERRUPTED</b>. If StarNet also didn't record which account paid for it, the row says <b>BILLING SOURCE UNKNOWN</b>. StarNet books nothing for it until you do: enter the verified charge and press <b>SETTLE</b>, or press <b>COUNT AS</b> to use the amount named on the button. If you set a spending limit yourself, paid runs are refused until those runs are settled.</p>
 
 <nav class="doc-pager" aria-label="More in Start here"><a class="pg prev" href="getting-started.html"><span class="pg-k">&larr; PREVIOUS</span><span class="pg-t">Install &amp; first task</span></a><a class="pg next" href="index.html#start"><span class="pg-k">Explore this topic &rarr;</span><span class="pg-t">Start here</span></a></nav>
   </main>

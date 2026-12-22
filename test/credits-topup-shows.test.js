@@ -178,6 +178,20 @@ const row = (html, label) => { const m = new RegExp('<span class="dim">' + label
     assert.ok(s.told.provider >= 1 && s.told.dock >= 1 && s.told.cta >= 1, 'and the provider card, the model dock and the key prompt: ' + JSON.stringify(s.told));
   }
 
+  // A failed read cannot prove there has never been a charge.
+  {
+    const s = fixture();
+    Object.assign(s.state.status, { historyIncluded: false, reachable: false });
+    await s.paint();
+    assert.equal(row(s.host.html, 'BALANCE'), '$1.00');
+    assert.match(s.host.html, /could not load credit activity.*REFRESH/i);
+    assert.doesNotMatch(s.host.html, /No credit activity yet|balance shown may be stale/i);
+    Object.assign(s.state.status, { historyIncluded: true, reachable: true });
+    await s.click('#credits-refresh');
+    assert.match(s.host.html, /No credit activity yet/);
+    assert.doesNotMatch(s.host.html, /could not load credit activity/i);
+  }
+
   // ---- 3. AVAILABLE NOW: only from a hold the cloud reported ----
   {
     const base = { configured: true, linkSaved: true, linked: true, balanceUsd: 5, purchaseUrl: 'https://account.test/account', history: [] };

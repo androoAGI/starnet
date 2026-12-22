@@ -53,7 +53,8 @@ Depending on what you set up, that provider is one of:
 - Kimi for Coding via sign-in (`api.kimi.com` / `auth.kimi.com`, or `api.kimi.ai` /
   `auth.kimi.ai` for a Global account)
 - Google Antigravity, through **your own installed `agy` command** for an Overseer or crewmate.
-  StarNet sends agy your setup conversation or current task. The local Overseer's crew link also
+  StarNet sends agy your setup conversation or current task, and the recent messages of a chat when
+  agy starts a new session in it. The local Overseer's crew link also
   includes its name and a short purpose. Antigravity talks to Google with
   its own sign-in, which StarNet never reads, stores or sends anywhere. agy's own files, commands and
   web use are agy's, under Google's terms; StarNet starts it without your StarNet keys in its

@@ -190,6 +190,7 @@ const AutoSessions = ((TurnMerge) => {
   function isQuietSession(ws) {
     if (!ws || !validStream(ws.id) || !hasWS()) return false;
     if (Workstreams.activeId && Workstreams.activeId() === ws.id) return false;
+    if (Workstreams.hasUnsent && Workstreams.hasUnsent(ws)) return false;   // your words or files wait in its message box
     if (ws.pinned || ws.titleAuto === false || ws.goalLoop || ws.worker || ws.parentStreamId || ws.conversationMode === 'group') return false;
     if (Array.isArray(ws.deliverables) && ws.deliverables.length) return false;
     if (ws.lastRunOk !== true || (Array.isArray(ws.runIds) && ws.runIds.length > 1)) return false;

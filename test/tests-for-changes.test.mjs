@@ -46,6 +46,16 @@ A.ok(noC.selected.length > 0, 'disabling a rule never empties the selection (smo
 
 // ---- (c) is capped and ranked, never a flood ----
 A.ok(hit.selected.length < 120, 'a tool-name change selects a bounded set, not the estate (' + hit.selected.length + ')');
+// The cap keeps the tests that USE the tool, wherever they stand on the gate list. Ties fell to list order, so two new group
+// chat tests that name brief_ask in passing pushed the ask-brief e2e off the end (2026-12-21).
+{
+  const passing = i => ({ file: 'test/passing' + i + '.e2e.test.js', text: "call('widget_poke', {}); A.report('p');" });
+  const drives = { file: 'test/drives.e2e.test.js', text: "call('widget_poke', {}); call('widget_poke', {}); expect('widget.poke'); A.report('d');" };
+  const read = rel => rel === 'sidecar/widget.js' ? "const tool = { name: 'widget.poke' };" : null;
+  const capped = mod.selectTests({ changed: ['sidecar/widget.js'], tests: [passing(1), passing(2), passing(3), drives], read, capC: 2 });
+  A.eq(Object.keys(capped.reasons).filter(f => capped.reasons[f].includes('c')).length, 2, 'the cap still holds');
+  A.ok((capped.reasons[drives.file] || []).includes('c'), 'the test that uses the tool most is kept though it is last on the list');
+}
 
 // ---- LIVENESS: a change no rule knows still returns the smoke fallback, fast ----
 const t1 = Date.now();

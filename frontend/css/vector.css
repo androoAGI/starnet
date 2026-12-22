@@ -73,8 +73,7 @@ html body.vx:not(.hud-mode) #screen-game :is(#left, #chat-panel) {
     radial-gradient(ellipse 120% 90% at 50% 50%, transparent 58%, rgba(0, 0, 0, .7) 100%),
     var(--vx-grain-tube),
     var(--vx-black);
-  border: 1px solid var(--vx-core);
-  border-radius: 0;
+  border: 1px solid var(--vx-core); border-radius: 0;
   box-shadow: var(--vx-frame);
   -webkit-backdrop-filter: none; backdrop-filter: none;
 }
@@ -104,8 +103,7 @@ html body.vx:not(.hud-mode) #screen-game :is(#left, #chat-panel) > h3 {
   position: relative;
   border-radius: 0; border-bottom: 0;
   padding-left: 30px;
-  color: var(--vx-node);
-  letter-spacing: 4px;
+  color: var(--vx-node); letter-spacing: 4px;
   text-shadow: var(--vx-title-glow);
   background:
     linear-gradient(var(--vx-line), var(--vx-line)) left 10px bottom 0 / calc(100% - 20px) 1px no-repeat,
@@ -1434,6 +1432,8 @@ html body.vx:not(.hud-mode) #screen-game #left :is(.ws-rail-search, .crew-search
 html body.vx:not(.hud-mode) .term:not(.pw) :is(input[type="search"], input[type="text"]:not([readonly]), input:not([type]):not([readonly]), textarea:not([readonly])) {
   background: var(--vx-well) !important; box-shadow: var(--vx-well-shadow) !important; border-color: transparent !important;
 }
+/* the browser's address already sits in a well with its lamp and the agent's name: the field inside it draws no second one */
+html body.vx:not(.hud-mode) .term:not(.pw) .ob .ob-addr > input.ob-url { background: none !important; box-shadow: none !important; }
 
 /* ---- COMMS: round chrome keys in the id bar, the portrait in a chrome bezel ---- */
 html body.vx:not(.hud-mode) #screen-game #chat-panel .comms-idbar :is(#comms-browser, #gc-add-agents) {
@@ -1499,12 +1499,12 @@ html body.vx:not(.hud-mode) .term:not(.pw) :is(.fam-tabs > .fam-tab.on, .q-view-
   color: #020604 !important; text-shadow: none !important;
 }
 /* the windows' call-to-action keys are glossy caps */
-html body.vx:not(.hud-mode) .term:not(.pw) :is(.kb-add > .bb, .empty-state > .es-cta) {
+html body.vx:not(.hud-mode) .term:not(.pw) :is(.kb-add > .bb, .empty-state > .es-cta, .ky-empty > .es-cta) {
   border: 0 !important; border-radius: 999px !important;
   background: var(--vx-cap); box-shadow: var(--vx-cap-shadow), 0 0 0 3px rgba(154, 163, 174, .55), 0 0 0 4px #050608;
   color: var(--vx-core); text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
 }
-html body.vx:not(.hud-mode) .term:not(.pw) :is(.kb-add > .bb, .empty-state > .es-cta):is(:hover, :focus-visible) { background: var(--vx-cap-hot); }
+html body.vx:not(.hud-mode) .term:not(.pw) :is(.kb-add > .bb, .empty-state > .es-cta, .ky-empty > .es-cta):is(:hover, :focus-visible) { background: var(--vx-cap-hot); }
 
 /* ============ 19 · PLAYLIST + SEATED MARK + DRONE KEYS — the session list is the skins' playlist screen (one dark LCD,
    a lit band on the chosen row, time column on the right); the brand well is centred on the bar's axis and wraps the
@@ -2858,7 +2858,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) select
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.set-row, .mkt, .skm-agree, .ch-optin, .settings-toggle-row, .sbs-agree) input[type="checkbox"],
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) input[data-persona-toggle],
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .sk-sw-track {
-  border-color: transparent !important;
+  border-color: transparent !important; border-radius: 999px !important;   /* a round knob runs in a round track, in every window */
   background: linear-gradient(180deg, #000 0, color-mix(in srgb, var(--ph) 14%, #020403) 100%) !important;
   box-shadow: inset 0 0 0 1px rgba(var(--ph-rgb), .62), inset 0 2px 3px rgba(0, 0, 0, .9), 0 1px 0 rgba(255, 255, 255, .2) !important;
 }

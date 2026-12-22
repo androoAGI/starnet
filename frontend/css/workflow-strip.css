@@ -69,13 +69,25 @@
   background: none !important; border-color: transparent !important; box-shadow: none !important;
 }
 .ws-toolbar #ws-name:focus { text-overflow: clip; }
-.ws-toolbar .ws-room { margin-right: 6px; color: var(--text); font-size: 16px; }
+.ws-strip .ws-room-context {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  min-width: 0; max-width: 100%; padding-inline: 5px;
+  color: var(--text); font-size: 16px; line-height: 1.15;
+}
+.ws-strip .ws-room-context > * { max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
+.ws-strip .ws-room-context > :first-child { color: var(--ph-bright); }
+.ws-strip .ws-room-context label { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.ws-strip .ws-toolbar .ws-room-context {
+  padding: 4px 8px; border-radius: 6px;
+  background: var(--vx-well, var(--wf-well)); box-shadow: var(--vx-well-shadow, var(--wf-well-shadow));
+}
+#terms .ws-strip .ws-toolbar #ws-name { min-width: min(100%, calc(148px * var(--sn-tk, 1))) !important; }
+#terms .ws-strip .ws-toolbar .ws-room-context #ws-room { min-width: 0; max-width: 100%; }
 .ws-toolbar [data-strip="options"] { font-size: 16px; padding-inline: 8px; }
 .ws-strip .ws-options .ws-reference { white-space: pre-wrap; overflow-wrap: anywhere; }
 .ws-strip .ws-options .ws-actions button { min-height: 32px; }
 .ws-strip .ws-options .ws-actions [data-strip="discard"] { margin-left: auto; }
 .ws-toolbar input::placeholder, .ws-strip textarea::placeholder { color: var(--text); opacity: .8; }
-.ws-toolbar #ws-room, .ws-room { max-width: 20%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ws-toolbar :is(select,input) { min-height: 32px; }
 .ws-toolbar .ws-clock { flex-shrink: 1; max-width: 30%; white-space: normal; }
 .term.ws-docked .ws-strip select {
@@ -104,7 +116,8 @@
 .ws-strip :is(input:focus,textarea:focus,select:focus) { border-color: var(--ph-bright); outline: none; }
 .ws-list, .ws-options, .ws-history { display: grid; gap: 6px; align-content: start; grid-auto-rows: max-content; }
 .ws-list, .ws-options { min-height: 0; overflow-y: auto; padding: 2px; }
-.ws-options { gap: 12px; }
+.ws-options { gap: 12px; grid-template-columns: minmax(0,1fr); overflow-wrap: anywhere; }
+.ws-strip .ws-options [data-strip="locate"] { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .ws-history button { text-align: left; }
 .ws-strip .ws-list button.ws-recent { border-color: var(--ws-accent); box-shadow: inset 3px 0 var(--ws-accent); }
 .ws-list button.ws-held { display: block; }
@@ -121,6 +134,11 @@
 .ws-list b, .ws-list small { display: block; }
 .ws-list b { font-size: 20px; }
 .ws-list small { color: var(--text); font-size: 17px; }
+.ws-strip > .ws-toolbar.ws-directory-toolbar { flex-wrap: wrap; }
+.ws-strip > .ws-toolbar.ws-directory-toolbar strong {
+  min-width: min(100%, 156px) !important; height: auto !important;
+  white-space: normal; overflow-wrap: anywhere;
+}
 .ws-empty { padding: clamp(12px, 3vh, 34px) 8px; text-align: center; }
 .ws-empty .ws-example { display: flex; margin: 12px auto 0; color: var(--ws-accent); }
 .ws-strip .ws-last { display: flex; flex: none; gap: 8px; align-items: center; justify-content: space-between; }
@@ -241,14 +259,15 @@
   .ws-strip .ws-actions select { font-size: 16px; }
 }
 @container workstrip (max-width: 590px) {
+  .ws-list button { grid-template-columns: 30px minmax(0,1fr) minmax(64px,32%); }
+  .ws-list button > span:nth-child(3) { grid-column: 2/-1; }
+  .ws-list button > span:last-child { grid-column: 3; grid-row: 1; }
   .ws-strip .ws-tile { padding-inline: 6px; gap: 4px; font-size: 18px; }
   .ws-strip .ws-track .ws-add { margin-left: 1px; }
   .ws-strip .ws-track .ws-porthole { margin-right: 2px; }
   .ws-strip .ws-tile small { font-size: 15px; }
-  .ws-strip .ws-room { flex: 0 0 auto; max-width: 25%; }
   .ws-strip .ws-track button:not(.ws-tile) { padding-inline: 6px; }
   .ws-strip .ws-track { gap: 4px; }
-  .ws-strip .ws-toolbar #ws-room { max-width: 22%; }
   .ws-strip .ws-toolbar button { font-size: 16px; padding-inline: 6px; }
   .ws-strip .ws-toolbar:has(#ws-room) #ws-name { --sn-type-control: var(--sn-type-section,18px); padding-inline: 3px; }
   .ws-strip .ws-pick button { flex: 1 0 auto; padding-inline: 3px; gap: 3px; }
@@ -260,12 +279,6 @@
   .ws-toolbar, .ws-strip footer { flex-wrap: wrap; }
   .ws-toolbar #ws-name { flex-basis: 44%; }
   .ws-toolbar .ws-clock { max-width: none; }
-  .ws-strip .ws-toolbar #ws-room, .ws-strip .ws-toolbar .ws-room { max-width: 42%; }
-  .ws-strip .ws-toolbar:has(.ws-room) { flex-wrap: wrap; }
-  .ws-strip .ws-toolbar:has(.ws-room) #ws-name { flex-basis: calc(100% - 110px); }
-  .ws-strip .ws-toolbar .ws-room { margin-right: auto; }
-  .ws-list button { grid-template-columns: 30px 1fr auto; }
-  .ws-list button > span:last-child { grid-column: 2/-1; }
 }
 
 /* Work uses the same wells and lit keys as the VECTOR desk. Keep the select
@@ -299,7 +312,7 @@ html body.vx:not(.hud-mode) #terms .ws-strip .ws-list button {
 html body.vx:not(.hud-mode) #terms .ws-strip .ws-list button.ws-recent {
   border-color: var(--ws-accent); box-shadow: inset 3px 0 var(--ws-accent), var(--ws-bevel);
 }
-html body.vx:not(.hud-mode) #terms .ws-strip :is(.ws-room,.ws-link) { color: var(--text); }
+html body.vx:not(.hud-mode) #terms .ws-strip .ws-link { color: var(--text); }
 html body.vx:not(.hud-mode) #terms .ws-strip .ws-track { padding: 3px 2px; }
 html body.vx:not(.hud-mode) #terms .ws-strip :is(.ws-output,.ws-value) { border-color: var(--ws-edge); }
 html body.vx:not(.hud-mode) #terms .ws-strip .ws-output .ws-actions {

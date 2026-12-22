@@ -966,7 +966,16 @@ const WorkflowPanel = (() => {
   LIVE.gets = (f) => { const p = prop(S.sel); return p ? '→ <b>' + esc(contractRows(f, p).gets) + '</b>' : ''; };
   LIVE.to = (f) => { const p = prop(S.sel); return p ? '→ <b>' + esc(contractRows(f, p).to) + '</b>' : ''; };
   LIVE.compute = () => computeHTML(prop(S.sel));
-  function computeHTML(p) {
+  const computeHTML = p => deskHTML(p) + outsideHTML(p);
+  // a start from outside gives a step only what its room holds: said on the step once this workflow has such a start (0.17 review D8)
+  function outsideHTML(p) {
+    const a = p && agentOf(p.agentId);
+    if (!a || a.approvalMode === 'full' || typeof EquipmentHelp === 'undefined') return '';   // Full Access has the web in every start
+    if (!ltMine().length && !triggers(flow()).chanRows.some(c => c.feeds === true)) return '';
+    const said = EquipmentHelp.outsideWeb(H.station(), p, nameOf(p.agentId));
+    return said ? '<p class="wf-help wf-outside">' + esc(said) + '</p>' : '';
+  }
+  function deskHTML(p) {
     if (!p || !p.agentId) return '';
     if (p.deskId && H.station().deskMate?.(p) && H.hasCompute(p.agentId, p.id)) return '';
     const home = typeof Workstation !== 'undefined' && Workstation.homeChoice?.(H.station(),p);
@@ -1741,7 +1750,7 @@ const WorkflowPanel = (() => {
         if (S.ltForm !== F) return ltRefresh();
         H.sfx('chime'); clearForm();
         if (j.secret) S.ltReveal = { id: j.trigger.id, secret: j.secret };
-        return after(F.id ? '✓ changes saved' : F.kind === 'folder' ? '✓ folder saved — existing files are skipped' : F.kind === 'webhook'
+        return after(F.id ? '✓ changes saved' + (j.existingSkipped ? ' — files already in the folder are skipped' : '') : F.kind === 'folder' ? '✓ folder saved — existing files are skipped' : F.kind === 'webhook'
           ? '✓ webhook created — copy the key now, it is shown once' : F.kind === 'email' ? '✓ Gmail rule saved' : '✓ message rule saved');
       }).catch(() => failed('Could not confirm the save. Check the trigger list before trying again.'));
     };
@@ -2309,6 +2318,7 @@ const WorkflowPanel = (() => {
       const job = $('#wf-send-in'), cc = comp(); if (!cc || !job) return;
       const t = job.value.trim();
       if (!t) { refuse('write the job first: what should the line work on?', send); job.focus(); return; }
+      if (t.length > 2000) { refuse('Shorten the job to 2,000 characters or fewer. Nothing was sent.', send); job.focus(); return; }
       job.blur();   // the cursor leaves the box: the card follows the job from here
       S.testJob[S.lineKey] = job.value; saveTests(); S.prevJob = null; liveSeen = false;   // a new job: nothing to compare it with, nothing seen working yet
       H.runSample(cc, { text: t, onUpdate: jobUpdate }); startLive();
@@ -2634,6 +2644,7 @@ const WorkflowPanel = (() => {
       const c = comp(); if (!c) return;
       const t=(S.testJob[S.lineKey]||'').trim();
       if(!t){refuse('Add the job in the Inbox first.',real);return;}
+      if(t.length>2000){refuse('Shorten the Inbox job to 2,000 characters or fewer. Nothing was sent.',real);return;}
       H.runSample(c, { text: t || undefined, onUpdate: jobUpdate }); startLive();
     };
     const realStop = $('#wf-real-stop'); if (realStop) realStop.onclick = () => {

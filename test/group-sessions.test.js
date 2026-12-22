@@ -3,7 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { makeGroupSessions } = require('../sidecar/group-sessions.js');
+const { makeGroupSessions, askedBefore } = require('../sidecar/group-sessions.js');
+const { readSidecarSource } = require('./helpers/source.js');
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'group-unit-'));
 let sequence = 0, execute, api;
 const seen = [];
@@ -57,6 +58,19 @@ async function waitFor(fn) { for (let n = 0; n < 100; n++) { if (await fn()) ret
     await api.send(g.id, { key: 'publish', text: '@engineer share' }); await api.idle(g.id);
     state = await api.get(g.id); assert.equal(state.artifacts.length, 1); assert.equal(state.artifacts[0].content, undefined);
     assert.equal((await api.file(g.id, state.artifacts[0].id)).content, 'aGVsbG8=');
+    // A plain "yes" is read beside the question it answers, so the agent that asked keeps its tools.
+    {
+      const asks = { agent: 'Here is what I found.', research: 'Shall I draft it?', engineer: 'All done.' };
+      execute = async o => finish(asks[o.t.agentId]);
+      const yes = await api.create({ members: ['agent', 'research', 'engineer'] }), prior = async (key, text) => { await api.send(yes.id, { key, text }); await api.idle(yes.id); return askedBefore(seen.at(-1).g, seen.at(-1).t); };
+      assert.equal(await prior('y0', 'Hello'), '', 'nothing was asked before the first message');
+      await prior('y1', '@Researcher look at the notes'); await prior('y2', '@Engineer and you?');
+      assert.equal(await prior('y3', '@Researcher yes'), 'All done.', 'it said nothing since you last wrote: the last word there is what you answer');
+      assert.equal(await prior('y4', '@Researcher yes'), 'Shall I draft it?', 'its own question');
+      const { isTaskDirective } = require('../frontend/app/classify.js');
+      assert.equal(isTaskDirective('yes', { priorAgentTurn: askedBefore(seen.at(-1).g, seen.at(-1).t) }), true);
+      assert.match(readSidecarSource(), /isTaskDirective\(g\.messages\.find\(m => m\.id === t\.origin\)\?\.content \|\| '', \{ priorAgentTurn: require\('\.\/group-sessions\.js'\)\.askedBefore\(g, t\) \}\)/, 'the station asks with it');
+    }
     // Independent participants share a cutoff, excluding newly generated peer answers.
     execute = async o => finish('NEW_OPINION_' + o.t.agentId);
     const independentStart = seen.length;

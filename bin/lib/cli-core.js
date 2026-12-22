@@ -472,6 +472,9 @@ function makeRunTracker() {
       case 'provider.fallback':
         actions.push({ kind: 'note', line: '· provider fallback: ' + JSON.stringify(p).slice(0, 200) });
         break;
+      case 'agent.compact':   // an outside agent started afresh without the older messages: its sentence for the person
+        if (p.reason === 'new_session' && p.note) actions.push({ kind: 'note', line: '· ' + String(p.note) });
+        break;
       case 'agent.run.end':
         // a delegated worker's end rides this stream under ITS runId (orchestration.js FORWARD): it never ends the lead's run
         // (the lead that never ended is failed / no_terminal_outcome, not the worker's 'done')

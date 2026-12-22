@@ -27,6 +27,8 @@ const { SidecarFixture } = require('./helpers/sidecar-fixture.js');
   rows.push({ runId: 'r6', agentId: 'agent', reason: 'error', title: 'Stock Radar', streamId: 'sess-6', recipeId: 'radar', model: 'test/model', ts: now - 7 * 3600000 });
   for (let i = 0; i < 4; i++) rows.push({ runId: 'c' + i, agentId: 'agent', reason: 'error', title: 'nightly sweep', streamId: 'cron-j1', model: 'test/model', ts: now - (i + 1) * 3600000 });
   rows.push({ runId: 'c4', agentId: 'agent', reason: 'done', title: 'nightly sweep', streamId: 'cron-j1', model: 'test/model', ts: now - 5 * 3600000 });
+  // the station's own housekeeping, filed under the lead's id
+  rows.push({ runId: 'h1', agentId: 'agent', reason: 'done', title: 'INTERNAL — PERSONALIZED SESSION RECOMMENDATIONS.', internal: true, model: 'test/model', ts: now - 1800000 });
   rows.push({ runId: 'x1', agentId: 'agent', reason: 'cancelled', title: 'stopped by hand', streamId: 'sess-x', ts: now - 3600000 });
   fs.writeFileSync(path.join(ws, 'runs.jsonl'), rows.map(r => JSON.stringify(r)).join('\n') + '\n');
 
@@ -42,6 +44,13 @@ const { SidecarFixture } = require('./helpers/sidecar-fixture.js');
     const j = await r.json();
     A.ok(j.trackRecord && typeof j.trackRecord === 'object', 'the payload carries the track record');
     A.eq(j.trackRecord.decided, 12, 'exactly the decided rows count (the cancelled one classifies nothing)');
+
+    // RECORD counts the agent's own runs (as BRIEF does); a plain read still counts every run, so spend totals stay whole
+    const own = await (await fetch(B + '/api/insights?agent=agent&internal=0', { headers: { 'X-StarNet-Token': fixture.token, Origin: B } })).json();
+    const all = await (await fetch(B + '/api/insights?agent=agent', { headers: { 'X-StarNet-Token': fixture.token, Origin: B } })).json();
+    A.eq(all.totalRuns, rows.length, 'a plain read counts every run, housekeeping too');
+    A.eq(own.totalRuns, rows.length - 1, 'internal=0 leaves the housekeeping run out');
+    A.eq(own.byModel.reduce((n, m) => n + m.runs, 0), rows.length - 1, '…in the per-model counts too');
 
     const recipe = (j.trackRecord.patterns || []).find(p => p.key === 'recipe:radar');
     A.ok(!!recipe && recipe.verdict === 'proven', 'the proven recipe pattern is served');

@@ -88,7 +88,7 @@ function sendRig(opts) {
   const ctx = {
     console, Promise, JSON, setTimeout, Channels, Date, Math,
     localStorage: memStorage(opts && opts.brokenStorage),
-    activeWs: { id: 'ws1' }, queued: new Map(), sentNow: new Map(), heldBack: new Map(),
+    activeWs: { id: 'ws1' }, queued: new Map(), sentNow: new Map(), heldBack: new Map(), stoppedRuns: new Set(),
     localLine: t => lines.push(t), renderQueued: () => {}, flushQueued: id => flushed.push(id),
     input: { value: '' }, autoGrowInput: () => {},
     fetch: (url, o) => { posts.push(JSON.parse(o.body)); return new Promise(res => { answer = res; }); }
@@ -258,6 +258,10 @@ const ok200 = { status: 200, json: () => Promise.resolve({ ok: true }) };
     ctx.queued.delete('ws1'); sentNow.set('ws1', [{ id: 'sn1', text: 'use the blue folder', accepted: true, landed: false }]);
     ctx.__rq();
     A.eq(rows(), [['queued-pill sent', 'queued-tag:received queued-text:use the blue folder queued-when:read at its next step']], 'held by the run: SENT, no key — it says only what the 200 proves');
+    sentNow.get('ws1')[0].next = true;
+    ctx.__rq();
+    A.eq(rows(), [['queued-pill sent', 'queued-tag:next queued-text:use the blue folder queued-when:goes when this task is done']], 'an outside agent has the run and reads nothing while it works: the row says when the message goes');
+    A.ok(/reads nothing while it works/.test(strip.children[0].attrs['data-tip']), 'and its tip says why');
     sentNow.get('ws1')[0].landed = true;
     ctx.__rq();
     A.eq(rows(), [], 'read: the row leaves (the transcript shows it now)');

@@ -284,7 +284,7 @@ const F = (err, status, opts) => friendlyError(err, status, opts);
   for (const k of Object.keys(KINDS)) {
     const def = KINDS[k];
     A.ok(typeof def.retryable === 'boolean' && typeof def.msg === 'string' && def.msg.length > 0, 'kind "' + k + '" has a boolean retryable + a non-empty message');
-    A.ok(def.action === null || def.action === 'settings' || def.action === 'skills' || def.action === 'store' || def.action === 'refit' || def.action === 'reload' || def.action === 'toolsets' || def.action === 'budget', 'kind "' + k + '" action is null|settings|skills|store|refit|reload|toolsets|budget');
+    A.ok(def.action === null || def.action === 'settings' || def.action === 'skills' || def.action === 'store' || def.action === 'refit' || def.action === 'reload' || def.action === 'toolsets' || def.action === 'budget' || def.action === 'newchat', 'kind "' + k + '" action is null|settings|skills|store|refit|reload|toolsets|budget|newchat');
     if (def.action !== null) A.ok(!!actionButton({ kind: k, action: def.action }), 'kind "' + k + '" action "' + def.action + '" has a door');
   }
 }

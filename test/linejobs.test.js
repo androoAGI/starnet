@@ -5,6 +5,31 @@
 const A = require('./_assert.js');
 const J = require('../sidecar/routing/linejobs.js');
 
+// Schedules can run a larger input than an interactive sample can accept.
+// History must never pass the stored preview off as the complete job.
+{
+  const exact = 'x'.repeat(J.MAX_TEXT - 3) + 'END';
+  const row = { id: 'job-abcdef123456', line: 'p10', text: exact, at: 1 };
+  const reopen = state => J.get(J.normalizeAll(JSON.parse(JSON.stringify(state))), row.id);
+  for (const entry of ['manual', 'schedule', 'trigger', 'channel']) {
+    const long = J.start({jobs:[]}, { ...row, entry, text: exact + ' and a final instruction' });
+    A.ok(long.job && long.job.status === 'running', entry + ' permits the original long run');
+    const saved = reopen(J.finish(long.state, row.id, { status: 'delivered', at: 2 }).state);
+    A.ok(saved.text === exact && saved.inputStatus === 'preview', entry + ' retains a bounded, identified preview through finish and restart');
+    A.ok(J.sampleRetryError(saved, row.line, exact), 'direct retry cannot replay the prefix');
+    const older = reopen({ jobs: [{ ...row, entry, status:'delivered' }] });
+    A.ok(older.inputStatus === 'review' && J.sampleRetryError(older, row.line, exact), 'ambiguous legacy input requires review and a new submission');
+    const full = reopen(J.start({jobs:[]}, { ...row, entry }).state);
+    A.ok(full.text === exact && !J.sampleRetryError(full, row.line, exact), 'a verified boundary-length job retains the final instruction and can be replayed');
+    A.ok(J.sampleRetryError(full, row.line, exact.slice(0, 240)), 'a list preview is not the same input');
+    A.eq(J.summary(full).inputStatus, 'preview', 'list summaries cannot masquerade as full input');
+  }
+  for (const entry of ['sample', undefined]) {
+    const historic = reopen({ jobs: [{...row, entry, status:'delivered'}] });
+    A.ok(!J.sampleRetryError(historic, row.line, exact), 'historic samples at the limit remain retryable');
+  }
+}
+
 let s = { jobs: [] };
 /* ---------- start → finish ---------- */
 let r = J.start(s, { id: 'job-aaaaaaaaaaaa', line: 'p10', name: 'Research + write', text: 'three facts about the moon', streamId: 'sample-1a2b3c4d', at: 1000 });

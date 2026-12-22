@@ -7,6 +7,7 @@ test/memory-truth.http.test.js
 test/seam-audit-recovery.http.test.js
 test/customer-journey.e2e.test.js
 test/group-sessions.http.test.js
+test/group-project-images.http.test.js
 test/group-earlier-note.http.test.js
 test/tool-model-fallback.e2e.test.js
 test/sidecar.http.test.js
@@ -147,6 +148,7 @@ test/cancel-spend-unknown.http.test.js
 test/cron.station-default.e2e.test.js
 test/solo-routine.http.test.js
 test/workflow-routes.http.test.js
+test/workflow-web-by-start.http.test.js
 test/improve.http.test.js
 test/run-wire.parity.e2e.test.js
 test/cron.degraded.e2e.test.js
@@ -401,6 +403,10 @@ test/provider-cli-admission.http.test.js
 test/agy-crew.http.test.js
 test/agy-crew-mcp.http.test.js
 test/agy-dispatch.http.test.js
+test/agy-interrupted.http.test.js
+test/agy-chat-app.http.test.js
+test/agy-memory.http.test.js
+test/agy-away-build.http.test.js
 test/scheduler-state-consumers.http.test.js
 test/local-runtime-silence.test.js
 test/turn-id.run-start.http.test.js
@@ -438,6 +444,7 @@ test/forgotten-everywhere.e2e.test.js
 test/auto-steer.e2e.test.js
 test/budget-desk.http.test.js
 test/routine-drive.http.test.js
+test/routine-access.http.test.js
 test/routine-refused.http.test.js
 test/granted-context.http.test.js
 test/channel-owner-cardfree.http.test.js

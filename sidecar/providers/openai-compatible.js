@@ -1629,11 +1629,19 @@
         const reqListed = o.model && listed.find(m => m.id === o.model);
         const chatPick = listed.find(m => !/(?:^|[\/_-])(?:embed|embedding|whisper|tts|audio|speech|rerank|moderation|dall-e|imagen|flux|sora|veo)(?:$|[\/_-])/i.test(m.id)) || listed[0];
         const model = staticProbe ? staticModels[0].id : (reqListed ? reqListed.id : ((chatPick && chatPick.id) || o.model));
-        for await (const ev of stream({ model, messages: [{ role: 'user', content: 'Reply OK.' }],
-          max_tokens: 8, isTask: false, credentialProbe: true, signal: o.signal })) {
-          if (!opts.agentApi && ev && ev.type === 'text' && ev.delta) { answered = true; break; }
-          if (ev && ev.type === 'done' && !ev.truncated && ev.finishReason === 'stop') answered = true;
-        }
+        /* A model may think before its first word, so on the chat wire the first of its thinking proves the connection as a word
+           does: 8 tokens ran out inside it, and a working endpoint could not be saved. One that thinks unseen gets room to answer,
+           and running out of that room ('length') is still the model at work. The first output ends the check and closes the
+           request (the stream's next read cancels it), so nobody pays for, or waits behind, the rest of that room. */
+        const chat = !opts.agentApi, check = new AbortController(), stop = () => check.abort();
+        if (o.signal && o.signal.aborted) stop(); else if (o.signal) o.signal.addEventListener('abort', stop, { once: true });
+        try {
+          for await (const ev of stream({ model, messages: [{ role: 'user', content: 'Reply OK.' }],
+            max_tokens: staticProbe ? 8 : 512, isTask: false, credentialProbe: true, signal: check.signal })) {
+            if (chat && ev && ((ev.type === 'text' && ev.delta) || ev.type === 'reasoning')) { answered = true; stop(); }
+            else if (ev && ev.type === 'done' && !ev.truncated && (ev.finishReason === 'stop' || (chat && ev.finishReason === 'length'))) answered = true;
+          }
+        } finally { if (o.signal) o.signal.removeEventListener('abort', stop); }
         return Object.assign({}, proof, { ok: answered, credentialVerified: answered, reachable: true, status: answered ? 'verified' : 'unverified',
           httpStatus: answered ? 200 : proof.httpStatus, error: undefined,
           ...(answered ? {} : { error: 'the endpoint did not complete a verification response' }) });

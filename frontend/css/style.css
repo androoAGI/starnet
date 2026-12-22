@@ -1398,6 +1398,12 @@ body.crt-dull #chat-log, body.crt-dull .term-body, body.crt-dull #left, body.crt
 .up-drain-runs li { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; border: 1px solid var(--ph-faint); padding: 4px 7px; font-size: 14px; }
 .up-drain-runs b { color: var(--ph-bright); font-weight: normal; letter-spacing: 0.8px; }
 .up-drain-runs span { color: var(--ph-dim); text-align: right; }
+/* what the recovery point is without: the same rows, but a path is long, so it wraps and its reason keeps its width */
+.up-left-out .up-guard { margin-top: 0; }
+.up-left-out :is(.up-guard, .up-meta) { font-size: 14px; }
+.up-left-out .up-meta { margin-top: 6px; }
+.up-left-out .up-drain-runs b { min-width: 0; overflow-wrap: anywhere; }
+.up-left-out .up-drain-runs span { flex: 0 0 auto; max-width: 55%; }
 
 /* ================= BOOT ================= */
 #boot {

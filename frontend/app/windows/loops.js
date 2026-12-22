@@ -79,7 +79,7 @@
           (source ? '' : '<div class="lp-step-h">Your goal</div>') +
           '<div id="lp-form" class="mc-form"></div>' +
         '</div>' +
-        (source ? '<div id="lp-limit" role="alert" hidden></div>' : '') +
+        '<div id="lp-limit" role="alert" hidden></div>' +
         '<div id="lp-s3" class="lp-stage" hidden>' +
           (source ? '' : '<div class="lp-step-h">Review and start</div>') +
           '<div id="lp-ready" class="lp-ready"></div>' +
@@ -430,6 +430,7 @@
         pendingVerdicts.add(verdictKey);
         const verdict = act === 'approve' ? 'approved' : 'rejected';
         const note = verdict === 'rejected' ? ((card.querySelector('.lp-why-in') || {}).value || '') : undefined;
+        if (note && note.length > 800) { notify('Shorten your feedback to 800 characters. No changes made.', 'warn'); card.querySelector('.lp-why-in').focus(); return; }
         card.querySelectorAll('button[data-vact]').forEach(el => { el.disabled = true; }); sfx('click');
         ++refreshGeneration;
         try {
@@ -696,7 +697,7 @@
       const prev = formEl.querySelector('#lp-prev');
       const spec = tpl.buildSpec(t, values, extra);
       if (prev) prev.textContent = spec?.objective || '';
-      if (source) {
+      {
         // loopjob-store caps the whole objective, including the stopping instructions.
         const excess=spec.objective.length-4000;
         const limit=body.querySelector('#lp-limit');
@@ -719,7 +720,7 @@
     async function createLoop() {
       const tpl = T(); const t = tpl && tpl.get(pickedId); if (!t) return;
       const values = currentValues(), extra = currentExtra();
-      if (source && tpl.buildSpec(t,values,extra).objective.length>4000) { gate(); return; }
+      if (tpl.buildSpec(t,values,extra).objective.length>4000) { gate(); return; }
       const missing = tpl.requiredMissing(t, values);
       if (missing.length) {
         sfx('bad');

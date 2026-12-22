@@ -31,9 +31,17 @@ function expire(now) {
 // Called by the common Run Now and timer preflight. A floor-only change,
 // rename or app selection does not change what an operator is asked to do.
 function assertReady(job,read,now) {
-  if(!job?.runsLine || !job.workflowBinding) return;
-  expire(now);
+  if(!job?.runsLine) return;
   const id=String(job.dockId||'').slice(0,27);
+  if(!job.workflowBinding) {
+    if(!key.test(id)) return;
+    // A schedule starts at the first step. If an Undo put another step in
+    // front of the one it names, never run the workflow from the middle.
+    const row=Pipeline.workflowRows(read()?.doc?.station?.meta?.workflows).find(r=>r.id===id);
+    if(row?.tasks.findIndex(t=>t.id===job.dockId)>0) stale();
+    return;
+  }
+  expire(now);
   if(!key.test(id) || job.workflowBinding!==fingerprint(saved(id,read))) stale();
   if([...reservations.values()].some(r=>r.id===id)) throw new Refusal('Saving this workflow. Wait for it to finish.');
 }
@@ -48,7 +56,10 @@ function manualConflict(line,plan,expectedSteps,now) {
   if(expectedSteps===undefined) return null;
   const bays=(plan.dockBays||[]).filter(b=>b.workflow && b.lineId===line);
   if(!key.test(line) || !Array.isArray(expectedSteps) || !bays.length || bays.length!==expectedSteps.length ||
-     bays.some((b,i)=>b.propId!==line+'_d'+i || b.agentId!==expectedSteps[i]?.aid || b.brief!==expectedSteps[i]?.text))
+     bays.some((b,i)=>{
+       const s=expectedSteps[i];
+       return b.agentId!==s?.aid || b.brief!==s.text || s.id!==undefined && b.propId!==s.id;
+     }))
     return changed;
   return null;
 }
@@ -78,8 +89,8 @@ function prepare(spec,ctx,jobs) {
     if(j.blockedConfig || j.state==='blocked_config') throw new Refusal('Check the blocked schedule before editing these steps.');
     if(ctx.leases.has(j.id) || j.fireClaim || j.retryCount || j.retryAnchorAt || j.personAskedAt && j.personAskedAt===j.nextRunAt)
       throw new Refusal('Wait for the current scheduled run or retry to finish.');
-    const index=Number(j.dockId.slice(id.length+2)), old=before.tasks[index], next=edits[index];
-    if(j.dockId!==id+'_d'+index || !old || !next || old.aid!==j.agentId)
+    const old=before.tasks.find(t=>t.id===j.dockId), next=edits[0];
+    if(!old || old.aid!==j.agentId)
       throw new Refusal('A schedule starts at a missing or reassigned step. Check it in Schedules.');
     if(j.script || j.noAgent || j.skills?.length && old.aid!==next.aid)
       throw new Refusal('Check this schedule’s script or agent skills in Schedules first.');
@@ -136,8 +147,8 @@ async function finish({ticket,cancel},ctx) {
     const updated=r.old.map((j,i)=>{
       let next=j;
       if(cancel!==true) {
-        const step=row.tasks[Number(j.dockId.slice(-1))];
-        const patch={};
+        const step=row.tasks[0], patch={};
+        if(j.dockId!==step.id) patch.dockId=step.id;
         if(j.agentId!==step.aid) patch.agentId=step.aid;
         if(!r.summary[i].custom) patch.prompt=step.text;
         if(r.summary[i].approvals || Store.grantsRevokedByEdit(j,patch).length) patch.unattendedGrants=[];

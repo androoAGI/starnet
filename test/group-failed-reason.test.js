@@ -48,10 +48,11 @@ const all = e => [e, ...e.children.flatMap(all)];
 const byClass = (root, c) => all(root).filter(e => e._cls && e._cls.has(c));
 
 // the group status rows, as painted for one group with one turn in the given state/reason
-async function paint(turn, withFriendly) {
+async function paint(turn, withFriendly, turns) {
   const group = { id: 'g1', title: 'Diag', members: ['agent', 'eng'], leadId: 'agent', revision: 3, paused: false, artifacts: [], questions: [],
     messages: [{ id: 'm1', seq: 1, author: 'user', content: 'Reply with exactly: READY', at: 1 }],
     turns: [Object.assign({ id: 't1', origin: 'm1', agentId: 'eng', endedAt: 2 }, turn)] };
+  if (turns) group.turns = turns;
   const body = new El('body'), head = new El('head');
   for (const id of ['comms-idbar', 'chat-input', 'chat-log', 'chat-queued', 'chat-inputrow']) { const e = new El('div'); e.id = id; body.append(e); }
   const ws = { id: 'g1', agentId: 'agent', title: 'Diag', conversationMode: 'group', history: [] };
@@ -71,7 +72,7 @@ async function paint(turn, withFriendly) {
   vm.runInContext(read('frontend/app/group-chat.js') + '\nglobalThis.GroupChat = GroupChat;', ctx);
   ctx.GroupChat.bind(ws); await settle();
   const states = ctx.document.getElementById('gc-states');
-  return { states, rows: states ? byClass(states, 'gc-state') : [], Friendly: ctx.Friendly };
+  return { states, log: ctx.document.getElementById('gc-log'), rows: states ? byClass(states, 'gc-state') : [], Friendly: ctx.Friendly };
 }
 
 (async () => {
@@ -130,5 +131,26 @@ async function paint(turn, withFriendly) {
   what = await whatOf('The operation was aborted due to timeout');
   A.eq(what, 'failed — the model took too long to answer (timed out)', 'a timeout is not read as the Commander\'s STOP: ' + what);
 
+  // an outside agent's reason names what RETRY may repeat, so it is shown whole (0.17 finding D1), commands it ran never read as the cause
+  const acted = 'Antigravity stopped: its program closed (exit code 3). It had already done: ' + 'npm run publish -- --package one-with-a-long-name; '.repeat(6) + 'git rebase --abort. Trying again may repeat that.';
+  what = await whatOf(acted);
+  A.ok(acted.length > 300 && acted.length < 600, 'fixture: longer than an ordinary reason is shown');
+  A.eq(what, 'failed — ' + acted, 'what it had already done is there to the last word, beside RETRY');
+
+  // Every failed reply in an @all round remains actionable, including an earlier participant.
+  const fail = { id: 'tf', origin: 'm1', agentId: 'eng', state: 'failed', reason: ODD };
+  const success = { id: 'tc', origin: 'm1', agentId: 'agent', state: 'completed' };
+  for (const turns of [[fail, success], [success, fail]]) {
+    const round = await paint({}, true, turns);
+    A.eq(round.rows.length, 1, 'the failed turn is shown in either order');
+    A.ok(round.states.textContent.includes(ODD) && round.states.textContent.includes('RETRY'), 'both reason and retry stay visible');
+    A.eq(round.rows[0].attrs['data-turn-id'], 'tf', 'the retry belongs to the failed member');
+  }
+  const later = await paint({}, true, [fail, success, { ...success, id: 'next', origin: 'm2' }]);
+  A.ok(later.log.textContent.includes(ODD) && later.log.textContent.includes('RETRY'), 'older round failure travels with the original message');
+  const fixed = await paint({}, true, [fail, success, { ...fail, id: 'new', state: 'completed', retryOf: fail.id }]);
+  A.ok(fixed.log.textContent.includes('READY') && !fixed.states.textContent.includes('RETRY') && !fixed.log.textContent.includes('RETRY'), 'a retried failure is retired');
+  const approval = await paint({ state: 'waiting for approval', approval: { promptId: 'a', tool: 'test', expiresAt: 1950000000000 } }, true);
+  A.ok(approval.states.textContent.includes('Answer by') && approval.states.textContent.includes('Approve once'), 'a pending action shows its deadline and decision');
   A.report('group-failed-reason');
 })().catch(e => { console.error(e); process.exit(1); });

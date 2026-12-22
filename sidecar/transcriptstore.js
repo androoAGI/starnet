@@ -177,13 +177,13 @@
       if (row.dispatchState === 'final') { if (!finals.has(id)) finals.set(id, row); }
     }
     const out = [];
-    const closedAfter = new Map();   // runId -> out index just past that run's last row (page-closed line goes there)
+    const closedAfter = new Map();   // runId -> out index just past that run's last row (its station line goes there: stationLine)
     for (const row of rows) {
       const id = String(row.sourceRunId || '');
       if (row.dispatchState === 'final') { if (isFinalDeliveryRow(row, hash, (record(id) || {}).dispatchDelivery) && !emitted.has(id)) { out.push(row); emitted.add(id); } continue; }
       const run = id ? record(id) : null, delivery = run && run.dispatchDelivery;
       const state = row.dispatchState || (delivery && delivery.state);
-      if (!state) { out.push(row); if (pageClosedLine(run)) closedAfter.set(id, out.length); continue; } // pre-envelope history keeps its exact existing shape
+      if (!state) { out.push(row); if (stationLine(run)) closedAfter.set(id, out.length); continue; } // pre-envelope history keeps its exact existing shape
       if (state === 'internal') continue;
       const final = finals.get(id);
       // A run StarNet stopped before it finished was never finalized and never will be. Show its directive and one
@@ -195,8 +195,8 @@
       if (!final && run && run.reason === 'interrupted' && !(delivery && (delivery.state === 'final' || delivery.state === 'pending'))) {
         if (row.role === 'user' && !prompts.has(id)) {
           out.push(row); prompts.add(id);
-          out.push({ streamId: row.streamId, agentId: row.agentId, role: 'assistant', sys: true, error: true, transcriptPending: true, sourceRunId: id,
-            dispatchState: 'interrupted', ts: row.ts, content: str(run.error) || (run.continuedRunId
+          out.push({ streamId: row.streamId, agentId: row.agentId, role: 'assistant', sys: true, error: true, transcriptPending: true, sourceRunId: id, synthId: 'syn:interrupted:' + id,
+            dispatchState: 'interrupted', ts: row.ts, content: str(run.closedNote) || str(run.error) || (run.continuedRunId
               ? 'interrupted: StarNet stopped before this delegated run finished; it was continued as another run'
               : 'interrupted: StarNet stopped before this delegated run finished; no result was accepted') });
         }
@@ -210,16 +210,26 @@
         out.push(prompt); prompts.add(id);
       }
     }
-    // THE PAGE WENT AWAY MID-ASK (rc-walk #60): one station line after the run's last row, saying it ended there and
-    // that nothing it waited on was approved. Same shape and rule as the interrupted line above (transcriptPending: the
-    // merges take the station's copy on every read, so it never stacks). Inserted back to front so indexes stay true.
+    // THE STATION'S OWN LAST LINE (rc-walk #60; outside agents 2026-12-21): one line after the run's last row, for a run that
+    // ended with nothing said (stationLine). Same shape and rule as the interrupted line above (transcriptPending for the legacy merge,
+    // synthId for the id merge: each takes the station's copy on every read, so it never stacks, and the id merge lets it replace the
+    // page's own error row for that run). `closed`: only the person starts this work again, so the page offers TRY AGAIN under it.
+    // Inserted back to front so indexes stay true.
     const at = Array.from(closedAfter.entries()).sort((a, b) => b[1] - a[1]);
     for (const [id, idx] of at) {
-      const run = record(id), last = out[idx - 1] || {};
-      out.splice(idx, 0, { streamId: last.streamId, agentId: last.agentId, role: 'assistant', sys: true, error: true, transcriptPending: true, sourceRunId: id,
-        dispatchState: 'page-closed', ts: num(run.pageClosed.at) || num(run.endedAt) || num(last.ts), content: pageClosedLine(run) });
+      const said = stationLine(record(id)), last = out[idx - 1] || {};
+      out.splice(idx, 0, Object.assign({ streamId: last.streamId, agentId: last.agentId, role: 'assistant', sys: true, error: true, transcriptPending: true, sourceRunId: id,
+        synthId: 'syn:' + said.state + ':' + id, dispatchState: said.state, ts: said.at || num(last.ts), content: said.content }, said.closed ? { closed: true } : null));
     }
     return out;
+  }
+  // the line a run's own thread owes it, or null: its page closed while approvals waited, or StarNet stopped under an outside
+  // agent and will not start it again (runstore `closedNote`: what that agent had already done). Never one for a run still going.
+  function stationLine(run) {
+    const closed = run && run.reason === 'interrupted' && run.recoveryStatus === 'closed' ? str(run.closedNote) : '';
+    if (closed) return { state: 'interrupted', closed: true, at: num(run.endedAt), content: closed };
+    const page = pageClosedLine(run);
+    return page ? { state: 'page-closed', at: num(run.pageClosed.at) || num(run.endedAt), content: page } : null;
   }
   // the line for a desk run cancelled because its page closed while approvals waited ('' = no line: nothing waited,
   // or the run was not cancelled). Words come from the run record only (runstore `pageClosed`), never from the page.

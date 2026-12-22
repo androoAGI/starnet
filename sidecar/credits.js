@@ -371,7 +371,7 @@
     async function history(id, limit) {
       try {
         const j = await getJson('/v1/history?account=' + encodeURIComponent(acct()) + '&limit=' + (Number(limit) > 0 ? Math.floor(Number(limit)) : 20));
-        return { entries: Array.isArray(j && j.entries) ? j.entries : [] };
+        return Array.isArray(j && j.entries) ? { entries: j.entries } : { entries: [], error: 'invalid_history' };
       } catch (e) { onError('history', e); return { entries: [], error: 'unreachable' }; }
     }
 
@@ -387,7 +387,10 @@
       held() {
         let runs = 0, usd = 0;
         for (const [rid, v] of reservations) { if (v > 0 && liveHolds.has(rid)) { runs++; usd += v; } }
-        return { runs, usd, counted: holdsCounted === true };
+        // Two admissions can join one balance read. Until the reserve POST answers, only this
+        // station's estimate reached zero. An advisory backend never subtracted the reservation.
+        const localOnly = runs > 0 && cache.balanceUsd === 0 && cache.observedBalanceUsd > 0;
+        return { runs, usd, counted: holdsCounted === true, localOnly };
       },
       snapshot() {
         return {

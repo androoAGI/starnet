@@ -202,27 +202,31 @@
 
   /* ==== V3 INTERVIEW BUILDERS (docs/archive/2026-07/ONBOARDING_V3_PLAN.md §3-4) — the guided-discovery meeting ==== */
 
-  // The local check only recognizes whole non-answers. Keep mixed requests
+  // The local check only recognizes whole vague answers. Keep mixed requests
   // ("I don't know how to pitch my game") intact for the normal conversation.
-  function openEnded(value) {
+  // '' = a normal answer · 'unsure' = they don't know · 'yours' = the question handed back ("surprise me", "yes")
+  // · 'wish' = true of them, with nothing to work on yet ("less chaos", "just trying this out").
+  function vague(value) {
     const normalized = String(value || '').toLowerCase().replace(/['’]/g, '')
       .replace(/[^\p{L}\p{N}]+/gu,' ').trim();
-    if (!normalized) return false;
+    if (!normalized) return '';
     const rest = normalized
       .replace(/\b(?:honestly|actually|basically|i guess|i think|maybe|probably|pretty much|kind of|sort of|kinda|really|just|tbh|still|yet|right now|at the moment)\b/g,' ')
       .replace(/\s+/g,' ').trim()
       .replace(/\b(?:(?:i|im|i am) )?(?:dont know|do not know|have no idea|not (?:too |quite )?sure|unsure|idk|dunno|no idea|no clue)\b/g,' ')
       .replace(/\s+/g,' ').trim();
-    if (!rest) return true;
-    return [
-      /^(?:what (?:i (?:want|need)|to do|you can do(?: for me)?|(?:id|i would|i could|to) use (?:this|it|you|an agent) for)|(?:how|where) to (?:start|begin))$/,
-      /^(?:(?:im|i am|i was) )?(?:curious|exploring|looking around|checking (?:this|it) out|trying (?:this|it) out|seeing (?:what (?:this|it|you) can do|how (?:this|it) works)|open to (?:anything|ideas|suggestions))$/,
-      /^(?:yes|yeah|sure|no|nope|nah|nothing|anything|something|whatever|sounds good|i like it|not sure|surprise me|show me(?: something| what you can do)?|what can you do(?: for me)?|how (?:can|could) you help(?: me)?|you (?:choose|pick))$/,
-      /^(?:(?:i want|i need|id like|i wish|i feel|im|feeling|i want to (?:feel|be|get)) )?(?:less (?:chaos|stress|scattered|mess|clutter)|more (?:time|focus|organized|productive|clarity)|help|overwhelmed|scattered|disorganized|getting organized)$/,
-      /^(?:i )?(?:keep )?forget(?:ting)? (?:little |small |random )?(?:things|stuff)$/,
-      /^(?:i )?(?:cant|cannot) (?:think of|give you) (?:anything|an example|one|a specific example)$/
-    ].some(pattern => pattern.test(rest));
+    if (!rest) return 'unsure';
+    const kind = [
+      ['unsure', /^(?:what (?:i (?:want|need)|to do|you can do(?: for me)?|(?:id|i would|i could|to) use (?:this|it|you|an agent) for)|(?:how|where) to (?:start|begin))$/],
+      ['wish', /^(?:(?:im|i am|i was) )?(?:curious|exploring|looking around|checking (?:this|it) out|trying (?:this|it) out|seeing (?:what (?:this|it|you) can do|how (?:this|it) works)|open to (?:anything|ideas|suggestions))$/],
+      ['yours', /^(?:yes|yeah|sure|no|nope|nah|nothing|anything|something|whatever|sounds good|i like it|not sure|surprise me|show me(?: something| what you can do)?|what can you do(?: for me)?|how (?:can|could) you help(?: me)?|you (?:choose|pick))$/],
+      ['wish', /^(?:(?:i want|i need|id like|i wish|i feel|im|feeling|i want to (?:feel|be|get)) )?(?:less (?:chaos|stress|scattered|mess|clutter)|more (?:time|focus|organized|productive|clarity)|help|overwhelmed|scattered|disorganized|getting organized)$/],
+      ['wish', /^(?:i )?(?:keep )?forget(?:ting)? (?:little |small |random )?(?:things|stuff)$/],
+      ['unsure', /^(?:i )?(?:cant|cannot) (?:think of|give you) (?:anything|an example|one|a specific example)$/]
+    ].find(([, pattern]) => pattern.test(rest));
+    return kind ? kind[0] : '';
   }
+  const openEnded = value => !!vague(value);
 
   // Only the supplied examples can become drafts. The model contributes
   // an illustration, never the task text or anything destined for memory.
@@ -464,7 +468,7 @@
   }
 
   return { buildBirthScript, parseBirthScript, splitFrags, buildPainReply, parsePainReply, buildAmbitionReply, parseAmbitionReply, buildSynthesis, parseSynthesis, confirmChoices,
-    openEnded, buildDiscovery, parseDiscovery,
+    vague, openEnded, buildDiscovery, parseDiscovery,
     buildDigReply, parseDigReply, buildYearReply, parseYearReply, buildProjectsReply, parseProjectsReply, buildMirror, parseMirror, parseBeliefLines,
     ACK_CHARS, ASK_CHARS, READ_CHARS, PURPOSE_CHARS, BELIEF_CHARS, LINE_CHARS, OFFER_CHARS, BELIEF_DIMS, MAX_BELIEFS };
 });

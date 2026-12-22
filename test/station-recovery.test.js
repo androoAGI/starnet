@@ -105,6 +105,12 @@ const v1File = path.join(backups, 'station-v1.starnet-recovery.json');
 const receipt = R.writeBundleAtomic({ bundle: v1, file: v1File, nonce: 'v1' });
 A.ok(receipt.ok && fs.existsSync(v1File), 'verified bundle commits atomically');
 const loadedV1 = R.readBundle(v1File);
+// a copy that stopped halfway, and an empty one: said in words a person can act on
+for (const [what, text] of [['damaged or cut off', fs.readFileSync(v1File, 'utf8').slice(0, 400)], ['empty', '\n']]) {
+  const file = v1File + '.' + what.slice(0, 5); fs.writeFileSync(file, text);
+  let said = ''; try { R.readBundle(file); } catch (e) { said = e.message; }
+  A.eq(said, 'this recovery file is ' + what + '. It was not used, and nothing was changed. Use another copy of it.', 'a recovery file that is ' + what + ' says so');
+}
 A.eq(loadedV1.manifestSha256, v1.manifestSha256, 'read bundle preserves manifest identity');
 const cleanTarget = path.join(tmp, 'clean-profile', 'workspaces');
 const cleanBrowser = {};

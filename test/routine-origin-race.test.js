@@ -1,5 +1,5 @@
 'use strict';
-const { readSidecarSource } = require('./helpers/source');
+const { readSidecarSource, sidecarFunctionSource } = require('./helpers/source');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
@@ -19,11 +19,14 @@ const end = source.indexOf('// POST /api/cron/remove', start);
       grantsRevokedByEdit: require('../sidecar/cron-store.js').grantsRevokedByEdit },
     // review2 #3: the host's own stale-script check (this routine runs no script, so it never digests one)
     cronScriptDigest: () => { throw new Error('a routine with no script is never digested'); },
+    // 0.17 review C5/C6: what its next run gets of its saved access (it has none, so nothing is looked up)
+    RoutineAccess: require('../sidecar/routine-access.js'),
     readBody: async () => JSON.stringify({ id: 'routine', patch: { attachToSession: true } }),
     withCronWrite: async fn => fn([afterConcurrentEdit]) });
   const staleAt = source.indexOf('\nfunction cronScriptStale(');
   assert.ok(staleAt >= 0, 'fixture: cronScriptStale is in index.js');
   vm.runInContext(source.slice(staleAt, source.indexOf('\n}\n', staleAt) + 3), ctx);
+  vm.runInContext(sidecarFunctionSource('routineAccessFor'), ctx);
   vm.runInContext(source.slice(start, end), ctx);
   let status;
   ctx.handleCronUpdate({}, { writeHead: n => { status = n; }, end: body => finish(JSON.parse(body)) });

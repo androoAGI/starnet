@@ -25,7 +25,7 @@ const WorkstationLayout = (() => {
       const col=reversed?a.cols-1-slot:slot;
       const x=a.x+col*(2+a.gap), y=a.y+lane*4;
       const side=reversed?-1:1, dir=reversed?'W':'E';
-      desks.push({id:id+'_d'+i,t:'bay',x,y,w:2,h:2,r:0,agentId:row.tasks[i].aid,
+      desks.push({id:row.tasks[i].id||id+'_d'+i,t:'bay',x,y,w:2,h:2,r:0,agentId:row.tasks[i].aid,
         role:'GENERALIST',brief:row.tasks[i].text,approach:{x,y:y+2,face:'north'}});
       if(i===0) ports.push({x:x-1,y:y+1,kind:'IN',i,room});
       else {

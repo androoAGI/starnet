@@ -8,11 +8,14 @@
       "afterTokens",
       "agentId",
       "beforeTokens",
+      "kept",
       "new",
+      "note",
       "reason",
       "removed",
       "reused",
-      "runId"
+      "runId",
+      "streamId"
     ]
   },
   "agent.cost": {
@@ -96,6 +99,7 @@
       "agentId",
       "directiveRowId",
       "model",
+      "outside",
       "runId",
       "trigger",
       "turnId"
@@ -110,6 +114,7 @@
     "properties": [
       "agentId",
       "delta",
+      "notice",
       "runId"
     ]
   },

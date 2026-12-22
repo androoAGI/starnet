@@ -265,8 +265,9 @@
       description: 'Add one durable card to the Commander\'s task board when they say “add this to my board”, “make a task”, or equivalent. This does not start work and does not create a chat session. Repeating the same title returns the existing card instead of creating a duplicate.',
       schema: { type: 'object', required: ['title'], properties: { title: { type: 'string' }, agentId: { type: 'string' } } },
       run: async (args) => {
-        const title = String((args && args.title) || '').trim().slice(0, 80);
+        const title = String((args && args.title) || '').trim();
         if (!title) return refuse('a task needs a title');
+        if (title.length > 100000) return refuse('Task exceeds 100,000 characters. Shorten it before adding.');
         const out = await ask('station.new_task', { title, agentId: String((args && args.agentId) || '').trim() || undefined });
         if (!out.ok) return refuse(out.error);
         const r = out.result || {};

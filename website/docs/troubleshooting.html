@@ -84,7 +84,7 @@
   </aside>
   <main class="docs-main" id="main-content" tabindex="-1">
 <h1>Troubleshooting</h1>
-<p class="doc-sub">// every warning documented honestly, every fix spelled out</p>
+<p class="doc-sub">// what the warnings mean, and how to fix them</p>
 
 <h2 id="windows-windows-protected-your-pc">Windows: "Windows protected your PC"</h2>
 <p>The public train requires Authenticode publisher and timestamp verification, but SmartScreen
@@ -105,15 +105,70 @@ means Apple Silicon; "Processor … Intel" means Intel. Both Mac builds need mac
 with Safari 16.4 or later.</p>
 
 <h2 id="updates">Updates</h2>
-<p>The built-in updater (System &rarr; Updates) supports Windows and both Mac architectures and
-verifies every update against a key baked into the app. This is independent of Authenticode,
-Developer ID signing, and notarization. The build contract is not installed-update evidence;
-report a failed update and use the matching current release installer when necessary.</p>
+<p>The built-in updater supports Windows and both Mac architectures. Open it with the gear at the top right:
+<b>SYSTEM &rarr; UPDATES</b>. It verifies every update against a key baked into the app. This is independent of
+Authenticode, Developer ID signing, and notarization. If an update fails, please report it.</p>
+<h3 id="the-update-is-waiting-for-agents">The update is waiting for agents</h3>
+<p>After <b>WAIT FOR AGENTS</b>, no new work starts and the card lists what is still running. A workflow finishes every
+step first, so this can take a while. Then StarNet saves a recovery point and installs by itself. <b>CANCEL UPDATE</b>
+stops waiting. <b>INSTALL ANYWAY</b> stops the running work and installs now.</p>
+<p>New files in a folder a workflow watches, and messages from your chat apps, wait too. StarNet handles them after the restart.</p>
+<p>If files did not fit in the recovery point or could not be read, the card lists them: up to twelve by name, then how many
+more. They stay where they are, and the update does not touch them.</p>
+<h3 id="the-update-did-not-install">The update did not install</h3>
+<p>Press <b>DOWNLOAD LATEST MANUALLY</b>, or <b>download manually</b> at the bottom of the card, and install the new version
+over the old one. That keeps your station and settings. If the window says your last change is not saved yet, keep it open
+until it is.</p>
+<h3 id="schedules-are-paused-after-an-update">Schedules and goals are paused after an update</h3>
+<p>Quitting version 0.16.0 pauses your schedules and goals, and they stay paused when you then install a newer version by
+hand. Press <b>RESUME AUTOMATION</b> at the top of the window. From version 0.17.0 on, quitting does not pause them.</p>
+<h3 id="going-back-to-an-older-version">Going back to an older version</h3>
+<p>An older version does not know everything a newer one saved. If you still want to go back, press
+<b>CREATE RECOVERY BUNDLE</b> in <b>SYSTEM &rarr; SETTINGS &rarr; APP &amp; BACKUP</b> first. Going back from 0.17.0 to 0.16.0
+does this:</p>
+<ul>
+<li>Workflows you made in the <b>WORK</b> window do not show in 0.16.0. Their schedules keep running there and can follow
+another workflow's instructions, so turn those schedules off in <b>WORK &rarr; AUTOMATIONS &rarr; SCHEDULES</b> before you go back. The
+workflows are kept, and they are there again after you update.</li>
+<li>Gmail and chat triggers and the new displays you placed are removed. Updating again may not bring them back.</li>
+<li>Folder and webhook triggers that use conditions lose them and are switched off.</li>
+</ul>
+
+<h2 id="a-job-was-interrupted">A job was interrupted</h2>
+<p>If StarNet closes, restarts or loses its connection in the middle of a job, open the same chat in COMMS:</p>
+<ul>
+<li>When it is safe, StarNet continues from the last step it saved.</li>
+<li>If an action may already have happened, StarNet stops and names it. It does not repeat it. Check the result yourself
+before you continue.</li>
+<li>If the same job is cut off again, StarNet asks first. <b>Continue</b> sends the whole chat to your model again.
+<b>Leave it</b> ends it there.</li>
+<li>An <b>Antigravity</b> job is never continued by itself, because StarNet cannot undo or replay what Antigravity did. The
+job is closed, and the chat says what Antigravity had reported doing. Check that first: <b>Try again</b> starts the job over
+and may repeat it.</li>
+</ul>
+
+<h2 id="a-workflow-cannot-search-the-web">A workflow cannot search the web</h2>
+<p>When you run or test a workflow, or a schedule starts it, its steps can search and read public web pages. When a file, a
+webhook, Gmail or a chat message starts it, a step cannot search the web unless there is a <b>DISH</b> in the room where its
+agent has its desk. In BUILD, click the step&rsquo;s <b>WORKSTATION</b>: the Workflow panel says when this applies and names
+the room.</p>
+<p>An agent on <b>FULL ACCESS</b> needs no DISH, except when a group chat or someone else&rsquo;s message starts the work.
+Pages that need a sign-in, API keys and sending messages always need their own access.</p>
+
+<h2 id="your-model-does-not-answer-during-setup">Your model does not answer during setup</h2>
+<p>Your answer is kept. The question comes back with your own words in it and a line that says what went wrong.
+<b>Send again</b> tries once more, and <b>Keep my answer and go on</b> continues without the model. If the model is only slow,
+<b>Keep waiting</b> gives it more time. When you are in the
+station, check the sign-in or key in <b>SYSTEM &rarr; SETTINGS &rarr; AI &amp; MODELS</b>.</p>
+
+<h2 id="crew-access-says-unverified">Crew Access says UNVERIFIED</h2>
+<p>StarNet could not read back what your agents are allowed to do, so it does not guess. Press <b>CHECK AGAIN</b> in
+<b>SYSTEM &rarr; SETTINGS &rarr; PERMISSIONS</b>. If it still says so, restart StarNet.</p>
 
 <h2 id="the-station-browser-will-not-load-pages">The station browser will not load pages</h2>
 <p>If every page fails, agents report proxy or connection errors, or a new browser "exits before it
 can be controlled", an earlier StarNet session may have left its browser running. Open
-<b>Settings &rarr; BROWSER &rarr; RESET STATION BROWSER</b>. It closes the station browser, ends any copy
+<b>SYSTEM &rarr; SETTINGS &rarr; BROWSER &rarr; RESET STATION BROWSER</b>. It closes the station browser, ends any copy
 an earlier StarNet session left running on the station profile, and clears that profile's stale
 locks. It never touches your own Chrome, and your saved sign-ins are kept. Agents can do the same
 thing themselves with the <code>browser.reset</code> tool. StarNet also does this check on its own
@@ -124,21 +179,22 @@ process it could not end, quit StarNet from the tray and restart your computer.<
 <h2 id="erase-everything-and-start-over">Erase everything and start over</h2>
 <p>Uninstalling removes only the program. Your station lives in a separate folder for your user
 account, so a reinstall picks it right back up. To really start from scratch, open
-<b>Settings &rarr; APP &amp; BACKUP &rarr; ERASE EVERYTHING</b>, type <code>ERASE</code>, and click twice.
+<b>SYSTEM &rarr; SETTINGS &rarr; APP &amp; BACKUP &rarr; ERASE EVERYTHING</b>, type <code>ERASE</code>, and click twice.
 StarNet stops, deletes everything it keeps on this computer, and restarts at first run. When it
 finishes it lists exactly what it removed, and anything it could not remove.</p>
-<p>It deletes your station, agents, chats, memory, routines and settings, saved browser sign-ins,
+<p>It deletes your station, agents, chats, memory, schedules and settings, saved browser sign-ins,
 files agents saved inside StarNet, logs, the voice-model download, the keys and tokens StarNet saved
 in your system keychain, and the app window's own stored data. It also turns off Launch at login.</p>
 <p>It does <b>not</b> touch project folders you let agents work in, files exported to
 <code>StarNet deliverables</code>, your Downloads folder, your StarNet account and its credits (this
-computer is just unlinked from it), or the StarNet app itself. Export a backup first
-(<b>EXPORT STATION</b>, same page) if you might want any of it back.</p>
+computer is just unlinked from it), or the StarNet app itself. If you might want any of it back, press
+<b>CREATE RECOVERY BUNDLE</b> on the same page first. It saves your agents, rooms, chats, memories and files as one file in
+your Downloads folder, without your keys and sign-ins. <b>EXPORT STATION</b> saves only your setup.</p>
 <p>Want a clean station but keep the old one on disk? Use <b>START FRESH</b> on the recovery screen
 instead: it moves the old station to a quarantine folder rather than deleting it.</p>
 
 <h2 id="where-starnet-keeps-your-data">Where StarNet keeps your data</h2>
-<p>Quit StarNet first (tray icon &rarr; Quit), or it will recreate files while you delete them. Then
+<p>Quit StarNet first (tray icon &rarr; <b>Quit StarNet</b>), or it will recreate files while you delete them. Then
 remove these by hand if you cannot use ERASE EVERYTHING:</p>
 <ul>
 <li><b>Windows</b>
@@ -184,8 +240,8 @@ messaging channels like Discord — go out directly and do not route through a p
 exception: it honors <code>HTTPS_PROXY</code> / <code>ALL_PROXY</code>). On a
 network that forces one, the UI and browser sign-ins can look perfectly healthy while runs and channel
 connects fail with a plain network error. There is no proxy setting yet; you need direct access to the
-provider and platform APIs. <b>COPY DIAGNOSTICS</b> (under any failed turn) shows whether a proxy is
-configured on your machine.</p>
+provider and platform APIs. <b>COPY DIAGNOSTICS</b> (in <b>SYSTEM &rarr; SETTINGS &rarr; APP &amp; BACKUP</b>, and under a failed
+reply in COMMS) shows whether a proxy is configured on your machine.</p>
 
 <h2 id="live-voice-is-slow-to-start-the-first-time">Live Voice is slow to start the first time</h2>
 <p>Expected, once. Hands-free Live Voice runs on a speech engine inside the app rather than a

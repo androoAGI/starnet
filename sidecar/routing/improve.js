@@ -5,6 +5,7 @@
 const {createHmac,randomBytes}=require('node:crypto');
 const Pipeline=require('../../frontend/app/pipeline');
 const RunOutcome=require('../../frontend/app/runoutcome');
+const {cutShort}=require('./refine-call');
 const secret=randomBytes(32);
 const stamp=(...values)=>createHmac('sha256',secret).update(JSON.stringify(values)).digest('hex');
 const active=new Set();
@@ -28,7 +29,7 @@ function savedSteps(deps,line,dock,aid) {
     const rows=st.meta?.workflows;
     const row=Pipeline.workflowRows(rows).find(w=>w.id===line);
     if(!row||row.mode==='archived'||rows.filter(x=>x?.id===line).length!==1)refuse('Open the current workflow in Work.');
-    const steps=row.tasks.map((t,i)=>({dock:line+'_d'+i,aid:t.aid,text:t.text}));
+    const steps=row.tasks.map(t=>({dock:t.id,aid:t.aid,text:t.text}));
     const at=steps.findIndex(t=>t.dock===dock && t.aid===aid);
     if(at<0)refuse('The step assignment changed. Open the current workflow.');
     return {name:row.name,steps:steps.slice(at),at};
@@ -183,16 +184,17 @@ async function perform(b,deps) {
     // again at dispatch, before reserving credit or sending any text.
     const r=await deps.call(request,()=>c.draft || context(b,deps).token===c.token);
     if(!r.ok)refuse(r.error||'Could not preview this step.',r.status||502);
-    const out=String(r.out||'').trim();
+    // A paid reply is shown, even one longer than the next step or the next coaching message can take: as far as that goes.
+    const most=b.op==='coach'?32000:64000, whole=String(r.out||'').trim();
+    const out=whole.length>most?whole.slice(0,most).replace(/[\uD800-\uDBFF]$/,'').trimEnd():whole;
+    const cut=r.cut||(out.length<whole.length?cutShort('it is longer than '+(b.op==='coach'?'this chat':'a test')+' can hold. Ask for a shorter answer.'):'');
+    const said={ok:true,out,...(cut?{cut}:{}),name,model:r.model,usd:r.usd};
     if(!out || out==='[SILENT]')refuse('The agent returned no text. Try a more specific instruction.',422);
     if(b.op==='propose'&&out.length>2000)refuse('That instruction is too long. Ask for a shorter version.',422);
     if(!c.draft && context(b,deps).token!==c.token)refuse('The workflow changed during this preview. Reopen the result.');
-    if(b.op==='rehearse'){
-      if(out.length>64000)refuse('Test reply too long. Ask for a shorter answer.',422);
-      return {ok:true,out,name,model:r.model,usd:r.usd,
-        pass:stamp('handoff',c.planToken,c.at,out),receipt:stamp('test',c.planToken,c.at,c.received,out)};
-    }
-    return {ok:true,out,name,model:r.model,usd:r.usd,
+    if(b.op==='rehearse')return {...said,
+      pass:stamp('handoff',c.planToken,c.at,out),receipt:stamp('test',c.planToken,c.at,c.received,out)};
+    return {...said,
       approval:!c.draft && ['cold','try','next'].includes(b.op)?stamp(c.token,index,out):undefined};
   }finally{active.delete(key);}
 }

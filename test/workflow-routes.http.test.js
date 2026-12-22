@@ -32,6 +32,9 @@ const MODEL='workflows/model';
     const plan={name:'Etsy prints',room:demo.rooms.r3,tasks:[{aid:'sage',text:'Research Etsy prints.'},{aid:'luna',text:'Design three options from the findings.'}]};
     const saved=R.change(st,env,plan,'saved',id);
     assert.ok(saved.ok);
+    // Work sends back the steps it opened. Each keeps its own id.
+    const opened=(row,tasks=plan.tasks)=>({...plan,routeVersion:JSON.stringify(row),
+      tasks:tasks.map((t,i)=>({...t,id:row.tasks[i].id}))});
     const other='wf_'+'e'.repeat(24);
     const independent=[{aid:'kai',text:'Check the poster layout.'}];
     assert.ok(R.change(st,env,{...plan,name:'Posters',tasks:independent},'saved',other).ok);
@@ -76,7 +79,7 @@ const MODEL='workflows/model';
       assert.equal((await trigger()).status,200);
       assert.ok(fake.seen.length>=before+2);
     }
-    assert.ok(R.change(st,env,{...plan,routeVersion:JSON.stringify(previous)},'archived',id).ok);
+    assert.ok(R.change(st,env,opened(previous),'archived',id).ok);
     await publishFloor(server,st.serialize(),{label:'an archived route'});
     const start=fake.seen.length;
     // This is a streaming endpoint. HTTP 200 opens the stream, while
@@ -88,7 +91,7 @@ const MODEL='workflows/model';
     assert.match(routine.lastError,/workflow.changed/i);
     console.log('workflow-routes.http: scheduled record, cross-room Run Now and stale schedule refusal passed');
     const archived=R.rows(st,Pipeline).find(r=>r.id===id);
-    const renewed=R.change(st,env,{...plan,routeVersion:JSON.stringify(archived)},'saved',id);
+    const renewed=R.change(st,env,opened(archived),'saved',id);
     assert.ok(renewed.ok);
     previous=renewed.row;
     await publishFloor(server,st.serialize(),{label:'restore archived workflow'});
@@ -140,7 +143,7 @@ const MODEL='workflows/model';
     const afterIndependent=fake.seen.length;
     assert.ok(afterIndependent>count);
     assert.equal((await edit({op:'finish',ticket:held.ticket})).status,409,'a write must be confirmed against the new saved station');
-    const revised=R.change(st,env,{...plan,tasks,routeVersion:JSON.stringify(previous)},'saved',id);
+    const revised=R.change(st,env,opened(previous,tasks),'saved',id);
     assert.ok(revised.ok,revised.msg);
     await publishFloor(server,st.serialize(),{label:'edit scheduled workflow'});
     assert.equal((await sample(id,tasks)).status,409,'still held after publishing the new floor');
@@ -170,12 +173,47 @@ const MODEL='workflows/model';
     assert.ok(fake.seen.slice(scheduledStart).some(b=>JSON.stringify(b.messages).includes(tasks[1].text)));
     // Undoing only a downstream instruction may keep the same first agent
     // and dock. The binding must still reject a mixed version without spend.
-    const changed=R.change(st,env,{...plan,tasks:[tasks[0],plan.tasks[1]],routeVersion:JSON.stringify(revised.row)},'saved',id);
+    const changed=R.change(st,env,opened(revised.row,[tasks[0],plan.tasks[1]]),'saved',id);
     assert.ok(changed.ok);
     await publishFloor(server,st.serialize(),{label:'stale second instruction'});
     const used=fake.seen.length;
     assert.notEqual((await trigger()).status,200);
     assert.equal(fake.seen.length,used);
+    // Remove the first step. The schedule starts at the one that is first
+    // now, and its run belongs to that step.
+    const full=R.change(st,env,opened(changed.row,tasks),'saved',id);
+    assert.ok(full.ok,full.msg);
+    await publishFloor(server,st.serialize(),{label:'both steps again'});
+    const less={op:'review',id,tasks:[tasks[1]]}, second=id+'_d1';
+    const hold=(await edit({...less,op:'hold',stamp:(await edit(less)).j.stamp})).j;
+    assert.ok(hold.ticket,JSON.stringify(hold));
+    const single=R.change(st,env,{...opened(full.row),tasks:[full.row.tasks[1]]},'saved',id);
+    assert.ok(single.ok,single.msg);
+    await publishFloor(server,st.serialize(),{label:'first step removed'});
+    const kept=await edit({op:'finish',ticket:hold.ticket});
+    assert.equal(kept.status,200,JSON.stringify(kept.j));
+    const follow=(await api('/api/cron')).j.jobs.find(j=>j.id===result.saved.id);
+    assert.deepEqual([follow.dockId,follow.agentId,follow.prompt,follow.enabled],[second,'luna',tasks[1].text,true]);
+    const from=fake.seen.length;
+    assert.equal((await trigger()).status,200);
+    assert.ok(fake.seen.length>from && !fake.seen.slice(from).some(b=>JSON.stringify(b.messages).includes(tasks[0].text)));
+    const last=(await server.json('GET','/api/line-jobs?line='+id)).body.jobs[0];
+    const lastRun=(await server.json('GET','/api/line-jobs/'+last.id)).body.job.runs;
+    assert.deepEqual(lastRun.map(r=>[r.agentId,r.dockId]),[['luna',second]]);
+    // Undo in the station puts the first step back in front of both the
+    // schedule above and one made since. Neither may skip it.
+    const since=await saveLineSchedule(api,{agentId:'luna',dockId:second,name:'Made since',prompt:'Write the Monday brief.',
+      schedule:'40 9 * * 1',tz:'America/New_York'});
+    assert.ok(since.saved,since.error);
+    st.setWorkflows(st.doc().meta.workflows.map(w=>w.id===id?full.row:w));
+    await publishFloor(server,st.serialize(),{label:'first step back'});
+    const calls=fake.seen.length;
+    for(const job of [result.saved,since.saved]) {
+      const res=await server.json('POST','/api/cron/run',{id:job.id});
+      assert.notEqual(res.status,200);
+      assert.match(res.text,/Reopen it in Work and review the steps/);
+    }
+    assert.equal(fake.seen.length,calls,'nothing ran from the middle');
     console.log('scheduled edits: agents, prompts, delivery history, restart and stale saves checked');
   } finally { await server.dispose();await fake.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -355,10 +355,11 @@ function quietStore(rel, raw) {
   } else if (p === 'triggers.json') {
     if (!Array.isArray(doc.triggers)) return untouched;
     doc.triggers = doc.triggers.map((t, i) => {
-      if (!isObj(t) || t.enabled === false) return t;   // the store reads a missing flag as on
+      const set = isObj(t) && typeof t.on === 'boolean';   // its real setting when it has conditions (routing/trigger-sources.js)
+      if (!isObj(t) || (set ? t.on : t.enabled) === false) return t;   // the store reads a missing flag as on
       const id = safeId(t.id, 'trigger-' + i);
       rows.push({ kind: 'trigger', id, reason: 'Line trigger "' + name(t, id) + '" is off after a restore. Switching it on again only fires on what arrives after that.', fields: ['enabled'] });
-      return Object.assign({}, t, { enabled: false });
+      return Object.assign({}, t, { enabled: false }, set && { on: false });
     });
   } else if (p === 'cron.jobs.json') {
     if (!Array.isArray(doc.jobs)) return untouched;
@@ -373,12 +374,13 @@ function quietStore(rel, raw) {
          hand-edited one, or this computer's own) was never that yes. Each comes back without them, listed, and is granted
          again in SCHEDULES, confirmed at the desk. What bound them (the script's digest, the model it was given for) goes too. */
       const grants = Array.isArray(j.unattendedGrants) ? j.unattendedGrants.filter(g => typeof g === 'string' && g) : [];
-      if (grants.length || j.scriptDigest !== undefined || j.grantDrive !== undefined) {
+      if (grants.length || j.scriptDigest !== undefined || j.grantDrive !== undefined || j.imagesDrive !== undefined) {
         const id = safeId(j.id, 'routine-' + i);
         if (grants.length) rows.push({ kind: 'approval', id: 'routine:' + id, reason: 'Routine "' + name(j, id) + '" runs without its unattended grants (' + grants.slice(0, 4).join(', ').slice(0, 80) + ') after a restore. Grant them again in SCHEDULES if you want them (StarNet asks you to confirm at the desk).', fields: ['unattendedGrants'] });
         out = Object.assign({}, out, { unattendedGrants: [] });
         delete out.scriptDigest;
         delete out.grantDrive;
+        delete out.imagesDrive;
       }
       if (!waiting(out) || (out.enabled === false && out.state === 'paused')) return out;
       const id = safeId(j.id, 'routine-' + i);
@@ -1059,7 +1061,11 @@ function writeBundleAtomic(opts) {
 
 function readBundle(file, deps) {
   const fs = deps && deps.fs || fsNative;
-  const bundle = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const text = fs.readFileSync(file, 'utf8');
+  let bundle;
+  // a copy that stopped halfway is the usual cause, and the parser's own words ("Unterminated string") tell a person nothing
+  try { bundle = JSON.parse(text); }
+  catch (_) { throw new Error('this recovery file is ' + (text.trim() ? 'damaged or cut off' : 'empty') + '. It was not used, and nothing was changed. Use another copy of it.'); }
   const check = validate(bundle);
   if (!check.ok) throw new Error('invalid recovery bundle: ' + check.errors.join('; '));
   return bundle;

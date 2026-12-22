@@ -87,18 +87,19 @@
 <p class="doc-sub">// the station keeps working while you're away — on your leash</p>
 
 <h2 id="the-autonomy-model">The autonomy model</h2>
-<p>Autonomy in StarNet is a dial, not a switch: you set <b>initiative</b> (how proactive agents
-may be) and <b>reach</b> (what they may touch) explicitly. Nothing self-escalates. The honest
+<p>Autonomy in StarNet is a dial, not a switch. In <b>SYSTEM &rsaquo; SETTINGS &rsaquo; AUTONOMY</b> you set
+<b>ON ITS OWN</b> (how much agents may start by themselves), <b>REACH</b> (a written draft only, or work with tools) and
+<b>JOBS PER DAY</b>. Nothing raises itself. The honest
 pitch: StarNet is not an "autopilot for your life" — you direct; it executes and proposes.</p>
 
 <h2 id="night-shift">While you&rsquo;re away</h2>
-<p>When you step away, autonomy takes over: agents pick up standing goals, continue queued
-work, and explore ideas — inside the leash you configured. Every away-run is <b>jailed</b>: real
-deliverables are produced in a sandboxed workshop area, and touching anything outside it
-requires a grant you gave beforehand.</p>
+<p>When you step away and ON ITS OWN is set to <b>SMALL JOBS</b> or <b>FREE</b>, an agent picks a small job toward
+your goals, inside the limits you set. It builds in a separate folder of its own. Touching anything outside that folder
+needs access you gave beforehand. <a href="guides/night-shift.html">Set up autonomy</a> walks through every setting.</p>
 
 <h2 id="stopping-work">Stopping work</h2>
-<p>Use Stop in COMMS to interrupt the current run. Pause routines or loops in their own panels, and set ON ITS OWN to WAIT to prevent new away-work. If an older save has automation paused by a previous global stop, use <b>RESUME AUTOMATION</b> to clear that saved pause. Recovery preserves your existing permissions and job settings.</p>
+<p>Use Stop in COMMS to interrupt the current run. Pause a schedule or a goal in <b>WORK &rsaquo; AUTOMATIONS</b>, and set ON ITS OWN to WAIT to prevent new away-work.</p>
+<p>To stop everything at once, right-click the StarNet icon in the tray (the menu bar on a Mac) and choose <b>Pause Automation (E-STOP)</b>. It stops running work and pauses schedules, goals and away-work, also after a restart. Press <b>RESUME AUTOMATION</b> at the top of the window to start them again. Your permissions and job settings stay the same.</p>
 
 <h2 id="honest-reporting">Honest reporting</h2>
 <p>When you come back you get a digest of what actually happened: which runs executed, what they
@@ -107,13 +108,14 @@ Work that landed while you were watching is shown as it lands — StarNet distin
 "shown to you" from "done while nobody watched" and never blurs the two.</p>
 
 <h2 id="schedules">Schedules</h2>
-<p>Cron-style routines run real agent sessions on a timer — a morning brief, a nightly digest, a
-weekly cleanup. Every scheduled run surfaces as a readable session afterwards: same transcripts,
-same ledger, same honesty as attended work. Scheduled runs can notify you through your
-connected channels when they finish.</p>
+<p>A schedule gives an agent or a workflow a job at the times you choose — a morning brief, a nightly digest, a
+weekly cleanup. Make one in <b>WORK &rsaquo; AUTOMATIONS &rsaquo; SCHEDULES</b>. Every scheduled run leaves a readable chat
+afterwards: same transcripts, same ledger, same honesty as work you watched. To hear about finished work on your phone, tick
+<b>Send completed-work updates</b> in <b>CONNECT &rsaquo; CHANNELS</b>. <a href="guides/routines.html">Create repeatable
+work</a> has the steps.</p>
 
 <h2 id="quests">Quests</h2>
-<p>The quest system turns standing goals into visible, refreshing work the station proposes and
+<p><b>CREW &rsaquo; QUESTS</b> turns standing goals into visible, refreshing work the station proposes and
 tracks. Quests are generated from your actual dossier and interests — and like everything else,
 a quest card only ever reflects real backing state.</p>
 

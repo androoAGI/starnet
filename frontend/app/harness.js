@@ -261,9 +261,12 @@ const Harness = (() => {
      own words in a native dialog and reports the yes itself (main.rs starnet_desk_confirm) — no page script and no local
      process can produce that; in a browser the page asks for the six-digit DESK CODE the station printed only in its own
      terminal (sidecar/deskproof.js; fix-sec2, review 2) and replays with it (X-StarNet-Desk-Code). A no, a dialog that
-     failed, or a body that cannot be replayed hands the caller the refusal exactly as it came. Self-contained (DESKTOP,
-     invoke and window injected) so a test can lift it.
-     confirmAtDesk(c) -> true (desktop: the shell confirmed) | { yes: true, code } (browser: the code typed) | false */
+     failed, or a body that cannot be replayed hands the caller the refusal exactly as it came, marked deskDeclined when
+     the person said no themselves. A yes the station did not take (it came after the challenge ran out) is replayed all
+     the same: nothing is granted, and the caller gets the station's own reason. Self-contained (DESKTOP, invoke and
+     window injected) so a test can lift it.
+     confirmAtDesk(c) -> true (desktop: the person said yes) | { yes: true, code } (browser: the code typed) | false
+     (c.declined: the person's own no) */
   function deskConfirmation(o) {
     function challengeOf(res) {
       if (!res || res.status !== 403 || typeof res.clone !== 'function') return Promise.resolve(null);
@@ -289,7 +292,7 @@ const Harness = (() => {
         const done = v => { open--; spentMs += Math.max(0, clock() - t0); return v; };
         return Promise.resolve()
           .then(() => o.invoke('starnet_desk_confirm', { id: String(c.id), title: String(c.title || ''), summary: String(c.summary || ''), verb: String(c.verb || '') }))
-          .then(() => done(true), () => done(false));
+          .then(() => done(true), e => { const why = String((e && e.message) || e || ''); c.declined = /declined at the host/i.test(why); return done(/^sidecar rejected/.test(why)); });
       }
       // a station that shows its code nowhere (or stopped taking codes) cannot be confirmed here: say no without asking
       if (!c.codeWhere || c.locked) return Promise.resolve(false);
@@ -304,6 +307,7 @@ const Harness = (() => {
             + '\n\nTo ' + String(c.verb || 'confirm').toLowerCase() + ', type the 6-digit code the station printed in the terminal it runs in'
             + ' (confirmation ' + String(c.code || '') + '). StarNet never asks for this code in chat.', '');
         } finally { spentMs += Math.max(0, clock() - t0); }
+        c.declined = typed == null;
         const code = String(typed == null ? '' : typed).replace(/\s+/g, '');
         return Promise.resolve(/^\d{6}$/.test(code) ? { yes: true, code } : false);
       } catch (_) { return Promise.resolve(false); }
@@ -313,7 +317,7 @@ const Harness = (() => {
       if (typeof replay !== 'function') return Promise.resolve(res);
       return challengeOf(res).then(c => {
         if (!c) return res;
-        return confirmAtDesk(c).then(out => (out === true ? replay(c.id, '') : (out && out.yes === true) ? replay(c.id, String(out.code || '')) : res));
+        return confirmAtDesk(c).then(out => (out === true ? replay(c.id, '') : (out && out.yes === true) ? replay(c.id, String(out.code || '')) : c.declined ? Object.assign(res, { deskDeclined: true }) : res));
       });
     }
     return { settle, challengeOf, confirmAtDesk, deskTime };
@@ -1583,10 +1587,12 @@ const Harness = (() => {
      real agent loop + tools (web, files). We POST the request and read the response body as a
      stream of newline-delimited JSON events — the FROZEN agent.* U.bus events the harness emits.
      Each event is re-emitted on U.bus (for telemetry) and mapped to the caller's callbacks.
-     onToken(delta) per text delta · onToolCall/onToolResult per tool step · onUsage per turn. */
-  async function chat({ system, messages, onToken, onTerminalReset, onUsage, onToolCall, onToolResult, onRunId, onDeliverable, onPermission, onSummon, agentId, isTask, recurring, signal, streamId, recipeId, questId, workbench, placed, stationPlaced, internal, evidence, keepEffort, oneShot, agyMeeting, projectRoot, taskAction, firstTrial, postconditions, recovery, connectorContinuationOf, goalContinuation, quotesStream, retryUserRunId, voiceTurn, turnId, retryOf, turnAt, clientNow, turnRowId, windowTokens, windowFrom }) {
+     onToken(delta) per text delta · onNotice(words) for what the station itself says of the run (without it, that comes as a delta) · onToolCall/onToolResult per tool step · onUsage per turn. */
+  async function chat({ system, messages, onToken, onNotice, onTerminalReset, onUsage, onToolCall, onToolResult, onRunId, onDeliverable, onPermission, onSummon, agentId, isTask, recurring, signal, streamId, recipeId, questId, workbench, placed, stationPlaced, internal, evidence, keepEffort, oneShot, agyMeeting, projectRoot, taskAction, firstTrial, postconditions, recovery, connectorContinuationOf, goalContinuation, quotesStream, retryUserRunId, voiceTurn, turnId, retryOf, turnAt, clientNow, turnRowId, windowTokens, windowFrom }) {
     const model = getModel(), provider = getProv(), key = getKey(provider), reasoningEffort = getReasoningEffort(provider);
     if (provider === 'antigravity' && internal) return { error: 'This background operation needs a model provider.', text: '', outcome: 'failed', errorCode: 'external_agent_only' };
+    // the last look: the agent can move to Antigravity after a goal step was let through (chat.js kickGoal) and before it is sent
+    if (provider === 'antigravity' && goalContinuation === true) return { error: "Goals don't work with Antigravity because StarNet can't check its steps.", text: '', outcome: 'failed', errorCode: 'external_agent_only' };
     // Codex authenticates by an OAuth token (server-side); the desktop build keeps the key in the
     // sidecar's env (keychain). Neither needs a key sent from here.
     if (providerNeedsKey(provider) && !DESKTOP && !DEVMODE && !key) throw new Error('no API key set');
@@ -1797,7 +1803,7 @@ const Harness = (() => {
             if (!runId) { runId = payload.runId; onRunId && onRunId(runId, payload); }
             else if (payload.runId && payload.runId !== runId) { delegatedRuns.add(payload.runId); if (delegatedRuns.size > 400) delegatedRuns.delete(delegatedRuns.values().next().value); }
             break;
-          case 'agent.token': full += payload.delta; onToken && onToken(payload.delta); break;
+          case 'agent.token': if (payload.notice && onNotice) { onNotice(payload.notice); break; } full += payload.delta; onToken && onToken(payload.delta); break;
           // Any prose before a tool call was an in-progress narration segment, not the terminal answer. Keep it
           // visible in the chronological live transcript, but reset every final-output accumulator at this
           // authoritative boundary so returned/persisted/delivered text contains exactly the last assistant turn.
@@ -2181,6 +2187,7 @@ const Harness = (() => {
        ok    2xx AND a JSON object AND j.ok !== false: a 200 {ok:false} is a refusal, not a success
        code  '' when ok; else the station's own name for it (X-StarNet-Code, sidecar/respond.js CODES), else j.code, else
              bad_body (a 2xx that is not a JSON object), refused (a 2xx {ok:false}) or http_<status>
+       declined  true, and only there at all, when the person said no at the desk themselves (deskConfirmation)
      The shapes:
        get(path)        -> the parsed body of a 2xx JSON answer; else THROWS an Error('http <status>') carrying
                            { status, code, j }. Callers keep their own .catch — silence stays an explicit .catch(() => …).
@@ -2238,7 +2245,7 @@ const Harness = (() => {
     if (ok) return { ok, status, code: '', j };
     const own = object && typeof j.code === 'string' ? j.code.trim() : '';
     const code = stationCodeOf(response) || own || (status >= 200 && status < 300 ? (object ? 'refused' : 'bad_body') : 'http_' + status);
-    return { ok, status, code, j };
+    return Object.assign({ ok, status, code, j }, response.deskDeclined === true ? { declined: true } : {});
   }
   /* The one sentence for a refused result (lower-case lead, no full stop: callers add their own). The gate's codes name this
      page's own trouble (a key from before a restart, no key at all, a wrong address); any other refusal is the route's,

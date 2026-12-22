@@ -19,6 +19,28 @@
 #screen-game #left.cf-on #cf-menu .cf-access #ws-search::placeholder {color:var(--text)!important;opacity:.85;}
 #screen-game #left.cf-on #cf-stack #ws-search-results:not(:empty) {max-height:none;min-height:0;flex:auto;}
 #screen-game #left.cf-on #cf-stack .ws-search-hit {white-space:normal;overflow-wrap:anywhere;}
+/* A chat's name in Crew search wraps between words. One word too long for its line ends in "…", never on the next line. */
+#screen-game #left.cf-on #cf-stack .ws-search-hit b,
+#screen-game #left.cf-browse #cf-stack #workstreams > .ws-row > .ws-title {
+  white-space:normal;overflow-wrap:normal;overflow:hidden;text-overflow:ellipsis;padding-bottom:2px;margin-bottom:-2px;
+}
+/* Beside a live state the name keeps room for seven letters: "3 working" gives way first. The lamp and the tip still say it. */
+#screen-game #left.cf-browse #cf-stack #workstreams > .ws-row {
+  > .ws-dot:not(.seen,.unseen,.failed) {
+    ~ .ws-title {min-width:calc(2.8em * var(--sn-tk,1));}
+    ~ .ws-meta {flex-shrink:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  }
+  &:has(> .ws-agent-group):not(.attn) {grid-template-columns:12px 1fr auto auto;}
+}
+/* A routine's runs key goes under its name here too. Beside it, it left the name no room on a laptop. */
+body:not(.rows-inbox) #screen-game #left.cf-browse #cf-stack #workstreams > .ws-row[data-runs=head] {
+  display:grid;grid-template-columns:auto 1fr auto auto;grid-template-areas:"dot title pin meta" ". runs runs runs";row-gap:2px;
+  > .ws-dot {grid-area:dot;}
+  > :is(.ws-title,.ws-rename) {grid-area:title;}
+  > .ws-pin {grid-area:pin;}
+  > :is(.ws-meta,.ws-kebab) {grid-area:meta;}
+  > .ws-runs {grid-area:runs;justify-self:start;}
+}
 #screen-game #left.cf-on #cf-stack .ws-head .ws-view {display:none;}
 #screen-game #left.cf-projects .ws-head::before {content:'Projects';color:var(--cf-lit);font:19px/1 'VT323',monospace;}
 #screen-game #left.cf-on .cf-access .rail-ico {display:block;margin:auto;width:16px;height:16px;}
@@ -47,8 +69,9 @@
   background:var(--vx-cap-on,var(--ph)); color:var(--vx-ink,var(--ink)); box-shadow:var(--vx-cap-on-shadow);
 }
 #screen-game #left.cf-on #cf-menu [hidden],
-#screen-game #left.cf-on :is(#crew-vresizer,#ws-agent-filter,#crew-sum:not(h3 *)),
-#screen-game #left.cf-browse :is([data-cf=rooms],[data-cf=projects],#cf-rooms),
+#screen-game #left.cf-on :is(#crew-vresizer,#crew-sum:not(h3 *)),
+#screen-game #left.cf-on:not(.cf-browse) #ws-agent-filter,
+#screen-game #left.cf-browse [data-cf=projects],
 #screen-game #left.cf-browse:not(.cf-searching) #crew,
 #screen-game #left.cf-on #cf-stack #crew > .crew-row[hidden],
 #screen-game #left.cf-projects .cf-access,
@@ -82,10 +105,12 @@
 #screen-game #left.cf-on #crew .crew-row:has(.cf-alert) {padding-right:37px!important;}
 #screen-game #left.cf-on #crew .crew-row:has(.cf-alert) .crew-clock {display:none!important;}
 #screen-game #left.cf-on #crew .crew-main {min-width:0;}
-/* Keep the role with the name, even when the live clock needs its own line. */
-#screen-game #left.cf-on #crew .crew-row[data-agent-id=agent] .crew-name {--cf-crown: .84em;}
-#screen-game #left.cf-on #crew .crew-row[data-agent-id=agent] .crew-name .crew-nm {
-  max-width:calc(100% - var(--cf-crown) - 6px);
+/* Keep the role with the name, even when the live clock needs its own line. The name comes first: a crown that does not
+   fit beside it whole waits on a second line, which this box never shows. */
+#screen-game #left.cf-on #crew .cf-who {
+  --cf-crown:.84em;
+  display:flex;flex:0 1 auto;flex-wrap:wrap;align-items:baseline;column-gap:6px;
+  min-width:0;max-width:100%;max-height:1.15em;overflow:hidden;
 }
 #screen-game #left.cf-on #crew .cf-crown {
   display:inline-grid;place-items:center;flex:none;align-self:center;
@@ -173,6 +198,11 @@
 #screen-game #left.cf-searching #cf-stack #ws-search-results:has(> .ws-search-hit)::before {
   content:'CHATS';display:block;padding:6px 8px 3px;font-size:15px;letter-spacing:2px;color:var(--cf-lit);
 }
+/* Whose chats a search covers, in line with the list below. The number counts that agent's chats, not the ones found. */
+#screen-game #left.cf-on #ws-agent-filter {margin:3px 4px 5px;font-size:17px;}
+#screen-game #left.cf-on #ws-agent-filter .waf-name::before {content:'Only ';}
+#screen-game #left.cf-on #ws-agent-filter .waf-clear {color:var(--cf-lit);}
+#screen-game #left.cf-searching #ws-agent-filter .waf-count {visibility:hidden;}
 #screen-game #left.cf-searching #cf-stack .ws-search-empty {padding:10px;color:var(--cf-lit);}
 #screen-game #left.cf-searching #crew .crew-portrait {cursor:pointer;}
 #screen-game #left.cf-on #ws-needs:not([hidden]) {max-height:32vh;overflow:auto;}

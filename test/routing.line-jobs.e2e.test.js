@@ -51,6 +51,14 @@ test('a line job is one durable record; SET IT UP FOR ME drafts only an offered 
     await publishFloor(fixture, floorOf(geo));   // saved with the real save owner, then published as the page does
     const line = (Pipeline.lineComponents(geo) || [])[0].key;   // the key the WORKFLOWS window sends: the line's oldest machine
 
+    const beforeOversize = calls.length;
+    const oversize = await fixture.json('POST', '/api/routing/sample', { line, text: 'x'.repeat(2000) + '!' });
+    assert.equal(oversize.status, 400);
+    assert.match(oversize.body.error, /2000/);
+    const malformed = await fixture.json('POST', '/api/routing/sample', { line, text: 'do not run', retryOf: 'malformed' });
+    assert.equal(malformed.status, 400);
+    assert.equal(calls.length, beforeOversize, 'no provider call for invalid input');
+    assert.equal((await fixture.json('GET', '/api/line-jobs?line=' + encodeURIComponent(line))).body.jobs.length, 0);
     // a job goes down the line: its record is the route's own verdict
     const sent = await fixture.json('POST', '/api/routing/sample', { line, text: 'Two facts about the moon.', name: 'Moon facts' });
     assert.equal(sent.status, 200, JSON.stringify(sent.body));
@@ -84,6 +92,9 @@ test('a line job is one durable record; SET IT UP FOR ME drafts only an offered 
     const fixAsk = await fixture.json('POST', '/api/routing/fix-suggest', { jobId: sent.body.jobId, complaint: 'Far too long, and cite no sources ever.', job: 'Two facts about the moon.', result: 'x', steps: [{ dockId: 'w', role: 'WRITER', does: 'Write two short facts.', output: 'x' }] });
     assert.ok(fixAsk.body.feedbackMemory && fixAsk.body.feedbackMemory.stored === true, 'the complaint is kept as taste: ' + JSON.stringify(fixAsk.body));
     const beforeAgain = calls.length;
+    const changed = await fixture.json('POST', '/api/routing/sample', { line, text: 'Two facts', retryOf: sent.body.jobId });
+    assert.equal(changed.status, 409);
+    assert.equal(calls.length, beforeAgain, 'cannot silently rerun the prefix');
     // the same job again, after the change: the new record names the one it re-ran, newest first
     const again = await fixture.json('POST', '/api/routing/sample', { line, text: 'Two facts about the moon.', name: 'Moon facts', retryOf: sent.body.jobId });
     assert.equal(again.status, 200, JSON.stringify(again.body));

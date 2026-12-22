@@ -348,7 +348,19 @@
     return deskSigns.find(b => b.geo === geo && b.room === room && point.x >= b.x && point.x <= b.x + b.w &&
       point.y >= b.y && (point.y <= b.y + b.h || (point.x >= b.left && point.x < b.right && point.y <= b.top)))?.desk;
   }
-  function drawDeskSigns(ctx, geo, T, zoom, room, bodyOf, hover) {
+  // A sign that says an agent waits on you keeps its place. Its agent's name goes
+  // beside it, close above it, or beside the agent on the floor it stands on.
+  function besideWait(s, w, h, gap) {
+    const mid = s.x + s.w / 2, level = s.y + (s.h - h) / 2, floor = s.y + s.h + 8;
+    return [[s.x + s.w + gap, level], [s.x - gap - w, level], [mid - w / 2, s.y - gap - h],
+      [mid + 9, floor], [mid - 9 - w, floor]];
+  }
+  // The same for the name shown while you point at the agent, in the view's own pixels.
+  function hoverSpot(s, w, h, { k, x, y, right }) {
+    const [beside, left] = besideWait({ x: s.x * k + x, y: s.y * k + y, w: s.w * k, h: s.h * k }, w, h, 3);
+    return beside[0] + w > right - 4 && left[0] >= 4 ? left : beside;
+  }
+  function drawDeskSigns(ctx, geo, T, zoom, room, bodyOf, hover, waits) {
     deskSigns.length = 0;
     if (!geo?.props || !geo.zones) return;
     const obstacles = typeof RoomDisplays !== 'undefined' ? RoomDisplays.obstacles(geo) : geo.props;
@@ -358,6 +370,7 @@
     const inRoom = p => plan && geo.zoneGrid && geo.idx ? plan.byId.get(geo.zoneGrid[geo.idx(p.x,p.y)])===plan.byId.get(room) :
       p.x>=zone.x1 && p.x<=zone.x2 && p.y>=zone.y1 && p.y<=zone.y2;
     if (overview && !hover) return;
+    const waiting = (waits || []).filter(Boolean), held = signs.concat(waiting);
     const px = 1 / Math.max(.6, zoom), h = 19 * px;
     const overlaps = (x, y, w, b) => x < b.x + b.w && x + w > b.x && y < b.y + b.h && y + h > b.y;
     ctx.save();
@@ -374,21 +387,28 @@
       // hover, interaction and distant-room labels without a second sign.
       if (!hot && zone && geo.props.some(p => p.t === 'bay' && p.agentId === desk.agentId &&
           inRoom(p))) continue;
-      const name = Array.from(String(body.name).trim().toUpperCase());
-      const label = (name.length > 12 ? name.slice(0, 11).join('') + '…' : name.join('')) + (hot ? ' · OPEN DESK' : ' ›');
-      const w = ctx.measureText(label).width + 12 * px;
+      const letters = Array.from(String(body.name).trim().toUpperCase());
+      const name = letters.length > 12 ? letters.slice(0, 11).join('') + '…' : letters.join('');
+      const label = name + (hot ? ' · OPEN DESK' : ' ›');
+      const wide = t => ctx.measureText(t).width + 12 * px, w = wide(label), rest = wide(name + ' ›');
       const cx = (desk.x + desk.w / 2) * T, above = desk.y * T - T - h;
       // If a belt runs straight up the desk, keep the label beside it.
       // Keep its inner edge anchored when the hover label gets wider.
       const gap = T * desk.w / 2 + 2 * px;
       const beside = desk.y * T - h / 2;
-      const plate = [[cx - w / 2, above], [cx + gap, above], [cx - gap - w, above],
-        [cx + gap, beside], [cx - gap - w, beside]].find(([x,y]) =>
-        !(typeof FloorRoutes !== 'undefined' && FloorRoutes.coversRoute?.(x, y, w, h)) &&
-        !deskSigns.some(b => overlaps(x, y, w, b)) && !obstacles.some(p => p !== desk &&
-          x < (p.x + p.w) * T && x + w > p.x * T && y < (p.y + p.h) * T && y + h > p.y * T - (typeof DisplayProp !== 'undefined' ? DisplayProp.rise(p.t) : 0)));
-      if (!plate) continue;
-      const [x,y] = plate;
+      const own = waiting.find(s => s.who === body);
+      const places = w => [[cx - w / 2, above], [cx + gap, above], [cx - gap - w, above],
+        [cx + gap, beside], [cx - gap - w, beside], ...(own ? besideWait(own, w, h, 2 * px) : [])];
+      const clear = keep => places(rest).findIndex(([x,y]) =>
+        !(typeof FloorRoutes !== 'undefined' && FloorRoutes.coversRoute?.(x, y, rest, h)) &&
+        !deskSigns.some(b => overlaps(x, y, rest, b)) && !keep.some(b => overlaps(x, y, rest, b)) && !obstacles.some(p => p !== desk &&
+          x < (p.x + p.w) * T && x + rest > p.x * T && y < (p.y + p.h) * T && y + h > p.y * T - (typeof DisplayProp !== 'undefined' ? DisplayProp.rise(p.t) : 0)));
+      // Clear of the room's name too, where there is a place for that. Pointing at the
+      // name only widens it where it stands: it never jumps out from under the pointer.
+      let spot = clear(held);
+      if (spot < 0 && !own) spot = clear(waiting);
+      if (spot < 0) continue;
+      const [x,y] = places(w)[spot];
       deskSigns.push({ desk, geo, room, x, y, w, h, left: desk.x * T, right: (desk.x + desk.w) * T, top: desk.y * T });
       ctx.fillStyle = hot ? '#302416' : '#0c1015';
       ctx.fillRect(x, y, w, h);
@@ -672,7 +692,7 @@
     if (!p || !p.agentId) return;
     const dock = active ? (p.dockId || null) : null;
     active = !!dock;
-    if (dock && links && !/^wf_[0-9a-f]{24}_d[0-5]$/.test(dock)) {
+    if (dock && links && !/^wf_[a-f0-9]{24}_d[a-f0-9]{1,8}$/.test(dock)) {
       const now = performance.now();
       links.push({ fromBayId: dock, toId: p.agentId, t0: now, tEnd: now + 900, endCol: '#e8a63e' });
     }
@@ -746,7 +766,6 @@
     ul.querySelectorAll('.crew-row[data-agent-id]').forEach(row => {
       const aid = row.dataset.agentId;
       const away = inRoom && !inRoom.has(aid);
-      row.hidden = !!away && aid !== 'agent';
       // Pinning varies with room focus. The role on the card does not.
       if (away && aid === 'agent') row.setAttribute('data-rs-overseer', '1');
       else row.removeAttribute('data-rs-overseer');
@@ -792,6 +811,8 @@
     if (activeRoom && (rs.length < 2 || !rs.some(r => r.id === activeRoom))) activeRoom = null;
     renderNavigation(rs);
     applyCrewFilter(rs);
+    // One owner hides rows: the crew list, which knows the room and what is typed in Search.
+    if (typeof StationUI !== 'undefined' && StationUI.refreshCrew) StationUI.refreshCrew();
     if (typeof World !== 'undefined' && World.setFocusRoom && lastFocus !== activeRoom) { lastFocus = activeRoom; World.setFocusRoom(activeRoom, { pan: false }); }
   }
 
@@ -850,7 +871,8 @@
       const ae = document.activeElement;
       if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
       if (typeof Build !== 'undefined' && Build.isOpen && Build.isOpen()) return;
-      if (document.querySelector('.term.open, .modal.open, .ov.open, #desk-screen.open')) return;
+      // An open window owns Escape. One that is put away is still mounted, but not on screen.
+      if (document.querySelector('#terms .term:not(.term-suspended)')) return;
       setRoom(null, { pan: true });
     });
   }
@@ -879,8 +901,16 @@
     return cur.crewIds.includes(aid) || aid === 'agent';
   }
 
+  /* The line under a Crew search that found nothing says where it looked. The room limits the agents and the chats, a chosen
+     agent only the chats. The Overseer's chats are searched on the whole station whatever the room (matchesWorkstream). */
+  function noMatch(agentName) {
+    const room = activeRoomObj(), where = room ? ' in ' + room.name.toUpperCase() : '', chats = agentName ? agentName + ' chats' : 'chats';
+    if (room && hooks.getAgentFilter && hooks.getAgentFilter() === 'agent') return 'No agents' + where + ' and no ' + chats + ' found.';
+    return 'No agents or ' + chats + ' found' + where + '.';
+  }
+
   return {
-    init, sync, rooms, activeRoomId, activeRoomObj, setRoom, showsAgent,
+    init, sync, rooms, activeRoomId, activeRoomObj, setRoom, showsAgent, noMatch,
     displayId, nameRecord, roomInfo, rename, editRoom, editSignAt, reviewWebFor,
     roomOfAgent: aid => roomOfAgent(aid, currentStation()),
     preferredAgentForActiveRoom, preferredRoomForAgent,
@@ -889,7 +919,7 @@
     conveyorApproachTile,
     pickFloorRoom,
     roomCamTarget,
-    drawRoomFocus, signAt, drawDeskSigns, deskSignAt, drawPortNames, inboxSignAt, drawLocator, showLine, bayLinkOrigin, inboxPlate, fitLabel, fitLine, directIntake,
+    drawRoomFocus, signAt, drawDeskSigns, deskSignAt, hoverSpot, drawPortNames, inboxSignAt, drawLocator, showLine, bayLinkOrigin, inboxPlate, fitLabel, fitLine, directIntake,
     markConveyorRun,
     _roomOfAgent: roomOfAgent,
     _listRooms: listRooms,

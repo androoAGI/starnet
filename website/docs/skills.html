@@ -91,37 +91,39 @@
 <tr><th>Layer</th><th>Answers</th><th>Example</th></tr>
 <tr><td><b>Skill</b></td><td>HOW to do something well</td><td>"how we write release notes"</td></tr>
 <tr><td><b>Recipe</b></td><td>WHAT to produce</td><td>"weekly competitor digest"</td></tr>
-<tr><td><b>Routine</b></td><td>WHEN it happens</td><td>"every Monday, 9am"</td></tr>
+<tr><td><b>Schedule</b></td><td>WHEN it happens</td><td>"every Monday, 9am"</td></tr>
 </table>
-<p>Skills teach technique, recipes define deliverables built from those techniques, and routines
-put recipes on a schedule. Each layer is inspectable and editable — no black-box "automations."</p>
+<p>Skills teach technique, recipes define deliverables built from those techniques, and schedules
+run them again at the times you choose. Each layer is inspectable and editable — no black-box "automations."</p>
 
 <h2 id="skills">Skills</h2>
 <p>A skill is a packaged instruction set an agent loads when the task calls for it. Agents ship
-with class-appropriate skills, and gain more as you work together. Skills are
-<b>capability-gated</b>: a skill that needs a tool the agent hasn't been granted stays visibly
-dormant instead of silently failing — the skills panel always distinguishes what you chose to
-grant from what the station floor provides.</p>
+with class-appropriate skills, and gain more as you work together. Some skills need gear, and
+<b>CONNECT › ABILITIES › SKILLS</b> shows it: <b>READY TO USE</b>, <b>NEEDS GEAR</b> or <b>TURNED OFF</b>.
+A skill that needs gear has a <b>PLACE</b> button that opens BUILD with the right piece picked. The switch on a
+skill turns it on or off for every agent.</p>
 <p>More skills live in the <a href="../market.html">Skill Market</a>: StarNet Originals and credited community
 picks. Install one from <b>CONNECT › ABILITIES › SKILL MARKET</b> and it joins your station's skill library for the
 whole crew.</p>
 
 <h2 id="recipes">Recipes</h2>
 <p>A recipe captures a deliverable you'll want again: its inputs, its steps, its output format.
-Run one on demand, hand it to any capable agent, or attach it to a routine. Your usual recipe is
-offered as a one-tap prefill when you return to a session.</p>
+Find them in <b>WORK</b>: press <b>+ New workflow</b>, then <b>Templates</b> and <b>Task library</b>. Run
+one on demand, or put it on a schedule. The next time you open a recipe, its form comes back filled with your last answers, and nothing runs
+until you press the button.</p>
 
-<h2 id="routines">Routines</h2>
-<p>Routines are the schedule layer — see <a href="autonomy.html">Autonomy</a>
-for how scheduled runs execute and report. A routine is always a real recipe run by a real
-agent; there is no separate, weaker "automation mode."</p>
+<h2 id="routines">Schedules</h2>
+<p>A schedule is WHEN. It runs a task you wrote, a recipe or a whole workflow at the times you pick, in
+<b>WORK › AUTOMATIONS › SCHEDULES</b>. A scheduled run is a real run by a real agent. Nobody is
+there to say yes, so it does what the agent may do without asking, plus what you allowed for that schedule.
+<a href="guides/routines.html">Create repeatable work</a> has the steps, and
+<a href="autonomy.html">Autonomy</a> explains how unattended runs execute and report.</p>
 
 <h2 id="the-loop-closes-work-that-sharpens-itself">The loop closes: work that sharpens itself</h2>
-<p>Rate a delivered run and the station extracts <b>why</b> it landed (or didn't) into your
-taste profile. Recipes carry those learnings forward, the quest board regenerates around your
-current goals instead of stale ones, and the scout studies your history to pitch next moves you
-didn't think to ask for. A routine left running doesn't decay into noise &mdash; each cycle is
-built with more evidence of what you value than the last.</p>
+<p>Rate a delivered run with the two thumbs under it. If you say it <b>missed</b>, COMMS asks what
+missed, and one tap puts your answer in the briefing for future runs. Your ratings and corrections go with every
+agent into later work, scheduled runs included. The station also uses what it learns to suggest quests,
+recipes and new agents, each with its reason. Nothing it suggests starts until you accept it.</p>
 
 <nav class="doc-pager" aria-label="More in Repeat &amp; automate"><a class="pg prev" href="guides/routines.html"><span class="pg-k">&larr; PREVIOUS</span><span class="pg-t">Create repeatable work</span></a><a class="pg next" href="guides/night-shift.html"><span class="pg-k">NEXT &rarr;</span><span class="pg-t">Set up autonomy</span></a></nav>
   </main>
