@@ -3,7 +3,8 @@
    (2026-12-21, review B1, second round).
 
    The list leaves out finished one-time workflows. The next request typed into the Inbox of one, or a step changed in it, was still
-   held, but the list said "No saved workflows yet" and nothing led back to the words. Real window, real Work view, real station. */
+   held, but the list said "No saved workflows yet" and nothing led back to the words. Nor did anything once the workflow itself was
+   removed: a conveyor in Build, a workflow by Undo. Real window, real Work view, real station. */
 const assert = require('node:assert/strict');
 const workWindow = require('./helpers/work-window');
 
@@ -18,10 +19,13 @@ function start(kind, ...more) {
   w.reopen = () => w.press('[data-route="' + w.key + '"]');
   return w;
 }
-async function finished() {
-  const w = start('save', 'past');
+function ran(w) {
   w.jobs.set('job1', { id: 'job1', line: w.key, name: 'Weekly digest', text: 'The notes', inputStatus: 'full', status: 'delivered', outcome: 'delivered', startedAt: 1, endedAt: 2, output: 'Answer',
     streamId: 's1', runs: w.line(w.key).steps.map((s, i) => ({ agentId: s.agentId, runId: 'run' + i, dockId: s.id, reason: 'done' })).reverse() });
+}
+async function finished() {
+  const w = start('save', 'past');
+  ran(w);
   await w.home();
   assert.equal(w.row(), '', 'a finished one-time workflow is not listed');
   await w.press('.ws-last');
@@ -56,6 +60,68 @@ async function finished() {
     await w.reopen();
     await w.press('[data-pos="1"]');
     assert.equal(w.$('#ws-purpose').value, 'Write three bullets.');
+  }
+  // the workflow is removed while words wait in it, with Work on another page or still on this one
+  for (const kind of ['place', 'save']) for (const what of ['step', 'inbox', 'both']) for (const away of [true, false]) {
+    const w = start(kind), why = [kind, what, away ? 'from the list' : 'on its page'].join(', ');
+    await w.home();
+    await w.reopen();
+    if (what !== 'inbox') await w.type('#ws-purpose', 'Read them twice.');
+    if (what !== 'step') { await w.press('[data-strip="inbox"]'); await w.type('#ws-run-input', NEXT); }
+    if (away) await w.home();
+    const l = w.line(w.key), rows = w.st.doc().meta.workflows;
+    if (kind === 'save') w.st.setWorkflows([]);
+    else for (const id of [...l.steps.map(s => s.id), l.intakeId, l.outbox]) assert.ok(w.st.removeProp(id).ok);
+    assert.equal(w.line(w.key), undefined);
+    w.win.refresh(); await w.settle();
+    if (!away) { assert.match(w.text(), /no longer on the floor/); await w.press('‹ Work'); }
+    assert.equal(w.row(), '');
+    assert.equal(w.keys('[data-resume]').length, 1, why + ': one row');
+    assert.match(w.keys('[data-resume]')[0], /^Weekly digest.*Unsaved ›$/, why);
+
+    // the workflow comes back (Undo) before the row was opened: the words are in it again
+    if (kind === 'save') {
+      w.st.setWorkflows(rows); w.win.refresh(); await w.settle();
+      assert.deepEqual([w.keys('[data-resume]').length, !!w.row()], [0, true], why);
+      w.st.setWorkflows([]); w.win.refresh(); await w.settle();
+    }
+    await w.press('[data-resume]');
+    await w.home();
+    assert.equal(w.keys('[data-resume]').length, 1, why + ': still one row');
+    await w.press('[data-resume]');
+    if (what !== 'step') assert.equal(w.$('#ws-run-input')?.value, NEXT, why);
+    await w.press('[data-pos="0"]');
+    if (!w.$('#ws-purpose')) await w.press('[data-strip="instructions"]');
+    assert.equal(w.$('#ws-purpose').value, what === 'inbox' ? TASKS[0].text : 'Read them twice.', why);
+    await w.press('Save');
+    assert.equal(w.$('[role="alert"]')?.textContent || '', '', why);
+    const made = w.st.doc().meta.workflows[0];
+    assert.notEqual(made.id, w.key);
+    assert.deepEqual([made.mode, made.name, made.tasks.map(t => t.text)], ['saved', 'Weekly digest', [what === 'inbox' ? TASKS[0].text : 'Read them twice.', TASKS[1].text]], why);
+    if (what !== 'step') { await w.press('[data-strip="inbox"]'); assert.equal(w.$('#ws-run-input').value, NEXT, why + ': the Inbox moved with it'); }
+    await w.home();
+    assert.deepEqual([w.keys('[data-resume]').length, w.keys('[data-route]').length], [0, 1], why + ': one workflow, nothing left over');
+  }
+  // a new workflow made of old words has not run
+  {
+    const w = start('save'), ticks = () => w.keys('[data-pos]').filter(t => t.includes('✓')).length;
+    ran(w);
+    await w.home();
+    await w.reopen();
+    await w.press('[data-pos="1"]');
+    assert.equal(ticks(), 2);
+    await w.press('[data-strip="instructions"]');
+    await w.type('#ws-purpose', 'Write three bullets.');
+    await w.press('[data-strip="step"]');
+    await w.home();
+    w.st.setWorkflows([]); w.win.refresh(); await w.settle();
+    await w.press('[data-resume]');
+    assert.equal(w.$('#ws-purpose')?.value, 'Write three bullets.');
+    for (const saved of [false, true]) {
+      if (saved) await w.press('Save');
+      for (const at of [0, 1]) { await w.press('[data-pos="' + at + '"]'); assert.doesNotMatch(w.text(), /Answer/); }
+      assert.deepEqual([ticks(), !!w.find('Try again')], [0, false], saved ? 'saved' : 'not saved');
+    }
   }
   console.log('PASS work-unsaved-listed');
   process.exit(0);

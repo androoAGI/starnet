@@ -113,7 +113,7 @@ const WorkflowStrip = (() => {
     function park() {
       if (d) {
         const input=held(), kept=!!input && (input.sent || !!input.text.trim());
-        if (!kept) inboxes.delete(d.slot);
+        if (kept) input.view=d; else inboxes.delete(d.slot);
         // A new workflow with nothing but Inbox text still needs a way back to it.
         if (!d.key && !d.pendingId && !d.dirty) kept?drafts.set(d.slot,d):drafts.delete(d.slot);
       }
@@ -123,6 +123,23 @@ const WorkflowStrip = (() => {
       apps?.close();
       if (d && d.dirty) drafts.set(d.slot,d);
       seq++;
+    }
+    // Words with no saved workflow behind them: a new one, or one that was removed while they waited.
+    function loose(f) {
+      const all=new Map(drafts);
+      for (const [slot,{view}] of inboxes) if (view?.key && !all.has(slot) && unsent(slot)) all.set(slot,view);
+      return new Map([...all].filter(([,v])=>!v.key || !f.lines.some(l=>l.key===v.key)));
+    }
+    // What was removed cannot be saved again, so its words go on as a new workflow.
+    function resume(v) {
+      if (v.key) {
+        const from=v.slot;
+        drafts.delete(from);
+        Object.assign(v,{key:null,slot:'draft-'+(++draftNo),dirty:true,routeVersion:null,version:null,others:null,job:null,activeId:null,
+          mode:v.mode==='inbox'?'inbox':'instructions',follow:false,note:'',bad:false});
+        drafts.set(v.slot,v); moveInput(from,v.slot);
+      }
+      present(v);
     }
     function present(next, from, quiet=false) {
       if (S.when?.saving) return;
@@ -464,9 +481,7 @@ const WorkflowStrip = (() => {
           '<span>Workflow room · '+esc(workflowRoom(r))+(timing?'<small>'+esc(timing)+'</small>':'')+'</span>'+
           '<span>'+esc(flag)+' ›</span></button>'});
       };
-      for (const [slot,v] of drafts) {
-        if (!v.key) add(slot,v.room,v.name.trim() || M.description(v.tasks),v.tasks,'Unsaved','', 'data-resume');
-      }
+      for (const [slot,v] of loose(f)) add(slot,v.room,v.name.trim() || M.description(v.tasks),v.tasks,'Unsaved','', 'data-resume');
       for (const row of M.pending(f.st)) {
         if (!drafts.has(row.id)) add(row.id,row.room,row.name,row.tasks,'Needs placement','', 'data-pending');
       }
@@ -1305,9 +1320,8 @@ const WorkflowStrip = (() => {
         if (b.hasAttribute('data-details')) return ui.details(b.dataset.details);
         if (b.hasAttribute('data-pending')) return openSaved(b.dataset.pending);
         if (b.hasAttribute('data-resume')) {
-          const draft=drafts.get(b.dataset.resume);
-          if (draft) present(draft);
-          return;
+          const draft=loose(floor()).get(b.dataset.resume);
+          return draft?resume(draft):paint();
         }
         if (a==='home') return home();
         if (a==='results') return ui.results(allRooms);
