@@ -232,6 +232,9 @@ function craft(base, mutate) {
       'triggers.json': { version: 1, triggers: [
         { id: 'tf', lineId: 'l', kind: 'folder', name: 'Inbox', enabled: true, config: { path: 'C:/in' } },
         { id: 'tw', lineId: 'l', kind: 'webhook', name: 'Hook', config: {} },
+        // one with conditions keeps its real setting in `on` (routing/trigger-sources.js)
+        { id: 'tcond', lineId: 'l', kind: 'webhook', name: 'Paid orders', enabled: false, on: true, config: { conditions: [{ field: 'json.status', op: 'equals', value: 'paid' }] } },
+        { id: 'tcondoff', lineId: 'l', kind: 'webhook', name: 'Refunds', enabled: false, on: false, config: { conditions: [{ field: 'json.status', op: 'equals', value: 'refunded' }] } },
         { id: 'toff', lineId: 'l', kind: 'folder', name: 'Off', enabled: false, config: {} }] },
       'cron.jobs.json': { version: 1, jobs: [
         { id: 'sends', name: 'Sends', enabled: true, state: 'idle', finalization: { runId: 'r1', state: 'pending' } },
@@ -258,8 +261,8 @@ function craft(base, mutate) {
       A.eq(loop.held.stopReason, 'mine', label + 'a loop a person paused keeps their reason');
       A.eq(loop.over.state, 'done', label + 'a finished loop stays finished');
       for (const id of ['held', 'over']) A.ok(!has('loop', id), label + 'and is not listed: ' + id);
-      for (const row of read('triggers.json').triggers) A.eq(row.enabled, false, label + 'trigger off: ' + row.id);
-      A.ok(has('trigger', 'tf') && has('trigger', 'tw') && !has('trigger', 'toff'), label + 'triggers that were on are listed');
+      for (const row of read('triggers.json').triggers) A.ok(row.enabled === false && !row.on, label + 'trigger off: ' + row.id);
+      A.ok(has('trigger', 'tf') && has('trigger', 'tw') && has('trigger', 'tcond') && !has('trigger', 'tcondoff') && !has('trigger', 'toff'), label + 'triggers that were on are listed');
       const job = Object.fromEntries(read('cron.jobs.json').jobs.map(x => [x.id, x]));
       for (const id of ['sends', 'backlog']) {
         A.ok(job[id].enabled === false && job[id].state === 'paused', label + 'a routine with an unsent result is paused: ' + id);

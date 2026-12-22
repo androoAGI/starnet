@@ -355,10 +355,11 @@ function quietStore(rel, raw) {
   } else if (p === 'triggers.json') {
     if (!Array.isArray(doc.triggers)) return untouched;
     doc.triggers = doc.triggers.map((t, i) => {
-      if (!isObj(t) || t.enabled === false) return t;   // the store reads a missing flag as on
+      const set = isObj(t) && typeof t.on === 'boolean';   // its real setting when it has conditions (routing/trigger-sources.js)
+      if (!isObj(t) || (set ? t.on : t.enabled) === false) return t;   // the store reads a missing flag as on
       const id = safeId(t.id, 'trigger-' + i);
       rows.push({ kind: 'trigger', id, reason: 'Line trigger "' + name(t, id) + '" is off after a restore. Switching it on again only fires on what arrives after that.', fields: ['enabled'] });
-      return Object.assign({}, t, { enabled: false });
+      return Object.assign({}, t, { enabled: false }, set && { on: false });
     });
   } else if (p === 'cron.jobs.json') {
     if (!Array.isArray(doc.jobs)) return untouched;
