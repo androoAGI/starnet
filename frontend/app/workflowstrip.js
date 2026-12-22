@@ -433,8 +433,8 @@ const WorkflowStrip = (() => {
       rows.sort((a,b)=>Number(b.recent)-Number(a.recent));
       const held=ui.held?.(f)||[];
       const filter=scope()?btn('scope',allRooms?'This room':'All rooms'):'';
-      const head=matchKeys?'<div class="ws-toolbar">'+btn('home','‹ Work')+'<strong>Choose a workflow</strong></div>':
-        '<div class="ws-toolbar"><strong>'+esc(roomId?roomName(roomId):'All rooms')+'</strong>'+filter+
+      const head=matchKeys?'<div class="ws-toolbar ws-directory-toolbar">'+btn('home','‹ Work')+'<strong>Choose a workflow</strong></div>':
+        '<div class="ws-toolbar ws-directory-toolbar"><strong>'+esc(roomId?roomName(roomId):'All rooms')+'</strong>'+filter+
         btn('results','Results')+btn('new','+ New workflow','ws-primary')+'</div>';
       const planned=(ui.planned?.() || []).filter(t=>t.lane==='todo').length;
       const reviews=typeof LoopsReview==='undefined'?0:LoopsReview.waiting().reduce((n,l)=>n+l.count,0);
