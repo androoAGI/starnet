@@ -179,6 +179,41 @@ const plain = steps => steps.map(s => [s.agentId, s.brief]);
     assert.doesNotMatch(w.text(), /Unsaved/);
   }
 
+  // Undo in Build while the workflow runs: the end of the run does not hide that the steps changed, so the next save keeps the Undo
+  for (const running of [true, false]) {
+    const w = await start('save'), why = running ? 'during a run' : 'at rest';
+    await w.press('[data-pos="1"]');
+    await w.type('#ws-purpose', 'Polish it for customers.');
+    await w.saveIt();
+    let answer;
+    if (running) {
+      w.reply = url => url.includes('/api/routing/sample') ? new Promise(done => { answer = done; }) : null;
+      await w.press('▶ Run…');
+      await w.type('#ws-run-input', 'Notes of this week');
+      await w.press('[data-strip="start-run"]');
+      assert.ok(answer, 'the run is out');
+    }
+    assert.ok(w.st.undo().ok);
+    if (running) {
+      w.jobs.set('job1', { id: 'job1', line: w.key, text: 'x', status: 'delivered', startedAt: 1, endedAt: 2, output: 'Answer', streamId: 's',
+        runs: w.steps().map((s, i) => ({ agentId: s.agentId, runId: 'r' + i, dockId: s.id, reason: 'done' })).reverse() });
+      answer({ ok: true, jobId: 'job1', delivered: { reason: 'done' } });
+      await w.settle();
+      assert.equal(w.S.out, null, 'the run is over');
+    }
+    const edit = async () => { await w.press('[data-pos="0"]'); if (!w.$('#ws-purpose')) await w.press('[data-strip="instructions"]'); };
+    await edit();
+    await w.type('#ws-purpose', 'Five bullets.');
+    await w.press('Save changes');
+    assert.match(w.alert(), /This workflow changed\. Reopen it in Work\./, why);
+    assert.deepEqual(plain(w.steps()), TASKS.map(t => [t.aid, t.text]), why + ': the Undo stands');
+    await w.open();
+    await edit();
+    assert.equal(w.box(), 'Five bullets.');
+    await w.saveIt();
+    assert.deepEqual(plain(w.steps()), [['orion', 'Five bullets.'], ['luna', TASKS[1].text]], why);
+  }
+
   // which side wins, field by field
   {
     const line = (tasks, more = {}) => {

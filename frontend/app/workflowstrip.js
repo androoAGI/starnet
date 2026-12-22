@@ -353,8 +353,10 @@ const WorkflowStrip = (() => {
       if (sent && id) inboxes.delete(key);
       else if (sent) input.sent=false;
       if (R && key?.startsWith('wf_')) {
+        // Follow only what this finish changes. Steps that changed during the run (Undo in Build) still count as changed.
+        const row=()=>JSON.stringify(lineOf(floor(),key)?.route?.row), upToDate=d?.key===key && d.routeVersion===row();
         R.finish(floor().st,env().Pipeline,key);
-        if (d?.key===key && line()?.route) d.routeVersion=JSON.stringify(line().route.row);
+        if (upToDate) d.routeVersion=row();
         projection()?.finish(key);
         if (!id) {
           const l=lineOf(floor(),key);
