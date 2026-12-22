@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Glossary — StarNet Docs</title>
-<meta name="description" content="The StarNet vocabulary in plain English: agents, bays, belts, lines, filters, joiners, the dossier, memory, autonomy, the leash, the sidecar, and more.">
+<meta name="description" content="The StarNet vocabulary in plain English: agents, workstations, belts, lines, filters, joiners, the dossier, memory, autonomy, the leash, the sidecar, and more.">
 <link rel="canonical" href="https://starnetos.com/docs/glossary.html">
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <link rel="stylesheet" href="docs.css?v=20261210-dash">
@@ -97,18 +97,20 @@
   <dt>AGENT</dt><dd>One AI worker with a name, a class, a model, a desk, and its own memory. Every sprite on the floor is one. Runs are real model calls with real tools.</dd>
   <dt>OVERSEER</dt><dd>The first agent you create. It runs the station and recruits every agent after it. It can&rsquo;t be deleted.</dd>
   <dt>COMMANDER</dt><dd>You. The dossier the crew keeps on its commander is what &ldquo;it studies you&rdquo; means.</dd>
-  <dt>CLASS <span class="app">RECRUITMENT BAY</span></dt><dd>A head start, not a cage: a Researcher comes tuned for digging, an Engineer for code. 35 curated classes on the roster, a 20-deep <b>CLASS ARCHIVE</b>, plus any custom classes you build or save from an agent.</dd>
-  <dt>CREW</dt><dd>All your agents together. Gear you place is shared by the whole crew; only a computer is per agent.</dd>
-  <dt>SKIN</dt><dd>The character an agent wears. 53 to pick from, any class, changeable any time in the agent&rsquo;s CONFIG tab. Cosmetic only.</dd>
+  <dt>CLASS <span class="app">CREW &rsaquo; RECRUIT</span></dt><dd>A head start, not a cage: a Researcher comes tuned for digging, an Engineer for code. 35 curated classes on the roster, a 20-deep <b>CLASS ARCHIVE</b>, plus any custom classes you build or save from an agent.</dd>
+  <dt>CREW</dt><dd>All your agents together. Agents in the same room share its gear; on a conveyor line, each one also needs its own computer.</dd>
+  <dt>CREW ACCESS <span class="app">SYSTEM &rsaquo; SETTINGS &rsaquo; PERMISSIONS</span></dt><dd>One control for what every agent may do without asking: <b>CHECK WITH ME</b>, <b>LET IT WORK</b> or <b>FULL ACCESS</b>. Each crew member can have its own setting.</dd>
+  <dt>GROUP CHAT <span class="app">COMMS &rsaquo; + ADD AGENTS</span></dt><dd>One chat with several agents. The <b>lead</b> answers for the group unless you mention someone, or choose <b>Discussion</b> or <b>Independent</b>.</dd>
+  <dt>SKIN</dt><dd>The character an agent wears. 54 to pick from, any class, changeable any time under APPEARANCE on the agent&rsquo;s CONFIG tab. Cosmetic only.</dd>
   <dt>DELEGATION</dt><dd>One agent dispatching subtasks to crew it summons, then folding the results back. You watch the whole tree run on the floor.</dd>
 </dl>
 
 <h2 id="floor">The floor</h2>
 <dl class="gloss">
   <dt>STATION</dt><dd>Your whole world: rooms, hallways, decks, props, belts, and the crew inside it. Its layout is real configuration, not decoration.</dd>
-  <dt>REFIT <span class="app">BUILD &rsaquo; BUILD MODE</span></dt><dd>Build mode. Nine tools on keys <kbd>0</kbd>&ndash;<kbd>3</kbd> and <kbd>5</kbd>&ndash;<kbd>9</kbd>: select, room, hallway, surface, delete, props, belt, copy, conveyor lines. On the Conveyors tab, <kbd>1–8</kbd> pick conveyor pieces instead. Select also moves: drag a selected piece (or a selected room) to move it. Undo always works.</dd>
-  <dt>GEAR / PROP</dt><dd>A placed object. Some gear grants a real ability to the whole crew: <b>DISH</b> = WEB, <b>INTEL CAB</b> = FILES, <b>WORKBENCH</b> = TERMINAL, <b>CORE</b> = MEMORY, <b>STUDIO</b> = IMAGES, <b>CONSOLE</b> = COMPUTE. Place one of each and the station is fully powered.</dd>
-  <dt>BAY <span class="app">a desk</span></dt><dd>Where one agent sits. Every bay is another agent working in parallel. An agent&rsquo;s bay needs a computer in its room, or the floor says <b>NO COMPUTE</b>.</dd>
+  <dt>BUILD MODE <span class="app">BUILD, on the station view</span></dt><dd>Where you change the station. Nine tools on keys <kbd>0</kbd>&ndash;<kbd>3</kbd> and <kbd>5</kbd>&ndash;<kbd>9</kbd>: select, room, hallway, surface, delete, props, belt, copy, conveyor lines. On the Conveyors tab, <kbd>1–8</kbd> pick conveyor pieces instead. Select also moves: drag a selected piece (or a selected room) to move it. Undo always works.</dd>
+  <dt>GEAR / PROP</dt><dd>A placed object. Some gear grants a real ability to the agents in its room: <b>DISH</b> = WEB, <b>INTEL CAB</b> = FILES, <b>WORKBENCH</b> = TERMINAL, <b>CORE</b> = MEMORY, <b>STUDIO</b> = IMAGES, <b>CONSOLE</b> = COMPUTE. One of each per room is enough. <b>VIEW ACCESS</b> in an agent&rsquo;s dossier shows what it can use now.</dd>
+  <dt>WORKSTATION <span class="app">also called a bay</span></dt><dd>Where one agent does one step of a conveyor line: the incoming belt brings the job, the outgoing belt carries the result on. The agent needs its own computer in that room, or the floor says <b>NO COMPUTE</b>.</dd>
   <dt>COMMS</dt><dd>The chat panel where you direct the station and where every beat &mdash; rate the work, keep this memory, confirm this quest &mdash; arrives.</dd>
   <dt>TRUTHFUL TELEMETRY</dt><dd>The station&rsquo;s core law: it never shows state the harness can&rsquo;t prove. A lit desk is a live run; the timer is the real one; a dark belt really won&rsquo;t run.</dd>
 </dl>
@@ -116,9 +118,9 @@
 <h2 id="belts">Belts and lines</h2>
 <dl class="gloss">
   <dt>BELT</dt><dd>The path work takes across the floor. Drag one machine onto the next, or use BELT to click one machine then another. Lit means &ldquo;this will run&rdquo;; dark means something is missing.</dd>
-  <dt>LINE</dt><dd>A whole job&rsquo;s route from front door to out tray: machines plus the belts between them. Every line has a budget ($2.00 per job unless you raise it).</dd>
+  <dt>LINE</dt><dd>A whole job&rsquo;s route from front door to out tray: machines plus the belts between them. Every line has a budget ($2.00 per job unless you change it).</dd>
   <dt>BOX <span class="app">WORK ITEM</span></dt><dd>One job in transit. When you see a box move, an agent is really working right then. The app&rsquo;s tooltips call it a work item.</dd>
-  <dt>INBOX <span class="app">the front door</span></dt><dd>Where outside work &mdash; a routine, a message from a paired chat &mdash; enters and drops onto a belt. Its card holds the line&rsquo;s name and budget. COMMS orders skip it and land at the agent&rsquo;s bay.</dd>
+  <dt>INBOX <span class="app">the front door</span></dt><dd>Where outside work &mdash; a schedule, a new file, an email, a message from a paired chat &mdash; enters and drops onto a belt. Its card holds the line&rsquo;s name and budget. An order you give in COMMS skips it and goes straight to that agent.</dd>
   <dt>OUTBOX <span class="app">the out tray</span></dt><dd>Where finished work leaves the line. Click it to read and rate finished runs. With SEND TO, each job that finishes cleanly here starts a separate job on another line; one that can’t go is marked NOT sent on, with the reason.</dd><dt>SEND TO</dt><dd>An OUTBOX’s onward destination: another line’s INBOX. Drag the OUTBOX onto it, or choose it in the Workflow panel. The target runs its own job with its own crew and budget. Choose NOWHERE to stop sending. Circles are refused; no belt leaves an OUTBOX.</dd>
   <dt>FILTER <span class="app">a signpost</span></dt><dd>Reads each job&rsquo;s text and sends it down a lane: CODE, RESEARCH, or EVERYTHING ELSE. Never drops work. Needs a default lane.</dd>
   <dt>SPLITTER</dt><dd>Fans work across its lanes. Click it and pick in the Workflow panel: COPY TO EACH (every lane gets the same job; a JOINER combines the results), SPLIT THE JOB (each lane gets only its own part; a JOINER puts them back together), or TAKE TURNS (each job goes down one lane; a MERGER passes it on).</dd>
@@ -133,46 +135,48 @@
 <h2 id="work">Work</h2>
 <dl class="gloss">
   <dt>RUN</dt><dd>One agent doing one job: a real model call with real tools, a real timer, and a real cost line in the ledger.</dd>
-  <dt>DELIVERY</dt><dd>What a run produced &mdash; a file, a report, a reply. Lands in the OUTBOX or in COMMS for you to read and rate.</dd>
-  <dt>RATE THE WORK</dt><dd>The beat after any run that did real work: <b>&#9650; nailed it</b> mints XP; <b>&#9670; close</b> and <b>&#9660; missed</b> are noted with no XP and no penalty.</dd>
-  <dt>RECIPE <span class="app">WORK &rsaquo; MY WORK &rsaquo; RECIPES</span></dt><dd>WHAT to run: a ready-made job with a small form. 45 built in; save your own.</dd>
-  <dt>ROUTINE <span class="app">WORK &rsaquo; AUTOMATE &rsaquo; SCHEDULES</span></dt><dd>WHEN it runs: a job on a schedule. Runs a whole line only when started from that line&rsquo;s INBOX. Only fires while scheduling is enabled.</dd>
-  <dt>SKILL <span class="app">BUILD &rsaquo; CONNECT &rsaquo; ABILITIES</span></dt><dd>HOW to do it: a procedure an agent consults mid-task when the work matches. 74 built in, more written by agents themselves or installed from a SKILL.md you inspected.</dd>
-  <dt>TASKS</dt><dd>Where live work sits &mdash; the queue you can see.</dd>
+  <dt>WORKFLOW <span class="app">WORK</span></dt><dd>One or more steps, each done by an agent, from the <b>Inbox</b> to the <b>Outbox</b>. Build it as a list of steps in WORK, or as a conveyor line on the floor.</dd>
+  <dt>DELIVERY</dt><dd>What a run produced &mdash; a file, a report, a reply. Files are kept in <b>WORK &rsaquo; RESULTS</b>; away runs and workflow jobs wait there under <b>TO REVIEW</b>. You rate a chat in COMMS.</dd>
+  <dt>RATE THE WORK</dt><dd>The beat after any run that did real work: thumbs up (<b>nailed it</b>) earns XP; thumbs down (<b>missed</b>) is noted, with no XP and no penalty.</dd>
+  <dt>RECIPE <span class="app">WORK &rsaquo; TEMPLATES &rsaquo; TASK LIBRARY</span></dt><dd>WHAT to run: a ready-made job with a small form. 45 built in; save your own.</dd>
+  <dt>SCHEDULE <span class="app">WORK &rsaquo; AUTOMATIONS &rsaquo; SCHEDULES</span></dt><dd>WHEN it runs: a job at the times you choose, done by one agent or by a whole workflow. It only runs while scheduling is on and StarNet is open. Some places still call it a routine.</dd>
+  <dt>UNTIL COMPLETE <span class="app">WORK &rsaquo; AUTOMATIONS</span></dt><dd>One agent works toward a goal, pass after pass, until the stopping rule you chose is met or its daily limit is spent.</dd>
+  <dt>SKILL <span class="app">CONNECT &rsaquo; ABILITIES &rsaquo; SKILLS</span></dt><dd>HOW to do it: a procedure an agent consults mid-task when the work matches. 74 built in, more written by agents themselves or installed from a SKILL.md you inspected.</dd>
+  <dt>TASKS <span class="app">WORK &rsaquo; TASKS</span></dt><dd>Where live work sits &mdash; the queue you can see.</dd>
 </dl>
 
 <h2 id="learning">Learning</h2>
 <dl class="gloss">
   <dt>DOSSIER <span class="app">CREW &rsaquo; YOU</span></dt><dd>What the station has learned about you, in nine dimensions (identity, stack, goals, working style, standing orders, pain points, ambitions, people, schedule). Every agent&rsquo;s briefing folds it in. Local-first; pin, edit, or forget anything.</dd>
   <dt>BELIEF</dt><dd>One thing the dossier holds, traced to where it came from. Proposed after runs; you <b>Keep</b>, <b>Edit</b>, or <b>Discard</b>.</dd>
-  <dt>MEMORY CORE <span class="app">AGENT DOSSIER &rsaquo; MEMORY</span></dt><dd>An agent&rsquo;s own long-term notebook. Each memory traces to the run that earned it. Trust grows with use and halves every 30 days unused; low trust is de-weighted, never silently dropped.</dd>
-  <dt>XP / LEVEL</dt><dd>Minted only by your <b>nailed it</b> verdict. Levels record what shipped and gate nothing. Level 2 at 50 XP, 5 at 500, 10 at 2,250.</dd>
-  <dt>QUEST LOG</dt><dd>Your goals broken into 3&ndash;5 milestones, advanced only by real completed work. <b>&#9670; YOU ARE HERE</b> marks the open step.</dd>
+  <dt>MEMORY CORE <span class="app">CREW &rsaquo; AGENTS &rsaquo; MEMORY</span></dt><dd>An agent&rsquo;s own long-term notebook. Each memory traces to the run that earned it. Trust grows with use and halves every 30 days unused; low trust is de-weighted, never silently dropped.</dd>
+  <dt>XP / LEVEL</dt><dd>Comes only from you: a <b>nailed it</b> rating, or a memory from an agent that you keep or edit. Levels record what shipped and gate nothing. Level 2 at 50 XP, 5 at 500, 10 at 2,250.</dd>
+  <dt>QUEST LOG <span class="app">CREW &rsaquo; QUESTS</span></dt><dd>Your goals broken into a few steps, moved on only by finished work or by a step you say you did yourself. <b>YOU ARE HERE</b> marks the open step.</dd>
   <dt>RECOMMENDER</dt><dd>Suggests one thing at a time &mdash; a recipe, a class, a bespoke specialist &mdash; and only with evidence. A suggestion that can&rsquo;t say why is dropped.</dd>
 </dl>
 
 <h2 id="autonomy">Autonomy</h2>
 <dl class="gloss">
-  <dt>AUTONOMY <span class="app">WHILE YOU&rsquo;RE AWAY</span></dt><dd>The station choosing a small grounded job while you&rsquo;re away (30 minutes idle), about every 45 minutes, inside your leash. Off by default.</dd>
+  <dt>AUTONOMY <span class="app">SYSTEM &rsaquo; SETTINGS &rsaquo; AUTONOMY</span></dt><dd>The station choosing a small grounded job while you&rsquo;re away (30 minutes idle), about every 45 minutes, inside your limits. It does this only when you choose <b>SMALL JOBS</b> or <b>FREE</b>.</dd>
   <dt>ON ITS OWN</dt><dd>What it does while you are away. <b>WAIT</b> &middot; <b>SUGGEST</b> (default) &middot; <b>SMALL JOBS</b> &middot; <b>FREE</b>.</dd>
   <dt>REACH</dt><dd>How far an unattended action may go. <b>OBSERVE</b> (read only) &middot; <b>LOCAL ONLY</b> (default; nothing leaves the machine) &middot; <b>SEND &amp; PUBLISH</b>.</dd>
-  <dt>PACE / LEASH</dt><dd>How many unattended jobs per day: LIGHT 1, STANDARD 3 (default), BUSY 6, MAX 12.</dd>
-  <dt>MORNING REPORT</dt><dd>What COMMS prints when you return: what fired, what was skipped and why, drafts to review. Every line maps to a real record.</dd>
-  <dt>DECISION LEDGER <span class="app">RECENT DECISIONS</span></dt><dd>An append-only trail of every autonomous fire, skip, and defer with the gate that decided it.</dd>
-  <dt>BUDGET</dt><dd>Hard USD caps &mdash; per run, per agent, per day, global &mdash; enforced against the real ledger, on top of each line&rsquo;s own budget.</dd>
+  <dt>JOBS PER DAY</dt><dd>How many jobs it may start on its own in a day: 1, 3 (default), 6 or 12.</dd>
+  <dt>MORNING REPORT <span class="app">LAST REPORT</span></dt><dd>What COMMS prints when you return: what ran, what was skipped and why, drafts to review. Every line maps to a real record.</dd>
+  <dt>DECISION LEDGER <span class="app">RECENT DECISIONS</span></dt><dd>An append-only trail of every job the station started, skipped or put off on its own, with the rule that decided it.</dd>
+  <dt>BUDGET <span class="app">SYSTEM &rsaquo; SETTINGS &rsaquo; USAGE</span></dt><dd>Hard USD caps &mdash; per run, per agent, per day, global &mdash; enforced against the real ledger, on top of each line&rsquo;s own budget.</dd>
 </dl>
 
 <h2 id="plumbing">Plumbing</h2>
 <dl class="gloss">
-  <dt>SIDECAR</dt><dd>The small local server that does the actual work, on <code>127.0.0.1</code>. The app window talks to it. It reaches a StarNet server only for the Skill Market, Remote, and StarNet credits.</dd>
-  <dt>WORKSPACE</dt><dd>Where your station state lives on disk: transcripts, memory, ledgers, routines. On Windows under <code>%APPDATA%\ai.skynet.harness</code>; on macOS under <code>~/Library/Application Support/ai.skynet.harness</code>.</dd>
-  <dt>PROVIDER</dt><dd>Who runs the model. Eighteen supported, OpenRouter by default; four sign in with no key; Ollama is free and fully local. <b>STARNET</b> is the optional prepaid one.</dd>
+  <dt>SIDECAR</dt><dd>The small local server that does the actual work, on <code>127.0.0.1</code>. The app window talks to it. It reaches a StarNet server only for the Skill Market, the ratings in the model list, Remote, and StarNet credits.</dd>
+  <dt>WORKSPACE</dt><dd>Where your station state lives on disk: transcripts, memory, ledgers, schedules. On Windows under <code>%APPDATA%\ai.skynet.harness</code>; on macOS under <code>~/Library/Application Support/ai.skynet.harness</code>.</dd>
+  <dt>PROVIDER <span class="app">SYSTEM &rsaquo; SETTINGS &rsaquo; AI &amp; MODELS</span></dt><dd>Who runs the model. Nineteen supported; five of them use a sign-in instead of a key, and Ollama runs models on your own computer. <b>STARNET</b> credits are the optional prepaid choice.</dd>
   <dt>BYOK</dt><dd>Bring your own key. Your key, your provider&rsquo;s bill, real cost shown per run. No markup.</dd>
   <dt>LEDGER</dt><dd>The append-only record of every run&rsquo;s true spend. What the cost readouts are read from.</dd>
   <dt>CHANNEL</dt><dd>A paired chat app &mdash; Telegram, Discord, Slack, Matrix, Signal &mdash; where your agents appear as contacts and take orders.</dd>
   <dt>OWNER PAIRING</dt><dd>Every channel: a one-time 10-minute code you send the bot as <code>/pair</code>, so the first stranger to message it doesn&rsquo;t own it.</dd>
   <dt>CONNECTOR / MCP</dt><dd>A way to plug in an outside service (Gmail, a calendar, a docs tool) or to let another harness drive your station. Granted explicitly, never assumed.</dd>
-  <dt>SERVICE KEYS <span class="app">CONNECTED &rsaquo; API KEYS</span></dt><dd>Keys for the services your agents call &mdash; kept locally, separate from your model provider key.</dd>
+  <dt>SERVICE KEYS <span class="app">CONNECT &rsaquo; ABILITIES &rsaquo; CONNECTED</span></dt><dd>Keys for the services your agents call &mdash; kept locally, separate from your model provider key.</dd>
   <dt>LIVE VOICE</dt><dd>Hands-free talking to the station on a speech engine built into the app. No key, no account, your voice never leaves the machine.</dd>
 </dl>
 <nav class="doc-pager" aria-label="More in Troubleshooting &amp; help"><a class="pg prev" href="shortcuts.html"><span class="pg-k">&larr; PREVIOUS</span><span class="pg-t">Keyboard shortcuts</span></a><a class="pg next" href="index.html#help"><span class="pg-k">Explore this topic &rarr;</span><span class="pg-t">Troubleshooting &amp; help</span></a></nav>
