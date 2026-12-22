@@ -12338,6 +12338,8 @@ const Chat = (() => {
       const stoppedHere = interrupted.has(ws.id);   // read before it is consumed: a join this reply asked for is dropped on a stop
       interrupted.delete(ws.id);   // consume the stop flag (whether or not it fired)
       stopSource.delete(ws.id);
+      // a line of this run this page still holds goes by itself (settleSentNow, reconcileSentNow say so): "send it as a new message" is only for the others
+      if (runNotice) runNotice = SteeringMessage.unreadLeft(runNotice, (sentNow.get(ws.id) || []).filter(n => n.runId === thisRunId && !n.landed).length);
       if (runNotice) stationNotice(ws, runNotice, thisRunId);
       Channels.end(ws.id);
       if (thisRunId) { if (streamLost || interruptedStreams.has(ws.id)) releaseSentNow(ws.id, thisRunId, acc); else settleSentNow(ws.id, thisRunId, acc); }   // SEND NOW lines this run took are settled with it; one it never read goes next (a STOP already gave back the unread ones). A stream that DIED cannot know what its run read: it lets go of them and the station decides

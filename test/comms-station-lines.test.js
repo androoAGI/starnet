@@ -68,6 +68,24 @@ async function answer(run, notes, unread) {
     A.eq(p.errors, [], 'nothing threw');
   }
 
+  /* ---- …but a message you typed here goes by itself when the run never read it: nobody is told to send it again ---- */
+  for (const [how, notes, left, late] of [
+    ['yours alone', ['in French please'], []],
+    ['its answer still on the way when the run ends', ['in French please'], [], true],
+    ['yours and one from elsewhere', ['in French please', 'from the phone'], ['SYSTEM1 steering note arrived as this run was ending and was NOT applied — send it as a new message.']],
+    ['yours and two from elsewhere', ['in French please', 'from the phone', 'and again'], ['SYSTEM' + NOTICE]]
+  ]) {
+    let p = await open(); const w = p.chat('Report', 'mira'); await p.go(w);
+    await p.send('write the report'); const run = last(p), free = late && p.station.hold('/api/run/steer');
+    await p.send('in French please');
+    await answer(run, notes, true); if (free) await free(); await settle();
+    const typed = () => p.station.runs.filter(r => r.chat && r.said === 'in French please').length, told = () => words(p).filter(l => /steering note/.test(l));
+    A.eq([typed(), p.box(), told()], [1, '', left], how + ': it has gone as the next message, once, and the line speaks of the others only');
+    await last(p).end('Voici.'); p = await p.reopen(); await p.go(w.id);
+    A.eq([told(), words(p).filter(l => l === 'COMMANDER in French please').length], [left, 1], how + ': the same after StarNet is opened again');
+    A.eq(p.errors, [], 'nothing threw');
+  }
+
   /* ---- a background process ended while the agent worked: the station told the agent, you did not ---- */
   {
     let p = await open(); const w = p.chat('Build', 'mira');
