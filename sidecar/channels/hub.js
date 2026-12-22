@@ -1856,9 +1856,10 @@
         const who = (liveRun && liveRun.outside) || '';
         const turn = nextTurn.join(chatId, { ids: inboxIds, messageId: msg.messageId, edited: msg.edited === true, text: msg.text,
           run: inPlace => processInbound(inPlace ? Object.assign({}, msg, { edited: false }) : msg, Object.assign({}, intake, { turnFor: { agentId, who } })) });
-        // the answer still to come belongs where ITS message was sent (a group's topic, the message quoted), so the route goes back to it
-        deliver(chatId, NextTurn.waiting(who, !!liveRun && liveRun.awaitingConsent > 0), liveRun ? liveRun.runId : '', 'command').catch(swallow('channels.hub.nextTurn.ack'))
-          .then(() => { if (liveRun && inflight.get(chatId) === liveRun) noteRoute(liveRun.msg, true); });
+        // the answer still to come belongs where ITS message was sent (a group's topic, the message quoted), so the route goes back to it, at
+        // once: the job may end while this line, which names its own place, is being sent
+        delivery.sayAt(msg, NextTurn.waiting(who, !!liveRun && liveRun.awaitingConsent > 0), liveRun ? liveRun.runId : '').catch(swallow('channels.hub.nextTurn.ack'));
+        if (liveRun) noteRoute(liveRun.msg, true);
         return turn;
       }
       const workIntent = beginWork(chatId);

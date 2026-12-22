@@ -4,7 +4,7 @@
    Moved out of channels/hub.js (channel-delivery-ledger, S1), then rebuilt on the DELIVERY LEDGER (S2,
    channels/delivery-ledger.js). One per hub, built by makeChannelHub over the hub's own seams:
 
-     makeHubDelivery(ctx) -> { deliver, onInbound, receive, inboxId, withInbox, inboxIdsOf, recoverInbox, activeInbox, markAttempt,
+     makeHubDelivery(ctx) -> { deliver, sayAt, onInbound, receive, inboxId, withInbox, inboxIdsOf, recoverInbox, activeInbox, markAttempt,
                                held, keepForUpdate, settleNow, writable, settleWithNotice, stamp, askOpened, dropBacklog, chatBack, up,
                                drain, close, notModified, ledger }
        ctx = { channel, store, send, editMessage, deleteMessage, scrubHostPaths, maxMessageLength, routeOpts, noteHeard?, forgetThread,
@@ -308,10 +308,14 @@ function makeHubDelivery(ctx) {
     if (typeof c.noteHeard === 'function' && msg.edited !== true) c.noteHeard(msg);   // so a correction of a kept message is not taken for one of an old message
     if (toldKept.has(chatId)) return Promise.resolve();
     toldKept.add(chatId);
+    return sayAt(msg, KEPT_NOTICE, '').then(() => undefined).catch(swallow('channels.hub.update.kept'));
+  }
+  // a line about one message goes where that message was sent, whatever the chat's route is by the time the lane lets it go
+  function sayAt(msg, text, runId) {
     const route = {};
     if (msg.threadId != null && msg.threadId !== '') route.threadId = String(msg.threadId);
     if (msg.chatType === 'group' && msg.messageId != null && msg.messageId !== '') route.replyTo = String(msg.messageId);
-    return deliverNow(chatId, KEPT_NOTICE, '', 'command', undefined, undefined, '', route).then(() => undefined).catch(swallow('channels.hub.update.kept'));
+    return deliverNow(String(msg.chatId), text, runId, 'command', undefined, undefined, '', route);
   }
   // A message past its intake when the wait began: its receipts go back to waiting and the caller does nothing more with it. -> the
   // notice's promise, or null when nothing holds it. untried: its run was refused before it began, so its attempt mark goes too.
@@ -474,7 +478,7 @@ function makeHubDelivery(ctx) {
     if (ownLedger) ledger.close();
   }
 
-  return { deliver, onInbound, receive, inboxId, withInbox, inboxIdsOf, recoverInbox, activeInbox, markAttempt, held, keepForUpdate, settleNow, writable, settleWithNotice,
+  return { deliver, sayAt, onInbound, receive, inboxId, withInbox, inboxIdsOf, recoverInbox, activeInbox, markAttempt, held, keepForUpdate, settleNow, writable, settleWithNotice,
     stamp, askOpened, dropBacklog, chatBack, up, drain, close, notModified, ledger, editState, admitEdit, editReady };
 }
 

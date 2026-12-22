@@ -253,6 +253,19 @@ const asked = p => p.runs.map(r => r.asked);
     p.hub.close();
   }
 
+  {
+    // the job ends while the line saying "it waits" is still on its way
+    const out = []; let land = null;
+    const p = boot(memFs(), { hub: { send: async (chatId, text, o) => { out.push([text, (o || {}).threadId, (o || {}).replyTo]); if (text === WAITS) await new Promise(r => { land = r; }); return { ok: true, messageId: 'm' + out.length }; } } });
+    const say = (text, userId, threadId, id) => ({ chatId: '-100', chatType: 'group', userId, text, messageId: id, threadId, ts: 1 });
+    p.hub.onInbound(say('push the site', 'ana', '7', '700')); await waitFor(() => p.runs.length === 1, 'the job');
+    p.hub.onInbound(say('also tweet it', 'ben', '8', '800')); await waitFor(() => land, 'the line is on its way');
+    p.runs[0].end('Live.'); await waitFor(() => p.runs.length === 2, 'the follow-up');
+    land(); await quiet(); p.runs[1].end('Tweeted.'); await waitFor(() => out.length === 3, 'both answers');
+    A.eq(out, [[WAITS, '8', '800'], ['Live.', '7', '700'], ['Tweeted.', '8', '800']], 'E: also when the job ends while the line about the wait is still being sent');
+    p.hub.close();
+  }
+
   // ---- F. another agent ----
   {
     const p = boot(memFs());
