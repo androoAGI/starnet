@@ -483,6 +483,7 @@
     function repaintAccess(jobs) {
       const byId = new Map(jobs.map(j => [j.id, j]));
       const view = document.createElement('div');
+      drawn.clear();
       for (const el of listEl.querySelectorAll('.mc-row')) {
         const job = byId.get(el.dataset.id);
         if (!job) {
@@ -496,20 +497,29 @@
       }
     }
     /* A SCHEDULE THAT STARTS OR ENDS WHILE THIS WINDOW IS OPEN shows on its row (it said "scheduled, never run" until someone reopened
-       the window). Only the facts above a row's keys, and which keys it has: an open MANAGE, an editor, a history or a key waiting for its
-       second press stays exactly as it is. */
+       the window). Only a row that changed, and in it the facts above its keys and the keys themselves (what a key says and what it does are
+       always from the same read): an open MANAGE, an editor, a history or a key waiting for its second press stays exactly as it is. */
+    const drawn = new Map();   // schedule id -> the row it was last drawn from
     function repaintFacts(jobs) {
       const byId = new Map(jobs.map(j => [j.id, j]));
       const view = document.createElement('div');
       for (const el of listEl.querySelectorAll('.mc-row')) {
-        const job = byId.get(el.dataset.id);
-        if (!job) continue;
-        view.innerHTML = row(job);
+        const job = byId.get(el.dataset.id), html = job && row(job);
+        if (!job || drawn.get(job.id) === html || (U.selecting && U.selecting(el))) continue;
+        drawn.set(job.id, html);
+        view.innerHTML = html;
         const next = view.querySelector('.mc-row'), acts = el.querySelector('.mc-acts'), nextActs = next.querySelector('.mc-acts');
         el.dataset.on = next.dataset.on;
         for (const act of ['run', 'history', 'toggle']) {
           const key = acts.querySelector('button[data-act="' + act + '"]'), want = nextActs.querySelector('button[data-act="' + act + '"]');
-          if (key && !want) key.remove(); else if (key && key.disabled !== want.disabled) key.replaceWith(want);
+          if (key && key.textContent.startsWith('…')) continue;   // pressed, and still working on it
+          if (key && !want) key.remove();
+          else if (!key && want) acts.querySelector('button[data-act="run"]').after(want);
+          else if (key && (key.disabled !== want.disabled || key.textContent !== want.textContent)) { const held = document.activeElement === key; key.replaceWith(want); if (held) want.focus({ preventScroll: true }); }
+        }
+        for (const part of ['.rt-access', '.rt-image-access']) {
+          const was = acts.querySelector(part), now = nextActs.querySelector(part);
+          if (was.textContent !== now.textContent && !was.querySelector('[data-armed]')) was.replaceWith(now);
         }
         while (el.firstElementChild !== acts) el.firstElementChild.remove();
         while (next.firstElementChild !== nextActs) el.insertBefore(next.firstElementChild, acts);
@@ -517,27 +527,34 @@
     }
     // what a full paint shows beyond the rows: the switch, the stop, the storage, and which schedules there are
     const paintKey = j => JSON.stringify([!!j.enabled, !!j.halted, !!j.degraded, !!(j.scheduler && j.scheduler.held), j.jobs.map(x => x.id)]);
-    let painted = '', shown = false, stopLive = null;
+    const working = () => !!listEl.querySelector('.rt-edit, .rt-resched, .rt-hist, .rt-manage[open]') || !!(U.selecting && U.selecting(listEl));
+    let painted = '', shown = false, stopLive = null, rereading = false;
     function onLive(snap) {
-      if (!listEl.isConnected) { if (shown && stopLive) { stopLive(); U.bus.off('cron.fire', reread); U.bus.off('cron.result', reread); stopLive = null; } return; }
+      if (!listEl.isConnected) { if (shown && stopLive) { stopLive(); stopLive = null; } return; }
       shown = true;
       const j = snap && !snap.error && snap.data;
       if (!j || fullRead) return;   // a full paint is on its way with a newer read
-      if (paintKey(j) !== painted && !listEl.querySelector('.rt-edit, .rt-resched, .rt-hist, .rt-manage[open]')) { refresh(); return; }
+      if (paintKey(j) !== painted && !working()) { refresh(false, true); return; }
       listedJobs = j.jobs;
       repaintFacts(j.jobs);
     }
-    function reread() { if (listEl.isConnected) QuerySpine.refresh('cron').catch(() => {}); else onLive(null); }
+    // a read that set out before the event would answer with the time before it: it is superseded, not shared
+    function reread() {
+      if (QuerySpine.state('cron').pending) QuerySpine.invalidate('cron');
+      rereading = true;
+      QuerySpine.refresh('cron').catch(() => {}).then(() => { rereading = false; });
+    }
     if (typeof QuerySpine !== 'undefined' && QuerySpine.subscribe) {
       stopLive = QuerySpine.subscribe('cron', onLive, { immediate: false, refresh: false });
-      U.bus.on('cron.fire', reread); U.bus.on('cron.result', reread);
+      if (U.follow) U.follow(listEl, ['cron.fire', 'cron.result'], reread, () => rereading || fullRead);
     }
-    let refreshId = 0, fullRead = false;
+    let refreshId = 0, fullRead = false, asked = false;
     listEl.addEventListener('starnet:roster-saved', () => {
       if (fullRead || listedJobs.some(j => !j.noAgent && j.unattendedGrants?.length)) refresh(true);
     });
-    async function refresh(accessOnly = false) {
-      if (!accessOnly) fullRead = true;   // a pending full paint must survive a newer read
+    // `quiet` = the station changed by itself: such a paint never lands on an editor opened meanwhile, and a failed one says nothing
+    async function refresh(accessOnly = false, quiet = false) {
+      if (!accessOnly) { fullRead = true; if (!quiet) asked = true; }   // a pending full paint must survive a newer read
       const id = ++refreshId;
       try {
         // A pending widget poll may predate a station pause or scheduling edit.
@@ -551,7 +568,9 @@
         const jobs = (j && j.jobs) || [];
         if (!fullRead) { repaintAccess(jobs); return; }
         listedJobs = jobs;
+        if (!asked && working()) { repaintFacts(jobs); return; }
         painted = paintKey(Object.assign({}, j, { jobs }));
+        const at = document.activeElement, atRow = at && listEl.contains(at) && at.closest('.mc-row'), atKey = at && (at.id === 'rt-arm' ? '#rt-arm' : atRow && at.dataset.act);
         scheduleLines = jobs.some(job => job?.runsLine) ? startLines() : [];
         // the live cronArmed — feeds the create-confirm's honest arm-state line. A HALTED scheduler is not armed no
         // matter what the intent flag says, or the create-confirm promises a fire that an E-STOP is holding down.
@@ -628,22 +647,26 @@
           } catch (_) { notify('could not reach the station — scheduling was not changed', 'warn'); sfx('bad'); }
           refresh();   // re-render the badge from the authoritative GET /api/cron enabled
         });
-        if (jobs.length) { listEl.innerHTML = jobs.map((j, i) => row(j).replace('<div class="mc-row"', '<div class="mc-row" style="--ci:' + i + '"')).join(''); }
+        drawn.clear();
+        if (jobs.length) { listEl.innerHTML = jobs.map((j, i) => (drawn.set(j.id, row(j)), drawn.get(j.id)).replace('<div class="mc-row"', '<div class="mc-row" style="--ci:' + i + '"')).join(''); }
         else {
           listEl.innerHTML = '<div class="empty-state"><span class="es-glyph" aria-hidden="true">' +
             (typeof RailIcons !== 'undefined' ? RailIcons.svg('clock') : '◷') + '</span>' +
             '<b>NO SCHEDULED JOBS YET</b><span>Try a daily briefing or a weekly recap.</span></div>';
         }
         positionOut();   // re-slot a live RUN NOW result under its row after the list re-renders (P0 #11)
+        if (atKey === '#rt-arm') gateEl.querySelector(atKey)?.focus({ preventScroll: true });
+        else if (atKey) Array.from(listEl.querySelectorAll('.mc-row')).find(r => r.dataset.id === atRow.dataset.id)?.querySelector('button[data-act="' + atKey + '"]')?.focus({ preventScroll: true });
       } catch (_) {
         if (id !== refreshId) return;
         if (!fullRead) { repaintAccess([]); return; }
+        if (!asked) return;
         schedulerArmed = false;
         listedJobs = []; painted = '';
         const createState = body.querySelector('#rt-create-state');
         if (createState) createState.textContent = 'Scheduling status could not be checked. Reconnect to the station before relying on an automatic run.';
         listEl.innerHTML = '<div class="mc-detail">sidecar offline — start it to manage routines.</div>';
-      } finally { if (id === refreshId) fullRead = false; }
+      } finally { if (id === refreshId) fullRead = asked = false; }
     }
 
     // SELF-INITIATION: the agent reasons out a few standing-job proposals from the dossier, the Commander approves

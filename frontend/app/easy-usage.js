@@ -117,18 +117,21 @@ const EasyUsage = (() => {
         : 'Usage history is unavailable right now.') + '</p>';
       return null;
     }
+    const held = typeof document !== 'undefined' && document.activeElement, key = held && held.getAttribute && host.contains && host.contains(held) ? held.getAttribute('data-uh') : null;
     host.innerHTML = html(m);
     host.querySelectorAll('[data-uh]').forEach(b => b.addEventListener('click', () => { metric = b.getAttribute('data-uh'); draw(host, host._usage); }));
+    if (key) Array.from(host.querySelectorAll('[data-uh]')).find(b => b.getAttribute('data-uh') === key)?.focus({ preventScroll: true });
     return m;
   }
-  function mount(host) {
+  // `quiet` = a run ended while the page was open: a read that fails then leaves the calendar that is there
+  function mount(host, quiet) {
     if (!host || typeof Harness === 'undefined' || !Harness.api) return null;
     if (!host._usage) host.innerHTML = '<p class="mc-hint dim">reading usage…</p>';
     // only the NEWEST read of a board may draw: the page reads again with every spend read, so two reads can overlap (a
     // refresh and a SETTLE), and an older answer that lands late must not replace the newer calendar or blank it
     const seq = host._readSeq = (host._readSeq || 0) + 1;
     const newest = fn => v => (host._readSeq === seq ? fn(v) : null);
-    return Harness.api.get('/api/usage/days?days=' + (WEEKS * 7)).then(newest(p => draw(host, p))).catch(newest(() => draw(host, null)));
+    return Harness.api.get('/api/usage/days?days=' + (WEEKS * 7)).then(newest(p => draw(host, p))).catch(newest(() => (quiet && host._usage ? null : draw(host, null))));
   }
   return { model, mount, draw, levelOf, tipOf, unknownWords, WEEKS };
 })();

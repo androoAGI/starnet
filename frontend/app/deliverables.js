@@ -566,7 +566,7 @@
         ArmConfirm.wire(shown, {
           armedLabel: 'CLEAR THEM — SURE?',
           onArm: () => say('Clears every deliverable in this view out of the library (anything still waiting for a decision stays). The files stay on disk, and UNDO brings them back. Click again to confirm.'),
-          onDisarm: () => { shown.textContent = clearShownLabel(); restoreMsg(); catchUp(); },
+          onDisarm: () => { shown.textContent = clearShownLabel(); restoreMsg(); },
           onConfirm: () => clearRows(runFilter ? { ids: rows.map(r => r.id) } : { filter: curFilter() }, shown)
         });
       }
@@ -580,7 +580,7 @@
         ArmConfirm.wire(btn, {
           armedLabel: 'CLEAR ' + bucket + ' — SURE?',
           onArm: () => say('Clears everything under ' + bucket + ' in this view out of the library. The files stay on disk, and UNDO brings them back. Click again to confirm.'),
-          onDisarm: () => { restoreMsg(); catchUp(); },
+          onDisarm: restoreMsg,
           onConfirm: () => {
             const now = Date.now();
             return clearRows(runFilter ? { ids: rows.filter(r => bucketOf(Number(r.createdAt) || 0, now) === bucket).map(r => r.id) }
@@ -617,33 +617,27 @@
         ArmConfirm.wire(b, {
           armedLabel: 'DISCARD — SURE?',
           onArm: () => say('Discarding “' + (r.title || 'this output') + '” also removes its Workshop files permanently. Click again to confirm.', true),
-          onDisarm: () => { restoreMsg(); catchUp(); },   // disarming just clears the warning (the last clear's UNDO comes back); it is not an excuse to restate the count
+          onDisarm: restoreMsg,   // disarming just clears the warning (the last clear's UNDO comes back); it is not an excuse to restate the count
           onConfirm: () => decide(r, 'discard', b)
         });
       });
     }
     /* LEFT OPEN, THE LIBRARY FOLLOWS THE WORK (0.17 live look, 2026-12-22): it went on saying NOTHING HERE YET over a file a chat had
        just saved, until the window was reopened. A finished run, a delivered job and a build kept or discarded elsewhere are read
-       again quietly: no "Loading…", the message line and the keyboard's place stay. While a card is open or a key asks SURE? the new
-       list waits until that is over (`late`): nothing closes under the reader. */
-    let late = false, followTimer = 0, lastView = '';
-    const inUse = () => !!body.querySelector('.dlv-head.on, [data-armed="1"]');
+       again quietly: no "Loading…", the message line and the keyboard's place stay. While a card is open, text is selected or a key asks
+       SURE? the new list waits until that is over: nothing closes under the reader. */
+    let lastView = '', failed = false, live = { again() {} };
+    const inUse = () => !!body.querySelector('.dlv-head.on, [data-armed="1"]') || U.selecting(list);
     const viewOf = j => JSON.stringify([j.items, j.projects, j.kinds, j.summary, j.total]);
     const FOLLOWS = ['agent.run.end', 'workitem.delivered', 'workshop.built', 'workshop.decided'];
-    const follow = () => {
-      if (!list.isConnected) { FOLLOWS.forEach(n => U.bus.off(n, follow)); return; }
-      clearTimeout(followTimer);
-      followTimer = setTimeout(() => { if (!list.isConnected) return; if (inUse()) late = true; else load(true); }, 900);
-    };
-    const catchUp = () => { if (late && !inUse()) load(true); };
     // the key the keyboard is on, found again after the paint replaced its node
     const placeOf = el => {
       const card = el && el.closest && list.contains(el) ? el.closest('[data-i]') : null;
       if (card) { const id = (rows[Number(card.dataset.i)] || {}).id; return () => { const at = rows.findIndex(x => x.id === id); return at < 0 ? null : list.querySelector('[data-i="' + at + '"] .dlv-head'); }; }
-      const name = el && [rail, kindbar, head].some(x => x.contains(el)) && ['project', 'kind', 'from', 'status'].find(k => el.dataset[k] != null);
+      const homes = [rail, kindbar, head, list], name = el && homes.some(x => x.contains(el)) && ['project', 'kind', 'from', 'status', 'bucket'].find(k => el.dataset[k] != null);
       if (!name) return null;
       const value = el.dataset[name];
-      return () => [rail, kindbar, head].flatMap(x => Array.from(x.querySelectorAll('button'))).find(b => b.dataset[name] === value);
+      return () => homes.flatMap(x => Array.from(x.querySelectorAll('button'))).find(b => b.dataset[name] === value);
     };
     async function load(quietly) {
       const quiet = quietly === true && msg.textContent !== 'Loading…';   // an event object (REFRESH, the filters) is a person asking
@@ -656,9 +650,10 @@
       try {
         const j = await fetch(url, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
         if (seq !== loadSeq) return;
-        if (quiet && inUse()) { late = true; return; }   // opened while this was on its way
-        late = false;
+        if (quiet && inUse()) { live.again(); return; }   // opened while this was on its way
         const view = viewOf(j);
+        if (quiet && failed) restoreMsg();   // the library could not be read before, and now it was
+        failed = false;
         if (quiet && view === lastView) return;
         lastView = view;
         const place = quiet ? placeOf(document.activeElement) : null;
@@ -680,7 +675,7 @@
         // same number in different words. (The last clear's UNDO is an action result: it stays.)
         restoreMsg();
       }
-      catch (e) { if (!quiet) say('Could not load the library: ' + e.message, true); }
+      catch (e) { if (!quiet && seq === loadSeq) { failed = true; say('Could not load the library: ' + e.message, true); } }
     }
     // DISCARD is irreversible (it deletes the Workshop files), so it asks — but with the station's own
     // 2-step arm/confirm, never `window.confirm`. A native dialog is OS chrome painted over the phosphor
@@ -712,7 +707,7 @@
         wireDiscards();   // the drawer's DISCARD only exists once it is open
         wireLocations(card);
         proseSaid(more, rows[Number(card.dataset.i)]);
-      } else catchUp();
+      }
     }
     /* FIND IT ON DISK (org pass 10-14, P24): each FILES row gets the COMMS '▤ saved' row's own keys — folder (desktop reveals
        the file, a browser copies its path) and, on desktop, copy path. The full path rides the key's tip, never printed on the
@@ -850,7 +845,7 @@
     });
     body._deliverablesCleanup = revoke;
     load();
-    if (typeof U !== 'undefined' && U.bus) FOLLOWS.forEach(n => U.bus.on(n, follow));
+    if (typeof U !== 'undefined' && U.follow) live = U.follow(list, FOLLOWS, () => load(true), inUse);
   }
   function showStatus(body, st) {
     if (!body || typeof body._deliverablesShowStatus !== 'function') return false;

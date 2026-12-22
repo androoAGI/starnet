@@ -7561,10 +7561,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // the usage calendar is read again with every spend read (a settled run un-hides it at once, not at the next SETTINGS open),
     // and it is told how many unknown charges this page lists, so it can say truthfully why it is hidden
     const usageBoard = body.querySelector('#usage-board');
-    const readUsage = (open) => {
+    const readUsage = (open, quiet) => {
       if (!usageBoard || typeof EasyUsage === 'undefined') return;
       if (open != null) usageBoard._open = open;
-      EasyUsage.mount(usageBoard);
+      EasyUsage.mount(usageBoard, quiet);
     };
     let loaded = false;
     // what each input was last painted with (+ whether that value was saved here) and the env defaults: SAVE posts only
@@ -7832,25 +7832,22 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         poolsEl.appendChild(row);
       }
     };
-    const refresh = () => Harness.api.get('/api/budget/status').then(paint)
-      .catch(() => { loaded = false; enable(false); if (spendEl) spendEl.textContent = 'spend unavailable'; readUsage(); });   // never paint an error body as $0 spend
+    let spendRead = 0;   // only the newest read draws: an answer that set out before a settle or a save never lands on top of it
+    const refresh = () => { const n = ++spendRead; return Harness.api.get('/api/budget/status').then(st => { if (n === spendRead) paint(st); })
+      .catch(() => { if (n !== spendRead) return; loaded = false; enable(false); if (spendEl) spendEl.textContent = 'spend unavailable'; readUsage(); }); };   // never paint an error body as $0 spend
     refresh();   // paint() reads the usage calendar too (readUsage), so the two are never out of step
     // USAGE left open follows the work: a run that ends is in SPENT TODAY and the calendar without reopening the page. Only those two:
     // a limit being typed stays, and while a charge is unknown the page keeps what it says until it is settled.
-    let rereadTimer = 0;
-    const onRunEnd = () => {
-      if (!form.isConnected) { U.bus.off('agent.run.end', onRunEnd); return; }
-      clearTimeout(rereadTimer);
-      rereadTimer = setTimeout(() => {
-        if (!loaded || !form.isConnected || !spendEl || !spendEl.classList.contains('bg-stats')) return;
-        Harness.api.get('/api/budget/status').then(st => {
-          const acc = st && st.accounting;
-          if (!st || (acc && (!acc.complete || !acc.durable))) return;
-          paintSpent(st); readUsage(0);
-        }).catch(() => {});
-      }, 900);
-    };
-    U.bus.on('agent.run.end', onRunEnd);
+    let quietRead = 0;
+    if (U.follow) U.follow(form, ['agent.run.end'], () => {
+      if (!loaded || !spendEl || !spendEl.classList.contains('bg-stats')) return;
+      const n = spendRead, q = ++quietRead;
+      Harness.api.get('/api/budget/status').then(st => {
+        const acc = st && st.accounting;
+        if (n !== spendRead || q !== quietRead || !st || (acc && (!acc.complete || !acc.durable))) return;
+        paintSpent(st); readUsage(0, true);
+      }).catch(() => {});
+    });
     if (saveBtn) saveBtn.addEventListener('click', () => {
       if (!loaded) return;
       const payload = {};

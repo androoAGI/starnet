@@ -256,6 +256,38 @@ const U = {
       : 'download requested as ' + file + ' — check your browser\'s downloads' };
   },
 
+  /* AN OPEN WINDOW FOLLOWS THE STATION. `read` runs shortly after any of `events`, once for a burst (0.9 s after the last one, at most
+     5 s after the first). While `busy()` says someone is reading, picking or confirming there, it waits and tries again. It stops by
+     itself once `el` has left the page: at the next event, or when any other window starts to follow, so a closed window is never kept.
+     Returns { again, stop }: again() asks for one more read (what just arrived could not be drawn). */
+  _following: [],
+  follow(el, events, read, busy) {
+    const born = Date.now();
+    let timer = 0, first = 0;
+    const gone = () => !el.isConnected && Date.now() - born > 5000;   // a window is wired a moment before it is on the page
+    const stop = () => { clearTimeout(timer); events.forEach(n => U.bus.off(n, again)); U._following = U._following.filter(f => f !== me); };
+    const go = () => {
+      if (!el.isConnected) { stop(); return; }
+      if (busy && busy()) { timer = setTimeout(go, 2000); return; }
+      timer = first = 0; read();
+    };
+    const again = () => {
+      if (!el.isConnected) { stop(); return; }
+      const now = Date.now(); if (!first) first = now;
+      clearTimeout(timer); timer = setTimeout(go, Math.max(0, Math.min(900, first + 5000 - now)));
+    };
+    const me = { again, stop, gone };
+    U._following.filter(f => f.gone()).forEach(f => f.stop());
+    U._following.push(me);
+    events.forEach(n => U.bus.on(n, again));
+    return me;
+  },
+  // is someone holding a text selection inside this element? (a repaint would drop it)
+  selecting(el) {
+    const s = typeof getSelection === 'function' ? getSelection() : null;
+    return !!(s && !s.isCollapsed && el && el.contains(s.anchorNode));
+  },
+
   // tiny pub/sub
   bus: {
     _h: {},
