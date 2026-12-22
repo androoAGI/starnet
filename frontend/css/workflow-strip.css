@@ -134,8 +134,8 @@
 .ws-list b, .ws-list small { display: block; }
 .ws-list b { font-size: 20px; }
 .ws-list small { color: var(--text); font-size: 17px; }
-.ws-strip:has(> .ws-list) > .ws-toolbar { flex-wrap: wrap; }
-.ws-strip:has(> .ws-list) > .ws-toolbar strong {
+.ws-strip > .ws-toolbar.ws-directory-toolbar { flex-wrap: wrap; }
+.ws-strip > .ws-toolbar.ws-directory-toolbar strong {
   min-width: min(100%, 156px) !important; height: auto !important;
   white-space: normal; overflow-wrap: anywhere;
 }
