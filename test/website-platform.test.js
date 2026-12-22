@@ -208,6 +208,8 @@ const chromeUad = (arch, opts = {}) => ({
   A.ok(which && /About This Mac/.test(which[1]) && /Chip Apple M/.test(which[1]) && /Processor &hellip; Intel/.test(which[1]),
     'the unknown-chip line is on the page, hidden until site.js needs it, with the About This Mac check');
   A.ok(/macOS 11 or later/.test(arm) && /Intel processor, macOS 11 or later/.test(html), 'both Mac cards state the macOS 11 minimum (src-tauri minimumSystemVersion)');
+  const intel = html.slice(html.indexOf('id="dl-mac-intel"'));
+  A.ok(/update Safari to 16\.4 or later/.test(arm) && /update Safari to 16\.4 or later/.test(intel), 'both Mac cards state the Safari 16.4 floor, as docs/getting-started.html does');
   A.eq(JSON.parse(read('src-tauri/tauri.conf.json')).bundle.macOS.minimumSystemVersion, '11.0', 'the stated minimum matches the bundle');
   for (const asset of ['aarch64.dmg', 'x64.dmg']) A.ok(html.includes('data-asset="' + asset + '"'), 'the release still ships ' + asset);
 
