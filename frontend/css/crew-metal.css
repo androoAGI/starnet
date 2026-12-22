@@ -120,17 +120,16 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
       }
     }
   }
-  /* THE CREW DECK (Andrew 12-14: "the sessions now look hideous, the agent pfp looks too small").
-     One LCD holds the roster. Every agent is a card on it with the full-size VECTOR lens. An open
-     agent's card grows a tray: the same card, a hairline under its head, and its chats in one
-     recessed well flush with the card's inner edges. No tree line, no loose rows. The roster
-     keeps its scrollbar slot (8 px) on the right, so cards sit 6 px in on the left and flush
-     against that slot on the right: both edges read the same. */
+  /* THE CREW DECK. Every agent is ONE card: the head carries the agent, and the chats that belong to it hang inside the
+     same rim as a drop-down (Andrew 12-14 and 12-22: loose rows under a portrait read as "hideous", twice). One card, one
+     edge, one end. Nothing about a chat is drawn outside its agent's card, and the deck shows between the cards.
+     The roster keeps its scrollbar slot (8 px) on the right, so a card sits 9 px in on both sides. */
   & #left.cf-on:is(:not(.cf-browse),.cf-searching) #cf-stack {
-    --cf-name-x: 76px; --cf-text-x: var(--cf-name-x); --cf-edge: 13px; --cf-card-in: 6px; --cf-card-out: 0px; --cf-key: 34px;
-    --cf-ring: rgba(var(--ph-rgb),.24); --cf-ring-rest: rgba(var(--ph-rgb),.12);
-    --cf-plate: linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.015));
-    margin: 4px var(--vx-gut) 12px; padding: 5px 0; border-radius: 12px;
+    --cf-name-x: 76px; --cf-lamp-x: 31px; --cf-edge: 13px; --cf-gap: 9px; --cf-in: 9px; --cf-round: 11px; --cf-key: 34px;
+    --cf-rim: rgba(178,188,200,.42); --cf-rim-top: rgba(222,229,236,.5); --cf-rim-foot: rgba(222,229,236,.72);
+    --cf-metal: linear-gradient(180deg,rgba(255,255,255,.085),rgba(255,255,255,.03));
+    --cf-ground: #090c11;
+    margin: 4px var(--vx-gut) 12px; padding: 0 0 var(--cf-gap); border-radius: 12px;
     background: var(--vx-lcd); box-shadow: var(--vx-lcd-shadow);
     /* Use the same phosphor scrollbar as the original glass roster.
        Reserve its slot so the menu target stays put as the list changes. */
@@ -138,13 +137,27 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
 
     & #crew > .crew-row {
       display: grid; grid-template-columns: var(--cf-name-x) minmax(0,1fr); gap: 0;
-      margin: 2px var(--cf-card-out) 2px var(--cf-card-in) !important; padding: 7px 12px 7px 0 !important; min-height: 70px;
-      border-radius: 10px !important; corner-shape: round;
-      /* Every agent is the same card, open or shut: a plate and a faint ring. Only state lights it. */
-      &:not(.filtering):not(.asking):not(:hover):not(:focus-visible) {
-        background: var(--cf-plate) !important;
-        box-shadow: inset 0 0 0 1px var(--cf-ring-rest), inset 0 1px rgba(255,255,255,.06) !important;
+      width: auto; margin: var(--cf-gap) 1px 0 var(--cf-in) !important; padding: 7px 12px 7px 0 !important; min-height: 70px;
+      scroll-margin-top: var(--cf-gap);
+      border-radius: var(--cf-round) !important; corner-shape: round;
+      /* The rim is the card's own, whatever state lights the face. */
+      background: var(--cf-face,var(--cf-metal)), var(--cf-ground) !important;
+      box-shadow: inset 0 1px var(--cf-rim-top), inset 0 0 0 1px var(--cf-rim), inset 0 -1px var(--cf-rim-foot), 0 0 0 1px #000 !important;
+      &:is(:hover,:focus-visible) {
+        --cf-face: linear-gradient(180deg,rgba(255,255,255,.11),rgba(255,255,255,.04)),
+          linear-gradient(90deg,rgba(var(--ph-rgb),.18),rgba(var(--ph-rgb),.06));
       }
+      &:is(.selected,.filtering) {
+        --cf-face: linear-gradient(180deg,rgba(255,255,255,.13),transparent 52%),
+          linear-gradient(90deg,rgba(var(--ph-rgb),.44),rgba(var(--ph-rgb),.17));
+      }
+      &.asking {
+        --cf-rim: rgba(var(--gold-rgb),.6);
+        --cf-face: linear-gradient(180deg,rgba(255,255,255,.1),transparent 52%),
+          linear-gradient(90deg,rgba(var(--gold-rgb),.26),rgba(var(--gold-rgb),.07));
+      }
+      &.crew-dragging { --cf-rim: rgba(var(--ph-rgb),.9); --cf-rim-top: var(--cf-rim); --cf-rim-foot: var(--cf-rim); }
+      &:focus-visible { outline: 1px solid var(--deck-screen); outline-offset: -2px; }
       /* The lens is drawn for whole screen pixels at full size: never the laptop two-thirds here. */
       & .crew-portrait { justify-self: center; margin: 0 !important; zoom: 1 !important; }
       & .crew-main { padding-right: var(--cf-key); }
@@ -154,86 +167,81 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
       & [data-cf=options] { top: 10px; right: 9px; }
       & .cf-count {
         top: auto; bottom: 13px; right: 13px; transform: none;
-        font-size: 15px; color: var(--deck-muted); text-align: right;
-        &.cf-alert { color: var(--gold); }
-      }
-      &:is([aria-expanded=true],.cf-peeking) {
-        margin-bottom: 0 !important; border-radius: 10px 10px 0 0 !important;
-        & .cf-count { color: var(--vx-core); }
-      }
-      /* An open card that is not the focused one: the plate and ring, no lit band. */
-      &[aria-expanded=true]:not(.filtering):not(.asking) {
-        background: var(--cf-plate) !important;
-        box-shadow: inset 0 0 0 1px var(--cf-ring), inset 0 1px rgba(255,255,255,.08) !important;
-      }
-      &:is([aria-expanded=true],.cf-peeking):is(.filtering,.asking) {
-        box-shadow: inset 0 0 0 1px var(--cf-ring),
-          inset 0 1px 0 rgba(255,255,255,.2), inset 0 -1px 0 rgba(0,0,0,.45) !important;
+        /* It counts every chat, so it never takes the waiting colour: the chats that wait wear it themselves. */
+        font-size: 15px; color: var(--deck-muted) !important; text-align: right;
       }
     }
+    /* One lit card: while the rail is on one agent, the agent of the chat in COMMS rests. */
+    & #crew:has(> .crew-row.filtering) > .crew-row.selected:not(.filtering,.asking,:hover,:focus-visible) { --cf-face: var(--cf-metal); }
 
-    /* THE CHATS UNDER AN AGENT (Andrew 12-22: "it just looks off and not perfect ... make this cleaner").
-       Every word starts where the agent's own name starts, so the portraits own the left edge and each chat reads as
-       that agent's. One line each: lamp, title, and one short word or age on the edge the agent's level and count use.
-       No boxes, no fills and no lines between them: only the pointed row and the chat on screen carry a band. */
-    & .cf-clip { padding-bottom: 7px; }
+    /* THE DROP-DOWN. A dark screen let into the card under its head. It is one thing from the head to the foot. */
+    & .cf-drawer { margin: 0 1px 0 var(--cf-in); border-radius: 0 0 var(--cf-round) var(--cf-round); box-shadow: 0 0 0 1px #000; }
+    & .cf-clip {
+      padding: 0 1px; border-radius: 0 0 var(--cf-round) var(--cf-round); transition: padding 190ms cubic-bezier(.22,.72,.26,1);
+      background: linear-gradient(180deg,#04060a,#080b10);
+      box-shadow: inset 1px 0 var(--cf-rim), inset -1px 0 var(--cf-rim), inset 0 -1px var(--cf-rim-foot),
+        inset 0 1px rgba(255,255,255,.1), inset 0 6px 7px -5px #000;
+    }
+    & .cf-open > .cf-clip { padding-block: 4px 5px; }
     & .cf-page { margin: 0; padding: 0; }
     & #ws-wrap, & #ws-wrap #workstreams {
       margin: 0 !important; padding: 0 !important; border: 0;
       width: 100% !important; border-radius: 0; gap: 0;
       background: none !important; box-shadow: none !important;
     }
+    /* A chat is one line of one height, whatever it is doing: lamp, title, and one short word or its age. */
     & :is(#ws-wrap #workstreams,.cf-page) > .ws-row {
-      grid-template-columns: var(--cf-text-x) minmax(0,1fr) auto auto;
-      padding: 6px var(--cf-edge) 6px 0 !important; margin: 0 !important; min-height: 31px !important;
-      border: 0; border-radius: 0 !important; column-gap: 0; align-content: center; font: 17px/1.1 'VT323',monospace;
+      grid-template-columns: var(--cf-lamp-x) minmax(0,1fr) auto auto;
+      padding: 0 var(--cf-edge) 0 0 !important; margin: 0 !important; min-height: 35px !important;
+      border: 0; border-radius: 0 !important; column-gap: 0; align-content: center; font: 18px/1.1 'VT323',monospace;
       background: none !important; box-shadow: none !important;
-      /* One lamp in every list: the square session lamp, 7 px, straight under the agent's own status lamp. */
+      /* One square lamp in every list. Gold is only ever something that waits on the Commander. */
       & > .ws-dot {
-        justify-self: end; margin-right: 10px; width: 7px; height: 7px; flex: none; border: 0; border-radius: 1px;
+        justify-self: end; margin-right: 11px; width: 7px; height: 7px; flex: none; border: 0; border-radius: 1px;
         /* The real list drew a 12 px lamp's inner marks here, which at 7 px left a pin-prick. The colour says it, in both lists. */
         &::before, &::after { content: none !important; }
-        &.seen { opacity: .6; background: var(--ph) !important; box-shadow: none !important; }
-        &:is(.unseen,.needsyou) { background: var(--gold) !important; box-shadow: 0 0 7px rgba(var(--gold-rgb),.6) !important; }
-        &.working { background: var(--ph-bright) !important; animation: wsPulse 1.15s steps(8,jump-none) infinite; }
-        &.connecting { background: transparent !important; box-shadow: inset 0 0 0 1px var(--ph-dim) !important; animation: none; }
+        &.seen { opacity: .45; background: var(--ph) !important; box-shadow: none !important; }
+        &.unseen { background: var(--ph-bright) !important; box-shadow: 0 0 6px rgba(var(--ph-rgb),.7) !important; }
+        &.working { background: var(--good,#91dfb6) !important; box-shadow: none !important; animation: wsPulse 1.15s steps(8,jump-none) infinite; }
+        &.connecting { background: transparent !important; box-shadow: inset 0 0 0 1px var(--good,#91dfb6) !important; animation: none; }
         &.failed { background: var(--bad) !important; box-shadow: none !important; animation: none; }
         /* Only an ask on a timer beats. A build that waits for its review is lit and still. */
-        &.needsyou { animation: wsPulseUrgent .72s steps(6,jump-none) infinite; }
+        &.needsyou { background: var(--gold) !important; box-shadow: 0 0 7px rgba(var(--gold-rgb),.6) !important; animation: wsPulseUrgent .72s steps(6,jump-none) infinite; }
         &.filed { animation: none; }
       }
       & .ws-title {
-        color: var(--deck-screen); font-size: 17px !important; letter-spacing: .3px; line-height: 1.1; text-shadow: none !important;
+        color: var(--deck-screen); font-size: 18px !important; letter-spacing: .2px; line-height: 1.1; text-shadow: none !important;
         white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis;
       }
       /* What is new or needs you is lit. What you have read steps back. */
       & > .ws-dot.seen ~ .ws-title { color: color-mix(in srgb,var(--deck-screen) 66%,transparent); }
       & .cf-state {
-        grid-area: meta; justify-self: end; padding-left: 10px; font: 15px/1.1 'VT323',monospace; letter-spacing: .3px;
+        grid-area: meta; justify-self: end; padding-left: 12px; font: 16px/1.1 'VT323',monospace; letter-spacing: .3px;
         color: var(--deck-muted); text-shadow: none;
         &:empty { display: none; }
       }
-      & .cf-detail { margin-top: 2px; font-size: var(--cf-detail-size,15px); line-height: 1.05; color: var(--deck-muted); text-shadow: none !important; }
-      & .cf-detail:not([hidden]) { display: block; white-space: nowrap; text-overflow: ellipsis; }
-      /* A settled chat is one line: title and age. Its file or reply preview lives in the hover tip. */
-      &:has(> .ws-dot:is(.seen,.unseen)) > .cf-detail { display: none !important; }
+      /* What it is doing, or the reply it ended on, rides the hover tip and is the first thing in the chat itself. */
+      & > .cf-detail { display: none !important; }
       &:is(:hover,:focus-visible) {
-        background: linear-gradient(90deg,rgba(var(--ph-rgb),.2),rgba(var(--ph-rgb),.07)) !important;
+        background: linear-gradient(90deg,rgba(var(--ph-rgb),.24),rgba(var(--ph-rgb),.1)) !important;
         & .ws-title { color: #fff; }
       }
       &:focus-visible { outline: 1px solid var(--deck-screen); outline-offset: -1px; }
       &.sel {
-        background: var(--vx-litg),linear-gradient(#fff3,transparent 48%),
-          linear-gradient(90deg,rgba(var(--ph-rgb),.43),rgba(var(--ph-rgb),.23)) !important;
-        & :is(.ws-title,.cf-detail,.ws-meta) { color: #fff !important; text-shadow: none !important; }
+        background: linear-gradient(180deg,rgba(255,255,255,.12),transparent 52%),
+          linear-gradient(90deg,rgba(var(--ph-rgb),.4),rgba(var(--ph-rgb),.2)) !important;
+        & :is(.ws-title,.ws-meta) { color: #fff !important; text-shadow: none !important; }
       }
     }
     /* The word says what a wait wants and how work stands. It stays its own colour on the lit band too. */
     & :is(#ws-wrap #workstreams,.cf-page) > .ws-row {
       /* A custom theme turns gold with its hue, so on some it is a deep violet: lifted, it reads on every one. */
       &:is([data-id],[data-cf=pinned]) > .cf-state, & > .ws-dot.needsyou ~ .cf-state { color: color-mix(in srgb,var(--gold) 72%,#fff) !important; }
-      &:is(.ws-row,[data-id]) > .ws-dot.working ~ .cf-state { color: var(--good,#91dfb6) !important; }
+      &:is(.ws-row,[data-id]) > .ws-dot:is(.working,.connecting) ~ .cf-state { color: var(--good,#91dfb6) !important; }
       &:is(.ws-row,[data-id]) > .ws-dot.failed ~ .cf-state { color: var(--bad,#ff9a88) !important; }
+      &:is([data-id],[data-cf=pinned]):has(> .cf-state:not(:empty)) > .ws-dot:is(.seen,.unseen) {
+        opacity: 1; background: var(--gold) !important; box-shadow: 0 0 7px rgba(var(--gold-rgb),.6) !important;
+      }
       /* The actions key takes the word's place under the pointer, as it takes the age's. */
       &:is([data-id],[data-cf=pinned]):is(:hover,:focus-visible) > .cf-state { visibility: hidden; }
       /* A touch screen always shows that key, so the word stands beside it, where a pin would be. */
@@ -242,22 +250,12 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
         & > .cf-state:not(:empty) ~ .ws-pin { display: none; }
       }
     }
-    /* At rest only a row or two is in view, so a wait is named whole: a long name takes a second line, a third on a narrow rail. */
-    & .cf-peek :is(#ws-wrap #workstreams,.cf-activity:not(.cf-rest)) > .ws-row.attn:has(> .cf-detail[hidden]) {
-      & > .ws-dot { align-self: start; margin-top: 6px; }
-      & > .cf-state { align-self: start; margin-top: 1px; }
-      & > .ws-title {
-        display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
-        @container vx-rail (max-width: 332px) { -webkit-line-clamp: 3; }
-        white-space: normal !important; overflow-wrap: anywhere;
-      }
-    }
     & :is(#ws-wrap #workstreams,.cf-page) > .ws-row:not(.renaming) {
       /* Only settled rows have an age. The actions key takes its place on hover
          without shifting the title or hiding a live status. */
       & .ws-dot:is(.seen,.unseen,.failed) ~ .ws-meta {
         display: block !important; grid-area: meta; justify-self: end; pointer-events: none;
-        padding-left: 10px; font-size: 15px; line-height: 1; letter-spacing: .3px; color: var(--deck-muted) !important; text-shadow: none !important;
+        padding-left: 12px; font-size: 16px; line-height: 1; letter-spacing: .3px; color: var(--deck-muted) !important; text-shadow: none !important;
       }
       &.sel .ws-dot:is(.seen,.unseen,.failed) ~ .ws-meta { color: #fff !important; }
       /* A chat that waits on the Commander says what it wants where its age would be. */
@@ -282,43 +280,76 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
       @media (hover: none) { & .ws-kebab { opacity: 1; } }
     }
 
-    /* The disclosure: its words on the title column, its chevron under the agent's own. What it opens unfolds below it. */
-    & .cf-clip > button[data-cf=bench] {
-      margin: 0 var(--cf-edge) 0 0 !important; padding: 0 !important;
-      color: var(--deck-screen); box-shadow: inset 0 1px rgba(255,255,255,.07), 0 1px 1px #0009;
-    }
+    /* The foot of the drop-down: the full width of the card, ruled off from the chats. What it opens unfolds below it,
+       so the same spot opens and shuts it. */
     & .cf-clip > button[data-cf=older]:not([hidden]) {
-      width: 100%; margin: 0 !important; padding: 0 var(--cf-edge) 0 var(--cf-text-x) !important; min-height: 29px;
-      font: 15px/1 'VT323',monospace !important; letter-spacing: 1px !important; text-transform: uppercase !important;
+      width: 100%; margin: 4px 0 0 !important; padding: 0 var(--cf-edge) 0 var(--cf-lamp-x) !important; min-height: 32px;
+      font: 16px/1 'VT323',monospace !important; letter-spacing: .8px !important; text-transform: uppercase !important;
       color: var(--deck-muted) !important; text-decoration: none !important; text-shadow: none;
-      &:is(:hover,:focus-visible) { color: var(--vx-core) !important; background: linear-gradient(90deg,rgba(var(--ph-rgb),.2),rgba(var(--ph-rgb),.07)) !important; }
+      box-shadow: inset 0 1px rgba(255,255,255,.1);
+      &:last-child, &:has(~ .cf-page[hidden]) { border-radius: 0 0 calc(var(--cf-round) - 1px) calc(var(--cf-round) - 1px); }
+      &:is(:hover,:focus-visible) { color: #fff !important; background: linear-gradient(90deg,rgba(var(--ph-rgb),.24),rgba(var(--ph-rgb),.1)) !important; }
       &:focus-visible { outline: 1px solid var(--deck-screen); outline-offset: -1px; }
     }
+    /* A shut foot is the end of the card. */
+    & .cf-open > .cf-clip:has(> [data-cf=older]:not([hidden]) ~ .cf-rest[hidden]) { padding-bottom: 1px; }
+    /* Session Overview shares that foot: the same rule, the same quiet print, no box of its own. */
+    & .cf-clip > button[data-cf=bench] {
+      display: flex; align-items: center; justify-content: flex-end; place-self: stretch; box-sizing: border-box;
+      width: 41px; height: auto; min-height: 32px; margin: 4px 0 0 !important; padding: 0 calc(var(--cf-edge) - 2px) 0 0 !important;
+      border: 0; border-radius: 0 0 calc(var(--cf-round) - 1px) 0; background: none; color: var(--deck-muted);
+      box-shadow: inset 0 1px rgba(255,255,255,.1);
+      &:is(:hover,:focus-visible) { color: #fff; background: rgba(var(--ph-rgb),.2); }
+      &:focus-visible { outline: 1px solid var(--deck-screen); outline-offset: -1px; }
+    }
+    /* With nothing folded away it has the whole foot, so it says its name. */
+    & .cf-clip > button[data-cf=older][hidden] ~ [data-cf=bench]:not([hidden]) {
+      grid-column: 1/-1; width: 100%; justify-content: space-between; padding-left: var(--cf-lamp-x) !important;
+      border-radius: 0 0 calc(var(--cf-round) - 1px) calc(var(--cf-round) - 1px);
+      font: 16px/1 'VT323',monospace; letter-spacing: .8px; text-transform: uppercase;
+      &::before { content: 'Session Overview' / ''; }
+    }
+    & .cf-open > .cf-clip:has(> [data-cf=bench]:not([hidden])) { padding-bottom: 1px; }
     & .cf-page button[data-cf=start] {
-      display: block; width: 100%; margin: 0 !important; padding: 8px var(--cf-edge) 8px var(--cf-text-x) !important;
-      border-radius: 0; text-align: left; font: 17px/1 'VT323',monospace !important;
+      display: block; width: 100%; margin: 0 !important; padding: 9px var(--cf-edge) 9px var(--cf-lamp-x) !important;
+      border-radius: 0; text-align: left; font: 18px/1 'VT323',monospace !important;
       color: var(--vx-core) !important; letter-spacing: .5px;
-      &:is(:hover,:focus-visible) { background: linear-gradient(90deg,rgba(var(--ph-rgb),.2),rgba(var(--ph-rgb),.07)) !important; }
+      &:is(:hover,:focus-visible) { background: linear-gradient(90deg,rgba(var(--ph-rgb),.24),rgba(var(--ph-rgb),.1)) !important; }
     }
   }
+  /* The head of a card with chats: its rim runs on around them, so it has no foot of its own. A search shows the heads alone. */
+  & #left.cf-on:not(.cf-browse) #cf-stack #crew > .crew-row:is([aria-expanded=true],.cf-peeking) {
+    border-radius: var(--cf-round) var(--cf-round) 0 0 !important;
+    box-shadow: inset 0 1px var(--cf-rim-top), inset 1px 0 var(--cf-rim), inset -1px 0 var(--cf-rim), 0 0 0 1px #000 !important;
+    & .cf-count { color: var(--vx-core) !important; }
+  }
+  @media (prefers-reduced-motion: reduce) { & #left.cf-on #cf-stack .cf-clip { transition: none; } }
 
+  /* A narrow rail keeps the room for the names: the green lamp alone says Live, and a wait's name takes a second line. */
   @container vx-rail (max-width: 280px) {
-    & #left.cf-on:not(.cf-browse) #cf-stack .cf-clip > button[data-cf=older]:not([hidden]) {
-      gap: 4px; letter-spacing: .25px !important;
+    & #left.cf-on:not(.cf-browse) #cf-stack {
+      & .cf-clip > button[data-cf=older]:not([hidden]) { gap: 4px; letter-spacing: .25px !important; }
+      & :is(#ws-wrap #workstreams,.cf-page) > .ws-row {
+        & > .ws-dot.working ~ .cf-state { display: none; }
+        &:has(> .cf-state:not(:empty)):not(:has(> .ws-dot.working)) > .ws-title {
+          display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 2; margin-block: 5px;
+          white-space: normal !important; overflow-wrap: anywhere; font-size: 17px !important; line-height: 1;
+        }
+      }
     }
   }
 
   /* The compact rail: the laptop two-thirds lens and a tighter column. */
   @container vx-rail (max-width: 252px) {
     & #left.cf-on.cf-browse #cf-menu [data-cf=back] { white-space: normal; }
-    & #left.cf-on.cf-browse.cf-searching #cf-stack { padding-inline: 0; --cf-card-in: 0px; }
+    & #left.cf-on.cf-browse.cf-searching #cf-stack { padding-inline: 0; }
     & #left.cf-on:is(:not(.cf-browse),.cf-searching) #cf-stack {
-      --cf-name-x: 52px; --cf-edge: 10px; --cf-card-in: 4px;
+      --cf-name-x: 49px; --cf-lamp-x: 25px; --cf-edge: 10px; --cf-gap: 6px; --cf-in: 5px;
       & #crew > .crew-row {
-        min-height: 50px; padding: 5px 8px 5px 0 !important;
+        min-height: 50px; padding: 5px 5px 5px 0 !important;
         & .crew-portrait { zoom: .6667 !important; }
         & .crew-name { font-size: 18px; }
-        & [data-cf=options] { top: 3px; right: 5px; }
+        & [data-cf=options] { top: 3px; right: 2px; }
         & .cf-count { right: 10px; bottom: 7px; }
         & .crew-room { display: none; }
         /* The name comes first: until its card is pointed at, the ⋯ key is out of sight and the name has the key's column
