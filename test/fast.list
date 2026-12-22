@@ -1631,6 +1631,7 @@ test/fullpower-reach.page.test.js
 test/access-instructions.page.test.js
 test/access-rename.page.test.js
 test/access-confirm.page.test.js
+test/status-lines.page.test.js
 test/desk-proof.test.js
 test/granted-context.census.test.js
 test/desk-breakages.test.js
