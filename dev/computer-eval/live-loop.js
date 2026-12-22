@@ -13,7 +13,7 @@ async function run(binary, pid, windowId) {
   try {
     const driver = makeDriver(conn, { pid, window_id: windowId });
     const tool = makeComputerTools({ driver, allowPhysicalInput: true, imageWire: makeImageWire() }).useTool;
-    await assert.rejects(tool.run({ action: 'screenshot' }, {}), /Full Power/);
+    await assert.rejects(tool.run({ action: 'screenshot' }, {}), /Full Access/);
     const provider = makeReplayProvider({ turns: [[
       { type: 'tool_start', index: 0, id: 'capture-proof', name: 'computer.use' },
       { type: 'tool_args', index: 0, chunk: '{"action":"screenshot"}' },

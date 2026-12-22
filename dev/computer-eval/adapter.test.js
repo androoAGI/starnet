@@ -11,7 +11,7 @@ test('process environment omits provider credentials and disables telemetry', ()
     { SystemRoot: 'C:/Windows', Path: 'bin', CUA_DRIVER_RS_TELEMETRY_ENABLED: '0' });
 });
 test('missing launcher authority cannot start a daemon', async () => {
-  await assert.rejects(connect({ binary: 'must-not-start' }), /Full Power/);
+  await assert.rejects(connect({ binary: 'must-not-start' }), /Full Access/);
 });
 test('logical MCP errors are not converted to successful actions', () => {
   assert.throws(() => unwrap({ isError: true, content: [{ type: 'text', text: 'stale target' }] }), /stale target/);
@@ -20,7 +20,7 @@ test('the existing StarNet context gate still blocks restricted runs', async () 
   let calls = 0;
   const driver = makeDriver({ data: async () => { calls++; } }, target);
   const tool = makeComputerTools({ driver, allowPhysicalInput: true }).useTool;
-  await assert.rejects(tool.run({ action: 'type', text: 'no' }, {}), /Full Power/);
+  await assert.rejects(tool.run({ action: 'type', text: 'no' }, {}), /Full Access/);
   assert.equal(calls, 0);
 });
 test('snapshot tokens are forwarded once and exact window identity is retained', async () => {
