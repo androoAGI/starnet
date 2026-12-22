@@ -8846,17 +8846,18 @@ const Chat = (() => {
         renderProse(r.body, parts[pi], { files });   // same linkify path as live tokens, so replayed history matches
       }
       if (m.stopped && m.stopNote) endLogLine(m.stopNote, m.stopWord);   // WHY it stopped survives the reload, in its outcome's mark (review 9.3)
+      if (m.error && !onlyTurns && typeof keptDoor === 'function') keptDoor(m);
       lastReal = m;
     }
     flushDeliverablesBefore(null);   // files newer than the last stored turn (or from turns without a stamp)
     if (!onlyTurns && activeWs && activeWs.goalLoop) replayGoalNotice(activeWs);
     } finally { renderingHistory = false; }   flushHistoryScroll();   // future LIVE rows animate again; the replay's rows owed one follow, paid now
     // STRANDED-USER LAW: a reload/switch onto a stream whose LAST turn failed (error:true) must not leave the
-    // Commander with a dead thread and no way out — load() wiped the live recovery chips. Re-offer a plain retry
-    // (offerRetry's context-aware verdict isn't stored per-turn, so the safe universal recovery is a re-run).
+    // Commander with a dead thread and no way out — load() wiped the live recovery chips. Its own button is back
+    // under it (keptDoor); a plain retry is offered beside it.
     if (!onlyTurns && lastReal && lastReal.role === 'assistant' && (lastReal.error || lastReal.stopped) && !isBusy()) {
       if (lastReal.stopped) offerTryAgain();
-      else offerRetry(null);
+      else offerRetry(null, lastReal);
     }
   }
 
@@ -10135,19 +10136,28 @@ const Chat = (() => {
   // fault points at SETTINGS (fix the key) instead of a doomed retry; a capability denial points at SKILLS;
   // a non-retryable, non-actionable fault offers nothing (no blind retry). Falls back to a plain retry chip
   // when called without a verdict (legacy callers / unknowns), preserving the old behavior + value:'retry'.
-  function offerRetry(verdict) {
+  // `turn`: the failed reply when the chat is drawn again without its verdict. One in a chat that is too long gets no retry: it fails again.
+  function offerRetry(verdict, turn) {
     if (!log) return;
-    if (!verdict) { offerTryAgain(); diagAffordance(); return; }
+    if (!verdict) { if ((keptVerdict(turn) || {}).action !== 'newchat') offerTryAgain(); diagAffordance(); return; }
     // ADOPTION (Lane A): every error names its DOOR and opens the exact one. Friendly.actionButton maps the
     // verdict to { label, run } — capdenied -> BUILD MODE (with the named capability), auth/no-key -> the real key
     // field or "reconnect ChatGPT", model-not-found -> models. One source of truth; no local per-action ladder.
-    const btn = (typeof Friendly !== 'undefined' && Friendly.actionButton) ? Friendly.actionButton(verdict) : null;
-    if (btn) { choices([{ label: btn.label, value: verdict.action }], () => btn.run()); diagAffordance(verdict); return; }
+    if (errorDoor(verdict)) { diagAffordance(verdict); return; }
     if (verdict.retryable) { offerTryAgain(); diagAffordance(verdict); return; }
     // non-retryable with no destination: leave no primary chip rather than inviting a doomed re-run — but a stuck
     // user still gets the quiet bug-report affordance so they can grab a diagnostic readout in place.
     diagAffordance(verdict);
   }
+  /* A FAILED REPLY KEEPS ITS BUTTON (0.17 review, D10): nothing that is offered later takes it away, and a chat drawn again has it under
+     the same reply (keptDoor). There it is no offer waiting for an answer, so it holds no other beat back. */
+  function errorDoor(verdict) {
+    const btn = (verdict && typeof Friendly !== 'undefined' && Friendly.actionButton) ? Friendly.actionButton(verdict) : null;
+    if (btn) choices([{ label: btn.label, value: verdict.action }], () => btn.run(), { stays: true });
+    return !!btn;
+  }
+  function keptVerdict(turn) { return (typeof Friendly !== 'undefined' && Friendly.keptVerdict) ? Friendly.keptVerdict(turn) : null; }
+  function keptDoor(turn) { if (errorDoor(keptVerdict(turn))) clearChoices(); }
   // T3.9 — a SECONDARY, quiet "copy diagnostics for a bug report" affordance dropped under a failed turn, alongside
   // whatever recovery chip offerRetry rendered. Kept low-key (a subdued pill) so it never competes with the primary
   // action; one tap copies the sidecar-assembled, SECRET-FREE report (Diag.copy) so a user in a failure state can
@@ -12041,7 +12051,7 @@ const Chat = (() => {
         // transport throw site) and the catch below arms the watch on verdict.transport.
         persistPartial(ws, acc);
         if (isActiveWs(ws)) { if (activeLiveRow) activeLiveRow.error(v.userMessage, v.raw); }
-        ws.history.push(TurnMerge.ofTurn({ role: 'assistant', content: errorHistoryLine(v), error: true, ts: Date.now(), projectRoot: runRoot }, liveRunTurns.get(ws.id) || TurnMerge.sendIds([retryDirectiveTurn])));   // so the failure (and its real reason) survives a switch-back/reload — error:true keeps it off the model's wire
+        ws.history.push(TurnMerge.ofTurn({ role: 'assistant', content: errorHistoryLine(v), door: v.action ? { action: v.action, kind: v.kind, provider: v.provider, signedOut: v.signedOut } : undefined, error: true, ts: Date.now(), projectRoot: runRoot }, liveRunTurns.get(ws.id) || TurnMerge.sendIds([retryDirectiveTurn])));   // so the failure (and its real reason) survives a switch-back/reload — error:true keeps it off the model's wire
         goalStall = v.userMessage;
         // the run DIED in flight — settle its outcome (task-board truth: a dead run can never wear the DONE
         // chip). Guarded on thisRunId: no run started → nothing was filed, nothing to settle.
@@ -12267,7 +12277,7 @@ const Chat = (() => {
           ? Friendly.friendlyError(aborted ? new Error('connection dropped mid-reply') : e, null, { engineAlive: engineAlive })
           : { userMessage: aborted ? 'Lost the connection — try again.' : (e.message || String(e)), retryable: true, action: null, raw: (e && e.message) || String(e) };
         if (isActiveWs(ws)) { if (activeLiveRow) activeLiveRow.error(v.userMessage, v.raw); resolvePresence(ws, { error: true }); }
-        ws.history.push(TurnMerge.ofTurn({ role: 'assistant', content: errorHistoryLine(v), error: true, ts: Date.now(), projectRoot: runRoot }, liveRunTurns.get(ws.id) || TurnMerge.sendIds([retryDirectiveTurn])));   // keep a readable trace of the failure (never replayed to the model)
+        ws.history.push(TurnMerge.ofTurn({ role: 'assistant', content: errorHistoryLine(v), door: v.action ? { action: v.action, kind: v.kind, provider: v.provider, signedOut: v.signedOut } : undefined, error: true, ts: Date.now(), projectRoot: runRoot }, liveRunTurns.get(ws.id) || TurnMerge.sendIds([retryDirectiveTurn])));   // keep a readable trace of the failure (never replayed to the model)
         goalStall = v.userMessage;
         // This response stream died: the durable journal — not this error — decides whether the task resumes safely
         // or pauses for mutation review once the sidecar answers again. Armed on PROVENANCE (verdict.transport: the
@@ -12499,7 +12509,7 @@ const Chat = (() => {
   }
   // a row of tappable suggestion pills in COMMS; picking one (or typing) is an answer. onPick gets the item.
   function clearChoices() {
-    for (const r of Array.from(activeChoiceRows)) { if (r && r.parentNode) r.remove(); }
+    for (const r of Array.from(activeChoiceRows)) { if (r && r.stays) r.classList.add('kept'); else if (r && r.parentNode) r.remove(); }
     activeChoiceRows.clear();
   }
   function choices(items, onPick, opts) {
@@ -12518,6 +12528,7 @@ const Chat = (() => {
     // it.confirm (or it.skip) fires onPick — the confirm chip carries the picked values. Single-select
     // callers pass nothing and get byte-identical behavior.
     const multi = !!(opts && opts.multi);
+    const stays = rowEl.stays = !!(opts && opts.stays);   // a failed reply's own button (errorDoor): pressed as often as it is needed. Once answered or passed by it is .kept, which a spoken pick (voice-live.js) leaves alone
     const picked = new Set();
     let confirmBtn = null;
     // same face as the live clarify card's confirm chip — the count is the receipt for what a tap will send
@@ -12539,7 +12550,7 @@ const Chat = (() => {
           syncConfirm();
           return;
         }
-        done = true; activeChoiceRows.delete(rowEl); rowEl.remove(); if (typeof SFX !== 'undefined') SFX.press();
+        done = !stays; activeChoiceRows.delete(rowEl); if (stays) rowEl.classList.add('kept'); else rowEl.remove(); if (typeof SFX !== 'undefined') SFX.press();
         onPick(it.confirm ? Object.assign({}, it, { values: (items || []).filter(x => !x.skip && !x.confirm && picked.has(x.value)).map(x => x.value) }) : it);
       };
       if (multi && it.confirm) { confirmBtn = b; b.classList.add('confirm'); syncConfirm(); }

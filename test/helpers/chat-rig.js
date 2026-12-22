@@ -141,7 +141,7 @@ async function open(opts) {
   const crew = o.crew || [{ id: 'agent', name: 'NOVA', color: '#ffd34a' }, { id: 'mira', name: 'MIRA', color: '#8fd3ff' }, { id: 'finn', name: 'FINN', color: '#b0ffa0' }];
   const { window, document } = Dom.page('<ul id="workstreams"></ul>' + PANEL);
   station.crew = crew; station.cut();
-  const page = { saves: 0, focused: '', toasts: [], station, disk, document, gone: false };   // gone: the window is closed, so it writes and asks nothing more
+  const page = { saves: 0, focused: '', toasts: [], windows: [], station, disk, document, gone: false };   // gone: the window is closed, so it writes and asks nothing more
   const store = { getItem: k => disk.has(k) ? disk.get(k) : null, setItem: (k, v) => { if (!page.gone) disk.set(k, String(v)); }, removeItem: k => { if (!page.gone) disk.delete(k); }, key: i => [...disk.keys()][i] ?? null, get length() { return disk.size; } };
   const Recognizer = makeMic(mics), errors = [];
   const ctx = vm.createContext(Object.assign(window, {
@@ -157,7 +157,7 @@ async function open(opts) {
     FileReader: class { readAsDataURL(f) { f.arrayBuffer().then(b => { this.result = 'data:' + (f.type || 'text/plain') + ';base64,' + Buffer.from(b).toString('base64'); this.onload(); }, () => this.onerror()); } },
     Event: class { constructor(type, init) { Object.assign(this, Dom.event(type, init)); } }, CustomEvent: class { constructor(type, init) { Object.assign(this, Dom.event(type, init)); } },
     SFX: new Proxy({}, { get: () => () => {} }), World: { setActivity() {}, setActivityFor() {}, focusAgent() {} },
-    StationUI: { notify: (text, cls, cat, extra) => { page.toasts.push({ text: String(text), cls, go: extra && extra.go }); }, flashSave() {}, refreshSave() {}, seenSession() {}, refreshCrew() {} },
+    StationUI: { notify: (text, cls, cat, extra) => { page.toasts.push({ text: String(text), cls, go: extra && extra.go }); }, focusProvider: id => { page.windows.push('provider:' + id); }, flashSave() {}, refreshSave() {}, seenSession() {}, refreshCrew() {} },
     __crew: crew, __page: page
   }));
   vm.runInContext('var window = globalThis, self = globalThis; Date.now = (now => () => now() + __page.station.late)(Date.now);', ctx);
@@ -169,7 +169,7 @@ async function open(opts) {
   Harness.setProv('ollama'); Harness.setModel('m');
   // what app.js does with a save on the way in: the chats, then the open one on screen, then the first save
   const saved = Save.load(); Workstreams.init(saved || {});
-  Voice.init({ name: 'NOVA' }); Chat.init({ system: 'S', name: 'NOVA', ws: Workstreams.active() }); App.persist();
+  Voice.init({ name: 'NOVA' }); Chat.init({ system: 'S', name: 'NOVA', ws: Workstreams.active(), onTurn: App.persist }); App.persist();
   const input = document.getElementById('chat-input'), fire = (target, type, fields) => target.dispatchEvent(Dom.event(type, fields));
   Object.assign(page, {
     ctx, get, errors, Workstreams, Chat, GroupChat, Harness, App, Voice, Channels, input, settle, sleep,

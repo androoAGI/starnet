@@ -472,7 +472,7 @@ const VoiceLive = (() => {
       .filter(row => !row.querySelector('.consent-confirm'))
       .reduce((all, row) => all.concat(Array.from(row.querySelectorAll('button'))), []);
     const buttons = asks.length ? asks : Array.from(document.querySelectorAll('#chat-log .choice-row button.choice'));
-    return buttons.filter(b => !b.disabled);
+    return buttons.filter(b => !b.disabled && !(b.closest && b.closest('.kept')));   // the button an older failed reply keeps is no answer to anything said now
   }
   function chipLabel(b) {
     // strip the leading glyph (▤, ◈, …) chips carry — nobody SAYS the icon
