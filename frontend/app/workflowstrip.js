@@ -43,7 +43,13 @@ const WorkflowStrip = (() => {
       thumb(a,w*2,Math.round(w*2.5),'ws-portrait')+'</span>';
     const warn = s => { d.note = s; d.bad = true; paint(); };
     const edits=typeof WorkflowEdit!=='undefined' && ui.post && WorkflowEdit.create({
-      ui,btn,esc,name,warn:text=>{page='';floorReview=null;warn(text);},active:view=>current() && view===d && !running() && !ui.building()
+      ui,btn,esc,name,warn:text=>{page='';floorReview=null;warn(text);},active:view=>current() && view===d && !running() && !ui.building(),
+      // Another window's save is on this page now. The open words catch up with it, as they do when it is opened again.
+      moved(view){
+        const l=line(), i=l.steps.findIndex(s=>s.id===view.tasks[view.i].id);
+        loadLine(l,i<0?view.i:i);
+        if(d.dirty && !d.note) {d.note=KEPT;paint();}
+      }
     });
     const canImprove=view=>current() && !!view && view===d && !running() && !manual(view.key) &&
       !ui.building() && !S.when && !checking.has(view.key);
@@ -163,6 +169,7 @@ const WorkflowStrip = (() => {
       present(draft,from);
       if (opts.runNow) run(); else ui.focus('#ws-purpose');
     }
+    const KEPT='This workflow changed after you started editing. Your edits are kept.';
     // The saved workflow changed since these edits began. Bring that change in, keep the edits, and say where the two met.
     function catchUp(v,l) {
       const version=M.sig(l), row=l.route && JSON.stringify(l.route.row), before=v.others;
@@ -181,7 +188,7 @@ const WorkflowStrip = (() => {
         removed && 'A step you edited was removed. Your words are kept as a new last step.',
         back && 'A step you removed has changed, so it is back.'
       ].filter(Boolean).join(' ');
-      v.bad=!!said; v.note=said || 'This workflow changed after you started editing. Your edits are kept.';
+      v.bad=!!said; v.note=said || KEPT;
     }
     function loadLine(l, index, result=false, id, picked=null) {
       if (!l || S.when?.saving) return;
@@ -462,7 +469,7 @@ const WorkflowStrip = (() => {
       }
       for (const l of [...f.lines.filter(l=>l.route),...f.lines.filter(l=>!l.route).reverse()]) {
         const j=S.jobs?.find(j=>j.entry!=='steptest' && j.line===l.key), mode=routeMode(l);
-        if (mode==='archived' || mode==='past' && j?.status!=='running' && !pending(l.key)) continue;
+        if (mode==='archived' && !drafts.has(l.key) || mode==='past' && j?.status!=='running' && !pending(l.key)) continue;
         const state=j?.continuation ? WorkHome.checkpointStatus(j) : j?.status;
         const status=mode==='once' && !j && !pending(l.key)?'Check run':drafts.has(l.key)?'Unsaved changes':j?.status==='running'||pending(l.key)?'Working':
           state==='held'||state==='pending'||j?.unapproved||j?.from?.unapproved?'Needs review':

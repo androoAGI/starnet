@@ -1,7 +1,7 @@
 /* In-place schedule review. The only screen is the existing Work strip. */
 const WorkflowEdit=(()=>{
   'use strict';
-  function create({ui,active,btn,esc,name,warn,finished,backed,autoConfirm}) {
+  function create({ui,active,btn,esc,name,warn,finished,backed,autoConfirm,moved}) {
     let review=null;
     const taskList=d=>d.tasks.map(t=>({aid:t.aid,text:t.text.trim()}));
     const stamp=d=>JSON.stringify([d.routeVersion,d.key,d.room,d.name,taskList(d),d.appId,d.appCreatedAt]);
@@ -12,6 +12,17 @@ const WorkflowEdit=(()=>{
       if(res?.status!==200 || !res.j?.ok) throw Error(res?.j?.error || 'Could not confirm schedules. Try again.');
       return res.j;
     }
+    // Another window may have saved this workflow after this page loaded. Take that row in, or opening
+    // it again compares this page with itself for ever. True when it did.
+    async function overtaken(r,row) {
+      const doc=await ui.stationFile?.(), now=doc && ui.routes.rows({doc:()=>doc},ui.env().Pipeline).find(w=>w.id===row.id);
+      if(!now || !valid(r) || ui.routes.recorded(doc,row)) return false;
+      ui.floor().st.adoptWorkflow(now); ui.sync();
+      // The station merges a save by what this page changed since the last one. Without this one, setting
+      // something back to how this page had it before counts as no change.
+      await ui.stationFile();
+      return true;
+    }
     async function check(d,row,apply) {
       if(review?.busy) return;
       const tasks=taskList(d);
@@ -19,9 +30,12 @@ const WorkflowEdit=(()=>{
       const r=review={view:d,version:stamp(d),tasks,apply,busy:true};
       ui.paint();
       try {
-        const receipt=await send({op:'review',id:d.key,tasks});
-        if(!valid(r) || !ui.routes.recorded({meta:{workflows:[receipt.before]}},row))
-          throw Error('This workflow changed. Open it again in Work.');
+        let refused=Error('This workflow changed. Open it again in Work.');
+        const receipt=await send({op:'review',id:d.key,tasks}).catch(e=>{refused=e;});
+        if(!valid(r) || !receipt || !ui.routes.recorded({meta:{workflows:[receipt.before]}},row)) {
+          if(!await overtaken(r,row) || !moved || !valid(r)) throw refused;
+          review=null; return moved(d);
+        }
         if(!receipt.summary.length) {review=null;return apply();}
         if(!receipt.stamp || (d.appId||'')!==(row.appId||'') || d.appCreatedAt!==row.appCreatedAt)
           throw Error('Keep the current app while editing a schedule. Change the app separately.');

@@ -840,6 +840,15 @@ const WorkflowsWindow = (() => {
     return (jobs || []).filter(j => j.runsLine && j.state !== 'completed' &&
       (l.route ? String(j.dockId).startsWith(l.key + '_d') : j.dockId === l.steps[0]?.id));
   }
+  // The station file after this page's own changes are in it, or null when that could not be confirmed.
+  async function stationFile() {
+    // onChange coalesces station edits in a microtask. Flush that edit
+    // before checking the station file, including multi-window merges.
+    await Promise.resolve();
+    if (typeof CloudSave === 'undefined' || !(await CloudSave.flushForUpdate()).ok) return null;
+    const res = await getJSON('/api/save?agent=agent');
+    return res.status===200 && res.j?.save?.station || null;
+  }
   function dock() {
     if (typeof WorkflowStrip === 'undefined') return null;
     return strip ||= WorkflowStrip.create({
@@ -860,14 +869,10 @@ const WorkflowsWindow = (() => {
       layout: l => !!B()?.editLineLayout?.(l.intakeId),
       held: heldStrays,
       advanced: l => open({ view: 'line', line: l.key, more: false, job: null, step: null, msg: null }),
+      stationFile,
       async confirmWorkflow(record) {
-        // onChange coalesces station edits in a microtask. Flush that edit
-        // before checking the station file, including multi-window merges.
-        await Promise.resolve();
-        if (typeof CloudSave === 'undefined' || !(await CloudSave.flushForUpdate()).ok) return false;
-        const res = await getJSON('/api/save?agent=agent');
-        const doc = res.j?.save?.station;
-        return res.status===200 && !!doc && (record.workflow ? WorkRoutes.recorded(doc,record.workflow) : StripModel.recorded(doc,record));
+        const doc = await stationFile();
+        return !!doc && (record.workflow ? WorkRoutes.recorded(doc,record.workflow) : StripModel.recorded(doc,record));
       },
       details: id => openJob(id), results: openResults, clockHTML, mountTime: mountClock,
       manage: (section='routines',id) => AutomationWindow.manage(section,id),
