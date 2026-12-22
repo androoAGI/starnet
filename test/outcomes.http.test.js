@@ -51,6 +51,11 @@ const { SidecarFixture } = require('./helpers/sidecar-fixture.js');
     A.eq(all.totalRuns, rows.length, 'a plain read counts every run, housekeeping too');
     A.eq(own.totalRuns, rows.length - 1, 'internal=0 leaves the housekeeping run out');
     A.eq(own.byModel.reduce((n, m) => n + m.runs, 0), rows.length - 1, '…in the per-model counts too');
+    // …and the list under those counts holds the same runs: a scheduled run is the agent's work, only the errand is not
+    const listed = (await (await fetch(B + '/api/runs?agent=agent&limit=100', { headers: { 'X-StarNet-Token': fixture.token, Origin: B } })).json()).runs;
+    A.eq(listed.filter(r => r.housekeeping).map(r => r.runId), ['h1'], 'the run list marks the housekeeping run, and nothing else');
+    A.eq(listed.filter(r => !r.housekeeping).length, own.totalRuns, 'RECORD lists as many runs as it counts');
+    A.ok(listed.some(r => r.runId === 'c4' && r.internal === true && !r.housekeeping), 'a scheduled run (internal: nobody sat with it, so nobody rates it) stays in the list');
 
     const recipe = (j.trackRecord.patterns || []).find(p => p.key === 'recipe:radar');
     A.ok(!!recipe && recipe.verdict === 'proven', 'the proven recipe pattern is served');

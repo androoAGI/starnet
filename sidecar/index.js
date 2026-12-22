@@ -30892,6 +30892,7 @@ function isInternalRun(row) {
 }
 function withRunTruth(row) {
   const out = Object.assign({}, row);
+  out.housekeeping = !!row.internal;   // the station's own errand (suggested tasks, summaries); a scheduled or overnight run is `internal` below (nobody sat with it) and still the agent's work
   out.internal = isInternalRun(out);
   return out;
 }
