@@ -19,14 +19,24 @@ const slice = (from, to) => {
 };
 
 const delSrc = slice('  function agDeleteRow(a) {', '\n  // COMMANDER CONTROLS');
-const render = (crew, agent) => vm.runInNewContext(delSrc + '\n agDeleteRow;', {
-  access: { config: { crewCount: () => crew } }, present: [], esc: String
-})(agent);
+const page = (crew, jobs) => vm.runInNewContext(delSrc + '\n({ row: agDeleteRow, done: agDeletedText });', {
+  access: { config: { crewCount: () => crew } }, present: [], esc: String, World: { startFacts: () => jobs ? { cron: { jobs } } : null }
+});
+const render = (crew, agent, jobs) => page(crew, jobs).row(agent);
 
 const live = render(3, { id: 'scout', role: 'researcher' });
 A.ok(/id="ag-del-card"/.test(live), 'the delete row is its own card');
 A.ok(/<button class="bb sm ag-del" id="ag-del-btn" title=[^>]*>✕ DELETE AGENT<\/button>/.test(live), 'a crew agent gets a live DELETE AGENT button');
 A.ok(!/disabled/.test(live), 'a crew agent’s delete is not disabled');
+
+// its schedules go with it: said beside the button before the delete, and with the station's own count after it
+const scout = { id: 'scout', role: 'researcher' }, one = { agentId: 'scout' }, other = { agentId: 'vex' };
+A.ok(live.includes('work is archived, not erased</span>'), 'schedules not read yet: nothing is claimed about them');
+A.ok(render(3, scout, [other]).includes('work is archived, not erased</span>'), 'no schedule of its own: nothing to add');
+A.ok(render(3, scout, [one, other]).includes('work is archived, its 1 schedule is deleted</span>'), 'one schedule is said before deleting');
+A.ok(render(3, scout, [one, other, one]).includes('work is archived, its 2 schedules are deleted</span>'), 'and so are several');
+A.eq([true, 1, 3].map(n => page(3).done('scout', n)), ['SCOUT deleted — its work is archived', 'SCOUT deleted — its work is archived, its 1 schedule is deleted', 'SCOUT deleted — its work is archived, its 3 schedules are deleted'], 'the notice after it says how many went');
+A.ok(/notify\(agDeletedText\(nm, ok\), 'warn'\);/.test(source), 'the DELETE button gives that notice');
 
 const hero = render(3, { id: 'agent', role: 'orchestrator' });
 A.ok(/id="ag-del-btn" disabled/.test(hero), 'the overseer’s delete is disabled');

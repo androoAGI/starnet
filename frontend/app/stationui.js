@@ -2224,9 +2224,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       ? '<button class="bb sm ag-del" id="ag-del-btn" disabled>✕ DELETE AGENT</button>' +
         '<span class="ag-del-why">' + esc(disabledReason) + '</span>'
       : '<button class="bb sm ag-del" id="ag-del-btn" title="archive this agent and remove it from the station">✕ DELETE AGENT</button>' +
-        '<span class="ag-del-why">work is archived, not erased</span>';
+        '<span class="ag-del-why">work is archived' + (agSchedulesGo(((typeof World !== 'undefined' && World.startFacts?.()?.cron?.jobs) || []).filter(j => j.agentId === a.id).length) || ', not erased') + '</span>';
     return '<div class="cf-card ag-del-card" id="ag-del-card"><div class="ag-del-row">' + delBtn + '</div></div>';
   }
+  // Its schedules are deleted with it (sidecar handleAgentDelete). `n` = how many; unknown or none says nothing.
+  const agSchedulesGo = n => n > 0 && n !== true ? ', its ' + n + (n === 1 ? ' schedule is' : ' schedules are') + ' deleted' : '';
+  const agDeletedText = (nm, gone) => String(nm).toUpperCase() + ' deleted — its work is archived' + agSchedulesGo(gone);
 
   // COMMANDER CONTROLS (dossier CONFIG › APPEARANCE): change this agent's SKIN. Uses the SAME genesis skin
   // catalog (DATA.SKINS — single source of truth) and reuses the .skin-thumb visual vocabulary from the create
@@ -3636,7 +3639,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           const nm = a.name || a.id;
           Promise.resolve(access.config.deleteAgent(a.id)).then(ok => {
             if (ok === false) { notify('could not delete ' + String(nm).toUpperCase(), 'bad'); sfx('bad'); rerender('agents'); return; }
-            notify(String(nm).toUpperCase() + ' deleted — its work is archived', 'warn');
+            notify(agDeletedText(nm, ok), 'warn');
             sfx('bad');
             sel = 0;   // the deleted row is gone; land on the first surviving agent
             rerender('agents');
@@ -13097,7 +13100,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // selected portrait through Chat's identity-only path; never reload the transcript.
     if (typeof Chat !== 'undefined' && Chat.refreshIdBar) Chat.refreshIdBar();
     if (open.agents) rerender('agents');
-    if (open.workflows?.querySelector('.ws-pick') && typeof WorkflowsWindow !== 'undefined') WorkflowsWindow.refresh();
+    // an open agent picker lists the new crew at once; any other page of Work follows a rename or a removal
+    if (open.workflows && typeof WorkflowsWindow !== 'undefined') { if (open.workflows.querySelector('.ws-pick')) WorkflowsWindow.refresh(); else WorkflowsWindow.crewChanged?.(); }
     if (open.automation) rerender('automation');   // the ROUTINES lane's create form shows the roster
     // SETTINGS ▸ PERMISSIONS paints one APPROVAL row per crew member. Repaint just that list (never a
     // whole-panel rerender, which would wipe a half-typed budget/key field) so a summon or delete can't

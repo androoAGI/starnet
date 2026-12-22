@@ -697,7 +697,7 @@ const App = (() => {
   // DOSSIER › DELETE AGENT: remove a SUMMONED specialist from the crew for real — the roster, the world body, and
   // the server-side stores (archived, not wiped, by /api/agent/delete). Refuses to delete the hero or the LAST
   // remaining agent (the UI disables the button with a reason; this is the matching hard guard). The server
-  // authorizes first; only an accepted archive commits the matching browser mutation. Returns a Promise<bool>.
+  // authorizes first; only an accepted archive commits the matching browser mutation. Resolves false (refused), else how many schedules went with it (true: none).
   function deleteAgent(agentId) {
     const id = String(agentId || '');
     const a = agents.get(id);
@@ -733,7 +733,7 @@ const App = (() => {
         renderRail();
         pushRoster();   // the surviving crew replaces the whole server roster
         persist();
-        return true;
+        return j.cronRemoved || true;
       })
       .catch(() => false);
   }
@@ -1305,7 +1305,7 @@ const App = (() => {
     // body arrives (containBody re-homes the body next tick in the rare case the two pick the same tile).
     const desk = (opts.desk === true && station && typeof station.ensureWorkstation === 'function')
       ? station.ensureWorkstation(id) : null;
-    const deskRoom = (desk && desk.ok && desk.roomId && station.roomById) ? (station.roomById(desk.roomId) || {}).name : null;
+    const deskRoom = (desk && desk.ok && desk.roomId && station.roomById) ? ((typeof RoomScope !== 'undefined' && RoomScope.nameRecord ? RoomScope.nameRecord(station, desk.roomId) : station.roomById(desk.roomId)) || {}).name : null;
     if (opts.desk === true && !(desk && desk.ok)) console.warn('[summon] no desk seeded for', id, desk && desk.error);
     const _spawned = (typeof World !== 'undefined' && !!World.spawnAgent);
     if (_spawned) World.spawnAgent(a);                          // Phase C: a real floor body
@@ -1844,7 +1844,7 @@ const App = (() => {
     try {
       const mine = (station && station.propsByAgent) ? station.propsByAgent(a.id) : [];
       const seat = mine.find(p => station.capForProp && station.capForProp(p.t) === 'computer');
-      if (seat) { const rm = station.roomById ? station.roomById(station.roomAt(seat.x, seat.y)) : null; deskWhere = (rm && rm.name) ? String(rm.name) : 'the station'; }
+      if (seat) { const at = station.roomAt(seat.x, seat.y), rm = typeof RoomScope !== 'undefined' && RoomScope.nameRecord ? RoomScope.nameRecord(station, at) : station.roomById ? station.roomById(at) : null; deskWhere = (rm && rm.name) ? String(rm.name) : 'the station'; }
     } catch (_) { deskWhere = ''; }
     return { agentId: a.id, desk: deskWhere };
   }

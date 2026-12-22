@@ -1154,7 +1154,7 @@ const Build = (() => {
     box.dataset.infoKey = infoKey;
     const facts = EquipmentHelp.inspect(station, aid, spec.id);
     const sharingOpen = !!box.querySelector('details[open]');
-    const propRoom = placedProp && station.roomById(station.roomAt(placedProp.x, placedProp.y));
+    const propAt = placedProp && station.roomAt(placedProp.x, placedProp.y), propRoom = propAt && (typeof RoomScope !== 'undefined' ? RoomScope.nameRecord(station, propAt) : station.roomById(propAt));
     box.innerHTML = '<p class="refit-purpose">' + esc(facts.purpose || spec.desc || 'Station decoration.') + '</p>'
       + (facts.cap ? (agents.length > 1 ? '<label> For <select class="refit-input" aria-label="Inspect equipment for agent">' + agents.map(a => '<option value="' + esc(a.id) + '"' + (a.id === aid ? ' selected' : '') + '>' + esc(a.name || a.id) + '</option>').join('') + '</select></label>' : '')
       + '<div class="equipment-status" role="status">Checking current access…</div>'

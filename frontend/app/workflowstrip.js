@@ -495,7 +495,7 @@ const WorkflowStrip = (() => {
         const status=mode==='once' && !j && !pending(l.key)?'Check run':drafts.has(l.key)?'Unsaved changes':working?'Working':over?'Unsaved':
           state==='held'||state==='pending'||j?.unapproved||j?.from?.unapproved?'Needs review':
           j?.status==='delivered' && j.appDelivery?.state==='failed'?'App save failed':
-          l.route && !l.ready.ready?'Needs computer':shapeChanged(l,l.route?.row.tasks.length)?'Update conveyor':l.route?.displaced?'Check layout':j?.status==='delivered'?'Result ready':j?.status || 'Saved';
+          l.route && !l.ready.ready?l.steps.some(s=>!ui.crew().some(a=>a.id===s.agentId))?'Choose an agent':'Needs computer':shapeChanged(l,l.route?.row.tasks.length)?'Update conveyor':l.route?.displaced?'Check layout':j?.status==='delivered'?'Result ready':j?.status || 'Saved';
         add(l.key,l.displayRoom || l.roomId,title(l),M.tasksOf(l),status,start(l),'data-route');
       }
       rows.sort((a,b)=>Number(b.recent)-Number(a.recent));

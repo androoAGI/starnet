@@ -38,11 +38,13 @@
     if (!row.enabled) return { state: 'off', label: 'SWITCHED OFF' };
     return { state: 'missing', label: 'ADD EQUIPMENT' };
   }
+  // The name the floor shows for a room: joined rooms share one (RoomScope), and a section's own name is on no sign.
+  const named = (station, id) => typeof RoomScope !== 'undefined' && RoomScope.nameRecord ? RoomScope.nameRecord(station, id) : station.roomById(id);
   function inspect(station, agentId, propType) {
     const cap = station.capForProp(propType);
     const roomId = station.agentRoomId(agentId);
     const props = station.props();
-    const room = roomId && station.roomById(roomId);
+    const room = roomId && named(station, roomId);
     const within = p => !roomId || station.roomAt(p.x, p.y) === roomId || !!station.equipmentSharedFrom?.(agentId,p.id);
     const equivalents = cap ? props.filter(p => within(p) && station.capForProp(p.t) === cap) : [];
     const objects = roomId ? station.bayObjects(agentId) : props.map(p => ({ objectType: station.capForProp(p.t) }));
@@ -71,7 +73,7 @@
   function outsideWeb(station, step, agentName) {
     if (!step || !step.agentId) return '';
     if (station.bayObjects(step.agentId, step.id).some(o => (typeof o === 'string' ? o : o.objectType) === 'dish')) return '';
-    const room = station.roomById(station.agentRoomId(step.agentId, step.id));
+    const room = named(station, station.agentRoomId(step.agentId, step.id));
     return 'When a file, webhook, Gmail or chat starts this workflow, this step cannot search the web. To allow it, place a DISH in '
       + (room && (room.name || room.label) || 'the room with ' + (agentName || 'this agent') + '’s desk') + '.';
   }

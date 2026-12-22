@@ -741,6 +741,16 @@ const tick = () => new Promise(r => setTimeout(r, 15));
     // an E-STOP is named as the E-STOP, never as the scheduling switch
     ctx.World.startFacts = () => ({ cron: { enabled: true, halted: true, jobs: [job] }, lt: { triggers: [] }, chans: {} });
     A.eq(WW._startsText(l0), 'by hand · every 6h (stopped by E-STOP)', 'a schedule the E-STOP holds says stopped by E-STOP');
+    // its own schedule, switched off: paused is not "by hand only" (0.17 sweep A4). A one-time schedule that is over is not paused
+    const only = (patch, more) => { ctx.World.startFacts = () => ({ cron: { enabled: true, halted: false, jobs: [Object.assign({}, job, { enabled: false, state: 'paused' }, patch)].concat(more || []) }, lt: { triggers: [] }, chans: {} }); return WW._startsText(l0); };
+    A.eq(only({}), 'Schedule paused', 'a workflow whose only schedule is switched off says Schedule paused');
+    A.eq(only({ disabledReason: 'consecutive-failures', state: 'error', lastRunAt: 5 }), 'Schedule paused', '…also when failures switched it off');
+    A.eq(only({ schedule: { kind: 'once' } }), 'Schedule paused', 'a one-time schedule paused before it ran is paused');
+    for (const state of ['completed', 'stopped', 'error']) A.eq(only({ schedule: { kind: 'once' }, state, lastRunAt: 5 }), 'by hand only', 'a one-time schedule that is over (' + state + ') is not a paused one');
+    A.eq(only({ runsLine: false }), 'by hand only', 'an agent\'s own schedule never was this workflow\'s');
+    A.eq(only({}, [job]), 'by hand · every 6h', 'one that still runs is the start it says');
+    ctx.World.startFacts = () => ({ cron: { enabled: true, halted: false, jobs: [Object.assign({}, job, { enabled: false })] }, lt: { triggers: [] }, chans: null });
+    A.eq(WW._startsText(l0), 'Schedule paused · channels could not be read', 'what could not be read is still said');
     // a fact whose endpoint never answered is unknown: never 'by hand only'
     ctx.World.startFacts = () => ({ cron: null, lt: { triggers: [] }, chans: {} });
     A.eq(WW._startsText(l0), 'by hand · schedules could not be read', 'unread schedules are said unread, never as by hand only');
@@ -776,6 +786,7 @@ const tick = () => new Promise(r => setTimeout(r, 15));
     A.ok(sl && sl.dockId === entry && sl.agentId === 'nova', 'startLines: the line\'s first routed step and its agent (SCHEDULES › RUN BY)');
     // the page: STARTS sits between Send it a job and Last jobs; its key opens EDIT WORKFLOW at 'Or start it automatically'
     A.ok(/\+ '<\/section>' \+ startsHTML\(l\) \+ '<section class="wfw-sec"><h3>Last jobs<\/h3>'/.test(src), 'STARTS: sits between the job box and LAST JOBS');
+    A.ok(/\+ \(started \|\| \/\^Schedule paused\/\.test\(t\)/.test(src), 'a paused schedule is a start to change, never an offer to make the line automatic');
     A.ok(/data-act="automatic" data-tip="[^"]+">⊕ MAKE IT AUTOMATIC<\/button>/.test(src) && /data-act="automatic" data-tip="[^"]+">⊕ CHANGE STARTS<\/button>/.test(src)
       && /const started = !!t && t\.split\(' · '\)\.slice\(1\)\.some\(p => !\/could not be read\$\/\.test\(p\)\);/.test(src) && /B\(\)\.editLine\(l\.intakeId\)\)\) return;\s*\n\s*if \(typeof WorkflowPanel !== 'undefined' && WorkflowPanel\.revealStarts\)/.test(src), '⊕ MAKE IT AUTOMATIC opens the editor on the INBOX and reveals its starts');
     const panelSrc = rd('frontend/app/workflowpanel.js');

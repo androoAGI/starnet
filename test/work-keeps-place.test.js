@@ -213,6 +213,36 @@ for (const [name, [go, sel]] of Object.entries(BOXES)) tests[name + ' stays wher
   assert.equal(w.$(sel).scrollTop, 25);
 };
 
+// The crew list changed (stationui.js setRoster): the names on the page follow it, but nobody loses a field they are typing in
+tests['a renamed agent has its new name in an open window'] = async () => {
+  const w = await station(), later = [], soon = w.ctx.setTimeout, crew = w.ctx.StationUI.h.present;
+  w.ctx.setTimeout = (f, ms, ...a) => ms > 50 ? later.push(f) : soon(f, ms, ...a);
+  await w.open();
+  assert.match(w.text(), /ORION/);
+  const { readFrontendFile } = require('./helpers/frontend-source'), { fnBody } = require('./_fnbody');
+  const bar = { present: crew, sel: 0, open: { workflows: w.$('.ws-strip').closest('.term') }, crewRender() {}, repaintPermAgents: null, WorkflowsWindow: w.win };
+  require('node:vm').runInNewContext(fnBody(readFrontendFile('frontend/app/stationui.js'), 'function setRoster(agents)'), bar);
+  const rename = name => { crew.find(a => a.id === 'orion').name = name; bar.setRoster(crew); return w.settle(); };   // app.js setAgentName renames the record itself
+  await rename('SCRIBE');
+  assert.match(w.text(), /SCRIBE/); assert.doesNotMatch(w.text(), /ORION/);
+  const drawn = w.$('.ws-strip');
+  bar.setRoster(crew); await w.settle();
+  assert.equal(w.$('.ws-strip'), drawn, 'a crew list with the same names draws nothing');
+  await w.press('[data-strip="instructions"]');
+  await w.type('#ws-purpose', 'Read it twice.');
+  const field = w.$('#ws-purpose');
+  await rename('ATLAS');
+  assert.equal(w.$('#ws-purpose'), field, 'the field being typed in is not drawn again');
+  for (const look of later.splice(0)) look();
+  await w.settle();
+  assert.equal(w.$('#ws-purpose'), field, '…nor when the window looks again');
+  field.blur();
+  assert.equal(later.length, 1, 'it looks again until nobody types');
+  later.shift()(); await w.settle();
+  assert.match(w.text(), /ATLAS/);
+  assert.equal(w.$('#ws-purpose').value, 'Read it twice.', 'and the words typed are still there');
+};
+
 (async () => {
   let bad = 0;
   for (const [name, run] of Object.entries(tests)) {

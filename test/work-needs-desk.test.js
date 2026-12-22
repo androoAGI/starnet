@@ -135,6 +135,27 @@ const sent = w => w.posts.filter(p => p.url.includes('/api/routing/sample')).len
     await w.press('[data-assign-strip="orion"]');
     assert.equal(w.$('.ws-home').textContent, 'ORION needs a desk in DESIGN DECK.+ Place desk', 'and a new workflow has neither');
   }
+  // the Work list says a switched-off schedule is paused, never that the workflow is started by hand
+  {
+    const w = await page();
+    const listed = async jobs => {
+      w.ctx.World.startFacts = () => ({ cron: { enabled: true, jobs: jobs.map(j => ({ id: 'j', runsLine: true, enabled: true, state: 'scheduled', agentId: 'luna', dockId: w.line(w.key).steps[0].id, ...j })) }, lt: { triggers: [] }, chans: {} });
+      w.win.openHome(); await w.settle();
+      return w.$('[data-route="' + w.key + '"]').textContent;
+    };
+    assert.match(await listed([]), /Manual/);
+    assert.match(await listed([{ enabled: false, state: 'paused' }]), /Schedule paused/);
+    assert.match(await listed([{ enabled: false, state: 'completed', schedule: { kind: 'once' }, lastRunAt: 5 }]), /Manual/);
+  }
+  // an agent that is gone needs no computer: the workflow needs another agent
+  {
+    const w = await page();
+    const listed = async () => { w.win.openHome(); await w.settle(); return w.$('[data-route="' + w.key + '"]').textContent; };
+    w.lose();
+    assert.match(await listed(), /Needs computer/);
+    w.crew.splice(w.crew.findIndex(a => a.id === 'orion'), 1);
+    assert.match(await listed(), /Choose an agent/);
+  }
   // switching a computer on is the same promise, for this workflow and for the conveyor the computer stands on
   {
     const w = await page(), belt = w.place('Night report', [{ aid: 'orion', text: 'Report the night.' }]), step = w.line(belt).steps[0].id;

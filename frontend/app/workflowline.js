@@ -676,10 +676,12 @@
     for (const a of (dockAgentIds || [])) docks[a] = true;
     for (const a of (entryAgentIds || [])) entry[a] = true;
     for (const d of (entryDockIds || [])) entryDock[d] = true;
+    // a one-time schedule that ran, failed or was stopped is over, not paused (SCHEDULES reads it the same way: windows/routines.js)
+    const over = j => j.state === 'completed' || (!!j.schedule && j.schedule.kind === 'once' && (j.state === 'stopped' || j.state === 'error' && !!j.lastRunAt));
     const atEntry = j => (j.dockId && entryDockIds) ? !!entryDock[j.dockId] : !!entry[j.agentId];
     return (Array.isArray(jobs) ? jobs : []).filter(j => j && docks[j.agentId]).map(j => ({
       id: j.id, name: j.name || '(unnamed)', agentId: j.agentId, dockId: j.dockId || null, enabled: j.enabled !== false, display: j.scheduleDisplay || '',
-      prompt: j.prompt || '', runsLine: j.runsLine === true, atEntry: atEntry(j),
+      prompt: j.prompt || '', runsLine: j.runsLine === true, atEntry: atEntry(j), paused: j.enabled === false && !over(j),
       startsLine: j.runsLine === true && atEntry(j) && j.enabled !== false }));
   }
 
@@ -718,7 +720,7 @@
   const entryAgentsOf = flow => entryDocksOf(flow).map(p => flow.docks[p].agentId);
   const dockAgentsOf = flow => flow ? flow.order.map(p => flow.docks[p].agentId).filter(Boolean) : [];
   function lineStarts(flow, facts) {
-    const x = facts || {}, out = { schedules: [], channels: [], routines: [], chanRows: [], events: [], paused: [], offSchedules: [], held: [] };
+    const x = facts || {}, out = { schedules: [], channels: [], routines: [], chanRows: [], events: [], paused: [], offSchedules: [], pausedSchedules: [], held: [] };
     if (!flow) return out;
     const said = d => (x.human ? x.human(d) : String(d == null ? '' : d));
     // LINE TRIGGERS: only the ones the server reports enabled with nothing blocking them start the line; an enabled one
@@ -747,6 +749,7 @@
       out.routines = lineRoutines(jobs, dockAgentsOf(flow), entryAgentsOf(flow), entryDocksOf(flow));
       const armed = !!(x.cron.enabled && !x.cron.halted);
       for (const r of out.routines) {
+        if (r.runsLine && r.atEntry && r.paused) out.pausedSchedules.push(said(r.display));   // this line's own schedule, switched off by itself
         if (!r.startsLine) continue;
         if (armed) out.schedules.push(said(r.display));
         else {

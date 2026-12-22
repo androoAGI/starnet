@@ -129,6 +129,9 @@ const { readFrontendFile } = require('./helpers/frontend-source.js');
   const accepted = deletionHarness(() => deletionResponse(true, { ok: true }));
   A.eq(await accepted.remove('scout'), true, 'accepted deletion returns true');
   A.ok(!accepted.agents.has('scout'), 'accepted deletion removes the specialist');
+  // the station deletes the agent's schedules with it (cronRemoved), so the page is told how many
+  A.eq(await deletionHarness(() => deletionResponse(true, { ok: true, cronRemoved: 2 })).remove('scout'), 2, 'accepted deletion returns how many schedules went with the agent');
+  A.eq(await deletionHarness(() => deletionResponse(true, { ok: true, cronRemoved: 0 })).remove('scout'), true, '…and true when it had none');
   A.ok(accepted.events.indexOf('fetch') < accepted.events.indexOf('agents.delete:scout'), 'fetch completes before local removal');
   A.ok(accepted.events.includes('focus:agent'), 'focused deletion hands COMMS to the hero');
   A.ok(accepted.events.includes('despawn:scout'), 'accepted deletion removes the floor body');
