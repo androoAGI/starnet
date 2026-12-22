@@ -152,7 +152,7 @@ your machine:</p>
   url:     https://api.printify.com/v1/shops.json
   headers: { "Authorization": "Bearer ${PRINTIFY_API_KEY}" }</code></pre>
 <p>The model sees only the name. A leaked transcript, a log, or a model provider never sees the value, and
-the response comes back with any echoed secret scrubbed. Placeholders work in <b>headers only</b> — StarNet
+if the platform sends your key back, StarNet removes it from the answer. Placeholders work in <b>headers only</b> — StarNet
 refuses to send a URL the model wrote containing a secret, because URLs leak into browser history, proxy logs
 and <code>Referer</code> headers.</p>
 <p>Some APIs will not take a header and want the key as a query parameter instead. That still works, and the
@@ -163,6 +163,8 @@ the agent has finished composing the request.</p>
   auth: { "key": "SOME_API_KEY", "in": "query", "name": "api_key" }</code></pre>
 <p>The agent still never handles the value, and it is attached only to the first request — if the server
 redirects somewhere else, the credential is not carried along.</p>
+<p>The key goes to the address in the request. The approval card shows that address, so read it before you say yes. With
+<b>FULL ACCESS</b> there is no card.</p>
 <p>A <b>terminal</b> is different. A command there can read every key that is switched on in API KEYS, as an environment variable. In
 work that runs without you, it gets only the keys you ticked for that. StarNet takes a key out of the output when it shows up
 there, but the command itself can use it or send it. Give an agent a <b>WORKBENCH</b> or <b>FULL ACCESS</b> only if you trust
@@ -208,7 +210,7 @@ cannot spend any key you have not ticked.</p>
       <td>The selected owner is no longer on <b>SAFE CELL</b>, Docker is unavailable, or the command failed
           inside the container. Restore that profile/runtime and reload; StarNet will not run it on the host.</td></tr>
   <tr><td>&ldquo;refusing to fetch private/loopback/intranet host&rdquo;</td>
-      <td>Working as intended: agents cannot reach your local network or cloud metadata endpoints.</td></tr>
+      <td>Working as intended: the web tools do not reach your local network or cloud metadata endpoints.</td></tr>
   <tr><td>&ldquo;the page did not finish loading within 30s&rdquo; (browser)</td>
       <td>The site stalled the agent's browser — often a slow origin or a bot challenge. The load is
           cancelled so the browser stays usable; try <code>browser.get_text</code> to see what did load. For a
@@ -221,7 +223,7 @@ cannot spend any key you have not ticked.</p>
 
 <h2 id="what-starnet-will-not-do">What StarNet will not do</h2>
 <ul>
-  <li>Show your key to the model, write it to a file, or send it anywhere except the platform you named.</li>
+  <li>Show your key to the model in a web request, or put it in a web address the agent wrote.</li>
   <li>Forward your credential across a redirect to a different host.</li>
   <li>Start a local MCP server directly on your computer; stdio is Safe-Cell-only.</li>
   <li>Spend a key in an unattended run you did not explicitly approve for that.</li>
