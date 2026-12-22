@@ -10,7 +10,8 @@
      B5  a goal typed in quick setup was swapped for "just exploring" when it sounded vague, and the talk dropped vague answers.
      B6  holding or tapping Enter to get through setup accepted a goal that came filled in and was never read.
      C2  the talk offered again later said "you can review your answers in your dossier" when none of them was there.
-     And closing the app in the middle started setup over, with nothing of what they had said.
+     And closing the app in the middle started setup over, with nothing of what they had said; an Antigravity lead filed every
+     further answer ("about forty") as a goal of its own.
 
    The REAL dialogue.js, onboarding.js, wakemind.js, dossier stores and failure wording run on the small COMMS column, and every
    write goes through app.js's own applyAgentConfig. The person is driven through the controls on screen (type, press a key by its
@@ -23,7 +24,7 @@ const { station, settle, read } = require('./helpers/comms-dom.js');
 const app = read('frontend/app/app.js');
 const writer = ['function agentDocs(a) {', 'function applyAgentConfig(patch, agentId) {'].map(h => A.fnBody(app, h));
 A.ok(writer.every(w => w.length > 200 && w.length < 9000), 'app.js’s own writer is sliced whole');
-const MODULES = ['interview', 'dossier', 'dossierstore', 'wakemind', 'friendlyerror', 'runoutcome', 'onboarding'].map(m => 'frontend/app/' + m + '.js');
+const MODULES = ['interview', 'dossier', 'dossierstore', 'wakemind', 'friendlyerror', 'runoutcome', 'agycard', 'onboarding'].map(m => 'frontend/app/' + m + '.js');
 
 /* a model that answers each setup request the way a good one does; `script` replaces any of them */
 const REPLIES = {
@@ -47,7 +48,7 @@ function sit(disk, o) {
       localStorage: { getItem: k => (k in disk.local ? disk.local[k] : null), setItem: (k, v) => { disk.local[k] = String(v); }, removeItem: k => { delete disk.local[k]; } },
       Chat: { beginInterview() {}, endInterview() {}, setSystem() {}, isBusy: () => false, nudge: (text, options, pick) => { log.offer = pick; } },
       Harness: {
-        configured: () => o.configured !== false, getProv: () => 'openrouter', pingEngine: async () => true,
+        api: {}, configured: () => o.configured !== false, getProv: () => o.prov || 'openrouter', pingEngine: async () => true,
         chat: req => {
           const directive = String(req.messages[0].content), kind = kindOf(directive), n = log.calls.length + 1;
           log.calls.push({ kind, directive, req });
@@ -72,7 +73,7 @@ function sit(disk, o) {
   ].concat(writer, [
     'DossierStore.init({ dossier: was.dossier, docs: agentDocs(agent), canonical: true, persist });',
     'var lead = agent, commit = patch => applyAgentConfig(patch, "agent"), notify = text => log.notices.push(text);',
-    'function firstSetup() { Onboarding.start({ name: "NOVA", role: "orchestrator", wake: false, docs: agentDocs(lead), save: persist, commit, notify, getSystem: () => lead.systemPrompt || "", done: () => { lead.onboarded = true; persist(); }, taught: () => { log.taught = (log.taught || 0) + 1; } }); }',
+    'function firstSetup() { Onboarding.start({ name: "NOVA", role: "orchestrator", wake: false, agy: Harness.getProv() === "antigravity", docs: agentDocs(lead), save: persist, commit, notify, getSystem: () => lead.systemPrompt || "", done: () => { lead.onboarded = true; persist(); }, taught: () => { log.taught = (log.taught || 0) + 1; } }); }',
     'function laterTalk() { return Onboarding.offerDeferred({ name: "NOVA", docs: agentDocs(lead), save: persist, commit, notify, getSystem: () => lead.systemPrompt || "" }); }'
   ]).join('\n'), s.ctx, { filename: 'app-seams' });
 
@@ -566,6 +567,29 @@ const A1 = 'I write client updates by hand every Friday.', A2 = 'Three clients, 
   {
     const seam = app.slice(app.indexOf('Onboarding.start({'), app.indexOf('stations: (typeof StationTemplates'));
     A.ok(/docs: agentDocs\(met\), save: persist, wake:/.test(seam), 'the app gives setup its own save, as this test does');
+  }
+
+  /* ---------- an Antigravity lead asks its own questions: the answers say more about the mission, they are not goals ---------- */
+  {
+    const JOB = 'Rename the invoices in my Downloads folder.', ASKS = ['By when do you need them?', 'About how many are there?', 'Should I touch anything but PDFs?', 'I understood: about forty PDFs, by Friday.'];
+    const agy = down => ({ prov: 'antigravity', model: (kind, n) => n === down ? DOWN : { outcome: 'succeeded', text: ASKS[n - 1] } });
+    const talk = async o => { const t = await sit({}, o).begin(); await t.press('Let’s talk it through'); await t.say(JOB); await t.say('By next Friday'); return t; };
+    const t = await talk(agy());
+    A.eq([t.question(), t.docs().purpose, t.docs().context], [ASKS[1], JOB, 'By next Friday'], 'Antigravity: an answer is in the dossier the moment it is given');
+    await t.say('About forty'); await t.say('No, just the PDFs');
+    A.eq(t.docs().context, 'By next Friday\n\nAbout forty\n\nNo, just the PDFs', 'Antigravity: every answer is there, word for word');
+    A.eq(t.goals(), [JOB], 'Antigravity: and the goal is the one they gave');
+    await t.press('Wait for me');
+    A.eq([t.log.taught, 'interview' in t.docs()], [1, false], 'Antigravity: setup ends with no draft left');
+    // it stops answering: what it says about the answers is true
+    const u = await talk(agy(3)); await u.say('About forty');
+    A.ok(/Your answers are saved/.test(u.log.said.join()), 'Antigravity: a talk that fails says the answers are saved');
+    A.eq([u.docs().purpose, u.docs().context], [JOB, 'By next Friday\n\nAbout forty'], 'Antigravity: and they are');
+    // closed in the middle
+    const v = await reopen(await talk(agy()), agy());
+    A.eq([v.question(), v.docs().purpose, v.docs().context], [AWAY, JOB, 'By next Friday'], 'Antigravity, reopened: setup goes on after the mission, with the answers in the dossier');
+    await v.press('Wait for me');
+    A.eq([v.log.taught, v.log.calls.length, v.disk.local[IOU]], [1, 0, '1'], 'Antigravity, reopened: it ends, and the rest of the talk is offered later');
   }
   A.report('onboarding-keeps-answers');
 })().catch(e => { console.error(e && e.stack || e); process.exit(1); });

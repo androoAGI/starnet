@@ -748,9 +748,11 @@ const Onboarding = (() => {
         ask: async (question, index) => {
           const step = index === 0 ? fallbackPurposeStep() : {
             optional: true, options: [{ label: 'Finish here', value: '', skip: true }], custom: true,
-            placeholder: 'Your answer…', dossierDim: 'goals', build: () => null
+            placeholder: 'Your answer…', build: () => null
           };
-          return (await askStep(Object.assign(step, { prompt: question }), { quietAck: true })).text;
+          const { text } = await askStep(Object.assign(step, { prompt: question }), { quietAck: true });
+          if (index && text) { keep({ question, answer: text }); fileAnswers(); }   // more about the mission they just gave ("about forty"), not goals of their own
+          return text;
         }
       });
       if (running && postureStep) await askStep(postureStep);
