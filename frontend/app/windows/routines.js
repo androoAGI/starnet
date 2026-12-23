@@ -687,6 +687,9 @@
         const at = document.activeElement, atRow = at && listEl.contains(at) && at.closest('.mc-row'), atKey = !atRow ? '' : at.dataset.act ? 'button[data-act="' + at.dataset.act + '"]' : at.localName === 'summary' ? '.rt-manage > summary' : '';
         scheduleLines = jobs.some(job => job?.runsLine) ? startLines() : [];
         paintGate(j);
+        // a press on one row never throws away what is being typed under another: the open form goes back under its own row
+        const form = listEl.querySelector('.rt-edit, .rt-resched'); let formRow = form;
+        while (formRow && !formRow.matches('.mc-row')) formRow = formRow.previousElementSibling;
         drawn.clear();
         if (jobs.length) { listEl.innerHTML = jobs.map((j, i) => (drawn.set(j.id, row(j)), drawn.get(j.id)).replace('<div class="mc-row"', '<div class="mc-row" style="--ci:' + i + '"')).join(''); }
         else {
@@ -694,6 +697,8 @@
             (typeof RailIcons !== 'undefined' ? RailIcons.svg('clock') : '◷') + '</span>' +
             '<b>NO SCHEDULED JOBS YET</b><span>Try a daily briefing or a weekly recap.</span></div>';
         }
+        const under = formRow && Array.from(listEl.querySelectorAll('.mc-row')).find(r => r.dataset.id === formRow.dataset.id);
+        if (under) { under.after(form); under.querySelector('button[data-act="' + (form.matches('.rt-edit') ? 'edit' : 'resched') + '"]')?.classList.add('on'); }
         positionOut();   // re-slot a live RUN NOW result under its row after the list re-renders (P0 #11)
         if (atKey) Array.from(listEl.querySelectorAll('.mc-row')).find(r => r.dataset.id === atRow.dataset.id)?.querySelector(atKey)?.focus({ preventScroll: true });
       } catch (_) {
@@ -1161,7 +1166,8 @@
             notify(failedPress ? 'routine run failed' : stoppedPress ? 'routine stopped before it finished' : oc.outcome === 'asked' ? 'routine asked a question — ' + why : (why ? 'routine did not finish — ' + (RO && err ? RO.line(oc) : why) : (notOk || 'routine ran')), stoppedPress ? '' : (why || notOk) ? 'warn' : 'good');
           }
         } catch (e) { ob.innerHTML = '<span style="color:var(--bad)">✕ ' + esc((e && e.message) || 'run failed') + '</span>'; sfx('bad'); }
-        btn.disabled = false; btn.textContent = old; refresh();
+        btn.disabled = false; btn.textContent = old;
+        refresh(false, true);   // a run takes minutes: what was opened or typed here meanwhile stays, the rows still follow
       }
     });
 
