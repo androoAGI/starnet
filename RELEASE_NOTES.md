@@ -74,7 +74,7 @@ StarNet 0.17.0 brings a new first meeting with your Overseer, redesigned station
 - During setup, a local model no longer shows another provider’s price or memory size.
 - Crew search, Build Mode and the Apps window fit smaller displays and larger text. If a provider sends back a broken reply, StarNet asks once more, then tries your fallback model or shows the failure. In Schedules, you can see when a model change has paused unattended access and review the grant.
 - After you press **Add credits**, the payment shows by itself, also when an agent spends while you pay.
-- Closing the StarNet window while an agent works asks first.
+- If closing the StarNet window would end an agent’s work, StarNet asks first.
 - On the phone, an answered question no longer appears again, and the chat list no longer shows a screen capture’s header.
 - **E-STOP** also takes back messages from your chat apps that were waiting for an update, and stops one that has just arrived. The chat is told it will not run.
 - **Reach** in Settings › Autonomy now says what each level does. Crew access decides what an agent can send.

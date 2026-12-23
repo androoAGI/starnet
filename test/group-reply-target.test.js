@@ -3,6 +3,7 @@
    The real COMMS page (test/helpers/chat-rig.js): what is checked is who the station is told to give the message to. */
 'use strict';
 const A = require('./_assert.js');
+const vm = require('node:vm');
 const { open } = require('./helpers/chat-rig.js');
 
 (async () => {
@@ -46,5 +47,10 @@ const { open } = require('./helpers/chat-rig.js');
   p.type(''); aim(); p.type('on my way'); await p.settle(); const saved = new Map(p.disk);
   await p.send(null); p = await open({ disk: saved, station: p.station }); await p.go(p.Workstreams.get(group)); await p.settle();
   A.eq([p.box(), to()], ['', ''], 'a message that went leaves nobody picked');
+  // the group's look at the station repaints the line under the box: that is not typing, and must not put off the save of what was typed
+  vm.runInContext('var saves = 0, touched = Composer.touched; Composer.touched = now => { saves++; return touched(now); };', p.ctx);
+  const touches = () => vm.runInContext('saves', p.ctx), shown = () => /More 1/.test(p.document.getElementById('gc-log').textContent);
+  aim(); const picked = touches(); for (let i = 0; i < 2; i++) { p.station.groups.get(group).messages.push({ id: 'n' + i, author: 'finn', content: 'More ' + i, at: Date.now() }); await p.sleep(1100); await p.settle(); }
+  A.eq([picked > 0, shown(), touches() - picked], [true, true, 0], 'picking FINN is saved, a repaint is not');
   A.report('group-reply-target');
 })();

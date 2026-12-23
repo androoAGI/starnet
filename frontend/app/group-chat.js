@@ -2,6 +2,7 @@
 'use strict';
 const GroupChat = (() => {
   let active = null, group = null, root, timer, busy = false, replyTo = null, roster = [], selected = [];
+  let aimed = '';
   const aims = new Map();   // group id -> whom its unsent words answer ({ replyTo, selected })
   // …as the draft of those words keeps it (composer.js saves it with them and gives it back when StarNet opens again); null = the group
   function aimOf(id) {
@@ -1108,7 +1109,9 @@ const GroupChat = (() => {
   function recipientLabel() {
     const e = $('gc-recipients'); e.replaceChildren();
     showMode();
-    if (typeof Composer !== 'undefined') Composer.touched();   // whom the words are for is saved with them
+    const aim = active?.id + '|' + selected.join() + '|' + (replyTo || '');
+    if (aim !== aimed && typeof Composer !== 'undefined') Composer.touched();   // whom the words are for is saved with them; a repaint that changed nothing must not put off the save of what is typed
+    aimed = aim;
     if (!selected.length) return;
     e.append(document.createTextNode('to'), h('span', { class: 'gc-to' }, selected.map(name).join(', ')));
     e.append(button('✕', () => { selected = []; replyTo = null; recipientLabel(); }));

@@ -9124,7 +9124,7 @@ const Chat = (() => {
     // and every other surface holding one of its asks (the bell, CREW, the floor) is told it is over
     // (the run can end by itself before the station answers, and the next one can already be working: that one is not touched)
     const ac = aborters.get(id);
-    const localAbort = () => { const own = aborters.get(id) === ac; if (own) retireOpenConsents(id, (typeof Channels !== 'undefined' && Channels.runIdOf(id)) || ''); settleStoppedAsks(ownAsks); if (rid) restoreSentNow(id, rid); if (own && ac) { try { ac.abort(); } catch (_) {} } };   // aborts the fetch → reader throws → send()'s catch
+    const localAbort = () => { const own = aborters.get(id) === ac; if (own) retireOpenConsents(id, (typeof Channels !== 'undefined' && Channels.runIdOf(id)) || ''); settleStoppedAsks(ownAsks); if (rid) restoreSentNow(id, rid); if (own && ac) { try { if (ac.signal) ac.signal.byYou = true; ac.abort(); } catch (_) {} } };   // byYou: with no run id yet the station learns of this Stop only as the page letting go of the run (harness.js withdraw). Aborts the fetch → reader throws → send()'s catch
     const rid = (typeof Channels !== 'undefined') ? Channels.runIdOf(id) : null;
     // STOP MEANS STOP (2026-09-04): the local fetch is torn down only AFTER the sidecar confirmed the kill. A
     // swallowed /api/cancel failure used to render a clean "RUN STOPPED" while the run kept burning server-side;
@@ -12007,7 +12007,7 @@ const Chat = (() => {
       }
       // TURN IDENTITY: the ids this send names (a recovery continuation names none: it answers its source's turn)
       const turnIds = plan.post;
-      let thisTurnId = turnIds.turnId || '';
+      let thisTurnId = turnIds.turnId || ''; liveRunTurns.set(ws.id, { turnId: thisTurnId });   // a Stop before the run has an id: its line belongs to this message too, and stood above it after a reload
       const { text: reply, error, errorCode, errorProvider, endReason, finishReason, outcome: runOutcome, completionVerdict, effectVerdict, budgetScope, budgetCapUsd, budgetCapIsBalance, unpricedModel, unpricedCapTokens, subscriptionModel, subscriptionCapTokens, budgetProjected, budgetPayer } = await Harness.chat({
         system: sys, messages: plan.messages, agentId: ws.agentId || 'agent', isTask, recurring, signal: ac.signal, streamId: ws.id,
         // a SPOKEN reply may run on SETTINGS › Models › VOICE CHAT MODEL — never a live call's delegated work, which the

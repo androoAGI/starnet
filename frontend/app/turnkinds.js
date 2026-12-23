@@ -372,7 +372,7 @@
     if (r.dispatchState === 'final') return (typeof c.isFinalDeliveryRow === 'function' ? c.isFinalDeliveryRow(r) : isFinalDeliveryRow(r, c.hash, run && run.dispatchDelivery))
       ? { kind: 'turn', cell: 'dispatch-final', speaker: 'assistant', legacy }
       : { kind: 'station', cell: 'dispatch-unaccepted', speaker: 'station', legacy };
-    if (r.dispatchState === 'pending' || r.dispatchState === 'internal' || r.dispatchState === 'interrupted' || r.dispatchState === 'page-closed')
+    if (r.dispatchState === 'pending' || r.dispatchState === 'internal' || r.dispatchState === 'interrupted' || r.dispatchState === 'page-closed' || r.dispatchState === 'phone-ended')
       return { kind: 'station', cell: 'dispatch-unaccepted', speaker: 'station', legacy };
     if (r.foreign || r.steerEcho || r.truncated || r.error || r.stopped || (r.sys && !isKind(r.kind)))
       return { kind: 'local', cell: 'local', speaker: 'station', legacy };

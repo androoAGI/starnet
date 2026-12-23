@@ -3,7 +3,7 @@
 
    Preloaded with `node --require`: every connection and every name lookup that leaves this computer fails as if there were no
    network, and is written down. seed.mjs loads it into every seeded station unless the caller says net; run-test-list.mjs into every
-   test step. A station gets it through NODE_OPTIONS (home-network.cjs), so the node programs it starts have it too. An exception is named, never silent: STARNET_TEST_NET_ALLOW="host,host", or allow('host') in the one test that needs it. STARNET_TEST_NET=log refuses nothing and only writes down,
+   test step. A station gets it through NODE_OPTIONS (home-network.cjs), so the node programs it starts have it too, except the commands its agents run (sidecar/environment.js gives those no NODE_OPTIONS, in a test as for a person: a test whose agent runs a command answers for it). An exception is named, never silent: STARNET_TEST_NET_ALLOW="host,host", or allow('host') in the one test that needs it. STARNET_TEST_NET=log refuses nothing and only writes down,
    to find out what a run asks for. STARNET_TEST_NET_LOG=<file> takes the lines (stderr without it).
    Limit: Node only. Another program that a station starts (git, curl) is not covered. The browsers of the tests are started with
    home-network.cjs' CHROME_ARGS, which know no other name than this computer's; a station's own agent browser goes out through the station. */

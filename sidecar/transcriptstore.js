@@ -42,6 +42,8 @@
   const ATTACHMENT_TAINT = (Taint && Taint.ATTACHMENT_TAINT) || '';
   const storesExpansion = (Taint && Taint.rowStoresAttachmentText) || (() => false);
   // the validator of an 'attachment' row's `attachment` field (sidecar/turn-attachment.js). Unknown here = the field is not kept.
+  const RunOutcome = (typeof require === 'function') ? require('../frontend/app/runoutcome.js') : ((typeof globalThis !== 'undefined' && globalThis.RunOutcome) || null);
+  const StopReason = (typeof require === 'function') ? require('./stop-reason.js') : null;
   const TurnAttachment = (typeof require === 'function') ? require('./turn-attachment.js') : ((typeof globalThis !== 'undefined' && globalThis.SK && globalThis.SK.turnattachment) || null);
 
   const SID_RE = /^[A-Za-z0-9_-]{1,64}$/;   // same workstream grammar index.js validates streamId against
@@ -223,13 +225,24 @@
     }
     return out;
   }
-  // the line a run's own thread owes it, or null: its page closed before it finished, or StarNet stopped under an outside
-  // agent and will not start it again (runstore `closedNote`: what that agent had already done). Never one for a run still going.
+  // the line a run's own thread owes it, or null: its page closed before it finished, StarNet stopped under an outside agent and will
+  // not start it again (runstore `closedNote`: what that agent had already done), or it ran from a phone. Never one for a run still going.
   function stationLine(run) {
     const closed = run && run.reason === 'interrupted' && run.recoveryStatus === 'closed' ? str(run.closedNote) : '';
     if (closed) return { state: 'interrupted', closed: true, at: num(run.endedAt), content: closed };
     const page = pageClosedLine(run);
-    return page ? { state: 'page-closed', closed: true, at: num(run.pageClosed.at) || num(run.endedAt), content: page } : null;
+    return page ? { state: 'page-closed', closed: true, at: num(run.pageClosed.at) || num(run.endedAt), content: page } : phoneLine(run);
+  }
+  // A run from a phone that did not finish: the desk's page keeps how its own runs ended, nothing kept it for this one, and half a reply
+  // read as a whole one on both (12-23). Who stopped it is not known here (that phone, the desk, E-STOP), so the line does not say.
+  function phoneLine(run) {
+    if (!run || run.phone !== true || !RunOutcome || !StopReason || run.continuedRunId) return null;
+    const oc = RunOutcome.ofRow(run).outcome;
+    if (oc === 'succeeded' || oc === 'asked') return null;
+    const ran = Array.isArray(run.toolTrace) ? run.toolTrace.length : 0;
+    const words = oc === 'stopped' ? 'stopped before it finished' : oc === 'interrupted' ? 'StarNet stopped before it finished'
+      : oc === 'cut_short' ? 'the reply was cut short' : StopReason.stopSentence(oc === 'refused' ? 'refusal' : run.reason, { toolsRan: ran });
+    return { state: 'phone-ended', closed: true, at: num(run.endedAt), content: ({ bad: '✕ ', stop: '⏹ ' }[RunOutcome.look(oc).tone] || '⚠ ') + words };
   }
   // the line for a desk run cancelled because its page closed ('' = no line: that is not what ended it). What it had written by
   // then stands above it: without the line a reply cut in half read as a finished one after a reload (12-23). Words come from the run record only (runstore `pageClosed`), never from the page.

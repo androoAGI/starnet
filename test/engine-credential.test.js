@@ -140,7 +140,7 @@ A.ok(!EC.normalizeInput({ key: 'x'.repeat(5000) }).ok, 'an absurd key is refused
   const make = () => EC.makeEngineKeys({ load: () => disk && JSON.parse(disk), persist: e => { disk = JSON.stringify(e); return true; }, verify: e => disk === JSON.stringify(e), newRev: () => 'o' + (++revs) });
   const store = make(), at = (n, by) => ({ order: { by: by || 'browser00000001a', n } });
   A.eq(store.put('groq', { key: 'k3' }, at(3)).applied, true, 'the newest change arrives first');
-  A.eq(store.put('groq', { key: 'k2' }, at(2)), { ok: true, changed: false, applied: false, superseded: true }, 'an older one after it is not written');
+  A.eq(store.put('groq', { key: 'k2' }, at(2)), { ok: true, changed: false, applied: false, superseded: true, n: 3 }, 'an older one after it is not written, and the answer names the count it lost to');
   A.eq([store.get('groq').key, JSON.parse(disk).providers.groq.key], ['k3', 'k3'], 'the newest stays, in memory and on disk');
   A.eq(make().put('groq', { key: '' }, at(2)).superseded, true, 'nor after a restart');
   A.eq(store.put('groq', { key: '' }, at(4)).changed, true, 'a later REMOVE applies');
@@ -455,7 +455,7 @@ A.ok(NR.bindingPhrase('no-provider').indexOf(EC.UNATTENDED_REMEDY) >= 0, 'nightr
   A.ok(!/\.key\b[^\n]*json\(200/.test(h) && /engineKeyPresence\(id\)/.test(h), 'the answer is presence only');
   A.ok(/\{ boot: body\.boot === true, ifRev: typeof body\.ifRev === 'string' \? body\.ifRev : '', order: body\.order \}/.test(h), 'a page boot hand-over is marked, with the revision that page last saw');
   A.ok(/r\.held \? 'the station could not delete its copy of this ' \+ label \+ ' connection \(its log has the reason\) — routines and other unattended runs will KEEP using it until a retry succeeds'/.test(h), 'a failed REMOVE says the station keeps using its copy (never "chat still works")');
-  A.ok(/if \(r\.stale \|\| r\.superseded\) return json\(200, Object\.assign\(\{ ok: true, provider: id, applied: false, changed: false \}, r\.stale \? \{ stale: true \} : \{ superseded: true \}, engineKeyPresence\(id\)\)\);/.test(h), 'a stale or superseded hand-over is answered without the current revision');
+  A.ok(/if \(r\.stale \|\| r\.superseded\) return json\(200, Object\.assign\(\{ ok: true, provider: id, applied: false, changed: false \}, r\.stale \? \{ stale: true \} : \{ superseded: true, n: r\.n \}, engineKeyPresence\(id\)\)\);/.test(h), 'a stale or superseded hand-over is answered without the current revision');
   A.ok(/verify: \(envelope\) => bothCopiesHold\(ENGINE_KEYS_FILE, envelope\)/.test(src) && /\[file, file \+ '\.bak'\]\.every/.test(body('bothCopiesHold')), 'an unchanged push re-checks both copies on disk');
   A.ok(/credentialError: \(provider\) => engineCredentialError\(provider, 'this scheduled routine'\)/.test(src), 'the scheduled fire says the shared sentence');
   A.ok(/return engineCredentialError\(provider, what \|\| 'this routine'\);/.test(body('cronCredentialError')), 'Run Now / quest refresh say the shared sentence');
