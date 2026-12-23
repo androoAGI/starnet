@@ -4,6 +4,9 @@
    taskbar land here too) and, when agents are working, make the kill an EXPLICIT choice —
    never a side effect of a click. Count comes from Channels.busyCount(): sidecar-CONFIRMED
    runs only (truthful telemetry), so the guard can never block on a phantom.
+   The shell hides the window the moment the X is pressed and then decides. When the station says agents are working and
+   nothing else would keep it running, the shell brings the window back and asks for this same card (SHELL_ASKS), with the
+   station's own count: a run this page never started (a phone, a routine run by hand) is counted too.
    Browser preview has no __TAURI__ → install() no-ops and the page behaves as before. */
 'use strict';
 
@@ -64,6 +67,15 @@
     overlay.querySelector('#qg-stay').addEventListener('click', removeOverlay);
     overlay.querySelector('#qg-close').addEventListener('click', () => { removeOverlay(); onCloseAnyway(); });
     doc.body.appendChild(overlay);
+  }
+
+  /* The shell's "ask them" (window_ops.rs CLOSE_ASK_EVENT, { working }). The page answers that the card is up
+     (starnet_close_asked): a page that cannot draw it never answers, and the shell lets the next close through. */
+  const SHELL_ASKS = 'starnet-close-asks';
+  function handleShellAsks(payload, deps) {
+    const n = Math.max(1, Math.floor(Number(payload && payload.working)) || 1);
+    (deps.show || showConfirm)(deps.doc || root.document, n, () => { if (typeof deps.destroy === 'function') deps.destroy(); });
+    if (typeof deps.asked === 'function') deps.asked();
   }
 
   // The close-requested decision, dependency-injected so tests can drive it without Tauri.
@@ -141,6 +153,11 @@
       }
     };
     try {
+      const api = win.__TAURI__;
+      deps.asked = () => { try { Promise.resolve(api.core.invoke('starnet_close_asked')).catch(() => {}); } catch (_) {} };
+      if (api.event && typeof api.event.listen === 'function') await api.event.listen(SHELL_ASKS, e => handleShellAsks(e && e.payload, deps));
+    } catch (_) {}   // no shell event: the card this page draws itself still stands
+    try {
       // Never let a guard failure make the window unclosable: any error in the handler
       // falls through WITHOUT preventDefault, so the close proceeds.
       await appWindow.onCloseRequested(async ev => {
@@ -158,5 +175,5 @@
     }
   }
 
-  return { liveRunCount, keepsRunningAfterClose, handleCloseRequested, install, _removeOverlay: removeOverlay };
+  return { liveRunCount, keepsRunningAfterClose, handleCloseRequested, handleShellAsks, SHELL_ASKS, install, _removeOverlay: removeOverlay };
 });

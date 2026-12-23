@@ -838,6 +838,12 @@ pub(crate) async fn starnet_start_report(report: serde_json::Value, state: State
     Ok(())
 }
 
+/// The page has the "agents are still working" card on screen (quitguard.js handleShellAsks, close_ask.rs).
+#[tauri::command]
+pub(crate) fn starnet_close_asked(state: State<'_, AppState>) {
+    state.close_ask.shown();
+}
+
 #[tauri::command]
 pub(crate) async fn starnet_lifecycle_status(app: AppHandle) -> Result<LifecycleView, String> {
     tauri::async_runtime::spawn_blocking(move || {

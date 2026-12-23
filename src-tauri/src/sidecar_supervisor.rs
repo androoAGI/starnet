@@ -1368,12 +1368,38 @@ pub(crate) fn stay_resident_or_quit(app: &AppHandle, st: &AppState, why: &str) {
     app.exit(0);
 }
 
+/// This close would end the runs of `working` agents: bring the window back and let the page ask (quitguard.js: STAY /
+/// CLOSE ANYWAY, which destroys the window and quits through ExitRequested). False = go on and quit: nobody is working,
+/// there is no window to ask in, or the last ask was never answered.
+fn ask_before_quit(app: &AppHandle, st: &AppState, working: u64) -> bool {
+    use tauri::Emitter;
+    if app.get_webview_window("main").is_none() || !st.close_ask.begin(working) {
+        if working > 0 {
+            log_startup(
+                &st.startup_log,
+                format!("close-request: {working} agent(s) working, but the window could not ask; quitting"),
+            );
+        }
+        return false;
+    }
+    log_startup(
+        &st.startup_log,
+        format!("close-request: {working} agent(s) working; asking before StarNet closes"),
+    );
+    // decided: CLOSE ANYWAY's own exit must not be held back as this close's would have been
+    st.close_exit_pending.store(false, Ordering::SeqCst);
+    show_main_window(app);
+    let _ = app.emit_to("main", close_ask::CLOSE_ASK_EVENT, serde_json::json!({ "working": working }));
+    true
+}
+
 /// What a window close decides once the window is hidden (Lane 4D), as one function so the end of the terminal
 /// sessions a StarNet ran for (terminal_sessions_over) decides exactly the same way: the close-to-tray preference
 /// or REAL armed work keeps the supervised station resident in the tray; nothing armed (or no sidecar listening)
 /// is a full quit; a live but unreadable sidecar fails OPEN (killing it could destroy armed work). No hidden
-/// daemon, no claim the harness can't prove.
-pub(crate) fn decide_close(app: &AppHandle, st: &AppState) {
+/// daemon, no claim the harness can't prove. `person`: someone pressed the X, so a quit that would end running
+/// agents asks first; the end of a terminal session never opens a window by itself.
+pub(crate) fn decide_close(app: &AppHandle, st: &AppState, person: bool) {
     let close_to_tray = lifecycle_preferences_snapshot(st).close_to_tray;
     log_startup(
         &st.startup_log,
@@ -1408,6 +1434,7 @@ pub(crate) fn decide_close(app: &AppHandle, st: &AppState) {
             // Alive but unwell — fail OPEN (killing could destroy armed work).
             stay_resident_or_quit(app, st, "armed state ambiguous");
         }
+        LifecycleProbe::Armed(l) if person && ask_before_quit(app, st, l.working) => {}
         _ => {
             // Armed{armed:false} or NotRunning: window-close is a full quit.
             drain_and_kill_sidecar(st);
@@ -1497,7 +1524,7 @@ pub(crate) fn terminal_sessions_over(app: &AppHandle, st: &AppState) {
         &st.startup_log,
         "terminal-done: every starnet session it ran for has ended; deciding as a window close",
     );
-    decide_close(app, st);
+    decide_close(app, st, false);
 }
 
 /// A second launch with the terminal's flags: another `starnet` session attaching to the running station. A StarNet

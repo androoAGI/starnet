@@ -129,7 +129,8 @@ pub(crate) fn build_main_window(
     // On a close request: ALWAYS intercept + hide immediately (instant feedback, and the poll must not
     // block the UI thread — review m1), then decide on a worker thread from the classified probe (M2):
     //   Armed{armed:true}  -> keep the ONE sidecar running, window lives in the tray (explicit there).
-    //   Armed{armed:false} -> nothing armed: drain + kill + exit — full quit, NO background process.
+    //   Armed{armed:false} -> nothing armed: drain + kill + exit — full quit, NO background process. While agents
+    //                         work, the window comes back with the page's own question first (close_ask.rs).
     //   NotRunning         -> connect refused: no sidecar is listening, so no armed work can exist —
     //                         full quit is safe (this is the ONLY failure that may quit).
     //   Ambiguous (x2)     -> the sidecar ACCEPTED the connection but the poll failed (slow/garbled):
@@ -176,7 +177,7 @@ pub(crate) fn build_main_window(
                         return;
                     }
                     st.launched_for_terminal.store(false, Ordering::SeqCst);
-                    decide_close(&app2, st);
+                    decide_close(&app2, st, true);
                 });
             }
         });

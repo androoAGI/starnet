@@ -18683,7 +18683,11 @@ function lifecycleArmedSnapshot(now) {
   for (const id of channels.connected) reasons.push((id.charAt(0).toUpperCase() + id.slice(1)) + ' connected');
   if (nsArmedActive) reasons.push('Autonomy armed');
   if (terminals.armed) reasons.push(terminals.count === 1 ? '1 terminal running' : (terminals.count + ' terminals running'));
-  return { armed: armed, categories: { routines: routines, channels: channels, nightshift: nightshift, terminals: terminals }, reasons: reasons, ts: now };
+  // WORKING: how many agents have a run in flight now (one waiting for an answer included, the station's own internal calls not).
+  // Never a reason to stay in the tray: a window close that would end them asks first (src-tauri decide_close, frontend quitguard.js).
+  let working = 0;
+  try { working = new Set(runTable.live().filter(r => !r.internal).map(r => r.agentId || r.runId)).size; } catch (e) { failNote('lifecycle.working', e); }
+  return { armed: armed, categories: { routines: routines, channels: channels, nightshift: nightshift, terminals: terminals }, reasons: reasons, working: working, ts: now };
 }
 // small wrapper so lifecycleArmedSnapshot never throws on the nightshift day-roll (state may be uninitialized
 // in edge boots); returns a benign shape rather than propagating.

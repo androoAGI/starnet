@@ -313,7 +313,9 @@ pub(crate) fn parse_lifecycle_response(text: &str) -> Option<LifecycleArmed> {
                 .collect()
         })
         .unwrap_or_default();
-    Some(LifecycleArmed { armed, reasons })
+    // a station from before 0.17.0 says nothing about working agents: nothing is known, so nothing is asked
+    let working = json.get("working").and_then(|v| v.as_u64()).unwrap_or(0);
+    Some(LifecycleArmed { armed, reasons, working })
 }
 
 /// Blocking poll of GET /api/lifecycle/armed, classified per LifecycleProbe. Uses the per-launch API token as
@@ -419,6 +421,15 @@ mod lifecycle_probe_tests {
         let l = parse_lifecycle_response(raw).expect("valid idle snapshot parses");
         assert!(!l.armed);
         assert!(l.reasons.is_empty());
+        assert_eq!(l.working, 0, "a station that says nothing about working agents is not asked about");
+    }
+
+    #[test]
+    fn parses_how_many_agents_are_working() {
+        let raw = "HTTP/1.1 200 OK\r\n\r\n{\"armed\":false,\"reasons\":[],\"working\":2}";
+        let l = parse_lifecycle_response(raw).expect("valid busy snapshot parses");
+        assert!(!l.armed, "working agents never arm the tray");
+        assert_eq!(l.working, 2);
     }
 
     #[test]
