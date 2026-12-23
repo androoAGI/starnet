@@ -415,7 +415,7 @@ function makeStation() {
       if (!t || (t.role !== 'user' && t.role !== 'assistant')) continue;
       const text = typeof t.content === 'string' ? t.content : '';
       if (!text.trim()) continue;
-      lines.push({ k: t.role === 'user' ? 'you' : 'agent', text, at: Number(t.ts) || 0, history: true });
+      lines.push({ k: t.role === 'user' ? 'you' : t.sys === true ? 'sys' : 'agent', text, at: Number(t.ts) || 0, history: true });
     }
     if (!lines.length) return;
     const fresh = a.log.slice();

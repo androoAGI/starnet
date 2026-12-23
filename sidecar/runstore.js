@@ -478,9 +478,9 @@
         // still open at that moment — the disconnect denied them, so none of them was granted. Set only by the host that
         // saw its stream close (index.js handleRun); present only on such a run, so every other row stays byte-identical.
         ...(pageClosedOf(e.pageClosed) ? { pageClosed: pageClosedOf(e.pageClosed) } : {}),
-        // FROM A PHONE (additive, 12-23): no page keeps how such a run ended, so its chat gets the station's own line (transcriptstore.js
-        // stationLine). Present only when true, so every other row stays byte-identical.
-        ...(e.phone === true ? { phone: true } : {}),
+        // STARTED FROM A PHONE OR A TERMINAL (additive, 12-23): no desk page keeps how such a run ended, so its chat gets the station's own
+        // line (transcriptstore.js stationLine). Present only on such a run, so every other row stays byte-identical.
+        ...(e.startedFrom === 'phone' || e.startedFrom === 'terminal' ? { startedFrom: e.startedFrom } : {}),
         // CANCELLED WHILE (additive, #99, 2026-10-18): a cancelled run that was still WAITING on its model (no reply yet, a
         // silent open stream, a retry backoff) names that wait — a bare `cancelled` read the same for a hung local model
         // and a busy healthy run. Present only on such a cancelled run, so every other row stays byte-identical.
