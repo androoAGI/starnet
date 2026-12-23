@@ -508,7 +508,9 @@ const WorkflowsWindow = (() => {
     else { sfx('bad'); notify('there is no free floor for a desk there — open EDIT WORKFLOW to make room', 'warn'); }
     schedule();
   }
-  function syncSoon() { try { if (typeof World !== 'undefined' && World.syncPlan) World.syncPlan(); } catch (_) {} }
+  // the station has the plan: a renamed workflow's schedule, and the chats of its runs, are called by the new name now
+  const renamed = () => { if (typeof AutoSessions !== 'undefined' && AutoSessions.refresh) AutoSessions.refresh(); };
+  function syncSoon() { try { if (typeof World !== 'undefined' && World.syncPlan) World.syncPlan()?.then?.(renamed, () => {}); } catch (_) {} }
 
   /* ---------- a new workflow ---------- */
   /* THE STARTERS: four lines that cover most work, each a real shelf line (worldmodel BLUEPRINTS), named the way the Build Library
@@ -1575,7 +1577,8 @@ const WorkflowsWindow = (() => {
     if (!w || w !== S.when || w.saving || !w.cron || !w.valid || demoStation() || w.stale) return;
     const prompt = w.text.trim(), schedule = w.value, { target, tz } = w;
     if (!prompt) { w.error = 'Write the job first.'; updateClock(w); focusIn('#wfw-job'); return; }
-    const request = { prompt, schedule, tz, agentId: target.agent, dockId: target.dock, name: prompt.replace(/\s+/g, ' ').slice(0, 64) };
+    const name = prompt.replace(/\s+/g, ' ').slice(0, 64);
+    const request = { prompt, schedule, tz, agentId: target.agent, dockId: target.dock, name, meta: { autoName: name } };   // shown under the workflow's name (sidecar/workflow-edit.js shownNames)
     w.saving = true; w.error = ''; paint();
     const refuse = msg => { w.saving = false; w.error = msg; if (S.when === w) paint(); else notify(msg, 'warn'); };
     const gate = await planGate();

@@ -207,10 +207,13 @@ const NeedsYou = (() => {
     feedsAt = now;
     const json = url => fetch(url, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null);
     const builds = typeof WorkshopStore !== 'undefined' && WorkshopStore.pendingAll ? WorkshopStore.pendingAll().catch(() => null) : Promise.resolve(null);
-    feedsLoading = Promise.all([builds, json('/api/hooks'), json('/api/plugins')]).then(([b, h, p]) => {
+    // a failed run's row leaves when its schedule ran well since or was deleted, wherever that happened (AutoSessions.overtaken)
+    const schedules = items(now).some(i => i.kind === 'routine') && typeof AutoSessions !== 'undefined' && AutoSessions.refresh ? AutoSessions.refresh() : null;
+    feedsLoading = Promise.all([builds, json('/api/hooks'), json('/api/plugins'), schedules]).then(([b, h, p]) => {
       const before = JSON.stringify(feeds);
       if (Array.isArray(b) && (typeof WorkshopStore === 'undefined' || !WorkshopStore.pendingAllOk || WorkshopStore.pendingAllOk())) feeds.builds = b.filter(m => m && m.runId);
       if (h && p && Array.isArray(h.pending || []) && Array.isArray(p.plugins)) feeds.extensions = (h.pending || []).length + p.plugins.filter(x => x && x.pending).length;
+      if (schedules) { render(); if (typeof StationUI !== 'undefined' && StationUI.badges) StationUI.badges(); }
       if (JSON.stringify(feeds) !== before) { lastShape = ''; render(); if (typeof StationUI !== 'undefined' && StationUI.badges) StationUI.badges(); }
     }).then(() => { feedsLoading = null; }, () => { feedsLoading = null; });
     return feedsLoading;
@@ -272,6 +275,8 @@ const NeedsYou = (() => {
       // held (no verdict, its outcome the word: autosessions recordOutcome) — each said in its own words, never "failed" for a question
       const kind = ws.lastRunOk === false ? 'failed' : (ws.lastRunOk == null && ws.lastRunReason && typeof RunOutcome !== 'undefined') ? RunOutcome.ofWord(ws.lastRunReason).outcome : '';
       if (!/^cron-/.test(String(ws.id)) || !kind || kind === 'stopped' || kind === 'succeeded' || !(Workstreams.unread && Workstreams.unread(ws))) continue;
+      // it ran well since, or its schedule is gone — a question it asked still waits for its answer
+      if (kind !== 'asked' && typeof AutoSessions !== 'undefined' && AutoSessions.overtaken && AutoSessions.overtaken(ws)) continue;
       const name = (ws.automation && ws.automation.name) || ws.title || 'routine';
       const tip = fireWhyOf(ws);   // B1: a fire the spend check paused names its way out (COUNT AS) on the row's hover line
       // its door is the fire's own session (open() below: App.openWorkstream), named as the SESSIONS rail names it, as every session row's
@@ -601,6 +606,7 @@ const NeedsYou = (() => {
         // detached: the rerun is the routine's own job. Its lines ride the page's ONE run stream (Harness.streamPost), never a
         // connection of their own held for the whole run — a few Retries must not leave Approve/Deny without one.
         const r = await Harness.streamPost('/api/cron/run', { id: i.routineId, detach: true });
+        if (r.status === 404) { if (typeof AutoSessions !== 'undefined' && AutoSessions.refresh) await AutoSessions.refresh(); throw new Error('its schedule was deleted, so there is nothing to run again'); }
         if (!r.ok) throw new Error((r.j && r.j.error) || (r.status ? 'HTTP ' + r.status : 'the station could not be reached'));
         if (typeof Workstreams !== 'undefined' && Workstreams.markRead) Workstreams.markRead(i.wsId);   // the new run is what counts now
         if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify('Running ' + i.what.replace(/ failed$/, '') + ' again', 'good');
@@ -633,6 +639,8 @@ const NeedsYou = (() => {
       // (org P01) a STEP-IN opens or ends, a build lands: the list follows at once (a build is a sidecar read: re-read now)
       U.bus.on('browser.handoff', follow);
       U.bus.on('workshop.built', () => { refreshFeeds(true); });
+      // a schedule that ran well settles its earlier failures (AutoSessions.overtaken): ask for its record now, not a minute later
+      U.bus.on('cron.result', p => { if (p && p.outcome !== 'failed' && items().some(i => i.kind === 'routine')) refreshFeeds(true); });
     }
   }
   /* (org P01) for NOTIFICATIONS › NEEDS YOU, which renders this same list: the line it reads, Open / Dismiss by key, and a
@@ -651,6 +659,6 @@ const NeedsYou = (() => {
   }
   function canDismiss(i) { return !!i && (i.kind === 'failed' || (i.kind === 'asked' && !!i.noDoor)); }
   const listShape = list => (list || items()).map(i => i.key + '\u0001' + i.what + '\u0001' + i.where).join('\u0002');
-  return { items, render, kindLabel, openKey, dismissKey, canDismiss, lineOf, listShape, refreshFeeds, _internals: { html, age, keysFor, fitRows, railRows, byKind, familyOf, dismissed, feeds: () => feeds } };
+  return { items, render, kindLabel, openKey, dismissKey, canDismiss, lineOf, listShape, refreshFeeds, _internals: { html, act, age, keysFor, fitRows, railRows, byKind, familyOf, dismissed, feeds: () => feeds } };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = NeedsYou;

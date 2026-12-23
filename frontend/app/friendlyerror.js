@@ -902,6 +902,21 @@
   const OUTSIDE_DID_RE = /^(Antigravity\b[\s\S]*?)\s+((?:It had (?:already done: |only looked things up\.|not started on this\b)|StarNet has no record of it running anything\.)[\s\S]*)$/;
   // the same failures with no code beside them (a group turn's reason, a stored reason read again)
   const OUTSIDE_FAILED_RE = /^Antigravity (?:stopped: |returned no reply\b|did not confirm how this task ended\b)/;
+  /* A schedule or a message whose workflow cannot start says StarNet's own sentence (sidecar/routing/saved-hold.js, workflow-edit.js):
+     it is not a provider's failure and needs no other words. A record written before those sentences existed holds the router's text. */
+  const WORKFLOW_SAID = [
+    [/Saved routing authority is held: workflow-changed/, 'This workflow has changed: it was archived, or one of its agents or computers is gone. Open it in WORK to put it right.'],
+    [/this workflow has changed: it was archived, or one of its agents or computers is gone\. Open it in WORK to put it right/i],
+    [/The workflow or schedule changed\. Reopen it in Work and review the steps\./],
+    [/This schedule names another agent than the first step of its workflow has now\. Open its MANAGE › EDIT TASK in SCHEDULES and save to put that right\./]
+  ];
+  function workflowSaid(raw) {
+    for (const [re, words] of WORKFLOW_SAID) {
+      const m = re.exec(raw);
+      if (m) return words || m[0].charAt(0).toUpperCase() + m[0].slice(1).replace(/\.?$/, '.');
+    }
+    return '';
+  }
   function friendlyError(err, status, opts) {
     const engineAlive = (opts && typeof opts.engineAlive === 'boolean') ? opts.engineAlive : null;
     const raw = rawText(err);
@@ -915,6 +930,8 @@
       const why = friendlyError(outside[1], status, Object.assign({}, opts, { code }));
       return Object.assign({}, why, { userMessage: why.userMessage + ' ' + outside[2], raw });
     }
+    const workflow = stationRefusal ? '' : workflowSaid(raw);
+    if (workflow) return { userMessage: workflow, kind: 'workflow_changed', retryable: false, action: null, raw };
     if (coded === 'outside_agent' || coded === 'outside_agent_missing' || (!coded && !stationRefusal && OUTSIDE_FAILED_RE.test(raw))) {
       const kind = coded || 'outside_agent', k = KINDS[kind];
       return { userMessage: raw || k.msg, kind, retryable: k.retryable, action: k.action, provider: 'antigravity', raw };

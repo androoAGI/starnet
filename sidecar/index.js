@@ -352,7 +352,7 @@ const { makeBrowserViews, makeViewRoutes } = require('./browser-view.js');   // 
 const { makeRouter } = require('./routing/router.js');
 const { makeSavedAuthority } = require('./routing/saved-authority.js');   // the saved floor as the one routing authority
 const { makeRouterSeams } = require('./routing/saved-seams.js');          // admit / observe: how every caller asks the router
-const { heldWhy, holdOf } = require('./routing/saved-hold.js');           // the one sentence for a saved floor that is held, and the test for an error that says so
+const { heldWhy, holdOf, thrownWords } = require('./routing/saved-hold.js');           // the one sentence for a saved floor that is held, and the test for an error that says so
 const { makeChainRunner, effectiveLimits: chainEffectiveLimits } = require('./routing/chain.js');
 const LineRunner = require('./routing/line-runner.js');   // THE ONE HOP EXECUTOR: every entry's later stages run through it (line-job-runner)
 const LineResume = require('./routing/line-resume.js');   // the one resume owner of a held job: a person's decision, the authority re-check, the walk on from its saved cursor (line-hold lane, S4)
@@ -9298,7 +9298,7 @@ const autoNotifier = makeAutoNotifier({
     // chatId rides on the record; legacy records keep key==chatId.
     try { const map = channelStore.loadChatMap(); return Object.keys(map.chats || {}).filter(cid => map.chats[cid] && map.chats[cid].agentId === agentId).map(cid => ({ chatId: (map.chats[cid] && map.chats[cid].chatId) || cid, channel: (map.chats[cid] && map.chats[cid].channel) || 'telegram' })); } catch (_) { return []; }
   },
-  jobName: (jobId) => { const j = (cronJobs || []).find(x => x && x.id === jobId); return (j && j.name) || 'a routine'; },
+  jobName: (jobId) => { const j = (cronJobs || []).find(x => x && x.id === jobId); return (j && routineName(j)) || 'a routine'; },
   jobAgent: (jobId) => { const j = (cronJobs || []).find(x => x && x.id === jobId); return (j && j.agentId) || null; }
 });
 // NS-0: fold a cron.fire / cron.skipped into the durable autonomy ledger — the ONE place every cron decision
@@ -13863,7 +13863,7 @@ function rejectProcessFaultRequest(req, res) {
 // sees a broken stream, not a truncated-but-'ok' one. Mirrors runroute.js's contract for the general routes.
 function routeFailure(res, err) {
   try {
-    const message = 'sidecar failure: ' + ((err && err.message) || err);
+    const message = thrownWords(err);
     if (!res.headersSent) {
       res.writeHead(500, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify({ error: redact(message) }));
@@ -18571,6 +18571,7 @@ function schedulerState() {
   return SchedulerState.schedulerState({ enabled: cronArmed, halted: cronHalted, degraded: cronDegraded, jobs: cronJobs });
 }
 
+const routineName = require('./workflow-edit.js').shownNames(() => admit.getPlan());   // a workflow's schedule goes by the workflow's name
 function cronStateSnapshot(now) {
   now = Number(now) || Date.now();
   // TICKER HEALTH (additive, 2026-07-15 audit): armed alone can't prove ticks are completing. `healthy`
@@ -18594,7 +18595,7 @@ function cronStateSnapshot(now) {
   const jobs = (Array.isArray(cronJobs) ? cronJobs : []).map(j => {
     if (!j || !j.id) return j;
     const lease = cronDriver.leases.get(j.id);
-    return Object.assign({}, j, (lease && !lease.settlement) ? { inFlight: true } : {}, lease ? { inFlightRunId: String(lease.runId || '') } : {}, { wire: routineWireRow(j), nextFireAt: SchedulerState.nextFireOf(scheduler, j) }, SchedulerState.doneOf(j) ? { done: SchedulerState.doneOf(j) } : {}, (!j.lastRunAt && j.lastPressAt) ? { lastRunAt: j.lastPressAt } : {},   // null wire: a script-only routine; lastPressAt: a RUN NOW on a one-shot still owed its fire (cron-store markRun)
+    return Object.assign({}, j, (lease && !lease.settlement) ? { inFlight: true } : {}, lease ? { inFlightRunId: String(lease.runId || '') } : {}, typeof routineName === 'function' ? { name: routineName(j) } : {}, { wire: routineWireRow(j), nextFireAt: SchedulerState.nextFireOf(scheduler, j) }, SchedulerState.doneOf(j) ? { done: SchedulerState.doneOf(j) } : {}, (!j.lastRunAt && j.lastPressAt) ? { lastRunAt: j.lastPressAt } : {},   // null wire: a script-only routine; lastPressAt: a RUN NOW on a one-shot still owed its fire (cron-store markRun)
       j.lastBill === undefined && j.lastRunId && !(j.lastUsd > 0) ? { lastBill: fireBill([j.lastRunId]) } : {}, cronScriptStale(j) ? { scriptChanged: true } : {});   // lastBill: a fire settled before the record kept it takes what its run row still proves; review2 #3: its script is not the one the desk's yes was for
   });
   // `armSet` (additive, org P16): the Commander has set the switch at least once — enabled:false + armSet:true is an explicit
@@ -27877,6 +27878,7 @@ async function awayBriefingInputs(since, now, tzOffsetMin) {
   const drafts = (Array.isArray(nightshiftDrafts) ? nightshiftDrafts : []).filter(d => d && !(d.wrote && d.wrote.path)).map(d => ({ title: String((d && d.title) || ''), at: Number(d && d.at) || 0 }));
   // its fires' outcomes too (review 5.2): a held line's entry run row reads 'succeeded'; the routine's record holds the fire's (6.2: per fire)
   const jobs = (cronJobs || []).map(j => ({ id: j && j.id, name: j && j.name, lastRunId: j && j.lastRunId, lastOutcome: j && j.lastOutcome, lastFailureCode: j && j.lastFailureCode, lastFire: j && j.lastFire, fireReceipts: j && j.fireReceipts }));
+  if (typeof routineName === 'function') jobs.forEach((row, i) => { row.name = routineName(cronJobs[i]); });   // a workflow's schedule goes by the workflow's name
   const loops = (Array.isArray(loopJobs) ? loopJobs : []).map(l => ({ id: l && l.id, name: l && l.name }));
   // "next up" only when the station will actually act on it tonight (initiative ≥ leash) — never a promise it won't keep
   let focus = null;

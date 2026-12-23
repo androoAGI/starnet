@@ -12065,32 +12065,32 @@ const World = (() => {
       // no verdict, as its session keeps it (review 6.2) — never "routine failed". Review r7: cron.result says 'stopped' and carries the
       // fire's own code (runOutcome); an older station said 'failed' beside a reason whose LEADING word is the stop's ('cancelled', or
       // 'cancelled (stale-lease)' — resolving the whole suffixed string read it as no run reason at all and toasted a failure)
-      const why = String(p.reason || '');
+      const why = String(p.reason || ''), routine = () => { const name = typeof AutoSessions !== 'undefined' && AutoSessions.nameOf ? AutoSessions.nameOf(p.jobId) : ''; return name ? 'routine “' + name + '”' : 'routine'; };
       const lead = why.split(' (')[0];
       const stopped = p.outcome === 'stopped' || p.runOutcome === 'stopped'
         || (p.outcome === 'failed' && !p.runOutcome && typeof RunOutcome !== 'undefined' && RunOutcome.resolve({ reason: lead }).outcome === 'stopped');
       // the auto-pause rides its own field (pausedAfter): said as the pause, beside the failure's own reason
       const pausedAfter = Number(p.pausedAfter) || 0;
-      const failedWhy = pausedAfter > 0 ? why.replace(/ \(paused: consecutive-failures x\d+\)/, '') + ' — paused after ' + pausedAfter + ' failures in a row' : why;
+      const failedWhy = words => pausedAfter > 0 ? (words || why.replace(/ \(paused: consecutive-failures x\d+\)/, '')) + ' — paused after ' + pausedAfter + ' failures in a row' : words || why;
       // review r8: cron.result's 'failed' covers every fire that did not succeed — its runOutcome (an older station's: the reason's leading word)
       // says which. A question is no failure (it toasted "✕ routine failed — clarifying"), a cut reply or a limit did not finish, and only a
       // FAILED fire is "✕ routine failed"; an auto-pause rides beside each, as itself
       const fireOc = stopped || p.outcome !== 'failed' || typeof RunOutcome === 'undefined' ? '' : RunOutcome.isOutcome(p.runOutcome) ? p.runOutcome : RunOutcome.ofWord(lead).outcome;
       const pausedNote = pausedAfter > 0 ? ' — paused after ' + pausedAfter + ' fires in a row that did not succeed' : '';
-      if (stopped) hudNote('■ routine stopped before it finished', '', { go: ses }, 'cronDigest');
-      else if (fireOc === 'asked') hudNote('▲ routine asked a question — answer it in its session' + pausedNote, 'warn', { kind: 'needs', go: ses });
-      else if (fireOc && fireOc !== 'failed') hudNote('⚠ routine did not finish — ' + RunOutcome.line({ outcome: fireOc, failureCode: p.failureCode || '' }) + pausedNote, 'warn', { kind: 'alert', go: ses });
+      if (stopped) hudNote('■ ' + routine() + ' stopped before it finished', '', { go: ses }, 'cronDigest');
+      else if (fireOc === 'asked') hudNote('▲ ' + routine() + ' asked a question — answer it in its session' + pausedNote, 'warn', { kind: 'needs', go: ses });
+      else if (fireOc && fireOc !== 'failed') hudNote('⚠ ' + routine() + ' did not finish — ' + RunOutcome.line({ outcome: fireOc, failureCode: p.failureCode || '' }) + pausedNote, 'warn', { kind: 'alert', go: ses });
       // B1 carry-over (stabilization plan C0-5): a fire StarNet's spend check paused or refused (failureCode spend_history_unavailable: spend
       // history incomplete) is no broken routine. It stays on its schedule (cron-store markRun), so every fire ends here until the spend item
       // is settled, and "✕ routine failed — error" named neither the pause nor its way out: it says both (COUNT AS, and where it is)
-      else if (p.outcome === 'failed' && p.failureCode === 'spend_history_unavailable') hudNote('✕ routine failed — paused by the spend check: StarNet’s spend history is incomplete. Settle it with COUNT AS in SETTINGS › USAGE; the routine stays on its schedule', 'warn', { kind: 'alert', go: ses });
-      else if (p.outcome === 'failed') hudNote('✕ routine failed' + (failedWhy ? ' — ' + failedWhy : ''), 'warn', { kind: 'alert', go: ses });
+      else if (p.outcome === 'failed' && p.failureCode === 'spend_history_unavailable') hudNote('✕ ' + routine() + ' failed — paused by the spend check: StarNet’s spend history is incomplete. Settle it with COUNT AS in SETTINGS › USAGE; the routine stays on its schedule', 'warn', { kind: 'alert', go: ses });
+      else if (p.outcome === 'failed') (typeof AutoSessions !== 'undefined' && AutoSessions.failureWords ? AutoSessions.failureWords(p) : { then: tell => tell('') }).then(words => hudNote('✕ ' + routine() + ' failed' + (failedWhy(words) ? ' — ' + failedWhy(words) : ''), 'warn', { kind: 'alert', go: ses }));   // its plain reason, as its chat and SCHEDULES say it
       // (2026-11-30) a fire that FINISHED but was not allowed some of its actions (cron.result's refused / refusedTools: the lead run's calls a
       // gate refused or withheld, cron-driver finishFire) is no "routine completed": it says how many and which, in the words its ROUTINES row
       // uses (RunOutcome.notAllowedSaid), as a warning that always shows; one bell entry per routine (key), not one per fire
-      else if (p.outcome === 'ok' && Number(p.refused) > 0 && typeof RunOutcome !== 'undefined' && typeof RunOutcome.notAllowedSaid === 'function') hudNote('⚠ routine finished, but ' + RunOutcome.notAllowedSaid(p.refused, p.refusedTools), 'warn', { kind: 'alert', go: ses, key: 'cron-not-allowed:' + String(p.jobId || '') });
+      else if (p.outcome === 'ok' && Number(p.refused) > 0 && typeof RunOutcome !== 'undefined' && typeof RunOutcome.notAllowedSaid === 'function') hudNote('⚠ ' + routine() + ' finished, but ' + RunOutcome.notAllowedSaid(p.refused, p.refusedTools), 'warn', { kind: 'alert', go: ses, key: 'cron-not-allowed:' + String(p.jobId || '') });
       // its result is in the routine's own session (and HISTORY under AUTOMATE › ROUTINES), never in DELIVERABLES › TO REVIEW
-      else if (p.outcome === 'ok') hudNote('◷ routine completed', 'good', { go: ses }, 'cronDigest');
+      else if (p.outcome === 'ok') hudNote('◷ ' + routine() + ' completed', 'good', { go: ses }, 'cronDigest');
     });
     // REWIND: the rare, important "we rolled the workspace back" beat. checkpoint.created is frequent + quiet
     // (the workbench already pulses on shell), so only the restore is toasted.

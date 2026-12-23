@@ -236,6 +236,8 @@
       const who = esc(agentLabel(j.agentId || 'agent'));
       if (j.runsLine !== true) return 'runs as ' + who;
       // A missing personal workflow cannot be identified by an agent's other bay.
+      const other = stepAgent(j);
+      if (other) return '<b>Check schedule</b> · Step 1 is ' + esc(agentLabel(other)) + ' now, and this schedule still names ' + who + '. Open MANAGE › EDIT TASK and save to put it right';
       if (j.dockId?.startsWith('wf_')) return '<b>Check schedule</b> · Verify the first step in Work.';
       const info = (typeof Build !== 'undefined' && Build.lineOfAgentInfo) ? Build.lineOfAgentInfo(j.agentId, j.dockId) : null;   // (multi-bay) the bay it FIRES AT
       if (!info) return 'runs as ' + who;
@@ -244,6 +246,10 @@
         return '<b>Check schedule</b> · Original workstation changed. Now starts at step ' + (info.index + 1) + ' with ' + who;
       return 'runs the <b>' + esc((info.name || 'unnamed').toUpperCase()) + '</b> line from ' + who + ' (' + info.docks + ' dock' + (info.docks === 1 ? '' : 's') + ')';
     }
+    const savedFlow = j => j.runsLine === true && /^wf_/.test(String(j.dockId || ''));   // a schedule of a workflow made in WORK
+    const flowOf = j => savedFlow(j) ? scheduleLines.find(l => l.dockId === j.dockId) : null;
+    // who the workflow's first step has now, when that is not who its schedule names ('' = they agree, or the floor does not say)
+    const stepAgent = j => { const l = flowOf(j); return l && l.agentId && l.agentId !== (j.agentId || 'agent') ? l.agentId : ''; };
     /* THE LAST RUN'S SPEND — the routine's own record (`lastUsd`), which for a runsLine routine is the WHOLE
        line's spend (entry run + every hop; cron-driver / Run Now both add the chain's usd before markRun).
        Shown only once a run has settled. A sign-in plan's run and one whose spend nobody settled say so (`lastBill`), never $0. */
@@ -269,7 +275,7 @@
     // was cut short", "failed (rate_limit)"), never its bare end reason — a provider-cut reply ends 'done' and read "✕ done"
     function failedAs(outcome, failureCode, reason) {
       const RO = typeof RunOutcome !== 'undefined' ? RunOutcome : null;
-      return RO && RO.isOutcome(outcome) && outcome !== 'succeeded' ? RO.line({ outcome: outcome, failureCode: failureCode || '' }) : (reason || 'error');
+      return RO && RO.isOutcome(outcome) && outcome !== 'succeeded' ? RO.line({ outcome: outcome, failureCode: failureCode || '' }) : reason === 'context-error' ? 'could not start' : (reason || 'error');   // the line below the row says why
     }
     /* review r8: how a fire that did not succeed is DRAWN — its glyph and colour by its outcome (RunOutcome.look's tone), its words by
        failedAs: a stop the neutral ■, a question the ask's ▲, a cut reply or a limit the warn ⚠, only a failure the red ✕ (a question read
@@ -805,13 +811,19 @@
       const curAgent = job.agentId || 'agent';
       const runAsOpts = roster.map(a => ({ id: a.id, name: a.name || a.id }));
       if (!runAsOpts.some(a => a.id === curAgent)) runAsOpts.unshift({ id: curAgent, name: curAgent + ' (not on station)' });
-      const runAsField = job.noAgent ? '' :
+      // A WORKFLOW'S SCHEDULE starts it at step 1. Who works and on what are the steps' own, so this form does not ask for them again:
+      // another agent here made a schedule that could never start, and other words were nowhere to be seen in WORK (12-22).
+      const flow = savedFlow(job), flowAgent = stepAgent(job);
+      const flowNote = !flow ? '' : '<div class="mc-detail" data-edit-flow>This schedule starts the workflow' + (flowOf(job)?.name ? ' <b>' + esc(flowOf(job).name) + '</b>' : '') +
+        '. Its steps, instructions and agents are changed in WORK. The time is changed with RESCHEDULE.' +
+        (flowAgent ? '<br>Step 1 is ' + esc(agentLabel(flowAgent)) + ' now, and this schedule still names ' + esc(agentLabel(curAgent)) + ', so it cannot start. SAVE CHANGES puts ' + esc(agentLabel(flowAgent)) + ' back.' : '') + '</div>';
+      const runAsField = job.noAgent || flow ? '' :
         '<label class="sn-menu-field">Run as<select class="key-input" data-edit-agent>' +
           runAsOpts.map(a => '<option value="' + esc(a.id) + '"' + (a.id === curAgent ? ' selected' : '') + '>' + esc(a.name) + '</option>').join('') +
         '</select></label>';
-      host.innerHTML =
+      host.innerHTML = flowNote +
         '<label class="sn-menu-field">Name<input class="key-input" data-edit-name maxlength="80" autocomplete="off"></label>' + runAsField +
-        '<label class="sn-menu-field">What should it do?<textarea class="key-input" data-edit-prompt rows="5" maxlength="' + EDIT_PROMPT_MAX + '" style="resize:vertical"></textarea></label>' +
+        (flow ? '' : '<label class="sn-menu-field">What should it do?<textarea class="key-input" data-edit-prompt rows="5" maxlength="' + EDIT_PROMPT_MAX + '" style="resize:vertical"></textarea></label>') +
         // the CREATE form's own field (#rt-context), so a stale upstream can be taken away here (routine-deps)
         '<label class="sn-menu-field">Results from other routines<input class="key-input" data-edit-context placeholder="Routine IDs, separated by commas" autocomplete="off"></label>' +
         (Array.isArray(job.contextFrom) && job.contextFrom.length ? '<div class="dim" data-edit-context-note>reads from: ' + esc(contextNames(job.contextFrom, listedJobs)) + '</div>' : '') +
@@ -829,14 +841,14 @@
       const withoutBtn = host.querySelector('[data-edit="save-without"]');
       const contextEl = host.querySelector('[data-edit-context]');
       nameEl.value = job.name || '';
-      promptEl.value = job.prompt || '';
+      if (promptEl) promptEl.value = job.prompt || '';
       contextEl.value = Array.isArray(job.contextFrom) ? job.contextFrom.join(', ') : '';
       nameEl.focus();
       host.addEventListener('click', async ev2 => {
         const action = ev2.target.closest('button[data-edit]'); if (!action) return;
         if (editSaving) return;
         if (action.dataset.edit === 'cancel') { sfx('click'); closeEdit(); return; }
-        const name = nameEl.value.trim(), prompt = promptEl.value.trim();
+        const name = nameEl.value.trim(), prompt = promptEl ? promptEl.value.trim() : job.prompt || '';
         const ctx = contextEdit(job.contextFrom, contextEl.value);
         const error = !name ? 'give this routine a name' : (!prompt && !job.script ? 'enter instructions for this routine' : '')
           || (ctx.bad.length ? '"' + ctx.bad[0].slice(0, 60) + '" is not a routine ID' : ctx.list.length > CONTEXT_MAX ? 'a routine can read from at most ' + CONTEXT_MAX + ' others' : '')
@@ -849,6 +861,7 @@
         if (prompt !== (job.prompt || '')) patch.prompt = prompt;
         const agentEl = host.querySelector('[data-edit-agent]');
         if (agentEl && agentEl.value && agentEl.value !== curAgent) patch.agentId = agentEl.value;
+        if (flowAgent) patch.agentId = flowAgent;
         if (ctx.changed) patch.contextFrom = ctx.list;   // sent only when changed, like the fields above
         if (!Object.keys(patch).length) { closeEdit(); return; }
         const withoutGrants = action.dataset.edit === 'save-without';
@@ -1002,6 +1015,7 @@
         try { const r = await Harness.api.post('/api/cron/remove', { id }); const readers = r.ok && r.j && Array.isArray(r.j.dependents) ? r.j.dependents : [];
           notify(r.ok ? deletedWithReaders(readers) : 'could not delete this routine: ' + Harness.api.why(r), r.ok && !readers.length ? 'good' : 'warn'); }
         catch (_) { notify('could not reach the station — the routine was not deleted', 'warn'); }
+        if (typeof NeedsYou !== 'undefined' && NeedsYou.refreshFeeds) NeedsYou.refreshFeeds(true);   // its failed runs have nothing left to run again
         refresh(); return;
       }
       if (act === 'revoke') {

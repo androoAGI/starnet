@@ -97,6 +97,41 @@ const StripModel = (() => {
     const saved = st.setWorkflowDrafts([row,...rows]);
     return saved.ok ? {ok:true,row} : saved;
   }
+  /* WHAT IS NOT SAVED YET IS STILL THERE AFTER A RESTART (2026-12-22). A new workflow, or changed steps, lived in this page only, so
+     closing StarNet lost them without a word. They are kept on this computer for this one station: its words, agents and name, never
+     Inbox text or a result. As in a chat's draft, a key is cut out of the words and says so (Workstreams.cutKeys). It is cut on both
+     sides of a saved workflow's step, so rebase() takes that step from the station. The oldest go first when there are too many. */
+  const KEPT='starnet.workflow-drafts.v1', KEPT_MAX=20, KEPT_CHARS=300000;
+  const KEPT_FIELDS=['slot','key','room','name','i','tasks','version','routeVersion','pendingId','pendingVersion','appId','appCreatedAt','requireInput','pinned'];
+  const stationKey = st => st?.doc?.()?.meta?.createdAt || 0;
+  const wholeDraft = v => {
+    try {
+      if (!v || [v.slot,v.room,v.name].some(s=>typeof s!=='string') || !Array.isArray(v.tasks) || !v.tasks.length || v.tasks.length>6 ||
+          v.tasks.some(t=>typeof t?.aid!=='string' || typeof t.text!=='string' || (t.id!=null && typeof t.id!=='string'))) return false;
+      if (v.key==null) return true;
+      const steps=JSON.parse(v.version)[10], row=v.routeVersion ? JSON.parse(v.routeVersion) : null;
+      return typeof v.key==='string' && steps.every(s=>typeof s[3]==='string') && (!v.key.startsWith('wf_') || typeof row.id==='string');
+    } catch (_) { return false; }
+  };
+  function keptDrafts(st) {
+    try {
+      const kept=JSON.parse(localStorage.getItem(KEPT));
+      return kept.station===stationKey(st) && Array.isArray(kept.drafts) ? kept.drafts.filter(wholeDraft)
+        .map(v=>({...v, i:Math.max(0,Math.min(v.i|0,v.tasks.length-1))})) : [];
+    } catch (_) { return []; }
+  }
+  // `known` names every draft this window has read or written. Another window's stay as they are.
+  function keepDrafts(st, known, drafts) {
+    if (typeof Workstreams==='undefined' || !Workstreams.cutKeys) return;
+    const clean = (k,v) => typeof v!=='string' ? v : /ersion$/.test(k) ? JSON.stringify(JSON.parse(v),clean) : Workstreams.cutKeys(v);
+    let room=KEPT_CHARS;
+    try {
+      const rows=[...keptDrafts(st).filter(v=>!known.has(v.slot)), ...drafts.map(v=>JSON.parse(JSON.stringify(Object.fromEntries(KEPT_FIELDS.map(k=>[k,v[k]])),clean)))]
+        .slice(-KEPT_MAX).reverse().filter(v=>(room-=JSON.stringify(v).length)>=0).reverse();
+      if (rows.length) localStorage.setItem(KEPT,JSON.stringify({station:stationKey(st),drafts:rows}));
+      else if (known.size) localStorage.removeItem(KEPT);
+    } catch (_) {}   // no room or no storage: the page still holds them
+  }
   function recorded(doc, record) {
     const plans=Array.isArray(doc.meta?.workflowDrafts) ? doc.meta.workflowDrafts : [];
     if (record.row) return plans.some(p=>p.id===record.row.id && p.room===record.row.room && p.name===record.row.name &&
@@ -213,6 +248,6 @@ const StripModel = (() => {
       return { ok:true, key };
     }, prev ? 'EDIT WORKFLOW' : 'CREATE WORKFLOW');
   }
-  return { simple, sig, target, validate, description, tasksOf, verify, rebase, save, pending, saveDraft, spaceFor, recorded };
+  return { simple, sig, target, validate, description, tasksOf, verify, rebase, save, pending, saveDraft, stationKey, keptDrafts, keepDrafts, spaceFor, recorded };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = StripModel;

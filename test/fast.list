@@ -1051,6 +1051,7 @@ test/routine-receipts-unopened.test.js
 test/routine-fire-look.test.js
 test/routine-refused.test.js
 test/routine-spend-pause-words.test.js
+test/schedule-failure-follows.test.js
 test/routine-quiet-records.test.js
 test/loopjob.test.js
 test/loopjob-check.test.js
@@ -1855,6 +1856,7 @@ test/work-two-windows.test.js
 test/work-needs-desk.test.js
 test/work-keeps-place.test.js
 test/work-unsaved-listed.test.js
+test/work-draft-restart.test.js
 test/improve.test.js
 test/workflow-test-filed.test.js
 test/improve-call.test.js
@@ -1862,6 +1864,7 @@ test/improve-commit.test.js
 test/improve-chat.test.js
 test/workflow-improve.test.js
 test/workflow-schedule-summary.test.js
+test/workflow-schedule-edit.test.js
 test/crew-focus.test.js
 test/crew-search.test.js
 test/crew-search-names.test.js
