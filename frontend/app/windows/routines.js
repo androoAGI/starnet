@@ -275,7 +275,7 @@
     // was cut short", "failed (rate_limit)"), never its bare end reason — a provider-cut reply ends 'done' and read "✕ done"
     function failedAs(outcome, failureCode, reason) {
       const RO = typeof RunOutcome !== 'undefined' ? RunOutcome : null;
-      return RO && RO.isOutcome(outcome) && outcome !== 'succeeded' ? RO.line({ outcome: outcome, failureCode: failureCode || '' }) : (reason || 'error');
+      return RO && RO.isOutcome(outcome) && outcome !== 'succeeded' ? RO.line({ outcome: outcome, failureCode: failureCode || '' }) : reason === 'context-error' ? 'could not start' : (reason || 'error');   // the line below the row says why
     }
     /* review r8: how a fire that did not succeed is DRAWN — its glyph and colour by its outcome (RunOutcome.look's tone), its words by
        failedAs: a stop the neutral ■, a question the ask's ▲, a cut reply or a limit the warn ⚠, only a failure the red ✕ (a question read

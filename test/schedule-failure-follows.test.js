@@ -120,6 +120,8 @@ const tick = () => new Promise(r => setTimeout(r, 5));
   A.eq(posts, ['/api/cron/run'], 'it asked the station');
   A.ok(said.some(t => /its schedule was deleted, so there is nothing to run again/.test(t)) && !said.some(t => /no such routine/.test(t)), 'plain words: ' + said.join(' | '));
   A.eq(failures(), [], 'and the row is gone');
+  Object.assign(sessions.get('cron-r0'), { lastRunOk: null, lastRunReason: 'clarifying' });
+  A.eq(NY.items().filter(i => i.kind === 'routine').map(i => i.wsId + ' ' + i.oc), ['cron-r0 asked'], 'a question it asked still waits for you');
 
   A.report('schedule-failure-follows.test');
   process.exit(process.exitCode || 0);

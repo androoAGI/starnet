@@ -275,7 +275,8 @@ const NeedsYou = (() => {
       // held (no verdict, its outcome the word: autosessions recordOutcome) — each said in its own words, never "failed" for a question
       const kind = ws.lastRunOk === false ? 'failed' : (ws.lastRunOk == null && ws.lastRunReason && typeof RunOutcome !== 'undefined') ? RunOutcome.ofWord(ws.lastRunReason).outcome : '';
       if (!/^cron-/.test(String(ws.id)) || !kind || kind === 'stopped' || kind === 'succeeded' || !(Workstreams.unread && Workstreams.unread(ws))) continue;
-      if (typeof AutoSessions !== 'undefined' && AutoSessions.overtaken && AutoSessions.overtaken(ws)) continue;   // it ran well since, or its schedule is gone
+      // it ran well since, or its schedule is gone — a question it asked still waits for its answer
+      if (kind !== 'asked' && typeof AutoSessions !== 'undefined' && AutoSessions.overtaken && AutoSessions.overtaken(ws)) continue;
       const name = (ws.automation && ws.automation.name) || ws.title || 'routine';
       const tip = fireWhyOf(ws);   // B1: a fire the spend check paused names its way out (COUNT AS) on the row's hover line
       // its door is the fire's own session (open() below: App.openWorkstream), named as the SESSIONS rail names it, as every session row's

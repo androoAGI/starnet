@@ -52,6 +52,10 @@ const names = { orion: 'NOVA', luna: 'PIXEL', agent: 'ULTRON' };
     A.ok(f.has('[data-edit-agent]') && f.has('[data-edit-prompt]') && !f.has('[data-edit-flow]'), 'an ordinary schedule keeps both');
   }
 
+  // a fire refused before it began says so, never the station's own word for it
+  const ended = new Function(cut('    function failedAs(', '\n    }\n') + '\n    }\nreturn failedAs;')();
+  A.eq([ended(null, '', 'context-error'), ended(null, '', 'timeout')], ['could not start', 'timeout'], 'the row says it could not start');
+
   // ---- the check before every run (RUN NOW and the timer) ----
   const plan = { doc: { station: { meta: { workflows: [{ id: ID, room: 'r1', name: 'Shop <digest>', mode: 'saved', tasks: [{ id: DOCK, aid: 'orion', text: 'Collect.' }, { id: ID + '_d1', aid: 'luna', text: 'Write.' }] }] } } } };
   const check = job => { try { WE.assertReady(job, () => plan, 1); return ''; } catch (e) { return e.message; } };
