@@ -8889,7 +8889,7 @@ const Chat = (() => {
       }
       if (m.stopped && m.stopNote) endLogLine(m.stopNote, m.stopWord); else if (m.ended && m.ended.stopNote) endLogLine(m.ended.stopNote, m.ended.stopWord);   // WHY it stopped survives the reload, in its outcome's mark (review 9.3); ended: turnmerge.js
       if (m.error && !onlyTurns && typeof keptDoor === 'function') keptDoor(m);
-      lastReal = m;
+      lastReal = m.ended ? { role: 'assistant', stopped: true } : m;
     }
     flushDeliverablesBefore(null);   // files newer than the last stored turn (or from turns without a stamp)
     if (!onlyTurns && activeWs && activeWs.goalLoop) replayGoalNotice(activeWs);
@@ -8897,8 +8897,8 @@ const Chat = (() => {
     // STRANDED-USER LAW: a reload/switch onto a stream whose LAST turn failed (error:true) must not leave the
     // Commander with a dead thread and no way out — load() wiped the live recovery chips. Its own button is back
     // under it (keptDoor); a plain retry is offered beside it.
-    if (!onlyTurns && lastReal && lastReal.role === 'assistant' && (lastReal.error || lastReal.stopped || lastReal.ended) && !isBusy()) {
-      if (!lastReal.error) offerTryAgain();
+    if (!onlyTurns && lastReal && lastReal.role === 'assistant' && (lastReal.error || lastReal.stopped) && !isBusy()) {
+      if (lastReal.stopped) offerTryAgain();
       else offerRetry(null, lastReal);
     }
   }
