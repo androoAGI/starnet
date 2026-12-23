@@ -833,7 +833,7 @@ const { note: failNote } = require('../../failopen');
     }
     const appendTool = {
       name: 'fs.append', capability: 'cabinet', impact: 'none', scope: 'write', requiresConsent: true, timeoutMs: 10000,
-      description: 'Append text to a workspace file (creates it if missing) WITHOUT rewriting what is already there. Use this to add to a file you are building up.',
+      description: 'Append UTF-8 text to a workspace file (creates it if missing) WITHOUT rewriting what is already there. Use this to add to a file you are building up.',
       schema: { type: 'object', required: ['path', 'content'], properties: { path: { type: 'string' }, content: { type: 'string' } } },
       run: async (args, ctx) => {
         const aid = (ctx && ctx.agentId) || 'agent';
