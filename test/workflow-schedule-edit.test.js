@@ -132,5 +132,21 @@ const names = { orion: 'NOVA', luna: 'PIXEL', agent: 'ULTRON' };
   A.ok(/const routineName = require\('\.\/workflow-edit\.js'\)\.shownNames\(\(\) => admit\.getPlan\(\)\);/.test(host) && /\{ name: routineName\(j\) \}/.test(host)
     && /jobName: [^\n]*routineName\(j\)/.test(host) && /row\.name = routineName\(cronJobs\[i\]\)/.test(host), 'GET /api/cron, the phone and the briefing name it alike');
 
+  // ---- RESCHEDULE on a finished or paused job leaves it paused, and the notice said only "rescheduled" (0.17 hold) ----
+  {
+    const heard = [];
+    const go = async enabled => {
+      let host = null;
+      const row = { dataset: { sched: '', tz: '' }, insertAdjacentElement: (_, h) => { host = doc.documentElement.appendChild(h); } };
+      const openResched = new Function('document', 'notify', 'Harness', cut('    function openResched(', '\n    }\n') + '\n    }\nconst human = String, sfx = () => {}, refresh = () => {}, closeResched = () => {}, wirePreview = () => {};\nreturn openResched;')(
+        doc, (t, kind) => heard.push([t, kind]), { api: { why: () => '', post: async () => ({ ok: true, j: { job: { enabled, scheduleDisplay: 'once at 9:00' } } }) } });
+      openResched(row, 'j1', { classList: { add() {} } });
+      host.querySelector('[data-sp-input]').value = 'in 2h';
+      host.dispatchEvent({ type: 'click', target: host.querySelector('[data-resched="save"]') });
+      await new Promise(r => setTimeout(r, 5));
+    };
+    await go(true); await go(false);
+    A.eq(heard, [['rescheduled — once at 9:00', 'good'], ['rescheduled — once at 9:00. It is paused: press ENABLE so it runs', 'warn']], 'a paused one says it will not run until it is enabled');
+  }
   A.report('workflow-schedule-edit.test');
 })().catch(e => { console.error(e); process.exit(1); });

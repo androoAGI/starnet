@@ -835,7 +835,7 @@
         '</select></label>';
       host.innerHTML = flowNote +
         '<label class="sn-menu-field">Name<input class="key-input" data-edit-name maxlength="80" autocomplete="off"></label>' + runAsField +
-        '<label class="sn-menu-field">' + (flow ? 'What should its runs ask for?' : 'What should it do?') + '<textarea class="key-input" data-edit-prompt rows="' + (flow ? 3 : 5) + '" maxlength="' + EDIT_PROMPT_MAX + '" style="resize:vertical"></textarea></label>' +
+        '<label class="sn-menu-field">' + (flow ? 'What should its runs ask for?' : 'What should it do?') + '<textarea class="key-input" data-edit-prompt rows="5" maxlength="' + EDIT_PROMPT_MAX + '" style="resize:vertical"></textarea></label>' +
         (flow && stepText(job) ? '<div class="dim" data-edit-request></div><div class="mc-acts" data-edit-same><button class="bb xs" data-edit="step">USE STEP 1 ONLY</button></div>' : '') +
         // the CREATE form's own field (#rt-context), so a stale upstream can be taken away here (routine-deps)
         '<label class="sn-menu-field">Results from other routines<input class="key-input" data-edit-context placeholder="Routine IDs, separated by commas" autocomplete="off"></label>' +
@@ -955,7 +955,8 @@
         try {
           const res = await Harness.api.post('/api/cron/update', { id, patch: { schedule: value } });
           const r = res.j;
-          if (res.ok) { notify('rescheduled — ' + human((r.job && r.job.scheduleDisplay) || value), 'good'); sfx('click'); closeResched(); }
+          const off = !!(r && r.job && r.job.enabled === false);   // a finished or paused job stays off until ENABLE, whatever its new time
+          if (res.ok) { notify('rescheduled — ' + human((r.job && r.job.scheduleDisplay) || value) + (off ? '. It is paused: press ENABLE so it runs' : ''), off ? 'warn' : 'good'); sfx('click'); closeResched(); }
           else { notify('could not reschedule: ' + Harness.api.why(res) + ' — it still runs on its old schedule', 'warn'); sfx('bad'); b.disabled = false; b.textContent = '✓ SAVE SCHEDULE'; return; }
         } catch (_) {
           notify('could not reach the station — the schedule was NOT changed', 'warn'); sfx('bad');
