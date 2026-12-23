@@ -18930,7 +18930,7 @@ function handleCronHistory(req, res) {
       const fire = cronStore.fireOf(job, r.runId), byFire = !!(fire && fire.outcome);
       out.push({ runId: r.runId, at: r.endedAt || r.ts || 0, startedAt: r.startedAt || 0, durationMs: r.durationMs || 0,
         reason: r.reason, usd: r.usd || 0, spendUnknown: !!r.spendUnknown, unmetered: !!billedRow(r).unmetered, toolsOk: r.toolsOk || 0, streamId: r.streamId || '',
-        error: r.error || '', artifacts: (r.artifacts || []).length,
+        error: withRerun.row(r).error || '', artifacts: (r.artifacts || []).length,
         // TYPED OUTCOMES: the row's outcome code — the RUN HISTORY line reads it (RunOutcome.ofRow), never `reason` alone
         outcome: (byFire ? fire.outcome : r.outcome) || '', failureCode: (byFire ? fire.failureCode : r.failureCode) || '', clarifying: r.clarifying === true });
     }
@@ -30942,7 +30942,7 @@ function serveRuns(req, res) {
     if (runId) {
       const allRows = runStore.all().filter(r => runView('runs', r));
       const rows = allRows.filter(r => r.runId === runId).filter(r => agent === '*' || r.agentId === agent);
-      return json(200, { runs: rows.map(r => withRunChildren(r, allRows)) });
+      return json(200, { runs: rows.map(r => withRunChildren(withRerun.row(r), allRows)) });
     }
     const limit = Math.max(1, Math.min(500, Number(u.searchParams.get('limit')) || 100));
     const since = Math.max(0, Number(u.searchParams.get('since')) || 0);
@@ -30957,7 +30957,7 @@ function serveRuns(req, res) {
     // from the missing text and reads the verified delivery projection. Old envelopes without textLength keep their
     // text, and ?runId= (withRunChildren) is unchanged.
     const rows = page.slice(0, limit).filter(r => runView('runs', r)).map(r => {
-      const out = withRunTruth(r), d = out.dispatchDelivery;
+      const out = withRunTruth(withRerun.row(r)), d = out.dispatchDelivery;
       if (d && d.state === 'final' && Number.isSafeInteger(d.textLength) && d.textLength > 0 && 'text' in d) {
         out.dispatchDelivery = Object.assign({}, d); delete out.dispatchDelivery.text;
       }
@@ -31178,7 +31178,7 @@ function runRecoveryDto(r) {
   };
   // A run that read a session since deleted (or began in one) is listed as a forensic stub: an unmatched tool intent is still evidence, but its
   // directive, routine name and checkpoint messages hold that session's words (tool results of a recall or read_session), so none is served.
-  const forgotten = runRecoveryForgotten(r);
+  const forgotten = runRecoveryForgotten(r); const redone = withRerun.ofRun(r.meta);   // redone: its schedule does this work again, so no page continues it or asks about it
   return {
     runId: String(r.runId || ''),
     agentId: String((r.meta && r.meta.agentId) || ''),
@@ -31197,13 +31197,13 @@ function runRecoveryDto(r) {
     uncertain: (r.uncertain || []).map(x => ({ callId: String(x.callId || ''), name: String(x.name || '') })),
     recoveryToken: runRecoveryToken(r),
     forensicOnly: !!r.forensicOnly,
-    canResolve: r.status === 'needs_review' && !r.forensic && !r.repairError && !r.forensicOnly,
-    canContinue: canContinueRunRecovery(r),
-    canAutoContinue: !WorkerContinuation.isWorkerRun(r) && canAutoContinueRunRecovery(r),
-    canAskToContinue: !WorkerContinuation.isWorkerRun(r) && canAskToContinueRunRecovery(r),   // additive: an interrupted continuation, safe to resume only on the Commander's yes
+    canResolve: !redone && r.status === 'needs_review' && !r.forensic && !r.repairError && !r.forensicOnly,
+    canContinue: !redone && canContinueRunRecovery(r),
+    canAutoContinue: !WorkerContinuation.isWorkerRun(r) && canAutoContinueRunRecovery(r) && !redone,
+    canAskToContinue: !WorkerContinuation.isWorkerRun(r) && canAskToContinueRunRecovery(r) && !redone,   // additive: an interrupted continuation, safe to resume only on the Commander's yes
     recoveryOf: String((r.meta && r.meta.recoveryOf) || ''),   // additive: the interrupted run this one was continuing
     parentRunId: String((r.meta && r.meta.parentRunId) || ''),   // additive: set = a delegated worker's run (WorkerContinuation.isWorkerRun)
-    operationalState: runRecoveryOperationalState(r),
+    operationalState: redone ? (redone.state === 'ran' ? 'completed' : 'recovering') : runRecoveryOperationalState(r),
     resolution: r.resolution ? {
       resolutionId: String(r.resolution.resolutionId || ''),
       operator: String(r.resolution.operator || ''),
@@ -31338,7 +31338,7 @@ async function handleRunRecoveryContinue(req, res) {
   catch (_) { return json(404, { error: 'recovery not found' }); }
   if (String((current.meta && current.meta.agentId) || '') !== agentId) return respondFail(res, 403, 'wrong_owner', 'forbidden');
   // an interrupted continuation is resumed again only on the Commander's yes (canAskToContinueRunRecovery)
-  if (automatic && WorkerContinuation.isWorkerRun(current)) return json(409, { error: 'This run belongs to a background worker. Its lead resumes it, so StarNet will not continue it here on its own.', workerRun: true });
+  if (automatic && WorkerContinuation.isWorkerRun(current)) return json(409, { error: 'This run belongs to a background worker. Its lead resumes it, so StarNet will not continue it here on its own.', workerRun: true }); const redone = withRerun.ofRun(current.meta); if (redone) return json(409, { error: redone.say + ', so it is not continued here too: that would do the work twice.' });
   if (automatic && runRecoveryWasContinuation(current) && body.commanderAsked !== true) {
     return json(409, { error: 'This run was interrupted again while it was being recovered, so StarNet will not retry it on its own. Ask before continuing it.', askFirst: true });
   }

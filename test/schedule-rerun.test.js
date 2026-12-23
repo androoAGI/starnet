@@ -48,4 +48,14 @@ const every = store.markInterrupted(make('every 1h'), 'c1', { runId: 'r1', start
 A.eq(cron.planTick(every, due + 30 * MIN, limits).fire, [], 'a repeating schedule goes on to its next time and never makes up the run that was cut off');
 A.eq(read(every), SAID, 'so its job still says send it again');
 for (const o of [{ entry: 'manual' }, { entry: 'sample', streamId: 'sample-1a2b3c4d' }, { streamId: 'cron-r9' }]) A.eq(read(claimed, { job: J.get(start(o), 'job-aaaaaaaaaaaa') }), SAID, 'not the job of that fire: ' + JSON.stringify(o));
+// the run itself, as its chat and its record ask (test/once-cut-chat.http.test.js is the same on a station)
+const run = (jobs, more) => { const state = schedulerState({ enabled: true, jobs, again: j => cron.claimEndsAt(j, limits) }), w = makeScheduleRerun({ scheduleOf: () => undefined, worked: () => false, schedule: id => store.getJob(jobs, id), liveRun: () => null, scheduler: () => state });
+  const meta = { runId: 'r1', cronJobId: 'c1', streamId: 'cron-r1', startedAt: due + 5 }, rec = Object.assign({ reason: 'interrupted', error: 'interrupted: StarNet stopped mid-action; an action may already have happened and needs review before continuing' }, meta, more);
+  return [(w.ofRun(Object.assign({}, meta, more)) || {}).state, w.row(rec).error.split('; ')[1]]; };
+const REVIEW = 'an action may already have happened and needs review before continuing';
+A.eq(run(claimed), ['owed', undefined].slice(0, 1).concat('an action may already have happened'), 'owed: the record keeps what it knows');
+A.eq(run(store.pauseJob(claimed, 'c1', { now: due + MIN })), [undefined, REVIEW], 'switched off: as it was');
+A.eq(run(claimed, { cronJobId: '' }), [undefined, REVIEW], 'a run of no schedule');
+A.eq(run(claimed, { streamId: 'work-1' }), [undefined, REVIEW], 'a run that is not its fire');
+A.eq(run(every), [undefined, REVIEW], 'a repeating schedule never makes it up');
 A.report('schedule-rerun.test');
