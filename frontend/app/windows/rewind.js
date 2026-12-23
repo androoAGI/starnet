@@ -61,6 +61,8 @@
       ? '<b>PROJECT ROOT</b> · ' + esc(String(r.workTree)) : '<b>AGENT WORKSPACE</b> · ' + esc(nm + '\'s agent workspace');
     // a row belongs to a root by scopeId ('' = the agent workspace); a never-authorized project root has no rows
     const ownsRow = (r, s) => (r && r.kind === 'project') ? !!r.scopeId && String(s.scopeId || '') === String(r.scopeId) : !s.scopeId;
+    // what the station does about a missing point (sidecar/save-first.js): a file tool copies first, a command cannot
+    const KEPT = ' A file the agent replaced meanwhile with its file tools was copied first, to kept-originals in its workspace; what a command changed was not.';
     function healthNote(h, snaps) {
       if (!h || !h.lastFailure) return '';
       // fmtRel reads 'now' / '5m ago': keep each time in parentheses so every value reads as a sentence
@@ -82,10 +84,10 @@
             : 'It has no restore point yet, so nothing done there can be rolled back until one saves.';
           return '<div data-kind="' + (r.kind === 'project' ? 'project' : 'workspace') + '">' + rootLabel(r) + ' · last attempt' + failureOf(r) + '. ' + tail + '</div>';
         });
-        return '<div class="mc-detail" id="rw-health" data-state="failing">RESTORE POINTS ARE NOT SAVING' + lines.join('') + '</div>';
+        return '<div class="mc-detail" id="rw-health" data-state="failing">RESTORE POINTS ARE NOT SAVING' + lines.join('') + '<div>' + KEPT.trim() + '</div></div>';
       }
       return '<div class="mc-url dim" id="rw-health" data-state="missed">A restore point could not be saved for ' + rootLabel(h.lastFailure) + failureOf(h) +
-        '. The change made right after it has no restore point of its own.</div>';
+        '. The change made right after it has no restore point of its own.' + KEPT + '</div>';
     }
     async function refresh() {
       try {

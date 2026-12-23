@@ -3,6 +3,7 @@
 
 const Shell = require('./shell.js');
 const RunPaths = require('../../run-paths.js');
+const { beforeCommand } = require('../../save-first.js');
 const { makeInputLines } = require('./input-lines.js');
 const { hardlineReason } = require('../../pathtrust.js');
 // DORMANT FOLLOW-UP CONTROLS (cost audit W1.3): a run whose agent had no live terminal holds terminal.status/read/write/
@@ -113,7 +114,6 @@ function makeTerminalTools(deps) {
   const typed = makeInputLines({ editing: true });
   const lineKey = (agentId, s) => agentId + '\u0000' + String((s && (s.sessionId || s.id || s.name)) || '');
   // the call was stopped or ran out of time while its restore point was made: the agent was told so, so nothing happens late
-  function notStopped(ctx) { if (ctx && ctx.signal && ctx.signal.aborted) throw new Error('this was stopped while its restore point was being made, so nothing was sent'); }
   function fail(r) { if (!r || !r.ok) throw new Error((r && r.error) || 'terminal operation failed'); return r; }
   function terminalSummary(s) {
     return '[' + s.name + '] ' + String(s.state || 'unknown').toUpperCase()
@@ -154,10 +154,7 @@ function makeTerminalTools(deps) {
       if (risk) throw new Error('refused [' + risk.kind + ']: this terminal command ' + risk.reason);
       // ADMITTED BEFORE THE CHECKPOINT (lane checkpoint-links): a start refused by its real folder snapshots nothing
       const firstReal = admitRealCwd(where, ctx || {}, agentId);
-      if (ctx && typeof ctx.checkpointMutation === 'function') {
-        try { await ctx.checkpointMutation(where.cwd, 'terminal.start', { always: true }); } catch (_) {}
-        notStopped(ctx);
-      }
+      const unprotected = await beforeCommand(ctx, where.cwd, 'terminal.start', 'nothing was started');
       /* CHECK, THEN USE THE SAME FOLDER (review minor). The checkpoint await is a window in which a folder proven inside
          the project could be swapped for a link pointing out. Prove it again after the await, and start the PTY in the
          REAL folder that proof saw, never in a name that could be re-pointed between the check and the spawn. */
@@ -172,7 +169,7 @@ function makeTerminalTools(deps) {
       }));
       const durable = result.persisted ? ' Metadata is durable.' : ' WARNING: metadata could not be persisted; this session exists only in the current sidecar life.';
       return {
-        content: terminalSummary(result.session) + '\nStarted as ' + result.session.sessionId + '.' + durable
+        content: unprotected + terminalSummary(result.session) + '\nStarted as ' + result.session.sessionId + '.' + durable
           + '\nRead output with terminal.read {session:"' + result.session.name + '"}.',
         summary: 'terminal ' + result.session.name + ' started',
         // a live session now exists: its controls ride the next call (a no-op where they were already advertised)
@@ -259,13 +256,10 @@ function makeTerminalTools(deps) {
         const whole = { risk: safety(line, s.cwd, ctx || {}) };
         if (whole.risk) throw new Error('refused [' + whole.risk.kind + ']: with what was already typed, this terminal input makes the line "' + line.slice(0, 200) + (line.length > 200 ? '…' : '') + '", which ' + whole.risk.reason + '. Interrupt the line (terminal.interrupt) to start it over.');
       }
-      if (ctx && typeof ctx.checkpointMutation === 'function') {
-        try { await ctx.checkpointMutation(s.cwd, 'terminal.write', { always: true }); } catch (_) {}
-        notStopped(ctx);
-      }
+      const unprotected = await beforeCommand(ctx, s.cwd, 'terminal.write', 'nothing was sent');
       const r = fail(manager.write(agentId, ref, { data, submit: args.submit }));
       if (plan.ok) typed.commit(lineKey(agentId, s), plan); else typed.clear(lineKey(agentId, s));
-      return { content: 'Sent ' + r.bytes + ' byte(s) to ' + r.session.name + '. Read the response with terminal.read.', summary: 'terminal input sent' };
+      return { content: unprotected + 'Sent ' + r.bytes + ' byte(s) to ' + r.session.name + '. Read the response with terminal.read.', summary: 'terminal input sent' };
     }
   };
 

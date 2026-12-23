@@ -301,7 +301,7 @@ const imageReply = png => jsonResp({ choices: [{ message: { images: [{ image_url
   // Unexpected cleanup failures stay observable without turning a published image into a failed run.
   {
     const failopen = require('../sidecar/failopen.js');
-    const before = failopen.counts()['image.staging-cleanup'] || 0;
+    const before = failopen.counts()['savefirst.staging'] || 0;
     const injectedFs = Object.assign({}, fsp, { unlink: async () => { throw Object.assign(new Error('fixture cleanup denied'), { code: 'EACCES' }); } });
     const tools = makeImageTools({ openrouter: { apiKey: 'fixture' }, fsp: injectedFs, pathMod: path, root: ROOT,
       fetchImpl: async () => jsonResp({ choices: [{ message: { images: [{ image_url: { url: DATA_URL } }] } }] }) });
@@ -309,7 +309,7 @@ const imageReply = png => jsonResp({ choices: [{ message: { images: [{ image_url
     const result = await tools.generateTool.run({ prompt: 'cube', path: 'cleanup-proof.png' }, { agentId: 'cleanup', emit: (...args) => delivered.push(args) });
     A.ok(/cleanup-proof.png/.test(result.content), 'cleanup diagnostic preserves a successfully published result');
     A.eq(delivered.length, 1, 'cleanup diagnostic does not duplicate the deliverable');
-    A.eq(failopen.counts()['image.staging-cleanup'], before + 1, 'unexpected staging cleanup error is counted');
+    A.eq(failopen.counts()['savefirst.staging'], before + 1, 'unexpected staging cleanup error is counted');
   }
 
   // ---- J. TRANSPARENCY (2026-09-28 user report: "a design with a transparent background"). Every Gemini image model

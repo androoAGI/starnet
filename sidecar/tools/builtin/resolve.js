@@ -494,15 +494,17 @@ out(dict(base, ok=False, error="unknown action " + str(act)))
         const built = buildFcpxml(plan, media);
         let rel = str(args.path) || ('edits/' + (plan.name.replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'timeline') + '.fcpxml');
         if (!/\.fcpxml$/i.test(rel)) rel += '.fcpxml';
-        const { abs } = await jail.resolveInside(aid, rel, { scope: 'write', ctx });
+        const { abs, missed } = await jail.resolveInside(aid, rel, { scope: 'write', ctx });
         await fsp.mkdir(P.dirname(abs), { recursive: true });
+        // no restore point holds a timeline that is already there: a copy of it is saved before it is replaced, as for every file tool
+        const kept = await jail.keepBeforeDestroying(aid, { missed, abs, path: rel, expected: Buffer.from(built.xml, 'utf8'), original: missed ? await jail.readBytesOrMissing(abs) : null });
         await fsp.writeFile(abs, built.xml, 'utf8');
         emitDeliverable(ctx, aid, rel);
         const s = built.stats;
         return {
           content: 'Saved ' + rel + ' — FCPXML 1.10, ' + s.seconds + 's at ' + plan.fps + ' fps, ' + s.spine + ' main-track clip(s), '
             + s.connected + ' connected clip(s), ' + s.gaps + ' gap(s), ' + s.markers + ' marker(s), ' + s.assets + ' source file(s).\n'
-            + 'Absolute path: ' + abs + '\n'
+            + 'Absolute path: ' + abs + jail.keptLine([{ kept }], ctx) + '\n'
             + 'Free Resolve: File > Import > Timeline… and pick that file (media links by absolute path). '
             + 'Resolve Studio: resolve_control action=import_timeline path=' + rel + '.'
             + (notes.length ? '\nNotes: ' + notes.join('; ') : ''),
@@ -599,8 +601,14 @@ out(dict(base, ok=False, error="unknown action " + str(act)))
         } else if (action === 'render') {
           if (!str(args.name)) throw new Error('render needs a name (the output file name)');
           const dirRel = str(args.target_dir) || 'renders';
-          const { abs } = await jail.resolveInside(aid, dirRel, { scope: 'write', ctx });
-          payload = { name: str(args.name).replace(/[\\/:*?"<>|]+/g, '_'), target_dir: abs, preset: str(args.preset) || null,
+          const { abs, missed } = await jail.resolveInside(aid, dirRel, { scope: 'write', ctx });
+          const out = str(args.name).replace(/[\\/:*?"<>|]+/g, '_');
+          // Resolve writes this file itself, and one of that name may be replaced: not while no restore point holds it
+          if (missed) {
+            const there = (await fsp.readdir(abs).catch(e => { if (e && e.code === 'ENOENT') return []; throw e; })).find(f => f.toLowerCase().startsWith(out.toLowerCase() + '.'));
+            if (there) throw new Error('nothing was rendered: ' + there + ' is already in ' + dirRel + ' and no restore point holds it yet. Give the render another name, or try again in a minute.');
+          }
+          payload = { name: out, target_dir: abs, preset: str(args.preset) || null,
             format: str(args.format) || null, codec: str(args.codec) || null, start: args.start !== false };
         } else if (action === 'render_status') {
           payload = { job_id: str(args.job_id) || null };

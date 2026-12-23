@@ -220,7 +220,6 @@
     try { return await promiseFactory(ctrl.signal); }
     finally { clearTimeout(t); if (parentSignal) parentSignal.removeEventListener('abort', abort); }
   }
-  let publicationSequence = 0;
 
   // Pull the first image (data-URL or http URL) out of an OpenRouter chat-completions response. Providers vary:
   // most return choices[0].message.images[] = [{type:'image_url', image_url:{url}}], but some nest the image in
@@ -790,7 +789,8 @@
         if (prod && imagesApi && !EDIT_MIME.test(prod.mime)) throw new Error('the OpenAI Images API takes a PNG, JPEG or WEBP product photo, not ' + prod.mime + ' (' + prod.rel + '). Save the photo in one of those formats and call again. No image was produced.');
         // where it will be saved, proven before anything is sent (save-first.js): a refused folder costs nothing
         const wantPath = String(args.path || '').trim();
-        const save = await saveFirst.begin(aid, wantPath ? (/\.[a-z0-9]+$/i.test(wantPath) ? wantPath : wantPath + '.png') : 'images/gen.png', ctx);
+        const named = /\.[a-z0-9]+$/i.test(wantPath);
+        const save = await saveFirst.begin(aid, wantPath ? (named ? wantPath : wantPath + '.png') : 'images/gen.png', ctx, { exact: named });
         checkCancelled(signal);
         // #164: the last free moment. Nothing has been sent, so nothing is charged.
         const stop = !isCodex && spendStop ? await spendStop({ signal: ctx && ctx.signal, holdTimeout: ctx && ctx.holdTimeout }) : '';
@@ -806,7 +806,8 @@
         const refPrompt = inputLead(prod, ref) + genPrompt;
         const baseBody = { messages: [{ role: 'user', content: inputs.length ? [{ type: 'text', text: refPrompt }].concat(inputs.map(i => ({ type: 'image_url', image_url: { url: i.url } }))) : genPrompt }], modalities: ['image', 'text'] };
         if (aspect) baseBody.image_config = { aspect_ratio: aspect };
-        save.startRestorePoint();   // beside the render, never after it
+        await save.startRestorePoint();   // the files there now are noted, then the restore point runs beside the render, never after it
+        checkCancelled(signal);
         let data;
         if (isCodex) {
           // the hosted tool takes the Images API's own parameters; quality is pinned (see CODEX_IMAGE_QUALITY)
@@ -925,26 +926,15 @@
         const placed = await save.target(rel);
         let abs = placed.abs, besideNote = '';
         checkCancelled(signal);
-        // Stage bytes separately: abort during a write must not truncate an existing output.
-        const staging = abs + '.pending-' + process.pid + '-' + (++publicationSequence);
-        try {
-          await fsp.writeFile(staging, buffer, { flag: 'wx' });
-          checkCancelled(signal);
-          // A bounded atomic publication in the same event-loop turn as the cancellation check.
-          // An acknowledged cancel cannot interleave between this fence and the rename/event.
-          const spot = save.free(abs);
+        // Staged beside the target, then one rename: a stop during the write leaves an existing file as it was (save-first.js publish).
+        await save.publish(abs, buffer, { check: () => checkCancelled(signal), published: spot => {
           if (spot !== abs) {
-            besideNote = '\nSaved beside ' + rel + ', which already exists and was left alone: no restore point holds this version of it yet.';
+            besideNote = '\nSaved beside ' + rel + ', which already exists and was left alone: no restore point holds this version of it yet, or it could not be replaced.';
             rel = rel.slice(0, rel.length - P.basename(abs).length) + P.basename(spot);
             placed.abs = abs = spot;
           }
-          require('node:fs').renameSync(staging, abs);
           emitDeliverable(ctx, aid, rel);
-        } finally {
-          await fsp.unlink(staging).catch(e => {
-            if (!e || e.code !== 'ENOENT') require('../../failopen.js').note('image.staging-cleanup', e);
-          });
-        }
+        } });
         const where = await jail.outputPlacement(aid, placed);
         const viewer = where.viewer;
         const caption = textFromResponse(data);

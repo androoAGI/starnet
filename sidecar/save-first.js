@@ -1,34 +1,36 @@
-/* sidecar/save-first.js — PROVE WHERE IT GOES BEFORE PAYING FOR IT (customer report 2026-12-22).
+/* sidecar/save-first.js — NOTHING IS REPLACED BEFORE ITS OLD VERSION IS SAFE, and a finished picture is never lost.
 
-   image_generate and voice_generate asked for the save path only after the provider had answered. That one step also
-   takes the folder's restore point, which holds the tool's clock for up to two minutes (run-paths.js). On a folder whose
-   restore point was slow, ChatGPT returned the picture, the save step sat behind the restore point, the tool timed out
-   (125 s on its own clock, 245 s on the wall) and the finished picture was thrown away.
+   Three rules live here (customer report 2026-12-22, release review 2026-12-23).
 
-   So a tool that pays for bytes and then writes them does it in this order:
-     const save = await begin(aid, rel, ctx)     the folder is proven (a card may ask here, once); a refused path costs nothing
-     save.startRestorePoint()                    the restore point runs WHILE the provider works
-     ... the paid call ...
-     const placed = await save.target(name)      the folder is re-proven to be the same one; no second card
-     const abs = save.free(placed.abs)           same tick as the publish: the name the bytes may take
+   1. PROVE WHERE IT GOES BEFORE PAYING FOR IT. image_generate and voice_generate used to ask for the save path after the provider had
+      answered. That step also takes the folder's restore point, and on a slow folder the tool timed out behind it and the
+      finished picture was thrown away. So a tool that pays for bytes and then writes them does it in this order:
+        const save = await begin(aid, rel, ctx)     the folder is proven (a card may ask here, once); what can be seen to go wrong costs nothing
+        await save.startRestorePoint()              the files there now are noted, THEN the restore point runs while the provider works
+        ... the paid call ...
+        const placed = await save.target(name)      the folder is re-proven to be the same one; no second card
+        await save.publish(placed.abs, bytes, …)    beside the target first, then one rename: a stop leaves the old file as it was
+      A new file waits for nothing. A file already there is replaced only when a restore point holds the version that was there when
+      the call began. In every other case (still running, failed, changed or made meanwhile, not readable, a folder, open
+      in another program) the bytes go beside it under a free name.
 
-   A restore point protects what a write destroys, and a new file destroys nothing, so a new file never waits for one.
-   A file already there waits (bounded, off the tool's clock); if the restore point is still running after that, the bytes
-   go beside it under a free name and the existing file is left alone. So does a file that was made or changed while the
-   provider worked: the restore point holds the version before it. A restore point that FAILED is fail-open, as for every
-   other write.
+   2. ONE RESTORE POINT AT A TIME (oneAtATime). The tools above return while their own restore point still runs, so the next write waits for it,
+      for a limited time. What it is told then is the truth: a restore point holds the old version, or `missed`.
 
-   The tool may now return while its restore point still runs. The host hands out one restore point per turn and folder, so
-   the next write asked, was told "already taken" and changed files that were not in it yet: oneAtATime makes it wait. That wait
-   ends too: a restore point is a safety net, never a gate, so past its limit the next write goes on as it always did. Node only. */
+   3. MISSED IS NOT "GO AHEAD". A file tool saves a copy of the bytes it is about to destroy first (keepOriginal), or changes nothing. What a
+      command will touch cannot be known: it is not started while a restore point still runs, and when none could be made
+      it runs and says so (beforeCommand). Node only. */
 'use strict';
 const { note: failNote } = require('./failopen.js');
-const { existsSync, statSync, promises: disk } = require('node:fs');
+const { existsSync, statSync, renameSync, promises: disk } = require('node:fs');
+const { createHash } = require('node:crypto');
 
 const OFF_CLOCK_MAX_MS = 120000;   // the same ceiling run-paths.js gives a restore point
-// How long the next write waits for it. Under half of what the tool has, because its own restore point comes after the wait:
-const WAIT_FILE_MS = 60000;        // a file tool's clock is held for up to 120 s
-const WAIT_OTHER_MS = 12000;       // a terminal's is not: it has 30 s for everything
+const WAIT_MS = 60000;             // a file tool's wait for an earlier restore point: half of that, because its own comes after it
+const COMMAND_WAIT_MS = 110000;    // a command cannot save a copy instead, so it waits as long as its clock can be held
+const DEAD_MS = 300000;            // past this a restore point counts as failed: every step of a real one has a limit of its own
+const VERSIONS_MS = 5000;          // a folder that does not answer: nothing is known about it, so nothing in it is replaced
+const KEPT_DIR = 'kept-originals';
 
 // run `work` with the tool's own timeout paused, never for longer than the ceiling
 async function offTheClock(ctx, work) {
@@ -39,27 +41,33 @@ async function offTheClock(ctx, work) {
 }
 
 // `work` (it never rejects), or the end of the limit, whichever comes first
-function atMost(work, ms) {
+function atMost(work, ms, tag, what) {
   let timer = null;
-  const limit = new Promise(resolve => { timer = setTimeout(() => { failNote('savefirst.wait', new Error('a restore point still runs after ' + ms + ' ms')); resolve(); }, ms); });
+  const limit = new Promise(resolve => { timer = setTimeout(() => { failNote(tag, new Error(what + ' after ' + ms + ' ms')); resolve(); }, ms); });
   return Promise.race([work, limit]).then(() => clearTimeout(timer));
 }
 
-// The host's restore-point maker, one call after the other: a caller gets its answer when the ones before are finished, or
-// when they have had their time. That time counts from when each began, so a stuck one costs one wait, not one for every
-// write after it; and one that has not begun holds nobody up, for the write's own comes first then. `patient` (the pictures
-// above: they have a limit of their own, and go beside) waits for them all.
-function oneAtATime(take, { now, file = WAIT_FILE_MS, other = WAIT_OTHER_MS }) {
+/* The host's restore-point maker, one call after the other. `take` answers with the restore point, with null where there is no net (it is
+   switched off, or this folder has none), or with { missed }. A caller waits for the ones before it that have BEGUN, and its limit
+   counts from when each began, so a stuck one costs one wait, not one for every write after it. One that still runs then
+   answers { missed: 'running' }: asking the store as well would only queue behind it.
+   opts.patient (the pictures above: they have a limit of their own, and go beside) waits for them all.
+   opts.fresh   (the file does not exist yet) waits for none: there is nothing to lose.
+   opts.command waits as long as a tool's clock can be held. */
+function oneAtATime(take, { now, wait = WAIT_MS, command = COMMAND_WAIT_MS, dead = DEAD_MS }) {
   const open = new Set();   // asked for and not finished, oldest first
   return (...args) => {
-    const opts = args[2] || {}, limit = opts.resolvedRoot ? file : other;
-    const before = [...open], me = { began: null, done: null };
+    const opts = args[2] || {}, before = [...open], me = { began: null, done: null }, asked = now();
     const mine = (async () => {
       for (const one of before) {
         if (opts.patient) { await one.done; continue; }
-        const left = one.began == null ? 0 : limit - (now() - one.began);
-        if (left > 0) await atMost(one.done, left);
+        if (one.began == null || opts.fresh) continue;
+        const age = now() - one.began;
+        const left = opts.command ? Math.min(command - (now() - asked), dead - age) : wait - age;
+        if (left > 0) await atMost(one.done, left, 'savefirst.wait', 'a restore point still runs');
       }
+      const still = opts.patient ? null : before.find(one => open.has(one) && one.began != null);
+      if (still) return { missed: now() - still.began < dead ? 'running' : 'failed' };
       me.began = now();
       return take(...args);
     })();
@@ -69,8 +77,55 @@ function oneAtATime(take, { now, file = WAIT_FILE_MS, other = WAIT_OTHER_MS }) {
   };
 }
 
-// the version of a file: enough to see that it was replaced or edited. '' = not there, '?' = it cannot be read, so nothing is known
-const versionOf = st => st.mtimeMs + ':' + st.size + ':' + st.ino;
+/* The host's memory of what a job's restore points did, per turn and folder. `due` says whether to ask the store again: always for a file tool
+   whose last answer was "nothing changed since" (it is about to change something), and otherwise not before ten times what
+   the last try took, so a big folder is not read again for every `ls`, and a failed try is repeated without stalling the job. */
+function makeTries({ now, least = 30000 }) {
+  const tries = new Map();
+  return {
+    due(key, isFileTool) {
+      const t = tries.get(key);
+      return !t || (t.ok && isFileTool) || now() >= t.again;
+    },
+    ok: key => { const t = tries.get(key); return !!(t && t.ok); },
+    begin(key) { const at = now(); tries.set(key, { ok: false, again: Infinity }); return ok => tries.set(key, { ok, again: now() + Math.max(ok ? 0 : least, 10 * (now() - at)) }); }
+  };
+}
+
+// The words and the wait every command tool shares. `nothing` ends the sentence for a call that does not start ("nothing was run").
+// Returns the line that goes on top of the result ('' when a restore point holds the folder, or this folder has no net).
+async function beforeCommand(ctx, root, label, nothing) {
+  if (!ctx || typeof ctx.checkpointMutation !== 'function') return '';
+  let point = null;
+  try { point = await offTheClock(ctx, () => ctx.checkpointMutation(root, label, { always: true, command: true })); }
+  catch (e) { failNote('savefirst.command', e); point = { missed: 'failed' }; }
+  // the call was stopped or ran out of time while it waited: the agent was told so, so nothing is done late
+  if (ctx.signal && ctx.signal.aborted) throw Object.assign(new Error('this was stopped while its restore point was being made, so ' + nothing), { toolSummary: 'cancelled' });
+  if (!point || !point.missed) return '';
+  if (point.missed === 'running') throw new Error('StarNet is still saving a restore point of this folder, so what this could change is not protected yet and ' + nothing + '. Try again in a minute.');
+  return '[no restore point: StarNet could not save one for this folder before this ran, so what it changed or deleted cannot be brought back from RESTORE]\n';
+}
+
+let sequence = 0;
+// Save the bytes a file tool is about to destroy, in the agent's own workspace, and prove the copy. Throws when it cannot.
+async function keepOriginal({ fsp, pathMod: P, jail, abs, bytes }) {
+  const ext = P.extname(abs), dir = P.join(jail, KEPT_DIR);
+  await fsp.mkdir(dir, { recursive: true });
+  const inside = P.relative(await fsp.realpath(jail), await fsp.realpath(dir));
+  if (inside !== KEPT_DIR) throw new Error('the folder for kept copies leads somewhere else');
+  // named by its content: the same version is kept once
+  const name = P.basename(abs, ext) + '-' + createHash('sha256').update(bytes).digest('hex').slice(0, 12) + ext, file = P.join(dir, name);
+  const same = async f => { try { return (await fsp.readFile(f)).equals(bytes); } catch (e) { if (e && e.code === 'ENOENT') return false; throw e; } };
+  if (await same(file)) return KEPT_DIR + '/' + name;
+  const part = file + '.part-' + process.pid + '-' + (++sequence);
+  await fsp.writeFile(part, bytes, { flag: 'wx' });
+  if (!(await same(part))) throw new Error('the saved copy does not match the file');
+  await fsp.rename(part, file);
+  return KEPT_DIR + '/' + name;
+}
+
+// the version of a file: enough to see that it was replaced or edited. '' = not there, '?' = nothing is known, or it is no file
+const versionOf = st => (st.isFile() ? st.mtimeMs + ':' + st.size + ':' + st.ino : '?');
 function stampOf(abs) {
   try { const st = statSync(abs, { throwIfNoEntry: false }); return st ? versionOf(st) : ''; }
   catch (e) { failNote('savefirst.version', e); return '?'; }
@@ -84,8 +139,11 @@ function makeSaveFirst(deps) {
   async function realTarget(dir) {
     const rest = [];
     for (let cur = dir; ;) {
-      try { return P.join(await fsp.realpath(cur), ...rest); }
-      catch (e) {
+      try {
+        const real = await fsp.realpath(cur);
+        if (!(await fsp.stat(real)).isDirectory()) throw new Error(cur + ' is a file, not a folder, so nothing can be saved inside it. Nothing was made: choose another path.');
+        return P.join(real, ...rest);
+      } catch (e) {
         const up = P.dirname(cur);
         if (!e || (e.code !== 'ENOENT' && e.code !== 'ENOTDIR') || up === cur) throw e;
         rest.unshift(P.basename(cur)); cur = up;
@@ -93,32 +151,41 @@ function makeSaveFirst(deps) {
     }
   }
 
-  async function begin(aid, rel, ctx) {
+  // opts.exact: `rel` is the name the file will have (without it the ending is only known once the bytes are here)
+  async function begin(aid, rel, ctx, opts) {
     const signal = ctx && ctx.signal;
     // the path proof alone: its restore point is started below, beside the paid call
     const proofCtx = ctx ? Object.assign({}, ctx, { checkpointMutation: undefined }) : ctx;
     const proven = await offTheClock(ctx, () => resolveInside(aid, rel, { scope: 'write', ctx: proofCtx }));
     const dir = P.dirname(proven.abs);
     const realDir = await realTarget(dir);
+    if (opts && opts.exact && stampOf(proven.abs) === '?') throw new Error('something that is not a file is already called ' + P.basename(proven.abs) + ' in ' + dir + '. Nothing was made: choose another name.');
     const stem = keyOf(P.basename(proven.abs, P.extname(proven.abs)));
-    let running = false, settled = Promise.resolve(), before = null;
+    // point: 'none' (no net here) | 'running' | 'saved' | 'missed'
+    let started = false, point = 'none', settled = Promise.resolve(), before = null;
 
-    // the files the bytes could land on, as they are when the restore point is asked for (the exact name can come later)
+    // the files the bytes could land on, as they are before the provider is asked (the exact name can come later)
     async function noteVersions() {
-      before = new Map();
+      const seen = new Map();
       try {
         const names = (await disk.readdir(dir)).filter(name => keyOf(name).startsWith(stem));
-        await Promise.all(names.map(async name => { try { before.set(keyOf(name), versionOf(await disk.stat(P.join(dir, name)))); } catch (e) { if (!e || e.code !== 'ENOENT') failNote('savefirst.versions', e); } }));
-      } catch (e) { if (!e || (e.code !== 'ENOENT' && e.code !== 'ENOTDIR')) failNote('savefirst.versions', e); }
+        await Promise.all(names.map(async name => { try { seen.set(keyOf(name), versionOf(await disk.stat(P.join(dir, name)))); } catch (e) { if (!e || e.code !== 'ENOENT') failNote('savefirst.versions', e); } }));
+      } catch (e) { if (!e || (e.code !== 'ENOENT' && e.code !== 'ENOTDIR')) { failNote('savefirst.versions', e); return; } }
+      before = seen;
     }
 
-    function startRestorePoint() {
-      if (running || !ctx || typeof ctx.checkpointMutation !== 'function') return;
-      running = true;
-      settled = noteVersions()
-        .then(() => ctx.checkpointMutation(proven.base, 'fs mutation', { resolvedRoot: true, patient: true }))
-        .catch(e => failNote('savefirst.checkpoint', e))
-        .then(() => { running = false; });
+    // resolves once the versions are noted; the restore point itself runs on, beside the paid call
+    async function startRestorePoint() {
+      if (started) return;
+      started = true;
+      let late = false;
+      const noted = noteVersions().then(() => { if (late) before = null; });   // an answer after its limit says nothing about the start
+      await atMost(noted, VERSIONS_MS, 'savefirst.versions', 'the folder was not read');
+      late = true;
+      if (!ctx || typeof ctx.checkpointMutation !== 'function') return;
+      point = 'running';
+      settled = Promise.resolve().then(() => ctx.checkpointMutation(proven.base, 'fs mutation', { resolvedRoot: true, patient: true }))
+        .then(r => { point = !r ? 'none' : r.missed ? 'missed' : 'saved'; }, e => { failNote('savefirst.checkpoint', e); point = 'missed'; });
     }
     function waitForRestorePoint() {
       return new Promise(resolve => {
@@ -133,21 +200,41 @@ function makeSaveFirst(deps) {
       // the proof is as old as the paid call was long: a link swapped in meanwhile must not carry the bytes elsewhere
       if (await fsp.realpath(dir) !== realDir) throw new Error('the folder ' + dir + ' changed while this was being made, so nothing was saved there.');
       const abs = P.join(dir, P.basename(name));
-      if (running && existsSync(abs)) await offTheClock(ctx, waitForRestorePoint);
+      if (point === 'running' && existsSync(abs)) await offTheClock(ctx, waitForRestorePoint);
       return Object.assign({}, proven, { abs });
     }
-    // call in the same tick as the publish
-    function free(abs) {
-      const now = stampOf(abs);
-      if (!now || (!running && (!before || (now !== '?' && before.get(keyOf(P.basename(abs))) === now)))) return abs;
+    function beside(abs) {
       const ext = P.extname(abs), stem = abs.slice(0, abs.length - ext.length);
-      let out = abs;
-      for (let n = 2; existsSync(out); n++) out = stem + '-' + n + ext;
-      return out;
+      let n = 2; while (existsSync(stem + '-' + n + ext)) n++;
+      return stem + '-' + n + ext;
     }
-    return { base: proven.base, startRestorePoint, target, free };
+    function mayReplace(abs) {
+      const now = stampOf(abs);
+      if (!now) return true;
+      return (point === 'saved' || point === 'none') && now !== '?' && !!before && before.get(keyOf(P.basename(abs))) === now;
+    }
+    /* check() throws when the call was stopped. From the last check to published() is one turn of the event loop, so a stop cannot
+       land between them: either the old file is untouched and nothing is announced, or the new one stands and is. */
+    async function publish(abs, bytes, { check, published }) {
+      const staging = abs + '.pending-' + process.pid + '-' + (++sequence);
+      try {
+        await fsp.writeFile(staging, bytes, { flag: 'wx' });
+        check();
+        let spot = mayReplace(abs) ? abs : beside(abs);
+        try { renameSync(staging, spot); }
+        catch (e) {
+          if (!existsSync(spot)) throw e;
+          spot = beside(abs);   // the name is taken in a way only the rename could show: open in another program, or write-protected
+          renameSync(staging, spot);
+        }
+        published(spot);
+      } finally {
+        await fsp.unlink(staging).catch(e => { if (!e || e.code !== 'ENOENT') failNote('savefirst.staging', e); });
+      }
+    }
+    return { base: proven.base, startRestorePoint, target, publish };
   }
   return { begin };
 }
 
-module.exports = { makeSaveFirst, oneAtATime, OFF_CLOCK_MAX_MS };
+module.exports = { makeSaveFirst, oneAtATime, makeTries, beforeCommand, keepOriginal, OFF_CLOCK_MAX_MS };

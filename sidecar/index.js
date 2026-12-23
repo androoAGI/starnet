@@ -23941,7 +23941,7 @@ async function runOnceCore(o) {
   // B1 (Cortex seam): thread runId onto capCtx so a tool's dispatch can stamp provenance (sourceRunId)
   // on memory writes. makeCapCtx merges `extra` verbatim; the consumer arrives with M-mem.2.
   let parkSeq = 0;   // distinguishes parked outputs within one run (see parkOutput below)
-  const checkpointedMutationRoots = new Set();
+  const mutationTries = require('./save-first.js').makeTries({ now: () => performance.now() });
   /* MEMORY PROVENANCE (memory-truth lane, 2026-10-11): the text the Commander typed in this run's conversation, so
      notebook.write can PROVE a note is their own words (notebook.js statedSentence). Host-minted from the owner's own
      surfaces only — the watched COMMS run or an owner-admitted channel DM. Never a channel guest, a routine, a
@@ -24030,8 +24030,9 @@ async function runOnceCore(o) {
       const turn = execution.checkpointTurn();
       const rootKey = path.sep === '\\' ? String(workTree || workspace).toLowerCase() : String(workTree || workspace);
       const key = String(turn) + '\0' + rootKey;
-      if (checkpointedMutationRoots.has(key)) return null;
-      checkpointedMutationRoots.add(key);
+      // no snapshot now: null when the last one still holds this folder, { missed } when it failed (save-first.js says what the caller does then)
+      if (!mutationTries.due(key, !!(opts2 && opts2.resolvedRoot))) return mutationTries.ok(key) ? null : { missed: 'failed' };
+      const settle = mutationTries.begin(key);
       try {
         const snap = await checkpointStore.snapshot(agentId, {
           runId, turn, label: label || 'mutation', workTree: workTree || undefined,
@@ -24041,8 +24042,8 @@ async function runOnceCore(o) {
           emit('checkpoint.created', { agentId, runId, turn, snapshotId: snap.id, files: snap.files || 0, bytes: snap.bytes || 0, label: label || 'mutation' });
           execution.advanceCheckpoint();
         }
-        return snap;
-      } catch (_) { return null; }
+        settle(!!snap); return snap || { missed: 'failed' };
+      } catch (e) { settle(false); failNote('checkpoint.mutation', e); return { missed: 'failed' }; }
     }, { now: () => performance.now() }),
     // OUTPUT PARKING: the host half of the tool-output cap. Over-cap output is written WHOLE into the agent's
     // own workspace before the clamp destroys its middle, and the result points the model at the file — the
@@ -27427,8 +27428,8 @@ async function handleAutonomyWrite(req, res) {
   const autonomyWorkspace = path.resolve(WORKSPACES, agentId);
   const checkpointMutation = async (base) => {
     if (!base || !checkpointPathInside(path.resolve(String(base)), autonomyWorkspace)) return null;   // the agent's own workspace only
-    try { const snap = await checkpointStore.snapshot(agentId, { runId: sessionKey, turn: 0, label: 'fs.write' }); if (snap && snap.id) snapshot = snap.id; return snap; }
-    catch (_) { return null; /* a checkpoint hiccup must never block the write */ }
+    try { const snap = await checkpointStore.snapshot(agentId, { runId: sessionKey, turn: 0, label: 'fs.write' }); if (snap && snap.id) snapshot = snap.id; return snap || { missed: 'failed' }; }
+    catch (e) { failNote('checkpoint.autonomy', e); return { missed: 'failed' }; }   // never blocks the write: fs.write saves a copy of the old bytes first
   };
   const call = { name: 'fs.write', args: { path: rel, content: content }, id: sessionKey };
   const r = await reg.dispatch(call, { agentId: agentId, consent: consent, emit: function () {}, timeoutMs: 10000, checkpointMutation: checkpointMutation });

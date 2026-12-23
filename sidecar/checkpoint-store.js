@@ -128,7 +128,8 @@
   /* WHAT NO SNAPSHOT TAKES (turn identity commit 12, A17 iii): the agent's uploaded files (.attachments/) are the Commander's words from a chat,
      and a delete of that chat removes them from the workspace. `git add -A` would copy them into every shadow commit (kept for 50 snapshots,
      for an idle agent for ever), so the workspace repo's info/exclude names the directory: no new snapshot carries an attachment's bytes. */
-  const EXCLUDE_LINES = ['.attachments/'];
+  // Nor the copies a file tool saved because no snapshot held the bytes it destroyed (save-first.js KEPT_DIR): a rewind must never take one away.
+  const EXCLUDE_LINES = ['.attachments/', 'kept-originals/'];
   const SCAN_MAX_ENTRIES_DEFAULT = 250000;            // link walk: files + folders listed before a capture is skipped
   const SCAN_MAX_DEPTH_DEFAULT = 100;                 // link walk: folder nesting
   const SCAN_DEADLINE_MS_DEFAULT = 10 * 1000;         // link walk: wall time (the injected clock)
