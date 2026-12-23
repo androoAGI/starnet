@@ -7043,7 +7043,7 @@ const chanEmit = (name, payload) => { if (name === 'memory.forget') cliReplayFor
 const browserSignins = makeSigninStore({
   dir: BROWSER_PROFILE_DIR, fs, path, now: () => Date.now(),
   load: (file, tag) => loadResilient(file, tag), save: (file, value) => saveResilient(file, value),
-  isBusy: () => !!browserProfileHolder, anyLive: () => browserHandoffs.list().live.length > 0
+  isBusy: () => browserProfileHolder, anyLive: () => browserHandoffs.list().live.length > 0
 });
 const browserHandoffs = makeHandoffHost({
   now: () => Date.now(),

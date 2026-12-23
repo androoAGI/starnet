@@ -132,6 +132,13 @@ const StripModel = (() => {
       else if (known.size) localStorage.removeItem(KEPT);
     } catch (_) {}   // no room or no storage: the page still holds them
   }
+  // A step that failed because of its model says so in the chat's words (friendlyerror.js), never "NOVA failed: openrouter http 402".
+  // Any other reason, and one Friendly cannot name, keeps the words the station gave it.
+  function plainWhy(said) {
+    const t=String(said||''), m=/^(.{1,80}?) failed: ([\s\S]+)$/.exec(t);
+    if (!m || typeof Friendly==='undefined' || typeof Friendly.friendlyError!=='function') return t;
+    try { const v=Friendly.friendlyError(m[2]); return v && v.kind && v.kind!=='unknown' && v.userMessage ? m[1]+' could not finish. '+v.userMessage : t; } catch (_) { return t; }
+  }
   function recorded(doc, record) {
     const plans=Array.isArray(doc.meta?.workflowDrafts) ? doc.meta.workflowDrafts : [];
     if (record.row) return plans.some(p=>p.id===record.row.id && p.room===record.row.room && p.name===record.row.name &&
@@ -248,6 +255,6 @@ const StripModel = (() => {
       return { ok:true, key };
     }, prev ? 'EDIT WORKFLOW' : 'CREATE WORKFLOW');
   }
-  return { simple, sig, target, validate, description, tasksOf, verify, rebase, save, pending, saveDraft, stationKey, keptDrafts, keepDrafts, spaceFor, recorded };
+  return { simple, sig, target, validate, description, tasksOf, verify, rebase, save, pending, saveDraft, stationKey, keptDrafts, keepDrafts, spaceFor, recorded, plainWhy };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = StripModel;

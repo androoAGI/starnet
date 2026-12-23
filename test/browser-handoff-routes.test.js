@@ -91,6 +91,13 @@ function surface() {
   busy = true;
   res = fakeRes(); await api.forget(fakeReq('/api/browser/signins/forget', {}), res);
   A.eq(res.code, 409, 'FORGET refuses while a run holds the station browser profile');
+  // the station's own open browser is no run: the page and the refusal say what is open and how to close it
+  busy = 'station-browser';
+  res = fakeRes(); await api.forget(fakeReq('/api/browser/signins/forget', {}), res);
+  A.ok(res.code === 409 && /station browser is open right now - close it with RESET STATION BROWSER/.test(res.body.error), 'an open station browser says how to close it');
+  A.ok(signins.view().inUse && signins.view().station, 'the list knows it is the station browser');
+  busy = 'run-1';
+  A.ok(signins.view().inUse && !signins.view().station, 'a run is still named as a run');
   busy = false;
   res = fakeRes(); await api.forget(fakeReq('/api/browser/signins/forget', {}), res);
   A.ok(res.code === 200 && res.body.ok, 'FORGET wipes the profile when nothing is using it');

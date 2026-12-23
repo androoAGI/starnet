@@ -62,6 +62,7 @@ StarNet 0.17.0 brings a new first meeting with your Overseer, redesigned station
 
 ### Around the station
 
+- Open windows no longer darken the keys along the bottom.
 - Settings, Agent Access, Tools, Skills, Channels, Schedules and the Trophy Case have redesigned controls. Review agent access and model choices before restarting unattended work. Schedules, Usage, Files & Reviews and an agent’s Record now update while they are open.
 - **Settings › AI & Models › Subscriptions** shows each sign-in once, as one row with its account and state. Colour marks what needs you: a limit, a refused sign-in or an expired one. Looking at StarNet credits before you link an account no longer moves your agents to it.
 - Rooms have updated lighting, exterior walls and screen reflections. The station metal follows your theme. Displays can mount on the wall or stand on a pedestal.

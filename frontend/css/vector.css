@@ -857,7 +857,7 @@ html body.vx:not(.hud-mode) #screen-game :is(#left, #chat-panel) > h3 {
 }
 
 /* windows: the same silhouette, a wider tab for the longer titles */
-html body.vx:not(.hud-mode) .term:not(.pw) { background: none; border: 0; box-shadow: 0 18px 50px rgba(0, 0, 0, .75); border-radius: 0; corner-shape: round; isolation: isolate; }
+html body.vx:not(.hud-mode) .term:not(.pw) { background: none; border: 0; box-shadow: 0 18px 50px rgba(0, 0, 0, .75); border-radius: 0; corner-shape: round; isolation: isolate; } html body.vx:not(.hud-mode) .term.gd-docked:not(.pw) { box-shadow: 0 -20px 40px -20px rgba(0, 0, 0, .8); } /* it stands on the bottom keys: falling down, each open window darkened them more */
 html body.vx:not(.hud-mode) .term:not(.pw)::before {
   content: ''; position: absolute; inset: 0; z-index: -1; opacity: 1; border-radius: 0;
   background: radial-gradient(ellipse 130% 40% at 50% 0%, rgba(var(--ph-rgb), .07), transparent 64%), var(--vx-grain-tube), var(--vx-black);

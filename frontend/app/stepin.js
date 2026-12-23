@@ -85,7 +85,7 @@ const StepIn = (() => {
     badge(); paint();
   }
   function refreshSignins() {
-    getJson('/api/browser/signins').then(r => { if (r.status === 200 && r.body) { signins = r.body; paint(); } }).catch(() => {});
+    getJson('/api/browser/signins').then(r => { if (r.status === 200 && r.body && JSON.stringify(r.body) !== JSON.stringify(signins)) { signins = r.body; paint(); } }).catch(() => {});
   }
   function announce(p) {
     if (typeof StationUI === 'undefined' || !StationUI.notify) return;
@@ -137,7 +137,7 @@ const StepIn = (() => {
       + '<details class="si-more"><summary>SAVED SIGN-INS &amp; HISTORY</summary><div class="si-hist"></div><div class="si-saved"></div></details>'
       + '</div>';
     const q = s => host.querySelector(s);
-    view = { host, root: q('.si-root'), img: q('.si-img'), vp: q('.si-view'), frame: null, seq: 0, streamId: '', abort: null, pending: [], inflight: false, moveAt: 0, moveTimer: 0, clockTimer: 0, note: '' };
+    view = { host, root: q('.si-root'), img: q('.si-img'), vp: q('.si-view'), frame: null, seq: 0, streamId: '', abort: null, pending: [], inflight: false, moveAt: 0, moveTimer: 0, clockTimer: 0, ticks: 0, note: '' };
     wireInput(view);
     q('.si-more > summary').addEventListener('click', () => { if (view) view.foldKept = true; });
     q('.si-take').addEventListener('click', () => act('take'));
@@ -146,7 +146,7 @@ const StepIn = (() => {
     if (typeof ArmConfirm !== 'undefined' && ArmConfirm.wire) ArmConfirm.wire(cancelBtn, { armedLabel: 'CAN\'T DO IT — SURE?', onConfirm: () => act('cancel') });
     else cancelBtn.addEventListener('click', () => act('cancel'));
     q('.si-tabs').addEventListener('click', e => { const b = e.target.closest('button[data-id]'); if (!b) return; focusId = b.getAttribute('data-id'); stopStream(); paint(); });
-    view.clockTimer = setInterval(() => { if (!view || !view.host.isConnected) { unmount(); return; } paintClock(); }, 1000);
+    view.clockTimer = setInterval(() => { if (!view || !view.host.isConnected) { unmount(); return; } paintClock(); if (++view.ticks % 5 === 0 && q('.si-more').open) refreshSignins(); }, 1000);   // what is open or signed in changes elsewhere while this window stays up
     if (!loaded) refresh(); else { refreshSignins(); paint(); }
     return unmount;
   }
@@ -249,7 +249,7 @@ const StepIn = (() => {
       ? '<h4 class="si-h">RECENT HANDOFFS</h4><ul class="si-list">' + recent.slice(0, 6).map(r => '<li><b>' + esc(agentName(r.agentId)) + '</b> · ' + esc(r.where || r.host || 'a page') + ' · <span class="si-end" data-s="' + esc(r.state) + '">' + esc(ENDED[r.state] || r.state) + '</span> <small>' + esc(rel(r.endedAt)) + '</small></li>').join('') + '</ul>'
       : '';
     const sites = (signins && signins.sites) || [];
-    const sig = JSON.stringify([signins.profile, signins.inUse, sites.map(s => s.host + s.at)]);
+    const sig = JSON.stringify([signins.profile, signins.inUse, signins.station, sites.map(s => s.host + s.at)]);
     if (saved.getAttribute('data-sig') === sig) return;   // never rebuild an armed FORGET button under the pointer
     saved.setAttribute('data-sig', sig);
     saved.innerHTML = '<h4 class="si-h">SAVED SIGN-INS</h4>'
@@ -258,7 +258,7 @@ const StepIn = (() => {
           + '<p class="si-dim">Sites you signed in to through STEP-IN. A site can still sign the browser out on its own.</p>'
         : '<p class="si-dim">' + (signins.profile ? 'Browser profile saved. No Step-In sign-ins yet.' : 'No saved sign-ins.') + '</p>')
       + (signins.profile ? '<button type="button" class="bb sm si-forget"' + (signins.inUse ? ' disabled' : '') + '>FORGET ALL SIGN-INS</button>'
-        + (signins.inUse ? '<p class="si-dim">A run is using the station browser right now. Forget works once it finishes.</p>' : '') : '');
+        + (signins.inUse ? '<p class="si-dim">' + (signins.station ? 'The station browser is open right now. Close it with RESET STATION BROWSER in SETTINGS › BROWSER, then come back.' : 'A run is using the station browser right now. Forget works once it finishes.') + '</p>' : '') : '');
     const f = saved.querySelector('.si-forget');
     if (f && typeof ArmConfirm !== 'undefined' && ArmConfirm.wire) {
       ArmConfirm.wire(f, { armedLabel: 'FORGET EVERY SIGN-IN — SURE?', onConfirm: async () => {

@@ -340,7 +340,7 @@ const WorkflowStrip = (() => {
       }
       if (job.status !== 'running' && d.follow) {
         d.follow = false;
-        if (job.status!=='delivered') { d.bad=true;d.note=job.error||'No delivery. Check Job details.';d.mode='step'; }
+        if (job.status!=='delivered') { d.bad=true;d.note=M.plainWhy(job.error)||'No delivery. Check Job details.';d.mode='step'; }
         if (job.status === 'delivered') { d.i = d.tasks.length-1; d.mode = d.locked ? 'final' : 'step'; d.attempt=null; }
       }
       schedule();
@@ -709,9 +709,9 @@ const WorkflowStrip = (() => {
         const source=separate?(j.status==='delivered' && deliveredBy?.runId && deliveredBy.agentId && deliveredBy.dockId?deliveredBy:null):r;
         const info=source && d.read[source.runId];
         return {text,finalResult:true,jobLevel:separate || !r,r:source,all:separate?[]:all,data:info,
-          empty:j.status==='running'?'Still working…':j.error || (info?.files?.length?'Files recorded without a text reply.':'No confirmed result. Open job details.')};
+          empty:j.status==='running'?'Still working…':M.plainWhy(j.error) || (info?.files?.length?'Files recorded without a text reply.':'No confirmed result. Open job details.')};
       }
-      if (!r) return {empty:j.status==='running'?'Waiting for this step.':j.error || 'No recorded attempt for this step.'};
+      if (!r) return {empty:j.status==='running'?'Waiting for this step.':M.plainWhy(j.error) || 'No recorded attempt for this step.'};
       const text=(input?data?.input:data?.output)||'';
       return {r,all,data,text,empty:r.state==='running'?'Working…':j.streamId && (!data || data.loading)?'Reading this step…':
         !input && data?.empty?'This step ended without a final reply.':
@@ -999,7 +999,7 @@ const WorkflowStrip = (() => {
       const webRecord=d.job && !d.dirty && !live && !d.showTest && ui.web((d.job.text||'')+' '+d.tasks[0].text) && attempts(d.tasks[0])[0];
       const proof=webRecord && d.read[webRecord.runId];
       const webNote=webRecord && !demo() ? !proof || proof.loading ? 'Checking web activity…' :
-        proof.web ? 'Web results recorded.' : 'No web results verified. Check access before relying on this answer.' : '';
+        proof.web ? 'Web results recorded.' : 'No web results verified.'+(d.job.status==='delivered'?' Check access before relying on this answer.':'') : '';
       const hint=!auto() || timing || live || preview || issue?'':update?'Steps changed':routine && d.dirty?'Review future runs when you save.':
         reusable(l) && !l.ready.ready?needsDesk('Assign each agent a computer or workstation in Build.','Back, then '):
         l?.route?.displaced?'Layout blocked. Using animated handoffs.':'';

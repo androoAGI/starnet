@@ -88,6 +88,14 @@ const save = w => { w.key = w.save('Weekly digest', TASKS); };
   await e.press('.ws-last');
   assert.match(e.text(), /Answer job-new/, 'and it opens that run');
 
+  // a step whose model failed says why in the chat's words; a reason Friendly cannot name stays as the station said it
+  const friendly = require('../frontend/app/friendlyerror.js');
+  global.Friendly = friendly.Friendly || friendly;
+  const said = SM.plainWhy('NOVA failed: openrouter http 402 — {"error":{"message":"Insufficient credits"}}');
+  assert.match(said, /^NOVA could not finish\. Your OpenRouter account is out of credit/);
+  assert.doesNotMatch(said, /http|402|\{/);
+  for (const kept of ['NOVA failed: a reason nobody knows', 'the line reached its $2.00 limit', 'not sent on: no desk', '']) assert.equal(SM.plainWhy(kept), kept);
+
   console.log('work-draft-restart: unsaved workflows survive a restart, without keys, bounded, per station; Last run is the last run');
   process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });

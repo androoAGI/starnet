@@ -47,11 +47,13 @@ function makeSigninStore(deps) {
   }
   function view() {
     let exists = false; try { exists = fs.existsSync(dir); } catch (e) { failNote('signins.exists', e); }
-    return { profile: exists, inUse: !!isBusy(), sites: exists ? sites() : [] };
+    const who = isBusy();   // 'station-browser' = the browser the station itself keeps open, whether or not a run is in it
+    return { profile: exists, inUse: !!who, station: who === 'station-browser', sites: exists ? sites() : [] };
   }
   function forget() {
     if (anyLive()) return { ok: false, error: 'an agent is waiting on you in this browser right now - hand it back or cancel first' };
-    if (isBusy()) return { ok: false, error: 'a run is using the station browser right now - try again when it finishes' };
+    const who = isBusy();
+    if (who) return { ok: false, error: who === 'station-browser' ? 'the station browser is open right now - close it with RESET STATION BROWSER in SETTINGS › BROWSER, then try again' : 'a run is using the station browser right now - try again when it finishes' };
     try { fs.rmSync(dir, { recursive: true, force: true }); }
     catch (e) { return { ok: false, error: 'could not remove the saved browser profile: ' + ((e && e.message) || e) }; }
     let gone = true; try { gone = !fs.existsSync(dir); } catch (e) { failNote('signins.gone', e); }

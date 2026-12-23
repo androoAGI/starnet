@@ -1211,7 +1211,7 @@ const WorkflowsWindow = (() => {
       + (job.inputStatus === 'preview' ? '<p class="wfw-note">Only a preview of the input was saved.</p>' : job.inputStatus === 'review' ? '<p class="wfw-note">The saved input may be incomplete.</p>' : '')
       + '<div class="wfw-quote">' + esc(job.text || '') + '</div>'
       + work.notes.map(t => '<p class="wfw-why">' + esc(t) + '</p>').join('')
-      + '<div class="wf-io out wfw-out" data-md data-md-src="' + esc(work.rest || job.error || 'No recorded output.') + '"></div></section>';
+      + '<div class="wf-io out wfw-out" data-md data-md-src="' + esc(work.rest || (typeof StripModel !== 'undefined' && StripModel.plainWhy ? StripModel.plainWhy(job.error) : job.error) || 'No recorded output.') + '"></div></section>';
   }
 
   function pageHTML(f) {
@@ -1791,7 +1791,7 @@ const WorkflowsWindow = (() => {
     const wasRefused = !!(job.from && job.status === 'failed' && /^not sent on:/.test(String(job.error || '')));
     // a stored reason is a bare clause ("the station hit an internal fault and stopped this job"): the card says it as a sentence
     // (wave 2 repair — the stopped and failed branches opened their paragraph in lowercase)
-    const sentence = (t, empty) => { t = String(t == null ? '' : t).trim().replace(/[.\s]+$/, ''); return t ? t.charAt(0).toUpperCase() + t.slice(1) + '.' : empty; };
+    const sentence = (t, empty) => { t = String(t == null ? '' : typeof StripModel !== 'undefined' && StripModel.plainWhy ? StripModel.plainWhy(t) : t).trim().replace(/[.\s]+$/, ''); return t ? t.charAt(0).toUpperCase() + t.slice(1) + '.' : empty; };
     const refusedWhy = () => sentence(String(job.error).replace(/^not sent on:\s*/, ''), 'Nothing ran.');
     // review r8: a step someone stopped ('cancelled') and one that asked a question ('clarifying') each say so — they printed the raw word
     const END ={ empty: 'gave no final answer', error: 'hit an error', max_iters: 'ran out of turns', budget: 'hit the spending cap', refusal: 'refused the work', interrupted: 'was interrupted', stopped: 'was stopped', cancelled: 'was stopped', clarifying: 'asked a question' };
