@@ -134,7 +134,9 @@ function connect(proxyPort, authority) {
       A.eq(up, 101, 'and a websocket upgrade does too');
       A.eq(refusedFirst.refusalsSince(0), [], 'nothing was refused');
     } finally { await refusedFirst.close(); }
-    const holed = await viaList(['10.255.255.1', '127.0.0.1']);   // unroutable: the SYN is never answered
+    // 192.0.2.1 is reserved for documentation (RFC 5737): nobody answers there. It is the one address off this computer a test needs to dial.
+    require('../scripts/lib/loopback-only.cjs').allow('192.0.2.1');
+    const holed = await viaList(['192.0.2.1', '127.0.0.1']);
     try {
       const t = Date.now();
       A.eq(await connect(holed.port, 'example.com:' + livePort), 200, 'a black-holed first address falls through to the next one');

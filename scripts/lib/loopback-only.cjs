@@ -3,7 +3,7 @@
 
    Preloaded with `node --require`: every connection and every name lookup that leaves this computer fails as if there were no
    network, and is written down. seed.mjs loads it into every seeded station unless the caller says net. An
-   exception is named, never silent: STARNET_TEST_NET_ALLOW="host,host". STARNET_TEST_NET=log refuses nothing and only writes down,
+   exception is named, never silent: STARNET_TEST_NET_ALLOW="host,host", or allow('host') in the one test that needs it. STARNET_TEST_NET=log refuses nothing and only writes down,
    to find out what a run asks for. STARNET_TEST_NET_LOG=<file> takes the lines (stderr without it).
    Limit: Node only. A program the station starts (git, curl, a browser) is not covered; the test browsers get
    --host-resolver-rules from cdp.mjs' callers. */
@@ -18,7 +18,7 @@ const seen = new Set();
 // true = refuse it. address: where the connection really goes, when somebody's own lookup named it (the name alone otherwise)
 function outside(how, host, address = host) {
   if (local(address)) return false;
-  const h = bare(host), ok = onlyLog || allowed.has(h), line = '[loopback-only] ' + (ok ? 'let through ' : 'refused ') + how + ' ' + h;
+  const h = bare(host), to = bare(address), ok = onlyLog || allowed.has(h) || allowed.has(to), line = '[loopback-only] ' + (ok ? 'let through ' : 'refused ') + how + ' ' + h + (to === h ? '' : ' at ' + to);
   if (!seen.has(line)) {
     seen.add(line);
     // the script's own name says which test asked, never its arguments
@@ -63,4 +63,7 @@ dgram.Socket.prototype.send = function (...args) {
   return send.apply(this, args);
 };
 
-module.exports = { local, outside };
+// one test's own exception, for that process only: written down like the others when it is used
+const allow = host => { allowed.add(bare(host)); };
+
+module.exports = { local, outside, allow };

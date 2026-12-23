@@ -49,6 +49,8 @@ const raw = (...a) => new Promise((ok, no) => { const s = net.connect(...a); s.o
   const judge = extra => { const p = require('node:child_process').spawnSync(process.execPath, ['-e', 'const m=require(' + JSON.stringify(PRELOAD) + ');console.log(JSON.stringify([m.outside("x","a.example"),m.outside("x","b.example"),m.outside("x","127.0.0.1"),m.outside("x","LOCALHOST."),m.outside("x","127.0.0.1.example")]))'], { env: Object.assign({}, env, extra), encoding: 'utf8', windowsHide: true }); return JSON.parse(p.stdout); };
   A.eq(judge({}), [true, true, false, false, true], 'a name that only starts like this computer is outside');
   A.eq(judge({ STARNET_TEST_NET_ALLOW: 'A.example' }), [false, true, false, false, true], 'an exception opens that host alone');
+  const own = JSON.parse(require('node:child_process').spawnSync(process.execPath, ['-e', 'const m=require(' + JSON.stringify(PRELOAD) + ');m.allow("192.0.2.1");console.log(JSON.stringify([m.outside("x","a.example","192.0.2.1"),m.outside("x","192.0.2.1"),m.outside("x","a.example","192.0.2.2"),m.outside("x","a.example")]))'], { env, encoding: 'utf8', windowsHide: true }).stdout);
+  A.eq(own, [false, false, true, true], 'a test can name one address for itself, and nothing else opens');
   A.eq(judge({ STARNET_TEST_NET: 'log' }), [false, false, false, false, false], 'log mode refuses nothing');
   A.ok(/let through x a\.example/.test(fs.readFileSync(log, 'utf8')), 'and an exception that was used is written down');
 
