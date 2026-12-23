@@ -14,17 +14,17 @@ const BINDING = 'spend';
 const SAID = { charge: () => 'An earlier call had no settled charge, so it did not run.', record: () => 'StarNet could not check its spending, so it did not run.',
   limit: w => 'The ' + w.limit + ' limit was reached, so it did not run.' };
 
-/* makeSpendWait({ admit, payer, accounts(provider), routes(job), leased(id), now, onError }): admit = the governor's; payer = cli-payer.js, for a
-   route that bills per call or by plan depending on its sign-in; routes = [{ provider, agentId, who }], who works on the schedule. */
+/* makeSpendWait({ admit, payer, account(provider), routes(job), leased(id), now, onError }): admit = the governor's; payer = cli-payer.js and account =
+   the sign-in a run would start on now, for a route that bills per call or by plan depending on it (undefined: any other route); routes =
+   [{ provider, agentId, who }], who works on the schedule. Another sign-in that bills per call holds nothing: the run asks for its own alone. */
 function makeSpendWait(d) {
   const last = new Map();   // schedule id -> its last answer, kept while a sign-in is asked again
   // a script or a command calls no model and is never refused
   const callsModel = job => job.runsLine === true || !(job.noAgent === true || runsAsCommand(job.prompt, job.script) && !(job.contextFrom && job.contextFrom.length));
   function refusedOn(route) {
-    const no = d.admit('run', { providerId: route.provider, agentId: route.agentId, attended: false });
+    const on = d.account(route.provider), no = d.admit('run', { providerId: route.provider, account: on, agentId: route.agentId, attended: false });
     if (!no) return null;
-    const unasked = d.accounts(route.provider).filter(a => !d.payer.known(a));   // it may be on a plan, which no dollar limit holds
-    if (unasked.length) return { kind: 'asking', done: Promise.all(unasked.map(a => d.payer.refresh(a))) };
+    if (on !== undefined && !d.payer.known(on)) return { kind: 'asking', done: d.payer.refresh(on) };   // it may be on a plan, which no dollar limit holds
     if (!no.unknown && !(no.unknownUsd > 0)) return { kind: 'limit', limit: LIMIT_NAMES[no.scope] || 'spending', who: no.scope === 'agent' ? route.who : '',
       exit: no.scope === 'agent' ? String(no.exit).replace(/^RESUME it or /, '') : no.exit };   // RESUME is for the station's own limits
     return { kind: no.cause === 'unsettled' || no.cause === 'damaged' || !no.unknown ? 'charge' : 'record', cause: no.cause || 'unsettled', exit: no.exit };

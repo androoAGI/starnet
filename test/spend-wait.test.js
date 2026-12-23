@@ -13,13 +13,13 @@ const T0 = Date.parse('2026-01-01T09:00:00Z'), MIN = 6e4, HOUR = 60 * MIN, flush
 
 // one station: open = a call that was cut off, spent = what the last day cost; steps = the agents of its workflow after the first
 function station(o) {
-  const s = Object.assign({ now: T0, runs: [], steps: [], caps: { day: 25 }, sign: {}, asked: [], cls: 'metered' }, o), rows = s.spent ? [{ runId: 'old', agentId: s.by || 'nova', usd: s.spent, ts: T0 - HOUR }] : [];
+  const s = Object.assign({ now: T0, runs: [], steps: [], caps: { day: 25 }, sign: {}, asked: [], signins: [''] }, o), rows = s.spent ? [{ runId: 'old', agentId: s.by || 'nova', usd: s.spent, ts: T0 - HOUR }] : [];
   const clock = { now: () => s.now }, ledger = makeLedger({ clock, nextId: () => 'n' + rows.length, io: { readAll: () => rows.slice(), append: r => rows.push(r), beginRun() {}, finishRun() {},
     unsettled: () => (s.open ? [{ runId: 'open', agentId: 'nova', ts: T0 - MIN }] : []) } });
   const budget = makeBudget({ caps: s.caps, ledger, clock, strictScope: () => false }), payer = { known: a => a in s.sign, refresh: a => { s.asked.push(a); return Promise.resolve().then(() => { s.sign[a] = s.plan === true; }); } };
-  const governor = Billing.makeGovernor({ budget, classOfProvider: p => (p === 'claude-cli' && Object.values(s.sign).includes(true) ? 'subscription' : p === 'local' ? 'local' : 'metered') });
+  const governor = Billing.makeGovernor({ budget, classOfProvider: (p, how) => (p === 'claude-cli' && (how && typeof how.account === 'string' ? [how.account] : s.signins).every(a => s.sign[a] === true) ? 'subscription' : p === 'local' ? 'local' : 'metered') });
   s.budget = budget; s.settle = () => ledger.settleUnsettled('open', 0.01);
-  s.wait = makeSpendWait({ admit: governor.admit, payer, accounts: p => (p === 'claude-cli' ? [''] : []), now: clock.now, leased: id => s.driver.leases.has(id), onError: e => { throw e; },
+  s.wait = makeSpendWait({ admit: governor.admit, payer, account: p => (p === 'claude-cli' ? s.signins[0] : undefined), now: clock.now, leased: id => s.driver.leases.has(id), onError: e => { throw e; },
     routes: j => [{ agentId: j.agentId, who: 'NOVA', provider: j.provider || 'openrouter' }].concat(s.steps) });
   const jobOf = (id, spec, more) => store.makeJob(Object.assign({ id, name: id, prompt: 'list the prices', agentId: 'nova', schedule: cron.parseSchedule(spec, T0) }, more), { id, now: T0 });
   s.jobs = (s.make || [['once', 'in 5m']]).map(a => jobOf(...a));
@@ -72,6 +72,10 @@ const CHARGE = 'an earlier call has no settled charge, so this schedule does not
   s = station({ open: true, plan: true, make: [['once', 'in 5m', { provider: 'claude-cli' }]] }); await s.ticks(4); s.now += MIN;
   A.eq([s.row(), s.wait.hold(s.job()), s.asked.length > 0], [{}, { quiet: true }, true], 'not known yet'); await flush(); await s.ticks(1); A.eq(s.runs.length, 1, 'on a plan: it runs');
   s = station({ open: true, plan: false, make: [['once', 'in 5m', { provider: 'claude-cli' }]] }); await s.ticks(8); A.eq([s.runs, s.row().waits], [[], 'waits for a charge to be settled'], 'on a key: it waits');
+  // two sign-ins: the one a run starts on now answers, as it does for the run itself; the other one's kind holds nothing and lets nothing through
+  const two = (first, second) => station({ open: true, signins: ['', 'extra'], sign: { '': first, extra: second }, make: [['once', 'in 5m', { provider: 'claude-cli' }]] });
+  s = two(true, false); await s.ticks(8); A.eq([s.runs.length, s.job().state], [1, 'completed'], 'it starts on the plan: it runs at its time, whatever the second sign-in bills');
+  s = two(false, true); await s.ticks(8); A.eq([s.runs, s.row().waits], [[], 'waits for a charge to be settled'], 'it starts on the billed one: it waits');
   delete s.sign['']; A.eq(s.row().waits, 'waits for a charge to be settled', 'while that sign-in is asked again the last answer stands');
   A.report('spend-wait.test');
 })().catch(e => { console.error(e); process.exit(1); });
