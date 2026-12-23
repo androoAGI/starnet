@@ -58,7 +58,8 @@ StarNet 0.17.0 brings a new first meeting with your Overseer, redesigned station
 - A workflow’s schedule goes by the workflow’s name, and its runs sit under the agent that did them. A run that could not start says why. A failed run leaves **Needs you** once its schedule has run well again or was deleted.
 - Start a workflow on a schedule or from a configured event. Work distinguishes a result that has been delivered from one that still needs your review.
 - When spending records are incomplete, affected unattended runs wait for reconciliation. A refused interval stays on its original schedule instead of drifting with each delay.
-- A finished picture or voice clip is saved even when the project’s restore point is slow. Before, it could be lost with “image_generate timed out after 125000ms”. Pictures made with a ChatGPT plan now get up to four minutes.
+- A finished picture or voice clip is saved even when the project’s restore point is slow. Before, it could be lost with “image_generate timed out after 125000ms”. Pictures made with a ChatGPT plan now get up to four minutes. When a file of that name can’t be kept safe first, the new one is saved beside it, for example as fox-2.png.
+- An agent’s file tools no longer replace a file whose old version isn’t kept. If the restore point is slow or fails, the old version is copied to **kept-originals** in the agent’s workspace first, and if that fails too, nothing is changed. A command waits for a restore point that is still running, and says on its first line when none could be made. What a command itself changes is not copied.
 
 ### Around the station
 

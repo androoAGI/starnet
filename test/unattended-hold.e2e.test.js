@@ -346,7 +346,7 @@ function hotBeliefs(now) {
     const rd = (railBeat[0] && railBeat[0].detail) || {};
     A.eq([rd.tokens, rd.limit], [railCount, 2000000], 'the row names the weighted unattended count and the rail — ' + JSON.stringify(rd));
     A.ok(railCount >= 2100000 && railCount < 2200000, 'that count is the three seeded fires and the real unattended calls above, never the Commander\'s 9M: ' + railCount);
-    A.ok(Number(rd.liftsAt) > now && /re-arm/.test(String(rd.note || '')), 'and when it lifts on its own, and how to resume it — ' + rd.note);
+    A.ok(Number(rd.liftsAt) > now && /paused until \d{4}-\d\d-\d\d/.test(String(rd.note || '')) && /open SETTINGS › AUTONOMY and press SMALL JOBS or FREE/.test(String(rd.note || '')), 'and when it lifts on its own, and how to resume it — ' + rd.note);
     A.eq(kinds(t3), [], 'no unattended start reached the provider');
     const s3 = await status();
     A.eq(s3.binding, 'unattended-rail', 'the night shift\'s status says it is paused by the rail');
