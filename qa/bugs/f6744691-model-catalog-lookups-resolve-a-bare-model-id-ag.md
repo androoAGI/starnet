@@ -4,10 +4,10 @@ slug: model-catalog-lookups-resolve-a-bare-model-id-ag
 title: Model catalog lookups resolve a bare model id against another provider's catalog
 surface: providers
 severity: P2
-status: open
+status: fixed
 found: 2026-10-20
 lane: sweep/providers
-fix:
+fix: b86d82552
 origin: audit
 ---
 
@@ -33,4 +33,4 @@ _Found by the `sweep/providers` lane, 2026-10-20._
 
 ## Verdict
 
-_Filled in when the bug leaves the backlog: what was true, and why it is closed._
+Setup asks only the picked provider for a price and a memory size. Seen live: a local endpoint listing an id OpenRouter also sells no longer shows its price.

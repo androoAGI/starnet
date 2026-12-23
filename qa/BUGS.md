@@ -4,7 +4,7 @@
 One tracked file per bug under `qa/bugs/`; this is only the index. File a new bug with
 `node scripts/qa/bugs.mjs --new --title "..." --surface <surface>`.
 
-**58** open (open+claimed) of 526 total — 0 P0 · 4 P1 · 54 P2
+**56** open (open+claimed) of 526 total — 0 P0 · 4 P1 · 52 P2
 
 Engineering status is separate from delivery and customer recovery. Legacy rows without origin are not a customer census.
 
@@ -471,7 +471,6 @@ User/owner reports: **187** · source fixed: **141** · installer verified: **7*
 | P2 | open | providers | [A custom provider answers 503 on two Windows PCs while the same setup works on a Mac](bugs/b6c5a99c-custom-provider-503-on-windows-works-on-mac.md) | op10-register | — |
 | P2 | open | providers | [Funded account runs fail again after a credit-limit workaround](bugs/a5060cc3-funded-account-runs-fail-again-after-a-credit-li.md) | release-0135-prep | — |
 | P2 | open | providers | [Managed Sonnet request still returns an uncorrelated HTTP 400](bugs/fd9c4b4d-managed-sonnet-400-unresolved.md) | reliability-followup | — |
-| P2 | open | providers | [Model catalog lookups resolve a bare model id against another provider's catalog](bugs/f6744691-model-catalog-lookups-resolve-a-bare-model-id-ag.md) | sweep/providers | — |
 | P2 | open | providers | [Ollama run times out with no chat POST observed by reporter](bugs/5274c7b7-ollama-chat-request-not-observed.md) | release-0120-prep-0915 | — |
 | P2 | open | providers | [Reported macOS web fetch TLS decode and socket failures](bugs/1d3ac09a-reported-macos-web-fetch-tls-decode-and-socket-f.md) | release-0135-prep | — |
 | P2 | open | release | [All 30 superseded StarNet releases (v0.6.4 to v0.13.3) remain publicly downloadable from the releases repo](bugs/1a69136d-all-30-superseded-starnet-releases-v0-6-4-to-v0.md) | sweep/release | — |
@@ -493,7 +492,6 @@ User/owner reports: **187** · source fixed: **141** · installer verified: **7*
 | P2 | open | sessions | [Importing a Mac station export on Windows fails with "invalid JSON"](bugs/f5c5b798-mac-export-import-on-windows-says-invalid-json.md) | op10-register | — |
 | P2 | open | sessions | [Saved station opening is blocked despite a reachable engine](bugs/4c0efd8c-saved-station-opening-is-blocked-despite-a-reach.md) | release-0135-prep | — |
 | P2 | open | voice | [/api/tts asks only the first credentialed keyed provider: a station holding OpenRouter and Gemini keys drops to Edge's different voice when OpenRouter fails](bugs/243de8bd-api-tts-asks-only-the-first-credentialed-keyed-p.md) | sweep/voice | — |
-| P2 | open | voice | [Paired-device speech ends the rest of a reply on one failed later sentence, with no retry](bugs/19429523-paired-device-speech-ends-the-rest-of-a-reply-on.md) | sweep/voice | — |
 | P2 | open | world | [The browser station freezes for 20 s or more on load with a long conversation, and the link light flaps to LINK DOWN](bugs/0312da16-browser-station-freezes-on-load-long-chat.md) | op10-register | — |
 | P2 | open | world | [Kepler Relay preset: the fabrication room is walkable but not reachable from command](bugs/48b6ecac-kepler-relay-preset-the-fabrication-room-is-walk.md) | gate-seams | — |
 | P2 | open | world | [A placed Console still reads NEEDS PROP for Task Delegation ("No computer in this agent's workspace")](bugs/8d056f9d-placed-console-still-reads-needs-prop.md) | op10-register | — |
@@ -569,6 +567,7 @@ User/owner reports: **187** · source fixed: **141** · installer verified: **7*
 | P2 | fixed | providers | [Claude sign-in refusals lose their specific post-mortem guidance](bugs/7275bbf0-claude-sign-in-refusals-lose-their-specific-post.md) | batch3-next-fixture-repairs-1103 | 6aff8f2df |
 | P2 | fixed | providers | [credPool.penalize() on the run's PRIMARY key is inert — the sole credPool.order() call site (index.js:10580) receives a pool with runKey filtered out](bugs/8d7b0b52-credpool-penalize.md) | sweep/providers | fdbb12a2 |
 | P2 | fixed | providers | [Exported ModelDock helpers depend on a browser global](bugs/81209ef7-exported-modeldock-helpers-depend-on-a-browser-g.md) | agent/batch3-runtime-fixtures-1103 | fb33da958e1b8998a661e793d8a5f0a0aa44129a |
+| P2 | fixed | providers | [Model catalog lookups resolve a bare model id against another provider's catalog](bugs/f6744691-model-catalog-lookups-resolve-a-bare-model-id-ag.md) | sweep/providers | b86d82552 |
 | P2 | fixed | providers | [Ollama task runs finish without reported filesystem tool calls](bugs/678ac951-ollama-task-runs-finish-without-reported-filesys.md) | agent/reliability-audit-0919 | 0e25b955f |
 | P2 | fixed | providers | [Ollama timeout diagnostics infer loading from missing status](bugs/ef2c7d7c-ollama-timeout-diagnostics-infer-loading-from-mi.md) | agent/provider-triage-1011 | e91f3231e |
 | P2 | fixed | providers | [OpenAI image model is routed through a chat completion path](bugs/6c6c34e1-openai-image-model-selected-for-comms.md) | release-0120-prep-0915 | 7a9349aa071c8fd97f04b520333d37d821f55c69 |
@@ -666,6 +665,7 @@ User/owner reports: **187** · source fixed: **141** · installer verified: **7*
 | P2 | fixed | voice | [/api/tts silently truncates a script over 1200 characters and answers 200 audio as if the whole text was spoken](bugs/d41323ed-api-tts-silently-truncates-a-script-over-1200-ch.md) | sweep/voice | 35f80804c |
 | P2 | fixed | voice | [Failed Live Voice startup leaves a user mute force-enabled](bugs/d02d029b-failed-live-voice-startup-leaves-a-user-mute-for.md) | agent/voice-release-sweep | 8bc9ff9a |
 | P2 | fixed | voice | [Muting the speaker mid-reply in hands-free nulls the only surviving rearm heartbeat — the mic never re-opens while the mode button still reads 'hands-free ON'](bugs/2f7b280c-muting-the-speaker-mid-reply-in-hands-free-nulls.md) | sweep/voice | 50a8b07b |
+| P2 | fixed | voice | [Paired-device speech ends the rest of a reply on one failed later sentence, with no retry](bugs/19429523-paired-device-speech-ends-the-rest-of-a-reply-on.md) | sweep/voice | 7fa1440b6 |
 | P2 | fixed | voice | [Revoked or replaced speech synthesis can publish stale audio](bugs/4fca711c-revoked-speech-synthesis-publishes-stale-audio.md) | agent/runtime-triage-1011 | 1d1a89980717271a2dbbc627088dca2f1c25c1ba |
 | P2 | fixed | voice | [The /api/stt degrade reason is written to the status line then overwritten by endListening()'s restore in the same synchronous block, so it is never painted](bugs/562b14a5-the-api-stt-degrade-reason-is-written-to-the-sta.md) | sweep/voice | 50a8b07b |
 | P2 | fixed | voice | [The TTS failure classifier reads the whole ladder string: OpenAI insufficient_quota (HTTP 429) is retried on a 4s cold-off, and Gemini's per-minute 429 text pin](bugs/4dea1814-the-tts-failure-classifier-reads-the-whole-ladde.md) | sweep/voice | 4aa163337 |
@@ -735,12 +735,12 @@ User/owner reports: **187** · source fixed: **141** · installer verified: **7*
 | --- | --- |
 | channels | 3 |
 | autonomy | 9 |
-| providers | 14 |
+| providers | 13 |
 | safecell | 5 |
 | sessions | 3 |
 | skills | 0 |
 | onboarding | 6 |
 | world | 5 |
-| voice | 2 |
+| voice | 1 |
 | release | 11 |
 
