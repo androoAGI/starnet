@@ -25,8 +25,13 @@
        an existing source is atomic and exactly ONE of two racers can move the ORIGINAL stale file —
        the loser's rename gets ENOENT (the file is already gone) and NO-OPS (returns not-acquired).
        The winner then O_EXCL-creates the fresh lockfile with our pid:nonce, reads it back, verifies,
-       and unlinks the stamped reclaim file. Two processes both observing the stale lock can NOT both
-       proceed: only the rename WINNER ever reaches the O_EXCL create.
+       and unlinks the stamped reclaim file.
+
+       The rename alone was not enough (12-23: 6 of 800 real rounds ended with two holders): it moves
+       whatever carries the name by then, and that can be the lock of the program that took over first.
+       So three things stand around it: only the holder of lockfile + '.break' (the same lock once more,
+       held for a few file calls) may move a lock away; it reads the lock again before it does; and it
+       compares what it moved with what it judged, and puts a lock it did not judge back under its name.
 
      RELEASE  — unlink the lockfile, but ONLY if it still carries OUR pid:nonce (a later stale sweep
        may have reclaimed+replaced it; we must not unlink a successor's lock).
@@ -37,7 +42,8 @@
    durable-write.js).
 
    makeCronLock({ fs, path, lockfile, now, maxRunMs, pid?, nonce?, reclaimByAge? }) -> { withLock(fn), release, _internals }
-     fs       : node:fs (needs openSync/writeSync/closeSync/readFileSync/statSync/renameSync/unlinkSync).
+     fs       : node:fs (needs openSync/writeSync/closeSync/readFileSync/statSync/renameSync/unlinkSync;
+                uses ftruncateSync/futimesSync/linkSync where they are there).
      path     : node:path (unused today; accepted for symmetry / future dir work).
      lockfile : absolute path to the advisory lockfile (e.g. WORKSPACES/cron.lock).
      now      : () -> ms wall clock — used only for the stale-age comparison against statSync mtime.
@@ -137,25 +143,41 @@ function makeCronLock(deps) {
 
   function stamp(n) { return pid + ':' + n; }
 
+  // The text of a lock file; null when there is none, and a text no stamp can have when it is there but cannot be read.
+  function textOf(file) {
+    try { return String(fs.readFileSync(file, 'utf8')); }
+    catch (e) { return e && e.code === 'ENOENT' ? null : '\0' + ((e && e.code) || 'unreadable'); }
+  }
+
+  /* An EMPTY lock is taken over after EMPTY_MS (stayedEmpty, below). A creator that needed longer than half of that to write its stamp can
+     therefore not know whether the file still carries the name: it does not hold the lock, and the name is not its to remove any more. */
+  const EMPTY_MS = 5000;
+
   // O_EXCL-create the lockfile with our stamp, then READ IT BACK and verify it's ours. Returns the
   // stamp on success, null if the create lost the race (EEXIST) or the read-back is not ours.
   function tryCreateOwn() {
     const n = nonceFn();
     const mine = stamp(n);
-    let fd = null;
+    const began = now();
+    let fd = null, torn = null;
     try {
       fd = fs.openSync(lockfile, 'wx');     // O_EXCL | O_CREAT | O_WRONLY — fails EEXIST if present
       fs.writeSync(fd, mine);
     } catch (e) {
-      if (fd != null) {
-        try { fs.closeSync(fd); } catch (_) {}
-        // The O_EXCL create SUCCEEDED (fd is ours) but the stamp write failed (ENOSPC/EIO): the file on disk
-        // is OUR empty/torn orphan. Leaving it blocked every acquirer for a full maxRunMs (fresh mtime, no
-        // parseable pid -> neither reclaim path fires) — and FOREVER for reclaimByAge:false callers. Remove
-        // what we created; a racer cannot own this inode (wx guarantees it is ours).
-        try { fs.unlinkSync(lockfile); } catch (e2) { warn('could not remove own torn lockfile (' + ((e2 && e2.code) || e2) + ') — own-pid reclaim will recover it'); }
-      }
-      return null;                          // EEXIST (someone holds it) or a write error -> not ours
+      if (fd == null) return null;          // EEXIST (someone holds it) or the file could not be made -> not ours
+      torn = e;
+    }
+    const slept = now() - began > EMPTY_MS / 2;
+    if (torn || slept) {
+      // The O_EXCL create SUCCEEDED (fd is ours) but the stamp write failed (ENOSPC/EIO) or came too late: the file on
+      // disk is OUR orphan. Leaving it blocked every acquirer for a full maxRunMs — and FOREVER for reclaimByAge:false
+      // callers. Through the handle it is ours wherever it was moved to: emptied and dated back, anybody may take it over
+      // at once. By NAME it is removed only while nobody can have taken it over yet: after a sleep that name can be
+      // another holder's lock (12-23: the old unlink here let a third program in beside it).
+      try { fs.ftruncateSync(fd, 0); fs.futimesSync(fd, 1, 1); } catch (e) { warn('could not empty own torn lockfile (' + ((e && e.code) || e) + ')'); }
+      try { fs.closeSync(fd); } catch (_) {}
+      if (!slept) try { fs.unlinkSync(lockfile); } catch (e2) { warn('could not remove own torn lockfile (' + ((e2 && e2.code) || e2) + ') — own-pid reclaim will recover it'); }
+      return null;
     }
     try { fs.closeSync(fd); } catch (_) {}
     // READ-BACK VERIFY: confirm the bytes on disk are exactly ours (no torn write / no racer clobber).
@@ -177,9 +199,7 @@ function makeCronLock(deps) {
 
   /* stayedEmpty — tryCreateOwn makes the file and writes its stamp in two steps a few microseconds apart. A program killed between them
      leaves an EMPTY file: no pid to prove dead, so every schedule change was refused for the full maxRunMs (12-23: 4 of 109 real kills).
-     A live holder never leaves it empty. One that only slept there is safe too: its stamp lands in the file we moved away, and its own
-     read-back then says that the lock is not its own. */
-  const EMPTY_MS = 5000;
+     A live holder never leaves it empty. One that only slept there is safe too: tryCreateOwn gives up by its own clock long before this. */
   function stayedEmpty() {
     try { return now() - fs.statSync(lockfile).mtimeMs > EMPTY_MS; } catch (e) { return false; }
   }
@@ -207,31 +227,72 @@ function makeCronLock(deps) {
     return pidReused(holderPid);                    // a live pid whose CURRENT process postdates the stamp (opt-in)
   }
 
+  // condemned — the exact text of a lock that may be taken over, or null. Read before AND after the file's time and holder are
+  // judged, so that the age belongs to this text and an empty file was still empty at the end of its five seconds.
+  function condemned() {
+    const seen = textOf(lockfile);
+    // Bounded cron work may reclaim at its explicit age ceiling; unbounded callers disable that path.
+    // Every caller may reclaim a PROVABLY dead holder immediately. With reclaimByAge:false, a LIVE or
+    // unprovable holder is respected forever rather than risking concurrent entry.
+    if (seen === null || !((reclaimByAge && isStale()) || deadHolder())) return null;
+    return textOf(lockfile) === seen ? seen : null;
+  }
+
+  /* guard — the same lock once more, beside this one: only its holder may move a lock away or, past the age limit, release one. Held for a
+     few file calls, so five seconds are its age limit; one left by a killed program is free at once by its dead pid. Its own takeover has
+     no further guard: two programs can pass it only by sleeping five seconds between two file calls, and holds() and the comparison in
+     claimStaleRename stand behind it for that. */
+  const guard = d.guard === false ? null : makeCronLock(Object.assign({}, d, { lockfile: lockfile + '.break', maxRunMs: EMPTY_MS, reclaimByAge: true, processIdentity: null, guard: false }));
+  function holds() { return !!heldStamp && textOf(lockfile) === heldStamp; }
+
+  // putBack — we moved a lock we did not judge: it goes back under its name. Neither way can replace a newer lock.
+  function putBack(from, text) {
+    try { fs.linkSync(from, lockfile); }
+    catch (e) {
+      if (!(e && e.code === 'EEXIST') && /^\d+:/.test(text || '')) {      // no hard links on this disk: the same text in a new file
+        try { const fd = fs.openSync(lockfile, 'wx'); try { fs.writeSync(fd, text); } finally { fs.closeSync(fd); } }
+        catch (e2) { warn('could not put back the lock of another program (' + ((e2 && e2.code) || e2) + ')'); }
+      }
+    }
+    try { fs.unlinkSync(from); } catch (e) { warn('could not remove ' + from + ' (' + ((e && e.code) || e) + ')'); }
+  }
+
   // claimStaleRename — the SINGLE atomic mutual-exclusion step of a stale reclaim: rename the stale
   // lockfile OUT of the way to OUR uniquely-stamped reclaim name. renameSync of the ORIGINAL stale
   // inode can succeed for exactly ONE racer; every other racer's rename of that same source gets ENOENT
   // (it is already gone) and returns null (no-op). This is the TOCTOU-safe claim: two processes that
   // BOTH passed the stale check can NOT both move the original — only the winner gets a reclaim path.
-  function claimStaleRename() {
+  // `judged` is the text the caller condemned (left out: judged here). A stamp is unique, so the same text is the same lock; an empty
+  // or unreadable one says nothing about itself and is judged once more.
+  function claimStaleRename(judged) {
+    const seen = judged === undefined ? condemned() : judged;
+    if (seen === null || (seen.indexOf(':') > 0 ? textOf(lockfile) : condemned()) !== seen) return null;
+    if (guard && guard._internals.holding() && !guard._internals.holds()) return null;   // we slept and the guard passed to another program
     const reclaimPath = lockfile + '.' + pid + '.' + nonceFn() + '.reclaim';
     try {
       fs.renameSync(lockfile, reclaimPath);   // <-- the one atomic step; the loser hits ENOENT
-      return reclaimPath;
     } catch (e) {
       return null;                            // lost the race (the original was already moved) -> no-op
     }
+    const moved = textOf(reclaimPath);
+    if (moved === seen) return reclaimPath;
+    putBack(reclaimPath, moved);
+    return null;
   }
 
   // tryReclaimStale — claim the stale lock atomically (above), then, ONLY as the rename winner, O_EXCL-
   // create a fresh lock under our stamp (read-back-verified) and drop the stamped stale file. Returns
   // our stamp on success, null if we lost the rename race OR the fresh create itself lost a brand-new
   // race (caller no-ops either way).
-  function tryReclaimStale() {
-    const reclaimPath = claimStaleRename();
-    if (!reclaimPath) return null;            // we did NOT move the original stale inode -> no-op
-    const mine = tryCreateOwn();              // O_EXCL fresh lock; a concurrent recreate serializes here
-    try { fs.unlinkSync(reclaimPath); } catch (_) {}   // best-effort cleanup of the stamped stale file
-    return mine;
+  function tryReclaimStale(judged) {
+    if (guard && !guard._internals.acquire()) return null;   // another program is taking it over right now
+    try {
+      const reclaimPath = claimStaleRename(judged);
+      if (!reclaimPath) return null;          // we did NOT move the original stale inode -> no-op
+      const mine = tryCreateOwn();            // O_EXCL fresh lock; a concurrent recreate serializes here
+      try { fs.unlinkSync(reclaimPath); } catch (_) {}   // best-effort cleanup of the stamped stale file
+      return mine;
+    } finally { if (guard) guard.release(); }
   }
 
   // acquire() -> true if we now hold the lock (heldStamp set), false otherwise (caller no-ops this pass).
@@ -240,10 +301,8 @@ function makeCronLock(deps) {
     if (heldStamp) { depth++; return true; }   // already held by this instance -> re-entrant (depth-counted)
     let mine = tryCreateOwn();
     if (!mine) {
-      // Bounded cron work may reclaim at its explicit age ceiling; unbounded callers disable that path.
-      // Every caller may reclaim a PROVABLY dead holder immediately. With reclaimByAge:false, a LIVE or
-      // unprovable holder is respected forever rather than risking concurrent entry.
-      if ((reclaimByAge && isStale()) || deadHolder()) mine = tryReclaimStale();
+      const judged = condemned();
+      if (judged !== null) mine = tryReclaimStale(judged);
     }
     if (mine) { heldStamp = mine; depth = 1; return true; }
     return false;
@@ -257,16 +316,19 @@ function makeCronLock(deps) {
     if (depth > 1) { depth--; return; }   // an inner (nested) release — keep the lock for the outer scope
     const mine = heldStamp;
     heldStamp = null; depth = 0;
-    let cur = null;
-    try { cur = String(fs.readFileSync(lockfile, 'utf8')); } catch (_) { return; /* already gone — nothing to release */ }
-    if (cur !== mine) return;                        // a stale sweep replaced it — never unlink a successor's lock
-    try { fs.unlinkSync(lockfile); }
-    catch (e) {
+    // Past its age another program may be taking this lock over between our look and our unlink: then it is released under the guard, and
+    // a busy guard means that they are at it (a lock they leave after all is free by its age and by our own pid).
+    const contested = !!guard && reclaimByAge && isStale();
+    if (contested && !guard._internals.acquire()) return;
+    try {
+      if (textOf(lockfile) !== mine) return;         // already gone, or a stale sweep replaced it — never unlink a successor's lock
+      fs.unlinkSync(lockfile);
+    } catch (e) {
       // A FAILED unlink is the OPPOSITE of "nothing to release": our own live-pid stamp stays on disk and
       // blocks every later acquire (self-heals via the own-pid deadHolder branch, but say it out loud —
       // silent here meant "ticks stopped for 8 minutes" with no log line explaining why).
       warn('cron-lock: release could not unlink ' + lockfile + ' (' + ((e && e.code) || e) + ') — own-pid reclaim will recover it');
-    }
+    } finally { if (contested) guard.release(); }
   }
 
   // withLock(fn) — acquire, run fn() if acquired (else NO-OP this pass), always release on the way out.
@@ -281,7 +343,7 @@ function makeCronLock(deps) {
     return { ran: true, result: result };
   }
 
-  return { withLock: withLock, release: release, _internals: { acquire: acquire, release: release, tryCreateOwn: tryCreateOwn, claimStaleRename: claimStaleRename, tryReclaimStale: tryReclaimStale, isStale: isStale, deadHolder: deadHolder } };
+  return { withLock: withLock, release: release, _internals: { acquire: acquire, release: release, tryCreateOwn: tryCreateOwn, claimStaleRename: claimStaleRename, tryReclaimStale: tryReclaimStale, isStale: isStale, deadHolder: deadHolder, holds: holds, holding: function () { return !!heldStamp; } } };
 }
 
 module.exports = { makeCronLock, _internals: { defaultPidAlive } };

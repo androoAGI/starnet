@@ -16198,9 +16198,9 @@ async function startLineFor(spec) {
       const pol = await triggerFolderPolicy.check(fields.config.path);
       if (!pol.ok) return { ok: false, error: pol.error };
       fields.config.path = pol.path;
-      const base = await triggerWatcher.baseline(pol.path);
+      const base = await triggerWatcher.baseline(pol.path, Date.now());
       if (!base.ok) return { ok: false, error: base.error };
-      extra.baselineKeys = base.keys;
+      extra.baselineKeys = base.keys; extra.oldBefore = base.oldBefore;
     } else extra.secretHash = mintTriggerSecret().hash;   // the key itself is never kept or handed on
     const r = triggerRunner.create(fields, extra);
     if (!r.ok) return { ok: false, error: r.error };
@@ -16234,9 +16234,9 @@ async function handleTriggerCreate(req, res) {
     const pol = await triggerFolderPolicy.check(fields.config.path);
     if (!pol.ok) return triggerJson(res, 400, { ok: false, code: pol.code, error: pol.error });
     fields.config.path = pol.path;
-    const base = await triggerWatcher.baseline(pol.path);
+    const base = await triggerWatcher.baseline(pol.path, Date.now());
     if (!base.ok) return triggerJson(res, 400, { ok: false, error: base.error });
-    extra.baselineKeys = base.keys;
+    extra.baselineKeys = base.keys; extra.oldBefore = base.oldBefore;
   } else if (fields.kind === 'webhook') {
     const m = mintTriggerSecret(); secret = m.secret; extra.secretHash = m.hash;
   }
@@ -16276,9 +16276,9 @@ async function handleTriggerId(req, res, gm) {
     const pol = await triggerFolderPolicy.check(newPath ? fields.config.path : cur.config.path);
     if (!pol.ok) return triggerJson(res, 400, { ok: false, code: pol.code, error: pol.error });
     if (newPath) fields.config.path = pol.path;
-    const base = await triggerWatcher.baseline(pol.path);
+    const base = await triggerWatcher.baseline(pol.path, Date.now());
     if (!base.ok) return triggerJson(res, 400, { ok: false, error: base.error });
-    extra.baselineKeys = base.keys;
+    extra.baselineKeys = base.keys; extra.oldBefore = base.oldBefore;
   }
   const r = triggerRunner.update(id, fields, extra);
   triggerJson(res, r.ok ? 200 : 409, r.ok ? { ok: true, trigger: triggerView(r.trigger), existingSkipped: !!extra.baselineKeys } : r);
@@ -16334,13 +16334,13 @@ async function serveTriggerHook(req, res, id, cancelJobId) {
         return { status: 409, unstarted: true, body: { ok: false, error: 'This webhook was changed or paused.' } };
       if (!TriggerEvents.matches(live.config, { body: raw }))
         return { status: 200, body: { ok: true, accepted: false, ignored: true, reason: 'conditions' } };
-      const r = triggerRunner.enqueue(id, { text, preview: 'HOOK ' + (t.name || 'webhook'), source: 'webhook · ' + wb.bytes + ' bytes',
-        jobId, delivery: { triggerId: id, reservationId: receipt.id, fingerprint: receipt.fingerprint } });
+      let r; try { r = triggerRunner.enqueue(id, { text, preview: 'HOOK ' + (t.name || 'webhook'), source: 'webhook · ' + wb.bytes + ' bytes',
+        jobId, delivery: { triggerId: id, reservationId: receipt.id, fingerprint: receipt.fingerprint } }); } catch (e) { if (LineJobs.get(lineJobs, jobId)) throw e; failNote('triggers.hook.open', e); r = { ok: false, code: 'persist' }; }   // no job was saved, so none runs
       if (r.ok) return acceptance(r.jobId, r.streamId, r.queued);
       // 429 is returned only before enqueue changes the rate window or opens a durable job.
       if (r.code === 'rate' || r.code === 'busy' || r.code === 'updating') return { status: 429, body: { ok: false, error: r.error },
         headers: r.retryAfterMs ? { 'Retry-After': String(Math.ceil(r.retryAfterMs / 1000)) } : undefined };
-      if (r.code === 'persist') throw Object.assign(new Error(r.error), { code: 'reservation_store_unavailable' });
+      if (r.code === 'persist') return { status: 503, unstarted: true, body: { ok: false, code: 'reservation_store_unavailable', error: 'The webhook could not be recorded durably. Retry with the same Idempotency-Key.' } };   // nothing ran: the key is let go, or that retry would be refused, or answered with a job that never ran
       return { status: 409, unstarted: true, body: { ok: false, error: r.error } };   // E-STOP, a daily limit, no line: nothing ran, so the same key may be sent again
     });
     const body = suppliedKey != null && response.status === 202

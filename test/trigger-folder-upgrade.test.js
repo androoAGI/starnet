@@ -5,7 +5,10 @@
    Arming a folder rule writes down every file already there, so that only files which land afterwards start a job. 0.16.0 wrote down only
    the first 500. The rest were in no record, and each one started a paid job as soon as room was made: the very thing the 0.17 note asks for
    ("Move finished files out of it"). The first look after the update writes the rest down. Real files in a temporary folder, the real
-   watcher and runner, a look of 3 files instead of 500, and a record exactly as 0.16.0 left it. */
+   watcher and runner, a look of 3 files instead of 500, and a record exactly as 0.16.0 left it.
+
+   0.17 itself writes down 2,500 at arming, and the ones behind those started jobs in the same way: from there on the rule goes by their
+   dates (the last part; 5 files instead of 2,500). */
 const A = require('./_assert.js');
 const fs = require('fs'), os = require('os'), path = require('path');
 const T = require('../sidecar/routing/triggers.js');
@@ -26,7 +29,9 @@ async function station(names, opts = {}) {
   await wait(30);
   const disk = { triggers: { triggers: [{ id: 'trg_abcdef012345', kind: 'folder', lineId: 'L1', name: 'Drops', enabled: true, maxPerHour: 60, config: { path: dir, task: '' }, createdAt: armed, updatedAt: armed }] },
     seen: { trg_abcdef012345: Object.fromEntries(first.map(n => [T.fileKey(n, fs.statSync(at(n))), armed])) } };
+  if (opts.fresh) { disk.triggers = { triggers: [] }; disk.seen = {}; }
   const jobs = [], runs = {}; let n = 0, clock = Date.now(), saves = true;
+  const watcher = makeFolderWatcher({ fsp: opts.fsp ? opts.fsp(fs.promises) : fs.promises, pathMod: path, settleMs: 0, maxEntries: LOOK, armEntries: opts.arm });
   const copy = v => JSON.parse(JSON.stringify(v));
   // a start of StarNet over the same disk; `looks` polls of its folder timer
   const start = () => {
@@ -35,7 +40,7 @@ async function station(names, opts = {}) {
       seen: { load: () => T.normalizeSeen(copy(disk.seen)), save: v => { if (!saves) throw Error('disk full'); disk.seen = copy(v); } },
       plan: () => ({ lines: [{ lineId: 'L1' }], reach: { a: true }, lineOfAgent: { a: 'L1' } }), dayCap: () => ({ cap: null, spent: 0 }), halted: () => false, shipsToOutbox: () => true,
       runsFor: id => runs[id] || [], emit() {}, warn() {}, now: () => clock, newId: () => 'id' + (++n) + 'abcdef0123456789',
-      watcher: makeFolderWatcher({ fsp: fs.promises, pathMod: path, settleMs: 0, maxEntries: LOOK }),
+      watcher,
       makeHub: hooks => ({ _internals: { inflight: new Map() }, close() {}, async onInbound(msg) {
         const to = hooks.onRouted({ agentId: 'a', dockId: 'b1' }), id = hooks.streamId();
         hooks.onResolved({ chatId: msg.chatId, agentId: to.agentId, isTask: true, lineId: 'L1', dockId: 'b1' });
@@ -44,7 +49,10 @@ async function station(names, opts = {}) {
         hooks.onLineOutcome({ agentId: 'a', dockId: 'b1', outcome: 'delivered' });
       } })
     });
-    return { R, async looks(k = 5) { for (let i = 0; i < k; i++) { clock = Math.max(clock + 3000, Date.now()); await R.tickFolders(); await wait(15); } return jobs.splice(0).sort(); } };
+    // what the panel does: the folder is read, then the rule is made, or switched on again
+    const armed_ = async () => { const b = await watcher.baseline(dir, Date.now()); await wait(30); return { baselineKeys: b.keys, oldBefore: b.oldBefore }; };
+    return { R, async make() { return R.create({ kind: 'folder', lineId: 'L1', name: 'Drops', maxPerHour: 60, config: { path: dir, task: '' } }, await armed_()).trigger.id; },
+      async again(id) { R.update(id, { enabled: false }); return R.update(id, { enabled: true }, await armed_()).ok; }, async looks(k = 5) { for (let i = 0; i < k; i++) { clock = Math.max(clock + 3000, Date.now()); await R.tickFolders(); await wait(15); for (const t of R.records()) if (/^the belt from a/.test(t.lastError || '')) R.clearError(t.id); } return jobs.splice(0).sort(); } };   // this small line ends nowhere, and a failed job is said before any note
   };
   return { dir, at, put, start, disk, saving: on => { saves = on; }, drop: (...x) => x.forEach(f => fs.unlinkSync(at(f))), moveIn: (...x) => x.forEach(f => fs.renameSync(path.join(else_, f), at(f))),
     end: () => { for (const x of [dir, else_]) fs.rmSync(x, { recursive: true, force: true }); } };
@@ -121,6 +129,41 @@ const over = R => /more than 3 files/.test(R.view('trg_abcdef012345').lastError 
       A.eq([await up.looks(), over(up.R)], [[], true], 'and once it can, the old files are written down, and the rule says only that the folder is over the limit');
       s.put('new.txt'); s.drop('d.txt', 'e.txt');
       A.eq(await up.looks(), ['new.txt'], 'the rule works again');
+    } finally { s.end(); }
+  }
+  /* ---- MORE FILES THAN AN ARMING READS (0.17 hold): the ones behind them have no record, only their dates ---- */
+  const OLDER = /[Ss]ome files here are from before this rule was last set or resumed and start no job/, UNDATED = p => Object.assign({}, p, { stat: async f => { const st = await p.stat(f); st.birthtimeMs = 0; return st; } });
+  for (const upgraded of [false, true]) {
+    const s = await station(NAMES, { arm: 5, fresh: !upgraded }), how = upgraded ? 'armed before 0.17: ' : 'armed now: ';
+    try {
+      const up = s.start(), id = upgraded ? 'trg_abcdef012345' : await up.make(), said = () => up.R.view(id).lastError;
+      A.eq([await up.looks(), said()], [[], 'this folder has more than 3 files, so new ones can be missed. Move finished files out of it, or choose another folder.'], how + 'no old file starts, and the rule says only that the folder is over the limit');
+      s.drop('a.txt', 'b.txt', 'c.txt', 'd.txt', 'e.txt');
+      A.eq(await up.looks(), [], how + 'the finished files are moved out: the two old ones that no arming recorded start nothing');
+      A.ok(OLDER.test(said() || '') && /leave at most 5 files here and press PAUSE, then RESUME\.$/.test(said()) && up.R.view(id).blockedBy === null, how + 'and the rule says so, and is not shown as stopped: ' + said());
+      s.put('new.txt');
+      A.eq(await up.looks(), ['new.txt'], how + 'a new file starts its job');
+      if (process.platform !== 'linux') { s.drop('new.txt'); s.put('copied.txt', true); A.eq(await up.looks(), ['copied.txt'], how + 'so does an old file copied in: its copy was created now'); s.drop('copied.txt'); s.put('new.txt'); await up.looks(); }
+      s.moveIn('moved.txt');
+      A.eq([await up.looks(), OLDER.test(said() || ''), (said() || '').length < 400], [[], true, true], how + 'an old file moved in keeps both its dates: it is left alone, and the rule goes on saying that this can be');
+      const later = s.start();
+      A.eq([await later.looks(), OLDER.test(later.R.view(id).lastError || '')], [[], true], how + 'the same after a restart');
+      s.drop('f.txt', 'moved.txt', 'new.txt'); await later.looks(); s.drop('g.txt');
+      A.eq([await later.looks(), later.R.view(id).lastError], [[], null], how + 'no such file is left: there is nothing to say');
+      A.eq(await later.again(id), true, how + 'PAUSE, then RESUME, with room for every file');
+      s.moveIn('zz1.txt');
+      A.eq([await later.looks(), later.R.view(id).lastError], [['zz1.txt'], null], how + 'as the rule said: now an old file moved in starts its job again');
+    } finally { s.end(); }
+  }
+  // a file the system would not describe at arming is one without a record too; and one without a created time
+  {
+    let shut = true;
+    const s = await station(['a.txt', 'b.txt'], { fresh: true, fsp: p => Object.assign({}, UNDATED(p), { stat: async f => { if (shut && /b\.txt$/.test(f)) throw Object.assign(new Error('busy'), { code: 'EBUSY' }); return UNDATED(p).stat(f); } }) });
+    try {
+      const up = s.start(), id = await up.make(); shut = false;
+      A.eq([await up.looks(), OLDER.test(up.R.view(id).lastError || '')], [[], true], 'a file that was busy while the rule was made starts nothing later, and the rule says so');
+      s.drop('a.txt'); s.put('new.txt'); s.put('copied.txt', true);
+      A.eq([await up.looks(), OLDER.test(up.R.view(id).lastError || '')], [['new.txt'], true], 'without a created time an old copy cannot be told from it: left alone, and said');
     } finally { s.end(); }
   }
   A.report('trigger-folder-upgrade.test');

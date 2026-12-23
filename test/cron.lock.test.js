@@ -480,6 +480,82 @@ function tmpFile(name) { const f = path.join(tmpRoot, name); cleanup.push(f); re
     A.eq(other, { ran: true, result: false }, 'only the one that took over ran');
   }
 
+  // ---- NEVER TWO HOLDERS (12-23: 6 of 800 real rounds ended with two) ----
+  // A small disk in memory, so that another program can run its whole attempt before any single file call of the first one.
+  {
+    const E = c => Object.assign(new Error(c), { code: c });
+    function world(kind) {
+      const w = { t: 1e9, files: new Map(), before: null, calls: 0 }, fds = new Map(); let fd = 3;
+      const file = p => { if (!w.files.has(p)) throw E('ENOENT'); return w.files.get(p); };
+      const disk = {
+        openSync(p) { if (w.files.has(p)) throw E('EEXIST'); const f = { d: '', m: w.t }; w.files.set(p, f); fds.set(++fd, f); return fd; },
+        writeSync(n, s) { fds.get(n).d += s; fds.get(n).m = w.t; }, closeSync(n) { fds.delete(n); },
+        ftruncateSync(n) { fds.get(n).d = ''; }, futimesSync(n, a, m) { fds.get(n).m = m * 1000; },
+        readFileSync(p) { return file(p).d; }, statSync(p) { return { mtimeMs: file(p).m }; },
+        renameSync(a, b) { w.files.set(b, file(a)); w.files.delete(a); }, unlinkSync(p) { file(p); w.files.delete(p); },
+        linkSync(a, b) { if (w.files.has(b)) throw E('EEXIST'); w.files.set(b, file(a)); }
+      };
+      w.program = (pid, watched, extra) => {
+        const fs = {}; let n = 0;
+        for (const k of Object.keys(disk)) fs[k] = (...a) => { if (watched && w.before) w.before(w.calls++, k); return disk[k](...a); };
+        return makeCronLock(Object.assign({ fs, path: null, lockfile: 'L', now: () => w.t, maxRunMs: 480000, pid, nonce: () => 'n' + (++n), pidAlive: p => p !== 999, warn() {} }, extra))._internals;
+      };
+      const left = { empty: ['', 6000], dead: ['999:x', 6000], aged: ['777:x', 500000], deadGuard: ['999:x', 6000] }[kind];
+      w.files.set('L', { d: left[0], m: w.t - left[1] });
+      if (kind === 'deadGuard') w.files.set('L.break', { d: '999:y', m: w.t });   // killed in the middle of a takeover
+      return w;
+    }
+    // two others at every pair of file calls; then, with everybody gone, a new one must get in
+    const two = [], out = []; let tried = 0;
+    for (const kind of ['empty', 'dead', 'aged', 'deadGuard']) for (const quick of [false, true]) for (let i = 0; i < 40; i++) for (let j = i; j < 40; j++) {
+      const w = world(kind), a = w.program(1, true), b = w.program(2), c = w.program(3); let gotB = false, gotC = false;
+      w.before = n => { if (n === i) { gotB = b.acquire(); if (quick && gotB) { b.release(); gotB = false; } } if (n === j) gotC = c.acquire(); };
+      const gotA = a.acquire(); w.before = null; tried++;
+      if (gotA + gotB + gotC > 1) two.push([kind, quick, i, j].join(' '));
+      a.release(); b.release(); c.release(); w.t += 6000;
+      if (!w.program(4).acquire()) out.push([kind, quick, i, j].join(' '));
+    }
+    A.eq(two, [], 'whatever two other programs do between any two file calls of a takeover, one holds the lock (' + tried + ' orders)');
+    A.eq(out, [], 'and after every one of them the next program gets in');
+    // the first program sleeps six seconds before any single file call, and another one takes over meanwhile
+    const slept = [], shut = [];
+    for (const links of [true, false]) for (const kind of ['empty', 'dead', 'aged', 'deadGuard']) for (let i = 0; i < 40; i++) {
+      const w = world(kind), a = w.program(1, true), b = w.program(2), c = w.program(3); let gotB = false;
+      w.before = (n, k) => { if (n === i) { w.t += 6000; gotB = b.acquire(); } if (!links && k === 'linkSync') throw E('EPERM'); };
+      const gotA = a.acquire(); w.before = null; const gotC = c.acquire();
+      if (gotA + gotB + gotC > 1) slept.push([links, kind, i].join(' '));
+      a.release(); b.release(); c.release(); w.t += 6000;
+      if (!w.program(4).acquire()) shut.push([links, kind, i].join(' '));
+    }
+    A.eq(slept, [], 'a program that slept in the middle of a takeover never holds the lock beside the one that overtook it');
+    A.eq(shut, [], 'and leaves nothing behind that shuts the next one out');
+    // a holder past the age limit lets go in the same moment as another program takes over
+    const freed = [];
+    for (let i = 0; i < 40; i++) {
+      const w = world('dead'), a = w.program(1, true), b = w.program(2), c = w.program(3); let gotB = false;
+      a.acquire(); w.t += 500000; w.calls = 0; w.before = n => { if (n === i) gotB = b.acquire(); };
+      a.release(); w.before = null;
+      if (gotB && c.acquire()) freed.push(i);
+    }
+    A.eq(freed, [], 'a late release never removes the lock of the program that took over');
+  }
+  // a creator that slept, and whose name then does not fit on the disk, removes its own file only (the third program used to get in beside the second)
+  {
+    const lf = path.join(tmpRoot, 'slept.lock'); cleanup.push(lf);
+    let t = Date.now(), asleep = true, gotB = false;
+    const mk = (pid, fs) => makeCronLock({ fs: fs || realFs, path, lockfile: lf, now: () => t, maxRunMs: 480000, pid, nonce: () => 'n' + pid, pidAlive: () => true });
+    const B = mk(82), full = Object.assign(Object.create(realFs), { writeSync: (...a) => { if (!asleep) return realFs.writeSync(...a); asleep = false; t += 6000; gotB = B._internals.acquire(); throw Object.assign(new Error('full'), { code: 'ENOSPC' }); } });
+    A.eq([mk(81, full)._internals.acquire(), gotB], [false, true], 'the one that slept gives up, the one that took over holds the lock');
+    A.eq(realFs.existsSync(lf) && realFs.readFileSync(lf, 'utf8'), '82:n82', 'whose file is still there');
+    A.eq(mk(83).withLock(() => 'x').ran, false, 'so a third program is kept out');
+    B.release();
+    // nobody took over: what it leaves is free for the next one at once
+    asleep = true; const alone = Object.assign(Object.create(realFs), { writeSync: (...a) => { t += 6000; return realFs.writeSync(...a); } });
+    A.eq(mk(84, alone).withLock(() => 'x').ran, false, 'a name written six seconds late is not trusted');
+    A.eq(mk(85).withLock(() => 'y'), { ran: true, result: 'y' }, 'and the next program does not wait for it');
+    A.eq(realFs.readdirSync(tmpRoot).filter(n => /^slept|\.reclaim$|\.break$/.test(n)), [], 'nothing is left on the disk');
+  }
+
   // tidy up the temp dir (best-effort).
   try { for (const f of cleanup) { try { realFs.unlinkSync(f); } catch (_) {} } realFs.rmdirSync(tmpRoot, { recursive: true }); } catch (_) {}
 
