@@ -553,6 +553,27 @@ pub(crate) fn sidecar_command(state: &AppState, entry: &Path, node: &Path) -> Co
     cmd
 }
 
+/// Reading the saved keys can wait on the person (slow_note.rs): startup.log says so while it waits.
+fn with_keychain_watch<T>(state: &AppState, work: impl FnOnce() -> T) -> T {
+    let log = state.startup_log.clone();
+    slow_note::watched(
+        Duration::from_secs(10),
+        move || {
+            log_startup(
+                &log,
+                "keychain: the saved keys have not answered after 10 s; the engine starts once they do. If this computer asks to unlock them or to allow StarNet, answer it (the question can be behind the window)",
+            )
+        },
+        |took| {
+            log_startup(
+                &state.startup_log,
+                format!("keychain: the saved keys answered after {} s", took.as_secs()),
+            )
+        },
+        work,
+    )
+}
+
 /// Spawn the sidecar ONCE, injecting the keychain key (if any) as SKYNET_OPENROUTER_KEY
 /// and the per-launch IPC token. Returns true once it's listening.
 pub(crate) fn spawn_sidecar(state: &AppState) -> bool {
@@ -572,7 +593,7 @@ pub(crate) fn spawn_sidecar(state: &AppState) -> bool {
 
     let mut last_error = None;
     for attempt in 0..=20 {
-        let mut cmd = sidecar_command(state, &entry, &node);
+        let mut cmd = with_keychain_watch(state, || sidecar_command(state, &entry, &node));
         let redactor = sidecar_output::Redactor::for_command(&cmd);
         match sidecar_startup::spawn(&mut cmd, &state.sidecar) {
             Ok(spawned) => {
@@ -998,6 +1019,14 @@ pub(crate) fn spawn_sidecar_with_retry(app: &AppHandle, state: &AppState) -> boo
 pub(crate) fn start_engine_beside_window(app: AppHandle, launched_for_terminal: bool) {
     std::thread::spawn(move || {
         let state = app.state::<AppState>();
+        // One-time: lift any plaintext channel bot tokens and the cloud device token into the keychain and strip them from
+        // their files, BEFORE the first spawn so the injected env reflects the migrated tokens. Here, not in setup: the
+        // cloud token's check asks the keychain on EVERY launch, and a keychain that waits on a prompt held the main thread
+        // there, with no window and nothing in startup.log (b9a241fc).
+        with_keychain_watch(&state, || {
+            migrate_channel_tokens_from_plaintext(&state.workspaces);
+            migrate_credits_token_from_plaintext(&state.workspaces);
+        });
         if !spawn_sidecar_with_retry(&app, &state) {
             if state.shutting_down.load(Ordering::SeqCst) {
                 return;

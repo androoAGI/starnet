@@ -18,6 +18,8 @@ pub mod erase_all;
 pub mod save_order;
 #[path = "../../../src-tauri/src/close_ask.rs"]
 pub mod close_ask;
+#[path = "../../../src-tauri/src/slow_note.rs"]
+pub mod slow_note;
 
 pub fn now_ms() -> u64 {
     std::time::SystemTime::now()

@@ -28,6 +28,7 @@ mod save_order;
 mod sidecar_output;
 mod sidecar_reap;
 mod sidecar_startup;
+mod slow_note;
 mod terminal_session;
 mod update_staging;
 mod webview_recovery;
@@ -993,12 +994,6 @@ fn main() {
                     format!("startup: started by starnet (--background, terminal pid {pid}) — the station runs with the app's keys; the window stays parked until someone opens StarNet"),
                 );
             }
-            // One-time: lift any plaintext channel bot tokens into the keychain and strip them from the file,
-            // BEFORE spawning the sidecar so the injected SKYNET_<ID>_TOKEN env reflects the migrated tokens.
-            migrate_channel_tokens_from_plaintext(&workspaces);
-            // Same one-time sweep for the cloud device token — this is what upgrades an already
-            // linked station from a plaintext token to a keychain one, with no user action.
-            migrate_credits_token_from_plaintext(&workspaces);
             let sidecar_log = Arc::new(sidecar_output::SidecarLog::beside(&startup_log));
             let state = AppState {
                 port,
