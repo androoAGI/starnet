@@ -350,6 +350,7 @@ test/user-study-loop.http.test.js
 test/starnet-run-id-header.e2e.test.js
 test/model-tiers.http.test.js
 test/remote.e2e.test.js
+test/phone-list.e2e.test.js
 test/remote.relay.e2e.test.js
 test/remote-desk-live.e2e.test.js
 test/subscription-stacking.e2e.test.js

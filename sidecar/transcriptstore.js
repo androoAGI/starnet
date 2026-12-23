@@ -443,9 +443,9 @@
     // turn count, last-activity stamp, and the most recent USER line as a preview — so an agent that does not know
     // WHICH workstream holds an answer can look before it searches. Newest-active first; deterministic tiebreak by
     // id so two streams stamped in the same millisecond never reorder between calls.
-    function streams(o) {
+    function streams(o, most) {   // most: a listing's own ceiling (listingCandidates); every other reader keeps 100
       o = o || {};
-      const limit = num(o.limit) > 0 ? Math.min(num(o.limit), 100) : 20;
+      const limit = num(o.limit) > 0 ? Math.min(num(o.limit), most || 100) : 20;
       const previewMax = num(o.previewChars) > 0 ? num(o.previewChars) : 160;
       if (typeof io.streams === 'function') {
         // the segment summaries count and preview every row: a deleted session drops out, and one re-opened after its
@@ -455,7 +455,7 @@
       const by = new Map();
       for (let i = 0; i < rows.length; i++) {
         const r = rows[i];
-        if (forgotten(r)) continue;
+        if (forgotten(r) || (typeof o.only === 'function' && !o.only(r.streamId))) continue;
         let e = by.get(r.streamId);
         if (!e) { e = { streamId: r.streamId, turns: 0, lastAt: 0, preview: '' }; by.set(r.streamId, e); }
         e.turns++;
@@ -1194,13 +1194,17 @@
         ? opts.pick(surface, () => TurnView.project(name, list, context, Object.assign({}, o, { legacy: true })), current)
         : current();
     }
-    // At most 32 segment visits for a listing: 24 across all bounded previews, then the separate
+    // At most 32 segments parsed for a listing: 24 across all bounded previews, then the separate
     // eight-segment retract-context budget. Sparse streams cannot turn a row limit into an unbounded scan.
-    const LISTING_PREVIEW_SEGMENTS = 24;
+    /* op 'streams' options: only(streamId) picks the conversations, before the limit counts them (a phone's list was the newest hundred of
+       every stream, routines and helpers among them); have(candidate) -> true: the caller still holds this one's line at this count and
+       time, so its rows are not read again (the entry says held). An entry says partial when its line may change without a new row: a
+       run is writing there, or the segment budget ended first. */
+    const LISTING_PREVIEW_SEGMENTS = 24, LISTING_MAX = 500;
     function listingCandidates(o) {
-      if (typeof io.streams !== 'function') return streams(o); // bounded RAM adapter; no segment IO
-      const limit = num(o.limit) > 0 ? Math.min(num(o.limit), 100) : 20;
-      const list = io.streams({ limit, previewChars: 1 }) || [];
+      if (typeof io.streams !== 'function') return streams(o, LISTING_MAX); // bounded RAM adapter; no segment IO
+      const limit = num(o.limit) > 0 ? Math.min(num(o.limit), LISTING_MAX) : 20;
+      const list = io.streams({ limit, previewChars: 1, only: o.only }) || [];
       return list.filter(candidate => {
         if (typeof io.streamRows !== 'function' || io.streamRows(candidate.streamId) < 0) throw unvouched('listing metadata is unknown');
         const at = deletedAt ? num(deletedAt(candidate.streamId)) : 0;
@@ -1221,16 +1225,18 @@
       if (name === 'model-replay' && o.shape !== 'prose' && o.shape !== 'pairs') throw new Error('model-replay requires a literal prose or pairs shape');
       if ((name === 'recall' || name === 'display') && o.op === 'streams') {
         const candidates = listingCandidates(o), out = [], previewMax = num(o.previewChars) > 0 ? num(o.previewChars) : 160;
-        const previewBudget = { remaining: LISTING_PREVIEW_SEGMENTS };
-        const tails = candidates.map(candidate => listingTail(candidate.streamId, previewBudget));
+        const held = candidates.map(candidate => typeof o.have === 'function' && o.have(candidate) === true);
+        const previewBudget = { remaining: LISTING_PREVIEW_SEGMENTS, wanted: new Set(candidates.filter((candidate, i) => !held[i]).map(candidate => candidate.streamId)), cut: new Set() };
+        const tails = candidates.map((candidate, i) => (held[i] ? [] : listingTail(candidate.streamId, previewBudget)));
         // A listing is not complete:true: it carries the existing durable metadata count and timestamp,
         // with a bounded visible preview. A hidden-only tail has no preview, not proof of no older dialogue.
         // One context lookup for the whole listing shares the same eight-segment cold-summary budget.
         const context = projectionContext(tails.flat());
         for (let i = 0; i < candidates.length; i++) {
           const candidate = candidates[i];
+          if (held[i]) { out.push(Object.assign({}, candidate, { preview: '', previewTaint: '', previewTaintKnown: false, held: true })); continue; }
           const projected = projectView(name, tails[i], Object.assign({}, o, { streamId: candidate.streamId, limit: undefined }), context);
-          const entry = Object.assign({}, candidate, { preview: '', previewTaint: '', previewTaintKnown: false });
+          const entry = Object.assign({}, candidate, { preview: '', previewTaint: '', previewTaintKnown: false }, previewBudget.cut.has(candidate.streamId) || (context.live && context.live.size && tails[i].some(row => context.live.has(str(row.sourceRunId)))) ? { partial: true } : null);
           for (const row of projected) {
             if (row.agentId) entry.agentId = row.agentId;
             const preview = typeof o.said === 'function' ? '' : conversationPreview(row);

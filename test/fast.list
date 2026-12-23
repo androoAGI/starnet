@@ -631,6 +631,7 @@ test/turn-dual.test.js
 test/save-merge.identity.test.js
 test/turnmerge.phone.test.js
 test/phone-desk-agree.test.js
+test/phone-list-proof.test.js
 test/privacy-pages-agree.test.js
 test/turn-identity.property.test.js
 test/turn-view.matrix.test.js
