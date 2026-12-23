@@ -1867,6 +1867,7 @@ test/run-table-review-belt.test.js
 test/scheduler-state.test.js
 test/scheduler-state.census.test.js
 test/schedule-rerun.test.js
+test/spend-wait.test.js
 test/line-test-stop.test.js
 test/conveyor-tab-readable.test.js
 test/workflow-panel-overhaul.test.js

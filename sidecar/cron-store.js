@@ -460,6 +460,10 @@
     });
   }
 
+  // A claim that gives way without a settlement was a run the station stopped under. It is remembered (cutOffAt: when that run began) until a
+  // run settles: the schedule still owes that run, so no page may say that it never ran (cron.js claimEndsAt).
+  function cutOff(job) { return job.fireClaim != null ? Object.assign({}, job, { cutOffAt: iso(job.fireClaim) }) : job; }
+
   /* releaseHeldOnce — the unattended hold (cost fix W3.1) held a ONE-SHOT's fire: no run started, so the fire-claim the tick
      stamped (it says "in flight") is released and the one occurrence is rechecked at retryAt, the shape a blocked or an
      unchanged one-shot takes. A trigger then makes it due at once. A recurring job is returned as it is: the tick's advance
@@ -468,7 +472,7 @@
     const retryAt = info && info.retryAt;
     return mapJob(jobs, id, (job) => {
       if (!(job.schedule && job.schedule.kind === 'once') || job.lastRunAt) return job;
-      const next = Object.assign({}, job, { fireClaim: null, heartbeatAt: null });
+      const next = Object.assign({}, info && info.dead ? cutOff(job) : job, { fireClaim: null, heartbeatAt: null });   // dead: not this tick's own claim
       if (retryAt != null) next.nextRunAt = iso(retryAt);
       // (ops-1115 T1) the hold's receipt rides this same write (info.hold, at info.now), so a held one-shot pays one write
       if (info && info.hold) { const h = holdOf(info.hold, info.now); if (!sameHold(job.lastHold, h)) next.lastHold = h; }
@@ -506,7 +510,7 @@
     // just-claimed (or no-capability, never-launched) one-shot has not yet done. Leaving heartbeatAt null means
     // planTick falls through to the pure maxRunMs fireClaim reclaim (unchanged backoff for a non-firing one-shot);
     // once the run emits its first progress event, renewOnceHeartbeat sets a fresh heartbeat that extends liveness.
-    return mapJob(jobs, id, (job) => { const next = Object.assign({}, job, { fireClaim: now, lastFireAttemptAt: iso(now) }); delete next.claimOutside; return next; });
+    return mapJob(jobs, id, (job) => { const next = Object.assign({}, cutOff(job), { fireClaim: now, lastFireAttemptAt: iso(now) }); delete next.claimOutside; return next; });
   }
 
   /* noteOutsideStart — the claimed one-shot's work is now with an outside agent (agy/steps.js), which acts with its own tools. The claim
@@ -931,6 +935,7 @@
          its own checklist) still retries exactly as before. */
       const changed = Array.isArray(result.changed) ? result.changed.map(function (t) { return String(t == null ? '' : t).slice(0, 80); }).filter(Boolean).slice(0, 6) : [];
       const next = Object.assign({}, job);
+      delete next.cutOffAt;
       delete next.lastHold;   // a real fire ends the hold receipt (markHeld); deleted, not nulled, so a record that never held is unchanged
       next.lastRunId = result.runId != null ? String(result.runId) : job.lastRunId;
       next.lastReason = result.reason != null ? String(result.reason) : null;

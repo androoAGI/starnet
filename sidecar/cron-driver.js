@@ -54,6 +54,9 @@
                                                  // OPTIONAL: a fire the model it would run on has no tools for (an app's
                                                  //   refresh on an outside agent, sidecar/apps.js refreshBlock). Held the same
                                                  //   way, but asked of a person's fire too: asking does not give it the tools.
+     deps.onceHold         -> (job) -> hold | null // OPTIONAL: what keeps a due ONE-TIME schedule from starting (index.js: the spending check,
+                                                 //   spend-wait.js). It stays due, unclaimed, and is asked again each tick; { quiet: true }
+                                                 //   holds it without a note on its record.
      deps.agentExists      -> (agentId) -> bool  // OPTIONAL deleted-agent guard: false = the job's agent no longer
                                                  //   exists (durable roster miss), so the job is REMOVED instead of
                                                  //   fired — an orphaned routine must never keep spending/minting
@@ -277,6 +280,7 @@
     const preflightConfig = typeof d.preflightConfig === 'function' ? d.preflightConfig : null;
     const admitUnattended = typeof d.admitUnattended === 'function' ? d.admitUnattended : null;
     const cannotRun = typeof d.cannotRun === 'function' ? d.cannotRun : null;
+    const onceHold = typeof d.onceHold === 'function' ? d.onceHold : function () { return null; };
     const hashText = typeof d.hashText === 'function' ? d.hashText : function (s) { return String(s == null ? '' : s); };
     const blockedRetryMs = (function () { const n = parseInt(d.blockedRetryMs, 10); return Number.isFinite(n) && n > 0 ? n : 60000; })();
     // Fault-injection seam: false models a process stop after the final receipt is durable, before delivery.
@@ -664,7 +668,20 @@
     function noteHold(job, hold, nowMs, dead) {
       const was = (cronStore.getJob(getJobs(), job.id) || job).lastHold;
       if (!dead && was && was.binding === hold.binding && was.say === hold.say) return;
-      try { setJobs(dead ? cronStore.releaseHeldOnce(getJobs(), job.id, { hold: hold, now: nowMs }) : cronStore.markHeld(getJobs(), job.id, hold, { now: nowMs })); } catch (e) { failNote('cron.markHeld', e); }
+      try { setJobs(dead ? cronStore.releaseHeldOnce(getJobs(), job.id, { dead: true, hold: hold, now: nowMs }) : cronStore.markHeld(getJobs(), job.id, hold, { now: nowMs })); } catch (e) { failNote('cron.markHeld', e); }
+    }
+    // A ONE-SHOT WHOSE HOLDER DIED UNDER AN OUTSIDE AGENT is settled with what that agent had done, never fired again. The run history scan
+    // usually got here first (index.js syncInterruptedRunHistory); this is the case it has not, or could not read the journal. The tick asks
+    // for it, and so does a review of its workflow in WORK (workflow-edit.js), which would start the work again and need not wait for a tick.
+    function closeCut(jobs, nowMs) {
+      let out = jobs;
+      for (const c of cron.planTick(jobs.filter(j => j && j.claimOutside), nowMs, { defaultTz: defaultTz, maxRunMs: maxRunMs, heartbeatStaleMs: heartbeatStaleMs }).cut || []) {
+        if (leases.has(c.jobId)) continue;
+        let error = '';   // an unreadable journal costs the words, never the settlement
+        try { error = closedNote(c.runId); } catch (e) { failNote('cron.outside-note', e); }
+        out = cronStore.markInterrupted(out, c.jobId, { runId: c.runId, startedAt: c.claimedAt, closed: true, error: error });
+      }
+      return out;
     }
     // what a workflow's schedule waits for before it may run (the `hold` of contextFor's refusal), or null. Any other fault is fireJob's to say.
     function workflowHold(job) {
@@ -1146,21 +1163,13 @@
       //    one-shot fire-claim ceiling (G4.5): planTick suppresses a one-shot with a FRESH claim (in flight)
       //    and reclaims a ZOMBIE claim past this age — the SAME ceiling the lease sweep above uses.
       const plan = cron.planTick(getJobs(), nowMs, { defaultTz: defaultTz, maxRunMs: maxRunMs, heartbeatStaleMs: heartbeatStaleMs });
-      // A ONE-SHOT WHOSE HOLDER DIED UNDER AN OUTSIDE AGENT is settled with what that agent had done, never fired again. The run history
-      // scan usually got here first (index.js syncInterruptedRunHistory); this is the case it has not, or could not read the journal.
-      for (const c of plan.cut || []) {
-        if (leases.has(c.jobId)) continue;
-        let error = '';   // an unreadable journal costs the words, never the settlement
-        try { error = closedNote(c.runId); } catch (e) { failNote('cron.outside-note', e); }
-        try { setJobs(cronStore.markInterrupted(getJobs(), c.jobId, { runId: c.runId, startedAt: c.claimedAt, closed: true, error: error })); }
-        catch (e) { failNote('cron.outside-cut', e); }
-      }
-      // 2a. A ONE-TIME schedule whose workflow waits for a person keeps its one occurrence: it is left due, not claimed and in nobody's slot,
-      //     so the first tick after the review starts it.
+      if ((plan.cut || []).length) try { const was = getJobs(), closed = closeCut(was, nowMs); if (closed !== was) setJobs(closed); } catch (e) { failNote('cron.outside-cut', e); }
+      // 2a. A ONE-TIME schedule that waits for a person (its workflow, or a charge to settle) keeps its one occurrence: it is left due, not
+      //     claimed and in nobody's slot, so the first tick after that starts it.
       plan.fire = plan.fire.filter(function (f) {
         const job = cronStore.getJob(getJobs(), f.jobId);
-        const hold = job && job.schedule && job.schedule.kind === 'once' && !leases.has(job.id) ? workflowHold(job) : null;
-        if (hold) noteHold(job, hold, nowMs, job.fireClaim != null);
+        const hold = job && job.schedule && job.schedule.kind === 'once' && !leases.has(job.id) ? workflowHold(job) || onceHold(job) : null;
+        if (hold && !hold.quiet) noteHold(job, hold, nowMs, job.fireClaim != null);
         return !hold;
       });
       // Under a cap, oldest due work gets the next slot. Store order lets a recurring job
@@ -1317,7 +1326,7 @@
       return n;
     }
 
-    return { applyTick: applyTick, leases: leases, abortAllLeases: abortAllLeases, recoverFinalizations: recoverFinalizations, deliverFinalization: deliverFinalization, settleRun: finishFire, noteLeaseEvent: noteLeaseEvent,
+    return { applyTick: applyTick, closeCut: closeCut, leases: leases, abortAllLeases: abortAllLeases, recoverFinalizations: recoverFinalizations, deliverFinalization: deliverFinalization, settleRun: finishFire, noteLeaseEvent: noteLeaseEvent,
       _internals: { fireJob: fireJob, finishFire: finishFire, deliverFinalization: deliverFinalization } };
   }
 

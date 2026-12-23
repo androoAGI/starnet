@@ -35,6 +35,12 @@ const frozen=jobs=>jobs.map(({intakeBinding,...job})=>job);
 const steps=tasks=>tasks.map(t=>({aid:t.aid,text:t.text}));
 const fingerprint=row=>digest([row.id,steps(row.tasks)]);
 const lineOf=job=>String(job?.dockId||'').slice(0,27);
+// who works on it: the agent it names, then each step's as the station's plan has them
+function crewOf(job,getPlan) {
+  let plan=null;
+  try { plan=getPlan(); } catch (_) { return [job.agentId]; }   // a held floor: the run says why it waits
+  return [...new Set([job.agentId,...(job.runsLine===true && key.test(lineOf(job))?armed(plan,lineOf(job)):[]).map(b=>b.aid)])];
+}
 const forLine=(jobs,id)=>jobs.filter(j=>j.runsLine===true && j.state!=='completed' && String(j.dockId||'').startsWith(id+'_d'));
 function saved(id,read) {
   const state=read(), raw=state?.doc?.station?.meta?.workflows;
@@ -185,12 +191,14 @@ function checkIdle(id,ctx) {
 }
 // The station's own write ties a schedule to its steps and marks the words that are step 1's (bind). That is done here first, so what is
 // frozen and compared below is what the write then keeps.
-const tied=(ctx,jobs)=>ctx.tie?ctx.tie(jobs):jobs;
+// First of all a run that died while an outside agent had the work is closed, as the next tick would (cut): it is not to be done again, and
+// this review is what would start it.
+const tied=(ctx,all)=>{ const jobs=ctx.cut?ctx.cut(all):all; return ctx.tie?ctx.tie(jobs):jobs; };
 function prepare(spec,ctx,all,saving=false) {
   const {id,tasks}=spec, jobs=tied(ctx,all);
   if(!key.test(id) || ctx.degraded()) stale();
   checkIdle(id,ctx);
-  const before=saved(id,ctx.read), target={...before,tasks};
+  const before=saved(id,ctx.read), target={...before,tasks}, station=ctx.read()?.doc?.station;
   if(!Pipeline.workflowRows([target]).length) stale();
   const linked=forLine(jobs,id);
   if(!linked.length) return {before,summary:[]};
@@ -211,9 +219,10 @@ function prepare(spec,ctx,all,saving=false) {
     // Steps that changed without a review (Undo in Build Mode, an older station put back) left this schedule waiting. The review of the
     // steps as they are now moves it to the first of them, whoever that was before, and asks about the words it still carries.
     const waits=!!j.workflowBinding && j.workflowBinding!==fingerprint(before);
-    // A one-time schedule that waits still owes its run, and this review is what starts it: its time or a retry is nothing to wait for.
+    // A one-time schedule that waits, for this review or for anything else (another agent for a step, a charge to settle), still owes its
+    // run: no tick starts it meanwhile, so its time or a retry is nothing to wait for, and this save may be what it waits for.
     // A paused one has no retry under way either. A claim counts while its run may be alive, not after the station died with it.
-    const owes=waits && j.schedule?.kind==='once' && !j.lastRunAt;
+    const owes=j.schedule?.kind==='once' && !j.lastRunAt && (waits || !!ctx.waits?.(j));
     if(owes) owed.add(j.id);
     if(ctx.leases.has(j.id) || j.fireClaim && (!ctx.claimLive || ctx.claimLive(j)) || !owes && j.enabled!==false && (j.retryCount || j.retryAnchorAt || j.personAskedAt && j.personAskedAt===j.nextRunAt))
       throw new Refusal('Wait for the current scheduled run or retry to finish.');
@@ -227,10 +236,12 @@ function prepare(spec,ctx,all,saving=false) {
     const ask=custom && (waits || old.text!==next.text || old.aid!==next.aid);
     const prompt=custom?requestFor(j,next,ask && saving,saving && spec.requests?.[j.id],ctx):next.text;
     prompts.set(j.id,prompt);
-    nextById.set(j.id,{...j,agentId:next.aid,prompt});
+    const now={...j,agentId:next.aid,prompt};
+    nextById.set(j.id,now);
     return {id:j.id,enabled:j.enabled===true,at:j.nextRunAt,custom,
-      // its time has passed: it starts with this review, or once scheduling is on again
-      ...(owes && j.enabled && !(Date.parse(j.nextRunAt)>ctx.now())?{owed:ctx.off?.()?'off':'now'}:{}),
+      // its time has passed: it starts with this save, or once what still keeps it is put right
+      ...(owes && j.enabled && !(Date.parse(j.nextRunAt)>ctx.now())?{owed:ctx.off?.()?'off':
+        waitOf({...now,dockId:next.id,workflowBinding:fingerprint(target)},id,station,undefined,tasks)?'desk':ctx.spend?.(now)?'spend':'now'}:{}),
       ...(custom?{ask,name:named(j) || '',request:j.prompt,...(stepWords(j)==='earlier'?{earlier:true}:{})}:{}),
       approvals:!!j.unattendedGrants?.length && (j.workflowBinding || fingerprint(before))!==fingerprint(target)};
   });
@@ -238,7 +249,7 @@ function prepare(spec,ctx,all,saving=false) {
   const planned=jobs.map(j=>nextById.get(j.id)||j);
   checkDuplicates(jobs,planned);
   // The note of a hold can come while the review is open (its time passed), and a dead run's claim can go: that changes nothing that was reviewed.
-  return {before,edits,summary,prompts,owed,stamp:digest([before,edits,frozen(linked).map(({lastHold,fireClaim,heartbeatAt,...j})=>j)])};
+  return {before,edits,summary,prompts,owed,stamp:digest([before,edits,frozen(linked).map(({lastHold,fireClaim,heartbeatAt,cutOffAt,...j})=>j)])};
 }
 function checkDuplicates(old,planned) {
   const prior=new Set(Mint.sweepDuplicates(old).removed.map(j=>j.id));
@@ -372,4 +383,4 @@ function restHeld(getPlan,getStation,nameOf) {
   };
 }
 const stepsChanged=getPlan=>{ const waits=waitsFor(getPlan,()=>null); return job=>waits(job)?.kind==='steps'; };
-module.exports={handle,assertReady,manualConflict,shownNames,waitsFor,restHeld,stepsChanged,stepWords,bind,keepTied};
+module.exports={handle,assertReady,manualConflict,shownNames,waitsFor,restHeld,stepsChanged,stepWords,bind,keepTied,crewOf};

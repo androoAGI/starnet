@@ -9,6 +9,10 @@
 const SchedulerState = require('./scheduler-state.js');
 const { SEND_AGAIN } = require('./routing/linejobs.js');
 
+// Its last run was refused before it did anything: by the spending check, or before a run was made at all. `worked`: the run itself says otherwise.
+const refused = (job, worked) => job.lastStatus === 'error' && !worked(job.lastRunId) &&
+  (job.lastFailureCode === 'spend_history_unavailable' || job.lastOutcome === 'out_of_budget' || job.lastReason === 'context-error' || job.lastReason === 'blocked');
+
 function makeScheduleRerun(d) {
   function rerunOf(job) {
     const run = job && job.status === 'interrupted' && job.entry === 'schedule' && /^cron-(.+)$/.exec(String(job.streamId || ''));
@@ -16,7 +20,7 @@ function makeScheduleRerun(d) {
     if (!sched || !sched.schedule || sched.schedule.kind !== 'once') return null;
     const live = d.liveRun(id);
     if (live && live !== run[1]) return { state: 'running', at: null, say: 'Its schedule is running it again now' };
-    if (sched.lastRunAt) return sched.lastRunId !== run[1] && Date.parse(sched.lastRunAt) > job.startedAt ? { state: 'ran', at: null, say: 'Its schedule has run it again since' } : null;
+    if (sched.lastRunAt) return sched.lastRunId !== run[1] && Date.parse(sched.lastRunAt) > job.startedAt && !refused(sched, d.worked) ? { state: 'ran', at: null, say: 'Its schedule has run it again since' } : null;
     // on, never settled, and either between two tries or with a claim that will run out: it owes the run
     const scheduler = d.scheduler(), owes = sched.enabled !== false && (sched.fireClaim == null || SchedulerState.runsAgain(scheduler, sched));
     return owes ? { state: 'owed', at: SchedulerState.nextFireOf(scheduler, sched), say: 'Its schedule runs it again from the start ' + SchedulerState.whenOwed(scheduler, sched) } : null;
