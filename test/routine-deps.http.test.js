@@ -98,7 +98,7 @@ function boot(port, ws, attemptsLeft) {
     const upA = await mk('Feed reader');
     const upC = await mk('Market notes');
     const upD = await mk('Weather check');
-    const down = await mk('Morning digest', { contextFrom: [upA.id, upC.id], unattendedGrants: ['workbench'] });
+    const down = await mk('Morning digest', { contextFrom: [upA.id, upC.id], unattendedGrants: ['workbench'], model: 'test/model', provider: 'openrouter' });   // extra access needs a model to be given for (0.17 hold)
     A.eq(down.contextFrom, [upA.id, upC.id], 'the digest reads from both upstreams');
     A.eq(down.unattendedGrants, ['workbench'], 'and holds its desk-confirmed grant');
 
