@@ -934,7 +934,7 @@
           // An acknowledged cancel cannot interleave between this fence and the rename/event.
           const spot = save.free(abs);
           if (spot !== abs) {
-            besideNote = '\nSaved beside ' + rel + ', which already exists and was left alone: its restore point was still being taken.';
+            besideNote = '\nSaved beside ' + rel + ', which already exists and was left alone: no restore point holds this version of it yet.';
             rel = rel.slice(0, rel.length - P.basename(abs).length) + P.basename(spot);
             placed.abs = abs = spot;
           }

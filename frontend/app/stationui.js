@@ -6282,7 +6282,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const accounts = (isClaude && claudeCliSt && claudeCliSt.installed ? claudeAccountsHtml() : '') + (STACKABLE_OAUTH.indexOf(p.id) >= 0 ? oauthAccountsHtml(p.id) : '');
       const first = accounts.indexOf('key-row prov-acct') < 0 ? null : isClaude ? claudeCliSt : oauthAcctState(p.id).list.accounts[0];
       const rowSays = !!first && !readiness.cached && !readiness.persistenceError
-        && (isClaude ? configured && !!first.loggedIn : codexDead ? !!first.expired
+        && (isClaude ? configured && !!first.loggedIn && readiness.credential.status !== 'unavailable' : codexDead ? !!first.expired
           : credentialSaved ? !!first.connected && readiness.credential.status === first.state : !first.connected && !first.expired);
       const plain = (rowSays && (!statWhy || !!first.checkError)) || (wantsInline && stat === '○ NO KEY') || (wantsOAuthSignin && stat === '○ NOT SIGNED IN');
       const lamp = /^[⚠✕]/.test(stat) || readiness.credential.status === 'rejected' ? 'bad' : /^[◐◌]|UNVERIFIED/.test(stat) ? 'wait' : /^●/.test(stat) ? 'on' : 'off';
@@ -7664,8 +7664,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           : (acc.readError === 'UNSETTLED_SPEND' && open)
             ? 'Spend history unavailable — ' + missing +
               // GHSA-2hpj #8 (sidecar/budget.js): the shipped daily limit keeps counting, at each item's estimate, and pauses unattended work
-              // only for an item that can sit inside the day (e9bffd538: one older than 24 hours pauses nothing)
-              '. Limits you chose refuse paid calls until this is settled' + (st.unsettled.some(r => r && !(r.ts <= Date.now() - 864e5)) ? '; automatic work waits for it too' : '') + '. Settle ' + (open === 1 ? 'it' : 'each') + ' below.' + floor
+              // only for an item that can sit inside the day (e9bffd538: one older than 24 hours pauses nothing); with every limit at 0 nothing waits
+              '. Limits you chose refuse paid calls until this is settled' + (st.unsettled.some(r => r && !(r.ts <= Date.now() - 864e5)) && ['perAgent', 'perDay', 'global'].some(k => st.caps[k] > 0) ? '; automatic work waits for it too' : '') + '. Settle ' + (open === 1 ? 'it' : 'each') + ' below.' + floor
             : 'Spend history unavailable — the spend record could not be read, so your spending limits can’t be checked. Restart StarNet; if this stays, the spend files in your workspaces folder are damaged.';
       } else if (spendEl) paintSpent(st);
       paintUnsettled(st);

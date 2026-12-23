@@ -454,6 +454,7 @@ const CrewRail = (() => {
   function fold(d) {
     const items=Array.from(d.page.querySelectorAll('.ws-row'));
     const older=items.filter((row,i)=>i>=3 && !row.matches('.sel,.renaming,:focus-within') &&
+      !d.tags?.has(row.dataset.id || row.dataset.session) &&
       !row.querySelector('.ws-dot:is(.working,.connecting,.needsyou,.failed,.unseen),.ws-pin,.ws-runs'));
     const folded=new Set(d.full?[]:older);
     for(const row of items) row.classList.toggle('cf-older',folded.has(row));

@@ -106,5 +106,45 @@ const say = x => String(x.r.content).slice(0, 140);
 
   const voice = await play({ tool: 'voice', snapshotMs: 300000, args: { text: 'hello', path: 'take' } });
   A.eq([voice.r.ok, voice.files, voice.seconds], [true, ['take.mp3'], 5], 'voice_generate: the same order, the clip is not lost either (' + say(voice) + ')');
+  // the restore point holds the file as it was when the render began: a version made since is not in it, so it is never replaced
+  const fresh = { during: home => fs.writeFileSync(path.join(home, 'fox.png'), 'edited while it rendered') };
+  const edited = await play(Object.assign({ snapshotMs: 1000 }, over, fresh));
+  A.eq([edited.r.ok, edited.files, String(edited.bytes['fox.png'])], [true, ['fox-2.png', 'fox.png'], 'edited while it rendered'], 'a file edited during the render is kept, the picture goes beside it');
+  A.ok(/no restore point holds this version/.test(edited.r.content), 'and the reply says why (' + say(edited) + ')');
+  const made = await play(Object.assign({ snapshotMs: 1000 }, fresh));
+  A.eq([made.files, String(made.bytes['fox.png'])], [['fox-2.png', 'fox.png'], 'edited while it rendered'], 'so is a file that was made during the render');
+
+  // THE NEXT WRITE. The host gives one restore point per turn and folder. The picture tool returns while its own still runs, and the
+  // write after it was told "already taken" and changed a file that was not in it yet (12-23). The real tools, on a host that counts the same way.
+  {
+    const { oneAtATime } = require('../sidecar/save-first.js');
+    const { makeFsTools } = require('../sidecar/tools/builtin/fs.js');
+    const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'starnet-save-first-next-')), home = path.join(ROOT, 'hero');
+    fs.mkdirSync(home); fs.writeFileSync(path.join(home, 'notes.md'), 'old notes'); fs.writeFileSync(path.join(home, 'fox.png'), 'approved');
+    const pause = ms => new Promise(r => realSet(r, ms)), points = [], taken = new Set(); let turn = 0;
+    const checkpointMutation = oneAtATime(async root => {
+      const key = turn + '|' + root; if (taken.has(key)) return null;
+      taken.add(key); await pause(250);   // slow: what it holds is read at its end
+      points.push(Object.fromEntries(fs.readdirSync(home).filter(f => !/pending/.test(f)).map(f => [f, fs.readFileSync(path.join(home, f), 'latin1')])));
+      turn++; return { created: true };
+    });
+    const picture = makeImageTools({ fsp, pathMod: path, root: ROOT, openrouter: { provider: 'codex', protocol: 'codex-responses', getToken: async () => 'tok' }, codexHostModels: async () => ['gpt-5.6-luna'],
+      fetchImpl: async () => ({ status: 200, text: async () => sse({ type: 'image_generation_call', status: 'completed', result: PNG_B64 }) }) }).generateTool;
+    const clock = { now: () => Date.now() }, reg = makeRegistry({ clock }); reg.register(picture); reg.register(makeFsTools({ fsp, pathMod: path, root: ROOT }).writeTool);
+    const run = (name, args) => reg.dispatch({ id: name, name, args }, { agentId: 'hero', emit() {}, consent: async () => ({ allow: true }), clock, checkpointMutation });
+    const first = await run('image_generate', { prompt: 'a new one', path: 'new.png' });
+    A.eq([first.ok, points.length], [true, 0], 'the new picture is saved before its restore point is finished');
+    const wrote = await run('fs.write', { path: 'notes.md', content: 'new notes' });
+    A.eq([wrote.ok, fs.readFileSync(path.join(home, 'notes.md'), 'utf8')], [true, 'new notes'], 'the next write goes through');
+    A.ok(points.length >= 1 && points.every(p => p['notes.md'] === 'old notes'), 'after a restore point that holds the old notes');
+    await run('image_generate', { prompt: 'another', path: 'other.png' });
+    const over2 = await run('image_generate', { prompt: 'the logo', path: 'fox.png' });
+    A.ok(over2.ok && points.some(p => p['fox.png'] === 'approved') && points[points.length - 1]['fox.png'] === 'approved', 'a second picture replaces a file only when a finished restore point holds it (' + String(over2.content).slice(0, 80) + ')');
+    await pause(300); fs.rmSync(ROOT, { recursive: true, force: true });
+    const say2 = []; const q = oneAtATime(async n => { say2.push(n); if (n === 1) throw new Error('store'); return n; });
+    const got = await Promise.allSettled([q(1), q(2)]);
+    A.eq([got[0].status, got[1].value, say2], ['rejected', 2, [1, 2]], 'a restore point that fails does not hold up the next');
+    A.ok(/checkpointMutation: require\('\.\/save-first\.js'\)\.oneAtATime\(async \(rootCandidate/.test(require('./helpers/source.js').readSidecarIndex()), 'the station hands every tool that one');
+  }
   A.report('save-first.test');
 })().catch(e => { console.error(e && e.stack || e); process.exit(1); });

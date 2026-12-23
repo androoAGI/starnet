@@ -310,6 +310,15 @@ eq(rows.map((r,i)=>r.classList.folded?i:-1).filter(i=>i>=0),[3],'only older quie
 eq(group.more.textContent,'Show 1 more','older count excludes live, unread, selected, focused and pinned chats');
 group.full=true;rail.fold(group);
 ok(rows.every(r=>!r.classList.folded),'older chats open in place');
+{ // a chat that wears a word (Review) while its agent is folded keeps its place when the agent is opened
+  rows.forEach((r,i)=>{r.dataset=i%2?{session:'c'+i}:{id:'c'+i};});
+  group.full=false;group.tags=new Map([['c3','Review']]);rail.fold(group);
+  eq(rows.map((r,i)=>r.classList.folded?i:-1).filter(i=>i>=0),[],'a waiting chat is never folded away');
+  group.tags=new Map([['c9','Review']]);rail.fold(group);
+  eq(rows.map((r,i)=>r.classList.folded?i:-1).filter(i=>i>=0),[3],'a quiet one still is');
+}
+ok(/&:is\(\[data-id\],\[data-cf=pinned\]\) > \.ws-dot:is\(\.working,\.connecting\) ~ \.cf-state \{ display: none !important; \}/.test(require('fs').readFileSync(require('path').join(__dirname,'../frontend/css/crew-metal.css'),'utf8')),
+  'a working chat shows its clock alone: its word and its clock share one place');
 {
   const s={id:'s',title:'Shop',agentId:'luna',runIds:['run'],lastRunOk:true,lastRunReason:'succeeded',lastActiveAt:23,unread:true};
   const file={...s,id:'print',title:'Print',deliverables:[{kind:'file',runId:'run',title:'print.svg'}]};

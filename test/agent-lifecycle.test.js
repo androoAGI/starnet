@@ -51,11 +51,11 @@ const { readFrontendFile } = require('./helpers/frontend-source.js');
     'agent deletion reserves the lifecycle before archive');
   A.ok(/agentLifecycle\.canStart\(agentId\)[\s\S]{0,900}concurrencyGate\.tryEnter/.test(source),
     'run admission rejects work while deletion is reserved');
-  A.ok(/checkpointMutation:\s*async[\s\S]{0,1800}checkpointStore\.snapshot\(agentId,[\s\S]{0,500}workTree: workTree/.test(source),
+  A.ok(/checkpointMutation:[^\n]*\basync[\s\S]{0,1800}checkpointStore\.snapshot\(agentId,[\s\S]{0,500}workTree: workTree/.test(source),
     'run context snapshots the resolved mutation root instead of assuming the agent jail');
   A.ok(/preciseCheckpoint[\s\S]{0,900}environmentCheckpoints && mutatesWorkspace[\s\S]{0,200}!preciseCheckpoint/.test(source),
     'generic checkpoint hook defers fs, shell.exec, and verify.run to their precise-root boundary');
-  A.ok(/checkpointMutation:\s*async[\s\S]{0,500}supports\.checkpoints === false\) return null/.test(source),
+  A.ok(/checkpointMutation:[^\n]*\basync[\s\S]{0,500}supports\.checkpoints === false\) return null/.test(source),
     'precise checkpoint hook honors the selected backend capability instead of snapshotting an unrelated local tree');
 
   const rewind = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'windows', 'rewind.js'), 'utf8');

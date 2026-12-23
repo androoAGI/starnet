@@ -24012,7 +24012,7 @@ async function runOnceCore(o) {
     // where the generic host hook always snapshotted WORKSPACES/<agentId> even while the tool mutated a blessed
     // project elsewhere. `resolvedRoot:true` is host-internal authority for a one-time path-trust decision; it
     // permits snapshot creation only. A later restore still requires the project to be blessed again.
-    checkpointMutation: async (rootCandidate, label, opts2) => {
+    checkpointMutation: require('./save-first.js').oneAtATime(async (rootCandidate, label, opts2) => {
       if (!rootCandidate) return null;
       if (!CHECKPOINTS_ENABLED && !(opts2 && opts2.always === true)) return null;
       const selectedEnvironment = executionEnvironment.forAgent(agentId);
@@ -24043,7 +24043,7 @@ async function runOnceCore(o) {
         }
         return snap;
       } catch (_) { return null; }
-    },
+    }),
     // OUTPUT PARKING: the host half of the tool-output cap. Over-cap output is written WHOLE into the agent's
     // own workspace before the clamp destroys its middle, and the result points the model at the file — the
     // work was already done and paid for, so the part that did not fit is recoverable instead of gone. Lands

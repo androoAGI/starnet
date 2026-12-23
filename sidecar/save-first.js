@@ -14,11 +14,15 @@
 
    A restore point protects what a write destroys, and a new file destroys nothing, so a new file never waits for one.
    A file already there waits (bounded, off the tool's clock); if the restore point is still running after that, the bytes
-   go beside it under a free name and the existing file is left alone. A restore point that FAILED is fail-open, as for
-   every other write. Node only. */
+   go beside it under a free name and the existing file is left alone. So does a file that was made or changed while the
+   provider worked: the restore point holds the version before it. A restore point that FAILED is fail-open, as for every
+   other write.
+
+   The tool may now return while its restore point still runs. The host hands out one restore point per turn and folder, so
+   the next write asked, was told "already taken" and changed files that were not in it yet: oneAtATime makes it wait. Node only. */
 'use strict';
 const { note: failNote } = require('./failopen.js');
-const { existsSync } = require('node:fs');
+const { existsSync, readdirSync, statSync } = require('node:fs');
 
 const OFF_CLOCK_MAX_MS = 120000;   // the same ceiling run-paths.js gives a restore point
 
@@ -29,6 +33,19 @@ async function offTheClock(ctx, work) {
   try { return await work(); }
   finally { if (timer) clearTimeout(timer); if (typeof release === 'function') release(); }
 }
+
+// The host's restore-point maker, one call after the other: a caller gets its answer only when the one before is finished.
+function oneAtATime(take) {
+  let last = Promise.resolve();
+  return (...args) => {
+    const mine = last.then(() => take(...args));
+    last = mine.then(() => {}, () => {});   // the caller sees its own failure; the next one starts either way
+    return mine;
+  };
+}
+
+// the version of a file: enough to see that it was replaced or edited. '' = not there
+const stampOf = abs => { const st = statSync(abs, { throwIfNoEntry: false }); return st ? st.mtimeMs + ':' + st.size + ':' + st.ino : ''; };
 
 function makeSaveFirst(deps) {
   const fsp = deps.fsp, P = deps.pathMod, resolveInside = deps.resolveInside;
@@ -53,11 +70,20 @@ function makeSaveFirst(deps) {
     const proven = await offTheClock(ctx, () => resolveInside(aid, rel, { scope: 'write', ctx: proofCtx }));
     const dir = P.dirname(proven.abs);
     const realDir = await realTarget(dir);
-    let running = false, settled = Promise.resolve();
+    const stem = P.basename(proven.abs, P.extname(proven.abs)).toLowerCase();
+    let running = false, settled = Promise.resolve(), before = null;
+
+    // the files the bytes could land on, as they are when the restore point is asked for (the exact name can come later)
+    function noteVersions() {
+      before = new Map();
+      let names = [];
+      try { names = readdirSync(dir); } catch (e) { if (!e || (e.code !== 'ENOENT' && e.code !== 'ENOTDIR')) failNote('savefirst.versions', e); }
+      for (const name of names) if (name.toLowerCase().startsWith(stem)) before.set(name.toLowerCase(), stampOf(P.join(dir, name)));
+    }
 
     function startRestorePoint() {
       if (running || !ctx || typeof ctx.checkpointMutation !== 'function') return;
-      running = true;
+      running = true; noteVersions();
       settled = Promise.resolve()
         .then(() => ctx.checkpointMutation(proven.base, 'fs mutation', { resolvedRoot: true }))
         .catch(e => failNote('savefirst.checkpoint', e))
@@ -81,7 +107,8 @@ function makeSaveFirst(deps) {
     }
     // call in the same tick as the publish
     function free(abs) {
-      if (!running) return abs;
+      const now = stampOf(abs);
+      if (!now || (!running && (!before || before.get(P.basename(abs).toLowerCase()) === now))) return abs;
       const ext = P.extname(abs), stem = abs.slice(0, abs.length - ext.length);
       let out = abs;
       for (let n = 2; existsSync(out); n++) out = stem + '-' + n + ext;
@@ -92,4 +119,4 @@ function makeSaveFirst(deps) {
   return { begin };
 }
 
-module.exports = { makeSaveFirst, OFF_CLOCK_MAX_MS };
+module.exports = { makeSaveFirst, oneAtATime, OFF_CLOCK_MAX_MS };

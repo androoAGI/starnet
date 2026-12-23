@@ -145,6 +145,7 @@ ok(/body\.querySelectorAll\('\[data-act="to-prov-card"\]\[data-provider\]'\)\.fo
   ok(expanded(), 'manually opening a quiet group survives repaint');
   ok(!/CONNECTED|READY|VERIFIED/.test(fn.replace(/\/\*[\s\S]*?\*\//g, '')), 'the head claims no connection state of its own');
   ok(/'<div class="prov-fold-body">' \+ have\.concat\(rest\)\.map\(pi => html\[pi\]\)\.join\(''\) \+ '<\/div><\/details>'/.test(fn), 'the cards inside are the same cards');
+  ok(/isClaude \? configured && !!first\.loggedIn && readiness\.credential\.status !== 'unavailable'/.test(station), 'a Claude Code check that failed is said on its card: the remembered SIGNED IN row does not speak for it');
   ok(/setUp\[p\.id\] = !!\(credentialSaved \|\| configured \|\| codexDead \|\| cardFlow \|\| claudeBox\);/.test(station)
     && /unsure\[p\.id\] = readiness\.credential\.status === 'unknown' \|\| readiness\.credential\.status === 'unavailable';/.test(station)
     && /if \(p\.credits\) \{ setUp\[p\.id\] = creditsProv\.state === 'linked' \|\| creditsProv\.state === 'saved';/.test(station),
