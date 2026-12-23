@@ -739,6 +739,7 @@ test/image-reference.test.js
 test/save-first.test.js
 test/save-first-restore.test.js
 test/save-first-held.test.js
+test/kept-originals.test.js
 test/loopback-only.test.js
 test/image-task.test.js
 test/voice-tool.test.js

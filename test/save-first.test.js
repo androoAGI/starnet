@@ -253,7 +253,7 @@ const say = x => String(x.r.content).slice(0, 140);
       fs.writeFileSync(at('raw.bin'), old); fs.writeFileSync(at('notes.md'), 'old notes\n'); fs.writeFileSync(at('gone.md'), 'to delete\n'); fs.writeFileSync(at('log.md'), 'one\n');
       const w = await run('write', { path: 'raw.bin', content: 'new' });
       A.eq([read('raw.bin'), kept()], ['new', [old.toString('latin1')]], missed + ': the old bytes are kept before a file is replaced');
-      A.ok(/no restore point holds the earlier version of this file, so StarNet saved a copy of it first: .*kept-originals.raw-[0-9a-f]{12}\.bin/.test(w.content), 'and the agent is told where (' + w.content.split('\n').pop() + ')');
+      A.ok(/no restore point holds the earlier version of this file, so StarNet saved a copy of it first: .*kept-originals.raw-first-[0-9a-f]{8}-[0-9a-f]{12}\.bin/.test(w.content), 'and the agent is told where (' + w.content.split('\n').pop() + ')');
       await run('write', { path: 'raw.bin', content: 'newer' }); A.eq(kept().length, 1, 'what this job wrote itself is not copied again');
       const n = await run('write', { path: 'new.md', content: 'x' + missed }); A.eq([kept().length, /kept-originals/.test(n.content)], [missed === 'running' ? 1 : 2, missed !== 'running'], 'a new file needs no copy');
       await run('append', { path: 'log.md', content: 'two\n' }); A.eq([read('log.md'), kept().includes('one\n')], ['one\ntwo\n', false], 'nor does an append, which destroys nothing');
