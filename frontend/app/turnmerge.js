@@ -313,8 +313,8 @@ function legacyMerge(local, turns) {
   /* HOW A RUN ENDED STAYS WITH WHAT IT SAID (12-23). The station keeps the words of a run that failed or was stopped, as it keeps any
      reply's, but not that it ended so: only the page's own row knows. Taken for the run's answer, those words retired that row, and a chat
      opened again showed a cut-off reply with no reason and no Try again. So a failure's line stays (it has words of its own), and a stop
-     goes with the station's copy of what it cut short, as `ended` { stopNote, stopWord }: the words are there once. A later run's answer
-     still retires both. */
+     goes with the station's copy of what it cut short, as `ended` { stopNote, stopWord }: the words are there once. Words of a failed run
+     that only the page has stay too. A later run's answer still retires them all. */
   const sameRunAs = (a, b) => !!runOf(a) && runOf(a) === runOf(b);
   const endedOf = row => { const out = {}; for (const k of ['stopNote', 'stopWord']) if (row[k] !== undefined) out[k] = row[k]; return out; };
   // the station's rows of a run hold every word of the page's copy (it can be a few words behind when it stops), white space and notes aside
@@ -477,6 +477,9 @@ function legacyMerge(local, turns) {
     const live = new Set((identity.liveRunIds || []).map(String));
     const finishedAnswers = row => spine.filter(e => !e.collided && dialogue(e.row) && !e.row.synthId && e.row.role === 'assistant' && textOf(e.row).trim() && !live.has(runOf(e.row)) && groupMatches(row, e.row, stream));
     const localRows = filterLocal(local, identity, (name, row, proof) => count(name, row, null, proof));
+    // words of a run that failed which its station rows do not have: the station went away before it could keep them
+    const failedRuns = new Set(localRows.filter(r => r.error && !r.sys && r.role === 'assistant').map(runOf).filter(Boolean));
+    const unsaved = (row, answers) => !row.stopped && failedRuns.has(runOf(row)) && !holds(answers.map(e => e.row).filter(r => sameRunAs(row, r)), row);
     const latestUser = [...localRows].reverse().find(r => isUser(r) && dialogue(r));
     const retained = [], seenKeys = new Map(), seenUsers = new Map(), steering = new Set();
     // A bound directive wins H1 even if its optimistic twin preceded it in the save.
@@ -530,7 +533,7 @@ function legacyMerge(local, turns) {
         if (twin) { bind(twin, row, false); count('attachment_twin', row, twin.row); continue; }
       }
       const provisional = !row.sys && !row.foreign && !row.steerEcho && !row.truncated;
-      const answers = provisional && !disavowed && !isRowId(row.rowId) && row.role === 'assistant' ? finishedAnswers(row).filter(e => !(row.error && sameRunAs(row, e.row))) : [];
+      const answers = provisional && !disavowed && !isRowId(row.rowId) && row.role === 'assistant' ? finishedAnswers(row).filter((e, _i, all) => !(sameRunAs(row, e.row) && (row.error || unsaved(row, all)))) : [];
       if (answers.length) {
         const last = answers[answers.length - 1], status = statusOf(row);
         // Prior stop evidence belongs under supersededStatus, never on the accepted answer's active status.

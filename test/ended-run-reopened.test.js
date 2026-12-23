@@ -30,6 +30,9 @@ const AGAIN = '↻ Try again', PART = 'I will look at the folder first.', WORDS 
       A.eq([times(p, PART), times(p, WORDS)], [1, 1], mode + ', failed: what it said is there once');
       A.eq([p.lines().filter(l => FAILED.test(l)).length, buttons(p)], [1, [AGAIN]], mode + ', failed: so is the warning, with Try again');
     }
+    // the station went away in the middle of a reply: it never kept the last words, and the page did
+    for (const p of (await ran([PART], WORDS, async (q, run) => { await run.line('agent.run.error', { message: 'HTTP 503 upstream unavailable' }); await run.end('', 'error'); })).slice(0, 2))
+      A.eq([times(p, PART), times(p, WORDS), p.lines().filter(l => FAILED.test(l)).length], [1, 1, 1], mode + ', failed with words only the page has: they stay, before the warning');
     // the page can be a few words behind the station when it stops
     // (the rollback merge drops a blank row, as it always did)
     for (const saw of mode === 'id' ? [WORDS, 'Now I am cou', ''] : [WORDS, 'Now I am cou']) for (const [how, stop, why] of [
